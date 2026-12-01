@@ -7,7 +7,7 @@ import { ImageIcon } from '@phosphor-icons/react/dist/ssr/Image'
 import { PlayIcon } from '@phosphor-icons/react/dist/ssr/Play'
 import type { Locale } from '../preferences'
 import { profileCopy } from './profile-copy'
-import type { PublicGameMedia, PublicGameMediaImage, PublicGameMovie } from './profile-data'
+import type { PublicGameGallery, PublicGameMedia, PublicGameMediaImage, PublicGameMovie } from './profile-data'
 import { PublishedMoviePlayer } from './profile-movie'
 import styles from './profile.module.scss'
 
@@ -58,16 +58,40 @@ function Preview({ item, locale }: { item: Entry; locale: Locale }) {
   </div>
 }
 
-export default function PublishedGallery({ media, locale }: { media: PublicGameMedia; locale: Locale }) {
+export default function PublishedGallery({ media, ordered, loadPage, locale }: {
+  media?: PublicGameMedia; ordered?: PublicGameGallery; locale: Locale; loadPage: (cursor: string) => Promise<PublicGameGallery | null>
+}) {
   const m = profileCopy[locale]
   const [index, setIndex] = useState(0)
   const [open, setOpen] = useState(false)
+  const [pages, setPages] = useState<PublicGameGallery[]>([])
+  const [loading, setLoading] = useState(false)
+  const [failed, setFailed] = useState(false)
   const opener = useRef<HTMLElement>(null)
   const reduce = useReducedMotion()
   const fade = { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 },
     transition: { duration: reduce ? 0 : .18 } }
 
-  const groups: { label: string; entries: Entry[] }[] = [
+  const more = (pages.at(-1) ?? ordered)?.next
+  async function loadMore() {
+    if (!more || loading) return
+    setLoading(true)
+    setFailed(false)
+    try {
+      const page = await loadPage(more)
+      if (!page || page.locale !== ordered?.locale || page.next === more) setFailed(true)
+      else setPages(current => [...current, page])
+    } catch { setFailed(true) } finally { setLoading(false) }
+  }
+  const groups: { label: string; entries: Entry[] }[] = ordered ? [{ label: '',
+    entries: [ordered, ...pages].flatMap(page => page.items).map((item, i) => {
+      const role = item.role === 'screenshot' ? undefined : item.role
+      return { id: item.movie?.movie_id ?? String(item.position), role, movie: item.movie,
+        label: item.movie ? item.movie.name || m.video + ' ' + (i + 1) :
+          role ? artworkLabels[role][locale === 'en' ? 0 : 1] : m.screenshot + ' ' + (i + 1),
+        thumbnail: item.thumbnail_url ?? item.movie?.thumbnail_url, full: item.full_url }
+    }),
+  }] : media ? [
     { label: m.screenshots, entries: media.screenshots.map((shot, i) => ({
       id: shot.screenshot_id, label: m.screenshot + ' ' + (i + 1),
       thumbnail: shot.thumbnail_url, full: shot.full_url,
@@ -79,10 +103,9 @@ export default function PublishedGallery({ media, locale }: { media: PublicGameM
       id: image.asset_type, label: artworkLabels[image.asset_type][locale === 'en' ? 0 : 1],
       role: image.asset_type, thumbnail: image.url,
     })) },
-  ]
+  ] : []
   const items = groups.flatMap(group => group.entries)
   const selected = items[index]
-  if (!selected) return null
 
   function step(delta: number) { setIndex(current => (current + delta + items.length) % items.length) }
   function arrows(event: KeyboardEvent) {
@@ -96,7 +119,7 @@ export default function PublishedGallery({ media, locale }: { media: PublicGameM
   return <Dialog.Root open={open} onOpenChange={setOpen}>
     <div className={styles.publishedGallery}>
       {groups.filter(group => group.entries.length > 0).map(group => <div key={group.label}>
-        <h3>{group.label}</h3>
+        {group.label && <h3>{group.label}</h3>}
         <ul className={styles.publishedCards}>{group.entries.map(item => {
           const position = items.indexOf(item)
           return <li key={item.id + '/' + position}>
@@ -115,7 +138,11 @@ export default function PublishedGallery({ media, locale }: { media: PublicGameM
         })}</ul>
       </div>)}
     </div>
-    <AnimatePresence>{open && <Dialog.Portal keepMounted>
+    {more && <button type="button" className={styles.button} disabled={loading} onClick={() => void loadMore()}>
+      {loading ? m.loading : failed ? m.retry : m.more}
+    </button>}
+    {failed && <p role="status" className={styles.muted}>{m.mediaFailed}</p>}
+    <AnimatePresence>{open && selected && <Dialog.Portal keepMounted>
       <Dialog.Backdrop className={styles.backdrop} render={<motion.div {...fade} />} />
       <Dialog.Popup className={styles.lightbox} finalFocus={() => opener.current ?? true} onKeyDown={arrows}
         render={<motion.div {...fade} />}>

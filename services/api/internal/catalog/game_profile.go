@@ -16,6 +16,7 @@ type GameProfile struct {
 	Summary
 	PublishedDetails *PublicGameRichDetails `json:"published_details,omitempty"`
 	PublishedMedia   *PublicGameMedia       `json:"published_media,omitempty"`
+	Gallery          *PublicGameGallery     `json:"gallery_presentation,omitempty"`
 	SteamFacts       *PublicSteamFacts      `json:"steam_facts,omitempty"`
 	CoverURL         string                 `json:"cover_url,omitempty"`
 	Sources          []GameProfileSource    `json:"sources"`
@@ -260,6 +261,10 @@ func (s *Service) PublicGameProfile(ctx context.Context, market ChannelMarket, i
 		Summary: p.Summary, PublishedMedia: publishedProfileMedia(p.Presentation, locale),
 		PublishedDetails: publishedGameRichDetails(p.Presentation, locale),
 		Sources:          []GameProfileSource{}, Related: []RelatedGame{}, NewsStatus: "available",
+	}
+	out.Gallery, err = readPublicGameGallery(ctx, q, id, locale, 0, -1)
+	if err != nil {
+		return GameProfile{}, err
 	}
 	facts, err := readSteamFacts(ctx, q, id, egress, country, steamLocale(locale), false)
 	if err != nil {

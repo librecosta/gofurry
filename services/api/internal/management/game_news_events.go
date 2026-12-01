@@ -22,7 +22,7 @@ func (o *Operations) gameNews(g fiber.Router) {
 			return fiber.ErrBadRequest
 		}
 		for k, v := range values {
-			if !slices.Contains([]string{"cursor", "locale", "q"}, k) || len(v) != 1 || len(v[0]) > 400 {
+			if !slices.Contains([]string{"cursor", "locale", "q", "visibility"}, k) || len(v) != 1 || len(v[0]) > 400 {
 				return fiber.ErrBadRequest
 			}
 		}
@@ -34,7 +34,7 @@ func (o *Operations) gameNews(g fiber.Router) {
 			}
 			before = *id
 		}
-		out, err := o.Catalog.SteamEventOperations(c.Context(), c.Params("id"), values.Get("locale"), values.Get("q"), before)
+		out, err := o.Catalog.SteamEventOperations(c.Context(), c.Params("id"), values.Get("locale"), values.Get("visibility"), values.Get("q"), before)
 		if err != nil {
 			return failure(err)
 		}

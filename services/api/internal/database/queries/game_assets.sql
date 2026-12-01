@@ -118,9 +118,22 @@ DELETE FROM game_asset_library WHERE game_id=$1 AND version_id=$2;
 -- name: ReadGameAssetPresentation :one
 SELECT * FROM game_asset_presentations WHERE game_id=$1 AND locale=$2 AND surface=$3;
 
+-- name: ReadPublicGameAssetPresentation :one
+SELECT p.game_id,p.locale,p.revision
+FROM games g JOIN game_asset_presentations p ON p.game_id=g.id
+JOIN game_published_localizations l ON l.game_id=p.game_id AND l.locale=p.locale AND l.revision=p.revision
+WHERE g.public_id=sqlc.arg(public_id) AND g.status='published' AND g.content_rating='sfw' AND p.surface='published'
+ AND (p.locale=sqlc.arg(locale)::text OR NOT EXISTS (
+  SELECT 1 FROM game_published_localizations exact WHERE exact.game_id=g.id AND exact.locale=sqlc.arg(locale)))
+ORDER BY (p.locale=sqlc.arg(locale)) DESC,p.locale LIMIT 1;
+
 -- name: ListGameAssetPresentation :many
-SELECT i.slot,i.position,v.asset_id,i.version_id,i.variant_key
+SELECT i.slot,i.position,v.asset_id,i.version_id,i.variant_key,a.platform_code,a.kind,a.category,a.source_role,
+ a.source_identity,v.name,v.highlight,
+ CASE WHEN sqlc.arg(include_preview)::boolean THEN coalesce((SELECT jsonb_object_agg(t.variant_key,t.url) FROM game_asset_variants t WHERE t.version_id=v.id
+  AND t.variant_key IN ('standard','2x','thumbnail','full','poster','mp4_max','mp4_480','webm_max','webm_480','hls_h264','dash_h264','dash_av1')), '{}'::jsonb) ELSE '{}'::jsonb END AS urls
 FROM game_asset_presentation_items i JOIN game_asset_versions v ON v.id=i.version_id
+JOIN game_assets a ON a.id=v.asset_id
 WHERE i.game_id=sqlc.arg(game_id) AND i.locale=sqlc.arg(locale) AND i.surface=sqlc.arg(surface)
  AND i.slot=sqlc.arg(slot) AND i.position>sqlc.arg(after_position)::bigint
 ORDER BY i.position LIMIT sqlc.arg(take_rows);

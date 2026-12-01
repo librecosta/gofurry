@@ -52,15 +52,35 @@ DELETE FROM game_steam_event_versions v WHERE v.event_id=$1 AND v.body_hash<>$2
  ORDER BY keep.observed_at DESC,keep.body_hash DESC LIMIT 9);
 
 -- name: SteamEventOperationsPage :many
-SELECT e.id,gs.external_key AS app_id,e.event_gid,e.announcement_gid,e.language,e.headline,e.published_at,e.updated_at,
- e.observed_at,e.hidden,e.eligible,e.revision,e.metrics,e.metadata
-FROM games g JOIN game_sources gs ON gs.game_id=g.id AND gs.platform_code='steam'
-JOIN game_steam_events e ON e.game_source_id=gs.id
-WHERE g.public_id=sqlc.arg(public_id) AND e.id<sqlc.arg(before_id)::uuid
- AND (sqlc.arg(locale)::text='' OR CASE sqlc.arg(locale)::text WHEN 'en' THEN e.language=0 WHEN 'zh' THEN e.language=6 ELSE e.language NOT IN (0,6) END)
- AND (sqlc.arg(search)::text='' OR strpos(lower(e.headline),lower(sqlc.arg(search)::text))>0
-      OR e.event_gid=sqlc.arg(search)::text OR e.announcement_gid=sqlc.arg(search)::text)
-ORDER BY e.id DESC LIMIT 31;
+WITH articles AS (
+ SELECT e.id,e.game_source_id,e.egress_region,e.event_gid,e.language,e.headline,e.published_at,e.hidden,e.eligible,
+  ((sqlc.arg(locale)::text='' OR CASE sqlc.arg(locale)::text WHEN 'en' THEN e.language=0 WHEN 'zh' THEN e.language=6 ELSE e.language NOT IN (0,6) END)
+    AND (sqlc.arg(visibility)::text='' OR CASE sqlc.arg(visibility)::text
+      WHEN 'hidden' THEN e.hidden WHEN 'allowed' THEN NOT e.hidden AND e.eligible ELSE NOT e.hidden AND NOT e.eligible END)
+    AND (sqlc.arg(search)::text='' OR strpos(lower(e.headline),lower(sqlc.arg(search)::text))>0
+        OR e.event_gid=sqlc.arg(search)::text OR e.announcement_gid=sqlc.arg(search)::text)) AS matches
+ FROM games g JOIN game_sources gs ON gs.game_id=g.id AND gs.platform_code='steam'
+ JOIN game_steam_events e ON e.game_source_id=gs.id
+ WHERE g.public_id=sqlc.arg(public_id)
+), event_groups AS (
+ SELECT a.game_source_id,a.egress_region,a.event_gid,
+  (array_agg(a.id ORDER BY a.id))[1]::uuid AS id,
+  max(a.published_at)::timestamptz AS published_at,
+  coalesce(max(a.published_at),'-infinity'::timestamptz)::timestamptz AS sort_at,
+  bool_or(a.matches) AS matches
+ FROM articles a GROUP BY a.game_source_id,a.egress_region,a.event_gid
+), page AS (
+ SELECT g.* FROM event_groups g
+ WHERE g.matches AND (sqlc.arg(before_id)::uuid='00000000-0000-0000-0000-000000000000'::uuid
+  OR (g.sort_at,g.id)<(SELECT c.sort_at,c.id FROM event_groups c WHERE c.id=sqlc.arg(before_id)::uuid))
+ ORDER BY g.sort_at DESC,g.id DESC LIMIT 31
+)
+SELECT p.id,p.published_at,
+ (SELECT jsonb_agg(jsonb_build_object('id',a.id,'language',a.language,'headline',a.headline,
+   'hidden',a.hidden,'eligible',a.eligible,'matches',a.matches) ORDER BY a.language,a.id)::jsonb
+  FROM articles a WHERE a.game_source_id=p.game_source_id AND a.egress_region=p.egress_region AND a.event_gid=p.event_gid
+ ) AS variants
+FROM page p ORDER BY p.sort_at DESC,p.id DESC;
 
 -- name: SteamEventOperationsDetail :one
 SELECT e.*,gs.external_key AS app_id,v.html,v.raw_body,v.plain_text,v.summary,

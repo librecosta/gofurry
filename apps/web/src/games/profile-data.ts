@@ -18,6 +18,9 @@ export type PublicGameMedia = {
   images: PublicGameMediaImage[]; screenshots: PublicGameScreenshot[]; movies: PublicGameMovie[]
 }
 
+export type PublicGalleryItem = { position: number; role?: PublicGameMediaImage['asset_type'] | 'screenshot'; thumbnail_url?: string; full_url?: string; movie?: PublicGameMovie }
+export type PublicGameGallery = { locale: Locale; fallback: boolean; cover?: PublicGalleryItem; items: PublicGalleryItem[]; next?: string }
+
 type Evidence = { locale: string; store_country: Country; observed_at: string; status: 'observed' | 'historical' }
 type Label = { id: string; name: string }
 export type StoreDetails = Evidence & {
@@ -55,7 +58,7 @@ export type SteamFacts = {
   players: { days: number; samples: number; missing_days: number; observed_at?: string; quality: string }
   changes: PublicSteamChange[]
 }
-export type Profile = Related & { steam_facts?: SteamFacts; published_details?: PublicGameRichDetails; published_media?: PublicGameMedia; sources: GameSource[]; related: Related[]; news: List<Story>; news_status: 'available' | 'unavailable' }
+export type Profile = Related & { steam_facts?: SteamFacts; published_details?: PublicGameRichDetails; published_media?: PublicGameMedia; gallery_presentation?: PublicGameGallery; sources: GameSource[]; related: Related[]; news: List<Story>; news_status: 'available' | 'unavailable' }
 export type PlayerDay = { day: string; samples: number; maximum: number; average: number; observed_at: string }
 export type PriceDay = { day: string; state: PriceState; final: number | null; original: number | null; discount_percent: number | null
   observed_at: string; observation_id: string }

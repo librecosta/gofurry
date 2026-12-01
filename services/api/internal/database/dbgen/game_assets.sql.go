@@ -347,32 +347,46 @@ func (q *Queries) GameAssetSteamBinding(ctx context.Context, arg GameAssetSteamB
 }
 
 const listGameAssetPresentation = `-- name: ListGameAssetPresentation :many
-SELECT i.slot,i.position,v.asset_id,i.version_id,i.variant_key
+SELECT i.slot,i.position,v.asset_id,i.version_id,i.variant_key,a.platform_code,a.kind,a.category,a.source_role,
+ a.source_identity,v.name,v.highlight,
+ CASE WHEN $1::boolean THEN coalesce((SELECT jsonb_object_agg(t.variant_key,t.url) FROM game_asset_variants t WHERE t.version_id=v.id
+  AND t.variant_key IN ('standard','2x','thumbnail','full','poster','mp4_max','mp4_480','webm_max','webm_480','hls_h264','dash_h264','dash_av1')), '{}'::jsonb) ELSE '{}'::jsonb END AS urls
 FROM game_asset_presentation_items i JOIN game_asset_versions v ON v.id=i.version_id
-WHERE i.game_id=$1 AND i.locale=$2 AND i.surface=$3
- AND i.slot=$4 AND i.position>$5::bigint
-ORDER BY i.position LIMIT $6
+JOIN game_assets a ON a.id=v.asset_id
+WHERE i.game_id=$2 AND i.locale=$3 AND i.surface=$4
+ AND i.slot=$5 AND i.position>$6::bigint
+ORDER BY i.position LIMIT $7
 `
 
 type ListGameAssetPresentationParams struct {
-	GameID        uuid.UUID `json:"game_id"`
-	Locale        string    `json:"locale"`
-	Surface       string    `json:"surface"`
-	Slot          string    `json:"slot"`
-	AfterPosition int64     `json:"after_position"`
-	TakeRows      int32     `json:"take_rows"`
+	IncludePreview bool      `json:"include_preview"`
+	GameID         uuid.UUID `json:"game_id"`
+	Locale         string    `json:"locale"`
+	Surface        string    `json:"surface"`
+	Slot           string    `json:"slot"`
+	AfterPosition  int64     `json:"after_position"`
+	TakeRows       int32     `json:"take_rows"`
 }
 
 type ListGameAssetPresentationRow struct {
-	Slot       string      `json:"slot"`
-	Position   int64       `json:"position"`
-	AssetID    uuid.UUID   `json:"asset_id"`
-	VersionID  uuid.UUID   `json:"version_id"`
-	VariantKey pgtype.Text `json:"variant_key"`
+	Slot           string      `json:"slot"`
+	Position       int64       `json:"position"`
+	AssetID        uuid.UUID   `json:"asset_id"`
+	VersionID      uuid.UUID   `json:"version_id"`
+	VariantKey     pgtype.Text `json:"variant_key"`
+	PlatformCode   string      `json:"platform_code"`
+	Kind           string      `json:"kind"`
+	Category       string      `json:"category"`
+	SourceRole     string      `json:"source_role"`
+	SourceIdentity string      `json:"source_identity"`
+	Name           string      `json:"name"`
+	Highlight      pgtype.Bool `json:"highlight"`
+	Urls           []byte      `json:"urls"`
 }
 
 func (q *Queries) ListGameAssetPresentation(ctx context.Context, arg ListGameAssetPresentationParams) ([]ListGameAssetPresentationRow, error) {
 	rows, err := q.db.Query(ctx, listGameAssetPresentation,
+		arg.IncludePreview,
 		arg.GameID,
 		arg.Locale,
 		arg.Surface,
@@ -393,6 +407,14 @@ func (q *Queries) ListGameAssetPresentation(ctx context.Context, arg ListGameAss
 			&i.AssetID,
 			&i.VersionID,
 			&i.VariantKey,
+			&i.PlatformCode,
+			&i.Kind,
+			&i.Category,
+			&i.SourceRole,
+			&i.SourceIdentity,
+			&i.Name,
+			&i.Highlight,
+			&i.Urls,
 		); err != nil {
 			return nil, err
 		}
@@ -743,6 +765,34 @@ func (q *Queries) ReadGameAssetVersion(ctx context.Context, arg ReadGameAssetVer
 		&i.SelectedAt,
 		&i.Current,
 	)
+	return i, err
+}
+
+const readPublicGameAssetPresentation = `-- name: ReadPublicGameAssetPresentation :one
+SELECT p.game_id,p.locale,p.revision
+FROM games g JOIN game_asset_presentations p ON p.game_id=g.id
+JOIN game_published_localizations l ON l.game_id=p.game_id AND l.locale=p.locale AND l.revision=p.revision
+WHERE g.public_id=$1 AND g.status='published' AND g.content_rating='sfw' AND p.surface='published'
+ AND (p.locale=$2::text OR NOT EXISTS (
+  SELECT 1 FROM game_published_localizations exact WHERE exact.game_id=g.id AND exact.locale=$2))
+ORDER BY (p.locale=$2) DESC,p.locale LIMIT 1
+`
+
+type ReadPublicGameAssetPresentationParams struct {
+	PublicID string `json:"public_id"`
+	Locale   string `json:"locale"`
+}
+
+type ReadPublicGameAssetPresentationRow struct {
+	GameID   uuid.UUID `json:"game_id"`
+	Locale   string    `json:"locale"`
+	Revision int64     `json:"revision"`
+}
+
+func (q *Queries) ReadPublicGameAssetPresentation(ctx context.Context, arg ReadPublicGameAssetPresentationParams) (ReadPublicGameAssetPresentationRow, error) {
+	row := q.db.QueryRow(ctx, readPublicGameAssetPresentation, arg.PublicID, arg.Locale)
+	var i ReadPublicGameAssetPresentationRow
+	err := row.Scan(&i.GameID, &i.Locale, &i.Revision)
 	return i, err
 }
 

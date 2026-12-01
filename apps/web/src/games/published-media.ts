@@ -1,4 +1,4 @@
-import type { PublicGameMedia, PublicGameMediaImage, SteamMovieSources } from './profile-data'
+import type { PublicGameGallery, PublicGalleryItem, PublicGameMedia, PublicGameMediaImage, PublicGameMovie, SteamMovieSources } from './profile-data'
 
 const steamDomains = ['steamstatic.com', 'steamcontent.com']
 const steamHosts = ['steamcdn-a.akamaihd.net', 'steamuserimages-a.akamaihd.net']
@@ -70,6 +70,38 @@ function mediaID(value: unknown, allowZero: boolean): value is string {
     (allowZero || value !== '0') && (value.length < 20 || value <= '18446744073709551615')
 }
 
+function selectMovie(movie?: PublicGameMovie): PublicGameMovie | undefined {
+  if (!movie || !mediaID(movie.movie_id, false)) return undefined
+  const sources: SteamMovieSources = {}
+  for (const key of Object.keys(sourceExtensions) as (keyof SteamMovieSources)[]) {
+    const url = publishedMediaURL(movie.sources?.[key], sourceExtensions[key])
+    if (url) sources[key] = url
+  }
+  const name = typeof movie.name === 'string' && encoder.encode(movie.name).length <= 256 && !/[\p{Cc}\p{Cf}]/u.test(movie.name) ? movie.name : ''
+  const thumbnail_url = publishedMediaURL(movie.thumbnail_url)
+  return name || thumbnail_url || Object.keys(sources).length ? { movie_id: movie.movie_id, name, thumbnail_url,
+    highlight: typeof movie.highlight === 'boolean' ? movie.highlight : undefined, sources } : undefined
+}
+
+export const galleryCursor = (value?: string) => typeof value === 'string' && /^[1-9]\d{0,18}~(?:0|[1-9]\d{0,15})$/.test(value)
+
+export function selectPublishedGallery(value?: PublicGameGallery): PublicGameGallery | undefined {
+  if (!value || !['zh', 'en'].includes(value.locale) || typeof value.fallback !== 'boolean' ||
+      !Array.isArray(value.items) || value.items.length > 16 || value.next !== undefined && !galleryCursor(value.next)) return undefined
+  function entry(item?: PublicGalleryItem): PublicGalleryItem | undefined {
+    if (!item || !Number.isSafeInteger(item.position) || item.position < 0) return undefined
+    const thumbnail_url = publishedMediaURL(item.thumbnail_url)
+    const full_url = publishedMediaURL(item.full_url)
+    const movie = selectMovie(item.movie)
+    const role = item.role && (item.role === 'screenshot' || Object.hasOwn(artworkFamilies, item.role)) ? item.role : undefined
+    return item.movie ? movie && { position: item.position, thumbnail_url, movie } :
+      thumbnail_url || full_url ? { position: item.position, role, thumbnail_url, full_url } : undefined
+  }
+  const cover = value.cover?.position === 0 && !value.cover.movie ? entry(value.cover) : undefined
+  const items = value.items.map(entry).filter(item => item !== undefined)
+  return { locale: value.locale, fallback: value.fallback, cover, items, next: value.next }
+}
+
 export function selectPublishedMedia(value?: PublicGameMedia): PublicGameMedia | undefined {
   if (value?.version !== 2 || (value.locale !== 'zh' && value.locale !== 'en') ||
       typeof value.fallback !== 'boolean' || !Array.isArray(value.images) ||
@@ -89,19 +121,7 @@ export function selectPublishedMedia(value?: PublicGameMedia): PublicGameMedia |
     const full_url = publishedMediaURL(shot.full_url)
     return thumbnail_url || full_url ? [{ screenshot_id: shot.screenshot_id, thumbnail_url, full_url }] : []
   })
-  const movies = value.movies.slice(0, 4).flatMap(movie => {
-    if (!mediaID(movie?.movie_id, false)) return []
-    const sources: SteamMovieSources = {}
-    for (const key of Object.keys(sourceExtensions) as (keyof SteamMovieSources)[]) {
-      const url = publishedMediaURL(movie.sources?.[key], sourceExtensions[key])
-      if (url) sources[key] = url
-    }
-    const name = typeof movie.name === 'string' && encoder.encode(movie.name).length <= 256 && !/[\p{Cc}\p{Cf}]/u.test(movie.name) ? movie.name : ''
-    const thumbnail_url = publishedMediaURL(movie.thumbnail_url)
-    if (!name && !thumbnail_url && Object.keys(sources).length === 0) return []
-    return [{ movie_id: movie.movie_id, name, thumbnail_url,
-      highlight: typeof movie.highlight === 'boolean' ? movie.highlight : undefined, sources }]
-  })
+  const movies = value.movies.slice(0, 4).map(selectMovie).filter(movie => movie !== undefined)
 
   return cover || images.length || screenshots.length || movies.length
     ? { version: 2, locale: value.locale, fallback: value.fallback, cover, images, screenshots, movies }

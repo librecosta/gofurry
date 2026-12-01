@@ -1,0 +1,148 @@
+package catalog
+
+import (
+	"context"
+	json "encoding/json/v2"
+	"errors"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
+)
+
+const publicGalleryPageSize = 16
+
+type PublicGalleryItem struct {
+	Position  int64            `json:"position"`
+	Role      string           `json:"role,omitempty"`
+	Thumbnail string           `json:"thumbnail_url,omitempty"`
+	Full      string           `json:"full_url,omitempty"`
+	Movie     *PublicGameMovie `json:"movie,omitempty"`
+}
+
+type PublicGameGallery struct {
+	Locale   string              `json:"locale"`
+	Fallback bool                `json:"fallback"`
+	Cover    *PublicGalleryItem  `json:"cover,omitempty"`
+	Items    []PublicGalleryItem `json:"items"`
+	Next     string              `json:"next,omitempty"`
+}
+
+func projectGalleryItem(row dbgen.ListGameAssetPresentationRow) *PublicGalleryItem {
+	var urls map[string]string
+	if row.PlatformCode != "steam" || json.Unmarshal(row.Urls, &urls) != nil {
+		return nil
+	}
+	out := PublicGalleryItem{Position: row.Position}
+	if row.Kind == "image" {
+		out.Role = row.SourceRole
+		first := func(keys ...string) string {
+			for _, key := range keys {
+				if link := publicMediaURL(urls[key], ""); link != "" {
+					return link
+				}
+			}
+			return ""
+		}
+		out.Thumbnail = first(row.VariantKey.String, "thumbnail", "standard", "2x", "full")
+		out.Full = first(row.VariantKey.String, "full", "standard", "2x", "thumbnail")
+		if out.Full == "" {
+			return nil
+		}
+		return &out
+	}
+	if row.Kind != "video" || !publicMediaID(row.SourceIdentity, false) {
+		return nil
+	}
+	name := row.Name
+	if len(name) > 256 || !utf8.ValidString(name) || strings.ContainsFunc(name, unsafeMediaRune) {
+		name = ""
+	}
+	thumbnail := publicMediaURL(urls["poster"], "")
+	sources := SteamMovieSources{
+		MP4480: publicMediaURL(urls["mp4_480"], ".mp4"), MP4Max: publicMediaURL(urls["mp4_max"], ".mp4"),
+		WebM480: publicMediaURL(urls["webm_480"], ".webm"), WebMMax: publicMediaURL(urls["webm_max"], ".webm"),
+		HLSH264:  publicMediaURL(urls["hls_h264"], ".m3u8"),
+		DASHH264: publicMediaURL(urls["dash_h264"], ".mpd"), DASHAV1: publicMediaURL(urls["dash_av1"], ".mpd"),
+	}
+	if name == "" && thumbnail == "" && sources == (SteamMovieSources{}) {
+		return nil
+	}
+	out.Thumbnail = thumbnail
+	out.Movie = &PublicGameMovie{ID: row.SourceIdentity, Name: name, Thumbnail: thumbnail, Sources: sources}
+	if row.Highlight.Valid {
+		out.Movie.Highlight = &row.Highlight.Bool
+	}
+	return &out
+}
+
+func readPublicGameGallery(ctx context.Context, q *dbgen.Queries, id, locale string, revision, after int64) (*PublicGameGallery, error) {
+	row, err := q.ReadPublicGameAssetPresentation(ctx, dbgen.ReadPublicGameAssetPresentationParams{PublicID: id, Locale: locale})
+	if errors.Is(err, pgx.ErrNoRows) && after < 0 {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, classify(err)
+	}
+	if after >= 0 && revision != row.Revision {
+		return nil, ErrConflict
+	}
+	out := &PublicGameGallery{Locale: row.Locale, Fallback: locale != row.Locale, Items: []PublicGalleryItem{}}
+	params := dbgen.ListGameAssetPresentationParams{GameID: row.GameID, Locale: row.Locale, Surface: "published", AfterPosition: after, IncludePreview: true}
+	if after < 0 {
+		params.Slot, params.TakeRows = "cover", 1
+		cover, err := q.ListGameAssetPresentation(ctx, params)
+		if err != nil {
+			return nil, classify(err)
+		}
+		if len(cover) > 0 {
+			out.Cover = projectGalleryItem(cover[0])
+		}
+	}
+	params.Slot, params.TakeRows = "gallery", publicGalleryPageSize+1
+	rows, err := q.ListGameAssetPresentation(ctx, params)
+	if err != nil {
+		return nil, classify(err)
+	}
+	if len(rows) > publicGalleryPageSize {
+		rows = rows[:publicGalleryPageSize]
+		out.Next = strconv.FormatInt(row.Revision, 10) + "~" + strconv.FormatInt(rows[len(rows)-1].Position, 10)
+	}
+	for _, row := range rows {
+		if item := projectGalleryItem(row); item != nil {
+			out.Items = append(out.Items, *item)
+		}
+	}
+	return out, nil
+}
+
+func (s *Service) PublicGameGallery(ctx context.Context, id, locale, cursor string) (*PublicGameGallery, error) {
+	if !ValidPublicID(id) {
+		return nil, ErrNotFound
+	}
+	version, position, ok := strings.Cut(cursor, "~")
+	revision, rerr := strconv.ParseInt(version, 10, 64)
+	after, aerr := strconv.ParseInt(position, 10, 64)
+	if locale != "en" && locale != "zh" || !ok || rerr != nil || aerr != nil || revision < 1 || after < 0 || after > (1<<53)-1 ||
+		strconv.FormatInt(revision, 10) != version || strconv.FormatInt(after, 10) != position {
+		return nil, ErrInvalid
+	}
+	if s.pool == nil {
+		return nil, ErrUnavailable
+	}
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	tx, q, err := s.channelRead(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	out, err := readPublicGameGallery(ctx, q, id, locale, revision, after)
+	if err != nil {
+		return nil, err
+	}
+	return out, classify(tx.Commit(ctx))
+}

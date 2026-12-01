@@ -8,7 +8,7 @@ import type { CatalogParams } from '../catalog/detail'
 import { defaultLocale } from '../locale-path'
 import type { Locale, Region } from '../preferences'
 import { publicID, publicSlug, type List } from './data'
-import { profileMediaPolicy } from './published-media'
+import { galleryCursor, profileMediaPolicy, selectPublishedGallery } from './published-media'
 import { countries, newsArticleID, profileMediaURL, storyURL, validApp, type NewsArticle, type Country, type Insights, type Profile, type PublicSteamChange, type Related, type Story } from './profile-data'
 
 type Identity = { id: string; locale: Locale; region: Region }
@@ -111,6 +111,17 @@ export const readGameChanges = createServerFn({ method: 'GET' }).validator((inpu
     if (data.after) params.set('after', data.after)
     const result: List<PublicSteamChange> | null = await fetchProfile(data, '/changes', params, 128 << 10)
     return result && Array.isArray(result.items) && result.items.length <= 30 ? result : null
+  } catch { return null }
+})
+
+export const readGameGallery = createServerFn({ method: 'GET' }).validator((input: Identity & { after: string }) => {
+  validate(input)
+  if (!galleryCursor(input.after)) throw new Error('Invalid gallery cursor')
+  return input
+}).handler(async ({ data }) => {
+  try {
+    const params = new URLSearchParams({ locale: data.locale, after: data.after })
+    return selectPublishedGallery(await fetchProfile(data, '/gallery', params, 352 << 10)) ?? null
   } catch { return null }
 })
 

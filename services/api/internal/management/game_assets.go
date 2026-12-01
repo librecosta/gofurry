@@ -57,7 +57,7 @@ func (o *Operations) gameAssets(g fiber.Router) {
 			return s.EditGameAssetLibrary(ctx, id, in)
 		}))
 	g.Get("/games/:id/asset-presentation", func(c fiber.Ctx) error {
-		q, err := gameAssetQuery(c, "locale", "surface", "slot", "after")
+		q, err := gameAssetQuery(c, "locale", "surface", "slot", "after", "preview")
 		if err != nil {
 			return err
 		}
@@ -68,7 +68,11 @@ func (o *Operations) gameAssets(g fiber.Router) {
 				return fiber.ErrBadRequest
 			}
 		}
-		out, err := o.Catalog.ManagementGameAssetPresentation(c.Context(), c.Params("id"), q.Get("locale"), q.Get("surface"), q.Get("slot"), after)
+		preview := q.Get("preview")
+		if preview != "" && preview != "1" {
+			return fiber.ErrBadRequest
+		}
+		out, err := o.Catalog.ManagementGameAssetPresentation(c.Context(), c.Params("id"), q.Get("locale"), q.Get("surface"), q.Get("slot"), after, preview == "1")
 		if err != nil {
 			return failure(err)
 		}

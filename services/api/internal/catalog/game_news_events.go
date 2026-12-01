@@ -65,10 +65,10 @@ func (s *Service) PublicGameNewsArticle(ctx context.Context, market ChannelMarke
 	return out, nil
 }
 
-type SteamEventOpsItem struct {
-	dbgen.SteamEventOperationsPageRow
-	Metrics  jsontext.Value `json:"metrics"`
-	Metadata jsontext.Value `json:"metadata"`
+type SteamEventOpsGroup struct {
+	ID          uuid.UUID      `json:"id"`
+	PublishedAt *time.Time     `json:"published_at"`
+	Variants    jsontext.Value `json:"variants"`
 }
 
 type SteamEventOpsDetail struct {
@@ -78,29 +78,30 @@ type SteamEventOpsDetail struct {
 	Previous jsontext.Value `json:"previous,omitzero"`
 }
 
-func (s *Service) SteamEventOperations(ctx context.Context, game, locale, query string, before uuid.UUID) (ChannelPage[SteamEventOpsItem], error) {
-	if !ValidPublicID(game) || (locale != "" && locale != "en" && locale != "zh" && locale != "unknown") || !ManagementSearch(query) {
-		return ChannelPage[SteamEventOpsItem]{}, ErrInvalid
+func (s *Service) SteamEventOperations(ctx context.Context, game, locale, visibility, query string, before uuid.UUID) (ChannelPage[SteamEventOpsGroup], error) {
+	if !ValidPublicID(game) || (locale != "" && locale != "en" && locale != "zh" && locale != "unknown") || !ManagementSearch(query) ||
+		(visibility != "" && visibility != "allowed" && visibility != "hidden" && visibility != "unavailable") {
+		return ChannelPage[SteamEventOpsGroup]{}, ErrInvalid
 	}
 	if s.pool == nil {
-		return ChannelPage[SteamEventOpsItem]{}, ErrUnavailable
-	}
-	if before == uuid.Nil() {
-		for i := range before {
-			before[i] = 255
-		}
+		return ChannelPage[SteamEventOpsGroup]{}, ErrUnavailable
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	rows, err := dbgen.New(s.pool).SteamEventOperationsPage(ctx, dbgen.SteamEventOperationsPageParams{
-		PublicID: game, BeforeID: before, Locale: locale, Search: query,
+		PublicID: game, BeforeID: before, Locale: locale, Visibility: visibility, Search: query,
 	})
 	if err != nil {
-		return ChannelPage[SteamEventOpsItem]{}, classify(err)
+		return ChannelPage[SteamEventOpsGroup]{}, classify(err)
 	}
-	out := ChannelPage[SteamEventOpsItem]{Items: []SteamEventOpsItem{}}
+	out := ChannelPage[SteamEventOpsGroup]{Items: []SteamEventOpsGroup{}}
 	for _, r := range rows[:min(len(rows), 30)] {
-		out.Items = append(out.Items, SteamEventOpsItem{SteamEventOperationsPageRow: r, Metrics: r.Metrics, Metadata: r.Metadata})
+		group := SteamEventOpsGroup{ID: r.ID, Variants: r.Variants}
+		if r.PublishedAt.Valid {
+			t := r.PublishedAt.Time.UTC()
+			group.PublishedAt = &t
+		}
+		out.Items = append(out.Items, group)
 	}
 	if len(rows) > 30 {
 		out.After = rows[29].ID.String()

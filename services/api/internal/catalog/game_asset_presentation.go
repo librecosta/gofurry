@@ -30,16 +30,25 @@ type GameAssetPresentationEdit struct {
 }
 
 type GameAssetPresentationPage struct {
-	Revision *int64                               `json:"revision,omitempty"`
-	Items    []dbgen.ListGameAssetPresentationRow `json:"items"`
-	Next     *int64                               `json:"next,omitempty"`
+	GameRevision *int64                      `json:"game_revision,omitempty"`
+	Revision     *int64                      `json:"revision,omitempty"`
+	Items        []GameAssetPresentationItem `json:"items"`
+	Next         *int64                      `json:"next,omitempty"`
+}
+
+type GameAssetPresentationItem struct {
+	GameAssetPosition
+	AssetID    uuid.UUID          `json:"asset_id"`
+	VersionID  uuid.UUID          `json:"version_id"`
+	VariantKey pgtype.Text        `json:"variant_key"`
+	Preview    *PublicGalleryItem `json:"preview,omitempty"`
 }
 
 func validAssetPosition(p GameAssetPosition) bool {
 	return p.Slot == "cover" && p.Position == 0 || p.Slot == "gallery" && p.Position >= 0 && p.Position <= (1<<53)-1
 }
 
-func (s *Service) ManagementGameAssetPresentation(ctx context.Context, id, locale, surface, slot string, after int64) (GameAssetPresentationPage, error) {
+func (s *Service) ManagementGameAssetPresentation(ctx context.Context, id, locale, surface, slot string, after int64, preview bool) (GameAssetPresentationPage, error) {
 	if !ValidPublicID(id) || locale != "zh" && locale != "en" ||
 		!slices.Contains([]string{"draft", "published", "legacy_draft", "legacy_published"}, surface) ||
 		(slot != "artwork" || surface == "draft" || surface == "published") && !validAssetPosition(GameAssetPosition{Slot: slot}) || after < -1 {
@@ -50,22 +59,39 @@ func (s *Service) ManagementGameAssetPresentation(ctx context.Context, id, local
 		if err != nil {
 			return out, err
 		}
+		if preview {
+			out.GameRevision = &g.Revision
+		}
 		p, err := q.ReadGameAssetPresentation(ctx, dbgen.ReadGameAssetPresentationParams{GameID: g.ID, Locale: locale, Surface: surface})
 		if errors.Is(err, pgx.ErrNoRows) {
-			out.Items = []dbgen.ListGameAssetPresentationRow{}
+			out.Items = []GameAssetPresentationItem{}
 			return out, nil
 		}
 		if err != nil {
 			return out, err
 		}
 		out.Revision = &p.Revision
-		out.Items, err = q.ListGameAssetPresentation(ctx, dbgen.ListGameAssetPresentationParams{
-			GameID: g.ID, Locale: locale, Surface: surface, Slot: slot, AfterPosition: after, TakeRows: gameAssetPageSize + 1})
-		if len(out.Items) > gameAssetPageSize {
-			out.Items = out.Items[:gameAssetPageSize]
-			out.Next = &out.Items[len(out.Items)-1].Position
+		rows, err := q.ListGameAssetPresentation(ctx, dbgen.ListGameAssetPresentationParams{
+			GameID: g.ID, Locale: locale, Surface: surface, Slot: slot, AfterPosition: after, TakeRows: gameAssetPageSize + 1, IncludePreview: preview})
+		if err != nil {
+			return out, err
 		}
-		return out, err
+		if len(rows) > gameAssetPageSize {
+			rows = rows[:gameAssetPageSize]
+			out.Next = &rows[len(rows)-1].Position
+		}
+		out.Items = make([]GameAssetPresentationItem, 0, len(rows))
+		for _, row := range rows {
+			item := GameAssetPresentationItem{
+				GameAssetPosition: GameAssetPosition{Slot: row.Slot, Position: row.Position}, AssetID: row.AssetID,
+				VersionID: row.VersionID, VariantKey: row.VariantKey,
+			}
+			if preview {
+				item.Preview = projectGalleryItem(row)
+			}
+			out.Items = append(out.Items, item)
+		}
+		return out, nil
 	})
 }
 

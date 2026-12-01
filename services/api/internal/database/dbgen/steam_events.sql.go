@@ -286,47 +286,58 @@ func (q *Queries) SteamEventOperationsDetail(ctx context.Context, arg SteamEvent
 }
 
 const steamEventOperationsPage = `-- name: SteamEventOperationsPage :many
-SELECT e.id,gs.external_key AS app_id,e.event_gid,e.announcement_gid,e.language,e.headline,e.published_at,e.updated_at,
- e.observed_at,e.hidden,e.eligible,e.revision,e.metrics,e.metadata
-FROM games g JOIN game_sources gs ON gs.game_id=g.id AND gs.platform_code='steam'
-JOIN game_steam_events e ON e.game_source_id=gs.id
-WHERE g.public_id=$1 AND e.id<$2::uuid
- AND ($3::text='' OR CASE $3::text WHEN 'en' THEN e.language=0 WHEN 'zh' THEN e.language=6 ELSE e.language NOT IN (0,6) END)
- AND ($4::text='' OR strpos(lower(e.headline),lower($4::text))>0
-      OR e.event_gid=$4::text OR e.announcement_gid=$4::text)
-ORDER BY e.id DESC LIMIT 31
+WITH articles AS (
+ SELECT e.id,e.game_source_id,e.egress_region,e.event_gid,e.language,e.headline,e.published_at,e.hidden,e.eligible,
+  (($1::text='' OR CASE $1::text WHEN 'en' THEN e.language=0 WHEN 'zh' THEN e.language=6 ELSE e.language NOT IN (0,6) END)
+    AND ($2::text='' OR CASE $2::text
+      WHEN 'hidden' THEN e.hidden WHEN 'allowed' THEN NOT e.hidden AND e.eligible ELSE NOT e.hidden AND NOT e.eligible END)
+    AND ($3::text='' OR strpos(lower(e.headline),lower($3::text))>0
+        OR e.event_gid=$3::text OR e.announcement_gid=$3::text)) AS matches
+ FROM games g JOIN game_sources gs ON gs.game_id=g.id AND gs.platform_code='steam'
+ JOIN game_steam_events e ON e.game_source_id=gs.id
+ WHERE g.public_id=$4
+), event_groups AS (
+ SELECT a.game_source_id,a.egress_region,a.event_gid,
+  (array_agg(a.id ORDER BY a.id))[1]::uuid AS id,
+  max(a.published_at)::timestamptz AS published_at,
+  coalesce(max(a.published_at),'-infinity'::timestamptz)::timestamptz AS sort_at,
+  bool_or(a.matches) AS matches
+ FROM articles a GROUP BY a.game_source_id,a.egress_region,a.event_gid
+), page AS (
+ SELECT g.game_source_id, g.egress_region, g.event_gid, g.id, g.published_at, g.sort_at, g.matches FROM event_groups g
+ WHERE g.matches AND ($5::uuid='00000000-0000-0000-0000-000000000000'::uuid
+  OR (g.sort_at,g.id)<(SELECT c.sort_at,c.id FROM event_groups c WHERE c.id=$5::uuid))
+ ORDER BY g.sort_at DESC,g.id DESC LIMIT 31
+)
+SELECT p.id,p.published_at,
+ (SELECT jsonb_agg(jsonb_build_object('id',a.id,'language',a.language,'headline',a.headline,
+   'hidden',a.hidden,'eligible',a.eligible,'matches',a.matches) ORDER BY a.language,a.id)::jsonb
+  FROM articles a WHERE a.game_source_id=p.game_source_id AND a.egress_region=p.egress_region AND a.event_gid=p.event_gid
+ ) AS variants
+FROM page p ORDER BY p.sort_at DESC,p.id DESC
 `
 
 type SteamEventOperationsPageParams struct {
-	PublicID string    `json:"public_id"`
-	BeforeID uuid.UUID `json:"before_id"`
-	Locale   string    `json:"locale"`
-	Search   string    `json:"search"`
+	Locale     string    `json:"locale"`
+	Visibility string    `json:"visibility"`
+	Search     string    `json:"search"`
+	PublicID   string    `json:"public_id"`
+	BeforeID   uuid.UUID `json:"before_id"`
 }
 
 type SteamEventOperationsPageRow struct {
-	ID              uuid.UUID          `json:"id"`
-	AppID           string             `json:"app_id"`
-	EventGid        string             `json:"event_gid"`
-	AnnouncementGid string             `json:"announcement_gid"`
-	Language        int32              `json:"language"`
-	Headline        string             `json:"headline"`
-	PublishedAt     pgtype.Timestamptz `json:"published_at"`
-	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
-	ObservedAt      pgtype.Timestamptz `json:"observed_at"`
-	Hidden          bool               `json:"hidden"`
-	Eligible        bool               `json:"eligible"`
-	Revision        int32              `json:"revision"`
-	Metrics         []byte             `json:"metrics"`
-	Metadata        []byte             `json:"metadata"`
+	ID          uuid.UUID          `json:"id"`
+	PublishedAt pgtype.Timestamptz `json:"published_at"`
+	Variants    []byte             `json:"variants"`
 }
 
 func (q *Queries) SteamEventOperationsPage(ctx context.Context, arg SteamEventOperationsPageParams) ([]SteamEventOperationsPageRow, error) {
 	rows, err := q.db.Query(ctx, steamEventOperationsPage,
+		arg.Locale,
+		arg.Visibility,
+		arg.Search,
 		arg.PublicID,
 		arg.BeforeID,
-		arg.Locale,
-		arg.Search,
 	)
 	if err != nil {
 		return nil, err
@@ -335,22 +346,7 @@ func (q *Queries) SteamEventOperationsPage(ctx context.Context, arg SteamEventOp
 	items := []SteamEventOperationsPageRow{}
 	for rows.Next() {
 		var i SteamEventOperationsPageRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.AppID,
-			&i.EventGid,
-			&i.AnnouncementGid,
-			&i.Language,
-			&i.Headline,
-			&i.PublishedAt,
-			&i.UpdatedAt,
-			&i.ObservedAt,
-			&i.Hidden,
-			&i.Eligible,
-			&i.Revision,
-			&i.Metrics,
-			&i.Metadata,
-		); err != nil {
+		if err := rows.Scan(&i.ID, &i.PublishedAt, &i.Variants); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

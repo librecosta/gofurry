@@ -8,7 +8,7 @@ import { PlayIcon } from '@phosphor-icons/react/dist/ssr/Play'
 import { ImageIcon } from '@phosphor-icons/react/dist/ssr/Image'
 import type { Locale } from '../preferences'
 import { profileCopy } from './profile-copy'
-import { profileMediaURL, type GameSource, type PublicGameMedia } from './profile-data'
+import { profileMediaURL, type GameSource, type PublicGameGallery, type PublicGameMedia } from './profile-data'
 import PublishedGallery from './profile-published-gallery'
 import styles from './profile.module.scss'
 
@@ -96,6 +96,10 @@ function LegacyGallery({ sources, locale }: { sources: GameSource[]; locale: Loc
   </div>
 }
 
-export default function Gallery({ sources, published, locale }: { sources: GameSource[]; published?: PublicGameMedia; locale: Locale }) {
-  return published ? <PublishedGallery media={published} locale={locale} /> : <LegacyGallery sources={sources} locale={locale} />
+export default function Gallery({ sources, published, ordered, loadPage, locale }: {
+  sources: GameSource[]; published?: PublicGameMedia; ordered?: PublicGameGallery; locale: Locale
+  loadPage: (cursor: string) => Promise<PublicGameGallery | null>
+}) {
+  return ordered || published ? <PublishedGallery media={published} ordered={ordered} loadPage={loadPage} locale={locale} /> :
+    <LegacyGallery sources={sources} locale={locale} />
 }

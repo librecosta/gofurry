@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"errors"
 	"strconv"
 
 	"github.com/gofiber/fiber/v3"
@@ -60,6 +61,21 @@ func GameChanges(service *catalog.Service, market catalog.ChannelMarket) fiber.H
 		out, err := service.PublicSteamChanges(c.Context(), c.Params("publicID"), market,
 			catalog.SteamChangeFilter{After: args["after"], Code: args["code"], From: args["from"], Through: args["through"]})
 		return catalogResponse(c, out, err)
+	}
+}
+
+func GameGallery(service *catalog.Service, market catalog.ChannelMarket) fiber.Handler {
+	return func(c fiber.Ctx) error {
+		params, ok := gameProfileParams(c, "locale", "after")
+		if !ok {
+			return catalogResponse(c, nil, catalog.ErrInvalid)
+		}
+		data, err := service.PublicGameGallery(c.Context(), c.Params("publicID"), profileLocale(market, params["locale"]), params["after"])
+		if errors.Is(err, catalog.ErrConflict) {
+			c.Set("Cache-Control", "no-store")
+			return fiber.ErrConflict
+		}
+		return catalogResponse(c, data, err)
 	}
 }
 

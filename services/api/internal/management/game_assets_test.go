@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	json "encoding/json/v2"
+	"errors"
 	"flag"
 	"github.com/librecosta/gofurry/services/api/internal/catalog"
 	"github.com/librecosta/gofurry/services/api/internal/database"
@@ -31,6 +32,7 @@ func TestGameAssetQueryBoundaries(t *testing.T) {
 		"/assets?locale=en&locale=zh-cn", "/assets?source_role=../../bad", "/assets?kind=movie",
 		"/asset-presentation?locale=en&surface=published&slot=artwork",
 		"/asset-presentation?locale=en&surface=published&slot=gallery&after=-1",
+		"/asset-presentation?locale=en&surface=published&slot=gallery&preview=yes",
 	} {
 		mediaCursorRequest(t, app, token, base+path, http.StatusBadRequest, nil)
 	}
@@ -237,7 +239,56 @@ FROM versions v`, gameID); err != nil {
 		PreviewToken: view.PreviewToken, ConfirmRelevance: true, ContentRating: "sfw"}, http.StatusOK, &result)
 	var next catalog.GameAssetPresentationPage
 	mediaCursorRequest(t, app, cfg.Management.Token, presentation+"?locale=en&surface=published&slot=gallery", http.StatusOK, &next)
-	if len(next.Items) != 32 || *next.Revision != result.Revision || next.Items[0].Position != 5 {
+	if len(next.Items) != 32 || *next.Revision != result.Revision || next.Items[0].Position != 5 || next.GameRevision != nil || next.Items[0].Preview != nil {
 		t.Fatal("explicit publication did not snapshot the presentation")
+	}
+	mediaCursorRequest(t, app, cfg.Management.Token, presentation+"?locale=en&surface=published&slot=gallery&preview=1", http.StatusOK, &next)
+	if next.GameRevision == nil || *next.GameRevision != result.Revision || next.Items[0].Preview == nil {
+		t.Fatal("review request did not identify the game revision and projected media")
+	}
+	market := catalog.ChannelMarket{Region: "CN", Egress: "cn"}
+	public := func() *catalog.PublicGameGallery {
+		t.Helper()
+		profile, err := s.PublicGameProfile(ctx, market, publicID, "en")
+		if err != nil || profile.Gallery == nil || len(profile.Gallery.Items) != 16 || profile.Gallery.Next == "" {
+			t.Fatalf("published gallery first page: %v", err)
+		}
+		return profile.Gallery
+	}
+	before := public()
+	var positions []int64
+	for page := before; ; {
+		for _, item := range page.Items {
+			positions = append(positions, item.Position)
+		}
+		if page.Next == "" {
+			break
+		}
+		page, err = s.PublicGameGallery(ctx, publicID, "en", page.Next)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(positions) != 94 || positions[0] != 5 || positions[1] != 10 || positions[2] != 20 || positions[93] != 930 {
+		t.Fatalf("public pagination did not preserve order: %v", positions)
+	}
+	moveOnly := catalog.GameAssetPresentationEdit{Locale: "en", Revision: result.Revision,
+		Remove: []catalog.GameAssetPosition{{Slot: "gallery", Position: 20}},
+		Set:    []catalog.GameAssetPlacement{{GameAssetPosition: catalog.GameAssetPosition{Slot: "gallery", Position: 1}, VersionID: ids[2]}}}
+	operation(presentation, http.MethodPatch, "operator", moveOnly, http.StatusOK, &result)
+	if pending := public(); pending.Items[0].Position != 5 || pending.Next != before.Next {
+		t.Fatal("draft reorder changed the live gallery")
+	}
+	view, err = s.ManagementGame(ctx, publicID)
+	if err != nil || !view.HasUnpublishedChanges {
+		t.Fatalf("draft reorder not marked for publication: %v", err)
+	}
+	operation(base+"/publish-changes", http.MethodPost, "operator", catalog.GamePublicationReview{Revision: view.Revision,
+		PreviewToken: view.PreviewToken, ConfirmRelevance: true, ContentRating: "sfw"}, http.StatusOK, &result)
+	if after := public(); after.Items[0].Position != 1 || after.Items[1].Position != 5 || after.Next == before.Next {
+		t.Fatal("published reorder did not update the live gallery")
+	}
+	if _, err := s.PublicGameGallery(ctx, publicID, "en", before.Next); !errors.Is(err, catalog.ErrConflict) {
+		t.Fatalf("previous publication cursor should conflict: %v", err)
 	}
 }
