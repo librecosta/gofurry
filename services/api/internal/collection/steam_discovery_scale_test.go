@@ -23,7 +23,7 @@ func TestSteamDiscoveryScale(t *testing.T) {
 	defer pool.Close()
 	q := dbgen.New(pool)
 	must(t, q.InitSteamDiscovery(ctx, "scale"))
-	d := &Discovery{pool: pool, config: platform.DiscoveryConfig{Namespace: "scale", PollInterval: time.Second, ScanInterval: time.Minute, PageSize: 64, ExplorePerDay: 2}, intake: NewIntake(pool, nil)}
+	d := &Discovery{pool: pool, config: platform.DiscoveryConfig{Namespace: "scale", PollInterval: time.Second, ScanInterval: time.Minute, PageSize: 64, ExplorePerDay: 2}, intake: NewIntake(pool)}
 	conn, err := pool.Acquire(ctx)
 	must(t, err)
 	defer conn.Release()

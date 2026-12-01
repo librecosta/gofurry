@@ -69,14 +69,14 @@ type GameMediaOrigin struct {
 	GameSourceID          uuid.UUID `json:"game_source_id"`
 	CollectionSourceID    uuid.UUID `json:"collection_source_id"`
 	BindingID             uuid.UUID `json:"binding_id"`
-	TargetID              uuid.UUID `json:"target_id"`
+	TargetID              uuid.UUID `json:"target_id,omitzero"`
 	Namespace             string    `json:"namespace"`
 	Capability            string    `json:"capability"`
 	OutputSchema          int32     `json:"output_schema"`
 	Locale                string    `json:"locale"`
 	StoreCountry          string    `json:"store_country"`
 	EgressRegion          string    `json:"egress_region"`
-	RequestedEgressRegion string    `json:"requested_egress_region"`
+	RequestedEgressRegion string    `json:"requested_egress_region,omitempty"`
 	ScopeKey              string    `json:"scope_key"`
 	ObservationID         uuid.UUID `json:"observation_id"`
 	ContentHash           string    `json:"content_hash"`

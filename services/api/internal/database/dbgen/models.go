@@ -445,7 +445,7 @@ type GameSourceMedium struct {
 	GameSourceID          uuid.UUID          `json:"game_source_id"`
 	CollectionSourceID    uuid.UUID          `json:"collection_source_id"`
 	BindingID             uuid.UUID          `json:"binding_id"`
-	TargetID              uuid.UUID          `json:"target_id"`
+	TargetID              *uuid.UUID         `json:"target_id"`
 	Namespace             string             `json:"namespace"`
 	Capability            string             `json:"capability"`
 	OutputSchema          int32              `json:"output_schema"`
@@ -454,7 +454,7 @@ type GameSourceMedium struct {
 	EgressRegion          string             `json:"egress_region"`
 	RequestedEgressRegion string             `json:"requested_egress_region"`
 	ScopeKey              string             `json:"scope_key"`
-	Epoch                 uuid.UUID          `json:"epoch"`
+	Epoch                 *uuid.UUID         `json:"epoch"`
 	Position              int64              `json:"position"`
 	EventAt               pgtype.Timestamptz `json:"event_at"`
 	State                 string             `json:"state"`
@@ -474,7 +474,7 @@ type GameSourceMetadatum struct {
 	Section       string             `json:"section"`
 	BindingID     uuid.UUID          `json:"binding_id"`
 	ScopeKey      string             `json:"scope_key"`
-	Epoch         uuid.UUID          `json:"epoch"`
+	Epoch         *uuid.UUID         `json:"epoch"`
 	Position      int64              `json:"position"`
 	EventAt       pgtype.Timestamptz `json:"event_at"`
 	State         string             `json:"state"`
@@ -500,31 +500,32 @@ type GameSourceTextHistory struct {
 }
 
 type GameSteamEvent struct {
-	ID                 uuid.UUID          `json:"id"`
-	GameSourceID       uuid.UUID          `json:"game_source_id"`
-	CollectionSourceID uuid.UUID          `json:"collection_source_id"`
-	BindingID          uuid.UUID          `json:"binding_id"`
-	TargetID           uuid.UUID          `json:"target_id"`
-	Namespace          string             `json:"namespace"`
-	ScopeKey           string             `json:"scope_key"`
-	RequestedLocale    string             `json:"requested_locale"`
-	EgressRegion       string             `json:"egress_region"`
-	ObservationID      uuid.UUID          `json:"observation_id"`
-	ContentHash        string             `json:"content_hash"`
-	ObservedAt         pgtype.Timestamptz `json:"observed_at"`
-	ConfirmedAt        pgtype.Timestamptz `json:"confirmed_at"`
-	EventGid           string             `json:"event_gid"`
-	AnnouncementGid    string             `json:"announcement_gid"`
-	Language           int32              `json:"language"`
-	Headline           string             `json:"headline"`
-	PublishedAt        pgtype.Timestamptz `json:"published_at"`
-	UpdatedAt          pgtype.Timestamptz `json:"updated_at"`
-	Eligible           bool               `json:"eligible"`
-	Hidden             bool               `json:"hidden"`
-	Revision           int32              `json:"revision"`
-	BodyHash           string             `json:"body_hash"`
-	Metadata           []byte             `json:"metadata"`
-	Metrics            []byte             `json:"metrics"`
+	ID                    uuid.UUID          `json:"id"`
+	GameSourceID          uuid.UUID          `json:"game_source_id"`
+	CollectionSourceID    uuid.UUID          `json:"collection_source_id"`
+	BindingID             uuid.UUID          `json:"binding_id"`
+	TargetID              *uuid.UUID         `json:"target_id"`
+	Namespace             string             `json:"namespace"`
+	ScopeKey              string             `json:"scope_key"`
+	RequestedLocale       pgtype.Text        `json:"requested_locale"`
+	EgressRegion          string             `json:"egress_region"`
+	ObservationID         uuid.UUID          `json:"observation_id"`
+	ContentHash           string             `json:"content_hash"`
+	ObservedAt            pgtype.Timestamptz `json:"observed_at"`
+	ConfirmedAt           pgtype.Timestamptz `json:"confirmed_at"`
+	EventGid              string             `json:"event_gid"`
+	AnnouncementGid       string             `json:"announcement_gid"`
+	Language              int32              `json:"language"`
+	Headline              string             `json:"headline"`
+	PublishedAt           pgtype.Timestamptz `json:"published_at"`
+	UpdatedAt             pgtype.Timestamptz `json:"updated_at"`
+	Eligible              bool               `json:"eligible"`
+	Hidden                bool               `json:"hidden"`
+	Revision              int32              `json:"revision"`
+	BodyHash              string             `json:"body_hash"`
+	Metadata              []byte             `json:"metadata"`
+	Metrics               []byte             `json:"metrics"`
+	InteractionObservedAt pgtype.Timestamptz `json:"interaction_observed_at"`
 }
 
 type GameSteamEventVersion struct {
@@ -538,6 +539,82 @@ type GameSteamEventVersion struct {
 	ObservationID uuid.UUID          `json:"observation_id"`
 	ObservedAt    pgtype.Timestamptz `json:"observed_at"`
 	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
+}
+
+type HarvestV2ResultCurrent struct {
+	ID           uuid.UUID          `json:"id"`
+	Provider     string             `json:"provider"`
+	SourceKey    string             `json:"source_key"`
+	Section      string             `json:"section"`
+	ConditionKey string             `json:"condition_key"`
+	ContentHash  string             `json:"content_hash"`
+	Position     int64              `json:"position"`
+	ObservedAt   pgtype.Timestamptz `json:"observed_at"`
+	ReceivedAt   pgtype.Timestamptz `json:"received_at"`
+	EgressRegion string             `json:"egress_region"`
+	Data         []byte             `json:"data"`
+}
+
+type HarvestV2ResultGap struct {
+	Provider         string             `json:"provider"`
+	Cursor           string             `json:"cursor"`
+	PreviousPosition int64              `json:"previous_position"`
+	RetainedThrough  int64              `json:"retained_through"`
+	Reason           string             `json:"reason"`
+	RecordedAt       pgtype.Timestamptz `json:"recorded_at"`
+}
+
+type HarvestV2ResultHistory struct {
+	ID           uuid.UUID          `json:"id"`
+	Provider     string             `json:"provider"`
+	Position     int64              `json:"position"`
+	SourceKey    string             `json:"source_key"`
+	Section      string             `json:"section"`
+	ConditionKey string             `json:"condition_key"`
+	ContentHash  string             `json:"content_hash"`
+	Operation    string             `json:"operation"`
+	ObservedAt   pgtype.Timestamptz `json:"observed_at"`
+	ReceivedAt   pgtype.Timestamptz `json:"received_at"`
+	EgressRegion string             `json:"egress_region"`
+	Data         []byte             `json:"data"`
+}
+
+type HarvestV2ResultStage struct {
+	ID           uuid.UUID          `json:"id"`
+	Provider     string             `json:"provider"`
+	SourceKey    string             `json:"source_key"`
+	Section      string             `json:"section"`
+	ConditionKey string             `json:"condition_key"`
+	ContentHash  string             `json:"content_hash"`
+	Position     int64              `json:"position"`
+	ObservedAt   pgtype.Timestamptz `json:"observed_at"`
+	ReceivedAt   pgtype.Timestamptz `json:"received_at"`
+	EgressRegion string             `json:"egress_region"`
+	Data         []byte             `json:"data"`
+}
+
+type HarvestV2ResultSync struct {
+	Provider         string             `json:"provider"`
+	Cursor           string             `json:"cursor"`
+	Position         int64              `json:"position"`
+	MemberVersion    int64              `json:"member_version"`
+	SnapshotPage     string             `json:"snapshot_page"`
+	SnapshotCursor   string             `json:"snapshot_cursor"`
+	SnapshotPosition int64              `json:"snapshot_position"`
+	SnapshotMembers  int64              `json:"snapshot_members"`
+	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
+}
+
+type HarvestV2SteamPrice struct {
+	ID           uuid.UUID          `json:"id"`
+	SourceKey    string             `json:"source_key"`
+	ConditionKey string             `json:"condition_key"`
+	ContentHash  string             `json:"content_hash"`
+	ObservedAt   pgtype.Timestamptz `json:"observed_at"`
+	EgressRegion string             `json:"egress_region"`
+	Locale       interface{}        `json:"locale"`
+	StoreCountry string             `json:"store_country"`
+	Data         []byte             `json:"data"`
 }
 
 type LegacyEditorialID struct {
@@ -803,6 +880,54 @@ type SiteTechnologySnapshot struct {
 	LastObservedAt pgtype.Timestamptz `json:"last_observed_at"`
 	Ruleset        string             `json:"ruleset"`
 	Facts          []byte             `json:"facts"`
+}
+
+type SiteWebV2Change struct {
+	ID            uuid.UUID          `json:"id"`
+	SiteID        uuid.UUID          `json:"site_id"`
+	AddressID     uuid.UUID          `json:"address_id"`
+	AddressFrom   pgtype.Timestamptz `json:"address_from"`
+	Purpose       string             `json:"purpose"`
+	SourceKey     string             `json:"source_key"`
+	Capability    string             `json:"capability"`
+	ScopeKey      string             `json:"scope_key"`
+	Scope         []byte             `json:"scope"`
+	FactKey       string             `json:"fact_key"`
+	EventKind     string             `json:"event_kind"`
+	PriorValue    []byte             `json:"prior_value"`
+	Value         []byte             `json:"value"`
+	Ruleset       string             `json:"ruleset"`
+	PriorRuleset  string             `json:"prior_ruleset"`
+	ObservationID uuid.UUID          `json:"observation_id"`
+	Position      int64              `json:"position"`
+	ContentHash   string             `json:"content_hash"`
+	ObservedAt    pgtype.Timestamptz `json:"observed_at"`
+	ReceivedAt    pgtype.Timestamptz `json:"received_at"`
+}
+
+type SiteWebV2Coverage struct {
+	SiteID           uuid.UUID          `json:"site_id"`
+	AddressID        uuid.UUID          `json:"address_id"`
+	SourceKey        string             `json:"source_key"`
+	Capability       string             `json:"capability"`
+	ScopeKey         string             `json:"scope_key"`
+	Month            pgtype.Date        `json:"month"`
+	DayMask          int64              `json:"day_mask"`
+	FirstConfirmedAt pgtype.Timestamptz `json:"first_confirmed_at"`
+	LastConfirmedAt  pgtype.Timestamptz `json:"last_confirmed_at"`
+}
+
+type SiteWebV2Current struct {
+	SiteID        uuid.UUID          `json:"site_id"`
+	AddressID     uuid.UUID          `json:"address_id"`
+	SourceKey     string             `json:"source_key"`
+	Section       string             `json:"section"`
+	ConditionKey  string             `json:"condition_key"`
+	Position      int64              `json:"position"`
+	ObservationID uuid.UUID          `json:"observation_id"`
+	ObservedAt    pgtype.Timestamptz `json:"observed_at"`
+	Ruleset       string             `json:"ruleset"`
+	Facts         []byte             `json:"facts"`
 }
 
 type SiteYearbook struct {

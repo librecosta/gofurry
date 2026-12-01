@@ -40,6 +40,18 @@ WHERE e.announcement_gid=excluded.announcement_gid
   >= (coalesce(e.updated_at,'-infinity'),e.observed_at,e.confirmed_at,e.observation_id)
 RETURNING id;
 
+-- name: UpdateV2SteamEventInteractions :exec
+UPDATE game_steam_events e SET metrics=e.metrics||sqlc.arg(metrics)::jsonb,
+ interaction_observed_at=sqlc.arg(observed_at)::timestamptz
+WHERE e.game_source_id=sqlc.arg(game_source_id) AND e.announcement_gid=sqlc.arg(announcement_gid)
+ AND e.language=sqlc.arg(language) AND e.target_id IS NULL
+ AND (e.interaction_observed_at IS NULL OR e.interaction_observed_at<sqlc.arg(observed_at));
+
+-- name: FindV2SteamEventIdentity :one
+SELECT e.event_gid,e.egress_region FROM game_steam_events e
+WHERE e.game_source_id=$1 AND e.announcement_gid=$2 AND e.language=$3 AND e.target_id IS NULL
+ORDER BY e.observed_at DESC,e.id LIMIT 1;
+
 -- name: WriteSteamEventVersion :exec
 INSERT INTO game_steam_event_versions
  (event_id,body_hash,headline,raw_body,html,plain_text,summary,observation_id,observed_at,updated_at)

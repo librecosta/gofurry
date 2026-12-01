@@ -76,15 +76,17 @@ WITH work AS MATERIALIZED (
   n.observation_id,n.value->>'title' AS title,n.value->>'url' AS url
  FROM sources s
  JOIN collection_bindings b ON b.game_source_id=s.id AND b.purpose='steam'
- JOIN collection_sources src ON src.id=b.source_id AND src.provider='steam' AND src.external_key=s.external_key AND src.target_id IS NOT NULL
- JOIN game_evidence_news n ON n.source_id=src.id AND n.scope_key=game_insight_scope_hash(src.namespace,sqlc.arg(egress)::text,'news')
+ JOIN collection_sources src ON src.id=b.source_id AND src.provider='steam' AND src.external_key=s.external_key
+ JOIN game_evidence_news n ON n.source_id=src.id
  WHERE n.value->>'title'<>'' AND n.published_at<=transaction_timestamp()
   AND n.value->>'url' ~ '^https://(store[.]steampowered[.]com/news/app/[0-9]+/view/[0-9]+|steamcommunity[.]com/games/[0-9]+/announcements/detail/[0-9]+|steamcommunity[.]com/ogg/[0-9]+/announcements/detail/[0-9]+|steamcommunity[.]com/announcements/detail/[0-9]+)$'
   AND coalesce(substring(n.value->>'url' FROM '/(?:games|ogg|news/app)/([0-9]+)/'),s.external_key)=s.external_key
   AND n.observed_at>=b.effective_from AND (b.effective_until IS NULL OR n.observed_at<b.effective_until)
-  AND EXISTS (SELECT 1 FROM collection_plan_bindings m JOIN collection_plans p ON p.id=m.plan_id AND p.source_id=m.source_id
+  AND (n.scope_key=encode(sha256(convert_to('harvest-v2/steam.news/'||sqlc.arg(egress)::text,'UTF8')),'hex')
+   OR (src.target_id IS NOT NULL AND n.scope_key=game_insight_scope_hash(src.namespace,sqlc.arg(egress)::text,'news')
+   AND EXISTS (SELECT 1 FROM collection_plan_bindings m JOIN collection_plans p ON p.id=m.plan_id AND p.source_id=m.source_id
    WHERE m.binding_id=b.id AND m.source_id=src.id AND m.attached_at<=n.observed_at AND p.capability='steam.news'
-    AND p.scope->>'egress_region'=sqlc.arg(egress)::text)
+    AND p.scope->>'egress_region'=sqlc.arg(egress)::text)))
  ORDER BY s.external_key,n.gid,n.observed_at DESC,n.observation_id DESC
 ), events AS MATERIALIZED (
  SELECT DISTINCT ON (s.external_key,e.announcement_gid) s.external_key AS app_id,e.announcement_gid AS gid,

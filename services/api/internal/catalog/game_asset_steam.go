@@ -137,8 +137,12 @@ func steamFilm(m SteamMovie) sourceAsset {
 }
 
 func assetSteamBinding(ctx context.Context, q *dbgen.Queries, o GameMediaOrigin) (dbgen.GameAssetSteamBindingRow, error) {
+	var target *uuid.UUID
+	if o.TargetID != (uuid.UUID{}) {
+		target = &o.TargetID
+	}
 	b, err := q.GameAssetSteamBinding(ctx, dbgen.GameAssetSteamBindingParams{GameSourceID: o.GameSourceID, BindingID: o.BindingID,
-		CollectionSourceID: o.CollectionSourceID, TargetID: &o.TargetID, Namespace: o.Namespace})
+		CollectionSourceID: o.CollectionSourceID, TargetID: target, Namespace: o.Namespace})
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = errAssetAttribution
 	}

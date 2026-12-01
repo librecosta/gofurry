@@ -23,10 +23,7 @@ func TestHarvestExplicitYAML(t *testing.T) {
 `
 	const h = `harvest:
   url: https://harvest.example
-  namespace: gofurry_cn
-  consume: true
-  consumer_id: 0193c812-c600-7000-8000-000000000001
-  reader_token: fixture_reader_012345678901234567890
+  results_token: fixture_reader_012345678901234567890
 `
 	tests := []struct {
 		name, yaml string
@@ -39,8 +36,10 @@ func TestHarvestExplicitYAML(t *testing.T) {
 		{"Docker DNS", validYAML + db + strings.Replace(h, "https://harvest.example", "http://harvest:8080", 1), true, true},
 		{"remote HTTP", validYAML + db + strings.Replace(h, "https://", "http://", 1), false, false},
 		{"URL credentials", validYAML + db + strings.Replace(h, "https://", "https://user:password@", 1), false, false},
-		{"distinct roles", validYAML + db + h + "  writer_token: fixture_reader_012345678901234567890\n", false, false},
-		{"unknown key", validYAML + db + h + "  operator_token: ignored\n", false, false},
+		{"obsolete writer role", validYAML + db + h + "  writer_token: fixture_reader_012345678901234567890\n", false, false},
+		{"obsolete operator role", validYAML + db + h + "  operator_token: ignored\n", false, false},
+		{"V2 page limit", validYAML + db + h + "  page_size: 51\n", false, false},
+		{"wrong credential type", validYAML + db + strings.Replace(h, "fixture_reader_012345678901234567890", "42", 1), false, false},
 		{"INTL regional deployment", strings.Replace(validYAML, "region: CN", "region: INTL", 1) + db + h, true, true},
 		{"no regional DB", validYAML + h, false, false},
 	}
@@ -67,7 +66,7 @@ func TestHarvestExplicitYAML(t *testing.T) {
 				t.Fatal("unexpected poll bounds")
 			}
 			raw, err := MarshalJSON(cfg.Harvest)
-			if err != nil || strings.Contains(string(raw), cfg.Harvest.ReaderToken) {
+			if err != nil || strings.Contains(string(raw), cfg.Harvest.ResultsToken) {
 				t.Fatal("reader credential must stay private")
 			}
 		})

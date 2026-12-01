@@ -140,6 +140,10 @@ func readSiteTechnology(ctx context.Context, q *dbgen.Queries, id, address strin
 	if _, err = netip.ParseAddr(primary.Hostname()); err == nil {
 		return nil, nil
 	}
+	origin, err := HarvestOrigin(address)
+	if err != nil {
+		return nil, nil
+	}
 	keys := []string{"http.response", "tls.certificate"}
 	for _, name := range publicTechnologies {
 		keys = append(keys, "tech.detected."+name)
@@ -151,7 +155,7 @@ func readSiteTechnology(ctx context.Context, q *dbgen.Queries, id, address strin
 	var out []SiteTechnology
 	seen := make(map[string]bool)
 	for _, row := range rows {
-		if row.ExternalKey != primary.Scheme+"://"+primary.Host || seen[row.FactKey] || !row.LastObservedAt.Valid || !row.ObservedAt.Valid {
+		if row.ExternalKey != origin || seen[row.FactKey] || !row.LastObservedAt.Valid || !row.ObservedAt.Valid {
 			continue
 		}
 		fact, ok := publicTechnology(row, primary.Hostname())

@@ -19,7 +19,11 @@ func gameIntakeCommand(cfg *platform.Config) *cobra.Command {
 	}
 	type operation func(*cobra.Command, []string, *collection.Intake) (any, error)
 	add := func(use, short string, n int, op operation) *cobra.Command {
-		cmd := &cobra.Command{Use: use, Short: short, Args: cobra.ExactArgs(n), RunE: func(cmd *cobra.Command, args []string) error {
+		args := cobra.ExactArgs(n)
+		if n == -1 {
+			args = cobra.RangeArgs(2, 101)
+		}
+		cmd := &cobra.Command{Use: use, Short: short, Args: args, RunE: func(cmd *cobra.Command, args []string) error {
 			if cfg.Database == nil {
 				return errors.New("game intake requires a regional database")
 			}
@@ -28,8 +32,7 @@ func gameIntakeCommand(cfg *platform.Config) *cobra.Command {
 				return errors.New("game intake database unavailable")
 			}
 			defer pool.Close()
-			service := collection.NewIntake(pool, cfg.Harvest)
-			defer service.Close()
+			service := collection.NewIntake(pool)
 			value, err := op(cmd, args, service)
 			if err != nil {
 				switch {
@@ -52,11 +55,14 @@ func gameIntakeCommand(cfg *platform.Config) *cobra.Command {
 		root.AddCommand(cmd)
 		return cmd
 	}
-	add("submit steam APP_ID", "Submit one normalized Steam AppID", 2, func(cmd *cobra.Command, a []string, s *collection.Intake) (any, error) {
+	add("submit steam APP_ID [APP_ID...]", "Submit one or more regional Steam AppIDs", -1, func(cmd *cobra.Command, a []string, s *collection.Intake) (any, error) {
 		if !strings.EqualFold(strings.TrimSpace(a[0]), "steam") {
 			return nil, collection.ErrIntakeInput
 		}
-		return s.SubmitSteam(cmd.Context(), a[1], "operator")
+		if len(a) == 2 {
+			return s.SubmitSteam(cmd.Context(), a[1], "operator")
+		}
+		return s.SubmitSteamBatch(cmd.Context(), a[1:])
 	})
 	add("inspect PLATFORM KEY", "Read one candidate and its identity and collection outcome", 2, func(cmd *cobra.Command, a []string, s *collection.Intake) (any, error) {
 		return s.Inspect(cmd.Context(), a[0], a[1])
@@ -67,7 +73,7 @@ func gameIntakeCommand(cfg *platform.Config) *cobra.Command {
 	add("tick", "Process one due candidate", 0, func(cmd *cobra.Command, _ []string, s *collection.Intake) (any, error) {
 		return s.Tick(cmd.Context())
 	})
-	add("retry PLATFORM KEY", "Recheck a parked candidate with the same durable remote intent", 2,
+	add("retry PLATFORM KEY", "Recheck a parked regional candidate", 2,
 		func(cmd *cobra.Command, a []string, s *collection.Intake) (any, error) {
 			return nil, s.Retry(cmd.Context(), a[0], a[1])
 		})

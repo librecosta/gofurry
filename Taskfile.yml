@@ -67,13 +67,13 @@ tasks:
     desc: Docker-only. Exercise the D5-B1 importer against disposable PostgreSQL 18 and isolated TLS object storage
     cmds:
       - go -C services/api test -tags=integration ./internal/legacyimport -count=1 -timeout=8m -v
-  check:docker:collection:
-    aliases: [check:collection]
-    desc: Docker-only. Verify GoFurry and pinned Harvest against separate disposable PostgreSQL 18 databases
-    vars:
-      HARVEST_SOURCE: '{{default (print .ROOT_DIR "/../harvest") .HARVEST_SOURCE}}'
+  check:collection:
+    desc: Verify Harvest V2 results and inventory against two disposable loopback PostgreSQL 18 databases
+    requires:
+      vars: [RESULTS_CONFIG, INVENTORY_CONFIG]
     cmds:
-      - go -C services/api test -tags=integration ./internal/collection -run '^Test(CollectionHarvestD|GameIntakeHarvestD|GameIntakeAdmission|DurableCatalogForward|SteamMetadataScale|SteamDiscoveryHarvest|SteamDiscoveryScale|GameChannelScale|GameCollectionLifecycle)$' -count=1 -timeout=8m -v -args -harvest-source "{{.HARVEST_SOURCE}}"
+      - go -C services/api test ./internal/collection -run '^TestNativeV2Results$' -count=1 -v -args -native-v2-results-config "{{.RESULTS_CONFIG}}"
+      - go -C services/api test ./internal/management -run '^TestNativeHarvestInventoryAndIntake$' -count=1 -v -args -native-harvest-inventory-config "{{.INVENTORY_CONFIG}}"
   check:wallpapers:
     cmds:
       - go -C services/api test ./internal/wallpaper ./internal/management ./internal/storage ./internal/platform

@@ -67,26 +67,30 @@ func normalizeSteamHighFidelity(o observation, app string) (compact, error) {
 }
 
 func validDetailsMedia(v catalog.SteamAppMediaV2) bool {
+	return validDetailsMediaLimits(v, 12, 30)
+}
+
+func validDetailsMediaLimits(v catalog.SteamAppMediaV2, movies, screenshots int) bool {
 	if v.Images == nil || v.Truncated == nil {
 		return false
 	}
 	img := *v.Images
 	return (img != (catalog.SteamImagesV2{}) || len(v.Movies)+len(v.Screenshots) > 0) &&
 		validMediaLinks("", img.Header, img.Capsule, img.CapsuleV5, img.Background, img.BackgroundRaw) &&
-		validMediaItems(v.Movies, 12, func(m catalog.SteamMovie) (string, int, bool) {
+		validMediaItems(v.Movies, movies, func(m catalog.SteamMovie) (string, int, bool) {
 			s := m.Sources
 			return m.ID, m.Order, m.ID != "0" && len(m.Name) <= 256 &&
 				!strings.ContainsFunc(m.Name, invalidMediaRune) && s != (catalog.SteamMovieSources{}) &&
 				validMediaLinks("", m.Thumbnail) && validMediaLinks(".mp4", s.MP4480, s.MP4Max) &&
 				validMediaLinks(".webm", s.WebM480, s.WebMMax) && validMediaLinks(".mpd", s.DASHAV1, s.DASHH264) &&
 				validMediaLinks(".m3u8", s.HLSH264)
-		}) && validMediaItems(v.Screenshots, 30, func(s catalog.SteamScreenshot) (string, int, bool) {
+		}) && validMediaItems(v.Screenshots, screenshots, func(s catalog.SteamScreenshot) (string, int, bool) {
 		return s.ID, s.Order, (s.Full != "" || s.Thumbnail != "") && validMediaLinks("", s.Full, s.Thumbnail)
 	})
 }
 
 func validMediaItems[T any](items []T, limit int, fields func(T) (string, int, bool)) bool {
-	if items == nil || len(items) > limit {
+	if items == nil || limit > 0 && len(items) > limit {
 		return false
 	}
 	last := -1

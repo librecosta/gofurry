@@ -303,7 +303,7 @@ func (q *Queries) SteamDiscoveryAdmissions(ctx context.Context, arg SteamDiscove
 const steamDiscoveryKnown = `-- name: SteamDiscoveryKnown :many
 SELECT keys.external_key::text AS external_key,(s.id IS NOT NULL OR coalesce(c.discovery_modified>0,false))::boolean AS known,
  coalesce(c.discovery_modified,0)::bigint AS modified,coalesce(c.state,'')::text AS state,
- coalesce(c.reason,'')::text AS reason,(c.game_id IS NOT NULL)::boolean AS bound
+ coalesce(c.reason,'')::text AS reason,(s.id IS NOT NULL OR c.game_id IS NOT NULL)::boolean AS bound
 FROM unnest($1::text[]) keys(external_key)
 LEFT JOIN game_sources s ON s.platform_code='steam' AND s.external_key=keys.external_key AND s.active
 LEFT JOIN game_intake_candidates c ON c.platform_code='steam' AND c.external_key=keys.external_key

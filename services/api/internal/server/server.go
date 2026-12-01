@@ -136,13 +136,10 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 	discovery.Presentation(objects, counter.Enabled())
 	interactions := handlers.NavigationInteraction(counter, interactionOrigin, len(cfg.Server.TrustedProxies) != 0)
 	market := catalog.ChannelMarket{Region: cfg.Deployment.Region, Egress: strings.ToLower(cfg.Deployment.Region)}
-	if cfg.Harvest != nil && cfg.Harvest.IntakeEgressRegion != "" {
-		market.Egress = cfg.Harvest.IntakeEgressRegion
-	}
 	directory := catalog.New(pool).WithSiteAssets(objects)
 	routers.Register(s.App, s.ready.Load, handlers.Backgrounds(s.Wallpapers), handlers.Suggestions(suggestions, logger), handlers.Location(cities), handlers.Weather(cities, weatherService, cityIndex), handlers.Cities(cityIndex), handlers.NearestCity(cityIndex), shared, cfg.Deployment.Region, directory, yearbook.New(pool), discovery, interactions, counter.Enabled(), market)
 	collectionCtx, stopCollection := context.WithCancel(context.Background())
-	var collector *collection.Service
+	var collector *collection.V2Consumer
 	var collectionPool *pgxpool.Pool
 	if cfg.Harvest != nil && pool != nil {
 		pc := pool.Config()
@@ -155,7 +152,10 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 		if err != nil {
 			logger.Warn().Msg("Harvest collection pool unavailable")
 		} else {
-			collector = collection.New(collectionPool, *cfg.Harvest)
+			collector = collection.NewV2Consumer(collectionPool, collection.V2ConsumerConfig{
+				URL: cfg.Harvest.URL, ResultsToken: cfg.Harvest.ResultsToken,
+				PollInterval: cfg.Harvest.PollInterval, PageSize: cfg.Harvest.PageSize,
+			})
 		}
 	}
 	var yearbookPool *pgxpool.Pool
@@ -181,9 +181,9 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 	var collectionWG sync.WaitGroup
 	var intake *collection.Intake
 	var steamDiscovery *collection.Discovery
-	if collector != nil && cfg.Harvest.IntakeEnabled {
-		intake = collection.NewIntake(pool, cfg.Harvest)
-		if cfg.Harvest.Discovery != nil && cfg.Harvest.Discovery.Enabled {
+	if pool != nil {
+		intake = collection.NewIntake(pool)
+		if cfg.Harvest != nil && cfg.Harvest.Discovery != nil && cfg.Harvest.Discovery.Enabled {
 			steamDiscovery = collection.NewDiscovery(pool, cfg.Harvest, intake)
 		}
 	}
@@ -192,11 +192,7 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 			s.initErr = err
 		}
 		if s.initErr == nil {
-			ops := &management.Operations{Pool: pool, Catalog: directory, Assets: objects, Intake: intake, Discovery: steamDiscovery, Collector: collector, Region: cfg.Deployment.Region, Egress: market.Egress}
-			if collector != nil {
-				ops.Namespace = cfg.Harvest.Namespace
-				ops.ReconcileEnabled = cfg.Harvest.WriterToken != ""
-			}
+			ops := &management.Operations{Pool: pool, Catalog: directory, Assets: objects, Intake: intake, Discovery: steamDiscovery, Region: cfg.Deployment.Region, Egress: market.Egress}
 			s.Management = management.New(logger, cfg, s.Wallpapers, ops)
 			s.managementAddress = cfg.Management.Address
 		}
@@ -266,9 +262,6 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 			collectionWG.Wait()
 			if steamDiscovery != nil {
 				steamDiscovery.Close()
-			}
-			if intake != nil {
-				intake.Close()
 			}
 			if collector != nil {
 				collector.Close()

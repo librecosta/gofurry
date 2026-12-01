@@ -112,17 +112,39 @@ func assess(ctx context.Context, q *dbgen.Queries, site dbgen.Site, year int32, 
 	if err != nil {
 		return result, nil, err
 	}
-	if len(rows) > 4096 || len(facts) > 4096 || len(prior) > 256 {
+	nativeCoverage, err := q.YearbookNativeCoverage(ctx, dbgen.YearbookNativeCoverageParams{SiteID: site.ID, FromDay: date(start), UntilDay: date(end)})
+	if err != nil {
+		return result, nil, err
+	}
+	nativeFacts, err := q.YearbookNativeFacts(ctx, dbgen.YearbookNativeFactsParams{SiteID: site.ID, FromTime: stamp(start), UntilTime: stamp(end), InputAsOf: stamp(now)})
+	if err != nil {
+		return result, nil, err
+	}
+	nativePrior, err := q.YearbookNativePriorFacts(ctx, dbgen.YearbookNativePriorFactsParams{SiteID: site.ID, FromTime: stamp(start), InputAsOf: stamp(now)})
+	if err != nil {
+		return result, nil, err
+	}
+	if len(rows)+len(nativeCoverage) > 4096 || len(facts)+len(nativeFacts) > 4096 || len(prior)+len(nativePrior) > 256 {
 		return result, nil, ErrInputLimit
 	}
-	ordered := make([]dbgen.YearbookFactsRow, 0, len(prior)+len(facts))
+	for _, row := range nativeCoverage {
+		rows = append(rows, dbgen.YearbookCoverageRow{SourceKey: row.SourceKey, Capability: row.Capability, ScopeKey: row.ScopeKey,
+			Month: row.Month, DayMask: row.DayMask, FirstConfirmedAt: row.FirstConfirmedAt, LastConfirmedAt: row.LastConfirmedAt})
+	}
+	ordered := make([]dbgen.YearbookFactsRow, 0, len(prior)+len(facts)+len(nativePrior)+len(nativeFacts))
 	for _, row := range prior {
 		ordered = append(ordered, dbgen.YearbookFactsRow(row))
+	}
+	for _, row := range nativePrior {
+		ordered = append(ordered, nativeYearbookFact(row))
+	}
+	ordered = append(ordered, facts...)
+	for _, row := range nativeFacts {
+		ordered = append(ordered, nativeYearbookFact(row))
 	}
 	slices.SortFunc(ordered, func(a, b dbgen.YearbookFactsRow) int {
 		return cmp.Or(a.FirstObservedAt.Time.Compare(b.FirstObservedAt.Time), cmp.Compare(a.Position, b.Position), cmp.Compare(a.ID.String(), b.ID.String()))
 	})
-	ordered = append(ordered, facts...)
 	coverage, confirmed := summarizeCoverage(start, end, rows)
 	result.Document = Document{Algorithm: algorithm, Names: editorialNames(names), Coverage: coverage}
 	baseline := factsForYear(&result.Document, ordered, confirmed, start, end)
@@ -147,6 +169,18 @@ func assess(ctx context.Context, q *dbgen.Queries, site dbgen.Site, year int32, 
 	raw, digest, err := documentBytes(result.Document)
 	result.Digest = digest
 	return result, raw, err
+}
+
+func nativeYearbookFact(row dbgen.SiteWebV2Change) dbgen.YearbookFactsRow {
+	// Native scope hashes already include the local address identity. Keep
+	// V1 binding, target and epoch fields empty for these observations.
+	return dbgen.YearbookFactsRow{ID: row.ID, SiteID: row.SiteID, Position: row.Position,
+		Capability: row.Capability, OutputSchema: 1, ScopeKey: row.ScopeKey, Scope: row.Scope,
+		FactKey: row.FactKey, EventKind: row.EventKind, PriorValue: row.PriorValue, Value: row.Value,
+		Ruleset: row.Ruleset, PriorRuleset: row.PriorRuleset, SourceObservationID: &row.ObservationID,
+		ContentHash: row.ContentHash, Evidence: "verified_observation", FirstObservedAt: row.ObservedAt,
+		SourceObservedAt: row.ObservedAt, ReceivedAt: row.ReceivedAt, ExternalKey: row.SourceKey,
+		Purpose: row.Purpose, EffectiveFrom: row.AddressFrom}
 }
 
 func known(err error) error {

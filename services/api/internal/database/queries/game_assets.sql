@@ -42,7 +42,10 @@ SELECT gs.game_id,gs.external_key FROM game_sources gs
 JOIN collection_bindings b ON b.game_id=gs.game_id AND b.game_source_id=gs.id AND b.purpose='steam'
 JOIN collection_sources cs ON cs.id=b.source_id AND cs.external_key=gs.external_key AND cs.resource_type='app' AND cs.provider='steam'
 WHERE gs.id=sqlc.arg(game_source_id) AND gs.platform_code='steam' AND b.id=sqlc.arg(binding_id)
- AND cs.id=sqlc.arg(collection_source_id) AND cs.target_id=sqlc.arg(target_id) AND cs.namespace=sqlc.arg(namespace);
+ AND cs.id=sqlc.arg(collection_source_id)
+ AND ((sqlc.narg(target_id)::uuid IS NULL AND sqlc.arg(namespace)::text='harvest-v2'
+  AND cs.namespace='harvest-v2' AND cs.target_id IS NULL)
+  OR (cs.target_id=sqlc.narg(target_id)::uuid AND cs.namespace=sqlc.arg(namespace)::text));
 
 -- name: FindGameAssetVersion :one
 SELECT v.id FROM game_assets a JOIN game_asset_versions v ON v.asset_id=a.id

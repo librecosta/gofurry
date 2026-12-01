@@ -124,7 +124,7 @@ func normalizeSteamEvents(o observation, app string) (compact, error) {
 func validSteamEvent(e steamEvent, locale string) bool {
 	if strings.TrimSpace(e.Headline) == "" || strings.TrimSpace(e.Body) == "" || !eventString(e.Headline, 2048) ||
 		!eventString(e.Body, 128<<10) || !eventString(e.Name, 2048) || !eventString(e.OriginalURL, 2048) ||
-		e.LanguageState != eventLanguage(e, locale) || len(e.Tags) > 64 {
+		locale != "" && e.LanguageState != eventLanguage(e, locale) || len(e.Tags) > 64 {
 		return false
 	}
 	for _, tag := range e.Tags {
@@ -157,35 +157,11 @@ func steamEventTime(n *int64) pgtype.Timestamptz {
 	return timestamp(time.Unix(*n, 0))
 }
 
-func (s *Service) saveSteamEvents(ctx context.Context, q *dbgen.Queries, generation uuid.UUID, source *uuid.UUID, scope string) error {
-	filter := dbgen.EligibleSteamEventObservationsParams{
-		Generation: generation, Namespace: s.namespace, SourceID: source, FilterScope: scope,
-	}
-	for {
-		rows, err := q.EligibleSteamEventObservations(ctx, filter)
-		if err != nil {
-			return err
-		}
-		if len(rows) == 0 {
-			return nil
-		}
-		for _, r := range rows {
-			var batch steamEventPage
-			if err := json.Unmarshal(r.Data, &batch); err != nil || r.TargetID == nil || r.ObservationID == nil {
-				return errProtocol
-			}
-			for _, e := range batch.Events {
-				if err := saveSteamEvent(ctx, q, r, batch, e); err != nil {
-					return err
-				}
-			}
-		}
-		last := rows[len(rows)-1]
-		filter.AfterGameSource, filter.AfterScope, filter.AfterEgress = last.GameSourceID, last.ScopeKey, last.EgressRegion
-	}
+func saveSteamEvent(ctx context.Context, q *dbgen.Queries, r dbgen.EligibleSteamEventObservationsRow, batch steamEventPage, event steamEvent) error {
+	return writeSteamEvent(ctx, q, r, pgtype.Text{String: r.RequestedLocale, Valid: true}, batch, event)
 }
 
-func saveSteamEvent(ctx context.Context, q *dbgen.Queries, r dbgen.EligibleSteamEventObservationsRow, batch steamEventPage, event steamEvent) error {
+func writeSteamEvent(ctx context.Context, q *dbgen.Queries, r dbgen.EligibleSteamEventObservationsRow, requestedLocale pgtype.Text, batch steamEventPage, event steamEvent) error {
 	version, err := json.Marshal([]string{event.Headline, event.Body})
 	if err != nil {
 		return err
@@ -229,7 +205,7 @@ func saveSteamEvent(ctx context.Context, q *dbgen.Queries, r dbgen.EligibleSteam
 	updated := steamEventTime(update)
 	id, err := q.UpsertSteamEvent(ctx, dbgen.UpsertSteamEventParams{
 		ID: uuid.NewV7(), GameSourceID: r.GameSourceID, CollectionSourceID: r.CollectionSourceID, BindingID: r.BindingID,
-		TargetID: *r.TargetID, Namespace: r.Namespace, ScopeKey: r.ScopeKey, RequestedLocale: r.RequestedLocale, EgressRegion: r.EgressRegion,
+		TargetID: r.TargetID, Namespace: r.Namespace, ScopeKey: r.ScopeKey, RequestedLocale: requestedLocale, EgressRegion: r.EgressRegion,
 		ObservationID: *r.ObservationID, ContentHash: r.ContentHash, ObservedAt: r.ObservedAt, ConfirmedAt: r.ConfirmedAt,
 		EventGid: event.EventGID, AnnouncementGid: event.AnnouncementGID, Language: language, Headline: event.Headline,
 		PublishedAt: post, UpdatedAt: updated, Eligible: (language == 0 || language == 6) && event.Published != nil && *event.Published &&

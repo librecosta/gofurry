@@ -26,8 +26,9 @@ type DatabaseConfig struct {
 	MaxConnectionIdleTime time.Duration `mapstructure:"max_connection_idle_time"`
 }
 type ManagementConfig struct {
-	Address string `mapstructure:"address"`
-	Token   string `mapstructure:"token" json:"-"`
+	Address            string `mapstructure:"address"`
+	Token              string `mapstructure:"token" json:"-"`
+	HarvestSourceToken string `mapstructure:"harvest_source_token" json:"-"`
 }
 
 // Reject weak coercion and integer overflow before mapstructure narrows values.
@@ -40,6 +41,11 @@ func validateWallpaperSource(v *viper.Viper) error {
 		keys := []string{"host", "name", "user", "ssl_mode", "connect_timeout", "max_connection_lifetime", "max_connection_idle_time"}
 		if section == "management" {
 			keys = []string{"address", "token"}
+			if value := v.Get("management.harvest_source_token"); value != nil {
+				if _, ok := value.(string); !ok {
+					return invalid
+				}
+			}
 		}
 		for _, key := range keys {
 			if _, ok := v.Get(section + "." + key).(string); !ok {
@@ -97,6 +103,9 @@ func (c Config) ValidateWallpaperRuntime() error {
 		token, te := base64.RawURLEncoding.Strict().DecodeString(m.Token)
 		if e != nil || pe != nil || n < 1 || n > 65535 || ip == nil || (host != "127.0.0.1" && host != "::1" && host != "0.0.0.0") || te != nil || len(token) != 32 || base64.RawURLEncoding.EncodeToString(token) != m.Token || c.Database == nil || m.Address == c.Server.Address {
 			return errors.New("management requires a distinct literal loopback or 0.0.0.0 address, database and a 32-byte random base64url token")
+		}
+		if m.HarvestSourceToken != "" && (!harvestToken.MatchString(m.HarvestSourceToken) || m.HarvestSourceToken == m.Token) {
+			return errors.New("management.harvest_source_token requires a distinct URL-safe service credential")
 		}
 	}
 	return nil

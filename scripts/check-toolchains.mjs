@@ -22,7 +22,9 @@ assert.ok(!read('services/api/go.mod').includes('bytedance/sonic'), 'Use standar
 const checkGo = (dir) => {
   for (const file of readdirSync(new URL(`../${dir}`, import.meta.url), { withFileTypes: true })) {
     const path = `${dir}/${file.name}`
-    if (file.isDirectory()) checkGo(path)
+    if (file.isDirectory()) {
+      if (file.name !== '.local' && file.name !== 'bin') checkGo(path)
+    }
     else if (file.name.endsWith('.go') && !file.name.endsWith('_test.go')) {
       assert.doesNotMatch(read(path), /\b(?:Getenv|LookupEnv|AutomaticEnv|BindEnv|AddConfigPath|SetConfigName|MergeInConfig)\s*\(/, `Single explicit YAML source: ${path}`)
       assert.doesNotMatch(read(path), /"encoding\/json"|bytedance\/sonic|godotenv/, `JSON v2 / no dotenv: ${path}`)

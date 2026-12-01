@@ -7,6 +7,15 @@ SELECT pg_try_advisory_xact_lock(7748032881221202::bigint)::boolean;
 -- name: IntakeCandidate :one
 SELECT * FROM game_intake_candidates WHERE platform_code=$1 AND external_key=$2;
 
+-- name: PromoteIntakeOperator :one
+UPDATE game_intake_candidates
+SET discovered_via='operator',
+ state=CASE WHEN state='resolving' THEN state ELSE 'discovered' END,
+ next_at=CASE WHEN state='resolving' THEN next_at ELSE statement_timestamp() END,
+ reason='',updated_at=statement_timestamp()
+WHERE id=$1 AND discovered_via='discovery' AND state IN ('discovered','deferred','resolving')
+RETURNING *;
+
 -- name: InsertIntakeCandidate :one
 INSERT INTO game_intake_candidates (id,platform_code,external_key,discovered_via)
 SELECT $1,$2,$3,$4 WHERE (
@@ -21,14 +30,11 @@ SELECT * FROM game_intake_candidates WHERE platform_code=$1 AND external_key=$2 
 WITH due AS (
  SELECT i.id FROM game_intake_candidates i
  WHERE i.state IN ('discovered','deferred','resolving') AND i.next_at<=statement_timestamp()
-   AND (i.namespace='' OR i.namespace=sqlc.arg(namespace))
    AND NOT EXISTS (SELECT 1 FROM game_intake_candidates busy WHERE busy.state='resolving' AND busy.lease_until>statement_timestamp())
  ORDER BY i.next_at,i.id LIMIT 1 FOR UPDATE OF i SKIP LOCKED
 )
 UPDATE game_intake_candidates i SET state='resolving',lease_id=sqlc.arg(lease_id),
  lease_until=statement_timestamp()+interval '45 seconds',next_at=statement_timestamp()+interval '45 seconds',
- namespace=CASE WHEN i.namespace='' AND i.platform_code='steam' THEN sqlc.arg(namespace) ELSE i.namespace END,
- egress_region=CASE WHEN i.egress_region='' AND i.platform_code='steam' THEN sqlc.arg(egress_region) ELSE i.egress_region END,
  updated_at=statement_timestamp()
 FROM due WHERE i.id=due.id RETURNING i.*;
 
@@ -156,3 +162,10 @@ FROM newer n WHERE i.id=n.id AND n.observed_at>coalesce(i.profile_at,'-infinity'
 
 -- name: PickIntakeSource :exec
 UPDATE games SET intake_display_source=coalesce(intake_display_source,$2) WHERE id=$1;
+
+-- name: HarvestIntakeDetails :one
+SELECT id,content_hash,observed_at,condition_key,data
+FROM harvest_v2_result_current
+WHERE provider='steam' AND section='details' AND source_key=$1
+ORDER BY observed_at DESC,position DESC,condition_key
+LIMIT 1;

@@ -1,0 +1,107 @@
+package collection
+
+import (
+	"context"
+	json "encoding/json/v2"
+	"errors"
+	"math"
+	"strconv"
+	"strings"
+	"uuid"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
+)
+
+type v2EventKey struct {
+	AnnouncementGID string `json:"announcement_gid"`
+	Language        string `json:"language"`
+}
+
+func projectV2SteamEvent(ctx context.Context, q *dbgen.Queries, id uuid.UUID, result v2Result) error {
+	var condition v2EventKey
+	if json.Unmarshal([]byte(result.ConditionKey), &condition, json.RejectUnknownMembers(true)) != nil || !decimalSteamID(condition.AnnouncementGID) {
+		return errProtocol
+	}
+	language := int32(-1)
+	if condition.Language != "unknown" {
+		n, err := strconv.ParseInt(condition.Language, 10, 32)
+		if err != nil || n < 0 || strconv.FormatInt(n, 10) != condition.Language {
+			return errProtocol
+		}
+		language = int32(n)
+	}
+	bindings, err := v2SteamBindings(ctx, q, result.SourceKey)
+	if err != nil || len(bindings) == 0 {
+		return err
+	}
+	if result.Section == "event_interactions" {
+		return projectV2EventInteractions(ctx, q, result.Data, timestamp(result.ObservedAt), condition, language, bindings)
+	}
+	var article steamEvent
+	if json.Unmarshal(result.Data, &article, json.RejectUnknownMembers(true)) != nil || article.AnnouncementGID != condition.AnnouncementGID ||
+		!decimalSteamID(article.EventGID) || article.URL != "https://store.steampowered.com/news/app/"+result.SourceKey+"/view/"+condition.AnnouncementGID ||
+		article.Language == nil && language >= 0 || article.Language != nil && *article.Language != int(language) ||
+		article.LanguageState != "" || article.Comments != nil || article.VotesUp != nil || article.VotesDown != nil ||
+		!validSteamEvent(article, "") {
+		return errProtocol
+	}
+	metrics, metricsErr := q.GetCurrentHarvestV2Result(ctx, dbgen.GetCurrentHarvestV2ResultParams{
+		Provider: "steam", SourceKey: result.SourceKey, Section: "event_interactions", ConditionKey: result.ConditionKey,
+	})
+	if metricsErr != nil && !errors.Is(metricsErr, pgx.ErrNoRows) {
+		return metricsErr
+	}
+	observed := timestamp(result.ObservedAt)
+	for _, b := range bindings {
+		placement := article
+		egress := strings.ToLower(result.EgressRegion)
+		identity, err := q.FindV2SteamEventIdentity(ctx, dbgen.FindV2SteamEventIdentityParams{
+			GameSourceID: b.GameSourceID, AnnouncementGid: condition.AnnouncementGID, Language: language,
+		})
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		if err == nil {
+			// Keep the editorial article ID and its original public market
+			// placement. Native evidence still records the actual egress.
+			placement.EventGID, egress = identity.EventGid, identity.EgressRegion
+		}
+		row := dbgen.EligibleSteamEventObservationsRow{GameSourceID: b.GameSourceID, CollectionSourceID: b.CollectionSourceID,
+			BindingID: b.BindingID, Namespace: "harvest-v2", ScopeKey: v2ScopeHash(result.ConditionKey), EgressRegion: egress,
+			ObservationID: &id, ContentHash: result.ContentHash, ObservedAt: observed, ConfirmedAt: observed}
+		if err := writeSteamEvent(ctx, q, row, pgtype.Text{}, steamEventPage{}, placement); err != nil {
+			return err
+		}
+	}
+	if metricsErr == nil {
+		return projectV2EventInteractions(ctx, q, metrics.Data, metrics.ObservedAt, condition, language, bindings)
+	}
+	return nil
+}
+
+func projectV2EventInteractions(ctx context.Context, q *dbgen.Queries, data []byte, observed pgtype.Timestamptz, condition v2EventKey, language int32, bindings []dbgen.V2SteamGameBindingsRow) error {
+	var metrics struct {
+		Comments  *int `json:"comment_count"`
+		VotesUp   *int `json:"vote_up_count"`
+		VotesDown *int `json:"vote_down_count"`
+	}
+	if json.Unmarshal(data, &metrics, json.RejectUnknownMembers(true)) != nil ||
+		metrics.Comments == nil && metrics.VotesUp == nil && metrics.VotesDown == nil {
+		return errProtocol
+	}
+	for _, value := range []*int{metrics.Comments, metrics.VotesUp, metrics.VotesDown} {
+		if value != nil && (*value < 0 || *value > math.MaxInt32) {
+			return errProtocol
+		}
+	}
+	for _, binding := range bindings {
+		if err := q.UpdateV2SteamEventInteractions(ctx, dbgen.UpdateV2SteamEventInteractionsParams{
+			GameSourceID: binding.GameSourceID, AnnouncementGid: condition.AnnouncementGID, Language: language, Metrics: data, ObservedAt: observed,
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}

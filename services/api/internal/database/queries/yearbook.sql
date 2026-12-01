@@ -146,6 +146,10 @@ WITH recorded AS (
  SELECT DISTINCT m.site_id,extract(year FROM m.month)::integer AS year
  FROM site_monthly_coverage m WHERE m.month>=make_date(sqlc.arg(first_year)::integer,1,1)
  AND m.month<make_date(sqlc.arg(last_year)::integer+1,1,1)
+ UNION
+ SELECT DISTINCT v.site_id,extract(year FROM v.month)::integer AS year
+ FROM site_web_v2_coverage v WHERE v.month>=make_date(sqlc.arg(first_year)::integer,1,1)
+ AND v.month<make_date(sqlc.arg(last_year)::integer+1,1,1)
 )
 SELECT s.public_id,r.year FROM recorded r
 JOIN site_public_history s ON s.id=r.site_id AND s.status='published'

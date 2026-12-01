@@ -134,6 +134,8 @@ type tlsValue struct {
 	NotAfter    time.Time `json:"not_after"`
 	Certificate string    `json:"certificate_sha256"`
 	SPKI        string    `json:"spki_sha256"`
+	Version     string    `json:"connection_tls_version,omitempty"`
+	ALPN        string    `json:"connection_alpn,omitempty"`
 }
 
 type rdapValue struct {
@@ -162,15 +164,19 @@ func boundedStrings(in []string, maxItems, maxBytes int) []string {
 }
 
 func normalizeWeb(o observation, key string) (compact, error) {
+	return normalizeWebFacts(o.Data, key, o.State, o.Evidence, o.Scope.EgressRegion, o.Scope.Dimensions)
+}
+
+func normalizeWebFacts(data jsontext.Value, key, state, evidence, egress string, dimensions map[string]string) (compact, error) {
 	c := compact{Facts: make(map[string]jsontext.Value), Ruleset: projectionRules}
-	section := o.Scope.Dimensions["section"]
-	if section != "dns" && o.State != "present" {
+	section := dimensions["section"]
+	if section != "dns" && state != "present" {
 		return c, errProtocol
 	}
 	switch section {
 	case "http":
 		var v httpValue
-		if json.Unmarshal(o.Data, &v) != nil || v.Origin != key || v.Status < 100 || v.Status > 599 || len(v.Redirects) > 8 {
+		if json.Unmarshal(data, &v) != nil || v.Origin != key || v.Status < 100 || v.Status > 599 || len(v.Redirects) > 8 {
 			return c, errProtocol
 		}
 		v.FinalURL = publicURL(v.FinalURL)
@@ -181,17 +187,17 @@ func normalizeWeb(o observation, key string) (compact, error) {
 		c.fact("http.response", v)
 	case "html":
 		var v htmlValue
-		if json.Unmarshal(o.Data, &v) != nil {
+		if json.Unmarshal(data, &v) != nil {
 			return c, errProtocol
 		}
 		v.Title, v.Language, v.Canonical = clean(v.Title, 192), clean(v.Language, 32), publicURL(v.Canonical)
 		c.fact("html.metadata", v)
 	case "dns":
 		var v dnsValue
-		if json.Unmarshal(o.Data, &v) != nil || v.Domain != key || v.RRType != o.Scope.Dimensions["rrtype"] ||
-			v.Resolver != o.Scope.Dimensions["resolver"] || v.Vantage != "recursive_doh" || v.Records == nil || len(v.Records) > 32 ||
-			(o.State == "confirmed_empty" && (o.Evidence != "dns_response" || len(v.Records) != 0)) ||
-			(o.State == "present" && (v.RCode != "noerror" || len(v.Records) == 0)) {
+		if json.Unmarshal(data, &v) != nil || v.Domain != key || v.RRType != dimensions["rrtype"] ||
+			v.Resolver != dimensions["resolver"] || v.Vantage != "recursive_doh" || v.Records == nil || len(v.Records) > 32 ||
+			(state == "confirmed_empty" && (evidence != "dns_response" || len(v.Records) != 0)) ||
+			(state == "present" && (v.RCode != "noerror" || len(v.Records) == 0)) {
 			return c, errProtocol
 		}
 		var records []jsontext.Value
@@ -230,7 +236,7 @@ func normalizeWeb(o observation, key string) (compact, error) {
 	case "tls":
 		var v tlsValue
 		u, _ := url.Parse(key)
-		if json.Unmarshal(o.Data, &v) != nil || u == nil || v.Origin != key || v.Hostname != u.Hostname() || !v.Verified ||
+		if json.Unmarshal(data, &v) != nil || u == nil || v.Origin != key || v.Hostname != u.Hostname() || !v.Verified ||
 			!digest.MatchString(v.Certificate) || !digest.MatchString(v.SPKI) || !v.NotAfter.After(v.NotBefore) {
 			return c, errProtocol
 		}
@@ -238,7 +244,7 @@ func normalizeWeb(o observation, key string) (compact, error) {
 		c.fact("tls.certificate", v)
 	case "rdap":
 		var v rdapValue
-		if json.Unmarshal(o.Data, &v) != nil || v.Domain == "" || (key != v.Domain && !strings.HasSuffix(key, "."+v.Domain)) || v.Source != "iana_bootstrap" {
+		if json.Unmarshal(data, &v) != nil || v.Domain == "" || (key != v.Domain && !strings.HasSuffix(key, "."+v.Domain)) || v.Source != "iana_bootstrap" {
 			return c, errProtocol
 		}
 		v.RegistryService = publicURL(v.RegistryService)
@@ -252,8 +258,8 @@ func normalizeWeb(o observation, key string) (compact, error) {
 	}
 	if section == "http" || section == "html" {
 		var metadata webMetadata
-		if json.Unmarshal(o.Data, &metadata) != nil || !evidenceCode.MatchString(metadata.Ruleset) || len(metadata.Technology) > 32 ||
-			metadata.EgressRegion != "" && metadata.EgressRegion != o.Scope.EgressRegion {
+		if json.Unmarshal(data, &metadata) != nil || !evidenceCode.MatchString(metadata.Ruleset) || len(metadata.Technology) > 32 ||
+			metadata.EgressRegion != "" && !strings.EqualFold(metadata.EgressRegion, egress) {
 			return c, errProtocol
 		}
 		c.Ruleset = metadata.Ruleset

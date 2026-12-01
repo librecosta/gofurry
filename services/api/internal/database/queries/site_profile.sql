@@ -33,7 +33,7 @@ WITH binding AS MATERIALIZED (
   AND h.last_observed_at BETWEEN b.effective_from AND statement_timestamp()
 ), recent AS MATERIALIZED (
  SELECT * FROM scopes ORDER BY last_observed_at DESC,capability,scope_key LIMIT 16
-)
+), legacy AS (
 SELECT b.external_key,s.ruleset,s.observed_at,s.last_observed_at,
  (NOT s.verified_current OR s.last_observed_at<statement_timestamp()-interval '30 days')::boolean AS historical,
  f.fact_key::text AS fact_key,(s.facts->f.fact_key)::jsonb AS value,history.first_observed_at
@@ -51,4 +51,23 @@ WHERE s.state='present' AND s.facts ? f.fact_key AND (
  (s.section='http' AND f.fact_key='http.response')
  OR (s.section='tls' AND f.fact_key='tls.certificate')
  OR (s.section IN ('http','html') AND f.fact_key LIKE 'tech.detected.%'))
-ORDER BY s.last_observed_at DESC,s.capability,s.scope_key,fact_key;
+), native AS (
+ SELECT r.source_key AS external_key,r.ruleset,r.observed_at,r.observed_at AS last_observed_at,
+  (r.observed_at<statement_timestamp()-interval '30 days')::boolean AS historical,
+  f.fact_key::text AS fact_key,(r.facts->f.fact_key)::jsonb AS value,history.first_observed_at
+ FROM site_public_navigation n
+ JOIN site_addresses address ON address.site_id=n.id AND address.active AND address.kind='primary'
+ JOIN site_web_v2_current r ON r.address_id=address.id AND r.site_id=n.id
+ CROSS JOIN LATERAL unnest(sqlc.arg(fact_keys)::text[]) AS f(fact_key)
+ LEFT JOIN LATERAL (
+  SELECT h.observed_at AS first_observed_at FROM site_web_v2_changes h
+  WHERE h.address_id=r.address_id AND h.source_key=r.source_key AND h.fact_key=f.fact_key
+   AND h.ruleset=r.ruleset AND h.value=r.facts->f.fact_key
+  ORDER BY h.observed_at DESC,h.position DESC LIMIT 1
+ ) history ON true
+ WHERE n.public_id=$1 AND r.facts ? f.fact_key AND (
+   (r.section='http' AND f.fact_key='http.response') OR (r.section='tls' AND f.fact_key='tls.certificate')
+   OR (r.section IN ('http','html') AND f.fact_key LIKE 'tech.detected.%'))
+)
+SELECT * FROM native UNION ALL SELECT * FROM legacy
+ORDER BY last_observed_at DESC,external_key,fact_key LIMIT 128;

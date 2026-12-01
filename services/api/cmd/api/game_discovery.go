@@ -24,8 +24,7 @@ func gameDiscoveryCommand(cfg *platform.Config) *cobra.Command {
 				return errors.New("game discovery database unavailable")
 			}
 			defer pool.Close()
-			intake := collection.NewIntake(pool, cfg.Harvest)
-			defer intake.Close()
+			intake := collection.NewIntake(pool)
 			d := collection.NewDiscovery(pool, cfg.Harvest, intake)
 			defer d.Close()
 			switch op {

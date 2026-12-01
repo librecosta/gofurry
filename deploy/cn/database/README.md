@@ -1,5 +1,7 @@
 # OPS-S2-C · CN 数据库初始化契约
 
+本文记录 OPS-S2-C 当时冻结的版本与授权矩阵。Harvest V2-C 的现行采集架构、开发库迁移和启动命令见 [V2-C 接入验收](../../../docs/harvest-v2c-integration-acceptance.md)。
+
 适用 Debian 13.7、PostgreSQL 18.7（实例已安装 pgvector 0.8.7）和 Redis 8.2.11。复用一个 CN PostgreSQL 实例和一个 CN Redis 实例。两者只接入 Docker 私网 `librecosta-backend`，不发布宿主机端口。INTL 使用独立实例与凭据。本契约只负责建库、迁移与授权，应用启动继续使用显式 YAML。
 
 ## 数据所有权与迁移入口

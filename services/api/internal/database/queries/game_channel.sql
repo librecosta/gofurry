@@ -156,14 +156,18 @@ WITH latest AS (
   AND e.value->>'title'<>''
   AND (e.value->>'url' ~ ('^https://steamcommunity\.com/games/'||s.external_key||'/announcements/detail/[0-9]+/?$')
    OR e.value->>'url' ~ ('^https://store\.steampowered\.com/news/app/'||s.external_key||'/view/[0-9]+/?$'))
- AND EXISTS (SELECT 1 FROM collection_bindings b
+ AND (EXISTS (SELECT 1 FROM collection_bindings b
+  WHERE b.game_source_id=s.id AND b.game_id=g.id AND b.source_id=src.id AND b.purpose='steam'
+   AND e.observed_at>=b.effective_from AND (b.effective_until IS NULL OR e.observed_at<b.effective_until)
+   AND e.scope_key=encode(sha256(convert_to('harvest-v2/steam.news/'||sqlc.arg(egress)::text,'UTF8')),'hex'))
+ OR EXISTS (SELECT 1 FROM collection_bindings b
   JOIN collection_plan_bindings m ON m.binding_id=b.id AND m.source_id=b.source_id
   JOIN collection_plans p ON p.id=m.plan_id AND p.source_id=m.source_id AND p.capability='steam.news'
   WHERE b.game_source_id=s.id AND b.game_id=g.id AND b.source_id=src.id AND b.purpose='steam'
   AND e.observed_at>=greatest(b.effective_from,m.attached_at) AND (b.effective_until IS NULL OR e.observed_at<b.effective_until)
   AND p.scope->>'egress_region'=sqlc.arg(egress)::text
   AND e.scope_key=encode(sha256(convert_to('{"namespace":'||to_json(src.namespace)::text||',"egress_region":'||
-   to_json(p.scope->>'egress_region')::text||',"dimensions":{"section":"news"}}','UTF8')),'hex'))
+   to_json(p.scope->>'egress_region')::text||',"dimensions":{"section":"news"}}','UTF8')),'hex')))
  ORDER BY g.public_id,e.gid,e.observed_at DESC,src.id
 )
 SELECT public_id,slug,external_key,gid,published_at,observation_id,value FROM latest

@@ -148,6 +148,30 @@ func (q *Queries) EligibleSteamEventObservations(ctx context.Context, arg Eligib
 	return items, nil
 }
 
+const findV2SteamEventIdentity = `-- name: FindV2SteamEventIdentity :one
+SELECT e.event_gid,e.egress_region FROM game_steam_events e
+WHERE e.game_source_id=$1 AND e.announcement_gid=$2 AND e.language=$3 AND e.target_id IS NULL
+ORDER BY e.observed_at DESC,e.id LIMIT 1
+`
+
+type FindV2SteamEventIdentityParams struct {
+	GameSourceID    uuid.UUID `json:"game_source_id"`
+	AnnouncementGid string    `json:"announcement_gid"`
+	Language        int32     `json:"language"`
+}
+
+type FindV2SteamEventIdentityRow struct {
+	EventGid     string `json:"event_gid"`
+	EgressRegion string `json:"egress_region"`
+}
+
+func (q *Queries) FindV2SteamEventIdentity(ctx context.Context, arg FindV2SteamEventIdentityParams) (FindV2SteamEventIdentityRow, error) {
+	row := q.db.QueryRow(ctx, findV2SteamEventIdentity, arg.GameSourceID, arg.AnnouncementGid, arg.Language)
+	var i FindV2SteamEventIdentityRow
+	err := row.Scan(&i.EventGid, &i.EgressRegion)
+	return i, err
+}
+
 const publicSteamEventDetail = `-- name: PublicSteamEventDetail :one
 SELECT e.id,gs.external_key AS app_id,e.announcement_gid,e.language,e.headline,e.published_at,e.updated_at,
  v.html,v.summary,e.metrics,ARRAY(SELECT jsonb_array_elements_text(CASE
@@ -198,7 +222,7 @@ func (q *Queries) PublicSteamEventDetail(ctx context.Context, arg PublicSteamEve
 }
 
 const steamEventOperationsDetail = `-- name: SteamEventOperationsDetail :one
-SELECT e.id, e.game_source_id, e.collection_source_id, e.binding_id, e.target_id, e.namespace, e.scope_key, e.requested_locale, e.egress_region, e.observation_id, e.content_hash, e.observed_at, e.confirmed_at, e.event_gid, e.announcement_gid, e.language, e.headline, e.published_at, e.updated_at, e.eligible, e.hidden, e.revision, e.body_hash, e.metadata, e.metrics,gs.external_key AS app_id,v.html,v.raw_body,v.plain_text,v.summary,
+SELECT e.id, e.game_source_id, e.collection_source_id, e.binding_id, e.target_id, e.namespace, e.scope_key, e.requested_locale, e.egress_region, e.observation_id, e.content_hash, e.observed_at, e.confirmed_at, e.event_gid, e.announcement_gid, e.language, e.headline, e.published_at, e.updated_at, e.eligible, e.hidden, e.revision, e.body_hash, e.metadata, e.metrics, e.interaction_observed_at,gs.external_key AS app_id,v.html,v.raw_body,v.plain_text,v.summary,
  (SELECT jsonb_build_object('headline',p.headline,'plain_text',p.plain_text,'observed_at',p.observed_at)
  FROM game_steam_event_versions p WHERE p.event_id=e.id AND p.body_hash<>e.body_hash ORDER BY p.observed_at DESC,p.body_hash DESC LIMIT 1) AS previous
 FROM games g JOIN game_sources gs ON gs.game_id=g.id AND gs.platform_code='steam'
@@ -213,37 +237,38 @@ type SteamEventOperationsDetailParams struct {
 }
 
 type SteamEventOperationsDetailRow struct {
-	ID                 uuid.UUID          `json:"id"`
-	GameSourceID       uuid.UUID          `json:"game_source_id"`
-	CollectionSourceID uuid.UUID          `json:"collection_source_id"`
-	BindingID          uuid.UUID          `json:"binding_id"`
-	TargetID           uuid.UUID          `json:"target_id"`
-	Namespace          string             `json:"namespace"`
-	ScopeKey           string             `json:"scope_key"`
-	RequestedLocale    string             `json:"requested_locale"`
-	EgressRegion       string             `json:"egress_region"`
-	ObservationID      uuid.UUID          `json:"observation_id"`
-	ContentHash        string             `json:"content_hash"`
-	ObservedAt         pgtype.Timestamptz `json:"observed_at"`
-	ConfirmedAt        pgtype.Timestamptz `json:"confirmed_at"`
-	EventGid           string             `json:"event_gid"`
-	AnnouncementGid    string             `json:"announcement_gid"`
-	Language           int32              `json:"language"`
-	Headline           string             `json:"headline"`
-	PublishedAt        pgtype.Timestamptz `json:"published_at"`
-	UpdatedAt          pgtype.Timestamptz `json:"updated_at"`
-	Eligible           bool               `json:"eligible"`
-	Hidden             bool               `json:"hidden"`
-	Revision           int32              `json:"revision"`
-	BodyHash           string             `json:"body_hash"`
-	Metadata           []byte             `json:"metadata"`
-	Metrics            []byte             `json:"metrics"`
-	AppID              string             `json:"app_id"`
-	Html               string             `json:"html"`
-	RawBody            string             `json:"raw_body"`
-	PlainText          string             `json:"plain_text"`
-	Summary            string             `json:"summary"`
-	Previous           []byte             `json:"previous"`
+	ID                    uuid.UUID          `json:"id"`
+	GameSourceID          uuid.UUID          `json:"game_source_id"`
+	CollectionSourceID    uuid.UUID          `json:"collection_source_id"`
+	BindingID             uuid.UUID          `json:"binding_id"`
+	TargetID              *uuid.UUID         `json:"target_id"`
+	Namespace             string             `json:"namespace"`
+	ScopeKey              string             `json:"scope_key"`
+	RequestedLocale       pgtype.Text        `json:"requested_locale"`
+	EgressRegion          string             `json:"egress_region"`
+	ObservationID         uuid.UUID          `json:"observation_id"`
+	ContentHash           string             `json:"content_hash"`
+	ObservedAt            pgtype.Timestamptz `json:"observed_at"`
+	ConfirmedAt           pgtype.Timestamptz `json:"confirmed_at"`
+	EventGid              string             `json:"event_gid"`
+	AnnouncementGid       string             `json:"announcement_gid"`
+	Language              int32              `json:"language"`
+	Headline              string             `json:"headline"`
+	PublishedAt           pgtype.Timestamptz `json:"published_at"`
+	UpdatedAt             pgtype.Timestamptz `json:"updated_at"`
+	Eligible              bool               `json:"eligible"`
+	Hidden                bool               `json:"hidden"`
+	Revision              int32              `json:"revision"`
+	BodyHash              string             `json:"body_hash"`
+	Metadata              []byte             `json:"metadata"`
+	Metrics               []byte             `json:"metrics"`
+	InteractionObservedAt pgtype.Timestamptz `json:"interaction_observed_at"`
+	AppID                 string             `json:"app_id"`
+	Html                  string             `json:"html"`
+	RawBody               string             `json:"raw_body"`
+	PlainText             string             `json:"plain_text"`
+	Summary               string             `json:"summary"`
+	Previous              []byte             `json:"previous"`
 }
 
 func (q *Queries) SteamEventOperationsDetail(ctx context.Context, arg SteamEventOperationsDetailParams) (SteamEventOperationsDetailRow, error) {
@@ -275,6 +300,7 @@ func (q *Queries) SteamEventOperationsDetail(ctx context.Context, arg SteamEvent
 		&i.BodyHash,
 		&i.Metadata,
 		&i.Metrics,
+		&i.InteractionObservedAt,
 		&i.AppID,
 		&i.Html,
 		&i.RawBody,
@@ -357,6 +383,33 @@ func (q *Queries) SteamEventOperationsPage(ctx context.Context, arg SteamEventOp
 	return items, nil
 }
 
+const updateV2SteamEventInteractions = `-- name: UpdateV2SteamEventInteractions :exec
+UPDATE game_steam_events e SET metrics=e.metrics||$1::jsonb,
+ interaction_observed_at=$2::timestamptz
+WHERE e.game_source_id=$3 AND e.announcement_gid=$4
+ AND e.language=$5 AND e.target_id IS NULL
+ AND (e.interaction_observed_at IS NULL OR e.interaction_observed_at<$2)
+`
+
+type UpdateV2SteamEventInteractionsParams struct {
+	Metrics         []byte             `json:"metrics"`
+	ObservedAt      pgtype.Timestamptz `json:"observed_at"`
+	GameSourceID    uuid.UUID          `json:"game_source_id"`
+	AnnouncementGid string             `json:"announcement_gid"`
+	Language        int32              `json:"language"`
+}
+
+func (q *Queries) UpdateV2SteamEventInteractions(ctx context.Context, arg UpdateV2SteamEventInteractionsParams) error {
+	_, err := q.db.Exec(ctx, updateV2SteamEventInteractions,
+		arg.Metrics,
+		arg.ObservedAt,
+		arg.GameSourceID,
+		arg.AnnouncementGid,
+		arg.Language,
+	)
+	return err
+}
+
 const upsertSteamEvent = `-- name: UpsertSteamEvent :one
 INSERT INTO game_steam_events AS e
  (id,game_source_id,collection_source_id,binding_id,target_id,namespace,scope_key,requested_locale,egress_region,
@@ -380,10 +433,10 @@ type UpsertSteamEventParams struct {
 	GameSourceID       uuid.UUID          `json:"game_source_id"`
 	CollectionSourceID uuid.UUID          `json:"collection_source_id"`
 	BindingID          uuid.UUID          `json:"binding_id"`
-	TargetID           uuid.UUID          `json:"target_id"`
+	TargetID           *uuid.UUID         `json:"target_id"`
 	Namespace          string             `json:"namespace"`
 	ScopeKey           string             `json:"scope_key"`
-	RequestedLocale    string             `json:"requested_locale"`
+	RequestedLocale    pgtype.Text        `json:"requested_locale"`
 	EgressRegion       string             `json:"egress_region"`
 	ObservationID      uuid.UUID          `json:"observation_id"`
 	ContentHash        string             `json:"content_hash"`

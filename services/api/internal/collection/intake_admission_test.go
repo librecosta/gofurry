@@ -19,7 +19,7 @@ func TestGameIntakeAdmission(t *testing.T) {
 	pool, err := database.Open(ctx, db)
 	must(t, err)
 	t.Cleanup(pool.Close)
-	s := NewIntake(pool, nil)
+	s := NewIntake(pool)
 	ids := make([]CandidateStatus, 10000)
 	var previous int
 	for _, n := range []int{100, 1000, 10000} {

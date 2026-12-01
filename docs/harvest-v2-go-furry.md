@@ -1,0 +1,37 @@
+# GoFurry 与 Harvest V2
+
+CN 和 INTL 使用相同的代码和接口，各自连接区域 PostgreSQL。每个区域单独配置来源清单凭据和 Harvest 产品结果凭据。应用启动不执行数据库迁移。公共 API、SSR 和已有目录读取从本地获取业务数据。
+
+## 来源清单
+
+在私有 YAML 的 `management` 节配置 `address`、现有管理 `token` 和独立的 `harvest_source_token`。只有 Management 监听器提供以下接口。Harvest Center 以来源清单凭据发送 `Authorization: Bearer …`。
+
+| 路径 | 响应 | 成员条件 |
+| --- | --- | --- |
+| `GET /internal/v2/harvest/sources/steam` | `{"app_ids":["434000"]}` | Draft 或已发布游戏的启用 Steam 来源，以及尚未建立 GameSource 的有效待处理 Steam 候选。 |
+| `GET /internal/v2/harvest/sources/web` | `{"urls":["https://example.com/"]}` | Draft 或已发布站点的启用地址，按 Harvest Web 支持的公开 HTTP(S) Origin 去重。编辑器保留完整业务 URL。 |
+
+接口返回单一完整数组。合法空清单返回 HTTP 200，读取异常或超过成员上限返回非成功状态。站点或游戏归档、来源停用、候选拒绝后，下次完整同步移除相应成员。保留区域数据库中的既有事实、手动选择和历史关联。
+
+## Intake 与消费
+
+- Steam 游戏与站点可先保存为 Draft。区域管理员可以给游戏设置 `steam_app_id`，在 Intake 页面提交，或用 `game-intake submit steam APP_ID [APP_ID...]` 批量提交。有效来源随清单同步进入普通采集周期。
+- 配置 `harvest.url` 和 `harvest.results_token` 后，产品读取 Snapshot 和 Incremental，将区域结果和游标同事务保存。可选设置 `harvest.poll_interval` 和 `harvest.page_size`。
+- `harvest.discovery.enabled` 可启用 Steam Catalog 的区域扫描。它只读取 Harvest 独立 Catalog，只有通过现有区域筛选和入库额度选中的候选才会进入清单。新发现候选由普通计划取得的 Steam Details 判定产品类型，DLC 或试玩版等不会自动成为完整游戏。
+- Harvest 管理界面负责产品接入、全域计划、Run、Worker、出口组和预算。GoFurry 管理器保留业务来源和本地摄取状态。
+
+## 旧数据的保留边界
+
+旧 `collection_sources` 和 `collection_bindings` 保存历史来源及生效期。历史展示继续使用已有 `collection_current`、`collection_consumer` 和关联的 `collection_plans`、`collection_plan_bindings` 读取 Steam 证据、Site 技术信息和年鉴。V2 结果拥有独立的本地游标，新的采集范围由产品源清单决定。已有审核记录、发布快照、手选素材、文案所引用的观察标识和旧候选决定保留。旧预填记录留供追溯既有草稿文案出处。
+
+旧目录扫描的游标和 Job 字段属于已退役的本地运行状态。V2 Catalog 使用新的 `harvest_v2_catalog` 游标，保留已入库候选的业务记录。GoFurry 已移除 V1 Consumer、ACK、重置、远端同步、预填与逐对象计划接口。
+
+原 D1–R4 采集验收记录保留相应版本的操作证据。当前启动入口为 `go -C services/api run ./cmd/api --config <private.yaml>`。验证时分别记录隔离 PostgreSQL 测试、实际开发库迁移状态、Windows 原生 HTTP 或 Worker 操作结果。
+
+在 Windows 原生 PostgreSQL 18 上准备两个新的回环数据库，库名以 `_native_test` 结尾，分别以区域私有夹具 YAML 配置。
+
+~~~powershell
+task check:collection "RESULTS_CONFIG=<absolute-results-yaml>" "INVENTORY_CONFIG=<absolute-inventory-yaml>"
+~~~
+
+测试验证数据库边界后应用迁移。两个夹具各自写入测试数据，按同样方式用独立 YAML 和数据库验证 INTL。

@@ -81,11 +81,14 @@ func mediaOrigin(row dbgen.GameSourceMedium) (out GameMediaOrigin, err error) {
 		return out, ErrUnavailable
 	}
 	out = GameMediaOrigin{
-		GameSourceID: row.GameSourceID, CollectionSourceID: row.CollectionSourceID, BindingID: row.BindingID, TargetID: row.TargetID, Namespace: row.Namespace,
+		GameSourceID: row.GameSourceID, CollectionSourceID: row.CollectionSourceID, BindingID: row.BindingID, Namespace: row.Namespace,
 		Capability: row.Capability, OutputSchema: row.OutputSchema, Locale: row.Locale, StoreCountry: row.StoreCountry,
 		EgressRegion: row.EgressRegion, RequestedEgressRegion: row.RequestedEgressRegion, ScopeKey: row.ScopeKey,
 		ObservationID: *row.ObservationID, ContentHash: row.ContentHash.String, Ruleset: row.Ruleset,
 		ObservedAt: row.ObservedAt.Time.UTC(), ConfirmedAt: row.ConfirmedAt.Time.UTC(),
+	}
+	if row.TargetID != nil {
+		out.TargetID = *row.TargetID
 	}
 	return out, nil
 }

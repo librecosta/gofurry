@@ -176,7 +176,7 @@ func backfillAssetReference(ctx context.Context, q *dbgen.Queries, game uuid.UUI
 	o := ref.origin
 	if !validAssetVersionID(o.ObservationID) || !assetScopeKey.MatchString(o.ScopeKey) || !assetScopeKey.MatchString(o.ContentHash) ||
 		(o.Locale != "en" && o.Locale != "zh-cn") || (o.StoreCountry != "cn" && o.StoreCountry != "us" && o.StoreCountry != "hk") ||
-		!assetEgress.MatchString(o.EgressRegion) || !assetEgress.MatchString(o.RequestedEgressRegion) ||
+		!assetEgress.MatchString(o.EgressRegion) || (o.Namespace != "harvest-v2" && !assetEgress.MatchString(o.RequestedEgressRegion)) ||
 		o.Ruleset != "gofurry-steam-media-2" || o.ObservedAt.IsZero() {
 		return errAssetAttribution
 	}

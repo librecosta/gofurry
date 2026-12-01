@@ -3,7 +3,8 @@ package collection
 import (
 	"context"
 	"errors"
-	"net/http"
+	"slices"
+	"strings"
 	"time"
 	"uuid"
 
@@ -11,7 +12,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/librecosta/gofurry/services/api/internal/catalog"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
-	"github.com/librecosta/gofurry/services/api/internal/platform"
 )
 
 var (
@@ -21,26 +21,13 @@ var (
 )
 
 type Intake struct {
-	pool       *pgxpool.Pool
-	queries    *dbgen.Queries
-	catalog    *catalog.Service
-	collection *Service
-	region     string
+	pool    *pgxpool.Pool
+	queries *dbgen.Queries
+	catalog *catalog.Service
 }
 
-func NewIntake(pool *pgxpool.Pool, cfg *platform.HarvestConfig) *Intake {
-	s := &Intake{pool: pool, queries: dbgen.New(pool), catalog: catalog.New(pool)}
-	if cfg != nil && cfg.IntakeEgressRegion != "" && cfg.WriterToken != "" && cfg.ReaderToken != "" {
-		s.collection = New(pool, *cfg)
-		s.region = cfg.IntakeEgressRegion
-	}
-	return s
-}
-
-func (s *Intake) Close() {
-	if s.collection != nil {
-		s.collection.Close()
-	}
+func NewIntake(pool *pgxpool.Pool) *Intake {
+	return &Intake{pool: pool, queries: dbgen.New(pool), catalog: catalog.New(pool)}
 }
 
 func (s *Intake) transact(ctx context.Context, f func(context.Context, *dbgen.Queries) error) error {
@@ -62,6 +49,12 @@ func (s *Intake) submit(ctx context.Context, q *dbgen.Queries, source catalog.So
 		return row, err
 	}
 	row, err := q.IntakeCandidate(ctx, dbgen.IntakeCandidateParams{PlatformCode: source.PlatformCode, ExternalKey: source.ExternalKey})
+	if err == nil && via == "operator" && row.DiscoveredVia == "discovery" {
+		promoted, err := q.PromoteIntakeOperator(ctx, row.ID)
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return promoted, err
+		}
+	}
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return row, err
 	}
@@ -89,19 +82,59 @@ func (s *Intake) SubmitSteam(ctx context.Context, key, via string) (CandidateSta
 	return candidateStatus(row), err
 }
 
+// SubmitSteamBatch admits up to 100 independent AppIDs atomically.
+func (s *Intake) SubmitSteamBatch(ctx context.Context, keys []string) ([]CandidateStatus, error) {
+	return s.submitSteamBatch(ctx, keys, nil)
+}
+
+func (s *Intake) ManageIntakeBatch(ctx context.Context, keys []string, audit dbgen.RecordManagementOperationParams) ([]CandidateStatus, error) {
+	audit.Target = "steam"
+	return s.submitSteamBatch(ctx, keys, &audit)
+}
+
+func (s *Intake) submitSteamBatch(ctx context.Context, keys []string, audit *dbgen.RecordManagementOperationParams) ([]CandidateStatus, error) {
+	if len(keys) < 1 || len(keys) > 100 {
+		return nil, ErrIntakeInput
+	}
+	sources := make([]catalog.Source, 0, len(keys))
+	for _, key := range keys {
+		source, err := intakeSource("steam", key)
+		if err != nil {
+			return nil, ErrIntakeInput
+		}
+		sources = append(sources, source)
+	}
+	slices.SortFunc(sources, func(a, b catalog.Source) int { return strings.Compare(a.ExternalKey, b.ExternalKey) })
+	sources = slices.CompactFunc(sources, func(a, b catalog.Source) bool { return a.ExternalKey == b.ExternalKey })
+	statuses := make([]CandidateStatus, 0, len(sources))
+	err := s.transact(ctx, func(ctx context.Context, q *dbgen.Queries) error {
+		for _, source := range sources {
+			row, err := s.submit(ctx, q, source, "operator")
+			if err != nil {
+				return err
+			}
+			statuses = append(statuses, candidateStatus(row))
+		}
+		if audit != nil {
+			return q.RecordManagementOperation(ctx, *audit)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return statuses, nil
+}
+
 func (s *Intake) claim(ctx context.Context) (dbgen.GameIntakeCandidate, error) {
 	var row dbgen.GameIntakeCandidate
-	namespace := ""
-	if s.collection != nil {
-		namespace = s.collection.namespace
-	}
 	err := s.transact(ctx, func(ctx context.Context, q *dbgen.Queries) error {
 		locked, err := q.TryIntakeDispatch(ctx)
 		if err != nil || !locked {
 			return err
 		}
 		lease := uuid.NewV7()
-		row, err = q.ClaimIntake(ctx, dbgen.ClaimIntakeParams{LeaseID: &lease, Namespace: namespace, EgressRegion: s.region})
+		row, err = q.ClaimIntake(ctx, &lease)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
@@ -110,10 +143,9 @@ func (s *Intake) claim(ctx context.Context) (dbgen.GameIntakeCandidate, error) {
 	return row, err
 }
 
-// Tick processes one candidate across the deployment, regardless of which API
-// replica or CLI acquires the lease. Network calls never hold a transaction.
+// Tick processes one candidate using only regional business data.
 func (s *Intake) Tick(ctx context.Context) (CandidateStatus, error) {
-	ctx, cancel := context.WithTimeout(ctx, 40*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	row, err := s.claim(ctx)
 	if err != nil {
@@ -124,111 +156,34 @@ func (s *Intake) Tick(ctx context.Context) (CandidateStatus, error) {
 		return CandidateStatus{}, err
 	}
 	if err = s.process(ctx, row); err != nil {
-		if ctx.Err() != nil {
-			return candidateStatus(row), ctx.Err()
-		}
-		reason := intakeRemoteReason(err)
-		if reason == "" {
-			return candidateStatus(row), err // Fenced recovery on the next lease.
-		}
-		failures := min(row.Failures+1, 8)
-		var delay int32
-		if failures < 8 && reason != "submission_identity_changed" && reason != "submission_uncertain" {
-			delay = min(int32(5)<<uint(failures-1), 300)
-		}
-		if err = releaseIntake(ctx, s.queries, row, "deferred", reason, delay, failures); err != nil {
-			return candidateStatus(row), err
-		}
+		return candidateStatus(row), err
 	}
 	return s.Inspect(ctx, row.PlatformCode, row.ExternalKey)
 }
 
 func (s *Intake) process(ctx context.Context, c dbgen.GameIntakeCandidate) error {
-	if c.PlatformCode != "steam" {
+	if c.PlatformCode != "steam" || c.DiscoveredVia != "discovery" {
 		return s.resolve(ctx, c, intakeObservation{}, "")
 	}
-	if s.collection == nil {
-		return releaseIntake(ctx, s.queries, c, "deferred", "harvest_unconfigured", 300, 0)
+	if _, err := s.queries.ExistingIntakeSource(ctx, dbgen.ExistingIntakeSourceParams{PlatformCode: c.PlatformCode, ExternalKey: c.ExternalKey}); err == nil {
+		return s.resolve(ctx, c, intakeObservation{}, "")
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		return err
 	}
-	if c.TargetID == nil {
-		if _, err := s.queries.ExistingIntakeSource(ctx, dbgen.ExistingIntakeSourceParams{PlatformCode: c.PlatformCode, ExternalKey: c.ExternalKey}); err == nil {
-			return s.resolve(ctx, c, intakeObservation{}, "")
-		} else if !errors.Is(err, pgx.ErrNoRows) {
-			return err
-		}
-		if err := s.target(ctx, c); err != nil {
-			return err
-		}
-		return releaseIntake(ctx, s.queries, c, "deferred", "target_verified", 1, 0)
+	o, scope, err := s.localIntakeDetails(ctx, c.ExternalKey)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return s.resolve(ctx, c, intakeObservation{}, "")
 	}
-	req, expected, scopeKey := intakeRequest(c)
-	if c.JobID == nil {
-		if err := s.submitJob(ctx, c, req); err != nil {
-			return err
-		}
-		return releaseIntake(ctx, s.queries, c, "deferred", "job_submitted", 1, 0)
-	}
-	j, err := s.job(ctx, c, req)
 	if err != nil {
 		return err
 	}
-	switch j.Job.State {
-	case "queued", "running", "retry_wait", "cancel_requested":
-		if time.Now().After(j.Job.Deadline.Add(time.Minute)) {
-			return releaseIntake(ctx, s.queries, c, "deferred", "job_overdue", 0, 0)
-		}
-		return releaseIntake(ctx, s.queries, c, "deferred", "job_pending", 5, 0)
-	case "failed":
-		switch j.Job.Code {
-		case "worker_lost", "deadline_exceeded", "network_quota_deferred", "upstream_throttled", "transport_error",
-			"timeout", "internal_unavailable", "network_policy_changed", "upstream_unavailable":
-			if c.JobRound == 1 {
-				return affected(s.queries.RestartIntakeJob(ctx, dbgen.RestartIntakeJobParams{ID: c.ID, LeaseID: c.LeaseID, JobID: c.JobID}))
-			}
-		}
-		return releaseIntake(ctx, s.queries, c, "deferred", "job_failed", 0, 0)
-	case "cancelled":
-		return releaseIntake(ctx, s.queries, c, "deferred", "job_cancelled", 0, 0)
-	case "succeeded", "partial":
-		o, err := s.attributedObservation(ctx, c, j, expected, scopeKey)
-		if err != nil {
-			return err
-		}
-		if o.ID == uuid.Nil() {
-			return releaseIntake(ctx, s.queries, c, "deferred", "observation_unattributed", 0, 0)
-		}
-		return s.resolve(ctx, c, o, scopeKey)
-	default:
-		return errProtocol
-	}
+	return s.resolve(ctx, c, o, scope)
 }
 
 func releaseIntake(ctx context.Context, q *dbgen.Queries, c dbgen.GameIntakeCandidate, state, reason string, delay, failures int32) error {
 	return affected(q.ReleaseIntake(ctx, dbgen.ReleaseIntakeParams{
 		ID: c.ID, LeaseID: c.LeaseID, State: state, Reason: reason, DelaySeconds: delay, Failures: failures,
 	}))
-}
-
-func intakeRemoteReason(err error) string {
-	switch {
-	case errors.Is(err, errIntakeWriterChanged):
-		return "submission_identity_changed"
-	case errors.Is(err, errIntakeUncertain):
-		return "submission_uncertain"
-	case errors.Is(err, errNetwork):
-		return "harvest_unreachable"
-	case errors.Is(err, errProtocol), errors.Is(err, errRemoteConflict):
-		return "harvest_contract"
-	default:
-		var status remoteStatus
-		if errors.As(err, &status) {
-			if status == http.StatusUnauthorized || status == http.StatusForbidden {
-				return "harvest_unauthorized"
-			}
-			return "harvest_status"
-		}
-		return ""
-	}
 }
 
 func (s *Intake) Run(ctx context.Context, report func()) {

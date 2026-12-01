@@ -317,7 +317,10 @@ SELECT gs.game_id,gs.external_key FROM game_sources gs
 JOIN collection_bindings b ON b.game_id=gs.game_id AND b.game_source_id=gs.id AND b.purpose='steam'
 JOIN collection_sources cs ON cs.id=b.source_id AND cs.external_key=gs.external_key AND cs.resource_type='app' AND cs.provider='steam'
 WHERE gs.id=$1 AND gs.platform_code='steam' AND b.id=$2
- AND cs.id=$3 AND cs.target_id=$4 AND cs.namespace=$5
+ AND cs.id=$3
+ AND (($4::uuid IS NULL AND $5::text='harvest-v2'
+  AND cs.namespace='harvest-v2' AND cs.target_id IS NULL)
+  OR (cs.target_id=$4::uuid AND cs.namespace=$5::text))
 `
 
 type GameAssetSteamBindingParams struct {

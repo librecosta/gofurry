@@ -1,6 +1,11 @@
 # GoFurry
 
-The current `/start` retains its layout, search, theme, weather and local quick access. Official wallpapers now have a regional PostgreSQL catalog and a separate authenticated Management API with immutable R2 storage. The separate LibreCosta Admin provides the regional GoFurry operations workspace.
+The current `/start` retains its layout, search, theme, weather and local quick access. Official wallpapers have a regional PostgreSQL catalog and a separate authenticated Management API with immutable R2 storage. The separate LibreCosta Admin provides the regional GoFurry operations workspace.
+
+GoFurry registers regional Steam and Web inventories through its private
+management listener and consumes Harvest V2 results into the same regional
+database used by the public API. See the [operating guide](docs/harvest-v2-go-furry.md)
+and [V2-C integration acceptance](docs/harvest-v2c-integration-acceptance.md).
 
 ## Setup and development
 
@@ -25,7 +30,7 @@ For native development with an existing VPN database, run `task migrate ACTION=s
 
 ## API configuration and JSON
 
-`config.example.yaml` defines one schema: required `server.address`, `deployment.region` (`CN` / `INTL`) and positive `logging.slow_request` (e.g. `1s`), plus optional `storage`, `search_suggestions`, `geoip`, `cities`, `qweather`, `redis`, `database` and `management`. `server.trusted_proxies` defaults to empty; only explicit IPs/CIDRs may supply forwarded client IPs. Unknown YAML fields fail. Cobra requires `--config` for serving, probing and importing. Viper reads exactly that file: no automatic search, merging, environment bindings, .env, or individual business-field flag overrides. Private `config.yaml` is ignored everywhere and excluded from build contexts.
+`config.example.yaml` defines one schema: required `server.address`, `deployment.region` (`CN` / `INTL`) and positive `logging.slow_request` (e.g. `1s`), plus optional `storage`, `search_suggestions`, `geoip`, `cities`, `qweather`, `redis`, `database`, `management` and `harvest`. `server.trusted_proxies` defaults to empty; only explicit IPs/CIDRs may supply forwarded client IPs. Unknown YAML fields fail. Cobra requires `--config` for serving, probing and importing. Viper reads exactly that file: no automatic search, merging, environment bindings, .env, or individual business-field flag overrides. Private `config.yaml` is ignored everywhere and excluded from build contexts.
 
 Fiber uses standard-library `encoding/json/v2` and `encoding/json/jsontext` through non-variadic adapters. Existing status/error fields and null collections are preserved. Invalid UTF-8, duplicate JSON names and trailing JSON values are rejected; no Sonic dependency or JSON experiment flags remain.
 

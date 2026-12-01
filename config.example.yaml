@@ -88,25 +88,17 @@ management: null
 # management:
 #   address: 127.0.0.1:17324
 #   token: <private-random-32-byte-base64url>
+#   harvest_source_token: <private-distinct-harvest-source-credential>
 
-# Optional CN Harvest integration. Steam Intake creates Draft games.
-# To admit from the Steam catalog, use separate scoped Discovery credentials.
+# Optional regional Harvest V2 result ingestion. Each deployment has its
+# own PostgreSQL inventory, private source credential and results credential.
 harvest: null
 # harvest:
-#   url: http://127.0.0.1:18080
-#   namespace: gofurry_cn
-#   reader_token: <private-namespace-reader>
-#   writer_token: <private-namespace-writer>
-#   operator_token: <optional-private-namespace-operator> # Job controls and statistics
-#   consumer_id: <registered-consumer-uuid>
-#   consume: true
-#   intake_enabled: true
-#   intake_egress_region: cn
+#   url: http://127.0.0.1:18082
+#   results_token: <private-regional-harvest-product-credential>
+#   poll_interval: 5s
+#   page_size: 32
 #   discovery:
-#     enabled: true
-#     namespace: gofurry_cn_steam_catalog
-#     reader_token: <private-catalog-reader>
-#     writer_token: <private-catalog-writer>
+#     enabled: false
 #     page_size: 64
-#     jobs_per_day: 256
 #     candidates_per_day: 24

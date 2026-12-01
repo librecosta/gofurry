@@ -10,7 +10,6 @@ import (
 	"uuid"
 
 	"github.com/gofiber/fiber/v3"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/librecosta/gofurry/services/api/internal/catalog"
@@ -20,16 +19,25 @@ import (
 )
 
 type Operations struct {
-	Pool              *pgxpool.Pool
-	Catalog           *catalog.Service
-	Assets            *storage.Store
-	Intake            *collection.Intake
-	Discovery         *collection.Discovery
-	Collector         *collection.Service
-	Namespace, Region string
-	Egress            string
-	ReconcileEnabled  bool
-	assetSlots        chan struct{}
+	Pool       *pgxpool.Pool
+	Catalog    *catalog.Service
+	Assets     *storage.Store
+	Intake     *collection.Intake
+	Discovery  *collection.Discovery
+	Region     string
+	Egress     string
+	assetSlots chan struct{}
+}
+
+func collectionUUID(raw string) (*uuid.UUID, error) {
+	if raw == "" {
+		return nil, nil
+	}
+	id, err := uuid.Parse(raw)
+	if err != nil || id.String() != raw || id[6]>>4 != 7 || id[8]>>6 != 2 {
+		return nil, fiber.ErrBadRequest
+	}
+	return &id, nil
 }
 
 func editOnly(c fiber.Ctx) error {
@@ -61,16 +69,6 @@ func failure(err error) error {
 		return nil
 	case errors.Is(err, catalog.ErrGamePublicationIdentity):
 		return fiber.ErrForbidden
-	case errors.Is(err, collection.ErrCollectionPermission):
-		return fiber.ErrForbidden
-	case errors.Is(err, collection.ErrEgressPolicyInvalid):
-		return fiber.NewError(fiber.StatusUnprocessableEntity, err.Error())
-	case errors.Is(err, collection.ErrEgressPolicyConflict):
-		return fiber.NewError(fiber.StatusConflict, err.Error())
-	case collection.IsPlanRejection(err):
-		return fiber.NewError(fiber.StatusUnprocessableEntity, err.Error())
-	case errors.Is(err, collection.ErrPlanChanged), errors.Is(err, collection.ErrSharedPlan), errors.Is(err, collection.ErrPlanSync):
-		return fiber.NewError(fiber.StatusConflict, err.Error())
 	case errors.Is(err, catalog.ErrGamePublicationText), errors.Is(err, catalog.ErrGamePublicationReview), errors.Is(err, catalog.ErrGamePublicationPolicy):
 		return fiber.NewError(fiber.StatusBadRequest, err.Error())
 	case errors.Is(err, catalog.ErrGamePreviewChanged):
@@ -86,7 +84,7 @@ func failure(err error) error {
 		errors.Is(err, catalog.ErrSiteAddressRequired), errors.Is(err, catalog.ErrSiteAddressInvalid),
 		errors.Is(err, catalog.ErrSiteCategoryRequired), errors.Is(err, catalog.ErrSiteSecondaryConflict), errors.Is(err, catalog.ErrSiteReviewRequired):
 		return fiber.NewError(fiber.StatusUnprocessableEntity, err.Error())
-	case errors.Is(err, catalog.ErrInvalid), errors.Is(err, collection.ErrIntakeInput), errors.Is(err, collection.ErrIntent):
+	case errors.Is(err, catalog.ErrInvalid), errors.Is(err, collection.ErrIntakeInput):
 		return fiber.ErrBadRequest
 	case catalog.ManagementMissing(err):
 		return fiber.ErrNotFound
@@ -210,33 +208,9 @@ func (o *Operations) register(app *fiber.App) {
 	o.sites(g)
 	o.games(g)
 	o.gameAssets(g)
-	o.entityCollection(g, "sites")
-	o.entityCollection(g, "games")
-	o.collectionControl(g)
+	o.sourceStatus(g, "sites")
+	o.sourceStatus(g, "games")
 	o.acquisition(g)
-}
-
-type health struct {
-	collection.ConsumerHealth
-	Cursor       *dbgen.ManagementCollectionStateRow  `json:"cursor"`
-	Plans        []dbgen.ManagementCollectionPlansRow `json:"plans"`
-	CanReconcile bool                                 `json:"can_reconcile"`
-}
-
-func (o *Operations) health(ctx context.Context) (health, error) {
-	view := health{ConsumerHealth: o.Collector.ConsumerHealth(), CanReconcile: o.ReconcileEnabled, Plans: []dbgen.ManagementCollectionPlansRow{}}
-	if o.Namespace == "" {
-		return view, nil
-	}
-	q := dbgen.New(o.Pool)
-	row, err := q.ManagementCollectionState(ctx, o.Namespace)
-	if err == nil {
-		view.Cursor = &row
-	} else if !errors.Is(err, pgx.ErrNoRows) {
-		return view, err
-	}
-	view.Plans, err = q.ManagementCollectionPlans(ctx, o.Namespace)
-	return view, err
 }
 
 func (o *Operations) overview(c fiber.Ctx) error {
@@ -253,11 +227,7 @@ func (o *Operations) overview(c fiber.Ctx) error {
 	if err != nil {
 		return failure(err)
 	}
-	status, err := o.health(c.Context())
-	if err != nil {
-		return failure(err)
-	}
-	return c.JSON(fiber.Map{"region": o.Region, "site_assets": o.Assets != nil, "counts": counts, "recent_intake": recent, "recent_counts": states, "collection": status})
+	return c.JSON(fiber.Map{"region": o.Region, "site_assets": o.Assets != nil, "counts": counts, "recent_intake": recent, "recent_counts": states})
 }
 
 type intakeInput struct {
@@ -332,31 +302,21 @@ func (o *Operations) acquisition(g fiber.Router) {
 		}
 		return c.JSON(catalog.ManagementResult{Target: in.AppID})
 	})
-	g.Get("/operations/collection", func(c fiber.Ctx) error {
-		h, err := o.health(c.Context())
-		if err != nil {
-			return failure(err)
-		}
-		return c.JSON(h)
-	})
-	g.Post("/operations/collection/reconcile", editOnly, func(c fiber.Ctx) error {
-		if !o.ReconcileEnabled {
+	g.Post("/operations/intake/batch", editOnly, func(c fiber.Ctx) error {
+		if o.Intake == nil {
 			return fiber.ErrServiceUnavailable
 		}
-		var in struct{}
+		var in struct {
+			AppIDs []string `json:"app_ids"`
+		}
 		if err := body(c, &in); err != nil {
 			return err
 		}
-		ctx, cancel := context.WithTimeout(c.Context(), 5*time.Second)
-		defer cancel()
-		// The remote write has its own durable reconciliation protocol. This receipt
-		// is appended only after that protocol reports a completed pass.
-		audit := receipt(c, "collection.reconcile")
-		audit.Target = "collection"
-		if err := o.Collector.ManageReconcile(ctx, audit); err != nil {
+		rows, err := o.Intake.ManageIntakeBatch(c.Context(), in.AppIDs, receipt(c, "intake.batch"))
+		if err != nil {
 			return failure(err)
 		}
-		return c.JSON(catalog.ManagementResult{Target: audit.Target})
+		return c.JSON(fiber.Map{"items": rows})
 	})
 }
 

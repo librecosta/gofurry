@@ -137,18 +137,26 @@ func readSteamFacts(ctx context.Context, q *dbgen.Queries, id, egress, market, l
 		return out, err
 	}
 	out.TrackingID, out.AppID = binding.ID, binding.ExternalKey
-	rows, err := q.CurrentSteamDailyFacts(ctx, binding.ID)
+	bindings, err := q.ActiveSteamFactBindingIDs(ctx, binding.ID)
+	if err != nil {
+		return out, err
+	}
+	rows, err := q.CurrentSteamDailyFacts(ctx, bindings)
 	if err != nil {
 		return out, err
 	}
 	out.Sources = make([]SteamFactEvidence, 0, len(rows))
-	withdrawals, err := q.SteamCanonicalScopeWithdrawals(ctx, binding.ID)
+	withdrawals, err := q.SteamCanonicalScopeWithdrawals(ctx, bindings)
 	if err != nil {
 		return out, err
 	}
-	latestWithdrawal := make(map[string]time.Time, len(withdrawals))
+	type factScope struct {
+		binding uuid.UUID
+		egress  string
+	}
+	latestWithdrawal := make(map[factScope]time.Time, len(withdrawals))
 	for _, withdrawal := range withdrawals {
-		latestWithdrawal[withdrawal.EgressRegion] = withdrawal.EventAt.Time
+		latestWithdrawal[factScope{withdrawal.BindingID, withdrawal.EgressRegion}] = withdrawal.EventAt.Time
 	}
 	out.Quality = make(map[string]SteamFactStatus, 6)
 	for _, kind := range []string{"release", "languages", "free", "windows", "mac", "linux"} {
@@ -157,7 +165,7 @@ func readSteamFacts(ctx context.Context, q *dbgen.Queries, id, egress, market, l
 	for _, source := range rows {
 		out.Sources = append(out.Sources, SteamFactEvidence{source, jsontext.Value(source.Value)})
 		status := freshness(source.ObservedAt.Time, 7*24*time.Hour)
-		if latestWithdrawal[source.Egress].After(source.ConfirmedAt.Time) {
+		if latestWithdrawal[factScope{source.BindingID, source.Egress}].After(source.ConfirmedAt.Time) {
 			status = "unavailable"
 		}
 		out.Quality[source.Kind] = SteamFactStatus{Quality: status, ObservedAt: &source.ObservedAt.Time}
@@ -182,13 +190,13 @@ func readSteamFacts(ctx context.Context, q *dbgen.Queries, id, egress, market, l
 			return out, err
 		}
 	}
-	if review, err := q.SteamFirstAvailableReview(ctx, binding.ID); err == nil {
+	if review, err := q.SteamFirstAvailableReview(ctx, bindings); err == nil {
 		out.AvailabilityReview = &review
 		out.FirstAvailable = &SteamFirstAvailable{dayString(review.WindowStart), dayString(review.WindowEnd)}
 	} else if !errors.Is(err, pgx.ErrNoRows) {
 		return out, err
 	}
-	players, err := q.SteamFactsPlayerQuality(ctx, dbgen.SteamFactsPlayerQualityParams{ID: binding.ID, EgressRegion: egress})
+	players, err := q.SteamFactsPlayerQuality(ctx, dbgen.SteamFactsPlayerQualityParams{BindingIds: bindings, EgressRegion: egress})
 	if err != nil {
 		return out, err
 	}
@@ -196,7 +204,7 @@ func readSteamFacts(ctx context.Context, q *dbgen.Queries, id, egress, market, l
 	if players.ObservedAt.Valid {
 		out.Players.ObservedAt = &players.ObservedAt.Time
 	}
-	out.PriceEvidence, err = q.CurrentSteamMarketPrices(ctx, dbgen.CurrentSteamMarketPricesParams{BindingID: binding.ID, Egress: egress, Market: market, Locale: locale})
+	out.PriceEvidence, err = q.CurrentSteamMarketPrices(ctx, dbgen.CurrentSteamMarketPricesParams{BindingIds: bindings, Egress: egress, Market: market, Locale: locale})
 	if err != nil {
 		return out, err
 	}
@@ -205,12 +213,12 @@ func readSteamFacts(ctx context.Context, q *dbgen.Queries, id, egress, market, l
 		out.Prices = append(out.Prices, SteamMarketPrice{price, p.StoreCountry, dayString(p.UtcDay), p.Locale, p.ObservedAt.Time, freshness(p.ObservedAt.Time, 48*time.Hour)})
 	}
 	if management {
-		if first, err := q.SteamFirstObservedAvailable(ctx, binding.ID); err == nil {
+		if first, err := q.SteamFirstObservedAvailable(ctx, bindings); err == nil {
 			out.FirstObserved = &first
 		} else if !errors.Is(err, pgx.ErrNoRows) {
 			return out, err
 		}
-		out.PriceDays, err = q.RecentSteamPriceDaily(ctx, dbgen.RecentSteamPriceDailyParams{BindingID: binding.ID, Egress: egress, Market: market,
+		out.PriceDays, err = q.RecentSteamPriceDaily(ctx, dbgen.RecentSteamPriceDailyParams{BindingIds: bindings, Egress: egress, Market: market,
 			Locale: locale, FromDay: pgtype.Date{Time: time.Now().UTC().AddDate(0, 0, -29), Valid: true}, TakeRows: 90})
 	}
 	return out, err
@@ -260,21 +268,29 @@ func RecordSteamFirstAvailable(ctx context.Context, q *dbgen.Queries, id string,
 		!strings.HasPrefix(in.EvidenceURL, "https://store.steampowered.com/news/app/"+b.ExternalKey+"/view/") {
 		return ManagementResult{}, ErrInvalid
 	}
-	prior, err := q.SteamFirstAvailableReview(ctx, b.ID)
+	bindings, err := q.ActiveSteamFactBindingIDs(ctx, b.ID)
+	if err != nil {
+		return ManagementResult{}, err
+	}
+	prior, err := q.SteamFirstAvailableReview(ctx, bindings)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return ManagementResult{}, err
 	}
 	if prior.Revision != in.Revision {
 		return ManagementResult{}, ErrConflict
 	}
-	observed, err := q.SteamFirstObservedAvailable(ctx, b.ID)
+	observed, err := q.SteamFirstObservedAvailable(ctx, bindings)
 	if err != nil {
 		return ManagementResult{}, err
 	}
 	if in.WindowEnd > observed.ObservedAt.Time.UTC().Format(time.DateOnly) {
 		return ManagementResult{}, ErrInvalid
 	}
-	err = q.RecordSteamFirstAvailable(ctx, dbgen.RecordSteamFirstAvailableParams{BindingID: b.ID, Revision: in.Revision + 1,
+	reviewID := b.ID
+	if prior.BindingID != uuid.Nil() {
+		reviewID = prior.BindingID
+	}
+	err = q.RecordSteamFirstAvailable(ctx, dbgen.RecordSteamFirstAvailableParams{BindingID: reviewID, Revision: in.Revision + 1,
 		WindowStart: start, WindowEnd: end, EvidenceUrl: in.EvidenceURL, Reason: in.Reason, ActorID: actor})
 	return ManagementResult{Target: id, Revision: in.Revision + 1}, err
 }

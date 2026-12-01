@@ -3,16 +3,15 @@ package collection
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json/jsontext"
 	json "encoding/json/v2"
 	"errors"
+	"io"
 	"net/http"
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
-	"uuid"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -20,15 +19,15 @@ import (
 	"github.com/librecosta/gofurry/services/api/internal/platform"
 )
 
-const catalogCapability = "steam.catalog"
 const maxDiscoveryPending = 512
 
 type Discovery struct {
 	pool   *pgxpool.Pool
-	remote *client
+	http   *http.Client
+	base   string
+	token  string
 	intake *Intake
 	config platform.DiscoveryConfig
-	region string
 }
 
 func NewDiscovery(pool *pgxpool.Pool, cfg *platform.HarvestConfig, intake *Intake) *Discovery {
@@ -36,10 +35,10 @@ func NewDiscovery(pool *pgxpool.Pool, cfg *platform.HarvestConfig, intake *Intak
 		return nil
 	}
 	d := *cfg.Discovery
-	return &Discovery{pool, newClient(platform.HarvestConfig{URL: cfg.URL, ReaderToken: d.ReaderToken, WriterToken: d.WriterToken}), intake, d, cfg.IntakeEgressRegion}
+	return &Discovery{pool: pool, http: newHarvestHTTP(cfg.URL), base: strings.TrimSuffix(cfg.URL, "/"), token: cfg.ResultsToken, intake: intake, config: d}
 }
 
-func (d *Discovery) Close() { d.remote.http.CloseIdleConnections() }
+func (d *Discovery) Close() { d.http.CloseIdleConnections() }
 
 func (d *Discovery) Run(ctx context.Context, report func()) {
 	timer := time.NewTimer(0)
@@ -62,14 +61,12 @@ type DiscoveryStatus struct {
 	Backfill      bool   `json:"backfill"`
 	Watermark     int64  `json:"watermark"`
 	WindowStarted int64  `json:"window_started"`
-	ModifiedSince int64  `json:"modified_since"`
 	AppID         int64  `json:"last_appid"`
 	Pending       int    `json:"pending"`
 	Pages         int64  `json:"pages"`
 	Rows          int64  `json:"rows_seen"`
 	Windows       int64  `json:"completed_windows"`
 	Admitted      int64  `json:"submitted"`
-	JobsToday     int32  `json:"jobs_today"`
 	SelectedToday int32  `json:"selected_today"`
 	ExploredToday int32  `json:"explored_today"`
 	LastCode      string `json:"last_code"`
@@ -85,8 +82,8 @@ func (d *Discovery) Status(ctx context.Context) (DiscoveryStatus, error) {
 		return DiscoveryStatus{}, err
 	}
 	pending, err := discoveryPending(s)
-	return DiscoveryStatus{s.Paused, s.Backfill, s.Watermark, s.WindowStarted, s.ModifiedSince, s.LastAppid, len(pending),
-		s.Pages, s.RowsSeen, s.Windows, s.Admitted, s.JobsToday, s.SelectedToday, s.ExploredToday, s.LastCode}, err
+	return DiscoveryStatus{s.Paused, s.Backfill, s.Watermark, s.WindowStarted, s.LastAppid, len(pending),
+		s.Pages, s.RowsSeen, s.Windows, s.Admitted, s.SelectedToday, s.ExploredToday, s.LastCode}, err
 }
 
 func (d *Discovery) locked(ctx context.Context, f func(*pgxpool.Conn, *dbgen.Queries, dbgen.SteamDiscoveryState) error) error {
@@ -129,22 +126,23 @@ func (d *Discovery) Configure(ctx context.Context, paused, backfill bool) error 
 	})
 }
 
-type discoveryParams struct {
-	Since uint32 `json:"if_modified_since"`
-	After uint32 `json:"last_appid"`
-	Limit uint32 `json:"max_results"`
-}
 type catalogRow struct {
 	ID          uint32 `json:"appid"`
 	Name        string `json:"name"`
 	Modified    int64  `json:"last_modified"`
 	PriceChange uint64 `json:"price_change_number"`
 }
+type catalogEntry struct {
+	AppID        int64     `json:"app_id"`
+	Name         string    `json:"name"`
+	LastModified int64     `json:"last_modified"`
+	PriceChange  string    `json:"price_change_number"`
+	ObservedAt   time.Time `json:"observed_at"`
+}
 type discoveryPage struct {
-	Request discoveryParams `json:"request"`
-	Apps    []catalogRow    `json:"apps"`
-	More    bool            `json:"have_more_results"`
-	Last    uint32          `json:"last_appid"`
+	Apps []catalogRow
+	More bool
+	Last uint32
 }
 type discoveryPick struct {
 	AppID    uint32 `json:"app_id"`
@@ -161,7 +159,7 @@ func discoveryPending(s dbgen.SteamDiscoveryState) ([]discoveryPick, error) {
 }
 
 func (d *Discovery) Tick(ctx context.Context) error {
-	ctx, cancel := context.WithTimeout(ctx, 32*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	err := d.locked(ctx, func(conn *pgxpool.Conn, q *dbgen.Queries, s dbgen.SteamDiscoveryState) error {
 		if s.Paused {
@@ -178,84 +176,23 @@ func (d *Discovery) Tick(ctx context.Context) error {
 			}
 		}
 		now := time.Now().UTC()
-		if s.NextAt.Valid && now.Before(s.NextAt.Time) || len(pending) > maxDiscoveryPending-max(int(d.config.PageSize), int(s.PageLimit)) {
-			return nil
-		}
-		// Reserve pool capacity for Intake and HTTP. Each tick performs one remote
-		// job step, so an outage does not hold an open SQL transaction.
-		day := now.Unix() / 86400
-		if s.IntentID == nil && s.BudgetDay == day && s.JobsToday >= d.config.JobsPerDay {
+		if s.NextAt.Valid && now.Before(s.NextAt.Time) || len(pending)+int(d.config.PageSize) > maxDiscoveryPending {
 			return nil
 		}
 		if s.WindowStarted == 0 {
-			since := max(s.Watermark-3600, 0)
-			if s.Watermark == 0 {
-				since = now.Add(-48 * time.Hour).Unix()
-			}
-			if s.Backfill {
-				since = 0
-			}
 			return q.OpenSteamDiscoveryWindow(ctx, dbgen.OpenSteamDiscoveryWindowParams{Namespace: s.Namespace,
-				WindowStarted: now.Unix(), ModifiedSince: since, EgressRegion: d.region, PageLimit: d.config.PageSize})
+				WindowStarted: now.Unix(), PageLimit: d.config.PageSize})
 		}
-		if s.TargetID == nil {
-			return d.ensureTarget(ctx, q, s.Namespace)
-		}
-		writer := sha256.Sum256([]byte(d.remote.base + "\x00" + d.remote.writer))
-		binding := hex.EncodeToString(writer[:])
-		if s.IntentID == nil {
-			id := uuid.NewV7()
-			return q.SaveSteamDiscoveryIntent(ctx, dbgen.SaveSteamDiscoveryIntentParams{Namespace: s.Namespace, IntentID: &id, WriterBinding: binding, BudgetDay: day})
-		}
-		p := discoveryParams{uint32(s.ModifiedSince), uint32(s.LastAppid), uint32(s.PageLimit)}
-		raw, _ := json.Marshal(p)
-		req := request{*s.TargetID, catalogCapability, 1, raw, scope{EgressRegion: s.EgressRegion}, 0}
-		if s.JobID == nil {
-			if s.WriterBinding != binding || !s.IntentAt.Valid || now.Sub(s.IntentAt.Time) > 15*time.Minute {
-				// Harvest retains the submission and its Job for much longer than the
-				// Job can execute. Past the reconciliation horizon, restart this page.
-				return d.retry(ctx, q, s, "submission_restarted", 300)
-			}
-			var job intakeJob
-			in := struct {
-				Request request `json:"request"`
-			}{req}
-			if err := d.remote.callWithKey(ctx, d.remote.writer, http.MethodPost, "jobs", nil, in, &job, http.StatusAccepted, "gofurry-catalog-"+s.IntentID.String()); err != nil {
-				return err
-			}
-			if !sameIntakeJob(job, req, s.Namespace) {
-				return errRemoteConflict
-			}
-			return q.SaveSteamDiscoveryJob(ctx, dbgen.SaveSteamDiscoveryJobParams{Namespace: s.Namespace, JobID: &job.ID})
-		}
-		var j intakeJobDetail
-		err = d.remote.call(ctx, d.remote.reader, http.MethodGet, "jobs/"+s.JobID.String(), nil, nil, &j, 200)
-		if errors.Is(err, remoteStatus(404)) && now.Sub(s.IntentAt.Time) > time.Hour {
-			return d.retry(ctx, q, s, "job_missing", 300)
-		}
+		page, err := d.fetchCatalogPage(ctx, s.LastAppid, d.config.PageSize)
 		if err != nil {
-			return err
-		}
-		if !sameIntakeJob(j.Job, req, s.Namespace) || j.Job.ID != *s.JobID || len(j.Attempts) > 3 {
-			return errRemoteConflict
-		}
-		switch j.Job.State {
-		case "queued", "running", "retry_wait", "cancel_requested":
-			return nil
-		case "failed", "cancelled":
-			if j.Job.Code == "upstream_auth" {
-				return d.retry(ctx, q, s, "upstream_auth", 3600)
+			code := "catalog_unavailable"
+			if errors.Is(err, errProtocol) {
+				code = "invalid_catalog_page"
 			}
-			return d.retry(ctx, q, s, "catalog_"+j.Job.State, 300)
-		case "succeeded":
-		default:
-			return errProtocol
+			saveErr := q.RetrySteamDiscoveryPage(ctx, dbgen.RetrySteamDiscoveryPageParams{Namespace: s.Namespace, Code: code, Delay: 30})
+			return errors.Join(err, saveErr)
 		}
-		page, err := verifiedDiscoveryPage(j, p, req.Scope, now)
-		if err != nil {
-			return d.retry(ctx, q, s, "invalid_catalog_page", 300)
-		}
-		return d.commitPage(ctx, conn, s, pending, page, day)
+		return d.commitPage(ctx, conn, s, pending, page, now.Unix()/86400)
 	})
 	if errors.Is(err, errBusy) {
 		return nil
@@ -263,70 +200,42 @@ func (d *Discovery) Tick(ctx context.Context) error {
 	return err
 }
 
-func (d *Discovery) retry(ctx context.Context, q *dbgen.Queries, s dbgen.SteamDiscoveryState, code string, delay int32) error {
-	return q.RetrySteamDiscoveryPage(ctx, dbgen.RetrySteamDiscoveryPageParams{Namespace: s.Namespace, Code: code, Delay: delay})
-}
-
-func (d *Discovery) ensureTarget(ctx context.Context, q *dbgen.Queries, namespace string) error {
-	key := targetKey{namespace, "steam", "catalog", "public"}
-	var t, confirmed targetView
-	if err := d.remote.call(ctx, d.remote.writer, http.MethodPost, "targets", nil, key, &t, 201); err != nil {
-		return err
+func (d *Discovery) fetchCatalogPage(ctx context.Context, after int64, limit int32) (discoveryPage, error) {
+	path := "/internal/v2/discovery/steam/catalog?after=" + strconv.FormatInt(after, 10) + "&limit=" + strconv.Itoa(int(limit))
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, d.base+path, nil)
+	if err != nil {
+		return discoveryPage{}, errProtocol
 	}
-	if t.targetKey != key || !v7(t.ID) || t.State != "active" {
-		return errRemoteConflict
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Authorization", "Bearer "+d.token)
+	res, err := d.http.Do(req)
+	if err != nil {
+		return discoveryPage{}, errNetwork
 	}
-	if err := d.remote.call(ctx, d.remote.reader, http.MethodGet, "targets/"+t.ID.String(), nil, nil, &confirmed, 200); err != nil {
-		return err
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return discoveryPage{}, remoteStatus(res.StatusCode)
 	}
-	if t != confirmed {
-		return errRemoteConflict
+	const bodyLimit = 256 << 10
+	raw, err := io.ReadAll(io.LimitReader(res.Body, bodyLimit+1))
+	if err != nil {
+		return discoveryPage{}, errNetwork
 	}
-	return q.SaveSteamDiscoveryTarget(ctx, dbgen.SaveSteamDiscoveryTargetParams{Namespace: namespace, TargetID: &t.ID})
-}
-
-func verifiedDiscoveryPage(j intakeJobDetail, p discoveryParams, scope scope, now time.Time) (discoveryPage, error) {
-	var page discoveryPage
-	a, err := acceptedIntakeAttempt(j)
-	if err != nil || len(j.Results) != 1 {
-		return page, errProtocol
+	var entries []catalogEntry
+	if len(raw) > bodyLimit || json.Unmarshal(raw, &entries, json.RejectUnknownMembers(true)) != nil || entries == nil || len(entries) > int(limit) {
+		return discoveryPage{}, errProtocol
 	}
-	expected := segmentScope{Namespace: j.Job.Namespace, scope: scope, Dimensions: map[string]string{"section": "catalog"}}
-	raw, _ := json.Marshal(expected, json.Deterministic(true))
-	digest := sha256.Sum256(raw)
-	o := j.Results[0]
-	if !acceptedObservation(o, j.Job, a, expected, hex.EncodeToString(digest[:])) || o.State != "present" || o.Evidence != "" ||
-		json.Unmarshal(o.Data, &page, json.RejectUnknownMembers(true)) != nil || page.Request != p || !discoveryPageOK(p, page, now) {
-		return page, errProtocol
-	}
-	semantic, _ := json.Marshal(page, json.Deterministic(true))
-	evidence, _ := json.Marshal(struct {
-		State string
-		Data  any
-	}{"present", jsontext.Value(semantic)}, json.Deterministic(true))
-	hash := sha256.Sum256(evidence)
-	if o.Hash != hex.EncodeToString(hash[:]) {
-		return page, errProtocol
-	}
-	return page, nil
-}
-
-func discoveryPageOK(p discoveryParams, page discoveryPage, now time.Time) bool {
-	if page.Apps == nil || len(page.Apps) > int(p.Limit) {
-		return false
-	}
-	last := p.After
-	for _, row := range page.Apps {
-		if row.ID <= last || row.Modified <= 0 || row.Modified < int64(p.Since) || row.Modified > now.Add(2*time.Minute).Unix() ||
-			len(row.Name) > 192 || row.Name == "" || steamPlainText(row.Name, 192) != row.Name {
-			return false
+	out := discoveryPage{Apps: make([]catalogRow, 0, len(entries)), Last: uint32(after), More: len(entries) == int(limit)}
+	for _, entry := range entries {
+		price, err := strconv.ParseUint(entry.PriceChange, 10, 64)
+		if err != nil || entry.AppID <= int64(out.Last) || entry.AppID > 1<<32-1 || entry.LastModified <= 0 ||
+			len(entry.Name) > 192 || entry.Name == "" || steamPlainText(entry.Name, 192) != entry.Name || entry.ObservedAt.IsZero() {
+			return discoveryPage{}, errProtocol
 		}
-		last = row.ID
+		out.Last = uint32(entry.AppID)
+		out.Apps = append(out.Apps, catalogRow{ID: out.Last, Name: entry.Name, Modified: entry.LastModified, PriceChange: price})
 	}
-	if len(page.Apps) == 0 {
-		return !page.More && (page.Last == 0 || page.Last == last)
-	}
-	return page.Last == last
+	return out, nil
 }
 
 var discoveryTitle = regexp.MustCompile(`(?i)\b(?:furry|fox(?:es)?|wolf|wolves|anthropomorphic|badgers?|otters?|furries)\b|兽人|狐狸|尾巴`)

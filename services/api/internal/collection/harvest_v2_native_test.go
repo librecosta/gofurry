@@ -1,0 +1,300 @@
+package collection
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json/jsontext"
+	json "encoding/json/v2"
+	"flag"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+	"uuid"
+
+	"github.com/librecosta/gofurry/services/api/internal/catalog"
+	"github.com/librecosta/gofurry/services/api/internal/database"
+	"github.com/librecosta/gofurry/services/api/internal/platform"
+)
+
+var nativeV2ResultsConfig = flag.String("native-v2-results-config", "", "absolute YAML path for an isolated PostgreSQL results fixture")
+
+func TestNativeV2Results(t *testing.T) {
+	if *nativeV2ResultsConfig == "" {
+		t.Skip("requires a dedicated loopback PostgreSQL fixture")
+	}
+	cfg, err := platform.LoadConfig(*nativeV2ResultsConfig)
+	if err != nil || !filepath.IsAbs(*nativeV2ResultsConfig) || cfg.Database == nil ||
+		cfg.Database.Host != "127.0.0.1" || !strings.HasSuffix(cfg.Database.Name, "_native_test") {
+		t.Fatal("expected an absolute fixture YAML and a loopback *_native_test database")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
+	defer cancel()
+	require := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	require(database.Migrate(ctx, *cfg.Database, "../../migrations", "up", io.Discard))
+	pool, err := database.Open(ctx, *cfg.Database)
+	require(err)
+	defer pool.Close()
+	game := uuid.NewV7()
+	var source uuid.UUID
+	tx, err := pool.Begin(ctx)
+	require(err)
+	_, err = tx.Exec(ctx, "INSERT INTO games(id,public_id,slug) VALUES ($1,'1111111111111111','v2-fixture')", game)
+	require(err)
+	require(tx.QueryRow(ctx, `INSERT INTO game_sources(id,game_id,platform_code,external_key,source_url)
+	 VALUES (uuidv7(interval '-7 days'),$1,'steam','440','https://store.steampowered.com/app/440/') RETURNING id`, game).Scan(&source))
+	_, err = tx.Exec(ctx, "INSERT INTO collection_sources(id,namespace,provider,resource_type,external_key) VALUES ($1,'historical-fixture','steam','app','440')", uuid.NewV7())
+	require(err)
+	_, err = tx.Exec(ctx, `INSERT INTO collection_bindings(id,source_id,resource_type,game_id,game_source_id,purpose,effective_from)
+	 SELECT $1,id,'app',$2,$3,'steam',statement_timestamp()-interval '7 days' FROM collection_sources WHERE namespace='historical-fixture'`, uuid.NewV7(), game, source)
+	require(err)
+	require(tx.Commit(ctx))
+	count := func(want int, statement string, args ...any) {
+		t.Helper()
+		var got int
+		require(pool.QueryRow(ctx, statement, args...).Scan(&got))
+		if got != want {
+			t.Fatalf("wanted %d, got %d for %s", want, got, statement)
+		}
+	}
+
+	now := time.Now().UTC().Truncate(time.Second)
+	egress, otherRegion := "cn", "intl"
+	if cfg.Deployment.Region == "INTL" {
+		egress, otherRegion = "intl", "cn"
+	}
+	market := `{"egress_region":"` + egress + `","language":"english","market":"US","section":"price"}`
+	const en = `{"announcement_gid":"22","language":"0"}`
+	const zh = `{"announcement_gid":"22","language":"6"}`
+	detailsName := "Fixture " + cfg.Deployment.Region
+	details := `{"app_id":440,"tier":"observed_storefront","source_url":"https://store.steampowered.com/api/appdetails","name":"` + detailsName + `","type":"game","description":"Fixture game"}`
+	const rich = `{"app_id":440,"tier":"observed_storefront","source_url":"https://store.steampowered.com/api/appdetails","is_free":false,"platforms":{"windows":true}}`
+	const oldPrice = `{"app_id":440,"tier":"observed_storefront","source_url":"https://store.steampowered.com/api/appdetails","state":"priced","amounts":{"currency":"USD","initial":200,"final":100,"discount_percent":50}}`
+	const newPrice = `{"app_id":440,"tier":"observed_storefront","source_url":"https://store.steampowered.com/api/appdetails","state":"priced","amounts":{"currency":"USD","initial":200,"final":120,"discount_percent":40}}`
+	const players = `{"app_id":440,"tier":"official_api","source_url":"https://api.steampowered.com/ISteamUserStats/GetNumberOfCurrentPlayers/v1/","player_count":0,"result":1}`
+	const news = `{"app_id":440,"tier":"official_api","source_url":"https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/","items":[{"gid":"33","title":"Fixture News","url":"https://store.steampowered.com/news/app/440/view/33","published_at":"2026-12-01T10:00:00Z"}]}`
+	const english = `{"event_gid":"11","announcement_gid":"22","event_name":"Fixture","headline":"English","raw_body":"[b]Update[/b]","url":"https://store.steampowered.com/news/app/440/view/22","language":0,"published":true,"hidden":false,"tags":[],"post_time":1600000000}`
+	const chinese = `{"event_gid":"11","announcement_gid":"22","event_name":"Fixture","headline":"Chinese","raw_body":"更新","url":"https://store.steampowered.com/news/app/440/view/22","language":6,"published":true,"hidden":false,"tags":[],"post_time":1600000000}`
+	const media = `{"app_id":440,"images":{},"screenshots":[{"screenshot_id":"0","order":0,"thumbnail_url":"https://shared.steamstatic.com/steam/apps/440/shot_thumb.jpg","full_url":"https://shared.steamstatic.com/steam/apps/440/shot.jpg"}],"movies":[{"movie_id":"1","order":0,"name":"Trailer","thumbnail_url":"https://cdn.cloudflare.steamstatic.com/steam/apps/440/poster.jpg","sources":{"mp4_480":"https://cdn.cloudflare.steamstatic.com/steam/apps/440/480.mp4","mp4_max":"https://cdn.cloudflare.steamstatic.com/steam/apps/440/max.mp4","webm_480":"https://cdn.cloudflare.steamstatic.com/steam/apps/440/480.webm","webm_max":"https://cdn.cloudflare.steamstatic.com/steam/apps/440/max.webm","hls_h264":"https://cdn.cloudflare.steamstatic.com/steam/apps/440/hls.m3u8","dash_h264":"https://cdn.cloudflare.steamstatic.com/steam/apps/440/dash.mpd","dash_av1":"https://cdn.cloudflare.steamstatic.com/steam/apps/440/av1.mpd"}}],"truncated":false}`
+	truncated := false
+	assets := catalog.SteamAssetsV1{AppID: 440, Truncated: &truncated}
+	for _, kind := range []string{"library_capsule", "library_capsule_2x"} {
+		link := "https://shared.steamstatic.com/steam/apps/440/" + kind + ".jpg"
+		sum := sha256.Sum256([]byte(strings.Join([]string{"440", kind, "en", link}, "\x00")))
+		assets.Assets = append(assets.Assets, catalog.SteamAsset{ID: hex.EncodeToString(sum[:]), Type: kind, Family: "library",
+			Slot: kind, URL: link, Locale: "en", Source: "store_browse", ObservedAt: now.Add(-7 * time.Hour)})
+	}
+	assetsBody, err := json.Marshal(assets)
+	require(err)
+	entry := func(position int64, section, key, hash, op, body string, when time.Time) v2Result {
+		e := v2Result{SourceKey: "440", Section: section, ConditionKey: key, ContentHash: strings.Repeat(hash, 64),
+			ObservedAt: when, ReceivedAt: now, EgressRegion: egress, Position: position, Operation: op}
+		if body != "" {
+			e.Data = jsontext.Value(body)
+		}
+		return e
+	}
+	snapshot := func(position int64, cursor, next string, member int64, entries ...v2Result) v2ResultPage {
+		if entries == nil {
+			entries = []v2Result{}
+		}
+		return v2ResultPage{Entries: entries, MemberVersion: member, Position: position, Cursor: cursor, NextPage: next}
+	}
+	latest := entry(9, "price", market, "b", "current", newPrice, now.Add(-3*time.Hour))
+	firstPlayer := now.Truncate(time.Hour).Add(-3 * time.Hour)
+	var scenario atomic.Int32
+	var recovered atomic.Int32
+	httpFixture := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		send := func(value any) {
+			body, err := json.Marshal(value)
+			if err != nil {
+				t.Error(err)
+				w.WriteHeader(http.StatusInternalServerError)
+				return
+			}
+			_, _ = w.Write(body)
+		}
+		if r.Header.Get("Authorization") != "Bearer fixture-v2-results" || r.Method != http.MethodGet {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		args := r.URL.Query()
+		switch r.URL.Path {
+		case "/internal/v2/results/web/snapshot", "/internal/v2/results/web":
+			send(snapshot(0, "web0", "", 3))
+		case "/internal/v2/results/steam/snapshot":
+			if scenario.Load() >= 2 {
+				member := int64(5)
+				if scenario.Load() == 2 {
+					member = 4
+				}
+				send(snapshot(30, "steam30", "", member, latest))
+				return
+			}
+			switch args.Get("page") {
+			case "":
+				send(snapshot(7, "steam7", "second", 4,
+					entry(1, "details", `{"language":"english","market":"US"}`, "a", "current", details, now.Add(-6*time.Hour)),
+					entry(2, "event_article", en, "c", "current", english, now.Add(-6*time.Hour))))
+			case "second":
+				if scenario.Load() == 0 {
+					w.WriteHeader(http.StatusServiceUnavailable)
+					return
+				}
+				send(snapshot(7, "steam7", "third", 4, entry(3, "event_article", zh, "d", "current", chinese, now.Add(-6*time.Hour)), latest))
+			case "third":
+				send(snapshot(7, "steam7", "fourth", 4,
+					entry(4, "rich_details", `{"language":"english","market":"US"}`, "e", "current", rich, now.Add(-5*time.Hour)),
+					entry(5, "news", `{"section":"news"}`, "6", "current", news, now.Add(-6*time.Hour))))
+			case "fourth":
+				send(snapshot(7, "steam7", "", 4,
+					entry(6, "media", `{"language":"english","market":"US"}`, "7", "current", media, now.Add(-6*time.Hour)),
+					entry(7, "assets", `{"language":"english","market":"US","section":"assets"}`, "8", "current", string(assetsBody), now.Add(-6*time.Hour))))
+			default:
+				w.WriteHeader(http.StatusBadRequest)
+			}
+		case "/internal/v2/results/steam/content":
+			if args.Get("section") != "price" || args.Get("content_hash") != strings.Repeat("f", 64) {
+				t.Error("unexpected content request")
+			}
+			recovered.Add(1)
+			send(map[string]any{"content_hash": strings.Repeat("f", 64), "data": jsontext.Value(oldPrice)})
+		case "/internal/v2/results/steam":
+			if scenario.Load() == 4 {
+				send(snapshot(32, "steam32", "", 5,
+					entry(31, "price", market, "b", "updated", newPrice, now.Add(-time.Minute)),
+					entry(32, "players", "{}", "1", "sample", `{"player_count":0,"result":1}`, now.Add(-time.Minute))))
+				return
+			}
+			if scenario.Load() >= 2 {
+				reason := "history_expired"
+				if scenario.Load() == 3 {
+					reason = "membership_changed"
+				}
+				w.WriteHeader(http.StatusGone)
+				send(v2SnapshotRequired{Reason: reason, RetainedThrough: 20, CurrentPosition: 30})
+				return
+			}
+			switch args.Get("after") {
+			case "steam7":
+				delta := latest
+				delta.Operation = "updated"
+				send(snapshot(9, "steam9", "", 4, entry(8, "price", market, "f", "updated", oldPrice, now.Add(-4*time.Hour)), delta))
+			case "steam9":
+				send(snapshot(11, "steam11", "", 4,
+					entry(10, "price", market, "f", "confirmed", "", now.Add(-5*time.Hour)),
+					entry(11, "price", market, "b", "confirmed", "", now.Add(-2*time.Hour))))
+			case "steam11":
+				send(snapshot(13, "steam13", "", 4,
+					entry(12, "players", "{}", "1", "sample", players, firstPlayer),
+					entry(13, "players", "{}", "1", "sample", players, firstPlayer.Add(time.Hour))))
+			case "steam13":
+				send(snapshot(15, "steam15", "", 4,
+					entry(14, "event_interactions", en, "2", "updated", `{"comment_count":0}`, now.Add(-time.Hour)),
+					entry(15, "rich_details", `{"language":"english","market":"US"}`, "e", "partial", rich, now.Add(-time.Minute))))
+			default:
+				send(snapshot(15, "steam15", "", 4))
+			}
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer httpFixture.Close()
+	s := NewV2Consumer(pool, V2ConsumerConfig{URL: httpFixture.URL, ResultsToken: "fixture-v2-results", PageSize: 2})
+	defer s.Close()
+	if err := s.Tick(ctx); err == nil {
+		t.Fatal("expected temporary failure of the second steam Snapshot page")
+	}
+	count(2, "SELECT count(*) FROM harvest_v2_result_stage WHERE provider='steam'")
+	count(0, "SELECT count(*) FROM harvest_v2_result_current WHERE provider='steam'")
+	count(1, "SELECT count(*) FROM harvest_v2_result_sync WHERE provider='web' AND cursor='web0'")
+	scenario.Store(1)
+	require(s.Tick(ctx))
+	count(1, "SELECT count(*) FROM game_source_metadata WHERE game_source_id=$1 AND epoch IS NULL AND payload->>'name'=$2 AND egress_region=$3", source, detailsName, egress)
+	count(0, "SELECT count(*) FROM harvest_v2_result_current WHERE provider='steam' AND egress_region=$1", otherRegion)
+	count(2, "SELECT count(*) FROM game_steam_events WHERE game_source_id=$1 AND target_id IS NULL AND requested_locale IS NULL", source)
+	count(1, "SELECT count(*) FROM game_source_media WHERE game_source_id=$1 AND ruleset='gofurry-steam-rich-3' AND target_id IS NULL", source)
+	count(1, "SELECT count(*) FROM game_source_media WHERE game_source_id=$1 AND ruleset='gofurry-steam-media-2' AND capability='steam.details' AND payload ? 'images'", source)
+	managed, err := catalog.New(pool).ManagementGame(ctx, "1111111111111111")
+	require(err)
+	if len(managed.MediaCandidatesV2) != 2 || len(managed.RichDetailCandidates) != 1 {
+		t.Fatal("management must show both media and rich details for the same Harvest condition")
+	}
+	count(1, "SELECT count(*) FROM steam_game_daily_facts WHERE kind='windows' AND value='true'::jsonb")
+	count(1, "SELECT count(*) FROM game_evidence_news WHERE gid='33' AND value->>'title'='Fixture News'")
+	count(2, `SELECT count(*) FROM game_asset_variants p JOIN game_asset_versions v ON v.id=p.version_id
+	 JOIN game_assets a ON a.id=v.asset_id WHERE a.game_id=$1 AND a.source_role='library_capsule'
+	  AND p.variant_key IN ('standard','2x') AND NOT (v.origin ? 'target_id')`, game)
+	count(8, `SELECT count(*) FROM game_asset_variants p JOIN game_asset_versions v ON v.id=p.version_id
+	 JOIN game_assets a ON a.id=v.asset_id WHERE a.game_id=$1 AND a.source_role='movie'`, game)
+	count(2, `SELECT count(*) FROM game_asset_variants p JOIN game_asset_versions v ON v.id=p.version_id
+	 JOIN game_assets a ON a.id=v.asset_id WHERE a.game_id=$1 AND a.source_role='screenshot'`, game)
+	require(s.Tick(ctx))
+	require(s.Tick(ctx))
+	count(1, "SELECT count(*) FROM harvest_v2_result_sync WHERE provider='steam' AND cursor='steam15'")
+	count(4, "SELECT count(*) FROM game_price_observations WHERE game_source_id=$1", source)
+	count(2, "SELECT count(*) FROM game_player_daily d CROSS JOIN LATERAL jsonb_each(d.samples) p WHERE d.game_source_id=$1 AND p.value->>0='0'", source)
+	count(1, "SELECT count(*) FROM game_steam_events WHERE game_source_id=$1 AND language=0 AND metrics->>'comment_count'='0'", source)
+	count(1, "SELECT count(*) FROM game_steam_events WHERE game_source_id=$1 AND language=6 AND metrics='{}'::jsonb", source)
+	count(1, "SELECT count(*) FROM game_source_media WHERE game_source_id=$1 AND confirmed_at=$2 AND ruleset='gofurry-steam-rich-3'", source, now.Add(-5*time.Hour))
+	count(1, "SELECT count(*) FROM game_channel_quotes('us','USD',$2) WHERE game_source_id=$1 AND price#>>'{amounts,final}'='120'", source, egress)
+	count(0, "SELECT count(*) FROM game_channel_quotes('us','USD',$2) WHERE game_source_id=$1", source, otherRegion)
+	if recovered.Load() != 1 {
+		t.Fatalf("expected one recovery of the evicted local body, got %d", recovered.Load())
+	}
+	scenario.Store(2)
+	require(s.Tick(ctx))
+	count(1, "SELECT count(*) FROM harvest_v2_result_gaps WHERE provider='steam' AND reason='history_expired'")
+	count(0, "SELECT count(*) FROM harvest_v2_result_current WHERE provider='steam' AND section='event_article'")
+	count(2, "SELECT count(*) FROM game_steam_event_versions")
+	scenario.Store(3)
+	require(s.Tick(ctx))
+	count(1, "SELECT count(*) FROM harvest_v2_result_gaps")
+	count(1, "SELECT count(*) FROM harvest_v2_result_sync WHERE provider='steam' AND member_version=5 AND cursor='steam30'")
+	scenario.Store(4)
+	if err := s.Tick(ctx); err == nil {
+		t.Fatal("expected rejected Steam player observation to abort the entire delta page")
+	}
+	count(1, "SELECT count(*) FROM harvest_v2_result_sync WHERE provider='steam' AND cursor='steam30'")
+	count(4, "SELECT count(*) FROM game_price_observations WHERE game_source_id=$1", source)
+
+	unboundGame, unboundSource := uuid.NewV7(), uuid.NewV7()
+	tx, err = pool.Begin(ctx)
+	require(err)
+	_, err = tx.Exec(ctx, `INSERT INTO games(id,public_id,slug,status,content_rating,published_at,first_published_at)
+	 VALUES ($1,'2222222222222222','v2-unbound','published','sfw',statement_timestamp(),statement_timestamp())`, unboundGame)
+	require(err)
+	_, err = tx.Exec(ctx, `INSERT INTO game_published_localizations(game_id,locale,name,summary,revision)
+	 VALUES ($1,'en','Unbound fixture','Additional locally managed Steam source',1)`, unboundGame)
+	require(err)
+	_, err = tx.Exec(ctx, `INSERT INTO game_sources(id,game_id,platform_code,external_key,source_url)
+	 VALUES ($1,$2,'steam','441','https://store.steampowered.com/app/441/')`, unboundSource, unboundGame)
+	require(err)
+	_, err = tx.Exec(ctx, `INSERT INTO harvest_v2_result_current (id,provider,source_key,section,condition_key,content_hash,
+	 position,observed_at,received_at,egress_region,data)
+	 SELECT uuidv7(),provider,'441',section,condition_key,content_hash,position,observed_at,received_at,upper(egress_region),
+	  jsonb_set(data,'{app_id}','441') FROM harvest_v2_result_current
+	  WHERE provider='steam' AND source_key='440' AND section='price'`)
+	require(err)
+	require(tx.Commit(ctx))
+	count(0, "SELECT count(*) FROM collection_bindings WHERE game_source_id=$1", unboundSource)
+	count(1, "SELECT count(*) FROM game_channel_quotes('us','USD',$2) WHERE game_source_id=$1 AND price#>>'{amounts,final}'='120'",
+		unboundSource, egress)
+	profile, err := catalog.New(pool).PublicGameProfile(ctx, catalog.ChannelMarket{Region: cfg.Deployment.Region, Egress: egress}, "2222222222222222", "en")
+	require(err)
+	if len(profile.Sources) != 1 || len(profile.Sources[0].Quotes) != 1 || profile.Sources[0].Quotes[0].StoreCountry != "us" ||
+		profile.Sources[0].Quotes[0].Amounts == nil || profile.Sources[0].Quotes[0].Amounts.Final == nil ||
+		*profile.Sources[0].Quotes[0].Amounts.Final != 120 {
+		t.Fatal("native game profile lost the quote for a source with no legacy or local collection binding")
+	}
+}

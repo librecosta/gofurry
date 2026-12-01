@@ -157,12 +157,21 @@ WHERE g.public_id=$1 AND g.status<>'archived' AND s.platform_code='steam' AND s.
  AND b.effective_from<=transaction_timestamp()
 ORDER BY (s.id=g.intake_display_source) DESC NULLS LAST,b.effective_from DESC,b.id DESC LIMIT 1;
 
+-- name: ActiveSteamFactBindingIDs :many
+SELECT b.id FROM collection_bindings anchor
+JOIN game_sources s ON s.id=anchor.game_source_id AND s.game_id=anchor.game_id
+JOIN collection_bindings b ON b.game_source_id=s.id AND b.game_id=s.game_id
+JOIN collection_sources src ON src.id=b.source_id AND src.provider='steam' AND src.resource_type='app' AND src.external_key=s.external_key
+WHERE anchor.id=$1 AND b.purpose='steam' AND b.effective_until IS NULL AND b.effective_from<=transaction_timestamp()
+ORDER BY b.id;
+
 -- name: CurrentSteamDailyFacts :many
-SELECT p.kind,p.value,p.locale,p.market,p.egress,p.day,p.observed_at,p.confirmed_at,p.observation_id,p.normalizer
+SELECT p.kind,p.value,p.locale,p.market,p.egress,p.day,p.observed_at,p.confirmed_at,p.observation_id,p.normalizer,p.binding_id
 FROM (VALUES ('release'),('languages'),('free'),('windows'),('mac'),('linux')) AS kinds(kind)
 CROSS JOIN LATERAL (
- SELECT d.* FROM steam_game_daily_facts d WHERE d.binding_id=$1 AND d.market='us' AND d.locale='en' AND d.kind=kinds.kind
- ORDER BY d.day DESC,d.observed_at DESC,d.observation_id DESC LIMIT 1
+ SELECT d.* FROM steam_game_daily_facts d
+ WHERE d.binding_id=ANY(sqlc.arg(binding_ids)::uuid[]) AND d.market='us' AND d.locale='en' AND d.kind=kinds.kind
+ ORDER BY d.day DESC,d.observed_at DESC,d.observation_id DESC,d.binding_id DESC LIMIT 1
 ) p ORDER BY p.kind;
 
 -- name: RecentSteamPriceDaily :many
@@ -171,49 +180,52 @@ WITH latest AS (
  p.utc_day,p.store_country,p.locale,p.egress_region,p.currency,p.state,p.original,p.final,p.discount,p.observation_id,p.observed_at,p.confirmed_at,
  count(*) OVER (PARTITION BY p.store_country,p.egress_region,p.utc_day,p.locale)::integer AS samples
  FROM game_price_observations p
- WHERE p.binding_id=sqlc.arg(binding_id)::uuid AND (sqlc.arg(market)::text='' OR p.store_country=sqlc.arg(market))
+ WHERE p.binding_id=ANY(sqlc.arg(binding_ids)::uuid[]) AND (sqlc.arg(market)::text='' OR p.store_country=sqlc.arg(market))
   AND p.egress_region=sqlc.arg(egress)::text AND p.observed_at<=transaction_timestamp()
   AND p.utc_day>=sqlc.arg(from_day)::date
- ORDER BY p.store_country,p.egress_region,p.utc_day,(p.locale=sqlc.arg(locale)::text) DESC,p.observed_at DESC,p.observation_id DESC
+ ORDER BY p.store_country,p.egress_region,p.utc_day,(p.locale=sqlc.arg(locale)::text) DESC,p.observed_at DESC,p.observation_id DESC,p.binding_id DESC
 )
 SELECT * FROM latest ORDER BY utc_day DESC,store_country LIMIT sqlc.arg(take_rows)::integer;
 
 -- name: CurrentSteamMarketPrices :many
 SELECT p.utc_day,p.store_country,p.locale,p.egress_region,p.currency,p.state,p.original,p.final,p.discount,
  p.observation_id,p.observed_at,p.confirmed_at,(
-  SELECT count(*)::int FROM game_price_observations d WHERE d.binding_id=p.binding_id AND d.egress_region=p.egress_region
+  SELECT count(*)::int FROM game_price_observations d WHERE d.binding_id=ANY(sqlc.arg(binding_ids)::uuid[]) AND d.egress_region=p.egress_region
    AND d.store_country=p.store_country AND d.utc_day=p.utc_day AND d.locale=p.locale AND d.observed_at<=transaction_timestamp()
  )::int AS samples
 FROM (VALUES ('cn'),('us'),('hk')) AS markets(market)
 CROSS JOIN LATERAL (
  SELECT p.* FROM game_price_observations p
- WHERE p.binding_id=sqlc.arg(binding_id)::uuid AND p.egress_region=sqlc.arg(egress)::text
+ WHERE p.binding_id=ANY(sqlc.arg(binding_ids)::uuid[]) AND p.egress_region=sqlc.arg(egress)::text
   AND p.store_country=markets.market AND p.observed_at<=transaction_timestamp()
- ORDER BY p.utc_day DESC,(p.locale=sqlc.arg(locale)::text) DESC,p.observed_at DESC,p.observation_id DESC LIMIT 1
+ ORDER BY p.utc_day DESC,(p.locale=sqlc.arg(locale)::text) DESC,p.observed_at DESC,p.observation_id DESC,p.binding_id DESC LIMIT 1
 ) p
 WHERE sqlc.arg(market)::text='' OR markets.market=sqlc.arg(market)
 ORDER BY p.store_country;
 
 -- name: SteamCanonicalScopeWithdrawals :many
-SELECT egress_region,max(event_at)::timestamptz AS event_at FROM game_source_media
-WHERE binding_id=$1 AND capability='steam.details' AND output_schema=3 AND locale='en' AND store_country='us'
+SELECT binding_id,egress_region,max(event_at)::timestamptz AS event_at FROM game_source_media
+WHERE binding_id=ANY(sqlc.arg(binding_ids)::uuid[]) AND capability='steam.details' AND output_schema=3 AND locale='en' AND store_country='us'
  AND ruleset='gofurry-steam-rich-3' AND state='withdrawn'
-GROUP BY egress_region;
+GROUP BY binding_id,egress_region;
 
 -- name: SteamFactsPlayerQuality :one
 SELECT count(DISTINCT d.utc_day)::int AS days,count(*)::int AS samples,
   max((p.value->>1)::timestamptz)::timestamptz AS observed_at
 FROM collection_bindings b JOIN game_player_daily d ON d.game_source_id=b.game_source_id
  CROSS JOIN LATERAL jsonb_each(d.samples) p
-WHERE b.id=$1 AND d.egress_region=$2 AND p.value->>3=b.id::text
+WHERE b.id=ANY(sqlc.arg(binding_ids)::uuid[]) AND d.egress_region=sqlc.arg(egress_region) AND p.value->>3=b.id::text
  AND d.utc_day BETWEEN (transaction_timestamp() AT TIME ZONE 'UTC')::date-29 AND (transaction_timestamp() AT TIME ZONE 'UTC')::date
  AND (p.value->>1)::timestamptz<=transaction_timestamp();
 
 -- name: SteamFirstObservedAvailable :one
-SELECT observed_at,observation_id FROM steam_game_availability_evidence WHERE binding_id=$1;
+SELECT observed_at,observation_id FROM steam_game_availability_evidence
+WHERE binding_id=ANY(sqlc.arg(binding_ids)::uuid[])
+ORDER BY observed_at,observation_id LIMIT 1;
 
 -- name: SteamFirstAvailableReview :one
-SELECT * FROM steam_first_available_reviews WHERE binding_id=$1 ORDER BY revision DESC LIMIT 1;
+SELECT * FROM steam_first_available_reviews WHERE binding_id=ANY(sqlc.arg(binding_ids)::uuid[])
+ORDER BY recorded_at DESC,revision DESC,id DESC LIMIT 1;
 
 -- name: RecordSteamFirstAvailable :exec
 INSERT INTO steam_first_available_reviews(binding_id,revision,window_start,window_end,evidence_url,reason,actor_id)

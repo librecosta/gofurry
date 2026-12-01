@@ -28,8 +28,10 @@ type steamMedia struct {
 func steamScopeOK(o observation) bool {
 	switch o.Capability {
 	case "steam.details", "steam.assets":
-		return (richSteamDetails(o) || slices.Contains(capabilities[o.Capability].sections, o.Scope.Dimensions["section"])) &&
-			(o.Scope.Locale == "en" || o.Scope.Locale == "zh-cn") &&
+		section := o.Scope.Dimensions["section"]
+		details := o.Capability == "steam.details" && (section == "details" || section == "price" || section == "media" || richSteamDetails(o))
+		assets := o.Capability == "steam.assets" && section == "assets"
+		return (details || assets) && (o.Scope.Locale == "en" || o.Scope.Locale == "zh-cn") &&
 			slices.Contains([]string{"cn", "us", "hk"}, o.Scope.Region)
 	case "steam.news", "steam.players":
 		return o.Scope.Dimensions["section"] == strings.TrimPrefix(o.Capability, "steam.") &&

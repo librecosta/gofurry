@@ -16,26 +16,17 @@ const claimIntake = `-- name: ClaimIntake :one
 WITH due AS (
  SELECT i.id FROM game_intake_candidates i
  WHERE i.state IN ('discovered','deferred','resolving') AND i.next_at<=statement_timestamp()
-   AND (i.namespace='' OR i.namespace=$2)
    AND NOT EXISTS (SELECT 1 FROM game_intake_candidates busy WHERE busy.state='resolving' AND busy.lease_until>statement_timestamp())
  ORDER BY i.next_at,i.id LIMIT 1 FOR UPDATE OF i SKIP LOCKED
 )
 UPDATE game_intake_candidates i SET state='resolving',lease_id=$1,
  lease_until=statement_timestamp()+interval '45 seconds',next_at=statement_timestamp()+interval '45 seconds',
- namespace=CASE WHEN i.namespace='' AND i.platform_code='steam' THEN $2 ELSE i.namespace END,
- egress_region=CASE WHEN i.egress_region='' AND i.platform_code='steam' THEN $3 ELSE i.egress_region END,
  updated_at=statement_timestamp()
 FROM due WHERE i.id=due.id RETURNING i.id, i.platform_code, i.external_key, i.discovered_via, i.state, i.reason, i.next_at, i.lease_id, i.lease_until, i.failures, i.namespace, i.egress_region, i.target_id, i.job_started_at, i.job_writer_binding, i.job_round, i.job_id, i.attempt_id, i.observation_id, i.observation_hash, i.game_id, i.game_source_id, i.profile_scope_key, i.profile, i.profile_at, i.profile_observation_id, i.work_title, i.relation, i.decided_at, i.created_at, i.updated_at, i.discovery_modified, i.job_generation
 `
 
-type ClaimIntakeParams struct {
-	LeaseID      *uuid.UUID `json:"lease_id"`
-	Namespace    string     `json:"namespace"`
-	EgressRegion string     `json:"egress_region"`
-}
-
-func (q *Queries) ClaimIntake(ctx context.Context, arg ClaimIntakeParams) (GameIntakeCandidate, error) {
-	row := q.db.QueryRow(ctx, claimIntake, arg.LeaseID, arg.Namespace, arg.EgressRegion)
+func (q *Queries) ClaimIntake(ctx context.Context, leaseID *uuid.UUID) (GameIntakeCandidate, error) {
+	row := q.db.QueryRow(ctx, claimIntake, leaseID)
 	var i GameIntakeCandidate
 	err := row.Scan(
 		&i.ID,
@@ -160,6 +151,35 @@ func (q *Queries) FindIntakePlan(ctx context.Context, arg FindIntakePlanParams) 
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const harvestIntakeDetails = `-- name: HarvestIntakeDetails :one
+SELECT id,content_hash,observed_at,condition_key,data
+FROM harvest_v2_result_current
+WHERE provider='steam' AND section='details' AND source_key=$1
+ORDER BY observed_at DESC,position DESC,condition_key
+LIMIT 1
+`
+
+type HarvestIntakeDetailsRow struct {
+	ID           uuid.UUID          `json:"id"`
+	ContentHash  string             `json:"content_hash"`
+	ObservedAt   pgtype.Timestamptz `json:"observed_at"`
+	ConditionKey string             `json:"condition_key"`
+	Data         []byte             `json:"data"`
+}
+
+func (q *Queries) HarvestIntakeDetails(ctx context.Context, sourceKey string) (HarvestIntakeDetailsRow, error) {
+	row := q.db.QueryRow(ctx, harvestIntakeDetails, sourceKey)
+	var i HarvestIntakeDetailsRow
+	err := row.Scan(
+		&i.ID,
+		&i.ContentHash,
+		&i.ObservedAt,
+		&i.ConditionKey,
+		&i.Data,
+	)
+	return i, err
 }
 
 const insertIntakeCandidate = `-- name: InsertIntakeCandidate :one
@@ -529,6 +549,57 @@ type PickIntakeSourceParams struct {
 func (q *Queries) PickIntakeSource(ctx context.Context, arg PickIntakeSourceParams) error {
 	_, err := q.db.Exec(ctx, pickIntakeSource, arg.ID, arg.IntakeDisplaySource)
 	return err
+}
+
+const promoteIntakeOperator = `-- name: PromoteIntakeOperator :one
+UPDATE game_intake_candidates
+SET discovered_via='operator',
+ state=CASE WHEN state='resolving' THEN state ELSE 'discovered' END,
+ next_at=CASE WHEN state='resolving' THEN next_at ELSE statement_timestamp() END,
+ reason='',updated_at=statement_timestamp()
+WHERE id=$1 AND discovered_via='discovery' AND state IN ('discovered','deferred','resolving')
+RETURNING id, platform_code, external_key, discovered_via, state, reason, next_at, lease_id, lease_until, failures, namespace, egress_region, target_id, job_started_at, job_writer_binding, job_round, job_id, attempt_id, observation_id, observation_hash, game_id, game_source_id, profile_scope_key, profile, profile_at, profile_observation_id, work_title, relation, decided_at, created_at, updated_at, discovery_modified, job_generation
+`
+
+func (q *Queries) PromoteIntakeOperator(ctx context.Context, id uuid.UUID) (GameIntakeCandidate, error) {
+	row := q.db.QueryRow(ctx, promoteIntakeOperator, id)
+	var i GameIntakeCandidate
+	err := row.Scan(
+		&i.ID,
+		&i.PlatformCode,
+		&i.ExternalKey,
+		&i.DiscoveredVia,
+		&i.State,
+		&i.Reason,
+		&i.NextAt,
+		&i.LeaseID,
+		&i.LeaseUntil,
+		&i.Failures,
+		&i.Namespace,
+		&i.EgressRegion,
+		&i.TargetID,
+		&i.JobStartedAt,
+		&i.JobWriterBinding,
+		&i.JobRound,
+		&i.JobID,
+		&i.AttemptID,
+		&i.ObservationID,
+		&i.ObservationHash,
+		&i.GameID,
+		&i.GameSourceID,
+		&i.ProfileScopeKey,
+		&i.Profile,
+		&i.ProfileAt,
+		&i.ProfileObservationID,
+		&i.WorkTitle,
+		&i.Relation,
+		&i.DecidedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DiscoveryModified,
+		&i.JobGeneration,
+	)
+	return i, err
 }
 
 const pruneIntakeAbandoned = `-- name: PruneIntakeAbandoned :execrows

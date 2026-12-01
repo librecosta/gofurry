@@ -37,10 +37,9 @@ type policy struct {
 	Revision int64  `json:"revision"`
 }
 type sources struct {
-	Sources          []catalog.Source `json:"sources"`
-	Reason           string           `json:"reason"`
-	Revision         int64            `json:"revision"`
-	ResumeSteamAppID string           `json:"resume_steam_app_id,omitempty"`
+	Sources  []catalog.Source `json:"sources"`
+	Reason   string           `json:"reason"`
+	Revision int64            `json:"revision"`
 }
 type feature struct {
 	Slot     string `json:"slot"`
@@ -94,12 +93,8 @@ func (o *Operations) sites(g fiber.Router) {
 	})
 	o.features(g, "/sites/features/:slot", "site.feature", true)
 	g.Get("/sites/:id", readOperation(o.site))
-	save := func(ctx context.Context, s *catalog.Service, q *dbgen.Queries, id string, in catalog.SiteManagementEdit, d catalog.PublicationDecision) (catalog.ManagementResult, error) {
-		result, err := s.SaveManagementSite(ctx, id, in, o.Region, d.Actor)
-		if err == nil {
-			err = o.Collector.RegisterSite(ctx, q, result.Target, o.Region)
-		}
-		return result, err
+	save := func(ctx context.Context, s *catalog.Service, _ *dbgen.Queries, id string, in catalog.SiteManagementEdit, d catalog.PublicationDecision) (catalog.ManagementResult, error) {
+		return s.SaveManagementSite(ctx, id, in, o.Region, d.Actor)
 	}
 	g.Post("/sites/bulk", editOnly, writeOperation(o, "site.bulk", func(ctx context.Context, s *catalog.Service, _ *dbgen.Queries, _ string, in catalog.BulkSiteEdit, d catalog.PublicationDecision) (catalog.ManagementResult, error) {
 		return s.BulkEditSites(ctx, in, o.Region, d.Actor)
@@ -235,18 +230,7 @@ func (o *Operations) features(g fiber.Router, path, action string, site bool) {
 	})
 }
 
-type gameDetail struct {
-	catalog.GameManagement
-	ReattachEnabled bool `json:"reattach_enabled"`
-}
-
-func (o *Operations) game(ctx context.Context, id string) (gameDetail, error) {
-	game, err := o.Catalog.ManagementGame(ctx, id)
-	return gameDetail{game, o.Intake != nil}, err
-}
-
 func (o *Operations) games(g fiber.Router) {
-	o.steamPrefill(g)
 	g.Get("/games", func(c fiber.Ctx) error {
 		v, err := search(c, "q", "status", "after", "platform")
 		if err != nil {
@@ -270,10 +254,10 @@ func (o *Operations) games(g fiber.Router) {
 		return s.EditManagementGameTags(ctx, id, in)
 	}))
 
-	g.Get("/games/:id", readOperation(o.game))
+	g.Get("/games/:id", readOperation(o.Catalog.ManagementGame))
 	save := func(ctx context.Context, s *catalog.Service, q *dbgen.Queries, id string, in catalog.GameManagementEdit, _ catalog.PublicationDecision) (catalog.ManagementResult, error) {
 		if id == "" && in.SteamAppID != "" {
-			return o.Collector.CreateSteamGame(ctx, s, q, in, o.Region)
+			return collection.CreateSteamDraft(ctx, s, q, in)
 		}
 		return s.SaveManagementGame(ctx, id, in)
 	}
@@ -293,19 +277,9 @@ func (o *Operations) games(g fiber.Router) {
 	g.Post("/games/:id/rating", editOnly, writeOperation(o, "game.rating", func(ctx context.Context, s *catalog.Service, _ *dbgen.Queries, id string, in policy, _ catalog.PublicationDecision) (catalog.ManagementResult, error) {
 		return s.RateManagementGame(ctx, id, in.Revision, in.Rating)
 	}))
-	g.Post("/games/:id/sources", ownerOnly, writeOperation(o, "game.sources", func(ctx context.Context, s *catalog.Service, q *dbgen.Queries, id string, in sources, d catalog.PublicationDecision) (catalog.ManagementResult, error) {
+	g.Post("/games/:id/sources", ownerOnly, writeOperation(o, "game.sources", func(ctx context.Context, s *catalog.Service, _ *dbgen.Queries, id string, in sources, d catalog.PublicationDecision) (catalog.ManagementResult, error) {
 		d.Reason = in.Reason
-		result, err := s.CorrectGameSources(ctx, id, in.Revision, in.Sources, d)
-		if err == nil && in.ResumeSteamAppID != "" {
-			err = o.Intake.ReattachManagementSteam(ctx, q, id, in.ResumeSteamAppID)
-			if errors.Is(err, collection.ErrIntakeInput) || errors.Is(err, collection.ErrIntent) {
-				err = catalog.ErrInvalid
-			}
-			if errors.Is(err, collection.ErrIntakeState) {
-				err = catalog.ErrConflict
-			}
-		}
-		return result, err
+		return s.CorrectGameSources(ctx, id, in.Revision, in.Sources, d)
 	}))
 }
 

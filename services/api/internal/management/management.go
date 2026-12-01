@@ -15,6 +15,7 @@ import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/middleware/limiter"
 	"github.com/gofiber/fiber/v3/middleware/requestid"
+	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
 	"github.com/librecosta/gofurry/services/api/internal/middleware"
 	"github.com/librecosta/gofurry/services/api/internal/platform"
 	"github.com/librecosta/gofurry/services/api/internal/wallpaper"
@@ -48,6 +49,13 @@ func New(logger zerolog.Logger, cfg platform.Config, service *wallpaper.Service,
 	app.Hooks().OnPreShutdown(func() error { listening.Store(false); logger.Info().Msg("management draining"); return nil })
 	// Constant global key: bounded limiter state; forwarded addresses never matter.
 	app.Use(limiter.New(limiter.Config{Max: 120, Expiration: time.Minute, KeyGenerator: func(fiber.Ctx) string { return "management" }}))
+	var ops *Operations
+	if len(operations) > 0 {
+		ops = operations[0]
+	}
+	if ops != nil && ops.Pool != nil && cfg.Management != nil && cfg.Management.HarvestSourceToken != "" {
+		registerHarvestInventory(app, dbgen.New(ops.Pool), cfg.Management.HarvestSourceToken)
+	}
 	app.Use(authenticate(cfg))
 	app.Use(func(c fiber.Ctx) error {
 		c.Set("Cache-Control", "no-store")
@@ -56,10 +64,6 @@ func New(logger zerolog.Logger, cfg platform.Config, service *wallpaper.Service,
 		c.SetContext(ctx)
 		return c.Next()
 	})
-	var ops *Operations
-	if len(operations) > 0 {
-		ops = operations[0]
-	}
 	app.Get("/internal/v1/readyz", func(c fiber.Ctx) error {
 		if !listening.Load() || service.Ready(c.Context()) != nil || ops != nil && !ops.ready(c.Context()) {
 			return fiber.ErrServiceUnavailable

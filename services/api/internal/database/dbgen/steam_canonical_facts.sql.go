@@ -12,6 +12,35 @@ import (
 	"uuid"
 )
 
+const activeSteamFactBindingIDs = `-- name: ActiveSteamFactBindingIDs :many
+SELECT b.id FROM collection_bindings anchor
+JOIN game_sources s ON s.id=anchor.game_source_id AND s.game_id=anchor.game_id
+JOIN collection_bindings b ON b.game_source_id=s.id AND b.game_id=s.game_id
+JOIN collection_sources src ON src.id=b.source_id AND src.provider='steam' AND src.resource_type='app' AND src.external_key=s.external_key
+WHERE anchor.id=$1 AND b.purpose='steam' AND b.effective_until IS NULL AND b.effective_from<=transaction_timestamp()
+ORDER BY b.id
+`
+
+func (q *Queries) ActiveSteamFactBindingIDs(ctx context.Context, id uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, activeSteamFactBindingIDs, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const advanceSteamCheckpoint = `-- name: AdvanceSteamCheckpoint :exec
 INSERT INTO steam_change_checkpoints AS old(detector,version,source_start,processed_through,upstream_through)
 VALUES ($1,$2,$3,$3,(transaction_timestamp() AT TIME ZONE 'UTC')::date-1)
@@ -77,11 +106,12 @@ func (q *Queries) ClearSteamFactResetInputs(ctx context.Context, generation uuid
 }
 
 const currentSteamDailyFacts = `-- name: CurrentSteamDailyFacts :many
-SELECT p.kind,p.value,p.locale,p.market,p.egress,p.day,p.observed_at,p.confirmed_at,p.observation_id,p.normalizer
+SELECT p.kind,p.value,p.locale,p.market,p.egress,p.day,p.observed_at,p.confirmed_at,p.observation_id,p.normalizer,p.binding_id
 FROM (VALUES ('release'),('languages'),('free'),('windows'),('mac'),('linux')) AS kinds(kind)
 CROSS JOIN LATERAL (
- SELECT d.id, d.binding_id, d.day, d.locale, d.market, d.egress, d.kind, d.value, d.observation_id, d.observed_at, d.confirmed_at, d.normalizer FROM steam_game_daily_facts d WHERE d.binding_id=$1 AND d.market='us' AND d.locale='en' AND d.kind=kinds.kind
- ORDER BY d.day DESC,d.observed_at DESC,d.observation_id DESC LIMIT 1
+ SELECT d.id, d.binding_id, d.day, d.locale, d.market, d.egress, d.kind, d.value, d.observation_id, d.observed_at, d.confirmed_at, d.normalizer FROM steam_game_daily_facts d
+ WHERE d.binding_id=ANY($1::uuid[]) AND d.market='us' AND d.locale='en' AND d.kind=kinds.kind
+ ORDER BY d.day DESC,d.observed_at DESC,d.observation_id DESC,d.binding_id DESC LIMIT 1
 ) p ORDER BY p.kind
 `
 
@@ -96,10 +126,11 @@ type CurrentSteamDailyFactsRow struct {
 	ConfirmedAt   pgtype.Timestamptz `json:"confirmed_at"`
 	ObservationID uuid.UUID          `json:"observation_id"`
 	Normalizer    int32              `json:"normalizer"`
+	BindingID     uuid.UUID          `json:"binding_id"`
 }
 
-func (q *Queries) CurrentSteamDailyFacts(ctx context.Context, bindingID uuid.UUID) ([]CurrentSteamDailyFactsRow, error) {
-	rows, err := q.db.Query(ctx, currentSteamDailyFacts, bindingID)
+func (q *Queries) CurrentSteamDailyFacts(ctx context.Context, bindingIds []uuid.UUID) ([]CurrentSteamDailyFactsRow, error) {
+	rows, err := q.db.Query(ctx, currentSteamDailyFacts, bindingIds)
 	if err != nil {
 		return nil, err
 	}
@@ -118,6 +149,7 @@ func (q *Queries) CurrentSteamDailyFacts(ctx context.Context, bindingID uuid.UUI
 			&i.ConfirmedAt,
 			&i.ObservationID,
 			&i.Normalizer,
+			&i.BindingID,
 		); err != nil {
 			return nil, err
 		}
@@ -153,25 +185,25 @@ func (q *Queries) CurrentSteamFactBinding(ctx context.Context, publicID string) 
 const currentSteamMarketPrices = `-- name: CurrentSteamMarketPrices :many
 SELECT p.utc_day,p.store_country,p.locale,p.egress_region,p.currency,p.state,p.original,p.final,p.discount,
  p.observation_id,p.observed_at,p.confirmed_at,(
-  SELECT count(*)::int FROM game_price_observations d WHERE d.binding_id=p.binding_id AND d.egress_region=p.egress_region
+  SELECT count(*)::int FROM game_price_observations d WHERE d.binding_id=ANY($1::uuid[]) AND d.egress_region=p.egress_region
    AND d.store_country=p.store_country AND d.utc_day=p.utc_day AND d.locale=p.locale AND d.observed_at<=transaction_timestamp()
  )::int AS samples
 FROM (VALUES ('cn'),('us'),('hk')) AS markets(market)
 CROSS JOIN LATERAL (
  SELECT p.game_source_id, p.binding_id, p.observation_id, p.egress_region, p.store_country, p.currency, p.locale, p.utc_day, p.observed_at, p.state, p.original, p.final, p.discount, p.confirmed_at, p.output_schema FROM game_price_observations p
- WHERE p.binding_id=$1::uuid AND p.egress_region=$2::text
+ WHERE p.binding_id=ANY($1::uuid[]) AND p.egress_region=$2::text
   AND p.store_country=markets.market AND p.observed_at<=transaction_timestamp()
- ORDER BY p.utc_day DESC,(p.locale=$3::text) DESC,p.observed_at DESC,p.observation_id DESC LIMIT 1
+ ORDER BY p.utc_day DESC,(p.locale=$3::text) DESC,p.observed_at DESC,p.observation_id DESC,p.binding_id DESC LIMIT 1
 ) p
 WHERE $4::text='' OR markets.market=$4
 ORDER BY p.store_country
 `
 
 type CurrentSteamMarketPricesParams struct {
-	BindingID uuid.UUID `json:"binding_id"`
-	Egress    string    `json:"egress"`
-	Locale    string    `json:"locale"`
-	Market    string    `json:"market"`
+	BindingIds []uuid.UUID `json:"binding_ids"`
+	Egress     string      `json:"egress"`
+	Locale     string      `json:"locale"`
+	Market     string      `json:"market"`
 }
 
 type CurrentSteamMarketPricesRow struct {
@@ -192,7 +224,7 @@ type CurrentSteamMarketPricesRow struct {
 
 func (q *Queries) CurrentSteamMarketPrices(ctx context.Context, arg CurrentSteamMarketPricesParams) ([]CurrentSteamMarketPricesRow, error) {
 	rows, err := q.db.Query(ctx, currentSteamMarketPrices,
-		arg.BindingID,
+		arg.BindingIds,
 		arg.Egress,
 		arg.Locale,
 		arg.Market,
@@ -492,21 +524,21 @@ WITH latest AS (
  p.utc_day,p.store_country,p.locale,p.egress_region,p.currency,p.state,p.original,p.final,p.discount,p.observation_id,p.observed_at,p.confirmed_at,
  count(*) OVER (PARTITION BY p.store_country,p.egress_region,p.utc_day,p.locale)::integer AS samples
  FROM game_price_observations p
- WHERE p.binding_id=$2::uuid AND ($3::text='' OR p.store_country=$3)
+ WHERE p.binding_id=ANY($2::uuid[]) AND ($3::text='' OR p.store_country=$3)
   AND p.egress_region=$4::text AND p.observed_at<=transaction_timestamp()
   AND p.utc_day>=$5::date
- ORDER BY p.store_country,p.egress_region,p.utc_day,(p.locale=$6::text) DESC,p.observed_at DESC,p.observation_id DESC
+ ORDER BY p.store_country,p.egress_region,p.utc_day,(p.locale=$6::text) DESC,p.observed_at DESC,p.observation_id DESC,p.binding_id DESC
 )
 SELECT utc_day, store_country, locale, egress_region, currency, state, original, final, discount, observation_id, observed_at, confirmed_at, samples FROM latest ORDER BY utc_day DESC,store_country LIMIT $1::integer
 `
 
 type RecentSteamPriceDailyParams struct {
-	TakeRows  int32       `json:"take_rows"`
-	BindingID uuid.UUID   `json:"binding_id"`
-	Market    string      `json:"market"`
-	Egress    string      `json:"egress"`
-	FromDay   pgtype.Date `json:"from_day"`
-	Locale    string      `json:"locale"`
+	TakeRows   int32       `json:"take_rows"`
+	BindingIds []uuid.UUID `json:"binding_ids"`
+	Market     string      `json:"market"`
+	Egress     string      `json:"egress"`
+	FromDay    pgtype.Date `json:"from_day"`
+	Locale     string      `json:"locale"`
 }
 
 type RecentSteamPriceDailyRow struct {
@@ -528,7 +560,7 @@ type RecentSteamPriceDailyRow struct {
 func (q *Queries) RecentSteamPriceDaily(ctx context.Context, arg RecentSteamPriceDailyParams) ([]RecentSteamPriceDailyRow, error) {
 	rows, err := q.db.Query(ctx, recentSteamPriceDaily,
 		arg.TakeRows,
-		arg.BindingID,
+		arg.BindingIds,
 		arg.Market,
 		arg.Egress,
 		arg.FromDay,
@@ -739,19 +771,20 @@ func (q *Queries) SteamCanonicalInputs(ctx context.Context, arg SteamCanonicalIn
 }
 
 const steamCanonicalScopeWithdrawals = `-- name: SteamCanonicalScopeWithdrawals :many
-SELECT egress_region,max(event_at)::timestamptz AS event_at FROM game_source_media
-WHERE binding_id=$1 AND capability='steam.details' AND output_schema=3 AND locale='en' AND store_country='us'
+SELECT binding_id,egress_region,max(event_at)::timestamptz AS event_at FROM game_source_media
+WHERE binding_id=ANY($1::uuid[]) AND capability='steam.details' AND output_schema=3 AND locale='en' AND store_country='us'
  AND ruleset='gofurry-steam-rich-3' AND state='withdrawn'
-GROUP BY egress_region
+GROUP BY binding_id,egress_region
 `
 
 type SteamCanonicalScopeWithdrawalsRow struct {
+	BindingID    uuid.UUID          `json:"binding_id"`
 	EgressRegion string             `json:"egress_region"`
 	EventAt      pgtype.Timestamptz `json:"event_at"`
 }
 
-func (q *Queries) SteamCanonicalScopeWithdrawals(ctx context.Context, bindingID uuid.UUID) ([]SteamCanonicalScopeWithdrawalsRow, error) {
-	rows, err := q.db.Query(ctx, steamCanonicalScopeWithdrawals, bindingID)
+func (q *Queries) SteamCanonicalScopeWithdrawals(ctx context.Context, bindingIds []uuid.UUID) ([]SteamCanonicalScopeWithdrawalsRow, error) {
+	rows, err := q.db.Query(ctx, steamCanonicalScopeWithdrawals, bindingIds)
 	if err != nil {
 		return nil, err
 	}
@@ -759,7 +792,7 @@ func (q *Queries) SteamCanonicalScopeWithdrawals(ctx context.Context, bindingID 
 	items := []SteamCanonicalScopeWithdrawalsRow{}
 	for rows.Next() {
 		var i SteamCanonicalScopeWithdrawalsRow
-		if err := rows.Scan(&i.EgressRegion, &i.EventAt); err != nil {
+		if err := rows.Scan(&i.BindingID, &i.EgressRegion, &i.EventAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -931,14 +964,14 @@ SELECT count(DISTINCT d.utc_day)::int AS days,count(*)::int AS samples,
   max((p.value->>1)::timestamptz)::timestamptz AS observed_at
 FROM collection_bindings b JOIN game_player_daily d ON d.game_source_id=b.game_source_id
  CROSS JOIN LATERAL jsonb_each(d.samples) p
-WHERE b.id=$1 AND d.egress_region=$2 AND p.value->>3=b.id::text
+WHERE b.id=ANY($1::uuid[]) AND d.egress_region=$2 AND p.value->>3=b.id::text
  AND d.utc_day BETWEEN (transaction_timestamp() AT TIME ZONE 'UTC')::date-29 AND (transaction_timestamp() AT TIME ZONE 'UTC')::date
  AND (p.value->>1)::timestamptz<=transaction_timestamp()
 `
 
 type SteamFactsPlayerQualityParams struct {
-	ID           uuid.UUID `json:"id"`
-	EgressRegion string    `json:"egress_region"`
+	BindingIds   []uuid.UUID `json:"binding_ids"`
+	EgressRegion string      `json:"egress_region"`
 }
 
 type SteamFactsPlayerQualityRow struct {
@@ -948,18 +981,19 @@ type SteamFactsPlayerQualityRow struct {
 }
 
 func (q *Queries) SteamFactsPlayerQuality(ctx context.Context, arg SteamFactsPlayerQualityParams) (SteamFactsPlayerQualityRow, error) {
-	row := q.db.QueryRow(ctx, steamFactsPlayerQuality, arg.ID, arg.EgressRegion)
+	row := q.db.QueryRow(ctx, steamFactsPlayerQuality, arg.BindingIds, arg.EgressRegion)
 	var i SteamFactsPlayerQualityRow
 	err := row.Scan(&i.Days, &i.Samples, &i.ObservedAt)
 	return i, err
 }
 
 const steamFirstAvailableReview = `-- name: SteamFirstAvailableReview :one
-SELECT id, binding_id, revision, window_start, window_end, evidence_url, reason, actor_id, recorded_at FROM steam_first_available_reviews WHERE binding_id=$1 ORDER BY revision DESC LIMIT 1
+SELECT id, binding_id, revision, window_start, window_end, evidence_url, reason, actor_id, recorded_at FROM steam_first_available_reviews WHERE binding_id=ANY($1::uuid[])
+ORDER BY recorded_at DESC,revision DESC,id DESC LIMIT 1
 `
 
-func (q *Queries) SteamFirstAvailableReview(ctx context.Context, bindingID uuid.UUID) (SteamFirstAvailableReview, error) {
-	row := q.db.QueryRow(ctx, steamFirstAvailableReview, bindingID)
+func (q *Queries) SteamFirstAvailableReview(ctx context.Context, bindingIds []uuid.UUID) (SteamFirstAvailableReview, error) {
+	row := q.db.QueryRow(ctx, steamFirstAvailableReview, bindingIds)
 	var i SteamFirstAvailableReview
 	err := row.Scan(
 		&i.ID,
@@ -976,7 +1010,9 @@ func (q *Queries) SteamFirstAvailableReview(ctx context.Context, bindingID uuid.
 }
 
 const steamFirstObservedAvailable = `-- name: SteamFirstObservedAvailable :one
-SELECT observed_at,observation_id FROM steam_game_availability_evidence WHERE binding_id=$1
+SELECT observed_at,observation_id FROM steam_game_availability_evidence
+WHERE binding_id=ANY($1::uuid[])
+ORDER BY observed_at,observation_id LIMIT 1
 `
 
 type SteamFirstObservedAvailableRow struct {
@@ -984,8 +1020,8 @@ type SteamFirstObservedAvailableRow struct {
 	ObservationID uuid.UUID          `json:"observation_id"`
 }
 
-func (q *Queries) SteamFirstObservedAvailable(ctx context.Context, bindingID uuid.UUID) (SteamFirstObservedAvailableRow, error) {
-	row := q.db.QueryRow(ctx, steamFirstObservedAvailable, bindingID)
+func (q *Queries) SteamFirstObservedAvailable(ctx context.Context, bindingIds []uuid.UUID) (SteamFirstObservedAvailableRow, error) {
+	row := q.db.QueryRow(ctx, steamFirstObservedAvailable, bindingIds)
 	var i SteamFirstObservedAvailableRow
 	err := row.Scan(&i.ObservedAt, &i.ObservationID)
 	return i, err
