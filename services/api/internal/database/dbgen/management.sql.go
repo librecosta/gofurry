@@ -353,36 +353,6 @@ func (q *Queries) ManagementGames(ctx context.Context, arg ManagementGamesParams
 	return items, nil
 }
 
-const managementIntakeRecentCounts = `-- name: ManagementIntakeRecentCounts :many
-SELECT state,count(*)::bigint AS total FROM game_intake_candidates
-WHERE updated_at>=statement_timestamp()-interval '7 days' GROUP BY state
-`
-
-type ManagementIntakeRecentCountsRow struct {
-	State string `json:"state"`
-	Total int64  `json:"total"`
-}
-
-func (q *Queries) ManagementIntakeRecentCounts(ctx context.Context) ([]ManagementIntakeRecentCountsRow, error) {
-	rows, err := q.db.Query(ctx, managementIntakeRecentCounts)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ManagementIntakeRecentCountsRow{}
-	for rows.Next() {
-		var i ManagementIntakeRecentCountsRow
-		if err := rows.Scan(&i.State, &i.Total); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const managementIntakeRows = `-- name: ManagementIntakeRows :many
 SELECT c.external_key,c.state,c.reason,c.discovered_via,c.next_at,c.updated_at,coalesce(g.public_id,'')::text AS public_id
 FROM game_intake_candidates c LEFT JOIN games g ON g.id=c.game_id
@@ -493,46 +463,6 @@ func (q *Queries) ManagementReceipt(ctx context.Context, arg ManagementReceiptPa
 		&i.OccurredAt,
 	)
 	return i, err
-}
-
-const managementRecentIntake = `-- name: ManagementRecentIntake :many
-SELECT c.external_key,c.state,c.reason,c.updated_at,coalesce(g.public_id,'')::text AS public_id
-FROM game_intake_candidates c LEFT JOIN games g ON g.id=c.game_id
-WHERE c.state='accepted' ORDER BY c.updated_at DESC,c.id LIMIT 8
-`
-
-type ManagementRecentIntakeRow struct {
-	ExternalKey string             `json:"external_key"`
-	State       string             `json:"state"`
-	Reason      string             `json:"reason"`
-	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
-	PublicID    string             `json:"public_id"`
-}
-
-func (q *Queries) ManagementRecentIntake(ctx context.Context) ([]ManagementRecentIntakeRow, error) {
-	rows, err := q.db.Query(ctx, managementRecentIntake)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ManagementRecentIntakeRow{}
-	for rows.Next() {
-		var i ManagementRecentIntakeRow
-		if err := rows.Scan(
-			&i.ExternalKey,
-			&i.State,
-			&i.Reason,
-			&i.UpdatedAt,
-			&i.PublicID,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 const managementSchemaReady = `-- name: ManagementSchemaReady :one

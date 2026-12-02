@@ -98,7 +98,3 @@ harvest: null
 #   results_token: <private-regional-harvest-product-credential>
 #   poll_interval: 5s
 #   page_size: 32
-#   discovery:
-#     enabled: false
-#     page_size: 64
-#     candidates_per_day: 24

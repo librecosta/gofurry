@@ -7,11 +7,10 @@ import (
 )
 
 type HarvestConfig struct {
-	URL          string           `mapstructure:"url" json:"-"`
-	ResultsToken string           `mapstructure:"results_token" json:"-"`
-	PollInterval time.Duration    `mapstructure:"poll_interval" json:"-"`
-	PageSize     int              `mapstructure:"page_size"`
-	Discovery    *DiscoveryConfig `mapstructure:"discovery" json:"-"`
+	URL          string        `mapstructure:"url" json:"-"`
+	ResultsToken string        `mapstructure:"results_token" json:"-"`
+	PollInterval time.Duration `mapstructure:"poll_interval" json:"-"`
+	PageSize     int           `mapstructure:"page_size"`
 }
 
 var harvestToken = regexp.MustCompile(`^[A-Za-z0-9_-]{32,128}$`)
@@ -42,5 +41,5 @@ func (c *Config) validateHarvest() error {
 	if h.PollInterval < time.Second || h.PollInterval > 5*time.Minute || h.PageSize < 1 || h.PageSize > 50 {
 		return errors.New("harvest poll_interval or page_size is outside its supported bounds")
 	}
-	return c.validateDiscovery(h)
+	return nil
 }

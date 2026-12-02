@@ -4,10 +4,8 @@ import (
 	"bytes"
 	json "encoding/json/v2"
 	"flag"
-	"fmt"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -16,7 +14,6 @@ import (
 	"uuid"
 
 	"github.com/librecosta/gofurry/services/api/internal/catalog"
-	"github.com/librecosta/gofurry/services/api/internal/collection"
 	"github.com/librecosta/gofurry/services/api/internal/database"
 	"github.com/librecosta/gofurry/services/api/internal/platform"
 	"github.com/librecosta/gofurry/services/api/internal/wallpaper"
@@ -24,7 +21,7 @@ import (
 
 var harvestInventoryFixture = flag.String("native-harvest-inventory-config", "", "explicit dedicated PostgreSQL fixture YAML")
 
-func TestNativeHarvestInventoryAndIntake(t *testing.T) {
+func TestNativeHarvestInventory(t *testing.T) {
 	if *harvestInventoryFixture == "" {
 		t.Skip("requires isolated PostgreSQL")
 	}
@@ -40,8 +37,8 @@ func TestNativeHarvestInventoryAndIntake(t *testing.T) {
 	}
 	sourceToken := "fixture_source_token_" + region + "_000000000000000000"
 	otherToken := "fixture_source_token_" + otherRegion + "_000000000000000000"
+	draftApp, batchApp, dismissedApp := prefix+"1", prefix+"2", prefix+"3"
 	adminToken := "fixture_management_token_" + region + "_00000000000000"
-	draftApp, batchApp, dismissedApp, catalogApp, unselectedApp := prefix+"1", prefix+"2", prefix+"3", prefix+"4", prefix+"5"
 	cfg.Management = &platform.ManagementConfig{Token: adminToken, HarvestSourceToken: sourceToken}
 	ctx := t.Context()
 	if err := database.Migrate(ctx, *cfg.Database, "../../migrations", "up", io.Discard); err != nil {
@@ -53,9 +50,8 @@ func TestNativeHarvestInventoryAndIntake(t *testing.T) {
 	}
 	defer pool.Close()
 	directory := catalog.New(pool)
-	intake := collection.NewIntake(pool)
 	app := New(platform.NewLogger(io.Discard), cfg, wallpaper.New(pool, nil, true), &Operations{
-		Pool: pool, Catalog: directory, Intake: intake, Region: cfg.Deployment.Region,
+		Pool: pool, Catalog: directory, Region: cfg.Deployment.Region,
 	})
 	address := siteListen(t, app)
 	client := &http.Client{Transport: &http.Transport{}, Timeout: 6 * time.Second}
@@ -146,29 +142,7 @@ func TestNativeHarvestInventoryAndIntake(t *testing.T) {
 		t.Fatalf("unexpected local source status: %+v", local)
 	}
 
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/internal/v2/discovery/steam/catalog" || r.Method != http.MethodGet || r.Header.Get("Authorization") != "Bearer "+sourceToken {
-			w.WriteHeader(http.StatusUnauthorized)
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = fmt.Fprintf(w, `[{"app_id":%s,"name":"Fox Welcome","last_modified":1780000000,"price_change_number":"0","observed_at":"2026-11-25T00:00:00Z"},
-		{"app_id":%s,"name":"Unrelated Product","last_modified":1780000000,"price_change_number":"0","observed_at":"2026-11-25T00:00:00Z"}]`, catalogApp, unselectedApp)
-	}))
-	defer upstream.Close()
-	discovery := collection.NewDiscovery(pool, &platform.HarvestConfig{URL: upstream.URL, ResultsToken: sourceToken,
-		Discovery: &platform.DiscoveryConfig{Namespace: "inventory_fixture", PageSize: 4, CandidatesPerDay: 2, ScanInterval: time.Minute, PollInterval: time.Second}}, intake)
-	defer discovery.Close()
-	for range 3 {
-		if err := discovery.Tick(ctx); err != nil {
-			t.Fatal(err)
-		}
-	}
-	steam(draftApp, batchApp, catalogApp)
-	if status, err := intake.Tick(ctx); err != nil || status.Key != catalogApp || status.Reason != "awaiting_details" {
-		t.Fatalf("selected catalog intake did not enter periodic collection: %+v, %v", status, err)
-	}
-	send("POST", ops+"/operations/intake", adminToken, map[string]string{"app_id": catalogApp, "action": "submit"}, nil, 404)
+	send("GET", ops+"/operations/discovery", adminToken, nil, nil, 404)
 	origin := "https://" + region + ".example.com/"
 	for _, address := range []string{origin + "atelier?lang=zh", origin + "guide", "http://127.0.0.1/local"} {
 		_, err := directory.CreateSite(ctx, catalog.SiteInput{Editorial: catalog.Editorial{Slug: "fixture-site"},
@@ -185,5 +159,5 @@ func TestNativeHarvestInventoryAndIntake(t *testing.T) {
 		t.Fatal(err)
 	}
 	web()
-	steam(batchApp, catalogApp)
+	steam(batchApp)
 }

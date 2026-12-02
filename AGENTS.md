@@ -46,4 +46,4 @@ Read `.agents/architecture.md` for boundaries and `README.md` for setup. `docs/v
 - Compact overlay text inputs share `styles/_acrylic-input.scss`: no hover surface changes, outline, border or shadow; focus/blur changes the semantic background over 420ms with reduced-motion support. Keyboard focus must remain clearly visible.
 - For new inputs, buttons, menus and dialogs, check pointer hover/click and keyboard Tab focus in both Light and Dark themes.
 
-Use the normal Admin game and site draft flows for manual intake. Prefill and refresh use the region's existing Harvest connection. Steam Catalog discovery remains separate from editorial intake.
+Use the normal Admin game and site draft flows for manual intake. Prefill and refresh use the region's existing Harvest connection.

@@ -179,20 +179,12 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 	}
 	var runCollection sync.Once
 	var collectionWG sync.WaitGroup
-	var intake *collection.Intake
-	var steamDiscovery *collection.Discovery
-	if pool != nil {
-		intake = collection.NewIntake(pool)
-		if cfg.Harvest != nil && cfg.Harvest.Discovery != nil && cfg.Harvest.Discovery.Enabled {
-			steamDiscovery = collection.NewDiscovery(pool, cfg.Harvest, intake)
-		}
-	}
 	if cfg.Management != nil {
 		if err := cfg.ValidateWallpaperRuntime(); err != nil {
 			s.initErr = err
 		}
 		if s.initErr == nil {
-			ops := &management.Operations{Pool: pool, Catalog: directory, Assets: objects, Intake: intake, Discovery: steamDiscovery, Harvest: collector, Region: cfg.Deployment.Region, Egress: market.Egress}
+			ops := &management.Operations{Pool: pool, Catalog: directory, Assets: objects, Harvest: collector, Region: cfg.Deployment.Region, Egress: market.Egress}
 			s.Management = management.New(logger, cfg, s.Wallpapers, ops)
 			s.managementAddress = cfg.Management.Address
 		}
@@ -227,16 +219,6 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 					})
 				})
 			}
-			if steamDiscovery != nil && intake != nil {
-				collectionWG.Go(func() {
-					intake.Run(collectionCtx, func() { logger.Warn().Msg("Game intake tick deferred") })
-				})
-			}
-			if steamDiscovery != nil {
-				collectionWG.Go(func() {
-					steamDiscovery.Run(collectionCtx, func() { logger.Warn().Msg("Steam discovery tick deferred") })
-				})
-			}
 			if yearbookPool != nil {
 				collectionWG.Go(func() {
 					yearbook.New(yearbookPool).Run(collectionCtx, func(err error) {
@@ -265,9 +247,6 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 		once.Do(func() {
 			stopCollection()
 			collectionWG.Wait()
-			if steamDiscovery != nil {
-				steamDiscovery.Close()
-			}
 			if collector != nil {
 				collector.Close()
 				collectionPool.Close()

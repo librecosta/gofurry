@@ -1,13 +1,8 @@
 -- name: HarvestSteamInventory :many
-SELECT s.external_key
+SELECT DISTINCT s.external_key
 FROM game_sources s JOIN games g ON g.id=s.game_id
 WHERE s.platform_code='steam' AND s.active AND g.status IN ('draft','published')
-UNION
-SELECT i.external_key
-FROM game_intake_candidates i
-WHERE i.platform_code='steam' AND i.discovered_via='discovery' AND i.state IN ('discovered','resolving','deferred')
-  AND NOT EXISTS (SELECT 1 FROM game_sources s WHERE s.platform_code='steam' AND s.external_key=i.external_key)
-ORDER BY external_key;
+ORDER BY s.external_key;
 
 -- name: HarvestWebInventory :many
 SELECT DISTINCT a.url

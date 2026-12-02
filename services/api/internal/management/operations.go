@@ -22,8 +22,6 @@ type Operations struct {
 	Pool       *pgxpool.Pool
 	Catalog    *catalog.Service
 	Assets     *storage.Store
-	Intake     *collection.Intake
-	Discovery  *collection.Discovery
 	Harvest    *collection.V2Consumer
 	Region     string
 	Egress     string
@@ -85,14 +83,12 @@ func failure(err error) error {
 		errors.Is(err, catalog.ErrSiteAddressRequired), errors.Is(err, catalog.ErrSiteAddressInvalid),
 		errors.Is(err, catalog.ErrSiteCategoryRequired), errors.Is(err, catalog.ErrSiteSecondaryConflict), errors.Is(err, catalog.ErrSiteReviewRequired):
 		return fiber.NewError(fiber.StatusUnprocessableEntity, err.Error())
-	case errors.Is(err, catalog.ErrInvalid), errors.Is(err, collection.ErrIntakeInput):
+	case errors.Is(err, catalog.ErrInvalid):
 		return fiber.ErrBadRequest
 	case catalog.ManagementMissing(err):
 		return fiber.ErrNotFound
-	case catalog.ManagementConflict(err), errors.Is(err, collection.ErrIntakeState), collection.ManagementBusy(err), errors.As(err, &pe) && pe.Code == "23505":
+	case catalog.ManagementConflict(err), errors.As(err, &pe) && pe.Code == "23505":
 		return fiber.ErrConflict
-	case errors.Is(err, collection.ErrIntakeCapacity):
-		return fiber.ErrTooManyRequests
 	default:
 		return fiber.ErrServiceUnavailable
 	}
@@ -215,7 +211,6 @@ func (o *Operations) register(app *fiber.App) {
 	o.sourceStatus(g, "sites")
 	o.sourceStatus(g, "games")
 	o.collectionRoutes(g)
-	o.acquisition(g)
 }
 
 func (o *Operations) overview(c fiber.Ctx) error {
@@ -224,53 +219,7 @@ func (o *Operations) overview(c fiber.Ctx) error {
 	if err != nil {
 		return failure(err)
 	}
-	recent, err := q.ManagementRecentIntake(c.Context())
-	if err != nil {
-		return failure(err)
-	}
-	states, err := q.ManagementIntakeRecentCounts(c.Context())
-	if err != nil {
-		return failure(err)
-	}
-	return c.JSON(fiber.Map{"region": o.Region, "site_assets": o.Assets != nil, "counts": counts, "recent_intake": recent, "recent_counts": states})
-}
-
-type pauseInput struct {
-	Paused   *bool `json:"paused"`
-	Expected *bool `json:"expected_paused"`
-}
-
-func (o *Operations) acquisition(g fiber.Router) {
-	g.Get("/operations/discovery", func(c fiber.Ctx) error {
-		if o.Discovery == nil {
-			return c.JSON(fiber.Map{"enabled": false})
-		}
-		state, err := o.Discovery.Status(c.Context())
-		if err != nil {
-			return failure(err)
-		}
-		return c.JSON(fiber.Map{"enabled": true, "state": state, "budgets": o.Discovery.Budgets()})
-	})
-	g.Post("/operations/discovery", editOnly, func(c fiber.Ctx) error {
-		if o.Discovery == nil {
-			return fiber.ErrServiceUnavailable
-		}
-		var in pauseInput
-		if err := body(c, &in); err != nil {
-			return err
-		}
-		if in.Paused == nil || in.Expected == nil || *in.Paused == *in.Expected {
-			return fiber.ErrBadRequest
-		}
-		action := "discovery.resume"
-		if *in.Paused {
-			action = "discovery.pause"
-		}
-		if err := o.Discovery.ManagePause(c.Context(), *in.Paused, in.Expected, receipt(c, action)); err != nil {
-			return failure(err)
-		}
-		return c.JSON(catalog.ManagementResult{Target: "steam_discovery"})
-	})
+	return c.JSON(fiber.Map{"region": o.Region, "site_assets": o.Assets != nil, "counts": counts})
 }
 
 func validAppID(s string) bool {

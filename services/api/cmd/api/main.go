@@ -31,7 +31,6 @@ func newCommand() *cobra.Command {
 	cmd.AddCommand(backgroundImportCommand(&cfg))
 	cmd.AddCommand(migrateCommand(&cfg))
 	cmd.AddCommand(gameAssetCommand(&cfg))
-	cmd.AddCommand(gameDiscoveryCommand(&cfg))
 	cmd.AddCommand(gameChannelCommand(&cfg))
 	cmd.AddCommand(catalogPublicationCommand(&cfg))
 	cmd.AddCommand(yearbookCommand(&cfg))

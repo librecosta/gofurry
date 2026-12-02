@@ -73,7 +73,7 @@ tasks:
       vars: [RESULTS_CONFIG, INVENTORY_CONFIG]
     cmds:
       - go -C services/api test ./internal/collection -run '^TestNativeV2Results$' -count=1 -v -args -native-v2-results-config "{{.RESULTS_CONFIG}}"
-      - go -C services/api test ./internal/management -run '^TestNativeHarvestInventoryAndIntake$' -count=1 -v -args -native-harvest-inventory-config "{{.INVENTORY_CONFIG}}"
+      - go -C services/api test ./internal/management -run '^TestNativeHarvestInventory$' -count=1 -v -args -native-harvest-inventory-config "{{.INVENTORY_CONFIG}}"
   check:wallpapers:
     cmds:
       - go -C services/api test ./internal/wallpaper ./internal/management ./internal/storage ./internal/platform

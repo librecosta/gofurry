@@ -80,7 +80,7 @@ func (s *V2Consumer) submitFirstCollection(ctx context.Context, q *dbgen.Queries
 		input.WebContent = true
 		var addresses []string
 		addresses, err = q.HarvestFirstWebSources(ctx, intent.PublicID)
-		input.Kinds = []string{"web.http", "web.dns", "web.robots", "web.sitemap", "web.rdap", "web.assets"}
+		input.Kinds = []string{"web.http", "web.dns", "web.tls", "web.rdap"}
 		hasTLS := false
 		for _, address := range addresses {
 			origin, err := catalog.HarvestOrigin(address)

@@ -77,11 +77,6 @@ SELECT 'site'::text AS kind,status,count(*)::bigint AS total FROM sites GROUP BY
 UNION ALL SELECT 'game',status,count(*) FROM games GROUP BY status
 UNION ALL SELECT 'collection',status,count(*) FROM game_collections GROUP BY status;
 
--- name: ManagementRecentIntake :many
-SELECT c.external_key,c.state,c.reason,c.updated_at,coalesce(g.public_id,'')::text AS public_id
-FROM game_intake_candidates c LEFT JOIN games g ON g.id=c.game_id
-WHERE c.state='accepted' ORDER BY c.updated_at DESC,c.id LIMIT 8;
-
 -- name: ManagementIntakeRows :many
 SELECT c.external_key,c.state,c.reason,c.discovered_via,c.next_at,c.updated_at,coalesce(g.public_id,'')::text AS public_id
 FROM game_intake_candidates c LEFT JOIN games g ON g.id=c.game_id
@@ -89,10 +84,6 @@ WHERE c.platform_code='steam'
  AND (sqlc.arg(state)::text='' OR c.state=sqlc.arg(state))
  AND (sqlc.arg(app_id)::text='' OR c.external_key=sqlc.arg(app_id))
 ORDER BY c.updated_at DESC,c.id LIMIT 40;
-
--- name: ManagementIntakeRecentCounts :many
-SELECT state,count(*)::bigint AS total FROM game_intake_candidates
-WHERE updated_at>=statement_timestamp()-interval '7 days' GROUP BY state;
 
 -- name: ManagementCollectionState :one
 SELECT c.ack_pending,(c.reset_ack IS NOT NULL)::boolean AS resetting,(c.generation IS NOT NULL)::boolean AS initialized,
