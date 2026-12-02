@@ -526,6 +526,7 @@ type GameSteamEvent struct {
 	Metadata              []byte             `json:"metadata"`
 	Metrics               []byte             `json:"metrics"`
 	InteractionObservedAt pgtype.Timestamptz `json:"interaction_observed_at"`
+	ActualEgressRegion    pgtype.Text        `json:"actual_egress_region"`
 }
 
 type GameSteamEventVersion struct {

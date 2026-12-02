@@ -19,6 +19,7 @@ import (
 
 	"github.com/librecosta/gofurry/services/api/internal/catalog"
 	"github.com/librecosta/gofurry/services/api/internal/database"
+	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
 	"github.com/librecosta/gofurry/services/api/internal/platform"
 )
 
@@ -29,7 +30,10 @@ func TestNativeV2Results(t *testing.T) {
 		t.Skip("requires a dedicated loopback PostgreSQL fixture")
 	}
 	cfg, err := platform.LoadConfig(*nativeV2ResultsConfig)
-	if err != nil || !filepath.IsAbs(*nativeV2ResultsConfig) || cfg.Database == nil ||
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !filepath.IsAbs(*nativeV2ResultsConfig) || cfg.Database == nil ||
 		cfg.Database.Host != "127.0.0.1" || !strings.HasSuffix(cfg.Database.Name, "_native_test") {
 		t.Fatal("expected an absolute fixture YAML and a loopback *_native_test database")
 	}
@@ -69,10 +73,8 @@ func TestNativeV2Results(t *testing.T) {
 	}
 
 	now := time.Now().UTC().Truncate(time.Second)
-	egress, otherRegion := "cn", "intl"
-	if cfg.Deployment.Region == "INTL" {
-		egress, otherRegion = "intl", "cn"
-	}
+	egress := "jp"
+	productEgress := strings.ToLower(cfg.Deployment.Region)
 	market := `{"egress_region":"` + egress + `","language":"english","market":"US","section":"price"}`
 	const en = `{"announcement_gid":"22","language":"0"}`
 	const zh = `{"announcement_gid":"22","language":"6"}`
@@ -221,7 +223,7 @@ func TestNativeV2Results(t *testing.T) {
 	scenario.Store(1)
 	require(s.Tick(ctx))
 	count(1, "SELECT count(*) FROM game_source_metadata WHERE game_source_id=$1 AND epoch IS NULL AND payload->>'name'=$2 AND egress_region=$3", source, detailsName, egress)
-	count(0, "SELECT count(*) FROM harvest_v2_result_current WHERE provider='steam' AND egress_region=$1", otherRegion)
+	count(0, "SELECT count(*) FROM harvest_v2_result_current WHERE provider='steam' AND egress_region=$1", productEgress)
 	count(2, "SELECT count(*) FROM game_steam_events WHERE game_source_id=$1 AND target_id IS NULL AND requested_locale IS NULL", source)
 	count(1, "SELECT count(*) FROM game_source_media WHERE game_source_id=$1 AND ruleset='gofurry-steam-rich-3' AND target_id IS NULL", source)
 	count(1, "SELECT count(*) FROM game_source_media WHERE game_source_id=$1 AND ruleset='gofurry-steam-media-2' AND capability='steam.details' AND payload ? 'images'", source)
@@ -248,7 +250,7 @@ func TestNativeV2Results(t *testing.T) {
 	count(1, "SELECT count(*) FROM game_steam_events WHERE game_source_id=$1 AND language=6 AND metrics='{}'::jsonb", source)
 	count(1, "SELECT count(*) FROM game_source_media WHERE game_source_id=$1 AND confirmed_at=$2 AND ruleset='gofurry-steam-rich-3'", source, now.Add(-5*time.Hour))
 	count(1, "SELECT count(*) FROM game_channel_quotes('us','USD',$2) WHERE game_source_id=$1 AND price#>>'{amounts,final}'='120'", source, egress)
-	count(0, "SELECT count(*) FROM game_channel_quotes('us','USD',$2) WHERE game_source_id=$1", source, otherRegion)
+	count(1, "SELECT count(*) FROM game_channel_quotes('us','USD',$2) WHERE game_source_id=$1", source, productEgress)
 	if recovered.Load() != 1 {
 		t.Fatalf("expected one recovery of the evicted local body, got %d", recovered.Load())
 	}
@@ -289,12 +291,31 @@ func TestNativeV2Results(t *testing.T) {
 	require(tx.Commit(ctx))
 	count(0, "SELECT count(*) FROM collection_bindings WHERE game_source_id=$1", unboundSource)
 	count(1, "SELECT count(*) FROM game_channel_quotes('us','USD',$2) WHERE game_source_id=$1 AND price#>>'{amounts,final}'='120'",
-		unboundSource, egress)
-	profile, err := catalog.New(pool).PublicGameProfile(ctx, catalog.ChannelMarket{Region: cfg.Deployment.Region, Egress: egress}, "2222222222222222", "en")
+		unboundSource, productEgress)
+	profile, err := catalog.New(pool).PublicGameProfile(ctx, catalog.ChannelMarket{Region: cfg.Deployment.Region, Egress: productEgress}, "2222222222222222", "en")
 	require(err)
 	if len(profile.Sources) != 1 || len(profile.Sources[0].Quotes) != 1 || profile.Sources[0].Quotes[0].StoreCountry != "us" ||
 		profile.Sources[0].Quotes[0].Amounts == nil || profile.Sources[0].Quotes[0].Amounts.Final == nil ||
 		*profile.Sources[0].Quotes[0].Amounts.Final != 120 {
 		t.Fatal("native game profile lost the quote for a source with no legacy or local collection binding")
 	}
+
+	// A new physical exit keeps the stored media references and hour identity
+	// while the edited announcement retains its ID and records new provenance.
+	var article uuid.UUID
+	require(pool.QueryRow(ctx, "SELECT id FROM game_steam_events WHERE game_source_id=$1 AND language=0 AND target_id IS NULL", source).Scan(&article))
+	tx, err = pool.Begin(ctx)
+	require(err)
+	q := dbgen.New(tx)
+	duplicateMedia := entry(40, "assets", `{"language":"english","market":"US","section":"assets"}`, "8", "updated", string(assetsBody), now.Add(-time.Minute))
+	duplicateHour := entry(41, "players", "{}", "1", "sample", players, firstPlayer.Add(10*time.Minute))
+	revised := entry(42, "event_article", en, "c", "updated", strings.Replace(english, "[b]Update[/b]", "[b]Updated article[/b]", 1), now.Add(-time.Minute))
+	for _, item := range []v2Result{duplicateMedia, duplicateHour, revised} {
+		item.EgressRegion = "us"
+		require(projectV2Result(ctx, q, "steam", uuid.NewV7(), item, true))
+	}
+	require(tx.Commit(ctx))
+	count(1, "SELECT count(*) FROM game_source_media WHERE game_source_id=$1 AND capability='steam.assets'", source)
+	count(2, "SELECT count(*) FROM game_player_daily d CROSS JOIN LATERAL jsonb_each(d.samples) p WHERE d.game_source_id=$1", source)
+	count(1, "SELECT count(*) FROM game_steam_events WHERE id=$1 AND egress_region='jp' AND actual_egress_region='us'", article)
 }

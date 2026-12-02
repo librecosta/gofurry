@@ -36,3 +36,9 @@ task check:collection "RESULTS_CONFIG=<absolute-results-yaml>" "INVENTORY_CONFIG
 ~~~
 
 测试验证数据库边界后应用迁移。两个夹具各自写入测试数据，按同样方式用独立 YAML 和数据库验证 INTL。
+
+## V2-D-R1 出口与结果读取
+
+区域服务独立消费 Harvest 公共 Steam 结果，使用实际商店市场、币种和语言作业务筛选，结果保留 Worker 实际出口。V2 公共详情、公告、市场价格、玩家小时样本与 R4 变化可来自合法的国际出口。相同市场和语言的媒体与 Rich Details 内容在切换出口后复用已有投影，公告沿用编辑身份并单独保存最新观测的实际出口。已采用的素材和生效的编辑内容继续引用原始版本。
+
+`202612030010` 推进区域库的 Steam 读取和来源字段。先在对应区域执行 `task migrate ACTION=up CONFIG=...`，再启动 API 和结果消费。Web HTTP、DNS、TLS 继续按实际观测地区保存，Auto 内容可以用于网页资料。CN 与 INTL 的真实网络与隔离验证结果见 Harvest 的 V2-D-R1 验收记录。

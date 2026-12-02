@@ -15,11 +15,11 @@ import (
 const gameInsightCoverage = `-- name: GameInsightCoverage :one
 WITH days AS (
  SELECT d.utc_day FROM game_player_daily d
- WHERE d.game_source_id=$1::uuid AND d.egress_region=$2::text
+ WHERE d.game_source_id=$1::uuid AND (d.egress_region=$2::text OR EXISTS (SELECT 1 FROM jsonb_each(d.samples) p WHERE is_harvest_v2_steam_binding(p.value->>3)))
   AND d.utc_day BETWEEN (transaction_timestamp() AT TIME ZONE 'UTC')::date-364 AND (transaction_timestamp() AT TIME ZONE 'UTC')::date-30
  UNION ALL
  SELECT p.utc_day FROM game_price_observations p
- WHERE p.game_source_id=$1::uuid AND p.egress_region=$2::text
+ WHERE p.game_source_id=$1::uuid AND (p.egress_region=$2::text OR is_harvest_v2_steam_binding(p.binding_id::text))
   AND p.store_country=$3::text AND p.currency=$4::text
   AND p.utc_day BETWEEN (transaction_timestamp() AT TIME ZONE 'UTC')::date-364 AND (transaction_timestamp() AT TIME ZONE 'UTC')::date-30
 )
@@ -84,13 +84,18 @@ func (q *Queries) GameInsightSources(ctx context.Context, publicID string) ([]Ga
 }
 
 const gamePlayerDays = `-- name: GamePlayerDays :many
-SELECT d.utc_day::text AS day,count(*)::integer AS samples,max((p.value->>0)::bigint)::bigint AS maximum,
- round(avg((p.value->>0)::bigint),2)::double precision AS average,max((p.value->>1)::timestamptz)::timestamptz AS observed_at
-FROM game_player_daily d CROSS JOIN LATERAL jsonb_each(d.samples) p
-WHERE d.game_source_id=$1::uuid AND d.egress_region=$2::text
- AND d.utc_day BETWEEN ((transaction_timestamp() AT TIME ZONE 'UTC')::date+1-$3::integer)
- AND (transaction_timestamp() AT TIME ZONE 'UTC')::date AND (p.value->>1)::timestamptz<=transaction_timestamp()
-GROUP BY d.utc_day ORDER BY d.utc_day LIMIT 365
+WITH hours AS (
+ SELECT DISTINCT ON (d.utc_day,p.slot) d.utc_day,p.slot,p.sample
+ FROM game_player_daily d CROSS JOIN LATERAL game_player_sample_points(d.samples) p(slot,sample)
+ WHERE d.game_source_id=$1::uuid
+  AND (d.egress_region=$2::text OR is_harvest_v2_steam_binding(p.sample->>3))
+  AND d.utc_day BETWEEN ((transaction_timestamp() AT TIME ZONE 'UTC')::date+1-$3::integer)
+   AND (transaction_timestamp() AT TIME ZONE 'UTC')::date AND (p.sample->>1)::timestamptz<=transaction_timestamp()
+ ORDER BY 1,2,(p.sample->>1)::timestamptz DESC
+)
+SELECT h.utc_day::text AS day,count(*)::integer AS samples,max((h.sample->>0)::bigint)::bigint AS maximum,
+ round(avg((h.sample->>0)::bigint),2)::double precision AS average,max((h.sample->>1)::timestamptz)::timestamptz AS observed_at
+FROM hours h GROUP BY h.utc_day ORDER BY h.utc_day LIMIT 365
 `
 
 type GamePlayerDaysParams struct {
@@ -139,7 +144,7 @@ WITH bounds AS (
   (transaction_timestamp() AT TIME ZONE 'UTC')::date+1-$1::integer AS first_day
 ), market AS NOT MATERIALIZED (
  SELECT p.game_source_id, p.binding_id, p.observation_id, p.egress_region, p.store_country, p.currency, p.locale, p.utc_day, p.observed_at, p.state, p.original, p.final, p.discount, p.confirmed_at, p.output_schema FROM game_price_observations p
- WHERE p.game_source_id=$2::uuid AND p.egress_region=$3::text AND p.store_country=$4::text
+ WHERE p.game_source_id=$2::uuid AND (p.egress_region=$3::text OR is_harvest_v2_steam_binding(p.binding_id::text)) AND p.store_country=$4::text
   AND p.currency=$5::text AND p.observed_at<=transaction_timestamp()
 ), language AS MATERIALIZED (
  SELECT coalesce(
@@ -246,7 +251,7 @@ WITH work AS MATERIALIZED (
   AND n.value->>'url' ~ '^https://(store[.]steampowered[.]com/news/app/[0-9]+/view/[0-9]+|steamcommunity[.]com/games/[0-9]+/announcements/detail/[0-9]+|steamcommunity[.]com/ogg/[0-9]+/announcements/detail/[0-9]+|steamcommunity[.]com/announcements/detail/[0-9]+)$'
   AND coalesce(substring(n.value->>'url' FROM '/(?:games|ogg|news/app)/([0-9]+)/'),s.external_key)=s.external_key
   AND n.observed_at>=b.effective_from AND (b.effective_until IS NULL OR n.observed_at<b.effective_until)
-  AND (n.scope_key=encode(sha256(convert_to('harvest-v2/steam.news/'||$7::text,'UTF8')),'hex')
+  AND (src.namespace='harvest-v2'
    OR (src.target_id IS NOT NULL AND n.scope_key=game_insight_scope_hash(src.namespace,$7::text,'news')
    AND EXISTS (SELECT 1 FROM collection_plan_bindings m JOIN collection_plans p ON p.id=m.plan_id AND p.source_id=m.source_id
    WHERE m.binding_id=b.id AND m.source_id=src.id AND m.attached_at<=n.observed_at AND p.capability='steam.news'
@@ -259,7 +264,7 @@ WITH work AS MATERIALIZED (
  FROM sources s JOIN game_steam_events e ON e.game_source_id=s.id
  JOIN game_sources active ON active.id=s.id AND active.active
  JOIN game_steam_event_versions v ON v.event_id=e.id AND v.body_hash=e.body_hash
- WHERE e.egress_region=$7::text AND e.language IN (0,6) AND e.published_at<=transaction_timestamp()
+ WHERE (e.namespace='harvest-v2' OR e.egress_region=$7::text) AND e.language IN (0,6) AND e.published_at<=transaction_timestamp()
  ORDER BY s.external_key,e.announcement_gid,
    (e.language=CASE $8::text WHEN 'zh' THEN 6 ELSE 0 END) DESC,e.observed_at DESC,e.id
 ), combined AS (

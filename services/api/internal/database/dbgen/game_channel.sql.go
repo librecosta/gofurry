@@ -295,7 +295,7 @@ WITH settings AS (
  JOIN game_sources s ON s.id=m.game_source_id AND s.game_id=g.id
  CROSS JOIN settings p WHERE m.section='details'
  ORDER BY g.id,(m.game_source_id=g.intake_display_source) DESC NULLS LAST,s.active DESC,
-  (m.egress_region=p.egress AND m.store_country=p.country) DESC,
+  (m.store_country=p.country) DESC,
   (m.locale=CASE p.locale WHEN 'zh' THEN 'zh-cn' ELSE 'en' END) DESC,
   m.observed_at DESC,m.game_source_id,m.locale,m.store_country,m.egress_region
 ), quotes AS MATERIALIZED (
@@ -394,7 +394,7 @@ WITH latest AS (
  AND (EXISTS (SELECT 1 FROM collection_bindings b
   WHERE b.game_source_id=s.id AND b.game_id=g.id AND b.source_id=src.id AND b.purpose='steam'
    AND e.observed_at>=b.effective_from AND (b.effective_until IS NULL OR e.observed_at<b.effective_until)
-   AND e.scope_key=encode(sha256(convert_to('harvest-v2/steam.news/'||$1::text,'UTF8')),'hex'))
+   AND src.namespace='harvest-v2')
  OR EXISTS (SELECT 1 FROM collection_bindings b
   JOIN collection_plan_bindings m ON m.binding_id=b.id AND m.source_id=b.source_id
   JOIN collection_plans p ON p.id=m.plan_id AND p.source_id=m.source_id AND p.capability='steam.news'

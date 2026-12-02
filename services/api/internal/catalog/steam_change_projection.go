@@ -101,10 +101,10 @@ func steamChangeInputs(ctx context.Context, q *dbgen.Queries, binding uuid.UUID,
 			}
 			continue
 		}
-		type scope struct{ market, locale, egress string }
+		type scope struct{ market, locale, route string }
 		prior := make(map[scope]SteamPriceFact)
 		for _, p := range price {
-			key := scope{p.StoreCountry, p.Locale, p.EgressRegion}
+			key := scope{p.StoreCountry, p.Locale, p.RouteKey}
 			b := priceFact(p)
 			if p.UtcDay.Time.Before(day.Time) {
 				prior[key] = b
@@ -123,7 +123,7 @@ func steamChangeInputs(ctx context.Context, q *dbgen.Queries, binding uuid.UUID,
 				return nil, err
 			}
 			appendEvents(dbgen.PutSteamChangeParams{BindingID: binding, Day: day, Detector: d.key, Version: 1, Market: key.market, Locale: key.locale,
-				Egress: key.egress, BeforeValue: before, AfterValue: after, ObservationID: p.ObservationID, ObservedAt: p.ObservedAt}, d.priceCodes(a, b))
+				Egress: p.EgressRegion, BeforeValue: before, AfterValue: after, ObservationID: p.ObservationID, ObservedAt: p.ObservedAt}, d.priceCodes(a, b))
 		}
 	}
 	return events, nil

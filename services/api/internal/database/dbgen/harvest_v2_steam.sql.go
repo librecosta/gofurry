@@ -45,6 +45,48 @@ func (q *Queries) EnsureV2SteamSource(ctx context.Context, sourceKey string) err
 	return err
 }
 
+const matchesLastV2SteamMedia = `-- name: MatchesLastV2SteamMedia :one
+SELECT coalesce((
+ SELECT (m.content_hash=$1::text AND m.egress_region<>$2::text)
+ FROM game_source_media m
+ WHERE m.game_source_id=$3 AND m.binding_id=$4
+  AND m.namespace='harvest-v2' AND m.capability=$5
+  AND m.output_schema=$6 AND m.locale=$7
+  AND m.store_country=$8 AND m.ruleset=$9
+  AND m.state='present'
+ ORDER BY m.confirmed_at DESC,m.id DESC LIMIT 1
+),false)::boolean
+`
+
+type MatchesLastV2SteamMediaParams struct {
+	ContentHash  string    `json:"content_hash"`
+	Egress       string    `json:"egress"`
+	GameSourceID uuid.UUID `json:"game_source_id"`
+	BindingID    uuid.UUID `json:"binding_id"`
+	Capability   string    `json:"capability"`
+	OutputSchema int32     `json:"output_schema"`
+	Locale       string    `json:"locale"`
+	StoreCountry string    `json:"store_country"`
+	Ruleset      string    `json:"ruleset"`
+}
+
+func (q *Queries) MatchesLastV2SteamMedia(ctx context.Context, arg MatchesLastV2SteamMediaParams) (bool, error) {
+	row := q.db.QueryRow(ctx, matchesLastV2SteamMedia,
+		arg.ContentHash,
+		arg.Egress,
+		arg.GameSourceID,
+		arg.BindingID,
+		arg.Capability,
+		arg.OutputSchema,
+		arg.Locale,
+		arg.StoreCountry,
+		arg.Ruleset,
+	)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const putV2SteamMedia = `-- name: PutV2SteamMedia :one
 INSERT INTO game_source_media AS old (game_source_id,collection_source_id,binding_id,namespace,capability,output_schema,
  locale,store_country,egress_region,requested_egress_region,scope_key,position,event_at,state,observation_id,content_hash,
@@ -186,9 +228,13 @@ func (q *Queries) PutV2SteamMetadata(ctx context.Context, arg PutV2SteamMetadata
 
 const putV2SteamPlayerHour = `-- name: PutV2SteamPlayerHour :exec
 INSERT INTO game_player_daily AS old (game_source_id,egress_region,utc_day,samples)
-VALUES ($1,$2,($3::timestamptz AT TIME ZONE 'UTC')::date,
+SELECT $1,$2,($3::timestamptz AT TIME ZONE 'UTC')::date,
  jsonb_build_object((extract(hour FROM $3::timestamptz AT TIME ZONE 'UTC')::int*2)::text,
- jsonb_build_array($4::bigint,$3::timestamptz,$5::uuid,$6::uuid)))
+ jsonb_build_array($4::bigint,$3::timestamptz,$5::uuid,$6::uuid))
+WHERE NOT EXISTS (SELECT 1 FROM game_player_daily d
+ WHERE d.game_source_id=$1
+  AND d.utc_day=($3::timestamptz AT TIME ZONE 'UTC')::date
+  AND d.samples->(extract(hour FROM $3::timestamptz AT TIME ZONE 'UTC')::int*2)::text->>3=$6::uuid::text)
 ON CONFLICT (game_source_id,egress_region,utc_day) DO UPDATE SET samples=old.samples||excluded.samples
 WHERE NOT EXISTS (SELECT FROM jsonb_each(excluded.samples) point
  WHERE (old.samples->point.key->>1)::timestamptz >= (point.value->>1)::timestamptz)

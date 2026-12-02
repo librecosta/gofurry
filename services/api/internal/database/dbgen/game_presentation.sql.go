@@ -43,12 +43,18 @@ SELECT g.public_id,g.slug,g.intake_display_source AS preferred_source,game_publi
     'details',CASE WHEN m.section='details' THEN m.payload-'localized' END,
     'media',CASE WHEN m.section='media' THEN m.payload END)
     ORDER BY m.locale,m.store_country,m.section),'[]')
-   FROM game_source_metadata m
+   FROM (
+    SELECT DISTINCT ON (m.locale,m.store_country,m.section) m.game_source_id, m.locale, m.store_country, m.egress_region, m.section, m.binding_id, m.scope_key, m.epoch, m.position, m.event_at, m.state, m.output_schema, m.ruleset, m.observation_id, m.content_hash, m.observed_at, m.confirmed_at, m.payload
+    FROM game_source_metadata m
+    WHERE m.game_source_id=s.id AND (m.epoch IS NULL OR m.egress_region=$1::text) AND m.payload IS NOT NULL
+    ORDER BY m.locale,m.store_country,m.section,
+      (m.epoch IS NULL) DESC, coalesce(m.confirmed_at,m.event_at) DESC,m.egress_region
+   ) m
    LEFT JOIN game_channel_steam d ON d.game_source_id=m.game_source_id AND d.locale=m.locale AND d.store_country=m.store_country AND d.egress_region=m.egress_region AND d.section=m.section
    LEFT JOIN collection_bindings b ON b.id=m.binding_id AND b.game_source_id=s.id AND b.game_id=g.id
    LEFT JOIN collection_sources src ON src.id=b.source_id
    LEFT JOIN collection_consumer cn ON cn.namespace=src.namespace
-   WHERE m.game_source_id=s.id AND m.egress_region=$1::text AND m.payload IS NOT NULL),
+   WHERE m.game_source_id=s.id),
   'prices',(SELECT coalesce(jsonb_agg(to_jsonb(p) ORDER BY p.locale,p.store_country),'[]') FROM (
    (SELECT DISTINCT ON (c.scope->>'locale',c.scope->>'region') c.scope->>'locale' AS locale,c.scope->>'region' AS store_country,
     c.scope->>'egress_region' AS egress_region,c.scope_key,c.ruleset,c.output_schema,c.observation_id,c.content_hash,c.observed_at,c.confirmed_at,
@@ -65,7 +71,7 @@ SELECT g.public_id,g.slug,g.intake_display_source AS preferred_source,game_publi
     AND c.data->>'tier'='observed_storefront' AND c.data->>'source_url'='https://store.steampowered.com/api/appdetails'
     AND c.confirmed_at BETWEEN greatest(b.effective_from,statement_timestamp()-interval '48 hours') AND statement_timestamp()
     AND NOT EXISTS (SELECT 1 FROM harvest_v2_steam_prices r
-     WHERE r.source_key=s.external_key AND r.egress_region=$1::text
+     WHERE r.source_key=s.external_key
       AND r.locale=c.scope->>'locale' AND r.store_country=c.scope->>'region'
       AND r.observed_at BETWEEN statement_timestamp()-interval '48 hours' AND statement_timestamp()
       AND (r.data->>'state'='free' OR r.data#>>'{amounts,currency}'=
@@ -79,7 +85,7 @@ SELECT g.public_id,g.slug,g.intake_display_source AS preferred_source,game_publi
    SELECT r.locale,r.store_country,r.egress_region,encode(sha256(convert_to(r.condition_key,'UTF8')),'hex'),
     'gofurry-steam-rich-3',3,r.id,r.content_hash,r.observed_at,r.observed_at,r.data->>'state',r.data->'amounts'
    FROM harvest_v2_steam_prices r
-   WHERE s.active AND s.platform_code='steam' AND r.source_key=s.external_key AND r.egress_region=$1::text
+   WHERE s.active AND s.platform_code='steam' AND r.source_key=s.external_key
     AND r.locale IN ('en','zh-cn') AND r.store_country IN ('cn','us','hk')
     AND r.observed_at BETWEEN statement_timestamp()-interval '48 hours' AND statement_timestamp()
     AND (r.data->>'state'='free' OR r.data#>>'{amounts,currency}'=
@@ -93,7 +99,7 @@ SELECT g.public_id,g.slug,g.intake_display_source AS preferred_source,game_publi
    WHERE NOT $2::boolean AND s.platform_code='steam' AND src.provider='steam' AND src.external_key=s.external_key
     AND (EXISTS (SELECT 1 FROM collection_bindings b WHERE b.game_source_id=s.id AND b.game_id=g.id AND b.source_id=src.id
      AND e.observed_at>=b.effective_from AND (b.effective_until IS NULL OR e.observed_at<b.effective_until)
-     AND e.scope_key=encode(sha256(convert_to('harvest-v2/steam.news/'||$1::text,'UTF8')),'hex'))
+     AND src.namespace='harvest-v2')
     OR EXISTS (SELECT 1 FROM collection_bindings b
      JOIN collection_plan_bindings m ON m.binding_id=b.id AND m.source_id=b.source_id
      JOIN collection_plans p ON p.id=m.plan_id AND p.source_id=m.source_id AND p.capability='steam.news'
@@ -128,7 +134,7 @@ SELECT g.public_id,g.slug,g.intake_display_source AS preferred_source,game_publi
     'gofurry-evidence-1',1,r.content_hash,r.observed_at,lower(r.egress_region)
    FROM harvest_v2_result_current r
    WHERE s.active AND s.platform_code='steam' AND r.provider='steam' AND r.source_key=s.external_key AND r.section='players'
-    AND lower(r.egress_region)=$1::text AND r.data->>'app_id'=s.external_key AND r.data->>'tier'='official_api'
+    AND r.data->>'app_id'=s.external_key AND r.data->>'tier'='official_api'
     AND r.observed_at BETWEEN statement_timestamp()-interval '2 hours' AND statement_timestamp()
    ORDER BY observed_at DESC,observation_id LIMIT 1
   ) p))

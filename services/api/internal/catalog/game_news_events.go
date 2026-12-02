@@ -119,6 +119,7 @@ func (s *Service) ManagementSteamEvent(ctx context.Context, game string, id uuid
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	row, err := dbgen.New(s.pool).SteamEventOperationsDetail(ctx, dbgen.SteamEventOperationsDetailParams{PublicID: game, ID: id})
+	row.EgressRegion = row.ObservedEgress
 	return SteamEventOpsDetail{SteamEventOperationsDetailRow: row, Metrics: row.Metrics, Metadata: row.Metadata, Previous: row.Previous}, classify(err)
 }
 

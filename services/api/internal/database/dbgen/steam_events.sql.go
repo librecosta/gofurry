@@ -221,8 +221,33 @@ func (q *Queries) PublicSteamEventDetail(ctx context.Context, arg PublicSteamEve
 	return i, err
 }
 
+const setV2SteamEventEgress = `-- name: SetV2SteamEventEgress :exec
+UPDATE game_steam_events SET actual_egress_region=$1
+WHERE game_source_id=$2 AND announcement_gid=$3
+ AND language=$4 AND target_id IS NULL AND observation_id=$5
+`
+
+type SetV2SteamEventEgressParams struct {
+	Egress          pgtype.Text `json:"egress"`
+	GameSourceID    uuid.UUID   `json:"game_source_id"`
+	AnnouncementGid string      `json:"announcement_gid"`
+	Language        int32       `json:"language"`
+	ObservationID   uuid.UUID   `json:"observation_id"`
+}
+
+func (q *Queries) SetV2SteamEventEgress(ctx context.Context, arg SetV2SteamEventEgressParams) error {
+	_, err := q.db.Exec(ctx, setV2SteamEventEgress,
+		arg.Egress,
+		arg.GameSourceID,
+		arg.AnnouncementGid,
+		arg.Language,
+		arg.ObservationID,
+	)
+	return err
+}
+
 const steamEventOperationsDetail = `-- name: SteamEventOperationsDetail :one
-SELECT e.id, e.game_source_id, e.collection_source_id, e.binding_id, e.target_id, e.namespace, e.scope_key, e.requested_locale, e.egress_region, e.observation_id, e.content_hash, e.observed_at, e.confirmed_at, e.event_gid, e.announcement_gid, e.language, e.headline, e.published_at, e.updated_at, e.eligible, e.hidden, e.revision, e.body_hash, e.metadata, e.metrics, e.interaction_observed_at,gs.external_key AS app_id,v.html,v.raw_body,v.plain_text,v.summary,
+SELECT e.id, e.game_source_id, e.collection_source_id, e.binding_id, e.target_id, e.namespace, e.scope_key, e.requested_locale, e.egress_region, e.observation_id, e.content_hash, e.observed_at, e.confirmed_at, e.event_gid, e.announcement_gid, e.language, e.headline, e.published_at, e.updated_at, e.eligible, e.hidden, e.revision, e.body_hash, e.metadata, e.metrics, e.interaction_observed_at, e.actual_egress_region,coalesce(e.actual_egress_region,e.egress_region)::text AS observed_egress,gs.external_key AS app_id,v.html,v.raw_body,v.plain_text,v.summary,
  (SELECT jsonb_build_object('headline',p.headline,'plain_text',p.plain_text,'observed_at',p.observed_at)
  FROM game_steam_event_versions p WHERE p.event_id=e.id AND p.body_hash<>e.body_hash ORDER BY p.observed_at DESC,p.body_hash DESC LIMIT 1) AS previous
 FROM games g JOIN game_sources gs ON gs.game_id=g.id AND gs.platform_code='steam'
@@ -263,6 +288,8 @@ type SteamEventOperationsDetailRow struct {
 	Metadata              []byte             `json:"metadata"`
 	Metrics               []byte             `json:"metrics"`
 	InteractionObservedAt pgtype.Timestamptz `json:"interaction_observed_at"`
+	ActualEgressRegion    pgtype.Text        `json:"actual_egress_region"`
+	ObservedEgress        string             `json:"observed_egress"`
 	AppID                 string             `json:"app_id"`
 	Html                  string             `json:"html"`
 	RawBody               string             `json:"raw_body"`
@@ -301,6 +328,8 @@ func (q *Queries) SteamEventOperationsDetail(ctx context.Context, arg SteamEvent
 		&i.Metadata,
 		&i.Metrics,
 		&i.InteractionObservedAt,
+		&i.ActualEgressRegion,
+		&i.ObservedEgress,
 		&i.AppID,
 		&i.Html,
 		&i.RawBody,

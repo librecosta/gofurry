@@ -185,13 +185,13 @@ func (q *Queries) CurrentSteamFactBinding(ctx context.Context, publicID string) 
 const currentSteamMarketPrices = `-- name: CurrentSteamMarketPrices :many
 SELECT p.utc_day,p.store_country,p.locale,p.egress_region,p.currency,p.state,p.original,p.final,p.discount,
  p.observation_id,p.observed_at,p.confirmed_at,(
-  SELECT count(*)::int FROM game_price_observations d WHERE d.binding_id=ANY($1::uuid[]) AND d.egress_region=p.egress_region
+  SELECT count(*)::int FROM game_price_observations d WHERE d.binding_id=ANY($1::uuid[]) AND (d.egress_region=p.egress_region OR is_harvest_v2_steam_binding(d.binding_id::text))
    AND d.store_country=p.store_country AND d.utc_day=p.utc_day AND d.locale=p.locale AND d.observed_at<=transaction_timestamp()
  )::int AS samples
 FROM (VALUES ('cn'),('us'),('hk')) AS markets(market)
 CROSS JOIN LATERAL (
  SELECT p.game_source_id, p.binding_id, p.observation_id, p.egress_region, p.store_country, p.currency, p.locale, p.utc_day, p.observed_at, p.state, p.original, p.final, p.discount, p.confirmed_at, p.output_schema FROM game_price_observations p
- WHERE p.binding_id=ANY($1::uuid[]) AND p.egress_region=$2::text
+ WHERE p.binding_id=ANY($1::uuid[]) AND (p.egress_region=$2::text OR is_harvest_v2_steam_binding(p.binding_id::text))
   AND p.store_country=markets.market AND p.observed_at<=transaction_timestamp()
  ORDER BY p.utc_day DESC,(p.locale=$3::text) DESC,p.observed_at DESC,p.observation_id DESC,p.binding_id DESC LIMIT 1
 ) p
@@ -282,7 +282,7 @@ SELECT e.id, e.binding_id, e.day, e.detector, e.version, e.code, e.market, e.loc
 WHERE g.public_id=$1::text
  AND (NOT $2::boolean OR (g.status='published' AND EXISTS (SELECT 1 FROM game_channel_public p WHERE p.id=g.id)))
  AND ($3::text='' OR e.market=$3 OR $2::boolean AND e.detector<>'game_price_transition')
- AND ($4::text='' OR e.egress=$4)
+ AND ($4::text='' OR e.egress=$4 OR is_harvest_v2_steam_binding(b.id::text))
  AND ($5::text='' OR e.code=$5)
  AND e.day BETWEEN $6::date AND $7::date
  AND (e.day,e.id)<($8::date,$9::uuid)
@@ -520,14 +520,14 @@ func (q *Queries) PutSteamFirstObserved(ctx context.Context, arg PutSteamFirstOb
 
 const recentSteamPriceDaily = `-- name: RecentSteamPriceDaily :many
 WITH latest AS (
- SELECT DISTINCT ON (p.store_country,p.egress_region,p.utc_day)
+ SELECT DISTINCT ON (p.store_country,p.utc_day)
  p.utc_day,p.store_country,p.locale,p.egress_region,p.currency,p.state,p.original,p.final,p.discount,p.observation_id,p.observed_at,p.confirmed_at,
- count(*) OVER (PARTITION BY p.store_country,p.egress_region,p.utc_day,p.locale)::integer AS samples
+ count(*) OVER (PARTITION BY p.store_country,p.utc_day,p.locale)::integer AS samples
  FROM game_price_observations p
  WHERE p.binding_id=ANY($2::uuid[]) AND ($3::text='' OR p.store_country=$3)
-  AND p.egress_region=$4::text AND p.observed_at<=transaction_timestamp()
+  AND (p.egress_region=$4::text OR is_harvest_v2_steam_binding(p.binding_id::text)) AND p.observed_at<=transaction_timestamp()
   AND p.utc_day>=$5::date
- ORDER BY p.store_country,p.egress_region,p.utc_day,(p.locale=$6::text) DESC,p.observed_at DESC,p.observation_id DESC,p.binding_id DESC
+ ORDER BY p.store_country,p.utc_day,(p.locale=$6::text) DESC,p.observed_at DESC,p.observation_id DESC,p.binding_id DESC
 )
 SELECT utc_day, store_country, locale, egress_region, currency, state, original, final, discount, observation_id, observed_at, confirmed_at, samples FROM latest ORDER BY utc_day DESC,store_country LIMIT $1::integer
 `
@@ -875,17 +875,23 @@ func (q *Queries) SteamCheckpointStatus(ctx context.Context) ([]SteamCheckpointS
 }
 
 const steamDailyPairs = `-- name: SteamDailyPairs :many
+WITH eligible AS (
+ SELECT d.id, d.binding_id, d.day, d.locale, d.market, d.egress, d.kind, d.value, d.observation_id, d.observed_at, d.confirmed_at, d.normalizer, CASE WHEN is_harvest_v2_steam_binding(d.binding_id::text) THEN '' ELSE d.egress END AS route_key
+ FROM steam_game_daily_facts d
+ WHERE d.binding_id=$2::uuid AND d.day IN ($1::date,$1::date-1)
+   AND d.kind<>'languages' AND d.locale='en' AND d.market='us'
+), daily AS (
+ SELECT DISTINCT ON (day,kind,locale,market,route_key) eligible.id, eligible.binding_id, eligible.day, eligible.locale, eligible.market, eligible.egress, eligible.kind, eligible.value, eligible.observation_id, eligible.observed_at, eligible.confirmed_at, eligible.normalizer, eligible.route_key
+ FROM eligible ORDER BY day,kind,locale,market,route_key,observed_at DESC,observation_id DESC
+)
 SELECT a.kind,a.locale,a.market,a.egress,b.value AS before_value,a.value AS after_value,a.observation_id,a.observed_at
-FROM steam_game_daily_facts a JOIN steam_game_daily_facts b ON a.binding_id=b.binding_id
- AND a.locale=b.locale AND a.market=b.market AND a.egress=b.egress AND a.kind=b.kind AND b.day=a.day-1
-WHERE a.binding_id=$1::uuid AND a.day=$2::date
- AND a.kind<>'languages' AND a.locale='en' AND a.market='us'
-ORDER BY a.kind,a.locale,a.market,a.egress
+FROM daily a JOIN daily b ON (a.kind,a.locale,a.market,a.route_key)=(b.kind,b.locale,b.market,b.route_key) AND b.day=a.day-1
+WHERE a.day=$1::date ORDER BY a.kind,a.locale,a.market,a.egress
 `
 
 type SteamDailyPairsParams struct {
-	BindingID uuid.UUID   `json:"binding_id"`
 	Day       pgtype.Date `json:"day"`
+	BindingID uuid.UUID   `json:"binding_id"`
 }
 
 type SteamDailyPairsRow struct {
@@ -900,7 +906,7 @@ type SteamDailyPairsRow struct {
 }
 
 func (q *Queries) SteamDailyPairs(ctx context.Context, arg SteamDailyPairsParams) ([]SteamDailyPairsRow, error) {
-	rows, err := q.db.Query(ctx, steamDailyPairs, arg.BindingID, arg.Day)
+	rows, err := q.db.Query(ctx, steamDailyPairs, arg.Day, arg.BindingID)
 	if err != nil {
 		return nil, err
 	}
@@ -960,11 +966,11 @@ func (q *Queries) SteamDetectorRegistry(ctx context.Context) ([]SteamChangeRegis
 }
 
 const steamFactsPlayerQuality = `-- name: SteamFactsPlayerQuality :one
-SELECT count(DISTINCT d.utc_day)::int AS days,count(*)::int AS samples,
+SELECT count(DISTINCT d.utc_day)::int AS days,count(DISTINCT date_bin(CASE WHEN is_harvest_v2_steam_binding(b.id::text) THEN '1 hour'::interval ELSE '30 minutes'::interval END,(p.value->>1)::timestamptz,'2000-01-01 UTC'))::int AS samples,
   max((p.value->>1)::timestamptz)::timestamptz AS observed_at
 FROM collection_bindings b JOIN game_player_daily d ON d.game_source_id=b.game_source_id
  CROSS JOIN LATERAL jsonb_each(d.samples) p
-WHERE b.id=ANY($1::uuid[]) AND d.egress_region=$2 AND p.value->>3=b.id::text
+WHERE b.id=ANY($1::uuid[]) AND (d.egress_region=$2 OR is_harvest_v2_steam_binding(b.id::text)) AND p.value->>3=b.id::text
  AND d.utc_day BETWEEN (transaction_timestamp() AT TIME ZONE 'UTC')::date-29 AND (transaction_timestamp() AT TIME ZONE 'UTC')::date
  AND (p.value->>1)::timestamptz<=transaction_timestamp()
 `
@@ -1058,16 +1064,19 @@ func (q *Queries) SteamPendingStatus(ctx context.Context) (SteamPendingStatusRow
 }
 
 const steamPriceDailyPairInputs = `-- name: SteamPriceDailyPairInputs :many
-WITH scope AS (
- SELECT DISTINCT ON (p.utc_day,p.store_country,p.locale,p.egress_region) p.game_source_id, p.binding_id, p.observation_id, p.egress_region, p.store_country, p.currency, p.locale, p.utc_day, p.observed_at, p.state, p.original, p.final, p.discount, p.confirmed_at, p.output_schema,
- count(*) OVER (PARTITION BY p.utc_day,p.store_country,p.locale,p.egress_region)::integer AS samples
+WITH eligible AS (
+ SELECT p.game_source_id, p.binding_id, p.observation_id, p.egress_region, p.store_country, p.currency, p.locale, p.utc_day, p.observed_at, p.state, p.original, p.final, p.discount, p.confirmed_at, p.output_schema, CASE WHEN is_harvest_v2_steam_binding(p.binding_id::text) THEN '' ELSE p.egress_region END AS route_key
  FROM game_price_observations p
  WHERE p.binding_id=$1::uuid AND p.utc_day IN ($2::date,$2::date-1)
   AND p.observed_at<=transaction_timestamp()
- ORDER BY p.utc_day,p.store_country,p.locale,p.egress_region,p.observed_at DESC,p.observation_id DESC
+), scope AS (
+ SELECT DISTINCT ON (utc_day,store_country,locale,route_key) eligible.game_source_id, eligible.binding_id, eligible.observation_id, eligible.egress_region, eligible.store_country, eligible.currency, eligible.locale, eligible.utc_day, eligible.observed_at, eligible.state, eligible.original, eligible.final, eligible.discount, eligible.confirmed_at, eligible.output_schema, eligible.route_key,
+  count(*) OVER (PARTITION BY utc_day,store_country,locale,route_key)::integer AS samples
+ FROM eligible
+ ORDER BY utc_day,store_country,locale,route_key,observed_at DESC,observation_id DESC
 )
-SELECT utc_day,store_country,locale,egress_region,currency,state,original,final,discount,samples,observation_id,observed_at,confirmed_at
-FROM scope ORDER BY utc_day,store_country,locale,egress_region
+SELECT utc_day,store_country,locale,egress_region,route_key::text,currency,state,original,final,discount,samples,observation_id,observed_at,confirmed_at
+FROM scope ORDER BY utc_day,store_country,locale,route_key
 `
 
 type SteamPriceDailyPairInputsParams struct {
@@ -1080,6 +1089,7 @@ type SteamPriceDailyPairInputsRow struct {
 	StoreCountry  string             `json:"store_country"`
 	Locale        string             `json:"locale"`
 	EgressRegion  string             `json:"egress_region"`
+	RouteKey      string             `json:"route_key"`
 	Currency      string             `json:"currency"`
 	State         string             `json:"state"`
 	Original      pgtype.Int8        `json:"original"`
@@ -1105,6 +1115,7 @@ func (q *Queries) SteamPriceDailyPairInputs(ctx context.Context, arg SteamPriceD
 			&i.StoreCountry,
 			&i.Locale,
 			&i.EgressRegion,
+			&i.RouteKey,
 			&i.Currency,
 			&i.State,
 			&i.Original,

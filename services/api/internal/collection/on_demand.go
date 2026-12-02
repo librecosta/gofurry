@@ -16,6 +16,7 @@ type OnDemandInput struct {
 	SourceKeys []string `json:"source_keys"`
 	Kinds      []string `json:"kinds,omitempty"`
 	Refresh    bool     `json:"refresh,omitempty"`
+	WebContent bool     `json:"web_content,omitempty"`
 }
 
 type OnDemandStatus struct {
@@ -28,15 +29,21 @@ type OnDemandStatus struct {
 }
 
 type OnDemandWork struct {
-	RunID     string            `json:"run_id"`
-	Kind      string            `json:"kind"`
-	SourceKey string            `json:"source_key"`
-	Scope     map[string]string `json:"scope"`
-	State     string            `json:"state"`
-	Reason    string            `json:"reason,omitempty"`
-	Reused    bool              `json:"reused"`
-	StartedAt *time.Time        `json:"started_at,omitempty"`
-	EndedAt   *time.Time        `json:"finished_at,omitempty"`
+	RunID        string            `json:"run_id"`
+	Kind         string            `json:"kind"`
+	SourceKey    string            `json:"source_key"`
+	Scope        map[string]string `json:"scope"`
+	State        string            `json:"state"`
+	Reason       string            `json:"reason,omitempty"`
+	Reused       bool              `json:"reused"`
+	Worker       string            `json:"worker,omitempty"`
+	EgressGroup  string            `json:"egress_group,omitempty"`
+	ActualRegion string            `json:"actual_region,omitempty"`
+	ActualSet    string            `json:"actual_set,omitempty"`
+	FailureStage string            `json:"failure_stage,omitempty"`
+	Redispatched bool              `json:"redispatched,omitempty"`
+	StartedAt    *time.Time        `json:"started_at,omitempty"`
+	EndedAt      *time.Time        `json:"finished_at,omitempty"`
 }
 
 func (s OnDemandStatus) Done() bool {

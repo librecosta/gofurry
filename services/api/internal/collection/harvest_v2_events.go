@@ -56,7 +56,8 @@ func projectV2SteamEvent(ctx context.Context, q *dbgen.Queries, id uuid.UUID, re
 	observed := timestamp(result.ObservedAt)
 	for _, b := range bindings {
 		placement := article
-		egress := strings.ToLower(result.EgressRegion)
+		actualEgress := strings.ToLower(result.EgressRegion)
+		egress := actualEgress
 		identity, err := q.FindV2SteamEventIdentity(ctx, dbgen.FindV2SteamEventIdentityParams{
 			GameSourceID: b.GameSourceID, AnnouncementGid: condition.AnnouncementGID, Language: language,
 		})
@@ -72,6 +73,12 @@ func projectV2SteamEvent(ctx context.Context, q *dbgen.Queries, id uuid.UUID, re
 			BindingID: b.BindingID, Namespace: "harvest-v2", ScopeKey: v2ScopeHash(result.ConditionKey), EgressRegion: egress,
 			ObservationID: &id, ContentHash: result.ContentHash, ObservedAt: observed, ConfirmedAt: observed}
 		if err := writeSteamEvent(ctx, q, row, pgtype.Text{}, steamEventPage{}, placement); err != nil {
+			return err
+		}
+		if err := q.SetV2SteamEventEgress(ctx, dbgen.SetV2SteamEventEgressParams{
+			GameSourceID: b.GameSourceID, AnnouncementGid: condition.AnnouncementGID, Language: language, ObservationID: id,
+			Egress: pgtype.Text{String: actualEgress, Valid: true},
+		}); err != nil {
 			return err
 		}
 	}

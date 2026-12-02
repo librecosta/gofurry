@@ -95,7 +95,7 @@ SELECT p.id,p.published_at,
 FROM page p ORDER BY p.sort_at DESC,p.id DESC;
 
 -- name: SteamEventOperationsDetail :one
-SELECT e.*,gs.external_key AS app_id,v.html,v.raw_body,v.plain_text,v.summary,
+SELECT e.*,coalesce(e.actual_egress_region,e.egress_region)::text AS observed_egress,gs.external_key AS app_id,v.html,v.raw_body,v.plain_text,v.summary,
  (SELECT jsonb_build_object('headline',p.headline,'plain_text',p.plain_text,'observed_at',p.observed_at)
  FROM game_steam_event_versions p WHERE p.event_id=e.id AND p.body_hash<>e.body_hash ORDER BY p.observed_at DESC,p.body_hash DESC LIMIT 1) AS previous
 FROM games g JOIN game_sources gs ON gs.game_id=g.id AND gs.platform_code='steam'
@@ -117,3 +117,8 @@ FROM game_channel_public g JOIN game_sources gs ON gs.game_id=g.id AND gs.platfo
 JOIN game_steam_events e ON e.game_source_id=gs.id
 JOIN game_steam_event_versions v ON v.event_id=e.id AND v.body_hash=e.body_hash
 WHERE g.public_id=$1 AND e.id=$2 AND e.egress_region=$3 AND NOT e.hidden AND e.eligible AND e.published_at<=transaction_timestamp();
+
+-- name: SetV2SteamEventEgress :exec
+UPDATE game_steam_events SET actual_egress_region=sqlc.arg(egress)
+WHERE game_source_id=sqlc.arg(game_source_id) AND announcement_gid=sqlc.arg(announcement_gid)
+ AND language=sqlc.arg(language) AND target_id IS NULL AND observation_id=sqlc.arg(observation_id);

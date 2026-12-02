@@ -77,6 +77,7 @@ func (s *V2Consumer) submitFirstCollection(ctx context.Context, q *dbgen.Queries
 		input.SourceKeys, err = q.HarvestFirstSteamSources(ctx, intent.PublicID)
 		input.Kinds = []string{"steam.details", "steam.assets", "steam.events", "steam.players"}
 	case "web":
+		input.WebContent = true
 		var addresses []string
 		addresses, err = q.HarvestFirstWebSources(ctx, intent.PublicID)
 		input.Kinds = []string{"web.http", "web.dns", "web.robots", "web.sitemap", "web.rdap", "web.assets"}

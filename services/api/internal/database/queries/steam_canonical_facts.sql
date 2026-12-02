@@ -75,24 +75,33 @@ ON CONFLICT (binding_id,day) DO UPDATE SET day=excluded.day;
 DELETE FROM steam_change_days WHERE binding_id=$1 AND day=$2;
 
 -- name: SteamDailyPairs :many
+WITH eligible AS (
+ SELECT d.*, CASE WHEN is_harvest_v2_steam_binding(d.binding_id::text) THEN '' ELSE d.egress END AS route_key
+ FROM steam_game_daily_facts d
+ WHERE d.binding_id=sqlc.arg(binding_id)::uuid AND d.day IN (sqlc.arg(day)::date,sqlc.arg(day)::date-1)
+   AND d.kind<>'languages' AND d.locale='en' AND d.market='us'
+), daily AS (
+ SELECT DISTINCT ON (day,kind,locale,market,route_key) eligible.*
+ FROM eligible ORDER BY day,kind,locale,market,route_key,observed_at DESC,observation_id DESC
+)
 SELECT a.kind,a.locale,a.market,a.egress,b.value AS before_value,a.value AS after_value,a.observation_id,a.observed_at
-FROM steam_game_daily_facts a JOIN steam_game_daily_facts b ON a.binding_id=b.binding_id
- AND a.locale=b.locale AND a.market=b.market AND a.egress=b.egress AND a.kind=b.kind AND b.day=a.day-1
-WHERE a.binding_id=sqlc.arg(binding_id)::uuid AND a.day=sqlc.arg(day)::date
- AND a.kind<>'languages' AND a.locale='en' AND a.market='us'
-ORDER BY a.kind,a.locale,a.market,a.egress;
+FROM daily a JOIN daily b ON (a.kind,a.locale,a.market,a.route_key)=(b.kind,b.locale,b.market,b.route_key) AND b.day=a.day-1
+WHERE a.day=sqlc.arg(day)::date ORDER BY a.kind,a.locale,a.market,a.egress;
 
 -- name: SteamPriceDailyPairInputs :many
-WITH scope AS (
- SELECT DISTINCT ON (p.utc_day,p.store_country,p.locale,p.egress_region) p.*,
- count(*) OVER (PARTITION BY p.utc_day,p.store_country,p.locale,p.egress_region)::integer AS samples
+WITH eligible AS (
+ SELECT p.*, CASE WHEN is_harvest_v2_steam_binding(p.binding_id::text) THEN '' ELSE p.egress_region END AS route_key
  FROM game_price_observations p
  WHERE p.binding_id=sqlc.arg(binding_id)::uuid AND p.utc_day IN (sqlc.arg(day)::date,sqlc.arg(day)::date-1)
   AND p.observed_at<=transaction_timestamp()
- ORDER BY p.utc_day,p.store_country,p.locale,p.egress_region,p.observed_at DESC,p.observation_id DESC
+), scope AS (
+ SELECT DISTINCT ON (utc_day,store_country,locale,route_key) eligible.*,
+  count(*) OVER (PARTITION BY utc_day,store_country,locale,route_key)::integer AS samples
+ FROM eligible
+ ORDER BY utc_day,store_country,locale,route_key,observed_at DESC,observation_id DESC
 )
-SELECT utc_day,store_country,locale,egress_region,currency,state,original,final,discount,samples,observation_id,observed_at,confirmed_at
-FROM scope ORDER BY utc_day,store_country,locale,egress_region;
+SELECT utc_day,store_country,locale,egress_region,route_key::text,currency,state,original,final,discount,samples,observation_id,observed_at,confirmed_at
+FROM scope ORDER BY utc_day,store_country,locale,route_key;
 
 -- name: PutSteamChange :one
 INSERT INTO steam_game_changes AS old(binding_id,day,detector,version,code,market,locale,egress,before_value,after_value,observation_id,observed_at)
@@ -176,27 +185,27 @@ CROSS JOIN LATERAL (
 
 -- name: RecentSteamPriceDaily :many
 WITH latest AS (
- SELECT DISTINCT ON (p.store_country,p.egress_region,p.utc_day)
+ SELECT DISTINCT ON (p.store_country,p.utc_day)
  p.utc_day,p.store_country,p.locale,p.egress_region,p.currency,p.state,p.original,p.final,p.discount,p.observation_id,p.observed_at,p.confirmed_at,
- count(*) OVER (PARTITION BY p.store_country,p.egress_region,p.utc_day,p.locale)::integer AS samples
+ count(*) OVER (PARTITION BY p.store_country,p.utc_day,p.locale)::integer AS samples
  FROM game_price_observations p
  WHERE p.binding_id=ANY(sqlc.arg(binding_ids)::uuid[]) AND (sqlc.arg(market)::text='' OR p.store_country=sqlc.arg(market))
-  AND p.egress_region=sqlc.arg(egress)::text AND p.observed_at<=transaction_timestamp()
+  AND (p.egress_region=sqlc.arg(egress)::text OR is_harvest_v2_steam_binding(p.binding_id::text)) AND p.observed_at<=transaction_timestamp()
   AND p.utc_day>=sqlc.arg(from_day)::date
- ORDER BY p.store_country,p.egress_region,p.utc_day,(p.locale=sqlc.arg(locale)::text) DESC,p.observed_at DESC,p.observation_id DESC,p.binding_id DESC
+ ORDER BY p.store_country,p.utc_day,(p.locale=sqlc.arg(locale)::text) DESC,p.observed_at DESC,p.observation_id DESC,p.binding_id DESC
 )
 SELECT * FROM latest ORDER BY utc_day DESC,store_country LIMIT sqlc.arg(take_rows)::integer;
 
 -- name: CurrentSteamMarketPrices :many
 SELECT p.utc_day,p.store_country,p.locale,p.egress_region,p.currency,p.state,p.original,p.final,p.discount,
  p.observation_id,p.observed_at,p.confirmed_at,(
-  SELECT count(*)::int FROM game_price_observations d WHERE d.binding_id=ANY(sqlc.arg(binding_ids)::uuid[]) AND d.egress_region=p.egress_region
+  SELECT count(*)::int FROM game_price_observations d WHERE d.binding_id=ANY(sqlc.arg(binding_ids)::uuid[]) AND (d.egress_region=p.egress_region OR is_harvest_v2_steam_binding(d.binding_id::text))
    AND d.store_country=p.store_country AND d.utc_day=p.utc_day AND d.locale=p.locale AND d.observed_at<=transaction_timestamp()
  )::int AS samples
 FROM (VALUES ('cn'),('us'),('hk')) AS markets(market)
 CROSS JOIN LATERAL (
  SELECT p.* FROM game_price_observations p
- WHERE p.binding_id=ANY(sqlc.arg(binding_ids)::uuid[]) AND p.egress_region=sqlc.arg(egress)::text
+ WHERE p.binding_id=ANY(sqlc.arg(binding_ids)::uuid[]) AND (p.egress_region=sqlc.arg(egress)::text OR is_harvest_v2_steam_binding(p.binding_id::text))
   AND p.store_country=markets.market AND p.observed_at<=transaction_timestamp()
  ORDER BY p.utc_day DESC,(p.locale=sqlc.arg(locale)::text) DESC,p.observed_at DESC,p.observation_id DESC,p.binding_id DESC LIMIT 1
 ) p
@@ -210,11 +219,11 @@ WHERE binding_id=ANY(sqlc.arg(binding_ids)::uuid[]) AND capability='steam.detail
 GROUP BY binding_id,egress_region;
 
 -- name: SteamFactsPlayerQuality :one
-SELECT count(DISTINCT d.utc_day)::int AS days,count(*)::int AS samples,
+SELECT count(DISTINCT d.utc_day)::int AS days,count(DISTINCT date_bin(CASE WHEN is_harvest_v2_steam_binding(b.id::text) THEN '1 hour'::interval ELSE '30 minutes'::interval END,(p.value->>1)::timestamptz,'2000-01-01 UTC'))::int AS samples,
   max((p.value->>1)::timestamptz)::timestamptz AS observed_at
 FROM collection_bindings b JOIN game_player_daily d ON d.game_source_id=b.game_source_id
  CROSS JOIN LATERAL jsonb_each(d.samples) p
-WHERE b.id=ANY(sqlc.arg(binding_ids)::uuid[]) AND d.egress_region=sqlc.arg(egress_region) AND p.value->>3=b.id::text
+WHERE b.id=ANY(sqlc.arg(binding_ids)::uuid[]) AND (d.egress_region=sqlc.arg(egress_region) OR is_harvest_v2_steam_binding(b.id::text)) AND p.value->>3=b.id::text
  AND d.utc_day BETWEEN (transaction_timestamp() AT TIME ZONE 'UTC')::date-29 AND (transaction_timestamp() AT TIME ZONE 'UTC')::date
  AND (p.value->>1)::timestamptz<=transaction_timestamp();
 
@@ -240,7 +249,7 @@ SELECT e.* FROM steam_game_changes e JOIN collection_bindings b ON b.id=e.bindin
 WHERE g.public_id=sqlc.arg(public_id)::text
  AND (NOT sqlc.arg(published_only)::boolean OR (g.status='published' AND EXISTS (SELECT 1 FROM game_channel_public p WHERE p.id=g.id)))
  AND (sqlc.arg(market)::text='' OR e.market=sqlc.arg(market) OR sqlc.arg(published_only)::boolean AND e.detector<>'game_price_transition')
- AND (sqlc.arg(egress)::text='' OR e.egress=sqlc.arg(egress))
+ AND (sqlc.arg(egress)::text='' OR e.egress=sqlc.arg(egress) OR is_harvest_v2_steam_binding(b.id::text))
  AND (sqlc.arg(code)::text='' OR e.code=sqlc.arg(code))
  AND e.day BETWEEN sqlc.arg(from_day)::date AND sqlc.arg(through_day)::date
  AND (e.day,e.id)<(sqlc.arg(after_day)::date,sqlc.arg(after_id)::uuid)

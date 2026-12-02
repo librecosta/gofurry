@@ -45,6 +45,18 @@ ON CONFLICT (game_source_id,locale,store_country,egress_region,section) DO UPDAT
 WHERE excluded.confirmed_at>coalesce(old.confirmed_at,old.event_at)
  AND NOT (excluded.section='details' AND coalesce(old.payload->>'description','')<>'' AND coalesce(excluded.payload->>'description','')='');
 
+-- name: MatchesLastV2SteamMedia :one
+SELECT coalesce((
+ SELECT (m.content_hash=sqlc.arg(content_hash)::text AND m.egress_region<>sqlc.arg(egress)::text)
+ FROM game_source_media m
+ WHERE m.game_source_id=sqlc.arg(game_source_id) AND m.binding_id=sqlc.arg(binding_id)
+  AND m.namespace='harvest-v2' AND m.capability=sqlc.arg(capability)
+  AND m.output_schema=sqlc.arg(output_schema) AND m.locale=sqlc.arg(locale)
+  AND m.store_country=sqlc.arg(store_country) AND m.ruleset=sqlc.arg(ruleset)
+  AND m.state='present'
+ ORDER BY m.confirmed_at DESC,m.id DESC LIMIT 1
+),false)::boolean;
+
 -- name: PutV2SteamMedia :one
 INSERT INTO game_source_media AS old (game_source_id,collection_source_id,binding_id,namespace,capability,output_schema,
  locale,store_country,egress_region,requested_egress_region,scope_key,position,event_at,state,observation_id,content_hash,
@@ -62,9 +74,13 @@ RETURNING old.*;
 
 -- name: PutV2SteamPlayerHour :exec
 INSERT INTO game_player_daily AS old (game_source_id,egress_region,utc_day,samples)
-VALUES (sqlc.arg(game_source_id),sqlc.arg(egress),(sqlc.arg(observed_at)::timestamptz AT TIME ZONE 'UTC')::date,
+SELECT sqlc.arg(game_source_id),sqlc.arg(egress),(sqlc.arg(observed_at)::timestamptz AT TIME ZONE 'UTC')::date,
  jsonb_build_object((extract(hour FROM sqlc.arg(observed_at)::timestamptz AT TIME ZONE 'UTC')::int*2)::text,
- jsonb_build_array(sqlc.arg(players)::bigint,sqlc.arg(observed_at)::timestamptz,sqlc.arg(observation_id)::uuid,sqlc.arg(binding_id)::uuid)))
+ jsonb_build_array(sqlc.arg(players)::bigint,sqlc.arg(observed_at)::timestamptz,sqlc.arg(observation_id)::uuid,sqlc.arg(binding_id)::uuid))
+WHERE NOT EXISTS (SELECT 1 FROM game_player_daily d
+ WHERE d.game_source_id=sqlc.arg(game_source_id)
+  AND d.utc_day=(sqlc.arg(observed_at)::timestamptz AT TIME ZONE 'UTC')::date
+  AND d.samples->(extract(hour FROM sqlc.arg(observed_at)::timestamptz AT TIME ZONE 'UTC')::int*2)::text->>3=sqlc.arg(binding_id)::uuid::text)
 ON CONFLICT (game_source_id,egress_region,utc_day) DO UPDATE SET samples=old.samples||excluded.samples
 WHERE NOT EXISTS (SELECT FROM jsonb_each(excluded.samples) point
  WHERE (old.samples->point.key->>1)::timestamptz >= (point.value->>1)::timestamptz);

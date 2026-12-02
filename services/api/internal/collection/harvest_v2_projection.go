@@ -198,6 +198,18 @@ func projectV2Result(ctx context.Context, q *dbgen.Queries, provider string, id 
 		if !current || e.Section == "details" {
 			continue
 		}
+		if o.State == "present" {
+			sameContent, err := q.MatchesLastV2SteamMedia(ctx, dbgen.MatchesLastV2SteamMediaParams{
+				GameSourceID: b.GameSourceID, BindingID: b.BindingID, Capability: o.Capability, OutputSchema: o.Schema,
+				Locale: locale, StoreCountry: market, Egress: egress, ContentHash: e.ContentHash, Ruleset: ruleset,
+			})
+			if err != nil {
+				return err
+			}
+			if sameContent {
+				continue
+			}
+		}
 		row, err := q.PutV2SteamMedia(ctx, dbgen.PutV2SteamMediaParams{GameSourceID: b.GameSourceID, BindingID: b.BindingID,
 			CollectionSourceID: b.CollectionSourceID, Capability: o.Capability, OutputSchema: o.Schema, Locale: locale,
 			StoreCountry: market, Egress: egress, ScopeKey: scopeKey, Position: e.Position, ObservedAt: timestamp(o.ObservedAt), ConfirmedAt: observed,
