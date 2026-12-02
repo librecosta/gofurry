@@ -11,6 +11,7 @@ import (
 	"uuid"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/librecosta/gofurry/services/api/internal/catalog"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
 )
@@ -141,4 +142,32 @@ func putV2SiteFacts(ctx context.Context, q *dbgen.Queries, address dbgen.SiteWeb
 	return q.PutSiteWebV2Current(ctx, dbgen.PutSiteWebV2CurrentParams{SiteID: address.SiteID, AddressID: address.ID,
 		SourceKey: entry.SourceKey, Section: entry.Section, ConditionKey: entry.ConditionKey, Position: entry.Position,
 		ObservationID: id, ObservedAt: timestamp(entry.ObservedAt), Ruleset: facts.Ruleset, Facts: facts.Data})
+}
+
+// AttachCurrentWeb projects the regional cache for newly saved addresses. The
+// existing member version can remain stable when a second site shares an Origin.
+func AttachCurrentWeb(ctx context.Context, pool *pgxpool.Pool, origins []string) error {
+	hosts := make([]string, 0, len(origins))
+	for _, origin := range origins {
+		u, err := url.Parse(origin)
+		if err != nil {
+			return err
+		}
+		hosts = append(hosts, u.Hostname())
+	}
+	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		q := dbgen.New(tx)
+		rows, err := q.ListHarvestV2WebCache(ctx, dbgen.ListHarvestV2WebCacheParams{Origins: origins, Hosts: hosts})
+		if err != nil {
+			return err
+		}
+		for _, row := range rows {
+			e := v2Result{SourceKey: row.SourceKey, Section: row.Section, ConditionKey: row.ConditionKey, ContentHash: row.ContentHash,
+				ObservedAt: row.ObservedAt.Time, ReceivedAt: row.ReceivedAt.Time, EgressRegion: row.EgressRegion, Position: row.Position, Operation: "current", Data: row.Data}
+			if err := projectV2Web(ctx, q, row.ID, e, true); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }

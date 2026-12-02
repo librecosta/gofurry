@@ -20,7 +20,6 @@ func (e siteInputError) Unwrap() error { return ErrInvalid }
 
 const (
 	ErrSiteNameRequired      = siteInputError("site needs a name")
-	ErrSiteChineseRequired   = siteInputError("site needs a Chinese name")
 	ErrSiteAddressRequired   = siteInputError("site needs a primary URL")
 	ErrSiteAddressInvalid    = siteInputError("site primary URL is invalid")
 	ErrSiteCategoryRequired  = siteInputError("site needs a primary category")
@@ -80,17 +79,15 @@ func siteIntakeSlug(u *url.URL) string {
 	return slug
 }
 
-func checkSiteIntakeAddress(ctx context.Context, q *dbgen.Queries, u *url.URL) error {
-	// Root URLs with and without a slash identify the same page. Keep paths,
-	// queries and explicit ports so separate sites on one domain can coexist.
+func siteIntakeCandidates(u *url.URL) (string, []string) {
+	value := *u
+	u = &value
+	// Account for the equivalent root forms and preserve business paths and queries.
 	root := u.Path == "" || u.Path == "/"
 	if root {
 		u.Path = ""
 	}
 	key := strings.TrimPrefix(u.String(), u.Scheme+":")
-	if err := q.LockSiteIntakeAddress(ctx, key); err != nil {
-		return err
-	}
 	var candidates []string
 	for _, scheme := range []string{"http", "https"} {
 		candidate := *u
@@ -100,6 +97,14 @@ func checkSiteIntakeAddress(ctx context.Context, q *dbgen.Queries, u *url.URL) e
 			candidate.Path = "/"
 			candidates = append(candidates, candidate.String())
 		}
+	}
+	return key, candidates
+}
+
+func checkSiteIntakeAddress(ctx context.Context, q *dbgen.Queries, u *url.URL) error {
+	key, candidates := siteIntakeCandidates(u)
+	if err := q.LockSiteIntakeAddress(ctx, key); err != nil {
+		return err
 	}
 	id, err := q.FindSiteByActiveAddress(ctx, candidates)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -111,6 +116,19 @@ func checkSiteIntakeAddress(ctx context.Context, q *dbgen.Queries, u *url.URL) e
 	return SiteAddressConflict{PublicID: id}
 }
 
+// ExistingManagementSiteAddress checks the same address identity as a new Draft.
+func (s *Service) ExistingManagementSiteAddress(ctx context.Context, raw string) (string, error) {
+	_, address, err := normalizeSiteIntakeAddress([]Address{{Kind: "primary", URL: raw}})
+	if err != nil {
+		return "", err
+	}
+	_, candidates := siteIntakeCandidates(address)
+	id, err := dbgen.New(s.pool).FindSiteByActiveAddress(ctx, candidates)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	return id, err
+}
 func (s *Service) CreateSite(ctx context.Context, in SiteInput) (dbgen.Site, error) {
 	var err error
 	in.Editorial, err = normalizeEditorial(in.Editorial, "")

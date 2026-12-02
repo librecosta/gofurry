@@ -16,9 +16,12 @@ import (
 )
 
 type ManagementResult struct {
-	Target   string `json:"target"`
-	Revision int64  `json:"revision"`
-	Affected *int   `json:"affected,omitempty"`
+	Target            string            `json:"target"`
+	Revision          int64             `json:"revision"`
+	Affected          *int              `json:"affected,omitempty"`
+	CollectionRequest string            `json:"collection_request,omitempty"`
+	CollectionError   string            `json:"collection_error,omitempty"`
+	Existing          map[string]string `json:"existing,omitempty"`
 }
 
 // Manage commits one verified operator receipt with all local catalogue changes.
@@ -214,23 +217,6 @@ type SiteManagementEdit struct {
 func (s *Service) SaveManagementSite(ctx context.Context, id string, in SiteManagementEdit, region, actor string) (ManagementResult, error) {
 	return write(ctx, s, func(ctx context.Context, q *dbgen.Queries) (ManagementResult, error) {
 		s := s.InTransaction(q)
-		if id == "" {
-			var chineseName string
-			for _, text := range in.Localizations {
-				if text.Locale == "zh" {
-					chineseName = strings.TrimSpace(text.Name)
-				}
-			}
-			if chineseName == "" {
-				return ManagementResult{}, ErrSiteChineseRequired
-			}
-			in.Localizations = slices.Clone(in.Localizations)
-			for i, text := range in.Localizations {
-				if text.Locale == "en" && strings.TrimSpace(text.Name) == "" && strings.TrimSpace(text.Summary) != "" {
-					in.Localizations[i].Name = chineseName
-				}
-			}
-		}
 		input := SiteInput{Editorial: Editorial{Slug: in.Slug, Localizations: []Localization{}}, Addresses: in.Addresses}
 		for _, locale := range in.Localizations {
 			input.Localizations = append(input.Localizations, locale.Localization)
@@ -238,6 +224,9 @@ func (s *Service) SaveManagementSite(ctx context.Context, id string, in SiteMana
 		var row dbgen.Site
 		var err error
 		if id == "" {
+			if len(in.Localizations) == 0 || !slices.ContainsFunc(in.Localizations, func(v SiteLocalization) bool { return strings.TrimSpace(v.Name) != "" }) {
+				return ManagementResult{}, ErrSiteNameRequired
+			}
 			if in.Revision != 0 {
 				return ManagementResult{}, ErrInvalid
 			}

@@ -129,22 +129,14 @@ func TestNativeHarvestInventoryAndIntake(t *testing.T) {
 	web()
 
 	var game catalog.ManagementResult
-	send("POST", ops+"/games", adminToken, catalog.GameManagementEdit{SteamAppID: draftApp}, &game, 200)
+	send("POST", ops+"/games", adminToken, catalog.GameManagementEdit{SteamAppID: draftApp, Localizations: []catalog.Localization{{Locale: "en", Name: "Editorial draft"}}}, &game, 200)
 	var created catalog.GameManagement
 	send("GET", ops+"/games/"+game.Target, adminToken, nil, &created, 200)
 	if created.Status != "draft" || len(created.Sources) != 1 {
 		t.Fatalf("new game must be a Draft with its Steam source: %+v", created)
 	}
-	batch := map[string][]string{"app_ids": {batchApp, dismissedApp, "000" + batchApp}}
-	send("POST", ops+"/operations/intake/batch", adminToken, batch, nil, 200)
-	steam(draftApp, batchApp, dismissedApp)
-	if err := intake.Dismiss(ctx, "steam", dismissedApp); err != nil {
-		t.Fatal(err)
-	}
-	status, err := intake.Tick(ctx)
-	if err != nil || status.State != "accepted" || status.Key != batchApp || status.GameState != "draft" {
-		t.Fatalf("offline Intake did not create its Draft: %+v, %v", status, err)
-	}
+	send("POST", ops+"/operations/intake/batch", adminToken, map[string][]string{"app_ids": {dismissedApp}}, nil, 404)
+	send("POST", ops+"/games", adminToken, catalog.GameManagementEdit{SteamAppID: batchApp, Localizations: []catalog.Localization{{Locale: "en", Name: "Batch draft"}}}, nil, 200)
 	steam(draftApp, batchApp)
 	var local struct {
 		Items []sourceIngestStatus `json:"items"`
@@ -176,11 +168,7 @@ func TestNativeHarvestInventoryAndIntake(t *testing.T) {
 	if status, err := intake.Tick(ctx); err != nil || status.Key != catalogApp || status.Reason != "awaiting_details" {
 		t.Fatalf("selected catalog intake did not enter periodic collection: %+v, %v", status, err)
 	}
-	send("POST", ops+"/operations/intake", adminToken, intakeInput{AppID: catalogApp, Action: "submit"}, nil, 200)
-	if status, err := intake.Tick(ctx); err != nil || status.Key != catalogApp || status.GameState != "draft" {
-		t.Fatalf("explicit admission did not promote the existing waiting candidate: %+v, %v", status, err)
-	}
-
+	send("POST", ops+"/operations/intake", adminToken, map[string]string{"app_id": catalogApp, "action": "submit"}, nil, 404)
 	origin := "https://" + region + ".example.com/"
 	for _, address := range []string{origin + "atelier?lang=zh", origin + "guide", "http://127.0.0.1/local"} {
 		_, err := directory.CreateSite(ctx, catalog.SiteInput{Editorial: catalog.Editorial{Slug: "fixture-site"},

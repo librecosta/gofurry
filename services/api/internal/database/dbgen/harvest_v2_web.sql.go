@@ -181,8 +181,8 @@ const siteWebV2Addresses = `-- name: SiteWebV2Addresses :many
 SELECT a.id,a.site_id,a.url,a.kind,coalesce(uuid_extract_timestamp(a.id),s.created_at)::timestamptz AS created_at
 FROM site_addresses a JOIN sites s ON s.id=a.site_id
 WHERE a.active AND s.status IN ('draft','published')
- AND ((split_part(split_part(a.url,'://',2),'/',1) = $1::text
-      OR ($2::boolean AND split_part(split_part(split_part(a.url,'://',2),'/',1),':',1) = $1::text)))
+ AND ((substring(a.url from '^[^:]+://([^/?#]+)') = $1::text
+      OR ($2::boolean AND split_part(substring(a.url from '^[^:]+://([^/?#]+)'),':',1) = $1::text)))
 ORDER BY a.id
 `
 

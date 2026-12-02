@@ -5,7 +5,7 @@ The current `/start` retains its layout, search, theme, weather and local quick 
 GoFurry registers regional Steam and Web inventories through its private
 management listener and consumes Harvest V2 results into the same regional
 database used by the public API. See the [operating guide](docs/harvest-v2-go-furry.md)
-and [V2-C integration acceptance](docs/harvest-v2c-integration-acceptance.md).
+[V2-C integration acceptance](docs/harvest-v2c-integration-acceptance.md), and [V2-D on-demand collection acceptance](docs/harvest-v2d-acceptance.md).
 
 ## Setup and development
 
@@ -66,7 +66,7 @@ Published Sites link to their historical Yearbooks once evidence qualifies. Repo
 
 Site discovery is available from the Start Sites menu and at `/sites`, with shareable filters and cursor pagination at `/sites/directory`. Each region lists its own reviewed SFW Sites. Profiles show reviewed addresses, related Sites and any qualifying activity, technology and Yearbooks. Heat v1 and anonymous interactions are independently opt-in, and discovery works with no Redis. See the [D2-A operations guide](docs/v0.1-d2-a-acceptance.md), [D2-B asset guide](docs/v0.1-d2-b-acceptance.md) and [D2-C profile and editorial guide](docs/v0.1-d2-c-acceptance.md).
 
-CN deployments can opt in to the Harvest Consumer, Steam Intake and optional Steam catalog discovery through the private API YAML. Steam AppIDs submitted in Admin or admitted by Discovery create Draft games with durable source and collection records. Open the Draft in Admin, review its publication preview and select the content rating to publish. CN and INTL publish only SFW games. Withdrawal and archive remove public visibility. Restoring an archive returns it to Draft. See the [Harvest setup](docs/v0.1-d1-b1-acceptance.md) and [Game publication acceptance](docs/g-ops-r1-a-acceptance.md).
+Regional deployments can opt in to Harvest result consumption and optional Steam Catalog discovery through private API YAML. Use GoFurry game and site management in Admin for prefill, draft creation, and on-demand refresh. Open the draft, review its publication preview, and select the content rating to publish. CN and INTL publish only SFW games. Withdrawal and archive remove public visibility. Restoring an archive returns it to Draft.
 
 ## Start page
 

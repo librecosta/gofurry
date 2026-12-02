@@ -13,9 +13,9 @@ CN 和 INTL 使用相同的代码和接口，各自连接区域 PostgreSQL。每
 
 接口返回单一完整数组。合法空清单返回 HTTP 200，读取异常或超过成员上限返回非成功状态。站点或游戏归档、来源停用、候选拒绝后，下次完整同步移除相应成员。保留区域数据库中的既有事实、手动选择和历史关联。
 
-## Intake 与消费
+## 录入与消费
 
-- Steam 游戏与站点可先保存为 Draft。区域管理员可以给游戏设置 `steam_app_id`，在 Intake 页面提交，或用 `game-intake submit steam APP_ID [APP_ID...]` 批量提交。有效来源随清单同步进入普通采集周期。
+- 通过 Admin 游戏或网站管理预填、单条或批量创建草稿。保存后来源进入本区域清单。创建并采集通过即时 Run 补齐资料，已有预填内容随目录同步和消费进入业务库。Steam Catalog 发现能力独立保留。
 - 配置 `harvest.url` 和 `harvest.results_token` 后，产品读取 Snapshot 和 Incremental，将区域结果和游标同事务保存。可选设置 `harvest.poll_interval` 和 `harvest.page_size`。
 - `harvest.discovery.enabled` 可启用 Steam Catalog 的区域扫描。它只读取 Harvest 独立 Catalog，只有通过现有区域筛选和入库额度选中的候选才会进入清单。新发现候选由普通计划取得的 Steam Details 判定产品类型，DLC 或试玩版等不会自动成为完整游戏。
 - Harvest 管理界面负责产品接入、全域计划、Run、Worker、出口组和预算。GoFurry 管理器保留业务来源和本地摄取状态。

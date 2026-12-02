@@ -30,7 +30,6 @@ func newCommand() *cobra.Command {
 	_ = cmd.MarkPersistentFlagRequired("config")
 	cmd.AddCommand(backgroundImportCommand(&cfg))
 	cmd.AddCommand(migrateCommand(&cfg))
-	cmd.AddCommand(gameIntakeCommand(&cfg))
 	cmd.AddCommand(gameAssetCommand(&cfg))
 	cmd.AddCommand(gameDiscoveryCommand(&cfg))
 	cmd.AddCommand(gameChannelCommand(&cfg))

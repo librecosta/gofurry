@@ -126,7 +126,7 @@ func (s *Intake) submitSteamBatch(ctx context.Context, keys []string, audit *dbg
 	return statuses, nil
 }
 
-func (s *Intake) claim(ctx context.Context) (dbgen.GameIntakeCandidate, error) {
+func (s *Intake) claim(ctx context.Context, discoveryOnly bool) (dbgen.GameIntakeCandidate, error) {
 	var row dbgen.GameIntakeCandidate
 	err := s.transact(ctx, func(ctx context.Context, q *dbgen.Queries) error {
 		locked, err := q.TryIntakeDispatch(ctx)
@@ -134,7 +134,7 @@ func (s *Intake) claim(ctx context.Context) (dbgen.GameIntakeCandidate, error) {
 			return err
 		}
 		lease := uuid.NewV7()
-		row, err = q.ClaimIntake(ctx, &lease)
+		row, err = q.ClaimIntake(ctx, dbgen.ClaimIntakeParams{LeaseID: &lease, DiscoveryOnly: discoveryOnly})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
@@ -145,9 +145,13 @@ func (s *Intake) claim(ctx context.Context) (dbgen.GameIntakeCandidate, error) {
 
 // Tick processes one candidate using only regional business data.
 func (s *Intake) Tick(ctx context.Context) (CandidateStatus, error) {
+	return s.tick(ctx, false)
+}
+
+func (s *Intake) tick(ctx context.Context, discoveryOnly bool) (CandidateStatus, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	row, err := s.claim(ctx)
+	row, err := s.claim(ctx, discoveryOnly)
 	if err != nil {
 		return CandidateStatus{}, err
 	}
@@ -195,7 +199,7 @@ func (s *Intake) Run(ctx context.Context, report func()) {
 			return
 		case <-timer.C:
 		}
-		if _, err := s.Tick(ctx); err != nil && ctx.Err() == nil {
+		if _, err := s.tick(ctx, true); err != nil && ctx.Err() == nil {
 			report()
 		}
 		timer.Reset(5 * time.Second)

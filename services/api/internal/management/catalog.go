@@ -104,7 +104,15 @@ func (o *Operations) sites(g fiber.Router) {
 		return catalog.ManagementResult{Target: id, Revision: next}, err
 	}))
 
-	g.Post("/sites", editOnly, writeOperation(o, "site.create", save))
+	type createSite struct {
+		catalog.SiteManagementEdit
+		CollectionKinds []string `json:"collection_kinds,omitempty"`
+	}
+	g.Post("/sites", editOnly, writeOperation(o, "site.create", func(ctx context.Context, s *catalog.Service, q *dbgen.Queries, id string, in createSite, d catalog.PublicationDecision) (catalog.ManagementResult, error) {
+		return save(ctx, s, q, id, in.SiteManagementEdit, d)
+	}, func(ctx context.Context, result *catalog.ManagementResult, in createSite) {
+		o.afterCreate(ctx, result, "sites", in.CollectionKinds)
+	}))
 	g.Patch("/sites/:id", editOnly, writeOperation(o, "site.edit", save))
 	for _, action := range []string{"publish", "archive", "restore", "unpublish"} {
 		g.Post("/sites/:id/"+action, editOnly, writeOperation(o, "site."+action, func(ctx context.Context, s *catalog.Service, _ *dbgen.Queries, id string, in publication, d catalog.PublicationDecision) (catalog.ManagementResult, error) {
@@ -261,7 +269,17 @@ func (o *Operations) games(g fiber.Router) {
 		}
 		return s.SaveManagementGame(ctx, id, in)
 	}
-	g.Post("/games", editOnly, writeOperation(o, "game.create", save))
+	type createGame struct {
+		catalog.GameManagementEdit
+		CollectionKinds []string `json:"collection_kinds,omitempty"`
+	}
+	g.Post("/games", editOnly, writeOperation(o, "game.create", func(ctx context.Context, s *catalog.Service, q *dbgen.Queries, id string, in createGame, d catalog.PublicationDecision) (catalog.ManagementResult, error) {
+		return save(ctx, s, q, id, in.GameManagementEdit, d)
+	}, func(ctx context.Context, result *catalog.ManagementResult, in createGame) {
+		if in.SteamAppID != "" {
+			o.afterCreate(ctx, result, "games", in.CollectionKinds)
+		}
+	}))
 	g.Patch("/games/:id", editOnly, writeOperation(o, "game.edit", save))
 	g.Post("/games/:id/publish", editOnly, writeOperation(o, "game.publish", func(ctx context.Context, s *catalog.Service, _ *dbgen.Queries, id string, in catalog.GamePublicationReview, _ catalog.PublicationDecision) (catalog.ManagementResult, error) {
 		return s.PublishManagementGame(ctx, id, in)

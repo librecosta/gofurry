@@ -24,6 +24,7 @@ type Operations struct {
 	Assets     *storage.Store
 	Intake     *collection.Intake
 	Discovery  *collection.Discovery
+	Harvest    *collection.V2Consumer
 	Region     string
 	Egress     string
 	assetSlots chan struct{}
@@ -80,7 +81,7 @@ func failure(err error) error {
 		return fiber.NewError(fiber.StatusConflict, duplicate.Error())
 	case errors.As(err, &steamDuplicate):
 		return fiber.NewError(fiber.StatusConflict, steamDuplicate.Error())
-	case errors.Is(err, catalog.ErrSiteNameRequired), errors.Is(err, catalog.ErrSiteChineseRequired),
+	case errors.Is(err, catalog.ErrSiteNameRequired),
 		errors.Is(err, catalog.ErrSiteAddressRequired), errors.Is(err, catalog.ErrSiteAddressInvalid),
 		errors.Is(err, catalog.ErrSiteCategoryRequired), errors.Is(err, catalog.ErrSiteSecondaryConflict), errors.Is(err, catalog.ErrSiteReviewRequired):
 		return fiber.NewError(fiber.StatusUnprocessableEntity, err.Error())
@@ -97,7 +98,7 @@ func failure(err error) error {
 	}
 }
 
-func writeOperation[T any](o *Operations, action string, fn func(context.Context, *catalog.Service, *dbgen.Queries, string, T, catalog.PublicationDecision) (catalog.ManagementResult, error)) fiber.Handler {
+func writeOperation[T any](o *Operations, action string, fn func(context.Context, *catalog.Service, *dbgen.Queries, string, T, catalog.PublicationDecision) (catalog.ManagementResult, error), after ...func(context.Context, *catalog.ManagementResult, T)) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		var input T
 		limit := 16384
@@ -123,6 +124,9 @@ func writeOperation[T any](o *Operations, action string, fn func(context.Context
 		})
 		if err != nil {
 			return failure(err)
+		}
+		for _, committed := range after {
+			committed(c.Context(), &result, input)
 		}
 		return c.JSON(result)
 	}
@@ -210,6 +214,7 @@ func (o *Operations) register(app *fiber.App) {
 	o.gameAssets(g)
 	o.sourceStatus(g, "sites")
 	o.sourceStatus(g, "games")
+	o.collectionRoutes(g)
 	o.acquisition(g)
 }
 
@@ -228,11 +233,6 @@ func (o *Operations) overview(c fiber.Ctx) error {
 		return failure(err)
 	}
 	return c.JSON(fiber.Map{"region": o.Region, "site_assets": o.Assets != nil, "counts": counts, "recent_intake": recent, "recent_counts": states})
-}
-
-type intakeInput struct {
-	AppID  string `json:"app_id"`
-	Action string `json:"action"`
 }
 
 type pauseInput struct {
@@ -270,53 +270,6 @@ func (o *Operations) acquisition(g fiber.Router) {
 			return failure(err)
 		}
 		return c.JSON(catalog.ManagementResult{Target: "steam_discovery"})
-	})
-	g.Get("/operations/intake", func(c fiber.Ctx) error {
-		values, err := search(c, "state", "app_id")
-		if err != nil {
-			return err
-		}
-		key := values.Get("app_id")
-		if key != "" && !validAppID(key) {
-			return fiber.ErrBadRequest
-		}
-		rows, err := dbgen.New(o.Pool).ManagementIntakeRows(c.Context(), dbgen.ManagementIntakeRowsParams{State: values.Get("state"), AppID: key})
-		if err != nil {
-			return failure(err)
-		}
-		return c.JSON(fiber.Map{"enabled": o.Intake != nil, "items": rows})
-	})
-	g.Post("/operations/intake", editOnly, func(c fiber.Ctx) error {
-		if o.Intake == nil {
-			return fiber.ErrServiceUnavailable
-		}
-		var in intakeInput
-		if err := body(c, &in); err != nil {
-			return err
-		}
-		if !validAppID(in.AppID) || (in.Action != "submit" && in.Action != "retry") {
-			return fiber.ErrBadRequest
-		}
-		if err := o.Intake.ManageIntake(c.Context(), in.AppID, in.Action == "retry", receipt(c, "intake."+in.Action)); err != nil {
-			return failure(err)
-		}
-		return c.JSON(catalog.ManagementResult{Target: in.AppID})
-	})
-	g.Post("/operations/intake/batch", editOnly, func(c fiber.Ctx) error {
-		if o.Intake == nil {
-			return fiber.ErrServiceUnavailable
-		}
-		var in struct {
-			AppIDs []string `json:"app_ids"`
-		}
-		if err := body(c, &in); err != nil {
-			return err
-		}
-		rows, err := o.Intake.ManageIntakeBatch(c.Context(), in.AppIDs, receipt(c, "intake.batch"))
-		if err != nil {
-			return failure(err)
-		}
-		return c.JSON(fiber.Map{"items": rows})
 	})
 }
 

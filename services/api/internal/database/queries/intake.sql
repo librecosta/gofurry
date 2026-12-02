@@ -30,6 +30,7 @@ SELECT * FROM game_intake_candidates WHERE platform_code=$1 AND external_key=$2 
 WITH due AS (
  SELECT i.id FROM game_intake_candidates i
  WHERE i.state IN ('discovered','deferred','resolving') AND i.next_at<=statement_timestamp()
+   AND (NOT sqlc.arg(discovery_only)::boolean OR i.discovered_via = 'discovery')
    AND NOT EXISTS (SELECT 1 FROM game_intake_candidates busy WHERE busy.state='resolving' AND busy.lease_until>statement_timestamp())
  ORDER BY i.next_at,i.id LIMIT 1 FOR UPDATE OF i SKIP LOCKED
 )

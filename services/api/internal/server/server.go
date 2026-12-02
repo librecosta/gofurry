@@ -192,7 +192,7 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 			s.initErr = err
 		}
 		if s.initErr == nil {
-			ops := &management.Operations{Pool: pool, Catalog: directory, Assets: objects, Intake: intake, Discovery: steamDiscovery, Region: cfg.Deployment.Region, Egress: market.Egress}
+			ops := &management.Operations{Pool: pool, Catalog: directory, Assets: objects, Intake: intake, Discovery: steamDiscovery, Harvest: collector, Region: cfg.Deployment.Region, Egress: market.Egress}
 			s.Management = management.New(logger, cfg, s.Wallpapers, ops)
 			s.managementAddress = cfg.Management.Address
 		}
@@ -222,7 +222,7 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 					})
 				})
 			}
-			if intake != nil {
+			if steamDiscovery != nil && intake != nil {
 				collectionWG.Go(func() {
 					intake.Run(collectionCtx, func() { logger.Warn().Msg("Game intake tick deferred") })
 				})

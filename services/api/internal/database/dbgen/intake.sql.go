@@ -16,6 +16,7 @@ const claimIntake = `-- name: ClaimIntake :one
 WITH due AS (
  SELECT i.id FROM game_intake_candidates i
  WHERE i.state IN ('discovered','deferred','resolving') AND i.next_at<=statement_timestamp()
+   AND (NOT $2::boolean OR i.discovered_via = 'discovery')
    AND NOT EXISTS (SELECT 1 FROM game_intake_candidates busy WHERE busy.state='resolving' AND busy.lease_until>statement_timestamp())
  ORDER BY i.next_at,i.id LIMIT 1 FOR UPDATE OF i SKIP LOCKED
 )
@@ -25,8 +26,13 @@ UPDATE game_intake_candidates i SET state='resolving',lease_id=$1,
 FROM due WHERE i.id=due.id RETURNING i.id, i.platform_code, i.external_key, i.discovered_via, i.state, i.reason, i.next_at, i.lease_id, i.lease_until, i.failures, i.namespace, i.egress_region, i.target_id, i.job_started_at, i.job_writer_binding, i.job_round, i.job_id, i.attempt_id, i.observation_id, i.observation_hash, i.game_id, i.game_source_id, i.profile_scope_key, i.profile, i.profile_at, i.profile_observation_id, i.work_title, i.relation, i.decided_at, i.created_at, i.updated_at, i.discovery_modified, i.job_generation
 `
 
-func (q *Queries) ClaimIntake(ctx context.Context, leaseID *uuid.UUID) (GameIntakeCandidate, error) {
-	row := q.db.QueryRow(ctx, claimIntake, leaseID)
+type ClaimIntakeParams struct {
+	LeaseID       *uuid.UUID `json:"lease_id"`
+	DiscoveryOnly bool       `json:"discovery_only"`
+}
+
+func (q *Queries) ClaimIntake(ctx context.Context, arg ClaimIntakeParams) (GameIntakeCandidate, error) {
+	row := q.db.QueryRow(ctx, claimIntake, arg.LeaseID, arg.DiscoveryOnly)
 	var i GameIntakeCandidate
 	err := row.Scan(
 		&i.ID,

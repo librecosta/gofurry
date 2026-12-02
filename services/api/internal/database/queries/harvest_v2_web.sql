@@ -2,8 +2,8 @@
 SELECT a.id,a.site_id,a.url,a.kind,coalesce(uuid_extract_timestamp(a.id),s.created_at)::timestamptz AS created_at
 FROM site_addresses a JOIN sites s ON s.id=a.site_id
 WHERE a.active AND s.status IN ('draft','published')
- AND ((split_part(split_part(a.url,'://',2),'/',1) = sqlc.arg(authority)::text
-      OR (sqlc.arg(is_domain)::boolean AND split_part(split_part(split_part(a.url,'://',2),'/',1),':',1) = sqlc.arg(authority)::text)))
+ AND ((substring(a.url from '^[^:]+://([^/?#]+)') = sqlc.arg(authority)::text
+      OR (sqlc.arg(is_domain)::boolean AND split_part(substring(a.url from '^[^:]+://([^/?#]+)'),':',1) = sqlc.arg(authority)::text)))
 ORDER BY a.id;
 
 -- name: GetSiteWebV2Current :one

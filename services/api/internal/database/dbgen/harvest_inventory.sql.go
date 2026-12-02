@@ -12,10 +12,10 @@ import (
 )
 
 const harvestSourceStatus = `-- name: HarvestSourceStatus :many
-SELECT r.source_key, max(r.observed_at)::timestamptz AS observed_at
+SELECT r.source_key, r.section, max(r.observed_at)::timestamptz AS observed_at
 FROM harvest_v2_result_current r
 WHERE r.provider=$1 AND r.source_key=ANY($2::text[])
-GROUP BY r.source_key
+GROUP BY r.source_key,r.section ORDER BY r.section
 `
 
 type HarvestSourceStatusParams struct {
@@ -25,6 +25,7 @@ type HarvestSourceStatusParams struct {
 
 type HarvestSourceStatusRow struct {
 	SourceKey  string             `json:"source_key"`
+	Section    string             `json:"section"`
 	ObservedAt pgtype.Timestamptz `json:"observed_at"`
 }
 
@@ -37,7 +38,7 @@ func (q *Queries) HarvestSourceStatus(ctx context.Context, arg HarvestSourceStat
 	items := []HarvestSourceStatusRow{}
 	for rows.Next() {
 		var i HarvestSourceStatusRow
-		if err := rows.Scan(&i.SourceKey, &i.ObservedAt); err != nil {
+		if err := rows.Scan(&i.SourceKey, &i.Section, &i.ObservedAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -55,7 +56,7 @@ WHERE s.platform_code='steam' AND s.active AND g.status IN ('draft','published')
 UNION
 SELECT i.external_key
 FROM game_intake_candidates i
-WHERE i.platform_code='steam' AND i.state IN ('discovered','resolving','deferred')
+WHERE i.platform_code='steam' AND i.discovered_via='discovery' AND i.state IN ('discovered','resolving','deferred')
   AND NOT EXISTS (SELECT 1 FROM game_sources s WHERE s.platform_code='steam' AND s.external_key=i.external_key)
 ORDER BY external_key
 `
