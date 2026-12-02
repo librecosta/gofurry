@@ -20,7 +20,6 @@ type ManagementResult struct {
 	Revision          int64             `json:"revision"`
 	Affected          *int              `json:"affected,omitempty"`
 	CollectionRequest string            `json:"collection_request,omitempty"`
-	CollectionError   string            `json:"collection_error,omitempty"`
 	Existing          map[string]string `json:"existing,omitempty"`
 }
 

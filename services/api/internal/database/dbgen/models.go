@@ -541,6 +541,14 @@ type GameSteamEventVersion struct {
 	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
 }
 
+type HarvestFirstCollection struct {
+	Provider    string             `json:"provider"`
+	PublicID    string             `json:"public_id"`
+	AvailableAt pgtype.Timestamptz `json:"available_at"`
+	ExpiresAt   pgtype.Timestamptz `json:"expires_at"`
+	Attempts    int32              `json:"attempts"`
+}
+
 type HarvestV2ResultCurrent struct {
 	ID           uuid.UUID          `json:"id"`
 	Provider     string             `json:"provider"`

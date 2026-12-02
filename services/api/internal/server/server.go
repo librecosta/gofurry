@@ -221,6 +221,11 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 						logger.Warn().Str("reason", code).Msg("Harvest collection deferred")
 					})
 				})
+				collectionWG.Go(func() {
+					collector.RunFirstCollections(collectionCtx, func(code string) {
+						logger.Warn().Str("reason", code).Msg("Harvest first collection deferred")
+					})
+				})
 			}
 			if steamDiscovery != nil && intake != nil {
 				collectionWG.Go(func() {

@@ -98,7 +98,7 @@ func failure(err error) error {
 	}
 }
 
-func writeOperation[T any](o *Operations, action string, fn func(context.Context, *catalog.Service, *dbgen.Queries, string, T, catalog.PublicationDecision) (catalog.ManagementResult, error), after ...func(context.Context, *catalog.ManagementResult, T)) fiber.Handler {
+func writeOperation[T any](o *Operations, action string, fn func(context.Context, *catalog.Service, *dbgen.Queries, string, T, catalog.PublicationDecision) (catalog.ManagementResult, error), after ...func()) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		var input T
 		limit := 16384
@@ -126,7 +126,7 @@ func writeOperation[T any](o *Operations, action string, fn func(context.Context
 			return failure(err)
 		}
 		for _, committed := range after {
-			committed(c.Context(), &result, input)
+			committed()
 		}
 		return c.JSON(result)
 	}

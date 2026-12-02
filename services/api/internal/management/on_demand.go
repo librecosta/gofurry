@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 	"unicode"
 
 	"github.com/gofiber/fiber/v3"
@@ -356,34 +355,9 @@ func (o *Operations) submitCollection(ctx context.Context, provider string, keys
 	})
 }
 
-func (o *Operations) afterCreate(ctx context.Context, result *catalog.ManagementResult, entity string, kinds []string) {
-	provider, keys, err := o.activeCollectionKeys(ctx, entity, []string{result.Target})
-	if len(keys) == 0 && err == nil {
-		return
-	}
-	if err == nil && provider == "web" {
-		attachCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
-		attachErr := collection.AttachCurrentWeb(attachCtx, o.Pool, keys)
-		cancel()
-		if attachErr != nil {
-			result.CollectionError = "collection_local_projection_pending"
-		}
-	}
-	if o.Harvest == nil {
-		if len(kinds) > 0 {
-			result.CollectionError = "harvest_collection_unavailable"
-		}
-		return
-	}
-	if err == nil {
-		queueCtx, cancel := context.WithTimeout(ctx, 7*time.Second)
-		defer cancel()
-		var status collection.OnDemandStatus
-		status, err = o.submitCollection(queueCtx, provider, keys, collectSelection{Kinds: kinds})
-		result.CollectionRequest = status.ID
-	}
-	if err != nil {
-		result.CollectionError = collectionFailure(err).Error()
+func (o *Operations) wakeFirstCollection() {
+	if o.Harvest != nil {
+		o.Harvest.WakeFirstCollection()
 	}
 }
 

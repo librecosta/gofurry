@@ -28,13 +28,14 @@ type V2ConsumerConfig struct {
 }
 
 type V2Consumer struct {
-	pool  *pgxpool.Pool
-	http  *http.Client
-	base  string
-	token string
-	poll  time.Duration
-	limit int
-	wake  chan struct{}
+	pool      *pgxpool.Pool
+	http      *http.Client
+	base      string
+	token     string
+	poll      time.Duration
+	limit     int
+	wake      chan struct{}
+	firstWake chan struct{}
 }
 
 func NewV2Consumer(pool *pgxpool.Pool, cfg V2ConsumerConfig) *V2Consumer {
@@ -45,7 +46,7 @@ func NewV2Consumer(pool *pgxpool.Pool, cfg V2ConsumerConfig) *V2Consumer {
 		MaxIdleConns: 2, MaxIdleConnsPerHost: 2, MaxConnsPerHost: 2, IdleConnTimeout: 30 * time.Second,
 	}
 	return &V2Consumer{pool: pool, base: strings.TrimSuffix(cfg.URL, "/"), token: cfg.ResultsToken,
-		wake: make(chan struct{}, 1), poll: cfg.PollInterval, limit: min(50, max(1, cfg.PageSize)),
+		wake: make(chan struct{}, 1), firstWake: make(chan struct{}, 1), poll: cfg.PollInterval, limit: min(50, max(1, cfg.PageSize)),
 		http: &http.Client{Transport: transport, Timeout: 12 * time.Second,
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 }
