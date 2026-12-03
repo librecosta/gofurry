@@ -87,7 +87,7 @@ func (q *Queries) ClearHarvestV2StagedResults(ctx context.Context, provider stri
 }
 
 const getCurrentHarvestV2Result = `-- name: GetCurrentHarvestV2Result :one
-SELECT id, provider, source_key, section, condition_key, content_hash, position, observed_at, received_at, egress_region, data FROM harvest_v2_result_current WHERE provider=$1 AND source_key=$2 AND section=$3 AND condition_key=$4
+SELECT id, provider, source_key, section, condition_key, content_hash, position, observed_at, received_at, egress_region, data, partial FROM harvest_v2_result_current WHERE provider=$1 AND source_key=$2 AND section=$3 AND condition_key=$4
 `
 
 type GetCurrentHarvestV2ResultParams struct {
@@ -117,6 +117,7 @@ func (q *Queries) GetCurrentHarvestV2Result(ctx context.Context, arg GetCurrentH
 		&i.ReceivedAt,
 		&i.EgressRegion,
 		&i.Data,
+		&i.Partial,
 	)
 	return i, err
 }
@@ -234,7 +235,7 @@ func (q *Queries) ListHarvestV2WebCache(ctx context.Context, arg ListHarvestV2We
 }
 
 const pageHarvestV2StagedResults = `-- name: PageHarvestV2StagedResults :many
-SELECT c.id, c.provider, c.source_key, c.section, c.condition_key, c.content_hash, c.position, c.observed_at, c.received_at, c.egress_region, c.data FROM harvest_v2_result_current c JOIN harvest_v2_result_stage s USING (provider,source_key,section,condition_key)
+SELECT c.id, c.provider, c.source_key, c.section, c.condition_key, c.content_hash, c.position, c.observed_at, c.received_at, c.egress_region, c.data, c.partial FROM harvest_v2_result_current c JOIN harvest_v2_result_stage s USING (provider,source_key,section,condition_key)
 WHERE c.provider=$1 AND (c.source_key,c.section,c.condition_key)>($2,$3,$4)
 ORDER BY c.source_key,c.section,c.condition_key LIMIT 32
 `
@@ -272,6 +273,7 @@ func (q *Queries) PageHarvestV2StagedResults(ctx context.Context, arg PageHarves
 			&i.ReceivedAt,
 			&i.EgressRegion,
 			&i.Data,
+			&i.Partial,
 		); err != nil {
 			return nil, err
 		}
@@ -284,13 +286,14 @@ func (q *Queries) PageHarvestV2StagedResults(ctx context.Context, arg PageHarves
 }
 
 const publishHarvestV2Snapshot = `-- name: PublishHarvestV2Snapshot :exec
-INSERT INTO harvest_v2_result_current(id,provider,source_key,section,condition_key,content_hash,position,observed_at,received_at,egress_region,data)
-SELECT s.id,s.provider,s.source_key,s.section,s.condition_key,s.content_hash,s.position,s.observed_at,s.received_at,s.egress_region,s.data
+INSERT INTO harvest_v2_result_current(id,provider,source_key,section,condition_key,content_hash,position,observed_at,received_at,egress_region,data,partial)
+SELECT s.id,s.provider,s.source_key,s.section,s.condition_key,s.content_hash,s.position,s.observed_at,s.received_at,s.egress_region,s.data,s.partial
 FROM harvest_v2_result_stage s WHERE s.provider=$1
 ON CONFLICT (provider,source_key,section,condition_key) DO UPDATE SET
  id=excluded.id,content_hash=excluded.content_hash,position=excluded.position,observed_at=excluded.observed_at,
- received_at=excluded.received_at,egress_region=excluded.egress_region,data=excluded.data
-WHERE (excluded.observed_at,excluded.received_at,excluded.position)>
+ received_at=excluded.received_at,egress_region=excluded.egress_region,data=excluded.data,partial=excluded.partial
+WHERE (NOT excluded.partial OR harvest_v2_result_current.partial) AND
+ (excluded.observed_at,excluded.received_at,excluded.position)>
  (harvest_v2_result_current.observed_at,harvest_v2_result_current.received_at,harvest_v2_result_current.position)
 `
 
@@ -300,12 +303,13 @@ func (q *Queries) PublishHarvestV2Snapshot(ctx context.Context, provider string)
 }
 
 const putHarvestV2Current = `-- name: PutHarvestV2Current :execrows
-INSERT INTO harvest_v2_result_current(id,provider,source_key,section,condition_key,content_hash,position,observed_at,received_at,egress_region,data)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+INSERT INTO harvest_v2_result_current(id,provider,source_key,section,condition_key,content_hash,position,observed_at,received_at,egress_region,data,partial)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
 ON CONFLICT (provider,source_key,section,condition_key) DO UPDATE SET
  id=excluded.id,content_hash=excluded.content_hash,position=excluded.position,observed_at=excluded.observed_at,
- received_at=excluded.received_at,egress_region=excluded.egress_region,data=excluded.data
-WHERE (excluded.observed_at,excluded.received_at,excluded.position)>
+ received_at=excluded.received_at,egress_region=excluded.egress_region,data=excluded.data,partial=excluded.partial
+WHERE (NOT excluded.partial OR harvest_v2_result_current.partial) AND
+ (excluded.observed_at,excluded.received_at,excluded.position)>
  (harvest_v2_result_current.observed_at,harvest_v2_result_current.received_at,harvest_v2_result_current.position)
 `
 
@@ -321,6 +325,7 @@ type PutHarvestV2CurrentParams struct {
 	ReceivedAt   pgtype.Timestamptz `json:"received_at"`
 	EgressRegion string             `json:"egress_region"`
 	Data         []byte             `json:"data"`
+	Partial      bool               `json:"partial"`
 }
 
 func (q *Queries) PutHarvestV2Current(ctx context.Context, arg PutHarvestV2CurrentParams) (int64, error) {
@@ -336,6 +341,7 @@ func (q *Queries) PutHarvestV2Current(ctx context.Context, arg PutHarvestV2Curre
 		arg.ReceivedAt,
 		arg.EgressRegion,
 		arg.Data,
+		arg.Partial,
 	)
 	if err != nil {
 		return 0, err
@@ -387,12 +393,13 @@ func (q *Queries) SaveHarvestV2ResultCursor(ctx context.Context, arg SaveHarvest
 }
 
 const stageHarvestV2Result = `-- name: StageHarvestV2Result :exec
-INSERT INTO harvest_v2_result_stage(id,provider,source_key,section,condition_key,content_hash,position,observed_at,received_at,egress_region,data)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+INSERT INTO harvest_v2_result_stage(id,provider,source_key,section,condition_key,content_hash,position,observed_at,received_at,egress_region,data,partial)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
 ON CONFLICT (provider,source_key,section,condition_key) DO UPDATE SET
  content_hash=excluded.content_hash,position=excluded.position,observed_at=excluded.observed_at,
- received_at=excluded.received_at,egress_region=excluded.egress_region,data=excluded.data
-WHERE (excluded.observed_at,excluded.position)>(harvest_v2_result_stage.observed_at,harvest_v2_result_stage.position)
+ received_at=excluded.received_at,egress_region=excluded.egress_region,data=excluded.data,partial=excluded.partial
+WHERE (NOT excluded.partial OR harvest_v2_result_stage.partial) AND
+ (excluded.observed_at,excluded.position)>(harvest_v2_result_stage.observed_at,harvest_v2_result_stage.position)
 `
 
 type StageHarvestV2ResultParams struct {
@@ -407,6 +414,7 @@ type StageHarvestV2ResultParams struct {
 	ReceivedAt   pgtype.Timestamptz `json:"received_at"`
 	EgressRegion string             `json:"egress_region"`
 	Data         []byte             `json:"data"`
+	Partial      bool               `json:"partial"`
 }
 
 func (q *Queries) StageHarvestV2Result(ctx context.Context, arg StageHarvestV2ResultParams) error {
@@ -422,6 +430,7 @@ func (q *Queries) StageHarvestV2Result(ctx context.Context, arg StageHarvestV2Re
 		arg.ReceivedAt,
 		arg.EgressRegion,
 		arg.Data,
+		arg.Partial,
 	)
 	return err
 }

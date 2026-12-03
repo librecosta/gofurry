@@ -527,6 +527,7 @@ type GameSteamEvent struct {
 	Metrics               []byte             `json:"metrics"`
 	InteractionObservedAt pgtype.Timestamptz `json:"interaction_observed_at"`
 	ActualEgressRegion    pgtype.Text        `json:"actual_egress_region"`
+	OccurrenceKey         string             `json:"occurrence_key"`
 }
 
 type GameSteamEventVersion struct {
@@ -562,6 +563,7 @@ type HarvestV2ResultCurrent struct {
 	ReceivedAt   pgtype.Timestamptz `json:"received_at"`
 	EgressRegion string             `json:"egress_region"`
 	Data         []byte             `json:"data"`
+	Partial      bool               `json:"partial"`
 }
 
 type HarvestV2ResultGap struct {
@@ -600,6 +602,7 @@ type HarvestV2ResultStage struct {
 	ReceivedAt   pgtype.Timestamptz `json:"received_at"`
 	EgressRegion string             `json:"egress_region"`
 	Data         []byte             `json:"data"`
+	Partial      bool               `json:"partial"`
 }
 
 type HarvestV2ResultSync struct {

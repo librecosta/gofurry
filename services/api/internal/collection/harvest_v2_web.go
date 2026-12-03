@@ -17,9 +17,6 @@ import (
 )
 
 func projectV2Web(ctx context.Context, q *dbgen.Queries, id uuid.UUID, entry v2Result, current bool) error {
-	if entry.Operation == "partial" {
-		return nil
-	}
 	capability := "web." + entry.Section
 	var domain bool
 	switch entry.Section {

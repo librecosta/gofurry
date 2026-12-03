@@ -41,3 +41,9 @@ task check:collection "RESULTS_CONFIG=<absolute-results-yaml>" "INVENTORY_CONFIG
 区域服务独立消费 Harvest 公共 Steam 结果，使用实际商店市场、币种和语言作业务筛选，结果保留 Worker 实际出口。V2 公共详情、公告、市场价格、玩家小时样本与 R4 变化可来自合法的国际出口。相同市场和语言的媒体与 Rich Details 内容在切换出口后复用已有投影，公告沿用编辑身份并单独保存最新观测的实际出口。已采用的素材和生效的编辑内容继续引用原始版本。
 
 `202612030010` 推进区域库的 Steam 读取和来源字段。先在对应区域执行 `task migrate ACTION=up CONFIG=...`，再启动 API 和结果消费。Web HTTP、DNS、TLS 继续按实际观测地区保存，Auto 内容可以用于网页资料。部署区域与实际采集出口独立。
+
+## V2-G 结果完整性
+
+Snapshot 的 `partial` 和 Incremental 的 `partial` 操作使用相同的当前结果写入规则。部分证据可以建立初始资料并更新已有部分资料，后续完整证据可以接替。已有完整资料受到保护。采用的素材和详细资料保留来源内容中的截断与解析诊断。Steam 活动页按已验证的文章交付。旧式公告保留 `event_gid=0`，按各自的公告 GID 建立独立的业务条目。
+
+RDAP 在 Harvest 按注册域名采集，并以各订阅主机名交付。GoFurry 通过主机名匹配站点地址，事实中的域名仍为注册域名。

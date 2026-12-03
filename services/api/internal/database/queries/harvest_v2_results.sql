@@ -26,21 +26,23 @@ VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING;
 DELETE FROM harvest_v2_result_stage WHERE provider=$1;
 
 -- name: StageHarvestV2Result :exec
-INSERT INTO harvest_v2_result_stage(id,provider,source_key,section,condition_key,content_hash,position,observed_at,received_at,egress_region,data)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+INSERT INTO harvest_v2_result_stage(id,provider,source_key,section,condition_key,content_hash,position,observed_at,received_at,egress_region,data,partial)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
 ON CONFLICT (provider,source_key,section,condition_key) DO UPDATE SET
  content_hash=excluded.content_hash,position=excluded.position,observed_at=excluded.observed_at,
- received_at=excluded.received_at,egress_region=excluded.egress_region,data=excluded.data
-WHERE (excluded.observed_at,excluded.position)>(harvest_v2_result_stage.observed_at,harvest_v2_result_stage.position);
+ received_at=excluded.received_at,egress_region=excluded.egress_region,data=excluded.data,partial=excluded.partial
+WHERE (NOT excluded.partial OR harvest_v2_result_stage.partial) AND
+ (excluded.observed_at,excluded.position)>(harvest_v2_result_stage.observed_at,harvest_v2_result_stage.position);
 
 -- name: PublishHarvestV2Snapshot :exec
-INSERT INTO harvest_v2_result_current(id,provider,source_key,section,condition_key,content_hash,position,observed_at,received_at,egress_region,data)
-SELECT s.id,s.provider,s.source_key,s.section,s.condition_key,s.content_hash,s.position,s.observed_at,s.received_at,s.egress_region,s.data
+INSERT INTO harvest_v2_result_current(id,provider,source_key,section,condition_key,content_hash,position,observed_at,received_at,egress_region,data,partial)
+SELECT s.id,s.provider,s.source_key,s.section,s.condition_key,s.content_hash,s.position,s.observed_at,s.received_at,s.egress_region,s.data,s.partial
 FROM harvest_v2_result_stage s WHERE s.provider=sqlc.arg(provider)
 ON CONFLICT (provider,source_key,section,condition_key) DO UPDATE SET
  id=excluded.id,content_hash=excluded.content_hash,position=excluded.position,observed_at=excluded.observed_at,
- received_at=excluded.received_at,egress_region=excluded.egress_region,data=excluded.data
-WHERE (excluded.observed_at,excluded.received_at,excluded.position)>
+ received_at=excluded.received_at,egress_region=excluded.egress_region,data=excluded.data,partial=excluded.partial
+WHERE (NOT excluded.partial OR harvest_v2_result_current.partial) AND
+ (excluded.observed_at,excluded.received_at,excluded.position)>
  (harvest_v2_result_current.observed_at,harvest_v2_result_current.received_at,harvest_v2_result_current.position);
 
 -- name: RemoveHarvestV2UnlistedResults :exec
@@ -56,12 +58,13 @@ ORDER BY c.source_key,c.section,c.condition_key LIMIT 32;
 SELECT * FROM harvest_v2_result_current WHERE provider=$1 AND source_key=$2 AND section=$3 AND condition_key=$4;
 
 -- name: PutHarvestV2Current :execrows
-INSERT INTO harvest_v2_result_current(id,provider,source_key,section,condition_key,content_hash,position,observed_at,received_at,egress_region,data)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+INSERT INTO harvest_v2_result_current(id,provider,source_key,section,condition_key,content_hash,position,observed_at,received_at,egress_region,data,partial)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
 ON CONFLICT (provider,source_key,section,condition_key) DO UPDATE SET
  id=excluded.id,content_hash=excluded.content_hash,position=excluded.position,observed_at=excluded.observed_at,
- received_at=excluded.received_at,egress_region=excluded.egress_region,data=excluded.data
-WHERE (excluded.observed_at,excluded.received_at,excluded.position)>
+ received_at=excluded.received_at,egress_region=excluded.egress_region,data=excluded.data,partial=excluded.partial
+WHERE (NOT excluded.partial OR harvest_v2_result_current.partial) AND
+ (excluded.observed_at,excluded.received_at,excluded.position)>
  (harvest_v2_result_current.observed_at,harvest_v2_result_current.received_at,harvest_v2_result_current.position);
 
 -- name: GetHarvestV2ResultBody :one

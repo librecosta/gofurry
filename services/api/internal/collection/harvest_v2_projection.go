@@ -58,7 +58,7 @@ func projectV2Snapshot(ctx context.Context, q *dbgen.Queries, provider string) e
 		for _, row := range rows {
 			e := v2Result{SourceKey: row.SourceKey, Section: row.Section, ConditionKey: row.ConditionKey,
 				ContentHash: row.ContentHash, ObservedAt: row.ObservedAt.Time, ReceivedAt: row.ReceivedAt.Time,
-				EgressRegion: row.EgressRegion, Position: row.Position, Operation: "current", Data: row.Data}
+				EgressRegion: row.EgressRegion, Position: row.Position, Operation: "current", Partial: row.Partial, Data: row.Data}
 			if err := projectV2Result(ctx, q, provider, row.ID, e, true); err != nil {
 				return err
 			}
@@ -71,11 +71,11 @@ func projectV2Snapshot(ctx context.Context, q *dbgen.Queries, provider string) e
 }
 
 func projectV2Result(ctx context.Context, q *dbgen.Queries, provider string, id uuid.UUID, e v2Result, current bool) error {
+	if e.incomplete() && !current {
+		return nil
+	}
 	if provider == "web" {
 		return projectV2Web(ctx, q, id, e, current)
-	}
-	if e.Operation == "partial" {
-		return nil
 	}
 	switch e.Section {
 	case "details", "media", "assets", "news", "event_article", "event_interactions":

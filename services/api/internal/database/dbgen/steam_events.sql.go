@@ -247,7 +247,7 @@ func (q *Queries) SetV2SteamEventEgress(ctx context.Context, arg SetV2SteamEvent
 }
 
 const steamEventOperationsDetail = `-- name: SteamEventOperationsDetail :one
-SELECT e.id, e.game_source_id, e.collection_source_id, e.binding_id, e.target_id, e.namespace, e.scope_key, e.requested_locale, e.egress_region, e.observation_id, e.content_hash, e.observed_at, e.confirmed_at, e.event_gid, e.announcement_gid, e.language, e.headline, e.published_at, e.updated_at, e.eligible, e.hidden, e.revision, e.body_hash, e.metadata, e.metrics, e.interaction_observed_at, e.actual_egress_region,coalesce(e.actual_egress_region,e.egress_region)::text AS observed_egress,gs.external_key AS app_id,v.html,v.raw_body,v.plain_text,v.summary,
+SELECT e.id, e.game_source_id, e.collection_source_id, e.binding_id, e.target_id, e.namespace, e.scope_key, e.requested_locale, e.egress_region, e.observation_id, e.content_hash, e.observed_at, e.confirmed_at, e.event_gid, e.announcement_gid, e.language, e.headline, e.published_at, e.updated_at, e.eligible, e.hidden, e.revision, e.body_hash, e.metadata, e.metrics, e.interaction_observed_at, e.actual_egress_region, e.occurrence_key,coalesce(e.actual_egress_region,e.egress_region)::text AS observed_egress,gs.external_key AS app_id,v.html,v.raw_body,v.plain_text,v.summary,
  (SELECT jsonb_build_object('headline',p.headline,'plain_text',p.plain_text,'observed_at',p.observed_at)
  FROM game_steam_event_versions p WHERE p.event_id=e.id AND p.body_hash<>e.body_hash ORDER BY p.observed_at DESC,p.body_hash DESC LIMIT 1) AS previous
 FROM games g JOIN game_sources gs ON gs.game_id=g.id AND gs.platform_code='steam'
@@ -289,6 +289,7 @@ type SteamEventOperationsDetailRow struct {
 	Metrics               []byte             `json:"metrics"`
 	InteractionObservedAt pgtype.Timestamptz `json:"interaction_observed_at"`
 	ActualEgressRegion    pgtype.Text        `json:"actual_egress_region"`
+	OccurrenceKey         string             `json:"occurrence_key"`
 	ObservedEgress        string             `json:"observed_egress"`
 	AppID                 string             `json:"app_id"`
 	Html                  string             `json:"html"`
@@ -329,6 +330,7 @@ func (q *Queries) SteamEventOperationsDetail(ctx context.Context, arg SteamEvent
 		&i.Metrics,
 		&i.InteractionObservedAt,
 		&i.ActualEgressRegion,
+		&i.OccurrenceKey,
 		&i.ObservedEgress,
 		&i.AppID,
 		&i.Html,
@@ -342,7 +344,7 @@ func (q *Queries) SteamEventOperationsDetail(ctx context.Context, arg SteamEvent
 
 const steamEventOperationsPage = `-- name: SteamEventOperationsPage :many
 WITH articles AS (
- SELECT e.id,e.game_source_id,e.egress_region,e.event_gid,e.language,e.headline,e.published_at,e.hidden,e.eligible,
+ SELECT e.id,e.game_source_id,e.egress_region,e.occurrence_key,e.language,e.headline,e.published_at,e.hidden,e.eligible,
   (($1::text='' OR CASE $1::text WHEN 'en' THEN e.language=0 WHEN 'zh' THEN e.language=6 ELSE e.language NOT IN (0,6) END)
     AND ($2::text='' OR CASE $2::text
       WHEN 'hidden' THEN e.hidden WHEN 'allowed' THEN NOT e.hidden AND e.eligible ELSE NOT e.hidden AND NOT e.eligible END)
@@ -352,14 +354,14 @@ WITH articles AS (
  JOIN game_steam_events e ON e.game_source_id=gs.id
  WHERE g.public_id=$4
 ), event_groups AS (
- SELECT a.game_source_id,a.egress_region,a.event_gid,
+ SELECT a.game_source_id,a.egress_region,a.occurrence_key,
   (array_agg(a.id ORDER BY a.id))[1]::uuid AS id,
   max(a.published_at)::timestamptz AS published_at,
   coalesce(max(a.published_at),'-infinity'::timestamptz)::timestamptz AS sort_at,
   bool_or(a.matches) AS matches
- FROM articles a GROUP BY a.game_source_id,a.egress_region,a.event_gid
+ FROM articles a GROUP BY a.game_source_id,a.egress_region,a.occurrence_key
 ), page AS (
- SELECT g.game_source_id, g.egress_region, g.event_gid, g.id, g.published_at, g.sort_at, g.matches FROM event_groups g
+ SELECT g.game_source_id, g.egress_region, g.occurrence_key, g.id, g.published_at, g.sort_at, g.matches FROM event_groups g
  WHERE g.matches AND ($5::uuid='00000000-0000-0000-0000-000000000000'::uuid
   OR (g.sort_at,g.id)<(SELECT c.sort_at,c.id FROM event_groups c WHERE c.id=$5::uuid))
  ORDER BY g.sort_at DESC,g.id DESC LIMIT 31
@@ -367,7 +369,7 @@ WITH articles AS (
 SELECT p.id,p.published_at,
  (SELECT jsonb_agg(jsonb_build_object('id',a.id,'language',a.language,'headline',a.headline,
    'hidden',a.hidden,'eligible',a.eligible,'matches',a.matches) ORDER BY a.language,a.id)::jsonb
-  FROM articles a WHERE a.game_source_id=p.game_source_id AND a.egress_region=p.egress_region AND a.event_gid=p.event_gid
+  FROM articles a WHERE a.game_source_id=p.game_source_id AND a.egress_region=p.egress_region AND a.occurrence_key=p.occurrence_key
  ) AS variants
 FROM page p ORDER BY p.sort_at DESC,p.id DESC
 `
@@ -445,7 +447,7 @@ INSERT INTO game_steam_events AS e
  observation_id,content_hash,observed_at,confirmed_at,event_gid,announcement_gid,language,headline,
  published_at,updated_at,eligible,body_hash,metadata,metrics)
 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23)
-ON CONFLICT (game_source_id,egress_region,event_gid,language) DO UPDATE SET
+ON CONFLICT (game_source_id,egress_region,occurrence_key,language) DO UPDATE SET
  collection_source_id=excluded.collection_source_id,binding_id=excluded.binding_id,target_id=excluded.target_id,
  namespace=excluded.namespace,scope_key=excluded.scope_key,requested_locale=excluded.requested_locale,
  observation_id=excluded.observation_id,content_hash=excluded.content_hash,observed_at=excluded.observed_at,confirmed_at=excluded.confirmed_at,

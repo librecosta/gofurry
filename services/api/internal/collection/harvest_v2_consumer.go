@@ -63,7 +63,12 @@ type v2Result struct {
 	EgressRegion string         `json:"egress_region"`
 	Position     int64          `json:"position"`
 	Operation    string         `json:"operation"`
+	Partial      bool           `json:"partial,omitempty"`
 	Data         jsontext.Value `json:"data,omitempty"`
+}
+
+func (r v2Result) incomplete() bool {
+	return r.Partial || r.Operation == "partial"
 }
 
 type v2ResultPage struct {
@@ -270,7 +275,7 @@ func validV2Result(r v2Result, snapshot bool) bool {
 	default:
 		return false
 	}
-	return snapshot == (r.Operation == "current") && r.Position > 0 && r.SourceKey != "" && len(r.SourceKey) <= 1024 &&
+	return snapshot == (r.Operation == "current") && (snapshot || !r.Partial) && r.Position > 0 && r.SourceKey != "" && len(r.SourceKey) <= 1024 &&
 		evidenceCode.MatchString(r.Section) && len(r.ConditionKey) >= 2 && len(r.ConditionKey) <= 2048 &&
 		r.ConditionKey[0] == '{' && jsontext.Value(r.ConditionKey).IsValid() && digest.MatchString(r.ContentHash) &&
 		!r.ObservedAt.IsZero() && !r.ReceivedAt.IsZero() && !r.ObservedAt.After(r.ReceivedAt.Add(2*time.Minute)) &&
@@ -340,7 +345,7 @@ func saveV2Snapshot(ctx context.Context, conn *pgx.Conn, state dbgen.HarvestV2Re
 		for _, e := range page.Entries {
 			if err := q.StageHarvestV2Result(ctx, dbgen.StageHarvestV2ResultParams{ID: uuid.NewV7(), Provider: state.Provider,
 				SourceKey: e.SourceKey, Section: e.Section, ConditionKey: e.ConditionKey, ContentHash: e.ContentHash, Position: e.Position,
-				ObservedAt: timestamp(e.ObservedAt), ReceivedAt: timestamp(e.ReceivedAt), EgressRegion: e.EgressRegion, Data: e.Data}); err != nil {
+				ObservedAt: timestamp(e.ObservedAt), ReceivedAt: timestamp(e.ReceivedAt), EgressRegion: e.EgressRegion, Data: e.Data, Partial: e.incomplete()}); err != nil {
 				return err
 			}
 		}
@@ -371,15 +376,11 @@ func saveV2Delta(ctx context.Context, conn *pgx.Conn, state dbgen.HarvestV2Resul
 	return write(ctx, conn, func(q *dbgen.Queries) error {
 		for _, e := range page.Entries {
 			id := uuid.NewV7()
-			current := int64(0)
-			if e.Operation != "partial" {
-				var err error
-				current, err = q.PutHarvestV2Current(ctx, dbgen.PutHarvestV2CurrentParams{ID: id, Provider: state.Provider, SourceKey: e.SourceKey,
-					Section: e.Section, ConditionKey: e.ConditionKey, ContentHash: e.ContentHash, Position: e.Position, ObservedAt: timestamp(e.ObservedAt),
-					ReceivedAt: timestamp(e.ReceivedAt), EgressRegion: e.EgressRegion, Data: e.Data})
-				if err != nil {
-					return err
-				}
+			current, err := q.PutHarvestV2Current(ctx, dbgen.PutHarvestV2CurrentParams{ID: id, Provider: state.Provider, SourceKey: e.SourceKey,
+				Section: e.Section, ConditionKey: e.ConditionKey, ContentHash: e.ContentHash, Position: e.Position, ObservedAt: timestamp(e.ObservedAt),
+				ReceivedAt: timestamp(e.ReceivedAt), EgressRegion: e.EgressRegion, Data: e.Data, Partial: e.incomplete()})
+			if err != nil {
+				return err
 			}
 			if data := v2HistoryData(state.Provider, e); data != nil {
 				if _, err := q.AddHarvestV2ResultHistory(ctx, dbgen.AddHarvestV2ResultHistoryParams{ID: id, Provider: state.Provider,

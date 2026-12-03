@@ -112,6 +112,8 @@ func TestNativeV2Results(t *testing.T) {
 		}
 		return v2ResultPage{Entries: entries, MemberVersion: member, Position: position, Cursor: cursor, NextPage: next}
 	}
+	const mediaKey = `{"language":"english","market":"US"}`
+	partialMedia := strings.Replace(media, `"truncated":false`, `"truncated":true`, 1)
 	latest := entry(9, "price", market, "b", "current", newPrice, now.Add(-3*time.Hour))
 	firstPlayer := now.Truncate(time.Hour).Add(-3 * time.Hour)
 	var scenario atomic.Int32
@@ -159,8 +161,9 @@ func TestNativeV2Results(t *testing.T) {
 					entry(4, "rich_details", `{"language":"english","market":"US"}`, "e", "current", rich, now.Add(-5*time.Hour)),
 					entry(5, "news", `{"section":"news"}`, "6", "current", news, now.Add(-6*time.Hour))))
 			case "fourth":
-				send(snapshot(7, "steam7", "", 4,
-					entry(6, "media", `{"language":"english","market":"US"}`, "7", "current", media, now.Add(-6*time.Hour)),
+				item := entry(6, "media", mediaKey, "7", "current", partialMedia, now.Add(-6*time.Hour))
+				item.Partial = true
+				send(snapshot(7, "steam7", "", 4, item,
 					entry(7, "assets", `{"language":"english","market":"US","section":"assets"}`, "8", "current", string(assetsBody), now.Add(-6*time.Hour))))
 			default:
 				w.WriteHeader(http.StatusBadRequest)
@@ -227,6 +230,8 @@ func TestNativeV2Results(t *testing.T) {
 	count(2, "SELECT count(*) FROM game_steam_events WHERE game_source_id=$1 AND target_id IS NULL AND requested_locale IS NULL", source)
 	count(1, "SELECT count(*) FROM game_source_media WHERE game_source_id=$1 AND ruleset='gofurry-steam-rich-3' AND target_id IS NULL", source)
 	count(1, "SELECT count(*) FROM game_source_media WHERE game_source_id=$1 AND ruleset='gofurry-steam-media-2' AND capability='steam.details' AND payload ? 'images'", source)
+	count(1, "SELECT count(*) FROM harvest_v2_result_current WHERE provider='steam' AND section='media' AND partial")
+	count(1, "SELECT count(*) FROM game_source_media WHERE game_source_id=$1 AND payload->'truncated'='true'::jsonb", source)
 	managed, err := catalog.New(pool).ManagementGame(ctx, "1111111111111111")
 	require(err)
 	if len(managed.MediaCandidatesV2) != 2 || len(managed.RichDetailCandidates) != 1 {
@@ -254,11 +259,41 @@ func TestNativeV2Results(t *testing.T) {
 	if recovered.Load() != 1 {
 		t.Fatalf("expected one recovery of the evicted local body, got %d", recovered.Load())
 	}
+	lease, err := pool.Acquire(ctx)
+	require(err)
+	defer lease.Release()
+	state := dbgen.HarvestV2ResultSync{Provider: "steam", Cursor: "steam15"}
+	delta := func(cursor string, item v2Result) {
+		t.Helper()
+		page := snapshot(item.Position, cursor, "", 4, item)
+		require(saveV2Delta(ctx, lease.Conn(), state, page))
+		state.Cursor = cursor
+	}
+	newPartial := strings.Replace(partialMedia, "shot.jpg", "new-shot.jpg", 1)
+	delta("steam16", entry(16, "media", mediaKey, "3", "partial", newPartial, now.Add(-5*time.Hour)))
+	count(1, "SELECT count(*) FROM harvest_v2_result_current WHERE provider='steam' AND section='media' AND position=16 AND partial")
+	count(1, "SELECT count(*) FROM game_source_media WHERE game_source_id=$1 AND position=16 AND payload->'truncated'='true'::jsonb", source)
+	delta("steam17", entry(17, "media", mediaKey, "4", "updated", media, now.Add(-4*time.Hour)))
+	delta("steam18", entry(18, "media", mediaKey, "5", "partial", newPartial, now.Add(-3*time.Hour)))
+	count(1, "SELECT count(*) FROM harvest_v2_result_current WHERE provider='steam' AND section='media' AND position=17 AND NOT partial")
+	count(1, "SELECT count(*) FROM game_source_media WHERE game_source_id=$1 AND position=17 AND payload->'truncated'='false'::jsonb", source)
+	partialRich := strings.Replace(rich, `"is_free":false`, `"invalid":["website"],"is_free":false`, 1)
+	delta("steam19", entry(19, "rich_details", `{"language":"english","market":"HK"}`, "6", "partial", partialRich, now.Add(-2*time.Hour)))
+	count(1, "SELECT count(*) FROM harvest_v2_result_current WHERE provider='steam' AND section='rich_details' AND position=19 AND partial")
+	count(1, `SELECT count(*) FROM game_source_media WHERE game_source_id=$1 AND position=19 AND payload->'invalid'='["website"]'::jsonb`, source)
+
+	for i, gid := range []string{"30", "31"} {
+		body := strings.Replace(english, `"event_gid":"11"`, `"event_gid":"0"`, 1)
+		body = strings.ReplaceAll(body, "22", gid)
+		item := entry(int64(20+i), "event_article", `{"announcement_gid":"`+gid+`","language":"0"}`, "9", "updated", body, now.Add(-time.Hour))
+		delta("legacy"+gid, item)
+	}
+	count(2, "SELECT count(DISTINCT occurrence_key) FROM game_steam_events WHERE game_source_id=$1 AND event_gid='0' AND eligible", source)
 	scenario.Store(2)
 	require(s.Tick(ctx))
 	count(1, "SELECT count(*) FROM harvest_v2_result_gaps WHERE provider='steam' AND reason='history_expired'")
 	count(0, "SELECT count(*) FROM harvest_v2_result_current WHERE provider='steam' AND section='event_article'")
-	count(2, "SELECT count(*) FROM game_steam_event_versions")
+	count(4, "SELECT count(*) FROM game_steam_event_versions")
 	scenario.Store(3)
 	require(s.Tick(ctx))
 	count(1, "SELECT count(*) FROM harvest_v2_result_gaps")
@@ -303,7 +338,7 @@ func TestNativeV2Results(t *testing.T) {
 	// A new physical exit keeps the stored media references and hour identity
 	// while the edited announcement retains its ID and records new provenance.
 	var article uuid.UUID
-	require(pool.QueryRow(ctx, "SELECT id FROM game_steam_events WHERE game_source_id=$1 AND language=0 AND target_id IS NULL", source).Scan(&article))
+	require(pool.QueryRow(ctx, "SELECT id FROM game_steam_events WHERE game_source_id=$1 AND announcement_gid='22' AND language=0 AND target_id IS NULL", source).Scan(&article))
 	tx, err = pool.Begin(ctx)
 	require(err)
 	q := dbgen.New(tx)
