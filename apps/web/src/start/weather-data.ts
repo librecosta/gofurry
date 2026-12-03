@@ -1,4 +1,4 @@
-import type { Locale } from '../preferences'
+import type { Locale } from '../locale-path'
 
 // Keep only display data in browser memory, never the API's coordinates.
 export type WeatherData = {

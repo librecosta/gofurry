@@ -7,15 +7,15 @@ import { RulerIcon } from '@phosphor-icons/react/dist/ssr/Ruler'
 import { PlusIcon } from '@phosphor-icons/react/dist/ssr/Plus'
 import { XIcon } from '@phosphor-icons/react/dist/ssr/X'
 import { AnimatePresence, motion } from 'motion/react'
-import { useMotionTiming } from '../motion'
-import { usePreferences } from '../preferences'
+import { useStartMotion } from './ui/motion'
+import { useStartPreferences } from './preferences'
 import { cx } from '../styles/classes'
-import chrome from './chrome.module.scss'
-import controls from './controls.module.scss'
-import settings from './settings.module.scss'
+import controls from './ui/controls.module.scss'
+import settings from './ui/overlays.module.scss'
 import { RailContent } from './rail-content'
 import { useRailMessages } from './rail-messages'
-import { useStartSurface } from './start-material'
+import { useStartSurface } from './ui/start-material'
+import { StartPopoverPopup } from './ui/overlays'
 import styles from './side-rails.module.scss'
 import { getWidget } from './widget-catalog'
 import { useWidgetRails } from './widget-rails-state'
@@ -29,12 +29,12 @@ const WidgetManager = lazy(() => import('./widget-manager'))
 const stackedQuery = '(max-width: 800px), (max-height: 399px)'
 
 export function SideRails() {
-  const { locale } = usePreferences()
+  const { locale } = useStartPreferences()
   const m = useRailMessages()
   const { leftEnabled, rightEnabled, widgets } = useWidgetRails()
   const [active, setActive] = useState<string | null>(null)
   const change = (id: string, open: boolean) => setActive(current => open ? id : current === id ? null : current)
-  const transition = useMotionTiming()
+  const transition = useStartMotion()
   const managerGlass = useStartSurface('widget-manager')
 
   useEffect(() => {
@@ -89,22 +89,19 @@ function RailPanel({ id, label, icon, side, active, change, children }: {
 }) {
   const m = useRailMessages()
   const popup = useRef<HTMLDivElement>(null)
-  const transition = useMotionTiming()
   const glass = useStartSurface(side === 'right' ? 'tool' : 'widget')
   return <Popover.Root open={active === id} onOpenChange={value => change(id, value)}>
     <Popover.Trigger {...glass.props} data-rail-trigger={id} className={cx(controls.glass, styles.trigger, glass.className)} aria-label={label}>{icon}</Popover.Trigger>
     {glass.binding}
     {(!active || active === id) && <AnimatePresence>{active === id && <Popover.Portal keepMounted>
       <Popover.Positioner side={side} align="start" sideOffset={8} collisionPadding={12} positionMethod="fixed" className={styles.positioner}>
-        <Popover.Popup ref={popup} data-rail-panel={id} className={cx(chrome.menu, styles.popup)}
-          initialFocus={type => type === 'keyboard' ? true : popup.current}
-          render={<motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={transition} />}>
+        <StartPopoverPopup ref={popup} data-rail-panel={id} className={styles.popup} initialFocus={type => type === 'keyboard' ? true : popup.current}>
           <div className={settings.heading}>
             <Popover.Title className={styles.title}>{label}</Popover.Title>
             <Popover.Close className={cx(controls.glass, settings.close)} aria-label={m.close}><XIcon size={17} aria-hidden="true" /></Popover.Close>
           </div>
           <RailContent>{children}</RailContent>
-        </Popover.Popup>
+        </StartPopoverPopup>
       </Popover.Positioner>
     </Popover.Portal>}</AnimatePresence>}
   </Popover.Root>

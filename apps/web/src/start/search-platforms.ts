@@ -1,4 +1,5 @@
-import type { ContentPreference, Locale, Region } from '../preferences'
+import type { ContentPreference } from './preferences'
+import type { Locale, Region } from '../locale-path'
 import { encodeFalooKeyword } from './search-encoding'
 
 export const categories = ['search', 'furry', 'games', 'art', 'novel'] as const

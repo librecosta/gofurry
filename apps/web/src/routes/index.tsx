@@ -12,7 +12,7 @@ function RuntimeCheck() {
   const { region, theme, locale, setTheme, setLocale } = usePreferences()
   const m = useMessages()
   const [open, setOpen] = useState(false)
-  const transition = useMotionTiming()
+  const transition = useMotionTiming(0.42, [0.22, 1, 0.36, 1])
   return (
     <main className={styles.page}>
       <h1>GoFurry runtime skeleton</h1>

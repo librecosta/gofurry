@@ -1,5 +1,5 @@
 import { memo, useEffect, useState, type ComponentProps } from 'react'
-import { usePreferences } from '../preferences'
+import { useStartPreferences } from '../preferences'
 import styles from './start-material.module.scss'
 
 const loadBinding = () => import('./start-liquid')
@@ -46,7 +46,7 @@ const LiquidSurface = memo(function LiquidSurface(props: ComponentProps<Binding>
 })
 
 export function useStartSurface(surface: Surface, eligible = true) {
-  const { startMaterial } = usePreferences()
+  const { startMaterial } = useStartPreferences()
   const enabled = eligible && startMaterial === 'liquid'
   const transparent = eligible && startMaterial === 'transparent'
   const [node, setNode] = useState<HTMLElement | null>(null)

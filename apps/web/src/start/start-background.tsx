@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion, useIsPresent } from 'motion/react'
-import { useMotionTiming } from './motion'
-import { useWallpaper, type BackgroundResource } from './start/wallpaper-state'
+import { useStartMotion } from './ui/motion'
+import { useWallpaper, type BackgroundResource } from './wallpaper-state'
 import styles from './start-background.module.scss'
 
 export function StartBackground() {
@@ -19,7 +19,7 @@ export function StartBackground() {
 }
 function BackgroundLayer({ item, ready, failed }: { item: BackgroundResource; ready: (hd: boolean) => void; failed: () => void }) {
   const [preview, setPreview] = useState(false), [hd, setHD] = useState(false), [previewFailed, setPreviewFailed] = useState(false)
-  const transition = useMotionTiming(0.48)
+  const transition = useStartMotion(0.48)
   const present = useIsPresent(), active = useRef(true), callbacks = useRef({ ready, failed, present })
   callbacks.current = { ready, failed, present }
   useEffect(() => { active.current = true; return () => { active.current = false; item.release?.() } }, [item.key])

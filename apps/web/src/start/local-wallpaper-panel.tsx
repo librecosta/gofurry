@@ -1,8 +1,10 @@
+import { AcrylicInput } from './ui/controls'
+import { StartNotice } from './ui/feedback'
 import { useEffect, useRef, useState } from 'react'
 import { FolderOpenIcon } from '@phosphor-icons/react/dist/ssr/FolderOpen'
 import { ArrowsClockwiseIcon } from '@phosphor-icons/react/dist/ssr/ArrowsClockwise'
 import { WarningCircleIcon } from '@phosphor-icons/react/dist/ssr/WarningCircle'
-import { usePreferences } from '../preferences'
+import { useStartPreferences } from './preferences'
 import { localThumbnail, type LocalFile } from './local-wallpapers'
 import { useWallpaper } from './wallpaper-state'
 import { ApplyWallpapers, formatBytes, formatDate, LibraryImage, WallpaperPin } from './wallpaper-library'
@@ -30,7 +32,7 @@ export async function readLocalPreview(file: LocalFile, signal: AbortSignal, cac
 }
 
 export function LocalPanel({ active, selected, select, cache }: { active: boolean; selected: LocalFile | null; select: (file: LocalFile) => void; cache: LocalPreviewCache }) {
-  const { local, preference, choose, shuffle } = useWallpaper(), { locale } = usePreferences(), zh = locale === 'zh'
+  const { local, preference, choose, shuffle, restoreLocalPreference } = useWallpaper(), { locale } = useStartPreferences(), zh = locale === 'zh'
   const [query, setQuery] = useState(''), [term, setTerm] = useState(''), [page, setPage] = useState(1)
   const input = useRef<HTMLInputElement>(null)
   useEffect(() => { if (active) void local.browse(); return local.cancel }, [active, local.browse, local.cancel])
@@ -39,9 +41,13 @@ export function LocalPanel({ active, selected, select, cache }: { active: boolea
   const pinned = (file: LocalFile) => preference?.source === 'local' && preference.mode === 'fixed' && preference.fixedPath === file.path
   const pin = (file: LocalFile) => choose({ version: 1, source: 'local', mode: pinned(file) ? 'random' : 'fixed', ...(!pinned(file) ? { fixedPath: file.path } : {}) })
   const resume = () => { if (preference?.source === 'local' && preference.mode !== 'off') shuffle() }
-  const pick = async () => { const picked = await local.pick(); if (picked === false) input.current!.click(); else if (picked) resume() }
+  const pick = async () => { const picked = await local.pick(); if (picked === false) input.current!.click(); else if (picked) { cache.clear(); resume() } }
+  const restore = async () => { if (await local.restore()) restoreLocalPreference() }
+  const busy = local.status === 'scanning' || local.status === 'restoring'
   const messages: Record<string, string> = {
-    permission: zh ? '请选择文件夹以恢复只读访问。' : 'Choose a folder to restore read-only access.',
+    'no-folder': zh ? '选择一个文件夹以浏览本地壁纸。' : 'Choose a folder to browse local wallpapers.',
+    permission: zh ? '需要恢复对已保存文件夹的只读访问。' : 'Restore read-only access to the saved folder.',
+    restoring: zh ? '等待浏览器授权…' : 'Waiting for browser permission…',
     scanning: zh ? '正在读取文件列表…' : 'Reading file list…',
     limited: zh ? '已达到扫描上限，请选择较小的文件夹。' : 'Scan limit reached. Choose a smaller folder.',
     scanfailed: zh ? '读取文件夹失败，请重新选择。' : 'Folder could not be read. Choose it again.',
@@ -49,13 +55,14 @@ export function LocalPanel({ active, selected, select, cache }: { active: boolea
   return <div className={styles.panel}>
     <div className={styles.tools}>
       <input ref={element => { input.current = element; element?.setAttribute('webkitdirectory', '') }} data-local-folder type="file" multiple accept="image/jpeg,image/png,image/webp,image/avif" hidden onChange={event => { if (event.target.files) { local.fallback(event.target.files); cache.clear(); resume() }; event.target.value = '' }} />
-      <input className={styles.search} aria-label={zh ? '搜索本地壁纸' : 'Search Local wallpapers'} placeholder={zh ? '搜索文件名或相对路径' : 'Search filename or relative path'} value={query} onChange={event => setQuery(event.target.value)} maxLength={128} />
-      <button className={styles.iconButton} aria-label={zh ? '选择文件夹' : 'Choose folder'} onClick={() => void pick()}><FolderOpenIcon size={19} /></button>
-      <button className={styles.iconButton} aria-label={zh ? '刷新列表' : 'Refresh files'} disabled={local.status === 'scanning'} onClick={() => { if (!local.persistent) input.current!.click(); else void local.scan().then(() => cache.clear()).catch(() => {}) }}><ArrowsClockwiseIcon size={19} /></button>
-      <ApplyWallpapers source="local" disabled={!local.files.length || local.status === 'scanning'} />
+      <AcrylicInput className={styles.search} aria-label={zh ? '搜索本地壁纸' : 'Search Local wallpapers'} placeholder={zh ? '搜索文件名或相对路径' : 'Search filename or relative path'} value={query} onChange={event => setQuery(event.target.value)} maxLength={128} />
+      <button className={styles.iconButton} aria-label={local.status === 'no-folder' ? zh ? '选择文件夹' : 'Choose folder' : zh ? '更换文件夹' : 'Change folder'} disabled={local.status === 'restoring'} onClick={() => void pick()}><FolderOpenIcon size={19} /></button>
+      <button className={styles.iconButton} aria-label={zh ? '刷新列表' : 'Refresh files'} disabled={busy || local.status === 'permission' || local.status === 'no-folder'} onClick={() => { if (!local.persistent) input.current!.click(); else void local.scan().then(() => cache.clear()).catch(() => {}) }}><ArrowsClockwiseIcon size={19} /></button>
+      <ApplyWallpapers source="local" disabled={!local.files.length || busy} />
     </div>
     <div className={styles.gridArea}>
-      {(!local.persistent || local.status) && <p className={styles.localNotice} role="status">{local.status ? messages[local.status] : zh ? '兼容模式：刷新后可能需要重新选择文件夹。' : 'Compatibility mode: select the folder again after reloading.'}</p>}
+      {(!local.persistent || local.status) && <StartNotice className={styles.localNotice}>{local.status ? messages[local.status] : zh ? '兼容模式：刷新后可能需要重新选择文件夹。' : 'Compatibility mode: select the folder again after reloading.'}</StartNotice>}
+      {local.status === 'permission' && <button className={styles.restore} onClick={() => void restore()}>{zh ? '恢复访问' : 'Restore access'}</button>}
       <div className={styles.grid} aria-busy={local.status === 'scanning'}>
         {!local.files.length && local.status === 'scanning' ? Array.from({ length: 9 }, (_, i) => <div key={i} className={styles.skeleton} />) : filtered.slice((currentPage - 1) * 9, currentPage * 9).map(file => <div className={styles.card} key={file.path} data-selected={selected?.path === file.path}>
           <button className={styles.cardImage} aria-label={zh ? '预览 ' + file.name : 'Preview ' + file.name} aria-pressed={selected?.path === file.path} onClick={() => select(file)}><LocalThumbnail file={file} cache={cache} active={active} /><span className={styles.caption}>{file.name}</span></button>
@@ -84,7 +91,7 @@ function LocalThumbnail({ file, cache, active }: { file: LocalFile; cache: Local
 }
 
 export function LocalDetail({ selection }: { selection: LocalSelection }) {
-  const { preference, choose } = useWallpaper(), { locale } = usePreferences(), zh = locale === 'zh', { file, width, height, fields, url } = selection
+  const { preference, choose } = useWallpaper(), { locale } = useStartPreferences(), zh = locale === 'zh', { file, width, height, fields, url } = selection
   const pinned = preference?.source === 'local' && preference.mode === 'fixed' && preference.fixedPath === file.path
   return <>
     <div className={styles.preview}><LibraryImage key={url} src={url} instant /><WallpaperPin preview pinned={pinned} label={pinned ? zh ? '取消固定' : 'Unpin' : zh ? '固定壁纸' : 'Pin wallpaper'} onClick={() => choose({ version: 1, source: 'local', mode: pinned ? 'random' : 'fixed', ...(!pinned ? { fixedPath: file.path } : {}) })} /></div>

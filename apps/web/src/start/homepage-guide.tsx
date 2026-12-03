@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Popover } from '@base-ui/react/popover'
 import { AnimatePresence, motion } from 'motion/react'
-import { useMotionTiming } from '../motion'
+import { useStartMotion } from './ui/motion'
 import { cx } from '../styles/classes'
-import chrome from './chrome.module.scss'
-import controls from './controls.module.scss'
+import chrome from './ui/overlays.module.scss'
+import controls from './ui/controls.module.scss'
 import styles from './homepage-guide.module.scss'
 import { useStartMessages } from './messages'
 
@@ -16,7 +16,7 @@ export function HomepageGuide({ open, blocked, setOpen }: {
   const m = useStartMessages().homepagePrompt
   const [isExtensionPage, setIsExtensionPage] = useState(false)
   const popup = useRef<HTMLDivElement>(null)
-  const transition = useMotionTiming(0.18)
+  const transition = useStartMotion(0.18)
 
   useLayoutEffect(() => {
     if (['chrome-extension:', 'moz-extension:', 'safari-web-extension:'].includes(window.location.protocol)) setIsExtensionPage(true)

@@ -2,13 +2,13 @@ import { useState } from 'react'
 import { CheckIcon } from '@phosphor-icons/react/dist/ssr/Check'
 import { CopyIcon } from '@phosphor-icons/react/dist/ssr/Copy'
 import { WarningCircleIcon } from '@phosphor-icons/react/dist/ssr/WarningCircle'
-import { usePreferences } from '../../preferences'
+import { useStartPreferences } from '../preferences'
 import { cx } from '../../styles/classes'
-import controls from '../controls.module.scss'
+import controls from '../ui/controls.module.scss'
 import styles from './tools.module.scss'
 
 export function CopyResult({ value }: { value: string }) {
-  const { locale } = usePreferences()
+  const { locale } = useStartPreferences()
   const [status, setStatus] = useState<'copied' | 'failed'>()
   const label = locale === 'zh' ? '复制结果' : 'Copy result'
   const message = status === 'copied' ? (locale === 'zh' ? '已复制' : 'Copied')

@@ -1,0 +1,5 @@
+@use './themes';
+
+html[data-product='main'] { color-scheme: light; }
+html[data-product='main'][data-theme-preference='dark'] { color-scheme: dark; }
+html[data-product='main'][data-theme-preference='system'] { color-scheme: light dark; }

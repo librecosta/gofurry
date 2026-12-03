@@ -1,4 +1,4 @@
-import type { Locale } from '../preferences'
+import type { Locale } from '../locale-path'
 import styles from './profile.module.scss'
 
 type Requirements = { minimum?: string; recommended?: string }

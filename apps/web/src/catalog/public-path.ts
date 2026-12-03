@@ -1,5 +1,5 @@
 import { localizedPath } from '../locale-path'
-import type { Locale, Region } from '../preferences'
+import type { Locale, Region } from '../locale-path'
 import type { Kind } from './detail-server'
 
 export function entityPath(kind: Kind, id: string, slug: string, locale: Locale, region: Region) {

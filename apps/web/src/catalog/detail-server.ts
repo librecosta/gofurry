@@ -1,7 +1,7 @@
 import { webConfig } from '../web-config.server'
 import { createServerFn } from '@tanstack/react-start'
 import { setResponseStatus } from '@tanstack/react-start/server'
-import type { Region } from '../preferences'
+import type { Region } from '../locale-path'
 import { decodeRelated } from '../navigation/data'
 import { publicOrigin } from './public-origin.server'
 import { decodeSiteProfile, decodeSiteStats, type SiteProfileData } from './site-profile-data'

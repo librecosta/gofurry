@@ -32,7 +32,7 @@ test('SSR sends metadata, content and extracted CSS before hydration', async ({ 
 
 for (const colorScheme of ['light', 'dark'] as const) {
   test(`hydration, Popover keyboard/focus, navigation and ${colorScheme} theme`, async ({ page }) => {
-    await page.context().addCookies([{ name: 'gf-theme', value: colorScheme, url: 'http://127.0.0.1:17320' }])
+    await page.context().addCookies([{ name: 'gf-main-theme', value: colorScheme, url: 'http://127.0.0.1:17320' }])
     const errors: string[] = []
     page.on('pageerror', (e) => errors.push(e.message))
     page.on('console', (e) => { if (e.type() === 'error') errors.push(e.text()) })

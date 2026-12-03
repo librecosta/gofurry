@@ -3,7 +3,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { setResponseStatus } from '@tanstack/react-start/server'
 import { isPublicID } from '../catalog/detail-server'
 import { publicOrigin } from '../catalog/public-origin.server'
-import type { Locale, Region } from '../preferences'
+import type { Locale, Region } from '../locale-path'
 
 export type Name = { locale: Locale; name: string }
 export type FactKind = 'technology' | 'domain' | 'http' | 'dns' | 'tls' | 'rdap'

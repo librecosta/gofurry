@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { CompassIcon } from '@phosphor-icons/react/dist/ssr/Compass'
 import { localizedPath } from '../locale-path'
-import type { Locale, Region } from '../preferences'
+import type { Locale, Region } from '../locale-path'
 import { criteriaParams, directoryHref } from './data'
 import type { Page } from './load'
 import { copy } from './messages'

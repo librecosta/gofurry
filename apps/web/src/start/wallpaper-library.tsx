@@ -1,3 +1,4 @@
+import { AcrylicInput } from './ui/controls'
 import { useEffect, useId, useRef, useState, type RefObject } from 'react'
 import { Dialog } from '@base-ui/react/dialog'
 import { Tabs } from '@base-ui/react/tabs'
@@ -6,17 +7,17 @@ import { XIcon } from '@phosphor-icons/react/dist/ssr/X'
 import { CheckIcon } from '@phosphor-icons/react/dist/ssr/Check'
 import { PushPinIcon } from '@phosphor-icons/react/dist/ssr/PushPin'
 import { WarningCircleIcon } from '@phosphor-icons/react/dist/ssr/WarningCircle'
-import { usePreferences } from '../preferences'
-import { useMotionTiming } from '../motion'
+import { useStartPreferences } from './preferences'
+import { useStartMotion } from './ui/motion'
 import { safeLink, wallpaperRequest, WallpaperError, type Wallpaper, type WallpaperPage } from './wallpaper-api'
 import { useWallpaper } from './wallpaper-state'
 import { LocalPanel, LocalDetail, readLocalPreview, type LocalPreviewCache, type LocalSelection } from './local-wallpaper-panel'
 import { localMetadata, type LocalFile } from './local-wallpapers'
 import styles from './wallpaper-library.module.scss'
-import settings from './settings.module.scss'
+import settings from './ui/overlays.module.scss'
 
 export function WallpaperLibrary({ open, close, finalFocus }: { open: boolean; close: () => void; finalFocus: RefObject<HTMLButtonElement | null> }) {
-  const { locale } = usePreferences(), timing = useMotionTiming(0.34)
+  const { locale } = useStartPreferences(), timing = useStartMotion(0.34)
   const heading = locale === 'zh' ? '壁纸库' : 'Wallpaper library'
   return <Dialog.Root open={open} onOpenChange={value => { if (!value) close() }}>
     <AnimatePresence>{open && <Dialog.Portal keepMounted>
@@ -31,7 +32,7 @@ export function WallpaperLibrary({ open, close, finalFocus }: { open: boolean; c
 }
 
 function LibraryContent() {
-  const { locale, region } = usePreferences(), zh = locale === 'zh'
+  const { locale, region } = useStartPreferences(), zh = locale === 'zh'
   const { preference, choose, current, error } = useWallpaper()
   const [tab, setTab] = useState(preference?.source === 'local' ? 'local' : 'featured'), [visitedLocal, visitLocal] = useState(tab === 'local')
   const [query, setQuery] = useState(''), [debounced, setDebounced] = useState(''), [page, setPage] = useState(1)
@@ -39,7 +40,7 @@ function LibraryContent() {
   const [selected, select] = useState<Wallpaper | null>(current), [selectedLocal, selectLocal] = useState<LocalSelection | null>(null)
   const [focusedLocal, focusLocal] = useState<LocalFile | null>(null), [previewing, setPreviewing] = useState(false), [previewError, setPreviewError] = useState('')
   const pages = useRef(new Map<string, { value: WallpaperPage; at: number }>()), previews = useRef<LocalPreviewCache>(new Map()), previewWork = useRef<AbortController | null>(null)
-  const group = useId(), timing = useMotionTiming(0.34)
+  const group = useId(), timing = useStartMotion(0.34)
   useEffect(() => { const timer = setTimeout(() => { setDebounced(query); setPage(1) }, 300); return () => clearTimeout(timer) }, [query])
   useEffect(() => () => { previewWork.current?.abort(); previews.current.clear() }, [])
   useEffect(() => () => { if (selectedLocal) URL.revokeObjectURL(selectedLocal.url) }, [selectedLocal?.url])
@@ -108,7 +109,7 @@ function LibraryContent() {
         <Tabs.Tab value="local" className={styles.tab}>{text('本地', 'Local')}{tab === 'local' && <motion.span className={styles.tabIndicator} layoutId="source" transition={timing} />}</Tabs.Tab>
       </Tabs.List>
       <Tabs.Panel value="featured" keepMounted tabIndex={-1} className={styles.panel}>
-        <div className={styles.tools}><input aria-label={text('搜索精选壁纸', 'Search Featured wallpapers')} placeholder={text('搜索标题或署名', 'Search title or credit')} value={query} maxLength={128} onChange={e => setQuery(e.target.value)} className={styles.search} /><ApplyWallpapers source="official" /></div>
+        <div className={styles.tools}><AcrylicInput aria-label={text('搜索精选壁纸', 'Search Featured wallpapers')} placeholder={text('搜索标题或署名', 'Search title or credit')} value={query} maxLength={128} onChange={e => setQuery(e.target.value)} className={styles.search} /><ApplyWallpapers source="official" /></div>
         <div className={styles.grid} aria-busy={loading} inert={loading}>
           {!result && loading ? Array.from({ length: 9 }, (_, i) => <div key={i} className={styles.skeleton} />) : result?.backgrounds.map(item => <div key={item.id} className={styles.card} data-selected={!selectedLocal && selected?.id === item.id}>
             <button className={styles.cardImage} onClick={() => showOfficial(item)} aria-pressed={!selectedLocal && selected?.id === item.id} aria-label={text('预览 ', 'Preview ') + item.title}><LibraryImage src={item.preview.url} /><span className={styles.caption}>{item.title}</span></button>
@@ -124,7 +125,7 @@ function LibraryContent() {
 }
 
 export function WallpaperPin({ pinned, onClick, label, preview = false }: { pinned: boolean; onClick: () => void; label: string; preview?: boolean }) {
-  const timing = useMotionTiming(0.34)
+  const timing = useStartMotion(0.34)
   return <button className={styles.pin + ' ' + (preview ? styles.previewPin : styles.cardPin)} data-pinned={pinned} aria-label={label} aria-pressed={pinned} onClick={onClick}>
     <motion.span aria-hidden="true" className={styles.pinGlyph} initial={false} animate={{ opacity: pinned ? 0 : 1 }} transition={timing}><PushPinIcon size={17} /></motion.span>
     <motion.span aria-hidden="true" className={styles.pinGlyph} initial={false} animate={{ opacity: pinned ? 1 : 0 }} transition={timing}><PushPinIcon size={17} weight="fill" /></motion.span>
@@ -132,13 +133,13 @@ export function WallpaperPin({ pinned, onClick, label, preview = false }: { pinn
 }
 
 export function ApplyWallpapers({ source, disabled = false }: { source: 'official' | 'local'; disabled?: boolean }) {
-  const { choose, preference } = useWallpaper(), { locale } = usePreferences()
+  const { choose, preference } = useWallpaper(), { locale } = useStartPreferences()
   const label = source === 'official' ? locale === 'zh' ? '应用精选壁纸' : 'Use Featured wallpapers' : locale === 'zh' ? '应用本地壁纸' : 'Use Local wallpapers'
   return <button className={styles.iconButton} aria-label={label} aria-pressed={preference?.source === source && preference.mode === 'random'} disabled={disabled} onClick={() => choose({ version: 1, source, mode: 'random' })}><CheckIcon size={19} /></button>
 }
 
 export function LibraryImage({ src, instant = false }: { src: string; instant?: boolean }) {
-  const [state, setState] = useState(instant ? 'ready' : 'loading'), timing = useMotionTiming(0.2)
+  const [state, setState] = useState(instant ? 'ready' : 'loading'), timing = useStartMotion(0.2)
   return <><motion.img src={src} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" initial={false} animate={{ opacity: state === 'ready' ? 1 : 0 }} transition={timing} onLoad={e => { void e.currentTarget.decode().then(() => setState('ready'), () => setState('failed')) }} onError={() => setState('failed')} />{state === 'failed' && <span role="status"><WarningCircleIcon size={20} /></span>}</>
 }
 export const formatBytes = (n: number) => Number.isFinite(n) ? n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.ceil(n / 1024) + ' KB' : ''

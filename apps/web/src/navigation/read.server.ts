@@ -1,5 +1,5 @@
 import { webConfig } from '../web-config.server'
-import type { Locale, Region } from '../preferences'
+import type { Locale, Region } from '../locale-path'
 import { apiQuery, decodeDirectory, decodeHome, normalizeCriteria, type Criteria } from './data'
 
 const unavailable = () => new Response(null, { status: 503, headers: { 'Cache-Control': 'no-store' } })

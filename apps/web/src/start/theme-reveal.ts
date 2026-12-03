@@ -1,11 +1,11 @@
 import { useEffect, useRef } from 'react'
 import { flushSync } from 'react-dom'
-import { usePreferences, type ThemePreference } from '../preferences'
+import { useStartPreferences, type ThemePreference } from './preferences'
 
 // The legacy controller owns the optional snapshot; preferences still own state
 // and the cookie. flushSync is React's equivalent of the legacy nextTick commit.
 export function useThemeReveal() {
-  const { theme, setTheme } = usePreferences()
+  const { theme, setTheme } = useStartPreferences()
   const controller = useRef<ReturnType<typeof createThemeReveal> | null>(null)
   useEffect(() => () => { controller.current?.dispose(); controller.current = null }, [])
   return (button: HTMLElement, preference: ThemePreference = theme === 'light' ? 'dark' : 'light') => {

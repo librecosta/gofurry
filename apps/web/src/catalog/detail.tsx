@@ -1,6 +1,6 @@
 import { notFound, redirect } from '@tanstack/react-router'
 import { defaultLocale } from '../locale-path'
-import type { Locale, Region } from '../preferences'
+import type { Locale, Region } from '../locale-path'
 import { isPublicID, readCatalogDetail, type Detail, type Kind } from './detail-server'
 import { entityPath } from './public-path'
 import styles from './detail.module.scss'

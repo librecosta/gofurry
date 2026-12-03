@@ -2,7 +2,7 @@ import { lazy } from 'react'
 import { ChartBarIcon } from '@phosphor-icons/react/dist/ssr/ChartBar'
 import { ImagesSquareIcon } from '@phosphor-icons/react/dist/ssr/ImagesSquare'
 import { SparkleIcon } from '@phosphor-icons/react/dist/ssr/Sparkle'
-import type { Locale } from '../preferences'
+import type { Locale } from '../locale-path'
 
 type CategoryLabels = Record<Locale, string>
 type WidgetCategory = { label: CategoryLabels; children?: Record<string, CategoryLabels> }

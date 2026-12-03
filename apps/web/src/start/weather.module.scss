@@ -1,5 +1,3 @@
-@use '../styles/acrylic-input';
-
 @property --weather-scrollbar-alpha {
   syntax: '<percentage>';
   inherits: true;
@@ -108,7 +106,7 @@
   border-radius: 5px;
   font: inherit;
   font-size: 12px;
-  @include acrylic-input.surface;
+
 }
 .cityList {
   margin-top: 6px;

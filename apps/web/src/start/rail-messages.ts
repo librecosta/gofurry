@@ -1,4 +1,4 @@
-import { usePreferences } from '../preferences'
+import { useStartPreferences } from './preferences'
 
 const messages = {
   zh: {
@@ -21,4 +21,4 @@ const messages = {
   },
 }
 
-export function useRailMessages() { return messages[usePreferences().locale] }
+export function useRailMessages() { return messages[useStartPreferences().locale] }

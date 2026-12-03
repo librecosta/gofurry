@@ -1,9 +1,10 @@
+import { AcrylicInput } from './ui/controls'
 import { useEffect, useId, useRef, useState } from 'react'
 import { CrosshairIcon } from '@phosphor-icons/react/dist/ssr/Crosshair'
 import { ArrowLeftIcon } from '@phosphor-icons/react/dist/ssr/ArrowLeft'
 import { GlobeIcon } from '@phosphor-icons/react/dist/ssr/Globe'
 import { useIsPresent } from 'motion/react'
-import { usePreferences } from '../preferences'
+import { useStartPreferences } from './preferences'
 import { useStartMessages } from './messages'
 import styles from './weather.module.scss'
 
@@ -13,7 +14,7 @@ function isCity(city: City | undefined): city is City {
 }
 
 export function WeatherCityPicker({ selected, active: enabled, locationSource, onSelect, onBack }: { selected: string | null; active: boolean; locationSource: 'ip' | 'manual'; onSelect: (id: string | null) => void; onBack: () => void }) {
-  const { locale, region } = usePreferences()
+  const { locale, region } = useStartPreferences()
   const m = useStartMessages().weather
   const [query, setQuery] = useState(''), [composing, setComposing] = useState(false)
   const [results, setResults] = useState<City[]>([]), [active, setActive] = useState(-1)
@@ -102,7 +103,7 @@ export function WeatherCityPicker({ selected, active: enabled, locationSource, o
       <button className={styles.cityAction} type="button" aria-describedby={hintId} aria-busy={locating} disabled={locating} onClick={locate}><CrosshairIcon size={14} aria-hidden="true" />{m.locate}</button>
     </div>
     <p className={styles.note} id={hintId}>{m.locationHint}</p>
-    <input ref={input} className={styles.cityInput} value={query} maxLength={80} placeholder={m.citySearch} aria-label={m.citySearch}
+    <AcrylicInput ref={input} className={styles.cityInput} value={query} maxLength={80} placeholder={m.citySearch} aria-label={m.citySearch}
       role="combobox" aria-autocomplete="list" aria-expanded={results.length > 0} aria-controls={listId} aria-activedescendant={active >= 0 ? `${listId}-${active}` : undefined}
       onChange={event => { cancelLocation(); setLocating(false); setLocationStatus(''); setQuery(event.target.value) }} onCompositionStart={() => setComposing(true)} onCompositionEnd={() => setComposing(false)}
       onKeyDown={event => {

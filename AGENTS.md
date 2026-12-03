@@ -4,6 +4,8 @@ GoFurry VNext is a pnpm workspace with a TanStack Start + React SSR Web, SCSS/CS
 
 Read `.agents/architecture.md` for boundaries and `README.md` for setup. `docs/v0.1-c0.md` records the styling/motion comparison and migration; `docs/v0.1-b0.md` records Go/configuration governance and `docs/v0.1-a.md` is historical. Issue #1 tracks deferred integrations; Issue #2 defers shared UI/Go libraries.
 
+Read [.agents/forbidden.md](.agents/forbidden.md) before changes. For visual work, use [Start design](.agents/design-start.md) or [main-site design](.agents/design-main.md) according to the product you are editing.
+
 - Work on `develop` and preserve existing changes. Coordinate explicitly requested workspace integrations on each affected repository's `develop` branch.
 - `third-party/go-furry` is read-only legacy reference, excluded from builds. Never advance its gitlink as part of routine work.
 - Keep `routers/router.go` (groups), `routers/url.go` (URL mapping), and `routers/health.go` separate. Handlers belong outside routers.
@@ -32,7 +34,7 @@ Read `.agents/architecture.md` for boundaries and `README.md` for setup. `docs/v
 
 ## Styling, motion and interaction states
 
-- SCSS + CSS Modules is the only styling system; do not add StyleX, Tailwind or runtime CSS injection. `styles/tokens.scss` is the single semantic palette, exposed through CSS custom properties by `themes.scss`; `global.scss` is linked before first paint. Keep component rules in `*.module.scss`.
+- SCSS + CSS Modules is the styling system. Each product owns its semantic tokens and theme stylesheet. The root loads the shared technical stylesheet and the active product's appearance before first paint. Keep component rules in CSS Modules.
 - Motion (`motion/react`) owns popup, selection and image opacity/transform timelines. Use `AnimatePresence` for exits and honor reduced-motion. Never animate the same property with CSS transitions and Motion. Simple color states stay in SCSS; the native circular theme View Transition stays in `start/theme-reveal.ts`.
 - Base UI owns positioning, focus, keyboard behavior and semantics. Compose `render` with Motion and `Portal keepMounted` with `AnimatePresence`; do not add CSS starting/ending opacity or transform rules. Keep static positioning separate from animated transforms.
 
@@ -43,7 +45,7 @@ Read `.agents/architecture.md` for boundaries and `README.md` for setup. `docs/v
 - Use existing semantic tokens for focus feedback; suppress native black outlines only within components that provide their own accessible focus indicator.
 - Never clear outlines globally. Each component owns its keyboard accessibility.
 - Native HTML `title` tooltips are forbidden on all interactive controls and their wrappers, including attributes injected through props or DOM APIs. Use visible text / `aria-label` for accessible names and `aria-describedby` for necessary descriptions. Preserve document `<title>` and Dialog/Popover title semantics; do not add a tooltip library to replace removed native tips.
-- Compact overlay text inputs share `styles/_acrylic-input.scss`: no hover surface changes, outline, border or shadow; focus/blur changes the semantic background over 420ms with reduced-motion support. Keyboard focus must remain clearly visible.
+- Start compact overlay text inputs share the acrylic input in `start/ui/controls.tsx`. Keep their focus treatment and reduced-motion support.
 - For new inputs, buttons, menus and dialogs, check pointer hover/click and keyboard Tab focus in both Light and Dark themes.
 
 Use the normal Admin game and site draft flows for manual intake. Prefill and refresh use the region's existing Harvest connection.

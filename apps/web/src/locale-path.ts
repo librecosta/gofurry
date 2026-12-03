@@ -1,4 +1,5 @@
-import type { Locale, Region } from './preferences'
+export type Region = 'CN' | 'INTL'
+export type Locale = 'zh' | 'en'
 
 export function defaultLocale(region: Region): Locale { return region === 'CN' ? 'zh' : 'en' }
 export function localeForPath(pathname: string, region: Region): Locale {
@@ -10,4 +11,5 @@ export function localizedPath(pathname: string, locale: Locale, region: Region) 
   return locale === defaultLocale(region) ? path : `/${locale}${path}`
 }
 export function isStartPath(pathname: string) { return /^\/(?:(?:en|zh)\/)?start\/?$/.test(pathname) }
+export function isStartGalleryPath(pathname: string) { return /^\/lab\/ui\/start\/?$/.test(pathname) }
 export function isCatalogPath(pathname: string) { return /^\/(?:(?:en|zh)\/)?(?:sites|games)(?:\/|$)/.test(pathname) }

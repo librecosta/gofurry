@@ -1,15 +1,15 @@
 import { cx } from '../styles/classes'
 import { useEffect, useLayoutEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type KeyboardEventHandler, type ReactNode, type Ref } from 'react'
 import { AnimatePresence, motion, useIsPresent } from 'motion/react'
-import { useMotionTiming } from '../motion'
+import { useStartMotion } from './ui/motion'
 import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/ssr/MagnifyingGlass'
 import { CaretDownIcon } from '@phosphor-icons/react/dist/ssr/CaretDown'
 import { CaretLeftIcon } from '@phosphor-icons/react/dist/ssr/CaretLeft'
 import { CaretRightIcon } from '@phosphor-icons/react/dist/ssr/CaretRight'
 import { XIcon } from '@phosphor-icons/react/dist/ssr/X'
 import { QuickAccess } from './quick-access'
-import { useStartSurface } from './start-material'
-import { usePreferences } from '../preferences'
+import { useStartSurface } from './ui/start-material'
+import { useStartPreferences } from './preferences'
 import styles from './search.module.scss'
 import { useStartMessages } from './messages'
 import { categories, availablePlatforms, resolveSelection, searchURL, type Category } from './search-platforms'
@@ -18,16 +18,16 @@ type Panel = 'platforms' | 'suggestions' | null
 type Suggestions = { query: string; items: string[] }
 
 export function SearchBox() {
-  const hoverTransition = useMotionTiming(0.3)
-  const validationTransition = useMotionTiming(0.18)
-  const { region, locale, quickAccess, contentPreference, showFurrySearch } = usePreferences()
+  const hoverTransition = useStartMotion(0.3)
+  const validationTransition = useStartMotion(0.18)
+  const { region, locale, quickAccess, contentPreference, showFurrySearch } = useStartPreferences()
   const m = useStartMessages()
   const [mobile, setMobile] = useState<boolean | null>(null)
   const [platformWidth, setPlatformWidth] = useState<number>()
   const platformName = useRef<HTMLSpanElement>(null)
   const platformMeasured = useRef(false)
   const [tailHeight, setTailHeight] = useState<number>()
-  const tailTransition = useMotionTiming()
+  const tailTransition = useStartMotion()
   const [selection, setSelection] = useState<{ category: Category; id: string }>({ category: 'search', id: 'bing' })
   const [keyword, setKeyword] = useState('')
   const [emptySearch, setEmptySearch] = useState(false)
@@ -326,7 +326,7 @@ export function SearchBox() {
 }
 
 function SearchTailView({ children, onMeasure }: { children: ReactNode; onMeasure: (height: number) => void }) {
-  const present = useIsPresent(), transition = useMotionTiming()
+  const present = useIsPresent(), transition = useStartMotion()
   const ref = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     if (!present) return
@@ -352,7 +352,7 @@ function SearchCategoryButton({ label, selected, onSelect }: { label: string; se
 
 function SearchPanel({ ref, id, label, kind, onKeyDown, children }: { ref: Ref<HTMLDivElement>; id: string; label: string; kind: Exclude<Panel, null>; onKeyDown: KeyboardEventHandler<HTMLDivElement>; children: ReactNode }) {
   const present = useIsPresent()
-  const transition = useMotionTiming()
+  const transition = useStartMotion()
   // Both lists fade without moving glyphs across fractional device pixels.
   return <motion.div ref={ref} id={id} role="listbox" aria-label={label} data-search-panel={kind} data-open={present} aria-hidden={!present} inert={!present}
     onKeyDown={onKeyDown} className={styles.panel} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={transition}>{children}</motion.div>

@@ -1,3 +1,4 @@
+import { AcrylicInput } from './ui/controls'
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { Tabs } from '@base-ui/react/tabs'
 import { ArrowDownIcon } from '@phosphor-icons/react/dist/ssr/ArrowDown'
@@ -6,10 +7,10 @@ import { CheckIcon } from '@phosphor-icons/react/dist/ssr/Check'
 import { DotsSixVerticalIcon } from '@phosphor-icons/react/dist/ssr/DotsSixVertical'
 import { TrashIcon } from '@phosphor-icons/react/dist/ssr/Trash'
 import { motion, Reorder, useDragControls } from 'motion/react'
-import { useMotionTiming } from '../motion'
-import { usePreferences } from '../preferences'
+import { useStartMotion } from './ui/motion'
+import { useStartPreferences } from './preferences'
 import { cx } from '../styles/classes'
-import controls from './controls.module.scss'
+import controls from './ui/controls.module.scss'
 import { useRailMessages } from './rail-messages'
 import { getWidget, widgetCatalog, widgetCategories, type WidgetId } from './widget-catalog'
 import { useWidgetRails } from './widget-rails-state'
@@ -21,7 +22,7 @@ type Category = typeof categories[number]
 const pageSize = 9
 
 export default function WidgetManager() {
-  const { locale } = usePreferences()
+  const { locale } = useStartPreferences()
   const m = useRailMessages()
   const { widgets, toggleWidget } = useWidgetRails()
   const [tab, setTab] = useState<'added' | 'library'>('library')
@@ -37,7 +38,7 @@ export default function WidgetManager() {
 
   return <Tabs.Root value={tab} onValueChange={value => setTab(value === 'added' ? 'added' : 'library')} className={styles.workspace}>
     <aside className={styles.sidebar}>
-      <input type="search" aria-label={m.search} placeholder={m.search} className={styles.search} value={query} maxLength={80}
+      <AcrylicInput type="search" aria-label={m.search} placeholder={m.search} className={styles.search} value={query} maxLength={80}
         onChange={event => { setQuery(event.target.value); browse() }} />
       <CategoryRail selected={category} select={id => { setCategory(id); browse() }} />
     </aside>
@@ -80,13 +81,13 @@ function hookPath(y: number, preview = false) {
 }
 
 function CategoryRail({ selected, select }: { selected: Category; select: (id: Category) => void }) {
-  const { locale } = usePreferences()
+  const { locale } = useStartPreferences()
   const m = useRailMessages()
   const rail = useRef<HTMLDivElement>(null)
   const [centers, setCenters] = useState<number[]>([])
   const [hovered, setHovered] = useState<Category | null>(null)
   const [focused, setFocused] = useState<Category | null>(null)
-  const timing = useMotionTiming(0.36)
+  const timing = useStartMotion(0.36)
   const position = timing.duration ? { type: 'spring', duration: timing.duration, bounce: 0.12 } as const : timing
 
   useLayoutEffect(() => {
@@ -170,12 +171,12 @@ function AddedWidget({ id, sortable, first, last, list, help, move, commit }: {
   id: WidgetId; sortable: boolean; first: boolean; last: boolean; list: RefObject<HTMLUListElement | null>
   help: string; move: (offset: -1 | 1) => void; commit: () => void
 }) {
-  const { locale } = usePreferences()
+  const { locale } = useStartPreferences()
   const m = useRailMessages()
   const { toggleWidget } = useWidgetRails()
   const { Icon, name } = getWidget(id)
   const drag = useDragControls()
-  const timing = useMotionTiming(0.36)
+  const timing = useStartMotion(0.36)
   return <Reorder.Item value={id} dragListener={false} dragControls={drag} dragConstraints={list} dragElastic={0} dragMomentum={false}
     layout="position" transition={timing} whileDrag={{ opacity: 0.8 }} onDragEnd={commit} className={styles.addedRow}>
     {sortable && <button type="button" className={cx(styles.rowAction, styles.grip)} aria-label={`${m.reorder} ${name[locale]}`} aria-describedby={help}

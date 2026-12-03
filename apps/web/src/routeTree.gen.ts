@@ -15,7 +15,11 @@ import { Route as LivezRouteImport } from './routes/livez'
 import { Route as ReadyzRouteImport } from './routes/readyz'
 import { Route as StatusRouteImport } from './routes/status'
 import { Route as StartStartRouteImport } from './routes/_start.start'
+import { Route as LabUiRouteImport } from './routes/lab.ui'
 import { Route as StartLanguageStartRouteImport } from './routes/_start.$language.start'
+import { Route as LabUiIndexRouteImport } from './routes/lab.ui.index'
+import { Route as LabUiMainRouteImport } from './routes/lab.ui.main'
+import { Route as LabUiStartRouteImport } from './routes/lab.ui.start'
 import { Route as Char123LanguageChar125GamesIndexRouteImport } from './routes/{-$language}.games.index'
 import { Route as Char123LanguageChar125GamesDirectoryRouteImport } from './routes/{-$language}.games.directory'
 import { Route as Char123LanguageChar125SitesIndexRouteImport } from './routes/{-$language}.sites.index'
@@ -62,10 +66,30 @@ const StartStartRoute = StartStartRouteImport.update({
   path: '/start',
   getParentRoute: () => StartRoute,
 } as any)
+const LabUiRoute = LabUiRouteImport.update({
+  id: '/lab/ui',
+  path: '/lab/ui',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const StartLanguageStartRoute = StartLanguageStartRouteImport.update({
   id: '/$language/start',
   path: '/$language/start',
   getParentRoute: () => StartRoute,
+} as any)
+const LabUiIndexRoute = LabUiIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => LabUiRoute,
+} as any)
+const LabUiMainRoute = LabUiMainRouteImport.update({
+  id: '/main',
+  path: '/main',
+  getParentRoute: () => LabUiRoute,
+} as any)
+const LabUiStartRoute = LabUiStartRouteImport.update({
+  id: '/start',
+  path: '/start',
+  getParentRoute: () => LabUiRoute,
 } as any)
 const Char123LanguageChar125GamesIndexRoute =
   Char123LanguageChar125GamesIndexRouteImport.update({
@@ -166,9 +190,13 @@ export interface FileRoutesByFullPath {
   '/readyz': typeof ReadyzRoute
   '/status': typeof StatusRoute
   '/start': typeof StartStartRoute
+  '/lab/ui': typeof LabUiRouteWithChildren
   '/$language/start': typeof StartLanguageStartRoute
+  '/lab/ui/main': typeof LabUiMainRoute
+  '/lab/ui/start': typeof LabUiStartRoute
   '/{-$language}/games/directory': typeof Char123LanguageChar125GamesDirectoryRoute
   '/{-$language}/sites/directory': typeof Char123LanguageChar125SitesDirectoryRoute
+  '/lab/ui/': typeof LabUiIndexRoute
   '/{-$language}/games/': typeof Char123LanguageChar125GamesIndexRoute
   '/{-$language}/sites/': typeof Char123LanguageChar125SitesIndexRoute
   '/api/v1/sites/directory': typeof ApiV1SitesDirectoryRoute
@@ -191,8 +219,11 @@ export interface FileRoutesByTo {
   '/status': typeof StatusRoute
   '/start': typeof StartStartRoute
   '/$language/start': typeof StartLanguageStartRoute
+  '/lab/ui/main': typeof LabUiMainRoute
+  '/lab/ui/start': typeof LabUiStartRoute
   '/{-$language}/games/directory': typeof Char123LanguageChar125GamesDirectoryRoute
   '/{-$language}/sites/directory': typeof Char123LanguageChar125SitesDirectoryRoute
+  '/lab/ui': typeof LabUiIndexRoute
   '/{-$language}/games': typeof Char123LanguageChar125GamesIndexRoute
   '/{-$language}/sites': typeof Char123LanguageChar125SitesIndexRoute
   '/api/v1/sites/directory': typeof ApiV1SitesDirectoryRoute
@@ -216,9 +247,13 @@ export interface FileRoutesById {
   '/readyz': typeof ReadyzRoute
   '/status': typeof StatusRoute
   '/_start/start': typeof StartStartRoute
+  '/lab/ui': typeof LabUiRouteWithChildren
   '/_start/$language/start': typeof StartLanguageStartRoute
+  '/lab/ui/main': typeof LabUiMainRoute
+  '/lab/ui/start': typeof LabUiStartRoute
   '/{-$language}/games/directory': typeof Char123LanguageChar125GamesDirectoryRoute
   '/{-$language}/sites/directory': typeof Char123LanguageChar125SitesDirectoryRoute
+  '/lab/ui/': typeof LabUiIndexRoute
   '/{-$language}/games/': typeof Char123LanguageChar125GamesIndexRoute
   '/{-$language}/sites/': typeof Char123LanguageChar125SitesIndexRoute
   '/api/v1/sites/directory': typeof ApiV1SitesDirectoryRoute
@@ -242,9 +277,13 @@ export interface FileRouteTypes {
     | '/readyz'
     | '/status'
     | '/start'
+    | '/lab/ui'
     | '/$language/start'
+    | '/lab/ui/main'
+    | '/lab/ui/start'
     | '/{-$language}/games/directory'
     | '/{-$language}/sites/directory'
+    | '/lab/ui/'
     | '/{-$language}/games/'
     | '/{-$language}/sites/'
     | '/api/v1/sites/directory'
@@ -267,8 +306,11 @@ export interface FileRouteTypes {
     | '/status'
     | '/start'
     | '/$language/start'
+    | '/lab/ui/main'
+    | '/lab/ui/start'
     | '/{-$language}/games/directory'
     | '/{-$language}/sites/directory'
+    | '/lab/ui'
     | '/{-$language}/games'
     | '/{-$language}/sites'
     | '/api/v1/sites/directory'
@@ -291,9 +333,13 @@ export interface FileRouteTypes {
     | '/readyz'
     | '/status'
     | '/_start/start'
+    | '/lab/ui'
     | '/_start/$language/start'
+    | '/lab/ui/main'
+    | '/lab/ui/start'
     | '/{-$language}/games/directory'
     | '/{-$language}/sites/directory'
+    | '/lab/ui/'
     | '/{-$language}/games/'
     | '/{-$language}/sites/'
     | '/api/v1/sites/directory'
@@ -316,6 +362,7 @@ export interface RootRouteChildren {
   LivezRoute: typeof LivezRoute
   ReadyzRoute: typeof ReadyzRoute
   StatusRoute: typeof StatusRoute
+  LabUiRoute: typeof LabUiRouteWithChildren
   Char123LanguageChar125GamesDirectoryRoute: typeof Char123LanguageChar125GamesDirectoryRoute
   Char123LanguageChar125SitesDirectoryRoute: typeof Char123LanguageChar125SitesDirectoryRoute
   Char123LanguageChar125GamesIndexRoute: typeof Char123LanguageChar125GamesIndexRoute
@@ -376,12 +423,40 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StartStartRouteImport
       parentRoute: typeof StartRoute
     }
+    '/lab/ui': {
+      id: '/lab/ui'
+      path: '/lab/ui'
+      fullPath: '/lab/ui'
+      preLoaderRoute: typeof LabUiRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_start/$language/start': {
       id: '/_start/$language/start'
       path: '/$language/start'
       fullPath: '/$language/start'
       preLoaderRoute: typeof StartLanguageStartRouteImport
       parentRoute: typeof StartRoute
+    }
+    '/lab/ui/': {
+      id: '/lab/ui/'
+      path: '/'
+      fullPath: '/lab/ui/'
+      preLoaderRoute: typeof LabUiIndexRouteImport
+      parentRoute: typeof LabUiRoute
+    }
+    '/lab/ui/main': {
+      id: '/lab/ui/main'
+      path: '/main'
+      fullPath: '/lab/ui/main'
+      preLoaderRoute: typeof LabUiMainRouteImport
+      parentRoute: typeof LabUiRoute
+    }
+    '/lab/ui/start': {
+      id: '/lab/ui/start'
+      path: '/start'
+      fullPath: '/lab/ui/start'
+      preLoaderRoute: typeof LabUiStartRouteImport
+      parentRoute: typeof LabUiRoute
     }
     '/{-$language}/games/': {
       id: '/{-$language}/games/'
@@ -510,6 +585,20 @@ const StartRouteChildren: StartRouteChildren = {
 
 const StartRouteWithChildren = StartRoute._addFileChildren(StartRouteChildren)
 
+interface LabUiRouteChildren {
+  LabUiMainRoute: typeof LabUiMainRoute
+  LabUiStartRoute: typeof LabUiStartRoute
+  LabUiIndexRoute: typeof LabUiIndexRoute
+}
+
+const LabUiRouteChildren: LabUiRouteChildren = {
+  LabUiMainRoute: LabUiMainRoute,
+  LabUiStartRoute: LabUiStartRoute,
+  LabUiIndexRoute: LabUiIndexRoute,
+}
+
+const LabUiRouteWithChildren = LabUiRoute._addFileChildren(LabUiRouteChildren)
+
 interface ApiV1StartBackgroundsRouteChildren {
   ApiV1StartBackgroundsIdRoute: typeof ApiV1StartBackgroundsIdRoute
 }
@@ -540,6 +629,7 @@ const rootRouteChildren: RootRouteChildren = {
   LivezRoute: LivezRoute,
   ReadyzRoute: ReadyzRoute,
   StatusRoute: StatusRoute,
+  LabUiRoute: LabUiRouteWithChildren,
   Char123LanguageChar125GamesDirectoryRoute:
     Char123LanguageChar125GamesDirectoryRoute,
   Char123LanguageChar125SitesDirectoryRoute:

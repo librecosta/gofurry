@@ -1,4 +1,4 @@
-import { usePreferences } from '../preferences'
+import { useStartPreferences } from './preferences'
 
 const messages = {
   zh: {
@@ -16,4 +16,4 @@ const messages = {
     unpinHint: 'Keep existing recent visits', deleteHint: 'Remove both pin and recent visits', up: 'Move up', down: 'Move down', drag: 'Drag to reorder',
   },
 }
-export function useQuickMessages() { return messages[usePreferences().locale] }
+export function useQuickMessages() { return messages[useStartPreferences().locale] }

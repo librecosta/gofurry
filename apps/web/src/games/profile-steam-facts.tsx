@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { Locale } from '../preferences'
+import type { Locale } from '../locale-path'
 import { marketLabel, profileCopy } from './profile-copy'
 import { money, utcDate, type PublicSteamChange, type SteamFacts } from './profile-data'
 import { readGameChanges, type ProfilePage } from './profile-load'

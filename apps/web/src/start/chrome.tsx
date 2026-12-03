@@ -2,7 +2,7 @@ import { cx } from '../styles/classes'
 import { Link } from '@tanstack/react-router'
 import { useId, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { useMotionTiming } from '../motion'
+import { useStartMotion } from './ui/motion'
 import { HouseIcon } from '@phosphor-icons/react/dist/ssr/House'
 import { CompassIcon } from '@phosphor-icons/react/dist/ssr/Compass'
 import { GameControllerIcon } from '@phosphor-icons/react/dist/ssr/GameController'
@@ -11,8 +11,10 @@ import { SignInIcon } from '@phosphor-icons/react/dist/ssr/SignIn'
 import { Menu } from '@base-ui/react/menu'
 import { Popover } from '@base-ui/react/popover'
 import styles from './chrome.module.scss'
-import { usePreferences } from '../preferences'
-import controls from './controls.module.scss'
+import overlay from './ui/overlays.module.scss'
+import { StartIconButton } from './ui/controls'
+import { useStartPreferences } from './preferences'
+import controls from './ui/controls.module.scss'
 import { cnFiling } from './filing.config'
 import { useStartMessages } from './messages'
 import { localizedPath } from '../locale-path'
@@ -23,7 +25,7 @@ import { HomepageGuide } from './homepage-guide'
 type HeaderPanel = 'homepage' | 'weather' | 'settings'
 
 export function StartHeader() {
-  const { locale, region, showHomepageEntry } = usePreferences()
+  const { locale, region, showHomepageEntry } = useStartPreferences()
   const m = useStartMessages()
   const home = localizedPath('/', locale, region)
   const [brandOpen, setBrandOpen] = useState(false)
@@ -32,7 +34,7 @@ export function StartHeader() {
   const changePanel = (target: HeaderPanel, open: boolean) => setPanel(current => open ? target : current === target ? null : current)
   const brandPopup = useRef<HTMLDivElement>(null)
   const unavailableId = useId()
-  const transition = useMotionTiming()
+  const transition = useStartMotion()
   // Keep text on its final pixel grid throughout the fade, including scaled displays.
   const animation = { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 }, transition }
   return <header className={styles.header}>
@@ -43,7 +45,7 @@ export function StartHeader() {
       <AnimatePresence>{brandOpen && <Popover.Portal keepMounted>
         <Popover.Positioner positionMethod="fixed" align="start" sideOffset={8} collisionPadding={16} className={styles.menuPositioner}>
           <Popover.Popup ref={brandPopup} data-start-brand initialFocus={type => type === 'keyboard' ? true : brandPopup.current}
-            className={cx(styles.menu, styles.brandPopup)} render={<motion.div {...animation} />}>
+            className={cx(overlay.menu, styles.brandPopup)} render={<motion.div {...animation} />}>
             <Popover.Title className={styles.srOnly}>{m.navigation}</Popover.Title>
             <p id={unavailableId} className={styles.srOnly}>{m.unavailable}</p>
             <nav aria-label={m.navigation}>
@@ -62,11 +64,11 @@ export function StartHeader() {
       <StartWeather open={panel === 'weather'} setOpen={value => changePanel('weather', value)} skipExit={panel === 'homepage'} />
       <StartSettings open={panel === 'settings'} setOpen={value => changePanel('settings', value)} />
       <Menu.Root open={userOpen} onOpenChange={setUserOpen} modal={false} highlightItemOnHover={false}>
-        <Menu.Trigger aria-label={m.user} className={cx(controls.header, styles.action)}><UserCircleIcon size={21} aria-hidden="true" /></Menu.Trigger>
+        <Menu.Trigger aria-label={m.user} className={styles.action} render={<StartIconButton tone="header" />}><UserCircleIcon size={21} aria-hidden="true" /></Menu.Trigger>
         <AnimatePresence>{userOpen && <Menu.Portal keepMounted>
           <Menu.Positioner positionMethod="fixed" align="end" sideOffset={8} className={styles.menuPositioner}>
-            <Menu.Popup aria-label={m.user} data-start-user-menu className={styles.menu} render={<motion.div {...animation} />}>
-              <Menu.Item disabled closeOnClick={false} aria-label={`${m.login} (${m.unavailable})`} className={styles.menuItem}>
+            <Menu.Popup aria-label={m.user} data-start-user-menu className={overlay.menu} render={<motion.div {...animation} />}>
+              <Menu.Item disabled closeOnClick={false} aria-label={`${m.login} (${m.unavailable})`} className={overlay.menuItem}>
                 <SignInIcon size={18} aria-hidden="true" />{m.login}
               </Menu.Item>
             </Menu.Popup>
@@ -78,7 +80,7 @@ export function StartHeader() {
 }
 
 export function StartFooter() {
-  const { region } = usePreferences()
+  const { region } = useStartPreferences()
   const m = useStartMessages()
   if (region !== 'CN') return null
   const hasICP = !!cnFiling.icp || cnFiling.showPending

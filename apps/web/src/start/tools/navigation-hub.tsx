@@ -1,15 +1,15 @@
 import { useState } from 'react'
 import { GlobeIcon } from '@phosphor-icons/react/dist/ssr/Globe'
-import type { Locale } from '../../preferences'
-import { usePreferences } from '../../preferences'
+import type { Locale } from '../../locale-path'
+import { useStartPreferences } from '../preferences'
 import { cx } from '../../styles/classes'
-import controls from '../controls.module.scss'
+import controls from '../ui/controls.module.scss'
 import styles from './tools.module.scss'
 
 export type HubLink = { name: Record<Locale, string>; icon: string; href: `https://${string}` }
 
 export function NavigationHub({ label, links }: { label: string; links: readonly HubLink[] }) {
-  const { locale } = usePreferences()
+  const { locale } = useStartPreferences()
   return <nav aria-label={label} className={styles.navigation}>
     {links.map(({ name, icon, href }) => <a key={href} href={href} target="_blank" rel="noopener noreferrer" data-quick-ignore
       className={cx(controls.glass, styles.destination)}>

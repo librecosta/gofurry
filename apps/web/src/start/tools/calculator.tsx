@@ -1,8 +1,9 @@
+import { AcrylicInput } from '../ui/controls'
 import { useState } from 'react'
 import { BackspaceIcon } from '@phosphor-icons/react/dist/ssr/Backspace'
-import { usePreferences } from '../../preferences'
+import { useStartPreferences } from '../preferences'
 import { cx } from '../../styles/classes'
-import controls from '../controls.module.scss'
+import controls from '../ui/controls.module.scss'
 import { calculate, displayNumber, expressionLimit } from './calculate'
 import { CopyResult } from './copy-result'
 import styles from './tools.module.scss'
@@ -14,7 +15,7 @@ const labels = {
 }
 
 export default function Calculator() {
-  const { locale } = usePreferences()
+  const { locale } = useStartPreferences()
   const m = labels[locale]
   const [expression, setExpression] = useState('')
   const [result, setResult] = useState<ReturnType<typeof calculate> | null>(null)
@@ -32,7 +33,7 @@ export default function Calculator() {
 
   return <form className={styles.form} onSubmit={event => { event.preventDefault(); setResult(calculate(expression)) }}>
     <label className={styles.field}>{m.expression}
-      <input className={styles.input} value={expression} maxLength={expressionLimit} autoComplete="off" spellCheck={false}
+      <AcrylicInput className={styles.input} value={expression} maxLength={expressionLimit} autoComplete="off" spellCheck={false}
         onChange={event => { setExpression(event.target.value); setResult(null) }} />
     </label>
     <div className={cx(styles.result, styles.calculatorResult)}>

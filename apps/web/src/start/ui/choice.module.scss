@@ -1,0 +1,113 @@
+.selection {
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  bottom: 3px;
+  border-radius: 8px;
+  pointer-events: none;
+  background-color: color-mix(in srgb, var(--overlay-selected-surface) 70%, transparent);
+}
+
+.radio {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border-width: 0;
+  background-color: transparent;
+  box-shadow: none;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.5;
+  user-select: none;
+  color: var(--overlay-text);
+  cursor: pointer;
+  opacity: 1;
+  outline-style: none;
+  outline-width: 2px;
+  outline-offset: -2px;
+  outline-color: var(--overlay-focus);
+  transition-property: color;
+  transition-duration: 400ms;
+  transition-timing-function: var(--overlay-easing);
+  &:is([data-checked]) { color: var(--overlay-selected-text); }
+  &:hover:not([data-disabled]):not(:focus-visible) { color: var(--overlay-hover-text); }
+  &:active:not([data-disabled]):not(:focus-visible) { color: var(--overlay-selected-text); }
+  &:is([data-disabled]) { cursor: not-allowed; }
+  &:is([data-disabled]) { opacity: 0.5; }
+  &:focus-visible { outline-style: solid; }
+}
+
+.language {
+  padding-block: 6px;
+  border-radius: 2px;
+  outline-offset: 4px;
+}
+
+.radioMark {
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  border-width: 1px;
+  border-style: solid;
+  border-color: currentColor;
+  border-radius: 50%;
+}
+
+.radioDot {
+  display: block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: currentColor;
+}
+
+.track {
+  position: relative;
+  display: grid;
+  padding: 3px;
+  border-radius: 10px;
+  background-color: color-mix(in srgb, var(--overlay-surface) 45%, transparent);
+}
+
+.segment {
+  position: relative;
+  justify-content: center;
+  min-width: 0;
+  height: 36px;
+  padding-inline: 6px;
+  gap: 5px;
+  border-radius: 8px;
+  font-size: 13px;
+  white-space: nowrap;
+  background-color: transparent;
+  transition-property: background-color, color;
+  transition-duration: 400ms;
+  @media (max-width: 400px) { gap: 4px; }
+  @media (max-width: 400px) { font-size: 12px; }
+  &:hover:not([data-disabled]):not(:focus-visible) { background-color: color-mix(in srgb, var(--overlay-surface-hover) 35%, transparent); }
+  &:active:not([data-disabled]):not(:focus-visible) { background-color: color-mix(in srgb, var(--overlay-selected-surface) 50%, transparent); }
+  &:active { transition-duration: 120ms; }
+}
+
+.materialTrack .segment {
+  height: auto;
+  min-height: 36px;
+  padding: 4px;
+  font-size: 13px;
+  line-height: 1.25;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.switch { display: inline-flex; align-items: center; flex-shrink: 0; width: 36px; height: 20px; padding: 3px; border: 0; border-radius: 10px; background: var(--overlay-surface); outline: 2px solid transparent; outline-offset: 3px; transition: background-color 300ms var(--overlay-easing);
+  &[data-checked] { background: var(--overlay-selected-surface); }
+  &:hover { background: var(--overlay-surface-hover); }
+  &:active { background: var(--overlay-selected-surface); }
+  &:focus-visible { outline-color: var(--overlay-focus); }
+  &[data-disabled] { opacity: 0.5; cursor: default; }
+}
+.switchThumb { display: block; width: 14px; height: 14px; border-radius: 50%; background: var(--overlay-text); }

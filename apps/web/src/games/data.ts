@@ -1,5 +1,5 @@
 import { localizedPath } from '../locale-path'
-import type { Locale, Region } from '../preferences'
+import type { Locale, Region } from '../locale-path'
 
 export const genres = ['action', 'adventure', 'casual', 'free_to_play', 'indie', 'racing', 'rpg', 'simulation', 'sports', 'strategy'] as const
 export const stores = ['steam', 'itch_io'] as const

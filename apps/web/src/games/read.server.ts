@@ -1,5 +1,5 @@
 import { webConfig } from '../web-config.server'
-import type { Locale, Region } from '../preferences'
+import type { Locale, Region } from '../locale-path'
 import { criteriaQuery, publicID, publicSlug, type Collection, type Criteria, type Game, type Home, type Kind, type List, type Summary } from './data'
 
 function record(value: unknown): value is Record<string, unknown> {

@@ -1,3 +1,4 @@
+import { AcrylicInput } from './ui/controls'
 import { useEffect, useId, useRef, useState, type RefObject } from 'react'
 import { AnimatePresence, motion, Reorder, useDragControls, useIsPresent, type PanInfo } from 'motion/react'
 import { Dialog } from '@base-ui/react/dialog'
@@ -12,13 +13,13 @@ import { PencilSimpleIcon } from '@phosphor-icons/react/dist/ssr/PencilSimple'
 import { TrashIcon } from '@phosphor-icons/react/dist/ssr/Trash'
 import { PushPinIcon } from '@phosphor-icons/react/dist/ssr/PushPin'
 import { PushPinSlashIcon } from '@phosphor-icons/react/dist/ssr/PushPinSlash'
-import { useMotionTiming } from '../motion'
+import { useStartMotion } from './ui/motion'
 import { cx } from '../styles/classes'
 import { useQuickAccess, siteKey, siteURL, visibleSites, type PinnedSite, type QuickSite } from './quick-access-data'
 import { useQuickMessages } from './quick-access-messages'
-import { useStartSurface } from './start-material'
-import settings from './settings.module.scss'
-import controls from './controls.module.scss'
+import { useStartSurface } from './ui/start-material'
+import settings from './ui/overlays.module.scss'
+import controls from './ui/controls.module.scss'
 import styles from './quick-access.module.scss'
 
 function SiteIcon({ url, present }: { url: string; present: boolean }) {
@@ -52,7 +53,7 @@ export function QuickAccess() {
   const [manager, setManager] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
   const glass = useStartSurface('quick-icon', ready)
-  const transition = useMotionTiming()
+  const transition = useStartMotion()
   const animation = { initial: { opacity: 0, y: 4 }, animate: { opacity: 1, y: 0 }, exit: { opacity: 0, y: 4 }, transition }
   return <>
     <motion.div data-quick-access className={styles.row} initial={false} animate={{ opacity: ready ? 1 : 0 }} transition={transition}>
@@ -77,7 +78,7 @@ export function QuickAccess() {
 }
 
 function SiteEntry({ site }: { site: QuickSite }) {
-  const transition = useMotionTiming()
+  const transition = useStartMotion()
   const present = useIsPresent()
   return <motion.div data-quick-site data-site-key={site.key} data-pinned={!!site.pin} className={styles.entry} inert={!present} layout="position" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={transition}>
     <a href={site.url} target="_blank" rel="noopener noreferrer" data-quick-name={site.name} className={styles.tile}>
@@ -111,8 +112,8 @@ function ManagerContent() {
       if (!save(name, url, editing)) { setError(true); return }
       reset(); nameField.current?.focus()
     }}>
-      <label>{m.name}<input ref={nameField} name="site-name" value={name} onChange={e => setName(e.target.value)} required maxLength={80} autoComplete="off" /></label>
-      <label>{m.url}<input name="site-url" value={url} onChange={e => setURL(e.target.value)} required maxLength={2048} inputMode="url" autoComplete="off" placeholder="https://example.com" /></label>
+      <label>{m.name}<AcrylicInput ref={nameField} name="site-name" value={name} onChange={e => setName(e.target.value)} required maxLength={80} autoComplete="off" /></label>
+      <label>{m.url}<AcrylicInput name="site-url" value={url} onChange={e => setURL(e.target.value)} required maxLength={2048} inputMode="url" autoComplete="off" placeholder="https://example.com" /></label>
       <button type="submit" className={styles.formAction} aria-label={editing ? m.save : m.add} disabled={!canConfirm}>{editing ? <CheckIcon size={18} aria-hidden="true" /> : <PlusIcon size={18} aria-hidden="true" />}</button>
       <button type="button" className={styles.formAction} aria-label={m.cancel} disabled={!editing} onClick={reset}><XIcon size={18} aria-hidden="true" /></button>
       {error && <p role="alert" className={styles.hint}>{m.invalid}</p>}
@@ -141,7 +142,7 @@ function ManagerContent() {
 }
 
 function PinnedRow({ site, first, last, edit, move, unpin, remove, descriptionId, list, dragEvents }: { site: PinnedSite; first: boolean; last: boolean; edit: () => void; move: (delta: number) => void; unpin: () => void; remove: () => void; descriptionId: string; list: RefObject<HTMLUListElement | null>; dragEvents: ReturnType<typeof useListEdgeScroll> }) {
-  const drag = useDragControls(), m = useQuickMessages(), transition = useMotionTiming()
+  const drag = useDragControls(), m = useQuickMessages(), transition = useStartMotion()
   return <Reorder.Item value={site} data-quick-pin={site.id} dragListener={false} dragControls={drag} dragConstraints={list}
     onMeasureDragConstraints={bounds => {
       const element = list.current!

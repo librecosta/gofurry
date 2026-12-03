@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Locale } from '../preferences'
+import type { Locale } from '../locale-path'
 import { profileCopy } from './profile-copy'
 import type { PublicGameMovie, SteamMovieSources } from './profile-data'
 import { publishedMediaURL } from './published-media'

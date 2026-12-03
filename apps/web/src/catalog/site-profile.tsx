@@ -8,7 +8,7 @@ import { criteriaParams, directoryPath, emptyCriteria, type Criteria } from '../
 import { SitesFrame } from '../navigation/frame'
 import { categories, copy as navigationCopy } from '../navigation/messages'
 import { SiteDwell, siteOutbound } from '../navigation/site-interactions'
-import type { Locale } from '../preferences'
+import type { Locale } from '../locale-path'
 import { yearbookPath } from '../yearbook/path'
 import type { DetailPageData } from './detail'
 import type { Technology } from './site-profile-data'

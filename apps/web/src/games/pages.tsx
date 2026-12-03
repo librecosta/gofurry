@@ -4,7 +4,7 @@ import { ArrowRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowRight'
 import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/ssr/MagnifyingGlass'
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { localizedPath } from '../locale-path'
-import type { Locale } from '../preferences'
+import type { Locale } from '../locale-path'
 import { criteriaQuery, displayCopy, gamePath, genres, mediaURL, phases, prices, sorts, stores, systems,
   type Collection, type Criteria, type Game, type Home, type List, type Summary } from './data'
 import type { Page } from './load'

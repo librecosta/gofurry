@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { usePreferences } from '../preferences'
+import { useStartPreferences } from './preferences'
 
 export type PinnedSite = { id: string; name: string; url: string; order: number }
 export type RecentSite = { url: string; name: string; lastVisited: number; count: number }
@@ -58,7 +58,7 @@ type Context = {
 const QuickContext = createContext<Context | null>(null)
 
 export function QuickAccessProvider({ children }: { children: ReactNode }) {
-  const { region, quickAccess } = usePreferences()
+  const { region, quickAccess } = useStartPreferences()
   const storageKey = `gf-quick-access:${region}`
   const [data, setData] = useState<QuickData>(empty)
   const current = useRef(data)

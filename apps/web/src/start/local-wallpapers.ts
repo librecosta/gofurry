@@ -17,16 +17,26 @@ async function handleStore(region: string, value?: DirectoryHandle) {
   try { return await new Promise<DirectoryHandle | undefined>((resolve, reject) => { const tx = db.transaction('handles', value ? 'readwrite' : 'readonly'), store = tx.objectStore('handles'), r = value ? store.put(value, region) : store.get(region); tx.oncomplete = () => resolve(value ?? r.result); tx.onerror = () => reject(tx.error); tx.onabort = () => reject(tx.error) }) } finally { db.close() }
 }
 export function useLocalFolder(region: string) {
-  const root = useRef<DirectoryHandle | undefined>(undefined), index = useRef<LocalFile[]>([]), work = useRef<AbortController | null>(null)
+  const root = useRef<DirectoryHandle | null | undefined>(undefined), index = useRef<LocalFile[]>([]), work = useRef<AbortController | null>(null)
+  const loading = useRef<Promise<DirectoryHandle | undefined> | undefined>(undefined)
   const lastRandom = useRef('')
   const [files, setFiles] = useState<LocalFile[]>([]), [status, setStatus] = useState(''), [persistent, setPersistent] = useState(true)
   const cancel = useCallback(() => { work.current?.abort(); work.current = null; setStatus(value => value === 'scanning' ? '' : value) }, [])
   useEffect(() => () => cancel(), [cancel])
-  const getRoot = useCallback(async () => {
-    const handle = root.current ?? await handleStore(region)
-    if (!handle || await handle.queryPermission({ mode: 'read' }) !== 'granted') throw new Error('permission')
-    root.current = handle; return handle
+  const readRoot = useCallback(async () => {
+    if (root.current === undefined) {
+      loading.current ??= handleStore(region).catch(() => undefined)
+      const saved = await loading.current
+      if (root.current === undefined) root.current = saved ?? null
+    }
+    return root.current
   }, [region])
+  const getRoot = useCallback(async () => {
+    const handle = await readRoot()
+    if (!handle) throw new Error('no-folder')
+    if (await handle.queryPermission({ mode: 'read' }) !== 'granted') throw new Error('permission')
+    return handle
+  }, [readRoot])
   const scan = useCallback(async (signal?: AbortSignal, provided?: DirectoryHandle) => {
     cancel(); const controller = new AbortController(); work.current = controller
     const combined = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal
@@ -53,22 +63,47 @@ export function useLocalFolder(region: string) {
       await walk(handle, '', 0); aborted(combined)
       out.sort((a,b) => a.path.localeCompare(b.path)); index.current = out; setFiles(out); setStatus(limited ? 'limited' : '')
       return out
-    } catch (e) { if (!combined.aborted) setStatus(e instanceof Error && e.message === 'permission' ? 'permission' : 'scanfailed'); throw e }
+    } catch (error) {
+      if (!combined.aborted) {
+        const state = error instanceof Error ? error.message : ''
+        setStatus(state === 'no-folder' ? 'no-folder' : state === 'permission' || error instanceof DOMException && error.name === 'NotAllowedError' ? 'permission' : 'scanfailed')
+      }
+      throw error
+    }
   }, [cancel, getRoot])
   const browse = useCallback(async () => { if (!index.current.length) try { await scan() } catch { /* Local status explains the failure. */ } }, [scan])
+  const restore = useCallback(async () => {
+    // Scan has already loaded the saved handle. Request before awaiting any
+    // storage or permission check so the browser retains the click activation.
+    const handle = root.current
+    if (!handle) return false
+    setStatus('restoring')
+    try {
+      if (await handle.requestPermission({ mode: 'read' }) !== 'granted') {
+        setStatus('permission')
+        return false
+      }
+    } catch {
+      setStatus('permission')
+      return false
+    }
+    try { await scan(undefined, handle) } catch { /* Permission is restored even if this listing was interrupted. */ }
+    return true
+  }, [scan])
   const pick = useCallback(async () => {
     try {
       const picker = (window as Window & { showDirectoryPicker?: (options: { mode: 'read'; id: string }) => Promise<DirectoryHandle> }).showDirectoryPicker
       if (!picker) return false
       const handle = await picker({ mode: 'read', id: `gofurry-wallpaper-${region}` })
-      if (await handle.requestPermission({ mode: 'read' }) !== 'granted') { setStatus('permission'); return }
+      if (await handle.queryPermission({ mode: 'read' }) !== 'granted') { setStatus('scanfailed'); return }
       root.current = handle; setPersistent(true)
+      index.current = []; setFiles([])
       try { await handleStore(region, handle) } catch { setPersistent(false) }
       await scan(undefined, handle); return true
-    } catch (e) { if (!(e instanceof DOMException && e.name === 'AbortError')) setStatus('permission') }
+    } catch (e) { if (!(e instanceof DOMException && e.name === 'AbortError')) setStatus('scanfailed') }
   }, [region, scan])
   const fallback = useCallback((selected: FileList) => {
-    cancel(); root.current=undefined; setPersistent(false)
+    cancel(); root.current=null; setPersistent(false)
     const out:LocalFile[]=[];let visited=0,limited=false
     for(const file of selected){
       if(++visited>10000 || out.length>=2000){limited=true;break}
@@ -94,7 +129,7 @@ export function useLocalFolder(region: string) {
     await withLocalBudget(signal, async()=>{const bitmap=await createImageBitmap(file);try{checkDimensions(bitmap)}finally{bitmap.close()}})
     aborted(signal); return file
   }, [getRoot, scan])
-  return { files, status, persistent, pick, fallback, browse, scan, cancel, resolve }
+  return { files, status, persistent, restore, pick, fallback, browse, scan, cancel, resolve }
 }
 
 // Reject animated variants and large files before invoking a decoder. No EXIF/GPS upload.

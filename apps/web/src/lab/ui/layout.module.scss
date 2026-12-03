@@ -1,0 +1,45 @@
+.shell {
+  width: min(1180px, 100%);
+  margin-inline: auto;
+  padding: 0 clamp(16px, 4vw, 44px) 48px;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  min-height: 66px;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+}
+
+.brand, .products a, .entry { color: inherit; text-decoration: none; }
+.brand { font-size: 15px; font-weight: 700; }
+.products { display: flex; align-items: center; gap: 4px; }
+.products a { padding: 7px 12px; border-radius: 8px; font-size: 13px; }
+.products a:is(:hover, [data-status='active']) { background: color-mix(in srgb, currentColor 10%, transparent); }
+
+.landing {
+  max-width: 850px;
+  padding-block: clamp(32px, 6vw, 72px);
+  h1 { margin: 0 0 20px; font-size: clamp(31px, 5vw, 45px); letter-spacing: -0.035em; }
+  p { font-size: 14px; line-height: 1.6; }
+  > a { display: inline-flex; align-items: center; gap: 7px; color: inherit; }
+}
+
+.entries { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 255px), 1fr)); }
+.entry {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding: 22px;
+  border-radius: 14px;
+  background: color-mix(in srgb, currentColor 6%, transparent);
+  &:hover { background: color-mix(in srgb, currentColor 10%, transparent); }
+  h2, p { margin: 0; }
+  h2 { font-size: 18px; }
+  svg { margin-top: 8px; }
+}
+
+.shell a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }

@@ -1,13 +1,24 @@
 import { createRootRoute, HeadContent, Outlet, Scripts } from '@tanstack/react-router'
-import styles from '../styles/document.module.scss'
-import { PreferencesProvider, readPreferences, usePreferences } from '../preferences'
+import type { ReactNode } from 'react'
+import mainDocument from '../styles/document.module.scss'
+import startDocument from '../start/styles/document.module.scss'
+import { MainPreferencesProvider, readMainPreferences, usePreferences } from '../preferences'
+import { readStartPreferences, StartPreferencesProvider, useStartPreferences } from '../start/preferences'
 import { QuickAccessProvider } from '../start/quick-access-data'
-import { isCatalogPath } from '../locale-path'
+import { isCatalogPath, isStartGalleryPath, isStartPath, type Locale, type Region } from '../locale-path'
+import type { Theme, ThemePreference } from '../appearance'
 import cssUrl from '../styles/global.scss?url'
+import mainCss from '../styles/appearance.scss?url'
+import startCss from '../start/styles/appearance.scss?url'
 
 export const Route = createRootRoute({
-  beforeLoad: async ({ location }) => ({ preferences: await readPreferences({ data: location.pathname }) }),
-  head: ({ matches }) => ({
+  beforeLoad: async ({ location }) => {
+    const path = location.pathname
+    const preview = import.meta.env.DEV && isStartGalleryPath(path)
+    if (isStartPath(path) || preview) return { product: 'start' as const, preview, preferences: await readStartPreferences({ data: path }) }
+    return { product: 'main' as const, catalog: isCatalogPath(path), preferences: await readMainPreferences({ data: path }) }
+  },
+  head: ({ matches, match }) => ({
     meta: [
       { charSet: 'utf-8' },
       { name: 'viewport', content: 'width=device-width, initial-scale=1' },
@@ -16,23 +27,48 @@ export const Route = createRootRoute({
         { name: 'description', content: 'GoFurry engineering foundation.' },
       ]),
     ],
-    links: [{ rel: 'stylesheet', href: cssUrl }, { rel: 'icon', type: 'image/png', sizes: '96x96', href: '/brand/gofurry-favicon.png' }],
+    links: [
+      { rel: 'stylesheet', href: cssUrl },
+      { rel: 'stylesheet', href: match.context.product === 'start' ? startCss : mainCss },
+      { rel: 'icon', type: 'image/png', sizes: '96x96', href: '/brand/gofurry-favicon.png' },
+    ],
   }),
   component: Root,
 })
 
 function Root() {
-  return <PreferencesProvider initial={Route.useRouteContext().preferences}><QuickAccessProvider><Document /></QuickAccessProvider></PreferencesProvider>
+  const state = Route.useRouteContext()
+  return state.product === 'start'
+    ? <StartPreferencesProvider key={state.preview ? 'gallery' : 'start'} initial={state.preferences} preview={state.preview}>
+      <StartDocument preview={state.preview} />
+    </StartPreferencesProvider>
+    : <MainPreferencesProvider key={state.catalog ? 'catalog' : 'main'} initial={state.preferences} catalog={state.catalog}>
+      <MainDocument />
+    </MainPreferencesProvider>
 }
 
-function Document() {
+function StartDocument({ preview }: { preview: boolean }) {
+  const { theme, themePreference, locale, region } = useStartPreferences()
+  return <Document product="start" theme={theme} themePreference={themePreference} locale={locale} region={region}>
+    {preview ? <Outlet /> : <QuickAccessProvider><Outlet /></QuickAccessProvider>}
+  </Document>
+}
+
+function MainDocument() {
   const { theme, themePreference, locale, region } = usePreferences()
+  return <Document product="main" theme={theme} themePreference={themePreference} locale={locale} region={region}><Outlet /></Document>
+}
+
+function Document({ product, theme, themePreference, locale, region, children }: {
+  product: 'start' | 'main'; theme: Theme; themePreference: ThemePreference; locale: Locale; region: Region; children: ReactNode
+}) {
+  const styles = product === 'start' ? startDocument : mainDocument
   return (
-    <html lang={locale} data-theme={theme} data-theme-preference={themePreference} data-region={region} data-content-mode="SFW" className={styles.document}>
+    <html lang={locale} data-product={product} data-theme={theme} data-theme-preference={themePreference} data-region={region} data-content-mode="SFW" className={styles.document}>
       <head><HeadContent /></head>
       <body className={styles.body}>
         <div aria-hidden="true" data-page-dots className={styles.dots} />
-        <Outlet /><Scripts />
+        {children}<Scripts />
       </body>
     </html>
   )

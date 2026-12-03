@@ -1,4 +1,4 @@
-import type { Locale } from '../preferences'
+import type { Locale } from '../locale-path'
 import { ArrowUpRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowUpRight'
 import { profileCopy } from './profile-copy'
 import { utcDate, type NewsArticle } from './profile-data'

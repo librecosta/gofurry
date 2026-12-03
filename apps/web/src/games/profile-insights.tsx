@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Locale } from '../preferences'
+import type { Locale } from '../locale-path'
 import { marketLabel, profileCopy } from './profile-copy'
 import { countries, money, storyURL, utcDate, type Country, type GameSource, type Insights, type PriceDay } from './profile-data'
 import { readGameExtra, type ProfilePage } from './profile-load'

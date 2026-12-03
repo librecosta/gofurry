@@ -3,10 +3,10 @@ import { Select } from '@base-ui/react/select'
 import { CaretDownIcon } from '@phosphor-icons/react/dist/ssr/CaretDown'
 import { CheckIcon } from '@phosphor-icons/react/dist/ssr/Check'
 import { AnimatePresence, motion, useIsPresent } from 'motion/react'
-import { useMotionTiming } from '../../motion'
+import { useStartMotion } from '../ui/motion'
 import { cx } from '../../styles/classes'
-import chrome from '../chrome.module.scss'
-import controls from '../controls.module.scss'
+import chrome from '../ui/overlays.module.scss'
+import controls from '../ui/controls.module.scss'
 import styles from './tools.module.scss'
 
 export function ToolSelect<Value extends string>({ label, items, value, onChange }: {
@@ -39,7 +39,7 @@ export function ToolSelect<Value extends string>({ label, items, value, onChange
 }
 
 function Options({ children }: { children: ReactNode }) {
-  const transition = useMotionTiming(0.18)
+  const transition = useStartMotion(0.18)
   const present = useIsPresent()
   return <Select.Positioner className={styles.selectPositioner} side="bottom" align="start" sideOffset={4}
     positionMethod="fixed" collisionPadding={8} alignItemWithTrigger={false} inert={!present} aria-hidden={!present || undefined}>

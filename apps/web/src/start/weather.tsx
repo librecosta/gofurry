@@ -2,18 +2,18 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { Popover } from '@base-ui/react/popover'
 import { AnimatePresence, motion, useIsPresent } from 'motion/react'
 import { MapPinIcon } from '@phosphor-icons/react/dist/ssr/MapPin'
-import { usePreferences } from '../preferences'
-import { useMotionTiming } from '../motion'
+import { useStartPreferences } from './preferences'
+import { useStartMotion } from './ui/motion'
 import { useStartMessages } from './messages'
 import { failedWeatherRefresh, parseWeather, safeAttributionURL, unavailableWeather, weatherRefreshAge, weatherTemperature, type WeatherData } from './weather-data'
 import styles from './weather.module.scss'
-import controls from './controls.module.scss'
+import controls from './ui/controls.module.scss'
 import { cx } from '../styles/classes'
 import { WeatherCityPicker } from './weather-city-picker'
 import { WeatherIcon } from './weather-icon'
 
 function useWeather() {
-  const { locale, region } = usePreferences()
+  const { locale, region } = useStartPreferences()
   const [data, setData] = useState<WeatherData>(unavailableWeather)
   const [cityId, setCityId] = useState<string | null | undefined>(undefined)
   const generation = useRef(0)
@@ -70,14 +70,14 @@ function useWeather() {
 export function StartWeather({ open, setOpen, skipExit }: {
   open: boolean; setOpen: (open: boolean) => void; skipExit: boolean
 }) {
-  const { locale } = usePreferences()
+  const { locale } = useStartPreferences()
   const m = useStartMessages().weather
   const { data, cityId, selectCity } = useWeather()
   const [selecting, setSelecting] = useState(false)
   const [viewHeight, setViewHeight] = useState<number>()
   const cityButton = useRef<HTMLButtonElement>(null)
   const restoreCityFocus = useRef(false)
-  const transition = useMotionTiming()
+  const transition = useStartMotion()
   const city = data.city?.[locale]
   const temperature = data.weather ? weatherTemperature(data.weather.temperature_c, locale) : null
   const label = temperature ? `${city}, ${data.weather!.condition_text}, ${temperature}` : m.unavailable
@@ -127,7 +127,7 @@ export function StartWeather({ open, setOpen, skipExit }: {
 // but removing the taller exiting layer must not snap the container's height.
 function WeatherView({ children, onMeasure, onEnter }: { children: ReactNode; onMeasure: (height: number) => void; onEnter?: () => void }) {
   const present = useIsPresent()
-  const transition = useMotionTiming()
+  const transition = useStartMotion()
   const ref = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     if (!present) return

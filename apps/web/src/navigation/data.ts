@@ -1,6 +1,6 @@
 import { defaultStringifySearch } from '@tanstack/react-router'
 import { localizedPath } from '../locale-path'
-import type { Locale, Region } from '../preferences'
+import type { Locale, Region } from '../locale-path'
 import { categoryCodes } from './contracts'
 
 export type CategoryCode = typeof categoryCodes[number]

@@ -1,4 +1,4 @@
-import type { Locale } from '../preferences'
+import type { Locale } from '../locale-path'
 import { mediaURL, type Copy, type List } from './data'
 
 export type Country = 'cn' | 'us' | 'hk'

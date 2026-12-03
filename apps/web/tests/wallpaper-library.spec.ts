@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { resolve } from 'node:path'
-import { copyFile, mkdir } from 'node:fs/promises'
+import { copyFile, mkdir, readFile } from 'node:fs/promises'
 import { sampleMotion } from './motion'
 const region = process.env.WEB_REGION ?? 'CN'
 const path = region === 'CN' ? '/en/start' : '/start'
@@ -140,9 +140,62 @@ test('library: reselecting an inaccessible Local folder resumes its fixed path; 
   await expect(page.locator('[data-start-background]')).toHaveAttribute('data-stage','image')
   const before=await page.locator('[data-start-preview]').getAttribute('src')
   await page.evaluate(()=>Object.defineProperty(window,'showDirectoryPicker',{configurable:true,value:async()=>{throw new DOMException('Canceled','AbortError')}}))
-  await page.getByRole('button',{name:'Choose folder',exact:true}).click();await page.waitForTimeout(550)
+  await page.getByRole('button',{name:'Change folder',exact:true}).click();await page.waitForTimeout(550)
   expect(await page.locator('[data-start-preview]').getAttribute('src')).toBe(before)
   expect(calls).toEqual([])
+})
+
+test('library: restore requests read permission on the saved handle and replays the fixed wallpaper', async ({ page }) => {
+  const file = await readFile(resolve('../../services/api/internal/wallpaper/testdata/image.avif'))
+  await page.addInitScript(() => {
+    // OPFS creates a real, structured-cloneable directory handle. Control the
+    // permission state so the branch is deterministic without the native prompt.
+    Object.defineProperties(FileSystemDirectoryHandle.prototype, {
+      queryPermission: { configurable: true, value() { return Promise.resolve(sessionStorage.getItem('fixture-grant') ?? 'prompt') } },
+      requestPermission: { configurable: true, value(this: FileSystemDirectoryHandle, options: { mode: string }) {
+        if (this.name !== 'wallpaper-fixture' || options.mode !== 'read' || !navigator.userActivation.isActive) throw Error('Expected read access on the saved folder from a user gesture')
+        sessionStorage.setItem('fixture-grant', 'granted')
+        return Promise.resolve('granted')
+      } },
+    })
+    Object.defineProperty(window, 'showDirectoryPicker', { value() { throw Error('Restore must reuse the stored directory') } })
+  })
+  await page.goto(path)
+  await page.evaluate(async ({ data, region }) => {
+    const root = await navigator.storage.getDirectory()
+    const directory = await root.getDirectoryHandle('wallpaper-fixture', { create: true })
+    const output = await (await directory.getFileHandle('restored.avif', { create: true })).createWritable()
+    await output.write(Uint8Array.from(atob(data), value => value.charCodeAt(0)))
+    await output.close()
+    const database = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open('gf-wallpaper-folders', 1)
+      request.onupgradeneeded = () => request.result.createObjectStore('handles')
+      request.onsuccess = () => resolve(request.result)
+      request.onerror = () => reject(request.error)
+    })
+    await new Promise<void>((resolve, reject) => {
+      const transaction = database.transaction('handles', 'readwrite')
+      transaction.objectStore('handles').put(directory, region)
+      transaction.oncomplete = () => resolve()
+      transaction.onerror = () => reject(transaction.error)
+    })
+    database.close()
+    localStorage.setItem('gf-wallpaper:' + region, JSON.stringify({ version: 1, source: 'local', mode: 'fixed', fixedPath: 'old.avif' }))
+  }, { data: file.toString('base64'), region })
+  await page.reload()
+  await open(page)
+  await page.getByRole('tab', { name: 'Local', exact: true }).click()
+  const restore = page.getByRole('button', { name: 'Restore access', exact: true })
+  await expect(restore).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Change folder', exact: true })).toBeVisible()
+  await page.evaluate(region => localStorage.setItem('gf-wallpaper:' + region, JSON.stringify(
+    { version: 1, source: 'local', mode: 'fixed', fixedPath: 'restored.avif' })), region)
+  await restore.click()
+  await expect(page.getByRole('button', { name: 'Preview restored.avif' })).toBeVisible()
+  await expect(page.locator('[data-start-preview][src^="blob:"]')).toBeVisible()
+  await expect(restore).toHaveCount(0)
+  await page.reload()
+  await expect(page.locator('[data-start-preview][src^="blob:"]')).toBeVisible()
 })
 
 test('library refinement: compact entry, text tabs, preview pin and source toolbar remain accessible', async ({ page }, info) => {

@@ -1,9 +1,10 @@
+import { AcrylicInput } from '../ui/controls'
 import { useState } from 'react'
 import { ArrowsLeftRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowsLeftRight'
 import { ToolSelect } from './tool-select'
-import { usePreferences } from '../../preferences'
+import { useStartPreferences } from '../preferences'
 import { cx } from '../../styles/classes'
-import controls from '../controls.module.scss'
+import controls from '../ui/controls.module.scss'
 import { displayNumber } from './calculate'
 import { CopyResult } from './copy-result'
 import { convertUnit, parseQuantity, units, type UnitCategory } from './unit-values'
@@ -25,7 +26,7 @@ const labels = {
 }
 
 export default function UnitConverter() {
-  const { locale } = usePreferences()
+  const { locale } = useStartPreferences()
   const m = labels[locale]
   const [category, setCategory] = useState<UnitCategory>('length')
   const [pair, setPair] = useState(defaults.length)
@@ -44,7 +45,7 @@ export default function UnitConverter() {
         setPair(defaults[next])
       }} />
       <label className={styles.field}>{m.value}
-        <input className={styles.input} inputMode="decimal" maxLength={40} value={quantity} onChange={event => setQuantity(event.target.value)} />
+        <AcrylicInput className={styles.input} inputMode="decimal" maxLength={40} value={quantity} onChange={event => setQuantity(event.target.value)} />
       </label>
     </div>
     <div className={styles.unitPair}>

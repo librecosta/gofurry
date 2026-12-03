@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
-import { usePreferences } from '../preferences'
+import { useStartPreferences } from './preferences'
 import { WallpaperError, wallpaperRequest, type Wallpaper } from './wallpaper-api'
 import { useLocalFolder } from './local-wallpapers'
 
@@ -15,14 +15,25 @@ export function parseWallpaperPreference(raw: string | null): WallpaperPreferenc
     return { version: 1, source: p.source, mode: p.mode, ...(p.mode === 'fixed' ? p.source === 'official' ? { fixedId: p.fixedId } : { fixedPath: p.fixedPath } : {}) }
   } catch { return defaults }
 }
-type Controller = { preference: WallpaperPreference | null; choose: (p: WallpaperPreference) => void; shuffle: () => void; resource: BackgroundResource | null; current: Wallpaper | null; error: string; setError: (s: string) => void; local: ReturnType<typeof useLocalFolder> }
+type Controller = { preference: WallpaperPreference | null; choose: (p: WallpaperPreference) => void; shuffle: () => void; restoreLocalPreference: () => void; resource: BackgroundResource | null; current: Wallpaper | null; error: string; setError: (s: string) => void; local: ReturnType<typeof useLocalFolder> }
 const Context = createContext<Controller | null>(null)
 export function WallpaperProvider({ children }: { children: ReactNode }) {
-  const { region } = usePreferences()
+  const { region } = useStartPreferences()
   const local = useLocalFolder(region)
   const [preference, setPreference] = useState<WallpaperPreference | null>(null), [revision, refresh] = useState(0)
   const [resource, setResource] = useState<BackgroundResource | null>(null), [current, setCurrent] = useState<Wallpaper | null>(null), [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const restoreLocalPreference = () => {
+    let saved = preference
+    try {
+      const stored = localStorage.getItem('gf-wallpaper:' + region)
+      if (stored !== null) saved = parseWallpaperPreference(stored)
+    } catch { /* Keep the in-memory preference when storage is unavailable. */ }
+    if (saved?.source === 'local' && saved.mode !== 'off') {
+      setPreference(saved)
+      refresh(value => value + 1)
+    }
+  }
   const choose = (p: WallpaperPreference) => { setNotice(''); setPreference(p); try { localStorage.setItem(`gf-wallpaper:${region}`, JSON.stringify(p)) } catch { /* Memory-only fallback. */ } }
   useEffect(() => { let p = defaults; try { p = parseWallpaperPreference(localStorage.getItem(`gf-wallpaper:${region}`)) } catch { /* Storage unavailable. */ } setPreference(p) }, [region])
   useEffect(() => {
@@ -53,6 +64,6 @@ export function WallpaperProvider({ children }: { children: ReactNode }) {
     // A stable session selection: locale/theme/resize/current metadata never rerandomize.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [preference, revision, region])
-  return <Context value={{ preference, choose, shuffle: () => refresh(n => n + 1), resource, current, error: error || notice, setError, local }}>{children}</Context>
+  return <Context value={{ preference, choose, shuffle: () => refresh(n => n + 1), restoreLocalPreference, resource, current, error: error || notice, setError, local }}>{children}</Context>
 }
 export function useWallpaper() { const value = useContext(Context); if (!value) throw new Error('WallpaperProvider required'); return value }

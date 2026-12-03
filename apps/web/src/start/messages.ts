@@ -1,4 +1,4 @@
-import { usePreferences } from '../preferences'
+import { useStartPreferences } from './preferences'
 
 const messages = {
   zh: {
@@ -61,4 +61,4 @@ const messages = {
   },
 }
 
-export function useStartMessages() { return messages[usePreferences().locale] }
+export function useStartMessages() { return messages[useStartPreferences().locale] }

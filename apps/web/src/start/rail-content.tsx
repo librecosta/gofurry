@@ -1,9 +1,9 @@
 import { Component, Suspense, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { CircleNotchIcon } from '@phosphor-icons/react/dist/ssr/CircleNotch'
 import { motion } from 'motion/react'
-import { useMotionTiming } from '../motion'
+import { useStartMotion } from './ui/motion'
 import { cx } from '../styles/classes'
-import controls from './controls.module.scss'
+import controls from './ui/controls.module.scss'
 import { useRailMessages } from './rail-messages'
 import styles from './side-rails.module.scss'
 
@@ -19,7 +19,7 @@ export function RailContent({ children }: { children: ReactNode }) {
 function Loading({ measure }: { measure: (height: number) => void }) {
   const { loading } = useRailMessages()
   const status = useRef<HTMLDivElement>(null)
-  const { duration } = useMotionTiming(0.85)
+  const { duration } = useStartMotion(0.85)
   useLayoutEffect(() => { if (status.current) measure(status.current.offsetHeight) }, [measure])
   return <div ref={status} role="status" className={styles.loading}>
     <motion.span aria-hidden="true" className={styles.spinner} animate={duration ? { rotate: 360 } : { rotate: 0 }}
@@ -31,7 +31,7 @@ function Loading({ measure }: { measure: (height: number) => void }) {
 }
 
 function Loaded({ from, children }: { from?: number; children: ReactNode }) {
-  const transition = useMotionTiming(0.22)
+  const transition = useStartMotion(0.22)
   const [expanding, setExpanding] = useState(from !== undefined && transition.duration > 0)
   return <motion.div initial={expanding ? { height: from, opacity: 0 } : false}
     animate={{ height: 'auto', opacity: 1 }} transition={transition} onAnimationComplete={() => setExpanding(false)}
