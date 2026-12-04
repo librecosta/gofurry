@@ -76,6 +76,12 @@ $type: (
   --brand-orange: #e48b47;
   --field: var(--surface-hover);
   --focus-ring: var(--link);
+  --scroll-gauge-track: var(--divider);
+  --scroll-gauge-fill: var(--text-secondary);
+  --scrollbar-track: var(--surface-hover);
+  --scrollbar-thumb: var(--text-muted);
+  --scrollbar-thumb-hover: var(--text-secondary);
+  --scrollbar-thumb-hover: var(--text-secondary);
 
   // Existing feature styles retain these semantic entry points.
   --accent: var(--link);

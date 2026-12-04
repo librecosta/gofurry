@@ -19,6 +19,8 @@ export const mainSections = [
   ['spacing', 'Spacing'],
   ['radius', 'Radius'],
   ['surfaces', 'Surfaces'],
+  ['scrollbars', 'Scrollbars'],
+  ['actions', 'Actions'],
   ['components', 'Component directory'],
 ] as const
 

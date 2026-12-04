@@ -1,3 +1,5 @@
+@use '../styles/scrollbar';
+
 .page {
   width: min(100% - 5rem, 94rem);
   margin-inline: auto;
@@ -206,6 +208,7 @@
 
 .backdrop { position: fixed; inset: 0; background: rgb(12 10 9 / .45); z-index: 40; }
 .dialog {
+  @include scrollbar.internal;
   position: fixed;
   inset: 50% auto auto 50%;
   translate: -50% -50%;

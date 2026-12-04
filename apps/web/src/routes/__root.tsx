@@ -9,6 +9,7 @@ import type { StartMaterial } from '../start/start-materials'
 import { QuickAccessProvider } from '../start/quick-access-data'
 import { StartToastProvider } from '../start/ui/toast'
 import { Tooltip } from '@base-ui/react/tooltip'
+import { DocumentScrollGauge } from '../main/ui/document-scroll-gauge'
 import { isCatalogPath, isStartGalleryPath, isStartPath, type Locale, type Region } from '../locale-path'
 import type { Theme, ThemePreference } from '../appearance'
 import cssUrl from '../styles/global.scss?url'
@@ -69,7 +70,10 @@ function StartDocument({ preview }: { preview: boolean }) {
 
 function MainDocument() {
   const { theme, themePreference, locale, region } = usePreferences()
-  return <Document product="main" theme={theme} themePreference={themePreference} locale={locale} region={region}><Outlet /></Document>
+  return <Document product="main" theme={theme} themePreference={themePreference} locale={locale} region={region}>
+    <Outlet />
+    <DocumentScrollGauge label={locale === 'zh' ? '页面滚动进度' : 'Page scroll progress'} />
+  </Document>
 }
 
 function Document({ product, theme, themePreference, colorTheme, startMaterial, locale, region, children }: {

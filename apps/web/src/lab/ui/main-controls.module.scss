@@ -1,0 +1,79 @@
+@use '../../styles/scrollbar';
+
+.actionGrid, .scrollGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-12);
+}
+
+.sample, .variants {
+  min-inline-size: 0;
+  padding: var(--space-16);
+  background: var(--page-background);
+  border-radius: var(--radius-large);
+
+  h3, .row { margin-block-end: var(--space-12); }
+  h3 { font-size: var(--type-content-title-size); line-height: var(--type-content-title-line); font-weight: var(--type-content-title-weight); }
+}
+
+.variants { grid-column: 1 / -1; }
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.editorialLinks {
+  display: grid;
+  gap: var(--space-8);
+  padding: 0;
+  list-style: none;
+}
+
+.status {
+  min-block-size: var(--type-ui-line);
+  margin-block-start: var(--space-12);
+  color: var(--text-secondary);
+  font-size: var(--type-ui-size);
+}
+
+.scrollList, .scrollNotes {
+  @include scrollbar.internal;
+  display: block;
+  overflow: auto;
+  inline-size: 100%;
+  block-size: 132px;
+  border: 0;
+  border-radius: var(--radius-medium);
+  background: var(--field);
+  color: var(--text);
+  padding: var(--space-12);
+  font: var(--type-ui-weight) var(--type-ui-size)/var(--type-ui-line) var(--font-sans);
+  &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+}
+.scrollList {
+  list-style: none;
+  li { padding-block: var(--space-4); }
+  li + li { border-block-start: 1px solid var(--divider); }
+}
+.scrollNotes { resize: vertical; }
+
+.readingSample {
+  display: grid;
+  gap: var(--space-12);
+  margin-block-start: var(--space-20);
+
+  section {
+    min-block-size: clamp(175px, 23svh, 360px);
+    padding: var(--space-16);
+    border-block-start: 1px solid var(--divider);
+  }
+  h3 { font-size: var(--type-h3-size); line-height: var(--type-h3-line); font-weight: var(--type-h3-weight); }
+  p { max-inline-size: 56ch; margin-block-start: var(--space-8); color: var(--text-secondary); }
+}
+
+@media (max-width: 780px) {
+  .actionGrid, .scrollGrid { grid-template-columns: minmax(0, 1fr); }
+}

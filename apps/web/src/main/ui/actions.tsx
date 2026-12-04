@@ -1,0 +1,52 @@
+import type { ComponentPropsWithRef, ReactNode } from 'react'
+import { Button as BaseButton } from '@base-ui/react/button'
+import { ArrowRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowRight'
+import { ArrowUpRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowUpRight'
+import { CircleNotchIcon } from '@phosphor-icons/react/dist/ssr/CircleNotch'
+import { cx } from '../../styles/classes'
+import styles from './actions.module.scss'
+
+type ActionSize = 'compact' | 'default' | 'large'
+type ButtonProps = ComponentPropsWithRef<'button'> & {
+  variant?: 'primary' | 'secondary' | 'ghost' | 'danger'
+  size?: ActionSize
+  icon?: ReactNode
+  loading?: boolean
+}
+
+export function Button({
+  variant = 'primary', size = 'default', icon, loading, disabled, type = 'button', className, children, ...props
+}: ButtonProps) {
+  return <BaseButton {...props} type={type} disabled={disabled || loading} focusableWhenDisabled={loading && !disabled}
+    aria-busy={loading || undefined}
+    className={cx(styles.action, styles.button, styles[size], styles[variant], className)}>
+    {loading ? <span className={styles.icon} aria-hidden="true"><CircleNotchIcon className={styles.spinner} /></span>
+      : icon && <span className={styles.icon} aria-hidden="true">{icon}</span>}
+    {children}
+  </BaseButton>
+}
+
+type IconButtonProps = ComponentPropsWithRef<'button'> & {
+  'aria-label': string
+  size?: ActionSize
+  variant?: 'ghost' | 'soft'
+  selected?: boolean
+}
+
+export function IconButton({
+  variant = 'ghost', size = 'compact', selected, type = 'button', className, children, ...props
+}: IconButtonProps) {
+  return <BaseButton {...props} type={type} aria-pressed={selected}
+    className={cx(styles.action, styles.iconButton, styles[size], variant === 'soft' ? styles.secondary : styles.ghost, className)}>
+    <span className={styles.icon} aria-hidden="true">{children}</span>
+  </BaseButton>
+}
+
+export function Link({ variant = 'body', className, children, ...props }:
+  ComponentPropsWithRef<'a'> & { variant?: 'body' | 'section' | 'external' }) {
+  return <a {...props} className={cx(styles.link, variant !== 'body' && styles[variant], className)}>
+    {children}
+    {variant === 'section' && <ArrowRightIcon className={styles.linkIcon} aria-hidden="true" />}
+    {variant === 'external' && <ArrowUpRightIcon className={styles.linkIcon} aria-hidden="true" />}
+  </a>
+}

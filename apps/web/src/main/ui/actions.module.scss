@@ -1,0 +1,90 @@
+.action {
+  --action-fill: transparent;
+  --action-hover: var(--surface-hover);
+  --action-pressed: var(--selected);
+  --action-text: var(--text);
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: var(--space-8);
+  min-block-size: var(--action-size);
+  border: 0;
+  border-radius: var(--radius-medium);
+  color: var(--action-text);
+  background: var(--action-fill);
+  font: var(--type-ui-weight-emphasis) var(--type-ui-size)/var(--type-ui-line) var(--font-sans);
+  cursor: pointer;
+  transition: background-color var(--motion-fast), color var(--motion-fast);
+
+  &:not(:disabled):hover { background: var(--action-hover); }
+  &:not(:disabled):active { background: var(--action-pressed); }
+  &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+  &:disabled { opacity: 0.5; cursor: default; }
+  &[aria-busy='true'] { cursor: progress; }
+}
+
+.compact { --action-size: 32px; --action-icon-size: 16px; }
+.default { --action-size: 40px; --action-icon-size: 18px; }
+.large { --action-size: 48px; --action-icon-size: 20px; }
+.button {
+  padding: var(--space-4) var(--space-16);
+  &.compact { padding-inline: var(--space-12); }
+  &.large { padding-inline: var(--space-20); }
+}
+.iconButton {
+  inline-size: var(--action-size);
+  flex: none;
+  padding: 0;
+  &[aria-pressed='true'] {
+    --action-fill: var(--selected);
+    --action-hover: color-mix(in srgb, var(--selected) 92%, var(--text));
+    --action-pressed: color-mix(in srgb, var(--selected) 84%, var(--text));
+  }
+}
+
+.primary {
+  --action-text: var(--primary-foreground);
+  --action-fill: var(--primary);
+  --action-hover: color-mix(in srgb, var(--primary) 90%, var(--primary-foreground));
+  --action-pressed: color-mix(in srgb, var(--primary) 80%, var(--primary-foreground));
+}
+.secondary {
+  --action-fill: var(--surface);
+  --action-hover: var(--surface-hover);
+}
+.ghost { --action-fill: transparent; }
+.danger {
+  --action-text: var(--danger-text);
+  --action-fill: var(--danger-surface);
+  --action-hover: color-mix(in srgb, var(--danger-surface) 92%, var(--danger-text));
+  --action-pressed: color-mix(in srgb, var(--danger-surface) 85%, var(--danger-text));
+}
+
+.icon {
+  display: inline-flex;
+  flex: none;
+  svg { width: var(--action-icon-size); height: var(--action-icon-size); }
+}
+.spinner { animation: spin 0.85s linear infinite; }
+@keyframes spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+
+.link {
+  color: var(--link);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+  &:hover { text-decoration-thickness: 2px; }
+  &:active { color: var(--text); }
+  &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+  &.section {
+    color: var(--text);
+    font-weight: var(--type-ui-weight-emphasis);
+    text-decoration: none;
+    &:hover { text-decoration: underline; }
+    &:active { color: var(--link); }
+  }
+  &.external { text-decoration-color: color-mix(in srgb, var(--link) 65%, transparent); }
+}
+.linkIcon { margin-inline-start: 0.3em; vertical-align: -0.12em; width: 0.85em; height: 0.85em; }

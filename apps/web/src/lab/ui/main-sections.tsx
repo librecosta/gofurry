@@ -1,11 +1,12 @@
 import { useEffect, useState, type ReactNode, type RefObject } from 'react'
 import { Link } from '@tanstack/react-router'
-import { ArrowUpRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowUpRight'
 import { useSystemTheme, type ThemePreference } from '../../appearance'
 import { mainSections, type MainSection } from './sections'
+import { Specimen } from './main-specimen'
+import { Actions } from './main-actions'
+import { Scrollbars } from './main-scrollbars'
 import styles from './main.module.scss'
 
-const source = 'https://github.com/librecosta/gofurry/blob/develop/apps/web/src/styles/'
 const neutrals = [
   ['Page', 'page-background'], ['Surface', 'surface'], ['Floating', 'floating'], ['Hover / Field', 'surface-hover'],
   ['Selected', 'selected'], ['Divider', 'divider'], ['Text', 'text'], ['Text secondary', 'text-secondary'],
@@ -67,6 +68,8 @@ export const mainSectionViews = {
   spacing: Spacing,
   radius: Radius,
   surfaces: Surfaces,
+  scrollbars: Scrollbars,
+  actions: Actions,
   components: ComponentDirectory,
 } satisfies Record<MainSection, (props: { values: TokenValues }) => ReactNode>
 
@@ -132,24 +135,8 @@ function ComponentDirectory() {
             <li key={id}><Link to="/lab/ui/main" search={{ section: id }}>{label}</Link></li>)}
         </ul>
       </dd></div>
-      <div><dt>Planned</dt><dd>Controls, navigation, editorial cards and reading layouts</dd></div>
+      <div><dt>Planned</dt><dd>Form controls, navigation, editorial cards and reading layouts</dd></div>
     </dl>
-  </section>
-}
-
-function Specimen({ id, title, description, usage, children }: {
-  id: string; title: string; description: string; usage: string; children: ReactNode
-}) {
-  return <section id={id} className={styles.specimen} data-gallery-section={id} aria-labelledby={id + '-title'}>
-    <header className={styles.specimenHeader}>
-      <h2 id={id + '-title'}>{title}</h2>
-      <p>{description}</p>
-    </header>
-    {children}
-    <footer className={styles.specimenFooter}>
-      <a href={source + 'tokens.scss'}>Token source <ArrowUpRightIcon size={12} aria-hidden="true" /></a>
-      <details><summary>Usage example</summary><pre><code>{usage}</code></pre></details>
-    </footer>
   </section>
 }
 

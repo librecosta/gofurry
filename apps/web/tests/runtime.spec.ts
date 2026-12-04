@@ -75,3 +75,23 @@ test('production excludes the Gallery and section deep links', async ({ request 
     expect((await request.get(path)).status()).toBe(404)
   }
 })
+
+test('the document gauge follows native scrolling and stays scoped to the main site', async ({ page }) => {
+  await page.goto('/')
+  const gauge = page.locator('[data-document-scroll-gauge]')
+  await expect(gauge).toHaveCount(1)
+  await expect(gauge).toBeHidden()
+
+  await page.locator('main').evaluate(main => { main.style.minHeight = '300vh' })
+  await expect(gauge).toBeVisible()
+  await expect(page.locator('html')).toHaveCSS('scrollbar-width', 'none')
+  await gauge.press('End')
+  await expect(gauge).toHaveAttribute('aria-valuenow', '100')
+  expect(await page.evaluate(() => Math.abs(window.scrollY - (document.documentElement.scrollHeight - window.innerHeight)))).toBeLessThan(2)
+  await gauge.press('Home')
+  await expect(gauge).toHaveAttribute('aria-valuenow', '0')
+
+  await page.goto('/start')
+  await expect(page.locator('html')).toHaveAttribute('data-product', 'start')
+  await expect(gauge).toHaveCount(0)
+})

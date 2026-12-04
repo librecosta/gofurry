@@ -1,0 +1,59 @@
+// Adapted from TuneShape's vertical-scroll-gauge.css. See TuneShape.LICENSE.txt.
+.gauge {
+  --track-height: clamp(42px, 9svh, 75px);
+  position: fixed;
+  z-index: 8;
+  inset-inline-end: max(clamp(8px, 1.5vw, 20px), env(safe-area-inset-right));
+  inset-block-end: calc(var(--space-16) + env(safe-area-inset-bottom));
+  inline-size: 44px;
+  block-size: calc(var(--track-height) + 18px);
+  border-radius: var(--radius-medium);
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+
+  &[data-dragging='true'] { cursor: grabbing; }
+  &:focus-visible {
+    outline: none;
+    .track { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+    .percent { text-decoration: underline; text-underline-offset: 3px; }
+  }
+}
+
+.track {
+  position: absolute;
+  inset: 9px auto 9px calc(50% - 3px);
+  width: 6px;
+  border-radius: 3px;
+  background: var(--scroll-gauge-track);
+}
+
+.fill {
+  position: absolute;
+  inset: 0 0 auto;
+  border-radius: inherit;
+  background: var(--scroll-gauge-fill);
+  pointer-events: none;
+}
+
+.percent {
+  position: absolute;
+  right: calc(100% + 8px);
+  translate: 0 -50%;
+  border-radius: var(--radius-small);
+  padding: 2px 3px;
+  background: var(--page-background);
+  color: var(--scroll-gauge-fill);
+  font: var(--type-content-title-weight) 11px/1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+@media (pointer: coarse) {
+  .gauge { inset-inline-end: env(safe-area-inset-right); }
+}
+
+@media (forced-colors: active) {
+  .track { forced-color-adjust: none; background: GrayText; }
+  .fill { background: Highlight; }
+}

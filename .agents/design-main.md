@@ -35,4 +35,20 @@ The spacing scale runs from 4 to 64 px. Use 4, 6 and 8 px radii for smaller elem
 
 Use CSS variables in feature SCSS Modules. [Main-site tokens](../apps/web/src/styles/tokens.scss) own exact values. [Theme rules](../apps/web/src/styles/themes.scss) select the palette, and the [appearance entry](../apps/web/src/styles/appearance.scss) loads the typefaces. Base UI, Motion and Phosphor are the shared technical foundations for accessible controls, motion and icons.
 
+### Scrolling
+
+The main document mounts one [DocumentScrollGauge](../apps/web/src/main/ui/document-scroll-gauge.tsx). It reads native document scroll, tracks changes to document height and preserves router scroll restoration. The short bottom-right track fills top to bottom. Click to seek, drag for immediate movement, or use arrows, Page Up, Page Down, Home and End. Reduced motion makes seeks and progress tracking immediate. The gauge appears only when there is vertical scroll travel, and the native document scrollbar remains available until the gauge initializes.
+
+Use the [internal scrollbar recipe](../apps/web/src/styles/_scrollbar.scss) on bounded regions such as dialogs, menus and textareas. Set overflow on the region itself and keep its native scrolling and keyboard behavior.
+
+The document gauge adapts the [TuneShape Vertical Scroll Gauge](https://github.com/gofurry/TuneShape/tree/06c1fd3bddf8ff0eddd1b443dc295d0fc9ec71ca/effects/src). The [MIT notice](../apps/web/src/main/ui/TuneShape.LICENSE.txt) accompanies the adaptation.
+
+### Actions
+
+Use the [main-site action primitives](../apps/web/src/main/ui/actions.tsx). Button offers Primary, Secondary, Ghost and Danger with Compact, Default and Large sizes. Give icon-only actions an accessible name and use the pressed state for toggles. Use the body link in prose, the section link for editorial navigation and the external link for off-site destinations. Links retain native anchor behavior.
+
+### Gallery
+
 Open the [development Main UI Gallery](http://127.0.0.1:17320/lab/ui/main/) for color, type, spacing, radius and surface specimens. Colors opens by default. Every category has a shareable link such as `/lab/ui/main?section=typography`. The Light, Dark and System preview stays active across category changes during the visit. The component directory links to available foundations and lists planned component groups. Add specimens to their category in [`main-sections.tsx`](../apps/web/src/lab/ui/main-sections.tsx).
+
+The [Scrollbars](http://127.0.0.1:17320/lab/ui/main?section=scrollbars) and [Actions](http://127.0.0.1:17320/lab/ui/main?section=actions) sections show the live document gauge, bounded scroll regions and shared action controls.

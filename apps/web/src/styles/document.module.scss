@@ -2,6 +2,11 @@
   font-family: var(--font-sans);
   background-color: var(--page-background);
   color: var(--text);
+
+  &:has(:global([data-document-scroll-gauge])) {
+    scrollbar-width: none;
+    &::-webkit-scrollbar { display: none; }
+  }
 }
 
 .body {
