@@ -7,7 +7,7 @@ export function AcrylicInput({ className, ...props }: ComponentProps<'input'>) {
 }
 
 export function StartTextarea({ className, surface = 'acrylic', ...props }: ComponentProps<'textarea'> & { surface?: 'acrylic' | 'native' }) {
-  return <textarea {...props} className={cx(surface === 'acrylic' && styles.acrylic, className)} />
+  return <textarea {...props} className={cx(surface === 'acrylic' ? styles.acrylic : styles.nativeField, className)} />
 }
 
 export function StartButton({ className, ...props }: ComponentProps<'button'>) {

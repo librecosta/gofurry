@@ -4,9 +4,9 @@ Start is a wallpaper-first browser workspace. Keep search dominant, tools compac
 
 ## Color and material
 
-- Original preserves the default Start palette. Amber, Glacier, Dusk, Rose and Lagoon each define a Light and Dark canvas, glass tint, selection tint, foreground and accent. The original tokens live in `apps/web/src/start/styles/_tokens.scss` and the additional palettes in `_color-themes.scss`. Read the source for values. Use semantic variables in components.
+- Original preserves the default Start palette. Each curated theme defines a Light and Dark canvas, tint, selection tint, foreground and accent. The original tokens live in `apps/web/src/start/styles/_tokens.scss` and the additional palettes in `_color-themes.scss`. Read the source for values and use semantic variables in components.
 - Settings → Basic → Color Theme selects the palette. Its regional `gf-start-color-theme-<region>` cookie is independent of System/Light/Dark, the material, and wallpaper storage. The server validates the preference and paints the enabled palette before hydration. Both the page and document-level portals inherit it.
-- Frosted is the default material. Liquid uses the existing SVG refraction binding on eligible, visible surfaces and falls back to Frosted when unsupported. Transparent uses its own translucent fill and foreground with no blur. Changing the palette tints the surfaces and preserves the selected wallpaper.
+- Settings → Advanced → Visual material persists independently in `gf-start-material-<region>`. Frosted is the default. Liquid uses SVG refraction on eligible, visible surfaces and falls back to Frosted when unsupported. Transparent uses a translucent fill with no blur on eligible workspace controls. Solid maps opaque surface, field, hover, selection and popup colors in `_solid-material.scss`, with backdrop blur disabled. SSR sets the material on the Start document so both the workspace and Base UI's document-level portals inherit the recipe. Wallpaper selection is independent of these changes.
 
 ## Ownership
 
@@ -18,6 +18,6 @@ Start is a wallpaper-first browser workspace. Keep search dominant, tools compac
 
 ## Gallery
 
-Open `/lab/ui/start/` on the Vite development server. Inspect the six palettes, both appearance modes, all three materials, keyboard states and nested overlays. The Gallery uses its own page, card and stage surfaces, with a local color-rich backdrop behind the material and workspace examples.
+Open `/lab/ui/start/` on the Vite development server. The shared theme picker shows twelve palettes in six columns at normal widths and reflows in narrower spaces. Inspect both appearance modes, the four materials, keyboard states and nested overlays. The Gallery uses its own page, card and stage surfaces, with a local color-rich backdrop behind the material and workspace examples.
 
 Each example links to its source, shows a usage snippet and identifies the product consumer or preview-only status. Reuse actual controls and compositions in samples. Gallery links that enter or leave the Start preview load the destination document so it initializes its own product stylesheet and preferences. The Gallery keeps appearance changes and sample shortcuts in memory for the preview session. Check the Available and Planned catalog when adding a component.

@@ -1,0 +1,53 @@
+@mixin colors {
+  --solid-text: var(--transparent-glass-foreground);
+  --solid-muted: color-mix(in srgb, var(--solid-text) 76%, var(--solid-surface));
+  --solid-popup: color-mix(in srgb, var(--solid-surface) 94%, var(--solid-text));
+  --solid-field: color-mix(in srgb, var(--solid-surface) 88%, var(--solid-text));
+  --solid-hover: color-mix(in srgb, var(--solid-surface) 82%, var(--solid-text));
+  --solid-selected: color-mix(in srgb, var(--solid-surface) 76%, var(--solid-focus));
+  --solid-pressed: color-mix(in srgb, var(--solid-surface) 68%, var(--solid-focus));
+}
+
+// Body inherits the selected palette and supplies one material scope for the
+// route and for floating surfaces mounted in document.body.
+@mixin apply {
+  --start-backdrop-filter: none;
+  --start-popup-surface: var(--solid-popup);
+  --start-popup-shadow: 0 8px 28px rgb(12 17 24 / 20%);
+  --start-field-surface: var(--solid-field);
+  --start-field-focus-surface: var(--solid-hover);
+  --start-field-focus-outline: 2px solid var(--solid-focus);
+  --start-quick-icon-surface: var(--solid-surface);
+  --start-quick-icon-hover: var(--solid-hover);
+  --start-quick-icon-text: var(--solid-text);
+  --start-quick-icon-focus: var(--solid-focus);
+
+  --overlay-surface: var(--solid-surface);
+  --overlay-surface-hover: var(--solid-hover);
+  --overlay-text: var(--solid-text);
+  --overlay-muted-text: var(--solid-muted);
+  --overlay-hover-text: var(--solid-text);
+  --overlay-selected-text: var(--solid-text);
+  --overlay-selected-surface: var(--solid-selected);
+  --overlay-pressed-surface: var(--solid-pressed);
+  --overlay-focus: var(--solid-focus);
+
+  --search-chip-background: var(--solid-surface);
+  --search-chip-hover-background: var(--solid-hover);
+  --search-chip-text: var(--solid-text);
+  --search-chip-hover-text: var(--solid-text);
+  --search-selected-background: var(--solid-selected);
+  --search-selected-hover-background: var(--solid-pressed);
+  --search-selected-text: var(--solid-text);
+  --search-selected-hover-text: var(--solid-text);
+  --search-category-background: var(--solid-surface);
+  --search-category-hover: var(--solid-hover);
+  --search-category-selected: var(--solid-selected);
+  --search-category-selected-hover: var(--solid-pressed);
+  --search-category-selected-text: var(--solid-text);
+  --search-input-background: var(--solid-field);
+  --search-input-focus-background: var(--solid-hover);
+  --search-input-text: var(--solid-text);
+  --search-input-placeholder: var(--solid-muted);
+  --search-focus-ring: var(--solid-focus);
+}

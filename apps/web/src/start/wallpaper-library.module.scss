@@ -3,8 +3,8 @@
 .dialog {
   position: fixed; top: 50%; left: 50%; translate: -50% -50%; z-index: 11;
   width: min(1280px, 94vw); height: min(820px, 90dvh); display: flex; flex-direction: column;
-  padding: 20px; border: 0; border-radius: 14px; background: var(--overlay-surface); color: var(--overlay-text);
-  backdrop-filter: blur(24px); outline: none; font-size: 13px;
+  padding: 20px; border: 0; border-radius: 14px; background: var(--start-popup-surface, var(--overlay-surface)); color: var(--overlay-text);
+  backdrop-filter: var(--start-backdrop-filter, blur(24px)); box-shadow: var(--start-popup-shadow, none); outline: none; font-size: 13px;
   &[data-closed] { pointer-events: none; }
   :where(button) {
     border: 0; font: inherit; color: inherit; background: transparent; padding: 8px 10px;

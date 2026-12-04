@@ -33,15 +33,16 @@
   text-decoration: none;
   cursor: pointer;
   outline: none;
-  &:hover:not(:disabled) .icon { background: var(--quick-icon-hover, color-mix(in srgb, var(--overlay-surface-hover) 75%, transparent)); }
+  &:hover:not(:disabled) .icon { background: var(--quick-icon-hover, var(--start-quick-icon-hover, color-mix(in srgb, var(--overlay-surface-hover) 75%, transparent))); }
   &:active:not(:disabled) .icon { background: var(--quick-icon-active, var(--overlay-selected-surface)); }
-  &:focus-visible .icon { outline-color: var(--quick-icon-focus, var(--logo-brand)); }
+  &:focus-visible .icon { outline-color: var(--quick-icon-focus, var(--start-quick-icon-focus, var(--logo-brand))); }
   &:disabled { cursor: default; }
 }
 .icon {
   position: relative; display: grid; place-items: center; width: 44px; height: 44px; flex-shrink: 0;
-  border-radius: 10px; background: color-mix(in srgb, var(--overlay-surface) 60%, transparent);
-  backdrop-filter: blur(8px); outline: 2px solid transparent; outline-offset: -2px;
+  border-radius: 10px; background: var(--start-quick-icon-surface, color-mix(in srgb, var(--overlay-surface) 60%, transparent));
+  color: var(--start-quick-icon-text, inherit);
+  backdrop-filter: var(--start-backdrop-filter, blur(8px)); outline: 2px solid transparent; outline-offset: -2px;
   transition: background-color 300ms var(--overlay-easing);
   img { position: absolute; inset: 5px; object-fit: contain; }
   &[data-start-transparent] {

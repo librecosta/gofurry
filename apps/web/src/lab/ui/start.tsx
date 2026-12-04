@@ -12,6 +12,7 @@ import { XIcon } from '@phosphor-icons/react/dist/ssr/X'
 import { useStartMotion } from '../../start/ui/motion'
 import { cx } from '../../styles/classes'
 import { useStartPreferences } from '../../start/preferences'
+import { startMaterials } from '../../start/start-materials'
 import { AcrylicInput, StartButton, StartIconButton } from '../../start/ui/controls'
 import { ColorThemePicker } from '../../start/ui/color-theme-picker'
 import { StartRadio, StartSegmentedControl, StartSwitch } from '../../start/ui/choice'
@@ -26,11 +27,8 @@ import { ButtonSample, ChipsSample, FieldsSample, LoadingSample, NativeSample, P
 
 const repo = 'https://github.com/librecosta/gofurry/blob/develop/apps/web/src/start/'
 const navigation = [['foundation', 'Foundation'], ['controls', 'Controls'], ['choices', 'Choices'], ['overlays', 'Overlays'], ['feedback', 'Feedback'], ['navigation', 'Navigation'], ['compositions', 'Compositions'], ['catalog', 'Catalog']]
-const materials = [
-  { value: 'frosted', label: 'Frosted' },
-  { value: 'liquid', label: 'Liquid' },
-  { value: 'transparent', label: 'Transparent' },
-] as const
+const materialLabels = { frosted: 'Frosted', liquid: 'Liquid', transparent: 'Transparent', solid: 'Solid' }
+const materials = startMaterials.map(value => ({ value, label: materialLabels[value] }))
 
 export function StartGallery() {
   const { theme, setTheme, startMaterial, setStartMaterial, colorTheme, setColorTheme } = useStartPreferences()
@@ -48,7 +46,7 @@ export function StartGallery() {
             <StartSegmentedControl label="Preview theme" value={theme} onChange={setTheme}
               choices={[{ value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]} />
           </fieldset>
-          <fieldset><legend>Material</legend>
+          <fieldset className={styles.materialControl}><legend>Material</legend>
             <StartSegmentedControl label="Preview material" value={startMaterial} onChange={setStartMaterial} choices={materials} wrap />
           </fieldset>
           <fieldset className={styles.colorControl}><legend>Color Theme</legend>
@@ -57,7 +55,8 @@ export function StartGallery() {
         </div>
       </header>
       <Section id="foundation" title="Foundation">
-        <Example title="Wallpaper materials" source="ui/start-material.tsx" used="Search, quick access and the tool rails"
+        <Example title="Wallpaper materials" source={[['Surface binding', 'ui/start-material.tsx'], ['Solid colors', 'styles/_solid-material.scss']]}
+          used="Search, quick access, tool rails and floating panels"
           code="const surface = useStartSurface('tool')" wide>
           <MaterialExample />
         </Example>
@@ -162,7 +161,7 @@ export function StartGallery() {
           <div className={styles.card}>
             <h3>Available</h3>
             <ul>
-              <li><a href="#foundation">Six palettes and three materials</a></li>
+              <li><a href="#foundation">Twelve palettes and four materials</a></li>
               <li><a href="#controls">Buttons, fields and native controls</a></li>
               <li><a href="#choices">Segmented control, radio, switch, checkbox and slider</a></li>
               <li><a href="#overlays">Popover, menu and dialog</a></li>
@@ -210,7 +209,7 @@ function MaterialExample() {
   const [pressed, setPressed] = useState(false)
   return <div className={styles.material} data-gallery-material={startMaterial}>
     <StartButton {...surface.props} className={cx(styles.materialAction, surface.className)} aria-label="Material sample"
-      aria-pressed={pressed} onClick={() => setPressed(!pressed)}><CalculatorIcon size={22} />{materials.find(item => item.value === startMaterial)?.label}</StartButton>
+      aria-pressed={pressed} onClick={() => setPressed(!pressed)}><CalculatorIcon size={22} />{materialLabels[startMaterial]}</StartButton>
     {surface.binding}
   </div>
 }

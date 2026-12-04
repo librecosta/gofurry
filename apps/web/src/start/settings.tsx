@@ -30,8 +30,7 @@ import { useWallpaper } from './wallpaper-state'
 import { CaretRightIcon } from '@phosphor-icons/react/dist/ssr/CaretRight'
 import { useRailMessages } from './rail-messages'
 import { useWidgetRails } from './widget-rails-state'
-
-const materials = ['frosted', 'liquid', 'transparent'] as const
+import { startMaterials } from './start-materials'
 
 export function StartSettings({ open, setOpen }: { open: boolean; setOpen: (open: boolean) => void }) {
   const { region, locale, themePreference, contentPreference, setLocale, setContentPreference, quickAccess, setQuickAccess, showFurrySearch, setShowFurrySearch, showHomepageEntry, setShowHomepageEntry, startMaterial, setStartMaterial, colorTheme, setColorTheme } = useStartPreferences()
@@ -96,7 +95,7 @@ export function StartSettings({ open, setOpen }: { open: boolean; setOpen: (open
             <Tabs.Panel value="advanced" keepMounted className={styles.panel}>
               <fieldset className={styles.field}><legend className={styles.label}>{m.material.label}</legend>
                 <StartSegmentedControl label={m.material.label} value={startMaterial} onChange={setStartMaterial} wrap
-                  choices={materials.map(value => ({ value, label: m.material[value] }))} />
+                  choices={startMaterials.map(value => ({ value, label: m.material[value] }))} />
               </fieldset>
               <label className={styles.quickSetting}>{m.showHomepageEntry}<StartSwitch checked={showHomepageEntry} onCheckedChange={setShowHomepageEntry} /></label>
               {([['leftEnabled', rail.showOfficial, leftEnabled], ['rightEnabled', rail.showWidgets, rightEnabled]] as const).map(([key, label, checked]) =>

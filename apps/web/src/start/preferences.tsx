@@ -7,16 +7,12 @@ import { isStartPath, localeForPath, localizedPath, type Region, type Locale } f
 
 import { readTheme, remember, useSystemTheme, type ThemePreference } from '../appearance'
 import { readStartColorTheme, type StartColorTheme } from './color-theme'
+import { readStartMaterial, type StartMaterial } from './start-materials'
 export type { Locale } from '../locale-path'
 export type { ThemePreference } from '../appearance'
 
 export type ContentPreference = 'SFW' | 'NSFW'
-export type StartMaterial = 'frosted' | 'liquid' | 'transparent'
 export type StartPreferences = { region: Region; locale: Locale; themePreference: ThemePreference; contentPreference: ContentPreference; quickAccess: boolean; showFurrySearch: boolean; showHomepageEntry: boolean; startMaterial: StartMaterial; colorTheme: StartColorTheme }
-
-function readStartMaterial(value: unknown): StartMaterial {
-  return value === 'liquid' || value === 'transparent' ? value : 'frosted'
-}
 
 // Region belongs to the deployment; no request parameter or preference changes it.
 export const readStartPreferences = createServerFn({ method: 'GET' }).validator((pathname: string) => {

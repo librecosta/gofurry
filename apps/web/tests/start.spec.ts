@@ -31,14 +31,14 @@ test('start color theme follows its own regional preference and paints before hy
   await colors.getByRole('radio', { name: 'Lagoon' }).click()
   await expect(html).toHaveAttribute('data-start-color-theme', 'lagoon')
   await expect(html).toHaveAttribute('data-theme-preference', 'dark')
-  await expect(page.locator('[data-start-page]')).toHaveAttribute('data-start-material', 'transparent')
+  await expect(html).toHaveAttribute('data-start-material', 'transparent')
 
   const persisted = await context.storageState()
   expect(persisted.cookies.find(item => item.name === cookie)?.value).toBe('lagoon')
   await page.getByRole('radio', { name: '简体中文' }).click()
   await expect(page).toHaveURL(new RegExp(chinesePath + '$'))
   const localized = page.getByRole('radiogroup', { name: '配色主题' })
-  await expect(localized.getByRole('radio')).toHaveText(['原色', '琥珀', '冰川', '暮色', '玫瑰', '海湾'])
+  await expect(localized.getByRole('radio')).toHaveText(['原色', '琥珀', '冰川', '暮色', '玫瑰', '海湾', '岩灰', '沙丘', '陶土', '靛蓝', '松林', '可可'])
   await expect(localized.getByRole('radio', { name: '海湾' })).toBeChecked()
   const withoutJavaScript = await browser.newContext({ javaScriptEnabled: false, storageState: persisted, baseURL })
   try {
@@ -277,6 +277,48 @@ test('start material: Transparent paints on SSR, keeps its scope and releases Li
   expect(await reloaded?.text()).toContain('data-start-material="transparent"')
   await expect(residual).toHaveCount(0)
   expect(errors).toEqual([])
+})
+
+test('start material: Solid paints before hydration and reaches floating panels', async ({ page, browser, context, baseURL }) => {
+  const cookie = 'gf-start-material-' + region
+  await context.addCookies([
+    { name: cookie, value: 'solid', url: baseURL! },
+    { name: 'gf-start-color-theme-' + region, value: 'pine', url: baseURL! },
+  ])
+  const ssr = await browser.newContext({ javaScriptEnabled: false, colorScheme: 'dark', storageState: await context.storageState(), baseURL })
+  try {
+    const start = await ssr.newPage()
+    await start.goto(englishPath)
+    await expect(start.locator('html')).toHaveAttribute('data-start-material', 'solid')
+    await expect(start.getByRole('search')).toHaveCSS('backdrop-filter', 'none')
+    await expect(start.getByRole('search')).toHaveCSS('color', 'rgb(235, 246, 233)')
+  } finally {
+    await ssr.close()
+  }
+
+  await page.goto(englishPath)
+  await settings(page)
+  await page.getByRole('tab', { name: 'Advanced' }).click()
+  await expect(page.getByRole('radio', { name: 'Solid', exact: true })).toBeChecked()
+  await page.getByRole('radio', { name: 'Liquid Glass' }).click()
+  await expect(page.locator('form [data-start-liquid="search"]')).toHaveCount(1)
+  await page.getByRole('radio', { name: 'Solid', exact: true }).click()
+  await expect(page.locator('[data-start-liquid], [style*="--hyalite:"]')).toHaveCount(0)
+
+  const panel = page.locator('[data-start-preferences]')
+  await expect(panel).toHaveCSS('backdrop-filter', 'none')
+  expect(await panel.evaluate(node => {
+    const paint = document.createElement('canvas').getContext('2d')!
+    const style = getComputedStyle(node)
+    paint.fillStyle = style.backgroundColor
+    paint.fillRect(0, 0, 1, 1)
+    return { alpha: paint.getImageData(0, 0, 1, 1).data[3], material: style.getPropertyValue('--start-backdrop-filter').trim() }
+  })).toEqual({ alpha: 255, material: 'none' })
+  expect((await context.cookies()).find(item => item.name === cookie)?.value).toBe('solid')
+  await page.reload()
+  await expect(page.locator('html')).toHaveAttribute('data-start-material', 'solid')
+  await page.goto('/sites')
+  await expect(page.locator('html')).not.toHaveAttribute('data-start-material')
 })
 
 for (const { locale, path, width, colorScheme, message, query } of [

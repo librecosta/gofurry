@@ -33,10 +33,10 @@
   padding: 16px;
   border: 0;
   border-radius: var(--radius-small);
-  background: var(--overlay-surface);
+  background: var(--start-popup-surface, var(--overlay-surface));
   color: var(--overlay-text);
-  backdrop-filter: blur(14px) saturate(1.05);
-  box-shadow: none;
+  backdrop-filter: var(--start-backdrop-filter, blur(14px) saturate(1.05));
+  box-shadow: var(--start-popup-shadow, none);
   outline: none;
   &[data-closed] { pointer-events: none; }
   p { margin: 0; }

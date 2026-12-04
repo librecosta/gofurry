@@ -6,6 +6,9 @@
   &[aria-invalid='true']:focus-visible { box-shadow: inset 0 0 0 2px var(--field-error); }
   &:disabled { opacity: 0.55; }
 }
+.nativeField {
+  :global(html[data-product='start'][data-start-material='solid']) & { @include acrylic-input.surface; }
+}
 .header {
   border: 0;
   border-radius: var(--radius-small);
@@ -41,7 +44,7 @@
   font-family: inherit;
   background-color: var(--overlay-surface);
   color: var(--overlay-text);
-  backdrop-filter: blur(14px) saturate(1.05);
+  backdrop-filter: var(--start-backdrop-filter, blur(14px) saturate(1.05));
   box-shadow: none;
   cursor: pointer;
   opacity: 1;

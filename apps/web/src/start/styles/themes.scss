@@ -1,11 +1,14 @@
 @use './tokens';
 @use './color-themes';
+@use './solid-material';
 
 html[data-product='start'] {
   @include tokens.emit(tokens.$light);
+  @include solid-material.colors;
   @include color-themes.emit(light);
   @include color-themes.swatches(light);
 }
+html[data-product='start'][data-start-material='solid'] > body { @include solid-material.apply; }
 html[data-product='start'][data-theme-preference='dark'] {
   @include tokens.emit(tokens.$dark);
   @include color-themes.emit(dark);

@@ -7,7 +7,7 @@
   background-color: var(--search-chip-background);
   color: var(--search-chip-text);
   box-shadow: none;
-  backdrop-filter: blur(14px) saturate(1.12);
+  backdrop-filter: var(--start-backdrop-filter, blur(14px) saturate(1.12));
   cursor: pointer;
   opacity: 1;
   outline-style: none;

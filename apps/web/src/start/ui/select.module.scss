@@ -15,7 +15,7 @@
   scrollbar-width: thin;
   scrollbar-color: color-mix(in srgb, var(--overlay-text) 26%, transparent) transparent;
   // The anchor can be over a form field; keep its text from showing through the list.
-  background-color: color-mix(in srgb, var(--overlay-selected-surface) 55%, var(--page-background));
+  background-color: var(--start-popup-surface, color-mix(in srgb, var(--overlay-selected-surface) 55%, var(--page-background)));
 }
 .selectOption {
   display: grid;

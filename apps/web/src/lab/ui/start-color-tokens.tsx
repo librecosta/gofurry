@@ -30,13 +30,20 @@ const groups = [
     ['Search focus indicator', '--search-focus-ring'],
   ] },
   { name: 'Materials', tokens: [
-    ['Frosted / Liquid fill', '--overlay-surface'],
-    ['Frosted / Liquid text', '--overlay-text'],
+    ['Frosted / Liquid fill', '--glass-surface'],
+    ['Frosted / Liquid text', '--glass-foreground'],
     ['Transparent fill', '--transparent-glass-background'],
     ['Transparent hover', '--transparent-glass-hover'],
     ['Transparent selected', '--transparent-glass-selected'],
     ['Transparent text', '--transparent-glass-foreground'],
     ['Transparent muted text', '--transparent-glass-muted'],
+    ['Solid fill', '--solid-surface'],
+    ['Solid field', '--solid-field'],
+    ['Solid hover', '--solid-hover'],
+    ['Solid selected', '--solid-selected'],
+    ['Solid pressed', '--solid-pressed'],
+    ['Solid popup', '--solid-popup'],
+    ['Solid text', '--solid-text'],
   ] },
   { name: 'Feedback', tokens: [
     ['Field error', '--field-error'],
@@ -46,14 +53,14 @@ const groups = [
 ] as const
 
 export function ColorTokensSample() {
-  const { theme, colorTheme } = useStartPreferences()
+  const { theme, colorTheme, startMaterial } = useStartPreferences()
   const sample = useRef<HTMLDivElement>(null)
   const [values, setValues] = useState<Record<string, string>>({})
   useEffect(() => {
     if (!sample.current) return
     setValues(Object.fromEntries(Array.from(sample.current.querySelectorAll<HTMLElement>('[data-color-token]'),
       swatch => [swatch.dataset.colorToken, getComputedStyle(swatch).backgroundColor])))
-  }, [theme, colorTheme])
+  }, [theme, colorTheme, startMaterial])
 
   return <div ref={sample} className={styles.tokenGroups}>
     {groups.map(({ name, tokens }) => <section key={name}>

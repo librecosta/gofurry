@@ -101,7 +101,7 @@
   border-radius: 8px;
   background-color: var(--search-input-focus-background);
   color: var(--search-input-text);
-  backdrop-filter: blur(12px);
+  backdrop-filter: var(--start-backdrop-filter, blur(12px));
   font-size: 12px;
   font-weight: 500;
   line-height: 16px;
@@ -121,14 +121,14 @@
   background-color: var(--search-form-background);
   color: var(--search-input-text);
   box-shadow: none;
-  backdrop-filter: blur(18px) saturate(1.08);
+  backdrop-filter: var(--start-backdrop-filter, blur(18px) saturate(1.08));
   outline-style: none;
   opacity: 1;
   transition-property: background-color, color;
   transition-duration: var(--search-motion);
   transition-timing-function: var(--search-easing);
   &:has(input:enabled):active, &:has(input:focus) { --search-form-background: var(--search-input-focus-background); }
-  @media (max-width: 639px) { backdrop-filter: blur(12px) saturate(1.04); }
+  @media (max-width: 639px) { backdrop-filter: var(--start-backdrop-filter, blur(12px) saturate(1.04)); }
   &:has(input:disabled) { opacity: 0.5; }
 }
 
@@ -304,10 +304,10 @@
   border-radius: 12px;
   padding: 4px;
   border-width: 0;
-  box-shadow: none;
-  background-color: var(--search-input-background);
+  box-shadow: var(--start-popup-shadow, none);
+  background-color: var(--start-popup-surface, var(--search-input-background));
   color: var(--search-input-text);
-  backdrop-filter: blur(18px) saturate(1.08);
+  backdrop-filter: var(--start-backdrop-filter, blur(18px) saturate(1.08));
   max-height: max(48px, min(320px, calc(100dvh - 260px)));
   overflow-y: auto;
   overscroll-behavior: contain;

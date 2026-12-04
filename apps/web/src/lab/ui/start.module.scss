@@ -57,14 +57,20 @@
 }
 .previewControls {
   display: grid;
-  grid-template-columns: minmax(124px, 0.55fr) minmax(210px, 1fr);
+  grid-template-columns: minmax(124px, 0.42fr) minmax(304px, 1fr);
   gap: 12px 18px;
-  max-width: 440px;
+  max-width: 528px;
   padding: 14px;
   border-radius: var(--radius-medium);
   background: var(--gallery-card);
   fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
   legend { margin-bottom: 5px; padding: 0; font-size: 12px; font-weight: 600; }
+}
+.materialControl :global([role='radio']) {
+  padding-inline: 1px;
+  font-size: 12px;
+  white-space: nowrap;
+  @media (max-width: 380px) { font-size: 10.5px; }
 }
 .colorControl { grid-column: 1 / -1; }
 

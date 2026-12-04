@@ -1,4 +1,7 @@
-export const startColorThemes = ['original', 'amber', 'glacier', 'dusk', 'rose', 'lagoon'] as const
+export const startColorThemes = [
+  'original', 'amber', 'glacier', 'dusk', 'rose', 'lagoon',
+  'slate', 'sand', 'clay', 'indigo', 'pine', 'cocoa',
+] as const
 
 export type StartColorTheme = (typeof startColorThemes)[number]
 
