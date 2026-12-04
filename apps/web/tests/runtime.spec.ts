@@ -69,3 +69,9 @@ test('health probes and direct SSR navigation', async ({ request }) => {
   expect(await (await request.get('/status')).text()).toContain('Web SSR ready')
   expect((await request.get('/does-not-exist')).status()).toBe(404)
 })
+
+test('production excludes the Gallery and section deep links', async ({ request }) => {
+  for (const path of ['/lab/ui/', '/lab/ui/start?section=overlays', '/lab/ui/main?section=typography']) {
+    expect((await request.get(path)).status()).toBe(404)
+  }
+})

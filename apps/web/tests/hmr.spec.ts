@@ -16,6 +16,27 @@ test('Dev SSR links complete SCSS Modules before JavaScript in both system theme
   }
 })
 
+test('Dev Galleries render one section on direct requests and fall back for invalid search', async ({ browser }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false })
+  try {
+    const page = await context.newPage()
+    for (const [path, section, expected] of [
+      ['/lab/ui/start?section=overlays', 'overlays', 'Overlays'],
+      ['/lab/ui/start?section=invalid', 'foundation', 'Foundation'],
+      ['/lab/ui/main?section=typography', 'typography', 'Typography'],
+      ['/lab/ui/main?section=invalid', 'colors', 'Colors'],
+    ]) {
+      expect((await page.goto(path))?.status()).toBe(200)
+      const panel = page.locator('[data-gallery-section]')
+      await expect(panel).toHaveCount(1)
+      await expect(panel).toHaveAttribute('data-gallery-section', section)
+      await expect(panel.locator('h2').first()).toHaveText(expected)
+    }
+  } finally {
+    await context.close()
+  }
+})
+
 test('SCSS Modules HMR and Fast Refresh preserve open state', async ({ page, request }) => {
   const source = new URL('../src/routes/index.tsx', import.meta.url)
   const stylesheet = new URL('../src/routes/index.module.scss', import.meta.url)
