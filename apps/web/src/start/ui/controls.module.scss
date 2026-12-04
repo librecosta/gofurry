@@ -6,9 +6,6 @@
   &[aria-invalid='true']:focus-visible { box-shadow: inset 0 0 0 2px var(--field-error); }
   &:disabled { opacity: 0.55; }
 }
-.nativeField {
-  :global(html[data-product='start'][data-start-material='solid']) & { @include acrylic-input.surface; }
-}
 .header {
   border: 0;
   border-radius: var(--radius-small);

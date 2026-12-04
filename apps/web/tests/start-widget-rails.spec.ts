@@ -430,6 +430,8 @@ test('official tools: four random modes retain inputs and only generate on deman
   const text = Array.from({ length: 24 }, (_, i) => 'Candidate ' + (i + 1)).join('\n')
   await candidates.fill(text)
   await expect(candidates).toHaveValue(text)
+  await expect(candidates).toHaveCSS('border-width', '0px')
+  await expect(candidates).toHaveCSS('outline-style', 'none')
   const dimensions = await candidates.evaluate(el => {
     el.scrollTop = el.scrollHeight
     return [el.clientHeight, el.scrollHeight, el.scrollTop]

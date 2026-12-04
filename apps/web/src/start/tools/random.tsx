@@ -125,7 +125,7 @@ export default function RandomTools() {
         {numberField(m.faces, faces, setFaces)}
       </Tabs.Panel>
       <Tabs.Panel value="pick"><label className={styles.field}>{m.candidates}
-        <StartTextarea surface="native" className={cx(styles.input, styles.candidateInput)} rows={3} maxLength={maxCandidateLength + 1} value={candidates}
+        <StartTextarea className={cx(styles.input, styles.candidateInput)} rows={3} maxLength={maxCandidateLength + 1} value={candidates}
           onChange={event => { setCandidates(event.target.value); setResult(null) }} />
       </label></Tabs.Panel>
     </Tabs.Root>
