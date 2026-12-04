@@ -81,6 +81,9 @@ $type: (
   --scrollbar-track: var(--surface-hover);
   --scrollbar-thumb: var(--text-muted);
   --scrollbar-thumb-hover: var(--text-secondary);
+  --control-compact: 32px;
+  --control-default: 40px;
+  --control-large: 48px;
   --scrollbar-thumb-hover: var(--text-secondary);
 
   // Existing feature styles retain these semantic entry points.

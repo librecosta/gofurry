@@ -23,9 +23,9 @@
   &[aria-busy='true'] { cursor: progress; }
 }
 
-.compact { --action-size: 32px; --action-icon-size: 16px; }
-.default { --action-size: 40px; --action-icon-size: 18px; }
-.large { --action-size: 48px; --action-icon-size: 20px; }
+.compact { --action-size: var(--control-compact); --action-icon-size: 16px; }
+.default { --action-size: var(--control-default); --action-icon-size: 18px; }
+.large { --action-size: var(--control-large); --action-icon-size: 20px; }
 .button {
   padding: var(--space-4) var(--space-16);
   &.compact { padding-inline: var(--space-12); }

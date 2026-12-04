@@ -5,6 +5,7 @@ import { mainSections, type MainSection } from './sections'
 import { Specimen } from './main-specimen'
 import { Actions } from './main-actions'
 import { Scrollbars } from './main-scrollbars'
+import { Inputs } from './main-inputs'
 import styles from './main.module.scss'
 
 const neutrals = [
@@ -70,6 +71,7 @@ export const mainSectionViews = {
   surfaces: Surfaces,
   scrollbars: Scrollbars,
   actions: Actions,
+  inputs: Inputs,
   components: ComponentDirectory,
 } satisfies Record<MainSection, (props: { values: TokenValues }) => ReactNode>
 
@@ -135,7 +137,7 @@ function ComponentDirectory() {
             <li key={id}><Link to="/lab/ui/main" search={{ section: id }}>{label}</Link></li>)}
         </ul>
       </dd></div>
-      <div><dt>Planned</dt><dd>Form controls, navigation, editorial cards and reading layouts</dd></div>
+      <div><dt>Planned</dt><dd>Navigation, editorial cards and reading layouts</dd></div>
     </dl>
   </section>
 }

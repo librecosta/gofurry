@@ -1,0 +1,30 @@
+html[data-product='main'] {
+  ::selection { background: var(--primary); color: var(--primary-foreground); }
+
+  :is(input, textarea) {
+    caret-color: currentColor;
+    &::placeholder { color: var(--text-muted); opacity: 1; }
+    &:is(:autofill, :-webkit-autofill) {
+      box-shadow: var(--input-focus, 0 0 transparent), inset 0 0 0 1000px var(--input-fill, var(--field));
+      -webkit-text-fill-color: currentColor;
+    }
+  }
+
+  textarea { resize: vertical; }
+
+  [data-field-surface='soft'] {
+    --input-rest: var(--field);
+    --input-hover: color-mix(in srgb, var(--field), var(--selected));
+    --input-edit: var(--selected);
+  }
+
+  [data-field-surface='floating'] {
+    --input-rest: color-mix(in srgb, var(--field), var(--selected));
+    --input-hover: var(--selected);
+    --input-edit: color-mix(in srgb, var(--selected) 93%, var(--text));
+  }
+
+  @media (forced-colors: active) {
+    :is(input, textarea):is(:autofill, :-webkit-autofill) { -webkit-text-fill-color: FieldText; box-shadow: none; }
+  }
+}

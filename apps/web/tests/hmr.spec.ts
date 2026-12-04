@@ -24,6 +24,7 @@ test('Dev Galleries render one section on direct requests and fall back for inva
       ['/lab/ui/start?section=overlays', 'overlays', 'Overlays'],
       ['/lab/ui/start?section=invalid', 'foundation', 'Foundation'],
       ['/lab/ui/main?section=typography', 'typography', 'Typography'],
+      ['/lab/ui/main?section=inputs', 'inputs', 'Inputs'],
       ['/lab/ui/main?section=invalid', 'colors', 'Colors'],
     ]) {
       expect((await page.goto(path))?.status()).toBe(200)
@@ -35,6 +36,38 @@ test('Dev Galleries render one section on direct requests and fall back for inva
   } finally {
     await context.close()
   }
+})
+
+test('Main Gallery fields wait for Chinese composition before submitting or filtering', async ({ page, context }) => {
+  await page.goto('/lab/ui/main?section=inputs')
+  await page.waitForLoadState('networkidle')
+  const session = await context.newCDPSession(page)
+  const compose = (text: string) => session.send('Input.imeSetComposition', {
+    text, selectionStart: text.length, selectionEnd: text.length,
+  })
+
+  const search = page.getByRole('searchbox', { name: 'Search GoFurry' })
+  await search.click()
+  await compose('chengdu')
+  await expect(search).toHaveValue('chengdu')
+  await search.press('Enter')
+  await expect(page.getByText('Searched for “chengdu”')).toHaveCount(0)
+  await session.send('Input.insertText', { text: '成都' })
+  await expect(search).toHaveValue('成都')
+  await search.press('Enter')
+  await expect(page.getByText('Searched for “成都”')).toBeVisible()
+
+  const city = page.getByRole('combobox', { name: 'City', exact: true })
+  await city.click()
+  await compose('chengdu')
+  await city.press('Enter')
+  await expect(city).toHaveValue('chengdu')
+  await expect(city).not.toHaveAttribute('aria-busy', 'true')
+  await session.send('Input.insertText', { text: '成都' })
+  await expect(page.getByRole('option', { name: '成都 · Chengdu' })).toBeVisible()
+  await city.press('ArrowDown')
+  await city.press('Enter')
+  await expect(city).toHaveValue('成都 · Chengdu')
 })
 
 test('SCSS Modules HMR and Fast Refresh preserve open state', async ({ page, request }) => {

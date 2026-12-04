@@ -39,7 +39,7 @@
   font-size: var(--type-ui-size);
 }
 
-.scrollList, .scrollNotes {
+.scrollList {
   @include scrollbar.internal;
   display: block;
   overflow: auto;
@@ -58,7 +58,7 @@
   li { padding-block: var(--space-4); }
   li + li { border-block-start: 1px solid var(--divider); }
 }
-.scrollNotes { resize: vertical; }
+.scrollNotes { block-size: 132px; }
 
 .readingSample {
   display: grid;

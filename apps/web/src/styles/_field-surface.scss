@@ -1,0 +1,46 @@
+@mixin control {
+  --input-fill: var(--input-rest, var(--surface));
+  --input-focus: 0 0 transparent;
+  min-block-size: var(--input-height, var(--control-default));
+  min-inline-size: 0;
+  color: var(--text);
+  background-color: var(--input-fill);
+  border: 0;
+  border-radius: var(--radius-medium);
+  box-shadow: var(--input-focus);
+  font: var(--type-ui-weight) var(--type-ui-size)/var(--type-ui-line) var(--font-sans);
+  transition: background-color var(--motion-fast);
+
+  &:where(:hover) { --input-fill: var(--input-hover, var(--field)); }
+  &:where(:focus, :has(> input:focus), [data-popup-open]) {
+    --input-fill: var(--input-edit, var(--selected));
+    transition-duration: 0ms;
+  }
+  &:where(:focus-visible, :has(> input:focus-visible)) {
+    --input-focus: inset 0 -2px var(--text-muted);
+    outline: none;
+  }
+  &:where([aria-invalid='true'], [data-invalid]) {
+    --input-fill: var(--danger-surface);
+    color: var(--danger-text);
+
+    &:where(:focus, :has(> input:focus), [data-popup-open]) {
+      --input-fill: color-mix(in srgb, var(--danger-surface) 93%, var(--danger-text));
+      --input-focus: inset 0 -2px var(--danger-text);
+    }
+  }
+  &:where(:disabled, [data-disabled]) {
+    --input-fill: color-mix(in srgb, var(--input-rest, var(--surface)) 75%, transparent);
+    color: var(--text-muted);
+    cursor: default;
+  }
+
+  @media (forced-colors: active) {
+    background-color: Field;
+    color: FieldText;
+    outline: 1px solid ButtonText;
+    outline-offset: -1px;
+    &:where(:focus-visible, :has(> input:focus-visible)) { outline: 2px solid Highlight; outline-offset: -2px; }
+    &:where(:disabled, [data-disabled]) { color: GrayText; outline-color: GrayText; }
+  }
+}

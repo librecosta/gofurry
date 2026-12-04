@@ -47,8 +47,14 @@ The document gauge adapts the [TuneShape Vertical Scroll Gauge](https://github.c
 
 Use the [main-site action primitives](../apps/web/src/main/ui/actions.tsx). Button offers Primary, Secondary, Ghost and Danger with Compact, Default and Large sizes. Give icon-only actions an accessible name and use the pressed state for toggles. Use the body link in prose, the section link for editorial navigation and the external link for off-site destinations. Links retain native anchor behavior.
 
+### Input fields
+
+Use [TextField, SearchField and Textarea](../apps/web/src/main/ui/fields.tsx) for native text editing. Use [SelectField and ComboboxField](../apps/web/src/main/ui/picker-fields.tsx) for choices. Field sizes share the Compact, Default and Large control tokens. Keep the label visible and associate descriptions and errors with the control. SearchField keeps its query in the caller and publishes composed text after the IME commits it. ComboboxField uses Base UI filtering by default and accepts a caller-managed query and results for asynchronous search.
+
+The [field surface recipe](../apps/web/src/styles/_field-surface.scss) uses a neutral fill on the canvas. Set `data-field-surface="soft"` on a soft panel or `data-field-surface="floating"` on a floating panel to adapt its field colors. Editing uses a stronger fill and the caret. Keyboard focus uses a neutral inset indicator and a system outline in forced-colors mode. Validation uses the danger surface and linked error text. The [main-site native input rules](../apps/web/src/styles/_native-inputs.scss) own text selection, placeholder, caret, autofill and textarea resize styling.
+
 ### Gallery
 
 Open the [development Main UI Gallery](http://127.0.0.1:17320/lab/ui/main/) for color, type, spacing, radius and surface specimens. Colors opens by default. Every category has a shareable link such as `/lab/ui/main?section=typography`. The Light, Dark and System preview stays active across category changes during the visit. The component directory links to available foundations and lists planned component groups. Add specimens to their category in [`main-sections.tsx`](../apps/web/src/lab/ui/main-sections.tsx).
 
-The [Scrollbars](http://127.0.0.1:17320/lab/ui/main?section=scrollbars) and [Actions](http://127.0.0.1:17320/lab/ui/main?section=actions) sections show the live document gauge, bounded scroll regions and shared action controls.
+The [Scrollbars](http://127.0.0.1:17320/lab/ui/main?section=scrollbars), [Actions](http://127.0.0.1:17320/lab/ui/main?section=actions) and [Inputs](http://127.0.0.1:17320/lab/ui/main?section=inputs) sections show the live document gauge, bounded scroll regions, shared action controls and field states on different surfaces.

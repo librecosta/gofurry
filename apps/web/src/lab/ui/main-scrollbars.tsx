@@ -1,3 +1,4 @@
+import { Textarea } from '../../main/ui/fields'
 import { Specimen } from './main-specimen'
 import styles from './main-controls.module.scss'
 
@@ -27,8 +28,7 @@ export function Scrollbars() {
         </ul>
       </section>
       <section className={styles.sample}>
-        <h3><label htmlFor="scroll-notes">Textarea</label></h3>
-        <textarea id="scroll-notes" className={styles.scrollNotes} defaultValue={notes} />
+        <Textarea label="Textarea" className={styles.scrollNotes} defaultValue={notes} />
       </section>
     </div>
     <div className={styles.readingSample}>
