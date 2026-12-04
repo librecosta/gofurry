@@ -1,38 +1,104 @@
-// Main-site semantic tokens.
+@use 'sass:list';
+
+// GoFurry main-site foundations. Start has its own palette and scale.
 $light: (
-  font-sans: "\"Manrope Variable\", \"Noto Sans SC Variable\", system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
-  font-mono: "\"Cascadia Mono\", \"SFMono-Regular\", \"SF Mono\", Consolas, \"Liberation Mono\", ui-monospace, monospace",
-  page-background: "#f2e3d0",
-  dot-color: "rgba(128, 108, 88, 0.24)",
-  dot-spacing: "30px",
-  dot-radius: "1.1px",
-  dot-height: "720px",
-  surface: "rgba(255, 250, 242, 0.72)",
-  surface-hover: "rgba(255, 239, 213, 0.72)",
-  border: "rgba(126, 92, 58, 0.16)",
-  text: "rgba(28, 25, 23, 0.94)",
-  text-muted: "rgba(87, 83, 78, 0.72)",
-  accent: "rgba(124, 45, 18, 0.86)",
-  focus-ring: "rgba(249, 115, 22, 0.32)",
-  radius-small: "8px",
-  radius-medium: "12px",
-  radius-large: "16px",
-  motion-fast: "160ms",
-  motion-base: "220ms",
+  page-background: #ffffff,
+  surface: #f5f5f6,
+  floating: #ffffff,
+  surface-hover: #ecedef,
+  selected: #e4e6e9,
+  text: #202124,
+  text-secondary: #51555b,
+  text-muted: #686d75,
+  divider: #e0e2e5,
+  primary: #27292d,
+  primary-foreground: #ffffff,
+  link: #315f9c,
+  brand-ink: #a64e1d,
+  success-text: #23734a,
+  success-surface: #e8f4eb,
+  warning-text: #82570b,
+  warning-surface: #fbf1dc,
+  danger-text: #ac343b,
+  danger-surface: #fcebec,
+  info-text: #315f9c,
+  info-surface: #eaf1fc,
+  neutral-text: #555b65,
+  neutral-surface: #ecedef,
+  shadow-floating: 0 8px 24px rgb(32 33 36 / 13%),
 );
 
 $dark: (
-  page-background: "#1d1f22",
-  dot-color: "rgba(193, 197, 203, 0.22)",
-  surface: "rgba(229, 231, 235, 0.08)",
-  surface-hover: "rgba(229, 231, 235, 0.16)",
-  border: "rgba(226, 232, 240, 0.18)",
-  text: "rgba(248, 250, 252, 0.94)",
-  text-muted: "rgba(203, 213, 225, 0.76)",
-  accent: "rgba(203, 213, 225, 0.82)",
-  focus-ring: "rgba(56, 189, 248, 0.34)",
+  page-background: #18191c,
+  surface: #222428,
+  floating: #292c31,
+  surface-hover: #2c2f34,
+  selected: #363a40,
+  text: #f0f1f3,
+  text-secondary: #c2c5cb,
+  text-muted: #a0a6af,
+  divider: #383c43,
+  primary: #e8e9ec,
+  primary-foreground: #202124,
+  link: #9abcf2,
+  brand-ink: #f3ac75,
+  success-text: #8ad5a5,
+  success-surface: #253a2e,
+  warning-text: #ebc174,
+  warning-surface: #3b3224,
+  danger-text: #f2a0a5,
+  danger-surface: #402a2d,
+  info-text: #9abcf2,
+  info-surface: #26364b,
+  neutral-text: #b9bfc8,
+  neutral-surface: #2c2f34,
+  shadow-floating: 0 8px 24px rgb(0 0 0 / 38%),
+);
+
+$type: (
+  display: (40px, 48px, 700),
+  h1: (32px, 40px, 700),
+  h2: (24px, 32px, 600),
+  h3: (20px, 28px, 600),
+  content-title: (16px, 24px, 600),
+  body: (16px, 26px, 400),
+  reading: (17px, 28px, 400),
+  ui: (14px, 21px, 400),
+  metadata: (13px, 20px, 400),
+  caption: (12px, 18px, 400),
 );
 
 @mixin emit($values) {
   @each $name, $value in $values { --#{$name}: #{$value}; }
+}
+
+@mixin foundations {
+  --brand-orange: #e48b47;
+  --field: var(--surface-hover);
+  --focus-ring: var(--link);
+
+  // Existing feature styles retain these semantic entry points.
+  --accent: var(--link);
+  --border: var(--divider);
+
+  --font-sans: "Inter Variable", "Noto Sans SC Variable", system-ui, "Microsoft YaHei", "PingFang SC", sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  @each $role, $metrics in $type {
+    --type-#{$role}-size: #{list.nth($metrics, 1)};
+    --type-#{$role}-line: #{list.nth($metrics, 2)};
+    --type-#{$role}-weight: #{list.nth($metrics, 3)};
+  }
+  --type-ui-weight-emphasis: 500;
+
+  @each $step in 4, 8, 12, 16, 20, 24, 32, 40, 48, 64 {
+    --space-#{$step}: #{$step}px;
+  }
+
+  --radius-small: 4px;
+  --radius-medium: 6px;
+  --radius-large: 8px;
+  --radius-panel: 12px;
+  --radius-full: 9999px;
+  --motion-fast: 160ms;
+  --motion-base: 220ms;
 }

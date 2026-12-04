@@ -9,7 +9,9 @@ test('Dev SSR links complete SCSS Modules before JavaScript in both system theme
     await expect(page.locator('html')).toHaveCSS('background-color', colorScheme === 'dark' ? 'rgb(29, 31, 34)' : 'rgb(242, 227, 208)')
     await expect(page.getByRole('search')).toHaveCSS('height', '48px')
     await expect(page.locator('[data-start-logo]')).toHaveCSS('width', '40px')
-    await page.goto('/'); await expect(page.locator('main')).toHaveCSS('padding-top', '32px')
+    await page.goto('/')
+    await expect(page.locator('main')).toHaveCSS('padding-top', '32px')
+    await expect(page.locator('html')).toHaveCSS('background-color', colorScheme === 'dark' ? 'rgb(24, 25, 28)' : 'rgb(255, 255, 255)')
     await context.close()
   }
 })

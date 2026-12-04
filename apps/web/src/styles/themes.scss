@@ -1,12 +1,26 @@
 @use './tokens';
 
-html[data-product='main'] { @include tokens.emit(tokens.$light); }
-html[data-product='main'][data-theme-preference='dark'] { @include tokens.emit(tokens.$dark); color-scheme: dark; }
-@media (prefers-color-scheme: dark) {
-  html[data-product='main'][data-theme-preference='system'] { @include tokens.emit(tokens.$dark); }
+html[data-product='main'] {
+  @include tokens.foundations;
+  @include tokens.emit(tokens.$light);
+  color-scheme: light;
 }
-@media (max-width: 767px) { html[data-product='main'] {
-  --dot-spacing: 28px;
-  --dot-radius: 0.8px;
-  --dot-height: 185px;
-} }
+
+// The Gallery can preview a mode without changing the reader's main-site preference.
+html[data-product='main']:is(
+  [data-theme-preference='dark']:not(:has([data-main-preview-theme])),
+  :has([data-main-preview-theme='dark'])
+) {
+  @include tokens.emit(tokens.$dark);
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  html[data-product='main']:is(
+    [data-theme-preference='system']:not(:has([data-main-preview-theme])),
+    :has([data-main-preview-theme='system'])
+  ) {
+    @include tokens.emit(tokens.$dark);
+    color-scheme: dark;
+  }
+}

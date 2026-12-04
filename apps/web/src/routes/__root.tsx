@@ -14,6 +14,7 @@ import type { Theme, ThemePreference } from '../appearance'
 import cssUrl from '../styles/global.scss?url'
 import mainCss from '../styles/appearance.scss?url'
 import startCss from '../start/styles/appearance.scss?url'
+import interLatin from '@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url'
 
 export const Route = createRootRoute({
   beforeLoad: async ({ location }) => {
@@ -35,6 +36,9 @@ export const Route = createRootRoute({
       ]),
     ],
     links: [
+      ...(match.context.product === 'main' && match.context.preferences.locale === 'en'
+        ? [{ rel: 'preload', href: interLatin, as: 'font', type: 'font/woff2', crossOrigin: 'anonymous' as const }]
+        : []),
       { rel: 'stylesheet', href: cssUrl },
       { rel: 'stylesheet', href: match.context.product === 'start' ? startCss : mainCss },
       { rel: 'icon', type: 'image/png', sizes: '96x96', href: '/brand/gofurry-favicon.png' },
@@ -76,7 +80,7 @@ function Document({ product, theme, themePreference, colorTheme, startMaterial, 
     <html lang={locale} data-product={product} data-theme={theme} data-theme-preference={themePreference} data-start-color-theme={colorTheme} data-start-material={startMaterial} data-region={region} data-content-mode="SFW" className={styles.document}>
       <head><HeadContent /></head>
       <body className={styles.body}>
-        <div aria-hidden="true" data-page-dots className={styles.dots} />
+        {product === 'start' && <div aria-hidden="true" data-page-dots className={startDocument.dots} />}
         {children}<Scripts />
       </body>
     </html>

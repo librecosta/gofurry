@@ -26,17 +26,9 @@ export function GalleryIndex() {
       </Link>
       <Link to="/lab/ui/main" className={styles.entry}>
         <h2>GoFurry main site</h2>
-        <p>Component gallery framework.</p>
+        <p>Editorial color, typography, spacing and surface foundations.</p>
         <ArrowRightIcon size={20} aria-hidden="true" />
       </Link>
     </div>
-  </main>
-}
-
-export function MainGallery() {
-  return <main className={styles.landing}>
-    <h1>Main site UI Gallery</h1>
-    <p>Component examples will be added as the main site design develops.</p>
-    <a href="/sites">Browse the main site <ArrowRightIcon size={16} aria-hidden="true" /></a>
   </main>
 }

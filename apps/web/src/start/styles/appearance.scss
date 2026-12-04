@@ -1,3 +1,5 @@
+@use '@fontsource-variable/manrope/index.css' as manrope;
+@use '@fontsource-variable/noto-sans-sc/index.css' as noto;
 @use './themes';
 
 html[data-product='start'] { color-scheme: light; }
