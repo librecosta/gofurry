@@ -598,25 +598,34 @@ test('start: settings text tabs move their underline and resize around the viewp
   await page.emulateMedia({ reducedMotion: 'reduce' }); await expect(underline).toHaveCSS('transition-duration', '0s')
 })
 
-test('start: settings feedback follows deployment in both languages and copies the QQ number', async ({ page, context }) => {
+test('start: settings feedback follows deployment and copies contact details in both languages', async ({ page, context }) => {
+  const address = 'contact@librecosta.com'
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await context.route('https://t.me/GoFurryOfficial', route => route.fulfill({ body: 'Telegram destination' }))
   await page.emulateMedia({ colorScheme: 'light' })
-  await page.goto(englishPath)
+  await english(page)
   await settings(page)
   const dialog = page.locator('[data-start-preferences]')
   await dialog.getByRole('tab', { name: 'Feedback' }).click()
   const panel = dialog.getByRole('tabpanel')
   const qq = panel.getByRole('button', { name: /Copy QQ Group number/ })
+  const email = panel.getByRole('button', { name: `Copy email address ${address}` })
+  const statuses = panel.getByRole('status')
   await expect(qq).toContainText('QQ Group')
   await qq.press('Enter')
-  await expect(panel.getByRole('status')).toHaveText('Copied')
+  await expect(statuses).toHaveText(['Copied', ''])
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('1074661551')
+  await expect(email).toContainText(address)
+  await email.click()
+  await expect(statuses).toHaveText(['Copied', 'Copied'])
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(address)
+  await expect(page).toHaveURL(englishPath)
   await page.evaluate(() => {
     navigator.clipboard.writeText = async () => { throw new Error('Permission denied') }
   })
-  await qq.click()
-  await expect(panel.getByRole('status')).toHaveText('Could not copy')
+  await email.click()
+  await expect(statuses).toHaveText(['Copied', 'Could not copy'])
+  await page.evaluate(() => Reflect.deleteProperty(navigator.clipboard, 'writeText'))
   const telegram = panel.getByRole('link', { name: /Telegram Channel/ })
   if (region === 'INTL') {
     await expect(telegram).toHaveAttribute('href', 'https://t.me/GoFurryOfficial')
@@ -625,7 +634,6 @@ test('start: settings feedback follows deployment in both languages and copies t
     await expect(opened).toHaveURL('https://t.me/GoFurryOfficial')
     await opened.close()
   } else await expect(telegram).toHaveCount(0)
-  await expect(panel.getByRole('link', { name: /^Email/ })).toHaveAttribute('href', 'mailto:contact@librecosta.com')
 
   await dialog.getByRole('tab', { name: 'Basic' }).click()
   await dialog.getByRole('radio', { name: '简体中文', exact: true }).click()
@@ -642,7 +650,12 @@ test('start: settings feedback follows deployment in both languages and copies t
   await dialog.getByRole('tab', { name: '反馈' }).click()
   await expect(panel.getByRole('button', { name: /复制 QQ 交流群群号/ })).toContainText('QQ 交流群')
   await expect(panel.getByRole('link', { name: /Telegram 频道/ })).toHaveCount(region === 'INTL' ? 1 : 0)
-  await expect(panel.getByRole('link', { name: /^官方邮箱/ })).toHaveAttribute('href', 'mailto:contact@librecosta.com')
+  const chineseEmail = panel.getByRole('button', { name: `复制邮箱地址 ${address}` })
+  await expect(chineseEmail).toContainText('官方邮箱')
+  await page.evaluate(() => navigator.clipboard.writeText(''))
+  await chineseEmail.press('Enter')
+  await expect(statuses.filter({ hasText: '已复制' })).toHaveCount(1)
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(address)
   const mobileBounds = (await dialog.boundingBox())!
   expect(mobileBounds.y).toBeGreaterThanOrEqual(15)
   expect(mobileBounds.y + mobileBounds.height).toBeLessThanOrEqual(245)

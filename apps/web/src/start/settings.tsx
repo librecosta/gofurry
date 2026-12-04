@@ -136,7 +136,6 @@ const telegram = 't.me/GoFurryOfficial'
 function SettingsFeedback() {
   const { region } = useStartPreferences()
   const { feedback: m } = useStartMessages()
-  const contact = cx(controls.glass, styles.contact)
   return <div className={styles.feedback}>
     <CopyButton className={styles.contact} value={qqGroup} label={`${m.copyGroup} ${qqGroup}`}>
       {(icon, status) => <>
@@ -145,13 +144,16 @@ function SettingsFeedback() {
         <span className={styles.contactAction} aria-hidden="true">{status || icon}</span>
       </>}
     </CopyButton>
-    {region === 'INTL' && <a className={contact} href={`https://${telegram}`} target="_blank" rel="noopener noreferrer" data-quick-ignore>
+    {region === 'INTL' && <a className={cx(controls.glass, styles.contact)} href={`https://${telegram}`} target="_blank" rel="noopener noreferrer" data-quick-ignore>
       <PaperPlaneTiltIcon size={18} aria-hidden="true" />
       <span className={styles.contactDetails}>{m.telegram}<span>{telegram}</span></span>
     </a>}
-    <a className={contact} href={`mailto:${email}`}>
-      <EnvelopeSimpleIcon size={18} aria-hidden="true" />
-      <span className={styles.contactDetails}>{m.email}<span>{email}</span></span>
-    </a>
+    <CopyButton className={styles.contact} value={email} label={`${m.copyEmail} ${email}`}>
+      {(icon, status) => <>
+        <EnvelopeSimpleIcon size={18} aria-hidden="true" />
+        <span className={styles.contactDetails}>{m.email}<span>{email}</span></span>
+        <span className={styles.contactAction} aria-hidden="true">{status || icon}</span>
+      </>}
+    </CopyButton>
   </div>
 }
