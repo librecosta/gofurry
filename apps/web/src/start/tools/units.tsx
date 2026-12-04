@@ -1,7 +1,7 @@
 import { AcrylicInput } from '../ui/controls'
 import { useState } from 'react'
 import { ArrowsLeftRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowsLeftRight'
-import { ToolSelect } from './tool-select'
+import { StartSelect } from '../ui/select'
 import { useStartPreferences } from '../preferences'
 import { cx } from '../../styles/classes'
 import controls from '../ui/controls.module.scss'
@@ -40,7 +40,7 @@ export default function UnitConverter() {
 
   return <div className={styles.form}>
     <div className={styles.pair}>
-      <ToolSelect label={m.category} value={category} items={categories.map(id => ({ value: id, label: m[id] }))} onChange={next => {
+      <StartSelect label={m.category} value={category} items={categories.map(id => ({ value: id, label: m[id] }))} onChange={next => {
         setCategory(next)
         setPair(defaults[next])
       }} />
@@ -49,11 +49,11 @@ export default function UnitConverter() {
       </label>
     </div>
     <div className={styles.unitPair}>
-      <ToolSelect label={m.from} value={source} items={options} onChange={next => setPair([next, target])} />
+      <StartSelect label={m.from} value={source} items={options} onChange={next => setPair([next, target])} />
       <button type="button" aria-label={m.swap} className={cx(controls.glass, styles.swap)} onClick={() => setPair([target, source])}>
         <ArrowsLeftRightIcon size={17} aria-hidden="true" />
       </button>
-      <ToolSelect label={m.to} value={target} items={options} onChange={next => setPair([source, next])} />
+      <StartSelect label={m.to} value={target} items={options} onChange={next => setPair([source, next])} />
     </div>
     <div className={styles.result}><output aria-label={m.result}>{result}</output><CopyResult key={result} value={value ? result : ''} /></div>
   </div>

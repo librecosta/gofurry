@@ -6,12 +6,13 @@ import { getCookie, setResponseHeader } from '@tanstack/react-start/server'
 import { isStartPath, localeForPath, localizedPath, type Region, type Locale } from '../locale-path'
 
 import { readTheme, remember, useSystemTheme, type ThemePreference } from '../appearance'
+import { readStartColorTheme, type StartColorTheme } from './color-theme'
 export type { Locale } from '../locale-path'
 export type { ThemePreference } from '../appearance'
 
 export type ContentPreference = 'SFW' | 'NSFW'
 export type StartMaterial = 'frosted' | 'liquid' | 'transparent'
-export type StartPreferences = { region: Region; locale: Locale; themePreference: ThemePreference; contentPreference: ContentPreference; quickAccess: boolean; showFurrySearch: boolean; showHomepageEntry: boolean; startMaterial: StartMaterial }
+export type StartPreferences = { region: Region; locale: Locale; themePreference: ThemePreference; contentPreference: ContentPreference; quickAccess: boolean; showFurrySearch: boolean; showHomepageEntry: boolean; startMaterial: StartMaterial; colorTheme: StartColorTheme }
 
 function readStartMaterial(value: unknown): StartMaterial {
   return value === 'liquid' || value === 'transparent' ? value : 'frosted'
@@ -35,11 +36,12 @@ export const readStartPreferences = createServerFn({ method: 'GET' }).validator(
     showFurrySearch: getCookie(`gf-furry-search-${region}`) !== '0',
     showHomepageEntry: getCookie(`gf-homepage-entry-${region}`) !== '0',
     startMaterial: readStartMaterial(getCookie(`gf-start-material-${region}`)),
+    colorTheme: readStartColorTheme(getCookie(`gf-start-color-theme-${region}`)),
     contentPreference: region === 'INTL' && getCookie('gf-content-preference') === 'NSFW' ? 'NSFW' : 'SFW',
   }
 })
 
-type Context = StartPreferences & { theme: 'light' | 'dark' } & { setLocale: (locale: Locale) => void; setTheme: (theme: ThemePreference) => void; setContentPreference: (value: ContentPreference) => void; setQuickAccess: (value: boolean) => void; setShowFurrySearch: (value: boolean) => void; setShowHomepageEntry: (value: boolean) => void; setStartMaterial: (value: StartMaterial) => void }
+type Context = StartPreferences & { theme: 'light' | 'dark' } & { setLocale: (locale: Locale) => void; setTheme: (theme: ThemePreference) => void; setContentPreference: (value: ContentPreference) => void; setQuickAccess: (value: boolean) => void; setShowFurrySearch: (value: boolean) => void; setShowHomepageEntry: (value: boolean) => void; setStartMaterial: (value: StartMaterial) => void; setColorTheme: (value: StartColorTheme) => void }
 const PreferencesContext = createContext<Context | null>(null)
 
 export function StartPreferencesProvider({ initial, preview, children }: { initial: StartPreferences; preview: boolean; children: ReactNode }) {
@@ -54,9 +56,15 @@ export function StartPreferencesProvider({ initial, preview, children }: { initi
   const [showFurrySearch, changeShowFurrySearch] = useState(initial.showFurrySearch)
   const [showHomepageEntry, changeShowHomepageEntry] = useState(initial.showHomepageEntry)
   const [startMaterial, changeStartMaterial] = useState(initial.startMaterial)
+  const [colorTheme, changeColorTheme] = useState(initial.colorTheme)
   useEffect(() => { changeLocale(null) }, [pathname])
   return <PreferencesContext value={{
-    region: initial.region, locale: isStartPath(pathname) ? localeForPath(pathname, initial.region) : legacyLocale ?? initial.locale, theme, themePreference, contentPreference, quickAccess, showFurrySearch, showHomepageEntry, startMaterial,
+    region: initial.region, locale: isStartPath(pathname) ? localeForPath(pathname, initial.region) : legacyLocale ?? initial.locale, theme, themePreference, contentPreference, quickAccess, showFurrySearch, showHomepageEntry, startMaterial, colorTheme,
+    setColorTheme: value => {
+      const next = readStartColorTheme(value)
+      try { save(`gf-start-color-theme-${initial.region}`, next) } catch { /* In-memory preference remains usable. */ }
+      changeColorTheme(next)
+    },
     setStartMaterial: value => {
       const next = readStartMaterial(value)
       try { save(`gf-start-material-${initial.region}`, next) } catch { /* In-memory preference remains usable. */ }

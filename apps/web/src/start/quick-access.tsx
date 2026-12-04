@@ -24,6 +24,7 @@ import styles from './quick-access.module.scss'
 
 function SiteIcon({ url, present }: { url: string; present: boolean }) {
   const glass = useStartSurface('quick-icon', present)
+  const { preview } = useQuickAccess()
   const parsed = siteURL(url)!
   const hostname = parsed.hostname.replace(/\.$/, '')
   // Only public-looking DNS hostnames go to the third party. IP literals,
@@ -35,7 +36,7 @@ function SiteIcon({ url, present }: { url: string; present: boolean }) {
     && !/(?:^|\.)example\.(?:com|net|org)$/.test(hostname)
   const sources = [...(publicHost ? [`https://a.favicon.im/${encodeURIComponent(hostname)}?larger=true&throw-error-on-404=true`] : []), new URL('/favicon.ico', parsed).href]
   const [attempt, setAttempt] = useState({ index: 0, loaded: false })
-  const source = sources[attempt.index]
+  const source = preview ? undefined : sources[attempt.index]
   const next = () => setAttempt(current => current.index === attempt.index ? { index: current.index + 1, loaded: false } : current)
   return <span {...glass.props} className={cx(styles.icon, glass.className)} data-quick-brand={attempt.loaded || undefined} aria-hidden="true">
     {glass.binding}

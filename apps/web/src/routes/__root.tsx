@@ -4,6 +4,7 @@ import mainDocument from '../styles/document.module.scss'
 import startDocument from '../start/styles/document.module.scss'
 import { MainPreferencesProvider, readMainPreferences, usePreferences } from '../preferences'
 import { readStartPreferences, StartPreferencesProvider, useStartPreferences } from '../start/preferences'
+import type { StartColorTheme } from '../start/color-theme'
 import { QuickAccessProvider } from '../start/quick-access-data'
 import { isCatalogPath, isStartGalleryPath, isStartPath, type Locale, type Region } from '../locale-path'
 import type { Theme, ThemePreference } from '../appearance'
@@ -15,7 +16,10 @@ export const Route = createRootRoute({
   beforeLoad: async ({ location }) => {
     const path = location.pathname
     const preview = import.meta.env.DEV && isStartGalleryPath(path)
-    if (isStartPath(path) || preview) return { product: 'start' as const, preview, preferences: await readStartPreferences({ data: path }) }
+    if (isStartPath(path) || preview) {
+      const preferences = await readStartPreferences({ data: path })
+      return { product: 'start' as const, preview, preferences: preview ? { ...preferences, locale: 'en' as const, quickAccess: false, showFurrySearch: true } : preferences }
+    }
     return { product: 'main' as const, catalog: isCatalogPath(path), preferences: await readMainPreferences({ data: path }) }
   },
   head: ({ matches, match }) => ({
@@ -48,8 +52,8 @@ function Root() {
 }
 
 function StartDocument({ preview }: { preview: boolean }) {
-  const { theme, themePreference, locale, region } = useStartPreferences()
-  return <Document product="start" theme={theme} themePreference={themePreference} locale={locale} region={region}>
+  const { theme, themePreference, colorTheme, locale, region } = useStartPreferences()
+  return <Document product="start" theme={theme} themePreference={themePreference} colorTheme={colorTheme} locale={locale} region={region}>
     {preview ? <Outlet /> : <QuickAccessProvider><Outlet /></QuickAccessProvider>}
   </Document>
 }
@@ -59,12 +63,12 @@ function MainDocument() {
   return <Document product="main" theme={theme} themePreference={themePreference} locale={locale} region={region}><Outlet /></Document>
 }
 
-function Document({ product, theme, themePreference, locale, region, children }: {
-  product: 'start' | 'main'; theme: Theme; themePreference: ThemePreference; locale: Locale; region: Region; children: ReactNode
+function Document({ product, theme, themePreference, colorTheme, locale, region, children }: {
+  product: 'start' | 'main'; theme: Theme; themePreference: ThemePreference; colorTheme?: StartColorTheme; locale: Locale; region: Region; children: ReactNode
 }) {
   const styles = product === 'start' ? startDocument : mainDocument
   return (
-    <html lang={locale} data-product={product} data-theme={theme} data-theme-preference={themePreference} data-region={region} data-content-mode="SFW" className={styles.document}>
+    <html lang={locale} data-product={product} data-theme={theme} data-theme-preference={themePreference} data-start-color-theme={colorTheme} data-region={region} data-content-mode="SFW" className={styles.document}>
       <head><HeadContent /></head>
       <body className={styles.body}>
         <div aria-hidden="true" data-page-dots className={styles.dots} />

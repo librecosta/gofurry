@@ -1,5 +1,6 @@
 import { AcrylicInput } from './ui/controls'
-import { StartNotice } from './ui/feedback'
+import { StartEmptyState, StartNotice, StartSkeleton } from './ui/feedback'
+import { StartPagination } from './ui/pagination'
 import { useEffect, useRef, useState } from 'react'
 import { FolderOpenIcon } from '@phosphor-icons/react/dist/ssr/FolderOpen'
 import { ArrowsClockwiseIcon } from '@phosphor-icons/react/dist/ssr/ArrowsClockwise'
@@ -7,7 +8,8 @@ import { WarningCircleIcon } from '@phosphor-icons/react/dist/ssr/WarningCircle'
 import { useStartPreferences } from './preferences'
 import { localThumbnail, type LocalFile } from './local-wallpapers'
 import { useWallpaper } from './wallpaper-state'
-import { ApplyWallpapers, formatBytes, formatDate, LibraryImage, WallpaperPin } from './wallpaper-library'
+import { ApplyWallpapers, formatBytes, formatDate } from './wallpaper-library'
+import { LibraryImage, WallpaperCard, WallpaperPin } from './wallpaper-card'
 import styles from './wallpaper-library.module.scss'
 
 type SmallPreview = { blob: Blob; width: number; height: number }
@@ -64,14 +66,16 @@ export function LocalPanel({ active, selected, select, cache }: { active: boolea
       {(!local.persistent || local.status) && <StartNotice className={styles.localNotice}>{local.status ? messages[local.status] : zh ? '兼容模式：刷新后可能需要重新选择文件夹。' : 'Compatibility mode: select the folder again after reloading.'}</StartNotice>}
       {local.status === 'permission' && <button className={styles.restore} onClick={() => void restore()}>{zh ? '恢复访问' : 'Restore access'}</button>}
       <div className={styles.grid} aria-busy={local.status === 'scanning'}>
-        {!local.files.length && local.status === 'scanning' ? Array.from({ length: 9 }, (_, i) => <div key={i} className={styles.skeleton} />) : filtered.slice((currentPage - 1) * 9, currentPage * 9).map(file => <div className={styles.card} key={file.path} data-selected={selected?.path === file.path}>
-          <button className={styles.cardImage} aria-label={zh ? '预览 ' + file.name : 'Preview ' + file.name} aria-pressed={selected?.path === file.path} onClick={() => select(file)}><LocalThumbnail file={file} cache={cache} active={active} /><span className={styles.caption}>{file.name}</span></button>
-          <WallpaperPin pinned={pinned(file)} label={(pinned(file) ? zh ? '取消固定 ' : 'Unpin ' : zh ? '固定 ' : 'Pin ') + file.name} onClick={() => pin(file)} />
-        </div>)}
-        {!filtered.length && local.status !== 'scanning' && <p>{zh ? '尚无可浏览的本地图片。' : 'No local images to browse.'}</p>}
+        {!local.files.length && local.status === 'scanning' ? Array.from({ length: 9 }, (_, i) => <StartSkeleton key={i} className={styles.skeleton} />) : filtered.slice((currentPage - 1) * 9, currentPage * 9).map(file =>
+          <WallpaperCard key={file.path} name={file.name} media={<LocalThumbnail file={file} cache={cache} active={active} />}
+            selected={selected?.path === file.path} pinned={pinned(file)} previewLabel={(zh ? '预览 ' : 'Preview ') + file.name}
+            pinLabel={(pinned(file) ? zh ? '取消固定 ' : 'Unpin ' : zh ? '固定 ' : 'Pin ') + file.name}
+            onSelect={() => select(file)} onPin={() => pin(file)} />)}
+        {!filtered.length && local.status !== 'scanning' && <StartEmptyState>{zh ? '尚无可浏览的本地图片。' : 'No local images to browse.'}</StartEmptyState>}
       </div>
     </div>
-    <footer className={styles.pagination}><button disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>{zh ? '上一页' : 'Previous'}</button><span>{currentPage} / {total}</span><button disabled={currentPage >= total} onClick={() => setPage(currentPage + 1)}>{zh ? '下一页' : 'Next'}</button></footer>
+    <StartPagination page={currentPage} pages={total} previous={zh ? '上一页' : 'Previous'} next={zh ? '下一页' : 'Next'}
+      onChange={setPage} className={styles.pagination} />
   </div>
 }
 

@@ -49,7 +49,7 @@ export function visibleSites(data: QuickData): QuickSite[] {
 }
 
 type Context = {
-  data: QuickData; ready: boolean
+  data: QuickData; ready: boolean; preview: boolean
   canSave: (name: string, url: string, id?: string) => boolean
   save: (name: string, url: string, id?: string) => boolean
   pin: (site: QuickSite) => void; unpin: (id: string) => void; remove: (key: string) => void
@@ -57,15 +57,16 @@ type Context = {
 }
 const QuickContext = createContext<Context | null>(null)
 
-export function QuickAccessProvider({ children }: { children: ReactNode }) {
+export function QuickAccessProvider({ children, previewData }: { children: ReactNode; previewData?: QuickData }) {
   const { region, quickAccess } = useStartPreferences()
   const storageKey = `gf-quick-access:${region}`
-  const [data, setData] = useState<QuickData>(empty)
+  const [data, setData] = useState<QuickData>(() => previewData ?? empty())
   const current = useRef(data)
-  const [ready, setReady] = useState(false)
+  const [ready, setReady] = useState(!!previewData)
   function commit(update: (old: QuickData) => QuickData) {
     const next = update(current.current)
     current.current = next; setData(next)
+    if (previewData) return
     try { localStorage.setItem(storageKey, JSON.stringify({ ...next, pinned: next.pinned.map((p, order) => ({ ...p, order })) })) } catch { /* Memory-only fallback. */ }
   }
   function record(url: string, name: string) {
@@ -79,6 +80,7 @@ export function QuickAccessProvider({ children }: { children: ReactNode }) {
     })
   }
   useEffect(() => {
+    if (previewData) return
     let loaded = empty()
     try { loaded = parseQuickData(localStorage.getItem(storageKey)) } catch { /* Storage is optional. */ }
     current.current = loaded; setData(loaded); setReady(true)
@@ -89,8 +91,9 @@ export function QuickAccessProvider({ children }: { children: ReactNode }) {
     }
     window.addEventListener('storage', sync)
     return () => window.removeEventListener('storage', sync)
-  }, [storageKey])
+  }, [storageKey, previewData])
   useEffect(() => {
+    if (previewData) return
     // Only deliberate GoFurry link activations, including portal links/middle
     // clicks. Search submissions use window.open and never pass through here.
     const clicked = (event: MouseEvent) => {
@@ -101,7 +104,7 @@ export function QuickAccessProvider({ children }: { children: ReactNode }) {
     }
     document.addEventListener('click', clicked, true); document.addEventListener('auxclick', clicked, true)
     return () => { document.removeEventListener('click', clicked, true); document.removeEventListener('auxclick', clicked, true) }
-  }, [quickAccess, ready, storageKey])
+  }, [quickAccess, ready, storageKey, previewData])
   const canSave: Context['canSave'] = (name, value, id) => {
     const url = siteURL(value)
     if (!validName(name) || !url || (!id && current.current.pinned.length >= maxPinned)) return false
@@ -116,7 +119,7 @@ export function QuickAccessProvider({ children }: { children: ReactNode }) {
     commit(old => ({ ...old, pinned: id ? old.pinned.map(p => p.id === id ? { ...p, name: name.trim(), url: url.href } : p) : [...old.pinned, { id: crypto.randomUUID(), name: name.trim(), url: url.href, order: old.pinned.length }] }))
     return true
   }
-  return <QuickContext value={{ data, ready, canSave, save,
+  return <QuickContext value={{ data, ready, preview: !!previewData, canSave, save,
     pin: site => { if (!current.current.pinned.some(p => siteKey(p.url) === site.key)) save(site.name, site.url) },
     unpin: id => commit(old => ({ ...old, pinned: old.pinned.filter(p => p.id !== id) })),
     remove: key => commit(old => ({ ...old, pinned: old.pinned.filter(p => siteKey(p.url) !== key), recent: old.recent.filter(r => siteKey(r.url) !== key) })),

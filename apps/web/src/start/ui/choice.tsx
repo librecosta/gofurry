@@ -2,10 +2,13 @@ import type { ComponentProps, ReactNode, Ref } from 'react'
 import { Radio } from '@base-ui/react/radio'
 import { RadioGroup } from '@base-ui/react/radio-group'
 import { Switch } from '@base-ui/react/switch'
+import { Checkbox } from '@base-ui/react/checkbox'
+import { CheckIcon } from '@phosphor-icons/react/dist/ssr/Check'
 import { motion } from 'motion/react'
 import { useStartMotion } from './motion'
 import { cx } from '../../styles/classes'
 import styles from './choice.module.scss'
+import controls from './controls.module.scss'
 
 type Choice<Value> = { value: Value; label: ReactNode; disabled?: boolean }
 
@@ -42,4 +45,10 @@ export function StartSwitch({ checked, ...props }: Pick<ComponentProps<typeof Sw
   return <Switch.Root {...props} checked={checked} className={styles.switch}>
     <Switch.Thumb className={styles.switchThumb} render={<motion.span initial={false} animate={{ x: checked ? 16 : 0 }} transition={transition} />} />
   </Switch.Root>
+}
+
+export function StartCheckbox(props: Omit<ComponentProps<typeof Checkbox.Root>, 'className' | 'children' | 'render'>) {
+  return <Checkbox.Root {...props} className={cx(controls.glass, styles.checkbox)}>
+    <Checkbox.Indicator><CheckIcon size={12} weight="bold" aria-hidden="true" /></Checkbox.Indicator>
+  </Checkbox.Root>
 }

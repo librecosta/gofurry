@@ -1,14 +1,23 @@
 # GoFurry Start Design
 
-Start is a wallpaper-first browser workspace. Keep search dominant, tools compact and secondary, and popups legible against changing imagery. Use the existing Light and Dark palettes. Frosted is the default material. Liquid replaces eligible visible surfaces where supported and retains the Frosted fallback. Transparent uses dedicated contrast tokens.
+Start is a wallpaper-first browser workspace. Keep search dominant, tools compact and secondary, and popups legible against changing imagery. Use semantic fills, text colors and focus indicators so controls stay legible over both the plain canvas and a wallpaper.
+
+## Color and material
+
+- Original preserves the default Start palette. Amber, Glacier, Dusk, Rose and Lagoon each define a Light and Dark canvas, glass tint, selection tint, foreground and accent. The original tokens live in `apps/web/src/start/styles/_tokens.scss` and the additional palettes in `_color-themes.scss`. Read the source for values. Use semantic variables in components.
+- Settings → Basic → Color Theme selects the palette. Its regional `gf-start-color-theme-<region>` cookie is independent of System/Light/Dark, the material, and wallpaper storage. The server validates the preference and paints the enabled palette before hydration. Both the page and document-level portals inherit it.
+- Frosted is the default material. Liquid uses the existing SVG refraction binding on eligible, visible surfaces and falls back to Frosted when unsupported. Transparent uses its own translucent fill and foreground with no blur. Changing the palette tints the surfaces and preserves the selected wallpaper.
 
 ## Ownership
 
 - `apps/web/src/start/styles/` owns the Start document, semantic tokens, theme scopes and acrylic field recipe. The product document selects its stylesheet before paint. CSS variables inherit through the document body so Base UI portals receive the same appearance as the trigger.
-- `apps/web/src/start/ui/` owns material bindings, icon buttons, acrylic inputs, segmented controls, radios, switches, popup and dialog surfaces, and status notices. Give domain controls their layout and labels in the consuming feature. Use Base UI for focus and interaction, Motion for entry, exit and selected indicators, and Phosphor for icons.
-- `apps/web/src/start/preferences.tsx` owns Start theme, materials and other product preferences. Start retains its existing theme cookie and wallpaper storage keys. Locale routing and the browser color-scheme mechanism are shared infrastructure.
+- `apps/web/src/start/ui/` owns material bindings, buttons, acrylic fields, selection and navigation controls, popup and dialog surfaces, and feedback. Use Base UI for focus and interaction, Motion for entry, exit and selected indicators, and Phosphor for icons. Use SCSS Modules and share Sass recipes with `@use` where multiple modules need the same styling.
+- Keep domain layout and labels in the consuming feature. For example, wallpaper queries and paging limits belong to the wallpaper library, while the shared pager accepts a current page, page count and localized labels. The wallpaper card is shared by Featured and Local, with their media and pin actions supplied by the library panels.
+- `apps/web/src/start/preferences.tsx` owns Start appearance, material and product preferences. Locale routing and the browser color-scheme mechanism provide shared infrastructure.
 - Start styles and UI are independent of the main site. Keep web routing and document wiring outside reusable visual components where possible so the future extension can supply its own host and persistence.
 
 ## Gallery
 
-Open `/lab/ui/start/` on the Vite development server. Inspect both themes, all three materials, keyboard states and nested overlays. The source and usage disclosures identify the shared components behind each example and list their product consumers. Preview settings apply within the Gallery session. Use the Available and Planned catalog to decide whether a new consumer can reuse an existing primitive.
+Open `/lab/ui/start/` on the Vite development server. Inspect the six palettes, both appearance modes, all three materials, keyboard states and nested overlays. The Gallery uses its own page, card and stage surfaces, with a local color-rich backdrop behind the material and workspace examples.
+
+Each example links to its source, shows a usage snippet and identifies the product consumer or preview-only status. Reuse actual controls and compositions in samples. Gallery links that enter or leave the Start preview load the destination document so it initializes its own product stylesheet and preferences. The Gallery keeps appearance changes and sample shortcuts in memory for the preview session. Check the Available and Planned catalog when adding a component.

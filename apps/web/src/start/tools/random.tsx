@@ -1,15 +1,12 @@
-import { AcrylicInput } from '../ui/controls'
+import { AcrylicInput, StartButton, StartTextarea } from '../ui/controls'
+import { StartCheckbox } from '../ui/choice'
+import { StartSlider } from '../ui/range'
+import { StartTabsList } from '../ui/tabs'
 import { useState } from 'react'
-import { Checkbox } from '@base-ui/react/checkbox'
-import { Slider } from '@base-ui/react/slider'
 import { Tabs } from '@base-ui/react/tabs'
 import { ArrowsClockwiseIcon } from '@phosphor-icons/react/dist/ssr/ArrowsClockwise'
-import { CheckIcon } from '@phosphor-icons/react/dist/ssr/Check'
-import { motion } from 'motion/react'
-import { useStartMotion } from '../ui/motion'
 import { useStartPreferences } from '../preferences'
 import { cx } from '../../styles/classes'
-import controls from '../ui/controls.module.scss'
 import { CopyResult } from './copy-result'
 import {
   maxCandidateLength, maxDecimalPlaces, maxDice, maxDiceFaces, maxPasswordLength,
@@ -62,7 +59,6 @@ export default function RandomTools() {
   const [candidates, setCandidates] = useState('')
   const [result, setResult] = useState<{ value: string } | { error: string } | null>(null)
   const [generation, setGeneration] = useState(0)
-  const transition = useStartMotion(0.3)
   const value = result && 'value' in result ? result.value : ''
 
   function generate() {
@@ -102,33 +98,16 @@ export default function RandomTools() {
 
   return <form className={styles.form} onSubmit={event => { event.preventDefault(); generate() }}>
     <Tabs.Root value={mode} onValueChange={(value: Mode) => { setMode(value); setResult(null) }} className={styles.form}>
-      <Tabs.List aria-label={m.modes} activateOnFocus className={styles.tabs}>
-        <motion.span aria-hidden="true" className={styles.tabSelection} initial={false}
-          animate={{ x: `${modes.indexOf(mode) * 100}%` }} transition={transition} />
-        {modes.map(id => <Tabs.Tab key={id} value={id} className={styles.tab}>{m[id]}</Tabs.Tab>)}
-      </Tabs.List>
+      <StartTabsList label={m.modes} value={mode} items={modes.map(value => ({ value, label: m[value] }))} />
       <Tabs.Panel value="password" className={styles.form}>
-        <Slider.Root min={1} max={maxPasswordLength} step={1} value={length}
-          onValueChange={next => { setLength(next); setResult(null) }}>
-          <div className={styles.lengthCaption}>
-            <Slider.Label>{m.length}</Slider.Label>
-            <span aria-hidden="true">{length}</span>
-          </div>
-          <Slider.Control className={styles.lengthControl}>
-            <Slider.Track className={styles.lengthTrack}>
-              <Slider.Indicator className={styles.lengthFill} />
-              <Slider.Thumb className={styles.lengthThumb} />
-            </Slider.Track>
-          </Slider.Control>
-        </Slider.Root>
+        <StartSlider label={m.length} min={1} max={maxPasswordLength} step={1} value={length}
+          onChange={next => { setLength(next); setResult(null) }} />
         <fieldset className={styles.characters}>
           <legend>{m.characters}</legend>
           <div className={styles.characterOptions}>
             {charTypes.map(type => <label key={type} className={styles.characterOption}>
-              <Checkbox.Root checked={enabled[type]} aria-label={m[type]} className={cx(controls.glass, styles.checkbox)}
-                onCheckedChange={checked => { setEnabled(current => ({ ...current, [type]: checked })); setResult(null) }}>
-                <Checkbox.Indicator><CheckIcon size={12} weight="bold" aria-hidden="true" /></Checkbox.Indicator>
-              </Checkbox.Root>
+              <StartCheckbox checked={enabled[type]} aria-label={m[type]}
+                onCheckedChange={checked => { setEnabled(current => ({ ...current, [type]: checked })); setResult(null) }} />
               {charOptions[type]}
             </label>)}
           </div>
@@ -146,7 +125,7 @@ export default function RandomTools() {
         {numberField(m.faces, faces, setFaces)}
       </Tabs.Panel>
       <Tabs.Panel value="pick"><label className={styles.field}>{m.candidates}
-        <textarea className={cx(styles.input, styles.candidateInput)} rows={3} maxLength={maxCandidateLength + 1} value={candidates}
+        <StartTextarea surface="native" className={cx(styles.input, styles.candidateInput)} rows={3} maxLength={maxCandidateLength + 1} value={candidates}
           onChange={event => { setCandidates(event.target.value); setResult(null) }} />
       </label></Tabs.Panel>
     </Tabs.Root>
@@ -156,9 +135,9 @@ export default function RandomTools() {
       </output>
       <div className={styles.resultActions}>
         <CopyResult key={generation} value={value} />
-        <button type="submit" className={cx(controls.glass, value ? styles.copy : styles.button)} aria-label={value ? m.rerun : m.run}>
+        <StartButton type="submit" className={value ? styles.copy : styles.button} aria-label={value ? m.rerun : m.run}>
           {value ? <ArrowsClockwiseIcon size={17} aria-hidden="true" /> : m.run}
-        </button>
+        </StartButton>
       </div>
     </div>
   </form>

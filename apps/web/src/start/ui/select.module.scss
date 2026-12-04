@@ -1,0 +1,35 @@
+.field { display: grid; gap: 4px; min-width: 0; font-size: 12px; }
+.selectTrigger { display: flex; align-items: center; justify-content: space-between; gap: 4px; min-width: 0; min-height: 34px; padding: 6px 8px; font-size: 14px; text-align: start; }
+.selectValue { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.selectIcon { display: grid; flex: none; }
+.selectPositioner {
+  z-index: 5;
+  width: max-content;
+  min-width: min(var(--anchor-width), var(--available-width));
+  max-width: var(--available-width);
+}
+.selectPopup {
+  max-height: min(210px, var(--available-height));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--overlay-text) 26%, transparent) transparent;
+  // The anchor can be over a form field; keep its text from showing through the list.
+  background-color: color-mix(in srgb, var(--overlay-selected-surface) 55%, var(--page-background));
+}
+.selectOption {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr);
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 4px 6px;
+  border-radius: 5px;
+  font-size: 13px;
+  cursor: default;
+  outline: none;
+  &[data-selected] { font-weight: 600; }
+  &[data-highlighted] { color: var(--overlay-selected-text); background-color: var(--overlay-selected-surface); }
+  &:active { background-color: var(--overlay-surface-hover); }
+  > :last-child { grid-column: 2; }
+}

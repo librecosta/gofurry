@@ -83,7 +83,7 @@ export function SideRails() {
   </div>
 }
 
-function RailPanel({ id, label, icon, side, active, change, children }: {
+export function RailPanel({ id, label, icon, side, active, change, children }: {
   id: string; label: string; icon: ReactNode; side: 'left' | 'right'; active: string | null
   change: (id: string, open: boolean) => void; children: ReactNode
 }) {

@@ -9,6 +9,7 @@ import { CaretRightIcon } from '@phosphor-icons/react/dist/ssr/CaretRight'
 import { XIcon } from '@phosphor-icons/react/dist/ssr/X'
 import { QuickAccess } from './quick-access'
 import { useStartSurface } from './ui/start-material'
+import { StartCategoryChip } from './ui/category-chip'
 import { useStartPreferences } from './preferences'
 import styles from './search.module.scss'
 import { useStartMessages } from './messages'
@@ -244,8 +245,8 @@ export function SearchBox() {
     <div ref={categoryTrack} data-category-track onScroll={updateCategoryEdges} className={cx(styles.categoryTrack, categoryEdges.left && styles.fadeLeft, categoryEdges.right && styles.fadeRight, categoryEdges.left && categoryEdges.right && styles.fadeBoth)}>
       <div role="group" aria-label={m.categories} aria-description={categoryEdges.left || categoryEdges.right ? m.moreCategories : undefined} data-categories onKeyDown={groupKeys}
         onFocusCapture={(event) => { if (event.target instanceof HTMLButtonElement) revealCategory(event.target) }} className={styles.categories}>
-        {categories.filter(id => catalog.some(item => item.category === id)).map(id => <SearchCategoryButton key={id}
-          label={m.category[id]} selected={category === id} onSelect={button => chooseCategory(id, button)} />)}
+        {categories.filter(id => catalog.some(item => item.category === id)).map(id => <StartCategoryChip key={id}
+          selected={category === id} onClick={event => chooseCategory(id, event.currentTarget)}>{m.category[id]}</StartCategoryChip>)}
       </div>
     </div>
     {categoryEdges.left && <span aria-hidden="true" data-category-edge="left" className={cx(styles.edge, styles.edgeLeft)}><CaretLeftIcon size={12} /></span>}
@@ -337,17 +338,6 @@ function SearchTailView({ children, onMeasure }: { children: ReactNode; onMeasur
   }, [present, onMeasure])
   return <motion.div ref={ref} className={styles.tailView} inert={!present} aria-hidden={!present || undefined}
     initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={transition}>{children}</motion.div>
-}
-
-// One physical panel is reused for both lists. Presence retains its last
-// content during exit, while inert prevents a closing list receiving clicks.
-function SearchCategoryButton({ label, selected, onSelect }: { label: string; selected: boolean; onSelect: (button: HTMLButtonElement) => void }) {
-  const glass = useStartSurface('category')
-  return <>
-    <button {...glass.props} type="button" aria-pressed={selected} onClick={event => onSelect(event.currentTarget)}
-      className={cx(styles.chip, styles.category, selected && styles.selected, glass.className)}>{label}</button>
-    {glass.binding}
-  </>
 }
 
 function SearchPanel({ ref, id, label, kind, onKeyDown, children }: { ref: Ref<HTMLDivElement>; id: string; label: string; kind: Exclude<Panel, null>; onKeyDown: KeyboardEventHandler<HTMLDivElement>; children: ReactNode }) {

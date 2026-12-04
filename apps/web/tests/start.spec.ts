@@ -11,6 +11,42 @@ async function settings(page: Page) { await page.locator('[data-start-settings]'
 
 test.use({ viewport: { width: 1440, height: 900 } })
 
+test('start color theme follows its own regional preference and paints before hydration', async ({ page, browser, context, baseURL }) => {
+  const cookie = `gf-start-color-theme-${region}`
+  const other = region === 'CN' ? 'INTL' : 'CN'
+  await context.addCookies([
+    { name: cookie, value: 'retired-palette', url: baseURL! },
+    { name: `gf-start-color-theme-${other}`, value: 'amber', url: baseURL! },
+    { name: `gf-start-material-${region}`, value: 'transparent', url: baseURL! },
+    { name: 'gf-theme', value: 'dark', url: baseURL! },
+  ])
+  await page.goto(englishPath)
+  const html = page.locator('html')
+  await expect(html).toHaveAttribute('data-start-color-theme', 'original')
+  await settings(page)
+  const colors = page.getByRole('radiogroup', { name: 'Color Theme' })
+  await colors.getByRole('radio', { name: 'Original' }).focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(colors.getByRole('radio', { name: 'Amber' })).toBeChecked()
+  await colors.getByRole('radio', { name: 'Lagoon' }).click()
+  await expect(html).toHaveAttribute('data-start-color-theme', 'lagoon')
+  await expect(html).toHaveAttribute('data-theme-preference', 'dark')
+  await expect(page.locator('[data-start-page]')).toHaveAttribute('data-start-material', 'transparent')
+
+  const persisted = await context.storageState()
+  expect(persisted.cookies.find(item => item.name === cookie)?.value).toBe('lagoon')
+  const withoutJavaScript = await browser.newContext({ javaScriptEnabled: false, storageState: persisted, baseURL })
+  try {
+    const ssr = await withoutJavaScript.newPage()
+    await ssr.goto(englishPath)
+    await expect(ssr.locator('html')).toHaveCSS('background-color', 'rgb(23, 41, 39)')
+    await ssr.goto('/sites')
+    await expect(ssr.locator('html')).not.toHaveAttribute('data-start-color-theme')
+  } finally {
+    await withoutJavaScript.close()
+  }
+})
+
 test('start material: default is lazy; visible surfaces use SVG refraction and release it', async ({ page, context, baseURL }) => {
   const cookie = `gf-start-material-${region}`
   const other = region === 'CN' ? 'INTL' : 'CN'

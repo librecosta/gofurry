@@ -1,3 +1,5 @@
+@use './styles/scrollbar';
+
 .dialog {
   position: fixed; top: 50%; left: 50%; translate: -50% -50%; z-index: 11;
   width: min(1280px, 94vw); height: min(820px, 90dvh); display: flex; flex-direction: column;
@@ -47,8 +49,8 @@
 .restore { margin: 0 2px 8px; padding: 5px 10px; font-size: 12px; }
 .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: min-content; gap: 12px; overflow: auto; align-content: start; min-height: 0; padding: 2px; overscroll-behavior: contain; }
 .gridArea > .grid { flex: 1; }
-.card, .skeleton { position: relative; aspect-ratio: 16/9; min-width: 0; border-radius: 8px; overflow: hidden; background: var(--overlay-surface); }
-.skeleton { opacity: .45; }
+.card, .skeleton { position: relative; aspect-ratio: 16/9; min-width: 0; border-radius: 8px; overflow: hidden; }
+.card { background: var(--overlay-surface); }
 .pendingImage { position: absolute; inset: 0; }
 .cardImage {
   position: relative; display: block; width: 100%; height: 100%; padding: 0; border-radius: 8px;
@@ -78,8 +80,8 @@
 }
 .previewPin { top: 8px; right: 8px; background: var(--overlay-surface); }
 .card:hover .cardPin, .card:focus-within .cardPin { opacity: 1; }
-.pagination { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 40px; }
-.detail, .grid { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, currentColor 24%, transparent) transparent; &::-webkit-scrollbar { width: 4px; } &::-webkit-scrollbar-track { background: transparent; } &::-webkit-scrollbar-thumb { background: color-mix(in srgb, currentColor 24%, transparent); border-radius: 2px; } }
+.pagination { height: 40px; }
+.detail, .grid { @include scrollbar.thin; }
 .srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .metadataRow { display: contents; }
 @media(hover:none) { .cardPin { opacity: 1; } }

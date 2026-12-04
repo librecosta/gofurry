@@ -1,0 +1,7 @@
+@mixin thin($ink: currentColor) {
+  $thumb: color-mix(in srgb, #{$ink} 24%, transparent);
+  scrollbar-width: thin;
+  scrollbar-color: $thumb transparent;
+  &::-webkit-scrollbar { width: 4px; height: 4px; }
+  &::-webkit-scrollbar-thumb { background: $thumb; border-radius: 2px; }
+}

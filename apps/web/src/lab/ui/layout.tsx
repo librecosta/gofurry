@@ -5,10 +5,10 @@ import styles from './layout.module.scss'
 export function GalleryLayout() {
   return <div className={styles.shell} lang="en">
     <header className={styles.header}>
-      <Link to="/lab/ui" className={styles.brand}>GoFurry UI Gallery</Link>
+      <Link reloadDocument to="/lab/ui" className={styles.brand}>GoFurry UI Gallery</Link>
       <nav aria-label="Products" className={styles.products}>
-        <Link to="/lab/ui/start">Start</Link>
-        <Link to="/lab/ui/main">Main site</Link>
+        <Link reloadDocument to="/lab/ui/start">Start</Link>
+        <Link reloadDocument to="/lab/ui/main">Main site</Link>
       </nav>
     </header>
     <Outlet />
@@ -19,7 +19,7 @@ export function GalleryIndex() {
   return <main className={styles.landing}>
     <h1>UI Gallery</h1>
     <div className={styles.entries}>
-      <Link to="/lab/ui/start" className={styles.entry}>
+      <Link reloadDocument to="/lab/ui/start" className={styles.entry}>
         <h2>GoFurry Start</h2>
         <p>Wallpaper materials, interactive controls and component examples.</p>
         <ArrowRightIcon size={20} aria-hidden="true" />

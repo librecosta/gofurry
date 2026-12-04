@@ -1,4 +1,6 @@
 import { AcrylicInput } from './ui/controls'
+import { StartEmptyState } from './ui/feedback'
+import { StartPagination } from './ui/pagination'
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { Tabs } from '@base-ui/react/tabs'
 import { ArrowDownIcon } from '@phosphor-icons/react/dist/ssr/ArrowDown'
@@ -61,15 +63,10 @@ export default function WidgetManager() {
                 className={cx(controls.glass, styles.button, styles.cardAction)} onClick={() => toggleWidget(id)}>{added ? m.remove : m.add}</button>
             </article>
           })}
-          {matches.length === 0 && <p role="status" className={styles.empty}>{m.noMatches}</p>}
+          {matches.length === 0 && <StartEmptyState className={styles.empty}>{m.noMatches}</StartEmptyState>}
         </div>
-        {pages > 1 && <footer className={styles.pagination}>
-          <button type="button" className={cx(controls.glass, styles.button)} disabled={currentPage === 0}
-            onClick={() => setPage(currentPage - 1)}>{m.previous}</button>
-          <span>{currentPage + 1} / {pages}</span>
-          <button type="button" className={cx(controls.glass, styles.button)} disabled={currentPage + 1 >= pages}
-            onClick={() => setPage(currentPage + 1)}>{m.next}</button>
-        </footer>}
+        {pages > 1 && <StartPagination page={currentPage + 1} pages={pages} previous={m.previous} next={m.next}
+          onChange={next => setPage(next - 1)} className={styles.pagination} buttonClassName={cx(controls.glass, styles.button)} />}
       </Tabs.Panel>
     </section>
   </Tabs.Root>

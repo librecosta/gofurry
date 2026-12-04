@@ -1,0 +1,7 @@
+@use '../styles/search-chips';
+
+.chip {
+  @include search-chips.chip;
+  @include search-chips.category;
+}
+.selected { @include search-chips.selected; }

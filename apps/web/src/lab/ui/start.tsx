@@ -12,17 +12,19 @@ import { XIcon } from '@phosphor-icons/react/dist/ssr/X'
 import { useStartMotion } from '../../start/ui/motion'
 import { cx } from '../../styles/classes'
 import { useStartPreferences } from '../../start/preferences'
-import { AcrylicInput, StartIconButton } from '../../start/ui/controls'
+import { AcrylicInput, StartButton, StartIconButton } from '../../start/ui/controls'
+import { ColorThemePicker } from '../../start/ui/color-theme-picker'
 import { StartRadio, StartSegmentedControl, StartSwitch } from '../../start/ui/choice'
 import { StartNotice } from '../../start/ui/feedback'
-import { StartPopoverPopup } from '../../start/ui/overlays'
+import { StartMenuItem, StartMenuPopup, StartPopoverPopup } from '../../start/ui/overlays'
 import { useStartSurface } from '../../start/ui/start-material'
 import controls from '../../start/ui/controls.module.scss'
 import overlays from '../../start/ui/overlays.module.scss'
 import styles from './start.module.scss'
+import { ButtonSample, ChipsSample, FieldsSample, LoadingSample, NativeSample, PaginationSample, QuickAccessSample, RangeSample, SearchSample, TabsSample, WallpaperSample, WidgetSample } from './start-samples'
 
 const repo = 'https://github.com/librecosta/gofurry/blob/develop/apps/web/src/start/'
-const navigation = [['foundation', 'Foundation'], ['controls', 'Controls'], ['choices', 'Choices'], ['overlays', 'Overlays'], ['feedback', 'Feedback'], ['catalog', 'Catalog']]
+const navigation = [['foundation', 'Foundation'], ['controls', 'Controls'], ['choices', 'Choices'], ['overlays', 'Overlays'], ['feedback', 'Feedback'], ['navigation', 'Navigation'], ['compositions', 'Compositions'], ['catalog', 'Catalog']]
 const materials = [
   { value: 'frosted', label: 'Frosted' },
   { value: 'liquid', label: 'Liquid' },
@@ -30,25 +32,33 @@ const materials = [
 ] as const
 
 export function StartGallery() {
-  const { theme, setTheme, startMaterial, setStartMaterial } = useStartPreferences()
-  return <div className={styles.layout}>
+  const { theme, setTheme, startMaterial, setStartMaterial, colorTheme, setColorTheme } = useStartPreferences()
+  return <div className={styles.layout} data-start-gallery>
     <aside className={styles.sidebar}>
       <nav aria-label="Start components">{navigation.map(([id, label]) => <a key={id} href={'#' + id}>{label}</a>)}</nav>
-      <Link to="/start">Open Start ↗</Link>
+      <Link reloadDocument to="/start">Open Start ↗</Link>
     </aside>
     <main className={styles.content}>
       <header className={styles.intro}>
         <h1>Start UI Gallery</h1>
         <p>Inspect the controls and materials used on the Start page.</p>
         <div className={styles.previewControls}>
-          <StartSegmentedControl label="Preview theme" value={theme} onChange={setTheme}
-            choices={[{ value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]} />
-          <StartSegmentedControl label="Preview material" value={startMaterial} onChange={setStartMaterial} choices={materials} wrap />
+          <fieldset><legend>Appearance</legend>
+            <StartSegmentedControl label="Preview theme" value={theme} onChange={setTheme}
+              choices={[{ value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]} />
+          </fieldset>
+          <fieldset><legend>Material</legend>
+            <StartSegmentedControl label="Preview material" value={startMaterial} onChange={setStartMaterial} choices={materials} wrap />
+          </fieldset>
+          <fieldset className={styles.colorControl}><legend>Color Theme</legend>
+            <ColorThemePicker label="Preview color theme" value={colorTheme} onChange={setColorTheme} />
+          </fieldset>
         </div>
       </header>
       <Section id="foundation" title="Foundation">
-        <Example title="Theme tokens" source="styles/_tokens.scss" used="Start canvas, search and overlays" code="background: var(--page-background);">
-          <div className={styles.swatches}>{[['Page', '--page-background'], ['Surface', '--overlay-surface'], ['Selected', '--overlay-selected-surface'], ['Text', '--overlay-text']].map(([label, token]) =>
+        <Example title="Color tokens" source={[['Original', 'styles/_tokens.scss'], ['Palettes', 'styles/_color-themes.scss'], ['Picker', 'ui/color-theme-picker.tsx']]}
+          used="Start canvas, search and Settings → Basic" code={'<ColorThemePicker label="Color Theme" value={colorTheme} onChange={setColorTheme} />'}>
+          <div className={styles.swatches}>{[['Page', '--page-background'], ['Surface', '--overlay-surface'], ['Selected', '--overlay-selected-surface'], ['Accent', '--accent'], ['Text', '--overlay-text']].map(([label, token]) =>
             <span key={token}><i style={{ backgroundColor: 'var(' + token + ')' }} />{label}</span>)}</div>
         </Example>
         <Example title="Wallpaper materials" source="ui/start-material.tsx" used="Search, quick access and the tool rails"
@@ -57,19 +67,29 @@ export function StartGallery() {
         </Example>
       </Section>
       <Section id="controls" title="Controls">
-        <Example title="Icon button" source="ui/controls.tsx" used="Start account menu" code={'<StartIconButton tone="header" aria-label="Settings">…</StartIconButton>'}>
-          <div className={styles.inline}>
-            <StartIconButton tone="header" aria-label="Header action" className={styles.icon}><GearSixIcon size={20} /></StartIconButton>
-            <StartIconButton aria-label="Add" className={styles.icon}><PlusIcon size={20} /></StartIconButton>
-            <StartIconButton aria-label="Add unavailable" className={styles.icon} disabled><PlusIcon size={20} /></StartIconButton>
+        <Example title="Button and icon button" source="ui/controls.tsx" used="Random tools and the Start account menu" code={'<StartButton onClick={apply}>Apply</StartButton>\n<StartIconButton tone="header" aria-label="Settings">…</StartIconButton>'}>
+          <div className={styles.fields}>
+            <ButtonSample />
+            <IconExample />
           </div>
         </Example>
-        <Example title="Acrylic input" source="ui/controls.tsx" used="Wallpaper, city, widget and quick-access forms"
+        <Example title="Text field" source="ui/controls.tsx" used="Wallpaper, city, widget and quick-access forms"
           code={'<AcrylicInput aria-label="Filter items" />'}>
           <div className={styles.stack}>
             <AcrylicInput className={styles.input} aria-label="Filter items" placeholder="Filter items" />
+            <AcrylicInput className={styles.input} aria-label="Invalid shortcut name" aria-invalid="true" aria-describedby="sample-name-error" defaultValue="Taken name" />
+            <span id="sample-name-error" className={styles.fieldError}>This shortcut name is already in use.</span>
             <AcrylicInput className={styles.input} aria-label="Unavailable input" value="Unavailable" disabled />
           </div>
+        </Example>
+        <Example title="Textarea, select and number stepper" source={[['Textarea', 'ui/controls.tsx'], ['Select', 'ui/select.tsx'], ['Number stepper', 'ui/number-stepper.tsx']]}
+          used="Candidate picker and unit conversion use the first two. The bounded stepper is available here."
+          code={'<StartTextarea rows={2} />\n<StartSelect label="Unit" items={units} value={unit} onChange={setUnit} />\n<StartNumberStepper label="Quantity" decrease="Decrease" increase="Increase" min={1} max={5} value={quantity} onChange={setQuantity} />'}>
+          <FieldsSample />
+        </Example>
+        <Example title="Native controls and scrollbar" source={[['Scrollbar', 'styles/_scrollbar.scss'], ['Document color scheme', 'styles/appearance.scss']]}
+          used="Wallpaper library scroll regions and browser color scheme" code={'@include scrollbar.thin;\n<select>…</select>'}>
+          <NativeSample />
         </Example>
       </Section>
       <Section id="choices" title="Choices">
@@ -80,6 +100,10 @@ export function StartGallery() {
         <Example title="Radio and switch" source="ui/choice.tsx" used="Language and feature settings"
           code={'<StartSwitch checked={enabled} onCheckedChange={setEnabled} />'}>
           <ToggleExample />
+        </Example>
+        <Example title="Checkbox and slider" source={[['Checkbox', 'ui/choice.tsx'], ['Slider', 'ui/range.tsx']]} used="Character sets and password length in Random Tools"
+          code={'<StartCheckbox checked={enabled} onCheckedChange={setEnabled} />\n<StartSlider label="Level" min={0} max={100} value={level} onChange={setLevel} />'}>
+          <RangeSample />
         </Example>
       </Section>
       <Section id="overlays" title="Overlays">
@@ -97,6 +121,40 @@ export function StartGallery() {
           code={'<StartNotice>{status}</StartNotice>'}>
           <NoticeExample />
         </Example>
+        <Example title="Progress, spinner, skeleton and empty state" source="ui/feedback.tsx"
+          used="Widget loading and wallpaper results. The determinate progress example runs here."
+          code={'<StartProgress aria-label="Items loaded" value={2} max={5} />\n<StartSpinner />\n<StartSkeleton />\n<StartEmptyState>No saved items</StartEmptyState>'}>
+          <LoadingSample />
+        </Example>
+      </Section>
+      <Section id="navigation" title="Navigation">
+        <Example title="Tabs" source="ui/tabs.tsx" used="Random Tools modes" code={'<StartTabsList label="Views" value={view} items={views} />'}>
+          <TabsSample />
+        </Example>
+        <Example title="Pagination" source="ui/pagination.tsx" used="Featured wallpapers, local wallpapers and the widget library"
+          code={'<StartPagination page={page} pages={total} previous="Previous" next="Next" onChange={setPage} />'}>
+          <PaginationSample />
+        </Example>
+        <Example title="Category chips" source="ui/category-chip.tsx" used="Start search categories"
+          code={'<StartCategoryChip selected={active} onClick={choose}>Images</StartCategoryChip>'}>
+          <ChipsSample />
+        </Example>
+      </Section>
+      <Section id="compositions" title="Compositions">
+        <Example title="Search box" source="search-box.tsx" used="Start workspace" code="<SearchBox />" wide>
+          <SearchSample />
+        </Example>
+        <Example title="Quick access" source="quick-access.tsx" used="Search area and shortcut manager" code="<QuickAccess />">
+          <QuickAccessSample />
+        </Example>
+        <Example title="Wallpaper card" source="wallpaper-card.tsx" used="Featured and local wallpaper lists"
+          code={'<WallpaperCard name={name} media={image} selected={selected} pinned={pinned} previewLabel={previewLabel} pinLabel={pinLabel} onSelect={preview} onPin={pin} />'}>
+          <WallpaperSample />
+        </Example>
+        <Example title="Widget panel" source="side-rails.tsx" used="Start tool and widget rails"
+          code={'<RailPanel id="calculator" label="Calculator" icon={icon} side="right" active={active} change={change}><Calculator /></RailPanel>'}>
+          <WidgetSample />
+        </Example>
       </Section>
       <section id="catalog" className={styles.section}>
         <h2>Component catalog</h2>
@@ -104,16 +162,22 @@ export function StartGallery() {
           <div className={styles.card}>
             <h3>Available</h3>
             <ul>
-              <li><a href="#foundation">Theme tokens and three material recipes</a></li>
-              <li><a href="#controls">Icon button and acrylic input</a></li>
-              <li><a href="#choices">Segmented control, radio and switch</a></li>
-              <li><a href="#overlays">Popover, menu and dialog surfaces</a></li>
-              <li><a href="#feedback">Inline status notice</a></li>
+              <li><a href="#foundation">Six palettes and three materials</a></li>
+              <li><a href="#controls">Buttons, fields and native controls</a></li>
+              <li><a href="#choices">Segmented control, radio, switch, checkbox and slider</a></li>
+              <li><a href="#overlays">Popover, menu and dialog</a></li>
+              <li><a href="#feedback">Notice, progress, spinner, skeleton and empty state</a></li>
+              <li><a href="#navigation">Tabs, pagination and category chips</a></li>
+              <li><a href="#compositions">Search, quick access, wallpaper cards and widget panels</a></li>
             </ul>
           </div>
           <div className={styles.card}>
             <h3>Planned</h3>
-            <ul><li>Curated color themes</li><li>General-purpose action buttons</li><li>Shared checkbox and progress controls</li></ul>
+            <ul>
+              <li><strong>Context menu</strong> · contextual actions on workspace items.</li>
+              <li><strong>Tooltip</strong> · supplemental hints for controls that need them.</li>
+              <li><strong>Toast</strong> · transient feedback for operations outside an inline status area.</li>
+            </ul>
           </div>
         </div>
       </section>
@@ -125,13 +189,16 @@ function Section({ id, title, children }: { id: string; title: string; children:
   return <section id={id} className={styles.section}><h2>{title}</h2><div className={styles.grid}>{children}</div></section>
 }
 
-function Example({ title, source, used, code, children }: { title: string; source: string; used: string; code: string; children: ReactNode }) {
-  return <article className={styles.card}>
+function Example({ title, source, used, code, children, wide }: {
+  title: string; source: string | [label: string, path: string][]; used: string; code: string; children: ReactNode; wide?: boolean
+}) {
+  const links = typeof source === 'string' ? [['Source', source]] : source
+  return <article className={cx(styles.card, wide && styles.wide)}>
     <h3>{title}</h3>
     <p>{used}</p>
     <div className={styles.stage}>{children}</div>
     <div className={styles.meta}>
-      <a href={repo + source} target="_blank" rel="noreferrer">Source ↗</a>
+      <span className={styles.sourceLinks}>{links.map(([label, path]) => <a key={path} href={repo + path} target="_blank" rel="noreferrer">{label} ↗</a>)}</span>
       <details><summary>Usage</summary><pre><code>{code}</code></pre></details>
     </div>
   </article>
@@ -140,10 +207,20 @@ function Example({ title, source, used, code, children }: { title: string; sourc
 function MaterialExample() {
   const { startMaterial } = useStartPreferences()
   const surface = useStartSurface('tool')
+  const [pressed, setPressed] = useState(false)
   return <div className={styles.material} data-gallery-material={startMaterial}>
-    <StartIconButton {...surface.props} className={cx(styles.icon, surface.className)} aria-label="Material sample"><CalculatorIcon size={22} /></StartIconButton>
-    <span>{materials.find(item => item.value === startMaterial)?.label}</span>
+    <StartButton {...surface.props} className={cx(styles.materialAction, surface.className)} aria-label="Material sample"
+      aria-pressed={pressed} onClick={() => setPressed(!pressed)}><CalculatorIcon size={22} />{materials.find(item => item.value === startMaterial)?.label}</StartButton>
     {surface.binding}
+  </div>
+}
+
+function IconExample() {
+  const [added, setAdded] = useState(false)
+  return <div className={styles.inline}>
+    <span className={styles.headerIcon}><StartIconButton tone="header" aria-label="Header action" className={styles.icon} aria-pressed={added} onClick={() => setAdded(!added)}><GearSixIcon size={20} /></StartIconButton></span>
+    <StartIconButton aria-label={added ? 'Remove' : 'Add'} className={styles.icon} aria-pressed={added} onClick={() => setAdded(!added)}>{added ? <XIcon size={20} /> : <PlusIcon size={20} />}</StartIconButton>
+    <StartIconButton aria-label="Add unavailable" className={styles.icon} disabled><PlusIcon size={20} /></StartIconButton>
   </div>
 }
 
@@ -168,12 +245,12 @@ function ToggleExample() {
 function PopoverExample({ label = 'Open popover' }: { label?: string }) {
   const [open, setOpen] = useState(false)
   return <Popover.Root open={open} onOpenChange={setOpen}>
-    <Popover.Trigger className={cx(controls.glass, styles.action)}>{label}</Popover.Trigger>
+    <Popover.Trigger render={<StartButton className={styles.action} />}>{label}</Popover.Trigger>
     <AnimatePresence>{open && <Popover.Portal keepMounted>
       <Popover.Positioner sideOffset={8} className={styles.positioner}>
         <StartPopoverPopup className={styles.popover}>
           <Popover.Title>Compact floating panel</Popover.Title>
-          <Popover.Close className={cx(controls.glass, styles.action)}>Done</Popover.Close>
+          <Popover.Close render={<StartButton className={styles.action} />}>Done</Popover.Close>
         </StartPopoverPopup>
       </Popover.Positioner>
     </Popover.Portal>}</AnimatePresence>
@@ -181,14 +258,17 @@ function PopoverExample({ label = 'Open popover' }: { label?: string }) {
 }
 
 function MenuExample() {
-  return <Menu.Root><Menu.Trigger className={cx(controls.glass, styles.action)}>Open menu</Menu.Trigger>
-    <Menu.Portal><Menu.Positioner sideOffset={8} className={styles.positioner}>
-      <Menu.Popup className={overlays.menu}>
-        <Menu.Item className={overlays.menuItem}>Preferences</Menu.Item>
-        <Menu.Item className={overlays.menuItem} disabled>Sign in</Menu.Item>
-      </Menu.Popup>
-    </Menu.Positioner></Menu.Portal>
-  </Menu.Root>
+  const [open, setOpen] = useState(false)
+  const [choice, setChoice] = useState('')
+  return <div className={styles.inline}><Menu.Root open={open} onOpenChange={setOpen} modal={false}>
+    <Menu.Trigger render={<StartButton className={styles.action} />}>Open menu</Menu.Trigger>
+    <AnimatePresence>{open && <Menu.Portal keepMounted><Menu.Positioner sideOffset={8} className={styles.positioner}>
+      <StartMenuPopup>
+        <StartMenuItem onClick={() => setChoice('Preferences selected')}>Preferences</StartMenuItem>
+        <StartMenuItem disabled>Sign in</StartMenuItem>
+      </StartMenuPopup>
+    </Menu.Positioner></Menu.Portal>}</AnimatePresence>
+  </Menu.Root>{choice && <StartNotice>{choice}</StartNotice>}</div>
 }
 
 function DialogExample() {
@@ -196,7 +276,7 @@ function DialogExample() {
   const transition = useStartMotion()
   const animation = { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 }, transition }
   return <Dialog.Root open={open} onOpenChange={setOpen}>
-    <Dialog.Trigger className={cx(controls.glass, styles.action)}>Open dialog</Dialog.Trigger>
+    <Dialog.Trigger render={<StartButton className={styles.action} />}>Open dialog</Dialog.Trigger>
     <AnimatePresence>{open && <Dialog.Portal keepMounted>
       <Dialog.Backdrop className={overlays.backdrop} render={<motion.div {...animation} />} />
       <Dialog.Popup className={overlays.popup} render={<motion.div {...animation} />}>

@@ -3,20 +3,20 @@ import { Select } from '@base-ui/react/select'
 import { CaretDownIcon } from '@phosphor-icons/react/dist/ssr/CaretDown'
 import { CheckIcon } from '@phosphor-icons/react/dist/ssr/Check'
 import { AnimatePresence, motion, useIsPresent } from 'motion/react'
-import { useStartMotion } from '../ui/motion'
+import { useStartMotion } from './motion'
 import { cx } from '../../styles/classes'
-import chrome from '../ui/overlays.module.scss'
-import controls from '../ui/controls.module.scss'
-import styles from './tools.module.scss'
+import chrome from './overlays.module.scss'
+import controls from './controls.module.scss'
+import styles from './select.module.scss'
 
-export function ToolSelect<Value extends string>({ label, items, value, onChange }: {
-  label: string; items: { value: Value; label: string }[]; value: Value; onChange: (value: Value) => void
+export function StartSelect<Value extends string>({ label, items, value, onChange, disabled }: {
+  label: string; items: { value: Value; label: string }[]; value: Value; onChange: (value: Value) => void; disabled?: boolean
 }) {
   const [open, setOpen] = useState(false)
   const actions = useRef<Select.Root.Actions>(null)
 
   return <div className={styles.field}>
-    <Select.Root<Value> value={value} items={items} modal={false} open={open} actionsRef={actions}
+    <Select.Root<Value> value={value} items={items} disabled={disabled} modal={false} open={open} actionsRef={actions}
       onValueChange={next => { if (next !== null) onChange(next) }}
       onOpenChange={(next, details) => { if (!next) details.preventUnmountOnClose(); setOpen(next) }}>
       <Select.Label>{label}</Select.Label>

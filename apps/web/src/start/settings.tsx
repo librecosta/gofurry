@@ -5,6 +5,7 @@ import { useStartMotion } from './ui/motion'
 import { Dialog } from '@base-ui/react/dialog'
 import { Tabs } from '@base-ui/react/tabs'
 import { StartRadio, StartSegmentedControl, StartSwitch } from './ui/choice'
+import { ColorThemePicker } from './ui/color-theme-picker'
 import { useQuickMessages } from './quick-access-messages'
 import { RadioGroup } from '@base-ui/react/radio-group'
 import { GearSixIcon } from '@phosphor-icons/react/dist/ssr/GearSix'
@@ -33,7 +34,7 @@ import { useWidgetRails } from './widget-rails-state'
 const materials = ['frosted', 'liquid', 'transparent'] as const
 
 export function StartSettings({ open, setOpen }: { open: boolean; setOpen: (open: boolean) => void }) {
-  const { region, locale, themePreference, contentPreference, setLocale, setContentPreference, quickAccess, setQuickAccess, showFurrySearch, setShowFurrySearch, showHomepageEntry, setShowHomepageEntry, startMaterial, setStartMaterial } = useStartPreferences()
+  const { region, locale, themePreference, contentPreference, setLocale, setContentPreference, quickAccess, setQuickAccess, showFurrySearch, setShowFurrySearch, showHomepageEntry, setShowHomepageEntry, startMaterial, setStartMaterial, colorTheme, setColorTheme } = useStartPreferences()
   const m = useStartMessages()
   const q = useQuickMessages()
   const rail = useRailMessages()
@@ -80,6 +81,9 @@ export function StartSettings({ open, setOpen }: { open: boolean; setOpen: (open
                   { value: 'light', label: <><SunIcon size={16} aria-hidden="true" />{m.light}</> },
                   { value: 'dark', label: <><MoonIcon size={16} aria-hidden="true" />{m.dark}</> },
                 ]} />
+              </fieldset>
+              <fieldset className={styles.field}><legend className={styles.label}>{m.colorTheme}</legend>
+                <ColorThemePicker label={m.colorTheme} value={colorTheme} onChange={setColorTheme} />
               </fieldset>
               <label className={styles.quickSetting}>{q.toggle}<StartSwitch checked={quickAccess} onCheckedChange={setQuickAccess} /></label>
               <label className={styles.quickSetting}>{m.showFurrySearch}<StartSwitch checked={showFurrySearch} onCheckedChange={setShowFurrySearch} /></label>

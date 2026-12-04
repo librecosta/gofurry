@@ -1,3 +1,5 @@
+@use './styles/search-chips';
+
 .shell {
   position: relative;
   isolation: isolate;
@@ -76,60 +78,7 @@
   @media (max-width: 400px) { gap: 6px; }
 }
 
-.chip {
-  border-width: 0;
-  border-radius: 12px;
-  font-family: inherit;
-  font-weight: 500;
-  white-space: nowrap;
-  background-color: var(--search-chip-background);
-  color: var(--search-chip-text);
-  box-shadow: none;
-  backdrop-filter: blur(14px) saturate(1.12);
-  cursor: pointer;
-  opacity: 1;
-  outline-style: none;
-  outline-color: var(--search-chip-text);
-  outline-width: 2px;
-  outline-offset: -2px;
-  transition-property: background-color, color;
-  transition-duration: var(--search-motion);
-  transition-timing-function: var(--search-easing);
-  &:enabled:hover:not(:active) { background-color: var(--search-chip-hover-background); }
-  &:enabled:active { background-color: var(--search-selected-background); }
-  &:enabled:hover:not(:active) { color: var(--search-chip-hover-text); }
-  &:enabled:active { color: var(--search-selected-text); }
-  &:disabled { cursor: not-allowed; }
-  &:disabled { opacity: 0.5; }
-  &:focus-visible { outline-style: solid; }
-  &:active { outline-color: var(--search-selected-text); }
-  &:active { transition-duration: 120ms; }
-}
-
-.category {
-  --search-chip-background: var(--search-category-background);
-  --search-chip-hover-background: var(--search-category-hover);
-  --search-selected-background: var(--search-category-selected);
-  --search-selected-hover-background: var(--search-category-selected-hover);
-  flex-shrink: 0;
-  padding-block: 6px;
-  padding-inline: 12px;
-  font-size: 14px;
-  line-height: 1.42857;
-  @media (max-width: 400px) { padding-inline: 8px; }
-  @media (max-width: 400px) { font-size: 12px; }
-
-  &[data-start-transparent] {
-    --search-chip-background: var(--transparent-glass-background);
-    --search-chip-hover-background: var(--transparent-glass-hover);
-    --search-selected-background: var(--transparent-glass-selected);
-    --search-selected-hover-background: var(--transparent-glass-selected-hover);
-    --search-chip-text: var(--transparent-glass-foreground);
-    --search-chip-hover-text: var(--transparent-glass-foreground);
-    --search-selected-text: var(--transparent-glass-foreground);
-    --search-selected-hover-text: var(--transparent-glass-foreground);
-  }
-}
+.chip { @include search-chips.chip; }
 
 .anchor {
   position: relative;
@@ -422,13 +371,4 @@
   right: 42px;
 }
 
-.selected {
-  background-color: var(--search-selected-background);
-  color: var(--search-selected-text);
-  outline-color: var(--search-selected-text);
-  &:enabled:hover:not(:active) { background-color: var(--search-selected-hover-background); }
-  &:enabled:active { background-color: var(--search-chip-hover-background); }
-  &:enabled:hover:not(:active) { color: var(--search-selected-hover-text); }
-  &:enabled:active { color: var(--search-chip-hover-text); }
-  &:active { outline-color: var(--search-chip-text); }
-}
+.selected { @include search-chips.selected; }

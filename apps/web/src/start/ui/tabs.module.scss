@@ -1,0 +1,32 @@
+.tabs {
+  position: relative;
+  display: grid;
+  padding: 2px;
+  border-radius: var(--radius-small);
+  background-color: color-mix(in srgb, var(--overlay-selected-surface) 32%, transparent);
+}
+.tabSelection {
+  position: absolute;
+  inset: 2px auto 2px 2px;
+  border-radius: calc(var(--radius-small) - 2px);
+  background-color: var(--overlay-selected-surface);
+  pointer-events: none;
+}
+.tab {
+  position: relative;
+  min-height: 34px;
+  padding: 0 2px;
+  border: 0;
+  border-radius: calc(var(--radius-small) - 2px);
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--overlay-motion) var(--overlay-easing);
+  &[data-active] { color: var(--overlay-selected-text); }
+  &:hover:not([data-active], :disabled) { background-color: var(--overlay-surface-hover); }
+  &:active:not([data-active], :disabled) { background-color: var(--overlay-selected-surface); }
+  &:disabled { cursor: not-allowed; opacity: 0.55; }
+  &:focus-visible { outline: 2px solid var(--overlay-focus); outline-offset: -2px; }
+}

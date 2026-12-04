@@ -13,6 +13,7 @@ import { Popover } from '@base-ui/react/popover'
 import styles from './chrome.module.scss'
 import overlay from './ui/overlays.module.scss'
 import { StartIconButton } from './ui/controls'
+import { StartMenuItem, StartMenuPopup } from './ui/overlays'
 import { useStartPreferences } from './preferences'
 import controls from './ui/controls.module.scss'
 import { cnFiling } from './filing.config'
@@ -67,11 +68,11 @@ export function StartHeader() {
         <Menu.Trigger aria-label={m.user} className={styles.action} render={<StartIconButton tone="header" />}><UserCircleIcon size={21} aria-hidden="true" /></Menu.Trigger>
         <AnimatePresence>{userOpen && <Menu.Portal keepMounted>
           <Menu.Positioner positionMethod="fixed" align="end" sideOffset={8} className={styles.menuPositioner}>
-            <Menu.Popup aria-label={m.user} data-start-user-menu className={overlay.menu} render={<motion.div {...animation} />}>
-              <Menu.Item disabled closeOnClick={false} aria-label={`${m.login} (${m.unavailable})`} className={overlay.menuItem}>
+            <StartMenuPopup aria-label={m.user} data-start-user-menu>
+              <StartMenuItem disabled closeOnClick={false} aria-label={`${m.login} (${m.unavailable})`}>
                 <SignInIcon size={18} aria-hidden="true" />{m.login}
-              </Menu.Item>
-            </Menu.Popup>
+              </StartMenuItem>
+            </StartMenuPopup>
           </Menu.Positioner>
         </Menu.Portal>}</AnimatePresence>
       </Menu.Root>

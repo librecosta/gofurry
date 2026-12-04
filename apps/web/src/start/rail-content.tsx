@@ -1,9 +1,9 @@
 import { Component, Suspense, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { CircleNotchIcon } from '@phosphor-icons/react/dist/ssr/CircleNotch'
 import { motion } from 'motion/react'
 import { useStartMotion } from './ui/motion'
 import { cx } from '../styles/classes'
 import controls from './ui/controls.module.scss'
+import { StartSpinner } from './ui/feedback'
 import { useRailMessages } from './rail-messages'
 import styles from './side-rails.module.scss'
 
@@ -19,13 +19,9 @@ export function RailContent({ children }: { children: ReactNode }) {
 function Loading({ measure }: { measure: (height: number) => void }) {
   const { loading } = useRailMessages()
   const status = useRef<HTMLDivElement>(null)
-  const { duration } = useStartMotion(0.85)
   useLayoutEffect(() => { if (status.current) measure(status.current.offsetHeight) }, [measure])
   return <div ref={status} role="status" className={styles.loading}>
-    <motion.span aria-hidden="true" className={styles.spinner} animate={duration ? { rotate: 360 } : { rotate: 0 }}
-      transition={{ duration, ease: 'linear', repeat: duration ? Infinity : 0 }}>
-      <CircleNotchIcon size={17} />
-    </motion.span>
+    <StartSpinner />
     {loading}
   </div>
 }
