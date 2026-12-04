@@ -1,14 +1,7 @@
-export const startColorThemes = [
-  { value: 'original', label: 'Original' },
-  { value: 'amber', label: 'Amber' },
-  { value: 'glacier', label: 'Glacier' },
-  { value: 'dusk', label: 'Dusk' },
-  { value: 'rose', label: 'Rose' },
-  { value: 'lagoon', label: 'Lagoon' },
-] as const
+export const startColorThemes = ['original', 'amber', 'glacier', 'dusk', 'rose', 'lagoon'] as const
 
-export type StartColorTheme = (typeof startColorThemes)[number]['value']
+export type StartColorTheme = (typeof startColorThemes)[number]
 
 export function readStartColorTheme(value: unknown): StartColorTheme {
-  return startColorThemes.find(theme => theme.value === value)?.value ?? 'original'
+  return startColorThemes.find(theme => theme === value) ?? 'original'
 }

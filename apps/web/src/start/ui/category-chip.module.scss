@@ -4,4 +4,9 @@
   @include search-chips.chip;
   @include search-chips.category;
 }
-.selected { @include search-chips.selected; }
+.selected {
+  @include search-chips.selected(
+    color-mix(in srgb, var(--search-selected-background) 86%, var(--search-selected-text)),
+    var(--search-selected-text)
+  );
+}

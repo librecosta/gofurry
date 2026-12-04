@@ -65,8 +65,8 @@ export default function WidgetManager() {
           })}
           {matches.length === 0 && <StartEmptyState className={styles.empty}>{m.noMatches}</StartEmptyState>}
         </div>
-        {pages > 1 && <StartPagination page={currentPage + 1} pages={pages} previous={m.previous} next={m.next}
-          onChange={next => setPage(next - 1)} className={styles.pagination} buttonClassName={cx(controls.glass, styles.button)} />}
+        {pages > 1 && <StartPagination variant="compact" page={currentPage + 1} pages={pages}
+          onChange={next => setPage(next - 1)} />}
       </Tabs.Panel>
     </section>
   </Tabs.Root>

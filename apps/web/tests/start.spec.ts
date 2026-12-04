@@ -35,6 +35,11 @@ test('start color theme follows its own regional preference and paints before hy
 
   const persisted = await context.storageState()
   expect(persisted.cookies.find(item => item.name === cookie)?.value).toBe('lagoon')
+  await page.getByRole('radio', { name: '简体中文' }).click()
+  await expect(page).toHaveURL(new RegExp(chinesePath + '$'))
+  const localized = page.getByRole('radiogroup', { name: '配色主题' })
+  await expect(localized.getByRole('radio')).toHaveText(['原色', '琥珀', '冰川', '暮色', '玫瑰', '海湾'])
+  await expect(localized.getByRole('radio', { name: '海湾' })).toBeChecked()
   const withoutJavaScript = await browser.newContext({ javaScriptEnabled: false, storageState: persisted, baseURL })
   try {
     const ssr = await withoutJavaScript.newPage()

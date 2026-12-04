@@ -21,6 +21,7 @@ import { useStartSurface } from '../../start/ui/start-material'
 import controls from '../../start/ui/controls.module.scss'
 import overlays from '../../start/ui/overlays.module.scss'
 import styles from './start.module.scss'
+import { ColorTokensSample } from './start-color-tokens'
 import { ButtonSample, ChipsSample, FieldsSample, LoadingSample, NativeSample, PaginationSample, QuickAccessSample, RangeSample, SearchSample, TabsSample, WallpaperSample, WidgetSample } from './start-samples'
 
 const repo = 'https://github.com/librecosta/gofurry/blob/develop/apps/web/src/start/'
@@ -56,14 +57,13 @@ export function StartGallery() {
         </div>
       </header>
       <Section id="foundation" title="Foundation">
-        <Example title="Color tokens" source={[['Original', 'styles/_tokens.scss'], ['Palettes', 'styles/_color-themes.scss'], ['Picker', 'ui/color-theme-picker.tsx']]}
-          used="Start canvas, search and Settings → Basic" code={'<ColorThemePicker label="Color Theme" value={colorTheme} onChange={setColorTheme} />'}>
-          <div className={styles.swatches}>{[['Page', '--page-background'], ['Surface', '--overlay-surface'], ['Selected', '--overlay-selected-surface'], ['Accent', '--accent'], ['Text', '--overlay-text']].map(([label, token]) =>
-            <span key={token}><i style={{ backgroundColor: 'var(' + token + ')' }} />{label}</span>)}</div>
-        </Example>
         <Example title="Wallpaper materials" source="ui/start-material.tsx" used="Search, quick access and the tool rails"
-          code="const surface = useStartSurface('tool')">
+          code="const surface = useStartSurface('tool')" wide>
           <MaterialExample />
+        </Example>
+        <Example title="Color tokens" source={[['Original', 'styles/_tokens.scss'], ['Palettes', 'styles/_color-themes.scss'], ['Picker', 'ui/color-theme-picker.tsx']]}
+          used="Live Start colors for the current appearance and palette." code="background-color: var(--page-background);" wide>
+          <ColorTokensSample />
         </Example>
       </Section>
       <Section id="controls" title="Controls">
@@ -132,7 +132,7 @@ export function StartGallery() {
           <TabsSample />
         </Example>
         <Example title="Pagination" source="ui/pagination.tsx" used="Featured wallpapers, local wallpapers and the widget library"
-          code={'<StartPagination page={page} pages={total} previous="Previous" next="Next" onChange={setPage} />'}>
+          code={'<StartPagination variant="numbered" page={page} pages={total} onChange={setPage} />\n<StartPagination variant="compact" page={page} pages={total} onChange={setPage} />'}>
           <PaginationSample />
         </Example>
         <Example title="Category chips" source="ui/category-chip.tsx" used="Start search categories"

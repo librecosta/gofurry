@@ -120,8 +120,8 @@ function LibraryContent() {
               onSelect={() => showOfficial(item)} onPin={() => pin(item)} />)}
           {status && <p role="status">{messages[status] ?? messages.unavailable}</p>}{!loading && result?.total === 0 && <StartEmptyState>{debounced ? text('没有匹配的壁纸。', 'No matching wallpapers.') : messages.empty}</StartEmptyState>}
         </div>
-        <StartPagination page={displayedPage} pages={Math.max(1, Math.min(1000, Math.ceil((result?.total ?? 0) / 9)))}
-          previous={text('上一页', 'Previous')} next={text('下一页', 'Next')} disabled={loading || !result}
+        <StartPagination variant="numbered" page={displayedPage} pages={Math.max(1, Math.min(1000, Math.ceil((result?.total ?? 0) / 9)))}
+          disabled={loading || !result}
           onChange={setPage} className={styles.pagination} />
       </Tabs.Panel>
       <Tabs.Panel value="local" keepMounted tabIndex={-1} className={styles.panel}>{visitedLocal && <LocalPanel active={tab === 'local'} selected={focusedLocal ?? selectedLocal?.file ?? null} select={file => void showLocal(file)} cache={previews.current} />}</Tabs.Panel>

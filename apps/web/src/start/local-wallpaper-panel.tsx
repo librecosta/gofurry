@@ -74,7 +74,7 @@ export function LocalPanel({ active, selected, select, cache }: { active: boolea
         {!filtered.length && local.status !== 'scanning' && <StartEmptyState>{zh ? '尚无可浏览的本地图片。' : 'No local images to browse.'}</StartEmptyState>}
       </div>
     </div>
-    <StartPagination page={currentPage} pages={total} previous={zh ? '上一页' : 'Previous'} next={zh ? '下一页' : 'Next'}
+    <StartPagination variant="compact" page={currentPage} pages={total}
       onChange={setPage} className={styles.pagination} />
   </div>
 }

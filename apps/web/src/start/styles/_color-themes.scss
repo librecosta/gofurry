@@ -57,6 +57,10 @@ $palettes: (
   --search-category-hover: var(--search-chip-hover-background);
   --search-category-selected: var(--search-selected-background);
   --search-category-selected-hover: var(--search-selected-hover-background);
+  --search-category-selected-text: var(--search-selected-text);
+  --search-category-transparent-selected: var(--transparent-glass-selected);
+  --search-category-transparent-selected-hover: var(--transparent-glass-selected-hover);
+  --search-category-transparent-selected-text: var(--transparent-glass-foreground);
   --search-input-background: #{color.change($glass, $alpha: 0.76)};
   --search-input-focus-background: var(--overlay-surface-hover);
   --search-input-text: #{$ink};

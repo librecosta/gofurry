@@ -16,7 +16,6 @@ import { StartPagination } from '../../start/ui/pagination'
 import { StartSlider } from '../../start/ui/range'
 import { StartSelect } from '../../start/ui/select'
 import { StartTabsList } from '../../start/ui/tabs'
-import controls from '../../start/ui/controls.module.scss'
 import styles from './start.module.scss'
 
 export function ButtonSample() {
@@ -79,9 +78,12 @@ export function LoadingSample() {
 }
 
 export function PaginationSample() {
-  const [page, setPage] = useState(1)
-  return <StartPagination page={page} pages={4} previous="Previous" next="Next" onChange={setPage}
-    className={styles.pager} buttonClassName={controls.glass + ' ' + styles.action} />
+  const [numbered, setNumbered] = useState(2)
+  const [compact, setCompact] = useState(2)
+  return <div className={styles.paginationSamples}>
+    <div><h4>Numbered</h4><StartPagination variant="numbered" label="Numbered pagination" page={numbered} pages={9} onChange={setNumbered} /></div>
+    <div><h4>Compact</h4><StartPagination variant="compact" label="Compact pagination" page={compact} pages={4} onChange={setCompact} /></div>
+  </div>
 }
 
 export function ChipsSample() {

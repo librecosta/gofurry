@@ -12,11 +12,12 @@
 .lengthTrack { background: color-mix(in srgb, var(--overlay-text) 22%, transparent); }
 .lengthFill { background: color-mix(in srgb, var(--overlay-text) 48%, transparent); }
 .lengthThumb {
+  --thumb-ink: rgb(from var(--overlay-text) r g b / 1);
   width: 12px;
   height: 12px;
   border-radius: 50%;
-  background: color-mix(in srgb, var(--overlay-text) 76%, transparent);
+  background: color-mix(in srgb, var(--thumb-ink) 76%, var(--page-background));
   transition: background-color var(--overlay-motion) var(--overlay-easing);
-  .lengthControl:hover &, &[data-dragging] { background-color: var(--overlay-text); }
+  .lengthControl:hover &, &[data-dragging] { background-color: var(--thumb-ink); }
   &:has(input:focus-visible) { outline: 2px solid var(--overlay-focus); outline-offset: 3px; }
 }

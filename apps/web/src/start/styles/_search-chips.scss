@@ -33,6 +33,8 @@
   --search-chip-hover-background: var(--search-category-hover);
   --search-selected-background: var(--search-category-selected);
   --search-selected-hover-background: var(--search-category-selected-hover);
+  --search-selected-text: var(--search-category-selected-text);
+  --search-selected-hover-text: var(--search-category-selected-text);
   flex-shrink: 0;
   padding-block: 6px;
   padding-inline: 12px;
@@ -44,22 +46,22 @@
   &[data-start-transparent] {
     --search-chip-background: var(--transparent-glass-background);
     --search-chip-hover-background: var(--transparent-glass-hover);
-    --search-selected-background: var(--transparent-glass-selected);
-    --search-selected-hover-background: var(--transparent-glass-selected-hover);
+    --search-selected-background: var(--search-category-transparent-selected);
+    --search-selected-hover-background: var(--search-category-transparent-selected-hover);
     --search-chip-text: var(--transparent-glass-foreground);
     --search-chip-hover-text: var(--transparent-glass-foreground);
-    --search-selected-text: var(--transparent-glass-foreground);
-    --search-selected-hover-text: var(--transparent-glass-foreground);
+    --search-selected-text: var(--search-category-transparent-selected-text);
+    --search-selected-hover-text: var(--search-category-transparent-selected-text);
   }
 }
 
-@mixin selected {
+@mixin selected($pressed-background: var(--search-chip-hover-background), $pressed-text: var(--search-chip-hover-text)) {
   background-color: var(--search-selected-background);
   color: var(--search-selected-text);
   outline-color: var(--search-selected-text);
   &:enabled:hover:not(:active) { background-color: var(--search-selected-hover-background); }
-  &:enabled:active { background-color: var(--search-chip-hover-background); }
+  &:enabled:active { background-color: $pressed-background; }
   &:enabled:hover:not(:active) { color: var(--search-selected-hover-text); }
-  &:enabled:active { color: var(--search-chip-hover-text); }
+  &:enabled:active { color: $pressed-text; }
   &:active { outline-color: var(--search-chip-text); }
 }

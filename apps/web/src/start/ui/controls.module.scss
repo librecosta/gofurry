@@ -29,6 +29,7 @@
     --overlay-surface: var(--transparent-glass-background);
     --overlay-surface-hover: var(--transparent-glass-hover);
     --overlay-selected-surface: var(--transparent-glass-selected);
+    --overlay-pressed-surface: var(--transparent-glass-selected);
     --overlay-text: var(--transparent-glass-foreground);
     --overlay-hover-text: var(--transparent-glass-foreground);
     --overlay-selected-text: var(--transparent-glass-foreground);
@@ -53,7 +54,7 @@
   transition-timing-function: var(--overlay-easing);
   &:is([data-popup-open]) { background-color: var(--overlay-selected-surface); }
   &:hover:not(:disabled):not(:focus-visible) { background-color: var(--overlay-surface-hover); }
-  &:active:not(:disabled):not(:focus-visible) { background-color: var(--overlay-selected-surface); }
+  &:active:not(:disabled):not(:focus-visible) { background-color: var(--overlay-pressed-surface); }
   &:focus-visible { background-color: var(--overlay-selected-surface); }
   &:hover:not(:disabled):not(:focus-visible) { color: var(--overlay-hover-text); }
   &:active:not(:disabled):not(:focus-visible) { color: var(--overlay-selected-text); }

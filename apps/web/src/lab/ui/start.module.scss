@@ -107,12 +107,34 @@
   pre { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 11px; }
 }
 .sourceLinks { display: flex; flex-wrap: wrap; gap: 6px 10px; }
-.swatches {
+.tokenGroups {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 8px;
-  span { display: grid; gap: 4px; font-size: 11px; }
-  i { height: 28px; border-radius: 5px; }
+  gap: 20px;
+  h4 { margin: 0 0 9px; font-size: 13px; }
+}
+.tokenGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 145px), 1fr));
+  gap: 11px;
+  margin: 0;
+  > div {
+    display: grid;
+    align-content: start;
+    gap: 4px;
+    padding: 8px;
+    border-radius: var(--radius-small);
+    background: color-mix(in srgb, var(--gallery-card) 54%, transparent);
+  }
+  dt { font-size: 12px; font-weight: 600; }
+  dd { margin: 0; font-size: 11px; overflow-wrap: anywhere; }
+  code { color: var(--overlay-text); }
+}
+.tokenSample {
+  --check: color-mix(in srgb, var(--overlay-text) 12%, transparent);
+  overflow: hidden;
+  border-radius: 5px;
+  background: repeating-conic-gradient(var(--check) 0 25%, transparent 0 50%) 0 0 / 12px 12px;
+  > span { display: block; height: 24px; }
 }
 .material {
   @include wallpaper;
@@ -146,7 +168,11 @@
 .popover { display: grid; gap: 8px; min-width: 192px; padding: 10px; font-size: 13px; }
 .loadingBlock { min-height: 36px; }
 .tabsDemo { display: grid; gap: 8px; width: min(100%, 260px); font-size: 13px; }
-.pager { width: min(100%, 240px); font-size: 13px; }
+.paginationSamples {
+  display: grid;
+  gap: 12px;
+  h4 { margin: 0 0 5px; font-size: 12px; }
+}
 .scroller {
   @include scrollbar.thin;
   max-height: 74px;
@@ -184,6 +210,6 @@
   .card { padding: 14px; }
   .searchScene, .quickScene, .widgetScene { padding-inline: 8px; }
 }
-@media (max-width: 360px) {
-  .swatches { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 380px) {
+  .tokenGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 }
