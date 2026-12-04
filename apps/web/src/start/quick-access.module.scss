@@ -67,7 +67,7 @@
   }
   @media (max-width: 519px) { grid-template-columns: minmax(0, 1fr) 32px 32px; label:first-child { grid-column: 1 / -1; } }
 }
-.formAction, .smallButton {
+.formAction {
   border: 0; border-radius: 5px; background: transparent; color: inherit; font: inherit; cursor: pointer;
   outline: 2px solid transparent; outline-offset: -2px;
   transition: background-color 300ms var(--overlay-easing), color 300ms var(--overlay-easing);
@@ -77,22 +77,25 @@
   &:disabled { opacity: 0.4; cursor: default; }
 }
 .formAction { display: grid; place-items: center; width: 32px; height: 34px; padding: 0; background: var(--overlay-surface); }
-.smallButton { display: grid; place-items: center; width: 26px; height: 30px; padding: 0; }
 .sectionTitle { font-size: 13px; font-weight: 500; margin: 12px 0 8px; }
 .hint { grid-column: 1 / -1; font-size: 12px; line-height: 1.6; margin: 6px 0; color: color-mix(in srgb, var(--overlay-text) 80%, transparent); }
 .list {
-  list-style: none; margin: 0; padding: 0 6px 0 0; max-height: min(248px, 36dvh); overflow-y: auto; overflow-x: clip; overscroll-behavior: contain; overflow-anchor: none;
+  padding-inline-end: 6px; max-height: min(248px, 36dvh); overflow-y: auto; overflow-x: clip; overscroll-behavior: contain; overflow-anchor: none;
   scrollbar-width: thin; scrollbar-color: color-mix(in srgb, currentColor 24%, transparent) transparent;
   @supports selector(::-webkit-scrollbar) { scrollbar-width: auto; scrollbar-color: auto; }
   &::-webkit-scrollbar { width: 4px; }
   &::-webkit-scrollbar-track { background: transparent; }
   &::-webkit-scrollbar-thumb { border-radius: 2px; background: color-mix(in srgb, currentColor 24%, transparent); }
 }
-.pinRow, .recentRow { position: relative; display: flex; align-items: center; gap: 3px; min-height: 46px; padding: 4px 0; background: transparent; }
-.rowName { min-width: 0; flex: 1; padding-inline: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px;
-  small { display: block; font-size: 10px; opacity: 0.65; overflow: hidden; text-overflow: ellipsis; }
+.pinRow {
+  --sortable-gap: 3px;
+  --sortable-row-height: 46px;
+  --sortable-label-size: 12px;
+  --sortable-action-width: 26px;
+  --sortable-action-height: 30px;
+  padding-block: 4px;
 }
-.drag { touch-action: none; cursor: grab; &:active { cursor: grabbing; } }
+.rowName small { display: block; font-size: 10px; opacity: 0.65; overflow: hidden; text-overflow: ellipsis; }
 .recent { margin-top: 12px; summary { width: fit-content; font-size: 13px; padding-block: 6px; cursor: pointer; border-radius: 3px; &:focus-visible { outline: 2px solid var(--overlay-focus); outline-offset: 2px; } } }
 .srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-@media (prefers-reduced-motion: reduce) { .icon, .formAction, .smallButton { transition-duration: 0s; } }
+@media (prefers-reduced-motion: reduce) { .icon, .formAction { transition-duration: 0s; } }

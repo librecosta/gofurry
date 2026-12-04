@@ -1,0 +1,32 @@
+@use '../styles/popup-surface';
+
+.viewport {
+  position: fixed;
+  z-index: 30;
+  inset-inline-end: max(16px, env(safe-area-inset-right));
+  inset-block-end: max(48px, env(safe-area-inset-bottom));
+  width: max-content;
+  max-width: min(320px, calc(100% - 32px));
+  display: grid;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.toast {
+  @include popup-surface.surface($compact: true);
+  padding: 8px 12px;
+  border-radius: var(--radius-small);
+  font-size: 13px;
+  line-height: 1.4;
+
+  &[data-limited] { display: none; }
+  &[data-type='error'] svg { color: var(--field-error); }
+}
+
+.content {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  svg { flex: none; }
+  h2 { margin: 0; font: inherit; overflow-wrap: anywhere; }
+}

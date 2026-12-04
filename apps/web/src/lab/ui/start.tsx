@@ -24,6 +24,7 @@ import overlays from '../../start/ui/overlays.module.scss'
 import styles from './start.module.scss'
 import { ColorTokensSample } from './start-color-tokens'
 import { ButtonSample, ChipsSample, FieldsSample, LoadingSample, NativeSample, PaginationSample, QuickAccessSample, RangeSample, SearchSample, TabsSample, WallpaperSample, WidgetSample } from './start-samples'
+import { ComboboxSample, ContextMenuSample, CopySample, SortableSample, ToastSample, TooltipSample } from './start-interaction-samples'
 
 const repo = 'https://github.com/librecosta/gofurry/blob/develop/apps/web/src/start/'
 const navigation = [['foundation', 'Foundation'], ['controls', 'Controls'], ['choices', 'Choices'], ['overlays', 'Overlays'], ['feedback', 'Feedback'], ['navigation', 'Navigation'], ['compositions', 'Compositions'], ['catalog', 'Catalog']]
@@ -54,25 +55,25 @@ export function StartGallery() {
           </fieldset>
         </div>
       </header>
-      <Section id="foundation" title="Foundation">
-        <Example title="Wallpaper materials" source={[['Surface binding', 'ui/start-material.tsx'], ['Solid colors', 'styles/_solid-material.scss']]}
+      <Section id="foundation" heading="Foundation">
+        <Example heading="Wallpaper materials" source={[['Surface binding', 'ui/start-material.tsx'], ['Solid colors', 'styles/_solid-material.scss']]}
           used="Search, quick access, tool rails and floating panels"
           code="const surface = useStartSurface('tool')" wide>
           <MaterialExample />
         </Example>
-        <Example title="Color tokens" source={[['Original', 'styles/_tokens.scss'], ['Palettes', 'styles/_color-themes.scss'], ['Picker', 'ui/color-theme-picker.tsx']]}
+        <Example heading="Color tokens" source={[['Original', 'styles/_tokens.scss'], ['Palettes', 'styles/_color-themes.scss'], ['Picker', 'ui/color-theme-picker.tsx']]}
           used="Live Start colors for the current appearance and palette." code="background-color: var(--page-background);" wide>
           <ColorTokensSample />
         </Example>
       </Section>
-      <Section id="controls" title="Controls">
-        <Example title="Button and icon button" source="ui/controls.tsx" used="Random tools and the Start account menu" code={'<StartButton onClick={apply}>Apply</StartButton>\n<StartIconButton tone="header" aria-label="Settings">…</StartIconButton>'}>
+      <Section id="controls" heading="Controls">
+        <Example heading="Button and icon button" source="ui/controls.tsx" used="Random tools and the Start account menu" code={'<StartButton onClick={apply}>Apply</StartButton>\n<StartIconButton tone="header" aria-label="Settings">…</StartIconButton>'}>
           <div className={styles.fields}>
             <ButtonSample />
             <IconExample />
           </div>
         </Example>
-        <Example title="Text field" source="ui/controls.tsx" used="Wallpaper, city, widget and quick-access forms"
+        <Example heading="Text field" source="ui/controls.tsx" used="Wallpaper, city, widget and quick-access forms"
           code={'<AcrylicInput aria-label="Filter items" />'}>
           <div className={styles.stack}>
             <AcrylicInput className={styles.input} aria-label="Filter items" placeholder="Filter items" />
@@ -81,76 +82,102 @@ export function StartGallery() {
             <AcrylicInput className={styles.input} aria-label="Unavailable input" value="Unavailable" disabled />
           </div>
         </Example>
-        <Example title="Textarea, select and number stepper" source={[['Textarea', 'ui/controls.tsx'], ['Select', 'ui/select.tsx'], ['Number stepper', 'ui/number-stepper.tsx']]}
+        <Example heading="Textarea, select and number stepper" source={[['Textarea', 'ui/controls.tsx'], ['Select', 'ui/select.tsx'], ['Number stepper', 'ui/number-stepper.tsx']]}
           used="Candidate picker and unit conversion use the first two. The bounded stepper is available here."
           code={'<StartTextarea rows={2} />\n<StartSelect label="Unit" items={units} value={unit} onChange={setUnit} />\n<StartNumberStepper label="Quantity" decrease="Decrease" increase="Increase" min={1} max={5} value={quantity} onChange={setQuantity} />'}>
           <FieldsSample />
         </Example>
-        <Example title="Native controls and scrollbar" source={[['Scrollbar', 'styles/_scrollbar.scss'], ['Document color scheme', 'styles/appearance.scss']]}
+        <Example heading="Native controls and scrollbar" source={[['Scrollbar', 'styles/_scrollbar.scss'], ['Document color scheme', 'styles/appearance.scss']]}
           used="Wallpaper library scroll regions and browser color scheme" code={'@include scrollbar.thin;\n<select>…</select>'}>
           <NativeSample />
         </Example>
       </Section>
-      <Section id="choices" title="Choices">
-        <Example title="Segmented control" source="ui/choice.tsx" used="Appearance, material and content settings"
+      <Section id="choices" heading="Choices">
+        <Example heading="Combobox" source="ui/combobox.tsx" used="Weather city search. Type to see loading, suggestions and empty results."
+          code={'<StartCombobox label="Find a city" listLabel="Matching cities" query={query} onQueryChange={setQuery} options={options} onSelect={select} loading={pending} status={message} />'}>
+          <ComboboxSample />
+        </Example>
+        <Example heading="Segmented control" source="ui/choice.tsx" used="Appearance, material and content settings"
           code={'<StartSegmentedControl label="Appearance" value={mode} choices={choices} onChange={setMode} />'}>
           <ChoiceExample />
         </Example>
-        <Example title="Radio and switch" source="ui/choice.tsx" used="Language and feature settings"
+        <Example heading="Radio and switch" source="ui/choice.tsx" used="Language and feature settings"
           code={'<StartSwitch checked={enabled} onCheckedChange={setEnabled} />'}>
           <ToggleExample />
         </Example>
-        <Example title="Checkbox and slider" source={[['Checkbox', 'ui/choice.tsx'], ['Slider', 'ui/range.tsx']]} used="Character sets and password length in Random Tools"
+        <Example heading="Checkbox and slider" source={[['Checkbox', 'ui/choice.tsx'], ['Slider', 'ui/range.tsx']]} used="Character sets and password length in Random Tools"
           code={'<StartCheckbox checked={enabled} onCheckedChange={setEnabled} />\n<StartSlider label="Level" min={0} max={100} value={level} onChange={setLevel} />'}>
           <RangeSample />
         </Example>
       </Section>
-      <Section id="overlays" title="Overlays">
-        <Example title="Popover and menu" source="ui/overlays.tsx" used="Tool rails and the account menu"
+      <Section id="overlays" heading="Overlays">
+        <Example heading="Context menu and keyboard shortcut" source={[['Menu', 'ui/overlays.tsx'], ['Keys', 'ui/keyboard-shortcut.tsx']]}
+          used="Shortcut tiles and wallpaper cards. The menu includes ordinary, disabled and destructive actions."
+          code={'<StartContextMenu label="Shortcut actions" trigger={<StartButton>Pin</StartButton>}>\n  <StartMenuItem onClick={pin}>Pin</StartMenuItem>\n  <StartMenuSeparator />\n  <StartMenuItem tone="danger" onClick={remove}>Remove</StartMenuItem>\n</StartContextMenu>\n<KeyboardShortcut keys={["Shift", "F10"]} />'}>
+          <ContextMenuSample />
+        </Example>
+        <Example heading="Tooltip" source="ui/overlays.tsx" used="Tool and widget rails, plus wallpaper pin controls. Try hover or keyboard focus."
+          code={'<StartTooltip trigger={<StartButton>Wallpaper pin</StartButton>}>\n  Keep this wallpaper in the pinned filter.\n</StartTooltip>'}>
+          <TooltipSample />
+        </Example>
+        <Example heading="Popover and menu" source="ui/overlays.tsx" used="Tool rails and the account menu"
           code="&lt;Popover.Positioner&gt;&lt;StartPopoverPopup&gt;…&lt;/StartPopoverPopup&gt;&lt;/Popover.Positioner&gt;">
           <div className={styles.inline}><PopoverExample /><MenuExample /></div>
         </Example>
-        <Example title="Dialog surface" source="ui/overlays.module.scss" used="Settings, widget manager and quick access"
+        <Example heading="Dialog surface" source="ui/overlays.module.scss" used="Settings, widget manager and quick access"
           code="&lt;Dialog.Popup className={overlays.popup}&gt;…&lt;/Dialog.Popup&gt;">
           <DialogExample />
         </Example>
       </Section>
-      <Section id="feedback" title="Feedback">
-        <Example title="Inline notice" source="ui/feedback.tsx" used="Local wallpaper permissions and scan status"
+      <Section id="feedback" heading="Feedback">
+        <Example heading="Toast" source="ui/toast.tsx" used="Quick access actions. Notifications expire without moving focus."
+          code={'const toast = useStartToast()\ntoast("Shortcut pinned", "success")'}>
+          <ToastSample />
+        </Example>
+        <Example heading="Copy button" source="ui/copy-button.tsx" used="Calculator, Random Tools, Unit Converter and Settings feedback."
+          code={'<CopyButton value={result} label="Copy result" />'}>
+          <CopySample />
+        </Example>
+        <Example heading="Inline notice" source="ui/feedback.tsx" used="Local wallpaper permissions and scan status"
           code={'<StartNotice>{status}</StartNotice>'}>
           <NoticeExample />
         </Example>
-        <Example title="Progress, spinner, skeleton and empty state" source="ui/feedback.tsx"
+        <Example heading="Progress, spinner, skeleton and empty state" source="ui/feedback.tsx"
           used="Widget loading and wallpaper results. The determinate progress example runs here."
           code={'<StartProgress aria-label="Items loaded" value={2} max={5} />\n<StartSpinner />\n<StartSkeleton />\n<StartEmptyState>No saved items</StartEmptyState>'}>
           <LoadingSample />
         </Example>
       </Section>
-      <Section id="navigation" title="Navigation">
-        <Example title="Tabs" source="ui/tabs.tsx" used="Random Tools modes" code={'<StartTabsList label="Views" value={view} items={views} />'}>
+      <Section id="navigation" heading="Navigation">
+        <Example heading="Tabs" source="ui/tabs.tsx" used="Random Tools modes" code={'<StartTabsList label="Views" value={view} items={views} />'}>
           <TabsSample />
         </Example>
-        <Example title="Pagination" source="ui/pagination.tsx" used="Featured wallpapers, local wallpapers and the widget library"
+        <Example heading="Pagination" source="ui/pagination.tsx" used="Featured wallpapers, local wallpapers and the widget library"
           code={'<StartPagination variant="numbered" page={page} pages={total} onChange={setPage} />\n<StartPagination variant="compact" page={page} pages={total} onChange={setPage} />'}>
           <PaginationSample />
         </Example>
-        <Example title="Category chips" source="ui/category-chip.tsx" used="Start search categories"
+        <Example heading="Category chips" source="ui/category-chip.tsx" used="Start search categories"
           code={'<StartCategoryChip selected={active} onClick={choose}>Images</StartCategoryChip>'}>
           <ChipsSample />
         </Example>
       </Section>
-      <Section id="compositions" title="Compositions">
-        <Example title="Search box" source="search-box.tsx" used="Start workspace" code="<SearchBox />" wide>
+      <Section id="compositions" heading="Compositions">
+        <Example heading="Sortable list" source={[['Controls', 'ui/sortable-list.tsx'], ['Order', 'ui/sort-order.ts']]}
+          used="Pinned shortcuts and added widgets. Move an item with its handle or buttons."
+          code={'<SortableHandle drag={drag} move={move} label="Reorder widget" />\n<SortableMoves first={first} last={last} up="Move up" down="Move down" move={move} />'}>
+          <SortableSample />
+        </Example>
+        <Example heading="Search box" source="search-box.tsx" used="Start workspace" code="<SearchBox />" wide>
           <SearchSample />
         </Example>
-        <Example title="Quick access" source="quick-access.tsx" used="Search area and shortcut manager" code="<QuickAccess />">
+        <Example heading="Quick access" source="quick-access.tsx" used="Search area and shortcut manager" code="<QuickAccess />">
           <QuickAccessSample />
         </Example>
-        <Example title="Wallpaper card" source="wallpaper-card.tsx" used="Featured and local wallpaper lists"
+        <Example heading="Wallpaper card" source="wallpaper-card.tsx" used="Featured and local wallpaper lists"
           code={'<WallpaperCard name={name} media={image} selected={selected} pinned={pinned} previewLabel={previewLabel} pinLabel={pinLabel} onSelect={preview} onPin={pin} />'}>
           <WallpaperSample />
         </Example>
-        <Example title="Widget panel" source="side-rails.tsx" used="Start tool and widget rails"
+        <Example heading="Widget panel" source="side-rails.tsx" used="Start tool and widget rails"
           code={'<RailPanel id="calculator" label="Calculator" icon={icon} side="right" active={active} change={change}><Calculator /></RailPanel>'}>
           <WidgetSample />
         </Example>
@@ -163,19 +190,18 @@ export function StartGallery() {
             <ul>
               <li><a href="#foundation">Twelve palettes and four materials</a></li>
               <li><a href="#controls">Buttons, fields and native controls</a></li>
-              <li><a href="#choices">Segmented control, radio, switch, checkbox and slider</a></li>
-              <li><a href="#overlays">Popover, menu and dialog</a></li>
-              <li><a href="#feedback">Notice, progress, spinner, skeleton and empty state</a></li>
+              <li><a href="#choices">Combobox, segmented control, radio, switch, checkbox and slider</a></li>
+              <li><a href="#overlays">Context menu, keyboard shortcut, tooltip, popover, menu and dialog</a></li>
+              <li><a href="#feedback">Toast, copy button, notice, progress, spinner, skeleton and empty state</a></li>
               <li><a href="#navigation">Tabs, pagination and category chips</a></li>
-              <li><a href="#compositions">Search, quick access, wallpaper cards and widget panels</a></li>
+              <li><a href="#compositions">Sortable list, search, quick access, wallpaper cards and widget panels</a></li>
             </ul>
           </div>
           <div className={styles.card}>
             <h3>Planned</h3>
             <ul>
-              <li><strong>Context menu</strong> · contextual actions on workspace items.</li>
-              <li><strong>Tooltip</strong> · supplemental hints for controls that need them.</li>
-              <li><strong>Toast</strong> · transient feedback for operations outside an inline status area.</li>
+              <li><strong>Shortcut editor</strong> for configurable browser extension commands.</li>
+              <li><strong>Submenu</strong> for contextual actions that need a second level.</li>
             </ul>
           </div>
         </div>
@@ -184,16 +210,16 @@ export function StartGallery() {
   </div>
 }
 
-function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
-  return <section id={id} className={styles.section}><h2>{title}</h2><div className={styles.grid}>{children}</div></section>
+function Section({ id, heading, children }: { id: string; heading: string; children: ReactNode }) {
+  return <section id={id} className={styles.section}><h2>{heading}</h2><div className={styles.grid}>{children}</div></section>
 }
 
-function Example({ title, source, used, code, children, wide }: {
-  title: string; source: string | [label: string, path: string][]; used: string; code: string; children: ReactNode; wide?: boolean
+function Example({ heading, source, used, code, children, wide }: {
+  heading: string; source: string | [label: string, path: string][]; used: string; code: string; children: ReactNode; wide?: boolean
 }) {
   const links = typeof source === 'string' ? [['Source', source]] : source
   return <article className={cx(styles.card, wide && styles.wide)}>
-    <h3>{title}</h3>
+    <h3>{heading}</h3>
     <p>{used}</p>
     <div className={styles.stage}>{children}</div>
     <div className={styles.meta}>

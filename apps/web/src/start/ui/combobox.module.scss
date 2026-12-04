@@ -1,0 +1,59 @@
+@property --start-combobox-scrollbar-alpha {
+  syntax: '<percentage>';
+  inherits: true;
+  initial-value: 22%;
+}
+
+.input {
+  display: block;
+  width: 100%;
+  height: 34px;
+  padding: 6px 8px;
+  border-radius: var(--radius-small);
+  font: inherit;
+  font-size: 12px;
+}
+
+.list {
+  --thumb: color-mix(in srgb, currentColor var(--start-combobox-scrollbar-alpha), transparent);
+  margin-top: 6px;
+  max-height: 152px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--thumb) transparent;
+  transition: --start-combobox-scrollbar-alpha var(--overlay-motion) var(--overlay-easing);
+  &:hover { --start-combobox-scrollbar-alpha: 38%; }
+  &[data-empty] { display: none; }
+  @supports selector(::-webkit-scrollbar) { scrollbar-width: auto; scrollbar-color: auto; }
+  &::-webkit-scrollbar { width: 4px; }
+  &::-webkit-scrollbar-track { background: transparent; }
+  &::-webkit-scrollbar-thumb { border-radius: 2px; background: var(--thumb); }
+  @media (prefers-reduced-motion: reduce) { transition-duration: 0s; }
+}
+
+.option {
+  display: grid;
+  align-content: center;
+  gap: 2px;
+  min-height: 42px;
+  padding: 6px 8px;
+  border-radius: var(--radius-small);
+  font-size: 12px;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color var(--overlay-motion) var(--overlay-easing);
+  small { font-size: 10px; opacity: 0.75; }
+  &[data-highlighted] { background: var(--overlay-surface-hover); }
+  &:active, &[data-selected] { background: var(--overlay-selected-surface); }
+  @media (prefers-reduced-motion: reduce) { transition-duration: 0s; }
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--overlay-muted-text);
+  &:not(:empty) { margin-top: 5px; }
+}

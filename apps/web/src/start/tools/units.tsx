@@ -6,7 +6,7 @@ import { useStartPreferences } from '../preferences'
 import { cx } from '../../styles/classes'
 import controls from '../ui/controls.module.scss'
 import { displayNumber } from './calculate'
-import { CopyResult } from './copy-result'
+import { CopyButton } from '../ui/copy-button'
 import { convertUnit, parseQuantity, units, type UnitCategory } from './unit-values'
 import styles from './tools.module.scss'
 
@@ -55,6 +55,6 @@ export default function UnitConverter() {
       </button>
       <StartSelect label={m.to} value={target} items={options} onChange={next => setPair([source, next])} />
     </div>
-    <div className={styles.result}><output aria-label={m.result}>{result}</output><CopyResult key={result} value={value ? result : ''} /></div>
+    <div className={styles.result}><output aria-label={m.result}>{result}</output><CopyButton key={result} value={value ? result : ''} /></div>
   </div>
 }

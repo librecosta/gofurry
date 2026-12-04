@@ -1,0 +1,16 @@
+.shortcut {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+  vertical-align: middle;
+  kbd {
+    min-width: 18px;
+    padding: 1px 4px;
+    border-radius: 4px;
+    background: var(--overlay-selected-surface);
+    color: var(--overlay-selected-text);
+    font: 11px/16px ui-monospace, monospace;
+    text-align: center;
+  }
+}

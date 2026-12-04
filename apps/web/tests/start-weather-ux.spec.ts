@@ -160,7 +160,7 @@ test('weather UX: focus, fine native scrollbar, themes, bilingual small layouts 
       list.evaluate(el => new Promise<number>(resolve => {
         const values = new Set<string>(), end = performance.now() + 420
         const sample = () => {
-          values.add(getComputedStyle(el).getPropertyValue('--weather-scrollbar-alpha'))
+          values.add(getComputedStyle(el).getPropertyValue('--start-combobox-scrollbar-alpha'))
           if (performance.now() < end) requestAnimationFrame(sample); else resolve(values.size)
         }
         requestAnimationFrame(sample)
@@ -169,8 +169,11 @@ test('weather UX: focus, fine native scrollbar, themes, bilingual small layouts 
     expect(steps).toBeGreaterThan(2)
     await list.hover(); await page.mouse.wheel(0, 120); await expect.poll(() => list.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
     await page.mouse.move(4, 400)
-    const index = await list.getByRole('option').evaluateAll(options => options.findIndex(el => el.getAttribute('aria-selected') === 'true'))
-    await input.press('ArrowUp'); await expect(list.getByRole('option').nth((index + 9) % 10)).toHaveAttribute('aria-selected', 'true')
+    const highlighted = await input.getAttribute('aria-activedescendant')
+    const index = await list.getByRole('option').evaluateAll((options, id) => options.findIndex(el => el.id === id), highlighted)
+    await input.press('ArrowUp')
+    const previous = list.getByRole('option').nth(index <= 0 ? 9 : index - 1)
+    await expect(input).toHaveAttribute('aria-activedescendant', (await previous.getAttribute('id'))!)
     for (const [width, height] of [[320,480], [375,667], [390,844], [768,360], [1280,720]]) {
       await page.setViewportSize({ width, height })
       // Base UI applies ResizeObserver/positioner measurements on the next frame.

@@ -6,9 +6,6 @@ import { PlusIcon } from '@phosphor-icons/react/dist/ssr/Plus'
 import { GlobeIcon } from '@phosphor-icons/react/dist/ssr/Globe'
 import { CheckIcon } from '@phosphor-icons/react/dist/ssr/Check'
 import { XIcon } from '@phosphor-icons/react/dist/ssr/X'
-import { DotsSixVerticalIcon } from '@phosphor-icons/react/dist/ssr/DotsSixVertical'
-import { ArrowUpIcon } from '@phosphor-icons/react/dist/ssr/ArrowUp'
-import { ArrowDownIcon } from '@phosphor-icons/react/dist/ssr/ArrowDown'
 import { PencilSimpleIcon } from '@phosphor-icons/react/dist/ssr/PencilSimple'
 import { TrashIcon } from '@phosphor-icons/react/dist/ssr/Trash'
 import { PushPinIcon } from '@phosphor-icons/react/dist/ssr/PushPin'
@@ -18,6 +15,11 @@ import { cx } from '../styles/classes'
 import { useQuickAccess, siteKey, siteURL, visibleSites, type PinnedSite, type QuickSite } from './quick-access-data'
 import { useQuickMessages } from './quick-access-messages'
 import { useStartSurface } from './ui/start-material'
+import { StartContextMenu, StartMenuItem, StartMenuSeparator } from './ui/overlays'
+import { useStartToast } from './ui/toast'
+import { SortableAction, SortableHandle, SortableMoves } from './ui/sortable-list'
+import { moveSortableItem, type SortDirection } from './ui/sort-order'
+import sortable from './ui/sortable-list.module.scss'
 import settings from './ui/overlays.module.scss'
 import controls from './ui/controls.module.scss'
 import styles from './quick-access.module.scss'
@@ -81,10 +83,24 @@ export function QuickAccess() {
 function SiteEntry({ site }: { site: QuickSite }) {
   const transition = useStartMotion()
   const present = useIsPresent()
+  const m = useQuickMessages()
+  const { canSave, pin, unpin, remove, removeRecent } = useQuickAccess()
+  const toast = useStartToast()
+  const pinnedSite = site.pin
   return <motion.div data-quick-site data-site-key={site.key} data-pinned={!!site.pin} className={styles.entry} inert={!present} layout="position" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={transition}>
-    <a href={site.url} target="_blank" rel="noopener noreferrer" data-quick-name={site.name} className={styles.tile}>
+    <StartContextMenu label={site.name} trigger={<a href={site.url} target="_blank" rel="noopener noreferrer" data-quick-name={site.name} className={styles.tile}>
       <SiteIcon key={site.url} url={site.url} present={present} /><span className={styles.name}>{site.name}</span>
-    </a>
+    </a>}>
+      {pinnedSite
+        ? <StartMenuItem onClick={() => { unpin(pinnedSite.id); toast(m.unpinned, 'success') }}><PushPinSlashIcon size={15} aria-hidden="true" />{m.unpin}</StartMenuItem>
+        : <StartMenuItem disabled={!canSave(site.name, site.url)} onClick={() => { pin(site); toast(m.pinAdded, 'success') }}><PushPinIcon size={15} aria-hidden="true" />{m.pin}</StartMenuItem>}
+      <StartMenuSeparator />
+      <StartMenuItem tone="danger" onClick={() => {
+        if (site.pin) remove(site.key)
+        else removeRecent(site.key)
+        toast(m.removed, 'success')
+      }}><TrashIcon size={15} aria-hidden="true" />{site.pin ? m.remove : m.removeRecent}</StartMenuItem>
+    </StartContextMenu>
   </motion.div>
 }
 
@@ -100,10 +116,11 @@ function ManagerContent() {
   const canConfirm = canSave(name, url, editing)
   const reset = () => { setEditing(undefined); setName(''); setURL(''); setError(false) }
   const edit = (site: PinnedSite) => { setEditing(site.id); setName(site.name); setURL(site.url); setError(false); nameField.current?.focus() }
-  const move = (id: string, delta: number) => {
-    const next = [...data.pinned], index = next.findIndex(p => p.id === id), target = index + delta
-    if (target < 0 || target >= next.length) return
-    ;[next[index], next[target]] = [next[target], next[index]]; reorder(next)
+  const move = (id: string, delta: SortDirection) => {
+    const site = data.pinned.find(pin => pin.id === id)
+    if (!site) return
+    const next = moveSortableItem(data.pinned, site, delta)
+    if (next !== data.pinned) reorder(next)
   }
   const dragEvents = useListEdgeScroll(list, move)
   return <>
@@ -123,45 +140,43 @@ function ManagerContent() {
     <p id={`${descriptionId}-delete`} className={styles.srOnly}>{m.deleteHint}</p>
     <h3 className={styles.sectionTitle}>{m.pinned}</h3>
     {data.pinned.length === 0 && <p className={styles.hint}>{m.empty}</p>}
-    <Reorder.Group ref={list} axis="y" values={data.pinned} onReorder={reorder} layoutScroll className={styles.list} aria-label={m.pinned}>
+    <Reorder.Group ref={list} axis="y" values={data.pinned} onReorder={reorder} layoutScroll className={cx(sortable.list, styles.list)} aria-label={m.pinned}>
       {data.pinned.map((site, index) => <PinnedRow key={site.id} site={site} first={index === 0} last={index === data.pinned.length - 1}
         edit={() => edit(site)} move={delta => move(site.id, delta)} descriptionId={descriptionId} list={list} dragEvents={dragEvents}
         unpin={() => { unpin(site.id); if (editing === site.id) reset() }} remove={() => { remove(siteKey(site.url)); if (editing === site.id) reset() }} />)}
     </Reorder.Group>
     <details className={styles.recent}><summary>{m.recent} ({data.recent.length})</summary>
       {data.recent.length === 0 && <p className={styles.hint}>{m.noRecent}</p>}
-      <ul className={styles.list}>{data.recent.map(site => {
+      <ul className={cx(sortable.list, styles.list)}>{data.recent.map(site => {
         const key = siteKey(site.url), pinned = data.pinned.some(p => siteKey(p.url) === key)
-        return <li key={key} className={styles.recentRow}>
-          <span className={styles.rowName}>{site.name}<small>{new URL(site.url).host}</small></span>
-          <button type="button" className={styles.smallButton} aria-label={`${m.pin}: ${site.name}`} disabled={pinned || !canSave(site.name, site.url)} onClick={() => pin({ ...site, key })}><PushPinIcon size={16} aria-hidden="true" /></button>
-          <button type="button" className={styles.smallButton} aria-label={`${m.removeRecent}: ${site.name}`} onClick={() => removeRecent(key)}><XIcon size={16} aria-hidden="true" /></button>
+        return <li key={key} className={cx(sortable.row, styles.pinRow)}>
+          <span className={cx(sortable.name, styles.rowName)}>{site.name}<small>{new URL(site.url).host}</small></span>
+          <SortableAction aria-label={`${m.pin}: ${site.name}`} disabled={pinned || !canSave(site.name, site.url)} onClick={() => pin({ ...site, key })}><PushPinIcon size={16} aria-hidden="true" /></SortableAction>
+          <SortableAction aria-label={`${m.removeRecent}: ${site.name}`} onClick={() => removeRecent(key)}><XIcon size={16} aria-hidden="true" /></SortableAction>
         </li>
       })}</ul>
     </details>
   </>
 }
 
-function PinnedRow({ site, first, last, edit, move, unpin, remove, descriptionId, list, dragEvents }: { site: PinnedSite; first: boolean; last: boolean; edit: () => void; move: (delta: number) => void; unpin: () => void; remove: () => void; descriptionId: string; list: RefObject<HTMLUListElement | null>; dragEvents: ReturnType<typeof useListEdgeScroll> }) {
+function PinnedRow({ site, first, last, edit, move, unpin, remove, descriptionId, list, dragEvents }: { site: PinnedSite; first: boolean; last: boolean; edit: () => void; move: (delta: SortDirection) => void; unpin: () => void; remove: () => void; descriptionId: string; list: RefObject<HTMLUListElement | null>; dragEvents: ReturnType<typeof useListEdgeScroll> }) {
   const drag = useDragControls(), m = useQuickMessages(), transition = useStartMotion()
   return <Reorder.Item value={site} data-quick-pin={site.id} dragListener={false} dragControls={drag} dragConstraints={list}
     onMeasureDragConstraints={bounds => {
       const element = list.current!
       // Constrain to the full list content, not just its visible scroll window.
       return { ...bounds, top: bounds.top - element.scrollTop, bottom: bounds.bottom + element.scrollHeight - element.clientHeight - element.scrollTop }
-    }} dragElastic={0} dragMomentum={false} {...dragEvents} onDragStart={(event, info) => dragEvents.onDragStart(site.id, event, info)} layout="position" transition={transition} className={styles.pinRow}>
-    <button type="button" className={cx(styles.smallButton, styles.drag)} aria-label={`${m.drag}: ${site.name}`} onPointerDown={event => drag.start(event)}
-      onKeyDown={event => { if (event.key === 'ArrowUp' || event.key === 'ArrowDown') { event.preventDefault(); move(event.key === 'ArrowUp' ? -1 : 1) } }}><DotsSixVerticalIcon size={18} aria-hidden="true" /></button>
-    <span className={styles.rowName}>{site.name}<small>{new URL(site.url).host}</small></span>
-    <button type="button" className={styles.smallButton} disabled={first} aria-label={`${m.up}: ${site.name}`} onClick={() => move(-1)}><ArrowUpIcon size={15} aria-hidden="true" /></button>
-    <button type="button" className={styles.smallButton} disabled={last} aria-label={`${m.down}: ${site.name}`} onClick={() => move(1)}><ArrowDownIcon size={15} aria-hidden="true" /></button>
-    <button type="button" className={styles.smallButton} aria-label={`${m.edit}: ${site.name}`} onClick={edit}><PencilSimpleIcon size={15} aria-hidden="true" /></button>
-    <button type="button" className={styles.smallButton} aria-label={`${m.unpin}: ${site.name}`} aria-describedby={`${descriptionId}-unpin`} onClick={unpin}><PushPinSlashIcon size={15} aria-hidden="true" /></button>
-    <button type="button" className={styles.smallButton} aria-label={`${m.remove}: ${site.name}`} aria-describedby={`${descriptionId}-delete`} onClick={remove}><TrashIcon size={15} aria-hidden="true" /></button>
+    }} dragElastic={0} dragMomentum={false} {...dragEvents} onDragStart={(event, info) => dragEvents.onDragStart(site.id, event, info)} layout="position" transition={transition} className={cx(sortable.row, styles.pinRow)}>
+    <SortableHandle label={`${m.drag}: ${site.name}`} drag={drag} move={move} />
+    <span className={cx(sortable.name, styles.rowName)}>{site.name}<small>{new URL(site.url).host}</small></span>
+    <SortableMoves first={first} last={last} up={`${m.up}: ${site.name}`} down={`${m.down}: ${site.name}`} move={move} />
+    <SortableAction aria-label={`${m.edit}: ${site.name}`} onClick={edit}><PencilSimpleIcon size={15} aria-hidden="true" /></SortableAction>
+    <SortableAction aria-label={`${m.unpin}: ${site.name}`} aria-describedby={`${descriptionId}-unpin`} onClick={unpin}><PushPinSlashIcon size={15} aria-hidden="true" /></SortableAction>
+    <SortableAction aria-label={`${m.remove}: ${site.name}`} aria-describedby={`${descriptionId}-delete`} onClick={remove}><TrashIcon size={15} aria-hidden="true" /></SortableAction>
   </Reorder.Item>
 }
 
-function useListEdgeScroll(list: RefObject<HTMLUListElement | null>, move: (id: string, delta: number) => void) {
+function useListEdgeScroll(list: RefObject<HTMLUListElement | null>, move: (id: string, delta: SortDirection) => void) {
   const pointer = useRef<PanInfo['point'] | null>(null), frame = useRef<number | undefined>(undefined)
   const latestMove = useRef(move), velocity = useRef(0)
   useEffect(() => { latestMove.current = move }, [move])
@@ -187,7 +202,7 @@ function useListEdgeScroll(list: RefObject<HTMLUListElement | null>, move: (id: 
           // Reorder stops comparing neighbours when pointer velocity is zero.
           // Continue one slot at a time as scrolling brings rows under the held item.
           if (element.scrollTop !== before && Math.abs(velocity.current) < 1) {
-            const step = Math.sign(direction), neighbour = (step > 0 ? row.nextElementSibling : row.previousElementSibling) as HTMLElement | null
+            const step = direction > 0 ? 1 : -1, neighbour = (step > 0 ? row.nextElementSibling : row.previousElementSibling) as HTMLElement | null
             if (neighbour) {
               const centre = bounds.top + neighbour.offsetTop - (element.firstElementChild as HTMLElement).offsetTop - element.scrollTop + neighbour.offsetHeight / 2
               if (step * (point.y + grabOffset - centre) > 0) latestMove.current(id, step)

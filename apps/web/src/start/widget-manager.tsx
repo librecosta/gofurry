@@ -3,10 +3,7 @@ import { StartEmptyState } from './ui/feedback'
 import { StartPagination } from './ui/pagination'
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { Tabs } from '@base-ui/react/tabs'
-import { ArrowDownIcon } from '@phosphor-icons/react/dist/ssr/ArrowDown'
-import { ArrowUpIcon } from '@phosphor-icons/react/dist/ssr/ArrowUp'
 import { CheckIcon } from '@phosphor-icons/react/dist/ssr/Check'
-import { DotsSixVerticalIcon } from '@phosphor-icons/react/dist/ssr/DotsSixVertical'
 import { TrashIcon } from '@phosphor-icons/react/dist/ssr/Trash'
 import { motion, Reorder, useDragControls } from 'motion/react'
 import { useStartMotion } from './ui/motion'
@@ -16,7 +13,10 @@ import controls from './ui/controls.module.scss'
 import { useRailMessages } from './rail-messages'
 import { getWidget, widgetCatalog, widgetCategories, type WidgetId } from './widget-catalog'
 import { useWidgetRails } from './widget-rails-state'
-import { moveWidget, widgetLimit } from './widget-order'
+import { widgetLimit } from './widget-order'
+import { moveSortableItem, type SortDirection } from './ui/sort-order'
+import { SortableAction, SortableHandle, SortableMoves } from './ui/sortable-list'
+import sortableStyles from './ui/sortable-list.module.scss'
 import styles from './widget-manager.module.scss'
 
 const categories = ['all', ...new Set(widgetCatalog.map(widget => widget.category))] as const
@@ -151,10 +151,10 @@ function AddedWidgets() {
   const order = draft?.length === widgets.length && draft.every(id => widgets.includes(id)) ? draft : widgets
   return <>
     {widgets.length > 1 && <p className={styles.help} id={reorderHelp}>{m.reorderHelp}</p>}
-    <Reorder.Group ref={list} axis="y" values={order} onReorder={next => { draggingOrder.current = next; setDraft(next) }} className={styles.list}>
+    <Reorder.Group ref={list} axis="y" values={order} onReorder={next => { draggingOrder.current = next; setDraft(next) }} className={cx(sortableStyles.list, styles.list)}>
       {order.map((id, index) => <AddedWidget key={id} id={id} sortable={widgets.length > 1} help={reorderHelp} list={list}
         first={index === 0} last={index === order.length - 1}
-        move={offset => reorder(moveWidget(widgets, id, offset))}
+        move={offset => reorder(moveSortableItem(widgets, id, offset))}
         commit={() => {
           if (draggingOrder.current) reorder(draggingOrder.current)
           draggingOrder.current = null
@@ -166,7 +166,7 @@ function AddedWidgets() {
 
 function AddedWidget({ id, sortable, first, last, list, help, move, commit }: {
   id: WidgetId; sortable: boolean; first: boolean; last: boolean; list: RefObject<HTMLUListElement | null>
-  help: string; move: (offset: -1 | 1) => void; commit: () => void
+  help: string; move: (offset: SortDirection) => void; commit: () => void
 }) {
   const { locale } = useStartPreferences()
   const m = useRailMessages()
@@ -175,22 +175,13 @@ function AddedWidget({ id, sortable, first, last, list, help, move, commit }: {
   const drag = useDragControls()
   const timing = useStartMotion(0.36)
   return <Reorder.Item value={id} dragListener={false} dragControls={drag} dragConstraints={list} dragElastic={0} dragMomentum={false}
-    layout="position" transition={timing} whileDrag={{ opacity: 0.8 }} onDragEnd={commit} className={styles.addedRow}>
-    {sortable && <button type="button" className={cx(styles.rowAction, styles.grip)} aria-label={`${m.reorder} ${name[locale]}`} aria-describedby={help}
-      onPointerDown={event => { if (event.button === 0) drag.start(event) }}
-      onKeyDown={event => {
-        if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
-        event.preventDefault()
-        move(event.key === 'ArrowUp' ? -1 : 1)
-      }}><DotsSixVerticalIcon size={18} aria-hidden="true" /></button>}
+    layout="position" transition={timing} whileDrag={{ opacity: 0.8 }} onDragEnd={commit} className={sortableStyles.row}>
+    {sortable && <SortableHandle label={`${m.reorder} ${name[locale]}`} description={help} drag={drag} move={move} />}
     <Icon size={19} aria-hidden="true" />
-    <span className={styles.rowName}>{name[locale]}</span>
-    {sortable && <>
-      <button type="button" className={styles.rowAction} disabled={first} aria-label={`${m.up} ${name[locale]}`} onClick={() => move(-1)}><ArrowUpIcon size={15} aria-hidden="true" /></button>
-      <button type="button" className={styles.rowAction} disabled={last} aria-label={`${m.down} ${name[locale]}`} onClick={() => move(1)}><ArrowDownIcon size={15} aria-hidden="true" /></button>
-    </>}
-    <button type="button" className={styles.rowAction} aria-label={`${m.remove} ${name[locale]}`} onClick={() => toggleWidget(id)}>
+    <span className={sortableStyles.name}>{name[locale]}</span>
+    {sortable && <SortableMoves first={first} last={last} up={`${m.up} ${name[locale]}`} down={`${m.down} ${name[locale]}`} move={move} />}
+    <SortableAction aria-label={`${m.remove} ${name[locale]}`} onClick={() => toggleWidget(id)}>
       <TrashIcon size={16} aria-hidden="true" />
-    </button>
+    </SortableAction>
   </Reorder.Item>
 }

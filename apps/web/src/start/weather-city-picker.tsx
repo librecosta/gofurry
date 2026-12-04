@@ -1,4 +1,4 @@
-import { AcrylicInput } from './ui/controls'
+import { StartCombobox } from './ui/combobox'
 import { useEffect, useId, useRef, useState } from 'react'
 import { CrosshairIcon } from '@phosphor-icons/react/dist/ssr/Crosshair'
 import { ArrowLeftIcon } from '@phosphor-icons/react/dist/ssr/ArrowLeft'
@@ -17,12 +17,12 @@ export function WeatherCityPicker({ selected, active: enabled, locationSource, o
   const { locale, region } = useStartPreferences()
   const m = useStartMessages().weather
   const [query, setQuery] = useState(''), [composing, setComposing] = useState(false)
-  const [results, setResults] = useState<City[]>([]), [active, setActive] = useState(-1)
-  const [status, setStatus] = useState('')
+  const [results, setResults] = useState<City[]>([])
+  const [status, setStatus] = useState<'cityLoading' | 'cityUnavailable' | 'noCities'>()
   const [locating, setLocating] = useState(false), [locationStatus, setLocationStatus] = useState('')
   const present = useIsPresent()
   const device = useRef<{ version: number; controller?: AbortController; timer?: ReturnType<typeof setTimeout> }>({ version: 0 })
-  const input = useRef<HTMLInputElement>(null), sequence = useRef(0), listId = useId()
+  const input = useRef<HTMLInputElement>(null), sequence = useRef(0)
   const hintId = useId()
   function cancelLocation() {
     ++device.current.version
@@ -79,8 +79,9 @@ export function WeatherCityPicker({ selected, active: enabled, locationSource, o
   useEffect(() => {
     const version = ++sequence.current, controller = new AbortController()
     const q = query.trim()
-    setResults([]); setActive(-1); setStatus('')
-    if (!q || composing) return () => controller.abort()
+    setResults([]); setStatus(undefined)
+    if (!q || composing || !enabled || !present) return () => controller.abort()
+    setStatus('cityLoading')
     const timer = setTimeout(() => {
       void (async () => {
         try {
@@ -88,14 +89,16 @@ export function WeatherCityPicker({ selected, active: enabled, locationSource, o
           if (!response.ok || response.headers.get('x-gofurry-region') !== region || response.headers.get('x-gofurry-content-mode') !== 'SFW') throw new Error('Unavailable')
           const value = await response.json() as { state?: string; cities?: City[] }
           if (!Array.isArray(value.cities) || value.cities.length > 10 || !value.cities.every(isCity)) throw new Error('Invalid cities')
-          if (version === sequence.current) { setResults(value.cities); setActive(value.cities.length ? 0 : -1); setStatus(value.state === 'unavailable' ? m.cityUnavailable : value.cities.length ? '' : m.noCities) }
-        } catch { if (version === sequence.current && !controller.signal.aborted) setStatus(m.cityUnavailable) }
+          if (version === sequence.current) {
+            setResults(value.cities)
+            setStatus(value.state === 'unavailable' ? 'cityUnavailable' : value.cities.length ? undefined : 'noCities')
+          }
+        } catch { if (version === sequence.current && !controller.signal.aborted) setStatus('cityUnavailable') }
       })()
     }, 300)
     return () => { ++sequence.current; clearTimeout(timer); controller.abort() }
-  }, [query, composing, region, m.cityUnavailable, m.noCities])
-  useEffect(() => { document.getElementById(`${listId}-${active}`)?.scrollIntoView({ block: 'nearest' }) }, [active, listId])
-  return <div data-weather-city-picker onKeyDown={event => {
+  }, [query, composing, region, enabled, present])
+  return <div data-weather-city-picker onKeyDownCapture={event => {
     if (event.key === 'Escape' && !event.nativeEvent.isComposing) { event.preventDefault(); event.stopPropagation(); back() }
   }}>
     <div className={styles.cityToolbar}>
@@ -103,23 +106,14 @@ export function WeatherCityPicker({ selected, active: enabled, locationSource, o
       <button className={styles.cityAction} type="button" aria-describedby={hintId} aria-busy={locating} disabled={locating} onClick={locate}><CrosshairIcon size={14} aria-hidden="true" />{m.locate}</button>
     </div>
     <p className={styles.note} id={hintId}>{m.locationHint}</p>
-    <AcrylicInput ref={input} className={styles.cityInput} value={query} maxLength={80} placeholder={m.citySearch} aria-label={m.citySearch}
-      role="combobox" aria-autocomplete="list" aria-expanded={results.length > 0} aria-controls={listId} aria-activedescendant={active >= 0 ? `${listId}-${active}` : undefined}
-      onChange={event => { cancelLocation(); setLocating(false); setLocationStatus(''); setQuery(event.target.value) }} onCompositionStart={() => setComposing(true)} onCompositionEnd={() => setComposing(false)}
-      onKeyDown={event => {
-        if (composing || event.nativeEvent.isComposing) return
-        if (results.length && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
-          event.preventDefault(); setActive(index => (index + (event.key === 'ArrowDown' ? 1 : -1) + results.length) % results.length)
-        } else if (event.key === 'Enter' && active >= 0) { event.preventDefault(); select(results[active].city_id) }
-      }} />
-    <div id={listId} role="listbox" aria-label={m.cityResults} className={styles.cityList}>
-      {results.map((city, index) => <button key={city.city_id} id={`${listId}-${index}`} type="button" role="option" tabIndex={-1}
-        aria-selected={active === index} data-selected={selected === city.city_id} data-active={active === index} className={styles.cityOption}
-        onMouseEnter={() => setActive(index)} onMouseDown={event => event.preventDefault()} onClick={() => select(city.city_id)}>
-        <span>{city.names[locale] || city.name}</span><small>{city.admin} · {city.country_code}</small>
-      </button>)}
+    <div className={styles.citySearch}>
+      <StartCombobox label={m.citySearch} listLabel={m.cityResults} query={query} selected={selected}
+        onQueryChange={value => { cancelLocation(); setLocating(false); setLocationStatus(''); setQuery(value) }}
+        options={results.map(city => ({ value: city.city_id, label: city.names[locale] || city.name, description: `${city.admin} · ${city.country_code}` }))}
+        onSelect={option => select(option.value)} loading={locating || status === 'cityLoading'}
+        status={locating ? m.locating : locationStatus || (status && m[status])}
+        inputProps={{ ref: input, maxLength: 80, onCompositionStart: () => setComposing(true), onCompositionEnd: () => setComposing(false) }} />
     </div>
-    <p className={styles.note} role="status">{locating ? m.locating : locationStatus || status}</p>
     <button className={styles.cityAction} type="button" onClick={() => select(null)}><GlobeIcon size={16} aria-hidden="true" />{m.network}</button>
     <p className={styles.note}>{m.citySource} <a className={styles.sourceLink} href="https://www.geonames.org" target="_blank" rel="noopener noreferrer">GeoNames</a>{locationSource === 'ip' && <> · {m.locationSource} <a className={styles.sourceLink} href="https://db-ip.com" target="_blank" rel="noopener noreferrer">DB-IP</a></>}</p>
   </div>

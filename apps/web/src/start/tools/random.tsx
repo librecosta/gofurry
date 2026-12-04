@@ -7,7 +7,7 @@ import { Tabs } from '@base-ui/react/tabs'
 import { ArrowsClockwiseIcon } from '@phosphor-icons/react/dist/ssr/ArrowsClockwise'
 import { useStartPreferences } from '../preferences'
 import { cx } from '../../styles/classes'
-import { CopyResult } from './copy-result'
+import { CopyButton } from '../ui/copy-button'
 import {
   maxCandidateLength, maxDecimalPlaces, maxDice, maxDiceFaces, maxPasswordLength,
   parseCandidates, parseInteger, passwordGroups, randomDecimalRange, randomInteger, randomPassword,
@@ -134,7 +134,7 @@ export default function RandomTools() {
         {result && 'error' in result ? result.error : value || <span aria-hidden="true">—</span>}
       </output>
       <div className={styles.resultActions}>
-        <CopyResult key={generation} value={value} />
+        <CopyButton key={generation} value={value} />
         <StartButton type="submit" className={value ? styles.copy : styles.button} aria-label={value ? m.rerun : m.run}>
           {value ? <ArrowsClockwiseIcon size={17} aria-hidden="true" /> : m.run}
         </StartButton>

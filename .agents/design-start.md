@@ -16,6 +16,13 @@ Start is a wallpaper-first browser workspace. Keep search dominant, tools compac
 - `apps/web/src/start/preferences.tsx` owns Start appearance, material and product preferences. Locale routing and the browser color-scheme mechanism provide shared infrastructure.
 - Start styles and UI are independent of the main site. Keep web routing and document wiring outside reusable visual components where possible so the future extension can supply its own host and persistence.
 
+## Interaction primitives
+
+- `ui/overlays.tsx` uses one menu surface and item style for anchored menus and context menus. Attach a context menu to an item with contextual actions and keep those actions available through ordinary controls. Right-click outside item triggers keeps native browser behavior. On keyboard focus, Shift+F10 and the Menu key open the same actions. Use `KeyboardShortcut` to display an existing key binding.
+- Use `StartTooltip` for short descriptions of icon controls. Leave the trigger's accessible name on the control. Use `useStartToast` for temporary confirmations or operation failures outside an inline status area. For clipboard actions, `CopyButton` keeps success and failure adjacent to the action and announces them without moving focus.
+- Use `StartCombobox` when entering text filters a known choice list. Consumers supply filtered options and async status. Weather owns city queries and selection, including composition and cancellation. The Start search box owns provider suggestions and its search-specific navigation.
+- Reuse the sortable list styles, handle, move buttons and `moveSortableItem` with Motion Reorder. The consumer owns drag constraints, scroll handling and persistence timing.
+
 ## Gallery
 
 Open `/lab/ui/start/` on the Vite development server. The shared theme picker shows twelve palettes in six columns at normal widths and reflows in narrower spaces. Inspect both appearance modes, the four materials, keyboard states and nested overlays. The Gallery uses its own page, card and stage surfaces, with a local color-rich backdrop behind the material and workspace examples.

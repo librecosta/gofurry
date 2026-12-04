@@ -1,0 +1,17 @@
+@mixin surface($compact: false) {
+  background-color: var(--start-popup-surface, var(--overlay-surface));
+  color: var(--overlay-text);
+  backdrop-filter: var(--start-backdrop-filter, blur(14px) saturate(1.05));
+  box-shadow: var(--start-popup-shadow, none);
+
+  @if $compact {
+    background-color: var(--start-popup-surface, color-mix(in srgb, var(--page-background) 76%, var(--overlay-surface)));
+    box-shadow: var(--start-popup-shadow, 0 6px 22px rgb(12 17 24 / 14%));
+
+    :global(html[data-product='start'][data-start-material='transparent']) & {
+      background-color: color-mix(in srgb, var(--page-background) 85%, transparent);
+      color: var(--transparent-glass-foreground);
+      backdrop-filter: none;
+    }
+  }
+}

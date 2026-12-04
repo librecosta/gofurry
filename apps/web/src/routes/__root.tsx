@@ -7,6 +7,8 @@ import { readStartPreferences, StartPreferencesProvider, useStartPreferences } f
 import type { StartColorTheme } from '../start/color-theme'
 import type { StartMaterial } from '../start/start-materials'
 import { QuickAccessProvider } from '../start/quick-access-data'
+import { StartToastProvider } from '../start/ui/toast'
+import { Tooltip } from '@base-ui/react/tooltip'
 import { isCatalogPath, isStartGalleryPath, isStartPath, type Locale, type Region } from '../locale-path'
 import type { Theme, ThemePreference } from '../appearance'
 import cssUrl from '../styles/global.scss?url'
@@ -55,7 +57,9 @@ function Root() {
 function StartDocument({ preview }: { preview: boolean }) {
   const { theme, themePreference, colorTheme, startMaterial, locale, region } = useStartPreferences()
   return <Document product="start" theme={theme} themePreference={themePreference} colorTheme={colorTheme} startMaterial={startMaterial} locale={locale} region={region}>
-    {preview ? <Outlet /> : <QuickAccessProvider><Outlet /></QuickAccessProvider>}
+    <Tooltip.Provider delay={450} closeDelay={100}>
+      <StartToastProvider>{preview ? <Outlet /> : <QuickAccessProvider><Outlet /></QuickAccessProvider>}</StartToastProvider>
+    </Tooltip.Provider>
   </Document>
 }
 

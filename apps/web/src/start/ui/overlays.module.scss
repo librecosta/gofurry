@@ -1,15 +1,18 @@
+@use '../styles/popup-surface';
+
+.positioner { z-index: 20; }
+
 .menu {
+  @include popup-surface.surface;
   &[data-closed] { pointer-events: none; }
   min-width: 136px;
   padding: 4px;
   border-width: 0;
   border-radius: var(--radius-small);
-  background-color: var(--start-popup-surface, var(--overlay-surface));
-  color: var(--overlay-text);
-  backdrop-filter: var(--start-backdrop-filter, blur(14px) saturate(1.05));
-  box-shadow: var(--start-popup-shadow, none);
   outline-style: none;
 }
+
+.context { @include popup-surface.surface($compact: true); }
 
 .menuItem {
   display: flex;
@@ -34,12 +37,25 @@
   transition-property: background-color, color;
   transition-duration: var(--overlay-motion);
   transition-timing-function: var(--overlay-easing);
-  &:hover:not(:focus-visible) { background-color: var(--overlay-surface-hover); }
+  &:is(:hover, [data-highlighted]):not([data-disabled]):not(:focus-visible) { background-color: var(--overlay-surface-hover); }
   &:active:not([data-disabled]):not(:focus-visible) { background-color: var(--overlay-selected-surface); }
   &:focus-visible { background-color: var(--overlay-selected-surface); }
-  &:hover:not(:focus-visible) { color: var(--overlay-hover-text); }
-  &:is([data-disabled]) { opacity: 0.7; }
+  &:hover:not([data-disabled]):not(:focus-visible) { color: var(--overlay-hover-text); }
+  &[data-disabled] { opacity: 0.55; }
+  &[data-tone='danger'] { color: var(--field-error); }
   &:focus-visible { outline-style: solid; }
+}
+
+.separator { height: 1px; margin: 4px 6px; background: color-mix(in srgb, var(--overlay-text) 22%, transparent); }
+
+.tooltip {
+  @include popup-surface.surface($compact: true);
+  max-width: min(220px, calc(100vw - 16px));
+  padding: 5px 8px;
+  border-radius: var(--radius-small);
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 
 .backdrop {

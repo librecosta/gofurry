@@ -15,7 +15,7 @@ import settings from './ui/overlays.module.scss'
 import { RailContent } from './rail-content'
 import { useRailMessages } from './rail-messages'
 import { useStartSurface } from './ui/start-material'
-import { StartPopoverPopup } from './ui/overlays'
+import { StartPopoverPopup, StartTooltip } from './ui/overlays'
 import styles from './side-rails.module.scss'
 import { getWidget } from './widget-catalog'
 import { useWidgetRails } from './widget-rails-state'
@@ -66,7 +66,7 @@ export function SideRails() {
         </div>
       })}
       <Dialog.Root open={active === 'manager'} onOpenChange={value => change('manager', value)}>
-        <Dialog.Trigger {...managerGlass.props} data-widget-manager-trigger className={cx(controls.glass, styles.trigger, managerGlass.className)} aria-label={m.manage}><PlusIcon size={21} aria-hidden="true" /></Dialog.Trigger>
+        <StartTooltip side="left" trigger={<Dialog.Trigger {...managerGlass.props} data-widget-manager-trigger className={cx(controls.glass, styles.trigger, managerGlass.className)} aria-label={m.manage}><PlusIcon size={21} aria-hidden="true" /></Dialog.Trigger>}>{m.manage}</StartTooltip>
         {managerGlass.binding}
         <AnimatePresence>{active === 'manager' && <Dialog.Portal keepMounted>
           <Dialog.Backdrop className={settings.backdrop} render={<motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={transition} />} />
@@ -91,7 +91,7 @@ export function RailPanel({ id, label, icon, side, active, change, children }: {
   const popup = useRef<HTMLDivElement>(null)
   const glass = useStartSurface(side === 'right' ? 'tool' : 'widget')
   return <Popover.Root open={active === id} onOpenChange={value => change(id, value)}>
-    <Popover.Trigger {...glass.props} data-rail-trigger={id} className={cx(controls.glass, styles.trigger, glass.className)} aria-label={label}>{icon}</Popover.Trigger>
+    <StartTooltip side={side} trigger={<Popover.Trigger {...glass.props} data-rail-trigger={id} className={cx(controls.glass, styles.trigger, glass.className)} aria-label={label}>{icon}</Popover.Trigger>}>{label}</StartTooltip>
     {glass.binding}
     {(!active || active === id) && <AnimatePresence>{active === id && <Popover.Portal keepMounted>
       <Popover.Positioner side={side} align="start" sideOffset={8} collisionPadding={12} positionMethod="fixed" className={styles.positioner}>

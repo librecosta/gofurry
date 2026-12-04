@@ -2,7 +2,8 @@ import { expect, test } from '@playwright/test'
 import { calculate, displayNumber } from '../src/start/tools/calculate'
 import { parseCandidates, parseInteger, randomDecimalRange, randomInteger } from '../src/start/tools/random-values'
 import { convertUnit, parseQuantity } from '../src/start/tools/unit-values'
-import { moveWidget, readWidgetOrder, sameWidgetSet, toggleWidgetInOrder } from '../src/start/widget-order'
+import { readWidgetOrder, sameWidgetSet, toggleWidgetInOrder } from '../src/start/widget-order'
+import { moveSortableItem } from '../src/start/ui/sort-order'
 import { sampleMotion } from './motion'
 
 const region = process.env.WEB_REGION === 'INTL' ? 'INTL' : 'CN'
@@ -23,8 +24,8 @@ test('widget order rejects unregistered and duplicate IDs, enforces capacity and
   expect(toggleWidgetInOrder(order, 'h', registered)).toBe(order)
   expect(toggleWidgetInOrder(toggleWidgetInOrder(order, 'a', registered), 'h', registered)).toEqual(['b', 'c', 'd', 'e', 'f', 'g', 'h'])
   expect(toggleWidgetInOrder([], 'unknown', registered)).toEqual([])
-  expect(moveWidget(order, 'b', -1)).toBe(order)
-  const moved = moveWidget(order, 'b', 1)
+  expect(moveSortableItem(order, 'b', -1)).toBe(order)
+  const moved = moveSortableItem(order, 'b', 1)
   expect(moved.slice(0, 3)).toEqual(['a', 'b', 'c'])
   expect(sameWidgetSet(order, moved)).toBe(true)
   expect(sameWidgetSet(order, ['b', 'b', 'c', 'd', 'e', 'f', 'g'])).toBe(false)

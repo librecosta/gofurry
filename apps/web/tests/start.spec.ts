@@ -616,7 +616,7 @@ test('start: settings feedback follows deployment in both languages and copies t
     navigator.clipboard.writeText = async () => { throw new Error('Permission denied') }
   })
   await qq.click()
-  await expect(panel.getByRole('status')).toHaveText('Copy failed')
+  await expect(panel.getByRole('status')).toHaveText('Could not copy')
   const telegram = panel.getByRole('link', { name: /Telegram Channel/ })
   if (region === 'INTL') {
     await expect(telegram).toHaveAttribute('href', 'https://t.me/GoFurryOfficial')

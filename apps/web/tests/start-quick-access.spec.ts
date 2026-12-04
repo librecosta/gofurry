@@ -193,7 +193,30 @@ test('quick access: responsive 12/10/8/4 slots preserve data, deduplicate, theme
   await page.emulateMedia({ reducedMotion: 'reduce' }); await page.reload(); await manage(page); await close(page)
 })
 
-test('quick access: touch management retains pin/edit/delete without per-site menus', async ({ browser }) => {
+test('quick access: context actions support keyboard and pointer while leaving search right-click native', async ({ page }) => {
+  await seed(page)
+  await load(page)
+  const tile = tiles(page).getByRole('link', { name: 'GitHub' })
+  const menu = page.getByRole('menu', { name: 'GitHub' })
+
+  await tile.press('Shift+F10')
+  await expect(menu.getByRole('menuitem', { name: 'Unpin' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
+  await expect(tile).toBeFocused()
+
+  const native = await page.getByRole('search').evaluate(node =>
+    node.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })))
+  expect(native).toBe(true)
+
+  await tile.click({ button: 'right' })
+  await menu.getByRole('menuitem', { name: 'Delete' }).click()
+  await expect(page.getByText('Site removed', { exact: true })).toBeVisible()
+  await expect(tile).toHaveCount(0)
+  await expect.poll(async () => (await stored(page)).pinned).toEqual([])
+})
+
+test('quick access: touch management retains visible pin/edit/delete actions', async ({ browser }) => {
   const context = await browser.newContext({ baseURL: origin, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
   const page = await context.newPage()
   await seed(page, [], [{ url: 'https://github.com/', name: 'GitHub', count: 1, lastVisited: Date.now() }]); await load(page)

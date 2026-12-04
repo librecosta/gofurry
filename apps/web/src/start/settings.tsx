@@ -15,12 +15,11 @@ import { SunIcon } from '@phosphor-icons/react/dist/ssr/Sun'
 import { MoonIcon } from '@phosphor-icons/react/dist/ssr/Moon'
 import { XIcon } from '@phosphor-icons/react/dist/ssr/X'
 import { ChatsCircleIcon } from '@phosphor-icons/react/dist/ssr/ChatsCircle'
-import { CopyIcon } from '@phosphor-icons/react/dist/ssr/Copy'
 import { EnvelopeSimpleIcon } from '@phosphor-icons/react/dist/ssr/EnvelopeSimple'
 import { PaperPlaneTiltIcon } from '@phosphor-icons/react/dist/ssr/PaperPlaneTilt'
 import styles from './settings.module.scss'
 import { useStartPreferences, type ContentPreference, type Locale, type ThemePreference } from './preferences'
-import chrome from './chrome.module.scss'
+import { CopyButton } from './ui/copy-button'
 import overlay from './ui/overlays.module.scss'
 import controls from './ui/controls.module.scss'
 import { useStartMessages } from './messages'
@@ -137,26 +136,15 @@ const telegram = 't.me/GoFurryOfficial'
 function SettingsFeedback() {
   const { region } = useStartPreferences()
   const { feedback: m } = useStartMessages()
-  const [copyStatus, setCopyStatus] = useState<'copied' | 'failed'>()
-  const status = copyStatus ? m[copyStatus] : ''
   const contact = cx(controls.glass, styles.contact)
-
-  async function copyGroup() {
-    try {
-      await navigator.clipboard.writeText(qqGroup)
-      setCopyStatus('copied')
-    } catch {
-      setCopyStatus('failed')
-    }
-  }
-
   return <div className={styles.feedback}>
-    <button type="button" className={contact} aria-label={`${m.copyGroup} ${qqGroup}`} onClick={() => void copyGroup()}>
-      <ChatsCircleIcon size={18} aria-hidden="true" />
-      <span className={styles.contactDetails}>{m.qq}<span>{qqGroup}</span></span>
-      <span className={styles.contactAction} aria-hidden="true">{status || <CopyIcon size={16} />}</span>
-    </button>
-    <span role="status" className={chrome.srOnly}>{status}</span>
+    <CopyButton className={styles.contact} value={qqGroup} label={`${m.copyGroup} ${qqGroup}`}>
+      {(icon, status) => <>
+        <ChatsCircleIcon size={18} aria-hidden="true" />
+        <span className={styles.contactDetails}>{m.qq}<span>{qqGroup}</span></span>
+        <span className={styles.contactAction} aria-hidden="true">{status || icon}</span>
+      </>}
+    </CopyButton>
     {region === 'INTL' && <a className={contact} href={`https://${telegram}`} target="_blank" rel="noopener noreferrer" data-quick-ignore>
       <PaperPlaneTiltIcon size={18} aria-hidden="true" />
       <span className={styles.contactDetails}>{m.telegram}<span>{telegram}</span></span>

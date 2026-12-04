@@ -5,7 +5,7 @@ import { useStartPreferences } from '../preferences'
 import { cx } from '../../styles/classes'
 import controls from '../ui/controls.module.scss'
 import { calculate, displayNumber, expressionLimit } from './calculate'
-import { CopyResult } from './copy-result'
+import { CopyButton } from '../ui/copy-button'
 import styles from './tools.module.scss'
 
 const keys = ['clear', '(', ')', 'delete', '7', '8', '9', '÷', '4', '5', '6', '×', '1', '2', '3', '−', '0', '.', '=', '+']
@@ -38,7 +38,7 @@ export default function Calculator() {
     </label>
     <div className={cx(styles.result, styles.calculatorResult)}>
       <output aria-label={m.result}>{result && 'error' in result ? m[result.error] : value || <span aria-hidden="true">—</span>}</output>
-      <CopyResult key={value} value={value} />
+      <CopyButton key={value} value={value} />
     </div>
     <div className={styles.keypad}>
       {keys.map(key => <button key={key} type={key === '=' ? 'submit' : 'button'} className={cx(controls.glass, styles.button)}

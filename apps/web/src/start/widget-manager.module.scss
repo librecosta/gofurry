@@ -91,31 +91,4 @@
 
 .empty { grid-column: 1 / -1; margin: 0; padding: 12px 0; font-size: 13px; }
 .help { margin: 0; font-size: 12px; }
-.list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
-.addedRow {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  min-height: 38px;
-}
-.rowName { flex: 1; min-width: 0; padding-inline: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
-.rowAction {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 30px;
-  height: 32px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-small);
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-  transition: background-color var(--overlay-motion) var(--overlay-easing);
-  &:hover:not(:disabled) { background: var(--overlay-surface-hover); }
-  &:active:not(:disabled) { background: var(--overlay-selected-surface); }
-  &:focus-visible { outline: 2px solid var(--overlay-focus); outline-offset: -2px; }
-  &:disabled { opacity: 0.4; cursor: default; }
-}
-.grip { cursor: grab; touch-action: none; &:active { cursor: grabbing; } }
+.list { display: grid; gap: 2px; }
