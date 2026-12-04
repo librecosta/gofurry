@@ -51,7 +51,9 @@ Use the [main-site action primitives](../apps/web/src/main/ui/actions.tsx). Butt
 
 Use [TextField, SearchField and Textarea](../apps/web/src/main/ui/fields.tsx) for native text editing. Use [SelectField and ComboboxField](../apps/web/src/main/ui/picker-fields.tsx) for choices. Field sizes share the Compact, Default and Large control tokens. Keep the label visible and associate descriptions and errors with the control. SearchField keeps its query in the caller and publishes composed text after the IME commits it. ComboboxField uses Base UI filtering by default and accepts a caller-managed query and results for asynchronous search.
 
-The [field surface recipe](../apps/web/src/styles/_field-surface.scss) uses a neutral fill on the canvas. Set `data-field-surface="soft"` on a soft panel or `data-field-surface="floating"` on a floating panel to adapt its field colors. Editing uses a stronger fill and the caret. Keyboard focus uses a neutral inset indicator and a system outline in forced-colors mode. Validation uses the danger surface and linked error text. The [main-site native input rules](../apps/web/src/styles/_native-inputs.scss) own text selection, placeholder, caret, autofill and textarea resize styling.
+The [field surface recipe](../apps/web/src/styles/_field-surface.scss) uses a neutral fill on the canvas. Set `data-field-surface="soft"` on a soft panel or `data-field-surface="floating"` on a floating panel to adapt its field colors. Validation uses the danger surface and linked error text. The [main-site native input rules](../apps/web/src/styles/_native-inputs.scss) own text selection, placeholder, caret, autofill and textarea resize styling.
+
+Input focus is expressed through distinct surface fills and the caret, without decorative outlines, inset edges, underlines or glow effects. Preserve system focus indicators in forced-colors mode.
 
 ### Gallery
 

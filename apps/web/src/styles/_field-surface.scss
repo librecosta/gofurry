@@ -1,13 +1,11 @@
 @mixin control {
   --input-fill: var(--input-rest, var(--surface));
-  --input-focus: 0 0 transparent;
   min-block-size: var(--input-height, var(--control-default));
   min-inline-size: 0;
   color: var(--text);
   background-color: var(--input-fill);
   border: 0;
   border-radius: var(--radius-medium);
-  box-shadow: var(--input-focus);
   font: var(--type-ui-weight) var(--type-ui-size)/var(--type-ui-line) var(--font-sans);
   transition: background-color var(--motion-fast);
 
@@ -16,17 +14,16 @@
     --input-fill: var(--input-edit, var(--selected));
     transition-duration: 0ms;
   }
-  &:where(:focus-visible, :has(> input:focus-visible)) {
-    --input-focus: inset 0 -2px var(--text-muted);
-    outline: none;
-  }
+  &:where(:focus-visible) { outline: none; }
   &:where([aria-invalid='true'], [data-invalid]) {
     --input-fill: var(--danger-surface);
     color: var(--danger-text);
 
+    &:where(:hover) {
+      --input-fill: color-mix(in srgb, var(--danger-surface) 96%, var(--danger-text));
+    }
     &:where(:focus, :has(> input:focus), [data-popup-open]) {
-      --input-fill: color-mix(in srgb, var(--danger-surface) 93%, var(--danger-text));
-      --input-focus: inset 0 -2px var(--danger-text);
+      --input-fill: color-mix(in srgb, var(--danger-surface) 86%, var(--danger-text));
     }
   }
   &:where(:disabled, [data-disabled]) {

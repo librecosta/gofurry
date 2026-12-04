@@ -5,7 +5,7 @@ html[data-product='main'] {
     caret-color: currentColor;
     &::placeholder { color: var(--text-muted); opacity: 1; }
     &:is(:autofill, :-webkit-autofill) {
-      box-shadow: var(--input-focus, 0 0 transparent), inset 0 0 0 1000px var(--input-fill, var(--field));
+      box-shadow: inset 0 0 0 1000px var(--input-fill, var(--field));
       -webkit-text-fill-color: currentColor;
     }
   }
@@ -15,13 +15,13 @@ html[data-product='main'] {
   [data-field-surface='soft'] {
     --input-rest: var(--field);
     --input-hover: color-mix(in srgb, var(--field), var(--selected));
-    --input-edit: var(--selected);
+    --input-edit: color-mix(in srgb, var(--selected) 91%, var(--text));
   }
 
   [data-field-surface='floating'] {
     --input-rest: color-mix(in srgb, var(--field), var(--selected));
     --input-hover: var(--selected);
-    --input-edit: color-mix(in srgb, var(--selected) 93%, var(--text));
+    --input-edit: color-mix(in srgb, var(--selected) 86%, var(--text));
   }
 
   @media (forced-colors: active) {

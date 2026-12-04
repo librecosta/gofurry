@@ -66,8 +66,15 @@
   cursor: pointer;
   &:hover { background: color-mix(in srgb, var(--input-fill) 92%, var(--text)); }
   &:active { background: color-mix(in srgb, var(--input-fill) 84%, var(--text)); }
-  &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+  &:focus-visible {
+    background: color-mix(in srgb, var(--input-fill) 79%, var(--text));
+    outline: none;
+  }
   &:disabled { opacity: 0.5; cursor: default; }
+
+  @media (forced-colors: active) {
+    &:focus-visible { outline: 2px solid Highlight; outline-offset: -2px; }
+  }
 }
 .comboClear {
   composes: fieldAction;
