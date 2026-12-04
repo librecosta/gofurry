@@ -164,7 +164,26 @@ test('library: restore requests read permission on the saved handle and replays 
       } },
     })
     Object.defineProperty(window, 'showDirectoryPicker', { value() { throw Error('Restore must reuse the stored directory') } })
+    const decode = HTMLImageElement.prototype.decode
+    HTMLImageElement.prototype.decode = function () {
+      if (this.hasAttribute('data-start-preview') && this.src.startsWith('blob:') && sessionStorage.getItem('fixture-image-failure')) {
+        sessionStorage.removeItem('fixture-image-failure')
+        return Promise.reject(new DOMException('Image presentation interrupted', 'EncodingError'))
+      }
+      return decode.call(this)
+    }
   })
+  const expectDecodedBackground = async () => {
+    const background = page.locator('[data-start-background]')
+    const image = background.locator('[data-start-preview][src^="blob:"]')
+    await expect(background).toHaveAttribute('data-stage', 'image')
+    await expect(image).toHaveCSS('opacity', '1')
+    expect(await image.evaluate(async element => {
+      const bitmap = element as HTMLImageElement
+      await bitmap.decode()
+      return bitmap.naturalWidth > 0 && bitmap.naturalHeight > 0 && (await fetch(bitmap.currentSrc)).ok
+    })).toBe(true)
+  }
   await page.goto(path)
   await page.evaluate(async ({ data, region }) => {
     const root = await navigator.storage.getDirectory()
@@ -172,6 +191,9 @@ test('library: restore requests read permission on the saved handle and replays 
     const output = await (await directory.getFileHandle('restored.avif', { create: true })).createWritable()
     await output.write(Uint8Array.from(atob(data), value => value.charCodeAt(0)))
     await output.close()
+    const invalid = await (await directory.getFileHandle('invalid.avif', { create: true })).createWritable()
+    await invalid.write('Not an AVIF image')
+    await invalid.close()
     const database = await new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open('gf-wallpaper-folders', 1)
       request.onupgradeneeded = () => request.result.createObjectStore('handles')
@@ -185,22 +207,33 @@ test('library: restore requests read permission on the saved handle and replays 
       transaction.onerror = () => reject(transaction.error)
     })
     database.close()
-    localStorage.setItem('gf-wallpaper:' + region, JSON.stringify({ version: 1, source: 'local', mode: 'fixed', fixedPath: 'old.avif' }))
+    localStorage.setItem('gf-wallpaper:' + region, JSON.stringify({ version: 1, source: 'local', mode: 'fixed', fixedPath: 'restored.avif' }))
   }, { data: file.toString('base64'), region })
-  await page.reload()
+  await page.reload({ waitUntil: 'networkidle' })
   await open(page)
   await page.getByRole('tab', { name: 'Local', exact: true }).click()
   const restore = page.getByRole('button', { name: 'Restore access', exact: true })
   await expect(restore).toBeVisible()
   await expect(page.getByRole('button', { name: 'Change folder', exact: true })).toBeVisible()
-  await page.evaluate(region => localStorage.setItem('gf-wallpaper:' + region, JSON.stringify(
-    { version: 1, source: 'local', mode: 'fixed', fixedPath: 'restored.avif' })), region)
   await restore.click()
   await expect(page.getByRole('button', { name: 'Preview restored.avif' })).toBeVisible()
-  await expect(page.locator('[data-start-preview][src^="blob:"]')).toBeVisible()
+  await expectDecodedBackground()
   await expect(restore).toHaveCount(0)
   await page.reload()
-  await expect(page.locator('[data-start-preview][src^="blob:"]')).toBeVisible()
+  await expectDecodedBackground()
+
+  await page.evaluate(() => sessionStorage.setItem('fixture-image-failure', '1'))
+  await page.reload({ waitUntil: 'networkidle' })
+  await open(page)
+  await expect(page.getByText('Local wallpaper could not load. Try again.', { exact: true })).toBeVisible()
+  await expect(page.getByText('Image cannot be decoded, is animated, or exceeds size limits.')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Retry wallpaper' }).click()
+  await expectDecodedBackground()
+  await expect(page.getByRole('button', { name: 'Unpin restored.avif' })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Pin invalid.avif', exact: true }).click()
+  await expect(page.getByText('Image cannot be decoded, is animated, or exceeds size limits.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Retry wallpaper' })).toHaveCount(0)
 })
 
 test('library refinement: compact entry, text tabs, preview pin and source toolbar remain accessible', async ({ page }, info) => {

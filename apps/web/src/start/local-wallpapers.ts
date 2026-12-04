@@ -10,6 +10,20 @@ export interface DirectoryHandle {
 }
 interface FileHandle { kind: 'file'; name: string; getFile(): Promise<File> }
 export type LocalFile = { path: string; name: string; size: number; modified: number; getFile: () => Promise<File> }
+type LocalFailure = 'no-folder' | 'permission' | 'missing' | 'format' | 'localempty' | 'local-load'
+class LocalWallpaperError extends Error {
+  constructor(readonly state: LocalFailure) { super(state) }
+}
+
+export function localWallpaperFailure(error: unknown): LocalFailure {
+  if (error instanceof LocalWallpaperError) return error.state
+  if (error instanceof DOMException) {
+    if (error.name === 'NotFoundError') return 'missing'
+    if (error.name === 'NotAllowedError' || error.name === 'SecurityError') return 'permission'
+  }
+  return 'local-load'
+}
+
 const supported = /\.(jpe?g|png|webp|avif)$/i
 const aborted = (signal: AbortSignal) => signal.throwIfAborted()
 async function handleStore(region: string, value?: DirectoryHandle) {
@@ -24,17 +38,20 @@ export function useLocalFolder(region: string) {
   const cancel = useCallback(() => { work.current?.abort(); work.current = null; setStatus(value => value === 'scanning' ? '' : value) }, [])
   useEffect(() => () => cancel(), [cancel])
   const readRoot = useCallback(async () => {
-    if (root.current === undefined) {
-      loading.current ??= handleStore(region).catch(() => undefined)
-      const saved = await loading.current
+    if (root.current !== undefined) return root.current
+    const pending = loading.current ??= handleStore(region)
+    try {
+      const saved = await pending
       if (root.current === undefined) root.current = saved ?? null
+      return root.current
+    } finally {
+      if (loading.current === pending) loading.current = undefined
     }
-    return root.current
   }, [region])
   const getRoot = useCallback(async () => {
     const handle = await readRoot()
-    if (!handle) throw new Error('no-folder')
-    if (await handle.queryPermission({ mode: 'read' }) !== 'granted') throw new Error('permission')
+    if (!handle) throw new LocalWallpaperError('no-folder')
+    if (await handle.queryPermission({ mode: 'read' }) !== 'granted') throw new LocalWallpaperError('permission')
     return handle
   }, [readRoot])
   const scan = useCallback(async (signal?: AbortSignal, provided?: DirectoryHandle) => {
@@ -65,8 +82,8 @@ export function useLocalFolder(region: string) {
       return out
     } catch (error) {
       if (!combined.aborted) {
-        const state = error instanceof Error ? error.message : ''
-        setStatus(state === 'no-folder' ? 'no-folder' : state === 'permission' || error instanceof DOMException && error.name === 'NotAllowedError' ? 'permission' : 'scanfailed')
+        const state = localWallpaperFailure(error)
+        setStatus(state === 'no-folder' || state === 'permission' ? state : 'scanfailed')
       }
       throw error
     }
@@ -121,12 +138,15 @@ export function useLocalFolder(region: string) {
       else { let dir=await getRoot(); const parts=path.split('/'); for (const part of parts.slice(0,-1)) dir=await dir.getDirectoryHandle(part); file=await (await dir.getFileHandle(parts.at(-1)!)).getFile() }
     } else {
       const items=index.current.length?index.current:await scan(signal)
-      if (!items.length) throw new Error('localempty')
+      if (!items.length) throw new LocalWallpaperError('localempty')
       const candidates=items.length>1?items.filter(f=>f.path!==lastRandom.current):items, selected=candidates[Math.floor(Math.random()*candidates.length)]
       file=await selected.getFile();lastRandom.current=selected.path
     }
     aborted(signal); await validateLocal(file); aborted(signal)
-    await withLocalBudget(signal, async()=>{const bitmap=await createImageBitmap(file);try{checkDimensions(bitmap)}finally{bitmap.close()}})
+    await withLocalBudget(signal, async () => {
+      const bitmap = await decodeLocal(file)
+      bitmap.close()
+    })
     aborted(signal); return file
   }, [getRoot, scan])
   return { files, status, persistent, restore, pick, fallback, browse, scan, cancel, resolve }
@@ -134,9 +154,9 @@ export function useLocalFolder(region: string) {
 
 // Reject animated variants and large files before invoking a decoder. No EXIF/GPS upload.
 export async function validateLocal(file: File) {
-  if (!supported.test(file.name) || file.size > 50*1024*1024) throw new Error('format')
+  if (!supported.test(file.name) || file.size > 50*1024*1024) throw new LocalWallpaperError('format')
   const header = new Uint8Array(await file.slice(0,524288).arrayBuffer()), text = new TextDecoder('latin1').decode(header)
-  if (/\.webp$/i.test(file.name) && text.includes('ANIM') || /\.png$/i.test(file.name) && text.includes('acTL') || /\.avif$/i.test(file.name) && text.slice(0,128).includes('avis')) throw new Error('format')
+  if (/\.webp$/i.test(file.name) && text.includes('ANIM') || /\.png$/i.test(file.name) && text.includes('acTL') || /\.avif$/i.test(file.name) && text.slice(0,128).includes('avis')) throw new LocalWallpaperError('format')
 }
 // A single decoder budget is shared by page thumbnails and selected-file metadata.
 let decoding=false
@@ -144,20 +164,34 @@ const waiting: { start:()=>void; cancel:()=>void }[]=[]
 async function withLocalBudget<T>(signal:AbortSignal, run:()=>Promise<T>):Promise<T> {
   aborted(signal)
   if (decoding) await new Promise<void>((resolve,reject)=>{
-    if(waiting.length>=12){reject(new Error('busy'));return}
+    if(waiting.length>=12){reject(new LocalWallpaperError('local-load'));return}
     const entry={start:()=>{signal.removeEventListener('abort',entry.cancel);resolve()},cancel:()=>{const i=waiting.indexOf(entry);if(i>=0)waiting.splice(i,1);reject(signal.reason)}}
     waiting.push(entry);signal.addEventListener('abort',entry.cancel,{once:true})
   })
   decoding=true
   try{aborted(signal);return await run()}finally{const next=waiting.shift();if(next)next.start();else decoding=false}
 }
-function checkDimensions(bitmap:ImageBitmap){if(bitmap.width*bitmap.height>36000000 || bitmap.width>16384 || bitmap.height>16384)throw new Error('format')}
+async function decodeLocal(file: File) {
+  let bitmap: ImageBitmap
+  try {
+    bitmap = await createImageBitmap(file)
+  } catch (error) {
+    if (error instanceof DOMException && (error.name === 'InvalidStateError' || error.name === 'EncodingError')) throw new LocalWallpaperError('format')
+    throw error
+  }
+  if (bitmap.width * bitmap.height > 36000000 || bitmap.width > 16384 || bitmap.height > 16384) {
+    bitmap.close()
+    throw new LocalWallpaperError('format')
+  }
+  return bitmap
+}
+
 export async function localThumbnail(entry: LocalFile, signal: AbortSignal) {
   return withLocalBudget(signal,async () => {
     aborted(signal); const file=await entry.getFile(); await validateLocal(file); aborted(signal)
-    const bitmap=await createImageBitmap(file)
+    const bitmap=await decodeLocal(file)
     try {
-      aborted(signal); checkDimensions(bitmap)
+      aborted(signal)
       const canvas=document.createElement('canvas'), ratio=Math.min(1,480/bitmap.width,270/bitmap.height)
       canvas.width=Math.max(1,Math.round(bitmap.width*ratio));canvas.height=Math.max(1,Math.round(bitmap.height*ratio));canvas.getContext('2d')!.drawImage(bitmap,0,0,canvas.width,canvas.height)
       const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('decode')),'image/webp',.78)); aborted(signal)

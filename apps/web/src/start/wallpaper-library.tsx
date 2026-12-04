@@ -13,7 +13,7 @@ import { useStartMotion } from './ui/motion'
 import { safeLink, wallpaperRequest, WallpaperError, type Wallpaper, type WallpaperPage } from './wallpaper-api'
 import { useWallpaper } from './wallpaper-state'
 import { LocalPanel, LocalDetail, readLocalPreview, type LocalPreviewCache, type LocalSelection } from './local-wallpaper-panel'
-import { localMetadata, type LocalFile } from './local-wallpapers'
+import { localMetadata, localWallpaperFailure, type LocalFile } from './local-wallpapers'
 import styles from './wallpaper-library.module.scss'
 import settings from './ui/overlays.module.scss'
 
@@ -34,7 +34,7 @@ export function WallpaperLibrary({ open, close, finalFocus }: { open: boolean; c
 
 function LibraryContent() {
   const { locale, region } = useStartPreferences(), zh = locale === 'zh'
-  const { preference, choose, current, error } = useWallpaper()
+  const { preference, choose, current, error, restoreLocalPreference } = useWallpaper()
   const [tab, setTab] = useState(preference?.source === 'local' ? 'local' : 'featured'), [visitedLocal, visitLocal] = useState(tab === 'local')
   const [query, setQuery] = useState(''), [debounced, setDebounced] = useState(''), [page, setPage] = useState(1)
   const [result, setResult] = useState<WallpaperPage | null>(null), [loading, setLoading] = useState(true), [status, setStatus] = useState('')
@@ -67,13 +67,14 @@ function LibraryContent() {
     focusLocal(file); setPreviewing(true); setPreviewError('')
     let url = ''
     try {
-      const [image, fields] = await Promise.all([
-        readLocalPreview(file, abort.signal, previews.current).then(image => { url = image.url; return image }),
-        localMetadata(file, abort.signal),
-      ])
+      const image = await readLocalPreview(file, abort.signal, previews.current)
+      url = image.url
+      const fields = await localMetadata(file, abort.signal)
       abort.signal.throwIfAborted()
       selectLocal({ file, ...image, fields }); url = ''; setPreviewing(false)
-    } catch { if (!abort.signal.aborted) { setPreviewing(false); setPreviewError(zh ? '图片预览读取失败，请选择其他图片。' : 'Could not read this preview. Choose another image.') } }
+    } catch (error) {
+      if (!abort.signal.aborted) { setPreviewing(false); setPreviewError(localWallpaperFailure(error)) }
+    }
     finally { if (url) URL.revokeObjectURL(url) }
   }
   const showOfficial = (item: Wallpaper) => { previewWork.current?.abort(); setPreviewing(false); setPreviewError(''); focusLocal(null); selectLocal(null); select(item) }
@@ -83,9 +84,12 @@ function LibraryContent() {
   const messages: Record<string, string> = {
     empty: text('精选目录暂无已发布壁纸。', 'No published wallpapers.'), unavailable: text('壁纸服务暂不可用，请稍后重试。', 'Wallpaper service unavailable. Try again later.'),
     network: text('网络连接失败。', 'Network request failed.'), timeout: text('请求超时，请重试。', 'Request timed out.'),
-    cdn: text('壁纸图片加载失败，保留可用画面。', 'Image failed; keeping the available background.'), permission: text('请在本地页选择文件夹。', 'Choose a folder in Local.'),
+    cdn: text('壁纸图片加载失败，保留可用画面。', 'Image failed; keeping the available background.'),
+    'no-folder': text('请在本地页选择文件夹。', 'Choose a folder in Local.'),
+    permission: text('无法读取已保存的文件夹，请在本地页恢复访问。', 'Restore access to the saved folder in Local.'),
     missing: text('本地文件不存在，请刷新文件列表。', 'Local file missing. Refresh the folder.'), localempty: text('所选文件夹中没有可用的静态图片。', 'No supported static images in the folder.'),
     format: text('图片无法解码、为动态格式或超出安全尺寸。', 'Image cannot be decoded, is animated, or exceeds size limits.'),
+    'local-load': text('暂时无法加载本地壁纸，请重试。', 'Local wallpaper could not load. Try again.'),
     removed: text('固定的精选壁纸已下架，已恢复精选随机。', 'Pinned wallpaper was removed. Featured random is restored.'),
   }
   const displayedPage = result?.page ?? page
@@ -102,7 +106,10 @@ function LibraryContent() {
           {safeLink(selected.source_url) && <a href={safeLink(selected.source_url)} target="_blank" rel="noopener noreferrer">{text('来源与声明', 'Source and declaration')}</a>}
         </>}
       </>}
-      {(error || previewError) && <p role="status">{previewError || messages[error] || messages.unavailable}</p>}
+      {(error || previewError) && <p role="status">{messages[previewError || error] || messages.unavailable}</p>}
+      {!previewError && error === 'local-load' && <button type="button" className={styles.restore} onClick={restoreLocalPreference}>
+        {text('重试壁纸', 'Retry wallpaper')}
+      </button>}
     </section>
     <LayoutGroup id={group}><Tabs.Root value={tab} onValueChange={value => { setTab(String(value)); if (value === 'local') visitLocal(true) }} className={styles.browser}>
       <Tabs.List className={styles.tabs} aria-label={text('壁纸来源', 'Wallpaper source')}>

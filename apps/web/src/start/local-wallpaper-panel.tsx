@@ -52,7 +52,7 @@ export function LocalPanel({ active, selected, select, cache }: { active: boolea
     restoring: zh ? '等待浏览器授权…' : 'Waiting for browser permission…',
     scanning: zh ? '正在读取文件列表…' : 'Reading file list…',
     limited: zh ? '已达到扫描上限，请选择较小的文件夹。' : 'Scan limit reached. Choose a smaller folder.',
-    scanfailed: zh ? '读取文件夹失败，请重新选择。' : 'Folder could not be read. Choose it again.',
+    scanfailed: zh ? '暂时无法读取文件夹，请刷新列表重试。' : 'Folder could not be read. Refresh the file list to retry.',
   }
   return <div className={styles.panel}>
     <div className={styles.tools}>

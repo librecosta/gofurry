@@ -1,10 +1,10 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useStartPreferences } from './preferences'
 import { WallpaperError, wallpaperRequest, type Wallpaper } from './wallpaper-api'
-import { useLocalFolder } from './local-wallpapers'
+import { localWallpaperFailure, useLocalFolder } from './local-wallpapers'
 
 export type WallpaperPreference = { version: 1; source: 'official' | 'local'; mode: 'random' | 'fixed' | 'off'; fixedId?: string; fixedPath?: string }
-export type BackgroundResource = { key: string; preview: string; image: string; claim?: () => void; release?: () => void }
+export type BackgroundResource = { key: string } & ({ preview: string; image: string } | { file: File })
 const defaults: WallpaperPreference = { version: 1, source: 'official', mode: 'random' }
 export function parseWallpaperPreference(raw: string | null): WallpaperPreference {
   try {
@@ -23,6 +23,7 @@ export function WallpaperProvider({ children }: { children: ReactNode }) {
   const [preference, setPreference] = useState<WallpaperPreference | null>(null), [revision, refresh] = useState(0)
   const [resource, setResource] = useState<BackgroundResource | null>(null), [current, setCurrent] = useState<Wallpaper | null>(null), [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const localVersion = useRef(0)
   const restoreLocalPreference = () => {
     let saved = preference
     try {
@@ -42,15 +43,16 @@ export function WallpaperProvider({ children }: { children: ReactNode }) {
     setError('')
     if (preference.mode === 'off') { setResource(null); setCurrent(null); return }
     if (preference.source === 'local') {
-      let owned: { claimed: boolean; release: () => void } | undefined
       void local.resolve(preference.mode === 'fixed' ? preference.fixedPath : undefined, abort.signal).then(file => {
         if (abort.signal.aborted) return
-        const url = URL.createObjectURL(file)
-        owned = { claimed: false, release: () => URL.revokeObjectURL(url) }
-        const lease = owned
-        setCurrent(null); setResource({ key: url, preview: url, image: url, claim: () => { lease.claimed = true }, release: lease.release })
-      }).catch(e => { if (!abort.signal.aborted) { setResource(null); setError(e instanceof DOMException && e.name === 'NotFoundError' ? 'missing' : e instanceof DOMException && ['InvalidStateError', 'EncodingError'].includes(e.name) ? 'format' : e instanceof Error && ['localempty','format'].includes(e.message) ? e.message : 'permission') } })
-      return () => { abort.abort(); if (owned && !owned.claimed) owned.release() }
+        setCurrent(null)
+        setResource({ key: `local:${++localVersion.current}`, file })
+      }).catch(error => {
+        if (abort.signal.aborted) return
+        setResource(null)
+        setError(localWallpaperFailure(error))
+      })
+      return () => abort.abort()
     }
     const path = preference.mode === 'fixed' ? `/${preference.fixedId}` : `/random${current ? `?exclude=${current.id}` : ''}`
     void wallpaperRequest<Wallpaper>(path, region, abort.signal).then(item => {
