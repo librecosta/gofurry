@@ -1,0 +1,135 @@
+@use '../../styles/scrollbar';
+
+.search {
+  position: relative;
+  inline-size: clamp(208px, 100vw - 564px, 300px);
+}
+
+.search .mobileTrigger { display: none; }
+.headerForm { margin: 0; }
+
+.mastheadField {
+  --text: var(--masthead-text);
+  --text-secondary: var(--masthead-secondary);
+  --text-muted: var(--masthead-secondary);
+  --input-rest: var(--masthead-search);
+  --input-hover: var(--masthead-hover);
+  --input-edit: var(--masthead-selected);
+}
+
+.suggestions {
+  @include scrollbar.internal;
+  position: absolute;
+  z-index: var(--layer-popup);
+  inset-block-start: calc(100% + var(--space-8));
+  inset-inline-end: 0;
+  inline-size: min(400px, 100vw - var(--space-32));
+  max-block-size: min(32rem, 56dvh, var(--masthead-panel-space, 56dvh));
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-4);
+  border-radius: var(--radius-large);
+  background: var(--floating);
+  color: var(--text);
+  box-shadow: var(--shadow-floating);
+  font: var(--type-ui-weight) var(--type-ui-size)/var(--type-ui-line) var(--font-sans);
+}
+
+.suggestionGroup + .suggestionGroup, .allLink { border-block-start: 1px solid var(--divider); }
+.suggestionGroup { padding-block: var(--space-4); }
+
+.groupLabel, .groupStatus { margin: 0; padding: var(--space-4) var(--space-8); }
+.groupLabel { font-weight: var(--type-ui-weight-emphasis); }
+.groupStatus { color: var(--text-muted); font-size: var(--type-metadata-size); }
+
+.result, .groupLink, .allLink {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-inline-size: 0;
+  padding: var(--space-4) var(--space-8);
+  border-radius: var(--radius-medium);
+  color: var(--text);
+  text-decoration: none;
+  &:is(:hover, [aria-selected='true']) { background: var(--surface-hover); }
+  &:active { background: var(--selected); }
+  &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+}
+
+.groupLink, .allLink {
+  min-block-size: var(--control-compact);
+  justify-content: space-between;
+  color: var(--link);
+}
+.allLink { border-start-start-radius: 0; border-start-end-radius: 0; font-weight: var(--type-ui-weight-emphasis); }
+
+.thumbnail {
+  flex: none;
+  position: relative;
+  display: grid;
+  place-items: center;
+  inline-size: 32px;
+  block-size: 32px;
+  overflow: hidden;
+  border-radius: var(--radius-small);
+  background: var(--surface);
+  color: var(--text-muted);
+
+  &[data-channel='games'] { inline-size: 64px; }
+  img { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: contain; }
+  &[data-channel='games'] img { object-fit: cover; }
+}
+
+.resultCopy { display: grid; min-inline-size: 0; }
+.resultName, .resultDetail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.resultName { font-weight: var(--type-ui-weight-emphasis); }
+.resultDetail { color: var(--text-secondary); font: var(--type-caption-weight) var(--type-caption-size)/var(--type-caption-line) var(--font-sans); }
+
+.page { padding-block: var(--page-section-gap); }
+.pageContent {
+  display: grid;
+  gap: var(--page-section-gap);
+  h1 { margin: 0; font: var(--type-h1-weight) var(--type-h1-size)/var(--type-h1-line) var(--font-sans); }
+}
+.pageForm { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-8); max-inline-size: 34rem; }
+.pageGroups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--page-column-gap); }
+.pageGroup {
+  min-inline-size: 0;
+  ul { display: grid; gap: var(--space-4); list-style: none; padding: 0; margin: var(--space-12) 0 0; }
+  .result { font-size: var(--type-ui-size); padding: var(--space-8); }
+}
+
+@media (width < 768px) {
+  .search { position: static; inline-size: auto; }
+  .search .mobileTrigger { display: inline-flex; }
+  .headerForm {
+    display: none;
+    &[data-open] {
+      display: grid;
+      gap: var(--space-8);
+      position: absolute;
+      z-index: var(--layer-popup);
+      inset: 100% var(--page-gutter) auto;
+      padding: var(--space-8);
+      border-radius: var(--radius-large);
+      box-shadow: var(--shadow-floating);
+      background: var(--floating);
+    }
+  }
+  .mastheadField {
+    --text: inherit;
+    --text-secondary: inherit;
+    --text-muted: inherit;
+    --input-rest: var(--field);
+    --input-hover: var(--selected);
+    --input-edit: var(--selected);
+  }
+  .suggestions {
+    position: static;
+    inline-size: 100%;
+    max-block-size: min(26rem, 50dvh, max(0px, var(--masthead-panel-space, 50dvh) - 64px));
+    padding: 0;
+    box-shadow: none;
+  }
+  .pageGroups { grid-template-columns: minmax(0, 1fr); }
+}

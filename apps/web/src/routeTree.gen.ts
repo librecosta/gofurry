@@ -16,6 +16,8 @@ import { Route as ReadyzRouteImport } from './routes/readyz'
 import { Route as StatusRouteImport } from './routes/status'
 import { Route as StartStartRouteImport } from './routes/_start.start'
 import { Route as LabUiRouteImport } from './routes/lab.ui'
+import { Route as SearchSuggestionsRouteImport } from './routes/search.suggestions'
+import { Route as Char123LanguageChar125SearchRouteImport } from './routes/{-$language}.search'
 import { Route as StartLanguageStartRouteImport } from './routes/_start.$language.start'
 import { Route as LabUiIndexRouteImport } from './routes/lab.ui.index'
 import { Route as LabUiMainRouteImport } from './routes/lab.ui.main'
@@ -71,6 +73,17 @@ const LabUiRoute = LabUiRouteImport.update({
   path: '/lab/ui',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SearchSuggestionsRoute = SearchSuggestionsRouteImport.update({
+  id: '/search/suggestions',
+  path: '/search/suggestions',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const Char123LanguageChar125SearchRoute =
+  Char123LanguageChar125SearchRouteImport.update({
+    id: '/{-$language}/search',
+    path: '/{-$language}/search',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const StartLanguageStartRoute = StartLanguageStartRouteImport.update({
   id: '/$language/start',
   path: '/$language/start',
@@ -191,6 +204,8 @@ export interface FileRoutesByFullPath {
   '/status': typeof StatusRoute
   '/start': typeof StartStartRoute
   '/lab/ui': typeof LabUiRouteWithChildren
+  '/search/suggestions': typeof SearchSuggestionsRoute
+  '/{-$language}/search': typeof Char123LanguageChar125SearchRoute
   '/$language/start': typeof StartLanguageStartRoute
   '/lab/ui/main': typeof LabUiMainRoute
   '/lab/ui/start': typeof LabUiStartRoute
@@ -218,6 +233,8 @@ export interface FileRoutesByTo {
   '/readyz': typeof ReadyzRoute
   '/status': typeof StatusRoute
   '/start': typeof StartStartRoute
+  '/search/suggestions': typeof SearchSuggestionsRoute
+  '/{-$language}/search': typeof Char123LanguageChar125SearchRoute
   '/$language/start': typeof StartLanguageStartRoute
   '/lab/ui/main': typeof LabUiMainRoute
   '/lab/ui/start': typeof LabUiStartRoute
@@ -248,6 +265,8 @@ export interface FileRoutesById {
   '/status': typeof StatusRoute
   '/_start/start': typeof StartStartRoute
   '/lab/ui': typeof LabUiRouteWithChildren
+  '/search/suggestions': typeof SearchSuggestionsRoute
+  '/{-$language}/search': typeof Char123LanguageChar125SearchRoute
   '/_start/$language/start': typeof StartLanguageStartRoute
   '/lab/ui/main': typeof LabUiMainRoute
   '/lab/ui/start': typeof LabUiStartRoute
@@ -278,6 +297,8 @@ export interface FileRouteTypes {
     | '/status'
     | '/start'
     | '/lab/ui'
+    | '/search/suggestions'
+    | '/{-$language}/search'
     | '/$language/start'
     | '/lab/ui/main'
     | '/lab/ui/start'
@@ -305,6 +326,8 @@ export interface FileRouteTypes {
     | '/readyz'
     | '/status'
     | '/start'
+    | '/search/suggestions'
+    | '/{-$language}/search'
     | '/$language/start'
     | '/lab/ui/main'
     | '/lab/ui/start'
@@ -334,6 +357,8 @@ export interface FileRouteTypes {
     | '/status'
     | '/_start/start'
     | '/lab/ui'
+    | '/search/suggestions'
+    | '/{-$language}/search'
     | '/_start/$language/start'
     | '/lab/ui/main'
     | '/lab/ui/start'
@@ -363,6 +388,8 @@ export interface RootRouteChildren {
   ReadyzRoute: typeof ReadyzRoute
   StatusRoute: typeof StatusRoute
   LabUiRoute: typeof LabUiRouteWithChildren
+  SearchSuggestionsRoute: typeof SearchSuggestionsRoute
+  Char123LanguageChar125SearchRoute: typeof Char123LanguageChar125SearchRoute
   Char123LanguageChar125GamesDirectoryRoute: typeof Char123LanguageChar125GamesDirectoryRoute
   Char123LanguageChar125SitesDirectoryRoute: typeof Char123LanguageChar125SitesDirectoryRoute
   Char123LanguageChar125GamesIndexRoute: typeof Char123LanguageChar125GamesIndexRoute
@@ -428,6 +455,20 @@ declare module '@tanstack/react-router' {
       path: '/lab/ui'
       fullPath: '/lab/ui'
       preLoaderRoute: typeof LabUiRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/search/suggestions': {
+      id: '/search/suggestions'
+      path: '/search/suggestions'
+      fullPath: '/search/suggestions'
+      preLoaderRoute: typeof SearchSuggestionsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/{-$language}/search': {
+      id: '/{-$language}/search'
+      path: '/{-$language}/search'
+      fullPath: '/{-$language}/search'
+      preLoaderRoute: typeof Char123LanguageChar125SearchRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_start/$language/start': {
@@ -630,6 +671,8 @@ const rootRouteChildren: RootRouteChildren = {
   ReadyzRoute: ReadyzRoute,
   StatusRoute: StatusRoute,
   LabUiRoute: LabUiRouteWithChildren,
+  SearchSuggestionsRoute: SearchSuggestionsRoute,
+  Char123LanguageChar125SearchRoute: Char123LanguageChar125SearchRoute,
   Char123LanguageChar125GamesDirectoryRoute:
     Char123LanguageChar125GamesDirectoryRoute,
   Char123LanguageChar125SitesDirectoryRoute:

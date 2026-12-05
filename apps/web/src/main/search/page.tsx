@@ -1,0 +1,36 @@
+import { useState } from 'react'
+import type { Locale, Region } from '../../locale-path'
+import { Button } from '../ui/actions'
+import { SearchField } from '../ui/fields'
+import { PageContainer } from '../ui/page-container'
+import { SectionHeader } from '../ui/editorial'
+import { channelSearchHref, searchChannels, searchCopy, searchHref, type CatalogSearch } from './model'
+import { SearchResultLink } from './results'
+import styles from './search.module.scss'
+
+export function SearchPage({ q, locale, region, results }: { q: string; locale: Locale; region: Region; results?: CatalogSearch }) {
+  const [query, setQuery] = useState(q)
+  const copy = searchCopy[locale]
+  return <main className={styles.page} lang={locale === 'zh' ? 'zh-Hans' : 'en'}>
+    <PageContainer className={styles.pageContent}>
+      <h1>{copy.title}</h1>
+      <form role="search" action={searchHref('', locale, region)} className={styles.pageForm}>
+        <SearchField hideLabel label={copy.search} placeholder={copy.placeholder} clearLabel={copy.clear}
+          value={query} onValueChange={setQuery} name="q" maxLength={100} />
+        <Button type="submit">{copy.search}</Button>
+      </form>
+      {results ? <div className={styles.pageGroups}>
+        {searchChannels.map(channel => {
+          const group = results[channel]
+          return <section className={styles.pageGroup} key={channel}>
+            <SectionHeader title={copy[channel]} action={{
+              href: channelSearchHref(channel, q, locale, region), label: channel === 'sites' ? copy.allSites : copy.allGames,
+            }} />
+            {'error' in group ? <p>{copy.failed}</p> : group.items.length === 0 ? <p>{copy.empty}</p> :
+              <ul>{group.items.map(item => <li key={item.href}><SearchResultLink item={item} channel={channel} /></li>)}</ul>}
+          </section>
+        })}
+      </div> : <p>{copy.prompt}</p>}
+    </PageContainer>
+  </main>
+}

@@ -3,7 +3,7 @@ import { Link } from '@tanstack/react-router'
 import { ArrowLeftIcon } from '@phosphor-icons/react/dist/ssr/ArrowLeft'
 import type { ThemePreference } from '../../appearance'
 import type { Locale } from '../../locale-path'
-import { GlobalHeader, type MainChannel } from '../../main/global-header'
+import { GlobalHeader, type MainChannel, type MainContentPreference } from '../../main/global-header'
 import { SegmentedControl } from '../../main/ui/choices'
 import { PageContainer } from '../../main/ui/page-container'
 import { Prose } from '../../main/ui/reading'
@@ -28,8 +28,9 @@ const usage = `import { GlobalHeader } from './main/global-header'
 import { PageContainer } from './main/ui/page-container'
 
 <GlobalHeader channel={channel} region={region} locale={locale}
-  appearance={appearance} onLocaleChange={setLocale}
-  onAppearanceChange={setAppearance} />
+  appearance={appearance} contentPreference={contentPreference}
+  onLocaleChange={setLocale} onAppearanceChange={setAppearance}
+  onContentPreferenceChange={setContentPreference} />
 <nav><PageContainer>…</PageContainer></nav>
 <main><PageContainer>…</PageContainer></main>
 <footer><PageContainer>…</PageContainer></footer>
@@ -49,6 +50,7 @@ export function Layouts({ appearancePicker, appearance, onAppearanceChange }: {
   const [pattern, setPattern] = useState<Pattern>('discovery')
   const [channel, setChannel] = useState<MainChannel>('home')
   const [locale, setLocale] = useState<Locale>('en')
+  const [contentPreference, setContentPreference] = useState<MainContentPreference>('SFW')
   const [dimensions, setDimensions] = useState<Dimensions>()
   const content = useRef<HTMLDivElement>(null)
   const Preview = previews[pattern]
@@ -103,8 +105,8 @@ export function Layouts({ appearancePicker, appearance, onAppearanceChange }: {
     </header>
     <div className={styles.stage}>
       <div className={styles.previewHeader}>
-        <GlobalHeader channel={channel} region={region} locale={locale} appearance={appearance}
-          onAppearanceChange={onAppearanceChange} onLocaleChange={setLocale} />
+        <GlobalHeader channel={channel} region={region} locale={locale} appearance={appearance} contentPreference={contentPreference}
+          onAppearanceChange={onAppearanceChange} onLocaleChange={setLocale} onContentPreferenceChange={setContentPreference} />
         {pattern !== 'reading' &&
           <PageContainer className={styles.channel} data-layout-slot="channel">Channel navigation</PageContainer>}
       </div>
@@ -116,6 +118,8 @@ export function Layouts({ appearancePicker, appearance, onAppearanceChange }: {
     <PageContainer className={styles.reference}>
       <SpecimenFooter sources={[
         ['Global Header source', 'main/global-header.tsx'],
+        ['Global search', 'main/search/header-search.tsx'],
+        ['Home mega menu', 'main/home-mega-menu.tsx'],
         ['PageContainer source', 'main/ui/page-container.tsx'],
         ['Spatial tokens', 'styles/tokens.scss'],
         ['Layout patterns', 'lab/ui/main-layouts.module.scss'],

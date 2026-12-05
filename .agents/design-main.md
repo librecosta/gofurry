@@ -47,11 +47,23 @@ Open [Layouts](http://127.0.0.1:17320/lab/ui/main?section=layouts) from the Gall
 
 ### Global Header
 
-Use [GlobalHeader](../apps/web/src/main/global-header.tsx) in the document scroll flow. Place the official 128 × 32px horizontal GoFurry logo 32px from the start of the primary navigation. Home, Sites and Games are plain links with 14px text and 24px gaps. Give the active channel the main text color and semibold weight. Place Search, Start and Preferences on the right with 8px gaps. The desktop row is 64px high, with a 240px search trigger and 40px icon buttons. Use the page canvas and a 1px divider along the bottom.
+The global masthead uses a stable charcoal surface independent of the reading theme. Content, channel navigation and floating panels follow the active page appearance.
 
-Below 768px, place the logo and three icon actions in a 56px top row and keep all three channel links visible in a 40px second row. Allow the logo to shrink proportionally when space is limited. Keep the shared PageContainer alignment in both layouts. Place downward-opening popovers below the navigation row on mobile.
+Global navigation uses a bottom-edge brand indicator that expands from the center on hover. The current channel retains its indicator.
 
-Search opens with the current Sites or Games scope, and Home opens with Sites selected. Submit the query to the existing localized directory route using its `q` contract and canonical URL builder. Keep the shared SearchField's clear action and composition-aware keyboard handling. Preferences uses a 280px popover with Light, Dark, System, English and Simplified Chinese controls. The caller owns appearance and language. In the Layouts Gallery, the settings change the preview and do not persist; the Current channel control selects which channel the header demonstrates. Connect production preferences when integrating the public shell so catalog SSR and cache behavior can be handled together.
+Global search queries available content across channels without requiring the reader to choose a search scope first.
+
+The Home mega menu provides ecosystem navigation through a compact two-column structure. Add destinations according to actual product availability and reader needs.
+
+Use [GlobalHeader](../apps/web/src/main/global-header.tsx) in the document scroll flow and align it with PageContainer. The desktop row is 64px high. Preserve the official 128 × 32px logo, the 32px gap to navigation, 14px navigation text, 24px channel gaps, 8px action gaps and 40px icon buttons. Below 768px, use a 56px logo and actions row above a 40px navigation row. The logo scales proportionally as space narrows.
+
+The [masthead stylesheet](../apps/web/src/main/global-header.module.scss) owns its local palette. Background is `#27292D`, primary text `#F0F1F3`, secondary text `#C2C5CB`, field and hover surfaces `#363A40`, selected surface `#454951`, divider `#383C43` and indicator `#E5583D`. The 3px indicator fills the interactive width and scales from its center over 200ms. Honor reduced motion and preserve visible keyboard focus.
+
+[Global search](../apps/web/src/main/search/header-search.tsx) uses a 300 × 40px SearchField that can shrink on desktop. Mobile opens the field below the channel row. Results use the page's Floating surface and a roughly 400px panel. Show separately labeled Sites and Games groups, with up to four items each, searchable directory links and a link to the localized `/search?q=…` page. Debounce committed input by 250ms, abort outdated requests, and keep arrow-key selection in the field. Enter follows the selected option or opens the results page. Escape dismisses suggestions. The same-origin `/search/suggestions` endpoint uses the deployed region, the requested URL locale, and the existing public SFW directory readers. Sites uses `page_size` and Games uses `limit`. The endpoint sends each group as a separate JSON line as soon as its query finishes. The results page reads up to 12 entries per channel before sending readers to the directories.
+
+The 280px Preferences popover uses SegmentedControl for Appearance, Language and, in INTL, Content preference. SFW is the default. NSFW includes adult and general content when the data contract supports it. CN uses SFW. Gallery controls are preview state and the current public readers use the SFW contract. Integrate saved preferences and content visibility with the public shell and its cache strategy.
+
+The [Home mega menu](../apps/web/src/main/home-mega-menu.tsx) overlays the page without moving it. Use the page's Soft Surface (`#F5F5F6` light, `#222428` dark), 20px vertical padding and a 200px category column with 40px rows, a meaningful divider and a 24px column gap. Desktop hover opens after about 150ms. The arrow toggles the menu and the Home text still navigates to the homepage. Use vertical keyboard tabs for categories and native links for destinations. The panel clips vertically and fades over 200ms. On mobile, open from the arrow and place category tabs above the links. Search, Preferences and the mega menu are mutually exclusive. Sites and Games remain direct header navigation.
 
 ### Scrolling
 

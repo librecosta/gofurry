@@ -24,7 +24,7 @@ const readPage = createServerFn({ method: 'GET' }).validator((input: Lookup) => 
     return { state: 'invalid' }
   }
   try {
-    const result = await readGames(input.kind, input.locale, input.region, criteria, getRequest().signal, input.id)
+    const result = await readGames(input.kind, input.locale, input.region, criteria, getRequest().signal, { id: input.id })
     if (result.state === 'missing') return result
     if (result.state === 'invalid') {
       setResponseStatus(400)

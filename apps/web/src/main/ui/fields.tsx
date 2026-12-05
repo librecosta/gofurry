@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type ComponentPropsWithRef, type KeyboardEvent, type ReactNode } from 'react'
+import { useId, useRef, useState, type ComponentPropsWithRef, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/ssr/MagnifyingGlass'
 import { XIcon } from '@phosphor-icons/react/dist/ssr/X'
 import { cx } from '../../styles/classes'
@@ -28,9 +28,9 @@ export function useFieldControl({ id, description, error, 'aria-describedby': de
   } as const
 }
 
-export function FieldFrame({ id, label, description, error, children }: FieldProps & { id: string; children: ReactNode }) {
+export function FieldFrame({ id, label, description, error, children, hideLabel }: FieldProps & { id: string; children: ReactNode; hideLabel?: boolean }) {
   return <div className={styles.field}>
-    <label className={styles.label} id={id + '-label'} htmlFor={id}>{label}</label>
+    <label className={hideLabel ? styles.hiddenLabel : styles.label} id={id + '-label'} htmlFor={id}>{label}</label>
     {children}
     {description && <span className={styles.hint} id={id + '-hint'}>{description}</span>}
     {error && <span className={styles.error} id={id + '-error'}>{error}</span>}
@@ -59,20 +59,23 @@ type SearchFieldProps = Omit<TextFieldProps, 'type' | 'value' | 'defaultValue' |
   value: string
   onValueChange: (value: string) => void
   clearLabel?: string
+  hideLabel?: boolean
+  inputRef?: RefObject<HTMLInputElement | null>
 }
 
 export function SearchField({
   id, label, description, error, size, value, onValueChange, clearLabel = 'Clear search', className,
-  onCompositionStart, onCompositionEnd, onKeyDown, ...props
+  onCompositionStart, onCompositionEnd, onKeyDown, hideLabel, inputRef, ...props
 }: SearchFieldProps) {
   const control = useFieldControl({ id, description, error, 'aria-describedby': props['aria-describedby'] })
-  const input = useRef<HTMLInputElement>(null)
+  const localInput = useRef<HTMLInputElement>(null)
+  const input = inputRef ?? localInput
   const composing = useRef(false)
   const [draft, setDraft] = useState<string | null>(null)
   const displayed = draft ?? value
   const invalid = control['aria-invalid'] ?? props['aria-invalid']
 
-  return <FieldFrame id={control.id} label={label} description={description} error={error}>
+  return <FieldFrame id={control.id} label={label} description={description} error={error} hideLabel={hideLabel}>
     <div className={cx(styles.control, styles.group, className)} data-size={size}
       data-disabled={props.disabled ? '' : undefined} data-invalid={invalid === true || invalid === 'true' ? '' : undefined}>
       <MagnifyingGlassIcon className={styles.groupIcon} size={18} aria-hidden="true" />

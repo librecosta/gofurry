@@ -82,6 +82,16 @@ test('production excludes the Gallery and section deep links', async ({ request 
   }
 })
 
+test('public search renders the requested language and only accepts a keyword and locale for suggestions', async ({ request }) => {
+  const page = await request.get('/en/search')
+  expect(page.status()).toBe(200)
+  expect(await page.text()).toContain('<title>Search results · GoFurry</title>')
+  expect(page.headers()['x-robots-tag']).toBe('noindex, follow')
+  expect((await request.get('/fr/search')).status()).toBe(404)
+  expect((await request.get('/search/suggestions?locale=fr&q=fox')).status()).toBe(400)
+  expect((await request.get('/search/suggestions?locale=en&q=fox&mode=NSFW')).status()).toBe(400)
+})
+
 test('the document gauge follows native scrolling and stays scoped to the main site', async ({ page }) => {
   await page.goto('/')
   const gauge = page.locator('[data-document-scroll-gauge]')

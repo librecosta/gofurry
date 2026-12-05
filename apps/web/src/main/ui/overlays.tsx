@@ -5,7 +5,7 @@ import { Tooltip as BaseTooltip } from '@base-ui/react/tooltip'
 import { CheckIcon } from '@phosphor-icons/react/dist/ssr/Check'
 import { AnimatePresence, motion, useIsPresent } from 'motion/react'
 import { cx } from '../../styles/classes'
-import { useOverlayMotion, useOverlayState } from './overlay-motion'
+import { useOverlayMotion, useOverlayState, type OverlayControl } from './overlay-motion'
 import styles from './overlays.module.scss'
 
 type TriggeredOverlay = { trigger: ReactElement; children: ReactNode }
@@ -71,8 +71,8 @@ type PopoverProps = TriggeredOverlay & {
   lang?: string
 }
 
-export function Popover({ trigger, ...content }: PopoverProps) {
-  const { open, actionsRef, onOpenChange, finishExit } = useOverlayState<BasePopover.Root.Actions>()
+export function Popover({ trigger, control, ...content }: PopoverProps & { control?: OverlayControl }) {
+  const { open, actionsRef, onOpenChange, finishExit } = useOverlayState<BasePopover.Root.Actions>(control)
   return <BasePopover.Root open={open} actionsRef={actionsRef} onOpenChange={onOpenChange}>
     <BasePopover.Trigger render={trigger} />
     <BasePopover.Portal keepMounted>

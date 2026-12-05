@@ -30,8 +30,10 @@ export async function readHome() {
   return decodeHome(await response.json())
 }
 
-export async function readDirectory(criteria: Criteria, locale: Locale) {
-  const response = await navigationAPI('directory', apiQuery(criteria, locale))
+export async function readDirectory(criteria: Criteria, locale: Locale, { pageSize, signal }: { pageSize?: number; signal?: AbortSignal } = {}) {
+  const query = new URLSearchParams(apiQuery(criteria, locale))
+  if (pageSize !== undefined) query.set('page_size', String(pageSize))
+  const response = await navigationAPI('directory', query.toString(), signal)
   if (response.status === 400) { await response.body?.cancel(); return null }
   if (!response.ok) { await response.body?.cancel(); throw new Error('Directory unavailable') }
   return decodeDirectory(await response.json())
