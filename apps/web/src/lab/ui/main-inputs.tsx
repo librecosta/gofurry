@@ -1,9 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
-import { Popover } from '@base-ui/react/popover'
-import { AnimatePresence, motion, useIsPresent } from 'motion/react'
+import { useEffect, useState } from 'react'
 import { Button } from '../../main/ui/actions'
 import { SearchField, Textarea, TextField } from '../../main/ui/fields'
-import { ComboboxField, SelectField, useFieldPopupMotion, type FieldOption } from '../../main/ui/picker-fields'
+import { ComboboxField, SelectField, type FieldOption } from '../../main/ui/picker-fields'
+import { Popover } from '../../main/ui/overlays'
 import { Specimen } from './main-specimen'
 import styles from './main-inputs.module.scss'
 
@@ -104,30 +103,12 @@ function CityExample() {
 }
 
 function FloatingExample() {
-  const [open, setOpen] = useState(false)
-  const actions = useRef<Popover.Root.Actions>(null)
   return <div>
-    <Popover.Root open={open} actionsRef={actions}
-      onOpenChange={(next, details) => { if (!next) details.preventUnmountOnClose(); setOpen(next) }}>
-      <Popover.Trigger render={<Button variant="secondary" size="compact" />}>Open floating field</Popover.Trigger>
-      <Popover.Portal keepMounted>
-        <AnimatePresence onExitComplete={() => { if (!open) actions.current?.unmount() }}>
-          {open && <FloatingFields />}
-        </AnimatePresence>
-      </Popover.Portal>
-    </Popover.Root>
+    <Popover title="Floating surface" width={312} trigger={<Button variant="secondary" size="compact">Open floating field</Button>}>
+      <div className={styles.floatingFields}>
+        <TextField label="Collection title" placeholder="A new collection" />
+        <SelectField label="Destination" options={areas} placeholder="Choose a section" size="compact" />
+      </div>
+    </Popover>
   </div>
-}
-
-function FloatingFields() {
-  const present = useIsPresent()
-  const animation = useFieldPopupMotion()
-  return <Popover.Positioner align="start" sideOffset={6} collisionPadding={8}
-    className={styles.positioner} inert={!present} aria-hidden={!present || undefined}>
-    <Popover.Popup className={styles.floating} data-field-surface="floating" render={<motion.div {...animation} />}>
-      <Popover.Title className={styles.floatingTitle}>Floating surface</Popover.Title>
-      <TextField label="Collection title" placeholder="A new collection" />
-      <SelectField label="Destination" options={areas} placeholder="Choose a section" size="compact" />
-    </Popover.Popup>
-  </Popover.Positioner>
 }

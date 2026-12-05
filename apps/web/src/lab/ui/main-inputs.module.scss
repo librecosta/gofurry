@@ -29,22 +29,10 @@
   font-size: var(--type-metadata-size);
   &:empty { display: none; }
 }
-.positioner {
-  z-index: 48;
-  inline-size: min(312px, var(--available-width));
-}
-.floating {
+.floatingFields {
   display: grid;
   gap: var(--space-12);
-  padding: var(--space-16);
-  color: var(--text);
-  background: var(--floating);
-  border-radius: var(--radius-panel);
-  box-shadow: var(--shadow-floating);
-}
-.floatingTitle {
-  margin: 0;
-  font: var(--type-content-title-weight) var(--type-content-title-size)/var(--type-content-title-line) var(--font-sans);
+  margin-block-start: var(--space-12);
 }
 @media (max-width: 720px) {
   .canvas { padding: var(--space-12); }

@@ -8,6 +8,8 @@ import { Scrollbars } from './main-scrollbars'
 import { Inputs } from './main-inputs'
 import { Choices } from './main-choices'
 import { Navigation } from './main-navigation'
+import { Overlays } from './main-overlays'
+import { Feedback } from './main-feedback'
 import styles from './main.module.scss'
 
 const neutrals = [
@@ -76,6 +78,8 @@ export const mainSectionViews = {
   inputs: Inputs,
   choices: Choices,
   navigation: Navigation,
+  overlays: Overlays,
+  feedback: Feedback,
   components: ComponentDirectory,
 } satisfies Record<MainSection, (props: { values: TokenValues }) => ReactNode>
 
@@ -141,7 +145,7 @@ function ComponentDirectory() {
             <li key={id}><Link to="/lab/ui/main" search={{ section: id }}>{label}</Link></li>)}
         </ul>
       </dd></div>
-      <div><dt>Planned</dt><dd>Editorial cards and reading layouts</dd></div>
+      <div><dt>Planned</dt><dd>Context menu, editorial cards and reading layouts</dd></div>
     </dl>
   </section>
 }

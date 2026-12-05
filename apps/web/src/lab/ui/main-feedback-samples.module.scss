@@ -1,0 +1,21 @@
+.grid, .stateGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: var(--space-12); }
+.card {
+  display: grid;
+  gap: var(--space-12);
+  min-inline-size: 0;
+  padding: var(--space-16);
+  border-radius: var(--radius-large);
+  background: var(--page-background);
+  > h3 { font: var(--type-content-title-weight) var(--type-content-title-size)/var(--type-content-title-line) var(--font-sans); }
+  > p, .row > span { color: var(--text-secondary); font-size: var(--type-ui-size); }
+}
+.stack { display: grid; gap: var(--space-12); }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
+.fields { display: grid; gap: var(--space-12); margin-block-start: var(--space-8); }
+.filterList { display: grid; gap: var(--space-4); }
+.loadedCard { display: grid; grid-template-columns: 84px minmax(0, 1fr); align-items: center; gap: var(--space-12); font-size: var(--type-ui-size); }
+.skeletonCover, .exampleCover { block-size: 54px; border-radius: var(--radius-medium); }
+.exampleCover { display: grid; place-items: center; background: var(--field); color: var(--text-muted); }
+.skeletonLines { display: grid; gap: var(--space-8); }
+@media (max-width: 760px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 420px) { .stateGrid { grid-template-columns: minmax(0, 1fr); } }

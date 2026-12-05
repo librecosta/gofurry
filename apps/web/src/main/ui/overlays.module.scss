@@ -1,0 +1,112 @@
+@use '../../styles/scrollbar';
+
+.positioner, .tooltipPositioner {
+  z-index: var(--layer-popup);
+  max-inline-size: var(--available-width);
+}
+.pickerPositioner { inline-size: var(--anchor-width); }
+.menuPositioner { min-inline-size: min(192px, var(--available-width)); }
+.popoverPositioner { inline-size: min(var(--popover-width, 288px), var(--available-width)); }
+
+.surface {
+  border-radius: var(--radius-large);
+  background: var(--floating);
+  color: var(--text);
+  box-shadow: var(--shadow-floating);
+  font: var(--type-ui-weight) var(--type-ui-size)/var(--type-ui-line) var(--font-sans);
+}
+
+.options, .popover, .modalBody {
+  @include scrollbar.internal;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.options {
+  max-block-size: min(280px, var(--available-height));
+  padding: var(--space-4);
+  &:focus { outline: none; }
+}
+.option {
+  display: grid;
+  grid-template-columns: var(--option-icon-size, 14px) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-8);
+  min-block-size: var(--control-compact);
+  padding: var(--space-4) var(--space-8);
+  border-radius: var(--radius-medium);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  &[data-highlighted] { background: var(--surface-hover); }
+  &[data-selected] { font-weight: var(--type-ui-weight-emphasis); }
+  &[data-disabled] { color: var(--text-muted); opacity: 0.7; cursor: default; }
+  &[data-tone='danger']:not([data-disabled]) { color: var(--danger-text); }
+}
+.optionIcon { grid-column: 1; display: flex; }
+.optionLabel { grid-column: 2; }
+.menu {
+  --option-icon-size: 16px;
+  .optionIcon svg { inline-size: var(--option-icon-size); block-size: var(--option-icon-size); }
+}
+.separator { block-size: 1px; border: 0; background: var(--divider); margin: var(--space-4); }
+.pickerFeedback {
+  padding: var(--space-8);
+  color: var(--text-secondary);
+  &:empty { display: none; }
+}
+
+.popover {
+  max-block-size: var(--available-height);
+  padding: var(--space-16);
+}
+.popoverTitle { margin: 0; font-size: var(--type-content-title-size); font-weight: var(--type-content-title-weight); }
+.popoverDescription, .modalDescription { margin: var(--space-4) 0 0; color: var(--text-secondary); }
+
+.tooltipPositioner { z-index: var(--layer-tooltip); }
+.tooltip {
+  max-inline-size: min(240px, var(--available-width));
+  padding: var(--space-4) var(--space-8);
+  border-radius: var(--radius-small);
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font: var(--type-caption-weight) var(--type-caption-size)/var(--type-caption-line) var(--font-sans);
+  overflow-wrap: anywhere;
+}
+
+.modalLayer { position: relative; z-index: var(--layer-modal); isolation: isolate; }
+.backdrop, .modalFrame { position: fixed; inset: 0; }
+.backdrop { background: rgb(0 0 0 / 40%); }
+.modalFrame {
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  padding: var(--space-16);
+  pointer-events: none;
+}
+.modal {
+  --modal-width: 440px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+  inline-size: min(var(--modal-width), 100%);
+  max-block-size: calc(100dvh - 2 * var(--space-16));
+  padding: var(--space-24);
+  border-radius: var(--radius-panel);
+  pointer-events: auto;
+  &:focus { outline: none; }
+}
+.modal[data-size='wide'] { --modal-width: 560px; }
+.modalHeader { position: relative; padding-inline-end: var(--control-compact); }
+.modalTitle {
+  margin: 0;
+  font: var(--type-h3-weight) var(--type-h3-size)/var(--type-h3-line) var(--font-sans);
+}
+.modalClose { position: absolute; inset-block-start: -2px; inset-inline-end: -4px; }
+.modalBody { flex: 1 1 auto; min-block-size: 0; margin-inline: calc(-1 * var(--space-4)); padding: var(--space-4); }
+.modalFooter { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-8); margin-block-start: auto; }
+.sheetFrame { padding: 0; justify-items: right; align-items: stretch; }
+.sheet { --modal-width: 360px; max-block-size: 100dvh; border-radius: var(--radius-panel) 0 0 var(--radius-panel); }
+
+@media (forced-colors: active) {
+  .surface, .tooltip { outline: 1px solid ButtonText; }
+  .option[data-highlighted] { outline: 1px solid Highlight; outline-offset: -1px; }
+}

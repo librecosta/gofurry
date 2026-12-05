@@ -6,29 +6,23 @@ import { CheckIcon } from '@phosphor-icons/react/dist/ssr/Check'
 import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/ssr/MagnifyingGlass'
 import { XIcon } from '@phosphor-icons/react/dist/ssr/X'
 import { AnimatePresence, motion, useIsPresent } from 'motion/react'
-import { useMotionTiming } from '../../motion'
 import { cx } from '../../styles/classes'
 import { FieldFrame, isImeKey, useFieldControl, type FieldProps } from './fields'
+import { useOverlayMotion, useOverlayState } from './overlay-motion'
 import styles from './fields.module.scss'
+import overlay from './overlays.module.scss'
 
 export type FieldOption = { value: string; label: string; disabled?: boolean }
 type PickerFieldProps = FieldProps & { options: readonly FieldOption[]; placeholder?: string }
-
-export function useFieldPopupMotion() {
-  const transition = useMotionTiming(0.16, [0.2, 0, 0.3, 1])
-  return { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 }, transition }
-}
 
 type SelectFieldProps = PickerFieldProps & Pick<Select.Root.Props<string>,
   'name' | 'form' | 'autoComplete' | 'value' | 'defaultValue' | 'onValueChange' | 'disabled' | 'readOnly' | 'required'>
 
 export function SelectField({ id, label, description, error, options, size, placeholder, ...props }: SelectFieldProps) {
-  const [open, setOpen] = useState(false)
-  const actions = useRef<Select.Root.Actions>(null)
+  const { open, actionsRef, onOpenChange, finishExit } = useOverlayState<Select.Root.Actions>()
   const control = useFieldControl({ id, description, error })
 
-  return <Select.Root<string> {...props} items={options} modal={false} open={open} actionsRef={actions}
-    onOpenChange={(next, details) => { if (!next) details.preventUnmountOnClose(); setOpen(next) }}>
+  return <Select.Root<string> {...props} items={options} modal={false} open={open} actionsRef={actionsRef} onOpenChange={onOpenChange}>
     <FieldFrame id={control.id} label={label} description={description} error={error}>
       <Select.Trigger {...control} aria-labelledby={control.id + '-label'} data-size={size} className={cx(styles.control, styles.selectTrigger)}>
         <Select.Value placeholder={placeholder} className={styles.selectValue} />
@@ -36,7 +30,7 @@ export function SelectField({ id, label, description, error, options, size, plac
       </Select.Trigger>
     </FieldFrame>
     <Select.Portal>
-      <AnimatePresence onExitComplete={() => { if (!open) actions.current?.unmount() }}>
+      <AnimatePresence onExitComplete={finishExit}>
         {open && <SelectOptions options={options} />}
       </AnimatePresence>
     </Select.Portal>
@@ -45,14 +39,14 @@ export function SelectField({ id, label, description, error, options, size, plac
 
 function SelectOptions({ options }: { options: readonly FieldOption[] }) {
   const present = useIsPresent()
-  const animation = useFieldPopupMotion()
+  const animation = useOverlayMotion()
   return <Select.Positioner align="start" sideOffset={4} collisionPadding={8} alignItemWithTrigger={false}
-    className={styles.positioner} inert={!present} aria-hidden={!present || undefined}>
-    <Select.Popup className={styles.popup} render={<motion.div {...animation} />}>
+    className={cx(overlay.positioner, overlay.pickerPositioner)} inert={!present}>
+    <Select.Popup className={cx(overlay.surface, overlay.options)} render={<motion.div {...animation} />}>
       <Select.List>
-        {options.map(option => <Select.Item key={option.value} value={option.value} disabled={option.disabled} className={styles.option}>
-          <Select.ItemIndicator className={styles.indicator}><CheckIcon size={14} weight="bold" aria-hidden="true" /></Select.ItemIndicator>
-          <Select.ItemText className={styles.optionText}>{option.label}</Select.ItemText>
+        {options.map(option => <Select.Item key={option.value} value={option.value} disabled={option.disabled} className={overlay.option}>
+          <Select.ItemIndicator className={overlay.optionIcon}><CheckIcon size={14} weight="bold" aria-hidden="true" /></Select.ItemIndicator>
+          <Select.ItemText className={overlay.optionLabel}>{option.label}</Select.ItemText>
         </Select.Item>)}
       </Select.List>
     </Select.Popup>
@@ -73,16 +67,15 @@ export function ComboboxField({
   emptyText = 'No matches', loadingText = 'Loading choices…', clearLabel = 'Clear selection', openLabel = 'Show choices',
   onInputValueChange, ...props
 }: ComboboxFieldProps) {
-  const [open, setOpen] = useState(false)
+  const { open, actionsRef, onOpenChange, finishExit } = useOverlayState<Combobox.Root.Actions>()
   const [query, setQuery] = useState('')
   const composing = useRef(false)
-  const actions = useRef<Combobox.Root.Actions>(null)
   const control = useFieldControl({ id, description, error })
 
-  return <Combobox.Root<FieldOption> {...props} items={options} autoHighlight open={open} actionsRef={actions}
+  return <Combobox.Root<FieldOption> {...props} items={options} autoHighlight open={open} actionsRef={actionsRef}
     isItemEqualToValue={(option, value) => option.value === value.value}
     onInputValueChange={(next, details) => { setQuery(next); onInputValueChange?.(next, details) }}
-    onOpenChange={(next, details) => { if (!next) details.preventUnmountOnClose(); setOpen(next) }}>
+    onOpenChange={onOpenChange}>
     <FieldFrame id={control.id} label={label} description={description} error={error}>
       <Combobox.InputGroup className={cx(styles.control, styles.group)} data-size={size}
         data-disabled={props.disabled ? '' : undefined} data-popup-open={open ? '' : undefined} data-invalid={error ? '' : undefined}>
@@ -105,7 +98,7 @@ export function ComboboxField({
       </Combobox.InputGroup>
     </FieldFrame>
     <Combobox.Portal keepMounted>
-      <AnimatePresence onExitComplete={() => { if (!open) actions.current?.unmount() }}>
+      <AnimatePresence onExitComplete={finishExit}>
         {open && <ComboboxOptions loading={loading} emptyText={emptyText} loadingText={loadingText} />}
       </AnimatePresence>
     </Combobox.Portal>
@@ -114,17 +107,17 @@ export function ComboboxField({
 
 function ComboboxOptions({ loading, emptyText, loadingText }: { loading?: boolean; emptyText: string; loadingText: string }) {
   const present = useIsPresent()
-  const animation = useFieldPopupMotion()
+  const animation = useOverlayMotion()
   return <Combobox.Positioner align="start" sideOffset={4} collisionPadding={8}
-    className={styles.positioner} inert={!present} aria-hidden={!present || undefined}>
-    <Combobox.Popup className={styles.popup} render={<motion.div {...animation} />}>
+    className={cx(overlay.positioner, overlay.pickerPositioner)} inert={!present}>
+    <Combobox.Popup className={cx(overlay.surface, overlay.options)} render={<motion.div {...animation} />}>
       {loading
-        ? <Combobox.Status className={styles.feedback}>{loadingText}</Combobox.Status>
-        : <Combobox.Empty className={styles.feedback}>{emptyText}</Combobox.Empty>}
+        ? <Combobox.Status className={overlay.pickerFeedback}>{loadingText}</Combobox.Status>
+        : <Combobox.Empty className={overlay.pickerFeedback}>{emptyText}</Combobox.Empty>}
       <Combobox.List>
-        {(option: FieldOption) => <Combobox.Item key={option.value} value={option} disabled={option.disabled} className={styles.option}>
-          <Combobox.ItemIndicator className={styles.indicator}><CheckIcon size={14} weight="bold" aria-hidden="true" /></Combobox.ItemIndicator>
-          <span className={styles.optionText}>{option.label}</span>
+        {(option: FieldOption) => <Combobox.Item key={option.value} value={option} disabled={option.disabled} className={overlay.option}>
+          <Combobox.ItemIndicator className={overlay.optionIcon}><CheckIcon size={14} weight="bold" aria-hidden="true" /></Combobox.ItemIndicator>
+          <span className={overlay.optionLabel}>{option.label}</span>
         </Combobox.Item>}
       </Combobox.List>
     </Combobox.Popup>

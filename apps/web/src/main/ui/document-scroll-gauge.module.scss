@@ -2,7 +2,7 @@
 .gauge {
   --track-height: clamp(42px, 9svh, 75px);
   position: fixed;
-  z-index: 8;
+  z-index: var(--layer-gauge);
   inset-inline-end: max(clamp(8px, 1.5vw, 20px), env(safe-area-inset-right));
   inset-block-end: calc(var(--space-16) + env(safe-area-inset-bottom));
   inline-size: 44px;

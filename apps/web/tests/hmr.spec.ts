@@ -27,6 +27,8 @@ test('Dev Galleries render one section on direct requests and fall back for inva
       ['/lab/ui/main?section=inputs', 'inputs', 'Inputs'],
       ['/lab/ui/main?section=choices', 'choices', 'Choices'],
       ['/lab/ui/main?section=navigation', 'navigation', 'Navigation'],
+      ['/lab/ui/main?section=overlays', 'overlays', 'Overlays'],
+      ['/lab/ui/main?section=feedback', 'feedback', 'Feedback'],
       ['/lab/ui/main?section=invalid', 'colors', 'Colors'],
     ]) {
       expect((await page.goto(path))?.status()).toBe(200)

@@ -4,6 +4,8 @@
 
 Neutral Editorial is a content-first design language for the international GoFurry site. Give catalog entries, profiles, yearbooks and articles clear titles, readable copy and scan-friendly metadata. Use neutral surfaces and spacing for hierarchy, with the density of an editorial directory. Start owns separate tokens, typography, visual components and appearance preferences.
 
+Borderless surfaces are the default, not an absolute rule. Use borders only where they improve recognition, communicate a functional boundary, or provide meaningful separation. Prefer surface contrast, typography and spacing for visual hierarchy.
+
 Design the light theme first and preserve the same hierarchy in dark mode. The main site supports Light, Dark and System. Catalog routes continue to follow the system color scheme. The active product stylesheet is linked in the initial document, and main-site selectors are scoped to `html[data-product='main']`.
 
 ## Foundations
@@ -67,6 +69,18 @@ Use the [main-site navigation primitives](../apps/web/src/main/ui/navigation.tsx
 
 Use Numbered pagination when readers need direct access to the first, last or nearby pages. Use Compact when space is limited or when moving one page at a time is sufficient. The caller owns the current page and its data. For cursor-backed lists, use the shared Button for Load More and reflect the existing loading and end-of-list states.
 
+### Overlays
+
+Use [DropdownMenu, Popover and Tooltip](../apps/web/src/main/ui/overlays.tsx) for anchored overlays. Menu, Select and Combobox share the Floating surface, shadow and option states. Use Popover for a short explanation or a small set of inputs. Keep tooltip text optional to understanding the action and give icon triggers their own accessible names.
+
+Use [Dialog and Sheet](../apps/web/src/main/ui/dialogs.tsx) for modal tasks. Use ConfirmDialog for an explicit decision. Dialog and Sheet share a backdrop, focus restoration, a bounded scroll region and right-aligned footer actions. Keep nested overlays in Base UI portals so they stay above their parent surface. The main tokens place the document gauge below anchored popups, then the modal layer and its backdrop and content, and finally tooltip and toast layers. Each modal portal establishes its own stacking context for nested content.
+
+### Feedback
+
+Use [InlineNotice and Alert](../apps/web/src/main/ui/feedback.tsx) for feedback that belongs beside content. Use [Toast](../apps/web/src/main/ui/toast.tsx) for temporary confirmation or a brief recovery action. Give a toast a short title, keep essential instructions in the page, and mount a ToastProvider around the features that use it.
+
+Use Progress for a known percentage, Spinner for an unknown wait and Skeleton when the loaded structure is known. Size skeletons to the eventual content. Use EmptyState or ErrorState with a short explanation and a recovery action when one is available.
+
 ### Gallery
 
 Open the [development Main UI Gallery](http://127.0.0.1:17320/lab/ui/main/) for color, type, spacing, radius and surface specimens. Colors opens by default. Every category has a shareable link such as `/lab/ui/main?section=typography`. The Light, Dark and System preview stays active across category changes during the visit. The component directory links to available foundations and lists planned component groups. Add specimens to their category in [`main-sections.tsx`](../apps/web/src/lab/ui/main-sections.tsx).
@@ -74,3 +88,5 @@ Open the [development Main UI Gallery](http://127.0.0.1:17320/lab/ui/main/) for 
 The [Scrollbars](http://127.0.0.1:17320/lab/ui/main?section=scrollbars), [Actions](http://127.0.0.1:17320/lab/ui/main?section=actions) and [Inputs](http://127.0.0.1:17320/lab/ui/main?section=inputs) sections show the live document gauge, bounded scroll regions, shared action controls and field states on different surfaces.
 
 Use [Choices](http://127.0.0.1:17320/lab/ui/main?section=choices) to try selection states, disabled controls and sliders. Use [Navigation](http://127.0.0.1:17320/lab/ui/main?section=navigation) to try page links, tabs, both pagination variants, breadcrumbs and cursor-based loading.
+
+Use [Overlays](http://127.0.0.1:17320/lab/ui/main?section=overlays) to try nested pickers, a confirmation and a scrollable sheet. Use [Feedback](http://127.0.0.1:17320/lab/ui/main?section=feedback) to try toasts, loading and recovery actions. Context Menu remains planned.

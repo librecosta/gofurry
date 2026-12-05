@@ -1,0 +1,81 @@
+.tone {
+  @each $tone in success, info, warning, danger, neutral {
+    &[data-tone='#{$tone}'] {
+      --feedback-text: var(--#{$tone}-text);
+      --feedback-surface: var(--#{$tone}-surface);
+    }
+  }
+}
+
+.notice, .alert, .progress, .state {
+  font: var(--type-ui-weight) var(--type-ui-size)/var(--type-ui-line) var(--font-sans);
+}
+.notice { margin: 0; color: var(--text-secondary); }
+.alert {
+  display: flex;
+  align-items: start;
+  gap: var(--space-8);
+  padding: var(--space-12);
+  border-radius: var(--radius-medium);
+  background: var(--feedback-surface);
+  color: var(--feedback-text);
+  svg { flex: none; margin-block: 1px; }
+}
+
+.progress { display: grid; gap: var(--space-8); }
+.progressCaption { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-8); }
+.progressValue { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.progressTrack, .progressFill { block-size: 4px; border-radius: var(--radius-full); }
+.progressTrack { background: var(--divider); overflow: hidden; }
+.progressFill { background: var(--text-secondary); transition: width var(--motion-fast); }
+.spinner { display: inline-block; flex: none; vertical-align: middle; animation: spin 0.85s linear infinite; }
+@keyframes spin { to { transform: rotate(1turn); } }
+
+.skeleton {
+  display: block;
+  border-radius: var(--radius-small);
+  min-block-size: var(--space-8);
+  background: var(--selected);
+  animation: pulse 1.6s ease-in-out infinite alternate;
+}
+@keyframes pulse { to { opacity: 0.55; } }
+@media (prefers-reduced-motion: reduce) { .spinner, .skeleton { animation: none; } }
+
+.state { display: grid; justify-items: start; gap: var(--space-4); color: var(--text-secondary); }
+.state[data-error] > svg { color: var(--danger-text); }
+.stateTitle {
+  margin: 0;
+  color: var(--text);
+  font: var(--type-content-title-weight) var(--type-content-title-size)/var(--type-content-title-line) var(--font-sans);
+}
+.state p { margin: 0; }
+.stateAction { margin-block-start: var(--space-4); }
+
+.toastViewport {
+  --toast-inset: var(--space-24);
+  position: fixed;
+  z-index: var(--layer-toast);
+  inset-block-start: max(var(--toast-inset), env(safe-area-inset-top));
+  inset-inline-end: var(--toast-inset);
+  inline-size: min(320px, calc(100% - 2 * var(--toast-inset)));
+  display: grid;
+  gap: var(--space-8);
+  pointer-events: none;
+  &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+}
+.toast { padding: var(--space-12); pointer-events: auto; }
+.toast[data-limited] { display: none; }
+.toastContent { display: grid; grid-template-columns: 18px minmax(0, 1fr) 24px; align-items: start; gap: var(--space-8); }
+.toastIcon { color: var(--feedback-text); margin-block-start: 2px; }
+.toastMessage { min-inline-size: 0; overflow-wrap: anywhere; }
+.toastTitle { margin: 0; font: inherit; font-weight: var(--type-ui-weight-emphasis); }
+.toastDescription { margin: var(--space-4) 0 0; color: var(--text-secondary); font-size: var(--type-metadata-size); }
+.toastContent .toastClose { inline-size: 24px; min-block-size: 24px; }
+.toastMessage .toastAction { margin-block-start: var(--space-4); }
+
+@media (max-width: 640px) { .toastViewport { --toast-inset: var(--space-16); } }
+@media (forced-colors: active) {
+  .progressTrack { forced-color-adjust: none; background: GrayText; }
+  .progressFill { forced-color-adjust: none; background: Highlight; }
+  .skeleton { forced-color-adjust: none; background: GrayText; }
+}

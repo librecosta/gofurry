@@ -24,6 +24,8 @@ export const mainSections = [
   ['inputs', 'Inputs'],
   ['choices', 'Choices'],
   ['navigation', 'Navigation'],
+  ['overlays', 'Overlays'],
+  ['feedback', 'Feedback'],
   ['components', 'Component directory'],
 ] as const
 

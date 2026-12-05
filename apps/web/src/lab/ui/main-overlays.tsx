@@ -1,0 +1,113 @@
+import { useState } from 'react'
+import { BookmarkSimpleIcon } from '@phosphor-icons/react/dist/ssr/BookmarkSimple'
+import { DotsThreeIcon } from '@phosphor-icons/react/dist/ssr/DotsThree'
+import { FlagIcon } from '@phosphor-icons/react/dist/ssr/Flag'
+import { InfoIcon } from '@phosphor-icons/react/dist/ssr/Info'
+import { Button, IconButton } from '../../main/ui/actions'
+import { Checkbox } from '../../main/ui/choices'
+import { ConfirmDialog, Dialog, DialogClose, Sheet } from '../../main/ui/dialogs'
+import { TextField } from '../../main/ui/fields'
+import { DropdownMenu, MenuCheckboxItem, MenuItem, MenuRadioGroup, MenuRadioItem, MenuSeparator, Popover, Tooltip } from '../../main/ui/overlays'
+import { ComboboxField, SelectField } from '../../main/ui/picker-fields'
+import { Specimen } from './main-specimen'
+import styles from './main-feedback-samples.module.scss'
+
+const sections = [
+  { value: 'games', label: 'Independent games' },
+  { value: 'sites', label: 'Community sites' },
+  { value: 'yearbooks', label: 'Yearbooks' },
+]
+const tags = [
+  'Adventure', 'Animation', 'Arcade', 'Art', 'Browser games', 'Casual', 'Community', 'Co-op', 'Demo', 'Exploration',
+  'Fantasy', 'Free to play', 'Multiplayer', 'Open source', 'Platformer', 'Puzzle', 'Racing', 'RPG', 'Sandbox', 'Visual novel',
+]
+
+export function Overlays() {
+  const [menuStatus, setMenuStatus] = useState('')
+  const [archived, setArchived] = useState(false)
+  const [sort, setSort] = useState('recent')
+  const [draftTags, setDraftTags] = useState<string[]>([])
+  const [appliedTags, setAppliedTags] = useState<string[]>([])
+  const [confirmed, setConfirmed] = useState(false)
+
+  return <Specimen id="overlays" title="Overlays" description="Reveal short actions, settings and focused tasks beside the content that opens them."
+    sources={ [['Menu, popover and tooltip', 'main/ui/overlays.tsx'], ['Dialog, confirm dialog and sheet', 'main/ui/dialogs.tsx'], ['Shared surface', 'main/ui/overlays.module.scss']] }
+    usage={'<DropdownMenu trigger={<Button>Actions</Button>}>\n  <MenuItem onClick={save}>Save to list</MenuItem>\n</DropdownMenu>\n<Popover title="Settings" trigger={<Button>Settings</Button>}>\n  <TextField label="Display name" />\n</Popover>\n<Dialog title="Edit collection" trigger={<Button>Edit</Button>}>\n  <SelectField label="Section" options={sections} />\n</Dialog>'}>
+    <div className={styles.grid}>
+      <section className={styles.card}>
+        <h3>Dropdown menu</h3>
+        <div className={styles.row}>
+          <DropdownMenu align="start" trigger={<Button size="compact" variant="secondary" icon={<DotsThreeIcon />}>Collection actions</Button>}>
+            <MenuItem icon={<BookmarkSimpleIcon size={16} />} onClick={() => setMenuStatus('Saved to your reading list.')}>Save to reading list</MenuItem>
+            <MenuCheckboxItem checked={archived} onCheckedChange={setArchived}>Show archived entries</MenuCheckboxItem>
+            <MenuSeparator />
+            <MenuRadioGroup value={sort} onValueChange={setSort}>
+              <MenuRadioItem value="recent">Most recent</MenuRadioItem>
+              <MenuRadioItem value="name">Alphabetical</MenuRadioItem>
+            </MenuRadioGroup>
+            <MenuSeparator />
+            <MenuItem disabled>Export collection</MenuItem>
+            <MenuItem tone="danger" icon={<FlagIcon size={16} />} onClick={() => setMenuStatus('Report marked for review.')}>Report collection</MenuItem>
+          </DropdownMenu>
+        </div>
+        <p role="status">{menuStatus || (archived ? 'Including archived entries' : 'Published entries only') + ` · ${sort === 'recent' ? 'Most recent' : 'Alphabetical'}`}</p>
+      </section>
+      <section className={styles.card}>
+        <h3>Popover and tooltip</h3>
+        <div className={styles.row}>
+          <Popover title="Preview settings" description="Change how this collection is previewed."
+            trigger={<Button variant="secondary" size="compact">Preview settings</Button>}>
+            <div className={styles.fields}>
+              <TextField label="Preview title" defaultValue="Indie discoveries" />
+              <SelectField label="Preview section" options={sections} defaultValue="games" />
+            </div>
+          </Popover>
+          <Tooltip trigger={<IconButton aria-label="About collection previews" variant="soft" onClick={() => setMenuStatus('Previews use the collection title and section.')}><InfoIcon /></IconButton>}>
+            Previews use your chosen title and section.
+          </Tooltip>
+        </div>
+      </section>
+      <section className={styles.card}>
+        <h3>Dialog and confirmation</h3>
+        <div className={styles.row}>
+          <Dialog title="Collection settings" description="Choose where the collection appears." size="wide"
+            trigger={<Button size="compact" variant="secondary">Open dialog</Button>}
+            footer={<DialogClose render={<Button />}>Done</DialogClose>}>
+            <div className={styles.fields}>
+              <SelectField label="Directory" options={sections} defaultValue="games" />
+              <ComboboxField label="Featured section" options={sections} placeholder="Find a section" />
+              <div className={styles.row}>
+                <DropdownMenu align="start" trigger={<Button variant="ghost" size="compact">More settings</Button>}>
+                  <MenuCheckboxItem defaultChecked>Include in previews</MenuCheckboxItem>
+                  <MenuItem onClick={() => setMenuStatus('Preview settings reset.')}>Reset preview</MenuItem>
+                </DropdownMenu>
+                <Popover title="About directory placement" description="The directory organizes curated collections by section."
+                  trigger={<Button variant="ghost" size="compact">About placement</Button>}>
+                  <div className={styles.fields}><SelectField label="Example directory" options={sections} /></div>
+                </Popover>
+              </div>
+            </div>
+          </Dialog>
+          <ConfirmDialog title="Remove this collection?" description="The collection will be removed from this list."
+            trigger={<Button size="compact" variant="danger">Remove collection</Button>}
+            confirmLabel="Remove" cancelLabel="Cancel" danger onConfirm={() => setConfirmed(true)} />
+        </div>
+        {confirmed && <p role="status">Collection removed from this preview.</p>}
+      </section>
+      <section className={styles.card}>
+        <h3>Sheet</h3>
+        <div className={styles.row}>
+          <Sheet title="Filter collections" description="Choose any genres that match your interests."
+            trigger={<Button size="compact" variant="secondary" onClick={() => setDraftTags(appliedTags)}>Open filters</Button>}
+            footer={<DialogClose render={<Button onClick={() => setAppliedTags(draftTags)} />}>Apply filters</DialogClose>}>
+            <div className={styles.filterList}>
+              {tags.map(tag => <Checkbox key={tag} label={tag} checked={draftTags.includes(tag)} onCheckedChange={checked =>
+                setDraftTags(current => checked ? [...current, tag] : current.filter(item => item !== tag))} />)}
+            </div>
+          </Sheet>
+        </div>
+        <p role="status">{appliedTags.length ? `${appliedTags.length} ${appliedTags.length === 1 ? 'filter' : 'filters'} applied` : 'All genres'}</p>
+      </section>
+    </div>
+  </Specimen>
+}
