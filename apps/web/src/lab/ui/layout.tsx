@@ -1,16 +1,19 @@
-import { Link, Outlet } from '@tanstack/react-router'
+import { Link, Outlet, useMatches } from '@tanstack/react-router'
 import { ArrowRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowRight'
 import styles from './layout.module.scss'
 
 export function GalleryLayout() {
-  return <div className={styles.shell} lang="en">
-    <header className={styles.header}>
+  const fullWidth = useMatches({ select: matches => matches.some(match =>
+    match.routeId === '/lab/ui/main' && 'section' in match.search && match.search.section === 'layouts') })
+
+  return <div className={fullWidth ? undefined : styles.shell} lang="en">
+    {!fullWidth && <header className={styles.header}>
       <Link reloadDocument to="/lab/ui" className={styles.brand}>GoFurry UI Gallery</Link>
       <nav aria-label="Products" className={styles.products}>
         <Link reloadDocument to="/lab/ui/start">Start</Link>
         <Link reloadDocument to="/lab/ui/main">Main site</Link>
       </nav>
-    </header>
+    </header>}
     <Outlet />
   </div>
 }

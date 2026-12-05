@@ -33,13 +33,14 @@ test('Dev Galleries render one section on direct requests and fall back for inva
       ['/lab/ui/main?section=media', 'media', 'Media frames'],
       ['/lab/ui/main?section=data-display', 'data-display', 'Data display'],
       ['/lab/ui/main?section=reading', 'reading', 'Reading'],
+      ['/lab/ui/main?section=layouts', 'layouts', 'Layouts'],
       ['/lab/ui/main?section=invalid', 'colors', 'Colors'],
     ]) {
       expect((await page.goto(path))?.status()).toBe(200)
       const panel = page.locator('[data-gallery-section]')
       await expect(panel).toHaveCount(1)
       await expect(panel).toHaveAttribute('data-gallery-section', section)
-      await expect(panel.locator('h2').first()).toHaveText(expected)
+      await expect(panel.locator('h1, h2').first()).toHaveText(expected)
     }
   } finally {
     await context.close()

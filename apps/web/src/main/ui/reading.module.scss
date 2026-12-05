@@ -2,7 +2,7 @@
 
 .prose[data-width] {
   min-inline-size: 0;
-  max-inline-size: 70ch;
+  max-inline-size: var(--reading-measure);
   color: var(--text);
   font: var(--type-reading-weight) var(--type-reading-size)/var(--type-reading-line) var(--font-sans);
   overflow-wrap: anywhere;

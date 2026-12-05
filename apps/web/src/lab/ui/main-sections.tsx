@@ -89,7 +89,7 @@ export const mainSectionViews = {
   'data-display': DataDisplay,
   reading: Reading,
   components: ComponentDirectory,
-} satisfies Record<MainSection, (props: { values: TokenValues; content?: ContentSamples }) => ReactNode>
+} satisfies Record<Exclude<MainSection, 'layouts'>, (props: { values: TokenValues; content?: ContentSamples }) => ReactNode>
 
 function Colors({ values }: { values: TokenValues }) {
   return <Specimen id="colors" title="Colors" description="Neutral surfaces and type, with blue links and orange brand ink."

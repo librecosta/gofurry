@@ -5,6 +5,7 @@ import { RadioGroup } from '@base-ui/react/radio-group'
 import { readTheme, type ThemePreference } from '../../appearance'
 import { mainSections } from './sections'
 import { mainSectionViews, useMainTokenValues } from './main-sections'
+import { Layouts } from './main-layouts'
 import styles from './main.module.scss'
 
 const route = getRouteApi('/lab/ui/main')
@@ -13,11 +14,22 @@ const modes = [['light', 'Light'], ['dark', 'Dark'], ['system', 'System']] as co
 export function MainGallery() {
   const section = route.useSearch().section ?? mainSections[0][0]
   const content = route.useLoaderData()
-  const Section = mainSectionViews[section]
   const [appearance, setAppearance] = useState<ThemePreference>('light')
   const preview = useRef<HTMLElement>(null)
   const values = useMainTokenValues(preview, appearance)
 
+  const appearancePicker = <RadioGroup aria-label="Preview appearance" className={styles.appearance} value={appearance}
+    onValueChange={value => setAppearance(readTheme(value))}>
+    {modes.map(([value, label]) => <Radio.Root key={value} value={value}>{label}</Radio.Root>)}
+  </RadioGroup>
+
+  if (section === 'layouts') {
+    return <main ref={preview} data-main-preview-theme={appearance}>
+      <Layouts appearancePicker={appearancePicker} />
+    </main>
+  }
+
+  const Section = mainSectionViews[section]
   return <main className={styles.layout} ref={preview} data-main-preview-theme={appearance}>
     <aside className={styles.sidebar}>
       <nav aria-label="Main site foundations">
@@ -33,10 +45,7 @@ export function MainGallery() {
           <h1>Main site foundations</h1>
           <p>Neutral Editorial for GoFurry’s international site.</p>
         </div>
-        <RadioGroup aria-label="Preview appearance" className={styles.appearance} value={appearance}
-          onValueChange={value => setAppearance(readTheme(value))}>
-          {modes.map(([value, label]) => <Radio.Root key={value} value={value}>{label}</Radio.Root>)}
-        </RadioGroup>
+        {appearancePicker}
       </header>
 
       <Section values={values} content={content} />

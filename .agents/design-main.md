@@ -37,6 +37,14 @@ The spacing scale runs from 4 to 64 px. Use 4, 6 and 8 px radii for smaller elem
 
 Use CSS variables in feature SCSS Modules. [Main-site tokens](../apps/web/src/styles/tokens.scss) own exact values. [Theme rules](../apps/web/src/styles/themes.scss) select the palette, and the [appearance entry](../apps/web/src/styles/appearance.scss) loads the typefaces. Base UI, Motion and Phosphor are the shared technical foundations for accessible controls, motion and icons.
 
+### Spatial Architecture
+
+Use an open editorial layout with a shared page container and consistent horizontal alignment across the main site. Let each page organize its space according to its content. Discovery, Directory, Profile and Reading are reference patterns, not mandatory page templates. Avoid a persistent global sidebar.
+
+Place a [PageContainer](../apps/web/src/main/ui/page-container.tsx) inside each full-width header, channel navigation, main content and footer region. It centers the available content up to `--page-content-max` (1600px), with minimum gutters of 16px below 768px, 24px from 768px and 32px from 1280px. Use `--page-column-gap` (24px) between columns and `--page-section-gap` (32px) between major regions. Center long-form Prose in the container using its existing `--reading-measure` (70ch).
+
+Open [Layouts](http://127.0.0.1:17320/lab/ui/main?section=layouts) from the Gallery to inspect the four patterns at the actual browser width. Discovery combines asymmetric features and a responsive grid. Directory uses a 240px filter rail from 1024px and hides it below that width. Profile uses a 300px context rail from 1024px and places it below the primary column at narrower widths. Reading centers Prose inside PageContainer. The preview reserves 56px for the header below 768px and 64px from 768px, and shows the optional channel navigation in Discovery, Directory and Profile. The toolbar reports the viewport, measured content width and actual side gutter, which grows once the content reaches its maximum.
+
 ### Scrolling
 
 The main document mounts one [DocumentScrollGauge](../apps/web/src/main/ui/document-scroll-gauge.tsx). It reads native document scroll, tracks changes to document height and preserves router scroll restoration. The short bottom-right track fills top to bottom. Click to seek, drag for immediate movement, or use arrows, Page Up, Page Down, Home and End. Reduced motion makes seeks and progress tracking immediate. The gauge appears only when there is vertical scroll travel, and the native document scrollbar remains available until the gauge initializes.
