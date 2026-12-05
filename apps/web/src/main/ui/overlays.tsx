@@ -62,7 +62,14 @@ export function MenuSeparator() {
   return <BaseMenu.Separator className={styles.separator} />
 }
 
-type PopoverProps = TriggeredOverlay & { title: string; description?: string; width?: number }
+type PopoverProps = TriggeredOverlay & {
+  title: string
+  description?: string
+  width?: number
+  align?: BasePopover.Positioner.Props['align']
+  sideOffset?: BasePopover.Positioner.Props['sideOffset']
+  lang?: string
+}
 
 export function Popover({ trigger, ...content }: PopoverProps) {
   const { open, actionsRef, onOpenChange, finishExit } = useOverlayState<BasePopover.Root.Actions>()
@@ -76,12 +83,12 @@ export function Popover({ trigger, ...content }: PopoverProps) {
   </BasePopover.Root>
 }
 
-function PopoverSurface({ title, description, width, children }: Omit<PopoverProps, 'trigger'>) {
+function PopoverSurface({ title, description, width, align = 'start', sideOffset = 6, lang, children }: Omit<PopoverProps, 'trigger'>) {
   const present = useIsPresent()
   const animation = useOverlayMotion()
-  return <BasePopover.Positioner align="start" sideOffset={6} collisionPadding={8} inert={!present}
+  return <BasePopover.Positioner align={align} sideOffset={sideOffset} collisionPadding={8} inert={!present}
     className={cx(styles.positioner, styles.popoverPositioner)} style={width ? { '--popover-width': width + 'px' } as CSSProperties : undefined}>
-    <BasePopover.Popup data-field-surface="floating" className={cx(styles.surface, styles.popover)} render={<motion.div {...animation} />}>
+    <BasePopover.Popup lang={lang} data-field-surface="floating" className={cx(styles.surface, styles.popover)} render={<motion.div {...animation} />}>
       <BasePopover.Title className={styles.popoverTitle}>{title}</BasePopover.Title>
       {description && <BasePopover.Description className={styles.popoverDescription}>{description}</BasePopover.Description>}
       {children}

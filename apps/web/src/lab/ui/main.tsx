@@ -25,7 +25,7 @@ export function MainGallery() {
 
   if (section === 'layouts') {
     return <main ref={preview} data-main-preview-theme={appearance}>
-      <Layouts appearancePicker={appearancePicker} />
+      <Layouts appearancePicker={appearancePicker} appearance={appearance} onAppearanceChange={setAppearance} />
     </main>
   }
 

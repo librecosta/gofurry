@@ -1,9 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import { ArrowLeftIcon } from '@phosphor-icons/react/dist/ssr/ArrowLeft'
+import type { ThemePreference } from '../../appearance'
+import type { Locale } from '../../locale-path'
+import { GlobalHeader, type MainChannel } from '../../main/global-header'
 import { SegmentedControl } from '../../main/ui/choices'
 import { PageContainer } from '../../main/ui/page-container'
 import { Prose } from '../../main/ui/reading'
+import { usePreferences } from '../../preferences'
 import { SpecimenFooter } from './main-specimen'
 import styles from './main-layouts.module.scss'
 
@@ -14,9 +18,18 @@ const patterns = [
   { value: 'reading', label: 'Reading' },
 ] as const
 
-const usage = `import { PageContainer } from './main/ui/page-container'
+const channels = [
+  { value: 'home', label: 'Home' },
+  { value: 'sites', label: 'Sites' },
+  { value: 'games', label: 'Games' },
+] as const
 
-<header><PageContainer>…</PageContainer></header>
+const usage = `import { GlobalHeader } from './main/global-header'
+import { PageContainer } from './main/ui/page-container'
+
+<GlobalHeader channel={channel} region={region} locale={locale}
+  appearance={appearance} onLocaleChange={setLocale}
+  onAppearanceChange={setAppearance} />
 <nav><PageContainer>…</PageContainer></nav>
 <main><PageContainer>…</PageContainer></main>
 <footer><PageContainer>…</PageContainer></footer>
@@ -27,8 +40,15 @@ const usage = `import { PageContainer } from './main/ui/page-container'
 type Pattern = (typeof patterns)[number]['value']
 type Dimensions = { viewport: number; content: number; gutter: number }
 
-export function Layouts({ appearancePicker }: { appearancePicker: ReactNode }) {
+export function Layouts({ appearancePicker, appearance, onAppearanceChange }: {
+  appearancePicker: ReactNode
+  appearance: ThemePreference
+  onAppearanceChange: (appearance: ThemePreference) => void
+}) {
+  const { region } = usePreferences()
   const [pattern, setPattern] = useState<Pattern>('discovery')
+  const [channel, setChannel] = useState<MainChannel>('home')
+  const [locale, setLocale] = useState<Locale>('en')
   const [dimensions, setDimensions] = useState<Dimensions>()
   const content = useRef<HTMLDivElement>(null)
   const Preview = previews[pattern]
@@ -64,7 +84,14 @@ export function Layouts({ appearancePicker }: { appearancePicker: ReactNode }) {
         <div className={styles.toolbarRow}>
           <div className={styles.mode}>
             <h1 id="layouts-title">Layouts</h1>
-            <SegmentedControl label="Layout pattern" choices={patterns} value={pattern} onChange={setPattern} />
+            <div className={styles.previewControl}>
+              <span>Layout pattern</span>
+              <SegmentedControl label="Layout pattern" choices={patterns} value={pattern} onChange={setPattern} />
+            </div>
+            <div className={styles.previewControl}>
+              <span>Current channel</span>
+              <SegmentedControl label="Current channel" choices={channels} value={channel} onChange={setChannel} />
+            </div>
           </div>
           <dl className={styles.dimensions}>
             <div><dt>Viewport width</dt><dd>{pixels(dimensions?.viewport)}</dd></div>
@@ -76,7 +103,8 @@ export function Layouts({ appearancePicker }: { appearancePicker: ReactNode }) {
     </header>
     <div className={styles.stage}>
       <div className={styles.previewHeader}>
-        <PageContainer className={styles.globalHeader} data-layout-slot="header">Global header</PageContainer>
+        <GlobalHeader channel={channel} region={region} locale={locale} appearance={appearance}
+          onAppearanceChange={onAppearanceChange} onLocaleChange={setLocale} />
         {pattern !== 'reading' &&
           <PageContainer className={styles.channel} data-layout-slot="channel">Channel navigation</PageContainer>}
       </div>
@@ -85,8 +113,9 @@ export function Layouts({ appearancePicker }: { appearancePicker: ReactNode }) {
       </PageContainer>
       <PageContainer className={styles.globalFooter} data-layout-slot="footer">Global footer</PageContainer>
     </div>
-    <PageContainer>
+    <PageContainer className={styles.reference}>
       <SpecimenFooter sources={[
+        ['Global Header source', 'main/global-header.tsx'],
         ['PageContainer source', 'main/ui/page-container.tsx'],
         ['Spatial tokens', 'styles/tokens.scss'],
         ['Layout patterns', 'lab/ui/main-layouts.module.scss'],

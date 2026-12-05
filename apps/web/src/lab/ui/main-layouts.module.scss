@@ -2,7 +2,7 @@
   padding-block-end: var(--space-32);
   font: var(--type-ui-weight) var(--type-ui-size)/var(--type-ui-line) var(--font-sans);
 
-  :is(a, summary, [role='radio']):focus-visible {
+  :is(.toolbar, .reference) :is(a, summary, [role='radio']):focus-visible {
     outline: 2px solid var(--focus-ring);
     outline-offset: 3px;
   }
@@ -33,6 +33,14 @@
   font: var(--type-h2-weight) var(--type-h2-size)/var(--type-h2-line) var(--font-sans);
 }
 
+.previewControl {
+  display: grid;
+  gap: var(--space-4);
+  color: var(--text-secondary);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+}
+
 .back {
   display: inline-flex;
   align-items: center;
@@ -58,12 +66,11 @@
 .stage {
   display: grid;
   gap: var(--page-section-gap);
-  padding-block-start: var(--space-16);
 }
 
-.previewHeader { display: grid; gap: var(--space-12); }
+.previewHeader { display: grid; gap: var(--space-16); }
 
-.globalHeader, .globalFooter, .channel, .feature, .supporting {
+.globalFooter, .channel, .feature, .supporting {
   display: grid;
   place-items: center;
   border-radius: var(--radius-large);
@@ -72,7 +79,6 @@
   text-align: center;
 }
 
-.globalHeader { block-size: var(--page-header-height); }
 .channel, .globalFooter { min-block-size: var(--space-40); }
 
 .discovery { display: grid; gap: var(--page-section-gap); }
