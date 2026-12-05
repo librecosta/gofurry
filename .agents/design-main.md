@@ -103,9 +103,11 @@ Use Table for comparable rows and columns. Give every table a descriptive captio
 
 Reading layouts prioritize the content itself. Use open typography, comfortable line lengths and consistent vertical rhythm. Keep prose on the page canvas and reserve grouped surfaces for content that benefits from a distinct visual boundary.
 
+Editorial figures preserve the natural aspect ratio of their images. Scale oversized images proportionally to the available reading width and center smaller images without enlarging them. Use fixed-ratio media frames for covers and thumbnails, not inline article images. Center figure captions and image credits beneath the image.
+
 Use [Prose](../apps/web/src/main/ui/reading.tsx) for semantic article content. It uses the Reading type role with a 70ch measure and 20px between paragraphs. H2 starts a section with 32px above it, and H3 sets off a subsection with 24px above it. Leave 12px between a heading and its content. Use `width="available"` when a surrounding layout sets its own reading width, and set `lang` for content in a different language.
 
-Use ArticleHeading for a title, optional lead and Metadata. Choose its semantic heading level for the document outline. Use Figure with MediaFrame when an image needs a reserved aspect ratio, a caption or attribution. Use SourceReference for a named link to the original source. Plain semantic images, links and tables use the shared prose presentation.
+Use ArticleHeading for a title, optional lead and Metadata. Choose its semantic heading level for the document outline. Pass `src` and `alt` directly to Figure, and give the browser the original `width` and `height` when available. Use `loading` for native loading behavior and localize `errorLabel` as needed. The optional caption uses Metadata with Text Secondary. The optional credit uses Caption with Text Muted and the shared Link color. Use SourceReference for a named link to the original source. It follows the text alignment of the surrounding content. Plain semantic images, links and tables use the shared prose presentation.
 
 Use Table for wide tables so they scroll in their own named region. Preformatted blocks share the internal scrollbar and retain whitespace. Give keyboard-focusable code samples an accessible name when readers need to scroll them. Prose takes rendered children and adds presentation. Reviewed RichHTML stays within the existing canonical snapshot and renderer boundary.
 
@@ -123,4 +125,4 @@ Use [Editorial](http://127.0.0.1:17320/lab/ui/main?section=editorial) to inspect
 
 Use [Data display](http://127.0.0.1:17320/lab/ui/main?section=data-display) to inspect labels, status variants, descriptions, figures and table density on the canvas and a soft surface.
 
-Use [Reading](http://127.0.0.1:17320/lab/ui/main?section=reading) to compare English and Simplified Chinese articles, including headings, nested lists, figures, sources, tables and code.
+Use [Reading](http://127.0.0.1:17320/lab/ui/main?section=reading) to inspect individual elements in Components or read the complete examples in Article preview. Both views use the same language and appearance selections.

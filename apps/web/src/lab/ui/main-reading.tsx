@@ -2,14 +2,17 @@ import { useState } from 'react'
 import { SegmentedControl } from '../../main/ui/choices'
 import { Table } from '../../main/ui/data-display'
 import { ArticleHeading, Figure, Prose, SourceReference } from '../../main/ui/reading'
+import { ReadingComponents } from './main-reading-components'
 import { Specimen } from './main-specimen'
 import styles from './main-reading.module.scss'
 
+const views = [{ value: 'components', label: 'Components' }, { value: 'article', label: 'Article preview' }] as const
 const languages = [{ value: 'en', label: 'English' }, { value: 'zh', label: <span lang="zh-Hans">简体中文</span> }] as const
-const sharingImage = '/brand/gofurry-og.png'
+const sharingImage = { src: '/brand/gofurry-og.png', width: 1200, height: 630 }
 const titleId = 'reading-article-title'
 
 export function Reading() {
+  const [view, setView] = useState<'components' | 'article'>('components')
   const [language, setLanguage] = useState<'en' | 'zh'>('en')
   return <Specimen id="reading" title="Reading" surface="canvas"
     description="Long-form typography and article components in English and Simplified Chinese."
@@ -18,13 +21,18 @@ export function Reading() {
   <ArticleHeading id="article-title" title={title} lead={lead} metadata={metadata} />
   <h2>Section title</h2>
   <p>Article text with <a href="/sites/directory">a native link</a>.</p>
-  <Figure media={{ ratio: 'landscape', src: image, alt }} caption={caption} credit={credit} />
+  <Figure src={image} alt={alt} width={1200} height={630} caption={caption}
+    credit={<SourceReference label="Image credit" name={publisher} href={image} />} />
   <Table caption="References" minInlineSize="32rem">{rows}</Table>
   <pre tabIndex={0} role="region" aria-label="Example markup"><code>{example}</code></pre>
   <p><SourceReference name={sourceName} href={originalURL} /></p>
 </Prose>`}>
-    <div className={styles.language}><SegmentedControl label="Example language" choices={languages} value={language} onChange={setLanguage} /></div>
-    {language === 'en' ? <EnglishArticle /> : <ChineseArticle />}
+    <div className={styles.controls}>
+      <SegmentedControl label="Reading display" choices={views} value={view} onChange={setView} />
+      <SegmentedControl label="Example language" choices={languages} value={language} onChange={setLanguage} />
+    </div>
+    {view === 'components' ? <ReadingComponents language={language} sharingImage={sharingImage} />
+      : language === 'en' ? <EnglishArticle /> : <ChineseArticle />}
   </Specimen>
 }
 
@@ -54,9 +62,9 @@ function EnglishArticle() {
 
     <h4>Keep the name visible in shared images</h4>
     <p>A listing may reach readers as a preview in a chat or a feed. Check that its name remains legible when the image is small, and keep the title available as text.</p>
-    <Figure media={{ ratio: 'landscape', fit: 'contain', src: sharingImage, alt: 'GoFurry wordmark on a warm orange background' }}
+    <Figure {...sharingImage} alt="GoFurry wordmark on a warm orange background"
       caption="GoFurry’s public sharing graphic keeps the wordmark clear at preview size."
-      credit={<SourceReference label="Image credit" name="GoFurry brand assets" href={sharingImage} />} />
+      credit={<SourceReference label="Image credit" name="GoFurry brand assets" href={sharingImage.src} />} />
 
     <h2>Record details that can be checked</h2>
     <p>Use a brief set of fields to record what you observed. The same fields should make sense for a single site or for several entries being reviewed together.</p>
@@ -99,9 +107,9 @@ function ChineseArticle() {
     <blockquote><p>一段好的简介，会在读者点击之前先回答一个问题：打开这个网站，我能找到什么？</p></blockquote>
     <h4>让分享图里的名称保持清晰</h4>
     <p>目录条目常以聊天预览的形式传播。检查名称缩小后是否可辨认，同时保留文本标题。</p>
-    <Figure media={{ ratio: 'landscape', fit: 'contain', src: sharingImage, alt: '浅橙色背景上的 GoFurry 字标' }}
+    <Figure {...sharingImage} alt="浅橙色背景上的 GoFurry 字标" errorLabel="图片无法加载。"
       caption="GoFurry 的分享图在缩小后仍能看清字标。"
-      credit={<SourceReference label="图片来源" name="GoFurry 品牌素材" href={sharingImage} />} />
+      credit={<SourceReference label="图片来源" name="GoFurry 品牌素材" href={sharingImage.src} />} />
     <h2>记录能够复核的信息</h2>
     <p>把名称、分类和语言写成可以逐项核对的资料。将原始链接存入 <code>source_url</code>，方便之后回到页面检查变动。</p>
     <table>

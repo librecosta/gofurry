@@ -1,9 +1,8 @@
-import type { ReactNode } from 'react'
+import { useCallback, useState, type ComponentPropsWithoutRef, type ReactNode } from 'react'
 import { cx } from '../../styles/classes'
 import { Link } from './actions'
 import actionStyles from './actions.module.scss'
 import { Metadata, type MetadataItem } from './editorial'
-import { MediaFrame, type MediaFrameProps } from './media-frame'
 import tableStyles from './data-display.module.scss'
 import styles from './reading.module.scss'
 
@@ -35,18 +34,36 @@ export function ArticleHeading({ title, lead, metadata, as: Heading = 'h1', id }
   </header>
 }
 
-export function Figure({ media, caption, credit }: {
-  media: MediaFrameProps
-  caption?: ReactNode
+type FigureImageProps = Pick<ComponentPropsWithoutRef<'img'>, 'width' | 'height' | 'loading' | 'decoding'> & {
+  src: string
+  alt: string
+  errorLabel?: string
+}
+
+export function Figure({ caption, credit, ...image }: FigureImageProps & {
+  caption?: string
   credit?: ReactNode
 }) {
+  const captionText = caption?.trim()
+  const hasCredit = Boolean(credit)
   return <figure className={styles.figure}>
-    <MediaFrame {...media} />
-    {(caption != null || credit != null) && <figcaption className={styles.caption}>
-      {caption}
-      {credit != null && <span className={styles.credit}>{credit}</span>}
+    <FigureImage key={image.src} {...image} />
+    {(captionText || hasCredit) && <figcaption className={styles.caption}>
+      {captionText && <span>{captionText}</span>}
+      {hasCredit && <span className={styles.credit}>{credit}</span>}
     </figcaption>}
   </figure>
+}
+
+function FigureImage({ errorLabel = 'Image unavailable.', ...image }: FigureImageProps) {
+  const [failed, setFailed] = useState(false)
+  const checkImage = useCallback((element: HTMLImageElement | null) => {
+    if (element?.complete && element.naturalWidth === 0) setFailed(true)
+  }, [])
+
+  return failed
+    ? <div className={styles.imageError} role="status">{errorLabel}{image.alt && ' ' + image.alt}</div>
+    : <img {...image} className={styles.figureImage} ref={checkImage} onError={() => setFailed(true)} />
 }
 
 export function SourceReference({ name, href, label = 'Source' }: { name: string; href: string; label?: string }) {

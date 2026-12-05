@@ -87,9 +87,29 @@
 
 .figure { margin: 0; }
 
+.figureImage {
+  display: block;
+  max-inline-size: 100%;
+  block-size: auto;
+  margin-inline: auto;
+  border-radius: var(--radius-large);
+}
+
+.imageError {
+  color: var(--text-muted);
+  font: var(--type-metadata-weight) var(--type-metadata-size)/var(--type-metadata-line) var(--font-sans);
+  text-align: center;
+}
+
 .prose figcaption, .caption, .source {
   color: var(--text-secondary);
   font: var(--type-metadata-weight) var(--type-metadata-size)/var(--type-metadata-line) var(--font-sans);
 }
 .prose figcaption, .caption { margin-block-start: var(--space-8); }
-.credit { display: block; color: var(--text-muted); }
+.caption { display: grid; gap: var(--space-4); text-align: center; }
+.credit {
+  color: var(--text-muted);
+  font: var(--type-caption-weight) var(--type-caption-size)/var(--type-caption-line) var(--font-sans);
+
+  .source { color: inherit; font: inherit; }
+}
