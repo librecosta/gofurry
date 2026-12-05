@@ -1,0 +1,32 @@
+.stage {
+  display: grid;
+  gap: var(--space-32);
+  padding: clamp(var(--space-12), 2.5vw, var(--space-24));
+  border-radius: var(--radius-large);
+  background: var(--page-background);
+}
+
+.cards, .mediaDetails {
+  display: grid;
+  align-items: start;
+  gap: var(--space-24);
+}
+.cards { grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); }
+.mediaDetails { grid-template-columns: repeat(auto-fit, minmax(min(132px, calc((100% - var(--space-16)) / 2)), 1fr)); }
+
+.frameSample {
+  display: grid;
+  align-content: start;
+  gap: var(--space-8);
+  min-inline-size: 0;
+  margin: 0;
+
+  figcaption { display: grid; gap: var(--space-4); }
+  strong { font: var(--type-content-title-weight) var(--type-content-title-size)/var(--type-content-title-line) var(--font-sans); }
+  span { color: var(--text-secondary); font: var(--type-metadata-weight) var(--type-metadata-size)/var(--type-metadata-line) var(--font-sans); }
+}
+.mediaDetails .frameSample { inline-size: min(168px, 100%); }
+
+@media (max-width: 520px) {
+  .mediaDetails { gap: var(--space-16); }
+}

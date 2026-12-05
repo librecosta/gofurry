@@ -75,6 +75,7 @@ test('production excludes the Gallery and section deep links', async ({ request 
     '/lab/ui/', '/lab/ui/start?section=overlays', '/lab/ui/main?section=inputs',
     '/lab/ui/main?section=choices', '/lab/ui/main?section=navigation',
     '/lab/ui/main?section=overlays', '/lab/ui/main?section=feedback',
+    '/lab/ui/main?section=editorial', '/lab/ui/main?section=media',
   ]) {
     expect((await request.get(path)).status()).toBe(404)
   }

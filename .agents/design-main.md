@@ -81,6 +81,14 @@ Use [InlineNotice and Alert](../apps/web/src/main/ui/feedback.tsx) for feedback 
 
 Use Progress for a known percentage, Spinner for an unknown wait and Skeleton when the loaded structure is known. Size skeletons to the eventual content. Use EmptyState or ErrorState with a short explanation and a recovery action when one is available.
 
+### Editorial content and media
+
+Use [SectionHeader](../apps/web/src/main/ui/editorial.tsx) to introduce a section. Editorial uses the H2 type role with 16px of space before its content. Compact uses H3 with 12px of space. Set the semantic heading level to fit the page outline. Add a short description or a shared editorial action link where it helps navigation. Use the divider when it separates the heading from a dense list.
+
+Use OpenMediaCard for artwork and copy on the canvas, SoftIdentityCard for a logo and related identity information on a soft surface, and HorizontalMediaRow for compact related content. Let titles wrap. Omit unavailable summaries and metadata. Use Metadata for concise sources, formatted dates and categories, and pass ISO values for semantic time elements. Use NewsList for compact headlines with a source and publication date. Add an excerpt or thumbnail where it helps the reader decide what to open. Consumers supply the copy, dates, destinations and domain-specific layouts.
+
+Use [MediaFrame](../apps/web/src/main/ui/media-frame.tsx) to reserve space at 460:215, 16:9, 2:3 or 1:1. Choose the aspect ratio, fit and crop position for the content. Use Contain for logos to preserve the whole mark. Provide meaningful alt text for informative media and empty alt text for decorative media next to equivalent copy. Localize missing and failed image labels. The frame uses Skeleton during loading and EmptyState for absent or unreadable media.
+
 ### Gallery
 
 Open the [development Main UI Gallery](http://127.0.0.1:17320/lab/ui/main/) for color, type, spacing, radius and surface specimens. Colors opens by default. Every category has a shareable link such as `/lab/ui/main?section=typography`. The Light, Dark and System preview stays active across category changes during the visit. The component directory links to available foundations and lists planned component groups. Add specimens to their category in [`main-sections.tsx`](../apps/web/src/lab/ui/main-sections.tsx).
@@ -90,3 +98,5 @@ The [Scrollbars](http://127.0.0.1:17320/lab/ui/main?section=scrollbars), [Action
 Use [Choices](http://127.0.0.1:17320/lab/ui/main?section=choices) to try selection states, disabled controls and sliders. Use [Navigation](http://127.0.0.1:17320/lab/ui/main?section=navigation) to try page links, tabs, both pagination variants, breadcrumbs and cursor-based loading.
 
 Use [Overlays](http://127.0.0.1:17320/lab/ui/main?section=overlays) to try nested pickers, a confirmation and a scrollable sheet. Use [Feedback](http://127.0.0.1:17320/lab/ui/main?section=feedback) to try toasts, loading and recovery actions. Context Menu remains planned.
+
+Use [Editorial](http://127.0.0.1:17320/lab/ui/main?section=editorial) to inspect section headers, card and row layouts, and announcements. Use [Media](http://127.0.0.1:17320/lab/ui/main?section=media) to compare ratios, image fit and fallbacks. Both sections draw their live examples from the development deployment's public Sites and Games data.

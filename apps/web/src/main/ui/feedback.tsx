@@ -50,17 +50,24 @@ export function Skeleton({ className, ...props }: Pick<ComponentPropsWithoutRef<
   return <span {...props} className={cx(styles.skeleton, className)} aria-hidden="true" />
 }
 
-type StateProps = { title: string; description?: string; action?: ReactNode }
+type StateProps = {
+  title: string
+  description?: string
+  action?: ReactNode
+  icon?: ReactNode
+  heading?: 'h3' | 'p'
+  className?: string
+}
 
 export function EmptyState(props: StateProps) { return <State {...props} /> }
 
 export function ErrorState(props: StateProps) { return <State {...props} error /> }
 
-function State({ title, description, action, error }: StateProps & { error?: boolean }) {
+function State({ title, description, action, icon, heading: Heading = 'h3', className, error }: StateProps & { error?: boolean }) {
   const Icon = error ? WarningCircleIcon : MagnifyingGlassIcon
-  return <div className={styles.state} data-error={error || undefined}>
-    <Icon size={24} aria-hidden="true" />
-    <h3 className={styles.stateTitle}>{title}</h3>
+  return <div className={cx(styles.state, className)} data-error={error || undefined}>
+    {icon ?? <Icon size={24} aria-hidden="true" />}
+    <Heading className={styles.stateTitle}>{title}</Heading>
     {description && <p>{description}</p>}
     {action && <div className={styles.stateAction}>{action}</div>}
   </div>

@@ -1,0 +1,71 @@
+.header {
+  --section-gap: var(--space-16);
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--space-8) var(--space-16);
+  margin-block-end: var(--section-gap);
+
+  &[data-divider] { padding-block-end: var(--space-8); border-block-end: 1px solid var(--divider); }
+  &[data-variant='compact'] {
+    --section-gap: var(--space-12);
+    .heading { font: var(--type-h3-weight) var(--type-h3-size)/var(--type-h3-line) var(--font-sans); }
+  }
+}
+
+.headerCopy {
+  flex: 1 1 12rem;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  p { margin: var(--space-4) 0 0; color: var(--text-secondary); font: var(--type-ui-weight) var(--type-ui-size)/var(--type-ui-line) var(--font-sans); }
+}
+
+.heading { margin: 0; font: var(--type-h2-weight) var(--type-h2-size)/var(--type-h2-line) var(--font-sans); }
+.action { font: var(--type-ui-weight-emphasis) var(--type-ui-size)/var(--type-ui-line) var(--font-sans); }
+
+.openCard, .identityCard, .mediaRow, .newsItem {
+  display: grid;
+  align-items: start;
+  min-inline-size: 0;
+  gap: var(--space-12);
+}
+.identityCard {
+  grid-template-columns: clamp(48px, 14%, 72px) minmax(0, 1fr);
+  padding: var(--space-16);
+  border-radius: var(--radius-large);
+  background: var(--surface);
+}
+.mediaRow, .newsItem[data-thumbnail] { grid-template-columns: clamp(64px, 28%, 128px) minmax(0, 1fr); }
+
+.copy {
+  display: grid;
+  gap: var(--space-4);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  .action { justify-self: start; margin-block-start: var(--space-4); }
+}
+.title { margin: 0; font: var(--type-content-title-weight) var(--type-content-title-size)/var(--type-content-title-line) var(--font-sans); }
+.titleLink {
+  color: var(--text);
+  text-decoration: none;
+  &:hover { color: var(--link); text-decoration: underline; }
+}
+.summary { margin: 0; color: var(--text-secondary); font: var(--type-ui-weight) var(--type-ui-size)/var(--type-ui-line) var(--font-sans); }
+.metadata {
+  margin: 0;
+  color: var(--text-muted);
+  font: var(--type-metadata-weight) var(--type-metadata-size)/var(--type-metadata-line) var(--font-sans);
+  overflow-wrap: anywhere;
+}
+.separator { white-space: pre; }
+
+.news {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  > li { padding-block: var(--space-12); }
+  > li:first-child { padding-block-start: 0; }
+  > li:last-child { padding-block-end: 0; }
+  > li + li { border-block-start: 1px solid var(--divider); }
+}

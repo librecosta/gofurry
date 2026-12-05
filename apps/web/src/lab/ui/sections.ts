@@ -26,6 +26,8 @@ export const mainSections = [
   ['navigation', 'Navigation'],
   ['overlays', 'Overlays'],
   ['feedback', 'Feedback'],
+  ['editorial', 'Editorial'],
+  ['media', 'Media'],
   ['components', 'Component directory'],
 ] as const
 

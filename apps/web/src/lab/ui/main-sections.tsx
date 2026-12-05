@@ -10,6 +10,8 @@ import { Choices } from './main-choices'
 import { Navigation } from './main-navigation'
 import { Overlays } from './main-overlays'
 import { Feedback } from './main-feedback'
+import { Editorial, Media } from './main-editorial'
+import type { ContentSamples } from './content-samples'
 import styles from './main.module.scss'
 
 const neutrals = [
@@ -80,8 +82,10 @@ export const mainSectionViews = {
   navigation: Navigation,
   overlays: Overlays,
   feedback: Feedback,
+  editorial: Editorial,
+  media: Media,
   components: ComponentDirectory,
-} satisfies Record<MainSection, (props: { values: TokenValues }) => ReactNode>
+} satisfies Record<MainSection, (props: { values: TokenValues; content?: ContentSamples }) => ReactNode>
 
 function Colors({ values }: { values: TokenValues }) {
   return <Specimen id="colors" title="Colors" description="Neutral surfaces and type, with blue links and orange brand ink."
@@ -145,7 +149,7 @@ function ComponentDirectory() {
             <li key={id}><Link to="/lab/ui/main" search={{ section: id }}>{label}</Link></li>)}
         </ul>
       </dd></div>
-      <div><dt>Planned</dt><dd>Context menu, editorial cards and reading layouts</dd></div>
+      <div><dt>Planned</dt><dd>Context menu and reading layouts</dd></div>
     </dl>
   </section>
 }

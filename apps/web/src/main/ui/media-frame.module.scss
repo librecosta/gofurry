@@ -1,0 +1,48 @@
+.frame {
+  position: relative;
+  container-type: inline-size;
+  inline-size: 100%;
+  min-inline-size: 0;
+  overflow: hidden;
+  border-radius: var(--radius-large);
+  background: var(--surface-hover);
+
+  &[data-ratio='game'] { aspect-ratio: 460 / 215; }
+  &[data-ratio='landscape'] { aspect-ratio: 16 / 9; }
+  &[data-ratio='portrait'] { aspect-ratio: 2 / 3; }
+  &[data-ratio='square'] { aspect-ratio: 1; }
+  &[data-fit='contain'] > .image { object-fit: contain; }
+}
+
+.image, .placeholder, .fallback { position: absolute; inset: 0; }
+.image { inline-size: 100%; block-size: 100%; object-fit: cover; }
+.placeholder { border-radius: inherit; }
+.fallback {
+  display: grid;
+  place-content: center;
+  padding: var(--space-8);
+  text-align: center;
+}
+.fallback .message {
+  justify-items: center;
+  overflow-wrap: anywhere;
+  p { color: var(--text-secondary); font: var(--type-caption-size)/var(--type-caption-line) var(--font-sans); }
+}
+
+@mixin visually-hidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.accessible { @include visually-hidden; }
+
+@container (max-width: 139px) {
+  .message {
+    svg { inline-size: 18px; block-size: 18px; }
+    p { @include visually-hidden; }
+  }
+}

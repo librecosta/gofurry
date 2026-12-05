@@ -12,6 +12,7 @@ const modes = [['light', 'Light'], ['dark', 'Dark'], ['system', 'System']] as co
 
 export function MainGallery() {
   const section = route.useSearch().section ?? mainSections[0][0]
+  const content = route.useLoaderData()
   const Section = mainSectionViews[section]
   const [appearance, setAppearance] = useState<ThemePreference>('light')
   const preview = useRef<HTMLElement>(null)
@@ -38,7 +39,7 @@ export function MainGallery() {
         </RadioGroup>
       </header>
 
-      <Section values={values} />
+      <Section values={values} content={content} />
     </div>
   </main>
 }
