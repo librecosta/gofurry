@@ -12,6 +12,7 @@ import { WrenchIcon } from '@phosphor-icons/react/dist/ssr/Wrench'
 import { motion, useIsPresent } from 'motion/react'
 import { localizedPath, type Locale, type Region } from '../locale-path'
 import { useMotionTiming } from '../motion'
+import { tool4furryOrigins } from './destinations'
 import { PageContainer } from './ui/page-container'
 import styles from './home-mega-menu.module.scss'
 
@@ -33,7 +34,7 @@ const groups = [
   { id: 'products', icon: SquaresFourIcon, label: { en: 'Products', zh: '产品' }, links: [
     { path: '/start', icon: BrowsersIcon, label: { en: 'GoFurry Start', zh: 'GoFurry 起始页' },
       description: { en: 'Your personal starting page', zh: '你的个性化浏览器起始页' } },
-    { path: { CN: 'https://tool4furry.cn/', INTL: 'https://tool4furry.com/' }, icon: WrenchIcon,
+    { path: tool4furryOrigins, icon: WrenchIcon,
       label: { en: 'Tool4Furry', zh: 'Tool4Furry' }, description: { en: 'Tools for the furry community', zh: '面向兽圈创作者的实用工具' } },
   ] },
 ] as const

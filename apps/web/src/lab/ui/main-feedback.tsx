@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { getRouteApi } from '@tanstack/react-router'
 import { ArrowClockwiseIcon } from '@phosphor-icons/react/dist/ssr/ArrowClockwise'
 import { GameControllerIcon } from '@phosphor-icons/react/dist/ssr/GameController'
 import { Button } from '../../main/ui/actions'
@@ -7,10 +8,12 @@ import { ToastProvider, useToast } from '../../main/ui/toast'
 import { Specimen } from './main-specimen'
 import styles from './main-feedback-samples.module.scss'
 
+const route = getRouteApi('/lab/ui/main')
+
 export function Feedback() {
   return <Specimen id="feedback" title="Feedback" description="Show progress and outcomes near the relevant content, or briefly notify readers after an action."
-    sources={ [['Feedback components', 'main/ui/feedback.tsx'], ['Toast provider', 'main/ui/toast.tsx'], ['Styles', 'main/ui/feedback.module.scss']] }
-    usage={'<InlineNotice>Prices may vary by region.</InlineNotice>\n<Alert tone="warning">Some entries need review.</Alert>\n<Progress label="Import progress" value={65} showPercentage />\n<EmptyState title="No results" action={<Button onClick={clear}>Clear filters</Button>} />\n// Inside ToastProvider\nconst notify = useToast()\nnotify({ title: "Changes saved", tone: "success" })'}>
+    sources={ [['Feedback components', 'main/ui/feedback.tsx'], ['Navigation Progress Bar', 'main/ui/navigation-progress-bar.tsx'], ['Toast provider', 'main/ui/toast.tsx'], ['Styles', 'main/ui/feedback.module.scss']] }
+    usage={'<InlineNotice>Prices may vary by region.</InlineNotice>\n<Alert tone="warning">Some entries need review.</Alert>\n<Progress label="Import progress" value={65} showPercentage />\n<EmptyState title="No results" action={<Button onClick={clear}>Clear filters</Button>} />\n// In a persistent layout inside the Router\n<NavigationProgressBar />\n// Inside ToastProvider\nconst notify = useToast()\nnotify({ title: "Changes saved", tone: "success" })'}>
     <div className={styles.grid}>
       <section className={styles.card}>
         <h3>Inline notice and alerts</h3>
@@ -27,11 +30,28 @@ export function Feedback() {
           <ToastProvider><ToastExamples /></ToastProvider>
         </section>
         <ProgressExample />
+        <NavigationProgressExample />
       </div>
       <SkeletonExample />
       <StateExamples />
     </div>
   </Specimen>
+}
+
+function NavigationProgressExample() {
+  const navigate = route.useNavigate()
+
+  return <section className={styles.card}>
+    <h3>Navigation progress</h3>
+    <p>Start a slow navigation and watch the top edge of the viewport.</p>
+    <div className={styles.row}>
+      <Button size="compact" variant="secondary" onClick={() => void navigate({
+        search: { section: 'feedback', navigationPreview: Date.now() },
+        resetScroll: false,
+        replace: true,
+      })}>Start slow navigation</Button>
+    </div>
+  </section>
 }
 
 function ToastExamples() {

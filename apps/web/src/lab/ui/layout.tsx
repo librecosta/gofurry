@@ -1,12 +1,17 @@
 import { Link, Outlet, useMatches } from '@tanstack/react-router'
 import { ArrowRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowRight'
+import { NavigationProgressBar } from '../../main/ui/navigation-progress-bar'
 import styles from './layout.module.scss'
 
 export function GalleryLayout() {
-  const fullWidth = useMatches({ select: matches => matches.some(match =>
-    match.routeId === '/lab/ui/main' && 'section' in match.search && match.search.section === 'layouts') })
+  const section = useMatches({ select: matches => {
+    const main = matches.find(match => match.routeId === '/lab/ui/main')
+    return main ? ('section' in main.search && main.search.section || 'colors') : undefined
+  } })
+  const fullWidth = section === 'layouts'
 
   return <div className={fullWidth ? undefined : styles.shell} lang="en">
+    {section && <NavigationProgressBar />}
     {!fullWidth && <header className={styles.header}>
       <Link reloadDocument to="/lab/ui" className={styles.brand}>GoFurry UI Gallery</Link>
       <nav aria-label="Products" className={styles.products}>

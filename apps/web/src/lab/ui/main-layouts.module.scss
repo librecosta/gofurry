@@ -65,12 +65,11 @@
 
 .stage {
   display: grid;
-  gap: var(--page-section-gap);
 }
 
-.previewHeader { display: grid; gap: var(--space-16); }
+.previewContent { margin-block-start: var(--page-section-gap); }
 
-.globalFooter, .channel, .feature, .supporting {
+.feature, .supporting {
   display: grid;
   place-items: center;
   border-radius: var(--radius-large);
@@ -78,8 +77,6 @@
   color: var(--text-secondary);
   text-align: center;
 }
-
-.channel, .globalFooter { min-block-size: var(--space-40); }
 
 .discovery { display: grid; gap: var(--page-section-gap); }
 

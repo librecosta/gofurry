@@ -19,11 +19,11 @@ export const Tabs = { Root: BaseTabs.Root, List: TabList, Tab, Panel: BaseTabs.P
 
 export function PageNav({ label, variant = 'editorial', items }: {
   label: string
-  variant?: NavigationVariant
-  items: readonly { href: string; label: string; current?: boolean }[]
+  variant?: NavigationVariant | 'channel'
+  items: readonly { href: string; label: string; current?: boolean | 'location' }[]
 }) {
   return <nav aria-label={label} className={styles.navList} data-variant={variant}>
-    {items.map(item => <a key={item.href} href={item.href} aria-current={item.current ? 'page' : undefined} className={styles.navItem}>
+    {items.map(item => <a key={item.href} href={item.href} aria-current={item.current === true ? 'page' : item.current || undefined} className={styles.navItem}>
       {item.label}
     </a>)}
   </nav>

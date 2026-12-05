@@ -1,0 +1,9 @@
+.bar {
+  position: fixed;
+  z-index: var(--layer-navigation-progress);
+  inset: 0 0 auto;
+  block-size: 3px;
+  background: var(--brand-navigation);
+  transform-origin: left center;
+  pointer-events: none;
+}

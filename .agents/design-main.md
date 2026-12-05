@@ -43,7 +43,7 @@ Use an open editorial layout with a shared page container and consistent horizon
 
 Place a [PageContainer](../apps/web/src/main/ui/page-container.tsx) inside each full-width header, channel navigation, main content and footer region. It centers the available content up to `--page-content-max` (1600px), with minimum gutters of 16px below 768px, 24px from 768px and 32px from 1280px. Use `--page-column-gap` (24px) between columns and `--page-section-gap` (32px) between major regions. Center long-form Prose in the container using its existing `--reading-measure` (70ch).
 
-Open [Layouts](http://127.0.0.1:17320/lab/ui/main?section=layouts) from the Gallery to inspect the four patterns at the actual browser width. Discovery combines asymmetric features and a responsive grid. Directory uses a 240px filter rail from 1024px and hides it below that width. Profile uses a 300px context rail from 1024px and places it below the primary column at narrower widths. Reading centers Prose inside PageContainer. The four patterns share Global Header. Discovery, Directory and Profile show the optional channel navigation placeholder, and all four show the footer placeholder. The toolbar reports the viewport, measured content width and actual side gutter, which grows once the content reaches its maximum.
+Open [Layouts](http://127.0.0.1:17320/lab/ui/main?section=layouts) from the Gallery to inspect the four patterns at the actual browser width. Discovery combines asymmetric features and a responsive grid. Directory uses a 240px filter rail from 1024px and hides it below that width. Profile uses a 300px context rail from 1024px and places it below the primary column at narrower widths. Reading centers Prose inside PageContainer. The four patterns share Global Header and Global Footer. The Current channel and Current section controls preview channel navigation independently of the pattern. The toolbar reports the viewport, measured content width and actual side gutter, which grows once the content reaches its maximum.
 
 ### Global Header
 
@@ -64,6 +64,24 @@ The [masthead stylesheet](../apps/web/src/main/global-header.module.scss) owns i
 The 280px Preferences popover uses SegmentedControl for Appearance, Language and, in INTL, Content preference. SFW is the default. NSFW includes adult and general content when the data contract supports it. CN uses SFW. Gallery controls are preview state and the current public readers use the SFW contract. Integrate saved preferences and content visibility with the public shell and its cache strategy.
 
 The [Home mega menu](../apps/web/src/main/home-mega-menu.tsx) overlays the page without moving it. Use the page's Soft Surface (`#F5F5F6` light, `#222428` dark) and 20px vertical padding. A functional divider sits between the 200px category rail and the full-width responsive destination grid. Keep a 24px gap between the columns and 40px category rows with an icon, label and selected fill. Desktop hover opens after about 150ms. Arrow Down on Home opens the menu for keyboard users. Home remains a native homepage link. The panel clips vertically and fades over 200ms. On mobile, use the Home arrow to open the menu and place category tabs above the single-column destination list. Search, Preferences and the mega menu are mutually exclusive. Sites and Games remain direct header navigation.
+
+### Channel Navigation
+
+Channel navigation belongs to the content canvas. Keep it visually subordinate to the global masthead, using open text navigation and a restrained neutral indicator for the current section.
+
+Place [ChannelNavigation](../apps/web/src/main/channel-navigation.tsx) directly below Global Header and pass the active pathname. Its PageNav row is 48px high with 14px text and 24px between links. The current link uses 600 weight and a 2px neutral indicator. Hover changes text color. Keep the links on one row at mobile widths. Sites offers Overview and Directory. Games adds Collections. Detail and yearbook routes highlight Directory, and collection detail routes highlight Collections. Home and global search omit the row. The shared locale path helper keeps the deployment's default language unprefixed and adds the alternate language prefix.
+
+### Global Footer
+
+The global footer closes the page with a quiet, theme-aware soft surface. Organize real destinations into concise groups and expand them only as the product grows.
+
+Place [GlobalFooter](../apps/web/src/main/global-footer.tsx) 48px after the content. Use Soft Surface (`#F5F5F6` light, `#222428` dark), 32px vertical padding and 32px column gaps. From 1024px, align the official logo and attribution column with the Sites, Games and Products groups. Below 1024px the brand spans its own row, and below 480px the groups wrap into two columns. Use 14px group headings and links, with 600 and 400 weight respectively. Separate the 13px copyright and official LibreCosta link with a single divider. The channel links share the localized destinations used by ChannelNavigation. Products uses the localized Start path and the same regional Tool4Furry addresses as the Home mega menu.
+
+### Navigation Progress
+
+Mount [NavigationProgressBar](../apps/web/src/main/ui/navigation-progress-bar.tsx) once in the persistent main-site layout inside TanStack Router when the public shell is integrated. Place it above the outlet and child route error boundaries so it can finish after a route error. It is fixed at the viewport top, uses a 3px `--brand-navigation` fill (`#E5583D`), and waits 150ms before appearing. Motion advances the fill during a pending location change, then completes and fades once the navigation settles. Reduced motion uses a steady fill and immediate dismissal.
+
+Use this for router-driven navigation. Background queries, route preloads, theme changes and full-document link visits do not drive the bar. Full-document links continue to use normal browser loading behavior. [Feedback](http://127.0.0.1:17320/lab/ui/main?section=feedback) demonstrates the component with a delayed DEV Gallery loader.
 
 ### Scrolling
 

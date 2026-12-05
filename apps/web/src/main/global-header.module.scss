@@ -5,7 +5,7 @@
   --masthead-search: #363a40;
   --masthead-hover: #363a40;
   --masthead-selected: #454951;
-  --masthead-indicator: #e5583d;
+  --masthead-indicator: var(--brand-navigation);
 
   position: relative;
   background: var(--masthead-background);

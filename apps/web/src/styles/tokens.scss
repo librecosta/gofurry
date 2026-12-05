@@ -74,6 +74,7 @@ $type: (
 
 @mixin foundations {
   --brand-orange: #e48b47;
+  --brand-navigation: #e5583d;
   --field: var(--surface-hover);
   --focus-ring: var(--link);
   --scroll-gauge-track: var(--divider);
@@ -122,6 +123,7 @@ $type: (
   --layer-modal: 80;
   --layer-tooltip: 90;
   --layer-toast: 100;
+  --layer-navigation-progress: 110;
 
   @media (min-width: 768px) {
     --page-gutter: var(--space-24);
