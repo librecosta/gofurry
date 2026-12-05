@@ -1,0 +1,8 @@
+@mixin colors {
+  @each $tone in success, info, warning, danger, neutral {
+    &[data-tone='#{$tone}'] {
+      --tone-text: var(--#{$tone}-text);
+      --tone-surface: var(--#{$tone}-surface);
+    }
+  }
+}

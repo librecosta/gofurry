@@ -1,0 +1,125 @@
+import { useState } from 'react'
+import { Link } from '../../main/ui/actions'
+import { SegmentedControl } from '../../main/ui/choices'
+import { DescriptionList, Metric, Status, Table, Tag } from '../../main/ui/data-display'
+import { SectionHeader } from '../../main/ui/editorial'
+import { Specimen } from './main-specimen'
+import styles from './main-data-display.module.scss'
+
+const tones = [
+  ['success', 'Available'], ['warning', 'Pending'], ['danger', 'Unavailable'], ['info', 'Updated'], ['neutral', 'Unknown'],
+] as const
+
+const entries = [
+  { name: 'Community directory', collection: 'Websites and independent projects', status: tones[0], count: '1,284', updated: 'Jun 12, 2026', date: '2026-06-12' },
+  { name: 'Game catalogue', collection: 'Games, demos and early releases', status: tones[3], count: '256', updated: 'Jun 11, 2026', date: '2026-06-11' },
+  { name: 'Festival and convention archive', collection: 'Event archives and historical listings from community organizers', status: tones[1], count: '32', updated: 'Jun 8, 2026', date: '2026-06-08' },
+] as const
+
+const tableSizes = [{ value: 'default', label: 'Default' }, { value: 'compact', label: 'Compact' }] as const
+
+export function DataDisplay() {
+  return <Specimen id="data-display" title="Data display" description="Labels, key–value pairs, figures and tables."
+    sources={ [['Component source', 'main/ui/data-display.tsx'], ['Styles', 'main/ui/data-display.module.scss']] }
+    usage={`<Tag>Community</Tag>
+<Status tone="success" variant="dot">Available</Status>
+<DescriptionList layout="horizontal" items={[{ label: 'Entries', value: '1,284', numeric: true }]} />
+<Metric label="Median response" value={148} unit="ms" description="Over the last 7 days" />
+<Table caption="Directory coverage" size="compact" minInlineSize="35rem">
+  <thead><tr><th scope="col">Directory</th><th scope="col" data-align="numeric">Entries</th></tr></thead>
+  <tbody><tr><th scope="row">Websites</th><td data-align="numeric">1,284</td></tr></tbody>
+</Table>`}>
+    <div className={styles.stage}>
+      <section aria-labelledby="display-labels">
+        <SectionHeader id="display-labels" as="h3" variant="compact" title="Tag and status" />
+        <div className={styles.examples}>
+          <div>
+            <h4>Tag</h4>
+            <div className={styles.labels}>
+              {['Adventure', 'Independent', 'Community', 'Windows', 'Steam'].map(label => <Tag key={label}>{label}</Tag>)}
+            </div>
+          </div>
+          <div>
+            <h4>Status soft</h4>
+            <div className={styles.labels}>
+              {tones.map(([tone, label]) => <Status key={tone} tone={tone}>{label}</Status>)}
+            </div>
+          </div>
+          <div>
+            <h4>Status dot</h4>
+            <div className={styles.labels}>
+              {tones.map(([tone, label]) => <Status key={tone} tone={tone} variant="dot">{label}</Status>)}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section aria-labelledby="display-details">
+        <SectionHeader id="display-details" as="h3" variant="compact" title="Description list" />
+        <div className={styles.pair}>
+          <div className={styles.details}>
+            <h4>Horizontal</h4>
+            <DescriptionList items={[
+              { label: 'Collection', value: 'Community directory' },
+              { label: 'Source', value: <Link href="/sites/directory">GoFurry site directory</Link> },
+              { label: 'Scope', value: 'English and Simplified Chinese listings from independent publishers and community organizers.' },
+              { label: 'Entries', value: '1,284', numeric: true },
+            ]} />
+          </div>
+          <div className={styles.panel}>
+            <div className={styles.panelTitle}>
+              <h4>Stacked</h4>
+              <Status tone="info" variant="dot">Updated</Status>
+            </div>
+            <DescriptionList layout="stacked" size="compact" items={[
+              { label: 'Collection', value: 'Festival and convention archive' },
+              { label: 'Coverage', value: 'International events' },
+            ]} />
+            <Metric label="Listed events" value={32} size="compact" />
+          </div>
+        </div>
+      </section>
+
+      <section aria-labelledby="display-metrics">
+        <SectionHeader id="display-metrics" as="h3" variant="compact" title="Metrics" />
+        <div className={styles.metrics}>
+          <Metric label="Listed sites" value="1,284" description="Across all categories" />
+          <Metric label="Median response" value={148} unit="ms" description="Past 7 days" />
+          <Metric label="With descriptions" value="97.4" unit="%" size="compact" />
+        </div>
+      </section>
+
+      <DirectoryTable />
+    </div>
+  </Specimen>
+}
+
+function DirectoryTable() {
+  const [size, setSize] = useState<'default' | 'compact'>('default')
+  return <section aria-labelledby="display-table">
+    <div className={styles.tableHeader}>
+      <h3 id="display-table">Table</h3>
+      <SegmentedControl label="Row density" choices={tableSizes} value={size} onChange={setSize} />
+    </div>
+    <Table size={size} caption="Sample directory coverage" minInlineSize="35rem">
+      <thead>
+        <tr>
+          <th scope="col">Directory</th>
+          <th scope="col">Collection</th>
+          <th scope="col" className={styles.shortCell}>Status</th>
+          <th scope="col" data-align="numeric">Entries</th>
+          <th scope="col" className={styles.shortCell}>Last updated</th>
+        </tr>
+      </thead>
+      <tbody>
+        {entries.map(({ name, collection, status: [tone, label], count, updated, date }) => <tr key={name}>
+          <th scope="row">{name}</th>
+          <td>{collection}</td>
+          <td className={styles.shortCell}><Status tone={tone} variant="dot">{label}</Status></td>
+          <td data-align="numeric">{count}</td>
+          <td className={styles.shortCell}><time dateTime={date}>{updated}</time></td>
+        </tr>)}
+      </tbody>
+    </Table>
+  </section>
+}

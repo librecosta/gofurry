@@ -89,6 +89,16 @@ Use OpenMediaCard for artwork and copy on the canvas, SoftIdentityCard for a log
 
 Use [MediaFrame](../apps/web/src/main/ui/media-frame.tsx) to reserve space at 460:215, 16:9, 2:3 or 1:1. Choose the aspect ratio, fit and crop position for the content. Use Contain for logos to preserve the whole mark. Provide meaningful alt text for informative media and empty alt text for decorative media next to equivalent copy. Localize missing and failed image labels. The frame uses Skeleton during loading and EmptyState for absent or unreadable media.
 
+### Data display
+
+Use [Tag](../apps/web/src/main/ui/data-display.tsx) for static categories and attributes. Use FilterChip when a reader can apply or remove a filter. Use Status when the label expresses an explicit state. Soft uses the semantic text and surface pair. Dot adds a semantic color marker to neutral metadata text. Give every status a descriptive visible label.
+
+Use DescriptionList for named attributes with a native term and value relationship. Horizontal aligns labels and values at a shared column and falls back to Stacked in narrow containers. Stacked keeps the label above its value at all widths. Use the default body scale for ordinary details or the compact UI scale in denser groups.
+
+Use Metric to lay out a labeled figure with an optional unit and supporting text. The caller formats values and provides their meaning. The surrounding layout owns spacing between metrics and any soft surface. Decide whether a ranking, rating, timeline, chart or carousel serves the reader when designing its page.
+
+Use Table for comparable rows and columns. Give every table a descriptive caption and use native column and row headers where appropriate. Mark numeric cells and their headers with `data-align="numeric"` for end alignment and tabular figures. Prefer Default for ordinary rows and Compact for dense lists. Give wide tables a content-appropriate minimum inline size so they scroll within the keyboard-focusable table region.
+
 ### Gallery
 
 Open the [development Main UI Gallery](http://127.0.0.1:17320/lab/ui/main/) for color, type, spacing, radius and surface specimens. Colors opens by default. Every category has a shareable link such as `/lab/ui/main?section=typography`. The Light, Dark and System preview stays active across category changes during the visit. The component directory links to available foundations and lists planned component groups. Add specimens to their category in [`main-sections.tsx`](../apps/web/src/lab/ui/main-sections.tsx).
@@ -100,3 +110,5 @@ Use [Choices](http://127.0.0.1:17320/lab/ui/main?section=choices) to try selecti
 Use [Overlays](http://127.0.0.1:17320/lab/ui/main?section=overlays) to try nested pickers, a confirmation and a scrollable sheet. Use [Feedback](http://127.0.0.1:17320/lab/ui/main?section=feedback) to try toasts, loading and recovery actions. Context Menu remains planned.
 
 Use [Editorial](http://127.0.0.1:17320/lab/ui/main?section=editorial) to inspect section headers, card and row layouts, and announcements. Use [Media](http://127.0.0.1:17320/lab/ui/main?section=media) to compare ratios, image fit and fallbacks. Both sections draw their live examples from the development deployment's public Sites and Games data.
+
+Use [Data display](http://127.0.0.1:17320/lab/ui/main?section=data-display) to inspect labels, status variants, descriptions, figures and table density on the canvas and a soft surface.

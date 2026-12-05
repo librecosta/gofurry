@@ -1,11 +1,6 @@
-.tone {
-  @each $tone in success, info, warning, danger, neutral {
-    &[data-tone='#{$tone}'] {
-      --feedback-text: var(--#{$tone}-text);
-      --feedback-surface: var(--#{$tone}-surface);
-    }
-  }
-}
+@use '../../styles/semantic-tone';
+
+.tone { @include semantic-tone.colors; }
 
 .notice, .alert, .progress, .state {
   font: var(--type-ui-weight) var(--type-ui-size)/var(--type-ui-line) var(--font-sans);
@@ -17,8 +12,8 @@
   gap: var(--space-8);
   padding: var(--space-12);
   border-radius: var(--radius-medium);
-  background: var(--feedback-surface);
-  color: var(--feedback-text);
+  background: var(--tone-surface);
+  color: var(--tone-text);
   svg { flex: none; margin-block: 1px; }
 }
 
@@ -66,7 +61,7 @@
 .toast { padding: var(--space-12); pointer-events: auto; }
 .toast[data-limited] { display: none; }
 .toastContent { display: grid; grid-template-columns: 18px minmax(0, 1fr) 24px; align-items: start; gap: var(--space-8); }
-.toastIcon { color: var(--feedback-text); margin-block-start: 2px; }
+.toastIcon { color: var(--tone-text); margin-block-start: 2px; }
 .toastMessage { min-inline-size: 0; overflow-wrap: anywhere; }
 .toastTitle { margin: 0; font: inherit; font-weight: var(--type-ui-weight-emphasis); }
 .toastDescription { margin: var(--space-4) 0 0; color: var(--text-secondary); font-size: var(--type-metadata-size); }
