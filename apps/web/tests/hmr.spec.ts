@@ -25,6 +25,8 @@ test('Dev Galleries render one section on direct requests and fall back for inva
       ['/lab/ui/start?section=invalid', 'foundation', 'Foundation'],
       ['/lab/ui/main?section=typography', 'typography', 'Typography'],
       ['/lab/ui/main?section=inputs', 'inputs', 'Inputs'],
+      ['/lab/ui/main?section=choices', 'choices', 'Choices'],
+      ['/lab/ui/main?section=navigation', 'navigation', 'Navigation'],
       ['/lab/ui/main?section=invalid', 'colors', 'Colors'],
     ]) {
       expect((await page.goto(path))?.status()).toBe(200)

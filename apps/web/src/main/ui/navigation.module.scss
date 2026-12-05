@@ -1,0 +1,123 @@
+@mixin focus-ring {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  @media (forced-colors: active) { outline-color: Highlight; }
+}
+
+.navList {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-12);
+  &[data-variant='soft'] { gap: var(--space-4); }
+}
+
+.navItem {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  min-block-size: var(--control-compact);
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius-medium);
+  background: transparent;
+  color: var(--text-secondary);
+  font: var(--type-ui-weight-emphasis) var(--type-ui-size)/var(--type-ui-line) var(--font-sans);
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+  &:not(:disabled, [data-disabled]):hover { background: var(--surface-hover); color: var(--text); }
+  &:not(:disabled, [data-disabled]):active { background: var(--selected); }
+  &:is([data-active], [aria-current='page']) { color: var(--text); }
+  &:is(:disabled, [data-disabled]) { opacity: 0.5; cursor: default; }
+  &:focus-visible { @include focus-ring; }
+}
+
+.navList[data-variant='editorial'] .navItem:is([data-active], [aria-current='page'])::after {
+  content: '';
+  position: absolute;
+  inset: auto var(--space-4) 0;
+  block-size: 2px;
+  border-radius: var(--radius-full);
+  background: currentColor;
+  @media (forced-colors: active) { forced-color-adjust: none; background: Highlight; }
+}
+
+.navList[data-variant='soft'] .navItem {
+  padding-inline: var(--space-12);
+  &:is([data-active], [aria-current='page']) {
+    background: var(--selected);
+    @media (forced-colors: active) { text-decoration: underline; }
+  }
+}
+
+.pagination {
+  display: inline-grid;
+  grid-template-columns: auto minmax(0, auto) auto;
+  align-items: center;
+  justify-self: start;
+  gap: var(--space-4);
+  max-inline-size: 100%;
+  font-variant-numeric: tabular-nums;
+  &:dir(rtl) :is(.previous, .next) svg { transform: scaleX(-1); }
+}
+.pageNumbers { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); }
+.pageNumber, .pageGap {
+  display: inline-grid;
+  place-items: center;
+  min-inline-size: 28px;
+  min-block-size: var(--control-compact);
+  padding-inline: var(--space-4);
+  font: var(--type-ui-weight-emphasis) var(--type-ui-size)/var(--type-ui-line) var(--font-sans);
+}
+.pageGap { color: var(--text-secondary); }
+.pageNumber {
+  border: 0;
+  border-radius: var(--radius-medium);
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  &:not(:disabled, [aria-current='page']):hover { background: var(--surface-hover); }
+  &:not(:disabled):active, &[aria-current='page'] { background: var(--selected); }
+  &:focus-visible { @include focus-ring; }
+  &:disabled { opacity: 0.5; cursor: default; }
+  @media (forced-colors: active) { &[aria-current='page'] { text-decoration: underline; } }
+}
+.pageCount {
+  min-inline-size: 5ch;
+  text-align: center;
+  color: var(--text-secondary);
+  font: var(--type-ui-weight) var(--type-ui-size)/var(--type-ui-line) var(--font-sans);
+}
+
+.breadcrumb {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-4) var(--space-8);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+  font: var(--type-ui-weight) var(--type-ui-size)/var(--type-ui-line) var(--font-sans);
+
+  li { display: inline-flex; align-items: baseline; gap: var(--space-8); min-inline-size: 0; max-inline-size: 100%; }
+  li[aria-current='page'] { color: var(--text); font-weight: var(--type-ui-weight-emphasis); }
+  a, span { min-inline-size: 0; overflow-wrap: anywhere; }
+  a {
+    color: var(--text-secondary);
+    text-decoration: none;
+    &:hover { text-decoration: underline; }
+    &:active { color: var(--link); }
+    &:focus-visible { @include focus-ring; }
+  }
+  svg { flex: none; align-self: center; color: var(--text-muted); }
+  &:dir(rtl) svg { transform: scaleX(-1); }
+}
+
+@media (max-width: 440px) {
+  .navList[data-variant='editorial'] { column-gap: var(--space-8); }
+  .pagination :is(.previous, .next) { inline-size: 24px; }
+  .pageNumbers { gap: 0; }
+  .pageNumber, .pageGap { min-inline-size: 24px; padding-inline: 2px; }
+}

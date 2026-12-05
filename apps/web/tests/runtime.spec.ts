@@ -71,7 +71,10 @@ test('health probes and direct SSR navigation', async ({ request }) => {
 })
 
 test('production excludes the Gallery and section deep links', async ({ request }) => {
-  for (const path of ['/lab/ui/', '/lab/ui/start?section=overlays', '/lab/ui/main?section=inputs']) {
+  for (const path of [
+    '/lab/ui/', '/lab/ui/start?section=overlays', '/lab/ui/main?section=inputs',
+    '/lab/ui/main?section=choices', '/lab/ui/main?section=navigation',
+  ]) {
     expect((await request.get(path)).status()).toBe(404)
   }
 })

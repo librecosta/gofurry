@@ -55,8 +55,22 @@ The [field surface recipe](../apps/web/src/styles/_field-surface.scss) uses a ne
 
 Input focus is expressed through distinct surface fills and the caret, without decorative outlines, inset edges, underlines or glow effects. Preserve system focus indicators in forced-colors mode.
 
+### Choices
+
+Use the [main-site choice primitives](../apps/web/src/main/ui/choices.tsx) for checks, exclusive choices, binary settings and numeric ranges. Provide visible labels. Use an indeterminate Checkbox to summarize a partially selected group. Use RadioGroup when the options benefit from a vertical list and SegmentedControl when a short set of peer views fits side by side. Selection uses a neutral fill with a check, dot or concise label. Switch and Slider use opaque thumbs. The slider can display its formatted value next to the label. Keep a single keyboard focus indicator and honor reduced motion for the segmented selection.
+
+Use FilterChip for compact filters. Keep selection state in the caller and group related filters under an accessible name. Use the removable variant for applied filters with a named remove action.
+
+### Navigation
+
+Use the [main-site navigation primitives](../apps/web/src/main/ui/navigation.tsx). Use PageNav links for real destinations and Base UI Tabs for local content panels. Use Editorial for an open list with an underline on the current item. Use Soft for a compact view switch. Pair each tab with its panel, and identify the current page in navigation links and breadcrumbs.
+
+Use Numbered pagination when readers need direct access to the first, last or nearby pages. Use Compact when space is limited or when moving one page at a time is sufficient. The caller owns the current page and its data. For cursor-backed lists, use the shared Button for Load More and reflect the existing loading and end-of-list states.
+
 ### Gallery
 
 Open the [development Main UI Gallery](http://127.0.0.1:17320/lab/ui/main/) for color, type, spacing, radius and surface specimens. Colors opens by default. Every category has a shareable link such as `/lab/ui/main?section=typography`. The Light, Dark and System preview stays active across category changes during the visit. The component directory links to available foundations and lists planned component groups. Add specimens to their category in [`main-sections.tsx`](../apps/web/src/lab/ui/main-sections.tsx).
 
 The [Scrollbars](http://127.0.0.1:17320/lab/ui/main?section=scrollbars), [Actions](http://127.0.0.1:17320/lab/ui/main?section=actions) and [Inputs](http://127.0.0.1:17320/lab/ui/main?section=inputs) sections show the live document gauge, bounded scroll regions, shared action controls and field states on different surfaces.
+
+Use [Choices](http://127.0.0.1:17320/lab/ui/main?section=choices) to try selection states, disabled controls and sliders. Use [Navigation](http://127.0.0.1:17320/lab/ui/main?section=navigation) to try page links, tabs, both pagination variants, breadcrumbs and cursor-based loading.

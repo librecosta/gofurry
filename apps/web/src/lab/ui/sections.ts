@@ -22,6 +22,8 @@ export const mainSections = [
   ['scrollbars', 'Scrollbars'],
   ['actions', 'Actions'],
   ['inputs', 'Inputs'],
+  ['choices', 'Choices'],
+  ['navigation', 'Navigation'],
   ['components', 'Component directory'],
 ] as const
 
