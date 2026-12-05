@@ -42,6 +42,13 @@ export function IconButton({
   </BaseButton>
 }
 
+export function IconLink({ size = 'compact', className, children, ...props }:
+  ComponentPropsWithRef<'a'> & { href: string; 'aria-label': string; size?: ActionSize }) {
+  return <a {...props} className={cx(styles.action, styles.iconButton, styles[size], styles.ghost, className)}>
+    <span className={styles.icon} aria-hidden="true">{children}</span>
+  </a>
+}
+
 export function Link({ variant = 'body', className, children, ...props }:
   ComponentPropsWithRef<'a'> & { variant?: 'body' | 'section' | 'external' }) {
   return <a {...props} className={cx(styles.link, variant !== 'body' && styles[variant], className)}>

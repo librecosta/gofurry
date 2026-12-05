@@ -75,7 +75,15 @@ Place [ChannelNavigation](../apps/web/src/main/channel-navigation.tsx) directly 
 
 The global footer closes the page with a quiet, theme-aware soft surface. Organize real destinations into concise groups and expand them only as the product grows.
 
-Place [GlobalFooter](../apps/web/src/main/global-footer.tsx) 48px after the content. Use Soft Surface (`#F5F5F6` light, `#222428` dark), 32px vertical padding and 32px column gaps. From 1024px, align the official logo and attribution column with the Sites, Games and Products groups. Below 1024px the brand spans its own row, and below 480px the groups wrap into two columns. Use 14px group headings and links, with 600 and 400 weight respectively. Separate the 13px copyright and official LibreCosta link with a single divider. The channel links share the localized destinations used by ChannelNavigation. Products uses the localized Start path and the same regional Tool4Furry addresses as the Home mega menu.
+Place [GlobalFooter](../apps/web/src/main/global-footer.tsx) 48px after the content. Use Soft Surface (`#F5F5F6` light, `#222428` dark) with 24px top padding, 12px bottom padding and 32px column gaps. From 1024px, the brand column sits to the left of Information and Legal. Below 1024px, dedicate the first row to the brand, with the logo and introduction on the left and community links on the right. Let the brand row wrap when space is limited. Keep Information and Legal side by side below it.
+
+Use the official GoFurry horizontal logo and a short product introduction. Place community links below it on desktop. Use the shared IconLink and Tooltip with 32px actions, 20px Phosphor icons, 8px gaps, Text Secondary and a neutral hover fill. Enable only confirmed official destinations. The current configuration uses the GoFurry GitHub project and the INTL Telegram channel.
+
+Use 14px / 600 group headings and 14px / 400 entries. Information reserves About (`/about`), Advertising (`/advertising`) and Contact (`/contact`). Legal reserves Terms of Service (`/terms`), Privacy Policy (`/privacy`) and Legal Notice (`/legal`). Layouts previews these labels as text until the pages are published. Once a page is published, localize its link with the deployment's route conventions.
+
+Start the 13px copyright row 16px below the columns and 12px below its divider. Align `© 2026 GoFurry · Explore the Furry World.` with the regional attribution link at the opposite end. In later calendar years, display `2026–YYYY`. Keep the English slogan across languages. INTL links LibreCosta to `https://librecosta.com/`. CN links the company name to `https://librecosta.cn/`. Allow both ends to wrap on narrow screens.
+
+In CN, place the ICP number and public security icon and number at opposite ends of a 12px row, 8px below the copyright, using the same alignment and a single shared divider above both rows. Read the approved numbers, local icon and official lookup URLs from [shared deployment filing data](../apps/web/src/deployment-filings.ts). Use records for the deployed domain and operator. Layouts shows explicit pending labels, and the public footer renders confirmed records. INTL omits the filing row.
 
 ### Navigation Progress
 

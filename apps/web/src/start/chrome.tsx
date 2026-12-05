@@ -1,4 +1,5 @@
 import { cx } from '../styles/classes'
+import { icpFilingLookup } from '../deployment-filings'
 import { Link } from '@tanstack/react-router'
 import { useId, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
@@ -89,7 +90,7 @@ export function StartFooter() {
   return <footer data-start-filing className={styles.footer}>
     <span className={styles.text}>{m.company}</span>
     <div className={cx(styles.text, styles.filings)}>
-      {cnFiling.icp ? <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer" className={styles.footerLink}>{cnFiling.icp.number}</a>
+      {cnFiling.icp ? <a href={icpFilingLookup} target="_blank" rel="noopener noreferrer" className={styles.footerLink}>{cnFiling.icp.number}</a>
         : cnFiling.showPending && <span>{m.icpPending}</span>}
       {hasICP && hasSecurity && <span aria-hidden="true">·</span>}
       {cnFiling.publicSecurity ? <a href={cnFiling.publicSecurity.queryUrl} target="_blank" rel="noopener noreferrer" className={styles.footerLink}>
