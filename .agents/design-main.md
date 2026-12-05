@@ -99,6 +99,16 @@ Use Metric to lay out a labeled figure with an optional unit and supporting text
 
 Use Table for comparable rows and columns. Give every table a descriptive caption and use native column and row headers where appropriate. Mark numeric cells and their headers with `data-align="numeric"` for end alignment and tabular figures. Prefer Default for ordinary rows and Compact for dense lists. Give wide tables a content-appropriate minimum inline size so they scroll within the keyboard-focusable table region.
 
+### Reading
+
+Reading layouts prioritize the content itself. Use open typography, comfortable line lengths and consistent vertical rhythm. Keep prose on the page canvas and reserve grouped surfaces for content that benefits from a distinct visual boundary.
+
+Use [Prose](../apps/web/src/main/ui/reading.tsx) for semantic article content. It uses the Reading type role with a 70ch measure and 20px between paragraphs. H2 starts a section with 32px above it, and H3 sets off a subsection with 24px above it. Leave 12px between a heading and its content. Use `width="available"` when a surrounding layout sets its own reading width, and set `lang` for content in a different language.
+
+Use ArticleHeading for a title, optional lead and Metadata. Choose its semantic heading level for the document outline. Use Figure with MediaFrame when an image needs a reserved aspect ratio, a caption or attribution. Use SourceReference for a named link to the original source. Plain semantic images, links and tables use the shared prose presentation.
+
+Use Table for wide tables so they scroll in their own named region. Preformatted blocks share the internal scrollbar and retain whitespace. Give keyboard-focusable code samples an accessible name when readers need to scroll them. Prose takes rendered children and adds presentation. Reviewed RichHTML stays within the existing canonical snapshot and renderer boundary.
+
 ### Gallery
 
 Open the [development Main UI Gallery](http://127.0.0.1:17320/lab/ui/main/) for color, type, spacing, radius and surface specimens. Colors opens by default. Every category has a shareable link such as `/lab/ui/main?section=typography`. The Light, Dark and System preview stays active across category changes during the visit. The component directory links to available foundations and lists planned component groups. Add specimens to their category in [`main-sections.tsx`](../apps/web/src/lab/ui/main-sections.tsx).
@@ -112,3 +122,5 @@ Use [Overlays](http://127.0.0.1:17320/lab/ui/main?section=overlays) to try neste
 Use [Editorial](http://127.0.0.1:17320/lab/ui/main?section=editorial) to inspect section headers, card and row layouts, and announcements. Use [Media](http://127.0.0.1:17320/lab/ui/main?section=media) to compare ratios, image fit and fallbacks. Both sections draw their live examples from the development deployment's public Sites and Games data.
 
 Use [Data display](http://127.0.0.1:17320/lab/ui/main?section=data-display) to inspect labels, status variants, descriptions, figures and table density on the canvas and a soft surface.
+
+Use [Reading](http://127.0.0.1:17320/lab/ui/main?section=reading) to compare English and Simplified Chinese articles, including headings, nested lists, figures, sources, tables and code.

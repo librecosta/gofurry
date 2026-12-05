@@ -5,15 +5,16 @@ import styles from './main.module.scss'
 
 const repository = 'https://github.com/librecosta/gofurry/blob/develop/apps/web/src/'
 
-export function Specimen({ id, title, description, usage, children, sources = [['Token source', 'styles/tokens.scss']] }: {
+export function Specimen({ id, title, description, usage, children, surface, sources = [['Token source', 'styles/tokens.scss']] }: {
   id: MainSection
   title: string
   description: string
   usage: string
   children: ReactNode
+  surface?: 'canvas'
   sources?: readonly (readonly [label: string, path: string])[]
 }) {
-  return <section id={id} className={styles.specimen} data-gallery-section={id} aria-labelledby={id + '-title'}>
+  return <section id={id} className={styles.specimen} data-gallery-section={id} data-surface={surface} aria-labelledby={id + '-title'}>
     <header className={styles.specimenHeader}>
       <h2 id={id + '-title'}>{title}</h2>
       <p>{description}</p>

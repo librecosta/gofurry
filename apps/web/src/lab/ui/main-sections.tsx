@@ -12,6 +12,7 @@ import { Overlays } from './main-overlays'
 import { Feedback } from './main-feedback'
 import { Editorial, Media } from './main-editorial'
 import { DataDisplay } from './main-data-display'
+import { Reading } from './main-reading'
 import type { ContentSamples } from './content-samples'
 import styles from './main.module.scss'
 
@@ -86,6 +87,7 @@ export const mainSectionViews = {
   editorial: Editorial,
   media: Media,
   'data-display': DataDisplay,
+  reading: Reading,
   components: ComponentDirectory,
 } satisfies Record<MainSection, (props: { values: TokenValues; content?: ContentSamples }) => ReactNode>
 
@@ -151,7 +153,7 @@ function ComponentDirectory() {
             <li key={id}><Link to="/lab/ui/main" search={{ section: id }}>{label}</Link></li>)}
         </ul>
       </dd></div>
-      <div><dt>Planned</dt><dd>Context menu and reading layouts. Rankings, ratings, timelines, charts and carousels will be shaped by the pages that use them.</dd></div>
+      <div><dt>Planned</dt><dd>Context menu. Article and detail page layouts, rankings, ratings, timelines, charts and carousels will be shaped by the pages that use them.</dd></div>
     </dl>
   </section>
 }

@@ -80,7 +80,7 @@
 
   &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 }
-.table {
+.table, .proseTables :where(table) {
   --row-size: 40px;
   --cell-inset: var(--space-8);
   inline-size: 100%;

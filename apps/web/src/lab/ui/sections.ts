@@ -29,6 +29,7 @@ export const mainSections = [
   ['editorial', 'Editorial'],
   ['media', 'Media'],
   ['data-display', 'Data display'],
+  ['reading', 'Reading'],
   ['components', 'Component directory'],
 ] as const
 
