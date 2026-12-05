@@ -57,6 +57,7 @@ export function GlobalHeader({ channel, region, ...preferences }: HeaderPreferen
   const measurePanelSpace = ecosystemOpen || panel === 'search'
   const masthead = useRef<HTMLElement>(null)
   const home = useRef<HTMLDivElement>(null)
+  const homeLink = useRef<HTMLAnchorElement>(null)
   const menu = useRef<HTMLDivElement>(null)
   const toggle = useRef<HTMLButtonElement>(null)
   const hoverTimer = useRef<number>(undefined)
@@ -119,7 +120,8 @@ export function GlobalHeader({ channel, region, ...preferences }: HeaderPreferen
       if (event.key !== 'Escape' || event.defaultPrevented) return
       event.preventDefault()
       setPanel(null)
-      toggle.current?.focus()
+      const trigger = window.matchMedia('(width < 768px)').matches ? toggle.current : homeLink.current
+      trigger?.focus()
     }
     document.addEventListener('pointerdown', dismiss)
     document.addEventListener('focusin', dismiss)
@@ -146,18 +148,19 @@ export function GlobalHeader({ channel, region, ...preferences }: HeaderPreferen
               hoverTimer.current = window.setTimeout(() => setPanel(previous => previous ?? 'ecosystem'), 150)
             }
           }}
-          onPointerLeave={event => { if (event.pointerType === 'mouse') leaveEcosystem() }}>
-          <a href="/" aria-current={channel === 'home' ? 'page' : undefined} onClick={() => setPanel(null)}>{copy.home}</a>
+          onPointerLeave={event => { if (event.pointerType === 'mouse') leaveEcosystem() }}
+          onKeyDown={event => {
+            if (event.key !== 'ArrowDown') return
+            event.preventDefault()
+            openEcosystem(true)
+          }}>
+          <a href="/" ref={homeLink} aria-current={channel === 'home' ? 'page' : undefined}
+            aria-keyshortcuts="ArrowDown" onClick={() => setPanel(null)}>{copy.home}</a>
           <button type="button" ref={toggle} className={styles.ecosystemToggle} aria-label={copy.ecosystem}
             aria-expanded={ecosystemOpen} aria-controls={ecosystemOpen ? menuId : undefined}
             onClick={event => {
               if (ecosystemOpen) { clearHover(); setPanel(null) }
               else openEcosystem(event.detail === 0)
-            }}
-            onKeyDown={event => {
-              if (event.key !== 'ArrowDown') return
-              event.preventDefault()
-              openEcosystem(true)
             }}><CaretDownIcon size={13} aria-hidden="true" /></button>
         </div>
         {(['sites', 'games'] as const).map(item => <a key={item} className={styles.navItem}

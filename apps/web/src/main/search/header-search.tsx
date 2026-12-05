@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { ArrowElbowDownLeftIcon } from '@phosphor-icons/react/dist/ssr/ArrowElbowDownLeft'
 import { ArrowRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowRight'
 import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/ssr/MagnifyingGlass'
 import type { Locale, Region } from '../../locale-path'
@@ -34,7 +35,7 @@ export function HeaderSearch({ locale, region, open, onOpenChange }: {
       status: !group ? copy.loading : 'error' in group ? copy.failed : group.items.length === 0 ? copy.empty : undefined,
     }
   })
-  const options = groups.flatMap(group => [...group.items.map(item => item.href), group.directory]).concat(all)
+  const options = groups.flatMap(group => [group.directory, ...group.items.map(item => item.href)]).concat(all)
   const active = expanded ? options.indexOf(activeHref ?? '') : -1
   const optionId = (href: string) => id + '-option-' + options.indexOf(href)
 
@@ -136,14 +137,16 @@ export function HeaderSearch({ locale, region, open, onOpenChange }: {
       {expanded && <div id={id} className={styles.suggestions} role="listbox" aria-label={copy.title}>
         {groups.map(({ channel, directory, items, status }) => <div key={channel} role="group" aria-label={copy[channel]}
           className={styles.suggestionGroup}>
-          <div className={styles.groupLabel}>{copy[channel]}</div>
+          <div className={styles.groupHeader}>
+            <span className={styles.groupLabel}>{copy[channel]}</span>
+            <a className={styles.groupLink} href={directory} {...optionProps(directory)}>
+              {channel === 'sites' ? copy.allSites : copy.allGames}<ArrowRightIcon size={12} aria-hidden="true" />
+            </a>
+          </div>
           {status && <p className={styles.groupStatus} role="status">{status}</p>}
           {items.map(item => <SearchResultLink key={item.href} item={item} channel={channel} {...optionProps(item.href)} />)}
-          <a className={styles.groupLink} href={directory} {...optionProps(directory)}>
-            {channel === 'sites' ? copy.allSites : copy.allGames}<ArrowRightIcon size={14} aria-hidden="true" />
-          </a>
         </div>)}
-        <a className={styles.allLink} href={all} {...optionProps(all)}>{copy.all}<ArrowRightIcon size={16} aria-hidden="true" /></a>
+        <a className={styles.allLink} href={all} {...optionProps(all)}>{copy.all}<ArrowElbowDownLeftIcon size={16} aria-hidden="true" /></a>
       </div>}
     </form>
   </div>

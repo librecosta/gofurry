@@ -18,15 +18,32 @@ task dev:api
 task dev:web
 ```
 
-Stop local services with `task stop`, or only one with `task stop:web` / `task stop:api`. These commands check process ownership in this checkout before stopping listeners on 17320/17321; already-free ports are harmless. PostgreSQL, Redis and containers are not stopped. Windows uses native process inspection; macOS/Linux need `lsof`. On Windows, stopping terminates the local process; use Ctrl+C in its original terminal when graceful shutdown is needed. `task dev:api CONFIG=<absolute YAML>` also supports an explicit alternate configuration.
+For main-site development and review, prefer the INTL deployment. Use the same region for the API, Web and migrations.
+
+```sh
+task migrate REGION=INTL ACTION=status
+task dev:api REGION=INTL
+task dev:web REGION=INTL
+```
+
+Use `REGION=CN` for the CN deployment. Keep private YAML in the following locations and configure the infrastructure for each deployment separately.
+
+| Region | API and migrations | Web |
+| --- | --- | --- |
+| CN | `config.cn.local.yaml` | `apps/web/config.cn.local.yaml` |
+| INTL | `config.intl.local.yaml` | `apps/web/config.intl.local.yaml` |
+
+Set `deployment.region` in the API file and `region` in the Web file to the requested region. An explicit `REGION` requires a matching file. Use `CONFIG=<absolute YAML>` on any of the three tasks to choose an alternate file. Without `REGION` or `CONFIG`, the API and migrations use `config.yaml`. The Web uses `GOFURRY_WEB_CONFIG_FILE` when set and otherwise uses `apps/web/config.example.yaml`.
+
+Run `task stop` before switching both services to another region. Use `task stop:web` or `task stop:api` to stop one service. These commands check process ownership in this checkout before stopping listeners on 17320/17321. Already-free ports are harmless. PostgreSQL, Redis and containers are outside the stop commands' scope. Windows uses native process inspection. macOS and Linux use `lsof`. On Windows, use Ctrl+C in the original terminal for a graceful shutdown.
 
 - Web: <http://127.0.0.1:17320>; development `/api/**` proxies through Nitro route rules to API port 17321. Production has no general automatic API proxy or cross-region fallback.
 - API: <http://127.0.0.1:17321/api/v1/status>. Both expose `/livez` and `/readyz`.
-- Official wallpapers need `database` and development `storage` configured in the same root `config.yaml` used by `task dev:api`, with PostgreSQL running and explicit migrations applied. `/readyz` can remain healthy while this optional feature is unavailable. A missing database makes detail/random return 503; it never silently loads `.local` integration YAML or static JSON. Keep daily development databases separate from resettable `_test` databases. See [wallpaper setup and development import](docs/wallpapers.md).
+- Official wallpapers need `database` and development `storage` in the selected API YAML, with PostgreSQL running and explicit migrations applied. `/readyz` can remain healthy while this optional feature is unavailable. A missing database makes detail/random return 503. Keep daily development databases separate from resettable `_test` databases. See [wallpaper setup and development import](docs/wallpapers.md).
 - Standalone API: `bin/api --config config.yaml` (`bin/api.exe` on Windows). Probe: `bin/api healthcheck --config config.yaml`. The probe derives host/port from that YAML, including wildcard listeners.
 - Production Web: `task build:web` compiles SSR in Docker; package with `apps/web/Dockerfile` and run the Node-only image. Native development can still use `pnpm --filter @gofurry/web build` and `pnpm --filter @gofurry/web start`. For local Node, set `HOST=127.0.0.1 PORT=17320` (PowerShell: `$env:HOST='127.0.0.1'; $env:PORT='17320'`). The container retains internal port 3000.
 
-For native development with an existing VPN database, run `task migrate ACTION=status` against the same private YAML used by `task dev:api`. Confirm the development target and verify a restorable backup before explicitly applying a pending migration. After starting both services, check the catalog API and `/games` in addition to readiness. For Management or Harvest changes, also verify the affected flow with the native services. Record isolated tests, the real migration status and the native smoke test separately.
+For native development with an existing VPN database, run `task migrate ACTION=status` with the same `REGION` or `CONFIG` used by `task dev:api`. Confirm the development target and verify a restorable backup before explicitly applying a pending migration. After starting both services, check the catalog API and `/games` in addition to readiness. For Management or Harvest changes, also verify the affected flow with the native services. Record isolated tests, the real migration status and the native smoke test separately.
 
 ## API configuration and JSON
 

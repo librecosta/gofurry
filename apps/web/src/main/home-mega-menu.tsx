@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, type RefObject } from 'react'
 import { Tabs } from '@base-ui/react/tabs'
 import { ArrowUpRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowUpRight'
 import { BrowsersIcon } from '@phosphor-icons/react/dist/ssr/Browsers'
-import { CaretRightIcon } from '@phosphor-icons/react/dist/ssr/CaretRight'
 import { CompassIcon } from '@phosphor-icons/react/dist/ssr/Compass'
 import { GameControllerIcon } from '@phosphor-icons/react/dist/ssr/GameController'
 import { GlobeIcon } from '@phosphor-icons/react/dist/ssr/Globe'
@@ -65,7 +64,7 @@ export function HomeMegaMenu({ id, locale, region, panelRef, focusOnMount, onEnt
         <Tabs.List aria-label={label} activateOnFocus className={styles.categories}>
           {groups.map(({ id, label, icon: Icon }, index) => <Tabs.Tab key={id} value={id} className={styles.category}
             ref={index === 0 ? firstTab : undefined} onPointerEnter={event => { if (event.pointerType === 'mouse') setCategory(id) }}>
-            <Icon size={16} aria-hidden="true" />{label[locale]}<CaretRightIcon size={12} aria-hidden="true" />
+            <Icon size={16} aria-hidden="true" />{label[locale]}
           </Tabs.Tab>)}
         </Tabs.List>
         {groups.map(({ id, links }) => <Tabs.Panel key={id} value={id} className={styles.links}>

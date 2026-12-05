@@ -5,11 +5,9 @@
   --masthead-search: #363a40;
   --masthead-hover: #363a40;
   --masthead-selected: #454951;
-  --masthead-divider: #383c43;
   --masthead-indicator: #e5583d;
 
   position: relative;
-  border-block-end: 1px solid var(--masthead-divider);
   background: var(--masthead-background);
 }
 
@@ -18,7 +16,7 @@
   display: grid;
   grid-template-columns: var(--header-logo-width) minmax(0, 1fr) auto;
   grid-template-areas: 'brand navigation actions';
-  min-block-size: calc(var(--page-header-height) - 1px);
+  min-block-size: var(--page-header-height);
   align-items: center;
 }
 
@@ -59,7 +57,8 @@
   &::after {
     content: '';
     position: absolute;
-    inset: auto 0 -1px;
+    inset-inline: 0;
+    inset-block-end: 0;
     block-size: 3px;
     background: var(--masthead-indicator);
     transform: scaleX(0);
@@ -76,7 +75,7 @@
 }
 
 .ecosystemToggle {
-  display: grid;
+  display: none;
   place-items: center;
   inline-size: var(--space-24);
   min-block-size: var(--control-compact);
@@ -147,13 +146,13 @@
 @media (width < 768px) {
   .row {
     grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-rows: var(--page-header-height) calc(var(--control-default) - 1px);
+    grid-template-rows: var(--page-header-height) var(--control-default);
     grid-template-areas: 'brand actions' 'navigation navigation';
     column-gap: var(--space-8);
   }
 
   .navigation, .actions { margin-inline-start: 0; }
-  .ecosystemToggle { inline-size: var(--space-32); }
+  .ecosystemToggle { display: grid; inline-size: var(--space-32); }
 
   .start { padding: 0; }
   .startLabel { display: none; }

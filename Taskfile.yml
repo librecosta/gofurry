@@ -4,7 +4,7 @@ env:
   GOTOOLCHAIN: local
 
 vars:
-  CONFIG: '{{.ROOT_DIR}}/config.yaml'
+  DEFAULT_API_CONFIG: '{{.ROOT_DIR}}/config.yaml'
   NODE_IMAGE: node:24.22.1-bookworm-slim
 
 tasks:
@@ -17,12 +17,19 @@ tasks:
       - pnpm install --frozen-lockfile
       - go -C services/api mod download
   dev:web:
+    dir: apps/web
+    vars:
+      DEV_WEB_CONFIG: '{{if .CONFIG}}{{.CONFIG}}{{else if .REGION}}{{.ROOT_DIR}}/apps/web/config.{{lower .REGION}}.local.yaml{{else}}{{default (print .ROOT_DIR "/apps/web/config.example.yaml") .GOFURRY_WEB_CONFIG_FILE}}{{end}}'
     cmds:
-      - pnpm --filter @gofurry/web dev
+      - '{{if .REGION}}node "{{.ROOT_DIR}}/scripts/check-dev-region.mjs" web "{{.REGION}}" "{{.DEV_WEB_CONFIG}}"{{end}}'
+      - GOFURRY_WEB_CONFIG_FILE="{{.DEV_WEB_CONFIG}}" pnpm dev
   dev:api:
     dir: services/api
+    vars:
+      DEV_API_CONFIG: &dev_api_config '{{if .CONFIG}}{{.CONFIG}}{{else if .REGION}}{{.ROOT_DIR}}/config.{{lower .REGION}}.local.yaml{{else}}{{.DEFAULT_API_CONFIG}}{{end}}'
     cmds:
-      - go run ./cmd/api --config "{{.CONFIG}}"
+      - '{{if .REGION}}node "{{.ROOT_DIR}}/scripts/check-dev-region.mjs" api "{{.REGION}}" "{{.DEV_API_CONFIG}}"{{end}}'
+      - go run ./cmd/api --config "{{.DEV_API_CONFIG}}"
   stop:
     desc: Stop this checkout's local Web and API on ports 17320/17321
     cmds:
@@ -40,10 +47,13 @@ tasks:
     cmds:
       - python scripts/init-geonames.py
   migrate:
+    dir: services/api
     vars:
       ACTION: '{{default "status" .ACTION}}'
+      DEV_API_CONFIG: *dev_api_config
     cmds:
-      - go -C services/api run ./cmd/api migrate {{.ACTION}} --config "{{.CONFIG}}" --dir "{{.ROOT_DIR}}/services/api/migrations"
+      - '{{if .REGION}}node "{{.ROOT_DIR}}/scripts/check-dev-region.mjs" api "{{.REGION}}" "{{.DEV_API_CONFIG}}"{{end}}'
+      - go run ./cmd/api migrate {{.ACTION}} --config "{{.DEV_API_CONFIG}}" --dir "{{.ROOT_DIR}}/services/api/migrations"
   sql:generate:
     dir: services/api
     cmds:
@@ -80,24 +90,24 @@ tasks:
   check:wallpapers:db:
     desc: Reset only an explicitly configured owned gofurry_c2_*_test database; storage is simulated
     cmds:
-      - go -C services/api test -count=1 -tags=integration ./internal/wallpaper -args -wallpaper-config "{{.CONFIG}}"
+      - go -C services/api test -count=1 -tags=integration ./internal/wallpaper -args -wallpaper-config "{{default .DEFAULT_API_CONFIG .CONFIG}}"
   check:wallpapers:storage:
     desc: Real isolated development storage and native management acceptance; stop other test instances first
     requires:
       vars: [BUCKET, PUBLIC_BASE]
     cmds:
-      - go -C services/api test -count=1 -tags=integration ./internal/wallpaper -args -wallpaper-config "{{.CONFIG}}" -development-bucket "{{.BUCKET}}" -development-public-base "{{.PUBLIC_BASE}}"
-      - go -C services/api test -count=1 -tags=integration ./internal/server -run '^TestManagementRealDevelopmentHTTP$' -args -wallpaper-runtime-config "{{.CONFIG}}" -development-bucket "{{.BUCKET}}" -development-public-base "{{.PUBLIC_BASE}}"
+      - go -C services/api test -count=1 -tags=integration ./internal/wallpaper -args -wallpaper-config "{{default .DEFAULT_API_CONFIG .CONFIG}}" -development-bucket "{{.BUCKET}}" -development-public-base "{{.PUBLIC_BASE}}"
+      - go -C services/api test -count=1 -tags=integration ./internal/server -run '^TestManagementRealDevelopmentHTTP$' -args -wallpaper-runtime-config "{{default .DEFAULT_API_CONFIG .CONFIG}}" -development-bucket "{{.BUCKET}}" -development-public-base "{{.PUBLIC_BASE}}"
   check:wallpapers:schema:
     desc: Explicit migration acceptance on an owned gofurry_c2_*_empty_test database
     cmds:
-      - go -C services/api test -count=1 -tags=integration ./internal/database -args -empty-wallpaper-config "{{.CONFIG}}"
+      - go -C services/api test -count=1 -tags=integration ./internal/database -args -empty-wallpaper-config "{{default .DEFAULT_API_CONFIG .CONFIG}}"
   check:wallpapers:link:
     desc: Read-only audit correlation against an explicit C3 browser observation
     requires:
       vars: [OBSERVATION]
     cmds:
-      - go -C services/api test -count=1 -tags=integration ./internal/wallpaper -run '^TestC3CrossServiceAudit$' -args -wallpaper-config "{{.CONFIG}}" -c3-observation "{{.OBSERVATION}}"
+      - go -C services/api test -count=1 -tags=integration ./internal/wallpaper -run '^TestC3CrossServiceAudit$' -args -wallpaper-config "{{default .DEFAULT_API_CONFIG .CONFIG}}" -c3-observation "{{.OBSERVATION}}"
   wallpaper:import:
     requires:
       vars: [BUCKET, PUBLIC_BASE]
@@ -105,7 +115,7 @@ tasks:
       INPUT: '{{default (print .ROOT_DIR "/services/api/internal/handlers/backgrounds.json") .INPUT}}'
       REVIEWED: '{{default "false" .REVIEWED}}'
     cmds:
-      - go -C services/api run ./cmd/api wallpaper-import "{{.INPUT}}" --config "{{.CONFIG}}" --development-bucket "{{.BUCKET}}" --development-public-base "{{.PUBLIC_BASE}}" --confirm-reviewed-sfw={{.REVIEWED}}
+      - go -C services/api run ./cmd/api wallpaper-import "{{.INPUT}}" --config "{{default .DEFAULT_API_CONFIG .CONFIG}}" --development-bucket "{{.BUCKET}}" --development-public-base "{{.PUBLIC_BASE}}" --confirm-reviewed-sfw={{.REVIEWED}}
   check:
     desc: Verify toolchains, Go formatting/vet/tests/build, Web build/types and browser smoke tests
     cmds:

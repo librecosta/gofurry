@@ -38,9 +38,15 @@
 .suggestionGroup + .suggestionGroup, .allLink { border-block-start: 1px solid var(--divider); }
 .suggestionGroup { padding-block: var(--space-4); }
 
-.groupLabel, .groupStatus { margin: 0; padding: var(--space-4) var(--space-8); }
+.groupHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  padding-inline-start: var(--space-8);
+}
 .groupLabel { font-weight: var(--type-ui-weight-emphasis); }
-.groupStatus { color: var(--text-muted); font-size: var(--type-metadata-size); }
+.groupStatus { margin: 0; padding: var(--space-4) var(--space-8); color: var(--text-muted); font-size: var(--type-metadata-size); }
 
 .result, .groupLink, .allLink {
   display: flex;
@@ -56,12 +62,22 @@
   &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 }
 
-.groupLink, .allLink {
+.groupLink {
+  min-block-size: var(--space-24);
+  gap: var(--space-4);
+  color: var(--link);
+  font: var(--type-metadata-weight) var(--type-metadata-size)/var(--type-metadata-line) var(--font-sans);
+  white-space: nowrap;
+  svg { flex: none; }
+}
+.allLink {
   min-block-size: var(--control-compact);
   justify-content: space-between;
   color: var(--link);
+  border-start-start-radius: 0;
+  border-start-end-radius: 0;
+  font-weight: var(--type-ui-weight-emphasis);
 }
-.allLink { border-start-start-radius: 0; border-start-end-radius: 0; font-weight: var(--type-ui-weight-emphasis); }
 
 .thumbnail {
   flex: none;

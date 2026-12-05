@@ -27,6 +27,8 @@ Read [.agents/forbidden.md](.agents/forbidden.md) before changes. For visual wor
 ## Native-First Development
 
 - Use native Windows Go/Node and existing explicit private YAML with the configured development infrastructure. Keep ordinary development commands and unit tests native.
+
+- Prefer `REGION=INTL` for main-site development and review. Run `task dev:api REGION=INTL` and `task dev:web REGION=INTL` in separate terminals. Use `REGION=CN` for the CN deployment. Regional private YAML lives at `config.<cn|intl>.local.yaml` and `apps/web/config.<cn|intl>.local.yaml`. Run `task stop` before switching both services to another region. Use the same `REGION` with `task migrate ACTION=status`.
 - Codex must never invoke Docker, Docker Compose, Podman, Testcontainers or tasks that invoke them on its own. Containers are reserved for an explicitly authorized deployment, production build or container acceptance task. Container fixtures may never substitute for native development integration.
 - Apply migrations explicitly after checking the database target and backup. Startup never migrates. Keep fixture resets, destructive tests and batch rebuilds away from persistent development data.
 - Report native tests, actual development database status and real local HTTP verification separately. Identify any checks that could not run.
