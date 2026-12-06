@@ -295,7 +295,8 @@ func TestNavigationPostgreSQLRedis(t *testing.T) {
 		out.Featured[1].CoverURL != "" || out.Featured[1].VisitURL != "https://site.example.com/entry?type=fixture" ||
 		len(out.Trending) != 2 || out.Trending[0].PublicID != a.PublicID || out.Trending[0].Rank != 1 ||
 		out.Trending[1].PublicID != b.PublicID || out.Trending[1].Rank != 2 ||
-		len(out.Recent) != 3 || out.Recent[0].PublicID != a.PublicID || len(out.Categories) != 8 || out.Categories[0].Count != 3 {
+		len(out.Recent) != 3 || out.Recent[0].PublicID != c.PublicID || out.Recent[2].PublicID != a.PublicID ||
+		len(out.Categories) != 8 || out.Categories[0].Count != 3 {
 		t.Fatalf("unexpected independent discovery sections %+v", out)
 	}
 	random, err := svc.Random(ctx, []string{a.PublicID, b.PublicID}, []string{c.PublicID})
