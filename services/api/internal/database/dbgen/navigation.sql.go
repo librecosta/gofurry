@@ -71,83 +71,6 @@ func (q *Queries) CountNavigationInteraction(ctx context.Context, arg CountNavig
 	return result.RowsAffected(), nil
 }
 
-const inspectNavigationFeatures = `-- name: InspectNavigationFeatures :many
-SELECT f.slot, f.site_id, f.revision, f.actor, f.reason, f.updated_at,coalesce(s.public_id,'')::text AS public_id,(v.id IS NOT NULL)::boolean AS visible
-FROM site_navigation_features f LEFT JOIN sites s ON s.id=f.site_id
-LEFT JOIN site_public_navigation v ON v.id=f.site_id ORDER BY f.slot
-`
-
-type InspectNavigationFeaturesRow struct {
-	Slot      string             `json:"slot"`
-	SiteID    *uuid.UUID         `json:"site_id"`
-	Revision  int64              `json:"revision"`
-	Actor     pgtype.Text        `json:"actor"`
-	Reason    pgtype.Text        `json:"reason"`
-	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
-	PublicID  string             `json:"public_id"`
-	Visible   bool               `json:"visible"`
-}
-
-func (q *Queries) InspectNavigationFeatures(ctx context.Context) ([]InspectNavigationFeaturesRow, error) {
-	rows, err := q.db.Query(ctx, inspectNavigationFeatures)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []InspectNavigationFeaturesRow{}
-	for rows.Next() {
-		var i InspectNavigationFeaturesRow
-		if err := rows.Scan(
-			&i.Slot,
-			&i.SiteID,
-			&i.Revision,
-			&i.Actor,
-			&i.Reason,
-			&i.UpdatedAt,
-			&i.PublicID,
-			&i.Visible,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const lockNavigationFeatures = `-- name: LockNavigationFeatures :many
-SELECT slot, site_id, revision, actor, reason, updated_at FROM site_navigation_features ORDER BY slot FOR UPDATE
-`
-
-func (q *Queries) LockNavigationFeatures(ctx context.Context) ([]SiteNavigationFeature, error) {
-	rows, err := q.db.Query(ctx, lockNavigationFeatures)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []SiteNavigationFeature{}
-	for rows.Next() {
-		var i SiteNavigationFeature
-		if err := rows.Scan(
-			&i.Slot,
-			&i.SiteID,
-			&i.Revision,
-			&i.Actor,
-			&i.Reason,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const lockNavigationHeat = `-- name: LockNavigationHeat :one
 SELECT pg_try_advisory_xact_lock(hashtextextended('gofurry/navigation/heat-v1',0))
 `
@@ -186,6 +109,61 @@ func (q *Queries) LockNavigationSite(ctx context.Context, publicID string) (Site
 		&i.FeaturedCoverAssetKey,
 	)
 	return i, err
+}
+
+const lockSiteNavigationEditorial = `-- name: LockSiteNavigationEditorial :one
+SELECT singleton, revision, featured_sites FROM site_navigation_editorial WHERE singleton FOR UPDATE
+`
+
+func (q *Queries) LockSiteNavigationEditorial(ctx context.Context) (SiteNavigationEditorial, error) {
+	row := q.db.QueryRow(ctx, lockSiteNavigationEditorial)
+	var i SiteNavigationEditorial
+	err := row.Scan(&i.Singleton, &i.Revision, &i.FeaturedSites)
+	return i, err
+}
+
+const managedEditorialSites = `-- name: ManagedEditorialSites :many
+SELECT s.public_id,s.slug,s.status,(v.id IS NOT NULL)::boolean AS public,
+ coalesce((SELECT jsonb_agg(jsonb_build_object('locale',l.locale,'name',l.name,'summary',l.summary) ORDER BY l.locale)
+  FROM site_localizations l WHERE l.site_id=s.id),'[]'::jsonb)::jsonb AS localizations
+FROM unnest($1::text[]) WITH ORDINALITY AS chosen(public_id,position)
+JOIN sites s ON s.public_id=chosen.public_id
+LEFT JOIN site_public_navigation v ON v.id=s.id
+ORDER BY chosen.position
+`
+
+type ManagedEditorialSitesRow struct {
+	PublicID      string `json:"public_id"`
+	Slug          string `json:"slug"`
+	Status        string `json:"status"`
+	Public        bool   `json:"public"`
+	Localizations []byte `json:"localizations"`
+}
+
+func (q *Queries) ManagedEditorialSites(ctx context.Context, siteIds []string) ([]ManagedEditorialSitesRow, error) {
+	rows, err := q.db.Query(ctx, managedEditorialSites, siteIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ManagedEditorialSitesRow{}
+	for rows.Next() {
+		var i ManagedEditorialSitesRow
+		if err := rows.Scan(
+			&i.PublicID,
+			&i.Slug,
+			&i.Status,
+			&i.Public,
+			&i.Localizations,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const navigationCategoryCounts = `-- name: NavigationCategoryCounts :many
@@ -315,55 +293,42 @@ func (q *Queries) NavigationHeatState(ctx context.Context) (SiteNavigationHeatSt
 }
 
 const navigationHome = `-- name: NavigationHome :many
-WITH featured AS MATERIALIZED (
- SELECT f.slot,s.id FROM site_navigation_features f JOIN site_public_navigation s ON s.id=f.site_id
-), ranked AS (
+WITH featured AS (
+ SELECT s.id,chosen.position::integer AS rank
+ FROM site_navigation_editorial e
+ CROSS JOIN LATERAL unnest(e.featured_sites) WITH ORDINALITY AS chosen(public_id,position)
+ JOIN site_public_navigation s ON s.public_id=chosen.public_id
+), trending AS (
  SELECT s.id,row_number() OVER (ORDER BY h.score DESC,s.public_id)::integer AS rank
  FROM site_navigation_heat h JOIN site_public_navigation s ON s.id=h.site_id
  WHERE $1::boolean
- ORDER BY h.score DESC,s.public_id LIMIT 11
-), trending AS MATERIALIZED (
- SELECT r.id,r.rank FROM ranked r WHERE NOT EXISTS (SELECT 1 FROM featured f WHERE f.id=r.id)
- ORDER BY r.rank LIMIT 8
-), recent AS MATERIALIZED (
+ ORDER BY h.score DESC,s.public_id LIMIT 6
+), recent AS (
  SELECT s.id,row_number() OVER (ORDER BY s.first_published_at DESC NULLS LAST,s.public_id)::integer AS rank
  FROM site_public_navigation s WHERE s.first_published_at IS NOT NULL
- AND NOT EXISTS (SELECT 1 FROM featured f WHERE f.id=s.id) AND NOT EXISTS (SELECT 1 FROM trending t WHERE t.id=s.id)
  ORDER BY s.first_published_at DESC NULLS LAST,s.public_id LIMIT 8
-), random_site AS (
- SELECT s.id FROM site_public_navigation s WHERE NOT EXISTS (SELECT 1 FROM featured f WHERE f.id=s.id)
-  AND NOT EXISTS (SELECT 1 FROM trending t WHERE t.id=s.id) AND NOT EXISTS (SELECT 1 FROM recent r WHERE r.id=s.id)
- ORDER BY md5(s.public_id||$2::text),s.public_id LIMIT 1
 ), sections AS (
- SELECT 'featured'::text AS section,slot AS key,0 AS rank,id FROM featured
- UNION ALL SELECT 'trending','',rank,id FROM trending UNION ALL SELECT 'recent','',rank,id FROM recent
- UNION ALL SELECT 'random','',0,id FROM random_site
+ SELECT 'featured'::text AS section,rank,id FROM featured
+ UNION ALL SELECT 'trending',rank,id FROM trending
+ UNION ALL SELECT 'recent',rank,id FROM recent
 )
-SELECT x.section,x.key,jsonb_build_object('public_id',s.public_id,'slug',s.slug,'primary_category',s.primary_category,
+SELECT x.section,jsonb_build_object('public_id',s.public_id,'slug',s.slug,'primary_category',s.primary_category,
  'secondary_categories',s.secondary_categories,'tags',s.navigation_tags,'first_published_at',s.first_published_at,
- 'logo_asset_key',s.logo_asset_key,'visit_url',a.url,
- 'cover_asset_key',CASE WHEN x.section='featured' THEN s.featured_cover_asset_key END,
- 'rank',CASE WHEN x.section='trending' THEN x.rank END,
+ 'logo_asset_key',s.logo_asset_key,'visit_url',a.url,'rank',CASE WHEN x.section='trending' THEN x.rank END,
  'localizations',coalesce((SELECT jsonb_agg(jsonb_build_object('locale',l.locale,'name',l.name,'summary',l.summary) ORDER BY l.locale)
  FROM site_localizations l WHERE l.site_id=s.id),'[]'::jsonb))::jsonb AS item
 FROM sections x JOIN sites s ON s.id=x.id
 LEFT JOIN site_addresses a ON a.site_id=s.id AND a.active AND a.kind='primary'
-ORDER BY x.section,x.rank,x.key
+ORDER BY x.section,x.rank
 `
-
-type NavigationHomeParams struct {
-	UseHeat bool   `json:"use_heat"`
-	Seed    string `json:"seed"`
-}
 
 type NavigationHomeRow struct {
 	Section string `json:"section"`
-	Key     string `json:"key"`
 	Item    []byte `json:"item"`
 }
 
-func (q *Queries) NavigationHome(ctx context.Context, arg NavigationHomeParams) ([]NavigationHomeRow, error) {
-	rows, err := q.db.Query(ctx, navigationHome, arg.UseHeat, arg.Seed)
+func (q *Queries) NavigationHome(ctx context.Context, useHeat bool) ([]NavigationHomeRow, error) {
+	rows, err := q.db.Query(ctx, navigationHome, useHeat)
 	if err != nil {
 		return nil, err
 	}
@@ -371,10 +336,51 @@ func (q *Queries) NavigationHome(ctx context.Context, arg NavigationHomeParams) 
 	items := []NavigationHomeRow{}
 	for rows.Next() {
 		var i NavigationHomeRow
-		if err := rows.Scan(&i.Section, &i.Key, &i.Item); err != nil {
+		if err := rows.Scan(&i.Section, &i.Item); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const navigationRandom = `-- name: NavigationRandom :many
+WITH candidates AS MATERIALIZED (
+ SELECT v.id,row_number() OVER (ORDER BY v.public_id=ANY($1::text[]),
+  v.public_id=ANY($2::text[]),random(),v.public_id) AS position
+ FROM site_public_navigation v ORDER BY position LIMIT 3
+)
+SELECT jsonb_build_object('public_id',s.public_id,'slug',s.slug,'primary_category',s.primary_category,
+ 'secondary_categories',s.secondary_categories,'tags',s.navigation_tags,'first_published_at',s.first_published_at,
+ 'logo_asset_key',s.logo_asset_key,'visit_url',a.url,
+ 'localizations',coalesce((SELECT jsonb_agg(jsonb_build_object('locale',l.locale,'name',l.name,'summary',l.summary) ORDER BY l.locale)
+ FROM site_localizations l WHERE l.site_id=s.id),'[]'::jsonb))::jsonb AS item
+FROM candidates c JOIN sites s ON s.id=c.id
+LEFT JOIN site_addresses a ON a.site_id=s.id AND a.active AND a.kind='primary'
+ORDER BY c.position
+`
+
+type NavigationRandomParams struct {
+	PreviousIds []string `json:"previous_ids"`
+	AvoidIds    []string `json:"avoid_ids"`
+}
+
+func (q *Queries) NavigationRandom(ctx context.Context, arg NavigationRandomParams) ([][]byte, error) {
+	rows, err := q.db.Query(ctx, navigationRandom, arg.PreviousIds, arg.AvoidIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := [][]byte{}
+	for rows.Next() {
+		var item []byte
+		if err := rows.Scan(&item); err != nil {
+			return nil, err
+		}
+		items = append(items, item)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -451,6 +457,17 @@ func (q *Queries) NavigationStats(ctx context.Context, arg NavigationStatsParams
 	return i, err
 }
 
+const readSiteNavigationEditorial = `-- name: ReadSiteNavigationEditorial :one
+SELECT singleton, revision, featured_sites FROM site_navigation_editorial WHERE singleton
+`
+
+func (q *Queries) ReadSiteNavigationEditorial(ctx context.Context) (SiteNavigationEditorial, error) {
+	row := q.db.QueryRow(ctx, readSiteNavigationEditorial)
+	var i SiteNavigationEditorial
+	err := row.Scan(&i.Singleton, &i.Revision, &i.FeaturedSites)
+	return i, err
+}
+
 const refreshNavigationHeat = `-- name: RefreshNavigationHeat :one
 WITH weighted AS MATERIALIZED (
  SELECT d.site_id,sum((d.detail_views::bigint+3*d.outbound_clicks::bigint) *
@@ -484,35 +501,15 @@ func (q *Queries) RefreshNavigationHeat(ctx context.Context, arg RefreshNavigati
 	return ranked, err
 }
 
-const updateNavigationFeature = `-- name: UpdateNavigationFeature :one
-UPDATE site_navigation_features SET site_id=$2,actor=$3,reason=$4,revision=revision+1,updated_at=transaction_timestamp()
-WHERE slot=$1 RETURNING slot, site_id, revision, actor, reason, updated_at
+const saveSiteNavigationEditorial = `-- name: SaveSiteNavigationEditorial :one
+UPDATE site_navigation_editorial SET featured_sites=$1,revision=revision+1 WHERE singleton RETURNING revision
 `
 
-type UpdateNavigationFeatureParams struct {
-	Slot   string      `json:"slot"`
-	SiteID *uuid.UUID  `json:"site_id"`
-	Actor  pgtype.Text `json:"actor"`
-	Reason pgtype.Text `json:"reason"`
-}
-
-func (q *Queries) UpdateNavigationFeature(ctx context.Context, arg UpdateNavigationFeatureParams) (SiteNavigationFeature, error) {
-	row := q.db.QueryRow(ctx, updateNavigationFeature,
-		arg.Slot,
-		arg.SiteID,
-		arg.Actor,
-		arg.Reason,
-	)
-	var i SiteNavigationFeature
-	err := row.Scan(
-		&i.Slot,
-		&i.SiteID,
-		&i.Revision,
-		&i.Actor,
-		&i.Reason,
-		&i.UpdatedAt,
-	)
-	return i, err
+func (q *Queries) SaveSiteNavigationEditorial(ctx context.Context, featuredSites []string) (int64, error) {
+	row := q.db.QueryRow(ctx, saveSiteNavigationEditorial, featuredSites)
+	var revision int64
+	err := row.Scan(&revision)
+	return revision, err
 }
 
 const updateNavigationSite = `-- name: UpdateNavigationSite :one

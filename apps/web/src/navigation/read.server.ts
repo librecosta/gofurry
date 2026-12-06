@@ -1,6 +1,6 @@
 import { webConfig } from '../web-config.server'
 import type { Locale, Region } from '../locale-path'
-import { apiQuery, decodeDirectory, decodeHome, normalizeCriteria, type Criteria } from './data'
+import { apiQuery, decodeDirectory, decodeHome, decodeRandomSites, normalizeCriteria, type Criteria } from './data'
 
 const unavailable = () => new Response(null, { status: 503, headers: { 'Cache-Control': 'no-store' } })
 const queryKeys = ['q', 'category', 'tags', 'sort', 'locale', 'cursor']
@@ -11,7 +11,7 @@ export function navigationRegion(): Region {
   return region
 }
 
-export async function navigationAPI(path: 'discovery' | 'directory', query: string, signal?: AbortSignal) {
+export async function navigationAPI(path: 'discovery' | 'directory' | 'random', query: string, signal?: AbortSignal) {
   const base = webConfig().api_origin
   const url = new URL('/api/v1/sites/' + path, base)
   url.search = query
@@ -57,6 +57,20 @@ export async function relayDirectory(request: Request) {
     return Response.json(decodeDirectory(await response.json()), {
       headers: { 'Cache-Control': 'no-store', 'X-GoFurry-Region': navigationRegion(), 'X-GoFurry-Content-Mode': 'SFW' },
     })
+  } catch {
+    return unavailable()
+  }
+}
+
+export async function relayRandomSites(request: Request) {
+  try {
+    const response = await navigationAPI('random', new URL(request.url).search, request.signal)
+    const headers = { 'Cache-Control': 'no-store' }
+    if (!response.ok) {
+      await response.body?.cancel()
+      return response.status === 400 ? new Response(null, { status: 400, headers }) : unavailable()
+    }
+    return Response.json({ items: decodeRandomSites(await response.json()) }, { headers })
   } catch {
     return unavailable()
   }

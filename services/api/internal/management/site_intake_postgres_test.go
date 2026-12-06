@@ -259,16 +259,18 @@ WHERE d.reason LIKE 'System: Site%' AND m.target=$1 AND d.actor=m.actor_id::text
 	if len(detail.Secondary) != 0 {
 		t.Fatal("explicit empty selection did not clear secondary categories")
 	}
-	feature := mgmt + "/features/primary"
-	featureInput := map[string]any{"public_id": first.PublicID, "revision": 0}
-	request("PATCH", adminURL, feature, "developer", featureInput, 403, nil)
-	request("PATCH", adminURL, feature, "operator", featureInput, 200, &changed)
-	request("PATCH", adminURL, feature, "owner", map[string]any{"public_id": "", "revision": changed.Revision}, 200, &changed)
+	feature := mgmt + "/features"
+	featureInput := catalog.SiteFeaturesEdit{Revision: 1, FeaturedSites: []string{first.PublicID}}
+	request("PUT", adminURL, feature, "developer", featureInput, 403, nil)
+	request("PUT", adminURL, feature, "operator", featureInput, 200, &changed)
+	request("PUT", adminURL, feature, "owner", featureInput, 409, nil)
+	request("PUT", adminURL, feature, "owner", catalog.SiteFeaturesEdit{Revision: changed.Revision, FeaturedSites: []string{}}, 200, &changed)
 	var cleared bool
-	siteMust(t, pool.QueryRow(ctx, `SELECT site_id IS NULL AND actor=$1 AND reason LIKE 'System: Site featured%' AND revision=2
-FROM site_navigation_features WHERE slot='primary'`, actor).Scan(&cleared))
+	siteMust(t, pool.QueryRow(ctx, `SELECT cardinality(featured_sites)=0 AND revision=3 AND EXISTS (
+SELECT FROM management_operations WHERE action='site.feature' AND target='sites' AND revision=3 AND actor_id::text=$1
+) FROM site_navigation_editorial`, actor).Scan(&cleared))
 	if !cleared {
-		t.Fatal("clearing the feature did not record its actor and generated audit description")
+		t.Fatal("clearing the editorial list did not record the operator receipt")
 	}
 
 	const collections = "/internal/v1/ops/games/collections"
@@ -355,7 +357,7 @@ func prepareSiteIntakeSchema(ctx context.Context, conn *pgx.Conn, migration, pol
 		return fmt.Errorf("unexpected development database")
 	}
 	return pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error {
-		for _, table := range []string{"sites", "site_localizations", "site_addresses", "site_navigation_reviews", "site_navigation_features",
+		for _, table := range []string{"sites", "site_localizations", "site_addresses", "site_navigation_reviews", "site_navigation_editorial",
 			"catalog_publication_decisions", "management_operations", "site_yearbooks", "site_yearbook_revisions",
 			"site_navigation_heat", "site_navigation_heat_state", "collection_bindings", "site_monthly_coverage",
 			"games", "game_sources", "game_localizations", "game_collections", "game_collection_members", "game_channel_features",
@@ -373,7 +375,7 @@ CREATE INDEX sites_navigation_languages ON sites USING gin(supported_languages);
 INSERT INTO sites(id,public_id,slug,status,published_at,content_rating,supported_languages)
 VALUES(uuidv7(),'0000000000000001','old-link','published',now(),'sfw',ARRAY['zh']);
 INSERT INTO site_localizations(site_id,locale,name,summary) SELECT id,'zh','存量网站','' FROM sites;
-INSERT INTO site_navigation_features (slot) VALUES ('primary'),('secondary_1'),('secondary_2');
+INSERT INTO site_navigation_editorial DEFAULT VALUES;
 INSERT INTO game_channel_features (slot) VALUES ('primary'),('collection_1');`)
 		if err != nil {
 			return err

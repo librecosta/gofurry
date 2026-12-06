@@ -13,7 +13,7 @@ import (
 )
 
 func navigationCommand(cfg *platform.Config) *cobra.Command {
-	root := &cobra.Command{Use: "navigation", Short: "Review regional Sites and maintain fixed navigation slots"}
+	root := &cobra.Command{Use: "navigation", Short: "Review regional Sites and inspect editorial picks"}
 	type action func(*cobra.Command, []string, *catalog.Service, *navigation.Service) (any, error)
 	add := func(use, short string, args cobra.PositionalArgs, run action) *cobra.Command {
 		cmd := &cobra.Command{Use: use, Short: short, Args: args, RunE: func(cmd *cobra.Command, args []string) error {
@@ -59,26 +59,10 @@ func navigationCommand(cfg *platform.Config) *cobra.Command {
 	review.Flags().StringSliceVar(&in.Tags, "tags", nil, "Reviewed tag codes")
 	review.Flags().StringVar(&in.Actor, "actor", "", "Operator assertion")
 	review.Flags().StringVar(&in.Reason, "reason", "", "Review reason")
-	add("features", "Preview all three slots and their effective visibility", cobra.NoArgs,
+	add("features", "Read ordered editorial picks and their effective visibility", cobra.NoArgs,
 		func(cmd *cobra.Command, _ []string, edit *catalog.Service, _ *navigation.Service) (any, error) {
-			return edit.NavigationFeatures(cmd.Context())
+			return edit.ManagementSiteFeatures(cmd.Context())
 		})
-	var actor, reason string
-	feature := add("set-feature SLOT REVISION PUBLIC_ID_OR_DASH", "Assign a reviewed Site or clear a fixed slot with '-'",
-		cobra.ExactArgs(3), func(cmd *cobra.Command, args []string, edit *catalog.Service, _ *navigation.Service) (any, error) {
-			rev, err := strconv.ParseInt(args[1], 10, 64)
-			if err != nil {
-				return nil, catalog.ErrInvalid
-			}
-			id := args[2]
-			if id == "-" {
-				id = ""
-			}
-			rev, err = edit.SetNavigationFeature(cmd.Context(), args[0], id, rev, actor, reason)
-			return map[string]int64{"revision": rev}, err
-		})
-	feature.Flags().StringVar(&actor, "actor", "", "Operator assertion")
-	feature.Flags().StringVar(&reason, "reason", "", "Editorial reason")
 	add("refresh-heat", "Explicitly recompute Heat v1 in the regional database", cobra.NoArgs,
 		func(cmd *cobra.Command, _ []string, _ *catalog.Service, service *navigation.Service) (any, error) {
 			return service.RefreshHeat(cmd.Context(), true)

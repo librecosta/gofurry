@@ -152,7 +152,7 @@ function ComponentDirectory() {
       <div><dt>Available</dt><dd>
         <ul className={styles.directoryLinks}>
           {mainSections.map(([id, label]) => id !== 'components' &&
-            <li key={id}><Link to="/lab/ui/main" search={{ section: id }}>{id === 'actions' ? 'Actions and link variants' : label}</Link></li>)}
+            <li key={id}><Link to="/lab/ui/main" search={{ section: id }}>{id === 'actions' ? 'Actions and link variants' : id === 'editorial' ? 'Editorial content and Sites overview' : label}</Link></li>)}
         </ul>
       </dd></div>
       <div><dt>Planned</dt><dd>Context menu. Article and detail page layouts, rankings, ratings, timelines, charts and carousels will be shaped by the pages that use them.</dd></div>

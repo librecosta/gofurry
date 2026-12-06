@@ -797,13 +797,10 @@ type SiteMonthlyCoverage struct {
 	LastConfirmedAt  pgtype.Timestamptz `json:"last_confirmed_at"`
 }
 
-type SiteNavigationFeature struct {
-	Slot      string             `json:"slot"`
-	SiteID    *uuid.UUID         `json:"site_id"`
-	Revision  int64              `json:"revision"`
-	Actor     pgtype.Text        `json:"actor"`
-	Reason    pgtype.Text        `json:"reason"`
-	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
+type SiteNavigationEditorial struct {
+	Singleton     bool     `json:"singleton"`
+	Revision      int64    `json:"revision"`
+	FeaturedSites []string `json:"featured_sites"`
 }
 
 type SiteNavigationHeat struct {

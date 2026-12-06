@@ -1,5 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { HomePage, SitesFailure } from '../navigation/pages'
+import { SitesFailure } from '../navigation/pages'
+import { SitesOverview } from '../navigation/overview'
 import { loadSites, sitesHead, sitesHeaders } from '../navigation/load'
 
 export const Route = createFileRoute('/{-$language}/sites/')({
@@ -13,6 +14,6 @@ export const Route = createFileRoute('/{-$language}/sites/')({
 function Sites() {
   const page = Route.useLoaderData()
   return page.state === 'ready' && 'featured' in page.data
-    ? <HomePage page={page} home={page.data} />
+    ? <SitesOverview page={page} home={page.data} />
     : <SitesFailure page={page} />
 }

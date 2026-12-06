@@ -44,6 +44,7 @@ func registerURLs(v1 fiber.Router, backgrounds, suggestions, location, weather, 
 			limited(120, func(c fiber.Ctx) string { return c.IP() }), middleware.RedisLimit(shared, region, route.path, 600, 120))
 		if route.path == "sites" {
 			group.Get("/discovery", handlers.NavigationHome(discovery))
+			group.Get("/random", handlers.NavigationRandom(discovery))
 			group.Get("/directory", handlers.NavigationDirectory(discovery, region))
 			group.Get("/:publicID/stats", handlers.NavigationStats(discovery))
 			group.Get("/:publicID/related", handlers.NavigationRelated(discovery))

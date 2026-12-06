@@ -15,8 +15,8 @@ export type Card = {
 }
 type Heat = { status: 'ready' | 'cold' | 'stale' }
 export type Home = {
-  version: 1; featured: { primary: Card | null; secondary_1: Card | null; secondary_2: Card | null }
-  recent: Card[]; trending: Card[]; random: Card | null; categories: (Term & { count: number })[]; heat: Heat; interactions: boolean; tag_registry: Term[]
+  version: 2; featured: Card[]
+  recent: Card[]; trending: Card[]; random: Card[]; categories: (Term & { count: number })[]; heat: Heat; interactions: boolean; tag_registry: Term[]
 }
 export type Directory = {
   version: 1; items: Card[]; total: number; next?: string; sort: Sort; effective_sort: Sort
@@ -103,7 +103,7 @@ function card(value: unknown): Card {
     visit_url: safeBusinessURL(typeof c.visit_url === 'string' ? c.visit_url : undefined),
     logo_url: safeImageURL(typeof c.logo_url === 'string' ? c.logo_url : undefined, 'logo'),
     cover_url: safeImageURL(typeof c.cover_url === 'string' ? c.cover_url : undefined, 'cover'),
-    rank: typeof c.rank === 'number' && Number.isInteger(c.rank) && c.rank >= 1 && c.rank <= 11 ? c.rank : undefined,
+    rank: typeof c.rank === 'number' && Number.isInteger(c.rank) && c.rank >= 1 && c.rank <= 6 ? c.rank : undefined,
   }
 }
 export function decodeCards(value: unknown, max: number) {
@@ -115,11 +115,9 @@ function heat(value: unknown): Heat {
   assert(status === 'ready' || status === 'cold' || status === 'stale')
   return { status }
 }
-const optionalCard = (value: unknown) => value === null ? null : card(value)
-
 export function decodeHome(value: unknown): Home {
-  const data = object(value), featured = object(data.featured)
-  assert(data.version === 1 && Array.isArray(data.categories) && data.categories.length === 8)
+  const data = object(value)
+  assert(data.version === 2 && Array.isArray(data.categories) && data.categories.length === 8)
   const categories = data.categories.map(item => {
     const c = object(item)
     const count = c.count
@@ -130,8 +128,8 @@ export function decodeHome(value: unknown): Home {
   const tags = data.tag_registry ?? []
   assert(Array.isArray(tags) && tags.length <= 12 && tags.every(term))
   return {
-    version: 1, featured: { primary: optionalCard(featured.primary), secondary_1: optionalCard(featured.secondary_1), secondary_2: optionalCard(featured.secondary_2) },
-    recent: decodeCards(data.recent, 8), trending: decodeCards(data.trending, 8), random: optionalCard(data.random), categories,
+    version: 2, featured: decodeCards(data.featured, 4),
+    recent: decodeCards(data.recent, 8), trending: decodeCards(data.trending, 6), random: decodeCards(data.random, 3), categories,
     heat: heat(data.heat), interactions: data.interactions === true, tag_registry: tags,
   }
 }
@@ -150,4 +148,8 @@ export function decodeDirectory(value: unknown): Directory {
 
 export function decodeRelated(value: unknown) {
   return decodeCards(object(value).items, 6)
+}
+
+export function decodeRandomSites(value: unknown) {
+  return decodeCards(object(value).items, 3)
 }

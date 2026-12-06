@@ -10,17 +10,23 @@ WHERE id=$1 RETURNING *;
 INSERT INTO site_navigation_reviews (id,site_id,site_revision,previous_rating,rating,actor,reason)
 VALUES ($1,$2,$3,$4,$5,$6,$7);
 
--- name: LockNavigationFeatures :many
-SELECT * FROM site_navigation_features ORDER BY slot FOR UPDATE;
+-- name: ReadSiteNavigationEditorial :one
+SELECT * FROM site_navigation_editorial WHERE singleton;
 
--- name: InspectNavigationFeatures :many
-SELECT f.*,coalesce(s.public_id,'')::text AS public_id,(v.id IS NOT NULL)::boolean AS visible
-FROM site_navigation_features f LEFT JOIN sites s ON s.id=f.site_id
-LEFT JOIN site_public_navigation v ON v.id=f.site_id ORDER BY f.slot;
+-- name: LockSiteNavigationEditorial :one
+SELECT * FROM site_navigation_editorial WHERE singleton FOR UPDATE;
 
--- name: UpdateNavigationFeature :one
-UPDATE site_navigation_features SET site_id=$2,actor=$3,reason=$4,revision=revision+1,updated_at=transaction_timestamp()
-WHERE slot=$1 RETURNING *;
+-- name: SaveSiteNavigationEditorial :one
+UPDATE site_navigation_editorial SET featured_sites=$1,revision=revision+1 WHERE singleton RETURNING revision;
+
+-- name: ManagedEditorialSites :many
+SELECT s.public_id,s.slug,s.status,(v.id IS NOT NULL)::boolean AS public,
+ coalesce((SELECT jsonb_agg(jsonb_build_object('locale',l.locale,'name',l.name,'summary',l.summary) ORDER BY l.locale)
+  FROM site_localizations l WHERE l.site_id=s.id),'[]'::jsonb)::jsonb AS localizations
+FROM unnest(sqlc.arg(site_ids)::text[]) WITH ORDINALITY AS chosen(public_id,position)
+JOIN sites s ON s.public_id=chosen.public_id
+LEFT JOIN site_public_navigation v ON v.id=s.id
+ORDER BY chosen.position;
 
 -- name: NavigationHeatState :one
 SELECT * FROM site_navigation_heat_state WHERE singleton;
@@ -109,40 +115,48 @@ FROM page p JOIN sites s ON s.id=p.id
 LEFT JOIN site_addresses a ON a.site_id=s.id AND a.active AND a.kind='primary';
 
 -- name: NavigationHome :many
-WITH featured AS MATERIALIZED (
- SELECT f.slot,s.id FROM site_navigation_features f JOIN site_public_navigation s ON s.id=f.site_id
-), ranked AS (
+WITH featured AS (
+ SELECT s.id,chosen.position::integer AS rank
+ FROM site_navigation_editorial e
+ CROSS JOIN LATERAL unnest(e.featured_sites) WITH ORDINALITY AS chosen(public_id,position)
+ JOIN site_public_navigation s ON s.public_id=chosen.public_id
+), trending AS (
  SELECT s.id,row_number() OVER (ORDER BY h.score DESC,s.public_id)::integer AS rank
  FROM site_navigation_heat h JOIN site_public_navigation s ON s.id=h.site_id
  WHERE sqlc.arg(use_heat)::boolean
- ORDER BY h.score DESC,s.public_id LIMIT 11
-), trending AS MATERIALIZED (
- SELECT r.id,r.rank FROM ranked r WHERE NOT EXISTS (SELECT 1 FROM featured f WHERE f.id=r.id)
- ORDER BY r.rank LIMIT 8
-), recent AS MATERIALIZED (
+ ORDER BY h.score DESC,s.public_id LIMIT 6
+), recent AS (
  SELECT s.id,row_number() OVER (ORDER BY s.first_published_at DESC NULLS LAST,s.public_id)::integer AS rank
  FROM site_public_navigation s WHERE s.first_published_at IS NOT NULL
- AND NOT EXISTS (SELECT 1 FROM featured f WHERE f.id=s.id) AND NOT EXISTS (SELECT 1 FROM trending t WHERE t.id=s.id)
  ORDER BY s.first_published_at DESC NULLS LAST,s.public_id LIMIT 8
-), random_site AS (
- SELECT s.id FROM site_public_navigation s WHERE NOT EXISTS (SELECT 1 FROM featured f WHERE f.id=s.id)
-  AND NOT EXISTS (SELECT 1 FROM trending t WHERE t.id=s.id) AND NOT EXISTS (SELECT 1 FROM recent r WHERE r.id=s.id)
- ORDER BY md5(s.public_id||sqlc.arg(seed)::text),s.public_id LIMIT 1
 ), sections AS (
- SELECT 'featured'::text AS section,slot AS key,0 AS rank,id FROM featured
- UNION ALL SELECT 'trending','',rank,id FROM trending UNION ALL SELECT 'recent','',rank,id FROM recent
- UNION ALL SELECT 'random','',0,id FROM random_site
+ SELECT 'featured'::text AS section,rank,id FROM featured
+ UNION ALL SELECT 'trending',rank,id FROM trending
+ UNION ALL SELECT 'recent',rank,id FROM recent
 )
-SELECT x.section,x.key,jsonb_build_object('public_id',s.public_id,'slug',s.slug,'primary_category',s.primary_category,
+SELECT x.section,jsonb_build_object('public_id',s.public_id,'slug',s.slug,'primary_category',s.primary_category,
  'secondary_categories',s.secondary_categories,'tags',s.navigation_tags,'first_published_at',s.first_published_at,
- 'logo_asset_key',s.logo_asset_key,'visit_url',a.url,
- 'cover_asset_key',CASE WHEN x.section='featured' THEN s.featured_cover_asset_key END,
- 'rank',CASE WHEN x.section='trending' THEN x.rank END,
+ 'logo_asset_key',s.logo_asset_key,'visit_url',a.url,'rank',CASE WHEN x.section='trending' THEN x.rank END,
  'localizations',coalesce((SELECT jsonb_agg(jsonb_build_object('locale',l.locale,'name',l.name,'summary',l.summary) ORDER BY l.locale)
  FROM site_localizations l WHERE l.site_id=s.id),'[]'::jsonb))::jsonb AS item
 FROM sections x JOIN sites s ON s.id=x.id
 LEFT JOIN site_addresses a ON a.site_id=s.id AND a.active AND a.kind='primary'
-ORDER BY x.section,x.rank,x.key;
+ORDER BY x.section,x.rank;
+
+-- name: NavigationRandom :many
+WITH candidates AS MATERIALIZED (
+ SELECT v.id,row_number() OVER (ORDER BY v.public_id=ANY(sqlc.arg(previous_ids)::text[]),
+  v.public_id=ANY(sqlc.arg(avoid_ids)::text[]),random(),v.public_id) AS position
+ FROM site_public_navigation v ORDER BY position LIMIT 3
+)
+SELECT jsonb_build_object('public_id',s.public_id,'slug',s.slug,'primary_category',s.primary_category,
+ 'secondary_categories',s.secondary_categories,'tags',s.navigation_tags,'first_published_at',s.first_published_at,
+ 'logo_asset_key',s.logo_asset_key,'visit_url',a.url,
+ 'localizations',coalesce((SELECT jsonb_agg(jsonb_build_object('locale',l.locale,'name',l.name,'summary',l.summary) ORDER BY l.locale)
+ FROM site_localizations l WHERE l.site_id=s.id),'[]'::jsonb))::jsonb AS item
+FROM candidates c JOIN sites s ON s.id=c.id
+LEFT JOIN site_addresses a ON a.site_id=s.id AND a.active AND a.kind='primary'
+ORDER BY c.position;
 
 -- name: NavigationCategoryCounts :many
 SELECT c.code::text AS code,count(*)::bigint AS count FROM site_public_navigation s

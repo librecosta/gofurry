@@ -16,7 +16,7 @@ type HomepageEditorialEdit struct {
 	GameInterests []string `json:"game_interests"`
 }
 
-type HomepageEditorialEntity struct {
+type ManagedEditorialEntity struct {
 	Summary
 	Status string `json:"status"`
 	Public bool   `json:"public"`
@@ -31,8 +31,8 @@ type HomepageEditorialInterest struct {
 
 type ManagedHomepageEditorial struct {
 	Revision      int64                       `json:"revision"`
-	FeaturedSites []HomepageEditorialEntity   `json:"featured_sites"`
-	FeaturedGames []HomepageEditorialEntity   `json:"featured_games"`
+	FeaturedSites []ManagedEditorialEntity    `json:"featured_sites"`
+	FeaturedGames []ManagedEditorialEntity    `json:"featured_games"`
 	SiteInterests []NavigationTerm            `json:"site_interests"`
 	GameInterests []HomepageEditorialInterest `json:"game_interests"`
 }
@@ -44,7 +44,7 @@ func (s *Service) ManagementHomepageEditorial(ctx context.Context) (ManagedHomep
 			return ManagedHomepageEditorial{}, err
 		}
 		out := ManagedHomepageEditorial{
-			Revision: row.Revision, FeaturedSites: []HomepageEditorialEntity{}, FeaturedGames: []HomepageEditorialEntity{},
+			Revision: row.Revision, FeaturedSites: []ManagedEditorialEntity{}, FeaturedGames: []ManagedEditorialEntity{},
 			SiteInterests: HomepageSiteInterests(row.SiteInterests), GameInterests: []HomepageEditorialInterest{},
 		}
 		entities, err := q.ManagedHomepageEntities(ctx, dbgen.ManagedHomepageEntitiesParams{SiteIds: row.FeaturedSites, GameIds: row.FeaturedGames})
@@ -56,7 +56,7 @@ func (s *Service) ManagementHomepageEditorial(ctx context.Context) (ManagedHomep
 			if err != nil {
 				return out, err
 			}
-			item := HomepageEditorialEntity{Summary: copy, Status: entity.Status, Public: entity.Public}
+			item := ManagedEditorialEntity{Summary: copy, Status: entity.Status, Public: entity.Public}
 			if entity.Kind == "site" {
 				out.FeaturedSites = append(out.FeaturedSites, item)
 			} else {

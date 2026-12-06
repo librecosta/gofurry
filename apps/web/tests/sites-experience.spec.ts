@@ -20,10 +20,10 @@ async function assets(context: BrowserContext, failed = false) {
   })
 }
 
-test('regional SSR, canonical URLs, fixed editorial layout and projected data', async ({ request }) => {
+test('regional SSR, canonical URLs, ordered editorial layout and projected data', async ({ request }) => {
   const routes = [
-    [cn, '/sites', 'zh', '网站发现', 'cn'], [cn, '/en/sites', 'en', 'Discover furry sites', 'cn'],
-    [intl, '/sites', 'en', 'Discover furry sites', 'intl'], [intl, '/zh/sites', 'zh', '网站发现', 'intl'],
+    [cn, '/sites', 'zh', '网站发现', 'cn'], [cn, '/en/sites', 'en', 'Discover sites', 'cn'],
+    [intl, '/sites', 'en', 'Discover sites', 'intl'], [intl, '/zh/sites', 'zh', '网站发现', 'intl'],
     [cn, '/sites/directory', 'zh', '网站目录', 'cn'], [cn, '/en/sites/directory', 'en', 'Site directory', 'cn'],
     [intl, '/sites/directory', 'en', 'Site directory', 'intl'], [intl, '/zh/sites/directory', 'zh', '网站目录', 'intl'],
   ] as const
@@ -59,14 +59,24 @@ test('regional SSR, canonical URLs, fixed editorial layout and projected data', 
     expect(term.en).toBe(categories[term.code].en)
     return term.code
   })).toEqual(categoryCodes)
-  expect(home.featured.primary.logo_url).toMatch(/\/sites\/logos\/[a-f0-9]{64}\.webp$/)
-  expect(home.featured.primary.cover_url).toMatch(/\/sites\/covers\/[a-f0-9]{64}\.avif$/)
-  expect(home.featured.primary.visit_url).toBe('https://field-guide.example/entry/1?view=guide')
-  expect(home.featured.secondary_1.public_id).toBe('0000000000001002')
-  expect(home.featured.secondary_2.public_id).toBe('0000000000001003')
-  expect(home.trending.map((item: { rank: number }) => item.rank)).toEqual([2, 3, 4, 5, 6, 7, 8, 9])
+  expect(home.featured[0].logo_url).toMatch(/\/sites\/logos\/[a-f0-9]{64}\.webp$/)
+  expect(home.featured[0].cover_url).toBeUndefined()
+  expect(home.featured[0].visit_url).toBe('https://field-guide.example/entry/1?view=guide')
+  expect(home.featured[1].public_id).toBe('0000000000001002')
+  expect(home.featured[2].public_id).toBe('0000000000001003')
+  expect(home.featured).toHaveLength(4)
+  expect(home.trending.map((item: { rank: number }) => item.rank)).toEqual([1, 2, 3, 4, 5, 6])
   expect(home.recent).toHaveLength(8)
-  expect(home.random).not.toBeNull()
+  expect(home.trending[0].public_id).toBe(id)
+  expect(home.recent[0].public_id).toBe(id)
+  expect(home.random).toHaveLength(3)
+  const previous = home.random.map((site: { public_id: string }) => site.public_id)
+  const shuffled = await request.get(api + '/api/v1/sites/random?previous=' + previous.join(','))
+  expect(shuffled.status()).toBe(200)
+  const result = await shuffled.json()
+  expect(result.items).toHaveLength(3)
+  expect(new Set(result.items.map((site: { public_id: string }) => site.public_id)).size).toBe(3)
+  expect(result.items.every((site: { public_id: string }) => !previous.includes(site.public_id))).toBeTruthy()
   expect(home.recent.every((site: { cover_url?: string }) => !site.cover_url)).toBeTruthy()
   expect(JSON.stringify(home)).not.toMatch(/asset_key|user:fixture|Restricted specimen|Archived specimen/)
   const directoryResponse = await request.get(api + '/api/v1/sites/directory?locale=en')
@@ -86,12 +96,10 @@ test('discovery links, reviewed images, safe native visit and locale fallback', 
   await page.goto(edge + '/sites')
   await expect(page.getByRole('heading', { name: '编辑精选' })).toBeVisible()
   const editor = page.getByRole('region', { name: '编辑精选' })
-  await expect(editor.getByRole('link', { name: 'Lantern Sketchbook', exact: true })).toHaveAttribute('lang', 'en')
+  await expect(editor.getByRole('heading', { name: 'Lantern Sketchbook', exact: true })).toHaveAttribute('lang', 'en')
   const primary = editor.locator('[data-site-id="' + id + '"]')
   await expect(primary.getByRole('link', { name: '松林兽圈', exact: true })).toHaveAttribute('href', '/sites/' + id + '/field-guide-1')
-  await expect(primary.locator('img[fetchpriority="high"]')).toHaveAttribute('loading', 'eager')
   await expect(primary.locator('img[src$=".webp"]')).toHaveAttribute('loading', 'lazy')
-  await expect.poll(() => primary.locator('img[src$=".avif"]').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(960)
   const visit = primary.getByRole('link', { name: /^访问网站/ })
   await expect(visit).toHaveAttribute('rel', 'noopener noreferrer')
   const sent = page.waitForRequest(request => request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/' + id + '/interactions'))
@@ -211,14 +219,14 @@ test('responsive surfaces, failed images and measured first load', async ({ page
   await page.setViewportSize({ width: 1440, height: 960 })
   const response = await page.goto(edge + '/en/sites')
   expect(response?.status()).toBe(200)
-  await expect(page.locator('img[fetchpriority="high"]')).toBeVisible()
-  await page.locator('img[fetchpriority="high"]').evaluate((img: HTMLImageElement) => img.decode())
+  await expect(page.getByRole('region', { name: 'Editor’s picks' }).locator('[data-site-id]')).toHaveCount(4)
+  await expect(page.getByRole('region', { name: 'Trending' }).locator('[data-site-id]')).toHaveCount(6)
   const metrics = await page.evaluate(() => {
     const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming
     return { document: navigation.decodedBodySize, firstByteMS: Math.round(navigation.responseStart),
       domContentLoadedMS: Math.round(navigation.domContentLoadedEventEnd), coverImages: document.querySelectorAll('img[src$=".avif"]').length }
   })
-  expect(metrics.coverImages).toBe(1)
+  expect(metrics.coverImages).toBe(0)
   console.log('Sites browser first load ' + JSON.stringify(metrics) + ', logo ' + (await asset('site-logo.webp')).length + ' B, cover ' + (await asset('site-cover.avif')).length + ' B')
   if (folder) await page.screenshot({ path: join(folder, 'home-desktop.jpg'), fullPage: true, type: 'jpeg', quality: 79 })
   for (const width of [1440, 1280, 1024, 768, 390, 320]) {
@@ -248,7 +256,7 @@ test('responsive surfaces, failed images and measured first load', async ({ page
   await assets(context, true)
   await page.goto(edge + '/en/sites')
   await expect(page.locator('img[src$=".avif"]')).toHaveCount(0)
-  await expect(page.getByRole('link', { name: 'Pinewood Commons', exact: true })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Editor’s picks' }).getByRole('link', { name: 'Pinewood Commons', exact: true })).toBeVisible()
   await page.setViewportSize({ width: 640, height: 480 })
   await page.evaluate(() => { document.documentElement.style.zoom = '2' })
   expect(await overflow()).toBeFalsy()

@@ -299,7 +299,7 @@ func TestCatalogPostgreSQL(t *testing.T) {
 		if published.PrimaryCategory.String != "knowledge" || len(published.NavigationTags) != 0 {
 			t.Fatal("publishing invented optional taxonomy")
 		}
-		_, err = editor.SetNavigationFeature(ctx, "secondary_2", published.PublicID, 0, decision.Actor, decision.Reason)
+		_, err = editor.SaveSiteFeatures(ctx, SiteFeaturesEdit{Revision: 1, FeaturedSites: []string{published.PublicID}})
 		ok(t, err)
 		archived, err := editor.ChangeSitePublication(ctx, published.PublicID, published.Revision, "archive", false, decision)
 		ok(t, err)

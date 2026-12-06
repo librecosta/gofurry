@@ -40,8 +40,7 @@ WITH fixture AS MATERIALIZED (
  SELECT id,(now() AT TIME ZONE 'UTC')::date-d,40-i,2 FROM fixture CROSS JOIN generate_series(0,1) d
  WHERE i=1 OR i BETWEEN 4 AND 11
 )
-UPDATE site_navigation_features slot
-SET site_id=f.id,revision=slot.revision+1,actor='fixture',reason='D2-B reviewed visual evidence',updated_at=now()
-FROM fixture f WHERE (slot.slot,f.i) IN (('primary',1),('secondary_1',2),('secondary_2',3));
+UPDATE site_navigation_editorial
+SET featured_sites=ARRAY(SELECT public_id FROM fixture WHERE i<=4 ORDER BY i),revision=revision+1;
 `
 }

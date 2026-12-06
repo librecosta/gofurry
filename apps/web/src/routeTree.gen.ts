@@ -28,6 +28,7 @@ import { Route as Char123LanguageChar125GamesDirectoryRouteImport } from './rout
 import { Route as Char123LanguageChar125SitesIndexRouteImport } from './routes/{-$language}.sites.index'
 import { Route as Char123LanguageChar125SitesDirectoryRouteImport } from './routes/{-$language}.sites.directory'
 import { Route as ApiV1SitesDirectoryRouteImport } from './routes/api.v1.sites.directory'
+import { Route as ApiV1SitesRandomRouteImport } from './routes/api.v1.sites.random'
 import { Route as ApiV1StartBackgroundsRouteImport } from './routes/api.v1.start.backgrounds'
 import { Route as ApiV1StartCitiesRouteImport } from './routes/api.v1.start.cities'
 import { Route as ApiV1StartWeatherRouteImport } from './routes/api.v1.start.weather'
@@ -141,6 +142,11 @@ const ApiV1SitesDirectoryRoute = ApiV1SitesDirectoryRouteImport.update({
   path: '/api/v1/sites/directory',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiV1SitesRandomRoute = ApiV1SitesRandomRouteImport.update({
+  id: '/api/v1/sites/random',
+  path: '/api/v1/sites/random',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiV1StartBackgroundsRoute = ApiV1StartBackgroundsRouteImport.update({
   id: '/api/v1/start/backgrounds',
   path: '/api/v1/start/backgrounds',
@@ -225,6 +231,7 @@ export interface FileRoutesByFullPath {
   '/{-$language}/games/': typeof Char123LanguageChar125GamesIndexRoute
   '/{-$language}/sites/': typeof Char123LanguageChar125SitesIndexRoute
   '/api/v1/sites/directory': typeof ApiV1SitesDirectoryRoute
+  '/api/v1/sites/random': typeof ApiV1SitesRandomRoute
   '/api/v1/start/backgrounds': typeof ApiV1StartBackgroundsRouteWithChildren
   '/api/v1/start/cities': typeof ApiV1StartCitiesRouteWithChildren
   '/api/v1/start/weather': typeof ApiV1StartWeatherRoute
@@ -256,6 +263,7 @@ export interface FileRoutesByTo {
   '/{-$language}/games': typeof Char123LanguageChar125GamesIndexRoute
   '/{-$language}/sites': typeof Char123LanguageChar125SitesIndexRoute
   '/api/v1/sites/directory': typeof ApiV1SitesDirectoryRoute
+  '/api/v1/sites/random': typeof ApiV1SitesRandomRoute
   '/api/v1/start/backgrounds': typeof ApiV1StartBackgroundsRouteWithChildren
   '/api/v1/start/cities': typeof ApiV1StartCitiesRouteWithChildren
   '/api/v1/start/weather': typeof ApiV1StartWeatherRoute
@@ -289,6 +297,7 @@ export interface FileRoutesById {
   '/{-$language}/games/': typeof Char123LanguageChar125GamesIndexRoute
   '/{-$language}/sites/': typeof Char123LanguageChar125SitesIndexRoute
   '/api/v1/sites/directory': typeof ApiV1SitesDirectoryRoute
+  '/api/v1/sites/random': typeof ApiV1SitesRandomRoute
   '/api/v1/start/backgrounds': typeof ApiV1StartBackgroundsRouteWithChildren
   '/api/v1/start/cities': typeof ApiV1StartCitiesRouteWithChildren
   '/api/v1/start/weather': typeof ApiV1StartWeatherRoute
@@ -323,6 +332,7 @@ export interface FileRouteTypes {
     | '/{-$language}/games/'
     | '/{-$language}/sites/'
     | '/api/v1/sites/directory'
+    | '/api/v1/sites/random'
     | '/api/v1/start/backgrounds'
     | '/api/v1/start/cities'
     | '/api/v1/start/weather'
@@ -354,6 +364,7 @@ export interface FileRouteTypes {
     | '/{-$language}/games'
     | '/{-$language}/sites'
     | '/api/v1/sites/directory'
+    | '/api/v1/sites/random'
     | '/api/v1/start/backgrounds'
     | '/api/v1/start/cities'
     | '/api/v1/start/weather'
@@ -386,6 +397,7 @@ export interface FileRouteTypes {
     | '/{-$language}/games/'
     | '/{-$language}/sites/'
     | '/api/v1/sites/directory'
+    | '/api/v1/sites/random'
     | '/api/v1/start/backgrounds'
     | '/api/v1/start/cities'
     | '/api/v1/start/weather'
@@ -414,6 +426,7 @@ export interface RootRouteChildren {
   Char123LanguageChar125GamesIndexRoute: typeof Char123LanguageChar125GamesIndexRoute
   Char123LanguageChar125SitesIndexRoute: typeof Char123LanguageChar125SitesIndexRoute
   ApiV1SitesDirectoryRoute: typeof ApiV1SitesDirectoryRoute
+  ApiV1SitesRandomRoute: typeof ApiV1SitesRandomRoute
   ApiV1StartBackgroundsRoute: typeof ApiV1StartBackgroundsRouteWithChildren
   ApiV1StartCitiesRoute: typeof ApiV1StartCitiesRouteWithChildren
   ApiV1StartWeatherRoute: typeof ApiV1StartWeatherRoute
@@ -558,6 +571,13 @@ declare module '@tanstack/react-router' {
       path: '/api/v1/sites/directory'
       fullPath: '/api/v1/sites/directory'
       preLoaderRoute: typeof ApiV1SitesDirectoryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/sites/random': {
+      id: '/api/v1/sites/random'
+      path: '/api/v1/sites/random'
+      fullPath: '/api/v1/sites/random'
+      preLoaderRoute: typeof ApiV1SitesRandomRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/v1/start/backgrounds': {
@@ -708,6 +728,7 @@ const rootRouteChildren: RootRouteChildren = {
   Char123LanguageChar125GamesIndexRoute: Char123LanguageChar125GamesIndexRoute,
   Char123LanguageChar125SitesIndexRoute: Char123LanguageChar125SitesIndexRoute,
   ApiV1SitesDirectoryRoute: ApiV1SitesDirectoryRoute,
+  ApiV1SitesRandomRoute: ApiV1SitesRandomRoute,
   ApiV1StartBackgroundsRoute: ApiV1StartBackgroundsRouteWithChildren,
   ApiV1StartCitiesRoute: ApiV1StartCitiesRouteWithChildren,
   ApiV1StartWeatherRoute: ApiV1StartWeatherRoute,

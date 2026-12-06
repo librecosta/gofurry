@@ -84,19 +84,13 @@ type Category struct {
 	Count int64 `json:"count"`
 }
 
-type Featured struct {
-	Primary    *Card `json:"primary"`
-	Secondary1 *Card `json:"secondary_1"`
-	Secondary2 *Card `json:"secondary_2"`
-}
-
 type Home struct {
 	Version      int                      `json:"version"`
-	Featured     Featured                 `json:"featured"`
+	Featured     []Card                   `json:"featured"`
 	Trending     []Card                   `json:"trending"`
 	Recent       []Card                   `json:"recent"`
 	Categories   []Category               `json:"categories"`
-	Random       *Card                    `json:"random"`
+	Random       []Card                   `json:"random"`
 	Heat         Heat                     `json:"heat"`
 	Interactions bool                     `json:"interactions"`
 	Tags         []catalog.NavigationTerm `json:"tag_registry"`
@@ -296,39 +290,36 @@ func (s *Service) Directory(ctx context.Context, filters Filters, cursor string)
 func (s *Service) Home(ctx context.Context) (Home, error) {
 	now := s.now().UTC()
 	return read(ctx, s.pool, func(ctx context.Context, q *dbgen.Queries) (Home, error) {
-		out := Home{Version: catalog.NavigationVersion, Trending: []Card{}, Recent: []Card{}, Interactions: s.interactions, Tags: catalog.NavigationTags()}
+		out := Home{Version: 2, Featured: []Card{}, Trending: []Card{}, Recent: []Card{}, Interactions: s.interactions, Tags: catalog.NavigationTags()}
 		var err error
 		out.Heat, err = heatState(ctx, q, now)
 		if err != nil {
 			return out, err
 		}
-		rows, err := q.NavigationHome(ctx, dbgen.NavigationHomeParams{UseHeat: out.Heat.Status == "ready", Seed: now.Format(time.DateOnly)})
+		rows, err := q.NavigationHome(ctx, out.Heat.Status == "ready")
 		if err != nil {
 			return out, err
 		}
+		avoid := make([]string, 0, len(rows))
 		for _, row := range rows {
 			var projection cardProjection
 			if err := json.Unmarshal(row.Item, &projection); err != nil {
 				return out, err
 			}
 			card := s.project(projection)
+			avoid = append(avoid, card.PublicID)
 			switch row.Section {
 			case "featured":
-				switch row.Key {
-				case "primary":
-					out.Featured.Primary = &card
-				case "secondary_1":
-					out.Featured.Secondary1 = &card
-				case "secondary_2":
-					out.Featured.Secondary2 = &card
-				}
+				out.Featured = append(out.Featured, card)
 			case "trending":
 				out.Trending = append(out.Trending, card)
 			case "recent":
 				out.Recent = append(out.Recent, card)
-			case "random":
-				out.Random = &card
 			}
+		}
+		out.Random, err = s.randomSites(ctx, q, []string{}, avoid)
+		if err != nil {
+			return out, err
 		}
 		totals, err := q.NavigationCategoryCounts(ctx)
 		if err != nil {
@@ -354,6 +345,36 @@ type Stats struct {
 
 type Related struct {
 	Items []Card `json:"items"`
+}
+
+func (s *Service) Random(ctx context.Context, previous, avoid []string) (Related, error) {
+	if !validRandomIDs(previous, 3) || !validRandomIDs(avoid, 18) {
+		return Related{}, catalog.ErrInvalid
+	}
+	return read(ctx, s.pool, func(ctx context.Context, q *dbgen.Queries) (Related, error) {
+		sites, err := s.randomSites(ctx, q, previous, avoid)
+		return Related{Items: sites}, err
+	})
+}
+
+func validRandomIDs(ids []string, max int) bool {
+	return len(ids) <= max && !slices.ContainsFunc(ids, func(id string) bool { return !catalog.ValidPublicID(id) })
+}
+
+func (s *Service) randomSites(ctx context.Context, q *dbgen.Queries, previous, avoid []string) ([]Card, error) {
+	rows, err := q.NavigationRandom(ctx, dbgen.NavigationRandomParams{PreviousIds: previous, AvoidIds: avoid})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Card, 0, len(rows))
+	for _, row := range rows {
+		var item cardProjection
+		if err := json.Unmarshal(row, &item); err != nil {
+			return nil, err
+		}
+		out = append(out, s.project(item))
+	}
+	return out, nil
 }
 
 func (s *Service) Related(ctx context.Context, id string) (Related, error) {

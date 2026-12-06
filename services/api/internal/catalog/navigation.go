@@ -2,7 +2,6 @@ package catalog
 
 import (
 	"context"
-	"errors"
 	"regexp"
 	"slices"
 	"strings"
@@ -145,46 +144,4 @@ func (s *Service) ReviewSiteNavigation(ctx context.Context, region, id string, r
 
 func SiteHistoryAllowed(site dbgen.Site) bool {
 	return site.ContentRating == "sfw" || site.ContentRating == "unreviewed" && site.LegacyDetail
-}
-
-func (s *Service) NavigationFeatures(ctx context.Context) ([]dbgen.InspectNavigationFeaturesRow, error) {
-	return write(ctx, s, func(ctx context.Context, q *dbgen.Queries) ([]dbgen.InspectNavigationFeaturesRow, error) {
-		return q.InspectNavigationFeatures(ctx)
-	})
-}
-
-func (s *Service) SetNavigationFeature(ctx context.Context, slot, publicID string, revision int64, actor, reason string) (int64, error) {
-	if !slices.Contains([]string{"primary", "secondary_1", "secondary_2"}, slot) ||
-		publicID != "" && !ValidPublicID(publicID) || revision < 0 || !reviewText(actor, reason) {
-		return 0, ErrInvalid
-	}
-	return write(ctx, s, func(ctx context.Context, q *dbgen.Queries) (int64, error) {
-		slots, err := q.LockNavigationFeatures(ctx)
-		if err != nil {
-			return 0, err
-		}
-		if len(slots) != 3 {
-			return 0, errors.New("invalid fixed slot inventory")
-		}
-		var id *uuid.UUID
-		if publicID != "" {
-			site, err := q.LockNavigationSite(ctx, publicID)
-			if err != nil {
-				return 0, err
-			}
-			if site.Status != Published || site.ContentRating != "sfw" {
-				return 0, ErrInvalid
-			}
-			id = &site.ID
-		}
-		for _, row := range slots {
-			if row.Slot == slot && row.Revision != revision ||
-				row.Slot != slot && id != nil && row.SiteID != nil && *row.SiteID == *id {
-				return 0, ErrConflict
-			}
-		}
-		result, err := q.UpdateNavigationFeature(ctx, dbgen.UpdateNavigationFeatureParams{Slot: slot, SiteID: id,
-			Actor: pgtype.Text{String: actor, Valid: true}, Reason: pgtype.Text{String: strings.TrimSpace(reason), Valid: true}})
-		return result.Revision, err
-	})
 }

@@ -248,15 +248,16 @@ func TestNavigationPostgreSQLRedis(t *testing.T) {
 	f.Keyword = "changed"
 	_, err = svc.Directory(ctx, f, page1.Next)
 	mustError(t, err, catalog.ErrInvalid)
-	_, err = editor.SetNavigationFeature(ctx, "other", a.PublicID, 0, "fixture", "Invalid")
+	save := func(revision int64, ids ...string) (catalog.ManagementResult, error) {
+		return editor.SaveSiteFeatures(ctx, catalog.SiteFeaturesEdit{Revision: revision, FeaturedSites: ids})
+	}
+	_, err = save(1, draft.PublicID)
 	mustError(t, err, catalog.ErrInvalid)
-	_, err = editor.SetNavigationFeature(ctx, "secondary_2", draft.PublicID, 0, "fixture", "Invalid draft")
+	_, err = save(1, a.PublicID, a.PublicID)
 	mustError(t, err, catalog.ErrInvalid)
-	rev, err := editor.SetNavigationFeature(ctx, "primary", a.PublicID, 0, "fixture", "Feature")
+	saved, err := save(1, b.PublicID, a.PublicID)
 	must(t, err)
-	_, err = editor.SetNavigationFeature(ctx, "secondary_1", a.PublicID, 0, "fixture", "Duplicate")
-	mustError(t, err, catalog.ErrConflict)
-	_, err = editor.SetNavigationFeature(ctx, "primary", b.PublicID, 0, "fixture", "Stale")
+	_, err = save(1, b.PublicID)
 	mustError(t, err, catalog.ErrConflict)
 	for _, row := range []struct {
 		site               uuid.UUID
@@ -289,13 +290,18 @@ func TestNavigationPostgreSQLRedis(t *testing.T) {
 	}
 	out, err := svc.Home(ctx)
 	must(t, err)
-	if out.Heat.Status != "ready" || out.Featured.Primary == nil || out.Featured.Primary.PublicID != a.PublicID ||
-		out.Featured.Primary.LogoURL != "https://assets.example.test/region/"+logoKey ||
-		out.Featured.Primary.CoverURL != "https://assets.example.test/region/"+coverKey ||
-		out.Featured.Primary.VisitURL != "https://site.example.com/entry?type=fixture" ||
-		out.Featured.Secondary1 != nil || len(out.Trending) != 1 || out.Trending[0].PublicID != b.PublicID || out.Trending[0].Rank != 2 ||
-		len(out.Recent) != 1 || out.Recent[0].PublicID != c.PublicID || len(out.Categories) != 8 || out.Categories[0].Count != 3 {
-		t.Fatalf("unexpected fixed discovery response %+v", out)
+	if out.Heat.Status != "ready" || len(out.Featured) != 2 || out.Featured[0].PublicID != b.PublicID ||
+		out.Featured[1].PublicID != a.PublicID || out.Featured[1].LogoURL != "https://assets.example.test/region/"+logoKey ||
+		out.Featured[1].CoverURL != "" || out.Featured[1].VisitURL != "https://site.example.com/entry?type=fixture" ||
+		len(out.Trending) != 2 || out.Trending[0].PublicID != a.PublicID || out.Trending[0].Rank != 1 ||
+		out.Trending[1].PublicID != b.PublicID || out.Trending[1].Rank != 2 ||
+		len(out.Recent) != 3 || out.Recent[0].PublicID != a.PublicID || len(out.Categories) != 8 || out.Categories[0].Count != 3 {
+		t.Fatalf("unexpected independent discovery sections %+v", out)
+	}
+	random, err := svc.Random(ctx, []string{a.PublicID, b.PublicID}, []string{c.PublicID})
+	must(t, err)
+	if len(out.Random) != 3 || len(random.Items) != 3 || random.Items[0].PublicID != c.PublicID {
+		t.Fatalf("random fallback did not prefer an unseen site: %+v", random)
 	}
 	rank, err := svc.Directory(ctx, Filters{Locale: "en", Sort: "heat_7d", PageSize: 1}, "")
 	must(t, err)
@@ -344,17 +350,17 @@ func TestNavigationPostgreSQLRedis(t *testing.T) {
 	mustError(t, err, catalog.ErrNotFound)
 	out, err = svc.Home(ctx)
 	must(t, err)
-	if out.Featured.Primary != nil || slices.ContainsFunc(out.Trending, func(card Card) bool { return card.PublicID == a.PublicID }) {
+	if len(out.Featured) != 1 || out.Featured[0].PublicID != b.PublicID || slices.ContainsFunc(out.Trending, func(card Card) bool { return card.PublicID == a.PublicID }) {
 		t.Fatal("withdrawn rating leaked through saved feature or score")
 	}
-	slots, err := editor.NavigationFeatures(ctx)
+	picks, err := editor.ManagementSiteFeatures(ctx)
 	must(t, err)
-	if slots[0].PublicID != a.PublicID || slots[0].Visible || slots[0].Revision != rev {
+	if len(picks.FeaturedSites) != 2 || picks.FeaturedSites[1].PublicID != a.PublicID || picks.FeaturedSites[1].Public || picks.Revision != saved.Revision {
 		t.Fatal("withdrawal lost internal feature assignment")
 	}
-	_, err = editor.SetNavigationFeature(ctx, "primary", "", rev, "fixture", "Clear")
+	_, err = save(saved.Revision, []string{}...)
 	must(t, err)
-	t.Log("forward migration and shared Redis; fixed discovery and heat v1 1000137569 -> 829600000; historic rows preserved")
+	t.Log("forward migration and shared Redis; independent discovery and heat v1 1000137569 -> 829600000; historic rows preserved")
 	if *measure {
 		measureNavigation(t, pool, svc)
 	}

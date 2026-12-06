@@ -153,6 +153,12 @@ Use Progress for a known percentage, Spinner for an unknown wait and Skeleton wh
 
 ### Editorial content and media
 
+The [Sites overview](../apps/web/src/navigation/overview.tsx) uses an open header and a 24px gap between its discovery column and a 320–400px supporting column on wide viewports. The supporting column holds one compact advertisement, the weekly ranking and random discovery. Stack both columns in document order at smaller widths. Keep all eight category tiles, including zero counts. Use soft identity cards with 64px logos for ordered editor picks and open cards for recent sites. Ranked and random rows use compact logos and icon links. The [Editorial Gallery](http://127.0.0.1:17320/lab/ui/main?section=editorial) includes the actual cards and rows with sample counts and ranks.
+
+Sites channel picks are independently ordered through Admin. Weekly rank and first publication determine Trending and Recently added independently. Shuffle fetches a bounded batch and prefers sites outside both the previous batch and the other visible sections.
+
+Public discovery uses `GET /api/v1/sites/discovery` for the first render and `GET /api/v1/sites/random` for subsequent batches. Authorized editors read and replace ordered Site references through `GET` and `PUT /internal/v1/ops/sites/features`. Each successful replacement advances the revision and records a `site.feature` receipt for `sites`. Unpublished selections remain visible to editors.
+
 Use [SectionHeader](../apps/web/src/main/ui/editorial.tsx) to introduce a section. Editorial uses the H2 type role with 16px of space before its content. Compact uses H3 with 12px of space. Set the semantic heading level to fit the page outline. Add a short description or a shared editorial action link where it helps navigation. Use the divider when it separates the heading from a dense list.
 
 Use OpenMediaCard for artwork and copy on the canvas, SoftIdentityCard for a logo and related identity information on a soft surface, and HorizontalMediaRow for compact related content. Let titles wrap. Omit unavailable summaries and metadata. Use Metadata for concise sources, formatted dates and categories, and pass ISO values for semantic time elements. Use NewsList for compact headlines with a source and publication date. Add an excerpt or thumbnail where it helps the reader decide what to open. Consumers supply the copy, dates, destinations and domain-specific layouts.

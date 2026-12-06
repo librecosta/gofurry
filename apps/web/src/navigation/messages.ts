@@ -4,7 +4,7 @@ export const copy = {
     homeTitle: '网站发现', intro: '探索兽圈社区、创作、工具与活动，找到值得再访的网站。', directory: '网站目录',
     directoryDescription: '按分类和标签查找已收录的兽圈网站。', search: '搜索网站', placeholder: '输入站点名称、简介或标签',
     browse: '浏览全部网站', editorial: '编辑精选', recent: '最新收录', trending: '本周热门', topics: '按分类探索',
-    random: '随机发现', ranking: '查看完整热度排序', heatWaiting: '热度数据正在积累。', noTrend: '本周暂无符合条件的热门网站。',
+    random: '随机发现', ranking: '近 7 日', viewAll: '查看全部', shuffle: '换一批', shuffleError: '暂时无法换一批。', noRandom: '暂无可发现的网站。', heatStale: '热度榜暂不可用。', heatWaiting: '热度数据正在积累。', noTrend: '本周暂无符合条件的热门网站。',
     noRecent: '暂无新收录的网站。', visit: '访问网站', newTab: '在新标签页打开', sites: '网站发现',
     filters: '筛选', categories: '分类', tags: '标签', apply: '应用筛选', cancel: '取消',
     reset: '清除条件', sort: '排序', relevance: '相关程度', published_desc: '最新收录', heat_7d: '本周热度', name_asc: '站点名称',
@@ -16,10 +16,10 @@ export const copy = {
   },
   en: {
     uncategorized: 'Uncategorized',
-    homeTitle: 'Discover furry sites', intro: 'Find communities, artwork, tools and events across the furry web.', directory: 'Site directory',
+    homeTitle: 'Discover sites', intro: 'Find communities, artwork, tools and events across the furry web.', directory: 'Site directory',
     directoryDescription: 'Search the furry web by category and tag.', search: 'Search sites', placeholder: 'Name, description or tag',
-    browse: 'Browse all sites', editorial: 'Editor’s picks', recent: 'Latest arrivals', trending: 'Trending this week', topics: 'Explore by category',
-    random: 'Random discovery', ranking: 'See the full heat ranking', heatWaiting: 'Weekly rankings are still gathering activity.', noTrend: 'No sites qualify for this week’s ranking yet.',
+    browse: 'Browse all sites', editorial: 'Editor’s picks', recent: 'Recently added', trending: 'Trending', topics: 'Explore by category',
+    random: 'Random discovery', ranking: '7 days', viewAll: 'View all', shuffle: 'Shuffle', shuffleError: 'Could not shuffle sites.', noRandom: 'No sites to discover yet.', heatStale: 'Weekly rankings are temporarily unavailable.', heatWaiting: 'Weekly rankings are still gathering activity.', noTrend: 'No sites qualify for this week’s ranking yet.',
     noRecent: 'No new sites have been added yet.', visit: 'Visit website', newTab: 'opens in a new tab', sites: 'Discover sites',
     filters: 'Filters', categories: 'Categories', tags: 'Tags', apply: 'Apply filters', cancel: 'Cancel',
     reset: 'Clear filters', sort: 'Sort', relevance: 'Relevance', published_desc: 'Latest added', heat_7d: 'Weekly heat', name_asc: 'Site name',
@@ -32,12 +32,12 @@ export const copy = {
 }
 
 export const categories = {
-  community: { zh: '社区交流', en: 'Communities', zhCaption: '论坛与同好交流', enCaption: 'Forums and conversations' },
-  gallery: { zh: '作品展示', en: 'Art & Galleries', zhCaption: '插画、摄影与创作', enCaption: 'Illustration, photography and art' },
-  literature: { zh: '文学阅读', en: 'Literature', zhCaption: '故事、小说与同人作品', enCaption: 'Stories, fiction and fan writing' },
-  resources: { zh: '工具资源', en: 'Tools & Resources', zhCaption: '素材、教程与实用工具', enCaption: 'Tutorials, assets and practical tools' },
-  marketplace: { zh: '委托交易', en: 'Commissions & Marketplace', zhCaption: '约稿、制作与市集', enCaption: 'Commissions, makers and markets' },
-  knowledge: { zh: '资讯百科', en: 'News & Knowledge', zhCaption: '报道、百科与参考资料', enCaption: 'News, wikis and references' },
-  gaming: { zh: '游戏互动', en: 'Games & Interactive', zhCaption: '互动作品与游戏社区', enCaption: 'Interactive projects and game communities' },
-  events: { zh: '活动组织', en: 'Events & Organizations', zhCaption: '展会、兽聚与社团', enCaption: 'Conventions, meetups and groups' },
+  community: { zh: '社区交流', en: 'Communities' },
+  gallery: { zh: '作品展示', en: 'Art & Galleries' },
+  literature: { zh: '文学阅读', en: 'Literature' },
+  resources: { zh: '工具资源', en: 'Tools & Resources' },
+  marketplace: { zh: '委托交易', en: 'Commissions & Marketplace' },
+  knowledge: { zh: '资讯百科', en: 'News & Knowledge' },
+  gaming: { zh: '游戏互动', en: 'Games & Interactive' },
+  events: { zh: '活动组织', en: 'Events & Organizations' },
 }

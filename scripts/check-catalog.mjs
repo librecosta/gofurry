@@ -252,7 +252,12 @@ navigation:
       const nav = ['--config', fixture.config, 'navigation']
       const profile = JSON.parse(run(binary, [...nav, 'inspect', '000000000000000a'], root, process.env, true))
       if (profile.rating !== 'sfw') throw new Error('Approved Site fixture lost its review')
-      run(binary, [...nav, 'set-feature', 'primary', '0', profile.public_id, '--actor', 'fixture', '--reason', 'Fixture feature'], root, process.env, true)
+      const changed = await fetch(fixture.management + '/internal/v1/ops/sites/features', { method: 'PUT', headers: {
+        Authorization: 'Bearer ' + fixture.managementToken, 'X-LC-Region': 'CN', 'X-LC-Actor-ID': randomUUID(),
+        'X-LC-Actor-Name': 'Fixture operator', 'X-LC-Actor-Role': 'operator', 'X-Request-ID': randomUUID(),
+        'Content-Type': 'application/json',
+      }, body: JSON.stringify({ revision: 1, featured_sites: [profile.public_id] }) })
+      if (!changed.ok) throw new Error('Could not set fixture editorial: ' + changed.status)
       await waitFor(async () => (await (await fetch(fixture.api + '/api/v1/sites/discovery')).json()).heat?.status === 'ready',
         'automatic navigation heat')
     }
@@ -481,7 +486,7 @@ navigation:
     if (!await status(fixture.web + page, 200) || !await status(base + id + '/yearbooks/2025', 200)) {
       throw new Error(region + ' explicit reversal lost the original identity or yearbook')
     }
-    if (region === 'CN' && (await (await fetch(base + 'discovery')).json()).featured.primary?.public_id !== id) {
+    if (region === 'CN' && (await (await fetch(base + 'discovery')).json()).featured[0]?.public_id !== id) {
       throw new Error('Rating disposition erased the editorial assignment')
     }
   }

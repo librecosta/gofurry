@@ -6,7 +6,6 @@ import (
 	"errors"
 	"io"
 	"strconv"
-	"strings"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/librecosta/gofurry/services/api/internal/catalog"
@@ -49,7 +48,6 @@ type feature struct {
 type featureChange struct {
 	PublicID string `json:"public_id"`
 	Revision int64  `json:"revision"`
-	Reason   string `json:"reason"`
 }
 
 func (o *Operations) sites(g fiber.Router) {
@@ -80,18 +78,17 @@ func (o *Operations) sites(g fiber.Router) {
 	g.Get("/sites/taxonomy", func(c fiber.Ctx) error {
 		return c.JSON(fiber.Map{"categories": catalog.NavigationCategories(), "tags": catalog.NavigationTags(), "assets_enabled": o.Assets != nil})
 	})
-	g.Get("/sites/features", func(c fiber.Ctx) error {
-		rows, err := o.Catalog.NavigationFeatures(c.Context())
+	const features = "/sites/features"
+	g.Get(features, func(c fiber.Ctx) error {
+		result, err := o.Catalog.ManagementSiteFeatures(c.Context())
 		if err != nil {
 			return failure(err)
 		}
-		result := make([]feature, 0, len(rows))
-		for _, row := range rows {
-			result = append(result, feature{row.Slot, row.PublicID, row.Revision})
-		}
 		return c.JSON(result)
 	})
-	o.features(g, "/sites/features/:slot", "site.feature", true)
+	g.Put(features, editOnly, writeOperation(o, "site.feature", func(ctx context.Context, s *catalog.Service, _ *dbgen.Queries, _ string, in catalog.SiteFeaturesEdit, _ catalog.PublicationDecision) (catalog.ManagementResult, error) {
+		return s.SaveSiteFeatures(ctx, in)
+	}))
 	g.Get("/sites/:id", readOperation(o.site))
 	save := func(ctx context.Context, s *catalog.Service, _ *dbgen.Queries, id string, in catalog.SiteManagementEdit, d catalog.PublicationDecision) (catalog.ManagementResult, error) {
 		return s.SaveManagementSite(ctx, id, in, o.Region, d.Actor)
@@ -208,7 +205,7 @@ func (o *Operations) asset(c fiber.Ctx) error {
 	return c.JSON(result)
 }
 
-func (o *Operations) features(g fiber.Router, path, action string, site bool) {
+func (o *Operations) features(g fiber.Router, path, action string) {
 	g.Patch(path, editOnly, func(c fiber.Ctx) error {
 		var in featureChange
 		if err := body(c, &in); err != nil {
@@ -216,17 +213,8 @@ func (o *Operations) features(g fiber.Router, path, action string, site bool) {
 		}
 		slot := c.Params("slot")
 		audit := receipt(c, action)
-		if site && strings.TrimSpace(in.Reason) == "" {
-			in.Reason = "System: Site featured slot updated by operator"
-		}
 		result, err := o.Catalog.Manage(c.Context(), audit, func(ctx context.Context, s *catalog.Service, _ *dbgen.Queries) (catalog.ManagementResult, error) {
-			var rev int64
-			var err error
-			if site {
-				rev, err = s.SetNavigationFeature(ctx, slot, in.PublicID, in.Revision, audit.ActorID.String(), in.Reason)
-			} else {
-				rev, err = s.SetGameChannelFeature(ctx, slot, in.PublicID, in.Revision)
-			}
+			rev, err := s.SetGameChannelFeature(ctx, slot, in.PublicID, in.Revision)
 			return catalog.ManagementResult{Target: slot, Revision: rev}, err
 		})
 		if err != nil {
@@ -253,7 +241,7 @@ func (o *Operations) games(g fiber.Router) {
 		}
 		return c.JSON(rows)
 	})
-	o.features(g, "/games/features/:slot", "game.feature", false)
+	o.features(g, "/games/features/:slot", "game.feature")
 	o.editorialDefinitions(g)
 	g.Get("/games/:id/tags", readOperation(o.Catalog.ManagementGameTags))
 	g.Patch("/games/:id/tags", editOnly, writeOperation(o, "game.tags", func(ctx context.Context, s *catalog.Service, _ *dbgen.Queries, id string, in catalog.EditorialTagEdit, _ catalog.PublicationDecision) (catalog.ManagementResult, error) {

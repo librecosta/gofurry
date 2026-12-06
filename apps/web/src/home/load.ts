@@ -50,7 +50,7 @@ export const readHomepage = createServerFn({ method: 'GET' }).validator((locale:
   return {
     origin: publicOrigin(),
     date: Date.now(),
-    random: sites?.random,
+    random: sites ? sites.random[0] ?? null : undefined,
     heat: sites?.heat.status,
     trending: sites?.heat.status === 'ready' ? sites.trending.filter(site => site.rank !== undefined).slice(0, 4) : [],
     recent,

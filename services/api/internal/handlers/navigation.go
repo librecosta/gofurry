@@ -23,6 +23,32 @@ func NavigationHome(service *navigation.Service) fiber.Handler {
 	}
 }
 
+func NavigationRandom(service *navigation.Service) fiber.Handler {
+	return func(c fiber.Ctx) error {
+		args := c.Request().URI().QueryArgs()
+		var previous, avoid []string
+		valid := len(c.Request().URI().QueryString()) <= 440
+		args.VisitAll(func(key, value []byte) {
+			switch string(key) {
+			case "previous":
+				valid = valid && previous == nil
+				previous = strings.Split(string(value), ",")
+			case "avoid":
+				valid = valid && avoid == nil
+				avoid = strings.Split(string(value), ",")
+			default:
+				valid = false
+			}
+		})
+		if !valid {
+			return navigationResponse(c, nil, catalog.ErrInvalid)
+		}
+		c.Set("Cache-Control", "no-store")
+		result, err := service.Random(c.Context(), previous, avoid)
+		return navigationResponse(c, result, err)
+	}
+}
+
 func HomepageEditorial(service *navigation.Service, region string) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		locale := "en"

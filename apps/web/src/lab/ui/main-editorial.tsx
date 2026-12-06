@@ -2,6 +2,7 @@ import { HorizontalMediaRow, NewsList, OpenMediaCard, SectionHeader, SoftIdentit
 import { EmptyState } from '../../main/ui/feedback'
 import { MediaFrame } from '../../main/ui/media-frame'
 import type { ContentSamples } from './content-samples'
+import { SiteOverviewSamples } from './main-sites-overview'
 import { Specimen } from './main-specimen'
 import styles from './main-editorial.module.scss'
 
@@ -10,7 +11,7 @@ const mediaSource = 'main/ui/media-frame.tsx'
 
 export function Editorial({ content }: { content?: ContentSamples }) {
   const { game, site, news = [], gamesHref = '/games/directory', sitesHref = '/sites/directory' } = content ?? {}
-  return <Specimen id="editorial" title="Editorial content" description="Section headings, open cards, identity panels and compact news."
+  return <><Specimen id="editorial" title="Editorial content" description="Section headings, open cards, identity panels and compact news."
     usage={`<SectionHeader title="Recent games" action={{ label: 'All games', href: '/games/directory' }} />
 <OpenMediaCard title={game.name} href={game.href} media={{ src: game.cover, alt: '', ratio: 'game' }} />
 <SoftIdentityCard title={site.name} logo={{ src: site.logo, alt: '' }} metadata={[{ text: site.category }]} />
@@ -55,7 +56,7 @@ export function Editorial({ content }: { content?: ContentSamples }) {
           : <EmptyState heading="p" title="No public announcements available" />}
       </section>
     </div>
-  </Specimen>
+  </Specimen><SiteOverviewSamples sample={content?.siteOverview} /></>
 }
 
 export function Media({ content }: { content?: ContentSamples }) {

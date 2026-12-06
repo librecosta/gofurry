@@ -102,14 +102,11 @@ test('approved automatic Game profiles render locally and revoked work is absent
   }
 })
 
-test('uncategorized Sites render in both regions and are eligible for editorial features', async ({ browser, request }) => {
+test('uncategorized Sites render and remain discoverable in both regions', async ({ browser, request }) => {
   const id = '000000000000000j'
   const detail = '/sites/' + id + '/unsorted-almanac'
   for (const [web, api, name, label, width] of [[cn, cnAPI, '无类手册', '未分类', 390], [intl, intlAPI, 'Unsorted Almanac', 'Uncategorized', 1280]] as const) {
     const catalog = api + '/api/v1/sites'
-    const home = await (await request.get(catalog + '/discovery')).json()
-    expect(home.featured.secondary_2.public_id).toBe(id)
-    expect(home.featured.secondary_2.primary_category).toBeNull()
     const search = '/sites/directory?q=' + encodeURIComponent(name)
     const results = await (await request.get(api + '/api/v1' + search)).json()
     expect(results.items.map((row: { public_id: string }) => row.public_id)).toEqual([id])
