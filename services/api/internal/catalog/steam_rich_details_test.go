@@ -54,7 +54,7 @@ func TestRichDetailsMarkupBudgetAndSourceLanguage(t *testing.T) {
 
 func TestPublishedRichDetailsLocale(t *testing.T) {
 	text := "<p>test</p>"
-	rows := []PublishedGameMedia{{Locale: "en", RichDetails: &PublicGameRichDetails{SteamRichContent: SteamRichContent{
+	rows := []PublishedGameLocale{{Locale: "en", RichDetails: &PublicGameRichDetails{SteamRichContent: SteamRichContent{
 		Detailed: &text, Truncated: []string{"about_the_game"}}}}}
 	v := publishedGameRichDetails(rows, "zh")
 	if v == nil || !v.Fallback || v.Locale != "en" || v.Detailed == nil || len(v.Truncated) != 0 {

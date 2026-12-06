@@ -53,9 +53,13 @@ func (s *Service) PublicGameNewsArticle(ctx context.Context, market ChannelMarke
 	if err != nil {
 		return GameNewsArticle{}, classify(err)
 	}
+	sourceURL := officialStoryURL(row.Url, row.AppID)
+	if sourceURL == "" {
+		return GameNewsArticle{}, ErrNotFound
+	}
 	out := GameNewsArticle{
 		ID: row.ID, AppID: row.AppID, Title: row.Headline, Locale: eventLocale(row.Language), PublishedAt: row.PublishedAt.Time.UTC(),
-		URL:  "https://store.steampowered.com/news/app/" + row.AppID + "/view/" + row.AnnouncementGid,
+		URL:  sourceURL,
 		HTML: row.Html, Summary: row.Summary, Tags: row.Tags, Metrics: row.Metrics,
 	}
 	if row.UpdatedAt.Valid {

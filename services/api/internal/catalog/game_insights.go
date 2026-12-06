@@ -33,8 +33,17 @@ type gameNewsCursor struct {
 
 func officialStoryURL(raw, app string) string {
 	u, err := url.Parse(raw)
-	if err != nil || len(raw) > 220 || u.Scheme != "https" || u.User != nil || u.Host != u.Hostname() ||
-		u.RawPath != "" || u.Fragment != "" || u.RawQuery != "" || u.ForceQuery {
+	if err != nil || len(raw) > 220 || !validAppID(app) || u.Scheme != "https" || u.User != nil || u.Host != u.Hostname() ||
+		u.RawPath != "" || u.Fragment != "" || u.ForceQuery {
+		return ""
+	}
+	if u.RawQuery != "" {
+		query := u.Query()
+		clan, event := query.Get("emclan"), query.Get("emgid")
+		if u.Host == "store.steampowered.com" && u.Path == "/news/" && validStoryID(clan) && validStoryID(event) &&
+			(u.RawQuery == "emclan="+clan+"&emgid="+event || u.RawQuery == "emgid="+event+"&emclan="+clan) {
+			return raw
+		}
 		return ""
 	}
 	stem, id, ok := strings.Cut(u.Path, "/detail/")
@@ -45,10 +54,15 @@ func officialStoryURL(raw, app string) string {
 	case "store.steampowered.com":
 		id, expected = strings.CutPrefix(u.Path, "/news/app/"+app+"/view/")
 	}
-	if n, err := strconv.ParseUint(id, 10, 64); expected && err == nil && n > 0 && strconv.FormatUint(n, 10) == id {
+	if expected && validStoryID(id) {
 		return raw
 	}
 	return ""
+}
+
+func validStoryID(id string) bool {
+	n, err := strconv.ParseUint(id, 10, 64)
+	return err == nil && n > 0 && strconv.FormatUint(n, 10) == id
 }
 
 func gameProfileNews(ctx context.Context, q *dbgen.Queries, id, app, egress, locale, after string, limit int32) (ChannelPage[GameStory], error) {

@@ -159,29 +159,16 @@ FROM steam_change_days;
 SELECT id FROM games WHERE public_id=$1;
 
 -- name: CurrentSteamFactBinding :one
-SELECT b.id,s.external_key FROM game_sources s JOIN collection_bindings b ON b.game_source_id=s.id
- JOIN games g ON g.id=s.game_id AND b.game_id=g.id
- JOIN collection_sources src ON src.id=b.source_id AND src.provider='steam' AND src.external_key=s.external_key
-WHERE g.public_id=$1 AND g.status<>'archived' AND s.platform_code='steam' AND s.active AND b.purpose='steam' AND b.effective_until IS NULL
- AND b.effective_from<=transaction_timestamp()
-ORDER BY (s.id=g.intake_display_source) DESC NULLS LAST,b.effective_from DESC,b.id DESC LIMIT 1;
+SELECT b.id::uuid AS id,b.external_key::text AS external_key FROM games g CROSS JOIN LATERAL game_steam_fact_binding(g.id) b(id,external_key) WHERE g.public_id=$1;
 
 -- name: ActiveSteamFactBindingIDs :many
-SELECT b.id FROM collection_bindings anchor
-JOIN game_sources s ON s.id=anchor.game_source_id AND s.game_id=anchor.game_id
-JOIN collection_bindings b ON b.game_source_id=s.id AND b.game_id=s.game_id
-JOIN collection_sources src ON src.id=b.source_id AND src.provider='steam' AND src.resource_type='app' AND src.external_key=s.external_key
-WHERE anchor.id=$1 AND b.purpose='steam' AND b.effective_until IS NULL AND b.effective_from<=transaction_timestamp()
-ORDER BY b.id;
+SELECT steam_active_fact_bindings($1)::uuid AS id ORDER BY 1;
 
 -- name: CurrentSteamDailyFacts :many
 SELECT p.kind,p.value,p.locale,p.market,p.egress,p.day,p.observed_at,p.confirmed_at,p.observation_id,p.normalizer,p.binding_id
 FROM (VALUES ('release'),('languages'),('free'),('windows'),('mac'),('linux')) AS kinds(kind)
-CROSS JOIN LATERAL (
- SELECT d.* FROM steam_game_daily_facts d
- WHERE d.binding_id=ANY(sqlc.arg(binding_ids)::uuid[]) AND d.market='us' AND d.locale='en' AND d.kind=kinds.kind
- ORDER BY d.day DESC,d.observed_at DESC,d.observation_id DESC,d.binding_id DESC LIMIT 1
-) p ORDER BY p.kind;
+CROSS JOIN LATERAL steam_current_daily_fact(sqlc.arg(binding_ids)::uuid[],kinds.kind) p
+ORDER BY p.kind;
 
 -- name: RecentSteamPriceDaily :many
 WITH latest AS (

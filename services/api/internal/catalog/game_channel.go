@@ -77,14 +77,14 @@ func (c *ChannelCriteria) normalize(kind string) error {
 
 type GameCard struct {
 	Summary
-	FirstPublishedAt *time.Time   `json:"first_published_at"`
-	CoverURL         string       `json:"cover_url,omitempty"`
-	Platforms        []Source     `json:"platforms"`
-	Genres           []string     `json:"genres"`
-	Systems          []string     `json:"systems"`
-	ReleaseState     string       `json:"release_state"`
-	Release          *GameRelease `json:"release,omitempty"`
-	Price            *GameQuote   `json:"price_summary,omitempty"`
+	FirstPublishedAt *time.Time         `json:"first_published_at"`
+	Cover            *PublicGalleryItem `json:"cover,omitempty"`
+	Platforms        []Source           `json:"platforms"`
+	Genres           []string           `json:"genres"`
+	Systems          []string           `json:"systems"`
+	ReleaseState     string             `json:"release_state"`
+	Release          *GameRelease       `json:"release,omitempty"`
+	Price            *GameQuote         `json:"price_summary,omitempty"`
 }
 
 type GameRelease struct {
@@ -119,14 +119,18 @@ type ChannelGenre struct {
 	Count int64  `json:"count"`
 }
 type ChannelNews struct {
-	PublicID      string    `json:"public_id"`
-	Slug          string    `json:"slug"`
-	AppID         string    `json:"app_id"`
-	GID           string    `json:"gid"`
-	Title         string    `json:"title"`
-	URL           string    `json:"url"`
-	PublishedAt   time.Time `json:"published_at"`
-	ObservationID uuid.UUID `json:"observation_id"`
+	PublicID      string             `json:"public_id"`
+	Slug          string             `json:"slug"`
+	AppID         string             `json:"app_id"`
+	GID           string             `json:"gid"`
+	Title         string             `json:"title"`
+	URL           string             `json:"url"`
+	PublishedAt   time.Time          `json:"published_at"`
+	ObservationID uuid.UUID          `json:"observation_id"`
+	Localizations []Localization     `json:"localizations"`
+	Author        string             `json:"author,omitempty"`
+	CoverURL      string             `json:"cover_url,omitempty"`
+	GameCover     *PublicGalleryItem `json:"game_cover,omitempty"`
 }
 type GameChannel struct {
 	Featured    []FeaturedGame      `json:"featured"`
@@ -288,7 +292,7 @@ func decodeGameCard(raw []byte) (GameCard, error) {
 	if json.Unmarshal(raw, &card) != nil || !ValidPublicID(card.PublicID) || len(card.Localizations) == 0 {
 		return GameCard{}, ErrUnavailable
 	}
-	card.CoverURL = SteamMediaURL(card.CoverURL)
+	card.Cover = validPublicCover(card.Cover)
 	return card, nil
 }
 
@@ -367,20 +371,22 @@ func (s *Service) GameHome(ctx context.Context, market ChannelMarket, locale str
 		}
 		result.Collections = append(result.Collections, item)
 	}
-	news, err := q.GameChannelNews(ctx, dbgen.GameChannelNewsParams{Egress: egress, Locale: locale})
+	news, err := q.GameChannelNews(ctx, locale)
 	if err != nil {
 		return GameChannel{}, classify(err)
 	}
 	for _, r := range news {
-		item := ChannelNews{PublicID: r.PublicID, Slug: r.Slug, AppID: r.ExternalKey, GID: r.Gid, PublishedAt: r.PublishedAt.Time, ObservationID: r.ObservationID}
-		var story struct {
-			Title string `json:"title"`
-			URL   string `json:"url"`
+		sourceURL := officialStoryURL(r.Url, r.ExternalKey)
+		if sourceURL == "" {
+			continue
 		}
-		if json.Unmarshal(r.Value, &story) != nil {
+		item := ChannelNews{PublicID: r.PublicID, Slug: r.Slug, AppID: r.ExternalKey, GID: r.Gid, PublishedAt: r.PublishedAt.Time, ObservationID: r.ObservationID}
+		item.Title, item.URL, item.Author = r.Title, sourceURL, r.Author
+		item.CoverURL = publicMediaURL(r.CoverUrl, "")
+		if json.Unmarshal(r.Localizations, &item.Localizations) != nil || (len(r.GameCover) != 0 && json.Unmarshal(r.GameCover, &item.GameCover) != nil) {
 			return GameChannel{}, ErrUnavailable
 		}
-		item.Title, item.URL = story.Title, story.URL
+		item.GameCover = validPublicCover(item.GameCover)
 		result.News = append(result.News, item)
 	}
 	return result, classify(tx.Commit(ctx))

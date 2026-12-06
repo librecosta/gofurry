@@ -35,6 +35,6 @@ Harvest 的技术预算独立于素材库。Media v2/v3 单个 Observation 最�
 
 ## V2 兼容和迁移
 
-旧 Management `media-candidates`、`media-selection`、`draft_media_v2`、`published_media_v2` 和现有公共画廊继续使用原有契约。有来源归属的 V2 采用素材迁入 Library。旧编辑稿和发布快照分别生成只读的 `legacy_draft`、`legacy_published` 引用，保留语言和原 Revision。原 V2 官方图片用 `artwork` 读取；原截图、影片各自保持采用顺序，在兼容映射中截图位于影片前。两种 legacy 映射与将来的产品配置分开，公开页面继续读取原正式发布数据。
+Public game media comes from the published asset presentation revision that matches the published locale. The selected `cover` slot supplies the game profile and every public card, including Discovery, Directory, collections, related games, search and homepage features. An unpublished selection and a cover URL from a previous publication model have no effect on public reads.
 
-使用已核验的显式区域 YAML 执行 `migrate up` 后，通过 `api game-assets backfill --config <YAML>` 补齐现有持久来源和 V2 快照。Backfill 按 Observation 和游戏分事务处理，输出非敏感记录身份及诊断代码。相同输入复跑不新增素材、变体、Library 关系或 Revision。有问题的旧记录保留原值。已首次映射的旧 Revision 后续如发生编辑，复跑会报告 Revision 变化，供运营区分旧版写入与新素材契约。
+Use Admin to select retained, verified versions in the asset library and publish the presentation. The former media-selection endpoints, backfill command, draft media tables and duplicate published-media columns are retired.

@@ -206,7 +206,7 @@ func applyRichEdit(ctx context.Context, q *dbgen.Queries, game uuid.UUID, prior 
 	return &next, nil
 }
 
-func publishedGameRichDetails(rows []PublishedGameMedia, locale string) *PublicGameRichDetails {
+func publishedGameRichDetails(rows []PublishedGameLocale, locale string) *PublicGameRichDetails {
 	for _, pass := range []bool{false, true} {
 		for _, row := range rows {
 			if row.RichDetails == nil || (row.Locale != locale) != pass {

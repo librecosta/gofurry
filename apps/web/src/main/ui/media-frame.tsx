@@ -12,27 +12,32 @@ export type MediaFrameProps = Pick<ComponentPropsWithoutRef<'img'>, 'alt' | 'src
   position?: string
   emptyLabel?: string
   errorLabel?: string
+  fallbackSrc?: string
   className?: string
 }
 
 type MediaFrameMotion = { imageVariants?: Variants }
 
 export function MediaFrame({
-  ratio, fit = 'cover', className, src, emptyLabel = 'No image available', errorLabel = 'Image unavailable', ...image
+  ratio, fit = 'cover', className, src, fallbackSrc, emptyLabel = 'No image available', errorLabel = 'Image unavailable', ...image
 }: MediaFrameProps & MediaFrameMotion) {
+  const imageSource = src || fallbackSrc
   return <div className={cx(styles.frame, className)} data-ratio={ratio} data-fit={fit}>
-    {src ? <MediaImage key={src} {...image} src={src} errorLabel={errorLabel} /> : <MediaFallback label={emptyLabel} />}
+    {imageSource ? <MediaImage key={imageSource} {...image} src={imageSource}
+      fallbackSrc={src !== fallbackSrc ? fallbackSrc : undefined} errorLabel={errorLabel} /> : <MediaFallback label={emptyLabel} />}
   </div>
 }
 
-function MediaImage({ position, errorLabel, imageVariants, ...image }: Pick<MediaFrameProps, 'alt' | 'position' | 'loading' | 'fetchPriority'> & MediaFrameMotion & {
-  src: string; errorLabel: string
+function MediaImage({ position, errorLabel, imageVariants, fallbackSrc, ...image }: Pick<MediaFrameProps, 'alt' | 'position' | 'loading' | 'fetchPriority'> & MediaFrameMotion & {
+  src: string; errorLabel: string; fallbackSrc?: string
 }) {
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading')
   const checkCachedImage = useCallback((element: HTMLImageElement | null) => {
     if (element?.complete) setStatus(element.naturalWidth > 0 ? 'ready' : 'failed')
   }, [])
-  if (status === 'failed') return <MediaFallback label={errorLabel} alt={image.alt} />
+  if (status === 'failed') return fallbackSrc && fallbackSrc !== image.src
+    ? <MediaImage key={fallbackSrc} {...image} src={fallbackSrc} position={position} imageVariants={imageVariants} errorLabel={errorLabel} />
+    : <MediaFallback label={errorLabel} alt={image.alt} />
   const Image = imageVariants ? motion.img : 'img'
   return <>
     {status === 'loading' && <Skeleton className={styles.placeholder} />}

@@ -10,14 +10,8 @@ import type { artworkFamilies } from './published-media'
 export type PublicGameMediaImage = {
   asset_type: keyof typeof artworkFamilies; asset_family: 'store' | 'library' | 'community'; url: string
 }
-export type PublicGameScreenshot = { screenshot_id: string; thumbnail_url?: string; full_url?: string }
 export type SteamMovieSources = Partial<Record<'mp4_max' | 'mp4_480' | 'webm_max' | 'webm_480' | 'hls_h264' | 'dash_h264' | 'dash_av1', string>>
 export type PublicGameMovie = { movie_id: string; name: string; thumbnail_url?: string; highlight?: boolean; sources: SteamMovieSources }
-export type PublicGameMedia = {
-  version: 2; locale: Locale; fallback: boolean; cover?: PublicGameMediaImage
-  images: PublicGameMediaImage[]; screenshots: PublicGameScreenshot[]; movies: PublicGameMovie[]
-}
-
 export type PublicGalleryItem = { position: number; role?: PublicGameMediaImage['asset_type'] | 'screenshot'; thumbnail_url?: string; full_url?: string; movie?: PublicGameMovie }
 export type PublicGameGallery = { locale: Locale; fallback: boolean; cover?: PublicGalleryItem; items: PublicGalleryItem[]; next?: string }
 
@@ -26,14 +20,13 @@ type Label = { id: string; name: string }
 export type StoreDetails = Evidence & {
   description?: string; type?: string; supported_languages?: string; developers?: string[]; publishers?: string[]
   platforms?: { windows?: boolean; mac?: boolean; linux?: boolean }; categories?: Label[]; genres?: Label[]
-  genre_codes?: string[]; release?: { coming_soon?: boolean; date_text?: string }; release_precision: string; release_day?: string
+  genre_codes?: string[]
 }
-export type StoreMedia = Evidence & { header?: string; capsule?: string; screenshots?: string[]; movies?: string[] }
 type PriceState = 'free' | 'zero_price' | 'priced'
 export type Quote = { locale: string; store_country: Country; currency: Currency; state: PriceState; observed_at: string; confirmed_at: string
   amounts: null | { currency: Currency; initial: number; final: number; discount_percent: number } }
 export type GameSource = { platform_code: string; external_key: string; active: boolean; preferred: boolean; source_url?: string
-  details?: StoreDetails; media?: StoreMedia; quotes: Quote[]; players?: { count: number; observed_at: string } }
+  details?: StoreDetails; quotes: Quote[]; players?: { count: number; observed_at: string } }
 export type Story = { app_id: string; gid: string; title: string; url: string; published_at: string
   article_id?: string; locale?: 'en' | 'zh'; summary?: string }
 export type NewsArticle = { id: string; app_id: string; title: string; locale: 'en' | 'zh'; published_at: string
@@ -41,7 +34,7 @@ export type NewsArticle = { id: string; app_id: string; title: string; locale: '
   metrics?: { comment_count?: number; vote_up_count?: number; vote_down_count?: number } }
 export const newsArticleID = (value: unknown): value is string => typeof value === 'string' &&
   /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value)
-export type Related = { public_id: string; slug: string; localizations: Copy[]; cover_url?: string }
+export type Related = { public_id: string; slug: string; localizations: Copy[]; cover?: PublicGalleryItem }
 import type { PublicGameRichDetails } from './profile-rich-details'
 
 type CanonicalRelease = { state: string; precision: string; window_start?: string; window_end?: string }
@@ -58,7 +51,7 @@ export type SteamFacts = {
   players: { days: number; samples: number; missing_days: number; observed_at?: string; quality: string }
   changes: PublicSteamChange[]
 }
-export type Profile = Related & { steam_facts?: SteamFacts; published_details?: PublicGameRichDetails; published_media?: PublicGameMedia; gallery_presentation?: PublicGameGallery; sources: GameSource[]; related: Related[]; news: List<Story>; news_status: 'available' | 'unavailable' }
+export type Profile = Related & { steam_facts?: SteamFacts; published_details?: PublicGameRichDetails; gallery_presentation?: PublicGameGallery; sources: GameSource[]; related: Related[]; news: List<Story>; news_status: 'available' | 'unavailable' }
 export type PlayerDay = { day: string; samples: number; maximum: number; average: number; observed_at: string }
 export type PriceDay = { day: string; state: PriceState; final: number | null; original: number | null; discount_percent: number | null
   observed_at: string; observation_id: string }
@@ -84,14 +77,24 @@ export function sourceURL(source: GameSource) {
   return undefined
 }
 
-export function storyURL(story: Story) {
+export function storyURL(story: Pick<Story, 'app_id' | 'url'>) {
   if (typeof story.url !== 'string' || !validApp(story.app_id) || story.url.length > 220) return undefined
+  const eventQuery = /^https:\/\/store\.steampowered\.com\/news\/\?(?:emclan=([0-9]+)&emgid=([0-9]+)|emgid=([0-9]+)&emclan=([0-9]+))$/.exec(story.url)
+  if (eventQuery?.[0] === story.url && validStoryID(eventQuery[1] ?? eventQuery[4]) && validStoryID(eventQuery[2] ?? eventQuery[3])) {
+    return story.url
+  }
   const root = 'https://steamcommunity.com/'
   for (const path of [root + 'announcements/detail/', root + 'games/' + story.app_id + '/announcements/detail/',
     root + 'ogg/' + story.app_id + '/announcements/detail/', 'https://store.steampowered.com/news/app/' + story.app_id + '/view/']) {
-    if (story.url.startsWith(path) && /^[1-9][0-9]{0,19}$/.test(story.url.slice(path.length))) return story.url
+    if (story.url.startsWith(path) && validStoryID(story.url.slice(path.length))) return story.url
   }
   return undefined
+}
+
+function validStoryID(id: string) {
+  if (!/^[1-9][0-9]{0,19}$/.test(id)) return false
+  const n = BigInt(id)
+  return n <= 18446744073709551615n && n.toString() === id
 }
 
 export function utcDate(raw: string, locale: Locale, clock = false) {

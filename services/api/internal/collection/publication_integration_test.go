@@ -143,7 +143,6 @@ VALUES($1,'en','Already public','','{}',NULL,NULL,'','',1),
 	count(t, pool, 1, "SELECT count(*) FROM games WHERE id=$1 AND status='published' AND content_rating='sfw' AND slug='public-slug' AND draft_slug IS NULL", pub)
 	count(t, pool, 1, "SELECT count(*) FROM game_localizations WHERE game_id=$1 AND locale='en' AND name='Human edit'", pub)
 	count(t, pool, 1, "SELECT count(*) FROM game_localizations WHERE game_id=$1 AND locale='zh' AND name='公开译名'", pub)
-	count(t, pool, 1, "SELECT count(*) FROM game_draft_media WHERE game_id=$1 AND cover_url='https://cdn.steamstatic.com/header.jpg' AND media_observation_id IS NULL", pub)
 	count(t, pool, 1, "SELECT count(*) FROM game_localizations WHERE game_id=$1 AND name='Source draft' AND text_source_id=$2 AND text_observation_id=$3", draft, source, observation)
 	count(t, pool, 1, "SELECT count(*) FROM game_localizations WHERE game_id=$1 AND locale='zh'", manual)
 	count(t, pool, 2, "SELECT count(*) FROM game_published_localizations WHERE game_id=$1", pub)

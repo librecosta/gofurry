@@ -15,10 +15,8 @@ import (
 type GameProfile struct {
 	Summary
 	PublishedDetails *PublicGameRichDetails `json:"published_details,omitempty"`
-	PublishedMedia   *PublicGameMedia       `json:"published_media,omitempty"`
 	Gallery          *PublicGameGallery     `json:"gallery_presentation,omitempty"`
 	SteamFacts       *PublicSteamFacts      `json:"steam_facts,omitempty"`
-	CoverURL         string                 `json:"cover_url,omitempty"`
 	Sources          []GameProfileSource    `json:"sources"`
 	News             ChannelPage[GameStory] `json:"news"`
 	NewsStatus       string                 `json:"news_status"`
@@ -27,7 +25,7 @@ type GameProfile struct {
 
 type RelatedGame struct {
 	Summary
-	CoverURL string `json:"cover_url,omitempty"`
+	Cover *PublicGalleryItem `json:"cover,omitempty"`
 }
 
 type GameProfileSource struct {
@@ -35,7 +33,6 @@ type GameProfileSource struct {
 	Active    bool          `json:"active"`
 	Preferred bool          `json:"preferred"`
 	Details   *StoreDetails `json:"details,omitempty"`
-	Media     *StoreMedia   `json:"media,omitempty"`
 	Quotes    []StoreQuote  `json:"quotes"`
 	Players   *PlayerSample `json:"players,omitempty"`
 }
@@ -50,14 +47,7 @@ type StoreEvidence struct {
 type StoreDetails struct {
 	StoreEvidence
 	SteamDetails
-	GenreCodes       []string `json:"genre_codes"`
-	ReleasePrecision string   `json:"release_precision"`
-	ReleaseDay       string   `json:"release_day,omitempty"`
-}
-
-type StoreMedia struct {
-	StoreEvidence
-	SteamMedia
+	GenreCodes []string `json:"genre_codes"`
 }
 
 type StoreQuote struct {
@@ -184,15 +174,9 @@ func projectGameSource(item GameSourceSnapshot, preferred bool, locale, country 
 	}
 	if selected := preferredSteamDetails(item.Metadata, locale, country); selected != nil {
 		details := *selected.Details
-		details.Content = nil
+		details.Content, details.Release = nil, nil
 		details.Name, details.Description = "", ""
-		out.Details = &StoreDetails{StoreEvidence: readStoreEvidence(selected), SteamDetails: details, GenreCodes: selected.GenreCodes, ReleasePrecision: "unknown"}
-		if selected.ReleasePrecision != nil {
-			out.Details.ReleasePrecision = *selected.ReleasePrecision
-		}
-		if selected.ReleaseDay != nil {
-			out.Details.ReleaseDay = *selected.ReleaseDay
-		}
+		out.Details = &StoreDetails{StoreEvidence: readStoreEvidence(selected), SteamDetails: details, GenreCodes: selected.GenreCodes}
 	}
 	for _, market := range []string{country, "cn", "us", "hk"} {
 		if slices.ContainsFunc(out.Quotes, func(q StoreQuote) bool { return q.StoreCountry == market }) {
@@ -258,7 +242,7 @@ func (s *Service) PublicGameProfile(ctx context.Context, market ChannelMarket, i
 		return GameProfile{}, err
 	}
 	out := GameProfile{
-		Summary: p.Summary, PublishedMedia: publishedProfileMedia(p.Presentation, locale),
+		Summary:          p.Summary,
 		PublishedDetails: publishedGameRichDetails(p.Presentation, locale),
 		Sources:          []GameProfileSource{}, Related: []RelatedGame{}, NewsStatus: "available",
 	}
@@ -295,42 +279,10 @@ func (s *Service) PublicGameProfile(ctx context.Context, market ChannelMarket, i
 			}
 		})
 	}
-	var chosen *PublishedGameMedia
-	for i := range p.Presentation {
-		media := &p.Presentation[i]
-		if media.MediaV2 != nil {
-			origin := media.MediaV2.displayOrigin()
-			media.SourceID, media.ObservedAt, media.StoreCountry = &origin.GameSourceID, &origin.ObservedAt, origin.StoreCountry
-			media.Media = media.MediaV2.legacyMedia(origin.GameSourceID)
-		}
-		if media.SourceID != nil && (chosen == nil || media.Locale == locale) {
-			chosen = media
-		}
-		if media.Locale == locale {
-			out.CoverURL = media.displayCover()
-		}
-	}
-	if out.CoverURL == "" {
-		for _, media := range p.Presentation {
-			if link := media.displayCover(); link != "" {
-				out.CoverURL = link
-				break
-			}
-		}
-	}
 	for _, source := range p.Sources {
-		item := projectGameSource(source, p.PreferredSource != nil && source.ID == *p.PreferredSource, steamLocale(locale), country)
-		if chosen != nil && chosen.SourceID != nil && *chosen.SourceID == source.ID && chosen.ObservedAt != nil &&
-			(chosen.displayCover() != "" || chosen.Media.Header != "" || chosen.Media.Capsule != "" || len(chosen.Media.Screenshots)+len(chosen.Media.Movies) > 0) {
-			media := chosen.Media
-			if chosen.MediaV2 == nil {
-				media = reviewedSteamMedia(media)
-			}
-			item.Media = &StoreMedia{StoreEvidence: StoreEvidence{Locale: steamLocale(chosen.Locale), StoreCountry: chosen.StoreCountry, ObservedAt: *chosen.ObservedAt, Status: "observed"}, SteamMedia: media}
-		}
-		out.Sources = append(out.Sources, item)
+		out.Sources = append(out.Sources, projectGameSource(source, p.PreferredSource != nil && source.ID == *p.PreferredSource, steamLocale(locale), country))
 	}
-	rows, err := q.RelatedGameProfiles(ctx, dbgen.RelatedGameProfilesParams{PublicID: id, Locale: steamLocale(locale)})
+	rows, err := q.RelatedGameProfiles(ctx, dbgen.RelatedGameProfilesParams{PublicID: id, Locale: locale})
 	if err != nil {
 		return GameProfile{}, classify(err)
 	}
@@ -339,7 +291,11 @@ func (s *Service) PublicGameProfile(ctx context.Context, market ChannelMarket, i
 		if err != nil {
 			return GameProfile{}, err
 		}
-		out.Related = append(out.Related, RelatedGame{Summary: item, CoverURL: profileMedia(row.Cover, false)})
+		cover, err := decodePublicCover(row.Cover)
+		if err != nil {
+			return GameProfile{}, err
+		}
+		out.Related = append(out.Related, RelatedGame{Summary: item, Cover: cover})
 	}
 	out.News, err = gameProfileNews(ctx, q, id, "", egress, locale, "", 6)
 	if err != nil {

@@ -48,11 +48,11 @@ export const readContentSamples = createServerFn({ method: 'GET' }).handler(asyn
 
   if (games.status !== 'fulfilled' || games.value.state !== 'ready' || !('featured' in games.value.data)) return content
   const { featured, recent } = games.value.data
-  const game = [...featured.map(({ game }) => game), ...recent].find(item => profileMediaURL(item.cover_url))
+  const game = [...featured.map(({ game }) => game), ...recent].find(item => profileMediaURL(item.cover?.thumbnail_url ?? item.cover?.full_url))
   const copy = game && displayCopy(game, locale)
   if (!game || !copy) return content
   const href = entityPath('games', game.public_id, game.slug, locale, region)
-  content.game = { title: copy.name, href, summary: copy.summary, cover: profileMediaURL(game.cover_url) }
+  content.game = { title: copy.name, href, summary: copy.summary, cover: profileMediaURL(game.cover?.thumbnail_url ?? game.cover?.full_url) }
 
   const page = await loadGameProfile({
     publicId: game.public_id,
@@ -61,11 +61,11 @@ export const readContentSamples = createServerFn({ method: 'GET' }).handler(asyn
   }, href, region, signal).catch(() => undefined)
   if (page?.state !== 'ready') return content
   const { profile } = page
-  content.screenshot = profile.published_media?.screenshots.map(item => publishedMediaURL(item.full_url)).find(Boolean)
-    ?? profile.sources.flatMap(source => source.media?.screenshots ?? []).map(url => profileMediaURL(url)).find(Boolean)
-  content.portrait = profile.published_media?.images
-    .filter(item => item.asset_type === 'library_capsule' || item.asset_type === 'library_capsule_2x')
-    .map(item => publishedMediaURL(item.url)).find(Boolean)
+  const gallery = profile.gallery_presentation?.items ?? []
+  content.screenshot = gallery.filter(item => item.role === 'screenshot')
+    .map(item => publishedMediaURL(item.full_url)).find(Boolean)
+  content.portrait = gallery.filter(item => item.role === 'library_capsule' || item.role === 'library_capsule_2x')
+    .map(item => publishedMediaURL(item.full_url)).find(Boolean)
   content.news = profile.news.items.slice(0, 4).map((item, index) => {
     const articleHref = newsArticleID(item.article_id) ? href + '?article=' + item.article_id + '#news' : storyURL(item)
     return {

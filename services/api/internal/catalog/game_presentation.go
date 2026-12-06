@@ -13,19 +13,13 @@ import (
 type GamePresentation struct {
 	PreferredSource *uuid.UUID
 	Summary
-	Presentation []PublishedGameMedia
+	Presentation []PublishedGameLocale
 	Sources      []GameSourceSnapshot
 }
 
-type PublishedGameMedia struct {
-	Locale       string                 `json:"locale"`
-	SourceID     *uuid.UUID             `json:"source_id"`
-	Media        SteamMedia             `json:"media"`
-	MediaV2      *GameMediaSelectionV2  `json:"media_v2,omitempty"`
-	RichDetails  *PublicGameRichDetails `json:"rich_details,omitempty"`
-	ObservedAt   *time.Time             `json:"observed_at"`
-	StoreCountry string                 `json:"store_country"`
-	CoverURL     string                 `json:"cover_url"`
+type PublishedGameLocale struct {
+	Locale      string                 `json:"locale"`
+	RichDetails *PublicGameRichDetails `json:"rich_details,omitempty"`
 }
 
 // GameSourceSnapshot keeps scoped Steam observations on their source. Other
@@ -59,17 +53,15 @@ type SteamStoreScope struct {
 type SteamMetadata struct {
 	SteamStoreScope
 	SteamObservation
-	GenreCodes       []string      `json:"genre_codes"`
-	ReleasePrecision *string       `json:"release_precision"`
-	ReleaseDay       *string       `json:"release_day"`
-	Section          string        `json:"section"`
-	State            string        `json:"state"`
-	BindingID        uuid.UUID     `json:"binding_id"`
-	TargetID         *uuid.UUID    `json:"target_id"`
-	Namespace        *string       `json:"namespace"`
-	VerifiedChinese  bool          `json:"verified_chinese"`
-	Details          *SteamDetails `json:"details,omitempty"`
-	Media            *SteamMedia   `json:"media,omitempty"`
+	GenreCodes      []string      `json:"genre_codes"`
+	Section         string        `json:"section"`
+	State           string        `json:"state"`
+	BindingID       uuid.UUID     `json:"binding_id"`
+	TargetID        *uuid.UUID    `json:"target_id"`
+	Namespace       *string       `json:"namespace"`
+	VerifiedChinese bool          `json:"verified_chinese"`
+	Details         *SteamDetails `json:"details,omitempty"`
+	Media           *SteamMedia   `json:"media,omitempty"`
 }
 
 type SteamPrice struct {

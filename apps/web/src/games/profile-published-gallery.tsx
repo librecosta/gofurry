@@ -7,7 +7,7 @@ import { ImageIcon } from '@phosphor-icons/react/dist/ssr/Image'
 import { PlayIcon } from '@phosphor-icons/react/dist/ssr/Play'
 import type { Locale } from '../locale-path'
 import { profileCopy } from './profile-copy'
-import type { PublicGameGallery, PublicGameMedia, PublicGameMediaImage, PublicGameMovie } from './profile-data'
+import type { PublicGameGallery, PublicGameMediaImage, PublicGameMovie } from './profile-data'
 import { PublishedMoviePlayer } from './profile-movie'
 import styles from './profile.module.scss'
 
@@ -58,8 +58,8 @@ function Preview({ item, locale }: { item: Entry; locale: Locale }) {
   </div>
 }
 
-export default function PublishedGallery({ media, ordered, loadPage, locale }: {
-  media?: PublicGameMedia; ordered?: PublicGameGallery; locale: Locale; loadPage: (cursor: string) => Promise<PublicGameGallery | null>
+export default function PublishedGallery({ ordered, loadPage, locale }: {
+  ordered: PublicGameGallery; locale: Locale; loadPage: (cursor: string) => Promise<PublicGameGallery | null>
 }) {
   const m = profileCopy[locale]
   const [index, setIndex] = useState(0)
@@ -72,39 +72,25 @@ export default function PublishedGallery({ media, ordered, loadPage, locale }: {
   const fade = { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 },
     transition: { duration: reduce ? 0 : .18 } }
 
-  const more = (pages.at(-1) ?? ordered)?.next
+  const more = (pages.at(-1) ?? ordered).next
   async function loadMore() {
     if (!more || loading) return
     setLoading(true)
     setFailed(false)
     try {
       const page = await loadPage(more)
-      if (!page || page.locale !== ordered?.locale || page.next === more) setFailed(true)
+      if (!page || page.locale !== ordered.locale || page.next === more) setFailed(true)
       else setPages(current => [...current, page])
     } catch { setFailed(true) } finally { setLoading(false) }
   }
-  const groups: { label: string; entries: Entry[] }[] = ordered ? [{ label: '',
-    entries: [ordered, ...pages].flatMap(page => page.items).map((item, i) => {
+  const items: Entry[] = [ordered, ...pages].flatMap(page => page.items).map((item, i) => {
       const role = item.role === 'screenshot' ? undefined : item.role
       return { id: item.movie?.movie_id ?? String(item.position), role, movie: item.movie,
         label: item.movie ? item.movie.name || m.video + ' ' + (i + 1) :
           role ? artworkLabels[role][locale === 'en' ? 0 : 1] : m.screenshot + ' ' + (i + 1),
         thumbnail: item.thumbnail_url ?? item.movie?.thumbnail_url, full: item.full_url }
-    }),
-  }] : media ? [
-    { label: m.screenshots, entries: media.screenshots.map((shot, i) => ({
-      id: shot.screenshot_id, label: m.screenshot + ' ' + (i + 1),
-      thumbnail: shot.thumbnail_url, full: shot.full_url,
-    })) },
-    { label: m.movies, entries: media.movies.map((movie, i) => ({
-      id: movie.movie_id, label: movie.name || m.video + ' ' + (i + 1), thumbnail: movie.thumbnail_url, movie,
-    })) },
-    { label: m.artwork, entries: [...(media.cover ? [media.cover] : []), ...media.images].map(image => ({
-      id: image.asset_type, label: artworkLabels[image.asset_type][locale === 'en' ? 0 : 1],
-      role: image.asset_type, thumbnail: image.url,
-    })) },
-  ] : []
-  const items = groups.flatMap(group => group.entries)
+    })
+
   const selected = items[index]
 
   function step(delta: number) { setIndex(current => (current + delta + items.length) % items.length) }
@@ -118,10 +104,7 @@ export default function PublishedGallery({ media, ordered, loadPage, locale }: {
 
   return <Dialog.Root open={open} onOpenChange={setOpen}>
     <div className={styles.publishedGallery}>
-      {groups.filter(group => group.entries.length > 0).map(group => <div key={group.label}>
-        {group.label && <h3>{group.label}</h3>}
-        <ul className={styles.publishedCards}>{group.entries.map(item => {
-          const position = items.indexOf(item)
+      <ul className={styles.publishedCards}>{items.map((item, position) => {
           return <li key={item.id + '/' + position}>
             <Dialog.Trigger className={styles.publishedCard} aria-current={position === index || undefined}
               aria-label={item.movie ? m.watch + ' ' + item.label : item.label}
@@ -136,7 +119,6 @@ export default function PublishedGallery({ media, ordered, loadPage, locale }: {
             </Dialog.Trigger>
           </li>
         })}</ul>
-      </div>)}
     </div>
     {more && <button type="button" className={styles.button} disabled={loading} onClick={() => void loadMore()}>
       {loading ? m.loading : failed ? m.retry : m.more}

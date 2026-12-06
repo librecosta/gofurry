@@ -7,12 +7,14 @@ import (
 	"encoding/json/jsontext"
 	json "encoding/json/v2"
 	"errors"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
 	"unicode"
 	"uuid"
 
+	"github.com/gofurry/steam-go/web/storefront"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/librecosta/gofurry/services/api/internal/catalog"
@@ -22,6 +24,8 @@ import (
 const steamEventsCapability = "steam.events"
 const steamEventsLimit = 480 << 10
 
+var steamEventCover = regexp.MustCompile(`(?i)^https://clan\.fastly\.steamstatic\.com/images/[1-9][0-9]{0,9}/[0-9a-f]{40}\.(jpg|jpeg|png|gif|webp)$`)
+
 type steamEvent struct {
 	EventGID        string   `json:"event_gid"`
 	AnnouncementGID string   `json:"announcement_gid"`
@@ -30,6 +34,8 @@ type steamEvent struct {
 	Type            *int     `json:"event_type,omitzero"`
 	Name            string   `json:"event_name"`
 	Headline        string   `json:"headline"`
+	Author          string   `json:"author,omitempty"`
+	CoverURL        string   `json:"cover_url,omitempty"`
 	Body            string   `json:"raw_body"`
 	OriginalURL     string   `json:"original_url,omitempty"`
 	URL             string   `json:"url"`
@@ -107,23 +113,44 @@ func normalizeSteamEvents(o observation, app string) (compact, error) {
 			return c, errProtocol
 		}
 	}
-	for _, e := range p.Events {
+	for i := range p.Events {
+		e := &p.Events[i]
 		if !decimalSteamID(e.EventGID) || !decimalSteamID(e.AnnouncementGID) || seen[e.EventGID] ||
-			e.URL != "https://store.steampowered.com/news/app/"+app+"/view/"+e.AnnouncementGID {
+			!e.resolveAnnouncementURL(app) {
 			return c, errMediaIdentity
 		}
 		seen[e.EventGID] = true
-		if !validSteamEvent(e, p.RequestedLocale) {
+		if !validSteamEvent(*e, p.RequestedLocale) {
 			return c, errProtocol
 		}
 	}
-	c.Data = o.Data
-	return c, nil
+	data, err := json.Marshal(p)
+	c.Data = data
+	return c, err
+}
+
+func (e *steamEvent) resolveAnnouncementURL(app string) bool {
+	n, err := strconv.ParseUint(app, 10, 32)
+	if err != nil {
+		return false
+	}
+	event := storefront.PartnerEvent{AppID: uint32(n), GID: e.EventGID, ClanSteamID: e.ClanID,
+		AnnouncementBody: storefront.PartnerAnnouncementBody{GID: e.AnnouncementGID, EventGID: e.EventGID, URL: e.OriginalURL}}
+	if event.MatchesAnnouncementURL(e.URL) {
+		return true
+	}
+	// Repair the former derived URL when replaying a retained Harvest result.
+	if e.URL == "https://store.steampowered.com/news/app/"+app+"/view/"+e.AnnouncementGID {
+		e.URL = event.AnnouncementURL()
+		return e.URL != ""
+	}
+	return false
 }
 
 func validSteamEvent(e steamEvent, locale string) bool {
 	if strings.TrimSpace(e.Headline) == "" || strings.TrimSpace(e.Body) == "" || !eventString(e.Headline, 2048) ||
 		!eventString(e.Body, 128<<10) || !eventString(e.Name, 2048) || !eventString(e.OriginalURL, 2048) ||
+		!eventString(e.Author, 256) || (e.CoverURL != "" && !steamEventCover.MatchString(e.CoverURL)) ||
 		locale != "" && e.LanguageState != eventLanguage(e, locale) || len(e.Tags) > 64 {
 		return false
 	}

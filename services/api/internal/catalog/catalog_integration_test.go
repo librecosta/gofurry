@@ -347,25 +347,22 @@ func testGameDraftPublication(t *testing.T, s *Service) {
 	}
 	putFact(oldMedia, "media", `{"header":"`+oldCover+`","screenshots":["https://untrusted.example/test.jpg"]}`)
 	putFact(observed, "details", `{"type":"game","name":"Collected replacement","description":"Collected summary"}`)
-	media := func(url string, observation uuid.UUID) []GameMediaSelection {
-		return []GameMediaSelection{{Locale: "en", Media: SteamMedia{Header: url}, CoverURL: url, MediaSourceID: &source, MediaObservationID: &observation}}
-	}
 	before, err := s.SaveManagementGame(ctx, g.PublicID, GameManagementEdit{
-		Slug: g.Slug, Revision: g.Revision, Localizations: text, DraftMedia: media(oldCover, oldMedia)})
+		Slug: g.Slug, Revision: g.Revision, Localizations: text})
 	ok(t, err)
 	g.Revision = before.Revision
 	g, err = publishCatalogGame(t, ctx, s, g)
 	ok(t, err)
 	firstPublished := g.FirstPublishedAt
-	assertPublic := func(slug, name, cover string, locales int) {
+	assertPublic := func(slug, name string, locales int) {
 		t.Helper()
 		p, err := s.PublicGameProfile(ctx, ChannelMarket{Region: "CN", Egress: "cn"}, g.PublicID, "en")
 		ok(t, err)
-		if p.Summary.Slug != slug || len(p.Summary.Localizations) != locales || p.Summary.Localizations[0].Name != name || p.CoverURL != cover {
+		if p.Summary.Slug != slug || len(p.Summary.Localizations) != locales || p.Summary.Localizations[0].Name != name || p.Gallery != nil && p.Gallery.Cover != nil {
 			t.Fatalf("unexpected public game: %+v", p)
 		}
 	}
-	assertPublic("old-slug", "Old copy", oldCover, 2)
+	assertPublic("old-slug", "Old copy", 2)
 	putFact(newMedia, "media", `{"header":"`+newCover+`"}`)
 	published, err := s.ManagementGame(ctx, g.PublicID)
 	ok(t, err)
@@ -374,14 +371,12 @@ func testGameDraftPublication(t *testing.T, s *Service) {
 	if !strings.Contains(string(encoded), `"storefront_rating":{}`) {
 		t.Fatalf("storefront facts must include a JSON rating object: %s", encoded)
 	}
-	if published.HasUnpublishedChanges || len(published.DraftMedia) != 1 || published.DraftMedia[0].CoverURL != oldCover {
+	if published.HasUnpublishedChanges {
 		t.Fatal("source refresh changed the draft or its review status")
 	}
 	edit := GameManagementEdit{Slug: "new-slug", Revision: g.Revision, Localizations: text[:1],
-		TextAdoptions: []GameTextAdoption{{Locale: "en", SourceID: source, ObservationID: observed, UseName: true}}, DraftMedia: media(newCover, newMedia)}
+		TextAdoptions: []GameTextAdoption{{Locale: "en", SourceID: source, ObservationID: observed, UseName: true}}}
 	for _, reject := range []GameManagementEdit{
-		{Slug: edit.Slug, Revision: edit.Revision, Localizations: text, DraftMedia: media("https://untrusted.example/test.jpg", newMedia)},
-		{Slug: edit.Slug, Revision: edit.Revision, Localizations: text, DraftMedia: media(newCover, uuid.NewV7())},
 		{Slug: edit.Slug, Revision: edit.Revision, Localizations: text, TextAdoptions: []GameTextAdoption{{Locale: "en", SourceID: uuid.NewV7(), ObservationID: observed, UseName: true}}},
 	} {
 		_, err := s.SaveManagementGame(ctx, g.PublicID, reject)
@@ -396,7 +391,7 @@ func testGameDraftPublication(t *testing.T, s *Service) {
 		reloaded.Localizations[0].Name != "Collected replacement" || reloaded.Localizations[0].Summary != "Old summary" {
 		t.Fatalf("partial source adoption lost draft ownership: %+v", reloaded)
 	}
-	assertPublic("old-slug", "Old copy", oldCover, 2)
+	assertPublic("old-slug", "Old copy", 2)
 	noChange, err := s.SaveManagementGame(ctx, g.PublicID, GameManagementEdit{Slug: edit.Slug, Revision: draft.Revision,
 		Localizations: []Localization{{Locale: "en", Name: "Collected replacement", Summary: "Old summary"}}})
 	ok(t, err)
@@ -419,7 +414,7 @@ func testGameDraftPublication(t *testing.T, s *Service) {
 	}
 	_, err = publish(receipt)
 	want(t, err, ErrConflict)
-	assertPublic("old-slug", "Old copy", oldCover, 2)
+	assertPublic("old-slug", "Old copy", 2)
 	var count int
 	ok(t, s.pool.QueryRow(ctx, "SELECT count(*) FROM catalog_publication_decisions WHERE entity_id=$1 AND action='publish_changes'", g.ID).Scan(&count))
 	if count != 0 {
@@ -428,7 +423,7 @@ func testGameDraftPublication(t *testing.T, s *Service) {
 	receipt.RequestID = uuid.NewV7()
 	result, err := publish(receipt)
 	ok(t, err)
-	assertPublic("new-slug", "Collected replacement", newCover, 1)
+	assertPublic("new-slug", "Collected replacement", 1)
 	next, err := dbgen.New(s.pool).LockGame(ctx, g.ID)
 	ok(t, err)
 	if next.FirstPublishedAt != firstPublished || next.PublicID != g.PublicID || next.DraftSlug.Valid || next.Revision != result.Revision {
@@ -442,20 +437,6 @@ func testGameDraftPublication(t *testing.T, s *Service) {
 	if !audited {
 		t.Fatal("published change is missing its correlated actor and audit")
 	}
-	cleared, err := s.SaveManagementGame(ctx, g.PublicID, GameManagementEdit{Slug: next.Slug, Revision: next.Revision,
-		Localizations: []Localization{{Locale: "en", Name: "Collected replacement", Summary: "Old summary"}}, DraftMedia: []GameMediaSelection{}})
-	ok(t, err)
-	empty, err := s.ManagementGame(ctx, g.PublicID)
-	ok(t, err)
-	if len(empty.DraftMedia) != 0 || empty.DraftPresentation[0].CoverURL != "" || !empty.HasUnpublishedChanges {
-		t.Fatal("empty draft media fell back to the latest source")
-	}
-	assertPublic("new-slug", "Collected replacement", newCover, 1)
-	next.Revision = cleared.Revision
-	next, err = changeCatalogGame(t, ctx, s, next, "publish_changes", GamePublicationReview{
-		Revision: next.Revision, ConfirmRelevance: true, ContentRating: "sfw", PreviewToken: empty.PreviewToken})
-	ok(t, err)
-	assertPublic("new-slug", "Collected replacement", "", 1)
 	pending, err := s.SaveManagementGame(ctx, g.PublicID, GameManagementEdit{Slug: "restore-slug", Revision: next.Revision,
 		Localizations: []Localization{{Locale: "en", Name: "Collected replacement", Summary: "Old summary"}}})
 	ok(t, err)
@@ -463,7 +444,7 @@ func testGameDraftPublication(t *testing.T, s *Service) {
 	next, err = changeCatalogGame(t, ctx, s, next, "archive", GamePublicationReview{})
 	ok(t, err)
 	_, err = changeCatalogGame(t, ctx, s, next, "publish_changes", GamePublicationReview{
-		Revision: next.Revision, ConfirmRelevance: true, ContentRating: "sfw", PreviewToken: empty.PreviewToken})
+		Revision: next.Revision, ConfirmRelevance: true, ContentRating: "sfw", PreviewToken: intent.PreviewToken})
 	want(t, err, ErrConflict)
 	next, err = changeCatalogGame(t, ctx, s, next, "restore", GamePublicationReview{})
 	ok(t, err)

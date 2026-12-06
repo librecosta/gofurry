@@ -6,7 +6,6 @@ import (
 	"errors"
 	"slices"
 	"strings"
-	"uuid"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -92,15 +91,10 @@ type GameManagement struct {
 	Revision              int64                            `json:"revision"`
 	ContentRating         string                           `json:"content_rating"`
 	DraftSlug             *string                          `json:"draft_slug"`
-	DraftMedia            []GameDraftMedia                 `json:"draft_media"`
 	DraftPresentation     []GamePublicationLocale          `json:"draft_presentation"`
 	PublishedPresentation []GamePublicationLocale          `json:"published_presentation"`
 	SourceCandidates      []GameSourceCandidate            `json:"source_candidates"`
 	RichDetailCandidates  []GameRichCandidateSummary       `json:"rich_detail_candidates,omitempty"`
-	MediaCandidatesV2     []GameMediaCandidateV2           `json:"media_candidates_v2"`
-	MediaCandidatesV2Next *uuid.UUID                       `json:"media_candidates_v2_next,omitempty"`
-	DraftMediaV2          []GameMediaLocaleV2              `json:"draft_media_v2"`
-	PublishedMediaV2      []GameMediaLocaleV2              `json:"published_media_v2"`
 	HasUnpublishedChanges bool                             `json:"has_unpublished_changes"`
 	PreviewToken          string                           `json:"preview_token"`
 	Localizations         []dbgen.ManagementGameTextRow    `json:"localizations"`
@@ -127,7 +121,7 @@ func (s *Service) ManagementGame(ctx context.Context, id string) (out GameManage
 			return out, err
 		}
 		out = GameManagement{PublicID: row.PublicID, Slug: row.Slug, Revision: row.Revision, Status: row.Status,
-			ContentRating: row.ContentRating, PublishedPresentation: []GamePublicationLocale{}, PublishedMediaV2: []GameMediaLocaleV2{}}
+			ContentRating: row.ContentRating, PublishedPresentation: []GamePublicationLocale{}}
 		if row.DraftSlug.Valid {
 			out.DraftSlug = &row.DraftSlug.String
 		}
@@ -155,20 +149,7 @@ func (s *Service) ManagementGame(ctx context.Context, id string) (out GameManage
 		if err != nil {
 			return out, err
 		}
-		out.DraftMedia, err = readGameDraftMedia(ctx, q, row.ID)
-		if err != nil {
-			return out, err
-		}
-		page, err := readGameMediaCandidates(ctx, q, row.ID, uuid.Nil())
-		if err != nil {
-			return out, err
-		}
-		out.MediaCandidatesV2, out.MediaCandidatesV2Next = page.Items, page.Next
 		out.RichDetailCandidates, err = listGameRichDetails(ctx, q, row.ID)
-		if err != nil {
-			return out, err
-		}
-		out.DraftMediaV2, err = readGameDraftMediaV2(ctx, q, row.ID)
 		if err != nil {
 			return out, err
 		}
@@ -187,12 +168,6 @@ func (s *Service) ManagementGame(ctx context.Context, id string) (out GameManage
 		out.PublishedPresentation, err = gamePresentation(ctx, q, row.ID, true)
 		if err != nil {
 			return out, err
-		}
-		for _, locale := range out.PublishedPresentation {
-			if locale.MediaV2 != nil {
-				out.PublishedMediaV2 = append(out.PublishedMediaV2, GameMediaLocaleV2{Locale: locale.Locale,
-					PublicationRevision: locale.PublicationRevision, Media: *locale.MediaV2})
-			}
 		}
 		public, err := gamePublicationContent(out.PublishedPresentation)
 		out.HasUnpublishedChanges, err = gameAssetDraftDiffers(ctx, q, row, draft, public)
@@ -269,12 +244,11 @@ func (s *Service) SaveManagementSite(ctx context.Context, id string, in SiteMana
 }
 
 type GameManagementEdit struct {
-	Slug          string               `json:"slug"`
-	SteamAppID    string               `json:"steam_app_id,omitempty"`
-	Localizations []Localization       `json:"localizations"`
-	Revision      int64                `json:"revision"`
-	TextAdoptions []GameTextAdoption   `json:"text_adoptions,omitempty"`
-	DraftMedia    []GameMediaSelection `json:"draft_media,omitempty"`
+	Slug          string             `json:"slug"`
+	SteamAppID    string             `json:"steam_app_id,omitempty"`
+	Localizations []Localization     `json:"localizations"`
+	Revision      int64              `json:"revision"`
+	TextAdoptions []GameTextAdoption `json:"text_adoptions,omitempty"`
 }
 
 func (s *Service) SaveManagementGame(ctx context.Context, id string, in GameManagementEdit) (ManagementResult, error) {
@@ -282,7 +256,7 @@ func (s *Service) SaveManagementGame(ctx context.Context, id string, in GameMana
 	var err error
 	data := GameInput{Editorial: Editorial{Slug: in.Slug, Localizations: in.Localizations}}
 	if id == "" {
-		if in.Revision != 0 || len(in.Localizations) == 0 || len(in.TextAdoptions) > 0 || len(in.DraftMedia) > 0 {
+		if in.Revision != 0 || len(in.Localizations) == 0 || len(in.TextAdoptions) > 0 {
 			return ManagementResult{}, ErrInvalid
 		}
 		if data.Slug == "" {

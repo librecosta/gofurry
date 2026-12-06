@@ -54,24 +54,6 @@ WHERE a.game_source_id=sqlc.arg(game_source_id) AND a.external_key=sqlc.arg(exte
  AND v.binding_id=sqlc.arg(binding_id) AND v.observation_id=sqlc.arg(observation_id)
  AND v.scope_key=sqlc.arg(scope_key) AND v.egress_region=sqlc.arg(egress_region);
 
--- name: GameAssetBackfillSources :many
-SELECT m.* FROM game_source_media m
-WHERE m.id>sqlc.arg(after_id)::uuid AND m.state='present' AND m.ruleset='gofurry-steam-media-2'
-ORDER BY m.id LIMIT 24;
-
--- name: GameAssetBackfillGames :many
-SELECT g.id,g.public_id FROM games g WHERE g.id>sqlc.arg(after_id)::uuid
-AND (EXISTS (SELECT 1 FROM game_draft_media_v2 d WHERE d.game_id=g.id)
- OR EXISTS (SELECT 1 FROM game_published_localizations p WHERE p.game_id=g.id AND p.media_v2 IS NOT NULL))
-ORDER BY g.id LIMIT 24;
-
--- name: GameAssetBackfillSnapshots :many
-SELECT d.locale,'legacy_draft'::text AS surface,0::bigint AS revision,d.media
-FROM game_draft_media_v2 d WHERE d.game_id=sqlc.arg(game_id)
-UNION ALL
-SELECT p.locale,'legacy_published',p.revision,p.media_v2 FROM game_published_localizations p
-WHERE p.game_id=sqlc.arg(game_id) AND p.media_v2 IS NOT NULL;
-
 -- name: ListGameAssetVersions :many
 SELECT sqlc.embed(a),sqlc.embed(v),l.selected_at,
  (s.active AND b.effective_until IS NULL AND EXISTS (
@@ -122,13 +104,9 @@ DELETE FROM game_asset_library WHERE game_id=$1 AND version_id=$2;
 SELECT * FROM game_asset_presentations WHERE game_id=$1 AND locale=$2 AND surface=$3;
 
 -- name: ReadPublicGameAssetPresentation :one
-SELECT p.game_id,p.locale,p.revision
-FROM games g JOIN game_asset_presentations p ON p.game_id=g.id
-JOIN game_published_localizations l ON l.game_id=p.game_id AND l.locale=p.locale AND l.revision=p.revision
-WHERE g.public_id=sqlc.arg(public_id) AND g.status='published' AND g.content_rating='sfw' AND p.surface='published'
- AND (p.locale=sqlc.arg(locale)::text OR NOT EXISTS (
-  SELECT 1 FROM game_published_localizations exact WHERE exact.game_id=g.id AND exact.locale=sqlc.arg(locale)))
-ORDER BY (p.locale=sqlc.arg(locale)) DESC,p.locale LIMIT 1;
+SELECT p.game_id,p.locale,p.revision,game_public_cover(g.id,sqlc.arg(locale)::text)::jsonb AS cover
+FROM games g CROSS JOIN LATERAL game_public_presentation(g.id,sqlc.arg(locale)::text) p
+WHERE g.public_id=sqlc.arg(public_id);
 
 -- name: ListGameAssetPresentation :many
 SELECT i.slot,i.position,v.asset_id,i.version_id,i.variant_key,a.platform_code,a.kind,a.category,a.source_role,

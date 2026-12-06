@@ -1,0 +1,11 @@
+-- +goose Up
+DROP TABLE game_draft_media_v2;
+DROP TABLE game_draft_media;
+ALTER TABLE game_published_localizations
+ DROP COLUMN cover_url,
+ DROP COLUMN media,
+ DROP COLUMN media_v2,
+ DROP COLUMN media_source_id,
+ DROP COLUMN media_observation_id,
+ DROP COLUMN media_observed_at,
+ DROP COLUMN media_store_country;

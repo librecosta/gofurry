@@ -11,7 +11,7 @@ export const sorts = ['added_desc', 'name_asc', 'release_desc', 'upcoming_asc'] 
 export type Copy = { locale: Locale; name: string; summary?: string }
 export type Summary = { public_id: string; slug: string; localizations: Copy[]; first_published_at: string | null }
 export type Game = Summary & {
-  cover_url?: string
+  cover?: { thumbnail_url?: string; full_url?: string }
   platforms: { platform_code: string; external_key: string; source_url?: string }[]
   genres: typeof genres[number][]
   systems: typeof systems[number][]
@@ -26,7 +26,8 @@ export type Home = {
   recent: Game[]; upcoming: Game[]; released: Game[]; offers: Game[]
   genres: { code: typeof genres[number]; count: number }[]
   collections: Summary[]
-  news: { public_id: string; slug: string; gid: string; app_id: string; title: string; url: string; published_at: string }[]
+  news: (Pick<Summary, "public_id" | "slug" | "localizations"> & { gid: string; app_id: string; title: string; url: string; published_at: string;
+    author?: string; cover_url?: string; game_cover?: Game["cover"] })[]
 }
 export type Collection = Summary & { members: List<Game> }
 export type Kind = 'home' | 'directory' | 'collections' | 'members'
@@ -79,7 +80,7 @@ export function parseCriteria(raw: string, kind: Kind): Criteria | null {
   return out
 }
 
-export function displayCopy(row: Summary, locale: Locale) {
+export function displayCopy(row: Pick<Summary, "localizations">, locale: Locale) {
   return row.localizations.find(item => item.locale === locale) ?? row.localizations[0]
 }
 

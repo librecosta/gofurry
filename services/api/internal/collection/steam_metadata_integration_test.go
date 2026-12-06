@@ -85,7 +85,7 @@ func checkSteamReadModel(t *testing.T, editor *catalog.Service, id, unrelated st
 			t.Fatalf("%s source-backed directory: %+v", region, current)
 		}
 		game := current.Items[0]
-		if game.PublicID != id || game.CoverURL == "" || game.Price == nil || game.Price.AppID != "42" ||
+		if game.PublicID != id || game.Cover != nil || game.Price == nil || game.Price.AppID != "42" ||
 			game.Release == nil || game.Release.Day != nil || game.Release.Precision != "quarter" {
 			t.Fatalf("%s lost scoped card facts: %+v", region, game)
 		}
@@ -169,7 +169,7 @@ func readAgedSteamGame(t *testing.T, pool *pgxpool.Pool, editor *catalog.Service
 		page, err := editor.GameDirectory(ctx, catalog.ChannelMarket{Region: "CN", Egress: "cn"}, catalog.ChannelCriteria{Locale: "en"})
 		must(t, err)
 		at := slices.IndexFunc(page.Items, func(card catalog.GameCard) bool { return card.PublicID == gameID })
-		if at < 0 || page.Items[at].Price != nil || page.Items[at].CoverURL == "" {
+		if at < 0 || page.Items[at].Price != nil || page.Items[at].Cover != nil {
 			t.Fatalf("aging removed card or cover, or kept an expired quote at %d days", days)
 		}
 	}

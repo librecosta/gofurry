@@ -134,7 +134,7 @@ const readArticle = createServerFn({ method: 'GET' }).validator((input: Identity
     const article: NewsArticle | null = await fetchProfile(data, '/news/' + data.article, new URLSearchParams(), 512 << 10)
     if (!article || article.id !== data.article || !['en', 'zh'].includes(article.locale) ||
       typeof article.title !== 'string' || typeof article.html !== 'string' || !validApp(article.app_id) ||
-      !storyURL({ app_id: article.app_id, url: article.url, title: article.title, published_at: article.published_at, gid: '' })) return null
+      !storyURL(article)) return null
     return article
   } catch { return null }
 })
@@ -163,7 +163,7 @@ export function profileHead(page?: ProfilePage) {
   const translation = profile.localizations.find(c => c.locale === locale)
   const display = translation ?? profile.localizations[0]
   const name = display?.name ?? id
-  const cover = profileMediaURL(profile.cover_url)
+  const cover = profileMediaURL(profile.gallery_presentation?.cover?.full_url ?? profile.gallery_presentation?.cover?.thumbnail_url)
   const canonical = translation ? new URL(entityPath('games', id, profile.slug, locale, region), origin).href : undefined
   return {
     meta: [{ title: name }, { property: 'og:title', content: name }, { property: 'og:type', content: 'website' },

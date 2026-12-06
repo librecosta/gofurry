@@ -13,7 +13,7 @@ WITH picked AS MATERIALIZED (
 )
 SELECT game_channel_card(g.id,g.public_id,g.slug,g.first_published_at,
  game_published_text(g.id),f.genres,f.systems,f.release_state,f.release,
- game_published_cover(g.id,sqlc.arg(language)::text),
+ game_public_cover(g.id,CASE sqlc.arg(language)::text WHEN 'zh-cn' THEN 'zh' ELSE 'en' END),
  (SELECT q.price FROM game_channel_quotes(sqlc.arg(country),sqlc.arg(currency)::text,sqlc.arg(egress)) q(game_id,game_source_id,locale,confirmed_at,price)
   WHERE q.game_id=g.id ORDER BY (q.game_source_id=g.intake_display_source) DESC NULLS LAST,
    (q.locale=sqlc.arg(language)) DESC,q.confirmed_at DESC,q.game_source_id LIMIT 1))::jsonb AS card,
@@ -89,7 +89,7 @@ WITH settings AS NOT MATERIALIZED (
  ORDER BY r.bucket,r.ordering,r.name_key,r.public_id LIMIT sqlc.arg(take_rows)::integer
 )
 SELECT game_channel_card(e.id,e.public_id,e.slug,e.first_published_at,game_published_text(e.id),e.found_genres,e.systems,e.release_state,e.release,
- game_published_cover(e.id,e.locale),
+ game_public_cover(e.id,e.locale),
  coalesce(e.quote,(SELECT q.price FROM prices q WHERE q.game_id=e.id
   ORDER BY (q.game_source_id=e.intake_display_source) DESC NULLS LAST,
    (q.locale=CASE e.locale WHEN 'zh' THEN 'zh-cn' ELSE 'en' END) DESC,q.confirmed_at DESC,q.game_source_id LIMIT 1)))::jsonb AS card,
@@ -100,14 +100,9 @@ FROM picked e ORDER BY e.bucket,e.ordering,e.name_key COLLATE "C",e.public_id;
 WITH settings AS (
  SELECT sqlc.arg(locale)::text AS locale,sqlc.arg(country)::text AS country,sqlc.arg(currency)::text AS currency,sqlc.arg(egress)::text AS egress
 ), facts AS MATERIALIZED (
- SELECT DISTINCT ON (g.id) g.id,g.public_id,m.genres,m.coming_soon,m.release_day
- FROM game_channel_steam m JOIN game_channel_public g ON g.id=m.game_id
- JOIN game_sources s ON s.id=m.game_source_id AND s.game_id=g.id
- CROSS JOIN settings p WHERE m.section='details'
- ORDER BY g.id,(m.game_source_id=g.intake_display_source) DESC NULLS LAST,s.active DESC,
-  (m.store_country=p.country) DESC,
-  (m.locale=CASE p.locale WHEN 'zh' THEN 'zh-cn' ELSE 'en' END) DESC,
-  m.observed_at DESC,m.game_source_id,m.locale,m.store_country,m.egress_region
+ SELECT g.id,g.public_id,f.genres,f.systems,f.release_state,f.release_day,f.release
+ FROM game_channel_public g CROSS JOIN settings p
+ CROSS JOIN LATERAL game_channel_facts(g.id,g.intake_display_source,CASE p.locale WHEN 'zh' THEN 'zh-cn' ELSE 'en' END,p.country,p.egress) f(genres,systems,developers,release_state,release_day,release)
 ), quotes AS MATERIALIZED (
  SELECT DISTINCT ON (q.game_id) q.game_id,q.price,q.confirmed_at FROM settings p
  CROSS JOIN LATERAL game_channel_quotes(p.country,p.currency,p.egress) q(game_id,game_source_id,locale,confirmed_at,price) JOIN game_channel_public g ON g.id=q.game_id
@@ -122,10 +117,10 @@ WITH settings AS (
   ORDER BY first_published_at DESC,public_id LIMIT 8) x
  UNION ALL
  SELECT 'upcoming','',row_number() OVER (ORDER BY x.release_day NULLS LAST,x.public_id),x.id FROM (
-  SELECT id,release_day,public_id FROM facts WHERE coming_soon ORDER BY release_day NULLS LAST,public_id LIMIT 4) x
+  SELECT id,release_day,public_id FROM facts WHERE release_state='upcoming' ORDER BY release_day NULLS LAST,public_id LIMIT 4) x
  UNION ALL
  SELECT 'released','',row_number() OVER (ORDER BY x.release_day DESC,x.public_id),x.id FROM (
-  SELECT id,release_day,public_id FROM facts WHERE NOT coming_soon
+  SELECT id,release_day,public_id FROM facts WHERE release_state='released'
   AND release_day BETWEEN (statement_timestamp() AT TIME ZONE 'UTC')::date-90 AND (statement_timestamp() AT TIME ZONE 'UTC')::date
   ORDER BY release_day DESC,public_id LIMIT 4) x
  UNION ALL
@@ -138,58 +133,33 @@ WITH settings AS (
 )
 SELECT l.kind,l.slot,l.ranking,game_channel_card(g.id,g.public_id,g.slug,g.first_published_at,
  game_published_text(g.id),f.genres,f.systems,f.release_state,f.release,
- game_published_cover(g.id,p.locale),q.price)::jsonb AS payload
+ game_public_cover(g.id,p.locale),q.price)::jsonb AS payload
 FROM lanes l JOIN game_channel_public g ON g.id=l.id CROSS JOIN settings p
-CROSS JOIN LATERAL game_channel_facts(g.id,g.intake_display_source,CASE p.locale WHEN 'zh' THEN 'zh-cn' ELSE 'en' END,p.country,p.egress)
- f(genres,systems,developers,release_state,release_day,release) LEFT JOIN quotes q ON q.game_id=g.id
+JOIN facts f ON f.id=g.id LEFT JOIN quotes q ON q.game_id=g.id
 UNION ALL SELECT 'genre','',0,jsonb_build_object('code',genre,'count',total) FROM genre_counts
 ORDER BY 1,3,2;
 
 -- name: GameChannelNews :many
-WITH latest AS (
- SELECT DISTINCT ON (g.public_id,e.gid) g.public_id,g.slug,s.external_key,e.gid,e.published_at,e.observation_id,e.value
- FROM game_evidence_news e
- JOIN collection_sources src ON src.id=e.source_id AND src.provider='steam' AND src.resource_type='app'
- JOIN game_sources s ON s.platform_code='steam' AND s.external_key=src.external_key AND s.active
- JOIN game_channel_public g ON g.id=s.game_id
- WHERE e.published_at<=least(e.observed_at,statement_timestamp()) AND e.published_at>=statement_timestamp()-interval '90 days'
-  AND e.value->>'title'<>''
-  AND (e.value->>'url' ~ ('^https://steamcommunity\.com/games/'||s.external_key||'/announcements/detail/[0-9]+/?$')
-   OR e.value->>'url' ~ ('^https://store\.steampowered\.com/news/app/'||s.external_key||'/view/[0-9]+/?$'))
- AND (EXISTS (SELECT 1 FROM collection_bindings b
-  WHERE b.game_source_id=s.id AND b.game_id=g.id AND b.source_id=src.id AND b.purpose='steam'
-   AND e.observed_at>=b.effective_from AND (b.effective_until IS NULL OR e.observed_at<b.effective_until)
-   AND src.namespace='harvest-v2')
- OR EXISTS (SELECT 1 FROM collection_bindings b
-  JOIN collection_plan_bindings m ON m.binding_id=b.id AND m.source_id=b.source_id
-  JOIN collection_plans p ON p.id=m.plan_id AND p.source_id=m.source_id AND p.capability='steam.news'
-  WHERE b.game_source_id=s.id AND b.game_id=g.id AND b.source_id=src.id AND b.purpose='steam'
-  AND e.observed_at>=greatest(b.effective_from,m.attached_at) AND (b.effective_until IS NULL OR e.observed_at<b.effective_until)
-  AND p.scope->>'egress_region'=sqlc.arg(egress)::text
-  AND e.scope_key=encode(sha256(convert_to('{"namespace":'||to_json(src.namespace)::text||',"egress_region":'||
-   to_json(p.scope->>'egress_region')::text||',"dimensions":{"section":"news"}}','UTF8')),'hex')))
- ORDER BY g.public_id,e.gid,e.observed_at DESC,src.id
-), events AS (
+WITH events AS (
  SELECT DISTINCT ON (g.public_id,s.external_key,e.announcement_gid)
-  g.public_id,g.slug,s.external_key,e.announcement_gid AS gid,e.published_at,e.observation_id,
-  jsonb_build_object('title',e.headline,'url','https://store.steampowered.com/news/app/'||s.external_key||'/view/'||e.announcement_gid) AS value,
+  g.id AS game_id,g.public_id,g.slug,s.external_key,e.announcement_gid AS gid,e.published_at,e.observation_id,
+  e.headline AS title,e.metadata->>'url' AS url,
+  coalesce(e.metadata->>'author','') AS author,coalesce(e.metadata->>'cover_url','') AS cover_url,
   e.hidden OR NOT e.eligible AS suppressed
  FROM game_channel_public g JOIN game_sources s ON s.game_id=g.id AND s.platform_code='steam' AND s.active
  JOIN game_steam_events e ON e.game_source_id=s.id
  JOIN game_steam_event_versions v ON v.event_id=e.id AND v.body_hash=e.body_hash
- WHERE (e.namespace='harvest-v2' OR e.egress_region=sqlc.arg(egress)::text) AND e.language IN (0,6)
+ WHERE e.namespace='harvest-v2' AND e.language IN (0,6)
   AND e.published_at BETWEEN statement_timestamp()-interval '90 days' AND statement_timestamp()
  ORDER BY g.public_id,s.external_key,e.announcement_gid,
   (e.language=CASE sqlc.arg(locale)::text WHEN 'zh' THEN 6 ELSE 0 END) DESC,e.observed_at DESC,e.id
-), combined AS (
- SELECT public_id,slug,external_key,gid,published_at,observation_id,value FROM events WHERE NOT suppressed
- UNION ALL
- SELECT n.* FROM latest n WHERE NOT EXISTS (
-  SELECT 1 FROM events e WHERE e.public_id=n.public_id AND e.external_key=n.external_key
-   AND (e.gid=n.gid OR e.gid=substring(n.value->>'url' FROM '/([0-9]+)/?$')))
+), recent AS (
+ SELECT * FROM events WHERE NOT suppressed AND url<>''
+ ORDER BY published_at DESC,gid DESC,public_id LIMIT 6
 )
-SELECT public_id,slug,external_key,gid,published_at,observation_id,value FROM combined
-ORDER BY published_at DESC,gid DESC,public_id LIMIT 6;
+SELECT public_id,slug,external_key,gid,published_at,observation_id,title,url::text,author::text,cover_url::text,
+ game_published_text(game_id) AS localizations,game_public_cover(game_id,sqlc.arg(locale)::text) AS game_cover
+FROM recent ORDER BY published_at DESC,gid DESC,public_id;
 
 -- name: ListGameCollections :many
 SELECT public_id,slug,localizations,first_published_at FROM game_collections c

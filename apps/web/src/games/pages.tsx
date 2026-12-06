@@ -21,7 +21,7 @@ function gameHref(row: Pick<Summary, 'public_id' | 'slug'>, page: Page) {
 }
 
 function Cover({ game, eager }: { game: Game; eager: boolean }) {
-  const src = mediaURL(game.cover_url)
+  const src = mediaURL(game.cover?.thumbnail_url ?? game.cover?.full_url)
   const [failed, setFailed] = useState<string>()
   return <div className={styles.cover}>
     <GameControllerIcon size={36} aria-hidden="true" />

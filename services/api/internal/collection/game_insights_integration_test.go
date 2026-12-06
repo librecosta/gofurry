@@ -24,8 +24,8 @@ func checkGameProfileFromHarvest(t *testing.T, editor *catalog.Service, id strin
 		t.Fatalf("wrong profile projection from Harvest: %+v", p)
 	}
 	steam := p.Sources[1]
-	if steam.ExternalKey != "42" || steam.Details == nil || steam.Details.ReleasePrecision != "quarter" || steam.Details.ReleaseDay != "" ||
-		steam.Media == nil || len(steam.Media.Screenshots) != 1 || len(steam.Media.Movies) != 1 || steam.Players == nil || steam.Players.Count != 0 ||
+	if steam.ExternalKey != "42" || steam.Details == nil ||
+		steam.Players == nil || steam.Players.Count != 0 ||
 		len(steam.Quotes) != 2 || steam.Quotes[0].Currency != "CNY" || steam.Quotes[0].State != "free" ||
 		steam.Quotes[1].Currency != "USD" || steam.Quotes[1].State != "zero_price" ||
 		p.News.Items[0].URL != "https://steamcommunity.com/games/42/announcements/detail/123456" ||
@@ -97,7 +97,7 @@ func checkGameHistoricEvidence(t *testing.T, pool *pgxpool.Pool, editor *catalog
 		}
 		p, err := editor.PublicGameProfile(ctx, market, id, "en")
 		must(t, err)
-		if p.PublicID != id || p.Localizations[0].Summary != "Editorial text" || p.CoverURL != "" || len(p.Sources[1].Quotes) != 0 ||
+		if p.PublicID != id || p.Localizations[0].Summary != "Editorial text" || (p.Gallery != nil && p.Gallery.Cover != nil) || len(p.Sources[1].Quotes) != 0 ||
 			p.Sources[1].Players != nil || p.Sources[1].Active {
 			t.Fatalf("retention or source closure changed the published work: %+v", p)
 		}

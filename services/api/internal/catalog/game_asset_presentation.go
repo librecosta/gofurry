@@ -50,8 +50,8 @@ func validAssetPosition(p GameAssetPosition) bool {
 
 func (s *Service) ManagementGameAssetPresentation(ctx context.Context, id, locale, surface, slot string, after int64, preview bool) (GameAssetPresentationPage, error) {
 	if !ValidPublicID(id) || locale != "zh" && locale != "en" ||
-		!slices.Contains([]string{"draft", "published", "legacy_draft", "legacy_published"}, surface) ||
-		(slot != "artwork" || surface == "draft" || surface == "published") && !validAssetPosition(GameAssetPosition{Slot: slot}) || after < -1 {
+		surface != "draft" && surface != "published" ||
+		!validAssetPosition(GameAssetPosition{Slot: slot}) || after < -1 {
 		return GameAssetPresentationPage{}, ErrInvalid
 	}
 	return write(ctx, s, func(ctx context.Context, q *dbgen.Queries) (out GameAssetPresentationPage, err error) {

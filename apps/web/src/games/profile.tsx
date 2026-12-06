@@ -8,15 +8,15 @@ import type { Locale } from '../locale-path'
 import { gamePath, genres } from './data'
 import { text } from './messages'
 import { marketLabel, profileCopy } from './profile-copy'
-import { money, newsArticleID, profileMediaURL, sourceURL, storyURL, utcDate, type GameSource, type Profile, type PublicGameGallery, type PublicGameMedia, type StoreDetails, type Story } from './profile-data'
-import { selectPublishedGallery, selectPublishedMedia } from './published-media'
+import { money, newsArticleID, profileMediaURL, sourceURL, storyURL, utcDate, type GameSource, type Profile, type PublicGameGallery, type StoreDetails, type Story } from './profile-data'
+import { selectPublishedGallery } from './published-media'
 import { readGameExtra, readGameGallery, type ProfilePage } from './profile-load'
 import styles from './profile.module.scss'
 import { NewsArticleView } from './profile-news-article'
 import { ProfileRichDetails } from './profile-rich-details'
 import { SteamProfileFacts } from './profile-steam-facts'
 
-const Gallery = lazy(() => import('./profile-gallery'))
+const Gallery = lazy(() => import('./profile-published-gallery'))
 const Insights = lazy(() => import('./profile-insights'))
 const idOf = (source: GameSource) => source.platform_code + '/' + source.external_key
 
@@ -25,14 +25,14 @@ function platform(source: GameSource) {
   return source.platform_code === 'steam' ? 'Steam' : source.platform_code
 }
 
-function Cover({ url, published, hero }: { url?: string; published?: string; hero?: boolean }) {
-  const [failed, setFailed] = useState<string[]>([])
-  const safe = [published, profileMediaURL(url)].find(link => link && !failed.includes(link))
+function Cover({ url, hero }: { url?: string; hero?: boolean }) {
+  const [failed, setFailed] = useState<string>()
+  const safe = url !== failed ? profileMediaURL(url) : undefined
   return <div className={styles.cover} data-hero-cover={hero || undefined}
-    data-published-cover={published === safe && !!published || undefined}>
+    data-published-cover={!!safe || undefined}>
     <GameControllerIcon size={42} aria-hidden="true" />
     {safe && <img src={safe} alt="" width={460} height={215} loading={hero ? 'eager' : 'lazy'}
-      decoding="async" referrerPolicy="no-referrer" onError={() => setFailed(current => [...current, safe])} />}
+      decoding="async" referrerPolicy="no-referrer" onError={() => setFailed(safe)} />}
   </div>
 }
 
@@ -76,16 +76,13 @@ function Facts({ source, locale }: { source: GameSource & { details: StoreDetail
     [m.developers, d.developers?.join(' · ')], [m.publishers, d.publishers?.join(' · ')],
     [m.genres, classified || names(d.genres)], [m.type, d.type], [m.categories, names(d.categories)], [m.languages, d.supported_languages],
   ]
-  const phase = d.release?.coming_soon === true ? m.upcoming : d.release?.coming_soon === false ? m.released : undefined
   return <article className={styles.factBlock}>
     <h3>Steam · {source.external_key}</h3>
     <p className={styles.observation}>{marketLabel[locale][d.store_country]} · {d.locale} · {m.observed}{' '}
       <time dateTime={d.observed_at}>{utcDate(d.observed_at, locale)}</time>{d.status === 'historical' && ' · ' + m.historical}</p>
     {systems.length > 0 && <ul className={styles.chips}>{systems.map(system => <li key={system}>{system}</li>)}</ul>}
     <dl className={styles.facts}>{rows.map(([name, value]) => value && <div key={name}><dt>{name}</dt><dd lang={d.locale}>{value}</dd></div>)}
-      {(phase || d.release?.date_text) && <div><dt>{m.release}</dt><dd>{phase}
-        {phase && d.release?.date_text ? ' · ' : ''}{d.release_day ? <time dateTime={d.release_day}>{utcDate(d.release_day, locale)}</time>
-          : <span lang={d.locale}>{d.release?.date_text}</span>}</dd></div>}
+
     </dl>
   </article>
 }
@@ -129,35 +126,20 @@ function News({ profile, page }: { profile: Profile; page: ProfilePage }) {
   </section>
 }
 
-function GameMediaSection({ media, published, ordered, page, steamLink }: {
-  media: GameSource[]; published?: PublicGameMedia; ordered?: PublicGameGallery; page: ProfilePage; steamLink?: string
+function GameMediaSection({ ordered, page, steamLink }: {
+  ordered: PublicGameGallery; page: ProfilePage; steamLink?: string
 }) {
   const { id, locale, region } = page
   const m = profileCopy[locale]
   const [open, setOpen] = useState(false)
   const movieURL = (sources: import('./profile-data').SteamMovieSources) =>
     sources.mp4_max ?? sources.mp4_480 ?? sources.webm_max ?? sources.webm_480 ?? steamLink
-  const noScriptLinks = ordered ? ordered.items.map((item, i) => item.movie ?
+  const noScriptLinks = ordered.items.map((item, i) => item.movie ?
     { label: item.movie.name || m.video + ' ' + (i + 1), url: movieURL(item.movie.sources) } :
-    { label: (item.role === 'screenshot' ? m.screenshot : m.artwork) + ' ' + (i + 1), url: item.full_url ?? item.thumbnail_url }) : published ? [
-    ...published.screenshots.map((shot, i) => ({ label: m.screenshot + ' ' + (i + 1), url: shot.full_url ?? shot.thumbnail_url })),
-    ...published.movies.map((movie, i) => ({
-      label: movie.name || m.video + ' ' + (i + 1),
-      url: movieURL(movie.sources),
-    })),
-    ...[...(published.cover ? [published.cover] : []), ...published.images].map((image, i) => ({
-      label: m.artwork + ' ' + (i + 1), url: image.url,
-    })),
-  ] : media.flatMap(({ media: legacy }) => [
-    ...(legacy?.screenshots?.length ? legacy.screenshots : [legacy?.header ?? legacy?.capsule]).map((url, i) => ({
-      label: m.screenshot + ' ' + (i + 1), url: profileMediaURL(url),
-    })),
-    ...(legacy?.movies ?? []).map((url, i) => ({ label: m.video + ' ' + (i + 1), url: profileMediaURL(url, true) })),
-  ])
-  const displayed = ordered ?? published
+    { label: (item.role === 'screenshot' ? m.screenshot : m.artwork) + ' ' + (i + 1), url: item.full_url ?? item.thumbnail_url })
   return <section id="media" className={styles.section}>
     <h2>{m.media}</h2>
-    {displayed?.fallback && <p className={styles.observation}>{m.mediaFallback} {displayed.locale === 'en'
+    {ordered.fallback && <p className={styles.observation}>{m.mediaFallback} {ordered.locale === 'en'
       ? <span lang="en">English</span> : <span lang="zh">中文</span>}</p>}
     <button type="button" className={styles.button + ' ' + styles.galleryToggle} aria-expanded={open} aria-controls="game-gallery"
       onClick={() => setOpen(value => !value)}>{open ? m.closeMedia : m.openMedia}</button>
@@ -169,7 +151,7 @@ function GameMediaSection({ media, published, ordered, page, steamLink }: {
     </noscript>
     <div id="game-gallery">
       {open && <Suspense fallback={<p role="status">{m.loading}</p>}>
-        <Gallery sources={media} published={published} ordered={ordered} locale={locale}
+        <Gallery ordered={ordered} locale={locale}
           loadPage={after => readGameGallery({ data: { id, locale, region, after } })} />
       </Suspense>}
     </div>
@@ -179,9 +161,7 @@ function GameMediaSection({ media, published, ordered, page, steamLink }: {
 export function GameProfileView({ page }: { page: ProfilePage }) {
   const m = profileCopy[page.locale]
   const { id, locale, region } = page
-  const publishedMedia = page.state === 'ready' ? page.profile.published_media : undefined
   const gallery = page.state === 'ready' ? page.profile.gallery_presentation : undefined
-  const published = useMemo(() => selectPublishedMedia(publishedMedia), [publishedMedia])
   const ordered = useMemo(() => selectPublishedGallery(gallery), [gallery])
   const [insights, setInsights] = useState(false)
   if (page.state !== 'ready') return <h1 className={styles.unavailable}>{m.unavailable}</h1>
@@ -189,10 +169,8 @@ export function GameProfileView({ page }: { page: ProfilePage }) {
   const translation = p.localizations.find(entry => entry.locale === locale)
   const display = translation ?? p.localizations[0]
   const steam = p.sources.filter(s => s.platform_code === 'steam')
-  const media = ordered || published ? [] : steam.filter(s => s.media)
-  const showMedia = ordered ? ordered.items.length > 0 || !!ordered.next : !!published || media.length > 0
-  const cover = ordered ? ordered.cover?.full_url ?? ordered.cover?.thumbnail_url : published?.cover?.url
-  const compatibleCover = ordered ? undefined : p.cover_url
+  const showMedia = ordered && (ordered.items.length > 0 || !!ordered.next)
+  const cover = ordered?.cover?.full_url ?? ordered?.cover?.thumbnail_url
   const facts = steam.filter((s): s is GameSource & { details: StoreDetails } => !!s.details)
   const about = facts.find(s => s.details.description)
   const mainSource = p.sources.find(s => s.preferred && s.active && sourceURL(s)) ??
@@ -214,7 +192,7 @@ export function GameProfileView({ page }: { page: ProfilePage }) {
           {mainSource && <a className={styles.primary} href={sourceURL(mainSource)} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">
             {m.visit} {platform(mainSource)} <ArrowUpRightIcon size={18} aria-hidden="true" /></a>}
         </div>
-        {(compatibleCover || cover) && <Cover url={compatibleCover} published={cover} hero />}
+        {cover && <Cover url={cover} hero />}
       </header>
       <nav className={styles.sections} aria-label={m.about}>{links.map(([key,label]) => <a key={key} href={'#' + key}>{label}</a>)}
         <a href="#stores">{m.stores}</a>
@@ -228,7 +206,7 @@ export function GameProfileView({ page }: { page: ProfilePage }) {
               <p className={styles.observation}>{m.fromSteam} · {about.external_key} · <time dateTime={about.details.observed_at}>{utcDate(about.details.observed_at, locale)}</time></p>
             </> : <p className={styles.description} lang={display?.locale}>{display?.summary ?? m.noPresentation}</p>}
           </section>
-          {showMedia && <GameMediaSection key={id + '/' + locale} media={media} published={published} ordered={ordered} page={page}
+          {showMedia && <GameMediaSection key={id + '/' + locale} ordered={ordered} page={page}
             steamLink={steam.map(sourceURL).find(Boolean)} />}
           {p.published_details && <ProfileRichDetails value={p.published_details} locale={locale} />}
           {p.steam_facts && <SteamProfileFacts key={id + '/' + locale} value={p.steam_facts} page={page} />}
@@ -248,7 +226,7 @@ export function GameProfileView({ page }: { page: ProfilePage }) {
       {p.related.length > 0 && <section className={styles.related}><h2>{m.related}</h2><ul>{p.related.map(item => {
         const name = item.localizations.find(entry => entry.locale === locale) ?? item.localizations[0]
         return <li key={item.public_id}><Link to={entityPath('games', item.public_id, item.slug, locale, region)}>
-          <Cover url={item.cover_url} /><strong lang={name?.locale}>{name?.name ?? item.public_id}</strong>
+          <Cover url={item.cover?.thumbnail_url ?? item.cover?.full_url} /><strong lang={name?.locale}>{name?.name ?? item.public_id}</strong>
         </Link></li>
       })}</ul></section>}
     </div>

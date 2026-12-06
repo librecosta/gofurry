@@ -1,6 +1,7 @@
 import { webConfig } from '../web-config.server'
 import type { Locale, Region } from '../locale-path'
 import { criteriaQuery, publicID, publicSlug, type Collection, type Criteria, type Game, type Home, type Kind, type List, type Summary } from './data'
+import { storyURL } from './profile-data'
 
 function record(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value)
@@ -21,11 +22,12 @@ function game(value: unknown): value is Game {
 }
 
 function news(value: unknown) {
-  if (!record(value) || typeof value.app_id !== 'string' || !/^[1-9]\d{0,9}$/.test(value.app_id) ||
-      typeof value.public_id !== 'string' || !publicID.test(value.public_id) || typeof value.slug !== 'string' || !publicSlug.test(value.slug) ||
-      typeof value.title !== 'string' || typeof value.gid !== 'string' || typeof value.published_at !== 'string' || typeof value.url !== 'string') return false
-  return new RegExp('^https://(?:steamcommunity\\.com/games/' + value.app_id +
-    '/announcements/detail/[0-9]+/?|store\\.steampowered\\.com/news/app/' + value.app_id + '/view/[0-9]+/?)$').test(value.url)
+  if (!summary(value) || !('app_id' in value) || typeof value.app_id !== 'string' || !/^[1-9]\d{0,9}$/.test(value.app_id) ||
+      !('title' in value) || typeof value.title !== 'string' || !value.title.trim() ||
+      !('gid' in value) || typeof value.gid !== 'string' || !('published_at' in value) || typeof value.published_at !== 'string' ||
+      !Number.isFinite(Date.parse(value.published_at)) || !('url' in value) || typeof value.url !== 'string' ||
+      ('author' in value && typeof value.author !== 'string') || ('cover_url' in value && typeof value.cover_url !== 'string')) return false
+  return storyURL({ app_id: value.app_id, url: value.url }) !== undefined
 }
 
 function list<T>(value: unknown, isItem: (candidate: unknown) => candidate is T): value is List<T> {

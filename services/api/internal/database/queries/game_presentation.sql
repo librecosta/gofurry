@@ -6,8 +6,7 @@ WITH work AS MATERIALIZED (
  ORDER BY s.active DESC,s.platform_code,s.external_key LIMIT 16
 )
 SELECT g.public_id,g.slug,g.intake_display_source AS preferred_source,game_published_text(g.id)::jsonb AS localizations,
- coalesce((SELECT jsonb_agg(jsonb_build_object('locale',p.locale,'source_id',p.media_source_id,'media',p.media,
-  'observed_at',p.media_observed_at,'store_country',p.media_store_country,'cover_url',p.cover_url,'media_v2',p.media_v2,'rich_details',p.rich_details-'origin') ORDER BY p.locale)
+ coalesce((SELECT jsonb_agg(jsonb_build_object('locale',p.locale,'rich_details',p.rich_details-'origin') ORDER BY p.locale)
   FROM game_published_localizations p WHERE p.game_id=g.id),'[]')::jsonb AS presentation,
  coalesce((SELECT jsonb_agg(jsonb_build_object(
   'id',s.id,'platform_code',s.platform_code,'external_key',s.external_key,'source_url',nullif(s.source_url,''),'active',s.active,
@@ -22,7 +21,7 @@ SELECT g.public_id,g.slug,g.intake_display_source AS preferred_source,game_publi
        AND c.output_schema=m.output_schema AND c.scope_key=m.scope_key AND c.position=m.position AND c.state='present')
      AND NOT EXISTS (SELECT 1 FROM collection_gaps gap WHERE gap.namespace=src.namespace AND gap.prior_generation=cn.generation)))
      THEN 'observed' ELSE 'historical' END,
-    'genre_codes',d.genres,'release_precision',d.precision,'release_day',d.release_day,'scope_key',m.scope_key,'output_schema',m.output_schema,'ruleset',m.ruleset,'observation_id',m.observation_id,
+    'genre_codes',d.genres,'scope_key',m.scope_key,'output_schema',m.output_schema,'ruleset',m.ruleset,'observation_id',m.observation_id,
     'content_hash',m.content_hash,'observed_at',m.observed_at,'confirmed_at',m.confirmed_at,
     'binding_id',m.binding_id,'target_id',CASE WHEN m.epoch IS NOT NULL THEN src.target_id END,
     'namespace',CASE WHEN m.epoch IS NULL THEN 'harvest-v2' ELSE src.namespace END,

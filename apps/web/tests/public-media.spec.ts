@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { publishedMediaURL, selectPublishedMedia } from '../src/games/published-media'
+import { publishedMediaURL } from '../src/games/published-media'
 
 const host = 'https://video.akamai.steamstatic.com/'
 const imgHost = 'https://shared.steamstatic.com/'
@@ -19,8 +19,6 @@ async function gallery(page: Page, index = 1) {
 }
 
 test('published URLs match the F1 asset rules and keep a separate byte limit', () => {
-  expect(selectPublishedMedia({ version: 2, locale: 'en', fallback: false, images: [], screenshots: [],
-    movies: [{ movie_id: '1', name: '', sources: {} }] })).toBeUndefined()
   const base = imgHost + 'steam/apps/1/'
   const sizeLimit = base + 'a'.repeat(2048 - base.length - 4) + '.png'
   expect(publishedMediaURL(sizeLimit)).toBe(sizeLimit)

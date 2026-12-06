@@ -1,4 +1,4 @@
-import type { PublicGameGallery, PublicGalleryItem, PublicGameMedia, PublicGameMediaImage, PublicGameMovie, SteamMovieSources } from './profile-data'
+import type { PublicGameGallery, PublicGalleryItem, PublicGameMovie, SteamMovieSources } from './profile-data'
 
 const steamDomains = ['steamstatic.com', 'steamcontent.com']
 const steamHosts = ['steamcdn-a.akamaihd.net', 'steamuserimages-a.akamaihd.net']
@@ -58,13 +58,6 @@ export const artworkFamilies = {
   library_logo: 'library', library_logo_2x: 'library',
 } as const
 
-function artwork(value?: PublicGameMediaImage): PublicGameMediaImage | undefined {
-  if (!value || !Object.hasOwn(artworkFamilies, value.asset_type) ||
-      artworkFamilies[value.asset_type] !== value.asset_family) return undefined
-  const url = publishedMediaURL(value.url)
-  return url ? { asset_type: value.asset_type, asset_family: value.asset_family, url } : undefined
-}
-
 function mediaID(value: unknown, allowZero: boolean): value is string {
   return typeof value === 'string' && /^(?:0|[1-9]\d{0,19})$/.test(value) &&
     (allowZero || value !== '0') && (value.length < 20 || value <= '18446744073709551615')
@@ -100,30 +93,4 @@ export function selectPublishedGallery(value?: PublicGameGallery): PublicGameGal
   const cover = value.cover?.position === 0 && !value.cover.movie ? entry(value.cover) : undefined
   const items = value.items.map(entry).filter(item => item !== undefined)
   return { locale: value.locale, fallback: value.fallback, cover, items, next: value.next }
-}
-
-export function selectPublishedMedia(value?: PublicGameMedia): PublicGameMedia | undefined {
-  if (value?.version !== 2 || (value.locale !== 'zh' && value.locale !== 'en') ||
-      typeof value.fallback !== 'boolean' || !Array.isArray(value.images) ||
-      !Array.isArray(value.screenshots) || !Array.isArray(value.movies)) return undefined
-
-  const cover = artwork(value.cover)
-  const roles = new Set<PublicGameMediaImage['asset_type']>()
-  const images = value.images.slice(0, 22).flatMap(image => {
-    const item = artwork(image)
-    if (!item || roles.has(item.asset_type)) return []
-    roles.add(item.asset_type)
-    return [item]
-  })
-  const screenshots = value.screenshots.slice(0, 8).flatMap(shot => {
-    if (!mediaID(shot?.screenshot_id, true)) return []
-    const thumbnail_url = publishedMediaURL(shot.thumbnail_url)
-    const full_url = publishedMediaURL(shot.full_url)
-    return thumbnail_url || full_url ? [{ screenshot_id: shot.screenshot_id, thumbnail_url, full_url }] : []
-  })
-  const movies = value.movies.slice(0, 4).map(selectMovie).filter(movie => movie !== undefined)
-
-  return cover || images.length || screenshots.length || movies.length
-    ? { version: 2, locale: value.locale, fallback: value.fallback, cover, images, screenshots, movies }
-    : undefined
 }

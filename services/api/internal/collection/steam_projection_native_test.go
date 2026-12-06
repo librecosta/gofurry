@@ -70,7 +70,7 @@ func TestSteamProjectionPostgres(t *testing.T) {
 		t.Run(status, func(t *testing.T) {
 			tx := nativeCollectionTables(t, ctx, conn, "collection_sources", "collection_bindings", "collection_plans",
 				"collection_plan_bindings", "collection_current", "game_source_metadata", "games", "game_sources",
-				"game_localizations", "game_draft_media", "game_published_localizations")
+				"game_localizations", "game_asset_presentations", "game_published_localizations")
 			exec := func(query string, args ...any) {
 				t.Helper()
 				_, err := tx.Exec(ctx, query, args...)
@@ -81,8 +81,8 @@ func TestSteamProjectionPostgres(t *testing.T) {
 				VALUES ($1,'0000000000000001','curated',$2,CASE WHEN $2='published' THEN now() END,
 				        CASE WHEN $2='archived' THEN now() END,'sfw')`, gameID, status)
 			exec(`INSERT INTO game_localizations(game_id,locale,name,summary) VALUES ($1,'zh','人工文案','人工简介')`, gameID)
-			exec(`INSERT INTO game_draft_media(game_id,locale,media,cover_url,media_store_country) VALUES
-				($1,'zh','{}','https://cdn.steamstatic.com/curated.jpg','')`, gameID)
+			exec(`INSERT INTO game_asset_presentations(game_id,locale,surface,revision)
+                VALUES ($1,'zh','draft',1)`, gameID)
 			if status == "published" {
 				exec(`INSERT INTO game_published_localizations(game_id,locale,name,summary,revision)
 					VALUES ($1,'zh','公开文案','公开简介',1)`, gameID)
@@ -106,7 +106,7 @@ func TestSteamProjectionPostgres(t *testing.T) {
 			       '{"app_id":123,"tier":"observed_storefront","source_url":"https://store.steampowered.com/api/appdetails","header":"https://cdn.steamstatic.com/source.jpg"}','{}'
 			       FROM collection_sources`, generation, observation)
 			const editorial = `SELECT jsonb_build_array((SELECT to_jsonb(g) FROM games g),
-			       (SELECT to_jsonb(l) FROM game_localizations l), (SELECT to_jsonb(m) FROM game_draft_media m),
+			       (SELECT to_jsonb(l) FROM game_localizations l), (SELECT to_jsonb(m) FROM game_asset_presentations m),
 			       (SELECT to_jsonb(p) FROM game_published_localizations p))::text`
 			var before, after string
 			requirePlanTest(t, tx.QueryRow(ctx, editorial).Scan(&before))

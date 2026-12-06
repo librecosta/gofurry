@@ -24,12 +24,12 @@ const gameInterests = [
 const copy = {
   en: {
     featuredSites: 'Featured Sites', featuredGames: 'Featured Games',
-    exploreSites: 'Explore sites', exploreGames: 'Explore games', interest: 'Explore by Interest', sites: 'Sites',
+    exploreSites: 'Explore sites', exploreGames: 'Explore games', interest: 'Explore More', sites: 'Sites',
     noCover: 'No cover available', coverUnavailable: 'Cover unavailable',
   },
   zh: {
     featuredSites: '精选网站', featuredGames: '精选游戏',
-    exploreSites: '探索网站', exploreGames: '探索游戏', interest: '按兴趣探索', sites: '网站',
+    exploreSites: '探索网站', exploreGames: '探索游戏', interest: '探索更多', sites: '网站',
     noCover: '暂无封面', coverUnavailable: '封面不可用',
   },
 }
@@ -76,7 +76,7 @@ export function FeaturedDiscovery({ locale, region, sites, games }: DiscoveryCon
           const genres = game.genres.map(genre => gamesCopy[locale][genre]).filter(Boolean).slice(0, 3)
           return <motion.li key={game.public_id} initial={false} animate="rest" whileHover={reducedMotion ? undefined : 'hover'}>
             <Link className={styles.gameLink} to={entityPath('games', game.public_id, game.slug, locale, region)} preload={false}>
-              <MediaFrame ratio="game" src={mediaURL(game.cover_url)} alt="" loading="lazy"
+              <MediaFrame ratio="game" src={mediaURL(game.cover?.thumbnail_url ?? game.cover?.full_url)} alt="" loading="lazy"
                 emptyLabel={labels.noCover} errorLabel={labels.coverUnavailable} imageVariants={coverMotion} />
               <div className={styles.gameCopy}>
                 <h3 lang={language}>{name}</h3>

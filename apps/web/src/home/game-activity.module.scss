@@ -20,8 +20,8 @@
 .updates {
   li {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: start;
+    grid-template-columns: 96px minmax(0, 1fr) auto;
+    align-items: center;
     gap: var(--space-12);
     padding-block: var(--space-4);
   }
@@ -40,13 +40,19 @@
 
   h3 {
     margin: 0;
-    font: var(--type-ui-weight-emphasis) var(--type-ui-size)/var(--type-ui-line) var(--font-sans);
+    font: var(--type-ui-weight-emphasis) 15px/var(--type-ui-line) var(--font-sans);
   }
 }
 
-.updateTitle, .byline a, .game {
+.updateTitle, .updateImage, .byline a, .game {
   text-decoration: none;
   &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+}
+
+.updateImage {
+  display: block;
+  border-radius: var(--radius-medium);
+  overflow: hidden;
 }
 
 .updateTitle {
@@ -70,12 +76,15 @@
   align-items: baseline;
   gap: var(--space-4);
 
-  a {
+  > :is(a, span:last-child) {
     min-inline-size: 0;
     overflow: hidden;
-    color: var(--text-secondary);
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  a {
+    color: var(--text-secondary);
     &:hover { color: var(--link); text-decoration: underline; }
     &:active { color: var(--text); }
   }

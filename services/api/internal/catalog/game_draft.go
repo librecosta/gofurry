@@ -9,7 +9,6 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
 )
 
@@ -21,30 +20,15 @@ type GameTextAdoption struct {
 	UseSummary    bool      `json:"use_summary"`
 }
 
-type GameMediaSelection struct {
-	Locale             string     `json:"locale"`
-	Media              SteamMedia `json:"media"`
-	CoverURL           string     `json:"cover_url"`
-	MediaSourceID      *uuid.UUID `json:"media_source_id,omitempty"`
-	MediaObservationID *uuid.UUID `json:"media_observation_id,omitempty"`
-}
-
-type GameDraftMedia struct {
-	GameMediaSelection
-	MediaObservedAt   *time.Time `json:"media_observed_at,omitempty"`
-	MediaStoreCountry string     `json:"media_store_country"`
-}
-
 type GameSourceCandidate struct {
 	Localization
-	SourceID      uuid.UUID  `json:"source_id"`
-	ObservationID uuid.UUID  `json:"observation_id"`
-	PlatformCode  string     `json:"platform_code"`
-	ExternalKey   string     `json:"external_key"`
-	Section       string     `json:"section"`
-	StoreCountry  string     `json:"store_country"`
-	ObservedAt    time.Time  `json:"observed_at"`
-	Media         SteamMedia `json:"media"`
+	SourceID      uuid.UUID `json:"source_id"`
+	ObservationID uuid.UUID `json:"observation_id"`
+	PlatformCode  string    `json:"platform_code"`
+	ExternalKey   string    `json:"external_key"`
+	Section       string    `json:"section"`
+	StoreCountry  string    `json:"store_country"`
+	ObservedAt    time.Time `json:"observed_at"`
 }
 
 func readGameSourceCandidates(ctx context.Context, q *dbgen.Queries, id uuid.UUID) ([]GameSourceCandidate, error) {
@@ -56,38 +40,7 @@ func readGameSourceCandidates(ctx context.Context, q *dbgen.Queries, id uuid.UUI
 	if err := json.Unmarshal(raw, &candidates); err != nil {
 		return nil, err
 	}
-	for i := range candidates {
-		candidates[i].Media = reviewedSteamMedia(candidates[i].Media)
-	}
-	candidates = slices.DeleteFunc(candidates, func(c GameSourceCandidate) bool {
-		if c.Section == "details" {
-			return !validText(c.Name, 1, 160, false) || !validText(c.Summary, 0, 2000, true)
-		}
-		return c.Media.Header == "" && c.Media.Capsule == "" && len(c.Media.Screenshots)+len(c.Media.Movies) == 0
-	})
 	return candidates, nil
-}
-
-func readGameDraftMedia(ctx context.Context, q *dbgen.Queries, id uuid.UUID) ([]GameDraftMedia, error) {
-	rows, err := q.ReadGameDraftMedia(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	selections := make([]GameDraftMedia, 0, len(rows))
-	for _, row := range rows {
-		next := GameDraftMedia{GameMediaSelection: GameMediaSelection{
-			Locale: row.Locale, CoverURL: row.CoverUrl, MediaSourceID: row.MediaSourceID, MediaObservationID: row.MediaObservationID,
-		}, MediaStoreCountry: row.MediaStoreCountry}
-		if err := json.Unmarshal(row.Media, &next.Media); err != nil {
-			return nil, err
-		}
-		if row.MediaObservedAt.Valid {
-			at := row.MediaObservedAt.Time.UTC()
-			next.MediaObservedAt = &at
-		}
-		selections = append(selections, next)
-	}
-	return selections, nil
 }
 
 func gameEditSlug(game dbgen.Game) string {
@@ -101,12 +54,12 @@ func saveGameDraft(ctx context.Context, q *dbgen.Queries, game dbgen.Game, in Ga
 	if err := editable(in.Revision, game.Revision, game.Status); err != nil {
 		return game, err
 	}
-	if len(in.Localizations) > 2 || len(in.TextAdoptions) > 2 || len(in.DraftMedia) > 2 {
+	if len(in.Localizations) > 2 || len(in.TextAdoptions) > 2 {
 		return game, ErrInvalid
 	}
 	var candidates []GameSourceCandidate
 	var err error
-	if len(in.TextAdoptions) > 0 || len(in.DraftMedia) > 0 {
+	if len(in.TextAdoptions) > 0 {
 		candidates, err = readGameSourceCandidates(ctx, q, game.ID)
 		if err != nil {
 			return game, err
@@ -120,21 +73,8 @@ func saveGameDraft(ctx context.Context, q *dbgen.Queries, game dbgen.Game, in Ga
 	if err != nil {
 		return game, err
 	}
-	var media []GameDraftMedia
-	mediaChanged := false
-	if in.DraftMedia != nil {
-		oldMedia, err := readGameDraftMedia(ctx, q, game.ID)
-		if err != nil {
-			return game, err
-		}
-		media, err = gameMediaSelections(in.DraftMedia, oldMedia, candidates)
-		if err != nil {
-			return game, err
-		}
-		mediaChanged = !slices.EqualFunc(oldMedia, media, func(a, b GameDraftMedia) bool { return reflect.DeepEqual(a, b) })
-	}
 	textChanged := !slices.EqualFunc(oldText, text, func(a, b dbgen.ManagementGameTextRow) bool { return reflect.DeepEqual(a, b) })
-	if !textChanged && !mediaChanged && ed.Slug == gameEditSlug(game) {
+	if !textChanged && ed.Slug == gameEditSlug(game) {
 		return game, nil
 	}
 	if textChanged {
@@ -151,22 +91,6 @@ func saveGameDraft(ctx context.Context, q *dbgen.Queries, game dbgen.Game, in Ga
 	if textChanged {
 		if err := q.DeleteOrphanGameDraftRichDetails(ctx, game.ID); err != nil {
 			return game, err
-		}
-	}
-	if mediaChanged {
-		if err := q.ClearGameDraftMedia(ctx, game.ID); err != nil {
-			return game, err
-		}
-		for _, m := range media {
-			raw, err := json.Marshal(m.Media)
-			if err != nil {
-				return game, err
-			}
-			if err := q.SaveGameDraftMedia(ctx, dbgen.SaveGameDraftMediaParams{GameID: game.ID, Locale: m.Locale, Media: raw,
-				CoverUrl: m.CoverURL, MediaSourceID: m.MediaSourceID, MediaObservationID: m.MediaObservationID,
-				MediaObservedAt: publicationTimestamp(m.MediaObservedAt), MediaStoreCountry: m.MediaStoreCountry}); err != nil {
-				return game, err
-			}
 		}
 	}
 	return q.UpdateGameDraft(ctx, dbgen.UpdateGameDraftParams{GameID: game.ID, EditSlug: ed.Slug})
@@ -221,87 +145,4 @@ func gameDraftText(in GameManagementEdit, slug string, old []dbgen.ManagementGam
 
 func (c GameSourceCandidate) matches(locale, section string, source, observation uuid.UUID) bool {
 	return c.Locale == locale && c.Section == section && c.SourceID == source && c.ObservationID == observation
-}
-
-func gameMediaSelections(input []GameMediaSelection, old []GameDraftMedia, candidates []GameSourceCandidate) ([]GameDraftMedia, error) {
-	out := make([]GameDraftMedia, 0, len(input))
-	seen := map[string]bool{}
-	for _, choice := range input {
-		if (choice.Locale != "en" && choice.Locale != "zh") || seen[choice.Locale] {
-			return nil, ErrInvalid
-		}
-		seen[choice.Locale] = true
-		if choice.Media.Header == "" && choice.Media.Capsule == "" && len(choice.Media.Screenshots) == 0 && len(choice.Media.Movies) == 0 && choice.CoverURL == "" {
-			if choice.MediaSourceID != nil || choice.MediaObservationID != nil {
-				return nil, ErrInvalid
-			}
-			continue
-		}
-		if len(choice.Media.Screenshots) == 0 {
-			choice.Media.Screenshots = nil
-		}
-		if len(choice.Media.Movies) == 0 {
-			choice.Media.Movies = nil
-		}
-		if i := slices.IndexFunc(old, func(m GameDraftMedia) bool { return usesSavedGameMedia(m.GameMediaSelection, choice) }); i >= 0 {
-			saved := old[i]
-			saved.GameMediaSelection = choice
-			out = append(out, saved)
-			continue
-		}
-		if choice.MediaSourceID == nil || choice.MediaObservationID == nil {
-			return nil, ErrInvalid
-		}
-		i := slices.IndexFunc(candidates, func(c GameSourceCandidate) bool {
-			return c.matches(choice.Locale, "media", *choice.MediaSourceID, *choice.MediaObservationID) && matchesGameMedia(c.Media, choice)
-		})
-		if i < 0 {
-			return nil, ErrInvalid
-		}
-		c := candidates[i]
-		at := c.ObservedAt.UTC()
-		out = append(out, GameDraftMedia{GameMediaSelection: choice, MediaObservedAt: &at, MediaStoreCountry: c.StoreCountry})
-	}
-	slices.SortFunc(out, func(a, b GameDraftMedia) int { return strings.Compare(a.Locale, b.Locale) })
-	return out, nil
-}
-
-// An older selection can be reduced or reordered using its saved, verified assets.
-// A different Observation or any newly introduced asset still requires a candidate.
-func usesSavedGameMedia(saved, choice GameMediaSelection) bool {
-	if saved.Locale != choice.Locale || !reflect.DeepEqual(saved.MediaSourceID, choice.MediaSourceID) ||
-		!reflect.DeepEqual(saved.MediaObservationID, choice.MediaObservationID) {
-		return false
-	}
-	if choice.CoverURL == saved.CoverURL {
-		choice.CoverURL = ""
-	}
-	return matchesGameMedia(saved.Media, choice)
-}
-
-func matchesGameMedia(candidate SteamMedia, choice GameMediaSelection) bool {
-	media := choice.Media
-	return (media.Header == "" || media.Header == candidate.Header) &&
-		(media.Capsule == "" || media.Capsule == candidate.Capsule) &&
-		mediaSubset(media.Screenshots, candidate.Screenshots) && mediaSubset(media.Movies, candidate.Movies) &&
-		(choice.CoverURL == "" || choice.CoverURL == candidate.Header || choice.CoverURL == candidate.Capsule || slices.Contains(candidate.Screenshots, choice.CoverURL))
-}
-
-func mediaSubset(items, candidates []string) bool {
-	if len(items) > len(candidates) {
-		return false
-	}
-	for i, item := range items {
-		if !slices.Contains(candidates, item) || slices.Contains(items[:i], item) {
-			return false
-		}
-	}
-	return true
-}
-
-func publicationTimestamp(t *time.Time) pgtype.Timestamptz {
-	if t == nil {
-		return pgtype.Timestamptz{}
-	}
-	return pgtype.Timestamptz{Time: *t, Valid: true}
 }

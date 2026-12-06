@@ -143,128 +143,6 @@ func (q *Queries) FindGameAssetVersion(ctx context.Context, arg FindGameAssetVer
 	return id, err
 }
 
-const gameAssetBackfillGames = `-- name: GameAssetBackfillGames :many
-SELECT g.id,g.public_id FROM games g WHERE g.id>$1::uuid
-AND (EXISTS (SELECT 1 FROM game_draft_media_v2 d WHERE d.game_id=g.id)
- OR EXISTS (SELECT 1 FROM game_published_localizations p WHERE p.game_id=g.id AND p.media_v2 IS NOT NULL))
-ORDER BY g.id LIMIT 24
-`
-
-type GameAssetBackfillGamesRow struct {
-	ID       uuid.UUID `json:"id"`
-	PublicID string    `json:"public_id"`
-}
-
-func (q *Queries) GameAssetBackfillGames(ctx context.Context, afterID uuid.UUID) ([]GameAssetBackfillGamesRow, error) {
-	rows, err := q.db.Query(ctx, gameAssetBackfillGames, afterID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []GameAssetBackfillGamesRow{}
-	for rows.Next() {
-		var i GameAssetBackfillGamesRow
-		if err := rows.Scan(&i.ID, &i.PublicID); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const gameAssetBackfillSnapshots = `-- name: GameAssetBackfillSnapshots :many
-SELECT d.locale,'legacy_draft'::text AS surface,0::bigint AS revision,d.media
-FROM game_draft_media_v2 d WHERE d.game_id=$1
-UNION ALL
-SELECT p.locale,'legacy_published',p.revision,p.media_v2 FROM game_published_localizations p
-WHERE p.game_id=$1 AND p.media_v2 IS NOT NULL
-`
-
-type GameAssetBackfillSnapshotsRow struct {
-	Locale   string `json:"locale"`
-	Surface  string `json:"surface"`
-	Revision int64  `json:"revision"`
-	Media    []byte `json:"media"`
-}
-
-func (q *Queries) GameAssetBackfillSnapshots(ctx context.Context, gameID uuid.UUID) ([]GameAssetBackfillSnapshotsRow, error) {
-	rows, err := q.db.Query(ctx, gameAssetBackfillSnapshots, gameID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []GameAssetBackfillSnapshotsRow{}
-	for rows.Next() {
-		var i GameAssetBackfillSnapshotsRow
-		if err := rows.Scan(
-			&i.Locale,
-			&i.Surface,
-			&i.Revision,
-			&i.Media,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const gameAssetBackfillSources = `-- name: GameAssetBackfillSources :many
-SELECT m.id, m.game_source_id, m.collection_source_id, m.binding_id, m.target_id, m.namespace, m.capability, m.output_schema, m.locale, m.store_country, m.egress_region, m.requested_egress_region, m.scope_key, m.epoch, m.position, m.event_at, m.state, m.observation_id, m.content_hash, m.ruleset, m.observed_at, m.confirmed_at, m.payload FROM game_source_media m
-WHERE m.id>$1::uuid AND m.state='present' AND m.ruleset='gofurry-steam-media-2'
-ORDER BY m.id LIMIT 24
-`
-
-func (q *Queries) GameAssetBackfillSources(ctx context.Context, afterID uuid.UUID) ([]GameSourceMedium, error) {
-	rows, err := q.db.Query(ctx, gameAssetBackfillSources, afterID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []GameSourceMedium{}
-	for rows.Next() {
-		var i GameSourceMedium
-		if err := rows.Scan(
-			&i.ID,
-			&i.GameSourceID,
-			&i.CollectionSourceID,
-			&i.BindingID,
-			&i.TargetID,
-			&i.Namespace,
-			&i.Capability,
-			&i.OutputSchema,
-			&i.Locale,
-			&i.StoreCountry,
-			&i.EgressRegion,
-			&i.RequestedEgressRegion,
-			&i.ScopeKey,
-			&i.Epoch,
-			&i.Position,
-			&i.EventAt,
-			&i.State,
-			&i.ObservationID,
-			&i.ContentHash,
-			&i.Ruleset,
-			&i.ObservedAt,
-			&i.ConfirmedAt,
-			&i.Payload,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const gameAssetPresentationChanged = `-- name: GameAssetPresentationChanged :one
 WITH drafts AS (
  SELECT p.locale,i.slot,i.position,i.version_id,i.variant_key
@@ -772,30 +650,32 @@ func (q *Queries) ReadGameAssetVersion(ctx context.Context, arg ReadGameAssetVer
 }
 
 const readPublicGameAssetPresentation = `-- name: ReadPublicGameAssetPresentation :one
-SELECT p.game_id,p.locale,p.revision
-FROM games g JOIN game_asset_presentations p ON p.game_id=g.id
-JOIN game_published_localizations l ON l.game_id=p.game_id AND l.locale=p.locale AND l.revision=p.revision
-WHERE g.public_id=$1 AND g.status='published' AND g.content_rating='sfw' AND p.surface='published'
- AND (p.locale=$2::text OR NOT EXISTS (
-  SELECT 1 FROM game_published_localizations exact WHERE exact.game_id=g.id AND exact.locale=$2))
-ORDER BY (p.locale=$2) DESC,p.locale LIMIT 1
+SELECT p.game_id,p.locale,p.revision,game_public_cover(g.id,$1::text)::jsonb AS cover
+FROM games g CROSS JOIN LATERAL game_public_presentation(g.id,$1::text) p
+WHERE g.public_id=$2
 `
 
 type ReadPublicGameAssetPresentationParams struct {
-	PublicID string `json:"public_id"`
 	Locale   string `json:"locale"`
+	PublicID string `json:"public_id"`
 }
 
 type ReadPublicGameAssetPresentationRow struct {
 	GameID   uuid.UUID `json:"game_id"`
 	Locale   string    `json:"locale"`
 	Revision int64     `json:"revision"`
+	Cover    []byte    `json:"cover"`
 }
 
 func (q *Queries) ReadPublicGameAssetPresentation(ctx context.Context, arg ReadPublicGameAssetPresentationParams) (ReadPublicGameAssetPresentationRow, error) {
-	row := q.db.QueryRow(ctx, readPublicGameAssetPresentation, arg.PublicID, arg.Locale)
+	row := q.db.QueryRow(ctx, readPublicGameAssetPresentation, arg.Locale, arg.PublicID)
 	var i ReadPublicGameAssetPresentationRow
-	err := row.Scan(&i.GameID, &i.Locale, &i.Revision)
+	err := row.Scan(
+		&i.GameID,
+		&i.Locale,
+		&i.Revision,
+		&i.Cover,
+	)
 	return i, err
 }
 

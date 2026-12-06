@@ -31,21 +31,26 @@ export function HomepageGameActivity({ updates, upcoming, locale, region }: Pick
       <SectionHeader title={labels.updates} id="game-updates"
         action={{ label: labels.games, href: gamePath('home', locale, region), internal: true }} />
       <ul className={styles.updates} role="list">
-        {updates.map(item => <li key={item.public_id + ':' + item.app_id + ':' + item.gid}>
-          <div className={styles.updateCopy}>
-            <h3><a className={styles.updateTitle} href={item.url} rel="noreferrer">{item.title}</a></h3>
-            <p className={styles.byline}>
-              <span>{gamesCopy[locale].steam}</span>
-              {item.game && <>
-                <span aria-hidden="true">·</span>
-                <Link to={entityPath('games', item.public_id, item.slug, locale, region)} preload={false} lang={item.game.locale}>
-                  {item.game.name}
+        {updates.map(item => {
+          const game = displayCopy(item, locale)
+          const thumbnail = mediaURL(item.cover_url)
+          const fallback = mediaURL(item.game_cover?.thumbnail_url ?? item.game_cover?.full_url)
+          return <li key={item.public_id + ':' + item.app_id + ':' + item.gid}>
+            <a className={styles.updateImage} href={item.url} target="_blank" rel="noreferrer" aria-label={item.title}>
+              <MediaFrame ratio="landscape" src={thumbnail} fallbackSrc={fallback} alt="" emptyLabel={labels.noCover} errorLabel={labels.coverUnavailable} />
+            </a>
+            <div className={styles.updateCopy}>
+              <h3><a className={styles.updateTitle} href={item.url} target="_blank" rel="noreferrer">{item.title}</a></h3>
+              <p className={styles.byline}>
+                <Link to={entityPath('games', item.public_id, item.slug, locale, region)} preload={false} lang={game.locale}>
+                  {game.name}
                 </Link>
-              </>}
-            </p>
-          </div>
-          <time dateTime={item.published_at}>{utcDate(item.published_at, locale)}</time>
-        </li>)}
+                {item.author && <><span aria-hidden="true">·</span><span>{item.author}</span></>}
+              </p>
+            </div>
+            <time dateTime={item.published_at}>{utcDate(item.published_at, locale)}</time>
+          </li>
+        })}
       </ul>
     </section>}
     {upcoming.length > 0 && <section aria-labelledby="coming-soon">
@@ -57,7 +62,7 @@ export function HomepageGameActivity({ updates, upcoming, locale, region }: Pick
           const name = displayCopy(game, locale)
           return <li key={game.public_id}>
             <Link className={styles.game} to={entityPath('games', game.public_id, game.slug, locale, region)} preload={false}>
-              <MediaFrame ratio="game" src={mediaURL(game.cover_url)} alt="" loading="lazy"
+              <MediaFrame ratio="game" src={mediaURL(game.cover?.thumbnail_url ?? game.cover?.full_url)} alt="" loading="lazy"
                 emptyLabel={labels.noCover} errorLabel={labels.coverUnavailable} />
               <div>
                 <h3 lang={name.locale}>{name.name}</h3>

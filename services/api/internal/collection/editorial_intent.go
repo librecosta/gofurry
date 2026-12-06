@@ -15,7 +15,7 @@ func (e SteamGameExists) Error() string { return "steam_game_exists:" + string(e
 
 // CreateSteamDraft records the product source and editable Draft together.
 func CreateSteamDraft(ctx context.Context, cat *catalog.Service, q *dbgen.Queries, in catalog.GameManagementEdit) (catalog.ManagementResult, error) {
-	if !steamID(in.SteamAppID) || in.Revision != 0 || len(in.Localizations) == 0 || len(in.TextAdoptions) != 0 || len(in.DraftMedia) != 0 {
+	if !steamID(in.SteamAppID) || in.Revision != 0 || len(in.Localizations) == 0 || len(in.TextAdoptions) != 0 {
 		return catalog.ManagementResult{}, ErrIntakeInput
 	}
 	source, err := intakeSource("steam", in.SteamAppID)

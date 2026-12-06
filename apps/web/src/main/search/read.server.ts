@@ -68,7 +68,7 @@ function queryCatalog(q: string, locale: Locale, limit: 4 | 12, signal: AbortSig
       return {
         href: entityPath('games', item.public_id, item.slug, locale, region), name: copy.name, locale: copy.locale,
         detail: game?.genres.map(genre => gameCopy[locale][genre]).filter(Boolean).slice(0, 2).join(' · '),
-        image: mediaURL(game?.cover_url),
+        image: mediaURL(game?.cover?.thumbnail_url ?? game?.cover?.full_url),
       }
     })
   }

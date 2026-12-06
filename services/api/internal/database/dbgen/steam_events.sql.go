@@ -173,13 +173,14 @@ func (q *Queries) FindV2SteamEventIdentity(ctx context.Context, arg FindV2SteamE
 }
 
 const publicSteamEventDetail = `-- name: PublicSteamEventDetail :one
-SELECT e.id,gs.external_key AS app_id,e.announcement_gid,e.language,e.headline,e.published_at,e.updated_at,
+SELECT e.id,gs.external_key AS app_id,e.language,e.headline,e.published_at,e.updated_at,(e.metadata->>'url')::text AS url,
  v.html,v.summary,e.metrics,ARRAY(SELECT jsonb_array_elements_text(CASE
  WHEN jsonb_typeof(e.metadata->'tags')='array' THEN e.metadata->'tags' ELSE '[]'::jsonb END))::text[] AS tags
 FROM game_channel_public g JOIN game_sources gs ON gs.game_id=g.id AND gs.platform_code='steam' AND gs.active
 JOIN game_steam_events e ON e.game_source_id=gs.id
 JOIN game_steam_event_versions v ON v.event_id=e.id AND v.body_hash=e.body_hash
-WHERE g.public_id=$1 AND e.id=$2 AND e.egress_region=$3 AND NOT e.hidden AND e.eligible AND e.published_at<=transaction_timestamp()
+WHERE g.public_id=$1 AND e.id=$2 AND (e.namespace='harvest-v2' OR e.egress_region=$3)
+ AND NOT e.hidden AND e.eligible AND e.published_at<=transaction_timestamp() AND e.metadata->>'url'<>''
 `
 
 type PublicSteamEventDetailParams struct {
@@ -189,17 +190,17 @@ type PublicSteamEventDetailParams struct {
 }
 
 type PublicSteamEventDetailRow struct {
-	ID              uuid.UUID          `json:"id"`
-	AppID           string             `json:"app_id"`
-	AnnouncementGid string             `json:"announcement_gid"`
-	Language        int32              `json:"language"`
-	Headline        string             `json:"headline"`
-	PublishedAt     pgtype.Timestamptz `json:"published_at"`
-	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
-	Html            string             `json:"html"`
-	Summary         string             `json:"summary"`
-	Metrics         []byte             `json:"metrics"`
-	Tags            []string           `json:"tags"`
+	ID          uuid.UUID          `json:"id"`
+	AppID       string             `json:"app_id"`
+	Language    int32              `json:"language"`
+	Headline    string             `json:"headline"`
+	PublishedAt pgtype.Timestamptz `json:"published_at"`
+	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
+	Url         string             `json:"url"`
+	Html        string             `json:"html"`
+	Summary     string             `json:"summary"`
+	Metrics     []byte             `json:"metrics"`
+	Tags        []string           `json:"tags"`
 }
 
 func (q *Queries) PublicSteamEventDetail(ctx context.Context, arg PublicSteamEventDetailParams) (PublicSteamEventDetailRow, error) {
@@ -208,11 +209,11 @@ func (q *Queries) PublicSteamEventDetail(ctx context.Context, arg PublicSteamEve
 	err := row.Scan(
 		&i.ID,
 		&i.AppID,
-		&i.AnnouncementGid,
 		&i.Language,
 		&i.Headline,
 		&i.PublishedAt,
 		&i.UpdatedAt,
+		&i.Url,
 		&i.Html,
 		&i.Summary,
 		&i.Metrics,

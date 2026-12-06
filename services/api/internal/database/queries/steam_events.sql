@@ -110,13 +110,14 @@ WHERE g.public_id=$1 AND e.id=$2 AND e.game_source_id=gs.id AND e.revision=$4
 RETURNING e.revision;
 
 -- name: PublicSteamEventDetail :one
-SELECT e.id,gs.external_key AS app_id,e.announcement_gid,e.language,e.headline,e.published_at,e.updated_at,
+SELECT e.id,gs.external_key AS app_id,e.language,e.headline,e.published_at,e.updated_at,(e.metadata->>'url')::text AS url,
  v.html,v.summary,e.metrics,ARRAY(SELECT jsonb_array_elements_text(CASE
  WHEN jsonb_typeof(e.metadata->'tags')='array' THEN e.metadata->'tags' ELSE '[]'::jsonb END))::text[] AS tags
 FROM game_channel_public g JOIN game_sources gs ON gs.game_id=g.id AND gs.platform_code='steam' AND gs.active
 JOIN game_steam_events e ON e.game_source_id=gs.id
 JOIN game_steam_event_versions v ON v.event_id=e.id AND v.body_hash=e.body_hash
-WHERE g.public_id=$1 AND e.id=$2 AND e.egress_region=$3 AND NOT e.hidden AND e.eligible AND e.published_at<=transaction_timestamp();
+WHERE g.public_id=$1 AND e.id=$2 AND (e.namespace='harvest-v2' OR e.egress_region=$3)
+ AND NOT e.hidden AND e.eligible AND e.published_at<=transaction_timestamp() AND e.metadata->>'url'<>'';
 
 -- name: SetV2SteamEventEgress :exec
 UPDATE game_steam_events SET actual_egress_region=sqlc.arg(egress)

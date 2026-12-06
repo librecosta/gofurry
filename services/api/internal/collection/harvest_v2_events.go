@@ -41,7 +41,7 @@ func projectV2SteamEvent(ctx context.Context, q *dbgen.Queries, id uuid.UUID, re
 	}
 	var article steamEvent
 	if json.Unmarshal(result.Data, &article, json.RejectUnknownMembers(true)) != nil || article.AnnouncementGID != condition.AnnouncementGID ||
-		(article.EventGID != "0" && !decimalSteamID(article.EventGID)) || article.URL != "https://store.steampowered.com/news/app/"+result.SourceKey+"/view/"+condition.AnnouncementGID ||
+		(article.EventGID != "0" && !decimalSteamID(article.EventGID)) || !article.resolveAnnouncementURL(result.SourceKey) ||
 		article.Language == nil && language >= 0 || article.Language != nil && *article.Language != int(language) ||
 		article.LanguageState != "" || article.Comments != nil || article.VotesUp != nil || article.VotesDown != nil ||
 		!validSteamEvent(article, "") {

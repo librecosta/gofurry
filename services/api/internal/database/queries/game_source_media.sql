@@ -57,26 +57,3 @@ WHERE (excluded.epoch=stored.epoch AND excluded.position>stored.position)
  OR (excluded.epoch=stored.epoch AND excluded.position=stored.position AND excluded.content_hash=stored.content_hash
   AND excluded.confirmed_at>stored.confirmed_at)
 RETURNING stored.*;
-
--- name: ListGameSourceMedia :many
-SELECT page.* FROM game_sources s CROSS JOIN LATERAL (
- SELECT m.* FROM game_source_media m JOIN collection_bindings b ON b.id=m.binding_id AND b.game_source_id=m.game_source_id
- WHERE m.game_source_id=s.id AND b.game_id=s.game_id AND b.effective_until IS NULL AND m.state IN ('present','confirmed_empty')
-  AND m.ruleset='gofurry-steam-media-2' AND m.id>sqlc.arg(after_id)::uuid
- ORDER BY m.id LIMIT sqlc.arg(take_rows)
-) page WHERE s.game_id=sqlc.arg(game_id) AND s.active ORDER BY page.id LIMIT sqlc.arg(take_rows);
-
--- name: GetGameSourceMediaForSelection :one
-SELECT m.* FROM game_sources s JOIN game_source_media m ON m.game_source_id=s.id
- JOIN collection_bindings b ON b.id=m.binding_id AND b.game_source_id=s.id AND b.game_id=s.game_id
- WHERE s.game_id=sqlc.arg(game_id) AND s.id=sqlc.arg(game_source_id) AND s.active
- AND b.effective_until IS NULL AND m.state='present' AND m.ruleset='gofurry-steam-media-2' AND m.observation_id=sqlc.arg(observation_id);
-
--- name: ReadGameDraftMediaV2 :many
-SELECT locale,media FROM game_draft_media_v2 WHERE game_id=$1 ORDER BY locale;
-
--- name: ClearGameDraftMediaV2 :exec
-DELETE FROM game_draft_media_v2 WHERE game_id=$1;
-
--- name: SaveGameDraftMediaV2 :exec
-INSERT INTO game_draft_media_v2 (game_id,locale,media) VALUES ($1,$2,$3);

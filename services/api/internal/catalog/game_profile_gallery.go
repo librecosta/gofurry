@@ -93,13 +93,9 @@ func readPublicGameGallery(ctx context.Context, q *dbgen.Queries, id, locale str
 	out := &PublicGameGallery{Locale: row.Locale, Fallback: locale != row.Locale, Items: []PublicGalleryItem{}}
 	params := dbgen.ListGameAssetPresentationParams{GameID: row.GameID, Locale: row.Locale, Surface: "published", AfterPosition: after, IncludePreview: true}
 	if after < 0 {
-		params.Slot, params.TakeRows = "cover", 1
-		cover, err := q.ListGameAssetPresentation(ctx, params)
+		out.Cover, err = decodePublicCover(row.Cover)
 		if err != nil {
-			return nil, classify(err)
-		}
-		if len(cover) > 0 {
-			out.Cover = projectGalleryItem(cover[0])
+			return nil, err
 		}
 	}
 	params.Slot, params.TakeRows = "gallery", publicGalleryPageSize+1
@@ -145,4 +141,27 @@ func (s *Service) PublicGameGallery(ctx context.Context, id, locale, cursor stri
 		return nil, err
 	}
 	return out, classify(tx.Commit(ctx))
+}
+
+func decodePublicCover(data []byte) (*PublicGalleryItem, error) {
+	if len(data) == 0 {
+		return nil, nil
+	}
+	var cover *PublicGalleryItem
+	if err := json.Unmarshal(data, &cover); err != nil {
+		return nil, ErrUnavailable
+	}
+	return validPublicCover(cover), nil
+}
+
+func validPublicCover(cover *PublicGalleryItem) *PublicGalleryItem {
+	if cover == nil || cover.Movie != nil || cover.Position != 0 {
+		return nil
+	}
+	cover.Full = publicMediaURL(cover.Full, "")
+	cover.Thumbnail = publicMediaURL(cover.Thumbnail, "")
+	if cover.Full == "" {
+		return nil
+	}
+	return cover
 }

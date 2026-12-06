@@ -86,7 +86,7 @@ func TestNativeV2Results(t *testing.T) {
 	const players = `{"app_id":440,"tier":"official_api","source_url":"https://api.steampowered.com/ISteamUserStats/GetNumberOfCurrentPlayers/v1/","player_count":0,"result":1}`
 	const news = `{"app_id":440,"tier":"official_api","source_url":"https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/","items":[{"gid":"33","title":"Fixture News","url":"https://store.steampowered.com/news/app/440/view/33","published_at":"2026-12-01T10:00:00Z"}]}`
 	const english = `{"event_gid":"11","announcement_gid":"22","event_name":"Fixture","headline":"English","raw_body":"[b]Update[/b]","url":"https://store.steampowered.com/news/app/440/view/22","language":0,"published":true,"hidden":false,"tags":[],"post_time":1600000000}`
-	const chinese = `{"event_gid":"11","announcement_gid":"22","event_name":"Fixture","headline":"Chinese","raw_body":"更新","url":"https://store.steampowered.com/news/app/440/view/22","language":6,"published":true,"hidden":false,"tags":[],"post_time":1600000000}`
+	const chinese = `{"event_gid":"11","announcement_gid":"22","clan_steam_id":"103582791429521412","event_name":"Fixture","headline":"Chinese","raw_body":"更新","url":"https://store.steampowered.com/news/?emclan=103582791429521412&emgid=11","language":6,"published":true,"hidden":false,"tags":[],"post_time":1600000000}`
 	const media = `{"app_id":440,"images":{},"screenshots":[{"screenshot_id":"0","order":0,"thumbnail_url":"https://shared.steamstatic.com/steam/apps/440/shot_thumb.jpg","full_url":"https://shared.steamstatic.com/steam/apps/440/shot.jpg"}],"movies":[{"movie_id":"1","order":0,"name":"Trailer","thumbnail_url":"https://cdn.cloudflare.steamstatic.com/steam/apps/440/poster.jpg","sources":{"mp4_480":"https://cdn.cloudflare.steamstatic.com/steam/apps/440/480.mp4","mp4_max":"https://cdn.cloudflare.steamstatic.com/steam/apps/440/max.mp4","webm_480":"https://cdn.cloudflare.steamstatic.com/steam/apps/440/480.webm","webm_max":"https://cdn.cloudflare.steamstatic.com/steam/apps/440/max.webm","hls_h264":"https://cdn.cloudflare.steamstatic.com/steam/apps/440/hls.m3u8","dash_h264":"https://cdn.cloudflare.steamstatic.com/steam/apps/440/dash.mpd","dash_av1":"https://cdn.cloudflare.steamstatic.com/steam/apps/440/av1.mpd"}}],"truncated":false}`
 	truncated := false
 	assets := catalog.SteamAssetsV1{AppID: 440, Truncated: &truncated}
@@ -228,13 +228,15 @@ func TestNativeV2Results(t *testing.T) {
 	count(1, "SELECT count(*) FROM game_source_metadata WHERE game_source_id=$1 AND epoch IS NULL AND payload->>'name'=$2 AND egress_region=$3", source, detailsName, egress)
 	count(0, "SELECT count(*) FROM harvest_v2_result_current WHERE provider='steam' AND egress_region=$1", productEgress)
 	count(2, "SELECT count(*) FROM game_steam_events WHERE game_source_id=$1 AND target_id IS NULL AND requested_locale IS NULL", source)
+	count(1, "SELECT count(*) FROM game_steam_events WHERE game_source_id=$1 AND language=0 AND metadata->>'url'='https://store.steampowered.com/news/app/440/view/11'", source)
+	count(1, "SELECT count(*) FROM game_steam_events WHERE game_source_id=$1 AND language=6 AND metadata->>'url'='https://store.steampowered.com/news/?emclan=103582791429521412&emgid=11'", source)
 	count(1, "SELECT count(*) FROM game_source_media WHERE game_source_id=$1 AND ruleset='gofurry-steam-rich-3' AND target_id IS NULL", source)
 	count(1, "SELECT count(*) FROM game_source_media WHERE game_source_id=$1 AND ruleset='gofurry-steam-media-2' AND capability='steam.details' AND payload ? 'images'", source)
 	count(1, "SELECT count(*) FROM harvest_v2_result_current WHERE provider='steam' AND section='media' AND partial")
 	count(1, "SELECT count(*) FROM game_source_media WHERE game_source_id=$1 AND payload->'truncated'='true'::jsonb", source)
 	managed, err := catalog.New(pool).ManagementGame(ctx, "1111111111111111")
 	require(err)
-	if len(managed.MediaCandidatesV2) != 2 || len(managed.RichDetailCandidates) != 1 {
+	if len(managed.RichDetailCandidates) != 1 {
 		t.Fatal("management must show both media and rich details for the same Harvest condition")
 	}
 	count(1, "SELECT count(*) FROM steam_game_daily_facts WHERE kind='windows' AND value='true'::jsonb")
