@@ -1,8 +1,8 @@
-import { createRootRoute, HeadContent, Outlet, Scripts } from '@tanstack/react-router'
+import { createRootRoute, HeadContent, Link, Outlet, Scripts } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import mainDocument from '../styles/document.module.scss'
 import startDocument from '../start/styles/document.module.scss'
-import { MainPreferencesProvider, readMainPreferences, usePreferences } from '../preferences'
+import { mainAppearanceScript, MainPreferencesProvider, readMainPreferences, usePreferences } from '../preferences'
 import { readStartPreferences, StartPreferencesProvider, useStartPreferences } from '../start/preferences'
 import type { StartColorTheme } from '../start/color-theme'
 import type { StartMaterial } from '../start/start-materials'
@@ -10,7 +10,8 @@ import { QuickAccessProvider } from '../start/quick-access-data'
 import { StartToastProvider } from '../start/ui/toast'
 import { Tooltip } from '@base-ui/react/tooltip'
 import { DocumentScrollGauge } from '../main/ui/document-scroll-gauge'
-import { isCatalogPath, isStartGalleryPath, isStartPath, type Locale, type Region } from '../locale-path'
+import { isPublicMainPath, isStartGalleryPath, isStartPath, localizedPath, type Locale, type Region } from '../locale-path'
+import { MainSiteShell } from '../main/main-site-shell'
 import type { Theme, ThemePreference } from '../appearance'
 import cssUrl from '../styles/global.scss?url'
 import mainCss from '../styles/appearance.scss?url'
@@ -25,16 +26,13 @@ export const Route = createRootRoute({
       const preferences = await readStartPreferences({ data: path })
       return { product: 'start' as const, preview, preferences: preview ? { ...preferences, locale: 'en' as const, quickAccess: false, showFurrySearch: true } : preferences }
     }
-    return { product: 'main' as const, catalog: isCatalogPath(path), preferences: await readMainPreferences({ data: path }) }
+    return { product: 'main' as const, path, preferences: await readMainPreferences({ data: path }) }
   },
-  head: ({ matches, match }) => ({
+  head: ({ match }) => ({
     meta: [
       { charSet: 'utf-8' },
       { name: 'viewport', content: 'width=device-width, initial-scale=1' },
-      ...(matches.some(match => isCatalogPath(match.pathname)) ? [] : [
-        { title: 'GoFurry · Runtime skeleton' },
-        { name: 'description', content: 'GoFurry engineering foundation.' },
-      ]),
+      { title: 'GoFurry' },
     ],
     links: [
       ...(match.context.product === 'main' && match.context.preferences.locale === 'en'
@@ -46,6 +44,7 @@ export const Route = createRootRoute({
     ],
   }),
   component: Root,
+  notFoundComponent: MainNotFound,
 })
 
 function Root() {
@@ -54,8 +53,8 @@ function Root() {
     ? <StartPreferencesProvider key={state.preview ? 'gallery' : 'start'} initial={state.preferences} preview={state.preview}>
       <StartDocument preview={state.preview} />
     </StartPreferencesProvider>
-    : <MainPreferencesProvider key={state.catalog ? 'catalog' : 'main'} initial={state.preferences} catalog={state.catalog}>
-      <MainDocument />
+    : <MainPreferencesProvider initial={state.preferences} publicShell={isPublicMainPath(state.path)}>
+      <MainDocument path={state.path} />
     </MainPreferencesProvider>
 }
 
@@ -68,21 +67,31 @@ function StartDocument({ preview }: { preview: boolean }) {
   </Document>
 }
 
-function MainDocument() {
+function MainDocument({ path }: { path: string }) {
   const { theme, themePreference, locale, region } = usePreferences()
-  return <Document product="main" theme={theme} themePreference={themePreference} locale={locale} region={region}>
-    <Outlet />
-    <DocumentScrollGauge label={locale === 'zh' ? '页面滚动进度' : 'Page scroll progress'} />
+  const publicShell = isPublicMainPath(path)
+  return <Document product="main" theme={theme} themePreference={themePreference} locale={locale} region={region} publicShell={publicShell}>
+    {publicShell ? <MainSiteShell pathname={path}><Outlet /></MainSiteShell> : <Outlet />}
+    {import.meta.env.DEV && /^\/lab\/ui\/main\/?$/.test(path) && <DocumentScrollGauge label="Page scroll progress" />}
   </Document>
 }
 
-function Document({ product, theme, themePreference, colorTheme, startMaterial, locale, region, children }: {
-  product: 'start' | 'main'; theme: Theme; themePreference: ThemePreference; colorTheme?: StartColorTheme; startMaterial?: StartMaterial; locale: Locale; region: Region; children: ReactNode
+function MainNotFound() {
+  const { preferences: { locale, region } } = Route.useRouteContext()
+  return <section>
+    <h1>404</h1>
+    <p>{locale === 'zh' ? '找不到此页面。' : 'This page was not found.'}</p>
+    <Link to={localizedPath('/', locale, region)}>{locale === 'zh' ? '返回首页' : 'Return home'}</Link>
+  </section>
+}
+
+function Document({ product, theme, themePreference, colorTheme, startMaterial, locale, region, publicShell, children }: {
+  product: 'start' | 'main'; theme: Theme; themePreference: ThemePreference; colorTheme?: StartColorTheme; startMaterial?: StartMaterial; locale: Locale; region: Region; publicShell?: boolean; children: ReactNode
 }) {
   const styles = product === 'start' ? startDocument : mainDocument
   return (
-    <html lang={locale} data-product={product} data-theme={theme} data-theme-preference={themePreference} data-start-color-theme={colorTheme} data-start-material={startMaterial} data-region={region} data-content-mode="SFW" className={styles.document}>
-      <head><HeadContent /></head>
+    <html lang={locale} data-product={product} data-theme={theme} data-theme-preference={themePreference} data-start-color-theme={colorTheme} data-start-material={startMaterial} data-region={region} data-content-mode="SFW" className={styles.document} suppressHydrationWarning={publicShell}>
+      <head>{publicShell && <script dangerouslySetInnerHTML={{ __html: mainAppearanceScript }} />}<HeadContent /></head>
       <body className={styles.body}>
         {product === 'start' && <div aria-hidden="true" data-page-dots className={startDocument.dots} />}
         {children}<Scripts />

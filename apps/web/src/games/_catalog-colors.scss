@@ -1,0 +1,6 @@
+@mixin catalog-colors {
+  --game-muted: color-mix(in srgb, var(--text) 74%, var(--page-background));
+  --game-border: color-mix(in srgb, var(--text) 20%, transparent);
+  --game-panel: color-mix(in srgb, var(--surface) 83%, var(--page-background));
+  --game-accent: color-mix(in srgb, var(--text) 30%, #8864de);
+}

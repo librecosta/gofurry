@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { Link, useLocation } from '@tanstack/react-router'
 import { BrowsersIcon } from '@phosphor-icons/react/dist/ssr/Browsers'
 import { CaretDownIcon } from '@phosphor-icons/react/dist/ssr/CaretDown'
 import { GearIcon } from '@phosphor-icons/react/dist/ssr/Gear'
 import { AnimatePresence } from 'motion/react'
 import type { ThemePreference } from '../appearance'
 import { localizedPath, type Locale, type Region } from '../locale-path'
+import type { MainContentPreference } from '../preferences'
+export type { MainContentPreference } from '../preferences'
 import { HomeMegaMenu } from './home-mega-menu'
 import { HeaderSearch } from './search/header-search'
 import { IconButton } from './ui/actions'
@@ -14,20 +17,19 @@ import { PageContainer } from './ui/page-container'
 import styles from './global-header.module.scss'
 
 export type MainChannel = 'home' | 'sites' | 'games'
-export type MainContentPreference = 'SFW' | 'NSFW'
 type HeaderPanel = 'search' | 'preferences' | 'ecosystem'
 
 const messages = {
   en: {
     home: 'Home', sites: 'Sites', games: 'Games', start: 'Start', navigation: 'Main navigation',
     ecosystem: 'GoFurry ecosystem', preferences: 'Preferences', appearance: 'Appearance', language: 'Language',
-    content: 'Content preference', contentHint: 'NSFW includes adult and general content.',
+    content: 'Content preference', contentHint: 'Public results currently show SFW content.',
     light: 'Light', dark: 'Dark', system: 'System',
   },
   zh: {
     home: '首页', sites: '网站', games: '游戏', start: '起始页', navigation: '主导航',
     ecosystem: 'GoFurry 生态导航', preferences: '偏好设置', appearance: '外观', language: '语言',
-    content: '内容偏好', contentHint: 'NSFW 同时包含成人内容和普通内容。',
+    content: '内容偏好', contentHint: '当前公开结果仅展示 SFW 内容。',
     light: '浅色', dark: '深色', system: '跟随系统',
   },
 } as const
@@ -48,10 +50,12 @@ type HeaderPreferences = {
   onContentPreferenceChange: (preference: MainContentPreference) => void
 }
 
-export function GlobalHeader({ channel, region, ...preferences }: HeaderPreferences & { channel: MainChannel; region: Region }) {
+export function GlobalHeader({ channel, region, ...preferences }: HeaderPreferences & { channel?: MainChannel; region: Region }) {
   const { locale } = preferences
   const copy = messages[locale]
   const lang = locale === 'zh' ? 'zh-Hans' : 'en'
+  const homePath = localizedPath('/', locale, region)
+  const location = useLocation({ select: value => value.href })
   const [panel, setPanel] = useState<HeaderPanel | null>(null)
   const ecosystemOpen = panel === 'ecosystem'
   const measurePanelSpace = ecosystemOpen || panel === 'search'
@@ -87,7 +91,7 @@ export function GlobalHeader({ channel, region, ...preferences }: HeaderPreferen
     }, 140)
   }
 
-  useEffect(() => { setPanel(null); clearHover() }, [channel])
+  useEffect(() => { setPanel(null); clearHover() }, [channel, location])
   useEffect(() => clearHover, [])
 
   useEffect(() => {
@@ -135,9 +139,9 @@ export function GlobalHeader({ channel, region, ...preferences }: HeaderPreferen
 
   return <header ref={masthead} className={styles.header} lang={lang}>
     <PageContainer className={styles.row}>
-      <a className={styles.brand} href="/">
+      <Link className={styles.brand} to={homePath} activeOptions={{ exact: true }}>
         <img src="/brand/gofurry-horizontal.svg" alt="GoFurry" width={128} height={32} />
-      </a>
+      </Link>
       <nav className={styles.navigation} aria-label={copy.navigation}>
         <div className={styles.navItem} ref={home} data-current={channel === 'home' || undefined}
           onPointerEnter={event => {
@@ -154,8 +158,8 @@ export function GlobalHeader({ channel, region, ...preferences }: HeaderPreferen
             event.preventDefault()
             openEcosystem(true)
           }}>
-          <a href="/" ref={homeLink} aria-current={channel === 'home' ? 'page' : undefined}
-            aria-keyshortcuts="ArrowDown" onClick={() => setPanel(null)}>{copy.home}</a>
+          <Link to={homePath} ref={homeLink} aria-current={channel === 'home' ? 'page' : undefined}
+            activeOptions={{ exact: true }} aria-keyshortcuts="ArrowDown" onClick={() => setPanel(null)}>{copy.home}</Link>
           <button type="button" ref={toggle} className={styles.ecosystemToggle} aria-label={copy.ecosystem}
             aria-expanded={ecosystemOpen} aria-controls={ecosystemOpen ? menuId : undefined}
             onClick={event => {
@@ -163,9 +167,9 @@ export function GlobalHeader({ channel, region, ...preferences }: HeaderPreferen
               else openEcosystem(event.detail === 0)
             }}><CaretDownIcon size={13} aria-hidden="true" /></button>
         </div>
-        {(['sites', 'games'] as const).map(item => <a key={item} className={styles.navItem}
-          data-current={channel === item || undefined} href={localizedPath('/' + item, locale, region)}
-          aria-current={channel === item ? 'page' : undefined} onClick={() => setPanel(null)}>{copy[item]}</a>)}
+        {(['sites', 'games'] as const).map(item => <Link key={item} className={styles.navItem}
+          data-current={channel === item || undefined} to={localizedPath('/' + item, locale, region)}
+          aria-current={channel === item ? 'page' : undefined} onClick={() => setPanel(null)}>{copy[item]}</Link>)}
       </nav>
       <div className={styles.actions}>
         <HeaderSearch locale={locale} region={region} open={panel === 'search'} onOpenChange={changeSearch} />

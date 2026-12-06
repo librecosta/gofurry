@@ -1,3 +1,4 @@
+import { Link, useNavigate, useRouter } from '@tanstack/react-router'
 import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/ssr/MagnifyingGlass'
 import { ArrowRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowRight'
 import { ChatsCircleIcon } from '@phosphor-icons/react/dist/ssr/ChatsCircle'
@@ -8,14 +9,12 @@ import { StorefrontIcon } from '@phosphor-icons/react/dist/ssr/Storefront'
 import { NewspaperIcon } from '@phosphor-icons/react/dist/ssr/Newspaper'
 import { GameControllerIcon } from '@phosphor-icons/react/dist/ssr/GameController'
 import { CalendarDotsIcon } from '@phosphor-icons/react/dist/ssr/CalendarDots'
-import { localizedPath } from '../locale-path'
 import type { Locale, Region } from '../locale-path'
 import { categoryCodes } from './contracts'
-import { criteriaQuery, directoryHref, emptyCriteria, normalizeKeyword, type Criteria, type Home } from './data'
+import { directoryHref, emptyCriteria, normalizeKeyword, type Criteria, type Home } from './data'
 import { FeaturedCard, SiteCard, TrendingRow, type CardContext } from './cards'
 import { categories, copy } from './messages'
 import type { Page } from './load'
-import { SitesFrame } from './frame'
 import styles from './sites.module.scss'
 
 const icons = { community: ChatsCircleIcon, gallery: ImageIcon, literature: BookOpenIcon, resources: ToolboxIcon,
@@ -23,11 +22,12 @@ const icons = { community: ChatsCircleIcon, gallery: ImageIcon, literature: Book
 
 export function SitesFailure({ page }: { page: Page }) {
   const m = copy[page.locale]
+  const router = useRouter()
   return <section className={styles.message}>
     <h1>{page.state === 'invalid' ? m.invalid : m.unavailable}</h1>
-    <a className={styles.action} href={page.state === 'invalid' ? page.path : page.path + (page.criteria ? criteriaQuery(page.criteria) : '')}>
-      {page.state === 'invalid' ? m.reset : m.retry}
-    </a>
+    {page.state === 'invalid'
+      ? <Link className={styles.action} to={page.path}>{m.reset}</Link>
+      : <button className={styles.action} onClick={() => void router.invalidate()}>{m.retry}</button>}
   </section>
 }
 
@@ -38,12 +38,12 @@ export function HomePage({ page, home }: { page: Page; home: Home }) {
   const dir = directoryHref(locale, region)
   const to = (criteria: Partial<Criteria>) => directoryHref(locale, region, { ...emptyCriteria, ...criteria })
   const secondary = [home.featured.secondary_1, home.featured.secondary_2].filter(item => item !== null)
-  return <SitesFrame page={page}>
+  return <div className={styles.content}>
     <section className={styles.intro}>
       <div><h1>{m.homeTitle}</h1><p>{m.intro}</p></div>
       <div className={styles.introActions}>
         <HomeSearch locale={locale} region={region} />
-        <a href={dir} className={styles.textAction}>{m.browse}<ArrowRightIcon size={17} aria-hidden="true" /></a>
+        <Link to={dir} className={styles.textAction}>{m.browse}<ArrowRightIcon size={17} aria-hidden="true" /></Link>
       </div>
     </section>
     {(home.featured.primary || secondary.length > 0) && <section aria-labelledby="sites-featured">
@@ -65,7 +65,7 @@ export function HomePage({ page, home }: { page: Page; home: Home }) {
         {home.heat.status !== 'ready' ? <p className={styles.emptySlice}>{m.heatWaiting}</p> : home.trending.length
           ? <ol className={styles.rankList}>{home.trending.map(site => <TrendingRow key={site.public_id} site={site} ctx={ctx} />)}</ol>
           : <p className={styles.emptySlice}>{m.noTrend}</p>}
-        <a className={styles.textAction} href={to({ sort: 'heat_7d' })}>{m.ranking}<ArrowRightIcon size={15} aria-hidden="true" /></a>
+        <Link className={styles.textAction} to={dir} href={to({ sort: 'heat_7d' })}>{m.ranking}<ArrowRightIcon size={15} aria-hidden="true" /></Link>
       </section>
     </div>
     <section aria-labelledby="sites-topics">
@@ -73,25 +73,26 @@ export function HomePage({ page, home }: { page: Page; home: Home }) {
       <ul className={styles.topicGrid}>{categoryCodes.map(code => {
         const item = categories[code], Icon = icons[code]
         const count = home.categories.find(term => term.code === code)?.count ?? 0
-        return <li key={code}><a href={to({ category: [code] })}>
+        return <li key={code}><Link to={dir} href={to({ category: [code] })}>
           <Icon size={23} aria-hidden="true" /><span><strong>{item[locale]}</strong><span>{item[locale === 'zh' ? 'zhCaption' : 'enCaption']}</span></span>
           <small aria-label={m.results(count)}>{count}</small>
-        </a></li>
+        </Link></li>
       })}</ul>
     </section>
     {home.random && <section aria-labelledby="sites-random" className={styles.random}>
-      <div><h2 id="sites-random">{m.random}</h2><a className={styles.textAction} href={dir}>{m.browse}<ArrowRightIcon size={17} aria-hidden="true" /></a></div>
+      <div><h2 id="sites-random">{m.random}</h2><Link className={styles.textAction} to={dir}>{m.browse}<ArrowRightIcon size={17} aria-hidden="true" /></Link></div>
       <SiteCard site={home.random} ctx={ctx} />
     </section>}
-  </SitesFrame>
+  </div>
 }
 
 function HomeSearch({ locale, region }: { locale: Locale; region: Region }) {
   const m = copy[locale]
+  const navigate = useNavigate()
   return <form className={styles.search} action={directoryHref(locale, region)} role="search" onSubmit={event => {
     event.preventDefault()
     const q = normalizeKeyword(String(new FormData(event.currentTarget).get('q') ?? ''))
-    window.location.assign(directoryHref(locale, region, { ...emptyCriteria, q }))
+    void navigate({ href: directoryHref(locale, region, { ...emptyCriteria, q }) })
   }}>
     <MagnifyingGlassIcon size={21} aria-hidden="true" />
     <input name="q" type="search" aria-label={m.search} placeholder={m.placeholder} autoComplete="off" />

@@ -45,6 +45,16 @@ Place a [PageContainer](../apps/web/src/main/ui/page-container.tsx) inside each 
 
 Open [Layouts](http://127.0.0.1:17320/lab/ui/main?section=layouts) from the Gallery to inspect the four patterns at the actual browser width. Discovery combines asymmetric features and a responsive grid. Directory uses a 240px filter rail from 1024px and hides it below that width. Profile uses a 300px context rail from 1024px and places it below the primary column at narrower widths. Reading centers Prose inside PageContainer. The four patterns share Global Header and Global Footer. The Current channel and Current section controls preview channel navigation independently of the pattern. The toolbar reports the viewport, measured content width and actual side gutter, which grows once the content reaches its maximum.
 
+### Main Site Shell
+
+All main-site pages share one public shell. Individual pages own their content layout and domain-specific presentation. Retire superseded page frames and presentation styles instead of maintaining parallel layouts or compatibility wrappers.
+
+[MainSiteShell](../apps/web/src/main/main-site-shell.tsx) owns the header, route-based channel navigation, content PageContainer, footer, navigation progress and document gauge. The document scrolls naturally. The flexible content region pushes the footer to the viewport bottom on short pages. Start, the DEV Gallery and diagnostics have separate layouts.
+
+The locale comes from the URL. Use the current route's published alternate when changing languages and keep valid query and fragment state. Reset the Games keyset cursor when changing languages. Both home paths follow the same default-language prefix rules as the catalog.
+
+Public SSR is independent of reader preference. A static pre-paint script reads the main appearance cookie and applies the palette before hydration. INTL persists the content preference independently. The header identifies the current public data as SFW, and CN uses SFW with no preference control. The main document shares one media policy across client navigation. Published Steam assets continue to use their source allowlist and validation. Links between Start and the main site open the destination's document so both products apply their own appearance and response policy.
+
 ### Global Header
 
 The global masthead uses a stable charcoal surface independent of the reading theme. Content, channel navigation and floating panels follow the active page appearance.
@@ -61,7 +71,7 @@ The [masthead stylesheet](../apps/web/src/main/global-header.module.scss) owns i
 
 [Global search](../apps/web/src/main/search/header-search.tsx) uses a 300 × 40px SearchField that can shrink on desktop. Mobile opens the field below the channel row. Results use the page's Floating surface and a roughly 400px panel. Each group pairs its heading with a compact directory link on the same row. Show up to four entries per group, with 32px site logos and 64px game covers. Separate the groups with dividers and link to the localized `/search?q=…` page in the footer. Debounce committed input by 250ms, abort outdated requests, and keep arrow-key selection in the field in visual order. Enter follows the selected option or opens the results page. Escape dismisses suggestions. The same-origin `/search/suggestions` endpoint uses the deployed region, the requested URL locale, and the existing public SFW directory readers. Sites uses `page_size` and Games uses `limit`. The endpoint sends each group as a separate JSON line as soon as its query finishes. The results page reads up to 12 entries per channel before sending readers to the directories.
 
-The 280px Preferences popover uses SegmentedControl for Appearance, Language and, in INTL, Content preference. SFW is the default. NSFW includes adult and general content when the data contract supports it. CN uses SFW. Gallery controls are preview state and the current public readers use the SFW contract. Integrate saved preferences and content visibility with the public shell and its cache strategy.
+The 280px Preferences popover uses SegmentedControl for Appearance, Language and, in INTL, Content preference. SFW is the default. Gallery controls use independent preview state.
 
 The [Home mega menu](../apps/web/src/main/home-mega-menu.tsx) overlays the page without moving it. Use the page's Soft Surface (`#F5F5F6` light, `#222428` dark) and 20px vertical padding. A functional divider sits between the 200px category rail and the full-width responsive destination grid. Keep a 24px gap between the columns and 40px category rows with an icon, label and selected fill. Desktop hover opens after about 150ms. Arrow Down on Home opens the menu for keyboard users. Home remains a native homepage link. The panel clips vertically and fades over 200ms. On mobile, use the Home arrow to open the menu and place category tabs above the single-column destination list. Search, Preferences and the mega menu are mutually exclusive. Sites and Games remain direct header navigation.
 
@@ -87,7 +97,7 @@ In CN, place the ICP number and public security icon and number at opposite ends
 
 ### Navigation Progress
 
-Mount [NavigationProgressBar](../apps/web/src/main/ui/navigation-progress-bar.tsx) once in the persistent main-site layout inside TanStack Router when the public shell is integrated. Place it above the outlet and child route error boundaries so it can finish after a route error. It is fixed at the viewport top, uses a 3px `--brand-navigation` fill (`#E5583D`), and waits 150ms before appearing. Motion advances the fill during a pending location change, then completes and fades once the navigation settles. Reduced motion uses a steady fill and immediate dismissal.
+The [NavigationProgressBar](../apps/web/src/main/ui/navigation-progress-bar.tsx) sits above the route outlet and its error boundaries. It is fixed at the viewport top, uses a 3px `--brand-navigation` fill (`#E5583D`), and waits 150ms before appearing. Motion advances the fill during a pending location change, then completes and fades once the navigation settles. Reduced motion uses a steady fill and immediate dismissal.
 
 Use this for router-driven navigation. Background queries, route preloads, theme changes and full-document link visits do not drive the bar. Full-document links continue to use normal browser loading behavior. [Feedback](http://127.0.0.1:17320/lab/ui/main?section=feedback) demonstrates the component with a delayed DEV Gallery loader.
 

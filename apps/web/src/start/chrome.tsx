@@ -1,7 +1,7 @@
 import { cx } from '../styles/classes'
 import { icpFilingLookup } from '../deployment-filings'
 import { Link } from '@tanstack/react-router'
-import { useId, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useStartMotion } from './ui/motion'
 import { HouseIcon } from '@phosphor-icons/react/dist/ssr/House'
@@ -35,7 +35,6 @@ export function StartHeader() {
   const [panel, setPanel] = useState<HeaderPanel | null>(null)
   const changePanel = (target: HeaderPanel, open: boolean) => setPanel(current => open ? target : current === target ? null : current)
   const brandPopup = useRef<HTMLDivElement>(null)
-  const unavailableId = useId()
   const transition = useStartMotion()
   // Keep text on its final pixel grid throughout the fade, including scaled displays.
   const animation = { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 }, transition }
@@ -49,12 +48,10 @@ export function StartHeader() {
           <Popover.Popup ref={brandPopup} data-start-brand initialFocus={type => type === 'keyboard' ? true : brandPopup.current}
             className={cx(overlay.menu, styles.brandPopup)} render={<motion.div {...animation} />}>
             <Popover.Title className={styles.srOnly}>{m.navigation}</Popover.Title>
-            <p id={unavailableId} className={styles.srOnly}>{m.unavailable}</p>
             <nav aria-label={m.navigation}>
-              {home === '/' ? <Popover.Close nativeButton={false} render={<Link to="/" />} className={styles.navItem}><HouseIcon size={17} aria-hidden="true" />{m.home}</Popover.Close>
-                : <button type="button" aria-disabled="true" aria-describedby={unavailableId} data-target={home} className={cx(styles.navItem, styles.pending)}><HouseIcon size={17} aria-hidden="true" />{m.home}</button>}
-              <Popover.Close nativeButton={false} role="link" render={<Link to={localizedPath('/sites', locale, region)} />} className={styles.navItem}><CompassIcon size={17} aria-hidden="true" />{m.sites}</Popover.Close>
-              <Popover.Close nativeButton={false} role="link" render={<Link to={localizedPath('/games', locale, region)} />} className={styles.navItem}><GameControllerIcon size={17} aria-hidden="true" />{m.games}</Popover.Close>
+              <Popover.Close nativeButton={false} role="link" render={<Link to={home} reloadDocument />} className={styles.navItem}><HouseIcon size={17} aria-hidden="true" />{m.home}</Popover.Close>
+              <Popover.Close nativeButton={false} role="link" render={<Link to={localizedPath('/sites', locale, region)} reloadDocument />} className={styles.navItem}><CompassIcon size={17} aria-hidden="true" />{m.sites}</Popover.Close>
+              <Popover.Close nativeButton={false} role="link" render={<Link to={localizedPath('/games', locale, region)} reloadDocument />} className={styles.navItem}><GameControllerIcon size={17} aria-hidden="true" />{m.games}</Popover.Close>
             </nav>
           </Popover.Popup>
         </Popover.Positioner>

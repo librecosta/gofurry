@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { Link, useNavigate } from '@tanstack/react-router'
 import { ArrowElbowDownLeftIcon } from '@phosphor-icons/react/dist/ssr/ArrowElbowDownLeft'
 import { ArrowRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowRight'
 import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/ssr/MagnifyingGlass'
@@ -15,6 +16,7 @@ export function HeaderSearch({ locale, region, open, onOpenChange }: {
   locale: Locale; region: Region; open: boolean; onOpenChange: (open: boolean) => void
 }) {
   const [query, setQuery] = useState('')
+  const navigate = useNavigate()
   const [activeHref, setActiveHref] = useState<string>()
   const [response, setResponse] = useState<{ key: string; results: Partial<CatalogSearch> }>()
   const root = useRef<HTMLDivElement>(null)
@@ -98,6 +100,7 @@ export function HeaderSearch({ locale, region, open, onOpenChange }: {
       'aria-selected': expanded && options[active] === href,
       // Keep virtual focus on the search field until the native link is followed.
       onMouseDown: (event: React.MouseEvent) => event.preventDefault(),
+      onClick: close,
     }
   }
 
@@ -111,7 +114,10 @@ export function HeaderSearch({ locale, region, open, onOpenChange }: {
     <form id={id + '-form'} className={styles.headerForm} data-open={open || undefined} role="search"
       action={searchHref('', locale, region)} onSubmit={event => {
         event.preventDefault()
-        if (q) window.location.assign(options[active] ?? all)
+        if (q) {
+          close()
+          void navigate({ href: options[active] ?? all })
+        }
       }}>
       <SearchField className={styles.mastheadField} hideLabel label={copy.search} placeholder={copy.placeholder}
         clearLabel={copy.clear} inputRef={input} value={query} name="q" maxLength={100} autoComplete="off"
@@ -139,14 +145,14 @@ export function HeaderSearch({ locale, region, open, onOpenChange }: {
           className={styles.suggestionGroup}>
           <div className={styles.groupHeader}>
             <span className={styles.groupLabel}>{copy[channel]}</span>
-            <a className={styles.groupLink} href={directory} {...optionProps(directory)}>
+            <Link className={styles.groupLink} to={directory.split('?')[0]} href={directory} {...optionProps(directory)}>
               {channel === 'sites' ? copy.allSites : copy.allGames}<ArrowRightIcon size={12} aria-hidden="true" />
-            </a>
+            </Link>
           </div>
           {status && <p className={styles.groupStatus} role="status">{status}</p>}
           {items.map(item => <SearchResultLink key={item.href} item={item} channel={channel} {...optionProps(item.href)} />)}
         </div>)}
-        <a className={styles.allLink} href={all} {...optionProps(all)}>{copy.all}<ArrowElbowDownLeftIcon size={16} aria-hidden="true" /></a>
+        <Link className={styles.allLink} to={searchHref('', locale, region)} href={all} {...optionProps(all)}>{copy.all}<ArrowElbowDownLeftIcon size={16} aria-hidden="true" /></Link>
       </div>}
     </form>
   </div>

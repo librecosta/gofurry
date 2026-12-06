@@ -1,6 +1,6 @@
 export const text = {
   en: {
-    home: 'Games', directory: 'Game directory', collections: 'Collections', start: 'Start', language: '中文',
+    home: 'Games', directory: 'Game directory', collections: 'Collections',
     intro: 'Discover games about anthropomorphic characters, the worlds they live in, and the people who make them.',
     directoryIntro: 'Browse the full GoFurry game catalog by genre, platform, and release status.',
     collectionsIntro: 'Curated groups of games with a shared theme or a story worth following.',
@@ -22,7 +22,7 @@ export const text = {
     racing: 'Racing', rpg: 'Role-playing', simulation: 'Simulation', sports: 'Sports', strategy: 'Strategy',
   },
   zh: {
-    home: '游戏', directory: '游戏目录', collections: '游戏合集', start: '起始页', language: 'English',
+    home: '游戏', directory: '游戏目录', collections: '游戏合集',
     intro: '发现以兽人和拟人角色为主角的游戏，了解他们的世界与创作者。',
     directoryIntro: '按类型、平台和发行状态浏览 GoFurry 的完整游戏目录。',
     collectionsIntro: '围绕同一主题或值得追踪的故事策划游戏合集。',

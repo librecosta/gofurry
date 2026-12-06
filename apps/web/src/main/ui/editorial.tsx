@@ -1,8 +1,8 @@
-import { Link } from './actions'
+import { InternalLink, Link } from './actions'
 import { MediaFrame, type MediaFrameProps } from './media-frame'
 import styles from './editorial.module.scss'
 
-type EditorialAction = { href: string; label: string }
+type EditorialAction = { href: string; label: string; internal?: boolean }
 
 export function SectionHeader({
   title, description, action, divider, variant = 'editorial', as: Heading = 'h2', id,
@@ -20,7 +20,7 @@ export function SectionHeader({
       <Heading id={id} className={styles.heading}>{title}</Heading>
       {description && <p>{description}</p>}
     </div>
-    {action && <Link className={styles.action} variant="section" href={action.href}>{action.label}</Link>}
+    {action && <SectionAction {...action} />}
   </header>
 }
 
@@ -48,7 +48,7 @@ function EntryCopy({ title, href, summary, metadata, as: Heading = 'h3', action 
     <Heading className={styles.title}>{href ? <Link className={styles.titleLink} href={href}>{title}</Link> : title}</Heading>
     {metadata && <Metadata items={metadata} />}
     {summary && <p className={styles.summary}>{summary}</p>}
-    {action && <Link className={styles.action} variant="section" href={action.href}>{action.label}</Link>}
+    {action && <SectionAction {...action} />}
   </div>
 }
 
@@ -99,4 +99,10 @@ export function NewsItem({ source, published, thumbnail, as, ...copy }: Omit<New
     {thumbnail && <MediaFrame {...thumbnail} />}
     <EntryCopy {...copy} as={as} metadata={[{ text: source }, published]} />
   </article>
+}
+
+function SectionAction({ href, label, internal }: EditorialAction) {
+  return internal
+    ? <InternalLink className={styles.action} variant="section" to={href.split('?')[0]} href={href}>{label}</InternalLink>
+    : <Link className={styles.action} variant="section" href={href}>{label}</Link>
 }

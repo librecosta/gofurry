@@ -127,26 +127,27 @@ for (const [width, colorScheme] of [[390, 'dark'], [1280, 'light']] as const) {
   })
 }
 
-test('catalog entry and exit apply the media policy only to the profile document', async ({ page }) => {
+test('catalog entry and exit keep one document, its media policy and scroll history', async ({ page, request }) => {
   await images(page)
   const directory = await page.goto('/en/games/directory')
   expect(directory?.status()).toBe(200)
-  expect(directory?.headers()['content-security-policy']).toBeUndefined()
+  const csp = directory?.headers()['content-security-policy']
+  expect(csp).toContain("media-src 'self' blob:")
+  expect((await request.get(path(1))).headers()['content-security-policy']).toBe(csp)
   const link = page.getByRole('link', { name: 'Published game' })
   await link.scrollIntoViewIfNeeded()
   const scrollY = await page.evaluate(() => window.scrollY)
   expect(scrollY).toBeGreaterThan(500)
-  const entered = page.waitForResponse(response => response.request().isNavigationRequest() &&
-    new URL(response.url()).pathname === path(1))
+  await page.evaluate(() => { document.body.dataset.mediaTestDocument = 'original' })
   await link.click()
-  expect((await entered).headers()['content-security-policy']).toContain("media-src 'self' blob:")
+  await expect(page.getByRole('heading', { name: 'Published game', level: 1 })).toBeVisible()
+  await expect(page.locator('body')).toHaveAttribute('data-media-test-document', 'original')
   await page.goBack()
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThanOrEqual(scrollY - 16)
   await link.click()
-  const exited = page.waitForResponse(response => response.request().isNavigationRequest() &&
-    new URL(response.url()).pathname === '/en/games/directory')
   await page.getByRole('main').getByRole('link', { name: 'Game directory' }).click()
-  expect((await exited).headers()['content-security-policy']).toBeUndefined()
+  await expect(page).toHaveURL(/\/en\/games\/directory$/)
+  await expect(page.locator('body')).toHaveAttribute('data-media-test-document', 'original')
 })
 
 test('empty or missing structured media uses legacy and single-group profiles have a gallery', async ({ page }) => {

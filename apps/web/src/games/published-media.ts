@@ -4,14 +4,14 @@ const steamDomains = ['steamstatic.com', 'steamcontent.com']
 const steamHosts = ['steamcdn-a.akamaihd.net', 'steamuserimages-a.akamaihd.net']
 const imageMirrors = ['shared.st.dl.eccdnx.com', 'shared.cdn.steamchina.queniuam.com']
 const steamOrigins = [...steamDomains.map(domain => 'https://*.' + domain), ...steamHosts.map(host => 'https://' + host)]
-const imageOrigins = [...steamOrigins, ...imageMirrors.map(host => 'https://' + host)]
 const unsafe = /[\\<>\p{Cc}\p{Cf}]/u
 const encoder = new TextEncoder()
 const imageExtension = /\.(?:jpe?g|png|webp|avif|gif)$/i
 const streamExtension = /\.(?:m3u8|m4s|mp4|ts|aac|m4a|cmfv|cmfa)$/i
 
-export const profileMediaPolicy = [
-  ["img-src", "'self'", 'data:', ...imageOrigins],
+// A document can navigate between catalog images and Steam video without a reload.
+export const mainDocumentMediaPolicy = [
+  ['img-src', "'self'", 'data:', 'https:'],
   ['media-src', "'self'", 'blob:', ...steamOrigins],
   ['connect-src', "'self'", ...steamOrigins],
 ].map(directive => directive.join(' ')).join('; ')

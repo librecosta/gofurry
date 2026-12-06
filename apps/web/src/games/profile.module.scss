@@ -1,4 +1,7 @@
+@use 'catalog-colors';
+
 .profile {
+  @include catalog-colors.catalog-colors;
   --profile-accent: color-mix(in srgb, var(--text) 47%, #8062d8);
   --profile-secondary: color-mix(in srgb, var(--text) 52%, #4f9f8d);
   --profile-mat: #181624;

@@ -1,4 +1,5 @@
 import type { ComponentPropsWithRef, ReactNode } from 'react'
+import { createLink } from '@tanstack/react-router'
 import { Button as BaseButton } from '@base-ui/react/button'
 import { ArrowRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowRight'
 import { ArrowUpRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowUpRight'
@@ -57,3 +58,5 @@ export function Link({ variant = 'body', className, children, ...props }:
     {variant === 'external' && <ArrowUpRightIcon className={styles.linkIcon} aria-hidden="true" />}
   </a>
 }
+
+export const InternalLink = createLink(Link)

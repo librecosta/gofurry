@@ -1,4 +1,4 @@
-import { notFound, redirect } from '@tanstack/react-router'
+import { Link, notFound, redirect } from '@tanstack/react-router'
 import { isPublicID } from '../catalog/detail-server'
 import { entityPath } from '../catalog/public-path'
 import { defaultLocale } from '../locale-path'
@@ -95,7 +95,7 @@ export function yearbookHead(data?: Page) {
 }
 
 export function MissingYearbook() {
-  return <main className={styles.sheet}><h1>404</h1><p lang="zh">{copy.zh.missing}</p><p lang="en">{copy.en.missing}</p></main>
+  return <article className={styles.sheet}><h1>404</h1><p lang="zh">{copy.zh.missing}</p><p lang="en">{copy.en.missing}</p></article>
 }
 
 function MonthGrid({ coverage, locale, year }: { coverage: Coverage; locale: Locale; year: number }) {
@@ -159,19 +159,17 @@ function Evidence({ fact, locale, timeline }: { fact: Fact; locale: Locale; time
 
 export function YearbookView({ data }: { data: Page }) {
   const m = copy[data.locale]
-  if (data.state === 'unavailable') return <main className={styles.sheet}><h1>{m.unavailable}</h1></main>
-  const { snapshot: y, locale, region, alternatives } = data
+  if (data.state === 'unavailable') return <article className={styles.sheet}><h1>{m.unavailable}</h1></article>
+  const { snapshot: y, locale, region } = data
   const d = y.document
   const localized = d.names.find(n => n.locale === locale)
   const display = localized ?? d.names[0]
   const current = y.current_names.find(n => n.locale === locale)
-  return <main className={styles.sheet}>
+  return <article className={styles.sheet}>
     <header className={styles.header}>
-      <nav className={styles.nav}>
-        {y.site_available && <a href={entityPath('sites', y.public_id, y.slug, locale, region)}>{m.back}</a>}
-        {alternatives.filter(a => a.locale !== locale).map(a =>
-          <a key={a.locale} lang={a.locale} hrefLang={a.locale} href={a.path}>{a.locale === 'zh' ? '中文' : 'English'}</a>)}
-      </nav>
+      {y.site_available && <nav className={styles.nav}>
+        <Link to={entityPath('sites', y.public_id, y.slug, locale, region)}>{m.back}</Link>
+      </nav>}
       <h1>{m.yearbook(y.year)}</h1>
       <p className={styles.name} lang={display.locale}>{display.name}</p>
       <p>{m.nameAtGeneration}</p>
@@ -192,6 +190,6 @@ export function YearbookView({ data }: { data: Page }) {
         : <p>{m.noEnd}</p>}
       {d.year_end_omitted > 0 && <p>{m.more(d.year_end_omitted)}</p>}
     </section>
-    <footer className={styles.section}><h2>{m.about}</h2><p>{m.aboutText}</p></footer>
-  </main>
+    <section className={styles.section}><h2>{m.about}</h2><p>{m.aboutText}</p></section>
+  </article>
 }

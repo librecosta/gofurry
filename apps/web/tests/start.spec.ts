@@ -689,7 +689,7 @@ test('start: settings segments slide, retain flat theme-aware surfaces and prese
   await expect(track.getByRole('radio', { name: 'Light', exact: true })).toBeFocused(); await expect(track.getByRole('radio', { name: 'Light', exact: true })).toHaveCSS('outline-style', 'solid')
 })
 
-test('start: logo navigation has stable first-frame placement and unavailable destinations never navigate', async ({ page }) => {
+test('start: logo navigation has stable placement and opens localized main-site documents', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 667 }); await english(page)
   await page.evaluate(() => {
     const samples: { x: number; y: number; w: number; h: number; opacity: number }[] = []
@@ -705,13 +705,7 @@ test('start: logo navigation has stable first-frame placement and unavailable de
   const games = popup.getByRole('link', { name: 'Games', exact: true })
   await expect(games).toHaveAttribute('href', region === 'CN' ? '/en/games' : '/games')
   await expect(games).not.toHaveAttribute('aria-disabled')
-  const buttons = popup.locator('[aria-disabled="true"]')
-  for (const button of await buttons.all()) {
-    const bounds = (await button.boundingBox())!
-    await page.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2)
-    await expect(page).toHaveURL(englishPath); await expect(button).toHaveAccessibleDescription('Not available yet')
-    await expect(button).not.toHaveAttribute('title')
-  }
+  await expect(popup.getByRole('link', { name: 'Home', exact: true })).toHaveAttribute('href', region === 'CN' ? '/en' : '/')
   const final = (await popup.boundingBox())!, samples = await page.evaluate(() => (window as unknown as { navigationFrames: { x: number; y: number; w: number; h: number; opacity: number }[] }).navigationFrames)
   const visible = samples.filter(s => s.opacity > 0.01)
   expect(visible.length).toBeGreaterThan(5)
@@ -719,7 +713,10 @@ test('start: logo navigation has stable first-frame placement and unavailable de
   await page.keyboard.press('Escape'); await expect(popup).toHaveCount(0); await expect(trigger).toBeFocused()
   await trigger.press('Enter'); await expect(popup).toHaveCSS('opacity', '1')
   await page.mouse.click(370, 600); await expect(popup).toHaveCount(0); await expect(trigger).toBeFocused()
-  await trigger.press('Enter'); await sites.focus(); await sites.press('Enter')
+  await trigger.press('Enter'); await sites.focus()
+  const documentResponse = page.waitForResponse(response => response.request().isNavigationRequest() && new URL(response.url()).pathname === sitesPath)
+  await sites.press('Enter')
+  expect((await documentResponse).headers()['content-security-policy']).toContain("media-src 'self' blob:")
   await expect(page).toHaveURL(sitesPath)
   await expect(popup).toHaveCount(0)
 })

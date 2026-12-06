@@ -42,7 +42,7 @@ test('regional SSR, published metadata and cookie-independent HTML', async ({ re
     await expect(page.getByRole('link', { name: '访问网站' })).toHaveAttribute('href', 'https://example.com/new/Community?tag=art&tag=games')
     await expect(page.locator('link[rel=alternate][hreflang=en]')).toHaveAttribute('href', 'https://cn.catalog.example/en' + sitePath)
     await expect(page.locator('link[rel=alternate][hreflang=zh]')).toHaveAttribute('href', 'https://cn.catalog.example' + sitePath)
-    await page.getByRole('link', { name: 'English', exact: true }).click()
+    await page.goto(cn + '/en' + sitePath)
     await expect(page.getByRole('heading', { level: 1, name: 'Example Community', exact: true })).toBeVisible()
   } finally {
     await context.close()

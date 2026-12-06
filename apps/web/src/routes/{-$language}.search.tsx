@@ -13,7 +13,7 @@ const readSearchPage = createServerFn({ method: 'GET' }).validator((input: { q: 
 
 export const Route = createFileRoute('/{-$language}/search')({
   loaderDeps: ({ search }) => search,
-  loader: async ({ params, location, context, abortController }) => {
+  loader: { staleReloadMode: 'blocking', handler: async ({ params, location, context, abortController }) => {
     const { region } = context.preferences
     const { language } = params
     if (language !== undefined && language !== 'en' && language !== 'zh') throw notFound()
@@ -23,7 +23,7 @@ export const Route = createFileRoute('/{-$language}/search')({
     if (location.pathname !== href.split('?')[0]) throw redirect({ href, statusCode: 301, headers: { 'Cache-Control': 'no-store' } })
     const results = q ? await readSearchPage({ data: { q, locale }, signal: abortController.signal }) : undefined
     return { q, locale, region, results }
-  },
+  } },
   headers: () => ({ 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex, follow' }),
   head: ({ loaderData }) => ({ meta: [
     { title: searchCopy[loaderData?.locale ?? 'en'].title + ' · GoFurry' }, { name: 'robots', content: 'noindex, follow' },

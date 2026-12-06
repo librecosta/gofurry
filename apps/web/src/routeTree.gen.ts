@@ -9,7 +9,6 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as IndexRouteImport } from './routes/index'
 import { Route as StartRouteImport } from './routes/_start'
 import { Route as LivezRouteImport } from './routes/livez'
 import { Route as ReadyzRouteImport } from './routes/readyz'
@@ -17,6 +16,7 @@ import { Route as StatusRouteImport } from './routes/status'
 import { Route as StartStartRouteImport } from './routes/_start.start'
 import { Route as LabUiRouteImport } from './routes/lab.ui'
 import { Route as SearchSuggestionsRouteImport } from './routes/search.suggestions'
+import { Route as Char123LanguageChar125IndexRouteImport } from './routes/{-$language}.index'
 import { Route as Char123LanguageChar125SearchRouteImport } from './routes/{-$language}.search'
 import { Route as StartLanguageStartRouteImport } from './routes/_start.$language.start'
 import { Route as LabUiIndexRouteImport } from './routes/lab.ui.index'
@@ -39,11 +39,6 @@ import { Route as ApiV1StartSearchSuggestionsRouteImport } from './routes/api.v1
 import { Route as Char123LanguageChar125GamesCollectionsPublicIdChar123SlugChar125RouteImport } from './routes/{-$language}.games.collections.$publicId.{-$slug}'
 import { Route as Char123LanguageChar125SitesPublicIdSlugYearbookYearRouteImport } from './routes/{-$language}.sites.$publicId.$slug.yearbook.$year'
 
-const IndexRoute = IndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const StartRoute = StartRouteImport.update({
   id: '/_start',
   getParentRoute: () => rootRouteImport,
@@ -78,6 +73,12 @@ const SearchSuggestionsRoute = SearchSuggestionsRouteImport.update({
   path: '/search/suggestions',
   getParentRoute: () => rootRouteImport,
 } as any)
+const Char123LanguageChar125IndexRoute =
+  Char123LanguageChar125IndexRouteImport.update({
+    id: '/{-$language}/',
+    path: '/{-$language}/',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const Char123LanguageChar125SearchRoute =
   Char123LanguageChar125SearchRouteImport.update({
     id: '/{-$language}/search',
@@ -198,7 +199,7 @@ const Char123LanguageChar125SitesPublicIdSlugYearbookYearRoute =
   } as any)
 
 export interface FileRoutesByFullPath {
-  '/': typeof IndexRoute
+  '/': typeof StartRouteWithChildren
   '/livez': typeof LivezRoute
   '/readyz': typeof ReadyzRoute
   '/status': typeof StatusRoute
@@ -206,6 +207,7 @@ export interface FileRoutesByFullPath {
   '/lab/ui': typeof LabUiRouteWithChildren
   '/search/suggestions': typeof SearchSuggestionsRoute
   '/{-$language}/search': typeof Char123LanguageChar125SearchRoute
+  '/{-$language}/': typeof Char123LanguageChar125IndexRoute
   '/$language/start': typeof StartLanguageStartRoute
   '/lab/ui/main': typeof LabUiMainRoute
   '/lab/ui/start': typeof LabUiStartRoute
@@ -228,13 +230,14 @@ export interface FileRoutesByFullPath {
   '/{-$language}/sites/$publicId/$slug/yearbook/$year': typeof Char123LanguageChar125SitesPublicIdSlugYearbookYearRoute
 }
 export interface FileRoutesByTo {
-  '/': typeof IndexRoute
+  '/': typeof StartRouteWithChildren
   '/livez': typeof LivezRoute
   '/readyz': typeof ReadyzRoute
   '/status': typeof StatusRoute
   '/start': typeof StartStartRoute
   '/search/suggestions': typeof SearchSuggestionsRoute
   '/{-$language}/search': typeof Char123LanguageChar125SearchRoute
+  '/{-$language}': typeof Char123LanguageChar125IndexRoute
   '/$language/start': typeof StartLanguageStartRoute
   '/lab/ui/main': typeof LabUiMainRoute
   '/lab/ui/start': typeof LabUiStartRoute
@@ -258,7 +261,6 @@ export interface FileRoutesByTo {
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
-  '/': typeof IndexRoute
   '/_start': typeof StartRouteWithChildren
   '/livez': typeof LivezRoute
   '/readyz': typeof ReadyzRoute
@@ -267,6 +269,7 @@ export interface FileRoutesById {
   '/lab/ui': typeof LabUiRouteWithChildren
   '/search/suggestions': typeof SearchSuggestionsRoute
   '/{-$language}/search': typeof Char123LanguageChar125SearchRoute
+  '/{-$language}/': typeof Char123LanguageChar125IndexRoute
   '/_start/$language/start': typeof StartLanguageStartRoute
   '/lab/ui/main': typeof LabUiMainRoute
   '/lab/ui/start': typeof LabUiStartRoute
@@ -299,6 +302,7 @@ export interface FileRouteTypes {
     | '/lab/ui'
     | '/search/suggestions'
     | '/{-$language}/search'
+    | '/{-$language}/'
     | '/$language/start'
     | '/lab/ui/main'
     | '/lab/ui/start'
@@ -328,6 +332,7 @@ export interface FileRouteTypes {
     | '/start'
     | '/search/suggestions'
     | '/{-$language}/search'
+    | '/{-$language}'
     | '/$language/start'
     | '/lab/ui/main'
     | '/lab/ui/start'
@@ -350,7 +355,6 @@ export interface FileRouteTypes {
     | '/{-$language}/sites/$publicId/$slug/yearbook/$year'
   id:
     | '__root__'
-    | '/'
     | '/_start'
     | '/livez'
     | '/readyz'
@@ -359,6 +363,7 @@ export interface FileRouteTypes {
     | '/lab/ui'
     | '/search/suggestions'
     | '/{-$language}/search'
+    | '/{-$language}/'
     | '/_start/$language/start'
     | '/lab/ui/main'
     | '/lab/ui/start'
@@ -382,7 +387,6 @@ export interface FileRouteTypes {
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
-  IndexRoute: typeof IndexRoute
   StartRoute: typeof StartRouteWithChildren
   LivezRoute: typeof LivezRoute
   ReadyzRoute: typeof ReadyzRoute
@@ -390,6 +394,7 @@ export interface RootRouteChildren {
   LabUiRoute: typeof LabUiRouteWithChildren
   SearchSuggestionsRoute: typeof SearchSuggestionsRoute
   Char123LanguageChar125SearchRoute: typeof Char123LanguageChar125SearchRoute
+  Char123LanguageChar125IndexRoute: typeof Char123LanguageChar125IndexRoute
   Char123LanguageChar125GamesDirectoryRoute: typeof Char123LanguageChar125GamesDirectoryRoute
   Char123LanguageChar125SitesDirectoryRoute: typeof Char123LanguageChar125SitesDirectoryRoute
   Char123LanguageChar125GamesIndexRoute: typeof Char123LanguageChar125GamesIndexRoute
@@ -408,13 +413,6 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/': {
-      id: '/'
-      path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/_start': {
       id: '/_start'
       path: ''
@@ -462,6 +460,13 @@ declare module '@tanstack/react-router' {
       path: '/search/suggestions'
       fullPath: '/search/suggestions'
       preLoaderRoute: typeof SearchSuggestionsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/{-$language}/': {
+      id: '/{-$language}/'
+      path: '/{-$language}'
+      fullPath: '/{-$language}/'
+      preLoaderRoute: typeof Char123LanguageChar125IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/{-$language}/search': {
@@ -665,7 +670,6 @@ const ApiV1StartCitiesRouteWithChildren =
   ApiV1StartCitiesRoute._addFileChildren(ApiV1StartCitiesRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
-  IndexRoute: IndexRoute,
   StartRoute: StartRouteWithChildren,
   LivezRoute: LivezRoute,
   ReadyzRoute: ReadyzRoute,
@@ -673,6 +677,7 @@ const rootRouteChildren: RootRouteChildren = {
   LabUiRoute: LabUiRouteWithChildren,
   SearchSuggestionsRoute: SearchSuggestionsRoute,
   Char123LanguageChar125SearchRoute: Char123LanguageChar125SearchRoute,
+  Char123LanguageChar125IndexRoute: Char123LanguageChar125IndexRoute,
   Char123LanguageChar125GamesDirectoryRoute:
     Char123LanguageChar125GamesDirectoryRoute,
   Char123LanguageChar125SitesDirectoryRoute:

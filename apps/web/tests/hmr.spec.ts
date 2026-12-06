@@ -80,8 +80,8 @@ test('Main Gallery fields wait for Chinese composition before submitting or filt
 })
 
 test('SCSS Modules HMR and Fast Refresh preserve open state', async ({ page, request }) => {
-  const source = new URL('../src/routes/index.tsx', import.meta.url)
-  const stylesheet = new URL('../src/routes/index.module.scss', import.meta.url)
+  const source = new URL('../src/routes/{-$language}.index.tsx', import.meta.url)
+  const stylesheet = new URL('../src/main/main-site-shell.module.scss', import.meta.url)
   const original = await readFile(source, 'utf8')
   const originalCSS = await readFile(stylesheet, 'utf8')
   const errors: string[] = []
@@ -94,13 +94,13 @@ test('SCSS Modules HMR and Fast Refresh preserve open state', async ({ page, req
     await page.waitForLoadState('networkidle')
     expect(errors).toEqual([])
     await expect(page.locator('main')).toHaveCSS('padding-top', '32px')
-    await page.getByRole('button', { name: '验证交互' }).click()
+    await page.getByRole('button', { name: /偏好设置|Preferences/ }).click()
     await expect(page.getByRole('dialog')).toBeVisible()
     await page.evaluate(() => { (window as unknown as { hmrMarker: boolean }).hmrMarker = true })
-    await writeFile(stylesheet, originalCSS.replace('padding: 32px', 'padding: 48px'))
+    await writeFile(stylesheet, originalCSS.replace('padding-block-start: var(--page-section-gap)', 'padding-block-start: 48px'))
     await expect(page.locator('main')).toHaveCSS('padding-top', '48px', { timeout: 20_000 })
-    await writeFile(source, original.replace('V0.1-C0 · SSR', 'V0.1-C0 · HMR verified · SSR'))
-    await expect(page.getByText('V0.1-C0 · HMR verified · SSR / SCSS Modules / Motion / Base UI')).toBeVisible()
+    await writeFile(source, original.replace('<h1>GoFurry</h1>', '<h1>GoFurry HMR verified</h1>'))
+    await expect(page.getByRole('heading', { name: 'GoFurry HMR verified' })).toBeVisible()
     await expect(page.getByRole('dialog')).toBeVisible()
     expect(await page.evaluate(() => (window as unknown as { hmrMarker: boolean }).hmrMarker)).toBe(true)
     expect(errors).toEqual([])

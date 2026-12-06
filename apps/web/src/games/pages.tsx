@@ -1,39 +1,14 @@
-import { Link, useLocation, useNavigate } from '@tanstack/react-router'
+import { Link, useLocation, useNavigate, useRouter } from '@tanstack/react-router'
 import { GameControllerIcon } from '@phosphor-icons/react/dist/ssr/GameController'
 import { ArrowRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowRight'
 import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/ssr/MagnifyingGlass'
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { localizedPath } from '../locale-path'
-import type { Locale } from '../locale-path'
+import { localizedPath, type Locale } from '../locale-path'
 import { criteriaQuery, displayCopy, gamePath, genres, mediaURL, phases, prices, sorts, stores, systems,
   type Collection, type Criteria, type Game, type Home, type List, type Summary } from './data'
 import type { Page } from './load'
 import { text } from './messages'
 import styles from './games.module.scss'
-
-export function GameFrame({ page, children, profileDocument }: {
-  page: Pick<Page, "locale" | "region" | "path" | "criteria">; children: ReactNode; profileDocument?: boolean
-}) {
-  const { locale, region } = page
-  const m = text[locale]
-  const alternate = locale === 'en' ? 'zh' : 'en'
-  const href = localizedPath(page.path, alternate, region) + criteriaQuery({ ...page.criteria, after: undefined })
-  return <div className={styles.page}>
-    <header className={styles.masthead}>
-      <Link className={styles.brand} reloadDocument={profileDocument} to={gamePath('home', locale, region)}>
-        <GameControllerIcon size={22} aria-hidden="true" />GoFurry
-      </Link>
-      <nav aria-label={m.home}>
-        <Link to={gamePath('home', locale, region)} reloadDocument={profileDocument} activeOptions={{ exact: true, includeSearch: false }}>{m.home}</Link>
-        <Link to={gamePath('directory', locale, region)} reloadDocument={profileDocument} activeOptions={{ exact: true, includeSearch: false }}>{m.directory}</Link>
-        <Link to={gamePath('collections', locale, region)} reloadDocument={profileDocument} activeOptions={{ includeSearch: false }}>{m.collections}</Link>
-        <Link to={href} lang={alternate} hrefLang={alternate} preload={false}>{m.language}</Link>
-      </nav>
-    </header>
-    <main className={styles.main}>{children}</main>
-    <footer className={styles.footer}><span>GoFurry</span><Link reloadDocument={profileDocument} to={localizedPath('/start', locale, region)}>{m.start}</Link></footer>
-  </div>
-}
 
 function dateLabel(raw: string, locale: Locale) {
   const date = new Date(raw.length === 10 ? raw + 'T00:00:00Z' : raw)
@@ -68,7 +43,7 @@ function Card({ game, page, eager = false, compact = false }: { game: Game; page
   return <article className={compact ? styles.compact : styles.card}>
     {!compact && <Cover game={game} eager={eager} />}
     <div className={styles.cardBody}>
-      <h3><Link reloadDocument to={gameHref(game, page)} lang={localized.locale}>{localized.name}</Link></h3>
+      <h3><Link to={gameHref(game, page)} lang={localized.locale}>{localized.name}</Link></h3>
       {!compact && localized.summary && <p className={styles.summary} lang={localized.locale}>{localized.summary}</p>}
       <ul className={styles.markers}>
         {platforms.map(code => <li key={code}>{code === 'steam' || code === 'itch_io' ? m[code] : code}</li>)}
@@ -124,13 +99,18 @@ function Lane({ heading, items, page, compact = false }: { heading: string; item
 
 function HomePage({ page, home }: { page: Page; home: Home }) {
   const m = text[page.locale]
+  const navigate = useNavigate()
   const directory = gamePath('directory', page.locale, page.region)
   const genresAvailable = home.genres.filter(genre => genre.count > 0)
   return <>
     <section className={styles.hero}>
       <h1>{m.home}</h1>
       <p>{m.intro}</p>
-      <form action={directory} className={styles.search}>
+      <form action={directory} className={styles.search} onSubmit={event => {
+        event.preventDefault()
+        const q = String(new FormData(event.currentTarget).get('q') ?? '').trim()
+        void navigate({ href: directory + criteriaQuery({ q }) })
+      }}>
         <SearchField label={m.search} hint={m.searchHint} /><button className={styles.primary}>{m.submit}</button>
       </form>
       <Link className={styles.inline} to={directory}>{m.browse}<ArrowRightIcon size={18} aria-hidden="true" /></Link>
@@ -151,7 +131,7 @@ function HomePage({ page, home }: { page: Page; home: Home }) {
     {genresAvailable.length > 0 && <section className={styles.lane}>
       <h2>{m.explore}</h2>
       <ul className={styles.genres}>{genresAvailable.map(item => <li key={item.code}>
-        <Link to={directory + criteriaQuery({ genre: item.code })}>{m[item.code]} <span>{item.count}</span></Link>
+        <Link to={directory} href={directory + criteriaQuery({ genre: item.code })}>{m[item.code]} <span>{item.count}</span></Link>
       </li>)}</ul>
     </section>}
     <Lane heading={m.offers} page={page} items={home.offers} />
@@ -161,7 +141,7 @@ function HomePage({ page, home }: { page: Page; home: Home }) {
     </section>}
     {home.news.length > 0 && <section className={styles.lane}><h2>{m.news}</h2>
       <ul className={styles.news}>{home.news.map(item => <li key={item.public_id + ':' + item.gid}>
-        <div><a href={item.url} rel="noopener noreferrer">{item.title}</a><Link reloadDocument to={gameHref(item, page)}>{m.steam} · {item.app_id}</Link></div>
+        <div><a href={item.url} rel="noopener noreferrer">{item.title}</a><Link to={gameHref(item, page)}>{m.steam} · {item.app_id}</Link></div>
         <time dateTime={item.published_at}>{dateLabel(item.published_at, page.locale)}</time>
       </li>)}</ul>
     </section>}
@@ -183,7 +163,7 @@ function DirectoryFilters({ page }: { page: Page }) {
   function submit(state: Criteria, replace = false) {
     clearTimeout(timer.current)
     const query = criteriaQuery({ ...state, q: state.q?.trim(), after: undefined })
-    if (query !== page.query) void navigate({ to: page.path + query, replace, resetScroll: false })
+    if (query !== page.query) void navigate({ href: page.path + query, replace, resetScroll: false })
   }
   function changeKeyword(value: string, ready: boolean) {
     clearTimeout(timer.current)
@@ -236,8 +216,8 @@ function Pagination({ page, after }: { page: Page; after?: string }) {
   // can already describe a different query while old data is still visible.
   if (current !== page.path + page.query || (!after && !page.criteria.after)) return null
   return <nav aria-label={m.directory} className={styles.pagination}>
-    {page.criteria.after && <Link to={page.path + criteriaQuery({ ...page.criteria, after: undefined })}>{m.first}</Link>}
-    {after && <Link rel="next" to={page.path + criteriaQuery({ ...page.criteria, after })}>{m.more}<ArrowRightIcon size={17} aria-hidden="true" /></Link>}
+    {page.criteria.after && <Link to={page.path} href={page.path + criteriaQuery({ ...page.criteria, after: undefined })}>{m.first}</Link>}
+    {after && <Link rel="next" to={page.path} href={page.path + criteriaQuery({ ...page.criteria, after })}>{m.more}<ArrowRightIcon size={17} aria-hidden="true" /></Link>}
   </nav>
 }
 
@@ -256,10 +236,15 @@ function DirectoryPage({ page, list }: { page: Page; list: List<Game> }) {
 }
 
 function CollectionsPage({ page, list }: { page: Page; list: List<Summary> }) {
+  const navigate = useNavigate()
   const m = text[page.locale]
   return <>
     <section className={styles.pageHeading}><h1>{m.collections}</h1><p>{m.collectionsIntro}</p></section>
-    <form action={page.path} className={styles.search} key={page.query}>
+    <form action={page.path} className={styles.search} key={page.query} onSubmit={event => {
+      event.preventDefault()
+      const q = String(new FormData(event.currentTarget).get('q') ?? '').trim()
+      void navigate({ href: page.path + criteriaQuery({ q }) })
+    }}>
       <label className={styles.searchBox}>
         <MagnifyingGlassIcon size={21} aria-hidden="true" /><span className={styles.srOnly}>{m.searchCollections}</span>
         <input type="search" name="q" defaultValue={page.criteria.q} maxLength={100} placeholder={m.searchCollections} />
@@ -294,7 +279,7 @@ function CollectionPage({ page, collection }: { page: Page; collection: Collecti
     </section>
     {(timeline || hasDates || !!page.criteria.after || !!collection.members.after) && <nav className={styles.switcher} aria-label={m.collectionOrder}>
       <Link to={page.path} aria-current={!timeline ? 'page' : undefined}>{m.editorial}</Link>
-      <Link to={page.path + '?view=timeline'} aria-current={timeline ? 'page' : undefined}>{m.timeline}</Link>
+      <Link to={page.path} href={page.path + '?view=timeline'} aria-current={timeline ? 'page' : undefined}>{m.timeline}</Link>
     </nav>}
     {!items.length ? <p className={styles.empty}>{m.emptyMembers}</p> : timeline
       ? groups.map(group => <Lane key={group} heading={m[group]} items={items.filter(game => timelinePhase(game) === group)} page={page} />)
@@ -305,19 +290,21 @@ function CollectionPage({ page, collection }: { page: Page; collection: Collecti
 
 export function GameChannelPage({ page }: { page: Page }) {
   const m = text[page.locale]
+  const router = useRouter()
   let body: ReactNode
   if (page.state !== 'ready') body = <section className={styles.pageHeading}>
     <h1>{page.state === 'invalid' ? m.invalid : m.unavailable}</h1>
-    <a className={styles.inline} href={page.path + (page.state === 'invalid' ? '' : page.query)}>
-      {page.state === 'invalid' ? m.reset : m.retry}<ArrowRightIcon size={18} aria-hidden="true" /></a>
+    {page.state === 'invalid'
+      ? <Link className={styles.inline} to={page.path}>{m.reset}<ArrowRightIcon size={18} aria-hidden="true" /></Link>
+      : <button className={styles.inline} onClick={() => void router.invalidate()}>{m.retry}<ArrowRightIcon size={18} aria-hidden="true" /></button>}
   </section>
   else if ('featured' in page.data) body = <HomePage page={page} home={page.data} />
   else if ('members' in page.data) body = <CollectionPage page={page} collection={page.data} />
   else if (page.kind === 'directory') body = <DirectoryPage page={page} list={page.data as List<Game>} />
   else body = <CollectionsPage page={page} list={page.data} />
-  return <GameFrame page={page}>{body}</GameFrame>
+  return <div className={styles.content}>{body}</div>
 }
 
 export function MissingGamePage() {
-  return <main className={styles.missing}><h1>404</h1><p lang="zh">找不到此游戏频道页面。</p><p lang="en">This games page was not found.</p></main>
+  return <section className={styles.missing}><h1>404</h1><p lang="zh">找不到此游戏频道页面。</p><p lang="en">This games page was not found.</p></section>
 }

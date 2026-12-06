@@ -1,35 +1,60 @@
 import { webConfig } from './web-config.server'
-import { createContext, useContext, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { createServerFn } from '@tanstack/react-start'
-import { getCookie, setResponseHeader } from '@tanstack/react-start/server'
-import { defaultLocale, isCatalogPath, localeForPath, type Locale, type Region } from './locale-path'
+import { setResponseHeader } from '@tanstack/react-start/server'
+import { localeForPath, type Locale, type Region } from './locale-path'
 import { readTheme, remember, useSystemTheme, type Theme, type ThemePreference } from './appearance'
+import { mainDocumentMediaPolicy } from './games/published-media'
 
-type MainPreferences = { region: Region; locale: Locale; themePreference: ThemePreference }
+export type MainContentPreference = 'SFW' | 'NSFW'
+type MainPreferences = { region: Region; locale: Locale }
+
+const themeCookie = 'gf-main-theme'
+const contentCookie = 'gf-main-content'
+
+export const mainAppearanceScript = `{
+  const root = document.documentElement;
+  const saved = document.cookie.match(/(?:^|;\\s*)${themeCookie}=(light|dark|system)(?:;|$)/)?.[1] ?? 'system';
+  root.dataset.themePreference = saved;
+  root.dataset.theme = saved === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : saved;
+}`
 
 export const readMainPreferences = createServerFn({ method: 'GET' }).validator((pathname: string) => {
   if (typeof pathname !== 'string' || pathname.length > 2048) throw new Error('Invalid pathname')
   return pathname
 }).handler(({ data: pathname }): MainPreferences => {
   const region = webConfig().region
-  if (isCatalogPath(pathname)) return { region, locale: localeForPath(pathname, region), themePreference: 'system' }
-  setResponseHeader('Cache-Control', 'private, no-store')
-  setResponseHeader('Vary', 'Cookie')
-  const locale = getCookie('gf-locale')
-  return { region, locale: locale === 'zh' || locale === 'en' ? locale : defaultLocale(region), themePreference: readTheme(getCookie('gf-main-theme')) }
+  setResponseHeader('Content-Security-Policy', mainDocumentMediaPolicy)
+  setResponseHeader('Referrer-Policy', 'no-referrer')
+  return { region, locale: localeForPath(pathname, region) }
 })
 
-type Context = MainPreferences & { theme: Theme; setLocale: (locale: Locale) => void; setTheme: (theme: ThemePreference) => void }
+type Context = MainPreferences & {
+  theme: Theme
+  themePreference: ThemePreference
+  contentPreference: MainContentPreference
+  setTheme: (theme: ThemePreference) => void
+  setContentPreference: (preference: MainContentPreference) => void
+}
 const PreferencesContext = createContext<Context | null>(null)
 
-export function MainPreferencesProvider({ initial, catalog, children }: { initial: MainPreferences; catalog: boolean; children: ReactNode }) {
-  const [locale, changeLocale] = useState(initial.locale)
-  const [themePreference, changeThemePreference] = useState(initial.themePreference)
-  const preference = catalog ? 'system' : themePreference
-  const theme = useSystemTheme(preference)
-  return <PreferencesContext value={{ region: initial.region, locale: catalog ? initial.locale : locale, theme, themePreference: preference,
-    setLocale: value => { remember('gf-locale', value); changeLocale(value) },
-    setTheme: value => { remember('gf-main-theme', value); changeThemePreference(value) },
+export function MainPreferencesProvider({ initial, publicShell, children }: { initial: MainPreferences; publicShell: boolean; children: ReactNode }) {
+  const [themePreference, changeThemePreference] = useState<ThemePreference>('system')
+  const [savedContent, changeContent] = useState<MainContentPreference>('SFW')
+  const theme = useSystemTheme(themePreference)
+  useEffect(() => {
+    if (!publicShell) return
+    const cookies = document.cookie.split(/;\s*/)
+    const saved = (name: string) => cookies.find(cookie => cookie.startsWith(name + '='))?.slice(name.length + 1)
+    changeThemePreference(readTheme(saved(themeCookie)))
+    changeContent(saved(contentCookie) === 'NSFW' ? 'NSFW' : 'SFW')
+  }, [publicShell])
+  return <PreferencesContext value={{ ...initial, theme, themePreference,
+    contentPreference: initial.region === 'INTL' ? savedContent : 'SFW',
+    setTheme: value => { remember(themeCookie, value); changeThemePreference(value) },
+    setContentPreference: value => {
+      if (initial.region === 'INTL') { remember(contentCookie, value); changeContent(value) }
+    },
   }}>{children}</PreferencesContext>
 }
 
@@ -38,9 +63,3 @@ export function usePreferences() {
   if (!value) throw new Error('MainPreferencesProvider is required')
   return value
 }
-
-const messages = {
-  zh: { interact: '验证交互', title: '基础交互检查', description: '支持键盘、焦点与主题偏好。', close: '关闭', disabled: '禁用状态', status: '运行状态', back: '返回', theme: '主题', language: '语言', search: '搜索网络' },
-  en: { interact: 'Check interaction', title: 'Interaction check', description: 'Keyboard, focus and theme preferences.', close: 'Close', disabled: 'Disabled', status: 'Runtime status', back: 'Back', theme: 'Theme', language: 'Language', search: 'Search the web' },
-}
-export function useMessages() { return messages[usePreferences().locale] }

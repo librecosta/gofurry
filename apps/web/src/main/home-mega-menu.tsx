@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
+import { Link } from '@tanstack/react-router'
 import { Tabs } from '@base-ui/react/tabs'
 import { ArrowUpRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowUpRight'
 import { BrowsersIcon } from '@phosphor-icons/react/dist/ssr/Browsers'
@@ -71,12 +72,15 @@ export function HomeMegaMenu({ id, locale, region, panelRef, focusOnMount, onEnt
         {groups.map(({ id, links }) => <Tabs.Panel key={id} value={id} className={styles.links}>
           {links.map(({ path, icon: Icon, label, description }) => {
             const href = typeof path === 'string' ? localizedPath(path, locale, region) : path[region]
-            return <a key={href} href={href} onClick={onNavigate}>
+            const content = <>
               <Icon size={18} aria-hidden="true" />
               <span><span className={styles.linkName}>{label[locale]}
                 {typeof path !== 'string' && <ArrowUpRightIcon size={13} aria-hidden="true" />}
               </span><span className={styles.description}>{description[locale]}</span></span>
-            </a>
+            </>
+            return typeof path === 'string' && path !== '/start'
+              ? <Link key={href} to={href} onClick={onNavigate}>{content}</Link>
+              : <a key={href} href={href} onClick={onNavigate}>{content}</a>
           })}
         </Tabs.Panel>)}
       </Tabs.Root>

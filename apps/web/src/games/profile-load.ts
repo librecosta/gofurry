@@ -8,7 +8,7 @@ import type { CatalogParams } from '../catalog/detail'
 import { defaultLocale } from '../locale-path'
 import type { Locale, Region } from '../locale-path'
 import { publicID, publicSlug, type List } from './data'
-import { galleryCursor, profileMediaPolicy, selectPublishedGallery } from './published-media'
+import { galleryCursor, selectPublishedGallery } from './published-media'
 import { countries, newsArticleID, profileMediaURL, storyURL, validApp, type NewsArticle, type Country, type Insights, type Profile, type PublicSteamChange, type Related, type Story } from './profile-data'
 
 type Identity = { id: string; locale: Locale; region: Region }
@@ -179,10 +179,8 @@ export function profileHead(page?: ProfilePage) {
 }
 
 export function profileHeaders(page?: ProfilePage): Record<string, string> {
-  // The catalog enters and leaves profiles via document navigation so this policy stays with the profile.
-  const mediaHeaders = { 'Content-Security-Policy': profileMediaPolicy, 'Referrer-Policy': 'no-referrer' }
   if (page?.state !== 'ready' || !page.profile.localizations.some(c => c.locale === page.locale)) {
-    return { ...mediaHeaders, 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' }
+    return { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' }
   }
-  return { ...mediaHeaders, 'Cache-Control': 'public, max-age=0, must-revalidate' }
+  return { 'Cache-Control': 'public, max-age=0, must-revalidate' }
 }

@@ -1,8 +1,9 @@
 import { GithubLogoIcon } from '@phosphor-icons/react/dist/ssr/GithubLogo'
+import { Link as RouterLink } from '@tanstack/react-router'
 import { PaperPlaneTiltIcon } from '@phosphor-icons/react/dist/ssr/PaperPlaneTilt'
 import { ShieldIcon } from '@phosphor-icons/react/dist/ssr/Shield'
 import { cnDeploymentFilings, icpFilingLookup } from '../deployment-filings'
-import type { Locale, Region } from '../locale-path'
+import { localizedPath, type Locale, type Region } from '../locale-path'
 import { IconLink, Link } from './ui/actions'
 import { Tooltip } from './ui/overlays'
 import { PageContainer } from './ui/page-container'
@@ -62,7 +63,7 @@ export function GlobalFooter({ locale, region, preview = false }: { locale: Loca
       <div className={styles.columns}>
         <div className={styles.brand}>
           <div className={styles.identity}>
-            <a className={styles.logo} href="/"><img src="/brand/gofurry-horizontal.svg" alt="GoFurry" width={128} height={32} /></a>
+            <RouterLink className={styles.logo} to={localizedPath('/', locale, region)}><img src="/brand/gofurry-horizontal.svg" alt="GoFurry" width={128} height={32} /></RouterLink>
             <p>{text.intro}</p>
           </div>
           <nav className={styles.social} aria-label={text.community}>

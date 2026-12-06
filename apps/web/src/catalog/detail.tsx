@@ -62,32 +62,6 @@ export function detailHead(data: DetailPageData | undefined) {
   }
 }
 
-const labels = {
-  en: { unavailable: 'This detail is temporarily unavailable.', missing: 'This page was not found.', untranslated: 'An English translation is unavailable.', noPresentation: 'This game has no recoverable title or synopsis.', sources: 'Platforms' },
-  zh: { unavailable: '详情暂时无法加载。', missing: '找不到此页面。', untranslated: '此页面暂无中文译文。', noPresentation: '此游戏没有可恢复的名称或简介。', sources: '发行平台' },
-}
-
 export function MissingDetail() {
-  return <main className={styles.detail}><h1>404</h1><p lang="zh">{labels.zh.missing}</p><p lang="en">{labels.en.missing}</p></main>
-}
-
-export function DetailView({ data }: { data: DetailPageData }) {
-  const copy = labels[data.locale]
-  if (data.state === 'unavailable') return <main className={styles.detail}><h1>{copy.unavailable}</h1></main>
-  const { detail, locale, alternatives } = data
-  const translation = detail.localizations.find(entry => entry.locale === locale)
-  const display = translation ?? detail.localizations[0]
-  return (
-    <main className={styles.detail}>
-      <h1 lang={display?.locale}>{display?.name ?? detail.public_id}</h1>
-      {translation?.summary && <p className={styles.summary}>{translation.summary}</p>}
-      {!translation && <p>{display ? copy.untranslated : copy.noPresentation}</p>}
-      {detail.kind === 'games' && detail.sources.length > 0 && <section><h2>{copy.sources}</h2><ul>{detail.sources.map(source =>
-        <li key={JSON.stringify([source.platform_code, source.external_key])}>{source.source_url
-          ? <a href={source.source_url} rel="noopener noreferrer">{source.platform_code}</a>
-          : source.platform_code}</li>)}</ul></section>}
-      {alternatives.filter(item => item.locale !== locale).map(item =>
-        <p key={item.locale}><a lang={item.locale} hrefLang={item.locale} href={item.path}>{item.locale === 'zh' ? '中文' : 'English'}</a></p>)}
-    </main>
-  )
+  return <section className={styles.detail}><h1>404</h1><p lang="zh">找不到此页面。</p><p lang="en">This page was not found.</p></section>
 }

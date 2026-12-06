@@ -8,8 +8,10 @@ export function localeForPath(pathname: string, region: Region): Locale {
 }
 export function localizedPath(pathname: string, locale: Locale, region: Region) {
   const path = pathname.replace(/^\/(?:en|zh)(?=\/|$)/, '') || '/'
-  return locale === defaultLocale(region) ? path : `/${locale}${path}`
+  return locale === defaultLocale(region) ? path : path === '/' ? `/${locale}` : `/${locale}${path}`
 }
 export function isStartPath(pathname: string) { return /^\/(?:(?:en|zh)\/)?start\/?$/.test(pathname) }
 export function isStartGalleryPath(pathname: string) { return /^\/lab\/ui\/start\/?$/.test(pathname) }
-export function isCatalogPath(pathname: string) { return /^\/(?:(?:en|zh)\/)?(?:sites|games)(?:\/|$)/.test(pathname) }
+export function isPublicMainPath(pathname: string) {
+  return !isStartPath(pathname) && !/^\/(?:lab|status|livez|readyz|api|_serverFn)(?:\/|$)/.test(pathname)
+}

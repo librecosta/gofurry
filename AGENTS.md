@@ -6,6 +6,8 @@ Read `.agents/architecture.md` for boundaries and `README.md` for setup. `docs/v
 
 Read [.agents/forbidden.md](.agents/forbidden.md) before changes. For visual work, use [Start design](.agents/design-start.md) or [main-site design](.agents/design-main.md) according to the product you are editing.
 
+Public main routes share `apps/web/src/main/main-site-shell.tsx`. Keep channel and detail presentation in their route features. Use TanStack Router for main-site navigation and preserve the URL locale. Start and the DEV Gallery own their respective layouts.
+
 - Work on `develop` and preserve existing changes. Coordinate explicitly requested workspace integrations on each affected repository's `develop` branch.
 - `third-party/go-furry` is read-only legacy reference, excluded from builds. Never advance its gitlink as part of routine work.
 - Keep `routers/router.go` (groups), `routers/url.go` (URL mapping), and `routers/health.go` separate. Handlers belong outside routers.

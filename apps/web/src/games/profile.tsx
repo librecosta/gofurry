@@ -11,7 +11,6 @@ import { marketLabel, profileCopy } from './profile-copy'
 import { money, newsArticleID, profileMediaURL, sourceURL, storyURL, utcDate, type GameSource, type Profile, type PublicGameGallery, type PublicGameMedia, type StoreDetails, type Story } from './profile-data'
 import { selectPublishedGallery, selectPublishedMedia } from './published-media'
 import { readGameExtra, readGameGallery, type ProfilePage } from './profile-load'
-import { GameFrame } from './pages'
 import styles from './profile.module.scss'
 import { NewsArticleView } from './profile-news-article'
 import { ProfileRichDetails } from './profile-rich-details'
@@ -113,7 +112,7 @@ function News({ profile, page }: { profile: Profile; page: ProfilePage }) {
     const href = storyURL(item)
     return href ? [<li key={item.app_id + '/' + item.gid}>
       <p><span>Steam · {item.app_id}</span><time dateTime={item.published_at}>{utcDate(item.published_at, page.locale)}</time></p>
-      {newsArticleID(item.article_id) ? <a href={'?article=' + item.article_id + '#news'} lang={item.locale}>{item.title}</a>
+      {newsArticleID(item.article_id) ? <Link to="." search={{ article: item.article_id }} hash="news" lang={item.locale}>{item.title}</Link>
         : <a href={href} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">{item.title} <ArrowUpRightIcon size={15} aria-hidden="true" /></a>}
       {item.summary && <p lang={item.locale}>{item.summary}</p>}
     </li>] : []
@@ -185,9 +184,7 @@ export function GameProfileView({ page }: { page: ProfilePage }) {
   const published = useMemo(() => selectPublishedMedia(publishedMedia), [publishedMedia])
   const ordered = useMemo(() => selectPublishedGallery(gallery), [gallery])
   const [insights, setInsights] = useState(false)
-  const path = page.state === 'ready' ? entityPath('games', id, page.profile.slug, locale, region) : gamePath('directory', locale, region)
-  const frame = { locale, region, path, criteria: {} }
-  if (page.state !== 'ready') return <GameFrame page={frame} profileDocument><h1 className={styles.unavailable}>{m.unavailable}</h1></GameFrame>
+  if (page.state !== 'ready') return <h1 className={styles.unavailable}>{m.unavailable}</h1>
   const p = page.profile
   const translation = p.localizations.find(entry => entry.locale === locale)
   const display = translation ?? p.localizations[0]
@@ -204,9 +201,8 @@ export function GameProfileView({ page }: { page: ProfilePage }) {
     ...(p.published_details ? [['published-details',m.details]] : []),
     ...(p.steam_facts ? [['steam-facts',locale === 'zh' ? '发行与价格' : 'Release and prices']] : []),
     ['insights',m.insights], ['news',m.news], ...(facts.length ? [['facts',m.details]] : [])]
-  return <GameFrame page={frame} profileDocument>
-    <div className={styles.profile}>
-      <Link className={styles.back} reloadDocument to={gamePath('directory', locale, region)}><ArrowLeftIcon size={17} aria-hidden="true" />{m.browse}</Link>
+  return <div className={styles.profile}>
+      <Link className={styles.back} to={gamePath('directory', locale, region)}><ArrowLeftIcon size={17} aria-hidden="true" />{m.browse}</Link>
       <header className={styles.hero} data-game-profile>
         <div>
           <h1 lang={display?.locale}>{display?.name ?? id}</h1>
@@ -256,5 +252,4 @@ export function GameProfileView({ page }: { page: ProfilePage }) {
         </Link></li>
       })}</ul></section>}
     </div>
-  </GameFrame>
 }

@@ -126,11 +126,6 @@
   &:focus-visible { outline-style: solid; }
 }
 
-.pending {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
 .footer {
   position: fixed;
   bottom: max(12px, env(safe-area-inset-bottom));

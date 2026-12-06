@@ -1,4 +1,5 @@
 import { Button as BaseButton } from '@base-ui/react/button'
+import { Link } from '@tanstack/react-router'
 import { Tabs as BaseTabs } from '@base-ui/react/tabs'
 import { CaretLeftIcon } from '@phosphor-icons/react/dist/ssr/CaretLeft'
 import { CaretRightIcon } from '@phosphor-icons/react/dist/ssr/CaretRight'
@@ -23,9 +24,12 @@ export function PageNav({ label, variant = 'editorial', items }: {
   items: readonly { href: string; label: string; current?: boolean | 'location' }[]
 }) {
   return <nav aria-label={label} className={styles.navList} data-variant={variant}>
-    {items.map(item => <a key={item.href} href={item.href} aria-current={item.current === true ? 'page' : item.current || undefined} className={styles.navItem}>
-      {item.label}
-    </a>)}
+    {items.map(item => {
+      const current = item.current === true ? 'page' : item.current || undefined
+      return variant === 'channel'
+        ? <Link key={item.href} to={item.href} activeOptions={{ exact: true }} aria-current={current} className={styles.navItem}>{item.label}</Link>
+        : <a key={item.href} href={item.href} aria-current={current} className={styles.navItem}>{item.label}</a>
+    })}
   </nav>
 }
 

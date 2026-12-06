@@ -9,7 +9,6 @@ import { apiQuery, criteriaParams, criteriaQuery, decodeDirectory, emptyCriteria
 import { SiteCard } from './cards'
 import { categories, copy } from './messages'
 import type { Page } from './load'
-import { SitesFrame } from './frame'
 import styles from './sites.module.scss'
 
 type Dimension = 'category' | 'tags'
@@ -223,7 +222,7 @@ export function DirectoryPage({ page, data }: { page: Page; data: Directory }) {
   const ctx = { locale, region, interactions: data.interactions, tags: data.tag_registry }
   const active = Boolean(key)
   const canAppend = normalizeKeyword(query) === criteria.q && !changing
-  return <SitesFrame page={page}>
+  return <div className={styles.content}>
     <section className={styles.directoryIntro}>
       <div><h1>{m.directory}</h1><p ref={resultHeading} tabIndex={-1} aria-live="polite">
         {m.results(data.total)}{accumulated ? ` · ${locale === 'zh' ? `已显示 ${results.length} 个` : `${results.length} shown`}` : ''}
@@ -274,5 +273,5 @@ export function DirectoryPage({ page, data }: { page: Page; data: Directory }) {
           </button>}
       </div>}
     </section>
-  </SitesFrame>
+  </div>
 }

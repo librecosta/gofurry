@@ -1,11 +1,10 @@
-import { Link } from '@tanstack/react-router'
+import { Link, useRouter } from '@tanstack/react-router'
 import { ArrowDownIcon } from '@phosphor-icons/react/dist/ssr/ArrowDown'
 import { ArrowUpRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowUpRight'
 import { BookOpenIcon } from '@phosphor-icons/react/dist/ssr/BookOpen'
 import { CaretRightIcon } from '@phosphor-icons/react/dist/ssr/CaretRight'
 import { SiteCard, SiteLogo } from '../navigation/cards'
 import { criteriaParams, directoryPath, emptyCriteria, type Criteria } from '../navigation/data'
-import { SitesFrame } from '../navigation/frame'
 import { categories, copy as navigationCopy } from '../navigation/messages'
 import { SiteDwell, siteOutbound } from '../navigation/site-interactions'
 import type { Locale } from '../locale-path'
@@ -62,12 +61,14 @@ function host(address: string) { return new URL(address).host }
 export function SiteProfile({ data }: { data: DetailPageData }) {
   const { locale, region } = data
   const m = copy[locale], channel = navigationCopy[locale], directory = directoryPath(locale, region)
-  const frame = { page: 'detail', locale, region } as const
-  if (data.state === 'unavailable' || data.detail.kind !== 'sites') return <SitesFrame page={frame}>
-    <section className={styles.failure}><h1>{m.unavailable}</h1><a href="">{channel.retry}</a></section>
-  </SitesFrame>
+  const router = useRouter()
+  if (data.state === 'unavailable' || data.detail.kind !== 'sites') {
+    return <section className={styles.failure}><h1>{m.unavailable}</h1>
+      <button onClick={() => void router.invalidate()}>{channel.retry}</button>
+    </section>
+  }
 
-  const { detail, alternatives } = data
+  const { detail } = data
   const translation = detail.localizations.find(item => item.locale === locale)
   const display = translation ?? detail.localizations[0]!
   const primary = detail.addresses.find(address => address.kind === 'primary')
@@ -77,9 +78,7 @@ export function SiteProfile({ data }: { data: DetailPageData }) {
   const hasInformation = detail.reviewed
   const hasMain = Boolean(display.body || hasInformation || detail.stats)
   const hasAside = Boolean(detail.related.length || detail.technology.length || detail.yearbooks.length)
-  const alternatePath = alternatives.find(item => item.locale !== locale)?.path
-  return <SitesFrame page={{ ...frame, alternatePath }}>
-    <article className={styles.profile}>
+  return <article className={styles.profile}>
       {detail.interactions && <SiteDwell publicID={detail.public_id} />}
       <nav className={styles.breadcrumb} aria-label={m.breadcrumb}>
         <Link to={directory}>{channel.directory}</Link>
@@ -161,5 +160,4 @@ export function SiteProfile({ data }: { data: DetailPageData }) {
         </aside>}
       </div>}
     </article>
-  </SitesFrame>
 }

@@ -1,0 +1,23 @@
+.shell {
+  display: flex;
+  min-block-size: 100dvh;
+  flex-direction: column;
+}
+
+.content {
+  flex: 1;
+  min-inline-size: 0;
+  padding-block-start: var(--page-section-gap);
+}
+
+.home {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-16);
+}
+
+.homeLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-24);
+}

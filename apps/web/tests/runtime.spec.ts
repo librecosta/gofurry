@@ -1,16 +1,13 @@
 import { test, expect } from '@playwright/test'
 
-const labels = process.env.WEB_REGION === 'INTL'
-  ? { trigger: 'Check interaction', disabled: 'Disabled', close: 'Close', status: 'Runtime status', back: 'Back' }
-  : { trigger: '验证交互', disabled: '禁用状态', close: '关闭', status: '运行状态', back: '返回' }
-
 test('SSR sends metadata, content and extracted CSS before hydration', async ({ request, browser }) => {
   const response = await request.get('/')
   expect(response.status()).toBe(200)
   const html = await response.text()
-  expect(html).toContain('<title>GoFurry · Runtime skeleton</title>')
+  expect(html).toContain('<title>GoFurry</title>')
   expect(html).toContain('name="description"')
-  expect(html).toContain('GoFurry runtime skeleton')
+  expect(html).toContain('rel="canonical"')
+  expect(html).toMatch(/hreflang="en"/i)
   const cssURLs = [...html.matchAll(/<link[^>]+href="([^"]+\.css)"/g)].map((m) => m[1])
   expect(cssURLs.length).toBeGreaterThan(0)
   let css = ''
@@ -31,43 +28,12 @@ test('SSR sends metadata, content and extracted CSS before hydration', async ({ 
   await context.close()
 })
 
-for (const colorScheme of ['light', 'dark'] as const) {
-  test(`hydration, Popover keyboard/focus, navigation and ${colorScheme} theme`, async ({ page }) => {
-    await page.context().addCookies([{ name: 'gf-main-theme', value: colorScheme, url: 'http://127.0.0.1:17320' }])
-    const errors: string[] = []
-    page.on('pageerror', (e) => errors.push(e.message))
-    page.on('console', (e) => { if (e.type() === 'error') errors.push(e.text()) })
-    await page.goto('/')
-    const trigger = page.getByRole('button', { name: labels.trigger })
-    await expect(page.getByRole('button', { name: labels.disabled })).toBeDisabled()
-    await expect(page.locator('html')).toHaveCSS('background-color', colorScheme === 'dark' ? 'rgb(24, 25, 28)' : 'rgb(255, 255, 255)')
-    await trigger.focus()
-    await page.keyboard.press('Enter')
-    const popup = page.getByRole('dialog')
-    await expect(popup).toBeVisible()
-    await expect(page.getByRole('button', { name: labels.close })).toBeFocused()
-    await page.keyboard.press('Escape')
-    await expect(popup).toBeHidden()
-    await expect(trigger).toBeFocused()
-    await trigger.click()
-    await expect(popup).toBeVisible()
-    await page.getByRole('button', { name: labels.close }).click()
-    await expect(popup).toBeHidden()
-    await expect(trigger).toBeFocused()
-    await page.evaluate(() => { (window as unknown as { navigationMarker: boolean }).navigationMarker = true })
-    await page.getByRole('link', { name: labels.status }).click()
-    await expect(page.getByRole('heading', { name: 'Web SSR ready' })).toBeVisible()
-    expect(await page.evaluate(() => (window as unknown as { navigationMarker: boolean }).navigationMarker)).toBe(true)
-    await page.getByRole('link', { name: labels.back }).click()
-    await expect(trigger).toBeVisible()
-    expect(errors).toEqual([])
-  })
-}
-
 test('health probes and direct SSR navigation', async ({ request }) => {
   for (const path of ['/livez', '/readyz']) expect((await request.get(path)).status()).toBe(200)
   expect(await (await request.get('/status')).text()).toContain('Web SSR ready')
-  expect((await request.get('/does-not-exist')).status()).toBe(404)
+  const missing = await request.get('/does-not-exist')
+  expect(missing.status()).toBe(404)
+  expect(await missing.text()).toMatch(/aria-label="(?:GoFurry footer|GoFurry 页脚)"/)
 })
 
 test('production excludes the Gallery and section deep links', async ({ request }) => {
@@ -83,7 +49,7 @@ test('production excludes the Gallery and section deep links', async ({ request 
 })
 
 test('public search renders the requested language and only accepts a keyword and locale for suggestions', async ({ request }) => {
-  const page = await request.get('/en/search')
+  const page = await request.get(process.env.WEB_REGION === 'INTL' ? '/search' : '/en/search')
   expect(page.status()).toBe(200)
   expect(await page.text()).toContain('<title>Search results · GoFurry</title>')
   expect(page.headers()['x-robots-tag']).toBe('noindex, follow')
