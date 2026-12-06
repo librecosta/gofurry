@@ -24,8 +24,8 @@ export async function navigationAPI(path: 'discovery' | 'directory', query: stri
   return response
 }
 
-export async function readHome() {
-  const response = await navigationAPI('discovery', '')
+export async function readHome(signal?: AbortSignal) {
+  const response = await navigationAPI('discovery', '', signal)
   if (!response.ok) { await response.body?.cancel(); throw new Error('Discovery unavailable') }
   return decodeHome(await response.json())
 }

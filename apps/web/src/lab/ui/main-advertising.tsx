@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { localizedPath, type Locale } from '../../locale-path'
+import { featuredBanners } from '../../home/featured-banners'
 import { tool4furryOrigins } from '../../main/destinations'
+import { BannerCarousel } from '../../main/ui/banner-carousel'
 import { SegmentedControl, Switch } from '../../main/ui/choices'
 import {
   Advertisement, Banner, advertisementFormats, type AdvertisementFormat, type AdvertisementLabelPosition,
@@ -38,7 +40,9 @@ const usage = `import { Advertisement, Banner } from './main/ui/linked-media'
 />
 
 <Banner src={artwork} alt="Explore GoFurry" href="/about"
-  width={1280} height={720} loading="lazy" />`
+  width={1280} height={720} loading="lazy" />
+
+<BannerCarousel items={featuredBanners(locale, region)} locale={locale} />`
 
 export function Advertising() {
   const { region } = usePreferences()
@@ -49,7 +53,8 @@ export function Advertising() {
 
   return <Specimen id="advertising" title="Advertising & banners"
     description="Image links for advertising placements and editorial discovery."
-    sources={[['Component source', 'main/ui/linked-media.tsx'], ['Styles', 'main/ui/linked-media.module.scss']]} usage={usage}>
+    sources={[['Component source', 'main/ui/linked-media.tsx'], ['Styles', 'main/ui/linked-media.module.scss'],
+      ['Carousel source', 'main/ui/banner-carousel.tsx']]} usage={usage}>
     <div className={styles.content}>
       <section className={styles.examples} aria-labelledby="ad-samples-title">
         <h3 id="ad-samples-title">Advertisement</h3>
@@ -91,6 +96,10 @@ export function Advertising() {
             <figcaption><strong>Product recommendation</strong><span>15:4</span></figcaption>
           </figure>
         </div>
+      </section>
+      <section className={styles.examples} aria-labelledby="carousel-sample-title">
+        <h3 id="carousel-sample-title">Banner carousel</h3>
+        <BannerCarousel items={featuredBanners(locale, region)} locale={locale} />
       </section>
     </div>
   </Specimen>

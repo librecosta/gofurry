@@ -163,6 +163,14 @@ Use [Advertisement](../apps/web/src/main/ui/linked-media.tsx) with Portrait (4:5
 
 Use Banner with the image's original width and height, a meaningful description and its destination. The page owns the displayed width. Banner preserves the full artwork and keeps the destination and reserved space available if the image fails to load. The creative itself can supply editorial copy. Ad selection, regional visibility and membership eligibility belong to the consuming feature.
 
+### Homepage discovery
+
+The [homepage lead](../apps/web/src/home/homepage.tsx) begins 20px below the masthead inside the public shell's PageContainer. Keep 24px between columns. From 1280px it uses a 184–224px ad and discovery rail, a fluid feature and a 320–400px trending and recent column. From 768px it uses the rail and feature. Below 768px use Compact Advertisement, the 16:9 feature and Daily Discovery in that order. Missing ads free the rail for the feature and move the 56px Daily Discovery control underneath. The local development homepage displays an example creative. Open `/?ad=none` to inspect the collapsed layout.
+
+Use [BannerCarousel](../apps/web/src/main/ui/banner-carousel.tsx) for the single homepage editorial feature. Supply 8:3 desktop artwork and a compact alternative for smaller screens. Keep image copy within the crop-safe area, and keep the pagination and controls inside the image. Pagination uses an orange 24 × 4px active indicator and neutral 8 × 4px indicators about 12px from the bottom edge. Rotation advances every six seconds with a 300ms horizontal transition. Hover, focus, hidden documents and manual pause suspend rotation. Reduced motion disables automatic rotation and slide animation.
+
+Daily Discovery links to the Sites Discovery random pick. Trending shows up to three ranked results when weekly heat is ready. What's New merges published Sites and Games by their first publication time. These sections use the existing deployment's public discovery data and can display independently when an upstream is unavailable.
+
 ### Data display
 
 Use [Tag](../apps/web/src/main/ui/data-display.tsx) for static categories and attributes. Use FilterChip when a reader can apply or remove a filter. Use Status when the label expresses an explicit state. Soft uses the semantic text and surface pair. Dot adds a semantic color marker to neutral metadata text. Give every status a descriptive visible label.
@@ -197,7 +205,7 @@ Use [Overlays](http://127.0.0.1:17320/lab/ui/main?section=overlays) to try neste
 
 Use [Editorial](http://127.0.0.1:17320/lab/ui/main?section=editorial) to inspect section headers, card and row layouts, and announcements. Use [Media](http://127.0.0.1:17320/lab/ui/main?section=media) to compare ratios, image fit and fallbacks. Both sections draw their live examples from the development deployment's public Sites and Games data.
 
-Use [Advertising](http://127.0.0.1:17320/lab/ui/main?section=advertising) to preview the three ad formats, label positions and languages, collapsed placements and linked Banner examples.
+Use [Advertising](http://127.0.0.1:17320/lab/ui/main?section=advertising) to preview the three ad formats, label positions and languages, collapsed placements, linked Banner examples and the homepage carousel.
 
 Use [Data display](http://127.0.0.1:17320/lab/ui/main?section=data-display) to inspect labels, status variants, descriptions, figures and table density on the canvas and a soft surface.
 

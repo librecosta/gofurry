@@ -35,7 +35,7 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
       contentPreference={preferences.contentPreference} onLocaleChange={changeLanguage}
       onAppearanceChange={preferences.setTheme} onContentPreferenceChange={preferences.setContentPreference} />
     <ChannelNavigation pathname={pathname} locale={locale} region={region} />
-    <main className={styles.content}><PageContainer>{children}</PageContainer></main>
+    <main className={styles.content} data-channel={channel}><PageContainer>{children}</PageContainer></main>
     <GlobalFooter locale={locale} region={region} />
     <DocumentScrollGauge label={locale === 'zh' ? '页面滚动进度' : 'Page scroll progress'} />
   </div>

@@ -1,0 +1,96 @@
+.carousel {
+  position: relative;
+  isolation: isolate;
+  aspect-ratio: 8 / 3;
+  min-inline-size: 0;
+  overflow: hidden;
+  border-radius: var(--radius-large);
+  background: var(--surface);
+  touch-action: pan-y;
+
+  &:has(a:focus-visible) {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+
+  &:focus-within :is(.previous, .next) { opacity: 1; pointer-events: auto; }
+}
+
+.viewport, .slide { position: absolute; inset: 0; }
+.slide > a { block-size: 100%; }
+
+.action, .pagination button {
+  display: grid;
+  place-items: center;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+
+  &:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+}
+
+.action {
+  position: absolute;
+  inline-size: var(--control-compact);
+  block-size: var(--control-compact);
+  border-radius: var(--radius-full);
+  background: rgb(0 0 0 / 55%);
+  color: #fff;
+
+  &:hover, &:active { background: rgb(0 0 0 / 75%); }
+}
+
+.previous, .next {
+  inset-block-start: calc(50% - var(--control-compact) / 2);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.previous { inset-inline-start: var(--space-8); }
+.next { inset-inline-end: var(--space-8); }
+.rotation { inset-inline-end: var(--space-8); inset-block-end: var(--space-8); }
+
+.pagination {
+  position: absolute;
+  inset-inline-start: 50%;
+  inset-block-end: 2px;
+  translate: -50%;
+  display: flex;
+
+  button {
+    inline-size: var(--space-24);
+    block-size: var(--space-24);
+    border-radius: var(--radius-full);
+    background: transparent;
+
+    > span {
+      inline-size: var(--space-8);
+      block-size: var(--space-4);
+      border-radius: var(--radius-full);
+      background: #d3d7db;
+      box-shadow: 0 0 0 1px rgb(0 0 0 / 45%);
+    }
+    &:is(:hover, :focus-visible) > span { background: #fff; }
+    &[aria-current] > span { inline-size: var(--space-24); background: var(--brand-navigation); }
+  }
+}
+
+.announcement {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+@media (hover: hover) {
+  .carousel:hover :is(.previous, .next) { opacity: 1; pointer-events: auto; }
+}
+
+@media (max-width: 767px) {
+  .carousel { aspect-ratio: 16 / 9; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rotation { display: none; }
+}

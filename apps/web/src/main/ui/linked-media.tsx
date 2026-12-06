@@ -34,9 +34,15 @@ export function Advertisement({ creative, format, locale, labelPosition = 'botto
     adLabel={{ ...label, position: labelPosition }} />
 }
 
-export function Banner({ errorLabel = 'Image unavailable', ...image }: LinkedImage & Dimensions & { errorLabel?: string }) {
+export type BannerProps = LinkedImage & Dimensions & {
+  errorLabel?: string
+  fit?: 'contain' | 'cover'
+  source?: { media: string; srcSet: string }
+}
+
+export function Banner({ errorLabel = 'Image unavailable', fit = 'contain', source, ...image }: BannerProps) {
   if (!usableImage(image) || ![image.width, image.height].every(value => Number.isSafeInteger(value) && value > 0)) return null
-  return <ImagePlacement key={image.src} {...image} errorLabel={errorLabel} />
+  return <ImagePlacement key={image.src} {...image} errorLabel={errorLabel} fit={fit} source={source} />
 }
 
 function usableImage({ src, alt, href }: LinkedImage) {
@@ -50,9 +56,11 @@ function usableImage({ src, alt, href }: LinkedImage) {
   }
 }
 
-function ImagePlacement({ href, width, height, adLabel, errorLabel, ...image }: LinkedImage & Dimensions & {
+function ImagePlacement({ href, width, height, adLabel, errorLabel, fit, source, ...image }: LinkedImage & Dimensions & {
   adLabel?: AdLabel
   errorLabel?: string
+  fit?: BannerProps['fit']
+  source?: BannerProps['source']
 }) {
   const description = useId()
   const [imageRatio, setImageRatio] = useState<number | null>()
@@ -68,17 +76,20 @@ function ImagePlacement({ href, width, height, adLabel, errorLabel, ...image }: 
     'aria-label': image.alt,
     'aria-describedby': adLabel || failed ? description : undefined,
     'data-banner': !adLabel || undefined,
+    'data-fit': fit,
     rel: adLabel ? 'sponsored' : undefined,
   }
-  const content = failed
-    ? <span id={description} className={styles.fallback}><ImageIcon size={20} aria-hidden="true" />{errorLabel}</span>
-    : <span className={styles.artwork}>
-      <img {...image} width={width} height={height} ref={checkImage}
-        onLoad={event => checkImage(event.currentTarget)} onError={() => setImageRatio(null)} />
+  const picture = <img {...image} width={width} height={height} ref={checkImage}
+    onLoad={event => checkImage(event.currentTarget)} onError={() => setImageRatio(null)} />
+  const content = <>
+    <span className={styles.artwork} hidden={failed}>
+      {source ? <picture><source {...source} />{picture}</picture> : picture}
       {adLabel && <span id={description} className={styles.label} data-position={adLabel.position} lang={adLabel.lang}>
         {adLabel.text}
       </span>}
     </span>
+    {failed && <span id={description} className={styles.fallback}><ImageIcon size={20} aria-hidden="true" />{errorLabel}</span>}
+  </>
 
   const pathname = href.split(/[?#]/, 1)[0]
   return href.startsWith('/') && isPublicMainPath(pathname)

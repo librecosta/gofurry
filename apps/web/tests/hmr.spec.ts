@@ -10,7 +10,7 @@ test('Dev SSR links complete SCSS Modules before JavaScript in both system theme
     await expect(page.getByRole('search')).toHaveCSS('height', '48px')
     await expect(page.locator('[data-start-logo]')).toHaveCSS('width', '40px')
     await page.goto('/')
-    await expect(page.locator('main')).toHaveCSS('padding-top', '32px')
+    await expect(page.locator('[aria-labelledby="homepage-title"]')).toHaveCSS('padding-top', '20px')
     await expect(page.locator('html')).toHaveCSS('background-color', colorScheme === 'dark' ? 'rgb(24, 25, 28)' : 'rgb(255, 255, 255)')
     await context.close()
   }
@@ -81,8 +81,8 @@ test('Main Gallery fields wait for Chinese composition before submitting or filt
 })
 
 test('SCSS Modules HMR and Fast Refresh preserve open state', async ({ page, request }) => {
-  const source = new URL('../src/routes/{-$language}.index.tsx', import.meta.url)
-  const stylesheet = new URL('../src/main/main-site-shell.module.scss', import.meta.url)
+  const source = new URL('../src/home/homepage.tsx', import.meta.url)
+  const stylesheet = new URL('../src/home/homepage.module.scss', import.meta.url)
   const original = await readFile(source, 'utf8')
   const originalCSS = await readFile(stylesheet, 'utf8')
   const errors: string[] = []
@@ -91,16 +91,19 @@ test('SCSS Modules HMR and Fast Refresh preserve open state', async ({ page, req
   try {
     const html = await (await request.get('/')).text()
     expect(html).toContain('/src/styles/global.scss')
+    await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.goto('/')
     await page.waitForLoadState('networkidle')
     expect(errors).toEqual([])
-    await expect(page.locator('main')).toHaveCSS('padding-top', '32px')
+    const home = page.locator('[aria-labelledby="homepage-title"]')
+    await expect(home).toHaveCSS('padding-top', '20px')
+    await expect(home.getByRole('button', { name: /Pause rotation|暂停轮播/ })).toHaveCount(0)
     await page.getByRole('button', { name: /偏好设置|Preferences/ }).click()
     await expect(page.getByRole('dialog')).toBeVisible()
     await page.evaluate(() => { (window as unknown as { hmrMarker: boolean }).hmrMarker = true })
-    await writeFile(stylesheet, originalCSS.replace('padding-block-start: var(--page-section-gap)', 'padding-block-start: 48px'))
-    await expect(page.locator('main')).toHaveCSS('padding-top', '48px', { timeout: 20_000 })
-    await writeFile(source, original.replace('<h1>GoFurry</h1>', '<h1>GoFurry HMR verified</h1>'))
+    await writeFile(stylesheet, originalCSS.replace('padding-block-start: var(--space-20)', 'padding-block-start: 48px'))
+    await expect(home).toHaveCSS('padding-top', '48px', { timeout: 20_000 })
+    await writeFile(source, original.replace('{text.home}</h1>', 'GoFurry HMR verified</h1>'))
     await expect(page.getByRole('heading', { name: 'GoFurry HMR verified' })).toBeVisible()
     await expect(page.getByRole('dialog')).toBeVisible()
     expect(await page.evaluate(() => (window as unknown as { hmrMarker: boolean }).hmrMarker)).toBe(true)
