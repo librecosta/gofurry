@@ -28,6 +28,7 @@ export const mainSections = [
   ['feedback', 'Feedback'],
   ['editorial', 'Editorial'],
   ['media', 'Media'],
+  ['advertising', 'Advertising'],
   ['data-display', 'Data display'],
   ['reading', 'Reading'],
   ['layouts', 'Layouts'],

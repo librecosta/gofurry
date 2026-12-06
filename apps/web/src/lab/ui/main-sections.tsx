@@ -11,6 +11,7 @@ import { Navigation } from './main-navigation'
 import { Overlays } from './main-overlays'
 import { Feedback } from './main-feedback'
 import { Editorial, Media } from './main-editorial'
+import { Advertising } from './main-advertising'
 import { DataDisplay } from './main-data-display'
 import { Reading } from './main-reading'
 import type { ContentSamples } from './content-samples'
@@ -86,6 +87,7 @@ export const mainSectionViews = {
   feedback: Feedback,
   editorial: Editorial,
   media: Media,
+  advertising: Advertising,
   'data-display': DataDisplay,
   reading: Reading,
   components: ComponentDirectory,

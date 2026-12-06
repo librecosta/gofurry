@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="300" viewBox="0 0 1200 300">
+  <path fill="#C6A384" d="M0 0h1200v300H0z"/>
+  <circle cx="1004" cy="97" r="140" fill="#E9CCAA"/>
+  <path fill="#AB8269" d="M538 300l241-172 211 136 210-75v111z"/>
+  <path fill="#80584B" d="M681 300l137-73 98 40 153-124 131 86v71z"/>
+  <g fill="#292321" font-family="system-ui,sans-serif">
+    <text x="260" y="93" font-size="22" letter-spacing="4">COMMUNITY EVENT</text>
+    <text x="256" y="158" font-size="61" font-weight="700">Furry Makers Fair</text>
+    <text x="260" y="210" font-size="32">Meet the community</text>
+  </g>
+</svg>

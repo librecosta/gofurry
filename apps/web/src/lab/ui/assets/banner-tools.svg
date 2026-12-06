@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="320" viewBox="0 0 1200 320">
+  <path fill="#C9D5C8" d="M0 0h1200v320H0z"/>
+  <path fill="#91AA9E" d="M693 320 981 0h154L861 320z"/>
+  <circle cx="1014" cy="174" r="87" fill="#F6E0AD"/>
+  <path fill="#527768" d="M923 320l277-251v251z"/>
+  <g fill="#233B33" font-family="system-ui,sans-serif">
+    <text x="65" y="142" font-size="74" font-weight="700">Tool4Furry</text>
+    <text x="68" y="207" font-size="44">Tools for the furry community</text>
+  </g>
+</svg>

@@ -153,6 +153,16 @@ Use OpenMediaCard for artwork and copy on the canvas, SoftIdentityCard for a log
 
 Use [MediaFrame](../apps/web/src/main/ui/media-frame.tsx) to reserve space at 460:215, 16:9, 2:3 or 1:1. Choose the aspect ratio, fit and crop position for the content. Use Contain for logos to preserve the whole mark. Provide meaningful alt text for informative media and empty alt text for decorative media next to equivalent copy. Localize missing and failed image labels. The frame uses Skeleton during loading and EmptyState for absent or unreadable media.
 
+### Advertising & Banners
+
+Advertisements are clearly labeled, image-based placements for relevant furry businesses, creators and services. Preserve the supplied creative and collapse unoccupied ad placements.
+
+Banners are editorial discovery surfaces that link readers to content across channels and products. Keep them independent of advertising placements and membership entitlements.
+
+Use [Advertisement](../apps/web/src/main/ui/linked-media.tsx) with Portrait (4:5, 800 × 1000px) in the desktop lead rail, Compact (3:1, 1080 × 360px) at the top of a mobile page and Wide (4:1, 1200 × 300px) in horizontal placements. The linked image uses an 8px radius and preserves the full creative. Pass a meaningful description for the link. One 12px AD or 广告 label sits 8px inside the selected corner, bottom right by default. It uses white text over a translucent dark fill, a 4px radius and 2px vertical by 6px horizontal padding. The placement reserves its aspect ratio while loading and collapses for missing or unreadable creative.
+
+Use Banner with the image's original width and height, a meaningful description and its destination. The page owns the displayed width. Banner preserves the full artwork and keeps the destination and reserved space available if the image fails to load. The creative itself can supply editorial copy. Ad selection, regional visibility and membership eligibility belong to the consuming feature.
+
 ### Data display
 
 Use [Tag](../apps/web/src/main/ui/data-display.tsx) for static categories and attributes. Use FilterChip when a reader can apply or remove a filter. Use Status when the label expresses an explicit state. Soft uses the semantic text and surface pair. Dot adds a semantic color marker to neutral metadata text. Give every status a descriptive visible label.
@@ -186,6 +196,8 @@ Use [Choices](http://127.0.0.1:17320/lab/ui/main?section=choices) to try selecti
 Use [Overlays](http://127.0.0.1:17320/lab/ui/main?section=overlays) to try nested pickers, a confirmation and a scrollable sheet. Use [Feedback](http://127.0.0.1:17320/lab/ui/main?section=feedback) to try toasts, loading and recovery actions. Context Menu remains planned.
 
 Use [Editorial](http://127.0.0.1:17320/lab/ui/main?section=editorial) to inspect section headers, card and row layouts, and announcements. Use [Media](http://127.0.0.1:17320/lab/ui/main?section=media) to compare ratios, image fit and fallbacks. Both sections draw their live examples from the development deployment's public Sites and Games data.
+
+Use [Advertising](http://127.0.0.1:17320/lab/ui/main?section=advertising) to preview the three ad formats, label positions and languages, collapsed placements and linked Banner examples.
 
 Use [Data display](http://127.0.0.1:17320/lab/ui/main?section=data-display) to inspect labels, status variants, descriptions, figures and table density on the canvas and a soft surface.
 

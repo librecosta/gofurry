@@ -1,0 +1,60 @@
+.placement {
+  display: grid;
+  place-items: center;
+  container-type: size;
+  inline-size: 100%;
+  overflow: hidden;
+  border-radius: var(--radius-large);
+  color: inherit;
+  text-decoration: none;
+
+  &[data-banner] { background: var(--surface-hover); }
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+}
+
+.artwork {
+  position: relative;
+  // Keep the label inside the artwork when it is narrower or shorter than its placement.
+  inline-size: min(100cqw, 100cqh * var(--image-aspect));
+  aspect-ratio: var(--image-aspect);
+  border-radius: inherit;
+
+  img {
+    position: absolute;
+    inset: 0;
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    border-radius: inherit;
+    object-fit: contain;
+  }
+}
+
+.label {
+  position: absolute;
+  padding: 2px 6px;
+  border-radius: var(--radius-small);
+  background: rgb(0 0 0 / 68%);
+  color: #fff;
+  font: var(--type-caption-weight) var(--type-caption-size)/var(--type-caption-line) var(--font-sans);
+
+  &[data-position^='top-'] { top: var(--space-8); }
+  &[data-position^='bottom-'] { bottom: var(--space-8); }
+  &[data-position$='-left'] { left: var(--space-8); }
+  &[data-position$='-right'] { right: var(--space-8); }
+}
+
+.fallback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-8);
+  padding: var(--space-4);
+  color: var(--text-secondary);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+}
