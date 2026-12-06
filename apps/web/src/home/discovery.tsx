@@ -3,23 +3,15 @@ import { GameControllerIcon } from '@phosphor-icons/react/dist/ssr/GameControlle
 import { GlobeIcon } from '@phosphor-icons/react/dist/ssr/Globe'
 import { motion, useReducedMotion, type Variants } from 'motion/react'
 import { entityPath } from '../catalog/public-path'
-import { displayCopy, gamePath, mediaURL, type Game } from '../games/data'
+import { displayCopy, gamePath, mediaURL, type EditorialLabel, type GameCardSummary } from '../games/data'
 import { text as gamesCopy } from '../games/messages'
 import { localizedPath, type Locale, type Region } from '../locale-path'
 import { Metadata, SectionHeader } from '../main/ui/editorial'
 import { MediaFrame } from '../main/ui/media-frame'
 import { SiteLogo } from '../navigation/cards'
-import { directoryPath, type Card, type CategoryCode } from '../navigation/data'
+import { directoryPath, type Card } from '../navigation/data'
 import { categories, copy as sitesCopy } from '../navigation/messages'
 import styles from './discovery.module.scss'
-
-const siteInterests = [
-  'community', 'gallery', 'resources', 'literature', 'marketplace', 'knowledge', 'gaming', 'events',
-] as const satisfies readonly CategoryCode[]
-
-const gameInterests = [
-  'adventure', 'indie', 'rpg', 'simulation', 'casual', 'action', 'free_to_play', 'strategy', 'racing', 'sports',
-] as const satisfies readonly Game['genres'][number][]
 
 const copy = {
   en: {
@@ -41,7 +33,7 @@ const coverMotion = {
 
 type DiscoveryContext = { locale: Locale; region: Region }
 
-export function FeaturedDiscovery({ locale, region, sites, games }: DiscoveryContext & { sites: Card[]; games: Game[] }) {
+export function FeaturedDiscovery({ locale, region, sites, games }: DiscoveryContext & { sites: Card[]; games: GameCardSummary[] }) {
   const labels = copy[locale]
   const reducedMotion = useReducedMotion()
   if (!sites.length && !games.length) return null
@@ -89,27 +81,28 @@ export function FeaturedDiscovery({ locale, region, sites, games }: DiscoveryCon
   </div>
 }
 
-export function ExploreByInterest({ locale, region }: DiscoveryContext) {
+export function ExploreMore({ locale, region, sites, games }: DiscoveryContext & { sites: EditorialLabel[]; games: EditorialLabel[] }) {
   const labels = copy[locale]
-  return <section className={styles.interest} aria-labelledby="explore-by-interest">
-    <SectionHeader title={labels.interest} id="explore-by-interest" />
+  if (!sites.length && !games.length) return null
+  return <section className={styles.interest} aria-labelledby="explore-more">
+    <SectionHeader title={labels.interest} id="explore-more" />
     <div className={styles.interestRows}>
-      <div className={styles.interestRow}>
+      {sites.length > 0 && <div className={styles.interestRow}>
         <h3><GlobeIcon size={16} aria-hidden="true" />{labels.sites}</h3>
         <ul role="list">
-          {siteInterests.map(category => <li key={category}>
-            <Link to={directoryPath(locale, region)} search={{ category }} preload={false}>{categories[category][locale]}</Link>
+          {sites.map(({ code, name }) => <li key={code}>
+            <Link to={directoryPath(locale, region)} search={{ category: code }} preload={false}>{name}</Link>
           </li>)}
         </ul>
-      </div>
-      <div className={styles.interestRow}>
+      </div>}
+      {games.length > 0 && <div className={styles.interestRow}>
         <h3><GameControllerIcon size={16} aria-hidden="true" />{gamesCopy[locale].home}</h3>
         <ul role="list">
-          {gameInterests.map(genre => <li key={genre}>
-            <Link to={gamePath('directory', locale, region)} search={{ genre }} preload={false}>{gamesCopy[locale][genre]}</Link>
+          {games.map(({ code, name }) => <li key={code}>
+            <Link to={gamePath('directory', locale, region)} search={{ tag: code }} preload={false}>{name}</Link>
           </li>)}
         </ul>
-      </div>
+      </div>}
     </div>
   </section>
 }

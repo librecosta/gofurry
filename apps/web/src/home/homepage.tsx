@@ -14,7 +14,7 @@ import { SiteLogo } from '../navigation/cards'
 import { directoryPath, type Card } from '../navigation/data'
 import { categories, copy as sitesCopy } from '../navigation/messages'
 import { homepageAdvertisement } from './advertisements'
-import { ExploreByInterest, FeaturedDiscovery } from './discovery'
+import { ExploreMore, FeaturedDiscovery } from './discovery'
 import { featuredBanners } from './featured-banners'
 import { HomepageGameActivity } from './game-activity'
 import type { HomepageContent } from './load'
@@ -38,7 +38,7 @@ const copy = {
 type HomeContext = { locale: Locale; region: Region }
 
 export function Homepage({ page }: { page: HomepageContent & HomeContext }) {
-  const { locale, region } = page
+  const { locale, region, editorial } = page
   const text = copy[locale]
   return <>
     <section className={styles.lead} aria-labelledby="homepage-title">
@@ -55,8 +55,10 @@ export function Homepage({ page }: { page: HomepageContent & HomeContext }) {
       <DailyDiscovery site={page.random} date={page.date} locale={locale} region={region} />
       <ContentBlock page={page} />
     </section>
-    <FeaturedDiscovery locale={locale} region={region} {...page.featured} />
-    <ExploreByInterest locale={locale} region={region} />
+    {editorial && <>
+      <FeaturedDiscovery locale={locale} region={region} sites={editorial.featured_sites} games={editorial.featured_games} />
+      <ExploreMore locale={locale} region={region} sites={editorial.explore_sites} games={editorial.explore_games} />
+    </>}
     <HomepageGameActivity locale={locale} region={region} updates={page.updates} upcoming={page.upcoming} />
   </>
 }

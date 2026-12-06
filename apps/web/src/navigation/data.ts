@@ -106,7 +106,7 @@ function card(value: unknown): Card {
     rank: typeof c.rank === 'number' && Number.isInteger(c.rank) && c.rank >= 1 && c.rank <= 11 ? c.rank : undefined,
   }
 }
-function cards(value: unknown, max: number) {
+export function decodeCards(value: unknown, max: number) {
   assert(Array.isArray(value) && value.length <= max)
   return value.map(card)
 }
@@ -131,7 +131,7 @@ export function decodeHome(value: unknown): Home {
   assert(Array.isArray(tags) && tags.length <= 12 && tags.every(term))
   return {
     version: 1, featured: { primary: optionalCard(featured.primary), secondary_1: optionalCard(featured.secondary_1), secondary_2: optionalCard(featured.secondary_2) },
-    recent: cards(data.recent, 8), trending: cards(data.trending, 8), random: optionalCard(data.random), categories,
+    recent: decodeCards(data.recent, 8), trending: decodeCards(data.trending, 8), random: optionalCard(data.random), categories,
     heat: heat(data.heat), interactions: data.interactions === true, tag_registry: tags,
   }
 }
@@ -143,11 +143,11 @@ export function decodeDirectory(value: unknown): Directory {
     Array.isArray(d.tag_registry) && d.tag_registry.length <= 12 && d.tag_registry.every(term) &&
     sort && effective)
   return {
-    version: 1, items: cards(d.items, 24), total: d.total, next: d.next, sort, effective_sort: effective,
+    version: 1, items: decodeCards(d.items, 24), total: d.total, next: d.next, sort, effective_sort: effective,
     heat: heat(d.heat), tag_registry: d.tag_registry, interactions: d.interactions === true,
   }
 }
 
 export function decodeRelated(value: unknown) {
-  return cards(object(value).items, 6)
+  return decodeCards(object(value).items, 6)
 }

@@ -175,9 +175,9 @@ Daily Discovery links to the Sites Discovery random pick. Trending shows up to t
 
 Featured content and interest navigation are editorially curated surfaces. Preserve the editor's selection and ordering rather than automatically ranking or filling these placements.
 
-Place [Featured Discovery](../apps/web/src/home/discovery.tsx) 32px below the lead. Show four to six sites as open rows and six games as linked covers and metadata. At 1280px and above, align the two headings and use a 40:60 split with a 24px gap. At medium widths, stack the sections and arrange site rows in two or three columns. Keep one site and two game columns on narrow screens. Site logos preserve the full image in a 56px frame. Game covers use the 460:215 MediaFrame and scale to 1.025 on hover over 200ms when motion is allowed.
+Place [Featured Discovery](../apps/web/src/home/discovery.tsx) 32px below the lead. Show up to six sites as open rows and up to six games as linked covers with editorial tags. At 1280px and above, align the two headings and use a 40:60 split with a 24px gap. At medium widths, stack the sections and arrange site rows in two or three columns. Keep one site and two game columns on narrow screens. Site logos preserve the full image in a 56px frame. Game covers use the 460:215 MediaFrame and scale to 1.025 on hover over 200ms when motion is allowed.
 
-Keep [editorial selections](../apps/web/src/home/editorial-selection.server.ts) in deployment-specific order. Resolve each public ID through the same-region public directory using the configured search term. Skip unavailable IDs and omit empty featured sections. Development selections are eligible only in development. Explore by Interest uses ordered category and genre codes and links directly to the localized directory filters.
+Read the [public homepage arrangement](../docs/homepage-editorial.md) in its saved order. The API supplies eligible entries, published media and localized labels. Explore More links directly to Site categories and Game editorial tags in the localized directories. Let empty sections collapse.
 
 Place [Game Updates and Coming Soon](../apps/web/src/home/game-activity.tsx) 32px below Explore More. Use an open 60:40 split with a 24px gap from 1024px, then stack the sections below it. Both use the same public Games Discovery response as the lead. Omit each empty section.
 
