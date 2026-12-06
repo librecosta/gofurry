@@ -14,6 +14,7 @@ import { SiteLogo } from '../navigation/cards'
 import { directoryPath, type Card } from '../navigation/data'
 import { categories, copy as sitesCopy } from '../navigation/messages'
 import { homepageAdvertisement } from './advertisements'
+import { ExploreByInterest, FeaturedDiscovery } from './discovery'
 import { featuredBanners } from './featured-banners'
 import type { HomepageContent } from './load'
 import styles from './homepage.module.scss'
@@ -38,20 +39,24 @@ type HomeContext = { locale: Locale; region: Region }
 export function Homepage({ page }: { page: HomepageContent & HomeContext }) {
   const { locale, region } = page
   const text = copy[locale]
-  return <section className={styles.lead} aria-labelledby="homepage-title">
-    <h1 id="homepage-title" className={styles.accessible}>{text.home}</h1>
-    <div className={styles.portraitAd}>
-      <Advertisement {...homepageAdvertisement('portrait', locale, region)} format="portrait" locale={locale} />
-    </div>
-    <div className={styles.compactAd}>
-      <Advertisement {...homepageAdvertisement('compact', locale, region)} format="compact" locale={locale} />
-    </div>
-    <div className={styles.feature}>
-      <BannerCarousel className={styles.carousel} items={featuredBanners(locale, region)} locale={locale} />
-    </div>
-    <DailyDiscovery site={page.random} date={page.date} locale={locale} region={region} />
-    <ContentBlock page={page} />
-  </section>
+  return <>
+    <section className={styles.lead} aria-labelledby="homepage-title">
+      <h1 id="homepage-title" className={styles.accessible}>{text.home}</h1>
+      <div className={styles.portraitAd}>
+        <Advertisement {...homepageAdvertisement('portrait', locale, region)} format="portrait" locale={locale} />
+      </div>
+      <div className={styles.compactAd}>
+        <Advertisement {...homepageAdvertisement('compact', locale, region)} format="compact" locale={locale} />
+      </div>
+      <div className={styles.feature}>
+        <BannerCarousel className={styles.carousel} items={featuredBanners(locale, region)} locale={locale} />
+      </div>
+      <DailyDiscovery site={page.random} date={page.date} locale={locale} region={region} />
+      <ContentBlock page={page} />
+    </section>
+    <FeaturedDiscovery locale={locale} region={region} {...page.featured} />
+    <ExploreByInterest locale={locale} region={region} />
+  </>
 }
 
 function DailyDiscovery({ site, date, locale, region }: HomeContext & { site?: Card | null; date: number }) {

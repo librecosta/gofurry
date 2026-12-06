@@ -1,5 +1,6 @@
 import { useCallback, useState, type ComponentPropsWithoutRef } from 'react'
 import { ImageIcon } from '@phosphor-icons/react/dist/ssr/Image'
+import { motion, type Variants } from 'motion/react'
 import { cx } from '../../styles/classes'
 import { EmptyState, Skeleton } from './feedback'
 import styles from './media-frame.module.scss'
@@ -14,15 +15,17 @@ export type MediaFrameProps = Pick<ComponentPropsWithoutRef<'img'>, 'alt' | 'src
   className?: string
 }
 
+type MediaFrameMotion = { imageVariants?: Variants }
+
 export function MediaFrame({
   ratio, fit = 'cover', className, src, emptyLabel = 'No image available', errorLabel = 'Image unavailable', ...image
-}: MediaFrameProps) {
+}: MediaFrameProps & MediaFrameMotion) {
   return <div className={cx(styles.frame, className)} data-ratio={ratio} data-fit={fit}>
     {src ? <MediaImage key={src} {...image} src={src} errorLabel={errorLabel} /> : <MediaFallback label={emptyLabel} />}
   </div>
 }
 
-function MediaImage({ position, errorLabel, ...image }: Pick<MediaFrameProps, 'alt' | 'position' | 'loading' | 'fetchPriority'> & {
+function MediaImage({ position, errorLabel, imageVariants, ...image }: Pick<MediaFrameProps, 'alt' | 'position' | 'loading' | 'fetchPriority'> & MediaFrameMotion & {
   src: string; errorLabel: string
 }) {
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading')
@@ -30,9 +33,10 @@ function MediaImage({ position, errorLabel, ...image }: Pick<MediaFrameProps, 'a
     if (element?.complete) setStatus(element.naturalWidth > 0 ? 'ready' : 'failed')
   }, [])
   if (status === 'failed') return <MediaFallback label={errorLabel} alt={image.alt} />
+  const Image = imageVariants ? motion.img : 'img'
   return <>
     {status === 'loading' && <Skeleton className={styles.placeholder} />}
-    <img {...image}
+    <Image {...image} {...(imageVariants && { variants: imageVariants })}
       className={styles.image}
       style={position ? { objectPosition: position } : undefined}
       ref={checkCachedImage}
