@@ -36,6 +36,25 @@ test('health probes and direct SSR navigation', async ({ request }) => {
   expect(await missing.text()).toMatch(/aria-label="(?:GoFurry footer|GoFurry 页脚)"/)
 })
 
+test('footer information pages have localized routes and noindex responses', async ({ request }) => {
+  const prefix = process.env.WEB_REGION === 'INTL' ? '/zh' : '/en'
+  const alternate = prefix.slice(1)
+  for (const path of ['/about', '/advertising', '/contact', '/terms', '/privacy', '/legal']) {
+    for (const target of [path, prefix + path]) {
+      const response = await request.get(target)
+      expect(response.status()).toBe(200)
+      expect(response.headers()['x-robots-tag']).toBe('noindex')
+      const html = await response.text()
+      expect(html).toContain('name="robots" content="noindex"')
+      expect(html).toContain('href="' + target + '"')
+      expect(html).not.toContain('data-variant="channel"')
+      if (target.startsWith(prefix + '/')) expect(html).toContain('<html lang="' + alternate + '"')
+    }
+  }
+  expect((await request.get(prefix)).status()).toBe(200)
+  expect((await request.get('/fr/about')).status()).toBe(404)
+})
+
 test('production excludes the Gallery and section deep links', async ({ request }) => {
   for (const path of [
     '/lab/ui/', '/lab/ui/start?section=overlays', '/lab/ui/main?section=inputs',

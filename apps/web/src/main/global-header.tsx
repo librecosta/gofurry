@@ -23,13 +23,13 @@ const messages = {
   en: {
     home: 'Home', sites: 'Sites', games: 'Games', start: 'Start', navigation: 'Main navigation',
     ecosystem: 'GoFurry ecosystem', preferences: 'Preferences', appearance: 'Appearance', language: 'Language',
-    content: 'Content preference', contentHint: 'Public results currently show SFW content.',
+    content: 'Content preference',
     light: 'Light', dark: 'Dark', system: 'System',
   },
   zh: {
     home: '首页', sites: '网站', games: '游戏', start: '起始页', navigation: '主导航',
     ecosystem: 'GoFurry 生态导航', preferences: '偏好设置', appearance: '外观', language: '语言',
-    content: '内容偏好', contentHint: '当前公开结果仅展示 SFW 内容。',
+    content: '内容偏好',
     light: '浅色', dark: '深色', system: '跟随系统',
   },
 } as const
@@ -212,7 +212,6 @@ function HeaderPreferencesPanel({
     {region === 'INTL' && <div className={styles.preference}>
       <span>{copy.content}</span>
       <SegmentedControl label={copy.content} choices={contentModes} value={contentPreference} onChange={onContentPreferenceChange} />
-      <small>{copy.contentHint}</small>
     </div>}
     <div className={styles.preference}>
       <span>{copy.language}</span>

@@ -4,6 +4,7 @@ import { PaperPlaneTiltIcon } from '@phosphor-icons/react/dist/ssr/PaperPlaneTil
 import { ShieldIcon } from '@phosphor-icons/react/dist/ssr/Shield'
 import { cnDeploymentFilings, icpFilingLookup } from '../deployment-filings'
 import { localizedPath, type Locale, type Region } from '../locale-path'
+import { footerInformationGroups } from './destinations'
 import { IconLink, Link } from './ui/actions'
 import { Tooltip } from './ui/overlays'
 import { PageContainer } from './ui/page-container'
@@ -33,30 +34,16 @@ const communityLinks = [
   { label: 'Telegram', icon: PaperPlaneTiltIcon, href: 'https://t.me/GoFurryOfficial', region: 'INTL' },
 ] as const
 
-const informationGroups = [
-  { label: { en: 'Information', zh: '信息' }, pages: [
-    { path: '/about', label: { en: 'About', zh: '关于我们' } },
-    { path: '/advertising', label: { en: 'Advertising', zh: '广告合作' } },
-    { path: '/contact', label: { en: 'Contact', zh: '联系我们' } },
-  ] },
-  { label: { en: 'Legal', zh: '法律' }, pages: [
-    { path: '/terms', label: { en: 'Terms of Service', zh: '服务条款' } },
-    { path: '/privacy', label: { en: 'Privacy Policy', zh: '隐私政策' } },
-    { path: '/legal', label: { en: 'Legal Notice', zh: '法律声明' } },
-  ] },
-] as const
-
 const attribution = {
   INTL: { name: 'LibreCosta', href: 'https://librecosta.com/', lang: 'en' },
   CN: { name: '成都远岸开物科技有限公司', href: 'https://librecosta.cn/', lang: 'zh-Hans' },
 } as const
 
-export function GlobalFooter({ locale, region, preview = false }: { locale: Locale; region: Region; preview?: boolean }) {
+export function GlobalFooter({ locale, region, previewFilings = false }: { locale: Locale; region: Region; previewFilings?: boolean }) {
   const text = copy[locale]
   const owner = attribution[region]
   const year = new Date().getUTCFullYear()
   const years = year > 2026 ? `2026–${year}` : '2026'
-  const showPreview = import.meta.env.DEV && preview
 
   return <footer className={styles.footer} aria-label={text.footer} lang={locale === 'zh' ? 'zh-Hans' : 'en'}>
     <PageContainer>
@@ -73,9 +60,13 @@ export function GlobalFooter({ locale, region, preview = false }: { locale: Loca
               </Tooltip>)}
           </nav>
         </div>
-        {showPreview && informationGroups.map(group => <section key={group.label.en}>
+        {footerInformationGroups.map(group => <section key={group.label.en}>
           <h2>{group.label[locale]}</h2>
-          <ul>{group.pages.map(page => <li key={page.path}>{page.label[locale]}</li>)}</ul>
+          <ul>{group.pages.map(page => <li key={page.path}>
+            <RouterLink className={styles.pageLink} to={localizedPath(page.path, locale, region)} activeOptions={{ exact: true }}>
+              {page.label[locale]}
+            </RouterLink>
+          </li>)}</ul>
         </section>)}
       </div>
       <div className={styles.copyright}>
@@ -83,7 +74,7 @@ export function GlobalFooter({ locale, region, preview = false }: { locale: Loca
           <span lang="en">© {years} GoFurry · Explore the Furry World.</span>
           <Link className={styles.attribution} variant="external" href={owner.href} lang={owner.lang}>{owner.name}</Link>
         </div>
-        {region === 'CN' && <FilingRow text={text} preview={showPreview} />}
+        {region === 'CN' && <FilingRow text={text} preview={import.meta.env.DEV && previewFilings} />}
       </div>
     </PageContainer>
   </footer>

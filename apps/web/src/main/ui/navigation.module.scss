@@ -34,7 +34,7 @@
   &:focus-visible { @include focus-ring; }
 }
 
-.navList:is([data-variant='editorial'], [data-variant='channel']) .navItem:is([data-active], [aria-current])::after {
+.navList[data-variant='editorial'] .navItem:is([data-active], [aria-current])::after {
   content: '';
   position: absolute;
   inset: auto var(--space-4) 0;
@@ -53,14 +53,23 @@
   .navItem {
     padding: 0;
     border-radius: 0;
-    font-weight: var(--type-ui-weight);
     white-space: nowrap;
+    transition: color var(--motion-fast) ease;
     &:is(:hover, :active) { background: transparent; }
-    &[aria-current] {
-      color: var(--text);
-      font-weight: var(--type-content-title-weight);
-      &::after { inset-inline: 0; }
+    &[aria-current] { color: var(--text); }
+    &::after {
+      content: '';
+      position: absolute;
+      inset: auto 0 0;
+      block-size: 2px;
+      border-radius: var(--radius-full);
+      background: currentColor;
+      opacity: 0;
+      transition: opacity var(--motion-fast) ease;
+      pointer-events: none;
+      @media (forced-colors: active) { forced-color-adjust: none; background: Highlight; }
     }
+    &[aria-current]::after { opacity: 1; }
     &:focus-visible { outline-offset: 0; }
   }
 }
