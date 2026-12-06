@@ -1,0 +1,82 @@
+import { Link } from '@tanstack/react-router'
+import { entityPath } from '../catalog/public-path'
+import { criteriaQuery, displayCopy, gamePath, mediaURL, type Game } from '../games/data'
+import { text as gamesCopy } from '../games/messages'
+import { utcDate } from '../games/profile-data'
+import type { Locale, Region } from '../locale-path'
+import { SectionHeader } from '../main/ui/editorial'
+import { MediaFrame } from '../main/ui/media-frame'
+import type { HomepageContent } from './load'
+import styles from './game-activity.module.scss'
+
+const copy = {
+  en: {
+    updates: 'Game Updates', games: 'Explore games', upcoming: 'Coming Soon', all: 'View all',
+    noCover: 'No cover available', coverUnavailable: 'Cover unavailable',
+  },
+  zh: {
+    updates: '游戏动态', games: '探索游戏', upcoming: '即将发行', all: '查看全部',
+    noCover: '暂无封面', coverUnavailable: '封面不可用',
+  },
+}
+
+export function HomepageGameActivity({ updates, upcoming, locale, region }: Pick<HomepageContent, 'updates' | 'upcoming'> & {
+  locale: Locale; region: Region
+}) {
+  if (!updates.length && !upcoming.length) return null
+  const labels = copy[locale]
+
+  return <div className={styles.activity} data-paired={Boolean(updates.length && upcoming.length) || undefined}>
+    {updates.length > 0 && <section aria-labelledby="game-updates">
+      <SectionHeader title={labels.updates} id="game-updates"
+        action={{ label: labels.games, href: gamePath('home', locale, region), internal: true }} />
+      <ul className={styles.updates} role="list">
+        {updates.map(item => <li key={item.public_id + ':' + item.app_id + ':' + item.gid}>
+          <div className={styles.updateCopy}>
+            <h3><a className={styles.updateTitle} href={item.url} rel="noreferrer">{item.title}</a></h3>
+            <p className={styles.byline}>
+              <span>{gamesCopy[locale].steam}</span>
+              {item.game && <>
+                <span aria-hidden="true">·</span>
+                <Link to={entityPath('games', item.public_id, item.slug, locale, region)} preload={false} lang={item.game.locale}>
+                  {item.game.name}
+                </Link>
+              </>}
+            </p>
+          </div>
+          <time dateTime={item.published_at}>{utcDate(item.published_at, locale)}</time>
+        </li>)}
+      </ul>
+    </section>}
+    {upcoming.length > 0 && <section aria-labelledby="coming-soon">
+      <SectionHeader title={labels.upcoming} id="coming-soon" action={{ label: labels.all, internal: true,
+        href: gamePath('directory', locale, region) + criteriaQuery({ phase: 'upcoming', sort: 'upcoming_asc' }),
+      }} />
+      <ul className={styles.upcoming} role="list">
+        {upcoming.map(game => {
+          const name = displayCopy(game, locale)
+          return <li key={game.public_id}>
+            <Link className={styles.game} to={entityPath('games', game.public_id, game.slug, locale, region)} preload={false}>
+              <MediaFrame ratio="game" src={mediaURL(game.cover_url)} alt="" loading="lazy"
+                emptyLabel={labels.noCover} errorLabel={labels.coverUnavailable} />
+              <div>
+                <h3 lang={name.locale}>{name.name}</h3>
+                <p><ReleaseDate release={game.release} locale={locale} /></p>
+              </div>
+            </Link>
+          </li>
+        })}
+      </ul>
+    </section>}
+  </div>
+}
+
+function ReleaseDate({ release, locale }: { release: Game['release']; locale: Locale }) {
+  if (release?.precision === 'day' && release.day) {
+    return <time dateTime={release.day}>{utcDate(release.day, locale)}</time>
+  }
+  if (release && ['month', 'quarter', 'year'].includes(release.precision) && typeof release.text === 'string' && release.text.trim()) {
+    return <span lang={release.locale}>{release.text}</span>
+  }
+  return gamesCopy[locale].tba
+}

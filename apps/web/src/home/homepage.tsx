@@ -16,6 +16,7 @@ import { categories, copy as sitesCopy } from '../navigation/messages'
 import { homepageAdvertisement } from './advertisements'
 import { ExploreByInterest, FeaturedDiscovery } from './discovery'
 import { featuredBanners } from './featured-banners'
+import { HomepageGameActivity } from './game-activity'
 import type { HomepageContent } from './load'
 import styles from './homepage.module.scss'
 
@@ -56,6 +57,7 @@ export function Homepage({ page }: { page: HomepageContent & HomeContext }) {
     </section>
     <FeaturedDiscovery locale={locale} region={region} {...page.featured} />
     <ExploreByInterest locale={locale} region={region} />
+    <HomepageGameActivity locale={locale} region={region} updates={page.updates} upcoming={page.upcoming} />
   </>
 }
 

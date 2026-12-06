@@ -404,10 +404,33 @@ WITH latest AS (
   AND e.scope_key=encode(sha256(convert_to('{"namespace":'||to_json(src.namespace)::text||',"egress_region":'||
    to_json(p.scope->>'egress_region')::text||',"dimensions":{"section":"news"}}','UTF8')),'hex')))
  ORDER BY g.public_id,e.gid,e.observed_at DESC,src.id
+), events AS (
+ SELECT DISTINCT ON (g.public_id,s.external_key,e.announcement_gid)
+  g.public_id,g.slug,s.external_key,e.announcement_gid AS gid,e.published_at,e.observation_id,
+  jsonb_build_object('title',e.headline,'url','https://store.steampowered.com/news/app/'||s.external_key||'/view/'||e.announcement_gid) AS value,
+  e.hidden OR NOT e.eligible AS suppressed
+ FROM game_channel_public g JOIN game_sources s ON s.game_id=g.id AND s.platform_code='steam' AND s.active
+ JOIN game_steam_events e ON e.game_source_id=s.id
+ JOIN game_steam_event_versions v ON v.event_id=e.id AND v.body_hash=e.body_hash
+ WHERE (e.namespace='harvest-v2' OR e.egress_region=$1::text) AND e.language IN (0,6)
+  AND e.published_at BETWEEN statement_timestamp()-interval '90 days' AND statement_timestamp()
+ ORDER BY g.public_id,s.external_key,e.announcement_gid,
+  (e.language=CASE $2::text WHEN 'zh' THEN 6 ELSE 0 END) DESC,e.observed_at DESC,e.id
+), combined AS (
+ SELECT public_id,slug,external_key,gid,published_at,observation_id,value FROM events WHERE NOT suppressed
+ UNION ALL
+ SELECT n.public_id, n.slug, n.external_key, n.gid, n.published_at, n.observation_id, n.value FROM latest n WHERE NOT EXISTS (
+  SELECT 1 FROM events e WHERE e.public_id=n.public_id AND e.external_key=n.external_key
+   AND (e.gid=n.gid OR e.gid=substring(n.value->>'url' FROM '/([0-9]+)/?$')))
 )
-SELECT public_id,slug,external_key,gid,published_at,observation_id,value FROM latest
+SELECT public_id,slug,external_key,gid,published_at,observation_id,value FROM combined
 ORDER BY published_at DESC,gid DESC,public_id LIMIT 6
 `
+
+type GameChannelNewsParams struct {
+	Egress string `json:"egress"`
+	Locale string `json:"locale"`
+}
 
 type GameChannelNewsRow struct {
 	PublicID      string             `json:"public_id"`
@@ -419,8 +442,8 @@ type GameChannelNewsRow struct {
 	Value         []byte             `json:"value"`
 }
 
-func (q *Queries) GameChannelNews(ctx context.Context, egress string) ([]GameChannelNewsRow, error) {
-	rows, err := q.db.Query(ctx, gameChannelNews, egress)
+func (q *Queries) GameChannelNews(ctx context.Context, arg GameChannelNewsParams) ([]GameChannelNewsRow, error) {
+	rows, err := q.db.Query(ctx, gameChannelNews, arg.Egress, arg.Locale)
 	if err != nil {
 		return nil, err
 	}

@@ -179,6 +179,10 @@ Place [Featured Discovery](../apps/web/src/home/discovery.tsx) 32px below the le
 
 Keep [editorial selections](../apps/web/src/home/editorial-selection.server.ts) in deployment-specific order. Resolve each public ID through the same-region public directory using the configured search term. Skip unavailable IDs and omit empty featured sections. Development selections are eligible only in development. Explore by Interest uses ordered category and genre codes and links directly to the localized directory filters.
 
+Place [Game Updates and Coming Soon](../apps/web/src/home/game-activity.tsx) 32px below Explore by Interest. Use an open 60:40 split with a 24px gap from 1024px, then stack the sections below it. Both use the same public Games Discovery response as the lead. Omit each empty section.
+
+Game Updates shows up to six official announcements by publication date, newest first. Link titles to the original Steam announcement and link the game name when it is already available from homepage data. Coming Soon keeps Discovery order and shows up to four games with 112px-wide covers. Localize confirmed days and preserve the original month, quarter or year for less precise release information. View all opens the game directory with the upcoming filter and upcoming-date sort.
+
 ### Data display
 
 Use [Tag](../apps/web/src/main/ui/data-display.tsx) for static categories and attributes. Use FilterChip when a reader can apply or remove a filter. Use Status when the label expresses an explicit state. Soft uses the semantic text and surface pair. Dot adds a semantic color marker to neutral metadata text. Give every status a descriptive visible label.

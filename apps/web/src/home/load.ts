@@ -1,6 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getRequest } from '@tanstack/react-start/server'
 import { publicOrigin } from '../catalog/public-origin.server'
+import { displayCopy } from '../games/data'
 import { readGames } from '../games/read.server'
 import { readHome } from '../navigation/read.server'
 import type { Locale } from '../locale-path'
@@ -30,6 +31,16 @@ export const readHomepage = createServerFn({ method: 'GET' }).validator((locale:
     return Number.isFinite(publishedAt) ? [{ kind, item, publishedAt }] : []
   }).sort((a, b) => b.publishedAt - a.publishedAt).slice(0, 3)
 
+  const gameNames = new Map([
+    ...featured.games, ...(games?.featured.map(({ game }) => game) ?? []),
+    ...(games?.recent ?? []), ...(games?.upcoming ?? []), ...(games?.released ?? []), ...(games?.offers ?? []),
+  ].map(game => [game.public_id, displayCopy(game, locale)]))
+  const updates = (games?.news ?? []).flatMap(item => {
+    const publishedAt = Date.parse(item.published_at)
+    return item.title.trim() && Number.isFinite(publishedAt)
+      ? [{ ...item, publishedAt, game: gameNames.get(item.public_id) }] : []
+  }).sort((a, b) => b.publishedAt - a.publishedAt).slice(0, 6)
+
   return {
     origin: publicOrigin(),
     date: Date.now(),
@@ -39,5 +50,7 @@ export const readHomepage = createServerFn({ method: 'GET' }).validator((locale:
     recent,
     recentUnavailable: !sites || !games,
     featured,
+    updates,
+    upcoming: games?.upcoming.filter(game => game.release_state === 'upcoming').slice(0, 4) ?? [],
   }
 })

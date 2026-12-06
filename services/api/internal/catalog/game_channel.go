@@ -367,7 +367,7 @@ func (s *Service) GameHome(ctx context.Context, market ChannelMarket, locale str
 		}
 		result.Collections = append(result.Collections, item)
 	}
-	news, err := q.GameChannelNews(ctx, egress)
+	news, err := q.GameChannelNews(ctx, dbgen.GameChannelNewsParams{Egress: egress, Locale: locale})
 	if err != nil {
 		return GameChannel{}, classify(err)
 	}
