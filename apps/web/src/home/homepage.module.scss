@@ -192,7 +192,7 @@
   font-weight: var(--type-content-title-weight);
 }
 
-.siteName, .recentName, .contextPrimary, .discovery > span:last-of-type {
+.siteName, .recentName, .contextPrimary, .discoveryName {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -214,6 +214,7 @@
 }
 
 .discovery { margin-block-start: var(--space-8); }
+.discoveryName { display: block; }
 .empty {
   margin: var(--space-8) 0 0;
   color: var(--text-secondary);

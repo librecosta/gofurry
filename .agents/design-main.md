@@ -111,7 +111,13 @@ The document gauge adapts the [TuneShape Vertical Scroll Gauge](https://github.c
 
 ### Actions
 
-Use the [main-site action primitives](../apps/web/src/main/ui/actions.tsx). Button offers Primary, Secondary, Ghost and Danger with Compact, Default and Large sizes. Give icon-only actions an accessible name and use the pressed state for toggles. Use the body link in prose, the section link for editorial navigation and the external link for off-site destinations. Links retain native anchor behavior.
+Use the [main-site action primitives](../apps/web/src/main/ui/actions.tsx). Button offers Primary, Secondary, Ghost and Danger with Compact, Default and Large sizes. Give icon-only actions an accessible name and use the pressed state for toggles. Links retain native anchor behavior.
+
+> Use native underlines for prose and long content links, contracting editorial underlines for short section actions, and directional reveal underlines for footer navigation.
+
+Standard links use the default `Link` styling. Content titles retain their own native hover underline, and `external` adds an outbound icon to the Standard treatment. Editorial links use `variant="section"`, including `SectionHeader` actions. Their 1px underline contracts to 62% over 180ms. Footer text navigation, attribution and filing links use `variant="footer"` with a 220ms directional reveal. Draw the line under the label and keep accompanying icons outside it. Preserve focus-visible feedback and apply the final state immediately in reduced motion. Compare all three in [Actions](http://127.0.0.1:17320/lab/ui/main?section=actions).
+
+The underline motion adapts Tool4Furry's [editorial action](https://github.com/librecosta/tool4furry/blob/master/src/styles/_editorial-link.scss) and [footer styles](https://github.com/librecosta/tool4furry/blob/master/src/components/site/SiteFooter.module.scss). See the [BSD notice](../apps/web/public/License/tool4furry-editorial-links.txt).
 
 ### Input fields
 

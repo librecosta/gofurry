@@ -80,13 +80,60 @@
 }
 
 .link {
+  // Adapted from the Tool4Furry underline recipes. See /License/tool4furry-editorial-links.txt.
+  &.section, &.footer {
+    text-decoration: none;
+    &:hover { text-decoration: none; }
+  }
+
   &.section {
+    --underline-size: 1;
+    --underline-origin: left;
+    --underline-duration: 180ms;
+    --underline-offset: -2px;
     color: var(--text);
     font-weight: var(--type-ui-weight-emphasis);
-    text-decoration: none;
-    &:hover { text-decoration: underline; }
+    &:is(:hover, :focus-visible) { --underline-size: 0.62; }
     &:active { color: var(--link); }
   }
+
+  &.footer {
+    --underline-size: 0;
+    --underline-origin: right;
+    --underline-duration: 220ms;
+    --underline-offset: 0px;
+    color: var(--footer-link-color, var(--text-secondary));
+    &:is(:hover, :focus-visible) {
+      --underline-size: 1;
+      --underline-origin: left;
+      color: var(--text);
+    }
+  }
+
   &.external { text-decoration-color: color-mix(in srgb, var(--link) 65%, transparent); }
 }
-.linkIcon { margin-inline-start: 0.3em; vertical-align: -0.12em; width: 0.85em; height: 0.85em; }
+
+.linkLabel {
+  position: relative;
+  display: inline-block;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset-inline: 0;
+    inset-block-end: var(--underline-offset);
+    border-block-end: 1px solid currentColor;
+    pointer-events: none;
+    transform: scaleX(var(--underline-size));
+    transform-origin: var(--underline-origin);
+    transition: transform var(--underline-duration) ease;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &::after { transition: none; }
+  }
+}
+
+.linkIcon { flex: none; margin-inline-start: 0.3em; vertical-align: -0.12em; width: 0.85em; height: 0.85em; }

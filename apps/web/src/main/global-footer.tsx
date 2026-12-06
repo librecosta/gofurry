@@ -5,7 +5,7 @@ import { ShieldIcon } from '@phosphor-icons/react/dist/ssr/Shield'
 import { cnDeploymentFilings, icpFilingLookup } from '../deployment-filings'
 import { localizedPath, type Locale, type Region } from '../locale-path'
 import { footerInformationGroups } from './destinations'
-import { IconLink, Link } from './ui/actions'
+import { IconLink, InternalLink, Link } from './ui/actions'
 import { Tooltip } from './ui/overlays'
 import { PageContainer } from './ui/page-container'
 import styles from './global-footer.module.scss'
@@ -63,16 +63,16 @@ export function GlobalFooter({ locale, region, previewFilings = false }: { local
         {footerInformationGroups.map(group => <section key={group.label.en}>
           <h2>{group.label[locale]}</h2>
           <ul>{group.pages.map(page => <li key={page.path}>
-            <RouterLink className={styles.pageLink} to={localizedPath(page.path, locale, region)} activeOptions={{ exact: true }}>
+            <InternalLink variant="footer" to={localizedPath(page.path, locale, region)} activeOptions={{ exact: true }}>
               {page.label[locale]}
-            </RouterLink>
+            </InternalLink>
           </li>)}</ul>
         </section>)}
       </div>
       <div className={styles.copyright}>
         <div className={styles.row}>
           <span lang="en">© {years} GoFurry · Explore the Furry World.</span>
-          <Link className={styles.attribution} variant="external" href={owner.href} lang={owner.lang}>{owner.name}</Link>
+          <Link className={styles.attribution} variant="footer" href={owner.href} lang={owner.lang} externalIcon>{owner.name}</Link>
         </div>
         {region === 'CN' && <FilingRow text={text} preview={import.meta.env.DEV && previewFilings} />}
       </div>
@@ -85,9 +85,10 @@ function FilingRow({ text, preview }: { text: (typeof copy)[Locale]; preview: bo
   if (!preview && !icp && !publicSecurity) return null
 
   return <div className={styles.filings}>
-    {icp ? <Link href={icpFilingLookup}>{icp.number}</Link> : preview && <span>{text.icpPending}</span>}
-    {publicSecurity ? <Link className={styles.publicSecurity} href={publicSecurity.queryUrl}>
-      <img src={publicSecurity.icon} alt={text.securityIcon} width={12} height={12} />{publicSecurity.number}
+    {icp ? <Link variant="footer" href={icpFilingLookup}>{icp.number}</Link> : preview && <span>{text.icpPending}</span>}
+    {publicSecurity ? <Link className={styles.publicSecurity} variant="footer" href={publicSecurity.queryUrl}
+      leadingIcon={<img src={publicSecurity.icon} alt={text.securityIcon} width={12} height={12} />}>
+      {publicSecurity.number}
     </Link> : preview && <span className={styles.publicSecurity}><ShieldIcon size={12} aria-hidden="true" />{text.securityPending}</span>}
   </div>
 }

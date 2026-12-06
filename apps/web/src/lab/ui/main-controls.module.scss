@@ -27,9 +27,11 @@
 
 .editorialLinks {
   display: grid;
-  gap: var(--space-8);
-  padding: 0;
-  list-style: none;
+  gap: var(--space-16);
+  margin: 0;
+
+  dt { color: var(--text-secondary); font-size: var(--type-metadata-size); }
+  dd { margin: var(--space-4) 0 0; max-inline-size: 30ch; }
 }
 
 .status {

@@ -50,12 +50,18 @@ export function IconLink({ size = 'compact', className, children, ...props }:
   </a>
 }
 
-export function Link({ variant = 'body', className, children, ...props }:
-  ComponentPropsWithRef<'a'> & { variant?: 'body' | 'section' | 'external' }) {
+export function Link({ variant = 'body', className, children, leadingIcon, externalIcon, ...props }:
+  ComponentPropsWithRef<'a'> & {
+    variant?: 'body' | 'section' | 'external' | 'footer'
+    leadingIcon?: ReactNode
+    externalIcon?: boolean
+  }) {
+  const animated = variant === 'section' || variant === 'footer'
   return <a {...props} className={cx(styles.link, variant !== 'body' && styles[variant], className)}>
-    {children}
-    {variant === 'section' && <ArrowRightIcon className={styles.linkIcon} aria-hidden="true" />}
-    {variant === 'external' && <ArrowUpRightIcon className={styles.linkIcon} aria-hidden="true" />}
+    {leadingIcon}
+    {animated ? <span className={styles.linkLabel}>{children}</span> : children}
+    {variant === 'external' || externalIcon ? <ArrowUpRightIcon className={styles.linkIcon} aria-hidden="true" />
+      : variant === 'section' && <ArrowRightIcon className={styles.linkIcon} aria-hidden="true" />}
   </a>
 }
 

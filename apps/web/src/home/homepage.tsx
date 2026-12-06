@@ -86,9 +86,9 @@ function DailyDiscovery({ site, date, locale, region }: HomeContext & { site?: C
         <CaretRightIcon size={16} aria-hidden="true" />
       </button>}>
       {site && label ? <InternalLink variant="section" className={styles.discovery}
-        to={entityPath('sites', site.public_id, site.slug, locale, region)} lang={label.locale}>
-        <SiteLogo className={styles.siteMark} name={label.name} locale={label.locale} src={site.logo_url} />
-        <span>{label.name}</span>
+        to={entityPath('sites', site.public_id, site.slug, locale, region)} lang={label.locale}
+        leadingIcon={<SiteLogo className={styles.siteMark} name={label.name} locale={label.locale} src={site.logo_url} />}>
+        <span className={styles.discoveryName}>{label.name}</span>
       </InternalLink> : <p className={styles.empty}>{site === null ? text.noDiscovery : text.unavailable}</p>}
     </Popover>
   </div>
