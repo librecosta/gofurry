@@ -18,7 +18,7 @@ const copy = {
   },
 }
 
-const dwell = 6
+const dwell = 5
 
 export function BannerCarousel({ items, locale, className }: {
   items: readonly BannerProps[]
