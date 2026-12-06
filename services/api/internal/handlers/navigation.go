@@ -23,6 +23,24 @@ func NavigationHome(service *navigation.Service) fiber.Handler {
 	}
 }
 
+func HomepageEditorial(service *navigation.Service, region string) fiber.Handler {
+	return func(c fiber.Ctx) error {
+		locale := "en"
+		if region == "CN" {
+			locale = "zh"
+		}
+		args := c.Request().URI().QueryArgs()
+		if args.Len() != 0 {
+			if args.Len() != 1 || !args.Has("locale") {
+				return catalogResponse(c, nil, catalog.ErrInvalid)
+			}
+			locale = c.Query("locale")
+		}
+		result, err := service.HomepageEditorial(c.Context(), locale)
+		return catalogResponse(c, result, err)
+	}
+}
+
 func NavigationDirectory(service *navigation.Service, region string) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		f := navigation.Filters{Locale: "en"}

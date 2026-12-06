@@ -3,6 +3,9 @@ WITH picked AS MATERIALIZED (
  SELECT g.* FROM game_channel_public g WHERE
  (sqlc.arg(store_filter)::text='' OR EXISTS (
   SELECT 1 FROM game_sources s WHERE s.game_id=g.id AND s.platform_code=sqlc.arg(store_filter) AND s.active))
+ AND (sqlc.arg(tag_filter)::text='' OR EXISTS (
+  SELECT 1 FROM game_editorial_tag_members m JOIN game_public_editorial_tags t ON t.id=m.tag_id
+  WHERE m.game_id=g.id AND t.code=sqlc.arg(tag_filter)))
  AND (g.first_published_at IS NULL OR g.first_published_at<=sqlc.arg(as_of)::timestamptz)
  AND (NOT sqlc.arg(has_after)::boolean OR
   (g.first_published_at IS NULL AND sqlc.arg(after_bucket)::integer=0)
@@ -12,8 +15,8 @@ WITH picked AS MATERIALIZED (
  ORDER BY g.first_published_at DESC NULLS LAST,g.public_id LIMIT sqlc.arg(take_rows)::integer
 )
 SELECT game_channel_card(g.id,g.public_id,g.slug,g.first_published_at,
- game_published_text(g.id),f.genres,f.systems,f.release_state,f.release,
- game_public_cover(g.id,CASE sqlc.arg(language)::text WHEN 'zh-cn' THEN 'zh' ELSE 'en' END),
+ CASE sqlc.arg(language)::text WHEN 'zh-cn' THEN 'zh' ELSE 'en' END,
+ f.genres,f.systems,f.release_state,f.release,
  (SELECT q.price FROM game_channel_quotes(sqlc.arg(country),sqlc.arg(currency)::text,sqlc.arg(egress)) q(game_id,game_source_id,locale,confirmed_at,price)
   WHERE q.game_id=g.id ORDER BY (q.game_source_id=g.intake_display_source) DESC NULLS LAST,
    (q.locale=sqlc.arg(language)) DESC,q.confirmed_at DESC,q.game_source_id LIMIT 1))::jsonb AS card,
@@ -32,7 +35,8 @@ WITH settings AS NOT MATERIALIZED (
  SELECT sqlc.arg(locale)::text AS locale,sqlc.arg(country)::text AS country,sqlc.arg(currency)::text AS currency,
  sqlc.arg(egress)::text AS egress,sqlc.arg(sort_key)::text AS sort,
  sqlc.arg(genre_filters)::text[] AS genres,sqlc.arg(store_filter)::text AS store,sqlc.arg(system_filter)::text AS os,
- sqlc.arg(phase_filter)::text AS phase,sqlc.arg(price_filter)::text AS price,sqlc.arg(keyword)::text AS keyword
+ sqlc.arg(phase_filter)::text AS phase,sqlc.arg(price_filter)::text AS price,sqlc.arg(keyword)::text AS keyword,
+ sqlc.arg(tag_filter)::text AS tag
 ), prices AS NOT MATERIALIZED (
  SELECT q.* FROM settings p CROSS JOIN LATERAL game_channel_quotes(p.country,p.currency,p.egress) q(game_id,game_source_id,locale,confirmed_at,price)
 ), works AS (
@@ -44,6 +48,9 @@ WITH settings AS NOT MATERIALIZED (
  SELECT g.*,p.locale,p.country,p.currency,p.egress,p.sort,p.genres,p.os,p.phase,p.price,p.keyword
  FROM settings p CROSS JOIN works g
  WHERE (p.store='' OR EXISTS (SELECT 1 FROM game_sources s WHERE s.game_id=g.id AND s.platform_code=p.store AND s.active))
+ AND (p.tag='' OR EXISTS (
+  SELECT 1 FROM game_editorial_tag_members m JOIN game_public_editorial_tags t ON t.id=m.tag_id
+  WHERE m.game_id=g.id AND t.code=p.tag))
  AND (g.first_published_at IS NULL OR g.first_published_at<=sqlc.arg(as_of)::timestamptz)
 ), inspected AS (
  SELECT e.*,f.genres AS found_genres,f.systems,f.release_state,f.release_day,f.release,
@@ -88,8 +95,7 @@ WITH settings AS NOT MATERIALIZED (
   (sqlc.arg(after_bucket)::integer,sqlc.arg(after_ordering)::bigint,sqlc.arg(after_name)::text COLLATE "C",sqlc.arg(after_id)::text)
  ORDER BY r.bucket,r.ordering,r.name_key,r.public_id LIMIT sqlc.arg(take_rows)::integer
 )
-SELECT game_channel_card(e.id,e.public_id,e.slug,e.first_published_at,game_published_text(e.id),e.found_genres,e.systems,e.release_state,e.release,
- game_public_cover(e.id,e.locale),
+SELECT game_channel_card(e.id,e.public_id,e.slug,e.first_published_at,e.locale,e.found_genres,e.systems,e.release_state,e.release,
  coalesce(e.quote,(SELECT q.price FROM prices q WHERE q.game_id=e.id
   ORDER BY (q.game_source_id=e.intake_display_source) DESC NULLS LAST,
    (q.locale=CASE e.locale WHEN 'zh' THEN 'zh-cn' ELSE 'en' END) DESC,q.confirmed_at DESC,q.game_source_id LIMIT 1)))::jsonb AS card,
@@ -132,8 +138,7 @@ WITH settings AS (
  SELECT genre,count(*) AS total FROM facts CROSS JOIN LATERAL unnest(genres) genre GROUP BY genre
 )
 SELECT l.kind,l.slot,l.ranking,game_channel_card(g.id,g.public_id,g.slug,g.first_published_at,
- game_published_text(g.id),f.genres,f.systems,f.release_state,f.release,
- game_public_cover(g.id,p.locale),q.price)::jsonb AS payload
+ p.locale,f.genres,f.systems,f.release_state,f.release,q.price)::jsonb AS payload
 FROM lanes l JOIN game_channel_public g ON g.id=l.id CROSS JOIN settings p
 JOIN facts f ON f.id=g.id LEFT JOIN quotes q ON q.game_id=g.id
 UNION ALL SELECT 'genre','',0,jsonb_build_object('code',genre,'count',total) FROM genre_counts

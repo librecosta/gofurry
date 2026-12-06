@@ -1,6 +1,6 @@
 import { webConfig } from '../web-config.server'
 import type { Locale, Region } from '../locale-path'
-import { criteriaQuery, publicID, publicSlug, type Collection, type Criteria, type Game, type Home, type Kind, type List, type Summary } from './data'
+import { criteriaQuery, editorialCode, publicID, publicSlug, type Collection, type Criteria, type Game, type Home, type Kind, type List, type Summary } from './data'
 import { storyURL } from './profile-data'
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -17,6 +17,8 @@ function summary(value: unknown): value is Summary {
 
 function game(value: unknown): value is Game {
   return summary(value) && 'platforms' in value && Array.isArray(value.platforms) && 'genres' in value && Array.isArray(value.genres) &&
+    'editorial_tags' in value && Array.isArray(value.editorial_tags) && value.editorial_tags.length <= 3 &&
+    value.editorial_tags.every(tag => record(tag) && typeof tag.code === 'string' && editorialCode(tag.code) && typeof tag.name === 'string' && tag.name.length > 0) &&
     'systems' in value && Array.isArray(value.systems) && 'release_state' in value &&
     ['released','upcoming','unknown'].some(phase => phase === value.release_state)
 }

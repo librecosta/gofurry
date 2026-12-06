@@ -37,6 +37,8 @@ func GameChannel(service *catalog.Service, market catalog.ChannelMarket, view st
 				filters.Keyword = value
 			case key == "genre" && view == "directory":
 				filters.Genres = strings.Split(value, ",")
+			case key == "tag" && view == "directory":
+				filters.Tag = value
 			case key == "store" && view == "directory":
 				filters.Store = value
 			case key == "system" && view == "directory":

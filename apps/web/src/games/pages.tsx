@@ -47,7 +47,7 @@ function Card({ game, page, eager = false, compact = false }: { game: Game; page
       {!compact && localized.summary && <p className={styles.summary} lang={localized.locale}>{localized.summary}</p>}
       <ul className={styles.markers}>
         {platforms.map(code => <li key={code}>{code === 'steam' || code === 'itch_io' ? m[code] : code}</li>)}
-        {game.genres.slice(0, 3).map(code => <li key={code}>{m[code]}</li>)}
+        {game.editorial_tags.map(tag => <li key={tag.code}>{tag.name}</li>)}
       </ul>
       {game.systems.length > 0 && !compact && <p className={styles.metadata}>{game.systems.map(os => m[os]).join(' · ')}</p>}
       <p className={styles.metadata}>
@@ -182,6 +182,7 @@ function DirectoryFilters({ page }: { page: Page }) {
   const selectedGenres = draft.genre?.split(',').filter(Boolean) ?? []
   const dimensions = [['store', stores], ['system', systems], ['phase', phases], ['price', prices], ['sort', sorts]] as const
   return <form className={styles.filters} action={page.path} onSubmit={handleSubmit}>
+    {draft.tag && <input type="hidden" name="tag" value={draft.tag} />}
     <div className={styles.search}>
       <SearchField label={m.search} hint={m.searchHint} value={draft.q ?? ''}
         onChange={value => changeKeyword(value, !composing.current)}

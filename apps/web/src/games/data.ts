@@ -10,8 +10,12 @@ export const sorts = ['added_desc', 'name_asc', 'release_desc', 'upcoming_asc'] 
 
 export type Copy = { locale: Locale; name: string; summary?: string }
 export type Summary = { public_id: string; slug: string; localizations: Copy[]; first_published_at: string | null }
-export type Game = Summary & {
+export type EditorialLabel = { code: string; name: string }
+export type GameCardSummary = Summary & {
   cover?: { thumbnail_url?: string; full_url?: string }
+  editorial_tags: EditorialLabel[]
+}
+export type Game = GameCardSummary & {
   platforms: { platform_code: string; external_key: string; source_url?: string }[]
   genres: typeof genres[number][]
   systems: typeof systems[number][]
@@ -31,9 +35,10 @@ export type Home = {
 }
 export type Collection = Summary & { members: List<Game> }
 export type Kind = 'home' | 'directory' | 'collections' | 'members'
-export type Criteria = { q?: string; genre?: string; store?: string; system?: string; phase?: string; price?: string; sort?: string; after?: string; view?: string }
+export type Criteria = { q?: string; genre?: string; tag?: string; store?: string; system?: string; phase?: string; price?: string; sort?: string; after?: string; view?: string }
 export const publicID = /^[0123456789abcdefghjkmnpqrstvwxyz]{16}$/
 export const publicSlug = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+export const editorialCode = (value: string) => value.length <= 64 && publicSlug.test(value)
 
 export function gamePath(kind: Kind, locale: Locale, region: Region, entity?: Pick<Summary, 'public_id' | 'slug'>) {
   const suffix = kind === 'home' ? '' : kind === 'members' && entity
@@ -43,7 +48,7 @@ export function gamePath(kind: Kind, locale: Locale, region: Region, entity?: Pi
 
 export function criteriaQuery(c: Criteria) {
   const query = new URLSearchParams()
-  for (const key of ['q', 'genre', 'store', 'system', 'phase', 'price', 'sort', 'view', 'after'] as const) {
+  for (const key of ['q', 'genre', 'tag', 'store', 'system', 'phase', 'price', 'sort', 'view', 'after'] as const) {
     const value = c[key]
     if (value && !(key === 'sort' && value === 'added_desc') && !(key === 'view' && value === 'editorial')) query.set(key, value)
   }
@@ -53,7 +58,7 @@ export function criteriaQuery(c: Criteria) {
 export function parseCriteria(raw: string, kind: Kind): Criteria | null {
   if (raw.length > 3500 || /%(?![0-9A-Fa-f]{2})/.test(raw)) return null
   const out: Criteria = {}
-  const allowed = kind === 'directory' ? ['q','genre','store','system','phase','price','sort','after']
+  const allowed = kind === 'directory' ? ['q','genre','tag','store','system','phase','price','sort','after']
     : kind === 'collections' ? ['q','after'] : kind === 'members' ? ['view','after'] : []
   const seen = new Set<string>()
   for (const [key, value] of new URLSearchParams(raw)) {
@@ -66,6 +71,9 @@ export function parseCriteria(raw: string, kind: Kind): Criteria | null {
       const values = value.split(',')
       if (values.some(item => !genres.some(code => code === item)) || new Set(values).size !== values.length) return null
       out.genre = values.sort().join(',')
+    } else if (key === 'tag') {
+      if (!editorialCode(value)) return null
+      out.tag = value
     } else if (key === 'after') {
       if (!/^[A-Za-z0-9_-]{1,2048}$/.test(value)) return null
       out.after = value

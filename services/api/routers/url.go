@@ -27,6 +27,9 @@ func registerURLs(v1 fiber.Router, backgrounds, suggestions, location, weather, 
 			},
 		})
 	}
+	v1.Get("/homepage/editorial", limited(600, func(fiber.Ctx) string { return "homepage-editorial" }),
+		limited(120, func(c fiber.Ctx) string { return c.IP() }), middleware.RedisLimit(shared, region, "homepage-editorial", 600, 120),
+		handlers.HomepageEditorial(discovery, region))
 	// Redis enforces the shared per-IP and global interaction budgets. The
 	// local prefilter is global only and does not persist client identifiers.
 	v1.Post("/sites/:publicID/interactions", limited(900, func(fiber.Ctx) string { return "site-interaction" }), interactions)

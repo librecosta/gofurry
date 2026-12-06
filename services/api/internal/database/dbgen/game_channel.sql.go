@@ -143,19 +143,23 @@ WITH settings AS NOT MATERIALIZED (
  SELECT $1::text AS locale,$2::text AS country,$3::text AS currency,
  $4::text AS egress,$5::text AS sort,
  $6::text[] AS genres,$7::text AS store,$8::text AS os,
- $9::text AS phase,$10::text AS price,$11::text AS keyword
+ $9::text AS phase,$10::text AS price,$11::text AS keyword,
+ $12::text AS tag
 ), prices AS NOT MATERIALIZED (
  SELECT q.game_id, q.game_source_id, q.locale, q.confirmed_at, q.price FROM settings p CROSS JOIN LATERAL game_channel_quotes(p.country,p.currency,p.egress) q(game_id,game_source_id,locale,confirmed_at,price)
 ), works AS (
- SELECT g.id, g.public_id, g.slug, g.first_published_at, g.intake_display_source,0 AS position FROM game_channel_public g WHERE $12::text='directory'
+ SELECT g.id, g.public_id, g.slug, g.first_published_at, g.intake_display_source,0 AS position FROM game_channel_public g WHERE $13::text='directory'
  UNION ALL
  SELECT g.id, g.public_id, g.slug, g.first_published_at, g.intake_display_source,coalesce(m.position,513)::integer AS position FROM game_collection_effective_members m JOIN game_channel_public g ON g.id=m.game_id
- WHERE m.collection_id=$13::uuid AND $12::text='members'
+ WHERE m.collection_id=$14::uuid AND $13::text='members'
 ), eligible AS NOT MATERIALIZED (
  SELECT g.id, g.public_id, g.slug, g.first_published_at, g.intake_display_source, g.position,p.locale,p.country,p.currency,p.egress,p.sort,p.genres,p.os,p.phase,p.price,p.keyword
  FROM settings p CROSS JOIN works g
  WHERE (p.store='' OR EXISTS (SELECT 1 FROM game_sources s WHERE s.game_id=g.id AND s.platform_code=p.store AND s.active))
- AND (g.first_published_at IS NULL OR g.first_published_at<=$14::timestamptz)
+ AND (p.tag='' OR EXISTS (
+  SELECT 1 FROM game_editorial_tag_members m JOIN game_public_editorial_tags t ON t.id=m.tag_id
+  WHERE m.game_id=g.id AND t.code=p.tag))
+ AND (g.first_published_at IS NULL OR g.first_published_at<=$15::timestamptz)
 ), inspected AS (
  SELECT e.id, e.public_id, e.slug, e.first_published_at, e.intake_display_source, e.position, e.locale, e.country, e.currency, e.egress, e.sort, e.genres, e.os, e.phase, e.price, e.keyword,f.genres AS found_genres,f.systems,f.release_state,f.release_day,f.release,
   q.price AS quote
@@ -195,12 +199,11 @@ WITH settings AS NOT MATERIALIZED (
 ), picked AS MATERIALIZED (
  SELECT r.id,r.public_id,r.slug,r.first_published_at,r.intake_display_source,r.locale,r.country,r.currency,r.egress,
   r.found_genres,r.systems,r.release_state,r.release,r.quote,r.bucket,r.ordering,r.name_key FROM ranked r
- WHERE NOT $15::boolean OR (r.bucket,r.ordering,r.name_key,r.public_id)>
-  ($16::integer,$17::bigint,$18::text COLLATE "C",$19::text)
- ORDER BY r.bucket,r.ordering,r.name_key,r.public_id LIMIT $20::integer
+ WHERE NOT $16::boolean OR (r.bucket,r.ordering,r.name_key,r.public_id)>
+  ($17::integer,$18::bigint,$19::text COLLATE "C",$20::text)
+ ORDER BY r.bucket,r.ordering,r.name_key,r.public_id LIMIT $21::integer
 )
-SELECT game_channel_card(e.id,e.public_id,e.slug,e.first_published_at,game_published_text(e.id),e.found_genres,e.systems,e.release_state,e.release,
- game_public_cover(e.id,e.locale),
+SELECT game_channel_card(e.id,e.public_id,e.slug,e.first_published_at,e.locale,e.found_genres,e.systems,e.release_state,e.release,
  coalesce(e.quote,(SELECT q.price FROM prices q WHERE q.game_id=e.id
   ORDER BY (q.game_source_id=e.intake_display_source) DESC NULLS LAST,
    (q.locale=CASE e.locale WHEN 'zh' THEN 'zh-cn' ELSE 'en' END) DESC,q.confirmed_at DESC,q.game_source_id LIMIT 1)))::jsonb AS card,
@@ -220,6 +223,7 @@ type GameChannelCardsParams struct {
 	PhaseFilter   string             `json:"phase_filter"`
 	PriceFilter   string             `json:"price_filter"`
 	Keyword       string             `json:"keyword"`
+	TagFilter     string             `json:"tag_filter"`
 	ViewKind      string             `json:"view_kind"`
 	CollectionID  *uuid.UUID         `json:"collection_id"`
 	AsOf          pgtype.Timestamptz `json:"as_of"`
@@ -252,6 +256,7 @@ func (q *Queries) GameChannelCards(ctx context.Context, arg GameChannelCardsPara
 		arg.PhaseFilter,
 		arg.PriceFilter,
 		arg.Keyword,
+		arg.TagFilter,
 		arg.ViewKind,
 		arg.CollectionID,
 		arg.AsOf,
@@ -322,8 +327,7 @@ WITH settings AS (
  SELECT genre,count(*) AS total FROM facts CROSS JOIN LATERAL unnest(genres) genre GROUP BY genre
 )
 SELECT l.kind,l.slot,l.ranking,game_channel_card(g.id,g.public_id,g.slug,g.first_published_at,
- game_published_text(g.id),f.genres,f.systems,f.release_state,f.release,
- game_public_cover(g.id,p.locale),q.price)::jsonb AS payload
+ p.locale,f.genres,f.systems,f.release_state,f.release,q.price)::jsonb AS payload
 FROM lanes l JOIN game_channel_public g ON g.id=l.id CROSS JOIN settings p
 JOIN facts f ON f.id=g.id LEFT JOIN quotes q ON q.game_id=g.id
 UNION ALL SELECT 'genre','',0,jsonb_build_object('code',genre,'count',total) FROM genre_counts
@@ -628,17 +632,20 @@ WITH picked AS MATERIALIZED (
  SELECT g.id, g.public_id, g.slug, g.first_published_at, g.intake_display_source FROM game_channel_public g WHERE
  ($5::text='' OR EXISTS (
   SELECT 1 FROM game_sources s WHERE s.game_id=g.id AND s.platform_code=$5 AND s.active))
- AND (g.first_published_at IS NULL OR g.first_published_at<=$6::timestamptz)
- AND (NOT $7::boolean OR
-  (g.first_published_at IS NULL AND $8::integer=0)
-  OR (g.first_published_at=$9::timestamptz AND g.public_id>$10::text)
-  OR g.first_published_at<$9::timestamptz
-  OR (g.first_published_at IS NULL AND $8=1 AND g.public_id>$10))
- ORDER BY g.first_published_at DESC NULLS LAST,g.public_id LIMIT $11::integer
+ AND ($6::text='' OR EXISTS (
+  SELECT 1 FROM game_editorial_tag_members m JOIN game_public_editorial_tags t ON t.id=m.tag_id
+  WHERE m.game_id=g.id AND t.code=$6))
+ AND (g.first_published_at IS NULL OR g.first_published_at<=$7::timestamptz)
+ AND (NOT $8::boolean OR
+  (g.first_published_at IS NULL AND $9::integer=0)
+  OR (g.first_published_at=$10::timestamptz AND g.public_id>$11::text)
+  OR g.first_published_at<$10::timestamptz
+  OR (g.first_published_at IS NULL AND $9=1 AND g.public_id>$11))
+ ORDER BY g.first_published_at DESC NULLS LAST,g.public_id LIMIT $12::integer
 )
 SELECT game_channel_card(g.id,g.public_id,g.slug,g.first_published_at,
- game_published_text(g.id),f.genres,f.systems,f.release_state,f.release,
- game_public_cover(g.id,CASE $1::text WHEN 'zh-cn' THEN 'zh' ELSE 'en' END),
+ CASE $1::text WHEN 'zh-cn' THEN 'zh' ELSE 'en' END,
+ f.genres,f.systems,f.release_state,f.release,
  (SELECT q.price FROM game_channel_quotes($2,$3::text,$4) q(game_id,game_source_id,locale,confirmed_at,price)
   WHERE q.game_id=g.id ORDER BY (q.game_source_id=g.intake_display_source) DESC NULLS LAST,
    (q.locale=$1) DESC,q.confirmed_at DESC,q.game_source_id LIMIT 1))::jsonb AS card,
@@ -656,6 +663,7 @@ type RecentGameChannelCardsParams struct {
 	Currency    string             `json:"currency"`
 	Egress      string             `json:"egress"`
 	StoreFilter string             `json:"store_filter"`
+	TagFilter   string             `json:"tag_filter"`
 	AsOf        pgtype.Timestamptz `json:"as_of"`
 	HasAfter    bool               `json:"has_after"`
 	AfterBucket int32              `json:"after_bucket"`
@@ -679,6 +687,7 @@ func (q *Queries) RecentGameChannelCards(ctx context.Context, arg RecentGameChan
 		arg.Currency,
 		arg.Egress,
 		arg.StoreFilter,
+		arg.TagFilter,
 		arg.AsOf,
 		arg.HasAfter,
 		arg.AfterBucket,

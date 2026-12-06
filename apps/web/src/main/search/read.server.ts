@@ -1,6 +1,5 @@
 import { entityPath } from '../../catalog/public-path'
 import { displayCopy, mediaURL } from '../../games/data'
-import { text as gameCopy } from '../../games/messages'
 import { readGames } from '../../games/read.server'
 import type { Locale } from '../../locale-path'
 import { emptyCriteria, normalizeKeyword } from '../../navigation/data'
@@ -64,10 +63,10 @@ function queryCatalog(q: string, locale: Locale, limit: 4 | 12, signal: AbortSig
     if (result.state !== 'ready' || !('items' in result.data) || result.data.items.length > limit) throw new Error('Invalid game search response')
     return result.data.items.map(item => {
       const copy = displayCopy(item, locale)
-      const game = 'genres' in item ? item : undefined
+      const game = 'editorial_tags' in item ? item : undefined
       return {
         href: entityPath('games', item.public_id, item.slug, locale, region), name: copy.name, locale: copy.locale,
-        detail: game?.genres.map(genre => gameCopy[locale][genre]).filter(Boolean).slice(0, 2).join(' · '),
+        detail: game?.editorial_tags.slice(0, 2).map(tag => tag.name).join(' · '),
         image: mediaURL(game?.cover?.thumbnail_url ?? game?.cover?.full_url),
       }
     })

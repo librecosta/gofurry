@@ -390,6 +390,12 @@ type GamePriceObservation struct {
 	OutputSchema  int32              `json:"output_schema"`
 }
 
+type GamePublicEditorialTag struct {
+	ID            uuid.UUID `json:"id"`
+	Code          string    `json:"code"`
+	Localizations []byte    `json:"localizations"`
+}
+
 type GamePublishedLocalization struct {
 	GameID            uuid.UUID          `json:"game_id"`
 	Locale            string             `json:"locale"`
@@ -598,6 +604,15 @@ type HarvestV2SteamPrice struct {
 	Locale       interface{}        `json:"locale"`
 	StoreCountry string             `json:"store_country"`
 	Data         []byte             `json:"data"`
+}
+
+type HomepageEditorial struct {
+	Singleton     bool     `json:"singleton"`
+	Revision      int64    `json:"revision"`
+	FeaturedSites []string `json:"featured_sites"`
+	FeaturedGames []string `json:"featured_games"`
+	SiteInterests []string `json:"site_interests"`
+	GameInterests []string `json:"game_interests"`
 }
 
 type LegacyEditorialID struct {

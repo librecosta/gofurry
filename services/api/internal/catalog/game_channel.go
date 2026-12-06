@@ -34,13 +34,15 @@ type ChannelCriteria struct {
 	Locale, Keyword, Store, System, Phase, Price, Sort, After string
 	Genres                                                    []string
 	Limit                                                     int32
+	Tag                                                       string `json:",omitzero"`
 }
 
 func (c *ChannelCriteria) normalize(kind string) error {
 	if c.Limit == 0 {
 		c.Limit = 24
 	}
-	if c.Limit < 1 || c.Limit > 48 || (c.Locale != "en" && c.Locale != "zh") || !validText(c.Keyword, 0, 100, false) {
+	if c.Limit < 1 || c.Limit > 48 || (c.Locale != "en" && c.Locale != "zh") || !validText(c.Keyword, 0, 100, false) ||
+		c.Tag != "" && (kind != "directory" || !ValidEditorialCode(c.Tag)) {
 		return ErrInvalid
 	}
 	c.Keyword = norm.NFKC.String(strings.ToLower(strings.TrimSpace(c.Keyword)))
@@ -75,16 +77,26 @@ func (c *ChannelCriteria) normalize(kind string) error {
 	return nil
 }
 
-type GameCard struct {
+type EditorialLabel struct {
+	Code string `json:"code"`
+	Name string `json:"name"`
+}
+
+type GameCardSummary struct {
 	Summary
 	FirstPublishedAt *time.Time         `json:"first_published_at"`
 	Cover            *PublicGalleryItem `json:"cover,omitempty"`
-	Platforms        []Source           `json:"platforms"`
-	Genres           []string           `json:"genres"`
-	Systems          []string           `json:"systems"`
-	ReleaseState     string             `json:"release_state"`
-	Release          *GameRelease       `json:"release,omitempty"`
-	Price            *GameQuote         `json:"price_summary,omitempty"`
+	EditorialTags    []EditorialLabel   `json:"editorial_tags"`
+}
+
+type GameCard struct {
+	GameCardSummary
+	Platforms    []Source     `json:"platforms"`
+	Genres       []string     `json:"genres"`
+	Systems      []string     `json:"systems"`
+	ReleaseState string       `json:"release_state"`
+	Release      *GameRelease `json:"release,omitempty"`
+	Price        *GameQuote   `json:"price_summary,omitempty"`
 }
 
 type GameRelease struct {
@@ -266,7 +278,7 @@ func readChannelRows(ctx context.Context, q *dbgen.Queries, c ChannelCriteria, k
 			language = "zh-cn"
 		}
 		stream, err := q.RecentGameChannelCards(ctx, dbgen.RecentGameChannelCardsParams{
-			Language: language, Country: country, Currency: currency, Egress: egress, StoreFilter: c.Store,
+			Language: language, Country: country, Currency: currency, Egress: egress, StoreFilter: c.Store, TagFilter: c.Tag,
 			AsOf: channelTime(pos.AsOf), HasAfter: pos.ID != "", AfterBucket: pos.Bucket, AfterTime: channelTime(-pos.Ordering),
 			AfterID: pos.ID, TakeRows: c.Limit + 1,
 		})
@@ -281,7 +293,7 @@ func readChannelRows(ctx context.Context, q *dbgen.Queries, c ChannelCriteria, k
 	}
 	return q.GameChannelCards(ctx, dbgen.GameChannelCardsParams{
 		Locale: c.Locale, Country: country, Currency: currency, Egress: egress, ViewKind: kind, SortKey: c.Sort,
-		GenreFilters: append([]string{}, c.Genres...), StoreFilter: c.Store, SystemFilter: c.System, PhaseFilter: c.Phase, PriceFilter: c.Price, Keyword: c.Keyword,
+		GenreFilters: append([]string{}, c.Genres...), StoreFilter: c.Store, SystemFilter: c.System, PhaseFilter: c.Phase, PriceFilter: c.Price, Keyword: c.Keyword, TagFilter: c.Tag,
 		CollectionID: id, AsOf: channelTime(pos.AsOf), HasAfter: pos.ID != "", AfterBucket: pos.Bucket,
 		AfterOrdering: pos.Ordering, AfterName: pos.Name, AfterID: pos.ID, TakeRows: c.Limit + 1,
 	})
@@ -289,11 +301,15 @@ func readChannelRows(ctx context.Context, q *dbgen.Queries, c ChannelCriteria, k
 
 func decodeGameCard(raw []byte) (GameCard, error) {
 	var card GameCard
-	if json.Unmarshal(raw, &card) != nil || !ValidPublicID(card.PublicID) || len(card.Localizations) == 0 {
+	if json.Unmarshal(raw, &card) != nil || !card.GameCardSummary.valid() {
 		return GameCard{}, ErrUnavailable
 	}
-	card.Cover = validPublicCover(card.Cover)
 	return card, nil
+}
+
+func (c *GameCardSummary) valid() bool {
+	c.Cover = validPublicCover(c.Cover)
+	return ValidPublicID(c.PublicID) && len(c.Localizations) > 0 && c.EditorialTags != nil
 }
 
 // SteamMediaURL applies the same allowlist to durable metadata writes and public reads.

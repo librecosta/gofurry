@@ -73,14 +73,13 @@ export function FeaturedDiscovery({ locale, region, sites, games }: DiscoveryCon
       <ul className={styles.gameList} role="list">
         {games.map(game => {
           const { name, locale: language } = displayCopy(game, locale)
-          const genres = game.genres.map(genre => gamesCopy[locale][genre]).filter(Boolean).slice(0, 3)
           return <motion.li key={game.public_id} initial={false} animate="rest" whileHover={reducedMotion ? undefined : 'hover'}>
             <Link className={styles.gameLink} to={entityPath('games', game.public_id, game.slug, locale, region)} preload={false}>
               <MediaFrame ratio="game" src={mediaURL(game.cover?.thumbnail_url ?? game.cover?.full_url)} alt="" loading="lazy"
                 emptyLabel={labels.noCover} errorLabel={labels.coverUnavailable} imageVariants={coverMotion} />
               <div className={styles.gameCopy}>
                 <h3 lang={language}>{name}</h3>
-                <Metadata items={genres.map(text => ({ text }))} />
+                <Metadata items={game.editorial_tags.map(tag => ({ text: tag.name }))} />
               </div>
             </Link>
           </motion.li>
