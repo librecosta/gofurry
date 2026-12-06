@@ -23,7 +23,7 @@ test('SSR sends metadata, content and extracted CSS before hydration', async ({ 
   const page = await context.newPage()
   await page.goto('/')
   await expect(page.locator('[aria-labelledby="homepage-title"]')).toHaveCSS('padding-top', '20px')
-  await expect(page.locator('main [rel="sponsored"]')).toHaveCount(0)
+  await expect(page.getByRole('main').getByRole('link', { name: /GoFurry Start/ })).toHaveCount(1)
   await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
   await expect(page.locator('[data-page-dots]')).toHaveCount(0)
   await context.close()

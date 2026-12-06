@@ -9,9 +9,6 @@ const description = {
 }
 
 export const Route = createFileRoute('/{-$language}/')({
-  validateSearch: (search: Record<string, unknown>): { ad?: 'none' } => ({
-    ad: import.meta.env.DEV && search.ad === 'none' ? 'none' : undefined,
-  }),
   loader: async ({ params, context, location, abortController }) => {
     if (params.language !== undefined && params.language !== 'en' && params.language !== 'zh') throw notFound()
     const { locale, region } = context.preferences
@@ -34,7 +31,5 @@ export const Route = createFileRoute('/{-$language}/')({
 })
 
 function Home() {
-  const page = Route.useLoaderData()
-  const { ad } = Route.useSearch()
-  return <Homepage page={page} showPreviewAd={ad !== 'none'} />
+  return <Homepage page={Route.useLoaderData()} />
 }

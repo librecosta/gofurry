@@ -1,52 +1,81 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type TouchEvent } from 'react'
-import { CaretLeftIcon } from '@phosphor-icons/react/dist/ssr/CaretLeft'
-import { CaretRightIcon } from '@phosphor-icons/react/dist/ssr/CaretRight'
-import { PauseIcon } from '@phosphor-icons/react/dist/ssr/Pause'
-import { PlayIcon } from '@phosphor-icons/react/dist/ssr/Play'
-import { AnimatePresence, motion, useIsPresent } from 'motion/react'
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type TouchEvent } from 'react'
+import { animate, motion, useInView, useMotionValue, type AnimationPlaybackControls } from 'motion/react'
 import type { Locale } from '../../locale-path'
 import { cx } from '../../styles/classes'
+import type { LiquidDirection } from './banner-liquid'
+import { createBannerTransition } from './banner-transition'
 import { Banner, type BannerProps } from './linked-media'
 import styles from './banner-carousel.module.scss'
 
 const copy = {
   en: {
-    featured: 'Featured recommendations', carousel: 'carousel', slide: 'slide', previous: 'Previous banner',
-    next: 'Next banner', pause: 'Pause rotation', play: 'Resume rotation', show: (n: number) => 'Show banner ' + n,
+    featured: 'Featured recommendations', carousel: 'carousel', slide: 'slide', pages: 'Choose a banner',
+    show: (n: number) => 'Show banner ' + n,
   },
   zh: {
-    featured: '精选推荐', carousel: '轮播', slide: '幻灯片', previous: '上一个推荐',
-    next: '下一个推荐', pause: '暂停轮播', play: '恢复轮播', show: (n: number) => '显示第 ' + n + ' 个推荐',
+    featured: '精选推荐', carousel: '轮播', slide: '幻灯片', pages: '选择推荐',
+    show: (n: number) => '显示第 ' + n + ' 个推荐',
   },
 }
+
+const dwell = 6
 
 export function BannerCarousel({ items, locale, className }: {
   items: readonly BannerProps[]
   locale: Locale
   className?: string
 }) {
-  const [selection, setSelection] = useState({ index: 0, direction: 1 })
-  const [paused, setPaused] = useState(false)
+  const id = useId()
+  const root = useRef<HTMLElement>(null)
+  const viewport = useRef<HTMLDivElement>(null)
+  const effectHost = useRef<HTMLDivElement>(null)
+  const transition = useRef<ReturnType<typeof createBannerTransition>>(null)
+  const countdown = useRef<AnimationPlaybackControls>(null)
+  const current = useRef(0)
+  const [selected, setSelected] = useState(0)
+  const [moving, setMoving] = useState(false)
   const [hovered, setHovered] = useState(false)
   const [focused, setFocused] = useState(false)
-  const [hidden, setHidden] = useState(false)
+  const [visible, setVisible] = useState(false)
   const [reduced, setReduced] = useState(false)
+  const [touching, setTouching] = useState(false)
   const touch = useRef<{ x: number; y: number } | null>(null)
   const swipedAt = useRef(0)
   const pagination = useRef<HTMLDivElement>(null)
+  const progress = useMotionValue(0)
+  const inView = useInView(root, { amount: 0.45 })
   const count = items.length
-  const index = selection.index < count ? selection.index : 0
-  const rotates = count > 1 && !reduced && !paused && !hovered && !focused && !hidden
+  const index = selected < count ? selected : 0
+  const rotates = count > 1 && visible && inView && !moving && !reduced && !hovered && !focused && !touching
   const text = copy[locale]
 
-  function move(offset: number) {
-    setSelection(previous => ({ index: (previous.index % count + offset + count) % count, direction: offset }))
-  }
+  const select = useCallback((target: number, direction?: LiquidDirection) => {
+    if (count < 2) return
+    const previous = current.current % count
+    const next = (target + count) % count
+    if (next === previous) return
+
+    countdown.current?.stop()
+    progress.jump(0)
+    const host = effectHost.current
+    if (!reduced && host) {
+      const slides = viewport.current?.children
+      const from = slides?.[previous]?.querySelector('img') ?? undefined
+      const to = slides?.[next]?.querySelector('img') ?? undefined
+      transition.current ??= createBannerTransition(host, setMoving)
+      transition.current.start(from, to, direction ?? (next > previous ? 1 : -1))
+    }
+    current.current = next
+    setSelected(next)
+  }, [count, progress, reduced])
 
   useEffect(() => {
     const preference = window.matchMedia('(prefers-reduced-motion: reduce)')
-    const updateMotion = () => setReduced(preference.matches)
-    const updateVisibility = () => setHidden(document.hidden)
+    const updateMotion = () => {
+      setReduced(preference.matches)
+      if (preference.matches) transition.current?.finish()
+    }
+    const updateVisibility = () => setVisible(!document.hidden)
     updateMotion()
     updateVisibility()
     preference.addEventListener('change', updateMotion)
@@ -54,100 +83,90 @@ export function BannerCarousel({ items, locale, className }: {
     return () => {
       preference.removeEventListener('change', updateMotion)
       document.removeEventListener('visibilitychange', updateVisibility)
+      transition.current?.dispose()
+      transition.current = null
     }
   }, [])
 
   useEffect(() => {
     if (!rotates) return
-    const timeout = window.setTimeout(() => {
-      if (!document.hidden) setSelection({ index: (index + 1) % count, direction: 1 })
-    }, 6000)
-    return () => window.clearTimeout(timeout)
-  }, [rotates, index, count])
+    const timer = animate(progress, 1, {
+      duration: dwell * (1 - progress.get()),
+      ease: 'linear',
+      onComplete: () => {
+        if (!document.hidden) select(current.current + 1, 1)
+      },
+    })
+    countdown.current = timer
+    return () => {
+      timer.stop()
+      if (countdown.current === timer) countdown.current = null
+    }
+  }, [index, progress, rotates, select])
 
   if (!count) return null
-  const item = items[index]
-  const direction = reduced ? 0 : selection.direction
 
   function keyDown(event: KeyboardEvent<HTMLElement>) {
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
     event.preventDefault()
+    setFocused(true)
     const offset = event.key === 'ArrowLeft' ? -1 : 1
-    if (event.target instanceof HTMLAnchorElement || pagination.current?.contains(event.target as Node)) {
-      pagination.current?.querySelectorAll('button')[(index + offset + count) % count]?.focus()
-    }
-    move(offset)
+    const next = (current.current + offset + count) % count
+    pagination.current?.querySelectorAll('button')[next]?.focus({ preventScroll: true })
+    select(next, offset)
   }
 
   function touchStart(event: TouchEvent<HTMLElement>) {
     const start = event.touches.length === 1 ? event.touches[0] : undefined
     touch.current = start ? { x: start.clientX, y: start.clientY } : null
     swipedAt.current = 0
+    setTouching(true)
   }
 
   function touchEnd(event: TouchEvent<HTMLElement>) {
     const start = touch.current
     const end = event.changedTouches[0]
     touch.current = null
+    setTouching(false)
     if (!start || !end) return
     const dx = end.clientX - start.x
     if (Math.abs(dx) < 44 || Math.abs(dx) <= Math.abs(end.clientY - start.y)) return
     swipedAt.current = Date.now()
-    move(dx < 0 ? 1 : -1)
+    const direction = dx < 0 ? 1 : -1
+    select(current.current + direction, direction)
   }
 
-  return <section className={cx(styles.carousel, className)} aria-label={text.featured} aria-roledescription={text.carousel}
+  return <section ref={root} className={cx(styles.carousel, className)} aria-label={text.featured} aria-roledescription={text.carousel}
     onPointerEnter={event => { if (event.pointerType === 'mouse') setHovered(true) }}
     onPointerLeave={event => { if (event.pointerType === 'mouse') setHovered(false) }}
-    onFocus={() => setFocused(true)} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false) }}
-    onKeyDown={count > 1 ? keyDown : undefined}
-    onTouchStart={count > 1 ? touchStart : undefined} onTouchEnd={count > 1 ? touchEnd : undefined}
-    onTouchCancel={() => { touch.current = null }}
-    onClickCapture={event => {
-      if (Date.now() - swipedAt.current >= 400 || event.detail === 0) return
-      swipedAt.current = 0
-      event.preventDefault()
-      event.stopPropagation()
-    }}>
-    <div className={styles.viewport}>
-      <AnimatePresence initial={false} custom={direction}>
-        <Slide key={index} item={item} index={index} count={count} label={text.slide} direction={direction} />
-      </AnimatePresence>
+    onFocus={event => setFocused(event.target.matches(':focus-visible'))}
+    onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false) }}
+    onKeyDown={count > 1 ? keyDown : undefined}>
+    <div ref={viewport} id={id} className={styles.viewport}
+      onTouchStart={count > 1 ? touchStart : undefined} onTouchEnd={count > 1 ? touchEnd : undefined}
+      onTouchCancel={() => { touch.current = null; setTouching(false) }}
+      onClickCapture={event => {
+        if (Date.now() - swipedAt.current >= 400 || event.detail === 0) return
+        swipedAt.current = 0
+        event.preventDefault()
+        event.stopPropagation()
+      }}>
+      {items.map((item, target) => <div key={item.href + target} className={styles.slide} role="group"
+        aria-roledescription={text.slide} aria-label={target + 1 + ' / ' + count} hidden={index !== target}>
+        <Banner {...item} fit="cover" />
+      </div>)}
     </div>
     {count > 1 && <>
-      <span className={styles.announcement} aria-live={rotates ? 'off' : 'polite'}>{item.alt} ({index + 1}/{count})</span>
-      <button type="button" className={cx(styles.action, styles.previous)} aria-label={text.previous} onClick={() => move(-1)}>
-        <CaretLeftIcon size={20} aria-hidden="true" />
-      </button>
-      <button type="button" className={cx(styles.action, styles.next)} aria-label={text.next} onClick={() => move(1)}>
-        <CaretRightIcon size={20} aria-hidden="true" />
-      </button>
-      <div className={styles.pagination} ref={pagination}>
-        {items.map(({ href, src }, target) => <button type="button" key={href + src} aria-label={text.show(target + 1)}
-          aria-current={index === target ? 'true' : undefined}
-          onClick={() => setSelection({ index: target, direction: target < index ? -1 : 1 })}><span /></button>)}
+      <div ref={effectHost} className={styles.effect} hidden aria-hidden="true" />
+      <span className={styles.announcement} aria-live={focused || reduced ? 'polite' : 'off'}>{items[index].alt} ({index + 1}/{count})</span>
+      <div className={styles.pagination} role="group" aria-label={text.pages} ref={pagination}>
+        {items.map((item, target) => <button type="button" key={item.href + target} aria-label={text.show(target + 1)}
+          aria-controls={id} aria-current={index === target ? 'true' : undefined} onClick={() => select(target)}>
+          <span className={styles.track} aria-hidden="true">
+            {index === target && <motion.span className={styles.fill} style={{ scaleX: reduced ? 1 : progress }} />}
+          </span>
+        </button>)}
       </div>
-      {!reduced && <button type="button" className={cx(styles.action, styles.rotation)}
-        aria-label={paused ? text.play : text.pause} onClick={() => setPaused(value => !value)}>
-        {paused ? <PlayIcon size={14} aria-hidden="true" /> : <PauseIcon size={14} aria-hidden="true" />}
-      </button>}
     </>}
   </section>
-}
-
-function Slide({ item, index, count, label, direction }: {
-  item: BannerProps; index: number; count: number; label: string; direction: number
-}) {
-  const present = useIsPresent()
-  return <motion.div className={styles.slide} role="group" aria-roledescription={label} aria-label={index + 1 + ' / ' + count}
-    inert={!present} aria-hidden={!present || undefined} custom={direction}
-    initial="enter" animate="active" exit="exit"
-    variants={{
-      enter: (offset: number) => ({ x: offset * 100 + '%' }),
-      active: { x: '0%' },
-      exit: (offset: number) => ({ x: -offset * 100 + '%' }),
-    }}
-    transition={{ duration: direction ? 0.3 : 0, ease: [0.22, 0.61, 0.36, 1] }}>
-    <Banner {...item} fit="cover" />
-  </motion.div>
 }

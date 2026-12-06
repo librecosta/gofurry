@@ -6,10 +6,6 @@
   padding-block-start: var(--space-20);
 }
 
-.lead:not(:has(.compactAd a)) {
-  grid-template: 'feature' auto 'daily' 56px / minmax(0, 1fr);
-}
-
 .accessible {
   position: absolute;
   inline-size: 1px;
@@ -20,7 +16,9 @@
 }
 
 .portraitAd, .compactAd { grid-area: ad; }
-.portraitAd, .compactAd:not(:has(a)), .content { display: none; }
+.portraitAd { display: none; aspect-ratio: 4 / 5; }
+.compactAd { aspect-ratio: 3 / 1; }
+.content { display: none; }
 .feature { grid-area: feature; position: relative; min-inline-size: 0; }
 .daily { grid-area: daily; min-inline-size: 0; }
 
@@ -167,31 +165,21 @@
 }
 
 @media (min-width: 768px) {
-  .lead, .lead:not(:has(.compactAd a)) {
+  .lead {
     --homepage-rail: 184px;
-    grid-template: 'feature' auto 'daily' 56px / minmax(0, 1fr);
-  }
-
-  .lead:has(.portraitAd a) {
     grid-template: 'ad feature' auto 'daily feature' 56px / var(--homepage-rail) minmax(0, 1fr);
   }
 
   .compactAd { display: none; }
-  .portraitAd:has(a) { display: block; }
-  .lead:has(.portraitAd a) .feature { align-self: stretch; }
-  .lead:has(.portraitAd a) .carousel { position: absolute; inset: 0; aspect-ratio: auto; }
-  .lead:not(:has(.portraitAd a)) .carousel { max-block-size: 348px; }
-  .lead:not(:has(.portraitAd a)) .daily { inline-size: min(280px, 100%); }
+  .portraitAd { display: block; }
+  .feature { align-self: stretch; }
+  .carousel { position: absolute; inset: 0; aspect-ratio: auto; }
 }
 
 @media (min-width: 1280px) {
-  .lead, .lead:not(:has(.compactAd a)) {
+  .lead {
     --homepage-rail: clamp(184px, 10vw + 56px, 224px);
     --homepage-content: clamp(320px, 23vw, 400px);
-    grid-template: 'feature content' auto 'daily content' 56px / minmax(0, 1fr) var(--homepage-content);
-  }
-
-  .lead:has(.portraitAd a) {
     grid-template: 'ad feature content' auto 'daily feature content' 56px
       / var(--homepage-rail) minmax(0, 1fr) var(--homepage-content);
   }

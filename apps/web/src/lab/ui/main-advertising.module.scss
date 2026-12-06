@@ -22,7 +22,6 @@
   gap: var(--space-12) var(--space-20);
   font-size: var(--type-ui-size);
 
-  > label { gap: var(--space-8); min-block-size: var(--control-compact); }
 }
 
 .control {
@@ -43,7 +42,6 @@
 
 .ads {
   grid-template-columns: minmax(0, 200px) minmax(0, 1fr);
-  &[hidden] { display: none; }
   [data-format='portrait'] { grid-row: span 2; }
 }
 
@@ -69,12 +67,6 @@
     color: var(--text);
     font-weight: var(--type-ui-weight-emphasis);
   }
-}
-
-.empty {
-  color: var(--text-secondary);
-  font-size: var(--type-ui-size);
-  line-height: var(--type-ui-line);
 }
 
 @media (max-width: 640px) {

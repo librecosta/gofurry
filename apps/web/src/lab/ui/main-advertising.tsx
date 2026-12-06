@@ -1,17 +1,15 @@
 import { useState } from 'react'
 import { localizedPath, type Locale } from '../../locale-path'
+import { houseAdvertisement } from '../../home/advertisements'
 import { featuredBanners } from '../../home/featured-banners'
 import { tool4furryOrigins } from '../../main/destinations'
 import { BannerCarousel } from '../../main/ui/banner-carousel'
-import { SegmentedControl, Switch } from '../../main/ui/choices'
+import { SegmentedControl } from '../../main/ui/choices'
 import {
   Advertisement, Banner, advertisementFormats, type AdvertisementFormat, type AdvertisementLabelPosition,
 } from '../../main/ui/linked-media'
 import { usePreferences } from '../../preferences'
 import { Specimen } from './main-specimen'
-import adPortrait from './assets/ad-portrait.svg?no-inline'
-import adCompact from './assets/ad-compact.svg?no-inline'
-import adWide from './assets/ad-wide.svg?no-inline'
 import bannerEditorial from './assets/banner-editorial.svg?no-inline'
 import bannerTools from './assets/banner-tools.svg?no-inline'
 import styles from './main-advertising.module.scss'
@@ -25,15 +23,17 @@ const labelPositions = [
 
 const languages = [{ value: 'en', label: 'English' }, { value: 'zh', label: '简体中文' }] as const
 const adSamples = [
-  { format: 'portrait', name: 'Portrait', ratio: '4:5', src: adPortrait },
-  { format: 'compact', name: 'Compact', ratio: '3:1', src: adCompact },
-  { format: 'wide', name: 'Wide', ratio: '4:1', src: adWide },
-] as const satisfies readonly { format: AdvertisementFormat; name: string; ratio: string; src: string }[]
+  { format: 'portrait', name: 'Portrait', ratio: '4:5' },
+  { format: 'compact', name: 'Compact', ratio: '3:1' },
+  { format: 'wide', name: 'Wide', ratio: '4:1' },
+] as const satisfies readonly { format: AdvertisementFormat; name: string; ratio: string }[]
 
 const usage = `import { Advertisement, Banner } from './main/ui/linked-media'
+import { BannerCarousel } from './main/ui/banner-carousel'
 
 <Advertisement
   creative={creative}
+  fallback={houseCreative}
   format="portrait"
   locale={locale}
   labelPosition="bottom-right"
@@ -48,8 +48,6 @@ export function Advertising() {
   const { region } = usePreferences()
   const [labelPosition, setLabelPosition] = useState<AdvertisementLabelPosition>('bottom-right')
   const [locale, setLocale] = useState<Locale>('en')
-  const [showAds, setShowAds] = useState(true)
-  const adHref = localizedPath('/advertising', locale, region)
 
   return <Specimen id="advertising" title="Advertising & banners"
     description="Image links for advertising placements and editorial discovery."
@@ -67,19 +65,17 @@ export function Advertising() {
             <span>Label language</span>
             <SegmentedControl label="Label language" choices={languages} value={locale} onChange={setLocale} />
           </div>
-          <Switch label="Show ad creatives" checked={showAds} onCheckedChange={setShowAds} />
         </div>
-        <div className={styles.ads} hidden={!showAds}>
-          {adSamples.map(({ format, name, ratio, src }) => {
+        <div className={styles.ads}>
+          {adSamples.map(({ format, name, ratio }) => {
             const { width, height } = advertisementFormats[format]
             return <figure key={format} className={styles.sample} data-format={format}>
               <Advertisement format={format} locale={locale} labelPosition={labelPosition}
-                creative={showAds ? { src, alt: 'Furry Makers Fair · Meet the community', href: adHref } : null} />
+                fallback={houseAdvertisement(format, locale, region)} />
               <figcaption><strong>{name}</strong><span>{ratio} · {width} × {height}px</span></figcaption>
             </figure>
           })}
         </div>
-        {!showAds && <p className={styles.empty} role="status">The ad placements collapse when no creative is available.</p>}
       </section>
 
       <section className={styles.examples} aria-labelledby="banner-samples-title">

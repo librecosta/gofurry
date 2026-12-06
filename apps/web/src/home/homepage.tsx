@@ -4,7 +4,7 @@ import { ArrowRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowRight'
 import { CaretRightIcon } from '@phosphor-icons/react/dist/ssr/CaretRight'
 import { entityPath } from '../catalog/public-path'
 import { displayCopy } from '../games/data'
-import { localizedPath, type Locale, type Region } from '../locale-path'
+import type { Locale, Region } from '../locale-path'
 import { InternalLink } from '../main/ui/actions'
 import { BannerCarousel } from '../main/ui/banner-carousel'
 import { Tag } from '../main/ui/data-display'
@@ -13,8 +13,7 @@ import { Popover } from '../main/ui/overlays'
 import { SiteLogo } from '../navigation/cards'
 import { directoryPath, type Card } from '../navigation/data'
 import { categories, copy as sitesCopy } from '../navigation/messages'
-import adPortrait from '../lab/ui/assets/ad-portrait.svg?no-inline'
-import adCompact from '../lab/ui/assets/ad-compact.svg?no-inline'
+import { homepageAdvertisement } from './advertisements'
 import { featuredBanners } from './featured-banners'
 import type { HomepageContent } from './load'
 import styles from './homepage.module.scss'
@@ -24,28 +23,29 @@ const copy = {
     home: 'Home', daily: 'Daily Discovery', hint: 'A site to explore', random: 'Random Discovery',
     noDiscovery: 'No site to recommend today.', trending: 'Trending', days: '7 days',
     latest: 'What’s New', noLatest: 'No recent additions.', unavailable: 'Temporarily unavailable.',
-    sites: 'Site', games: 'Game', ad: 'Furry Makers Fair · Meet the community',
+    sites: 'Site', games: 'Game',
   },
   zh: {
     home: '首页', daily: '每日发现', hint: '发现一个站点', random: '随机发现',
     noDiscovery: '今天暂无推荐站点。', trending: '热门', days: '近 7 日',
     latest: '最新收录', noLatest: '暂无新收录。', unavailable: '暂时无法加载。',
-    sites: '网站', games: '游戏', ad: '兽圈创作者市集 · 遇见同好',
+    sites: '网站', games: '游戏',
   },
 }
 
 type HomeContext = { locale: Locale; region: Region }
 
-export function Homepage({ page, showPreviewAd }: { page: HomepageContent & HomeContext; showPreviewAd: boolean }) {
+export function Homepage({ page }: { page: HomepageContent & HomeContext }) {
   const { locale, region } = page
   const text = copy[locale]
-  const ad = import.meta.env.DEV && showPreviewAd ? { href: localizedPath('/advertising', locale, region), alt: text.ad } : undefined
   return <section className={styles.lead} aria-labelledby="homepage-title">
     <h1 id="homepage-title" className={styles.accessible}>{text.home}</h1>
-    {ad && <>
-      <div className={styles.portraitAd}><Advertisement creative={{ ...ad, src: adPortrait, loading: 'lazy' }} format="portrait" locale={locale} /></div>
-      <div className={styles.compactAd}><Advertisement creative={{ ...ad, src: adCompact, loading: 'lazy' }} format="compact" locale={locale} /></div>
-    </>}
+    <div className={styles.portraitAd}>
+      <Advertisement {...homepageAdvertisement('portrait', locale, region)} format="portrait" locale={locale} />
+    </div>
+    <div className={styles.compactAd}>
+      <Advertisement {...homepageAdvertisement('compact', locale, region)} format="compact" locale={locale} />
+    </div>
     <div className={styles.feature}>
       <BannerCarousel className={styles.carousel} items={featuredBanners(locale, region)} locale={locale} />
     </div>

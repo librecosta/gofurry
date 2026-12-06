@@ -155,19 +155,21 @@ Use [MediaFrame](../apps/web/src/main/ui/media-frame.tsx) to reserve space at 46
 
 ### Advertising & Banners
 
-Advertisements are clearly labeled, image-based placements for relevant furry businesses, creators and services. Preserve the supplied creative and collapse unoccupied ad placements.
+Advertisements are clearly labeled image placements for relevant furry businesses, creators, services and GoFurry products. Preserve the supplied creative and keep homepage placements occupied by a house ad when commercial creative is unavailable.
 
-Banners are editorial discovery surfaces that link readers to content across channels and products. Keep them independent of advertising placements and membership entitlements.
+Banners are editorial discovery surfaces that link readers to content across channels and products. Keep editorial recommendations independent of advertising placements.
 
-Use [Advertisement](../apps/web/src/main/ui/linked-media.tsx) with Portrait (4:5, 800 × 1000px) in the desktop lead rail, Compact (3:1, 1080 × 360px) at the top of a mobile page and Wide (4:1, 1200 × 300px) in horizontal placements. The linked image uses an 8px radius and preserves the full creative. Pass a meaningful description for the link. One 12px AD or 广告 label sits 8px inside the selected corner, bottom right by default. It uses white text over a translucent dark fill, a 4px radius and 2px vertical by 6px horizontal padding. The placement reserves its aspect ratio while loading and collapses for missing or unreadable creative.
+Use [Advertisement](../apps/web/src/main/ui/linked-media.tsx) with Portrait (4:5, 800 × 1000px) in the desktop lead rail, Compact (3:1, 1080 × 360px) at the top of a mobile page and Wide (4:1, 1200 × 300px) in horizontal placements. The linked image uses an 8px radius and preserves the full creative. Pass a meaningful description for the link. One 12px AD or 广告 label sits 8px inside the selected corner, bottom right by default. It uses white text over a translucent dark fill, a 4px radius and 2px vertical by 6px horizontal padding. The homepage uses [local creative configuration](../apps/web/src/home/advertisements.ts) and falls back to a labeled GoFurry Start house ad when commercial artwork is missing, invalid or fails to load. Both creatives use the same placement ratio.
 
-Use Banner with the image's original width and height, a meaningful description and its destination. The page owns the displayed width. Banner preserves the full artwork and keeps the destination and reserved space available if the image fails to load. The creative itself can supply editorial copy. Ad selection, regional visibility and membership eligibility belong to the consuming feature.
+Use Banner with the image's original width and height, a meaningful description and its destination. The page owns the displayed width. Banner preserves the full artwork and keeps the destination and reserved space available if the image fails to load. The creative itself can supply editorial copy.
 
 ### Homepage discovery
 
-The [homepage lead](../apps/web/src/home/homepage.tsx) begins 20px below the masthead inside the public shell's PageContainer. Keep 24px between columns. From 1280px it uses a 184–224px ad and discovery rail, a fluid feature and a 320–400px trending and recent column. From 768px it uses the rail and feature. Below 768px use Compact Advertisement, the 16:9 feature and Daily Discovery in that order. Missing ads free the rail for the feature and move the 56px Daily Discovery control underneath. The local development homepage displays an example creative. Open `/?ad=none` to inspect the collapsed layout.
+The [homepage lead](../apps/web/src/home/homepage.tsx) begins 20px below the masthead inside the public shell's PageContainer. Keep 24px between columns. From 1280px it uses a 184–224px ad and discovery rail, a fluid feature and a 320–400px trending and recent column. From 768px it uses the rail and feature. Below 768px use Compact Advertisement, the 16:9 feature and Daily Discovery in that order. The same layout is used for commercial and house creative.
 
-Use [BannerCarousel](../apps/web/src/main/ui/banner-carousel.tsx) for the single homepage editorial feature. Supply 8:3 desktop artwork and a compact alternative for smaller screens. Keep image copy within the crop-safe area, and keep the pagination and controls inside the image. Pagination uses an orange 24 × 4px active indicator and neutral 8 × 4px indicators about 12px from the bottom edge. Rotation advances every six seconds with a 300ms horizontal transition. Hover, focus, hidden documents and manual pause suspend rotation. Reduced motion disables automatic rotation and slide animation.
+Use [BannerCarousel](../apps/web/src/main/ui/banner-carousel.tsx) for the single homepage editorial feature. Supply 8:3 desktop artwork and a compact alternative for smaller screens. Keep copy within the crop-safe area. The renderer adapts the [LibreCosta About Practice liquid carousel](https://github.com/librecosta/website/blob/1ed8ff06f207bf60ed32e72263e2c48b8a62077a/src/components/about/practice-liquid.ts). Motion drives the 1.6-second refraction, with a Canvas 2D fallback and snapshots for interrupted transitions. At rest, the linked responsive Banner supplies the image. See the [TuneShape MIT notice](../apps/web/public/License/tuneshape-liquid-carousel.txt) and [LibreCosta Website BSD notice](../apps/web/public/License/librecosta-website.txt).
+
+Place capsule pagination at the image's bottom center with 6 × 6px dots and a 28 × 6px active track. Track width changes over 200ms. Use a translucent white track and brand orange fill to show the six-second visible dwell. Hover, keyboard focus, active touch, hidden documents and leaving the viewport freeze the countdown. Selecting another slide starts a fresh dwell after the transition. Reduced motion uses immediate selection and a steady orange capsule.
 
 Daily Discovery links to the Sites Discovery random pick. Trending shows up to three ranked results when weekly heat is ready. What's New merges published Sites and Games by their first publication time. These sections use the existing deployment's public discovery data and can display independently when an upstream is unavailable.
 
@@ -205,7 +207,7 @@ Use [Overlays](http://127.0.0.1:17320/lab/ui/main?section=overlays) to try neste
 
 Use [Editorial](http://127.0.0.1:17320/lab/ui/main?section=editorial) to inspect section headers, card and row layouts, and announcements. Use [Media](http://127.0.0.1:17320/lab/ui/main?section=media) to compare ratios, image fit and fallbacks. Both sections draw their live examples from the development deployment's public Sites and Games data.
 
-Use [Advertising](http://127.0.0.1:17320/lab/ui/main?section=advertising) to preview the three ad formats, label positions and languages, collapsed placements, linked Banner examples and the homepage carousel.
+Use [Advertising](http://127.0.0.1:17320/lab/ui/main?section=advertising) to preview the three house ad formats, label positions and languages, linked Banner examples and the homepage liquid carousel.
 
 Use [Data display](http://127.0.0.1:17320/lab/ui/main?section=data-display) to inspect labels, status variants, descriptions, figures and table density on the canvas and a soft surface.
 

@@ -18,20 +18,25 @@ type LinkedImage = Pick<ComponentPropsWithoutRef<'img'>, 'loading' | 'fetchPrior
   alt: string
   href: string
 }
+export type AdvertisementCreative = LinkedImage
 type Dimensions = { width: number; height: number }
 type AdLabel = { text: string; lang: string; position: AdvertisementLabelPosition }
 
-export function Advertisement({ creative, format, locale, labelPosition = 'bottom-right' }: {
-  creative?: LinkedImage | null
+export function Advertisement({ creative, fallback, format, locale, labelPosition = 'bottom-right' }: {
+  creative?: AdvertisementCreative | null
+  fallback?: AdvertisementCreative
   format: AdvertisementFormat
   locale: Locale
   labelPosition?: AdvertisementLabelPosition
 }) {
-  if (!creative || !usableImage(creative)) return null
+  const [failedCreative, setFailedCreative] = useState<string>()
+  const commercial = creative && creative.src !== failedCreative && usableImage(creative) ? creative : undefined
+  const image = commercial ?? fallback
+  if (!image || !usableImage(image)) return null
   const label = locale === 'zh' ? { text: '广告', lang: 'zh-Hans' } : { text: 'AD', lang: 'en' }
 
-  return <ImagePlacement key={creative.src} {...creative} {...advertisementFormats[format]}
-    adLabel={{ ...label, position: labelPosition }} />
+  return <ImagePlacement key={image.src} {...image} {...advertisementFormats[format]} sponsored={Boolean(commercial)}
+    onImageError={commercial && fallback ? setFailedCreative : undefined} adLabel={{ ...label, position: labelPosition }} />
 }
 
 export type BannerProps = LinkedImage & Dimensions & {
@@ -56,17 +61,25 @@ function usableImage({ src, alt, href }: LinkedImage) {
   }
 }
 
-function ImagePlacement({ href, width, height, adLabel, errorLabel, fit, source, ...image }: LinkedImage & Dimensions & {
+function ImagePlacement({ href, width, height, adLabel, errorLabel, fit, source, sponsored, onImageError, ...image }: LinkedImage & Dimensions & {
   adLabel?: AdLabel
   errorLabel?: string
   fit?: BannerProps['fit']
   source?: BannerProps['source']
+  sponsored?: boolean
+  onImageError?: (src: string) => void
 }) {
   const description = useId()
   const [imageRatio, setImageRatio] = useState<number | null>()
+  const fail = useCallback(() => {
+    setImageRatio(null)
+    onImageError?.(image.src)
+  }, [image.src, onImageError])
   const checkImage = useCallback((element: HTMLImageElement | null) => {
-    if (element?.complete) setImageRatio(element.naturalHeight ? element.naturalWidth / element.naturalHeight : null)
-  }, [])
+    if (!element?.complete) return
+    if (element.naturalHeight) setImageRatio(element.naturalWidth / element.naturalHeight)
+    else fail()
+  }, [fail])
   const failed = imageRatio === null
   if (failed && adLabel) return null
 
@@ -76,11 +89,12 @@ function ImagePlacement({ href, width, height, adLabel, errorLabel, fit, source,
     'aria-label': image.alt,
     'aria-describedby': adLabel || failed ? description : undefined,
     'data-banner': !adLabel || undefined,
+    'data-advertisement': Boolean(adLabel) || undefined,
     'data-fit': fit,
-    rel: adLabel ? 'sponsored' : undefined,
+    rel: sponsored ? 'sponsored' : undefined,
   }
   const picture = <img {...image} width={width} height={height} ref={checkImage}
-    onLoad={event => checkImage(event.currentTarget)} onError={() => setImageRatio(null)} />
+    onLoad={event => checkImage(event.currentTarget)} onError={fail} />
   const content = <>
     <span className={styles.artwork} hidden={failed}>
       {source ? <picture><source {...source} />{picture}</picture> : picture}
