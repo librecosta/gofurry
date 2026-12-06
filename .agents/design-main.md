@@ -171,7 +171,7 @@ Use [BannerCarousel](../apps/web/src/main/ui/banner-carousel.tsx) for the single
 
 Place capsule pagination at the image's bottom center with 6 × 6px dots and a 28 × 6px active track. Track width changes over 200ms. Use a translucent white track and brand orange fill to show the five-second visible dwell. Hover, keyboard focus, active touch, hidden documents and leaving the viewport freeze the countdown. Selecting another slide starts a fresh dwell after the transition. Reduced motion uses immediate selection and a steady orange capsule.
 
-Daily Discovery links to the Sites Discovery random pick. Trending shows up to three ranked results when weekly heat is ready. What's New merges published Sites and Games by their first publication time. These sections use the existing deployment's public discovery data and can display independently when an upstream is unavailable.
+Daily Discovery links to the Sites Discovery random pick. When weekly heat is ready, Trending shows the top four sites in one row with a logo, name and rank. Below 352px of rail width, show three. What's New shows up to five published Sites and Games ordered by first publication time. Keep the type and name on the left and the site category or game platform on the right. Use the first public tag in the existing display order, separated by a middle dot when it fits. The More popover links to the default latest-first Site (`published_desc`) and Game (`added_desc`) directories. These sections use the deployment's public discovery data and can display independently when an upstream is unavailable.
 
 Featured content and interest navigation are editorially curated surfaces. Preserve the editor's selection and ordering rather than automatically ranking or filling these placements.
 

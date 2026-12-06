@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { ArrowRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowRight'
+import { CaretDownIcon } from '@phosphor-icons/react/dist/ssr/CaretDown'
 import { CaretRightIcon } from '@phosphor-icons/react/dist/ssr/CaretRight'
 import { entityPath } from '../catalog/public-path'
-import { displayCopy } from '../games/data'
+import { displayCopy, gamePath } from '../games/data'
 import type { Locale, Region } from '../locale-path'
 import { InternalLink } from '../main/ui/actions'
 import { BannerCarousel } from '../main/ui/banner-carousel'
@@ -12,7 +13,7 @@ import { Advertisement } from '../main/ui/linked-media'
 import { Popover } from '../main/ui/overlays'
 import { SiteLogo } from '../navigation/cards'
 import { directoryPath, type Card } from '../navigation/data'
-import { categories, copy as sitesCopy } from '../navigation/messages'
+import { copy as sitesCopy } from '../navigation/messages'
 import { homepageAdvertisement } from './advertisements'
 import { ExploreMore, FeaturedDiscovery } from './discovery'
 import { featuredBanners } from './featured-banners'
@@ -25,13 +26,13 @@ const copy = {
     home: 'Home', daily: 'Daily Discovery', hint: 'A site to explore', random: 'Random Discovery',
     noDiscovery: 'No site to recommend today.', trending: 'Trending', days: '7 days',
     latest: 'What’s New', noLatest: 'No recent additions.', unavailable: 'Temporarily unavailable.',
-    sites: 'Site', games: 'Game',
+    sites: 'Site', games: 'Game', more: 'More', latestSites: 'Latest sites', latestGames: 'Latest games',
   },
   zh: {
     home: '首页', daily: '每日发现', hint: '发现一个站点', random: '随机发现',
     noDiscovery: '今天暂无推荐站点。', trending: '热门', days: '近 7 日',
     latest: '最新收录', noLatest: '暂无新收录。', unavailable: '暂时无法加载。',
-    sites: '网站', games: '游戏',
+    sites: '网站', games: '游戏', more: '更多', latestSites: '最新网站', latestGames: '最新游戏',
   },
 }
 
@@ -101,20 +102,19 @@ function ContentBlock({ page }: { page: HomepageContent & HomeContext }) {
     <section aria-labelledby="homepage-trending">
       <div className={styles.contentHeader}>
         <h2 id="homepage-trending">{text.trending}</h2>
-        <Link className={styles.ranking} to={directoryPath(locale, region)} search={{ sort: 'heat_7d' }}
+        <Link className={styles.contentAction} to={directoryPath(locale, region)} search={{ sort: 'heat_7d' }}
           aria-label={sitesCopy[locale].ranking}>
           {text.days}<ArrowRightIcon size={14} aria-hidden="true" />
         </Link>
       </div>
-      {trending.length > 0 ? <ol className={styles.rows}>
+      {trending.length > 0 ? <ol role="list" className={styles.trendingList}>
         {trending.map(site => {
           const label = displayCopy(site, locale)
-          const category = site.primary_category ? categories[site.primary_category][locale] : sitesCopy[locale].uncategorized
           return <li key={site.public_id} value={site.rank}>
-            <Link className={styles.trendingRow} to={entityPath('sites', site.public_id, site.slug, locale, region)} preload={false}>
-              <span className={styles.rank} aria-hidden="true">{site.rank}</span>
-              <SiteLogo className={styles.siteMark} name={label.name} locale={label.locale} src={site.logo_url} />
-              <span className={styles.siteDetails}><strong lang={label.locale}>{label.name}</strong><span>{category}</span></span>
+            <Link className={styles.trendingSite} to={entityPath('sites', site.public_id, site.slug, locale, region)} preload={false}>
+              <SiteLogo className={styles.trendingLogo} name={label.name} locale={label.locale} src={site.logo_url} />
+              <span className={styles.siteName} lang={label.locale}>{label.name}</span>
+              <span className={styles.rank}>#{site.rank}</span>
             </Link>
           </li>
         })}
@@ -122,17 +122,31 @@ function ContentBlock({ page }: { page: HomepageContent & HomeContext }) {
         : heat === 'cold' ? sitesCopy[locale].heatWaiting : text.unavailable}</p>}
     </section>
     <section aria-labelledby="homepage-recent">
-      <h2 id="homepage-recent">{text.latest}</h2>
-      {recent.length > 0 ? <ul className={styles.rows}>
-        {recent.map(({ kind, item }) => {
-          const label = displayCopy(item, locale)
-          return <li key={kind + item.public_id}>
-            <Link className={styles.recentRow} to={entityPath(kind, item.public_id, item.slug, locale, region)} preload={false}>
+      <div className={styles.contentHeader}>
+        <h2 id="homepage-recent">{text.latest}</h2>
+        <Popover title={text.latest} align="end" width={176}
+          trigger={<button type="button" className={styles.contentAction}>
+            {text.more}<CaretDownIcon size={14} aria-hidden="true" />
+          </button>}>
+          <div className={styles.recentLinks}>
+            <InternalLink variant="section" to={directoryPath(locale, region)}>{text.latestSites}</InternalLink>
+            <InternalLink variant="section" to={gamePath('directory', locale, region)}>{text.latestGames}</InternalLink>
+          </div>
+        </Popover>
+      </div>
+      {recent.length > 0 ? <ul role="list" className={styles.recentList}>
+        {recent.map(({ kind, public_id, slug, name, language, context, tag }) => (
+          <li key={kind + public_id}>
+            <Link className={styles.recentRow} to={entityPath(kind, public_id, slug, locale, region)} preload={false}>
               <Tag>{text[kind]}</Tag>
-              <span lang={label.locale}>{label.name}</span>
+              <span className={styles.recentName} lang={language}>{name}</span>
+              {(context || tag) && <span className={styles.recentContext}>
+                {context && <span className={styles.contextPrimary}>{context}</span>}
+                {tag && <span className={styles.contextTag}>{context && <span aria-hidden="true">· </span>}{tag}</span>}
+              </span>}
             </Link>
           </li>
-        })}
+        ))}
       </ul> : <p className={styles.empty}>{recentUnavailable ? text.unavailable : text.noLatest}</p>}
     </section>
   </aside>
