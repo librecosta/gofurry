@@ -1,7 +1,10 @@
+import { ChatsCircleIcon } from '@phosphor-icons/react/dist/ssr/ChatsCircle'
 import { GithubLogoIcon } from '@phosphor-icons/react/dist/ssr/GithubLogo'
 import { Link as RouterLink } from '@tanstack/react-router'
 import { PaperPlaneTiltIcon } from '@phosphor-icons/react/dist/ssr/PaperPlaneTilt'
 import { ShieldIcon } from '@phosphor-icons/react/dist/ssr/Shield'
+import { XLogoIcon } from '@phosphor-icons/react/dist/ssr/XLogo'
+import { goFurryTelegram, libreCostaX } from '../community-links'
 import { cnDeploymentFilings, icpFilingLookup } from '../deployment-filings'
 import { localizedPath, type Locale, type Region } from '../locale-path'
 import { footerInformationGroups } from './destinations'
@@ -31,7 +34,9 @@ const copy = {
 
 const communityLinks = [
   { label: 'GitHub', icon: GithubLogoIcon, href: 'https://github.com/librecosta/gofurry' },
-  { label: 'Telegram', icon: PaperPlaneTiltIcon, href: 'https://t.me/GoFurryOfficial', region: 'INTL' },
+  { label: 'QQ', icon: ChatsCircleIcon, href: 'https://qm.qq.com/q/EBtWC3DH5C' },
+  { label: 'Telegram', icon: PaperPlaneTiltIcon, href: goFurryTelegram, region: 'INTL' },
+  { label: 'X', icon: XLogoIcon, href: libreCostaX, region: 'INTL' },
 ] as const
 
 const attribution = {

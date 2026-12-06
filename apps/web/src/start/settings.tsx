@@ -14,9 +14,11 @@ import { MonitorIcon } from '@phosphor-icons/react/dist/ssr/Monitor'
 import { SunIcon } from '@phosphor-icons/react/dist/ssr/Sun'
 import { MoonIcon } from '@phosphor-icons/react/dist/ssr/Moon'
 import { XIcon } from '@phosphor-icons/react/dist/ssr/X'
+import { XLogoIcon } from '@phosphor-icons/react/dist/ssr/XLogo'
 import { ChatsCircleIcon } from '@phosphor-icons/react/dist/ssr/ChatsCircle'
 import { EnvelopeSimpleIcon } from '@phosphor-icons/react/dist/ssr/EnvelopeSimple'
 import { PaperPlaneTiltIcon } from '@phosphor-icons/react/dist/ssr/PaperPlaneTilt'
+import { goFurryTelegram, libreCostaX } from '../community-links'
 import styles from './settings.module.scss'
 import { useStartPreferences, type ContentPreference, type Locale, type ThemePreference } from './preferences'
 import { CopyButton } from './ui/copy-button'
@@ -131,7 +133,6 @@ function SettingsPanels({ children }: { children: ReactNode }) {
 
 const qqGroup = '1074661551'
 const email = 'contact@librecosta.com'
-const telegram = 't.me/GoFurryOfficial'
 
 function SettingsFeedback() {
   const { region } = useStartPreferences()
@@ -144,10 +145,16 @@ function SettingsFeedback() {
         <span className={styles.contactAction} aria-hidden="true">{status || icon}</span>
       </>}
     </CopyButton>
-    {region === 'INTL' && <a className={cx(controls.glass, styles.contact)} href={`https://${telegram}`} target="_blank" rel="noopener noreferrer" data-quick-ignore>
-      <PaperPlaneTiltIcon size={18} aria-hidden="true" />
-      <span className={styles.contactDetails}>{m.telegram}<span>{telegram}</span></span>
-    </a>}
+    {region === 'INTL' && <>
+      <a className={cx(controls.glass, styles.contact)} href={goFurryTelegram} target="_blank" rel="noopener noreferrer" data-quick-ignore>
+        <PaperPlaneTiltIcon size={18} aria-hidden="true" />
+        <span className={styles.contactDetails}>{m.telegram}<span>{goFurryTelegram.slice('https://'.length)}</span></span>
+      </a>
+      <a className={cx(controls.glass, styles.contact)} href={libreCostaX} target="_blank" rel="noopener noreferrer" data-quick-ignore>
+        <XLogoIcon size={18} aria-hidden="true" />
+        <span className={styles.contactDetails}>X<span>@LibreCostaHQ</span></span>
+      </a>
+    </>}
     <CopyButton className={styles.contact} value={email} label={`${m.copyEmail} ${email}`}>
       {(icon, status) => <>
         <EnvelopeSimpleIcon size={18} aria-hidden="true" />
