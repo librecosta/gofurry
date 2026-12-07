@@ -8,7 +8,8 @@ import { displayCopy, gamePath } from '../games/data'
 import type { Locale, Region } from '../locale-path'
 import { InternalLink } from '../main/ui/actions'
 import { BannerCarousel } from '../main/ui/banner-carousel'
-import { Tag } from '../main/ui/data-display'
+import type { CategoricalPalette } from '../main/ui/categorical-colors'
+import { HeatScore, Tag } from '../main/ui/data-display'
 import { Advertisement } from '../main/ui/linked-media'
 import { Popover } from '../main/ui/overlays'
 import { SiteLogo } from '../navigation/cards'
@@ -94,6 +95,8 @@ function DailyDiscovery({ site, date, locale, region }: HomeContext & { site?: C
   </div>
 }
 
+const recentPalettes = { sites: 'blue', games: 'violet' } satisfies Record<HomepageContent['recent'][number]['kind'], CategoricalPalette>
+
 function ContentBlock({ page }: { page: HomepageContent & HomeContext }) {
   const { locale, region, heat, trending, recent, recentUnavailable } = page
   const text = copy[locale]
@@ -114,7 +117,7 @@ function ContentBlock({ page }: { page: HomepageContent & HomeContext }) {
             <Link className={styles.trendingSite} to={entityPath('sites', site.public_id, site.slug, locale, region)} preload={false}>
               <SiteLogo className={styles.trendingLogo} name={label.name} locale={label.locale} src={site.logo_url} />
               <span className={styles.siteName} lang={label.locale}>{label.name}</span>
-              <span className={styles.rank}>#{site.rank}</span>
+              <HeatScore value={site.heat_score} locale={locale} />
             </Link>
           </li>
         })}
@@ -138,7 +141,7 @@ function ContentBlock({ page }: { page: HomepageContent & HomeContext }) {
         {recent.map(({ kind, public_id, slug, name, language, context, tag }) => (
           <li key={kind + public_id}>
             <Link className={styles.recentRow} to={entityPath(kind, public_id, slug, locale, region)} preload={false}>
-              <Tag>{text[kind]}</Tag>
+              <Tag palette={recentPalettes[kind]}>{text[kind]}</Tag>
               <span className={styles.recentName} lang={language}>{name}</span>
               {(context || tag) && <span className={styles.recentContext}>
                 {context && <span className={styles.contextPrimary}>{context}</span>}

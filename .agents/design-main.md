@@ -153,7 +153,7 @@ Use Progress for a known percentage, Spinner for an unknown wait and Skeleton wh
 
 ### Editorial content and media
 
-The [Sites overview](../apps/web/src/navigation/overview.tsx) uses an open header and a 24px gap between its discovery column and a 320–400px supporting column on wide viewports. The supporting column holds one compact advertisement, the weekly ranking and random discovery. Stack both columns in document order at smaller widths. Keep all eight category tiles, including zero counts. Use soft identity cards with 64px logos for ordered editor picks and open cards for recent sites. Ranked and random rows use compact logos and icon links. The [Editorial Gallery](http://127.0.0.1:17320/lab/ui/main?section=editorial) includes the actual cards and rows with sample counts and ranks.
+The [Sites overview](../apps/web/src/navigation/overview.tsx) uses an open header and a 24px gap between its discovery column and a 320–400px supporting column on wide viewports. The supporting column holds one compact advertisement, the weekly ranking and random discovery. Stack both columns in document order at smaller widths. Keep all eight category tiles, including zero counts. Use soft identity cards with 64px logos for ordered editor picks and open cards for recent sites. Apply categorical colors to category icons and overview tags by stable code. Ranked rows show the position, linked site identity and heat score. Random rows retain the outbound link. The [Editorial Gallery](http://127.0.0.1:17320/lab/ui/main?section=editorial) uses the actual cards and rows with sample counts, ranks and scores.
 
 Sites channel picks are independently ordered through Admin. Weekly rank and first publication determine Trending and Recently added independently. Shuffle fetches a bounded batch and prefers sites outside both the previous batch and the other visible sections.
 
@@ -183,7 +183,7 @@ Use [BannerCarousel](../apps/web/src/main/ui/banner-carousel.tsx) for the single
 
 Place capsule pagination at the image's bottom center with 6 × 6px dots and a 28 × 6px active track. Track width changes over 200ms. Use a translucent white track and brand orange fill to show the five-second visible dwell. Hover, keyboard focus, active touch, hidden documents and leaving the viewport freeze the countdown. Selecting another slide starts a fresh dwell after the transition. Reduced motion uses immediate selection and a steady orange capsule.
 
-Daily Discovery links to the Sites Discovery random pick. When weekly heat is ready, Trending shows the top four sites in one row with a logo, name and rank. Below 352px of rail width, show three. What's New shows up to five published Sites and Games ordered by first publication time. Keep the type and name on the left and the site category or game platform on the right. Use the first public tag in the existing display order, separated by a middle dot when it fits. The More popover links to the default latest-first Site (`published_desc`) and Game (`added_desc`) directories. These sections use the deployment's public discovery data and can display independently when an upstream is unavailable.
+Daily Discovery links to the Sites Discovery random pick. When weekly heat is ready, Trending shows the top four sites in one row with a logo, name and heat score. Below 352px of rail width, show three. What's New shows up to five published Sites and Games ordered by first publication time. Keep the type and name on the left and the site category or game platform on the right. Use blue for the Site tag and violet for the Game tag. Use the first public tag in the existing display order, separated by a middle dot when it fits. The More popover links to the default latest-first Site (`published_desc`) and Game (`added_desc`) directories. These sections use the deployment's public discovery data and can display independently when an upstream is unavailable.
 
 Featured content and interest navigation are editorially curated surfaces. Preserve the editor's selection and ordering rather than automatically ranking or filling these placements.
 
@@ -198,6 +198,10 @@ Game Updates shows up to six official announcements by publication date, newest 
 ### Data display
 
 Use [Tag](../apps/web/src/main/ui/data-display.tsx) for static categories and attributes. Use FilterChip when a reader can apply or remove a filter. Use Status when the label expresses an explicit state. Soft uses the semantic text and surface pair. Dot adds a semantic color marker to neutral metadata text. Give every status a descriptive visible label.
+
+Tags default to neutral. Use the `--category-*-surface` and `--category-*-text` pairs for stable content categories. Keep those colors separate from semantic feedback. Colors and Data display in the Main Gallery show the pairs and the actual Tag components in both appearances.
+
+Use `HeatScore` for the public weekly popularity score. Format the integer for the page language with tabular numerals and warm brand ink on the flame. Sites Discovery rounds the normalized snapshot score for display and orders by the exact snapshot score. Render the score only when the public payload supplies it.
 
 Use DescriptionList for named attributes with a native term and value relationship. Horizontal aligns labels and values at a shared column and falls back to Stacked in narrow containers. Stacked keeps the label above its value at all widths. Use the default body scale for ordinary details or the compact UI scale in denser groups.
 

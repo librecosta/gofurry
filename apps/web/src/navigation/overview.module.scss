@@ -145,7 +145,11 @@
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-8);
-  &:has(.rank) { grid-template-columns: 1.5em minmax(0, 1fr) auto; }
+  &:has(.rank) {
+    grid-template-columns: 1.5em minmax(0, 1fr) auto;
+
+    .identityCopy > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  }
   .identity { gap: var(--space-8); }
   .identity .logo { border-radius: var(--radius-medium); font-size: var(--type-caption-size); }
   .name { font: var(--type-ui-weight-emphasis) var(--type-ui-size)/var(--type-ui-line) var(--font-sans); }

@@ -121,7 +121,8 @@ WITH featured AS (
  CROSS JOIN LATERAL unnest(e.featured_sites) WITH ORDINALITY AS chosen(public_id,position)
  JOIN site_public_navigation s ON s.public_id=chosen.public_id
 ), trending AS (
- SELECT s.id,row_number() OVER (ORDER BY h.score DESC,s.public_id)::integer AS rank
+ SELECT s.id,row_number() OVER (ORDER BY h.score DESC,s.public_id)::integer AS rank,
+  round(h.score::numeric / 64000000)::bigint AS heat_score
  FROM site_navigation_heat h JOIN site_public_navigation s ON s.id=h.site_id
  WHERE sqlc.arg(use_heat)::boolean
  ORDER BY h.score DESC,s.public_id LIMIT 6
@@ -130,13 +131,13 @@ WITH featured AS (
  FROM site_public_navigation s WHERE s.first_published_at IS NOT NULL
  ORDER BY s.first_published_at DESC NULLS LAST,s.public_id LIMIT 8
 ), sections AS (
- SELECT 'featured'::text AS section,rank,id FROM featured
- UNION ALL SELECT 'trending',rank,id FROM trending
- UNION ALL SELECT 'recent',rank,id FROM recent
+ SELECT 'featured'::text AS section,rank,id,NULL::bigint AS heat_score FROM featured
+ UNION ALL SELECT 'trending',rank,id,heat_score FROM trending
+ UNION ALL SELECT 'recent',rank,id,NULL::bigint FROM recent
 )
 SELECT x.section,jsonb_build_object('public_id',s.public_id,'slug',s.slug,'primary_category',s.primary_category,
  'secondary_categories',s.secondary_categories,'tags',s.navigation_tags,'first_published_at',s.first_published_at,
- 'logo_asset_key',s.logo_asset_key,'visit_url',a.url,'rank',CASE WHEN x.section='trending' THEN x.rank END,
+ 'logo_asset_key',s.logo_asset_key,'visit_url',a.url,'rank',CASE WHEN x.section='trending' THEN x.rank END,'heat_score',x.heat_score,
  'localizations',coalesce((SELECT jsonb_agg(jsonb_build_object('locale',l.locale,'name',l.name,'summary',l.summary) ORDER BY l.locale)
  FROM site_localizations l WHERE l.site_id=s.id),'[]'::jsonb))::jsonb AS item
 FROM sections x JOIN sites s ON s.id=x.id

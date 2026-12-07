@@ -11,7 +11,7 @@ export type Term = { code: string; zh: string; en: string }
 export type Card = {
   public_id: string; slug: string; localizations: { locale: Locale; name: string; summary?: string }[]
   primary_category: CategoryCode | null; tags: string[]; first_published_at: string | null
-  logo_url?: string; cover_url?: string; visit_url?: string; rank?: number
+  logo_url?: string; cover_url?: string; visit_url?: string; rank?: number; heat_score?: number
 }
 type Heat = { status: 'ready' | 'cold' | 'stale' }
 export type Home = {
@@ -104,6 +104,7 @@ function card(value: unknown): Card {
     logo_url: safeImageURL(typeof c.logo_url === 'string' ? c.logo_url : undefined, 'logo'),
     cover_url: safeImageURL(typeof c.cover_url === 'string' ? c.cover_url : undefined, 'cover'),
     rank: typeof c.rank === 'number' && Number.isInteger(c.rank) && c.rank >= 1 && c.rank <= 6 ? c.rank : undefined,
+    heat_score: typeof c.heat_score === 'number' && Number.isSafeInteger(c.heat_score) && c.heat_score >= 0 ? c.heat_score : undefined,
   }
 }
 export function decodeCards(value: unknown, max: number) {

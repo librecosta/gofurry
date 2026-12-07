@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Link } from '../../main/ui/actions'
+import { categoricalPalettes } from '../../main/ui/categorical-colors'
 import { SegmentedControl } from '../../main/ui/choices'
-import { DescriptionList, Metric, Status, Table, Tag } from '../../main/ui/data-display'
+import { DescriptionList, HeatScore, Metric, Status, Table, Tag } from '../../main/ui/data-display'
 import { SectionHeader } from '../../main/ui/editorial'
 import { Specimen } from './main-specimen'
 import styles from './main-data-display.module.scss'
@@ -22,7 +23,9 @@ export function DataDisplay() {
   return <Specimen id="data-display" title="Data display" description="Labels, key–value pairs, figures and tables."
     sources={ [['Component source', 'main/ui/data-display.tsx'], ['Styles', 'main/ui/data-display.module.scss']] }
     usage={`<Tag>Community</Tag>
+<Tag palette="blue">Site</Tag>
 <Status tone="success" variant="dot">Available</Status>
+<HeatScore value={1234567} locale="en" />
 <DescriptionList layout="horizontal" items={[{ label: 'Entries', value: '1,284', numeric: true }]} />
 <Metric label="Median response" value={148} unit="ms" description="Over the last 7 days" />
 <Table caption="Directory coverage" size="compact" minInlineSize="35rem">
@@ -36,7 +39,8 @@ export function DataDisplay() {
           <div>
             <h4>Tag</h4>
             <div className={styles.labels}>
-              {['Adventure', 'Independent', 'Community', 'Windows', 'Steam'].map(label => <Tag key={label}>{label}</Tag>)}
+              <Tag>Neutral</Tag>
+              {categoricalPalettes.map(palette => <Tag key={palette} palette={palette}>{palette[0].toUpperCase() + palette.slice(1)}</Tag>)}
             </div>
           </div>
           <div>
@@ -51,6 +55,16 @@ export function DataDisplay() {
               {tones.map(([tone, label]) => <Status key={tone} tone={tone} variant="dot">{label}</Status>)}
             </div>
           </div>
+        </div>
+      </section>
+
+      <section aria-labelledby="display-heat-score">
+        <SectionHeader id="display-heat-score" as="h3" variant="compact" title="Heat score" />
+        <div className={styles.labels}>
+          <HeatScore value={37} locale="en" />
+          <HeatScore value={1920} locale="en" />
+          <HeatScore value={1234567} locale="zh" />
+          <HeatScore value={144115188076} locale="en" />
         </div>
       </section>
 

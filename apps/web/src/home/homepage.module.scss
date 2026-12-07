@@ -198,13 +198,6 @@
   white-space: nowrap;
 }
 
-.rank {
-  color: var(--text-secondary);
-  font-size: var(--type-caption-size);
-  line-height: var(--type-caption-line);
-  font-variant-numeric: tabular-nums;
-}
-
 @container (inline-size < 352px) {
   .trendingList > :nth-child(4) { display: none; }
 }

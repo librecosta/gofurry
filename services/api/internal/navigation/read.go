@@ -47,6 +47,7 @@ type Card struct {
 	CoverURL            string     `json:"cover_url,omitempty"`
 	VisitURL            string     `json:"visit_url,omitempty"`
 	Rank                int        `json:"rank,omitempty"`
+	HeatScore           *int64     `json:"heat_score,omitempty"`
 }
 
 type cardProjection struct {

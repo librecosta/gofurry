@@ -1,9 +1,25 @@
 import { useId, type ReactNode } from 'react'
+import { FireSimpleIcon } from '@phosphor-icons/react/dist/ssr/FireSimple'
+import type { Locale } from '../../locale-path'
+import type { CategoricalPalette } from './categorical-colors'
 import type { FeedbackTone } from './feedback'
 import styles from './data-display.module.scss'
 
-export function Tag({ children }: { children: ReactNode }) {
-  return <span className={styles.tag}>{children}</span>
+export function Tag({ children, palette }: { children: ReactNode; palette?: CategoricalPalette }) {
+  return <span className={styles.tag} style={palette && {
+    backgroundColor: `var(--category-${palette}-surface)`,
+    color: `var(--category-${palette}-text)`,
+  }}>{children}</span>
+}
+
+export function HeatScore({ value, locale }: { value?: number; locale: Locale }) {
+  if (value === undefined) return null
+  const formatted = value.toLocaleString(locale)
+  const label = locale === 'zh' ? `近 7 日热度指数：${formatted}` : `7-day popularity score: ${formatted}`
+  return <span className={styles.heatScore} role="img" aria-label={label}>
+    <FireSimpleIcon size={14} aria-hidden />
+    <span>{formatted}</span>
+  </span>
 }
 
 export function Status({ children, tone = 'neutral', variant = 'soft' }: {

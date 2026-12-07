@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode, type RefObject } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useSystemTheme, type ThemePreference } from '../../appearance'
+import { categoricalPalettes } from '../../main/ui/categorical-colors'
 import { mainSections, type MainSection } from './sections'
 import { Specimen } from './main-specimen'
 import { Actions } from './main-actions'
@@ -54,6 +55,7 @@ const surfaces = [
 const inspected = [
   ...[...neutrals, ...brand, ...radii, ...surfaces].map(([, token]) => token),
   ...statuses.flatMap(([, tone]) => [tone + '-text', tone + '-surface']),
+  ...categoricalPalettes.flatMap(palette => [`category-${palette}-text`, `category-${palette}-surface`]),
   ...typeRoles.flatMap(([, role]) => ['size', 'line', 'weight'].map(metric => 'type-' + role + '-' + metric)),
   'type-ui-weight-emphasis',
   ...spaces.map(step => 'space-' + step),
@@ -173,6 +175,21 @@ function ColorSamples({ values }: { values: TokenValues }) {
           <dd><TokenCaption token={tone + '-text'} value={values[tone + '-text']} /></dd>
           <dd><TokenCaption token={tone + '-surface'} value={values[tone + '-surface']} /></dd>
         </div>)}
+      </dl>
+    </section>
+    <section className={styles.colorGroup}>
+      <h3>Categorical colors</h3>
+      <dl className={styles.statusGrid}>
+        {categoricalPalettes.map(palette => {
+          const foreground = `category-${palette}-text`
+          const surface = `category-${palette}-surface`
+          return <div key={palette}>
+            <dt>{palette[0].toUpperCase() + palette.slice(1)}</dt>
+            <dd className={styles.statusSample} style={{ color: variable(foreground), backgroundColor: variable(surface) }}>Category label</dd>
+            <dd><TokenCaption token={foreground} value={values[foreground]} /></dd>
+            <dd><TokenCaption token={surface} value={values[surface]} /></dd>
+          </div>
+        })}
       </dl>
     </section>
   </div>

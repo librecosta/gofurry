@@ -299,6 +299,11 @@ func TestNavigationPostgreSQLRedis(t *testing.T) {
 		len(out.Categories) != 8 || out.Categories[0].Count != 3 {
 		t.Fatalf("unexpected independent discovery sections %+v", out)
 	}
+	if out.Trending[0].HeatScore == nil || *out.Trending[0].HeatScore != 16 ||
+		out.Trending[1].HeatScore == nil || *out.Trending[1].HeatScore != 9 ||
+		out.Featured[0].HeatScore != nil || out.Recent[0].HeatScore != nil {
+		t.Fatal("only trending cards should expose the rounded snapshot score")
+	}
 	random, err := svc.Random(ctx, []string{a.PublicID, b.PublicID}, []string{c.PublicID})
 	must(t, err)
 	if len(out.Random) != 3 || len(random.Items) != 3 || random.Items[0].PublicID != c.PublicID {
