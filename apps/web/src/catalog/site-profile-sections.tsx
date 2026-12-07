@@ -98,7 +98,7 @@ export function SiteTechnologyOverview({ facts, locale, heading = 'h2', initiall
         </dd></div>}
         {tls && <div className={styles.observation}><dt>{m.tls}</dt><dd>
           <Status variant="text" tone={tls.connection_tls_version && tls.observation_state === 'recent_observation' ? 'success' : 'neutral'}>
-            {tls.connection_tls_version ? `${tls.connection_tls_version} · ${m.verified}` : m.verified}
+            {tls.connection_tls_version ?? m.verified}
           </Status>
           <ObservationStamp fact={tls} locale={locale} />
         </dd></div>}

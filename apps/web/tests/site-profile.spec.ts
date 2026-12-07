@@ -160,7 +160,7 @@ test('profile renders readable columns, localized text and last-confirmed eviden
   await expect(page.getByRole('region', { name: 'About this site' }).locator('p')).toHaveCount(2)
   await expect(page.getByRole('region', { name: 'Site statistics' })).toContainText('Total profile views')
   const tech = page.getByRole('region', { name: 'Technology overview' })
-  await expect(tech).toContainText('TLS 1.3 · Verified at observation')
+  await expect(tech.getByText('TLS 1.3', { exact: true })).toHaveAttribute('data-tone', 'success')
   const disclosure = tech.locator('summary')
   await expect(disclosure.getByText('Astro', { exact: true })).toBeVisible()
   await expect(tech.getByText('First recorded', { exact: false })).toBeHidden()
