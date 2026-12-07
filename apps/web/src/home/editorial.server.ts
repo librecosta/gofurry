@@ -4,6 +4,7 @@ import type { Locale } from '../locale-path'
 import { categoryCodes } from '../navigation/contracts'
 import { decodeCards, type Card } from '../navigation/data'
 import { webConfig } from '../web-config.server'
+import { readCatalogAPI } from '../catalog/read-api.server'
 
 type HomepageEditorial = {
   featured_sites: Card[]
@@ -16,7 +17,7 @@ export async function readHomepageEditorial(locale: Locale, signal: AbortSignal)
   const { api_origin, region } = webConfig()
   const url = new URL('/api/v1/homepage/editorial', api_origin)
   url.searchParams.set('locale', locale)
-  const response = await fetch(url, { redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(3000)]) })
+  const response = await readCatalogAPI(url, AbortSignal.any([signal, AbortSignal.timeout(3000)]))
   if (!response.ok || response.headers.get('x-gofurry-region') !== region ||
       response.headers.get('x-gofurry-content-mode') !== 'SFW') {
     await response.body?.cancel()

@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url'
-import { webConfig } from './src/web-config.server'
+import { catalogVisitor, devReadClientHeader, webConfig } from './src/web-config.server'
 import { defineConfig } from 'vite'
 import { tanstackStart } from '@tanstack/react-start/plugin/vite'
 import react from '@vitejs/plugin-react'
@@ -12,9 +12,36 @@ export default defineConfig(({ command }) => {
       host: '127.0.0.1', port: 17320, strictPort: true,
     },
     plugins: [
+      {
+        name: 'gofurry-catalog-dev-ingress',
+        apply: 'serve',
+        enforce: 'pre',
+        configureServer(server) {
+          // The Nitro dev worker receives requests over an internal proxy.
+          // Capture the visitor at the public dev listener before that hop.
+          server.middlewares.use((req, _res, next) => {
+            // Nitro serializes the request's raw header list at the worker hop.
+            for (let index = req.rawHeaders.length - 2; index >= 0; index -= 2) {
+              if (req.rawHeaders[index].toLowerCase() === devReadClientHeader) req.rawHeaders.splice(index, 2)
+            }
+            delete req.headers[devReadClientHeader]
+            const forwarded = req.headers['x-forwarded-for']
+            const visitor = catalogVisitor(req.socket.remoteAddress, typeof forwarded === 'string' ? forwarded : undefined)
+            if (visitor) {
+              req.rawHeaders.push(devReadClientHeader, visitor)
+              req.headers[devReadClientHeader] = visitor
+            }
+            next()
+          })
+        },
+      },
       tanstackStart(),
       nitro({ preset: 'node-server', plugins: ['./server/plugins/log.ts'],
-        routeRules: command === 'serve' ? { '/api/**': { proxy: webConfig().api_origin + '/api/**' } } : {},
+        routeRules: command === 'serve' ? {
+          '/api/**': { proxy: webConfig().api_origin + '/api/**' },
+          '/api/v1/sites/directory': { proxy: false },
+          '/api/v1/sites/random': { proxy: false },
+        } : {},
       }),
       react(),
     ],

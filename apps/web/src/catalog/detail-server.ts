@@ -1,4 +1,5 @@
 import { webConfig } from '../web-config.server'
+import { readCatalogAPI } from './read-api.server'
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { getRequest, setResponseStatus } from '@tanstack/react-start/server'
 import type { Region } from '../locale-path'
@@ -69,7 +70,7 @@ export const lookupCatalogDetail = createServerOnlyFn(async ({ kind, publicId, r
     if (deployment !== region) throw new Error('Region mismatch')
     const url = new URL(`/api/v1/${kind}/${publicId}`, webConfig().api_origin)
     if (kind === 'sites') url.searchParams.set('profile', '1')
-    const response = await fetch(url, { signal: AbortSignal.any([signal, AbortSignal.timeout(3000)]), redirect: 'error' })
+    const response = await readCatalogAPI(url, AbortSignal.any([signal, AbortSignal.timeout(3000)]))
     if (response.headers.get('x-gofurry-region') !== deployment || response.headers.get('x-gofurry-content-mode') !== 'SFW') {
       await response.body?.cancel()
       throw new Error('API deployment mismatch')

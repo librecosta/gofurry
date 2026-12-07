@@ -65,6 +65,10 @@ ON CONFLICT (site_id,utc_day) DO UPDATE SET detail_views=site_interaction_days.d
  outbound_clicks=site_interaction_days.outbound_clicks+excluded.outbound_clicks
 WHERE site_interaction_days.detail_views<1000000000 AND site_interaction_days.outbound_clicks<1000000000;
 
+-- name: NavigationSubject :one
+SELECT id,discoverable,primary_category,secondary_categories,navigation_tags
+FROM site_public_navigation WHERE public_id=$1;
+
 -- name: NavigationStats :one
 SELECT coalesce(sum(d.detail_views) FILTER (WHERE d.utc_day>=sqlc.arg(utc_day)::date-6),0)::bigint AS detail_views,
  coalesce(sum(d.outbound_clicks) FILTER (WHERE d.utc_day>=sqlc.arg(utc_day)::date-6),0)::bigint AS outbound_clicks,
@@ -73,10 +77,10 @@ SELECT coalesce(sum(d.detail_views) FILTER (WHERE d.utc_day>=sqlc.arg(utc_day)::
  coalesce(sum(d.outbound_clicks),0)::bigint AS total_outbound_clicks,
  count(d.utc_day)::integer AS total_confirmed_days,
  coalesce(round(h.score::numeric / 64000000),0)::bigint AS heat_score
-FROM site_public_navigation s LEFT JOIN site_interaction_days d ON d.site_id=s.id
+FROM (SELECT sqlc.arg(site_id)::uuid AS id) s LEFT JOIN site_interaction_days d ON d.site_id=s.id
  AND d.utc_day<=sqlc.arg(utc_day)::date
-LEFT JOIN site_navigation_heat h ON h.site_id=s.id AND s.discoverable
-WHERE s.public_id=sqlc.arg(public_id) GROUP BY s.id,h.score;
+LEFT JOIN site_navigation_heat h ON h.site_id=s.id AND sqlc.arg(use_heat)::boolean
+GROUP BY s.id,h.score;
 
 -- name: NavigationDirectory :one
 WITH scored AS MATERIALIZED (
@@ -176,8 +180,8 @@ WHERE s.discoverable AND c.code IS NOT NULL GROUP BY c.code;
 
 -- name: NavigationRelated :one
 WITH subject AS MATERIALIZED (
- SELECT origin.id,origin.primary_category,origin.secondary_categories,origin.navigation_tags
- FROM site_public_navigation origin WHERE origin.public_id=$1
+ SELECT sqlc.arg(site_id)::uuid AS id, nullif(sqlc.arg(primary_category)::text,'') AS primary_category,
+  sqlc.arg(secondary_categories)::text[] AS secondary_categories,sqlc.arg(navigation_tags)::text[] AS navigation_tags
 ), scored AS (
  SELECT n.id,n.public_id,
   CASE WHEN n.primary_category=s.primary_category THEN 3

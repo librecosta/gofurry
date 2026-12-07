@@ -3,6 +3,7 @@ package platform
 import (
 	"bytes"
 	"crypto/x509"
+	"encoding/base64"
 	"fmt"
 	"net"
 	"net/netip"
@@ -19,6 +20,7 @@ type Config struct {
 	Server struct {
 		Address        string   `mapstructure:"address"`
 		TrustedProxies []string `mapstructure:"trusted_proxies"`
+		WebReadToken   string   `mapstructure:"web_read_token" json:"-"`
 	} `mapstructure:"server"`
 	Deployment struct {
 		Region string `mapstructure:"region"`
@@ -149,6 +151,12 @@ func LoadConfig(path string) (Config, error) {
 	}
 	if cfg.Logging.SlowRequest <= 0 {
 		return cfg, fmt.Errorf("logging.slow_request must be a positive duration")
+	}
+	if token := cfg.Server.WebReadToken; token != "" {
+		raw, err := base64.RawURLEncoding.Strict().DecodeString(token)
+		if err != nil || len(raw) != 32 || len(token) != 43 {
+			return cfg, fmt.Errorf("server.web_read_token must contain exactly 32 unpadded base64url bytes")
+		}
 	}
 	for i, value := range cfg.Server.TrustedProxies {
 		if ip, err := netip.ParseAddr(value); err == nil && ip.Zone() == "" && !ip.IsUnspecified() && !ip.IsMulticast() {

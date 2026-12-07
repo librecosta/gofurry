@@ -1,8 +1,18 @@
 import { webConfig } from '../web-config.server'
+import { readCatalogAPI } from '../catalog/read-api.server'
 import type { Locale, Region } from '../locale-path'
 import { apiQuery, decodeDirectory, decodeHome, decodeRandomSites, directoryPageSize, normalizeCriteria, type Criteria } from './data'
 
 const unavailable = () => new Response(null, { status: 503, headers: { 'Cache-Control': 'no-store' } })
+function relayReadError(response: Response) {
+  const headers = new Headers({ 'Cache-Control': 'no-store' })
+  if (response.status === 429) {
+    const retry = response.headers.get('Retry-After')
+    if (retry) headers.set('Retry-After', retry)
+    return new Response(null, { status: 429, headers })
+  }
+  return response.status === 400 ? new Response(null, { status: 400, headers }) : unavailable()
+}
 const queryKeys = ['q', 'category', 'tags', 'sort', 'locale', 'cursor', 'page_size', 'operating_status']
 
 export function navigationRegion(): Region {
@@ -16,7 +26,7 @@ export async function navigationAPI(path: 'discovery' | 'directory' | 'random', 
   const url = new URL('/api/v1/sites/' + path, base)
   url.search = query
   const deadline = AbortSignal.timeout(3000)
-  const response = await fetch(url, { signal: signal ? AbortSignal.any([deadline, signal]) : deadline, redirect: 'error' })
+  const response = await readCatalogAPI(url, signal ? AbortSignal.any([deadline, signal]) : deadline)
   if (response.headers.get('x-gofurry-region') !== navigationRegion() || response.headers.get('x-gofurry-content-mode') !== 'SFW') {
     await response.body?.cancel()
     throw new Error('Sites deployment mismatch')
@@ -50,11 +60,10 @@ export async function relayDirectory(request: Request) {
     const criteria = normalizeCriteria(Object.fromEntries(params))
     const pageSize = size === null ? undefined : directoryPageSize
     const response = await navigationAPI('directory', apiQuery(criteria, params.get('locale') as Locale, params.get('cursor')!, pageSize), request.signal)
-    if (response.status === 400) {
+    if (!response.ok) {
       await response.body?.cancel()
-      return new Response(null, { status: 400, headers: { 'Cache-Control': 'no-store' } })
+      return relayReadError(response)
     }
-    if (!response.ok) { await response.body?.cancel(); return unavailable() }
     return Response.json(decodeDirectory(await response.json(), pageSize), {
       headers: { 'Cache-Control': 'no-store', 'X-GoFurry-Region': navigationRegion(), 'X-GoFurry-Content-Mode': 'SFW' },
     })
@@ -69,7 +78,7 @@ export async function relayRandomSites(request: Request) {
     const headers = { 'Cache-Control': 'no-store' }
     if (!response.ok) {
       await response.body?.cancel()
-      return response.status === 400 ? new Response(null, { status: 400, headers }) : unavailable()
+      return relayReadError(response)
     }
     return Response.json({ items: decodeRandomSites(await response.json()) }, { headers })
   } catch {

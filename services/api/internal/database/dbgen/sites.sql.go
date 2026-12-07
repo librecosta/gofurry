@@ -195,13 +195,13 @@ func (q *Queries) LockSiteIntakeAddress(ctx context.Context, addressKey string) 
 }
 
 const publishedSite = `-- name: PublishedSite :one
-SELECT e.public_id,e.slug,COALESCE((SELECT jsonb_agg(jsonb_build_object('locale',l.locale,'name',l.name,'summary',l.summary,
+SELECT e.id,e.public_id,e.slug,COALESCE((SELECT jsonb_agg(jsonb_build_object('locale',l.locale,'name',l.name,'summary',l.summary,
  'body',CASE WHEN n.id IS NOT NULL THEN l.body ELSE '' END,
  'operating_note',CASE WHEN n.id IS NOT NULL THEN l.operating_note ELSE '' END) ORDER BY l.locale)
  FROM site_localizations l WHERE l.site_id=e.id),'[]'::jsonb)::jsonb AS localizations,
  (n.id IS NOT NULL)::boolean AS interaction_eligible,
  n.primary_category,n.secondary_categories,n.navigation_tags,n.first_published_at,s.logo_asset_key,s.operating_status,s.operating_effective_on,
- coalesce(n.visit_allowed,false)::boolean AS visit_allowed,
+ coalesce(n.visit_allowed,false)::boolean AS visit_allowed, coalesce(n.discoverable,false)::boolean AS discoverable,
  COALESCE((SELECT jsonb_agg(jsonb_build_object('kind',x.kind,'url',x.url) ORDER BY x.kind DESC,x.url COLLATE "C")
  FROM site_addresses x WHERE x.site_id=n.id AND x.active),'[]'::jsonb)::jsonb AS addresses
 FROM site_public_history e JOIN sites s ON s.id=e.id LEFT JOIN site_public_navigation n ON n.id=e.id
@@ -209,6 +209,7 @@ WHERE e.public_id=$1 AND e.status='published'
 `
 
 type PublishedSiteRow struct {
+	ID                   uuid.UUID          `json:"id"`
 	PublicID             string             `json:"public_id"`
 	Slug                 string             `json:"slug"`
 	Localizations        []byte             `json:"localizations"`
@@ -221,6 +222,7 @@ type PublishedSiteRow struct {
 	OperatingStatus      string             `json:"operating_status"`
 	OperatingEffectiveOn pgtype.Date        `json:"operating_effective_on"`
 	VisitAllowed         bool               `json:"visit_allowed"`
+	Discoverable         bool               `json:"discoverable"`
 	Addresses            []byte             `json:"addresses"`
 }
 
@@ -228,6 +230,7 @@ func (q *Queries) PublishedSite(ctx context.Context, publicID string) (Published
 	row := q.db.QueryRow(ctx, publishedSite, publicID)
 	var i PublishedSiteRow
 	err := row.Scan(
+		&i.ID,
 		&i.PublicID,
 		&i.Slug,
 		&i.Localizations,
@@ -240,6 +243,7 @@ func (q *Queries) PublishedSite(ctx context.Context, publicID string) (Published
 		&i.OperatingStatus,
 		&i.OperatingEffectiveOn,
 		&i.VisitAllowed,
+		&i.Discoverable,
 		&i.Addresses,
 	)
 	return i, err

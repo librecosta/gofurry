@@ -11,12 +11,18 @@ import (
 	"github.com/librecosta/gofurry/services/api/internal/navigation"
 	"github.com/librecosta/gofurry/services/api/internal/yearbook"
 	"github.com/redis/go-redis/v9"
+	"github.com/rs/zerolog"
 )
 
-func registerURLs(v1 fiber.Router, backgrounds, suggestions, location, weather, cities, nearestCity fiber.Handler, shared *redis.Client, region string, directory *catalog.Service, yearbooks *yearbook.Service, discovery *navigation.Service, interactions fiber.Handler, interactionsEnabled bool, market catalog.ChannelMarket) {
+func registerURLs(v1 fiber.Router, backgrounds, suggestions, location, weather, cities, nearestCity fiber.Handler, shared *redis.Client, region string, directory *catalog.Service, yearbooks *yearbook.Service, discovery *navigation.Service, interactions fiber.Handler, interactionsEnabled bool, market catalog.ChannelMarket, webReadToken string, logger zerolog.Logger) {
 	v1.Get("/status", handlers.Status)
-	v1.Get("/sites/:publicID/yearbooks", handlers.Yearbooks(yearbooks))
-	v1.Get("/sites/:publicID/yearbooks/:year", handlers.Yearbook(yearbooks))
+	catalogGet := func(scope string) func(string, fiber.Handler) {
+		admit, visitor, capacity := middleware.PublicReadLimit(shared, region, scope, webReadToken, logger)
+		return func(path string, handler fiber.Handler) { v1.Get(path, admit, visitor, capacity, handler) }
+	}
+	sites, games := catalogGet("sites"), catalogGet("games")
+	sites("/sites/:publicID/yearbooks", handlers.Yearbooks(yearbooks))
+	sites("/sites/:publicID/yearbooks/:year", handlers.Yearbook(yearbooks))
 	// Per-client and deployment-wide bounds also cover cache misses/unique queries.
 	limited := func(max int, key func(fiber.Ctx) string) fiber.Handler {
 		return limiter.New(limiter.Config{Max: max, Expiration: time.Minute, KeyGenerator: key,
@@ -27,41 +33,28 @@ func registerURLs(v1 fiber.Router, backgrounds, suggestions, location, weather, 
 			},
 		})
 	}
-	v1.Get("/homepage/editorial", limited(600, func(fiber.Ctx) string { return "homepage-editorial" }),
-		limited(120, func(c fiber.Ctx) string { return c.IP() }), middleware.RedisLimit(shared, region, "homepage-editorial", 600, 120),
-		handlers.HomepageEditorial(discovery, region))
+	catalogGet("homepage-editorial")("/homepage/editorial", handlers.HomepageEditorial(discovery, region))
 	// Redis enforces the shared per-IP and global interaction budgets. The
 	// local prefilter is global only and does not persist client identifiers.
 	v1.Post("/sites/:publicID/interactions", limited(900, func(fiber.Ctx) string { return "site-interaction" }), interactions)
-	for _, route := range []struct {
-		path         string
-		page, detail fiber.Handler
-	}{
-		{"sites", handlers.CatalogPage(directory.SitePage, true), handlers.SiteDetail(directory, discovery, yearbooks, interactionsEnabled)},
-		{"games", handlers.CatalogPage(directory.GamePage, false), handlers.GameProfile(directory, market)},
-	} {
-		group := v1.Group("/"+route.path, limited(600, func(fiber.Ctx) string { return route.path }),
-			limited(120, func(c fiber.Ctx) string { return c.IP() }), middleware.RedisLimit(shared, region, route.path, 600, 120))
-		if route.path == "sites" {
-			group.Get("/discovery", handlers.NavigationHome(discovery))
-			group.Get("/random", handlers.NavigationRandom(discovery))
-			group.Get("/directory", handlers.NavigationDirectory(discovery, region))
-			group.Get("/:publicID/stats", handlers.NavigationStats(discovery))
-			group.Get("/:publicID/related", handlers.NavigationRelated(discovery))
-		} else {
-			group.Get("/discovery", handlers.GameChannel(directory, market, "home"))
-			group.Get("/directory", handlers.GameChannel(directory, market, "directory"))
-			group.Get("/collections", handlers.GameChannel(directory, market, "collections"))
-			group.Get("/collections/:publicID", handlers.GameChannel(directory, market, "members"))
-			group.Get("/:publicID/insights", handlers.GameProfileSecondary(directory, market, false))
-			group.Get("/:publicID/gallery", handlers.GameGallery(directory, market))
-			group.Get("/:publicID/changes", handlers.GameChanges(directory, market))
-			group.Get("/:publicID/news", handlers.GameProfileSecondary(directory, market, true))
-			group.Get("/:publicID/news/:article", handlers.GameNewsArticle(directory, market))
-		}
-		group.Get("/", route.page)
-		group.Get("/:publicID", route.detail)
-	}
+	sites("/sites/discovery", handlers.NavigationHome(discovery))
+	sites("/sites/random", handlers.NavigationRandom(discovery))
+	sites("/sites/directory", handlers.NavigationDirectory(discovery, region))
+	sites("/sites/:publicID/stats", handlers.NavigationStats(discovery))
+	sites("/sites/:publicID/related", handlers.NavigationRelated(discovery))
+	sites("/sites", handlers.CatalogPage(directory.SitePage, true))
+	sites("/sites/:publicID", handlers.SiteDetail(directory, discovery, yearbooks, interactionsEnabled))
+	games("/games/discovery", handlers.GameChannel(directory, market, "home"))
+	games("/games/directory", handlers.GameChannel(directory, market, "directory"))
+	games("/games/collections", handlers.GameChannel(directory, market, "collections"))
+	games("/games/collections/:publicID", handlers.GameChannel(directory, market, "members"))
+	games("/games/:publicID/insights", handlers.GameProfileSecondary(directory, market, false))
+	games("/games/:publicID/gallery", handlers.GameGallery(directory, market))
+	games("/games/:publicID/changes", handlers.GameChanges(directory, market))
+	games("/games/:publicID/news", handlers.GameProfileSecondary(directory, market, true))
+	games("/games/:publicID/news/:article", handlers.GameNewsArticle(directory, market))
+	games("/games", handlers.CatalogPage(directory.GamePage, false))
+	games("/games/:publicID", handlers.GameProfile(directory, market))
 	publicBackgrounds := v1.Group("/start/backgrounds", limited(600, func(fiber.Ctx) string { return "backgrounds" }), limited(120, func(c fiber.Ctx) string { return c.IP() }))
 	publicBackgrounds.Get("/", backgrounds)
 	publicBackgrounds.Get("/random", backgrounds)

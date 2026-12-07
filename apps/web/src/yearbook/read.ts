@@ -1,4 +1,5 @@
 import { webConfig } from '../web-config.server'
+import { readCatalogAPI } from '../catalog/read-api.server'
 import { createServerFn } from '@tanstack/react-start'
 import { setResponseStatus } from '@tanstack/react-start/server'
 import { isPublicID } from '../catalog/detail-server'
@@ -91,7 +92,7 @@ export const readYearbook = createServerFn({ method: 'GET' }).validator((input: 
   try {
     if ((webConfig().region) !== data.region) throw new Error('Region mismatch')
     const url = new URL(`/api/v1/sites/${data.id}/yearbooks/${data.year}`, webConfig().api_origin)
-    const response = await fetch(url, { signal: AbortSignal.timeout(3000), redirect: 'error' })
+    const response = await readCatalogAPI(url, AbortSignal.timeout(3000))
     if (response.headers.get('x-gofurry-region') !== data.region || response.headers.get('x-gofurry-content-mode') !== 'SFW') {
       await response.body?.cancel()
       throw new Error('API deployment mismatch')

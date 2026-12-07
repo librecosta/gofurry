@@ -32,15 +32,14 @@ func (q *Queries) SetSiteDescription(ctx context.Context, arg SetSiteDescription
 
 const siteTechnology = `-- name: SiteTechnology :many
 WITH binding AS MATERIALIZED (
- SELECT b.id,b.site_id,b.effective_from,src.id AS source_id,src.target_id,src.external_key,src.namespace,n.operating_status,
+ SELECT b.id,b.site_id,b.effective_from,src.id AS source_id,src.target_id,src.external_key,src.namespace,
   consumer.epoch,consumer.generation
- FROM site_public_navigation n
- JOIN site_addresses a ON a.site_id=n.id AND a.active AND a.kind='primary'
- JOIN collection_bindings b ON b.site_id=n.id AND b.address_id=a.id AND b.purpose='primary'
+ FROM site_addresses a
+ JOIN collection_bindings b ON b.site_id=a.site_id AND b.address_id=a.id AND b.purpose='primary'
   AND b.resource_type='origin' AND b.effective_until IS NULL AND b.effective_from<=statement_timestamp()
  JOIN collection_sources src ON src.id=b.source_id AND src.provider='web' AND src.resource_type='origin'
  LEFT JOIN collection_consumer consumer ON consumer.namespace=src.namespace
- WHERE n.public_id=$1 AND src.target_id IS NOT NULL
+ WHERE a.site_id=$1::uuid AND a.active AND a.kind='primary' AND src.target_id IS NOT NULL
  ORDER BY b.effective_from DESC,b.id DESC LIMIT 1
 ), live AS MATERIALIZED (
  SELECT c.binding_id,c.generation,c.capability,c.scope_key,c.section,c.position,c.state,
@@ -67,10 +66,10 @@ WITH binding AS MATERIALIZED (
  ) ordered WHERE recency<=16
 ), legacy AS (
 SELECT b.external_key,s.ruleset,s.observed_at,s.last_observed_at,
- (b.operating_status='closed' OR NOT s.verified_current OR s.last_observed_at<statement_timestamp()-interval '30 days')::boolean AS historical,
+ ($2::boolean OR NOT s.verified_current OR s.last_observed_at<statement_timestamp()-interval '30 days')::boolean AS historical,
  f.fact_key::text AS fact_key,(s.facts->f.fact_key)::jsonb AS value,history.first_observed_at
 FROM recent s JOIN binding b ON b.id=s.binding_id
-CROSS JOIN LATERAL unnest($2::text[]) AS f(fact_key)
+CROSS JOIN LATERAL unnest($3::text[]) AS f(fact_key)
 LEFT JOIN LATERAL (
  SELECT e.first_observed_at FROM site_evidence_changes e
  WHERE e.site_id=b.site_id AND e.binding_id=b.id AND e.target_id=b.target_id AND e.capability=s.capability
@@ -85,19 +84,18 @@ WHERE s.state='present' AND s.facts ? f.fact_key AND (
  OR (s.section IN ('http','html') AND f.fact_key LIKE 'tech.detected.%'))
 ), native AS (
  SELECT r.source_key AS external_key,r.ruleset,r.observed_at,r.observed_at AS last_observed_at,
-  (n.operating_status='closed' OR r.observed_at<statement_timestamp()-interval '30 days')::boolean AS historical,
+  ($2::boolean OR r.observed_at<statement_timestamp()-interval '30 days')::boolean AS historical,
   f.fact_key::text AS fact_key,(r.facts->f.fact_key)::jsonb AS value,history.first_observed_at
- FROM site_public_navigation n
- JOIN site_addresses address ON address.site_id=n.id AND address.active AND address.kind='primary'
- JOIN site_web_v2_current r ON r.address_id=address.id AND r.site_id=n.id
- CROSS JOIN LATERAL unnest($2::text[]) AS f(fact_key)
+ FROM site_addresses address
+ JOIN site_web_v2_current r ON r.address_id=address.id AND r.site_id=address.site_id
+ CROSS JOIN LATERAL unnest($3::text[]) AS f(fact_key)
  LEFT JOIN LATERAL (
   SELECT h.observed_at AS first_observed_at FROM site_web_v2_changes h
   WHERE h.address_id=r.address_id AND h.source_key=r.source_key AND h.fact_key=f.fact_key
    AND h.ruleset=r.ruleset AND h.value=r.facts->f.fact_key
   ORDER BY h.observed_at DESC,h.position DESC LIMIT 1
  ) history ON true
- WHERE n.public_id=$1 AND r.facts ? f.fact_key AND (
+ WHERE address.site_id=$1::uuid AND address.active AND address.kind='primary' AND r.facts ? f.fact_key AND (
    (r.section='http' AND f.fact_key='http.response') OR (r.section='tls' AND f.fact_key='tls.certificate')
    OR (r.section IN ('http','html') AND f.fact_key LIKE 'tech.detected.%'))
 )
@@ -106,8 +104,9 @@ ORDER BY last_observed_at DESC,historical,external_key,fact_key
 `
 
 type SiteTechnologyParams struct {
-	PublicID string   `json:"public_id"`
-	FactKeys []string `json:"fact_keys"`
+	SiteID   uuid.UUID `json:"site_id"`
+	Closed   bool      `json:"closed"`
+	FactKeys []string  `json:"fact_keys"`
 }
 
 type SiteTechnologyRow struct {
@@ -122,7 +121,7 @@ type SiteTechnologyRow struct {
 }
 
 func (q *Queries) SiteTechnology(ctx context.Context, arg SiteTechnologyParams) ([]SiteTechnologyRow, error) {
-	rows, err := q.db.Query(ctx, siteTechnology, arg.PublicID, arg.FactKeys)
+	rows, err := q.db.Query(ctx, siteTechnology, arg.SiteID, arg.Closed, arg.FactKeys)
 	if err != nil {
 		return nil, err
 	}

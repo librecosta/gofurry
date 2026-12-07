@@ -222,6 +222,17 @@ func (q *Queries) ManagementSiteYearbooks(ctx context.Context, publicID string) 
 	return items, nil
 }
 
+const publicYearbookSite = `-- name: PublicYearbookSite :one
+SELECT id FROM site_public_history WHERE public_id=$1
+`
+
+func (q *Queries) PublicYearbookSite(ctx context.Context, publicID string) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, publicYearbookSite, publicID)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const publishYearbookRevision = `-- name: PublishYearbookRevision :execrows
 WITH selected AS (
  UPDATE site_yearbook_revisions AS r SET first_published_at=coalesce(r.first_published_at,$1::timestamptz)
@@ -301,19 +312,20 @@ func (q *Queries) PublishedYearbook(ctx context.Context, arg PublishedYearbookPa
 }
 
 const publishedYearbookList = `-- name: PublishedYearbookList :many
-SELECT y.year FROM site_yearbooks y JOIN site_public_history s ON s.id=y.site_id AND s.public_id=y.public_id
+SELECT y.year FROM site_yearbooks y
 JOIN site_yearbook_revisions r ON r.site_id=y.site_id AND r.year=y.year AND r.revision=y.published_revision AND r.digest=y.published_digest
-WHERE y.public_id=$1 AND y.status='published' AND y.year<=$2
+WHERE y.site_id=$1 AND y.public_id=$2 AND y.status='published' AND y.year<=$3
 ORDER BY y.year DESC LIMIT 64
 `
 
 type PublishedYearbookListParams struct {
-	PublicID string `json:"public_id"`
-	LastYear int32  `json:"last_year"`
+	SiteID   uuid.UUID `json:"site_id"`
+	PublicID string    `json:"public_id"`
+	LastYear int32     `json:"last_year"`
 }
 
 func (q *Queries) PublishedYearbookList(ctx context.Context, arg PublishedYearbookListParams) ([]int32, error) {
-	rows, err := q.db.Query(ctx, publishedYearbookList, arg.PublicID, arg.LastYear)
+	rows, err := q.db.Query(ctx, publishedYearbookList, arg.SiteID, arg.PublicID, arg.LastYear)
 	if err != nil {
 		return nil, err
 	}

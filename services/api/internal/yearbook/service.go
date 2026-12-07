@@ -8,6 +8,7 @@ import (
 	"errors"
 	"strconv"
 	"time"
+	"uuid"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -345,14 +346,19 @@ func (s *Service) Years(ctx context.Context, id string) ([]int32, error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	q := dbgen.New(s.pool)
-	years, err := q.PublishedYearbookList(ctx, dbgen.PublishedYearbookListParams{PublicID: id, LastYear: eligibleThrough(s.now())})
-	if err != nil || len(years) > 0 {
-		return years, known(err)
-	}
-	site, err := q.FindYearbookSite(ctx, id)
-	if err == nil && (site.Status != catalog.Published || !catalog.SiteHistoryAllowed(site)) {
-		err = ErrMissing
-	}
+	var years []int32
+	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		q := dbgen.New(tx)
+		siteID, err := q.PublicYearbookSite(ctx, id)
+		if err == nil {
+			years, err = s.YearsForSite(ctx, q, siteID, id)
+		}
+		return err
+	})
 	return years, known(err)
+}
+
+// YearsForSite uses the site identity already confirmed in the caller's snapshot.
+func (s *Service) YearsForSite(ctx context.Context, q *dbgen.Queries, siteID uuid.UUID, publicID string) ([]int32, error) {
+	return q.PublishedYearbookList(ctx, dbgen.PublishedYearbookListParams{SiteID: siteID, PublicID: publicID, LastYear: eligibleThrough(s.now())})
 }

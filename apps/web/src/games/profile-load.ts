@@ -1,4 +1,5 @@
 import { webConfig } from '../web-config.server'
+import { readCatalogAPI } from '../catalog/read-api.server'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequest, setResponseStatus } from '@tanstack/react-start/server'
 import { notFound, redirect } from '@tanstack/react-router'
@@ -27,7 +28,7 @@ async function fetchProfile(input: Identity, suffix: string, query: URLSearchPar
   if (region !== input.region) throw new Error('Game API region mismatch')
   const url = new URL('/api/v1/games/' + input.id + suffix, webConfig().api_origin)
   url.search = query.toString()
-  const response = await fetch(url, { signal: AbortSignal.any([AbortSignal.timeout(3000), getRequest().signal]), redirect: 'error' })
+  const response = await readCatalogAPI(url, AbortSignal.any([AbortSignal.timeout(3000), getRequest().signal]))
   if (response.headers.get('x-gofurry-region') !== region || response.headers.get('x-gofurry-content-mode') !== 'SFW' || !response.ok) {
     await response.body?.cancel()
     if (response.status === 404 && response.headers.get('x-gofurry-region') === region &&

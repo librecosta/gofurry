@@ -63,15 +63,31 @@ const technologyPalettes: Record<TechnologyCategory, CategoricalPalette | undefi
   cms: 'terracotta', community: 'teal', framework: 'violet', edge_hosting: 'blue', server: undefined,
 }
 
+const englishMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+function statisticsDateRange(start: string, end: string, locale: Locale) {
+  const [startYear, startMonth, startDay] = start.split('-').map(Number)
+  const [endYear, endMonth, endDay] = end.split('-').map(Number)
+  const sameYear = startYear === endYear
+  const sameMonth = sameYear && startMonth === endMonth
+  if (locale === 'zh') {
+    const first = `${startYear}年${startMonth}月${startDay}日`
+    if (start === end) return first
+    return `${first} – ${sameYear ? '' : `${endYear}年`}${sameMonth ? '' : `${endMonth}月`}${endDay}日`
+  }
+  const last = `${endDay} ${englishMonths[endMonth - 1]} ${endYear}`
+  if (start === end) return last
+  const first = sameMonth ? String(startDay) : `${startDay} ${englishMonths[startMonth - 1]}${sameYear ? '' : ` ${startYear}`}`
+  return `${first} – ${last}`
+}
+
 export function SiteStatistics({ stats, locale, heading = 'h2' }: { stats: SiteStats; locale: Locale; heading?: 'h2' | 'h4' }) {
   const id = useId()
   const m = copy[locale]
   const { heat_score: heat, total_detail_views: views, total_outbound_clicks: clicks,
     detail_views: weeklyViews, outbound_clicks: weeklyClicks, window_start: start, window_end: end } = stats
   if (heat === undefined && views === undefined && clicks === undefined) return null
-  const range = new Intl.DateTimeFormat(locale === 'zh' ? 'zh-CN' : 'en-GB', {
-    year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC',
-  }).formatRange(new Date(start), new Date(end))
+  const range = statisticsDateRange(start, end, locale)
   const signed = new Intl.NumberFormat(locale, { signDisplay: 'always' })
   const weekly = (count?: number) => count === undefined ? undefined : `${m.days} ${signed.format(count)}`
 

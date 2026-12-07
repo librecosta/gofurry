@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"strconv"
-	"time"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/librecosta/gofurry/services/api/internal/catalog"
@@ -19,39 +18,21 @@ func CatalogDetail[T any](read func(context.Context, string) (T, error)) fiber.H
 	}
 }
 
-type siteProfileResponse struct {
-	catalog.SiteDetail
-	Related   []navigation.Card `json:"related,omitempty"`
-	Stats     *navigation.Stats `json:"stats,omitempty"`
-	Yearbooks []int32           `json:"yearbooks,omitempty"`
-}
-
 func SiteDetail(service *catalog.Service, discovery *navigation.Service, yearbooks *yearbook.Service, interactionsEnabled bool) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		id := c.Params("publicID")
-		result, err := service.PublishedSite(c.Context(), id)
-		if err != nil {
-			return navigationResponse(c, nil, err)
+		if c.Query("profile") == "1" {
+			result, err := discovery.Profile(c.Context(), service, yearbooks, id)
+			if err == nil && interactionsEnabled && result.Reviewed {
+				c.Set("X-GoFurry-Interactions", "enabled")
+			}
+			return navigationResponse(c, result, err)
 		}
-		if interactionsEnabled && result.Reviewed {
+		result, err := service.PublishedSite(c.Context(), id)
+		if err == nil && interactionsEnabled && result.Reviewed {
 			c.Set("X-GoFurry-Interactions", "enabled")
 		}
-		if c.Query("profile") != "1" {
-			return navigationResponse(c, result, nil)
-		}
-		ctx, cancel := context.WithTimeout(c.Context(), 650*time.Millisecond)
-		defer cancel()
-		response := siteProfileResponse{SiteDetail: result}
-		response.Yearbooks, _ = yearbooks.Years(ctx, id)
-		if result.Reviewed {
-			if stats, err := discovery.Stats(ctx, id); err == nil {
-				response.Stats = &stats
-			}
-			if related, err := discovery.Related(ctx, id); err == nil {
-				response.Related = related.Items
-			}
-		}
-		return navigationResponse(c, response, nil)
+		return navigationResponse(c, result, err)
 	}
 }
 

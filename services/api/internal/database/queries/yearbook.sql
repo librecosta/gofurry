@@ -112,10 +112,13 @@ WHERE y.public_id=sqlc.arg(public_id) AND y.year=sqlc.arg(year) AND y.status='pu
  AND y.year<=sqlc.arg(last_year);
 
 -- name: PublishedYearbookList :many
-SELECT y.year FROM site_yearbooks y JOIN site_public_history s ON s.id=y.site_id AND s.public_id=y.public_id
+SELECT y.year FROM site_yearbooks y
 JOIN site_yearbook_revisions r ON r.site_id=y.site_id AND r.year=y.year AND r.revision=y.published_revision AND r.digest=y.published_digest
-WHERE y.public_id=sqlc.arg(public_id) AND y.status='published' AND y.year<=sqlc.arg(last_year)
+WHERE y.site_id=sqlc.arg(site_id) AND y.public_id=sqlc.arg(public_id) AND y.status='published' AND y.year<=sqlc.arg(last_year)
 ORDER BY y.year DESC LIMIT 64;
+
+-- name: PublicYearbookSite :one
+SELECT id FROM site_public_history WHERE public_id=$1;
 
 -- name: ManagementSiteYearbooks :many
 SELECT year FROM site_yearbooks WHERE public_id=$1 AND status='published' AND published_revision IS NOT NULL

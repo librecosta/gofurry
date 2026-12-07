@@ -406,8 +406,8 @@ func (q *Queries) NavigationRandom(ctx context.Context, arg NavigationRandomPara
 
 const navigationRelated = `-- name: NavigationRelated :one
 WITH subject AS MATERIALIZED (
- SELECT origin.id,origin.primary_category,origin.secondary_categories,origin.navigation_tags
- FROM site_public_navigation origin WHERE origin.public_id=$1
+ SELECT $1::uuid AS id, nullif($2::text,'') AS primary_category,
+  $3::text[] AS secondary_categories,$4::text[] AS navigation_tags
 ), scored AS (
  SELECT n.id,n.public_id,
   CASE WHEN n.primary_category=s.primary_category THEN 3
@@ -416,7 +416,7 @@ WITH subject AS MATERIALIZED (
   (SELECT count(*) FROM unnest(n.navigation_tags) t(code) WHERE t.code=ANY(s.navigation_tags)) AS tags_score,
   coalesce(h.score,0) AS heat_score
  FROM subject s JOIN site_public_navigation n ON n.id<>s.id AND n.discoverable
- LEFT JOIN site_navigation_heat h ON $2::boolean AND h.site_id=n.id
+ LEFT JOIN site_navigation_heat h ON $5::boolean AND h.site_id=n.id
  WHERE n.primary_category=ANY(ARRAY[s.primary_category]||s.secondary_categories)
   OR n.secondary_categories&&(ARRAY[s.primary_category]||s.secondary_categories)
   OR n.navigation_tags&&s.navigation_tags
@@ -436,12 +436,21 @@ FROM subject
 `
 
 type NavigationRelatedParams struct {
-	PublicID string `json:"public_id"`
-	UseHeat  bool   `json:"use_heat"`
+	SiteID              uuid.UUID `json:"site_id"`
+	PrimaryCategory     string    `json:"primary_category"`
+	SecondaryCategories []string  `json:"secondary_categories"`
+	NavigationTags      []string  `json:"navigation_tags"`
+	UseHeat             bool      `json:"use_heat"`
 }
 
 func (q *Queries) NavigationRelated(ctx context.Context, arg NavigationRelatedParams) ([]byte, error) {
-	row := q.db.QueryRow(ctx, navigationRelated, arg.PublicID, arg.UseHeat)
+	row := q.db.QueryRow(ctx, navigationRelated,
+		arg.SiteID,
+		arg.PrimaryCategory,
+		arg.SecondaryCategories,
+		arg.NavigationTags,
+		arg.UseHeat,
+	)
 	var items []byte
 	err := row.Scan(&items)
 	return items, err
@@ -455,15 +464,16 @@ SELECT coalesce(sum(d.detail_views) FILTER (WHERE d.utc_day>=$1::date-6),0)::big
  coalesce(sum(d.outbound_clicks),0)::bigint AS total_outbound_clicks,
  count(d.utc_day)::integer AS total_confirmed_days,
  coalesce(round(h.score::numeric / 64000000),0)::bigint AS heat_score
-FROM site_public_navigation s LEFT JOIN site_interaction_days d ON d.site_id=s.id
+FROM (SELECT $2::uuid AS id) s LEFT JOIN site_interaction_days d ON d.site_id=s.id
  AND d.utc_day<=$1::date
-LEFT JOIN site_navigation_heat h ON h.site_id=s.id AND s.discoverable
-WHERE s.public_id=$2 GROUP BY s.id,h.score
+LEFT JOIN site_navigation_heat h ON h.site_id=s.id AND $3::boolean
+GROUP BY s.id,h.score
 `
 
 type NavigationStatsParams struct {
-	UtcDay   pgtype.Date `json:"utc_day"`
-	PublicID string      `json:"public_id"`
+	UtcDay  pgtype.Date `json:"utc_day"`
+	SiteID  uuid.UUID   `json:"site_id"`
+	UseHeat bool        `json:"use_heat"`
 }
 
 type NavigationStatsRow struct {
@@ -477,7 +487,7 @@ type NavigationStatsRow struct {
 }
 
 func (q *Queries) NavigationStats(ctx context.Context, arg NavigationStatsParams) (NavigationStatsRow, error) {
-	row := q.db.QueryRow(ctx, navigationStats, arg.UtcDay, arg.PublicID)
+	row := q.db.QueryRow(ctx, navigationStats, arg.UtcDay, arg.SiteID, arg.UseHeat)
 	var i NavigationStatsRow
 	err := row.Scan(
 		&i.DetailViews,
@@ -487,6 +497,32 @@ func (q *Queries) NavigationStats(ctx context.Context, arg NavigationStatsParams
 		&i.TotalOutboundClicks,
 		&i.TotalConfirmedDays,
 		&i.HeatScore,
+	)
+	return i, err
+}
+
+const navigationSubject = `-- name: NavigationSubject :one
+SELECT id,discoverable,primary_category,secondary_categories,navigation_tags
+FROM site_public_navigation WHERE public_id=$1
+`
+
+type NavigationSubjectRow struct {
+	ID                  uuid.UUID   `json:"id"`
+	Discoverable        bool        `json:"discoverable"`
+	PrimaryCategory     pgtype.Text `json:"primary_category"`
+	SecondaryCategories []string    `json:"secondary_categories"`
+	NavigationTags      []string    `json:"navigation_tags"`
+}
+
+func (q *Queries) NavigationSubject(ctx context.Context, publicID string) (NavigationSubjectRow, error) {
+	row := q.db.QueryRow(ctx, navigationSubject, publicID)
+	var i NavigationSubjectRow
+	err := row.Scan(
+		&i.ID,
+		&i.Discoverable,
+		&i.PrimaryCategory,
+		&i.SecondaryCategories,
+		&i.NavigationTags,
 	)
 	return i, err
 }

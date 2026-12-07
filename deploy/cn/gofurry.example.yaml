@@ -2,6 +2,7 @@ server:
   address: 0.0.0.0:8080
   # Add only the exact peer if a trusted host ingress forwards client IPs.
   trusted_proxies: []
+  # web_read_token: set the same private 32-byte base64url token in the Web YAML
 deployment:
   region: CN
 logging:

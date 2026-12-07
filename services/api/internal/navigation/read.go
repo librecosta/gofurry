@@ -12,6 +12,7 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+	"uuid"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -393,25 +394,36 @@ func (s *Service) Related(ctx context.Context, id string) (Related, error) {
 		return Related{}, catalog.ErrNotFound
 	}
 	return read(ctx, s.pool, func(ctx context.Context, q *dbgen.Queries) (Related, error) {
-		var out Related
+		subject, err := q.NavigationSubject(ctx, id)
+		if err != nil {
+			return Related{}, err
+		}
 		heat, err := heatState(ctx, q, s.now().UTC())
 		if err != nil {
-			return out, err
+			return Related{}, err
 		}
-		raw, err := q.NavigationRelated(ctx, dbgen.NavigationRelatedParams{PublicID: id, UseHeat: heat.Status == "ready"})
-		if err != nil {
-			return out, err
-		}
-		var cards []cardProjection
-		if err = json.Unmarshal(raw, &cards); err != nil {
-			return out, err
-		}
-		out.Items = make([]Card, 0, len(cards))
-		for _, item := range cards {
-			out.Items = append(out.Items, s.project(item))
-		}
-		return out, nil
+		return s.readRelated(ctx, q, dbgen.NavigationRelatedParams{
+			SiteID: subject.ID, PrimaryCategory: subject.PrimaryCategory.String,
+			SecondaryCategories: subject.SecondaryCategories, NavigationTags: subject.NavigationTags,
+			UseHeat: heat.Status == "ready",
+		})
 	})
+}
+
+func (s *Service) readRelated(ctx context.Context, q *dbgen.Queries, params dbgen.NavigationRelatedParams) (Related, error) {
+	raw, err := q.NavigationRelated(ctx, params)
+	if err != nil {
+		return Related{}, err
+	}
+	var cards []cardProjection
+	if err = json.Unmarshal(raw, &cards); err != nil {
+		return Related{}, err
+	}
+	out := Related{Items: make([]Card, 0, len(cards))}
+	for _, item := range cards {
+		out.Items = append(out.Items, s.project(item))
+	}
+	return out, nil
 }
 
 func (s *Service) Stats(ctx context.Context, id string) (Stats, error) {
@@ -420,27 +432,32 @@ func (s *Service) Stats(ctx context.Context, id string) (Stats, error) {
 	}
 	now := s.now().UTC()
 	return read(ctx, s.pool, func(ctx context.Context, q *dbgen.Queries) (Stats, error) {
-		out := Stats{WindowStart: now.AddDate(0, 0, -6).Format(time.DateOnly), WindowEnd: now.Format(time.DateOnly)}
-		counts, err := q.NavigationStats(ctx, dbgen.NavigationStatsParams{PublicID: id, UtcDay: pgDay(now)})
+		subject, err := q.NavigationSubject(ctx, id)
 		if err != nil {
-			return out, err
+			return Stats{}, err
 		}
-		if counts.TotalConfirmedDays >= 2 && counts.TotalDetailViews+counts.TotalOutboundClicks >= 10 {
-			out.TotalDetailViews, out.TotalOutboundClicks = &counts.TotalDetailViews, &counts.TotalOutboundClicks
+		heat, err := heatState(ctx, q, now)
+		if err != nil {
+			return Stats{}, err
 		}
-		if counts.ConfirmedDays < 2 || counts.DetailViews+counts.OutboundClicks < 10 {
-			return out, nil
-		}
+		return readStats(ctx, q, subject.ID, now, subject.Discoverable && heat.Status == "ready")
+	})
+}
+
+func readStats(ctx context.Context, q *dbgen.Queries, id uuid.UUID, now time.Time, useHeat bool) (Stats, error) {
+	out := Stats{WindowStart: now.AddDate(0, 0, -6).Format(time.DateOnly), WindowEnd: now.Format(time.DateOnly)}
+	counts, err := q.NavigationStats(ctx, dbgen.NavigationStatsParams{SiteID: id, UtcDay: pgDay(now), UseHeat: useHeat})
+	if err != nil {
+		return Stats{}, err
+	}
+	if counts.TotalConfirmedDays >= 2 && counts.TotalDetailViews+counts.TotalOutboundClicks >= 10 {
+		out.TotalDetailViews, out.TotalOutboundClicks = &counts.TotalDetailViews, &counts.TotalOutboundClicks
+	}
+	if counts.ConfirmedDays >= 2 && counts.DetailViews+counts.OutboundClicks >= 10 {
 		out.DetailViews, out.OutboundClicks = &counts.DetailViews, &counts.OutboundClicks
 		if counts.HeatScore > 0 {
-			heat, err := heatState(ctx, q, now)
-			if err != nil {
-				return out, err
-			}
-			if heat.Status == "ready" {
-				out.HeatScore = &counts.HeatScore
-			}
+			out.HeatScore = &counts.HeatScore
 		}
-		return out, nil
-	})
+	}
+	return out, nil
 }

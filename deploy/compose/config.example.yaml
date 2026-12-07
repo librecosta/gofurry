@@ -1,6 +1,7 @@
 # Copy to config.yaml here and select CN or INTL to match Web YAML.
 server:
   address: 0.0.0.0:8080
+  # web_read_token: set the same private 32-byte base64url token in the Web YAML
 deployment:
   region: CN
 logging:

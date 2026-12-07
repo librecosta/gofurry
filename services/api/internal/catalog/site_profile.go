@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"uuid"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
@@ -55,6 +56,9 @@ type SiteLocalization struct {
 }
 
 type SiteDetail struct {
+	ID                   uuid.UUID          `json:"-"`
+	Discoverable         bool               `json:"-"`
+	NavigationTags       []string           `json:"-"`
 	PublicID             string             `json:"public_id"`
 	Slug                 string             `json:"slug"`
 	Localizations        []SiteLocalization `json:"localizations"`
@@ -81,49 +85,55 @@ func (s *Service) PublishedSite(ctx context.Context, publicID string) (out SiteD
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	err = pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
-		q := dbgen.New(tx)
-		row, err := q.PublishedSite(ctx, publicID)
-		if err != nil {
-			return err
-		}
-		out.PublicID, out.Slug, out.Reviewed = row.PublicID, row.Slug, row.InteractionEligible
-		out.OperatingStatus, out.VisitAllowed = row.OperatingStatus, row.VisitAllowed
-		if row.OperatingEffectiveOn.Valid {
-			out.OperatingEffectiveOn = row.OperatingEffectiveOn.Time.Format(time.DateOnly)
-		}
-		out.Addresses = []Address{}
-		var addresses []Address
-		if json.Unmarshal(row.Localizations, &out.Localizations) != nil || json.Unmarshal(row.Addresses, &addresses) != nil {
-			return ErrUnavailable
-		}
-		if !out.Reviewed {
-			return nil
-		}
-		out.PrimaryCategory, out.SecondaryCategories = row.PrimaryCategory.String, row.SecondaryCategories
-		if row.FirstPublishedAt.Valid {
-			at := row.FirstPublishedAt.Time.UTC()
-			out.FirstPublishedAt = &at
-		}
-		for _, tag := range NavigationTags() {
-			if slices.Contains(row.NavigationTags, tag.Code) {
-				out.Tags = append(out.Tags, tag)
-			}
-		}
-		out.LogoURL = s.assets.SiteAssetURL(storage.SiteLogo, row.LogoAssetKey.String)
-		for _, address := range addresses {
-			if address.URL = PublicVisitURL(address.URL); address.URL != "" {
-				out.Addresses = append(out.Addresses, address)
-			}
-		}
-		if len(out.Addresses) != 0 && out.Addresses[0].Kind == "primary" {
-			out.Technology, err = readSiteTechnology(ctx, q, publicID, out.Addresses[0].URL)
-		}
+		out, err = s.ReadPublishedSite(ctx, dbgen.New(tx), publicID)
 		return err
 	})
 	if err != nil {
 		return SiteDetail{}, classify(err)
 	}
 	return out, nil
+}
+
+// ReadPublishedSite reads identity and technology inside the caller's public read snapshot.
+func (s *Service) ReadPublishedSite(ctx context.Context, q *dbgen.Queries, publicID string) (out SiteDetail, err error) {
+	row, err := q.PublishedSite(ctx, publicID)
+	if err != nil {
+		return out, err
+	}
+	out.ID, out.PublicID, out.Slug, out.Reviewed = row.ID, row.PublicID, row.Slug, row.InteractionEligible
+	out.OperatingStatus, out.VisitAllowed = row.OperatingStatus, row.VisitAllowed
+	out.Discoverable, out.NavigationTags = row.Discoverable, row.NavigationTags
+	if row.OperatingEffectiveOn.Valid {
+		out.OperatingEffectiveOn = row.OperatingEffectiveOn.Time.Format(time.DateOnly)
+	}
+	out.Addresses = []Address{}
+	var addresses []Address
+	if json.Unmarshal(row.Localizations, &out.Localizations) != nil || json.Unmarshal(row.Addresses, &addresses) != nil {
+		return out, ErrUnavailable
+	}
+	if !out.Reviewed {
+		return out, nil
+	}
+	out.PrimaryCategory, out.SecondaryCategories = row.PrimaryCategory.String, row.SecondaryCategories
+	if row.FirstPublishedAt.Valid {
+		at := row.FirstPublishedAt.Time.UTC()
+		out.FirstPublishedAt = &at
+	}
+	for _, tag := range NavigationTags() {
+		if slices.Contains(row.NavigationTags, tag.Code) {
+			out.Tags = append(out.Tags, tag)
+		}
+	}
+	out.LogoURL = s.assets.SiteAssetURL(storage.SiteLogo, row.LogoAssetKey.String)
+	for _, address := range addresses {
+		if address.URL = PublicVisitURL(address.URL); address.URL != "" {
+			out.Addresses = append(out.Addresses, address)
+		}
+	}
+	if len(out.Addresses) != 0 && out.Addresses[0].Kind == "primary" {
+		out.Technology, err = readSiteTechnology(ctx, q, row.ID, row.OperatingStatus == "closed", out.Addresses[0].URL)
+	}
+	return out, err
 }
 
 type SiteTechnology struct {
@@ -147,7 +157,7 @@ var publicTechnologies = []string{
 	"fastly", "cloudfront", "nginx", "apache", "caddy",
 }
 
-func readSiteTechnology(ctx context.Context, q *dbgen.Queries, id, address string) ([]SiteTechnology, error) {
+func readSiteTechnology(ctx context.Context, q *dbgen.Queries, id uuid.UUID, closed bool, address string) ([]SiteTechnology, error) {
 	primary, err := url.Parse(address)
 	if err != nil || primary.Hostname() == "" {
 		return nil, nil
@@ -163,7 +173,7 @@ func readSiteTechnology(ctx context.Context, q *dbgen.Queries, id, address strin
 	for _, name := range publicTechnologies {
 		keys = append(keys, "tech.detected."+name)
 	}
-	rows, err := q.SiteTechnology(ctx, dbgen.SiteTechnologyParams{PublicID: id, FactKeys: keys})
+	rows, err := q.SiteTechnology(ctx, dbgen.SiteTechnologyParams{SiteID: id, Closed: closed, FactKeys: keys})
 	if err != nil {
 		return nil, err
 	}

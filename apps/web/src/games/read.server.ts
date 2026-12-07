@@ -1,4 +1,5 @@
 import { webConfig } from '../web-config.server'
+import { readCatalogAPI } from '../catalog/read-api.server'
 import type { Locale, Region } from '../locale-path'
 import { criteriaQuery, editorialCode, publicID, publicSlug, type Collection, type Criteria, type EditorialLabel, type Game, type GameCardSummary, type Home, type Kind, type List, type Summary } from './data'
 import { storyURL } from './profile-data'
@@ -65,7 +66,7 @@ export async function readGames(kind: Kind, locale: Locale, region: Region, crit
   url.search = criteriaQuery(criteria)
   url.searchParams.set('locale', locale)
   if (limit !== undefined) url.searchParams.set('limit', String(limit))
-  const response = await fetch(url, { redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(3000)]) })
+  const response = await readCatalogAPI(url, AbortSignal.any([signal, AbortSignal.timeout(3000)]))
   if (response.headers.get('x-gofurry-region') !== region || response.headers.get('x-gofurry-content-mode') !== 'SFW') {
     await response.body?.cancel()
     throw new Error('Game API region or visibility mismatch')
