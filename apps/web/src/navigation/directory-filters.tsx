@@ -7,7 +7,6 @@ import type { Locale } from '../locale-path'
 import { categoryCodes } from './contracts'
 import { tagCodes, type Criteria, type Term } from './data'
 import { categories, copy } from './messages'
-import { categoryPalettes } from './palettes'
 import styles from './directory.module.scss'
 
 type Filters = Pick<Criteria, 'category' | 'tags'>
@@ -37,10 +36,8 @@ export function DirectoryFilters({ filters, tags, locale, onToggle, onReset }: F
       <fieldset className={styles.filterGroup}>
         <legend>{m.categories}</legend>
         <div className={styles.categories}>
-          {categoryCodes.map(code => <Checkbox key={code} label={<span className={styles.categoryLabel}>
-            <span className={styles.categoryDot} style={{ background: 'var(--category-' + categoryPalettes[code] + '-text)' }} aria-hidden />
-            {categories[code][locale]}
-          </span>} checked={filters.category.includes(code)} disabled={isDisabled(filters.category, code)}
+          {categoryCodes.map(code => <Checkbox key={code} label={categories[code][locale]}
+            checked={filters.category.includes(code)} disabled={isDisabled(filters.category, code)}
             onCheckedChange={() => onToggle('category', code)} />)}
         </div>
       </fieldset>

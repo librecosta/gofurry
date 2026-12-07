@@ -93,13 +93,6 @@
   }
 }
 .categories { display: grid; }
-.categoryLabel { display: flex; align-items: baseline; gap: var(--space-8); overflow-wrap: anywhere; }
-.categoryDot {
-  flex: none;
-  inline-size: 7px;
-  block-size: 7px;
-  border-radius: var(--radius-full);
-}
 .tags { display: flex; flex-wrap: wrap; gap: var(--space-4); }
 .dialogReset { margin-inline-end: auto; }
 
@@ -142,8 +135,4 @@
     .grid, .skeletonRow { --directory-columns: 4; }
     .skeletonRow > :nth-child(4) { display: flex; }
   }
-}
-
-@media (forced-colors: active) {
-  .categoryDot { forced-color-adjust: none; background: CanvasText !important; }
 }
