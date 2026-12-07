@@ -421,8 +421,8 @@ func prepareSiteIntakeSchema(ctx context.Context, conn *pgx.Conn, databaseName, 
 				return err
 			}
 		}
-		// Confine all subsequent DDL and app statements to this test connection's temporary schema.
-		_, err := tx.Exec(ctx, `SET search_path TO pg_temp, pg_catalog;
+		// Temporary relations shadow the real tables while shared SQL functions remain visible.
+		_, err := tx.Exec(ctx, `SET search_path TO pg_temp, pg_catalog, public;
 ALTER TABLE sites ADD COLUMN IF NOT EXISTS supported_languages text[] NOT NULL DEFAULT '{}';
 CREATE VIEW site_public_navigation AS SELECT * FROM sites WHERE status='published' AND content_rating='sfw';
 CREATE VIEW site_public_history AS SELECT * FROM sites WHERE status IN ('published','archived');

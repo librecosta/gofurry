@@ -1,10 +1,17 @@
 -- name: SiteWebV2Addresses :many
 SELECT a.id FROM sites s JOIN site_addresses a ON a.site_id=s.id
-WHERE EXISTS (SELECT 1 FROM site_address_periods p WHERE p.address_id=a.id
+WHERE substring(a.url from '^https?://[^/?#]+') = ANY(sqlc.arg(origins)::text[])
+ AND EXISTS (SELECT 1 FROM site_address_periods p WHERE p.address_id=a.id
  AND p.effective_from<=sqlc.arg(observed_at)::timestamptz
  AND (p.effective_until IS NULL OR sqlc.arg(observed_at)::timestamptz<p.effective_until))
- AND ((substring(a.url from '^[^:]+://([^/?#]+)') = sqlc.arg(authority)::text
-      OR (sqlc.arg(is_domain)::boolean AND split_part(substring(a.url from '^[^:]+://([^/?#]+)'),':',1) = sqlc.arg(authority)::text)))
+ORDER BY s.id,a.id FOR SHARE OF s;
+
+-- name: SiteWebV2DomainAddresses :many
+SELECT a.id FROM sites s JOIN site_addresses a ON a.site_id=s.id
+WHERE trim(both '[]' from substring(a.url from '^https?://(\[[^]]+\]|[^:/?#]+)')) = sqlc.arg(hostname)::text
+ AND EXISTS (SELECT 1 FROM site_address_periods p WHERE p.address_id=a.id
+ AND p.effective_from<=sqlc.arg(observed_at)::timestamptz
+ AND (p.effective_until IS NULL OR sqlc.arg(observed_at)::timestamptz<p.effective_until))
 ORDER BY s.id,a.id FOR SHARE OF s;
 
 -- name: SiteWebV2Periods :many

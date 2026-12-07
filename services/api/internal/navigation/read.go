@@ -117,6 +117,16 @@ type Directory struct {
 	Interactions  bool                     `json:"interactions"`
 }
 
+type SearchSite struct {
+	PublicID        string  `json:"public_id"`
+	Slug            string  `json:"slug"`
+	PrimaryCategory *string `json:"primary_category"`
+	Name            string  `json:"name"`
+	Locale          string  `json:"locale"`
+	LogoURL         string  `json:"logo_url,omitempty"`
+	OperatingStatus string  `json:"operating_status"`
+}
+
 type position struct {
 	Filter     string `json:"f"`
 	Generation int64  `json:"g"`
@@ -294,6 +304,34 @@ func (s *Service) Directory(ctx context.Context, filters Filters, cursor string)
 		}
 		return result, nil
 	})
+}
+
+func (s *Service) Search(ctx context.Context, keyword, locale string, limit int32) ([]SearchSite, error) {
+	f, err := normalize(Filters{Keyword: keyword, Locale: locale, PageSize: limit})
+	if err != nil || f.Keyword == "" || limit < 1 || limit > 12 {
+		return nil, catalog.ErrInvalid
+	}
+	if s.pool == nil {
+		return nil, catalog.ErrUnavailable
+	}
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	rows, err := dbgen.New(s.pool).NavigationSearch(ctx, dbgen.NavigationSearchParams{
+		Keyword: f.Keyword, SearchTags: keywordTags(f.Keyword), Locale: f.Locale, PageSize: limit,
+	})
+	if err != nil {
+		return nil, catalog.ErrUnavailable
+	}
+	items := make([]SearchSite, 0, len(rows))
+	for _, row := range rows {
+		item := SearchSite{PublicID: row.PublicID, Slug: row.Slug, Name: row.Name, Locale: row.Locale,
+			OperatingStatus: row.OperatingStatus, LogoURL: s.assets.SiteAssetURL(storage.SiteLogo, row.LogoAssetKey.String)}
+		if row.PrimaryCategory.Valid {
+			item.PrimaryCategory = &row.PrimaryCategory.String
+		}
+		items = append(items, item)
+	}
+	return items, nil
 }
 
 func (s *Service) Home(ctx context.Context) (Home, error) {

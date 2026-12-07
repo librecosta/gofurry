@@ -93,11 +93,20 @@ function term(value: unknown): value is Term {
   const data = object(value)
   return ['code', 'zh', 'en'].every(key => typeof data[key] === 'string')
 }
-function card(value: unknown): Card {
-  const c = object(value)
+function siteIdentity(c: Record<string, unknown>) {
   assert(typeof c.public_id === 'string' && /^[0123456789abcdefghjkmnpqrstvwxyz]{16}$/.test(c.public_id) &&
     typeof c.slug === 'string' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(c.slug) && c.slug.length <= 80 &&
-    (c.primary_category == null || typeof c.primary_category === 'string' && oneOf(categoryCodes)(c.primary_category)) && strings(c.tags, 8) &&
+    (c.primary_category == null || typeof c.primary_category === 'string' && oneOf(categoryCodes)(c.primary_category)))
+  return {
+    public_id: c.public_id, slug: c.slug, primary_category: (c.primary_category ?? null) as CategoryCode | null,
+    logo_url: safeImageURL(typeof c.logo_url === 'string' ? c.logo_url : undefined, 'logo'),
+    operating_status: operatingStatus(c.operating_status),
+  }
+}
+
+function card(value: unknown): Card {
+  const c = object(value)
+  assert(strings(c.tags, 8) &&
     Array.isArray(c.localizations) && c.localizations.length >= 1 && c.localizations.length <= 2 &&
     (c.first_published_at === null || typeof c.first_published_at === 'string') &&
     c.localizations.every(value => {
@@ -105,14 +114,23 @@ function card(value: unknown): Card {
       return (l.locale === 'zh' || l.locale === 'en') && typeof l.name === 'string' && (l.summary === undefined || typeof l.summary === 'string')
     }))
   return {
-    public_id: c.public_id, slug: c.slug, primary_category: (c.primary_category ?? null) as CategoryCode | null, localizations: c.localizations,
-    tags: c.tags, first_published_at: c.first_published_at, operating_status: operatingStatus(c.operating_status),
+    ...siteIdentity(c), localizations: c.localizations, tags: c.tags, first_published_at: c.first_published_at,
     visit_url: safeBusinessURL(typeof c.visit_url === 'string' ? c.visit_url : undefined),
-    logo_url: safeImageURL(typeof c.logo_url === 'string' ? c.logo_url : undefined, 'logo'),
     cover_url: safeImageURL(typeof c.cover_url === 'string' ? c.cover_url : undefined, 'cover'),
     rank: typeof c.rank === 'number' && Number.isInteger(c.rank) && c.rank >= 1 && c.rank <= 6 ? c.rank : undefined,
     heat_score: typeof c.heat_score === 'number' && Number.isSafeInteger(c.heat_score) && c.heat_score >= 0 ? c.heat_score : undefined,
   }
+}
+
+export function decodeSiteSearch(value: unknown, limit: number) {
+  const { items } = object(value)
+  assert(Array.isArray(items) && items.length <= limit)
+  return items.map(value => {
+    const item = object(value)
+    const { locale, name } = item
+    assert((locale === 'en' || locale === 'zh') && typeof name === 'string')
+    return { ...siteIdentity(item), locale, name } as const
+  })
 }
 export function decodeCards(value: unknown, max: number) {
   assert(Array.isArray(value) && value.length <= max)

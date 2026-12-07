@@ -374,6 +374,44 @@ func TestNativeV2Results(t *testing.T) {
 	 CASE WHEN public_id=$2 THEN $1 ELSE $1||'/independent' END
 	 FROM sites WHERE public_id IN ($2,$3)`, origin, first, second)
 	require(err)
+	t.Run("normalized Web origins and hostnames", func(t *testing.T) {
+		tx, err := pool.Begin(ctx)
+		require(err)
+		defer tx.Rollback(ctx)
+		addresses, err := catalog.NormalizeSiteAddresses([]catalog.Address{
+			{Kind: "primary", URL: "http://BÜCHER.example.org:80/first"},
+			{Kind: "alternate", URL: "https://bücher.example.org:443/second"},
+			{Kind: "alternate", URL: "https://bücher.example.org:8443/third?source=site"},
+			{Kind: "alternate", URL: "https://bücher.example.org:8443/fourth"},
+			{Kind: "alternate", URL: "https://[::ffff:8.8.8.8]:8443/mapped"},
+			{Kind: "alternate", URL: "https://8.8.8.8:8443/unmapped"},
+		})
+		require(err)
+		for _, address := range addresses {
+			_, err := tx.Exec(ctx, "INSERT INTO site_addresses(id,site_id,kind,url) VALUES(uuidv7(),$1,'alternate',$2)", siteID, address.URL)
+			require(err)
+		}
+		queries := dbgen.New(tx)
+		at := timestamp(time.Now().UTC())
+		for i, want := range []int{1, 1, 2, 2, 2, 2} {
+			key, err := catalog.HarvestOrigin(addresses[i].URL)
+			require(err)
+			keys, err := v2OriginKeys(key)
+			require(err)
+			ids, err := queries.SiteWebV2Addresses(ctx, dbgen.SiteWebV2AddressesParams{Origins: keys, ObservedAt: at})
+			require(err)
+			if len(ids) != want {
+				t.Fatalf("%s matched %d addresses, want %d", key, len(ids), want)
+			}
+		}
+		ids, err := queries.SiteWebV2DomainAddresses(ctx, dbgen.SiteWebV2DomainAddressesParams{
+			Hostname: "xn--bcher-kva.example.org", ObservedAt: at,
+		})
+		require(err)
+		if len(ids) != 4 {
+			t.Fatalf("expected four DNS/RDAP addresses across schemes and ports, got %d", len(ids))
+		}
+	})
 	setStatus := func(status string, allowVisit bool) {
 		t.Helper()
 		require(q.UpdateSiteOperating(ctx, dbgen.UpdateSiteOperatingParams{
@@ -382,7 +420,7 @@ func TestNativeV2Results(t *testing.T) {
 	}
 	addresses := func(at time.Time, want int, includeFirst bool) {
 		t.Helper()
-		ids, err := q.SiteWebV2Addresses(ctx, dbgen.SiteWebV2AddressesParams{Authority: "operating.example.org", ObservedAt: timestamp(at)})
+		ids, err := q.SiteWebV2Addresses(ctx, dbgen.SiteWebV2AddressesParams{Origins: []string{origin}, ObservedAt: timestamp(at)})
 		require(err)
 		rows, err := q.SiteWebV2Periods(ctx, dbgen.SiteWebV2PeriodsParams{AddressIds: ids, ObservedAt: timestamp(at)})
 		require(err)

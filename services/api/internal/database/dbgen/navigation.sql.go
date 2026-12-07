@@ -210,28 +210,21 @@ WITH scored AS MATERIALIZED (
  SELECT s.id,s.public_id,
   CASE $3::text WHEN 'heat_7d' THEN coalesce(h.score,0)
    WHEN 'published_desc' THEN coalesce((extract(epoch FROM s.first_published_at)*1000000)::bigint,-9223372036854775807)
-   WHEN 'relevance' THEN ((CASE WHEN f.exact_name THEN 8 WHEN f.prefix_name THEN 4 WHEN f.in_name THEN 2 ELSE 0 END)
-    + CASE WHEN f.in_summary THEN 1 ELSE 0 END + CASE WHEN s.navigation_tags && $4::text[] THEN 2 ELSE 0 END)::bigint
+   WHEN 'relevance' THEN coalesce(f.relevance,0)
    ELSE 0::bigint END AS metric,
   CASE WHEN $3::text='name_asc' THEN coalesce((
    SELECT lower(l.name) FROM site_localizations l WHERE l.site_id=s.id
-   ORDER BY (l.locale=$5::text) DESC,l.locale LIMIT 1
+   ORDER BY (l.locale=$4::text) DESC,l.locale LIMIT 1
   ),'') ELSE '' END COLLATE "C" AS name_key
  FROM site_public_navigation s
  LEFT JOIN site_navigation_heat h ON $2::boolean AND h.site_id=s.id AND s.discoverable
- CROSS JOIN LATERAL (
-  SELECT coalesce(bool_or(lower(l.name)=lower($6::text)),false) AS exact_name,
-   coalesce(bool_or(starts_with(lower(l.name),lower($6::text))),false) AS prefix_name,
-   coalesce(bool_or(strpos(lower(l.name),lower($6::text))>0),false) AS in_name,
-   coalesce(bool_or(strpos(lower(l.summary),lower($6::text))>0),false) AS in_summary
-  FROM site_localizations l WHERE $6::text<>'' AND l.site_id=s.id
- ) f
+ LEFT JOIN site_keyword_matches($5::text,$6::text[]) f ON f.site_id=s.id
  WHERE ($7::text='all' OR
   CASE WHEN $7::text='available' THEN s.discoverable ELSE s.operating_status=$7 END)
  AND (cardinality($8::text[])=0 OR s.primary_category=ANY($8::text[])
   OR s.secondary_categories && $8::text[])
  AND (cardinality($9::text[])=0 OR s.navigation_tags && $9::text[])
- AND ($6::text='' OR f.in_name OR f.in_summary OR s.navigation_tags && $4::text[])
+ AND ($5::text='' OR f.site_id IS NOT NULL)
 ), anchor AS MATERIALIZED (
  SELECT id, public_id, metric, name_key FROM scored WHERE public_id=$1::text
 ), page AS (
@@ -256,9 +249,9 @@ type NavigationDirectoryParams struct {
 	AfterID         string   `json:"after_id"`
 	UseHeat         bool     `json:"use_heat"`
 	OrderBy         string   `json:"order_by"`
-	SearchTags      []string `json:"search_tags"`
 	Locale          string   `json:"locale"`
 	Keyword         string   `json:"keyword"`
+	SearchTags      []string `json:"search_tags"`
 	OperatingStatus string   `json:"operating_status"`
 	Categories      []string `json:"categories"`
 	Tags            []string `json:"tags"`
@@ -276,9 +269,9 @@ func (q *Queries) NavigationDirectory(ctx context.Context, arg NavigationDirecto
 		arg.AfterID,
 		arg.UseHeat,
 		arg.OrderBy,
-		arg.SearchTags,
 		arg.Locale,
 		arg.Keyword,
+		arg.SearchTags,
 		arg.OperatingStatus,
 		arg.Categories,
 		arg.Tags,
@@ -453,6 +446,72 @@ func (q *Queries) NavigationRelated(ctx context.Context, arg NavigationRelatedPa
 	var items []byte
 	err := row.Scan(&items)
 	return items, err
+}
+
+const navigationSearch = `-- name: NavigationSearch :many
+WITH page AS (
+ SELECT s.id,s.public_id,s.slug,s.primary_category,s.logo_asset_key,s.operating_status,f.relevance::bigint AS relevance
+ FROM site_keyword_matches($2::text,$3::text[]) f
+ JOIN site_public_navigation s ON s.id=f.site_id
+ ORDER BY relevance DESC,s.public_id LIMIT $4
+)
+SELECT p.public_id,p.slug,p.primary_category,p.logo_asset_key,p.operating_status,l.name,l.locale
+FROM page p
+CROSS JOIN LATERAL (
+ SELECT l.name,l.locale FROM site_localizations l WHERE l.site_id=p.id
+ ORDER BY (l.locale=$1::text) DESC,l.locale LIMIT 1
+) l
+ORDER BY p.relevance DESC,p.public_id
+`
+
+type NavigationSearchParams struct {
+	Locale     string   `json:"locale"`
+	Keyword    string   `json:"keyword"`
+	SearchTags []string `json:"search_tags"`
+	PageSize   int32    `json:"page_size"`
+}
+
+type NavigationSearchRow struct {
+	PublicID        string      `json:"public_id"`
+	Slug            string      `json:"slug"`
+	PrimaryCategory pgtype.Text `json:"primary_category"`
+	LogoAssetKey    pgtype.Text `json:"logo_asset_key"`
+	OperatingStatus string      `json:"operating_status"`
+	Name            string      `json:"name"`
+	Locale          string      `json:"locale"`
+}
+
+func (q *Queries) NavigationSearch(ctx context.Context, arg NavigationSearchParams) ([]NavigationSearchRow, error) {
+	rows, err := q.db.Query(ctx, navigationSearch,
+		arg.Locale,
+		arg.Keyword,
+		arg.SearchTags,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NavigationSearchRow{}
+	for rows.Next() {
+		var i NavigationSearchRow
+		if err := rows.Scan(
+			&i.PublicID,
+			&i.Slug,
+			&i.PrimaryCategory,
+			&i.LogoAssetKey,
+			&i.OperatingStatus,
+			&i.Name,
+			&i.Locale,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const navigationStats = `-- name: NavigationStats :one

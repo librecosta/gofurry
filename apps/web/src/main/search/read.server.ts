@@ -2,9 +2,9 @@ import { entityPath } from '../../catalog/public-path'
 import { displayCopy, mediaURL } from '../../games/data'
 import { readGames } from '../../games/read.server'
 import type { Locale } from '../../locale-path'
-import { emptyCriteria, normalizeKeyword } from '../../navigation/data'
+import { normalizeKeyword } from '../../navigation/data'
 import { categories, copy as siteCopy } from '../../navigation/messages'
-import { navigationRegion, readDirectory } from '../../navigation/read.server'
+import { navigationRegion, readSiteSearch } from '../../navigation/read.server'
 import { normalizeSearchQuery, searchChannels, type CatalogSearch, type SearchGroup, type SearchResult, type SearchUpdate } from './model'
 
 const headers = { 'Cache-Control': 'no-store', 'X-GoFurry-Content-Mode': 'SFW' }
@@ -47,12 +47,10 @@ export async function searchCatalog(q: string, locale: Locale, limit: 4 | 12, si
 function queryCatalog(q: string, locale: Locale, limit: 4 | 12, signal: AbortSignal): Record<keyof CatalogSearch, Promise<SearchGroup>> {
   const region = navigationRegion()
   const sites = async (): Promise<SearchResult[]> => {
-    const result = await readDirectory({ ...emptyCriteria, q: normalizeKeyword(q), operating_status: 'all' }, locale, { pageSize: limit, signal })
-    if (!result || result.items.length > limit) throw new Error('Invalid site search response')
-    return result.items.map(item => {
-      const copy = displayCopy(item, locale)
+    const items = await readSiteSearch(normalizeKeyword(q), locale, limit, signal)
+    return items.map(item => {
       return {
-        href: entityPath('sites', item.public_id, item.slug, locale, region), name: copy.name, locale: copy.locale,
+        href: entityPath('sites', item.public_id, item.slug, locale, region), name: item.name, locale: item.locale,
         detail: item.primary_category ? categories[item.primary_category][locale] : siteCopy[locale].uncategorized,
         image: item.logo_url, operatingStatus: item.operating_status,
       }

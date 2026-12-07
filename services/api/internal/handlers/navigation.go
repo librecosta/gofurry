@@ -117,6 +117,40 @@ func NavigationDirectory(service *navigation.Service, region string) fiber.Handl
 	}
 }
 
+func NavigationSearch(service *navigation.Service, region string) fiber.Handler {
+	return func(c fiber.Ctx) error {
+		locale := "en"
+		if region == "CN" {
+			locale = "zh"
+		}
+		args := c.Request().URI().QueryArgs()
+		limit := int32(12)
+		seen := make(map[string]bool, 3)
+		invalid := len(c.Request().URI().QueryString()) > 2048
+		args.VisitAll(func(key, value []byte) {
+			name, text := string(key), string(value)
+			invalid = invalid || seen[name] || text == ""
+			seen[name] = true
+			switch name {
+			case "q":
+			case "locale":
+				locale = text
+			case "limit":
+				n, err := strconv.ParseInt(text, 10, 32)
+				invalid = invalid || err != nil
+				limit = int32(n)
+			default:
+				invalid = true
+			}
+		})
+		if invalid {
+			return navigationResponse(c, nil, catalog.ErrInvalid)
+		}
+		items, err := service.Search(c.Context(), c.Query("q"), locale, limit)
+		return navigationResponse(c, fiber.Map{"items": items}, err)
+	}
+}
+
 func NavigationStats(service *navigation.Service) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		if c.Request().URI().QueryArgs().Len() != 0 {

@@ -40,6 +40,7 @@ func registerURLs(v1 fiber.Router, backgrounds, suggestions, location, weather, 
 	sites("/sites/discovery", handlers.NavigationHome(discovery))
 	sites("/sites/random", handlers.NavigationRandom(discovery))
 	sites("/sites/directory", handlers.NavigationDirectory(discovery, region))
+	sites("/sites/search", handlers.NavigationSearch(discovery, region))
 	sites("/sites/:publicID/stats", handlers.NavigationStats(discovery))
 	sites("/sites/:publicID/related", handlers.NavigationRelated(discovery))
 	sites("/sites", handlers.CatalogPage(directory.SitePage, true))

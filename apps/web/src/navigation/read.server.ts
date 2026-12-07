@@ -1,7 +1,7 @@
 import { webConfig } from '../web-config.server'
 import { readCatalogAPI } from '../catalog/read-api.server'
 import type { Locale, Region } from '../locale-path'
-import { apiQuery, decodeDirectory, decodeHome, decodeRandomSites, directoryPageSize, normalizeCriteria, type Criteria } from './data'
+import { apiQuery, decodeDirectory, decodeHome, decodeRandomSites, decodeSiteSearch, directoryPageSize, normalizeCriteria, type Criteria } from './data'
 
 const unavailable = () => new Response(null, { status: 503, headers: { 'Cache-Control': 'no-store' } })
 function relayReadError(response: Response) {
@@ -21,7 +21,7 @@ export function navigationRegion(): Region {
   return region
 }
 
-export async function navigationAPI(path: 'discovery' | 'directory' | 'random', query: string, signal?: AbortSignal) {
+export async function navigationAPI(path: 'discovery' | 'directory' | 'random' | 'search', query: string, signal?: AbortSignal) {
   const base = webConfig().api_origin
   const url = new URL('/api/v1/sites/' + path, base)
   url.search = query
@@ -45,6 +45,13 @@ export async function readDirectory(criteria: Criteria, locale: Locale, { pageSi
   if (response.status === 400) { await response.body?.cancel(); return null }
   if (!response.ok) { await response.body?.cancel(); throw new Error('Directory unavailable') }
   return decodeDirectory(await response.json(), pageSize)
+}
+
+export async function readSiteSearch(q: string, locale: Locale, limit: 4 | 12, signal: AbortSignal) {
+  const query = new URLSearchParams({ q, locale, limit: String(limit) })
+  const response = await navigationAPI('search', query.toString(), signal)
+  if (!response.ok) { await response.body?.cancel(); throw new Error('Site search unavailable') }
+  return decodeSiteSearch(await response.json(), limit)
 }
 
 export async function relayDirectory(request: Request) {

@@ -52,6 +52,32 @@ test('regional discovery contract, pagination and request boundary', async ({ re
   expect((await request.post(edge + interactions, { data: 'text', headers: validOrigin })).status()).toBe(415)
 })
 
+test('site previews share Directory relevance and public scope', async ({ request }) => {
+  for (const [base, locale] of [[cn, 'zh'], [intl, 'en']]) {
+    for (const q of ['COMMUNITY', '论坛', '%_']) {
+      const preview = await request.get(base + '/api/v1/sites/search', { params: { locale, q, limit: '4' } })
+      const directory = await request.get(base + '/api/v1/sites/directory', {
+        params: { locale, q, page_size: '4', operating_status: 'all' },
+      })
+      expect(preview.status()).toBe(200)
+      expect(directory.status()).toBe(200)
+      const data = await preview.json()
+      expect(Object.keys(data)).toEqual(['items'])
+      const { items } = await directory.json()
+      expect(data.items).toEqual(items.map((item: {
+        public_id: string; slug: string; operating_status: string; primary_category: string | null; logo_url?: string
+        localizations: { locale: string; name: string }[]
+      }) => {
+        const display = item.localizations.find(l => l.locale === locale) ?? item.localizations[0]
+        return {
+          public_id: item.public_id, slug: item.slug, operating_status: item.operating_status,
+          primary_category: item.primary_category, logo_url: item.logo_url, name: display.name, locale: display.locale,
+        }
+      }))
+    }
+  }
+})
+
 test('SSR is silent and only visible dwell sends a single real Beacon', async ({ page, request }) => {
   expect((await request.get(edge + site)).status()).toBe(200)
   expect((await request.get(edge + site, { headers: { Purpose: 'prefetch' } })).status()).toBe(200)

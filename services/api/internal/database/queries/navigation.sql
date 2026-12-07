@@ -87,8 +87,7 @@ WITH scored AS MATERIALIZED (
  SELECT s.id,s.public_id,
   CASE sqlc.arg(order_by)::text WHEN 'heat_7d' THEN coalesce(h.score,0)
    WHEN 'published_desc' THEN coalesce((extract(epoch FROM s.first_published_at)*1000000)::bigint,-9223372036854775807)
-   WHEN 'relevance' THEN ((CASE WHEN f.exact_name THEN 8 WHEN f.prefix_name THEN 4 WHEN f.in_name THEN 2 ELSE 0 END)
-    + CASE WHEN f.in_summary THEN 1 ELSE 0 END + CASE WHEN s.navigation_tags && sqlc.arg(search_tags)::text[] THEN 2 ELSE 0 END)::bigint
+   WHEN 'relevance' THEN coalesce(f.relevance,0)
    ELSE 0::bigint END AS metric,
   CASE WHEN sqlc.arg(order_by)::text='name_asc' THEN coalesce((
    SELECT lower(l.name) FROM site_localizations l WHERE l.site_id=s.id
@@ -96,19 +95,13 @@ WITH scored AS MATERIALIZED (
   ),'') ELSE '' END COLLATE "C" AS name_key
  FROM site_public_navigation s
  LEFT JOIN site_navigation_heat h ON sqlc.arg(use_heat)::boolean AND h.site_id=s.id AND s.discoverable
- CROSS JOIN LATERAL (
-  SELECT coalesce(bool_or(lower(l.name)=lower(sqlc.arg(keyword)::text)),false) AS exact_name,
-   coalesce(bool_or(starts_with(lower(l.name),lower(sqlc.arg(keyword)::text))),false) AS prefix_name,
-   coalesce(bool_or(strpos(lower(l.name),lower(sqlc.arg(keyword)::text))>0),false) AS in_name,
-   coalesce(bool_or(strpos(lower(l.summary),lower(sqlc.arg(keyword)::text))>0),false) AS in_summary
-  FROM site_localizations l WHERE sqlc.arg(keyword)::text<>'' AND l.site_id=s.id
- ) f
+ LEFT JOIN site_keyword_matches(sqlc.arg(keyword)::text,sqlc.arg(search_tags)::text[]) f ON f.site_id=s.id
  WHERE (sqlc.arg(operating_status)::text='all' OR
   CASE WHEN sqlc.arg(operating_status)::text='available' THEN s.discoverable ELSE s.operating_status=sqlc.arg(operating_status) END)
  AND (cardinality(sqlc.arg(categories)::text[])=0 OR s.primary_category=ANY(sqlc.arg(categories)::text[])
   OR s.secondary_categories && sqlc.arg(categories)::text[])
  AND (cardinality(sqlc.arg(tags)::text[])=0 OR s.navigation_tags && sqlc.arg(tags)::text[])
- AND (sqlc.arg(keyword)::text='' OR f.in_name OR f.in_summary OR s.navigation_tags && sqlc.arg(search_tags)::text[])
+ AND (sqlc.arg(keyword)::text='' OR f.site_id IS NOT NULL)
 ), anchor AS MATERIALIZED (
  SELECT * FROM scored WHERE public_id=sqlc.arg(after_id)::text
 ), page AS (
@@ -127,6 +120,21 @@ SELECT (SELECT count(*) FROM scored)::bigint AS total, (sqlc.arg(after_id)::text
     FROM site_localizations l WHERE l.site_id=s.id),'[]'::jsonb)) ORDER BY p.metric DESC,p.name_key,p.public_id),'[]'::jsonb)::jsonb AS items
 FROM page p JOIN site_public_navigation s ON s.id=p.id
 LEFT JOIN site_addresses a ON a.site_id=s.id AND a.active AND a.kind='primary' AND s.visit_allowed;
+
+-- name: NavigationSearch :many
+WITH page AS (
+ SELECT s.id,s.public_id,s.slug,s.primary_category,s.logo_asset_key,s.operating_status,f.relevance::bigint AS relevance
+ FROM site_keyword_matches(sqlc.arg(keyword)::text,sqlc.arg(search_tags)::text[]) f
+ JOIN site_public_navigation s ON s.id=f.site_id
+ ORDER BY relevance DESC,s.public_id LIMIT sqlc.arg(page_size)
+)
+SELECT p.public_id,p.slug,p.primary_category,p.logo_asset_key,p.operating_status,l.name,l.locale
+FROM page p
+CROSS JOIN LATERAL (
+ SELECT l.name,l.locale FROM site_localizations l WHERE l.site_id=p.id
+ ORDER BY (l.locale=sqlc.arg(locale)::text) DESC,l.locale LIMIT 1
+) l
+ORDER BY p.relevance DESC,p.public_id;
 
 -- name: NavigationHome :many
 WITH featured AS (

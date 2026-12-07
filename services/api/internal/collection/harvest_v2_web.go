@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json/jsontext"
 	json "encoding/json/v2"
+	"net"
+	"net/netip"
 	"net/url"
 	"slices"
 	"time"
@@ -26,21 +28,24 @@ func projectV2Web(ctx context.Context, q *dbgen.Queries, id uuid.UUID, entry v2R
 		// The Provider-native current store retains discovery sections.
 		return nil
 	}
-	authority := entry.SourceKey
-	if !domain {
-		u, err := url.Parse(entry.SourceKey)
-		if err != nil || u.Host == "" {
-			return errProtocol
+	var ids []uuid.UUID
+	var err error
+	observed := timestamp(entry.ObservedAt)
+	if domain {
+		ids, err = q.SiteWebV2DomainAddresses(ctx, dbgen.SiteWebV2DomainAddressesParams{Hostname: entry.SourceKey, ObservedAt: observed})
+	} else {
+		origins, parseErr := v2OriginKeys(entry.SourceKey)
+		if parseErr != nil {
+			return parseErr
 		}
-		authority = u.Host
+		ids, err = q.SiteWebV2Addresses(ctx, dbgen.SiteWebV2AddressesParams{Origins: origins, ObservedAt: observed})
 	}
-	ids, err := q.SiteWebV2Addresses(ctx, dbgen.SiteWebV2AddressesParams{Authority: authority, IsDomain: domain, ObservedAt: timestamp(entry.ObservedAt)})
 	if err != nil || len(ids) == 0 {
 		return err
 	}
 	// The site locks are held now. Read periods again so a retirement that
 	// committed while we were acquiring a lock is visible to attribution.
-	addresses, err := q.SiteWebV2Periods(ctx, dbgen.SiteWebV2PeriodsParams{AddressIds: ids, ObservedAt: timestamp(entry.ObservedAt)})
+	addresses, err := q.SiteWebV2Periods(ctx, dbgen.SiteWebV2PeriodsParams{AddressIds: ids, ObservedAt: observed})
 	if err != nil || len(addresses) == 0 {
 		return err
 	}
@@ -107,6 +112,25 @@ func projectV2Web(ctx context.Context, q *dbgen.Queries, id uuid.UUID, entry v2R
 		}
 	}
 	return nil
+}
+
+func v2OriginKeys(key string) ([]string, error) {
+	u, err := url.Parse(key)
+	if err != nil || u.Host == "" {
+		return nil, errProtocol
+	}
+	keys := []string{key}
+	if ip, err := netip.ParseAddr(u.Hostname()); err == nil && ip.Is4() {
+		// Harvest unwraps IPv4-mapped IPv6. Site addresses retain their URL spelling.
+		mapped := netip.AddrFrom16(ip.As16()).String()
+		if port := u.Port(); port != "" {
+			u.Host = net.JoinHostPort(mapped, port)
+		} else {
+			u.Host = "[" + mapped + "]"
+		}
+		keys = append(keys, u.String())
+	}
+	return keys, nil
 }
 
 func matchesV2Address(domain bool, origin, key string) bool {

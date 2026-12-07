@@ -184,22 +184,54 @@ func (q *Queries) RemoveRedundantSiteWebV2Change(ctx context.Context, id uuid.UU
 
 const siteWebV2Addresses = `-- name: SiteWebV2Addresses :many
 SELECT a.id FROM sites s JOIN site_addresses a ON a.site_id=s.id
-WHERE EXISTS (SELECT 1 FROM site_address_periods p WHERE p.address_id=a.id
- AND p.effective_from<=$1::timestamptz
- AND (p.effective_until IS NULL OR $1::timestamptz<p.effective_until))
- AND ((substring(a.url from '^[^:]+://([^/?#]+)') = $2::text
-      OR ($3::boolean AND split_part(substring(a.url from '^[^:]+://([^/?#]+)'),':',1) = $2::text)))
+WHERE substring(a.url from '^https?://[^/?#]+') = ANY($1::text[])
+ AND EXISTS (SELECT 1 FROM site_address_periods p WHERE p.address_id=a.id
+ AND p.effective_from<=$2::timestamptz
+ AND (p.effective_until IS NULL OR $2::timestamptz<p.effective_until))
 ORDER BY s.id,a.id FOR SHARE OF s
 `
 
 type SiteWebV2AddressesParams struct {
+	Origins    []string           `json:"origins"`
 	ObservedAt pgtype.Timestamptz `json:"observed_at"`
-	Authority  string             `json:"authority"`
-	IsDomain   bool               `json:"is_domain"`
 }
 
 func (q *Queries) SiteWebV2Addresses(ctx context.Context, arg SiteWebV2AddressesParams) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, siteWebV2Addresses, arg.ObservedAt, arg.Authority, arg.IsDomain)
+	rows, err := q.db.Query(ctx, siteWebV2Addresses, arg.Origins, arg.ObservedAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const siteWebV2DomainAddresses = `-- name: SiteWebV2DomainAddresses :many
+SELECT a.id FROM sites s JOIN site_addresses a ON a.site_id=s.id
+WHERE trim(both '[]' from substring(a.url from '^https?://(\[[^]]+\]|[^:/?#]+)')) = $1::text
+ AND EXISTS (SELECT 1 FROM site_address_periods p WHERE p.address_id=a.id
+ AND p.effective_from<=$2::timestamptz
+ AND (p.effective_until IS NULL OR $2::timestamptz<p.effective_until))
+ORDER BY s.id,a.id FOR SHARE OF s
+`
+
+type SiteWebV2DomainAddressesParams struct {
+	Hostname   string             `json:"hostname"`
+	ObservedAt pgtype.Timestamptz `json:"observed_at"`
+}
+
+func (q *Queries) SiteWebV2DomainAddresses(ctx context.Context, arg SiteWebV2DomainAddressesParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, siteWebV2DomainAddresses, arg.Hostname, arg.ObservedAt)
 	if err != nil {
 		return nil, err
 	}
