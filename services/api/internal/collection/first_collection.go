@@ -61,11 +61,11 @@ func (s *V2Consumer) deliverFirstCollection(ctx context.Context, q *dbgen.Querie
 	if err := s.submitFirstCollection(ctx, q, intent); err != nil {
 		retry := min(1800, 30<<min(intent.Attempts-1, 6))
 		return true, errors.Join(err, q.DeferHarvestFirstCollection(ctx, dbgen.DeferHarvestFirstCollectionParams{
-			Provider: intent.Provider, PublicID: intent.PublicID, Attempts: intent.Attempts, RetrySeconds: float64(retry),
+			Provider: intent.Provider, PublicID: intent.PublicID, AvailableAt: intent.AvailableAt, RetrySeconds: float64(retry),
 		}))
 	}
 	return true, q.CompleteHarvestFirstCollection(ctx, dbgen.CompleteHarvestFirstCollectionParams{
-		Provider: intent.Provider, PublicID: intent.PublicID, Attempts: intent.Attempts,
+		Provider: intent.Provider, PublicID: intent.PublicID, AvailableAt: intent.AvailableAt,
 	})
 }
 
@@ -78,9 +78,11 @@ func (s *V2Consumer) submitFirstCollection(ctx context.Context, q *dbgen.Queries
 		input.Kinds = []string{"steam.details", "steam.assets", "steam.events", "steam.players"}
 	case "web":
 		input.WebContent = true
+		// A reused observation may predate the new address claim.
+		input.Refresh = true
 		var addresses []string
 		addresses, err = q.HarvestFirstWebSources(ctx, intent.PublicID)
-		input.Kinds = []string{"web.http", "web.dns", "web.tls", "web.rdap"}
+		input.Kinds = []string{"web.http", "web.dns", "web.rdap"}
 		hasTLS := false
 		for _, address := range addresses {
 			origin, err := catalog.HarvestOrigin(address)
@@ -93,11 +95,6 @@ func (s *V2Consumer) submitFirstCollection(ctx context.Context, q *dbgen.Queries
 		input.SourceKeys = slices.Compact(input.SourceKeys)
 		if hasTLS {
 			input.Kinds = append(input.Kinds, "web.tls")
-		}
-		if len(input.SourceKeys) > 0 {
-			if attachErr := AttachCurrentWeb(ctx, s.pool, input.SourceKeys); attachErr != nil {
-				return attachErr
-			}
 		}
 	}
 	if err != nil || len(input.SourceKeys) == 0 {

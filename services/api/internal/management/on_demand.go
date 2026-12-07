@@ -100,9 +100,6 @@ func (o *Operations) collectionRoutes(g fiber.Router) {
 }
 
 func (o *Operations) beginPrefill(c fiber.Ctx) error {
-	if o.Harvest == nil {
-		return fiber.ErrServiceUnavailable
-	}
 	var input prefillInput
 	if err := boundedJSON(c, &input, 48<<10); err != nil {
 		return err
@@ -113,6 +110,7 @@ func (o *Operations) beginPrefill(c fiber.Ctx) error {
 	q := dbgen.New(o.Pool)
 	keys := make([]string, 0, len(input.Sources))
 	existing := make(map[string]string)
+	history := make(map[string][]dbgen.SiteAddressOwnersRow)
 	for _, value := range input.Sources {
 		if input.Provider == "steam" {
 			n, err := strconv.ParseUint(strings.TrimSpace(value), 10, 32)
@@ -130,27 +128,50 @@ func (o *Operations) beginPrefill(c fiber.Ctx) error {
 			}
 			keys = append(keys, key)
 		} else {
-			key, err := catalog.HarvestOrigin(value)
+			owners, err := o.Catalog.ManagementSiteAddressOwners(c.Context(), value)
 			if err != nil {
-				return fiber.NewError(422, "website_url_invalid")
-			}
-			id, err := o.Catalog.ExistingManagementSiteAddress(c.Context(), value)
-			if err != nil {
+				if errors.Is(err, catalog.ErrInvalid) {
+					return fiber.NewError(422, "website_url_invalid")
+				}
 				return failure(err)
 			}
-			if id != "" {
-				existing[value] = id
+			for _, owner := range owners {
+				if owner.Current {
+					if existing[value] == "" {
+						existing[value] = owner.PublicID
+					}
+				} else {
+					history[value] = append(history[value], owner)
+				}
+			}
+			if existing[value] != "" {
 				continue
+			}
+			key, err := catalog.HarvestOrigin(value)
+			if err != nil {
+				if len(history[value]) > 0 {
+					continue
+				}
+				return fiber.NewError(422, "website_url_invalid")
 			}
 			keys = append(keys, key)
 		}
 	}
-	result := catalog.ManagementResult{Target: input.Provider, Existing: existing}
+	result := catalog.ManagementResult{Target: input.Provider, Existing: existing, AddressHistory: history}
 	if len(keys) > 0 {
+		if o.Harvest == nil {
+			if len(input.Sources) == 1 && len(history) > 0 {
+				return o.recordCollection(c, "collection.prefill", result)
+			}
+			return fiber.ErrServiceUnavailable
+		}
 		status, err := o.Harvest.RequestCollection(c.Context(), input.Provider, collection.OnDemandInput{
 			Execution: "prefill", SourceKeys: keys, Refresh: input.Refresh,
 		})
 		if err != nil {
+			if len(input.Sources) == 1 && len(history) > 0 {
+				return o.recordCollection(c, "collection.prefill", result)
+			}
 			return collectionFailure(err)
 		}
 		result.CollectionRequest = status.ID

@@ -62,6 +62,7 @@ func receipt(c fiber.Ctx, action string) dbgen.RecordManagementOperationParams {
 func failure(err error) error {
 	var pe *pgconn.PgError
 	var duplicate catalog.SiteAddressConflict
+	var addressHistory catalog.SiteAddressHistory
 	var steamDuplicate collection.SteamGameExists
 	switch {
 	case err == nil:
@@ -77,6 +78,8 @@ func failure(err error) error {
 		return fiber.NewError(fiber.StatusConflict, err.Error())
 	case errors.As(err, &duplicate):
 		return fiber.NewError(fiber.StatusConflict, duplicate.Error())
+	case errors.As(err, &addressHistory):
+		return fiber.NewError(fiber.StatusConflict, addressHistory.Error())
 	case errors.As(err, &steamDuplicate):
 		return fiber.NewError(fiber.StatusConflict, steamDuplicate.Error())
 	case errors.Is(err, catalog.ErrSiteNameRequired),

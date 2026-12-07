@@ -1,9 +1,8 @@
 -- name: EnqueueHarvestFirstCollection :exec
 INSERT INTO harvest_first_collection (provider, public_id) VALUES ($1, $2)
-ON CONFLICT DO NOTHING;
-
--- name: CancelSiteFirstCollection :exec
-DELETE FROM harvest_first_collection WHERE provider='web' AND public_id=$1;
+ON CONFLICT (provider,public_id) DO UPDATE SET available_at=excluded.available_at,
+ expires_at=excluded.expires_at,attempts=harvest_first_collection.attempts+1
+WHERE excluded.provider='web';
 
 -- name: PruneHarvestFirstCollections :exec
 DELETE FROM harvest_first_collection WHERE expires_at <= clock_timestamp();
@@ -21,12 +20,12 @@ WHERE q.provider = next.provider AND q.public_id = next.public_id
 RETURNING q.*;
 
 -- name: CompleteHarvestFirstCollection :exec
-DELETE FROM harvest_first_collection WHERE provider = $1 AND public_id = $2 AND attempts = $3;
+DELETE FROM harvest_first_collection WHERE provider = $1 AND public_id = $2 AND available_at = $3;
 
 -- name: DeferHarvestFirstCollection :exec
 UPDATE harvest_first_collection
 SET available_at = clock_timestamp() + make_interval(secs => sqlc.arg(retry_seconds)::double precision)
-WHERE provider = $1 AND public_id = $2 AND attempts = $3;
+WHERE provider = $1 AND public_id = $2 AND available_at = $3;
 
 -- name: HarvestFirstSteamSources :many
 SELECT DISTINCT s.external_key FROM game_sources s JOIN games g ON g.id = s.game_id
@@ -35,5 +34,6 @@ ORDER BY s.external_key;
 
 -- name: HarvestFirstWebSources :many
 SELECT DISTINCT a.url FROM site_addresses a JOIN site_collection_members s ON s.id = a.site_id
+JOIN site_address_periods p ON p.address_id=a.id AND p.effective_until IS NULL
 WHERE s.public_id = $1 AND a.active
 ORDER BY a.url;

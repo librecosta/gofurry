@@ -73,10 +73,3 @@ SELECT data FROM harvest_v2_result_current WHERE provider=$1 AND source_key=$2 A
 -- name: AddHarvestV2ResultHistory :execrows
 INSERT INTO harvest_v2_result_history(id,provider,position,source_key,section,condition_key,content_hash,operation,observed_at,received_at,egress_region,data)
 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT DO NOTHING;
-
--- name: ListHarvestV2WebCache :many
-SELECT id, source_key, section, condition_key, content_hash, observed_at, received_at, egress_region, position, data
-FROM harvest_v2_result_current
-WHERE provider='web' AND (source_key=ANY(sqlc.arg(origins)::text[])
-    OR (section IN ('dns','rdap') AND source_key=ANY(sqlc.arg(hosts)::text[])))
-ORDER BY source_key, section, condition_key;

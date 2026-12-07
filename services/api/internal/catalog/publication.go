@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"uuid"
@@ -42,7 +43,9 @@ func publicationReason(kind, action, before, after string) string {
 	case "archive":
 		intent = "Archive confirmed by operator"
 	case "restore":
-		intent = "Restore confirmed by operator"
+		intent = "Restore publication confirmed by operator"
+	case "restore_draft":
+		intent = "Restore draft confirmed by operator"
 	case "rating":
 		intent = "Content rating updated by operator"
 	}
@@ -68,7 +71,7 @@ func (s *Service) ChangeSitePublication(ctx context.Context, publicID string, re
 		if actor := s.management; actor != nil {
 			desired := Published
 			switch action {
-			case "unpublish":
+			case "unpublish", "restore_draft":
 				desired = Draft
 			case "archive":
 				desired = Archived
@@ -110,6 +113,11 @@ func changeSiteVisibility(ctx context.Context, q *dbgen.Queries, site dbgen.Site
 			return site, ErrConflict
 		}
 		next, err = q.ChangeSiteStatus(ctx, dbgen.ChangeSiteStatusParams{ID: site.ID, NewStatus: Draft})
+	case "restore_draft":
+		if site.Status != Archived {
+			return site, ErrConflict
+		}
+		next, err = q.ChangeSiteStatus(ctx, dbgen.ChangeSiteStatusParams{ID: site.ID, NewStatus: Draft})
 	case "restore":
 		if site.Status == Published || !site.PublishedAt.Valid {
 			return site, ErrConflict
@@ -125,6 +133,28 @@ func changeSiteVisibility(ctx context.Context, q *dbgen.Queries, site dbgen.Site
 	}
 	if err != nil {
 		return site, err
+	}
+	if (next.Status == Published || action == "restore_draft") && next.OperatingStatus != SiteOperatingClosed {
+		addresses, err := configuredSiteAddresses(ctx, q, site.ID)
+		if err != nil {
+			return site, err
+		}
+		if err := checkSiteAddresses(ctx, q, site.ID, addresses, false); err != nil {
+			var conflict SiteAddressConflict
+			if action == "restore_draft" && errors.As(err, &conflict) {
+				return next, d.Save(ctx, q, "site", site.ID, next.Revision, action)
+			}
+			return site, err
+		}
+		opened, err := q.OpenSiteAddressPeriods(ctx, site.ID)
+		if err != nil {
+			return site, err
+		}
+		if opened > 0 {
+			if err := q.EnqueueHarvestFirstCollection(ctx, dbgen.EnqueueHarvestFirstCollectionParams{Provider: "web", PublicID: site.PublicID}); err != nil {
+				return site, err
+			}
+		}
 	}
 	return next, d.Save(ctx, q, "site", site.ID, next.Revision, action)
 }

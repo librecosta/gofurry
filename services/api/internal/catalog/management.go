@@ -15,11 +15,13 @@ import (
 )
 
 type ManagementResult struct {
-	Target            string            `json:"target"`
-	Revision          int64             `json:"revision"`
-	Affected          *int              `json:"affected,omitempty"`
-	CollectionRequest string            `json:"collection_request,omitempty"`
-	Existing          map[string]string `json:"existing,omitempty"`
+	Target            string                                  `json:"target"`
+	Revision          int64                                   `json:"revision"`
+	Affected          *int                                    `json:"affected,omitempty"`
+	CollectionRequest string                                  `json:"collection_request,omitempty"`
+	Existing          map[string]string                       `json:"existing,omitempty"`
+	AddressHistory    map[string][]dbgen.SiteAddressOwnersRow `json:"address_history,omitempty"`
+	CollectSite       bool                                    `json:"-"`
 }
 
 // Manage commits one verified operator receipt with all local catalogue changes.
@@ -187,16 +189,17 @@ func (s *Service) ManagementGame(ctx context.Context, id string) (out GameManage
 }
 
 type SiteManagementEdit struct {
-	Slug                  string             `json:"slug"`
-	Localizations         []SiteLocalization `json:"localizations"`
-	Addresses             []Address          `json:"addresses"`
-	Primary               string             `json:"primary_category"`
-	Secondary             []string           `json:"secondary_categories"`
-	Tags                  []string           `json:"tags"`
-	Revision              int64              `json:"revision"`
-	OperatingStatus       string             `json:"operating_status,omitempty"`
-	OperatingEffectiveOn  string             `json:"operating_effective_on,omitempty"`
-	SuspendedVisitAllowed bool               `json:"suspended_visit_allowed,omitempty"`
+	Slug                     string             `json:"slug"`
+	Localizations            []SiteLocalization `json:"localizations"`
+	Addresses                []Address          `json:"addresses"`
+	Primary                  string             `json:"primary_category"`
+	Secondary                []string           `json:"secondary_categories"`
+	Tags                     []string           `json:"tags"`
+	Revision                 int64              `json:"revision"`
+	OperatingStatus          string             `json:"operating_status,omitempty"`
+	OperatingEffectiveOn     string             `json:"operating_effective_on,omitempty"`
+	SuspendedVisitAllowed    bool               `json:"suspended_visit_allowed,omitempty"`
+	CreateWithAddressHistory bool               `json:"create_with_address_history,omitempty"`
 }
 
 func (s *Service) SaveManagementSite(ctx context.Context, id string, in SiteManagementEdit, region, actor string) (ManagementResult, error) {
@@ -208,6 +211,7 @@ func (s *Service) SaveManagementSite(ctx context.Context, id string, in SiteMana
 		}
 		var row dbgen.Site
 		var err error
+		var collect bool
 		if id == "" {
 			if len(in.Localizations) == 0 || !slices.ContainsFunc(in.Localizations, func(v SiteLocalization) bool { return strings.TrimSpace(v.Name) != "" }) {
 				return ManagementResult{}, ErrSiteNameRequired
@@ -224,14 +228,15 @@ func (s *Service) SaveManagementSite(ctx context.Context, id string, in SiteMana
 			}
 			input.Addresses = addresses
 			input.Slug = siteIntakeSlug(address)
-			if err := checkSiteIntakeAddress(ctx, q, address); err != nil {
-				return ManagementResult{}, err
-			}
-			row, err = s.CreateSite(ctx, input)
+			row, err = s.createSite(ctx, input, !in.CreateWithAddressHistory)
+			collect = true
 		} else {
+			if in.CreateWithAddressHistory {
+				return ManagementResult{}, ErrInvalid
+			}
 			row, err = q.LockNavigationSite(ctx, id)
 			if err == nil {
-				row, err = s.EditSite(ctx, row.ID, in.Revision, input)
+				row, err = s.editSite(ctx, row.ID, in.Revision, input, in.OperatingStatus, &collect)
 			}
 		}
 		if err != nil {
@@ -248,14 +253,16 @@ func (s *Service) SaveManagementSite(ctx context.Context, id string, in SiteMana
 				return ManagementResult{}, err
 			}
 		}
+		collect = collect && in.OperatingStatus != SiteOperatingClosed &&
+			(in.OperatingStatus != "" || row.OperatingStatus != SiteOperatingClosed)
 		// Taxonomy edits retain the durable content policy and its prior decision.
 		if in.Primary != row.PrimaryCategory.String || !slices.Equal(in.Secondary, row.SecondaryCategories) ||
 			!slices.Equal(in.Tags, row.NavigationTags) {
 			p, err := s.ReviewSiteNavigation(ctx, region, row.PublicID, row.Revision, NavigationEdit{Rating: row.ContentRating, Primary: in.Primary, Secondary: in.Secondary,
 				Tags: in.Tags, Actor: actor, Reason: "Catalog taxonomy edit"})
-			return ManagementResult{Target: p.PublicID, Revision: p.Revision}, err
+			return ManagementResult{Target: p.PublicID, Revision: p.Revision, CollectSite: collect}, err
 		}
-		return ManagementResult{Target: row.PublicID, Revision: row.Revision}, nil
+		return ManagementResult{Target: row.PublicID, Revision: row.Revision, CollectSite: collect}, nil
 	})
 }
 

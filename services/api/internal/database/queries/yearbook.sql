@@ -31,8 +31,10 @@ SELECT DISTINCT ON (c.address_id,c.source_key,c.capability,c.scope_key)
  c.address_id,c.source_key,c.capability,c.scope_key,c.last_result,p.effective_from
 FROM site_web_v2_coverage c
 JOIN site_address_periods p ON p.address_id=c.address_id
+ AND p.effective_from=c.address_from
  AND (p.effective_until IS NULL OR p.effective_until>=sqlc.arg(until_time)::timestamptz)
  AND (c.last_result->>'observed_at')::timestamptz>=p.effective_from
+ AND (p.effective_until IS NULL OR (c.last_result->>'observed_at')::timestamptz<p.effective_until)
 WHERE c.site_id=sqlc.arg(site_id) AND c.month<sqlc.arg(until_day)::date AND c.last_result IS NOT NULL
  AND (c.last_result->>'observed_at')::timestamptz<sqlc.arg(until_time)::timestamptz
  AND (c.last_result->>'received_at')::timestamptz<=sqlc.arg(input_as_of)::timestamptz

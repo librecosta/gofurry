@@ -4,20 +4,16 @@ import (
 	"context"
 	"encoding/json/jsontext"
 	json "encoding/json/v2"
-	"errors"
-	"maps"
 	"net/url"
 	"slices"
 	"time"
 	"uuid"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/librecosta/gofurry/services/api/internal/catalog"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
 )
 
-func projectV2Web(ctx context.Context, q *dbgen.Queries, id uuid.UUID, entry v2Result, current bool) error {
+func projectV2Web(ctx context.Context, q *dbgen.Queries, id uuid.UUID, entry v2Result) error {
 	capability := "web." + entry.Section
 	var domain bool
 	switch entry.Section {
@@ -38,7 +34,13 @@ func projectV2Web(ctx context.Context, q *dbgen.Queries, id uuid.UUID, entry v2R
 		}
 		authority = u.Host
 	}
-	addresses, err := q.SiteWebV2Addresses(ctx, dbgen.SiteWebV2AddressesParams{Authority: authority, IsDomain: domain, ObservedAt: timestamp(entry.ObservedAt)})
+	ids, err := q.SiteWebV2Addresses(ctx, dbgen.SiteWebV2AddressesParams{Authority: authority, IsDomain: domain, ObservedAt: timestamp(entry.ObservedAt)})
+	if err != nil || len(ids) == 0 {
+		return err
+	}
+	// The site locks are held now. Read periods again so a retirement that
+	// committed while we were acquiring a lock is visible to attribution.
+	addresses, err := q.SiteWebV2Periods(ctx, dbgen.SiteWebV2PeriodsParams{AddressIds: ids, ObservedAt: timestamp(entry.ObservedAt)})
 	if err != nil || len(addresses) == 0 {
 		return err
 	}
@@ -88,15 +90,18 @@ func projectV2Web(ctx context.Context, q *dbgen.Queries, id uuid.UUID, entry v2R
 			continue
 		}
 		scopeKey := v2ScopeHash(v2ScopeHash(address.ID.String()+"\x00"+entry.ConditionKey) + ":" + entry.Section)
-		if !entry.ObservedAt.Before(address.CreatedAt.Time) {
-			err := q.PutSiteWebV2Coverage(ctx, dbgen.PutSiteWebV2CoverageParams{SiteID: address.SiteID, AddressID: address.ID,
-				SourceKey: entry.SourceKey, Capability: capability, ScopeKey: scopeKey, ObservedAt: timestamp(entry.ObservedAt), LastResult: confirmation})
-			if err != nil {
-				return err
-			}
+		if err := q.PutSiteWebV2Coverage(ctx, dbgen.PutSiteWebV2CoverageParams{SiteID: address.SiteID, AddressID: address.ID,
+			SourceKey: entry.SourceKey, Capability: capability, ScopeKey: scopeKey,
+			ObservedAt: timestamp(entry.ObservedAt), LastResult: confirmation, AddressFrom: address.EffectiveFrom}); err != nil {
+			return err
 		}
-		if current {
-			if err := putV2SiteFacts(ctx, q, address, entry, id, facts, capability, scopeKey, scope); err != nil {
+		if err := putV2SiteFacts(ctx, q, address, entry, id, facts, capability, scopeKey, scope); err != nil {
+			return err
+		}
+		if address.Current {
+			if err := q.PutSiteWebV2Current(ctx, dbgen.PutSiteWebV2CurrentParams{SiteID: address.SiteID, AddressID: address.ID,
+				SourceKey: entry.SourceKey, Section: entry.Section, ConditionKey: entry.ConditionKey, Position: entry.Position,
+				ObservationID: id, ObservedAt: timestamp(entry.ObservedAt), Ruleset: facts.Ruleset, Facts: facts.Data}); err != nil {
 				return err
 			}
 		}
@@ -112,85 +117,93 @@ func matchesV2Address(domain bool, origin, key string) bool {
 	return err == nil && u.Hostname() == key
 }
 
-func putV2SiteFacts(ctx context.Context, q *dbgen.Queries, address dbgen.SiteWebV2AddressesRow, entry v2Result,
+func putV2SiteFacts(ctx context.Context, q *dbgen.Queries, address dbgen.SiteWebV2PeriodsRow, entry v2Result,
 	id uuid.UUID, facts compact, capability, scopeKey string, scope []byte) error {
-	old, err := q.GetSiteWebV2Current(ctx, dbgen.GetSiteWebV2CurrentParams{
-		AddressID: address.ID, SourceKey: entry.SourceKey, Section: entry.Section, ConditionKey: entry.ConditionKey,
+	observed := timestamp(entry.ObservedAt)
+	previous, err := q.SiteWebV2PreviousFacts(ctx, dbgen.SiteWebV2PreviousFactsParams{
+		AddressID: address.ID, SourceKey: entry.SourceKey, Capability: capability, ScopeKey: scopeKey,
+		AddressFrom: address.EffectiveFrom, ObservedAt: observed, Position: entry.Position,
 	})
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+	if err != nil {
 		return err
 	}
-	if err == nil && (entry.ObservedAt.Before(old.ObservedAt.Time) ||
-		entry.ObservedAt.Equal(old.ObservedAt.Time) && entry.Position <= old.Position) {
-		return nil
+	prior := make(map[string]dbgen.SiteWebV2PreviousFactsRow, len(previous))
+	for _, fact := range previous {
+		prior[fact.FactKey] = fact
 	}
-	var prior map[string]jsontext.Value
-	if len(old.Facts) != 0 && json.Unmarshal(old.Facts, &prior) != nil {
-		return errProtocol
+	var keys []string
+	for key := range facts.Facts {
+		keys = append(keys, key)
 	}
-	if !entry.ObservedAt.Before(address.CreatedAt.Time) {
-		if old.ObservedAt.Time.Before(address.CreatedAt.Time) {
-			prior = nil
-		}
-		keys := maps.Clone(facts.Facts)
-		if keys == nil {
-			keys = make(map[string]jsontext.Value)
-		}
+	if !entry.incomplete() {
 		for key := range prior {
-			if _, ok := keys[key]; !ok {
-				keys[key] = nil
-			}
-		}
-		for _, key := range slices.Sorted(maps.Keys(keys)) {
-			value, previous := facts.Facts[key], prior[key]
-			if len(previous) != 0 && sameParams(previous, value) {
-				continue
-			}
-			operation := "baseline"
-			if prior != nil {
-				operation = "change"
-			}
-			if len(value) == 0 {
-				operation, value = "withdrawn", jsontext.Value("null")
-			}
-			if err := q.AddSiteWebV2Change(ctx, dbgen.AddSiteWebV2ChangeParams{ID: uuid.NewV7(), SiteID: address.SiteID,
-				AddressID: address.ID, AddressFrom: address.CreatedAt, SourceKey: entry.SourceKey, Purpose: address.Kind,
-				Capability: capability, ScopeKey: scopeKey, Scope: scope, FactKey: key, EventKind: operation, PriorValue: previous,
-				Value: value, Ruleset: facts.Ruleset, PriorRuleset: old.Ruleset, ObservationID: id, Position: entry.Position,
-				ContentHash: entry.ContentHash, ObservedAt: timestamp(entry.ObservedAt), ReceivedAt: timestamp(entry.ReceivedAt)}); err != nil {
-				return err
+			if _, present := facts.Facts[key]; !present {
+				keys = append(keys, key)
 			}
 		}
 	}
-	return q.PutSiteWebV2Current(ctx, dbgen.PutSiteWebV2CurrentParams{SiteID: address.SiteID, AddressID: address.ID,
-		SourceKey: entry.SourceKey, Section: entry.Section, ConditionKey: entry.ConditionKey, Position: entry.Position,
-		ObservationID: id, ObservedAt: timestamp(entry.ObservedAt), Ruleset: facts.Ruleset, Facts: facts.Data})
-}
-
-// AttachCurrentWeb projects the regional cache for newly saved addresses. The
-// existing member version can remain stable when a second site shares an Origin.
-func AttachCurrentWeb(ctx context.Context, pool *pgxpool.Pool, origins []string) error {
-	hosts := make([]string, 0, len(origins))
-	for _, origin := range origins {
-		u, err := url.Parse(origin)
+	slices.Sort(keys)
+	added := make(map[string]jsontext.Value)
+	for _, key := range keys {
+		value := facts.Facts[key]
+		last, found := prior[key]
+		if len(value) == 0 {
+			value = jsontext.Value("null")
+		}
+		if found && sameParams(last.Value, value) {
+			continue
+		}
+		action := "baseline"
+		if found {
+			action = "change"
+		}
+		if string(value) == "null" {
+			action = "withdrawn"
+		}
+		count, err := q.AddSiteWebV2Change(ctx, dbgen.AddSiteWebV2ChangeParams{ID: uuid.NewV7(), SiteID: address.SiteID,
+			AddressID: address.ID, AddressFrom: address.EffectiveFrom, SourceKey: entry.SourceKey, Purpose: address.Kind,
+			Capability: capability, ScopeKey: scopeKey, Scope: scope, FactKey: key, EventKind: action, PriorValue: last.Value,
+			Value: value, Ruleset: facts.Ruleset, PriorRuleset: last.Ruleset, ObservationID: id, Position: entry.Position,
+			ContentHash: entry.ContentHash, ObservedAt: observed, ReceivedAt: timestamp(entry.ReceivedAt)})
 		if err != nil {
 			return err
 		}
-		hosts = append(hosts, u.Hostname())
+		if count != 0 {
+			added[key] = value
+		}
 	}
-	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-		q := dbgen.New(tx)
-		rows, err := q.ListHarvestV2WebCache(ctx, dbgen.ListHarvestV2WebCacheParams{Origins: origins, Hosts: hosts})
-		if err != nil {
-			return err
-		}
-		for _, row := range rows {
-			e := v2Result{SourceKey: row.SourceKey, Section: row.Section, ConditionKey: row.ConditionKey, ContentHash: row.ContentHash,
-				ObservedAt: row.ObservedAt.Time, ReceivedAt: row.ReceivedAt.Time, EgressRegion: row.EgressRegion, Position: row.Position, Operation: "current", Data: row.Data}
-			if err := projectV2Web(ctx, q, row.ID, e, true); err != nil {
-				return err
-			}
-		}
+	if len(added) == 0 {
 		return nil
+	}
+	// A delayed observation can become the predecessor of an event we have
+	// already recorded in the same period.
+	following, err := q.SiteWebV2NextFacts(ctx, dbgen.SiteWebV2NextFactsParams{
+		AddressID: address.ID, SourceKey: entry.SourceKey, Capability: capability, ScopeKey: scopeKey,
+		AddressFrom: address.EffectiveFrom, AddressUntil: address.EffectiveUntil, ObservedAt: observed, Position: entry.Position,
 	})
+	if err != nil {
+		return err
+	}
+	for _, next := range following {
+		value, found := added[next.FactKey]
+		if !found {
+			continue
+		}
+		if sameParams(next.Value, value) {
+			if err := q.RemoveRedundantSiteWebV2Change(ctx, next.ID); err != nil {
+				return err
+			}
+			continue
+		}
+		action := "change"
+		if string(next.Value) == "null" {
+			action = "withdrawn"
+		}
+		if err := q.RelateSiteWebV2Change(ctx, dbgen.RelateSiteWebV2ChangeParams{
+			ID: next.ID, PriorValue: value, PriorRuleset: facts.Ruleset, EventKind: action,
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
 }

@@ -9,7 +9,7 @@ CN 和 INTL 使用相同的代码和接口，各自连接区域 PostgreSQL。每
 | 路径 | 响应 | 成员条件 |
 | --- | --- | --- |
 | `GET /internal/v2/harvest/sources/steam` | `{"app_ids":["434000"]}` | Draft 或已发布游戏的启用 Steam 来源。 |
-| `GET /internal/v2/harvest/sources/web` | `{"urls":["https://example.com/"]}` | Draft 或已发布站点的启用地址，按 Harvest Web 支持的公开 HTTP(S) Origin 去重。编辑器保留完整业务 URL。 |
+| `GET /internal/v2/harvest/sources/web` | `{"urls":["https://example.com/"]}` | 未归档且未闭站的站点中具有开放归属周期的地址，按 Harvest Web 支持的公开 HTTP(S) Origin 去重。编辑器保留完整业务 URL。 |
 
 接口返回单一完整数组。合法空清单返回 HTTP 200，读取异常或超过成员上限返回非成功状态。站点或游戏归档、来源停用后，下次完整同步移除相应成员。保留区域数据库中的既有事实、手动选择和历史关联。
 
@@ -22,7 +22,9 @@ CN 和 INTL 使用相同的代码和接口，各自连接区域 PostgreSQL。每
 
 ## 旧数据的保留边界
 
-旧 `collection_sources` 和 `collection_bindings` 保存历史来源及生效期。历史展示继续使用已有 `collection_current`、`collection_consumer` 和关联的 `collection_plans`、`collection_plan_bindings` 读取 Steam 证据、Site 技术信息和年鉴。V2 结果拥有独立的本地游标，新的采集范围由产品源清单决定。已有审核记录、发布快照、手选素材、文案所引用的观察标识和旧候选决定保留。旧预填记录留供追溯既有草稿文案出处。
+旧 `collection_sources` 和 `collection_bindings` 保存历史来源及生效期。现有 V1 技术及证据读取继续使用对应的历史数据。年鉴读取本地 V2 事实、覆盖和变更。V2 结果拥有独立的本地游标，新的采集范围由产品源清单决定。已有审核记录、发布快照、手选素材、文案所引用的观察标识和旧候选决定保留。旧预填记录留供追溯既有草稿文案出处。
+
+Web 结果按 `observed_at` 匹配各站点的 `site_address_periods`。迟到结果可以补入有效历史周期，开放周期中的最新观测用于当前事实。新地址和恢复运营沿用即时采集请求的 `refresh`，以取得归属开始后的观测。同一 Origin 下独立网站各自保留地址周期和观测归属。
 
 Steam Catalog 已退役。升级区域 GoFurry 服务前，从私有 YAML 删除旧的 harvest.discovery 配置段。保留既有候选和历史新闻数据，区域采集清单由正式业务来源生成。GoFurry 已移除 V1 Consumer、ACK、重置、远端同步、预填与逐对象计划接口。
 

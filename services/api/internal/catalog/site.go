@@ -2,14 +2,12 @@ package catalog
 
 import (
 	"context"
-	"errors"
 	"net/url"
 	"regexp"
 	"slices"
 	"strings"
 	"uuid"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
 )
 
@@ -31,6 +29,11 @@ type SiteAddressConflict struct{ PublicID string }
 
 func (e SiteAddressConflict) Error() string { return "site address already exists: " + e.PublicID }
 func (e SiteAddressConflict) Unwrap() error { return ErrConflict }
+
+type SiteAddressHistory struct{ PublicID string }
+
+func (e SiteAddressHistory) Error() string { return "site address has history: " + e.PublicID }
+func (e SiteAddressHistory) Unwrap() error { return ErrConflict }
 
 var explicitURLScheme = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9+.-]*://`)
 
@@ -79,11 +82,11 @@ func siteIntakeSlug(u *url.URL) string {
 	return slug
 }
 
-func siteIntakeCandidates(u *url.URL) (string, []string) {
+func siteAddressCandidates(u *url.URL) (string, []string) {
 	value := *u
 	u = &value
 	// Account for the equivalent root forms and preserve business paths and queries.
-	root := u.Path == "" || u.Path == "/"
+	root := u.EscapedPath() == "" || u.EscapedPath() == "/"
 	if root {
 		u.Path = ""
 	}
@@ -101,35 +104,80 @@ func siteIntakeCandidates(u *url.URL) (string, []string) {
 	return key, candidates
 }
 
-func checkSiteIntakeAddress(ctx context.Context, q *dbgen.Queries, u *url.URL) error {
-	key, candidates := siteIntakeCandidates(u)
-	if err := q.LockSiteIntakeAddress(ctx, key); err != nil {
-		return err
-	}
-	id, err := q.FindSiteByActiveAddress(ctx, candidates)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	return SiteAddressConflict{PublicID: id}
-}
-
-// ExistingManagementSiteAddress checks the same address identity as a new Draft.
-func (s *Service) ExistingManagementSiteAddress(ctx context.Context, raw string) (string, error) {
+// ManagementSiteAddressOwners uses the same equivalent URLs as the write path.
+func (s *Service) ManagementSiteAddressOwners(ctx context.Context, raw string) ([]dbgen.SiteAddressOwnersRow, error) {
 	_, address, err := normalizeSiteIntakeAddress([]Address{{Kind: "primary", URL: raw}})
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	_, candidates := siteIntakeCandidates(address)
-	id, err := dbgen.New(s.pool).FindSiteByActiveAddress(ctx, candidates)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return "", nil
-	}
-	return id, err
+	_, candidates := siteAddressCandidates(address)
+	return dbgen.New(s.pool).SiteAddressOwners(ctx, dbgen.SiteAddressOwnersParams{Urls: candidates})
 }
+
+func checkSiteAddresses(ctx context.Context, q *dbgen.Queries, siteID uuid.UUID, addresses []Address, requireHistoryApproval bool) error {
+	byKey := make(map[string][]string, len(addresses))
+	for _, address := range addresses {
+		u, err := url.Parse(address.URL)
+		if err != nil {
+			return ErrSiteAddressInvalid
+		}
+		key, candidates := siteAddressCandidates(u)
+		byKey[key] = candidates
+	}
+	keys := make([]string, 0, len(byKey))
+	for key := range byKey {
+		keys = append(keys, key)
+	}
+	slices.Sort(keys)
+	for _, key := range keys {
+		if err := q.LockSiteAddress(ctx, key); err != nil {
+			return err
+		}
+	}
+	var history string
+	for _, key := range keys {
+		owners, err := q.SiteAddressOwners(ctx, dbgen.SiteAddressOwnersParams{SiteID: siteID, Urls: byKey[key]})
+		if err != nil {
+			return err
+		}
+		for _, owner := range owners {
+			if owner.Current {
+				return SiteAddressConflict{PublicID: owner.PublicID}
+			}
+			if history == "" {
+				history = owner.PublicID
+			}
+		}
+	}
+	if requireHistoryApproval && history != "" {
+		return SiteAddressHistory{PublicID: history}
+	}
+	return nil
+}
+
+func configuredSiteAddresses(ctx context.Context, q *dbgen.Queries, id uuid.UUID) ([]Address, error) {
+	rows, err := q.ManagementSiteAddresses(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	addresses := make([]Address, 0, len(rows))
+	for _, row := range rows {
+		addresses = append(addresses, Address{URL: row.Url, Kind: row.Kind})
+	}
+	return addresses, nil
+}
+
+func sameSiteAddresses(left, right []Address) bool {
+	return len(left) == len(right) && !slices.ContainsFunc(left, func(address Address) bool {
+		return !slices.Contains(right, address)
+	})
+}
+
 func (s *Service) CreateSite(ctx context.Context, in SiteInput) (dbgen.Site, error) {
+	return s.createSite(ctx, in, false)
+}
+
+func (s *Service) createSite(ctx context.Context, in SiteInput, requireHistoryApproval bool) (dbgen.Site, error) {
 	var err error
 	in.Editorial, err = normalizeEditorial(in.Editorial, "")
 	if err != nil {
@@ -141,6 +189,9 @@ func (s *Service) CreateSite(ctx context.Context, in SiteInput) (dbgen.Site, err
 	}
 	return write(ctx, s, func(ctx context.Context, q *dbgen.Queries) (dbgen.Site, error) {
 		id := uuid.NewV7()
+		if err := checkSiteAddresses(ctx, q, id, in.Addresses, requireHistoryApproval); err != nil {
+			return dbgen.Site{}, err
+		}
 		row, err := create(s, func(publicID string) (dbgen.Site, error) {
 			return q.CreateSite(ctx, dbgen.CreateSiteParams{ID: id, PublicID: publicID, Slug: in.Slug})
 		})
@@ -152,6 +203,10 @@ func (s *Service) CreateSite(ctx context.Context, in SiteInput) (dbgen.Site, err
 }
 
 func (s *Service) EditSite(ctx context.Context, id uuid.UUID, revision int64, in SiteInput) (dbgen.Site, error) {
+	return s.editSite(ctx, id, revision, in, "", nil)
+}
+
+func (s *Service) editSite(ctx context.Context, id uuid.UUID, revision int64, in SiteInput, operatingAfter string, collect *bool) (dbgen.Site, error) {
 	var err error
 	in.Addresses, err = normalizeAddresses(in.Addresses)
 	if err != nil {
@@ -165,12 +220,37 @@ func (s *Service) EditSite(ctx context.Context, id uuid.UUID, revision int64, in
 		if err = editable(revision, row.Revision, row.Status); err != nil {
 			return row, err
 		}
+		previous, err := configuredSiteAddresses(ctx, q, id)
+		if err != nil {
+			return row, err
+		}
+		if operatingAfter == "" {
+			operatingAfter = row.OperatingStatus
+		}
+		addressesChanged := !sameSiteAddresses(previous, in.Addresses)
+		claim := operatingAfter != SiteOperatingClosed && (addressesChanged || row.OperatingStatus == SiteOperatingClosed)
+		if claim {
+			if err := checkSiteAddresses(ctx, q, id, in.Addresses, false); err != nil {
+				return row, err
+			}
+		}
 		in.Editorial, err = normalizeEditorial(in.Editorial, row.Slug)
 		if err != nil {
 			return row, err
 		}
 		if err = saveSiteContent(ctx, q, id, in); err != nil {
 			return row, err
+		}
+		if claim {
+			opened, err := q.OpenSiteAddressPeriods(ctx, id)
+			if err != nil {
+				return row, err
+			}
+			if collect != nil {
+				*collect = opened > 0 || slices.ContainsFunc(in.Addresses, func(address Address) bool {
+					return row.OperatingStatus == SiteOperatingClosed || !slices.Contains(previous, address)
+				})
+			}
 		}
 		if row.Status == Published {
 			if err := requireSitePresentation(ctx, q, id); err != nil {

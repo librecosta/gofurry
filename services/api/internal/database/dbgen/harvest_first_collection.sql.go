@@ -7,16 +7,9 @@ package dbgen
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
-
-const cancelSiteFirstCollection = `-- name: CancelSiteFirstCollection :exec
-DELETE FROM harvest_first_collection WHERE provider='web' AND public_id=$1
-`
-
-func (q *Queries) CancelSiteFirstCollection(ctx context.Context, publicID string) error {
-	_, err := q.db.Exec(ctx, cancelSiteFirstCollection, publicID)
-	return err
-}
 
 const claimHarvestFirstCollection = `-- name: ClaimHarvestFirstCollection :one
 WITH next AS (
@@ -45,38 +38,38 @@ func (q *Queries) ClaimHarvestFirstCollection(ctx context.Context) (HarvestFirst
 }
 
 const completeHarvestFirstCollection = `-- name: CompleteHarvestFirstCollection :exec
-DELETE FROM harvest_first_collection WHERE provider = $1 AND public_id = $2 AND attempts = $3
+DELETE FROM harvest_first_collection WHERE provider = $1 AND public_id = $2 AND available_at = $3
 `
 
 type CompleteHarvestFirstCollectionParams struct {
-	Provider string `json:"provider"`
-	PublicID string `json:"public_id"`
-	Attempts int32  `json:"attempts"`
+	Provider    string             `json:"provider"`
+	PublicID    string             `json:"public_id"`
+	AvailableAt pgtype.Timestamptz `json:"available_at"`
 }
 
 func (q *Queries) CompleteHarvestFirstCollection(ctx context.Context, arg CompleteHarvestFirstCollectionParams) error {
-	_, err := q.db.Exec(ctx, completeHarvestFirstCollection, arg.Provider, arg.PublicID, arg.Attempts)
+	_, err := q.db.Exec(ctx, completeHarvestFirstCollection, arg.Provider, arg.PublicID, arg.AvailableAt)
 	return err
 }
 
 const deferHarvestFirstCollection = `-- name: DeferHarvestFirstCollection :exec
 UPDATE harvest_first_collection
 SET available_at = clock_timestamp() + make_interval(secs => $4::double precision)
-WHERE provider = $1 AND public_id = $2 AND attempts = $3
+WHERE provider = $1 AND public_id = $2 AND available_at = $3
 `
 
 type DeferHarvestFirstCollectionParams struct {
-	Provider     string  `json:"provider"`
-	PublicID     string  `json:"public_id"`
-	Attempts     int32   `json:"attempts"`
-	RetrySeconds float64 `json:"retry_seconds"`
+	Provider     string             `json:"provider"`
+	PublicID     string             `json:"public_id"`
+	AvailableAt  pgtype.Timestamptz `json:"available_at"`
+	RetrySeconds float64            `json:"retry_seconds"`
 }
 
 func (q *Queries) DeferHarvestFirstCollection(ctx context.Context, arg DeferHarvestFirstCollectionParams) error {
 	_, err := q.db.Exec(ctx, deferHarvestFirstCollection,
 		arg.Provider,
 		arg.PublicID,
-		arg.Attempts,
+		arg.AvailableAt,
 		arg.RetrySeconds,
 	)
 	return err
@@ -84,7 +77,9 @@ func (q *Queries) DeferHarvestFirstCollection(ctx context.Context, arg DeferHarv
 
 const enqueueHarvestFirstCollection = `-- name: EnqueueHarvestFirstCollection :exec
 INSERT INTO harvest_first_collection (provider, public_id) VALUES ($1, $2)
-ON CONFLICT DO NOTHING
+ON CONFLICT (provider,public_id) DO UPDATE SET available_at=excluded.available_at,
+ expires_at=excluded.expires_at,attempts=harvest_first_collection.attempts+1
+WHERE excluded.provider='web'
 `
 
 type EnqueueHarvestFirstCollectionParams struct {
@@ -125,6 +120,7 @@ func (q *Queries) HarvestFirstSteamSources(ctx context.Context, publicID string)
 
 const harvestFirstWebSources = `-- name: HarvestFirstWebSources :many
 SELECT DISTINCT a.url FROM site_addresses a JOIN site_collection_members s ON s.id = a.site_id
+JOIN site_address_periods p ON p.address_id=a.id AND p.effective_until IS NULL
 WHERE s.public_id = $1 AND a.active
 ORDER BY a.url
 `

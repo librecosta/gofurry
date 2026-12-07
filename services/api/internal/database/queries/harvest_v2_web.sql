@@ -1,21 +1,39 @@
 -- name: SiteWebV2Addresses :many
-SELECT a.id,a.site_id,a.url,p.kind,p.effective_from AS created_at
-FROM site_addresses a JOIN site_collection_members s ON s.id=a.site_id
-JOIN LATERAL (
- SELECT p.kind,p.effective_from FROM site_address_periods p WHERE p.address_id=a.id
- AND ((p.effective_from<=sqlc.arg(observed_at)::timestamptz
-    AND (p.effective_until IS NULL OR sqlc.arg(observed_at)::timestamptz<p.effective_until))
-   OR (a.active AND p.effective_until IS NULL))
- ORDER BY (p.effective_from<=sqlc.arg(observed_at)::timestamptz) DESC,p.effective_from DESC LIMIT 1
-) p ON true
-WHERE (s.collection_resumed_at IS NULL OR sqlc.arg(observed_at)::timestamptz>=s.collection_resumed_at)
+SELECT a.id FROM sites s JOIN site_addresses a ON a.site_id=s.id
+WHERE EXISTS (SELECT 1 FROM site_address_periods p WHERE p.address_id=a.id
+ AND p.effective_from<=sqlc.arg(observed_at)::timestamptz
+ AND (p.effective_until IS NULL OR sqlc.arg(observed_at)::timestamptz<p.effective_until))
  AND ((substring(a.url from '^[^:]+://([^/?#]+)') = sqlc.arg(authority)::text
       OR (sqlc.arg(is_domain)::boolean AND split_part(substring(a.url from '^[^:]+://([^/?#]+)'),':',1) = sqlc.arg(authority)::text)))
-ORDER BY a.id FOR SHARE OF s;
+ORDER BY s.id,a.id FOR SHARE OF s;
 
--- name: GetSiteWebV2Current :one
-SELECT observed_at,position,ruleset,facts FROM site_web_v2_current
-WHERE address_id=$1 AND source_key=$2 AND section=$3 AND condition_key=$4;
+-- name: SiteWebV2Periods :many
+SELECT a.id,a.site_id,a.url,p.kind,p.effective_from,p.effective_until,(p.effective_until IS NULL)::boolean AS current
+FROM site_addresses a JOIN site_address_periods p ON p.address_id=a.id
+WHERE a.id=ANY(sqlc.arg(address_ids)::uuid[]) AND p.effective_from<=sqlc.arg(observed_at)::timestamptz
+ AND (p.effective_until IS NULL OR sqlc.arg(observed_at)::timestamptz<p.effective_until)
+ORDER BY a.id;
+
+-- name: SiteWebV2PreviousFacts :many
+SELECT DISTINCT ON (fact_key) fact_key,value,ruleset FROM site_web_v2_changes
+WHERE address_id=$1 AND source_key=$2 AND capability=$3 AND scope_key=$4
+ AND observed_at>=sqlc.arg(address_from)::timestamptz
+ AND (observed_at,position)<(sqlc.arg(observed_at)::timestamptz,sqlc.arg(position)::bigint)
+ORDER BY fact_key,observed_at DESC,position DESC;
+
+-- name: SiteWebV2NextFacts :many
+SELECT DISTINCT ON (fact_key) id,fact_key,value,ruleset FROM site_web_v2_changes
+WHERE address_id=$1 AND source_key=$2 AND capability=$3 AND scope_key=$4
+ AND observed_at>=sqlc.arg(address_from)::timestamptz
+ AND (sqlc.narg(address_until)::timestamptz IS NULL OR observed_at<sqlc.narg(address_until))
+ AND (observed_at,position)>(sqlc.arg(observed_at)::timestamptz,sqlc.arg(position)::bigint)
+ORDER BY fact_key,observed_at,position;
+
+-- name: RelateSiteWebV2Change :exec
+UPDATE site_web_v2_changes SET prior_value=$2,prior_ruleset=$3,event_kind=$4 WHERE id=$1;
+
+-- name: RemoveRedundantSiteWebV2Change :exec
+DELETE FROM site_web_v2_changes WHERE id=$1;
 
 -- name: PutSiteWebV2Current :exec
 INSERT INTO site_web_v2_current
@@ -28,11 +46,11 @@ WHERE (site_web_v2_current.observed_at,site_web_v2_current.position)<(excluded.o
 
 -- name: PutSiteWebV2Coverage :exec
 INSERT INTO site_web_v2_coverage
-(site_id,address_id,source_key,capability,scope_key,month,day_mask,first_confirmed_at,last_confirmed_at,last_result)
+(site_id,address_id,source_key,capability,scope_key,month,day_mask,first_confirmed_at,last_confirmed_at,last_result,address_from)
 VALUES ($1,$2,$3,$4,$5,date_trunc('month',sqlc.arg(observed_at)::timestamptz AT TIME ZONE 'UTC')::date,
  1::bigint<<(extract(day FROM sqlc.arg(observed_at)::timestamptz AT TIME ZONE 'UTC')::integer-1),
- sqlc.arg(observed_at),sqlc.arg(observed_at),sqlc.arg(last_result)::jsonb)
-ON CONFLICT (site_id,address_id,source_key,capability,scope_key,month) DO UPDATE SET
+ sqlc.arg(observed_at),sqlc.arg(observed_at),sqlc.arg(last_result)::jsonb,sqlc.arg(address_from))
+ON CONFLICT (site_id,address_id,source_key,capability,scope_key,month,address_from) DO UPDATE SET
  day_mask=site_web_v2_coverage.day_mask|excluded.day_mask,
  first_confirmed_at=least(site_web_v2_coverage.first_confirmed_at,excluded.first_confirmed_at),
  last_confirmed_at=greatest(site_web_v2_coverage.last_confirmed_at,excluded.last_confirmed_at),
@@ -41,7 +59,7 @@ ON CONFLICT (site_id,address_id,source_key,capability,scope_key,month) DO UPDATE
   < (excluded.last_confirmed_at,(excluded.last_result->>'position')::bigint))
   THEN excluded.last_result ELSE site_web_v2_coverage.last_result END;
 
--- name: AddSiteWebV2Change :exec
+-- name: AddSiteWebV2Change :execrows
 INSERT INTO site_web_v2_changes
 (id,site_id,address_id,address_from,purpose,source_key,capability,scope_key,scope,fact_key,event_kind,
  prior_value,value,ruleset,prior_ruleset,observation_id,position,content_hash,observed_at,received_at)

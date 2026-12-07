@@ -721,7 +721,6 @@ type Site struct {
 	SuspendedVisitAllowed    bool               `json:"suspended_visit_allowed"`
 	OperatingStatusChangedAt pgtype.Timestamptz `json:"operating_status_changed_at"`
 	OperatingStatusChangedBy pgtype.Text        `json:"operating_status_changed_by"`
-	CollectionResumedAt      pgtype.Timestamptz `json:"collection_resumed_at"`
 }
 
 type SiteAddress struct {
@@ -740,9 +739,8 @@ type SiteAddressPeriod struct {
 }
 
 type SiteCollectionMember struct {
-	ID                  uuid.UUID          `json:"id"`
-	PublicID            string             `json:"public_id"`
-	CollectionResumedAt pgtype.Timestamptz `json:"collection_resumed_at"`
+	ID       uuid.UUID `json:"id"`
+	PublicID string    `json:"public_id"`
 }
 
 type SiteDailyCoverage struct {
@@ -936,6 +934,7 @@ type SiteWebV2Coverage struct {
 	FirstConfirmedAt pgtype.Timestamptz `json:"first_confirmed_at"`
 	LastConfirmedAt  pgtype.Timestamptz `json:"last_confirmed_at"`
 	LastResult       []byte             `json:"last_result"`
+	AddressFrom      pgtype.Timestamptz `json:"address_from"`
 }
 
 type SiteWebV2Current struct {

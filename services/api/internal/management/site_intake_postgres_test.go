@@ -36,8 +36,10 @@ func TestSiteIntakePostgresHTTP(t *testing.T) {
 		t.Skip("pass -site-intake-config to check the Site contract in PostgreSQL temporary tables")
 	}
 	cfg, err := platform.LoadConfig(*siteIntakeConfig)
-	if err != nil || !filepath.IsAbs(*siteIntakeConfig) || cfg.Database == nil || cfg.Database.Name != "gofurry_cn_dev" || cfg.Management == nil {
-		t.Fatal("expected an explicit gofurry_cn_dev configuration")
+	siteMust(t, err)
+	if !filepath.IsAbs(*siteIntakeConfig) || cfg.Database == nil || cfg.Database.Host != "127.0.0.1" ||
+		!strings.HasSuffix(cfg.Database.Name, "_native_test") || cfg.Management == nil {
+		t.Fatal("expected an explicit loopback native fixture configuration")
 	}
 	opts, err := database.PoolConfig(*cfg.Database)
 	siteMust(t, err)
@@ -49,7 +51,7 @@ func TestSiteIntakePostgresHTTP(t *testing.T) {
 	collectionMigration, err := os.ReadFile("../../migrations/202611210003_collection_editorial_controls.sql")
 	siteMust(t, err)
 	opts.AfterConnect = func(ctx context.Context, conn *pgx.Conn) error {
-		return prepareSiteIntakeSchema(ctx, conn, string(migration), string(policyMigration), string(collectionMigration))
+		return prepareSiteIntakeSchema(ctx, conn, cfg.Database.Name, string(migration), string(policyMigration), string(collectionMigration))
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 40*time.Second)
 	defer cancel()
@@ -140,6 +142,34 @@ func TestSiteIntakePostgresHTTP(t *testing.T) {
 		t.Fatal("duplicate error did not identify the existing site")
 	}
 
+	// Two independent paths can share an Origin. Closing or archiving a Site
+	// releases its address claim without transferring its stable identity.
+	intake["addresses"] = []catalog.Address{{Kind: "primary", URL: "https://www.xn--fsqu00a.example:443/second?project=2"}}
+	var original, replacement catalog.ManagementResult
+	request("POST", adminURL, mgmt, "owner", intake, 200, &original)
+	request("POST", adminURL, mgmt+"/"+original.Target+"/archive", "owner", publication{Revision: original.Revision}, 200, &original)
+	request("POST", adminURL, mgmt, "owner", intake, 409, &duplicate)
+	if duplicate.Error.Message != "site address has history: "+original.Target {
+		t.Fatalf("expected a history prompt: %s", duplicate.Error.Message)
+	}
+	intake["create_with_address_history"] = true
+	request("POST", adminURL, mgmt, "owner", intake, 200, &replacement)
+	request("POST", adminURL, mgmt+"/"+original.Target+"/restore_draft", "owner", publication{Revision: original.Revision}, 200, &original)
+	request("POST", adminURL, mgmt+"/"+original.Target+"/publish", "owner", publication{Revision: original.Revision, ConfirmSFW: true}, 409, &duplicate)
+	if duplicate.Error.Message != "site address already exists: "+replacement.Target {
+		t.Fatalf("restored Draft bypassed the live claim: %s", duplicate.Error.Message)
+	}
+	request("GET", adminURL, mgmt+"/"+original.Target, "owner", nil, 200, &detail)
+	if detail.Status != catalog.Draft || detail.PreviouslyPublished || detail.Rating != "unreviewed" || detail.Revision != original.Revision {
+		t.Fatalf("unexpected restore Draft: %+v", detail)
+	}
+	archiveSources, err := dbgen.New(pool).HarvestFirstWebSources(ctx, original.Target)
+	siteMust(t, err)
+	if len(archiveSources) != 0 {
+		t.Fatalf("conflicted Draft was registered for collection: %v", archiveSources)
+	}
+	delete(intake, "create_with_address_history")
+
 	var changed catalog.ManagementResult
 	edit := catalog.SiteManagementEdit{Revision: created.Revision, Primary: "gallery", Secondary: []string{"resources"}, Tags: []string{"portfolio", "tutorial"},
 		Addresses: []catalog.Address{{Kind: "primary", URL: "https://another.example/path"}},
@@ -147,6 +177,17 @@ func TestSiteIntakePostgresHTTP(t *testing.T) {
 			{Localization: catalog.Localization{Locale: "zh", Name: "画册新名称", Summary: "中文简介"}},
 			{Localization: catalog.Localization{Locale: "en", Name: "Gallery", Summary: "English summary"}},
 		},
+	}
+	for _, addresses := range [][]catalog.Address{
+		{{Kind: "primary", URL: "http://www.xn--fsqu00a.example/second?project=2"}},
+		{{Kind: "primary", URL: "https://another.example/path"}, {Kind: "alternate", URL: "https://www.例子.example:443/second?project=2"}},
+	} {
+		attempt := edit
+		attempt.Addresses = addresses
+		request("PATCH", adminURL, mgmt+"/"+created.Target, "owner", attempt, 409, &duplicate)
+		if !strings.HasSuffix(duplicate.Error.Message, replacement.Target) {
+			t.Fatalf("edit did not use the same ownership check: %s", duplicate.Error.Message)
+		}
 	}
 	request("PATCH", adminURL, mgmt+"/"+created.Target, "owner", edit, 200, &changed)
 	request("GET", adminURL, mgmt+"/"+created.Target, "owner", nil, 200, &detail)
@@ -204,15 +245,29 @@ func TestSiteIntakePostgresHTTP(t *testing.T) {
 	if listings.Total != 1 {
 		t.Fatal("withdrawn site remained in navigation")
 	}
-	operation(created.Target, "restore", withdrawn.Revision, false, 200)
+	restored := operation(created.Target, "restore", withdrawn.Revision, false, 200)
 	request("GET", apiURL, "/api/v1/sites/directory?tags=portfolio", "", nil, 200, &listings)
 	if listings.Total != 2 {
 		t.Fatal("restored site did not return to navigation")
 	}
+	var firstPublished time.Time
+	siteMust(t, pool.QueryRow(ctx, "SELECT first_published_at FROM sites WHERE public_id=$1", created.Target).Scan(&firstPublished))
+	archived := operation(created.Target, "archive", restored.Revision, false, 200)
+	draft := operation(created.Target, "restore_draft", archived.Revision, false, 200)
+	request("GET", adminURL, mgmt+"/"+created.Target, "owner", nil, 200, &detail)
+	if detail.Status != catalog.Draft || !detail.PreviouslyPublished || detail.Rating != "sfw" {
+		t.Fatal("restore Draft lost the published site's review or history")
+	}
+	operation(created.Target, "restore", draft.Revision, false, 200)
+	var unchanged time.Time
+	siteMust(t, pool.QueryRow(ctx, "SELECT first_published_at FROM sites WHERE public_id=$1", created.Target).Scan(&unchanged))
+	if !firstPublished.Equal(unchanged) {
+		t.Fatal("restore published changed the first publication")
+	}
 	var decisions int
 	siteMust(t, pool.QueryRow(ctx, `SELECT count(*) FROM catalog_publication_decisions d JOIN management_operations m ON m.request_id=d.management_request_id
 WHERE d.reason LIKE 'System: Site%' AND m.target=$1 AND d.actor=m.actor_id::text AND d.revision=m.revision`, created.Target).Scan(&decisions))
-	if decisions != 3 {
+	if decisions != 6 {
 		t.Fatal("status transitions did not record a generated audit linked to the authenticated request")
 	}
 	// Check candidate limits and batch edits against data confined to the temporary schema.
@@ -351,13 +406,13 @@ func nilIfError(status int, output any) any {
 	return output
 }
 
-func prepareSiteIntakeSchema(ctx context.Context, conn *pgx.Conn, migration, policyMigration, collectionMigration string) error {
+func prepareSiteIntakeSchema(ctx context.Context, conn *pgx.Conn, databaseName, migration, policyMigration, collectionMigration string) error {
 	var name string
-	if err := conn.QueryRow(ctx, "SELECT current_database()").Scan(&name); err != nil || name != "gofurry_cn_dev" {
-		return fmt.Errorf("unexpected development database")
+	if err := conn.QueryRow(ctx, "SELECT current_database()").Scan(&name); err != nil || name != databaseName {
+		return fmt.Errorf("unexpected test database")
 	}
 	return pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error {
-		for _, table := range []string{"sites", "site_localizations", "site_addresses", "site_navigation_reviews", "site_navigation_editorial",
+		for _, table := range []string{"sites", "site_localizations", "site_addresses", "site_address_periods", "harvest_first_collection", "site_navigation_reviews", "site_navigation_editorial",
 			"catalog_publication_decisions", "management_operations", "site_yearbooks", "site_yearbook_revisions",
 			"site_navigation_heat", "site_navigation_heat_state", "collection_bindings", "site_monthly_coverage",
 			"games", "game_sources", "game_localizations", "game_collections", "game_collection_members", "game_channel_features",
@@ -438,8 +493,13 @@ CREATE OR REPLACE TEMP VIEW site_public_navigation AS
   (operating_status IN ('active','read_only') OR operating_status='suspended' AND suspended_visit_allowed) AS visit_allowed
  FROM pg_temp.sites WHERE status='published' AND content_rating='sfw';
 CREATE TEMP VIEW site_collection_members AS
- SELECT id,public_id,collection_resumed_at FROM pg_temp.sites
- WHERE status IN ('draft','published') AND operating_status<>'closed';`)
+ SELECT id,public_id FROM pg_temp.sites
+ WHERE status IN ('draft','published') AND operating_status<>'closed';
+CREATE TRIGGER site_address_periods AFTER INSERT OR UPDATE OF active,kind ON pg_temp.site_addresses
+ FOR EACH ROW EXECUTE FUNCTION public.track_site_address_period();
+CREATE TRIGGER site_address_claims AFTER UPDATE OF status,operating_status ON pg_temp.sites
+ FOR EACH ROW WHEN (OLD.status IS DISTINCT FROM NEW.status OR OLD.operating_status IS DISTINCT FROM NEW.operating_status)
+ EXECUTE FUNCTION public.retire_site_address_claims();`)
 		return err
 	})
 }

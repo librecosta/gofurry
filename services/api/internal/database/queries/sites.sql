@@ -5,13 +5,25 @@ ON CONFLICT (public_id) DO NOTHING RETURNING *;
 -- name: LockSite :one
 SELECT * FROM sites WHERE id=$1 FOR UPDATE;
 
--- name: LockSiteIntakeAddress :exec
+-- name: LockSiteAddress :exec
 SELECT pg_advisory_xact_lock(hashtextextended('gofurry/site-intake/' || sqlc.arg(address_key)::text,0));
 
--- name: FindSiteByActiveAddress :one
-SELECT s.public_id FROM site_addresses a JOIN sites s ON s.id=a.site_id
-WHERE a.active AND a.url=ANY(sqlc.arg(urls)::text[])
-ORDER BY (s.status='archived'),(a.kind<>'primary'),s.public_id LIMIT 1;
+-- name: SiteAddressOwners :many
+SELECT s.public_id,s.status,s.operating_status,
+ bool_or(a.active AND s.status<>'archived' AND s.operating_status<>'closed'
+  AND EXISTS (SELECT 1 FROM site_address_periods p WHERE p.address_id=a.id AND p.effective_until IS NULL))::boolean AS current
+FROM site_addresses a JOIN sites s ON s.id=a.site_id
+WHERE a.site_id<>sqlc.arg(site_id)::uuid AND a.url=ANY(sqlc.arg(urls)::text[])
+GROUP BY s.public_id,s.status,s.operating_status
+ORDER BY current DESC,s.public_id;
+
+-- name: OpenSiteAddressPeriods :execrows
+INSERT INTO site_address_periods (address_id,kind,effective_from)
+SELECT a.id,a.kind,transaction_timestamp()
+FROM site_addresses a JOIN sites s ON s.id=a.site_id
+WHERE a.site_id=$1 AND a.active AND s.status<>'archived' AND s.operating_status<>'closed'
+ AND NOT EXISTS (SELECT 1 FROM site_address_periods p WHERE p.address_id=a.id AND p.effective_until IS NULL)
+ON CONFLICT (address_id,effective_from) DO UPDATE SET kind=excluded.kind,effective_until=NULL;
 
 -- name: UpdateSite :one
 UPDATE sites SET slug=$2,revision=revision+1,updated_at=transaction_timestamp()
@@ -21,8 +33,7 @@ WHERE id=$1 RETURNING *;
 UPDATE sites SET operating_status=sqlc.arg(operating_status),operating_effective_on=sqlc.narg(operating_effective_on)::date,
  suspended_visit_allowed=sqlc.arg(suspended_visit_allowed),
  operating_status_changed_at=CASE WHEN operating_status<>sqlc.arg(operating_status) THEN transaction_timestamp() ELSE operating_status_changed_at END,
- operating_status_changed_by=CASE WHEN operating_status<>sqlc.arg(operating_status) THEN sqlc.arg(actor)::text ELSE operating_status_changed_by END,
- collection_resumed_at=CASE WHEN operating_status='closed' AND sqlc.arg(operating_status)<>'closed' THEN transaction_timestamp() ELSE collection_resumed_at END
+ operating_status_changed_by=CASE WHEN operating_status<>sqlc.arg(operating_status) THEN sqlc.arg(actor)::text ELSE operating_status_changed_by END
 WHERE id=sqlc.arg(id);
 
 -- name: SetSiteOperatingNote :exec

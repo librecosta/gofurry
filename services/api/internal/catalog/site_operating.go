@@ -49,8 +49,9 @@ func saveSiteOperating(ctx context.Context, q *dbgen.Queries, site dbgen.Site, i
 		OperatingEffectiveOn: date, SuspendedVisitAllowed: in.SuspendedVisitAllowed, Actor: actor}); err != nil {
 		return err
 	}
-	if in.OperatingStatus == SiteOperatingClosed {
-		return q.CancelSiteFirstCollection(ctx, site.PublicID)
+	if site.OperatingStatus == SiteOperatingClosed && in.OperatingStatus != SiteOperatingClosed {
+		_, err := q.OpenSiteAddressPeriods(ctx, site.ID)
+		return err
 	}
 	return nil
 }

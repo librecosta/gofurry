@@ -75,7 +75,7 @@ func projectV2Result(ctx context.Context, q *dbgen.Queries, provider string, id 
 		return nil
 	}
 	if provider == "web" {
-		return projectV2Web(ctx, q, id, e, current)
+		return projectV2Web(ctx, q, id, e)
 	}
 	switch e.Section {
 	case "details", "media", "assets", "news", "event_article", "event_interactions":

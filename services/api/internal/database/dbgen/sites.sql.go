@@ -40,7 +40,7 @@ UPDATE sites SET status=$1,revision=revision+1,updated_at=transaction_timestamp(
  first_published_at=CASE WHEN $1::text='published' AND published_at IS NULL
   THEN coalesce(first_published_at,transaction_timestamp()) ELSE first_published_at END,
  archived_at=CASE WHEN $1::text='archived' THEN transaction_timestamp() ELSE NULL END
-WHERE id=$2 RETURNING id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, first_published_at, content_rating, legacy_detail, primary_category, secondary_categories, navigation_tags, logo_asset_key, featured_cover_asset_key, operating_status, operating_effective_on, suspended_visit_allowed, operating_status_changed_at, operating_status_changed_by, collection_resumed_at
+WHERE id=$2 RETURNING id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, first_published_at, content_rating, legacy_detail, primary_category, secondary_categories, navigation_tags, logo_asset_key, featured_cover_asset_key, operating_status, operating_effective_on, suspended_visit_allowed, operating_status_changed_at, operating_status_changed_by
 `
 
 type ChangeSiteStatusParams struct {
@@ -74,14 +74,13 @@ func (q *Queries) ChangeSiteStatus(ctx context.Context, arg ChangeSiteStatusPara
 		&i.SuspendedVisitAllowed,
 		&i.OperatingStatusChangedAt,
 		&i.OperatingStatusChangedBy,
-		&i.CollectionResumedAt,
 	)
 	return i, err
 }
 
 const createSite = `-- name: CreateSite :one
 INSERT INTO sites (id,public_id,slug) VALUES ($1,$2,$3)
-ON CONFLICT (public_id) DO NOTHING RETURNING id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, first_published_at, content_rating, legacy_detail, primary_category, secondary_categories, navigation_tags, logo_asset_key, featured_cover_asset_key, operating_status, operating_effective_on, suspended_visit_allowed, operating_status_changed_at, operating_status_changed_by, collection_resumed_at
+ON CONFLICT (public_id) DO NOTHING RETURNING id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, first_published_at, content_rating, legacy_detail, primary_category, secondary_categories, navigation_tags, logo_asset_key, featured_cover_asset_key, operating_status, operating_effective_on, suspended_visit_allowed, operating_status_changed_at, operating_status_changed_by
 `
 
 type CreateSiteParams struct {
@@ -116,7 +115,6 @@ func (q *Queries) CreateSite(ctx context.Context, arg CreateSiteParams) (Site, e
 		&i.SuspendedVisitAllowed,
 		&i.OperatingStatusChangedAt,
 		&i.OperatingStatusChangedBy,
-		&i.CollectionResumedAt,
 	)
 	return i, err
 }
@@ -137,21 +135,8 @@ func (q *Queries) DisableSiteAddresses(ctx context.Context, arg DisableSiteAddre
 	return err
 }
 
-const findSiteByActiveAddress = `-- name: FindSiteByActiveAddress :one
-SELECT s.public_id FROM site_addresses a JOIN sites s ON s.id=a.site_id
-WHERE a.active AND a.url=ANY($1::text[])
-ORDER BY (s.status='archived'),(a.kind<>'primary'),s.public_id LIMIT 1
-`
-
-func (q *Queries) FindSiteByActiveAddress(ctx context.Context, urls []string) (string, error) {
-	row := q.db.QueryRow(ctx, findSiteByActiveAddress, urls)
-	var public_id string
-	err := row.Scan(&public_id)
-	return public_id, err
-}
-
 const lockSite = `-- name: LockSite :one
-SELECT id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, first_published_at, content_rating, legacy_detail, primary_category, secondary_categories, navigation_tags, logo_asset_key, featured_cover_asset_key, operating_status, operating_effective_on, suspended_visit_allowed, operating_status_changed_at, operating_status_changed_by, collection_resumed_at FROM sites WHERE id=$1 FOR UPDATE
+SELECT id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, first_published_at, content_rating, legacy_detail, primary_category, secondary_categories, navigation_tags, logo_asset_key, featured_cover_asset_key, operating_status, operating_effective_on, suspended_visit_allowed, operating_status_changed_at, operating_status_changed_by FROM sites WHERE id=$1 FOR UPDATE
 `
 
 func (q *Queries) LockSite(ctx context.Context, id uuid.UUID) (Site, error) {
@@ -180,18 +165,34 @@ func (q *Queries) LockSite(ctx context.Context, id uuid.UUID) (Site, error) {
 		&i.SuspendedVisitAllowed,
 		&i.OperatingStatusChangedAt,
 		&i.OperatingStatusChangedBy,
-		&i.CollectionResumedAt,
 	)
 	return i, err
 }
 
-const lockSiteIntakeAddress = `-- name: LockSiteIntakeAddress :exec
+const lockSiteAddress = `-- name: LockSiteAddress :exec
 SELECT pg_advisory_xact_lock(hashtextextended('gofurry/site-intake/' || $1::text,0))
 `
 
-func (q *Queries) LockSiteIntakeAddress(ctx context.Context, addressKey string) error {
-	_, err := q.db.Exec(ctx, lockSiteIntakeAddress, addressKey)
+func (q *Queries) LockSiteAddress(ctx context.Context, addressKey string) error {
+	_, err := q.db.Exec(ctx, lockSiteAddress, addressKey)
 	return err
+}
+
+const openSiteAddressPeriods = `-- name: OpenSiteAddressPeriods :execrows
+INSERT INTO site_address_periods (address_id,kind,effective_from)
+SELECT a.id,a.kind,transaction_timestamp()
+FROM site_addresses a JOIN sites s ON s.id=a.site_id
+WHERE a.site_id=$1 AND a.active AND s.status<>'archived' AND s.operating_status<>'closed'
+ AND NOT EXISTS (SELECT 1 FROM site_address_periods p WHERE p.address_id=a.id AND p.effective_until IS NULL)
+ON CONFLICT (address_id,effective_from) DO UPDATE SET kind=excluded.kind,effective_until=NULL
+`
+
+func (q *Queries) OpenSiteAddressPeriods(ctx context.Context, siteID uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, openSiteAddressPeriods, siteID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const publishedSite = `-- name: PublishedSite :one
@@ -338,6 +339,53 @@ func (q *Queries) SetSiteOperatingNote(ctx context.Context, arg SetSiteOperating
 	return err
 }
 
+const siteAddressOwners = `-- name: SiteAddressOwners :many
+SELECT s.public_id,s.status,s.operating_status,
+ bool_or(a.active AND s.status<>'archived' AND s.operating_status<>'closed'
+  AND EXISTS (SELECT 1 FROM site_address_periods p WHERE p.address_id=a.id AND p.effective_until IS NULL))::boolean AS current
+FROM site_addresses a JOIN sites s ON s.id=a.site_id
+WHERE a.site_id<>$1::uuid AND a.url=ANY($2::text[])
+GROUP BY s.public_id,s.status,s.operating_status
+ORDER BY current DESC,s.public_id
+`
+
+type SiteAddressOwnersParams struct {
+	SiteID uuid.UUID `json:"site_id"`
+	Urls   []string  `json:"urls"`
+}
+
+type SiteAddressOwnersRow struct {
+	PublicID        string `json:"public_id"`
+	Status          string `json:"status"`
+	OperatingStatus string `json:"operating_status"`
+	Current         bool   `json:"current"`
+}
+
+func (q *Queries) SiteAddressOwners(ctx context.Context, arg SiteAddressOwnersParams) ([]SiteAddressOwnersRow, error) {
+	rows, err := q.db.Query(ctx, siteAddressOwners, arg.SiteID, arg.Urls)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SiteAddressOwnersRow{}
+	for rows.Next() {
+		var i SiteAddressOwnersRow
+		if err := rows.Scan(
+			&i.PublicID,
+			&i.Status,
+			&i.OperatingStatus,
+			&i.Current,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const sitePublicationFields = `-- name: SitePublicationFields :one
 SELECT EXISTS(SELECT 1 FROM site_localizations l WHERE l.site_id=$1::uuid AND btrim(l.name)<>'') AS has_name,
  EXISTS(SELECT 1 FROM site_addresses a WHERE a.site_id=$1::uuid AND active AND kind='primary') AS has_address
@@ -357,7 +405,7 @@ func (q *Queries) SitePublicationFields(ctx context.Context, id uuid.UUID) (Site
 
 const updateSite = `-- name: UpdateSite :one
 UPDATE sites SET slug=$2,revision=revision+1,updated_at=transaction_timestamp()
-WHERE id=$1 RETURNING id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, first_published_at, content_rating, legacy_detail, primary_category, secondary_categories, navigation_tags, logo_asset_key, featured_cover_asset_key, operating_status, operating_effective_on, suspended_visit_allowed, operating_status_changed_at, operating_status_changed_by, collection_resumed_at
+WHERE id=$1 RETURNING id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, first_published_at, content_rating, legacy_detail, primary_category, secondary_categories, navigation_tags, logo_asset_key, featured_cover_asset_key, operating_status, operating_effective_on, suspended_visit_allowed, operating_status_changed_at, operating_status_changed_by
 `
 
 type UpdateSiteParams struct {
@@ -391,7 +439,6 @@ func (q *Queries) UpdateSite(ctx context.Context, arg UpdateSiteParams) (Site, e
 		&i.SuspendedVisitAllowed,
 		&i.OperatingStatusChangedAt,
 		&i.OperatingStatusChangedBy,
-		&i.CollectionResumedAt,
 	)
 	return i, err
 }
@@ -400,8 +447,7 @@ const updateSiteOperating = `-- name: UpdateSiteOperating :exec
 UPDATE sites SET operating_status=$1,operating_effective_on=$2::date,
  suspended_visit_allowed=$3,
  operating_status_changed_at=CASE WHEN operating_status<>$1 THEN transaction_timestamp() ELSE operating_status_changed_at END,
- operating_status_changed_by=CASE WHEN operating_status<>$1 THEN $4::text ELSE operating_status_changed_by END,
- collection_resumed_at=CASE WHEN operating_status='closed' AND $1<>'closed' THEN transaction_timestamp() ELSE collection_resumed_at END
+ operating_status_changed_by=CASE WHEN operating_status<>$1 THEN $4::text ELSE operating_status_changed_by END
 WHERE id=$5
 `
 

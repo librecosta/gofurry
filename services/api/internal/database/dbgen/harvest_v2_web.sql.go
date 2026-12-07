@@ -12,7 +12,7 @@ import (
 	"uuid"
 )
 
-const addSiteWebV2Change = `-- name: AddSiteWebV2Change :exec
+const addSiteWebV2Change = `-- name: AddSiteWebV2Change :execrows
 INSERT INTO site_web_v2_changes
 (id,site_id,address_id,address_from,purpose,source_key,capability,scope_key,scope,fact_key,event_kind,
  prior_value,value,ruleset,prior_ruleset,observation_id,position,content_hash,observed_at,received_at)
@@ -43,8 +43,8 @@ type AddSiteWebV2ChangeParams struct {
 	ReceivedAt    pgtype.Timestamptz `json:"received_at"`
 }
 
-func (q *Queries) AddSiteWebV2Change(ctx context.Context, arg AddSiteWebV2ChangeParams) error {
-	_, err := q.db.Exec(ctx, addSiteWebV2Change,
+func (q *Queries) AddSiteWebV2Change(ctx context.Context, arg AddSiteWebV2ChangeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, addSiteWebV2Change,
 		arg.ID,
 		arg.SiteID,
 		arg.AddressID,
@@ -66,52 +66,19 @@ func (q *Queries) AddSiteWebV2Change(ctx context.Context, arg AddSiteWebV2Change
 		arg.ObservedAt,
 		arg.ReceivedAt,
 	)
-	return err
-}
-
-const getSiteWebV2Current = `-- name: GetSiteWebV2Current :one
-SELECT observed_at,position,ruleset,facts FROM site_web_v2_current
-WHERE address_id=$1 AND source_key=$2 AND section=$3 AND condition_key=$4
-`
-
-type GetSiteWebV2CurrentParams struct {
-	AddressID    uuid.UUID `json:"address_id"`
-	SourceKey    string    `json:"source_key"`
-	Section      string    `json:"section"`
-	ConditionKey string    `json:"condition_key"`
-}
-
-type GetSiteWebV2CurrentRow struct {
-	ObservedAt pgtype.Timestamptz `json:"observed_at"`
-	Position   int64              `json:"position"`
-	Ruleset    string             `json:"ruleset"`
-	Facts      []byte             `json:"facts"`
-}
-
-func (q *Queries) GetSiteWebV2Current(ctx context.Context, arg GetSiteWebV2CurrentParams) (GetSiteWebV2CurrentRow, error) {
-	row := q.db.QueryRow(ctx, getSiteWebV2Current,
-		arg.AddressID,
-		arg.SourceKey,
-		arg.Section,
-		arg.ConditionKey,
-	)
-	var i GetSiteWebV2CurrentRow
-	err := row.Scan(
-		&i.ObservedAt,
-		&i.Position,
-		&i.Ruleset,
-		&i.Facts,
-	)
-	return i, err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const putSiteWebV2Coverage = `-- name: PutSiteWebV2Coverage :exec
 INSERT INTO site_web_v2_coverage
-(site_id,address_id,source_key,capability,scope_key,month,day_mask,first_confirmed_at,last_confirmed_at,last_result)
+(site_id,address_id,source_key,capability,scope_key,month,day_mask,first_confirmed_at,last_confirmed_at,last_result,address_from)
 VALUES ($1,$2,$3,$4,$5,date_trunc('month',$6::timestamptz AT TIME ZONE 'UTC')::date,
  1::bigint<<(extract(day FROM $6::timestamptz AT TIME ZONE 'UTC')::integer-1),
- $6,$6,$7::jsonb)
-ON CONFLICT (site_id,address_id,source_key,capability,scope_key,month) DO UPDATE SET
+ $6,$6,$7::jsonb,$8)
+ON CONFLICT (site_id,address_id,source_key,capability,scope_key,month,address_from) DO UPDATE SET
  day_mask=site_web_v2_coverage.day_mask|excluded.day_mask,
  first_confirmed_at=least(site_web_v2_coverage.first_confirmed_at,excluded.first_confirmed_at),
  last_confirmed_at=greatest(site_web_v2_coverage.last_confirmed_at,excluded.last_confirmed_at),
@@ -122,13 +89,14 @@ ON CONFLICT (site_id,address_id,source_key,capability,scope_key,month) DO UPDATE
 `
 
 type PutSiteWebV2CoverageParams struct {
-	SiteID     uuid.UUID          `json:"site_id"`
-	AddressID  uuid.UUID          `json:"address_id"`
-	SourceKey  string             `json:"source_key"`
-	Capability string             `json:"capability"`
-	ScopeKey   string             `json:"scope_key"`
-	ObservedAt pgtype.Timestamptz `json:"observed_at"`
-	LastResult []byte             `json:"last_result"`
+	SiteID      uuid.UUID          `json:"site_id"`
+	AddressID   uuid.UUID          `json:"address_id"`
+	SourceKey   string             `json:"source_key"`
+	Capability  string             `json:"capability"`
+	ScopeKey    string             `json:"scope_key"`
+	ObservedAt  pgtype.Timestamptz `json:"observed_at"`
+	LastResult  []byte             `json:"last_result"`
+	AddressFrom pgtype.Timestamptz `json:"address_from"`
 }
 
 func (q *Queries) PutSiteWebV2Coverage(ctx context.Context, arg PutSiteWebV2CoverageParams) error {
@@ -140,6 +108,7 @@ func (q *Queries) PutSiteWebV2Coverage(ctx context.Context, arg PutSiteWebV2Cove
 		arg.ScopeKey,
 		arg.ObservedAt,
 		arg.LastResult,
+		arg.AddressFrom,
 	)
 	return err
 }
@@ -183,20 +152,44 @@ func (q *Queries) PutSiteWebV2Current(ctx context.Context, arg PutSiteWebV2Curre
 	return err
 }
 
+const relateSiteWebV2Change = `-- name: RelateSiteWebV2Change :exec
+UPDATE site_web_v2_changes SET prior_value=$2,prior_ruleset=$3,event_kind=$4 WHERE id=$1
+`
+
+type RelateSiteWebV2ChangeParams struct {
+	ID           uuid.UUID `json:"id"`
+	PriorValue   []byte    `json:"prior_value"`
+	PriorRuleset string    `json:"prior_ruleset"`
+	EventKind    string    `json:"event_kind"`
+}
+
+func (q *Queries) RelateSiteWebV2Change(ctx context.Context, arg RelateSiteWebV2ChangeParams) error {
+	_, err := q.db.Exec(ctx, relateSiteWebV2Change,
+		arg.ID,
+		arg.PriorValue,
+		arg.PriorRuleset,
+		arg.EventKind,
+	)
+	return err
+}
+
+const removeRedundantSiteWebV2Change = `-- name: RemoveRedundantSiteWebV2Change :exec
+DELETE FROM site_web_v2_changes WHERE id=$1
+`
+
+func (q *Queries) RemoveRedundantSiteWebV2Change(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, removeRedundantSiteWebV2Change, id)
+	return err
+}
+
 const siteWebV2Addresses = `-- name: SiteWebV2Addresses :many
-SELECT a.id,a.site_id,a.url,p.kind,p.effective_from AS created_at
-FROM site_addresses a JOIN site_collection_members s ON s.id=a.site_id
-JOIN LATERAL (
- SELECT p.kind,p.effective_from FROM site_address_periods p WHERE p.address_id=a.id
- AND ((p.effective_from<=$1::timestamptz
-    AND (p.effective_until IS NULL OR $1::timestamptz<p.effective_until))
-   OR (a.active AND p.effective_until IS NULL))
- ORDER BY (p.effective_from<=$1::timestamptz) DESC,p.effective_from DESC LIMIT 1
-) p ON true
-WHERE (s.collection_resumed_at IS NULL OR $1::timestamptz>=s.collection_resumed_at)
+SELECT a.id FROM sites s JOIN site_addresses a ON a.site_id=s.id
+WHERE EXISTS (SELECT 1 FROM site_address_periods p WHERE p.address_id=a.id
+ AND p.effective_from<=$1::timestamptz
+ AND (p.effective_until IS NULL OR $1::timestamptz<p.effective_until))
  AND ((substring(a.url from '^[^:]+://([^/?#]+)') = $2::text
       OR ($3::boolean AND split_part(substring(a.url from '^[^:]+://([^/?#]+)'),':',1) = $2::text)))
-ORDER BY a.id FOR SHARE OF s
+ORDER BY s.id,a.id FOR SHARE OF s
 `
 
 type SiteWebV2AddressesParams struct {
@@ -205,30 +198,180 @@ type SiteWebV2AddressesParams struct {
 	IsDomain   bool               `json:"is_domain"`
 }
 
-type SiteWebV2AddressesRow struct {
-	ID        uuid.UUID          `json:"id"`
-	SiteID    uuid.UUID          `json:"site_id"`
-	Url       string             `json:"url"`
-	Kind      string             `json:"kind"`
-	CreatedAt pgtype.Timestamptz `json:"created_at"`
-}
-
-func (q *Queries) SiteWebV2Addresses(ctx context.Context, arg SiteWebV2AddressesParams) ([]SiteWebV2AddressesRow, error) {
+func (q *Queries) SiteWebV2Addresses(ctx context.Context, arg SiteWebV2AddressesParams) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, siteWebV2Addresses, arg.ObservedAt, arg.Authority, arg.IsDomain)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []SiteWebV2AddressesRow{}
+	items := []uuid.UUID{}
 	for rows.Next() {
-		var i SiteWebV2AddressesRow
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const siteWebV2NextFacts = `-- name: SiteWebV2NextFacts :many
+SELECT DISTINCT ON (fact_key) id,fact_key,value,ruleset FROM site_web_v2_changes
+WHERE address_id=$1 AND source_key=$2 AND capability=$3 AND scope_key=$4
+ AND observed_at>=$5::timestamptz
+ AND ($6::timestamptz IS NULL OR observed_at<$6)
+ AND (observed_at,position)>($7::timestamptz,$8::bigint)
+ORDER BY fact_key,observed_at,position
+`
+
+type SiteWebV2NextFactsParams struct {
+	AddressID    uuid.UUID          `json:"address_id"`
+	SourceKey    string             `json:"source_key"`
+	Capability   string             `json:"capability"`
+	ScopeKey     string             `json:"scope_key"`
+	AddressFrom  pgtype.Timestamptz `json:"address_from"`
+	AddressUntil pgtype.Timestamptz `json:"address_until"`
+	ObservedAt   pgtype.Timestamptz `json:"observed_at"`
+	Position     int64              `json:"position"`
+}
+
+type SiteWebV2NextFactsRow struct {
+	ID      uuid.UUID `json:"id"`
+	FactKey string    `json:"fact_key"`
+	Value   []byte    `json:"value"`
+	Ruleset string    `json:"ruleset"`
+}
+
+func (q *Queries) SiteWebV2NextFacts(ctx context.Context, arg SiteWebV2NextFactsParams) ([]SiteWebV2NextFactsRow, error) {
+	rows, err := q.db.Query(ctx, siteWebV2NextFacts,
+		arg.AddressID,
+		arg.SourceKey,
+		arg.Capability,
+		arg.ScopeKey,
+		arg.AddressFrom,
+		arg.AddressUntil,
+		arg.ObservedAt,
+		arg.Position,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SiteWebV2NextFactsRow{}
+	for rows.Next() {
+		var i SiteWebV2NextFactsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.FactKey,
+			&i.Value,
+			&i.Ruleset,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const siteWebV2Periods = `-- name: SiteWebV2Periods :many
+SELECT a.id,a.site_id,a.url,p.kind,p.effective_from,p.effective_until,(p.effective_until IS NULL)::boolean AS current
+FROM site_addresses a JOIN site_address_periods p ON p.address_id=a.id
+WHERE a.id=ANY($1::uuid[]) AND p.effective_from<=$2::timestamptz
+ AND (p.effective_until IS NULL OR $2::timestamptz<p.effective_until)
+ORDER BY a.id
+`
+
+type SiteWebV2PeriodsParams struct {
+	AddressIds []uuid.UUID        `json:"address_ids"`
+	ObservedAt pgtype.Timestamptz `json:"observed_at"`
+}
+
+type SiteWebV2PeriodsRow struct {
+	ID             uuid.UUID          `json:"id"`
+	SiteID         uuid.UUID          `json:"site_id"`
+	Url            string             `json:"url"`
+	Kind           string             `json:"kind"`
+	EffectiveFrom  pgtype.Timestamptz `json:"effective_from"`
+	EffectiveUntil pgtype.Timestamptz `json:"effective_until"`
+	Current        bool               `json:"current"`
+}
+
+func (q *Queries) SiteWebV2Periods(ctx context.Context, arg SiteWebV2PeriodsParams) ([]SiteWebV2PeriodsRow, error) {
+	rows, err := q.db.Query(ctx, siteWebV2Periods, arg.AddressIds, arg.ObservedAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SiteWebV2PeriodsRow{}
+	for rows.Next() {
+		var i SiteWebV2PeriodsRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.SiteID,
 			&i.Url,
 			&i.Kind,
-			&i.CreatedAt,
+			&i.EffectiveFrom,
+			&i.EffectiveUntil,
+			&i.Current,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const siteWebV2PreviousFacts = `-- name: SiteWebV2PreviousFacts :many
+SELECT DISTINCT ON (fact_key) fact_key,value,ruleset FROM site_web_v2_changes
+WHERE address_id=$1 AND source_key=$2 AND capability=$3 AND scope_key=$4
+ AND observed_at>=$5::timestamptz
+ AND (observed_at,position)<($6::timestamptz,$7::bigint)
+ORDER BY fact_key,observed_at DESC,position DESC
+`
+
+type SiteWebV2PreviousFactsParams struct {
+	AddressID   uuid.UUID          `json:"address_id"`
+	SourceKey   string             `json:"source_key"`
+	Capability  string             `json:"capability"`
+	ScopeKey    string             `json:"scope_key"`
+	AddressFrom pgtype.Timestamptz `json:"address_from"`
+	ObservedAt  pgtype.Timestamptz `json:"observed_at"`
+	Position    int64              `json:"position"`
+}
+
+type SiteWebV2PreviousFactsRow struct {
+	FactKey string `json:"fact_key"`
+	Value   []byte `json:"value"`
+	Ruleset string `json:"ruleset"`
+}
+
+func (q *Queries) SiteWebV2PreviousFacts(ctx context.Context, arg SiteWebV2PreviousFactsParams) ([]SiteWebV2PreviousFactsRow, error) {
+	rows, err := q.db.Query(ctx, siteWebV2PreviousFacts,
+		arg.AddressID,
+		arg.SourceKey,
+		arg.Capability,
+		arg.ScopeKey,
+		arg.AddressFrom,
+		arg.ObservedAt,
+		arg.Position,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SiteWebV2PreviousFactsRow{}
+	for rows.Next() {
+		var i SiteWebV2PreviousFactsRow
+		if err := rows.Scan(&i.FactKey, &i.Value, &i.Ruleset); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

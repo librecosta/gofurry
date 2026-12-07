@@ -6,7 +6,9 @@ import (
 	"encoding/hex"
 	"encoding/json/jsontext"
 	json "encoding/json/v2"
+	"errors"
 	"flag"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -362,13 +364,14 @@ func TestNativeV2Results(t *testing.T) {
 	q = dbgen.New(pool)
 	const first = "0000000000000041"
 	const second = "0000000000000042"
-	const origin = "https://operating.example"
+	const origin = "https://operating.example.org"
 	var siteID uuid.UUID
 	require(pool.QueryRow(ctx, `INSERT INTO sites(id,public_id,slug,status,content_rating,published_at,first_published_at)
 	 VALUES (uuidv7(),$1,'operating-fixture','published','sfw',now(),now()) RETURNING id`, first).Scan(&siteID))
 	_, err = pool.Exec(ctx, `INSERT INTO sites(id,public_id,slug) VALUES (uuidv7(),$1,'shared-fixture')`, second)
 	require(err)
-	_, err = pool.Exec(ctx, `INSERT INTO site_addresses(id,site_id,kind,url) SELECT uuidv7(),id,'primary',$1
+	_, err = pool.Exec(ctx, `INSERT INTO site_addresses(id,site_id,kind,url) SELECT uuidv7(),id,'primary',
+	 CASE WHEN public_id=$2 THEN $1 ELSE $1||'/independent' END
 	 FROM sites WHERE public_id IN ($2,$3)`, origin, first, second)
 	require(err)
 	setStatus := func(status string, allowVisit bool) {
@@ -379,9 +382,11 @@ func TestNativeV2Results(t *testing.T) {
 	}
 	addresses := func(at time.Time, want int, includeFirst bool) {
 		t.Helper()
-		rows, err := q.SiteWebV2Addresses(ctx, dbgen.SiteWebV2AddressesParams{Authority: "operating.example", ObservedAt: timestamp(at)})
+		ids, err := q.SiteWebV2Addresses(ctx, dbgen.SiteWebV2AddressesParams{Authority: "operating.example.org", ObservedAt: timestamp(at)})
 		require(err)
-		if len(rows) != want || slices.ContainsFunc(rows, func(row dbgen.SiteWebV2AddressesRow) bool { return row.SiteID == siteID }) != includeFirst {
+		rows, err := q.SiteWebV2Periods(ctx, dbgen.SiteWebV2PeriodsParams{AddressIds: ids, ObservedAt: timestamp(at)})
+		require(err)
+		if len(rows) != want || slices.ContainsFunc(rows, func(row dbgen.SiteWebV2PeriodsRow) bool { return row.SiteID == siteID }) != includeFirst {
 			t.Fatalf("unexpected V2 attribution at %s: %+v", at, rows)
 		}
 	}
@@ -408,7 +413,7 @@ func TestNativeV2Results(t *testing.T) {
 	require(err)
 	inventory, err := q.HarvestWebInventory(ctx)
 	require(err)
-	if len(firstSources) != 0 || !slices.Contains(inventory, origin) {
+	if len(firstSources) != 0 || !slices.Contains(inventory, origin+"/independent") {
 		t.Fatalf("closed Site took ownership of a shared collection origin: %v / %v", firstSources, inventory)
 	}
 	click(0)
@@ -420,8 +425,82 @@ func TestNativeV2Results(t *testing.T) {
 		t.Fatal("closed public Site did not record an eligible profile view")
 	}
 	setStatus("read_only", false)
+	_, err = q.OpenSiteAddressPeriods(ctx, siteID)
+	require(err)
 	addresses(closedAt, 1, false)
 	addresses(time.Now().Add(time.Second), 2, true)
 	click(1)
 	count(1, "SELECT count(*) FROM site_interaction_days WHERE site_id=$1 AND detail_views=1 AND outbound_clicks=2", siteID)
+
+	// Recreate two closed intervals, then apply observations in arrival order.
+	// Both Sites share the origin, while their independently owned paths and
+	// attribution periods remain distinct.
+	var addressID, otherID uuid.UUID
+	require(pool.QueryRow(ctx, "SELECT id FROM site_addresses WHERE site_id=$1", siteID).Scan(&addressID))
+	require(pool.QueryRow(ctx, "SELECT id FROM sites WHERE public_id=$1", second).Scan(&otherID))
+	_, err = pool.Exec(ctx, "DELETE FROM site_address_periods WHERE address_id=$1", addressID)
+	require(err)
+	_, err = pool.Exec(ctx, `INSERT INTO site_address_periods(address_id,kind,effective_from,effective_until)
+	 VALUES ($1,'primary','2025-06-01 UTC','2025-06-03 UTC'),
+	 ($1,'alternate','2025-06-05 UTC','2025-06-07 UTC'),($1,'primary','2025-06-09 UTC',NULL)`, addressID)
+	require(err)
+	_, err = pool.Exec(ctx, `UPDATE site_address_periods p SET effective_from='2025-06-04 UTC'
+	 FROM site_addresses a WHERE p.address_id=a.id AND a.site_id=$1`, otherID)
+	require(err)
+	web := func(position int64, day, hour, response int, current bool) {
+		t.Helper()
+		at := time.Date(2025, time.June, day, hour, 0, 0, 0, time.UTC)
+		item := entry(position, "http", "{}", "f", "current",
+			fmt.Sprintf(`{"origin":%q,"final_url":%q,"status":%d,"ruleset_version":"web-passive-1"}`, origin, origin, response), at)
+		item.SourceKey = origin
+		tx, err := pool.Begin(ctx)
+		require(err)
+		defer tx.Rollback(ctx)
+		require(projectV2Result(ctx, dbgen.New(tx), "web", uuid.NewV7(), item, current))
+		require(tx.Commit(ctx))
+	}
+	web(50, 0, 12, 200, true) // provider cache predates both claims
+	count(0, "SELECT count(*) FROM site_web_v2_current WHERE site_id IN ($1,$2)", siteID, otherID)
+	web(51, 9, 12, 200, true) // snapshot's current result
+	web(52, 2, 12, 200, false)
+	web(53, 1, 12, 302, false) // late predecessor to the first period's known event
+	web(54, 3, 12, 503, false) // first closure
+	web(55, 6, 12, 200, false) // late result from an alternate period
+	web(56, 8, 12, 503, false) // second closure, other Site still eligible
+	web(57, 9, 9, 301, false)  // higher received position, older observation
+	web(52, 2, 12, 200, true)  // replays must preserve scoped history
+	web(58, 5, 13, 200, false) // same-value late observation becomes earliest confirmation
+	web(59, 1, 0, 201, false)  // exactly the inclusive start
+	count(1, "SELECT count(*) FROM site_web_v2_current WHERE site_id=$1 AND position=51", siteID)
+	web(60, 10, 12, 200, true)
+	count(1, "SELECT count(*) FROM site_web_v2_current WHERE site_id=$1 AND position=60", siteID)
+	count(1, "SELECT count(*) FROM site_web_v2_current WHERE site_id=$1 AND position=60", otherID)
+	count(0, "SELECT count(*) FROM site_web_v2_changes WHERE site_id=$1 AND position IN (54,56)", siteID)
+	count(1, "SELECT count(*) FROM site_web_v2_changes WHERE site_id=$1 AND position=52 AND prior_value->>'status'='302'", siteID)
+	count(1, "SELECT count(*) FROM site_web_v2_changes WHERE site_id=$1 AND position=51 AND prior_value->>'status'='301'", siteID)
+	count(1, "SELECT count(*) FROM site_web_v2_changes WHERE site_id=$1 AND position=58 AND purpose='alternate' AND event_kind='baseline'", siteID)
+	count(0, "SELECT count(*) FROM site_web_v2_changes WHERE site_id=$1 AND position=55", siteID)
+	count(1, "SELECT count(*) FROM site_web_v2_changes WHERE site_id=$1 AND position=56", otherID)
+	count(3, "SELECT count(*) FROM site_web_v2_coverage WHERE site_id=$1", siteID)
+	count(1, "SELECT count(*) FROM site_web_v2_coverage WHERE site_id=$1 AND last_result->>'position'='60'", siteID)
+
+	service := catalog.New(pool)
+	start := make(chan struct{})
+	outcomes := make(chan error, 2)
+	for _, address := range []string{"http://CONCURRENT.example.org:80/", "https://concurrent.example.org:443"} {
+		go func() {
+			<-start
+			_, err := service.CreateSite(ctx, catalog.SiteInput{
+				Editorial: catalog.Editorial{Slug: "concurrent-claim", Localizations: []catalog.Localization{{Locale: "en", Name: "Concurrent claim"}}},
+				Addresses: []catalog.Address{{URL: address, Kind: "primary"}},
+			})
+			outcomes <- err
+		}()
+	}
+	close(start)
+	one, two := <-outcomes, <-outcomes
+	var ownership catalog.SiteAddressConflict
+	if !(one == nil && errors.As(two, &ownership) || two == nil && errors.As(one, &ownership)) {
+		t.Fatalf("parallel writers must establish exactly one claim: %v / %v", one, two)
+	}
 }

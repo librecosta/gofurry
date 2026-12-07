@@ -110,7 +110,7 @@ func (q *Queries) AuditYearbookReferences(ctx context.Context) ([]AuditYearbookR
 }
 
 const findYearbookSite = `-- name: FindYearbookSite :one
-SELECT id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, first_published_at, content_rating, legacy_detail, primary_category, secondary_categories, navigation_tags, logo_asset_key, featured_cover_asset_key, operating_status, operating_effective_on, suspended_visit_allowed, operating_status_changed_at, operating_status_changed_by, collection_resumed_at FROM sites WHERE public_id=$1
+SELECT id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, first_published_at, content_rating, legacy_detail, primary_category, secondary_categories, navigation_tags, logo_asset_key, featured_cover_asset_key, operating_status, operating_effective_on, suspended_visit_allowed, operating_status_changed_at, operating_status_changed_by FROM sites WHERE public_id=$1
 `
 
 func (q *Queries) FindYearbookSite(ctx context.Context, publicID string) (Site, error) {
@@ -139,7 +139,6 @@ func (q *Queries) FindYearbookSite(ctx context.Context, publicID string) (Site, 
 		&i.SuspendedVisitAllowed,
 		&i.OperatingStatusChangedAt,
 		&i.OperatingStatusChangedBy,
-		&i.CollectionResumedAt,
 	)
 	return i, err
 }
@@ -163,7 +162,7 @@ func (q *Queries) HideYearbook(ctx context.Context, arg HideYearbookParams) (int
 }
 
 const lockYearbookSite = `-- name: LockYearbookSite :one
-SELECT id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, first_published_at, content_rating, legacy_detail, primary_category, secondary_categories, navigation_tags, logo_asset_key, featured_cover_asset_key, operating_status, operating_effective_on, suspended_visit_allowed, operating_status_changed_at, operating_status_changed_by, collection_resumed_at FROM sites WHERE public_id=$1 FOR UPDATE
+SELECT id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, first_published_at, content_rating, legacy_detail, primary_category, secondary_categories, navigation_tags, logo_asset_key, featured_cover_asset_key, operating_status, operating_effective_on, suspended_visit_allowed, operating_status_changed_at, operating_status_changed_by FROM sites WHERE public_id=$1 FOR UPDATE
 `
 
 func (q *Queries) LockYearbookSite(ctx context.Context, publicID string) (Site, error) {
@@ -192,7 +191,6 @@ func (q *Queries) LockYearbookSite(ctx context.Context, publicID string) (Site, 
 		&i.SuspendedVisitAllowed,
 		&i.OperatingStatusChangedAt,
 		&i.OperatingStatusChangedBy,
-		&i.CollectionResumedAt,
 	)
 	return i, err
 }
@@ -426,8 +424,10 @@ SELECT DISTINCT ON (c.address_id,c.source_key,c.capability,c.scope_key)
  c.address_id,c.source_key,c.capability,c.scope_key,c.last_result,p.effective_from
 FROM site_web_v2_coverage c
 JOIN site_address_periods p ON p.address_id=c.address_id
+ AND p.effective_from=c.address_from
  AND (p.effective_until IS NULL OR p.effective_until>=$1::timestamptz)
  AND (c.last_result->>'observed_at')::timestamptz>=p.effective_from
+ AND (p.effective_until IS NULL OR (c.last_result->>'observed_at')::timestamptz<p.effective_until)
 WHERE c.site_id=$2 AND c.month<$3::date AND c.last_result IS NOT NULL
  AND (c.last_result->>'observed_at')::timestamptz<$1::timestamptz
  AND (c.last_result->>'received_at')::timestamptz<=$4::timestamptz

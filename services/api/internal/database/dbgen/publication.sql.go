@@ -46,7 +46,7 @@ func (q *Queries) AddCatalogPublicationDecision(ctx context.Context, arg AddCata
 
 const initialSitePolicy = `-- name: InitialSitePolicy :one
 UPDATE sites SET content_rating='sfw',revision=revision+1,updated_at=transaction_timestamp()
-WHERE id=$1 RETURNING id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, first_published_at, content_rating, legacy_detail, primary_category, secondary_categories, navigation_tags, logo_asset_key, featured_cover_asset_key, operating_status, operating_effective_on, suspended_visit_allowed, operating_status_changed_at, operating_status_changed_by, collection_resumed_at
+WHERE id=$1 RETURNING id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, first_published_at, content_rating, legacy_detail, primary_category, secondary_categories, navigation_tags, logo_asset_key, featured_cover_asset_key, operating_status, operating_effective_on, suspended_visit_allowed, operating_status_changed_at, operating_status_changed_by
 `
 
 func (q *Queries) InitialSitePolicy(ctx context.Context, id uuid.UUID) (Site, error) {
@@ -75,7 +75,6 @@ func (q *Queries) InitialSitePolicy(ctx context.Context, id uuid.UUID) (Site, er
 		&i.SuspendedVisitAllowed,
 		&i.OperatingStatusChangedAt,
 		&i.OperatingStatusChangedBy,
-		&i.CollectionResumedAt,
 	)
 	return i, err
 }
@@ -159,7 +158,7 @@ func (q *Queries) PromoteLegacySitePolicy(ctx context.Context, batchSize int32) 
 const restoreSitePublication = `-- name: RestoreSitePublication :one
 UPDATE sites SET status='published',archived_at=NULL,published_at=coalesce(published_at,transaction_timestamp()),
  revision=revision+1,updated_at=transaction_timestamp()
-WHERE id=$1 RETURNING id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, first_published_at, content_rating, legacy_detail, primary_category, secondary_categories, navigation_tags, logo_asset_key, featured_cover_asset_key, operating_status, operating_effective_on, suspended_visit_allowed, operating_status_changed_at, operating_status_changed_by, collection_resumed_at
+WHERE id=$1 RETURNING id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, first_published_at, content_rating, legacy_detail, primary_category, secondary_categories, navigation_tags, logo_asset_key, featured_cover_asset_key, operating_status, operating_effective_on, suspended_visit_allowed, operating_status_changed_at, operating_status_changed_by
 `
 
 func (q *Queries) RestoreSitePublication(ctx context.Context, id uuid.UUID) (Site, error) {
@@ -188,7 +187,6 @@ func (q *Queries) RestoreSitePublication(ctx context.Context, id uuid.UUID) (Sit
 		&i.SuspendedVisitAllowed,
 		&i.OperatingStatusChangedAt,
 		&i.OperatingStatusChangedBy,
-		&i.CollectionResumedAt,
 	)
 	return i, err
 }

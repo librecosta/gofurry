@@ -130,7 +130,7 @@ func observe(t *testing.T, pool *pgxpool.Pool, addr addressFixture, when time.Ti
 	}
 	q := dbgen.New(pool)
 	checked(t, q.PutSiteWebV2Coverage(t.Context(), dbgen.PutSiteWebV2CoverageParams{SiteID: addr.site, AddressID: addr.address,
-		SourceKey: addr.origin, Capability: capability, ScopeKey: scope, ObservedAt: stamp(when), LastResult: record}))
+		SourceKey: addr.origin, Capability: capability, ScopeKey: scope, ObservedAt: stamp(when), LastResult: record, AddressFrom: stamp(addr.from)}))
 	if !change {
 		return
 	}
@@ -139,10 +139,11 @@ func observe(t *testing.T, pool *pgxpool.Pool, addr addressFixture, when time.Ti
 	if previous != "" {
 		operation, priorRules, prior = "change", rules, []byte(previous)
 	}
-	checked(t, q.AddSiteWebV2Change(t.Context(), dbgen.AddSiteWebV2ChangeParams{ID: uuid.NewV7(), SiteID: addr.site, AddressID: addr.address,
+	_, err := q.AddSiteWebV2Change(t.Context(), dbgen.AddSiteWebV2ChangeParams{ID: uuid.NewV7(), SiteID: addr.site, AddressID: addr.address,
 		AddressFrom: stamp(addr.from), Purpose: "primary", SourceKey: addr.origin, Capability: capability, ScopeKey: scope,
 		Scope: dimensions, FactKey: key, EventKind: operation, PriorValue: prior, Value: []byte(raw), Ruleset: rules, PriorRuleset: priorRules,
-		ObservationID: observation, Position: position, ContentHash: siteScope, ObservedAt: stamp(when), ReceivedAt: stamp(when)}))
+		ObservationID: observation, Position: position, ContentHash: siteScope, ObservedAt: stamp(when), ReceivedAt: stamp(when)})
+	checked(t, err)
 }
 
 func jsontextScope(section string) []byte {

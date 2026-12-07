@@ -93,8 +93,12 @@ func (o *Operations) sites(g fiber.Router) {
 		return s.SaveSiteFeatures(ctx, in)
 	}))
 	g.Get("/sites/:id", readOperation(o.site))
-	save := func(ctx context.Context, s *catalog.Service, _ *dbgen.Queries, id string, in catalog.SiteManagementEdit, d catalog.PublicationDecision) (catalog.ManagementResult, error) {
-		return s.SaveManagementSite(ctx, id, in, o.Region, d.Actor)
+	save := func(ctx context.Context, s *catalog.Service, q *dbgen.Queries, id string, in catalog.SiteManagementEdit, d catalog.PublicationDecision) (catalog.ManagementResult, error) {
+		result, err := s.SaveManagementSite(ctx, id, in, o.Region, d.Actor)
+		if err == nil && o.Harvest != nil && result.CollectSite {
+			err = q.EnqueueHarvestFirstCollection(ctx, dbgen.EnqueueHarvestFirstCollectionParams{Provider: "web", PublicID: result.Target})
+		}
+		return result, err
 	}
 	g.Post("/sites/bulk", editOnly, writeOperation(o, "site.bulk", func(ctx context.Context, s *catalog.Service, _ *dbgen.Queries, _ string, in catalog.BulkSiteEdit, d catalog.PublicationDecision) (catalog.ManagementResult, error) {
 		return s.BulkEditSites(ctx, in, o.Region, d.Actor)
@@ -104,19 +108,13 @@ func (o *Operations) sites(g fiber.Router) {
 		return catalog.ManagementResult{Target: id, Revision: next}, err
 	}))
 
-	g.Post("/sites", editOnly, writeOperation(o, "site.create", func(ctx context.Context, s *catalog.Service, q *dbgen.Queries, id string, in catalog.SiteManagementEdit, d catalog.PublicationDecision) (catalog.ManagementResult, error) {
-		result, err := save(ctx, s, q, id, in, d)
-		if err == nil && o.Harvest != nil && in.OperatingStatus != catalog.SiteOperatingClosed {
-			err = q.EnqueueHarvestFirstCollection(ctx, dbgen.EnqueueHarvestFirstCollectionParams{Provider: "web", PublicID: result.Target})
-		}
-		return result, err
-	}, o.wakeFirstCollection))
-	g.Patch("/sites/:id", editOnly, writeOperation(o, "site.edit", save))
-	for _, action := range []string{"publish", "archive", "restore", "unpublish"} {
+	g.Post("/sites", editOnly, writeOperation(o, "site.create", save, o.wakeFirstCollection))
+	g.Patch("/sites/:id", editOnly, writeOperation(o, "site.edit", save, o.wakeFirstCollection))
+	for _, action := range []string{"publish", "archive", "restore", "restore_draft", "unpublish"} {
 		g.Post("/sites/:id/"+action, editOnly, writeOperation(o, "site."+action, func(ctx context.Context, s *catalog.Service, _ *dbgen.Queries, id string, in publication, d catalog.PublicationDecision) (catalog.ManagementResult, error) {
 			row, err := s.ChangeSitePublication(ctx, id, in.Revision, action, in.ConfirmSFW, d)
 			return catalog.ManagementResult{Target: row.PublicID, Revision: row.Revision}, err
-		}))
+		}, o.wakeFirstCollection))
 	}
 	g.Post("/sites/:id/policy", ownerOnly, writeOperation(o, "site.policy", func(ctx context.Context, s *catalog.Service, _ *dbgen.Queries, id string, in policy, d catalog.PublicationDecision) (catalog.ManagementResult, error) {
 		row, err := s.ReviewSiteNavigation(ctx, o.Region, id, in.Revision, catalog.NavigationEdit{Rating: in.Rating, Actor: d.Actor, Reason: "System: Site content rating updated by operator", KeepTaxonomy: true})

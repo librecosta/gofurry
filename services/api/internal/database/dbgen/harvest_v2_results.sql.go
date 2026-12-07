@@ -177,63 +177,6 @@ func (q *Queries) InitHarvestV2ResultSync(ctx context.Context, provider string) 
 	return err
 }
 
-const listHarvestV2WebCache = `-- name: ListHarvestV2WebCache :many
-SELECT id, source_key, section, condition_key, content_hash, observed_at, received_at, egress_region, position, data
-FROM harvest_v2_result_current
-WHERE provider='web' AND (source_key=ANY($1::text[])
-    OR (section IN ('dns','rdap') AND source_key=ANY($2::text[])))
-ORDER BY source_key, section, condition_key
-`
-
-type ListHarvestV2WebCacheParams struct {
-	Origins []string `json:"origins"`
-	Hosts   []string `json:"hosts"`
-}
-
-type ListHarvestV2WebCacheRow struct {
-	ID           uuid.UUID          `json:"id"`
-	SourceKey    string             `json:"source_key"`
-	Section      string             `json:"section"`
-	ConditionKey string             `json:"condition_key"`
-	ContentHash  string             `json:"content_hash"`
-	ObservedAt   pgtype.Timestamptz `json:"observed_at"`
-	ReceivedAt   pgtype.Timestamptz `json:"received_at"`
-	EgressRegion string             `json:"egress_region"`
-	Position     int64              `json:"position"`
-	Data         []byte             `json:"data"`
-}
-
-func (q *Queries) ListHarvestV2WebCache(ctx context.Context, arg ListHarvestV2WebCacheParams) ([]ListHarvestV2WebCacheRow, error) {
-	rows, err := q.db.Query(ctx, listHarvestV2WebCache, arg.Origins, arg.Hosts)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListHarvestV2WebCacheRow{}
-	for rows.Next() {
-		var i ListHarvestV2WebCacheRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.SourceKey,
-			&i.Section,
-			&i.ConditionKey,
-			&i.ContentHash,
-			&i.ObservedAt,
-			&i.ReceivedAt,
-			&i.EgressRegion,
-			&i.Position,
-			&i.Data,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const pageHarvestV2StagedResults = `-- name: PageHarvestV2StagedResults :many
 SELECT c.id, c.provider, c.source_key, c.section, c.condition_key, c.content_hash, c.position, c.observed_at, c.received_at, c.egress_region, c.data, c.partial FROM harvest_v2_result_current c JOIN harvest_v2_result_stage s USING (provider,source_key,section,condition_key)
 WHERE c.provider=$1 AND (c.source_key,c.section,c.condition_key)>($2,$3,$4)
