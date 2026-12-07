@@ -116,11 +116,15 @@ func assess(ctx context.Context, q *dbgen.Queries, site dbgen.Site, year int32, 
 	if err != nil {
 		return result, nil, err
 	}
+	operating, err := q.YearbookOperatingChanges(ctx, dbgen.YearbookOperatingChangesParams{SiteID: site.ID, FromDay: date(start), UntilDay: date(end)})
+	if err != nil {
+		return result, nil, err
+	}
 	for _, input := range []struct {
 		name  string
 		count int
 	}{
-		{"coverage", len(rows)}, {"facts", len(facts)}, {"confirmations", len(confirmations)}, {"primary_changes", len(migrations)},
+		{"coverage", len(rows)}, {"facts", len(facts)}, {"confirmations", len(confirmations)}, {"primary_changes", len(migrations)}, {"operating_changes", len(operating)},
 	} {
 		if input.count > 4096 {
 			return result, nil, fmt.Errorf("%w: %s", ErrInputLimit, input.name)
@@ -128,7 +132,7 @@ func assess(ctx context.Context, q *dbgen.Queries, site dbgen.Site, year int32, 
 	}
 	coverage := summarizeCoverage(start, end, rows)
 	result.Document = Document{Algorithm: algorithm, Names: editorialNames(names), Coverage: coverage}
-	baseline := factsForYear(&result.Document, facts, confirmations, migrations, start, end)
+	baseline := factsForYear(&result.Document, facts, confirmations, migrations, operating, start, end)
 	if year > eligibleThrough(now) {
 		result.Reasons = append(result.Reasons, "grace_period_open")
 	}
@@ -345,7 +349,7 @@ func (s *Service) Public(ctx context.Context, id string, year int32) (PublicDocu
 	}
 	var doc Document
 	if len(row.Document) > maxDocument || json.Unmarshal(row.Document, &doc, json.RejectUnknownMembers(true)) != nil ||
-		(doc.Algorithm != 1 && doc.Algorithm != algorithm) {
+		(doc.Algorithm < 1 || doc.Algorithm > algorithm) {
 		return PublicDocument{}, ErrUnavailable
 	}
 	_, digest, err := documentBytes(doc)

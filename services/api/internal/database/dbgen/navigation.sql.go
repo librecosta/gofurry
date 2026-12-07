@@ -84,7 +84,7 @@ func (q *Queries) LockNavigationHeat(ctx context.Context) (bool, error) {
 }
 
 const lockNavigationSite = `-- name: LockNavigationSite :one
-SELECT id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, first_published_at, content_rating, primary_category, secondary_categories, navigation_tags, logo_asset_key, featured_cover_asset_key, operating_status, operating_effective_on, suspended_visit_allowed, operating_status_changed_at, operating_status_changed_by FROM sites WHERE public_id=$1 FOR UPDATE
+SELECT id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, first_published_at, content_rating, primary_category, secondary_categories, navigation_tags, logo_asset_key, featured_cover_asset_key, operating_status, operating_effective_on, suspended_visit_allowed, operating_status_changed_at, operating_status_changed_by, supported_languages, access_content, access_registration, access_paid, official_links FROM sites WHERE public_id=$1 FOR UPDATE
 `
 
 func (q *Queries) LockNavigationSite(ctx context.Context, publicID string) (Site, error) {
@@ -112,6 +112,11 @@ func (q *Queries) LockNavigationSite(ctx context.Context, publicID string) (Site
 		&i.SuspendedVisitAllowed,
 		&i.OperatingStatusChangedAt,
 		&i.OperatingStatusChangedBy,
+		&i.SupportedLanguages,
+		&i.AccessContent,
+		&i.AccessRegistration,
+		&i.AccessPaid,
+		&i.OfficialLinks,
 	)
 	return i, err
 }
@@ -217,19 +222,23 @@ WITH scored AS MATERIALIZED (
   ),'') ELSE '' END COLLATE "C" AS name_key
  FROM site_public_navigation s
  LEFT JOIN site_navigation_heat h ON $2::boolean AND h.site_id=s.id AND s.discoverable
- LEFT JOIN site_keyword_matches($5::text,$6::text[]) f ON f.site_id=s.id
- WHERE ($7::text='all' OR
-  CASE WHEN $7::text='available' THEN s.discoverable ELSE s.operating_status=$7 END)
- AND (cardinality($8::text[])=0 OR s.primary_category=ANY($8::text[])
-  OR s.secondary_categories && $8::text[])
- AND (cardinality($9::text[])=0 OR s.navigation_tags && $9::text[])
+ LEFT JOIN site_keyword_matches($5::text,$6::text[],$7::text[],
+  $8::text[],$9::text) f ON f.site_id=s.id
+ WHERE ($10::text='all' OR
+  CASE WHEN $10::text='available' THEN s.discoverable ELSE s.operating_status=$10 END)
+ AND (cardinality($11::text[])=0 OR s.primary_category=ANY($11::text[])
+  OR s.secondary_categories && $11::text[])
+ AND (cardinality($12::text[])=0 OR s.navigation_tags && $12::text[])
+ AND (cardinality($13::text[])=0 OR EXISTS (
+  SELECT 1 FROM sites i WHERE i.id=s.id AND i.status='published' AND i.content_rating='sfw'
+   AND i.supported_languages && $13::text[]))
  AND ($5::text='' OR f.site_id IS NOT NULL)
 ), anchor AS MATERIALIZED (
  SELECT id, public_id, metric, name_key FROM scored WHERE public_id=$1::text
 ), page AS (
  SELECT a.id, a.public_id, a.metric, a.name_key FROM scored a LEFT JOIN anchor b ON true
  WHERE $1::text='' OR a.metric<b.metric OR (a.metric=b.metric AND (a.name_key,a.public_id)>(b.name_key,b.public_id))
- ORDER BY a.metric DESC,a.name_key,a.public_id LIMIT $10
+ ORDER BY a.metric DESC,a.name_key,a.public_id LIMIT $14
 )
 SELECT (SELECT count(*) FROM scored)::bigint AS total, ($1::text='' OR EXISTS(SELECT 1 FROM anchor))::boolean AS cursor_valid,
  coalesce(jsonb_agg(jsonb_build_object(
@@ -251,9 +260,13 @@ type NavigationDirectoryParams struct {
 	Locale          string   `json:"locale"`
 	Keyword         string   `json:"keyword"`
 	SearchTags      []string `json:"search_tags"`
+	ExactUrls       []string `json:"exact_urls"`
+	ExactOrigins    []string `json:"exact_origins"`
+	Hostname        string   `json:"hostname"`
 	OperatingStatus string   `json:"operating_status"`
 	Categories      []string `json:"categories"`
 	Tags            []string `json:"tags"`
+	Languages       []string `json:"languages"`
 	PageSize        int32    `json:"page_size"`
 }
 
@@ -271,9 +284,13 @@ func (q *Queries) NavigationDirectory(ctx context.Context, arg NavigationDirecto
 		arg.Locale,
 		arg.Keyword,
 		arg.SearchTags,
+		arg.ExactUrls,
+		arg.ExactOrigins,
+		arg.Hostname,
 		arg.OperatingStatus,
 		arg.Categories,
 		arg.Tags,
+		arg.Languages,
 		arg.PageSize,
 	)
 	var i NavigationDirectoryRow
@@ -450,9 +467,10 @@ func (q *Queries) NavigationRelated(ctx context.Context, arg NavigationRelatedPa
 const navigationSearch = `-- name: NavigationSearch :many
 WITH page AS (
  SELECT s.id,s.public_id,s.slug,s.primary_category,s.logo_asset_key,s.operating_status,f.relevance::bigint AS relevance
- FROM site_keyword_matches($2::text,$3::text[]) f
+ FROM site_keyword_matches($2::text,$3::text[],$4::text[],
+  $5::text[],$6::text) f
  JOIN site_public_navigation s ON s.id=f.site_id
- ORDER BY relevance DESC,s.public_id LIMIT $4
+ ORDER BY relevance DESC,s.public_id LIMIT $7
 )
 SELECT p.public_id,p.slug,p.primary_category,p.logo_asset_key,p.operating_status,l.name,l.locale
 FROM page p
@@ -464,10 +482,13 @@ ORDER BY p.relevance DESC,p.public_id
 `
 
 type NavigationSearchParams struct {
-	Locale     string   `json:"locale"`
-	Keyword    string   `json:"keyword"`
-	SearchTags []string `json:"search_tags"`
-	PageSize   int32    `json:"page_size"`
+	Locale       string   `json:"locale"`
+	Keyword      string   `json:"keyword"`
+	SearchTags   []string `json:"search_tags"`
+	ExactUrls    []string `json:"exact_urls"`
+	ExactOrigins []string `json:"exact_origins"`
+	Hostname     string   `json:"hostname"`
+	PageSize     int32    `json:"page_size"`
 }
 
 type NavigationSearchRow struct {
@@ -485,6 +506,9 @@ func (q *Queries) NavigationSearch(ctx context.Context, arg NavigationSearchPara
 		arg.Locale,
 		arg.Keyword,
 		arg.SearchTags,
+		arg.ExactUrls,
+		arg.ExactOrigins,
+		arg.Hostname,
 		arg.PageSize,
 	)
 	if err != nil {
@@ -642,7 +666,7 @@ func (q *Queries) SaveSiteNavigationEditorial(ctx context.Context, featuredSites
 const updateNavigationSite = `-- name: UpdateNavigationSite :one
 UPDATE sites SET content_rating=$2,primary_category=$3,secondary_categories=$4,
  navigation_tags=$5,revision=revision+1,updated_at=transaction_timestamp()
-WHERE id=$1 RETURNING id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, first_published_at, content_rating, primary_category, secondary_categories, navigation_tags, logo_asset_key, featured_cover_asset_key, operating_status, operating_effective_on, suspended_visit_allowed, operating_status_changed_at, operating_status_changed_by
+WHERE id=$1 RETURNING id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, first_published_at, content_rating, primary_category, secondary_categories, navigation_tags, logo_asset_key, featured_cover_asset_key, operating_status, operating_effective_on, suspended_visit_allowed, operating_status_changed_at, operating_status_changed_by, supported_languages, access_content, access_registration, access_paid, official_links
 `
 
 type UpdateNavigationSiteParams struct {
@@ -684,6 +708,11 @@ func (q *Queries) UpdateNavigationSite(ctx context.Context, arg UpdateNavigation
 		&i.SuspendedVisitAllowed,
 		&i.OperatingStatusChangedAt,
 		&i.OperatingStatusChangedBy,
+		&i.SupportedLanguages,
+		&i.AccessContent,
+		&i.AccessRegistration,
+		&i.AccessPaid,
+		&i.OfficialLinks,
 	)
 	return i, err
 }

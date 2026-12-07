@@ -19,7 +19,9 @@ export const operatingCopy = {
 
 const tones = { suspended: 'warning', read_only: 'info', closed: 'neutral' } as const
 
-export function SiteOperatingBadge({ status, locale }: { status?: OperatingStatus; locale: Locale }) {
+export function SiteOperatingBadge({ status, locale, compact }: { status?: OperatingStatus; locale: Locale; compact?: boolean }) {
   if (!status || status === 'active') return null
-  return <Status tone={tones[status]}>{operatingCopy[locale][status]}</Status>
+  return <Status tone={tones[status]} variant={compact ? 'text' : 'soft'}>
+    {compact && locale === 'en' && status === 'read_only' ? 'Read-only' : operatingCopy[locale][status]}
+  </Status>
 }

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"uuid"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -51,8 +52,20 @@ func (s *Service) Manage(ctx context.Context, receipt dbgen.RecordManagementOper
 	return result, err
 }
 
+type SiteOperatingEvent struct {
+	ID              uuid.UUID          `json:"id"`
+	PreviousStatus  string             `json:"previous_status"`
+	OperatingStatus string             `json:"operating_status"`
+	EffectiveOn     pgtype.Date        `json:"effective_on"`
+	ConfirmedAt     pgtype.Timestamptz `json:"confirmed_at"`
+	Actor           string             `json:"actor"`
+	Notes           jsontext.Value     `json:"notes"`
+}
+
 type SiteManagement struct {
 	NavigationProfile
+	SiteInformation
+	OperatingHistory         []SiteOperatingEvent               `json:"operating_history"`
 	Status                   string                             `json:"status"`
 	Slug                     string                             `json:"slug"`
 	PreviouslyPublished      bool                               `json:"previously_published"`
@@ -87,10 +100,28 @@ func (s *Service) ManagementSite(ctx context.Context, id string) (out SiteManage
 			return out, err
 		}
 		out.Addresses, err = q.ManagementSiteAddresses(ctx, row.ID)
+		if err != nil {
+			return out, err
+		}
+		out.SiteInformation, err = readSiteInformation(row.SupportedLanguages, row.AccessContent, row.AccessRegistration, row.AccessPaid, row.OfficialLinks, false)
+		if err != nil {
+			return out, err
+		}
+		history, err := q.SiteOperatingHistory(ctx, row.ID)
+		if err != nil {
+			return out, err
+		}
+		out.OperatingHistory = make([]SiteOperatingEvent, 0, len(history))
+		for _, event := range history {
+			out.OperatingHistory = append(out.OperatingHistory, SiteOperatingEvent{
+				ID: event.ID, PreviousStatus: event.PreviousStatus, OperatingStatus: event.OperatingStatus,
+				EffectiveOn: event.EffectiveOn, ConfirmedAt: event.ConfirmedAt, Actor: event.Actor, Notes: jsontext.Value(event.Notes),
+			})
+		}
 		out.HasLogo = row.LogoAssetKey.Valid
 		out.LogoURL = s.assets.SiteAssetURL(storage.SiteLogo, row.LogoAssetKey.String)
 		out.CoverURL = s.assets.SiteAssetURL(storage.SiteCover, row.FeaturedCoverAssetKey.String)
-		return out, err
+		return out, nil
 	})
 }
 
@@ -189,17 +220,19 @@ func (s *Service) ManagementGame(ctx context.Context, id string) (out GameManage
 }
 
 type SiteManagementEdit struct {
-	Slug                     string             `json:"slug"`
-	Localizations            []SiteLocalization `json:"localizations"`
-	Addresses                []Address          `json:"addresses"`
-	Primary                  string             `json:"primary_category"`
-	Secondary                []string           `json:"secondary_categories"`
-	Tags                     []string           `json:"tags"`
-	Revision                 int64              `json:"revision"`
-	OperatingStatus          string             `json:"operating_status,omitempty"`
-	OperatingEffectiveOn     string             `json:"operating_effective_on,omitempty"`
-	SuspendedVisitAllowed    bool               `json:"suspended_visit_allowed,omitempty"`
-	CreateWithAddressHistory bool               `json:"create_with_address_history,omitempty"`
+	SiteInformation
+	Slug                     string                    `json:"slug"`
+	Localizations            []SiteLocalization        `json:"localizations"`
+	Addresses                []Address                 `json:"addresses"`
+	Primary                  string                    `json:"primary_category"`
+	Secondary                []string                  `json:"secondary_categories"`
+	Tags                     []string                  `json:"tags"`
+	Revision                 int64                     `json:"revision"`
+	OperatingStatus          string                    `json:"operating_status,omitempty"`
+	OperatingEffectiveOn     string                    `json:"operating_effective_on,omitempty"`
+	SuspendedVisitAllowed    bool                      `json:"suspended_visit_allowed,omitempty"`
+	CreateWithAddressHistory bool                      `json:"create_with_address_history,omitempty"`
+	OperatingCorrections     []SiteOperatingCorrection `json:"operating_corrections,omitempty"`
 }
 
 func (s *Service) SaveManagementSite(ctx context.Context, id string, in SiteManagementEdit, region, actor string) (ManagementResult, error) {
@@ -250,6 +283,14 @@ func (s *Service) SaveManagementSite(ctx context.Context, id string, in SiteMana
 		}
 		if in.OperatingStatus != "" {
 			if err := saveSiteOperating(ctx, q, row, in, actor); err != nil {
+				return ManagementResult{}, err
+			}
+		}
+		if err := saveSiteInformation(ctx, q, row.ID, in); err != nil {
+			return ManagementResult{}, err
+		}
+		if len(in.OperatingCorrections) > 0 {
+			if err := correctSiteOperatingHistory(ctx, q, row.ID, in.OperatingCorrections); err != nil {
 				return ManagementResult{}, err
 			}
 		}

@@ -54,6 +54,7 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 		ReadTimeout:        5 * time.Second,
 		WriteTimeout:       10 * time.Second,
 		IdleTimeout:        30 * time.Second,
+		ReadBufferSize:     16 * 1024,
 		BodyLimit:          1024 * 1024,
 		TrustProxy:         len(cfg.Server.TrustedProxies) > 0,
 		TrustProxyConfig:   fiber.TrustProxyConfig{Proxies: cfg.Server.TrustedProxies},

@@ -1,6 +1,12 @@
 import type { Card, CategoryCode, Term } from '../navigation/data'
 import { categoryCodes, operatingStatus, type OperatingStatus } from '../navigation/contracts'
 import { safeBusinessURL, safeImageURL, tagCodes } from '../navigation/data'
+import { canonicalSiteLanguage, siteLanguageLimit } from '../navigation/site-language'
+
+const contentConditions = ['unknown', 'public', 'account', 'restricted'] as const
+const registrationConditions = ['unknown', 'open', 'invite', 'closed', 'not_applicable'] as const
+export type AccessConditions = { content: typeof contentConditions[number]; registration: typeof registrationConditions[number]; paid: boolean }
+export type OfficialLink = { kind: string; url: string; en?: string; zh?: string }
 
 type Observation = {
   source: string; ruleset: string
@@ -33,6 +39,9 @@ export type SiteProfileData = {
   related: Card[]
   interactions: boolean
   stats?: SiteStats
+  supportedLanguages: string[]
+  access?: AccessConditions
+  officialLinks: OfficialLink[]
 }
 
 function category(value: unknown): value is CategoryCode {
@@ -76,10 +85,20 @@ export function decodeSiteProfile(item: Record<string, unknown>): SiteProfileDat
     const url = safeBusinessURL(typeof value?.url === 'string' ? value.url : undefined)
     return url && (value.kind === 'primary' || value.kind === 'alternate') ? [{ kind: value.kind, url }] : []
   })
-  const tags = Array.isArray(item.tags) && item.tags.length <= 8 ? item.tags.filter(tag =>
+  const tags = Array.isArray(item.tags) && item.tags.length <= tagCodes.length ? item.tags.filter(tag =>
     tag && tagCodes.some(code => code === tag.code) && typeof tag.zh === 'string' && typeof tag.en === 'string') : []
+  const supportedLanguages = Array.isArray(item.supported_languages) ? item.supported_languages.slice(0, siteLanguageLimit)
+    .filter((code): code is string => typeof code === 'string' && canonicalSiteLanguage(code) !== undefined) : []
+  const access = item.access && typeof item.access === 'object' ? item.access as Partial<AccessConditions> : undefined
+  const officialLinks = Array.isArray(item.official_links) ? item.official_links.slice(0, 24).flatMap<OfficialLink>(link => {
+    const url = safeBusinessURL(typeof link?.url === 'string' ? link.url : undefined)
+    return url && typeof link.kind === 'string' ? [{ kind: link.kind, url,
+      en: typeof link.en === 'string' ? link.en : undefined, zh: typeof link.zh === 'string' ? link.zh : undefined }] : []
+  }) : []
   return {
-    addresses, primaryCategory, tags,
+    addresses, primaryCategory, tags, supportedLanguages, officialLinks,
+    access: access ? { content: contentConditions.find(code => code === access.content) ?? 'unknown',
+      registration: registrationConditions.find(code => code === access.registration) ?? 'unknown', paid: access.paid === true } : undefined,
     operatingStatus: operatingStatus(item.operating_status),
     operatingEffectiveOn: validDate(item.operating_effective_on) ? item.operating_effective_on : undefined,
     visitAllowed: item.visit_allowed === true,

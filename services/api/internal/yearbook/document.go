@@ -21,7 +21,7 @@ import (
 )
 
 const (
-	algorithm = 2
+	algorithm = 3
 	minDays   = 14
 	minSpan   = 28
 )
@@ -58,21 +58,43 @@ type Coverage struct {
 }
 
 type Fact struct {
-	Kind       string   `json:"kind"`
-	Value      string   `json:"value"`
-	Previous   string   `json:"previous,omitempty"`
-	Host       string   `json:"host"`
-	Capability string   `json:"capability"`
-	Vantage    string   `json:"vantage"`
-	Dimension  string   `json:"dimension,omitempty"`
-	Ruleset    string   `json:"ruleset"`
-	Evidence   string   `json:"evidence"`
-	Signals    []string `json:"signals,omitempty"`
-	Confidence string   `json:"confidence"`
-	Detected   string   `json:"detected"`
-	Observed   string   `json:"observed"`
-	Reference  string   `json:"reference"`
-	PriorKnown bool     `json:"prior_known,omitempty"`
+	Kind       string          `json:"kind"`
+	Value      string          `json:"value"`
+	Previous   string          `json:"previous,omitempty"`
+	Host       string          `json:"host"`
+	Capability string          `json:"capability"`
+	Vantage    string          `json:"vantage"`
+	Dimension  string          `json:"dimension,omitempty"`
+	Ruleset    string          `json:"ruleset"`
+	Evidence   string          `json:"evidence"`
+	Signals    []string        `json:"signals,omitempty"`
+	Confidence string          `json:"confidence"`
+	Detected   string          `json:"detected"`
+	Observed   string          `json:"observed"`
+	Reference  string          `json:"reference"`
+	PriorKnown bool            `json:"prior_known,omitempty"`
+	Operating  *OperatingEvent `json:"operating,omitempty"`
+}
+
+type OperatingEvent struct {
+	EffectiveOn string            `json:"effective_on,omitempty"`
+	ConfirmedAt string            `json:"confirmed_at"`
+	Notes       map[string]string `json:"notes,omitempty"`
+}
+
+func (f Fact) MarshalJSONTo(enc *jsontext.Encoder) error {
+	if f.Operating == nil {
+		type observation Fact
+		return json.MarshalEncode(enc, observation(f))
+	}
+	return json.MarshalEncode(enc, struct {
+		Kind      string          `json:"kind"`
+		Value     string          `json:"value"`
+		Previous  string          `json:"previous"`
+		Evidence  string          `json:"evidence"`
+		Reference string          `json:"reference"`
+		Operating *OperatingEvent `json:"operating"`
+	}{f.Kind, f.Value, f.Previous, f.Evidence, f.Reference, f.Operating}, json.Deterministic(true))
 }
 
 type Document struct {
@@ -347,7 +369,7 @@ func compareDetection(a, b timedFact) int {
 
 func timelinePriority(kind string) int {
 	switch kind {
-	case "domain":
+	case "domain", "operating":
 		return 0
 	case "http":
 		return 1
@@ -359,7 +381,7 @@ func timelinePriority(kind string) int {
 }
 
 func factsForYear(doc *Document, rows []dbgen.YearbookFactsRow, snapshots []dbgen.YearbookConfirmationsRow,
-	migrations []dbgen.YearbookPrimaryChangesRow, start, end time.Time) bool {
+	migrations []dbgen.YearbookPrimaryChangesRow, operating []dbgen.YearbookOperatingChangesRow, start, end time.Time) bool {
 	type observedRules struct {
 		at                time.Time
 		position          int64
@@ -426,6 +448,34 @@ func factsForYear(doc *Document, rows []dbgen.YearbookFactsRow, snapshots []dbge
 			Capability: "site.address", Vantage: "editorial", Ruleset: "site-address-1", Evidence: "primary_address_history",
 			Confidence: "verified", Detected: at, Observed: at, Reference: hex.EncodeToString(ref[:10])}
 		timeline = append(timeline, timedFact{fact, row.EffectiveFrom.Time})
+	}
+	for _, row := range operating {
+		at := row.ConfirmedAt.Time
+		event := OperatingEvent{ConfirmedAt: instant(at)}
+		if row.EffectiveOn.Valid {
+			at = row.EffectiveOn.Time
+			event.EffectiveOn = day(at)
+		}
+		var notes map[string]string
+		if json.Unmarshal(row.Notes, &notes) == nil {
+			event.Notes = map[string]string{}
+			for _, locale := range []string{"en", "zh"} {
+				note := notes[locale]
+				for i := range note {
+					if i >= 160 {
+						note = strings.TrimSpace(note[:i]) + "…"
+						break
+					}
+				}
+				if note != "" {
+					event.Notes[locale] = note
+				}
+			}
+		}
+		ref := sha256.Sum256([]byte(row.ID.String()))
+		fact := Fact{Kind: "operating", Value: row.OperatingStatus, Previous: row.PreviousStatus, Evidence: "editorial_confirmation",
+			Reference: hex.EncodeToString(ref[:10]), Operating: &event}
+		timeline = append(timeline, timedFact{fact, at})
 	}
 	slices.SortFunc(timeline, func(a, b timedFact) int {
 		return cmp.Or(cmp.Compare(timelinePriority(a.Kind), timelinePriority(b.Kind)), compareDetection(b, a))

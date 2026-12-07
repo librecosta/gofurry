@@ -16,6 +16,7 @@ import { addedDate, categoryLabel, localization, SiteLogo, SiteTags, SiteVisit, 
 import { directoryHref, emptyCriteria, type Card, type CategoryCode } from './data'
 import { categories, copy } from './messages'
 import { categoryPalettes } from './palettes'
+import { SiteOperatingBadge } from './site-operating'
 import styles from './overview.module.scss'
 
 const categoryAppearance = {
@@ -43,6 +44,7 @@ function SiteIdentity({ site, ctx, title: Title }: { site: Card; ctx: CardContex
     <div className={styles.identityCopy}>
       <Title className={styles.name} lang={label.locale} id={titleId}>{label.name}</Title>
       <Metadata items={[{ text: categoryLabel(site, ctx.locale) }]} />
+      <SiteOperatingBadge status={site.operating_status} locale={ctx.locale} compact />
     </div>
   </Link>
 }

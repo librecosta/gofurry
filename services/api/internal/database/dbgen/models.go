@@ -721,6 +721,11 @@ type Site struct {
 	SuspendedVisitAllowed    bool               `json:"suspended_visit_allowed"`
 	OperatingStatusChangedAt pgtype.Timestamptz `json:"operating_status_changed_at"`
 	OperatingStatusChangedBy pgtype.Text        `json:"operating_status_changed_by"`
+	SupportedLanguages       []string           `json:"supported_languages"`
+	AccessContent            string             `json:"access_content"`
+	AccessRegistration       string             `json:"access_registration"`
+	AccessPaid               bool               `json:"access_paid"`
+	OfficialLinks            []byte             `json:"official_links"`
 }
 
 type SiteAddress struct {
@@ -795,6 +800,7 @@ type SiteLocalization struct {
 	Summary       string    `json:"summary"`
 	Body          string    `json:"body"`
 	OperatingNote string    `json:"operating_note"`
+	AccessNote    string    `json:"access_note"`
 }
 
 type SiteMonthlyCoverage struct {
@@ -843,6 +849,17 @@ type SiteNavigationReview struct {
 	Actor          string             `json:"actor"`
 	Reason         string             `json:"reason"`
 	ReviewedAt     pgtype.Timestamptz `json:"reviewed_at"`
+}
+
+type SiteOperatingHistory struct {
+	ID              uuid.UUID          `json:"id"`
+	SiteID          uuid.UUID          `json:"site_id"`
+	PreviousStatus  string             `json:"previous_status"`
+	OperatingStatus string             `json:"operating_status"`
+	EffectiveOn     pgtype.Date        `json:"effective_on"`
+	ConfirmedAt     pgtype.Timestamptz `json:"confirmed_at"`
+	Actor           string             `json:"actor"`
+	Notes           []byte             `json:"notes"`
 }
 
 type SitePublicNavigation struct {

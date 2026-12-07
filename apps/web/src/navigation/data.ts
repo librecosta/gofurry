@@ -2,6 +2,8 @@ import { defaultStringifySearch } from '@tanstack/react-router'
 import { localizedPath } from '../locale-path'
 import type { Locale, Region } from '../locale-path'
 import { categoryCodes, operatingFilters, operatingStatus, type OperatingFilter, type OperatingStatus } from './contracts'
+import { normalizeSiteQuery } from '../main/search/query'
+import { canonicalSiteLanguage, siteLanguageLimit } from './site-language'
 
 export type CategoryCode = typeof categoryCodes[number]
 export const tagCodes = ['forum', 'portfolio', 'fursuit', 'tutorial', 'wiki', 'directory', 'podcast', 'webcomic', 'roleplay', 'modding', 'convention'] as const
@@ -25,14 +27,14 @@ export type Directory = {
   heat: Heat; tag_registry: Term[]; interactions: boolean
 }
 
-export type Criteria = { q: string; category: string[]; tags: string[]; sort?: Sort; operating_status?: OperatingFilter }
-export const emptyCriteria: Criteria = { q: '', category: [], tags: [] }
-export const normalizeKeyword = (text: string) => Array.from(text.replace(/\p{Cc}/gu, '').trim()).slice(0, 80).join('')
+export type Criteria = { q: string; category: string[]; tags: string[]; languages: string[]; sort?: Sort; operating_status?: OperatingFilter }
+export const emptyCriteria: Criteria = { q: '', category: [], tags: [], languages: [] }
+export const normalizeKeyword = normalizeSiteQuery
 const oneOf = (allowed: readonly string[]) => (value: string) => allowed.includes(value)
 
 function codes(value: unknown, allow: (code: string) => boolean) {
   const list = Array.isArray(value) ? value : [value]
-  return [...new Set(list.flatMap(code => typeof code === 'string' ? code.split(',') : []).filter(allow))].sort().slice(0, 8)
+  return [...new Set(list.flatMap(code => typeof code === 'string' ? code.split(',') : []).filter(allow))].sort()
 }
 
 export function normalizeCriteria(raw: Record<string, unknown>): Criteria {
@@ -40,6 +42,7 @@ export function normalizeCriteria(raw: Record<string, unknown>): Criteria {
   const sort = sorts.find(sort => raw.sort === sort)
   return {
     q, category: codes(raw.category, oneOf(categoryCodes)), tags: codes(raw.tags, oneOf(tagCodes)),
+    languages: [...new Set(codes(raw.languages, code => canonicalSiteLanguage(code) !== undefined).map(code => canonicalSiteLanguage(code)!))].sort().slice(0, siteLanguageLimit),
     sort: sort === 'relevance' && !q ? undefined : sort,
     operating_status: operatingFilters.find(status => status !== 'available' && status === raw.operating_status),
   }
@@ -51,6 +54,7 @@ export function criteriaParams(c: Criteria) {
   return {
     q: c.q || undefined, category: c.category.slice().sort().join(',') || undefined,
     tags: c.tags.slice().sort().join(',') || undefined,
+    languages: c.languages.slice().sort().join(',') || undefined,
     sort: c.sort,
     operating_status: c.operating_status === 'available' ? undefined : c.operating_status,
   }
@@ -106,7 +110,7 @@ function siteIdentity(c: Record<string, unknown>) {
 
 function card(value: unknown): Card {
   const c = object(value)
-  assert(strings(c.tags, 8) &&
+  assert(strings(c.tags, tagCodes.length) && c.tags.every(oneOf(tagCodes)) &&
     Array.isArray(c.localizations) && c.localizations.length >= 1 && c.localizations.length <= 2 &&
     (c.first_published_at === null || typeof c.first_published_at === 'string') &&
     c.localizations.every(value => {
@@ -152,7 +156,7 @@ export function decodeHome(value: unknown): Home {
   })
   assert(categoryCodes.every(code => categories.some(item => item.code === code)))
   const tags = data.tag_registry ?? []
-  assert(Array.isArray(tags) && tags.length <= 12 && tags.every(term))
+  assert(Array.isArray(tags) && tags.length <= tagCodes.length && tags.every(term))
   return {
     version: 2, featured: decodeCards(data.featured, 4),
     recent: decodeCards(data.recent, 8), trending: decodeCards(data.trending, 6), random: decodeCards(data.random, 3), categories,
@@ -164,7 +168,7 @@ export function decodeDirectory(value: unknown, pageSize = 24): Directory {
   const sort = sorts.find(sort => sort === d.sort), effective = sorts.find(sort => sort === d.effective_sort)
   assert(d.version === 1 && typeof d.total === 'number' && Number.isSafeInteger(d.total) && d.total >= 0 &&
     (d.next === undefined || typeof d.next === 'string' && /^[A-Za-z0-9_-]{1,200}$/.test(d.next)) &&
-    Array.isArray(d.tag_registry) && d.tag_registry.length <= 12 && d.tag_registry.every(term) &&
+    Array.isArray(d.tag_registry) && d.tag_registry.length <= tagCodes.length && d.tag_registry.every(term) &&
     sort && effective)
   return {
     version: 1, items: decodeCards(d.items, pageSize), total: d.total, next: d.next, sort, effective_sort: effective,

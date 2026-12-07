@@ -40,11 +40,11 @@ export const readHomepage = createServerFn({ method: 'GET' }).validator((locale:
     if (kind === 'sites') {
       const category = item.primary_category ? categories[item.primary_category][locale] : undefined
       const tag = item.tags.map(code => sites?.tag_registry.find(term => term.code === code)).find(term => term)
-      return { ...entry, context: category, tag: tag?.[locale] }
+      return { ...entry, context: category, tag: tag?.[locale], operatingStatus: item.operating_status }
     }
     const platforms = [...new Set(item.platforms.map(platform => platform.platform_code))]
     const context = platforms.map(code => code === 'steam' || code === 'itch_io' ? gameCopy[locale][code] : code).join(' · ')
-    return { ...entry, context, tag: item.editorial_tags[0]?.name }
+    return { ...entry, context, tag: item.editorial_tags[0]?.name, operatingStatus: undefined }
   })
 
   return {

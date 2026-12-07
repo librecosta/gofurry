@@ -2,6 +2,7 @@ import { criteriaQuery as gameQuery, gamePath } from '../../games/data'
 import { localizedPath, type Locale, type Region } from '../../locale-path'
 import { directoryHref, emptyCriteria, normalizeKeyword } from '../../navigation/data'
 import type { OperatingStatus } from '../../navigation/contracts'
+import { normalizeSiteQuery } from './query'
 
 export const searchChannels = ['sites', 'games'] as const
 export type SearchChannel = (typeof searchChannels)[number]
@@ -11,9 +12,7 @@ export type SearchGroup = { items: SearchResult[] } | { error: true }
 export type CatalogSearch = Record<SearchChannel, SearchGroup>
 export type SearchUpdate = { channel: SearchChannel; result: SearchGroup }
 
-export function normalizeSearchQuery(value: unknown) {
-  return typeof value === 'string' ? Array.from(value.replace(/[\p{Cc}\uFFFD]/gu, '').trim()).slice(0, 100).join('') : ''
-}
+export const normalizeSearchQuery = normalizeSiteQuery
 
 export function searchHref(q: string, locale: Locale, region: Region) {
   const path = localizedPath('/search', locale, region)

@@ -5,7 +5,8 @@ import { CoverageCalendar, EvidenceToggle, Timeline, type TimelineEntry } from '
 import { Metric, Table, Tag } from '../main/ui/data-display'
 import type { CategoricalPalette } from '../main/ui/categorical-colors'
 import { Metadata, SectionHeader } from '../main/ui/editorial'
-import type { Coverage, Fact, FactKind, Snapshot } from './read'
+import { operatingCopy } from '../navigation/site-operating'
+import type { Coverage, Fact, FactKind, ObservedFact, OperatingFact, Snapshot } from './read'
 import { yearbookCopy as copy } from './messages'
 import styles from './yearbook.module.scss'
 
@@ -165,7 +166,7 @@ export function ArchiveCoverage({ data, locale, year }: { data: Coverage; locale
   </section>
 }
 
-function Evidence({ facts, locale, change = false }: { facts: readonly Fact[]; locale: Locale; change?: boolean }) {
+function Evidence({ facts, locale, change = false }: { facts: readonly ObservedFact[]; locale: Locale; change?: boolean }) {
   const m = copy[locale]
   const utc = (value: string) => <time dateTime={value}>{value.replace('T', ' ').replace('Z', ' UTC')}</time>
   return <div className={styles.evidencePanel}>{facts.map(fact => {
@@ -187,7 +188,35 @@ function Evidence({ facts, locale, change = false }: { facts: readonly Fact[]; l
   })}</div>
 }
 
-function timelineEntry(facts: Fact[], locale: Locale): TimelineEntry {
+const factDate = (fact: Fact) => fact.kind === 'operating'
+  ? fact.operating.effective_on ?? fact.operating.confirmed_at : fact.detected
+
+function operatingEntry(fact: OperatingFact, locale: Locale): TimelineEntry {
+  const state = operatingCopy[locale]
+  const zh = locale === 'zh'
+  const titles = zh ? { active: '恢复运营', suspended: '暂停运营', read_only: '转为只读存档', closed: '正式闭站' }
+    : { active: 'Operations resumed', suspended: 'Operations suspended', read_only: 'Became a read-only archive', closed: 'Site closed' }
+  const { effective_on, confirmed_at, notes } = fact.operating
+  const note = notes?.[locale] ?? notes?.[zh ? 'en' : 'zh']
+  const at = factDate(fact)
+  return {
+    id: fact.reference, dateTime: at, date: dayLabel(at, locale),
+    category: { label: state.label, palette: colors.domain }, title: titles[fact.value],
+    summary: <><p className={styles.changeValues}><span>{state[fact.previous]}</span><span>→</span><span>{state[fact.value]}</span></p>
+      {note && <p className={styles.note}>{note}</p>}
+      {!effective_on && <Metadata items={[{ text: zh ? '日期为 GoFurry 确认时间' : 'Date reflects GoFurry confirmation' }]} />}</>,
+    evidence: { label: zh ? '运营确认' : 'Editorial confirmation', content: <div className={styles.evidencePanel}>
+      <dl className={styles.evidenceFacts}>
+        {effective_on && <div><dt>{zh ? '实际生效日期' : 'Effective date'}</dt><dd><time dateTime={effective_on}>{archiveDate(effective_on, locale)}</time></dd></div>}
+        <div><dt>{zh ? 'GoFurry 确认时间' : 'Confirmed by GoFurry'}</dt><dd><time dateTime={confirmed_at}>{confirmed_at.replace('T', ' ').replace('Z', ' UTC')}</time></dd></div>
+      </dl>
+    </div> },
+  }
+}
+
+function timelineEntry(events: Fact[], locale: Locale): TimelineEntry {
+  if (events[0].kind === 'operating') return operatingEntry(events[0], locale)
+  const facts = events.filter((event): event is ObservedFact => event.kind !== 'operating')
   const m = copy[locale]
   const fact = facts.find(item => item.confidence === 'high') ?? facts[0]
   const category = fact.kind === 'dns' ? ['DNS', fact.dimension].filter(Boolean).join(' ')
@@ -211,7 +240,7 @@ function MonthChanges({ month, facts, locale }: { month: string; facts: Fact[]; 
   const m = copy[locale]
   // The document provides public fingerprints, so keep each source's evidence
   // even when the published values and exact detection time agree.
-  const events = [...groupBy(facts, fact => JSON.stringify([
+  const events = [...groupBy(facts, fact => fact.kind === 'operating' ? fact.reference : JSON.stringify([
     fact.detected, fact.kind, fact.capability, fact.dimension, fact.host, fact.previous, fact.value,
   ])).values()]
   const routine = events.filter(event => technicalKinds.some(kind => kind === event[0].kind) &&
@@ -237,8 +266,8 @@ function MonthChanges({ month, facts, locale }: { month: string; facts: Fact[]; 
 
 export function RecordedChanges({ document: d, locale }: { document: Snapshot['document']; locale: Locale }) {
   const m = copy[locale]
-  const ordered = [...d.timeline].sort((a, b) => a.detected.localeCompare(b.detected))
-  const byMonth = groupBy(ordered, fact => fact.detected.slice(0, 7))
+  const ordered = [...d.timeline].sort((a, b) => factDate(a).localeCompare(factDate(b)))
+  const byMonth = groupBy(ordered, fact => factDate(fact).slice(0, 7))
   return <section id="recorded-changes" tabIndex={-1} aria-labelledby="archive-changes-heading">
     <SectionHeader id="archive-changes-heading" title={m.timeline} />
     {byMonth.size > 0 ? [...byMonth].map(([month, facts]) => <MonthChanges key={month} month={month} facts={facts} locale={locale} />)
@@ -247,7 +276,7 @@ export function RecordedChanges({ document: d, locale }: { document: Snapshot['d
   </section>
 }
 
-function YearEndRow({ fact, locale }: { fact: Fact; locale: Locale }) {
+function YearEndRow({ fact, locale }: { fact: ObservedFact; locale: Locale }) {
   const m = copy[locale]
   const [expanded, setExpanded] = useState(false)
   const evidenceId = useId()

@@ -13,6 +13,7 @@ import { HeatScore, Tag } from '../main/ui/data-display'
 import { Advertisement } from '../main/ui/linked-media'
 import { Popover } from '../main/ui/overlays'
 import { SiteLogo } from '../navigation/cards'
+import { SiteOperatingBadge } from '../navigation/site-operating'
 import { directoryPath, type Card } from '../navigation/data'
 import { copy as sitesCopy } from '../navigation/messages'
 import { homepageAdvertisement } from './advertisements'
@@ -90,6 +91,7 @@ function DailyDiscovery({ site, date, locale, region }: HomeContext & { site?: C
         to={entityPath('sites', site.public_id, site.slug, locale, region)} lang={label.locale}
         leadingIcon={<SiteLogo className={styles.siteMark} name={label.name} locale={label.locale} src={site.logo_url} />}>
         <span className={styles.discoveryName}>{label.name}</span>
+        <SiteOperatingBadge status={site.operating_status} locale={locale} compact />
       </InternalLink> : <p className={styles.empty}>{site === null ? text.noDiscovery : text.unavailable}</p>}
     </Popover>
   </div>
@@ -117,6 +119,7 @@ function ContentBlock({ page }: { page: HomepageContent & HomeContext }) {
             <Link className={styles.trendingSite} to={entityPath('sites', site.public_id, site.slug, locale, region)} preload={false}>
               <SiteLogo className={styles.trendingLogo} name={label.name} locale={label.locale} src={site.logo_url} />
               <span className={styles.siteName} lang={label.locale}>{label.name}</span>
+              <SiteOperatingBadge status={site.operating_status} locale={locale} compact />
               <HeatScore value={site.heat_score} locale={locale} />
             </Link>
           </li>
@@ -138,12 +141,13 @@ function ContentBlock({ page }: { page: HomepageContent & HomeContext }) {
         </Popover>
       </div>
       {recent.length > 0 ? <ul role="list" className={styles.recentList}>
-        {recent.map(({ kind, public_id, slug, name, language, context, tag }) => (
+        {recent.map(({ kind, public_id, slug, name, language, context, tag, operatingStatus }) => (
           <li key={kind + public_id}>
             <Link className={styles.recentRow} to={entityPath(kind, public_id, slug, locale, region)} preload={false}>
               <Tag palette={recentPalettes[kind]}>{text[kind]}</Tag>
               <span className={styles.recentName} lang={language}>{name}</span>
-              {(context || tag) && <span className={styles.recentContext}>
+              {(context || tag || operatingStatus) && <span className={styles.recentContext}>
+                <SiteOperatingBadge status={operatingStatus} locale={locale} compact />
                 {context && <span className={styles.contextPrimary}>{context}</span>}
                 {tag && <span className={styles.contextTag}>{context && <span aria-hidden="true">· </span>}{tag}</span>}
               </span>}

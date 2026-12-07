@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { Technology } from '../../catalog/site-profile-data'
 import { SiteStatistics, SiteTechnologyOverview } from '../../catalog/site-profile-sections'
+import { SiteAccessConditions } from '../../catalog/site-information'
 import { Link } from '../../main/ui/actions'
 import { categoricalPalettes } from '../../main/ui/categorical-colors'
 import { SegmentedControl } from '../../main/ui/choices'
@@ -135,6 +136,8 @@ export function DataDisplay() {
       <YearEndObservations document={archiveSample} locale="en" />
       <section className={styles.profileDemos} aria-labelledby="profile-display">
         <SectionHeader id="profile-display" as="h3" variant="compact" title="Site profile examples" />
+        <SiteAccessConditions locale="en" access={{ content: 'public', registration: 'invite', paid: true }} />
+        <SiteAccessConditions locale="zh" access={{ content: 'restricted', registration: 'open', paid: false }} />
         <SiteStatistics heading="h4" locale="zh" stats={{ ...sampleWindow, heat_score: 1217, total_detail_views: 28642,
           total_outbound_clicks: 12384, detail_views: 842, outbound_clicks: 384 }} />
         <SiteStatistics heading="h4" locale="en" stats={{ ...sampleWindow, total_detail_views: 1284, total_outbound_clicks: 0 }} />

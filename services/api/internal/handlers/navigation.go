@@ -74,7 +74,7 @@ func NavigationDirectory(service *navigation.Service, region string) fiber.Handl
 		if region == "CN" {
 			f.Locale = "zh"
 		}
-		if len(c.Request().URI().QueryString()) > 2048 {
+		if len(c.Request().URI().QueryString()) > 12288 {
 			return navigationResponse(c, nil, catalog.ErrInvalid)
 		}
 		var cursor string
@@ -94,6 +94,8 @@ func NavigationDirectory(service *navigation.Service, region string) fiber.Handl
 				f.Categories = strings.Split(text, ",")
 			case "tags":
 				f.Tags = strings.Split(text, ",")
+			case "languages":
+				f.Languages = strings.Split(text, ",")
 			case "sort":
 				f.Sort = text
 			case "operating_status":
@@ -127,7 +129,7 @@ func NavigationSearch(service *navigation.Service, region string) fiber.Handler 
 		args := c.Request().URI().QueryArgs()
 		limit := int32(12)
 		seen := make(map[string]bool, 3)
-		invalid := len(c.Request().URI().QueryString()) > 2048
+		invalid := len(c.Request().URI().QueryString()) > 12288
 		args.VisitAll(func(key, value []byte) {
 			name, text := string(key), string(value)
 			invalid = invalid || seen[name] || text == ""

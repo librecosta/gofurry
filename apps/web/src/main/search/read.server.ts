@@ -6,6 +6,7 @@ import { normalizeKeyword } from '../../navigation/data'
 import { categories, copy as siteCopy } from '../../navigation/messages'
 import { navigationRegion, readSiteSearch } from '../../navigation/read.server'
 import { normalizeSearchQuery, searchChannels, type CatalogSearch, type SearchGroup, type SearchResult, type SearchUpdate } from './model'
+import { siteQueryEncodedLimit } from './query'
 
 const headers = { 'Cache-Control': 'no-store', 'X-GoFurry-Content-Mode': 'SFW' }
 
@@ -13,7 +14,7 @@ export function relayCatalogSearch(request: Request) {
   const { search, searchParams } = new URL(request.url)
   const locale = searchParams.get('locale')
   const q = normalizeSearchQuery(searchParams.get('q'))
-  if (search.length > 2048 || searchParams.size !== 2 || !q || (locale !== 'en' && locale !== 'zh')) {
+  if (search.length > siteQueryEncodedLimit || searchParams.size !== 2 || !q || (locale !== 'en' && locale !== 'zh')) {
     return new Response(null, { status: 400, headers })
   }
   const cancel = new AbortController()
@@ -57,6 +58,7 @@ function queryCatalog(q: string, locale: Locale, limit: 4 | 12, signal: AbortSig
     })
   }
   const games = async (): Promise<SearchResult[]> => {
+    if (Array.from(q).length > 100) return []
     const result = await readGames('directory', locale, region, { q }, signal, { limit })
     if (result.state !== 'ready' || !('items' in result.data) || result.data.items.length > limit) throw new Error('Invalid game search response')
     return result.data.items.map(item => {

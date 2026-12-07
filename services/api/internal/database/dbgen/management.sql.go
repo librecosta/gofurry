@@ -507,7 +507,7 @@ func (q *Queries) ManagementSiteAddresses(ctx context.Context, siteID uuid.UUID)
 }
 
 const managementSiteText = `-- name: ManagementSiteText :many
-SELECT locale,name,summary,body,operating_note FROM site_localizations WHERE site_id=$1 ORDER BY locale
+SELECT locale,name,summary,body,operating_note,access_note FROM site_localizations WHERE site_id=$1 ORDER BY locale
 `
 
 type ManagementSiteTextRow struct {
@@ -516,6 +516,7 @@ type ManagementSiteTextRow struct {
 	Summary       string `json:"summary"`
 	Body          string `json:"body"`
 	OperatingNote string `json:"operating_note"`
+	AccessNote    string `json:"access_note"`
 }
 
 func (q *Queries) ManagementSiteText(ctx context.Context, siteID uuid.UUID) ([]ManagementSiteTextRow, error) {
@@ -533,6 +534,7 @@ func (q *Queries) ManagementSiteText(ctx context.Context, siteID uuid.UUID) ([]M
 			&i.Summary,
 			&i.Body,
 			&i.OperatingNote,
+			&i.AccessNote,
 		); err != nil {
 			return nil, err
 		}

@@ -197,3 +197,17 @@
   .identity .mark { inline-size: 64px; block-size: 64px; font-size: 26px; }
   .visit { grid-column: 1 / -1; }
 }
+.accessConditions, .officialLinks {
+  display: grid;
+  gap: 6px;
+}
+
+.accessNote, .officialLinks {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.officialLinks {
+  padding: 0;
+  list-style: none;
+}

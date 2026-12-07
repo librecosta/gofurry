@@ -101,7 +101,7 @@ type Home struct {
 
 type Filters struct {
 	Keyword, Sort, Locale, OperatingStatus string
-	Categories, Tags                       []string
+	Categories, Tags, Languages            []string
 	PageSize                               int32
 }
 
@@ -150,8 +150,13 @@ func cleanCodes(values []string, maximum int, valid func(string) bool) ([]string
 func normalize(f Filters) (Filters, error) {
 	var valid bool
 	f.Keyword = strings.TrimSpace(f.Keyword)
-	if !utf8.ValidString(f.Keyword) || utf8.RuneCountInString(f.Keyword) > 80 || strings.ContainsFunc(f.Keyword, unicode.IsControl) {
+	if !utf8.ValidString(f.Keyword) || len(f.Keyword) > 2048 || strings.ContainsFunc(f.Keyword, unicode.IsControl) {
 		return f, catalog.ErrInvalid
+	}
+	if utf8.RuneCountInString(f.Keyword) > 80 {
+		if urls, _, _ := catalog.SiteSearchAddress(f.Keyword); len(urls) == 0 {
+			return f, catalog.ErrInvalid
+		}
 	}
 	if f.Locale != "en" && f.Locale != "zh" {
 		return f, catalog.ErrInvalid
@@ -180,9 +185,15 @@ func normalize(f Filters) (Filters, error) {
 	if f.Categories, valid = cleanCodes(f.Categories, 8, catalog.NavigationCategory); !valid {
 		return f, catalog.ErrInvalid
 	}
-	if f.Tags, valid = cleanCodes(f.Tags, 8, catalog.NavigationTag); !valid {
+	if f.Tags, valid = cleanCodes(f.Tags, len(catalog.NavigationTags()), catalog.NavigationTag); !valid {
 		return f, catalog.ErrInvalid
 	}
+	langs, err := catalog.SiteLanguages(f.Languages)
+	if err != nil {
+		return f, err
+	}
+	f.Languages = append([]string{}, langs...)
+	slices.Sort(f.Languages)
 	return f, nil
 }
 
@@ -279,7 +290,9 @@ func (s *Service) Directory(ctx context.Context, filters Filters, cursor string)
 		if cursor != "" && after.Generation != generation {
 			return result, catalog.ErrInvalid
 		}
+		urls, origins, host := catalog.SiteSearchAddress(f.Keyword)
 		row, err := q.NavigationDirectory(ctx, dbgen.NavigationDirectoryParams{Keyword: f.Keyword, OrderBy: result.EffectiveSort,
+			ExactUrls: urls, ExactOrigins: origins, Hostname: host, Languages: f.Languages,
 			SearchTags: keywordTags(f.Keyword), Locale: f.Locale, UseHeat: generation != 0, Categories: f.Categories, Tags: f.Tags,
 			AfterID: after.ID, PageSize: f.PageSize + 1, OperatingStatus: f.OperatingStatus})
 		if err != nil {
@@ -316,7 +329,9 @@ func (s *Service) Search(ctx context.Context, keyword, locale string, limit int3
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
+	urls, origins, host := catalog.SiteSearchAddress(f.Keyword)
 	rows, err := dbgen.New(s.pool).NavigationSearch(ctx, dbgen.NavigationSearchParams{
+		ExactUrls: urls, ExactOrigins: origins, Hostname: host,
 		Keyword: f.Keyword, SearchTags: keywordTags(f.Keyword), Locale: f.Locale, PageSize: limit,
 	})
 	if err != nil {

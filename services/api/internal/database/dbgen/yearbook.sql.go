@@ -91,7 +91,7 @@ func (q *Queries) AuditYearbookReferences(ctx context.Context) ([]AuditYearbookR
 }
 
 const findYearbookSite = `-- name: FindYearbookSite :one
-SELECT id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, first_published_at, content_rating, primary_category, secondary_categories, navigation_tags, logo_asset_key, featured_cover_asset_key, operating_status, operating_effective_on, suspended_visit_allowed, operating_status_changed_at, operating_status_changed_by FROM sites WHERE public_id=$1
+SELECT id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, first_published_at, content_rating, primary_category, secondary_categories, navigation_tags, logo_asset_key, featured_cover_asset_key, operating_status, operating_effective_on, suspended_visit_allowed, operating_status_changed_at, operating_status_changed_by, supported_languages, access_content, access_registration, access_paid, official_links FROM sites WHERE public_id=$1
 `
 
 func (q *Queries) FindYearbookSite(ctx context.Context, publicID string) (Site, error) {
@@ -119,6 +119,11 @@ func (q *Queries) FindYearbookSite(ctx context.Context, publicID string) (Site, 
 		&i.SuspendedVisitAllowed,
 		&i.OperatingStatusChangedAt,
 		&i.OperatingStatusChangedBy,
+		&i.SupportedLanguages,
+		&i.AccessContent,
+		&i.AccessRegistration,
+		&i.AccessPaid,
+		&i.OfficialLinks,
 	)
 	return i, err
 }
@@ -142,7 +147,7 @@ func (q *Queries) HideYearbook(ctx context.Context, arg HideYearbookParams) (int
 }
 
 const lockYearbookSite = `-- name: LockYearbookSite :one
-SELECT id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, first_published_at, content_rating, primary_category, secondary_categories, navigation_tags, logo_asset_key, featured_cover_asset_key, operating_status, operating_effective_on, suspended_visit_allowed, operating_status_changed_at, operating_status_changed_by FROM sites WHERE public_id=$1 FOR UPDATE
+SELECT id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, first_published_at, content_rating, primary_category, secondary_categories, navigation_tags, logo_asset_key, featured_cover_asset_key, operating_status, operating_effective_on, suspended_visit_allowed, operating_status_changed_at, operating_status_changed_by, supported_languages, access_content, access_registration, access_paid, official_links FROM sites WHERE public_id=$1 FOR UPDATE
 `
 
 func (q *Queries) LockYearbookSite(ctx context.Context, publicID string) (Site, error) {
@@ -170,6 +175,11 @@ func (q *Queries) LockYearbookSite(ctx context.Context, publicID string) (Site, 
 		&i.SuspendedVisitAllowed,
 		&i.OperatingStatusChangedAt,
 		&i.OperatingStatusChangedBy,
+		&i.SupportedLanguages,
+		&i.AccessContent,
+		&i.AccessRegistration,
+		&i.AccessPaid,
+		&i.OfficialLinks,
 	)
 	return i, err
 }
@@ -644,6 +654,56 @@ func (q *Queries) YearbookHead(ctx context.Context, arg YearbookHeadParams) (Sit
 		&i.CheckedAt,
 	)
 	return i, err
+}
+
+const yearbookOperatingChanges = `-- name: YearbookOperatingChanges :many
+SELECT id,previous_status,operating_status,effective_on,confirmed_at,notes
+FROM site_operating_history WHERE site_id=$1
+ AND coalesce(effective_on,(confirmed_at AT TIME ZONE 'UTC')::date)>=$2::date
+ AND coalesce(effective_on,(confirmed_at AT TIME ZONE 'UTC')::date)<$3::date
+ORDER BY confirmed_at,id LIMIT 4097
+`
+
+type YearbookOperatingChangesParams struct {
+	SiteID   uuid.UUID   `json:"site_id"`
+	FromDay  pgtype.Date `json:"from_day"`
+	UntilDay pgtype.Date `json:"until_day"`
+}
+
+type YearbookOperatingChangesRow struct {
+	ID              uuid.UUID          `json:"id"`
+	PreviousStatus  string             `json:"previous_status"`
+	OperatingStatus string             `json:"operating_status"`
+	EffectiveOn     pgtype.Date        `json:"effective_on"`
+	ConfirmedAt     pgtype.Timestamptz `json:"confirmed_at"`
+	Notes           []byte             `json:"notes"`
+}
+
+func (q *Queries) YearbookOperatingChanges(ctx context.Context, arg YearbookOperatingChangesParams) ([]YearbookOperatingChangesRow, error) {
+	rows, err := q.db.Query(ctx, yearbookOperatingChanges, arg.SiteID, arg.FromDay, arg.UntilDay)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []YearbookOperatingChangesRow{}
+	for rows.Next() {
+		var i YearbookOperatingChangesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.PreviousStatus,
+			&i.OperatingStatus,
+			&i.EffectiveOn,
+			&i.ConfirmedAt,
+			&i.Notes,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const yearbookPrimaryChanges = `-- name: YearbookPrimaryChanges :many

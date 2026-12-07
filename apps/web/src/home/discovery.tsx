@@ -9,6 +9,7 @@ import { localizedPath, type Locale, type Region } from '../locale-path'
 import { Metadata, SectionHeader } from '../main/ui/editorial'
 import { MediaFrame } from '../main/ui/media-frame'
 import { SiteLogo } from '../navigation/cards'
+import { SiteOperatingBadge } from '../navigation/site-operating'
 import { directoryPath, type Card } from '../navigation/data'
 import { categories, copy as sitesCopy } from '../navigation/messages'
 import styles from './discovery.module.scss'
@@ -52,6 +53,7 @@ export function FeaturedDiscovery({ locale, region, sites, games }: DiscoveryCon
               <div className={styles.siteCopy}>
                 <h3 lang={language}>{name}</h3>
                 <p className={styles.category}>{category}</p>
+                <SiteOperatingBadge status={site.operating_status} locale={locale} compact />
                 {summary && <p lang={language} className={styles.summary}>{summary}</p>}
               </div>
             </Link>

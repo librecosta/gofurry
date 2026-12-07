@@ -10,6 +10,8 @@ import { SelectField } from '../main/ui/picker-fields'
 import { criteriaParams, criteriaQuery, emptyCriteria, normalizeCriteria, normalizeKeyword, sorts, type Criteria, type Directory } from './data'
 import { DirectoryCard, DirectoryCardSkeleton } from './directory-card'
 import { DirectoryFilterDialog, DirectoryFilters, toggleFilter, type FilterDimension } from './directory-filters'
+import { siteLanguageName } from './site-language'
+import { siteQueryInputLimit } from '../main/search/query'
 import { useDirectoryPages } from './directory-pagination'
 import { categories, copy } from './messages'
 import { operatingCopy } from './site-operating'
@@ -79,7 +81,7 @@ export function DirectoryPage({ page, data }: { page: Page; data: Directory }) {
   }
 
   function clearFilters() {
-    commit({ ...(submitted.current?.criteria ?? criteria), q: query, tags: [], category: [], operating_status: undefined })
+    commit({ ...(submitted.current?.criteria ?? criteria), q: query, tags: [], category: [], languages: [], operating_status: undefined })
   }
 
   function changeOperating(operating_status?: OperatingFilter) {
@@ -97,6 +99,7 @@ export function DirectoryPage({ page, data }: { page: Page; data: Directory }) {
   const chips = [
     ...criteria.category.map(code => ({ dimension: 'category' as const, code, label: categories[code as keyof typeof categories][locale] })),
     ...criteria.tags.map(code => ({ dimension: 'tags' as const, code, label: data.tag_registry.find(term => term.code === code)?.[locale] ?? code })),
+    ...criteria.languages.map(code => ({ dimension: 'languages' as const, code, label: siteLanguageName(code, locale) })),
   ]
   const order = sorts.filter(sort => sort !== 'relevance' || criteria.q).map(value => ({ value, label: m[value] }))
   const ctx = { locale, region, interactions: data.interactions, tags: data.tag_registry }
@@ -116,7 +119,7 @@ export function DirectoryPage({ page, data }: { page: Page; data: Directory }) {
     <form role="search" action={path} onSubmit={submit} className={styles.search}>
       {Object.entries(criteriaParams(criteria)).filter(([name, value]) => name !== 'q' && value).map(([name, value]) =>
         <input key={name} type="hidden" name={name} value={value} />)}
-      <SearchField label={m.search} placeholder={m.placeholder} value={query} name="q" autoComplete="off" hideLabel
+      <SearchField label={m.search} placeholder={m.placeholder} value={query} name="q" maxLength={siteQueryInputLimit} autoComplete="off" hideLabel
         clearLabel={m.clearSearch} onValueChange={search}
         onCompositionStart={() => { setComposing(true); clearTimeout(debounce.current); listing.cancel() }}
         onCompositionEnd={() => setComposing(false)} />

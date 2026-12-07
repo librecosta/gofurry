@@ -104,6 +104,42 @@ func siteAddressCandidates(u *url.URL) (string, []string) {
 	return key, candidates
 }
 
+// SiteSearchAddress derives candidate keys with the same equivalence as address ownership.
+func SiteSearchAddress(raw string) (urls, origins []string, hostname string) {
+	absolute := explicitURLScheme.MatchString(raw)
+	if !absolute {
+		if !strings.ContainsAny(raw, ".[") {
+			return nil, nil, ""
+		}
+		candidate, err := url.Parse("https://" + raw)
+		if err != nil {
+			return nil, nil, ""
+		}
+		scheme := "https://"
+		if candidate.Port() == "80" {
+			scheme = "http://"
+		}
+		raw = scheme + raw
+	}
+	normalized, err := normalizeURL(raw)
+	if err != nil {
+		return nil, nil, ""
+	}
+	u, err := url.Parse(normalized)
+	if err != nil {
+		return nil, nil, ""
+	}
+	_, urls = siteAddressCandidates(u)
+	if (u.Path == "" || u.Path == "/") && u.RawQuery == "" && !u.ForceQuery {
+		if !absolute && u.Port() == "" {
+			hostname = u.Hostname()
+		} else {
+			origins = []string{"http://" + u.Host, "https://" + u.Host}
+		}
+	}
+	return urls, origins, hostname
+}
+
 // ManagementSiteAddressOwners uses the same equivalent URLs as the write path.
 func (s *Service) ManagementSiteAddressOwners(ctx context.Context, raw string) ([]dbgen.SiteAddressOwnersRow, error) {
 	_, address, err := normalizeSiteIntakeAddress([]Address{{Kind: "primary", URL: raw}})

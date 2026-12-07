@@ -46,7 +46,7 @@ func (q *Queries) AddCatalogPublicationDecision(ctx context.Context, arg AddCata
 
 const initialSitePolicy = `-- name: InitialSitePolicy :one
 UPDATE sites SET content_rating='sfw',revision=revision+1,updated_at=transaction_timestamp()
-WHERE id=$1 RETURNING id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, first_published_at, content_rating, primary_category, secondary_categories, navigation_tags, logo_asset_key, featured_cover_asset_key, operating_status, operating_effective_on, suspended_visit_allowed, operating_status_changed_at, operating_status_changed_by
+WHERE id=$1 RETURNING id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, first_published_at, content_rating, primary_category, secondary_categories, navigation_tags, logo_asset_key, featured_cover_asset_key, operating_status, operating_effective_on, suspended_visit_allowed, operating_status_changed_at, operating_status_changed_by, supported_languages, access_content, access_registration, access_paid, official_links
 `
 
 func (q *Queries) InitialSitePolicy(ctx context.Context, id uuid.UUID) (Site, error) {
@@ -74,6 +74,11 @@ func (q *Queries) InitialSitePolicy(ctx context.Context, id uuid.UUID) (Site, er
 		&i.SuspendedVisitAllowed,
 		&i.OperatingStatusChangedAt,
 		&i.OperatingStatusChangedBy,
+		&i.SupportedLanguages,
+		&i.AccessContent,
+		&i.AccessRegistration,
+		&i.AccessPaid,
+		&i.OfficialLinks,
 	)
 	return i, err
 }
@@ -106,7 +111,7 @@ func (q *Queries) LockGamePublicID(ctx context.Context, publicID string) (Game, 
 const restoreSitePublication = `-- name: RestoreSitePublication :one
 UPDATE sites SET status='published',archived_at=NULL,published_at=coalesce(published_at,transaction_timestamp()),
  revision=revision+1,updated_at=transaction_timestamp()
-WHERE id=$1 RETURNING id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, first_published_at, content_rating, primary_category, secondary_categories, navigation_tags, logo_asset_key, featured_cover_asset_key, operating_status, operating_effective_on, suspended_visit_allowed, operating_status_changed_at, operating_status_changed_by
+WHERE id=$1 RETURNING id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, first_published_at, content_rating, primary_category, secondary_categories, navigation_tags, logo_asset_key, featured_cover_asset_key, operating_status, operating_effective_on, suspended_visit_allowed, operating_status_changed_at, operating_status_changed_by, supported_languages, access_content, access_registration, access_paid, official_links
 `
 
 func (q *Queries) RestoreSitePublication(ctx context.Context, id uuid.UUID) (Site, error) {
@@ -134,6 +139,11 @@ func (q *Queries) RestoreSitePublication(ctx context.Context, id uuid.UUID) (Sit
 		&i.SuspendedVisitAllowed,
 		&i.OperatingStatusChangedAt,
 		&i.OperatingStatusChangedBy,
+		&i.SupportedLanguages,
+		&i.AccessContent,
+		&i.AccessRegistration,
+		&i.AccessPaid,
+		&i.OfficialLinks,
 	)
 	return i, err
 }

@@ -108,7 +108,7 @@ func (s *Service) ReviewSiteNavigation(ctx context.Context, region, id string, r
 		in.Primary != "" && (!NavigationCategory(in.Primary) || slices.Contains(secondary, in.Primary)) {
 		return invalid, ErrInvalid
 	}
-	tags, ok := navigationCodes(in.Tags, 8, NavigationTag)
+	tags, ok := navigationCodes(in.Tags, len(navigationTags), NavigationTag)
 	if !ok {
 		return invalid, ErrInvalid
 	}

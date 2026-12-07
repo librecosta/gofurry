@@ -7,6 +7,7 @@ import type { Locale, Region } from '../../locale-path'
 import { IconButton } from '../ui/actions'
 import { SearchField } from '../ui/fields'
 import { channelSearchHref, normalizeSearchQuery, searchChannels, searchCopy, searchHref, type CatalogSearch, type SearchUpdate } from './model'
+import { siteQueryInputLimit } from './query'
 import { SearchResultLink } from './results'
 import styles from './search.module.scss'
 
@@ -120,7 +121,7 @@ export function HeaderSearch({ locale, region, open, onOpenChange }: {
         }
       }}>
       <SearchField className={styles.mastheadField} hideLabel label={copy.search} placeholder={copy.placeholder}
-        clearLabel={copy.clear} inputRef={input} value={query} name="q" maxLength={100} autoComplete="off"
+        clearLabel={copy.clear} inputRef={input} value={query} name="q" maxLength={siteQueryInputLimit} autoComplete="off"
         role="combobox" aria-expanded={expanded} aria-controls={expanded ? id : undefined}
         aria-autocomplete="list" aria-activedescendant={active >= 0 ? optionId(options[active]) : undefined}
         onFocus={() => onOpenChange(true)} onClick={() => onOpenChange(true)}

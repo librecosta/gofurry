@@ -345,7 +345,7 @@ func testAnnualSelection(t *testing.T, pool *pgxpool.Pool, svc *Service) {
 	result, err := svc.Preview(t.Context(), id, 2025)
 	checked(t, err)
 	doc := result.Document
-	if !result.Eligible || doc.Algorithm != 2 || len(doc.Timeline) != 40 || doc.TimelineOmitted != 13 {
+	if !result.Eligible || doc.Algorithm != algorithm || len(doc.Timeline) != 40 || doc.TimelineOmitted != 13 {
 		t.Fatalf("unexpected selected timeline: eligible=%v selected=%d omitted=%d", result.Eligible, len(doc.Timeline), doc.TimelineOmitted)
 	}
 	for _, kind := range []string{"domain", "http", "technology"} {

@@ -95,12 +95,16 @@ WITH scored AS MATERIALIZED (
   ),'') ELSE '' END COLLATE "C" AS name_key
  FROM site_public_navigation s
  LEFT JOIN site_navigation_heat h ON sqlc.arg(use_heat)::boolean AND h.site_id=s.id AND s.discoverable
- LEFT JOIN site_keyword_matches(sqlc.arg(keyword)::text,sqlc.arg(search_tags)::text[]) f ON f.site_id=s.id
+ LEFT JOIN site_keyword_matches(sqlc.arg(keyword)::text,sqlc.arg(search_tags)::text[],sqlc.arg(exact_urls)::text[],
+  sqlc.arg(exact_origins)::text[],sqlc.arg(hostname)::text) f ON f.site_id=s.id
  WHERE (sqlc.arg(operating_status)::text='all' OR
   CASE WHEN sqlc.arg(operating_status)::text='available' THEN s.discoverable ELSE s.operating_status=sqlc.arg(operating_status) END)
  AND (cardinality(sqlc.arg(categories)::text[])=0 OR s.primary_category=ANY(sqlc.arg(categories)::text[])
   OR s.secondary_categories && sqlc.arg(categories)::text[])
  AND (cardinality(sqlc.arg(tags)::text[])=0 OR s.navigation_tags && sqlc.arg(tags)::text[])
+ AND (cardinality(sqlc.arg(languages)::text[])=0 OR EXISTS (
+  SELECT 1 FROM sites i WHERE i.id=s.id AND i.status='published' AND i.content_rating='sfw'
+   AND i.supported_languages && sqlc.arg(languages)::text[]))
  AND (sqlc.arg(keyword)::text='' OR f.site_id IS NOT NULL)
 ), anchor AS MATERIALIZED (
  SELECT * FROM scored WHERE public_id=sqlc.arg(after_id)::text
@@ -124,7 +128,8 @@ LEFT JOIN site_addresses a ON a.site_id=s.id AND a.active AND a.kind='primary' A
 -- name: NavigationSearch :many
 WITH page AS (
  SELECT s.id,s.public_id,s.slug,s.primary_category,s.logo_asset_key,s.operating_status,f.relevance::bigint AS relevance
- FROM site_keyword_matches(sqlc.arg(keyword)::text,sqlc.arg(search_tags)::text[]) f
+ FROM site_keyword_matches(sqlc.arg(keyword)::text,sqlc.arg(search_tags)::text[],sqlc.arg(exact_urls)::text[],
+  sqlc.arg(exact_origins)::text[],sqlc.arg(hostname)::text) f
  JOIN site_public_navigation s ON s.id=f.site_id
  ORDER BY relevance DESC,s.public_id LIMIT sqlc.arg(page_size)
 )

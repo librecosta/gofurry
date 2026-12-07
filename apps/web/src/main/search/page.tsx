@@ -5,6 +5,7 @@ import { Button } from '../ui/actions'
 import { SearchField } from '../ui/fields'
 import { SectionHeader } from '../ui/editorial'
 import { channelSearchHref, normalizeSearchQuery, searchChannels, searchCopy, searchHref, type CatalogSearch } from './model'
+import { siteQueryInputLimit } from './query'
 import { SearchResultLink } from './results'
 import styles from './search.module.scss'
 
@@ -19,7 +20,7 @@ export function SearchPage({ q, locale, region, results }: { q: string; locale: 
       void navigate({ href: searchHref(normalizeSearchQuery(query), locale, region) })
     }}>
       <SearchField hideLabel label={copy.search} placeholder={copy.placeholder} clearLabel={copy.clear}
-        value={query} onValueChange={setQuery} name="q" maxLength={100} />
+        value={query} onValueChange={setQuery} name="q" maxLength={siteQueryInputLimit} />
       <Button type="submit">{copy.search}</Button>
     </form>
     {results ? <div className={styles.pageGroups}>

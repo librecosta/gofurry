@@ -2,6 +2,7 @@ import { webConfig } from '../web-config.server'
 import { readCatalogAPI } from '../catalog/read-api.server'
 import type { Locale, Region } from '../locale-path'
 import { apiQuery, decodeDirectory, decodeHome, decodeRandomSites, decodeSiteSearch, directoryPageSize, normalizeCriteria, type Criteria } from './data'
+import { siteQueryEncodedLimit } from '../main/search/query'
 
 const unavailable = () => new Response(null, { status: 503, headers: { 'Cache-Control': 'no-store' } })
 function relayReadError(response: Response) {
@@ -13,7 +14,7 @@ function relayReadError(response: Response) {
   }
   return response.status === 400 ? new Response(null, { status: 400, headers }) : unavailable()
 }
-const queryKeys = ['q', 'category', 'tags', 'sort', 'locale', 'cursor', 'page_size', 'operating_status']
+const queryKeys = ['q', 'category', 'tags', 'languages', 'sort', 'locale', 'cursor', 'page_size', 'operating_status']
 
 export function navigationRegion(): Region {
   const region = webConfig().region
@@ -59,7 +60,7 @@ export async function relayDirectory(request: Request) {
     const url = new URL(request.url)
     const params = url.searchParams
     const size = params.get('page_size')
-    if (url.search.length > 2048 || [...params.keys()].some(key => !queryKeys.includes(key) || params.getAll(key).length !== 1) ||
+    if (url.search.length > siteQueryEncodedLimit || [...params.keys()].some(key => !queryKeys.includes(key) || params.getAll(key).length !== 1) ||
       !/^[A-Za-z0-9_-]{1,200}$/.test(params.get('cursor') ?? '') || !['en', 'zh'].includes(params.get('locale') ?? '') ||
       size !== null && size !== String(directoryPageSize)) {
       return new Response(null, { status: 400, headers: { 'Cache-Control': 'no-store' } })
