@@ -15,7 +15,7 @@ export type Fact = {
 export type Coverage = {
   period_start: string; period_end: string; recorded_from: string; recorded_to: string; days: number; period_days: number;
   partial_year: boolean; months: number[]; unknown: { from: string; to: string }[];
-  sources: { host: string; capability: string; scopes: number }[]; sources_omitted: number
+  sources: { host: string; capability: string; scopes: number; regions?: string[] }[]; sources_omitted: number
 }
 export type Snapshot = {
   public_id: string; slug: string; year: number; revision: number; published_at: string; site_available: boolean; current_names: Name[];
@@ -57,7 +57,8 @@ function decode(value: unknown, input: Input): Snapshot {
     !date(c.recorded_from) || !date(c.recorded_to) || !count(c.days, 366) || ![365, 366].includes(c.period_days) || typeof c.partial_year !== 'boolean' ||
     !Array.isArray(c.months) || c.months.length !== 12 || !c.months.every(mask => count(mask, 0x7fffffff)) ||
     !Array.isArray(c.unknown) || c.unknown.length > 183 || !c.unknown.every(r => r && date(r.from) && date(r.to)) ||
-    !Array.isArray(c.sources) || c.sources.length > 24 || !c.sources.every(s => s && bounded(s.host, 253) && bounded(s.capability, 12) && count(s.scopes, 4096)) ||
+    !Array.isArray(c.sources) || c.sources.length > 24 || !c.sources.every(s => s && bounded(s.host, 253) && bounded(s.capability, 12) && count(s.scopes, 4096) &&
+      (s.regions === undefined || Array.isArray(s.regions) && s.regions.every(region => bounded(region, 35)))) ||
     !count(c.sources_omitted, 4096)) throw new Error('Invalid yearbook')
   return y
 }

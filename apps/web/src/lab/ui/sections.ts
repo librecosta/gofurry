@@ -30,6 +30,7 @@ export const mainSections = [
   ['media', 'Media'],
   ['advertising', 'Advertising'],
   ['data-display', 'Data display'],
+  ['archives', 'Archives'],
   ['reading', 'Reading'],
   ['layouts', 'Layouts'],
   ['components', 'Component directory'],

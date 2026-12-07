@@ -107,14 +107,18 @@ func (q *Queries) GetSiteWebV2Current(ctx context.Context, arg GetSiteWebV2Curre
 
 const putSiteWebV2Coverage = `-- name: PutSiteWebV2Coverage :exec
 INSERT INTO site_web_v2_coverage
-(site_id,address_id,source_key,capability,scope_key,month,day_mask,first_confirmed_at,last_confirmed_at)
+(site_id,address_id,source_key,capability,scope_key,month,day_mask,first_confirmed_at,last_confirmed_at,last_result)
 VALUES ($1,$2,$3,$4,$5,date_trunc('month',$6::timestamptz AT TIME ZONE 'UTC')::date,
  1::bigint<<(extract(day FROM $6::timestamptz AT TIME ZONE 'UTC')::integer-1),
- $6,$6)
+ $6,$6,$7::jsonb)
 ON CONFLICT (site_id,address_id,source_key,capability,scope_key,month) DO UPDATE SET
  day_mask=site_web_v2_coverage.day_mask|excluded.day_mask,
  first_confirmed_at=least(site_web_v2_coverage.first_confirmed_at,excluded.first_confirmed_at),
- last_confirmed_at=greatest(site_web_v2_coverage.last_confirmed_at,excluded.last_confirmed_at)
+ last_confirmed_at=greatest(site_web_v2_coverage.last_confirmed_at,excluded.last_confirmed_at),
+ last_result=CASE WHEN excluded.last_result IS NOT NULL AND (site_web_v2_coverage.last_result IS NULL OR
+  ((site_web_v2_coverage.last_result->>'observed_at')::timestamptz,(site_web_v2_coverage.last_result->>'position')::bigint)
+  < (excluded.last_confirmed_at,(excluded.last_result->>'position')::bigint))
+  THEN excluded.last_result ELSE site_web_v2_coverage.last_result END
 `
 
 type PutSiteWebV2CoverageParams struct {
@@ -124,6 +128,7 @@ type PutSiteWebV2CoverageParams struct {
 	Capability string             `json:"capability"`
 	ScopeKey   string             `json:"scope_key"`
 	ObservedAt pgtype.Timestamptz `json:"observed_at"`
+	LastResult []byte             `json:"last_result"`
 }
 
 func (q *Queries) PutSiteWebV2Coverage(ctx context.Context, arg PutSiteWebV2CoverageParams) error {
@@ -134,6 +139,7 @@ func (q *Queries) PutSiteWebV2Coverage(ctx context.Context, arg PutSiteWebV2Cove
 		arg.Capability,
 		arg.ScopeKey,
 		arg.ObservedAt,
+		arg.LastResult,
 	)
 	return err
 }
@@ -178,17 +184,25 @@ func (q *Queries) PutSiteWebV2Current(ctx context.Context, arg PutSiteWebV2Curre
 }
 
 const siteWebV2Addresses = `-- name: SiteWebV2Addresses :many
-SELECT a.id,a.site_id,a.url,a.kind,coalesce(uuid_extract_timestamp(a.id),s.created_at)::timestamptz AS created_at
+SELECT a.id,a.site_id,a.url,p.kind,p.effective_from AS created_at
 FROM site_addresses a JOIN sites s ON s.id=a.site_id
-WHERE a.active AND s.status IN ('draft','published')
- AND ((substring(a.url from '^[^:]+://([^/?#]+)') = $1::text
-      OR ($2::boolean AND split_part(substring(a.url from '^[^:]+://([^/?#]+)'),':',1) = $1::text)))
+JOIN LATERAL (
+ SELECT p.kind,p.effective_from FROM site_address_periods p WHERE p.address_id=a.id
+ AND ((p.effective_from<=$1::timestamptz
+    AND (p.effective_until IS NULL OR $1::timestamptz<p.effective_until))
+   OR (a.active AND p.effective_until IS NULL))
+ ORDER BY (p.effective_from<=$1::timestamptz) DESC,p.effective_from DESC LIMIT 1
+) p ON true
+WHERE s.status IN ('draft','published')
+ AND ((substring(a.url from '^[^:]+://([^/?#]+)') = $2::text
+      OR ($3::boolean AND split_part(substring(a.url from '^[^:]+://([^/?#]+)'),':',1) = $2::text)))
 ORDER BY a.id
 `
 
 type SiteWebV2AddressesParams struct {
-	Authority string `json:"authority"`
-	IsDomain  bool   `json:"is_domain"`
+	ObservedAt pgtype.Timestamptz `json:"observed_at"`
+	Authority  string             `json:"authority"`
+	IsDomain   bool               `json:"is_domain"`
 }
 
 type SiteWebV2AddressesRow struct {
@@ -200,7 +214,7 @@ type SiteWebV2AddressesRow struct {
 }
 
 func (q *Queries) SiteWebV2Addresses(ctx context.Context, arg SiteWebV2AddressesParams) ([]SiteWebV2AddressesRow, error) {
-	rows, err := q.db.Query(ctx, siteWebV2Addresses, arg.Authority, arg.IsDomain)
+	rows, err := q.db.Query(ctx, siteWebV2Addresses, arg.ObservedAt, arg.Authority, arg.IsDomain)
 	if err != nil {
 		return nil, err
 	}
@@ -214,172 +228,6 @@ func (q *Queries) SiteWebV2Addresses(ctx context.Context, arg SiteWebV2Addresses
 			&i.Url,
 			&i.Kind,
 			&i.CreatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const yearbookNativeCoverage = `-- name: YearbookNativeCoverage :many
-SELECT source_key,capability,scope_key,month,day_mask,first_confirmed_at,last_confirmed_at
-FROM site_web_v2_coverage
-WHERE site_id=$1 AND month>=$2::date AND month<$3::date
-ORDER BY month,address_id,capability,scope_key LIMIT 4097
-`
-
-type YearbookNativeCoverageParams struct {
-	SiteID   uuid.UUID   `json:"site_id"`
-	FromDay  pgtype.Date `json:"from_day"`
-	UntilDay pgtype.Date `json:"until_day"`
-}
-
-type YearbookNativeCoverageRow struct {
-	SourceKey        string             `json:"source_key"`
-	Capability       string             `json:"capability"`
-	ScopeKey         string             `json:"scope_key"`
-	Month            pgtype.Date        `json:"month"`
-	DayMask          int64              `json:"day_mask"`
-	FirstConfirmedAt pgtype.Timestamptz `json:"first_confirmed_at"`
-	LastConfirmedAt  pgtype.Timestamptz `json:"last_confirmed_at"`
-}
-
-func (q *Queries) YearbookNativeCoverage(ctx context.Context, arg YearbookNativeCoverageParams) ([]YearbookNativeCoverageRow, error) {
-	rows, err := q.db.Query(ctx, yearbookNativeCoverage, arg.SiteID, arg.FromDay, arg.UntilDay)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []YearbookNativeCoverageRow{}
-	for rows.Next() {
-		var i YearbookNativeCoverageRow
-		if err := rows.Scan(
-			&i.SourceKey,
-			&i.Capability,
-			&i.ScopeKey,
-			&i.Month,
-			&i.DayMask,
-			&i.FirstConfirmedAt,
-			&i.LastConfirmedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const yearbookNativeFacts = `-- name: YearbookNativeFacts :many
-SELECT e.id, e.site_id, e.address_id, e.address_from, e.purpose, e.source_key, e.capability, e.scope_key, e.scope, e.fact_key, e.event_kind, e.prior_value, e.value, e.ruleset, e.prior_ruleset, e.observation_id, e.position, e.content_hash, e.observed_at, e.received_at FROM site_web_v2_changes e
-WHERE e.site_id=$1 AND e.observed_at>=$2 AND e.observed_at<$3
- AND e.received_at<=$4
-ORDER BY e.observed_at,e.id LIMIT 4097
-`
-
-type YearbookNativeFactsParams struct {
-	SiteID    uuid.UUID          `json:"site_id"`
-	FromTime  pgtype.Timestamptz `json:"from_time"`
-	UntilTime pgtype.Timestamptz `json:"until_time"`
-	InputAsOf pgtype.Timestamptz `json:"input_as_of"`
-}
-
-func (q *Queries) YearbookNativeFacts(ctx context.Context, arg YearbookNativeFactsParams) ([]SiteWebV2Change, error) {
-	rows, err := q.db.Query(ctx, yearbookNativeFacts,
-		arg.SiteID,
-		arg.FromTime,
-		arg.UntilTime,
-		arg.InputAsOf,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []SiteWebV2Change{}
-	for rows.Next() {
-		var i SiteWebV2Change
-		if err := rows.Scan(
-			&i.ID,
-			&i.SiteID,
-			&i.AddressID,
-			&i.AddressFrom,
-			&i.Purpose,
-			&i.SourceKey,
-			&i.Capability,
-			&i.ScopeKey,
-			&i.Scope,
-			&i.FactKey,
-			&i.EventKind,
-			&i.PriorValue,
-			&i.Value,
-			&i.Ruleset,
-			&i.PriorRuleset,
-			&i.ObservationID,
-			&i.Position,
-			&i.ContentHash,
-			&i.ObservedAt,
-			&i.ReceivedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const yearbookNativePriorFacts = `-- name: YearbookNativePriorFacts :many
-SELECT DISTINCT ON (e.address_id,e.capability,e.scope_key,e.fact_key,(e.event_kind='baseline')) e.id, e.site_id, e.address_id, e.address_from, e.purpose, e.source_key, e.capability, e.scope_key, e.scope, e.fact_key, e.event_kind, e.prior_value, e.value, e.ruleset, e.prior_ruleset, e.observation_id, e.position, e.content_hash, e.observed_at, e.received_at
-FROM site_web_v2_changes e
-WHERE e.site_id=$1 AND e.observed_at<$2 AND e.received_at<=$3
-ORDER BY e.address_id,e.capability,e.scope_key,e.fact_key,(e.event_kind='baseline'),e.observed_at DESC,e.position DESC,e.id DESC
-LIMIT 257
-`
-
-type YearbookNativePriorFactsParams struct {
-	SiteID    uuid.UUID          `json:"site_id"`
-	FromTime  pgtype.Timestamptz `json:"from_time"`
-	InputAsOf pgtype.Timestamptz `json:"input_as_of"`
-}
-
-func (q *Queries) YearbookNativePriorFacts(ctx context.Context, arg YearbookNativePriorFactsParams) ([]SiteWebV2Change, error) {
-	rows, err := q.db.Query(ctx, yearbookNativePriorFacts, arg.SiteID, arg.FromTime, arg.InputAsOf)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []SiteWebV2Change{}
-	for rows.Next() {
-		var i SiteWebV2Change
-		if err := rows.Scan(
-			&i.ID,
-			&i.SiteID,
-			&i.AddressID,
-			&i.AddressFrom,
-			&i.Purpose,
-			&i.SourceKey,
-			&i.Capability,
-			&i.ScopeKey,
-			&i.Scope,
-			&i.FactKey,
-			&i.EventKind,
-			&i.PriorValue,
-			&i.Value,
-			&i.Ruleset,
-			&i.PriorRuleset,
-			&i.ObservationID,
-			&i.Position,
-			&i.ContentHash,
-			&i.ObservedAt,
-			&i.ReceivedAt,
 		); err != nil {
 			return nil, err
 		}

@@ -252,7 +252,15 @@ func saveSiteContent(ctx context.Context, q *dbgen.Queries, id uuid.UUID, in Sit
 			return err
 		}
 	}
-	if err := q.DisableSiteAddresses(ctx, id); err != nil {
+	urls := make([]string, 0, len(in.Addresses))
+	var primary string
+	for _, address := range in.Addresses {
+		urls = append(urls, address.URL)
+		if address.Kind == "primary" {
+			primary = address.URL
+		}
+	}
+	if err := q.DisableSiteAddresses(ctx, dbgen.DisableSiteAddressesParams{SiteID: id, Urls: urls, PrimaryUrl: primary}); err != nil {
 		return err
 	}
 	for _, address := range in.Addresses {

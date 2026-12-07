@@ -14,6 +14,7 @@ import { Feedback } from './main-feedback'
 import { Editorial, Media } from './main-editorial'
 import { Advertising } from './main-advertising'
 import { DataDisplay } from './main-data-display'
+import { Archives } from './main-archives'
 import { Reading } from './main-reading'
 import type { ContentSamples } from './content-samples'
 import styles from './main.module.scss'
@@ -91,6 +92,7 @@ export const mainSectionViews = {
   media: Media,
   advertising: Advertising,
   'data-display': DataDisplay,
+  archives: Archives,
   reading: Reading,
   components: ComponentDirectory,
 } satisfies Record<Exclude<MainSection, 'layouts'>, (props: { values: TokenValues; content?: ContentSamples }) => ReactNode>
@@ -157,7 +159,7 @@ function ComponentDirectory() {
             <li key={id}><Link to="/lab/ui/main" search={{ section: id }}>{id === 'actions' ? 'Actions and link variants' : id === 'editorial' ? 'Editorial content and Sites' : label}</Link></li>)}
         </ul>
       </dd></div>
-      <div><dt>Planned</dt><dd>Context menu. Article and detail page layouts, rankings, ratings, timelines, charts and carousels will be shaped by the pages that use them.</dd></div>
+      <div><dt>Planned</dt><dd>Context menu. Article and detail page layouts, rankings, ratings, charts and carousels will be shaped by the pages that use them.</dd></div>
     </dl>
   </section>
 }

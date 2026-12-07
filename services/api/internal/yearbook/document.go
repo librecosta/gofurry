@@ -4,7 +4,9 @@ import (
 	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json/jsontext"
 	json "encoding/json/v2"
+	"maps"
 	"math/bits"
 	"net"
 	"net/url"
@@ -35,9 +37,10 @@ type DateRange struct {
 }
 
 type CoverageSource struct {
-	Host       string `json:"host"`
-	Capability string `json:"capability"`
-	Scopes     int    `json:"scopes"`
+	Host       string   `json:"host"`
+	Capability string   `json:"capability"`
+	Scopes     int      `json:"scopes"`
+	Regions    []string `json:"regions,omitempty"`
 }
 
 type Coverage struct {
@@ -83,9 +86,8 @@ type Document struct {
 }
 
 type scopeIdentity struct {
-	binding    uuid.UUID
-	capability string
-	scope      string
+	address                   uuid.UUID
+	source, capability, scope string
 }
 
 type scopedFact struct {
@@ -136,6 +138,7 @@ func summarizeCoverage(start, end time.Time, rows []dbgen.YearbookCoverageRow) (
 		Unknown: []DateRange{}, Sources: []CoverageSource{}}
 	type bySource struct{ host, capability string }
 	sourceScopes := map[bySource]map[string]bool{}
+	sourceRegions := map[bySource]map[string]bool{}
 	verified := make(map[scopeIdentity]bool, len(rows))
 	for _, row := range rows {
 		name := sourceHost(row.SourceKey)
@@ -148,12 +151,16 @@ func summarizeCoverage(start, end time.Time, rows []dbgen.YearbookCoverageRow) (
 			continue
 		}
 		c.Months[m.Month()-1] |= uint32(row.DayMask)
-		verified[scopeIdentity{row.BindingID, row.Capability, row.ScopeKey}] = true
+		verified[scopeIdentity{row.AddressID, row.SourceKey, row.Capability, row.ScopeKey}] = true
 		key := bySource{name, row.Capability}
 		if sourceScopes[key] == nil {
 			sourceScopes[key] = map[string]bool{}
+			sourceRegions[key] = map[string]bool{}
 		}
 		sourceScopes[key][row.ScopeKey] = true
+		if region := strings.ToLower(row.EgressRegion); code.MatchString(region) {
+			sourceRegions[key][region] = true
+		}
 	}
 	for _, mask := range c.Months {
 		c.Days += bits.OnesCount32(mask)
@@ -174,7 +181,7 @@ func summarizeCoverage(start, end time.Time, rows []dbgen.YearbookCoverageRow) (
 	}
 	c.PartialYear = c.RecordedFrom != day(start) || c.RecordedTo != day(end.AddDate(0, 0, -1))
 	for key, scopes := range sourceScopes {
-		c.Sources = append(c.Sources, CoverageSource{key.host, key.capability, len(scopes)})
+		c.Sources = append(c.Sources, CoverageSource{key.host, key.capability, len(scopes), slices.Sorted(maps.Keys(sourceRegions[key]))})
 	}
 	slices.SortFunc(c.Sources, func(a, b CoverageSource) int {
 		return cmp.Or(cmp.Compare(a.Host, b.Host), cmp.Compare(a.Capability, b.Capability))
@@ -264,7 +271,11 @@ func classifyFact(row dbgen.YearbookFactsRow) (string, string, string) {
 		Egress     string            `json:"egress_region"`
 		Dimensions map[string]string `json:"dimensions"`
 	}
-	if json.Unmarshal(row.Scope, &scope) != nil || !code.MatchString(scope.Egress) || !hash.MatchString(row.ScopeKey) {
+	if json.Unmarshal(row.Scope, &scope) != nil || !hash.MatchString(row.ScopeKey) {
+		return "", "", ""
+	}
+	scope.Egress = strings.ToLower(scope.Egress)
+	if !code.MatchString(scope.Egress) {
 		return "", "", ""
 	}
 	section := scope.Dimensions["section"]
@@ -288,76 +299,56 @@ func classifyFact(row dbgen.YearbookFactsRow) (string, string, string) {
 
 func publicFact(row dbgen.YearbookFactsRow, start time.Time) (Fact, publicValue, bool) {
 	kind, vantage, dimension := classifyFact(row)
-	name := sourceHost(row.ExternalKey)
-	if kind == "" || name == "" || !code.MatchString(row.Ruleset) || !row.SourceObservedAt.Valid || !row.FirstObservedAt.Valid {
-		return Fact{}, publicValue{}, false
-	}
-	if row.EventKind == "withdrawn" && row.SourceObservationID == nil && row.Evidence == "scope_withdrawn" {
-		return Fact{}, publicValue{}, true
-	}
+	name := sourceHost(row.SourceKey)
 	value := factValue(kind, row.FactKey, row.Value)
-	if value.text == "" || row.SourceObservationID == nil || !hash.MatchString(row.ContentHash) {
+	if name == "" || value.text == "" || value.confidence == "low" || !code.MatchString(row.Ruleset) ||
+		!row.ObservedAt.Valid || row.ObservationID == uuid.Nil() || !hash.MatchString(row.ContentHash) {
 		return Fact{}, publicValue{}, false
 	}
-	evidence := row.Evidence
-	if evidence == "" {
-		evidence = "verified_observation"
-	}
-	if !code.MatchString(evidence) {
-		return Fact{}, publicValue{}, false
-	}
-	ref := sha256.Sum256([]byte(row.ID.String() + row.ScopeKey + row.ContentHash))
+	ref := sha256.Sum256([]byte(row.ObservationID.String() + row.ScopeKey + row.FactKey + row.ContentHash))
 	fact := Fact{Kind: kind, Value: value.text, Host: name, Capability: row.Capability, Vantage: vantage, Dimension: dimension,
-		Ruleset: row.Ruleset, Evidence: evidence, Signals: value.signals, Confidence: value.confidence,
-		Detected: instant(row.FirstObservedAt.Time), Observed: instant(row.SourceObservedAt.Time),
-		Reference: hex.EncodeToString(ref[:10]), PriorKnown: row.SourceObservedAt.Time.Before(start)}
+		Ruleset: row.Ruleset, Evidence: "verified_observation", Signals: value.signals, Confidence: value.confidence,
+		Detected: instant(row.ObservedAt.Time), Observed: instant(row.ObservedAt.Time),
+		Reference: hex.EncodeToString(ref[:10]), PriorKnown: row.ObservedAt.Time.Before(start)}
 	return fact, value, true
 }
 
-func factsForYear(doc *Document, rows []dbgen.YearbookFactsRow, confirmed map[scopeIdentity]bool, start, end time.Time) bool {
-	latest := map[scopedFact]Fact{}
-	priorBaselines := map[scopedFact]bool{}
+type confirmation struct {
+	ObservedAt    time.Time                 `json:"observed_at"`
+	Position      int64                     `json:"position"`
+	Scope         jsontext.Value            `json:"scope"`
+	Ruleset       string                    `json:"ruleset"`
+	ContentHash   string                    `json:"content_hash"`
+	ObservationID uuid.UUID                 `json:"observation_id"`
+	Facts         map[string]jsontext.Value `json:"facts"`
+}
+
+func factsForYear(doc *Document, rows []dbgen.YearbookFactsRow, snapshots []dbgen.YearbookConfirmationsRow,
+	migrations []dbgen.YearbookPrimaryChangesRow, covered map[scopeIdentity]bool, start, end time.Time) bool {
+	latest := map[scopedFact]dbgen.YearbookFactsRow{}
+	first := map[scopedFact]time.Time{}
 	timeline := []Fact{}
 	hasBaseline := false
-	var primary dbgen.YearbookFactsRow
-	var primaryHost string
 	for _, row := range rows {
-		if !row.SourceObservedAt.Time.Before(end) || !row.ReceivedAt.Valid {
+		scope := scopeIdentity{row.AddressID, row.SourceKey, row.Capability, row.ScopeKey}
+		key := scopedFact{scope, row.FactKey}
+		within := !row.ObservedAt.Time.Before(start)
+		active := !row.EffectiveUntil.Valid || !row.EffectiveUntil.Time.Before(end)
+		if active {
+			latest[key] = row
+		}
+		if row.EventKind == "withdrawn" {
 			continue
 		}
 		fact, value, valid := publicFact(row, start)
 		if !valid {
 			continue
 		}
-		scope := scopeIdentity{row.BindingID, row.Capability, row.ScopeKey}
-		key := scopedFact{scope, row.FactKey}
-		within := !row.FirstObservedAt.Time.Before(start)
-		if row.EventKind == "withdrawn" {
-			delete(latest, key)
-			delete(priorBaselines, key)
-			continue
+		if row.FirstSeen.Valid {
+			first[key] = row.FirstSeen.Time
 		}
-		atCutoff := !row.EffectiveUntil.Valid || !row.EffectiveUntil.Time.Before(end)
-		if atCutoff {
-			latest[key] = fact
-		}
-		if row.EventKind == "baseline" && confirmed[scope] {
-			if within {
-				hasBaseline = true
-			} else if atCutoff {
-				priorBaselines[key] = true
-			}
-		}
-		if fact.Kind == "http" && row.Purpose == "primary" {
-			if within && primaryHost != "" && primaryHost != fact.Host && primary.EffectiveUntil.Valid &&
-				!primary.EffectiveUntil.Time.After(row.EffectiveFrom.Time) {
-				change := fact
-				change.Kind, change.Value, change.Previous = "domain", fact.Host, primaryHost
-				timeline = append(timeline, change)
-			}
-			if primaryHost == "" || !row.EffectiveFrom.Time.Before(primary.EffectiveFrom.Time) {
-				primary, primaryHost = row, fact.Host
-			}
+		if fact.Kind != "technology" && (within || active && covered[scope]) {
+			hasBaseline = true
 		}
 		if !within || row.EventKind != "change" || fact.Kind == "rdap" {
 			continue
@@ -373,16 +364,86 @@ func factsForYear(doc *Document, rows []dbgen.YearbookFactsRow, confirmed map[sc
 		fact.Previous = before.text
 		timeline = append(timeline, fact)
 	}
+	for _, row := range migrations {
+		oldHost, newHost := sourceHost(row.PriorUrl), sourceHost(row.Url)
+		if oldHost == "" || newHost == "" || oldHost == newHost {
+			continue
+		}
+		at := instant(row.EffectiveFrom.Time)
+		ref := sha256.Sum256([]byte(oldHost + "|" + newHost + "|" + at))
+		timeline = append(timeline, Fact{Kind: "domain", Value: newHost, Previous: oldHost, Host: newHost,
+			Capability: "site.address", Vantage: "editorial", Ruleset: "site-address-1", Evidence: "primary_address_history",
+			Confidence: "verified", Detected: at, Observed: at, Reference: hex.EncodeToString(ref[:10])})
+	}
+	slices.SortFunc(timeline, func(a, b Fact) int {
+		return cmp.Or(cmp.Compare(a.Detected, b.Detected), cmp.Compare(a.Kind, b.Kind), cmp.Compare(a.Reference, b.Reference))
+	})
 	doc.Timeline, doc.TimelineOmitted = capped(timeline, 40)
-	endFacts := make([]Fact, 0, len(latest))
-	for _, fact := range latest {
+
+	confirmations := make(map[scopeIdentity]confirmation, len(snapshots))
+	for _, row := range snapshots {
+		var snap confirmation
+		if json.Unmarshal(row.LastResult, &snap) != nil {
+			continue
+		}
+		scope := scopeIdentity{row.AddressID, row.SourceKey, row.Capability, row.ScopeKey}
+		confirmations[scope] = snap
+		for name, value := range snap.Facts {
+			key := scopedFact{scope, name}
+			if old, exists := latest[key]; exists && laterThan(old, snap) {
+				continue
+			}
+			latest[key] = dbgen.YearbookFactsRow{AddressID: row.AddressID, SourceKey: row.SourceKey,
+				Capability: row.Capability, ScopeKey: row.ScopeKey, Scope: snap.Scope, FactKey: name,
+				Value: value, ObservationID: snap.ObservationID, ObservedAt: stamp(snap.ObservedAt),
+				Position: snap.Position, Ruleset: snap.Ruleset, ContentHash: snap.ContentHash}
+		}
+	}
+	// A complete confirmation can also show the absence of a prior fact.
+	// A coverage bit alone never overwrites a fact's observation timestamp.
+	type publicScope struct {
+		address                               uuid.UUID
+		kind, host, vantage, dimension, value string
+	}
+	observations := map[publicScope]Fact{}
+	for key, row := range latest {
+		if snap, ok := confirmations[key.scopeIdentity]; ok {
+			if _, present := snap.Facts[key.key]; !present && !laterThan(row, snap) {
+				continue
+			}
+		}
+		fact, _, valid := publicFact(row, start)
+		if !valid || row.EventKind == "withdrawn" {
+			continue
+		}
+		if fact.Kind != "technology" && (!row.ObservedAt.Time.Before(start) || covered[key.scopeIdentity]) {
+			hasBaseline = true
+		}
+		if seen := first[key]; !seen.IsZero() {
+			fact.Detected = instant(seen)
+		}
+		dedupe := publicScope{address: row.AddressID, kind: fact.Kind, host: fact.Host, vantage: fact.Vantage, dimension: fact.Dimension}
+		if fact.Kind == "technology" {
+			dedupe.value = fact.Value
+		}
+		if old, exists := observations[dedupe]; !exists || cmp.Or(cmp.Compare(fact.Observed, old.Observed), cmp.Compare(fact.Reference, old.Reference)) > 0 {
+			observations[dedupe] = fact
+		}
+	}
+	endFacts := make([]Fact, 0, len(observations))
+	for _, fact := range observations {
 		endFacts = append(endFacts, fact)
 	}
 	slices.SortFunc(endFacts, func(a, b Fact) int {
 		return cmp.Or(cmp.Compare(b.Observed, a.Observed), cmp.Compare(a.Host, b.Host), cmp.Compare(a.Reference, b.Reference))
 	})
 	doc.YearEnd, doc.YearEndOmitted = capped(endFacts, 24)
-	return hasBaseline || len(priorBaselines) > 0
+	return hasBaseline
+}
+
+func laterThan(row dbgen.YearbookFactsRow, snap confirmation) bool {
+	return row.ObservedAt.Time.After(snap.ObservedAt) ||
+		row.ObservedAt.Time.Equal(snap.ObservedAt) && row.Position > snap.Position
 }
 
 func capped(facts []Fact, limit int) ([]Fact, int) {

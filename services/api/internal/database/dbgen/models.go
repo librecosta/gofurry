@@ -726,6 +726,13 @@ type SiteAddress struct {
 	Active bool      `json:"active"`
 }
 
+type SiteAddressPeriod struct {
+	AddressID      uuid.UUID          `json:"address_id"`
+	Kind           string             `json:"kind"`
+	EffectiveFrom  pgtype.Timestamptz `json:"effective_from"`
+	EffectiveUntil pgtype.Timestamptz `json:"effective_until"`
+}
+
 type SiteDailyCoverage struct {
 	SiteID        uuid.UUID          `json:"site_id"`
 	SourceID      uuid.UUID          `json:"source_id"`
@@ -910,6 +917,7 @@ type SiteWebV2Coverage struct {
 	DayMask          int64              `json:"day_mask"`
 	FirstConfirmedAt pgtype.Timestamptz `json:"first_confirmed_at"`
 	LastConfirmedAt  pgtype.Timestamptz `json:"last_confirmed_at"`
+	LastResult       []byte             `json:"last_result"`
 }
 
 type SiteWebV2Current struct {

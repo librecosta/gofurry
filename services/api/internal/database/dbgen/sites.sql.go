@@ -111,10 +111,17 @@ func (q *Queries) CreateSite(ctx context.Context, arg CreateSiteParams) (Site, e
 
 const disableSiteAddresses = `-- name: DisableSiteAddresses :exec
 UPDATE site_addresses SET active=false WHERE site_id=$1 AND active
+ AND (NOT (url=ANY($2::text[])) OR (kind='primary' AND url<>$3::text))
 `
 
-func (q *Queries) DisableSiteAddresses(ctx context.Context, siteID uuid.UUID) error {
-	_, err := q.db.Exec(ctx, disableSiteAddresses, siteID)
+type DisableSiteAddressesParams struct {
+	SiteID     uuid.UUID `json:"site_id"`
+	Urls       []string  `json:"urls"`
+	PrimaryUrl string    `json:"primary_url"`
+}
+
+func (q *Queries) DisableSiteAddresses(ctx context.Context, arg DisableSiteAddressesParams) error {
+	_, err := q.db.Exec(ctx, disableSiteAddresses, arg.SiteID, arg.Urls, arg.PrimaryUrl)
 	return err
 }
 

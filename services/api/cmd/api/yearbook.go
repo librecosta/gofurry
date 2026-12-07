@@ -103,11 +103,6 @@ func yearbookCommand(cfg *platform.Config) *cobra.Command {
 			}
 			return svc.Hide(cmd.Context(), args[0], year)
 		}))
-	root.AddCommand(action("compact", "Compact one bounded set of eligible coverage rows", cobra.NoArgs,
-		func(cmd *cobra.Command, _ []string, svc *yearbook.Service) error {
-			count, err := svc.Compact(cmd.Context())
-			return emit(cmd, map[string]int32{"daily_rows_compacted": count}, err)
-		}))
 	root.AddCommand(action("audit", "Check ownership and revision references without writing", cobra.NoArgs,
 		func(cmd *cobra.Command, _ []string, svc *yearbook.Service) error {
 			result, err := svc.Audit(cmd.Context())

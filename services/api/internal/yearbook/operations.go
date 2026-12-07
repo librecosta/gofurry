@@ -2,7 +2,6 @@ package yearbook
 
 import (
 	"context"
-	"errors"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -68,57 +67,6 @@ func (s *Service) reconcile(ctx context.Context, year int32, apply, automatic bo
 	return results, failure
 }
 
-func (s *Service) Compact(ctx context.Context) (int32, error) {
-	total, err := s.compact(ctx)
-	return total, known(err)
-}
-
-func (s *Service) compact(ctx context.Context) (total int32, err error) {
-	if s.pool == nil {
-		return 0, ErrUnavailable
-	}
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-	started := time.Now()
-	// Retain at least 45 days and wait for the entire month to leave the
-	// retention window. Late B1 confirmations can reappear in the daily table;
-	// the next OR merge consumes them without replacing previously set bits.
-	cutoff := s.now().UTC().AddDate(0, 0, -45)
-	closed := date(time.Date(cutoff.Year(), cutoff.Month(), 1, 0, 0, 0, 0, time.UTC))
-	const batchSize = 2048
-	args := dbgen.CompactSiteCoverageParams{BeforeDay: closed, AfterDay: date(time.Time{}), BatchSize: batchSize}
-	for range 16 {
-		var result dbgen.CompactSiteCoverageRow
-		err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-			q := dbgen.New(tx)
-			locked, err := q.TryYearbookCompaction(ctx)
-			if err != nil || !locked {
-				return err
-			}
-			result, err = q.CompactSiteCoverage(ctx, args)
-			if err != nil {
-				return err
-			}
-			if result.Selected != result.Pruned {
-				return ErrConflict
-			}
-			return nil
-		})
-		if err != nil {
-			return total, err
-		}
-		total += result.Pruned
-		// Finish before the hard deadline when there is a large backlog.
-		// Completed batches are durable; the next pass scans the remaining keys.
-		if result.Scanned < batchSize || time.Since(started) >= 22*time.Second {
-			break
-		}
-		args.AfterDay, args.AfterSite, args.AfterSource = result.LastDay, result.LastSite, result.LastSource
-		args.AfterCapability, args.AfterSchema, args.AfterScope = result.LastCapability, result.LastSchema, result.LastScope
-	}
-	return total, nil
-}
-
 func (s *Service) Audit(ctx context.Context) ([]dbgen.AuditYearbookReferencesRow, error) {
 	if s.pool == nil {
 		return nil, ErrUnavailable
@@ -142,12 +90,11 @@ func nextDay(now time.Time) time.Time {
 func (s *Service) Run(ctx context.Context, report func(error)) {
 	for ctx.Err() == nil {
 		_, closeErr := s.reconcile(ctx, 0, true, true)
-		_, compactErr := s.Compact(ctx)
 		if ctx.Err() != nil {
 			return
 		}
-		if closeErr != nil || compactErr != nil {
-			report(errors.Join(closeErr, compactErr))
+		if closeErr != nil {
+			report(closeErr)
 		}
 		now := s.now()
 		timer := time.NewTimer(nextDay(now).Sub(now))

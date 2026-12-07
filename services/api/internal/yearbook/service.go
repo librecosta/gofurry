@@ -1,13 +1,11 @@
 package yearbook
 
 import (
-	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	json "encoding/json/v2"
 	"errors"
-	"slices"
 	"strconv"
 	"time"
 
@@ -108,46 +106,21 @@ func assess(ctx context.Context, q *dbgen.Queries, site dbgen.Site, year int32, 
 	if err != nil {
 		return result, nil, err
 	}
-	prior, err := q.YearbookPriorFacts(ctx, dbgen.YearbookPriorFactsParams{SiteID: site.ID, FromTime: stamp(start), InputAsOf: stamp(now)})
+	confirmations, err := q.YearbookConfirmations(ctx, dbgen.YearbookConfirmationsParams{
+		SiteID: site.ID, UntilDay: date(end), UntilTime: stamp(end), InputAsOf: stamp(now)})
 	if err != nil {
 		return result, nil, err
 	}
-	nativeCoverage, err := q.YearbookNativeCoverage(ctx, dbgen.YearbookNativeCoverageParams{SiteID: site.ID, FromDay: date(start), UntilDay: date(end)})
+	migrations, err := q.YearbookPrimaryChanges(ctx, dbgen.YearbookPrimaryChangesParams{SiteID: site.ID, FromTime: stamp(start), UntilTime: stamp(end)})
 	if err != nil {
 		return result, nil, err
 	}
-	nativeFacts, err := q.YearbookNativeFacts(ctx, dbgen.YearbookNativeFactsParams{SiteID: site.ID, FromTime: stamp(start), UntilTime: stamp(end), InputAsOf: stamp(now)})
-	if err != nil {
-		return result, nil, err
-	}
-	nativePrior, err := q.YearbookNativePriorFacts(ctx, dbgen.YearbookNativePriorFactsParams{SiteID: site.ID, FromTime: stamp(start), InputAsOf: stamp(now)})
-	if err != nil {
-		return result, nil, err
-	}
-	if len(rows)+len(nativeCoverage) > 4096 || len(facts)+len(nativeFacts) > 4096 || len(prior)+len(nativePrior) > 256 {
+	if len(rows) > 4096 || len(facts) > 4096 || len(confirmations) > 4096 || len(migrations) > 4096 {
 		return result, nil, ErrInputLimit
 	}
-	for _, row := range nativeCoverage {
-		rows = append(rows, dbgen.YearbookCoverageRow{SourceKey: row.SourceKey, Capability: row.Capability, ScopeKey: row.ScopeKey,
-			Month: row.Month, DayMask: row.DayMask, FirstConfirmedAt: row.FirstConfirmedAt, LastConfirmedAt: row.LastConfirmedAt})
-	}
-	ordered := make([]dbgen.YearbookFactsRow, 0, len(prior)+len(facts)+len(nativePrior)+len(nativeFacts))
-	for _, row := range prior {
-		ordered = append(ordered, dbgen.YearbookFactsRow(row))
-	}
-	for _, row := range nativePrior {
-		ordered = append(ordered, nativeYearbookFact(row))
-	}
-	ordered = append(ordered, facts...)
-	for _, row := range nativeFacts {
-		ordered = append(ordered, nativeYearbookFact(row))
-	}
-	slices.SortFunc(ordered, func(a, b dbgen.YearbookFactsRow) int {
-		return cmp.Or(a.FirstObservedAt.Time.Compare(b.FirstObservedAt.Time), cmp.Compare(a.Position, b.Position), cmp.Compare(a.ID.String(), b.ID.String()))
-	})
-	coverage, confirmed := summarizeCoverage(start, end, rows)
+	coverage, covered := summarizeCoverage(start, end, rows)
 	result.Document = Document{Algorithm: algorithm, Names: editorialNames(names), Coverage: coverage}
-	baseline := factsForYear(&result.Document, ordered, confirmed, start, end)
+	baseline := factsForYear(&result.Document, facts, confirmations, migrations, covered, start, end)
 	if year > eligibleThrough(now) {
 		result.Reasons = append(result.Reasons, "grace_period_open")
 	}
@@ -169,18 +142,6 @@ func assess(ctx context.Context, q *dbgen.Queries, site dbgen.Site, year int32, 
 	raw, digest, err := documentBytes(result.Document)
 	result.Digest = digest
 	return result, raw, err
-}
-
-func nativeYearbookFact(row dbgen.SiteWebV2Change) dbgen.YearbookFactsRow {
-	// Native scope hashes already include the local address identity. Keep
-	// V1 binding, target and epoch fields empty for these observations.
-	return dbgen.YearbookFactsRow{ID: row.ID, SiteID: row.SiteID, Position: row.Position,
-		Capability: row.Capability, OutputSchema: 1, ScopeKey: row.ScopeKey, Scope: row.Scope,
-		FactKey: row.FactKey, EventKind: row.EventKind, PriorValue: row.PriorValue, Value: row.Value,
-		Ruleset: row.Ruleset, PriorRuleset: row.PriorRuleset, SourceObservationID: &row.ObservationID,
-		ContentHash: row.ContentHash, Evidence: "verified_observation", FirstObservedAt: row.ObservedAt,
-		SourceObservedAt: row.ObservedAt, ReceivedAt: row.ReceivedAt, ExternalKey: row.SourceKey,
-		Purpose: row.Purpose, EffectiveFrom: row.AddressFrom}
 }
 
 func known(err error) error {

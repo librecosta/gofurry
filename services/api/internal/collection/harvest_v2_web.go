@@ -8,6 +8,7 @@ import (
 	"maps"
 	"net/url"
 	"slices"
+	"time"
 	"uuid"
 
 	"github.com/jackc/pgx/v5"
@@ -37,7 +38,7 @@ func projectV2Web(ctx context.Context, q *dbgen.Queries, id uuid.UUID, entry v2R
 		}
 		authority = u.Host
 	}
-	addresses, err := q.SiteWebV2Addresses(ctx, dbgen.SiteWebV2AddressesParams{Authority: authority, IsDomain: domain})
+	addresses, err := q.SiteWebV2Addresses(ctx, dbgen.SiteWebV2AddressesParams{Authority: authority, IsDomain: domain, ObservedAt: timestamp(entry.ObservedAt)})
 	if err != nil || len(addresses) == 0 {
 		return err
 	}
@@ -68,15 +69,28 @@ func projectV2Web(ctx context.Context, q *dbgen.Queries, id uuid.UUID, entry v2R
 	if err != nil {
 		return err
 	}
+	confirmation, err := json.Marshal(struct {
+		ObservedAt    time.Time      `json:"observed_at"`
+		ReceivedAt    time.Time      `json:"received_at"`
+		Position      int64          `json:"position"`
+		Scope         jsontext.Value `json:"scope"`
+		Ruleset       string         `json:"ruleset"`
+		ContentHash   string         `json:"content_hash"`
+		ObservationID uuid.UUID      `json:"observation_id"`
+		Facts         jsontext.Value `json:"facts"`
+	}{entry.ObservedAt, entry.ReceivedAt, entry.Position, scope, facts.Ruleset, entry.ContentHash, id, facts.Data})
+	if err != nil {
+		return err
+	}
 	for _, address := range addresses {
 		origin, err := catalog.HarvestOrigin(address.Url)
 		if err != nil || !matchesV2Address(domain, origin, entry.SourceKey) {
 			continue
 		}
-		scopeKey := v2ScopeHash(address.ID.String() + "\x00" + entry.ConditionKey)
+		scopeKey := v2ScopeHash(v2ScopeHash(address.ID.String()+"\x00"+entry.ConditionKey) + ":" + entry.Section)
 		if !entry.ObservedAt.Before(address.CreatedAt.Time) {
 			err := q.PutSiteWebV2Coverage(ctx, dbgen.PutSiteWebV2CoverageParams{SiteID: address.SiteID, AddressID: address.ID,
-				SourceKey: entry.SourceKey, Capability: capability, ScopeKey: scopeKey, ObservedAt: timestamp(entry.ObservedAt)})
+				SourceKey: entry.SourceKey, Capability: capability, ScopeKey: scopeKey, ObservedAt: timestamp(entry.ObservedAt), LastResult: confirmation})
 			if err != nil {
 				return err
 			}
@@ -118,7 +132,16 @@ func putV2SiteFacts(ctx context.Context, q *dbgen.Queries, address dbgen.SiteWeb
 		if old.ObservedAt.Time.Before(address.CreatedAt.Time) {
 			prior = nil
 		}
-		for _, key := range slices.Sorted(maps.Keys(facts.Facts)) {
+		keys := maps.Clone(facts.Facts)
+		if keys == nil {
+			keys = make(map[string]jsontext.Value)
+		}
+		for key := range prior {
+			if _, ok := keys[key]; !ok {
+				keys[key] = nil
+			}
+		}
+		for _, key := range slices.Sorted(maps.Keys(keys)) {
 			value, previous := facts.Facts[key], prior[key]
 			if len(previous) != 0 && sameParams(previous, value) {
 				continue
@@ -126,6 +149,9 @@ func putV2SiteFacts(ctx context.Context, q *dbgen.Queries, address dbgen.SiteWeb
 			operation := "baseline"
 			if prior != nil {
 				operation = "change"
+			}
+			if len(value) == 0 {
+				operation, value = "withdrawn", jsontext.Value("null")
 			}
 			if err := q.AddSiteWebV2Change(ctx, dbgen.AddSiteWebV2ChangeParams{ID: uuid.NewV7(), SiteID: address.SiteID,
 				AddressID: address.ID, AddressFrom: address.CreatedAt, SourceKey: entry.SourceKey, Purpose: address.Kind,

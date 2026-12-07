@@ -33,7 +33,8 @@ INSERT INTO site_localizations (site_id,locale,name,summary) VALUES ($1,$2,$3,$4
 ON CONFLICT (site_id,locale) DO UPDATE SET name=excluded.name,summary=excluded.summary;
 
 -- name: DisableSiteAddresses :exec
-UPDATE site_addresses SET active=false WHERE site_id=$1 AND active;
+UPDATE site_addresses SET active=false WHERE site_id=$1 AND active
+ AND (NOT (url=ANY(sqlc.arg(urls)::text[])) OR (kind='primary' AND url<>sqlc.arg(primary_url)::text));
 
 -- name: SitePublicationFields :one
 SELECT EXISTS(SELECT 1 FROM site_localizations l WHERE l.site_id=sqlc.arg(id)::uuid AND btrim(l.name)<>'') AS has_name,

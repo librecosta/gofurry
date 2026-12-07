@@ -75,6 +75,10 @@ UNION ALL SELECT 'evidence_binding',count(*) FROM site_evidence_changes e LEFT J
 UNION ALL SELECT 'daily_binding',count(*) FROM site_daily_coverage d LEFT JOIN collection_bindings b ON b.id=d.binding_id AND b.site_id=d.site_id AND b.source_id=d.source_id WHERE b.id IS NULL
 UNION ALL SELECT 'game_news_source',count(*) FROM game_evidence_news n LEFT JOIN collection_sources s ON s.id=n.source_id AND s.provider='steam' WHERE s.id IS NULL
 UNION ALL SELECT 'game_players_source',count(*) FROM game_evidence_players p LEFT JOIN collection_sources s ON s.id=p.source_id AND s.provider='steam' WHERE s.id IS NULL
+UNION ALL SELECT 'web_address',count(*) FROM (
+ SELECT site_id,address_id FROM site_web_v2_current UNION SELECT site_id,address_id FROM site_web_v2_coverage
+ UNION SELECT site_id,address_id FROM site_web_v2_changes
+) w LEFT JOIN site_addresses a ON a.id=w.address_id AND a.site_id=w.site_id WHERE a.id IS NULL
 UNION ALL SELECT 'published_revision',count(*) FROM site_yearbooks y LEFT JOIN site_yearbook_revisions r
  ON r.site_id=y.site_id AND r.year=y.year AND r.revision=y.published_revision AND r.digest=y.published_digest
  WHERE y.published_revision IS NOT NULL AND r.site_id IS NULL
@@ -103,124 +107,6 @@ func (q *Queries) AuditYearbookReferences(ctx context.Context) ([]AuditYearbookR
 		return nil, err
 	}
 	return items, nil
-}
-
-const compactSiteCoverage = `-- name: CompactSiteCoverage :one
-WITH picked AS MATERIALIZED (
- -- Limit the indexed scan before joining provenance. Group a Site's days
- -- together so a historical backfill does not rewrite every bitmap each day.
- SELECT d.site_id, d.source_id, d.binding_id, d.capability, d.output_schema, d.scope_key, d.utc_day, d.confirmed_at, d.evidence_state, d.observation_id FROM site_daily_coverage d
- WHERE d.utc_day<$7::date
-  AND (d.site_id,d.utc_day,d.source_id,d.capability,d.output_schema,d.scope_key)>
-      ($2::uuid,$1::date,$3::uuid,
-       $4::text,$5::integer,$6::text)
- ORDER BY d.site_id,d.utc_day,d.source_id,d.capability,d.output_schema,d.scope_key
- LIMIT $8 FOR UPDATE OF d SKIP LOCKED
-), batch AS MATERIALIZED (
- SELECT d.site_id, d.source_id, d.binding_id, d.capability, d.output_schema, d.scope_key, d.utc_day, d.confirmed_at, d.evidence_state, d.observation_id,s.external_key,s.target_id,b.purpose,b.effective_from,b.effective_until,date_trunc('month',d.utc_day::timestamp)::date AS month,
-  (1::bigint<<(extract(day FROM d.utc_day)::integer-1)) AS day_bit
- FROM picked d
- JOIN collection_bindings b ON b.id=d.binding_id AND b.site_id=d.site_id AND b.source_id=d.source_id
- JOIN collection_sources s ON s.id=d.source_id AND s.provider='web' AND s.resource_type=b.resource_type
- WHERE d.capability IN ('web.http','web.dns','web.tls','web.rdap')
-  AND d.output_schema=1 AND d.scope_key ~ '^[a-f0-9]{64}$' AND s.target_id IS NOT NULL
-  AND s.resource_type=CASE WHEN d.capability IN ('web.dns','web.rdap') THEN 'domain' ELSE 'origin' END
-  AND d.utc_day=(d.confirmed_at AT TIME ZONE 'UTC')::date
-  AND d.confirmed_at>=b.effective_from AND (b.effective_until IS NULL OR d.confirmed_at<b.effective_until)
- -- Coordinate with binding closure so a newly compacted month cannot miss
- -- the effective-until value the close transaction copies into history.
- FOR SHARE OF b SKIP LOCKED
-), merged AS (
- INSERT INTO site_monthly_coverage
- (site_id,binding_id,source_id,target_id,source_key,binding_purpose,binding_from,binding_until,capability,output_schema,scope_key,month,day_mask,first_confirmed_at,last_confirmed_at)
- SELECT site_id,binding_id,source_id,target_id,external_key,purpose,effective_from,effective_until,capability,output_schema,scope_key,month,
-  bit_or(day_bit),min(confirmed_at),max(confirmed_at)
- FROM batch GROUP BY site_id,binding_id,source_id,target_id,external_key,purpose,effective_from,effective_until,capability,output_schema,scope_key,month
- ORDER BY site_id,month,binding_id,source_id,capability,output_schema,scope_key
- ON CONFLICT (site_id,month,binding_id,source_id,capability,output_schema,scope_key) DO UPDATE SET
-  day_mask=site_monthly_coverage.day_mask|excluded.day_mask,
-  binding_until=coalesce(excluded.binding_until,site_monthly_coverage.binding_until),
-  first_confirmed_at=least(site_monthly_coverage.first_confirmed_at,excluded.first_confirmed_at),
-  last_confirmed_at=greatest(site_monthly_coverage.last_confirmed_at,excluded.last_confirmed_at)
- RETURNING site_id,binding_id,source_id,capability,output_schema,scope_key,month,day_mask
-), verified AS MATERIALIZED (
- -- Finish the bitmap check on the bounded batch before the planner can
- -- join a daily row to all of its Site's monthly groups.
- SELECT a.site_id, a.source_id, a.binding_id, a.capability, a.output_schema, a.scope_key, a.utc_day, a.confirmed_at, a.evidence_state, a.observation_id, a.external_key, a.target_id, a.purpose, a.effective_from, a.effective_until, a.month, a.day_bit FROM batch a JOIN merged m USING (site_id,binding_id,source_id,capability,output_schema,scope_key,month)
- WHERE (m.day_mask&a.day_bit)=a.day_bit
-), pruned AS (
- DELETE FROM site_daily_coverage d USING verified v
- -- Parameterized Site bounds keep deletion on the verified batch's
- -- indexed range, in addition to the exact row-key comparison.
- WHERE d.utc_day BETWEEN (SELECT min(utc_day) FROM batch) AND (SELECT max(utc_day) FROM batch)
-  AND d.site_id BETWEEN (SELECT site_id FROM batch ORDER BY site_id LIMIT 1)
-                    AND (SELECT site_id FROM batch ORDER BY site_id DESC LIMIT 1)
-  AND (d.site_id,d.source_id,d.capability,d.output_schema,d.scope_key,d.utc_day,d.binding_id,d.confirmed_at)
-      =(v.site_id,v.source_id,v.capability,v.output_schema,v.scope_key,v.utc_day,v.binding_id,v.confirmed_at)
- RETURNING d.site_id
-)
-SELECT (SELECT count(*) FROM picked)::integer AS scanned,
- (SELECT count(*) FROM batch)::integer AS selected,(SELECT count(*) FROM pruned)::integer AS pruned,
- coalesce(p.utc_day,$1::date)::date AS last_day,
- coalesce(p.site_id,$2::uuid)::uuid AS last_site,
- coalesce(p.source_id,$3::uuid)::uuid AS last_source,
- coalesce(p.capability,$4::text)::text AS last_capability,
- coalesce(p.output_schema,$5::integer)::integer AS last_schema,
- coalesce(p.scope_key,$6::text)::text AS last_scope
-FROM (VALUES(1)) AS one(dummy)
-LEFT JOIN LATERAL (
- SELECT utc_day,site_id,source_id,capability,output_schema,scope_key FROM picked
- ORDER BY site_id DESC,utc_day DESC,source_id DESC,capability DESC,output_schema DESC,scope_key DESC LIMIT 1
-) p ON true
-`
-
-type CompactSiteCoverageParams struct {
-	AfterDay        pgtype.Date `json:"after_day"`
-	AfterSite       uuid.UUID   `json:"after_site"`
-	AfterSource     uuid.UUID   `json:"after_source"`
-	AfterCapability string      `json:"after_capability"`
-	AfterSchema     int32       `json:"after_schema"`
-	AfterScope      string      `json:"after_scope"`
-	BeforeDay       pgtype.Date `json:"before_day"`
-	BatchSize       int32       `json:"batch_size"`
-}
-
-type CompactSiteCoverageRow struct {
-	Scanned        int32       `json:"scanned"`
-	Selected       int32       `json:"selected"`
-	Pruned         int32       `json:"pruned"`
-	LastDay        pgtype.Date `json:"last_day"`
-	LastSite       uuid.UUID   `json:"last_site"`
-	LastSource     uuid.UUID   `json:"last_source"`
-	LastCapability string      `json:"last_capability"`
-	LastSchema     int32       `json:"last_schema"`
-	LastScope      string      `json:"last_scope"`
-}
-
-func (q *Queries) CompactSiteCoverage(ctx context.Context, arg CompactSiteCoverageParams) (CompactSiteCoverageRow, error) {
-	row := q.db.QueryRow(ctx, compactSiteCoverage,
-		arg.AfterDay,
-		arg.AfterSite,
-		arg.AfterSource,
-		arg.AfterCapability,
-		arg.AfterSchema,
-		arg.AfterScope,
-		arg.BeforeDay,
-		arg.BatchSize,
-	)
-	var i CompactSiteCoverageRow
-	err := row.Scan(
-		&i.Scanned,
-		&i.Selected,
-		&i.Pruned,
-		&i.LastDay,
-		&i.LastSite,
-		&i.LastSource,
-		&i.LastCapability,
-		&i.LastSchema,
-		&i.LastScope,
-	)
-	return i, err
 }
 
 const findYearbookSite = `-- name: FindYearbookSite :one
@@ -433,27 +319,8 @@ func (q *Queries) RecordYearbookCheck(ctx context.Context, arg RecordYearbookChe
 	return err
 }
 
-const tryYearbookCompaction = `-- name: TryYearbookCompaction :one
-SELECT pg_try_advisory_xact_lock(hashtextextended('gofurry/yearbook/compaction',0))
-`
-
-func (q *Queries) TryYearbookCompaction(ctx context.Context) (bool, error) {
-	row := q.db.QueryRow(ctx, tryYearbookCompaction)
-	var pg_try_advisory_xact_lock bool
-	err := row.Scan(&pg_try_advisory_xact_lock)
-	return pg_try_advisory_xact_lock, err
-}
-
 const yearbookCandidates = `-- name: YearbookCandidates :many
 WITH recorded AS (
- SELECT DISTINCT d.site_id,extract(year FROM d.utc_day)::integer AS year
- FROM site_daily_coverage d WHERE d.utc_day>=make_date($4::integer,1,1)
- AND d.utc_day<make_date($5::integer+1,1,1)
- UNION
- SELECT DISTINCT m.site_id,extract(year FROM m.month)::integer AS year
- FROM site_monthly_coverage m WHERE m.month>=make_date($4::integer,1,1)
- AND m.month<make_date($5::integer+1,1,1)
- UNION
  SELECT DISTINCT v.site_id,extract(year FROM v.month)::integer AS year
  FROM site_web_v2_coverage v WHERE v.month>=make_date($4::integer,1,1)
  AND v.month<make_date($5::integer+1,1,1)
@@ -505,30 +372,73 @@ func (q *Queries) YearbookCandidates(ctx context.Context, arg YearbookCandidates
 	return items, nil
 }
 
+const yearbookConfirmations = `-- name: YearbookConfirmations :many
+SELECT DISTINCT ON (c.address_id,c.source_key,c.capability,c.scope_key)
+ c.address_id,c.source_key,c.capability,c.scope_key,c.last_result,p.effective_from
+FROM site_web_v2_coverage c
+JOIN site_address_periods p ON p.address_id=c.address_id
+ AND (p.effective_until IS NULL OR p.effective_until>=$1::timestamptz)
+ AND (c.last_result->>'observed_at')::timestamptz>=p.effective_from
+WHERE c.site_id=$2 AND c.month<$3::date AND c.last_result IS NOT NULL
+ AND (c.last_result->>'observed_at')::timestamptz<$1::timestamptz
+ AND (c.last_result->>'received_at')::timestamptz<=$4::timestamptz
+ORDER BY c.address_id,c.source_key,c.capability,c.scope_key,c.month DESC LIMIT 4097
+`
+
+type YearbookConfirmationsParams struct {
+	UntilTime pgtype.Timestamptz `json:"until_time"`
+	SiteID    uuid.UUID          `json:"site_id"`
+	UntilDay  pgtype.Date        `json:"until_day"`
+	InputAsOf pgtype.Timestamptz `json:"input_as_of"`
+}
+
+type YearbookConfirmationsRow struct {
+	AddressID     uuid.UUID          `json:"address_id"`
+	SourceKey     string             `json:"source_key"`
+	Capability    string             `json:"capability"`
+	ScopeKey      string             `json:"scope_key"`
+	LastResult    []byte             `json:"last_result"`
+	EffectiveFrom pgtype.Timestamptz `json:"effective_from"`
+}
+
+func (q *Queries) YearbookConfirmations(ctx context.Context, arg YearbookConfirmationsParams) ([]YearbookConfirmationsRow, error) {
+	rows, err := q.db.Query(ctx, yearbookConfirmations,
+		arg.UntilTime,
+		arg.SiteID,
+		arg.UntilDay,
+		arg.InputAsOf,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []YearbookConfirmationsRow{}
+	for rows.Next() {
+		var i YearbookConfirmationsRow
+		if err := rows.Scan(
+			&i.AddressID,
+			&i.SourceKey,
+			&i.Capability,
+			&i.ScopeKey,
+			&i.LastResult,
+			&i.EffectiveFrom,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const yearbookCoverage = `-- name: YearbookCoverage :many
-WITH periods AS (
- SELECT m.binding_id,m.source_id,m.source_key,m.capability,m.output_schema,m.scope_key,m.month,m.day_mask,
-  m.first_confirmed_at,m.last_confirmed_at
- FROM site_monthly_coverage m
- WHERE m.site_id=$1 AND m.month>=$2::date AND m.month<$3::date
- UNION ALL
- SELECT d.binding_id,d.source_id,s.external_key,d.capability,d.output_schema,d.scope_key,
-  date_trunc('month',d.utc_day::timestamp)::date,
-  (1::bigint<<(extract(day FROM d.utc_day)::integer-1)),d.confirmed_at,d.confirmed_at
- FROM site_daily_coverage d
- JOIN collection_bindings b ON b.id=d.binding_id AND b.site_id=d.site_id AND b.source_id=d.source_id
- JOIN collection_sources s ON s.id=d.source_id AND s.provider='web' AND s.resource_type=b.resource_type
- WHERE d.site_id=$1 AND d.utc_day>=$2::date AND d.utc_day<$3::date
-  AND d.capability IN ('web.http','web.dns','web.tls','web.rdap') AND d.output_schema=1 AND d.scope_key ~ '^[a-f0-9]{64}$'
-  AND s.target_id IS NOT NULL AND s.resource_type=CASE WHEN d.capability IN ('web.dns','web.rdap') THEN 'domain' ELSE 'origin' END
-  AND d.utc_day=(d.confirmed_at AT TIME ZONE 'UTC')::date
-  AND d.confirmed_at>=b.effective_from AND (b.effective_until IS NULL OR d.confirmed_at<b.effective_until)
-)
-SELECT binding_id,source_id,source_key,capability,output_schema,scope_key,month,
- bit_or(day_mask)::bigint AS day_mask,min(first_confirmed_at)::timestamptz AS first_confirmed_at,
- max(last_confirmed_at)::timestamptz AS last_confirmed_at
-FROM periods GROUP BY binding_id,source_id,source_key,capability,output_schema,scope_key,month
-ORDER BY month,binding_id,source_id,capability,output_schema,scope_key LIMIT 4097
+SELECT c.address_id,c.source_key,c.capability,c.scope_key,c.month,c.day_mask,
+ coalesce(c.last_result#>>'{scope,egress_region}','')::text AS egress_region
+FROM site_web_v2_coverage c
+WHERE c.site_id=$1 AND c.month>=$2::date AND c.month<$3::date
+ORDER BY c.month,c.address_id,c.source_key,c.capability,c.scope_key LIMIT 4097
 `
 
 type YearbookCoverageParams struct {
@@ -538,16 +448,13 @@ type YearbookCoverageParams struct {
 }
 
 type YearbookCoverageRow struct {
-	BindingID        uuid.UUID          `json:"binding_id"`
-	SourceID         uuid.UUID          `json:"source_id"`
-	SourceKey        string             `json:"source_key"`
-	Capability       string             `json:"capability"`
-	OutputSchema     int32              `json:"output_schema"`
-	ScopeKey         string             `json:"scope_key"`
-	Month            pgtype.Date        `json:"month"`
-	DayMask          int64              `json:"day_mask"`
-	FirstConfirmedAt pgtype.Timestamptz `json:"first_confirmed_at"`
-	LastConfirmedAt  pgtype.Timestamptz `json:"last_confirmed_at"`
+	AddressID    uuid.UUID   `json:"address_id"`
+	SourceKey    string      `json:"source_key"`
+	Capability   string      `json:"capability"`
+	ScopeKey     string      `json:"scope_key"`
+	Month        pgtype.Date `json:"month"`
+	DayMask      int64       `json:"day_mask"`
+	EgressRegion string      `json:"egress_region"`
 }
 
 func (q *Queries) YearbookCoverage(ctx context.Context, arg YearbookCoverageParams) ([]YearbookCoverageRow, error) {
@@ -560,16 +467,13 @@ func (q *Queries) YearbookCoverage(ctx context.Context, arg YearbookCoveragePara
 	for rows.Next() {
 		var i YearbookCoverageRow
 		if err := rows.Scan(
-			&i.BindingID,
-			&i.SourceID,
+			&i.AddressID,
 			&i.SourceKey,
 			&i.Capability,
-			&i.OutputSchema,
 			&i.ScopeKey,
 			&i.Month,
 			&i.DayMask,
-			&i.FirstConfirmedAt,
-			&i.LastConfirmedAt,
+			&i.EgressRegion,
 		); err != nil {
 			return nil, err
 		}
@@ -582,67 +486,60 @@ func (q *Queries) YearbookCoverage(ctx context.Context, arg YearbookCoveragePara
 }
 
 const yearbookFacts = `-- name: YearbookFacts :many
-SELECT e.id, e.site_id, e.binding_id, e.target_id, e.epoch, e.position, e.capability, e.output_schema, e.scope_key, e.scope, e.fact_key, e.event_kind, e.prior_value, e.value, e.ruleset, e.prior_ruleset, e.source_observation_id, e.content_hash, e.evidence, e.first_observed_at, e.source_observed_at, e.received_at,coalesce(s.external_key,m.source_key)::text AS external_key,coalesce(b.purpose,m.binding_purpose)::text AS purpose,
- coalesce(b.effective_from,m.binding_from)::timestamptz AS effective_from,
- CASE WHEN b.id IS NOT NULL THEN b.effective_until ELSE m.binding_until END::timestamptz AS effective_until
-FROM site_evidence_changes e
-LEFT JOIN collection_bindings b ON b.id=e.binding_id AND b.site_id=e.site_id
-LEFT JOIN collection_sources s ON s.id=b.source_id AND s.target_id=e.target_id AND s.provider='web' AND s.resource_type=b.resource_type
- AND s.resource_type=CASE WHEN e.capability IN ('web.dns','web.rdap') THEN 'domain' ELSE 'origin' END
-LEFT JOIN LATERAL (
- SELECT h.source_key,h.binding_purpose,h.binding_from,h.binding_until FROM site_monthly_coverage h
- WHERE h.site_id=e.site_id AND h.binding_id=e.binding_id AND h.target_id=e.target_id
- ORDER BY h.month DESC LIMIT 1
-) m ON s.id IS NULL
-WHERE e.site_id=$1 AND e.first_observed_at>=$2 AND e.first_observed_at<$3
- AND e.received_at<=$4
- AND e.output_schema=1 AND e.capability IN ('web.http','web.dns','web.tls','web.rdap')
- AND (s.id IS NOT NULL OR m.source_key IS NOT NULL)
- AND e.first_observed_at>=coalesce(b.effective_from,m.binding_from)
- AND e.first_observed_at<coalesce(CASE WHEN b.id IS NOT NULL THEN b.effective_until ELSE m.binding_until END,'infinity')
-ORDER BY e.first_observed_at,e.id LIMIT 4097
+WITH observed AS (
+ SELECT e.id, e.site_id, e.address_id, e.address_from, e.purpose, e.source_key, e.capability, e.scope_key, e.scope, e.fact_key, e.event_kind, e.prior_value, e.value, e.ruleset, e.prior_ruleset, e.observation_id, e.position, e.content_hash, e.observed_at, e.received_at,p.effective_from,p.effective_until,
+  min(e.observed_at) FILTER (WHERE e.event_kind<>'withdrawn') OVER
+    (PARTITION BY e.address_id,p.effective_from,e.source_key,e.capability,e.scope_key,e.fact_key)::timestamptz AS first_seen,
+  row_number() OVER (
+    PARTITION BY e.address_id,p.effective_from,e.source_key,e.capability,e.scope_key,e.fact_key,e.observed_at<$1
+    ORDER BY e.observed_at DESC,e.position DESC,e.id DESC
+  ) AS recency
+ FROM site_web_v2_changes e
+ JOIN site_address_periods p ON p.address_id=e.address_id AND e.observed_at>=p.effective_from
+  AND (p.effective_until IS NULL OR e.observed_at<p.effective_until)
+ WHERE e.site_id=$2 AND e.observed_at<$3
+  AND e.received_at<=$4
+  AND (e.observed_at>=$1 OR p.effective_until IS NULL OR p.effective_until>=$3)
+)
+SELECT id,address_id,source_key,capability,scope_key,scope,fact_key,event_kind,prior_value,value,ruleset,prior_ruleset,
+ observation_id,position,content_hash,observed_at,first_seen,effective_from,effective_until
+FROM observed WHERE observed_at>=$1 OR recency=1
+ORDER BY observed_at,position,id LIMIT 4097
 `
 
 type YearbookFactsParams struct {
-	SiteID    uuid.UUID          `json:"site_id"`
 	FromTime  pgtype.Timestamptz `json:"from_time"`
+	SiteID    uuid.UUID          `json:"site_id"`
 	UntilTime pgtype.Timestamptz `json:"until_time"`
 	InputAsOf pgtype.Timestamptz `json:"input_as_of"`
 }
 
 type YearbookFactsRow struct {
-	ID                  uuid.UUID          `json:"id"`
-	SiteID              uuid.UUID          `json:"site_id"`
-	BindingID           uuid.UUID          `json:"binding_id"`
-	TargetID            uuid.UUID          `json:"target_id"`
-	Epoch               uuid.UUID          `json:"epoch"`
-	Position            int64              `json:"position"`
-	Capability          string             `json:"capability"`
-	OutputSchema        int32              `json:"output_schema"`
-	ScopeKey            string             `json:"scope_key"`
-	Scope               []byte             `json:"scope"`
-	FactKey             string             `json:"fact_key"`
-	EventKind           string             `json:"event_kind"`
-	PriorValue          []byte             `json:"prior_value"`
-	Value               []byte             `json:"value"`
-	Ruleset             string             `json:"ruleset"`
-	PriorRuleset        string             `json:"prior_ruleset"`
-	SourceObservationID *uuid.UUID         `json:"source_observation_id"`
-	ContentHash         string             `json:"content_hash"`
-	Evidence            string             `json:"evidence"`
-	FirstObservedAt     pgtype.Timestamptz `json:"first_observed_at"`
-	SourceObservedAt    pgtype.Timestamptz `json:"source_observed_at"`
-	ReceivedAt          pgtype.Timestamptz `json:"received_at"`
-	ExternalKey         string             `json:"external_key"`
-	Purpose             string             `json:"purpose"`
-	EffectiveFrom       pgtype.Timestamptz `json:"effective_from"`
-	EffectiveUntil      pgtype.Timestamptz `json:"effective_until"`
+	ID             uuid.UUID          `json:"id"`
+	AddressID      uuid.UUID          `json:"address_id"`
+	SourceKey      string             `json:"source_key"`
+	Capability     string             `json:"capability"`
+	ScopeKey       string             `json:"scope_key"`
+	Scope          []byte             `json:"scope"`
+	FactKey        string             `json:"fact_key"`
+	EventKind      string             `json:"event_kind"`
+	PriorValue     []byte             `json:"prior_value"`
+	Value          []byte             `json:"value"`
+	Ruleset        string             `json:"ruleset"`
+	PriorRuleset   string             `json:"prior_ruleset"`
+	ObservationID  uuid.UUID          `json:"observation_id"`
+	Position       int64              `json:"position"`
+	ContentHash    string             `json:"content_hash"`
+	ObservedAt     pgtype.Timestamptz `json:"observed_at"`
+	FirstSeen      pgtype.Timestamptz `json:"first_seen"`
+	EffectiveFrom  pgtype.Timestamptz `json:"effective_from"`
+	EffectiveUntil pgtype.Timestamptz `json:"effective_until"`
 }
 
 func (q *Queries) YearbookFacts(ctx context.Context, arg YearbookFactsParams) ([]YearbookFactsRow, error) {
 	rows, err := q.db.Query(ctx, yearbookFacts,
-		arg.SiteID,
 		arg.FromTime,
+		arg.SiteID,
 		arg.UntilTime,
 		arg.InputAsOf,
 	)
@@ -655,13 +552,9 @@ func (q *Queries) YearbookFacts(ctx context.Context, arg YearbookFactsParams) ([
 		var i YearbookFactsRow
 		if err := rows.Scan(
 			&i.ID,
-			&i.SiteID,
-			&i.BindingID,
-			&i.TargetID,
-			&i.Epoch,
-			&i.Position,
+			&i.AddressID,
+			&i.SourceKey,
 			&i.Capability,
-			&i.OutputSchema,
 			&i.ScopeKey,
 			&i.Scope,
 			&i.FactKey,
@@ -670,14 +563,11 @@ func (q *Queries) YearbookFacts(ctx context.Context, arg YearbookFactsParams) ([
 			&i.Value,
 			&i.Ruleset,
 			&i.PriorRuleset,
-			&i.SourceObservationID,
+			&i.ObservationID,
+			&i.Position,
 			&i.ContentHash,
-			&i.Evidence,
-			&i.FirstObservedAt,
-			&i.SourceObservedAt,
-			&i.ReceivedAt,
-			&i.ExternalKey,
-			&i.Purpose,
+			&i.ObservedAt,
+			&i.FirstSeen,
 			&i.EffectiveFrom,
 			&i.EffectiveUntil,
 		); err != nil {
@@ -718,104 +608,41 @@ func (q *Queries) YearbookHead(ctx context.Context, arg YearbookHeadParams) (Sit
 	return i, err
 }
 
-const yearbookPriorFacts = `-- name: YearbookPriorFacts :many
-SELECT DISTINCT ON (e.binding_id,e.capability,e.scope_key,e.fact_key,(e.event_kind='baseline')) e.id, e.site_id, e.binding_id, e.target_id, e.epoch, e.position, e.capability, e.output_schema, e.scope_key, e.scope, e.fact_key, e.event_kind, e.prior_value, e.value, e.ruleset, e.prior_ruleset, e.source_observation_id, e.content_hash, e.evidence, e.first_observed_at, e.source_observed_at, e.received_at,
- coalesce(s.external_key,m.source_key)::text AS external_key,coalesce(b.purpose,m.binding_purpose)::text AS purpose,
- coalesce(b.effective_from,m.binding_from)::timestamptz AS effective_from,
- CASE WHEN b.id IS NOT NULL THEN b.effective_until ELSE m.binding_until END::timestamptz AS effective_until
-FROM site_evidence_changes e
-LEFT JOIN collection_bindings b ON b.id=e.binding_id AND b.site_id=e.site_id
-LEFT JOIN collection_sources s ON s.id=b.source_id AND s.target_id=e.target_id AND s.provider='web' AND s.resource_type=b.resource_type
- AND s.resource_type=CASE WHEN e.capability IN ('web.dns','web.rdap') THEN 'domain' ELSE 'origin' END
-LEFT JOIN LATERAL (
- SELECT h.source_key,h.binding_purpose,h.binding_from,h.binding_until FROM site_monthly_coverage h
- WHERE h.site_id=e.site_id AND h.binding_id=e.binding_id AND h.target_id=e.target_id
- ORDER BY h.month DESC LIMIT 1
-) m ON s.id IS NULL
-WHERE e.site_id=$1 AND e.first_observed_at<$2
- AND e.received_at<=$3
- AND e.output_schema=1 AND e.capability IN ('web.http','web.dns','web.tls','web.rdap')
- AND (s.id IS NOT NULL OR m.source_key IS NOT NULL)
- AND e.first_observed_at>=coalesce(b.effective_from,m.binding_from)
- AND e.first_observed_at<coalesce(CASE WHEN b.id IS NOT NULL THEN b.effective_until ELSE m.binding_until END,'infinity')
- AND coalesce(CASE WHEN b.id IS NOT NULL THEN b.effective_until ELSE m.binding_until END,'infinity')>=$2
-ORDER BY e.binding_id,e.capability,e.scope_key,e.fact_key,(e.event_kind='baseline'),e.first_observed_at DESC,e.position DESC,e.id DESC LIMIT 257
+const yearbookPrimaryChanges = `-- name: YearbookPrimaryChanges :many
+WITH ordered AS (
+ SELECT a.url,p.effective_from,
+  lag(a.url) OVER (ORDER BY p.effective_from,a.id) AS prior_url
+ FROM site_addresses a JOIN site_address_periods p ON p.address_id=a.id AND p.kind='primary'
+ WHERE a.site_id=$2 AND p.effective_from<$3
+  AND (p.effective_until IS NULL OR p.effective_until>p.effective_from)
+)
+SELECT url,coalesce(prior_url,'')::text AS prior_url,effective_from FROM ordered
+WHERE effective_from>=$1 AND prior_url IS NOT NULL
+ORDER BY effective_from,url LIMIT 4097
 `
 
-type YearbookPriorFactsParams struct {
-	SiteID    uuid.UUID          `json:"site_id"`
+type YearbookPrimaryChangesParams struct {
 	FromTime  pgtype.Timestamptz `json:"from_time"`
-	InputAsOf pgtype.Timestamptz `json:"input_as_of"`
+	SiteID    uuid.UUID          `json:"site_id"`
+	UntilTime pgtype.Timestamptz `json:"until_time"`
 }
 
-type YearbookPriorFactsRow struct {
-	ID                  uuid.UUID          `json:"id"`
-	SiteID              uuid.UUID          `json:"site_id"`
-	BindingID           uuid.UUID          `json:"binding_id"`
-	TargetID            uuid.UUID          `json:"target_id"`
-	Epoch               uuid.UUID          `json:"epoch"`
-	Position            int64              `json:"position"`
-	Capability          string             `json:"capability"`
-	OutputSchema        int32              `json:"output_schema"`
-	ScopeKey            string             `json:"scope_key"`
-	Scope               []byte             `json:"scope"`
-	FactKey             string             `json:"fact_key"`
-	EventKind           string             `json:"event_kind"`
-	PriorValue          []byte             `json:"prior_value"`
-	Value               []byte             `json:"value"`
-	Ruleset             string             `json:"ruleset"`
-	PriorRuleset        string             `json:"prior_ruleset"`
-	SourceObservationID *uuid.UUID         `json:"source_observation_id"`
-	ContentHash         string             `json:"content_hash"`
-	Evidence            string             `json:"evidence"`
-	FirstObservedAt     pgtype.Timestamptz `json:"first_observed_at"`
-	SourceObservedAt    pgtype.Timestamptz `json:"source_observed_at"`
-	ReceivedAt          pgtype.Timestamptz `json:"received_at"`
-	ExternalKey         string             `json:"external_key"`
-	Purpose             string             `json:"purpose"`
-	EffectiveFrom       pgtype.Timestamptz `json:"effective_from"`
-	EffectiveUntil      pgtype.Timestamptz `json:"effective_until"`
+type YearbookPrimaryChangesRow struct {
+	Url           string             `json:"url"`
+	PriorUrl      string             `json:"prior_url"`
+	EffectiveFrom pgtype.Timestamptz `json:"effective_from"`
 }
 
-// The latest update can carry a fact forward, but the original verified
-// baseline is still needed to qualify a year with no new material changes.
-func (q *Queries) YearbookPriorFacts(ctx context.Context, arg YearbookPriorFactsParams) ([]YearbookPriorFactsRow, error) {
-	rows, err := q.db.Query(ctx, yearbookPriorFacts, arg.SiteID, arg.FromTime, arg.InputAsOf)
+func (q *Queries) YearbookPrimaryChanges(ctx context.Context, arg YearbookPrimaryChangesParams) ([]YearbookPrimaryChangesRow, error) {
+	rows, err := q.db.Query(ctx, yearbookPrimaryChanges, arg.FromTime, arg.SiteID, arg.UntilTime)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []YearbookPriorFactsRow{}
+	items := []YearbookPrimaryChangesRow{}
 	for rows.Next() {
-		var i YearbookPriorFactsRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.SiteID,
-			&i.BindingID,
-			&i.TargetID,
-			&i.Epoch,
-			&i.Position,
-			&i.Capability,
-			&i.OutputSchema,
-			&i.ScopeKey,
-			&i.Scope,
-			&i.FactKey,
-			&i.EventKind,
-			&i.PriorValue,
-			&i.Value,
-			&i.Ruleset,
-			&i.PriorRuleset,
-			&i.SourceObservationID,
-			&i.ContentHash,
-			&i.Evidence,
-			&i.FirstObservedAt,
-			&i.SourceObservedAt,
-			&i.ReceivedAt,
-			&i.ExternalKey,
-			&i.Purpose,
-			&i.EffectiveFrom,
-			&i.EffectiveUntil,
-		); err != nil {
+		var i YearbookPrimaryChangesRow
+		if err := rows.Scan(&i.Url, &i.PriorUrl, &i.EffectiveFrom); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
