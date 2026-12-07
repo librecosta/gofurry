@@ -340,6 +340,7 @@ func (s *Service) Home(ctx context.Context) (Home, error) {
 type Stats struct {
 	WindowStart    string `json:"window_start"`
 	WindowEnd      string `json:"window_end"`
+	HeatScore      *int64 `json:"heat_score,omitempty"`
 	DetailViews    *int64 `json:"detail_views,omitempty"`
 	OutboundClicks *int64 `json:"outbound_clicks,omitempty"`
 }
@@ -412,9 +413,19 @@ func (s *Service) Stats(ctx context.Context, id string) (Stats, error) {
 	return read(ctx, s.pool, func(ctx context.Context, q *dbgen.Queries) (Stats, error) {
 		out := Stats{WindowStart: now.AddDate(0, 0, -6).Format(time.DateOnly), WindowEnd: now.Format(time.DateOnly)}
 		counts, err := q.NavigationStats(ctx, dbgen.NavigationStatsParams{PublicID: id, UtcDay: pgDay(now)})
-		if err == nil && counts.ConfirmedDays >= 2 && counts.DetailViews+counts.OutboundClicks >= 10 {
-			out.DetailViews, out.OutboundClicks = &counts.DetailViews, &counts.OutboundClicks
+		if err != nil || counts.ConfirmedDays < 2 || counts.DetailViews+counts.OutboundClicks < 10 {
+			return out, err
 		}
-		return out, err
+		out.DetailViews, out.OutboundClicks = &counts.DetailViews, &counts.OutboundClicks
+		if counts.HeatScore > 0 {
+			heat, err := heatState(ctx, q, now)
+			if err != nil {
+				return out, err
+			}
+			if heat.Status == "ready" {
+				out.HeatScore = &counts.HeatScore
+			}
+		}
+		return out, nil
 	})
 }

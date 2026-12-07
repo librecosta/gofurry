@@ -1,6 +1,6 @@
 # GoFurry
 
-GoFurry VNext is a pnpm workspace with a TanStack Start + React SSR Web, SCSS/CSS Modules, Motion and a Go/Fiber modular monolith API.
+GoFurry is a pnpm workspace with a TanStack Start + React SSR Web, SCSS/CSS Modules, Motion and a Go/Fiber modular monolith API.
 
 Read `.agents/architecture.md` for boundaries and `README.md` for setup. `docs/v0.1-c0.md` records the styling/motion comparison and migration; `docs/v0.1-b0.md` records Go/configuration governance and `docs/v0.1-a.md` is historical. Issue #1 tracks deferred integrations; Issue #2 defers shared UI/Go libraries.
 

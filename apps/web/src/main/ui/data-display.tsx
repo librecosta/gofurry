@@ -12,11 +12,11 @@ export function Tag({ children, palette }: { children: ReactNode; palette?: Cate
   }}>{children}</span>
 }
 
-export function HeatScore({ value, locale }: { value?: number; locale: Locale }) {
+export function HeatScore({ value, locale, size }: { value?: number; locale: Locale; size?: 'metric' }) {
   if (value === undefined) return null
   const formatted = value.toLocaleString(locale)
   const label = locale === 'zh' ? `近 7 日热度指数：${formatted}` : `7-day popularity score: ${formatted}`
-  return <span className={styles.heatScore} role="img" aria-label={label}>
+  return <span className={styles.heatScore} data-size={size} role="img" aria-label={label}>
     <FireSimpleIcon size={14} aria-hidden />
     <span>{formatted}</span>
   </span>
@@ -50,7 +50,7 @@ export function DescriptionList({ items, layout = 'horizontal', size = 'default'
 
 export function Metric({ label, value, unit, description, size = 'default' }: {
   label: string
-  value: string | number
+  value: ReactNode
   unit?: string
   description?: ReactNode
   size?: DisplaySize

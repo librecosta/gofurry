@@ -1,5 +1,0 @@
-@mixin catalog-colors {
-  --site-rule: color-mix(in srgb, var(--text) 16%, transparent);
-  --site-quiet: color-mix(in srgb, var(--text) 74%, var(--page-background));
-  --site-panel: color-mix(in srgb, var(--surface) 78%, var(--page-background));
-}

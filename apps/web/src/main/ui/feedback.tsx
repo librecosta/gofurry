@@ -55,7 +55,7 @@ type StateProps = {
   description?: string
   action?: ReactNode
   icon?: ReactNode
-  heading?: 'h3' | 'p'
+  heading?: 'h1' | 'h3' | 'p'
   className?: string
 }
 

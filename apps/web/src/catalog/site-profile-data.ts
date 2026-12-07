@@ -7,13 +7,14 @@ export type Technology = {
   last_observed_at: string; observation_state: 'last_observed' | 'recent_observation'; first_observed_at?: string
   technology?: string; confidence?: 'high' | 'medium'; http_status?: number
 }
-export type SiteStats = { detail_views?: number; outbound_clicks?: number; window_start: string; window_end: string }
+export type SiteStats = { heat_score?: number; detail_views?: number; outbound_clicks?: number; window_start: string; window_end: string }
 export type SiteProfileData = {
   reviewed: boolean
   addresses: { kind: 'primary' | 'alternate'; url: string }[]
   primaryCategory?: CategoryCode
   secondaryCategories: CategoryCode[]
   tags: Term[]
+  firstPublishedAt?: string
   logo?: string
   technology: Technology[]
   yearbooks: number[]
@@ -64,6 +65,7 @@ export function decodeSiteProfile(item: Record<string, unknown>): SiteProfileDat
   return {
     reviewed, addresses, primaryCategory: reviewed ? primaryCategory : undefined, tags,
     secondaryCategories: reviewed && Array.isArray(item.secondary_categories) ? item.secondary_categories.filter(category).slice(0, 2) : [],
+    firstPublishedAt: reviewed && validDate(item.first_published_at) ? item.first_published_at : undefined,
     logo: reviewed ? safeImageURL(typeof item.logo_url === 'string' ? item.logo_url : undefined, 'logo') : undefined,
     technology: reviewed ? decodeTechnology(item.technology) : [], yearbooks: [], related: [], interactions: false,
   }
@@ -74,7 +76,8 @@ export function decodeSiteStats(value: unknown): SiteStats | undefined {
   const item = value as Record<string, unknown>
   if (!validDate(item.window_start) || !validDate(item.window_end) ||
     !/^\d{4}-\d{2}-\d{2}$/.test(item.window_start) || !/^\d{4}-\d{2}-\d{2}$/.test(item.window_end)) return
-  const positive = (count: unknown) => typeof count === 'number' && Number.isSafeInteger(count) && count > 0 ? count : undefined
-  const views = positive(item.detail_views), clicks = positive(item.outbound_clicks)
-  return views || clicks ? { window_start: item.window_start, window_end: item.window_end, detail_views: views, outbound_clicks: clicks } : undefined
+  const count = (value: unknown) => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : undefined
+  const views = count(item.detail_views), clicks = count(item.outbound_clicks), heat = count(item.heat_score)
+  if (views === undefined && clicks === undefined && heat === undefined) return
+  return { window_start: item.window_start, window_end: item.window_end, detail_views: views, outbound_clicks: clicks, heat_score: heat }
 }

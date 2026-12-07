@@ -26,6 +26,8 @@
 
   svg { flex: none; color: var(--brand-ink); }
   span { overflow: hidden; text-overflow: ellipsis; }
+
+  &[data-size='metric'] { font: inherit; font-variant-numeric: tabular-nums; vertical-align: top; }
 }
 .status {
   @include semantic-tone.colors;

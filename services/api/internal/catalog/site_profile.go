@@ -62,6 +62,7 @@ type SiteDetail struct {
 	PrimaryCategory     string             `json:"primary_category,omitempty"`
 	SecondaryCategories []string           `json:"secondary_categories,omitempty"`
 	Tags                []NavigationTerm   `json:"tags,omitempty"`
+	FirstPublishedAt    *time.Time         `json:"first_published_at,omitempty"`
 	LogoURL             string             `json:"logo_url,omitempty"`
 	Technology          []SiteTechnology   `json:"technology,omitempty"`
 }
@@ -91,6 +92,10 @@ func (s *Service) PublishedSite(ctx context.Context, publicID string) (out SiteD
 			return nil
 		}
 		out.PrimaryCategory, out.SecondaryCategories = row.PrimaryCategory.String, row.SecondaryCategories
+		if row.FirstPublishedAt.Valid {
+			at := row.FirstPublishedAt.Time.UTC()
+			out.FirstPublishedAt = &at
+		}
 		for _, tag := range NavigationTags() {
 			if slices.Contains(row.NavigationTags, tag.Code) {
 				out.Tags = append(out.Tags, tag)

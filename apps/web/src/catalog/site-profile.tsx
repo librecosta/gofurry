@@ -1,163 +1,131 @@
+import type { MouseEventHandler, ReactNode } from 'react'
 import { Link, useRouter } from '@tanstack/react-router'
-import { ArrowDownIcon } from '@phosphor-icons/react/dist/ssr/ArrowDown'
-import { ArrowUpRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowUpRight'
-import { BookOpenIcon } from '@phosphor-icons/react/dist/ssr/BookOpen'
-import { CaretRightIcon } from '@phosphor-icons/react/dist/ssr/CaretRight'
-import { RelatedSiteCard, SiteLogo } from '../navigation/cards'
-import { criteriaParams, directoryPath, emptyCriteria, type Criteria } from '../navigation/data'
+import { CaretDownIcon } from '@phosphor-icons/react/dist/ssr/CaretDown'
+import { houseAdvertisement } from '../home/advertisements'
+import type { Locale, Region } from '../locale-path'
+import { Button, Link as ExternalLink } from '../main/ui/actions'
+import { DescriptionList, HeatScore, Metric, Tag } from '../main/ui/data-display'
+import { Metadata, SectionHeader } from '../main/ui/editorial'
+import { ErrorState } from '../main/ui/feedback'
+import { Advertisement, advertisementFormats } from '../main/ui/linked-media'
+import { Prose } from '../main/ui/reading'
+import { addedDate, categoryLabel, localization, SiteLogo } from '../navigation/cards'
+import { directoryHref, type Card, type CategoryCode } from '../navigation/data'
 import { categories, copy as navigationCopy } from '../navigation/messages'
+import { categoryPalettes, tagPalettes } from '../navigation/palettes'
 import { SiteDwell, siteOutbound } from '../navigation/site-interactions'
-import type { Locale } from '../locale-path'
-import { yearbookPath } from '../yearbook/path'
 import type { DetailPageData } from './detail'
-import type { Technology } from './site-profile-data'
+import { entityPath } from './public-path'
+import type { SiteProfileData, SiteStats } from './site-profile-data'
+import { siteProfileCopy as copy } from './site-profile-messages'
+import { SiteIdentity, SiteTechnologyOverview, SiteYearbooks } from './site-profile-sections'
 import styles from './site-profile.module.scss'
 
-const copy = {
-  zh: {
-    breadcrumb: '当前位置', profile: '查看站点资料', about: '关于网站', information: '站点信息', primary: '主分类', secondary: '补充分类',
-    primaryAddress: '主要地址', alternates: '备用地址', attention: '近期关注', views: '有效浏览', clicks: '外链点击',
-    related: '相关网站', technology: '技术概览', recorded: 'Harvest 上次确认', historical: '历史观察', observed: '首次记录',
-    status: '记录的 HTTP 响应', tls: '当时通过 TLS 验证', fingerprint: '被动识别',
-    high: '高置信度', medium: '中等置信度', yearbooks: '已发布年鉴', year: (year: number) => `${year} 年站点年鉴`,
-    untranslated: '此页面暂无中文译文，以下为现有资料。', unavailable: '站点资料暂时无法加载。',
-  },
-  en: {
-    breadcrumb: 'Breadcrumb', profile: 'Explore this profile', about: 'About this site', information: 'Site information', primary: 'Primary category', secondary: 'Additional categories',
-    primaryAddress: 'Primary address', alternates: 'Alternate addresses', attention: 'Recent activity', views: 'Qualified detail views', clicks: 'Outbound clicks',
-    related: 'Related sites', technology: 'Technology overview', recorded: 'Last confirmed by Harvest', historical: 'Last observed', observed: 'First recorded',
-    status: 'Recorded HTTP response', tls: 'TLS verified at observation', fingerprint: 'Passively identified',
-    high: 'High confidence', medium: 'Medium confidence', yearbooks: 'Published yearbooks', year: (year: number) => `${year} Site Yearbook`,
-    untranslated: 'An English translation is unavailable. The available profile is shown below.', unavailable: 'This site profile is temporarily unavailable.',
-  },
-}
-
-const technologyNames: Record<string, string> = {
-  wordpress: 'WordPress', ghost: 'Ghost', drupal: 'Drupal', discourse: 'Discourse', xenforo: 'XenForo', mediawiki: 'MediaWiki',
-  nextjs: 'Next.js', nuxt: 'Nuxt', astro: 'Astro', vercel: 'Vercel', netlify: 'Netlify', 'github-pages': 'GitHub Pages',
-  cloudflare: 'Cloudflare', fastly: 'Fastly', cloudfront: 'Amazon CloudFront', nginx: 'NGINX', apache: 'Apache', caddy: 'Caddy',
-}
-
-function dateLabel(value: string, locale: Locale) {
-  return new Intl.DateTimeFormat(locale === 'zh' ? 'zh-CN' : 'en-GB', { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(value))
-}
-
-function Fact({ fact, locale }: { fact: Technology; locale: Locale }) {
-  const m = copy[locale]
-  const name = fact.kind === 'http' ? `${m.status} ${fact.http_status}` :
-    fact.kind === 'tls' ? m.tls : technologyNames[fact.technology ?? '']
-  if (!name) return null
-  return <li>
-    <strong>{name}</strong>
-    {fact.confidence && <small>{m.fingerprint} · {m[fact.confidence]}</small>}
-    <small>{fact.source}</small>
-    <small>{fact.observation_state === 'last_observed' ? m.historical : m.recorded} <time dateTime={fact.last_observed_at}>{dateLabel(fact.last_observed_at, locale)}</time></small>
-    {fact.first_observed_at && <small>{m.observed} <time dateTime={fact.first_observed_at}>{dateLabel(fact.first_observed_at, locale)}</time></small>}
-  </li>
-}
-
-function host(address: string) { return new URL(address).host }
+type Context = { locale: Locale; region: Region }
 
 export function SiteProfile({ data }: { data: DetailPageData }) {
   const { locale, region } = data
-  const m = copy[locale], channel = navigationCopy[locale], directory = directoryPath(locale, region)
+  const m = copy[locale]
   const router = useRouter()
   if (data.state === 'unavailable' || data.detail.kind !== 'sites') {
-    return <section className={styles.failure}><h1>{m.unavailable}</h1>
-      <button onClick={() => void router.invalidate()}>{channel.retry}</button>
-    </section>
+    return <ErrorState heading="h1" title={m.unavailable} action={<Button variant="secondary"
+      onClick={() => void router.invalidate()}>{navigationCopy[locale].retry}</Button>} />
   }
 
   const { detail } = data
-  const translation = detail.localizations.find(item => item.locale === locale)
-  const display = translation ?? detail.localizations[0]!
-  const primary = detail.addresses.find(address => address.kind === 'primary')
-  const alternates = detail.addresses.filter(address => address.kind === 'alternate')
-  const visit = detail.interactions ? (event: Parameters<typeof siteOutbound>[1]) => siteOutbound(detail.public_id, event) : undefined
-  const to = (filter: Partial<Criteria>) => criteriaParams({ ...emptyCriteria, ...filter })
-  const hasInformation = detail.reviewed
-  const hasMain = Boolean(display.body || hasInformation || detail.stats)
-  const hasAside = Boolean(detail.related.length || detail.technology.length || detail.yearbooks.length)
+  const display = detail.localizations.find(item => item.locale === locale) ?? detail.localizations[0]!
+  const primary = detail.addresses.find(address => address.kind === 'primary')?.url
+  const outbound = detail.interactions ? (event: Parameters<typeof siteOutbound>[1]) => siteOutbound(detail.public_id, event) : undefined
+  const wideAd = houseAdvertisement('wide', locale, region)
+  const hasEditorial = Boolean(display.body?.trim() || detail.technology.length)
+
   return <article className={styles.profile}>
-      {detail.interactions && <SiteDwell publicID={detail.public_id} />}
-      <nav className={styles.breadcrumb} aria-label={m.breadcrumb}>
-        <Link to={directory}>{channel.directory}</Link>
-        <CaretRightIcon size={14} aria-hidden="true" />
-        {detail.primaryCategory ? <Link to={directory} search={to({ category: [detail.primaryCategory] })}>{categories[detail.primaryCategory][locale]}</Link> :
-          <span lang={display.locale}>{display.name}</span>}
-      </nav>
-      <header className={styles.hero}>
-        <SiteLogo className={styles.mark} src={detail.logo} name={display.name} locale={display.locale} />
-        <div className={styles.heroCopy}>
-          <h1 lang={display.locale}>{display.name}</h1>
-          {primary && <p className={styles.domain}>{host(primary.url)}</p>}
-          {!translation && <p className={styles.translation}>{m.untranslated}</p>}
-          {display.summary && <p className={styles.intro} lang={display.locale}>{display.summary}</p>}
-          {detail.reviewed && <ul className={styles.chips}>
-            {detail.primaryCategory ? <li><Link data-primary-category to={directory} search={to({ category: [detail.primaryCategory] })}>{categories[detail.primaryCategory][locale]}</Link></li>
-              : <li>{channel.uncategorized}</li>}
-            {detail.secondaryCategories.map(category => <li key={category}>
-              <Link to={directory} search={to({ category: [category] })}>{categories[category][locale]}</Link></li>)}
-            {detail.tags.slice(0, 3).map(tag => <li key={tag.code}><Link to={directory} search={to({ tags: [tag.code] })}>{tag[locale]}</Link></li>)}
-          </ul>}
-          {(primary || hasMain || hasAside) && <div className={styles.actions}>
-            {primary && <a className={styles.visit} href={primary.url} target="_blank" rel="noopener noreferrer" aria-description={channel.newTab}
-              onClick={visit} onAuxClick={visit}>{channel.visit}<ArrowUpRightIcon size={17} aria-hidden="true" /></a>}
-            {(hasMain || hasAside) && <a className={styles.jump} href="#site-profile">{m.profile}<ArrowDownIcon size={16} aria-hidden="true" /></a>}
-          </div>}
-        </div>
-      </header>
-      {(hasMain || hasAside) && <div className={styles.columns} data-two-columns={hasMain && hasAside || undefined} id="site-profile" tabIndex={-1}>
-        {hasMain && <div className={styles.sections}>
-          {display.body && <section aria-labelledby="site-about" lang={display.locale}>
-            <h2 id="site-about" lang={locale}>{m.about}</h2>
-            <div className={styles.prose}>{display.body.split(/\n[ \n]*\n/).map((paragraph, index) => <p key={index}>{paragraph}</p>)}</div>
-          </section>}
-          {hasInformation && <section aria-labelledby="site-information">
-            <h2 id="site-information">{m.information}</h2>
-            <dl className={styles.information}>
-              <div><dt>{m.primary}</dt><dd>{detail.primaryCategory ? <Link to={directory} search={to({ category: [detail.primaryCategory] })}>
-                {categories[detail.primaryCategory][locale]}</Link> : channel.uncategorized}</dd></div>
-              {detail.secondaryCategories.length > 0 && <div><dt>{m.secondary}</dt><dd>{detail.secondaryCategories.map(category =>
-                <Link key={category} to={directory} search={to({ category: [category] })}>{categories[category][locale]}</Link>)}</dd></div>}
-              {detail.tags.length > 0 && <div><dt>{channel.tags}</dt><dd>{detail.tags.map(tag =>
-                <Link key={tag.code} to={directory} search={to({ tags: [tag.code] })}>{tag[locale]}</Link>)}</dd></div>}
-              {primary && <div><dt>{m.primaryAddress}</dt><dd><a href={primary.url} target="_blank" rel="noopener noreferrer" onClick={visit} onAuxClick={visit}>
-                {host(primary.url)} <ArrowUpRightIcon size={13} aria-hidden="true" /></a></dd></div>}
-            </dl>
-            {alternates.length > 0 && <details className={styles.alternates}>
-              <summary>{m.alternates} ({alternates.length})</summary>
-              <ul>{alternates.map(address => <li key={address.url}><a href={address.url} target="_blank" rel="noopener noreferrer" onClick={visit} onAuxClick={visit}>
-                {host(address.url)} <ArrowUpRightIcon size={13} aria-hidden="true" /></a></li>)}</ul>
-            </details>}
-          </section>}
-          {detail.stats && <section aria-labelledby="site-attention">
-            <h2 id="site-attention">{m.attention}</h2>
-            <p className={styles.window}><time dateTime={detail.stats.window_start}>{dateLabel(detail.stats.window_start, locale)}</time>
-              {' – '}<time dateTime={detail.stats.window_end}>{dateLabel(detail.stats.window_end, locale)}</time> · UTC</p>
-            <dl className={styles.counts}>
-              {detail.stats.detail_views && <div><dt>{m.views}</dt><dd>{detail.stats.detail_views.toLocaleString(locale)}</dd></div>}
-              {detail.stats.outbound_clicks && <div><dt>{m.clicks}</dt><dd>{detail.stats.outbound_clicks.toLocaleString(locale)}</dd></div>}
-            </dl>
-          </section>}
-        </div>}
-        {hasAside && <aside className={styles.sections}>
-          {detail.related.length > 0 && <section aria-labelledby="site-related">
-            <h2 id="site-related">{m.related}</h2>
-            <div>{detail.related.map(site => <RelatedSiteCard key={site.public_id} site={site} ctx={{ locale, region, interactions: false }} />)}</div>
-          </section>}
-          {detail.technology.length > 0 && <section aria-labelledby="site-technology">
-            <h2 id="site-technology">{m.technology}</h2>
-            <ul className={styles.facts}>{detail.technology.map(fact => <Fact key={fact.technology ?? fact.kind} fact={fact} locale={locale} />)}</ul>
-          </section>}
-          {detail.yearbooks.length > 0 && <section aria-labelledby="site-yearbooks">
-            <h2 id="site-yearbooks">{m.yearbooks}</h2>
-            <ul className={styles.years}>{detail.yearbooks.map(year => <li key={year}>
-              <Link to={yearbookPath(detail.public_id, detail.slug, year, locale, region)}>
-                <BookOpenIcon size={19} aria-hidden="true" />{m.year(year)}<CaretRightIcon size={16} aria-hidden="true" />
-              </Link></li>)}</ul>
-          </section>}
-        </aside>}
+    {detail.interactions && <SiteDwell publicID={detail.public_id} />}
+    <SiteIdentity display={display} locale={locale} region={region} logo={detail.logo} category={detail.primaryCategory} primary={primary} outbound={outbound} />
+    <div className={styles.columns} data-editorial={hasEditorial || undefined}>
+      {hasEditorial && <div className={styles.editorial}>
+        {display.body?.trim() && <section aria-labelledby="site-about">
+          <SectionHeader id="site-about" title={m.about} variant="compact" />
+          <Prose className={styles.about} lang={display.locale}>
+            {display.body.trim().split(/\n\s*\n/).map((paragraph, index) => <p key={index}>{paragraph}</p>)}
+          </Prose>
+        </section>}
+        <SiteTechnologyOverview facts={detail.technology} locale={locale} />
       </div>}
-    </article>
+      <aside className={styles.sidebar}>
+        <SiteInformation site={detail} locale={locale} region={region} outbound={outbound} />
+        {detail.stats && <SiteActivity stats={detail.stats} locale={locale} />}
+        <SiteYearbooks years={detail.yearbooks} publicID={detail.public_id} slug={detail.slug} locale={locale} region={region} />
+        <Advertisement format="compact" locale={locale} fallback={houseAdvertisement('compact', locale, region)}
+          fallbackSource={{ media: '(768px <= width < 1024px)', srcSet: wideAd.src, ...advertisementFormats.wide }} />
+      </aside>
+      {detail.related.length > 0 && <RelatedSites sites={detail.related} locale={locale} region={region} />}
+    </div>
+  </article>
+}
+
+function SiteInformation({ site, locale, region, outbound }: Context & {
+  site: SiteProfileData; outbound?: MouseEventHandler<HTMLAnchorElement>
+}) {
+  const m = copy[locale], channel = navigationCopy[locale]
+  const route = directoryHref(locale, region)
+  const categoryLink = (code: CategoryCode) => <Link key={code} to={route} search={{ category: code }}>
+    <Tag palette={categoryPalettes[code]}>{categories[code][locale]}</Tag>
+  </Link>
+  const alternates = site.addresses.filter(address => address.kind === 'alternate')
+  const listed = addedDate(site.firstPublishedAt ?? null, locale)
+  const items: { label: string; value: ReactNode }[] = []
+  if (site.primaryCategory) items.push({ label: m.primary, value: categoryLink(site.primaryCategory) })
+  if (site.secondaryCategories.length) items.push({ label: m.secondary, value: <div className={styles.taxonomy}>
+    {site.secondaryCategories.map(categoryLink)}
+  </div> })
+  if (site.tags.length) items.push({ label: channel.tags, value: <div className={styles.taxonomy}>
+    {site.tags.map(tag => <Link key={tag.code} to={route} search={{ tags: tag.code }}><Tag palette={tagPalettes[tag.code]}>{tag[locale]}</Tag></Link>)}
+  </div> })
+  if (listed) items.push({ label: m.added, value: <time dateTime={site.firstPublishedAt}>{listed}</time> })
+  if (!items.length && !alternates.length) return null
+  return <section className={styles.information} aria-labelledby="site-information">
+    <SectionHeader id="site-information" title={m.information} variant="compact" />
+    {items.length > 0 && <DescriptionList items={items} layout="stacked" size="compact" />}
+    {alternates.length > 0 && <details className={styles.disclosure + ' ' + styles.alternates}>
+      <summary>{m.alternates} ({alternates.length}) <CaretDownIcon size={14} aria-hidden /></summary>
+      <ul>{alternates.map(({ url }) => <li key={url}><ExternalLink href={url} variant="external" target="_blank" rel="noopener noreferrer"
+        aria-description={channel.newTab} onClick={outbound} onAuxClick={outbound}>{url}</ExternalLink></li>)}</ul>
+    </details>}
+  </section>
+}
+
+function SiteActivity({ stats, locale }: { stats: SiteStats; locale: Locale }) {
+  const m = copy[locale]
+  const { heat_score: heat, detail_views: views, outbound_clicks: clicks, window_start: start, window_end: end } = stats
+  return <section aria-labelledby="site-activity">
+    <div className={styles.activityHeading}>
+      <SectionHeader id="site-activity" title={m.activity} variant="compact" />
+      <span className={styles.metadata}>{m.days}</span>
+    </div>
+    <div className={styles.metrics}>
+      {heat !== undefined && <Metric label={m.popularity} value={<HeatScore value={heat} locale={locale} size="metric" />} />}
+      {views !== undefined && <Metric label={m.views} value={views.toLocaleString(locale)} />}
+      {clicks !== undefined && <Metric label={m.clicks} value={clicks.toLocaleString(locale)} />}
+    </div>
+    <p className={styles.activityScope}>
+      <time dateTime={start}>{addedDate(start, locale)}</time> – <time dateTime={end}>{addedDate(end, locale)}</time> UTC
+      <span>{m.activityScope}</span>
+    </p>
+  </section>
+}
+
+function RelatedSites({ sites, locale, region }: Context & { sites: Card[] }) {
+  return <section className={styles.related} aria-labelledby="site-related">
+    <SectionHeader id="site-related" title={copy[locale].related} variant="compact" />
+    <ul>{sites.map(site => {
+      const display = localization(site, locale)
+      return <li key={site.public_id}>
+        <Link className={styles.relatedLink} to={entityPath('sites', site.public_id, site.slug, locale, region)} preload={false}>
+          <SiteLogo className={styles.relatedLogo} src={site.logo_url} name={display.name} locale={display.locale} />
+          <div><strong lang={display.locale}>{display.name}</strong><Metadata items={[{ text: categoryLabel(site, locale) }]} /></div>
+        </Link>
+      </li>
+    })}</ul>
+  </section>
 }

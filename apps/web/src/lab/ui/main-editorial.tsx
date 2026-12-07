@@ -4,6 +4,7 @@ import { MediaFrame } from '../../main/ui/media-frame'
 import type { ContentSamples } from './content-samples'
 import { SiteOverviewSamples } from './main-sites-overview'
 import { SiteDirectorySamples } from './main-site-directory'
+import { SiteProfileSamples } from './main-site-profile'
 import { Specimen } from './main-specimen'
 import styles from './main-editorial.module.scss'
 
@@ -57,7 +58,8 @@ export function Editorial({ content }: { content?: ContentSamples }) {
           : <EmptyState heading="p" title="No public announcements available" />}
       </section>
     </div>
-  </Specimen><SiteOverviewSamples sample={content?.siteOverview} /><SiteDirectorySamples sample={content?.siteOverview} /></>
+  </Specimen><SiteOverviewSamples sample={content?.siteOverview} /><SiteDirectorySamples sample={content?.siteOverview} />
+    <SiteProfileSamples sample={content?.siteProfile} /></>
 }
 
 export function Media({ content }: { content?: ContentSamples }) {

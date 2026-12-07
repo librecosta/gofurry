@@ -142,7 +142,7 @@ func TestNavigationPostgreSQLRedis(t *testing.T) {
 	editor := catalog.New(pool)
 	oldDetail, err := editor.PublishedSite(ctx, oldID)
 	must(t, err)
-	if oldDetail.Reviewed || oldDetail.LogoURL != "" || len(oldDetail.Technology) != 0 || len(oldDetail.Addresses) != 0 {
+	if oldDetail.Reviewed || oldDetail.FirstPublishedAt != nil || oldDetail.LogoURL != "" || len(oldDetail.Technology) != 0 || len(oldDetail.Addresses) != 0 {
 		t.Fatal("unreviewed legacy detail returned enriched fields")
 	}
 	svc := New(pool)
@@ -183,6 +183,11 @@ func TestNavigationPostgreSQLRedis(t *testing.T) {
 		return row
 	}
 	a := add("Art %_Hub", "兽装展示", "Bilingual fixture", input)
+	detail, err := editor.PublishedSite(ctx, a.PublicID)
+	must(t, err)
+	if detail.FirstPublishedAt == nil || !detail.FirstPublishedAt.Equal(a.FirstPublishedAt.Time) {
+		t.Fatal("profile did not return the true first publication time")
+	}
 	b := add("Art %_Hub", "", "Another fixture", catalog.NavigationEdit{Rating: "sfw", Primary: "community",
 		Tags: []string{"forum"}, Actor: "fixture", Reason: "Verified classification"})
 	c := add("Different catalogue", "", "", input)
@@ -319,7 +324,7 @@ func TestNavigationPostgreSQLRedis(t *testing.T) {
 	}
 	low, err := svc.Stats(ctx, c.PublicID)
 	must(t, err)
-	if low.DetailViews != nil || low.OutboundClicks != nil {
+	if low.DetailViews != nil || low.OutboundClicks != nil || low.HeatScore != nil {
 		t.Fatal("low-sample stats were disclosed")
 	}
 	stats, err := svc.Stats(ctx, a.PublicID)
@@ -327,11 +332,24 @@ func TestNavigationPostgreSQLRedis(t *testing.T) {
 	if stats.DetailViews == nil || *stats.DetailViews != 8 || *stats.OutboundClicks != 3 {
 		t.Fatal("stats did not use the seven-day UTC window")
 	}
+	if stats.HeatScore == nil || *stats.HeatScore != *out.Trending[0].HeatScore {
+		t.Fatal("profile and discovery must expose the same normalized snapshot score")
+	}
+	zero, err := svc.Stats(ctx, b.PublicID)
+	must(t, err)
+	if zero.OutboundClicks == nil || *zero.OutboundClicks != 0 || zero.HeatScore == nil || *zero.HeatScore != 9 {
+		t.Fatal("qualified zero counts must remain distinguishable from unavailable data")
+	}
 	now = now.AddDate(0, 0, 1)
 	stale, err := svc.Directory(ctx, Filters{Locale: "en", Sort: "heat_7d", PageSize: 1}, "")
 	must(t, err)
 	if stale.Heat.Status != "stale" || stale.EffectiveSort != "published_desc" || stale.Items[0].HeatScore != nil {
 		t.Fatal("stale heat did not disclose its fallback")
+	}
+	stats, err = svc.Stats(ctx, a.PublicID)
+	must(t, err)
+	if stats.HeatScore != nil || stats.DetailViews == nil {
+		t.Fatal("stale heat must be omitted independently of qualified counters")
 	}
 	_, err = svc.Directory(ctx, Filters{Locale: "en", Sort: "heat_7d", PageSize: 1}, rank.Next)
 	mustError(t, err, catalog.ErrInvalid)

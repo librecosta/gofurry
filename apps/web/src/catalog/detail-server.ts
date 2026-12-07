@@ -1,6 +1,6 @@
 import { webConfig } from '../web-config.server'
-import { createServerFn } from '@tanstack/react-start'
-import { setResponseStatus } from '@tanstack/react-start/server'
+import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
+import { getRequest, setResponseStatus } from '@tanstack/react-start/server'
 import type { Region } from '../locale-path'
 import { decodeRelated } from '../navigation/data'
 import { publicOrigin } from './public-origin.server'
@@ -56,13 +56,19 @@ export const readCatalogDetail = createServerFn({ method: 'GET' }).validator((in
   if (!input || !['sites', 'games'].includes(input.kind) || typeof input.publicId !== 'string' || !isPublicID(input.publicId) ||
     (input.region !== 'CN' && input.region !== 'INTL')) throw new Error('Invalid catalog request')
   return input
-}).handler(async ({ data: { kind, publicId, region } }): Promise<Result> => {
+}).handler(async ({ data }): Promise<Result> => {
+  const result = await lookupCatalogDetail(data, getRequest().signal)
+  if (result.state === 'unavailable') setResponseStatus(503)
+  return result
+})
+
+export const lookupCatalogDetail = createServerOnlyFn(async ({ kind, publicId, region }: Lookup, signal: AbortSignal): Promise<Result> => {
   try {
     const deployment = webConfig().region
     if (deployment !== region) throw new Error('Region mismatch')
     const url = new URL(`/api/v1/${kind}/${publicId}`, webConfig().api_origin)
     if (kind === 'sites') url.searchParams.set('profile', '1')
-    const response = await fetch(url, { signal: AbortSignal.timeout(3000), redirect: 'error' })
+    const response = await fetch(url, { signal: AbortSignal.any([signal, AbortSignal.timeout(3000)]), redirect: 'error' })
     if (response.headers.get('x-gofurry-region') !== deployment || response.headers.get('x-gofurry-content-mode') !== 'SFW') {
       await response.body?.cancel()
       throw new Error('API deployment mismatch')
@@ -84,7 +90,6 @@ export const readCatalogDetail = createServerFn({ method: 'GET' }).validator((in
     }
     return { state: 'published', detail, origin: publicOrigin() }
   } catch {
-    setResponseStatus(503)
     return { state: 'unavailable' }
   }
 })

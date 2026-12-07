@@ -435,10 +435,11 @@ func (q *Queries) NavigationRelated(ctx context.Context, arg NavigationRelatedPa
 
 const navigationStats = `-- name: NavigationStats :one
 SELECT coalesce(sum(d.detail_views),0)::bigint AS detail_views,coalesce(sum(d.outbound_clicks),0)::bigint AS outbound_clicks,
- count(d.utc_day)::integer AS confirmed_days
+ count(d.utc_day)::integer AS confirmed_days, coalesce(round(h.score::numeric / 64000000),0)::bigint AS heat_score
 FROM site_public_navigation s LEFT JOIN site_interaction_days d ON d.site_id=s.id
  AND d.utc_day BETWEEN $1::date-6 AND $1::date
-WHERE s.public_id=$2 GROUP BY s.id
+LEFT JOIN site_navigation_heat h ON h.site_id=s.id
+WHERE s.public_id=$2 GROUP BY s.id,h.score
 `
 
 type NavigationStatsParams struct {
@@ -450,12 +451,18 @@ type NavigationStatsRow struct {
 	DetailViews    int64 `json:"detail_views"`
 	OutboundClicks int64 `json:"outbound_clicks"`
 	ConfirmedDays  int32 `json:"confirmed_days"`
+	HeatScore      int64 `json:"heat_score"`
 }
 
 func (q *Queries) NavigationStats(ctx context.Context, arg NavigationStatsParams) (NavigationStatsRow, error) {
 	row := q.db.QueryRow(ctx, navigationStats, arg.UtcDay, arg.PublicID)
 	var i NavigationStatsRow
-	err := row.Scan(&i.DetailViews, &i.OutboundClicks, &i.ConfirmedDays)
+	err := row.Scan(
+		&i.DetailViews,
+		&i.OutboundClicks,
+		&i.ConfirmedDays,
+		&i.HeatScore,
+	)
 	return i, err
 }
 

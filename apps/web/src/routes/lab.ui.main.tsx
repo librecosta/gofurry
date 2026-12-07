@@ -10,13 +10,14 @@ export const Route = createFileRoute('/lab/ui/main')({
   },
   loaderDeps: ({ search }) => ({
     content: search.section === 'editorial' || search.section === 'media',
+    profile: search.section === 'editorial',
     navigationPreview: search.navigationPreview,
   }),
   loader: import.meta.env.DEV ? async ({ deps, abortController, preload }) => {
     if (deps.navigationPreview && !preload && typeof window !== 'undefined') await waitForPreview(abortController.signal)
     if (!deps.content) return
     const { readContentSamples } = await import('../lab/ui/content-samples')
-    return readContentSamples({ signal: abortController.signal })
+    return readContentSamples({ data: deps.profile, signal: abortController.signal })
   } : undefined,
   head: () => ({ meta: [{ title: 'Main Site UI Gallery · GoFurry' }] }),
   component: import.meta.env.DEV ? lazyRouteComponent(() => import('../lab/ui/main'), 'MainGallery') : undefined,

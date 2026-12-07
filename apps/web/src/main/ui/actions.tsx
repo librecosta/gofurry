@@ -27,6 +27,11 @@ export function Button({
   </BaseButton>
 }
 
+export function ButtonLink({ size = 'default', className, ...props }:
+  ComponentPropsWithRef<'a'> & { href: string; size?: ActionSize }) {
+  return <a {...props} className={cx(styles.action, styles.button, styles[size], styles.primary, className)} />
+}
+
 type IconButtonProps = ComponentPropsWithRef<'button'> & {
   'aria-label': string
   size?: ActionSize

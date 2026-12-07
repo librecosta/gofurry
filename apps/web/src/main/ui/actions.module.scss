@@ -28,6 +28,7 @@
 .large { --action-size: var(--control-large); --action-icon-size: 20px; }
 .button {
   padding: var(--space-4) var(--space-16);
+  text-decoration: none;
   &.compact { padding-inline: var(--space-12); }
   &.large { padding-inline: var(--space-20); }
 }

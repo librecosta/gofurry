@@ -81,20 +81,21 @@ function visiblePages(page: number, pageCount: number) {
   })
 }
 
-export function Breadcrumb({ items, current, label = 'Breadcrumb' }: {
-  items: readonly { href: string; label: string }[]
+export function Breadcrumb({ items, current, currentLang, label = 'Breadcrumb' }: {
+  items: readonly { href: string; label: string; internal?: boolean }[]
   current: string
+  currentLang?: string
   label?: string
 }) {
   return <nav aria-label={label}>
     <ol className={styles.breadcrumb}>
       {items.map((item, index) => <li key={item.href}>
         {index > 0 && <CaretRightIcon size={12} aria-hidden="true" />}
-        <a href={item.href}>{item.label}</a>
+        {item.internal ? <Link to={item.href.split('?')[0]} href={item.href}>{item.label}</Link> : <a href={item.href}>{item.label}</a>}
       </li>)}
       <li aria-current="page">
         {items.length > 0 && <CaretRightIcon size={12} aria-hidden="true" />}
-        <span>{current}</span>
+        <span lang={currentLang}>{current}</span>
       </li>
     </ol>
   </nav>
