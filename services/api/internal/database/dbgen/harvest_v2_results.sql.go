@@ -86,6 +86,15 @@ func (q *Queries) ClearHarvestV2StagedResults(ctx context.Context, provider stri
 	return err
 }
 
+const confirmHarvestV2Sync = `-- name: ConfirmHarvestV2Sync :exec
+UPDATE harvest_v2_result_sync SET last_success_at=statement_timestamp() WHERE provider=$1
+`
+
+func (q *Queries) ConfirmHarvestV2Sync(ctx context.Context, provider string) error {
+	_, err := q.db.Exec(ctx, confirmHarvestV2Sync, provider)
+	return err
+}
+
 const getCurrentHarvestV2Result = `-- name: GetCurrentHarvestV2Result :one
 SELECT id, provider, source_key, section, condition_key, content_hash, position, observed_at, received_at, egress_region, data, partial FROM harvest_v2_result_current WHERE provider=$1 AND source_key=$2 AND section=$3 AND condition_key=$4
 `
@@ -123,7 +132,8 @@ func (q *Queries) GetCurrentHarvestV2Result(ctx context.Context, arg GetCurrentH
 }
 
 const getHarvestV2ResultBody = `-- name: GetHarvestV2ResultBody :one
-SELECT data FROM harvest_v2_result_current WHERE provider=$1 AND source_key=$2 AND section=$3 AND condition_key=$4 AND content_hash=$5
+SELECT data FROM harvest_v2_result_current
+WHERE provider=$1 AND source_key=$2 AND section=$3 AND condition_key=$4 AND content_hash=$5 AND NOT partial
 `
 
 type GetHarvestV2ResultBodyParams struct {
@@ -148,7 +158,7 @@ func (q *Queries) GetHarvestV2ResultBody(ctx context.Context, arg GetHarvestV2Re
 }
 
 const getHarvestV2ResultSync = `-- name: GetHarvestV2ResultSync :one
-SELECT provider, cursor, position, member_version, snapshot_page, snapshot_cursor, snapshot_position, snapshot_members, updated_at FROM harvest_v2_result_sync WHERE provider=$1
+SELECT provider, cursor, position, member_version, snapshot_page, snapshot_cursor, snapshot_position, snapshot_members, updated_at, last_success_at FROM harvest_v2_result_sync WHERE provider=$1
 `
 
 func (q *Queries) GetHarvestV2ResultSync(ctx context.Context, provider string) (HarvestV2ResultSync, error) {
@@ -164,6 +174,7 @@ func (q *Queries) GetHarvestV2ResultSync(ctx context.Context, provider string) (
 		&i.SnapshotPosition,
 		&i.SnapshotMembers,
 		&i.UpdatedAt,
+		&i.LastSuccessAt,
 	)
 	return i, err
 }
@@ -228,6 +239,21 @@ func (q *Queries) PageHarvestV2StagedResults(ctx context.Context, arg PageHarves
 	return items, nil
 }
 
+const pruneHarvestV2WebHistory = `-- name: PruneHarvestV2WebHistory :execrows
+DELETE FROM harvest_v2_result_history WHERE id IN (
+ SELECT id FROM harvest_v2_result_history WHERE provider='web' AND received_at<$1::timestamptz
+ ORDER BY received_at,id LIMIT 2000 FOR UPDATE SKIP LOCKED
+)
+`
+
+func (q *Queries) PruneHarvestV2WebHistory(ctx context.Context, cutoff pgtype.Timestamptz) (int64, error) {
+	result, err := q.db.Exec(ctx, pruneHarvestV2WebHistory, cutoff)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const publishHarvestV2Snapshot = `-- name: PublishHarvestV2Snapshot :exec
 INSERT INTO harvest_v2_result_current(id,provider,source_key,section,condition_key,content_hash,position,observed_at,received_at,egress_region,data,partial)
 SELECT s.id,s.provider,s.source_key,s.section,s.condition_key,s.content_hash,s.position,s.observed_at,s.received_at,s.egress_region,s.data,s.partial
@@ -236,8 +262,9 @@ ON CONFLICT (provider,source_key,section,condition_key) DO UPDATE SET
  id=excluded.id,content_hash=excluded.content_hash,position=excluded.position,observed_at=excluded.observed_at,
  received_at=excluded.received_at,egress_region=excluded.egress_region,data=excluded.data,partial=excluded.partial
 WHERE (NOT excluded.partial OR harvest_v2_result_current.partial) AND
- (excluded.observed_at,excluded.received_at,excluded.position)>
- (harvest_v2_result_current.observed_at,harvest_v2_result_current.received_at,harvest_v2_result_current.position)
+ (excluded.provider='web' AND NOT excluded.partial AND harvest_v2_result_current.partial OR
+  (excluded.observed_at,excluded.received_at,excluded.position)>
+  (harvest_v2_result_current.observed_at,harvest_v2_result_current.received_at,harvest_v2_result_current.position))
 `
 
 func (q *Queries) PublishHarvestV2Snapshot(ctx context.Context, provider string) error {
@@ -252,8 +279,9 @@ ON CONFLICT (provider,source_key,section,condition_key) DO UPDATE SET
  id=excluded.id,content_hash=excluded.content_hash,position=excluded.position,observed_at=excluded.observed_at,
  received_at=excluded.received_at,egress_region=excluded.egress_region,data=excluded.data,partial=excluded.partial
 WHERE (NOT excluded.partial OR harvest_v2_result_current.partial) AND
- (excluded.observed_at,excluded.received_at,excluded.position)>
- (harvest_v2_result_current.observed_at,harvest_v2_result_current.received_at,harvest_v2_result_current.position)
+ (excluded.provider='web' AND NOT excluded.partial AND harvest_v2_result_current.partial OR
+  (excluded.observed_at,excluded.received_at,excluded.position)>
+  (harvest_v2_result_current.observed_at,harvest_v2_result_current.received_at,harvest_v2_result_current.position))
 `
 
 type PutHarvestV2CurrentParams struct {
@@ -314,6 +342,7 @@ func (q *Queries) RestartHarvestV2Snapshot(ctx context.Context, provider string)
 
 const saveHarvestV2ResultCursor = `-- name: SaveHarvestV2ResultCursor :exec
 UPDATE harvest_v2_result_sync SET cursor=$2, position=$3, member_version=$4, updated_at=transaction_timestamp(),
+ last_success_at=transaction_timestamp(),
  snapshot_page='', snapshot_cursor='', snapshot_position=0, snapshot_members=0
 WHERE provider=$1
 `

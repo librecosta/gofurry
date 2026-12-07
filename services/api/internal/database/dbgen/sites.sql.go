@@ -40,7 +40,7 @@ UPDATE sites SET status=$1,revision=revision+1,updated_at=transaction_timestamp(
  first_published_at=CASE WHEN $1::text='published' AND published_at IS NULL
   THEN coalesce(first_published_at,transaction_timestamp()) ELSE first_published_at END,
  archived_at=CASE WHEN $1::text='archived' THEN transaction_timestamp() ELSE NULL END
-WHERE id=$2 RETURNING id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, first_published_at, content_rating, legacy_detail, primary_category, secondary_categories, navigation_tags, logo_asset_key, featured_cover_asset_key, operating_status, operating_effective_on, suspended_visit_allowed, operating_status_changed_at, operating_status_changed_by
+WHERE id=$2 RETURNING id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, first_published_at, content_rating, primary_category, secondary_categories, navigation_tags, logo_asset_key, featured_cover_asset_key, operating_status, operating_effective_on, suspended_visit_allowed, operating_status_changed_at, operating_status_changed_by
 `
 
 type ChangeSiteStatusParams struct {
@@ -63,7 +63,6 @@ func (q *Queries) ChangeSiteStatus(ctx context.Context, arg ChangeSiteStatusPara
 		&i.ArchivedAt,
 		&i.FirstPublishedAt,
 		&i.ContentRating,
-		&i.LegacyDetail,
 		&i.PrimaryCategory,
 		&i.SecondaryCategories,
 		&i.NavigationTags,
@@ -80,7 +79,7 @@ func (q *Queries) ChangeSiteStatus(ctx context.Context, arg ChangeSiteStatusPara
 
 const createSite = `-- name: CreateSite :one
 INSERT INTO sites (id,public_id,slug) VALUES ($1,$2,$3)
-ON CONFLICT (public_id) DO NOTHING RETURNING id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, first_published_at, content_rating, legacy_detail, primary_category, secondary_categories, navigation_tags, logo_asset_key, featured_cover_asset_key, operating_status, operating_effective_on, suspended_visit_allowed, operating_status_changed_at, operating_status_changed_by
+ON CONFLICT (public_id) DO NOTHING RETURNING id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, first_published_at, content_rating, primary_category, secondary_categories, navigation_tags, logo_asset_key, featured_cover_asset_key, operating_status, operating_effective_on, suspended_visit_allowed, operating_status_changed_at, operating_status_changed_by
 `
 
 type CreateSiteParams struct {
@@ -104,7 +103,6 @@ func (q *Queries) CreateSite(ctx context.Context, arg CreateSiteParams) (Site, e
 		&i.ArchivedAt,
 		&i.FirstPublishedAt,
 		&i.ContentRating,
-		&i.LegacyDetail,
 		&i.PrimaryCategory,
 		&i.SecondaryCategories,
 		&i.NavigationTags,
@@ -136,7 +134,7 @@ func (q *Queries) DisableSiteAddresses(ctx context.Context, arg DisableSiteAddre
 }
 
 const lockSite = `-- name: LockSite :one
-SELECT id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, first_published_at, content_rating, legacy_detail, primary_category, secondary_categories, navigation_tags, logo_asset_key, featured_cover_asset_key, operating_status, operating_effective_on, suspended_visit_allowed, operating_status_changed_at, operating_status_changed_by FROM sites WHERE id=$1 FOR UPDATE
+SELECT id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, first_published_at, content_rating, primary_category, secondary_categories, navigation_tags, logo_asset_key, featured_cover_asset_key, operating_status, operating_effective_on, suspended_visit_allowed, operating_status_changed_at, operating_status_changed_by FROM sites WHERE id=$1 FOR UPDATE
 `
 
 func (q *Queries) LockSite(ctx context.Context, id uuid.UUID) (Site, error) {
@@ -154,7 +152,6 @@ func (q *Queries) LockSite(ctx context.Context, id uuid.UUID) (Site, error) {
 		&i.ArchivedAt,
 		&i.FirstPublishedAt,
 		&i.ContentRating,
-		&i.LegacyDetail,
 		&i.PrimaryCategory,
 		&i.SecondaryCategories,
 		&i.NavigationTags,
@@ -196,17 +193,15 @@ func (q *Queries) OpenSiteAddressPeriods(ctx context.Context, siteID uuid.UUID) 
 }
 
 const publishedSite = `-- name: PublishedSite :one
-SELECT e.id,e.public_id,e.slug,COALESCE((SELECT jsonb_agg(jsonb_build_object('locale',l.locale,'name',l.name,'summary',l.summary,
- 'body',CASE WHEN n.id IS NOT NULL THEN l.body ELSE '' END,
- 'operating_note',CASE WHEN n.id IS NOT NULL THEN l.operating_note ELSE '' END) ORDER BY l.locale)
- FROM site_localizations l WHERE l.site_id=e.id),'[]'::jsonb)::jsonb AS localizations,
- (n.id IS NOT NULL)::boolean AS interaction_eligible,
+SELECT s.id,s.public_id,s.slug,COALESCE((SELECT jsonb_agg(jsonb_build_object('locale',l.locale,'name',l.name,'summary',l.summary,
+ 'body',l.body,'operating_note',l.operating_note) ORDER BY l.locale)
+ FROM site_localizations l WHERE l.site_id=s.id),'[]'::jsonb)::jsonb AS localizations,
  n.primary_category,n.secondary_categories,n.navigation_tags,n.first_published_at,s.logo_asset_key,s.operating_status,s.operating_effective_on,
- coalesce(n.visit_allowed,false)::boolean AS visit_allowed, coalesce(n.discoverable,false)::boolean AS discoverable,
+ n.visit_allowed,n.discoverable,
  COALESCE((SELECT jsonb_agg(jsonb_build_object('kind',x.kind,'url',x.url) ORDER BY x.kind DESC,x.url COLLATE "C")
- FROM site_addresses x WHERE x.site_id=n.id AND x.active),'[]'::jsonb)::jsonb AS addresses
-FROM site_public_history e JOIN sites s ON s.id=e.id LEFT JOIN site_public_navigation n ON n.id=e.id
-WHERE e.public_id=$1 AND e.status='published'
+ FROM site_addresses x WHERE x.site_id=s.id AND x.active),'[]'::jsonb)::jsonb AS addresses
+FROM site_public_navigation n JOIN sites s ON s.id=n.id
+WHERE s.public_id=$1
 `
 
 type PublishedSiteRow struct {
@@ -214,7 +209,6 @@ type PublishedSiteRow struct {
 	PublicID             string             `json:"public_id"`
 	Slug                 string             `json:"slug"`
 	Localizations        []byte             `json:"localizations"`
-	InteractionEligible  bool               `json:"interaction_eligible"`
 	PrimaryCategory      pgtype.Text        `json:"primary_category"`
 	SecondaryCategories  []string           `json:"secondary_categories"`
 	NavigationTags       []string           `json:"navigation_tags"`
@@ -222,7 +216,7 @@ type PublishedSiteRow struct {
 	LogoAssetKey         pgtype.Text        `json:"logo_asset_key"`
 	OperatingStatus      string             `json:"operating_status"`
 	OperatingEffectiveOn pgtype.Date        `json:"operating_effective_on"`
-	VisitAllowed         bool               `json:"visit_allowed"`
+	VisitAllowed         pgtype.Bool        `json:"visit_allowed"`
 	Discoverable         bool               `json:"discoverable"`
 	Addresses            []byte             `json:"addresses"`
 }
@@ -235,7 +229,6 @@ func (q *Queries) PublishedSite(ctx context.Context, publicID string) (Published
 		&i.PublicID,
 		&i.Slug,
 		&i.Localizations,
-		&i.InteractionEligible,
 		&i.PrimaryCategory,
 		&i.SecondaryCategories,
 		&i.NavigationTags,
@@ -405,7 +398,7 @@ func (q *Queries) SitePublicationFields(ctx context.Context, id uuid.UUID) (Site
 
 const updateSite = `-- name: UpdateSite :one
 UPDATE sites SET slug=$2,revision=revision+1,updated_at=transaction_timestamp()
-WHERE id=$1 RETURNING id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, first_published_at, content_rating, legacy_detail, primary_category, secondary_categories, navigation_tags, logo_asset_key, featured_cover_asset_key, operating_status, operating_effective_on, suspended_visit_allowed, operating_status_changed_at, operating_status_changed_by
+WHERE id=$1 RETURNING id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, first_published_at, content_rating, primary_category, secondary_categories, navigation_tags, logo_asset_key, featured_cover_asset_key, operating_status, operating_effective_on, suspended_visit_allowed, operating_status_changed_at, operating_status_changed_by
 `
 
 type UpdateSiteParams struct {
@@ -428,7 +421,6 @@ func (q *Queries) UpdateSite(ctx context.Context, arg UpdateSiteParams) (Site, e
 		&i.ArchivedAt,
 		&i.FirstPublishedAt,
 		&i.ContentRating,
-		&i.LegacyDetail,
 		&i.PrimaryCategory,
 		&i.SecondaryCategories,
 		&i.NavigationTags,

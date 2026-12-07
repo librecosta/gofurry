@@ -65,77 +65,6 @@ func (q *Queries) ActivateGamePlayers(ctx context.Context, generation uuid.UUID)
 	return err
 }
 
-const activateSiteBaselines = `-- name: ActivateSiteBaselines :exec
-WITH bindings AS (
- SELECT DISTINCT ON (b.site_id,c.source_id,c.capability,c.output_schema,c.scope_key)
-  b.id AS binding_id,b.site_id,s.target_id,c.capability,c.output_schema,c.scope_key,c.scope,c.position,
-  c.observation_id,c.observed_at,c.received_at,c.content_hash,c.evidence,c.ruleset,c.facts,
-  CASE WHEN c.observed_at>=greatest(b.effective_from,m.attached_at) THEN c.observed_at ELSE c.confirmed_at END AS first_observed_at
- FROM collection_current c JOIN collection_sources s ON s.id=c.source_id
- JOIN collection_bindings b ON b.source_id=c.source_id
- JOIN collection_plan_bindings m ON m.binding_id=b.id AND m.source_id=b.source_id
- JOIN collection_plans p ON p.id=m.plan_id AND p.source_id=m.source_id AND p.capability=c.capability
- WHERE c.generation=$2 AND c.state IN ('present','confirmed_empty') AND b.site_id IS NOT NULL
-  AND ($3::uuid IS NULL OR c.source_id=$3::uuid)
-  AND ($4::text IS NULL OR c.scope_key=$4::text)
-  AND p.scope=c.scope-'namespace'-'dimensions'
-  AND (c.capability<>'web.dns' OR (p.params->'types') ? (c.scope->'dimensions'->>'rrtype'))
-  AND c.confirmed_at>=greatest(b.effective_from,m.attached_at)
-  AND (b.effective_until IS NULL OR b.effective_until>c.confirmed_at)
- ORDER BY b.site_id,c.source_id,c.capability,c.output_schema,c.scope_key,b.effective_from DESC,b.id DESC
-)
-INSERT INTO site_evidence_changes (id,site_id,binding_id,target_id,epoch,position,capability,output_schema,scope_key,scope,
- fact_key,event_kind,value,ruleset,prior_ruleset,source_observation_id,content_hash,evidence,first_observed_at,source_observed_at,received_at)
-SELECT uuidv7(),b.site_id,b.binding_id,b.target_id,$1,b.position,b.capability,b.output_schema,b.scope_key,b.scope,
- f.key,'baseline',f.value,b.ruleset,'',b.observation_id,b.content_hash,b.evidence,b.first_observed_at,b.observed_at,b.received_at
-FROM bindings b CROSS JOIN LATERAL jsonb_each(b.facts) f
-WHERE NOT EXISTS (SELECT 1 FROM site_evidence_changes e
- WHERE e.binding_id=b.binding_id AND e.capability=b.capability AND e.scope_key=b.scope_key AND e.fact_key=f.key)
-ON CONFLICT (binding_id,epoch,position,fact_key) DO NOTHING
-`
-
-type ActivateSiteBaselinesParams struct {
-	Epoch      uuid.UUID   `json:"epoch"`
-	Generation uuid.UUID   `json:"generation"`
-	SourceID   *uuid.UUID  `json:"source_id"`
-	ScopeKey   pgtype.Text `json:"scope_key"`
-}
-
-func (q *Queries) ActivateSiteBaselines(ctx context.Context, arg ActivateSiteBaselinesParams) error {
-	_, err := q.db.Exec(ctx, activateSiteBaselines,
-		arg.Epoch,
-		arg.Generation,
-		arg.SourceID,
-		arg.ScopeKey,
-	)
-	return err
-}
-
-const activateSiteCoverage = `-- name: ActivateSiteCoverage :exec
-INSERT INTO site_daily_coverage (site_id,source_id,binding_id,capability,output_schema,scope_key,utc_day,confirmed_at,evidence_state,observation_id)
-SELECT DISTINCT ON (b.site_id,c.source_id,c.capability,c.output_schema,c.scope_key)
- b.site_id,c.source_id,b.id,c.capability,c.output_schema,c.scope_key,(c.confirmed_at AT TIME ZONE 'UTC')::date,
- c.confirmed_at,c.state,c.observation_id
-FROM collection_current c
-JOIN collection_bindings b ON b.source_id=c.source_id
-JOIN collection_plan_bindings m ON m.binding_id=b.id AND m.source_id=b.source_id
-JOIN collection_plans p ON p.id=m.plan_id AND p.source_id=m.source_id AND p.capability=c.capability
-WHERE c.generation=$1 AND b.site_id IS NOT NULL AND c.state IN ('present','confirmed_empty') AND c.observation_id IS NOT NULL
- AND p.scope=c.scope-'namespace'-'dimensions'
- AND (c.capability<>'web.dns' OR (p.params->'types') ? (c.scope->'dimensions'->>'rrtype'))
- AND c.confirmed_at>=greatest(b.effective_from,m.attached_at)
- AND (b.effective_until IS NULL OR b.effective_until>c.confirmed_at)
-ORDER BY b.site_id,c.source_id,c.capability,c.output_schema,c.scope_key,b.effective_from DESC,b.id DESC
-ON CONFLICT (site_id,source_id,capability,output_schema,scope_key,utc_day) DO UPDATE SET
- binding_id=excluded.binding_id,confirmed_at=excluded.confirmed_at,evidence_state=excluded.evidence_state,observation_id=excluded.observation_id
-WHERE site_daily_coverage.confirmed_at<excluded.confirmed_at
-`
-
-func (q *Queries) ActivateSiteCoverage(ctx context.Context, generation uuid.UUID) error {
-	_, err := q.db.Exec(ctx, activateSiteCoverage, generation)
-	return err
-}
-
 const addCollectionGameBinding = `-- name: AddCollectionGameBinding :one
 INSERT INTO collection_bindings (id,source_id,resource_type,game_id,game_source_id,purpose) VALUES ($1,$2,'app',$3,$4,'steam')
 ON CONFLICT (source_id,game_source_id) WHERE effective_until IS NULL AND game_source_id IS NOT NULL DO UPDATE SET purpose=excluded.purpose
@@ -195,46 +124,6 @@ func (q *Queries) AddCollectionGap(ctx context.Context, arg AddCollectionGapPara
 		arg.PriorGeneration,
 	)
 	return err
-}
-
-const addCollectionSiteBinding = `-- name: AddCollectionSiteBinding :one
-INSERT INTO collection_bindings (id,source_id,resource_type,site_id,address_id,purpose) VALUES ($1,$2,$3,$4,$5,$6)
-ON CONFLICT (source_id,address_id) WHERE effective_until IS NULL AND address_id IS NOT NULL DO UPDATE SET purpose=excluded.purpose
-RETURNING id, source_id, resource_type, site_id, game_id, address_id, game_source_id, purpose, effective_from, effective_until
-`
-
-type AddCollectionSiteBindingParams struct {
-	ID           uuid.UUID  `json:"id"`
-	SourceID     uuid.UUID  `json:"source_id"`
-	ResourceType string     `json:"resource_type"`
-	SiteID       *uuid.UUID `json:"site_id"`
-	AddressID    *uuid.UUID `json:"address_id"`
-	Purpose      string     `json:"purpose"`
-}
-
-func (q *Queries) AddCollectionSiteBinding(ctx context.Context, arg AddCollectionSiteBindingParams) (CollectionBinding, error) {
-	row := q.db.QueryRow(ctx, addCollectionSiteBinding,
-		arg.ID,
-		arg.SourceID,
-		arg.ResourceType,
-		arg.SiteID,
-		arg.AddressID,
-		arg.Purpose,
-	)
-	var i CollectionBinding
-	err := row.Scan(
-		&i.ID,
-		&i.SourceID,
-		&i.ResourceType,
-		&i.SiteID,
-		&i.GameID,
-		&i.AddressID,
-		&i.GameSourceID,
-		&i.Purpose,
-		&i.EffectiveFrom,
-		&i.EffectiveUntil,
-	)
-	return i, err
 }
 
 const addSiteEvidenceChange = `-- name: AddSiteEvidenceChange :exec
@@ -411,23 +300,6 @@ func (q *Queries) CloseCollectionBinding(ctx context.Context, arg CloseCollectio
 	return err
 }
 
-const closeCollectionBindingCoverage = `-- name: CloseCollectionBindingCoverage :exec
-UPDATE site_monthly_coverage m SET binding_until=b.effective_until
-FROM collection_bindings b JOIN collection_sources s ON b.source_id=s.id
-WHERE b.id=$1 AND s.namespace=$2 AND b.effective_until IS NOT NULL
- AND m.site_id=b.site_id AND m.binding_id=b.id AND m.binding_until IS NULL
-`
-
-type CloseCollectionBindingCoverageParams struct {
-	ID        uuid.UUID `json:"id"`
-	Namespace string    `json:"namespace"`
-}
-
-func (q *Queries) CloseCollectionBindingCoverage(ctx context.Context, arg CloseCollectionBindingCoverageParams) error {
-	_, err := q.db.Exec(ctx, closeCollectionBindingCoverage, arg.ID, arg.Namespace)
-	return err
-}
-
 const closeRemovedGameBindings = `-- name: CloseRemovedGameBindings :exec
 UPDATE collection_bindings b SET effective_until=transaction_timestamp()
 WHERE b.game_id=$1 AND b.effective_until IS NULL
@@ -436,29 +308,6 @@ AND NOT EXISTS (SELECT 1 FROM game_sources g WHERE g.id=b.game_source_id AND g.g
 
 func (q *Queries) CloseRemovedGameBindings(ctx context.Context, gameID *uuid.UUID) error {
 	_, err := q.db.Exec(ctx, closeRemovedGameBindings, gameID)
-	return err
-}
-
-const closeRemovedSiteBindings = `-- name: CloseRemovedSiteBindings :exec
-UPDATE collection_bindings b SET effective_until=transaction_timestamp()
-WHERE b.site_id=$1 AND b.effective_until IS NULL AND NOT EXISTS (
- SELECT 1 FROM site_addresses a WHERE a.id=b.address_id AND a.site_id=b.site_id AND a.active AND (b.resource_type='domain' OR a.kind=b.purpose)
-)
-`
-
-func (q *Queries) CloseRemovedSiteBindings(ctx context.Context, siteID *uuid.UUID) error {
-	_, err := q.db.Exec(ctx, closeRemovedSiteBindings, siteID)
-	return err
-}
-
-const closeRemovedSiteCoverage = `-- name: CloseRemovedSiteCoverage :exec
-UPDATE site_monthly_coverage m SET binding_until=b.effective_until
-FROM collection_bindings b WHERE b.site_id=$1 AND b.effective_until IS NOT NULL
- AND m.site_id=b.site_id AND m.binding_id=b.id AND m.binding_until IS NULL
-`
-
-func (q *Queries) CloseRemovedSiteCoverage(ctx context.Context, siteID *uuid.UUID) error {
-	_, err := q.db.Exec(ctx, closeRemovedSiteCoverage, siteID)
 	return err
 }
 
@@ -509,31 +358,6 @@ func (q *Queries) CollectionCurrent(ctx context.Context, arg CollectionCurrentPa
 	return i, err
 }
 
-const collectionPrimarySiteAddress = `-- name: CollectionPrimarySiteAddress :one
-SELECT a.id,a.site_id,a.url,a.kind FROM site_addresses a JOIN sites s ON s.id=a.site_id
-WHERE s.public_id=$1 AND s.status<>'archived' AND a.active AND a.kind='primary'
-FOR UPDATE OF s
-`
-
-type CollectionPrimarySiteAddressRow struct {
-	ID     uuid.UUID `json:"id"`
-	SiteID uuid.UUID `json:"site_id"`
-	Url    string    `json:"url"`
-	Kind   string    `json:"kind"`
-}
-
-func (q *Queries) CollectionPrimarySiteAddress(ctx context.Context, publicID string) (CollectionPrimarySiteAddressRow, error) {
-	row := q.db.QueryRow(ctx, collectionPrimarySiteAddress, publicID)
-	var i CollectionPrimarySiteAddressRow
-	err := row.Scan(
-		&i.ID,
-		&i.SiteID,
-		&i.Url,
-		&i.Kind,
-	)
-	return i, err
-}
-
 const collectionResultSource = `-- name: CollectionResultSource :one
 SELECT s.id, s.namespace, s.provider, s.resource_type, s.external_key, s.target_id, s.checked_at FROM collection_sources s WHERE s.target_id=$1 AND s.namespace=$2 AND EXISTS (
  SELECT 1 FROM collection_plans p JOIN collection_plan_bindings m ON m.plan_id=p.id AND m.source_id=p.source_id
@@ -576,36 +400,6 @@ func (q *Queries) CollectionResultSource(ctx context.Context, arg CollectionResu
 		&i.ExternalKey,
 		&i.TargetID,
 		&i.CheckedAt,
-	)
-	return i, err
-}
-
-const collectionSiteAddress = `-- name: CollectionSiteAddress :one
-SELECT a.id,a.site_id,a.url,a.kind FROM site_addresses a JOIN sites s ON s.id=a.site_id
-WHERE s.public_id=$1 AND s.status<>'archived' AND a.active AND a.url=$2
-FOR UPDATE OF s
-`
-
-type CollectionSiteAddressParams struct {
-	PublicID string `json:"public_id"`
-	Url      string `json:"url"`
-}
-
-type CollectionSiteAddressRow struct {
-	ID     uuid.UUID `json:"id"`
-	SiteID uuid.UUID `json:"site_id"`
-	Url    string    `json:"url"`
-	Kind   string    `json:"kind"`
-}
-
-func (q *Queries) CollectionSiteAddress(ctx context.Context, arg CollectionSiteAddressParams) (CollectionSiteAddressRow, error) {
-	row := q.db.QueryRow(ctx, collectionSiteAddress, arg.PublicID, arg.Url)
-	var i CollectionSiteAddressRow
-	err := row.Scan(
-		&i.ID,
-		&i.SiteID,
-		&i.Url,
-		&i.Kind,
 	)
 	return i, err
 }
@@ -1181,132 +975,6 @@ func (q *Queries) PutSiteDailyCoverage(ctx context.Context, arg PutSiteDailyCove
 	return err
 }
 
-const readSiteCoverage = `-- name: ReadSiteCoverage :many
-SELECT site_id, source_id, binding_id, capability, output_schema, scope_key, utc_day, confirmed_at, evidence_state, observation_id FROM site_daily_coverage WHERE site_id=$1 AND utc_day>=$2 AND utc_day<$3
-AND ($4::date IS NULL OR
- (utc_day,source_id,capability,output_schema,scope_key)>($4::date,$5,$6,$7,$8))
-ORDER BY utc_day,source_id,capability,output_schema,scope_key LIMIT $9
-`
-
-type ReadSiteCoverageParams struct {
-	SiteID          uuid.UUID   `json:"site_id"`
-	FromDay         pgtype.Date `json:"from_day"`
-	UntilDay        pgtype.Date `json:"until_day"`
-	AfterDay        pgtype.Date `json:"after_day"`
-	AfterSource     pgtype.Date `json:"after_source"`
-	AfterCapability pgtype.Date `json:"after_capability"`
-	AfterSchema     pgtype.Date `json:"after_schema"`
-	AfterScope      pgtype.Date `json:"after_scope"`
-	PageSize        int32       `json:"page_size"`
-}
-
-func (q *Queries) ReadSiteCoverage(ctx context.Context, arg ReadSiteCoverageParams) ([]SiteDailyCoverage, error) {
-	rows, err := q.db.Query(ctx, readSiteCoverage,
-		arg.SiteID,
-		arg.FromDay,
-		arg.UntilDay,
-		arg.AfterDay,
-		arg.AfterSource,
-		arg.AfterCapability,
-		arg.AfterSchema,
-		arg.AfterScope,
-		arg.PageSize,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []SiteDailyCoverage{}
-	for rows.Next() {
-		var i SiteDailyCoverage
-		if err := rows.Scan(
-			&i.SiteID,
-			&i.SourceID,
-			&i.BindingID,
-			&i.Capability,
-			&i.OutputSchema,
-			&i.ScopeKey,
-			&i.UtcDay,
-			&i.ConfirmedAt,
-			&i.EvidenceState,
-			&i.ObservationID,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const readSiteEvidence = `-- name: ReadSiteEvidence :many
-SELECT id, site_id, binding_id, target_id, epoch, position, capability, output_schema, scope_key, scope, fact_key, event_kind, prior_value, value, ruleset, prior_ruleset, source_observation_id, content_hash, evidence, first_observed_at, source_observed_at, received_at FROM site_evidence_changes
-WHERE site_id=$1 AND first_observed_at>=$2 AND first_observed_at<$3
- AND (first_observed_at,id)>($4,$5)
-ORDER BY first_observed_at,id LIMIT $6
-`
-
-type ReadSiteEvidenceParams struct {
-	SiteID    uuid.UUID          `json:"site_id"`
-	FromTime  pgtype.Timestamptz `json:"from_time"`
-	UntilTime pgtype.Timestamptz `json:"until_time"`
-	AfterTime pgtype.Timestamptz `json:"after_time"`
-	AfterID   pgtype.Timestamptz `json:"after_id"`
-	PageSize  int32              `json:"page_size"`
-}
-
-func (q *Queries) ReadSiteEvidence(ctx context.Context, arg ReadSiteEvidenceParams) ([]SiteEvidenceChange, error) {
-	rows, err := q.db.Query(ctx, readSiteEvidence,
-		arg.SiteID,
-		arg.FromTime,
-		arg.UntilTime,
-		arg.AfterTime,
-		arg.AfterID,
-		arg.PageSize,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []SiteEvidenceChange{}
-	for rows.Next() {
-		var i SiteEvidenceChange
-		if err := rows.Scan(
-			&i.ID,
-			&i.SiteID,
-			&i.BindingID,
-			&i.TargetID,
-			&i.Epoch,
-			&i.Position,
-			&i.Capability,
-			&i.OutputSchema,
-			&i.ScopeKey,
-			&i.Scope,
-			&i.FactKey,
-			&i.EventKind,
-			&i.PriorValue,
-			&i.Value,
-			&i.Ruleset,
-			&i.PriorRuleset,
-			&i.SourceObservationID,
-			&i.ContentHash,
-			&i.Evidence,
-			&i.FirstObservedAt,
-			&i.SourceObservedAt,
-			&i.ReceivedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const recordCollectionConfigSyncError = `-- name: RecordCollectionConfigSyncError :exec
 UPDATE collection_plans SET config_sync_error=$2
 WHERE id=$1 AND config_revision=$3 AND config_revision<>synced_config_revision
@@ -1492,58 +1160,6 @@ type SaveCollectionTargetParams struct {
 func (q *Queries) SaveCollectionTarget(ctx context.Context, arg SaveCollectionTargetParams) error {
 	_, err := q.db.Exec(ctx, saveCollectionTarget, arg.ID, arg.TargetID)
 	return err
-}
-
-const siteCollectionBindingsAt = `-- name: SiteCollectionBindingsAt :many
-SELECT DISTINCT ON (b.site_id) b.id,b.site_id,greatest(b.effective_from,m.attached_at)::timestamptz AS attributable_since FROM collection_bindings b
-JOIN collection_plan_bindings m ON m.binding_id=b.id AND m.source_id=b.source_id
-JOIN collection_plans p ON p.id=m.plan_id AND p.source_id=m.source_id
-WHERE b.source_id=$1 AND b.site_id IS NOT NULL AND p.capability=$2 AND p.scope=$3
- AND m.attached_at<=$4::timestamptz
- AND (p.capability<>'web.dns' OR (p.params->'types') ? $5::text)
- AND b.effective_from<=$4::timestamptz
- AND (b.effective_until IS NULL OR b.effective_until>$4::timestamptz)
-ORDER BY b.site_id,b.effective_from DESC,b.id DESC
-`
-
-type SiteCollectionBindingsAtParams struct {
-	SourceID   uuid.UUID          `json:"source_id"`
-	Capability string             `json:"capability"`
-	Scope      []byte             `json:"scope"`
-	EvidenceAt pgtype.Timestamptz `json:"evidence_at"`
-	Rrtype     string             `json:"rrtype"`
-}
-
-type SiteCollectionBindingsAtRow struct {
-	ID                uuid.UUID          `json:"id"`
-	SiteID            *uuid.UUID         `json:"site_id"`
-	AttributableSince pgtype.Timestamptz `json:"attributable_since"`
-}
-
-func (q *Queries) SiteCollectionBindingsAt(ctx context.Context, arg SiteCollectionBindingsAtParams) ([]SiteCollectionBindingsAtRow, error) {
-	rows, err := q.db.Query(ctx, siteCollectionBindingsAt,
-		arg.SourceID,
-		arg.Capability,
-		arg.Scope,
-		arg.EvidenceAt,
-		arg.Rrtype,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []SiteCollectionBindingsAtRow{}
-	for rows.Next() {
-		var i SiteCollectionBindingsAtRow
-		if err := rows.Scan(&i.ID, &i.SiteID, &i.AttributableSince); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 const touchCollectionPlan = `-- name: TouchCollectionPlan :exec

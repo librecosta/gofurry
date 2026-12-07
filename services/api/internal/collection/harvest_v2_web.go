@@ -28,27 +28,6 @@ func projectV2Web(ctx context.Context, q *dbgen.Queries, id uuid.UUID, entry v2R
 		// The Provider-native current store retains discovery sections.
 		return nil
 	}
-	var ids []uuid.UUID
-	var err error
-	observed := timestamp(entry.ObservedAt)
-	if domain {
-		ids, err = q.SiteWebV2DomainAddresses(ctx, dbgen.SiteWebV2DomainAddressesParams{Hostname: entry.SourceKey, ObservedAt: observed})
-	} else {
-		origins, parseErr := v2OriginKeys(entry.SourceKey)
-		if parseErr != nil {
-			return parseErr
-		}
-		ids, err = q.SiteWebV2Addresses(ctx, dbgen.SiteWebV2AddressesParams{Origins: origins, ObservedAt: observed})
-	}
-	if err != nil || len(ids) == 0 {
-		return err
-	}
-	// The site locks are held now. Read periods again so a retirement that
-	// committed while we were acquiring a lock is visible to attribution.
-	addresses, err := q.SiteWebV2Periods(ctx, dbgen.SiteWebV2PeriodsParams{AddressIds: ids, ObservedAt: observed})
-	if err != nil || len(addresses) == 0 {
-		return err
-	}
 	var dimensions map[string]string
 	if err := json.Unmarshal([]byte(entry.ConditionKey), &dimensions); err != nil || dimensions == nil {
 		return errProtocol
@@ -67,6 +46,29 @@ func projectV2Web(ctx context.Context, q *dbgen.Queries, id uuid.UUID, entry v2R
 	}
 	facts, err := normalizeWebFacts(entry.Data, entry.SourceKey, state, evidence, entry.EgressRegion, dimensions)
 	if err != nil {
+		return err
+	}
+	if entry.incomplete() {
+		return nil
+	}
+	var ids []uuid.UUID
+	observed := timestamp(entry.ObservedAt)
+	if domain {
+		ids, err = q.SiteWebV2DomainAddresses(ctx, dbgen.SiteWebV2DomainAddressesParams{Hostname: entry.SourceKey, ObservedAt: observed})
+	} else {
+		origins, parseErr := v2OriginKeys(entry.SourceKey)
+		if parseErr != nil {
+			return parseErr
+		}
+		ids, err = q.SiteWebV2Addresses(ctx, dbgen.SiteWebV2AddressesParams{Origins: origins, ObservedAt: observed})
+	}
+	if err != nil || len(ids) == 0 {
+		return err
+	}
+	// The site locks are held now. Read periods again so a retirement that
+	// committed while we were acquiring a lock is visible to attribution.
+	addresses, err := q.SiteWebV2Periods(ctx, dbgen.SiteWebV2PeriodsParams{AddressIds: ids, ObservedAt: observed})
+	if err != nil || len(addresses) == 0 {
 		return err
 	}
 	scope, err := json.Marshal(struct {
@@ -159,11 +161,9 @@ func putV2SiteFacts(ctx context.Context, q *dbgen.Queries, address dbgen.SiteWeb
 	for key := range facts.Facts {
 		keys = append(keys, key)
 	}
-	if !entry.incomplete() {
-		for key := range prior {
-			if _, present := facts.Facts[key]; !present {
-				keys = append(keys, key)
-			}
+	for key := range prior {
+		if _, present := facts.Facts[key]; !present {
+			keys = append(keys, key)
 		}
 	}
 	slices.Sort(keys)

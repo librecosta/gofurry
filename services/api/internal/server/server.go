@@ -209,8 +209,19 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 					})
 				})
 				collectionWG.Go(func() {
-					collector.Run(collectionCtx, func(code string) {
-						logger.Warn().Str("reason", code).Msg("Harvest collection deferred")
+					collector.Run(collectionCtx, func(f *collection.ResultFailure) {
+						event := logger.Warn().Str("provider", f.Provider).Str("phase", f.Phase).
+							Str("stage", f.Stage).Str("reason", f.Reason).Int64("position", f.Position)
+						if f.Source != "" {
+							event.Str("source", f.Source)
+						}
+						if f.Section != "" {
+							event.Str("section", f.Section)
+						}
+						if !f.LastSuccess.IsZero() {
+							event.Time("last_success_at", f.LastSuccess)
+						}
+						event.Msg("Harvest result sync deferred")
 					})
 				})
 				collectionWG.Go(func() {

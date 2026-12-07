@@ -122,10 +122,7 @@ func changeSiteVisibility(ctx context.Context, q *dbgen.Queries, site dbgen.Site
 		if site.Status == Published || !site.PublishedAt.Valid {
 			return site, ErrConflict
 		}
-		if !site.LegacyDetail {
-			err = requireSitePublication(ctx, q, site)
-		}
-		if err == nil {
+		if err = requireSitePublication(ctx, q, site); err == nil {
 			next, err = q.RestoreSitePublication(ctx, site.ID)
 		}
 	default:
@@ -157,25 +154,4 @@ func changeSiteVisibility(ctx context.Context, q *dbgen.Queries, site dbgen.Site
 		}
 	}
 	return next, d.Save(ctx, q, "site", site.ID, next.Revision, action)
-}
-
-type PublicationDiagnostics struct {
-	LegacyPromoted int   `json:"legacy_promoted"`
-	LegacyUnknown  int64 `json:"legacy_unknown_detail_only"`
-}
-
-func (s *Service) DiagnosePublication(ctx context.Context, upgrade bool) (PublicationDiagnostics, error) {
-	return write(ctx, s, func(ctx context.Context, q *dbgen.Queries) (PublicationDiagnostics, error) {
-		var out PublicationDiagnostics
-		if upgrade {
-			ids, err := q.PromoteLegacySitePolicy(ctx, 128)
-			if err != nil {
-				return out, err
-			}
-			out.LegacyPromoted = len(ids)
-		}
-		var err error
-		out.LegacyUnknown, err = q.LegacySitePolicyPending(ctx)
-		return out, err
-	})
 }

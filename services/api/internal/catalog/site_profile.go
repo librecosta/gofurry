@@ -63,7 +63,6 @@ type SiteDetail struct {
 	Slug                 string             `json:"slug"`
 	Localizations        []SiteLocalization `json:"localizations"`
 	Addresses            []Address          `json:"addresses"`
-	Reviewed             bool               `json:"reviewed"`
 	PrimaryCategory      string             `json:"primary_category,omitempty"`
 	SecondaryCategories  []string           `json:"secondary_categories,omitempty"`
 	Tags                 []NavigationTerm   `json:"tags,omitempty"`
@@ -100,8 +99,8 @@ func (s *Service) ReadPublishedSite(ctx context.Context, q *dbgen.Queries, publi
 	if err != nil {
 		return out, err
 	}
-	out.ID, out.PublicID, out.Slug, out.Reviewed = row.ID, row.PublicID, row.Slug, row.InteractionEligible
-	out.OperatingStatus, out.VisitAllowed = row.OperatingStatus, row.VisitAllowed
+	out.ID, out.PublicID, out.Slug = row.ID, row.PublicID, row.Slug
+	out.OperatingStatus, out.VisitAllowed = row.OperatingStatus, row.VisitAllowed.Bool
 	out.Discoverable, out.NavigationTags = row.Discoverable, row.NavigationTags
 	if row.OperatingEffectiveOn.Valid {
 		out.OperatingEffectiveOn = row.OperatingEffectiveOn.Time.Format(time.DateOnly)
@@ -110,9 +109,6 @@ func (s *Service) ReadPublishedSite(ctx context.Context, q *dbgen.Queries, publi
 	var addresses []Address
 	if json.Unmarshal(row.Localizations, &out.Localizations) != nil || json.Unmarshal(row.Addresses, &addresses) != nil {
 		return out, ErrUnavailable
-	}
-	if !out.Reviewed {
-		return out, nil
 	}
 	out.PrimaryCategory, out.SecondaryCategories = row.PrimaryCategory.String, row.SecondaryCategories
 	if row.FirstPublishedAt.Valid {
@@ -213,7 +209,7 @@ func publicTechnology(row dbgen.SiteTechnologyRow, host string) (SiteTechnology,
 			Status int    `json:"status"`
 		}
 		fact.Kind = "http"
-		if row.Ruleset != "web-passive-1" || json.Unmarshal(row.Value, &value) != nil ||
+		if json.Unmarshal(row.Value, &value) != nil ||
 			value.Origin != row.ExternalKey || value.Status < 100 || value.Status > 599 {
 			return fact, false
 		}
@@ -230,7 +226,7 @@ func publicTechnology(row dbgen.SiteTechnologyRow, host string) (SiteTechnology,
 			TLSVersion  string    `json:"connection_tls_version"`
 		}
 		fact.Kind = "tls"
-		if row.Ruleset != "gofurry-evidence-1" || json.Unmarshal(row.Value, &value) != nil || !value.Verified ||
+		if json.Unmarshal(row.Value, &value) != nil || !value.Verified ||
 			value.Origin != row.ExternalKey || value.Hostname != host || value.NotBefore.IsZero() ||
 			value.NotBefore.After(row.ObservedAt.Time) || !value.NotAfter.After(fact.LatestConfirmed) ||
 			!digestHex.MatchString(value.Certificate) || !digestHex.MatchString(value.SPKI) {
@@ -250,7 +246,7 @@ func publicTechnology(row dbgen.SiteTechnologyRow, host string) (SiteTechnology,
 			Evidence   []string `json:"evidence"`
 		}
 		fact.Kind = "fingerprint"
-		if row.Ruleset != "web-passive-1" || json.Unmarshal(row.Value, &value) != nil ||
+		if json.Unmarshal(row.Value, &value) != nil ||
 			row.FactKey != "tech.detected."+value.ID || !slices.Contains(publicTechnologies, value.ID) ||
 			(value.Confidence != "high" && value.Confidence != "medium") || len(value.Evidence) < 1 || len(value.Evidence) > 3 {
 			return fact, false

@@ -1,13 +1,3 @@
--- name: CollectionSiteAddress :one
-SELECT a.id,a.site_id,a.url,a.kind FROM site_addresses a JOIN sites s ON s.id=a.site_id
-WHERE s.public_id=$1 AND s.status<>'archived' AND a.active AND a.url=$2
-FOR UPDATE OF s;
-
--- name: CollectionPrimarySiteAddress :one
-SELECT a.id,a.site_id,a.url,a.kind FROM site_addresses a JOIN sites s ON s.id=a.site_id
-WHERE s.public_id=$1 AND s.status<>'archived' AND a.active AND a.kind='primary'
-FOR UPDATE OF s;
-
 -- name: FindMatchingCollectionPlan :one
 SELECT id FROM collection_plans
 WHERE source_id=$1 AND capability=$2 AND request_schema=1 AND params=$3 AND scope=$4 AND policy=$5
@@ -24,11 +14,6 @@ INSERT INTO collection_sources (id,namespace,provider,resource_type,external_key
 ON CONFLICT (namespace,provider,resource_type,external_key) DO UPDATE SET external_key=excluded.external_key
 RETURNING *;
 
--- name: AddCollectionSiteBinding :one
-INSERT INTO collection_bindings (id,source_id,resource_type,site_id,address_id,purpose) VALUES ($1,$2,$3,$4,$5,$6)
-ON CONFLICT (source_id,address_id) WHERE effective_until IS NULL AND address_id IS NOT NULL DO UPDATE SET purpose=excluded.purpose
-RETURNING *;
-
 -- name: AddCollectionGameBinding :one
 INSERT INTO collection_bindings (id,source_id,resource_type,game_id,game_source_id,purpose) VALUES ($1,$2,'app',$3,$4,'steam')
 ON CONFLICT (source_id,game_source_id) WHERE effective_until IS NULL AND game_source_id IS NOT NULL DO UPDATE SET purpose=excluded.purpose
@@ -37,23 +22,6 @@ RETURNING *;
 -- name: CloseCollectionBinding :exec
 UPDATE collection_bindings b SET effective_until=transaction_timestamp()
 FROM collection_sources s WHERE b.id=$1 AND b.source_id=s.id AND s.namespace=$2 AND b.effective_until IS NULL;
-
--- name: CloseCollectionBindingCoverage :exec
-UPDATE site_monthly_coverage m SET binding_until=b.effective_until
-FROM collection_bindings b JOIN collection_sources s ON b.source_id=s.id
-WHERE b.id=$1 AND s.namespace=$2 AND b.effective_until IS NOT NULL
- AND m.site_id=b.site_id AND m.binding_id=b.id AND m.binding_until IS NULL;
-
--- name: CloseRemovedSiteBindings :exec
-UPDATE collection_bindings b SET effective_until=transaction_timestamp()
-WHERE b.site_id=$1 AND b.effective_until IS NULL AND NOT EXISTS (
- SELECT 1 FROM site_addresses a WHERE a.id=b.address_id AND a.site_id=b.site_id AND a.active AND (b.resource_type='domain' OR a.kind=b.purpose)
-);
-
--- name: CloseRemovedSiteCoverage :exec
-UPDATE site_monthly_coverage m SET binding_until=b.effective_until
-FROM collection_bindings b WHERE b.site_id=$1 AND b.effective_until IS NOT NULL
- AND m.site_id=b.site_id AND m.binding_id=b.id AND m.binding_until IS NULL;
 
 -- name: CloseRemovedGameBindings :exec
 UPDATE collection_bindings b SET effective_until=transaction_timestamp()
@@ -186,17 +154,6 @@ DELETE FROM collection_current WHERE ctid IN (
  LIMIT 2048
 );
 
--- name: SiteCollectionBindingsAt :many
-SELECT DISTINCT ON (b.site_id) b.id,b.site_id,greatest(b.effective_from,m.attached_at)::timestamptz AS attributable_since FROM collection_bindings b
-JOIN collection_plan_bindings m ON m.binding_id=b.id AND m.source_id=b.source_id
-JOIN collection_plans p ON p.id=m.plan_id AND p.source_id=m.source_id
-WHERE b.source_id=$1 AND b.site_id IS NOT NULL AND p.capability=$2 AND p.scope=$3
- AND m.attached_at<=sqlc.arg(evidence_at)::timestamptz
- AND (p.capability<>'web.dns' OR (p.params->'types') ? sqlc.arg(rrtype)::text)
- AND b.effective_from<=sqlc.arg(evidence_at)::timestamptz
- AND (b.effective_until IS NULL OR b.effective_until>sqlc.arg(evidence_at)::timestamptz)
-ORDER BY b.site_id,b.effective_from DESC,b.id DESC;
-
 -- name: AddSiteEvidenceChange :exec
 INSERT INTO site_evidence_changes (id,site_id,binding_id,target_id,epoch,position,capability,output_schema,scope_key,scope,
  fact_key,prior_value,value,ruleset,prior_ruleset,source_observation_id,content_hash,evidence,first_observed_at,source_observed_at,received_at,event_kind)
@@ -250,25 +207,6 @@ SELECT pg_try_advisory_lock(hashtextextended('gofurry/harvest/'||sqlc.arg(namesp
 SELECT pg_advisory_unlock(hashtextextended('gofurry/harvest/'||sqlc.arg(namespace)::text,0));
 
 
--- name: ActivateSiteCoverage :exec
-INSERT INTO site_daily_coverage (site_id,source_id,binding_id,capability,output_schema,scope_key,utc_day,confirmed_at,evidence_state,observation_id)
-SELECT DISTINCT ON (b.site_id,c.source_id,c.capability,c.output_schema,c.scope_key)
- b.site_id,c.source_id,b.id,c.capability,c.output_schema,c.scope_key,(c.confirmed_at AT TIME ZONE 'UTC')::date,
- c.confirmed_at,c.state,c.observation_id
-FROM collection_current c
-JOIN collection_bindings b ON b.source_id=c.source_id
-JOIN collection_plan_bindings m ON m.binding_id=b.id AND m.source_id=b.source_id
-JOIN collection_plans p ON p.id=m.plan_id AND p.source_id=m.source_id AND p.capability=c.capability
-WHERE c.generation=$1 AND b.site_id IS NOT NULL AND c.state IN ('present','confirmed_empty') AND c.observation_id IS NOT NULL
- AND p.scope=c.scope-'namespace'-'dimensions'
- AND (c.capability<>'web.dns' OR (p.params->'types') ? (c.scope->'dimensions'->>'rrtype'))
- AND c.confirmed_at>=greatest(b.effective_from,m.attached_at)
- AND (b.effective_until IS NULL OR b.effective_until>c.confirmed_at)
-ORDER BY b.site_id,c.source_id,c.capability,c.output_schema,c.scope_key,b.effective_from DESC,b.id DESC
-ON CONFLICT (site_id,source_id,capability,output_schema,scope_key,utc_day) DO UPDATE SET
- binding_id=excluded.binding_id,confirmed_at=excluded.confirmed_at,evidence_state=excluded.evidence_state,observation_id=excluded.observation_id
-WHERE site_daily_coverage.confirmed_at<excluded.confirmed_at;
-
 -- name: ActivateGameNews :exec
 INSERT INTO game_evidence_news (source_id,scope_key,gid,published_at,observed_at,observation_id,value)
 SELECT c.source_id,c.scope_key,item->>'gid',(item->>'published_at')::timestamptz,c.observed_at,c.observation_id,item
@@ -296,34 +234,6 @@ FROM collection_current c WHERE c.generation=$1 AND c.capability='steam.players'
 ON CONFLICT (source_id,scope_key,bucket) DO UPDATE SET observed_at=excluded.observed_at,observation_id=excluded.observation_id,players=excluded.players
 WHERE game_evidence_players.observed_at<excluded.observed_at;
 
--- name: ActivateSiteBaselines :exec
-WITH bindings AS (
- SELECT DISTINCT ON (b.site_id,c.source_id,c.capability,c.output_schema,c.scope_key)
-  b.id AS binding_id,b.site_id,s.target_id,c.capability,c.output_schema,c.scope_key,c.scope,c.position,
-  c.observation_id,c.observed_at,c.received_at,c.content_hash,c.evidence,c.ruleset,c.facts,
-  CASE WHEN c.observed_at>=greatest(b.effective_from,m.attached_at) THEN c.observed_at ELSE c.confirmed_at END AS first_observed_at
- FROM collection_current c JOIN collection_sources s ON s.id=c.source_id
- JOIN collection_bindings b ON b.source_id=c.source_id
- JOIN collection_plan_bindings m ON m.binding_id=b.id AND m.source_id=b.source_id
- JOIN collection_plans p ON p.id=m.plan_id AND p.source_id=m.source_id AND p.capability=c.capability
- WHERE c.generation=sqlc.arg(generation) AND c.state IN ('present','confirmed_empty') AND b.site_id IS NOT NULL
-  AND (sqlc.narg(source_id)::uuid IS NULL OR c.source_id=sqlc.narg(source_id)::uuid)
-  AND (sqlc.narg(scope_key)::text IS NULL OR c.scope_key=sqlc.narg(scope_key)::text)
-  AND p.scope=c.scope-'namespace'-'dimensions'
-  AND (c.capability<>'web.dns' OR (p.params->'types') ? (c.scope->'dimensions'->>'rrtype'))
-  AND c.confirmed_at>=greatest(b.effective_from,m.attached_at)
-  AND (b.effective_until IS NULL OR b.effective_until>c.confirmed_at)
- ORDER BY b.site_id,c.source_id,c.capability,c.output_schema,c.scope_key,b.effective_from DESC,b.id DESC
-)
-INSERT INTO site_evidence_changes (id,site_id,binding_id,target_id,epoch,position,capability,output_schema,scope_key,scope,
- fact_key,event_kind,value,ruleset,prior_ruleset,source_observation_id,content_hash,evidence,first_observed_at,source_observed_at,received_at)
-SELECT uuidv7(),b.site_id,b.binding_id,b.target_id,sqlc.arg(epoch),b.position,b.capability,b.output_schema,b.scope_key,b.scope,
- f.key,'baseline',f.value,b.ruleset,'',b.observation_id,b.content_hash,b.evidence,b.first_observed_at,b.observed_at,b.received_at
-FROM bindings b CROSS JOIN LATERAL jsonb_each(b.facts) f
-WHERE NOT EXISTS (SELECT 1 FROM site_evidence_changes e
- WHERE e.binding_id=b.binding_id AND e.capability=b.capability AND e.scope_key=b.scope_key AND e.fact_key=f.key)
-ON CONFLICT (binding_id,epoch,position,fact_key) DO NOTHING;
-
 -- name: DeleteRetiredCollectionCurrent :exec
 DELETE FROM collection_current WHERE ctid IN (
  SELECT c.ctid FROM collection_current c JOIN collection_sources s ON s.id=c.source_id
@@ -341,15 +251,3 @@ DELETE FROM collection_current WHERE ctid IN (
 -- name: GetUnknownCollectionPlan :one
 SELECT p.*,s.target_id FROM collection_plans p JOIN collection_sources s ON s.id=p.source_id
 WHERE p.id=$1 AND s.namespace=$2 AND p.post_started AND p.schedule_id IS NULL AND s.target_id IS NOT NULL;
-
--- name: ReadSiteEvidence :many
-SELECT * FROM site_evidence_changes
-WHERE site_id=sqlc.arg(site_id) AND first_observed_at>=sqlc.arg(from_time) AND first_observed_at<sqlc.arg(until_time)
- AND (first_observed_at,id)>(sqlc.arg(after_time),sqlc.arg(after_id))
-ORDER BY first_observed_at,id LIMIT sqlc.arg(page_size);
-
--- name: ReadSiteCoverage :many
-SELECT * FROM site_daily_coverage WHERE site_id=sqlc.arg(site_id) AND utc_day>=sqlc.arg(from_day) AND utc_day<sqlc.arg(until_day)
-AND (sqlc.narg(after_day)::date IS NULL OR
- (utc_day,source_id,capability,output_schema,scope_key)>(sqlc.narg(after_day)::date,sqlc.arg(after_source),sqlc.arg(after_capability),sqlc.arg(after_schema),sqlc.arg(after_scope)))
-ORDER BY utc_day,source_id,capability,output_schema,scope_key LIMIT sqlc.arg(page_size);

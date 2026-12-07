@@ -59,7 +59,7 @@ WITH recorded AS (
  AND v.month<make_date(sqlc.arg(last_year)::integer+1,1,1)
 )
 SELECT s.public_id,r.year FROM recorded r
-JOIN site_public_history s ON s.id=r.site_id AND s.status='published'
+JOIN site_public_navigation s ON s.id=r.site_id AND s.status='published'
 LEFT JOIN site_yearbooks y ON y.site_id=r.site_id AND y.year=r.year
 WHERE NOT sqlc.arg(automatic)::boolean OR (y.published_revision IS NULL AND y.status IS DISTINCT FROM 'hidden'
  AND (y.checked_at IS NULL OR y.checked_at<sqlc.arg(recheck_before)::timestamptz))
@@ -105,10 +105,9 @@ UPDATE site_yearbooks SET status='hidden',checked_at=$3 WHERE public_id=$1 AND y
 
 -- name: PublishedYearbook :one
 SELECT y.public_id,coalesce(s.slug,y.stored_slug)::text AS slug,y.year,r.revision,r.document,r.digest,y.published_at,
- coalesce(s.status='published',false)::boolean AS site_available,
  coalesce((SELECT jsonb_agg(jsonb_build_object('locale',l.locale,'name',l.name) ORDER BY l.locale)
   FROM site_localizations l WHERE l.site_id=s.id),'[]'::jsonb)::jsonb AS current_names
-FROM site_yearbooks y JOIN site_public_history s ON s.id=y.site_id AND s.public_id=y.public_id
+FROM site_yearbooks y JOIN site_public_navigation s ON s.id=y.site_id AND s.public_id=y.public_id
 JOIN site_yearbook_revisions r ON r.site_id=y.site_id AND r.year=y.year AND r.revision=y.published_revision AND r.digest=y.published_digest
 WHERE y.public_id=sqlc.arg(public_id) AND y.year=sqlc.arg(year) AND y.status='published'
  AND y.year<=sqlc.arg(last_year);
@@ -120,31 +119,14 @@ WHERE y.site_id=sqlc.arg(site_id) AND y.public_id=sqlc.arg(public_id) AND y.stat
 ORDER BY y.year DESC LIMIT 64;
 
 -- name: PublicYearbookSite :one
-SELECT id FROM site_public_history WHERE public_id=$1;
+SELECT id FROM site_public_navigation WHERE public_id=$1;
 
 -- name: ManagementSiteYearbooks :many
 SELECT year FROM site_yearbooks WHERE public_id=$1 AND status='published' AND published_revision IS NOT NULL
 ORDER BY year DESC LIMIT 64;
 
 -- name: AuditYearbookReferences :many
-SELECT 'binding_ownership'::text AS kind,count(*)::bigint AS mismatches FROM collection_bindings b
- LEFT JOIN collection_sources s ON s.id=b.source_id AND s.resource_type=b.resource_type
- LEFT JOIN site_addresses a ON a.id=b.address_id AND a.site_id=b.site_id
- LEFT JOIN game_sources g ON g.id=b.game_source_id AND g.game_id=b.game_id AND g.platform_code='steam'
- WHERE s.id IS NULL OR (b.site_id IS NOT NULL AND a.id IS NULL) OR (b.game_id IS NOT NULL AND g.id IS NULL)
-UNION ALL SELECT 'plan_membership',count(*) FROM collection_plan_bindings m
- LEFT JOIN collection_plans p ON p.id=m.plan_id AND p.source_id=m.source_id
- LEFT JOIN collection_bindings b ON b.id=m.binding_id AND b.source_id=m.source_id
- WHERE p.id IS NULL OR b.id IS NULL
-UNION ALL SELECT 'plan_source',count(*) FROM collection_plans p LEFT JOIN collection_sources s ON s.id=p.source_id WHERE s.id IS NULL
-UNION ALL SELECT 'consumer_gap',count(*) FROM collection_gaps g LEFT JOIN collection_consumer c ON c.namespace=g.namespace WHERE c.namespace IS NULL
-UNION ALL SELECT 'current_source',count(*) FROM collection_current c LEFT JOIN collection_sources s ON s.id=c.source_id WHERE s.id IS NULL
-UNION ALL SELECT 'evidence_binding',count(*) FROM site_evidence_changes e LEFT JOIN collection_bindings b ON b.id=e.binding_id AND b.site_id=e.site_id
- WHERE b.id IS NULL AND NOT EXISTS (SELECT 1 FROM site_monthly_coverage m WHERE m.site_id=e.site_id AND m.binding_id=e.binding_id AND m.target_id=e.target_id)
-UNION ALL SELECT 'daily_binding',count(*) FROM site_daily_coverage d LEFT JOIN collection_bindings b ON b.id=d.binding_id AND b.site_id=d.site_id AND b.source_id=d.source_id WHERE b.id IS NULL
-UNION ALL SELECT 'game_news_source',count(*) FROM game_evidence_news n LEFT JOIN collection_sources s ON s.id=n.source_id AND s.provider='steam' WHERE s.id IS NULL
-UNION ALL SELECT 'game_players_source',count(*) FROM game_evidence_players p LEFT JOIN collection_sources s ON s.id=p.source_id AND s.provider='steam' WHERE s.id IS NULL
-UNION ALL SELECT 'web_address',count(*) FROM (
+SELECT 'web_address'::text AS kind,count(*)::bigint AS mismatches FROM (
  SELECT site_id,address_id FROM site_web_v2_current UNION SELECT site_id,address_id FROM site_web_v2_coverage
  UNION SELECT site_id,address_id FROM site_web_v2_changes
 ) w LEFT JOIN site_addresses a ON a.id=w.address_id AND a.site_id=w.site_id WHERE a.id IS NULL

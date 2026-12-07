@@ -19,7 +19,6 @@ export type SiteStats = {
   window_start: string; window_end: string
 }
 export type SiteProfileData = {
-  reviewed: boolean
   operatingStatus: OperatingStatus
   operatingEffectiveOn?: string
   visitAllowed: boolean
@@ -72,23 +71,22 @@ function decodeTechnology(value: unknown): Technology[] {
 
 export function decodeSiteProfile(item: Record<string, unknown>): SiteProfileData {
   const primaryCategory = category(item.primary_category) ? item.primary_category : undefined
-  const reviewed = item.reviewed === true
   if (!Array.isArray(item.addresses) || item.addresses.length > 16) throw new Error('Invalid Site addresses')
-  const addresses = reviewed ? item.addresses.flatMap<SiteProfileData['addresses'][number]>(value => {
+  const addresses = item.addresses.flatMap<SiteProfileData['addresses'][number]>(value => {
     const url = safeBusinessURL(typeof value?.url === 'string' ? value.url : undefined)
     return url && (value.kind === 'primary' || value.kind === 'alternate') ? [{ kind: value.kind, url }] : []
-  }) : []
-  const tags = reviewed && Array.isArray(item.tags) && item.tags.length <= 8 ? item.tags.filter(tag =>
+  })
+  const tags = Array.isArray(item.tags) && item.tags.length <= 8 ? item.tags.filter(tag =>
     tag && tagCodes.some(code => code === tag.code) && typeof tag.zh === 'string' && typeof tag.en === 'string') : []
   return {
-    reviewed, addresses, primaryCategory: reviewed ? primaryCategory : undefined, tags,
+    addresses, primaryCategory, tags,
     operatingStatus: operatingStatus(item.operating_status),
     operatingEffectiveOn: validDate(item.operating_effective_on) ? item.operating_effective_on : undefined,
     visitAllowed: item.visit_allowed === true,
-    secondaryCategories: reviewed && Array.isArray(item.secondary_categories) ? item.secondary_categories.filter(category).slice(0, 2) : [],
-    firstPublishedAt: reviewed && validDate(item.first_published_at) ? item.first_published_at : undefined,
-    logo: reviewed ? safeImageURL(typeof item.logo_url === 'string' ? item.logo_url : undefined, 'logo') : undefined,
-    technology: reviewed ? decodeTechnology(item.technology) : [], yearbooks: [], related: [], interactions: false,
+    secondaryCategories: Array.isArray(item.secondary_categories) ? item.secondary_categories.filter(category).slice(0, 2) : [],
+    firstPublishedAt: validDate(item.first_published_at) ? item.first_published_at : undefined,
+    logo: safeImageURL(typeof item.logo_url === 'string' ? item.logo_url : undefined, 'logo'),
+    technology: decodeTechnology(item.technology), yearbooks: [], related: [], interactions: false,
   }
 }
 

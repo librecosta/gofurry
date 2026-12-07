@@ -27,7 +27,7 @@ func (s *Service) Profile(ctx context.Context, directory *catalog.Service, yearb
 		}
 		out := SiteProfile{SiteDetail: detail}
 		out.Yearbooks, err = yearbooks.YearsForSite(ctx, q, detail.ID, detail.PublicID)
-		if err != nil || !detail.Reviewed {
+		if err != nil {
 			return out, err
 		}
 		heat, err := heatState(ctx, q, now)

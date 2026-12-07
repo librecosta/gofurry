@@ -46,7 +46,7 @@ func (q *Queries) AddCatalogPublicationDecision(ctx context.Context, arg AddCata
 
 const initialSitePolicy = `-- name: InitialSitePolicy :one
 UPDATE sites SET content_rating='sfw',revision=revision+1,updated_at=transaction_timestamp()
-WHERE id=$1 RETURNING id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, first_published_at, content_rating, legacy_detail, primary_category, secondary_categories, navigation_tags, logo_asset_key, featured_cover_asset_key, operating_status, operating_effective_on, suspended_visit_allowed, operating_status_changed_at, operating_status_changed_by
+WHERE id=$1 RETURNING id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, first_published_at, content_rating, primary_category, secondary_categories, navigation_tags, logo_asset_key, featured_cover_asset_key, operating_status, operating_effective_on, suspended_visit_allowed, operating_status_changed_at, operating_status_changed_by
 `
 
 func (q *Queries) InitialSitePolicy(ctx context.Context, id uuid.UUID) (Site, error) {
@@ -64,7 +64,6 @@ func (q *Queries) InitialSitePolicy(ctx context.Context, id uuid.UUID) (Site, er
 		&i.ArchivedAt,
 		&i.FirstPublishedAt,
 		&i.ContentRating,
-		&i.LegacyDetail,
 		&i.PrimaryCategory,
 		&i.SecondaryCategories,
 		&i.NavigationTags,
@@ -77,17 +76,6 @@ func (q *Queries) InitialSitePolicy(ctx context.Context, id uuid.UUID) (Site, er
 		&i.OperatingStatusChangedBy,
 	)
 	return i, err
-}
-
-const legacySitePolicyPending = `-- name: LegacySitePolicyPending :one
-SELECT count(*) FROM sites WHERE legacy_detail AND content_rating='unreviewed' AND status IN ('published','archived')
-`
-
-func (q *Queries) LegacySitePolicyPending(ctx context.Context) (int64, error) {
-	row := q.db.QueryRow(ctx, legacySitePolicyPending)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
 }
 
 const lockGamePublicID = `-- name: LockGamePublicID :one
@@ -115,50 +103,10 @@ func (q *Queries) LockGamePublicID(ctx context.Context, publicID string) (Game, 
 	return i, err
 }
 
-const promoteLegacySitePolicy = `-- name: PromoteLegacySitePolicy :many
-WITH candidates AS MATERIALIZED (
- SELECT s.id,s.revision,r.actor,r.reason
- FROM sites s CROSS JOIN LATERAL (
-  SELECT review.rating,review.actor,review.reason FROM site_navigation_reviews review
-  WHERE review.site_id=s.id ORDER BY review.site_revision DESC LIMIT 1
- ) r
- WHERE s.legacy_detail AND s.content_rating='unreviewed' AND s.status IN ('published','archived') AND r.rating='sfw'
- ORDER BY s.public_id LIMIT $1 FOR UPDATE OF s SKIP LOCKED
-), changed AS (
- UPDATE sites s SET content_rating='sfw',legacy_detail=false,revision=s.revision+1,updated_at=transaction_timestamp()
- FROM candidates c WHERE s.id=c.id AND s.revision=c.revision
- RETURNING s.id,s.revision,c.actor,c.reason
-), audited AS (
- INSERT INTO site_navigation_reviews (id,site_id,site_revision,previous_rating,rating,actor,reason)
- SELECT uuidv7(),id,revision,'unreviewed','sfw',actor,reason FROM changed
-)
-SELECT id FROM changed
-`
-
-func (q *Queries) PromoteLegacySitePolicy(ctx context.Context, batchSize int32) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, promoteLegacySitePolicy, batchSize)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []uuid.UUID{}
-	for rows.Next() {
-		var id uuid.UUID
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const restoreSitePublication = `-- name: RestoreSitePublication :one
 UPDATE sites SET status='published',archived_at=NULL,published_at=coalesce(published_at,transaction_timestamp()),
  revision=revision+1,updated_at=transaction_timestamp()
-WHERE id=$1 RETURNING id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, first_published_at, content_rating, legacy_detail, primary_category, secondary_categories, navigation_tags, logo_asset_key, featured_cover_asset_key, operating_status, operating_effective_on, suspended_visit_allowed, operating_status_changed_at, operating_status_changed_by
+WHERE id=$1 RETURNING id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, first_published_at, content_rating, primary_category, secondary_categories, navigation_tags, logo_asset_key, featured_cover_asset_key, operating_status, operating_effective_on, suspended_visit_allowed, operating_status_changed_at, operating_status_changed_by
 `
 
 func (q *Queries) RestoreSitePublication(ctx context.Context, id uuid.UUID) (Site, error) {
@@ -176,7 +124,6 @@ func (q *Queries) RestoreSitePublication(ctx context.Context, id uuid.UUID) (Sit
 		&i.ArchivedAt,
 		&i.FirstPublishedAt,
 		&i.ContentRating,
-		&i.LegacyDetail,
 		&i.PrimaryCategory,
 		&i.SecondaryCategories,
 		&i.NavigationTags,
@@ -189,19 +136,4 @@ func (q *Queries) RestoreSitePublication(ctx context.Context, id uuid.UUID) (Sit
 		&i.OperatingStatusChangedBy,
 	)
 	return i, err
-}
-
-const saveSiteTechnology = `-- name: SaveSiteTechnology :exec
-SELECT save_site_technology($1::uuid,$2::uuid,$3::text)
-`
-
-type SaveSiteTechnologyParams struct {
-	Generation uuid.UUID   `json:"generation"`
-	SourceID   *uuid.UUID  `json:"source_id"`
-	ScopeKey   pgtype.Text `json:"scope_key"`
-}
-
-func (q *Queries) SaveSiteTechnology(ctx context.Context, arg SaveSiteTechnologyParams) error {
-	_, err := q.db.Exec(ctx, saveSiteTechnology, arg.Generation, arg.SourceID, arg.ScopeKey)
-	return err
 }

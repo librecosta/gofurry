@@ -46,6 +46,10 @@ task check:collection "RESULTS_CONFIG=<absolute-results-yaml>" "INVENTORY_CONFIG
 
 ## V2-G 结果完整性
 
-Snapshot 的 `partial` 和 Incremental 的 `partial` 操作使用相同的当前结果写入规则。部分证据可以建立初始资料并更新已有部分资料，后续完整证据可以接替。已有完整资料受到保护。采用的素材和详细资料保留来源内容中的截断与解析诊断。Steam 活动页按已验证的文章交付。旧式公告保留 `event_gid=0`，按各自的公告 GID 建立独立的业务条目。
+Snapshot 和 Incremental 的 Web Partial（例如只读取了 HTML 前缀）可以保存在 provider cache，完整结果优先。只有完整结果可写入站点 Current、Coverage 和 Changes。同一轮抓取的独立 HTTP 区段仍可按其完整性正常投影。Steam 素材和详细资料沿用现有截断与解析诊断。Steam 活动页按已验证的文章交付。旧式公告保留 `event_gid=0`，按各自的公告 GID 建立独立的业务条目。
+
+Consumer 的故障日志包含 provider、同步阶段、处理步骤、来源、区段、结果位置及最近成功同步时间。页面事务失败保留上一次成功检查点。完整确认优先复用本地同内容哈希的完整结果，缺失时使用 Harvest 的内容读取接口。Web 内容明确无法取得时记录同步缺口，并在下一轮重建 Snapshot。
+
+Web HTTP、DNS、TLS 的更新及样本原文保留 30 天。重复确认更新站点观测和同步检查点，复用当前原文。Consumer 定期分批清理过期原文。站点事实、已发布年鉴以及年鉴中的事实证据标识使用独立的领域存储。
 
 RDAP 在 Harvest 按注册域名采集，并以各订阅主机名交付。GoFurry 通过主机名匹配站点地址，事实中的域名仍为注册域名。

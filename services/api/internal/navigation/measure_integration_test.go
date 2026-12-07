@@ -7,6 +7,7 @@ import (
 	"runtime/metrics"
 	"testing"
 	"time"
+	"uuid"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/librecosta/gofurry/services/api/internal/catalog"
@@ -109,35 +110,18 @@ func measureProfiles(t *testing.T, pool *pgxpool.Pool, svc *Service, n int) {
 	execute(t, pool, `
 UPDATE site_localizations l SET body=repeat('中',3413) FROM sites s WHERE s.id=l.site_id AND s.public_id='0000000000000004' AND l.locale='zh';
 WITH input AS MATERIALIZED (
- SELECT uuidv7() AS source_id,s.public_id,a.id AS address_id,s.id AS site_id,split_part(a.url,'/guide',1) AS origin
+ SELECT s.public_id,a.id AS address_id,s.id AS site_id,split_part(a.url,'/guide',1) AS origin
  FROM sites s JOIN site_addresses a ON a.site_id=s.id AND a.active AND a.kind='primary'
-), src AS (
- INSERT INTO collection_sources (id,namespace,provider,resource_type,external_key,target_id)
- SELECT source_id,'profile-measure','web','origin',origin,uuidv7() FROM input
-), binding AS (
- INSERT INTO collection_bindings(id,source_id,site_id,address_id,resource_type,purpose,effective_from)
- SELECT uuidv7(),source_id,site_id,address_id,'origin','primary',now()-interval '3 days' FROM input RETURNING *
-), plans AS (
- INSERT INTO collection_plans(id,source_id,capability,request_schema,params,scope,interval_seconds,anchor_at,policy)
- SELECT uuidv7(),source_id,'web.http',1,'{}','{"egress_region":"cn"}',86400,now(),'state_refresh' FROM input RETURNING *
-), members AS (
- INSERT INTO collection_plan_bindings(plan_id,binding_id,source_id,attached_at)
- SELECT p.id,b.id,p.source_id,now()-interval '3 days' FROM plans p JOIN binding b USING(source_id)
-), consumer AS (
- INSERT INTO collection_consumer(namespace,consumer_id,generation,epoch,cursor)
- VALUES('profile-measure',uuidv7(),uuidv7(),uuidv7(),'measure') RETURNING *
 )
-INSERT INTO collection_current (source_id,generation,capability,output_schema,scope_key,scope,position,state,observation_id,
- observed_at,received_at,confirmed_at,content_hash,evidence,ruleset,data,facts)
-SELECT i.source_id,c.generation,'web.http',1,repeat('a',64),'{"namespace":"profile-measure","egress_region":"cn","dimensions":{"section":"http"}}',
- 1,'present',uuidv7(),now()-interval '1 day',now()-interval '1 day',now()-interval '1 hour',repeat('b',64),'','web-passive-1','{}',
+INSERT INTO site_web_v2_current(site_id,address_id,source_key,section,condition_key,position,observation_id,observed_at,ruleset,facts)
+SELECT i.site_id,i.address_id,i.origin,'http','{}',1,uuidv7(),now(),'web-passive-1',
  jsonb_build_object('http.response',jsonb_build_object('origin',i.origin,'status',200)) ||
  CASE WHEN i.public_id='0000000000000002' THEN '{}'::jsonb ELSE
  '{"tech.detected.astro":{"id":"astro","confidence":"high","evidence":["generator:astro"]},
  "tech.detected.wordpress":{"id":"wordpress","confidence":"medium","evidence":["generator:wordpress"]}}'::jsonb END
-FROM input i CROSS JOIN consumer c WHERE i.public_id<>'0000000000000001';
+FROM input i WHERE i.public_id<>'0000000000000001';
 `)
-	for _, table := range []string{"collection_sources", "collection_bindings", "collection_current", "collection_plan_bindings", "collection_plans", "site_addresses"} {
+	for _, table := range []string{"site_web_v2_current", "site_web_v2_changes", "site_addresses"} {
 		execute(t, pool, "ANALYZE "+table)
 	}
 	editor := catalog.New(pool)
@@ -149,6 +133,7 @@ FROM input i CROSS JOIN consumer c WHERE i.public_id<>'0000000000000001';
 		}
 	}
 	const id = "0000000000000004"
+	siteID := value[uuid.UUID](t, pool, "SELECT id FROM sites WHERE public_id=$1", id)
 	q := dbgen.New(pool)
 	reads := []struct {
 		name string
@@ -157,7 +142,7 @@ FROM input i CROSS JOIN consumer c WHERE i.public_id<>'0000000000000001';
 		{"detail", func() error { _, err := editor.PublishedSite(ctx, id); return err }},
 		{"related", func() error { _, err := svc.Related(ctx, id); return err }},
 		{"tech", func() error {
-			_, err := q.SiteTechnology(ctx, dbgen.SiteTechnologyParams{PublicID: id, FactKeys: []string{"http.response", "tech.detected.astro", "tech.detected.wordpress"}})
+			_, err := q.SiteTechnology(ctx, dbgen.SiteTechnologyParams{SiteID: siteID, FactKeys: []string{"http.response", "tech.detected.astro", "tech.detected.wordpress"}})
 			return err
 		}},
 	}

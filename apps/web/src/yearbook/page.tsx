@@ -86,7 +86,7 @@ export function YearbookView({ data }: { data: Page }) {
   return <article className={styles.sheet}>
     <Breadcrumb label={m.breadcrumb} items={[
       { href: dir, label: m.directory, internal: true },
-      ...(y.site_available ? [{ href: profile, label: current?.name ?? display.name, internal: true }] : []),
+      { href: profile, label: current?.name ?? display.name, internal: true },
     ]} current={m.yearbook(y.year)} />
     <header className={styles.header}>
       <div className={styles.cover} aria-hidden><span>{m.cover}</span><strong>{y.year}</strong></div>
@@ -100,7 +100,7 @@ export function YearbookView({ data }: { data: Page }) {
         {!localized && <Metadata items={[{ text: m.untranslated }]} />}
         {current && current.name !== display.name && <Metadata items={[{ text: `${m.currentName} · ${current.name}` }]} />}
       </div>
-      {y.site_available && <InternalLink className={styles.back} to={profile}><ArrowLeftIcon size={14} aria-hidden />{m.back}</InternalLink>}
+      <InternalLink className={styles.back} to={profile}><ArrowLeftIcon size={14} aria-hidden />{m.back}</InternalLink>
     </header>
 
     <div className={styles.columns}>

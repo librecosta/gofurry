@@ -19,7 +19,7 @@ export type Coverage = {
   sources: { host: string; capability: string; scopes: number; regions?: string[] }[]; sources_omitted: number
 }
 export type Snapshot = {
-  public_id: string; slug: string; year: number; revision: number; published_at: string; site_available: boolean; current_names: Name[];
+  public_id: string; slug: string; year: number; revision: number; published_at: string; current_names: Name[];
   document: { algorithm: number; names: Name[]; coverage: Coverage; timeline: Fact[]; year_end: Fact[]; timeline_omitted: number; year_end_omitted: number }
 }
 type Input = { id: string; year: number; region: Region }
@@ -52,7 +52,7 @@ function decode(value: unknown, input: Input): Snapshot {
   const d = y.document
   const c = d?.coverage
   if (y.public_id !== input.id || y.year !== input.year || !bounded(y.slug, 80) || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(y.slug) ||
-    !count(y.revision, 2147483647) || y.revision === 0 || !instant(y.published_at) || typeof y.site_available !== 'boolean' || !namesOK(y.current_names) ||
+    !count(y.revision, 2147483647) || y.revision === 0 || !instant(y.published_at) || !namesOK(y.current_names) ||
     d?.algorithm !== 1 || !namesOK(d.names) || !d.names.length || !factsOK(d.timeline, 40) || !factsOK(d.year_end, 24) ||
     !count(d.timeline_omitted, 8192) || !count(d.year_end_omitted, 8192) || !c || !date(c.period_start) || !date(c.period_end) ||
     !date(c.recorded_from) || !date(c.recorded_to) || !count(c.days, 366) || ![365, 366].includes(c.period_days) || typeof c.partial_year !== 'boolean' ||

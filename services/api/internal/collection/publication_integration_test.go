@@ -85,24 +85,13 @@ func TestDurableCatalogForward(t *testing.T) {
 	count(t, pool, 1, "SELECT count(*) FROM catalog_publication_decisions WHERE entity_kind='game' AND action='unpublish' AND reason LIKE 'Legacy restricted%'")
 	count(t, pool, 0, "SELECT count(*) FROM information_schema.columns WHERE table_name='game_intake_candidates' AND column_name IN ('review','review_until','review_revoked','automation','published_at','decision_version')")
 
-	out, err := editor.DiagnosePublication(ctx, true)
-	must(t, err)
-	if out.LegacyPromoted != 1 || out.LegacyUnknown != 1 {
-		t.Fatalf("wrong legacy diagnosis: %+v", out)
+	for _, id := range []string{"000000000000000d", "000000000000000e"} {
+		if _, err := editor.PublishedSite(ctx, id); !errors.Is(err, catalog.ErrNotFound) {
+			t.Fatalf("unreviewed historical Site %s is visible: %v", id, err)
+		}
 	}
-	out, err = editor.DiagnosePublication(ctx, true)
-	must(t, err)
-	if out.LegacyPromoted != 0 || out.LegacyUnknown != 1 {
-		t.Fatalf("legacy upgrade was not repeatable: %+v", out)
-	}
-	count(t, pool, 1, "SELECT count(*) FROM site_public_navigation WHERE id=$1 AND primary_category IS NULL", known)
-	count(t, pool, 0, "SELECT count(*) FROM site_public_navigation WHERE id=$1", unknown)
-	legacy, err := editor.PublishedSite(ctx, "000000000000000e")
-	must(t, err)
-	if legacy.Reviewed || legacy.Localizations[0].Name != "Unknown Site" {
-		t.Fatal("unreviewed legacy Site lost compatible detail or acquired a fabricated rating")
-	}
-	count(t, pool, 2, "SELECT count(*) FROM site_navigation_reviews WHERE site_id=$1 AND actor='fixture' AND reason='Prior documented rating'", known)
+	count(t, pool, 2, "SELECT count(*) FROM sites WHERE id IN ($1,$2) AND content_rating='unreviewed'", known, unknown)
+	count(t, pool, 1, "SELECT count(*) FROM site_navigation_reviews WHERE site_id=$1 AND actor='fixture' AND reason='Prior documented rating'", known)
 	t.Run("EditorialDraft", testGameEditorialForward)
 }
 

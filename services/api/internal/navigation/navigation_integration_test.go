@@ -136,15 +136,12 @@ func TestNavigationPostgreSQLRedis(t *testing.T) {
 		value[string](t, pool, "SELECT body FROM site_localizations WHERE site_id=$1", legacy) != "" {
 		t.Fatal("migration lost history or changed the expected foreign-key inventory")
 	}
-	if !value[bool](t, pool, "SELECT legacy_detail AND content_rating='unreviewed' AND first_published_at IS NULL AND primary_category IS NULL AND logo_asset_key=$2 AND featured_cover_asset_key IS NULL FROM sites WHERE id=$1", legacy, logo) {
+	if !value[bool](t, pool, "SELECT content_rating='unreviewed' AND first_published_at IS NULL AND primary_category IS NULL AND logo_asset_key=$2 AND featured_cover_asset_key IS NULL FROM sites WHERE id=$1", legacy, logo) {
 		t.Fatal("migration invented editorial facts for a legacy Site")
 	}
 	editor := catalog.New(pool)
-	oldDetail, err := editor.PublishedSite(ctx, oldID)
-	must(t, err)
-	if oldDetail.Reviewed || oldDetail.FirstPublishedAt != nil || oldDetail.LogoURL != "" || len(oldDetail.Technology) != 0 || len(oldDetail.Addresses) != 0 {
-		t.Fatal("unreviewed legacy detail returned enriched fields")
-	}
+	_, err = editor.PublishedSite(ctx, oldID)
+	mustError(t, err, catalog.ErrNotFound)
 	svc := New(pool)
 	_, err = svc.Related(ctx, oldID)
 	mustError(t, err, catalog.ErrNotFound)

@@ -23,13 +23,13 @@ func SiteDetail(service *catalog.Service, discovery *navigation.Service, yearboo
 		id := c.Params("publicID")
 		if c.Query("profile") == "1" {
 			result, err := discovery.Profile(c.Context(), service, yearbooks, id)
-			if err == nil && interactionsEnabled && result.Reviewed {
+			if err == nil && interactionsEnabled {
 				c.Set("X-GoFurry-Interactions", "enabled")
 			}
 			return navigationResponse(c, result, err)
 		}
 		result, err := service.PublishedSite(c.Context(), id)
-		if err == nil && interactionsEnabled && result.Reviewed {
+		if err == nil && interactionsEnabled {
 			c.Set("X-GoFurry-Interactions", "enabled")
 		}
 		return navigationResponse(c, result, err)

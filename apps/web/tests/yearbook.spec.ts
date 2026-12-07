@@ -76,7 +76,7 @@ test('yearbook routing, revision visibility and public data allowlist', async ({
   const response = await request.get(collection + '/2025')
   expect(response.status()).toBe(200)
   const data = await response.json()
-  expect(Object.keys(data).sort()).toEqual(['current_names', 'document', 'public_id', 'published_at', 'revision', 'site_available', 'slug', 'year'])
+  expect(Object.keys(data).sort()).toEqual(['current_names', 'document', 'public_id', 'published_at', 'revision', 'slug', 'year'])
   expect(data.revision).toBe(1)
   expect(data.document.coverage).toMatchObject({ days: 14, partial_year: true, recorded_from: '2025-11-11' })
   const json = JSON.stringify(data)

@@ -424,6 +424,7 @@ func prepareSiteIntakeSchema(ctx context.Context, conn *pgx.Conn, databaseName, 
 		// Temporary relations shadow the real tables while shared SQL functions remain visible.
 		_, err := tx.Exec(ctx, `SET search_path TO pg_temp, pg_catalog, public;
 ALTER TABLE sites ADD COLUMN IF NOT EXISTS supported_languages text[] NOT NULL DEFAULT '{}';
+ALTER TABLE sites ADD COLUMN legacy_detail boolean NOT NULL DEFAULT false;
 CREATE VIEW site_public_navigation AS SELECT * FROM sites WHERE status='published' AND content_rating='sfw';
 CREATE VIEW site_public_history AS SELECT * FROM sites WHERE status IN ('published','archived');
 CREATE INDEX sites_navigation_languages ON sites USING gin(supported_languages);
@@ -486,9 +487,9 @@ INSERT INTO game_channel_features (slot) VALUES ('primary'),('collection_1');`)
 			return err
 		}
 		_, err = tx.Exec(ctx, `
-CREATE OR REPLACE TEMP VIEW site_public_history AS
- SELECT * FROM pg_temp.sites WHERE status='published' AND (content_rating='sfw' OR (content_rating='unreviewed' AND legacy_detail));
-CREATE OR REPLACE TEMP VIEW site_public_navigation AS
+DROP VIEW pg_temp.site_public_history,pg_temp.site_public_navigation;
+ALTER TABLE pg_temp.sites DROP COLUMN legacy_detail;
+CREATE TEMP VIEW site_public_navigation AS
  SELECT *,operating_status IN ('active','read_only') AS discoverable,
   (operating_status IN ('active','read_only') OR operating_status='suspended' AND suspended_visit_allowed) AS visit_allowed
  FROM pg_temp.sites WHERE status='published' AND content_rating='sfw';

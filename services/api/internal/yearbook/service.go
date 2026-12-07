@@ -73,14 +73,13 @@ type Assessment struct {
 }
 
 type PublicDocument struct {
-	PublicID      string   `json:"public_id"`
-	Slug          string   `json:"slug"`
-	Year          int32    `json:"year"`
-	Revision      int32    `json:"revision"`
-	PublishedAt   string   `json:"published_at"`
-	SiteAvailable bool     `json:"site_available"`
-	CurrentNames  []Name   `json:"current_names"`
-	Document      Document `json:"document"`
+	PublicID     string   `json:"public_id"`
+	Slug         string   `json:"slug"`
+	Year         int32    `json:"year"`
+	Revision     int32    `json:"revision"`
+	PublishedAt  string   `json:"published_at"`
+	CurrentNames []Name   `json:"current_names"`
+	Document     Document `json:"document"`
 }
 
 func documentBytes(doc Document) ([]byte, string, error) {
@@ -125,7 +124,7 @@ func assess(ctx context.Context, q *dbgen.Queries, site dbgen.Site, year int32, 
 	if year > eligibleThrough(now) {
 		result.Reasons = append(result.Reasons, "grace_period_open")
 	}
-	if site.Status != catalog.Published || !catalog.SiteHistoryAllowed(site) || len(result.Document.Names) == 0 {
+	if site.Status != catalog.Published || site.ContentRating != "sfw" || len(result.Document.Names) == 0 {
 		result.Reasons = append(result.Reasons, "site_not_published")
 	}
 	if coverage.Days < minDays {
@@ -197,7 +196,7 @@ func (s *Service) generate(ctx context.Context, id string, year int32, apply, au
 			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 				return err
 			}
-			if automatic && (site.Status != catalog.Published || !catalog.SiteHistoryAllowed(site) || head.PublishedRevision.Valid || head.Status == "hidden") {
+			if automatic && (site.Status != catalog.Published || site.ContentRating != "sfw" || head.PublishedRevision.Valid || head.Status == "hidden") {
 				return nil
 			}
 			var raw []byte
@@ -282,7 +281,7 @@ func (s *Service) Publish(ctx context.Context, id string, year, revision int32, 
 		if err != nil {
 			return err
 		}
-		if site.Status != catalog.Published || !catalog.SiteHistoryAllowed(site) || head.LatestRevision != revision {
+		if site.Status != catalog.Published || site.ContentRating != "sfw" || head.LatestRevision != revision {
 			return ErrConflict
 		}
 		if head.Status == "published" && head.PublishedRevision.Int32 == revision && head.PublishedDigest.String == digest {
@@ -334,7 +333,7 @@ func (s *Service) Public(ctx context.Context, id string, year int32) (PublicDocu
 	if err := json.Unmarshal(row.CurrentNames, &names); err != nil {
 		return PublicDocument{}, ErrUnavailable
 	}
-	return PublicDocument{row.PublicID, row.Slug, row.Year, row.Revision, instant(row.PublishedAt.Time), row.SiteAvailable, editorialNames(names), doc}, nil
+	return PublicDocument{row.PublicID, row.Slug, row.Year, row.Revision, instant(row.PublishedAt.Time), editorialNames(names), doc}, nil
 }
 
 func (s *Service) Years(ctx context.Context, id string) ([]int32, error) {

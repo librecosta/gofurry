@@ -20,7 +20,7 @@ test('public Site API preserves identity and isolates facts, visibility and rank
   expect(response.headers()['x-gofurry-interactions']).toBe('enabled')
   const text = await response.text()
   const profile = JSON.parse(text)
-  expect(profile).toMatchObject({ reviewed: true, primary_category: 'community', secondary_categories: ['knowledge'] })
+  expect(profile).toMatchObject({ primary_category: 'community', secondary_categories: ['knowledge'] })
   expect(profile.first_published_at).toEqual(expect.any(String))
   expect(profile).not.toHaveProperty('supported_languages')
   expect(profile.addresses.map((address: { kind: string }) => address.kind)).toEqual(['primary', 'alternate'])
@@ -56,15 +56,13 @@ test('public Site API preserves identity and isolates facts, visibility and rank
   expect(low.outbound_clicks).toBeUndefined()
   expect(low.heat_score).toBeUndefined()
   const legacyAPI = '/api/v1/sites/0000000000001027'
-  const old = await request.get(api + legacyAPI)
-  expect(old.status()).toBe(200)
-  expect(await old.json()).toMatchObject({ reviewed: false, addresses: [] })
+  expect((await request.get(api + legacyAPI)).status()).toBe(404)
   for (const suffix of ['/related', '/stats']) expect((await request.get(api + legacyAPI + suffix)).status()).toBe(404)
   expect((await request.get(intlAPI + legacyAPI)).status()).toBe(404)
   expect((await request.post(api + key, { data: { body: 'No public editing' } })).status()).toBe(405)
 })
 
-test('SSR uses real translations, canonical status and the legacy noindex gate', async ({ request }) => {
+test('SSR uses real translations, canonical status and the normal publication gate', async ({ request }) => {
   for (const [base, prefix, lang, name, origin] of [
     [cn, '', 'zh', '松林兽圈', 'cn'], [cn, '/en', 'en', 'Pinewood Commons', 'cn'],
     [intl, '', 'en', 'Cedar Commons', 'intl'], [intl, '/zh', 'zh', '松林兽圈', 'intl'],
@@ -84,8 +82,7 @@ test('SSR uses real translations, canonical status and the legacy noindex gate',
   expect(await missing.text()).toMatch(/<h1 lang="en">Lantern Sketchbook<\/h1>/)
   expect(await missing.text()).not.toMatch(/name="description"|hreflang="zh"|<h2[^>]*>站点统计/)
   const old = await request.get(cn + '/en' + legacy)
-  expect(old.status()).toBe(200)
-  expect(old.headers()['x-robots-tag']).toBe('noindex')
+  expect(old.status()).toBe(404)
   expect(await old.text()).not.toMatch(/PRIVATE-LEGACY-BODY|Related sites|Technology overview|Site statistics|Visit website/)
   expect((await request.get(intl + legacy)).status()).toBe(404)
   const alias = await request.get(cn + '/en/sites/' + id + '/wrong-slug?next=ignore', { maxRedirects: 0 })

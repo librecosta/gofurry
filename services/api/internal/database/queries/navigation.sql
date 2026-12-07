@@ -2,7 +2,7 @@
 SELECT * FROM sites WHERE public_id=$1 FOR UPDATE;
 
 -- name: UpdateNavigationSite :one
-UPDATE sites SET content_rating=$2,legacy_detail=false,primary_category=$3,secondary_categories=$4,
+UPDATE sites SET content_rating=$2,primary_category=$3,secondary_categories=$4,
  navigation_tags=$5,revision=revision+1,updated_at=transaction_timestamp()
 WHERE id=$1 RETURNING *;
 

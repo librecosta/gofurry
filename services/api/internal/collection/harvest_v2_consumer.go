@@ -122,9 +122,10 @@ func (s *V2Consumer) get(ctx context.Context, provider, path string, values url.
 	return nil
 }
 
-func (s *V2Consumer) Run(ctx context.Context, report func(string)) {
+func (s *V2Consumer) Run(ctx context.Context, report func(*ResultFailure)) {
 	delay := time.Duration(0)
 	poll := max(time.Second, s.poll)
+	var nextPrune time.Time
 	for {
 		timer := time.NewTimer(delay)
 		select {
@@ -135,6 +136,18 @@ func (s *V2Consumer) Run(ctx context.Context, report func(string)) {
 			timer.Stop()
 		case <-timer.C:
 		}
+		if now := time.Now().UTC(); !now.Before(nextPrune) {
+			maintenance, cancel := context.WithTimeout(ctx, 2*time.Second)
+			count, err := dbgen.New(s.pool).PruneHarvestV2WebHistory(maintenance, timestamp(now.AddDate(0, 0, -30)))
+			cancel()
+			nextPrune = now.Add(time.Hour)
+			if err != nil && ctx.Err() == nil {
+				report(syncFailure(dbgen.HarvestV2ResultSync{Provider: "web"}, "maintenance", "prune_history", err))
+			}
+			if count == 2000 {
+				nextPrune = now.Add(time.Minute)
+			}
+		}
 		err := s.Tick(ctx)
 		if err == nil || errors.Is(err, errBusy) {
 			delay = poll
@@ -143,7 +156,12 @@ func (s *V2Consumer) Run(ctx context.Context, report func(string)) {
 		if ctx.Err() != nil {
 			return
 		}
-		report(Diagnostic(err))
+		for _, cause := range err.(interface{ Unwrap() []error }).Unwrap() {
+			var failure *ResultFailure
+			if errors.As(cause, &failure) {
+				report(failure)
+			}
+		}
 		delay = min(max(poll, 2*delay), max(poll, time.Minute))
 	}
 }
@@ -159,9 +177,10 @@ func (s *V2Consumer) Tick(ctx context.Context) error {
 }
 
 func (s *V2Consumer) withProvider(ctx context.Context, provider string) error {
+	state := dbgen.HarvestV2ResultSync{Provider: provider}
 	lease, err := s.pool.Acquire(ctx)
 	if err != nil {
-		return err
+		return syncFailure(state, "sync", "acquire", err)
 	}
 	defer lease.Release()
 	conn := lease.Conn()
@@ -170,7 +189,7 @@ func (s *V2Consumer) withProvider(ctx context.Context, provider string) error {
 	locked, err := q.TryCollectionLock(ctx, key)
 	if err != nil {
 		closeConn(ctx, lease)
-		return err
+		return syncFailure(state, "sync", "lock", err)
 	}
 	if !locked {
 		return errBusy
@@ -184,17 +203,20 @@ func (s *V2Consumer) withProvider(ctx context.Context, provider string) error {
 		}
 	}()
 	if err := q.InitHarvestV2ResultSync(ctx, provider); err != nil {
-		return err
+		return syncFailure(state, "sync", "initialize", err)
 	}
 	for range 4 {
-		state, err := q.GetHarvestV2ResultSync(ctx, provider)
+		next, err := q.GetHarvestV2ResultSync(ctx, provider)
 		if err != nil {
-			return err
+			return syncFailure(state, "sync", "read_checkpoint", err)
 		}
+		state = next
 		path := ""
+		phase := "incremental"
 		args := url.Values{"limit": {strconv.Itoa(s.limit)}}
 		snapshot := state.Cursor == ""
 		if snapshot {
+			phase = "snapshot"
 			path = "/snapshot"
 			if state.SnapshotPage != "" {
 				args.Set("page", state.SnapshotPage)
@@ -207,19 +229,19 @@ func (s *V2Consumer) withProvider(ctx context.Context, provider string) error {
 		var reset *v2SnapshotRequired
 		if errors.As(err, &reset) {
 			if err = restartV2Snapshot(ctx, conn, state, reset); err != nil {
-				return err
+				return syncFailure(state, phase, "restart_snapshot", err)
 			}
 			continue
 		}
 		if err != nil {
-			return err
+			return syncFailure(state, phase, "fetch_page", err)
 		}
-		if !validV2Page(state, page, s.limit, snapshot) {
-			return errProtocol
+		if err := validateV2Page(state, page, s.limit, snapshot); err != nil {
+			return syncFailure(state, phase, "validate_page", err)
 		}
 		if snapshot {
 			if err := saveV2Snapshot(ctx, conn, state, page); err != nil {
-				return err
+				return syncFailure(state, phase, "commit_snapshot", err)
 			}
 			if page.NextPage != "" {
 				continue
@@ -227,10 +249,16 @@ func (s *V2Consumer) withProvider(ctx context.Context, provider string) error {
 			return nil
 		}
 		if err := s.loadV2ConfirmedBodies(ctx, q, provider, page.Entries); err != nil {
-			return err
+			if errors.Is(err, errV2ContentMissing) {
+				reset := &v2SnapshotRequired{Reason: "confirmed_content_missing"}
+				if restartErr := restartV2Snapshot(ctx, conn, state, reset); restartErr != nil {
+					return syncFailure(state, phase, "restart_snapshot", restartErr)
+				}
+			}
+			return syncFailure(state, phase, "recover_content", err)
 		}
 		if err := saveV2Delta(ctx, conn, state, page); err != nil {
-			return err
+			return syncFailure(state, phase, "commit_page", err)
 		}
 		if len(page.Entries) < s.limit {
 			return nil
@@ -245,28 +273,28 @@ func closeConn(ctx context.Context, lease *pgxpool.Conn) {
 	_ = lease.Hijack().Close(closeCtx)
 }
 
-func validV2Page(state dbgen.HarvestV2ResultSync, page v2ResultPage, limit int, snapshot bool) bool {
+func validateV2Page(state dbgen.HarvestV2ResultSync, page v2ResultPage, limit int, snapshot bool) error {
 	if page.Cursor == "" || len(page.Cursor) > 500 || page.Entries == nil || len(page.Entries) > limit ||
 		page.Position < 0 || page.MemberVersion < 0 || len(page.NextPage) > 5000 ||
 		page.NextPage != "" && (len(page.Entries) == 0 || page.NextPage == state.SnapshotPage) {
-		return false
+		return errProtocol
 	}
 	if snapshot {
 		if state.SnapshotPage != "" && (page.Cursor != state.SnapshotCursor || page.Position != state.SnapshotPosition || page.MemberVersion != state.SnapshotMembers) {
-			return false
+			return errProtocol
 		}
 	} else if page.NextPage != "" || page.Position < state.Position || page.MemberVersion != state.MemberVersion ||
 		page.Cursor == state.Cursor && (page.Position != state.Position || len(page.Entries) != 0) {
-		return false
+		return errProtocol
 	}
 	last := state.Position
 	for _, entry := range page.Entries {
 		if !validV2Result(entry, snapshot) || !snapshot && (entry.Position <= last || entry.Position > page.Position) {
-			return false
+			return entryFailure("validate_result", entry, errProtocol)
 		}
 		last = entry.Position
 	}
-	return true
+	return nil
 }
 
 func validV2Result(r v2Result, snapshot bool) bool {
@@ -283,10 +311,15 @@ func validV2Result(r v2Result, snapshot bool) bool {
 }
 
 func restartV2Snapshot(ctx context.Context, conn *pgx.Conn, state dbgen.HarvestV2ResultSync, reset *v2SnapshotRequired) error {
+	switch reset.Reason {
+	case "history_expired", "registration_changed", "position_invalid", "confirmed_content_missing", "membership_changed":
+	default:
+		return errProtocol
+	}
 	return write(ctx, conn, func(q *dbgen.Queries) error {
 		if state.Cursor != "" {
 			switch reset.Reason {
-			case "history_expired", "registration_changed", "position_invalid":
+			case "history_expired", "registration_changed", "position_invalid", "confirmed_content_missing":
 				if err := q.AddHarvestV2ResultGap(ctx, dbgen.AddHarvestV2ResultGapParams{Provider: state.Provider, Cursor: state.Cursor,
 					PreviousPosition: state.Position, RetainedThrough: reset.RetainedThrough, Reason: reset.Reason}); err != nil {
 					return err
@@ -307,7 +340,9 @@ func (s *V2Consumer) loadV2ConfirmedBodies(ctx context.Context, q *dbgen.Queries
 		e := &entries[i]
 		key := contentKey{e.SourceKey, e.Section, e.ConditionKey, e.ContentHash}
 		if e.Operation != "confirmed" || len(e.Data) != 0 {
-			seen[key] = e.Data
+			if !e.incomplete() {
+				seen[key] = e.Data
+			}
 			continue
 		}
 		if body, ok := seen[key]; ok {
@@ -323,17 +358,21 @@ func (s *V2Consumer) loadV2ConfirmedBodies(ctx context.Context, q *dbgen.Queries
 			}
 			err = s.get(ctx, provider, "/content", url.Values{"source_key": {e.SourceKey}, "section": {e.Section},
 				"condition_key": {e.ConditionKey}, "content_hash": {e.ContentHash}}, &response)
+			var status remoteStatus
+			if provider == "web" && errors.As(err, &status) && status == http.StatusNotFound {
+				err = errV2ContentMissing
+			}
 			if err == nil && response.ContentHash != e.ContentHash {
-				return errProtocol
+				return entryFailure("recover_content", *e, errProtocol)
 			}
 			body = response.Data
 		}
 		if err != nil {
-			return err
+			return entryFailure("recover_content", *e, err)
 		}
 		e.Data = body
 		if e.Data.Kind() != '{' && e.Data.Kind() != '[' {
-			return errProtocol
+			return entryFailure("recover_content", *e, errProtocol)
 		}
 		seen[key] = e.Data
 	}
@@ -346,7 +385,7 @@ func saveV2Snapshot(ctx context.Context, conn *pgx.Conn, state dbgen.HarvestV2Re
 			if err := q.StageHarvestV2Result(ctx, dbgen.StageHarvestV2ResultParams{ID: uuid.NewV7(), Provider: state.Provider,
 				SourceKey: e.SourceKey, Section: e.Section, ConditionKey: e.ConditionKey, ContentHash: e.ContentHash, Position: e.Position,
 				ObservedAt: timestamp(e.ObservedAt), ReceivedAt: timestamp(e.ReceivedAt), EgressRegion: e.EgressRegion, Data: e.Data, Partial: e.incomplete()}); err != nil {
-				return err
+				return entryFailure("stage_result", e, err)
 			}
 		}
 		if page.NextPage != "" {
@@ -371,6 +410,9 @@ func saveV2Snapshot(ctx context.Context, conn *pgx.Conn, state dbgen.HarvestV2Re
 
 func saveV2Delta(ctx context.Context, conn *pgx.Conn, state dbgen.HarvestV2ResultSync, page v2ResultPage) error {
 	if page.Cursor == state.Cursor {
+		if time.Since(state.LastSuccessAt.Time) >= time.Minute {
+			return dbgen.New(conn).ConfirmHarvestV2Sync(ctx, state.Provider)
+		}
 		return nil
 	}
 	return write(ctx, conn, func(q *dbgen.Queries) error {
@@ -380,17 +422,17 @@ func saveV2Delta(ctx context.Context, conn *pgx.Conn, state dbgen.HarvestV2Resul
 				Section: e.Section, ConditionKey: e.ConditionKey, ContentHash: e.ContentHash, Position: e.Position, ObservedAt: timestamp(e.ObservedAt),
 				ReceivedAt: timestamp(e.ReceivedAt), EgressRegion: e.EgressRegion, Data: e.Data, Partial: e.incomplete()})
 			if err != nil {
-				return err
+				return entryFailure("save_current", e, err)
 			}
 			if data := v2HistoryData(state.Provider, e); data != nil {
 				if _, err := q.AddHarvestV2ResultHistory(ctx, dbgen.AddHarvestV2ResultHistoryParams{ID: id, Provider: state.Provider,
 					SourceKey: e.SourceKey, Section: e.Section, ConditionKey: e.ConditionKey, ContentHash: e.ContentHash, Operation: e.Operation,
 					Position: e.Position, ObservedAt: timestamp(e.ObservedAt), ReceivedAt: timestamp(e.ReceivedAt), EgressRegion: e.EgressRegion, Data: data}); err != nil {
-					return err
+					return entryFailure("save_history", e, err)
 				}
 			}
 			if err := projectV2Result(ctx, q, state.Provider, id, e, current > 0); err != nil {
-				return err
+				return entryFailure("project_result", e, err)
 			}
 		}
 		return saveV2Cursor(ctx, q, state.Provider, page)
@@ -421,7 +463,8 @@ func v2HistoryData(provider string, result v2Result) []byte {
 			body, _ := json.Marshal(daily)
 			return body
 		}
-	} else if provider == "web" && (result.Section == "http" || result.Section == "dns" || result.Section == "tls") {
+	} else if provider == "web" && result.Operation != "confirmed" &&
+		(result.Section == "http" || result.Section == "dns" || result.Section == "tls") {
 		return result.Data
 	}
 	return nil

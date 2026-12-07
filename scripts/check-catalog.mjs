@@ -455,13 +455,11 @@ navigation:
   await assertGamePage(editedSlug, 'Editorial Starlight')
   await assertGameRedirect(original.slug, editedSlug)
   console.log('R1-B1: saved draft preserves the public title, canonical and 301 target until Management publishes changes.')
-  fixtureSQL('CN', "UPDATE sites SET content_rating='unreviewed',legacy_detail=true WHERE public_id='000000000000000a'")
-  const legacy = await fetch(webDetail)
-  if (legacy.status !== 200 || legacy.headers.get('x-robots-tag') !== 'noindex' ||
-      !(await legacy.text()).includes('/example-community/yearbook/2025') || !await status(apiYearbook, 200)) {
-    throw new Error('Legacy compatibility lost its published yearbook or noindex status')
+  fixtureSQL('CN', "UPDATE sites SET content_rating='unreviewed' WHERE public_id='000000000000000a'")
+  if (!await status(webDetail, 404) || !await status(apiYearbook, 404)) {
+    throw new Error('Unreviewed Site or its yearbook is public')
   }
-  fixtureSQL('CN', "UPDATE sites SET content_rating='sfw',legacy_detail=false WHERE public_id='000000000000000a'")
+  fixtureSQL('CN', "UPDATE sites SET content_rating='sfw' WHERE public_id='000000000000000a'")
   for (const [region, fixture] of Object.entries(fixtures)) {
     const nav = ['--config', fixture.config, 'navigation']
     const id = '000000000000000a'
@@ -545,32 +543,27 @@ navigation:
     CATALOG_CN_API: fixtures.CN.api, CATALOG_INTL_API: fixtures.INTL.api, CATALOG_CN_EDGE: fixtures.CN.edge,
   })
   cn.ssrClient = '192.0.2.44'
-  const evidence = " FROM collection_sources s WHERE c.source_id=s.id AND s.namespace='profile-fixture'"
-  fixtureSQL('CN', "UPDATE collection_current c SET ruleset='web-passive-2'" + evidence + " AND c.facts ? 'tech.detected.astro'")
+  const profileOwner = " FROM sites s WHERE s.id=c.site_id AND s.public_id='" + profileID + "'"
+  fixtureSQL('CN', "UPDATE site_web_v2_current c SET ruleset='web-passive-2'" + profileOwner + " AND c.section='html'")
   const revised = (await readProfile()).technology
-  if (!revised || revised.length !== 2 || revised.some(fact => fact.technology)) throw new Error('Unknown detector ruleset reached the public profile')
-  fixtureSQL('CN', "UPDATE collection_bindings SET effective_from=now()-interval '400 days' WHERE source_id IN " +
-    "(SELECT id FROM collection_sources WHERE namespace='profile-fixture'); UPDATE collection_plan_bindings SET attached_at=now()-interval '400 days'" +
-    " WHERE source_id IN (SELECT id FROM collection_sources WHERE namespace='profile-fixture')")
-  fixtureSQL('CN', "UPDATE collection_current c SET state='withdrawn',observation_id=NULL" + evidence + " AND c.facts ? 'tls.certificate'")
+  if (!revised?.some(fact => fact.technology === 'astro' && fact.ruleset === 'web-passive-2')) {
+    throw new Error('A detector version change hid an understood technology fact')
+  }
+  fixtureSQL('CN', "UPDATE site_address_periods p SET effective_from=now()-interval '400 days' FROM site_addresses a, sites s" +
+    " WHERE p.address_id=a.id AND a.site_id=s.id AND s.public_id='" + profileID + "' AND p.effective_until IS NULL")
+  fixtureSQL('CN', "UPDATE site_web_v2_current c SET facts='{}'" + profileOwner + " AND c.section IN ('html','tls')")
   for (const days of [31, 181, 365]) {
-    fixtureSQL('CN', "UPDATE collection_current c SET observed_at=current_date-interval '" + days + " days',confirmed_at=current_date-interval '" + days +
-      " days'" + evidence + " AND c.facts ? 'http.response'")
+    fixtureSQL('CN', "UPDATE site_web_v2_current c SET observed_at=current_date-interval '" + days + " days'" +
+      profileOwner + " AND c.section='http'")
     const historical = (await readProfile()).technology
     const fact = historical?.[0]
     if (historical?.length !== 1 || fact?.kind !== 'http' || fact.observation_state !== 'last_observed' ||
         Math.abs((Date.now() - Date.parse(fact.last_observed_at)) / 86400000 - days) >= 2 ||
         fact.source !== 'field-guide.example' || fact.http_status !== 200) throw new Error('Historical evidence lost attribution or claimed freshness')
   }
-  fixtureSQL('CN', "SELECT save_site_technology(generation,NULL,NULL) FROM collection_consumer WHERE namespace='profile-fixture'; " +
-    "DELETE FROM collection_current c USING collection_sources s WHERE c.source_id=s.id AND s.namespace='profile-fixture'")
-  const retained = (await readProfile()).technology
-  if (retained?.length !== 1 || retained[0].observation_state !== 'last_observed' || retained[0].kind !== 'http') {
-    throw new Error('Pruning the live projection erased historical evidence or resurrected withdrawn evidence')
-  }
   const historicalHTML = await (await fetch(cn.web + '/en/sites/' + profileID + '/field-guide-1')).text()
   if (!historicalHTML.includes('Historical observation')) throw new Error('Site SSR failed to label old evidence')
-  console.log('Site profile: attributed 31/181/365-day HTTP history; unknown detector rules and withdrawn TLS omitted.')
+  console.log('Site profile: attributed 31/181/365-day HTTP history; detector upgrade and fact withdrawals verified.')
 } finally {
   if (container && paused) run('docker', ['unpause', container])
   if (redisContainer && redisPaused) run('docker', ['unpause', redisContainer])

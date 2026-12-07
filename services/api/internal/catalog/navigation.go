@@ -141,7 +141,3 @@ func (s *Service) ReviewSiteNavigation(ctx context.Context, region, id string, r
 		return profile(after), err
 	})
 }
-
-func SiteHistoryAllowed(site dbgen.Site) bool {
-	return site.ContentRating == "sfw" || site.ContentRating == "unreviewed" && site.LegacyDetail
-}

@@ -11,8 +11,12 @@ WHERE provider=sqlc.arg(provider);
 
 -- name: SaveHarvestV2ResultCursor :exec
 UPDATE harvest_v2_result_sync SET cursor=$2, position=$3, member_version=$4, updated_at=transaction_timestamp(),
+ last_success_at=transaction_timestamp(),
  snapshot_page='', snapshot_cursor='', snapshot_position=0, snapshot_members=0
 WHERE provider=$1;
+
+-- name: ConfirmHarvestV2Sync :exec
+UPDATE harvest_v2_result_sync SET last_success_at=statement_timestamp() WHERE provider=$1;
 
 -- name: RestartHarvestV2Snapshot :exec
 UPDATE harvest_v2_result_sync SET cursor='', snapshot_page='', snapshot_cursor='', snapshot_position=0, snapshot_members=0,
@@ -42,8 +46,9 @@ ON CONFLICT (provider,source_key,section,condition_key) DO UPDATE SET
  id=excluded.id,content_hash=excluded.content_hash,position=excluded.position,observed_at=excluded.observed_at,
  received_at=excluded.received_at,egress_region=excluded.egress_region,data=excluded.data,partial=excluded.partial
 WHERE (NOT excluded.partial OR harvest_v2_result_current.partial) AND
- (excluded.observed_at,excluded.received_at,excluded.position)>
- (harvest_v2_result_current.observed_at,harvest_v2_result_current.received_at,harvest_v2_result_current.position);
+ (excluded.provider='web' AND NOT excluded.partial AND harvest_v2_result_current.partial OR
+  (excluded.observed_at,excluded.received_at,excluded.position)>
+  (harvest_v2_result_current.observed_at,harvest_v2_result_current.received_at,harvest_v2_result_current.position));
 
 -- name: RemoveHarvestV2UnlistedResults :exec
 DELETE FROM harvest_v2_result_current c WHERE c.provider=$1 AND NOT EXISTS (
@@ -64,12 +69,20 @@ ON CONFLICT (provider,source_key,section,condition_key) DO UPDATE SET
  id=excluded.id,content_hash=excluded.content_hash,position=excluded.position,observed_at=excluded.observed_at,
  received_at=excluded.received_at,egress_region=excluded.egress_region,data=excluded.data,partial=excluded.partial
 WHERE (NOT excluded.partial OR harvest_v2_result_current.partial) AND
- (excluded.observed_at,excluded.received_at,excluded.position)>
- (harvest_v2_result_current.observed_at,harvest_v2_result_current.received_at,harvest_v2_result_current.position);
+ (excluded.provider='web' AND NOT excluded.partial AND harvest_v2_result_current.partial OR
+  (excluded.observed_at,excluded.received_at,excluded.position)>
+  (harvest_v2_result_current.observed_at,harvest_v2_result_current.received_at,harvest_v2_result_current.position));
 
 -- name: GetHarvestV2ResultBody :one
-SELECT data FROM harvest_v2_result_current WHERE provider=$1 AND source_key=$2 AND section=$3 AND condition_key=$4 AND content_hash=$5;
+SELECT data FROM harvest_v2_result_current
+WHERE provider=$1 AND source_key=$2 AND section=$3 AND condition_key=$4 AND content_hash=$5 AND NOT partial;
 
 -- name: AddHarvestV2ResultHistory :execrows
 INSERT INTO harvest_v2_result_history(id,provider,position,source_key,section,condition_key,content_hash,operation,observed_at,received_at,egress_region,data)
 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT DO NOTHING;
+
+-- name: PruneHarvestV2WebHistory :execrows
+DELETE FROM harvest_v2_result_history WHERE id IN (
+ SELECT id FROM harvest_v2_result_history WHERE provider='web' AND received_at<sqlc.arg(cutoff)::timestamptz
+ ORDER BY received_at,id LIMIT 2000 FOR UPDATE SKIP LOCKED
+);

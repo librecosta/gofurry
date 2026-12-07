@@ -39,7 +39,7 @@ export async function loadDetail(kind: Kind, params: CatalogParams, pathname: st
 }
 
 export function detailHeaders(data: DetailPageData | undefined): Record<string, string> {
-  return data?.state === 'published' && data.canonical && (data.detail.kind !== 'sites' || data.detail.reviewed)
+  return data?.state === 'published' && data.canonical
     ? { 'Cache-Control': 'public, max-age=0, must-revalidate' }
     : { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' }
 }
@@ -48,16 +48,15 @@ export function detailHead(data: DetailPageData | undefined) {
   if (data?.state !== 'published') return { meta: [{ name: 'robots', content: 'noindex' }] }
   const translation = data.detail.localizations.find(entry => entry.locale === data.locale)
   const name = (translation ?? data.detail.localizations[0])?.name ?? data.detail.public_id
-  const reviewed = data.detail.kind !== 'sites' || data.detail.reviewed
   return {
     meta: [
       { title: name },
-      ...(reviewed && translation?.summary ? [{ name: 'description', content: translation.summary }] : []),
-      ...(!reviewed || !translation ? [{ name: 'robots', content: 'noindex' }] : []),
+      ...(translation?.summary ? [{ name: 'description', content: translation.summary }] : []),
+      ...(!translation ? [{ name: 'robots', content: 'noindex' }] : []),
     ],
     links: [
       ...(data.canonical ? [{ rel: 'canonical', href: data.canonical }] : []),
-      ...(reviewed ? data.alternatives.map(item => ({ rel: 'alternate', hrefLang: item.locale, href: item.url })) : []),
+      ...data.alternatives.map(item => ({ rel: 'alternate', hrefLang: item.locale, href: item.url })),
     ],
   }
 }

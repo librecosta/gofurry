@@ -541,4 +541,8 @@ func TestNativeV2Results(t *testing.T) {
 	if !(one == nil && errors.As(two, &ownership) || two == nil && errors.As(one, &ownership)) {
 		t.Fatalf("parallel writers must establish exactly one claim: %v / %v", one, two)
 	}
+
+	t.Run("Web snapshot, partial, recovery and retention", func(t *testing.T) {
+		testNativeV2Web(t, pool)
+	})
 }

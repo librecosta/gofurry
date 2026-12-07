@@ -37,13 +37,12 @@ function decode(input: unknown, kind: Kind, id: string): Detail {
       (value.summary !== undefined && typeof value.summary !== 'string')) throw new Error('Invalid API localization')
     return { locale: value.locale, name: value.name, summary: value.summary,
       ...(kind === 'sites' && typeof value.operating_note === 'string' ? { operating_note: value.operating_note } : {}),
-      ...(kind === 'sites' && item.reviewed === true && typeof value.body === 'string' && value.body.length <= 10240 ? { body: value.body } : {}) }
+      ...(kind === 'sites' && typeof value.body === 'string' && value.body.length <= 10240 ? { body: value.body } : {}) }
   })
   if (new Set(localizations.map(value => value.locale)).size !== localizations.length) throw new Error('Duplicate API localization')
   const identity = { public_id: id, slug: item.slug, localizations }
   if (kind === 'sites') {
     const profile = decodeSiteProfile(item)
-    if (!profile.reviewed) for (const entry of localizations) delete entry.body
     return { ...identity, kind, ...profile }
   }
   if (!Array.isArray(item.sources) || item.sources.length > 16) throw new Error('Invalid API sources')
@@ -83,12 +82,10 @@ export const lookupCatalogDetail = createServerOnlyFn(async ({ kind, publicId, r
     const payload = await response.json()
     const detail = decode(payload, kind, publicId)
     if (detail.kind === 'sites') {
-      detail.interactions = detail.reviewed && response.headers.get('x-gofurry-interactions') === 'enabled'
+      detail.interactions = response.headers.get('x-gofurry-interactions') === 'enabled'
       detail.yearbooks = publishedYears(payload.yearbooks)
-      if (detail.reviewed) {
-        detail.related = decodeRelated({ items: payload.related ?? [] })
-        detail.stats = decodeSiteStats(payload.stats)
-      }
+      detail.related = decodeRelated({ items: payload.related ?? [] })
+      detail.stats = decodeSiteStats(payload.stats)
     }
     return { state: 'published', detail, origin: publicOrigin() }
   } catch {

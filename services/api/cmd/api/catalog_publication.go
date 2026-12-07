@@ -55,11 +55,5 @@ func catalogPublicationCommand(cfg *platform.Config) *cobra.Command {
 	change.Flags().StringVar(&decision.Actor, "actor", "", "Operator assertion")
 	change.Flags().StringVar(&decision.Reason, "reason", "", "Decision reason and evidence reference")
 	change.Flags().BoolVar(&sfw, "confirm-sfw", false, "Record known SFW evidence as part of the initial Site publication")
-	var inherit bool
-	diagnose := add("diagnose", "Report legacy Site policy", 0,
-		func(cmd *cobra.Command, _ []string, s *catalog.Service) (any, error) {
-			return s.DiagnosePublication(cmd.Context(), inherit)
-		})
-	diagnose.Flags().BoolVar(&inherit, "inherit-legacy-sfw", false, "Inherit up to 128 Sites' latest recorded SFW decisions")
 	return root
 }
