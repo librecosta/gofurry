@@ -232,6 +232,7 @@ SELECT (SELECT count(*) FROM scored)::bigint AS total, ($1::text='' OR EXISTS(SE
  coalesce(jsonb_agg(jsonb_build_object(
   'public_id',s.public_id,'slug',s.slug,'primary_category',s.primary_category,'secondary_categories',s.secondary_categories,
    'heat_qualified',$2::boolean AND p.metric>0,
+   'heat_score',CASE WHEN $2::boolean AND p.metric>0 THEN round(p.metric::numeric / 64000000)::bigint END,
    'tags',s.navigation_tags,'first_published_at',s.first_published_at,
    'logo_asset_key',s.logo_asset_key,'visit_url',a.url,
    'localizations',coalesce((SELECT jsonb_agg(jsonb_build_object('locale',l.locale,'name',l.name,'summary',l.summary) ORDER BY l.locale)

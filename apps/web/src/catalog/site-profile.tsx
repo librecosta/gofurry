@@ -3,7 +3,7 @@ import { ArrowDownIcon } from '@phosphor-icons/react/dist/ssr/ArrowDown'
 import { ArrowUpRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowUpRight'
 import { BookOpenIcon } from '@phosphor-icons/react/dist/ssr/BookOpen'
 import { CaretRightIcon } from '@phosphor-icons/react/dist/ssr/CaretRight'
-import { SiteCard, SiteLogo } from '../navigation/cards'
+import { RelatedSiteCard, SiteLogo } from '../navigation/cards'
 import { criteriaParams, directoryPath, emptyCriteria, type Criteria } from '../navigation/data'
 import { categories, copy as navigationCopy } from '../navigation/messages'
 import { SiteDwell, siteOutbound } from '../navigation/site-interactions'
@@ -144,7 +144,7 @@ export function SiteProfile({ data }: { data: DetailPageData }) {
         {hasAside && <aside className={styles.sections}>
           {detail.related.length > 0 && <section aria-labelledby="site-related">
             <h2 id="site-related">{m.related}</h2>
-            <div>{detail.related.map(site => <SiteCard key={site.public_id} site={site} ctx={{ locale, region, interactions: false }} compact />)}</div>
+            <div>{detail.related.map(site => <RelatedSiteCard key={site.public_id} site={site} ctx={{ locale, region, interactions: false }} />)}</div>
           </section>}
           {detail.technology.length > 0 && <section aria-labelledby="site-technology">
             <h2 id="site-technology">{m.technology}</h2>

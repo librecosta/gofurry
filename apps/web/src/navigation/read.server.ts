@@ -1,9 +1,9 @@
 import { webConfig } from '../web-config.server'
 import type { Locale, Region } from '../locale-path'
-import { apiQuery, decodeDirectory, decodeHome, decodeRandomSites, normalizeCriteria, type Criteria } from './data'
+import { apiQuery, decodeDirectory, decodeHome, decodeRandomSites, directoryPageSize, normalizeCriteria, type Criteria } from './data'
 
 const unavailable = () => new Response(null, { status: 503, headers: { 'Cache-Control': 'no-store' } })
-const queryKeys = ['q', 'category', 'tags', 'sort', 'locale', 'cursor']
+const queryKeys = ['q', 'category', 'tags', 'sort', 'locale', 'cursor', 'page_size']
 
 export function navigationRegion(): Region {
   const region = webConfig().region
@@ -31,30 +31,31 @@ export async function readHome(signal?: AbortSignal) {
 }
 
 export async function readDirectory(criteria: Criteria, locale: Locale, { pageSize, signal }: { pageSize?: number; signal?: AbortSignal } = {}) {
-  const query = new URLSearchParams(apiQuery(criteria, locale))
-  if (pageSize !== undefined) query.set('page_size', String(pageSize))
-  const response = await navigationAPI('directory', query.toString(), signal)
+  const response = await navigationAPI('directory', apiQuery(criteria, locale, undefined, pageSize), signal)
   if (response.status === 400) { await response.body?.cancel(); return null }
   if (!response.ok) { await response.body?.cancel(); throw new Error('Directory unavailable') }
-  return decodeDirectory(await response.json())
+  return decodeDirectory(await response.json(), pageSize)
 }
 
 export async function relayDirectory(request: Request) {
   try {
     const url = new URL(request.url)
     const params = url.searchParams
+    const size = params.get('page_size')
     if (url.search.length > 2048 || [...params.keys()].some(key => !queryKeys.includes(key) || params.getAll(key).length !== 1) ||
-      !/^[A-Za-z0-9_-]{1,200}$/.test(params.get('cursor') ?? '') || !['en', 'zh'].includes(params.get('locale') ?? '')) {
+      !/^[A-Za-z0-9_-]{1,200}$/.test(params.get('cursor') ?? '') || !['en', 'zh'].includes(params.get('locale') ?? '') ||
+      size !== null && size !== String(directoryPageSize)) {
       return new Response(null, { status: 400, headers: { 'Cache-Control': 'no-store' } })
     }
     const criteria = normalizeCriteria(Object.fromEntries(params))
-    const response = await navigationAPI('directory', apiQuery(criteria, params.get('locale') as Locale, params.get('cursor')!), request.signal)
+    const pageSize = size === null ? undefined : directoryPageSize
+    const response = await navigationAPI('directory', apiQuery(criteria, params.get('locale') as Locale, params.get('cursor')!, pageSize), request.signal)
     if (response.status === 400) {
       await response.body?.cancel()
       return new Response(null, { status: 400, headers: { 'Cache-Control': 'no-store' } })
     }
     if (!response.ok) { await response.body?.cancel(); return unavailable() }
-    return Response.json(decodeDirectory(await response.json()), {
+    return Response.json(decodeDirectory(await response.json(), pageSize), {
       headers: { 'Cache-Control': 'no-store', 'X-GoFurry-Region': navigationRegion(), 'X-GoFurry-Content-Mode': 'SFW' },
     })
   } catch {

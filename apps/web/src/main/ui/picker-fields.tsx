@@ -15,15 +15,15 @@ import overlay from './overlays.module.scss'
 export type FieldOption = { value: string; label: string; disabled?: boolean }
 type PickerFieldProps = FieldProps & { options: readonly FieldOption[]; placeholder?: string }
 
-type SelectFieldProps = PickerFieldProps & Pick<Select.Root.Props<string>,
+type SelectFieldProps = PickerFieldProps & { hideLabel?: boolean } & Pick<Select.Root.Props<string>,
   'name' | 'form' | 'autoComplete' | 'value' | 'defaultValue' | 'onValueChange' | 'disabled' | 'readOnly' | 'required'>
 
-export function SelectField({ id, label, description, error, options, size, placeholder, ...props }: SelectFieldProps) {
+export function SelectField({ id, label, description, error, options, size, placeholder, hideLabel, ...props }: SelectFieldProps) {
   const { open, actionsRef, onOpenChange, finishExit } = useOverlayState<Select.Root.Actions>()
   const control = useFieldControl({ id, description, error })
 
   return <Select.Root<string> {...props} items={options} modal={false} open={open} actionsRef={actionsRef} onOpenChange={onOpenChange}>
-    <FieldFrame id={control.id} label={label} description={description} error={error}>
+    <FieldFrame id={control.id} label={label} description={description} error={error} hideLabel={hideLabel}>
       <Select.Trigger {...control} aria-labelledby={control.id + '-label'} data-size={size} className={cx(styles.control, styles.selectTrigger)}>
         <Select.Value placeholder={placeholder} className={styles.selectValue} />
         <Select.Icon className={styles.triggerIcon}><CaretDownIcon size={15} aria-hidden="true" /></Select.Icon>

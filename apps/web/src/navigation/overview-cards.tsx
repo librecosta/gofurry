@@ -11,31 +11,21 @@ import { CalendarDotsIcon } from '@phosphor-icons/react/dist/ssr/CalendarDots'
 import { entityPath } from '../catalog/public-path'
 import type { Locale, Region } from '../locale-path'
 import { Metadata } from '../main/ui/editorial'
-import type { CategoricalPalette } from '../main/ui/categorical-colors'
-import { HeatScore, Tag } from '../main/ui/data-display'
-import { addedDate, categoryLabel, localization, SiteLogo, SiteVisit, type CardContext } from './cards'
+import { HeatScore } from '../main/ui/data-display'
+import { addedDate, categoryLabel, localization, SiteLogo, SiteTags, SiteVisit, type CardContext } from './cards'
 import { directoryHref, emptyCriteria, type Card, type CategoryCode } from './data'
 import { categories, copy } from './messages'
+import { categoryPalettes } from './palettes'
 import styles from './overview.module.scss'
 
 const categoryAppearance = {
-  community: { icon: ChatsCircleIcon, palette: 'blue' },
-  gallery: { icon: ImageIcon, palette: 'rose' },
-  literature: { icon: BookOpenIcon, palette: 'olive' },
-  resources: { icon: ToolboxIcon, palette: 'teal' },
-  marketplace: { icon: StorefrontIcon, palette: 'terracotta' },
-  knowledge: { icon: NewspaperIcon, palette: 'indigo' },
-  gaming: { icon: GameControllerIcon, palette: 'violet' },
-  events: { icon: CalendarDotsIcon, palette: 'amber' },
-} satisfies Record<CategoryCode, { icon: typeof ChatsCircleIcon; palette: CategoricalPalette }>
-
-const tagPalettes: Partial<Record<string, CategoricalPalette>> = {
-  forum: 'blue', portfolio: 'rose', fursuit: 'terracotta', tutorial: 'teal', wiki: 'indigo', directory: 'indigo',
-  podcast: 'blue', webcomic: 'rose', roleplay: 'violet', modding: 'violet', convention: 'amber',
-}
+  community: ChatsCircleIcon, gallery: ImageIcon, literature: BookOpenIcon, resources: ToolboxIcon,
+  marketplace: StorefrontIcon, knowledge: NewspaperIcon, gaming: GameControllerIcon, events: CalendarDotsIcon,
+} satisfies Record<CategoryCode, typeof ChatsCircleIcon>
 
 export function CategoryTile({ code, count, locale, region }: { code: CategoryCode; count: number; locale: Locale; region: Region }) {
-  const { icon: Icon, palette } = categoryAppearance[code]
+  const Icon = categoryAppearance[code]
+  const palette = categoryPalettes[code]
   return <Link className={styles.category} to={directoryHref(locale, region, { ...emptyCriteria, category: [code] })}>
     <span className={styles.categoryTop}>
       <Icon size={20} style={{ color: `var(--category-${palette}-text)` }} aria-hidden />
@@ -61,12 +51,11 @@ export function OverviewSiteCard({ site, ctx, variant }: { site: Card; ctx: Card
   const label = localization(site, ctx.locale)
   const featured = variant === 'featured'
   const date = featured ? null : addedDate(site.first_published_at, ctx.locale)
-  const tags = site.tags.slice(0, 2).map(code => ({ code, label: ctx.tags?.find(term => term.code === code)?.[ctx.locale] ?? code }))
   return <article className={styles.siteCard} data-variant={variant} data-site-id={site.public_id}>
     <SiteIdentity site={site} ctx={ctx} title="h3" />
     {label.summary && <p className={styles.summary} lang={label.locale}>{label.summary}</p>}
-    {(tags.length > 0 || date || site.visit_url) && <div className={styles.cardFooter}>
-      <div className={styles.tags}>{tags.map(tag => <Tag key={tag.code} palette={tagPalettes[tag.code]}>{tag.label}</Tag>)}</div>
+    {(site.tags.length > 0 || date || site.visit_url) && <div className={styles.cardFooter}>
+      <div className={styles.tags}><SiteTags site={site} ctx={ctx} /></div>
       {date && <div className={styles.date}><Metadata items={[{ text: date, dateTime: site.first_published_at! }]} /></div>}
       <SiteVisit site={site} ctx={ctx} iconOnly={!featured} className={featured ? styles.visit : styles.visitIcon} />
     </div>}

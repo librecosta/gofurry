@@ -3,9 +3,11 @@ import { Link } from '@tanstack/react-router'
 import { ArrowUpRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowUpRight'
 import { entityPath } from '../catalog/public-path'
 import type { Locale, Region } from '../locale-path'
+import { Tag } from '../main/ui/data-display'
 import { type Card, type Term } from './data'
 import { categories, copy } from './messages'
 import { siteOutbound } from './site-interactions'
+import { tagPalettes } from './palettes'
 import styles from './sites.module.scss'
 
 export type CardContext = { locale: Locale; region: Region; interactions: boolean; tags?: Term[] }
@@ -35,12 +37,12 @@ function SiteName({ site, ctx }: { site: Card; ctx: CardContext }) {
   return <Link to={entityPath('sites', site.public_id, site.slug, ctx.locale, ctx.region)} lang={label.locale} preload={false}>{label.name}</Link>
 }
 
-export function SiteVisit({ site, ctx, iconOnly, className = styles.visit }: { site: Card; ctx: CardContext; iconOnly?: boolean; className?: string }) {
+export function SiteVisit({ site, ctx, iconOnly, label, className }: { site: Card; ctx: CardContext; iconOnly?: boolean; label?: string; className?: string }) {
   if (!site.visit_url) return null
   const m = copy[ctx.locale]
   const visit = ctx.interactions ? (event: Parameters<typeof siteOutbound>[1]) => siteOutbound(site.public_id, event) : undefined
   return <a className={className} href={site.visit_url} target="_blank" rel="noopener noreferrer" onClick={visit} onAuxClick={visit}
-    aria-label={`${m.visit} · ${localization(site, ctx.locale).name} (${m.newTab})`}>{!iconOnly && m.visit}<ArrowUpRightIcon size={15} aria-hidden="true" /></a>
+    aria-label={`${m.visit} · ${localization(site, ctx.locale).name} (${m.newTab})`}>{!iconOnly && (label ?? m.visit)}<ArrowUpRightIcon size={15} aria-hidden="true" /></a>
 }
 
 export function addedDate(value: string | null, locale: Locale) {
@@ -48,18 +50,18 @@ export function addedDate(value: string | null, locale: Locale) {
   return new Intl.DateTimeFormat(locale === 'zh' ? 'zh-CN' : 'en-GB', { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(value))
 }
 
-export function SiteCard({ site, ctx, compact }: { site: Card; ctx: CardContext; compact?: boolean }) {
+export function SiteTags({ site, ctx }: { site: Card; ctx: CardContext }) {
+  return site.tags.slice(0, 2).map(code => <Tag key={code} palette={tagPalettes[code]}>
+    {ctx.tags?.find(term => term.code === code)?.[ctx.locale] ?? code}
+  </Tag>)
+}
+
+export function RelatedSiteCard({ site, ctx }: { site: Card; ctx: CardContext }) {
   const label = localization(site, ctx.locale)
-  const facets = [...site.tags.slice(0, 2).map(tag => ctx.tags?.find(term => term.code === tag)?.[ctx.locale] ?? tag)]
-  return <article className={compact ? styles.compactCard : styles.card} data-site-id={site.public_id}>
+  return <article className={styles.compactCard} data-site-id={site.public_id}>
     <div className={styles.identity}><SiteLogo name={label.name} locale={label.locale} src={site.logo_url} />
       <div><h3><SiteName site={site} ctx={ctx} /></h3><div className={styles.muted}>{categoryLabel(site, ctx.locale)}</div></div>
     </div>
-    {!compact && <>
-      {label.summary && <p className={styles.summary} lang={label.locale}>{label.summary}</p>}
-      {facets.length > 0 && <ul className={styles.facets}>{facets.map((value, index) => <li key={index}>{value}</li>)}</ul>}
-      <div className={styles.cardFooter}><SiteVisit site={site} ctx={ctx} /></div>
-    </>}
   </article>
 }
 

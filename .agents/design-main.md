@@ -157,6 +157,10 @@ The [Sites overview](../apps/web/src/navigation/overview.tsx) uses an open heade
 
 Sites channel picks are independently ordered through Admin. Weekly rank and first publication determine Trending and Recently added independently. Random Discovery displays one site before and after Shuffle. The query prefers sites outside both the previous result and the other visible sections.
 
+The Sites directory uses a 240px filter rail from 1024px and shares the result column with the search field. Smaller screens use a bottom filter dialog and place the single house ad between the title and search. Use 4:1 artwork on tablets and 3:1 elsewhere. Display one mobile column, two tablet columns and up to four desktop columns. Use open cards with linked 48px logos, two-line summaries and aligned footers. Dates and heat scores follow the effective sort. The Editorial Gallery includes the published directory card and its loading skeleton.
+
+Load 32 sites per directory request through the public cursor contract. Append when the end marker comes within 300px of the viewport and show a single responsive skeleton row for slower requests. Keep existing results on failure. Offer Retry for unavailable requests and refresh for stale cursors. Filters and sort live in the URL, and history entries keep the page depth and position for return trips from a site profile.
+
 Public discovery uses `GET /api/v1/sites/discovery` for the first render and `GET /api/v1/sites/random` for subsequent batches. Authorized editors read and replace ordered Site references through `GET` and `PUT /internal/v1/ops/sites/features`. Each successful replacement advances the revision and records a `site.feature` receipt for `sites`. Unpublished selections remain visible to editors.
 
 Use [SectionHeader](../apps/web/src/main/ui/editorial.tsx) to introduce a section. Editorial uses the H2 type role with 16px of space before its content. Compact uses H3 with 12px of space. Set the semantic heading level to fit the page outline. Add a short description or a shared editorial action link where it helps navigation. Use the divider when it separates the heading from a dense list.

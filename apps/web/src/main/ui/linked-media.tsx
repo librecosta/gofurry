@@ -20,11 +20,13 @@ type LinkedImage = Pick<ComponentPropsWithoutRef<'img'>, 'loading' | 'fetchPrior
 }
 export type AdvertisementCreative = LinkedImage
 type Dimensions = { width: number; height: number }
+type ImageSource = { media: string; srcSet: string } & Partial<Dimensions>
 type AdLabel = { text: string; lang: string; position: AdvertisementLabelPosition }
 
-export function Advertisement({ creative, fallback, format, locale, labelPosition = 'bottom-right' }: {
+export function Advertisement({ creative, fallback, fallbackSource, format, locale, labelPosition = 'bottom-right' }: {
   creative?: AdvertisementCreative | null
   fallback?: AdvertisementCreative
+  fallbackSource?: ImageSource & Dimensions
   format: AdvertisementFormat
   locale: Locale
   labelPosition?: AdvertisementLabelPosition
@@ -36,13 +38,14 @@ export function Advertisement({ creative, fallback, format, locale, labelPositio
   const label = locale === 'zh' ? { text: '广告', lang: 'zh-Hans' } : { text: 'AD', lang: 'en' }
 
   return <ImagePlacement key={image.src} {...image} {...advertisementFormats[format]} sponsored={Boolean(commercial)}
-    onImageError={commercial && fallback ? setFailedCreative : undefined} adLabel={{ ...label, position: labelPosition }} />
+    source={commercial ? undefined : fallbackSource} onImageError={commercial && fallback ? setFailedCreative : undefined}
+    adLabel={{ ...label, position: labelPosition }} />
 }
 
 export type BannerProps = LinkedImage & Dimensions & {
   errorLabel?: string
   fit?: 'contain' | 'cover'
-  source?: { media: string; srcSet: string }
+  source?: ImageSource
 }
 
 export function Banner({ errorLabel = 'Image unavailable', fit = 'contain', source, ...image }: BannerProps) {
@@ -81,15 +84,17 @@ function ImagePlacement({ href, width, height, adLabel, errorLabel, fit, source,
     else fail()
   }, [fail])
   const failed = imageRatio === null
+  const responsiveAd = Boolean(adLabel && source)
   if (failed && adLabel) return null
 
   const props = {
     className: styles.placement,
-    style: { aspectRatio: width / height, '--image-aspect': imageRatio ?? width / height } as CSSProperties,
+    style: responsiveAd ? undefined : { aspectRatio: width / height, '--image-aspect': imageRatio ?? width / height } as CSSProperties,
     'aria-label': image.alt,
     'aria-describedby': adLabel || failed ? description : undefined,
     'data-banner': !adLabel || undefined,
     'data-advertisement': Boolean(adLabel) || undefined,
+    'data-responsive-ad': responsiveAd || undefined,
     'data-fit': fit,
     rel: sponsored ? 'sponsored' : undefined,
   }

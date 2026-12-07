@@ -314,6 +314,9 @@ func TestNavigationPostgreSQLRedis(t *testing.T) {
 	if rank.Items[0].PublicID != a.PublicID || !rank.Items[0].HeatQualified || rank.Items[0].CoverURL != "" || rank.Items[0].LogoURL == "" {
 		t.Fatal("featured selection altered the natural heat ranking")
 	}
+	if rank.Items[0].HeatScore == nil || *rank.Items[0].HeatScore != *out.Trending[0].HeatScore {
+		t.Fatal("directory and discovery must expose the same normalized score")
+	}
 	low, err := svc.Stats(ctx, c.PublicID)
 	must(t, err)
 	if low.DetailViews != nil || low.OutboundClicks != nil {
@@ -327,7 +330,7 @@ func TestNavigationPostgreSQLRedis(t *testing.T) {
 	now = now.AddDate(0, 0, 1)
 	stale, err := svc.Directory(ctx, Filters{Locale: "en", Sort: "heat_7d", PageSize: 1}, "")
 	must(t, err)
-	if stale.Heat.Status != "stale" || stale.EffectiveSort != "published_desc" {
+	if stale.Heat.Status != "stale" || stale.EffectiveSort != "published_desc" || stale.Items[0].HeatScore != nil {
 		t.Fatal("stale heat did not disclose its fallback")
 	}
 	_, err = svc.Directory(ctx, Filters{Locale: "en", Sort: "heat_7d", PageSize: 1}, rank.Next)

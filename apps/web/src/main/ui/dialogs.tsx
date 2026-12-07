@@ -16,12 +16,13 @@ type DialogProps = {
   footer?: ReactNode
   closeLabel?: string
   size?: 'wide'
+  placement?: 'bottom'
   initialFocus?: BaseDialog.Popup.Props['initialFocus']
 }
 
 export function Dialog(props: DialogProps) { return <Modal {...props} /> }
 
-export function Sheet(props: Omit<DialogProps, 'size'>) { return <Modal {...props} sheet /> }
+export function Sheet(props: Omit<DialogProps, 'size' | 'placement'>) { return <Modal {...props} sheet /> }
 
 export const DialogClose = BaseDialog.Close
 
@@ -48,17 +49,18 @@ function Modal({ trigger, ...content }: DialogProps & { sheet?: boolean }) {
   </BaseDialog.Root>
 }
 
-function ModalSurface({ title, description, children, footer, closeLabel = 'Close', size, initialFocus, sheet }: Omit<DialogProps, 'trigger'> & { sheet?: boolean }) {
+function ModalSurface({ title, description, children, footer, closeLabel = 'Close', size, initialFocus, placement, sheet }: Omit<DialogProps, 'trigger'> & { sheet?: boolean }) {
   const present = useIsPresent()
   const transition = useMotionTiming(0.2, [0.2, 0, 0.3, 1])
-  const closed = sheet ? { x: '100%' } : { opacity: 0, y: 6 }
+  const bottom = placement === 'bottom'
+  const closed = sheet ? { x: '100%' } : bottom ? { y: '100%' } : { opacity: 0, y: 6 }
   const opened = sheet ? { x: 0 } : { opacity: 1, y: 0 }
 
   return <>
     <BaseDialog.Backdrop className={styles.backdrop} render={<motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={transition} />} />
-    <div className={cx(styles.modalFrame, sheet && styles.sheetFrame)} inert={!present}>
+    <div className={cx(styles.modalFrame, sheet && styles.sheetFrame, bottom && styles.bottomFrame)} inert={!present}>
       <BaseDialog.Popup data-field-surface="floating" data-size={size} initialFocus={initialFocus}
-        className={cx(styles.surface, styles.modal, sheet && styles.sheet)}
+        className={cx(styles.surface, styles.modal, sheet && styles.sheet, bottom && styles.bottomSheet)}
         render={<motion.div initial={closed} animate={opened} exit={closed} transition={transition} />}>
         <header className={styles.modalHeader}>
           <BaseDialog.Title className={styles.modalTitle}>{title}</BaseDialog.Title>

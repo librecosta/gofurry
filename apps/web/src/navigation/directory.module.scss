@@ -1,0 +1,149 @@
+@use '../styles/scrollbar';
+
+.directory {
+  display: grid;
+  grid-template-areas: 'title' 'sidebar' 'search' 'results';
+  gap: var(--space-12) var(--page-column-gap);
+  align-items: start;
+  min-inline-size: 0;
+}
+.title {
+  grid-area: title;
+  margin: 0;
+  color: var(--text);
+  font: var(--type-h1-weight) var(--type-h1-size)/var(--type-h1-line) var(--font-sans);
+}
+.sidebar { grid-area: sidebar; min-inline-size: 0; }
+.stickyFilters { display: none; }
+.search { grid-area: search; margin: 0; min-inline-size: 0; }
+
+.results {
+  grid-area: results;
+  container-type: inline-size;
+  min-inline-size: 0;
+}
+.resultsHeader {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  margin-block-end: var(--space-12);
+  scroll-margin-block-start: var(--space-16);
+}
+.resultCount, .notice, .pageStatus p {
+  margin: 0;
+  color: var(--text-secondary);
+  font: var(--type-metadata-weight) var(--type-metadata-size)/var(--type-metadata-line) var(--font-sans);
+}
+.sort {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  margin-inline-start: auto;
+}
+.sort > span {
+  display: none;
+  white-space: nowrap;
+  color: var(--text-secondary);
+  font: var(--type-metadata-weight) var(--type-metadata-size)/var(--type-metadata-line) var(--font-sans);
+}
+.filterTrigger { flex: none; }
+.selected { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); margin-block-end: var(--space-12); }
+.notice { margin-block-end: var(--space-12); }
+
+.grid, .skeletonRow {
+  display: grid;
+  grid-template-columns: repeat(var(--directory-columns, 1), minmax(0, 1fr));
+  gap: var(--space-12) var(--space-16);
+}
+.skeletonRow { margin-block-start: var(--space-12); overflow-anchor: none; }
+.skeletonRow > :nth-child(n+2) { display: none; }
+.sentinel { block-size: 1px; overflow-anchor: none; }
+.pageStatus:not(:empty) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  margin-block-start: var(--space-12);
+}
+.status {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.filterGroups { display: grid; gap: var(--space-12); }
+.categoryFilters { position: relative; padding-block-end: var(--space-12); border-block-end: 1px solid var(--divider); }
+.resetFilter { position: absolute; inset: calc(-1 * var(--space-4)) calc(-1 * var(--space-4)) auto auto; }
+.filterGroup {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  legend {
+    padding: 0;
+    margin-block-end: var(--space-4);
+    color: var(--text);
+    font: var(--type-ui-weight-emphasis) var(--type-ui-size)/var(--type-ui-line) var(--font-sans);
+  }
+}
+.categories { display: grid; }
+.categoryLabel { display: flex; align-items: baseline; gap: var(--space-8); overflow-wrap: anywhere; }
+.categoryDot {
+  flex: none;
+  inline-size: 7px;
+  block-size: 7px;
+  border-radius: var(--radius-full);
+}
+.tags { display: flex; flex-wrap: wrap; gap: var(--space-4); }
+.dialogReset { margin-inline-end: auto; }
+
+@media (768px <= width) {
+  .grid, .skeletonRow { --directory-columns: 2; }
+  .skeletonRow > :nth-child(2) { display: flex; }
+}
+@media (1024px <= width) {
+  .directory {
+    grid-template-areas: 'title search' 'sidebar results';
+    grid-template-columns: 240px minmax(0, 1fr);
+    row-gap: var(--space-16);
+  }
+  .sidebar { align-self: stretch; }
+  .stickyFilters {
+    @include scrollbar.internal;
+    position: sticky;
+    z-index: 1;
+    inset-block-start: var(--space-16);
+    display: block;
+    max-block-size: calc(100dvh - 2 * var(--space-16));
+    margin: 0 calc(-1 * var(--space-4)) var(--space-24);
+    padding: var(--space-4);
+    background: var(--page-background);
+    overflow: auto;
+  }
+  .search { align-self: center; }
+  .filterTrigger, .selected { display: none; }
+  .sort > span { display: inline; }
+}
+
+@container (width >= 680px) {
+  @media (1024px <= width) {
+    .grid, .skeletonRow { --directory-columns: 3; }
+    .skeletonRow > :nth-child(3) { display: flex; }
+  }
+}
+@container (width >= 960px) {
+  @media (1024px <= width) {
+    .grid, .skeletonRow { --directory-columns: 4; }
+    .skeletonRow > :nth-child(4) { display: flex; }
+  }
+}
+
+@media (forced-colors: active) {
+  .categoryDot { forced-color-adjust: none; background: CanvasText !important; }
+}
