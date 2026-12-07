@@ -6,6 +6,8 @@ import { categoricalPalettes } from '../../main/ui/categorical-colors'
 import { SegmentedControl } from '../../main/ui/choices'
 import { DescriptionList, HeatScore, Metric, Status, Table, Tag } from '../../main/ui/data-display'
 import { SectionHeader } from '../../main/ui/editorial'
+import { YearEndObservations } from '../../yearbook/sections'
+import { archiveSample } from './main-archives'
 import { Specimen } from './main-specimen'
 import styles from './main-data-display.module.scss'
 
@@ -37,7 +39,8 @@ const sampleWindow = { window_start: '2026-12-01', window_end: '2026-12-07' } as
 export function DataDisplay() {
   return <Specimen id="data-display" title="Data display" description="Labels, key–value pairs, figures and tables."
     sources={ [['Component source', 'main/ui/data-display.tsx'], ['Styles', 'main/ui/data-display.module.scss'],
-      ['Site statistics and observations', 'catalog/site-profile-sections.tsx']] }
+      ['Site statistics and observations', 'catalog/site-profile-sections.tsx'],
+      ['Year-end evidence rows', 'yearbook/sections.tsx']] }
     usage={`<Tag>Community</Tag>
 <Tag palette="blue">Site</Tag>
 <Status tone="success" variant="dot">Available</Status>
@@ -49,7 +52,8 @@ export function DataDisplay() {
   <tbody><tr><th scope="row">Websites</th><td data-align="numeric">1,284</td></tr></tbody>
 </Table>
 <SiteStatistics stats={publishedSiteStats} locale="en" />
-<SiteTechnologyOverview facts={publishedObservations} locale="en" />`}>
+<SiteTechnologyOverview facts={publishedObservations} locale="en" />
+<YearEndObservations document={publishedDocument} locale="en" />`}>
     <div className={styles.stage}>
       <section aria-labelledby="display-labels">
         <SectionHeader id="display-labels" as="h3" variant="compact" title="Tag and status" />
@@ -128,6 +132,7 @@ export function DataDisplay() {
       </section>
 
       <DirectoryTable />
+      <YearEndObservations document={archiveSample} locale="en" />
       <section className={styles.profileDemos} aria-labelledby="profile-display">
         <SectionHeader id="profile-display" as="h3" variant="compact" title="Site profile examples" />
         <SiteStatistics heading="h4" locale="zh" stats={{ ...sampleWindow, heat_score: 1217, total_detail_views: 28642,

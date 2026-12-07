@@ -35,7 +35,7 @@ test('published yearbook is indexed in its own locale and linked from the Site',
     await page.getByRole('link', { name: '2025 年站点年鉴', exact: true }).click()
     await expect(page.getByRole('heading', { level: 1, name: '示例社区' })).toBeVisible()
     await expect(page.getByText('14 / 365', { exact: true })).toBeVisible()
-    await expect(page.getByText('未知日期不代表停机。', { exact: false })).toBeVisible()
+    await expect(page.getByText('无确认记录表示该日期缺少可确认的观测，不代表网站停机。观测日期均以 UTC 计。')).toBeVisible()
     await expect(page.locator('link[rel=alternate][hreflang=zh]')).toHaveAttribute('href', 'https://cn.catalog.example' + yearbook)
     await expect(page.locator('link[rel=alternate][hreflang=en]')).toHaveAttribute('href', 'https://cn.catalog.example/en' + yearbook)
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)
@@ -52,7 +52,8 @@ test('published yearbook is indexed in its own locale and linked from the Site',
     await expect(page.getByText('14 / 365', { exact: true })).toBeVisible()
     await expect(page.getByRole('table', { name: 'Year-end observations' })).toHaveAttribute('data-variant', 'striped')
     await page.getByText('Coverage details', { exact: true }).click()
-    await expect(page.getByText('2025-01-01 – 2025-11-10', { exact: true })).toBeVisible()
+    await expect(page.getByRole('meter', { name: 'Annual record coverage' })).toHaveAttribute('value', '14')
+    await expect(page.getByText('1–31', { exact: true }).first()).toBeVisible()
   } finally {
     await context.close()
   }

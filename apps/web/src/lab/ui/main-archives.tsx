@@ -18,37 +18,49 @@ const observations = [
     detected: '2024-12-18T08:00:00Z', observed: '2024-12-31T11:00:00Z',
     reference: 'b4c1e993024f166d5311', host: 'example.org', vantage: 'cn',
   },
+  {
+    kind: 'dns', value: '1b902ed058a33a0c', previous: '86f4d58008843071', capability: 'web.dns', dimension: 'A',
+    evidence: 'verified_observation', confidence: 'verified', ruleset: 'gofurry-evidence-1',
+    detected: '2024-12-08T08:00:00Z', observed: '2024-12-31T11:00:00Z',
+    reference: 'c4c1e993024f166d5311', host: 'example.org', vantage: 'hk',
+  },
 ] satisfies Fact[]
 
-const sample: Snapshot['document'] = {
+export const archiveSample: Snapshot['document'] = {
   algorithm: 1, names: [{ locale: 'en', name: 'Example archive' }, { locale: 'zh', name: '年鉴示例' }],
-  coverage: { period_start: '2024-01-01', period_end: '2024-12-31', recorded_from: '2024-02-29',
+  coverage: { period_start: '2024-01-01', period_end: '2025-01-01', recorded_from: '2024-02-29',
     recorded_to: '2024-12-31', days: 51, period_days: 366, partial_year: true,
     months: [0, 1 << 28, 0, 0, 0, 0, 0, 0, 0, 0, 0x3fffffff, 0x7ffff001],
     unknown: [{ from: '2024-01-01', to: '2024-02-28' }, { from: '2024-03-01', to: '2024-10-31' },
       { from: '2024-12-02', to: '2024-12-12' }],
-    sources: [{ host: 'example.org', capability: 'web.http', scopes: 1 }, { host: 'example.org', capability: 'web.tls', scopes: 1 }],
+    sources: [
+      { host: 'example.org', capability: 'web.http', scopes: 3, regions: ['cn', 'hk'] },
+      { host: 'example.org', capability: 'web.tls', scopes: 1, regions: ['cn'] },
+      { host: 'example.org', capability: 'web.dns', scopes: 2, regions: ['cn', 'hk'] },
+      { host: 'archive.example.org', capability: 'web.rdap', scopes: 1, regions: ['hk'] },
+    ],
     sources_omitted: 0,
   },
-  timeline: observations.map(fact => ({ ...fact, observed: fact.detected })),
+  timeline: [...observations, { ...observations[2], reference: 'd4c1e993024f166d5311', vantage: 'cn' }]
+    .map(fact => ({ ...fact, observed: fact.detected })),
   year_end: observations, timeline_omitted: 0, year_end_omitted: 0,
 }
 const languages = [{ value: 'en', label: 'English' }, { value: 'zh', label: '简体中文' }] as const
 
 export function Archives() {
   const [locale, setLocale] = useState<'en' | 'zh'>('en')
-  return <Specimen id="archives" title="Archives" description="Coverage Calendar, Timeline and archived observations in a sample leap year."
+  return <Specimen id="archives" title="Archives" description="Coverage details, monthly changes and evidence in a sample leap year."
     sources={ [['Calendar and timeline', 'main/ui/archive.tsx'], ['Archive sections', 'yearbook/sections.tsx'],
       ['Striped table', 'main/ui/data-display.tsx']] }
-    usage={`<CoverageCalendar year={year} months={coverage.months} locale="en" />
-<Timeline entries={changes} />
+    usage={`<ArchiveCoverage year={year} data={coverage} locale="en" />
+<RecordedChanges document={publishedDocument} locale="en" />
 <YearEndObservations document={publishedDocument} locale="en" />`}>
     <div className={styles.stage}>
       <SegmentedControl label="Language" choices={languages} value={locale} onChange={value => setLocale(value === 'zh' ? 'zh' : 'en')} />
-      <YearInReview document={sample} locale={locale} />
-      <ArchiveCoverage data={sample.coverage} locale={locale} year={2024} />
-      <RecordedChanges document={sample} locale={locale} />
-      <YearEndObservations document={sample} locale={locale} />
+      <YearInReview document={archiveSample} locale={locale} />
+      <ArchiveCoverage data={archiveSample.coverage} locale={locale} year={2024} />
+      <RecordedChanges document={archiveSample} locale={locale} />
+      <YearEndObservations document={archiveSample} locale={locale} />
     </div>
   </Specimen>
 }

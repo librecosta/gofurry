@@ -127,8 +127,8 @@
 
 .table[data-variant='striped'] {
   tbody tr + tr, tbody + tbody { border-block-start: 0; }
-  tbody tr:nth-child(odd) { background: var(--table-stripe, var(--surface)); }
-  tbody tr:hover { background: var(--surface-hover); }
+  tbody tr:nth-child(odd of :not([data-table-detail])) { background: var(--table-stripe, var(--surface)); }
+  tbody tr:not([data-table-detail]):hover { background: var(--surface-hover); }
 }
 
 @media (forced-colors: active) {

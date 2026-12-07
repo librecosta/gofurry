@@ -1,4 +1,5 @@
-import { useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useId, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { CaretDownIcon } from '@phosphor-icons/react/dist/ssr/CaretDown'
 import type { Locale } from '../../locale-path'
 import { Tag } from './data-display'
 import type { CategoricalPalette } from './categorical-colors'
@@ -65,21 +66,40 @@ export function CoverageCalendar({ year, months, locale }: { year: number; month
 export type TimelineEntry = {
   id: string; dateTime: string; date: string; title: string
   category?: { label: string; palette?: CategoricalPalette }
-  summary?: ReactNode; evidence?: ReactNode
+  summary?: ReactNode; evidence?: { label: string; content: ReactNode }
+}
+
+export function EvidenceToggle({ label, expanded, controls, onToggle }: {
+  label: string; expanded: boolean; controls: string; onToggle: () => void
+}) {
+  return <button type="button" className={styles.evidenceToggle} aria-expanded={expanded}
+    aria-controls={controls} onClick={onToggle}>
+    <span>{label}</span><CaretDownIcon size={12} aria-hidden />
+  </button>
+}
+
+function TimelineEvent({ entry }: { entry: TimelineEntry }) {
+  const [expanded, setExpanded] = useState(false)
+  const evidenceId = useId()
+  return <li className={styles.event}>
+    <time dateTime={entry.dateTime}>{entry.date}</time>
+    <div className={styles.eventHeading}>
+      {entry.category && <Tag palette={entry.category.palette}>{entry.category.label}</Tag>}
+      <h4>{entry.title}</h4>
+    </div>
+    {entry.evidence && <div className={styles.eventToggle}>
+      <EvidenceToggle label={entry.evidence.label} expanded={expanded} controls={evidenceId}
+        onToggle={() => setExpanded(value => !value)} />
+    </div>}
+    {entry.summary && <div className={styles.eventSummary}>{entry.summary}</div>}
+    {entry.evidence && <div id={evidenceId} className={styles.eventEvidence} hidden={!expanded}>
+      {entry.evidence.content}
+    </div>}
+  </li>
 }
 
 export function Timeline({ entries }: { entries: readonly TimelineEntry[] }) {
   return <ol className={styles.timeline} role="list">
-    {entries.map(entry => <li key={entry.id} className={styles.event}>
-      <time dateTime={entry.dateTime}>{entry.date}</time>
-      <div className={styles.eventBody}>
-        <div className={styles.eventHeading}>
-          {entry.category && <Tag palette={entry.category.palette}>{entry.category.label}</Tag>}
-          <h3>{entry.title}</h3>
-        </div>
-        {entry.summary}
-      </div>
-      {entry.evidence && <div className={styles.eventEvidence}>{entry.evidence}</div>}
-    </li>)}
+    {entries.map(entry => <TimelineEvent key={entry.id} entry={entry} />)}
   </ol>
 }

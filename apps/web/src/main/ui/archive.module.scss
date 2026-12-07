@@ -73,7 +73,7 @@
 .event {
   position: relative;
   display: grid;
-  grid-template-columns: 6.25rem minmax(0, 1fr) auto;
+  grid-template-columns: 2.75rem minmax(0, 1fr) auto;
   gap: var(--space-4) var(--space-12);
   align-items: start;
   margin-inline-start: 5px;
@@ -98,22 +98,40 @@
     white-space: nowrap;
   }
 }
-.eventBody { min-inline-size: 0; overflow-wrap: anywhere; }
 .eventHeading {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: var(--space-4) var(--space-8);
-  h3 { margin: 0; font-weight: var(--type-ui-weight-emphasis); font-size: inherit; }
+  h4 { margin: 0; font-weight: var(--type-ui-weight-emphasis); font-size: inherit; }
 }
-.eventEvidence { min-inline-size: 0; justify-self: end; }
-.event:has(details[open]) {
-  grid-template-columns: 6.25rem minmax(0, 1fr);
-  .eventEvidence { grid-column: 2; justify-self: stretch; }
+.eventToggle { justify-self: end; }
+.eventSummary, .eventEvidence { grid-column: 2 / -1; min-inline-size: 0; overflow-wrap: anywhere; }
+.eventEvidence { margin-block-start: var(--space-4); }
+.evidenceToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+  text-align: start;
+  font: var(--type-metadata-weight) var(--type-metadata-size)/var(--type-metadata-line) var(--font-sans);
+  cursor: pointer;
+  svg { flex: none; }
+  &:hover { color: var(--text); }
+  &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+  &[aria-expanded='true'] svg { rotate: 180deg; }
 }
 @media (width < 768px) {
-  .event, .event:has(details[open]) { grid-template-columns: minmax(0, 1fr); }
-  .event .eventEvidence, .event:has(details[open]) .eventEvidence { grid-column: 1; justify-self: start; }
+  .event {
+    grid-template-columns: minmax(0, 1fr) auto;
+    > time { grid-column: 1 / -1; }
+  }
+  .eventSummary, .eventEvidence { grid-column: 1 / -1; }
 }
 @media (forced-colors: active) {
   .days button, .calendarFooter i { outline: 1px solid GrayText; }

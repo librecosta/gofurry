@@ -1,8 +1,8 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
 import { CaretDownIcon } from '@phosphor-icons/react/dist/ssr/CaretDown'
 import type { Locale } from '../locale-path'
-import { CoverageCalendar, Timeline } from '../main/ui/archive'
-import { DescriptionList, Metric, Table, Tag } from '../main/ui/data-display'
+import { CoverageCalendar, EvidenceToggle, Timeline, type TimelineEntry } from '../main/ui/archive'
+import { Metric, Table, Tag } from '../main/ui/data-display'
 import type { CategoricalPalette } from '../main/ui/categorical-colors'
 import { Metadata, SectionHeader } from '../main/ui/editorial'
 import type { Coverage, Fact, FactKind, Snapshot } from './read'
@@ -17,6 +17,10 @@ const sections = [
 const colors: Record<FactKind, CategoricalPalette> = {
   technology: 'blue', domain: 'amber', http: 'indigo', dns: 'violet', tls: 'teal', rdap: 'olive',
 }
+const capabilities: Record<string, string> = {
+  'web.http': 'HTTP', 'web.tls': 'TLS', 'web.dns': 'DNS', 'web.rdap': 'RDAP',
+}
+const technicalKinds = ['dns', 'tls', 'rdap', 'technology'] as const
 const technologyNames: Record<string, string> = {
   cloudflare: 'Cloudflare', cloudfront: 'Amazon CloudFront', fastly: 'Fastly', wordpress: 'WordPress',
   discourse: 'Discourse', nginx: 'NGINX', apache: 'Apache', caddy: 'Caddy', astro: 'Astro',
@@ -35,7 +39,7 @@ function changeValue(fact: Fact) {
   return fact.value
 }
 
-function ArchiveDisclosure({ label, children }: { label: string; children: ReactNode }) {
+function ArchiveDisclosure({ label, children }: { label: ReactNode; children: ReactNode }) {
   return <details className={styles.disclosure}>
     <summary>{label}<CaretDownIcon size={12} aria-hidden /></summary>
     <div className={styles.disclosureBody}>{children}</div>
@@ -58,6 +62,96 @@ export function YearInReview({ document: d, locale }: { document: Snapshot['docu
   </section>
 }
 
+function monthLabel(month: string, locale: Locale) {
+  return new Intl.DateTimeFormat(locale, { month: locale === 'zh' ? 'numeric' : 'long', timeZone: 'UTC' })
+    .format(new Date(`${month}-01`))
+}
+
+function dayLabel(day: string, locale: Locale) {
+  const number = Number(day.slice(8, 10))
+  return locale === 'zh' ? `${number}日` : String(number)
+}
+
+function groupBy<T>(items: readonly T[], key: (item: T) => string) {
+  const groups = new Map<string, T[]>()
+  for (const item of items) {
+    const id = key(item)
+    const group = groups.get(id)
+    if (group) group.push(item)
+    else groups.set(id, [item])
+  }
+  return groups
+}
+
+function gapsByMonth(ranges: Coverage['unknown'], locale: Locale) {
+  const months = new Map<string, string[]>()
+  for (const { from, to } of ranges) {
+    let first = from
+    while (first <= to) {
+      const month = first.slice(0, 7)
+      const date = new Date(first)
+      const next = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1))
+      const monthEnd = new Date(next.getTime() - 86400000).toISOString().slice(0, 10)
+      const last = monthEnd < to ? monthEnd : to
+      const labels = months.get(month) ?? []
+      labels.push(first === last ? dayLabel(first, locale) : `${dayLabel(first, locale)}–${dayLabel(last, locale)}`)
+      months.set(month, labels)
+      first = next.toISOString().slice(0, 10)
+    }
+  }
+  return [...months]
+}
+
+function CoverageDetails({ data, locale }: { data: Coverage; locale: Locale }) {
+  const m = copy[locale]
+  const days = new Intl.NumberFormat(locale, { style: 'unit', unit: 'day' })
+  const rate = new Intl.NumberFormat(locale, { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 })
+  const missingMonths = gapsByMonth(data.unknown, locale)
+  const sources = groupBy(data.sources, source => source.host)
+  const formatMonths = (months: typeof missingMonths) => months.map(([month, dates]) => <div key={month}>
+    <dt>{monthLabel(month, locale)}</dt>
+    <dd>{dates.map(date => <span key={date}>{date}</span>)}</dd>
+  </div>)
+  return <div className={styles.coverageDetails}>
+    <ArchiveDisclosure label={m.details}>
+      <div className={styles.metrics}>
+        <Metric size="compact" label={m.observedDays} value={days.format(data.days)} />
+        <Metric size="compact" label={m.unrecordedDays} value={days.format(data.period_days - data.days)} />
+        <Metric size="compact" label={m.coverageRate} value={rate.format(data.days / data.period_days)} />
+      </div>
+      <meter className={styles.coverageMeter} min={0} max={data.period_days} value={data.days} aria-label={m.coverageRate} />
+      <div className={styles.coverageLists}>
+        <div><h3>{m.unknown}</h3>
+          {missingMonths.length > 0
+            ? <dl className={styles.gapMonths}>{formatMonths(missingMonths.slice(0, 3))}</dl>
+            : <p className={styles.note}>{m.noGaps}</p>}
+          {missingMonths.length > 3 && <ArchiveDisclosure label={m.otherMonths}>
+            <dl className={styles.gapMonths}>{formatMonths(missingMonths.slice(3))}</dl>
+          </ArchiveDisclosure>}
+        </div>
+        {sources.size > 0 && <div><h3>{m.sources}</h3>
+          <ul className={styles.sourceList} role="list">{[...sources].map(([host, entries]) => {
+            const regions = [...new Set(entries.flatMap(entry => entry.regions ?? []))].sort()
+            return <li key={host}>
+              <h4>{host}</h4>
+              <div className={styles.sourceCapabilities}>{entries.map(({ capability }) =>
+                <Tag key={capability}>{capabilities[capability] ?? capability}</Tag>)}</div>
+              {regions.length > 0 && <p>{regions.map(region => region.toUpperCase()).join(' · ')}</p>}
+              <ArchiveDisclosure label={m.sourceDetails}>
+                <dl className={styles.sourceScopes}>{entries.map(({ capability, regions, scopes }) => <div key={capability}>
+                  <dt>{capabilities[capability] ?? capability}</dt>
+                  <dd>{[...(regions ?? []).map(region => region.toUpperCase()), m.scopeCount(scopes)].join(' · ')}</dd>
+                </div>)}</dl>
+              </ArchiveDisclosure>
+            </li>
+          })}</ul>
+          {data.sources_omitted > 0 && <p className={styles.note}>{m.more(data.sources_omitted)}</p>}
+        </div>}
+      </div>
+    </ArchiveDisclosure>
+  </div>
+}
+
 export function ArchiveCoverage({ data, locale, year }: { data: Coverage; locale: Locale; year: number }) {
   const m = copy[locale]
   return <section id="observation-coverage" tabIndex={-1} aria-labelledby="archive-coverage-heading">
@@ -66,77 +160,121 @@ export function ArchiveCoverage({ data, locale, year }: { data: Coverage; locale
       <Metadata items={[{ text: `${archiveDate(`${year}-01-01`, locale, true)} – ${archiveDate(`${year}-12-31`, locale)} UTC` }]} />
     </div>
     <CoverageCalendar key={year} year={year} months={data.months} locale={locale} />
-    <div className={styles.coverageDetails}>
-      <ArchiveDisclosure label={m.details}>
-        <div className={styles.coverageLists}>
-          <div><h3>{m.unknown}</h3>{data.unknown.length
-            ? <ul>{data.unknown.map(range => <li key={range.from}>{range.from}{range.to !== range.from && ` – ${range.to}`}</li>)}</ul>
-            : <p>{m.noGaps}</p>}
-          </div>
-          {data.sources.length > 0 && <div><h3>{m.sources}</h3>
-            <ul>{data.sources.map(source => <li key={source.host + ':' + source.capability}>
-              {[source.host, source.capability, ...(source.regions?.map(region => region.toUpperCase()) ?? []), m.scopeCount(source.scopes)].join(' · ')}
-            </li>)}</ul>
-            {data.sources_omitted > 0 && <p>{m.more(data.sources_omitted)}</p>}
-          </div>}
-        </div>
-      </ArchiveDisclosure>
-    </div>
+    <p className={styles.coverageNote}>{m.coverageNote}</p>
+    <CoverageDetails data={data} locale={locale} />
   </section>
 }
 
-function Evidence({ fact, locale, change = false }: { fact: Fact; locale: Locale; change?: boolean }) {
+function Evidence({ facts, locale, change = false }: { facts: readonly Fact[]; locale: Locale; change?: boolean }) {
   const m = copy[locale]
-  const isAddress = fact.kind === 'domain'
   const utc = (value: string) => <time dateTime={value}>{value.replace('T', ' ').replace('Z', ' UTC')}</time>
-  return <ArchiveDisclosure label={m.evidence}>
-    <DescriptionList layout="stacked" size="compact" items={[
-      { label: m.provenance, value: isAddress ? fact.host : `${fact.host} · ${fact.capability} · ${fact.vantage.toUpperCase()}` },
-      { label: change ? m.detected : m.firstDetected, value: utc(fact.detected) },
-      ...(!change ? [{ label: m.observed, value: utc(fact.observed) }] : []),
-      { label: m.ruleset, value: fact.ruleset },
-      { label: m.result, value: isAddress ? m.addressHistory : [m.confidence[fact.confidence], ...(fact.signals ?? [])].join(' · ') },
-      { label: m.ref, value: <code>{fact.reference}</code> },
-    ]} />
-  </ArchiveDisclosure>
+  return <div className={styles.evidencePanel}>{facts.map(fact => {
+    const addressHistory = fact.kind === 'domain'
+    const fingerprint = fact.kind === 'dns' || fact.kind === 'tls'
+    return <dl className={styles.evidenceFacts} key={fact.reference}>
+      <div><dt>{m.source}</dt><dd>{fact.host} · {addressHistory ? m.addressHistory : capabilities[fact.capability] ?? fact.capability}</dd></div>
+      {!addressHistory && <div><dt>{m.region}</dt><dd>{fact.vantage.toUpperCase()}</dd></div>}
+      {fact.dimension && <div><dt>{m.dimensions}</dt><dd><code>{fact.dimension}</code></dd></div>}
+      <div><dt>{change ? m.detected : m.firstDetected}</dt><dd>{utc(fact.detected)}</dd></div>
+      {(!change || fact.detected !== fact.observed) && <div><dt>{m.observed}</dt><dd>{utc(fact.observed)}</dd></div>}
+      {fact.previous && <div><dt>{m.before}</dt><dd>{fingerprint ? <code>{fact.previous}</code> : fact.previous}</dd></div>}
+      <div><dt>{fact.previous ? m.after : m.result}</dt><dd>{fingerprint ? <code>{fact.value}</code> : changeValue(fact)}</dd></div>
+      <div><dt>{m.confidenceLabel}</dt><dd>{m.confidence[fact.confidence]}</dd></div>
+      {Boolean(fact.signals?.length) && <div><dt>{m.signals}</dt><dd><code>{fact.signals?.join(' · ')}</code></dd></div>}
+      <div><dt>{m.ruleset}</dt><dd><code>{fact.ruleset}</code></dd></div>
+      <div><dt>{m.ref}</dt><dd><code>{fact.reference}</code></dd></div>
+    </dl>
+  })}</div>
+}
+
+function timelineEntry(facts: Fact[], locale: Locale): TimelineEntry {
+  const m = copy[locale]
+  const fact = facts.find(item => item.confidence === 'high') ?? facts[0]
+  const category = fact.kind === 'dns' ? ['DNS', fact.dimension].filter(Boolean).join(' ')
+    : fact.kind === 'tls' ? 'TLS' : fact.kind === 'rdap' ? 'RDAP' : fact.kind === 'http' ? 'HTTP' : m.labels[fact.kind]
+  const destinations = fact.kind === 'domain' || fact.kind === 'http'
+  return {
+    id: facts[0].reference, dateTime: fact.detected, date: dayLabel(fact.detected, locale),
+    category: { label: category, palette: colors[fact.kind] },
+    title: m.changes[fact.kind](changeValue(fact)),
+    summary: destinations && fact.previous ? <p className={styles.changeValues}>
+      <span>{fact.previous}</span><span>→</span><span>{fact.value}</span>
+    </p> : <Metadata items={[{ text: fact.host }, { text: m.confidence[fact.confidence] }]} />,
+    evidence: {
+      label: facts.length > 1 ? `${m.evidence} (${facts.length})` : m.evidence,
+      content: <Evidence facts={facts} locale={locale} change />,
+    },
+  }
+}
+
+function MonthChanges({ month, facts, locale }: { month: string; facts: Fact[]; locale: Locale }) {
+  const m = copy[locale]
+  // The document provides public fingerprints, so keep each source's evidence
+  // even when the published values and exact detection time agree.
+  const events = [...groupBy(facts, fact => JSON.stringify([
+    fact.detected, fact.kind, fact.capability, fact.dimension, fact.host, fact.previous, fact.value,
+  ])).values()]
+  const routine = events.filter(event => technicalKinds.some(kind => kind === event[0].kind) &&
+    !event.some(fact => fact.kind === 'technology' && fact.confidence === 'high'))
+  const important = events.filter(event => !routine.includes(event))
+  const counts = technicalKinds.flatMap(kind => {
+    const n = routine.filter(event => event[0].kind === kind).length
+    return n ? [m.routineCount[kind](n)] : []
+  })
+  return <div className={styles.changeMonth}>
+    <div className={styles.monthHeading}>
+      <h3>{monthLabel(month, locale)}</h3>
+      <Metadata items={[{ text: m.records(facts.length) }, ...(facts.length === events.length ? [] : [{ text: m.events(events.length) }])]} />
+    </div>
+    {important.length > 0 && <Timeline entries={important.map(event => timelineEntry(event, locale))} />}
+    {routine.length > 0 && <div className={styles.routine}>
+      <ArchiveDisclosure label={<span>{m.routine}<small>{counts.join(' · ')}</small></span>}>
+        <Timeline entries={routine.map(event => timelineEntry(event, locale))} />
+      </ArchiveDisclosure>
+    </div>}
+  </div>
 }
 
 export function RecordedChanges({ document: d, locale }: { document: Snapshot['document']; locale: Locale }) {
   const m = copy[locale]
+  const ordered = [...d.timeline].sort((a, b) => a.detected.localeCompare(b.detected))
+  const byMonth = groupBy(ordered, fact => fact.detected.slice(0, 7))
   return <section id="recorded-changes" tabIndex={-1} aria-labelledby="archive-changes-heading">
     <SectionHeader id="archive-changes-heading" title={m.timeline} />
-    {d.timeline.length > 0 ? <Timeline entries={d.timeline.map(fact => ({
-      id: fact.reference, dateTime: fact.detected, date: archiveDate(fact.detected, locale, true),
-      category: { label: fact.kind === 'dns' ? 'DNS' : fact.kind === 'tls' ? 'TLS' : fact.kind === 'http' ? 'HTTP' : m.labels[fact.kind],
-        palette: colors[fact.kind] },
-      title: m.changes[fact.kind](changeValue(fact)),
-      summary: <>
-        {fact.previous && <p className={styles.changeValues}><span aria-label={m.before}>{fact.previous}</span>
-          <span aria-hidden>→</span><span aria-label={m.after}>{fact.value}</span>
-        </p>}
-        <Metadata items={[{ text: fact.host }, { text: fact.kind === 'domain' ? m.addressHistory : m.confidence[fact.confidence] }]} />
-      </>,
-      evidence: <Evidence fact={fact} locale={locale} change />,
-    }))} /> : <p className={styles.note}>{m.noChanges}</p>}
+    {byMonth.size > 0 ? [...byMonth].map(([month, facts]) => <MonthChanges key={month} month={month} facts={facts} locale={locale} />)
+      : <p className={styles.note}>{m.noChanges}</p>}
     {d.timeline_omitted > 0 && <p className={styles.note}>{m.more(d.timeline_omitted)}</p>}
   </section>
+}
+
+function YearEndRow({ fact, locale }: { fact: Fact; locale: Locale }) {
+  const m = copy[locale]
+  const [expanded, setExpanded] = useState(false)
+  const evidenceId = useId()
+  return <>
+    <tr>
+      <th scope="row">{m.labels[fact.kind]}{fact.dimension && fact.kind === 'dns' && ` · ${fact.dimension}`}</th>
+      <td>{fact.kind === 'technology' ? <Tag palette={colors.technology}>{changeValue(fact)}</Tag>
+        : fact.kind === 'dns' || fact.kind === 'tls' ? <code>{changeValue(fact)}</code> : changeValue(fact)}
+        <Metadata items={[{ text: fact.host }, { text: fact.vantage.toUpperCase() }]} />
+      </td>
+      <td className={styles.tableDate}><time dateTime={fact.observed}>{archiveDate(fact.observed, locale)}</time></td>
+      <td><EvidenceToggle label={m.evidence} expanded={expanded} controls={evidenceId} onToggle={() => setExpanded(value => !value)} /></td>
+    </tr>
+    <tr id={evidenceId} data-table-detail hidden={!expanded}>
+      <td colSpan={4}><Evidence facts={[fact]} locale={locale} /></td>
+    </tr>
+  </>
 }
 
 export function YearEndObservations({ document: d, locale }: { document: Snapshot['document']; locale: Locale }) {
   const m = copy[locale]
   return <section id="year-end-observations" tabIndex={-1} aria-labelledby="archive-end-heading">
     <SectionHeader id="archive-end-heading" title={m.end} />
-    {d.year_end.length > 0 ? <div className={styles.endTable}><Table caption={m.end} size="compact" variant="striped" minInlineSize="32rem">
+    {d.year_end.length > 0 ? <div className={styles.endTable}><Table caption={m.end} size="compact" variant="striped">
+      <colgroup><col /><col /><col /><col /></colgroup>
       <thead><tr><th scope="col">{m.type}</th><th scope="col">{m.result}</th><th scope="col">{m.observed}</th><th scope="col">{m.evidence}</th></tr></thead>
-      <tbody>{d.year_end.map(fact => <tr key={fact.reference}>
-        <th scope="row">{m.labels[fact.kind]}{fact.dimension && fact.kind === 'dns' && ` · ${fact.dimension}`}</th>
-        <td>{fact.kind === 'technology' ? <Tag palette={colors.technology}>{changeValue(fact)}</Tag>
-          : fact.kind === 'dns' || fact.kind === 'tls' ? <code>{changeValue(fact)}</code> : changeValue(fact)}
-          <Metadata items={[{ text: fact.host }, { text: fact.vantage.toUpperCase() }]} />
-        </td>
-        <td className={styles.tableDate}><time dateTime={fact.observed}>{archiveDate(fact.observed, locale)}</time></td>
-        <td><Evidence fact={fact} locale={locale} /></td>
-      </tr>)}</tbody>
+      <tbody>{d.year_end.map(fact => <YearEndRow key={fact.reference} fact={fact} locale={locale} />)}</tbody>
     </Table></div> : <p className={styles.note}>{m.noEnd}</p>}
     {d.year_end_omitted > 0 && <p className={styles.note}>{m.more(d.year_end_omitted)}</p>}
   </section>
