@@ -27,7 +27,7 @@
   color: var(--text);
   font: var(--type-h1-weight) var(--type-h1-size)/var(--type-h1-line) var(--font-sans);
 }
-.domain, .metadata, .activityScope {
+.domain, .metadata, .statisticsScope {
   margin: 0;
   color: var(--text-secondary);
   font: var(--type-metadata-weight) var(--type-metadata-size)/var(--type-metadata-line) var(--font-sans);
@@ -45,41 +45,46 @@
 
 .columns, .editorial, .sidebar { display: grid; align-content: start; gap: var(--space-24); min-inline-size: 0; }
 .columns > *, .editorial > *, .sidebar > * { min-inline-size: 0; }
+.sidebar:empty { display: none; }
 .about { white-space: pre-line; overflow-wrap: anywhere; }
 
 .taxonomy { display: flex; flex-wrap: wrap; gap: var(--space-4); }
-.information dl a {
+.taxonomy a {
   border-radius: var(--radius-small);
   text-decoration: none;
   &:hover { text-decoration: underline; text-underline-offset: 2px; }
   &:active { color: var(--link); }
 }
 
-.observations { background: var(--surface); border-radius: var(--radius-large); }
+.observations { container-type: inline-size; background: var(--surface); border-radius: var(--radius-large); }
 .observations dl, .observations dd { margin: 0; }
 .observation {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);
+  align-items: baseline;
   gap: var(--space-4) var(--space-12);
   padding: var(--space-8) var(--space-16);
   color: var(--text);
   font: var(--type-ui-weight) var(--type-ui-size)/var(--type-ui-line) var(--font-sans);
 }
 .observation + .observation, .observations dl + .disclosure { border-block-start: 1px solid var(--divider); }
-.observation dd, .technologyTags { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-4) var(--space-8); }
 .observation dd {
-  margin-inline-start: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 11rem);
+  align-items: baseline;
+  justify-items: end;
+  gap: var(--space-4) var(--space-12);
+  text-align: end;
   color: var(--text-secondary);
   font: var(--type-metadata-weight) var(--type-metadata-size)/var(--type-metadata-line) var(--font-sans);
-  strong { color: var(--text); font-weight: var(--type-ui-weight-emphasis); }
+  font-variant-numeric: tabular-nums;
 }
-.technologyTags { margin-inline-start: auto; }
+.observationStamp { overflow-wrap: anywhere; }
+.technologyTags { display: flex; flex-wrap: wrap; justify-content: end; gap: var(--space-4); }
 
 .disclosure {
   summary {
-    display: flex;
-    align-items: center;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     gap: var(--space-8);
     list-style: none;
     cursor: pointer;
@@ -87,40 +92,42 @@
     &::-webkit-details-marker { display: none; }
     &:hover { background: var(--surface-hover); }
     &:active { background: var(--selected); }
-    > svg { flex: none; margin-inline-start: auto; color: var(--text-secondary); }
+    > svg { align-self: center; color: var(--text-secondary); }
   }
   &[open] > summary > svg { rotate: 180deg; }
 }
-.information dl a, .disclosure summary, .yearbook, .relatedLink {
+.taxonomy a, .disclosure summary, .yearbook, .relatedLink {
   &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 }
 .alternates {
-  margin-block-start: var(--space-12);
-  font: var(--type-ui-weight) var(--type-ui-size)/var(--type-ui-line) var(--font-sans);
-  summary { min-block-size: var(--control-compact); padding: var(--space-4) var(--space-8); }
-  ul { display: grid; gap: var(--space-8); margin: var(--space-8) 0 0; padding-inline: var(--space-8); list-style: none; }
-  li { overflow-wrap: anywhere; }
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
 }
 .evidence {
+  --table-stripe: color-mix(in srgb, var(--surface), var(--surface-hover) 45%);
   display: grid;
   gap: var(--space-8);
   padding: var(--space-8) var(--space-16) var(--space-12);
-  ul { display: flex; flex-wrap: wrap; gap: var(--space-12) var(--space-24); padding: 0; margin: 0; list-style: none; }
-  li {
-    display: grid;
-    min-inline-size: 0;
-    color: var(--text-secondary);
-    overflow-wrap: anywhere;
-    font: var(--type-metadata-weight) var(--type-metadata-size)/var(--type-metadata-line) var(--font-sans);
-  }
-  strong { color: var(--text); font-weight: var(--type-ui-weight-emphasis); }
+
+  :is(th, td) { white-space: nowrap; }
+}
+.technologyDate { font-variant-numeric: tabular-nums; }
+.observationSources { display: grid; gap: var(--space-4); overflow-wrap: anywhere; }
+
+@container (inline-size < 480px) {
+  .observation { grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); }
+  .observation dd { grid-template-columns: minmax(0, 1fr); }
+  .disclosure summary { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) auto; }
 }
 
-.activityHeading { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-8); }
-.activityHeading > span { white-space: nowrap; }
+.statisticsHeading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--space-8); }
+.statisticsHeading > span { margin-block-end: var(--space-8); }
 .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(88px, 100%), 1fr)); gap: var(--space-8); }
-.activityScope { margin-block-start: var(--space-8); }
-.activityScope span { display: block; }
+.statisticsScope { margin-block-start: var(--space-8); }
 
 .yearbooks, .related ul { list-style: none; padding: 0; margin: 0; }
 .yearbooks { display: grid; gap: var(--space-4); }
@@ -177,10 +184,9 @@
 }
 @media (width >= 1024px) {
   .columns { grid-template-columns: minmax(0, 13fr) minmax(0, 7fr); grid-template-rows: min-content 1fr; }
-  .editorial { grid-area: 1 / 1; }
-  .related { grid-area: 1 / 1; align-self: start; }
-  .columns[data-editorial] .related { grid-row: 2; }
-  .sidebar { grid-area: 1 / 2 / span 2; align-self: start; }
+  .editorial { grid-area: 1 / 1 / span 2; }
+  .ad { grid-area: 1 / 2; }
+  .sidebar { grid-area: 2 / 2; }
   .related ul { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (width < 768px) {

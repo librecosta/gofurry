@@ -65,10 +65,15 @@ ON CONFLICT (site_id,utc_day) DO UPDATE SET detail_views=site_interaction_days.d
 WHERE site_interaction_days.detail_views<1000000000 AND site_interaction_days.outbound_clicks<1000000000;
 
 -- name: NavigationStats :one
-SELECT coalesce(sum(d.detail_views),0)::bigint AS detail_views,coalesce(sum(d.outbound_clicks),0)::bigint AS outbound_clicks,
- count(d.utc_day)::integer AS confirmed_days, coalesce(round(h.score::numeric / 64000000),0)::bigint AS heat_score
+SELECT coalesce(sum(d.detail_views) FILTER (WHERE d.utc_day>=sqlc.arg(utc_day)::date-6),0)::bigint AS detail_views,
+ coalesce(sum(d.outbound_clicks) FILTER (WHERE d.utc_day>=sqlc.arg(utc_day)::date-6),0)::bigint AS outbound_clicks,
+ (count(d.utc_day) FILTER (WHERE d.utc_day>=sqlc.arg(utc_day)::date-6))::integer AS confirmed_days,
+ coalesce(sum(d.detail_views),0)::bigint AS total_detail_views,
+ coalesce(sum(d.outbound_clicks),0)::bigint AS total_outbound_clicks,
+ count(d.utc_day)::integer AS total_confirmed_days,
+ coalesce(round(h.score::numeric / 64000000),0)::bigint AS heat_score
 FROM site_public_navigation s LEFT JOIN site_interaction_days d ON d.site_id=s.id
- AND d.utc_day BETWEEN sqlc.arg(utc_day)::date-6 AND sqlc.arg(utc_day)::date
+ AND d.utc_day<=sqlc.arg(utc_day)::date
 LEFT JOIN site_navigation_heat h ON h.site_id=s.id
 WHERE s.public_id=sqlc.arg(public_id) GROUP BY s.id,h.score;
 

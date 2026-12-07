@@ -32,7 +32,10 @@ WITH binding AS MATERIALIZED (
   AND l.last_observed_at>=h.last_observed_at)
   AND h.last_observed_at BETWEEN b.effective_from AND statement_timestamp()
 ), recent AS MATERIALIZED (
- SELECT * FROM scopes ORDER BY last_observed_at DESC,capability,scope_key LIMIT 16
+ SELECT * FROM (
+  SELECT s.*,row_number() OVER (PARTITION BY section ORDER BY last_observed_at DESC,capability,scope_key) AS recency
+  FROM scopes s WHERE section IN ('http','tls','html') AND state='present'
+ ) ordered WHERE recency<=16
 ), legacy AS (
 SELECT b.external_key,s.ruleset,s.observed_at,s.last_observed_at,
  (NOT s.verified_current OR s.last_observed_at<statement_timestamp()-interval '30 days')::boolean AS historical,
@@ -70,4 +73,4 @@ WHERE s.state='present' AND s.facts ? f.fact_key AND (
    OR (r.section IN ('http','html') AND f.fact_key LIKE 'tech.detected.%'))
 )
 SELECT * FROM native UNION ALL SELECT * FROM legacy
-ORDER BY last_observed_at DESC,external_key,fact_key LIMIT 128;
+ORDER BY last_observed_at DESC,historical,external_key,fact_key;

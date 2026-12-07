@@ -5,15 +5,17 @@ import { ArrowUpRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowUpRight'
 import { CaretDownIcon } from '@phosphor-icons/react/dist/ssr/CaretDown'
 import type { Locale, Region } from '../locale-path'
 import { ButtonLink } from '../main/ui/actions'
-import { Tag } from '../main/ui/data-display'
+import { HeatScore, Metric, Status, Table, Tag } from '../main/ui/data-display'
+import type { CategoricalPalette } from '../main/ui/categorical-colors'
 import { SectionHeader } from '../main/ui/editorial'
+import type { FeedbackTone } from '../main/ui/feedback'
 import { Breadcrumb } from '../main/ui/navigation'
 import { addedDate, SiteLogo } from '../navigation/cards'
 import { directoryHref, emptyCriteria, type CategoryCode } from '../navigation/data'
 import { categories, copy as navigationCopy } from '../navigation/messages'
 import { yearbookPath } from '../yearbook/path'
 import type { Localized } from './detail-server'
-import type { Technology } from './site-profile-data'
+import type { SiteStats, Technology, TechnologyCategory } from './site-profile-data'
 import { siteProfileCopy as copy } from './site-profile-messages'
 import styles from './site-profile.module.scss'
 
@@ -47,42 +49,114 @@ const technologyNames: Record<string, string> = {
   cloudflare: 'Cloudflare', fastly: 'Fastly', cloudfront: 'Amazon CloudFront', nginx: 'NGINX', apache: 'Apache', caddy: 'Caddy',
 }
 
-export function SiteTechnologyOverview({ facts, locale, heading = 'h2' }: { facts: Technology[]; locale: Locale; heading?: 'h2' | 'h4' }) {
+const technologyPalettes: Record<TechnologyCategory, CategoricalPalette | undefined> = {
+  cms: 'terracotta', community: 'teal', framework: 'violet', edge_hosting: 'blue', server: undefined,
+}
+
+export function SiteStatistics({ stats, locale, heading = 'h2' }: { stats: SiteStats; locale: Locale; heading?: 'h2' | 'h4' }) {
+  const id = useId()
+  const m = copy[locale]
+  const { heat_score: heat, total_detail_views: views, total_outbound_clicks: clicks,
+    detail_views: weeklyViews, outbound_clicks: weeklyClicks, window_start: start, window_end: end } = stats
+  if (heat === undefined && views === undefined && clicks === undefined) return null
+  const range = new Intl.DateTimeFormat(locale === 'zh' ? 'zh-CN' : 'en-GB', {
+    year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC',
+  }).formatRange(new Date(start), new Date(end))
+  const signed = new Intl.NumberFormat(locale, { signDisplay: 'always' })
+  const weekly = (count?: number) => count === undefined ? undefined : `${m.days} ${signed.format(count)}`
+
+  return <section aria-labelledby={id}>
+    <div className={styles.statisticsHeading}>
+      <SectionHeader id={id} as={heading} title={m.statistics} variant="compact" />
+      <span className={styles.metadata}>{range} UTC</span>
+    </div>
+    <div className={styles.metrics}>
+      {heat !== undefined && <Metric label={m.popularity} value={<HeatScore value={heat} locale={locale} size="metric" />} description={m.days} />}
+      {views !== undefined && <Metric label={m.views} value={views.toLocaleString(locale)} description={weekly(weeklyViews)} />}
+      {clicks !== undefined && <Metric label={m.clicks} value={clicks.toLocaleString(locale)} description={weekly(weeklyClicks)} />}
+    </div>
+    <p className={styles.statisticsScope}>{m.statisticsScope}</p>
+  </section>
+}
+
+export function SiteTechnologyOverview({ facts, locale, heading = 'h2', initiallyOpen }: {
+  facts: Technology[]; locale: Locale; heading?: 'h2' | 'h4'; initiallyOpen?: boolean
+}) {
   const id = useId()
   const m = copy[locale]
   const http = facts.find(fact => fact.kind === 'http')
   const tls = facts.find(fact => fact.kind === 'tls')
-  const detected = facts.flatMap(fact => {
-    const name = fact.technology && technologyNames[fact.technology]
-    return fact.kind === 'fingerprint' && name ? [{ fact, name }] : []
-  })
+  const detected = facts.filter((fact): fact is Fingerprint => fact.kind === 'fingerprint' && Object.hasOwn(technologyNames, fact.technology))
   if (!http && !tls && !detected.length) return null
   return <section aria-labelledby={id}>
     <SectionHeader id={id} as={heading} title={m.technology} variant="compact" />
     <div className={styles.observations}>
       {(http || tls) && <dl>
-        {http && <div className={styles.observation}><dt>{m.http}</dt><dd><strong>{http.http_status}</strong>
-          <span>{m.observed} <ObservationDate value={http.last_observed_at} locale={locale} /></span></dd></div>}
-        {tls && <div className={styles.observation}><dt>{m.tls}</dt><dd><span>{m.verified}</span>
-          <ObservationDate value={tls.last_observed_at} locale={locale} /></dd></div>}
+        {http && <div className={styles.observation}><dt>{m.http}</dt><dd>
+          <Status variant="text" tone={httpTone(http)}>{http.http_status}</Status>
+          <ObservationStamp fact={http} locale={locale} />
+        </dd></div>}
+        {tls && <div className={styles.observation}><dt>{m.tls}</dt><dd>
+          <Status variant="text" tone={tls.connection_tls_version && tls.observation_state === 'recent_observation' ? 'success' : 'neutral'}>
+            {tls.connection_tls_version ? `${tls.connection_tls_version} · ${m.verified}` : m.verified}
+          </Status>
+          <ObservationStamp fact={tls} locale={locale} />
+        </dd></div>}
       </dl>}
-      {detected.length > 0 && <details className={styles.disclosure}>
+      {detected.length > 0 && <details className={styles.disclosure} open={initiallyOpen}>
         <summary className={styles.observation}><span>{m.detected}</span>
-          <span className={styles.technologyTags}>{detected.map(({ name }) => <Tag key={name}>{name}</Tag>)}</span>
+          <span className={styles.technologyTags}>{detected.map(fact => <Tag key={fact.technology} palette={fact.category && technologyPalettes[fact.category]}>
+            {technologyNames[fact.technology]}
+          </Tag>)}</span>
           <CaretDownIcon size={14} aria-hidden />
         </summary>
-        <div className={styles.evidence}>
-          <p className={styles.metadata}>{m.passive}</p>
-          <ul>{detected.map(({ fact, name }) => <li key={name}>
-            <strong>{name}</strong>
-            <span>{m.source} {fact.source}{fact.confidence && <> · {m[fact.confidence]}</>}</span>
-            <span>{m.observed} <ObservationDate value={fact.last_observed_at} locale={locale} /></span>
-            {fact.first_observed_at && <span>{m.firstObserved} <ObservationDate value={fact.first_observed_at} locale={locale} /></span>}
-          </li>)}</ul>
-        </div>
+        <TechnologyTable facts={detected} locale={locale} />
       </details>}
     </div>
   </section>
+}
+
+type Fingerprint = Extract<Technology, { kind: 'fingerprint' }>
+
+function TechnologyTable({ facts, locale }: { facts: Fingerprint[]; locale: Locale }) {
+  const m = copy[locale]
+  const sources = [...new Set(facts.map(fact => fact.source))]
+  return <div className={styles.evidence}>
+    <Table caption={m.passive} size="compact" variant="striped" minInlineSize="29rem">
+      <thead><tr>
+        <th scope="col">{m.technologyName}</th><th scope="col">{m.category}</th><th scope="col">{m.confidence}</th>
+        <th scope="col">{m.firstObserved}</th><th scope="col">{m.observed}</th>
+      </tr></thead>
+      <tbody>{facts.map(fact => <tr key={fact.technology}>
+        <th scope="row">{technologyNames[fact.technology]}</th>
+        <td>{fact.category ? <Tag palette={technologyPalettes[fact.category]}>{m.technologyCategories[fact.category]}</Tag> : m.unknown}</td>
+        <td>{m[fact.confidence]}</td>
+        <td className={styles.technologyDate}>{fact.first_observed_at ? <ObservationDate value={fact.first_observed_at} locale={locale} /> : m.unknown}</td>
+        <td className={styles.technologyDate}><ObservationDate value={fact.last_observed_at} locale={locale} />
+          {fact.observation_state === 'last_observed' && <div className={styles.metadata}>{m.historical}</div>}
+        </td>
+      </tr>)}</tbody>
+    </Table>
+    <div className={styles.observationSources}>{sources.map(source => <p className={styles.metadata} key={source}>
+      {m.source} · {source}{sources.length > 1 && ` · ${facts.filter(fact => fact.source === source).map(fact => technologyNames[fact.technology]).join(', ')}`}
+    </p>)}</div>
+  </div>
+}
+
+function httpTone(fact: Extract<Technology, { kind: 'http' }>): FeedbackTone {
+  const status = fact.http_status
+  if (fact.observation_state === 'last_observed' || status < 200) return 'neutral'
+  if (status < 300) return 'success'
+  if (status < 400 || status === 403 || status === 429) return 'warning'
+  return 'danger'
+}
+
+function ObservationStamp({ fact, locale }: { fact: Technology; locale: Locale }) {
+  const m = copy[locale]
+  return <span className={styles.observationStamp}>
+    {fact.observation_state === 'last_observed' ? m.historical : m.observed}{' '}
+    <ObservationDate value={fact.last_observed_at} locale={locale} />
+  </span>
 }
 
 function ObservationDate({ value, locale }: { value: string; locale: Locale }) {

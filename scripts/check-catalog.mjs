@@ -508,6 +508,10 @@ navigation:
     return response.json()
   }
   const before = await readProfile()
+  const observations = before.technology ?? []
+  if (observations.length !== 7 || observations.find(fact => fact.kind === 'tls')?.connection_tls_version !== 'TLS 1.3' ||
+      observations.find(fact => fact.technology === 'astro')?.category !== 'framework' ||
+      observations.some(fact => fact.technology === 'ghost')) throw new Error('Site profile lost public observations or exposed low confidence')
   const options = ['--config', cn.config]
   const op = ['site-profile', 'set-description', profileID]
   const revision = JSON.parse(run(binary, [...options, 'navigation', 'inspect', profileID], root, process.env, true)).revision
@@ -565,7 +569,7 @@ navigation:
     throw new Error('Pruning the live projection erased historical evidence or resurrected withdrawn evidence')
   }
   const historicalHTML = await (await fetch(cn.web + '/en/sites/' + profileID + '/field-guide-1')).text()
-  if (!historicalHTML.includes('Last observed')) throw new Error('Site SSR failed to label old evidence')
+  if (!historicalHTML.includes('Historical observation')) throw new Error('Site SSR failed to label old evidence')
   console.log('Site profile: attributed 31/181/365-day HTTP history; unknown detector rules and withdrawn TLS omitted.')
 } finally {
   if (container && paused) run('docker', ['unpause', container])

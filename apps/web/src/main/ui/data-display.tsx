@@ -25,7 +25,7 @@ export function HeatScore({ value, locale, size }: { value?: number; locale: Loc
 export function Status({ children, tone = 'neutral', variant = 'soft' }: {
   children: ReactNode
   tone?: FeedbackTone
-  variant?: 'soft' | 'dot'
+  variant?: 'soft' | 'dot' | 'text'
 }) {
   return <span className={styles.status} data-tone={tone} data-variant={variant}>
     {variant === 'dot' && <span className={styles.dot} aria-hidden="true" />}
@@ -65,15 +65,16 @@ export function Metric({ label, value, unit, description, size = 'default' }: {
   </div>
 }
 
-export function Table({ children, caption, size = 'default', minInlineSize }: {
+export function Table({ children, caption, size = 'default', variant = 'plain', minInlineSize }: {
   children: ReactNode
   caption: string
   size?: DisplaySize
+  variant?: 'plain' | 'striped'
   minInlineSize?: number | string
 }) {
   const captionId = useId()
   return <div className={styles.tableViewport} tabIndex={0} role="region" aria-labelledby={captionId}>
-    <table className={styles.table} data-size={size} style={{ minInlineSize }}>
+    <table className={styles.table} data-size={size} data-variant={variant} style={{ minInlineSize }}>
       <caption id={captionId}>{caption}</caption>
       {children}
     </table>

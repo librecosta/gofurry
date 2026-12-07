@@ -1,10 +1,9 @@
 import type { MouseEventHandler, ReactNode } from 'react'
 import { Link, useRouter } from '@tanstack/react-router'
-import { CaretDownIcon } from '@phosphor-icons/react/dist/ssr/CaretDown'
 import { houseAdvertisement } from '../home/advertisements'
 import type { Locale, Region } from '../locale-path'
 import { Button, Link as ExternalLink } from '../main/ui/actions'
-import { DescriptionList, HeatScore, Metric, Tag } from '../main/ui/data-display'
+import { DescriptionList, Tag } from '../main/ui/data-display'
 import { Metadata, SectionHeader } from '../main/ui/editorial'
 import { ErrorState } from '../main/ui/feedback'
 import { Advertisement, advertisementFormats } from '../main/ui/linked-media'
@@ -16,9 +15,9 @@ import { categoryPalettes, tagPalettes } from '../navigation/palettes'
 import { SiteDwell, siteOutbound } from '../navigation/site-interactions'
 import type { DetailPageData } from './detail'
 import { entityPath } from './public-path'
-import type { SiteProfileData, SiteStats } from './site-profile-data'
+import type { SiteProfileData } from './site-profile-data'
 import { siteProfileCopy as copy } from './site-profile-messages'
-import { SiteIdentity, SiteTechnologyOverview, SiteYearbooks } from './site-profile-sections'
+import { SiteIdentity, SiteStatistics, SiteTechnologyOverview, SiteYearbooks } from './site-profile-sections'
 import styles from './site-profile.module.scss'
 
 type Context = { locale: Locale; region: Region }
@@ -37,29 +36,31 @@ export function SiteProfile({ data }: { data: DetailPageData }) {
   const primary = detail.addresses.find(address => address.kind === 'primary')?.url
   const outbound = detail.interactions ? (event: Parameters<typeof siteOutbound>[1]) => siteOutbound(detail.public_id, event) : undefined
   const wideAd = houseAdvertisement('wide', locale, region)
-  const hasEditorial = Boolean(display.body?.trim() || detail.technology.length)
+  const body = display.body?.trim()
 
   return <article className={styles.profile}>
     {detail.interactions && <SiteDwell publicID={detail.public_id} />}
     <SiteIdentity display={display} locale={locale} region={region} logo={detail.logo} category={detail.primaryCategory} primary={primary} outbound={outbound} />
-    <div className={styles.columns} data-editorial={hasEditorial || undefined}>
-      {hasEditorial && <div className={styles.editorial}>
-        {display.body?.trim() && <section aria-labelledby="site-about">
+    <div className={styles.columns}>
+      <div className={styles.ad}>
+        <Advertisement format="compact" locale={locale} fallback={houseAdvertisement('compact', locale, region)}
+          fallbackSource={{ media: '(768px <= width < 1024px)', srcSet: wideAd.src, ...advertisementFormats.wide }} />
+      </div>
+      {(body || detail.technology.length > 0 || detail.related.length > 0) && <div className={styles.editorial}>
+        {body && <section aria-labelledby="site-about">
           <SectionHeader id="site-about" title={m.about} variant="compact" />
-          <Prose className={styles.about} lang={display.locale}>
-            {display.body.trim().split(/\n\s*\n/).map((paragraph, index) => <p key={index}>{paragraph}</p>)}
+          <Prose width="available" className={styles.about} lang={display.locale}>
+            {body.split(/\n\s*\n/).map((paragraph, index) => <p key={index}>{paragraph}</p>)}
           </Prose>
         </section>}
         <SiteTechnologyOverview facts={detail.technology} locale={locale} />
+        {detail.related.length > 0 && <RelatedSites sites={detail.related} locale={locale} region={region} />}
       </div>}
       <aside className={styles.sidebar}>
         <SiteInformation site={detail} locale={locale} region={region} outbound={outbound} />
-        {detail.stats && <SiteActivity stats={detail.stats} locale={locale} />}
+        {detail.stats && <SiteStatistics stats={detail.stats} locale={locale} />}
         <SiteYearbooks years={detail.yearbooks} publicID={detail.public_id} slug={detail.slug} locale={locale} region={region} />
-        <Advertisement format="compact" locale={locale} fallback={houseAdvertisement('compact', locale, region)}
-          fallbackSource={{ media: '(768px <= width < 1024px)', srcSet: wideAd.src, ...advertisementFormats.wide }} />
       </aside>
-      {detail.related.length > 0 && <RelatedSites sites={detail.related} locale={locale} region={region} />}
     </div>
   </article>
 }
@@ -75,7 +76,7 @@ function SiteInformation({ site, locale, region, outbound }: Context & {
   const alternates = site.addresses.filter(address => address.kind === 'alternate')
   const listed = addedDate(site.firstPublishedAt ?? null, locale)
   const items: { label: string; value: ReactNode }[] = []
-  if (site.primaryCategory) items.push({ label: m.primary, value: categoryLink(site.primaryCategory) })
+  if (site.primaryCategory) items.push({ label: m.primary, value: <div className={styles.taxonomy}>{categoryLink(site.primaryCategory)}</div> })
   if (site.secondaryCategories.length) items.push({ label: m.secondary, value: <div className={styles.taxonomy}>
     {site.secondaryCategories.map(categoryLink)}
   </div> })
@@ -83,35 +84,14 @@ function SiteInformation({ site, locale, region, outbound }: Context & {
     {site.tags.map(tag => <Link key={tag.code} to={route} search={{ tags: tag.code }}><Tag palette={tagPalettes[tag.code]}>{tag[locale]}</Tag></Link>)}
   </div> })
   if (listed) items.push({ label: m.added, value: <time dateTime={site.firstPublishedAt}>{listed}</time> })
-  if (!items.length && !alternates.length) return null
-  return <section className={styles.information} aria-labelledby="site-information">
+  if (alternates.length > 0) items.push({ label: m.alternates, value: <ul className={styles.alternates}>
+    {alternates.map(({ url }) => <li key={url}><ExternalLink href={url} variant="external" target="_blank" rel="noopener noreferrer"
+      aria-description={channel.newTab} onClick={outbound} onAuxClick={outbound}>{url}</ExternalLink></li>)}
+  </ul> })
+  if (!items.length) return null
+  return <section aria-labelledby="site-information">
     <SectionHeader id="site-information" title={m.information} variant="compact" />
-    {items.length > 0 && <DescriptionList items={items} layout="stacked" size="compact" />}
-    {alternates.length > 0 && <details className={styles.disclosure + ' ' + styles.alternates}>
-      <summary>{m.alternates} ({alternates.length}) <CaretDownIcon size={14} aria-hidden /></summary>
-      <ul>{alternates.map(({ url }) => <li key={url}><ExternalLink href={url} variant="external" target="_blank" rel="noopener noreferrer"
-        aria-description={channel.newTab} onClick={outbound} onAuxClick={outbound}>{url}</ExternalLink></li>)}</ul>
-    </details>}
-  </section>
-}
-
-function SiteActivity({ stats, locale }: { stats: SiteStats; locale: Locale }) {
-  const m = copy[locale]
-  const { heat_score: heat, detail_views: views, outbound_clicks: clicks, window_start: start, window_end: end } = stats
-  return <section aria-labelledby="site-activity">
-    <div className={styles.activityHeading}>
-      <SectionHeader id="site-activity" title={m.activity} variant="compact" />
-      <span className={styles.metadata}>{m.days}</span>
-    </div>
-    <div className={styles.metrics}>
-      {heat !== undefined && <Metric label={m.popularity} value={<HeatScore value={heat} locale={locale} size="metric" />} />}
-      {views !== undefined && <Metric label={m.views} value={views.toLocaleString(locale)} />}
-      {clicks !== undefined && <Metric label={m.clicks} value={clicks.toLocaleString(locale)} />}
-    </div>
-    <p className={styles.activityScope}>
-      <time dateTime={start}>{addedDate(start, locale)}</time> – <time dateTime={end}>{addedDate(end, locale)}</time> UTC
-      <span>{m.activityScope}</span>
-    </p>
+    <DescriptionList items={items} layout="stacked" size="compact" />
   </section>
 }
 

@@ -7,6 +7,8 @@ UPDATE sites SET secondary_categories=ARRAY['knowledge'],navigation_tags=ARRAY['
 INSERT INTO site_addresses (id,site_id,kind,url)
  SELECT uuidv7(),id,'alternate','https://mirror.field-guide.example/browse?view=community' FROM sites WHERE public_id='${profileID}';
 INSERT INTO site_addresses (id,site_id,kind,url)
+ SELECT uuidv7(),id,'alternate','https://backup.field-guide.example/archives' FROM sites WHERE public_id='${profileID}';
+INSERT INTO site_addresses (id,site_id,kind,url)
  SELECT uuidv7(),id,'alternate','https://field-guide.example/private?token=PRIVATE-FIXTURE' FROM sites WHERE public_id='${profileID}';
 `
   if (region === 'INTL') return fixtures
@@ -35,10 +37,18 @@ WITH target AS (
  VALUES('profile-fixture',uuidv7(),uuidv7(),uuidv7(),'profile-fixture-cursor') RETURNING *
 ), facts(section,facts,ruleset) AS (
  VALUES ('http','{"http.response":{"origin":"https://field-guide.example","status":200,"final_url":"https://other.example/?secret=PRIVATE-FIXTURE"}}'::jsonb,'web-passive-1'),
- ('html','{"tech.detected.astro":{"id":"astro","confidence":"high","evidence":["generator:astro"]},"rdap.registration":{"contact":"PRIVATE-FIXTURE"}}'::jsonb,'web-passive-1'),
+ ('html','{
+  "tech.detected.astro":{"id":"astro","category":"framework","confidence":"high","evidence":["generator:astro"]},
+  "tech.detected.cloudflare":{"id":"cloudflare","category":"edge_hosting","confidence":"high","evidence":["header.cf-ray"]},
+  "tech.detected.vercel":{"id":"vercel","category":"edge_hosting","confidence":"high","evidence":["header.x-vercel-id"]},
+  "tech.detected.wordpress":{"id":"wordpress","category":"cms","confidence":"medium","evidence":["generator:wordpress"]},
+  "tech.detected.nginx":{"id":"nginx","category":"server","confidence":"medium","evidence":["header.server"]},
+  "tech.detected.ghost":{"id":"ghost","category":"cms","confidence":"low","evidence":["generator:ghost"]},
+  "rdap.registration":{"contact":"PRIVATE-FIXTURE"}
+ }'::jsonb,'web-passive-1'),
  ('tls',jsonb_build_object('tls.certificate',jsonb_build_object('origin','https://field-guide.example','hostname','field-guide.example',
   'verified',true,'certificate_sha256',repeat('a',64),'spki_sha256',repeat('b',64),'not_before',now()-interval '10 days',
-  'not_after',now()+interval '30 days','issuer','PRIVATE-FIXTURE')),'gofurry-evidence-1')
+  'not_after',now()+interval '30 days','connection_tls_version','TLS 1.3','issuer','PRIVATE-FIXTURE')),'gofurry-evidence-1')
 ), current AS (
  INSERT INTO collection_current(source_id,generation,capability,output_schema,scope_key,scope,position,state,observation_id,
   observed_at,received_at,confirmed_at,content_hash,evidence,ruleset,data,facts)

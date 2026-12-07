@@ -32,6 +32,7 @@
 .status {
   @include semantic-tone.colors;
   &[data-variant='soft'] { background: var(--tone-surface); color: var(--tone-text); }
+  &[data-variant='text'] { color: var(--tone-text); }
   &[data-variant='dot'] {
     gap: var(--space-4);
     color: var(--text-secondary);
@@ -122,6 +123,12 @@
   thead { border-block-end: 1px solid var(--divider); font-weight: var(--type-ui-weight-emphasis); }
   tbody tr + tr, tbody + tbody { border-block-start: 1px solid var(--divider); }
   [data-align='numeric'] { text-align: end; white-space: nowrap; font-variant-numeric: tabular-nums; }
+}
+
+.table[data-variant='striped'] {
+  tbody tr + tr, tbody + tbody { border-block-start: 0; }
+  tbody tr:nth-child(odd) { background: var(--table-stripe, var(--surface)); }
+  tbody tr:hover { background: var(--surface-hover); }
 }
 
 @media (forced-colors: active) {

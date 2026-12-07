@@ -2,12 +2,22 @@ import type { Card, CategoryCode, Term } from '../navigation/data'
 import { categoryCodes } from '../navigation/contracts'
 import { safeBusinessURL, safeImageURL, tagCodes } from '../navigation/data'
 
-export type Technology = {
-  kind: 'http' | 'tls' | 'fingerprint'; source: string; ruleset: string
+type Observation = {
+  source: string; ruleset: string
   last_observed_at: string; observation_state: 'last_observed' | 'recent_observation'; first_observed_at?: string
-  technology?: string; confidence?: 'high' | 'medium'; http_status?: number
 }
-export type SiteStats = { heat_score?: number; detail_views?: number; outbound_clicks?: number; window_start: string; window_end: string }
+const technologyCategories = ['cms', 'community', 'framework', 'edge_hosting', 'server'] as const
+export type TechnologyCategory = typeof technologyCategories[number]
+export type Technology = Observation & (
+  { kind: 'http'; http_status: number } |
+  { kind: 'tls'; connection_tls_version?: 'TLS 1.2' | 'TLS 1.3' } |
+  { kind: 'fingerprint'; technology: string; category?: TechnologyCategory; confidence: 'high' | 'medium' }
+)
+export type SiteStats = {
+  heat_score?: number; detail_views?: number; outbound_clicks?: number
+  total_detail_views?: number; total_outbound_clicks?: number
+  window_start: string; window_end: string
+}
 export type SiteProfileData = {
   reviewed: boolean
   addresses: { kind: 'primary' | 'alternate'; url: string }[]
@@ -32,7 +42,8 @@ function validDate(value: unknown): value is string {
 }
 
 function decodeTechnology(value: unknown): Technology[] {
-  if (!Array.isArray(value) || value.length > 5) return []
+  // At most one HTTP and TLS observation and 18 whitelisted fingerprints.
+  if (!Array.isArray(value) || value.length > 20) return []
   return value.flatMap<Technology>(item => {
     if (!item || typeof item.source !== 'string' || !/^[a-z0-9.-]{1,253}$/.test(item.source) ||
       !validDate(item.last_observed_at) || !['last_observed', 'recent_observation'].includes(item.observation_state) ||
@@ -43,10 +54,14 @@ function decodeTechnology(value: unknown): Technology[] {
     if (item.kind === 'http' && Number.isInteger(item.http_status) && item.http_status >= 100 && item.http_status <= 599) {
       return [{ ...base, kind: 'http', http_status: item.http_status } as const]
     }
-    if (item.kind === 'tls') return [{ ...base, kind: 'tls' } as const]
+    if (item.kind === 'tls') {
+      const version = item.connection_tls_version
+      return [{ ...base, kind: 'tls', connection_tls_version: version === 'TLS 1.2' || version === 'TLS 1.3' ? version : undefined }]
+    }
     if (item.kind === 'fingerprint' && typeof item.technology === 'string' && /^[a-z0-9-]{1,30}$/.test(item.technology) &&
       (item.confidence === 'high' || item.confidence === 'medium')) {
-      return [{ ...base, kind: 'fingerprint', technology: item.technology, confidence: item.confidence } as const]
+      return [{ ...base, kind: 'fingerprint', technology: item.technology, confidence: item.confidence,
+        category: technologyCategories.find(code => code === item.category) }]
     }
     return []
   })
@@ -75,9 +90,11 @@ export function decodeSiteStats(value: unknown): SiteStats | undefined {
   if (!value || typeof value !== 'object') return
   const item = value as Record<string, unknown>
   if (!validDate(item.window_start) || !validDate(item.window_end) ||
-    !/^\d{4}-\d{2}-\d{2}$/.test(item.window_start) || !/^\d{4}-\d{2}-\d{2}$/.test(item.window_end)) return
+    !/^\d{4}-\d{2}-\d{2}$/.test(item.window_start) || !/^\d{4}-\d{2}-\d{2}$/.test(item.window_end) || item.window_start > item.window_end) return
   const count = (value: unknown) => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : undefined
   const views = count(item.detail_views), clicks = count(item.outbound_clicks), heat = count(item.heat_score)
-  if (views === undefined && clicks === undefined && heat === undefined) return
-  return { window_start: item.window_start, window_end: item.window_end, detail_views: views, outbound_clicks: clicks, heat_score: heat }
+  const totalViews = count(item.total_detail_views), totalClicks = count(item.total_outbound_clicks)
+  if ([views, clicks, heat, totalViews, totalClicks].every(metric => metric === undefined)) return
+  return { window_start: item.window_start, window_end: item.window_end, detail_views: views, outbound_clicks: clicks,
+    heat_score: heat, total_detail_views: totalViews, total_outbound_clicks: totalClicks }
 }

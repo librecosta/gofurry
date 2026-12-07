@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import type { Technology } from '../../catalog/site-profile-data'
+import { SiteStatistics, SiteTechnologyOverview } from '../../catalog/site-profile-sections'
 import { Link } from '../../main/ui/actions'
 import { categoricalPalettes } from '../../main/ui/categorical-colors'
 import { SegmentedControl } from '../../main/ui/choices'
@@ -18,20 +20,36 @@ const entries = [
 ] as const
 
 const tableSizes = [{ value: 'default', label: 'Default' }, { value: 'compact', label: 'Compact' }] as const
+const tableVariants = [{ value: 'plain', label: 'Plain' }, { value: 'striped', label: 'Striped' }] as const
+
+const passive = { source: 'example.org', ruleset: 'web-passive-1', last_observed_at: '2026-12-06T10:30:00Z', observation_state: 'recent_observation' } as const
+const observations: Technology[] = [
+  { ...passive, kind: 'http', http_status: 200 },
+  { ...passive, kind: 'tls', ruleset: 'gofurry-evidence-1', connection_tls_version: 'TLS 1.3' },
+  { ...passive, kind: 'fingerprint', technology: 'cloudflare', category: 'edge_hosting', confidence: 'high', first_observed_at: '2026-12-02T10:30:00Z' },
+  { ...passive, kind: 'fingerprint', technology: 'nextjs', category: 'framework', confidence: 'high', first_observed_at: '2026-12-03T10:30:00Z' },
+  { ...passive, kind: 'fingerprint', technology: 'wordpress', category: 'cms', confidence: 'medium' },
+  { ...passive, kind: 'fingerprint', technology: 'discourse', category: 'community', confidence: 'high' },
+  { ...passive, kind: 'fingerprint', technology: 'nginx', category: 'server', confidence: 'medium' },
+]
+const sampleWindow = { window_start: '2026-12-01', window_end: '2026-12-07' } as const
 
 export function DataDisplay() {
   return <Specimen id="data-display" title="Data display" description="Labels, key–value pairs, figures and tables."
-    sources={ [['Component source', 'main/ui/data-display.tsx'], ['Styles', 'main/ui/data-display.module.scss']] }
+    sources={ [['Component source', 'main/ui/data-display.tsx'], ['Styles', 'main/ui/data-display.module.scss'],
+      ['Site statistics and observations', 'catalog/site-profile-sections.tsx']] }
     usage={`<Tag>Community</Tag>
 <Tag palette="blue">Site</Tag>
 <Status tone="success" variant="dot">Available</Status>
 <HeatScore value={1234567} locale="en" />
 <DescriptionList layout="horizontal" items={[{ label: 'Entries', value: '1,284', numeric: true }]} />
 <Metric label="Median response" value={148} unit="ms" description="Over the last 7 days" />
-<Table caption="Directory coverage" size="compact" minInlineSize="35rem">
+<Table caption="Directory coverage" size="compact" variant="striped" minInlineSize="35rem">
   <thead><tr><th scope="col">Directory</th><th scope="col" data-align="numeric">Entries</th></tr></thead>
   <tbody><tr><th scope="row">Websites</th><td data-align="numeric">1,284</td></tr></tbody>
-</Table>`}>
+</Table>
+<SiteStatistics stats={publishedSiteStats} locale="en" />
+<SiteTechnologyOverview facts={publishedObservations} locale="en" />`}>
     <div className={styles.stage}>
       <section aria-labelledby="display-labels">
         <SectionHeader id="display-labels" as="h3" variant="compact" title="Tag and status" />
@@ -53,6 +71,12 @@ export function DataDisplay() {
             <h4>Status dot</h4>
             <div className={styles.labels}>
               {tones.map(([tone, label]) => <Status key={tone} tone={tone} variant="dot">{label}</Status>)}
+            </div>
+          </div>
+          <div>
+            <h4>Status text</h4>
+            <div className={styles.labels}>
+              {tones.map(([tone, label]) => <Status key={tone} tone={tone} variant="text">{label}</Status>)}
             </div>
           </div>
         </div>
@@ -104,18 +128,27 @@ export function DataDisplay() {
       </section>
 
       <DirectoryTable />
+      <section className={styles.profileDemos} aria-labelledby="profile-display">
+        <SectionHeader id="profile-display" as="h3" variant="compact" title="Site profile examples" />
+        <SiteStatistics heading="h4" locale="zh" stats={{ ...sampleWindow, heat_score: 1217, total_detail_views: 28642,
+          total_outbound_clicks: 12384, detail_views: 842, outbound_clicks: 384 }} />
+        <SiteStatistics heading="h4" locale="en" stats={{ ...sampleWindow, total_detail_views: 1284, total_outbound_clicks: 0 }} />
+        <SiteTechnologyOverview facts={observations} locale="en" heading="h4" initiallyOpen />
+      </section>
     </div>
   </Specimen>
 }
 
 function DirectoryTable() {
   const [size, setSize] = useState<'default' | 'compact'>('default')
+  const [variant, setVariant] = useState<'plain' | 'striped'>('plain')
   return <section aria-labelledby="display-table">
     <div className={styles.tableHeader}>
       <h3 id="display-table">Table</h3>
       <SegmentedControl label="Row density" choices={tableSizes} value={size} onChange={setSize} />
+      <SegmentedControl label="Table style" choices={tableVariants} value={variant} onChange={setVariant} />
     </div>
-    <Table size={size} caption="Sample directory coverage" minInlineSize="35rem">
+    <Table size={size} variant={variant} caption="Sample directory coverage" minInlineSize="35rem">
       <thead>
         <tr>
           <th scope="col">Directory</th>

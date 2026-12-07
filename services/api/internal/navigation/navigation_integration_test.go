@@ -324,7 +324,7 @@ func TestNavigationPostgreSQLRedis(t *testing.T) {
 	}
 	low, err := svc.Stats(ctx, c.PublicID)
 	must(t, err)
-	if low.DetailViews != nil || low.OutboundClicks != nil || low.HeatScore != nil {
+	if low.DetailViews != nil || low.OutboundClicks != nil || low.HeatScore != nil || low.TotalDetailViews != nil || low.TotalOutboundClicks != nil {
 		t.Fatal("low-sample stats were disclosed")
 	}
 	stats, err := svc.Stats(ctx, a.PublicID)
@@ -332,12 +332,16 @@ func TestNavigationPostgreSQLRedis(t *testing.T) {
 	if stats.DetailViews == nil || *stats.DetailViews != 8 || *stats.OutboundClicks != 3 {
 		t.Fatal("stats did not use the seven-day UTC window")
 	}
+	if stats.TotalDetailViews == nil || *stats.TotalDetailViews != 107 || stats.TotalOutboundClicks == nil || *stats.TotalOutboundClicks != 3 {
+		t.Fatal("cumulative counters did not include earlier days")
+	}
 	if stats.HeatScore == nil || *stats.HeatScore != *out.Trending[0].HeatScore {
 		t.Fatal("profile and discovery must expose the same normalized snapshot score")
 	}
 	zero, err := svc.Stats(ctx, b.PublicID)
 	must(t, err)
-	if zero.OutboundClicks == nil || *zero.OutboundClicks != 0 || zero.HeatScore == nil || *zero.HeatScore != 9 {
+	if zero.OutboundClicks == nil || *zero.OutboundClicks != 0 || zero.TotalOutboundClicks == nil || *zero.TotalOutboundClicks != 0 ||
+		zero.HeatScore == nil || *zero.HeatScore != 9 {
 		t.Fatal("qualified zero counts must remain distinguishable from unavailable data")
 	}
 	now = now.AddDate(0, 0, 1)
@@ -348,7 +352,7 @@ func TestNavigationPostgreSQLRedis(t *testing.T) {
 	}
 	stats, err = svc.Stats(ctx, a.PublicID)
 	must(t, err)
-	if stats.HeatScore != nil || stats.DetailViews == nil {
+	if stats.HeatScore != nil || stats.DetailViews == nil || stats.TotalDetailViews == nil {
 		t.Fatal("stale heat must be omitted independently of qualified counters")
 	}
 	_, err = svc.Directory(ctx, Filters{Locale: "en", Sort: "heat_7d", PageSize: 1}, rank.Next)
@@ -356,6 +360,13 @@ func TestNavigationPostgreSQLRedis(t *testing.T) {
 	// Two active days are also insufficient when there are only nine acts.
 	execute(t, pool, "UPDATE site_interaction_days SET detail_views=8 WHERE site_id=$1", c.ID)
 	execute(t, pool, "INSERT INTO site_interaction_days VALUES ($1,$2,1,0)", c.ID, pgDay(now.AddDate(0, 0, -2)))
+	execute(t, pool, "INSERT INTO site_interaction_days VALUES ($1,$2,0,12)", c.ID, pgDay(now.AddDate(0, 0, -30)))
+	history, err := svc.Stats(ctx, c.PublicID)
+	must(t, err)
+	if history.TotalDetailViews == nil || *history.TotalDetailViews != 9 || history.TotalOutboundClicks == nil || *history.TotalOutboundClicks != 12 ||
+		history.HeatScore != nil || history.DetailViews != nil || history.OutboundClicks != nil {
+		t.Fatal("cumulative statistics should qualify independently of the seven-day counts")
+	}
 	refresh, err := svc.RefreshHeat(ctx, false)
 	must(t, err)
 	if refresh.Ranked != 2 || value[int64](t, pool, "SELECT score FROM site_navigation_heat WHERE site_id=$1", a.ID) != 829600000 {

@@ -121,7 +121,9 @@ func (s *Service) PublishedSite(ctx context.Context, publicID string) (out SiteD
 type SiteTechnology struct {
 	Kind             string     `json:"kind"`
 	Technology       string     `json:"technology,omitempty"`
+	Category         string     `json:"category,omitempty"`
 	HTTPStatus       int        `json:"http_status,omitempty"`
+	TLSVersion       string     `json:"connection_tls_version,omitempty"`
 	Source           string     `json:"source"`
 	Ruleset          string     `json:"ruleset"`
 	Confidence       string     `json:"confidence,omitempty"`
@@ -169,7 +171,7 @@ func readSiteTechnology(ctx context.Context, q *dbgen.Queries, id, address strin
 		}
 		seen[row.FactKey] = true
 		out = append(out, fact)
-		if len(out) == 5 {
+		if len(out) == len(keys) {
 			break
 		}
 	}
@@ -207,6 +209,7 @@ func publicTechnology(row dbgen.SiteTechnologyRow, host string) (SiteTechnology,
 			NotAfter    time.Time `json:"not_after"`
 			Certificate string    `json:"certificate_sha256"`
 			SPKI        string    `json:"spki_sha256"`
+			TLSVersion  string    `json:"connection_tls_version"`
 		}
 		fact.Kind = "tls"
 		if row.Ruleset != "gofurry-evidence-1" || json.Unmarshal(row.Value, &value) != nil || !value.Verified ||
@@ -218,9 +221,13 @@ func publicTechnology(row dbgen.SiteTechnologyRow, host string) (SiteTechnology,
 		if !value.NotAfter.After(time.Now()) {
 			fact.ObservationState = "last_observed"
 		}
+		if value.TLSVersion == "TLS 1.2" || value.TLSVersion == "TLS 1.3" {
+			fact.TLSVersion = value.TLSVersion
+		}
 	default:
 		var value struct {
 			ID         string   `json:"id"`
+			Category   string   `json:"category"`
 			Confidence string   `json:"confidence"`
 			Evidence   []string `json:"evidence"`
 		}
@@ -231,6 +238,10 @@ func publicTechnology(row dbgen.SiteTechnologyRow, host string) (SiteTechnology,
 			return fact, false
 		}
 		fact.Technology, fact.Confidence = value.ID, value.Confidence
+		switch value.Category {
+		case "cms", "community", "framework", "edge_hosting", "server":
+			fact.Category = value.Category
+		}
 	}
 	return fact, true
 }

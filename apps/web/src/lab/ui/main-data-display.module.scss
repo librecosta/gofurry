@@ -60,6 +60,7 @@
   h3 { font: var(--type-h3-weight) var(--type-h3-size)/var(--type-h3-line) var(--font-sans); }
 }
 .shortCell { white-space: nowrap; }
+.profileDemos { display: grid; gap: var(--space-16); }
 
 @media (max-width: 520px) {
   .examples > div { grid-template-columns: minmax(0, 1fr); }

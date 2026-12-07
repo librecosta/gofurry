@@ -434,10 +434,15 @@ func (q *Queries) NavigationRelated(ctx context.Context, arg NavigationRelatedPa
 }
 
 const navigationStats = `-- name: NavigationStats :one
-SELECT coalesce(sum(d.detail_views),0)::bigint AS detail_views,coalesce(sum(d.outbound_clicks),0)::bigint AS outbound_clicks,
- count(d.utc_day)::integer AS confirmed_days, coalesce(round(h.score::numeric / 64000000),0)::bigint AS heat_score
+SELECT coalesce(sum(d.detail_views) FILTER (WHERE d.utc_day>=$1::date-6),0)::bigint AS detail_views,
+ coalesce(sum(d.outbound_clicks) FILTER (WHERE d.utc_day>=$1::date-6),0)::bigint AS outbound_clicks,
+ (count(d.utc_day) FILTER (WHERE d.utc_day>=$1::date-6))::integer AS confirmed_days,
+ coalesce(sum(d.detail_views),0)::bigint AS total_detail_views,
+ coalesce(sum(d.outbound_clicks),0)::bigint AS total_outbound_clicks,
+ count(d.utc_day)::integer AS total_confirmed_days,
+ coalesce(round(h.score::numeric / 64000000),0)::bigint AS heat_score
 FROM site_public_navigation s LEFT JOIN site_interaction_days d ON d.site_id=s.id
- AND d.utc_day BETWEEN $1::date-6 AND $1::date
+ AND d.utc_day<=$1::date
 LEFT JOIN site_navigation_heat h ON h.site_id=s.id
 WHERE s.public_id=$2 GROUP BY s.id,h.score
 `
@@ -448,10 +453,13 @@ type NavigationStatsParams struct {
 }
 
 type NavigationStatsRow struct {
-	DetailViews    int64 `json:"detail_views"`
-	OutboundClicks int64 `json:"outbound_clicks"`
-	ConfirmedDays  int32 `json:"confirmed_days"`
-	HeatScore      int64 `json:"heat_score"`
+	DetailViews         int64 `json:"detail_views"`
+	OutboundClicks      int64 `json:"outbound_clicks"`
+	ConfirmedDays       int32 `json:"confirmed_days"`
+	TotalDetailViews    int64 `json:"total_detail_views"`
+	TotalOutboundClicks int64 `json:"total_outbound_clicks"`
+	TotalConfirmedDays  int32 `json:"total_confirmed_days"`
+	HeatScore           int64 `json:"heat_score"`
 }
 
 func (q *Queries) NavigationStats(ctx context.Context, arg NavigationStatsParams) (NavigationStatsRow, error) {
@@ -461,6 +469,9 @@ func (q *Queries) NavigationStats(ctx context.Context, arg NavigationStatsParams
 		&i.DetailViews,
 		&i.OutboundClicks,
 		&i.ConfirmedDays,
+		&i.TotalDetailViews,
+		&i.TotalOutboundClicks,
+		&i.TotalConfirmedDays,
 		&i.HeatScore,
 	)
 	return i, err
