@@ -507,14 +507,15 @@ func (q *Queries) ManagementSiteAddresses(ctx context.Context, siteID uuid.UUID)
 }
 
 const managementSiteText = `-- name: ManagementSiteText :many
-SELECT locale,name,summary,body FROM site_localizations WHERE site_id=$1 ORDER BY locale
+SELECT locale,name,summary,body,operating_note FROM site_localizations WHERE site_id=$1 ORDER BY locale
 `
 
 type ManagementSiteTextRow struct {
-	Locale  string `json:"locale"`
-	Name    string `json:"name"`
-	Summary string `json:"summary"`
-	Body    string `json:"body"`
+	Locale        string `json:"locale"`
+	Name          string `json:"name"`
+	Summary       string `json:"summary"`
+	Body          string `json:"body"`
+	OperatingNote string `json:"operating_note"`
 }
 
 func (q *Queries) ManagementSiteText(ctx context.Context, siteID uuid.UUID) ([]ManagementSiteTextRow, error) {
@@ -531,6 +532,7 @@ func (q *Queries) ManagementSiteText(ctx context.Context, siteID uuid.UUID) ([]M
 			&i.Name,
 			&i.Summary,
 			&i.Body,
+			&i.OperatingNote,
 		); err != nil {
 			return nil, err
 		}
@@ -543,26 +545,28 @@ func (q *Queries) ManagementSiteText(ctx context.Context, siteID uuid.UUID) ([]M
 }
 
 const managementSites = `-- name: ManagementSites :many
-SELECT s.public_id,s.slug,s.revision,s.status,s.content_rating,
+SELECT s.public_id,s.slug,s.revision,s.status,s.content_rating,s.operating_status,
  coalesce(s.primary_category,'')::text AS primary_category,
  coalesce((SELECT l.name FROM site_localizations l WHERE l.site_id=s.id ORDER BY l.locale DESC LIMIT 1),s.public_id)::text AS name
 FROM sites s
 WHERE s.public_id>$1::text AND ($2::text='' OR s.status=$2)
  AND ($3::text='' OR s.content_rating=$3)
- AND (NOT $4::boolean OR s.primary_category IS NULL)
- AND ($5::text='' OR s.public_id=$5 OR EXISTS (
-  SELECT 1 FROM site_localizations l WHERE l.site_id=s.id AND strpos(lower(l.name),lower($5))>0)
-  OR EXISTS (SELECT 1 FROM site_addresses a WHERE a.site_id=s.id AND a.active AND strpos(lower(a.url),lower($5))>0))
-ORDER BY s.public_id LIMIT $6::integer
+ AND ($4::text='' OR s.operating_status=$4)
+ AND (NOT $5::boolean OR s.primary_category IS NULL)
+ AND ($6::text='' OR s.public_id=$6 OR EXISTS (
+  SELECT 1 FROM site_localizations l WHERE l.site_id=s.id AND strpos(lower(l.name),lower($6))>0)
+  OR EXISTS (SELECT 1 FROM site_addresses a WHERE a.site_id=s.id AND a.active AND strpos(lower(a.url),lower($6))>0))
+ORDER BY s.public_id LIMIT $7::integer
 `
 
 type ManagementSitesParams struct {
-	AfterID       string `json:"after_id"`
-	State         string `json:"state"`
-	Rating        string `json:"rating"`
-	Uncategorized bool   `json:"uncategorized"`
-	Keyword       string `json:"keyword"`
-	TakeRows      int32  `json:"take_rows"`
+	AfterID         string `json:"after_id"`
+	State           string `json:"state"`
+	Rating          string `json:"rating"`
+	OperatingStatus string `json:"operating_status"`
+	Uncategorized   bool   `json:"uncategorized"`
+	Keyword         string `json:"keyword"`
+	TakeRows        int32  `json:"take_rows"`
 }
 
 type ManagementSitesRow struct {
@@ -571,6 +575,7 @@ type ManagementSitesRow struct {
 	Revision        int64  `json:"revision"`
 	Status          string `json:"status"`
 	ContentRating   string `json:"content_rating"`
+	OperatingStatus string `json:"operating_status"`
 	PrimaryCategory string `json:"primary_category"`
 	Name            string `json:"name"`
 }
@@ -580,6 +585,7 @@ func (q *Queries) ManagementSites(ctx context.Context, arg ManagementSitesParams
 		arg.AfterID,
 		arg.State,
 		arg.Rating,
+		arg.OperatingStatus,
 		arg.Uncategorized,
 		arg.Keyword,
 		arg.TakeRows,
@@ -597,6 +603,7 @@ func (q *Queries) ManagementSites(ctx context.Context, arg ManagementSitesParams
 			&i.Revision,
 			&i.Status,
 			&i.ContentRating,
+			&i.OperatingStatus,
 			&i.PrimaryCategory,
 			&i.Name,
 		); err != nil {

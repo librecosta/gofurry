@@ -9,6 +9,15 @@ import (
 	"context"
 )
 
+const cancelSiteFirstCollection = `-- name: CancelSiteFirstCollection :exec
+DELETE FROM harvest_first_collection WHERE provider='web' AND public_id=$1
+`
+
+func (q *Queries) CancelSiteFirstCollection(ctx context.Context, publicID string) error {
+	_, err := q.db.Exec(ctx, cancelSiteFirstCollection, publicID)
+	return err
+}
+
 const claimHarvestFirstCollection = `-- name: ClaimHarvestFirstCollection :one
 WITH next AS (
     SELECT provider, public_id FROM harvest_first_collection
@@ -115,8 +124,8 @@ func (q *Queries) HarvestFirstSteamSources(ctx context.Context, publicID string)
 }
 
 const harvestFirstWebSources = `-- name: HarvestFirstWebSources :many
-SELECT DISTINCT a.url FROM site_addresses a JOIN sites s ON s.id = a.site_id
-WHERE s.public_id = $1 AND s.status IN ('draft','published') AND a.active
+SELECT DISTINCT a.url FROM site_addresses a JOIN site_collection_members s ON s.id = a.site_id
+WHERE s.public_id = $1 AND a.active
 ORDER BY a.url
 `
 

@@ -1,6 +1,6 @@
 -- name: SiteWebV2Addresses :many
 SELECT a.id,a.site_id,a.url,p.kind,p.effective_from AS created_at
-FROM site_addresses a JOIN sites s ON s.id=a.site_id
+FROM site_addresses a JOIN site_collection_members s ON s.id=a.site_id
 JOIN LATERAL (
  SELECT p.kind,p.effective_from FROM site_address_periods p WHERE p.address_id=a.id
  AND ((p.effective_from<=sqlc.arg(observed_at)::timestamptz
@@ -8,10 +8,10 @@ JOIN LATERAL (
    OR (a.active AND p.effective_until IS NULL))
  ORDER BY (p.effective_from<=sqlc.arg(observed_at)::timestamptz) DESC,p.effective_from DESC LIMIT 1
 ) p ON true
-WHERE s.status IN ('draft','published')
+WHERE (s.collection_resumed_at IS NULL OR sqlc.arg(observed_at)::timestamptz>=s.collection_resumed_at)
  AND ((substring(a.url from '^[^:]+://([^/?#]+)') = sqlc.arg(authority)::text
       OR (sqlc.arg(is_domain)::boolean AND split_part(substring(a.url from '^[^:]+://([^/?#]+)'),':',1) = sqlc.arg(authority)::text)))
-ORDER BY a.id;
+ORDER BY a.id FOR SHARE OF s;
 
 -- name: GetSiteWebV2Current :one
 SELECT observed_at,position,ruleset,facts FROM site_web_v2_current

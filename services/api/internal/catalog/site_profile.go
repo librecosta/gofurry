@@ -50,21 +50,25 @@ func (s *Service) SetSiteDescription(ctx context.Context, publicID string, revis
 
 type SiteLocalization struct {
 	Localization
-	Body string `json:"body,omitempty"`
+	Body          string `json:"body,omitempty"`
+	OperatingNote string `json:"operating_note,omitempty"`
 }
 
 type SiteDetail struct {
-	PublicID            string             `json:"public_id"`
-	Slug                string             `json:"slug"`
-	Localizations       []SiteLocalization `json:"localizations"`
-	Addresses           []Address          `json:"addresses"`
-	Reviewed            bool               `json:"reviewed"`
-	PrimaryCategory     string             `json:"primary_category,omitempty"`
-	SecondaryCategories []string           `json:"secondary_categories,omitempty"`
-	Tags                []NavigationTerm   `json:"tags,omitempty"`
-	FirstPublishedAt    *time.Time         `json:"first_published_at,omitempty"`
-	LogoURL             string             `json:"logo_url,omitempty"`
-	Technology          []SiteTechnology   `json:"technology,omitempty"`
+	PublicID             string             `json:"public_id"`
+	Slug                 string             `json:"slug"`
+	Localizations        []SiteLocalization `json:"localizations"`
+	Addresses            []Address          `json:"addresses"`
+	Reviewed             bool               `json:"reviewed"`
+	PrimaryCategory      string             `json:"primary_category,omitempty"`
+	SecondaryCategories  []string           `json:"secondary_categories,omitempty"`
+	Tags                 []NavigationTerm   `json:"tags,omitempty"`
+	FirstPublishedAt     *time.Time         `json:"first_published_at,omitempty"`
+	LogoURL              string             `json:"logo_url,omitempty"`
+	Technology           []SiteTechnology   `json:"technology,omitempty"`
+	OperatingStatus      string             `json:"operating_status"`
+	OperatingEffectiveOn string             `json:"operating_effective_on,omitempty"`
+	VisitAllowed         bool               `json:"visit_allowed"`
 }
 
 func (s *Service) PublishedSite(ctx context.Context, publicID string) (out SiteDetail, err error) {
@@ -83,6 +87,10 @@ func (s *Service) PublishedSite(ctx context.Context, publicID string) (out SiteD
 			return err
 		}
 		out.PublicID, out.Slug, out.Reviewed = row.PublicID, row.Slug, row.InteractionEligible
+		out.OperatingStatus, out.VisitAllowed = row.OperatingStatus, row.VisitAllowed
+		if row.OperatingEffectiveOn.Valid {
+			out.OperatingEffectiveOn = row.OperatingEffectiveOn.Time.Format(time.DateOnly)
+		}
 		out.Addresses = []Address{}
 		var addresses []Address
 		if json.Unmarshal(row.Localizations, &out.Localizations) != nil || json.Unmarshal(row.Addresses, &addresses) != nil {

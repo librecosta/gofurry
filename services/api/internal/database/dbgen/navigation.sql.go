@@ -42,7 +42,8 @@ func (q *Queries) AddNavigationReview(ctx context.Context, arg AddNavigationRevi
 
 const countNavigationInteraction = `-- name: CountNavigationInteraction :execrows
 WITH visible AS (
- SELECT s.id FROM site_public_navigation s WHERE s.public_id=$4 FOR SHARE OF s
+ SELECT s.id FROM site_public_navigation s
+ WHERE s.public_id=$4 AND ($3::integer=0 OR s.visit_allowed) FOR SHARE OF s
 )
 INSERT INTO site_interaction_days (site_id,utc_day,detail_views,outbound_clicks)
 SELECT id,$1::date,$2::integer,$3::integer FROM visible
@@ -83,7 +84,7 @@ func (q *Queries) LockNavigationHeat(ctx context.Context) (bool, error) {
 }
 
 const lockNavigationSite = `-- name: LockNavigationSite :one
-SELECT id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, first_published_at, content_rating, legacy_detail, primary_category, secondary_categories, navigation_tags, logo_asset_key, featured_cover_asset_key FROM sites WHERE public_id=$1 FOR UPDATE
+SELECT id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, first_published_at, content_rating, legacy_detail, primary_category, secondary_categories, navigation_tags, logo_asset_key, featured_cover_asset_key, operating_status, operating_effective_on, suspended_visit_allowed, operating_status_changed_at, operating_status_changed_by, collection_resumed_at FROM sites WHERE public_id=$1 FOR UPDATE
 `
 
 func (q *Queries) LockNavigationSite(ctx context.Context, publicID string) (Site, error) {
@@ -107,6 +108,12 @@ func (q *Queries) LockNavigationSite(ctx context.Context, publicID string) (Site
 		&i.NavigationTags,
 		&i.LogoAssetKey,
 		&i.FeaturedCoverAssetKey,
+		&i.OperatingStatus,
+		&i.OperatingEffectiveOn,
+		&i.SuspendedVisitAllowed,
+		&i.OperatingStatusChangedAt,
+		&i.OperatingStatusChangedBy,
+		&i.CollectionResumedAt,
 	)
 	return i, err
 }
@@ -123,7 +130,7 @@ func (q *Queries) LockSiteNavigationEditorial(ctx context.Context) (SiteNavigati
 }
 
 const managedEditorialSites = `-- name: ManagedEditorialSites :many
-SELECT s.public_id,s.slug,s.status,(v.id IS NOT NULL)::boolean AS public,
+SELECT s.public_id,s.slug,s.status,s.operating_status,(v.id IS NOT NULL)::boolean AS public,
  coalesce((SELECT jsonb_agg(jsonb_build_object('locale',l.locale,'name',l.name,'summary',l.summary) ORDER BY l.locale)
   FROM site_localizations l WHERE l.site_id=s.id),'[]'::jsonb)::jsonb AS localizations
 FROM unnest($1::text[]) WITH ORDINALITY AS chosen(public_id,position)
@@ -133,11 +140,12 @@ ORDER BY chosen.position
 `
 
 type ManagedEditorialSitesRow struct {
-	PublicID      string `json:"public_id"`
-	Slug          string `json:"slug"`
-	Status        string `json:"status"`
-	Public        bool   `json:"public"`
-	Localizations []byte `json:"localizations"`
+	PublicID        string `json:"public_id"`
+	Slug            string `json:"slug"`
+	Status          string `json:"status"`
+	OperatingStatus string `json:"operating_status"`
+	Public          bool   `json:"public"`
+	Localizations   []byte `json:"localizations"`
 }
 
 func (q *Queries) ManagedEditorialSites(ctx context.Context, siteIds []string) ([]ManagedEditorialSitesRow, error) {
@@ -153,6 +161,7 @@ func (q *Queries) ManagedEditorialSites(ctx context.Context, siteIds []string) (
 			&i.PublicID,
 			&i.Slug,
 			&i.Status,
+			&i.OperatingStatus,
 			&i.Public,
 			&i.Localizations,
 		); err != nil {
@@ -168,7 +177,8 @@ func (q *Queries) ManagedEditorialSites(ctx context.Context, siteIds []string) (
 
 const navigationCategoryCounts = `-- name: NavigationCategoryCounts :many
 SELECT c.code::text AS code,count(*)::bigint AS count FROM site_public_navigation s
-CROSS JOIN LATERAL unnest(ARRAY[s.primary_category]||s.secondary_categories) AS c(code) WHERE c.code IS NOT NULL GROUP BY c.code
+CROSS JOIN LATERAL unnest(ARRAY[s.primary_category]||s.secondary_categories) AS c(code)
+WHERE s.discoverable AND c.code IS NOT NULL GROUP BY c.code
 `
 
 type NavigationCategoryCountsRow struct {
@@ -209,7 +219,7 @@ WITH scored AS MATERIALIZED (
    ORDER BY (l.locale=$5::text) DESC,l.locale LIMIT 1
   ),'') ELSE '' END COLLATE "C" AS name_key
  FROM site_public_navigation s
- LEFT JOIN site_navigation_heat h ON $2::boolean AND h.site_id=s.id
+ LEFT JOIN site_navigation_heat h ON $2::boolean AND h.site_id=s.id AND s.discoverable
  CROSS JOIN LATERAL (
   SELECT coalesce(bool_or(lower(l.name)=lower($6::text)),false) AS exact_name,
    coalesce(bool_or(starts_with(lower(l.name),lower($6::text))),false) AS prefix_name,
@@ -217,16 +227,18 @@ WITH scored AS MATERIALIZED (
    coalesce(bool_or(strpos(lower(l.summary),lower($6::text))>0),false) AS in_summary
   FROM site_localizations l WHERE $6::text<>'' AND l.site_id=s.id
  ) f
- WHERE (cardinality($7::text[])=0 OR s.primary_category=ANY($7::text[])
-  OR s.secondary_categories && $7::text[])
- AND (cardinality($8::text[])=0 OR s.navigation_tags && $8::text[])
+ WHERE ($7::text='all' OR
+  CASE WHEN $7::text='available' THEN s.discoverable ELSE s.operating_status=$7 END)
+ AND (cardinality($8::text[])=0 OR s.primary_category=ANY($8::text[])
+  OR s.secondary_categories && $8::text[])
+ AND (cardinality($9::text[])=0 OR s.navigation_tags && $9::text[])
  AND ($6::text='' OR f.in_name OR f.in_summary OR s.navigation_tags && $4::text[])
 ), anchor AS MATERIALIZED (
  SELECT id, public_id, metric, name_key FROM scored WHERE public_id=$1::text
 ), page AS (
  SELECT a.id, a.public_id, a.metric, a.name_key FROM scored a LEFT JOIN anchor b ON true
  WHERE $1::text='' OR a.metric<b.metric OR (a.metric=b.metric AND (a.name_key,a.public_id)>(b.name_key,b.public_id))
- ORDER BY a.metric DESC,a.name_key,a.public_id LIMIT $9
+ ORDER BY a.metric DESC,a.name_key,a.public_id LIMIT $10
 )
 SELECT (SELECT count(*) FROM scored)::bigint AS total, ($1::text='' OR EXISTS(SELECT 1 FROM anchor))::boolean AS cursor_valid,
  coalesce(jsonb_agg(jsonb_build_object(
@@ -234,23 +246,24 @@ SELECT (SELECT count(*) FROM scored)::bigint AS total, ($1::text='' OR EXISTS(SE
    'heat_qualified',$2::boolean AND p.metric>0,
    'heat_score',CASE WHEN $2::boolean AND p.metric>0 THEN round(p.metric::numeric / 64000000)::bigint END,
    'tags',s.navigation_tags,'first_published_at',s.first_published_at,
-   'logo_asset_key',s.logo_asset_key,'visit_url',a.url,
+   'logo_asset_key',s.logo_asset_key,'visit_url',a.url,'operating_status',s.operating_status,
    'localizations',coalesce((SELECT jsonb_agg(jsonb_build_object('locale',l.locale,'name',l.name,'summary',l.summary) ORDER BY l.locale)
     FROM site_localizations l WHERE l.site_id=s.id),'[]'::jsonb)) ORDER BY p.metric DESC,p.name_key,p.public_id),'[]'::jsonb)::jsonb AS items
-FROM page p JOIN sites s ON s.id=p.id
-LEFT JOIN site_addresses a ON a.site_id=s.id AND a.active AND a.kind='primary'
+FROM page p JOIN site_public_navigation s ON s.id=p.id
+LEFT JOIN site_addresses a ON a.site_id=s.id AND a.active AND a.kind='primary' AND s.visit_allowed
 `
 
 type NavigationDirectoryParams struct {
-	AfterID    string   `json:"after_id"`
-	UseHeat    bool     `json:"use_heat"`
-	OrderBy    string   `json:"order_by"`
-	SearchTags []string `json:"search_tags"`
-	Locale     string   `json:"locale"`
-	Keyword    string   `json:"keyword"`
-	Categories []string `json:"categories"`
-	Tags       []string `json:"tags"`
-	PageSize   int32    `json:"page_size"`
+	AfterID         string   `json:"after_id"`
+	UseHeat         bool     `json:"use_heat"`
+	OrderBy         string   `json:"order_by"`
+	SearchTags      []string `json:"search_tags"`
+	Locale          string   `json:"locale"`
+	Keyword         string   `json:"keyword"`
+	OperatingStatus string   `json:"operating_status"`
+	Categories      []string `json:"categories"`
+	Tags            []string `json:"tags"`
+	PageSize        int32    `json:"page_size"`
 }
 
 type NavigationDirectoryRow struct {
@@ -267,6 +280,7 @@ func (q *Queries) NavigationDirectory(ctx context.Context, arg NavigationDirecto
 		arg.SearchTags,
 		arg.Locale,
 		arg.Keyword,
+		arg.OperatingStatus,
 		arg.Categories,
 		arg.Tags,
 		arg.PageSize,
@@ -298,16 +312,16 @@ WITH featured AS (
  SELECT s.id,chosen.position::integer AS rank
  FROM site_navigation_editorial e
  CROSS JOIN LATERAL unnest(e.featured_sites) WITH ORDINALITY AS chosen(public_id,position)
- JOIN site_public_navigation s ON s.public_id=chosen.public_id
+ JOIN site_public_navigation s ON s.public_id=chosen.public_id AND s.discoverable
 ), trending AS (
  SELECT s.id,row_number() OVER (ORDER BY h.score DESC,s.public_id)::integer AS rank,
   round(h.score::numeric / 64000000)::bigint AS heat_score
  FROM site_navigation_heat h JOIN site_public_navigation s ON s.id=h.site_id
- WHERE $1::boolean
+ WHERE $1::boolean AND s.discoverable
  ORDER BY h.score DESC,s.public_id LIMIT 6
 ), recent AS (
  SELECT s.id,row_number() OVER (ORDER BY s.first_published_at DESC NULLS LAST,s.public_id)::integer AS rank
- FROM site_public_navigation s WHERE s.first_published_at IS NOT NULL
+ FROM site_public_navigation s WHERE s.first_published_at IS NOT NULL AND s.discoverable
  ORDER BY s.first_published_at DESC NULLS LAST,s.public_id LIMIT 8
 ), sections AS (
  SELECT 'featured'::text AS section,rank,id,NULL::bigint AS heat_score FROM featured
@@ -316,7 +330,7 @@ WITH featured AS (
 )
 SELECT x.section,jsonb_build_object('public_id',s.public_id,'slug',s.slug,'primary_category',s.primary_category,
  'secondary_categories',s.secondary_categories,'tags',s.navigation_tags,'first_published_at',s.first_published_at,
- 'logo_asset_key',s.logo_asset_key,'visit_url',a.url,'rank',CASE WHEN x.section='trending' THEN x.rank END,'heat_score',x.heat_score,
+ 'logo_asset_key',s.logo_asset_key,'visit_url',a.url,'operating_status',s.operating_status,'rank',CASE WHEN x.section='trending' THEN x.rank END,'heat_score',x.heat_score,
  'localizations',coalesce((SELECT jsonb_agg(jsonb_build_object('locale',l.locale,'name',l.name,'summary',l.summary) ORDER BY l.locale)
  FROM site_localizations l WHERE l.site_id=s.id),'[]'::jsonb))::jsonb AS item
 FROM sections x JOIN sites s ON s.id=x.id
@@ -353,11 +367,11 @@ const navigationRandom = `-- name: NavigationRandom :many
 WITH candidates AS MATERIALIZED (
  SELECT v.id,row_number() OVER (ORDER BY v.public_id=ANY($1::text[]),
   v.public_id=ANY($2::text[]),random(),v.public_id) AS position
- FROM site_public_navigation v ORDER BY position LIMIT 3
+ FROM site_public_navigation v WHERE v.discoverable ORDER BY position LIMIT 3
 )
 SELECT jsonb_build_object('public_id',s.public_id,'slug',s.slug,'primary_category',s.primary_category,
  'secondary_categories',s.secondary_categories,'tags',s.navigation_tags,'first_published_at',s.first_published_at,
- 'logo_asset_key',s.logo_asset_key,'visit_url',a.url,
+ 'logo_asset_key',s.logo_asset_key,'visit_url',a.url,'operating_status',s.operating_status,
  'localizations',coalesce((SELECT jsonb_agg(jsonb_build_object('locale',l.locale,'name',l.name,'summary',l.summary) ORDER BY l.locale)
  FROM site_localizations l WHERE l.site_id=s.id),'[]'::jsonb))::jsonb AS item
 FROM candidates c JOIN sites s ON s.id=c.id
@@ -401,7 +415,7 @@ WITH subject AS MATERIALIZED (
    WHEN n.secondary_categories&&s.secondary_categories THEN 1 ELSE 0 END AS category_score,
   (SELECT count(*) FROM unnest(n.navigation_tags) t(code) WHERE t.code=ANY(s.navigation_tags)) AS tags_score,
   coalesce(h.score,0) AS heat_score
- FROM subject s JOIN site_public_navigation n ON n.id<>s.id
+ FROM subject s JOIN site_public_navigation n ON n.id<>s.id AND n.discoverable
  LEFT JOIN site_navigation_heat h ON $2::boolean AND h.site_id=n.id
  WHERE n.primary_category=ANY(ARRAY[s.primary_category]||s.secondary_categories)
   OR n.secondary_categories&&(ARRAY[s.primary_category]||s.secondary_categories)
@@ -414,7 +428,7 @@ WITH subject AS MATERIALIZED (
 SELECT coalesce((SELECT jsonb_agg(jsonb_build_object(
  'public_id',s.public_id,'slug',s.slug,'primary_category',s.primary_category,'secondary_categories',s.secondary_categories,
  'tags',s.navigation_tags,'first_published_at',s.first_published_at,
- 'logo_asset_key',s.logo_asset_key,
+ 'logo_asset_key',s.logo_asset_key,'operating_status',s.operating_status,
  'localizations',coalesce((SELECT jsonb_agg(jsonb_build_object('locale',l.locale,'name',l.name) ORDER BY l.locale)
   FROM site_localizations l WHERE l.site_id=s.id),'[]'::jsonb)) ORDER BY p.ordinal)
  FROM picks p JOIN sites s ON s.id=p.id),'[]'::jsonb)::jsonb AS items
@@ -443,7 +457,7 @@ SELECT coalesce(sum(d.detail_views) FILTER (WHERE d.utc_day>=$1::date-6),0)::big
  coalesce(round(h.score::numeric / 64000000),0)::bigint AS heat_score
 FROM site_public_navigation s LEFT JOIN site_interaction_days d ON d.site_id=s.id
  AND d.utc_day<=$1::date
-LEFT JOIN site_navigation_heat h ON h.site_id=s.id
+LEFT JOIN site_navigation_heat h ON h.site_id=s.id AND s.discoverable
 WHERE s.public_id=$2 GROUP BY s.id,h.score
 `
 
@@ -492,7 +506,7 @@ const refreshNavigationHeat = `-- name: RefreshNavigationHeat :one
 WITH weighted AS MATERIALIZED (
  SELECT d.site_id,sum((d.detail_views::bigint+3*d.outbound_clicks::bigint) *
   (ARRAY[64000000,54400000,46240000,39304000,33408400,28397140,24137569])[1+($1::date-d.utc_day)])::bigint AS score
- FROM site_interaction_days d JOIN site_public_navigation s ON s.id=d.site_id
+ FROM site_interaction_days d JOIN site_public_navigation s ON s.id=d.site_id AND s.discoverable
  WHERE d.utc_day BETWEEN $1::date-6 AND $1::date
  GROUP BY d.site_id HAVING count(*)>=2 AND sum(d.detail_views::bigint+d.outbound_clicks::bigint)>=10
 ), saved AS (
@@ -535,7 +549,7 @@ func (q *Queries) SaveSiteNavigationEditorial(ctx context.Context, featuredSites
 const updateNavigationSite = `-- name: UpdateNavigationSite :one
 UPDATE sites SET content_rating=$2,legacy_detail=false,primary_category=$3,secondary_categories=$4,
  navigation_tags=$5,revision=revision+1,updated_at=transaction_timestamp()
-WHERE id=$1 RETURNING id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, first_published_at, content_rating, legacy_detail, primary_category, secondary_categories, navigation_tags, logo_asset_key, featured_cover_asset_key
+WHERE id=$1 RETURNING id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, first_published_at, content_rating, legacy_detail, primary_category, secondary_categories, navigation_tags, logo_asset_key, featured_cover_asset_key, operating_status, operating_effective_on, suspended_visit_allowed, operating_status_changed_at, operating_status_changed_by, collection_resumed_at
 `
 
 type UpdateNavigationSiteParams struct {
@@ -573,6 +587,12 @@ func (q *Queries) UpdateNavigationSite(ctx context.Context, arg UpdateNavigation
 		&i.NavigationTags,
 		&i.LogoAssetKey,
 		&i.FeaturedCoverAssetKey,
+		&i.OperatingStatus,
+		&i.OperatingEffectiveOn,
+		&i.SuspendedVisitAllowed,
+		&i.OperatingStatusChangedAt,
+		&i.OperatingStatusChangedBy,
+		&i.CollectionResumedAt,
 	)
 	return i, err
 }

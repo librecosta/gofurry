@@ -47,14 +47,14 @@ export async function searchCatalog(q: string, locale: Locale, limit: 4 | 12, si
 function queryCatalog(q: string, locale: Locale, limit: 4 | 12, signal: AbortSignal): Record<keyof CatalogSearch, Promise<SearchGroup>> {
   const region = navigationRegion()
   const sites = async (): Promise<SearchResult[]> => {
-    const result = await readDirectory({ ...emptyCriteria, q: normalizeKeyword(q) }, locale, { pageSize: limit, signal })
+    const result = await readDirectory({ ...emptyCriteria, q: normalizeKeyword(q), operating_status: 'all' }, locale, { pageSize: limit, signal })
     if (!result || result.items.length > limit) throw new Error('Invalid site search response')
     return result.items.map(item => {
       const copy = displayCopy(item, locale)
       return {
         href: entityPath('sites', item.public_id, item.slug, locale, region), name: copy.name, locale: copy.locale,
         detail: item.primary_category ? categories[item.primary_category][locale] : siteCopy[locale].uncategorized,
-        image: item.logo_url,
+        image: item.logo_url, operatingStatus: item.operating_status,
       }
     })
   }

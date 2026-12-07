@@ -12,7 +12,6 @@ import (
 	"github.com/librecosta/gofurry/services/api/internal/collection"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
 	"github.com/librecosta/gofurry/services/api/internal/storage"
-	"github.com/librecosta/gofurry/services/api/internal/yearbook"
 )
 
 type publication struct {
@@ -52,7 +51,7 @@ type featureChange struct {
 
 func (o *Operations) sites(g fiber.Router) {
 	g.Get("/sites", func(c fiber.Ctx) error {
-		v, err := search(c, "q", "status", "after", "rating", "uncategorized", "limit")
+		v, err := search(c, "q", "status", "after", "rating", "uncategorized", "limit", "operating_status")
 		if err != nil {
 			return err
 		}
@@ -65,6 +64,10 @@ func (o *Operations) sites(g fiber.Router) {
 		if uncategorized != "" && uncategorized != "true" {
 			return fiber.ErrBadRequest
 		}
+		operating := v.Get("operating_status")
+		if operating != "" && !catalog.SiteOperatingStatus(operating) {
+			return fiber.ErrBadRequest
+		}
 		limit := pageSize
 		if v.Has("limit") {
 			limit, err = strconv.Atoi(v.Get("limit"))
@@ -72,7 +75,7 @@ func (o *Operations) sites(g fiber.Router) {
 				return fiber.ErrBadRequest
 			}
 		}
-		rows, err := dbgen.New(o.Pool).ManagementSites(c.Context(), dbgen.ManagementSitesParams{AfterID: v.Get("after"), Keyword: v.Get("q"), State: v.Get("status"), Rating: rating, Uncategorized: uncategorized == "true", TakeRows: int32(limit + 1)})
+		rows, err := dbgen.New(o.Pool).ManagementSites(c.Context(), dbgen.ManagementSitesParams{AfterID: v.Get("after"), Keyword: v.Get("q"), State: v.Get("status"), Rating: rating, Uncategorized: uncategorized == "true", TakeRows: int32(limit + 1), OperatingStatus: operating})
 		return page(c, rows, err, limit, func(row dbgen.ManagementSitesRow) string { return row.PublicID })
 	})
 	g.Get("/sites/taxonomy", func(c fiber.Ctx) error {
@@ -103,7 +106,7 @@ func (o *Operations) sites(g fiber.Router) {
 
 	g.Post("/sites", editOnly, writeOperation(o, "site.create", func(ctx context.Context, s *catalog.Service, q *dbgen.Queries, id string, in catalog.SiteManagementEdit, d catalog.PublicationDecision) (catalog.ManagementResult, error) {
 		result, err := save(ctx, s, q, id, in, d)
-		if err == nil && o.Harvest != nil {
+		if err == nil && o.Harvest != nil && in.OperatingStatus != catalog.SiteOperatingClosed {
 			err = q.EnqueueHarvestFirstCollection(ctx, dbgen.EnqueueHarvestFirstCollectionParams{Provider: "web", PublicID: result.Target})
 		}
 		return result, err
@@ -133,13 +136,8 @@ func (o *Operations) site(ctx context.Context, id string) (siteDetail, error) {
 	if err != nil {
 		return detail, err
 	}
-	years, err := yearbook.New(o.Pool).Years(ctx, id)
-	if err == nil {
-		detail.Yearbooks = years
-	} else if !errors.Is(err, yearbook.ErrMissing) {
-		return detail, err
-	}
-	return detail, nil
+	detail.Yearbooks, err = dbgen.New(o.Pool).ManagementSiteYearbooks(ctx, id)
+	return detail, err
 }
 
 func (o *Operations) asset(c fiber.Ctx) error {

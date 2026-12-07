@@ -1,5 +1,5 @@
 import type { Card, CategoryCode, Term } from '../navigation/data'
-import { categoryCodes } from '../navigation/contracts'
+import { categoryCodes, operatingStatus, type OperatingStatus } from '../navigation/contracts'
 import { safeBusinessURL, safeImageURL, tagCodes } from '../navigation/data'
 
 type Observation = {
@@ -20,6 +20,9 @@ export type SiteStats = {
 }
 export type SiteProfileData = {
   reviewed: boolean
+  operatingStatus: OperatingStatus
+  operatingEffectiveOn?: string
+  visitAllowed: boolean
   addresses: { kind: 'primary' | 'alternate'; url: string }[]
   primaryCategory?: CategoryCode
   secondaryCategories: CategoryCode[]
@@ -79,6 +82,9 @@ export function decodeSiteProfile(item: Record<string, unknown>): SiteProfileDat
     tag && tagCodes.some(code => code === tag.code) && typeof tag.zh === 'string' && typeof tag.en === 'string') : []
   return {
     reviewed, addresses, primaryCategory: reviewed ? primaryCategory : undefined, tags,
+    operatingStatus: operatingStatus(item.operating_status),
+    operatingEffectiveOn: validDate(item.operating_effective_on) ? item.operating_effective_on : undefined,
+    visitAllowed: item.visit_allowed === true,
     secondaryCategories: reviewed && Array.isArray(item.secondary_categories) ? item.secondary_categories.filter(category).slice(0, 2) : [],
     firstPublishedAt: reviewed && validDate(item.first_published_at) ? item.first_published_at : undefined,
     logo: reviewed ? safeImageURL(typeof item.logo_url === 'string' ? item.logo_url : undefined, 'logo') : undefined,

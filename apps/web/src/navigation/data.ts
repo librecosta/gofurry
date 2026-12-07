@@ -1,7 +1,7 @@
 import { defaultStringifySearch } from '@tanstack/react-router'
 import { localizedPath } from '../locale-path'
 import type { Locale, Region } from '../locale-path'
-import { categoryCodes } from './contracts'
+import { categoryCodes, operatingFilters, operatingStatus, type OperatingFilter, type OperatingStatus } from './contracts'
 
 export type CategoryCode = typeof categoryCodes[number]
 export const tagCodes = ['forum', 'portfolio', 'fursuit', 'tutorial', 'wiki', 'directory', 'podcast', 'webcomic', 'roleplay', 'modding', 'convention'] as const
@@ -12,6 +12,7 @@ export type Term = { code: string; zh: string; en: string }
 export type Card = {
   public_id: string; slug: string; localizations: { locale: Locale; name: string; summary?: string }[]
   primary_category: CategoryCode | null; tags: string[]; first_published_at: string | null
+  operating_status?: OperatingStatus
   logo_url?: string; cover_url?: string; visit_url?: string; rank?: number; heat_score?: number
 }
 type Heat = { status: 'ready' | 'cold' | 'stale' }
@@ -24,7 +25,7 @@ export type Directory = {
   heat: Heat; tag_registry: Term[]; interactions: boolean
 }
 
-export type Criteria = { q: string; category: string[]; tags: string[]; sort?: Sort }
+export type Criteria = { q: string; category: string[]; tags: string[]; sort?: Sort; operating_status?: OperatingFilter }
 export const emptyCriteria: Criteria = { q: '', category: [], tags: [] }
 export const normalizeKeyword = (text: string) => Array.from(text.replace(/\p{Cc}/gu, '').trim()).slice(0, 80).join('')
 const oneOf = (allowed: readonly string[]) => (value: string) => allowed.includes(value)
@@ -40,6 +41,7 @@ export function normalizeCriteria(raw: Record<string, unknown>): Criteria {
   return {
     q, category: codes(raw.category, oneOf(categoryCodes)), tags: codes(raw.tags, oneOf(tagCodes)),
     sort: sort === 'relevance' && !q ? undefined : sort,
+    operating_status: operatingFilters.find(status => status !== 'available' && status === raw.operating_status),
   }
 }
 
@@ -50,6 +52,7 @@ export function criteriaParams(c: Criteria) {
     q: c.q || undefined, category: c.category.slice().sort().join(',') || undefined,
     tags: c.tags.slice().sort().join(',') || undefined,
     sort: c.sort,
+    operating_status: c.operating_status === 'available' ? undefined : c.operating_status,
   }
 }
 export const criteriaQuery = (criteria: Criteria) => defaultStringifySearch(criteriaParams(criteria))
@@ -103,7 +106,7 @@ function card(value: unknown): Card {
     }))
   return {
     public_id: c.public_id, slug: c.slug, primary_category: (c.primary_category ?? null) as CategoryCode | null, localizations: c.localizations,
-    tags: c.tags, first_published_at: c.first_published_at,
+    tags: c.tags, first_published_at: c.first_published_at, operating_status: operatingStatus(c.operating_status),
     visit_url: safeBusinessURL(typeof c.visit_url === 'string' ? c.visit_url : undefined),
     logo_url: safeImageURL(typeof c.logo_url === 'string' ? c.logo_url : undefined, 'logo'),
     cover_url: safeImageURL(typeof c.cover_url === 'string' ? c.cover_url : undefined, 'cover'),

@@ -10,12 +10,13 @@ VALUES ($1,$2,$3,$4,$5,$6,$7);
 SELECT action,target,revision,occurred_at FROM management_operations WHERE request_id=$1 AND actor_id=$2;
 
 -- name: ManagementSites :many
-SELECT s.public_id,s.slug,s.revision,s.status,s.content_rating,
+SELECT s.public_id,s.slug,s.revision,s.status,s.content_rating,s.operating_status,
  coalesce(s.primary_category,'')::text AS primary_category,
  coalesce((SELECT l.name FROM site_localizations l WHERE l.site_id=s.id ORDER BY l.locale DESC LIMIT 1),s.public_id)::text AS name
 FROM sites s
 WHERE s.public_id>sqlc.arg(after_id)::text AND (sqlc.arg(state)::text='' OR s.status=sqlc.arg(state))
  AND (sqlc.arg(rating)::text='' OR s.content_rating=sqlc.arg(rating))
+ AND (sqlc.arg(operating_status)::text='' OR s.operating_status=sqlc.arg(operating_status))
  AND (NOT sqlc.arg(uncategorized)::boolean OR s.primary_category IS NULL)
  AND (sqlc.arg(keyword)::text='' OR s.public_id=sqlc.arg(keyword) OR EXISTS (
   SELECT 1 FROM site_localizations l WHERE l.site_id=s.id AND strpos(lower(l.name),lower(sqlc.arg(keyword)))>0)
@@ -23,7 +24,7 @@ WHERE s.public_id>sqlc.arg(after_id)::text AND (sqlc.arg(state)::text='' OR s.st
 ORDER BY s.public_id LIMIT sqlc.arg(take_rows)::integer;
 
 -- name: ManagementSiteText :many
-SELECT locale,name,summary,body FROM site_localizations WHERE site_id=$1 ORDER BY locale;
+SELECT locale,name,summary,body,operating_note FROM site_localizations WHERE site_id=$1 ORDER BY locale;
 
 -- name: ManagementSiteAddresses :many
 SELECT kind,url FROM site_addresses WHERE site_id=$1 AND active ORDER BY kind DESC,url;

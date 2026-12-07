@@ -148,3 +148,4 @@
   }
   .pageGroups { grid-template-columns: minmax(0, 1fr); }
 }
+.resultMetadata { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-4); }

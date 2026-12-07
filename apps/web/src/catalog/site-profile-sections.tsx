@@ -13,6 +13,8 @@ import { Breadcrumb } from '../main/ui/navigation'
 import { addedDate, SiteLogo } from '../navigation/cards'
 import { directoryHref, emptyCriteria, type CategoryCode } from '../navigation/data'
 import { categories, copy as navigationCopy } from '../navigation/messages'
+import type { OperatingStatus } from '../navigation/contracts'
+import { operatingCopy, SiteOperatingBadge } from '../navigation/site-operating'
 import { yearbookPath } from '../yearbook/path'
 import type { Localized } from './detail-server'
 import type { SiteStats, Technology, TechnologyCategory } from './site-profile-data'
@@ -21,10 +23,13 @@ import styles from './site-profile.module.scss'
 
 type Context = { locale: Locale; region: Region }
 
-export function SiteIdentity({ display, locale, region, logo, category, primary, outbound, heading: Heading = 'h1' }: Context & {
+export function SiteIdentity({ display, locale, region, logo, category, primary, status = 'active', effectiveOn, visitAllowed, outbound, heading: Heading = 'h1' }: Context & {
   display: Localized; logo?: string; category?: CategoryCode; primary?: string; outbound?: MouseEventHandler<HTMLAnchorElement>; heading?: 'h1' | 'h4'
+  status?: OperatingStatus; effectiveOn?: string; visitAllowed: boolean
 }) {
   const m = copy[locale], channel = navigationCopy[locale]
+  const operating = operatingCopy[locale]
+  const date = status === 'active' ? null : addedDate(effectiveOn ?? null, locale)
   const crumbs = [{ href: directoryHref(locale, region), label: channel.directory, internal: true }]
   if (category) crumbs.push({ href: directoryHref(locale, region, { ...emptyCriteria, category: [category] }), label: categories[category][locale], internal: true })
   return <header className={styles.identity}>
@@ -32,13 +37,18 @@ export function SiteIdentity({ display, locale, region, logo, category, primary,
     <div className={styles.identityRow}>
       <SiteLogo className={styles.mark} src={logo} name={display.name} locale={display.locale} />
       <div className={styles.identityCopy}>
-        <Heading className={styles.title} lang={display.locale}>{display.name}</Heading>
+        <div className={styles.titleRow}>
+          <Heading className={styles.title} lang={display.locale}>{display.name}</Heading>
+          <SiteOperatingBadge status={status} locale={locale} />
+        </div>
         {primary && <p className={styles.domain}>{new URL(primary).host}</p>}
         {display.summary && <p className={styles.summary} lang={display.locale}>{display.summary}</p>}
+        {status !== 'active' && display.operating_note && <p className={styles.operatingNote} lang={display.locale}>{display.operating_note}</p>}
+        {date && <p className={styles.metadata}>{operating.effective} <time dateTime={effectiveOn}>{date}</time></p>}
         {display.locale !== locale && <p className={styles.metadata}>{m.untranslated}</p>}
       </div>
-      {primary && <ButtonLink className={styles.visit} href={primary} target="_blank" rel="noopener noreferrer" aria-description={channel.newTab}
-        onClick={outbound} onAuxClick={outbound}>{channel.visit}<ArrowUpRightIcon size={16} aria-hidden /></ButtonLink>}
+      {primary && visitAllowed && <ButtonLink className={styles.visit} href={primary} target="_blank" rel="noopener noreferrer" aria-description={channel.newTab}
+        onClick={outbound} onAuxClick={outbound}>{status === 'read_only' ? operating.visitArchive : channel.visit}<ArrowUpRightIcon size={16} aria-hidden /></ButtonLink>}
     </div>
   </header>
 }
@@ -79,8 +89,8 @@ export function SiteStatistics({ stats, locale, heading = 'h2' }: { stats: SiteS
   </section>
 }
 
-export function SiteTechnologyOverview({ facts, locale, heading = 'h2', initiallyOpen }: {
-  facts: Technology[]; locale: Locale; heading?: 'h2' | 'h4'; initiallyOpen?: boolean
+export function SiteTechnologyOverview({ facts, locale, heading = 'h2', initiallyOpen, historical }: {
+  facts: Technology[]; locale: Locale; heading?: 'h2' | 'h4'; initiallyOpen?: boolean; historical?: boolean
 }) {
   const id = useId()
   const m = copy[locale]
@@ -90,6 +100,7 @@ export function SiteTechnologyOverview({ facts, locale, heading = 'h2', initiall
   if (!http && !tls && !detected.length) return null
   return <section aria-labelledby={id}>
     <SectionHeader id={id} as={heading} title={m.technology} variant="compact" />
+    {historical && <p className={styles.historyLabel}>{operatingCopy[locale].historical}</p>}
     <div className={styles.observations}>
       {(http || tls) && <dl>
         {http && <div className={styles.observation}><dt>{m.http}</dt><dd>

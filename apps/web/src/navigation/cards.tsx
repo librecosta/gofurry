@@ -5,6 +5,7 @@ import { Tag } from '../main/ui/data-display'
 import { type Card, type Term } from './data'
 import { categories, copy } from './messages'
 import { siteOutbound } from './site-interactions'
+import { operatingCopy } from './site-operating'
 import { tagPalettes } from './palettes'
 import styles from './sites.module.scss'
 
@@ -33,9 +34,10 @@ export function SiteLogo({ name, locale, src, className }: { name: string; local
 export function SiteVisit({ site, ctx, iconOnly, label, className }: { site: Card; ctx: CardContext; iconOnly?: boolean; label?: string; className?: string }) {
   if (!site.visit_url) return null
   const m = copy[ctx.locale]
+  const wording = site.operating_status === 'read_only' ? operatingCopy[ctx.locale].visitArchive : m.visit
   const visit = ctx.interactions ? (event: Parameters<typeof siteOutbound>[1]) => siteOutbound(site.public_id, event) : undefined
   return <a className={className} href={site.visit_url} target="_blank" rel="noopener noreferrer" onClick={visit} onAuxClick={visit}
-    aria-label={`${m.visit} · ${localization(site, ctx.locale).name} (${m.newTab})`}>{!iconOnly && (label ?? m.visit)}<ArrowUpRightIcon size={15} aria-hidden="true" /></a>
+    aria-label={`${wording} · ${localization(site, ctx.locale).name} (${m.newTab})`}>{!iconOnly && (site.operating_status === 'read_only' ? wording : label ?? wording)}<ArrowUpRightIcon size={15} aria-hidden="true" /></a>
 }
 
 export function addedDate(value: string | null, locale: Locale) {

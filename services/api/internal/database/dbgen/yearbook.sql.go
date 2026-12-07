@@ -110,7 +110,7 @@ func (q *Queries) AuditYearbookReferences(ctx context.Context) ([]AuditYearbookR
 }
 
 const findYearbookSite = `-- name: FindYearbookSite :one
-SELECT id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, first_published_at, content_rating, legacy_detail, primary_category, secondary_categories, navigation_tags, logo_asset_key, featured_cover_asset_key FROM sites WHERE public_id=$1
+SELECT id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, first_published_at, content_rating, legacy_detail, primary_category, secondary_categories, navigation_tags, logo_asset_key, featured_cover_asset_key, operating_status, operating_effective_on, suspended_visit_allowed, operating_status_changed_at, operating_status_changed_by, collection_resumed_at FROM sites WHERE public_id=$1
 `
 
 func (q *Queries) FindYearbookSite(ctx context.Context, publicID string) (Site, error) {
@@ -134,6 +134,12 @@ func (q *Queries) FindYearbookSite(ctx context.Context, publicID string) (Site, 
 		&i.NavigationTags,
 		&i.LogoAssetKey,
 		&i.FeaturedCoverAssetKey,
+		&i.OperatingStatus,
+		&i.OperatingEffectiveOn,
+		&i.SuspendedVisitAllowed,
+		&i.OperatingStatusChangedAt,
+		&i.OperatingStatusChangedBy,
+		&i.CollectionResumedAt,
 	)
 	return i, err
 }
@@ -157,7 +163,7 @@ func (q *Queries) HideYearbook(ctx context.Context, arg HideYearbookParams) (int
 }
 
 const lockYearbookSite = `-- name: LockYearbookSite :one
-SELECT id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, first_published_at, content_rating, legacy_detail, primary_category, secondary_categories, navigation_tags, logo_asset_key, featured_cover_asset_key FROM sites WHERE public_id=$1 FOR UPDATE
+SELECT id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, first_published_at, content_rating, legacy_detail, primary_category, secondary_categories, navigation_tags, logo_asset_key, featured_cover_asset_key, operating_status, operating_effective_on, suspended_visit_allowed, operating_status_changed_at, operating_status_changed_by, collection_resumed_at FROM sites WHERE public_id=$1 FOR UPDATE
 `
 
 func (q *Queries) LockYearbookSite(ctx context.Context, publicID string) (Site, error) {
@@ -181,8 +187,39 @@ func (q *Queries) LockYearbookSite(ctx context.Context, publicID string) (Site, 
 		&i.NavigationTags,
 		&i.LogoAssetKey,
 		&i.FeaturedCoverAssetKey,
+		&i.OperatingStatus,
+		&i.OperatingEffectiveOn,
+		&i.SuspendedVisitAllowed,
+		&i.OperatingStatusChangedAt,
+		&i.OperatingStatusChangedBy,
+		&i.CollectionResumedAt,
 	)
 	return i, err
+}
+
+const managementSiteYearbooks = `-- name: ManagementSiteYearbooks :many
+SELECT year FROM site_yearbooks WHERE public_id=$1 AND status='published' AND published_revision IS NOT NULL
+ORDER BY year DESC LIMIT 64
+`
+
+func (q *Queries) ManagementSiteYearbooks(ctx context.Context, publicID string) ([]int32, error) {
+	rows, err := q.db.Query(ctx, managementSiteYearbooks, publicID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []int32{}
+	for rows.Next() {
+		var year int32
+		if err := rows.Scan(&year); err != nil {
+			return nil, err
+		}
+		items = append(items, year)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const publishYearbookRevision = `-- name: PublishYearbookRevision :execrows

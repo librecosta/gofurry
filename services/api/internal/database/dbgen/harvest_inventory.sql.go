@@ -78,8 +78,8 @@ func (q *Queries) HarvestSteamInventory(ctx context.Context) ([]string, error) {
 
 const harvestWebInventory = `-- name: HarvestWebInventory :many
 SELECT DISTINCT a.url
-FROM site_addresses a JOIN sites s ON s.id=a.site_id
-WHERE a.active AND s.status IN ('draft','published')
+FROM site_addresses a JOIN site_collection_members s ON s.id=a.site_id
+WHERE a.active
 ORDER BY a.url
 `
 
@@ -101,4 +101,15 @@ func (q *Queries) HarvestWebInventory(ctx context.Context) ([]string, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const siteCollectible = `-- name: SiteCollectible :one
+SELECT EXISTS(SELECT 1 FROM site_collection_members WHERE public_id=$1)::boolean
+`
+
+func (q *Queries) SiteCollectible(ctx context.Context, publicID string) (bool, error) {
+	row := q.db.QueryRow(ctx, siteCollectible, publicID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
 }

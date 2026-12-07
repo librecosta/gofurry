@@ -2,6 +2,9 @@
 INSERT INTO harvest_first_collection (provider, public_id) VALUES ($1, $2)
 ON CONFLICT DO NOTHING;
 
+-- name: CancelSiteFirstCollection :exec
+DELETE FROM harvest_first_collection WHERE provider='web' AND public_id=$1;
+
 -- name: PruneHarvestFirstCollections :exec
 DELETE FROM harvest_first_collection WHERE expires_at <= clock_timestamp();
 
@@ -31,6 +34,6 @@ WHERE g.public_id = $1 AND g.status IN ('draft','published') AND s.platform_code
 ORDER BY s.external_key;
 
 -- name: HarvestFirstWebSources :many
-SELECT DISTINCT a.url FROM site_addresses a JOIN sites s ON s.id = a.site_id
-WHERE s.public_id = $1 AND s.status IN ('draft','published') AND a.active
+SELECT DISTINCT a.url FROM site_addresses a JOIN site_collection_members s ON s.id = a.site_id
+WHERE s.public_id = $1 AND a.active
 ORDER BY a.url;

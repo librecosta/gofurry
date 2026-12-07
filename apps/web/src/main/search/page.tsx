@@ -30,7 +30,7 @@ export function SearchPage({ q, locale, region, results }: { q: string; locale: 
             internal: true, href: channelSearchHref(channel, q, locale, region), label: channel === 'sites' ? copy.allSites : copy.allGames,
           }} />
           {'error' in group ? <p>{copy.failed}</p> : group.items.length === 0 ? <p>{copy.empty}</p> :
-            <ul>{group.items.map(item => <li key={item.href}><SearchResultLink item={item} channel={channel} /></li>)}</ul>}
+            <ul>{group.items.map(item => <li key={item.href}><SearchResultLink item={item} channel={channel} locale={locale} /></li>)}</ul>}
         </section>
       })}
     </div> : <p>{copy.prompt}</p>}

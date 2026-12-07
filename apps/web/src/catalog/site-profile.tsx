@@ -40,7 +40,8 @@ export function SiteProfile({ data }: { data: DetailPageData }) {
 
   return <article className={styles.profile}>
     {detail.interactions && <SiteDwell publicID={detail.public_id} />}
-    <SiteIdentity display={display} locale={locale} region={region} logo={detail.logo} category={detail.primaryCategory} primary={primary} outbound={outbound} />
+    <SiteIdentity display={display} locale={locale} region={region} logo={detail.logo} category={detail.primaryCategory} primary={primary}
+      status={detail.operatingStatus} effectiveOn={detail.operatingEffectiveOn} visitAllowed={detail.visitAllowed} outbound={outbound} />
     <div className={styles.columns}>
       <div className={styles.ad}>
         <Advertisement format="compact" locale={locale} fallback={houseAdvertisement('compact', locale, region)}
@@ -53,7 +54,7 @@ export function SiteProfile({ data }: { data: DetailPageData }) {
             {body.split(/\n\s*\n/).map((paragraph, index) => <p key={index}>{paragraph}</p>)}
           </Prose>
         </section>}
-        <SiteTechnologyOverview facts={detail.technology} locale={locale} />
+        <SiteTechnologyOverview facts={detail.technology} locale={locale} historical={detail.operatingStatus === 'closed'} />
         {detail.related.length > 0 && <RelatedSites sites={detail.related} locale={locale} region={region} />}
       </div>}
       <aside className={styles.sidebar}>
@@ -85,8 +86,10 @@ function SiteInformation({ site, locale, region, outbound }: Context & {
   </div> })
   if (listed) items.push({ label: m.added, value: <time dateTime={site.firstPublishedAt}>{listed}</time> })
   if (alternates.length > 0) items.push({ label: m.alternates, value: <ul className={styles.alternates}>
-    {alternates.map(({ url }) => <li key={url}><ExternalLink href={url} variant="external" target="_blank" rel="noopener noreferrer"
-      aria-description={channel.newTab} onClick={outbound} onAuxClick={outbound}>{url}</ExternalLink></li>)}
+    {alternates.map(({ url }) => <li key={url}>{site.visitAllowed
+      ? <ExternalLink href={url} variant="external" target="_blank" rel="noopener noreferrer"
+        aria-description={channel.newTab} onClick={outbound} onAuxClick={outbound}>{url}</ExternalLink>
+      : url}</li>)}
   </ul> })
   if (!items.length) return null
   return <section aria-labelledby="site-information">

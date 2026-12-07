@@ -144,13 +144,33 @@ func TestNativeHarvestInventory(t *testing.T) {
 
 	send("GET", ops+"/operations/discovery", adminToken, nil, nil, 404)
 	origin := "https://" + region + ".example.com/"
+	var members []catalog.ManagementResult
 	for _, address := range []string{origin + "atelier?lang=zh", origin + "guide", "http://127.0.0.1/local"} {
-		_, err := directory.CreateSite(ctx, catalog.SiteInput{Editorial: catalog.Editorial{Slug: "fixture-site"},
+		row, err := directory.CreateSite(ctx, catalog.SiteInput{Editorial: catalog.Editorial{Slug: "fixture-site"},
 			Addresses: []catalog.Address{{Kind: "primary", URL: address}}})
 		if err != nil {
 			t.Fatal(err)
 		}
+		members = append(members, catalog.ManagementResult{Target: row.PublicID, Revision: row.Revision})
 	}
+	web(origin)
+	setOperating := func(i int, status, address string) {
+		t.Helper()
+		member := &members[i]
+		send("PATCH", ops+"/sites/"+member.Target, adminToken, catalog.SiteManagementEdit{
+			Revision: member.Revision, OperatingStatus: status,
+			Addresses: []catalog.Address{{Kind: "primary", URL: address}},
+		}, member, 200)
+	}
+	setOperating(0, "closed", origin+"atelier?lang=zh")
+	send("GET", ops+"/sites/"+members[0].Target+"/source-status", adminToken, nil, &local, 200)
+	if len(local.Items) != 1 || local.Items[0].State != "inactive" {
+		t.Fatalf("closed Site source still active: %+v", local)
+	}
+	web(origin)
+	setOperating(1, "closed", origin+"guide")
+	web()
+	setOperating(0, "suspended", origin+"atelier?lang=zh")
 	web(origin)
 	if _, err := pool.Exec(ctx, "UPDATE site_addresses SET active=false"); err != nil {
 		t.Fatal(err)

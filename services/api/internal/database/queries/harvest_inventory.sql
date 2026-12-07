@@ -6,9 +6,12 @@ ORDER BY s.external_key;
 
 -- name: HarvestWebInventory :many
 SELECT DISTINCT a.url
-FROM site_addresses a JOIN sites s ON s.id=a.site_id
-WHERE a.active AND s.status IN ('draft','published')
+FROM site_addresses a JOIN site_collection_members s ON s.id=a.site_id
+WHERE a.active
 ORDER BY a.url;
+
+-- name: SiteCollectible :one
+SELECT EXISTS(SELECT 1 FROM site_collection_members WHERE public_id=$1)::boolean;
 
 -- name: HarvestSourceStatus :many
 SELECT r.source_key, r.section, max(r.observed_at)::timestamptz AS observed_at

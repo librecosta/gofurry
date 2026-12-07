@@ -699,23 +699,29 @@ type ManagementOperation struct {
 }
 
 type Site struct {
-	ID                    uuid.UUID          `json:"id"`
-	PublicID              string             `json:"public_id"`
-	Slug                  string             `json:"slug"`
-	Status                string             `json:"status"`
-	Revision              int64              `json:"revision"`
-	CreatedAt             pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt             pgtype.Timestamptz `json:"updated_at"`
-	PublishedAt           pgtype.Timestamptz `json:"published_at"`
-	ArchivedAt            pgtype.Timestamptz `json:"archived_at"`
-	FirstPublishedAt      pgtype.Timestamptz `json:"first_published_at"`
-	ContentRating         string             `json:"content_rating"`
-	LegacyDetail          bool               `json:"legacy_detail"`
-	PrimaryCategory       pgtype.Text        `json:"primary_category"`
-	SecondaryCategories   []string           `json:"secondary_categories"`
-	NavigationTags        []string           `json:"navigation_tags"`
-	LogoAssetKey          pgtype.Text        `json:"logo_asset_key"`
-	FeaturedCoverAssetKey pgtype.Text        `json:"featured_cover_asset_key"`
+	ID                       uuid.UUID          `json:"id"`
+	PublicID                 string             `json:"public_id"`
+	Slug                     string             `json:"slug"`
+	Status                   string             `json:"status"`
+	Revision                 int64              `json:"revision"`
+	CreatedAt                pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt                pgtype.Timestamptz `json:"updated_at"`
+	PublishedAt              pgtype.Timestamptz `json:"published_at"`
+	ArchivedAt               pgtype.Timestamptz `json:"archived_at"`
+	FirstPublishedAt         pgtype.Timestamptz `json:"first_published_at"`
+	ContentRating            string             `json:"content_rating"`
+	LegacyDetail             bool               `json:"legacy_detail"`
+	PrimaryCategory          pgtype.Text        `json:"primary_category"`
+	SecondaryCategories      []string           `json:"secondary_categories"`
+	NavigationTags           []string           `json:"navigation_tags"`
+	LogoAssetKey             pgtype.Text        `json:"logo_asset_key"`
+	FeaturedCoverAssetKey    pgtype.Text        `json:"featured_cover_asset_key"`
+	OperatingStatus          string             `json:"operating_status"`
+	OperatingEffectiveOn     pgtype.Date        `json:"operating_effective_on"`
+	SuspendedVisitAllowed    bool               `json:"suspended_visit_allowed"`
+	OperatingStatusChangedAt pgtype.Timestamptz `json:"operating_status_changed_at"`
+	OperatingStatusChangedBy pgtype.Text        `json:"operating_status_changed_by"`
+	CollectionResumedAt      pgtype.Timestamptz `json:"collection_resumed_at"`
 }
 
 type SiteAddress struct {
@@ -731,6 +737,12 @@ type SiteAddressPeriod struct {
 	Kind           string             `json:"kind"`
 	EffectiveFrom  pgtype.Timestamptz `json:"effective_from"`
 	EffectiveUntil pgtype.Timestamptz `json:"effective_until"`
+}
+
+type SiteCollectionMember struct {
+	ID                  uuid.UUID          `json:"id"`
+	PublicID            string             `json:"public_id"`
+	CollectionResumedAt pgtype.Timestamptz `json:"collection_resumed_at"`
 }
 
 type SiteDailyCoverage struct {
@@ -779,11 +791,12 @@ type SiteInteractionDay struct {
 }
 
 type SiteLocalization struct {
-	SiteID  uuid.UUID `json:"site_id"`
-	Locale  string    `json:"locale"`
-	Name    string    `json:"name"`
-	Summary string    `json:"summary"`
-	Body    string    `json:"body"`
+	SiteID        uuid.UUID `json:"site_id"`
+	Locale        string    `json:"locale"`
+	Name          string    `json:"name"`
+	Summary       string    `json:"summary"`
+	Body          string    `json:"body"`
+	OperatingNote string    `json:"operating_note"`
 }
 
 type SiteMonthlyCoverage struct {
@@ -853,21 +866,26 @@ type SitePublicHistory struct {
 }
 
 type SitePublicNavigation struct {
-	ID                  uuid.UUID          `json:"id"`
-	PublicID            string             `json:"public_id"`
-	Slug                string             `json:"slug"`
-	Status              string             `json:"status"`
-	Revision            int64              `json:"revision"`
-	CreatedAt           pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt           pgtype.Timestamptz `json:"updated_at"`
-	PublishedAt         pgtype.Timestamptz `json:"published_at"`
-	ArchivedAt          pgtype.Timestamptz `json:"archived_at"`
-	FirstPublishedAt    pgtype.Timestamptz `json:"first_published_at"`
-	ContentRating       string             `json:"content_rating"`
-	LegacyDetail        bool               `json:"legacy_detail"`
-	PrimaryCategory     pgtype.Text        `json:"primary_category"`
-	SecondaryCategories []string           `json:"secondary_categories"`
-	NavigationTags      []string           `json:"navigation_tags"`
+	ID                    uuid.UUID          `json:"id"`
+	PublicID              string             `json:"public_id"`
+	Slug                  string             `json:"slug"`
+	Status                string             `json:"status"`
+	Revision              int64              `json:"revision"`
+	CreatedAt             pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt             pgtype.Timestamptz `json:"updated_at"`
+	PublishedAt           pgtype.Timestamptz `json:"published_at"`
+	ArchivedAt            pgtype.Timestamptz `json:"archived_at"`
+	FirstPublishedAt      pgtype.Timestamptz `json:"first_published_at"`
+	ContentRating         string             `json:"content_rating"`
+	LegacyDetail          bool               `json:"legacy_detail"`
+	PrimaryCategory       pgtype.Text        `json:"primary_category"`
+	SecondaryCategories   []string           `json:"secondary_categories"`
+	NavigationTags        []string           `json:"navigation_tags"`
+	OperatingStatus       string             `json:"operating_status"`
+	LogoAssetKey          pgtype.Text        `json:"logo_asset_key"`
+	FeaturedCoverAssetKey pgtype.Text        `json:"featured_cover_asset_key"`
+	Discoverable          bool               `json:"discoverable"`
+	VisitAllowed          pgtype.Bool        `json:"visit_allowed"`
 }
 
 type SiteTechnologySnapshot struct {

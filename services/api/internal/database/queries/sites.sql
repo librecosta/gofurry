@@ -17,6 +17,17 @@ ORDER BY (s.status='archived'),(a.kind<>'primary'),s.public_id LIMIT 1;
 UPDATE sites SET slug=$2,revision=revision+1,updated_at=transaction_timestamp()
 WHERE id=$1 RETURNING *;
 
+-- name: UpdateSiteOperating :exec
+UPDATE sites SET operating_status=sqlc.arg(operating_status),operating_effective_on=sqlc.narg(operating_effective_on)::date,
+ suspended_visit_allowed=sqlc.arg(suspended_visit_allowed),
+ operating_status_changed_at=CASE WHEN operating_status<>sqlc.arg(operating_status) THEN transaction_timestamp() ELSE operating_status_changed_at END,
+ operating_status_changed_by=CASE WHEN operating_status<>sqlc.arg(operating_status) THEN sqlc.arg(actor)::text ELSE operating_status_changed_by END,
+ collection_resumed_at=CASE WHEN operating_status='closed' AND sqlc.arg(operating_status)<>'closed' THEN transaction_timestamp() ELSE collection_resumed_at END
+WHERE id=sqlc.arg(id);
+
+-- name: SetSiteOperatingNote :exec
+UPDATE site_localizations SET operating_note=$3 WHERE site_id=$1 AND locale=$2;
+
 -- name: ChangeSiteStatus :one
 UPDATE sites SET status=sqlc.arg(new_status),revision=revision+1,updated_at=transaction_timestamp(),
  published_at=CASE WHEN sqlc.arg(new_status)::text='published' THEN transaction_timestamp() ELSE published_at END,
@@ -46,10 +57,12 @@ ON CONFLICT (site_id,url) DO UPDATE SET kind=excluded.kind,active=true;
 
 -- name: PublishedSite :one
 SELECT e.public_id,e.slug,COALESCE((SELECT jsonb_agg(jsonb_build_object('locale',l.locale,'name',l.name,'summary',l.summary,
- 'body',CASE WHEN n.id IS NOT NULL THEN l.body ELSE '' END) ORDER BY l.locale)
+ 'body',CASE WHEN n.id IS NOT NULL THEN l.body ELSE '' END,
+ 'operating_note',CASE WHEN n.id IS NOT NULL THEN l.operating_note ELSE '' END) ORDER BY l.locale)
  FROM site_localizations l WHERE l.site_id=e.id),'[]'::jsonb)::jsonb AS localizations,
  (n.id IS NOT NULL)::boolean AS interaction_eligible,
- n.primary_category,n.secondary_categories,n.navigation_tags,n.first_published_at,s.logo_asset_key,
+ n.primary_category,n.secondary_categories,n.navigation_tags,n.first_published_at,s.logo_asset_key,s.operating_status,s.operating_effective_on,
+ coalesce(n.visit_allowed,false)::boolean AS visit_allowed,
  COALESCE((SELECT jsonb_agg(jsonb_build_object('kind',x.kind,'url',x.url) ORDER BY x.kind DESC,x.url COLLATE "C")
  FROM site_addresses x WHERE x.site_id=n.id AND x.active),'[]'::jsonb)::jsonb AS addresses
 FROM site_public_history e JOIN sites s ON s.id=e.id LEFT JOIN site_public_navigation n ON n.id=e.id

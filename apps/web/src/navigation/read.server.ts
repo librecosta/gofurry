@@ -3,7 +3,7 @@ import type { Locale, Region } from '../locale-path'
 import { apiQuery, decodeDirectory, decodeHome, decodeRandomSites, directoryPageSize, normalizeCriteria, type Criteria } from './data'
 
 const unavailable = () => new Response(null, { status: 503, headers: { 'Cache-Control': 'no-store' } })
-const queryKeys = ['q', 'category', 'tags', 'sort', 'locale', 'cursor', 'page_size']
+const queryKeys = ['q', 'category', 'tags', 'sort', 'locale', 'cursor', 'page_size', 'operating_status']
 
 export function navigationRegion(): Region {
   const region = webConfig().region

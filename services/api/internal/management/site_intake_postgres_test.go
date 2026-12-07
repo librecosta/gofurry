@@ -176,14 +176,14 @@ func TestSiteIntakePostgresHTTP(t *testing.T) {
 	published := operation(created.Target, "publish", changed.Revision, true, 200)
 
 	intake["addresses"] = []catalog.Address{{Kind: "primary", URL: "https://www.xn--fsqu00a.example/other"}}
-	intake["localizations"] = []catalog.Localization{{Locale: "zh", Name: "相关站点"}, {Locale: "en", Summary: "Only an English summary"}}
+	intake["localizations"] = []catalog.Localization{{Locale: "zh", Name: "相关站点"}, {Locale: "en", Name: "Related site", Summary: "English summary"}}
 	intake["primary_category"], intake["tags"] = "community", edit.Tags
 	var related catalog.ManagementResult
 	request("POST", adminURL, mgmt, "owner", intake, 200, &related)
 	request("GET", adminURL, mgmt+"/"+related.Target, "owner", nil, 200, &detail)
 	if related.Target == created.Target || detail.Slug != "xn-fsqu00a-example" || len(detail.Localizations) != 2 ||
-		detail.Localizations[0].Name != "相关站点" || detail.Localizations[0].Summary != "Only an English summary" {
-		t.Fatal("same-host paths with different IDs or short summary fallback were lost")
+		detail.Localizations[0].Name != "Related site" || detail.Localizations[0].Summary != "English summary" {
+		t.Fatal("same-host paths with different IDs or localized copy were lost")
 	}
 	operation(related.Target, "publish", related.Revision, true, 200)
 	var listings navigation.Directory
@@ -427,7 +427,19 @@ INSERT INTO game_channel_features (slot) VALUES ('primary'),('collection_1');`)
 		if _, err = tx.Exec(ctx, "ALTER TABLE pg_temp.collection_plan_bindings DROP COLUMN IF EXISTS enabled"); err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, strings.Replace(collectionMigration, "CREATE TABLE ", "CREATE TEMP TABLE ", 1))
+		if _, err = tx.Exec(ctx, strings.Replace(collectionMigration, "CREATE TABLE ", "CREATE TEMP TABLE ", 1)); err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `
+CREATE OR REPLACE TEMP VIEW site_public_history AS
+ SELECT * FROM pg_temp.sites WHERE status='published' AND (content_rating='sfw' OR (content_rating='unreviewed' AND legacy_detail));
+CREATE OR REPLACE TEMP VIEW site_public_navigation AS
+ SELECT *,operating_status IN ('active','read_only') AS discoverable,
+  (operating_status IN ('active','read_only') OR operating_status='suspended' AND suspended_visit_allowed) AS visit_allowed
+ FROM pg_temp.sites WHERE status='published' AND content_rating='sfw';
+CREATE TEMP VIEW site_collection_members AS
+ SELECT id,public_id,collection_resumed_at FROM pg_temp.sites
+ WHERE status IN ('draft','published') AND operating_status<>'closed';`)
 		return err
 	})
 }

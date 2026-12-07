@@ -51,14 +51,19 @@ func (s *Service) Manage(ctx context.Context, receipt dbgen.RecordManagementOper
 
 type SiteManagement struct {
 	NavigationProfile
-	Status              string                             `json:"status"`
-	Slug                string                             `json:"slug"`
-	PreviouslyPublished bool                               `json:"previously_published"`
-	Localizations       []dbgen.ManagementSiteTextRow      `json:"localizations"`
-	Addresses           []dbgen.ManagementSiteAddressesRow `json:"addresses"`
-	HasLogo             bool                               `json:"has_logo"`
-	LogoURL             string                             `json:"logo_url"`
-	CoverURL            string                             `json:"cover_url"`
+	Status                   string                             `json:"status"`
+	Slug                     string                             `json:"slug"`
+	PreviouslyPublished      bool                               `json:"previously_published"`
+	Localizations            []dbgen.ManagementSiteTextRow      `json:"localizations"`
+	Addresses                []dbgen.ManagementSiteAddressesRow `json:"addresses"`
+	HasLogo                  bool                               `json:"has_logo"`
+	LogoURL                  string                             `json:"logo_url"`
+	CoverURL                 string                             `json:"cover_url"`
+	OperatingStatus          string                             `json:"operating_status"`
+	OperatingEffectiveOn     pgtype.Date                        `json:"operating_effective_on"`
+	SuspendedVisitAllowed    bool                               `json:"suspended_visit_allowed"`
+	OperatingStatusChangedAt pgtype.Timestamptz                 `json:"operating_status_changed_at"`
+	OperatingStatusChangedBy string                             `json:"operating_status_changed_by,omitempty"`
 }
 
 func (s *Service) ManagementSite(ctx context.Context, id string) (out SiteManagement, err error) {
@@ -72,6 +77,9 @@ func (s *Service) ManagementSite(ctx context.Context, id string) (out SiteManage
 		}
 		out.NavigationProfile = profile(row)
 		out.Status, out.Slug, out.PreviouslyPublished = row.Status, row.Slug, row.PublishedAt.Valid
+		out.OperatingStatus, out.OperatingEffectiveOn = row.OperatingStatus, row.OperatingEffectiveOn
+		out.SuspendedVisitAllowed = row.SuspendedVisitAllowed
+		out.OperatingStatusChangedAt, out.OperatingStatusChangedBy = row.OperatingStatusChangedAt, row.OperatingStatusChangedBy.String
 		out.Localizations, err = q.ManagementSiteText(ctx, row.ID)
 		if err != nil {
 			return out, err
@@ -179,13 +187,16 @@ func (s *Service) ManagementGame(ctx context.Context, id string) (out GameManage
 }
 
 type SiteManagementEdit struct {
-	Slug          string             `json:"slug"`
-	Localizations []SiteLocalization `json:"localizations"`
-	Addresses     []Address          `json:"addresses"`
-	Primary       string             `json:"primary_category"`
-	Secondary     []string           `json:"secondary_categories"`
-	Tags          []string           `json:"tags"`
-	Revision      int64              `json:"revision"`
+	Slug                  string             `json:"slug"`
+	Localizations         []SiteLocalization `json:"localizations"`
+	Addresses             []Address          `json:"addresses"`
+	Primary               string             `json:"primary_category"`
+	Secondary             []string           `json:"secondary_categories"`
+	Tags                  []string           `json:"tags"`
+	Revision              int64              `json:"revision"`
+	OperatingStatus       string             `json:"operating_status,omitempty"`
+	OperatingEffectiveOn  string             `json:"operating_effective_on,omitempty"`
+	SuspendedVisitAllowed bool               `json:"suspended_visit_allowed,omitempty"`
 }
 
 func (s *Service) SaveManagementSite(ctx context.Context, id string, in SiteManagementEdit, region, actor string) (ManagementResult, error) {
@@ -229,6 +240,11 @@ func (s *Service) SaveManagementSite(ctx context.Context, id string, in SiteMana
 		for _, locale := range in.Localizations {
 			row.Revision, err = s.SetSiteDescription(ctx, row.PublicID, row.Revision, locale.Locale, locale.Body)
 			if err != nil {
+				return ManagementResult{}, err
+			}
+		}
+		if in.OperatingStatus != "" {
+			if err := saveSiteOperating(ctx, q, row, in, actor); err != nil {
 				return ManagementResult{}, err
 			}
 		}

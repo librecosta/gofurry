@@ -33,7 +33,7 @@ func (s *Service) ManagementSiteFeatures(ctx context.Context) (ManagedSiteFeatur
 			if err != nil {
 				return ManagedSiteFeatures{}, err
 			}
-			out.FeaturedSites = append(out.FeaturedSites, ManagedEditorialEntity{Summary: copy, Status: site.Status, Public: site.Public})
+			out.FeaturedSites = append(out.FeaturedSites, ManagedEditorialEntity{Summary: copy, Status: site.Status, Public: site.Public, OperatingStatus: site.OperatingStatus})
 		}
 		return out, nil
 	})

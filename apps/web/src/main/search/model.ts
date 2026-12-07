@@ -1,11 +1,12 @@
 import { criteriaQuery as gameQuery, gamePath } from '../../games/data'
 import { localizedPath, type Locale, type Region } from '../../locale-path'
 import { directoryHref, emptyCriteria, normalizeKeyword } from '../../navigation/data'
+import type { OperatingStatus } from '../../navigation/contracts'
 
 export const searchChannels = ['sites', 'games'] as const
 export type SearchChannel = (typeof searchChannels)[number]
 
-export type SearchResult = { href: string; name: string; locale: Locale; detail?: string; image?: string }
+export type SearchResult = { href: string; name: string; locale: Locale; detail?: string; image?: string; operatingStatus?: OperatingStatus }
 export type SearchGroup = { items: SearchResult[] } | { error: true }
 export type CatalogSearch = Record<SearchChannel, SearchGroup>
 export type SearchUpdate = { channel: SearchChannel; result: SearchGroup }
@@ -21,7 +22,7 @@ export function searchHref(q: string, locale: Locale, region: Region) {
 
 export function channelSearchHref(channel: SearchChannel, q: string, locale: Locale, region: Region) {
   return channel === 'sites'
-    ? directoryHref(locale, region, { ...emptyCriteria, q: normalizeKeyword(q) })
+    ? directoryHref(locale, region, { ...emptyCriteria, q: normalizeKeyword(q), operating_status: 'all' })
     : gamePath('directory', locale, region) + gameQuery({ q })
 }
 

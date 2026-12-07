@@ -22,6 +22,7 @@
   font-size: 36px;
 }
 .identityCopy { min-inline-size: 0; overflow-wrap: anywhere; }
+.titleRow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-8); }
 .title {
   margin: 0;
   color: var(--text);
@@ -40,6 +41,8 @@
   font: var(--type-body-weight) var(--type-body-size)/var(--type-body-line) var(--font-sans);
 }
 .identityCopy .metadata { margin-block-start: var(--space-8); }
+.operatingNote { margin: var(--space-8) 0 0; white-space: pre-line; }
+.historyLabel { color: var(--text-secondary); margin: 0 0 var(--space-8); font-size: var(--type-metadata-size); }
 .visit { text-align: center; }
 .visit svg { flex: none; }
 

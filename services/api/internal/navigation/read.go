@@ -48,6 +48,7 @@ type Card struct {
 	VisitURL            string     `json:"visit_url,omitempty"`
 	Rank                int        `json:"rank,omitempty"`
 	HeatScore           *int64     `json:"heat_score,omitempty"`
+	OperatingStatus     string     `json:"operating_status"`
 }
 
 type cardProjection struct {
@@ -98,9 +99,9 @@ type Home struct {
 }
 
 type Filters struct {
-	Keyword, Sort, Locale string
-	Categories, Tags      []string
-	PageSize              int32
+	Keyword, Sort, Locale, OperatingStatus string
+	Categories, Tags                       []string
+	PageSize                               int32
 }
 
 type Directory struct {
@@ -142,6 +143,12 @@ func normalize(f Filters) (Filters, error) {
 		return f, catalog.ErrInvalid
 	}
 	if f.Locale != "en" && f.Locale != "zh" {
+		return f, catalog.ErrInvalid
+	}
+	if f.OperatingStatus == "" {
+		f.OperatingStatus = "available"
+	}
+	if f.OperatingStatus != "available" && f.OperatingStatus != "all" && !catalog.SiteOperatingStatus(f.OperatingStatus) {
 		return f, catalog.ErrInvalid
 	}
 	if f.Sort == "" {
@@ -263,7 +270,7 @@ func (s *Service) Directory(ctx context.Context, filters Filters, cursor string)
 		}
 		row, err := q.NavigationDirectory(ctx, dbgen.NavigationDirectoryParams{Keyword: f.Keyword, OrderBy: result.EffectiveSort,
 			SearchTags: keywordTags(f.Keyword), Locale: f.Locale, UseHeat: generation != 0, Categories: f.Categories, Tags: f.Tags,
-			AfterID: after.ID, PageSize: f.PageSize + 1})
+			AfterID: after.ID, PageSize: f.PageSize + 1, OperatingStatus: f.OperatingStatus})
 		if err != nil {
 			return result, err
 		}

@@ -32,7 +32,7 @@ func (q *Queries) SetSiteDescription(ctx context.Context, arg SetSiteDescription
 
 const siteTechnology = `-- name: SiteTechnology :many
 WITH binding AS MATERIALIZED (
- SELECT b.id,b.site_id,b.effective_from,src.id AS source_id,src.target_id,src.external_key,src.namespace,
+ SELECT b.id,b.site_id,b.effective_from,src.id AS source_id,src.target_id,src.external_key,src.namespace,n.operating_status,
   consumer.epoch,consumer.generation
  FROM site_public_navigation n
  JOIN site_addresses a ON a.site_id=n.id AND a.active AND a.kind='primary'
@@ -67,7 +67,7 @@ WITH binding AS MATERIALIZED (
  ) ordered WHERE recency<=16
 ), legacy AS (
 SELECT b.external_key,s.ruleset,s.observed_at,s.last_observed_at,
- (NOT s.verified_current OR s.last_observed_at<statement_timestamp()-interval '30 days')::boolean AS historical,
+ (b.operating_status='closed' OR NOT s.verified_current OR s.last_observed_at<statement_timestamp()-interval '30 days')::boolean AS historical,
  f.fact_key::text AS fact_key,(s.facts->f.fact_key)::jsonb AS value,history.first_observed_at
 FROM recent s JOIN binding b ON b.id=s.binding_id
 CROSS JOIN LATERAL unnest($2::text[]) AS f(fact_key)
@@ -85,7 +85,7 @@ WHERE s.state='present' AND s.facts ? f.fact_key AND (
  OR (s.section IN ('http','html') AND f.fact_key LIKE 'tech.detected.%'))
 ), native AS (
  SELECT r.source_key AS external_key,r.ruleset,r.observed_at,r.observed_at AS last_observed_at,
-  (r.observed_at<statement_timestamp()-interval '30 days')::boolean AS historical,
+  (n.operating_status='closed' OR r.observed_at<statement_timestamp()-interval '30 days')::boolean AS historical,
   f.fact_key::text AS fact_key,(r.facts->f.fact_key)::jsonb AS value,history.first_observed_at
  FROM site_public_navigation n
  JOIN site_addresses address ON address.site_id=n.id AND address.active AND address.kind='primary'

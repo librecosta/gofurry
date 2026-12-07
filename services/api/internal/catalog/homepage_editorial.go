@@ -18,8 +18,9 @@ type HomepageEditorialEdit struct {
 
 type ManagedEditorialEntity struct {
 	Summary
-	Status string `json:"status"`
-	Public bool   `json:"public"`
+	Status          string `json:"status"`
+	Public          bool   `json:"public"`
+	OperatingStatus string `json:"operating_status,omitempty"`
 }
 
 type HomepageEditorialInterest struct {
@@ -56,7 +57,7 @@ func (s *Service) ManagementHomepageEditorial(ctx context.Context) (ManagedHomep
 			if err != nil {
 				return out, err
 			}
-			item := ManagedEditorialEntity{Summary: copy, Status: entity.Status, Public: entity.Public}
+			item := ManagedEditorialEntity{Summary: copy, Status: entity.Status, Public: entity.Public, OperatingStatus: entity.OperatingStatus}
 			if entity.Kind == "site" {
 				out.FeaturedSites = append(out.FeaturedSites, item)
 			} else {

@@ -119,7 +119,11 @@ func (o *Operations) collectionSources(ctx context.Context, entity, id string) (
 			return nil, err
 		}
 		state := "awaiting_result"
-		if site.Status == catalog.Archived {
+		collectible, err := q.SiteCollectible(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		if !collectible {
 			state = "inactive"
 		}
 		seen := map[string]bool{}

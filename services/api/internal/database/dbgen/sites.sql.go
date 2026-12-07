@@ -40,7 +40,7 @@ UPDATE sites SET status=$1,revision=revision+1,updated_at=transaction_timestamp(
  first_published_at=CASE WHEN $1::text='published' AND published_at IS NULL
   THEN coalesce(first_published_at,transaction_timestamp()) ELSE first_published_at END,
  archived_at=CASE WHEN $1::text='archived' THEN transaction_timestamp() ELSE NULL END
-WHERE id=$2 RETURNING id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, first_published_at, content_rating, legacy_detail, primary_category, secondary_categories, navigation_tags, logo_asset_key, featured_cover_asset_key
+WHERE id=$2 RETURNING id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, first_published_at, content_rating, legacy_detail, primary_category, secondary_categories, navigation_tags, logo_asset_key, featured_cover_asset_key, operating_status, operating_effective_on, suspended_visit_allowed, operating_status_changed_at, operating_status_changed_by, collection_resumed_at
 `
 
 type ChangeSiteStatusParams struct {
@@ -69,13 +69,19 @@ func (q *Queries) ChangeSiteStatus(ctx context.Context, arg ChangeSiteStatusPara
 		&i.NavigationTags,
 		&i.LogoAssetKey,
 		&i.FeaturedCoverAssetKey,
+		&i.OperatingStatus,
+		&i.OperatingEffectiveOn,
+		&i.SuspendedVisitAllowed,
+		&i.OperatingStatusChangedAt,
+		&i.OperatingStatusChangedBy,
+		&i.CollectionResumedAt,
 	)
 	return i, err
 }
 
 const createSite = `-- name: CreateSite :one
 INSERT INTO sites (id,public_id,slug) VALUES ($1,$2,$3)
-ON CONFLICT (public_id) DO NOTHING RETURNING id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, first_published_at, content_rating, legacy_detail, primary_category, secondary_categories, navigation_tags, logo_asset_key, featured_cover_asset_key
+ON CONFLICT (public_id) DO NOTHING RETURNING id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, first_published_at, content_rating, legacy_detail, primary_category, secondary_categories, navigation_tags, logo_asset_key, featured_cover_asset_key, operating_status, operating_effective_on, suspended_visit_allowed, operating_status_changed_at, operating_status_changed_by, collection_resumed_at
 `
 
 type CreateSiteParams struct {
@@ -105,6 +111,12 @@ func (q *Queries) CreateSite(ctx context.Context, arg CreateSiteParams) (Site, e
 		&i.NavigationTags,
 		&i.LogoAssetKey,
 		&i.FeaturedCoverAssetKey,
+		&i.OperatingStatus,
+		&i.OperatingEffectiveOn,
+		&i.SuspendedVisitAllowed,
+		&i.OperatingStatusChangedAt,
+		&i.OperatingStatusChangedBy,
+		&i.CollectionResumedAt,
 	)
 	return i, err
 }
@@ -139,7 +151,7 @@ func (q *Queries) FindSiteByActiveAddress(ctx context.Context, urls []string) (s
 }
 
 const lockSite = `-- name: LockSite :one
-SELECT id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, first_published_at, content_rating, legacy_detail, primary_category, secondary_categories, navigation_tags, logo_asset_key, featured_cover_asset_key FROM sites WHERE id=$1 FOR UPDATE
+SELECT id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, first_published_at, content_rating, legacy_detail, primary_category, secondary_categories, navigation_tags, logo_asset_key, featured_cover_asset_key, operating_status, operating_effective_on, suspended_visit_allowed, operating_status_changed_at, operating_status_changed_by, collection_resumed_at FROM sites WHERE id=$1 FOR UPDATE
 `
 
 func (q *Queries) LockSite(ctx context.Context, id uuid.UUID) (Site, error) {
@@ -163,6 +175,12 @@ func (q *Queries) LockSite(ctx context.Context, id uuid.UUID) (Site, error) {
 		&i.NavigationTags,
 		&i.LogoAssetKey,
 		&i.FeaturedCoverAssetKey,
+		&i.OperatingStatus,
+		&i.OperatingEffectiveOn,
+		&i.SuspendedVisitAllowed,
+		&i.OperatingStatusChangedAt,
+		&i.OperatingStatusChangedBy,
+		&i.CollectionResumedAt,
 	)
 	return i, err
 }
@@ -178,10 +196,12 @@ func (q *Queries) LockSiteIntakeAddress(ctx context.Context, addressKey string) 
 
 const publishedSite = `-- name: PublishedSite :one
 SELECT e.public_id,e.slug,COALESCE((SELECT jsonb_agg(jsonb_build_object('locale',l.locale,'name',l.name,'summary',l.summary,
- 'body',CASE WHEN n.id IS NOT NULL THEN l.body ELSE '' END) ORDER BY l.locale)
+ 'body',CASE WHEN n.id IS NOT NULL THEN l.body ELSE '' END,
+ 'operating_note',CASE WHEN n.id IS NOT NULL THEN l.operating_note ELSE '' END) ORDER BY l.locale)
  FROM site_localizations l WHERE l.site_id=e.id),'[]'::jsonb)::jsonb AS localizations,
  (n.id IS NOT NULL)::boolean AS interaction_eligible,
- n.primary_category,n.secondary_categories,n.navigation_tags,n.first_published_at,s.logo_asset_key,
+ n.primary_category,n.secondary_categories,n.navigation_tags,n.first_published_at,s.logo_asset_key,s.operating_status,s.operating_effective_on,
+ coalesce(n.visit_allowed,false)::boolean AS visit_allowed,
  COALESCE((SELECT jsonb_agg(jsonb_build_object('kind',x.kind,'url',x.url) ORDER BY x.kind DESC,x.url COLLATE "C")
  FROM site_addresses x WHERE x.site_id=n.id AND x.active),'[]'::jsonb)::jsonb AS addresses
 FROM site_public_history e JOIN sites s ON s.id=e.id LEFT JOIN site_public_navigation n ON n.id=e.id
@@ -189,16 +209,19 @@ WHERE e.public_id=$1 AND e.status='published'
 `
 
 type PublishedSiteRow struct {
-	PublicID            string             `json:"public_id"`
-	Slug                string             `json:"slug"`
-	Localizations       []byte             `json:"localizations"`
-	InteractionEligible bool               `json:"interaction_eligible"`
-	PrimaryCategory     pgtype.Text        `json:"primary_category"`
-	SecondaryCategories []string           `json:"secondary_categories"`
-	NavigationTags      []string           `json:"navigation_tags"`
-	FirstPublishedAt    pgtype.Timestamptz `json:"first_published_at"`
-	LogoAssetKey        pgtype.Text        `json:"logo_asset_key"`
-	Addresses           []byte             `json:"addresses"`
+	PublicID             string             `json:"public_id"`
+	Slug                 string             `json:"slug"`
+	Localizations        []byte             `json:"localizations"`
+	InteractionEligible  bool               `json:"interaction_eligible"`
+	PrimaryCategory      pgtype.Text        `json:"primary_category"`
+	SecondaryCategories  []string           `json:"secondary_categories"`
+	NavigationTags       []string           `json:"navigation_tags"`
+	FirstPublishedAt     pgtype.Timestamptz `json:"first_published_at"`
+	LogoAssetKey         pgtype.Text        `json:"logo_asset_key"`
+	OperatingStatus      string             `json:"operating_status"`
+	OperatingEffectiveOn pgtype.Date        `json:"operating_effective_on"`
+	VisitAllowed         bool               `json:"visit_allowed"`
+	Addresses            []byte             `json:"addresses"`
 }
 
 func (q *Queries) PublishedSite(ctx context.Context, publicID string) (PublishedSiteRow, error) {
@@ -214,6 +237,9 @@ func (q *Queries) PublishedSite(ctx context.Context, publicID string) (Published
 		&i.NavigationTags,
 		&i.FirstPublishedAt,
 		&i.LogoAssetKey,
+		&i.OperatingStatus,
+		&i.OperatingEffectiveOn,
+		&i.VisitAllowed,
 		&i.Addresses,
 	)
 	return i, err
@@ -293,6 +319,21 @@ func (q *Queries) SaveSiteAddress(ctx context.Context, arg SaveSiteAddressParams
 	return err
 }
 
+const setSiteOperatingNote = `-- name: SetSiteOperatingNote :exec
+UPDATE site_localizations SET operating_note=$3 WHERE site_id=$1 AND locale=$2
+`
+
+type SetSiteOperatingNoteParams struct {
+	SiteID        uuid.UUID `json:"site_id"`
+	Locale        string    `json:"locale"`
+	OperatingNote string    `json:"operating_note"`
+}
+
+func (q *Queries) SetSiteOperatingNote(ctx context.Context, arg SetSiteOperatingNoteParams) error {
+	_, err := q.db.Exec(ctx, setSiteOperatingNote, arg.SiteID, arg.Locale, arg.OperatingNote)
+	return err
+}
+
 const sitePublicationFields = `-- name: SitePublicationFields :one
 SELECT EXISTS(SELECT 1 FROM site_localizations l WHERE l.site_id=$1::uuid AND btrim(l.name)<>'') AS has_name,
  EXISTS(SELECT 1 FROM site_addresses a WHERE a.site_id=$1::uuid AND active AND kind='primary') AS has_address
@@ -312,7 +353,7 @@ func (q *Queries) SitePublicationFields(ctx context.Context, id uuid.UUID) (Site
 
 const updateSite = `-- name: UpdateSite :one
 UPDATE sites SET slug=$2,revision=revision+1,updated_at=transaction_timestamp()
-WHERE id=$1 RETURNING id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, first_published_at, content_rating, legacy_detail, primary_category, secondary_categories, navigation_tags, logo_asset_key, featured_cover_asset_key
+WHERE id=$1 RETURNING id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, first_published_at, content_rating, legacy_detail, primary_category, secondary_categories, navigation_tags, logo_asset_key, featured_cover_asset_key, operating_status, operating_effective_on, suspended_visit_allowed, operating_status_changed_at, operating_status_changed_by, collection_resumed_at
 `
 
 type UpdateSiteParams struct {
@@ -341,6 +382,40 @@ func (q *Queries) UpdateSite(ctx context.Context, arg UpdateSiteParams) (Site, e
 		&i.NavigationTags,
 		&i.LogoAssetKey,
 		&i.FeaturedCoverAssetKey,
+		&i.OperatingStatus,
+		&i.OperatingEffectiveOn,
+		&i.SuspendedVisitAllowed,
+		&i.OperatingStatusChangedAt,
+		&i.OperatingStatusChangedBy,
+		&i.CollectionResumedAt,
 	)
 	return i, err
+}
+
+const updateSiteOperating = `-- name: UpdateSiteOperating :exec
+UPDATE sites SET operating_status=$1,operating_effective_on=$2::date,
+ suspended_visit_allowed=$3,
+ operating_status_changed_at=CASE WHEN operating_status<>$1 THEN transaction_timestamp() ELSE operating_status_changed_at END,
+ operating_status_changed_by=CASE WHEN operating_status<>$1 THEN $4::text ELSE operating_status_changed_by END,
+ collection_resumed_at=CASE WHEN operating_status='closed' AND $1<>'closed' THEN transaction_timestamp() ELSE collection_resumed_at END
+WHERE id=$5
+`
+
+type UpdateSiteOperatingParams struct {
+	OperatingStatus       string      `json:"operating_status"`
+	OperatingEffectiveOn  pgtype.Date `json:"operating_effective_on"`
+	SuspendedVisitAllowed bool        `json:"suspended_visit_allowed"`
+	Actor                 string      `json:"actor"`
+	ID                    uuid.UUID   `json:"id"`
+}
+
+func (q *Queries) UpdateSiteOperating(ctx context.Context, arg UpdateSiteOperatingParams) error {
+	_, err := q.db.Exec(ctx, updateSiteOperating,
+		arg.OperatingStatus,
+		arg.OperatingEffectiveOn,
+		arg.SuspendedVisitAllowed,
+		arg.Actor,
+		arg.ID,
+	)
+	return err
 }

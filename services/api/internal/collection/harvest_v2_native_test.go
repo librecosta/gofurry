@@ -11,12 +11,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 	"uuid"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/librecosta/gofurry/services/api/internal/catalog"
 	"github.com/librecosta/gofurry/services/api/internal/database"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
@@ -355,4 +357,71 @@ func TestNativeV2Results(t *testing.T) {
 	count(1, "SELECT count(*) FROM game_source_media WHERE game_source_id=$1 AND capability='steam.assets'", source)
 	count(2, "SELECT count(*) FROM game_player_daily d CROSS JOIN LATERAL jsonb_each(d.samples) p WHERE d.game_source_id=$1", source)
 	count(1, "SELECT count(*) FROM game_steam_events WHERE id=$1 AND egress_region='jp' AND actual_egress_region='us'", article)
+
+	// A shared origin continues to collect for its other Site after one closes.
+	q = dbgen.New(pool)
+	const first = "0000000000000041"
+	const second = "0000000000000042"
+	const origin = "https://operating.example"
+	var siteID uuid.UUID
+	require(pool.QueryRow(ctx, `INSERT INTO sites(id,public_id,slug,status,content_rating,published_at,first_published_at)
+	 VALUES (uuidv7(),$1,'operating-fixture','published','sfw',now(),now()) RETURNING id`, first).Scan(&siteID))
+	_, err = pool.Exec(ctx, `INSERT INTO sites(id,public_id,slug) VALUES (uuidv7(),$1,'shared-fixture')`, second)
+	require(err)
+	_, err = pool.Exec(ctx, `INSERT INTO site_addresses(id,site_id,kind,url) SELECT uuidv7(),id,'primary',$1
+	 FROM sites WHERE public_id IN ($2,$3)`, origin, first, second)
+	require(err)
+	setStatus := func(status string, allowVisit bool) {
+		t.Helper()
+		require(q.UpdateSiteOperating(ctx, dbgen.UpdateSiteOperatingParams{
+			ID: siteID, OperatingStatus: status, SuspendedVisitAllowed: allowVisit, Actor: "test",
+		}))
+	}
+	addresses := func(at time.Time, want int, includeFirst bool) {
+		t.Helper()
+		rows, err := q.SiteWebV2Addresses(ctx, dbgen.SiteWebV2AddressesParams{Authority: "operating.example", ObservedAt: timestamp(at)})
+		require(err)
+		if len(rows) != want || slices.ContainsFunc(rows, func(row dbgen.SiteWebV2AddressesRow) bool { return row.SiteID == siteID }) != includeFirst {
+			t.Fatalf("unexpected V2 attribution at %s: %+v", at, rows)
+		}
+	}
+	click := func(want int64) {
+		t.Helper()
+		rows, err := q.CountNavigationInteraction(ctx, dbgen.CountNavigationInteractionParams{
+			PublicID: first, Outbound: 1, UtcDay: pgtype.Date{Time: now, Valid: true},
+		})
+		require(err)
+		if rows != want {
+			t.Fatalf("wanted %d counted click, got %d", want, rows)
+		}
+	}
+
+	setStatus("suspended", false)
+	addresses(time.Now(), 2, true)
+	click(0)
+	setStatus("suspended", true)
+	click(1)
+	setStatus("closed", false)
+	closedAt := time.Now()
+	addresses(closedAt, 1, false)
+	firstSources, err := q.HarvestFirstWebSources(ctx, first)
+	require(err)
+	inventory, err := q.HarvestWebInventory(ctx)
+	require(err)
+	if len(firstSources) != 0 || !slices.Contains(inventory, origin) {
+		t.Fatalf("closed Site took ownership of a shared collection origin: %v / %v", firstSources, inventory)
+	}
+	click(0)
+	rows, err := q.CountNavigationInteraction(ctx, dbgen.CountNavigationInteractionParams{
+		PublicID: first, Detail: 1, UtcDay: pgtype.Date{Time: now, Valid: true},
+	})
+	require(err)
+	if rows != 1 {
+		t.Fatal("closed public Site did not record an eligible profile view")
+	}
+	setStatus("read_only", false)
+	addresses(closedAt, 1, false)
+	addresses(time.Now().Add(time.Second), 2, true)
+	click(1)
+	count(1, "SELECT count(*) FROM site_interaction_days WHERE site_id=$1 AND detail_views=1 AND outbound_clicks=2", siteID)
 }

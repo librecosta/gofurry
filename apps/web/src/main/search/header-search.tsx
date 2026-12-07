@@ -150,7 +150,7 @@ export function HeaderSearch({ locale, region, open, onOpenChange }: {
             </Link>
           </div>
           {status && <p className={styles.groupStatus} role="status">{status}</p>}
-          {items.map(item => <SearchResultLink key={item.href} item={item} channel={channel} {...optionProps(item.href)} />)}
+          {items.map(item => <SearchResultLink key={item.href} item={item} channel={channel} locale={locale} {...optionProps(item.href)} />)}
         </div>)}
         <Link className={styles.allLink} to={searchHref('', locale, region)} href={all} {...optionProps(all)}>{copy.all}<ArrowElbowDownLeftIcon size={16} aria-hidden="true" /></Link>
       </div>}

@@ -12,6 +12,8 @@ import { DirectoryCard, DirectoryCardSkeleton } from './directory-card'
 import { DirectoryFilterDialog, DirectoryFilters, toggleFilter, type FilterDimension } from './directory-filters'
 import { useDirectoryPages } from './directory-pagination'
 import { categories, copy } from './messages'
+import { operatingCopy } from './site-operating'
+import type { OperatingFilter } from './contracts'
 import type { Page } from './load'
 import styles from './directory.module.scss'
 
@@ -77,7 +79,11 @@ export function DirectoryPage({ page, data }: { page: Page; data: Directory }) {
   }
 
   function clearFilters() {
-    commit({ ...(submitted.current?.criteria ?? criteria), q: query, tags: [], category: [] })
+    commit({ ...(submitted.current?.criteria ?? criteria), q: query, tags: [], category: [], operating_status: undefined })
+  }
+
+  function changeOperating(operating_status?: OperatingFilter) {
+    commit({ ...(submitted.current?.criteria ?? criteria), q: query, operating_status })
   }
 
   async function refresh() {
@@ -102,7 +108,7 @@ export function DirectoryPage({ page, data }: { page: Page; data: Directory }) {
     <h1 className={styles.title}>{m.directory}</h1>
     <aside className={styles.sidebar} aria-label={m.filters}>
       <div className={styles.stickyFilters}>
-        <DirectoryFilters filters={criteria} tags={data.tag_registry} locale={locale} onToggle={toggle} onReset={clearFilters} />
+        <DirectoryFilters filters={criteria} tags={data.tag_registry} locale={locale} onToggle={toggle} onOperating={changeOperating} onReset={clearFilters} />
       </div>
       <Advertisement format="compact" locale={locale} fallback={houseAdvertisement('compact', locale, region)}
         fallbackSource={{ media: '(768px <= width < 1024px)', srcSet: wideAd.src, ...advertisementFormats.wide }} />
@@ -130,9 +136,11 @@ export function DirectoryPage({ page, data }: { page: Page; data: Directory }) {
           }} />
         </div>
       </div>
-      {chips.length > 0 && <div className={styles.selected}>
+      {(chips.length > 0 || criteria.operating_status) && <div className={styles.selected}>
         {chips.map(({ dimension, code, label }) => <FilterChip key={dimension + code} label={label} removeLabel={m.remove(label)}
           onRemove={() => toggle(dimension, code)} />)}
+        {criteria.operating_status && <FilterChip label={operatingCopy[locale][criteria.operating_status]}
+          removeLabel={m.remove(operatingCopy[locale][criteria.operating_status])} onRemove={() => changeOperating()} />}
         <Button variant="ghost" size="compact" onClick={clearFilters}>{m.reset}</Button>
       </div>}
       {data.sort === 'heat_7d' && sort === 'published_desc' && <p className={styles.notice} role="status">{m.fallback}</p>}

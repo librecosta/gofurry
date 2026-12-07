@@ -7,7 +7,7 @@ import { publicOrigin } from './public-origin.server'
 import { decodeSiteProfile, decodeSiteStats, type SiteProfileData } from './site-profile-data'
 
 export type Kind = 'sites' | 'games'
-export type Localized = { locale: 'zh' | 'en'; name: string; summary?: string; body?: string }
+export type Localized = { locale: 'zh' | 'en'; name: string; summary?: string; body?: string; operating_note?: string }
 type Identity = { public_id: string; slug: string; localizations: Localized[] }
 export type Detail =
   | (Identity & { kind: 'sites' } & SiteProfileData)
@@ -35,6 +35,7 @@ function decode(input: unknown, kind: Kind, id: string): Detail {
     if (!value || (value.locale !== 'zh' && value.locale !== 'en') || typeof value.name !== 'string' || !value.name.trim() ||
       (value.summary !== undefined && typeof value.summary !== 'string')) throw new Error('Invalid API localization')
     return { locale: value.locale, name: value.name, summary: value.summary,
+      ...(kind === 'sites' && typeof value.operating_note === 'string' ? { operating_note: value.operating_note } : {}),
       ...(kind === 'sites' && item.reviewed === true && typeof value.body === 'string' && value.body.length <= 10240 ? { body: value.body } : {}) }
   })
   if (new Set(localizations.map(value => value.locale)).size !== localizations.length) throw new Error('Duplicate API localization')

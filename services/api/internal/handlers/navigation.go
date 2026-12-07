@@ -95,6 +95,8 @@ func NavigationDirectory(service *navigation.Service, region string) fiber.Handl
 				f.Tags = strings.Split(text, ",")
 			case "sort":
 				f.Sort = text
+			case "operating_status":
+				f.OperatingStatus = text
 			case "locale":
 				f.Locale = text
 			case "cursor":
