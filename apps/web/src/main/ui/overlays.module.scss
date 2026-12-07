@@ -5,6 +5,10 @@
   max-inline-size: var(--available-width);
 }
 .pickerPositioner { inline-size: var(--anchor-width); }
+.selectPositioner {
+  inline-size: max-content;
+  min-inline-size: min(var(--anchor-width), var(--available-width));
+}
 .menuPositioner { min-inline-size: min(192px, var(--available-width)); }
 .popoverPositioner { inline-size: min(var(--popover-width, 288px), var(--available-width)); }
 
@@ -43,6 +47,15 @@
 }
 .optionIcon { grid-column: 1; display: flex; }
 .optionLabel { grid-column: 2; }
+.selectOption {
+  .optionLabel, .selectOptionMeasure {
+    grid-area: 1 / 2;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .selectOptionMeasure { visibility: hidden; font-weight: var(--type-ui-weight-emphasis); }
+}
 .menu {
   --option-icon-size: 16px;
   .optionIcon svg { inline-size: var(--option-icon-size); block-size: var(--option-icon-size); }

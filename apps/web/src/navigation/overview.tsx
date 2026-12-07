@@ -19,6 +19,7 @@ export function SitesOverview({ page, home }: { page: Page; home: Home }) {
   const ctx: CardContext = { locale, region, interactions: home.interactions, tags: home.tag_registry }
   const directory = directoryHref(locale, region)
   const ranking = directoryHref(locale, region, { ...emptyCriteria, sort: 'heat_7d' })
+  const latest = directoryHref(locale, region, { ...emptyCriteria, sort: 'published_desc' })
   const trending = home.trending
   const random = home.random.slice(0, 1)
   const avoid = [...new Set([...home.featured, ...trending, ...home.recent].map(site => site.public_id))]
@@ -53,7 +54,7 @@ export function SitesOverview({ page, home }: { page: Page; home: Home }) {
       </div>
     </div>
     <section aria-labelledby="sites-recent">
-      <SectionHeader title={m.recent} id="sites-recent" variant="compact" action={{ href: directory, label: m.viewAll, internal: true }} />
+      <SectionHeader title={m.recent} id="sites-recent" variant="compact" action={{ href: latest, label: m.viewAll, internal: true }} />
       {home.recent.length ? <div className={styles.recentGrid}>
         {home.recent.map(site => <OverviewSiteCard key={site.public_id} site={site} ctx={ctx} variant="recent" />)}
       </div> : <p className={styles.empty}>{m.noRecent}</p>}

@@ -93,5 +93,16 @@
   justify-content: space-between;
   &:not(:disabled, [data-readonly]) { cursor: pointer; }
   &[data-placeholder] { color: var(--text-muted); }
+
+  &[data-size='compact'] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    inline-size: max-content;
+    max-inline-size: min(100%, 24rem);
+
+    .selectValue, .selectMeasure { grid-area: 1 / 1; }
+    .triggerIcon { grid-area: 1 / 2; }
+  }
 }
 .selectValue { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.selectMeasure { overflow: hidden; visibility: hidden; white-space: nowrap; }

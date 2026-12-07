@@ -80,6 +80,36 @@ test('Main Gallery fields wait for Chinese composition before submitting or filt
   await expect(city).toHaveValue('成都 · Chengdu')
 })
 
+test('Main Gallery Select fits its options and keeps a stable compact trigger', async ({ page }) => {
+  await page.goto('/lab/ui/main?section=inputs')
+  await page.waitForLoadState('networkidle')
+  await page.evaluate(() => document.fonts.ready.then(() => undefined))
+  const order = page.getByRole('combobox', { name: 'Directory order' })
+  const initialWidth = (await order.boundingBox())!.width
+  for (const name of ['Latest added', 'Site name', 'Weekly heat']) {
+    await order.press('Enter')
+    const option = page.getByRole('option', { name, exact: true })
+    const label = option.locator('[class*="optionLabel"]')
+    await expect(label).toHaveCSS('white-space', 'nowrap')
+    expect(await label.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
+    await option.click()
+    await expect(order).toHaveText(name, { useInnerText: true })
+    expect((await order.boundingBox())!.width).toBe(initialWidth)
+  }
+
+  await page.setViewportSize({ width: 320, height: 850 })
+  await page.getByRole('button', { name: 'Open floating field' }).click()
+  const destination = page.getByRole('combobox', { name: 'Destination' })
+  await destination.click()
+  const long = page.getByRole('option', { name: /^An independently maintained archive/ })
+  const label = long.locator('[class*="optionLabel"]')
+  await expect(label).toHaveCSS('text-overflow', 'ellipsis')
+  expect(await label.evaluate(element => element.scrollWidth > element.clientWidth)).toBe(true)
+  const bounds = (await long.boundingBox())!
+  expect(bounds.x).toBeGreaterThanOrEqual(0)
+  expect(bounds.x + bounds.width).toBeLessThanOrEqual(320)
+})
+
 test('SCSS Modules HMR and Fast Refresh preserve open state', async ({ page, request }) => {
   const source = new URL('../src/home/homepage.tsx', import.meta.url)
   const stylesheet = new URL('../src/home/homepage.module.scss', import.meta.url)

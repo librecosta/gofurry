@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
 import { useRouterState } from '@tanstack/react-router'
-import { apiQuery, decodeDirectory, directoryPageSize, type Criteria, type Directory } from './data'
+import { apiQuery, decodeDirectory, directoryPageSize, directorySort, type Criteria, type Directory } from './data'
 import type { Page } from './load'
 
 type PageError = 'stale' | 'unavailable'
@@ -53,7 +53,7 @@ export function useDirectoryPages({ page, data, criteria, scope, canAppend }: {
       const targetDepth = position?.depth ?? depth + 1
       let next: string | undefined = cursor
       while (next && depth < targetDepth) {
-        const response = await fetch('/api/v1/sites/directory?' + apiQuery(criteria, locale, next, directoryPageSize), {
+        const response = await fetch('/api/v1/sites/directory?' + apiQuery({ ...criteria, sort: directorySort(criteria) }, locale, next, directoryPageSize), {
           signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]), redirect: 'error', credentials: 'omit',
         })
         if (!current()) return

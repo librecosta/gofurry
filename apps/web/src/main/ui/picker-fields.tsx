@@ -25,6 +25,10 @@ export function SelectField({ id, label, description, error, options, size, plac
   return <Select.Root<string> {...props} items={options} modal={false} open={open} actionsRef={actionsRef} onOpenChange={onOpenChange}>
     <FieldFrame id={control.id} label={label} description={description} error={error} hideLabel={hideLabel}>
       <Select.Trigger {...control} aria-labelledby={control.id + '-label'} data-size={size} className={cx(styles.control, styles.selectTrigger)}>
+        {size === 'compact' && <>
+          {placeholder && <span className={styles.selectMeasure} aria-hidden>{placeholder}</span>}
+          {options.map(option => <span key={option.value} className={styles.selectMeasure} aria-hidden>{option.label}</span>)}
+        </>}
         <Select.Value placeholder={placeholder} className={styles.selectValue} />
         <Select.Icon className={styles.triggerIcon}><CaretDownIcon size={15} aria-hidden="true" /></Select.Icon>
       </Select.Trigger>
@@ -41,11 +45,13 @@ function SelectOptions({ options }: { options: readonly FieldOption[] }) {
   const present = useIsPresent()
   const animation = useOverlayMotion()
   return <Select.Positioner align="start" sideOffset={4} collisionPadding={8} alignItemWithTrigger={false}
-    className={cx(overlay.positioner, overlay.pickerPositioner)} inert={!present}>
+    className={cx(overlay.positioner, overlay.selectPositioner)} inert={!present}>
     <Select.Popup className={cx(overlay.surface, overlay.options)} render={<motion.div {...animation} />}>
       <Select.List>
-        {options.map(option => <Select.Item key={option.value} value={option.value} disabled={option.disabled} className={overlay.option}>
+        {options.map(option => <Select.Item key={option.value} value={option.value} label={option.label} disabled={option.disabled}
+          className={cx(overlay.option, overlay.selectOption)}>
           <Select.ItemIndicator className={overlay.optionIcon}><CheckIcon size={14} weight="bold" aria-hidden="true" /></Select.ItemIndicator>
+          <span className={overlay.selectOptionMeasure} aria-hidden>{option.label}</span>
           <Select.ItemText className={overlay.optionLabel}>{option.label}</Select.ItemText>
         </Select.Item>)}
       </Select.List>

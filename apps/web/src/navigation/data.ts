@@ -5,7 +5,7 @@ import { categoryCodes } from './contracts'
 
 export type CategoryCode = typeof categoryCodes[number]
 export const tagCodes = ['forum', 'portfolio', 'fursuit', 'tutorial', 'wiki', 'directory', 'podcast', 'webcomic', 'roleplay', 'modding', 'convention'] as const
-export const sorts = ['relevance', 'published_desc', 'heat_7d', 'name_asc'] as const
+export const sorts = ['relevance', 'heat_7d', 'published_desc', 'name_asc'] as const
 export const directoryPageSize = 32
 export type Sort = typeof sorts[number]
 export type Term = { code: string; zh: string; en: string }
@@ -39,9 +39,11 @@ export function normalizeCriteria(raw: Record<string, unknown>): Criteria {
   const sort = sorts.find(sort => raw.sort === sort)
   return {
     q, category: codes(raw.category, oneOf(categoryCodes)), tags: codes(raw.tags, oneOf(tagCodes)),
-    sort: sort && sort !== (q ? 'relevance' : 'published_desc') && sort !== 'relevance' ? sort : undefined,
+    sort: sort === 'relevance' && !q ? undefined : sort,
   }
 }
+
+export const directorySort = (criteria: Criteria): Sort => criteria.sort ?? (criteria.q ? 'relevance' : 'heat_7d')
 
 export function criteriaParams(c: Criteria) {
   return {

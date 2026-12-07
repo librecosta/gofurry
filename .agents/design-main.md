@@ -143,6 +143,8 @@ Use Numbered pagination when readers need direct access to the first, last or ne
 
 Use [DropdownMenu, Popover and Tooltip](../apps/web/src/main/ui/overlays.tsx) for anchored overlays. Menu, Select and Combobox share the Floating surface, shadow and option states. Use Popover for a short explanation or a small set of inputs. Keep tooltip text optional to understanding the action and give icon triggers their own accessible names.
 
+Compact Select triggers size to the longest label, including the placeholder. The popup accounts for the selected check and item padding. Long labels truncate at the available width and retain their accessible names.
+
 Use [Dialog and Sheet](../apps/web/src/main/ui/dialogs.tsx) for modal tasks. Use ConfirmDialog for an explicit decision. Dialog and Sheet share a backdrop, focus restoration, a bounded scroll region and right-aligned footer actions. Keep nested overlays in Base UI portals so they stay above their parent surface. The main tokens place the document gauge below anchored popups, then the modal layer and its backdrop and content, and finally tooltip and toast layers. Each modal portal establishes its own stacking context for nested content.
 
 ### Feedback
@@ -159,7 +161,7 @@ Sites channel picks are independently ordered through Admin. Weekly rank and fir
 
 The Sites directory uses a 240px filter rail from 1024px and shares the result column with the search field. Smaller screens use a bottom filter dialog and place the single house ad between the title and search. Use 4:1 artwork on tablets and 3:1 elsewhere. Display one mobile column, two tablet columns and up to four desktop columns. Use open cards with linked 48px logos, two-line summaries and aligned footers. Dates and heat scores follow the effective sort. The Editorial Gallery includes the published directory card and its loading skeleton.
 
-Load 32 sites per directory request through the public cursor contract. Append when the end marker comes within 300px of the viewport and show a single responsive skeleton row for slower requests. Keep existing results on failure. Offer Retry for unavailable requests and refresh for stale cursors. Filters and sort live in the URL, and history entries keep the page depth and position for return trips from a site profile.
+Load 32 sites per directory request through the public cursor contract. Browse by weekly heat by default and use relevance when a keyword is present. Keep explicit sort choices in the URL, including links to the latest additions. Weekly heat falls back to publication date when the snapshot is unavailable. Append when the end marker comes within 300px of the viewport and show a single responsive skeleton row for slower requests. Keep existing results on failure. Offer Retry for unavailable requests and refresh for stale cursors. Filters live in the URL, and history entries keep the page depth and position for return trips from a site profile.
 
 Public discovery uses `GET /api/v1/sites/discovery` for the first render and `GET /api/v1/sites/random` for subsequent batches. Authorized editors read and replace ordered Site references through `GET` and `PUT /internal/v1/ops/sites/features`. Each successful replacement advances the revision and records a `site.feature` receipt for `sites`. Unpublished selections remain visible to editors.
 

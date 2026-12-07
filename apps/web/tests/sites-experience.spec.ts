@@ -84,6 +84,7 @@ test('regional SSR, canonical URLs, ordered editorial layout and projected data'
   const directoryBytes = (await directoryResponse.body()).length
   const directory = await directoryResponse.json()
   expect(directory.items).toHaveLength(24)
+  expect(directory.sort).toBe('published_desc')
   expect(directory).not.toHaveProperty('language_registry')
   expect(directory.items.some((item: { cover_url?: string }) => item.cover_url)).toBeFalsy()
   expect(directory.items.find((item: { public_id: string }) => item.public_id === '0000000000001010')?.visit_url).toBeUndefined()
@@ -150,7 +151,9 @@ test('directory appends each Public ID once and restores depth and scroll after 
   await expect(cards).toHaveCount(directoryPageSize)
   const first = await cards.first().getAttribute('data-site-id')
   await page.locator('[class*="sentinel"]').scrollIntoViewIfNeeded()
-  expect(new URL((await paging).url()).searchParams.get('page_size')).toBe(String(directoryPageSize))
+  const query = new URL((await paging).url()).searchParams
+  expect(query.get('page_size')).toBe(String(directoryPageSize))
+  expect(query.get('sort')).toBe('heat_7d')
   await expect.poll(() => cards.count()).toBeGreaterThan(directoryPageSize)
   const ids = await cards.evaluateAll(nodes => nodes.map(node => node.getAttribute('data-site-id')))
   expect(ids[0]).toBe(first)
@@ -218,6 +221,7 @@ test('IME debounce, page failure, stale refresh and typing cancellation', async 
   await field.fill('Field Guide')
   await field.press('Enter')
   await expect(page).toHaveURL(/\?q=Field\+Guide$/)
+  await expect(page.getByRole('combobox', { name: 'Sort', exact: true })).toHaveText('Relevance', { useInnerText: true })
   await expect(cards).toHaveCount(directoryPageSize)
   const paging = '**/api/v1/sites/directory?**cursor=*'
   let failures = 0
@@ -304,9 +308,12 @@ test('responsive surfaces, failed images and measured first load', async ({ page
   await sheet.getByRole('button', { name: 'Cancel' }).click()
   await expect(page.getByRole('button', { name: 'Filters (1)' })).toBeFocused()
   await expect(page).toHaveURL(/\?category=community$/)
-  await page.getByRole('combobox', { name: 'Sort', exact: true }).press('Enter')
-  await page.getByRole('option', { name: 'Weekly heat', exact: true }).click()
-  await expect(page).toHaveURL(/category=community&sort=heat_7d$/)
+  const sort = page.getByRole('combobox', { name: 'Sort', exact: true })
+  await expect(sort).toHaveText('Weekly heat', { useInnerText: true })
+  await sort.press('Enter')
+  await expect(page.getByRole('option').first()).toHaveAccessibleName('Weekly heat')
+  await page.getByRole('option', { name: 'Latest added', exact: true }).click()
+  await expect(page).toHaveURL(/category=community&sort=published_desc$/)
   await context.unroute(assetHost + '/sites/**')
   await assets(context, true)
   await page.goto(edge + '/en/sites')

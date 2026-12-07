@@ -4,7 +4,7 @@ import { notFound, redirect } from '@tanstack/react-router'
 import { publicOrigin } from '../catalog/public-origin.server'
 import { defaultLocale, localizedPath } from '../locale-path'
 import type { Locale, Region } from '../locale-path'
-import { criteriaQuery, directoryPageSize, normalizeCriteria, type Criteria, type Directory, type Home } from './data'
+import { criteriaQuery, directoryPageSize, directorySort, normalizeCriteria, type Criteria, type Directory, type Home } from './data'
 import { navigationRegion, readDirectory, readHome } from './read.server'
 import { copy } from './messages'
 
@@ -24,7 +24,8 @@ const readPage = createServerFn({ method: 'GET' }).validator((input: Lookup) => 
     const criteria = input.criteria
     const normalized = normalizeCriteria(criteria ?? {})
     const signal = getRequest().signal
-    const data = input.page === 'home' ? await readHome(signal) : await readDirectory(normalized, input.locale, { pageSize: directoryPageSize, signal })
+    const data = input.page === 'home' ? await readHome(signal) : await readDirectory({ ...normalized, sort: directorySort(normalized) },
+      input.locale, { pageSize: directoryPageSize, signal })
     if (!data) {
       setResponseStatus(400)
       return { state: 'invalid' }

@@ -132,7 +132,7 @@ function ContentBlock({ page }: { page: HomepageContent & HomeContext }) {
             {text.more}<CaretDownIcon size={14} aria-hidden="true" />
           </button>}>
           <div className={styles.recentLinks}>
-            <InternalLink variant="section" to={directoryPath(locale, region)}>{text.latestSites}</InternalLink>
+            <InternalLink variant="section" to={directoryPath(locale, region)} search={{ sort: 'published_desc' }}>{text.latestSites}</InternalLink>
             <InternalLink variant="section" to={gamePath('directory', locale, region)}>{text.latestGames}</InternalLink>
           </div>
         </Popover>

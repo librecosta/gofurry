@@ -13,6 +13,14 @@ const areas = [
   { value: 'scheduled', label: 'Scheduled collections', disabled: true },
 ]
 
+const directoryOrder = [
+  { value: 'heat_7d', label: 'Weekly heat' },
+  { value: 'published_desc', label: 'Latest added' },
+  { value: 'name_asc', label: 'Site name' },
+]
+
+const destinations = [...areas, { value: 'archive', label: 'An independently maintained archive of illustrated community field guides' }]
+
 const cities = [
   { value: 'beijing', label: '北京 · Beijing' },
   { value: 'chengdu', label: '成都 · Chengdu' },
@@ -50,6 +58,7 @@ export function Inputs() {
         <section className={styles.panel} data-field-surface="soft">
           <h3>Pickers</h3>
           <SelectField label="Section" options={areas} placeholder="Choose a section" name="section" />
+          <SelectField label="Directory order" options={directoryOrder} defaultValue="heat_7d" size="compact" />
           <SelectField label="Default directory" options={areas} defaultValue="sites" size="compact" readOnly />
           <CityExample />
           <FloatingExample />
@@ -107,7 +116,7 @@ function FloatingExample() {
     <Popover title="Floating surface" width={312} trigger={<Button variant="secondary" size="compact">Open floating field</Button>}>
       <div className={styles.floatingFields}>
         <TextField label="Collection title" placeholder="A new collection" />
-        <SelectField label="Destination" options={areas} placeholder="Choose a section" size="compact" />
+        <SelectField label="Destination" options={destinations} placeholder="Choose a section" size="compact" />
       </div>
     </Popover>
   </div>
