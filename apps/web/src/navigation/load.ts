@@ -1,16 +1,16 @@
 import { createServerFn } from '@tanstack/react-start'
-import { getRequest, setResponseStatus } from '@tanstack/react-start/server'
+import { setResponseStatus } from '@tanstack/react-start/server'
 import { notFound, redirect } from '@tanstack/react-router'
 import { publicOrigin } from '../catalog/public-origin.server'
 import { defaultLocale, localizedPath } from '../locale-path'
 import type { Locale, Region } from '../locale-path'
-import { criteriaQuery, emptyCriteria, normalizeCriteria, type Card, type Criteria, type Directory, type Home } from './data'
+import { criteriaQuery, normalizeCriteria, type Criteria, type Directory, type Home } from './data'
 import { navigationRegion, readDirectory, readHome } from './read.server'
 import { copy } from './messages'
 
 type PageType = 'home' | 'directory'
 type Lookup = { page: PageType; locale: Locale; region: Region; criteria?: Criteria }
-type Result = { state: 'unavailable' | 'invalid' } | { state: 'ready'; origin: string; data: Home | Directory; trendingPreview?: Card[] }
+type Result = { state: 'unavailable' | 'invalid' } | { state: 'ready'; origin: string; data: Home | Directory }
 export type Page = Result & { page: PageType; path: string; locale: Locale; region: Region; criteria?: Criteria }
 
 const readPage = createServerFn({ method: 'GET' }).validator((input: Lookup) => {
@@ -28,16 +28,7 @@ const readPage = createServerFn({ method: 'GET' }).validator((input: Lookup) => 
       setResponseStatus(400)
       return { state: 'invalid' }
     }
-    // Temporary local MAIN-D1 preview. Keep simulated ranks outside the discovery payload.
-    let trendingPreview: Card[] | undefined
-    if (import.meta.env.DEV && input.page === 'home') {
-      const request = new URL(getRequest().url)
-      if (request.hostname === '127.0.0.1' && request.port === '17320') {
-        const sample = await readDirectory(emptyCriteria, input.locale, { pageSize: 6 }).catch(() => null)
-        if (sample?.items.length === 6) trendingPreview = sample.items.map((site, index) => ({ ...site, rank: index + 1 }))
-      }
-    }
-    return { state: 'ready', origin: publicOrigin(), data, trendingPreview }
+    return { state: 'ready', origin: publicOrigin(), data }
   } catch {
     setResponseStatus(503)
     return { state: 'unavailable' }
@@ -77,7 +68,6 @@ export function sitesHead(data?: Page) {
 
 export function sitesHeaders(data?: Page): Record<string, string> {
   if (data?.state !== 'ready') return { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' }
-  if (data.trendingPreview) return { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' }
   return { 'Cache-Control': 'public, max-age=0, must-revalidate',
     ...(data.criteria && criteriaQuery(data.criteria) ? { 'X-Robots-Tag': 'noindex, follow' } : {}) }
 }

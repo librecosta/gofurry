@@ -19,10 +19,8 @@ export function SitesOverview({ page, home }: { page: Page; home: Home }) {
   const ctx: CardContext = { locale, region, interactions: home.interactions, tags: home.tag_registry }
   const directory = directoryHref(locale, region)
   const ranking = directoryHref(locale, region, { ...emptyCriteria, sort: 'heat_7d' })
-  const preview = page.state === 'ready' ? page.trendingPreview : undefined
-  const trending = preview ?? home.trending
-  const randomLimit = preview ? 1 : undefined
-  const random = home.random.slice(0, randomLimit)
+  const trending = home.trending
+  const random = home.random.slice(0, 1)
   const avoid = [...new Set([...home.featured, ...trending, ...home.recent].map(site => site.public_id))]
   return <div className={styles.overview}>
     <header className={styles.title}>
@@ -46,13 +44,12 @@ export function SitesOverview({ page, home }: { page: Page; home: Home }) {
       </div>
       <div className={styles.aside}>
         <Advertisement format="compact" locale={locale} fallback={houseAdvertisement('compact', locale, region)} />
-        <section aria-labelledby="sites-trending" data-dev-preview={preview ? 'trending-ranks' : undefined}
-          aria-description={preview ? (locale === 'zh' ? '本地开发预览排名' : 'Local development preview ranks') : undefined}>
+        <section aria-labelledby="sites-trending">
           <SectionHeader title={m.trending} id="sites-trending" variant="compact" action={{ href: ranking, label: m.ranking, internal: true }} />
-          {trending.length ? <RankedSiteList sites={trending} ctx={preview ? { ...ctx, interactions: false } : ctx} />
+          {trending.length ? <RankedSiteList sites={trending} ctx={ctx} />
             : <p className={styles.empty}>{home.heat.status === 'cold' ? m.heatWaiting : home.heat.status === 'stale' ? m.heatStale : m.noTrend}</p>}
         </section>
-        <RandomDiscovery key={locale + ':' + random.map(site => site.public_id).join(',')} initial={random} avoid={avoid} ctx={ctx} limit={randomLimit} />
+        <RandomDiscovery key={locale + ':' + (random[0]?.public_id ?? '')} initial={random} avoid={avoid} ctx={ctx} />
       </div>
     </div>
     <section aria-labelledby="sites-recent">
@@ -64,7 +61,7 @@ export function SitesOverview({ page, home }: { page: Page; home: Home }) {
   </div>
 }
 
-function RandomDiscovery({ initial, avoid, ctx, limit }: { initial: Card[]; avoid: string[]; ctx: CardContext; limit?: number }) {
+function RandomDiscovery({ initial, avoid, ctx }: { initial: Card[]; avoid: string[]; ctx: CardContext }) {
   const [sites, setSites] = useState(initial)
   const [batch, setBatch] = useState(0)
   const [pending, setPending] = useState(false)
@@ -84,7 +81,7 @@ function RandomDiscovery({ initial, avoid, ctx, limit }: { initial: Card[]; avoi
         await response.body?.cancel()
         throw new Error('Random sites unavailable')
       }
-      setSites(decodeRandomSites(await response.json()).slice(0, limit))
+      setSites(decodeRandomSites(await response.json()).slice(0, 1))
       setBatch(batch => batch + 1)
     } catch {
       setFailed(true)

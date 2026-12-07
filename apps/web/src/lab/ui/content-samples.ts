@@ -8,9 +8,9 @@ import { publishedMediaURL } from '../../games/published-media'
 import { readGames } from '../../games/read.server'
 import { localizedPath, type Region } from '../../locale-path'
 import type { NewsEntry } from '../../main/ui/editorial'
-import { emptyCriteria, safeImageURL, type Card, type Term } from '../../navigation/data'
+import { safeImageURL, type Home } from '../../navigation/data'
 import { categories } from '../../navigation/messages'
-import { readDirectory } from '../../navigation/read.server'
+import { readHome } from '../../navigation/read.server'
 import { webConfig } from '../../web-config.server'
 
 export type ContentSamples = {
@@ -18,7 +18,7 @@ export type ContentSamples = {
   sitesHref: string
   game?: { title: string; href: string; summary?: string; cover?: string }
   site?: { title: string; href: string; summary?: string; category?: string; logo?: string }
-  siteOverview?: { region: Region; cards: Card[]; tags: Term[] }
+  siteOverview?: { region: Region; discovery: Home }
   screenshot?: string
   portrait?: string
   news: NewsEntry[]
@@ -30,17 +30,16 @@ export const readContentSamples = createServerFn({ method: 'GET' }).handler(asyn
   const signal = getRequest().signal
   const [games, sites] = await Promise.allSettled([
     readGames('home', locale, region, {}, signal),
-    readDirectory(emptyCriteria, locale),
+    readHome(signal),
   ])
   const content: ContentSamples = {
     gamesHref: gamePath('directory', locale, region),
     sitesHref: localizedPath('/sites/directory', locale, region),
     news: [],
   }
-  if (sites.status === 'fulfilled' && sites.value) {
-    content.siteOverview = { region, cards: sites.value.items.slice(0, 6), tags: sites.value.tag_registry }
-  }
-  const site = sites.status === 'fulfilled' && sites.value?.items.find(item => safeImageURL(item.logo_url, 'logo'))
+  const discovery = sites.status === 'fulfilled' ? sites.value : undefined
+  if (discovery) content.siteOverview = { region, discovery }
+  const site = discovery && [...discovery.featured, ...discovery.recent].find(item => safeImageURL(item.logo_url, 'logo'))
   if (site) {
     const copy = displayCopy(site, locale)
     if (copy) content.site = {
