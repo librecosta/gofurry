@@ -24,7 +24,7 @@ WHERE s.public_id>sqlc.arg(after_id)::text AND (sqlc.arg(state)::text='' OR s.st
 ORDER BY s.public_id LIMIT sqlc.arg(take_rows)::integer;
 
 -- name: ManagementSiteText :many
-SELECT locale,name,summary,body,operating_note,access_note FROM site_localizations WHERE site_id=$1 ORDER BY locale;
+SELECT locale,name,summary,body FROM site_localizations WHERE site_id=$1 ORDER BY locale;
 
 -- name: ManagementSiteAddresses :many
 SELECT kind,url FROM site_addresses WHERE site_id=$1 AND active ORDER BY kind DESC,url;

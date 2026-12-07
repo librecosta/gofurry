@@ -5,7 +5,7 @@ import { canonicalSiteLanguage, siteLanguageLimit } from '../navigation/site-lan
 
 const contentConditions = ['unknown', 'public', 'account', 'restricted'] as const
 const registrationConditions = ['unknown', 'open', 'invite', 'closed', 'not_applicable'] as const
-export type AccessConditions = { content: typeof contentConditions[number]; registration: typeof registrationConditions[number]; paid: boolean }
+export type AccessConditions = { content: typeof contentConditions[number]; registration: typeof registrationConditions[number] }
 export type OfficialLink = { kind: string; url: string; en?: string; zh?: string }
 
 type Observation = {
@@ -98,7 +98,7 @@ export function decodeSiteProfile(item: Record<string, unknown>): SiteProfileDat
   return {
     addresses, primaryCategory, tags, supportedLanguages, officialLinks,
     access: access ? { content: contentConditions.find(code => code === access.content) ?? 'unknown',
-      registration: registrationConditions.find(code => code === access.registration) ?? 'unknown', paid: access.paid === true } : undefined,
+      registration: registrationConditions.find(code => code === access.registration) ?? 'unknown' } : undefined,
     operatingStatus: operatingStatus(item.operating_status),
     operatingEffectiveOn: validDate(item.operating_effective_on) ? item.operating_effective_on : undefined,
     visitAllowed: item.visit_allowed === true,

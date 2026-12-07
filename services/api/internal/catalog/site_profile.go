@@ -51,9 +51,7 @@ func (s *Service) SetSiteDescription(ctx context.Context, publicID string, revis
 
 type SiteLocalization struct {
 	Localization
-	AccessNote    *string `json:"access_note,omitzero"`
-	Body          string  `json:"body,omitempty"`
-	OperatingNote string  `json:"operating_note,omitempty"`
+	Body string `json:"body,omitempty"`
 }
 
 type SiteDetail struct {
@@ -104,7 +102,7 @@ func (s *Service) ReadPublishedSite(ctx context.Context, q *dbgen.Queries, publi
 	out.ID, out.PublicID, out.Slug = row.ID, row.PublicID, row.Slug
 	out.OperatingStatus, out.VisitAllowed = row.OperatingStatus, row.VisitAllowed.Bool
 	out.Discoverable, out.NavigationTags = row.Discoverable, row.NavigationTags
-	out.SiteInformation, err = readSiteInformation(row.SupportedLanguages, row.AccessContent, row.AccessRegistration, row.AccessPaid, row.OfficialLinks, row.OperatingStatus == SiteOperatingClosed)
+	out.SiteInformation, err = readSiteInformation(row.SupportedLanguages, row.AccessContent, row.AccessRegistration, row.OfficialLinks)
 	if err != nil {
 		return out, err
 	}

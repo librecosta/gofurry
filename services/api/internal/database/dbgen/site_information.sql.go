@@ -13,26 +13,20 @@ import (
 )
 
 const correctHistoricalOperatingChange = `-- name: CorrectHistoricalOperatingChange :execrows
-UPDATE site_operating_history AS target SET effective_on=$1::date,notes=$2
-WHERE target.site_id=$3 AND target.id=$4
- AND target.id<>(SELECT h.id FROM site_operating_history h WHERE h.site_id=$3
+UPDATE site_operating_history AS target SET effective_on=$1::date
+WHERE target.site_id=$2 AND target.id=$3
+ AND target.id<>(SELECT h.id FROM site_operating_history h WHERE h.site_id=$2
  ORDER BY h.confirmed_at DESC,h.id DESC LIMIT 1)
 `
 
 type CorrectHistoricalOperatingChangeParams struct {
 	EffectiveOn pgtype.Date `json:"effective_on"`
-	Notes       []byte      `json:"notes"`
 	SiteID      uuid.UUID   `json:"site_id"`
 	EventID     uuid.UUID   `json:"event_id"`
 }
 
 func (q *Queries) CorrectHistoricalOperatingChange(ctx context.Context, arg CorrectHistoricalOperatingChangeParams) (int64, error) {
-	result, err := q.db.Exec(ctx, correctHistoricalOperatingChange,
-		arg.EffectiveOn,
-		arg.Notes,
-		arg.SiteID,
-		arg.EventID,
-	)
+	result, err := q.db.Exec(ctx, correctHistoricalOperatingChange, arg.EffectiveOn, arg.SiteID, arg.EventID)
 	if err != nil {
 		return 0, err
 	}
@@ -40,32 +34,26 @@ func (q *Queries) CorrectHistoricalOperatingChange(ctx context.Context, arg Corr
 }
 
 const correctSiteOperatingChange = `-- name: CorrectSiteOperatingChange :exec
-UPDATE site_operating_history AS target SET effective_on=$1::date,notes=$2
-WHERE target.operating_status=$3 AND target.id=(SELECT h.id FROM site_operating_history h WHERE h.site_id=$4
+UPDATE site_operating_history AS target SET effective_on=$1::date
+WHERE target.operating_status=$2 AND target.id=(SELECT h.id FROM site_operating_history h WHERE h.site_id=$3
  ORDER BY h.confirmed_at DESC,h.id DESC LIMIT 1)
- AND (target.effective_on,target.notes) IS DISTINCT FROM ($1::date,$2)
+ AND target.effective_on IS DISTINCT FROM $1::date
 `
 
 type CorrectSiteOperatingChangeParams struct {
 	EffectiveOn     pgtype.Date `json:"effective_on"`
-	Notes           []byte      `json:"notes"`
 	OperatingStatus string      `json:"operating_status"`
 	SiteID          uuid.UUID   `json:"site_id"`
 }
 
 func (q *Queries) CorrectSiteOperatingChange(ctx context.Context, arg CorrectSiteOperatingChangeParams) error {
-	_, err := q.db.Exec(ctx, correctSiteOperatingChange,
-		arg.EffectiveOn,
-		arg.Notes,
-		arg.OperatingStatus,
-		arg.SiteID,
-	)
+	_, err := q.db.Exec(ctx, correctSiteOperatingChange, arg.EffectiveOn, arg.OperatingStatus, arg.SiteID)
 	return err
 }
 
 const recordSiteOperatingChange = `-- name: RecordSiteOperatingChange :exec
-INSERT INTO site_operating_history (site_id,previous_status,operating_status,effective_on,actor,notes)
-VALUES ($1,$2,$3,$4,$5,$6)
+INSERT INTO site_operating_history (site_id,previous_status,operating_status,effective_on,actor)
+VALUES ($1,$2,$3,$4,$5)
 `
 
 type RecordSiteOperatingChangeParams struct {
@@ -74,7 +62,6 @@ type RecordSiteOperatingChangeParams struct {
 	OperatingStatus string      `json:"operating_status"`
 	EffectiveOn     pgtype.Date `json:"effective_on"`
 	Actor           string      `json:"actor"`
-	Notes           []byte      `json:"notes"`
 }
 
 func (q *Queries) RecordSiteOperatingChange(ctx context.Context, arg RecordSiteOperatingChangeParams) error {
@@ -84,13 +71,12 @@ func (q *Queries) RecordSiteOperatingChange(ctx context.Context, arg RecordSiteO
 		arg.OperatingStatus,
 		arg.EffectiveOn,
 		arg.Actor,
-		arg.Notes,
 	)
 	return err
 }
 
 const siteOperatingHistory = `-- name: SiteOperatingHistory :many
-SELECT id,previous_status,operating_status,effective_on,confirmed_at,actor,notes
+SELECT id,previous_status,operating_status,effective_on,confirmed_at,actor
 FROM site_operating_history WHERE site_id=$1 ORDER BY confirmed_at DESC,id DESC
 `
 
@@ -101,7 +87,6 @@ type SiteOperatingHistoryRow struct {
 	EffectiveOn     pgtype.Date        `json:"effective_on"`
 	ConfirmedAt     pgtype.Timestamptz `json:"confirmed_at"`
 	Actor           string             `json:"actor"`
-	Notes           []byte             `json:"notes"`
 }
 
 func (q *Queries) SiteOperatingHistory(ctx context.Context, siteID uuid.UUID) ([]SiteOperatingHistoryRow, error) {
@@ -120,7 +105,6 @@ func (q *Queries) SiteOperatingHistory(ctx context.Context, siteID uuid.UUID) ([
 			&i.EffectiveOn,
 			&i.ConfirmedAt,
 			&i.Actor,
-			&i.Notes,
 		); err != nil {
 			return nil, err
 		}
@@ -132,35 +116,18 @@ func (q *Queries) SiteOperatingHistory(ctx context.Context, siteID uuid.UUID) ([
 	return items, nil
 }
 
-const updateSiteAccessNote = `-- name: UpdateSiteAccessNote :exec
-UPDATE site_localizations SET access_note=$3 WHERE site_id=$1 AND locale=$2
-`
-
-type UpdateSiteAccessNoteParams struct {
-	SiteID     uuid.UUID `json:"site_id"`
-	Locale     string    `json:"locale"`
-	AccessNote string    `json:"access_note"`
-}
-
-func (q *Queries) UpdateSiteAccessNote(ctx context.Context, arg UpdateSiteAccessNoteParams) error {
-	_, err := q.db.Exec(ctx, updateSiteAccessNote, arg.SiteID, arg.Locale, arg.AccessNote)
-	return err
-}
-
 const updateSiteInformation = `-- name: UpdateSiteInformation :exec
 UPDATE sites SET supported_languages=coalesce($1::text[],supported_languages),
  access_content=coalesce($2::text,access_content),
  access_registration=coalesce($3::text,access_registration),
- access_paid=coalesce($4::boolean,access_paid),
- official_links=coalesce($5::jsonb,official_links)
-WHERE id=$6
+ official_links=coalesce($4::jsonb,official_links)
+WHERE id=$5
 `
 
 type UpdateSiteInformationParams struct {
 	Languages    []string    `json:"languages"`
 	Content      pgtype.Text `json:"content"`
 	Registration pgtype.Text `json:"registration"`
-	Paid         pgtype.Bool `json:"paid"`
 	Links        []byte      `json:"links"`
 	SiteID       uuid.UUID   `json:"site_id"`
 }
@@ -170,7 +137,6 @@ func (q *Queries) UpdateSiteInformation(ctx context.Context, arg UpdateSiteInfor
 		arg.Languages,
 		arg.Content,
 		arg.Registration,
-		arg.Paid,
 		arg.Links,
 		arg.SiteID,
 	)

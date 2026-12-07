@@ -54,7 +54,7 @@ WHERE effective_from>=sqlc.arg(from_time) AND prior_url IS NOT NULL
 ORDER BY effective_from,url LIMIT 4097;
 
 -- name: YearbookOperatingChanges :many
-SELECT id,previous_status,operating_status,effective_on,confirmed_at,notes
+SELECT id,previous_status,operating_status,effective_on,confirmed_at
 FROM site_operating_history WHERE site_id=sqlc.arg(site_id)
  AND coalesce(effective_on,(confirmed_at AT TIME ZONE 'UTC')::date)>=sqlc.arg(from_day)::date
  AND coalesce(effective_on,(confirmed_at AT TIME ZONE 'UTC')::date)<sqlc.arg(until_day)::date

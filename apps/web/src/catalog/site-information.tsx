@@ -21,30 +21,27 @@ const platforms = {
 export const siteInformationCopy = {
   en: { languages: 'Supported languages', access: 'Access conditions', links: 'Official links',
     public: 'Public browsing', account: 'Sign-in required', restricted: 'Some content restricted',
-    open: 'Open registration', invite: 'Invite-only registration', closed: 'Registration closed', paid: 'Includes paid content' },
+    open: 'Open registration', invite: 'Invite-only registration', closed: 'Registration closed' },
   zh: { languages: '支持语言', access: '访问条件', links: '官方链接',
     public: '公开浏览', account: '需要登录', restricted: '部分内容受限',
-    open: '开放注册', invite: '邀请制注册', closed: '暂停注册', paid: '包含付费内容' },
+    open: '开放注册', invite: '邀请制注册', closed: '暂停注册' },
 } as const
 
-const tones = { public: 'success', open: 'success', account: 'warning', restricted: 'warning', paid: 'warning',
+const tones = { public: 'success', open: 'success', account: 'warning', restricted: 'warning',
   invite: 'danger', closed: 'danger' } satisfies Record<string, FeedbackTone>
 
-export function SiteAccessConditions({ access, note, locale }: { access?: AccessConditions; note?: string; locale: Locale }) {
+export function SiteAccessConditions({ access, locale }: { access?: AccessConditions; locale: Locale }) {
   const labels = siteInformationCopy[locale]
-  const terms = [access?.content, access?.registration, access?.paid ? 'paid' : undefined]
+  const terms = [access?.content, access?.registration]
     .filter((code): code is keyof typeof tones => code !== undefined && Object.hasOwn(tones, code))
-  if (!terms.length && !note) return null
-  return <div className={styles.accessConditions}>
-    {!!terms.length && <div className={styles.taxonomy}>{terms.map(code => <Status key={code} tone={tones[code]}>{labels[code]}</Status>)}</div>}
-    {note && <p className={styles.accessNote}>{note}</p>}
-  </div>
+  if (!terms.length) return null
+  return <div className={styles.taxonomy}>{terms.map(code => <Status key={code} tone={tones[code]}>{labels[code]}</Status>)}</div>
 }
 
 export function SiteOfficialLinks({ links, locale }: { links: OfficialLink[]; locale: Locale }) {
   return <ul className={styles.officialLinks}>{links.map((link, index) => {
     const platform = Object.hasOwn(platforms, link.kind) ? platforms[link.kind as keyof typeof platforms] : undefined
-    const label = link[locale] || link[locale === 'zh' ? 'en' : 'zh'] || platform?.[0] || new URL(link.url).hostname
+    const label = platform?.[0] || link[locale] || link[locale === 'zh' ? 'en' : 'zh'] || new URL(link.url).hostname
     const Icon = platform?.[1] ?? LinkSimpleIcon
     return <li key={`${link.url}-${index}`}>
       <Link href={link.url} variant="external" target="_blank" rel="noopener noreferrer" leadingIcon={<Icon size={15} aria-hidden />}>

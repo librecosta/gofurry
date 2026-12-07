@@ -2,8 +2,6 @@ package catalog
 
 import (
 	"context"
-	json "encoding/json/v2"
-	"strings"
 	"time"
 	"uuid"
 
@@ -27,9 +25,8 @@ func SiteOperatingStatus(value string) bool {
 }
 
 type SiteOperatingCorrection struct {
-	ID          string            `json:"id"`
-	EffectiveOn string            `json:"effective_on"`
-	Notes       map[string]string `json:"notes"`
+	ID          string `json:"id"`
+	EffectiveOn string `json:"effective_on"`
 }
 
 func siteOperatingDate(value string) (pgtype.Date, error) {
@@ -56,21 +53,7 @@ func correctSiteOperatingHistory(ctx context.Context, q *dbgen.Queries, site uui
 		if err != nil {
 			return err
 		}
-		notes := map[string]string{}
-		for locale, note := range change.Notes {
-			note = strings.TrimSpace(note)
-			if locale != "en" && locale != "zh" || !validText(note, 0, 400, true) || htmlOpening.MatchString(note) {
-				return ErrInvalid
-			}
-			if note != "" {
-				notes[locale] = note
-			}
-		}
-		snapshot, err := json.Marshal(notes)
-		if err != nil {
-			return err
-		}
-		matched, err := q.CorrectHistoricalOperatingChange(ctx, dbgen.CorrectHistoricalOperatingChangeParams{SiteID: site, EventID: id, EffectiveOn: date, Notes: snapshot})
+		matched, err := q.CorrectHistoricalOperatingChange(ctx, dbgen.CorrectHistoricalOperatingChangeParams{SiteID: site, EventID: id, EffectiveOn: date})
 		if err != nil {
 			return err
 		}
@@ -89,33 +72,16 @@ func saveSiteOperating(ctx context.Context, q *dbgen.Queries, site dbgen.Site, i
 	if err != nil {
 		return err
 	}
-	notes := map[string]string{}
-	for _, text := range in.Localizations {
-		note := strings.TrimSpace(text.OperatingNote)
-		if !validText(note, 0, 400, true) || htmlOpening.MatchString(note) {
-			return ErrInvalid
-		}
-		if note != "" {
-			notes[text.Locale] = note
-		}
-		if err := q.SetSiteOperatingNote(ctx, dbgen.SetSiteOperatingNoteParams{SiteID: site.ID, Locale: text.Locale, OperatingNote: note}); err != nil {
-			return err
-		}
-	}
 	if err := q.UpdateSiteOperating(ctx, dbgen.UpdateSiteOperatingParams{ID: site.ID, OperatingStatus: in.OperatingStatus,
 		OperatingEffectiveOn: date, SuspendedVisitAllowed: in.SuspendedVisitAllowed, Actor: actor}); err != nil {
 		return err
 	}
-	snapshot, err := json.Marshal(notes)
-	if err != nil {
-		return err
-	}
 	if site.OperatingStatus != in.OperatingStatus {
 		err = q.RecordSiteOperatingChange(ctx, dbgen.RecordSiteOperatingChangeParams{SiteID: site.ID, PreviousStatus: site.OperatingStatus,
-			OperatingStatus: in.OperatingStatus, EffectiveOn: date, Actor: actor, Notes: snapshot})
+			OperatingStatus: in.OperatingStatus, EffectiveOn: date, Actor: actor})
 	} else {
 		err = q.CorrectSiteOperatingChange(ctx, dbgen.CorrectSiteOperatingChangeParams{SiteID: site.ID,
-			OperatingStatus: in.OperatingStatus, EffectiveOn: date, Notes: snapshot})
+			OperatingStatus: in.OperatingStatus, EffectiveOn: date})
 	}
 	if err != nil {
 		return err

@@ -724,7 +724,6 @@ type Site struct {
 	SupportedLanguages       []string           `json:"supported_languages"`
 	AccessContent            string             `json:"access_content"`
 	AccessRegistration       string             `json:"access_registration"`
-	AccessPaid               bool               `json:"access_paid"`
 	OfficialLinks            []byte             `json:"official_links"`
 }
 
@@ -794,13 +793,11 @@ type SiteInteractionDay struct {
 }
 
 type SiteLocalization struct {
-	SiteID        uuid.UUID `json:"site_id"`
-	Locale        string    `json:"locale"`
-	Name          string    `json:"name"`
-	Summary       string    `json:"summary"`
-	Body          string    `json:"body"`
-	OperatingNote string    `json:"operating_note"`
-	AccessNote    string    `json:"access_note"`
+	SiteID  uuid.UUID `json:"site_id"`
+	Locale  string    `json:"locale"`
+	Name    string    `json:"name"`
+	Summary string    `json:"summary"`
+	Body    string    `json:"body"`
 }
 
 type SiteMonthlyCoverage struct {
@@ -859,7 +856,6 @@ type SiteOperatingHistory struct {
 	EffectiveOn     pgtype.Date        `json:"effective_on"`
 	ConfirmedAt     pgtype.Timestamptz `json:"confirmed_at"`
 	Actor           string             `json:"actor"`
-	Notes           []byte             `json:"notes"`
 }
 
 type SitePublicNavigation struct {

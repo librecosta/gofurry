@@ -43,7 +43,6 @@ export function SiteIdentity({ display, locale, region, logo, category, primary,
         </div>
         {primary && <p className={styles.domain}>{new URL(primary).host}</p>}
         {display.summary && <p className={styles.summary} lang={display.locale}>{display.summary}</p>}
-        {status !== 'active' && display.operating_note && <p className={styles.operatingNote} lang={display.locale}>{display.operating_note}</p>}
         {date && <p className={styles.metadata}>{operating.effective} <time dateTime={effectiveOn}>{date}</time></p>}
         {display.locale !== locale && <p className={styles.metadata}>{m.untranslated}</p>}
       </div>

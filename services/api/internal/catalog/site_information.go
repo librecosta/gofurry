@@ -21,15 +21,13 @@ var linkKindSyntax = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
 type SiteAccess struct {
 	Content      string `json:"content"`
 	Registration string `json:"registration"`
-	Paid         bool   `json:"paid"`
 }
 
 type SiteOfficialLink struct {
-	Kind           string `json:"kind"`
-	URL            string `json:"url"`
-	EN             string `json:"en,omitempty"`
-	ZH             string `json:"zh,omitempty"`
-	KeepWhenClosed bool   `json:"keep_when_closed,omitempty"`
+	Kind string `json:"kind"`
+	URL  string `json:"url"`
+	EN   string `json:"en,omitempty"`
+	ZH   string `json:"zh,omitempty"`
 }
 
 type SiteInformation struct {
@@ -76,7 +74,6 @@ func saveSiteInformation(ctx context.Context, q *dbgen.Queries, site uuid.UUID, 
 		}
 		p.Content = pgtype.Text{String: access.Content, Valid: true}
 		p.Registration = pgtype.Text{String: access.Registration, Valid: true}
-		p.Paid = pgtype.Bool{Bool: access.Paid, Valid: true}
 	}
 	if in.OfficialLinks != nil {
 		if len(in.OfficialLinks) > 24 {
@@ -96,31 +93,13 @@ func saveSiteInformation(ctx context.Context, q *dbgen.Queries, site uuid.UUID, 
 			return err
 		}
 	}
-	if err := q.UpdateSiteInformation(ctx, p); err != nil {
-		return err
-	}
-	for _, text := range in.Localizations {
-		if text.AccessNote == nil {
-			continue
-		}
-		note := strings.TrimSpace(*text.AccessNote)
-		if !validText(note, 0, 400, true) || htmlOpening.MatchString(note) {
-			return ErrInvalid
-		}
-		if err := q.UpdateSiteAccessNote(ctx, dbgen.UpdateSiteAccessNoteParams{SiteID: site, Locale: text.Locale, AccessNote: note}); err != nil {
-			return err
-		}
-	}
-	return nil
+	return q.UpdateSiteInformation(ctx, p)
 }
 
-func readSiteInformation(languages []string, content, registration string, paid bool, raw []byte, closed bool) (SiteInformation, error) {
-	info := SiteInformation{SupportedLanguages: languages, Access: &SiteAccess{Content: content, Registration: registration, Paid: paid}}
+func readSiteInformation(languages []string, content, registration string, raw []byte) (SiteInformation, error) {
+	info := SiteInformation{SupportedLanguages: languages, Access: &SiteAccess{Content: content, Registration: registration}}
 	if err := json.Unmarshal(raw, &info.OfficialLinks); err != nil {
 		return info, err
-	}
-	if closed {
-		info.OfficialLinks = slices.DeleteFunc(info.OfficialLinks, func(link SiteOfficialLink) bool { return !link.KeepWhenClosed })
 	}
 	return info, nil
 }

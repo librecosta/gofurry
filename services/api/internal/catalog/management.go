@@ -59,7 +59,6 @@ type SiteOperatingEvent struct {
 	EffectiveOn     pgtype.Date        `json:"effective_on"`
 	ConfirmedAt     pgtype.Timestamptz `json:"confirmed_at"`
 	Actor           string             `json:"actor"`
-	Notes           jsontext.Value     `json:"notes"`
 }
 
 type SiteManagement struct {
@@ -103,7 +102,7 @@ func (s *Service) ManagementSite(ctx context.Context, id string) (out SiteManage
 		if err != nil {
 			return out, err
 		}
-		out.SiteInformation, err = readSiteInformation(row.SupportedLanguages, row.AccessContent, row.AccessRegistration, row.AccessPaid, row.OfficialLinks, false)
+		out.SiteInformation, err = readSiteInformation(row.SupportedLanguages, row.AccessContent, row.AccessRegistration, row.OfficialLinks)
 		if err != nil {
 			return out, err
 		}
@@ -115,7 +114,7 @@ func (s *Service) ManagementSite(ctx context.Context, id string) (out SiteManage
 		for _, event := range history {
 			out.OperatingHistory = append(out.OperatingHistory, SiteOperatingEvent{
 				ID: event.ID, PreviousStatus: event.PreviousStatus, OperatingStatus: event.OperatingStatus,
-				EffectiveOn: event.EffectiveOn, ConfirmedAt: event.ConfirmedAt, Actor: event.Actor, Notes: jsontext.Value(event.Notes),
+				EffectiveOn: event.EffectiveOn, ConfirmedAt: event.ConfirmedAt, Actor: event.Actor,
 			})
 		}
 		out.HasLogo = row.LogoAssetKey.Valid

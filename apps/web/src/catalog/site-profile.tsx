@@ -61,8 +61,7 @@ export function SiteProfile({ data }: { data: DetailPageData }) {
         {detail.related.length > 0 && <RelatedSites sites={detail.related} locale={locale} region={region} />}
       </div>}
       <aside className={styles.sidebar}>
-        <SiteInformation site={detail} locale={locale} region={region} outbound={outbound}
-          accessNote={display.access_note || detail.localizations.find(text => text.access_note)?.access_note} />
+        <SiteInformation site={detail} locale={locale} region={region} outbound={outbound} />
         {detail.stats && <SiteStatistics stats={detail.stats} locale={locale} />}
         <SiteYearbooks years={detail.yearbooks} publicID={detail.public_id} slug={detail.slug} locale={locale} region={region} />
       </aside>
@@ -70,8 +69,8 @@ export function SiteProfile({ data }: { data: DetailPageData }) {
   </article>
 }
 
-function SiteInformation({ site, locale, region, outbound, accessNote }: Context & {
-  site: SiteProfileData; outbound?: MouseEventHandler<HTMLAnchorElement>; accessNote?: string
+function SiteInformation({ site, locale, region, outbound }: Context & {
+  site: SiteProfileData; outbound?: MouseEventHandler<HTMLAnchorElement>
 }) {
   const m = copy[locale], channel = navigationCopy[locale]
   const information = siteInformationCopy[locale]
@@ -94,8 +93,8 @@ function SiteInformation({ site, locale, region, outbound, accessNote }: Context
       <Tag>{siteLanguageName(code, locale)}</Tag>
     </Link>)}
   </div> })
-  if (accessNote || site.access && (site.access.content !== 'unknown' || site.access.paid || !['unknown', 'not_applicable'].includes(site.access.registration))) {
-    items.push({ label: information.access, value: <SiteAccessConditions access={site.access} note={accessNote} locale={locale} /> })
+  if (site.access && (site.access.content !== 'unknown' || !['unknown', 'not_applicable'].includes(site.access.registration))) {
+    items.push({ label: information.access, value: <SiteAccessConditions access={site.access} locale={locale} /> })
   }
   if (site.officialLinks.length) items.push({ label: information.links, value: <SiteOfficialLinks links={site.officialLinks} locale={locale} /> })
   if (listed) items.push({ label: m.added, value: <time dateTime={site.firstPublishedAt}>{listed}</time> })

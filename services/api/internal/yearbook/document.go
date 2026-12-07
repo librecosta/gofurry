@@ -77,9 +77,10 @@ type Fact struct {
 }
 
 type OperatingEvent struct {
-	EffectiveOn string            `json:"effective_on,omitempty"`
-	ConfirmedAt string            `json:"confirmed_at"`
-	Notes       map[string]string `json:"notes,omitempty"`
+	EffectiveOn string `json:"effective_on,omitempty"`
+	ConfirmedAt string `json:"confirmed_at"`
+	// ArchivedNotes is part of the canonical bytes of already published revisions.
+	ArchivedNotes map[string]string `json:"notes,omitempty"`
 }
 
 func (f Fact) MarshalJSONTo(enc *jsontext.Encoder) error {
@@ -455,22 +456,6 @@ func factsForYear(doc *Document, rows []dbgen.YearbookFactsRow, snapshots []dbge
 		if row.EffectiveOn.Valid {
 			at = row.EffectiveOn.Time
 			event.EffectiveOn = day(at)
-		}
-		var notes map[string]string
-		if json.Unmarshal(row.Notes, &notes) == nil {
-			event.Notes = map[string]string{}
-			for _, locale := range []string{"en", "zh"} {
-				note := notes[locale]
-				for i := range note {
-					if i >= 160 {
-						note = strings.TrimSpace(note[:i]) + "…"
-						break
-					}
-				}
-				if note != "" {
-					event.Notes[locale] = note
-				}
-			}
 		}
 		ref := sha256.Sum256([]byte(row.ID.String()))
 		fact := Fact{Kind: "operating", Value: row.OperatingStatus, Previous: row.PreviousStatus, Evidence: "editorial_confirmation",

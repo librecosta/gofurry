@@ -15,7 +15,7 @@ export type ObservedFact = {
   detected: string; observed: string; reference: string; prior_known?: boolean
 }
 export type OperatingFact = { kind: 'operating'; value: OperatingStatus; previous: OperatingStatus; reference: string;
-  evidence: 'editorial_confirmation'; operating: { effective_on?: string; confirmed_at: string; notes?: Partial<Record<Locale, string>> } }
+  evidence: 'editorial_confirmation'; operating: { effective_on?: string; confirmed_at: string } }
 export type Fact = ObservedFact | OperatingFact
 export type Coverage = {
   period_start: string; period_end: string; recorded_from: string; recorded_to: string; days: number; period_days: number;
@@ -43,9 +43,7 @@ function factsOK(facts: unknown, max: number, operating: boolean): facts is Fact
     ? operating && ['active', 'suspended', 'read_only', 'closed'].includes(f.previous) &&
       ['active', 'suspended', 'read_only', 'closed'].includes(f.value) && f.value !== f.previous &&
       /^[a-f0-9]{20}$/.test(f.reference) && f.evidence === 'editorial_confirmation' && instant(f.operating?.confirmed_at) &&
-      (f.operating.effective_on === undefined || date(f.operating.effective_on)) &&
-      (f.operating.notes === undefined || f.operating.notes && typeof f.operating.notes === 'object' &&
-        Object.entries(f.operating.notes).every(([key, note]) => localeOK(key) && bounded(note, 170)))
+      (f.operating.effective_on === undefined || date(f.operating.effective_on))
     :
     ['technology', 'domain', 'http', 'dns', 'tls', 'rdap'].includes(f.kind) &&
     ['high', 'medium', 'low', 'verified'].includes(f.confidence) && /^[a-f0-9]{20}$/.test(f.reference) &&

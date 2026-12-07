@@ -36,9 +36,6 @@ UPDATE sites SET operating_status=sqlc.arg(operating_status),operating_effective
  operating_status_changed_by=CASE WHEN operating_status<>sqlc.arg(operating_status) THEN sqlc.arg(actor)::text ELSE operating_status_changed_by END
 WHERE id=sqlc.arg(id);
 
--- name: SetSiteOperatingNote :exec
-UPDATE site_localizations SET operating_note=$3 WHERE site_id=$1 AND locale=$2;
-
 -- name: ChangeSiteStatus :one
 UPDATE sites SET status=sqlc.arg(new_status),revision=revision+1,updated_at=transaction_timestamp(),
  published_at=CASE WHEN sqlc.arg(new_status)::text='published' THEN transaction_timestamp() ELSE published_at END,
@@ -68,10 +65,10 @@ ON CONFLICT (site_id,url) DO UPDATE SET kind=excluded.kind,active=true;
 
 -- name: PublishedSite :one
 SELECT s.id,s.public_id,s.slug,COALESCE((SELECT jsonb_agg(jsonb_build_object('locale',l.locale,'name',l.name,'summary',l.summary,
- 'body',l.body,'operating_note',l.operating_note,'access_note',l.access_note) ORDER BY l.locale)
+ 'body',l.body) ORDER BY l.locale)
  FROM site_localizations l WHERE l.site_id=s.id),'[]'::jsonb)::jsonb AS localizations,
  n.primary_category,n.secondary_categories,n.navigation_tags,n.first_published_at,s.logo_asset_key,s.operating_status,s.operating_effective_on,
- n.visit_allowed,n.discoverable,s.supported_languages,s.access_content,s.access_registration,s.access_paid,s.official_links,
+ n.visit_allowed,n.discoverable,s.supported_languages,s.access_content,s.access_registration,s.official_links,
  COALESCE((SELECT jsonb_agg(jsonb_build_object('kind',x.kind,'url',x.url) ORDER BY x.kind DESC,x.url COLLATE "C")
  FROM site_addresses x WHERE x.site_id=s.id AND x.active),'[]'::jsonb)::jsonb AS addresses
 FROM site_public_navigation n JOIN sites s ON s.id=n.id

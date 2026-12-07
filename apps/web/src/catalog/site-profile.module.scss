@@ -41,7 +41,6 @@
   font: var(--type-body-weight) var(--type-body-size)/var(--type-body-line) var(--font-sans);
 }
 .identityCopy .metadata { margin-block-start: var(--space-8); }
-.operatingNote { margin: var(--space-8) 0 0; white-space: pre-line; }
 .historyLabel { color: var(--text-secondary); margin: 0 0 var(--space-8); font-size: var(--type-metadata-size); }
 .visit { text-align: center; }
 .visit svg { flex: none; }
@@ -197,12 +196,12 @@
   .identity .mark { inline-size: 64px; block-size: 64px; font-size: 26px; }
   .visit { grid-column: 1 / -1; }
 }
-.accessConditions, .officialLinks {
+.officialLinks {
   display: grid;
   gap: 6px;
 }
 
-.accessNote, .officialLinks {
+.officialLinks {
   margin: 0;
   overflow-wrap: anywhere;
 }

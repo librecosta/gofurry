@@ -196,14 +196,12 @@ function operatingEntry(fact: OperatingFact, locale: Locale): TimelineEntry {
   const zh = locale === 'zh'
   const titles = zh ? { active: '恢复运营', suspended: '暂停运营', read_only: '转为只读存档', closed: '正式闭站' }
     : { active: 'Operations resumed', suspended: 'Operations suspended', read_only: 'Became a read-only archive', closed: 'Site closed' }
-  const { effective_on, confirmed_at, notes } = fact.operating
-  const note = notes?.[locale] ?? notes?.[zh ? 'en' : 'zh']
+  const { effective_on, confirmed_at } = fact.operating
   const at = factDate(fact)
   return {
     id: fact.reference, dateTime: at, date: dayLabel(at, locale),
     category: { label: state.label, palette: colors.domain }, title: titles[fact.value],
     summary: <><p className={styles.changeValues}><span>{state[fact.previous]}</span><span>→</span><span>{state[fact.value]}</span></p>
-      {note && <p className={styles.note}>{note}</p>}
       {!effective_on && <Metadata items={[{ text: zh ? '日期为 GoFurry 确认时间' : 'Date reflects GoFurry confirmation' }]} />}</>,
     evidence: { label: zh ? '运营确认' : 'Editorial confirmation', content: <div className={styles.evidencePanel}>
       <dl className={styles.evidenceFacts}>
