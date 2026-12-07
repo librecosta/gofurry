@@ -72,10 +72,10 @@ FROM site_public_navigation WHERE public_id=$1;
 -- name: NavigationStats :one
 SELECT coalesce(sum(d.detail_views) FILTER (WHERE d.utc_day>=sqlc.arg(utc_day)::date-6),0)::bigint AS detail_views,
  coalesce(sum(d.outbound_clicks) FILTER (WHERE d.utc_day>=sqlc.arg(utc_day)::date-6),0)::bigint AS outbound_clicks,
- (count(d.utc_day) FILTER (WHERE d.utc_day>=sqlc.arg(utc_day)::date-6))::integer AS confirmed_days,
  coalesce(sum(d.detail_views),0)::bigint AS total_detail_views,
  coalesce(sum(d.outbound_clicks),0)::bigint AS total_outbound_clicks,
- count(d.utc_day)::integer AS total_confirmed_days,
+ (count(d.utc_day)>0)::boolean AS has_history,
+ (h.score IS NOT NULL)::boolean AS has_heat,
  coalesce(round(h.score::numeric / 64000000),0)::bigint AS heat_score
 FROM (SELECT sqlc.arg(site_id)::uuid AS id) s LEFT JOIN site_interaction_days d ON d.site_id=s.id
  AND d.utc_day<=sqlc.arg(utc_day)::date

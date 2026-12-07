@@ -71,9 +71,12 @@ func fixture(t *testing.T, yaml, region, name string) (platform.DatabaseConfig, 
 	cfg, err := platform.LoadConfig(yaml)
 	checked(t, err)
 	d := cfg.Database
-	if cfg.Deployment.Region != region || d == nil || d.Host != "127.0.0.1" || d.Name != name || d.Port == 5432 ||
+	if cfg.Deployment.Region != region || d == nil || d.Host != "127.0.0.1" || d.Port == 5432 ||
 		cfg.Storage != nil || cfg.Redis != nil || cfg.Harvest != nil || cfg.Management != nil {
 		t.Fatal("not a disposable yearbook fixture")
+	}
+	if d.Name != name && (!strings.HasPrefix(d.Name, strings.TrimSuffix(name, "_test")+"_") || !strings.HasSuffix(d.Name, "_native_test")) {
+		t.Fatal("unexpected yearbook fixture name")
 	}
 	pool, err := database.Open(t.Context(), *d)
 	checked(t, err)
@@ -233,7 +236,10 @@ func TestYearbookPostgreSQL(t *testing.T) {
 	var group sync.WaitGroup
 	errs := make(chan error, 2)
 	for range 2 {
-		group.Go(func() { _, err := svc.reconcile(ctx, 2025, true, true); errs <- err })
+		group.Go(func() {
+			page, err := svc.reconcilePage(ctx, 2025, true, true, dbgen.YearbookCandidatesRow{}, nil)
+			errs <- errors.Join(err, page.failure)
+		})
 	}
 	group.Wait()
 	close(errs)
@@ -291,6 +297,9 @@ func TestYearbookPostgreSQL(t *testing.T) {
 	if slices.ContainsFunc(audit, func(row dbgen.AuditYearbookReferencesRow) bool { return row.Mismatches != 0 }) {
 		t.Fatalf("orphan references: %+v", audit)
 	}
+	t.Run("annual periods and late high-value events", func(t *testing.T) {
+		testAnnualSelection(t, pool, svc)
+	})
 
 	for _, target := range []struct{ path, region, name string }{
 		{*yearbookCN, "CN", "gofurry_d1_cn_test"}, {*yearbookINTL, "INTL", "gofurry_d1_intl_test"},
@@ -300,6 +309,85 @@ func TestYearbookPostgreSQL(t *testing.T) {
 		}
 		_, db := fixture(t, target.path, target.region, target.name)
 		seedPublicYearbook(t, db)
+	}
+}
+
+func testAnnualSelection(t *testing.T, pool *pgxpool.Pool, svc *Service) {
+	const id = "0000000000000012"
+	owner := newSite(t, pool, id)
+	season := moment("2025-11-01T12:00:00Z")
+	moved := moment("2025-12-20T00:00:00Z")
+	old := addAddress(t, pool, owner, "old-summary.example.org", season.Add(-time.Hour), &moved)
+	active := addAddress(t, pool, owner, "new-summary.example.org", moved, nil)
+	const dns = `{"domain":"old-summary.example.org","vantage":"recursive_doh","rrset_sha256":"%064x"}`
+	for i := range 51 {
+		at := season.Add(time.Duration(i) * 16 * time.Hour)
+		prior := ""
+		if i > 0 {
+			prior = fmt.Sprintf(dns, i-1)
+		}
+		observe(t, pool, old, at, siteScope, "dns", "dns.rrset", fmt.Sprintf(dns, i), prior, true)
+	}
+	observe(t, pool, active, moved, siteScope, "http", "http.response", active.http("new-summary.example.org"), "", true)
+	late := moment("2025-12-31T23:55:00Z")
+	observe(t, pool, active, late, siteScope, "http", "http.response", active.http("store-summary.example.org"), active.http("new-summary.example.org"), true)
+	// This observation belongs to December even though it entered the database after the grace week.
+	execFixture(t, pool, "UPDATE site_web_v2_changes SET received_at='2026-02-01 UTC' WHERE address_id=$1 AND observed_at=$2", active.address, stamp(late))
+	execFixture(t, pool, `UPDATE site_web_v2_coverage SET last_result=jsonb_set(last_result,'{received_at}','"2026-02-01T00:00:00Z"')
+ WHERE address_id=$1 AND capability='web.http'`, active.address)
+	observe(t, pool, active, late.Add(-time.Hour), siteScope, "http", "http.response", active.http("new-summary.example.org"), "", false)
+	observe(t, pool, active, late.Add(time.Hour), siteScope, "http", "http.response", active.http("next-year.example.org"), "", false)
+
+	html := strings.Repeat("c", 64)
+	observe(t, pool, active, moved.Add(time.Hour), html, "html", "html.metadata", `{"title":"Known page"}`, "", true)
+	observe(t, pool, active, late.Add(-2*time.Hour), html, "html", "tech.detected.astro",
+		`{"id":"astro","confidence":"high","evidence":["generator:astro"]}`, "", true)
+	result, err := svc.Preview(t.Context(), id, 2025)
+	checked(t, err)
+	doc := result.Document
+	if !result.Eligible || doc.Algorithm != 2 || len(doc.Timeline) != 40 || doc.TimelineOmitted != 13 {
+		t.Fatalf("unexpected selected timeline: eligible=%v selected=%d omitted=%d", result.Eligible, len(doc.Timeline), doc.TimelineOmitted)
+	}
+	for _, kind := range []string{"domain", "http", "technology"} {
+		if !slices.ContainsFunc(doc.Timeline, func(event Fact) bool { return event.Kind == kind }) {
+			t.Fatalf("publication lost %s event", kind)
+		}
+	}
+	for i := 1; i < len(doc.Timeline); i++ {
+		if doc.Timeline[i].Detected < doc.Timeline[i-1].Detected {
+			t.Fatal("selected events lost chronological order")
+		}
+	}
+	if len(doc.YearEnd) != 2 || doc.YearEnd[0].Value != "store-summary.example.org" || doc.YearEnd[0].Observed != instant(late) {
+		t.Fatalf("late evidence or covered scope was misattributed: %+v", doc.YearEnd)
+	}
+
+	const closedID = "0000000000000013"
+	closed := newSite(t, pool, closedID)
+	retired := moment("2025-11-29T00:00:00Z")
+	addr := addAddress(t, pool, closed, "closed-summary.example.org", moment("2024-01-01T00:00:00Z"), &retired)
+	observe(t, pool, addr, moment("2024-12-31T12:00:00Z"), siteScope, "http", "http.response", addr.http("closed-summary.example.org"), "", true)
+	for i := range 14 {
+		offset := 2 * i
+		if i == 13 {
+			offset = 27
+		}
+		observe(t, pool, addr, season.AddDate(0, 0, offset), siteScope, "http", "http.response", addr.http("closed-summary.example.org"), "", false)
+	}
+	execFixture(t, pool, "UPDATE sites SET operating_status='closed' WHERE id=$1", closed)
+	final, err := svc.Generate(t.Context(), closedID, 2025)
+	checked(t, err)
+	if !final.Published || len(final.Document.YearEnd) != 0 {
+		t.Fatalf("closed Site lost its final eligible edition or retained a retired address: %+v", final)
+	}
+	execFixture(t, pool, "UPDATE sites SET operating_status='active' WHERE id=$1", closed)
+	execFixture(t, pool, "INSERT INTO site_address_periods (address_id,kind,effective_from) VALUES ($1,'alternate','2025-11-30 UTC')", addr.address)
+	addr.from = moment("2025-11-30T00:00:00Z")
+	observe(t, pool, addr, addr.from.Add(time.Hour), siteScope, "http", "", "", "", false)
+	reopened, err := svc.Preview(t.Context(), closedID, 2025)
+	checked(t, err)
+	if !reopened.Eligible || len(reopened.Document.YearEnd) != 0 {
+		t.Fatal("prior period facts leaked into a reopened address with coverage alone")
 	}
 }
 

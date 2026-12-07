@@ -14,7 +14,7 @@ import (
 
 const addYearbookRevision = `-- name: AddYearbookRevision :exec
 INSERT INTO site_yearbook_revisions (site_id,year,revision,digest,algorithm,document,input_as_of,generated_at)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+VALUES ($1,$2,$3,$4,$5,$6,transaction_timestamp(),$7)
 `
 
 type AddYearbookRevisionParams struct {
@@ -24,7 +24,6 @@ type AddYearbookRevisionParams struct {
 	Digest      string             `json:"digest"`
 	Algorithm   int32              `json:"algorithm"`
 	Document    []byte             `json:"document"`
-	InputAsOf   pgtype.Timestamptz `json:"input_as_of"`
 	GeneratedAt pgtype.Timestamptz `json:"generated_at"`
 }
 
@@ -36,7 +35,6 @@ func (q *Queries) AddYearbookRevision(ctx context.Context, arg AddYearbookRevisi
 		arg.Digest,
 		arg.Algorithm,
 		arg.Document,
-		arg.InputAsOf,
 		arg.GeneratedAt,
 	)
 	return err
@@ -347,34 +345,44 @@ func (q *Queries) RecordYearbookCheck(ctx context.Context, arg RecordYearbookChe
 const yearbookCandidates = `-- name: YearbookCandidates :many
 WITH recorded AS (
  SELECT DISTINCT v.site_id,extract(year FROM v.month)::integer AS year
- FROM site_web_v2_coverage v WHERE v.month>=make_date($4::integer,1,1)
- AND v.month<make_date($5::integer+1,1,1)
+ FROM site_web_v2_coverage v WHERE v.month>=make_date($7::integer,1,1)
+ AND v.month<make_date($8::integer+1,1,1)
 )
-SELECT s.public_id,r.year FROM recorded r
+SELECT s.public_id,r.year,y.checked_at FROM recorded r
 JOIN site_public_navigation s ON s.id=r.site_id AND s.status='published'
 LEFT JOIN site_yearbooks y ON y.site_id=r.site_id AND y.year=r.year
-WHERE NOT $1::boolean OR (y.published_revision IS NULL AND y.status IS DISTINCT FROM 'hidden'
- AND (y.checked_at IS NULL OR y.checked_at<$2::timestamptz))
-ORDER BY y.checked_at NULLS FIRST,r.year,s.public_id LIMIT $3
+WHERE (NOT $1::boolean OR (y.published_revision IS NULL AND y.status IS DISTINCT FROM 'hidden'
+ AND (y.checked_at IS NULL OR y.checked_at<$2::timestamptz)))
+AND ($3::text='' OR
+ (coalesce(y.checked_at,'-infinity'::timestamptz),r.year,s.public_id)>
+ (coalesce($4::timestamptz,'-infinity'::timestamptz),$5::integer,$3::text))
+ORDER BY y.checked_at NULLS FIRST,r.year,s.public_id LIMIT $6
 `
 
 type YearbookCandidatesParams struct {
-	Automatic     bool               `json:"automatic"`
-	RecheckBefore pgtype.Timestamptz `json:"recheck_before"`
-	BatchSize     int32              `json:"batch_size"`
-	FirstYear     int32              `json:"first_year"`
-	LastYear      int32              `json:"last_year"`
+	Automatic      bool               `json:"automatic"`
+	RecheckBefore  pgtype.Timestamptz `json:"recheck_before"`
+	AfterID        string             `json:"after_id"`
+	AfterCheckedAt pgtype.Timestamptz `json:"after_checked_at"`
+	AfterYear      int32              `json:"after_year"`
+	BatchSize      int32              `json:"batch_size"`
+	FirstYear      int32              `json:"first_year"`
+	LastYear       int32              `json:"last_year"`
 }
 
 type YearbookCandidatesRow struct {
-	PublicID string `json:"public_id"`
-	Year     int32  `json:"year"`
+	PublicID  string             `json:"public_id"`
+	Year      int32              `json:"year"`
+	CheckedAt pgtype.Timestamptz `json:"checked_at"`
 }
 
 func (q *Queries) YearbookCandidates(ctx context.Context, arg YearbookCandidatesParams) ([]YearbookCandidatesRow, error) {
 	rows, err := q.db.Query(ctx, yearbookCandidates,
 		arg.Automatic,
 		arg.RecheckBefore,
+		arg.AfterID,
+		arg.AfterCheckedAt,
+		arg.AfterYear,
 		arg.BatchSize,
 		arg.FirstYear,
 		arg.LastYear,
@@ -386,7 +394,7 @@ func (q *Queries) YearbookCandidates(ctx context.Context, arg YearbookCandidates
 	items := []YearbookCandidatesRow{}
 	for rows.Next() {
 		var i YearbookCandidatesRow
-		if err := rows.Scan(&i.PublicID, &i.Year); err != nil {
+		if err := rows.Scan(&i.PublicID, &i.Year, &i.CheckedAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -398,42 +406,45 @@ func (q *Queries) YearbookCandidates(ctx context.Context, arg YearbookCandidates
 }
 
 const yearbookConfirmations = `-- name: YearbookConfirmations :many
-SELECT DISTINCT ON (c.address_id,c.source_key,c.capability,c.scope_key)
- c.address_id,c.source_key,c.capability,c.scope_key,c.last_result,p.effective_from
+SELECT DISTINCT ON (c.address_id,c.address_from,c.source_key,c.capability,c.scope_key)
+ c.address_id,c.source_key,c.capability,c.scope_key,c.last_result,p.effective_from,p.effective_until
 FROM site_web_v2_coverage c
 JOIN site_address_periods p ON p.address_id=c.address_id
  AND p.effective_from=c.address_from
- AND (p.effective_until IS NULL OR p.effective_until>=$1::timestamptz)
  AND (c.last_result->>'observed_at')::timestamptz>=p.effective_from
  AND (p.effective_until IS NULL OR (c.last_result->>'observed_at')::timestamptz<p.effective_until)
-WHERE c.site_id=$2 AND c.month<$3::date AND c.last_result IS NOT NULL
- AND (c.last_result->>'observed_at')::timestamptz<$1::timestamptz
- AND (c.last_result->>'received_at')::timestamptz<=$4::timestamptz
-ORDER BY c.address_id,c.source_key,c.capability,c.scope_key,c.month DESC LIMIT 4097
+WHERE c.site_id=$1 AND c.month>=$2::date
+ AND c.month<$3::date AND c.last_result IS NOT NULL
+ AND (c.last_result->>'observed_at')::timestamptz>=$4::timestamptz
+ AND (c.last_result->>'observed_at')::timestamptz<$5::timestamptz
+ORDER BY c.address_id,c.address_from,c.source_key,c.capability,c.scope_key,c.month DESC LIMIT 4097
 `
 
 type YearbookConfirmationsParams struct {
-	UntilTime pgtype.Timestamptz `json:"until_time"`
 	SiteID    uuid.UUID          `json:"site_id"`
+	FromDay   pgtype.Date        `json:"from_day"`
 	UntilDay  pgtype.Date        `json:"until_day"`
-	InputAsOf pgtype.Timestamptz `json:"input_as_of"`
+	FromTime  pgtype.Timestamptz `json:"from_time"`
+	UntilTime pgtype.Timestamptz `json:"until_time"`
 }
 
 type YearbookConfirmationsRow struct {
-	AddressID     uuid.UUID          `json:"address_id"`
-	SourceKey     string             `json:"source_key"`
-	Capability    string             `json:"capability"`
-	ScopeKey      string             `json:"scope_key"`
-	LastResult    []byte             `json:"last_result"`
-	EffectiveFrom pgtype.Timestamptz `json:"effective_from"`
+	AddressID      uuid.UUID          `json:"address_id"`
+	SourceKey      string             `json:"source_key"`
+	Capability     string             `json:"capability"`
+	ScopeKey       string             `json:"scope_key"`
+	LastResult     []byte             `json:"last_result"`
+	EffectiveFrom  pgtype.Timestamptz `json:"effective_from"`
+	EffectiveUntil pgtype.Timestamptz `json:"effective_until"`
 }
 
 func (q *Queries) YearbookConfirmations(ctx context.Context, arg YearbookConfirmationsParams) ([]YearbookConfirmationsRow, error) {
 	rows, err := q.db.Query(ctx, yearbookConfirmations,
-		arg.UntilTime,
 		arg.SiteID,
+		arg.FromDay,
 		arg.UntilDay,
-		arg.InputAsOf,
+		arg.FromTime,
+		arg.UntilTime,
 	)
 	if err != nil {
 		return nil, err
@@ -449,6 +460,7 @@ func (q *Queries) YearbookConfirmations(ctx context.Context, arg YearbookConfirm
 			&i.ScopeKey,
 			&i.LastResult,
 			&i.EffectiveFrom,
+			&i.EffectiveUntil,
 		); err != nil {
 			return nil, err
 		}
@@ -461,10 +473,12 @@ func (q *Queries) YearbookConfirmations(ctx context.Context, arg YearbookConfirm
 }
 
 const yearbookCoverage = `-- name: YearbookCoverage :many
-SELECT c.address_id,c.source_key,c.capability,c.scope_key,c.month,c.day_mask,
+SELECT c.address_id,c.source_key,c.capability,c.scope_key,c.month,c.day_mask,c.address_from,p.effective_until,
  coalesce(c.last_result#>>'{scope,egress_region}','')::text AS egress_region
 FROM site_web_v2_coverage c
+LEFT JOIN site_address_periods p ON (p.address_id,p.effective_from)=(c.address_id,c.address_from)
 WHERE c.site_id=$1 AND c.month>=$2::date AND c.month<$3::date
+ AND (c.address_from IS NULL OR p.address_id IS NOT NULL)
 ORDER BY c.month,c.address_id,c.source_key,c.capability,c.scope_key LIMIT 4097
 `
 
@@ -475,13 +489,15 @@ type YearbookCoverageParams struct {
 }
 
 type YearbookCoverageRow struct {
-	AddressID    uuid.UUID   `json:"address_id"`
-	SourceKey    string      `json:"source_key"`
-	Capability   string      `json:"capability"`
-	ScopeKey     string      `json:"scope_key"`
-	Month        pgtype.Date `json:"month"`
-	DayMask      int64       `json:"day_mask"`
-	EgressRegion string      `json:"egress_region"`
+	AddressID      uuid.UUID          `json:"address_id"`
+	SourceKey      string             `json:"source_key"`
+	Capability     string             `json:"capability"`
+	ScopeKey       string             `json:"scope_key"`
+	Month          pgtype.Date        `json:"month"`
+	DayMask        int64              `json:"day_mask"`
+	AddressFrom    pgtype.Timestamptz `json:"address_from"`
+	EffectiveUntil pgtype.Timestamptz `json:"effective_until"`
+	EgressRegion   string             `json:"egress_region"`
 }
 
 func (q *Queries) YearbookCoverage(ctx context.Context, arg YearbookCoverageParams) ([]YearbookCoverageRow, error) {
@@ -500,6 +516,8 @@ func (q *Queries) YearbookCoverage(ctx context.Context, arg YearbookCoveragePara
 			&i.ScopeKey,
 			&i.Month,
 			&i.DayMask,
+			&i.AddressFrom,
+			&i.EffectiveUntil,
 			&i.EgressRegion,
 		); err != nil {
 			return nil, err
@@ -522,10 +540,9 @@ WITH observed AS (
     ORDER BY e.observed_at DESC,e.position DESC,e.id DESC
   ) AS recency
  FROM site_web_v2_changes e
- JOIN site_address_periods p ON p.address_id=e.address_id AND e.observed_at>=p.effective_from
+ JOIN site_address_periods p ON (p.address_id,p.effective_from)=(e.address_id,e.address_from) AND e.observed_at>=p.effective_from
   AND (p.effective_until IS NULL OR e.observed_at<p.effective_until)
  WHERE e.site_id=$2 AND e.observed_at<$3
-  AND e.received_at<=$4
   AND (e.observed_at>=$1 OR p.effective_until IS NULL OR p.effective_until>=$3)
 )
 SELECT id,address_id,source_key,capability,scope_key,scope,fact_key,event_kind,prior_value,value,ruleset,prior_ruleset,
@@ -538,7 +555,6 @@ type YearbookFactsParams struct {
 	FromTime  pgtype.Timestamptz `json:"from_time"`
 	SiteID    uuid.UUID          `json:"site_id"`
 	UntilTime pgtype.Timestamptz `json:"until_time"`
-	InputAsOf pgtype.Timestamptz `json:"input_as_of"`
 }
 
 type YearbookFactsRow struct {
@@ -564,12 +580,7 @@ type YearbookFactsRow struct {
 }
 
 func (q *Queries) YearbookFacts(ctx context.Context, arg YearbookFactsParams) ([]YearbookFactsRow, error) {
-	rows, err := q.db.Query(ctx, yearbookFacts,
-		arg.FromTime,
-		arg.SiteID,
-		arg.UntilTime,
-		arg.InputAsOf,
-	)
+	rows, err := q.db.Query(ctx, yearbookFacts, arg.FromTime, arg.SiteID, arg.UntilTime)
 	if err != nil {
 		return nil, err
 	}

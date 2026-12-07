@@ -34,7 +34,7 @@ func (s *Service) Profile(ctx context.Context, directory *catalog.Service, yearb
 		if err != nil {
 			return SiteProfile{}, err
 		}
-		stats, err := readStats(ctx, q, detail.ID, now, detail.Discoverable && heat.Status == "ready")
+		stats, err := s.readStats(ctx, q, detail.ID, now, detail.Discoverable && heat.Status == "ready")
 		if err != nil {
 			return SiteProfile{}, err
 		}

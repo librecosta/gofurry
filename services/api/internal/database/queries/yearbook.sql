@@ -1,8 +1,10 @@
 -- name: YearbookCoverage :many
-SELECT c.address_id,c.source_key,c.capability,c.scope_key,c.month,c.day_mask,
+SELECT c.address_id,c.source_key,c.capability,c.scope_key,c.month,c.day_mask,c.address_from,p.effective_until,
  coalesce(c.last_result#>>'{scope,egress_region}','')::text AS egress_region
 FROM site_web_v2_coverage c
+LEFT JOIN site_address_periods p ON (p.address_id,p.effective_from)=(c.address_id,c.address_from)
 WHERE c.site_id=sqlc.arg(site_id) AND c.month>=sqlc.arg(from_day)::date AND c.month<sqlc.arg(until_day)::date
+ AND (c.address_from IS NULL OR p.address_id IS NOT NULL)
 ORDER BY c.month,c.address_id,c.source_key,c.capability,c.scope_key LIMIT 4097;
 
 -- name: YearbookFacts :many
@@ -15,10 +17,9 @@ WITH observed AS (
     ORDER BY e.observed_at DESC,e.position DESC,e.id DESC
   ) AS recency
  FROM site_web_v2_changes e
- JOIN site_address_periods p ON p.address_id=e.address_id AND e.observed_at>=p.effective_from
+ JOIN site_address_periods p ON (p.address_id,p.effective_from)=(e.address_id,e.address_from) AND e.observed_at>=p.effective_from
   AND (p.effective_until IS NULL OR e.observed_at<p.effective_until)
  WHERE e.site_id=sqlc.arg(site_id) AND e.observed_at<sqlc.arg(until_time)
-  AND e.received_at<=sqlc.arg(input_as_of)
   AND (e.observed_at>=sqlc.arg(from_time) OR p.effective_until IS NULL OR p.effective_until>=sqlc.arg(until_time))
 )
 SELECT id,address_id,source_key,capability,scope_key,scope,fact_key,event_kind,prior_value,value,ruleset,prior_ruleset,
@@ -27,18 +28,18 @@ FROM observed WHERE observed_at>=sqlc.arg(from_time) OR recency=1
 ORDER BY observed_at,position,id LIMIT 4097;
 
 -- name: YearbookConfirmations :many
-SELECT DISTINCT ON (c.address_id,c.source_key,c.capability,c.scope_key)
- c.address_id,c.source_key,c.capability,c.scope_key,c.last_result,p.effective_from
+SELECT DISTINCT ON (c.address_id,c.address_from,c.source_key,c.capability,c.scope_key)
+ c.address_id,c.source_key,c.capability,c.scope_key,c.last_result,p.effective_from,p.effective_until
 FROM site_web_v2_coverage c
 JOIN site_address_periods p ON p.address_id=c.address_id
  AND p.effective_from=c.address_from
- AND (p.effective_until IS NULL OR p.effective_until>=sqlc.arg(until_time)::timestamptz)
  AND (c.last_result->>'observed_at')::timestamptz>=p.effective_from
  AND (p.effective_until IS NULL OR (c.last_result->>'observed_at')::timestamptz<p.effective_until)
-WHERE c.site_id=sqlc.arg(site_id) AND c.month<sqlc.arg(until_day)::date AND c.last_result IS NOT NULL
+WHERE c.site_id=sqlc.arg(site_id) AND c.month>=sqlc.arg(from_day)::date
+ AND c.month<sqlc.arg(until_day)::date AND c.last_result IS NOT NULL
+ AND (c.last_result->>'observed_at')::timestamptz>=sqlc.arg(from_time)::timestamptz
  AND (c.last_result->>'observed_at')::timestamptz<sqlc.arg(until_time)::timestamptz
- AND (c.last_result->>'received_at')::timestamptz<=sqlc.arg(input_as_of)::timestamptz
-ORDER BY c.address_id,c.source_key,c.capability,c.scope_key,c.month DESC LIMIT 4097;
+ORDER BY c.address_id,c.address_from,c.source_key,c.capability,c.scope_key,c.month DESC LIMIT 4097;
 
 -- name: YearbookPrimaryChanges :many
 WITH ordered AS (
@@ -58,11 +59,14 @@ WITH recorded AS (
  FROM site_web_v2_coverage v WHERE v.month>=make_date(sqlc.arg(first_year)::integer,1,1)
  AND v.month<make_date(sqlc.arg(last_year)::integer+1,1,1)
 )
-SELECT s.public_id,r.year FROM recorded r
+SELECT s.public_id,r.year,y.checked_at FROM recorded r
 JOIN site_public_navigation s ON s.id=r.site_id AND s.status='published'
 LEFT JOIN site_yearbooks y ON y.site_id=r.site_id AND y.year=r.year
-WHERE NOT sqlc.arg(automatic)::boolean OR (y.published_revision IS NULL AND y.status IS DISTINCT FROM 'hidden'
- AND (y.checked_at IS NULL OR y.checked_at<sqlc.arg(recheck_before)::timestamptz))
+WHERE (NOT sqlc.arg(automatic)::boolean OR (y.published_revision IS NULL AND y.status IS DISTINCT FROM 'hidden'
+ AND (y.checked_at IS NULL OR y.checked_at<sqlc.arg(recheck_before)::timestamptz)))
+AND (sqlc.arg(after_id)::text='' OR
+ (coalesce(y.checked_at,'-infinity'::timestamptz),r.year,s.public_id)>
+ (coalesce(sqlc.narg(after_checked_at)::timestamptz,'-infinity'::timestamptz),sqlc.arg(after_year)::integer,sqlc.arg(after_id)::text))
 ORDER BY y.checked_at NULLS FIRST,r.year,s.public_id LIMIT sqlc.arg(batch_size);
 
 -- name: LockYearbookSite :one
@@ -86,7 +90,7 @@ SELECT * FROM site_yearbook_revisions WHERE site_id=$1 AND year=$2 AND revision=
 
 -- name: AddYearbookRevision :exec
 INSERT INTO site_yearbook_revisions (site_id,year,revision,digest,algorithm,document,input_as_of,generated_at)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8);
+VALUES ($1,$2,$3,$4,$5,$6,transaction_timestamp(),$7);
 
 -- name: AdvanceYearbookRevision :exec
 UPDATE site_yearbooks SET latest_revision=$3 WHERE site_id=$1 AND year=$2;

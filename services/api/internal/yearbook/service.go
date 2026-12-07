@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	json "encoding/json/v2"
 	"errors"
+	"fmt"
 	"strconv"
 	"time"
 	"uuid"
@@ -102,12 +103,12 @@ func assess(ctx context.Context, q *dbgen.Queries, site dbgen.Site, year int32, 
 	if err != nil {
 		return result, nil, err
 	}
-	facts, err := q.YearbookFacts(ctx, dbgen.YearbookFactsParams{SiteID: site.ID, FromTime: stamp(start), UntilTime: stamp(end), InputAsOf: stamp(now)})
+	facts, err := q.YearbookFacts(ctx, dbgen.YearbookFactsParams{SiteID: site.ID, FromTime: stamp(start), UntilTime: stamp(end)})
 	if err != nil {
 		return result, nil, err
 	}
 	confirmations, err := q.YearbookConfirmations(ctx, dbgen.YearbookConfirmationsParams{
-		SiteID: site.ID, UntilDay: date(end), UntilTime: stamp(end), InputAsOf: stamp(now)})
+		SiteID: site.ID, FromDay: date(start), UntilDay: date(end), FromTime: stamp(start), UntilTime: stamp(end)})
 	if err != nil {
 		return result, nil, err
 	}
@@ -115,12 +116,19 @@ func assess(ctx context.Context, q *dbgen.Queries, site dbgen.Site, year int32, 
 	if err != nil {
 		return result, nil, err
 	}
-	if len(rows) > 4096 || len(facts) > 4096 || len(confirmations) > 4096 || len(migrations) > 4096 {
-		return result, nil, ErrInputLimit
+	for _, input := range []struct {
+		name  string
+		count int
+	}{
+		{"coverage", len(rows)}, {"facts", len(facts)}, {"confirmations", len(confirmations)}, {"primary_changes", len(migrations)},
+	} {
+		if input.count > 4096 {
+			return result, nil, fmt.Errorf("%w: %s", ErrInputLimit, input.name)
+		}
 	}
-	coverage, covered := summarizeCoverage(start, end, rows)
+	coverage := summarizeCoverage(start, end, rows)
 	result.Document = Document{Algorithm: algorithm, Names: editorialNames(names), Coverage: coverage}
-	baseline := factsForYear(&result.Document, facts, confirmations, migrations, covered, start, end)
+	baseline := factsForYear(&result.Document, facts, confirmations, migrations, start, end)
 	if year > eligibleThrough(now) {
 		result.Reasons = append(result.Reasons, "grace_period_open")
 	}
@@ -163,6 +171,14 @@ func (s *Service) Generate(ctx context.Context, id string, year int32) (result A
 	return s.generate(ctx, id, year, true, false)
 }
 
+type generationError struct {
+	stage string
+	cause error
+}
+
+func (e *generationError) Error() string { return e.cause.Error() }
+func (e *generationError) Unwrap() error { return e.cause }
+
 func (s *Service) generate(ctx context.Context, id string, year int32, apply, automatic bool) (result Assessment, err error) {
 	if !catalog.ValidPublicID(id) || !validYear(year) {
 		return result, ErrInvalid
@@ -180,7 +196,9 @@ func (s *Service) generate(ctx context.Context, id string, year int32, apply, au
 	if apply {
 		options.AccessMode = pgx.ReadWrite
 	}
+	stage := "read"
 	for range 3 {
+		stage = "read"
 		err = pgx.BeginTxFunc(ctx, s.pool, options, func(tx pgx.Tx) error {
 			q := dbgen.New(tx)
 			find := q.FindYearbookSite
@@ -204,6 +222,7 @@ func (s *Service) generate(ctx context.Context, id string, year int32, apply, au
 			if err != nil || !apply || site.Status != catalog.Published {
 				return err
 			}
+			stage = "persist"
 			err = q.RecordYearbookCheck(ctx, dbgen.RecordYearbookCheckParams{
 				SiteID: site.ID, Year: year, PublicID: id, StoredSlug: site.Slug, CheckedAt: stamp(now),
 			})
@@ -224,7 +243,7 @@ func (s *Service) generate(ctx context.Context, id string, year int32, apply, au
 			result.Revision++
 			if err = q.AddYearbookRevision(ctx, dbgen.AddYearbookRevisionParams{
 				SiteID: site.ID, Year: year, Revision: result.Revision, Digest: result.Digest,
-				Algorithm: algorithm, Document: raw, InputAsOf: stamp(now), GeneratedAt: stamp(now),
+				Algorithm: algorithm, Document: raw, GeneratedAt: stamp(now),
 			}); err != nil {
 				return err
 			}
@@ -245,7 +264,10 @@ func (s *Service) generate(ctx context.Context, id string, year int32, apply, au
 			break
 		}
 	}
-	return result, known(err)
+	if err != nil {
+		return result, &generationError{stage: stage, cause: known(err)}
+	}
+	return result, nil
 }
 
 func publish(ctx context.Context, q *dbgen.Queries, site dbgen.Site, year, revision int32, digest string, now time.Time) error {
@@ -322,7 +344,8 @@ func (s *Service) Public(ctx context.Context, id string, year int32) (PublicDocu
 		return PublicDocument{}, known(err)
 	}
 	var doc Document
-	if len(row.Document) > maxDocument || json.Unmarshal(row.Document, &doc, json.RejectUnknownMembers(true)) != nil || doc.Algorithm != algorithm {
+	if len(row.Document) > maxDocument || json.Unmarshal(row.Document, &doc, json.RejectUnknownMembers(true)) != nil ||
+		(doc.Algorithm != 1 && doc.Algorithm != algorithm) {
 		return PublicDocument{}, ErrUnavailable
 	}
 	_, digest, err := documentBytes(doc)

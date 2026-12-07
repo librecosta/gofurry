@@ -52,8 +52,8 @@ test('public Site API preserves identity and isolates facts, visibility and rank
   expect(stats.detail_views).toBeGreaterThanOrEqual(78)
   expect(stats.outbound_clicks).toBeGreaterThanOrEqual(4)
   const low = await (await request.get(api + '/api/v1/sites/0000000000001002/stats')).json()
-  expect(low.detail_views).toBeUndefined()
-  expect(low.outbound_clicks).toBeUndefined()
+  expect(low.detail_views).toEqual(expect.any(Number))
+  expect(low.outbound_clicks).toEqual(expect.any(Number))
   expect(low.heat_score).toBeUndefined()
   const legacyAPI = '/api/v1/sites/0000000000001027'
   expect((await request.get(api + legacyAPI)).status()).toBe(404)

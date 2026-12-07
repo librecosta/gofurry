@@ -134,7 +134,7 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 	}
 	counter := navigation.NewCounter(discovery, shared, cfg.Navigation.InteractionKey(), cfg.Deployment.Region)
 	discovery.Presentation(objects, counter.Enabled())
-	interactions := handlers.NavigationInteraction(counter, interactionOrigin, len(cfg.Server.TrustedProxies) != 0)
+	interactions := handlers.NavigationInteraction(counter, interactionOrigin, len(cfg.Server.TrustedProxies) != 0, logger)
 	market := catalog.ChannelMarket{Region: cfg.Deployment.Region, Egress: strings.ToLower(cfg.Deployment.Region)}
 	directory := catalog.New(pool).WithSiteAssets(objects)
 	routers.Register(s.App, s.ready.Load, handlers.Backgrounds(s.Wallpapers), handlers.Suggestions(suggestions, logger), handlers.Location(cities), handlers.Weather(cities, weatherService, cityIndex), handlers.Cities(cityIndex), handlers.NearestCity(cityIndex), shared, cfg.Deployment.Region, directory, yearbook.New(pool), discovery, interactions, counter.Enabled(), market, cfg.Server.WebReadToken, logger)
@@ -232,8 +232,12 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 			}
 			if yearbookPool != nil {
 				collectionWG.Go(func() {
-					yearbook.New(yearbookPool).Run(collectionCtx, func(err error) {
-						logger.Warn().Str("reason", err.Error()).Msg("Yearbook maintenance deferred")
+					yearbook.New(yearbookPool).Run(collectionCtx, func(f yearbook.MaintenanceFailure) {
+						event := logger.Warn().Str("stage", f.Stage).Str("reason", f.Reason)
+						if f.PublicID != "" {
+							event.Str("site", f.PublicID).Int32("year", f.Year)
+						}
+						event.Msg("Yearbook maintenance deferred")
 					})
 				})
 			}

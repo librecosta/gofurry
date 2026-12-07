@@ -11,6 +11,7 @@ import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/librecosta/gofurry/services/api/internal/catalog"
 	"github.com/librecosta/gofurry/services/api/internal/navigation"
+	"github.com/rs/zerolog"
 )
 
 func NavigationHome(service *navigation.Service) fiber.Handler {
@@ -179,7 +180,7 @@ func navigationResponse(c fiber.Ctx, result any, err error) error {
 	return catalogResponse(c, nil, err)
 }
 
-func NavigationInteraction(counter *navigation.Counter, origin string, trustedPeers bool) fiber.Handler {
+func NavigationInteraction(counter *navigation.Counter, origin string, trustedPeers bool, logger zerolog.Logger) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		c.Set("Cache-Control", "no-store")
 		if c.Path() != "/api/v1/sites/"+c.Params("publicID")+"/interactions" {
@@ -217,6 +218,10 @@ func NavigationInteraction(counter *navigation.Counter, origin string, trustedPe
 			return fiber.ErrTooManyRequests
 		}
 		if err != nil {
+			if errors.Is(err, navigation.ErrReservation) || errors.Is(err, navigation.ErrInteractionWrite) {
+				logger.Warn().Str("site", c.Params("publicID")).Str("event", event.Type).
+					Str("reason", err.Error()).Msg("Site interaction failed")
+			}
 			return navigationResponse(c, nil, err)
 		}
 		if counted {

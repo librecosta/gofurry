@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"net/netip"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -66,15 +67,21 @@ func TestNavigationPostgreSQLRedis(t *testing.T) {
 	d := cfg.Database
 	host, port, err := net.SplitHostPort(*fixtureRedis)
 	must(t, err)
-	if d == nil || d.Name != "gofurry_d2_navigation_test" || d.Host != "127.0.0.1" || d.Port == 5432 ||
-		d.User != "postgres" || cfg.Deployment.Region != "CN" ||
+	if d == nil || d.Host != "127.0.0.1" || d.Port == 5432 ||
+		cfg.Deployment.Region != "CN" ||
 		host != "127.0.0.1" || port == "6379" || cfg.Harvest != nil || cfg.Redis != nil {
 		t.Fatal("isolated local fixtures required")
+	}
+	if d.Name != "gofurry_d2_navigation_test" && (!strings.HasPrefix(d.Name, "gofurry_d2_navigation_") || !strings.HasSuffix(d.Name, "_native_test")) {
+		t.Fatal("unexpected navigation fixture name")
 	}
 	ctx := t.Context()
 	pool, err := database.Open(ctx, *d)
 	must(t, err)
 	defer pool.Close()
+	if owner := value[string](t, pool, "SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname=current_database()"); owner != d.User {
+		t.Fatal("expected an owned test database")
+	}
 	if v := value[int](t, pool, "SELECT current_setting('server_version_num')::int"); v < 180000 || v >= 190000 {
 		t.Fatal("PostgreSQL 18 required")
 	}
@@ -125,7 +132,6 @@ func TestNavigationPostgreSQLRedis(t *testing.T) {
 		value[int](t, pool, "SELECT count(*) FROM collection_sources WHERE namespace='fixture'") != 1 ||
 		value[int](t, pool, "SELECT count(*) FROM site_navigation_reviews WHERE site_id=$1", legacy) != 1 ||
 		value[int](t, pool, "SELECT count(*) FROM start_wallpapers WHERE title='Preserved fixture' AND status='published'") != 1 ||
-		value[int](t, pool, "SELECT count(*) FROM pg_constraint WHERE contype='f' AND connamespace='public'::regnamespace") != 6 ||
 		value[int](t, pool, `SELECT count(*) FROM pg_constraint WHERE contype='f' AND connamespace='public'::regnamespace
  AND confdeltype='r' AND (conrelid,confrelid) IN
  (('legacy_site_ids'::regclass,'sites'::regclass),('legacy_game_ids'::regclass,'games'::regclass))
@@ -165,7 +171,7 @@ func TestNavigationPostgreSQLRedis(t *testing.T) {
 			localizations = append(localizations, catalog.Localization{Locale: "zh", Name: zh})
 		}
 		row, err := editor.CreateSite(ctx, catalog.SiteInput{Editorial: catalog.Editorial{Slug: "navigation-fixture", Localizations: localizations},
-			Addresses: []catalog.Address{{Kind: "primary", URL: "https://site.example.com/entry?type=fixture"}}})
+			Addresses: []catalog.Address{{Kind: "primary", URL: "https://site.example.com/entry?type=fixture&name=" + url.QueryEscape(name) + "&category=" + intent.Primary}}})
 		must(t, err)
 		profile, err := editor.ReviewSiteNavigation(ctx, "CN", row.PublicID, row.Revision, intent)
 		must(t, err)
@@ -180,6 +186,21 @@ func TestNavigationPostgreSQLRedis(t *testing.T) {
 		return row
 	}
 	a := add("Art %_Hub", "兽装展示", "Bilingual fixture", input)
+	unavailable, err := svc.Stats(ctx, a.PublicID)
+	must(t, err)
+	if unavailable.TotalDetailViews != nil || unavailable.DetailViews != nil {
+		t.Fatal("a disabled counter with no history reported zero")
+	}
+	svc.interactions = true
+	emptyCounts, err := svc.Stats(ctx, a.PublicID)
+	must(t, err)
+	if emptyCounts.TotalDetailViews == nil || *emptyCounts.TotalDetailViews != 0 ||
+		emptyCounts.DetailViews == nil || *emptyCounts.DetailViews != 0 ||
+		emptyCounts.TotalOutboundClicks == nil || *emptyCounts.TotalOutboundClicks != 0 ||
+		emptyCounts.OutboundClicks == nil || *emptyCounts.OutboundClicks != 0 || emptyCounts.HeatScore != nil {
+		t.Fatal("an enabled counter must report real zero counts without heat")
+	}
+	svc.interactions = false
 	detail, err := editor.PublishedSite(ctx, a.PublicID)
 	must(t, err)
 	if detail.FirstPublishedAt == nil || !detail.FirstPublishedAt.Equal(a.FirstPublishedAt.Time) {
@@ -294,7 +315,7 @@ func TestNavigationPostgreSQLRedis(t *testing.T) {
 	must(t, err)
 	if out.Heat.Status != "ready" || len(out.Featured) != 2 || out.Featured[0].PublicID != b.PublicID ||
 		out.Featured[1].PublicID != a.PublicID || out.Featured[1].LogoURL != "https://assets.example.test/region/"+logoKey ||
-		out.Featured[1].CoverURL != "" || out.Featured[1].VisitURL != "https://site.example.com/entry?type=fixture" ||
+		out.Featured[1].CoverURL != "" || !strings.HasPrefix(out.Featured[1].VisitURL, "https://site.example.com/entry?") ||
 		len(out.Trending) != 2 || out.Trending[0].PublicID != a.PublicID || out.Trending[0].Rank != 1 ||
 		out.Trending[1].PublicID != b.PublicID || out.Trending[1].Rank != 2 ||
 		len(out.Recent) != 3 || out.Recent[0].PublicID != c.PublicID || out.Recent[2].PublicID != a.PublicID ||
@@ -321,8 +342,9 @@ func TestNavigationPostgreSQLRedis(t *testing.T) {
 	}
 	low, err := svc.Stats(ctx, c.PublicID)
 	must(t, err)
-	if low.DetailViews != nil || low.OutboundClicks != nil || low.HeatScore != nil || low.TotalDetailViews != nil || low.TotalOutboundClicks != nil {
-		t.Fatal("low-sample stats were disclosed")
+	if low.DetailViews == nil || *low.DetailViews != 99 || low.OutboundClicks == nil || *low.OutboundClicks != 0 ||
+		low.HeatScore != nil || low.TotalDetailViews == nil || *low.TotalDetailViews != 99 {
+		t.Fatal("one observed day should expose counts independently of heat")
 	}
 	stats, err := svc.Stats(ctx, a.PublicID)
 	must(t, err)
@@ -361,8 +383,8 @@ func TestNavigationPostgreSQLRedis(t *testing.T) {
 	history, err := svc.Stats(ctx, c.PublicID)
 	must(t, err)
 	if history.TotalDetailViews == nil || *history.TotalDetailViews != 9 || history.TotalOutboundClicks == nil || *history.TotalOutboundClicks != 12 ||
-		history.HeatScore != nil || history.DetailViews != nil || history.OutboundClicks != nil {
-		t.Fatal("cumulative statistics should qualify independently of the seven-day counts")
+		history.HeatScore != nil || history.DetailViews == nil || *history.DetailViews != 9 || history.OutboundClicks == nil || *history.OutboundClicks != 0 {
+		t.Fatal("historic totals and small weekly counts must remain available while writes are disabled")
 	}
 	refresh, err := svc.RefreshHeat(ctx, false)
 	must(t, err)
@@ -494,4 +516,34 @@ func checkRedis(t *testing.T, pool *pgxpool.Pool, svc *Service, id string, site 
 		}
 	}
 	must(t, keys.Err())
+
+	// A failed SQL write consumes its reservation, even when another client retries.
+	now = time.Date(2027, 1, 11, 12, 0, 0, 0, time.UTC)
+	ip = netip.MustParseAddr("192.0.2.55")
+	execute(t, pool, "ALTER TABLE site_interaction_days ADD CONSTRAINT fixture_write_failure CHECK (utc_day <> DATE '2027-01-11') NOT VALID")
+	count(one, ip, DetailView, false, ErrInteractionWrite)
+	execute(t, pool, "ALTER TABLE site_interaction_days DROP CONSTRAINT fixture_write_failure")
+	count(two, ip, DetailView, false, nil)
+	count(two, netip.MustParseAddr("192.0.2.56"), DetailView, true, nil)
+	if got := value[int](t, pool, "SELECT detail_views FROM site_interaction_days WHERE site_id=$1 AND utc_day='2027-01-11'", site); got != 1 {
+		t.Fatalf("failed write was retried: %d", got)
+	}
+	offline := platform.NewRedis(options)
+	must(t, offline.Close())
+	ip = netip.MustParseAddr("192.0.2.57")
+	count(NewCounter(svc, offline, key, "CN"), ip, DetailView, false, ErrReservation)
+	count(two, ip, DetailView, true, nil)
+
+	execute(t, pool, "UPDATE sites SET operating_status='suspended' WHERE id=$1", site)
+	count(two, netip.MustParseAddr("192.0.2.58"), OutboundClick, false, catalog.ErrNotFound)
+	execute(t, pool, "UPDATE sites SET suspended_visit_allowed=true WHERE id=$1", site)
+	count(two, netip.MustParseAddr("192.0.2.59"), OutboundClick, true, nil)
+	execute(t, pool, "UPDATE sites SET operating_status='closed',suspended_visit_allowed=false WHERE id=$1", site)
+	count(two, netip.MustParseAddr("192.0.2.60"), OutboundClick, false, catalog.ErrNotFound)
+	count(two, netip.MustParseAddr("192.0.2.60"), DetailView, true, nil)
+	closed, err := svc.Stats(ctx, id)
+	must(t, err)
+	if closed.HeatScore != nil || closed.TotalOutboundClicks == nil || *closed.TotalOutboundClicks == 0 {
+		t.Fatal("closing a Site discarded recorded history or exposed heat")
+	}
 }

@@ -21,7 +21,7 @@ import (
 )
 
 const (
-	algorithm = 1
+	algorithm = 2
 	minDays   = 14
 	minSpan   = 28
 )
@@ -87,6 +87,7 @@ type Document struct {
 
 type scopeIdentity struct {
 	address                   uuid.UUID
+	period                    time.Time
 	source, capability, scope string
 }
 
@@ -133,13 +134,12 @@ func editorialNames(rows []dbgen.YearbookSiteNamesRow) []Name {
 	return names
 }
 
-func summarizeCoverage(start, end time.Time, rows []dbgen.YearbookCoverageRow) (Coverage, map[scopeIdentity]bool) {
+func summarizeCoverage(start, end time.Time, rows []dbgen.YearbookCoverageRow) Coverage {
 	c := Coverage{PeriodStart: day(start), PeriodEnd: day(end), PeriodDays: int(end.Sub(start).Hours() / 24),
 		Unknown: []DateRange{}, Sources: []CoverageSource{}}
 	type bySource struct{ host, capability string }
 	sourceScopes := map[bySource]map[string]bool{}
 	sourceRegions := map[bySource]map[string]bool{}
-	verified := make(map[scopeIdentity]bool, len(rows))
 	for _, row := range rows {
 		name := sourceHost(row.SourceKey)
 		m := row.Month.Time
@@ -150,8 +150,21 @@ func summarizeCoverage(start, end time.Time, rows []dbgen.YearbookCoverageRow) (
 		if row.DayMask >= int64(1)<<days {
 			continue
 		}
-		c.Months[m.Month()-1] |= uint32(row.DayMask)
-		verified[scopeIdentity{row.AddressID, row.SourceKey, row.Capability, row.ScopeKey}] = true
+		mask := uint32(row.DayMask)
+		if row.AddressFrom.Valid {
+			// Migrated monthly rows can contain days outside their attributed period.
+			for offset := range days {
+				current := m.AddDate(0, 0, offset)
+				if !current.AddDate(0, 0, 1).After(row.AddressFrom.Time) ||
+					row.EffectiveUntil.Valid && !current.Before(row.EffectiveUntil.Time) {
+					mask &^= 1 << offset
+				}
+			}
+		}
+		if mask == 0 {
+			continue
+		}
+		c.Months[m.Month()-1] |= mask
 		key := bySource{name, row.Capability}
 		if sourceScopes[key] == nil {
 			sourceScopes[key] = map[string]bool{}
@@ -190,7 +203,7 @@ func summarizeCoverage(start, end time.Time, rows []dbgen.YearbookCoverageRow) (
 		c.SourcesOmitted = len(c.Sources) - 24
 		c.Sources = c.Sources[:24]
 	}
-	return c, verified
+	return c
 }
 
 type publicValue struct {
@@ -323,19 +336,53 @@ type confirmation struct {
 	Facts         map[string]jsontext.Value `json:"facts"`
 }
 
+type timedFact struct {
+	Fact
+	at time.Time
+}
+
+func compareDetection(a, b timedFact) int {
+	return cmp.Or(a.at.Compare(b.at), cmp.Compare(a.Kind, b.Kind), cmp.Compare(a.Reference, b.Reference))
+}
+
+func timelinePriority(kind string) int {
+	switch kind {
+	case "domain":
+		return 0
+	case "http":
+		return 1
+	case "technology":
+		return 2
+	default:
+		return 3
+	}
+}
+
 func factsForYear(doc *Document, rows []dbgen.YearbookFactsRow, snapshots []dbgen.YearbookConfirmationsRow,
-	migrations []dbgen.YearbookPrimaryChangesRow, covered map[scopeIdentity]bool, start, end time.Time) bool {
+	migrations []dbgen.YearbookPrimaryChangesRow, start, end time.Time) bool {
+	type observedRules struct {
+		at                time.Time
+		position          int64
+		current, previous string
+	}
 	latest := map[scopedFact]dbgen.YearbookFactsRow{}
 	first := map[scopedFact]time.Time{}
-	timeline := []Fact{}
+	rules := map[scopeIdentity]observedRules{}
+	timeline := []timedFact{}
 	hasBaseline := false
 	for _, row := range rows {
-		scope := scopeIdentity{row.AddressID, row.SourceKey, row.Capability, row.ScopeKey}
+		scope := scopeIdentity{row.AddressID, row.EffectiveFrom.Time.UTC(), row.SourceKey, row.Capability, row.ScopeKey}
 		key := scopedFact{scope, row.FactKey}
-		within := !row.ObservedAt.Time.Before(start)
+		at := row.ObservedAt.Time
+		within := !at.Before(start) && at.Before(end)
 		active := !row.EffectiveUntil.Valid || !row.EffectiveUntil.Time.Before(end)
-		if active {
+		if within && active {
 			latest[key] = row
+		}
+		prior := rules[scope]
+		if !prior.at.Equal(at) || prior.position != row.Position {
+			prior = observedRules{at, row.Position, row.Ruleset, prior.current}
+			rules[scope] = prior
 		}
 		if row.EventKind == "withdrawn" {
 			continue
@@ -347,22 +394,26 @@ func factsForYear(doc *Document, rows []dbgen.YearbookFactsRow, snapshots []dbge
 		if row.FirstSeen.Valid {
 			first[key] = row.FirstSeen.Time
 		}
-		if fact.Kind != "technology" && (within || active && covered[scope]) {
+		if fact.Kind != "technology" && within {
 			hasBaseline = true
 		}
-		if !within || row.EventKind != "change" || fact.Kind == "rdap" {
+		if !within || fact.Kind == "rdap" {
 			continue
 		}
 		before := factValue(fact.Kind, row.FactKey, row.PriorValue)
 		if fact.Kind == "technology" {
-			if row.PriorRuleset != row.Ruleset || before.text != "" || value.confidence != "high" {
+			detector := row.PriorRuleset
+			if detector == "" {
+				detector = prior.previous
+			}
+			if detector != row.Ruleset || before.text != "" || value.confidence != "high" {
 				continue
 			}
-		} else if before.material == "" || value.material == "" || before.material == value.material {
+		} else if row.EventKind != "change" || before.material == "" || value.material == "" || before.material == value.material {
 			continue
 		}
 		fact.Previous = before.text
-		timeline = append(timeline, fact)
+		timeline = append(timeline, timedFact{fact, at})
 	}
 	for _, row := range migrations {
 		oldHost, newHost := sourceHost(row.PriorUrl), sourceHost(row.Url)
@@ -371,41 +422,54 @@ func factsForYear(doc *Document, rows []dbgen.YearbookFactsRow, snapshots []dbge
 		}
 		at := instant(row.EffectiveFrom.Time)
 		ref := sha256.Sum256([]byte(oldHost + "|" + newHost + "|" + at))
-		timeline = append(timeline, Fact{Kind: "domain", Value: newHost, Previous: oldHost, Host: newHost,
+		fact := Fact{Kind: "domain", Value: newHost, Previous: oldHost, Host: newHost,
 			Capability: "site.address", Vantage: "editorial", Ruleset: "site-address-1", Evidence: "primary_address_history",
-			Confidence: "verified", Detected: at, Observed: at, Reference: hex.EncodeToString(ref[:10])})
+			Confidence: "verified", Detected: at, Observed: at, Reference: hex.EncodeToString(ref[:10])}
+		timeline = append(timeline, timedFact{fact, row.EffectiveFrom.Time})
 	}
-	slices.SortFunc(timeline, func(a, b Fact) int {
-		return cmp.Or(cmp.Compare(a.Detected, b.Detected), cmp.Compare(a.Kind, b.Kind), cmp.Compare(a.Reference, b.Reference))
+	slices.SortFunc(timeline, func(a, b timedFact) int {
+		return cmp.Or(cmp.Compare(timelinePriority(a.Kind), timelinePriority(b.Kind)), compareDetection(b, a))
 	})
-	doc.Timeline, doc.TimelineOmitted = capped(timeline, 40)
+	doc.TimelineOmitted = max(0, len(timeline)-40)
+	timeline = timeline[:min(len(timeline), 40)]
+	slices.SortFunc(timeline, compareDetection)
+	doc.Timeline = make([]Fact, len(timeline))
+	for i, event := range timeline {
+		doc.Timeline[i] = event.Fact
+	}
 
 	confirmations := make(map[scopeIdentity]confirmation, len(snapshots))
 	for _, row := range snapshots {
 		var snap confirmation
-		if json.Unmarshal(row.LastResult, &snap) != nil {
+		if json.Unmarshal(row.LastResult, &snap) != nil || snap.ObservedAt.Before(start) || !snap.ObservedAt.Before(end) {
 			continue
 		}
-		scope := scopeIdentity{row.AddressID, row.SourceKey, row.Capability, row.ScopeKey}
-		confirmations[scope] = snap
+		scope := scopeIdentity{row.AddressID, row.EffectiveFrom.Time.UTC(), row.SourceKey, row.Capability, row.ScopeKey}
+		active := !row.EffectiveUntil.Valid || !row.EffectiveUntil.Time.Before(end)
+		if active {
+			confirmations[scope] = snap
+		}
 		for name, value := range snap.Facts {
-			key := scopedFact{scope, name}
-			if old, exists := latest[key]; exists && laterThan(old, snap) {
-				continue
-			}
-			latest[key] = dbgen.YearbookFactsRow{AddressID: row.AddressID, SourceKey: row.SourceKey,
+			factRow := dbgen.YearbookFactsRow{AddressID: row.AddressID, SourceKey: row.SourceKey,
 				Capability: row.Capability, ScopeKey: row.ScopeKey, Scope: snap.Scope, FactKey: name,
 				Value: value, ObservationID: snap.ObservationID, ObservedAt: stamp(snap.ObservedAt),
 				Position: snap.Position, Ruleset: snap.Ruleset, ContentHash: snap.ContentHash}
+			if fact, _, valid := publicFact(factRow, start); valid && fact.Kind != "technology" {
+				hasBaseline = true
+			}
+			key := scopedFact{scope, name}
+			if old, exists := latest[key]; active && (!exists || !laterThan(old, snap)) {
+				latest[key] = factRow
+			}
 		}
 	}
-	// A complete confirmation can also show the absence of a prior fact.
-	// A coverage bit alone never overwrites a fact's observation timestamp.
+
+	// A complete confirmation can report the absence of a prior fact in its own period.
 	type publicScope struct {
 		address                               uuid.UUID
 		kind, host, vantage, dimension, value string
 	}
-	observations := map[publicScope]Fact{}
+	observations := map[publicScope]timedFact{}
 	for key, row := range latest {
 		if snap, ok := confirmations[key.scopeIdentity]; ok {
 			if _, present := snap.Facts[key.key]; !present && !laterThan(row, snap) {
@@ -416,38 +480,45 @@ func factsForYear(doc *Document, rows []dbgen.YearbookFactsRow, snapshots []dbge
 		if !valid || row.EventKind == "withdrawn" {
 			continue
 		}
-		if fact.Kind != "technology" && (!row.ObservedAt.Time.Before(start) || covered[key.scopeIdentity]) {
-			hasBaseline = true
-		}
 		if seen := first[key]; !seen.IsZero() {
 			fact.Detected = instant(seen)
+			fact.PriorKnown = seen.Before(start)
 		}
 		dedupe := publicScope{address: row.AddressID, kind: fact.Kind, host: fact.Host, vantage: fact.Vantage, dimension: fact.Dimension}
 		if fact.Kind == "technology" {
 			dedupe.value = fact.Value
 		}
-		if old, exists := observations[dedupe]; !exists || cmp.Or(cmp.Compare(fact.Observed, old.Observed), cmp.Compare(fact.Reference, old.Reference)) > 0 {
-			observations[dedupe] = fact
+		at := row.ObservedAt.Time
+		if old, exists := observations[dedupe]; !exists || cmp.Or(at.Compare(old.at), cmp.Compare(fact.Reference, old.Reference)) > 0 {
+			observations[dedupe] = timedFact{fact, at}
 		}
 	}
-	endFacts := make([]Fact, 0, len(observations))
-	for _, fact := range observations {
-		endFacts = append(endFacts, fact)
-	}
-	slices.SortFunc(endFacts, func(a, b Fact) int {
-		return cmp.Or(cmp.Compare(b.Observed, a.Observed), cmp.Compare(a.Host, b.Host), cmp.Compare(a.Reference, b.Reference))
+	ordered := slices.Collect(maps.Values(observations))
+	slices.SortFunc(ordered, func(a, b timedFact) int {
+		return cmp.Or(cmp.Compare(observationPriority(a.Kind), observationPriority(b.Kind)), b.at.Compare(a.at), cmp.Compare(a.Host, b.Host), cmp.Compare(a.Reference, b.Reference))
 	})
-	doc.YearEnd, doc.YearEndOmitted = capped(endFacts, 24)
+	endFacts := make([]Fact, 0, min(len(ordered), 24))
+	for _, entry := range ordered[:min(len(ordered), 24)] {
+		endFacts = append(endFacts, entry.Fact)
+	}
+	doc.YearEnd, doc.YearEndOmitted = endFacts, max(0, len(ordered)-24)
 	return hasBaseline
+}
+
+func observationPriority(kind string) int {
+	switch kind {
+	case "http", "tls":
+		return 0
+	case "technology":
+		return 1
+	default:
+		return 2
+	}
 }
 
 func laterThan(row dbgen.YearbookFactsRow, snap confirmation) bool {
 	return row.ObservedAt.Time.After(snap.ObservedAt) ||
 		row.ObservedAt.Time.Equal(snap.ObservedAt) && row.Position > snap.Position
-}
-
-func capped(facts []Fact, limit int) ([]Fact, int) {
-	return facts[:min(len(facts), limit)], max(0, len(facts)-limit)
 }
 
 func day(t time.Time) string     { return t.UTC().Format(time.DateOnly) }

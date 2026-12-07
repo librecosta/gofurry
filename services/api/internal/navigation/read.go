@@ -478,24 +478,22 @@ func (s *Service) Stats(ctx context.Context, id string) (Stats, error) {
 		if err != nil {
 			return Stats{}, err
 		}
-		return readStats(ctx, q, subject.ID, now, subject.Discoverable && heat.Status == "ready")
+		return s.readStats(ctx, q, subject.ID, now, subject.Discoverable && heat.Status == "ready")
 	})
 }
 
-func readStats(ctx context.Context, q *dbgen.Queries, id uuid.UUID, now time.Time, useHeat bool) (Stats, error) {
+func (s *Service) readStats(ctx context.Context, q *dbgen.Queries, id uuid.UUID, now time.Time, useHeat bool) (Stats, error) {
 	out := Stats{WindowStart: now.AddDate(0, 0, -6).Format(time.DateOnly), WindowEnd: now.Format(time.DateOnly)}
 	counts, err := q.NavigationStats(ctx, dbgen.NavigationStatsParams{SiteID: id, UtcDay: pgDay(now), UseHeat: useHeat})
 	if err != nil {
 		return Stats{}, err
 	}
-	if counts.TotalConfirmedDays >= 2 && counts.TotalDetailViews+counts.TotalOutboundClicks >= 10 {
+	if s.interactions || counts.HasHistory {
 		out.TotalDetailViews, out.TotalOutboundClicks = &counts.TotalDetailViews, &counts.TotalOutboundClicks
-	}
-	if counts.ConfirmedDays >= 2 && counts.DetailViews+counts.OutboundClicks >= 10 {
 		out.DetailViews, out.OutboundClicks = &counts.DetailViews, &counts.OutboundClicks
-		if counts.HeatScore > 0 {
-			out.HeatScore = &counts.HeatScore
-		}
+	}
+	if counts.HasHeat {
+		out.HeatScore = &counts.HeatScore
 	}
 	return out, nil
 }

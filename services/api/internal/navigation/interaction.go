@@ -18,7 +18,11 @@ import (
 const DetailView = "detail_view"
 const OutboundClick = "outbound_click"
 
-var ErrLimited = errors.New("navigation_interaction_limit")
+var (
+	ErrLimited          = errors.New("navigation_interaction_limit")
+	ErrReservation      = errors.New("interaction_reservation_failed")
+	ErrInteractionWrite = errors.New("interaction_write_failed")
+)
 
 type Counter struct {
 	service *Service
@@ -87,7 +91,7 @@ func (c *Counter) Count(ctx context.Context, ip netip.Addr, id, kind string) (bo
 	accepted, err := reserve.Run(gate, c.redis, keys, now.Unix()).Int()
 	cancel()
 	if err != nil {
-		return false, catalog.ErrUnavailable
+		return false, ErrReservation
 	}
 	switch accepted {
 	case 0:
@@ -96,7 +100,7 @@ func (c *Counter) Count(ctx context.Context, ip netip.Addr, id, kind string) (bo
 		return false, ErrLimited
 	case 1:
 	default:
-		return false, catalog.ErrUnavailable
+		return false, ErrReservation
 	}
 	// A failed or ambiguous write is never retried after reservation.
 	detail, outbound := int32(0), int32(0)
@@ -111,7 +115,7 @@ func (c *Counter) Count(ctx context.Context, ip netip.Addr, id, kind string) (bo
 		UtcDay: pgDay(now), Detail: detail, Outbound: outbound, PublicID: id,
 	})
 	if err != nil {
-		return false, catalog.ErrUnavailable
+		return false, ErrInteractionWrite
 	}
 	if n == 0 {
 		return false, catalog.ErrNotFound

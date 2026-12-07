@@ -516,10 +516,10 @@ func (q *Queries) NavigationSearch(ctx context.Context, arg NavigationSearchPara
 const navigationStats = `-- name: NavigationStats :one
 SELECT coalesce(sum(d.detail_views) FILTER (WHERE d.utc_day>=$1::date-6),0)::bigint AS detail_views,
  coalesce(sum(d.outbound_clicks) FILTER (WHERE d.utc_day>=$1::date-6),0)::bigint AS outbound_clicks,
- (count(d.utc_day) FILTER (WHERE d.utc_day>=$1::date-6))::integer AS confirmed_days,
  coalesce(sum(d.detail_views),0)::bigint AS total_detail_views,
  coalesce(sum(d.outbound_clicks),0)::bigint AS total_outbound_clicks,
- count(d.utc_day)::integer AS total_confirmed_days,
+ (count(d.utc_day)>0)::boolean AS has_history,
+ (h.score IS NOT NULL)::boolean AS has_heat,
  coalesce(round(h.score::numeric / 64000000),0)::bigint AS heat_score
 FROM (SELECT $2::uuid AS id) s LEFT JOIN site_interaction_days d ON d.site_id=s.id
  AND d.utc_day<=$1::date
@@ -536,10 +536,10 @@ type NavigationStatsParams struct {
 type NavigationStatsRow struct {
 	DetailViews         int64 `json:"detail_views"`
 	OutboundClicks      int64 `json:"outbound_clicks"`
-	ConfirmedDays       int32 `json:"confirmed_days"`
 	TotalDetailViews    int64 `json:"total_detail_views"`
 	TotalOutboundClicks int64 `json:"total_outbound_clicks"`
-	TotalConfirmedDays  int32 `json:"total_confirmed_days"`
+	HasHistory          bool  `json:"has_history"`
+	HasHeat             bool  `json:"has_heat"`
 	HeatScore           int64 `json:"heat_score"`
 }
 
@@ -549,10 +549,10 @@ func (q *Queries) NavigationStats(ctx context.Context, arg NavigationStatsParams
 	err := row.Scan(
 		&i.DetailViews,
 		&i.OutboundClicks,
-		&i.ConfirmedDays,
 		&i.TotalDetailViews,
 		&i.TotalOutboundClicks,
-		&i.TotalConfirmedDays,
+		&i.HasHistory,
+		&i.HasHeat,
 		&i.HeatScore,
 	)
 	return i, err

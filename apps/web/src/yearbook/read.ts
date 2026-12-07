@@ -53,7 +53,7 @@ function decode(value: unknown, input: Input): Snapshot {
   const c = d?.coverage
   if (y.public_id !== input.id || y.year !== input.year || !bounded(y.slug, 80) || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(y.slug) ||
     !count(y.revision, 2147483647) || y.revision === 0 || !instant(y.published_at) || !namesOK(y.current_names) ||
-    d?.algorithm !== 1 || !namesOK(d.names) || !d.names.length || !factsOK(d.timeline, 40) || !factsOK(d.year_end, 24) ||
+    (d?.algorithm !== 1 && d?.algorithm !== 2) || !namesOK(d.names) || !d.names.length || !factsOK(d.timeline, 40) || !factsOK(d.year_end, 24) ||
     !count(d.timeline_omitted, 8192) || !count(d.year_end_omitted, 8192) || !c || !date(c.period_start) || !date(c.period_end) ||
     !date(c.recorded_from) || !date(c.recorded_to) || !count(c.days, 366) || ![365, 366].includes(c.period_days) || typeof c.partial_year !== 'boolean' ||
     !Array.isArray(c.months) || c.months.length !== 12 || !c.months.every(mask => count(mask, 0x7fffffff)) ||
