@@ -1,4 +1,5 @@
-import { Link } from '@tanstack/react-router'
+import { CaretRightIcon } from '@phosphor-icons/react/dist/ssr/CaretRight'
+import { StackIcon } from '@phosphor-icons/react/dist/ssr/Stack'
 import { entityPath } from '../catalog/public-path'
 import { Placement } from '../advertising/placement'
 import { InternalLink, Link as MainLink } from '../main/ui/actions'
@@ -7,7 +8,7 @@ import { MediaFrame } from '../main/ui/media-frame'
 import { criteriaQuery, displayCopy, gamePath, mediaURL, type Criteria, type Game, type Home } from './data'
 import { GameCard } from './game-card'
 import { GameShowcase } from './game-showcase'
-import { utcDate } from './profile-data'
+import { newsArticleID, utcDate } from './profile-data'
 import { SteamRankings } from './steam-rankings'
 import type { Page } from './load'
 import styles from './overview.module.scss'
@@ -30,58 +31,74 @@ export function GameOverview({ page, home }: { page: Page; home: Home }) {
   const showcase = page.state === 'ready' ? page.showcase ?? [] : []
   const all = (criteria: Criteria) => ({ label: labels.all, href: directory + criteriaQuery(criteria), internal: true })
   type CardProps = Parameters<typeof GameCard>[0]
-  function lane(title: string, items: Game[], presentation: CardProps['presentation'], criteria: Criteria, compact = false) {
+  function lane(title: string, items: Game[], presentation: NonNullable<CardProps['presentation']>, criteria: Criteria) {
     if (!items.length) return null
     const id = 'overview-' + presentation
-    return <section aria-labelledby={id}>
+    const compact = presentation === 'trending' || presentation === 'upcoming'
+    return <section className={styles.lane} data-lane={presentation} aria-labelledby={id}>
       <SectionHeader title={title} id={id} action={all(criteria)} variant={compact ? 'compact' : 'editorial'} />
-      {compact ? <ol className={styles.gameRows}>{items.map((game, index) =>
-        <li key={game.public_id}><GameCard {...games} game={game} shape="row" rank={presentation === 'trending' ? index + 1 : undefined} presentation={presentation} /></li>)}</ol>
+      {compact ? <ol className={styles.gameRows} role="list">{items.map((game, index) =>
+        <li key={game.public_id}><GameCard {...games} game={game} shape="row" rowMedia="inset"
+          rank={presentation === 'trending' ? index + 1 : undefined} presentation={presentation} /></li>)}</ol>
         : <div className={styles.grid}>{items.map(game => <GameCard key={game.public_id} {...games} game={game} presentation={presentation} />)}</div>}
     </section>
   }
 
+  const genres = home.genres.filter(genre => genre.count > 0).slice(0, 8)
+
   return <div className={styles.layout}>
     <h1 className={styles.visuallyHidden}>{labels.games}</h1>
     <div className={styles.main}>
-      <GameShowcase items={showcase} {...games} />
+      {showcase.length > 0 && <div className={styles.showcase}><GameShowcase items={showcase} {...games} /></div>}
       {lane(labels.released, home.released, 'released', { phase: 'released', sort: 'release_desc' })}
       {lane(labels.recent, home.recent, 'added', {})}
       {lane(labels.free, home.free, 'free', { price: 'free' })}
       {lane(labels.offers, home.offers, 'offer', { price: 'discount' })}
-      {home.genres.length > 0 && <section aria-labelledby="overview-genres">
+      {genres.length > 0 && <section aria-labelledby="overview-genres">
         <SectionHeader id="overview-genres" title={labels.genres} action={all({})} />
-        <div className={styles.genreGrid}>{home.genres.filter(x => x.count > 0).slice(0,8).map(genre =>
-          <Link key={genre.code} to={directory} href={directory + criteriaQuery({ genre: genre.code })}>{genre.name}</Link>)}</div>
+        <div className={styles.genreGrid}>{genres.map(genre =>
+          <InternalLink key={genre.code} variant="footer" to={directory} href={directory + criteriaQuery({ genre: genre.code })}>{genre.name}</InternalLink>)}</div>
       </section>}
-      {!home.recent.length && <p className={styles.status}>{labels.empty}</p>}
+      {!home.released.length && !home.recent.length && !home.free.length && !home.offers.length &&
+        <p className={styles.status}>{labels.empty}</p>}
     </div>
     <aside className={styles.aside}>
-      {lane(labels.trending, home.trending, 'trending', { sort: 'heat_7d' }, true)}
-      <Placement items={ads} placement="games.overview.sidebar" format="compact" {...games} />
-      {lane(labels.upcoming, home.upcoming, 'upcoming', { phase: 'upcoming', sort: 'upcoming_asc' }, true)}
-      {home.collections.length > 0 && <section className={styles.collection} aria-labelledby="overview-collections">
-        <SectionHeader id="overview-collections" title={labels.collections} variant="compact" as="h3"
+      {lane(labels.trending, home.trending, 'trending', { sort: 'heat_7d' })}
+      <div className={styles.advertisement}><Placement items={ads} placement="games.overview.sidebar" format="compact" {...games} /></div>
+      {lane(labels.upcoming, home.upcoming, 'upcoming', { phase: 'upcoming', sort: 'upcoming_asc' })}
+      {home.collections.length > 0 && <section aria-labelledby="overview-collections">
+        <SectionHeader id="overview-collections" title={labels.collections} variant="compact"
           action={{ label: labels.all, internal: true, href: gamePath('collections', locale, region) }} />
-        <ul className={styles.rows}>{home.collections.map(item => <li key={item.public_id}>
-          <InternalLink variant="section" to={gamePath('members', locale, region, item)}>{displayCopy(item, locale).name}</InternalLink>
-        </li>)}</ul>
+        <ul className={styles.collections} role="list">{home.collections.map(item => {
+          const name = displayCopy(item, locale)
+          return <li key={item.public_id}>
+            <InternalLink className={styles.collection} variant="footer" to={gamePath('members', locale, region, item)}
+              lang={name.locale} leadingIcon={<StackIcon aria-hidden="true" />}>
+              {name.name}
+            </InternalLink>
+            <CaretRightIcon className={styles.collectionArrow} aria-hidden="true" />
+          </li>
+        })}</ul>
       </section>}
       {home.news.length > 0 && <section aria-labelledby="overview-updates">
-        <SectionHeader id="overview-updates" title={labels.news} variant="compact" as="h3" />
-        <ul className={[styles.rows, styles.updates].join(' ')}>{home.news.map(item => {
+        <SectionHeader id="overview-updates" title={labels.news} variant="compact" />
+        <ul className={styles.updates} role="list">{home.news.map(item => {
           const path = entityPath('games', item.public_id, item.slug, locale, region)
-          const href = item.article_id ? path + '?article=' + encodeURIComponent(item.article_id) + '#news' : item.url
-          return <li key={item.public_id + ':' + item.gid}>
-            <MediaFrame ratio="game" src={mediaURL(item.cover_url)} fallbackSrc={mediaURL(item.game_cover?.thumbnail_url)} alt="" loading="lazy" />
-            <div><strong>{item.article_id ? <InternalLink variant="footer" to={href}>{item.title}</InternalLink>
-              : <MainLink variant="footer" href={href} target="_blank" rel="noreferrer">{item.title}</MainLink>}</strong>
-            <p><InternalLink variant="footer" to={path}>{displayCopy(item, locale).name}</InternalLink> · <time dateTime={item.published_at}>{utcDate(item.published_at, locale)}</time></p></div>
+          const name = displayCopy(item, locale)
+          const cover = mediaURL(item.game_cover?.thumbnail_url ?? item.game_cover?.full_url)
+          return <li key={item.public_id + ':' + item.app_id + ':' + item.gid}>
+            <MediaFrame ratio="game" src={mediaURL(item.cover_url) ?? cover} fallbackSrc={cover} alt="" loading="lazy" />
+            <div className={styles.updateCopy}>
+              <h3>{newsArticleID(item.article_id) ? <InternalLink variant="footer" to={path} search={{ article: item.article_id }} hash="news">{item.title}</InternalLink>
+                : <MainLink variant="footer" href={item.url} target="_blank" rel="noreferrer">{item.title}</MainLink>}</h3>
+              <p><InternalLink variant="footer" to={path} lang={name.locale}>{name.name}</InternalLink>
+                <span aria-hidden="true">·</span><time dateTime={item.published_at}>{utcDate(item.published_at, locale)}</time></p>
+            </div>
           </li>
         })}</ul>
       </section>}
       <section aria-labelledby="overview-resources">
-        <SectionHeader id="overview-resources" title={labels.resources} variant="compact" as="h3" />
+        <SectionHeader id="overview-resources" title={labels.resources} variant="compact" />
         <div className={styles.resources}>
           <MainLink variant="footer" externalIcon href="https://store.steampowered.com/" target="_blank" rel="noreferrer">Steam</MainLink>
           <MainLink variant="footer" externalIcon href="https://steamdb.info/" target="_blank" rel="noreferrer">SteamDB</MainLink>

@@ -11,6 +11,7 @@
 }
 
 .card { align-content: start; gap: var(--space-4); }
+.card[data-shape='horizontal'] { container-type: inline-size; }
 .card > div:first-child { margin-block-end: var(--space-4); }
 .gameName {
   min-inline-size: 0;
@@ -61,6 +62,22 @@
 .price strong { color: var(--text); }
 .discount, .free { color: var(--success-text); }
 .discount { background: var(--success-surface); border-radius: var(--radius-small); padding: 0 4px; }
+
+@container (max-width: 185px) {
+  .card .details:has(.discount) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+  }
+
+  .card .details .price:has(.discount) {
+    display: grid;
+    grid-template-columns: auto auto;
+    justify-items: end;
+
+    strong { grid-column: 1 / -1; }
+  }
+}
 
 .row {
   --row-cover-max: calc(40px * 460 / 215);

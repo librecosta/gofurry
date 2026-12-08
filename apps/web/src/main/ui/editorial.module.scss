@@ -10,6 +10,7 @@
   &[data-divider] { padding-block-end: var(--space-8); border-block-end: 1px solid var(--divider); }
   &[data-variant='compact'] {
     --section-gap: var(--space-12);
+    .headerCopy { flex-basis: auto; }
     .heading { font: var(--type-h3-weight) var(--type-h3-size)/var(--type-h3-line) var(--font-sans); }
   }
 }

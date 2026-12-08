@@ -70,7 +70,7 @@ function Ranking({ locale, region, visible, kind, read }: {
   const [cursors, setCursors] = useState([''])
   const [page, setPage] = useState(0)
   const [attempt, setAttempt] = useState(0)
-  const [result, setResult] = useState<{ key: string; list?: Results }>()
+  const [result, setResult] = useState<{ key: string; page: number; mode: typeof mode; list?: Results }>()
   const query = new URLSearchParams({ locale, sort: mode, limit: String(pageSize) })
   if (kind === 'market') query.set('market', market)
   if (mode === 'budget') query.set('budget', String(budget * 100))
@@ -82,13 +82,15 @@ function Ranking({ locale, region, visible, kind, read }: {
     if (!visible) return
     const controller = new AbortController()
     void read(kind, new URLSearchParams(params), controller.signal).then(list => {
-      if (!controller.signal.aborted) setResult({ key, list })
-    }).catch(() => { if (!controller.signal.aborted) setResult({ key }) })
+      if (!controller.signal.aborted) setResult({ key, page, mode, list })
+    }).catch(() => { if (!controller.signal.aborted) setResult({ key, page, mode }) })
     return () => controller.abort()
-  }, [visible, key, kind, params, read])
+  }, [visible, key, kind, params, page, mode, read])
 
   function first() { setPage(0); setCursors(['']) }
   const current = result?.key === key ? result : undefined
+  const pending = visible && !current
+  const displayed = result?.list?.items.length ? result : undefined
   const number = new Intl.NumberFormat(locale === 'zh' ? 'zh-CN' : 'en-US', { maximumFractionDigits: 1 })
 
   function changePage(next: number) {
@@ -116,23 +118,25 @@ function Ranking({ locale, region, visible, kind, read }: {
         options={thresholds[market].map(price => ({ value: String(price), label: money(price * 100, currencies[market], locale) }))}
         onValueChange={value => { if (value) { setBudget(Number(value)); first() } }} />}
     </div>
-    {!current?.list?.items.length && <div className={styles.status} role="status">
-      {current?.list ? t.empty : current
-        ? <Button variant="secondary" size="compact" onClick={() => setAttempt(n => n + 1)}>{t.retry}</Button>
-        : visible && t.loading}
-    </div>}
-    {current?.list && current.list.items.length > 0 && <ol className={styles.rows} start={page * pageSize + 1}>
-      {current.list.items.map((row, index) => {
-        const amount = row.quote?.amounts
-        const score = mode === 'latest' ? row.latest : mode === 'peak_30d' ? row.observed_peak_30d : row.observed_average_30d
-        return <li key={row.public_id}><GameCard game={{ ...row, editorial_tags: [] }} rank={page * pageSize + index + 1}
-          shape="row" rowMedia="flush" locale={locale} region={region}
-          value={kind === 'players' && score !== undefined ? number.format(score)
-            : amount ? <GamePrice amount={amount} locale={locale} discount={mode === 'discount'} /> : null} /></li>
-      })}
-    </ol>}
-    {kind === 'players' && (page > 0 || current?.list?.after) && <Pagination variant="compact" page={page + 1}
-      pageCount={current?.list && !current.list.after ? page + 1 : 4} label={t.players} previousLabel={t.previous}
+    <div aria-busy={pending}>
+      {displayed?.list ? <ol className={styles.rows} start={displayed.page * pageSize + 1} inert={pending}>
+        {displayed.list.items.map((row, index) => {
+          const amount = row.quote?.amounts
+          const score = displayed.mode === 'latest' ? row.latest
+            : displayed.mode === 'peak_30d' ? row.observed_peak_30d : row.observed_average_30d
+          return <li key={row.public_id}><GameCard game={{ ...row, editorial_tags: [] }} rank={displayed.page * pageSize + index + 1}
+            shape="row" rowMedia="flush" locale={locale} region={region}
+            value={kind === 'players' && score !== undefined ? number.format(score)
+              : amount ? <GamePrice amount={amount} locale={locale} discount={displayed.mode === 'discount'} /> : null} /></li>
+        })}
+      </ol> : visible && <div className={styles.status} role="status">
+        {current?.list ? t.empty : current
+          ? <Button variant="secondary" size="compact" onClick={() => setAttempt(n => n + 1)}>{t.retry}</Button>
+          : t.loading}
+      </div>}
+    </div>
+    {kind === 'players' && result && (result.page > 0 || result.list?.after) && <Pagination variant="compact" page={result.page + 1}
+      pageCount={result.list && !result.list.after ? result.page + 1 : 4} label={t.players} previousLabel={t.previous}
       nextLabel={t.next} disabled={!current?.list} onPageChange={changePage} />}
   </section>
 }
