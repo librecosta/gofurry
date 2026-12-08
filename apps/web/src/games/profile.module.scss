@@ -367,6 +367,21 @@
   article { min-inline-size: 0; }
 }
 
+.markdown {
+  > :first-child { margin-block-start: 0; }
+  h1, h2, h3, h4, h5, h6 { margin-block: .9em .35em; font-weight: 650; }
+  h1 { font-size: 1.6em; }
+  h2 { font-size: 1.35em; }
+  h3 { font-size: 1.15em; }
+  pre, table, blockquote, hr { margin-block: .65em; }
+  blockquote { border-inline-start: 2px solid var(--game-border); padding-inline-start: .8em; }
+  pre { padding: .65em; background: var(--game-panel); }
+  code { font-family: ui-monospace, monospace; }
+  table { border-collapse: collapse; }
+  th, td { border: 1px solid var(--game-border); padding: .25em .55em; text-align: start; }
+  hr { border: 0; border-block-start: 1px solid var(--game-border); }
+}
+
 .profileTaxonomy {
   display: flex;
   flex-wrap: wrap;

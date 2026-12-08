@@ -37,6 +37,11 @@ func TestEditorialGameMediaPostgreSQL(t *testing.T) {
 	key := fmt.Sprintf("games/images/%x.webp", sha256.Sum256([]byte(uuid.NewV7().String())))
 	_, err = q.ReserveGameImage(ctx, dbgen.ReserveGameImageParams{ObjectKey: key, Width: 360, Height: 540})
 	ok(t, err)
+	_, err = s.CreateGame(ctx, GameInput{Editorial: Editorial{
+		Slug:          "markdown-unready-" + uuid.NewV7().String(),
+		Localizations: []Localization{{Locale: "en", Name: "Unready image", Description: "![Image](" + key + ")"}},
+	}})
+	want(t, err, ErrGameDescriptionImage)
 	ok(t, q.MarkGameImageReady(ctx, key))
 	game, err := s.CreateGame(ctx, GameInput{Editorial: Editorial{
 		Slug:          "editorial-media-" + uuid.NewV7().String(),
@@ -68,10 +73,16 @@ func TestEditorialGameMediaPostgreSQL(t *testing.T) {
 		}
 		return managed.EditGameAssetPresentation(ctx, game.PublicID, GameAssetPresentationEdit{Revision: game.Revision, Locale: "und", Set: placements})
 	})
+	description := "    preserved indent\n\n**Editorial description** <script>\n\n![Cover][image]\n\n[image]: " + key
 	edit("game.edit", func(ctx context.Context, managed *Service) (ManagementResult, error) {
 		return managed.SaveManagementGame(ctx, game.PublicID, GameManagementEdit{Revision: game.Revision,
-			Localizations: []Localization{{Locale: "en", Name: "Editorial Media", Description: "Editorial description <script>"}, {Locale: "zh", Name: "独立素材"}}})
+			Localizations: []Localization{{Locale: "en", Name: "Editorial Media", Description: description}, {Locale: "zh", Name: "独立素材"}}})
 	})
+	refs, err := q.AssetReferences(ctx, []string{key})
+	ok(t, err)
+	if len(refs) != 2 || !slices.ContainsFunc(refs, func(ref dbgen.AssetReferencesRow) bool { return ref.Kind == "game_draft_content" }) {
+		t.Fatalf("draft asset references: %+v", refs)
+	}
 	market := ChannelMarket{Region: cfg.Deployment.Region, Egress: strings.ToLower(cfg.Deployment.Region)}
 	_, err = s.PublicGameProfile(ctx, market, game.PublicID, "en")
 	want(t, err, ErrNotFound)
@@ -86,15 +97,18 @@ func TestEditorialGameMediaPostgreSQL(t *testing.T) {
 			gallery.Portrait.Full != image || gallery.Background.Full != image || len(gallery.Items) != 1 {
 			t.Fatalf("shared presentation for %s: %+v", locale, gallery)
 		}
-		if profile.PublishedDetails == nil || profile.PublishedDetails.About == nil ||
-			strings.Contains(*profile.PublishedDetails.About, "<script>") || !strings.Contains(*profile.PublishedDetails.About, "Editorial description") {
+		if profile.PublishedDetails == nil || !profile.PublishedDetails.Markdown || profile.PublishedDetails.About == nil ||
+			strings.Contains(*profile.PublishedDetails.About, "<script>") ||
+			!strings.Contains(*profile.PublishedDetails.About, "<strong>Editorial description</strong>") ||
+			!strings.Contains(*profile.PublishedDetails.About, "<pre><code>preserved indent") ||
+			!strings.Contains(*profile.PublishedDetails.About, image) {
 			t.Fatalf("published description for %s: %+v", locale, profile.PublishedDetails)
 		}
 	}
-	refs, err := q.AssetReferences(ctx, []string{key})
+	refs, err = q.AssetReferences(ctx, []string{key})
 	ok(t, err)
-	if len(refs) != 1 {
-		t.Fatalf("asset reference: %+v", refs)
+	if len(refs) != 3 || !slices.ContainsFunc(refs, func(ref dbgen.AssetReferencesRow) bool { return ref.Kind == "game_published_content" }) {
+		t.Fatalf("published asset references: %+v", refs)
 	}
 }
 

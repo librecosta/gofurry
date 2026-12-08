@@ -264,7 +264,7 @@ func (s *Service) PublicGameProfile(ctx context.Context, market ChannelMarket, i
 	if err != nil {
 		return GameProfile{}, err
 	}
-	out.PublishedDetails, err = readGameDescription(ctx, q, p, locale, country, egress)
+	out.PublishedDetails, err = readGameDescription(ctx, q, p, s.assets, locale, country, egress)
 	if err != nil {
 		return GameProfile{}, classify(err)
 	}

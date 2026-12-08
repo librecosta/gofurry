@@ -8,21 +8,28 @@ import (
 	"time"
 
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
+	"github.com/librecosta/gofurry/services/api/internal/editorial"
+	"github.com/librecosta/gofurry/services/api/internal/storage"
 )
 
 type PublicGameRichDetails struct {
 	SteamRichContent
 	Locale   string `json:"locale"`
 	Fallback bool   `json:"fallback"`
+	Markdown bool   `json:"markdown,omitempty"`
 }
 
-func readGameDescription(ctx context.Context, q *dbgen.Queries, game GamePresentation, locale, country, egress string) (*PublicGameRichDetails, error) {
+func readGameDescription(ctx context.Context, q *dbgen.Queries, game GamePresentation, assets *storage.Store, locale, country, egress string) (*PublicGameRichDetails, error) {
 	if !slices.ContainsFunc(game.Sources, func(source GameSourceSnapshot) bool { return source.Active }) {
 		for _, language := range []string{locale, "en", "zh"} {
 			for _, row := range game.Presentation {
-				if row.Locale == language && row.Description != "" {
-					return &PublicGameRichDetails{SteamRichContent: SteamRichContent{About: richEditorialHTML(row.Description)},
-						Locale: row.Locale, Fallback: row.Locale != locale}, nil
+				if row.Locale == language && strings.TrimSpace(row.Description) != "" {
+					html, err := editorial.RenderMarkdown(row.Description, assets.GameImageURL)
+					if err != nil {
+						return nil, err
+					}
+					return &PublicGameRichDetails{SteamRichContent: SteamRichContent{About: &html},
+						Locale: row.Locale, Fallback: row.Locale != locale, Markdown: true}, nil
 				}
 			}
 		}

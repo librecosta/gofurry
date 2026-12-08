@@ -374,7 +374,7 @@ func (s *Service) SaveManagementGame(ctx context.Context, id string, in GameMana
 					in.Slug = g.DraftSlug.String
 				}
 			}
-			next, err := saveGameDraft(ctx, q, g, in)
+			next, err := s.saveGameDraft(ctx, q, g, in)
 			if err != nil {
 				return next, err
 			}

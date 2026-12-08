@@ -3,6 +3,7 @@ package catalog
 import (
 	"context"
 	json "encoding/json/v2"
+	"errors"
 	"reflect"
 	"slices"
 	"strings"
@@ -10,7 +11,10 @@ import (
 	"uuid"
 
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
+	"github.com/librecosta/gofurry/services/api/internal/editorial"
 )
+
+var ErrGameDescriptionImage = errors.New("game_description_image_missing")
 
 type GameTextAdoption struct {
 	Locale        string    `json:"locale"`
@@ -50,18 +54,38 @@ func gameEditSlug(game dbgen.Game) string {
 	return game.Slug
 }
 
-func validateGameDescriptions(text []Localization, sources []Source) error {
-	for i := range text {
-		value := strings.TrimSpace(strings.ReplaceAll(text[i].Description, "\r\n", "\n"))
-		if (value != "" && len(sources) > 0) || !validText(value, 0, 131072, true) {
+func (s *Service) validateGameDescriptions(ctx context.Context, q *dbgen.Queries, texts []Localization, sources []Source) error {
+	var keys []string
+	for i := range texts {
+		value := strings.ReplaceAll(texts[i].Description, "\r\n", "\n")
+		if (strings.TrimSpace(value) != "" && len(sources) > 0) || !validGameMarkdown(value) {
 			return ErrInvalid
 		}
-		text[i].Description = value
+		texts[i].Description = value
+		keys = append(keys, editorial.MarkdownImageKeys(value, s.assets.GameImageKey)...)
+	}
+	slices.Sort(keys)
+	for _, key := range slices.Compact(keys) {
+		image, err := q.LockGameImage(ctx, key)
+		if ManagementMissing(err) {
+			return ErrGameDescriptionImage
+		}
+		if err != nil {
+			return err
+		}
+		if !image.Ready {
+			return ErrGameDescriptionImage
+		}
 	}
 	return nil
 }
 
-func saveGameDraft(ctx context.Context, q *dbgen.Queries, game dbgen.Game, in GameManagementEdit) (dbgen.Game, error) {
+func validGameMarkdown(text string) bool {
+	// Tabs are meaningful in Markdown code and indentation.
+	return validText(strings.ReplaceAll(text, "\t", " "), 0, 131072, true)
+}
+
+func (s *Service) saveGameDraft(ctx context.Context, q *dbgen.Queries, game dbgen.Game, in GameManagementEdit) (dbgen.Game, error) {
 	if err := editable(in.Revision, game.Revision, game.Status); err != nil {
 		return game, err
 	}
@@ -83,7 +107,7 @@ func saveGameDraft(ctx context.Context, q *dbgen.Queries, game dbgen.Game, in Ga
 			return game, err
 		}
 	}
-	if err := validateGameDescriptions(in.Localizations, sources); err != nil {
+	if err := s.validateGameDescriptions(ctx, q, in.Localizations, sources); err != nil {
 		return game, err
 	}
 	oldText, err := q.ManagementGameText(ctx, game.ID)

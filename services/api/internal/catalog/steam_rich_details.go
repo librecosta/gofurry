@@ -250,16 +250,6 @@ func reviewRichContent(raw SteamRichContent) SteamRichContent {
 	return v
 }
 
-func richEditorialHTML(text string) *string {
-	value := strings.ReplaceAll(text, "\r\n", "\n")
-	lines := strings.Split(value, "\n\n")
-	for i, line := range lines {
-		lines[i] = "<p>" + strings.ReplaceAll(html.EscapeString(line), "\n", "<br>") + "</p>"
-	}
-	value = strings.Join(lines, "")
-	return &value
-}
-
 func richHasContent(v SteamRichContent) bool {
 	return v.Detailed != nil || v.About != nil || v.Short != nil || v.PC != nil || v.Mac != nil || v.Linux != nil ||
 		v.Website != nil || v.Support != nil || v.Descriptors != nil || len(v.Languages) != 0 || len(v.Ratings) != 0 ||

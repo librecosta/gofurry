@@ -73,6 +73,8 @@ func failure(err error) error {
 		return fiber.ErrForbidden
 	case errors.Is(err, catalog.ErrGamePublicationText), errors.Is(err, catalog.ErrGamePublicationReview), errors.Is(err, catalog.ErrGamePublicationPolicy):
 		return fiber.NewError(fiber.StatusBadRequest, err.Error())
+	case errors.Is(err, catalog.ErrGameDescriptionImage):
+		return fiber.NewError(fiber.StatusUnprocessableEntity, err.Error())
 	case errors.Is(err, catalog.ErrGamePreviewChanged):
 		return fiber.NewError(fiber.StatusConflict, err.Error())
 	case errors.As(err, &duplicate):
@@ -191,6 +193,7 @@ func (o *Operations) register(app *fiber.App) {
 	o.assetSlots = make(chan struct{}, 2)
 	g := app.Group("/internal/v1/ops")
 	g.Get("/overview", o.overview)
+	g.Post("/content/markdown", o.renderMarkdown)
 	g.Get("/receipts/:request", func(c fiber.Ctx) error {
 		raw := c.Params("request")
 		id, err := uuid.Parse(raw)

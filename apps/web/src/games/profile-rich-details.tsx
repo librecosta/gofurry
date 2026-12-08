@@ -4,6 +4,7 @@ import styles from './profile.module.scss'
 
 export type PublicGameRichDetails = {
   locale: Locale; fallback: boolean
+  markdown?: boolean
   detailed_description?: string; about_the_game?: string; short_description?: string
   website?: string; support_info?: { url?: string; email?: string }
   required_age?: number; ratings?: Record<string, { rating?: string; required_age?: string }>
@@ -23,9 +24,9 @@ const messages = {
     platforms: '平台支持', controller: '控制器支持', fallback: '显示另一语言的已发布内容' },
 }
 
-export function RichHTML({ html }: { html: string }) {
+export function RichHTML({ html, markdown }: { html: string; markdown?: boolean }) {
   // The public DTO contains the canonical, reviewed GoFurry HTML snapshot.
-  return <div className={styles.richBody} dangerouslySetInnerHTML={{ __html: html }} />
+  return <div className={markdown ? styles.richBody + ' ' + styles.markdown : styles.richBody} dangerouslySetInnerHTML={{ __html: html }} />
 }
 
 function External({ href, label }: { href: string; label: string }) {
@@ -43,7 +44,7 @@ export function ProfileRichDetails({ value, locale }: { value: PublicGameRichDet
   return <section className={styles.section} id="published-details">
     {value.fallback && <p className={styles.muted}>{m.fallback} ({value.locale})</p>}
     <div lang={value.locale}>
-      {body && <><h2>{m.about}</h2><RichHTML html={body} /></>}
+      {body && <><h2>{m.about}</h2><RichHTML html={body} markdown={value.markdown} /></>}
       {links && <><h2>{m.contact}</h2><ul>
         {value.website && <li><External href={value.website} label={m.website} /></li>}
         {value.support_info?.url && <li><External href={value.support_info.url} label={m.support} /></li>}

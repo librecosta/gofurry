@@ -64,6 +64,8 @@ func write[T any](ctx context.Context, s *Service, operation func(context.Contex
 
 func classify(err error) error {
 	switch {
+	case errors.Is(err, ErrGameDescriptionImage):
+		return err
 	case err == nil, errors.Is(err, ErrInvalid), errors.Is(err, ErrGamePublicationIdentity), errors.Is(err, ErrGamePublicationText), errors.Is(err, ErrGamePublicationReview), errors.Is(err, ErrGamePublicationPolicy), errors.Is(err, ErrGamePreviewChanged), errors.Is(err, ErrConflict), errors.Is(err, ErrNotFound):
 		return err
 	case errors.Is(err, pgx.ErrNoRows):

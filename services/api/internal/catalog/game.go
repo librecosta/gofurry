@@ -20,7 +20,7 @@ func (s *Service) CreateGame(ctx context.Context, in GameInput) (dbgen.Game, err
 		return dbgen.Game{}, err
 	}
 	return write(ctx, s, func(ctx context.Context, q *dbgen.Queries) (dbgen.Game, error) {
-		if err := validateGameDescriptions(in.Localizations, in.Sources); err != nil {
+		if err := s.validateGameDescriptions(ctx, q, in.Localizations, in.Sources); err != nil {
 			return dbgen.Game{}, err
 		}
 		row, err := s.createGame(ctx, q, in.Slug)
@@ -107,7 +107,7 @@ func (s *Service) EditGame(ctx context.Context, id uuid.UUID, revision int64, in
 		if hasSources && row.Status != Draft {
 			return row, ErrConflict
 		}
-		row, err = saveGameDraft(ctx, q, row, GameManagementEdit{Revision: revision, Slug: in.Slug, Localizations: in.Localizations, Sources: in.Sources})
+		row, err = s.saveGameDraft(ctx, q, row, GameManagementEdit{Revision: revision, Slug: in.Slug, Localizations: in.Localizations, Sources: in.Sources})
 		if err != nil || !hasSources {
 			return row, err
 		}

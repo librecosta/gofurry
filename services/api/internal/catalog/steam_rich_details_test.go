@@ -32,10 +32,6 @@ func TestRichDetailsCanonicalMarkup(t *testing.T) {
 	if v, overflow := richMarkup("[b]Steam[/b]"); overflow || !strings.Contains(v, "<b>Steam</b>") && !strings.Contains(v, "<strong>Steam</strong>") {
 		t.Fatalf("Steam BBCode missing: %q", v)
 	}
-	const editorial = "<img src=x>\nplain"
-	if got := *richEditorialHTML(editorial); !strings.Contains(got, "&lt;img src=x&gt;<br>") {
-		t.Fatalf("editorial text was treated as markup: %q", got)
-	}
 }
 
 func TestRichDetailsMarkupBudgetAndSourceLanguage(t *testing.T) {
