@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { useNavigate, useRouter, useRouterState } from '@tanstack/react-router'
 import { useAdDelivery } from '../advertising/delivery'
 import { Placement } from '../advertising/placement'
+import { DirectoryFilterHeader } from '../catalog/directory-filter-header'
 import { useDirectoryPages } from '../catalog/use-directory-pages'
 import { Button } from '../main/ui/actions'
 import { FilterChip } from '../main/ui/choices'
@@ -100,9 +101,7 @@ export function GamesDirectory({ page, data }: { page: Page; data: Directory }) 
         <Placement items={ads} placement="games.directory" format="compact" tablet locale={locale} region={region} />
       </div>
       <div className={styles.sticky}>
-        <div className={styles.filterHeader}>
-          <h2>{m.filters}</h2><Button size="compact" variant="ghost" disabled={!chips.length} onClick={reset}>{m.reset}</Button>
-        </div>
+        <DirectoryFilterHeader locale={locale} active={chips.length > 0} onReset={reset} />
         <GameDirectoryFilters value={filters} taxonomy={data.taxonomy} locale={locale} region={region} onChange={commit} />
       </div>
     </aside>

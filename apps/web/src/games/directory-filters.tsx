@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { CaretDownIcon } from '@phosphor-icons/react/dist/ssr/CaretDown'
 import { SlidersHorizontalIcon } from '@phosphor-icons/react/dist/ssr/SlidersHorizontal'
+import { directoryFilterCopy } from '../catalog/directory-filter-header'
 import { Button } from '../main/ui/actions'
 import { FilterChip, SegmentedControl } from '../main/ui/choices'
 import { Dialog, DialogClose } from '../main/ui/dialogs'
@@ -16,13 +17,13 @@ import { money } from './profile-data'
 import styles from './directory.module.scss'
 
 export const directoryLabels = {
-  en: { filters: 'Filters', reset: 'Reset', clear: 'Clear filters', close: 'Close', cancel: 'Cancel', apply: 'Apply filters',
+  en: { ...directoryFilterCopy.en, close: 'Close', cancel: 'Cancel', apply: 'Apply filters',
     searchHint: 'Title, developer, Steam AppID or store URL', count: (n: number) => `${n.toLocaleString('en')} ${n === 1 ? 'game' : 'games'}`,
     business: 'Release, platforms and price', dates: 'Release dates', released: 'Actual release', playable: 'First seen playable', planned: 'Planned release',
     from: 'From', to: 'To', low: 'Minimum', high: 'Maximum', invalidRange: 'Enter a valid range.', market: 'Market',
     loading: 'Loading games…', loadFailed: 'More games could not be loaded.', stale: 'The results changed. Refresh to continue.', refresh: 'Refresh',
     remove: (label: string) => 'Remove ' + label, updated_desc: 'Recently updated', discount_desc: 'Biggest discount' },
-  zh: { filters: '筛选条件', reset: '重置', clear: '清除筛选', close: '关闭', cancel: '取消', apply: '应用筛选',
+  zh: { ...directoryFilterCopy.zh, close: '关闭', cancel: '取消', apply: '应用筛选',
     searchHint: '搜索名称、开发商、Steam AppID 或发行地址', count: (n: number) => `共 ${n.toLocaleString('zh-CN')} 款游戏`,
     business: '发行、平台与价格', dates: '发行日期', released: '实际发行', playable: '首次观测可玩', planned: '计划发行',
     from: '起始日期', to: '截止日期', low: '最低价', high: '最高价', invalidRange: '请输入有效的范围。', market: '市场',

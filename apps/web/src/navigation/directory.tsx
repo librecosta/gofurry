@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEve
 import { useNavigate, useRouter, useRouterState } from '@tanstack/react-router'
 import { Placement } from '../advertising/placement'
 import { useAdDelivery } from '../advertising/delivery'
+import { DirectoryFilterHeader } from '../catalog/directory-filter-header'
 import { Button } from '../main/ui/actions'
 import { FilterChip } from '../main/ui/choices'
 import { EmptyState } from '../main/ui/feedback'
@@ -9,7 +10,7 @@ import { SearchField } from '../main/ui/fields'
 import { SelectField } from '../main/ui/picker-fields'
 import { apiQuery, criteriaParams, criteriaQuery, decodeDirectory, directoryPageSize, directorySort, emptyCriteria, normalizeCriteria, normalizeKeyword, sorts, type Criteria, type Directory } from './data'
 import { DirectoryCard, DirectoryCardSkeleton } from './directory-card'
-import { DirectoryFilterDialog, DirectoryFilters, toggleFilter, type FilterDimension } from './directory-filters'
+import { DirectoryFilterDialog, DirectoryFilters, directoryFilterCount, emptyDirectoryFilters, toggleFilter, type DirectoryFilterValues, type FilterDimension } from './directory-filters'
 import { siteLanguageName } from './site-language'
 import { siteQueryInputLimit } from '../main/search/query'
 import { useDirectoryPages } from '../catalog/use-directory-pages'
@@ -89,8 +90,8 @@ export function DirectoryPage({ page, data }: { page: Page; data: Directory }) {
     commit(toggleFilter({ ...(submitted.current?.criteria ?? criteria), q: query }, dimension, code))
   }
 
-  function clearFilters() {
-    commit({ ...(submitted.current?.criteria ?? criteria), q: query, tags: [], category: [], languages: [], operating_status: undefined })
+  function applyFilters({ category, tags, languages, operating_status }: DirectoryFilterValues) {
+    commit({ ...(submitted.current?.criteria ?? criteria), q: query, category, tags, languages, operating_status })
   }
 
   function changeOperating(operating_status?: OperatingFilter) {
@@ -115,14 +116,17 @@ export function DirectoryPage({ page, data }: { page: Page; data: Directory }) {
   const sort = data.effective_sort
   const ads = useAdDelivery(locale, 'sites.directory')
   const waiting = listing.loading || changing
+  const hasFilters = directoryFilterCount(criteria) > 0
+  const clearFilters = () => applyFilters(emptyDirectoryFilters)
 
   return <div className={styles.directory}>
     <h1 className={styles.title}>{m.directory}</h1>
     <aside className={styles.sidebar} aria-label={m.filters}>
-      <div className={styles.stickyFilters}>
-        <DirectoryFilters filters={criteria} tags={data.tag_registry} locale={locale} onToggle={toggle} onOperating={changeOperating} onReset={clearFilters} />
-      </div>
       <Placement items={ads} placement="sites.directory" format="compact" tablet locale={locale} region={region} />
+      <div className={styles.stickyFilters}>
+        <DirectoryFilterHeader locale={locale} active={hasFilters} onReset={clearFilters} />
+        <DirectoryFilters filters={criteria} tags={data.tag_registry} locale={locale} onToggle={toggle} onOperating={changeOperating} />
+      </div>
     </aside>
     <form role="search" action={path} onSubmit={submit} className={styles.search}>
       {Object.entries(criteriaParams(criteria)).filter(([name, value]) => name !== 'q' && value).map(([name, value]) =>
@@ -135,8 +139,7 @@ export function DirectoryPage({ page, data }: { page: Page; data: Directory }) {
     <section className={styles.results} aria-label={m.directory}>
       <div ref={resultsStart} className={styles.resultsHeader}>
         <div className={styles.filterTrigger}>
-          <DirectoryFilterDialog filters={criteria} tags={data.tag_registry} locale={locale}
-            onApply={filters => commit({ ...criteria, ...filters, q: query })} />
+          <DirectoryFilterDialog filters={criteria} tags={data.tag_registry} locale={locale} onApply={applyFilters} />
         </div>
         <p ref={resultCount} tabIndex={-1} className={styles.resultCount} aria-live="polite">{m.results(data.total)}</p>
         <div className={styles.sort}>
@@ -147,13 +150,13 @@ export function DirectoryPage({ page, data }: { page: Page; data: Directory }) {
           }} />
         </div>
       </div>
-      {(chips.length > 0 || criteria.operating_status) && <div className={styles.selected}>
+      {hasFilters && <div className={styles.selected}>
         {chips.map(({ dimension, code, label }) => <FilterChip key={dimension + code} label={label} removeLabel={m.remove(label)}
           palette={dimension === 'tags' ? tagPalettes[code] : undefined}
           onRemove={() => toggle(dimension, code)} />)}
         {criteria.operating_status && <FilterChip label={operatingCopy[locale][criteria.operating_status]}
           removeLabel={m.remove(operatingCopy[locale][criteria.operating_status])} onRemove={() => changeOperating()} />}
-        <Button variant="ghost" size="compact" onClick={clearFilters}>{m.reset}</Button>
+        <Button variant="ghost" size="compact" onClick={clearFilters}>{m.clear}</Button>
       </div>}
       {data.sort === 'heat_7d' && sort === 'published_desc' && <p className={styles.notice} role="status">{m.fallback}</p>}
       <div aria-busy={waiting} onClickCapture={listing.rememberPosition}>

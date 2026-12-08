@@ -15,28 +15,28 @@ import { tagPalettes } from './palettes'
 import styles from './directory.module.scss'
 
 export type FilterDimension = 'category' | 'tags' | 'languages'
-type Filters = Pick<Criteria, FilterDimension | 'operating_status'>
+export type DirectoryFilterValues = Pick<Criteria, FilterDimension | 'operating_status'>
+export const emptyDirectoryFilters: DirectoryFilterValues = { category: [], tags: [], languages: [], operating_status: undefined }
 
-export function toggleFilter<F extends Filters>(filters: F, dimension: FilterDimension, code: string): F {
+export function toggleFilter<F extends DirectoryFilterValues>(filters: F, dimension: FilterDimension, code: string): F {
   const selected = filters[dimension]
   if (dimension === 'languages' && selected.length >= siteLanguageLimit && !selected.includes(code)) return filters
   return { ...filters, [dimension]: selected.includes(code) ? selected.filter(value => value !== code) : [...selected, code] }
 }
 
-const hasFilters = (filters: Filters) => filters.category.length || filters.tags.length || filters.languages.length || filters.operating_status
+export function directoryFilterCount(filters: DirectoryFilterValues) {
+  return filters.category.length + filters.tags.length + filters.languages.length + Number(Boolean(filters.operating_status))
+}
 
-type FilterProps = { filters: Filters; tags: Term[]; locale: Locale }
+type FilterProps = { filters: DirectoryFilterValues; tags: Term[]; locale: Locale }
 
-export function DirectoryFilters({ filters, tags, locale, onToggle, onOperating, onReset }: FilterProps & {
+export function DirectoryFilters({ filters, tags, locale, onToggle, onOperating }: FilterProps & {
   onToggle: (dimension: FilterDimension, code: string) => void
   onOperating: (status?: OperatingFilter) => void
-  onReset?: () => void
 }) {
   const m = copy[locale]
   return <div className={styles.filterGroups}>
     <div className={styles.categoryFilters}>
-      {onReset && <Button type="button" variant="ghost" size="compact" className={styles.resetFilter}
-        disabled={!hasFilters(filters)} onClick={onReset}>{m.reset}</Button>}
       <fieldset className={styles.filterGroup}>
         <legend>{m.categories}</legend>
         <div className={styles.categories}>
@@ -81,17 +81,17 @@ export function LanguageFilters({ values, locale, toggle }: { values: string[]; 
   </fieldset>
 }
 
-export function DirectoryFilterDialog({ filters, tags, locale, onApply }: FilterProps & { onApply: (filters: Filters) => void }) {
+export function DirectoryFilterDialog({ filters, tags, locale, onApply }: FilterProps & { onApply: (filters: DirectoryFilterValues) => void }) {
   const m = copy[locale]
   const [draft, setDraft] = useState(filters)
-  const active = filters.category.length + filters.tags.length + filters.languages.length + Number(Boolean(filters.operating_status))
+  const active = directoryFilterCount(filters)
   return <Dialog title={m.filters} description={m.filterHint} closeLabel={m.close} placement="bottom" size="wide"
     trigger={<Button variant="secondary" size="compact" onClick={() => setDraft(filters)}>
       <SlidersHorizontalIcon size={16} aria-hidden />{m.filters}{active ? ' (' + active + ')' : ''}
     </Button>}
     footer={<>
       <Button type="button" variant="ghost" size="compact" className={styles.dialogReset}
-        disabled={!hasFilters(draft)} onClick={() => setDraft({ category: [], tags: [], languages: [] })}>{m.reset}</Button>
+        disabled={!directoryFilterCount(draft)} onClick={() => setDraft(emptyDirectoryFilters)}>{m.reset}</Button>
       <DialogClose render={<Button variant="secondary" size="compact" />}>{m.cancel}</DialogClose>
       <DialogClose render={<Button size="compact" onClick={() => onApply(draft)} />}>{m.apply}</DialogClose>
     </>}>

@@ -78,8 +78,7 @@
 }
 
 .filterGroups { display: grid; gap: var(--space-12); }
-.categoryFilters { position: relative; padding-block-end: var(--space-12); border-block-end: 1px solid var(--divider); }
-.resetFilter { position: absolute; inset: calc(-1 * var(--space-4)) calc(-1 * var(--space-4)) auto auto; }
+.categoryFilters { padding-block-end: var(--space-12); border-block-end: 1px solid var(--divider); }
 .filterGroup {
   min-inline-size: 0;
   margin: 0;
@@ -112,15 +111,16 @@
     position: sticky;
     z-index: 1;
     inset-block-start: var(--space-16);
-    display: block;
+    display: grid;
+    gap: var(--space-8);
     max-block-size: calc(100dvh - 2 * var(--space-16));
-    margin: 0 calc(-1 * var(--space-4)) var(--space-24);
+    margin: var(--space-12) calc(-1 * var(--space-4)) 0;
     padding: var(--space-4);
     background: var(--page-background);
     overflow: auto;
   }
   .search { align-self: center; }
-  .filterTrigger, .selected { display: none; }
+  .filterTrigger { display: none; }
   .sort > span { display: inline; }
 }
 
