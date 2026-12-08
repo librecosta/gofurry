@@ -7,7 +7,7 @@ import type { Locale, Region } from '../locale-path'
 import { ButtonLink } from '../main/ui/actions'
 import { HeatScore, Metric, Status, Table, Tag } from '../main/ui/data-display'
 import type { CategoricalPalette } from '../main/ui/categorical-colors'
-import { SectionHeader } from '../main/ui/editorial'
+import { Metadata, SectionHeader } from '../main/ui/editorial'
 import type { FeedbackTone } from '../main/ui/feedback'
 import { Breadcrumb } from '../main/ui/navigation'
 import { addedDate, SiteLogo } from '../navigation/cards'
@@ -16,8 +16,9 @@ import { categories, copy as navigationCopy } from '../navigation/messages'
 import type { OperatingStatus } from '../navigation/contracts'
 import { operatingCopy, SiteOperatingBadge } from '../navigation/site-operating'
 import { yearbookPath } from '../yearbook/path'
+import { yearbookCopy } from '../yearbook/messages'
 import type { Localized } from './detail-server'
-import type { SiteStats, Technology, TechnologyCategory } from './site-profile-data'
+import type { SiteStats, Technology, TechnologyCategory, YearbookEdition } from './site-profile-data'
 import { siteProfileCopy as copy } from './site-profile-messages'
 import styles from './site-profile.module.scss'
 
@@ -190,19 +191,24 @@ function ObservationDate({ value, locale }: { value: string; locale: Locale }) {
 }
 
 export function SiteYearbooks({ years, publicID, slug, locale, region, heading = 'h2' }: Context & {
-  years: number[]; publicID: string; slug: string; heading?: 'h2' | 'h4'
+  years: YearbookEdition[]; publicID: string; slug: string; heading?: 'h2' | 'h4'
 }) {
   const id = useId()
   const m = copy[locale]
-  const ordered = [...new Set(years)].sort((a, b) => b - a)
+  const ordered = [...years].sort((a, b) => b.year - a.year)
   if (!ordered.length) return null
   return <section aria-labelledby={id}>
     <SectionHeader id={id} as={heading} title={m.yearbooks} variant="compact" />
-    <ul className={styles.yearbooks}>{ordered.map((year, index) => <li key={year}>
+    <ul className={styles.yearbooks}>{ordered.map((edition, index) => <li key={edition.year}>
       <Link className={styles.yearbook} data-featured={index === 0 || undefined}
-        to={yearbookPath(publicID, slug, year, locale, region)} preload={false}>
-        {index === 0 && <SiteYearbookCover year={year} />}
-        {m.year(year)}<ArrowRightIcon size={16} aria-hidden />
+        to={yearbookPath(publicID, slug, edition.year, locale, region)} preload={false}>
+        {index === 0 && <SiteYearbookCover year={edition.year} />}
+        <span>{m.year(edition.year)}
+          {edition.edition === 'current' && <Metadata items={[
+            { text: yearbookCopy[locale].inProgress },
+            { text: yearbookCopy[locale].updated(addedDate(edition.updated_at, locale) ?? edition.updated_at), dateTime: edition.updated_at },
+          ]} />}
+        </span><ArrowRightIcon size={16} aria-hidden />
       </Link>
     </li>)}</ul>
   </section>

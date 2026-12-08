@@ -124,7 +124,7 @@ func TestYearbookBacklog(t *testing.T) {
 	empty, err := svc.reconcilePage(ctx, 2025, true, true, dbgen.YearbookCandidatesRow{}, nil)
 	checked(t, err)
 	if len(empty.results) != 0 || empty.more {
-		t.Fatal("empty queue should return to the daily cadence")
+		t.Fatal("the completed annual range still had eligible work")
 	}
 	t.Logf("empty maintenance pass: %s", time.Since(started))
 }

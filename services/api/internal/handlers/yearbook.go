@@ -12,7 +12,7 @@ func Yearbooks(service *yearbook.Service) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		years, err := service.Years(c.Context(), c.Params("publicID"))
 		return yearbookResponse(c, struct {
-			Years []int32 `json:"years"`
+			Years []yearbook.Edition `json:"years"`
 		}{years}, err)
 	}
 }

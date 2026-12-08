@@ -957,6 +957,28 @@ type SiteYearbook struct {
 	CheckedAt         pgtype.Timestamptz `json:"checked_at"`
 }
 
+type SiteYearbookCurrent struct {
+	SiteID          uuid.UUID          `json:"site_id"`
+	Year            int32              `json:"year"`
+	Digest          string             `json:"digest"`
+	Document        []byte             `json:"document"`
+	GeneratedAt     pgtype.Timestamptz `json:"generated_at"`
+	RecordedThrough pgtype.Date        `json:"recorded_through"`
+}
+
+type SiteYearbookEdition struct {
+	SiteID          uuid.UUID          `json:"site_id"`
+	PublicID        string             `json:"public_id"`
+	Year            int32              `json:"year"`
+	Edition         string             `json:"edition"`
+	Revision        int32              `json:"revision"`
+	Document        []byte             `json:"document"`
+	Digest          string             `json:"digest"`
+	PublishedAt     pgtype.Timestamptz `json:"published_at"`
+	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+	RecordedThrough pgtype.Date        `json:"recorded_through"`
+}
+
 type SiteYearbookRevision struct {
 	SiteID           uuid.UUID          `json:"site_id"`
 	Year             int32              `json:"year"`
@@ -967,6 +989,13 @@ type SiteYearbookRevision struct {
 	InputAsOf        pgtype.Timestamptz `json:"input_as_of"`
 	GeneratedAt      pgtype.Timestamptz `json:"generated_at"`
 	FirstPublishedAt pgtype.Timestamptz `json:"first_published_at"`
+}
+
+type SiteYearbookSchedule struct {
+	Singleton           bool               `json:"singleton"`
+	LastPublicationYear int32              `json:"last_publication_year"`
+	NextCurrentAt       pgtype.Timestamptz `json:"next_current_at"`
+	NextHistoryAt       pgtype.Timestamptz `json:"next_history_at"`
 }
 
 type StartWallpaper struct {

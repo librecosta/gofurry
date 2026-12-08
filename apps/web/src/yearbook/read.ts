@@ -1,3 +1,4 @@
+import { validYear } from './path'
 import { webConfig } from '../web-config.server'
 import { readCatalogAPI } from '../catalog/read-api.server'
 import { createServerFn } from '@tanstack/react-start'
@@ -23,13 +24,13 @@ export type Coverage = {
   sources: { host: string; capability: string; scopes: number; regions?: string[] }[]; sources_omitted: number
 }
 export type Snapshot = {
-  public_id: string; slug: string; year: number; revision: number; published_at: string; current_names: Name[];
+  public_id: string; slug: string; year: number; current_names: Name[];
   document: { algorithm: number; names: Name[]; coverage: Coverage; timeline: Fact[]; year_end: ObservedFact[]; timeline_omitted: number; year_end_omitted: number }
-}
+} & ( { edition: 'published'; revision: number; published_at: string }
+  | { edition: 'current'; updated_at: string; recorded_through: string } )
 type Input = { id: string; year: number; region: Region }
-type Read = { state: 'missing' } | { state: 'unavailable' } | { state: 'published'; snapshot: Snapshot; origin: string }
+type Read = { state: 'missing' } | { state: 'unavailable' } | { state: 'available'; snapshot: Snapshot; origin: string }
 
-export const validYear = (value: number) => Number.isInteger(value) && value >= 2000 && value <= 9998
 const localeOK = (value: unknown): value is Locale => value === 'en' || value === 'zh'
 const date = (value: unknown) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
 const instant = (value: unknown) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(value)
@@ -60,11 +61,21 @@ function decode(value: unknown, input: Input): Snapshot {
   const y = value as Snapshot
   const d = y.document
   const c = d?.coverage
+  const current = y.edition === 'current'
+  const yearStart = `${input.year}-01-01`
+  const end = current && date(y.recorded_through) && y.recorded_through.startsWith(`${input.year}-`)
+    ? Date.parse(y.recorded_through) + 86400000 : NaN
+  const periodOK = current
+    ? Number.isFinite(end) && c?.period_start === yearStart && c?.period_end === new Date(end).toISOString().slice(0, 10) &&
+      c?.period_days === (end - Date.parse(yearStart)) / 86400000
+    : c && [365, 366].includes(c.period_days)
   if (y.public_id !== input.id || y.year !== input.year || !bounded(y.slug, 80) || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(y.slug) ||
-    !count(y.revision, 2147483647) || y.revision === 0 || !instant(y.published_at) || !namesOK(y.current_names) ||
+    !(current ? instant(y.updated_at) && y.updated_at.slice(0, 10) === y.recorded_through
+      : y.edition === 'published' && count(y.revision, 2147483647) && y.revision > 0 && instant(y.published_at)) ||
+    !namesOK(y.current_names) ||
     ![1, 2, 3].includes(d?.algorithm) || !namesOK(d.names) || !d.names.length || !factsOK(d.timeline, 40, d.algorithm === 3) || !factsOK(d.year_end, 24, false) ||
     !count(d.timeline_omitted, 12288) || !count(d.year_end_omitted, 8192) || !c || !date(c.period_start) || !date(c.period_end) ||
-    !date(c.recorded_from) || !date(c.recorded_to) || !count(c.days, 366) || ![365, 366].includes(c.period_days) || typeof c.partial_year !== 'boolean' ||
+    !date(c.recorded_from) || !date(c.recorded_to) || !count(c.days, c.period_days) || c.days === 0 || !periodOK || typeof c.partial_year !== 'boolean' ||
     !Array.isArray(c.months) || c.months.length !== 12 || !c.months.every(mask => count(mask, 0x7fffffff)) ||
     !Array.isArray(c.unknown) || c.unknown.length > 183 || !c.unknown.every(r => r && date(r.from) && date(r.to)) ||
     !Array.isArray(c.sources) || c.sources.length > 24 || !c.sources.every(s => s && bounded(s.host, 253) && bounded(s.capability, 12) && count(s.scopes, 4096) &&
@@ -111,7 +122,7 @@ export const readYearbook = createServerFn({ method: 'GET' }).validator((input: 
       if (response.status === 404) return { state: 'missing' }
       throw new Error('Yearbook unavailable')
     }
-    return { state: 'published', snapshot: decode(await readBounded(response), data), origin: publicOrigin() }
+    return { state: 'available', snapshot: decode(await readBounded(response), data), origin: publicOrigin() }
   } catch {
     setResponseStatus(503)
     return { state: 'unavailable' }

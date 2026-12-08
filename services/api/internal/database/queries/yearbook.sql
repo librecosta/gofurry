@@ -70,7 +70,7 @@ SELECT s.public_id,r.year,y.checked_at FROM recorded r
 JOIN site_public_navigation s ON s.id=r.site_id AND s.status='published'
 LEFT JOIN site_yearbooks y ON y.site_id=r.site_id AND y.year=r.year
 WHERE (NOT sqlc.arg(automatic)::boolean OR (y.published_revision IS NULL AND y.status IS DISTINCT FROM 'hidden'
- AND (y.checked_at IS NULL OR y.checked_at<sqlc.arg(recheck_before)::timestamptz)))
+ AND (y.checked_at IS NULL OR y.checked_at<=sqlc.arg(recheck_before)::timestamptz)))
 AND (sqlc.arg(after_id)::text='' OR
  (coalesce(y.checked_at,'-infinity'::timestamptz),r.year,s.public_id)>
  (coalesce(sqlc.narg(after_checked_at)::timestamptz,'-infinity'::timestamptz),sqlc.arg(after_year)::integer,sqlc.arg(after_id)::text))
@@ -111,23 +111,44 @@ WITH selected AS (
 UPDATE site_yearbooks y SET status='published',published_revision=s.revision,published_digest=s.digest,published_at=sqlc.arg(published_at)
 FROM selected s WHERE y.site_id=s.site_id AND y.year=s.year AND y.latest_revision=s.revision;
 
--- name: HideYearbook :execrows
-UPDATE site_yearbooks SET status='hidden',checked_at=$3 WHERE public_id=$1 AND year=$2 AND published_revision IS NOT NULL;
+-- name: HideYearbook :one
+UPDATE site_yearbooks y SET status='hidden',checked_at=$3 WHERE y.public_id=$1 AND y.year=$2
+ AND (y.published_revision IS NOT NULL OR EXISTS (SELECT 1 FROM site_yearbook_current c WHERE (c.site_id,c.year)=(y.site_id,y.year)))
+RETURNING y.site_id;
 
--- name: PublishedYearbook :one
-SELECT y.public_id,coalesce(s.slug,y.stored_slug)::text AS slug,y.year,r.revision,r.document,r.digest,y.published_at,
+-- name: UpsertCurrentYearbook :exec
+INSERT INTO site_yearbook_current (site_id,year,digest,document,generated_at,recorded_through)
+VALUES ($1,$2,$3,$4,$5,$6)
+ON CONFLICT (site_id,year) DO UPDATE SET digest=excluded.digest,document=excluded.document,
+ generated_at=excluded.generated_at,recorded_through=excluded.recorded_through
+WHERE site_yearbook_current.digest<>excluded.digest;
+
+-- name: DeleteCurrentYearbook :exec
+DELETE FROM site_yearbook_current WHERE site_id=$1 AND year=$2;
+
+-- name: YearbookSchedule :one
+SELECT last_publication_year,next_current_at,next_history_at FROM site_yearbook_schedule WHERE singleton;
+
+-- name: AdvanceYearbookSchedule :exec
+UPDATE site_yearbook_schedule SET
+ last_publication_year=greatest(last_publication_year,sqlc.arg(publication_year)::integer),
+ next_current_at=greatest(next_current_at,sqlc.narg(current_at)::timestamptz),
+ next_history_at=greatest(next_history_at,sqlc.narg(history_at)::timestamptz)
+WHERE singleton;
+
+-- name: PublicYearbook :one
+SELECT e.public_id,s.slug,e.year,e.edition,coalesce(e.revision,0)::integer AS revision,e.document,e.digest,e.published_at,e.updated_at,e.recorded_through,
  coalesce((SELECT jsonb_agg(jsonb_build_object('locale',l.locale,'name',l.name) ORDER BY l.locale)
   FROM site_localizations l WHERE l.site_id=s.id),'[]'::jsonb)::jsonb AS current_names
-FROM site_yearbooks y JOIN site_public_navigation s ON s.id=y.site_id AND s.public_id=y.public_id
-JOIN site_yearbook_revisions r ON r.site_id=y.site_id AND r.year=y.year AND r.revision=y.published_revision AND r.digest=y.published_digest
-WHERE y.public_id=sqlc.arg(public_id) AND y.year=sqlc.arg(year) AND y.status='published'
- AND y.year<=sqlc.arg(last_year);
+FROM site_yearbook_editions e JOIN site_public_navigation s ON s.id=e.site_id AND s.public_id=e.public_id
+WHERE e.public_id=sqlc.arg(public_id) AND e.year=sqlc.arg(year)
+ AND (e.edition='current' OR e.year<=sqlc.arg(last_year));
 
--- name: PublishedYearbookList :many
-SELECT y.year FROM site_yearbooks y
-JOIN site_yearbook_revisions r ON r.site_id=y.site_id AND r.year=y.year AND r.revision=y.published_revision AND r.digest=y.published_digest
-WHERE y.site_id=sqlc.arg(site_id) AND y.public_id=sqlc.arg(public_id) AND y.status='published' AND y.year<=sqlc.arg(last_year)
-ORDER BY y.year DESC LIMIT 64;
+-- name: PublicYearbookList :many
+SELECT year,edition,updated_at FROM site_yearbook_editions
+WHERE site_id=sqlc.arg(site_id) AND public_id=sqlc.arg(public_id) AND year<=sqlc.arg(current_year)
+ AND (edition='current' OR year<=sqlc.arg(last_year))
+ORDER BY year DESC LIMIT 64;
 
 -- name: PublicYearbookSite :one
 SELECT id FROM site_public_navigation WHERE public_id=$1;

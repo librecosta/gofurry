@@ -82,7 +82,6 @@ export const lookupCatalogDetail = createServerOnlyFn(async ({ kind, publicId, r
     const detail = decode(payload, kind, publicId)
     if (detail.kind === 'sites') {
       detail.interactions = response.headers.get('x-gofurry-interactions') === 'enabled'
-      detail.yearbooks = publishedYears(payload.yearbooks)
       detail.related = decodeRelated({ items: payload.related ?? [] })
       detail.stats = decodeSiteStats(payload.stats)
     }
@@ -91,8 +90,3 @@ export const lookupCatalogDetail = createServerOnlyFn(async ({ kind, publicId, r
     return { state: 'unavailable' }
   }
 })
-
-function publishedYears(years: unknown) {
-  if (!Array.isArray(years) || years.length > 64) return []
-  return years.filter((year): year is number => typeof year === 'number' && Number.isInteger(year) && year >= 2000 && year <= 9998)
-}

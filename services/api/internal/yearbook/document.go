@@ -174,14 +174,12 @@ func summarizeCoverage(start, end time.Time, rows []dbgen.YearbookCoverageRow) C
 			continue
 		}
 		mask := uint32(row.DayMask)
-		if row.AddressFrom.Valid {
-			// Migrated monthly rows can contain days outside their attributed period.
-			for offset := range days {
-				current := m.AddDate(0, 0, offset)
-				if !current.AddDate(0, 0, 1).After(row.AddressFrom.Time) ||
-					row.EffectiveUntil.Valid && !current.Before(row.EffectiveUntil.Time) {
-					mask &^= 1 << offset
-				}
+		for offset := range days {
+			current := m.AddDate(0, 0, offset)
+			if !current.Before(end) || row.AddressFrom.Valid &&
+				(!current.AddDate(0, 0, 1).After(row.AddressFrom.Time) ||
+					row.EffectiveUntil.Valid && !current.Before(row.EffectiveUntil.Time)) {
+				mask &^= 1 << offset
 			}
 		}
 		if mask == 0 {

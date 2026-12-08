@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { SegmentedControl } from '../../main/ui/choices'
+import { CoverageCalendar } from '../../main/ui/archive'
+import { yearbookCopy } from '../../yearbook/messages'
 import { ArchiveCoverage, RecordedChanges, YearEndObservations, YearInReview } from '../../yearbook/sections'
 import type { Fact, Snapshot } from '../../yearbook/read'
 import { Specimen } from './main-specimen'
@@ -52,7 +54,7 @@ export function Archives() {
   return <Specimen id="archives" title="Archives" description="Coverage details, monthly changes and evidence in a sample leap year."
     sources={ [['Calendar and timeline', 'main/ui/archive.tsx'], ['Archive sections', 'yearbook/sections.tsx'],
       ['Striped table', 'main/ui/data-display.tsx']] }
-    usage={`<ArchiveCoverage year={year} data={coverage} locale="en" />
+    usage={`<ArchiveCoverage year={year} data={coverage} locale="en" through={recordedThrough} />
 <RecordedChanges document={publishedDocument} locale="en" />
 <YearEndObservations document={publishedDocument} locale="en" />`}>
     <div className={styles.stage}>
@@ -61,6 +63,8 @@ export function Archives() {
       <ArchiveCoverage data={archiveSample.coverage} locale={locale} year={2024} />
       <RecordedChanges document={archiveSample} locale={locale} />
       <YearEndObservations document={archiveSample} locale={locale} />
+      <h3>{yearbookCopy[locale].inProgress}</h3>
+      <CoverageCalendar year={2024} months={archiveSample.coverage.months} locale={locale} through="2024-02-29" />
     </div>
   </Specimen>
 }

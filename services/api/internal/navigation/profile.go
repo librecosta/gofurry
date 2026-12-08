@@ -10,9 +10,9 @@ import (
 
 type SiteProfile struct {
 	catalog.SiteDetail
-	Related   []Card  `json:"related,omitempty"`
-	Stats     *Stats  `json:"stats,omitempty"`
-	Yearbooks []int32 `json:"yearbooks,omitempty"`
+	Related   []Card             `json:"related,omitempty"`
+	Stats     *Stats             `json:"stats,omitempty"`
+	Yearbooks []yearbook.Edition `json:"yearbooks,omitempty"`
 }
 
 func (s *Service) Profile(ctx context.Context, directory *catalog.Service, yearbooks *yearbook.Service, id string) (SiteProfile, error) {

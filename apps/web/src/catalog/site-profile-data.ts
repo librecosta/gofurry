@@ -1,3 +1,4 @@
+import { validYear } from '../yearbook/path'
 import type { Card, CategoryCode, Term } from '../navigation/data'
 import { categoryCodes, operatingStatus, type OperatingStatus } from '../navigation/contracts'
 import { safeBusinessURL, safeImageURL, tagCodes } from '../navigation/data'
@@ -24,6 +25,7 @@ export type SiteStats = {
   total_detail_views?: number; total_outbound_clicks?: number
   window_start: string; window_end: string
 }
+export type YearbookEdition = { year: number; edition: 'published' } | { year: number; edition: 'current'; updated_at: string }
 export type SiteProfileData = {
   operatingStatus: OperatingStatus
   operatingEffectiveOn?: string
@@ -35,7 +37,7 @@ export type SiteProfileData = {
   firstPublishedAt?: string
   logo?: string
   technology: Technology[]
-  yearbooks: number[]
+  yearbooks: YearbookEdition[]
   related: Card[]
   interactions: boolean
   stats?: SiteStats
@@ -105,7 +107,7 @@ export function decodeSiteProfile(item: Record<string, unknown>): SiteProfileDat
     secondaryCategories: Array.isArray(item.secondary_categories) ? item.secondary_categories.filter(category).slice(0, 2) : [],
     firstPublishedAt: validDate(item.first_published_at) ? item.first_published_at : undefined,
     logo: safeImageURL(typeof item.logo_url === 'string' ? item.logo_url : undefined, 'logo'),
-    technology: decodeTechnology(item.technology), yearbooks: [], related: [], interactions: false,
+    technology: decodeTechnology(item.technology), yearbooks: decodeYearbookEditions(item.yearbooks), related: [], interactions: false,
   }
 }
 
@@ -120,4 +122,16 @@ export function decodeSiteStats(value: unknown): SiteStats | undefined {
   if ([views, clicks, heat, totalViews, totalClicks].every(metric => metric === undefined)) return
   return { window_start: item.window_start, window_end: item.window_end, detail_views: views, outbound_clicks: clicks,
     heat_score: heat, total_detail_views: totalViews, total_outbound_clicks: totalClicks }
+}
+
+function decodeYearbookEditions(items: unknown): YearbookEdition[] {
+  if (!Array.isArray(items) || items.length > 64) return []
+  return items.flatMap<YearbookEdition>(item => {
+    if (!item || !validYear(item.year)) return []
+    if (item.edition === 'published') return [{ year: item.year, edition: 'published' }]
+    if (item.edition === 'current' && validDate(item.updated_at)) {
+      return [{ year: item.year, edition: 'current', updated_at: item.updated_at }]
+    }
+    return []
+  })
 }

@@ -4,20 +4,20 @@ import { isPublicID } from '../catalog/detail-server'
 import { entityPath } from '../catalog/public-path'
 import { defaultLocale, localizedPath } from '../locale-path'
 import type { Locale, Region } from '../locale-path'
-import { yearbookPath } from './path'
+import { validYear, yearbookPath } from './path'
 import { houseAdvertisement } from '../home/advertisements'
 import { InternalLink } from '../main/ui/actions'
 import { Advertisement, advertisementFormats } from '../main/ui/linked-media'
 import { Metadata, SectionHeader } from '../main/ui/editorial'
 import { Breadcrumb } from '../main/ui/navigation'
-import { readYearbook, validYear, type Snapshot } from './read'
+import { readYearbook, type Snapshot } from './read'
 import { yearbookCopy as copy } from './messages'
 import { ArchiveContents, ArchiveCoverage, RecordedChanges, YearEndObservations, YearInReview, archiveDate } from './sections'
 import styles from './yearbook.module.scss'
 
 type Params = { language?: string; publicId: string; slug: string; year: string }
 type Page = { state: 'unavailable'; locale: Locale } | {
-  state: 'published'; snapshot: Snapshot; locale: Locale; region: Region; canonical?: string;
+  state: 'available'; snapshot: Snapshot; locale: Locale; region: Region; canonical?: string;
   alternatives: { locale: Locale; path: string; href: string }[]
 }
 
@@ -38,17 +38,17 @@ export async function loadYearbook(params: Params, pathname: string, region: Reg
     const path = yearbookPath(publicId, snapshot.slug, year, name.locale, region)
     return { locale: name.locale, path, href: new URL(path, origin).href }
   })
-  return { state: 'published', snapshot, locale, region, alternatives, canonical: alternatives.find(a => a.locale === locale)?.href }
+  return { state: 'available', snapshot, locale, region, alternatives, canonical: alternatives.find(a => a.locale === locale)?.href }
 }
 
 export function yearbookHeaders(data?: Page): Record<string, string> {
-  return data?.state === 'published' && data.canonical
+  return data?.state === 'available' && data.canonical
     ? { 'Cache-Control': 'public, max-age=0, must-revalidate' }
     : { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' }
 }
 
 export function yearbookHead(data?: Page) {
-  if (data?.state !== 'published') return { meta: [{ name: 'robots', content: 'noindex' }] }
+  if (data?.state !== 'available') return { meta: [{ name: 'robots', content: 'noindex' }] }
   const { snapshot, locale } = data
   const name = snapshot.document.names.find(n => n.locale === locale)
   return {
@@ -71,6 +71,7 @@ export function YearbookView({ data }: { data: Page }) {
   if (data.state === 'unavailable') return <article className={styles.sheet}><h1>{m.unavailable}</h1></article>
   const { snapshot: y, locale, region } = data
   const d = y.document
+  const through = y.edition === 'current' ? y.recorded_through : undefined
   const localized = d.names.find(n => n.locale === locale)
   const display = localized ?? d.names[0]
   const current = y.current_names.find(n => n.locale === locale)
@@ -81,7 +82,8 @@ export function YearbookView({ data }: { data: Page }) {
     [m.year, y.year],
     [m.from, archiveDate(d.coverage.recorded_from, locale)],
     [m.until, archiveDate(d.coverage.recorded_to, locale)],
-    [m.revision, y.revision],
+    ...(y.edition === 'published' ? [[m.revision, y.revision]] :
+      [[m.snapshotThrough, archiveDate(y.recorded_through, locale)]]),
   ] as const
   return <article className={styles.sheet}>
     <Breadcrumb label={m.breadcrumb} items={[
@@ -93,7 +95,9 @@ export function YearbookView({ data }: { data: Page }) {
       <div className={styles.identity}>
         <h1 lang={display.locale}>{display.name}</h1>
         <p>{m.yearbook(y.year)}</p>
-        <Metadata items={[
+        <Metadata items={y.edition === 'current' ? [
+          { text: m.inProgress }, { text: m.updated(archiveDate(y.updated_at, locale)), dateTime: y.updated_at },
+        ] : [
           { text: `${m.published} ${archiveDate(y.published_at, locale)}`, dateTime: y.published_at },
           { text: `${m.revision} ${y.revision}` },
         ]} />
@@ -108,12 +112,12 @@ export function YearbookView({ data }: { data: Page }) {
         <Advertisement format="compact" locale={locale} fallback={houseAdvertisement('compact', locale, region)}
           fallbackSource={{ media: '(768px <= width < 1024px)', srcSet: wideAd.src, ...advertisementFormats.wide }} />
       </div>
-      <ArchiveContents locale={locale} />
+      <ArchiveContents locale={locale} current={Boolean(through)} />
       <div className={styles.body}>
-        <YearInReview document={d} locale={locale} />
-        <ArchiveCoverage data={d.coverage} locale={locale} year={y.year} />
+        <YearInReview document={d} locale={locale} current={Boolean(through)} />
+        <ArchiveCoverage data={d.coverage} locale={locale} year={y.year} through={through} />
         <RecordedChanges document={d} locale={locale} />
-        <YearEndObservations document={d} locale={locale} />
+        <YearEndObservations document={d} locale={locale} current={Boolean(through)} />
       </div>
       <aside className={styles.context}>
         <section aria-labelledby="archive-info-heading">
@@ -123,6 +127,7 @@ export function YearbookView({ data }: { data: Page }) {
         <section id="about-this-archive" tabIndex={-1} aria-labelledby="archive-about-heading">
           <SectionHeader id="archive-about-heading" title={m.about} variant="compact" />
           <p className={styles.note}>{m.aboutText}</p>
+          {through && <p className={styles.note}>{m.weekly}</p>}
         </section>
       </aside>
     </div>

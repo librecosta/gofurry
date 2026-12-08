@@ -7,6 +7,7 @@ import (
 	json "encoding/json/v2"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"time"
 	"uuid"
@@ -74,13 +75,16 @@ type Assessment struct {
 }
 
 type PublicDocument struct {
-	PublicID     string   `json:"public_id"`
-	Slug         string   `json:"slug"`
-	Year         int32    `json:"year"`
-	Revision     int32    `json:"revision"`
-	PublishedAt  string   `json:"published_at"`
-	CurrentNames []Name   `json:"current_names"`
-	Document     Document `json:"document"`
+	PublicID        string   `json:"public_id"`
+	Slug            string   `json:"slug"`
+	Year            int32    `json:"year"`
+	Edition         string   `json:"edition"`
+	Revision        int32    `json:"revision,omitempty"`
+	PublishedAt     string   `json:"published_at,omitempty"`
+	UpdatedAt       string   `json:"updated_at,omitempty"`
+	RecordedThrough string   `json:"recorded_through,omitempty"`
+	CurrentNames    []Name   `json:"current_names"`
+	Document        Document `json:"document"`
 }
 
 func documentBytes(doc Document) ([]byte, string, error) {
@@ -92,33 +96,37 @@ func documentBytes(doc Document) ([]byte, string, error) {
 	return raw, hex.EncodeToString(sum[:]), nil
 }
 
-func assess(ctx context.Context, q *dbgen.Queries, site dbgen.Site, year int32, now time.Time) (Assessment, []byte, error) {
-	result := Assessment{Year: year, Reasons: []string{}}
+func readDocument(ctx context.Context, q *dbgen.Queries, site dbgen.Site, year int32, now time.Time, current bool) (Document, bool, error) {
 	start, end := bounds(year)
+	through := end
+	if current {
+		end = now
+		through = now.Truncate(24*time.Hour).AddDate(0, 0, 1)
+	}
 	names, err := q.YearbookSiteNames(ctx, site.ID)
 	if err != nil {
-		return result, nil, err
+		return Document{}, false, err
 	}
-	rows, err := q.YearbookCoverage(ctx, dbgen.YearbookCoverageParams{SiteID: site.ID, FromDay: date(start), UntilDay: date(end)})
+	rows, err := q.YearbookCoverage(ctx, dbgen.YearbookCoverageParams{SiteID: site.ID, FromDay: date(start), UntilDay: date(through)})
 	if err != nil {
-		return result, nil, err
+		return Document{}, false, err
 	}
 	facts, err := q.YearbookFacts(ctx, dbgen.YearbookFactsParams{SiteID: site.ID, FromTime: stamp(start), UntilTime: stamp(end)})
 	if err != nil {
-		return result, nil, err
+		return Document{}, false, err
 	}
 	confirmations, err := q.YearbookConfirmations(ctx, dbgen.YearbookConfirmationsParams{
-		SiteID: site.ID, FromDay: date(start), UntilDay: date(end), FromTime: stamp(start), UntilTime: stamp(end)})
+		SiteID: site.ID, FromDay: date(start), UntilDay: date(through), FromTime: stamp(start), UntilTime: stamp(end)})
 	if err != nil {
-		return result, nil, err
+		return Document{}, false, err
 	}
 	migrations, err := q.YearbookPrimaryChanges(ctx, dbgen.YearbookPrimaryChangesParams{SiteID: site.ID, FromTime: stamp(start), UntilTime: stamp(end)})
 	if err != nil {
-		return result, nil, err
+		return Document{}, false, err
 	}
-	operating, err := q.YearbookOperatingChanges(ctx, dbgen.YearbookOperatingChangesParams{SiteID: site.ID, FromDay: date(start), UntilDay: date(end)})
+	operating, err := q.YearbookOperatingChanges(ctx, dbgen.YearbookOperatingChangesParams{SiteID: site.ID, FromDay: date(start), UntilDay: date(through)})
 	if err != nil {
-		return result, nil, err
+		return Document{}, false, err
 	}
 	for _, input := range []struct {
 		name  string
@@ -127,12 +135,28 @@ func assess(ctx context.Context, q *dbgen.Queries, site dbgen.Site, year int32, 
 		{"coverage", len(rows)}, {"facts", len(facts)}, {"confirmations", len(confirmations)}, {"primary_changes", len(migrations)}, {"operating_changes", len(operating)},
 	} {
 		if input.count > 4096 {
-			return result, nil, fmt.Errorf("%w: %s", ErrInputLimit, input.name)
+			return Document{}, false, fmt.Errorf("%w: %s", ErrInputLimit, input.name)
 		}
 	}
-	coverage := summarizeCoverage(start, end, rows)
-	result.Document = Document{Algorithm: algorithm, Names: editorialNames(names), Coverage: coverage}
-	baseline := factsForYear(&result.Document, facts, confirmations, migrations, operating, start, end)
+	if current {
+		operating = slices.DeleteFunc(operating, func(event dbgen.YearbookOperatingChangesRow) bool {
+			return event.ConfirmedAt.Time.After(now)
+		})
+	}
+	doc := Document{Algorithm: algorithm, Names: editorialNames(names), Coverage: summarizeCoverage(start, through, rows)}
+	baseline := factsForYear(&doc, facts, confirmations, migrations, operating, start, end)
+	return doc, baseline, nil
+}
+
+func assess(ctx context.Context, q *dbgen.Queries, site dbgen.Site, year int32, now time.Time) (Assessment, []byte, error) {
+	result := Assessment{Year: year, Reasons: []string{}}
+	doc, baseline, err := readDocument(ctx, q, site, year, now, false)
+	if err != nil {
+		return result, nil, err
+	}
+	result.Document = doc
+	coverage := doc.Coverage
+
 	if year > eligibleThrough(now) {
 		result.Reasons = append(result.Reasons, "grace_period_open")
 	}
@@ -230,8 +254,11 @@ func (s *Service) generate(ctx context.Context, id string, year int32, apply, au
 			err = q.RecordYearbookCheck(ctx, dbgen.RecordYearbookCheckParams{
 				SiteID: site.ID, Year: year, PublicID: id, StoredSlug: site.Slug, CheckedAt: stamp(now),
 			})
-			if err != nil || !result.Eligible {
+			if err != nil {
 				return err
+			}
+			if !result.Eligible {
+				return q.DeleteCurrentYearbook(ctx, dbgen.DeleteCurrentYearbookParams(key))
 			}
 			result.Revision = head.LatestRevision
 			if result.Revision > 0 {
@@ -281,7 +308,10 @@ func publish(ctx context.Context, q *dbgen.Queries, site dbgen.Site, year, revis
 	if err == nil && n != 1 {
 		return ErrConflict
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	return q.DeleteCurrentYearbook(ctx, dbgen.DeleteCurrentYearbookParams{SiteID: site.ID, Year: year})
 }
 
 func (s *Service) Publish(ctx context.Context, id string, year, revision int32, digest string) error {
@@ -326,16 +356,22 @@ func (s *Service) Hide(ctx context.Context, id string, year int32) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	n, err := dbgen.New(s.pool).HideYearbook(ctx, dbgen.HideYearbookParams{PublicID: id, Year: year, CheckedAt: stamp(s.now())})
-	if err == nil && n == 0 {
-		return ErrMissing
-	}
-	return known(err)
+	return known(pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := dbgen.New(tx)
+		if _, err := q.LockYearbookSite(ctx, id); err != nil {
+			return err
+		}
+		siteID, err := q.HideYearbook(ctx, dbgen.HideYearbookParams{PublicID: id, Year: year, CheckedAt: stamp(s.now())})
+		if err != nil {
+			return err
+		}
+		return q.DeleteCurrentYearbook(ctx, dbgen.DeleteCurrentYearbookParams{SiteID: siteID, Year: year})
+	}))
 }
 
 func (s *Service) Public(ctx context.Context, id string, year int32) (PublicDocument, error) {
-	last := eligibleThrough(s.now())
-	if !catalog.ValidPublicID(id) || !validYear(year) || year > last {
+	now := s.now().UTC()
+	if !catalog.ValidPublicID(id) || !validYear(year) || year > int32(now.Year()) {
 		return PublicDocument{}, ErrMissing
 	}
 	if s.pool == nil {
@@ -343,7 +379,7 @@ func (s *Service) Public(ctx context.Context, id string, year int32) (PublicDocu
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	row, err := dbgen.New(s.pool).PublishedYearbook(ctx, dbgen.PublishedYearbookParams{PublicID: id, Year: year, LastYear: last})
+	row, err := dbgen.New(s.pool).PublicYearbook(ctx, dbgen.PublicYearbookParams{PublicID: id, Year: year, LastYear: eligibleThrough(now)})
 	if err != nil {
 		return PublicDocument{}, known(err)
 	}
@@ -360,10 +396,25 @@ func (s *Service) Public(ctx context.Context, id string, year int32) (PublicDocu
 	if err := json.Unmarshal(row.CurrentNames, &names); err != nil {
 		return PublicDocument{}, ErrUnavailable
 	}
-	return PublicDocument{row.PublicID, row.Slug, row.Year, row.Revision, instant(row.PublishedAt.Time), editorialNames(names), doc}, nil
+	result := PublicDocument{PublicID: row.PublicID, Slug: row.Slug, Year: row.Year, Edition: row.Edition, CurrentNames: editorialNames(names), Document: doc}
+	if row.Edition == "current" {
+		if !row.UpdatedAt.Valid || !row.RecordedThrough.Valid || doc.Coverage.PeriodEnd != day(row.RecordedThrough.Time.AddDate(0, 0, 1)) {
+			return PublicDocument{}, ErrUnavailable
+		}
+		result.UpdatedAt, result.RecordedThrough = instant(row.UpdatedAt.Time), day(row.RecordedThrough.Time)
+	} else {
+		result.Revision, result.PublishedAt = row.Revision, instant(row.PublishedAt.Time)
+	}
+	return result, nil
 }
 
-func (s *Service) Years(ctx context.Context, id string) ([]int32, error) {
+type Edition struct {
+	Year      int32  `json:"year"`
+	Edition   string `json:"edition"`
+	UpdatedAt string `json:"updated_at,omitempty"`
+}
+
+func (s *Service) Years(ctx context.Context, id string) ([]Edition, error) {
 	if !catalog.ValidPublicID(id) {
 		return nil, ErrMissing
 	}
@@ -372,7 +423,7 @@ func (s *Service) Years(ctx context.Context, id string) ([]int32, error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	var years []int32
+	var years []Edition
 	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
 		q := dbgen.New(tx)
 		siteID, err := q.PublicYearbookSite(ctx, id)
@@ -385,6 +436,19 @@ func (s *Service) Years(ctx context.Context, id string) ([]int32, error) {
 }
 
 // YearsForSite uses the site identity already confirmed in the caller's snapshot.
-func (s *Service) YearsForSite(ctx context.Context, q *dbgen.Queries, siteID uuid.UUID, publicID string) ([]int32, error) {
-	return q.PublishedYearbookList(ctx, dbgen.PublishedYearbookListParams{SiteID: siteID, PublicID: publicID, LastYear: eligibleThrough(s.now())})
+func (s *Service) YearsForSite(ctx context.Context, q *dbgen.Queries, siteID uuid.UUID, publicID string) ([]Edition, error) {
+	now := s.now().UTC()
+	rows, err := q.PublicYearbookList(ctx, dbgen.PublicYearbookListParams{SiteID: siteID, PublicID: publicID, LastYear: eligibleThrough(now), CurrentYear: int32(now.Year())})
+	if err != nil {
+		return nil, err
+	}
+	years := make([]Edition, 0, len(rows))
+	for _, row := range rows {
+		year := Edition{Year: row.Year, Edition: row.Edition}
+		if row.UpdatedAt.Valid {
+			year.UpdatedAt = instant(row.UpdatedAt.Time)
+		}
+		years = append(years, year)
+	}
+	return years, nil
 }

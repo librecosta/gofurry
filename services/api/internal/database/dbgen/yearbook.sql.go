@@ -55,6 +55,25 @@ func (q *Queries) AdvanceYearbookRevision(ctx context.Context, arg AdvanceYearbo
 	return err
 }
 
+const advanceYearbookSchedule = `-- name: AdvanceYearbookSchedule :exec
+UPDATE site_yearbook_schedule SET
+ last_publication_year=greatest(last_publication_year,$1::integer),
+ next_current_at=greatest(next_current_at,$2::timestamptz),
+ next_history_at=greatest(next_history_at,$3::timestamptz)
+WHERE singleton
+`
+
+type AdvanceYearbookScheduleParams struct {
+	PublicationYear int32              `json:"publication_year"`
+	CurrentAt       pgtype.Timestamptz `json:"current_at"`
+	HistoryAt       pgtype.Timestamptz `json:"history_at"`
+}
+
+func (q *Queries) AdvanceYearbookSchedule(ctx context.Context, arg AdvanceYearbookScheduleParams) error {
+	_, err := q.db.Exec(ctx, advanceYearbookSchedule, arg.PublicationYear, arg.CurrentAt, arg.HistoryAt)
+	return err
+}
+
 const auditYearbookReferences = `-- name: AuditYearbookReferences :many
 SELECT 'web_address'::text AS kind,count(*)::bigint AS mismatches FROM (
  SELECT site_id,address_id FROM site_web_v2_current UNION SELECT site_id,address_id FROM site_web_v2_coverage
@@ -88,6 +107,20 @@ func (q *Queries) AuditYearbookReferences(ctx context.Context) ([]AuditYearbookR
 		return nil, err
 	}
 	return items, nil
+}
+
+const deleteCurrentYearbook = `-- name: DeleteCurrentYearbook :exec
+DELETE FROM site_yearbook_current WHERE site_id=$1 AND year=$2
+`
+
+type DeleteCurrentYearbookParams struct {
+	SiteID uuid.UUID `json:"site_id"`
+	Year   int32     `json:"year"`
+}
+
+func (q *Queries) DeleteCurrentYearbook(ctx context.Context, arg DeleteCurrentYearbookParams) error {
+	_, err := q.db.Exec(ctx, deleteCurrentYearbook, arg.SiteID, arg.Year)
+	return err
 }
 
 const findYearbookSite = `-- name: FindYearbookSite :one
@@ -127,8 +160,10 @@ func (q *Queries) FindYearbookSite(ctx context.Context, publicID string) (Site, 
 	return i, err
 }
 
-const hideYearbook = `-- name: HideYearbook :execrows
-UPDATE site_yearbooks SET status='hidden',checked_at=$3 WHERE public_id=$1 AND year=$2 AND published_revision IS NOT NULL
+const hideYearbook = `-- name: HideYearbook :one
+UPDATE site_yearbooks y SET status='hidden',checked_at=$3 WHERE y.public_id=$1 AND y.year=$2
+ AND (y.published_revision IS NOT NULL OR EXISTS (SELECT 1 FROM site_yearbook_current c WHERE (c.site_id,c.year)=(y.site_id,y.year)))
+RETURNING y.site_id
 `
 
 type HideYearbookParams struct {
@@ -137,12 +172,11 @@ type HideYearbookParams struct {
 	CheckedAt pgtype.Timestamptz `json:"checked_at"`
 }
 
-func (q *Queries) HideYearbook(ctx context.Context, arg HideYearbookParams) (int64, error) {
-	result, err := q.db.Exec(ctx, hideYearbook, arg.PublicID, arg.Year, arg.CheckedAt)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+func (q *Queries) HideYearbook(ctx context.Context, arg HideYearbookParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, hideYearbook, arg.PublicID, arg.Year, arg.CheckedAt)
+	var site_id uuid.UUID
+	err := row.Scan(&site_id)
+	return site_id, err
 }
 
 const lockYearbookSite = `-- name: LockYearbookSite :one
@@ -207,6 +241,99 @@ func (q *Queries) ManagementSiteYearbooks(ctx context.Context, publicID string) 
 	return items, nil
 }
 
+const publicYearbook = `-- name: PublicYearbook :one
+SELECT e.public_id,s.slug,e.year,e.edition,coalesce(e.revision,0)::integer AS revision,e.document,e.digest,e.published_at,e.updated_at,e.recorded_through,
+ coalesce((SELECT jsonb_agg(jsonb_build_object('locale',l.locale,'name',l.name) ORDER BY l.locale)
+  FROM site_localizations l WHERE l.site_id=s.id),'[]'::jsonb)::jsonb AS current_names
+FROM site_yearbook_editions e JOIN site_public_navigation s ON s.id=e.site_id AND s.public_id=e.public_id
+WHERE e.public_id=$1 AND e.year=$2
+ AND (e.edition='current' OR e.year<=$3)
+`
+
+type PublicYearbookParams struct {
+	PublicID string `json:"public_id"`
+	Year     int32  `json:"year"`
+	LastYear int32  `json:"last_year"`
+}
+
+type PublicYearbookRow struct {
+	PublicID        string             `json:"public_id"`
+	Slug            string             `json:"slug"`
+	Year            int32              `json:"year"`
+	Edition         string             `json:"edition"`
+	Revision        int32              `json:"revision"`
+	Document        []byte             `json:"document"`
+	Digest          string             `json:"digest"`
+	PublishedAt     pgtype.Timestamptz `json:"published_at"`
+	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+	RecordedThrough pgtype.Date        `json:"recorded_through"`
+	CurrentNames    []byte             `json:"current_names"`
+}
+
+func (q *Queries) PublicYearbook(ctx context.Context, arg PublicYearbookParams) (PublicYearbookRow, error) {
+	row := q.db.QueryRow(ctx, publicYearbook, arg.PublicID, arg.Year, arg.LastYear)
+	var i PublicYearbookRow
+	err := row.Scan(
+		&i.PublicID,
+		&i.Slug,
+		&i.Year,
+		&i.Edition,
+		&i.Revision,
+		&i.Document,
+		&i.Digest,
+		&i.PublishedAt,
+		&i.UpdatedAt,
+		&i.RecordedThrough,
+		&i.CurrentNames,
+	)
+	return i, err
+}
+
+const publicYearbookList = `-- name: PublicYearbookList :many
+SELECT year,edition,updated_at FROM site_yearbook_editions
+WHERE site_id=$1 AND public_id=$2 AND year<=$3
+ AND (edition='current' OR year<=$4)
+ORDER BY year DESC LIMIT 64
+`
+
+type PublicYearbookListParams struct {
+	SiteID      uuid.UUID `json:"site_id"`
+	PublicID    string    `json:"public_id"`
+	CurrentYear int32     `json:"current_year"`
+	LastYear    int32     `json:"last_year"`
+}
+
+type PublicYearbookListRow struct {
+	Year      int32              `json:"year"`
+	Edition   string             `json:"edition"`
+	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
+}
+
+func (q *Queries) PublicYearbookList(ctx context.Context, arg PublicYearbookListParams) ([]PublicYearbookListRow, error) {
+	rows, err := q.db.Query(ctx, publicYearbookList,
+		arg.SiteID,
+		arg.PublicID,
+		arg.CurrentYear,
+		arg.LastYear,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PublicYearbookListRow{}
+	for rows.Next() {
+		var i PublicYearbookListRow
+		if err := rows.Scan(&i.Year, &i.Edition, &i.UpdatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const publicYearbookSite = `-- name: PublicYearbookSite :one
 SELECT id FROM site_public_navigation WHERE public_id=$1
 `
@@ -250,82 +377,6 @@ func (q *Queries) PublishYearbookRevision(ctx context.Context, arg PublishYearbo
 	return result.RowsAffected(), nil
 }
 
-const publishedYearbook = `-- name: PublishedYearbook :one
-SELECT y.public_id,coalesce(s.slug,y.stored_slug)::text AS slug,y.year,r.revision,r.document,r.digest,y.published_at,
- coalesce((SELECT jsonb_agg(jsonb_build_object('locale',l.locale,'name',l.name) ORDER BY l.locale)
-  FROM site_localizations l WHERE l.site_id=s.id),'[]'::jsonb)::jsonb AS current_names
-FROM site_yearbooks y JOIN site_public_navigation s ON s.id=y.site_id AND s.public_id=y.public_id
-JOIN site_yearbook_revisions r ON r.site_id=y.site_id AND r.year=y.year AND r.revision=y.published_revision AND r.digest=y.published_digest
-WHERE y.public_id=$1 AND y.year=$2 AND y.status='published'
- AND y.year<=$3
-`
-
-type PublishedYearbookParams struct {
-	PublicID string `json:"public_id"`
-	Year     int32  `json:"year"`
-	LastYear int32  `json:"last_year"`
-}
-
-type PublishedYearbookRow struct {
-	PublicID     string             `json:"public_id"`
-	Slug         string             `json:"slug"`
-	Year         int32              `json:"year"`
-	Revision     int32              `json:"revision"`
-	Document     []byte             `json:"document"`
-	Digest       string             `json:"digest"`
-	PublishedAt  pgtype.Timestamptz `json:"published_at"`
-	CurrentNames []byte             `json:"current_names"`
-}
-
-func (q *Queries) PublishedYearbook(ctx context.Context, arg PublishedYearbookParams) (PublishedYearbookRow, error) {
-	row := q.db.QueryRow(ctx, publishedYearbook, arg.PublicID, arg.Year, arg.LastYear)
-	var i PublishedYearbookRow
-	err := row.Scan(
-		&i.PublicID,
-		&i.Slug,
-		&i.Year,
-		&i.Revision,
-		&i.Document,
-		&i.Digest,
-		&i.PublishedAt,
-		&i.CurrentNames,
-	)
-	return i, err
-}
-
-const publishedYearbookList = `-- name: PublishedYearbookList :many
-SELECT y.year FROM site_yearbooks y
-JOIN site_yearbook_revisions r ON r.site_id=y.site_id AND r.year=y.year AND r.revision=y.published_revision AND r.digest=y.published_digest
-WHERE y.site_id=$1 AND y.public_id=$2 AND y.status='published' AND y.year<=$3
-ORDER BY y.year DESC LIMIT 64
-`
-
-type PublishedYearbookListParams struct {
-	SiteID   uuid.UUID `json:"site_id"`
-	PublicID string    `json:"public_id"`
-	LastYear int32     `json:"last_year"`
-}
-
-func (q *Queries) PublishedYearbookList(ctx context.Context, arg PublishedYearbookListParams) ([]int32, error) {
-	rows, err := q.db.Query(ctx, publishedYearbookList, arg.SiteID, arg.PublicID, arg.LastYear)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []int32{}
-	for rows.Next() {
-		var year int32
-		if err := rows.Scan(&year); err != nil {
-			return nil, err
-		}
-		items = append(items, year)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const recordYearbookCheck = `-- name: RecordYearbookCheck :exec
 INSERT INTO site_yearbooks (site_id,year,public_id,stored_slug,checked_at) VALUES ($1,$2,$3,$4,$5)
 ON CONFLICT (site_id,year) DO UPDATE SET checked_at=excluded.checked_at,stored_slug=excluded.stored_slug
@@ -350,6 +401,35 @@ func (q *Queries) RecordYearbookCheck(ctx context.Context, arg RecordYearbookChe
 	return err
 }
 
+const upsertCurrentYearbook = `-- name: UpsertCurrentYearbook :exec
+INSERT INTO site_yearbook_current (site_id,year,digest,document,generated_at,recorded_through)
+VALUES ($1,$2,$3,$4,$5,$6)
+ON CONFLICT (site_id,year) DO UPDATE SET digest=excluded.digest,document=excluded.document,
+ generated_at=excluded.generated_at,recorded_through=excluded.recorded_through
+WHERE site_yearbook_current.digest<>excluded.digest
+`
+
+type UpsertCurrentYearbookParams struct {
+	SiteID          uuid.UUID          `json:"site_id"`
+	Year            int32              `json:"year"`
+	Digest          string             `json:"digest"`
+	Document        []byte             `json:"document"`
+	GeneratedAt     pgtype.Timestamptz `json:"generated_at"`
+	RecordedThrough pgtype.Date        `json:"recorded_through"`
+}
+
+func (q *Queries) UpsertCurrentYearbook(ctx context.Context, arg UpsertCurrentYearbookParams) error {
+	_, err := q.db.Exec(ctx, upsertCurrentYearbook,
+		arg.SiteID,
+		arg.Year,
+		arg.Digest,
+		arg.Document,
+		arg.GeneratedAt,
+		arg.RecordedThrough,
+	)
+	return err
+}
+
 const yearbookCandidates = `-- name: YearbookCandidates :many
 WITH recorded AS (
  SELECT DISTINCT v.site_id,extract(year FROM v.month)::integer AS year
@@ -360,7 +440,7 @@ SELECT s.public_id,r.year,y.checked_at FROM recorded r
 JOIN site_public_navigation s ON s.id=r.site_id AND s.status='published'
 LEFT JOIN site_yearbooks y ON y.site_id=r.site_id AND y.year=r.year
 WHERE (NOT $1::boolean OR (y.published_revision IS NULL AND y.status IS DISTINCT FROM 'hidden'
- AND (y.checked_at IS NULL OR y.checked_at<$2::timestamptz)))
+ AND (y.checked_at IS NULL OR y.checked_at<=$2::timestamptz)))
 AND ($3::text='' OR
  (coalesce(y.checked_at,'-infinity'::timestamptz),r.year,s.public_id)>
  (coalesce($4::timestamptz,'-infinity'::timestamptz),$5::integer,$3::text))
@@ -771,6 +851,23 @@ func (q *Queries) YearbookRevision(ctx context.Context, arg YearbookRevisionPara
 		&i.GeneratedAt,
 		&i.FirstPublishedAt,
 	)
+	return i, err
+}
+
+const yearbookSchedule = `-- name: YearbookSchedule :one
+SELECT last_publication_year,next_current_at,next_history_at FROM site_yearbook_schedule WHERE singleton
+`
+
+type YearbookScheduleRow struct {
+	LastPublicationYear int32              `json:"last_publication_year"`
+	NextCurrentAt       pgtype.Timestamptz `json:"next_current_at"`
+	NextHistoryAt       pgtype.Timestamptz `json:"next_history_at"`
+}
+
+func (q *Queries) YearbookSchedule(ctx context.Context) (YearbookScheduleRow, error) {
+	row := q.db.QueryRow(ctx, yearbookSchedule)
+	var i YearbookScheduleRow
+	err := row.Scan(&i.LastPublicationYear, &i.NextCurrentAt, &i.NextHistoryAt)
 	return i, err
 }
 

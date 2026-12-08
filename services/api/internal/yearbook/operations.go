@@ -9,7 +9,8 @@ import (
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
 )
 
-const reconcileBatch = 96
+const reconcileBatch = 100
+const refreshPeriod = 7 * 24 * time.Hour
 
 type Reconciled struct {
 	PublicID  string   `json:"public_id"`
@@ -60,10 +61,16 @@ func (s *Service) reconcilePage(ctx context.Context, year int32, apply, automati
 		}
 		first, last = year, year
 	}
+	return s.readCandidates(ctx, first, last, now.Add(-refreshPeriod), apply, automatic, false, after, report)
+}
+
+func (s *Service) readCandidates(ctx context.Context, first, last int32, recheckBefore time.Time, apply, automatic, current bool,
+	after dbgen.YearbookCandidatesRow, report func(MaintenanceFailure)) (candidatePage, error) {
+	var page candidatePage
 	ctx, cancel := context.WithTimeout(ctx, 80*time.Second)
 	defer cancel()
 	rows, err := dbgen.New(s.pool).YearbookCandidates(ctx, dbgen.YearbookCandidatesParams{
-		FirstYear: first, LastYear: last, Automatic: automatic, BatchSize: reconcileBatch, RecheckBefore: stamp(now.AddDate(0, 0, -7)),
+		FirstYear: first, LastYear: last, Automatic: automatic, BatchSize: reconcileBatch, RecheckBefore: stamp(recheckBefore),
 		AfterID: after.PublicID, AfterYear: after.Year, AfterCheckedAt: after.CheckedAt,
 	})
 	if err != nil {
@@ -77,7 +84,13 @@ func (s *Service) reconcilePage(ctx context.Context, year int32, apply, automati
 			break
 		}
 		page.after = row
-		result, err := s.generate(ctx, row.PublicID, row.Year, apply, automatic)
+		var result Assessment
+		var err error
+		if current {
+			err = s.refreshCurrent(ctx, row.PublicID, row.Year)
+		} else {
+			result, err = s.generate(ctx, row.PublicID, row.Year, apply, automatic)
+		}
 		if err != nil {
 			if page.failure == nil {
 				page.failure = err
@@ -116,9 +129,84 @@ func (s *Service) Audit(ctx context.Context) ([]dbgen.AuditYearbookReferencesRow
 	return result, known(err)
 }
 
-func nextDay(now time.Time) time.Time {
-	now = now.UTC()
-	return time.Date(now.Year(), now.Month(), now.Day()+1, 0, 0, 0, 0, time.UTC)
+func (s *Service) refreshCurrent(ctx context.Context, publicID string, year int32) error {
+	now := s.now().UTC()
+	if !validYear(year) || year != int32(now.Year()) {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
+	defer cancel()
+	stage := "read"
+	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead}, func(tx pgx.Tx) error {
+		q := dbgen.New(tx)
+		site, err := q.LockYearbookSite(ctx, publicID)
+		if err != nil || site.Status != "published" || site.ContentRating != "sfw" {
+			return err
+		}
+		head, err := q.YearbookHead(ctx, dbgen.YearbookHeadParams{SiteID: site.ID, Year: year})
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		if head.Status == "hidden" || head.PublishedRevision.Valid || (head.CheckedAt.Valid && head.CheckedAt.Time.After(now)) {
+			return nil
+		}
+		doc, _, err := readDocument(ctx, q, site, year, now, true)
+		if err != nil {
+			return err
+		}
+		stage = "persist"
+		if err := q.RecordYearbookCheck(ctx, dbgen.RecordYearbookCheckParams{
+			SiteID: site.ID, Year: year, PublicID: publicID, StoredSlug: site.Slug, CheckedAt: stamp(now),
+		}); err != nil {
+			return err
+		}
+		if doc.Coverage.Days == 0 || len(doc.Names) == 0 {
+			return q.DeleteCurrentYearbook(ctx, dbgen.DeleteCurrentYearbookParams{SiteID: site.ID, Year: year})
+		}
+		raw, digest, err := documentBytes(doc)
+		if err != nil {
+			return err
+		}
+		return q.UpsertCurrentYearbook(ctx, dbgen.UpsertCurrentYearbookParams{
+			SiteID: site.ID, Year: year, Digest: digest, Document: raw, GeneratedAt: stamp(now), RecordedThrough: date(now.Truncate(24 * time.Hour)),
+		})
+	})
+	if err != nil {
+		return &generationError{stage: stage, cause: known(err)}
+	}
+	return nil
+}
+
+type yearbookJob int
+
+const (
+	publishLastYear yearbookJob = iota
+	refreshCurrentYear
+	fillHistoricalYears
+	idleYearbook
+)
+
+func nextYearbookJob(now time.Time, schedule dbgen.YearbookScheduleRow) (yearbookJob, time.Time) {
+	if eligibleThrough(now) > schedule.LastPublicationYear {
+		return publishLastYear, now
+	}
+	if !now.Before(schedule.NextCurrentAt.Time) {
+		return refreshCurrentYear, now
+	}
+	if !now.Before(schedule.NextHistoryAt.Time) {
+		return fillHistoricalYears, now
+	}
+	annual := time.Date(now.Year(), 1, 8, 0, 0, 0, 0, time.UTC)
+	if !annual.After(now) {
+		annual = annual.AddDate(1, 0, 0)
+	}
+	wake := annual
+	for _, next := range []time.Time{schedule.NextCurrentAt.Time, schedule.NextHistoryAt.Time} {
+		if next.Before(wake) {
+			wake = next
+		}
+	}
+	return idleYearbook, wake
 }
 
 func (s *Service) Run(ctx context.Context, report func(MaintenanceFailure)) {
@@ -126,24 +214,69 @@ func (s *Service) Run(ctx context.Context, report func(MaintenanceFailure)) {
 }
 
 func (s *Service) run(ctx context.Context, batchInterval time.Duration, report func(MaintenanceFailure)) {
-	var after dbgen.YearbookCandidatesRow
+	if s.pool == nil {
+		return
+	}
+	q := dbgen.New(s.pool)
+	var passes [idleYearbook]struct {
+		year    int32
+		started time.Time
+		after   dbgen.YearbookCandidatesRow
+	}
 	for ctx.Err() == nil {
-		page, err := s.reconcilePage(ctx, 0, true, true, after, report)
-		if ctx.Err() != nil {
-			return
-		}
+		now := s.now().UTC()
+		schedule, err := q.YearbookSchedule(ctx)
 		delay := batchInterval
-		switch {
-		case err != nil:
-			report(MaintenanceFailure{Stage: "candidates", Reason: err.Error()})
-		case page.more:
-			// Keep moving through this pass even when an individual candidate fails.
-			// Failed candidates are eligible again at the next daily pass.
-			after = page.after
-		default:
-			after = dbgen.YearbookCandidatesRow{}
-			now := s.now()
-			delay = nextDay(now).Sub(now)
+		if err == nil {
+			job, wake := nextYearbookJob(now, schedule)
+			if job == idleYearbook {
+				delay = wake.Sub(now)
+			} else {
+				last := eligibleThrough(now)
+				first := int32(2000)
+				recheck := now.Add(-refreshPeriod)
+				switch job {
+				case publishLastYear:
+					first = last
+					recheck = time.Date(int(last)+1, 1, 8, 0, 0, 0, 0, time.UTC).Add(-time.Microsecond)
+				case refreshCurrentYear:
+					last = int32(now.Year())
+					first = last
+				case fillHistoricalYears:
+					publication := time.Date(int(last)+1, 1, 8, 0, 0, 0, 0, time.UTC)
+					if now.Before(publication.Add(refreshPeriod)) {
+						last--
+					}
+				}
+				pass := &passes[job]
+				if pass.year != last || pass.started.IsZero() {
+					pass.year, pass.started, pass.after = last, now, dbgen.YearbookCandidatesRow{}
+				}
+				page, readErr := s.readCandidates(ctx, first, last, recheck, true, true, job == refreshCurrentYear, pass.after, report)
+				err = readErr
+				if err == nil && page.more {
+					pass.after = page.after
+				} else if err == nil && ctx.Err() == nil {
+					advance := dbgen.AdvanceYearbookScheduleParams{}
+					next := stamp(maxTime(pass.started.Add(refreshPeriod), s.now().UTC().Add(batchInterval)))
+					switch job {
+					case publishLastYear:
+						advance.PublicationYear = last
+					case refreshCurrentYear:
+						advance.CurrentAt = next
+					case fillHistoricalYears:
+						advance.HistoryAt = next
+					}
+					err = q.AdvanceYearbookSchedule(ctx, advance)
+					if err == nil {
+						pass.started = time.Time{}
+						continue
+					}
+				}
+			}
+		}
+		if err != nil && report != nil && ctx.Err() == nil {
+			report(MaintenanceFailure{Stage: "schedule", Reason: known(err).Error()})
 		}
 		timer := time.NewTimer(delay)
 		select {
@@ -153,4 +286,11 @@ func (s *Service) run(ctx context.Context, batchInterval time.Duration, report f
 		case <-timer.C:
 		}
 	}
+}
+
+func maxTime(a, b time.Time) time.Time {
+	if a.Before(b) {
+		return b
+	}
+	return a
 }

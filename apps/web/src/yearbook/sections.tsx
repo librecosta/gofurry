@@ -47,18 +47,18 @@ function ArchiveDisclosure({ label, children }: { label: ReactNode; children: Re
   </details>
 }
 
-export function YearInReview({ document: d, locale }: { document: Snapshot['document']; locale: Locale }) {
+export function YearInReview({ document: d, locale, current }: { document: Snapshot['document']; locale: Locale; current?: boolean }) {
   const m = copy[locale]
   return <section id="year-in-review" tabIndex={-1} aria-labelledby="archive-review-heading">
     <SectionHeader id="archive-review-heading" title={m.review} />
     <div className={styles.metrics}>
       <Metric label={m.days} value={`${d.coverage.days} / ${d.coverage.period_days}`} />
       <Metric label={m.timeline} value={d.timeline.length + d.timeline_omitted} />
-      <Metric label={m.end} value={d.year_end.length + d.year_end_omitted} />
+      <Metric label={current ? m.latest : m.end} value={d.year_end.length + d.year_end_omitted} />
     </div>
     <Metadata items={[
       { text: `${archiveDate(d.coverage.recorded_from, locale)} – ${archiveDate(d.coverage.recorded_to, locale)} UTC` },
-      ...(d.coverage.partial_year ? [{ text: m.partial }] : []),
+      ...(!current && d.coverage.partial_year ? [{ text: m.partial }] : []),
     ]} />
   </section>
 }
@@ -103,7 +103,7 @@ function gapsByMonth(ranges: Coverage['unknown'], locale: Locale) {
   return [...months]
 }
 
-function CoverageDetails({ data, locale }: { data: Coverage; locale: Locale }) {
+function CoverageDetails({ data, locale, current }: { data: Coverage; locale: Locale; current: boolean }) {
   const m = copy[locale]
   const days = new Intl.NumberFormat(locale, { style: 'unit', unit: 'day' })
   const rate = new Intl.NumberFormat(locale, { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 })
@@ -125,7 +125,7 @@ function CoverageDetails({ data, locale }: { data: Coverage; locale: Locale }) {
         <div><h3>{m.unknown}</h3>
           {missingMonths.length > 0
             ? <dl className={styles.gapMonths}>{formatMonths(missingMonths.slice(0, 3))}</dl>
-            : <p className={styles.note}>{m.noGaps}</p>}
+            : <p className={styles.note}>{current ? m.noGapsToDate : m.noGaps}</p>}
           {missingMonths.length > 3 && <ArchiveDisclosure label={m.otherMonths}>
             <dl className={styles.gapMonths}>{formatMonths(missingMonths.slice(3))}</dl>
           </ArchiveDisclosure>}
@@ -153,16 +153,16 @@ function CoverageDetails({ data, locale }: { data: Coverage; locale: Locale }) {
   </div>
 }
 
-export function ArchiveCoverage({ data, locale, year }: { data: Coverage; locale: Locale; year: number }) {
+export function ArchiveCoverage({ data, locale, year, through }: { data: Coverage; locale: Locale; year: number; through?: string }) {
   const m = copy[locale]
   return <section id="observation-coverage" tabIndex={-1} aria-labelledby="archive-coverage-heading">
     <div className={styles.headingWithDate}>
       <SectionHeader id="archive-coverage-heading" title={m.coverage} />
-      <Metadata items={[{ text: `${archiveDate(`${year}-01-01`, locale, true)} – ${archiveDate(`${year}-12-31`, locale)} UTC` }]} />
+      <Metadata items={[{ text: `${archiveDate(`${year}-01-01`, locale, true)} – ${archiveDate(through ?? `${year}-12-31`, locale)} UTC` }]} />
     </div>
-    <CoverageCalendar key={year} year={year} months={data.months} locale={locale} />
+    <CoverageCalendar key={year} year={year} months={data.months} locale={locale} through={through} />
     <p className={styles.coverageNote}>{m.coverageNote}</p>
-    <CoverageDetails data={data} locale={locale} />
+    <CoverageDetails data={data} locale={locale} current={Boolean(through)} />
   </section>
 }
 
@@ -294,20 +294,20 @@ function YearEndRow({ fact, locale }: { fact: ObservedFact; locale: Locale }) {
   </>
 }
 
-export function YearEndObservations({ document: d, locale }: { document: Snapshot['document']; locale: Locale }) {
+export function YearEndObservations({ document: d, locale, current }: { document: Snapshot['document']; locale: Locale; current?: boolean }) {
   const m = copy[locale]
   return <section id="year-end-observations" tabIndex={-1} aria-labelledby="archive-end-heading">
-    <SectionHeader id="archive-end-heading" title={m.end} />
-    {d.year_end.length > 0 ? <div className={styles.endTable}><Table caption={m.end} size="compact" variant="striped">
+    <SectionHeader id="archive-end-heading" title={current ? m.latest : m.end} />
+    {d.year_end.length > 0 ? <div className={styles.endTable}><Table caption={current ? m.latest : m.end} size="compact" variant="striped">
       <colgroup><col /><col /><col /><col /></colgroup>
       <thead><tr><th scope="col">{m.type}</th><th scope="col">{m.result}</th><th scope="col">{m.observed}</th><th scope="col">{m.evidence}</th></tr></thead>
       <tbody>{d.year_end.map(fact => <YearEndRow key={fact.reference} fact={fact} locale={locale} />)}</tbody>
-    </Table></div> : <p className={styles.note}>{m.noEnd}</p>}
+    </Table></div> : <p className={styles.note}>{current ? m.noLatest : m.noEnd}</p>}
     {d.year_end_omitted > 0 && <p className={styles.note}>{m.more(d.year_end_omitted)}</p>}
   </section>
 }
 
-export function ArchiveContents({ locale }: { locale: Locale }) {
+export function ArchiveContents({ locale, current }: { locale: Locale; current?: boolean }) {
   const m = copy[locale]
   const [active, setActive] = useState<string>(sections[0][0])
   useEffect(() => {
@@ -345,7 +345,7 @@ export function ArchiveContents({ locale }: { locale: Locale }) {
   return <nav className={styles.contents} aria-labelledby="archive-contents-heading">
     <SectionHeader id="archive-contents-heading" as="h2" title={m.onPage} variant="compact" />
     <ul>{sections.map(([id, message]) => <li key={id}>
-      <a href={`#${id}`} aria-current={active === id ? 'location' : undefined} onClick={() => setActive(id)}>{m[message]}</a>
+      <a href={`#${id}`} aria-current={active === id ? 'location' : undefined} onClick={() => setActive(id)}>{current && message === 'end' ? m.latest : m[message]}</a>
     </li>)}</ul>
   </nav>
 }
