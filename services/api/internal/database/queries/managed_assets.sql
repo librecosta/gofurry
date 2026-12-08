@@ -38,7 +38,12 @@ SELECT DISTINCT r.key,'game_draft_content',g.public_id,g.slug FROM requested r
  JOIN game_draft_rich_details d ON strpos(d.details->>'about_the_game',r.key)>0 JOIN games g ON g.id=d.game_id
 UNION ALL
 SELECT DISTINCT r.key,'game_published_content',g.public_id,g.slug FROM requested r
- JOIN game_published_localizations p ON strpos(p.rich_details->>'about_the_game',r.key)>0 JOIN games g ON g.id=p.game_id;
+ JOIN game_published_localizations p ON strpos(p.rich_details->>'about_the_game',r.key)>0 JOIN games g ON g.id=p.game_id
+UNION ALL
+SELECT DISTINCT r.key,'advertising',c.id::text,c.name FROM requested r
+ JOIN advertising_creatives v ON v.object_key=r.key JOIN advertising_campaigns c ON c.id=v.campaign_id
+UNION ALL
+SELECT r.key,'promotion_preview',p.object_key,p.object_key FROM requested r JOIN promotion_images p ON p.still_key=r.key;
 
 -- name: AssetDimensions :many
 WITH requested AS (SELECT unnest(sqlc.arg(keys)::text[]) AS key)
@@ -46,7 +51,9 @@ SELECT r.key::text AS key,w.width,w.height FROM requested r JOIN start_wallpaper
 UNION
 SELECT r.key,w.preview_width,w.preview_height FROM requested r JOIN start_wallpapers w ON r.key=w.preview_key
 UNION
-SELECT r.key,g.width,g.height FROM requested r JOIN managed_game_images g ON r.key=g.object_key;
+SELECT r.key,g.width,g.height FROM requested r JOIN managed_game_images g ON r.key=g.object_key
+UNION
+SELECT r.key,p.width,p.height FROM requested r JOIN promotion_images p ON r.key=p.object_key;
 -- name: ReadGameImage :one
 SELECT * FROM managed_game_images WHERE object_key=$1;
 

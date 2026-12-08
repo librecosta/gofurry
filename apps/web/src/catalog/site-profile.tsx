@@ -1,12 +1,12 @@
 import type { MouseEventHandler, ReactNode } from 'react'
 import { Link, useRouter } from '@tanstack/react-router'
-import { houseAdvertisement } from '../home/advertisements'
+import { Placement } from '../advertising/placement'
+import { useAdDelivery } from '../advertising/delivery'
 import type { Locale, Region } from '../locale-path'
 import { Button, Link as ExternalLink } from '../main/ui/actions'
 import { DescriptionList, Tag } from '../main/ui/data-display'
 import { Metadata, SectionHeader } from '../main/ui/editorial'
 import { ErrorState } from '../main/ui/feedback'
-import { Advertisement, advertisementFormats } from '../main/ui/linked-media'
 import { Prose } from '../main/ui/reading'
 import { addedDate, categoryLabel, localization, SiteLogo } from '../navigation/cards'
 import { directoryHref, emptyCriteria, type Card, type CategoryCode } from '../navigation/data'
@@ -38,7 +38,7 @@ export function SiteProfile({ data }: { data: DetailPageData }) {
   const display = detail.localizations.find(item => item.locale === locale) ?? detail.localizations[0]!
   const primary = detail.addresses.find(address => address.kind === 'primary')?.url
   const outbound = detail.interactions ? (event: Parameters<typeof siteOutbound>[1]) => siteOutbound(detail.public_id, event) : undefined
-  const wideAd = houseAdvertisement('wide', locale, region)
+  const ads = useAdDelivery(locale, 'sites.profile')
   const body = display.body?.trim()
 
   return <article className={styles.profile}>
@@ -47,8 +47,7 @@ export function SiteProfile({ data }: { data: DetailPageData }) {
       status={detail.operatingStatus} effectiveOn={detail.operatingEffectiveOn} visitAllowed={detail.visitAllowed} outbound={outbound} />
     <div className={styles.columns}>
       <div className={styles.ad}>
-        <Advertisement format="compact" locale={locale} fallback={houseAdvertisement('compact', locale, region)}
-          fallbackSource={{ media: '(768px <= width < 1024px)', srcSet: wideAd.src, ...advertisementFormats.wide }} />
+        <Placement items={ads} placement="sites.profile" format="compact" tablet locale={locale} region={region} />
       </div>
       {(body || detail.technology.length > 0 || detail.related.length > 0) && <div className={styles.editorial}>
         {body && <section aria-labelledby="site-about">

@@ -20,6 +20,7 @@ import { Route as Char123LanguageChar125IndexRouteImport } from './routes/{-$lan
 import { Route as Char123LanguageChar125InformationPageRouteImport } from './routes/{-$language}.$informationPage'
 import { Route as Char123LanguageChar125SearchRouteImport } from './routes/{-$language}.search'
 import { Route as StartLanguageStartRouteImport } from './routes/_start.$language.start'
+import { Route as ApiV1AdvertisingRouteImport } from './routes/api.v1.advertising'
 import { Route as LabUiIndexRouteImport } from './routes/lab.ui.index'
 import { Route as LabUiMainRouteImport } from './routes/lab.ui.main'
 import { Route as LabUiStartRouteImport } from './routes/lab.ui.start'
@@ -27,6 +28,7 @@ import { Route as Char123LanguageChar125GamesIndexRouteImport } from './routes/{
 import { Route as Char123LanguageChar125GamesDirectoryRouteImport } from './routes/{-$language}.games.directory'
 import { Route as Char123LanguageChar125SitesIndexRouteImport } from './routes/{-$language}.sites.index'
 import { Route as Char123LanguageChar125SitesDirectoryRouteImport } from './routes/{-$language}.sites.directory'
+import { Route as ApiV1GamesRandomRouteImport } from './routes/api.v1.games.random'
 import { Route as ApiV1SitesDirectoryRouteImport } from './routes/api.v1.sites.directory'
 import { Route as ApiV1SitesRandomRouteImport } from './routes/api.v1.sites.random'
 import { Route as ApiV1StartBackgroundsRouteImport } from './routes/api.v1.start.backgrounds'
@@ -35,6 +37,7 @@ import { Route as ApiV1StartWeatherRouteImport } from './routes/api.v1.start.wea
 import { Route as Char123LanguageChar125GamesPublicIdChar123SlugChar125RouteImport } from './routes/{-$language}.games.$publicId.{-$slug}'
 import { Route as Char123LanguageChar125GamesCollectionsIndexRouteImport } from './routes/{-$language}.games.collections.index'
 import { Route as Char123LanguageChar125SitesPublicIdChar123SlugChar125RouteImport } from './routes/{-$language}.sites.$publicId.{-$slug}'
+import { Route as ApiV1GamesRankingsKindRouteImport } from './routes/api.v1.games.rankings.$kind'
 import { Route as ApiV1StartBackgroundsIdRouteImport } from './routes/api.v1.start.backgrounds.$id'
 import { Route as ApiV1StartCitiesNearestRouteImport } from './routes/api.v1.start.cities.nearest'
 import { Route as ApiV1StartSearchSuggestionsRouteImport } from './routes/api.v1.start.search.suggestions'
@@ -98,6 +101,11 @@ const StartLanguageStartRoute = StartLanguageStartRouteImport.update({
   path: '/$language/start',
   getParentRoute: () => StartRoute,
 } as any)
+const ApiV1AdvertisingRoute = ApiV1AdvertisingRouteImport.update({
+  id: '/api/v1/advertising',
+  path: '/api/v1/advertising',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LabUiIndexRoute = LabUiIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -137,6 +145,11 @@ const Char123LanguageChar125SitesDirectoryRoute =
     path: '/{-$language}/sites/directory',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiV1GamesRandomRoute = ApiV1GamesRandomRouteImport.update({
+  id: '/api/v1/games/random',
+  path: '/api/v1/games/random',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiV1SitesDirectoryRoute = ApiV1SitesDirectoryRouteImport.update({
   id: '/api/v1/sites/directory',
   path: '/api/v1/sites/directory',
@@ -180,6 +193,11 @@ const Char123LanguageChar125SitesPublicIdChar123SlugChar125Route =
     path: '/{-$language}/sites/$publicId/{-$slug}',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiV1GamesRankingsKindRoute = ApiV1GamesRankingsKindRouteImport.update({
+  id: '/api/v1/games/rankings/$kind',
+  path: '/api/v1/games/rankings/$kind',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiV1StartBackgroundsIdRoute = ApiV1StartBackgroundsIdRouteImport.update({
   id: '/$id',
   path: '/$id',
@@ -223,6 +241,7 @@ export interface FileRoutesByFullPath {
   '/{-$language}/search': typeof Char123LanguageChar125SearchRoute
   '/{-$language}/': typeof Char123LanguageChar125IndexRoute
   '/$language/start': typeof StartLanguageStartRoute
+  '/api/v1/advertising': typeof ApiV1AdvertisingRoute
   '/lab/ui/main': typeof LabUiMainRoute
   '/lab/ui/start': typeof LabUiStartRoute
   '/{-$language}/games/directory': typeof Char123LanguageChar125GamesDirectoryRoute
@@ -230,6 +249,7 @@ export interface FileRoutesByFullPath {
   '/lab/ui/': typeof LabUiIndexRoute
   '/{-$language}/games/': typeof Char123LanguageChar125GamesIndexRoute
   '/{-$language}/sites/': typeof Char123LanguageChar125SitesIndexRoute
+  '/api/v1/games/random': typeof ApiV1GamesRandomRoute
   '/api/v1/sites/directory': typeof ApiV1SitesDirectoryRoute
   '/api/v1/sites/random': typeof ApiV1SitesRandomRoute
   '/api/v1/start/backgrounds': typeof ApiV1StartBackgroundsRouteWithChildren
@@ -238,6 +258,7 @@ export interface FileRoutesByFullPath {
   '/{-$language}/games/$publicId/{-$slug}': typeof Char123LanguageChar125GamesPublicIdChar123SlugChar125Route
   '/{-$language}/sites/$publicId/{-$slug}': typeof Char123LanguageChar125SitesPublicIdChar123SlugChar125Route
   '/{-$language}/games/collections/': typeof Char123LanguageChar125GamesCollectionsIndexRoute
+  '/api/v1/games/rankings/$kind': typeof ApiV1GamesRankingsKindRoute
   '/api/v1/start/backgrounds/$id': typeof ApiV1StartBackgroundsIdRoute
   '/api/v1/start/cities/nearest': typeof ApiV1StartCitiesNearestRoute
   '/api/v1/start/search/suggestions': typeof ApiV1StartSearchSuggestionsRoute
@@ -255,6 +276,7 @@ export interface FileRoutesByTo {
   '/{-$language}/search': typeof Char123LanguageChar125SearchRoute
   '/{-$language}': typeof Char123LanguageChar125IndexRoute
   '/$language/start': typeof StartLanguageStartRoute
+  '/api/v1/advertising': typeof ApiV1AdvertisingRoute
   '/lab/ui/main': typeof LabUiMainRoute
   '/lab/ui/start': typeof LabUiStartRoute
   '/{-$language}/games/directory': typeof Char123LanguageChar125GamesDirectoryRoute
@@ -262,6 +284,7 @@ export interface FileRoutesByTo {
   '/lab/ui': typeof LabUiIndexRoute
   '/{-$language}/games': typeof Char123LanguageChar125GamesIndexRoute
   '/{-$language}/sites': typeof Char123LanguageChar125SitesIndexRoute
+  '/api/v1/games/random': typeof ApiV1GamesRandomRoute
   '/api/v1/sites/directory': typeof ApiV1SitesDirectoryRoute
   '/api/v1/sites/random': typeof ApiV1SitesRandomRoute
   '/api/v1/start/backgrounds': typeof ApiV1StartBackgroundsRouteWithChildren
@@ -270,6 +293,7 @@ export interface FileRoutesByTo {
   '/{-$language}/games/$publicId/{-$slug}': typeof Char123LanguageChar125GamesPublicIdChar123SlugChar125Route
   '/{-$language}/sites/$publicId/{-$slug}': typeof Char123LanguageChar125SitesPublicIdChar123SlugChar125Route
   '/{-$language}/games/collections': typeof Char123LanguageChar125GamesCollectionsIndexRoute
+  '/api/v1/games/rankings/$kind': typeof ApiV1GamesRankingsKindRoute
   '/api/v1/start/backgrounds/$id': typeof ApiV1StartBackgroundsIdRoute
   '/api/v1/start/cities/nearest': typeof ApiV1StartCitiesNearestRoute
   '/api/v1/start/search/suggestions': typeof ApiV1StartSearchSuggestionsRoute
@@ -289,6 +313,7 @@ export interface FileRoutesById {
   '/{-$language}/search': typeof Char123LanguageChar125SearchRoute
   '/{-$language}/': typeof Char123LanguageChar125IndexRoute
   '/_start/$language/start': typeof StartLanguageStartRoute
+  '/api/v1/advertising': typeof ApiV1AdvertisingRoute
   '/lab/ui/main': typeof LabUiMainRoute
   '/lab/ui/start': typeof LabUiStartRoute
   '/{-$language}/games/directory': typeof Char123LanguageChar125GamesDirectoryRoute
@@ -296,6 +321,7 @@ export interface FileRoutesById {
   '/lab/ui/': typeof LabUiIndexRoute
   '/{-$language}/games/': typeof Char123LanguageChar125GamesIndexRoute
   '/{-$language}/sites/': typeof Char123LanguageChar125SitesIndexRoute
+  '/api/v1/games/random': typeof ApiV1GamesRandomRoute
   '/api/v1/sites/directory': typeof ApiV1SitesDirectoryRoute
   '/api/v1/sites/random': typeof ApiV1SitesRandomRoute
   '/api/v1/start/backgrounds': typeof ApiV1StartBackgroundsRouteWithChildren
@@ -304,6 +330,7 @@ export interface FileRoutesById {
   '/{-$language}/games/$publicId/{-$slug}': typeof Char123LanguageChar125GamesPublicIdChar123SlugChar125Route
   '/{-$language}/sites/$publicId/{-$slug}': typeof Char123LanguageChar125SitesPublicIdChar123SlugChar125Route
   '/{-$language}/games/collections/': typeof Char123LanguageChar125GamesCollectionsIndexRoute
+  '/api/v1/games/rankings/$kind': typeof ApiV1GamesRankingsKindRoute
   '/api/v1/start/backgrounds/$id': typeof ApiV1StartBackgroundsIdRoute
   '/api/v1/start/cities/nearest': typeof ApiV1StartCitiesNearestRoute
   '/api/v1/start/search/suggestions': typeof ApiV1StartSearchSuggestionsRoute
@@ -324,6 +351,7 @@ export interface FileRouteTypes {
     | '/{-$language}/search'
     | '/{-$language}/'
     | '/$language/start'
+    | '/api/v1/advertising'
     | '/lab/ui/main'
     | '/lab/ui/start'
     | '/{-$language}/games/directory'
@@ -331,6 +359,7 @@ export interface FileRouteTypes {
     | '/lab/ui/'
     | '/{-$language}/games/'
     | '/{-$language}/sites/'
+    | '/api/v1/games/random'
     | '/api/v1/sites/directory'
     | '/api/v1/sites/random'
     | '/api/v1/start/backgrounds'
@@ -339,6 +368,7 @@ export interface FileRouteTypes {
     | '/{-$language}/games/$publicId/{-$slug}'
     | '/{-$language}/sites/$publicId/{-$slug}'
     | '/{-$language}/games/collections/'
+    | '/api/v1/games/rankings/$kind'
     | '/api/v1/start/backgrounds/$id'
     | '/api/v1/start/cities/nearest'
     | '/api/v1/start/search/suggestions'
@@ -356,6 +386,7 @@ export interface FileRouteTypes {
     | '/{-$language}/search'
     | '/{-$language}'
     | '/$language/start'
+    | '/api/v1/advertising'
     | '/lab/ui/main'
     | '/lab/ui/start'
     | '/{-$language}/games/directory'
@@ -363,6 +394,7 @@ export interface FileRouteTypes {
     | '/lab/ui'
     | '/{-$language}/games'
     | '/{-$language}/sites'
+    | '/api/v1/games/random'
     | '/api/v1/sites/directory'
     | '/api/v1/sites/random'
     | '/api/v1/start/backgrounds'
@@ -371,6 +403,7 @@ export interface FileRouteTypes {
     | '/{-$language}/games/$publicId/{-$slug}'
     | '/{-$language}/sites/$publicId/{-$slug}'
     | '/{-$language}/games/collections'
+    | '/api/v1/games/rankings/$kind'
     | '/api/v1/start/backgrounds/$id'
     | '/api/v1/start/cities/nearest'
     | '/api/v1/start/search/suggestions'
@@ -389,6 +422,7 @@ export interface FileRouteTypes {
     | '/{-$language}/search'
     | '/{-$language}/'
     | '/_start/$language/start'
+    | '/api/v1/advertising'
     | '/lab/ui/main'
     | '/lab/ui/start'
     | '/{-$language}/games/directory'
@@ -396,6 +430,7 @@ export interface FileRouteTypes {
     | '/lab/ui/'
     | '/{-$language}/games/'
     | '/{-$language}/sites/'
+    | '/api/v1/games/random'
     | '/api/v1/sites/directory'
     | '/api/v1/sites/random'
     | '/api/v1/start/backgrounds'
@@ -404,6 +439,7 @@ export interface FileRouteTypes {
     | '/{-$language}/games/$publicId/{-$slug}'
     | '/{-$language}/sites/$publicId/{-$slug}'
     | '/{-$language}/games/collections/'
+    | '/api/v1/games/rankings/$kind'
     | '/api/v1/start/backgrounds/$id'
     | '/api/v1/start/cities/nearest'
     | '/api/v1/start/search/suggestions'
@@ -421,10 +457,12 @@ export interface RootRouteChildren {
   Char123LanguageChar125InformationPageRoute: typeof Char123LanguageChar125InformationPageRoute
   Char123LanguageChar125SearchRoute: typeof Char123LanguageChar125SearchRoute
   Char123LanguageChar125IndexRoute: typeof Char123LanguageChar125IndexRoute
+  ApiV1AdvertisingRoute: typeof ApiV1AdvertisingRoute
   Char123LanguageChar125GamesDirectoryRoute: typeof Char123LanguageChar125GamesDirectoryRoute
   Char123LanguageChar125SitesDirectoryRoute: typeof Char123LanguageChar125SitesDirectoryRoute
   Char123LanguageChar125GamesIndexRoute: typeof Char123LanguageChar125GamesIndexRoute
   Char123LanguageChar125SitesIndexRoute: typeof Char123LanguageChar125SitesIndexRoute
+  ApiV1GamesRandomRoute: typeof ApiV1GamesRandomRoute
   ApiV1SitesDirectoryRoute: typeof ApiV1SitesDirectoryRoute
   ApiV1SitesRandomRoute: typeof ApiV1SitesRandomRoute
   ApiV1StartBackgroundsRoute: typeof ApiV1StartBackgroundsRouteWithChildren
@@ -433,6 +471,7 @@ export interface RootRouteChildren {
   Char123LanguageChar125GamesPublicIdChar123SlugChar125Route: typeof Char123LanguageChar125GamesPublicIdChar123SlugChar125Route
   Char123LanguageChar125SitesPublicIdChar123SlugChar125Route: typeof Char123LanguageChar125SitesPublicIdChar123SlugChar125Route
   Char123LanguageChar125GamesCollectionsIndexRoute: typeof Char123LanguageChar125GamesCollectionsIndexRoute
+  ApiV1GamesRankingsKindRoute: typeof ApiV1GamesRankingsKindRoute
   ApiV1StartSearchSuggestionsRoute: typeof ApiV1StartSearchSuggestionsRoute
   Char123LanguageChar125GamesCollectionsPublicIdChar123SlugChar125Route: typeof Char123LanguageChar125GamesCollectionsPublicIdChar123SlugChar125Route
   Char123LanguageChar125SitesPublicIdSlugYearbookYearRoute: typeof Char123LanguageChar125SitesPublicIdSlugYearbookYearRoute
@@ -517,6 +556,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StartLanguageStartRouteImport
       parentRoute: typeof StartRoute
     }
+    '/api/v1/advertising': {
+      id: '/api/v1/advertising'
+      path: '/api/v1/advertising'
+      fullPath: '/api/v1/advertising'
+      preLoaderRoute: typeof ApiV1AdvertisingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/lab/ui/': {
       id: '/lab/ui/'
       path: '/'
@@ -564,6 +610,13 @@ declare module '@tanstack/react-router' {
       path: '/{-$language}/sites/directory'
       fullPath: '/{-$language}/sites/directory'
       preLoaderRoute: typeof Char123LanguageChar125SitesDirectoryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/games/random': {
+      id: '/api/v1/games/random'
+      path: '/api/v1/games/random'
+      fullPath: '/api/v1/games/random'
+      preLoaderRoute: typeof ApiV1GamesRandomRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/v1/sites/directory': {
@@ -620,6 +673,13 @@ declare module '@tanstack/react-router' {
       path: '/{-$language}/sites/$publicId/{-$slug}'
       fullPath: '/{-$language}/sites/$publicId/{-$slug}'
       preLoaderRoute: typeof Char123LanguageChar125SitesPublicIdChar123SlugChar125RouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/games/rankings/$kind': {
+      id: '/api/v1/games/rankings/$kind'
+      path: '/api/v1/games/rankings/$kind'
+      fullPath: '/api/v1/games/rankings/$kind'
+      preLoaderRoute: typeof ApiV1GamesRankingsKindRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/v1/start/backgrounds/$id': {
@@ -721,12 +781,14 @@ const rootRouteChildren: RootRouteChildren = {
     Char123LanguageChar125InformationPageRoute,
   Char123LanguageChar125SearchRoute: Char123LanguageChar125SearchRoute,
   Char123LanguageChar125IndexRoute: Char123LanguageChar125IndexRoute,
+  ApiV1AdvertisingRoute: ApiV1AdvertisingRoute,
   Char123LanguageChar125GamesDirectoryRoute:
     Char123LanguageChar125GamesDirectoryRoute,
   Char123LanguageChar125SitesDirectoryRoute:
     Char123LanguageChar125SitesDirectoryRoute,
   Char123LanguageChar125GamesIndexRoute: Char123LanguageChar125GamesIndexRoute,
   Char123LanguageChar125SitesIndexRoute: Char123LanguageChar125SitesIndexRoute,
+  ApiV1GamesRandomRoute: ApiV1GamesRandomRoute,
   ApiV1SitesDirectoryRoute: ApiV1SitesDirectoryRoute,
   ApiV1SitesRandomRoute: ApiV1SitesRandomRoute,
   ApiV1StartBackgroundsRoute: ApiV1StartBackgroundsRouteWithChildren,
@@ -738,6 +800,7 @@ const rootRouteChildren: RootRouteChildren = {
     Char123LanguageChar125SitesPublicIdChar123SlugChar125Route,
   Char123LanguageChar125GamesCollectionsIndexRoute:
     Char123LanguageChar125GamesCollectionsIndexRoute,
+  ApiV1GamesRankingsKindRoute: ApiV1GamesRankingsKindRoute,
   ApiV1StartSearchSuggestionsRoute: ApiV1StartSearchSuggestionsRoute,
   Char123LanguageChar125GamesCollectionsPublicIdChar123SlugChar125Route:
     Char123LanguageChar125GamesCollectionsPublicIdChar123SlugChar125Route,

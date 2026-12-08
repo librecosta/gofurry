@@ -12,6 +12,7 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/librecosta/gofurry/services/api/internal/catalog"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
 	"github.com/librecosta/gofurry/services/api/internal/storage"
@@ -105,6 +106,13 @@ func (o *Operations) storageRoutes(g fiber.Router, wallpapers *wallpaper.Service
 			}
 			eligible = err == nil && row.OwnerToken.String() == obj.Owner
 		}
+		if storage.ValidPromotionImageKey(key) && len(refs) == 0 && obj.Owner != "" {
+			row, err := q.ReadPromotionImage(c.Context(), key)
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return failure(err)
+			}
+			eligible = err == nil && row.OwnerToken.String() == obj.Owner
+		}
 		return c.JSON(fiber.Map{"object": obj, "references": refs, "deletable": eligible && Current(c).Role == "owner"})
 	})
 	g.Post("/objects", editOnly, func(c fiber.Ctx) error {
@@ -122,6 +130,8 @@ func (o *Operations) storageRoutes(g fiber.Router, wallpapers *wallpaper.Service
 		switch v.Get("namespace") {
 		case storage.GameImagePrefix:
 			object, err = o.uploadGameImage(c)
+		case storage.PromotionImagePrefix:
+			object, err = o.uploadPromotionImage(c)
 		case "sites/logos/", "sites/covers/":
 			kind := storage.SiteLogo
 			if v.Get("namespace") == "sites/covers/" {
@@ -176,13 +186,25 @@ func (o *Operations) storageRoutes(g fiber.Router, wallpapers *wallpaper.Service
 			return err
 		}
 		key := v.Get("key")
-		if !storage.ValidGameImageKey(key) {
+		promotion := storage.ValidPromotionImageKey(key)
+		if !storage.ValidGameImageKey(key) && !promotion {
 			return fiber.ErrForbidden
 		}
 		result, err := o.Catalog.Manage(c.Context(), receipt(c, "storage.delete"), func(ctx context.Context, _ *catalog.Service, q *dbgen.Queries) (catalog.ManagementResult, error) {
-			row, err := q.LockGameImage(ctx, key)
-			if err != nil {
-				return catalog.ManagementResult{}, err
+			var owner string
+			prefix := storage.GameImagePrefix
+			if promotion {
+				row, e := q.LockPromotionImage(ctx, key)
+				if e != nil {
+					return catalog.ManagementResult{}, e
+				}
+				owner, prefix = row.OwnerToken.String(), storage.PromotionImagePrefix
+			} else {
+				row, e := q.LockGameImage(ctx, key)
+				if e != nil {
+					return catalog.ManagementResult{}, e
+				}
+				owner = row.OwnerToken.String()
 			}
 			obj, err := o.Assets.Head(ctx, key)
 			if err != nil {
@@ -192,13 +214,17 @@ func (o *Operations) storageRoutes(g fiber.Router, wallpapers *wallpaper.Service
 			if err != nil {
 				return catalog.ManagementResult{}, err
 			}
-			if obj.Owner != row.OwnerToken.String() || len(refs) > 0 {
+			if obj.Owner != owner || len(refs) > 0 {
 				return catalog.ManagementResult{}, catalog.ErrConflict
 			}
-			if err = o.Assets.DeleteManagedGameImage(ctx, key, obj.ETag); err != nil {
+			if err = o.Assets.DeleteManagedImage(ctx, key, obj.ETag); err != nil {
 				return catalog.ManagementResult{}, err
 			}
-			return catalog.ManagementResult{Target: strings.TrimSuffix(strings.TrimPrefix(key, storage.GameImagePrefix), ".webp"), Revision: 1}, q.ForgetGameImage(ctx, key)
+			result := catalog.ManagementResult{Target: strings.SplitN(strings.TrimPrefix(key, prefix), ".", 2)[0], Revision: 1}
+			if promotion {
+				return result, q.ForgetPromotionImage(ctx, key)
+			}
+			return result, q.ForgetGameImage(ctx, key)
 		})
 		if err != nil {
 			return assetFailure(err)
@@ -254,4 +280,51 @@ func assetQuery(c fiber.Ctx, allowed ...string) (url.Values, error) {
 		}
 	}
 	return q, nil
+}
+
+func (o *Operations) uploadPromotionImage(c fiber.Ctx) (storage.Object, error) {
+	reader, err := requestAsset(c, storage.PromotionImageInputLimit)
+	if err != nil {
+		return storage.Object{}, err
+	}
+	image, still, err := storage.PreparePromotionImage(reader)
+	if err != nil {
+		return storage.Object{}, err
+	}
+	ctx := c.Context()
+	q := dbgen.New(o.Pool)
+	assets := []storage.PreparedImage{image}
+	if still != nil {
+		assets = append([]storage.PreparedImage{*still}, assets...)
+	}
+	for _, asset := range assets {
+		if err = q.ReservePromotionImage(ctx, dbgen.ReservePromotionImageParams{ObjectKey: asset.Key, Width: int32(asset.Width), Height: int32(asset.Height)}); err != nil {
+			return storage.Object{}, err
+		}
+	}
+	tx, err := o.Pool.Begin(ctx)
+	if err != nil {
+		return storage.Object{}, err
+	}
+	defer tx.Rollback(ctx)
+	q = dbgen.New(tx)
+	var out storage.Object
+	var preview pgtype.Text
+	for _, asset := range assets {
+		row, e := q.LockPromotionImage(ctx, asset.Key)
+		if e != nil {
+			return storage.Object{}, e
+		}
+		out, e = o.Assets.PutPromotionImage(ctx, asset, row.OwnerToken.String())
+		if e != nil {
+			return storage.Object{}, e
+		}
+		if err = q.MarkPromotionImageReady(ctx, dbgen.MarkPromotionImageReadyParams{ObjectKey: asset.Key, StillKey: preview}); err != nil {
+			return storage.Object{}, err
+		}
+		if still != nil && asset.Key == still.Key {
+			preview = pgtype.Text{String: still.Key, Valid: true}
+		}
+	}
+	return out, tx.Commit(ctx)
 }

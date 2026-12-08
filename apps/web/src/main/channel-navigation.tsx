@@ -1,3 +1,7 @@
+import { useNavigate } from '@tanstack/react-router'
+import { useState } from 'react'
+import { ShuffleIcon } from '@phosphor-icons/react/dist/ssr/Shuffle'
+import { entityPath } from '../catalog/public-path'
 import { defaultLocale, localizedPath, type Locale, type Region } from '../locale-path'
 import { channelDestinations } from './destinations'
 import { PageNav } from './ui/navigation'
@@ -15,12 +19,38 @@ export function ChannelNavigation({ pathname, locale, region }: { pathname: stri
   const { label, items } = channelDestinations[channel]
 
   return <div className={styles.surface} lang={locale === 'zh' ? 'zh-Hans' : 'en'}>
-    <PageContainer>
+    <PageContainer className={styles.container}>
       <PageNav label={label[locale]} variant="channel" items={items.map(item => ({
         href: localizedPath(item.path, locale, region),
         label: item.label[locale],
         current: item.path === path ? true : item.path === currentSection ? 'location' : undefined,
       }))} />
+      {channel === 'games' && <RandomGame locale={locale} region={region} exclude={section?.length === 16 ? section : undefined} />}
     </PageContainer>
   </div>
+}
+
+function RandomGame({ locale, region, exclude }: { locale: Locale; region: Region; exclude?: string }) {
+  const navigate = useNavigate()
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState(false)
+  async function pick() {
+    setBusy(true); setFailed(false)
+    try {
+      const query = new URLSearchParams({ locale })
+      if (exclude) query.set('exclude', exclude)
+      const response = await fetch('/api/v1/games/random?' + query, { signal: AbortSignal.timeout(3500) })
+      if (!response.ok) throw new Error()
+      const game = await response.json() as { public_id: string; slug: string }
+      await navigate({ href: entityPath('games', game.public_id, game.slug, locale, region) })
+    } catch {
+      setFailed(true)
+    } finally {
+      setBusy(false)
+    }
+  }
+  const label = locale === 'zh' ? '随机游戏' : 'Random Game'
+  return <button type="button" className={styles.random} disabled={busy} onClick={() => void pick()}>
+    <ShuffleIcon size={16} aria-hidden="true" />{failed ? locale === 'zh' ? '重试' : 'Retry' : label}
+  </button>
 }

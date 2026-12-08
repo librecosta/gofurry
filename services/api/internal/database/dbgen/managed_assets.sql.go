@@ -19,6 +19,8 @@ UNION
 SELECT r.key,w.preview_width,w.preview_height FROM requested r JOIN start_wallpapers w ON r.key=w.preview_key
 UNION
 SELECT r.key,g.width,g.height FROM requested r JOIN managed_game_images g ON r.key=g.object_key
+UNION
+SELECT r.key,p.width,p.height FROM requested r JOIN promotion_images p ON r.key=p.object_key
 `
 
 type AssetDimensionsRow struct {
@@ -62,6 +64,11 @@ SELECT DISTINCT r.key,'game_draft_content',g.public_id,g.slug FROM requested r
 UNION ALL
 SELECT DISTINCT r.key,'game_published_content',g.public_id,g.slug FROM requested r
  JOIN game_published_localizations p ON strpos(p.rich_details->>'about_the_game',r.key)>0 JOIN games g ON g.id=p.game_id
+UNION ALL
+SELECT DISTINCT r.key,'advertising',c.id::text,c.name FROM requested r
+ JOIN advertising_creatives v ON v.object_key=r.key JOIN advertising_campaigns c ON c.id=v.campaign_id
+UNION ALL
+SELECT r.key,'promotion_preview',p.object_key,p.object_key FROM requested r JOIN promotion_images p ON p.still_key=r.key
 `
 
 type AssetReferencesRow struct {

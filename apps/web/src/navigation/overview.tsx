@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { motion, useReducedMotion } from 'motion/react'
 import { ShuffleIcon } from '@phosphor-icons/react/dist/ssr/Shuffle'
-import { houseAdvertisement } from '../home/advertisements'
+import { Placement } from '../advertising/placement'
+import { useAdDelivery } from '../advertising/delivery'
 import { InternalLink, Button } from '../main/ui/actions'
 import { SectionHeader } from '../main/ui/editorial'
-import { Advertisement } from '../main/ui/linked-media'
 import type { CardContext } from './cards'
 import { categoryCodes } from './contracts'
 import { decodeRandomSites, directoryHref, emptyCriteria, type Card, type Home } from './data'
@@ -23,6 +23,7 @@ export function SitesOverview({ page, home }: { page: Page; home: Home }) {
   const trending = home.trending
   const random = home.random.slice(0, 1)
   const avoid = [...new Set([...home.featured, ...trending, ...home.recent].map(site => site.public_id))]
+  const ads = useAdDelivery(locale, 'sites.overview')
   return <div className={styles.overview}>
     <header className={styles.title}>
       <h1>{m.homeTitle}</h1>
@@ -44,7 +45,7 @@ export function SitesOverview({ page, home }: { page: Page; home: Home }) {
         </section>}
       </div>
       <div className={styles.aside}>
-        <Advertisement format="compact" locale={locale} fallback={houseAdvertisement('compact', locale, region)} />
+        <Placement items={ads} placement="sites.overview" format="compact" locale={locale} region={region} />
         <section aria-labelledby="sites-trending">
           <SectionHeader title={m.trending} id="sites-trending" variant="compact" action={{ href: ranking, label: m.ranking, internal: true }} />
           {trending.length ? <RankedSiteList sites={trending} ctx={ctx} />

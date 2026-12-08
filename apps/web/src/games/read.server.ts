@@ -3,6 +3,21 @@ import { readCatalogAPI } from '../catalog/read-api.server'
 import type { Locale, Region } from '../locale-path'
 import { criteriaQuery, editorialCode, publicID, publicSlug, type Collection, type Criteria, type Directory, type EditorialLabel, type Game, type GameCardSummary, type Home, type Kind, type List, type Summary } from './data'
 import { storyURL } from './profile-data'
+import type { Delivery } from '../advertising/delivery'
+import { relayOverviewRead } from '../catalog/game-overview-relay.server'
+
+export async function readOverviewAds(request: Request, locale: Locale): Promise<Delivery[]> {
+  const url = new URL('/api/v1/advertising', request.url)
+  url.search = new URLSearchParams({ locale, placements: 'games.overview.sidebar,games.overview.showcase' }).toString()
+  const signal = AbortSignal.any([request.signal, AbortSignal.timeout(1000)])
+  const response = await relayOverviewRead(new Request(url, { signal }), 'advertising')
+  if (!response.ok) return []
+  try {
+    return await response.json() as Delivery[]
+  } catch {
+    return []
+  }
+}
 
 function record(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value)
@@ -52,7 +67,8 @@ function decode(kind: Kind, value: unknown): Home | Directory | List<Summary> | 
   if (kind === 'collections' && list(value, summary)) return value
   if (kind === 'members' && summary(value) && 'members' in value && list(value.members, game)) return { ...value, members: value.members }
   if (kind === 'home' && record(value) && Array.isArray(value.featured) && value.featured.every(item =>
-      record(item) && ['primary','secondary_1','secondary_2'].includes(String(item.slot)) && game(item.game)) &&
+      record(item) && ['','1','2','3','4'].includes(String(item.slot)) && game(item.game)) && Array.isArray(value.automatic) && value.automatic.every(item =>
+      record(item) && ['released','upcoming','trending'].includes(String(item.slot)) && game(item.game)) &&
       (['recent','upcoming','released','offers','free','trending'] as const).every(key => Array.isArray(value[key]) && value[key].every(game)) &&
       Array.isArray(value.genres) && value.genres.every(editorialLabel) && Array.isArray(value.collections) && value.collections.every(summary) &&
       Array.isArray(value.news) && value.news.every(news)) return value as Home

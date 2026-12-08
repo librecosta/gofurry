@@ -71,3 +71,10 @@ func registerURLs(v1 fiber.Router, backgrounds, suggestions, location, weather, 
 	v1.Get("/start/cities", limited(240, func(fiber.Ctx) string { return "cities" }), limited(40, func(c fiber.Ctx) string { return c.IP() }), cities)
 	v1.Post("/start/cities/nearest", limited(60, func(fiber.Ctx) string { return "nearest-city" }), limited(6, func(c fiber.Ctx) string { return c.IP() }), nearestCity)
 }
+
+func RegisterAdvertising(app *fiber.App, shared *redis.Client, region, webReadToken string, logger zerolog.Logger, deliver, interaction fiber.Handler) {
+	admit, visitor, capacity := middleware.PublicReadLimit(shared, region, "advertising", webReadToken, logger)
+	app.Get("/api/v1/advertising", admit, visitor, capacity, deliver)
+	app.Post("/api/v1/advertising/interactions", limiter.New(limiter.Config{Max: 900, Expiration: time.Minute,
+		KeyGenerator: func(fiber.Ctx) string { return "advertising-interaction" }}), interaction)
+}

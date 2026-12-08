@@ -3,6 +3,7 @@ import { Link as RouterLink } from '@tanstack/react-router'
 import { ImageIcon } from '@phosphor-icons/react/dist/ssr/Image'
 import { isPublicMainPath, type Locale } from '../../locale-path'
 import styles from './linked-media.module.scss'
+import { adClick, useAdExposure, type Delivery } from '../../advertising/delivery'
 
 export const advertisementFormats = {
   portrait: { width: 800, height: 1000 },
@@ -17,6 +18,11 @@ type LinkedImage = Pick<ComponentPropsWithoutRef<'img'>, 'loading' | 'fetchPrior
   src: string
   alt: string
   href: string
+  still?: string
+  delivery?: Delivery
+  sponsoredLabel?: string
+  caption?: { title: string; summary?: string }
+  active?: boolean
 }
 export type AdvertisementCreative = LinkedImage
 type Dimensions = { width: number; height: number }
@@ -46,11 +52,14 @@ export type BannerProps = LinkedImage & Dimensions & {
   errorLabel?: string
   fit?: 'contain' | 'cover'
   source?: ImageSource
+  fallback?: LinkedImage
 }
 
-export function Banner({ errorLabel = 'Image unavailable', fit = 'contain', source, ...image }: BannerProps) {
-  if (!usableImage(image) || ![image.width, image.height].every(value => Number.isSafeInteger(value) && value > 0)) return null
-  return <ImagePlacement key={image.src} {...image} errorLabel={errorLabel} fit={fit} source={source} />
+export function Banner({ errorLabel = 'Image unavailable', fit = 'contain', source, fallback, width, height, ...creative }: BannerProps) {
+  const [failed, setFailed] = useState<string>()
+  const image = failed === creative.src && fallback ? fallback : creative
+  if (!usableImage(image) || ![width, height].every(value => Number.isSafeInteger(value) && value > 0)) return null
+  return <ImagePlacement key={image.src} {...image} width={width} height={height} errorLabel={errorLabel} fit={fit} source={source} onImageError={fallback ? setFailed : undefined} />
 }
 
 function usableImage({ src, alt, href }: LinkedImage) {
@@ -64,7 +73,8 @@ function usableImage({ src, alt, href }: LinkedImage) {
   }
 }
 
-function ImagePlacement({ href, width, height, adLabel, errorLabel, fit, source, sponsored, onImageError, ...image }: LinkedImage & Dimensions & {
+function ImagePlacement({ href, width, height, adLabel, errorLabel, fit, source, sponsored, onImageError,
+  still, delivery, sponsoredLabel, caption, active = true, ...image }: LinkedImage & Dimensions & {
   adLabel?: AdLabel
   errorLabel?: string
   fit?: BannerProps['fit']
@@ -84,6 +94,8 @@ function ImagePlacement({ href, width, height, adLabel, errorLabel, fit, source,
     else fail()
   }, [fail])
   const failed = imageRatio === null
+  const [element, setElement] = useState<HTMLElement | null>(null)
+  useAdExposure(delivery, element, active && typeof imageRatio === 'number')
   const responsiveAd = Boolean(adLabel && source)
   if (failed && adLabel) return null
 
@@ -96,13 +108,20 @@ function ImagePlacement({ href, width, height, adLabel, errorLabel, fit, source,
     'data-advertisement': Boolean(adLabel) || undefined,
     'data-responsive-ad': responsiveAd || undefined,
     'data-fit': fit,
-    rel: sponsored ? 'sponsored' : undefined,
+    rel: sponsored || delivery ? 'sponsored' : undefined,
+    ref: setElement,
+    onClick: (event: React.MouseEvent) => adClick(delivery, event.button),
+    onAuxClick: (event: React.MouseEvent) => adClick(delivery, event.button),
   }
   const picture = <img {...image} width={width} height={height} ref={checkImage}
     onLoad={event => checkImage(event.currentTarget)} onError={fail} />
   const content = <>
     <span className={styles.artwork} hidden={failed}>
-      {source ? <picture><source {...source} />{picture}</picture> : picture}
+      {source || still ? <picture>
+        {still && <source media="(prefers-reduced-motion: reduce)" srcSet={still} />}
+        {source && <source {...source} />}{picture}</picture> : picture}
+      {caption && <span className={styles.caption}><strong>{caption.title}</strong>{caption.summary && <span>{caption.summary}</span>}</span>}
+      {sponsoredLabel && <span className={styles.label} data-position="bottom-right">{sponsoredLabel}</span>}
       {adLabel && <span id={description} className={styles.label} data-position={adLabel.position} lang={adLabel.lang}>
         {adLabel.text}
       </span>}

@@ -153,7 +153,7 @@ export function BannerCarousel({ items, locale, className }: {
       }}>
       {items.map((item, target) => <div key={item.href + target} className={styles.slide} role="group"
         aria-roledescription={text.slide} aria-label={target + 1 + ' / ' + count} hidden={index !== target}>
-        <Banner {...item} fit="cover" />
+        <Banner {...item} active={index === target} fit="cover" />
       </div>)}
     </div>
     {count > 1 && <>

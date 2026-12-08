@@ -31,12 +31,13 @@ export type Game = GameCardSummary & {
 export type List<T> = { items: T[]; after?: string }
 export type Directory = List<Game> & { total: number; genre_options: EditorialLabel[] }
 export type Home = {
-  featured: { slot: 'primary' | 'secondary_1' | 'secondary_2'; game: Game }[]
+  featured: { slot: string; game: Game }[]
+  automatic: { slot: string; game: Game }[]
   recent: Game[]; upcoming: Game[]; released: Game[]; offers: Game[]; free: Game[]; trending: Game[]
   genres: (EditorialLabel & { count: number })[]
   collections: Summary[]
   news: (Pick<Summary, "public_id" | "slug" | "localizations"> & { gid: string; app_id: string; title: string; url: string; published_at: string;
-    author?: string; cover_url?: string; game_cover?: Game["cover"] })[]
+    article_id?: string; author?: string; cover_url?: string; game_cover?: Game["cover"] })[]
 }
 export type Collection = Summary & { members: List<Game> }
 export type Kind = 'home' | 'directory' | 'collections' | 'members'

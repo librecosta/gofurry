@@ -71,3 +71,7 @@
   font-size: var(--type-caption-size);
   line-height: var(--type-caption-line);
 }
+
+.caption { position:absolute; inset:auto 0 0; display:grid; gap:4px; padding:24px 16px 12px;
+  background:linear-gradient(transparent,rgb(0 0 0 / 78%)); color:#fff; }
+.caption > span { max-width:60%; overflow:hidden; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:1; font-size:.8rem; }

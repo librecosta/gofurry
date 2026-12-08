@@ -16,7 +16,7 @@ export type MediaFrameProps = Pick<ComponentPropsWithoutRef<'img'>, 'alt' | 'src
   className?: string
 }
 
-type MediaFrameMotion = { imageVariants?: Variants }
+type MediaFrameMotion = { imageVariants?: Variants; onImageReady?: (src: string) => void }
 
 export function MediaFrame({
   ratio, fit = 'cover', className, src, fallbackSrc, emptyLabel = 'No image available', errorLabel = 'Image unavailable', ...image
@@ -28,15 +28,17 @@ export function MediaFrame({
   </div>
 }
 
-function MediaImage({ position, errorLabel, imageVariants, fallbackSrc, ...image }: Pick<MediaFrameProps, 'alt' | 'position' | 'loading' | 'fetchPriority'> & MediaFrameMotion & {
+function MediaImage({ position, errorLabel, imageVariants, fallbackSrc, onImageReady, ...image }: Pick<MediaFrameProps, 'alt' | 'position' | 'loading' | 'fetchPriority'> & MediaFrameMotion & {
   src: string; errorLabel: string; fallbackSrc?: string
 }) {
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading')
   const checkCachedImage = useCallback((element: HTMLImageElement | null) => {
-    if (element?.complete) setStatus(element.naturalWidth > 0 ? 'ready' : 'failed')
-  }, [])
+    if (!element?.complete) return
+    setStatus(element.naturalWidth > 0 ? 'ready' : 'failed')
+    if (element.naturalWidth > 0) onImageReady?.(image.src)
+  }, [image.src, onImageReady])
   if (status === 'failed') return fallbackSrc && fallbackSrc !== image.src
-    ? <MediaImage key={fallbackSrc} {...image} src={fallbackSrc} position={position} imageVariants={imageVariants} errorLabel={errorLabel} />
+    ? <MediaImage key={fallbackSrc} {...image} src={fallbackSrc} position={position} imageVariants={imageVariants} onImageReady={onImageReady} errorLabel={errorLabel} />
     : <MediaFallback label={errorLabel} alt={image.alt} />
   const Image = imageVariants ? motion.img : 'img'
   return <>
@@ -45,7 +47,7 @@ function MediaImage({ position, errorLabel, imageVariants, fallbackSrc, ...image
       className={styles.image}
       style={position ? { objectPosition: position } : undefined}
       ref={checkCachedImage}
-      onLoad={() => setStatus('ready')}
+      onLoad={event => checkCachedImage(event.currentTarget)}
       onError={() => setStatus('failed')}
     />
   </>

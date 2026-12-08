@@ -27,7 +27,7 @@ const GameImageInputLimit = 24 << 20
 
 var ErrAsset = errors.New("invalid asset")
 var gameImageKey = regexp.MustCompile("^games/images/[a-f0-9]{64}[.]webp$")
-var namespaces = [...]string{"start/backgrounds/", "sites/logos/", "sites/covers/", GameImagePrefix}
+var namespaces = [...]string{"start/backgrounds/", "sites/logos/", "sites/covers/", GameImagePrefix, PromotionImagePrefix}
 
 func ValidNamespace(prefix string) bool {
 	for _, value := range namespaces {
@@ -124,24 +124,24 @@ func (s *Store) putImmutable(ctx context.Context, object Object, body io.ReadSee
 	return nil
 }
 
-type GameImage struct {
+type PreparedImage struct {
 	Object
 	data []byte
 }
 
-func PrepareGameImage(input io.Reader) (GameImage, error) {
+func PrepareGameImage(input io.Reader) (PreparedImage, error) {
 	raw, err := io.ReadAll(io.LimitReader(input, GameImageInputLimit+1))
 	if err != nil || len(raw) == 0 || len(raw) > GameImageInputLimit {
-		return GameImage{}, ErrAsset
+		return PreparedImage{}, ErrAsset
 	}
 	cfg, format, err := image.DecodeConfig(bytes.NewReader(raw))
 	if err != nil || (format != "webp" && format != "jpeg" && format != "png") ||
 		cfg.Width < 1 || cfg.Height < 1 || cfg.Width > 16000 || cfg.Height > 16000 || int64(cfg.Width)*int64(cfg.Height) > 36000000 {
-		return GameImage{}, ErrAsset
+		return PreparedImage{}, ErrAsset
 	}
 	src, _, err := image.Decode(bytes.NewReader(raw))
 	if err != nil || src.Bounds().Size() != image.Pt(cfg.Width, cfg.Height) {
-		return GameImage{}, ErrAsset
+		return PreparedImage{}, ErrAsset
 	}
 	width, height := cfg.Width, cfg.Height
 	if largest := max(width, height); largest > 1920 {
@@ -152,13 +152,17 @@ func PrepareGameImage(input io.Reader) (GameImage, error) {
 	}
 	var data bytes.Buffer
 	if err := nativewebp.Encode(&data, src, nil); err != nil {
-		return GameImage{}, ErrAsset
+		return PreparedImage{}, ErrAsset
 	}
 	hash := fmt.Sprintf("%x", sha256.Sum256(data.Bytes()))
-	return GameImage{Object: Object{Key: GameImagePrefix + hash + ".webp", SHA256: hash, ContentType: "image/webp", Width: width, Height: height, Bytes: int64(data.Len())}, data: data.Bytes()}, nil
+	return PreparedImage{Object: Object{Key: GameImagePrefix + hash + ".webp", SHA256: hash, ContentType: "image/webp", Width: width, Height: height, Bytes: int64(data.Len())}, data: data.Bytes()}, nil
 }
 
-func (s *Store) PutGameImage(ctx context.Context, image GameImage, owner string) (Object, error) {
+func (s *Store) PutGameImage(ctx context.Context, image PreparedImage, owner string) (Object, error) {
+	return s.putManagedImage(ctx, image, owner)
+}
+
+func (s *Store) putManagedImage(ctx context.Context, image PreparedImage, owner string) (Object, error) {
 	object := image.Object
 	object.Owner = owner
 	if err := s.putImmutable(ctx, object, bytes.NewReader(image.data)); err != nil && !errors.Is(err, ErrExists) {
@@ -174,8 +178,8 @@ func (s *Store) PutGameImage(ctx context.Context, image GameImage, owner string)
 	return found, nil
 }
 
-func (s *Store) DeleteManagedGameImage(ctx context.Context, key, etag string) error {
-	if !ValidGameImageKey(key) || etag == "" {
+func (s *Store) DeleteManagedImage(ctx context.Context, key, etag string) error {
+	if !(ValidGameImageKey(key) || ValidPromotionImageKey(key)) || etag == "" {
 		return ErrAsset
 	}
 	_, err := s.client.DeleteObject(ctx, &s3.DeleteObjectInput{Bucket: &s.bucket, Key: &key, IfMatch: &etag})

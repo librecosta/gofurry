@@ -9,6 +9,58 @@ import (
 	"uuid"
 )
 
+type AdvertisingCampaign struct {
+	ID         uuid.UUID          `json:"id"`
+	Revision   int64              `json:"revision"`
+	Name       string             `json:"name"`
+	Enabled    bool               `json:"enabled"`
+	StartsAt   pgtype.Timestamptz `json:"starts_at"`
+	EndsAt     pgtype.Timestamptz `json:"ends_at"`
+	Regions    []string           `json:"regions"`
+	Placements []string           `json:"placements"`
+	GameID     *uuid.UUID         `json:"game_id"`
+	UpdatedAt  pgtype.Timestamptz `json:"updated_at"`
+}
+
+type AdvertisingCreative struct {
+	ID               uuid.UUID   `json:"id"`
+	CampaignID       uuid.UUID   `json:"campaign_id"`
+	CampaignRevision int64       `json:"campaign_revision"`
+	Locale           string      `json:"locale"`
+	Format           string      `json:"format"`
+	ObjectKey        pgtype.Text `json:"object_key"`
+	Title            string      `json:"title"`
+	Summary          string      `json:"summary"`
+	Target           string      `json:"target"`
+}
+
+type AdvertisingDay struct {
+	CampaignID  uuid.UUID   `json:"campaign_id"`
+	CreativeID  uuid.UUID   `json:"creative_id"`
+	Placement   string      `json:"placement"`
+	Region      string      `json:"region"`
+	UtcDay      pgtype.Date `json:"utc_day"`
+	Impressions int64       `json:"impressions"`
+	Clicks      int64       `json:"clicks"`
+}
+
+type AdvertisingLive struct {
+	CampaignID   uuid.UUID   `json:"campaign_id"`
+	CreativeID   uuid.UUID   `json:"creative_id"`
+	Locale       string      `json:"locale"`
+	Format       string      `json:"format"`
+	Title        string      `json:"title"`
+	Summary      string      `json:"summary"`
+	Target       string      `json:"target"`
+	ObjectKey    pgtype.Text `json:"object_key"`
+	StillKey     pgtype.Text `json:"still_key"`
+	Placements   []string    `json:"placements"`
+	Regions      []string    `json:"regions"`
+	GamePublicID pgtype.Text `json:"game_public_id"`
+	GameLinked   interface{} `json:"game_linked"`
+	GameEligible pgtype.Bool `json:"game_eligible"`
+}
+
 type CatalogPublicationDecision struct {
 	ID                  uuid.UUID          `json:"id"`
 	EntityKind          string             `json:"entity_kind"`
@@ -209,9 +261,12 @@ type GameAssetVersion struct {
 }
 
 type GameChannelFeature struct {
-	Slot     string     `json:"slot"`
-	EntityID *uuid.UUID `json:"entity_id"`
-	Revision int64      `json:"revision"`
+	Slot     string             `json:"slot"`
+	EntityID *uuid.UUID         `json:"entity_id"`
+	Revision int64              `json:"revision"`
+	Position int32              `json:"position"`
+	StartsAt pgtype.Timestamptz `json:"starts_at"`
+	EndsAt   pgtype.Timestamptz `json:"ends_at"`
 }
 
 type GameChannelLocale struct {
@@ -751,6 +806,15 @@ type ManagementOperation struct {
 type PriorTaxonomyCollectionMember struct {
 	CollectionID uuid.UUID `json:"collection_id"`
 	GameID       uuid.UUID `json:"game_id"`
+}
+
+type PromotionImage struct {
+	ObjectKey  string      `json:"object_key"`
+	OwnerToken uuid.UUID   `json:"owner_token"`
+	Width      int32       `json:"width"`
+	Height     int32       `json:"height"`
+	StillKey   pgtype.Text `json:"still_key"`
+	Ready      bool        `json:"ready"`
 }
 
 type Site struct {

@@ -1,11 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate, useRouter, useRouterState } from '@tanstack/react-router'
-import { houseAdvertisement } from '../home/advertisements'
+import { Placement } from '../advertising/placement'
+import { useAdDelivery } from '../advertising/delivery'
 import { Button } from '../main/ui/actions'
 import { FilterChip } from '../main/ui/choices'
 import { EmptyState } from '../main/ui/feedback'
 import { SearchField } from '../main/ui/fields'
-import { Advertisement, advertisementFormats } from '../main/ui/linked-media'
 import { SelectField } from '../main/ui/picker-fields'
 import { criteriaParams, criteriaQuery, emptyCriteria, normalizeCriteria, normalizeKeyword, sorts, type Criteria, type Directory } from './data'
 import { DirectoryCard, DirectoryCardSkeleton } from './directory-card'
@@ -104,7 +104,7 @@ export function DirectoryPage({ page, data }: { page: Page; data: Directory }) {
   const order = sorts.filter(sort => sort !== 'relevance' || criteria.q).map(value => ({ value, label: m[value] }))
   const ctx = { locale, region, interactions: data.interactions, tags: data.tag_registry }
   const sort = data.effective_sort
-  const wideAd = houseAdvertisement('wide', locale, region)
+  const ads = useAdDelivery(locale, 'sites.directory')
   const waiting = listing.loading || changing
 
   return <div className={styles.directory}>
@@ -113,8 +113,7 @@ export function DirectoryPage({ page, data }: { page: Page; data: Directory }) {
       <div className={styles.stickyFilters}>
         <DirectoryFilters filters={criteria} tags={data.tag_registry} locale={locale} onToggle={toggle} onOperating={changeOperating} onReset={clearFilters} />
       </div>
-      <Advertisement format="compact" locale={locale} fallback={houseAdvertisement('compact', locale, region)}
-        fallbackSource={{ media: '(768px <= width < 1024px)', srcSet: wideAd.src, ...advertisementFormats.wide }} />
+      <Placement items={ads} placement="sites.directory" format="compact" tablet locale={locale} region={region} />
     </aside>
     <form role="search" action={path} onSubmit={submit} className={styles.search}>
       {Object.entries(criteriaParams(criteria)).filter(([name, value]) => name !== 'q' && value).map(([name, value]) =>

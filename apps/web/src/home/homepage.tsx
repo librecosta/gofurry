@@ -10,13 +10,13 @@ import { InternalLink } from '../main/ui/actions'
 import { BannerCarousel } from '../main/ui/banner-carousel'
 import type { CategoricalPalette } from '../main/ui/categorical-colors'
 import { HeatScore, Tag } from '../main/ui/data-display'
-import { Advertisement } from '../main/ui/linked-media'
+import { Placement, promotedBanner } from '../advertising/placement'
+import { useAdDelivery } from '../advertising/delivery'
 import { Popover } from '../main/ui/overlays'
 import { SiteLogo } from '../navigation/cards'
 import { SiteOperatingBadge } from '../navigation/site-operating'
 import { directoryPath, type Card } from '../navigation/data'
 import { copy as sitesCopy } from '../navigation/messages'
-import { homepageAdvertisement } from './advertisements'
 import { ExploreMore, FeaturedDiscovery } from './discovery'
 import { featuredBanners } from './featured-banners'
 import { HomepageGameActivity } from './game-activity'
@@ -43,17 +43,20 @@ type HomeContext = { locale: Locale; region: Region }
 export function Homepage({ page }: { page: HomepageContent & HomeContext }) {
   const { locale, region, editorial } = page
   const text = copy[locale]
+  const ads = useAdDelivery(locale, 'home.lead,home.banner')
+  const paidBanner = promotedBanner(ads.find(item => item.placement === 'home.banner'), locale, region)
+  const banners = featuredBanners(locale, region)
   return <>
     <section className={styles.lead} aria-labelledby="homepage-title">
       <h1 id="homepage-title" className={styles.accessible}>{text.home}</h1>
       <div className={styles.portraitAd}>
-        <Advertisement {...homepageAdvertisement('portrait', locale, region)} format="portrait" locale={locale} />
+        <Placement items={ads} placement="home.lead" format="portrait" locale={locale} region={region} />
       </div>
       <div className={styles.compactAd}>
-        <Advertisement {...homepageAdvertisement('compact', locale, region)} format="compact" locale={locale} />
+        <Placement items={ads} placement="home.lead" format="compact" locale={locale} region={region} />
       </div>
       <div className={styles.feature}>
-        <BannerCarousel className={styles.carousel} items={featuredBanners(locale, region)} locale={locale} />
+        <BannerCarousel className={styles.carousel} items={paidBanner ? [...banners, { ...paidBanner, fallback: banners[0] }] : banners} locale={locale} />
       </div>
       <DailyDiscovery site={page.random} date={page.date} locale={locale} region={region} />
       <ContentBlock page={page} />

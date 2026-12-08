@@ -101,35 +101,15 @@ func (c *Counter) count(ctx context.Context, ip netip.Addr, id, kind string, gam
 		}
 	}
 	now := c.service.now().UTC()
-	minute := strconv.FormatInt(now.Unix()/60, 10)
-	bucket := now.Unix() / 1800
-	address := ip.Unmap().String()
-	event := address + "|" + id + "|" + kind + "|"
+	subject := id + "|" + kind
 	if game {
-		event = "game|" + event
+		subject = "game|" + subject
 	}
-	keys := []string{
-		c.prefix + "minute:" + minute,
-		c.key("ip", address+"|"+minute),
-		c.key("half", event+strconv.FormatInt(bucket, 10)),
-		c.key("half", event+strconv.FormatInt(bucket-1, 10)),
-		c.key("day", event+now.Format(time.DateOnly)),
+	accepted, err := c.reserve(ctx, ip, subject, now)
+	if err != nil || !accepted {
+		return false, err
 	}
-	gate, cancel := context.WithTimeout(ctx, 250*time.Millisecond)
-	accepted, err := reserve.Run(gate, c.redis, keys, now.Unix()).Int()
-	cancel()
-	if err != nil {
-		return false, ErrReservation
-	}
-	switch accepted {
-	case 0:
-		return false, nil
-	case 2:
-		return false, ErrLimited
-	case 1:
-	default:
-		return false, ErrReservation
-	}
+
 	// A failed or ambiguous write is never retried after reservation.
 	detail, outbound := int32(0), int32(0)
 	if kind == DetailView {
@@ -153,6 +133,63 @@ func (c *Counter) count(ctx context.Context, ip netip.Addr, id, kind string, gam
 		return false, ErrInteractionWrite
 	}
 	if n == 0 {
+		return false, catalog.ErrNotFound
+	}
+	return true, nil
+}
+
+func (c *Counter) reserve(ctx context.Context, ip netip.Addr, subject string, now time.Time) (bool, error) {
+	minute := strconv.FormatInt(now.Unix()/60, 10)
+	bucket := now.Unix() / 1800
+	address := ip.Unmap().String()
+	event := address + "|" + subject + "|"
+	keys := []string{
+		c.prefix + "minute:" + minute,
+		c.key("ip", address+"|"+minute),
+		c.key("half", event+strconv.FormatInt(bucket, 10)),
+		c.key("half", event+strconv.FormatInt(bucket-1, 10)),
+		c.key("day", event+now.Format(time.DateOnly)),
+	}
+	gate, cancel := context.WithTimeout(ctx, 250*time.Millisecond)
+	accepted, err := reserve.Run(gate, c.redis, keys, now.Unix()).Int()
+	cancel()
+	if err != nil {
+		return false, ErrReservation
+	}
+	switch accepted {
+	case 0:
+		return false, nil
+	case 2:
+		return false, ErrLimited
+	case 1:
+	default:
+		return false, ErrReservation
+	}
+	return true, nil
+}
+
+func (c *Counter) CountAd(ctx context.Context, ip netip.Addr, campaign, creative uuid.UUID, placement, region, kind string, formats []string) (bool, error) {
+	if !c.Enabled() {
+		return false, catalog.ErrUnavailable
+	}
+	now := c.service.now().UTC()
+	accepted, err := c.reserve(ctx, ip, "ad|"+creative.String()+"|"+placement+"|"+kind, now)
+	if err != nil || !accepted {
+		return false, err
+	}
+	ctx, stop := context.WithTimeout(ctx, 800*time.Millisecond)
+	defer stop()
+	args := dbgen.CountAdvertisingParams{Placement: placement, Region: region, CampaignID: campaign, CreativeID: creative, UtcDay: pgDay(now), Formats: formats}
+	if kind == "impression" {
+		args.Impressions = 1
+	} else {
+		args.Clicks = 1
+	}
+	written, err := dbgen.New(c.service.pool).CountAdvertising(ctx, args)
+	if err != nil {
+		return false, ErrInteractionWrite
+	}
+	if written == 0 {
 		return false, catalog.ErrNotFound
 	}
 	return true, nil

@@ -27,6 +27,7 @@ export const mainSections = [
   ['overlays', 'Overlays'],
   ['feedback', 'Feedback'],
   ['editorial', 'Editorial'],
+  ['game-cards', 'Game cards'],
   ['media', 'Media'],
   ['advertising', 'Advertising'],
   ['data-display', 'Data display'],

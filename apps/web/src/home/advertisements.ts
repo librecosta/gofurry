@@ -1,14 +1,6 @@
 import { localizedPath, type Locale, type Region } from '../locale-path'
 import { advertisementFormats, type AdvertisementCreative, type AdvertisementFormat } from '../main/ui/linked-media'
 
-type HomeAdFormat = 'portrait' | 'compact'
-
-const commercialAds: Partial<Record<HomeAdFormat, AdvertisementCreative>> = {}
-
-export function homepageAdvertisement(format: HomeAdFormat, locale: Locale, region: Region) {
-  return { creative: commercialAds[format], fallback: houseAdvertisement(format, locale, region) }
-}
-
 export function houseAdvertisement(format: AdvertisementFormat, locale: Locale, region: Region): AdvertisementCreative {
   const { width, height } = advertisementFormats[format]
   const portrait = format === 'portrait'

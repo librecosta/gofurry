@@ -11,7 +11,7 @@ import { Choices } from './main-choices'
 import { Navigation } from './main-navigation'
 import { Overlays } from './main-overlays'
 import { Feedback } from './main-feedback'
-import { Editorial, Media } from './main-editorial'
+import { Editorial, GameCards, Media } from './main-editorial'
 import { Advertising } from './main-advertising'
 import { DataDisplay } from './main-data-display'
 import { Archives } from './main-archives'
@@ -89,6 +89,7 @@ export const mainSectionViews = {
   overlays: Overlays,
   feedback: Feedback,
   editorial: Editorial,
+  'game-cards': GameCards,
   media: Media,
   advertising: Advertising,
   'data-display': DataDisplay,

@@ -1,0 +1,89 @@
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 1fr);
+  gap: 24px;
+  padding: 12px 0 40px;
+}
+.main, .aside { min-width: 0; display: grid; align-content: start; gap: 26px; }
+.grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px 12px; }
+.gridPortrait { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.rows { list-style: none; display: grid; gap: 6px; padding: 0; margin: 0; }
+.gameCard { display: grid; min-width: 0; color: var(--text); text-decoration: none; align-items: start; gap: 5px 8px; }
+.gameCard:hover .gameName { text-decoration: underline; text-underline-offset: 3px; }
+.gameCard[data-shape='horizontal'] { grid-template-columns: minmax(0, 1fr) auto; }
+.gameCard[data-shape='horizontal'] > :first-child { grid-column: 1 / -1; }
+.gameCard[data-shape='horizontal'] .identity { grid-column: 1 / -1; }
+.gameCard[data-shape='horizontal'] .context { grid-column: 2; justify-self: end; }
+.gameCard[data-shape='horizontal'] .runtime { grid-row: 4; }
+.gameCard[data-shape='row'] { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; }
+.gameCard[data-shape='row']:has(.rank) { grid-template-columns: 1.8ch auto minmax(0, 1fr) auto; }
+.gameCard[data-shape='row'] > div { width: clamp(48px, 5vw, 76px); }
+.identity { display: grid; gap: 4px; min-width: 0; }
+.gameName { font-size: .9rem; line-height: 1.25; overflow-wrap: anywhere; }
+.genres, .channels, .runtime, .price { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
+.genres { font-size: .74rem; color: var(--text-secondary); }
+.genres > span[data-primary='true'] { background: var(--surface); color: var(--text); border-radius: 4px; padding: 1px 5px; }
+.channels, .runtime, .context, .rank { font-size: .75rem; line-height: 1.3; color: var(--text-secondary); }
+.context, .rank { font-variant-numeric: tabular-nums; }
+.context:empty, .channels:empty { display: none; }
+.rank { text-align: end; }
+.price { white-space: nowrap; justify-content: flex-end; }
+.price strong { color: var(--text); }
+.discount, .free { color: var(--success-text); }
+.discount { background: var(--success-surface); border-radius: 4px; padding: 2px 4px; }
+.genreGrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.genreGrid > a { text-align: center; padding: 7px; font-size: .82rem; color: inherit; text-decoration: none; background: var(--surface); border-radius: 5px; }
+.genreGrid > a:hover { text-decoration: underline; }
+.pair { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 20px; }
+.ranking { min-width: 0; }
+.ranking .rows > li + li { border-top: 1px solid var(--divider); }
+.ranking .rows > li { padding: 7px 0; }
+.controls { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.controls button, .controls select, .carouselControls button { background: var(--surface); border: 0; color: var(--text); font: inherit; padding: 5px 8px; border-radius: 5px; cursor: pointer; }
+.controls button[aria-pressed='true'], .carouselControls button[aria-pressed='true'] { text-decoration: underline; text-underline-offset: 3px; }
+.controls button:disabled { opacity: .4; cursor: default; }
+.status { color: var(--text-secondary); font-size: .85rem; }
+.adWide { max-width: 265px; }
+.adNarrow { display: none; }
+.updates a, .resources a, .collection a { color: inherit; text-decoration: none; }
+.updates a:hover, .resources a:hover, .collection a:hover { text-decoration: underline; }
+.updates li { display: grid; grid-template-columns: 56px minmax(0, 1fr); align-items: center; gap: 8px; }
+.updates strong, .collection a { font-size: .86rem; line-height: 1.35; }
+.updates p { margin: 2px 0 0; font-size: .75rem; color: var(--text-secondary); }
+.resources { display: flex; flex-wrap: wrap; gap: 8px 14px; font-size: .85rem; }
+.carousel { position: relative; isolation: isolate; min-height: 260px; aspect-ratio: 3 / 1; overflow: hidden; border-radius: 8px; background: #202a38; color: white; }
+.slide, .slide > div:first-child, .slide::after { position: absolute; inset: 0; height: 100%; }
+.slide::after { content: ''; background: linear-gradient(90deg,#111a29fa 0%,#111a29d4 27%,#111a2930 74%),linear-gradient(0deg,#111a297d,transparent 22%); pointer-events: none; }
+.slideCopy { position: relative; z-index: 1; min-height: 100%; box-sizing: border-box; display: grid; align-content: center; justify-items: start; gap: 8px; padding: 24px 24px 44px; max-width: 57%; }
+.slideCopy h2 { font-size: clamp(1.45rem,3vw,2.6rem); margin: 0; line-height: 1.08; }
+.slideCopy p { font-size: .85rem; margin: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.slideCopy a { color: #172132; background: #f2f4fa; padding: 6px 10px; border-radius: 4px; text-decoration: none; font-size: .82rem; font-weight: 650; }
+.slideCopy a:hover { text-decoration: underline; }
+.slideCopy .genres, .slideCopy .context, .slideCopy .price strong { color: inherit; }
+.slideCopy .genres > span[data-primary='true'] { color: inherit; background: #ffffff22; }
+.sponsored { font-size: .72rem; color: #ffdcb5; font-weight: 650; }
+.carouselControls { position: absolute; z-index: 2; bottom: 10px; inset-inline-end: 12px; display: flex; gap: 5px; }
+.carouselControls button { color: white; background: #101726bb; }
+@media (max-width: 1100px) {
+  .layout { grid-template-columns: minmax(0, 2.6fr) minmax(220px, 1fr); gap: 18px; }
+  .grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
+}
+@media (max-width: 800px) {
+  .layout { grid-template-columns: minmax(0, 1fr); }
+  .main, .aside { gap: 22px; }
+  .adWide { display: none; }
+  .adNarrow { display: block; }
+}
+@media (max-width: 540px) {
+  .grid, .gridPortrait, .genreGrid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .pair { grid-template-columns: minmax(0,1fr); }
+  .carousel { min-height: 245px; }
+  .slideCopy { max-width: 85%; padding-inline: 14px; }
+  .slide::after { background: linear-gradient(90deg,#111a29ed,#111a2950); }
+}
+
+
+.visuallyHidden { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+@media (prefers-reduced-motion: reduce) {
+  .carouselControls .rotation { display:none; }
+}

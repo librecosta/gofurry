@@ -5,9 +5,9 @@ import { entityPath } from '../catalog/public-path'
 import { defaultLocale, localizedPath } from '../locale-path'
 import type { Locale, Region } from '../locale-path'
 import { validYear, yearbookPath } from './path'
-import { houseAdvertisement } from '../home/advertisements'
+import { Placement } from '../advertising/placement'
+import { useAdDelivery } from '../advertising/delivery'
 import { InternalLink } from '../main/ui/actions'
-import { Advertisement, advertisementFormats } from '../main/ui/linked-media'
 import { Metadata, SectionHeader } from '../main/ui/editorial'
 import { Breadcrumb } from '../main/ui/navigation'
 import { readYearbook, type Snapshot } from './read'
@@ -77,7 +77,7 @@ export function YearbookView({ data }: { data: Page }) {
   const current = y.current_names.find(n => n.locale === locale)
   const dir = localizedPath('/sites/directory', locale, region)
   const profile = entityPath('sites', y.public_id, y.slug, locale, region)
-  const wideAd = houseAdvertisement('wide', locale, region)
+  const ads = useAdDelivery(locale, 'sites.yearbook')
   const info = [
     [m.year, y.year],
     [m.from, archiveDate(d.coverage.recorded_from, locale)],
@@ -109,8 +109,7 @@ export function YearbookView({ data }: { data: Page }) {
 
     <div className={styles.columns}>
       <div className={styles.ad}>
-        <Advertisement format="compact" locale={locale} fallback={houseAdvertisement('compact', locale, region)}
-          fallbackSource={{ media: '(768px <= width < 1024px)', srcSet: wideAd.src, ...advertisementFormats.wide }} />
+        <Placement items={ads} placement="sites.yearbook" format="compact" tablet locale={locale} region={region} />
       </div>
       <ArchiveContents locale={locale} current={Boolean(through)} />
       <div className={styles.body}>

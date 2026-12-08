@@ -6,9 +6,10 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { HeatScore } from '../main/ui/data-display'
 import { localizedPath, type Locale } from '../locale-path'
 import { criteriaQuery, displayCopy, gamePath, mediaURL, phases, prices, sorts, stores, systems,
-  type Collection, type Criteria, type Directory, type Game, type Home, type List, type Summary } from './data'
+  type Collection, type Criteria, type Directory, type Game, type List, type Summary } from './data'
 import type { Page } from './load'
 import { text } from './messages'
+import { GameOverview } from './overview'
 import styles from './games.module.scss'
 
 function dateLabel(raw: string, locale: Locale) {
@@ -99,59 +100,6 @@ function Lane({ heading, items, page, compact = false }: { heading: string; item
     <ul className={styles.stack}>{items.map(game => <li key={game.public_id}><Card game={game} page={page} compact /></li>)}</ul></section>
   return <section className={styles.lane}><h2>{heading}</h2>
     <div className={styles.grid}>{items.map(game => <Card key={game.public_id} game={game} page={page} />)}</div></section>
-}
-
-function HomePage({ page, home }: { page: Page; home: Home }) {
-  const m = text[page.locale]
-  const navigate = useNavigate()
-  const directory = gamePath('directory', page.locale, page.region)
-  const genresAvailable = home.genres.filter(genre => genre.count > 0)
-  return <>
-    <section className={styles.hero}>
-      <h1>{m.home}</h1>
-      <p>{m.intro}</p>
-      <form action={directory} className={styles.search} onSubmit={event => {
-        event.preventDefault()
-        const q = String(new FormData(event.currentTarget).get('q') ?? '').trim()
-        void navigate({ href: directory + criteriaQuery({ q }) })
-      }}>
-        <SearchField label={m.search} hint={m.searchHint} /><button className={styles.primary}>{m.submit}</button>
-      </form>
-      <Link className={styles.inline} to={directory}>{m.browse}<ArrowRightIcon size={18} aria-hidden="true" /></Link>
-    </section>
-    {home.featured.length > 0 && <section className={styles.lane}>
-      <h2>{m.featured}</h2>
-      <div className={styles.featureGrid}>{home.featured.map(({ slot, game }) =>
-        <div className={slot === 'primary' ? styles.featurePrimary : styles.featureSecondary} key={slot}>
-          <Card game={game} page={page} eager={slot === 'primary'} />
-        </div>)}</div>
-    </section>}
-    <Lane heading={m.trending} page={page} items={home.trending} />
-    <Lane heading={m.recent} page={page} items={home.recent} />
-    {!home.recent.length && <p className={styles.empty}>{m.emptyHome}</p>}
-    {(home.upcoming.length > 0 || home.released.length > 0) && <div className={styles.pair}>
-      <Lane heading={m.upcoming} page={page} items={home.upcoming} compact />
-      <Lane heading={m.recentReleased} page={page} items={home.released} compact />
-    </div>}
-    {genresAvailable.length > 0 && <section className={styles.lane}>
-      <h2>{m.explore}</h2>
-      <ul className={styles.genres}>{genresAvailable.map(item => <li key={item.code}>
-        <Link to={directory} href={directory + criteriaQuery({ genre: item.code })}>{item.name} <span>{item.count}</span></Link>
-      </li>)}</ul>
-    </section>}
-    <Lane heading={m.freeGames} page={page} items={home.free} />
-    <Lane heading={m.offers} page={page} items={home.offers} />
-    {home.collections.length > 0 && <section className={styles.lane}><h2>{m.curated}</h2>
-      <div className={styles.collectionGrid}>{home.collections.map(item =>
-        <CollectionTile key={item.public_id} item={item} page={page} />)}</div>
-    </section>}
-    {home.news.length > 0 && <section className={styles.lane}><h2>{m.news}</h2>
-      <ul className={styles.news}>{home.news.map(item => <li key={item.public_id + ':' + item.gid}>
-        <div><a href={item.url} rel="noopener noreferrer">{item.title}</a><Link to={gameHref(item, page)}>{m.steam} · {item.app_id}</Link></div>
-        <time dateTime={item.published_at}>{dateLabel(item.published_at, page.locale)}</time>
-      </li>)}</ul>
-    </section>}
-  </>
 }
 
 function DirectoryFilters({ page, genres }: { page: Page; genres: Directory['genre_options'] }) {
@@ -305,7 +253,7 @@ export function GameChannelPage({ page }: { page: Page }) {
       ? <Link className={styles.inline} to={page.path}>{m.reset}<ArrowRightIcon size={18} aria-hidden="true" /></Link>
       : <button className={styles.inline} onClick={() => void router.invalidate()}>{m.retry}<ArrowRightIcon size={18} aria-hidden="true" /></button>}
   </section>
-  else if ('featured' in page.data) body = <HomePage page={page} home={page.data} />
+  else if ('featured' in page.data) body = <GameOverview page={page} home={page.data} />
   else if ('members' in page.data) body = <CollectionPage page={page} collection={page.data} />
   else if (page.kind === 'directory') body = <DirectoryPage page={page} list={page.data as Directory} />
   else body = <CollectionsPage page={page} list={page.data} />

@@ -2,7 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { getRequest } from '@tanstack/react-start/server'
 import { lookupCatalogDetail, type Detail } from '../../catalog/detail-server'
 import { entityPath } from '../../catalog/public-path'
-import { displayCopy, gamePath } from '../../games/data'
+import { displayCopy, gamePath, type Game } from '../../games/data'
 import { loadGameProfile } from '../../games/profile-load'
 import { newsArticleID, profileMediaURL, storyURL, utcDate } from '../../games/profile-data'
 import { publishedMediaURL } from '../../games/published-media'
@@ -17,6 +17,7 @@ import { webConfig } from '../../web-config.server'
 export type ContentSamples = {
   gamesHref: string
   sitesHref: string
+  gameCards?: { items: Game[]; region: Region }
   game?: { title: string; href: string; summary?: string; cover?: string }
   site?: { title: string; href: string; summary?: string; category?: string; logo?: string }
   siteOverview?: { region: Region; discovery: Home }
@@ -57,7 +58,8 @@ export const readContentSamples = createServerFn({ method: 'GET' }).validator((p
   }
 
   if (games.status !== 'fulfilled' || games.value.state !== 'ready' || !('featured' in games.value.data)) return content
-  const { featured, recent } = games.value.data
+  const { featured, recent, free, offers, trending } = games.value.data
+  content.gameCards = { region, items: [...new Map([...offers, ...free, ...trending, ...recent].map(item => [item.public_id,item])).values()].slice(0,4) }
   const game = [...featured.map(({ game }) => game), ...recent].find(item => profileMediaURL(item.cover?.thumbnail_url ?? item.cover?.full_url))
   const copy = game && displayCopy(game, locale)
   if (!game || !copy) return content

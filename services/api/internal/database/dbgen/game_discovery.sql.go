@@ -352,8 +352,8 @@ WITH candidate AS MATERIALIZED (
  SELECT g.id, g.public_id, g.slug, g.first_published_at, g.intake_display_source, g.published_information FROM game_channel_public g
  ORDER BY (g.public_id=$5::text),random() LIMIT 1
 )
-SELECT game_channel_card(g.id,g.public_id,g.slug,g.first_published_at,$1::text,
- f.genres,f.systems,f.release_state,f.release,NULL)::jsonb
+SELECT (game_channel_card(g.id,g.public_id,g.slug,g.first_published_at,$1::text,
+ f.genres,f.systems,f.release_state,f.release,NULL) || jsonb_build_object('free_distribution',game_free_distribution(g.id)))::jsonb AS card
 FROM candidate g CROSS JOIN LATERAL game_channel_facts(g.id,g.intake_display_source,
  $2::text,$3::text,$4::text)
  f(genres,systems,developers,release_state,release_day,release)
@@ -375,7 +375,7 @@ func (q *Queries) RandomPublicGame(ctx context.Context, arg RandomPublicGamePara
 		arg.Egress,
 		arg.ExcludeID,
 	)
-	var column_1 []byte
-	err := row.Scan(&column_1)
-	return column_1, err
+	var card []byte
+	err := row.Scan(&card)
+	return card, err
 }

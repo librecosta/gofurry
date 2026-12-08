@@ -185,6 +185,7 @@ type ChannelGenre struct {
 	Count int64 `json:"count"`
 }
 type ChannelNews struct {
+	ArticleID     string             `json:"article_id"`
 	PublicID      string             `json:"public_id"`
 	Slug          string             `json:"slug"`
 	AppID         string             `json:"app_id"`
@@ -199,6 +200,7 @@ type ChannelNews struct {
 	GameCover     *PublicGalleryItem `json:"game_cover,omitempty"`
 }
 type GameChannel struct {
+	Automatic   []FeaturedGame      `json:"automatic"`
 	Featured    []FeaturedGame      `json:"featured"`
 	Recent      []GameCard          `json:"recent"`
 	Upcoming    []GameCard          `json:"upcoming"`
@@ -447,7 +449,7 @@ func (s *Service) GameHome(ctx context.Context, market ChannelMarket, locale str
 	if err != nil {
 		return GameChannel{}, classify(err)
 	}
-	result := GameChannel{Featured: []FeaturedGame{}, Recent: []GameCard{}, Upcoming: []GameCard{}, Released: []GameCard{}, Offers: []GameCard{}, Free: []GameCard{}, Trending: []GameCard{},
+	result := GameChannel{Automatic: []FeaturedGame{}, Featured: []FeaturedGame{}, Recent: []GameCard{}, Upcoming: []GameCard{}, Released: []GameCard{}, Offers: []GameCard{}, Free: []GameCard{}, Trending: []GameCard{},
 		Genres: []ChannelGenre{}, Collections: []CollectionSummary{}, News: []ChannelNews{}}
 	lanes := map[string]*[]GameCard{"recent": &result.Recent, "upcoming": &result.Upcoming, "released": &result.Released, "offers": &result.Offers, "free": &result.Free, "trending": &result.Trending}
 	for _, r := range rows {
@@ -463,7 +465,9 @@ func (s *Service) GameHome(ctx context.Context, market ChannelMarket, locale str
 		if err != nil {
 			return GameChannel{}, err
 		}
-		if r.Kind == "featured" {
+		if r.Kind == "automatic" {
+			result.Automatic = append(result.Automatic, FeaturedGame{Slot: r.Slot, Game: card})
+		} else if r.Kind == "featured" {
 			result.Featured = append(result.Featured, FeaturedGame{Slot: r.Slot, Game: card})
 		} else if lane := lanes[r.Kind]; lane != nil {
 			*lane = append(*lane, card)
@@ -489,7 +493,7 @@ func (s *Service) GameHome(ctx context.Context, market ChannelMarket, locale str
 		if sourceURL == "" {
 			continue
 		}
-		item := ChannelNews{PublicID: r.PublicID, Slug: r.Slug, AppID: r.ExternalKey, GID: r.Gid, PublishedAt: r.PublishedAt.Time, ObservationID: r.ObservationID}
+		item := ChannelNews{PublicID: r.PublicID, Slug: r.Slug, AppID: r.ExternalKey, GID: r.Gid, PublishedAt: r.PublishedAt.Time, ObservationID: r.ObservationID, ArticleID: r.ArticleID.String()}
 		item.Title, item.URL, item.Author = r.Title, sourceURL, r.Author
 		item.CoverURL = publicMediaURL(r.CoverUrl, "")
 		if json.Unmarshal(r.Localizations, &item.Localizations) != nil || (len(r.GameCover) != 0 && json.Unmarshal(r.GameCover, &item.GameCover) != nil) {
@@ -499,4 +503,13 @@ func (s *Service) GameHome(ctx context.Context, market ChannelMarket, locale str
 		result.News = append(result.News, item)
 	}
 	return result, classify(tx.Commit(ctx))
+}
+
+func (s *Service) PromotedGame(ctx context.Context, market ChannelMarket, locale, id string, requireEligible bool) (GameCard, error) {
+	country, _, egress := market.scope()
+	raw, err := dbgen.New(s.pool).PromotedGameCard(ctx, dbgen.PromotedGameCardParams{PublicID: id, Locale: locale, Language: steamLocale(locale), Country: country, Egress: egress, RequireEligible: requireEligible})
+	if err != nil {
+		return GameCard{}, classify(err)
+	}
+	return s.decodeGameCard(raw)
 }

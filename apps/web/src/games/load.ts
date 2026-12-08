@@ -6,10 +6,13 @@ import type { Locale, Region } from '../locale-path'
 import { publicOrigin } from '../catalog/public-origin.server'
 import { criteriaQuery, displayCopy, gamePath, parseCriteria, publicID, type Collection, type Criteria, type Home, type Kind, type List, type Game, type Summary } from './data'
 import { text } from './messages'
-import { readGames } from './read.server'
+import { readGames, readOverviewAds } from './read.server'
+import type { Delivery } from '../advertising/delivery'
 
 type Lookup = { kind: Kind; locale: Locale; region: Region; query: string; id?: string }
-type Result = { state: 'unavailable' | 'invalid' | 'missing' } | { state: 'ready'; origin: string; data: Home | List<Game> | List<Summary> | Collection }
+type Result = { state: 'unavailable' | 'invalid' | 'missing' } | {
+  state: 'ready'; origin: string; data: Home | List<Game> | List<Summary> | Collection; advertising?: Delivery[]
+}
 export type Page = Result & { kind: Kind; locale: Locale; region: Region; path: string; criteria: Criteria; query: string }
 
 const readPage = createServerFn({ method: 'GET' }).validator((input: Lookup) => {
@@ -24,13 +27,17 @@ const readPage = createServerFn({ method: 'GET' }).validator((input: Lookup) => 
     return { state: 'invalid' }
   }
   try {
-    const result = await readGames(input.kind, input.locale, input.region, criteria, getRequest().signal, { id: input.id })
+    const request = getRequest()
+    const [result, advertising] = await Promise.all([
+      readGames(input.kind, input.locale, input.region, criteria, request.signal, { id: input.id }),
+      input.kind === 'home' ? readOverviewAds(request, input.locale) : undefined,
+    ])
     if (result.state === 'missing') return result
     if (result.state === 'invalid') {
       setResponseStatus(400)
       return result
     }
-    return { ...result, origin: publicOrigin() }
+    return { ...result, origin: publicOrigin(), advertising }
   } catch {
     setResponseStatus(503)
     return { state: 'unavailable' }

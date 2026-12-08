@@ -1,6 +1,8 @@
 import { HorizontalMediaRow, NewsList, OpenMediaCard, SectionHeader, SoftIdentityCard } from '../../main/ui/editorial'
 import { EmptyState } from '../../main/ui/feedback'
 import { MediaFrame } from '../../main/ui/media-frame'
+import { GameCard } from '../../games/game-card'
+import gameStyles from '../../games/overview.module.scss'
 import type { ContentSamples } from './content-samples'
 import { SiteOverviewSamples } from './main-sites-overview'
 import { SiteDirectorySamples } from './main-site-directory'
@@ -102,5 +104,26 @@ export function Media({ content }: { content?: ContentSamples }) {
         </figure>
       </div>
     </div>
+  </Specimen>
+}
+
+export function GameCards({ content }: { content?: ContentSamples }) {
+  const sample = content?.gameCards
+  return <Specimen id="game-cards" title="Game cards" description="Published game covers, compact media rows and portrait artwork."
+    usage={'<GameCard game={game} locale="en" region="INTL" shape="row" presentation="trending" />'}
+    sources={[[ 'GameCard', 'games/game-card.tsx' ]]}>
+    {!sample && <EmptyState heading="p" title="No public game sample" />}
+    {sample && <>
+    <div className={styles.stage}>
+      <section><SectionHeader title="Horizontal covers" as="h3" variant="compact" />
+        <div className={gameStyles.grid}>{sample.items.map(game =>
+          <GameCard key={game.public_id} game={game} locale="en" region={sample.region} />)}</div></section>
+      <section><SectionHeader title="Compact media rows" as="h3" variant="compact" />
+        <div className={gameStyles.rows}>{sample.items.map((game,index) =>
+          <GameCard key={game.public_id} game={game} locale="en" region={sample.region} shape="row" rank={index+1} presentation="trending" />)}</div></section>
+      <section><SectionHeader title="Vertical covers" as="h3" variant="compact" />
+        <div className={gameStyles.gridPortrait}>{sample.items.map(game =>
+          <GameCard key={game.public_id} game={game} locale="en" region={sample.region} shape="vertical" />)}</div></section>
+    </div></>}
   </Specimen>
 }

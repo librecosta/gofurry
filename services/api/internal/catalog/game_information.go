@@ -18,6 +18,7 @@ var gameRuntimePlatforms = []string{"windows", "macos", "linux", "android", "ios
 var gameDistributionPlatforms = []string{"steam", "itch_io", "epic", "gog", "google_play", "app_store", "roblox", "website", "other"}
 
 type GameInformation struct {
+	ShowcaseEligible   bool                `json:"showcase_eligible,omitzero"`
 	Classification     *GameClassification `json:"classification,omitempty"`
 	RuntimePlatforms   []string            `json:"runtime_platforms,omitempty"`
 	SupportedLanguages []string            `json:"supported_languages,omitempty"`

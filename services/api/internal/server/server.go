@@ -14,6 +14,7 @@ import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/middleware/requestid"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/librecosta/gofurry/services/api/internal/advertising"
 	"github.com/librecosta/gofurry/services/api/internal/catalog"
 	citycatalog "github.com/librecosta/gofurry/services/api/internal/cities"
 	"github.com/librecosta/gofurry/services/api/internal/collection"
@@ -139,6 +140,10 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 	market := catalog.ChannelMarket{Region: cfg.Deployment.Region, Egress: strings.ToLower(cfg.Deployment.Region)}
 	directory := catalog.New(pool).WithAssets(objects).WithGameInteractions(counter.Enabled() && interactionOrigin != "")
 	routers.Register(s.App, s.ready.Load, handlers.Backgrounds(s.Wallpapers), handlers.Suggestions(suggestions, logger), handlers.Location(cities), handlers.Weather(cities, weatherService, cityIndex), handlers.Cities(cityIndex), handlers.NearestCity(cityIndex), shared, cfg.Deployment.Region, directory, yearbook.New(pool), discovery, interactions, counter.Enabled(), market, cfg.Server.WebReadToken, logger)
+	advertisingService := advertising.Service{Pool: pool, Assets: objects, Region: cfg.Deployment.Region, Catalog: directory, Market: market}
+	routers.RegisterAdvertising(s.App, shared, cfg.Deployment.Region, cfg.Server.WebReadToken, logger,
+		handlers.AdvertisingDelivery(advertisingService),
+		handlers.AdvertisingInteraction(counter, cfg.Deployment.Region, interactionOrigin, len(cfg.Server.TrustedProxies) != 0, logger))
 	collectionCtx, stopCollection := context.WithCancel(context.Background())
 	var collector *collection.V2Consumer
 	var collectionPool *pgxpool.Pool

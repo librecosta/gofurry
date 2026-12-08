@@ -258,12 +258,17 @@ func (s *Service) GameChannelFeatures(ctx context.Context) ([]dbgen.ReadGameChan
 }
 
 func (s *Service) SetGameChannelFeature(ctx context.Context, slot, id string, rev int64) (int64, error) {
+	return s.SetGameFeature(ctx, slot, id, rev, 0, pgtype.Timestamptz{}, pgtype.Timestamptz{})
+}
+
+func (s *Service) SetGameFeature(ctx context.Context, slot, id string, rev int64, position int32, start, end pgtype.Timestamptz) (int64, error) {
 	switch slot {
-	case "primary", "secondary_1", "secondary_2", "collection_1", "collection_2", "collection_3":
+	case "showcase_1", "showcase_2", "showcase_3", "collection_1", "collection_2", "collection_3":
 	default:
 		return 0, ErrInvalid
 	}
-	if rev < 1 || (id != "" && !ValidPublicID(id)) {
+	if rev < 1 || (id != "" && !ValidPublicID(id)) || position < 0 || position > 4 ||
+		(start.Valid && end.Valid && !end.Time.After(start.Time)) || (strings.HasPrefix(slot, "collection_") && (position != 0 || start.Valid || end.Valid)) {
 		return 0, ErrInvalid
 	}
 	return write(ctx, s, func(ctx context.Context, q *dbgen.Queries) (int64, error) {
@@ -283,7 +288,7 @@ func (s *Service) SetGameChannelFeature(ctx context.Context, slot, id string, re
 				entity = &row.ID
 			}
 		}
-		next, err := q.SetGameChannelFeature(ctx, dbgen.SetGameChannelFeatureParams{Slot: slot, EntityID: entity, ExpectedRevision: rev})
+		next, err := q.SetGameChannelFeature(ctx, dbgen.SetGameChannelFeatureParams{Slot: slot, EntityID: entity, ExpectedRevision: rev, Position: position, StartsAt: start, EndsAt: end})
 		var constraint *pgconn.PgError
 		if errors.Is(err, pgx.ErrNoRows) || (errors.As(err, &constraint) && constraint.Code == "23505") {
 			return 0, ErrConflict
