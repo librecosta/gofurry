@@ -90,12 +90,12 @@ export function GameCards() {
           presentation={variant === 'standard' ? undefined : variant} />)}</div>
       </section>
       <section>
-        <SectionHeader title="Compact Game Row" as="h3" />
+        <SectionHeader title="Compact Game Row · Inset" as="h3" />
         <div className={styles.pair}>
           <div><SectionHeader title={locale === 'zh' ? '热门' : 'Trending'} as="h4" variant="compact" />
             {base.map((game, index) => <GameCard key={game.public_id} game={game} locale={locale} region={region} shape="row" rank={index + 1} presentation="trending" />)}</div>
           <div><SectionHeader title={locale === 'zh' ? '即将发行' : 'Coming Soon'} as="h4" variant="compact" />
-            {base.map(game => <GameCard key={game.public_id} game={release(game, locale, '2027-03-18', true)} locale={locale} region={region} shape="row" presentation="upcoming" />)}</div>
+            {[base[0], base[1], long].map(game => <GameCard key={game.public_id} game={release(game, locale, '2027-03-18', true)} locale={locale} region={region} shape="row" presentation="upcoming" />)}</div>
         </div>
       </section>
       <section>
@@ -163,7 +163,7 @@ const fixtureRankings: RankingRead = async (kind, query) => {
 
 export function RankingsSpecimen() {
   const [locale, setLocale] = useState<Locale>('en')
-  return <Specimen id="steam-rankings" title="Steam Rankings" description="Sample player counts and quotes in CNY, USD and HKD."
+  return <Specimen id="steam-rankings" title="Steam Rankings" description="Flush game rows with sample player counts and quotes in CNY, USD and HKD."
     usage={'<SteamRankings locale="en" region="INTL" />'} sources={[[ 'SteamRankings', 'games/steam-rankings.tsx' ]]}>
     <div className={styles.stage} lang={locale}>{localePicker(locale, setLocale)}
       <SteamRankings locale={locale} region={region} read={fixtureRankings} />

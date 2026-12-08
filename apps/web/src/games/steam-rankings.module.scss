@@ -5,9 +5,8 @@
 .header { justify-content: space-between; min-block-size: 38px; }
 .header > * { margin: 0; }
 .controls { min-block-size: 40px; margin-block: var(--space-4); }
-.rows { list-style: none; margin: 0 0 var(--space-8); padding: 0; }
-.rows > li + li { border-block-start: 1px solid var(--divider); }
-.rows > li { padding-block: var(--space-4); }
+.rows { container: steam-ranking-rows / inline-size; list-style: none; margin: 0 0 var(--space-8); padding: 0; }
+.rows > li + li { --game-row-divider: var(--divider); }
 .status { color: var(--text-secondary); font-size: var(--type-ui-size); padding-block: var(--space-12); }
 @media (max-width: 850px) {
   .pair { grid-template-columns: minmax(0, 1fr); }

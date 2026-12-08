@@ -19,7 +19,7 @@
   text-decoration: none;
 }
 .back, .muted, .observation { color: var(--game-muted); }
-.back:hover, .storeLink:hover, .sections a:hover, .related a:hover { text-decoration: underline; text-underline-offset: .25em; }
+.back:hover, .storeLink:hover, .sections a:hover { text-decoration: underline; text-underline-offset: .25em; }
 .hero {
   position: relative;
   isolation: isolate;
@@ -122,12 +122,11 @@
 .news, .timeline, .related ul { list-style: none; margin: 0; padding: 0; }
 .news li, .timeline li { border-top: 1px solid var(--game-border); padding: .85rem 0; }
 .news li p { display: flex; gap: 1rem; margin: 0 0 .25rem; color: var(--game-muted); font-size: .86rem; }
-.news a, .timeline a, .related a { color: inherit; text-underline-offset: .2em; }
+.news a, .timeline a { color: inherit; text-underline-offset: .2em; }
 .news a { font-weight: 750; }
 .news a svg { vertical-align: middle; }
 .related { border-top: 1px solid var(--game-border); padding-top: 1.4rem; }
 .related ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr)); gap: 1rem; }
-.related a { display: grid; gap: .6rem; text-decoration: none; }
 
 .button, .control select {
   min-height: 2.75rem;

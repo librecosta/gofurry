@@ -3,12 +3,12 @@ import { Link } from '@tanstack/react-router'
 import { ArrowLeftIcon } from '@phosphor-icons/react/dist/ssr/ArrowLeft'
 import { ArrowUpRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowUpRight'
 import { GameControllerIcon } from '@phosphor-icons/react/dist/ssr/GameController'
-import { entityPath } from '../catalog/public-path'
 import type { Locale } from '../locale-path'
 import { gameOutbound, InteractionDwell } from '../navigation/site-interactions'
 import { siteLanguageName } from '../navigation/site-language'
 import { SiteOfficialLinks } from '../catalog/site-information'
 import { criteriaQuery, gamePath, stores } from './data'
+import { GameCard } from './game-card'
 import { text } from './messages'
 import { marketLabel, profileCopy } from './profile-copy'
 import { money, newsArticleID, profileMediaURL, sourceURL, storyURL, utcDate, type GameSource, type Profile, type PublicGameGallery, type StoreDetails, type Story } from './profile-data'
@@ -251,11 +251,8 @@ export function GameProfileView({ page }: { page: ProfilePage }) {
         </div>
         <StoreRail id={id} sources={p.sources} locale={locale} primary={mainSource} />
       </div>
-      {p.related.length > 0 && <section className={styles.related}><h2>{m.related}</h2><ul>{p.related.map(item => {
-        const name = item.localizations.find(entry => entry.locale === locale) ?? item.localizations[0]
-        return <li key={item.public_id}><Link to={entityPath('games', item.public_id, item.slug, locale, region)}>
-          <Cover url={item.cover?.thumbnail_url ?? item.cover?.full_url} /><strong lang={name?.locale}>{name?.name ?? item.public_id}</strong>
-        </Link></li>
-      })}</ul></section>}
+      {p.related.length > 0 && <section className={styles.related}><h2>{m.related}</h2><ul>{p.related.map(item =>
+        <li key={item.public_id}><GameCard game={item} shape="row" locale={locale} region={region} /></li>
+      )}</ul></section>}
     </div>
 }

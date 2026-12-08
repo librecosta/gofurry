@@ -17,12 +17,13 @@ import { text } from './messages'
 import styles from './game-card.module.scss'
 
 type Presentation = 'released' | 'added' | 'free' | 'offer' | 'trending' | 'upcoming'
-type CardGame = GameCardSummary & Partial<Game>
+type CardGame = Pick<GameCardSummary, 'public_id' | 'slug' | 'localizations'> & Partial<Game>
 type CardProps = {
   game: CardGame
   locale: Locale
   region: Region
   shape?: 'horizontal' | 'row' | 'vertical'
+  rowMedia?: 'inset' | 'flush'
   presentation?: Presentation
   rank?: number
   value?: ReactNode
@@ -32,7 +33,7 @@ const platformIcons = { windows: WindowsLogoIcon, macos: AppleLogoIcon, linux: L
   android: AndroidLogoIcon, ios: AppleLogoIcon, web: GlobeIcon }
 
 export function GameGenres({ game, plain = false }: { game: CardGame; plain?: boolean }) {
-  const genres = (game.genres ?? []).flatMap(code => game.editorial_tags.find(tag => tag.code === code) ?? [])
+  const genres = (game.genres ?? []).flatMap(code => game.editorial_tags?.find(tag => tag.code === code) ?? [])
   if (!genres.length) return null
   return <span className={styles.genres}>{genres.map((genre, i) => <span key={genre.code}>
     {i === 0 && !plain ? <Tag>{genre.name}</Tag> : genre.name}
@@ -66,7 +67,7 @@ export function GameCardValue({ game, presentation, locale }: { game: CardGame; 
   return amount && <GamePrice amount={amount} locale={locale} discount />
 }
 
-export function GameCard({ game, locale, region, shape = 'horizontal', presentation, rank, value }: CardProps) {
+export function GameCard({ game, locale, region, shape = 'horizontal', rowMedia = 'inset', presentation, rank, value }: CardProps) {
   const localized = displayCopy(game, locale)
   const href = entityPath('games', game.public_id, game.slug, locale, region)
   const image = shape === 'vertical' ? game.portrait ?? game.cover : game.cover
@@ -76,9 +77,11 @@ export function GameCard({ game, locale, region, shape = 'horizontal', presentat
   const label = locale === 'zh' ? '暂无封面' : 'No cover available'
   const indicator = value === undefined ? <GameCardValue game={game} presentation={presentation} locale={locale} /> : value
   const artwork = <MediaFrame ratio={shape === 'vertical' ? 'portrait' : 'game'} src={cover}
-    fallbackSrc={mediaURL(game.cover?.thumbnail_url)} alt="" loading="lazy" emptyLabel={label} errorLabel={label} />
-  const name = <strong className={styles.gameName} lang={localized.locale}>{localized.name}</strong>
-  if (shape === 'row') return <Link to={href} preload={false} className={styles.row} data-ranked={rank !== undefined}>
+    className={shape === 'row' ? styles.rowMedia : undefined} fallbackSrc={mediaURL(game.cover?.thumbnail_url)}
+    alt="" loading="lazy" emptyLabel={label} errorLabel={label} />
+  const name = <strong className={styles.gameName} lang={localized?.locale}>{localized?.name ?? game.public_id}</strong>
+  if (shape === 'row') return <Link to={href} preload={false} className={styles.row}
+    data-row-media={rowMedia} data-ranked={rank !== undefined}>
     {rank !== undefined && <span className={styles.rank}>{rank}</span>}
     {artwork}
     <span className={styles.identity}>{name}<GameGenres game={game} plain /></span>

@@ -35,7 +35,7 @@ export function GameOverview({ page, home }: { page: Page; home: Home }) {
     const id = 'overview-' + presentation
     return <section aria-labelledby={id}>
       <SectionHeader title={title} id={id} action={all(criteria)} variant={compact ? 'compact' : 'editorial'} />
-      {compact ? <ol className={styles.rows}>{items.map((game, index) =>
+      {compact ? <ol className={styles.gameRows}>{items.map((game, index) =>
         <li key={game.public_id}><GameCard {...games} game={game} shape="row" rank={presentation === 'trending' ? index + 1 : undefined} presentation={presentation} /></li>)}</ol>
         : <div className={styles.grid}>{items.map(game => <GameCard key={game.public_id} {...games} game={game} presentation={presentation} />)}</div>}
     </section>

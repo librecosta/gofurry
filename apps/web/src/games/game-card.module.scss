@@ -63,16 +63,48 @@
 .discount { background: var(--success-surface); border-radius: var(--radius-small); padding: 0 4px; }
 
 .row {
-  grid-template-columns: clamp(44px, 12%, 68px) minmax(0, 1fr) auto;
+  --row-cover-max: calc(40px * 460 / 215);
+  --row-cover-width: min(32%, var(--row-cover-max));
+  grid-template-columns: [media] var(--row-cover-width) [copy] minmax(0, 1fr) [value] auto;
   align-items: center;
-  min-block-size: 42px;
-  gap: var(--space-8);
+  min-block-size: 48px;
+  column-gap: clamp(var(--space-4), 2%, var(--space-8));
 
-  &[data-ranked='true'] { grid-template-columns: 2ch clamp(44px, 12%, 68px) minmax(0, 1fr) auto; }
+  &[data-ranked='true'] {
+    grid-template-columns: [rank] 2ch [media] var(--row-cover-width) [copy] minmax(0, 1fr) [value] auto;
+  }
+  .rank { grid-area: 1 / rank; }
+  .rowMedia { grid-area: 1 / media; border-radius: var(--radius-small); }
   .gameName { display: block; font-size: var(--type-ui-size); }
-  .identity { min-inline-size: 0; display: grid; gap: 2px; }
+  .identity { grid-area: 1 / copy; min-inline-size: 0; display: grid; gap: 2px; }
+  .context { grid-area: 1 / value; }
+
+  &[data-row-media='flush'] {
+    --row-cover-max: calc(48px * 460 / 215);
+    min-block-size: 0;
+
+    .rowMedia { border-radius: 0; }
+
+    &::after {
+      content: '';
+      grid-area: 1 / copy / 2 / -1;
+      align-self: start;
+      block-size: 1px;
+      background: var(--game-row-divider, transparent);
+      pointer-events: none;
+    }
+  }
 }
 
 @media (max-width: 420px) {
   .row .price del { display: none; }
+}
+
+@container steam-ranking-rows (max-width: 17rem) {
+  .row[data-row-media='flush'] {
+    --row-cover-width: calc(40px * 460 / 215);
+
+    .price { flex-direction: column; align-items: flex-end; gap: 0; }
+    .price del { display: none; }
+  }
 }

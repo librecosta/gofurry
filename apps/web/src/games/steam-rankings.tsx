@@ -126,7 +126,7 @@ function Ranking({ locale, region, visible, kind, read }: {
         const amount = row.quote?.amounts
         const score = mode === 'latest' ? row.latest : mode === 'peak_30d' ? row.observed_peak_30d : row.observed_average_30d
         return <li key={row.public_id}><GameCard game={{ ...row, editorial_tags: [] }} rank={page * pageSize + index + 1}
-          shape="row" locale={locale} region={region}
+          shape="row" rowMedia="flush" locale={locale} region={region}
           value={kind === 'players' && score !== undefined ? number.format(score)
             : amount ? <GamePrice amount={amount} locale={locale} discount={mode === 'discount'} /> : null} /></li>
       })}
