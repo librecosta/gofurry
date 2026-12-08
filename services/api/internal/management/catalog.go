@@ -240,12 +240,16 @@ func (o *Operations) games(g fiber.Router) {
 		return c.JSON(rows)
 	})
 	o.features(g, "/games/features/:slot", "game.feature")
-	o.editorialDefinitions(g)
-	g.Get("/games/:id/tags", readOperation(o.Catalog.ManagementGameTags))
-	g.Patch("/games/:id/tags", editOnly, writeOperation(o, "game.tags", func(ctx context.Context, s *catalog.Service, _ *dbgen.Queries, id string, in catalog.EditorialTagEdit, _ catalog.PublicationDecision) (catalog.ManagementResult, error) {
-		return s.EditManagementGameTags(ctx, id, in)
-	}))
-
+	g.Get("/games/taxonomy", func(c fiber.Ctx) error {
+		if _, err := search(c); err != nil {
+			return err
+		}
+		result, err := catalog.GameTaxonomy(c.Context(), dbgen.New(o.Pool))
+		if err != nil {
+			return failure(err)
+		}
+		return c.JSON(result)
+	})
 	g.Get("/games/:id", readOperation(o.Catalog.ManagementGame))
 	save := func(ctx context.Context, s *catalog.Service, q *dbgen.Queries, id string, in catalog.GameManagementEdit, _ catalog.PublicationDecision) (catalog.ManagementResult, error) {
 		if id == "" {

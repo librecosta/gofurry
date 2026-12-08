@@ -1,7 +1,6 @@
 import { localizedPath } from '../locale-path'
 import type { Locale, Region } from '../locale-path'
 
-export const genres = ['action', 'adventure', 'casual', 'free_to_play', 'indie', 'racing', 'rpg', 'simulation', 'sports', 'strategy'] as const
 export const stores = ['steam', 'itch_io', 'epic', 'gog', 'google_play', 'app_store', 'roblox', 'website', 'other'] as const
 export const systems = ['windows', 'macos', 'linux', 'android', 'ios', 'web', 'nintendo_switch', 'playstation', 'xbox'] as const
 export const phases = ['upcoming', 'released', 'unknown'] as const
@@ -11,6 +10,7 @@ export const sorts = ['added_desc', 'name_asc', 'release_desc', 'upcoming_asc'] 
 export type Copy = { locale: Locale; name: string; summary?: string }
 export type Summary = { public_id: string; slug: string; localizations: Copy[]; first_published_at: string | null }
 export type EditorialLabel = { code: string; name: string }
+export type TaxonomyLabel = EditorialLabel & { domain: string; role: 'primary' | 'secondary' | 'tag' }
 export type GameCardSummary = Summary & {
   cover?: { thumbnail_url?: string; full_url?: string }
   editorial_tags: EditorialLabel[]
@@ -18,7 +18,7 @@ export type GameCardSummary = Summary & {
 export type DistributionChannel = { platform_code: string; external_key: string; source_url?: string; channel_name?: string; demo?: boolean; delisted?: boolean; free_distribution?: boolean }
 export type Game = GameCardSummary & {
   platforms: DistributionChannel[]
-  genres: typeof genres[number][]
+  genres: string[]
   systems: typeof systems[number][]
   release_state: typeof phases[number]
   release?: { platform: 'steam'; app_id: string; text: string; precision: string; day: string | null; locale: 'en' | 'zh-cn'; early_access?: boolean }
@@ -26,10 +26,11 @@ export type Game = GameCardSummary & {
     amounts: { currency: 'CNY' | 'USD'; initial: number; final: number; discount_percent: number } | null }
 }
 export type List<T> = { items: T[]; after?: string }
+export type Directory = List<Game> & { genre_options: EditorialLabel[] }
 export type Home = {
   featured: { slot: 'primary' | 'secondary_1' | 'secondary_2'; game: Game }[]
   recent: Game[]; upcoming: Game[]; released: Game[]; offers: Game[]
-  genres: { code: typeof genres[number]; count: number }[]
+  genres: (EditorialLabel & { count: number })[]
   collections: Summary[]
   news: (Pick<Summary, "public_id" | "slug" | "localizations"> & { gid: string; app_id: string; title: string; url: string; published_at: string;
     author?: string; cover_url?: string; game_cover?: Game["cover"] })[]
@@ -70,7 +71,7 @@ export function parseCriteria(raw: string, kind: Kind): Criteria | null {
       out.q = value.trim()
     } else if (key === 'genre') {
       const values = value.split(',')
-      if (values.some(item => !genres.some(code => code === item)) || new Set(values).size !== values.length) return null
+      if (values.length > 22 || values.some(item => !editorialCode(item)) || new Set(values).size !== values.length) return null
       out.genre = values.sort().join(',')
     } else if (key === 'tag') {
       if (!editorialCode(value)) return null

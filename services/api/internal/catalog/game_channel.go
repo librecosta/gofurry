@@ -19,8 +19,6 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-var channelGenres = []string{"action", "adventure", "casual", "free_to_play", "indie", "racing", "rpg", "simulation", "sports", "strategy"}
-
 type ChannelMarket struct{ Region, Egress string }
 
 func (m ChannelMarket) scope() (country, currency, egress string) {
@@ -64,7 +62,7 @@ func (c *ChannelCriteria) normalize(kind string) error {
 	if !slices.Contains([]string{"added_desc", "name_asc", "release_desc", "upcoming_asc"}, c.Sort) ||
 		(c.Store != "" && !slices.Contains(gameDistributionPlatforms, c.Store)) || (c.System != "" && c.System != "mac" && !slices.Contains(gameRuntimePlatforms, c.System)) ||
 		!slices.Contains([]string{"", "released", "upcoming", "unknown"}, c.Phase) || !slices.Contains([]string{"", "free", "discount"}, c.Price) ||
-		len(c.Genres) > len(channelGenres) {
+		len(c.Genres) > gameGenreLimit {
 		return ErrInvalid
 	}
 	if c.System == "mac" {
@@ -73,7 +71,7 @@ func (c *ChannelCriteria) normalize(kind string) error {
 	c.Genres = append([]string{}, c.Genres...)
 	slices.Sort(c.Genres)
 	for i, genre := range c.Genres {
-		if !slices.Contains(channelGenres, genre) || (i > 0 && c.Genres[i-1] == genre) {
+		if !ValidEditorialCode(genre) || (i > 0 && c.Genres[i-1] == genre) {
 			return ErrInvalid
 		}
 	}
@@ -131,8 +129,8 @@ type FeaturedGame struct {
 	Game GameCard `json:"game"`
 }
 type ChannelGenre struct {
-	Code  string `json:"code"`
-	Count int64  `json:"count"`
+	EditorialLabel
+	Count int64 `json:"count"`
 }
 type ChannelNews struct {
 	PublicID      string             `json:"public_id"`
@@ -205,28 +203,44 @@ func channelTime(micro int64) pgtype.Timestamptz {
 	return pgtype.Timestamptz{Time: time.UnixMicro(micro).UTC(), Valid: true}
 }
 
-func (s *Service) GameDirectory(ctx context.Context, market ChannelMarket, c ChannelCriteria) (ChannelPage[GameCard], error) {
+type GameDirectoryPage struct {
+	ChannelPage[GameCard]
+	GenreOptions []EditorialLabel `json:"genre_options"`
+}
+
+func (s *Service) GameDirectory(ctx context.Context, market ChannelMarket, c ChannelCriteria) (GameDirectoryPage, error) {
 	if err := c.normalize("directory"); err != nil {
-		return ChannelPage[GameCard]{}, err
+		return GameDirectoryPage{}, err
 	}
 	if s.pool == nil {
-		return ChannelPage[GameCard]{}, ErrUnavailable
+		return GameDirectoryPage{}, ErrUnavailable
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	if c.recentDirectory() {
-		return channelCards(ctx, dbgen.New(s.pool), market, c, "directory", nil, "", 0)
+	q := dbgen.New(s.pool)
+	if !c.recentDirectory() {
+		tx, queries, err := s.channelRead(ctx)
+		if err != nil {
+			return GameDirectoryPage{}, err
+		}
+		defer tx.Rollback(context.Background())
+		q = queries
 	}
-	tx, q, err := s.channelRead(ctx)
+	choices, err := q.GameGenreOptions(ctx, c.Locale)
 	if err != nil {
-		return ChannelPage[GameCard]{}, err
+		return GameDirectoryPage{}, classify(err)
 	}
-	defer tx.Rollback(context.Background())
-	result, err := channelCards(ctx, q, market, c, "directory", nil, "", 0)
-	if err != nil {
-		return ChannelPage[GameCard]{}, err
+	genres := make([]EditorialLabel, 0, len(choices))
+	for _, choice := range choices {
+		genres = append(genres, EditorialLabel{Code: choice.Code, Name: choice.Name})
 	}
-	return result, classify(tx.Commit(ctx))
+	for _, code := range c.Genres {
+		if !slices.ContainsFunc(genres, func(term EditorialLabel) bool { return term.Code == code }) {
+			return GameDirectoryPage{}, ErrInvalid
+		}
+	}
+	items, err := channelCards(ctx, q, market, c, "directory", nil, "", 0)
+	return GameDirectoryPage{ChannelPage: items, GenreOptions: genres}, err
 }
 
 func (c ChannelCriteria) recentDirectory() bool {
@@ -356,7 +370,6 @@ func (s *Service) GameHome(ctx context.Context, market ChannelMarket, locale str
 	}
 	result := GameChannel{Featured: []FeaturedGame{}, Recent: []GameCard{}, Upcoming: []GameCard{}, Released: []GameCard{}, Offers: []GameCard{},
 		Genres: []ChannelGenre{}, Collections: []CollectionSummary{}, News: []ChannelNews{}}
-	counts := make(map[string]int64, len(channelGenres))
 	lanes := map[string]*[]GameCard{"recent": &result.Recent, "upcoming": &result.Upcoming, "released": &result.Released, "offers": &result.Offers}
 	for _, r := range rows {
 		if r.Kind == "genre" {
@@ -364,7 +377,7 @@ func (s *Service) GameHome(ctx context.Context, market ChannelMarket, locale str
 			if json.Unmarshal(r.Payload, &g) != nil {
 				return GameChannel{}, ErrUnavailable
 			}
-			counts[g.Code] = g.Count
+			result.Genres = append(result.Genres, g)
 			continue
 		}
 		card, err := decodeGameCard(r.Payload)
@@ -376,9 +389,6 @@ func (s *Service) GameHome(ctx context.Context, market ChannelMarket, locale str
 		} else if lane := lanes[r.Kind]; lane != nil {
 			*lane = append(*lane, card)
 		}
-	}
-	for _, g := range channelGenres {
-		result.Genres = append(result.Genres, ChannelGenre{Code: g, Count: counts[g]})
 	}
 	collections, err := q.FeaturedGameCollections(ctx)
 	if err != nil {

@@ -354,3 +354,9 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
   article { min-inline-size: 0; }
 }
+
+.profileTaxonomy {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem .85rem;
+}

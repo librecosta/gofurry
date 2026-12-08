@@ -9,6 +9,7 @@ import (
 	"uuid"
 
 	"github.com/librecosta/gofurry/services/api/internal/database"
+	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
 	"github.com/librecosta/gofurry/services/api/internal/platform"
 )
 
@@ -26,6 +27,28 @@ func TestGameEditorialAuthorityPostgreSQL(t *testing.T) {
 	ok(t, err)
 	defer pool.Close()
 	s := New(pool)
+	q := dbgen.New(pool)
+	taxonomy, err := GameTaxonomy(ctx, q)
+	ok(t, err)
+	wantSizes := []int{22, 2, 17, 5, 15, 10, 6, 3, 5, 7}
+	if len(taxonomy) != len(wantSizes) {
+		t.Fatalf("taxonomy domains %d", len(taxonomy))
+	}
+	seen := map[string]bool{}
+	for i, domain := range taxonomy {
+		if len(domain.Terms) != wantSizes[i] || domain.Zh == "" || domain.En == "" {
+			t.Fatalf("taxonomy domain %+v", domain)
+		}
+		for _, term := range domain.Terms {
+			if seen[term.Code] || term.Zh == "" || term.En == "" {
+				t.Fatalf("taxonomy term %+v", term)
+			}
+			seen[term.Code] = true
+			if term.Code == "feral" && term.Zh != "纯兽" || term.Code == "transfur" && term.Zh != "兽化" {
+				t.Fatalf("taxonomy label %+v", term)
+			}
+		}
+	}
 	key := uuid.NewV7().String()
 	slug := "editorial-" + key
 	website := "https://example.org/games/" + key
@@ -36,7 +59,7 @@ func TestGameEditorialAuthorityPostgreSQL(t *testing.T) {
 			{PlatformCode: "other", SourceURL: website + "/demo", Demo: true, ChannelName: "Demo archive"},
 			{PlatformCode: "google_play", SourceURL: "https://play.google.com/store/apps/details?id=dev.game." + strings.ReplaceAll(key, "-", "")},
 		},
-		Information: &GameInformation{RuntimePlatforms: []string{"mac", "web", "web"}, SupportedLanguages: []string{"zh-hans", "en", "EN"}},
+		Information: &GameInformation{RuntimePlatforms: []string{"mac", "web", "web"}, SupportedLanguages: []string{"zh-hans", "en", "EN"}, Classification: &GameClassification{Primary: "visual-novel", Secondary: "interactive-fiction", Tags: []string{"feral", "transfur"}}},
 	}
 	game, err := s.CreateGame(ctx, input)
 	ok(t, err)
@@ -52,6 +75,35 @@ func TestGameEditorialAuthorityPostgreSQL(t *testing.T) {
 		return p
 	}
 	old := read()
+	if len(old.Taxonomy) != 4 || old.Taxonomy[0].Code != "visual-novel" || old.Taxonomy[0].Role != "primary" ||
+		old.Taxonomy[1].Code != "interactive-fiction" || old.Taxonomy[1].Role != "secondary" || old.Taxonomy[2].Name != "Feral" {
+		t.Fatalf("published taxonomy %+v", old.Taxonomy)
+	}
+	for _, bad := range []*GameClassification{
+		{Primary: "wolf"}, {Secondary: "action"}, {Primary: "action", Secondary: "action"},
+		{Tags: []string{"wolf", "wolf"}}, {Tags: []string{"indie"}}, {Tags: []string{"action"}},
+		{Primary: "action", Tags: []string{"anthro", "feral", "wolf", "fox", "dog", "cat", "dragon", "avian", "bear", "cozy", "comedy", "mystery"}},
+	} {
+		_, err = s.SaveManagementGame(ctx, game.PublicID, GameManagementEdit{Revision: game.Revision, Localizations: input.Localizations, Information: &GameInformation{Classification: bad}})
+		want(t, err, ErrInvalid)
+	}
+	set, err := s.CreateGameCollection(ctx, Editorial{Slug: "selected-" + key, Localizations: []Localization{{Locale: "en", Name: "Selected"}}})
+	ok(t, err)
+	rule := []string{"farming"}
+	_, err = s.EditManagementCollectionRules(ctx, set.PublicID, CollectionRulesEdit{Revision: set.Revision, Tags: &rule})
+	ok(t, err)
+	var derived int64
+	ok(t, pool.QueryRow(ctx, "SELECT derived_membership_revision FROM game_collections WHERE public_id=$1", set.PublicID).Scan(&derived))
+	assertMember := func(expected bool) {
+		t.Helper()
+		var included bool
+		ok(t, pool.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM game_collection_effective_members WHERE collection_id=(SELECT id FROM game_collections WHERE public_id=$1) AND game_id=$2)", set.PublicID, game.ID).Scan(&included))
+		if included != expected {
+			t.Fatalf("collection membership %t", included)
+		}
+	}
+	assertMember(false)
+
 	if old.ReleaseState != "unknown" || !old.FreeDistribution || !slices.Equal(old.RuntimePlatforms, []string{"macos", "web"}) ||
 		!slices.Equal(old.SupportedLanguages, []string{"zh-Hans", "en"}) || len(old.SystemRequirements) != 0 {
 		t.Fatalf("unexpected initial public projection: %+v", old)
@@ -63,10 +115,14 @@ func TestGameEditorialAuthorityPostgreSQL(t *testing.T) {
 	nextSources := slices.Clone(input.Sources)
 	nextSources[0].Delisted = true
 	saved, err := s.SaveManagementGame(ctx, game.PublicID, GameManagementEdit{Revision: game.Revision, Localizations: input.Localizations,
-		Sources: nextSources, Information: &GameInformation{RuntimePlatforms: []string{"web"}, DevelopmentEnded: true}})
+		Sources: nextSources, Information: &GameInformation{RuntimePlatforms: []string{"web"}, DevelopmentEnded: true, Classification: &GameClassification{Primary: "simulation", Secondary: "management", Tags: []string{"farming", "open-world"}}}})
 	ok(t, err)
 	preview, err := s.ManagementGame(ctx, game.PublicID)
 	ok(t, err)
+	assertMember(false)
+	if read().Taxonomy[0].Code != "visual-novel" {
+		t.Fatal("unpublished classification escaped")
+	}
 	if !preview.HasUnpublishedChanges || !preview.Information.DevelopmentEnded || read().DevelopmentEnded || !read().FreeDistribution {
 		t.Fatal("editorial changes escaped their pending publication")
 	}
@@ -75,6 +131,16 @@ func TestGameEditorialAuthorityPostgreSQL(t *testing.T) {
 		ConfirmRelevance: true, ContentRating: "sfw", PreviewToken: preview.PreviewToken})
 	ok(t, err)
 	now := read()
+	assertMember(true)
+	var nextDerived int64
+	ok(t, pool.QueryRow(ctx, "SELECT derived_membership_revision FROM game_collections WHERE public_id=$1", set.PublicID).Scan(&nextDerived))
+	if nextDerived <= derived {
+		t.Fatal("publishing classification must advance the collection cursor revision")
+	}
+	if len(now.Taxonomy) != 4 || now.Taxonomy[0].Code != "simulation" || now.Taxonomy[2].Code != "farming" {
+		t.Fatalf("updated taxonomy %+v", now.Taxonomy)
+	}
+
 	if now.PublicID != game.PublicID || now.Slug != slug || !now.DevelopmentEnded || now.ServiceEnded || now.FreeDistribution {
 		t.Fatalf("unexpected published lifecycle and availability: %+v", now)
 	}
@@ -83,7 +149,7 @@ func TestGameEditorialAuthorityPostgreSQL(t *testing.T) {
 			t.Fatalf("delisted purchase action: %+v", channel)
 		}
 	}
-	page, err := s.GameDirectory(ctx, market, ChannelCriteria{Locale: "en", Store: "google_play", System: "web", Keyword: "Example Editorial Game"})
+	page, err := s.GameDirectory(ctx, market, ChannelCriteria{Locale: "en", Store: "google_play", System: "web", Genres: []string{"management"}, Tag: "farming", Keyword: "Example Editorial Game"})
 	ok(t, err)
 	if !slices.ContainsFunc(page.Items, func(card GameCard) bool { return card.PublicID == game.PublicID }) {
 		t.Fatal("published non-Steam game missing from directory")

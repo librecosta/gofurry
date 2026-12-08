@@ -3,9 +3,7 @@ WITH picked AS MATERIALIZED (
  SELECT g.* FROM game_channel_public g WHERE
  (sqlc.arg(store_filter)::text='' OR EXISTS (
   SELECT 1 FROM game_sources s WHERE s.game_id=g.id AND s.platform_code=sqlc.arg(store_filter) AND s.active))
- AND (sqlc.arg(tag_filter)::text='' OR EXISTS (
-  SELECT 1 FROM game_editorial_tag_members m JOIN game_public_editorial_tags t ON t.id=m.tag_id
-  WHERE m.game_id=g.id AND t.code=sqlc.arg(tag_filter)))
+ AND (sqlc.arg(tag_filter)::text='' OR game_taxonomy_codes(g.published_information) @> ARRAY[sqlc.arg(tag_filter)::text])
  AND (g.first_published_at IS NULL OR g.first_published_at<=sqlc.arg(as_of)::timestamptz)
  AND (NOT sqlc.arg(has_after)::boolean OR
   (g.first_published_at IS NULL AND sqlc.arg(after_bucket)::integer=0)
@@ -48,9 +46,8 @@ WITH settings AS NOT MATERIALIZED (
  SELECT g.*,p.locale,p.country,p.currency,p.egress,p.sort,p.genres,p.os,p.phase,p.price,p.keyword
  FROM settings p CROSS JOIN works g
  WHERE (p.store='' OR EXISTS (SELECT 1 FROM game_sources s WHERE s.game_id=g.id AND s.platform_code=p.store AND s.active))
- AND (p.tag='' OR EXISTS (
-  SELECT 1 FROM game_editorial_tag_members m JOIN game_public_editorial_tags t ON t.id=m.tag_id
-  WHERE m.game_id=g.id AND t.code=p.tag))
+ AND (p.tag='' OR game_taxonomy_codes(g.published_information) @> ARRAY[p.tag])
+ AND (cardinality(p.genres)=0 OR game_taxonomy_genres(g.published_information) && p.genres)
  AND (g.first_published_at IS NULL OR g.first_published_at<=sqlc.arg(as_of)::timestamptz)
 ), inspected AS (
  SELECT e.*,f.genres AS found_genres,f.systems,f.release_state,f.release_day,f.release,
@@ -63,7 +60,7 @@ WITH settings AS NOT MATERIALIZED (
   ORDER BY (q.game_source_id=e.intake_display_source) DESC NULLS LAST,
    (q.locale=CASE e.locale WHEN 'zh' THEN 'zh-cn' ELSE 'en' END) DESC,q.confirmed_at DESC,q.game_source_id LIMIT 1
  ) q ON true
- WHERE (cardinality(e.genres)=0 OR f.genres && e.genres) AND (e.os='' OR e.os=ANY(f.systems))
+ WHERE (e.os='' OR e.os=ANY(f.systems))
  AND (e.phase='' OR f.release_state=e.phase)
  AND (e.keyword='' OR EXISTS (SELECT 1 FROM game_channel_locales t WHERE t.game_id=e.id
   AND (strpos(normalize(lower(t.name),NFKC),e.keyword)>0 OR strpos(normalize(lower(t.summary),NFKC),e.keyword)>0))
@@ -143,7 +140,10 @@ SELECT l.kind,l.slot,l.ranking,game_channel_card(g.id,g.public_id,g.slug,g.first
  p.locale,f.genres,f.systems,f.release_state,f.release,q.price)::jsonb AS payload
 FROM lanes l JOIN game_channel_public g ON g.id=l.id CROSS JOIN settings p
 JOIN facts f ON f.id=g.id LEFT JOIN quotes q ON q.game_id=g.id
-UNION ALL SELECT 'genre','',0,jsonb_build_object('code',genre,'count',total) FROM genre_counts
+UNION ALL SELECT 'genre','',t.position,jsonb_build_object('code',t.code,
+ 'name',CASE WHEN p.locale='zh' THEN t.zh ELSE t.en END,'count',coalesce(genre_counts.total,0))
+FROM game_taxonomy_terms t CROSS JOIN settings p LEFT JOIN genre_counts ON genre_counts.genre=t.code
+WHERE t.domain='genre'
 ORDER BY 1,3,2;
 
 -- name: GameChannelNews :many

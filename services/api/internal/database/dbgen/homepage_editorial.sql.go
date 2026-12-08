@@ -10,19 +10,14 @@ import (
 )
 
 const lockHomepageEditorial = `-- name: LockHomepageEditorial :one
-SELECT revision,game_interests FROM homepage_editorial WHERE singleton FOR UPDATE
+SELECT revision FROM homepage_editorial WHERE singleton FOR UPDATE
 `
 
-type LockHomepageEditorialRow struct {
-	Revision      int64    `json:"revision"`
-	GameInterests []string `json:"game_interests"`
-}
-
-func (q *Queries) LockHomepageEditorial(ctx context.Context) (LockHomepageEditorialRow, error) {
+func (q *Queries) LockHomepageEditorial(ctx context.Context) (int64, error) {
 	row := q.db.QueryRow(ctx, lockHomepageEditorial)
-	var i LockHomepageEditorialRow
-	err := row.Scan(&i.Revision, &i.GameInterests)
-	return i, err
+	var revision int64
+	err := row.Scan(&revision)
+	return revision, err
 }
 
 const managedHomepageEntities = `-- name: ManagedHomepageEntities :many
@@ -88,18 +83,16 @@ func (q *Queries) ManagedHomepageEntities(ctx context.Context, arg ManagedHomepa
 }
 
 const managedHomepageGameInterests = `-- name: ManagedHomepageGameInterests :many
-SELECT t.code,c.code AS category,(visible.id IS NOT NULL)::boolean AS public,t.localizations
+SELECT t.code,t.domain AS category,jsonb_build_array(jsonb_build_object('locale','zh','name',t.zh),
+ jsonb_build_object('locale','en','name',t.en))::jsonb AS localizations
 FROM unnest($1::text[]) WITH ORDINALITY wanted(code,position)
-JOIN game_editorial_tags t ON t.code=wanted.code
-JOIN game_editorial_tag_categories c ON c.id=t.category_id
-LEFT JOIN game_public_editorial_tags visible ON visible.id=t.id
+JOIN game_taxonomy_terms t ON t.code=wanted.code
 ORDER BY wanted.position
 `
 
 type ManagedHomepageGameInterestsRow struct {
 	Code          string `json:"code"`
 	Category      string `json:"category"`
-	Public        bool   `json:"public"`
 	Localizations []byte `json:"localizations"`
 }
 
@@ -112,12 +105,7 @@ func (q *Queries) ManagedHomepageGameInterests(ctx context.Context, codes []stri
 	items := []ManagedHomepageGameInterestsRow{}
 	for rows.Next() {
 		var i ManagedHomepageGameInterestsRow
-		if err := rows.Scan(
-			&i.Code,
-			&i.Category,
-			&i.Public,
-			&i.Localizations,
-		); err != nil {
+		if err := rows.Scan(&i.Code, &i.Category, &i.Localizations); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -129,9 +117,9 @@ func (q *Queries) ManagedHomepageGameInterests(ctx context.Context, codes []stri
 }
 
 const publicHomepageGameInterests = `-- name: PublicHomepageGameInterests :many
-SELECT game_editorial_label(t.code,t.localizations,$1::text)::jsonb AS label
+SELECT jsonb_build_object('code',t.code,'name',CASE WHEN $1::text='zh' THEN t.zh ELSE t.en END)::jsonb AS label
 FROM unnest($2::text[]) WITH ORDINALITY wanted(code,position)
-JOIN game_public_editorial_tags t ON t.code=wanted.code
+JOIN game_taxonomy_terms t ON t.code=wanted.code
 ORDER BY wanted.position
 `
 

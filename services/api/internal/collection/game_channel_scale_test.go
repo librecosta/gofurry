@@ -26,9 +26,10 @@ func TestGameChannelScale(t *testing.T) {
 	prior := 0
 	for _, size := range []int{100, 1000, 10000} {
 		execSQL(t, pool, `WITH rows AS (
-   INSERT INTO games(id,public_id,slug,status,content_rating,first_published_at,published_at)
+   INSERT INTO games(id,public_id,slug,status,content_rating,first_published_at,published_at,published_information)
    SELECT uuidv7(),'3'||lpad(n::text,15,'0'),'scale-'||n,'published','sfw',
-    now()-make_interval(secs=>n),now()-make_interval(secs=>n)
+    now()-make_interval(secs=>n),now()-make_interval(secs=>n),
+    '{"classification":{"primary":"adventure"}}'::jsonb
    FROM generate_series($1::int,$2::int) n RETURNING id,public_id)
    INSERT INTO game_published_localizations(game_id,locale,name,summary,revision) SELECT id,'en','Scale Game '||public_id,'Discovered catalog fixture',1 FROM rows`, prior+1, size)
 		execSQL(t, pool, `INSERT INTO game_sources(id,game_id,platform_code,external_key,source_url)

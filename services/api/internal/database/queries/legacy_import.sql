@@ -55,23 +55,23 @@ SELECT EXISTS(SELECT 1 FROM game_localizations l WHERE lower(btrim(l.name))=ANY(
  UNION ALL SELECT 1 FROM games WHERE slug=sqlc.arg(slug)::text);
 
 -- name: LegacyEditorialCodeExists :one
-SELECT (CASE sqlc.arg(kind)::text WHEN 'tag' THEN EXISTS(SELECT 1 FROM game_editorial_tags WHERE code=sqlc.arg(code)::text)
- WHEN 'tag_category' THEN EXISTS(SELECT 1 FROM game_editorial_tag_categories WHERE code=sqlc.arg(code)::text)
+SELECT (CASE sqlc.arg(kind)::text WHEN 'tag' THEN EXISTS(SELECT 1 FROM legacy_game_tags WHERE code=sqlc.arg(code)::text)
+ WHEN 'tag_category' THEN EXISTS(SELECT 1 FROM legacy_game_tag_categories WHERE code=sqlc.arg(code)::text)
  ELSE false END)::boolean;
 
--- name: AddGameEditorialCategory :exec
-INSERT INTO game_editorial_tag_categories (id,code,localizations,sort_order,archived_at)
+-- name: ArchiveLegacyGameTagCategory :exec
+INSERT INTO legacy_game_tag_categories (id,code,localizations,sort_order,archived_at)
 VALUES ($1,$2,$3,$4,$5);
 
--- name: AddGameEditorialTag :exec
-INSERT INTO game_editorial_tags (id,category_id,code,localizations,archived_at)
+-- name: ArchiveLegacyGameTag :exec
+INSERT INTO legacy_game_tags (id,category_id,code,localizations,archived_at)
 VALUES ($1,$2,$3,$4,$5);
 
--- name: AddGameEditorialMember :exec
-INSERT INTO game_editorial_tag_members (game_id,tag_id,role) VALUES ($1,$2,$3);
+-- name: ArchiveLegacyGameTagAssignment :exec
+INSERT INTO legacy_game_tag_members (game_id,tag_id,role) VALUES ($1,$2,$3);
 
--- name: AddGameCollectionRule :exec
-INSERT INTO game_collection_tag_rules (collection_id,tag_id) VALUES ($1,$2);
+-- name: ArchiveLegacyGameCollectionRule :exec
+INSERT INTO legacy_game_collection_tag_rules (collection_id,tag_id) VALUES ($1,$2);
 
 -- name: AddGameCollectionExclusion :exec
 INSERT INTO game_collection_exclusions (collection_id,game_id) VALUES ($1,$2);
@@ -80,10 +80,10 @@ INSERT INTO game_collection_exclusions (collection_id,game_id) VALUES ($1,$2);
 SELECT * FROM game_collections WHERE id=$1 FOR UPDATE;
 
 -- name: LockLegacyTag :one
-SELECT * FROM game_editorial_tags WHERE id=$1 FOR UPDATE;
+SELECT * FROM legacy_game_tags WHERE id=$1 FOR UPDATE;
 
 -- name: LockLegacyTagCategory :one
-SELECT * FROM game_editorial_tag_categories WHERE id=$1 FOR UPDATE;
+SELECT * FROM legacy_game_tag_categories WHERE id=$1 FOR UPDATE;
 
 -- name: ReadLegacyEntity :one
 SELECT t.public_id,t.revision,t.snapshot FROM (
@@ -95,25 +95,25 @@ SELECT t.public_id,t.revision,t.snapshot FROM (
  SELECT g.public_id,g.revision,jsonb_build_object('entity',to_jsonb(g),
  'locales',(SELECT jsonb_agg(to_jsonb(l) ORDER BY l.locale) FROM game_localizations l WHERE l.game_id=g.id),
  'sources',(SELECT jsonb_agg(to_jsonb(v) ORDER BY v.id) FROM game_sources v WHERE v.game_id=g.id),
- 'tags',(SELECT jsonb_agg(to_jsonb(t) ORDER BY t.tag_id) FROM game_editorial_tag_members t WHERE t.game_id=g.id))
+ 'tags',(SELECT jsonb_agg(to_jsonb(t) ORDER BY t.tag_id) FROM legacy_game_tag_members t WHERE t.game_id=g.id))
  FROM games g WHERE g.id=sqlc.arg(target_id) AND sqlc.arg(kind)='game'
  UNION ALL
  SELECT c.public_id,c.revision,jsonb_build_object('entity',to_jsonb(c)-ARRAY['updated_at','revision','derived_membership_revision']::text[],
  'editorial_revision',c.revision-c.derived_membership_revision,
  'members',(SELECT jsonb_agg(to_jsonb(m) ORDER BY m.position) FROM game_collection_members m WHERE m.collection_id=c.id),
- 'rules',(SELECT jsonb_agg(to_jsonb(r) ORDER BY r.tag_id) FROM game_collection_tag_rules r WHERE r.collection_id=c.id),
+ 'rules',(SELECT jsonb_agg(to_jsonb(r) ORDER BY r.tag_id) FROM legacy_game_collection_tag_rules r WHERE r.collection_id=c.id),
  'exclusions',(SELECT jsonb_agg(to_jsonb(e) ORDER BY e.game_id) FROM game_collection_exclusions e WHERE e.collection_id=c.id))
  FROM game_collections c WHERE c.id=sqlc.arg(target_id) AND sqlc.arg(kind)='collection'
  UNION ALL
- SELECT ''::text,1::bigint,to_jsonb(t) FROM game_editorial_tags t WHERE t.id=sqlc.arg(target_id) AND sqlc.arg(kind)='tag'
+ SELECT ''::text,1::bigint,to_jsonb(t) FROM legacy_game_tags t WHERE t.id=sqlc.arg(target_id) AND sqlc.arg(kind)='tag'
  UNION ALL
- SELECT ''::text,1::bigint,to_jsonb(k) FROM game_editorial_tag_categories k WHERE k.id=sqlc.arg(target_id) AND sqlc.arg(kind)='tag_category'
+ SELECT ''::text,1::bigint,to_jsonb(k) FROM legacy_game_tag_categories k WHERE k.id=sqlc.arg(target_id) AND sqlc.arg(kind)='tag_category'
 ) t;
 
 -- name: LegacyCollectionCounts :one
 SELECT
  (SELECT count(*) FROM game_collection_members WHERE collection_id=sqlc.arg(id)::uuid) AS manual_count,
- (SELECT count(*) FROM game_collection_tag_rules WHERE collection_id=sqlc.arg(id)::uuid) AS rule_count,
+ (SELECT count(*) FROM legacy_game_collection_tag_rules WHERE collection_id=sqlc.arg(id)::uuid) AS rule_count,
  (SELECT count(*) FROM game_collection_exclusions WHERE collection_id=sqlc.arg(id)::uuid) AS exclusion_count,
  (SELECT count(*) FROM game_collection_members m JOIN game_collection_exclusions e USING (collection_id,game_id)
   WHERE m.collection_id=sqlc.arg(id)::uuid) AS manual_excluded_count,

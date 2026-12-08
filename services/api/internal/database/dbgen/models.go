@@ -221,11 +221,12 @@ type GameChannelLocale struct {
 }
 
 type GameChannelPublic struct {
-	ID                  uuid.UUID          `json:"id"`
-	PublicID            string             `json:"public_id"`
-	Slug                string             `json:"slug"`
-	FirstPublishedAt    pgtype.Timestamptz `json:"first_published_at"`
-	IntakeDisplaySource *uuid.UUID         `json:"intake_display_source"`
+	ID                   uuid.UUID          `json:"id"`
+	PublicID             string             `json:"public_id"`
+	Slug                 string             `json:"slug"`
+	FirstPublishedAt     pgtype.Timestamptz `json:"first_published_at"`
+	IntakeDisplaySource  *uuid.UUID         `json:"intake_display_source"`
+	PublishedInformation []byte             `json:"published_information"`
 }
 
 type GameChannelSteam struct {
@@ -271,37 +272,15 @@ type GameCollectionMember struct {
 	Position     int32     `json:"position"`
 }
 
-type GameCollectionTagRule struct {
+type GameCollectionTaxonomyRule struct {
 	CollectionID uuid.UUID `json:"collection_id"`
-	TagID        uuid.UUID `json:"tag_id"`
+	Code         string    `json:"code"`
 }
 
 type GameDraftRichDetail struct {
 	GameID  uuid.UUID `json:"game_id"`
 	Locale  string    `json:"locale"`
 	Details []byte    `json:"details"`
-}
-
-type GameEditorialTag struct {
-	ID            uuid.UUID          `json:"id"`
-	CategoryID    uuid.UUID          `json:"category_id"`
-	Code          string             `json:"code"`
-	Localizations []byte             `json:"localizations"`
-	ArchivedAt    pgtype.Timestamptz `json:"archived_at"`
-}
-
-type GameEditorialTagCategory struct {
-	ID            uuid.UUID          `json:"id"`
-	Code          string             `json:"code"`
-	Localizations []byte             `json:"localizations"`
-	SortOrder     int32              `json:"sort_order"`
-	ArchivedAt    pgtype.Timestamptz `json:"archived_at"`
-}
-
-type GameEditorialTagMember struct {
-	GameID uuid.UUID `json:"game_id"`
-	TagID  uuid.UUID `json:"tag_id"`
-	Role   string    `json:"role"`
 }
 
 type GameEvidenceNews struct {
@@ -391,12 +370,6 @@ type GamePriceObservation struct {
 	Discount      pgtype.Int4        `json:"discount"`
 	ConfirmedAt   pgtype.Timestamptz `json:"confirmed_at"`
 	OutputSchema  int32              `json:"output_schema"`
-}
-
-type GamePublicEditorialTag struct {
-	ID            uuid.UUID `json:"id"`
-	Code          string    `json:"code"`
-	Localizations []byte    `json:"localizations"`
 }
 
 type GamePublishedLocalization struct {
@@ -528,6 +501,21 @@ type GameSteamEventVersion struct {
 	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
 }
 
+type GameTaxonomyDomain struct {
+	Code     string `json:"code"`
+	Zh       string `json:"zh"`
+	En       string `json:"en"`
+	Position int32  `json:"position"`
+}
+
+type GameTaxonomyTerm struct {
+	Code     string `json:"code"`
+	Domain   string `json:"domain"`
+	Zh       string `json:"zh"`
+	En       string `json:"en"`
+	Position int32  `json:"position"`
+}
+
 type HarvestFirstCollection struct {
 	Provider    string             `json:"provider"`
 	PublicID    string             `json:"public_id"`
@@ -647,6 +635,11 @@ type LegacyEditorialMapping struct {
 	FirstPlanSha256  string    `json:"first_plan_sha256"`
 }
 
+type LegacyGameCollectionTagRule struct {
+	CollectionID uuid.UUID `json:"collection_id"`
+	TagID        uuid.UUID `json:"tag_id"`
+}
+
 type LegacyGameID struct {
 	LegacyDeployment string             `json:"legacy_deployment"`
 	LegacyID         int64              `json:"legacy_id"`
@@ -657,6 +650,28 @@ type LegacyGameID struct {
 	DecisionSha256   string             `json:"decision_sha256"`
 	VerifiedAt       pgtype.Timestamptz `json:"verified_at"`
 	VerifiedBy       pgtype.Text        `json:"verified_by"`
+}
+
+type LegacyGameTag struct {
+	ID            uuid.UUID          `json:"id"`
+	CategoryID    uuid.UUID          `json:"category_id"`
+	Code          string             `json:"code"`
+	Localizations []byte             `json:"localizations"`
+	ArchivedAt    pgtype.Timestamptz `json:"archived_at"`
+}
+
+type LegacyGameTagCategory struct {
+	ID            uuid.UUID          `json:"id"`
+	Code          string             `json:"code"`
+	Localizations []byte             `json:"localizations"`
+	SortOrder     int32              `json:"sort_order"`
+	ArchivedAt    pgtype.Timestamptz `json:"archived_at"`
+}
+
+type LegacyGameTagMember struct {
+	GameID uuid.UUID `json:"game_id"`
+	TagID  uuid.UUID `json:"tag_id"`
+	Role   string    `json:"role"`
 }
 
 type LegacyImportBatch struct {
@@ -705,6 +720,11 @@ type ManagementOperation struct {
 	Target     string             `json:"target"`
 	Revision   int64              `json:"revision"`
 	OccurredAt pgtype.Timestamptz `json:"occurred_at"`
+}
+
+type PriorTaxonomyCollectionMember struct {
+	CollectionID uuid.UUID `json:"collection_id"`
+	GameID       uuid.UUID `json:"game_id"`
 }
 
 type Site struct {
@@ -1184,6 +1204,13 @@ type SteamGameDailyFact struct {
 	ObservedAt    pgtype.Timestamptz `json:"observed_at"`
 	ConfirmedAt   pgtype.Timestamptz `json:"confirmed_at"`
 	Normalizer    int32              `json:"normalizer"`
+}
+
+type TaxonomyConversion struct {
+	OldCode    string `json:"old_code"`
+	Code       string `json:"code"`
+	Component  int32  `json:"component"`
+	Equivalent bool   `json:"equivalent"`
 }
 
 type WallpaperAuditLog struct {

@@ -3,7 +3,7 @@ SELECT revision,featured_sites,featured_games,site_interests,game_interests
 FROM homepage_editorial WHERE singleton;
 
 -- name: LockHomepageEditorial :one
-SELECT revision,game_interests FROM homepage_editorial WHERE singleton FOR UPDATE;
+SELECT revision FROM homepage_editorial WHERE singleton FOR UPDATE;
 
 -- name: SaveHomepageEditorial :one
 UPDATE homepage_editorial
@@ -27,11 +27,10 @@ LEFT JOIN game_channel_public visible ON visible.id=g.id
 ORDER BY kind,position;
 
 -- name: ManagedHomepageGameInterests :many
-SELECT t.code,c.code AS category,(visible.id IS NOT NULL)::boolean AS public,t.localizations
+SELECT t.code,t.domain AS category,jsonb_build_array(jsonb_build_object('locale','zh','name',t.zh),
+ jsonb_build_object('locale','en','name',t.en))::jsonb AS localizations
 FROM unnest(sqlc.arg(codes)::text[]) WITH ORDINALITY wanted(code,position)
-JOIN game_editorial_tags t ON t.code=wanted.code
-JOIN game_editorial_tag_categories c ON c.id=t.category_id
-LEFT JOIN game_public_editorial_tags visible ON visible.id=t.id
+JOIN game_taxonomy_terms t ON t.code=wanted.code
 ORDER BY wanted.position;
 
 -- name: PublicHomepageSites :many
@@ -53,7 +52,7 @@ JOIN game_channel_public g ON g.public_id=wanted.public_id
 ORDER BY wanted.position;
 
 -- name: PublicHomepageGameInterests :many
-SELECT game_editorial_label(t.code,t.localizations,sqlc.arg(locale)::text)::jsonb AS label
+SELECT jsonb_build_object('code',t.code,'name',CASE WHEN sqlc.arg(locale)::text='zh' THEN t.zh ELSE t.en END)::jsonb AS label
 FROM unnest(sqlc.arg(codes)::text[]) WITH ORDINALITY wanted(code,position)
-JOIN game_public_editorial_tags t ON t.code=wanted.code
+JOIN game_taxonomy_terms t ON t.code=wanted.code
 ORDER BY wanted.position;

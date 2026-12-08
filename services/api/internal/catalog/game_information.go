@@ -18,15 +18,20 @@ var gameRuntimePlatforms = []string{"windows", "macos", "linux", "android", "ios
 var gameDistributionPlatforms = []string{"steam", "itch_io", "epic", "gog", "google_play", "app_store", "roblox", "website", "other"}
 
 type GameInformation struct {
-	RuntimePlatforms   []string           `json:"runtime_platforms,omitempty"`
-	SupportedLanguages []string           `json:"supported_languages,omitempty"`
-	OfficialLinks      []SiteOfficialLink `json:"official_links,omitempty"`
-	DevelopmentEnded   bool               `json:"development_ended,omitzero"`
-	ServiceEnded       bool               `json:"service_ended,omitzero"`
+	Classification     *GameClassification `json:"classification,omitempty"`
+	RuntimePlatforms   []string            `json:"runtime_platforms,omitempty"`
+	SupportedLanguages []string            `json:"supported_languages,omitempty"`
+	OfficialLinks      []SiteOfficialLink  `json:"official_links,omitempty"`
+	DevelopmentEnded   bool                `json:"development_ended,omitzero"`
+	ServiceEnded       bool                `json:"service_ended,omitzero"`
 }
 
-func normalizeGameInformation(in GameInformation) ([]byte, error) {
+func normalizeGameInformation(ctx context.Context, q *dbgen.Queries, in GameInformation) ([]byte, error) {
 	var err error
+	in.Classification, err = normalizeGameClassification(ctx, q, in.Classification)
+	if err != nil {
+		return nil, err
+	}
 	selected := in.RuntimePlatforms
 	if slices.ContainsFunc(selected, func(code string) bool {
 		return code != "mac" && !slices.Contains(gameRuntimePlatforms, code)
@@ -71,11 +76,11 @@ func saveGameEditorial(ctx context.Context, q *dbgen.Queries, game dbgen.Game, i
 		if err != nil {
 			return game, err
 		}
-		information, err = normalizeGameInformation(*in.Information)
+		information, err = normalizeGameInformation(ctx, q, *in.Information)
 		if err != nil {
 			return game, err
 		}
-		old, err := normalizeGameInformation(current)
+		old, err := normalizeGameInformation(ctx, q, current)
 		if err != nil {
 			return game, err
 		}
@@ -180,7 +185,7 @@ func replaceGameDistribution(ctx context.Context, q *dbgen.Queries, id uuid.UUID
 }
 
 func SteamEditorialSuggestions(details SteamDetails) GameInformation {
-	var out GameInformation
+	out := GameInformation{Classification: steamClassificationSuggestions(details)}
 	if p := details.Platforms; p != nil {
 		for _, platform := range []struct {
 			code      string

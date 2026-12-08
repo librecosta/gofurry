@@ -81,103 +81,6 @@ func (s *Service) BulkEditSites(ctx context.Context, in BulkSiteEdit, region, ac
 
 const maxEditorialRelations = 128
 
-type EditorialTagAssignment struct {
-	Code string `json:"code"`
-	Role string `json:"role"`
-}
-
-type EditorialTagEdit struct {
-	Revision int64                    `json:"revision"`
-	Tags     []EditorialTagAssignment `json:"tags"`
-}
-
-type EditorialGameTags struct {
-	Revision int64                         `json:"revision"`
-	Tags     []dbgen.ManagementGameTagsRow `json:"tags"`
-}
-
-func (s *Service) ManagementGameTags(ctx context.Context, id string) (EditorialGameTags, error) {
-	return write(ctx, s, func(ctx context.Context, q *dbgen.Queries) (EditorialGameTags, error) {
-		row, err := q.LockGamePublicID(ctx, id)
-		if err != nil {
-			return EditorialGameTags{}, err
-		}
-		tags, err := q.ManagementGameTags(ctx, row.ID)
-		return EditorialGameTags{Revision: row.Revision, Tags: tags}, err
-	})
-}
-
-func editorialReference(err error) error {
-	if errors.Is(err, pgx.ErrNoRows) {
-		return ErrInvalid
-	}
-	return err
-}
-
-func (s *Service) EditManagementGameTags(ctx context.Context, id string, in EditorialTagEdit) (ManagementResult, error) {
-	if in.Tags == nil || len(in.Tags) > maxEditorialRelations {
-		return ManagementResult{}, ErrInvalid
-	}
-	desired := make(map[string]string, len(in.Tags))
-	roles := map[string]bool{}
-	for _, tag := range in.Tags {
-		if !ValidEditorialCode(tag.Code) || desired[tag.Code] != "" ||
-			tag.Role != "normal" && tag.Role != "primary" && tag.Role != "secondary" ||
-			tag.Role != "normal" && roles[tag.Role] {
-			return ManagementResult{}, ErrInvalid
-		}
-		desired[tag.Code], roles[tag.Role] = tag.Role, true
-	}
-	return write(ctx, s, func(ctx context.Context, q *dbgen.Queries) (ManagementResult, error) {
-		if err := q.LockEditorialDefinitions(ctx); err != nil {
-			return ManagementResult{}, err
-		}
-		row, err := q.LockGamePublicID(ctx, id)
-		if err != nil {
-			return ManagementResult{}, err
-		}
-		if err = editable(in.Revision, row.Revision, row.Status); err != nil {
-			return ManagementResult{}, err
-		}
-		current, err := q.ManagementGameTags(ctx, row.ID)
-		if err != nil {
-			return ManagementResult{}, err
-		}
-		existing := make(map[string]string, len(current))
-		changed := false
-		for _, tag := range current {
-			existing[tag.Code] = tag.Role
-			if desired[tag.Code] == tag.Role {
-				continue
-			}
-			changed = true
-			if err = q.RemoveGameEditorialMember(ctx, dbgen.RemoveGameEditorialMemberParams{GameID: row.ID, Code: tag.Code}); err != nil {
-				return ManagementResult{}, err
-			}
-		}
-		for _, tag := range in.Tags {
-			if existing[tag.Code] == tag.Role {
-				continue
-			}
-			changed = true
-			key, err := q.ResolveEditorialTag(ctx, tag.Code)
-			if err != nil {
-				return ManagementResult{}, editorialReference(err)
-			}
-			if err = q.AddGameEditorialMember(ctx, dbgen.AddGameEditorialMemberParams{GameID: row.ID, TagID: key, Role: tag.Role}); err != nil {
-				return ManagementResult{}, err
-			}
-		}
-		if changed {
-			if err = q.TouchLegacyGameTags(ctx, row.ID); err != nil {
-				return ManagementResult{}, err
-			}
-			row.Revision++
-		}
-		return ManagementResult{Target: row.PublicID, Revision: row.Revision}, nil
-	})
-}
-
 type CollectionRules struct {
 	Revision   int64                                     `json:"revision"`
 	Tags       []dbgen.ManagementCollectionTagsRow       `json:"tags"`
@@ -238,9 +141,6 @@ func (s *Service) EditManagementCollectionRules(ctx context.Context, id string, 
 		return ManagementResult{}, ErrInvalid
 	}
 	return write(ctx, s, func(ctx context.Context, q *dbgen.Queries) (ManagementResult, error) {
-		if err := q.LockEditorialDefinitions(ctx); err != nil {
-			return ManagementResult{}, err
-		}
 		row, err := q.LockGameCollection(ctx, id)
 		if err != nil {
 			return ManagementResult{}, err
@@ -276,12 +176,16 @@ func editCollectionTags(ctx context.Context, q *dbgen.Queries, id uuid.UUID, des
 		func(code string) error {
 			return q.RemoveGameCollectionRule(ctx, dbgen.RemoveGameCollectionRuleParams{CollectionID: id, Code: code})
 		}, func(code string) error {
-			tag, err := q.ResolveEditorialTag(ctx, code)
-			if err != nil {
-				return editorialReference(err)
-			}
-			return q.AddGameCollectionRule(ctx, dbgen.AddGameCollectionRuleParams{CollectionID: id, TagID: tag})
+			_, err := q.AddGameTaxonomyCollectionRule(ctx, dbgen.AddGameTaxonomyCollectionRuleParams{CollectionID: id, Code: code})
+			return editorialReference(err)
 		})
+}
+
+func editorialReference(err error) error {
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrInvalid
+	}
+	return err
 }
 
 func editCollectionExclusions(ctx context.Context, q *dbgen.Queries, id uuid.UUID, desired []string) error {

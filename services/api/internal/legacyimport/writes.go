@@ -141,7 +141,7 @@ func (e *engine) create(q *dbgen.Queries, it intent) (uuid.UUID, error) {
 		return row.ID, err
 	case categories:
 		id := uuid.NewV7()
-		return id, q.AddGameEditorialCategory(e.ctx, dbgen.AddGameEditorialCategoryParams{ID: id, Code: it.Code,
+		return id, q.ArchiveLegacyGameTagCategory(e.ctx, dbgen.ArchiveLegacyGameTagCategoryParams{ID: id, Code: it.Code,
 			Localizations: encode(it.Editorial.Localizations), SortOrder: it.Sort,
 			ArchivedAt: pgtype.Timestamptz{Time: it.ArchivedAt, Valid: !it.ArchivedAt.IsZero()}})
 	case tags:
@@ -153,7 +153,7 @@ func (e *engine) create(q *dbgen.Queries, it intent) (uuid.UUID, error) {
 			return uuid.UUID{}, err
 		}
 		id := uuid.NewV7()
-		return id, q.AddGameEditorialTag(e.ctx, dbgen.AddGameEditorialTagParams{ID: id, CategoryID: category.ID, Code: it.Code,
+		return id, q.ArchiveLegacyGameTag(e.ctx, dbgen.ArchiveLegacyGameTagParams{ID: id, CategoryID: category.ID, Code: it.Code,
 			Localizations: encode(it.Editorial.Localizations), ArchivedAt: pgtype.Timestamptz{Time: it.ArchivedAt, Valid: !it.ArchivedAt.IsZero()}})
 	default:
 		return uuid.UUID{}, catalog.ErrInvalid
@@ -207,7 +207,7 @@ func (e *engine) relations(q *dbgen.Queries, bound *catalog.Service, it intent, 
 
 	if it.Key.Table == games {
 		for _, r := range it.Relations {
-			if err := q.AddGameEditorialMember(e.ctx, dbgen.AddGameEditorialMemberParams{GameID: state.ID, TagID: refs[r.Reference.String()].ID, Role: r.Role}); err != nil {
+			if err := q.ArchiveLegacyGameTagAssignment(e.ctx, dbgen.ArchiveLegacyGameTagAssignmentParams{GameID: state.ID, TagID: refs[r.Reference.String()].ID, Role: r.Role}); err != nil {
 				return err
 			}
 		}
@@ -235,7 +235,7 @@ func (e *engine) relations(q *dbgen.Queries, bound *catalog.Service, it intent, 
 		}
 	}
 	for _, id := range ruleIDs {
-		if err := q.AddGameCollectionRule(e.ctx, dbgen.AddGameCollectionRuleParams{CollectionID: state.ID, TagID: id}); err != nil {
+		if err := q.ArchiveLegacyGameCollectionRule(e.ctx, dbgen.ArchiveLegacyGameCollectionRuleParams{CollectionID: state.ID, TagID: id}); err != nil {
 			return err
 		}
 	}

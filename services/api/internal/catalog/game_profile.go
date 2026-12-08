@@ -16,6 +16,7 @@ import (
 type GameProfile struct {
 	Summary
 	GameInformation
+	Taxonomy           []GameTaxonomyLabel      `json:"taxonomy,omitempty"`
 	SystemRequirements []GameSystemRequirements `json:"system_requirements,omitempty"`
 	ReleaseState       string                   `json:"release_state"`
 	Release            *GameRelease             `json:"release,omitempty"`
@@ -255,6 +256,13 @@ func (s *Service) PublicGameProfile(ctx context.Context, market ChannelMarket, i
 		Summary: p.Summary, GameInformation: p.GameInformation,
 		PublishedDetails: publishedGameRichDetails(p.Presentation, locale),
 		Sources:          []GameProfileSource{}, Related: []RelatedGame{}, NewsStatus: "available",
+	}
+	labels, err := q.GamePublishedTaxonomy(ctx, dbgen.GamePublishedTaxonomyParams{PublicID: id, Locale: locale})
+	if err != nil {
+		return GameProfile{}, classify(err)
+	}
+	if json.Unmarshal(labels, &out.Taxonomy) != nil {
+		return GameProfile{}, ErrUnavailable
 	}
 	out.SystemRequirements, err = readGameSystemRequirements(ctx, q, id, steamLocale(locale), country, egress)
 	if err != nil {

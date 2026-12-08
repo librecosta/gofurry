@@ -13,7 +13,7 @@ import (
 
 const readGamePresentation = `-- name: ReadGamePresentation :one
 WITH work AS MATERIALIZED (
- SELECT p.id, p.public_id, p.slug, p.first_published_at, p.intake_display_source FROM game_channel_public p WHERE p.public_id=$3
+ SELECT p.id, p.public_id, p.slug, p.first_published_at, p.intake_display_source, p.published_information FROM game_channel_public p WHERE p.public_id=$3
 ), sources AS MATERIALIZED (
  SELECT s.id, s.game_id, s.platform_code, s.external_key, s.source_url, s.active, s.channel_name, s.delisted, s.demo, s.free_distribution, s.distribution_key FROM game_sources s JOIN work g ON s.game_id=g.id
  ORDER BY s.active DESC,s.platform_code,s.external_key LIMIT 16

@@ -4,8 +4,8 @@ import { ArrowRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowRight'
 import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/ssr/MagnifyingGlass'
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { localizedPath, type Locale } from '../locale-path'
-import { criteriaQuery, displayCopy, gamePath, genres, mediaURL, phases, prices, sorts, stores, systems,
-  type Collection, type Criteria, type Game, type Home, type List, type Summary } from './data'
+import { criteriaQuery, displayCopy, gamePath, mediaURL, phases, prices, sorts, stores, systems,
+  type Collection, type Criteria, type Directory, type Game, type Home, type List, type Summary } from './data'
 import type { Page } from './load'
 import { text } from './messages'
 import styles from './games.module.scss'
@@ -132,7 +132,7 @@ function HomePage({ page, home }: { page: Page; home: Home }) {
     {genresAvailable.length > 0 && <section className={styles.lane}>
       <h2>{m.explore}</h2>
       <ul className={styles.genres}>{genresAvailable.map(item => <li key={item.code}>
-        <Link to={directory} href={directory + criteriaQuery({ genre: item.code })}>{m[item.code]} <span>{item.count}</span></Link>
+        <Link to={directory} href={directory + criteriaQuery({ genre: item.code })}>{item.name} <span>{item.count}</span></Link>
       </li>)}</ul>
     </section>}
     <Lane heading={m.offers} page={page} items={home.offers} />
@@ -149,7 +149,7 @@ function HomePage({ page, home }: { page: Page; home: Home }) {
   </>
 }
 
-function DirectoryFilters({ page }: { page: Page }) {
+function DirectoryFilters({ page, genres }: { page: Page; genres: Directory['genre_options'] }) {
   const m = text[page.locale]
   const navigate = useNavigate()
   const [draft, setDraft] = useState(page.criteria)
@@ -201,9 +201,9 @@ function DirectoryFilters({ page }: { page: Page }) {
     </div>
     <fieldset className={styles.genreFilters}>
       <legend>{m.genre}</legend><div>
-        {genres.map(code => <label key={code}><input type="checkbox" checked={selectedGenres.includes(code)}
+        {genres.map(({ code, name }) => <label key={code}><input type="checkbox" checked={selectedGenres.includes(code)}
           onChange={event => set('genre', (event.target.checked ? [...selectedGenres, code] : selectedGenres.filter(item => item !== code)).sort().join(','))} />
-          {m[code]}</label>)}
+          {name}</label>)}
       </div>
       {draft.genre && <input type="hidden" name="genre" value={draft.genre} />}
     </fieldset>
@@ -223,11 +223,11 @@ function Pagination({ page, after }: { page: Page; after?: string }) {
   </nav>
 }
 
-function DirectoryPage({ page, list }: { page: Page; list: List<Game> }) {
+function DirectoryPage({ page, list }: { page: Page; list: Directory }) {
   const m = text[page.locale]
   return <>
     <section className={styles.pageHeading}><h1>{m.directory}</h1><p>{m.directoryIntro}</p></section>
-    <DirectoryFilters page={page} />
+    <DirectoryFilters page={page} genres={list.genre_options} />
     <div className={styles.results} aria-live="polite">
       {list.items.length > 0 ? <div className={styles.grid} aria-label={m.directory}>
         {list.items.map(game => <Card key={game.public_id} game={game} page={page} />)}
@@ -302,7 +302,7 @@ export function GameChannelPage({ page }: { page: Page }) {
   </section>
   else if ('featured' in page.data) body = <HomePage page={page} home={page.data} />
   else if ('members' in page.data) body = <CollectionPage page={page} collection={page.data} />
-  else if (page.kind === 'directory') body = <DirectoryPage page={page} list={page.data as List<Game>} />
+  else if (page.kind === 'directory') body = <DirectoryPage page={page} list={page.data as Directory} />
   else body = <CollectionsPage page={page} list={page.data} />
   return <div className={styles.content}>{body}</div>
 }

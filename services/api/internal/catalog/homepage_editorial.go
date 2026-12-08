@@ -27,7 +27,6 @@ type HomepageEditorialInterest struct {
 	Code          string         `json:"code"`
 	Category      string         `json:"category"`
 	Localizations []Localization `json:"localizations"`
-	Public        bool           `json:"public"`
 }
 
 type ManagedHomepageEditorial struct {
@@ -69,7 +68,7 @@ func (s *Service) ManagementHomepageEditorial(ctx context.Context) (ManagedHomep
 			return out, err
 		}
 		for _, tag := range tags {
-			item := HomepageEditorialInterest{Code: tag.Code, Category: tag.Category, Public: tag.Public}
+			item := HomepageEditorialInterest{Code: tag.Code, Category: tag.Category}
 			if err := json.Unmarshal(tag.Localizations, &item.Localizations); err != nil {
 				return out, err
 			}
@@ -89,11 +88,11 @@ func (s *Service) SaveHomepageEditorial(ctx context.Context, in HomepageEditoria
 		return ManagementResult{}, ErrInvalid
 	}
 	return write(ctx, s, func(ctx context.Context, q *dbgen.Queries) (ManagementResult, error) {
-		row, err := q.LockHomepageEditorial(ctx)
+		current, err := q.LockHomepageEditorial(ctx)
 		if err != nil {
 			return ManagementResult{}, err
 		}
-		if in.Revision != row.Revision {
+		if in.Revision != current {
 			return ManagementResult{}, ErrConflict
 		}
 		entities, err := q.ManagedHomepageEntities(ctx, dbgen.ManagedHomepageEntitiesParams{SiteIds: in.FeaturedSites, GameIds: in.FeaturedGames})
@@ -107,9 +106,7 @@ func (s *Service) SaveHomepageEditorial(ctx context.Context, in HomepageEditoria
 		if err != nil {
 			return ManagementResult{}, err
 		}
-		if len(tags) != len(in.GameInterests) || slices.ContainsFunc(tags, func(tag dbgen.ManagedHomepageGameInterestsRow) bool {
-			return !tag.Public && !slices.Contains(row.GameInterests, tag.Code)
-		}) {
+		if len(tags) != len(in.GameInterests) {
 			return ManagementResult{}, ErrInvalid
 		}
 		revision, err := q.SaveHomepageEditorial(ctx, dbgen.SaveHomepageEditorialParams{

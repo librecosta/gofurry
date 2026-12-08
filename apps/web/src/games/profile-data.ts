@@ -1,5 +1,5 @@
 import type { Locale } from '../locale-path'
-import { mediaURL, type Copy, type DistributionChannel, type Game, type List, type systems } from './data'
+import { mediaURL, type Copy, type DistributionChannel, type Game, type List, type TaxonomyLabel, type systems } from './data'
 
 export type Country = 'cn' | 'us' | 'hk'
 export type Currency = 'CNY' | 'USD' | 'HKD'
@@ -57,6 +57,7 @@ export type GameRequirements = {
 }
 type Requirements = { minimum?: string; recommended?: string }
 export type Profile = Related & {
+  taxonomy?: TaxonomyLabel[]
   runtime_platforms?: typeof systems[number][]; supported_languages?: string[]
   official_links?: import('../catalog/site-profile-data').OfficialLink[]; development_ended?: boolean; service_ended?: boolean
   free_distribution?: boolean; release_state?: Game['release_state']; release?: Game['release']; system_requirements?: GameRequirements[]

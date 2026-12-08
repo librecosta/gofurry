@@ -68,11 +68,13 @@ func gamePublicationContent(locales []GamePublicationLocale) ([]byte, error) {
 
 func gamePreviewToken(game dbgen.Game, draft []byte) (string, error) {
 	raw, err := json.Marshal(struct {
-		GameID   uuid.UUID
-		Revision int64
-		Slug     string
-		Content  jsontext.Value
-	}{game.ID, game.Revision, gameEditSlug(game), draft}, json.Deterministic(true))
+		GameID       uuid.UUID
+		Revision     int64
+		Slug         string
+		Content      jsontext.Value
+		Information  jsontext.Value
+		Distribution jsontext.Value
+	}{game.ID, game.Revision, gameEditSlug(game), draft, game.DraftInformation, game.DraftDistribution}, json.Deterministic(true))
 	if err != nil {
 		return "", err
 	}

@@ -143,17 +143,17 @@ var bootstrapTables = map[string]string{
 	"sites": "site:id", "site_localizations": "site:site_id", "site_addresses": "site:site_id",
 	"site_navigation_reviews": "site:site_id", "games": "game:id", "game_localizations": "game:game_id",
 	"game_sources": "game:game_id", "game_collections": "collection:id", "game_collection_members": "collection:collection_id,game:game_id",
-	"game_collection_tag_rules": "collection:collection_id,tag:tag_id", "game_collection_exclusions": "collection:collection_id,game:game_id",
-	"game_editorial_tags": "tag:id,tag_category:category_id", "game_editorial_tag_categories": "tag_category:id",
-	"game_editorial_tag_members": "game:game_id,tag:tag_id",
+	"legacy_game_collection_tag_rules": "collection:collection_id,tag:tag_id", "game_collection_exclusions": "collection:collection_id,game:game_id",
+	"legacy_game_tags": "tag:id,tag_category:category_id", "legacy_game_tag_categories": "tag_category:id",
+	"legacy_game_tag_members": "game:game_id,tag:tag_id",
 }
 
 var bootstrapWrites = map[string]string{
 	"sites": "INSERT,UPDATE", "site_localizations": "INSERT,UPDATE,DELETE", "site_addresses": "INSERT,UPDATE",
 	"site_navigation_reviews": "INSERT", "games": "INSERT,UPDATE", "game_localizations": "INSERT,UPDATE,DELETE", "game_sources": "INSERT,UPDATE",
 	"game_collections": "INSERT,UPDATE", "game_collection_members": "INSERT,DELETE",
-	"game_collection_tag_rules": "INSERT,DELETE", "game_collection_exclusions": "INSERT,DELETE",
-	"game_editorial_tags": "INSERT,UPDATE", "game_editorial_tag_categories": "INSERT,UPDATE", "game_editorial_tag_members": "INSERT",
+	"legacy_game_collection_tag_rules": "INSERT,DELETE", "game_collection_exclusions": "INSERT,DELETE",
+	"legacy_game_tags": "INSERT,UPDATE", "legacy_game_tag_categories": "INSERT,UPDATE", "legacy_game_tag_members": "INSERT",
 	"catalog_publication_decisions": "INSERT", "legacy_import_batches": "INSERT", "legacy_import_receipts": "INSERT",
 	"legacy_site_ids": "INSERT", "legacy_game_ids": "INSERT", "legacy_editorial_ids": "INSERT",
 }

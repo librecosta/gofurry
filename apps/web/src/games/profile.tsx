@@ -7,7 +7,7 @@ import { entityPath } from '../catalog/public-path'
 import type { Locale } from '../locale-path'
 import { siteLanguageName } from '../navigation/site-language'
 import { SiteOfficialLinks } from '../catalog/site-information'
-import { gamePath, genres, stores } from './data'
+import { criteriaQuery, gamePath, stores } from './data'
 import { text } from './messages'
 import { marketLabel, profileCopy } from './profile-copy'
 import { money, newsArticleID, profileMediaURL, sourceURL, storyURL, utcDate, type GameSource, type Profile, type PublicGameGallery, type StoreDetails, type Story } from './profile-data'
@@ -76,10 +76,9 @@ function Facts({ source, locale }: { source: GameSource & { details: StoreDetail
   const { details: d } = source
   const systems = (['windows','mac','linux'] as const).filter(system => d.platforms?.[system]).map(system => m[system])
   const names = (v?: { id: string; name: string }[]) => v?.map(label => label.name).join(' · ')
-  const classified = genres.filter(code => d.genre_codes?.includes(code)).map(code => text[locale][code]).join(' · ')
   const rows = [
     [m.developers, d.developers?.join(' · ')], [m.publishers, d.publishers?.join(' · ')],
-    [m.genres, classified || names(d.genres)], [m.type, d.type], [m.categories, names(d.categories)], [m.languages, d.supported_languages],
+    [m.type, d.type], [m.categories, names(d.categories)], [m.languages, d.supported_languages],
   ]
   return <article className={styles.factBlock}>
     <h3>Steam · {source.external_key}</h3>
@@ -220,6 +219,15 @@ export function GameProfileView({ page }: { page: ProfilePage }) {
           {showMedia && <GameMediaSection key={id + '/' + locale} ordered={ordered} page={page}
             steamLink={steam.map(sourceURL).find(Boolean)} />}
           {p.published_details && <ProfileRichDetails value={p.published_details} locale={locale} />}
+          {!!p.taxonomy?.length && <section className={styles.section}>
+            <h2>{locale === 'zh' ? '分类与标签' : 'Classification and tags'}</h2>
+            <ul className={styles.profileTaxonomy}>{p.taxonomy.map(term => <li key={term.code}>
+              <Link to={gamePath('directory', locale, page.region)}
+                href={gamePath('directory', locale, page.region) + criteriaQuery(term.role === 'tag' ? { tag: term.code } : { genre: term.code })}>
+                {term.name}
+              </Link>
+            </li>)}</ul>
+          </section>}
           {!!p.system_requirements?.length && <SystemRequirements sources={p.system_requirements} locale={locale} />}
           {p.steam_facts && <SteamProfileFacts key={id + '/' + locale} value={p.steam_facts} page={page} />}
           <section id="insights" className={styles.section}>

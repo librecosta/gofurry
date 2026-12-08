@@ -38,7 +38,7 @@ func (s *Service) CreateGame(ctx context.Context, in GameInput) (dbgen.Game, err
 		if in.Information == nil {
 			return row, nil
 		}
-		info, err := normalizeGameInformation(*in.Information)
+		info, err := normalizeGameInformation(ctx, q, *in.Information)
 		if err != nil {
 			return row, err
 		}

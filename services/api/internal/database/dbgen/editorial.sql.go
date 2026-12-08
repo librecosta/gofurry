@@ -8,134 +8,46 @@ package dbgen
 import (
 	"context"
 
-	"github.com/jackc/pgx/v5/pgtype"
 	"uuid"
 )
 
-const createEditorialCategory = `-- name: CreateEditorialCategory :one
-INSERT INTO game_editorial_tag_categories (id,code,localizations,sort_order)
-SELECT $1::uuid,$2::text,$3::jsonb,$4::integer
-WHERE NOT $5::boolean OR NOT EXISTS (
- SELECT 1 FROM game_editorial_tag_categories c
- WHERE c.localizations @> $3 AND $3 @> c.localizations)
-ON CONFLICT (code) DO NOTHING RETURNING game_editorial_tag_categories.code
+const addGameTaxonomyCollectionRule = `-- name: AddGameTaxonomyCollectionRule :one
+INSERT INTO game_collection_taxonomy_rules (collection_id,code)
+SELECT $1::uuid,t.code FROM game_taxonomy_terms t WHERE t.code=$2::text
+RETURNING code
 `
 
-type CreateEditorialCategoryParams struct {
-	ID         uuid.UUID `json:"id"`
-	Code       string    `json:"code"`
-	Names      []byte    `json:"names"`
-	SortOrder  int32     `json:"sort_order"`
-	CheckNames bool      `json:"check_names"`
+type AddGameTaxonomyCollectionRuleParams struct {
+	CollectionID uuid.UUID `json:"collection_id"`
+	Code         string    `json:"code"`
 }
 
-func (q *Queries) CreateEditorialCategory(ctx context.Context, arg CreateEditorialCategoryParams) (string, error) {
-	row := q.db.QueryRow(ctx, createEditorialCategory,
-		arg.ID,
-		arg.Code,
-		arg.Names,
-		arg.SortOrder,
-		arg.CheckNames,
-	)
+func (q *Queries) AddGameTaxonomyCollectionRule(ctx context.Context, arg AddGameTaxonomyCollectionRuleParams) (string, error) {
+	row := q.db.QueryRow(ctx, addGameTaxonomyCollectionRule, arg.CollectionID, arg.Code)
 	var code string
 	err := row.Scan(&code)
 	return code, err
 }
 
-const createEditorialTag = `-- name: CreateEditorialTag :one
-INSERT INTO game_editorial_tags (id,category_id,code,localizations)
-SELECT $1::uuid,$2::uuid,$3::text,$4::jsonb
-WHERE NOT $5::boolean OR NOT EXISTS (
- SELECT 1 FROM game_editorial_tags t WHERE t.category_id=$2
- AND t.localizations @> $4 AND $4 @> t.localizations)
-ON CONFLICT (code) DO NOTHING RETURNING game_editorial_tags.code
+const gameGenreOptions = `-- name: GameGenreOptions :many
+SELECT code,(CASE WHEN $1::text='zh' THEN zh ELSE en END)::text AS name
+FROM game_taxonomy_terms WHERE domain='genre' ORDER BY position
 `
 
-type CreateEditorialTagParams struct {
-	TagID      uuid.UUID `json:"tag_id"`
-	CategoryID uuid.UUID `json:"category_id"`
-	TagCode    string    `json:"tag_code"`
-	Names      []byte    `json:"names"`
-	CheckNames bool      `json:"check_names"`
-}
-
-func (q *Queries) CreateEditorialTag(ctx context.Context, arg CreateEditorialTagParams) (string, error) {
-	row := q.db.QueryRow(ctx, createEditorialTag,
-		arg.TagID,
-		arg.CategoryID,
-		arg.TagCode,
-		arg.Names,
-		arg.CheckNames,
-	)
-	var code string
-	err := row.Scan(&code)
-	return code, err
-}
-
-const editorialCategoryHasTags = `-- name: EditorialCategoryHasTags :one
-SELECT EXISTS (SELECT 1 FROM game_editorial_tags WHERE category_id=$1 AND archived_at IS NULL)::boolean
-`
-
-func (q *Queries) EditorialCategoryHasTags(ctx context.Context, categoryID uuid.UUID) (bool, error) {
-	row := q.db.QueryRow(ctx, editorialCategoryHasTags, categoryID)
-	var column_1 bool
-	err := row.Scan(&column_1)
-	return column_1, err
-}
-
-const editorialTagCategoryArchived = `-- name: EditorialTagCategoryArchived :one
-SELECT (archived_at IS NOT NULL)::boolean FROM game_editorial_tag_categories WHERE id=$1
-`
-
-func (q *Queries) EditorialTagCategoryArchived(ctx context.Context, id uuid.UUID) (bool, error) {
-	row := q.db.QueryRow(ctx, editorialTagCategoryArchived, id)
-	var column_1 bool
-	err := row.Scan(&column_1)
-	return column_1, err
-}
-
-const editorialTagIsReferenced = `-- name: EditorialTagIsReferenced :one
-SELECT (EXISTS (SELECT 1 FROM game_editorial_tag_members WHERE tag_id=$1::uuid)
- OR EXISTS (SELECT 1 FROM game_collection_tag_rules WHERE tag_id=$1::uuid))::boolean
-`
-
-func (q *Queries) EditorialTagIsReferenced(ctx context.Context, tagID uuid.UUID) (bool, error) {
-	row := q.db.QueryRow(ctx, editorialTagIsReferenced, tagID)
-	var column_1 bool
-	err := row.Scan(&column_1)
-	return column_1, err
-}
-
-const listEditorialTagCategories = `-- name: ListEditorialTagCategories :many
-SELECT code,coalesce((SELECT l->>'name' FROM jsonb_array_elements(localizations) l
- ORDER BY (l->>'locale'='zh') DESC LIMIT 1),code)::text AS name
-FROM game_editorial_tag_categories
-WHERE ($1::boolean OR archived_at IS NULL)
- AND (strpos(code,lower($2::text))>0 OR EXISTS (
-  SELECT 1 FROM jsonb_array_elements(localizations) l WHERE strpos(lower(l->>'name'),lower($2))>0)
-  OR $2='')
-ORDER BY sort_order,code LIMIT 128
-`
-
-type ListEditorialTagCategoriesParams struct {
-	IncludeArchived bool   `json:"include_archived"`
-	Keyword         string `json:"keyword"`
-}
-
-type ListEditorialTagCategoriesRow struct {
+type GameGenreOptionsRow struct {
 	Code string `json:"code"`
 	Name string `json:"name"`
 }
 
-func (q *Queries) ListEditorialTagCategories(ctx context.Context, arg ListEditorialTagCategoriesParams) ([]ListEditorialTagCategoriesRow, error) {
-	rows, err := q.db.Query(ctx, listEditorialTagCategories, arg.IncludeArchived, arg.Keyword)
+func (q *Queries) GameGenreOptions(ctx context.Context, locale string) ([]GameGenreOptionsRow, error) {
+	rows, err := q.db.Query(ctx, gameGenreOptions, locale)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ListEditorialTagCategoriesRow{}
+	items := []GameGenreOptionsRow{}
 	for rows.Next() {
-		var i ListEditorialTagCategoriesRow
+		var i GameGenreOptionsRow
 		if err := rows.Scan(&i.Code, &i.Name); err != nil {
 			return nil, err
 		}
@@ -147,46 +59,42 @@ func (q *Queries) ListEditorialTagCategories(ctx context.Context, arg ListEditor
 	return items, nil
 }
 
-const listManagedEditorialCategories = `-- name: ListManagedEditorialCategories :many
-SELECT c.code,c.localizations,c.sort_order,(c.archived_at IS NOT NULL)::boolean AS archived
-FROM game_editorial_tag_categories c
-WHERE ($1::text='' OR (c.sort_order,c.code) >
- (SELECT sort_order,code FROM game_editorial_tag_categories WHERE code=$1))
- AND ($2::text='' OR (c.archived_at IS NOT NULL)=($2='archived'))
- AND (strpos(c.code,lower($3::text))>0 OR EXISTS (
-  SELECT 1 FROM jsonb_array_elements(c.localizations) l WHERE strpos(lower(l->>'name'),lower($3))>0)
-  OR $3='')
-ORDER BY c.sort_order,c.code LIMIT 31
+const gamePublishedTaxonomy = `-- name: GamePublishedTaxonomy :one
+SELECT game_taxonomy_labels(g.published_information,$1::text)::jsonb AS labels
+FROM game_channel_public g WHERE g.public_id=$2::text
 `
 
-type ListManagedEditorialCategoriesParams struct {
-	CursorCode string `json:"cursor_code"`
-	State      string `json:"state"`
-	Keyword    string `json:"keyword"`
+type GamePublishedTaxonomyParams struct {
+	Locale   string `json:"locale"`
+	PublicID string `json:"public_id"`
 }
 
-type ListManagedEditorialCategoriesRow struct {
-	Code          string `json:"code"`
-	Localizations []byte `json:"localizations"`
-	SortOrder     int32  `json:"sort_order"`
-	Archived      bool   `json:"archived"`
+func (q *Queries) GamePublishedTaxonomy(ctx context.Context, arg GamePublishedTaxonomyParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, gamePublishedTaxonomy, arg.Locale, arg.PublicID)
+	var labels []byte
+	err := row.Scan(&labels)
+	return labels, err
 }
 
-func (q *Queries) ListManagedEditorialCategories(ctx context.Context, arg ListManagedEditorialCategoriesParams) ([]ListManagedEditorialCategoriesRow, error) {
-	rows, err := q.db.Query(ctx, listManagedEditorialCategories, arg.CursorCode, arg.State, arg.Keyword)
+const gameTaxonomyTermDomains = `-- name: GameTaxonomyTermDomains :many
+SELECT code,domain FROM game_taxonomy_terms WHERE code=ANY($1::text[])
+`
+
+type GameTaxonomyTermDomainsRow struct {
+	Code   string `json:"code"`
+	Domain string `json:"domain"`
+}
+
+func (q *Queries) GameTaxonomyTermDomains(ctx context.Context, codes []string) ([]GameTaxonomyTermDomainsRow, error) {
+	rows, err := q.db.Query(ctx, gameTaxonomyTermDomains, codes)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ListManagedEditorialCategoriesRow{}
+	items := []GameTaxonomyTermDomainsRow{}
 	for rows.Next() {
-		var i ListManagedEditorialCategoriesRow
-		if err := rows.Scan(
-			&i.Code,
-			&i.Localizations,
-			&i.SortOrder,
-			&i.Archived,
-		); err != nil {
+		var i GameTaxonomyTermDomainsRow
+		if err := rows.Scan(&i.Code, &i.Domain); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -197,58 +105,44 @@ func (q *Queries) ListManagedEditorialCategories(ctx context.Context, arg ListMa
 	return items, nil
 }
 
-const listManagedEditorialTags = `-- name: ListManagedEditorialTags :many
-SELECT t.code,c.code AS category,t.localizations,(t.archived_at IS NOT NULL)::boolean AS archived,
- (c.archived_at IS NOT NULL)::boolean AS category_archived,
- coalesce((SELECT l->>'name' FROM jsonb_array_elements(c.localizations) l
-  ORDER BY (l->>'locale'='zh') DESC LIMIT 1),c.code)::text AS category_name
-FROM game_editorial_tags t JOIN game_editorial_tag_categories c ON c.id=t.category_id
-WHERE t.code>$1::text
- AND ($2::text='' OR c.code=$2)
- AND ($3::text='' OR (t.archived_at IS NOT NULL)=($3='archived'))
- AND (strpos(t.code,lower($4::text))>0 OR EXISTS (
-  SELECT 1 FROM jsonb_array_elements(t.localizations) l WHERE strpos(lower(l->>'name'),lower($4))>0)
-  OR $4='')
-ORDER BY t.code LIMIT 31
+const listGameTaxonomy = `-- name: ListGameTaxonomy :many
+WITH counts AS (
+ SELECT selected.code,count(DISTINCT g.id) AS games
+ FROM games g CROSS JOIN LATERAL unnest(game_taxonomy_codes(g.draft_information)) selected(code)
+ WHERE g.status<>'archived' GROUP BY selected.code
+)
+SELECT d.code AS domain,d.zh AS domain_zh,d.en AS domain_en,t.code,t.zh,t.en,coalesce(c.games,0)::bigint AS game_count
+FROM game_taxonomy_domains d JOIN game_taxonomy_terms t ON t.domain=d.code
+LEFT JOIN counts c ON c.code=t.code ORDER BY d.position,t.position
 `
 
-type ListManagedEditorialTagsParams struct {
-	CursorCode string `json:"cursor_code"`
-	Category   string `json:"category"`
-	State      string `json:"state"`
-	Keyword    string `json:"keyword"`
+type ListGameTaxonomyRow struct {
+	Domain    string `json:"domain"`
+	DomainZh  string `json:"domain_zh"`
+	DomainEn  string `json:"domain_en"`
+	Code      string `json:"code"`
+	Zh        string `json:"zh"`
+	En        string `json:"en"`
+	GameCount int64  `json:"game_count"`
 }
 
-type ListManagedEditorialTagsRow struct {
-	Code             string `json:"code"`
-	Category         string `json:"category"`
-	Localizations    []byte `json:"localizations"`
-	Archived         bool   `json:"archived"`
-	CategoryArchived bool   `json:"category_archived"`
-	CategoryName     string `json:"category_name"`
-}
-
-func (q *Queries) ListManagedEditorialTags(ctx context.Context, arg ListManagedEditorialTagsParams) ([]ListManagedEditorialTagsRow, error) {
-	rows, err := q.db.Query(ctx, listManagedEditorialTags,
-		arg.CursorCode,
-		arg.Category,
-		arg.State,
-		arg.Keyword,
-	)
+func (q *Queries) ListGameTaxonomy(ctx context.Context) ([]ListGameTaxonomyRow, error) {
+	rows, err := q.db.Query(ctx, listGameTaxonomy)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ListManagedEditorialTagsRow{}
+	items := []ListGameTaxonomyRow{}
 	for rows.Next() {
-		var i ListManagedEditorialTagsRow
+		var i ListGameTaxonomyRow
 		if err := rows.Scan(
+			&i.Domain,
+			&i.DomainZh,
+			&i.DomainEn,
 			&i.Code,
-			&i.Category,
-			&i.Localizations,
-			&i.Archived,
-			&i.CategoryArchived,
-			&i.CategoryName,
+			&i.Zh,
+			&i.En,
+			&i.GameCount,
 		); err != nil {
 			return nil, err
 		}
@@ -258,49 +152,6 @@ func (q *Queries) ListManagedEditorialTags(ctx context.Context, arg ListManagedE
 		return nil, err
 	}
 	return items, nil
-}
-
-const lockEditorialCategory = `-- name: LockEditorialCategory :one
-SELECT id, code, localizations, sort_order, archived_at FROM game_editorial_tag_categories WHERE code=$1 FOR UPDATE
-`
-
-func (q *Queries) LockEditorialCategory(ctx context.Context, code string) (GameEditorialTagCategory, error) {
-	row := q.db.QueryRow(ctx, lockEditorialCategory, code)
-	var i GameEditorialTagCategory
-	err := row.Scan(
-		&i.ID,
-		&i.Code,
-		&i.Localizations,
-		&i.SortOrder,
-		&i.ArchivedAt,
-	)
-	return i, err
-}
-
-const lockEditorialDefinitions = `-- name: LockEditorialDefinitions :exec
-SELECT pg_advisory_xact_lock(hashtextextended('gofurry/editorial-tags',0))
-`
-
-func (q *Queries) LockEditorialDefinitions(ctx context.Context) error {
-	_, err := q.db.Exec(ctx, lockEditorialDefinitions)
-	return err
-}
-
-const lockEditorialTag = `-- name: LockEditorialTag :one
-SELECT id, category_id, code, localizations, archived_at FROM game_editorial_tags WHERE code=$1 FOR UPDATE
-`
-
-func (q *Queries) LockEditorialTag(ctx context.Context, code string) (GameEditorialTag, error) {
-	row := q.db.QueryRow(ctx, lockEditorialTag, code)
-	var i GameEditorialTag
-	err := row.Scan(
-		&i.ID,
-		&i.CategoryID,
-		&i.Code,
-		&i.Localizations,
-		&i.ArchivedAt,
-	)
-	return i, err
 }
 
 const managementCollectionExclusions = `-- name: ManagementCollectionExclusions :many
@@ -336,18 +187,14 @@ func (q *Queries) ManagementCollectionExclusions(ctx context.Context, collection
 }
 
 const managementCollectionTags = `-- name: ManagementCollectionTags :many
-SELECT t.code, (t.archived_at IS NOT NULL OR c.id IS NULL OR c.archived_at IS NOT NULL) AS archived,
- coalesce((SELECT l->>'name' FROM jsonb_array_elements(t.localizations) l
-  ORDER BY (l->>'locale'='zh') DESC LIMIT 1),t.code)::text AS name
-FROM game_collection_tag_rules r JOIN game_editorial_tags t ON t.id=r.tag_id
-LEFT JOIN game_editorial_tag_categories c ON c.id=t.category_id
-WHERE r.collection_id=$1 ORDER BY t.code
+SELECT t.code,t.zh AS name
+FROM game_collection_taxonomy_rules r JOIN game_taxonomy_terms t ON t.code=r.code
+WHERE r.collection_id=$1 ORDER BY t.domain,t.position
 `
 
 type ManagementCollectionTagsRow struct {
-	Code     string      `json:"code"`
-	Archived pgtype.Bool `json:"archived"`
-	Name     string      `json:"name"`
+	Code string `json:"code"`
+	Name string `json:"name"`
 }
 
 func (q *Queries) ManagementCollectionTags(ctx context.Context, collectionID uuid.UUID) ([]ManagementCollectionTagsRow, error) {
@@ -359,48 +206,7 @@ func (q *Queries) ManagementCollectionTags(ctx context.Context, collectionID uui
 	items := []ManagementCollectionTagsRow{}
 	for rows.Next() {
 		var i ManagementCollectionTagsRow
-		if err := rows.Scan(&i.Code, &i.Archived, &i.Name); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const managementGameTags = `-- name: ManagementGameTags :many
-SELECT t.code, a.role, (t.archived_at IS NOT NULL OR c.id IS NULL OR c.archived_at IS NOT NULL) AS archived,
- coalesce((SELECT l->>'name' FROM jsonb_array_elements(t.localizations) l
-  ORDER BY (l->>'locale'='zh') DESC LIMIT 1),t.code)::text AS name
-FROM game_editorial_tag_members a JOIN game_editorial_tags t ON t.id=a.tag_id
-LEFT JOIN game_editorial_tag_categories c ON c.id=t.category_id
-WHERE a.game_id=$1 ORDER BY a.role,t.code
-`
-
-type ManagementGameTagsRow struct {
-	Code     string      `json:"code"`
-	Role     string      `json:"role"`
-	Archived pgtype.Bool `json:"archived"`
-	Name     string      `json:"name"`
-}
-
-func (q *Queries) ManagementGameTags(ctx context.Context, gameID uuid.UUID) ([]ManagementGameTagsRow, error) {
-	rows, err := q.db.Query(ctx, managementGameTags, gameID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ManagementGameTagsRow{}
-	for rows.Next() {
-		var i ManagementGameTagsRow
-		if err := rows.Scan(
-			&i.Code,
-			&i.Role,
-			&i.Archived,
-			&i.Name,
-		); err != nil {
+		if err := rows.Scan(&i.Code, &i.Name); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -427,8 +233,7 @@ func (q *Queries) RemoveGameCollectionExclusion(ctx context.Context, arg RemoveG
 }
 
 const removeGameCollectionRule = `-- name: RemoveGameCollectionRule :exec
-DELETE FROM game_collection_tag_rules r USING game_editorial_tags t
-WHERE r.collection_id=$1 AND r.tag_id=t.id AND t.code=$2
+DELETE FROM game_collection_taxonomy_rules WHERE collection_id=$1 AND code=$2
 `
 
 type RemoveGameCollectionRuleParams struct {
@@ -441,21 +246,6 @@ func (q *Queries) RemoveGameCollectionRule(ctx context.Context, arg RemoveGameCo
 	return err
 }
 
-const removeGameEditorialMember = `-- name: RemoveGameEditorialMember :exec
-DELETE FROM game_editorial_tag_members a USING game_editorial_tags t
-WHERE a.game_id=$1 AND a.tag_id=t.id AND t.code=$2
-`
-
-type RemoveGameEditorialMemberParams struct {
-	GameID uuid.UUID `json:"game_id"`
-	Code   string    `json:"code"`
-}
-
-func (q *Queries) RemoveGameEditorialMember(ctx context.Context, arg RemoveGameEditorialMemberParams) error {
-	_, err := q.db.Exec(ctx, removeGameEditorialMember, arg.GameID, arg.Code)
-	return err
-}
-
 const resolveEditorialGame = `-- name: ResolveEditorialGame :one
 SELECT id FROM games WHERE public_id=$1
 `
@@ -465,114 +255,4 @@ func (q *Queries) ResolveEditorialGame(ctx context.Context, publicID string) (uu
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err
-}
-
-const resolveEditorialTag = `-- name: ResolveEditorialTag :one
-SELECT t.id FROM game_editorial_tags t JOIN game_editorial_tag_categories c ON c.id=t.category_id
-WHERE t.code=$1 AND t.archived_at IS NULL AND c.archived_at IS NULL
-`
-
-func (q *Queries) ResolveEditorialTag(ctx context.Context, code string) (uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, resolveEditorialTag, code)
-	var id uuid.UUID
-	err := row.Scan(&id)
-	return id, err
-}
-
-const searchEditorialTags = `-- name: SearchEditorialTags :many
-SELECT t.code, c.code AS category,
- coalesce((SELECT l->>'name' FROM jsonb_array_elements(t.localizations) l
-  ORDER BY (l->>'locale'='zh') DESC LIMIT 1),t.code)::text AS name
-FROM game_editorial_tags t JOIN game_editorial_tag_categories c ON c.id=t.category_id
-WHERE t.archived_at IS NULL AND c.archived_at IS NULL AND
- (strpos(t.code,lower($1::text))>0 OR EXISTS (
-  SELECT 1 FROM jsonb_array_elements(t.localizations) l WHERE strpos(lower(l->>'name'),lower($1))>0)
-  OR $1='')
-ORDER BY c.sort_order,c.code,t.code LIMIT 30
-`
-
-type SearchEditorialTagsRow struct {
-	Code     string `json:"code"`
-	Category string `json:"category"`
-	Name     string `json:"name"`
-}
-
-func (q *Queries) SearchEditorialTags(ctx context.Context, keyword string) ([]SearchEditorialTagsRow, error) {
-	rows, err := q.db.Query(ctx, searchEditorialTags, keyword)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []SearchEditorialTagsRow{}
-	for rows.Next() {
-		var i SearchEditorialTagsRow
-		if err := rows.Scan(&i.Code, &i.Category, &i.Name); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const setEditorialCategoryArchived = `-- name: SetEditorialCategoryArchived :exec
-UPDATE game_editorial_tag_categories
-SET archived_at=CASE WHEN $2::boolean THEN now() ELSE NULL END WHERE id=$1
-`
-
-type SetEditorialCategoryArchivedParams struct {
-	ID       uuid.UUID `json:"id"`
-	Archived bool      `json:"archived"`
-}
-
-func (q *Queries) SetEditorialCategoryArchived(ctx context.Context, arg SetEditorialCategoryArchivedParams) error {
-	_, err := q.db.Exec(ctx, setEditorialCategoryArchived, arg.ID, arg.Archived)
-	return err
-}
-
-const setEditorialTagArchived = `-- name: SetEditorialTagArchived :exec
-UPDATE game_editorial_tags
-SET archived_at=CASE WHEN $2::boolean THEN now() ELSE NULL END WHERE id=$1
-`
-
-type SetEditorialTagArchivedParams struct {
-	ID       uuid.UUID `json:"id"`
-	Archived bool      `json:"archived"`
-}
-
-func (q *Queries) SetEditorialTagArchived(ctx context.Context, arg SetEditorialTagArchivedParams) error {
-	_, err := q.db.Exec(ctx, setEditorialTagArchived, arg.ID, arg.Archived)
-	return err
-}
-
-const updateEditorialCategory = `-- name: UpdateEditorialCategory :exec
-UPDATE game_editorial_tag_categories SET localizations=$2,sort_order=$3 WHERE id=$1
-`
-
-type UpdateEditorialCategoryParams struct {
-	ID            uuid.UUID `json:"id"`
-	Localizations []byte    `json:"localizations"`
-	SortOrder     int32     `json:"sort_order"`
-}
-
-func (q *Queries) UpdateEditorialCategory(ctx context.Context, arg UpdateEditorialCategoryParams) error {
-	_, err := q.db.Exec(ctx, updateEditorialCategory, arg.ID, arg.Localizations, arg.SortOrder)
-	return err
-}
-
-const updateEditorialTag = `-- name: UpdateEditorialTag :exec
-UPDATE game_editorial_tags SET category_id=$2,localizations=$3 WHERE id=$1
-`
-
-type UpdateEditorialTagParams struct {
-	ID            uuid.UUID `json:"id"`
-	CategoryID    uuid.UUID `json:"category_id"`
-	Localizations []byte    `json:"localizations"`
-}
-
-func (q *Queries) UpdateEditorialTag(ctx context.Context, arg UpdateEditorialTagParams) error {
-	_, err := q.db.Exec(ctx, updateEditorialTag, arg.ID, arg.CategoryID, arg.Localizations)
-	return err
 }

@@ -463,7 +463,7 @@ CREATE TRIGGER fixture_logo_failure BEFORE UPDATE ON sites FOR EACH ROW
 	expectInt(t, pool, ctx, 1, "SELECT count(*) FROM sites WHERE id=$1 AND revision=$2 AND status='published'", site.ID, site.Revision)
 	expectInt(t, pool, ctx, 1, "SELECT count(*) FROM game_localizations WHERE game_id=$1 AND name='Curated existing'", game.ID)
 	expectInt(t, pool, ctx, 1, "SELECT count(*) FROM legacy_game_ids WHERE legacy_id=4 AND target_id=$1 AND origin='linked' AND verified_by='fixture-owner'", game.ID)
-	expectInt(t, pool, ctx, 1, "SELECT count(*) FROM game_editorial_tag_members WHERE game_id=$1 AND role='primary'", beforeGame.ID)
+	expectInt(t, pool, ctx, 1, "SELECT count(*) FROM legacy_game_tag_members WHERE game_id=$1 AND role='primary'", beforeGame.ID)
 
 	coll, err := mapping(ctx, q, makeKey(collections, 1))
 	if err != nil {
@@ -471,7 +471,7 @@ CREATE TRIGGER fixture_logo_failure BEFORE UPDATE ON sites FOR EACH ROW
 	}
 	counts, err := q.LegacyCollectionCounts(ctx, coll.TargetID)
 	if err != nil || counts.ManualCount != 2 || counts.RuleCount != 3 || counts.ExclusionCount != 2 ||
-		counts.ManualExcludedCount != 1 || counts.EffectiveCount != 3 || counts.PublicCount != 0 {
+		counts.ManualExcludedCount != 1 || counts.EffectiveCount != 1 || counts.PublicCount != 0 {
 		t.Fatalf("collection reconciliation %+v %v", counts, err)
 	}
 
@@ -569,28 +569,15 @@ CREATE TRIGGER fixture_logo_failure BEFORE UPDATE ON sites FOR EACH ROW
 			t.Fatal(err)
 		}
 	}
+	// The historic rules and links remain verifiable as import evidence.
+	// The live collection uses curated pins and fixed taxonomy rules.
 	page, err := s.PublicGameCollection(ctx, catalog.ChannelMarket{Region: "CN"}, coll.PublicIDAtLink, catalog.ChannelCriteria{Locale: "en", Limit: 1})
-	if err != nil || len(page.Members.Items) != 1 || page.Members.After == "" {
-		t.Fatalf("public hybrid collection: %+v %v", page, err)
+	if err != nil || len(page.Members.Items) != 1 || page.Members.After != "" {
+		t.Fatalf("historic tag rules leaked into live collection membership: %+v %v", page, err)
 	}
-	next, err := s.PublicGameCollection(ctx, catalog.ChannelMarket{Region: "CN"}, coll.PublicIDAtLink,
-		catalog.ChannelCriteria{Locale: "en", Limit: 1, After: page.Members.After})
-	if err != nil || len(next.Members.Items) != 1 || next.Members.Items[0].PublicID == page.Members.Items[0].PublicID {
-		t.Fatal("editorial cursor lost or repeated an automatic member")
-	}
-
-	// Rule-result changes invalidate an existing public cursor. Restoring
-	// the category resumes dynamic matching without rewriting manual rows.
-	execSQL(t, pool, ctx, "UPDATE game_editorial_tag_categories SET archived_at=clock_timestamp() WHERE code='genre'")
 	expectInt(t, pool, ctx, 1, "SELECT count(*) FROM game_collection_effective_members WHERE collection_id=$1", coll.TargetID)
-	_, err = s.PublicGameCollection(ctx, catalog.ChannelMarket{Region: "CN"}, coll.PublicIDAtLink,
-		catalog.ChannelCriteria{Locale: "en", Limit: 1, After: page.Members.After})
-	if !errors.Is(err, catalog.ErrInvalid) {
-		t.Fatalf("old dynamic collection cursor did not invalidate: %v", err)
-	}
-	execSQL(t, pool, ctx, "UPDATE game_editorial_tag_categories SET archived_at=NULL WHERE code='genre'")
-	expectInt(t, pool, ctx, 3, "SELECT count(*) FROM game_collection_effective_members WHERE collection_id=$1", coll.TargetID)
 	expectInt(t, pool, ctx, 2, "SELECT count(*) FROM game_collection_members WHERE collection_id=$1", coll.TargetID)
+	expectInt(t, pool, ctx, 3, "SELECT count(*) FROM legacy_game_collection_tag_rules WHERE collection_id=$1", coll.TargetID)
 
 	testCollectionCapacity(t, ctx, c, seed, psql, pool, base, ds)
 	t.Logf("isolated PG 18: %d source rows, first apply retry=%d, replay reused=%d, unique immutable PUTs=%d",

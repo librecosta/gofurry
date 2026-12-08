@@ -29,4 +29,4 @@ Shared Game cards expose `editorial_tags` as an array of up to three `{code,name
 
 `GET /api/v1/games/directory?tag=<code>` filters by a single active editorial tag across all assignment roles. The Web route accepts the same `tag` parameter. The filter combines with existing criteria and is part of the opaque cursor. Valid codes with zero eligible games return an empty page.
 
-The Web homepage reads this API alongside Sites and Games Discovery. Featured content and Explore More use the returned order and localized labels. Explore More links to Site categories with `category` and Game editorial tags with `tag`. Each empty section collapses.
+The Web homepage reads this API alongside Sites and Games Discovery. Featured content and Explore More use the returned order and localized labels. Explore More links to Site categories with `category` and Game Taxonomy terms with `tag`. Each empty section collapses.

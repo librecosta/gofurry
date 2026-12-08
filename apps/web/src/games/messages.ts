@@ -18,8 +18,6 @@ export const text = {
     free: 'Free', discount: 'On sale', tba: 'Date to be announced', noDate: 'Date unknown',
     editorial: 'Curated order', timeline: 'Release timeline', groupUnknown: 'No confirmed day', collectionOrder: 'Collection order',
     fallback: 'Translation unavailable', quoteDate: 'Confirmed', steamRelease: 'Steam release',
-    action: 'Action', adventure: 'Adventure', casual: 'Casual', free_to_play: 'Free to play', indie: 'Indie',
-    racing: 'Racing', rpg: 'Role-playing', simulation: 'Simulation', sports: 'Sports', strategy: 'Strategy',
   },
   zh: {
     home: '游戏', directory: '游戏目录', collections: '游戏合集',
@@ -40,7 +38,5 @@ export const text = {
     free: '免费', discount: '折扣中', tba: '日期待公布', noDate: '日期未知',
     editorial: '策展顺序', timeline: '发行时间线', groupUnknown: '没有确切日期', collectionOrder: '合集顺序',
     fallback: '暂无译文', quoteDate: '确认时间', steamRelease: 'Steam 发行',
-    action: '动作', adventure: '冒险', casual: '休闲', free_to_play: '免费游玩', indie: '独立',
-    racing: '竞速', rpg: '角色扮演', simulation: '模拟', sports: '体育', strategy: '策略',
   },
 }

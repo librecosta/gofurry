@@ -94,11 +94,8 @@ ORDER BY published_at DESC,gid DESC,app_id DESC LIMIT sqlc.arg(take_rows)::integ
 
 -- name: RelatedGameProfiles :many
 WITH current_game AS MATERIALIZED (
- SELECT id FROM game_channel_public WHERE public_id=sqlc.arg(public_id)::text
-), genre_keys AS (
- SELECT coalesce(array_agg(DISTINCT genre),ARRAY[]::text[]) AS genres FROM current_game g
- JOIN game_channel_steam s ON s.game_id=g.id AND s.section='details'
- CROSS JOIN LATERAL unnest(s.genres) genre
+ SELECT id,game_taxonomy_codes(published_information) AS codes FROM game_channel_public
+ WHERE public_id=sqlc.arg(public_id)::text
 ), matches AS (
  SELECT m.game_id,3 AS weight FROM current_game g
  JOIN game_collection_effective_members own ON own.game_id=g.id
@@ -106,11 +103,10 @@ WITH current_game AS MATERIALIZED (
  JOIN game_collection_effective_members m ON m.collection_id=c.id AND m.game_id<>g.id
  GROUP BY m.game_id
  UNION ALL
- SELECT s.game_id,count(DISTINCT genre)::integer AS weight
- FROM genre_keys k JOIN game_channel_steam s ON s.section='details' AND s.genres && k.genres
- CROSS JOIN LATERAL unnest(s.genres) genre
- WHERE genre=ANY(k.genres) AND s.game_id<>(SELECT id FROM current_game)
- GROUP BY s.game_id
+ SELECT s.id,count(*)::integer AS weight FROM current_game g
+ JOIN game_channel_public s ON s.id<>g.id AND game_taxonomy_codes(s.published_information) && g.codes
+ CROSS JOIN LATERAL unnest(game_taxonomy_codes(s.published_information)) selected(code)
+ WHERE selected.code=ANY(g.codes) GROUP BY s.id
 ), picked AS MATERIALIZED (
  SELECT g.id,g.public_id,g.slug,g.intake_display_source,sum(m.weight)::bigint AS score
  FROM matches m JOIN game_channel_public g ON g.id=m.game_id GROUP BY g.id,g.public_id,g.slug,g.intake_display_source

@@ -46,7 +46,7 @@ func testCollectionCapacity(t *testing.T, ctx context.Context, c Config, seed le
 		expectInt(t, pool, ctx, k.count, `SELECT count(*) FROM game_collection_members WHERE collection_id=
 		 (SELECT target_id FROM legacy_editorial_ids WHERE kind='collection' AND legacy_id=$1)`, k.id)
 	}
-	expectInt(t, pool, ctx, 0, `SELECT count(*) FROM game_collection_tag_rules WHERE collection_id=
+	expectInt(t, pool, ctx, 0, `SELECT count(*) FROM legacy_game_collection_tag_rules WHERE collection_id=
 	 (SELECT target_id FROM legacy_editorial_ids WHERE kind='collection' AND legacy_id=12)`)
 	expectInt(t, pool, ctx, 0, `SELECT count(*) FROM game_collection_exclusions WHERE collection_id=
 	 (SELECT target_id FROM legacy_editorial_ids WHERE kind='collection' AND legacy_id=12)`)
