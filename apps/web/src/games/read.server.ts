@@ -71,6 +71,16 @@ function list<T>(value: unknown, isItem: (candidate: unknown) => candidate is T)
     (value.after === undefined || (typeof value.after === 'string' && /^[A-Za-z0-9_-]{1,2048}$/.test(value.after)))
 }
 
+function resource(value: unknown): boolean {
+  if (!record(value) || typeof value.name !== 'string' || !value.name.trim() || typeof value.url !== 'string') return false
+  try {
+    const url = new URL(value.url)
+    return (url.protocol === 'https:' || url.protocol === 'http:') && !url.username && !url.password
+  } catch {
+    return false
+  }
+}
+
 function decode(kind: Kind, value: unknown): Home | Directory | List<Summary> | Collection {
   if (kind === 'directory' && list(value, game) && 'genre_options' in value && Array.isArray(value.genre_options) &&
     value.genre_options.every(editorialLabel) && 'total' in value && typeof value.total === 'number') return { ...value, total: value.total, genre_options: value.genre_options }
@@ -78,7 +88,9 @@ function decode(kind: Kind, value: unknown): Home | Directory | List<Summary> | 
   if (kind === 'members' && summary(value) && 'members' in value && list(value.members, game)) return { ...value, members: value.members }
   if (kind === 'home' && record(value) &&
       (['recent','upcoming','released','offers','free','trending'] as const).every(key => Array.isArray(value[key]) && value[key].every(game)) &&
-      Array.isArray(value.genres) && value.genres.every(editorialLabel) && Array.isArray(value.collections) && value.collections.every(summary) &&
+      Array.isArray(value.genres) && value.genres.length <= 8 && value.genres.every(editorialLabel) &&
+      Array.isArray(value.resources) && value.resources.length <= 12 && value.resources.every(resource) &&
+      Array.isArray(value.collections) && value.collections.every(summary) &&
       Array.isArray(value.news) && value.news.every(news)) return value as Home
   throw new Error('Invalid game channel response')
 }

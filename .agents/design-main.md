@@ -228,7 +228,7 @@ Use the shared [genre palette](../apps/web/src/games/genre-palette.ts) for all 2
 | Blue | `strategy`, `puzzle`, `card-game`, `board-game` |
 | Violet | `party`, `idle`, `casual`, `rhythm` |
 
-[GenreLinks](../apps/web/src/games/genre-links.tsx) uses the same category surface and text tokens. Each tile uses surface feedback and a focus ring. Overview passes its existing first eight eligible genres in discovery order. The [Game genres Gallery](http://127.0.0.1:17320/lab/ui/main?section=game-genres) shows the complete palette, filtered Directory links and the Games channel action.
+[GenreLinks](../apps/web/src/games/genre-links.tsx) uses the same category surface and text tokens. Each tile uses surface feedback and a focus ring. Overview displays up to eight editor-selected genres in saved order, including genres with no matching games. Game Resources displays up to twelve editor-selected external links with the Footer link treatment and the same names in both locales. Hide either section when its list is empty. The [Game genres Gallery](http://127.0.0.1:17320/lab/ui/main?section=game-genres) shows the complete palette, filtered Directory links and the Games channel action.
 
 [Game Showcase](../apps/web/src/games/game-showcase.tsx) reuses the Home liquid carousel and progress control with an eight-second dwell. Keep the editorial copy and action on the gradient layer above the background effect. Request anonymous CORS for eligible images and use the existing Canvas 2D transition for displayable images when their host denies WebGL texture access. Preserve the selected game's action and sponsored identity. The [Showcase Gallery](http://127.0.0.1:17320/lab/ui/main?section=game-showcase) uses four official Steam backgrounds.
 

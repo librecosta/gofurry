@@ -176,10 +176,6 @@ type GameQuote struct {
 	ObservationID uuid.UUID     `json:"observation_id"`
 }
 
-type ChannelGenre struct {
-	EditorialLabel
-	Count int64 `json:"count"`
-}
 type ChannelNews struct {
 	ArticleID     string             `json:"article_id"`
 	PublicID      string             `json:"public_id"`
@@ -196,15 +192,16 @@ type ChannelNews struct {
 	GameCover     *PublicGalleryItem `json:"game_cover,omitempty"`
 }
 type GameChannel struct {
-	Recent      []GameCard          `json:"recent"`
-	Upcoming    []GameCard          `json:"upcoming"`
-	Released    []GameCard          `json:"released"`
-	Offers      []GameCard          `json:"offers"`
-	Free        []GameCard          `json:"free"`
-	Trending    []GameCard          `json:"trending"`
-	Genres      []ChannelGenre      `json:"genres"`
-	Collections []CollectionSummary `json:"collections"`
-	News        []ChannelNews       `json:"news"`
+	Recent      []GameCard             `json:"recent"`
+	Upcoming    []GameCard             `json:"upcoming"`
+	Released    []GameCard             `json:"released"`
+	Offers      []GameCard             `json:"offers"`
+	Free        []GameCard             `json:"free"`
+	Trending    []GameCard             `json:"trending"`
+	Genres      []EditorialLabel       `json:"genres"`
+	Resources   []GameOverviewResource `json:"resources"`
+	Collections []CollectionSummary    `json:"collections"`
+	News        []ChannelNews          `json:"news"`
 }
 type ChannelPage[T any] struct {
 	Items []T    `json:"items"`
@@ -444,17 +441,13 @@ func (s *Service) GameHome(ctx context.Context, market ChannelMarket, locale str
 		return GameChannel{}, classify(err)
 	}
 	result := GameChannel{Recent: []GameCard{}, Upcoming: []GameCard{}, Released: []GameCard{}, Offers: []GameCard{}, Free: []GameCard{}, Trending: []GameCard{},
-		Genres: []ChannelGenre{}, Collections: []CollectionSummary{}, News: []ChannelNews{}}
+		Collections: []CollectionSummary{}, News: []ChannelNews{}}
+	result.Genres, result.Resources, err = readPublicGameOverviewEditorial(ctx, q, locale)
+	if err != nil {
+		return GameChannel{}, classify(err)
+	}
 	lanes := map[string]*[]GameCard{"recent": &result.Recent, "upcoming": &result.Upcoming, "released": &result.Released, "offers": &result.Offers, "free": &result.Free, "trending": &result.Trending}
 	for _, r := range rows {
-		if r.Kind == "genre" {
-			var g ChannelGenre
-			if json.Unmarshal(r.Payload, &g) != nil {
-				return GameChannel{}, ErrUnavailable
-			}
-			result.Genres = append(result.Genres, g)
-			continue
-		}
 		card, err := s.decodeGameCard(r.Payload)
 		if err != nil {
 			return GameChannel{}, err

@@ -91,7 +91,13 @@
   p a > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
   time { white-space: nowrap; }
 }
-.resources { display: flex; flex-wrap: wrap; gap: var(--space-8) var(--space-16); font-size: var(--type-ui-size); }
+.resources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8) var(--space-16);
+  font-size: var(--type-ui-size);
+  overflow-wrap: anywhere;
+}
 
 @media (max-width: 850px) {
   .layout {

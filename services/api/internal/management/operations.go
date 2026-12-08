@@ -104,8 +104,11 @@ func writeOperation[T any](o *Operations, action string, fn func(context.Context
 	return func(c fiber.Ctx) error {
 		var input T
 		limit := 16384
-		if action == "game.edit" || action == "game.create" {
+		switch action {
+		case "game.edit", "game.create":
 			limit = 320 << 10
+		case "game.overview.editorial":
+			limit = 64 << 10
 		}
 		if err := boundedJSON(c, &input, limit); err != nil {
 			return err
@@ -209,6 +212,7 @@ func (o *Operations) register(app *fiber.App) {
 	o.sites(g)
 	o.games(g)
 	o.homepageEditorial(g)
+	o.gameOverviewEditorial(g)
 	o.gameAssets(g)
 	o.sourceStatus(g, "sites")
 	o.sourceStatus(g, "games")

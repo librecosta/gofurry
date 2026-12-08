@@ -46,7 +46,6 @@ export function GameOverview({ page, home }: { page: Page; home: Home }) {
     </section>
   }
 
-  const genres = home.genres.filter(genre => genre.count > 0).slice(0, 8)
 
   return <div className={styles.layout}>
     <h1 className={styles.visuallyHidden}>{labels.games}</h1>
@@ -56,9 +55,9 @@ export function GameOverview({ page, home }: { page: Page; home: Home }) {
       {lane(labels.recent, home.recent, 'added', {})}
       {lane(labels.free, home.free, 'free', { price: 'free' })}
       {lane(labels.offers, home.offers, 'offer', { price: 'discount' })}
-      {genres.length > 0 && <section aria-labelledby="overview-genres">
+      {home.genres.length > 0 && <section aria-labelledby="overview-genres">
         <SectionHeader id="overview-genres" title={labels.genres} action={all({})} />
-        <GenreLinks genres={genres} {...games} />
+        <GenreLinks genres={home.genres} {...games} />
       </section>}
       {!home.released.length && !home.recent.length && !home.free.length && !home.offers.length &&
         <p className={styles.status}>{labels.empty}</p>}
@@ -98,15 +97,12 @@ export function GameOverview({ page, home }: { page: Page; home: Home }) {
           </li>
         })}</ul>
       </section>}
-      <section aria-labelledby="overview-resources">
+      {home.resources.length > 0 && <section aria-labelledby="overview-resources">
         <SectionHeader id="overview-resources" title={labels.resources} variant="compact" />
         <div className={styles.resources}>
-          <MainLink variant="footer" externalIcon href="https://store.steampowered.com/" target="_blank" rel="noreferrer">Steam</MainLink>
-          <MainLink variant="footer" externalIcon href="https://steamdb.info/" target="_blank" rel="noreferrer">SteamDB</MainLink>
-          <MainLink variant="footer" externalIcon href="https://itch.io/games" target="_blank" rel="noreferrer">itch.io</MainLink>
-          <MainLink variant="footer" externalIcon href="https://www.pcgamingwiki.com/" target="_blank" rel="noreferrer">PCGamingWiki</MainLink>
+          {home.resources.map((resource, index) => <MainLink key={index} variant="footer" externalIcon href={resource.url} target="_blank" rel="noreferrer">{resource.name}</MainLink>)}
         </div>
-      </section>
+      </section>}
     </aside>
     <div className={styles.rankings}><SteamRankings {...games} /></div>
   </div>

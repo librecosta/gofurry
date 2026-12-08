@@ -420,6 +420,13 @@ type GameNavigationHeat struct {
 	Score  int64     `json:"score"`
 }
 
+type GameOverviewEditorial struct {
+	Singleton  bool     `json:"singleton"`
+	Revision   int64    `json:"revision"`
+	GenreCodes []string `json:"genre_codes"`
+	Resources  []byte   `json:"resources"`
+}
+
 type GamePlayerDaily struct {
 	GameSourceID uuid.UUID   `json:"game_source_id"`
 	EgressRegion string      `json:"egress_region"`

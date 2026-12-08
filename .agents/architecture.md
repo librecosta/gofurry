@@ -38,6 +38,8 @@ The Game Taxonomy registry is seeded by a forward migration. Ten ordered domains
 
 Collection rules reference fixed term codes. Publication changes update derived collection revisions when automatic membership can change. The legacy import tables preserve source evidence for the offline importer and have no public readers. During the cutover, equivalent rules that keep the same members become fixed term rules. Other rule results are carried forward as pinned members. Existing home interests map to their closest supported approved concepts and unmapped terms are recorded in the local migration audit.
 
+Games Overview stores its ordered genre codes and resource links together under one revision. The migration captures the former genre selection once. Public discovery resolves configured codes to the fixed taxonomy names in the requested locale and preserves both saved orders. The Management API saves both lists atomically through an operation receipt and provides the same code-to-palette mapping the public Web uses. Homepage Game Interests has its own editorial configuration.
+
 ### Game discovery
 
 The Games discovery response serves bounded editorial, release, free, discount and trending lanes. First public publication drives additions. The canonical Steam release fact retains the original precision and planning window. A supported available full-game channel takes precedence over another channel's plan. First observed availability belongs to its actual source and is separate from the release date. The Home and Games Overview take trending from the same discovery response.

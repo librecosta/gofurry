@@ -170,12 +170,6 @@ WITH settings AS (
  SELECT 'trending','',row_number() OVER (ORDER BY h.score DESC,g.public_id),g.id
  FROM (SELECT h.game_id,h.score FROM game_current_heat h JOIN game_channel_public g ON g.id=h.game_id
   ORDER BY h.score DESC,g.public_id LIMIT 6) h JOIN game_channel_public g ON g.id=h.game_id
-), genre_counts AS (
- SELECT genre,count(*) AS total FROM facts CROSS JOIN LATERAL unnest(genres) genre GROUP BY genre
-), visible_genres AS (
- SELECT t.code,t.position,t.zh,t.en,genre_counts.total
- FROM game_taxonomy_terms t JOIN genre_counts ON genre_counts.genre=t.code
- WHERE t.domain='genre' ORDER BY t.position,t.code LIMIT 8
 )
 SELECT l.kind,l.slot::text AS slot,l.ranking,(game_channel_card(g.id,g.public_id,g.slug,g.first_published_at,
  p.locale,f.genres,f.systems,f.release_state,f.release,
@@ -189,9 +183,6 @@ LEFT JOIN game_current_heat h ON h.game_id=g.id
 LEFT JOIN LATERAL (
  SELECT price FROM markets f WHERE f.game_id=g.id AND f.price->>'state'='free' ORDER BY f.confirmed_at DESC,f.game_source_id LIMIT 1
 ) free ON l.kind='free'
-UNION ALL SELECT 'genre','',t.position,jsonb_build_object('code',t.code,
- 'name',CASE WHEN p.locale='zh' THEN t.zh ELSE t.en END,'count',t.total)
-FROM visible_genres t CROSS JOIN settings p
 ORDER BY 1,3,2,4;
 
 -- name: GameChannelNews :many
