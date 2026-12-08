@@ -5,7 +5,7 @@ export const stores = ['steam', 'itch_io', 'epic', 'gog', 'google_play', 'app_st
 export const systems = ['windows', 'macos', 'linux', 'android', 'ios', 'web', 'nintendo_switch', 'playstation', 'xbox'] as const
 export const phases = ['upcoming', 'released', 'unknown'] as const
 export const prices = ['free', 'discount'] as const
-export const sorts = ['added_desc', 'name_asc', 'release_desc', 'upcoming_asc'] as const
+export const sorts = ['added_desc', 'name_asc', 'release_desc', 'upcoming_asc', 'heat_7d', 'price_asc', 'price_desc'] as const
 
 export type Copy = { locale: Locale; name: string; summary?: string }
 export type Summary = { public_id: string; slug: string; localizations: Copy[]; first_published_at: string | null }
@@ -18,18 +18,21 @@ export type GameCardSummary = Summary & {
 export type DistributionChannel = { platform_code: string; external_key: string; source_url?: string; channel_name?: string; demo?: boolean; delisted?: boolean; free_distribution?: boolean }
 export type Game = GameCardSummary & {
   platforms: DistributionChannel[]
+  heat_score?: number
+  free_distribution?: boolean
+  portrait?: GameCardSummary['cover']; background?: GameCardSummary['cover']
   genres: string[]
   systems: typeof systems[number][]
   release_state: typeof phases[number]
   release?: { platform: 'steam'; app_id: string; text: string; precision: string; day: string | null; locale: 'en' | 'zh-cn'; early_access?: boolean }
-  price_summary?: { platform: 'steam'; app_id: string; store_country: 'cn' | 'us'; state: string; confirmed_at: string;
-    amounts: { currency: 'CNY' | 'USD'; initial: number; final: number; discount_percent: number } | null }
+  price_summary?: { platform: 'steam'; app_id: string; store_country: 'cn' | 'us' | 'hk'; state: string; confirmed_at: string;
+    amounts: { currency: 'CNY' | 'USD' | 'HKD'; initial: number; final: number; discount_percent: number } | null }
 }
 export type List<T> = { items: T[]; after?: string }
-export type Directory = List<Game> & { genre_options: EditorialLabel[] }
+export type Directory = List<Game> & { total: number; genre_options: EditorialLabel[] }
 export type Home = {
   featured: { slot: 'primary' | 'secondary_1' | 'secondary_2'; game: Game }[]
-  recent: Game[]; upcoming: Game[]; released: Game[]; offers: Game[]
+  recent: Game[]; upcoming: Game[]; released: Game[]; offers: Game[]; free: Game[]; trending: Game[]
   genres: (EditorialLabel & { count: number })[]
   collections: Summary[]
   news: (Pick<Summary, "public_id" | "slug" | "localizations"> & { gid: string; app_id: string; title: string; url: string; published_at: string;
@@ -37,7 +40,8 @@ export type Home = {
 }
 export type Collection = Summary & { members: List<Game> }
 export type Kind = 'home' | 'directory' | 'collections' | 'members'
-export type Criteria = { q?: string; genre?: string; tag?: string; store?: string; system?: string; phase?: string; price?: string; sort?: string; after?: string; view?: string }
+export type Criteria = { q?: string; genre?: string; tag?: string; store?: string; system?: string; phase?: string; price?: string; market?: string; min_price?: string; max_price?: string; language?: string; tags?: string;
+  released_from?: string; released_to?: string; sort?: string; after?: string; view?: string }
 export const publicID = /^[0123456789abcdefghjkmnpqrstvwxyz]{16}$/
 export const publicSlug = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 export const editorialCode = (value: string) => value.length <= 64 && publicSlug.test(value)
@@ -50,7 +54,7 @@ export function gamePath(kind: Kind, locale: Locale, region: Region, entity?: Pi
 
 export function criteriaQuery(c: Criteria) {
   const query = new URLSearchParams()
-  for (const key of ['q', 'genre', 'tag', 'store', 'system', 'phase', 'price', 'sort', 'view', 'after'] as const) {
+  for (const key of ['q', 'genre', 'tag', 'store', 'system', 'phase', 'price', 'market', 'min_price', 'max_price', 'language', 'tags', 'released_from', 'released_to', 'sort', 'view', 'after'] as const) {
     const value = c[key]
     if (value && !(key === 'sort' && value === 'added_desc') && !(key === 'view' && value === 'editorial')) query.set(key, value)
   }
@@ -60,7 +64,7 @@ export function criteriaQuery(c: Criteria) {
 export function parseCriteria(raw: string, kind: Kind): Criteria | null {
   if (raw.length > 3500 || /%(?![0-9A-Fa-f]{2})/.test(raw)) return null
   const out: Criteria = {}
-  const allowed = kind === 'directory' ? ['q','genre','tag','store','system','phase','price','sort','after']
+  const allowed = kind === 'directory' ? ['q','genre','tag','store','system','phase','price','market','min_price','max_price','language','tags','released_from','released_to','sort','after']
     : kind === 'collections' ? ['q','after'] : kind === 'members' ? ['view','after'] : []
   const seen = new Set<string>()
   for (const [key, value] of new URLSearchParams(raw)) {
@@ -69,18 +73,28 @@ export function parseCriteria(raw: string, kind: Kind): Criteria | null {
     if (key === 'q') {
       if ([...value].length > 100) return null
       out.q = value.trim()
-    } else if (key === 'genre') {
+    } else if (key === 'genre' || key === 'tags') {
       const values = value.split(',')
-      if (values.length > 22 || values.some(item => !editorialCode(item)) || new Set(values).size !== values.length) return null
-      out.genre = values.sort().join(',')
+      if (values.length > (key === 'genre' ? 22 : 92) || values.some(item => !editorialCode(item)) || new Set(values).size !== values.length) return null
+      out[key] = values.sort().join(',')
     } else if (key === 'tag') {
       if (!editorialCode(value)) return null
       out.tag = value
+    } else if (key === 'language') {
+      const values = value.split(',')
+      if (values.some(code => !/^[a-z\d]+(?:-[a-z\d]+)*$/i.test(code))) return null
+      out.language = values.join(',')
+    } else if (key === 'released_from' || key === 'released_to') {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null
+      out[key] = value
+    } else if (key === 'min_price' || key === 'max_price') {
+      if (!/^\d{1,10}$/.test(value) || Number(value) > 1_000_000_000) return null
+      out[key] = value
     } else if (key === 'after') {
       if (!/^[A-Za-z0-9_-]{1,2048}$/.test(value)) return null
       out.after = value
     } else {
-      const choices = { store: stores, system: systems, phase: phases, price: prices, sort: sorts, view: ['editorial', 'timeline'] } as const
+      const choices = { store: stores, system: systems, phase: phases, price: prices, market: ['cn', 'us', 'hk'], sort: sorts, view: ['editorial', 'timeline'] } as const
       if (!Object.hasOwn(choices, key)) return null
       const name = key as keyof typeof choices
       const canonical = name === 'system' && value === 'mac' ? 'macos' : value

@@ -36,7 +36,9 @@ func registerURLs(v1 fiber.Router, backgrounds, suggestions, location, weather, 
 	catalogGet("homepage-editorial")("/homepage/editorial", handlers.HomepageEditorial(discovery, region))
 	// Redis enforces the shared per-IP and global interaction budgets. The
 	// local prefilter is global only and does not persist client identifiers.
-	v1.Post("/sites/:publicID/interactions", limited(900, func(fiber.Ctx) string { return "site-interaction" }), interactions)
+	interactionAdmission := limited(900, func(fiber.Ctx) string { return "navigation-interaction" })
+	v1.Post("/sites/:publicID/interactions", interactionAdmission, interactions)
+	v1.Post("/games/:publicID/interactions", interactionAdmission, interactions)
 	sites("/sites/discovery", handlers.NavigationHome(discovery))
 	sites("/sites/random", handlers.NavigationRandom(discovery))
 	sites("/sites/directory", handlers.NavigationDirectory(discovery, region))
@@ -45,6 +47,9 @@ func registerURLs(v1 fiber.Router, backgrounds, suggestions, location, weather, 
 	sites("/sites/:publicID/related", handlers.NavigationRelated(discovery))
 	sites("/sites", handlers.CatalogPage(directory.SitePage, true))
 	sites("/sites/:publicID", handlers.SiteDetail(directory, discovery, yearbooks, interactionsEnabled))
+	games("/games/random", handlers.RandomGame(directory, market))
+	games("/games/rankings/players", handlers.GameRankings(directory, market, true))
+	games("/games/rankings/market", handlers.GameRankings(directory, market, false))
 	games("/games/discovery", handlers.GameChannel(directory, market, "home"))
 	games("/games/directory", handlers.GameChannel(directory, market, "directory"))
 	games("/games/collections", handlers.GameChannel(directory, market, "collections"))

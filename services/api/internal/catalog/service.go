@@ -12,11 +12,12 @@ import (
 )
 
 type Service struct {
-	pool        *pgxpool.Pool
-	publicID    func() string
-	assets      *storage.Store
-	transaction *dbgen.Queries
-	management  *dbgen.RecordManagementOperationParams
+	pool             *pgxpool.Pool
+	gameInteractions bool
+	publicID         func() string
+	assets           *storage.Store
+	transaction      *dbgen.Queries
+	management       *dbgen.RecordManagementOperationParams
 }
 
 func New(pool *pgxpool.Pool) *Service {

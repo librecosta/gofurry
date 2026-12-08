@@ -48,12 +48,12 @@ function list<T>(value: unknown, isItem: (candidate: unknown) => candidate is T)
 
 function decode(kind: Kind, value: unknown): Home | Directory | List<Summary> | Collection {
   if (kind === 'directory' && list(value, game) && 'genre_options' in value && Array.isArray(value.genre_options) &&
-    value.genre_options.every(editorialLabel)) return { ...value, genre_options: value.genre_options }
+    value.genre_options.every(editorialLabel) && 'total' in value && typeof value.total === 'number') return { ...value, total: value.total, genre_options: value.genre_options }
   if (kind === 'collections' && list(value, summary)) return value
   if (kind === 'members' && summary(value) && 'members' in value && list(value.members, game)) return { ...value, members: value.members }
   if (kind === 'home' && record(value) && Array.isArray(value.featured) && value.featured.every(item =>
       record(item) && ['primary','secondary_1','secondary_2'].includes(String(item.slot)) && game(item.game)) &&
-      (['recent','upcoming','released','offers'] as const).every(key => Array.isArray(value[key]) && value[key].every(game)) &&
+      (['recent','upcoming','released','offers','free','trending'] as const).every(key => Array.isArray(value[key]) && value[key].every(game)) &&
       Array.isArray(value.genres) && value.genres.every(editorialLabel) && Array.isArray(value.collections) && value.collections.every(summary) &&
       Array.isArray(value.news) && value.news.every(news)) return value as Home
   throw new Error('Invalid game channel response')

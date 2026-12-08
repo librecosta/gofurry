@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"strconv"
 	"strings"
+	"uuid"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/librecosta/gofurry/services/api/internal/catalog"
@@ -185,7 +186,9 @@ func navigationResponse(c fiber.Ctx, result any, err error) error {
 func NavigationInteraction(counter *navigation.Counter, origin string, trustedPeers bool, logger zerolog.Logger) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		c.Set("Cache-Control", "no-store")
-		if c.Path() != "/api/v1/sites/"+c.Params("publicID")+"/interactions" {
+		id := c.Params("publicID")
+		game := c.Path() == "/api/v1/games/"+id+"/interactions"
+		if !game && c.Path() != "/api/v1/sites/"+id+"/interactions" {
 			return fiber.ErrNotFound
 		}
 		if origin == "" {
@@ -208,21 +211,38 @@ func NavigationInteraction(counter *navigation.Counter, origin string, trustedPe
 			return fiber.ErrForbidden
 		}
 		var event struct {
-			Type string `json:"type"`
+			Type    string `json:"type"`
+			Channel string `json:"channel"`
 		}
 		if err := json.Unmarshal(c.BodyRaw(), &event, json.RejectUnknownMembers(true)); err != nil ||
 			event.Type != navigation.DetailView && event.Type != navigation.OutboundClick {
 			return fiber.ErrBadRequest
 		}
-		counted, err := counter.Count(c.Context(), ip, c.Params("publicID"), event.Type)
+		if !game && event.Channel != "" || game && (event.Channel != "") != (event.Type == navigation.OutboundClick) {
+			return fiber.ErrBadRequest
+		}
+		var channel *uuid.UUID
+		if event.Channel != "" {
+			id, err := uuid.Parse(event.Channel)
+			if err != nil || id.String() != event.Channel {
+				return fiber.ErrBadRequest
+			}
+			channel = &id
+		}
+		var counted bool
+		if game {
+			counted, err = counter.CountGame(c.Context(), ip, id, event.Type, channel)
+		} else {
+			counted, err = counter.Count(c.Context(), ip, id, event.Type)
+		}
 		if errors.Is(err, navigation.ErrLimited) {
 			c.Set("Retry-After", "60")
 			return fiber.ErrTooManyRequests
 		}
 		if err != nil {
-			if errors.Is(err, navigation.ErrReservation) || errors.Is(err, navigation.ErrInteractionWrite) {
-				logger.Warn().Str("site", c.Params("publicID")).Str("event", event.Type).
-					Str("reason", err.Error()).Msg("Site interaction failed")
+			if errors.Is(err, navigation.ErrReservation) || errors.Is(err, navigation.ErrInteractionRead) || errors.Is(err, navigation.ErrInteractionWrite) {
+				logger.Warn().Str("public_id", id).Bool("game", game).Str("event", event.Type).
+					Str("reason", err.Error()).Msg("Navigation interaction failed")
 			}
 			return navigationResponse(c, nil, err)
 		}

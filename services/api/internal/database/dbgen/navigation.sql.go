@@ -619,24 +619,36 @@ func (q *Queries) ReadSiteNavigationEditorial(ctx context.Context) (SiteNavigati
 }
 
 const refreshNavigationHeat = `-- name: RefreshNavigationHeat :one
-WITH weighted AS MATERIALIZED (
- SELECT d.site_id,sum((d.detail_views::bigint+3*d.outbound_clicks::bigint) *
-  (ARRAY[64000000,54400000,46240000,39304000,33408400,28397140,24137569])[1+($1::date-d.utc_day)])::bigint AS score
+WITH eligible_days AS (
+ SELECT 'site' AS kind,d.site_id AS id,d.utc_day,d.detail_views,d.outbound_clicks
  FROM site_interaction_days d JOIN site_public_navigation s ON s.id=d.site_id AND s.discoverable
  WHERE d.utc_day BETWEEN $1::date-6 AND $1::date
- GROUP BY d.site_id HAVING count(*)>=2 AND sum(d.detail_views::bigint+d.outbound_clicks::bigint)>=10
+ UNION ALL
+ SELECT 'game',d.game_id,d.utc_day,d.detail_views,d.outbound_clicks
+ FROM game_interaction_days d JOIN game_channel_public g ON g.id=d.game_id
+ WHERE d.utc_day BETWEEN $1::date-6 AND $1::date
+), weighted AS MATERIALIZED (
+ SELECT d.kind,d.id,sum((d.detail_views::bigint+3*d.outbound_clicks::bigint) *
+  (ARRAY[64000000,54400000,46240000,39304000,33408400,28397140,24137569])[1+($1::date-d.utc_day)])::bigint AS score
+ FROM eligible_days d GROUP BY d.kind,d.id
+ HAVING count(*)>=2 AND sum(d.detail_views::bigint+d.outbound_clicks::bigint)>=10
 ), saved AS (
- INSERT INTO site_navigation_heat (site_id,score) SELECT site_id,score FROM weighted
+ INSERT INTO site_navigation_heat (site_id,score) SELECT id,score FROM weighted WHERE kind='site'
  ON CONFLICT (site_id) DO UPDATE SET score=excluded.score WHERE site_navigation_heat.score<>excluded.score
 ), removed AS (
- DELETE FROM site_navigation_heat h WHERE NOT EXISTS (SELECT 1 FROM weighted w WHERE w.site_id=h.site_id)
+ DELETE FROM site_navigation_heat h WHERE NOT EXISTS (SELECT 1 FROM weighted w WHERE w.kind='site' AND w.id=h.site_id)
+), games_saved AS (
+ INSERT INTO game_navigation_heat (game_id,score) SELECT id,score FROM weighted WHERE kind='game'
+ ON CONFLICT (game_id) DO UPDATE SET score=excluded.score WHERE game_navigation_heat.score<>excluded.score
+), games_removed AS (
+ DELETE FROM game_navigation_heat h WHERE NOT EXISTS (SELECT 1 FROM weighted w WHERE w.kind='game' AND w.id=h.game_id)
 ), published AS (
  INSERT INTO site_navigation_heat_state (singleton,algorithm,window_end,computed_at,aggregate_cutoff)
  VALUES (true,1,$1::date,$2::timestamptz,statement_timestamp())
  ON CONFLICT (singleton) DO UPDATE SET algorithm=excluded.algorithm,window_end=excluded.window_end,
   computed_at=excluded.computed_at,aggregate_cutoff=excluded.aggregate_cutoff
 )
-SELECT count(*)::bigint AS ranked FROM weighted
+SELECT count(*)::bigint AS ranked FROM weighted WHERE kind='site'
 `
 
 type RefreshNavigationHeatParams struct {

@@ -278,6 +278,11 @@ type GameCollectionTaxonomyRule struct {
 	Code         string    `json:"code"`
 }
 
+type GameCurrentHeat struct {
+	GameID uuid.UUID `json:"game_id"`
+	Score  int64     `json:"score"`
+}
+
 type GameDraftRichDetail struct {
 	GameID  uuid.UUID `json:"game_id"`
 	Locale  string    `json:"locale"`
@@ -339,6 +344,13 @@ type GameIntakeCandidate struct {
 	JobGeneration        int64              `json:"job_generation"`
 }
 
+type GameInteractionDay struct {
+	GameID         uuid.UUID   `json:"game_id"`
+	UtcDay         pgtype.Date `json:"utc_day"`
+	DetailViews    int32       `json:"detail_views"`
+	OutboundClicks int32       `json:"outbound_clicks"`
+}
+
 type GameLocalization struct {
 	GameID            uuid.UUID  `json:"game_id"`
 	Locale            string     `json:"locale"`
@@ -346,6 +358,11 @@ type GameLocalization struct {
 	Summary           string     `json:"summary"`
 	TextSourceID      *uuid.UUID `json:"text_source_id"`
 	TextObservationID *uuid.UUID `json:"text_observation_id"`
+}
+
+type GameNavigationHeat struct {
+	GameID uuid.UUID `json:"game_id"`
+	Score  int64     `json:"score"`
 }
 
 type GamePlayerDaily struct {

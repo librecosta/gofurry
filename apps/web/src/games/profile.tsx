@@ -5,6 +5,7 @@ import { ArrowUpRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowUpRight'
 import { GameControllerIcon } from '@phosphor-icons/react/dist/ssr/GameController'
 import { entityPath } from '../catalog/public-path'
 import type { Locale } from '../locale-path'
+import { gameOutbound, InteractionDwell } from '../navigation/site-interactions'
 import { siteLanguageName } from '../navigation/site-language'
 import { SiteOfficialLinks } from '../catalog/site-information'
 import { criteriaQuery, gamePath, stores } from './data'
@@ -38,7 +39,7 @@ function Cover({ url, hero }: { url?: string; hero?: boolean }) {
   </div>
 }
 
-function StoreRail({ sources, locale, primary }: { sources: GameSource[]; locale: Locale; primary?: GameSource }) {
+function StoreRail({ sources, locale, primary, id }: { sources: GameSource[]; locale: Locale; primary?: GameSource; id: string }) {
   const m = profileCopy[locale]
   return <aside id="stores" className={styles.rail} aria-labelledby="official-stores">
     <h2 id="official-stores">{m.stores}</h2>
@@ -62,7 +63,9 @@ function StoreRail({ sources, locale, primary }: { sources: GameSource[]; locale
         {source.platform_code === 'steam' && !source.quotes.length && <p className={styles.muted}>{m.noQuote}</p>}
         {source.players && <p className={styles.players}><strong>{new Intl.NumberFormat(locale).format(source.players.count)}</strong> {m.players}
           <small><time dateTime={source.players.observed_at}>{utcDate(source.players.observed_at, locale, true)}</time></small></p>}
-        {href && source !== primary ? <a className={styles.storeLink} href={href} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">
+        {href && source !== primary ? <a className={styles.storeLink} href={href} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"
+          onClick={event => gameOutbound(id, source.interaction_key, event)}
+          onAuxClick={event => gameOutbound(id, source.interaction_key, event)}>
           {m.visit} {platform(source, locale)} <ArrowUpRightIcon size={16} aria-hidden="true" /></a>
           : !href && !source.delisted && <p className={styles.muted}>{m.unavailableLink}</p>}
       </section>
@@ -185,6 +188,7 @@ export function GameProfileView({ page }: { page: ProfilePage }) {
     ...(p.steam_facts ? [['steam-facts',locale === 'zh' ? '发行与价格' : 'Release and prices']] : []),
     ['insights',m.insights], ['news',m.news], ...(facts.length ? [['facts',m.details]] : [])]
   return <div className={styles.profile}>
+      {p.interactions && <InteractionDwell publicID={id} subject="games" />}
       <Link className={styles.back} to={gamePath('directory', locale, region)}><ArrowLeftIcon size={17} aria-hidden="true" />{m.browse}</Link>
       <header className={styles.hero} data-game-profile>
         {background && <img className={styles.heroBackground} src={background} alt="" referrerPolicy="no-referrer" />}
@@ -199,7 +203,9 @@ export function GameProfileView({ page }: { page: ProfilePage }) {
             {p.release?.early_access && <li>{locale === 'zh' ? '抢先体验' : 'Early Access'}</li>}
             {p.free_distribution && <li>{m.free}</li>}
           </ul>
-          {mainSource && <a className={styles.primary} href={sourceURL(mainSource)} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">
+          {mainSource && <a className={styles.primary} href={sourceURL(mainSource)} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"
+            onClick={event => gameOutbound(id, mainSource.interaction_key, event)}
+            onAuxClick={event => gameOutbound(id, mainSource.interaction_key, event)}>
             {m.visit} {platform(mainSource, locale)} <ArrowUpRightIcon size={18} aria-hidden="true" /></a>}
         </div>
         {cover && <Cover url={cover} hero />}
@@ -243,7 +249,7 @@ export function GameProfileView({ page }: { page: ProfilePage }) {
             {facts.map(source => <Facts key={idOf(source)} source={source} locale={locale} />)}
           </section>}
         </div>
-        <StoreRail sources={p.sources} locale={locale} primary={mainSource} />
+        <StoreRail id={id} sources={p.sources} locale={locale} primary={mainSource} />
       </div>
       {p.related.length > 0 && <section className={styles.related}><h2>{m.related}</h2><ul>{p.related.map(item => {
         const name = item.localizations.find(entry => entry.locale === locale) ?? item.localizations[0]

@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"strconv"
 	"time"
+	"uuid"
 
 	"github.com/librecosta/gofurry/services/api/internal/catalog"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
@@ -21,6 +22,7 @@ const OutboundClick = "outbound_click"
 var (
 	ErrLimited          = errors.New("navigation_interaction_limit")
 	ErrReservation      = errors.New("interaction_reservation_failed")
+	ErrInteractionRead  = errors.New("interaction_subject_read_failed")
 	ErrInteractionWrite = errors.New("interaction_write_failed")
 )
 
@@ -45,7 +47,7 @@ func (c *Counter) key(kind, data string) string {
 	return c.prefix + kind + ":" + hex.EncodeToString(mac.Sum(nil))
 }
 
-// Reserve both attempt budgets first, then apply the per-Site rolling gate.
+// Reserve both attempt budgets first, then apply the per-entity rolling gate.
 // Both half-hour keys are checked at the exact timestamp, including across UTC midnight.
 var reserve = redis.NewScript(`
 local function attempt(key, max, ttl)
@@ -66,6 +68,14 @@ redis.call('SET',KEYS[3],ARGV[1],'EX',3600)
 return 1`)
 
 func (c *Counter) Count(ctx context.Context, ip netip.Addr, id, kind string) (bool, error) {
+	return c.count(ctx, ip, id, kind, false, nil)
+}
+
+func (c *Counter) CountGame(ctx context.Context, ip netip.Addr, id, kind string, channel *uuid.UUID) (bool, error) {
+	return c.count(ctx, ip, id, kind, true, channel)
+}
+
+func (c *Counter) count(ctx context.Context, ip netip.Addr, id, kind string, game bool, channel *uuid.UUID) (bool, error) {
 	if !catalog.ValidPublicID(id) {
 		return false, catalog.ErrNotFound
 	}
@@ -75,11 +85,29 @@ func (c *Counter) Count(ctx context.Context, ip netip.Addr, id, kind string) (bo
 	if !c.Enabled() {
 		return false, catalog.ErrUnavailable
 	}
+	q := dbgen.New(c.service.pool)
+	if game && kind == OutboundClick {
+		if channel == nil {
+			return false, catalog.ErrInvalid
+		}
+		lookup, cancel := context.WithTimeout(ctx, 800*time.Millisecond)
+		allowed, err := q.GameInteractionChannelAllowed(lookup, dbgen.GameInteractionChannelAllowedParams{PublicID: id, ChannelID: *channel})
+		cancel()
+		if err != nil {
+			return false, ErrInteractionRead
+		}
+		if !allowed {
+			return false, catalog.ErrNotFound
+		}
+	}
 	now := c.service.now().UTC()
 	minute := strconv.FormatInt(now.Unix()/60, 10)
 	bucket := now.Unix() / 1800
 	address := ip.Unmap().String()
 	event := address + "|" + id + "|" + kind + "|"
+	if game {
+		event = "game|" + event
+	}
 	keys := []string{
 		c.prefix + "minute:" + minute,
 		c.key("ip", address+"|"+minute),
@@ -111,9 +139,16 @@ func (c *Counter) Count(ctx context.Context, ip netip.Addr, id, kind string) (bo
 	}
 	ctx, stop := context.WithTimeout(ctx, 800*time.Millisecond)
 	defer stop()
-	n, err := dbgen.New(c.service.pool).CountNavigationInteraction(ctx, dbgen.CountNavigationInteractionParams{
-		UtcDay: pgDay(now), Detail: detail, Outbound: outbound, PublicID: id,
-	})
+	var n int64
+	if game {
+		n, err = q.CountGameInteraction(ctx, dbgen.CountGameInteractionParams{
+			UtcDay: pgDay(now), Detail: detail, Outbound: outbound, PublicID: id, ChannelID: channel,
+		})
+	} else {
+		n, err = q.CountNavigationInteraction(ctx, dbgen.CountNavigationInteractionParams{
+			UtcDay: pgDay(now), Detail: detail, Outbound: outbound, PublicID: id,
+		})
+	}
 	if err != nil {
 		return false, ErrInteractionWrite
 	}

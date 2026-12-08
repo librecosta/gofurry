@@ -330,23 +330,20 @@ func (q *Queries) PublicGameIdentity(ctx context.Context, publicID string) (stri
 }
 
 const relatedGameProfiles = `-- name: RelatedGameProfiles :many
-WITH current_game AS MATERIALIZED (
- SELECT id,game_taxonomy_codes(published_information) AS codes FROM game_channel_public
- WHERE public_id=$2::text
-), matches AS (
- SELECT m.game_id,3 AS weight FROM current_game g
- JOIN game_collection_effective_members own ON own.game_id=g.id
- JOIN game_collections c ON c.id=own.collection_id AND c.status='published'
- JOIN game_collection_effective_members m ON m.collection_id=c.id AND m.game_id<>g.id
- GROUP BY m.game_id
- UNION ALL
- SELECT s.id,count(*)::integer AS weight FROM current_game g
- JOIN game_channel_public s ON s.id<>g.id AND game_taxonomy_codes(s.published_information) && g.codes
- CROSS JOIN LATERAL unnest(game_taxonomy_codes(s.published_information)) selected(code)
- WHERE selected.code=ANY(g.codes) GROUP BY s.id
+WITH subject AS MATERIALIZED (
+ SELECT id,game_taxonomy_codes(published_information) AS codes,published_information
+ FROM game_channel_public WHERE public_id=$2::text
+), subject_weights AS MATERIALIZED (
+ SELECT w.code,w.weight FROM subject s CROSS JOIN LATERAL game_taxonomy_weights(s.published_information) w(code,weight)
 ), picked AS MATERIALIZED (
- SELECT g.id,g.public_id,g.slug,g.intake_display_source,sum(m.weight)::bigint AS score
- FROM matches m JOIN game_channel_public g ON g.id=m.game_id GROUP BY g.id,g.public_id,g.slug,g.intake_display_source
+ SELECT g.id,g.public_id,g.slug,similarity.overlap::numeric /
+  ((SELECT sum(weight) FROM subject_weights)+similarity.total-similarity.overlap) AS score
+ FROM subject s JOIN game_channel_public g ON g.id<>s.id AND game_taxonomy_codes(g.published_information) && s.codes
+ CROSS JOIN LATERAL (
+  SELECT sum(w.weight) AS total,sum(least(w.weight,sw.weight)) FILTER (WHERE sw.code IS NOT NULL) AS overlap
+  FROM game_taxonomy_weights(g.published_information) w LEFT JOIN subject_weights sw USING (code)
+ ) similarity
+ WHERE similarity.overlap>0
  ORDER BY score DESC,g.public_id LIMIT 6
 )
 SELECT g.public_id,g.slug,game_published_text(g.id)::jsonb AS localizations,

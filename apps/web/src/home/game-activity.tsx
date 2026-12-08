@@ -4,6 +4,7 @@ import { criteriaQuery, displayCopy, gamePath, mediaURL, type Game } from '../ga
 import { text as gamesCopy } from '../games/messages'
 import { utcDate } from '../games/profile-data'
 import type { Locale, Region } from '../locale-path'
+import { HeatScore } from '../main/ui/data-display'
 import { SectionHeader } from '../main/ui/editorial'
 import { MediaFrame } from '../main/ui/media-frame'
 import type { HomepageContent } from './load'
@@ -20,13 +21,30 @@ const copy = {
   },
 }
 
-export function HomepageGameActivity({ updates, upcoming, locale, region }: Pick<HomepageContent, 'updates' | 'upcoming'> & {
+export function HomepageGameActivity({ updates, upcoming, trending, locale, region }: Pick<HomepageContent, 'updates' | 'upcoming'> & { trending: Game[] } & {
   locale: Locale; region: Region
 }) {
-  if (!updates.length && !upcoming.length) return null
+  if (!updates.length && !upcoming.length && !trending.length) return null
   const labels = copy[locale]
 
-  return <div className={styles.activity} data-paired={Boolean(updates.length && upcoming.length) || undefined}>
+  return <>
+    {trending.length > 0 && <section aria-labelledby="homepage-game-trending">
+      <SectionHeader title={gamesCopy[locale].trending} id="homepage-game-trending"
+        action={{ label: labels.all, internal: true, href: gamePath('directory', locale, region) + criteriaQuery({ sort: 'heat_7d' }) }} />
+      <ul className={styles.upcoming} role="list">
+        {trending.map(game => {
+          const name = displayCopy(game, locale)
+          return <li key={game.public_id}>
+            <Link className={styles.game} to={entityPath('games', game.public_id, game.slug, locale, region)} preload={false}>
+              <MediaFrame ratio="game" src={mediaURL(game.cover?.thumbnail_url ?? game.cover?.full_url)} alt="" loading="lazy"
+                emptyLabel={labels.noCover} errorLabel={labels.coverUnavailable} />
+              <div><h3 lang={name.locale}>{name.name}</h3><HeatScore value={game.heat_score} locale={locale} /></div>
+            </Link>
+          </li>
+        })}
+      </ul>
+    </section>}
+    <div className={styles.activity} data-paired={Boolean(updates.length && upcoming.length) || undefined}>
     {updates.length > 0 && <section aria-labelledby="game-updates">
       <SectionHeader title={labels.updates} id="game-updates"
         action={{ label: labels.games, href: gamePath('home', locale, region), internal: true }} />
@@ -73,7 +91,8 @@ export function HomepageGameActivity({ updates, upcoming, locale, region }: Pick
         })}
       </ul>
     </section>}
-  </div>
+    </div>
+  </>
 }
 
 function ReleaseDate({ release, locale }: { release: Game['release']; locale: Locale }) {

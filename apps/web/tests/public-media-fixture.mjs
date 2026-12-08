@@ -69,7 +69,7 @@ createServer((request, response) => {
       slug: 'gallery', localizations: [{ locale: 'en', name: i === 35 ? 'Published game' : 'Other game ' + i }],
       platforms: [], genres: [], systems: [], editorial_tags: [], release_state: 'unknown', first_published_at: null,
     }))
-    response.end(JSON.stringify({ items: games, genre_options: [] }))
+    response.end(JSON.stringify({ items: games, total: games.length, genre_options: [] }))
     return
   }
   if (!match || url.searchParams.get('profile') !== '1') {

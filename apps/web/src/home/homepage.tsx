@@ -62,7 +62,7 @@ export function Homepage({ page }: { page: HomepageContent & HomeContext }) {
       <FeaturedDiscovery locale={locale} region={region} sites={editorial.featured_sites} games={editorial.featured_games} />
       <ExploreMore locale={locale} region={region} sites={editorial.explore_sites} games={editorial.explore_games} />
     </>}
-    <HomepageGameActivity locale={locale} region={region} updates={page.updates} upcoming={page.upcoming} />
+    <HomepageGameActivity trending={page.gameTrending} locale={locale} region={region} updates={page.updates} upcoming={page.upcoming} />
   </>
 }
 

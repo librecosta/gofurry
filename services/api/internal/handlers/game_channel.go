@@ -37,6 +37,24 @@ func GameChannel(service *catalog.Service, market catalog.ChannelMarket, view st
 				filters.Keyword = value
 			case key == "genre" && view == "directory":
 				filters.Genres = strings.Split(value, ",")
+			case key == "tags" && view == "directory":
+				filters.Terms = strings.Split(value, ",")
+			case key == "language" && view == "directory":
+				filters.Languages = strings.Split(value, ",")
+			case key == "market" && view == "directory":
+				filters.Market = value
+			case key == "released_from" && view == "directory":
+				filters.ReleasedFrom = value
+			case key == "released_to" && view == "directory":
+				filters.ReleasedTo = value
+			case (key == "min_price" || key == "max_price") && view == "directory":
+				n, err := strconv.ParseInt(value, 10, 64)
+				invalid = invalid || err != nil || n < 0
+				if key == "min_price" {
+					filters.MinPrice = &n
+				} else {
+					filters.MaxPrice = &n
+				}
 			case key == "tag" && view == "directory":
 				filters.Tag = value
 			case key == "store" && view == "directory":
@@ -71,5 +89,50 @@ func GameChannel(service *catalog.Service, market catalog.ChannelMarket, view st
 			data, err := service.PublicGameCollection(ctx, market, c.Params("publicID"), filters)
 			return catalogResponse(c, data, err)
 		}
+	}
+}
+
+func RandomGame(service *catalog.Service, market catalog.ChannelMarket) fiber.Handler {
+	return func(c fiber.Ctx) error {
+		args, ok := gameProfileParams(c, "locale", "exclude")
+		if !ok {
+			return catalogResponse(c, nil, catalog.ErrInvalid)
+		}
+		data, err := service.RandomGame(c.Context(), market, profileLocale(market, args["locale"]), args["exclude"])
+		return navigationResponse(c, data, err)
+	}
+}
+
+func GameRankings(service *catalog.Service, market catalog.ChannelMarket, players bool) fiber.Handler {
+	return func(c fiber.Ctx) error {
+		keys := []string{"locale", "sort", "limit", "after"}
+		if !players {
+			keys = append(keys, "market", "budget")
+		}
+		args, ok := gameProfileParams(c, keys...)
+		if !ok {
+			return catalogResponse(c, nil, catalog.ErrInvalid)
+		}
+		f := catalog.GameRankingFilter{Locale: profileLocale(market, args["locale"]), Sort: args["sort"], Market: args["market"], After: args["after"]}
+		if raw := args["limit"]; raw != "" {
+			n, err := strconv.ParseInt(raw, 10, 32)
+			if err != nil || n < 1 || n > 100 {
+				return catalogResponse(c, nil, catalog.ErrInvalid)
+			}
+			f.Limit = int32(n)
+		}
+		if raw := args["budget"]; raw != "" {
+			n, err := strconv.ParseInt(raw, 10, 64)
+			if err != nil || n <= 0 {
+				return catalogResponse(c, nil, catalog.ErrInvalid)
+			}
+			f.Budget = n
+		}
+		if players {
+			data, err := service.PlayerRankings(c.Context(), market, f)
+			return catalogResponse(c, data, err)
+		}
+		data, err := service.MarketRankings(c.Context(), market, f)
+		return catalogResponse(c, data, err)
 	}
 }

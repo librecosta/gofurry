@@ -26,7 +26,7 @@ export type StoreDetails = Evidence & {
 type PriceState = 'free' | 'zero_price' | 'priced'
 export type Quote = { locale: string; store_country: Country; currency: Currency; state: PriceState; observed_at: string; confirmed_at: string
   amounts: null | { currency: Currency; initial: number; final: number; discount_percent: number } }
-export type GameSource = DistributionChannel & { active: boolean; preferred: boolean
+export type GameSource = DistributionChannel & { active: boolean; preferred: boolean; interaction_key?: string
   details?: StoreDetails; quotes: Quote[]; players?: { count: number; observed_at: string } }
 export type Story = { app_id: string; gid: string; title: string; url: string; published_at: string
   article_id?: string; locale?: 'en' | 'zh'; summary?: string }
@@ -58,6 +58,10 @@ export type GameRequirements = {
 }
 type Requirements = { minimum?: string; recommended?: string }
 export type Profile = Related & {
+  interactions?: boolean
+  statistics?: { detail_views: number; outbound_clicks: number; total_detail_views: number; total_outbound_clicks: number
+    heat_score?: number; window_start: string; window_end: string }
+
   taxonomy?: TaxonomyLabel[]
   runtime_platforms?: typeof systems[number][]; supported_languages?: string[]
   official_links?: import('../catalog/site-profile-data').OfficialLink[]; development_ended?: boolean; service_ended?: boolean

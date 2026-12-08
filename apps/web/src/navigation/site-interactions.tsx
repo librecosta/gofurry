@@ -2,9 +2,11 @@ import { useEffect, type MouseEvent } from 'react'
 
 type Interaction = 'detail_view' | 'outbound_click'
 
-function report(publicID: string, type: Interaction) {
-  const endpoint = `/api/v1/sites/${publicID}/interactions`
-  const body = JSON.stringify({ type })
+type Subject = 'sites' | 'games'
+
+function report(subject: Subject, publicID: string, type: Interaction, channel?: string) {
+  const endpoint = `/api/v1/${subject}/${publicID}/interactions`
+  const body = JSON.stringify({ type, channel })
   try {
     if (navigator.sendBeacon?.(endpoint, new Blob([body], { type: 'application/json' }))) return
   } catch {
@@ -16,7 +18,7 @@ function report(publicID: string, type: Interaction) {
   }).catch(() => undefined)
 }
 
-export function SiteDwell({ publicID }: { publicID: string }) {
+export function InteractionDwell({ publicID, subject = 'sites' }: { publicID: string; subject?: Subject }) {
   useEffect(() => {
     const required = 3000
     const page: Document & { prerendering?: boolean } = document
@@ -32,7 +34,7 @@ export function SiteDwell({ publicID }: { publicID: string }) {
       if (sent || page.visibilityState !== 'visible' || page.prerendering) return
       if (accrued >= required) {
         sent = true
-        report(publicID, 'detail_view')
+        report(subject, publicID, 'detail_view')
       } else {
         started = now
         timer = window.setTimeout(tick, required - accrued)
@@ -46,13 +48,21 @@ export function SiteDwell({ publicID }: { publicID: string }) {
       document.removeEventListener('visibilitychange', tick)
       document.removeEventListener('prerenderingchange', tick)
     }
-  }, [publicID])
+  }, [publicID, subject])
   return null
 }
 
-export function siteOutbound(publicID: string, event: MouseEvent<HTMLAnchorElement>) {
+function outbound(subject: Subject, publicID: string, event: MouseEvent<HTMLAnchorElement>, channel?: string) {
   if (event.nativeEvent.isTrusted && !event.defaultPrevented &&
     ((event.type === 'click' && event.button === 0) || (event.type === 'auxclick' && event.button === 1))) {
-    report(publicID, 'outbound_click')
+    report(subject, publicID, 'outbound_click', channel)
   }
+}
+
+export function siteOutbound(publicID: string, event: MouseEvent<HTMLAnchorElement>) {
+  outbound('sites', publicID, event)
+}
+
+export function gameOutbound(publicID: string, channel: string | undefined, event: MouseEvent<HTMLAnchorElement>) {
+  if (channel) outbound('games', publicID, event, channel)
 }

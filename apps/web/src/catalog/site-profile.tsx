@@ -15,7 +15,7 @@ import { SiteOperatingBadge } from '../navigation/site-operating'
 import { SiteAccessConditions, SiteOfficialLinks, siteInformationCopy } from './site-information'
 import { categories, copy as navigationCopy } from '../navigation/messages'
 import { categoryPalettes, tagPalettes } from '../navigation/palettes'
-import { SiteDwell, siteOutbound } from '../navigation/site-interactions'
+import { InteractionDwell, siteOutbound } from '../navigation/site-interactions'
 import type { DetailPageData } from './detail'
 import { entityPath } from './public-path'
 import type { SiteProfileData } from './site-profile-data'
@@ -42,7 +42,7 @@ export function SiteProfile({ data }: { data: DetailPageData }) {
   const body = display.body?.trim()
 
   return <article className={styles.profile}>
-    {detail.interactions && <SiteDwell publicID={detail.public_id} />}
+    {detail.interactions && <InteractionDwell publicID={detail.public_id} />}
     <SiteIdentity display={display} locale={locale} region={region} logo={detail.logo} category={detail.primaryCategory} primary={primary}
       status={detail.operatingStatus} effectiveOn={detail.operatingEffectiveOn} visitAllowed={detail.visitAllowed} outbound={outbound} />
     <div className={styles.columns}>

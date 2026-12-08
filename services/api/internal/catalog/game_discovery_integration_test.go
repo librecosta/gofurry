@@ -1,0 +1,249 @@
+//go:build integration
+
+package catalog
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+	"uuid"
+
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/librecosta/gofurry/services/api/internal/database"
+	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
+	"github.com/librecosta/gofurry/services/api/internal/platform"
+)
+
+func TestGameDiscoveryPostgreSQL(t *testing.T) {
+	if *steamFactsYAML == "" {
+		t.Skip("explicit isolated PostgreSQL YAML required")
+	}
+	cfg, err := platform.LoadConfig(*steamFactsYAML)
+	ok(t, err)
+	if cfg.Database == nil || cfg.Database.Host != "127.0.0.1" || !strings.HasSuffix(cfg.Database.Name, "_test") {
+		t.Fatal("isolated loopback fixture required")
+	}
+	ctx := t.Context()
+	pool, err := database.Open(ctx, *cfg.Database)
+	ok(t, err)
+	defer pool.Close()
+	s := New(pool).WithGameInteractions(true)
+	q := dbgen.New(pool)
+	market := ChannelMarket{Region: "CN", Egress: "cn"}
+	exec := func(query string, args ...any) {
+		t.Helper()
+		_, err := pool.Exec(ctx, query, args...)
+		ok(t, err)
+	}
+	key := uuid.NewV7().String()
+	makeGame := func(n string, sources []Source, tags []string, published bool) dbgen.Game {
+		t.Helper()
+		in := GameInput{Editorial: Editorial{Slug: n + "-" + key, Localizations: []Localization{{Locale: "en", Name: "EB " + key + " " + n}}}, Sources: sources}
+		if tags != nil {
+			in.Information = &GameInformation{SupportedLanguages: []string{"en", "zh-Hans"}, RuntimePlatforms: []string{"web"},
+				Classification: &GameClassification{Primary: "adventure", Tags: tags}}
+		}
+		g, err := s.CreateGame(ctx, in)
+		ok(t, err)
+		if published {
+			g, err = publishCatalogGame(t, ctx, s, g)
+			ok(t, err)
+		}
+		return g
+	}
+	url := "https://example.org/dev-discovery/" + key
+	seed := time.Now().UnixNano()%40000000 + 4100000000
+	base := fmt.Sprint(seed)
+	promo := fmt.Sprint(seed + 1)
+	demo := fmt.Sprint(seed + 2)
+	stale := fmt.Sprint(seed + 3)
+	unavailable := fmt.Sprint(seed + 4)
+	retired := fmt.Sprint(seed + 5)
+	full := makeGame("browser", []Source{{PlatformCode: "website", SourceURL: url, FreeDistribution: true}}, []string{"feral", "story-rich"}, true)
+	mixed := makeGame("offer", []Source{{PlatformCode: "steam", ExternalKey: base}, {PlatformCode: "steam", ExternalKey: promo}}, []string{"feral", "story-rich"}, true)
+	normal := makeGame("priced", []Source{{PlatformCode: "steam", ExternalKey: stale}}, []string{"co-op"}, true)
+	missing := makeGame("unavailable", []Source{{PlatformCode: "steam", ExternalKey: unavailable}}, nil, true)
+	retiredGame := makeGame("delisted", []Source{{PlatformCode: "steam", ExternalKey: retired, Delisted: true}}, nil, true)
+	trial := makeGame("demo", []Source{{PlatformCode: "steam", ExternalKey: demo, Demo: true}}, nil, true)
+	hidden := makeGame("draft", nil, nil, false)
+	now := time.Now().UTC()
+	today := pgtype.Date{Time: now, Valid: true}
+	var channel uuid.UUID
+	ok(t, pool.QueryRow(ctx, "SELECT id FROM game_sources WHERE game_id=$1 AND platform_code='website'", full.ID).Scan(&channel))
+	record := func(id string, channel *uuid.UUID, click bool) int64 {
+		t.Helper()
+		p := dbgen.CountGameInteractionParams{PublicID: id, ChannelID: channel, UtcDay: today, Detail: 1}
+		if click {
+			p.Outbound, p.Detail = 1, 0
+		}
+		n, err := q.CountGameInteraction(ctx, p)
+		ok(t, err)
+		return n
+	}
+	if record(full.PublicID, nil, false) != 1 || record(full.PublicID, &channel, true) != 1 ||
+		record(mixed.PublicID, &channel, true) != 0 || record(hidden.PublicID, nil, false) != 0 {
+		t.Fatal("interaction publication or channel ownership is incorrect")
+	}
+	exec("INSERT INTO game_interaction_days VALUES ($1,$2::date-1,8,1)", full.ID, today)
+	_, err = q.RefreshNavigationHeat(ctx, dbgen.RefreshNavigationHeatParams{WindowEnd: today, ComputedAt: pgtype.Timestamptz{Time: now, Valid: true}})
+	ok(t, err)
+	profile, err := s.PublicGameProfile(ctx, market, full.PublicID, "en")
+	ok(t, err)
+	if profile.Statistics == nil || profile.Statistics.TotalDetailViews != 9 || profile.Statistics.TotalOutboundClicks != 2 ||
+		profile.Statistics.HeatScore == nil || *profile.Statistics.HeatScore != 13 || len(profile.Related) == 0 ||
+		slices.ContainsFunc(profile.Related, func(game RelatedGame) bool { return game.PublicID == full.PublicID }) {
+		t.Fatalf("unexpected statistics or game similarity: %+v %+v", profile.Statistics, profile.Related)
+	}
+	exec("INSERT INTO harvest_v2_result_sync(provider) VALUES ('steam') ON CONFLICT DO NOTHING")
+	quote := func(app, market, currency, state string, list, current, discount int, hours int) {
+		t.Helper()
+		exec(`INSERT INTO harvest_v2_result_current
+    (id,provider,source_key,section,condition_key,content_hash,position,observed_at,received_at,egress_region,data)
+    VALUES (uuidv7(),'steam',$1::text,'price',jsonb_build_object('language','english','market',$2::text)::text,
+     repeat('1',64),1,$3,$3,'cn',jsonb_build_object('app_id',$1,'tier','observed_storefront',
+      'source_url','https://store.steampowered.com/api/appdetails','state',$4::text,'amounts',
+      CASE WHEN $4='free' THEN NULL ELSE jsonb_build_object('currency',$5::text,'initial',$6::int,'final',$7::int,'discount_percent',$8::int) END))`,
+			app, market, now.Add(-time.Duration(hours)*time.Hour), state, currency, list, current, discount)
+	}
+	quote(base, "cn", "CNY", "priced", 4600, 4600, 0, 1)
+	quote(promo, "cn", "CNY", "zero_price", 3200, 0, 100, 0)
+	quote(stale, "cn", "CNY", "priced", 700, 700, 0, 1)
+	quote(stale, "hk", "HKD", "priced", 1800, 1800, 0, 1)
+	quote(stale, "us", "USD", "priced", 400, 400, 0, 70)
+	quote(demo, "cn", "CNY", "free", 0, 0, 0, 1)
+	quote(retired, "cn", "CNY", "priced", 3000, 100, 97, 1)
+	quote(unavailable, "cn", "CNY", "unavailable", 0, 0, 0, 1)
+
+	release := func(app, value string, available bool) uuid.UUID {
+		t.Helper()
+		var game, source uuid.UUID
+		ok(t, pool.QueryRow(ctx, "SELECT game_id,id FROM game_sources WHERE platform_code='steam' AND external_key=$1", app).Scan(&game, &source))
+		remote, binding := uuid.NewV7(), uuid.NewV7()
+		exec("INSERT INTO collection_sources(id,namespace,provider,resource_type,external_key,target_id) VALUES($1,'e-b-test','steam','app',$2,$3)", remote, app, uuid.NewV7())
+		exec("INSERT INTO collection_bindings(id,source_id,resource_type,game_id,game_source_id,purpose,effective_from) VALUES($1,$2,'app',$3,$4,'steam',$5)", binding, remote, game, source, now.Add(-time.Hour))
+		stamp := pgtype.Timestamptz{Time: now, Valid: true}
+		ok(t, q.PutSteamDailyFact(ctx, dbgen.PutSteamDailyFactParams{
+			BindingID: binding, Kind: "release", Value: []byte(value), Market: "us", Locale: "en", Egress: "cn",
+			ObservedAt: stamp, ConfirmedAt: stamp, ObservationID: uuid.NewV7(),
+		}))
+		if available {
+			ok(t, q.PutSteamFirstObserved(ctx, dbgen.PutSteamFirstObservedParams{BindingID: binding, ObservedAt: stamp, ObservationID: uuid.NewV7()}))
+		}
+		return source
+	}
+	pastDay := now.AddDate(0, 0, -1).Format(time.DateOnly)
+	preferred := release(base, fmt.Sprintf(`{"state":"upcoming","precision":"day","exact_date":%q}`, pastDay), false)
+	release(promo, fmt.Sprintf(`{"state":"available","precision":"day","exact_date":%q}`, pastDay), true)
+	pastPrice := now.Add(-20 * time.Minute)
+	exec(`INSERT INTO game_price_observations
+		(game_source_id,binding_id,observation_id,egress_region,store_country,currency,locale,utc_day,
+		 observed_at,state,original,final,discount,confirmed_at,output_schema)
+		SELECT b.game_source_id,b.id,uuidv7(),'cn','cn','CNY','en',($2::timestamptz AT TIME ZONE 'UTC')::date,
+		 $2,'priced',3200,800,75,$2,3
+		FROM collection_bindings b JOIN game_sources s ON s.id=b.game_source_id
+		WHERE s.external_key=$1 AND b.effective_until IS NULL`, promo, pastPrice)
+	exec("UPDATE games SET intake_display_source=$2 WHERE id=$1", mixed.ID, preferred)
+	future := now.AddDate(0, 2, 0)
+	monthStart := time.Date(future.Year(), future.Month(), 1, 0, 0, 0, 0, time.UTC)
+	release(stale, fmt.Sprintf(`{"state":"upcoming","precision":"month","window_start":%q,"window_end":%q}`,
+		monthStart.Format(time.DateOnly), monthStart.AddDate(0, 1, -1).Format(time.DateOnly)), false)
+	release(unavailable, fmt.Sprintf(`{"state":"upcoming","precision":"day","exact_date":%q}`, pastDay), false)
+	mixedProfile, err := s.PublicGameProfile(ctx, market, mixed.PublicID, "en")
+	ok(t, err)
+	if mixedProfile.ReleaseState != "released" || mixedProfile.Release == nil || mixedProfile.Release.AppID != promo ||
+		mixedProfile.Release.FirstObservedAvailableOn == nil || *mixedProfile.Release.FirstObservedAvailableOn != now.Format(time.DateOnly) {
+		t.Fatalf("invalid release promotion %+v", mixedProfile.Release)
+	}
+	planned, err := s.PublicGameProfile(ctx, market, normal.PublicID, "en")
+	ok(t, err)
+	if planned.ReleaseState != "upcoming" || planned.Release == nil || planned.Release.Day != nil || planned.Release.WindowStart == nil {
+		t.Fatalf("approximate release became an exact date: %+v", planned.Release)
+	}
+	players := func(app string, n int64, ago time.Duration) {
+		t.Helper()
+		observed := now.Add(-ago)
+		exec(`INSERT INTO game_player_daily (game_source_id,egress_region,utc_day,samples)
+    SELECT id,'cn',$2::timestamptz::date,jsonb_build_object(extract(hour FROM ($2::timestamptz AT TIME ZONE 'UTC'))::int::text,jsonb_build_array($3::bigint,$2::timestamptz))
+    FROM game_sources WHERE external_key=$1 AND platform_code='steam'
+    ON CONFLICT (game_source_id,egress_region,utc_day) DO UPDATE SET samples=game_player_daily.samples||excluded.samples`, app, observed, n)
+	}
+	players(base, 0, time.Hour)
+	players(base, 100, 73*time.Hour)
+	players(stale, 50, 73*time.Hour)
+	players(demo, 999999, time.Hour)
+	has := func(items []GameCard, id string) bool {
+		return slices.ContainsFunc(items, func(g GameCard) bool { return g.PublicID == id })
+	}
+	home, err := s.GameHome(ctx, market, "en")
+	ok(t, err)
+	if !has(home.Free, full.PublicID) || has(home.Free, mixed.PublicID) || has(home.Free, trial.PublicID) ||
+		!has(home.Trending, full.PublicID) || !has(home.Offers, mixed.PublicID) || has(home.Offers, retiredGame.PublicID) ||
+		!slices.ContainsFunc(home.Offers, func(game GameCard) bool {
+			return game.PublicID == mixed.PublicID && game.Price != nil && game.Price.AppID == promo
+		}) {
+		t.Fatalf("invalid discovery lanes: free=%t hot=%t offer=%t", has(home.Free, full.PublicID), has(home.Trending, full.PublicID), has(home.Offers, mixed.PublicID))
+	}
+	if !has(home.Released, mixed.PublicID) || !has(home.Upcoming, normal.PublicID) ||
+		has(home.Upcoming, missing.PublicID) || has(home.Released, missing.PublicID) {
+		t.Fatalf("release discovery published an overdue plan or missed an available title")
+	}
+	dir, err := s.GameDirectory(ctx, market, ChannelCriteria{Locale: "en", Keyword: key, Price: "free", Terms: []string{"adventure", "feral"}, Languages: []string{"zh-hans"}, Limit: 1})
+	ok(t, err)
+	if dir.Total == nil || *dir.Total != 1 || len(dir.Items) != 1 || dir.Items[0].PublicID != full.PublicID {
+		t.Fatalf("free directory %+v", dir)
+	}
+	empty, err := s.GameDirectory(ctx, market, ChannelCriteria{Locale: "en", Keyword: key + " unmatched", Limit: 1})
+	ok(t, err)
+	if empty.Total == nil || *empty.Total != 0 || len(empty.Items) != 0 {
+		t.Fatalf("empty directory %+v", empty)
+	}
+	first, err := s.GameDirectory(ctx, market, ChannelCriteria{Locale: "en", Limit: 1})
+	ok(t, err)
+	second, err := s.GameDirectory(ctx, market, ChannelCriteria{Locale: "en", Limit: 1, After: first.After})
+	ok(t, err)
+	if first.Total == nil || second.Total == nil || *first.Total != *second.Total || first.After == "" ||
+		len(second.Items) != 1 || first.Items[0].PublicID == second.Items[0].PublicID {
+		t.Fatal("recent paging does not preserve totals or identity")
+	}
+	discount, err := s.MarketRankings(ctx, market, GameRankingFilter{Locale: "en", Sort: "discount"})
+	ok(t, err)
+	at := slices.IndexFunc(discount.Items, func(item MarketRank) bool { return item.PublicID == mixed.PublicID })
+	if at < 0 || discount.Items[at].Quote.AppID != promo || discount.Items[at].ObservedMinimum == nil ||
+		discount.Items[at].ObservedMinimum.Amount != 800 || discount.Items[at].ObservedMinimum.From != pastPrice.Format(time.DateOnly) {
+		t.Fatalf("discount source or observed minimum %+v", discount)
+	}
+	for _, check := range []struct {
+		market, currency string
+		included         bool
+	}{{"cn", "CNY", true}, {"hk", "HKD", true}, {"us", "USD", false}} {
+		budget, err := s.MarketRankings(ctx, market, GameRankingFilter{Locale: "en", Sort: "budget", Market: check.market})
+		ok(t, err)
+		if budget.Currency != check.currency || slices.ContainsFunc(budget.Items, func(item MarketRank) bool { return item.PublicID == normal.PublicID }) != check.included ||
+			slices.ContainsFunc(budget.Items, func(item MarketRank) bool {
+				return item.PublicID == trial.PublicID || item.PublicID == missing.PublicID || item.PublicID == retiredGame.PublicID
+			}) {
+			t.Fatalf("invalid budget %+v", budget)
+		}
+	}
+	latest, err := s.PlayerRankings(ctx, market, GameRankingFilter{Locale: "en"})
+	ok(t, err)
+	zero := slices.IndexFunc(latest.Items, func(item PlayerRank) bool { return item.PublicID == mixed.PublicID })
+	if zero < 0 || latest.Items[zero].Latest == nil || *latest.Items[zero].Latest != 0 || latest.Items[zero].Average != 50 ||
+		latest.Items[zero].Samples != 2 || slices.ContainsFunc(latest.Items, func(item PlayerRank) bool { return item.PublicID == trial.PublicID || item.PublicID == normal.PublicID }) {
+		t.Fatalf("latest players %+v", latest)
+	}
+	peak, err := s.PlayerRankings(ctx, market, GameRankingFilter{Locale: "en", Sort: "peak_30d"})
+	ok(t, err)
+	if !slices.ContainsFunc(peak.Items, func(item PlayerRank) bool {
+		return item.PublicID == normal.PublicID && item.Peak == 50 && item.Latest == nil
+	}) {
+		t.Fatalf("observed peak %+v", peak)
+	}
+	random, err := s.RandomGame(ctx, market, "en", full.PublicID)
+	ok(t, err)
+	if random.PublicID == full.PublicID || random.PublicID == hidden.PublicID {
+		t.Fatalf("invalid random candidate %+v", random)
+	}
+}

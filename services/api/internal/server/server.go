@@ -137,7 +137,7 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 	discovery.Presentation(objects, counter.Enabled())
 	interactions := handlers.NavigationInteraction(counter, interactionOrigin, len(cfg.Server.TrustedProxies) != 0, logger)
 	market := catalog.ChannelMarket{Region: cfg.Deployment.Region, Egress: strings.ToLower(cfg.Deployment.Region)}
-	directory := catalog.New(pool).WithAssets(objects)
+	directory := catalog.New(pool).WithAssets(objects).WithGameInteractions(counter.Enabled() && interactionOrigin != "")
 	routers.Register(s.App, s.ready.Load, handlers.Backgrounds(s.Wallpapers), handlers.Suggestions(suggestions, logger), handlers.Location(cities), handlers.Weather(cities, weatherService, cityIndex), handlers.Cities(cityIndex), handlers.NearestCity(cityIndex), shared, cfg.Deployment.Region, directory, yearbook.New(pool), discovery, interactions, counter.Enabled(), market, cfg.Server.WebReadToken, logger)
 	collectionCtx, stopCollection := context.WithCancel(context.Background())
 	var collector *collection.V2Consumer

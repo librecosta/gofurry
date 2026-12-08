@@ -28,6 +28,8 @@ type GameProfile struct {
 	News               ChannelPage[GameStory]   `json:"news"`
 	NewsStatus         string                   `json:"news_status"`
 	Related            []RelatedGame            `json:"related"`
+	Statistics         *GameStatistics          `json:"statistics,omitempty"`
+	Interactions       bool                     `json:"interactions,omitzero"`
 }
 
 type RelatedGame struct {
@@ -37,11 +39,12 @@ type RelatedGame struct {
 
 type GameProfileSource struct {
 	Source
-	Active    bool          `json:"active"`
-	Preferred bool          `json:"preferred"`
-	Details   *StoreDetails `json:"details,omitempty"`
-	Quotes    []StoreQuote  `json:"quotes"`
-	Players   *PlayerSample `json:"players,omitempty"`
+	Active         bool          `json:"active"`
+	InteractionKey string        `json:"interaction_key,omitempty"`
+	Preferred      bool          `json:"preferred"`
+	Details        *StoreDetails `json:"details,omitempty"`
+	Quotes         []StoreQuote  `json:"quotes"`
+	Players        *PlayerSample `json:"players,omitempty"`
 }
 
 type StoreEvidence struct {
@@ -257,6 +260,11 @@ func (s *Service) PublicGameProfile(ctx context.Context, market ChannelMarket, i
 		PublishedDetails: publishedGameRichDetails(p.Presentation, locale),
 		Sources:          []GameProfileSource{}, Related: []RelatedGame{}, NewsStatus: "available",
 	}
+	out.Interactions = s.gameInteractions
+	out.Statistics, err = s.gameStatistics(ctx, q, id)
+	if err != nil {
+		return GameProfile{}, err
+	}
 	projectGameContent(out.PublishedDetails, s.assets)
 	labels, err := q.GamePublishedTaxonomy(ctx, dbgen.GamePublishedTaxonomyParams{PublicID: id, Locale: locale})
 	if err != nil {
@@ -325,6 +333,9 @@ func (s *Service) PublicGameProfile(ctx context.Context, market ChannelMarket, i
 			out.FreeDistribution = out.FreeDistribution || slices.ContainsFunc(projected.Quotes, func(q StoreQuote) bool {
 				return q.StoreCountry == country && q.State == "free" && time.Since(q.ConfirmedAt) <= 48*time.Hour
 			})
+		}
+		if out.Interactions && projected.SourceURL != "" {
+			projected.InteractionKey = source.ID.String()
 		}
 		out.Sources = append(out.Sources, projected)
 	}

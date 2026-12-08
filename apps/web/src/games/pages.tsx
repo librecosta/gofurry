@@ -3,6 +3,7 @@ import { GameControllerIcon } from '@phosphor-icons/react/dist/ssr/GameControlle
 import { ArrowRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowRight'
 import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/ssr/MagnifyingGlass'
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { HeatScore } from '../main/ui/data-display'
 import { localizedPath, type Locale } from '../locale-path'
 import { criteriaQuery, displayCopy, gamePath, mediaURL, phases, prices, sorts, stores, systems,
   type Collection, type Criteria, type Directory, type Game, type Home, type List, type Summary } from './data'
@@ -35,7 +36,7 @@ function Card({ game, page, eager = false, compact = false }: { game: Game; page
   const localized = displayCopy(game, page.locale)
   const quote = game.price_summary
   const amounts = quote?.amounts
-  const price = amounts && Number.isSafeInteger(amounts.final) && amounts.final >= 0 && ['CNY','USD'].includes(amounts.currency)
+  const price = amounts && Number.isSafeInteger(amounts.final) && amounts.final >= 0 && ['CNY','USD','HKD'].includes(amounts.currency)
     ? new Intl.NumberFormat(page.locale === 'zh' ? 'zh-CN' : 'en', { style: 'currency', currency: amounts.currency }).format(amounts.final / 100)
     : quote?.state === 'free' ? m.free : undefined
   const release = game.release
@@ -60,6 +61,8 @@ function Card({ game, page, eager = false, compact = false }: { game: Game; page
       {game.first_published_at && !compact && <p className={styles.metadata}>
         {m.recent} · <time dateTime={game.first_published_at}>{dateLabel(game.first_published_at, page.locale)}</time>
       </p>}
+      {game.heat_score !== undefined && <HeatScore value={game.heat_score} locale={page.locale} />}
+      {game.free_distribution && !price && <p className={styles.quote}><strong>{m.free}</strong></p>}
       {price && quote && <p className={styles.quote}>
         <strong>{price}</strong> {amounts && amounts.discount_percent > 0 && amounts.final < amounts.initial ? '−' + amounts.discount_percent + '%' : ''}
         <small>Steam · {quote.store_country.toUpperCase()} · {m.quoteDate} <time dateTime={quote.confirmed_at}>{dateLabel(quote.confirmed_at, page.locale)}</time></small>
@@ -123,6 +126,7 @@ function HomePage({ page, home }: { page: Page; home: Home }) {
           <Card game={game} page={page} eager={slot === 'primary'} />
         </div>)}</div>
     </section>}
+    <Lane heading={m.trending} page={page} items={home.trending} />
     <Lane heading={m.recent} page={page} items={home.recent} />
     {!home.recent.length && <p className={styles.empty}>{m.emptyHome}</p>}
     {(home.upcoming.length > 0 || home.released.length > 0) && <div className={styles.pair}>
@@ -135,6 +139,7 @@ function HomePage({ page, home }: { page: Page; home: Home }) {
         <Link to={directory} href={directory + criteriaQuery({ genre: item.code })}>{item.name} <span>{item.count}</span></Link>
       </li>)}</ul>
     </section>}
+    <Lane heading={m.freeGames} page={page} items={home.free} />
     <Lane heading={m.offers} page={page} items={home.offers} />
     {home.collections.length > 0 && <section className={styles.lane}><h2>{m.curated}</h2>
       <div className={styles.collectionGrid}>{home.collections.map(item =>

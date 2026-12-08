@@ -30,7 +30,9 @@ func (m ChannelMarket) scope() (country, currency, egress string) {
 
 type ChannelCriteria struct {
 	Locale, Keyword, Store, System, Phase, Price, Sort, After string
-	Genres                                                    []string
+	Genres, Languages, Terms                                  []string
+	Market, ReleasedFrom, ReleasedTo                          string
+	MinPrice, MaxPrice                                        *int64
 	Limit                                                     int32
 	Tag                                                       string `json:",omitzero"`
 }
@@ -59,7 +61,7 @@ func (c *ChannelCriteria) normalize(kind string) error {
 	if c.Sort == "" {
 		c.Sort = "added_desc"
 	}
-	if !slices.Contains([]string{"added_desc", "name_asc", "release_desc", "upcoming_asc"}, c.Sort) ||
+	if !slices.Contains([]string{"added_desc", "name_asc", "release_desc", "upcoming_asc", "heat_7d", "price_asc", "price_desc"}, c.Sort) ||
 		(c.Store != "" && !slices.Contains(gameDistributionPlatforms, c.Store)) || (c.System != "" && c.System != "mac" && !slices.Contains(gameRuntimePlatforms, c.System)) ||
 		!slices.Contains([]string{"", "released", "upcoming", "unknown"}, c.Phase) || !slices.Contains([]string{"", "free", "discount"}, c.Price) ||
 		len(c.Genres) > gameGenreLimit {
@@ -75,7 +77,50 @@ func (c *ChannelCriteria) normalize(kind string) error {
 			return ErrInvalid
 		}
 	}
+	if len(c.Terms) > 92 || c.Market != "" && storeCurrency(c.Market) == "" {
+		return ErrInvalid
+	}
+	slices.Sort(c.Terms)
+	for i, code := range c.Terms {
+		if !ValidEditorialCode(code) || i > 0 && c.Terms[i-1] == code {
+			return ErrInvalid
+		}
+	}
+	var err error
+	c.Languages, err = SiteLanguages(c.Languages)
+	if err != nil {
+		return ErrInvalid
+	}
+	slices.Sort(c.Languages)
+	if !validDirectoryPrice(c.MinPrice) || !validDirectoryPrice(c.MaxPrice) ||
+		c.MinPrice != nil && c.MaxPrice != nil && *c.MinPrice > *c.MaxPrice {
+		return ErrInvalid
+	}
+	from, fromErr := directoryDate(c.ReleasedFrom)
+	to, toErr := directoryDate(c.ReleasedTo)
+	if fromErr != nil || toErr != nil || from.Valid && to.Valid && from.Time.After(to.Time) {
+		return ErrInvalid
+	}
 	return nil
+}
+
+func validDirectoryPrice(price *int64) bool {
+	return price == nil || *price >= 0 && *price <= 1_000_000_000
+}
+
+func directoryDate(day string) (pgtype.Date, error) {
+	if day == "" {
+		return pgtype.Date{}, nil
+	}
+	date, err := time.Parse(time.DateOnly, day)
+	return pgtype.Date{Time: date, Valid: err == nil}, err
+}
+
+func priceBound(bound *int64) int64 {
+	if bound == nil {
+		return -1
+	}
+	return *bound
 }
 
 type EditorialLabel struct {
@@ -92,25 +137,32 @@ type GameCardSummary struct {
 
 type GameCard struct {
 	GameCardSummary
-	Platforms    []Source     `json:"platforms"`
-	Genres       []string     `json:"genres"`
-	Systems      []string     `json:"systems"`
-	ReleaseState string       `json:"release_state"`
-	Release      *GameRelease `json:"release,omitempty"`
-	Price        *GameQuote   `json:"price_summary,omitempty"`
+	FreeDistribution bool               `json:"free_distribution,omitempty"`
+	Platforms        []Source           `json:"platforms"`
+	Genres           []string           `json:"genres"`
+	Systems          []string           `json:"systems"`
+	ReleaseState     string             `json:"release_state"`
+	Release          *GameRelease       `json:"release,omitempty"`
+	Price            *GameQuote         `json:"price_summary,omitempty"`
+	HeatScore        *int64             `json:"heat_score,omitempty"`
+	Portrait         *PublicGalleryItem `json:"portrait,omitempty"`
+	Background       *PublicGalleryItem `json:"background,omitempty"`
 }
 
 type GameRelease struct {
-	Platform      string    `json:"platform"`
-	AppID         string    `json:"app_id"`
-	Text          string    `json:"text"`
-	Precision     string    `json:"precision"`
-	Day           *string   `json:"day"`
-	EarlyAccess   *bool     `json:"early_access,omitempty"`
-	StoreCountry  string    `json:"store_country"`
-	Locale        string    `json:"locale"`
-	ObservedAt    time.Time `json:"observed_at"`
-	ObservationID uuid.UUID `json:"observation_id"`
+	WindowStart              *string   `json:"window_start,omitempty"`
+	WindowEnd                *string   `json:"window_end,omitempty"`
+	FirstObservedAvailableOn *string   `json:"first_observed_available_on,omitempty"`
+	Platform                 string    `json:"platform"`
+	AppID                    string    `json:"app_id"`
+	Text                     string    `json:"text"`
+	Precision                string    `json:"precision"`
+	Day                      *string   `json:"day"`
+	EarlyAccess              *bool     `json:"early_access,omitempty"`
+	StoreCountry             string    `json:"store_country"`
+	Locale                   string    `json:"locale"`
+	ObservedAt               time.Time `json:"observed_at"`
+	ObservationID            uuid.UUID `json:"observation_id"`
 }
 
 type GameQuote struct {
@@ -152,6 +204,8 @@ type GameChannel struct {
 	Upcoming    []GameCard          `json:"upcoming"`
 	Released    []GameCard          `json:"released"`
 	Offers      []GameCard          `json:"offers"`
+	Free        []GameCard          `json:"free"`
+	Trending    []GameCard          `json:"trending"`
 	Genres      []ChannelGenre      `json:"genres"`
 	Collections []CollectionSummary `json:"collections"`
 	News        []ChannelNews       `json:"news"`
@@ -159,6 +213,7 @@ type GameChannel struct {
 type ChannelPage[T any] struct {
 	Items []T    `json:"items"`
 	After string `json:"after,omitempty"`
+	Total *int64 `json:"total,omitempty"`
 }
 
 type channelCursor struct {
@@ -218,7 +273,7 @@ func (s *Service) GameDirectory(ctx context.Context, market ChannelMarket, c Cha
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	q := dbgen.New(s.pool)
-	if !c.recentDirectory() {
+	if !c.recentDirectory() || len(c.Terms) != 0 {
 		tx, queries, err := s.channelRead(ctx)
 		if err != nil {
 			return GameDirectoryPage{}, err
@@ -239,12 +294,22 @@ func (s *Service) GameDirectory(ctx context.Context, market ChannelMarket, c Cha
 			return GameDirectoryPage{}, ErrInvalid
 		}
 	}
+	if len(c.Terms) > 0 {
+		known, err := q.CountGameTaxonomyTerms(ctx, c.Terms)
+		if err != nil {
+			return GameDirectoryPage{}, classify(err)
+		}
+		if known != int64(len(c.Terms)) {
+			return GameDirectoryPage{}, ErrInvalid
+		}
+	}
 	items, err := s.channelCards(ctx, q, market, c, "directory", nil, "", 0)
 	return GameDirectoryPage{ChannelPage: items, GenreOptions: genres}, err
 }
 
 func (c ChannelCriteria) recentDirectory() bool {
-	return c.Sort == "added_desc" && len(c.Genres) == 0 && c.System == "" && c.Phase == "" && c.Price == "" && c.Keyword == ""
+	return c.Sort == "added_desc" && len(c.Genres) == 0 && c.System == "" && c.Phase == "" && c.Price == "" && c.Keyword == "" && len(c.Terms) == 0 && len(c.Languages) == 0 &&
+		c.MinPrice == nil && c.MaxPrice == nil && c.ReleasedFrom == "" && c.ReleasedTo == ""
 }
 
 func (s *Service) channelRead(ctx context.Context) (pgx.Tx, *dbgen.Queries, error) {
@@ -268,11 +333,20 @@ func (s *Service) channelCards(ctx context.Context, q *dbgen.Queries, market Cha
 		return ChannelPage[GameCard]{}, err
 	}
 	country, currency, egress := market.scope()
+	if c.Market != "" {
+		country, currency = c.Market, storeCurrency(c.Market)
+	}
 	rows, err := readChannelRows(ctx, q, c, kind, id, pos, country, currency, egress)
 	if err != nil {
 		return ChannelPage[GameCard]{}, classify(err)
 	}
 	result := ChannelPage[GameCard]{Items: make([]GameCard, 0, min(int(c.Limit), len(rows)))}
+	if kind == "directory" && len(rows) > 0 {
+		result.Total = &rows[0].Total
+	}
+	if len(rows) == 1 && rows[0].PublicID == "" {
+		return result, nil
+	}
 	if len(rows) > int(c.Limit) {
 		rows = rows[:c.Limit]
 		last := rows[len(rows)-1]
@@ -309,9 +383,13 @@ func readChannelRows(ctx context.Context, q *dbgen.Queries, c ChannelCriteria, k
 		}
 		return rows, nil
 	}
+	from, _ := directoryDate(c.ReleasedFrom)
+	to, _ := directoryDate(c.ReleasedTo)
 	return q.GameChannelCards(ctx, dbgen.GameChannelCardsParams{
 		Locale: c.Locale, Country: country, Currency: currency, Egress: egress, ViewKind: kind, SortKey: c.Sort,
 		GenreFilters: append([]string{}, c.Genres...), StoreFilter: c.Store, SystemFilter: c.System, PhaseFilter: c.Phase, PriceFilter: c.Price, Keyword: c.Keyword, TagFilter: c.Tag,
+		LanguageFilters: append([]string{}, c.Languages...), TaxonomyFilters: append([]string{}, c.Terms...),
+		MinPrice: priceBound(c.MinPrice), MaxPrice: priceBound(c.MaxPrice), ReleasedFrom: from, ReleasedTo: to,
 		CollectionID: id, AsOf: channelTime(pos.AsOf), HasAfter: pos.ID != "", AfterBucket: pos.Bucket,
 		AfterOrdering: pos.Ordering, AfterName: pos.Name, AfterID: pos.ID, TakeRows: c.Limit + 1,
 	})
@@ -322,6 +400,7 @@ func (s *Service) decodeGameCard(raw []byte) (GameCard, error) {
 	if json.Unmarshal(raw, &card) != nil || !s.validGameCard(&card.GameCardSummary) {
 		return GameCard{}, ErrUnavailable
 	}
+	card.Portrait, card.Background = s.validPublicCover(card.Portrait), s.validPublicCover(card.Background)
 	return card, nil
 }
 
@@ -368,9 +447,9 @@ func (s *Service) GameHome(ctx context.Context, market ChannelMarket, locale str
 	if err != nil {
 		return GameChannel{}, classify(err)
 	}
-	result := GameChannel{Featured: []FeaturedGame{}, Recent: []GameCard{}, Upcoming: []GameCard{}, Released: []GameCard{}, Offers: []GameCard{},
+	result := GameChannel{Featured: []FeaturedGame{}, Recent: []GameCard{}, Upcoming: []GameCard{}, Released: []GameCard{}, Offers: []GameCard{}, Free: []GameCard{}, Trending: []GameCard{},
 		Genres: []ChannelGenre{}, Collections: []CollectionSummary{}, News: []ChannelNews{}}
-	lanes := map[string]*[]GameCard{"recent": &result.Recent, "upcoming": &result.Upcoming, "released": &result.Released, "offers": &result.Offers}
+	lanes := map[string]*[]GameCard{"recent": &result.Recent, "upcoming": &result.Upcoming, "released": &result.Released, "offers": &result.Offers, "free": &result.Free, "trending": &result.Trending}
 	for _, r := range rows {
 		if r.Kind == "genre" {
 			var g ChannelGenre

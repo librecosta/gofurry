@@ -56,6 +56,7 @@ export const readHomepage = createServerFn({ method: 'GET' }).validator((locale:
     recent,
     recentUnavailable: !sites || !games,
     editorial,
+    gameTrending: games?.trending.slice(0, 4) ?? [],
     updates: games?.news ?? [],
     upcoming: games?.upcoming.filter(game => game.release_state === 'upcoming').slice(0, 4) ?? [],
   }
