@@ -79,10 +79,13 @@ func TestGameEditorialAuthorityPostgreSQL(t *testing.T) {
 		old.Taxonomy[1].Code != "interactive-fiction" || old.Taxonomy[1].Role != "secondary" || old.Taxonomy[2].Name != "Feral" {
 		t.Fatalf("published taxonomy %+v", old.Taxonomy)
 	}
+	tags := []string{"farming", "open-world", "anthro", "feral", "wolf", "fox", "dog", "cat", "dragon", "avian",
+		"bear", "cozy", "comedy", "mystery", "pvp", "co-op", "single-player", "online-multiplayer", "2d", "pixel"}
+	tooManyTags := append(slices.Clone(tags), "horror")
 	for _, bad := range []*GameClassification{
 		{Primary: "wolf"}, {Secondary: "action"}, {Primary: "action", Secondary: "action"},
 		{Tags: []string{"wolf", "wolf"}}, {Tags: []string{"indie"}}, {Tags: []string{"action"}},
-		{Primary: "action", Tags: []string{"anthro", "feral", "wolf", "fox", "dog", "cat", "dragon", "avian", "bear", "cozy", "comedy", "mystery"}},
+		{Tags: tooManyTags}, {Primary: "simulation", Secondary: "management", Tags: tooManyTags},
 	} {
 		_, err = s.SaveManagementGame(ctx, game.PublicID, GameManagementEdit{Revision: game.Revision, Localizations: input.Localizations, Information: &GameInformation{Classification: bad}})
 		want(t, err, ErrInvalid)
@@ -115,13 +118,19 @@ func TestGameEditorialAuthorityPostgreSQL(t *testing.T) {
 	nextSources := slices.Clone(input.Sources)
 	nextSources[0].Delisted = true
 	saved, err := s.SaveManagementGame(ctx, game.PublicID, GameManagementEdit{Revision: game.Revision, Localizations: input.Localizations,
-		Sources: nextSources, Information: &GameInformation{RuntimePlatforms: []string{"web"}, DevelopmentEnded: true, Classification: &GameClassification{Primary: "simulation", Secondary: "management", Tags: []string{"farming", "open-world"}}}})
+		Sources: nextSources, Information: &GameInformation{RuntimePlatforms: []string{"web"}, DevelopmentEnded: true,
+			Classification: &GameClassification{Primary: "simulation", Secondary: "management", Tags: tags}}})
 	ok(t, err)
 	preview, err := s.ManagementGame(ctx, game.PublicID)
 	ok(t, err)
 	assertMember(false)
-	if read().Taxonomy[0].Code != "visual-novel" {
+	if !slices.Equal(read().Taxonomy, old.Taxonomy) {
 		t.Fatal("unpublished classification escaped")
+	}
+	slices.Sort(tags)
+	if draft := preview.Information.Classification; draft == nil || draft.Primary != "simulation" ||
+		draft.Secondary != "management" || !slices.Equal(draft.Tags, tags) {
+		t.Fatalf("saved draft taxonomy %+v", draft)
 	}
 	if !preview.HasUnpublishedChanges || !preview.Information.DevelopmentEnded || read().DevelopmentEnded || !read().FreeDistribution {
 		t.Fatal("editorial changes escaped their pending publication")
@@ -137,8 +146,14 @@ func TestGameEditorialAuthorityPostgreSQL(t *testing.T) {
 	if nextDerived <= derived {
 		t.Fatal("publishing classification must advance the collection cursor revision")
 	}
-	if len(now.Taxonomy) != 4 || now.Taxonomy[0].Code != "simulation" || now.Taxonomy[2].Code != "farming" {
+	if len(now.Taxonomy) != 22 || now.Taxonomy[0].Code != "simulation" || now.Taxonomy[0].Role != "primary" ||
+		now.Taxonomy[1].Code != "management" || now.Taxonomy[1].Role != "secondary" {
 		t.Fatalf("updated taxonomy %+v", now.Taxonomy)
+	}
+	for i, term := range now.Taxonomy[2:] {
+		if term.Code != tags[i] || term.Role != "tag" {
+			t.Fatalf("published feature tag %d = %+v, want %s", i, term, tags[i])
+		}
 	}
 
 	if now.PublicID != game.PublicID || now.Slug != slug || !now.DevelopmentEnded || now.ServiceEnded || now.FreeDistribution {

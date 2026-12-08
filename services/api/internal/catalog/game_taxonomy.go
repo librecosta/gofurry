@@ -7,7 +7,7 @@ import (
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
 )
 
-const gameTaxonomyLimit = 12
+const gameFeatureTagLimit = 20
 const gameGenreLimit = 22
 
 type GameClassification struct {
@@ -42,6 +42,9 @@ func normalizeGameClassification(ctx context.Context, q *dbgen.Queries, in *Game
 	if in == nil || in.Primary == "" && in.Secondary == "" && len(in.Tags) == 0 {
 		return nil, nil
 	}
+	if len(in.Tags) > gameFeatureTagLimit {
+		return nil, ErrInvalid
+	}
 	codes := slices.Clone(in.Tags)
 	if in.Primary != "" {
 		codes = append(codes, in.Primary)
@@ -52,7 +55,7 @@ func normalizeGameClassification(ctx context.Context, q *dbgen.Queries, in *Game
 		}
 		codes = append(codes, in.Secondary)
 	}
-	if len(codes) > gameTaxonomyLimit || slices.ContainsFunc(codes, func(code string) bool { return !ValidEditorialCode(code) }) {
+	if slices.ContainsFunc(codes, func(code string) bool { return !ValidEditorialCode(code) }) {
 		return nil, ErrInvalid
 	}
 	rows, err := q.GameTaxonomyTermDomains(ctx, codes)
