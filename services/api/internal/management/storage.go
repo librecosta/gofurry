@@ -1,0 +1,257 @@
+package management
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"net/url"
+	"os"
+	"slices"
+	"strings"
+
+	"github.com/gofiber/fiber/v3"
+	"github.com/jackc/pgx/v5"
+	"github.com/librecosta/gofurry/services/api/internal/catalog"
+	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
+	"github.com/librecosta/gofurry/services/api/internal/storage"
+	"github.com/librecosta/gofurry/services/api/internal/wallpaper"
+)
+
+func requestAsset(c fiber.Ctx, limit int) (io.Reader, error) {
+	if c.Request().Header.ContentLength() > limit {
+		return nil, fiber.ErrRequestEntityTooLarge
+	}
+	if c.Request().IsBodyStream() {
+		return io.LimitReader(c.Request().BodyStream(), int64(limit)+1), nil
+	}
+	return bytes.NewReader(c.Body()), nil
+}
+
+func assetFailure(err error) error {
+	var status *fiber.Error
+	switch {
+	case errors.As(err, &status):
+		return status
+	case errors.Is(err, storage.ErrAsset), errors.Is(err, storage.ErrSiteAsset), errors.Is(err, wallpaper.ErrInvalid):
+		return fiber.ErrBadRequest
+	case errors.Is(err, storage.ErrNotFound), errors.Is(err, pgx.ErrNoRows):
+		return fiber.ErrNotFound
+	case errors.Is(err, storage.ErrExists):
+		return fiber.ErrConflict
+	default:
+		return failure(err)
+	}
+}
+
+func (o *Operations) storageRoutes(g fiber.Router, wallpapers *wallpaper.Service) {
+	g = g.Group("/storage", func(c fiber.Ctx) error {
+		if o.Assets == nil {
+			return fiber.ErrServiceUnavailable
+		}
+		return c.Next()
+	})
+	g.Get("/objects", func(c fiber.Ctx) error {
+		v, err := assetQuery(c, "namespace", "q", "cursor")
+		if err != nil {
+			return err
+		}
+		page, err := o.Assets.Browse(c.Context(), v.Get("namespace"), v.Get("q"), v.Get("cursor"))
+		if err != nil {
+			return assetFailure(err)
+		}
+		keys := make([]string, 0, len(page.Items))
+		for _, item := range page.Items {
+			keys = append(keys, item.Key)
+		}
+		dimensions, err := dbgen.New(o.Pool).AssetDimensions(c.Context(), keys)
+		if err != nil {
+			return failure(err)
+		}
+		for _, dim := range dimensions {
+			for i := range page.Items {
+				if page.Items[i].Key == dim.Key {
+					page.Items[i].Width = int(dim.Width)
+					page.Items[i].Height = int(dim.Height)
+					break
+				}
+			}
+		}
+		return c.JSON(page)
+	})
+	g.Get("/object", func(c fiber.Ctx) error {
+		v, err := assetQuery(c, "key")
+		if err != nil {
+			return err
+		}
+		key := v.Get("key")
+		if !storage.ValidObjectKey(key) {
+			return fiber.ErrBadRequest
+		}
+		obj, err := o.Assets.Head(c.Context(), key)
+		if err != nil {
+			return assetFailure(err)
+		}
+		q := dbgen.New(o.Pool)
+		refs, err := q.AssetReferences(c.Context(), []string{key})
+		if err != nil {
+			return failure(err)
+		}
+		eligible := false
+		if storage.ValidGameImageKey(key) && len(refs) == 0 && obj.Owner != "" {
+			row, err := q.ReadGameImage(c.Context(), key)
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return failure(err)
+			}
+			eligible = err == nil && row.OwnerToken.String() == obj.Owner
+		}
+		return c.JSON(fiber.Map{"object": obj, "references": refs, "deletable": eligible && Current(c).Role == "owner"})
+	})
+	g.Post("/objects", editOnly, func(c fiber.Ctx) error {
+		v, err := assetQuery(c, "namespace")
+		if err != nil {
+			return err
+		}
+		select {
+		case o.assetSlots <- struct{}{}:
+			defer func() { <-o.assetSlots }()
+		default:
+			return fiber.ErrTooManyRequests
+		}
+		var object storage.Object
+		switch v.Get("namespace") {
+		case storage.GameImagePrefix:
+			object, err = o.uploadGameImage(c)
+		case "sites/logos/", "sites/covers/":
+			kind := storage.SiteLogo
+			if v.Get("namespace") == "sites/covers/" {
+				kind = storage.SiteCover
+			}
+			if c.Get("Content-Type") != "image/webp" {
+				return fiber.ErrUnsupportedMediaType
+			}
+			reader, e := requestAsset(c, 4<<20)
+			if e != nil {
+				return e
+			}
+			asset, e := o.Assets.ImportSiteAsset(c.Context(), kind, reader, false)
+			object, err = asset.Object, e
+			object.Width, object.Height = asset.Width, asset.Height
+		case "start/backgrounds/":
+			preview := c.Get("Content-Type") == "image/webp"
+			if !preview && c.Get("Content-Type") != "image/avif" {
+				return fiber.ErrUnsupportedMediaType
+			}
+			limit := wallpaper.MaxImageBytes
+			if preview {
+				limit = wallpaper.MaxPreviewBytes
+			}
+			reader, e := requestAsset(c, int(limit))
+			if e != nil {
+				return e
+			}
+			file, e := os.CreateTemp("", "gofurry-asset-*")
+			if e != nil {
+				return failure(e)
+			}
+			defer os.Remove(file.Name())
+			defer file.Close()
+			if _, e = io.Copy(file, reader); e != nil {
+				return failure(e)
+			}
+			asset, e := wallpapers.ImportAssetObject(c.Context(), file, c.Get("Content-Type"), preview)
+			object, err = storage.Object{Key: asset.Key, URL: asset.URL, Bytes: asset.Bytes, SHA256: asset.SHA256,
+				ContentType: asset.ContentType, Width: asset.Width, Height: asset.Height}, e
+		default:
+			return fiber.ErrBadRequest
+		}
+		if err != nil {
+			return assetFailure(err)
+		}
+		return c.Status(fiber.StatusCreated).JSON(object)
+	})
+	g.Delete("/object", ownerOnly, func(c fiber.Ctx) error {
+		v, err := assetQuery(c, "key")
+		if err != nil {
+			return err
+		}
+		key := v.Get("key")
+		if !storage.ValidGameImageKey(key) {
+			return fiber.ErrForbidden
+		}
+		result, err := o.Catalog.Manage(c.Context(), receipt(c, "storage.delete"), func(ctx context.Context, _ *catalog.Service, q *dbgen.Queries) (catalog.ManagementResult, error) {
+			row, err := q.LockGameImage(ctx, key)
+			if err != nil {
+				return catalog.ManagementResult{}, err
+			}
+			obj, err := o.Assets.Head(ctx, key)
+			if err != nil {
+				return catalog.ManagementResult{}, err
+			}
+			refs, err := q.AssetReferences(ctx, []string{key})
+			if err != nil {
+				return catalog.ManagementResult{}, err
+			}
+			if obj.Owner != row.OwnerToken.String() || len(refs) > 0 {
+				return catalog.ManagementResult{}, catalog.ErrConflict
+			}
+			if err = o.Assets.DeleteManagedGameImage(ctx, key, obj.ETag); err != nil {
+				return catalog.ManagementResult{}, err
+			}
+			return catalog.ManagementResult{Target: strings.TrimSuffix(strings.TrimPrefix(key, storage.GameImagePrefix), ".webp"), Revision: 1}, q.ForgetGameImage(ctx, key)
+		})
+		if err != nil {
+			return assetFailure(err)
+		}
+		return c.JSON(result)
+	})
+}
+
+func (o *Operations) uploadGameImage(c fiber.Ctx) (storage.Object, error) {
+	reader, err := requestAsset(c, storage.GameImageInputLimit)
+	if err != nil {
+		return storage.Object{}, err
+	}
+	image, err := storage.PrepareGameImage(reader)
+	if err != nil {
+		return storage.Object{}, err
+	}
+	ctx := c.Context()
+	if _, err = dbgen.New(o.Pool).ReserveGameImage(ctx, dbgen.ReserveGameImageParams{ObjectKey: image.Key, Width: int32(image.Width), Height: int32(image.Height)}); err != nil {
+		return storage.Object{}, err
+	}
+	tx, err := o.Pool.Begin(ctx)
+	if err != nil {
+		return storage.Object{}, err
+	}
+	defer tx.Rollback(ctx)
+	row, err := dbgen.New(tx).LockGameImage(ctx, image.Key)
+	if err != nil {
+		return storage.Object{}, err
+	}
+	object, err := o.Assets.PutGameImage(ctx, image, row.OwnerToken.String())
+	if err != nil {
+		return storage.Object{}, err
+	}
+	if err = dbgen.New(tx).MarkGameImageReady(ctx, image.Key); err != nil {
+		return storage.Object{}, err
+	}
+	return object, tx.Commit(ctx)
+}
+
+func assetQuery(c fiber.Ctx, allowed ...string) (url.Values, error) {
+	raw := c.Request().URI().QueryString()
+	if len(raw) > 4096 {
+		return nil, fiber.ErrBadRequest
+	}
+	q, err := url.ParseQuery(string(raw))
+	if err != nil {
+		return nil, fiber.ErrBadRequest
+	}
+	for key, values := range q {
+		if !slices.Contains(allowed, key) || len(values) != 1 {
+			return nil, fiber.ErrBadRequest
+		}
+	}
+	return q, nil
+}

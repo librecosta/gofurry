@@ -235,14 +235,14 @@ func putAssetVersions(ctx context.Context, q *dbgen.Queries, o GameMediaOrigin, 
 		return 0, err
 	}
 	err = q.PutGameAssetVersions(ctx, dbgen.PutGameAssetVersionsParams{
-		GameSourceID: o.GameSourceID, ExternalKey: externalKey, SourceFamily: o.Capability, Items: data,
-		Origin: origin, BindingID: o.BindingID, ObservationID: o.ObservationID, ScopeKey: o.ScopeKey, EgressRegion: o.EgressRegion, Locale: o.Locale, Truncated: trunc,
+		GameSourceID: &o.GameSourceID, ExternalKey: externalKey, SourceFamily: o.Capability, Items: data,
+		Origin: origin, BindingID: &o.BindingID, ObservationID: &o.ObservationID, ScopeKey: o.ScopeKey, EgressRegion: o.EgressRegion, Locale: o.Locale, Truncated: trunc,
 	})
 	if err != nil {
 		return 0, err
 	}
-	p := dbgen.PutGameAssetVariantsParams{Items: data, GameSourceID: o.GameSourceID, ExternalKey: externalKey, SourceFamily: o.Capability,
-		BindingID: o.BindingID, ObservationID: o.ObservationID, ScopeKey: o.ScopeKey, EgressRegion: o.EgressRegion}
+	p := dbgen.PutGameAssetVariantsParams{Items: data, GameSourceID: &o.GameSourceID, ExternalKey: externalKey, SourceFamily: o.Capability,
+		BindingID: &o.BindingID, ObservationID: &o.ObservationID, ScopeKey: o.ScopeKey, EgressRegion: o.EgressRegion}
 	inserted, err := q.PutGameAssetVariants(ctx, p)
 	if err != nil {
 		return 0, err
@@ -280,9 +280,9 @@ func ProjectGameAssetSource(ctx context.Context, q *dbgen.Queries, row dbgen.Gam
 }
 
 func findAssetVersion(ctx context.Context, q *dbgen.Queries, o GameMediaOrigin, externalKey string, a sourceAsset) (uuid.UUID, error) {
-	return q.FindGameAssetVersion(ctx, dbgen.FindGameAssetVersionParams{GameSourceID: o.GameSourceID, ExternalKey: externalKey,
-		SourceFamily: o.Capability, SourceRole: a.Role, SourceIdentity: a.Identity, BindingID: o.BindingID,
-		ObservationID: o.ObservationID, ScopeKey: o.ScopeKey, EgressRegion: o.EgressRegion})
+	return q.FindGameAssetVersion(ctx, dbgen.FindGameAssetVersionParams{GameSourceID: &o.GameSourceID, ExternalKey: externalKey,
+		SourceFamily: o.Capability, SourceRole: a.Role, SourceIdentity: a.Identity, BindingID: &o.BindingID,
+		ObservationID: &o.ObservationID, ScopeKey: o.ScopeKey, EgressRegion: o.EgressRegion})
 }
 
 func steamArtworkPath(v *SteamAsset, app string) bool {

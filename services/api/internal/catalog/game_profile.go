@@ -257,6 +257,7 @@ func (s *Service) PublicGameProfile(ctx context.Context, market ChannelMarket, i
 		PublishedDetails: publishedGameRichDetails(p.Presentation, locale),
 		Sources:          []GameProfileSource{}, Related: []RelatedGame{}, NewsStatus: "available",
 	}
+	projectGameContent(out.PublishedDetails, s.assets)
 	labels, err := q.GamePublishedTaxonomy(ctx, dbgen.GamePublishedTaxonomyParams{PublicID: id, Locale: locale})
 	if err != nil {
 		return GameProfile{}, classify(err)
@@ -276,7 +277,7 @@ func (s *Service) PublicGameProfile(ctx context.Context, market ChannelMarket, i
 	if len(release.Release) > 0 && json.Unmarshal(release.Release, &out.Release) != nil {
 		return GameProfile{}, ErrUnavailable
 	}
-	out.Gallery, err = readPublicGameGallery(ctx, q, id, locale, 0, -1)
+	out.Gallery, err = s.readPublicGameGallery(ctx, q, id, locale, 0, -1)
 	if err != nil {
 		return GameProfile{}, err
 	}
@@ -336,7 +337,7 @@ func (s *Service) PublicGameProfile(ctx context.Context, market ChannelMarket, i
 		if err != nil {
 			return GameProfile{}, err
 		}
-		cover, err := decodePublicCover(row.Cover)
+		cover, err := s.decodePublicCover(row.Cover)
 		if err != nil {
 			return GameProfile{}, err
 		}

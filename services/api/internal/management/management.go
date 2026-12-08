@@ -73,6 +73,7 @@ func New(logger zerolog.Logger, cfg platform.Config, service *wallpaper.Service,
 	registerWallpapers(app, service)
 	if ops != nil {
 		ops.register(app)
+		ops.storageRoutes(app.Group("/internal/v1/ops"), service)
 		ops.gameMedia(app.Group("/internal/v1/ops"))
 		ops.gameNews(app.Group("/internal/v1/ops"))
 		ops.steamFacts(app.Group("/internal/v1/ops"))

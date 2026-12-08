@@ -36,7 +36,7 @@ func (s *Service) HomepageEditorial(ctx context.Context, locale string) (Homepag
 			}
 			out.FeaturedSites = append(out.FeaturedSites, s.project(site))
 		}
-		out.FeaturedGames, err = catalog.ReadHomepageGames(ctx, q, layout.FeaturedGames, locale)
+		out.FeaturedGames, err = catalog.New(s.pool).WithAssets(s.assets).ReadHomepageGames(ctx, q, layout.FeaturedGames, locale)
 		if err != nil {
 			return out, err
 		}

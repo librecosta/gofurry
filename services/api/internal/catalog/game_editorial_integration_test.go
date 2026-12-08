@@ -3,6 +3,9 @@
 package catalog
 
 import (
+	"context"
+	"crypto/sha256"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -11,7 +14,89 @@ import (
 	"github.com/librecosta/gofurry/services/api/internal/database"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
 	"github.com/librecosta/gofurry/services/api/internal/platform"
+	"github.com/librecosta/gofurry/services/api/internal/storage"
 )
+
+func TestEditorialGameMediaPostgreSQL(t *testing.T) {
+	if *steamFactsYAML == "" {
+		t.Skip("explicit isolated PostgreSQL YAML required")
+	}
+	cfg, err := platform.LoadConfig(*steamFactsYAML)
+	ok(t, err)
+	if cfg.Database == nil || cfg.Database.Host != "127.0.0.1" || !strings.HasSuffix(cfg.Database.Name, "_test") {
+		t.Fatal("isolated loopback fixture required")
+	}
+	ctx := t.Context()
+	pool, err := database.Open(ctx, *cfg.Database)
+	ok(t, err)
+	defer pool.Close()
+	store := storage.New(platform.StorageConfig{PublicBaseURL: "https://cdn.example.org"})
+	defer store.Close()
+	s := New(pool).WithAssets(store)
+	q := dbgen.New(pool)
+	key := fmt.Sprintf("games/images/%x.webp", sha256.Sum256([]byte(uuid.NewV7().String())))
+	_, err = q.ReserveGameImage(ctx, dbgen.ReserveGameImageParams{ObjectKey: key, Width: 360, Height: 540})
+	ok(t, err)
+	ok(t, q.MarkGameImageReady(ctx, key))
+	game, err := s.CreateGame(ctx, GameInput{Editorial: Editorial{
+		Slug:          "editorial-media-" + uuid.NewV7().String(),
+		Localizations: []Localization{{Locale: "en", Name: "Editorial Media"}, {Locale: "zh", Name: "独立素材"}},
+	}})
+	ok(t, err)
+	edit := func(action string, apply func(context.Context, *Service) (ManagementResult, error)) {
+		t.Helper()
+		result, err := s.Manage(ctx, dbgen.RecordManagementOperationParams{RequestID: uuid.NewV7(),
+			ActorID: uuid.NewV7(), ActorName: "editorial-media-test", ActorRole: "owner", Action: action},
+			func(ctx context.Context, managed *Service, _ *dbgen.Queries) (ManagementResult, error) {
+				return apply(ctx, managed)
+			})
+		ok(t, err)
+		game.Revision = result.Revision
+	}
+	edit("game.asset_add", func(ctx context.Context, managed *Service) (ManagementResult, error) {
+		return managed.AddEditorialGameAsset(ctx, game.PublicID, EditorialGameAsset{Revision: game.Revision, ObjectKey: key})
+	})
+	library, err := s.ManagementGameAssets(ctx, game.PublicID, GameAssetFilter{}, true)
+	ok(t, err)
+	if len(library.Items) != 1 || library.Items[0].GameSourceID != nil || library.Items[0].PlatformCode != "editorial" {
+		t.Fatalf("invalid editorial asset: %+v", library.Items)
+	}
+	edit("game.asset_presentation", func(ctx context.Context, managed *Service) (ManagementResult, error) {
+		placements := []GameAssetPlacement{}
+		for _, slot := range []string{"cover", "portrait", "background", "gallery"} {
+			placements = append(placements, GameAssetPlacement{GameAssetPosition: GameAssetPosition{Slot: slot}, VersionID: library.Items[0].VersionID})
+		}
+		return managed.EditGameAssetPresentation(ctx, game.PublicID, GameAssetPresentationEdit{Revision: game.Revision, Locale: "und", Set: placements})
+	})
+	edit("game.rich_details", func(ctx context.Context, managed *Service) (ManagementResult, error) {
+		return managed.SaveManagementGameRichDetails(ctx, game.PublicID, GameRichEdit{Revision: game.Revision, Locale: "en",
+			HTML: "<p>Editorial description</p><img src=\"" + key + "\"><script>invalid</script>"})
+	})
+	market := ChannelMarket{Region: cfg.Deployment.Region, Egress: strings.ToLower(cfg.Deployment.Region)}
+	_, err = s.PublicGameProfile(ctx, market, game.PublicID, "en")
+	want(t, err, ErrNotFound)
+	_, err = publishCatalogGame(t, ctx, s, game)
+	ok(t, err)
+	for _, locale := range []string{"en", "zh"} {
+		profile, err := s.PublicGameProfile(ctx, market, game.PublicID, locale)
+		ok(t, err)
+		image := store.GameImageURL(key)
+		gallery := profile.Gallery
+		if gallery == nil || gallery.Cover == nil || gallery.Portrait == nil || gallery.Background == nil ||
+			gallery.Portrait.Full != image || gallery.Background.Full != image || len(gallery.Items) != 1 {
+			t.Fatalf("shared presentation for %s: %+v", locale, gallery)
+		}
+		if profile.PublishedDetails == nil || profile.PublishedDetails.About == nil ||
+			strings.Contains(*profile.PublishedDetails.About, "<script>") || !strings.Contains(*profile.PublishedDetails.About, image) {
+			t.Fatalf("published description for %s: %+v", locale, profile.PublishedDetails)
+		}
+	}
+	refs, err := q.AssetReferences(ctx, []string{key})
+	ok(t, err)
+	if len(refs) != 3 {
+		t.Fatalf("asset, draft and published references: %+v", refs)
+	}
+}
 
 func TestGameEditorialAuthorityPostgreSQL(t *testing.T) {
 	if *steamFactsYAML == "" {

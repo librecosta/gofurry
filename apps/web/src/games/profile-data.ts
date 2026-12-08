@@ -11,9 +11,10 @@ export type PublicGameMediaImage = {
   asset_type: keyof typeof artworkFamilies; asset_family: 'store' | 'library' | 'community'; url: string
 }
 export type SteamMovieSources = Partial<Record<'mp4_max' | 'mp4_480' | 'webm_max' | 'webm_480' | 'hls_h264' | 'dash_h264' | 'dash_av1', string>>
-export type PublicGameMovie = { movie_id: string; name: string; thumbnail_url?: string; highlight?: boolean; sources: SteamMovieSources }
+export type PublicGameMovie = { movie_id: string; name: string; thumbnail_url?: string; watch_url?: string; highlight?: boolean; sources: SteamMovieSources }
 export type PublicGalleryItem = { position: number; role?: PublicGameMediaImage['asset_type'] | 'screenshot'; thumbnail_url?: string; full_url?: string; movie?: PublicGameMovie }
-export type PublicGameGallery = { locale: Locale; fallback: boolean; cover?: PublicGalleryItem; items: PublicGalleryItem[]; next?: string }
+export type PublicGameGallery = { locale: Locale | 'und'; fallback: boolean; cover?: PublicGalleryItem; portrait?: PublicGalleryItem;
+  background?: PublicGalleryItem; items: PublicGalleryItem[]; next?: string }
 
 type Evidence = { locale: string; store_country: Country; observed_at: string; status: 'observed' | 'historical' }
 type Label = { id: string; name: string }

@@ -59,14 +59,14 @@ JOIN game_asset_variants t ON t.version_id=v.id AND t.variant_key=y.key AND t.ur
 `
 
 type CountGameAssetNormalizationParams struct {
-	Items         []byte    `json:"items"`
-	GameSourceID  uuid.UUID `json:"game_source_id"`
-	ExternalKey   string    `json:"external_key"`
-	SourceFamily  string    `json:"source_family"`
-	BindingID     uuid.UUID `json:"binding_id"`
-	ObservationID uuid.UUID `json:"observation_id"`
-	ScopeKey      string    `json:"scope_key"`
-	EgressRegion  string    `json:"egress_region"`
+	Items         []byte     `json:"items"`
+	GameSourceID  *uuid.UUID `json:"game_source_id"`
+	ExternalKey   string     `json:"external_key"`
+	SourceFamily  string     `json:"source_family"`
+	BindingID     *uuid.UUID `json:"binding_id"`
+	ObservationID *uuid.UUID `json:"observation_id"`
+	ScopeKey      string     `json:"scope_key"`
+	EgressRegion  string     `json:"egress_region"`
 }
 
 func (q *Queries) CountGameAssetNormalization(ctx context.Context, arg CountGameAssetNormalizationParams) (int32, error) {
@@ -115,15 +115,15 @@ WHERE a.game_source_id=$1 AND a.external_key=$2 AND a.source_family=$3
 `
 
 type FindGameAssetVersionParams struct {
-	GameSourceID   uuid.UUID `json:"game_source_id"`
-	ExternalKey    string    `json:"external_key"`
-	SourceFamily   string    `json:"source_family"`
-	SourceRole     string    `json:"source_role"`
-	SourceIdentity string    `json:"source_identity"`
-	BindingID      uuid.UUID `json:"binding_id"`
-	ObservationID  uuid.UUID `json:"observation_id"`
-	ScopeKey       string    `json:"scope_key"`
-	EgressRegion   string    `json:"egress_region"`
+	GameSourceID   *uuid.UUID `json:"game_source_id"`
+	ExternalKey    string     `json:"external_key"`
+	SourceFamily   string     `json:"source_family"`
+	SourceRole     string     `json:"source_role"`
+	SourceIdentity string     `json:"source_identity"`
+	BindingID      *uuid.UUID `json:"binding_id"`
+	ObservationID  *uuid.UUID `json:"observation_id"`
+	ScopeKey       string     `json:"scope_key"`
+	EgressRegion   string     `json:"egress_region"`
 }
 
 func (q *Queries) FindGameAssetVersion(ctx context.Context, arg FindGameAssetVersionParams) (uuid.UUID, error) {
@@ -230,23 +230,29 @@ func (q *Queries) GameAssetSteamBinding(ctx context.Context, arg GameAssetSteamB
 const listGameAssetPresentation = `-- name: ListGameAssetPresentation :many
 SELECT i.slot,i.position,v.asset_id,i.version_id,i.variant_key,a.platform_code,a.kind,a.category,a.source_role,
  a.source_identity,v.name,v.highlight,
- CASE WHEN $1::boolean THEN coalesce((SELECT jsonb_object_agg(t.variant_key,t.url) FROM game_asset_variants t WHERE t.version_id=v.id
-  AND t.variant_key IN ('standard','2x','thumbnail','full','poster','mp4_max','mp4_480','webm_max','webm_480','hls_h264','dash_h264','dash_av1')), '{}'::jsonb) ELSE '{}'::jsonb END AS urls
+ CASE WHEN $1::boolean THEN coalesce((SELECT jsonb_object_agg(t.variant_key,coalesce(t.object_key,t.url)) FROM game_asset_variants t WHERE t.version_id=v.id
+  AND t.variant_key IN ('standard','2x','thumbnail','full','poster','mp4_max','mp4_480','webm_max','webm_480','hls_h264','dash_h264','dash_av1','watch')), '{}'::jsonb) ELSE '{}'::jsonb END AS urls
 FROM game_asset_presentation_items i JOIN game_asset_versions v ON v.id=i.version_id
 JOIN game_assets a ON a.id=v.asset_id
-WHERE i.game_id=$2 AND i.locale=$3 AND i.surface=$4
- AND i.slot=$5 AND i.position>$6::bigint
-ORDER BY i.position LIMIT $7
+WHERE i.game_id=$2 AND i.surface=$3
+ AND (i.locale=$4 OR ($5::boolean AND i.locale='und' AND NOT EXISTS (
+   SELECT 1 FROM game_asset_presentation_items exact
+   WHERE exact.game_id=i.game_id AND exact.surface=i.surface AND exact.slot=i.slot AND exact.locale=$4)))
+ AND (i.slot=$6 OR ($7::boolean AND i.slot IN ('portrait','background')))
+ AND i.position>$8::bigint
+ORDER BY (i.slot<>$6) DESC,i.position LIMIT $9
 `
 
 type ListGameAssetPresentationParams struct {
-	IncludePreview bool      `json:"include_preview"`
-	GameID         uuid.UUID `json:"game_id"`
-	Locale         string    `json:"locale"`
-	Surface        string    `json:"surface"`
-	Slot           string    `json:"slot"`
-	AfterPosition  int64     `json:"after_position"`
-	TakeRows       int32     `json:"take_rows"`
+	IncludePreview     bool      `json:"include_preview"`
+	GameID             uuid.UUID `json:"game_id"`
+	Surface            string    `json:"surface"`
+	Locale             string    `json:"locale"`
+	SharedFallback     bool      `json:"shared_fallback"`
+	Slot               string    `json:"slot"`
+	IncludeFixedImages bool      `json:"include_fixed_images"`
+	AfterPosition      int64     `json:"after_position"`
+	TakeRows           int32     `json:"take_rows"`
 }
 
 type ListGameAssetPresentationRow struct {
@@ -269,9 +275,11 @@ func (q *Queries) ListGameAssetPresentation(ctx context.Context, arg ListGameAss
 	rows, err := q.db.Query(ctx, listGameAssetPresentation,
 		arg.IncludePreview,
 		arg.GameID,
-		arg.Locale,
 		arg.Surface,
+		arg.Locale,
+		arg.SharedFallback,
 		arg.Slot,
+		arg.IncludeFixedImages,
 		arg.AfterPosition,
 		arg.TakeRows,
 	)
@@ -308,7 +316,7 @@ func (q *Queries) ListGameAssetPresentation(ctx context.Context, arg ListGameAss
 }
 
 const listGameAssetVariants = `-- name: ListGameAssetVariants :many
-SELECT id, version_id, variant_key, url, format, source_role, source_asset_id, source_slot, source_digest, source_family, source_order, width, height FROM game_asset_variants WHERE version_id=$1 ORDER BY variant_key
+SELECT id, version_id, variant_key, url, format, source_role, source_asset_id, source_slot, source_digest, source_family, source_order, width, height, object_key FROM game_asset_variants WHERE version_id=$1 ORDER BY variant_key
 `
 
 func (q *Queries) ListGameAssetVariants(ctx context.Context, versionID uuid.UUID) ([]GameAssetVariant, error) {
@@ -334,6 +342,7 @@ func (q *Queries) ListGameAssetVariants(ctx context.Context, versionID uuid.UUID
 			&i.SourceOrder,
 			&i.Width,
 			&i.Height,
+			&i.ObjectKey,
 		); err != nil {
 			return nil, err
 		}
@@ -347,18 +356,19 @@ func (q *Queries) ListGameAssetVariants(ctx context.Context, versionID uuid.UUID
 
 const listGameAssetVersions = `-- name: ListGameAssetVersions :many
 SELECT a.id, a.game_id, a.game_source_id, a.platform_code, a.external_key, a.kind, a.category, a.source_family, a.source_role, a.source_identity,v.id, v.game_id, v.asset_id, v.binding_id, v.observation_id, v.scope_key, v.egress_region, v.locale, v.origin, v.name, v.original_order, v.highlight, v.truncated,l.selected_at,
- (s.active AND b.effective_until IS NULL AND EXISTS (
+ (a.game_source_id IS NULL OR (s.active AND b.effective_until IS NULL AND EXISTS (
    SELECT 1 FROM game_source_media m WHERE m.game_source_id=a.game_source_id AND m.binding_id=v.binding_id AND m.observation_id=v.observation_id
     AND m.scope_key=v.scope_key AND m.egress_region=v.egress_region AND m.state='present'
- ))::boolean AS current,
- coalesce((SELECT t.url FROM game_asset_variants t WHERE t.version_id=v.id
+ )))::boolean AS current,
+ coalesce((SELECT coalesce(t.object_key,t.url) FROM game_asset_variants t WHERE t.version_id=v.id
   AND t.variant_key IN ('standard','2x','thumbnail','full','poster')
   ORDER BY CASE t.variant_key WHEN 'standard' THEN 0 WHEN 'thumbnail' THEN 1 WHEN 'poster' THEN 2 ELSE 3 END,t.variant_key LIMIT 1),'')::text AS preview_url
-FROM game_asset_versions v JOIN game_assets a ON a.id=v.asset_id JOIN game_sources s ON s.id=a.game_source_id
-JOIN collection_bindings b ON b.id=v.binding_id
+FROM game_asset_versions v JOIN game_assets a ON a.id=v.asset_id LEFT JOIN game_sources s ON s.id=a.game_source_id
+LEFT JOIN collection_bindings b ON b.id=v.binding_id
 LEFT JOIN game_asset_library l ON l.game_id=v.game_id AND l.version_id=v.id
 WHERE v.game_id=$1 AND v.id>$2::uuid
  AND (NOT $3::boolean OR l.version_id IS NOT NULL)
+ AND (a.game_source_id IS NOT NULL OR l.version_id IS NOT NULL)
  AND ($4::text='' OR a.platform_code=$4)
  AND ($5::text='' OR a.kind=$5)
  AND ($6::text='' OR a.category=$6)
@@ -463,14 +473,14 @@ RETURNING id
 `
 
 type PutGameAssetVariantsParams struct {
-	Items         []byte    `json:"items"`
-	GameSourceID  uuid.UUID `json:"game_source_id"`
-	ExternalKey   string    `json:"external_key"`
-	SourceFamily  string    `json:"source_family"`
-	BindingID     uuid.UUID `json:"binding_id"`
-	ObservationID uuid.UUID `json:"observation_id"`
-	ScopeKey      string    `json:"scope_key"`
-	EgressRegion  string    `json:"egress_region"`
+	Items         []byte     `json:"items"`
+	GameSourceID  *uuid.UUID `json:"game_source_id"`
+	ExternalKey   string     `json:"external_key"`
+	SourceFamily  string     `json:"source_family"`
+	BindingID     *uuid.UUID `json:"binding_id"`
+	ObservationID *uuid.UUID `json:"observation_id"`
+	ScopeKey      string     `json:"scope_key"`
+	EgressRegion  string     `json:"egress_region"`
 }
 
 func (q *Queries) PutGameAssetVariants(ctx context.Context, arg PutGameAssetVariantsParams) ([]uuid.UUID, error) {
@@ -513,15 +523,15 @@ ON CONFLICT (asset_id,binding_id,observation_id,scope_key,egress_region) DO NOTH
 `
 
 type PutGameAssetVersionsParams struct {
-	BindingID     uuid.UUID   `json:"binding_id"`
-	ObservationID uuid.UUID   `json:"observation_id"`
+	BindingID     *uuid.UUID  `json:"binding_id"`
+	ObservationID *uuid.UUID  `json:"observation_id"`
 	ScopeKey      string      `json:"scope_key"`
 	EgressRegion  string      `json:"egress_region"`
 	Locale        string      `json:"locale"`
 	Origin        []byte      `json:"origin"`
 	Truncated     pgtype.Bool `json:"truncated"`
 	Items         []byte      `json:"items"`
-	GameSourceID  uuid.UUID   `json:"game_source_id"`
+	GameSourceID  *uuid.UUID  `json:"game_source_id"`
 	ExternalKey   string      `json:"external_key"`
 	SourceFamily  string      `json:"source_family"`
 }
@@ -593,12 +603,12 @@ func (q *Queries) ReadGameAssetPresentation(ctx context.Context, arg ReadGameAss
 
 const readGameAssetVersion = `-- name: ReadGameAssetVersion :one
 SELECT a.id, a.game_id, a.game_source_id, a.platform_code, a.external_key, a.kind, a.category, a.source_family, a.source_role, a.source_identity,v.id, v.game_id, v.asset_id, v.binding_id, v.observation_id, v.scope_key, v.egress_region, v.locale, v.origin, v.name, v.original_order, v.highlight, v.truncated,l.selected_at,
- (s.active AND b.effective_until IS NULL AND EXISTS (
+ (a.game_source_id IS NULL OR (s.active AND b.effective_until IS NULL AND EXISTS (
    SELECT 1 FROM game_source_media m WHERE m.game_source_id=a.game_source_id AND m.binding_id=v.binding_id AND m.observation_id=v.observation_id
     AND m.scope_key=v.scope_key AND m.egress_region=v.egress_region AND m.state='present'
- ))::boolean AS current
-FROM game_asset_versions v JOIN game_assets a ON a.id=v.asset_id JOIN game_sources s ON s.id=a.game_source_id
-JOIN collection_bindings b ON b.id=v.binding_id
+ )))::boolean AS current
+FROM game_asset_versions v JOIN game_assets a ON a.id=v.asset_id LEFT JOIN game_sources s ON s.id=a.game_source_id
+LEFT JOIN collection_bindings b ON b.id=v.binding_id
 LEFT JOIN game_asset_library l ON l.game_id=v.game_id AND l.version_id=v.id
 WHERE v.game_id=$1 AND a.id=$2 AND v.id=$3
 `

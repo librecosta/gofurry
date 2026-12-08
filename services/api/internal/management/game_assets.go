@@ -40,6 +40,10 @@ func gameAssetQuery(c fiber.Ctx, allowed ...string) (url.Values, error) {
 func (o *Operations) gameAssets(g fiber.Router) {
 	g.Get("/games/:id/assets", o.gameAssetList(false))
 	g.Get("/games/:id/asset-library", o.gameAssetList(true))
+	g.Post("/games/:id/asset-library", editOnly, writeOperation(o, "game.asset_add",
+		func(ctx context.Context, s *catalog.Service, _ *dbgen.Queries, id string, in catalog.EditorialGameAsset, _ catalog.PublicationDecision) (catalog.ManagementResult, error) {
+			return s.AddEditorialGameAsset(ctx, id, in)
+		}))
 	g.Get("/games/:id/assets/:asset/versions/:version", func(c fiber.Ctx) error {
 		asset, err := collectionUUID(c.Params("asset"))
 		version, versionErr := collectionUUID(c.Params("version"))

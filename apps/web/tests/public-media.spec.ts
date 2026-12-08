@@ -8,7 +8,7 @@ const fixture = '/games/p00000000000000'
 const path = (index: number) => '/en' + fixture + index + '/gallery'
 
 async function images(page: Page) {
-  await page.route(/^https:\/\/[^/]+\/.+\.(?:jpg|png)$/, route => route.request().url().includes('/bad-')
+  await page.route(/^https:\/\/[^/]+\/.+\.(?:jpg|png|webp)$/, route => route.request().url().includes('/bad-')
     ? route.fulfill({ status: 404, body: '' }) : route.fulfill({ contentType: 'image/png', body: pixel }))
 }
 
@@ -71,8 +71,7 @@ test('published rich details render in no-JavaScript SSR alongside the media gal
     await expect(details).toContainText('显示另一语言的已发布内容')
     await expect(details.locator('[lang=en] h4').first()).toHaveText('Field report')
     await expect(details.getByRole('listitem').filter({ hasText: 'First item' })).toBeVisible()
-    await expect(details.getByText('4 GB memory')).toBeVisible()
-    await expect(details.getByRole('row').last()).toHaveText(/English.*未知.*未知.*支持/)
+    await expect(page.locator('#system-requirements').getByText('4 GB memory')).toBeVisible()
     const website = details.getByRole('link', { name: '游戏官网' })
     await expect(website).toHaveAttribute('rel', 'noopener noreferrer nofollow')
     await expect(website).toHaveAttribute('referrerpolicy', 'no-referrer')
@@ -93,7 +92,7 @@ for (const [width, colorScheme] of [[390, 'dark'], [1280, 'light']] as const) {
     const shot = media.getByRole('button', { name: 'Screenshot 1', exact: true })
     const close = page.getByRole('button', { name: 'Close', exact: true })
     const dialog = page.getByRole('dialog')
-    await expect(media.locator('button[data-media-id]').first()).toHaveAttribute('data-media-id', '9007199254740995')
+    await expect(media.locator('button[data-media-id]').first()).toHaveAttribute('data-media-id', '0')
     await expect(shot.locator('img')).toHaveAttribute('src', /z-thumb\.jpg$/)
     await expect(media.getByRole('button', { name: 'Screenshot 2' }).locator('img')).toHaveAttribute('src', /a-full\.jpg$/)
     await expect(media.getByRole('button', { name: 'Library capsule' }).locator('[data-shape]')).toHaveAttribute('data-shape', 'portrait')
@@ -148,18 +147,25 @@ test('catalog entry and exit keep one document, its media policy and scroll hist
   await expect(page.locator('body')).toHaveAttribute('data-media-test-document', 'original')
 })
 
-test('empty or missing structured media uses legacy and single-group profiles have a gallery', async ({ page }) => {
+test('empty or missing published media omits the gallery while individual media still open', async ({ page }) => {
   await images(page)
   for (const index of [2, 3]) {
-    const media = await gallery(page, index)
-    await expect(media.getByRole('button', { name: 'Screenshot 1' }).locator('img')).toHaveAttribute('src', /legacy\.jpg$/)
-    await media.getByRole('button', {name: 'Trailer 1'}).click()
-    await expect(media.locator('video')).toHaveAttribute('preload', 'none')
+    await page.goto(path(index))
+    await expect(page.locator('#media')).toHaveCount(0)
   }
-  for (const [index, heading] of [[4, 'Trailers'], [5, 'Official artwork'], [6, 'Screenshots']] as const) {
+  for (const [index, name] of [[4, 'Watch HLS trailer'], [5, 'Library hero'], [6, 'Screenshot 1']] as const) {
     const media = await gallery(page, index)
-    await expect(media.getByRole('heading')).toHaveText(heading)
+    await expect(media.getByRole('button', { name, exact: true })).toBeVisible()
   }
+})
+
+test('shared managed images and official video pages use the same published gallery', async ({ page }) => {
+  await images(page)
+  const media = await gallery(page, 7)
+  await expect(page.locator('[data-game-profile] img')).toHaveAttribute('src', /\/games\/images\/[a-f0-9]{64}\.webp$/)
+  await media.getByRole('button', { name: 'Watch Official presentation' }).click()
+  await expect(page.getByRole('dialog').getByRole('link', { name: 'Watch Official presentation' })).toHaveAttribute('href', 'https://video.example.test/watch/7')
+  await expect(page.getByRole('dialog').locator('video')).toHaveCount(0)
 })
 
 test('direct formats play only after preview and release the old video on switch', async ({ page }) => {

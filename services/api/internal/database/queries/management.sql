@@ -1,6 +1,6 @@
 -- name: ManagementSchemaReady :one
 SELECT (to_regclass('game_asset_presentations') IS NOT NULL AND to_regclass('management_operations') IS NOT NULL
- AND to_regclass('harvest_v2_result_current') IS NOT NULL)::boolean;
+ AND to_regclass('harvest_v2_result_current') IS NOT NULL AND to_regclass('managed_game_images') IS NOT NULL)::boolean;
 
 -- name: RecordManagementOperation :exec
 INSERT INTO management_operations (request_id,actor_id,actor_name,actor_role,action,target,revision)

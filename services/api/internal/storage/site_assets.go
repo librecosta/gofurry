@@ -15,7 +15,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/gen2brain/gav1d/avif"
 	"golang.org/x/image/webp"
@@ -153,13 +152,10 @@ func (s *Store) ImportSiteAsset(ctx context.Context, kind SiteAssetKind, input i
 	if s.SiteAssetURL(kind, asset.Key) == "" {
 		return SiteAsset{}, ErrSiteAsset
 	}
-	_, err = s.client.PutObject(ctx, &s3.PutObjectInput{
-		Bucket: &s.bucket, Key: &asset.Key, Body: bytes.NewReader(raw), ContentType: &asset.ContentType,
-		IfNoneMatch: aws.String("*"), CacheControl: aws.String("public, max-age=31536000, immutable"),
-		Metadata: map[string]string{"sha256": asset.SHA256},
-	})
-	if err != nil && !errors.Is(safeError("put", err), ErrExists) {
-		return SiteAsset{}, safeError("put", err)
+	asset.Object.Width, asset.Object.Height = asset.Width, asset.Height
+	err = s.putImmutable(ctx, asset.Object, bytes.NewReader(raw))
+	if err != nil && !errors.Is(err, ErrExists) {
+		return SiteAsset{}, err
 	}
 	return s.VerifySiteAsset(ctx, kind, asset.Key)
 }

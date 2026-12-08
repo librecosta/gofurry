@@ -12,8 +12,8 @@ const streamExtension = /\.(?:m3u8|m4s|mp4|ts|aac|m4a|cmfv|cmfa)$/i
 // A document can navigate between catalog images and Steam video without a reload.
 export const mainDocumentMediaPolicy = [
   ['img-src', "'self'", 'data:', 'https:'],
-  ['media-src', "'self'", 'blob:', ...steamOrigins],
-  ['connect-src', "'self'", ...steamOrigins],
+  ['media-src', "'self'", 'blob:', ...steamOrigins, 'https:'],
+  ['connect-src', "'self'", ...steamOrigins, 'https:'],
 ].map(directive => directive.join(' ')).join('; ')
 
 const sourceExtensions = {
@@ -32,7 +32,8 @@ export function publishedMediaURL(raw: unknown, format: 'image' | 'stream' | (ty
   if (host.startsWith('.') || host.includes('..')) return undefined
   if (imageMirrors.includes(host)) {
     if (format !== 'image' || !/^\/(?:store_item_assets\/)?steam\/apps\//.test(path)) return undefined
-  } else if (!steamHosts.includes(host) && !steamDomains.some(domain => host.endsWith('.' + domain))) return undefined
+  } else if (!steamHosts.includes(host) && !steamDomains.some(domain => host.endsWith('.' + domain)) &&
+    !(format === 'image' && /\/games\/images\/[a-f0-9]{64}\.webp$/.test(path))) return undefined
 
   try {
     const segments = path.slice(1).split('/').map(segment => decodeURIComponent(segment))
@@ -63,23 +64,36 @@ function mediaID(value: unknown, allowZero: boolean): value is string {
     (allowZero || value !== '0') && (value.length < 20 || value <= '18446744073709551615')
 }
 
+export function officialMediaURL(raw?: string, extension?: string) {
+  if (!raw || encoder.encode(raw).length > 2048 || unsafe.test(raw) || /\s/u.test(raw)) return undefined
+  try {
+    const url = new URL(raw)
+    if (url.protocol === 'https:' && !url.username && !url.password && (!url.port || url.port === '443') &&
+      (!extension || url.pathname.toLowerCase().endsWith(extension))) return url.href
+  } catch { return undefined }
+}
+
+export const editorialMovieID = (value: string) => /^[a-f0-9]{64}$/.test(value)
+
 function selectMovie(movie?: PublicGameMovie): PublicGameMovie | undefined {
-  if (!movie || !mediaID(movie.movie_id, false)) return undefined
+  if (!movie || !mediaID(movie.movie_id, false) && !editorialMovieID(movie.movie_id)) return undefined
+  const editorial = editorialMovieID(movie.movie_id)
   const sources: SteamMovieSources = {}
   for (const key of Object.keys(sourceExtensions) as (keyof SteamMovieSources)[]) {
-    const url = publishedMediaURL(movie.sources?.[key], sourceExtensions[key])
+    const url = editorial ? officialMediaURL(movie.sources?.[key], sourceExtensions[key]) : publishedMediaURL(movie.sources?.[key], sourceExtensions[key])
     if (url) sources[key] = url
   }
   const name = typeof movie.name === 'string' && encoder.encode(movie.name).length <= 256 && !/[\p{Cc}\p{Cf}]/u.test(movie.name) ? movie.name : ''
   const thumbnail_url = publishedMediaURL(movie.thumbnail_url)
-  return name || thumbnail_url || Object.keys(sources).length ? { movie_id: movie.movie_id, name, thumbnail_url,
+  const watch_url = editorial ? officialMediaURL(movie.watch_url) : undefined
+  return name || thumbnail_url || watch_url || Object.keys(sources).length ? { movie_id: movie.movie_id, name, thumbnail_url, watch_url,
     highlight: typeof movie.highlight === 'boolean' ? movie.highlight : undefined, sources } : undefined
 }
 
 export const galleryCursor = (value?: string) => typeof value === 'string' && /^[1-9]\d{0,18}~(?:0|[1-9]\d{0,15})$/.test(value)
 
 export function selectPublishedGallery(value?: PublicGameGallery): PublicGameGallery | undefined {
-  if (!value || !['zh', 'en'].includes(value.locale) || typeof value.fallback !== 'boolean' ||
+  if (!value || !['zh', 'en', 'und'].includes(value.locale) || typeof value.fallback !== 'boolean' ||
       !Array.isArray(value.items) || value.items.length > 16 || value.next !== undefined && !galleryCursor(value.next)) return undefined
   function entry(item?: PublicGalleryItem): PublicGalleryItem | undefined {
     if (!item || !Number.isSafeInteger(item.position) || item.position < 0) return undefined
@@ -90,7 +104,8 @@ export function selectPublishedGallery(value?: PublicGameGallery): PublicGameGal
     return item.movie ? movie && { position: item.position, thumbnail_url, movie } :
       thumbnail_url || full_url ? { position: item.position, role, thumbnail_url, full_url } : undefined
   }
-  const cover = value.cover?.position === 0 && !value.cover.movie ? entry(value.cover) : undefined
+  const image = (value?: PublicGalleryItem) => value?.position === 0 && !value.movie ? entry(value) : undefined
   const items = value.items.map(entry).filter(item => item !== undefined)
-  return { locale: value.locale, fallback: value.fallback, cover, items, next: value.next }
+  return { locale: value.locale, fallback: value.fallback, cover: image(value.cover), portrait: image(value.portrait),
+    background: image(value.background), items, next: value.next }
 }

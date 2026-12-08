@@ -45,11 +45,11 @@ type GameAssetPresentationItem struct {
 }
 
 func validAssetPosition(p GameAssetPosition) bool {
-	return p.Slot == "cover" && p.Position == 0 || p.Slot == "gallery" && p.Position >= 0 && p.Position <= (1<<53)-1
+	return (p.Slot == "cover" || p.Slot == "portrait" || p.Slot == "background") && p.Position == 0 || p.Slot == "gallery" && p.Position >= 0 && p.Position <= (1<<53)-1
 }
 
 func (s *Service) ManagementGameAssetPresentation(ctx context.Context, id, locale, surface, slot string, after int64, preview bool) (GameAssetPresentationPage, error) {
-	if !ValidPublicID(id) || locale != "zh" && locale != "en" ||
+	if !ValidPublicID(id) || locale != "zh" && locale != "en" && locale != "und" ||
 		surface != "draft" && surface != "published" ||
 		!validAssetPosition(GameAssetPosition{Slot: slot}) || after < -1 {
 		return GameAssetPresentationPage{}, ErrInvalid
@@ -63,6 +63,9 @@ func (s *Service) ManagementGameAssetPresentation(ctx context.Context, id, local
 			out.GameRevision = &g.Revision
 		}
 		p, err := q.ReadGameAssetPresentation(ctx, dbgen.ReadGameAssetPresentationParams{GameID: g.ID, Locale: locale, Surface: surface})
+		if errors.Is(err, pgx.ErrNoRows) && preview && locale != "und" {
+			p, err = q.ReadGameAssetPresentation(ctx, dbgen.ReadGameAssetPresentationParams{GameID: g.ID, Locale: "und", Surface: surface})
+		}
 		if errors.Is(err, pgx.ErrNoRows) {
 			out.Items = []GameAssetPresentationItem{}
 			return out, nil
@@ -72,7 +75,7 @@ func (s *Service) ManagementGameAssetPresentation(ctx context.Context, id, local
 		}
 		out.Revision = &p.Revision
 		rows, err := q.ListGameAssetPresentation(ctx, dbgen.ListGameAssetPresentationParams{
-			GameID: g.ID, Locale: locale, Surface: surface, Slot: slot, AfterPosition: after, TakeRows: gameAssetPageSize + 1, IncludePreview: preview})
+			GameID: g.ID, Locale: locale, Surface: surface, Slot: slot, AfterPosition: after, TakeRows: gameAssetPageSize + 1, IncludePreview: preview, SharedFallback: preview})
 		if err != nil {
 			return out, err
 		}
@@ -87,7 +90,7 @@ func (s *Service) ManagementGameAssetPresentation(ctx context.Context, id, local
 				VersionID: row.VersionID, VariantKey: row.VariantKey,
 			}
 			if preview {
-				item.Preview = projectGalleryItem(row)
+				item.Preview = s.projectGalleryItem(row)
 			}
 			out.Items = append(out.Items, item)
 		}
@@ -100,7 +103,7 @@ func (s *Service) EditGameAssetPresentation(ctx context.Context, id string, in G
 		return ManagementResult{}, ErrGamePublicationIdentity
 	}
 	n := len(in.Set) + len(in.Remove)
-	if n == 0 || n > gameAssetBatchSize || in.Locale != "en" && in.Locale != "zh" {
+	if n == 0 || n > gameAssetBatchSize || in.Locale != "en" && in.Locale != "zh" && in.Locale != "und" {
 		return ManagementResult{}, ErrInvalid
 	}
 	seen := make(map[GameAssetPosition]bool, n)
@@ -130,7 +133,7 @@ func (s *Service) EditGameAssetPresentation(ctx context.Context, id string, in G
 		if err != nil {
 			return ManagementResult{}, err
 		}
-		if !slices.ContainsFunc(locales, func(l dbgen.ManagementGameTextRow) bool { return l.Locale == in.Locale }) {
+		if in.Locale != "und" && !slices.ContainsFunc(locales, func(l dbgen.ManagementGameTextRow) bool { return l.Locale == in.Locale }) {
 			return ManagementResult{}, ErrInvalid
 		}
 		if len(in.Set) > 0 {
@@ -176,7 +179,7 @@ func setDraftGameAssetItem(ctx context.Context, q *dbgen.Queries, id uuid.UUID, 
 	if err != nil {
 		return 0, err
 	}
-	if !v.Selected || !v.VariantValid || item.Slot == "cover" && v.Kind != "image" {
+	if !v.Selected || !v.VariantValid || item.Slot != "gallery" && v.Kind != "image" {
 		return 0, ErrInvalid
 	}
 	return q.SetGameAssetPresentationItem(ctx, dbgen.SetGameAssetPresentationItemParams{

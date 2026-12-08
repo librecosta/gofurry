@@ -119,7 +119,11 @@ func (s *Service) Import(ctx context.Context, items []LegacyBackground) (created
 	return
 }
 func (s *Service) ImportObject(ctx context.Context, file *os.File, typ string) (Asset, error) {
-	a, e := ValidateAsset(ctx, file, typ, false)
+	return s.ImportAssetObject(ctx, file, typ, false)
+}
+
+func (s *Service) ImportAssetObject(ctx context.Context, file *os.File, typ string, preview bool) (Asset, error) {
+	a, e := ValidateAsset(ctx, file, typ, preview)
 	if e != nil {
 		return a, e
 	}

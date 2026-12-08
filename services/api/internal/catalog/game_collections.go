@@ -100,7 +100,7 @@ func (s *Service) PublicGameCollection(ctx context.Context, market ChannelMarket
 	if err != nil {
 		return PublicCollection{}, err
 	}
-	members, err := channelCards(ctx, q, market, c, "members", &row.ID, id, row.Revision)
+	members, err := s.channelCards(ctx, q, market, c, "members", &row.ID, id, row.Revision)
 	if err != nil {
 		return PublicCollection{}, err
 	}

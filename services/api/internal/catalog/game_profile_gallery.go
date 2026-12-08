@@ -24,16 +24,25 @@ type PublicGalleryItem struct {
 }
 
 type PublicGameGallery struct {
-	Locale   string              `json:"locale"`
-	Fallback bool                `json:"fallback"`
-	Cover    *PublicGalleryItem  `json:"cover,omitempty"`
-	Items    []PublicGalleryItem `json:"items"`
-	Next     string              `json:"next,omitempty"`
+	Locale     string              `json:"locale"`
+	Fallback   bool                `json:"fallback"`
+	Cover      *PublicGalleryItem  `json:"cover,omitempty"`
+	Portrait   *PublicGalleryItem  `json:"portrait,omitempty"`
+	Background *PublicGalleryItem  `json:"background,omitempty"`
+	Items      []PublicGalleryItem `json:"items"`
+	Next       string              `json:"next,omitempty"`
 }
 
-func projectGalleryItem(row dbgen.ListGameAssetPresentationRow) *PublicGalleryItem {
+func (s *Service) projectAssetImage(raw string) string {
+	if link := s.assets.GameImageURL(raw); link != "" {
+		return link
+	}
+	return publicMediaURL(raw, "")
+}
+
+func (s *Service) projectGalleryItem(row dbgen.ListGameAssetPresentationRow) *PublicGalleryItem {
 	var urls map[string]string
-	if row.PlatformCode != "steam" || json.Unmarshal(row.Urls, &urls) != nil {
+	if json.Unmarshal(row.Urls, &urls) != nil {
 		return nil
 	}
 	out := PublicGalleryItem{Position: row.Position}
@@ -41,7 +50,7 @@ func projectGalleryItem(row dbgen.ListGameAssetPresentationRow) *PublicGalleryIt
 		out.Role = row.SourceRole
 		first := func(keys ...string) string {
 			for _, key := range keys {
-				if link := publicMediaURL(urls[key], ""); link != "" {
+				if link := s.projectAssetImage(urls[key]); link != "" {
 					return link
 				}
 			}
@@ -54,7 +63,36 @@ func projectGalleryItem(row dbgen.ListGameAssetPresentationRow) *PublicGalleryIt
 		}
 		return &out
 	}
-	if row.Kind != "video" || !publicMediaID(row.SourceIdentity, false) {
+	if row.Kind != "video" {
+		return nil
+	}
+	if row.PlatformCode == "editorial" {
+		movie := &PublicGameMovie{ID: row.SourceIdentity, Name: row.Name}
+		for _, key := range []string{"mp4_max", "webm_max", "hls_h264", "dash_h264", "watch"} {
+			link, actual := editorialVideo(urls[key])
+			if actual != key {
+				continue
+			}
+			switch key {
+			case "mp4_max":
+				movie.Sources.MP4Max = link
+			case "webm_max":
+				movie.Sources.WebMMax = link
+			case "hls_h264":
+				movie.Sources.HLSH264 = link
+			case "dash_h264":
+				movie.Sources.DASHH264 = link
+			case "watch":
+				movie.WatchURL = link
+			}
+		}
+		if movie.WatchURL == "" && movie.Sources == (SteamMovieSources{}) {
+			return nil
+		}
+		out.Movie = movie
+		return &out
+	}
+	if row.PlatformCode != "steam" || !publicMediaID(row.SourceIdentity, false) {
 		return nil
 	}
 	name := row.Name
@@ -79,7 +117,7 @@ func projectGalleryItem(row dbgen.ListGameAssetPresentationRow) *PublicGalleryIt
 	return &out
 }
 
-func readPublicGameGallery(ctx context.Context, q *dbgen.Queries, id, locale string, revision, after int64) (*PublicGameGallery, error) {
+func (s *Service) readPublicGameGallery(ctx context.Context, q *dbgen.Queries, id, locale string, revision, after int64) (*PublicGameGallery, error) {
 	row, err := q.ReadPublicGameAssetPresentation(ctx, dbgen.ReadPublicGameAssetPresentationParams{PublicID: id, Locale: locale})
 	if errors.Is(err, pgx.ErrNoRows) && after < 0 {
 		return nil, nil
@@ -90,25 +128,39 @@ func readPublicGameGallery(ctx context.Context, q *dbgen.Queries, id, locale str
 	if after >= 0 && revision != row.Revision {
 		return nil, ErrConflict
 	}
-	out := &PublicGameGallery{Locale: row.Locale, Fallback: locale != row.Locale, Items: []PublicGalleryItem{}}
-	params := dbgen.ListGameAssetPresentationParams{GameID: row.GameID, Locale: row.Locale, Surface: "published", AfterPosition: after, IncludePreview: true}
+	out := &PublicGameGallery{Locale: row.Locale, Fallback: row.Locale != "und" && locale != row.Locale, Items: []PublicGalleryItem{}}
+	params := dbgen.ListGameAssetPresentationParams{GameID: row.GameID, Locale: row.Locale, Surface: "published", AfterPosition: after, IncludePreview: true,
+		SharedFallback: true, Slot: "gallery", TakeRows: publicGalleryPageSize + 1}
 	if after < 0 {
-		out.Cover, err = decodePublicCover(row.Cover)
+		out.Cover, err = s.decodePublicCover(row.Cover)
 		if err != nil {
 			return nil, err
 		}
+		params.IncludeFixedImages = true
+		params.TakeRows += 2
 	}
-	params.Slot, params.TakeRows = "gallery", publicGalleryPageSize+1
 	rows, err := q.ListGameAssetPresentation(ctx, params)
 	if err != nil {
 		return nil, classify(err)
 	}
-	if len(rows) > publicGalleryPageSize {
-		rows = rows[:publicGalleryPageSize]
-		out.Next = strconv.FormatInt(row.Revision, 10) + "~" + strconv.FormatInt(rows[len(rows)-1].Position, 10)
-	}
-	for _, row := range rows {
-		if item := projectGalleryItem(row); item != nil {
+	galleryCount := 0
+	var lastPosition int64
+	for _, asset := range rows {
+		switch asset.Slot {
+		case "portrait":
+			out.Portrait = s.projectGalleryItem(asset)
+			continue
+		case "background":
+			out.Background = s.projectGalleryItem(asset)
+			continue
+		}
+		if galleryCount == publicGalleryPageSize {
+			out.Next = strconv.FormatInt(row.Revision, 10) + "~" + strconv.FormatInt(lastPosition, 10)
+			break
+		}
+		galleryCount++
+		lastPosition = asset.Position
+		if item := s.projectGalleryItem(asset); item != nil {
 			out.Items = append(out.Items, *item)
 		}
 	}
@@ -136,14 +188,14 @@ func (s *Service) PublicGameGallery(ctx context.Context, id, locale, cursor stri
 		return nil, err
 	}
 	defer tx.Rollback(ctx)
-	out, err := readPublicGameGallery(ctx, q, id, locale, revision, after)
+	out, err := s.readPublicGameGallery(ctx, q, id, locale, revision, after)
 	if err != nil {
 		return nil, err
 	}
 	return out, classify(tx.Commit(ctx))
 }
 
-func decodePublicCover(data []byte) (*PublicGalleryItem, error) {
+func (s *Service) decodePublicCover(data []byte) (*PublicGalleryItem, error) {
 	if len(data) == 0 {
 		return nil, nil
 	}
@@ -151,15 +203,15 @@ func decodePublicCover(data []byte) (*PublicGalleryItem, error) {
 	if err := json.Unmarshal(data, &cover); err != nil {
 		return nil, ErrUnavailable
 	}
-	return validPublicCover(cover), nil
+	return s.validPublicCover(cover), nil
 }
 
-func validPublicCover(cover *PublicGalleryItem) *PublicGalleryItem {
+func (s *Service) validPublicCover(cover *PublicGalleryItem) *PublicGalleryItem {
 	if cover == nil || cover.Movie != nil || cover.Position != 0 {
 		return nil
 	}
-	cover.Full = publicMediaURL(cover.Full, "")
-	cover.Thumbnail = publicMediaURL(cover.Thumbnail, "")
+	cover.Full = s.projectAssetImage(cover.Full)
+	cover.Thumbnail = s.projectAssetImage(cover.Thumbnail)
 	if cover.Full == "" {
 		return nil
 	}

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Locale } from '../locale-path'
 import { profileCopy } from './profile-copy'
 import type { PublicGameMovie, SteamMovieSources } from './profile-data'
-import { publishedMediaURL } from './published-media'
+import { editorialMovieID, officialMediaURL, publishedMediaURL } from './published-media'
 import styles from './profile.module.scss'
 
 const files = [
@@ -91,7 +91,10 @@ export function PublishedMoviePlayer({ movie, label, locale }: { movie: PublicGa
           enableWorker: false,
           loader: FetchLoader,
           fetchSetup: async (context, init: RequestInit) => {
-            if (!publishedMediaURL(context.url, 'stream')) throw new Error('Invalid Steam stream URL')
+            const allowed = editorialMovieID(movie.movie_id)
+              ? officialMediaURL(context.url) && new URL(context.url).origin === new URL(option.url).origin
+              : publishedMediaURL(context.url, 'stream')
+            if (!allowed) throw new Error('Invalid stream URL')
             // Keep loader-owned abort signals and Range headers for fMP4.
             return new Request(context.url, { ...init, credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer' })
           },
@@ -122,7 +125,7 @@ export function PublishedMoviePlayer({ movie, label, locale }: { movie: PublicGa
 
   const failed = status !== 'ready' && status !== 'loading'
   return <div className={styles.movie}>
-    <video ref={video} aria-label={label} controls playsInline preload="metadata" crossOrigin="anonymous"
+    <video ref={video} aria-label={label} controls playsInline preload="metadata" crossOrigin={editorialMovieID(movie.movie_id) ? undefined : 'anonymous'}
       poster={movie.thumbnail_url} hidden={failed} />
     {failed && movie.thumbnail_url && <img src={movie.thumbnail_url} alt={label}
       decoding="async" referrerPolicy="no-referrer" onError={event => { event.currentTarget.hidden = true }} />}

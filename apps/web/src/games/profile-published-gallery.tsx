@@ -52,7 +52,9 @@ function Picture({ item, full = false, fallback }: { item: Picture; full?: boole
 function Preview({ item, locale }: { item: Entry; locale: Locale }) {
   const present = useIsPresent()
   return <div className={styles.stage}>
-    {item.movie
+    {item.movie?.watch_url
+      ? <a href={item.movie.watch_url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">{profileCopy[locale].watch} {item.label}</a>
+      : item.movie
       ? present && <PublishedMoviePlayer movie={item.movie} label={item.label} locale={locale} />
       : <Picture item={item} fallback={profileCopy[locale].mediaFailed} full />}
   </div>

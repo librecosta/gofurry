@@ -39,12 +39,11 @@ export function ProfileRichDetails({ value, locale }: { value: PublicGameRichDet
   const platforms = [['Windows', value.platforms?.windows], ['macOS', value.platforms?.mac], ['Linux', value.platforms?.linux]] as const
   const descriptors = value.content_descriptors?.ids
   const links = value.website || value.support_info?.url || value.support_info?.email
+  const body = value.about_the_game ?? value.detailed_description ?? value.short_description
   return <section className={styles.section} id="published-details">
     {value.fallback && <p className={styles.muted}>{m.fallback} ({value.locale})</p>}
     <div lang={value.locale}>
-      {value.detailed_description && <><h2>{m.details}</h2><RichHTML html={value.detailed_description} /></>}
-      {value.about_the_game && value.about_the_game !== value.detailed_description && <><h2>{m.about}</h2><RichHTML html={value.about_the_game} /></>}
-      {!value.detailed_description && !value.about_the_game && value.short_description && <><h2>{m.about}</h2><RichHTML html={value.short_description} /></>}
+      {body && <><h2>{m.about}</h2><RichHTML html={body} /></>}
       {links && <><h2>{m.contact}</h2><ul>
         {value.website && <li><External href={value.website} label={m.website} /></li>}
         {value.support_info?.url && <li><External href={value.support_info.url} label={m.support} /></li>}

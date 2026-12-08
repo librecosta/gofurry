@@ -125,6 +125,7 @@ func (s *Service) ManagementSite(ctx context.Context, id string) (out SiteManage
 }
 
 type GameManagement struct {
+	AssetBaseURL          string                           `json:"asset_base_url,omitempty"`
 	Information           GameInformation                  `json:"information"`
 	PublishedInformation  GameInformation                  `json:"published_information"`
 	Distribution          []Source                         `json:"distribution"`
@@ -166,7 +167,7 @@ func (s *Service) ManagementGame(ctx context.Context, id string) (out GameManage
 			return out, err
 		}
 		out = GameManagement{PublicID: row.PublicID, Slug: row.Slug, Revision: row.Revision, Status: row.Status,
-			ContentRating: row.ContentRating, PublishedPresentation: []GamePublicationLocale{}}
+			ContentRating: row.ContentRating, PublishedPresentation: []GamePublicationLocale{}, AssetBaseURL: s.assets.PublicBase()}
 		if row.DraftSlug.Valid {
 			out.DraftSlug = &row.DraftSlug.String
 		}

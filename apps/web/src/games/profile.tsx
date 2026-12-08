@@ -139,7 +139,7 @@ function GameMediaSection({ ordered, page, steamLink }: {
   const movieURL = (sources: import('./profile-data').SteamMovieSources) =>
     sources.mp4_max ?? sources.mp4_480 ?? sources.webm_max ?? sources.webm_480 ?? steamLink
   const noScriptLinks = ordered.items.map((item, i) => item.movie ?
-    { label: item.movie.name || m.video + ' ' + (i + 1), url: movieURL(item.movie.sources) } :
+    { label: item.movie.name || m.video + ' ' + (i + 1), url: item.movie.watch_url ?? movieURL(item.movie.sources) } :
     { label: (item.role === 'screenshot' ? m.screenshot : m.artwork) + ' ' + (i + 1), url: item.full_url ?? item.thumbnail_url })
   return <section id="media" className={styles.section}>
     <h2>{m.media}</h2>
@@ -174,7 +174,8 @@ export function GameProfileView({ page }: { page: ProfilePage }) {
   const display = translation ?? p.localizations[0]
   const steam = p.sources.filter(s => s.platform_code === 'steam')
   const showMedia = ordered && (ordered.items.length > 0 || !!ordered.next)
-  const cover = ordered?.cover?.full_url ?? ordered?.cover?.thumbnail_url
+  const cover = ordered?.cover?.full_url ?? ordered?.cover?.thumbnail_url ?? ordered?.portrait?.full_url
+  const background = ordered?.background?.full_url
   const facts = steam.filter((s): s is GameSource & { details: StoreDetails } => !!s.details)
   const about = facts.find(s => s.details.description)
   const mainSource = p.sources.find(s => s.preferred && !s.demo && sourceURL(s)) ??
@@ -186,6 +187,7 @@ export function GameProfileView({ page }: { page: ProfilePage }) {
   return <div className={styles.profile}>
       <Link className={styles.back} to={gamePath('directory', locale, region)}><ArrowLeftIcon size={17} aria-hidden="true" />{m.browse}</Link>
       <header className={styles.hero} data-game-profile>
+        {background && <img className={styles.heroBackground} src={background} alt="" referrerPolicy="no-referrer" />}
         <div>
           <h1 lang={display?.locale}>{display?.name ?? id}</h1>
           {display?.summary && <p className={styles.lede} lang={display.locale}>{display.summary}</p>}

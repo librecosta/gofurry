@@ -30,7 +30,7 @@ func (s *Service) InTransaction(q *dbgen.Queries) *Service {
 	return &bound
 }
 
-func (s *Service) WithSiteAssets(assets *storage.Store) *Service {
+func (s *Service) WithAssets(assets *storage.Store) *Service {
 	s.assets = assets
 	return s
 }

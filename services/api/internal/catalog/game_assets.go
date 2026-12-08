@@ -87,7 +87,7 @@ func (s *Service) ManagementGameAssets(ctx context.Context, id string, f GameAss
 		}
 		out.Items = make([]GameAssetSummary, 0, len(rows))
 		for _, row := range rows {
-			out.Items = append(out.Items, GameAssetSummary{row.GameAsset, gameAssetVersionView(row.GameAssetVersion, row.SelectedAt, row.Current), row.PreviewUrl})
+			out.Items = append(out.Items, GameAssetSummary{row.GameAsset, gameAssetVersionView(row.GameAssetVersion, row.SelectedAt, row.Current), s.projectAssetImage(row.PreviewUrl)})
 		}
 		return out, nil
 	})
@@ -108,6 +108,12 @@ func (s *Service) ManagementGameAsset(ctx context.Context, id string, asset, ver
 		}
 		out.GameAsset, out.GameAssetVersionView = row.GameAsset, gameAssetVersionView(row.GameAssetVersion, row.SelectedAt, row.Current)
 		out.Variants, err = q.ListGameAssetVariants(ctx, version)
+		for i := range out.Variants {
+			variant := &out.Variants[i]
+			if variant.ObjectKey.Valid {
+				variant.Url = s.assets.GameImageURL(variant.ObjectKey.String)
+			}
+		}
 		return out, err
 	})
 }

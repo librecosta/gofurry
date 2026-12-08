@@ -36,6 +36,16 @@ The Game Taxonomy registry is seeded by a forward migration. Ten ordered domains
 
 Collection rules reference fixed term codes. Publication changes update derived collection revisions when automatic membership can change. The legacy import tables preserve source evidence for the offline importer and have no public readers. During the cutover, equivalent rules that keep the same members become fixed term rules. Other rule results are carried forward as pinned members. Existing home interests map to their closest supported approved concepts and unmapped terms are recorded in the local migration audit.
 
+### Managed assets and game content
+
+`internal/storage` owns immutable S3-compatible objects. Keys use `{domain}/{resource-kind}/{sha256}.{extension}` with the digest of the bytes actually stored. Start keeps `start/backgrounds/` for AVIF and WebP, and Sites keep their separate `sites/logos/` and `sites/covers/` policies. Games normalize PNG, JPEG and WebP to WebP under `games/images/`. Game image references store the key and resolve URLs through the regional CDN setting. Future namespaces follow the same key convention, including `games/videos/`, `articles/images/`, `articles/attachments/` and `promotions/images/`.
+
+Management lists S3 objects on demand and queries business references in the regional database. Physical deletion requires the Owner role, matching ownership metadata and an unreferenced object. The game image registration owns the token and serializes binding, content saves and deletion. Objects with unproven ownership stay browseable. Removing references from a draft or presentation leaves the underlying object and retained versions intact. No background deletion runs.
+
+Game assets share one library and draft/public presentation. Steam assets retain source, binding and observation identity. Editorial images and official video links attach directly to the game. The shared `und` presentation supplies a missing language-specific slot. Wide cover, portrait, backdrop and the paginated gallery are independently assigned. Official HTTPS file and stream URLs play in the browser when supported. Ordinary video pages open externally.
+
+Each locale has one editorial description. Steam `about_the_game` is the first adoption candidate, followed by `detailed_description`. Provider facts keep both original fields. The save transaction sanitizes markup, checks managed image keys and stages the result; publication copies it with the same game revision as media and copy. Rich source facts, including scoped system requirements and language capabilities, remain independent of the published description.
+
 [Homepage editorial](../docs/homepage-editorial.md) stores a single revisioned arrangement in each regional database. Public reads resolve the ordered references against the live published card projections. Game cards, directory filters and home interests use the fixed taxonomy registry.
 
 Optional Steam discovery reads pages from Harvest's independent Catalog and saves its own regional cursor and bounded selection queue. Only selected candidates join Intake. Intake uses the structured product type in the normal Steam details stream to distinguish full games from DLC, demos and other products. Steam content ratings remain storefront facts.

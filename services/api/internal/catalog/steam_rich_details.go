@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strings"
 	"unicode"
-	"unicode/utf8"
 
 	"github.com/gofurry/steam-go/addons/markup"
 	"github.com/gofurry/steam-go/web/storefront"
@@ -15,7 +14,6 @@ import (
 )
 
 const SteamRichDataLimit = 384<<10 - 1024
-const SteamRichEditBytes = 64 << 10
 
 type RichRequirements struct {
 	Minimum     *string `json:"minimum,omitzero"`
@@ -114,6 +112,10 @@ func richAttribute(node *html.Node, key string) string {
 }
 
 func richMarkup(value string) (string, bool) {
+	return richMarkupImages(value, func(raw string) string { return publicMediaURL(raw, "") })
+}
+
+func richMarkupImages(value string, imageURL func(string) string) (string, bool) {
 	if !strings.Contains(value, "<") && strings.Contains(value, "[") {
 		value, _ = markup.CleanSteamContent(value, markup.WithVideoTags(false))
 	}
@@ -142,7 +144,7 @@ func richMarkup(value string) (string, bool) {
 		case "script", "style", "iframe", "video", "audio", "source", "object", "embed", "template":
 			return
 		case "img":
-			if link := publicMediaURL(richAttribute(node, "src"), ""); link != "" {
+			if link := imageURL(richAttribute(node, "src")); link != "" {
 				_ = html.Render(&out, &html.Node{Type: html.ElementNode, Data: "img", DataAtom: atom.Img,
 					Attr: []html.Attribute{{Key: "src", Val: link}, {Key: "alt", Val: richAttribute(node, "alt")},
 						{Key: "loading", Val: "lazy"}, {Key: "referrerpolicy", Val: "no-referrer"}}})
@@ -246,12 +248,6 @@ func reviewRichContent(raw SteamRichContent) SteamRichContent {
 		v.Truncated = slices.Compact(v.Truncated)
 	}
 	return v
-}
-
-func safeEditorialText(text string) bool {
-	return len(text) <= SteamRichEditBytes && utf8.ValidString(text) && !strings.ContainsFunc(text, func(r rune) bool {
-		return unicode.IsControl(r) && r != '\n' && r != '\r' && r != '\t'
-	})
 }
 
 func richEditorialHTML(text string) *string {

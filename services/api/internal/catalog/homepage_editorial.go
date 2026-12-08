@@ -127,7 +127,7 @@ func HomepageSiteInterests(codes []string) []NavigationTerm {
 }
 
 // ReadHomepageGames uses the caller's snapshot so all four homepage lists share a revision.
-func ReadHomepageGames(ctx context.Context, q *dbgen.Queries, ids []string, locale string) ([]GameCardSummary, error) {
+func (s *Service) ReadHomepageGames(ctx context.Context, q *dbgen.Queries, ids []string, locale string) ([]GameCardSummary, error) {
 	rows, err := q.PublicHomepageGames(ctx, dbgen.PublicHomepageGamesParams{PublicIds: ids, Locale: locale})
 	if err != nil {
 		return nil, err
@@ -135,7 +135,7 @@ func ReadHomepageGames(ctx context.Context, q *dbgen.Queries, ids []string, loca
 	out := make([]GameCardSummary, 0, len(rows))
 	for _, row := range rows {
 		var card GameCardSummary
-		if json.Unmarshal(row, &card) != nil || !card.valid() {
+		if json.Unmarshal(row, &card) != nil || !s.validGameCard(&card) {
 			return nil, ErrUnavailable
 		}
 		out = append(out, card)

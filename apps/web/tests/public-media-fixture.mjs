@@ -2,6 +2,7 @@ import { createServer } from 'node:http'
 
 const image = 'https://shared.steamstatic.com/steam/apps/1/'
 const video = 'https://video.akamai.steamstatic.com/store_trailers/1/'
+const managed = 'https://assets.example.test/games/images/' + 'a'.repeat(64) + '.webp'
 const legacy = {
   platform_code: 'steam', external_key: '1', active: true, preferred: true,
   source_url: 'https://store.steampowered.com/app/1/', quotes: [],
@@ -31,7 +32,7 @@ const media = {
   ],
 }
 const variants = {
-  1: media,
+  1: { ...media, images: [{ asset_type: 'library_capsule', url: image + 'portrait.png' }, ...media.images] },
   2: undefined,
   3: { version: 2, locale: 'en', fallback: true, images: [], screenshots: [], movies: [] },
   4: { ...media, cover: undefined, images: [], screenshots: [], movies: [
@@ -39,21 +40,36 @@ const variants = {
   ] },
   5: { ...media, cover: undefined, screenshots: [], movies: [] },
   6: { ...media, cover: undefined, images: [], movies: [] },
+  7: { locale: 'und', cover: { asset_type: 'image', url: managed }, images: [{ asset_type: 'image', url: managed }], screenshots: [],
+    movies: [{ movie_id: 'b'.repeat(64), name: 'Official presentation', watch_url: 'https://video.example.test/watch/7', sources: {} }] },
 }
+
+function gallery(published, locale) {
+  if (!published) return
+  const items = [
+    ...published.screenshots.map(s => ({ role: 'screenshot', thumbnail_url: s.thumbnail_url, full_url: s.full_url })),
+    ...published.images.map(a => ({ role: a.asset_type, thumbnail_url: a.url, full_url: a.url })),
+    ...published.movies.map(movie => ({ movie })),
+  ]
+  return { locale: published.locale, fallback: published.locale !== 'und' && locale !== published.locale,
+    cover: published.cover && { position: 0, role: published.cover.asset_type, full_url: published.cover.url },
+    items: items.map((entry, index) => ({ position: index, ...entry })) }
+}
+
 createServer((request, response) => {
   const url = new URL(request.url, 'http://localhost')
-  const match = /^\/api\/v1\/games\/p00000000000000([1-6])$/.exec(url.pathname)
+  const match = /^\/api\/v1\/games\/p00000000000000([1-7])$/.exec(url.pathname)
   response.setHeader('X-GoFurry-Region', 'CN')
   response.setHeader('X-GoFurry-Content-Mode', 'SFW')
   response.setHeader('Content-Type', 'application/json')
   if (url.pathname === '/readyz') { response.end('{}'); return }
   if (url.pathname === '/api/v1/games/directory') {
     const games = Array.from({ length: 36 }, (_, i) => ({
-      public_id: i === 35 ? 'p000000000000001' : 'p000000000000' + String(i + 10).padStart(3, '0'),
+      public_id: i === 35 ? 'p000000000000001' : 'p' + String(i + 10).padStart(15, '0'),
       slug: 'gallery', localizations: [{ locale: 'en', name: i === 35 ? 'Published game' : 'Other game ' + i }],
-      platforms: [], genres: [], systems: [], release_state: 'unknown', first_published_at: null,
+      platforms: [], genres: [], systems: [], editorial_tags: [], release_state: 'unknown', first_published_at: null,
     }))
-    response.end(JSON.stringify({ items: games }))
+    response.end(JSON.stringify({ items: games, genre_options: [] }))
     return
   }
   if (!match || url.searchParams.get('profile') !== '1') {
@@ -68,12 +84,12 @@ createServer((request, response) => {
     sources: n <= '3' ? [legacy] : [],
     published_details: n === '1' ? {
       locale: 'en', fallback: url.searchParams.get('locale') !== 'en',
-      detailed_description: '<h4>Field report</h4><p>Keep <strong>moving</strong>.</p><ul><li>First item</li></ul>',
-      pc_requirements: { minimum: '<p>4 GB memory</p>' },
+      about_the_game: '<h4>Field report</h4><p>Keep <strong>moving</strong>.</p><ul><li>First item</li></ul>',
       website: 'https://example.test/game',
-      languages: [{ code: 'en', steam_name: 'English', full_audio: true }],
     } : undefined,
-    published_media: published && { ...published, fallback: url.searchParams.get('locale') !== published.locale },
+    system_requirements: n === '1' ? [{ platform: 'steam', app_id: 1, locale: 'en', market: 'cn', egress_region: 'cn',
+      observed_at: '2026-12-01T14:00:00Z', version: 'review', windows: { minimum: '<p>4 GB memory</p>' } }] : undefined,
+    gallery_presentation: gallery(published, url.searchParams.get('locale')),
     related: [], news: { items: [] }, news_status: 'available',
   }))
 }).listen(17561, '127.0.0.1')

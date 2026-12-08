@@ -23,6 +23,7 @@ type PublicGameMovie struct {
 	Thumbnail string            `json:"thumbnail_url,omitempty"`
 	Highlight *bool             `json:"highlight,omitempty"`
 	Sources   SteamMovieSources `json:"sources"`
+	WatchURL  string            `json:"watch_url,omitempty"`
 }
 
 func publicMediaImage(image GameSelectedImage) (PublicGameMediaImage, bool) {

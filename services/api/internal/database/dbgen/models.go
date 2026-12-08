@@ -138,16 +138,16 @@ type Game struct {
 }
 
 type GameAsset struct {
-	ID             uuid.UUID `json:"id"`
-	GameID         uuid.UUID `json:"game_id"`
-	GameSourceID   uuid.UUID `json:"game_source_id"`
-	PlatformCode   string    `json:"platform_code"`
-	ExternalKey    string    `json:"external_key"`
-	Kind           string    `json:"kind"`
-	Category       string    `json:"category"`
-	SourceFamily   string    `json:"source_family"`
-	SourceRole     string    `json:"source_role"`
-	SourceIdentity string    `json:"source_identity"`
+	ID             uuid.UUID  `json:"id"`
+	GameID         uuid.UUID  `json:"game_id"`
+	GameSourceID   *uuid.UUID `json:"game_source_id"`
+	PlatformCode   string     `json:"platform_code"`
+	ExternalKey    string     `json:"external_key"`
+	Kind           string     `json:"kind"`
+	Category       string     `json:"category"`
+	SourceFamily   string     `json:"source_family"`
+	SourceRole     string     `json:"source_role"`
+	SourceIdentity string     `json:"source_identity"`
 }
 
 type GameAssetLibrary struct {
@@ -189,14 +189,15 @@ type GameAssetVariant struct {
 	SourceOrder   pgtype.Int4 `json:"source_order"`
 	Width         pgtype.Int4 `json:"width"`
 	Height        pgtype.Int4 `json:"height"`
+	ObjectKey     pgtype.Text `json:"object_key"`
 }
 
 type GameAssetVersion struct {
 	ID            uuid.UUID   `json:"id"`
 	GameID        uuid.UUID   `json:"game_id"`
 	AssetID       uuid.UUID   `json:"asset_id"`
-	BindingID     uuid.UUID   `json:"binding_id"`
-	ObservationID uuid.UUID   `json:"observation_id"`
+	BindingID     *uuid.UUID  `json:"binding_id"`
+	ObservationID *uuid.UUID  `json:"observation_id"`
 	ScopeKey      string      `json:"scope_key"`
 	EgressRegion  string      `json:"egress_region"`
 	Locale        string      `json:"locale"`
@@ -709,6 +710,14 @@ type LegacySiteID struct {
 	DecisionSha256   string             `json:"decision_sha256"`
 	VerifiedAt       pgtype.Timestamptz `json:"verified_at"`
 	VerifiedBy       pgtype.Text        `json:"verified_by"`
+}
+
+type ManagedGameImage struct {
+	ObjectKey  string    `json:"object_key"`
+	OwnerToken uuid.UUID `json:"owner_token"`
+	Ready      bool      `json:"ready"`
+	Width      int32     `json:"width"`
+	Height     int32     `json:"height"`
 }
 
 type ManagementOperation struct {

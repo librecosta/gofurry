@@ -239,7 +239,7 @@ func (s *Service) GameDirectory(ctx context.Context, market ChannelMarket, c Cha
 			return GameDirectoryPage{}, ErrInvalid
 		}
 	}
-	items, err := channelCards(ctx, q, market, c, "directory", nil, "", 0)
+	items, err := s.channelCards(ctx, q, market, c, "directory", nil, "", 0)
 	return GameDirectoryPage{ChannelPage: items, GenreOptions: genres}, err
 }
 
@@ -262,7 +262,7 @@ func (s *Service) channelRead(ctx context.Context) (pgx.Tx, *dbgen.Queries, erro
 	return tx, q, nil
 }
 
-func channelCards(ctx context.Context, q *dbgen.Queries, market ChannelMarket, c ChannelCriteria, kind string, id *uuid.UUID, identity string, revision int64) (ChannelPage[GameCard], error) {
+func (s *Service) channelCards(ctx context.Context, q *dbgen.Queries, market ChannelMarket, c ChannelCriteria, kind string, id *uuid.UUID, identity string, revision int64) (ChannelPage[GameCard], error) {
 	pos, err := newChannelCursor(c, market, kind, identity, revision)
 	if err != nil {
 		return ChannelPage[GameCard]{}, err
@@ -280,7 +280,7 @@ func channelCards(ctx context.Context, q *dbgen.Queries, market ChannelMarket, c
 		result.After = pos.encode()
 	}
 	for _, row := range rows {
-		card, err := decodeGameCard(row.Card)
+		card, err := s.decodeGameCard(row.Card)
 		if err != nil {
 			return ChannelPage[GameCard]{}, err
 		}
@@ -317,16 +317,16 @@ func readChannelRows(ctx context.Context, q *dbgen.Queries, c ChannelCriteria, k
 	})
 }
 
-func decodeGameCard(raw []byte) (GameCard, error) {
+func (s *Service) decodeGameCard(raw []byte) (GameCard, error) {
 	var card GameCard
-	if json.Unmarshal(raw, &card) != nil || !card.GameCardSummary.valid() {
+	if json.Unmarshal(raw, &card) != nil || !s.validGameCard(&card.GameCardSummary) {
 		return GameCard{}, ErrUnavailable
 	}
 	return card, nil
 }
 
-func (c *GameCardSummary) valid() bool {
-	c.Cover = validPublicCover(c.Cover)
+func (s *Service) validGameCard(c *GameCardSummary) bool {
+	c.Cover = s.validPublicCover(c.Cover)
 	return ValidPublicID(c.PublicID) && len(c.Localizations) > 0 && c.EditorialTags != nil
 }
 
@@ -380,7 +380,7 @@ func (s *Service) GameHome(ctx context.Context, market ChannelMarket, locale str
 			result.Genres = append(result.Genres, g)
 			continue
 		}
-		card, err := decodeGameCard(r.Payload)
+		card, err := s.decodeGameCard(r.Payload)
 		if err != nil {
 			return GameChannel{}, err
 		}
@@ -416,7 +416,7 @@ func (s *Service) GameHome(ctx context.Context, market ChannelMarket, locale str
 		if json.Unmarshal(r.Localizations, &item.Localizations) != nil || (len(r.GameCover) != 0 && json.Unmarshal(r.GameCover, &item.GameCover) != nil) {
 			return GameChannel{}, ErrUnavailable
 		}
-		item.GameCover = validPublicCover(item.GameCover)
+		item.GameCover = s.validPublicCover(item.GameCover)
 		result.News = append(result.News, item)
 	}
 	return result, classify(tx.Commit(ctx))

@@ -102,7 +102,7 @@ func TestManagedSiteAsset(t *testing.T) {
 	store := storage.New(platform.StorageConfig{Endpoint: server.URL, Region: "auto", Bucket: "fixture", AccessKeyID: "fixture", SecretAccessKey: "fixture", PublicBaseURL: server.URL + "/public"})
 	http.DefaultTransport = defaultTransport
 	defer store.Close()
-	sites := catalog.New(pool).WithSiteAssets(store)
+	sites := catalog.New(pool).WithAssets(store)
 	site, err := sites.CreateSite(t.Context(), catalog.SiteInput{Editorial: catalog.Editorial{Slug: "d4-assets"}})
 	if err != nil {
 		t.Fatal(err)

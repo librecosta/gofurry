@@ -5,13 +5,16 @@ import (
 	"encoding/json/jsontext"
 	json "encoding/json/v2"
 	"errors"
+	"maps"
 	"reflect"
+	"slices"
 	"strings"
 	"time"
 	"uuid"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
+	"github.com/librecosta/gofurry/services/api/internal/storage"
 )
 
 type GameRichCandidateSummary struct {
@@ -45,15 +48,9 @@ type PublicGameRichDetails struct {
 }
 
 type GameRichEdit struct {
-	Revision      int64      `json:"revision"`
-	Locale        string     `json:"locale"`
-	CandidateID   *uuid.UUID `json:"candidate_id,omitempty"`
-	ObservationID *uuid.UUID `json:"observation_id,omitempty"`
-	Detailed      *string    `json:"detailed_text,omitempty"`
-	About         *string    `json:"about_text,omitempty"`
-	UseDetailed   bool       `json:"use_detailed"`
-	UseAbout      bool       `json:"use_about"`
-	Clear         bool       `json:"clear,omitempty"`
+	Revision int64  `json:"revision"`
+	Locale   string `json:"locale"`
+	HTML     string `json:"html"`
 }
 
 func listGameRichDetails(ctx context.Context, q *dbgen.Queries, game uuid.UUID) ([]GameRichCandidateSummary, error) {
@@ -124,10 +121,7 @@ func readRichCandidate(ctx context.Context, q *dbgen.Queries, game, candidate uu
 }
 
 func (s *Service) SaveManagementGameRichDetails(ctx context.Context, id string, in GameRichEdit) (ManagementResult, error) {
-	if in.Locale != "en" && in.Locale != "zh" || (in.CandidateID == nil) != (in.ObservationID == nil) ||
-		in.Clear && (in.CandidateID != nil || in.Detailed != nil || in.About != nil || in.UseDetailed || in.UseAbout) ||
-		in.Detailed != nil && (!in.UseDetailed || !safeEditorialText(*in.Detailed)) ||
-		in.About != nil && (!in.UseAbout || !safeEditorialText(*in.About)) {
+	if (in.Locale != "en" && in.Locale != "zh") || len(in.HTML) > 128<<10 {
 		return ManagementResult{}, ErrInvalid
 	}
 	row, err := write(ctx, s, func(ctx context.Context, q *dbgen.Queries) (dbgen.Game, error) {
@@ -146,7 +140,7 @@ func (s *Service) SaveManagementGameRichDetails(ctx context.Context, id string, 
 			if locale.Locale != in.Locale {
 				continue
 			}
-			next, err := applyRichEdit(ctx, q, g.ID, locale.RichDetails, in)
+			next, err := s.prepareGameContent(ctx, q, in.HTML)
 			if err != nil {
 				return g, err
 			}
@@ -172,39 +166,47 @@ func (s *Service) SaveManagementGameRichDetails(ctx context.Context, id string, 
 	return ManagementResult{Target: row.PublicID, Revision: row.Revision}, err
 }
 
-func applyRichEdit(ctx context.Context, q *dbgen.Queries, game uuid.UUID, prior *GameRichSnapshot, in GameRichEdit) (*GameRichSnapshot, error) {
-	if in.Clear {
-		return nil, nil
+func (s *Service) prepareGameContent(ctx context.Context, q *dbgen.Queries, source string) (*GameRichSnapshot, error) {
+	if strings.TrimSpace(source) != "" && !strings.Contains(source, "<") {
+		source = *richEditorialHTML(source)
 	}
-	var next GameRichSnapshot
-	if prior != nil {
-		next = *prior
+	keys := map[string]struct{}{}
+	html, overflow := richMarkupImages(source, func(raw string) string {
+		if key := s.assets.GameImageKey(raw); key != "" {
+			keys[key] = struct{}{}
+			return key
+		}
+		return publicMediaURL(raw, "")
+	})
+	if overflow || len(keys) > 32 {
+		return nil, ErrInvalid
 	}
-	if in.CandidateID != nil {
-		candidate, err := readRichCandidate(ctx, q, game, *in.CandidateID)
+	for _, key := range slices.Sorted(maps.Keys(keys)) {
+		row, err := q.LockGameImage(ctx, key)
+		if errors.Is(err, pgx.ErrNoRows) || err == nil && !row.Ready {
+			return nil, ErrInvalid
+		}
 		if err != nil {
 			return nil, err
 		}
-		if candidate.Origin.ObservationID != *in.ObservationID {
-			return nil, ErrConflict
-		}
-		next = GameRichSnapshot{SteamRichContent: SteamRichContent{Detailed: candidate.Review.Detailed, About: candidate.Review.About, Short: candidate.Review.Short}, Origin: &candidate.Origin}
 	}
-	next.PC, next.Mac, next.Linux, next.Languages = nil, nil, nil, nil
-	if !in.UseDetailed {
-		next.Detailed = nil
-	} else if in.Detailed != nil {
-		next.Detailed = richEditorialHTML(*in.Detailed)
-	}
-	if !in.UseAbout {
-		next.About = nil
-	} else if in.About != nil {
-		next.About = richEditorialHTML(*in.About)
-	}
-	if !richHasContent(next.SteamRichContent) {
+	if html == "" {
 		return nil, nil
 	}
-	return &next, nil
+	return &GameRichSnapshot{SteamRichContent: SteamRichContent{About: &html}}, nil
+}
+
+func projectGameContent(details *PublicGameRichDetails, store *storage.Store) {
+	if details == nil || details.About == nil {
+		return
+	}
+	html, _ := richMarkupImages(*details.About, func(raw string) string {
+		if link := store.GameImageURL(raw); link != "" {
+			return link
+		}
+		return publicMediaURL(raw, "")
+	})
+	details.About = &html
 }
 
 func publishedGameRichDetails(rows []PublishedGameLocale, locale string) *PublicGameRichDetails {

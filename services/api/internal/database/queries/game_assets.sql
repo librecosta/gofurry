@@ -56,18 +56,19 @@ WHERE a.game_source_id=sqlc.arg(game_source_id) AND a.external_key=sqlc.arg(exte
 
 -- name: ListGameAssetVersions :many
 SELECT sqlc.embed(a),sqlc.embed(v),l.selected_at,
- (s.active AND b.effective_until IS NULL AND EXISTS (
+ (a.game_source_id IS NULL OR (s.active AND b.effective_until IS NULL AND EXISTS (
    SELECT 1 FROM game_source_media m WHERE m.game_source_id=a.game_source_id AND m.binding_id=v.binding_id AND m.observation_id=v.observation_id
     AND m.scope_key=v.scope_key AND m.egress_region=v.egress_region AND m.state='present'
- ))::boolean AS current,
- coalesce((SELECT t.url FROM game_asset_variants t WHERE t.version_id=v.id
+ )))::boolean AS current,
+ coalesce((SELECT coalesce(t.object_key,t.url) FROM game_asset_variants t WHERE t.version_id=v.id
   AND t.variant_key IN ('standard','2x','thumbnail','full','poster')
   ORDER BY CASE t.variant_key WHEN 'standard' THEN 0 WHEN 'thumbnail' THEN 1 WHEN 'poster' THEN 2 ELSE 3 END,t.variant_key LIMIT 1),'')::text AS preview_url
-FROM game_asset_versions v JOIN game_assets a ON a.id=v.asset_id JOIN game_sources s ON s.id=a.game_source_id
-JOIN collection_bindings b ON b.id=v.binding_id
+FROM game_asset_versions v JOIN game_assets a ON a.id=v.asset_id LEFT JOIN game_sources s ON s.id=a.game_source_id
+LEFT JOIN collection_bindings b ON b.id=v.binding_id
 LEFT JOIN game_asset_library l ON l.game_id=v.game_id AND l.version_id=v.id
 WHERE v.game_id=sqlc.arg(game_id) AND v.id>sqlc.arg(after_id)::uuid
  AND (NOT sqlc.arg(library_only)::boolean OR l.version_id IS NOT NULL)
+ AND (a.game_source_id IS NOT NULL OR l.version_id IS NOT NULL)
  AND (sqlc.arg(platform)::text='' OR a.platform_code=sqlc.arg(platform))
  AND (sqlc.arg(kind)::text='' OR a.kind=sqlc.arg(kind))
  AND (sqlc.arg(category)::text='' OR a.category=sqlc.arg(category))
@@ -79,12 +80,12 @@ ORDER BY v.id LIMIT sqlc.arg(take_rows);
 
 -- name: ReadGameAssetVersion :one
 SELECT sqlc.embed(a),sqlc.embed(v),l.selected_at,
- (s.active AND b.effective_until IS NULL AND EXISTS (
+ (a.game_source_id IS NULL OR (s.active AND b.effective_until IS NULL AND EXISTS (
    SELECT 1 FROM game_source_media m WHERE m.game_source_id=a.game_source_id AND m.binding_id=v.binding_id AND m.observation_id=v.observation_id
     AND m.scope_key=v.scope_key AND m.egress_region=v.egress_region AND m.state='present'
- ))::boolean AS current
-FROM game_asset_versions v JOIN game_assets a ON a.id=v.asset_id JOIN game_sources s ON s.id=a.game_source_id
-JOIN collection_bindings b ON b.id=v.binding_id
+ )))::boolean AS current
+FROM game_asset_versions v JOIN game_assets a ON a.id=v.asset_id LEFT JOIN game_sources s ON s.id=a.game_source_id
+LEFT JOIN collection_bindings b ON b.id=v.binding_id
 LEFT JOIN game_asset_library l ON l.game_id=v.game_id AND l.version_id=v.id
 WHERE v.game_id=sqlc.arg(game_id) AND a.id=sqlc.arg(asset_id) AND v.id=sqlc.arg(version_id);
 
@@ -111,13 +112,17 @@ WHERE g.public_id=sqlc.arg(public_id);
 -- name: ListGameAssetPresentation :many
 SELECT i.slot,i.position,v.asset_id,i.version_id,i.variant_key,a.platform_code,a.kind,a.category,a.source_role,
  a.source_identity,v.name,v.highlight,
- CASE WHEN sqlc.arg(include_preview)::boolean THEN coalesce((SELECT jsonb_object_agg(t.variant_key,t.url) FROM game_asset_variants t WHERE t.version_id=v.id
-  AND t.variant_key IN ('standard','2x','thumbnail','full','poster','mp4_max','mp4_480','webm_max','webm_480','hls_h264','dash_h264','dash_av1')), '{}'::jsonb) ELSE '{}'::jsonb END AS urls
+ CASE WHEN sqlc.arg(include_preview)::boolean THEN coalesce((SELECT jsonb_object_agg(t.variant_key,coalesce(t.object_key,t.url)) FROM game_asset_variants t WHERE t.version_id=v.id
+  AND t.variant_key IN ('standard','2x','thumbnail','full','poster','mp4_max','mp4_480','webm_max','webm_480','hls_h264','dash_h264','dash_av1','watch')), '{}'::jsonb) ELSE '{}'::jsonb END AS urls
 FROM game_asset_presentation_items i JOIN game_asset_versions v ON v.id=i.version_id
 JOIN game_assets a ON a.id=v.asset_id
-WHERE i.game_id=sqlc.arg(game_id) AND i.locale=sqlc.arg(locale) AND i.surface=sqlc.arg(surface)
- AND i.slot=sqlc.arg(slot) AND i.position>sqlc.arg(after_position)::bigint
-ORDER BY i.position LIMIT sqlc.arg(take_rows);
+WHERE i.game_id=sqlc.arg(game_id) AND i.surface=sqlc.arg(surface)
+ AND (i.locale=sqlc.arg(locale) OR (sqlc.arg(shared_fallback)::boolean AND i.locale='und' AND NOT EXISTS (
+   SELECT 1 FROM game_asset_presentation_items exact
+   WHERE exact.game_id=i.game_id AND exact.surface=i.surface AND exact.slot=i.slot AND exact.locale=sqlc.arg(locale))))
+ AND (i.slot=sqlc.arg(slot) OR (sqlc.arg(include_fixed_images)::boolean AND i.slot IN ('portrait','background')))
+ AND i.position>sqlc.arg(after_position)::bigint
+ORDER BY (i.slot<>sqlc.arg(slot)) DESC,i.position LIMIT sqlc.arg(take_rows);
 
 -- name: EnsureGameAssetPresentation :exec
 INSERT INTO game_asset_presentations (game_id,locale,surface,revision) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING;

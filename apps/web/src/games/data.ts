@@ -103,7 +103,8 @@ export function mediaURL(raw?: string) {
     if (parsed.protocol !== 'https:' || parsed.host !== host || parsed.username || parsed.password || parsed.search || parsed.hash ||
         parsed.pathname === '/' || /[\\<>\u0000-\u001f]/.test(decodeURIComponent(parsed.pathname))) return undefined
     if (host.endsWith('.steamstatic.com') || host.endsWith('.steamcontent.com') ||
-        host === 'steamcdn-a.akamaihd.net' || host === 'steamuserimages-a.akamaihd.net') return parsed.href
+        host === 'steamcdn-a.akamaihd.net' || host === 'steamuserimages-a.akamaihd.net' ||
+        /\/games\/images\/[a-f0-9]{64}\.webp$/.test(parsed.pathname)) return parsed.href
   } catch { return undefined }
   return undefined
 }

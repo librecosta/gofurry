@@ -1,5 +1,4 @@
-// Package storage provides the concrete S3-compatible object operations needed
-// by public backgrounds. It does not read configuration or choose a data region.
+// Package storage provides S3-compatible operations for content-addressed assets.
 package storage
 
 import (
@@ -12,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -28,12 +28,16 @@ var (
 )
 
 type Object struct {
-	Key         string `json:"key"`
-	URL         string `json:"url"`
-	Bytes       int64  `json:"bytes"`
-	ContentType string `json:"content_type"`
-	ETag        string `json:"etag"`
-	SHA256      string `json:"sha256"`
+	Key         string     `json:"key"`
+	URL         string     `json:"url"`
+	Bytes       int64      `json:"bytes"`
+	ContentType string     `json:"content_type"`
+	ETag        string     `json:"etag"`
+	SHA256      string     `json:"sha256"`
+	ModifiedAt  *time.Time `json:"modified_at,omitempty"`
+	Width       int        `json:"width,omitempty"`
+	Height      int        `json:"height,omitempty"`
+	Owner       string     `json:"-"`
 }
 
 type Store struct {
@@ -90,7 +94,12 @@ func (s *Store) Head(ctx context.Context, key string) (Object, error) {
 	if err != nil {
 		return Object{}, safeError("head", err)
 	}
-	return s.object(key, aws.ToString(res.ContentType), aws.ToString(res.ETag), res.Metadata["sha256"], aws.ToInt64(res.ContentLength)), nil
+	object := s.object(key, aws.ToString(res.ContentType), aws.ToString(res.ETag), res.Metadata["sha256"], aws.ToInt64(res.ContentLength))
+	object.ModifiedAt = res.LastModified
+	object.Width, _ = strconv.Atoi(res.Metadata["width"])
+	object.Height, _ = strconv.Atoi(res.Metadata["height"])
+	object.Owner = res.Metadata["owner"]
+	return object, nil
 }
 
 func (s *Store) Get(ctx context.Context, key string) (io.ReadCloser, Object, error) {
@@ -115,15 +124,7 @@ func (s *Store) PutNew(ctx context.Context, key, contentType, hash string, body 
 	} else if !errors.Is(err, ErrNotFound) {
 		return err
 	}
-	_, err := s.client.PutObject(ctx, &s3.PutObjectInput{
-		Bucket: &s.bucket, Key: &key, Body: body, ContentType: &contentType,
-		IfNoneMatch: aws.String("*"), CacheControl: aws.String("public, max-age=31536000, immutable"),
-		Metadata: map[string]string{"sha256": hash},
-	})
-	if err != nil {
-		return safeError("put", err)
-	}
-	return nil
+	return s.putImmutable(ctx, Object{Key: key, ContentType: contentType, SHA256: hash}, body)
 }
 
 func safeError(operation string, err error) error {
