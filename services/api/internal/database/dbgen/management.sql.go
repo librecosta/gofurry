@@ -133,7 +133,7 @@ func (q *Queries) ManagementCollections(ctx context.Context, arg ManagementColle
 }
 
 const managementGame = `-- name: ManagementGame :one
-SELECT id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, intake_display_source, first_published_at, content_rating, draft_slug, draft_information, published_information, draft_distribution FROM games WHERE public_id=$1 FOR SHARE
+SELECT id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, intake_display_source, first_published_at, content_rating, draft_slug, draft_information, published_information, draft_distribution, showcase_eligible FROM games WHERE public_id=$1 FOR SHARE
 `
 
 func (q *Queries) ManagementGame(ctx context.Context, publicID string) (Game, error) {
@@ -156,6 +156,7 @@ func (q *Queries) ManagementGame(ctx context.Context, publicID string) (Game, er
 		&i.DraftInformation,
 		&i.PublishedInformation,
 		&i.DraftDistribution,
+		&i.ShowcaseEligible,
 	)
 	return i, err
 }
@@ -264,7 +265,7 @@ func (q *Queries) ManagementGameSources(ctx context.Context, gameID uuid.UUID) (
 }
 
 const managementGameText = `-- name: ManagementGameText :many
-SELECT locale,name,summary,text_source_id,text_observation_id FROM game_localizations WHERE game_id=$1 ORDER BY locale
+SELECT locale,name,summary,text_source_id,text_observation_id,description FROM game_localizations WHERE game_id=$1 ORDER BY locale
 `
 
 type ManagementGameTextRow struct {
@@ -273,6 +274,7 @@ type ManagementGameTextRow struct {
 	Summary           string     `json:"summary"`
 	TextSourceID      *uuid.UUID `json:"text_source_id"`
 	TextObservationID *uuid.UUID `json:"text_observation_id"`
+	Description       string     `json:"description"`
 }
 
 func (q *Queries) ManagementGameText(ctx context.Context, gameID uuid.UUID) ([]ManagementGameTextRow, error) {
@@ -290,6 +292,7 @@ func (q *Queries) ManagementGameText(ctx context.Context, gameID uuid.UUID) ([]M
 			&i.Summary,
 			&i.TextSourceID,
 			&i.TextObservationID,
+			&i.Description,
 		); err != nil {
 			return nil, err
 		}

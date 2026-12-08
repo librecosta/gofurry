@@ -346,30 +346,7 @@ WITH settings AS (
 ), discounts AS MATERIALIZED (
  SELECT DISTINCT ON (q.game_id) q.game_id,q.price,q.discount FROM markets q WHERE game_quote_discounted(q.price)
  ORDER BY q.game_id,q.discount DESC,q.confirmed_at DESC,q.game_source_id
-), showcase AS MATERIALIZED (
- SELECT f.id,f.public_id,f.release_state,f.release_day,f.release,h.score,
-  coalesce(game_public_image(f.id,p.locale,'background'),game_public_image(f.id,p.locale,'showcase_hero'),game_public_cover(f.id,p.locale)) AS image
- FROM facts f JOIN games g ON g.id=f.id CROSS JOIN settings p
- LEFT JOIN game_current_heat h ON h.game_id=f.id
- WHERE g.published_information->>'showcase_eligible'='true'
-), automatic AS (
- SELECT 'released'::text AS source,s.id, s.public_id, s.release_state, s.release_day, s.release, s.score, s.image FROM showcase s WHERE release_state='released'
- AND release_day BETWEEN (statement_timestamp() AT TIME ZONE 'UTC')::date-90 AND (statement_timestamp() AT TIME ZONE 'UTC')::date
- UNION ALL SELECT 'upcoming',s.id, s.public_id, s.release_state, s.release_day, s.release, s.score, s.image FROM showcase s WHERE release_state='upcoming'
- AND coalesce(release_day,(release->>'window_end')::date,'infinity'::date)>=(statement_timestamp() AT TIME ZONE 'UTC')::date
- UNION ALL SELECT 'trending',s.id, s.public_id, s.release_state, s.release_day, s.release, s.score, s.image FROM showcase s WHERE score IS NOT NULL
-), selected_auto AS (
- SELECT source,id,row_number() OVER (PARTITION BY source ORDER BY
-  md5(public_id || (statement_timestamp() AT TIME ZONE 'UTC')::date::text),public_id) AS ranking
- FROM automatic WHERE image IS NOT NULL
-), lanes AS (
- SELECT 'featured'::text AS kind,coalesce(NULLIF(s.position,0)::text,'') AS slot,row_number() OVER (ORDER BY s.slot) AS ranking,a.id
- FROM game_channel_features s JOIN showcase a ON a.id=s.entity_id
- WHERE s.slot IN ('showcase_1','showcase_2','showcase_3') AND a.image IS NOT NULL
- AND (s.starts_at IS NULL OR s.starts_at<=statement_timestamp()) AND (s.ends_at IS NULL OR s.ends_at>statement_timestamp())
- UNION ALL
- SELECT 'automatic',source,ranking,id FROM selected_auto WHERE ranking<=4
- UNION ALL
+), lanes(kind,slot,ranking,id) AS (
  SELECT 'recent','',row_number() OVER (ORDER BY x.first_published_at DESC,x.public_id),x.id FROM (
   SELECT id,first_published_at,public_id FROM game_channel_public WHERE first_published_at IS NOT NULL
   ORDER BY first_published_at DESC,public_id LIMIT 8) x
@@ -407,8 +384,7 @@ SELECT l.kind,l.slot::text AS slot,l.ranking,(game_channel_card(g.id,g.public_id
  p.locale,f.genres,f.systems,f.release_state,f.release,
  CASE l.kind WHEN 'offers' THEN d.price WHEN 'free' THEN free.price ELSE q.price END)
  || jsonb_build_object('heat_score',round(h.score::numeric/64000000)::bigint,'free_distribution',game_free_distribution(g.id) OR EXISTS (SELECT 1 FROM markets fm WHERE fm.game_id=g.id AND fm.price->>'state'='free'),
-  'portrait',game_public_image(g.id,p.locale,'portrait'),'background',coalesce(game_public_image(g.id,p.locale,'background'),
-  CASE WHEN l.kind IN ('featured','automatic') THEN game_public_image(g.id,p.locale,'showcase_hero') END)))::jsonb AS payload
+  'portrait',game_public_image(g.id,p.locale,'portrait'),'background',game_public_image(g.id,p.locale,'background')))::jsonb AS payload
 FROM lanes l JOIN game_channel_public g ON g.id=l.id CROSS JOIN settings p
 JOIN facts f ON f.id=g.id LEFT JOIN quotes q ON q.game_id=g.id
 LEFT JOIN discounts d ON d.game_id=g.id AND l.kind='offers'
@@ -700,19 +676,15 @@ func (q *Queries) PublicGameCollection(ctx context.Context, publicID string) (Ga
 }
 
 const readGameChannelFeatures = `-- name: ReadGameChannelFeatures :many
-SELECT f.slot,f.revision,coalesce(g.public_id,c.public_id,'')::text AS public_id,f.position,f.starts_at,f.ends_at FROM game_channel_features f
-LEFT JOIN games g ON g.id=f.entity_id AND f.slot IN ('showcase_1','showcase_2','showcase_3')
+SELECT f.slot,f.revision,coalesce(c.public_id,'')::text AS public_id FROM game_channel_features f
 LEFT JOIN game_collections c ON c.id=f.entity_id AND f.slot IN ('collection_1','collection_2','collection_3')
 ORDER BY f.slot
 `
 
 type ReadGameChannelFeaturesRow struct {
-	Slot     string             `json:"slot"`
-	Revision int64              `json:"revision"`
-	PublicID string             `json:"public_id"`
-	Position int32              `json:"position"`
-	StartsAt pgtype.Timestamptz `json:"starts_at"`
-	EndsAt   pgtype.Timestamptz `json:"ends_at"`
+	Slot     string `json:"slot"`
+	Revision int64  `json:"revision"`
+	PublicID string `json:"public_id"`
 }
 
 func (q *Queries) ReadGameChannelFeatures(ctx context.Context) ([]ReadGameChannelFeaturesRow, error) {
@@ -724,14 +696,7 @@ func (q *Queries) ReadGameChannelFeatures(ctx context.Context) ([]ReadGameChanne
 	items := []ReadGameChannelFeaturesRow{}
 	for rows.Next() {
 		var i ReadGameChannelFeaturesRow
-		if err := rows.Scan(
-			&i.Slot,
-			&i.Revision,
-			&i.PublicID,
-			&i.Position,
-			&i.StartsAt,
-			&i.EndsAt,
-		); err != nil {
+		if err := rows.Scan(&i.Slot, &i.Revision, &i.PublicID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -877,29 +842,18 @@ func (q *Queries) SaveGameCollectionMembers(ctx context.Context, arg SaveGameCol
 }
 
 const setGameChannelFeature = `-- name: SetGameChannelFeature :one
-UPDATE game_channel_features SET entity_id=$1::uuid,revision=revision+1,position=$2,
- starts_at=$3::timestamptz,ends_at=$4::timestamptz
-WHERE slot=$5 AND revision=$6 RETURNING revision
+UPDATE game_channel_features SET entity_id=$1::uuid,revision=revision+1
+WHERE slot=$2 AND revision=$3 RETURNING revision
 `
 
 type SetGameChannelFeatureParams struct {
-	EntityID         *uuid.UUID         `json:"entity_id"`
-	Position         int32              `json:"position"`
-	StartsAt         pgtype.Timestamptz `json:"starts_at"`
-	EndsAt           pgtype.Timestamptz `json:"ends_at"`
-	Slot             string             `json:"slot"`
-	ExpectedRevision int64              `json:"expected_revision"`
+	EntityID         *uuid.UUID `json:"entity_id"`
+	Slot             string     `json:"slot"`
+	ExpectedRevision int64      `json:"expected_revision"`
 }
 
 func (q *Queries) SetGameChannelFeature(ctx context.Context, arg SetGameChannelFeatureParams) (int64, error) {
-	row := q.db.QueryRow(ctx, setGameChannelFeature,
-		arg.EntityID,
-		arg.Position,
-		arg.StartsAt,
-		arg.EndsAt,
-		arg.Slot,
-		arg.ExpectedRevision,
-	)
+	row := q.db.QueryRow(ctx, setGameChannelFeature, arg.EntityID, arg.Slot, arg.ExpectedRevision)
 	var revision int64
 	err := row.Scan(&revision)
 	return revision, err

@@ -45,7 +45,7 @@ ORDER BY g.public_id LIMIT sqlc.arg(take_rows)::integer;
 SELECT * FROM games WHERE public_id=$1 FOR SHARE;
 
 -- name: ManagementGameText :many
-SELECT locale,name,summary,text_source_id,text_observation_id FROM game_localizations WHERE game_id=$1 ORDER BY locale;
+SELECT locale,name,summary,text_source_id,text_observation_id,description FROM game_localizations WHERE game_id=$1 ORDER BY locale;
 
 -- name: ManagementGameSources :many
 SELECT s.platform_code,s.external_key,s.source_url,s.active,s.channel_name,s.delisted,s.demo,s.free_distribution,

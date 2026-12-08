@@ -24,7 +24,7 @@ export const readHomepage = createServerFn({ method: 'GET' }).validator((locale:
     readHomepageEditorial(locale, signal),
   ])
   const sites = sitesRead.status === 'fulfilled' ? sitesRead.value : undefined
-  const games = gamesRead.status === 'fulfilled' && gamesRead.value.state === 'ready' && 'featured' in gamesRead.value.data
+  const games = gamesRead.status === 'fulfilled' && gamesRead.value.state === 'ready' && 'trending' in gamesRead.value.data
     ? gamesRead.value.data : undefined
   const editorial = editorialRead.status === 'fulfilled' ? editorialRead.value : undefined
   const recent = [

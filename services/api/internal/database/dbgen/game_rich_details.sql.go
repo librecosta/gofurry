@@ -7,132 +7,49 @@ package dbgen
 
 import (
 	"context"
-
-	"github.com/jackc/pgx/v5/pgtype"
-	"uuid"
 )
 
-const clearGameDraftRichDetails = `-- name: ClearGameDraftRichDetails :exec
-DELETE FROM game_draft_rich_details WHERE game_id=$1 AND locale=$2
+const publicGameSourceDescription = `-- name: PublicGameSourceDescription :many
+SELECT m.payload,m.locale
+FROM game_channel_public g
+JOIN game_sources s ON s.game_id=g.id AND s.active AND s.platform_code='steam' AND NOT s.demo
+JOIN game_source_media m ON m.game_source_id=s.id
+JOIN collection_bindings b ON b.id=m.binding_id AND b.game_source_id=s.id AND b.game_id=g.id
+WHERE g.public_id=$1 AND b.effective_until IS NULL
+ AND m.state='present' AND m.output_schema=3 AND m.ruleset='gofurry-steam-rich-3'
+ AND (nullif(btrim(m.payload->>'about_the_game'),'') IS NOT NULL OR nullif(btrim(m.payload->>'detailed_description'),'') IS NOT NULL)
+ORDER BY (m.locale=$2::text) DESC,(m.locale='en') DESC,
+ (s.id=g.intake_display_source) DESC NULLS LAST,(m.store_country=$3::text) DESC,
+ (m.egress_region=$4::text) DESC,m.confirmed_at DESC,s.id,m.id LIMIT 16
 `
 
-type ClearGameDraftRichDetailsParams struct {
-	GameID uuid.UUID `json:"game_id"`
-	Locale string    `json:"locale"`
+type PublicGameSourceDescriptionParams struct {
+	PublicID string `json:"public_id"`
+	Language string `json:"language"`
+	Country  string `json:"country"`
+	Egress   string `json:"egress"`
 }
 
-func (q *Queries) ClearGameDraftRichDetails(ctx context.Context, arg ClearGameDraftRichDetailsParams) error {
-	_, err := q.db.Exec(ctx, clearGameDraftRichDetails, arg.GameID, arg.Locale)
-	return err
+type PublicGameSourceDescriptionRow struct {
+	Payload []byte `json:"payload"`
+	Locale  string `json:"locale"`
 }
 
-const compareGameRichEnglish = `-- name: CompareGameRichEnglish :one
-SELECT en.payload FROM game_source_media zh JOIN game_source_media en
- ON en.game_source_id=zh.game_source_id AND en.collection_source_id=zh.collection_source_id
- AND en.binding_id=zh.binding_id AND en.locale='en' AND en.store_country=zh.store_country
- AND en.egress_region=zh.egress_region AND en.requested_egress_region=zh.requested_egress_region
- AND en.capability=zh.capability AND en.output_schema=zh.output_schema AND en.ruleset=zh.ruleset
-WHERE zh.id=$1 AND en.state='present'
-ORDER BY en.confirmed_at DESC,en.id DESC LIMIT 1
-`
-
-func (q *Queries) CompareGameRichEnglish(ctx context.Context, id uuid.UUID) ([]byte, error) {
-	row := q.db.QueryRow(ctx, compareGameRichEnglish, id)
-	var payload []byte
-	err := row.Scan(&payload)
-	return payload, err
-}
-
-const deleteOrphanGameDraftRichDetails = `-- name: DeleteOrphanGameDraftRichDetails :exec
-DELETE FROM game_draft_rich_details d WHERE d.game_id=$1 AND NOT EXISTS (
- SELECT 1 FROM game_localizations l WHERE l.game_id=d.game_id AND l.locale=d.locale)
-`
-
-func (q *Queries) DeleteOrphanGameDraftRichDetails(ctx context.Context, gameID uuid.UUID) error {
-	_, err := q.db.Exec(ctx, deleteOrphanGameDraftRichDetails, gameID)
-	return err
-}
-
-const getGameRichDetails = `-- name: GetGameRichDetails :one
-SELECT m.id, m.game_source_id, m.collection_source_id, m.binding_id, m.target_id, m.namespace, m.capability, m.output_schema, m.locale, m.store_country, m.egress_region, m.requested_egress_region, m.scope_key, m.epoch, m.position, m.event_at, m.state, m.observation_id, m.content_hash, m.ruleset, m.observed_at, m.confirmed_at, m.payload FROM game_sources s JOIN game_source_media m ON m.game_source_id=s.id
-JOIN collection_bindings b ON b.id=m.binding_id AND b.game_source_id=s.id AND b.game_id=s.game_id
-WHERE s.game_id=$1 AND s.active AND b.effective_until IS NULL AND m.state='present'
- AND m.id=$2 AND m.output_schema=3 AND m.ruleset='gofurry-steam-rich-3'
-`
-
-type GetGameRichDetailsParams struct {
-	GameID      uuid.UUID `json:"game_id"`
-	CandidateID uuid.UUID `json:"candidate_id"`
-}
-
-func (q *Queries) GetGameRichDetails(ctx context.Context, arg GetGameRichDetailsParams) (GameSourceMedium, error) {
-	row := q.db.QueryRow(ctx, getGameRichDetails, arg.GameID, arg.CandidateID)
-	var i GameSourceMedium
-	err := row.Scan(
-		&i.ID,
-		&i.GameSourceID,
-		&i.CollectionSourceID,
-		&i.BindingID,
-		&i.TargetID,
-		&i.Namespace,
-		&i.Capability,
-		&i.OutputSchema,
-		&i.Locale,
-		&i.StoreCountry,
-		&i.EgressRegion,
-		&i.RequestedEgressRegion,
-		&i.ScopeKey,
-		&i.Epoch,
-		&i.Position,
-		&i.EventAt,
-		&i.State,
-		&i.ObservationID,
-		&i.ContentHash,
-		&i.Ruleset,
-		&i.ObservedAt,
-		&i.ConfirmedAt,
-		&i.Payload,
+func (q *Queries) PublicGameSourceDescription(ctx context.Context, arg PublicGameSourceDescriptionParams) ([]PublicGameSourceDescriptionRow, error) {
+	rows, err := q.db.Query(ctx, publicGameSourceDescription,
+		arg.PublicID,
+		arg.Language,
+		arg.Country,
+		arg.Egress,
 	)
-	return i, err
-}
-
-const listGameRichDetails = `-- name: ListGameRichDetails :many
-SELECT m.id,m.observation_id,m.locale,m.store_country,m.egress_region,m.observed_at,m.confirmed_at
-FROM game_sources s JOIN game_source_media m ON m.game_source_id=s.id
-JOIN collection_bindings b ON b.id=m.binding_id AND b.game_source_id=s.id AND b.game_id=s.game_id
-WHERE s.game_id=$1 AND s.active AND b.effective_until IS NULL AND m.state='present'
- AND m.output_schema=3 AND m.ruleset='gofurry-steam-rich-3'
-ORDER BY m.confirmed_at DESC,m.id DESC LIMIT 48
-`
-
-type ListGameRichDetailsRow struct {
-	ID            uuid.UUID          `json:"id"`
-	ObservationID *uuid.UUID         `json:"observation_id"`
-	Locale        string             `json:"locale"`
-	StoreCountry  string             `json:"store_country"`
-	EgressRegion  string             `json:"egress_region"`
-	ObservedAt    pgtype.Timestamptz `json:"observed_at"`
-	ConfirmedAt   pgtype.Timestamptz `json:"confirmed_at"`
-}
-
-func (q *Queries) ListGameRichDetails(ctx context.Context, gameID uuid.UUID) ([]ListGameRichDetailsRow, error) {
-	rows, err := q.db.Query(ctx, listGameRichDetails, gameID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ListGameRichDetailsRow{}
+	items := []PublicGameSourceDescriptionRow{}
 	for rows.Next() {
-		var i ListGameRichDetailsRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.ObservationID,
-			&i.Locale,
-			&i.StoreCountry,
-			&i.EgressRegion,
-			&i.ObservedAt,
-			&i.ConfirmedAt,
-		); err != nil {
+		var i PublicGameSourceDescriptionRow
+		if err := rows.Scan(&i.Payload, &i.Locale); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -209,20 +126,4 @@ func (q *Queries) PublicGameSourceRequirements(ctx context.Context, arg PublicGa
 		return nil, err
 	}
 	return items, nil
-}
-
-const saveGameDraftRichDetails = `-- name: SaveGameDraftRichDetails :exec
-INSERT INTO game_draft_rich_details (game_id,locale,details) VALUES ($1,$2,$3)
-ON CONFLICT (game_id,locale) DO UPDATE SET details=excluded.details
-`
-
-type SaveGameDraftRichDetailsParams struct {
-	GameID  uuid.UUID `json:"game_id"`
-	Locale  string    `json:"locale"`
-	Details []byte    `json:"details"`
-}
-
-func (q *Queries) SaveGameDraftRichDetails(ctx context.Context, arg SaveGameDraftRichDetailsParams) error {
-	_, err := q.db.Exec(ctx, saveGameDraftRichDetails, arg.GameID, arg.Locale, arg.Details)
-	return err
 }

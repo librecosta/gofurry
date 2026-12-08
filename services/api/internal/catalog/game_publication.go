@@ -24,11 +24,10 @@ var (
 
 type GamePublicationLocale struct {
 	Localization
-	TextSourceID        *uuid.UUID        `json:"text_source_id,omitempty"`
-	TextObservationID   *uuid.UUID        `json:"text_observation_id,omitempty"`
-	TextSource          *Source           `json:"text_source,omitempty"`
-	RichDetails         *GameRichSnapshot `json:"rich_details,omitempty"`
-	PublicationRevision int64             `json:"publication_revision,omitzero"`
+	TextSourceID        *uuid.UUID `json:"text_source_id,omitempty"`
+	TextObservationID   *uuid.UUID `json:"text_observation_id,omitempty"`
+	TextSource          *Source    `json:"text_source,omitempty"`
+	PublicationRevision int64      `json:"publication_revision,omitzero"`
 }
 
 type GamePublicationReview struct {
@@ -183,13 +182,9 @@ func (s *Service) publishManagementGame(ctx context.Context, id string, in GameP
 				return g, err
 			}
 			for _, locale := range locales {
-				rich, err := richSnapshotJSON(locale.RichDetails)
-				if err != nil {
-					return g, err
-				}
 				err = q.SaveGamePublicationLocale(ctx, dbgen.SaveGamePublicationLocaleParams{
 					GameID: g.ID, Locale: locale.Locale, Name: locale.Name, Summary: locale.Summary, TextSourceID: locale.TextSourceID,
-					TextObservationID: locale.TextObservationID, Revision: next.Revision, RichDetails: rich,
+					TextObservationID: locale.TextObservationID, Revision: next.Revision, Description: locale.Description,
 				})
 				if err != nil {
 					return g, err

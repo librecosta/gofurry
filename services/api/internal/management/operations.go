@@ -15,10 +15,12 @@ import (
 	"github.com/librecosta/gofurry/services/api/internal/catalog"
 	"github.com/librecosta/gofurry/services/api/internal/collection"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
+	"github.com/librecosta/gofurry/services/api/internal/showcase"
 	"github.com/librecosta/gofurry/services/api/internal/storage"
 )
 
 type Operations struct {
+	Showcase   showcase.Service
 	Pool       *pgxpool.Pool
 	Catalog    *catalog.Service
 	Assets     *storage.Store
@@ -83,6 +85,8 @@ func failure(err error) error {
 		errors.Is(err, catalog.ErrSiteAddressRequired), errors.Is(err, catalog.ErrSiteAddressInvalid),
 		errors.Is(err, catalog.ErrSiteCategoryRequired), errors.Is(err, catalog.ErrSiteSecondaryConflict), errors.Is(err, catalog.ErrSiteReviewRequired):
 		return fiber.NewError(fiber.StatusUnprocessableEntity, err.Error())
+	case errors.Is(err, catalog.ErrShowcasePosition):
+		return fiber.NewError(fiber.StatusConflict, catalog.ErrShowcasePosition.Error())
 	case errors.Is(err, catalog.ErrInvalid):
 		return fiber.ErrBadRequest
 	case catalog.ManagementMissing(err):
@@ -98,8 +102,8 @@ func writeOperation[T any](o *Operations, action string, fn func(context.Context
 	return func(c fiber.Ctx) error {
 		var input T
 		limit := 16384
-		if action == "game.rich_details" {
-			limit = 256 << 10
+		if action == "game.edit" || action == "game.create" {
+			limit = 320 << 10
 		}
 		if err := boundedJSON(c, &input, limit); err != nil {
 			return err

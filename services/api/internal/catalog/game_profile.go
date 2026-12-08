@@ -257,15 +257,17 @@ func (s *Service) PublicGameProfile(ctx context.Context, market ChannelMarket, i
 	}
 	out := GameProfile{
 		Summary: p.Summary, GameInformation: p.GameInformation,
-		PublishedDetails: publishedGameRichDetails(p.Presentation, locale),
-		Sources:          []GameProfileSource{}, Related: []RelatedGame{}, NewsStatus: "available",
+		Sources: []GameProfileSource{}, Related: []RelatedGame{}, NewsStatus: "available",
 	}
 	out.Interactions = s.gameInteractions
 	out.Statistics, err = s.gameStatistics(ctx, q, id)
 	if err != nil {
 		return GameProfile{}, err
 	}
-	projectGameContent(out.PublishedDetails, s.assets)
+	out.PublishedDetails, err = readGameDescription(ctx, q, p, locale, country, egress)
+	if err != nil {
+		return GameProfile{}, classify(err)
+	}
 	labels, err := q.GamePublishedTaxonomy(ctx, dbgen.GamePublishedTaxonomyParams{PublicID: id, Locale: locale})
 	if err != nil {
 		return GameProfile{}, classify(err)

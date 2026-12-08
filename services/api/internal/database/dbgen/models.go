@@ -58,7 +58,7 @@ type AdvertisingLive struct {
 	Regions      []string    `json:"regions"`
 	GamePublicID pgtype.Text `json:"game_public_id"`
 	GameLinked   interface{} `json:"game_linked"`
-	GameEligible pgtype.Bool `json:"game_eligible"`
+	GameEligible interface{} `json:"game_eligible"`
 }
 
 type CatalogPublicationDecision struct {
@@ -187,6 +187,7 @@ type Game struct {
 	DraftInformation     []byte             `json:"draft_information"`
 	PublishedInformation []byte             `json:"published_information"`
 	DraftDistribution    []byte             `json:"draft_distribution"`
+	ShowcaseEligible     bool               `json:"showcase_eligible"`
 }
 
 type GameAsset struct {
@@ -261,12 +262,9 @@ type GameAssetVersion struct {
 }
 
 type GameChannelFeature struct {
-	Slot     string             `json:"slot"`
-	EntityID *uuid.UUID         `json:"entity_id"`
-	Revision int64              `json:"revision"`
-	Position int32              `json:"position"`
-	StartsAt pgtype.Timestamptz `json:"starts_at"`
-	EndsAt   pgtype.Timestamptz `json:"ends_at"`
+	Slot     string     `json:"slot"`
+	EntityID *uuid.UUID `json:"entity_id"`
+	Revision int64      `json:"revision"`
 }
 
 type GameChannelLocale struct {
@@ -338,9 +336,10 @@ type GameCurrentHeat struct {
 	Score  int64     `json:"score"`
 }
 
-type GameDraftRichDetail struct {
+type GameDescriptionHistory struct {
 	GameID  uuid.UUID `json:"game_id"`
 	Locale  string    `json:"locale"`
+	Edition string    `json:"edition"`
 	Details []byte    `json:"details"`
 }
 
@@ -413,6 +412,7 @@ type GameLocalization struct {
 	Summary           string     `json:"summary"`
 	TextSourceID      *uuid.UUID `json:"text_source_id"`
 	TextObservationID *uuid.UUID `json:"text_observation_id"`
+	Description       string     `json:"description"`
 }
 
 type GameNavigationHeat struct {
@@ -454,7 +454,16 @@ type GamePublishedLocalization struct {
 	TextObservationID *uuid.UUID         `json:"text_observation_id"`
 	Revision          int64              `json:"revision"`
 	PublishedAt       pgtype.Timestamptz `json:"published_at"`
-	RichDetails       []byte             `json:"rich_details"`
+	Description       string             `json:"description"`
+}
+
+type GameShowcaseRecommendation struct {
+	GameID   uuid.UUID          `json:"game_id"`
+	Position int32              `json:"position"`
+	StartsAt pgtype.Timestamptz `json:"starts_at"`
+	EndsAt   pgtype.Timestamptz `json:"ends_at"`
+	Enabled  bool               `json:"enabled"`
+	Revision int64              `json:"revision"`
 }
 
 type GameSource struct {

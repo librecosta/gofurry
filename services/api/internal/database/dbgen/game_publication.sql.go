@@ -53,10 +53,9 @@ SELECT coalesce(jsonb_agg(jsonb_build_object('locale',p.locale,'name',p.name,'su
  'text_source_id',p.text_source_id,'text_observation_id',p.text_observation_id,
  'text_source',CASE WHEN ts.id IS NOT NULL THEN jsonb_build_object('platform_code',ts.platform_code,'external_key',ts.external_key,'source_url',ts.source_url) END,
 
- 'rich_details',rd.details) ORDER BY p.locale),'[]')::jsonb AS presentation
+ 'description',p.description) ORDER BY p.locale),'[]')::jsonb AS presentation
 FROM game_localizations p
 LEFT JOIN game_sources ts ON ts.id=p.text_source_id
-LEFT JOIN game_draft_rich_details rd ON rd.game_id=p.game_id AND rd.locale=p.locale
 WHERE p.game_id=$1
 `
 
@@ -71,7 +70,7 @@ const publishReviewedGame = `-- name: PublishReviewedGame :one
 UPDATE games SET status='published',content_rating='sfw',revision=revision+1,
  published_at=transaction_timestamp(),first_published_at=coalesce(first_published_at,published_at,transaction_timestamp()),
  updated_at=transaction_timestamp()
-WHERE id=$1 AND status='draft' RETURNING id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, intake_display_source, first_published_at, content_rating, draft_slug, draft_information, published_information, draft_distribution
+WHERE id=$1 AND status='draft' RETURNING id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, intake_display_source, first_published_at, content_rating, draft_slug, draft_information, published_information, draft_distribution, showcase_eligible
 `
 
 func (q *Queries) PublishReviewedGame(ctx context.Context, id uuid.UUID) (Game, error) {
@@ -94,6 +93,7 @@ func (q *Queries) PublishReviewedGame(ctx context.Context, id uuid.UUID) (Game, 
 		&i.DraftInformation,
 		&i.PublishedInformation,
 		&i.DraftDistribution,
+		&i.ShowcaseEligible,
 	)
 	return i, err
 }
@@ -101,7 +101,7 @@ func (q *Queries) PublishReviewedGame(ctx context.Context, id uuid.UUID) (Game, 
 const publishReviewedGameChanges = `-- name: PublishReviewedGameChanges :one
 UPDATE games SET slug=coalesce(draft_slug,slug),draft_slug=NULL,revision=revision+1,
  published_at=transaction_timestamp(),updated_at=transaction_timestamp()
-WHERE id=$1 AND status='published' AND content_rating='sfw' RETURNING id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, intake_display_source, first_published_at, content_rating, draft_slug, draft_information, published_information, draft_distribution
+WHERE id=$1 AND status='published' AND content_rating='sfw' RETURNING id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, intake_display_source, first_published_at, content_rating, draft_slug, draft_information, published_information, draft_distribution, showcase_eligible
 `
 
 func (q *Queries) PublishReviewedGameChanges(ctx context.Context, id uuid.UUID) (Game, error) {
@@ -124,6 +124,7 @@ func (q *Queries) PublishReviewedGameChanges(ctx context.Context, id uuid.UUID) 
 		&i.DraftInformation,
 		&i.PublishedInformation,
 		&i.DraftDistribution,
+		&i.ShowcaseEligible,
 	)
 	return i, err
 }
@@ -133,7 +134,7 @@ SELECT coalesce(jsonb_agg(jsonb_build_object('locale',p.locale,'name',p.name,'su
  'text_source_id',p.text_source_id,'text_observation_id',p.text_observation_id,
  'text_source',CASE WHEN ts.id IS NOT NULL THEN jsonb_build_object('platform_code',ts.platform_code,'external_key',ts.external_key,'source_url',ts.source_url) END,
 
- 'rich_details',p.rich_details,'publication_revision',p.revision) ORDER BY p.locale),'[]')::jsonb AS presentation
+ 'description',p.description,'publication_revision',p.revision) ORDER BY p.locale),'[]')::jsonb AS presentation
 FROM game_published_localizations p
 LEFT JOIN game_sources ts ON ts.id=p.text_source_id
 WHERE p.game_id=$1
@@ -148,7 +149,7 @@ func (q *Queries) ReadManagementPublishedGame(ctx context.Context, gameID uuid.U
 
 const saveGamePublicationLocale = `-- name: SaveGamePublicationLocale :exec
 INSERT INTO game_published_localizations
- (game_id,locale,name,summary,text_source_id,text_observation_id,revision,rich_details)
+ (game_id,locale,name,summary,text_source_id,text_observation_id,revision,description)
 VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
 `
 
@@ -160,7 +161,7 @@ type SaveGamePublicationLocaleParams struct {
 	TextSourceID      *uuid.UUID `json:"text_source_id"`
 	TextObservationID *uuid.UUID `json:"text_observation_id"`
 	Revision          int64      `json:"revision"`
-	RichDetails       []byte     `json:"rich_details"`
+	Description       string     `json:"description"`
 }
 
 func (q *Queries) SaveGamePublicationLocale(ctx context.Context, arg SaveGamePublicationLocaleParams) error {
@@ -172,14 +173,14 @@ func (q *Queries) SaveGamePublicationLocale(ctx context.Context, arg SaveGamePub
 		arg.TextSourceID,
 		arg.TextObservationID,
 		arg.Revision,
-		arg.RichDetails,
+		arg.Description,
 	)
 	return err
 }
 
 const setDraftGameRating = `-- name: SetDraftGameRating :one
 UPDATE games SET content_rating=$2,revision=revision+1,updated_at=transaction_timestamp()
-WHERE id=$1 AND status='draft' RETURNING id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, intake_display_source, first_published_at, content_rating, draft_slug, draft_information, published_information, draft_distribution
+WHERE id=$1 AND status='draft' RETURNING id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, intake_display_source, first_published_at, content_rating, draft_slug, draft_information, published_information, draft_distribution, showcase_eligible
 `
 
 type SetDraftGameRatingParams struct {
@@ -207,6 +208,7 @@ func (q *Queries) SetDraftGameRating(ctx context.Context, arg SetDraftGameRating
 		&i.DraftInformation,
 		&i.PublishedInformation,
 		&i.DraftDistribution,
+		&i.ShowcaseEligible,
 	)
 	return i, err
 }

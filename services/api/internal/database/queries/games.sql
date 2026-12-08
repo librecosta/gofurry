@@ -23,11 +23,11 @@ WHERE id=sqlc.arg(id) AND sqlc.arg(new_status)::text IN ('archived','draft') RET
 DELETE FROM game_localizations WHERE game_id=$1;
 
 -- name: AddGameLocalization :exec
-INSERT INTO game_localizations (game_id,locale,name,summary) VALUES ($1,$2,$3,$4);
+INSERT INTO game_localizations (game_id,locale,name,summary,description) VALUES ($1,$2,$3,$4,$5);
 
 -- name: SaveGameDraftText :exec
-INSERT INTO game_localizations (game_id,locale,name,summary,text_source_id,text_observation_id)
-VALUES ($1,$2,$3,$4,$5,$6);
+INSERT INTO game_localizations (game_id,locale,name,summary,text_source_id,text_observation_id,description)
+VALUES ($1,$2,$3,$4,$5,$6,$7);
 
 -- name: AttributeNewGameDraftText :exec
 UPDATE game_localizations SET text_source_id=$5,text_observation_id=$6

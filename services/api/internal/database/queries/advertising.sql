@@ -74,4 +74,4 @@ SELECT (game_channel_card(g.id,g.public_id,g.slug,g.first_published_at,sqlc.arg(
 FROM game_channel_public g
 CROSS JOIN LATERAL game_channel_facts(g.id,g.intake_display_source,sqlc.arg(language)::text,sqlc.arg(country)::text,sqlc.arg(egress)::text)
  f(genres,systems,developers,release_state,release_day,release)
-WHERE g.public_id=sqlc.arg(public_id) AND (NOT sqlc.arg(require_eligible)::boolean OR g.published_information->>'showcase_eligible'='true');
+WHERE g.public_id=sqlc.arg(public_id) AND (NOT sqlc.arg(require_eligible)::boolean OR (SELECT showcase_eligible FROM games WHERE id=g.id));

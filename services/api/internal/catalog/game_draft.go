@@ -50,6 +50,17 @@ func gameEditSlug(game dbgen.Game) string {
 	return game.Slug
 }
 
+func validateGameDescriptions(text []Localization, sources []Source) error {
+	for i := range text {
+		value := strings.TrimSpace(strings.ReplaceAll(text[i].Description, "\r\n", "\n"))
+		if (value != "" && len(sources) > 0) || !validText(value, 0, 131072, true) {
+			return ErrInvalid
+		}
+		text[i].Description = value
+	}
+	return nil
+}
+
 func saveGameDraft(ctx context.Context, q *dbgen.Queries, game dbgen.Game, in GameManagementEdit) (dbgen.Game, error) {
 	if err := editable(in.Revision, game.Revision, game.Status); err != nil {
 		return game, err
@@ -64,6 +75,16 @@ func saveGameDraft(ctx context.Context, q *dbgen.Queries, game dbgen.Game, in Ga
 		if err != nil {
 			return game, err
 		}
+	}
+	sources := in.Sources
+	if sources == nil {
+		sources, err = gameDraftDistribution(ctx, q, game)
+		if err != nil {
+			return game, err
+		}
+	}
+	if err := validateGameDescriptions(in.Localizations, sources); err != nil {
+		return game, err
 	}
 	oldText, err := q.ManagementGameText(ctx, game.ID)
 	if err != nil {
@@ -83,14 +104,9 @@ func saveGameDraft(ctx context.Context, q *dbgen.Queries, game dbgen.Game, in Ga
 		}
 		for _, l := range text {
 			if err := q.SaveGameDraftText(ctx, dbgen.SaveGameDraftTextParams{GameID: game.ID, Locale: l.Locale,
-				Name: l.Name, Summary: l.Summary, TextSourceID: l.TextSourceID, TextObservationID: l.TextObservationID}); err != nil {
+				Name: l.Name, Summary: l.Summary, Description: l.Description, TextSourceID: l.TextSourceID, TextObservationID: l.TextObservationID}); err != nil {
 				return game, err
 			}
-		}
-	}
-	if textChanged {
-		if err := q.DeleteOrphanGameDraftRichDetails(ctx, game.ID); err != nil {
-			return game, err
 		}
 	}
 	return q.UpdateGameDraft(ctx, dbgen.UpdateGameDraftParams{GameID: game.ID, EditSlug: ed.Slug})
@@ -126,7 +142,7 @@ func gameDraftText(in GameManagementEdit, slug string, old []dbgen.ManagementGam
 	slices.SortFunc(ed.Localizations, func(a, b Localization) int { return strings.Compare(a.Locale, b.Locale) })
 	next := make([]dbgen.ManagementGameTextRow, 0, len(ed.Localizations))
 	for _, l := range ed.Localizations {
-		row := dbgen.ManagementGameTextRow{Locale: l.Locale, Name: l.Name, Summary: l.Summary}
+		row := dbgen.ManagementGameTextRow{Locale: l.Locale, Name: l.Name, Summary: l.Summary, Description: l.Description}
 		if c, ok := adopted[l.Locale]; ok {
 			if c.Name == l.Name && c.Summary == l.Summary {
 				row.TextSourceID, row.TextObservationID = &c.SourceID, &c.ObservationID

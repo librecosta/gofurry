@@ -13,14 +13,15 @@ import (
 )
 
 const addGameLocalization = `-- name: AddGameLocalization :exec
-INSERT INTO game_localizations (game_id,locale,name,summary) VALUES ($1,$2,$3,$4)
+INSERT INTO game_localizations (game_id,locale,name,summary,description) VALUES ($1,$2,$3,$4,$5)
 `
 
 type AddGameLocalizationParams struct {
-	GameID  uuid.UUID `json:"game_id"`
-	Locale  string    `json:"locale"`
-	Name    string    `json:"name"`
-	Summary string    `json:"summary"`
+	GameID      uuid.UUID `json:"game_id"`
+	Locale      string    `json:"locale"`
+	Name        string    `json:"name"`
+	Summary     string    `json:"summary"`
+	Description string    `json:"description"`
 }
 
 func (q *Queries) AddGameLocalization(ctx context.Context, arg AddGameLocalizationParams) error {
@@ -29,6 +30,7 @@ func (q *Queries) AddGameLocalization(ctx context.Context, arg AddGameLocalizati
 		arg.Locale,
 		arg.Name,
 		arg.Summary,
+		arg.Description,
 	)
 	return err
 }
@@ -66,7 +68,7 @@ UPDATE games SET status=$1,content_rating=$2,
  draft_slug=CASE WHEN $1::text='draft' THEN NULL ELSE draft_slug END,
  revision=revision+1,updated_at=transaction_timestamp(),
  archived_at=CASE WHEN $1::text='archived' THEN transaction_timestamp() ELSE NULL END
-WHERE id=$3 AND $1::text IN ('archived','draft') RETURNING id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, intake_display_source, first_published_at, content_rating, draft_slug, draft_information, published_information, draft_distribution
+WHERE id=$3 AND $1::text IN ('archived','draft') RETURNING id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, intake_display_source, first_published_at, content_rating, draft_slug, draft_information, published_information, draft_distribution, showcase_eligible
 `
 
 type ChangeGameVisibilityParams struct {
@@ -95,6 +97,7 @@ func (q *Queries) ChangeGameVisibility(ctx context.Context, arg ChangeGameVisibi
 		&i.DraftInformation,
 		&i.PublishedInformation,
 		&i.DraftDistribution,
+		&i.ShowcaseEligible,
 	)
 	return i, err
 }
@@ -110,7 +113,7 @@ func (q *Queries) ClearGameLocalizations(ctx context.Context, gameID uuid.UUID) 
 
 const createGame = `-- name: CreateGame :one
 INSERT INTO games (id,public_id,slug) VALUES ($1,$2,$3)
-ON CONFLICT (public_id) DO NOTHING RETURNING id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, intake_display_source, first_published_at, content_rating, draft_slug, draft_information, published_information, draft_distribution
+ON CONFLICT (public_id) DO NOTHING RETURNING id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, intake_display_source, first_published_at, content_rating, draft_slug, draft_information, published_information, draft_distribution, showcase_eligible
 `
 
 type CreateGameParams struct {
@@ -139,6 +142,7 @@ func (q *Queries) CreateGame(ctx context.Context, arg CreateGameParams) (Game, e
 		&i.DraftInformation,
 		&i.PublishedInformation,
 		&i.DraftDistribution,
+		&i.ShowcaseEligible,
 	)
 	return i, err
 }
@@ -211,7 +215,7 @@ func (q *Queries) GameSteamSuggestion(ctx context.Context, id uuid.UUID) ([]byte
 }
 
 const lockGame = `-- name: LockGame :one
-SELECT id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, intake_display_source, first_published_at, content_rating, draft_slug, draft_information, published_information, draft_distribution FROM games WHERE id=$1 FOR UPDATE
+SELECT id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, intake_display_source, first_published_at, content_rating, draft_slug, draft_information, published_information, draft_distribution, showcase_eligible FROM games WHERE id=$1 FOR UPDATE
 `
 
 func (q *Queries) LockGame(ctx context.Context, id uuid.UUID) (Game, error) {
@@ -234,6 +238,7 @@ func (q *Queries) LockGame(ctx context.Context, id uuid.UUID) (Game, error) {
 		&i.DraftInformation,
 		&i.PublishedInformation,
 		&i.DraftDistribution,
+		&i.ShowcaseEligible,
 	)
 	return i, err
 }
@@ -315,8 +320,8 @@ func (q *Queries) PublishedGamePage(ctx context.Context, arg PublishedGamePagePa
 }
 
 const saveGameDraftText = `-- name: SaveGameDraftText :exec
-INSERT INTO game_localizations (game_id,locale,name,summary,text_source_id,text_observation_id)
-VALUES ($1,$2,$3,$4,$5,$6)
+INSERT INTO game_localizations (game_id,locale,name,summary,text_source_id,text_observation_id,description)
+VALUES ($1,$2,$3,$4,$5,$6,$7)
 `
 
 type SaveGameDraftTextParams struct {
@@ -326,6 +331,7 @@ type SaveGameDraftTextParams struct {
 	Summary           string     `json:"summary"`
 	TextSourceID      *uuid.UUID `json:"text_source_id"`
 	TextObservationID *uuid.UUID `json:"text_observation_id"`
+	Description       string     `json:"description"`
 }
 
 func (q *Queries) SaveGameDraftText(ctx context.Context, arg SaveGameDraftTextParams) error {
@@ -336,6 +342,7 @@ func (q *Queries) SaveGameDraftText(ctx context.Context, arg SaveGameDraftTextPa
 		arg.Summary,
 		arg.TextSourceID,
 		arg.TextObservationID,
+		arg.Description,
 	)
 	return err
 }
@@ -398,7 +405,7 @@ const updateGameDraft = `-- name: UpdateGameDraft :one
 UPDATE games SET slug=CASE WHEN status='draft' THEN $1::text ELSE slug END,
  draft_slug=CASE WHEN status='published' THEN nullif($1,slug) END,
  revision=revision+1,updated_at=transaction_timestamp()
-WHERE id=$2 AND status IN ('draft','published') RETURNING id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, intake_display_source, first_published_at, content_rating, draft_slug, draft_information, published_information, draft_distribution
+WHERE id=$2 AND status IN ('draft','published') RETURNING id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, intake_display_source, first_published_at, content_rating, draft_slug, draft_information, published_information, draft_distribution, showcase_eligible
 `
 
 type UpdateGameDraftParams struct {
@@ -426,6 +433,7 @@ func (q *Queries) UpdateGameDraft(ctx context.Context, arg UpdateGameDraftParams
 		&i.DraftInformation,
 		&i.PublishedInformation,
 		&i.DraftDistribution,
+		&i.ShowcaseEligible,
 	)
 	return i, err
 }

@@ -68,9 +68,9 @@ func TestEditorialGameMediaPostgreSQL(t *testing.T) {
 		}
 		return managed.EditGameAssetPresentation(ctx, game.PublicID, GameAssetPresentationEdit{Revision: game.Revision, Locale: "und", Set: placements})
 	})
-	edit("game.rich_details", func(ctx context.Context, managed *Service) (ManagementResult, error) {
-		return managed.SaveManagementGameRichDetails(ctx, game.PublicID, GameRichEdit{Revision: game.Revision, Locale: "en",
-			HTML: "<p>Editorial description</p><img src=\"" + key + "\"><script>invalid</script>"})
+	edit("game.edit", func(ctx context.Context, managed *Service) (ManagementResult, error) {
+		return managed.SaveManagementGame(ctx, game.PublicID, GameManagementEdit{Revision: game.Revision,
+			Localizations: []Localization{{Locale: "en", Name: "Editorial Media", Description: "Editorial description <script>"}, {Locale: "zh", Name: "独立素材"}}})
 	})
 	market := ChannelMarket{Region: cfg.Deployment.Region, Egress: strings.ToLower(cfg.Deployment.Region)}
 	_, err = s.PublicGameProfile(ctx, market, game.PublicID, "en")
@@ -87,14 +87,14 @@ func TestEditorialGameMediaPostgreSQL(t *testing.T) {
 			t.Fatalf("shared presentation for %s: %+v", locale, gallery)
 		}
 		if profile.PublishedDetails == nil || profile.PublishedDetails.About == nil ||
-			strings.Contains(*profile.PublishedDetails.About, "<script>") || !strings.Contains(*profile.PublishedDetails.About, image) {
+			strings.Contains(*profile.PublishedDetails.About, "<script>") || !strings.Contains(*profile.PublishedDetails.About, "Editorial description") {
 			t.Fatalf("published description for %s: %+v", locale, profile.PublishedDetails)
 		}
 	}
 	refs, err := q.AssetReferences(ctx, []string{key})
 	ok(t, err)
-	if len(refs) != 3 {
-		t.Fatalf("asset, draft and published references: %+v", refs)
+	if len(refs) != 1 {
+		t.Fatalf("asset reference: %+v", refs)
 	}
 }
 

@@ -176,10 +176,6 @@ type GameQuote struct {
 	ObservationID uuid.UUID     `json:"observation_id"`
 }
 
-type FeaturedGame struct {
-	Slot string   `json:"slot"`
-	Game GameCard `json:"game"`
-}
 type ChannelGenre struct {
 	EditorialLabel
 	Count int64 `json:"count"`
@@ -200,8 +196,6 @@ type ChannelNews struct {
 	GameCover     *PublicGalleryItem `json:"game_cover,omitempty"`
 }
 type GameChannel struct {
-	Automatic   []FeaturedGame      `json:"automatic"`
-	Featured    []FeaturedGame      `json:"featured"`
 	Recent      []GameCard          `json:"recent"`
 	Upcoming    []GameCard          `json:"upcoming"`
 	Released    []GameCard          `json:"released"`
@@ -449,7 +443,7 @@ func (s *Service) GameHome(ctx context.Context, market ChannelMarket, locale str
 	if err != nil {
 		return GameChannel{}, classify(err)
 	}
-	result := GameChannel{Automatic: []FeaturedGame{}, Featured: []FeaturedGame{}, Recent: []GameCard{}, Upcoming: []GameCard{}, Released: []GameCard{}, Offers: []GameCard{}, Free: []GameCard{}, Trending: []GameCard{},
+	result := GameChannel{Recent: []GameCard{}, Upcoming: []GameCard{}, Released: []GameCard{}, Offers: []GameCard{}, Free: []GameCard{}, Trending: []GameCard{},
 		Genres: []ChannelGenre{}, Collections: []CollectionSummary{}, News: []ChannelNews{}}
 	lanes := map[string]*[]GameCard{"recent": &result.Recent, "upcoming": &result.Upcoming, "released": &result.Released, "offers": &result.Offers, "free": &result.Free, "trending": &result.Trending}
 	for _, r := range rows {
@@ -465,11 +459,7 @@ func (s *Service) GameHome(ctx context.Context, market ChannelMarket, locale str
 		if err != nil {
 			return GameChannel{}, err
 		}
-		if r.Kind == "automatic" {
-			result.Automatic = append(result.Automatic, FeaturedGame{Slot: r.Slot, Game: card})
-		} else if r.Kind == "featured" {
-			result.Featured = append(result.Featured, FeaturedGame{Slot: r.Slot, Game: card})
-		} else if lane := lanes[r.Kind]; lane != nil {
+		if lane := lanes[r.Kind]; lane != nil {
 			*lane = append(*lane, card)
 		}
 	}

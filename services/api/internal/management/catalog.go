@@ -4,11 +4,9 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"github.com/jackc/pgx/v5/pgtype"
 	"io"
 	"slices"
 	"strconv"
-	"time"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/jackc/pgx/v5"
@@ -49,11 +47,8 @@ type feature struct {
 	Revision int64  `json:"revision"`
 }
 type featureChange struct {
-	Position int32      `json:"position"`
-	StartsAt *time.Time `json:"starts_at"`
-	EndsAt   *time.Time `json:"ends_at"`
-	PublicID string     `json:"public_id"`
-	Revision int64      `json:"revision"`
+	PublicID string `json:"public_id"`
+	Revision int64  `json:"revision"`
 }
 
 func (o *Operations) sites(g fiber.Router) {
@@ -217,14 +212,7 @@ func (o *Operations) features(g fiber.Router, path, action string) {
 		slot := c.Params("slot")
 		audit := receipt(c, action)
 		result, err := o.Catalog.Manage(c.Context(), audit, func(ctx context.Context, s *catalog.Service, _ *dbgen.Queries) (catalog.ManagementResult, error) {
-			var start, end pgtype.Timestamptz
-			if in.StartsAt != nil {
-				start = pgtype.Timestamptz{Time: *in.StartsAt, Valid: true}
-			}
-			if in.EndsAt != nil {
-				end = pgtype.Timestamptz{Time: *in.EndsAt, Valid: true}
-			}
-			rev, err := s.SetGameFeature(ctx, slot, in.PublicID, in.Revision, in.Position, start, end)
+			rev, err := s.SetGameChannelFeature(ctx, slot, in.PublicID, in.Revision)
 			return catalog.ManagementResult{Target: slot, Revision: rev}, err
 		})
 		if err != nil {
@@ -244,6 +232,7 @@ func (o *Operations) games(g fiber.Router) {
 		return page(c, rows, err, pageSize, func(row dbgen.ManagementGamesRow) string { return row.PublicID })
 	})
 	o.collections(g)
+	o.gameShowcase(g)
 	g.Get("/games/features", func(c fiber.Ctx) error {
 		rows, err := o.Catalog.GameChannelFeatures(c.Context())
 		if err != nil {

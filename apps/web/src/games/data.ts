@@ -31,8 +31,6 @@ export type Game = GameCardSummary & {
 export type List<T> = { items: T[]; after?: string }
 export type Directory = List<Game> & { total: number; genre_options: EditorialLabel[] }
 export type Home = {
-  featured: { slot: string; game: Game }[]
-  automatic: { slot: string; game: Game }[]
   recent: Game[]; upcoming: Game[]; released: Game[]; offers: Game[]; free: Game[]; trending: Game[]
   genres: (EditorialLabel & { count: number })[]
   collections: Summary[]

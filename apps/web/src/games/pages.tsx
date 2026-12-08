@@ -253,7 +253,7 @@ export function GameChannelPage({ page }: { page: Page }) {
       ? <Link className={styles.inline} to={page.path}>{m.reset}<ArrowRightIcon size={18} aria-hidden="true" /></Link>
       : <button className={styles.inline} onClick={() => void router.invalidate()}>{m.retry}<ArrowRightIcon size={18} aria-hidden="true" /></button>}
   </section>
-  else if ('featured' in page.data) body = <GameOverview page={page} home={page.data} />
+  else if ('trending' in page.data) body = <GameOverview page={page} home={page.data} />
   else if ('members' in page.data) body = <CollectionPage page={page} collection={page.data} />
   else if (page.kind === 'directory') body = <DirectoryPage page={page} list={page.data as Directory} />
   else body = <CollectionsPage page={page} list={page.data} />

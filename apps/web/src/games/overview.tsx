@@ -24,41 +24,21 @@ const copy = {
     all: '查看全部', games: '游戏', empty: '暂无可展示的游戏。', sponsored: '赞助推广' },
 }
 
-type Slide = { game?: Game; sponsored?: boolean; title?: string; summary?: string; artwork?: string; still?: string; target?: string; delivery?: Delivery }
-type Position = Home['featured'][number]
+export type ShowcaseSlide = {
+  position: number
+  source: 'manual' | 'upcoming' | 'released' | 'growth' | 'sponsored'
+  game?: Game
+  advertising?: Delivery
+}
+
+const slideKey = (slide: ShowcaseSlide) => slide.game?.public_id ?? slide.advertising?.creative_id
 
 function showcaseImage(game?: Game) {
   return mediaURL(game?.background?.full_url) ?? mediaURL(game?.background?.thumbnail_url) ??
     mediaURL(game?.cover?.full_url) ?? mediaURL(game?.cover?.thumbnail_url)
 }
 
-const slideKey = (slide: Slide) => slide.game?.public_id ?? slide.delivery?.creative_id
-
-function composeShowcase(manual: Position[], automatic: Position[], sponsor?: Slide): Slide[] {
-  const positioned: (Slide | undefined)[] = Array(4).fill(undefined)
-  const seen = new Set<string>()
-  function place(slide: Slide, requested?: number) {
-    const key = slideKey(slide)
-    if (!key || seen.has(key) || (!slide.artwork && !showcaseImage(slide.game))) return false
-    const index = requested !== undefined && requested >= 0 && !positioned[requested] ? requested : positioned.indexOf(undefined)
-    if (index < 0) return false
-    positioned[index] = slide
-    seen.add(key)
-    return true
-  }
-  const picks = manual.filter(item => showcaseImage(item.game) && item.game.public_id !== sponsor?.game?.public_id)
-  if (sponsor) {
-    for (const entry of picks.slice(0,1)) place(entry, entry.slot ? Number(entry.slot) - 1 : undefined)
-    place(sponsor, [2,3,1,0].find(position => !positioned[position]))
-  } else for (const entry of picks.slice(0,2)) place(entry, entry.slot ? Number(entry.slot) - 1 : undefined)
-  const lanes = ['released','upcoming','trending'].map(source => automatic.filter(item => item.slot === source))
-  for (let i = 0; i < 4; i++) {
-    for (const lane of lanes) if (lane[i]) place(lane[i])
-  }
-  return positioned.filter((slide): slide is Slide => Boolean(slide))
-}
-
-function Showcase({ page, items }: { page: Page; items: Slide[] }) {
+function Showcase({ page, items }: { page: Page; items: ShowcaseSlide[] }) {
   const [index, setIndex] = useState(0)
   const [element, setElement] = useState<HTMLElement | null>(null)
   const [hover, setHover] = useState(false)
@@ -82,8 +62,9 @@ function Showcase({ page, items }: { page: Page; items: Slide[] }) {
     }
   }, [items.length, paused, hover, reduced])
   const active = items[index % items.length]
-  const artwork = (stillPreferred && active?.still) || active?.artwork || (active && showcaseImage(active.game))
-  useAdExposure(active?.delivery, element, Boolean(artwork && artwork === loaded))
+  const ad = active?.advertising
+  const artwork = (stillPreferred && ad?.still) || ad?.image || showcaseImage(active?.game)
+  useAdExposure(ad, element, Boolean(artwork && artwork === loaded))
   if (!active) return null
   const { locale, region } = page
   const labels = copy[locale]
@@ -93,18 +74,18 @@ function Showcase({ page, items }: { page: Page; items: Slide[] }) {
 
   return <section ref={setElement} className={styles.carousel} aria-label={labels.showcase} onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}>
     <AnimatePresence initial={false}>
-      <motion.div key={slideKey(active) + (active.sponsored ? ':sponsored' : '')} className={styles.slide}
+      <motion.div key={slideKey(active) + (ad ? ':sponsored' : '')} className={styles.slide}
         initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduced ? 0 : .42 }}>
         <MediaFrame ratio="game" src={artwork} alt="" fetchPriority="high" onImageReady={setLoaded} />
         <div className={styles.slideCopy}>
-          {active.sponsored && <span className={styles.sponsored}>{labels.sponsored}</span>}
-          <h2 lang={active.title ? locale : name?.locale}>{active.title || name?.name}</h2>
+          {ad && <span className={styles.sponsored}>{labels.sponsored}</span>}
+          <h2 lang={ad?.title ? locale : name?.locale}>{ad?.title || name?.name}</h2>
           {game && <GameGenres game={game} />}
-          {(active.summary || name?.summary) && <p lang={active.summary ? locale : name?.locale}>{active.summary || name?.summary}</p>}
+          {(ad?.summary || name?.summary) && <p lang={ad?.summary ? locale : name?.locale}>{ad?.summary || name?.summary}</p>}
           {game && <GameCardValue game={game} locale={locale} presentation={game.release_state === 'upcoming' ? 'upcoming'
             : game.release_state === 'released' && !game.price_summary && !game.free_distribution ? 'released' : undefined} />}
-          {active.target ? <a href={active.target} rel="sponsored" onClick={event => adClick(active.delivery,event.button)} onAuxClick={event => adClick(active.delivery,event.button)}>{game ? labels.view : labels.learn}</a>
-            : href && <Link to={href} onClick={event => adClick(active.delivery,event.button)} onAuxClick={event => adClick(active.delivery,event.button)}>{labels.view}</Link>}
+          {ad?.target ? <a href={ad?.target} rel="sponsored" onClick={event => adClick(ad,event.button)} onAuxClick={event => adClick(ad,event.button)}>{game ? labels.view : labels.learn}</a>
+            : href && <Link to={href} onClick={event => adClick(ad,event.button)} onAuxClick={event => adClick(ad,event.button)}>{labels.view}</Link>}
         </div>
       </motion.div>
     </AnimatePresence>
@@ -122,9 +103,7 @@ export function GameOverview({ page, home }: { page: Page; home: Home }) {
   const directory = gamePath('directory', locale, region)
   const games = { locale, region }
   const ads = page.state === 'ready' ? page.advertising ?? [] : []
-  const promotion = ads.find(item => item.placement === 'games.overview.showcase')
-  const sponsor = promotion && { game: promotion.game, sponsored: true, title: promotion.title,
-    summary: promotion.summary, artwork: promotion.image, still: promotion.still, target: promotion.target, delivery: promotion }
+  const showcase = page.state === 'ready' ? page.showcase ?? [] : []
   const all = (criteria: Criteria) => ({ label: labels.all, href: directory + criteriaQuery(criteria), internal: true })
   type CardProps = Parameters<typeof GameCard>[0]
   function lane(title: string, items: Game[], presentation: CardProps['presentation'], criteria: Criteria, compact = false) {
@@ -141,7 +120,7 @@ export function GameOverview({ page, home }: { page: Page; home: Home }) {
   return <div className={styles.layout}>
     <h1 className={styles.visuallyHidden}>{labels.games}</h1>
     <div className={styles.main}>
-      <Showcase page={page} items={composeShowcase(home.featured, home.automatic, sponsor)} />
+      <Showcase page={page} items={showcase} />
       {lane(labels.released, home.released, 'released', { phase: 'released', sort: 'release_desc' })}
       {lane(labels.recent, home.recent, 'added', {})}
       {lane(labels.free, home.free, 'free', { price: 'free' })}

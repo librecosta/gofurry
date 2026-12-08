@@ -238,11 +238,6 @@ func TestNativeV2Results(t *testing.T) {
 	count(1, "SELECT count(*) FROM game_source_media WHERE game_source_id=$1 AND ruleset='gofurry-steam-media-2' AND capability='steam.details' AND payload ? 'images'", source)
 	count(1, "SELECT count(*) FROM harvest_v2_result_current WHERE provider='steam' AND section='media' AND partial")
 	count(1, "SELECT count(*) FROM game_source_media WHERE game_source_id=$1 AND payload->'truncated'='true'::jsonb", source)
-	managed, err := catalog.New(pool).ManagementGame(ctx, "1111111111111111")
-	require(err)
-	if len(managed.RichDetailCandidates) != 1 {
-		t.Fatal("management must show both media and rich details for the same Harvest condition")
-	}
 	count(1, "SELECT count(*) FROM steam_game_daily_facts WHERE kind='windows' AND value='true'::jsonb")
 	count(1, "SELECT count(*) FROM game_evidence_news WHERE gid='33' AND value->>'title'='Fixture News'")
 	count(2, `SELECT count(*) FROM game_asset_variants p JOIN game_asset_versions v ON v.id=p.version_id

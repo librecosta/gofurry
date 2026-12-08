@@ -7,7 +7,7 @@ WITH work AS MATERIALIZED (
 )
 SELECT g.public_id,g.slug,g.intake_display_source AS preferred_source,game_published_text(g.id)::jsonb AS localizations,
  (SELECT published_information FROM games WHERE id=g.id)::jsonb AS information,
- coalesce((SELECT jsonb_agg(jsonb_build_object('locale',p.locale,'rich_details',p.rich_details-'origin') ORDER BY p.locale)
+ coalesce((SELECT jsonb_agg(jsonb_build_object('locale',p.locale,'description',p.description) ORDER BY p.locale)
   FROM game_published_localizations p WHERE p.game_id=g.id),'[]')::jsonb AS presentation,
  coalesce((SELECT jsonb_agg(jsonb_build_object(
   'id',s.id,'platform_code',s.platform_code,'external_key',s.external_key,'source_url',nullif(s.source_url,''),'active',s.active,

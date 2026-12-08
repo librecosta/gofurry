@@ -143,30 +143,7 @@ WITH settings AS (
 ), discounts AS MATERIALIZED (
  SELECT DISTINCT ON (q.game_id) q.game_id,q.price,q.discount FROM markets q WHERE game_quote_discounted(q.price)
  ORDER BY q.game_id,q.discount DESC,q.confirmed_at DESC,q.game_source_id
-), showcase AS MATERIALIZED (
- SELECT f.id,f.public_id,f.release_state,f.release_day,f.release,h.score,
-  coalesce(game_public_image(f.id,p.locale,'background'),game_public_image(f.id,p.locale,'showcase_hero'),game_public_cover(f.id,p.locale)) AS image
- FROM facts f JOIN games g ON g.id=f.id CROSS JOIN settings p
- LEFT JOIN game_current_heat h ON h.game_id=f.id
- WHERE g.published_information->>'showcase_eligible'='true'
-), automatic AS (
- SELECT 'released'::text AS source,s.* FROM showcase s WHERE release_state='released'
- AND release_day BETWEEN (statement_timestamp() AT TIME ZONE 'UTC')::date-90 AND (statement_timestamp() AT TIME ZONE 'UTC')::date
- UNION ALL SELECT 'upcoming',s.* FROM showcase s WHERE release_state='upcoming'
- AND coalesce(release_day,(release->>'window_end')::date,'infinity'::date)>=(statement_timestamp() AT TIME ZONE 'UTC')::date
- UNION ALL SELECT 'trending',s.* FROM showcase s WHERE score IS NOT NULL
-), selected_auto AS (
- SELECT source,id,row_number() OVER (PARTITION BY source ORDER BY
-  md5(public_id || (statement_timestamp() AT TIME ZONE 'UTC')::date::text),public_id) AS ranking
- FROM automatic WHERE image IS NOT NULL
-), lanes AS (
- SELECT 'featured'::text AS kind,coalesce(NULLIF(s.position,0)::text,'') AS slot,row_number() OVER (ORDER BY s.slot) AS ranking,a.id
- FROM game_channel_features s JOIN showcase a ON a.id=s.entity_id
- WHERE s.slot IN ('showcase_1','showcase_2','showcase_3') AND a.image IS NOT NULL
- AND (s.starts_at IS NULL OR s.starts_at<=statement_timestamp()) AND (s.ends_at IS NULL OR s.ends_at>statement_timestamp())
- UNION ALL
- SELECT 'automatic',source,ranking,id FROM selected_auto WHERE ranking<=4
- UNION ALL
+), lanes(kind,slot,ranking,id) AS (
  SELECT 'recent','',row_number() OVER (ORDER BY x.first_published_at DESC,x.public_id),x.id FROM (
   SELECT id,first_published_at,public_id FROM game_channel_public WHERE first_published_at IS NOT NULL
   ORDER BY first_published_at DESC,public_id LIMIT 8) x
@@ -204,8 +181,7 @@ SELECT l.kind,l.slot::text AS slot,l.ranking,(game_channel_card(g.id,g.public_id
  p.locale,f.genres,f.systems,f.release_state,f.release,
  CASE l.kind WHEN 'offers' THEN d.price WHEN 'free' THEN free.price ELSE q.price END)
  || jsonb_build_object('heat_score',round(h.score::numeric/64000000)::bigint,'free_distribution',game_free_distribution(g.id) OR EXISTS (SELECT 1 FROM markets fm WHERE fm.game_id=g.id AND fm.price->>'state'='free'),
-  'portrait',game_public_image(g.id,p.locale,'portrait'),'background',coalesce(game_public_image(g.id,p.locale,'background'),
-  CASE WHEN l.kind IN ('featured','automatic') THEN game_public_image(g.id,p.locale,'showcase_hero') END)))::jsonb AS payload
+  'portrait',game_public_image(g.id,p.locale,'portrait'),'background',game_public_image(g.id,p.locale,'background')))::jsonb AS payload
 FROM lanes l JOIN game_channel_public g ON g.id=l.id CROSS JOIN settings p
 JOIN facts f ON f.id=g.id LEFT JOIN quotes q ON q.game_id=g.id
 LEFT JOIN discounts d ON d.game_id=g.id AND l.kind='offers'
@@ -296,14 +272,12 @@ SELECT g.public_id FROM game_collection_members m JOIN games g ON g.id=m.game_id
 SELECT count(*) FROM game_collection_effective_members m JOIN game_channel_public g ON g.id=m.game_id WHERE m.collection_id=$1;
 
 -- name: ReadGameChannelFeatures :many
-SELECT f.slot,f.revision,coalesce(g.public_id,c.public_id,'')::text AS public_id,f.position,f.starts_at,f.ends_at FROM game_channel_features f
-LEFT JOIN games g ON g.id=f.entity_id AND f.slot IN ('showcase_1','showcase_2','showcase_3')
+SELECT f.slot,f.revision,coalesce(c.public_id,'')::text AS public_id FROM game_channel_features f
 LEFT JOIN game_collections c ON c.id=f.entity_id AND f.slot IN ('collection_1','collection_2','collection_3')
 ORDER BY f.slot;
 
 -- name: SetGameChannelFeature :one
-UPDATE game_channel_features SET entity_id=sqlc.narg(entity_id)::uuid,revision=revision+1,position=sqlc.arg(position),
- starts_at=sqlc.narg(starts_at)::timestamptz,ends_at=sqlc.narg(ends_at)::timestamptz
+UPDATE game_channel_features SET entity_id=sqlc.narg(entity_id)::uuid,revision=revision+1
 WHERE slot=sqlc.arg(slot) AND revision=sqlc.arg(expected_revision) RETURNING revision;
 
 -- name: GameProfileRelease :one

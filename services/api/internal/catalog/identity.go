@@ -39,9 +39,10 @@ const (
 )
 
 type Localization struct {
-	Locale  string `json:"locale"`
-	Name    string `json:"name"`
-	Summary string `json:"summary,omitempty"`
+	Locale      string `json:"locale"`
+	Name        string `json:"name"`
+	Summary     string `json:"summary,omitempty"`
+	Description string `json:"description,omitempty"`
 }
 
 type Address struct {
@@ -71,8 +72,9 @@ type SiteInput struct {
 
 type GameInput struct {
 	Editorial
-	Sources     []Source
-	Information *GameInformation
+	Sources          []Source
+	Information      *GameInformation
+	ShowcaseEligible bool
 }
 
 func newPublicID() string {

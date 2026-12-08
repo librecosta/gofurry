@@ -14,7 +14,7 @@ import (
 	"github.com/rs/zerolog"
 )
 
-func registerURLs(v1 fiber.Router, backgrounds, suggestions, location, weather, cities, nearestCity fiber.Handler, shared *redis.Client, region string, directory *catalog.Service, yearbooks *yearbook.Service, discovery *navigation.Service, interactions fiber.Handler, interactionsEnabled bool, market catalog.ChannelMarket, webReadToken string, logger zerolog.Logger) {
+func registerURLs(v1 fiber.Router, backgrounds, suggestions, location, weather, cities, nearestCity fiber.Handler, shared *redis.Client, region string, directory *catalog.Service, yearbooks *yearbook.Service, discovery *navigation.Service, interactions fiber.Handler, interactionsEnabled bool, market catalog.ChannelMarket, showcase fiber.Handler, webReadToken string, logger zerolog.Logger) {
 	v1.Get("/status", handlers.Status)
 	catalogGet := func(scope string) func(string, fiber.Handler) {
 		admit, visitor, capacity := middleware.PublicReadLimit(shared, region, scope, webReadToken, logger)
@@ -47,6 +47,7 @@ func registerURLs(v1 fiber.Router, backgrounds, suggestions, location, weather, 
 	sites("/sites/:publicID/related", handlers.NavigationRelated(discovery))
 	sites("/sites", handlers.CatalogPage(directory.SitePage, true))
 	sites("/sites/:publicID", handlers.SiteDetail(directory, discovery, yearbooks, interactionsEnabled))
+	games("/games/showcase", showcase)
 	games("/games/random", handlers.RandomGame(directory, market))
 	games("/games/rankings/players", handlers.GameRankings(directory, market, true))
 	games("/games/rankings/market", handlers.GameRankings(directory, market, false))

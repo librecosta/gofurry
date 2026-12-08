@@ -44,20 +44,15 @@ func TestRichDetailsMarkupBudgetAndSourceLanguage(t *testing.T) {
 	if review.Detailed != nil || len(review.Truncated) != 1 || review.Truncated[0] != "detailed_description" {
 		t.Fatal("oversized review did not diagnose the complete field")
 	}
-	en, zh := "<p>English</p>", "<p>中文</p>"
-	if !sameRichSourceText(SteamRichContent{Detailed: &en}, SteamRichContent{Detailed: &en}) ||
-		sameRichSourceText(SteamRichContent{Detailed: &zh}, SteamRichContent{Detailed: &en}) ||
-		sameRichSourceText(SteamRichContent{}, SteamRichContent{}) {
-		t.Fatal("localized prose comparison inferred an unsupported language")
-	}
 }
 
-func TestPublishedRichDetailsLocale(t *testing.T) {
-	text := "<p>test</p>"
-	rows := []PublishedGameLocale{{Locale: "en", RichDetails: &PublicGameRichDetails{SteamRichContent: SteamRichContent{
-		Detailed: &text, Truncated: []string{"about_the_game"}}}}}
-	v := publishedGameRichDetails(rows, "zh")
-	if v == nil || !v.Fallback || v.Locale != "en" || v.Detailed == nil || len(v.Truncated) != 0 {
-		t.Fatalf("unexpected public fallback: %+v", v)
+func TestGameSourceDescription(t *testing.T) {
+	about, fallback := "<p>The game</p>", "<p>Fallback</p>"
+	if result := sourceGameDescription(SteamRichContent{About: &about, Detailed: &fallback}); result == nil || *result != about {
+		t.Fatalf("about description = %v", result)
+	}
+	empty := "<script>invalid</script>"
+	if result := sourceGameDescription(SteamRichContent{About: &empty, Detailed: &fallback}); result == nil || *result != fallback {
+		t.Fatalf("fallback description = %v", result)
 	}
 }

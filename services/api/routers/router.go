@@ -9,7 +9,7 @@ import (
 	"github.com/rs/zerolog"
 )
 
-func Register(app *fiber.App, ready func() bool, backgrounds, suggestions, location, weather, cities, nearestCity fiber.Handler, shared *redis.Client, region string, directory *catalog.Service, yearbooks *yearbook.Service, discovery *navigation.Service, interactions fiber.Handler, interactionsEnabled bool, market catalog.ChannelMarket, webReadToken string, logger zerolog.Logger) {
+func Register(app *fiber.App, ready func() bool, backgrounds, suggestions, location, weather, cities, nearestCity fiber.Handler, shared *redis.Client, region string, directory *catalog.Service, yearbooks *yearbook.Service, discovery *navigation.Service, interactions fiber.Handler, interactionsEnabled bool, market catalog.ChannelMarket, showcase fiber.Handler, webReadToken string, logger zerolog.Logger) {
 	registerHealth(app, ready)
-	registerURLs(app.Group("/api").Group("/v1"), backgrounds, suggestions, location, weather, cities, nearestCity, shared, region, directory, yearbooks, discovery, interactions, interactionsEnabled, market, webReadToken, logger)
+	registerURLs(app.Group("/api").Group("/v1"), backgrounds, suggestions, location, weather, cities, nearestCity, shared, region, directory, yearbooks, discovery, interactions, interactionsEnabled, market, showcase, webReadToken, logger)
 }

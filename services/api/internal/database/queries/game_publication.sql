@@ -3,10 +3,9 @@ SELECT coalesce(jsonb_agg(jsonb_build_object('locale',p.locale,'name',p.name,'su
  'text_source_id',p.text_source_id,'text_observation_id',p.text_observation_id,
  'text_source',CASE WHEN ts.id IS NOT NULL THEN jsonb_build_object('platform_code',ts.platform_code,'external_key',ts.external_key,'source_url',ts.source_url) END,
 
- 'rich_details',rd.details) ORDER BY p.locale),'[]')::jsonb AS presentation
+ 'description',p.description) ORDER BY p.locale),'[]')::jsonb AS presentation
 FROM game_localizations p
 LEFT JOIN game_sources ts ON ts.id=p.text_source_id
-LEFT JOIN game_draft_rich_details rd ON rd.game_id=p.game_id AND rd.locale=p.locale
 WHERE p.game_id=$1;
 
 -- name: ReadManagementPublishedGame :one
@@ -14,7 +13,7 @@ SELECT coalesce(jsonb_agg(jsonb_build_object('locale',p.locale,'name',p.name,'su
  'text_source_id',p.text_source_id,'text_observation_id',p.text_observation_id,
  'text_source',CASE WHEN ts.id IS NOT NULL THEN jsonb_build_object('platform_code',ts.platform_code,'external_key',ts.external_key,'source_url',ts.source_url) END,
 
- 'rich_details',p.rich_details,'publication_revision',p.revision) ORDER BY p.locale),'[]')::jsonb AS presentation
+ 'description',p.description,'publication_revision',p.revision) ORDER BY p.locale),'[]')::jsonb AS presentation
 FROM game_published_localizations p
 LEFT JOIN game_sources ts ON ts.id=p.text_source_id
 WHERE p.game_id=$1;
@@ -35,7 +34,7 @@ DELETE FROM game_published_localizations WHERE game_id=$1;
 
 -- name: SaveGamePublicationLocale :exec
 INSERT INTO game_published_localizations
- (game_id,locale,name,summary,text_source_id,text_observation_id,revision,rich_details)
+ (game_id,locale,name,summary,text_source_id,text_observation_id,revision,description)
 VALUES ($1,$2,$3,$4,$5,$6,$7,$8);
 
 -- name: SetDraftGameRating :one

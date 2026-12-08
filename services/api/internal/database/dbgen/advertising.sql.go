@@ -354,7 +354,7 @@ SELECT (game_channel_card(g.id,g.public_id,g.slug,g.first_published_at,$1::text,
 FROM game_channel_public g
 CROSS JOIN LATERAL game_channel_facts(g.id,g.intake_display_source,$2::text,$3::text,$4::text)
  f(genres,systems,developers,release_state,release_day,release)
-WHERE g.public_id=$5 AND (NOT $6::boolean OR g.published_information->>'showcase_eligible'='true')
+WHERE g.public_id=$5 AND (NOT $6::boolean OR (SELECT showcase_eligible FROM games WHERE id=g.id))
 `
 
 type PromotedGameCardParams struct {

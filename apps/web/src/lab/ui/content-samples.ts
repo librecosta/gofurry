@@ -57,10 +57,10 @@ export const readContentSamples = createServerFn({ method: 'GET' }).validator((p
     }
   }
 
-  if (games.status !== 'fulfilled' || games.value.state !== 'ready' || !('featured' in games.value.data)) return content
-  const { featured, recent, free, offers, trending } = games.value.data
+  if (games.status !== 'fulfilled' || games.value.state !== 'ready' || !('trending' in games.value.data)) return content
+  const { recent, free, offers, trending } = games.value.data
   content.gameCards = { region, items: [...new Map([...offers, ...free, ...trending, ...recent].map(item => [item.public_id,item])).values()].slice(0,4) }
-  const game = [...featured.map(({ game }) => game), ...recent].find(item => profileMediaURL(item.cover?.thumbnail_url ?? item.cover?.full_url))
+  const game = [...trending, ...recent].find(item => profileMediaURL(item.cover?.thumbnail_url ?? item.cover?.full_url))
   const copy = game && displayCopy(game, locale)
   if (!game || !copy) return content
   const href = entityPath('games', game.public_id, game.slug, locale, region)

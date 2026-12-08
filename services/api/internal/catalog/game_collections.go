@@ -258,37 +258,24 @@ func (s *Service) GameChannelFeatures(ctx context.Context) ([]dbgen.ReadGameChan
 }
 
 func (s *Service) SetGameChannelFeature(ctx context.Context, slot, id string, rev int64) (int64, error) {
-	return s.SetGameFeature(ctx, slot, id, rev, 0, pgtype.Timestamptz{}, pgtype.Timestamptz{})
-}
-
-func (s *Service) SetGameFeature(ctx context.Context, slot, id string, rev int64, position int32, start, end pgtype.Timestamptz) (int64, error) {
 	switch slot {
-	case "showcase_1", "showcase_2", "showcase_3", "collection_1", "collection_2", "collection_3":
+	case "collection_1", "collection_2", "collection_3":
 	default:
 		return 0, ErrInvalid
 	}
-	if rev < 1 || (id != "" && !ValidPublicID(id)) || position < 0 || position > 4 ||
-		(start.Valid && end.Valid && !end.Time.After(start.Time)) || (strings.HasPrefix(slot, "collection_") && (position != 0 || start.Valid || end.Valid)) {
+	if rev < 1 || (id != "" && !ValidPublicID(id)) {
 		return 0, ErrInvalid
 	}
 	return write(ctx, s, func(ctx context.Context, q *dbgen.Queries) (int64, error) {
 		var entity *uuid.UUID
 		if id != "" {
-			if strings.HasPrefix(slot, "collection_") {
-				row, err := q.LockGameCollection(ctx, id)
-				if err != nil {
-					return 0, err
-				}
-				entity = &row.ID
-			} else {
-				row, err := q.LockGamePublicID(ctx, id)
-				if err != nil {
-					return 0, err
-				}
-				entity = &row.ID
+			row, err := q.LockGameCollection(ctx, id)
+			if err != nil {
+				return 0, err
 			}
+			entity = &row.ID
 		}
-		next, err := q.SetGameChannelFeature(ctx, dbgen.SetGameChannelFeatureParams{Slot: slot, EntityID: entity, ExpectedRevision: rev, Position: position, StartsAt: start, EndsAt: end})
+		next, err := q.SetGameChannelFeature(ctx, dbgen.SetGameChannelFeatureParams{Slot: slot, EntityID: entity, ExpectedRevision: rev})
 		var constraint *pgconn.PgError
 		if errors.Is(err, pgx.ErrNoRows) || (errors.As(err, &constraint) && constraint.Code == "23505") {
 			return 0, ErrConflict

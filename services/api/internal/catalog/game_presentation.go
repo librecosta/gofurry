@@ -19,8 +19,8 @@ type GamePresentation struct {
 }
 
 type PublishedGameLocale struct {
-	Locale      string                 `json:"locale"`
-	RichDetails *PublicGameRichDetails `json:"rich_details,omitempty"`
+	Locale      string `json:"locale"`
+	Description string `json:"description"`
 }
 
 // GameSourceSnapshot keeps scoped Steam observations on their source. Other

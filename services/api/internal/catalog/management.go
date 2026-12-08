@@ -125,6 +125,7 @@ func (s *Service) ManagementSite(ctx context.Context, id string) (out SiteManage
 }
 
 type GameManagement struct {
+	ShowcaseEligible      bool                             `json:"showcase_eligible"`
 	AssetBaseURL          string                           `json:"asset_base_url,omitempty"`
 	Information           GameInformation                  `json:"information"`
 	PublishedInformation  GameInformation                  `json:"published_information"`
@@ -140,7 +141,6 @@ type GameManagement struct {
 	DraftPresentation     []GamePublicationLocale          `json:"draft_presentation"`
 	PublishedPresentation []GamePublicationLocale          `json:"published_presentation"`
 	SourceCandidates      []GameSourceCandidate            `json:"source_candidates"`
-	RichDetailCandidates  []GameRichCandidateSummary       `json:"rich_detail_candidates,omitempty"`
 	HasUnpublishedChanges bool                             `json:"has_unpublished_changes"`
 	PreviewToken          string                           `json:"preview_token"`
 	Localizations         []dbgen.ManagementGameTextRow    `json:"localizations"`
@@ -167,7 +167,7 @@ func (s *Service) ManagementGame(ctx context.Context, id string) (out GameManage
 			return out, err
 		}
 		out = GameManagement{PublicID: row.PublicID, Slug: row.Slug, Revision: row.Revision, Status: row.Status,
-			ContentRating: row.ContentRating, PublishedPresentation: []GamePublicationLocale{}, AssetBaseURL: s.assets.PublicBase()}
+			ShowcaseEligible: row.ShowcaseEligible, ContentRating: row.ContentRating, PublishedPresentation: []GamePublicationLocale{}, AssetBaseURL: s.assets.PublicBase()}
 		if row.DraftSlug.Valid {
 			out.DraftSlug = &row.DraftSlug.String
 		}
@@ -216,10 +216,6 @@ func (s *Service) ManagementGame(ctx context.Context, id string) (out GameManage
 			})
 		}
 		out.SourceCandidates, err = readGameSourceCandidates(ctx, q, row.ID)
-		if err != nil {
-			return out, err
-		}
-		out.RichDetailCandidates, err = listGameRichDetails(ctx, q, row.ID)
 		if err != nil {
 			return out, err
 		}
@@ -340,13 +336,14 @@ func (s *Service) SaveManagementSite(ctx context.Context, id string, in SiteMana
 }
 
 type GameManagementEdit struct {
-	Information   *GameInformation   `json:"information,omitempty"`
-	Sources       []Source           `json:"sources,omitempty"`
-	Slug          string             `json:"slug"`
-	SteamAppID    string             `json:"steam_app_id,omitempty"`
-	Localizations []Localization     `json:"localizations"`
-	Revision      int64              `json:"revision"`
-	TextAdoptions []GameTextAdoption `json:"text_adoptions,omitempty"`
+	ShowcaseEligible *bool              `json:"showcase_eligible,omitempty"`
+	Information      *GameInformation   `json:"information,omitempty"`
+	Sources          []Source           `json:"sources,omitempty"`
+	Slug             string             `json:"slug"`
+	SteamAppID       string             `json:"steam_app_id,omitempty"`
+	Localizations    []Localization     `json:"localizations"`
+	Revision         int64              `json:"revision"`
+	TextAdoptions    []GameTextAdoption `json:"text_adoptions,omitempty"`
 }
 
 func (s *Service) SaveManagementGame(ctx context.Context, id string, in GameManagementEdit) (ManagementResult, error) {
@@ -360,6 +357,7 @@ func (s *Service) SaveManagementGame(ctx context.Context, id string, in GameMana
 		if data.Slug == "" {
 			data.Slug = NewGameSlug(data.Localizations)
 		}
+		data.ShowcaseEligible = in.ShowcaseEligible != nil && *in.ShowcaseEligible
 		row, err = s.CreateGame(ctx, data)
 	} else {
 		if in.SteamAppID != "" || in.Localizations == nil {
@@ -380,7 +378,11 @@ func (s *Service) SaveManagementGame(ctx context.Context, id string, in GameMana
 			if err != nil {
 				return next, err
 			}
-			return saveGameEditorial(ctx, q, next, in, g.Revision)
+			next, err = saveGameEditorial(ctx, q, next, in, g.Revision)
+			if err == nil && in.ShowcaseEligible != nil && *in.ShowcaseEligible != g.ShowcaseEligible {
+				err = q.SetGameShowcaseEligible(ctx, dbgen.SetGameShowcaseEligibleParams{ID: g.ID, ShowcaseEligible: *in.ShowcaseEligible})
+			}
+			return next, err
 		})
 	}
 	return ManagementResult{Target: row.PublicID, Revision: row.Revision}, err
