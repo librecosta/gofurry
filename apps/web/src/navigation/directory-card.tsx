@@ -1,6 +1,7 @@
 import { useId } from 'react'
 import { Link } from '@tanstack/react-router'
 import { entityPath } from '../catalog/public-path'
+import { InternalLink } from '../main/ui/actions'
 import { HeatScore } from '../main/ui/data-display'
 import { Metadata } from '../main/ui/editorial'
 import { Skeleton } from '../main/ui/feedback'
@@ -33,7 +34,7 @@ export function DirectoryCard({ site, ctx, sort }: { site: Card; ctx: CardContex
       <HeatScore value={heat} locale={locale} />
       {(site.tags.length > 0 || site.visit_url || viewProfile) && <div className={styles.actions}>
         <div className={styles.tags}><SiteTags site={site} ctx={ctx} /></div>
-        {viewProfile ? <Link to={profile} className={styles.visit} preload={false}>{operatingCopy[locale].viewProfile}</Link>
+        {viewProfile ? <InternalLink variant="footer" to={profile} className={styles.visit} preload={false}>{operatingCopy[locale].viewProfile}</InternalLink>
           : <SiteVisit site={site} ctx={ctx} className={styles.visit} label={copy[locale].visitShort} />}
       </div>}
     </div>

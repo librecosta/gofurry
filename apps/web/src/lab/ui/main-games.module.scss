@@ -14,8 +14,18 @@
 .cards { margin-block-start: var(--space-16); }
 .pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .portraits { max-inline-size: 35rem; }
+.palettes {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-16);
+  margin: 0;
+
+  dt { margin-block-end: var(--space-4); text-transform: capitalize; }
+  dd { display: flex; flex-wrap: wrap; gap: var(--space-4); margin: 0; }
+}
 
 @media (max-width: 720px) {
   .cards, .portraits { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pair { grid-template-columns: minmax(0, 1fr); }
+  .palettes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

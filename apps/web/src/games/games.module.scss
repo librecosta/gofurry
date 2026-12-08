@@ -4,7 +4,7 @@
   color: var(--text);
 }
 
-.inline, .pagination a, .switcher a, .genres a, .card a, .compact a, .collectionTile a {
+.pagination a, .switcher a, .genres a, .card a, .compact a, .collectionTile a {
   color: inherit;
   text-decoration: none;
 }
@@ -22,8 +22,8 @@
 .pageHeading h1 { font-size: clamp(1.9rem, 4vw, 3.65rem); }
 .pageHeading p { max-width: 48rem; margin: 0 0 1.5rem; color: var(--game-muted); line-height: 1.65; overflow-wrap: anywhere; }
 
-.inline { display: inline-flex; gap: .45rem; align-items: center; min-height: 2.75rem; font-weight: 750; }
-.inline:hover, .card h3 a:hover, .compact h3 a:hover { text-decoration: underline; text-underline-offset: .24rem; }
+.inline { --footer-link-color: var(--text); display: inline-flex; gap: .45rem; align-items: center; min-height: 2.75rem; font-weight: 750; }
+:is(.card, .compact, .collectionTile) h3 a:is(:hover, :active) { color: var(--link); }
 
 .search { display: flex; gap: .6rem; align-items: stretch; width: min(38rem, 100%); }
 .searchBox {

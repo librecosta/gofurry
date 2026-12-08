@@ -2,7 +2,18 @@
   background: var(--page-background);
 }
 
-.container { display:flex; align-items:center; justify-content:space-between; gap:6px; }
-.random { display:inline-flex; align-items:center; gap:5px; color:var(--text); background:none; border:0; cursor:pointer; font:inherit; font-size:.82rem; text-align:end; }
-.random:hover { text-decoration:underline; }
-.random:disabled { opacity:.55; }
+.container { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); container-type: inline-size; }
+.actions { display: flex; flex: none; align-items: center; gap: var(--space-4); }
+.random { white-space: nowrap; }
+.random[data-failed] { --action-text: var(--danger-text); }
+
+@container (inline-size < 288px) {
+  .container > nav {
+    --channel-nav-gap: var(--space-8);
+    min-inline-size: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+
+    a:focus-visible { outline-offset: -2px; }
+  }
+}

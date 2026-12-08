@@ -1,3 +1,4 @@
+import { Link } from '@tanstack/react-router'
 import { CaretRightIcon } from '@phosphor-icons/react/dist/ssr/CaretRight'
 import { StackIcon } from '@phosphor-icons/react/dist/ssr/Stack'
 import { entityPath } from '../catalog/public-path'
@@ -8,6 +9,7 @@ import { MediaFrame } from '../main/ui/media-frame'
 import { criteriaQuery, displayCopy, gamePath, mediaURL, type Criteria, type Game, type Home } from './data'
 import { GameCard } from './game-card'
 import { GameShowcase } from './game-showcase'
+import { GenreLinks } from './genre-links'
 import { newsArticleID, utcDate } from './profile-data'
 import { SteamRankings } from './steam-rankings'
 import type { Page } from './load'
@@ -56,8 +58,7 @@ export function GameOverview({ page, home }: { page: Page; home: Home }) {
       {lane(labels.offers, home.offers, 'offer', { price: 'discount' })}
       {genres.length > 0 && <section aria-labelledby="overview-genres">
         <SectionHeader id="overview-genres" title={labels.genres} action={all({})} />
-        <div className={styles.genreGrid}>{genres.map(genre =>
-          <InternalLink key={genre.code} variant="footer" to={directory} href={directory + criteriaQuery({ genre: genre.code })}>{genre.name}</InternalLink>)}</div>
+        <GenreLinks genres={genres} {...games} />
       </section>}
       {!home.released.length && !home.recent.length && !home.free.length && !home.offers.length &&
         <p className={styles.status}>{labels.empty}</p>}
@@ -72,10 +73,10 @@ export function GameOverview({ page, home }: { page: Page; home: Home }) {
         <ul className={styles.collections} role="list">{home.collections.map(item => {
           const name = displayCopy(item, locale)
           return <li key={item.public_id}>
-            <InternalLink className={styles.collection} variant="footer" to={gamePath('members', locale, region, item)}
-              lang={name.locale} leadingIcon={<StackIcon aria-hidden="true" />}>
+            <Link className={styles.collection} to={gamePath('members', locale, region, item)} lang={name.locale}>
+              <StackIcon aria-hidden="true" />
               {name.name}
-            </InternalLink>
+            </Link>
             <CaretRightIcon className={styles.collectionArrow} aria-hidden="true" />
           </li>
         })}</ul>

@@ -48,7 +48,7 @@
   min-block-size: var(--space-48);
   flex-wrap: nowrap;
   align-items: stretch;
-  gap: var(--space-24);
+  gap: var(--channel-nav-gap, var(--space-24));
 
   .navItem {
     padding: 0;

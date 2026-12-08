@@ -12,6 +12,7 @@ import { HeatScore, Tag } from '../main/ui/data-display'
 import { MediaFrame } from '../main/ui/media-frame'
 import type { Locale, Region } from '../locale-path'
 import { displayCopy, mediaURL, stores, type Game, type GameCardSummary } from './data'
+import { genrePalette } from './genre-palette'
 import { money, utcDate } from './profile-data'
 import { text } from './messages'
 import styles from './game-card.module.scss'
@@ -36,7 +37,7 @@ export function GameGenres({ game, plain = false }: { game: CardGame; plain?: bo
   const genres = (game.genres ?? []).flatMap(code => game.editorial_tags?.find(tag => tag.code === code) ?? [])
   if (!genres.length) return null
   return <span className={styles.genres}>{genres.map((genre, i) => <span key={genre.code}>
-    {i === 0 && !plain ? <Tag>{genre.name}</Tag> : genre.name}
+    {i === 0 && !plain ? <Tag palette={genrePalette(genre.code)}>{genre.name}</Tag> : genre.name}
   </span>)}</span>
 }
 

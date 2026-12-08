@@ -15,7 +15,7 @@
   gap: var(--space-8);
   color: var(--text);
   text-decoration: none;
-  &:hover .name { text-decoration: underline; text-underline-offset: .18em; }
+  &:is(:hover, :active) .name { color: var(--link); }
 }
 .identity .logo {
   display: grid;
@@ -57,17 +57,15 @@
 .actions { inline-size: 100%; justify-content: space-between; }
 .tags { min-inline-size: 0; }
 .visit {
+  --footer-link-color: var(--link);
   display: inline-flex;
   align-items: center;
   gap: var(--space-4);
   margin-inline-start: auto;
-  color: var(--link);
   font: var(--type-metadata-weight) var(--type-metadata-size)/var(--type-metadata-line) var(--font-sans);
-  text-decoration: none;
   white-space: nowrap;
-  &:hover { text-decoration: underline; text-underline-offset: .18em; }
 }
-.identity:focus-visible, .visit:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.identity:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 
 .skeletonLines {
   display: grid;

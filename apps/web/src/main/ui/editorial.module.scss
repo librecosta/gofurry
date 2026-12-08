@@ -47,11 +47,7 @@
   .action { justify-self: start; margin-block-start: var(--space-4); }
 }
 .title { margin: 0; font: var(--type-content-title-weight) var(--type-content-title-size)/var(--type-content-title-line) var(--font-sans); }
-.titleLink {
-  color: var(--text);
-  text-decoration: none;
-  &:hover { color: var(--link); text-decoration: underline; }
-}
+.titleLink { --footer-link-color: var(--text); }
 .summary { margin: 0; color: var(--text-secondary); font: var(--type-ui-weight) var(--type-ui-size)/var(--type-ui-line) var(--font-sans); }
 .metadata {
   margin: 0;

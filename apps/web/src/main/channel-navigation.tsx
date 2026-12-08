@@ -4,6 +4,7 @@ import { ShuffleIcon } from '@phosphor-icons/react/dist/ssr/Shuffle'
 import { entityPath } from '../catalog/public-path'
 import { defaultLocale, localizedPath, type Locale, type Region } from '../locale-path'
 import { channelDestinations } from './destinations'
+import { Button } from './ui/actions'
 import { PageNav } from './ui/navigation'
 import { PageContainer } from './ui/page-container'
 import styles from './channel-navigation.module.scss'
@@ -25,7 +26,9 @@ export function ChannelNavigation({ pathname, locale, region }: { pathname: stri
         label: item.label[locale],
         current: item.path === path ? true : item.path === currentSection ? 'location' : undefined,
       }))} />
-      {channel === 'games' && <RandomGame locale={locale} region={region} exclude={section?.length === 16 ? section : undefined} />}
+      {channel === 'games' && <div className={styles.actions}>
+        <RandomGame locale={locale} region={region} exclude={section?.length === 16 ? section : undefined} />
+      </div>}
     </PageContainer>
   </div>
 }
@@ -50,7 +53,9 @@ function RandomGame({ locale, region, exclude }: { locale: Locale; region: Regio
     }
   }
   const label = locale === 'zh' ? '随机游戏' : 'Random Game'
-  return <button type="button" className={styles.random} disabled={busy} onClick={() => void pick()}>
-    <ShuffleIcon size={16} aria-hidden="true" />{failed ? locale === 'zh' ? '重试' : 'Retry' : label}
-  </button>
+  const retry = locale === 'zh' ? '重试随机游戏' : 'Retry Random Game'
+  return <Button variant="ghost" size="compact" icon={<ShuffleIcon />} loading={busy} hideLabelOnSmallScreens
+    className={styles.random} data-failed={failed || undefined} aria-label={failed ? retry : label} onClick={() => void pick()}>
+    {failed ? locale === 'zh' ? '重试' : 'Retry' : label}
+  </Button>
 }

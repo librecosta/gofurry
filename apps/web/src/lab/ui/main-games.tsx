@@ -3,8 +3,13 @@ import type { Locale } from '../../locale-path'
 import { GameCard } from '../../games/game-card'
 import type { Game } from '../../games/data'
 import { GameShowcase, type ShowcaseSlide } from '../../games/game-showcase'
+import { GenreLinks } from '../../games/genre-links'
+import { genrePalette, genrePalettes } from '../../games/genre-palette'
 import { SteamRankings, type RankingRead } from '../../games/steam-rankings'
+import { ChannelNavigation } from '../../main/channel-navigation'
+import { categoricalPalettes } from '../../main/ui/categorical-colors'
 import { SegmentedControl } from '../../main/ui/choices'
+import { Tag } from '../../main/ui/data-display'
 import { SectionHeader } from '../../main/ui/editorial'
 import { Specimen } from './main-specimen'
 import artworks from './games-artwork.json'
@@ -16,18 +21,24 @@ const variantCopy = {
   en: ['Standard', 'Discount', 'Free', 'Coming soon', 'Recently released', 'Recently added'],
   zh: ['通用', '折扣', '免费', '即将发行', '最近发行', '最近收录'],
 }
-const genres = {
-  adventure: ['Adventure', '冒险'], simulation: ['Simulation', '模拟'], puzzle: ['Puzzle', '解谜'],
-  metroidvania: ['Metroidvania', '类银河战士恶魔城'], platformer: ['Platformer', '平台跳跃'],
-  action: ['Action', '动作'], strategy: ['Strategy', '策略'], rpg: ['Role-playing', '角色扮演'],
-}
+const genreLabels = {
+  'visual-novel': ['Visual Novel', '视觉小说'], 'interactive-fiction': ['Interactive Fiction', '互动文字'],
+  rpg: ['RPG', '角色扮演'], adventure: ['Adventure', '冒险探索'], survival: ['Survival', '生存'],
+  action: ['Action', '动作'], shooter: ['Shooter', '射击'], fighting: ['Fighting', '格斗'],
+  platformer: ['Platformer', '平台跳跃'], racing: ['Racing', '竞速'], sports: ['Sports', '体育'],
+  simulation: ['Simulation', '模拟'], management: ['Management', '经营'], sandbox: ['Sandbox', '沙盒建造'],
+  strategy: ['Strategy', '策略'], puzzle: ['Puzzle', '解谜'], 'card-game': ['Card Game', '卡牌'],
+  'board-game': ['Board Game', '桌游'], party: ['Party', '派对'], idle: ['Idle', '放置'],
+  casual: ['Casual', '休闲'], rhythm: ['Rhythm', '音乐节奏'],
+} as const satisfies Record<keyof typeof genrePalettes, readonly [string, string]>
 
 function sample(index: number, locale: Locale): Game {
-  const [app, en, zh, summary, zhSummary, category] = artworks[index % artworks.length]
+  const [app, en, zh, summary, zhSummary, sourceCategory] = artworks[index % artworks.length]
   const appID = String(app)
   const root = 'https://cdn.akamai.steamstatic.com/steam/apps/' + appID
   const repeated = index >= artworks.length
-  const tag = genres[category as keyof typeof genres]
+  const category = sourceCategory === 'metroidvania' ? 'action' : sourceCategory as keyof typeof genreLabels
+  const tag = genreLabels[category]
   return {
     public_id: 'ggame9000' + String(index + 1).padStart(7, '0'), slug: 'gallery-game-' + String(index + 1).padStart(2, '0'),
     localizations: [
@@ -36,8 +47,8 @@ function sample(index: number, locale: Locale): Game {
     ],
     first_published_at: '2026-11-24', cover: { thumbnail_url: root + '/header.jpg' },
     portrait: { full_url: root + '/library_600x900.jpg' }, background: { full_url: root + '/library_hero.jpg' },
-    editorial_tags: [{ code: String(category), name: tag[locale === 'zh' ? 1 : 0] }],
-    genres: [String(category)], platforms: [{ platform_code: 'steam', external_key: appID }],
+    editorial_tags: [{ code: category, name: tag[locale === 'zh' ? 1 : 0] }],
+    genres: [category], platforms: [{ platform_code: 'steam', external_key: appID }],
     systems: index % 3 === 0 ? ['windows', 'macos', 'linux'] : ['windows'], release_state: 'released',
     heat_score: 186 - (index % 24) * 9,
     price_summary: { platform: 'steam', app_id: appID, store_country: 'us', state: 'priced', confirmed_at: '',
@@ -60,7 +71,7 @@ export function GameCards() {
   const [locale, setLocale] = useState<Locale>('en')
   const [variant, setVariant] = useState<typeof variants[number]>('standard')
   const base = [sample(0, locale), sample(1, locale), sample(2, locale)]
-  base[0].editorial_tags.push({ code: 'platformer', name: genres.platformer[locale === 'zh' ? 1 : 0] })
+  base[0].editorial_tags.push({ code: 'platformer', name: genreLabels.platformer[locale === 'zh' ? 1 : 0] })
   base[0].genres.push('platformer')
   base[2].platforms.push({ platform_code: 'website', external_key: 'gallery' }, { platform_code: 'gog', external_key: 'gallery' })
   const games = base.map((game, index) => {
@@ -110,12 +121,46 @@ export function GameCards() {
   </Specimen>
 }
 
+export function GameGenreSpecimen() {
+  const [locale, setLocale] = useState<Locale>('en')
+  const language = locale === 'zh' ? 1 : 0
+  const genres = Object.entries(genreLabels).map(([code, names]) => ({ code, name: names[language] }))
+  const groups = categoricalPalettes.map(palette => ({
+    palette,
+    genres: genres.filter(genre => genrePalette(genre.code) === palette),
+  }))
+
+  return <Specimen id="game-genres" title="Game genres and navigation"
+    description="Resize the browser to preview the compact Random Game action."
+    usage={'<GenreLinks genres={genres} locale={locale} region={region} />'}
+    sources={[[ 'Core genre palettes', 'games/genre-palette.ts' ], [ 'GenreLinks', 'games/genre-links.tsx' ], [ 'ChannelNavigation', 'main/channel-navigation.tsx' ]]}>
+    <div className={styles.stage} lang={locale}>
+      {localePicker(locale, setLocale)}
+      <section>
+        <SectionHeader title={locale === 'zh' ? '22 项核心类型' : '22 core genres'} as="h3" />
+        <dl className={styles.palettes}>{groups.map(({ palette, genres }) => <div key={palette}>
+          <dt>{palette}</dt>
+          <dd>{genres.map(genre => <Tag key={genre.code} palette={palette}>{genre.name}</Tag>)}</dd>
+        </div>)}</dl>
+      </section>
+      <section>
+        <SectionHeader title={locale === 'zh' ? '按游戏类型浏览' : 'Browse by Genre'} as="h3" />
+        <GenreLinks genres={groups.map(group => group.genres[0])} locale={locale} region={region} />
+      </section>
+      <section>
+        <SectionHeader title={locale === 'zh' ? '游戏频道导航' : 'Games channel navigation'} as="h3" />
+        <ChannelNavigation pathname="/games" locale={locale} region={region} />
+      </section>
+    </div>
+  </Specimen>
+}
+
 export function ShowcaseSpecimen() {
   const [locale, setLocale] = useState<Locale>('en')
   const [sponsorship, setSponsorship] = useState<'editorial' | 'sponsored'>('editorial')
   const featured = sample(2, locale)
   featured.genres.push('strategy')
-  featured.editorial_tags.push({ code: 'strategy', name: genres.strategy[locale === 'zh' ? 1 : 0] })
+  featured.editorial_tags.push({ code: 'strategy', name: genreLabels.strategy[locale === 'zh' ? 1 : 0] })
   const released = release(sample(0, locale), locale, '2026-12-07', false)
   const items: ShowcaseSlide[] = [
     { position: 1, source: 'released', game: released },

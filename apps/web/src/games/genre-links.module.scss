@@ -1,0 +1,24 @@
+.grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-8);
+}
+
+.genre {
+  padding: var(--space-8);
+  border-radius: var(--radius-small);
+  background: var(--genre-surface, var(--surface));
+  color: var(--genre-text, var(--text));
+  font-size: var(--type-ui-size);
+  overflow-wrap: anywhere;
+  text-align: center;
+  text-decoration: none;
+
+  &:hover { background: color-mix(in srgb, var(--genre-surface, var(--surface)) 92%, var(--genre-text, var(--text))); }
+  &:active { background: color-mix(in srgb, var(--genre-surface, var(--surface)) 84%, var(--genre-text, var(--text))); }
+  &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+}
+
+@media (max-width: 540px) {
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

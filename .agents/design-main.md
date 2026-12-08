@@ -81,6 +81,8 @@ Channel navigation belongs to the content canvas. Keep it visually subordinate t
 
 Place [ChannelNavigation](../apps/web/src/main/channel-navigation.tsx) directly below Global Header and pass the active pathname. Its PageNav row is 48px high with 14px text at 500 weight and 24px between links. Selection changes text color and reveals a 2px neutral indicator with a short fade. Hover changes text color. Keep the links on one row at mobile widths. Sites offers Overview and Directory. Games adds Collections. Detail and yearbook routes highlight Directory, and collection detail routes highlight Collections. Home, global search and footer information pages omit the row. The shared locale path helper keeps the deployment's default language unprefixed and adds the alternate language prefix.
 
+Place Games actions at the trailing edge of the same 48px row. Random Game uses the compact ghost Button with a Shuffle icon and label. Below 600px it uses the shared square IconButton dimensions and keeps its accessible name. In a channel container narrower than 288px, tighten the navigation gaps and allow its links to scroll horizontally while the action stays in view. Keep the same action, progress and retry behavior at every width, including current-game exclusion on profiles.
+
 ### Global Footer
 
 The global footer closes the page with a quiet, theme-aware soft surface. Organize real destinations into concise groups and expand them only as the product grows.
@@ -113,9 +115,9 @@ The document gauge adapts the [TuneShape Vertical Scroll Gauge](https://github.c
 
 Use the [main-site action primitives](../apps/web/src/main/ui/actions.tsx). Button offers Primary, Secondary, Ghost and Danger with Compact, Default and Large sizes. Give icon-only actions an accessible name and use the pressed state for toggles. Links retain native anchor behavior.
 
-> Use native underlines for prose and long content links, contracting editorial underlines for short section actions, and directional reveal underlines for footer navigation.
+> Use native underlines for prose and long content, contracting underlines for primary section actions, and directional reveal underlines for standalone short links.
 
-Standard links use the default `Link` styling. Content titles retain their own native hover underline, and `external` adds an outbound icon to the Standard treatment. Editorial links use `variant="section"`, including `SectionHeader` actions. Their 1px underline contracts to 62% over 180ms. Footer text navigation, attribution and filing links use `variant="footer"` with a 220ms directional reveal. Draw the line under the label and keep accompanying icons outside it. Preserve focus-visible feedback and apply the final state immediately in reduced motion. Compare all three in [Actions](http://127.0.0.1:17320/lab/ui/main?section=actions).
+Use Body (`Link` or Prose) for inline reading links. Use Section (`variant="section"`) for a section's primary destination, including View all and other `SectionHeader` actions. Its 1px underline contracts to 62% over 180ms. Use Footer (`variant="footer"`) for standalone resources, secondary destinations and news headlines across Home, Sites and Games. Its 220ms directional underline appears on hover or keyboard focus. Draw it beneath the label and keep icons outside it. Cards, media rows, genre tiles, buttons, tabs, choices and pagination use their own color, surface or selection feedback. Compare the three text treatments in [Actions](http://127.0.0.1:17320/lab/ui/main?section=actions).
 
 The underline motion adapts Tool4Furry's [editorial action](https://github.com/librecosta/tool4furry/blob/master/src/styles/_editorial-link.scss) and [footer styles](https://github.com/librecosta/tool4furry/blob/master/src/components/site/SiteFooter.module.scss). See the [BSD notice](../apps/web/public/License/tool4furry-editorial-links.txt).
 
@@ -211,7 +213,22 @@ Use [BannerCarousel](../apps/web/src/main/ui/banner-carousel.tsx) for the single
 
 ### Games Overview components
 
-Use [GameCard](../apps/web/src/games/game-card.tsx) for open 460:215 cards, compact media rows and 2:3 portrait cards. Horizontal cards place the title, genres and storefronts, then runtime platforms and the lane's relevant fact on distinct rows. In narrow discount cards, keep the discount and original price together above the sale price. Compact rows keep their rank and numeric or date column aligned. Use the existing neutral Tag for the primary genre and keep the secondary genre plain. Check the [Game cards Gallery](http://127.0.0.1:17320/lab/ui/main?section=game-cards) for price and release variants, missing data and long titles.
+Use [GameCard](../apps/web/src/games/game-card.tsx) for open 460:215 cards, compact media rows and 2:3 portrait cards. Horizontal cards place the title, genres and storefronts, then runtime platforms and the lane's relevant fact on distinct rows. In narrow discount cards, keep the discount and original price together above the sale price. Use a categorical Tag for the primary genre on horizontal and portrait cards and plain text for the secondary genre. Compact rows and Showcase use plain genre text. Omit unavailable classification and leave the 70 feature tags on their existing treatment. Check the [Game cards Gallery](http://127.0.0.1:17320/lab/ui/main?section=game-cards) for price and release variants, missing data and long titles.
+
+Use the shared [genre palette](../apps/web/src/games/genre-palette.ts) for all 22 core genres. Directory and Profile presentations can resolve the same categorical tokens from the stable Taxonomy Registry code. Locale, display order and popularity affect the data shown, while the code determines its color.
+
+| Palette | Genre codes |
+| --- | --- |
+| Rose | `visual-novel`, `interactive-fiction` |
+| Indigo | `rpg` |
+| Teal | `adventure`, `survival` |
+| Terracotta | `action`, `shooter`, `fighting` |
+| Amber | `platformer`, `racing`, `sports` |
+| Olive | `simulation`, `management`, `sandbox` |
+| Blue | `strategy`, `puzzle`, `card-game`, `board-game` |
+| Violet | `party`, `idle`, `casual`, `rhythm` |
+
+[GenreLinks](../apps/web/src/games/genre-links.tsx) uses the same category surface and text tokens. Each tile uses surface feedback and a focus ring. Overview passes its existing first eight eligible genres in discovery order. The [Game genres Gallery](http://127.0.0.1:17320/lab/ui/main?section=game-genres) shows the complete palette, filtered Directory links and the Games channel action.
 
 [Game Showcase](../apps/web/src/games/game-showcase.tsx) reuses the Home liquid carousel and progress control with an eight-second dwell. Keep the editorial copy and action on the gradient layer above the background effect. Request anonymous CORS for eligible images and use the existing Canvas 2D transition for displayable images when their host denies WebGL texture access. Preserve the selected game's action and sponsored identity. The [Showcase Gallery](http://127.0.0.1:17320/lab/ui/main?section=game-showcase) uses four official Steam backgrounds.
 

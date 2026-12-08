@@ -1,6 +1,7 @@
 import { useRef, useEffect, useState } from 'react'
 import { ArrowUpRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowUpRight'
 import type { Locale, Region } from '../locale-path'
+import { IconLink, Link } from '../main/ui/actions'
 import { Tag } from '../main/ui/data-display'
 import { type Card, type Term } from './data'
 import { categories, copy } from './messages'
@@ -36,8 +37,10 @@ export function SiteVisit({ site, ctx, iconOnly, label, className }: { site: Car
   const m = copy[ctx.locale]
   const wording = site.operating_status === 'read_only' ? operatingCopy[ctx.locale].visitArchive : m.visit
   const visit = ctx.interactions ? (event: Parameters<typeof siteOutbound>[1]) => siteOutbound(site.public_id, event) : undefined
-  return <a className={className} href={site.visit_url} target="_blank" rel="noopener noreferrer" onClick={visit} onAuxClick={visit}
-    aria-label={`${wording} · ${localization(site, ctx.locale).name} (${m.newTab})`}>{!iconOnly && (site.operating_status === 'read_only' ? wording : label ?? wording)}<ArrowUpRightIcon size={15} aria-hidden="true" /></a>
+  const link = { className, href: site.visit_url, target: '_blank', rel: 'noopener noreferrer', onClick: visit, onAuxClick: visit,
+    'aria-label': `${wording} · ${localization(site, ctx.locale).name} (${m.newTab})` }
+  return iconOnly ? <IconLink {...link}><ArrowUpRightIcon /></IconLink>
+    : <Link {...link} variant="footer" externalIcon>{site.operating_status === 'read_only' ? wording : label ?? wording}</Link>
 }
 
 export function addedDate(value: string | null, locale: Locale) {

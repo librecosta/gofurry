@@ -32,14 +32,26 @@
   &.compact { padding-inline: var(--space-12); }
   &.large { padding-inline: var(--space-20); }
 }
-.iconButton {
+@mixin square-action {
   inline-size: var(--action-size);
   flex: none;
   padding: 0;
+}
+
+.iconButton {
+  @include square-action;
   &[aria-pressed='true'] {
     --action-fill: var(--selected);
     --action-hover: color-mix(in srgb, var(--selected) 92%, var(--text));
     --action-pressed: color-mix(in srgb, var(--selected) 84%, var(--text));
+  }
+}
+
+@media (max-width: 599px) {
+  .button.hideLabelOnSmallScreens {
+    @include square-action;
+
+    .buttonLabel { display: none; }
   }
 }
 

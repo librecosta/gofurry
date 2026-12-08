@@ -90,12 +90,13 @@ function DailyDiscovery({ site, date, locale, region }: HomeContext & { site?: C
         <span className={styles.dailyCopy}><strong>{text.daily}</strong><span>{text.hint}</span></span>
         <CaretRightIcon size={16} aria-hidden="true" />
       </button>}>
-      {site && label ? <InternalLink variant="section" className={styles.discovery}
-        to={entityPath('sites', site.public_id, site.slug, locale, region)} lang={label.locale}
-        leadingIcon={<SiteLogo className={styles.siteMark} name={label.name} locale={label.locale} src={site.logo_url} />}>
-        <span className={styles.discoveryName}>{label.name}</span>
-        <SiteOperatingBadge status={site.operating_status} locale={locale} compact />
-      </InternalLink> : <p className={styles.empty}>{site === null ? text.noDiscovery : text.unavailable}</p>}
+      {site && label ? <Link className={styles.discovery}
+        to={entityPath('sites', site.public_id, site.slug, locale, region)} lang={label.locale}>
+        <SiteLogo className={styles.siteMark} name={label.name} locale={label.locale} src={site.logo_url} />
+        <div><span className={styles.discoveryName}>{label.name}</span>
+          <SiteOperatingBadge status={site.operating_status} locale={locale} compact /></div>
+        <ArrowRightIcon size={14} aria-hidden="true" />
+      </Link> : <p className={styles.empty}>{site === null ? text.noDiscovery : text.unavailable}</p>}
     </Popover>
   </div>
 }
@@ -110,10 +111,8 @@ function ContentBlock({ page }: { page: HomepageContent & HomeContext }) {
     <section aria-labelledby="homepage-trending">
       <div className={styles.contentHeader}>
         <h2 id="homepage-trending">{text.trending}</h2>
-        <Link className={styles.contentAction} to={directoryPath(locale, region)} search={{ sort: 'heat_7d' }}
-          aria-label={sitesCopy[locale].ranking}>
-          {text.days}<ArrowRightIcon size={14} aria-hidden="true" />
-        </Link>
+        <InternalLink variant="section" className={styles.trendingAction} to={directoryPath(locale, region)} search={{ sort: 'heat_7d' }}
+          aria-label={sitesCopy[locale].ranking}>{text.days}</InternalLink>
       </div>
       {trending.length > 0 ? <ol role="list" className={styles.trendingList}>
         {trending.map(site => {
@@ -138,8 +137,8 @@ function ContentBlock({ page }: { page: HomepageContent & HomeContext }) {
             {text.more}<CaretDownIcon size={14} aria-hidden="true" />
           </button>}>
           <div className={styles.recentLinks}>
-            <InternalLink variant="section" to={directoryPath(locale, region)} search={{ sort: 'published_desc' }}>{text.latestSites}</InternalLink>
-            <InternalLink variant="section" to={gamePath('directory', locale, region)}>{text.latestGames}</InternalLink>
+            <InternalLink variant="footer" to={directoryPath(locale, region)} search={{ sort: 'published_desc' }}>{text.latestSites}</InternalLink>
+            <InternalLink variant="footer" to={gamePath('directory', locale, region)}>{text.latestGames}</InternalLink>
           </div>
         </Popover>
       </div>

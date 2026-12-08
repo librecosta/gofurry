@@ -13,17 +13,18 @@ type ButtonProps = ComponentPropsWithRef<'button'> & {
   size?: ActionSize
   icon?: ReactNode
   loading?: boolean
+  hideLabelOnSmallScreens?: boolean
 }
 
 export function Button({
-  variant = 'primary', size = 'default', icon, loading, disabled, type = 'button', className, children, ...props
+  variant = 'primary', size = 'default', icon, loading, hideLabelOnSmallScreens, disabled, type = 'button', className, children, ...props
 }: ButtonProps) {
   return <BaseButton {...props} type={type} disabled={disabled || loading} focusableWhenDisabled={loading && !disabled}
     aria-busy={loading || undefined}
-    className={cx(styles.action, styles.button, styles[size], styles[variant], className)}>
+    className={cx(styles.action, styles.button, styles[size], styles[variant], hideLabelOnSmallScreens && styles.hideLabelOnSmallScreens, className)}>
     {loading ? <span className={styles.icon} aria-hidden="true"><CircleNotchIcon className={styles.spinner} /></span>
       : icon && <span className={styles.icon} aria-hidden="true">{icon}</span>}
-    {children}
+    {hideLabelOnSmallScreens ? <span className={styles.buttonLabel}>{children}</span> : children}
   </BaseButton>
 }
 

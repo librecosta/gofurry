@@ -45,7 +45,7 @@ function EntryCopy({ title, href, summary, metadata, as: Heading = 'h3', action 
   action?: EditorialAction
 }) {
   return <div className={styles.copy}>
-    <Heading className={styles.title}>{href ? <Link className={styles.titleLink} href={href}>{title}</Link> : title}</Heading>
+    <Heading className={styles.title}>{href ? <Link className={styles.titleLink} variant="footer" href={href}>{title}</Link> : title}</Heading>
     {metadata && <Metadata items={metadata} />}
     {summary && <p className={styles.summary}>{summary}</p>}
     {action && <SectionAction {...action} />}

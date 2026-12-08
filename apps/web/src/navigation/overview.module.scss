@@ -76,7 +76,7 @@
   min-inline-size: 0;
   color: var(--text);
   text-decoration: none;
-  &:hover .name { text-decoration: underline; text-underline-offset: .18em; }
+  &:is(:hover, :active) .name { color: var(--link); }
 }
 .identity .logo {
   inline-size: var(--overview-logo, 44px);
@@ -110,25 +110,20 @@
 }
 .cardFooter { margin-block-start: auto; }
 .date { margin-inline-start: auto; white-space: nowrap; }
-.visit, .visitIcon {
+.visit {
+  --footer-link-color: var(--link);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-4);
   margin-inline-start: auto;
-  color: var(--link);
-  text-decoration: none;
   font: var(--type-metadata-weight) var(--type-metadata-size)/var(--type-metadata-line) var(--font-sans);
 }
-.visit:hover { text-decoration: underline; text-underline-offset: .18em; }
 .visitIcon {
-  inline-size: 32px;
-  block-size: 32px;
-  border-radius: var(--radius-medium);
-  color: var(--text-secondary);
-  &:hover { color: var(--text); background: var(--surface-hover); }
+  --action-text: var(--text-secondary);
+  margin-inline-start: auto;
 }
-.category, .identity, .visit, .visitIcon {
+.category, .identity {
   &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 }
 

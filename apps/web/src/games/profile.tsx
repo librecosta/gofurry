@@ -4,6 +4,7 @@ import { ArrowLeftIcon } from '@phosphor-icons/react/dist/ssr/ArrowLeft'
 import { ArrowUpRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowUpRight'
 import { GameControllerIcon } from '@phosphor-icons/react/dist/ssr/GameController'
 import type { Locale } from '../locale-path'
+import { InternalLink, Link as MainLink } from '../main/ui/actions'
 import { gameOutbound, InteractionDwell } from '../navigation/site-interactions'
 import { siteLanguageName } from '../navigation/site-language'
 import { SiteOfficialLinks } from '../catalog/site-information'
@@ -63,10 +64,11 @@ function StoreRail({ sources, locale, primary, id }: { sources: GameSource[]; lo
         {source.platform_code === 'steam' && !source.quotes.length && <p className={styles.muted}>{m.noQuote}</p>}
         {source.players && <p className={styles.players}><strong>{new Intl.NumberFormat(locale).format(source.players.count)}</strong> {m.players}
           <small><time dateTime={source.players.observed_at}>{utcDate(source.players.observed_at, locale, true)}</time></small></p>}
-        {href && source !== primary ? <a className={styles.storeLink} href={href} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"
+        {href && source !== primary ? <MainLink className={styles.storeLink} variant="footer" externalIcon
+          href={href} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"
           onClick={event => gameOutbound(id, source.interaction_key, event)}
           onAuxClick={event => gameOutbound(id, source.interaction_key, event)}>
-          {m.visit} {platform(source, locale)} <ArrowUpRightIcon size={16} aria-hidden="true" /></a>
+          {m.visit} {platform(source, locale)}</MainLink>
           : !href && !source.delisted && <p className={styles.muted}>{m.unavailableLink}</p>}
       </section>
     })}
@@ -116,8 +118,8 @@ function News({ profile, page }: { profile: Profile; page: ProfilePage }) {
     const href = storyURL(item)
     return href ? [<li key={item.app_id + '/' + item.gid}>
       <p><span>Steam · {item.app_id}</span><time dateTime={item.published_at}>{utcDate(item.published_at, page.locale)}</time></p>
-      {newsArticleID(item.article_id) ? <Link to="." search={{ article: item.article_id }} hash="news" lang={item.locale}>{item.title}</Link>
-        : <a href={href} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">{item.title} <ArrowUpRightIcon size={15} aria-hidden="true" /></a>}
+      {newsArticleID(item.article_id) ? <InternalLink variant="footer" to="." search={{ article: item.article_id }} hash="news" lang={item.locale}>{item.title}</InternalLink>
+        : <MainLink variant="footer" externalIcon href={href} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">{item.title}</MainLink>}
       {item.summary && <p lang={item.locale}>{item.summary}</p>}
     </li>] : []
   })
@@ -189,7 +191,8 @@ export function GameProfileView({ page }: { page: ProfilePage }) {
     ['insights',m.insights], ['news',m.news], ...(facts.length ? [['facts',m.details]] : [])]
   return <div className={styles.profile}>
       {p.interactions && <InteractionDwell publicID={id} subject="games" />}
-      <Link className={styles.back} to={gamePath('directory', locale, region)}><ArrowLeftIcon size={17} aria-hidden="true" />{m.browse}</Link>
+      <InternalLink className={styles.back} variant="footer" to={gamePath('directory', locale, region)}
+        leadingIcon={<ArrowLeftIcon size={17} aria-hidden="true" />}>{m.browse}</InternalLink>
       <header className={styles.hero} data-game-profile>
         {background && <img className={styles.heroBackground} src={background} alt="" referrerPolicy="no-referrer" />}
         <div>
@@ -210,8 +213,8 @@ export function GameProfileView({ page }: { page: ProfilePage }) {
         </div>
         {cover && <Cover url={cover} hero />}
       </header>
-      <nav className={styles.sections} aria-label={m.about}>{links.map(([key,label]) => <a key={key} href={'#' + key}>{label}</a>)}
-        <a href="#stores">{m.stores}</a>
+      <nav className={styles.sections} aria-label={m.about}>{links.map(([key,label]) => <MainLink key={key} variant="footer" href={'#' + key}>{label}</MainLink>)}
+        <MainLink variant="footer" href="#stores">{m.stores}</MainLink>
       </nav>
       <div className={styles.layout}>
         <div className={styles.content}>

@@ -44,7 +44,7 @@
   }
 }
 
-.updateTitle, .updateImage, .byline a, .game {
+.updateImage, .game {
   text-decoration: none;
   &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 }
@@ -55,14 +55,12 @@
   overflow: hidden;
 }
 
-.updateTitle {
+.updateTitle { --footer-link-color: var(--text); display: block; }
+.ellipsis {
   display: block;
   overflow: hidden;
-  color: var(--text);
   text-overflow: ellipsis;
   white-space: nowrap;
-  &:hover { color: var(--link); text-decoration: underline; }
-  &:active { color: var(--text-secondary); }
 }
 
 .byline, .game p {
@@ -76,18 +74,14 @@
   align-items: baseline;
   gap: var(--space-4);
 
-  > :is(a, span:last-child) {
+  > a { min-inline-size: 0; }
+  > span:last-child {
     min-inline-size: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  a {
-    color: var(--text-secondary);
-    &:hover { color: var(--link); text-decoration: underline; }
-    &:active { color: var(--text); }
-  }
 }
 
 .upcoming { display: grid; gap: var(--space-12); }

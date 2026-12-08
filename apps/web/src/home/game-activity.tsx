@@ -4,6 +4,7 @@ import { criteriaQuery, displayCopy, gamePath, mediaURL, type Game } from '../ga
 import { text as gamesCopy } from '../games/messages'
 import { utcDate } from '../games/profile-data'
 import type { Locale, Region } from '../locale-path'
+import { InternalLink, Link as MainLink } from '../main/ui/actions'
 import { HeatScore } from '../main/ui/data-display'
 import { SectionHeader } from '../main/ui/editorial'
 import { MediaFrame } from '../main/ui/media-frame'
@@ -58,11 +59,13 @@ export function HomepageGameActivity({ updates, upcoming, trending, locale, regi
               <MediaFrame ratio="landscape" src={thumbnail} fallbackSrc={fallback} alt="" emptyLabel={labels.noCover} errorLabel={labels.coverUnavailable} />
             </a>
             <div className={styles.updateCopy}>
-              <h3><a className={styles.updateTitle} href={item.url} target="_blank" rel="noreferrer">{item.title}</a></h3>
+              <h3><MainLink variant="footer" className={styles.updateTitle} href={item.url} target="_blank" rel="noreferrer">
+                <span className={styles.ellipsis}>{item.title}</span>
+              </MainLink></h3>
               <p className={styles.byline}>
-                <Link to={entityPath('games', item.public_id, item.slug, locale, region)} preload={false} lang={game.locale}>
-                  {game.name}
-                </Link>
+                <InternalLink variant="footer" to={entityPath('games', item.public_id, item.slug, locale, region)} preload={false} lang={game.locale}>
+                  <span className={styles.ellipsis}>{game.name}</span>
+                </InternalLink>
                 {item.author && <><span aria-hidden="true">·</span><span>{item.author}</span></>}
               </p>
             </div>

@@ -3,6 +3,7 @@ import { GameControllerIcon } from '@phosphor-icons/react/dist/ssr/GameControlle
 import { ArrowRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowRight'
 import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/ssr/MagnifyingGlass'
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { InternalLink } from '../main/ui/actions'
 import { HeatScore } from '../main/ui/data-display'
 import { localizedPath, type Locale } from '../locale-path'
 import { criteriaQuery, displayCopy, gamePath, mediaURL, phases, prices, sorts, stores, systems,
@@ -160,7 +161,7 @@ function DirectoryFilters({ page, genres }: { page: Page; genres: Directory['gen
       </div>
       {draft.genre && <input type="hidden" name="genre" value={draft.genre} />}
     </fieldset>
-    {page.query && <Link className={styles.inline} to={page.path}>{m.reset}</Link>}
+    {page.query && <InternalLink variant="footer" className={styles.inline} to={page.path}>{m.reset}</InternalLink>}
   </form>
 }
 
@@ -227,7 +228,7 @@ function CollectionPage({ page, collection }: { page: Page; collection: Collecti
   const hasDates = items.some(item => timelinePhase(item) !== 'groupUnknown')
   return <>
     <section className={styles.pageHeading}>
-      <Link className={styles.inline} to={gamePath('collections', page.locale, page.region)}>{m.collections}</Link>
+      <InternalLink variant="footer" className={styles.inline} to={gamePath('collections', page.locale, page.region)}>{m.collections}</InternalLink>
       <h1 lang={heading.locale}>{heading.name}</h1>
       {heading.summary && <p lang={heading.locale}>{heading.summary}</p>}
       {heading.locale !== page.locale && <p className={styles.metadata}>{m.fallback}</p>}
@@ -250,7 +251,7 @@ export function GameChannelPage({ page }: { page: Page }) {
   if (page.state !== 'ready') body = <section className={styles.pageHeading}>
     <h1>{page.state === 'invalid' ? m.invalid : m.unavailable}</h1>
     {page.state === 'invalid'
-      ? <Link className={styles.inline} to={page.path}>{m.reset}<ArrowRightIcon size={18} aria-hidden="true" /></Link>
+      ? <InternalLink variant="section" className={styles.inline} to={page.path}>{m.reset}</InternalLink>
       : <button className={styles.inline} onClick={() => void router.invalidate()}>{m.retry}<ArrowRightIcon size={18} aria-hidden="true" /></button>}
   </section>
   else if ('trending' in page.data) body = <GameOverview page={page} home={page.data} />

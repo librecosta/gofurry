@@ -31,24 +31,11 @@
 .collections, .updates, .gameRows { list-style: none; display: grid; padding: 0; margin: 0; }
 .rankings { min-inline-size: 0; grid-column: 1 / -1; }
 .status { color: var(--text-secondary); }
-.genreGrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-8); }
-.genreGrid > a {
-  text-align: center;
-  padding: var(--space-8);
-  font-size: var(--type-ui-size);
-  background: var(--surface);
-  border-radius: var(--radius-small);
-
-  &:hover { background: var(--field); }
-  &:active { background: var(--divider); }
-}
-
 .collections {
   gap: var(--space-4);
   li { position: relative; }
 }
 .collection {
-  --footer-link-color: var(--text);
   display: flex;
   align-items: center;
   gap: var(--space-8);
@@ -56,10 +43,14 @@
   padding: var(--space-8) var(--space-32) var(--space-8) var(--space-12);
   border-radius: var(--radius-small);
   background: var(--surface);
+  color: var(--text);
   font: var(--type-ui-weight-emphasis) var(--type-ui-size)/var(--type-ui-line) var(--font-sans);
   overflow-wrap: anywhere;
+  text-decoration: none;
 
   &:hover { background: var(--field); }
+  &:active { background: var(--selected); }
+  &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
   svg { flex: none; color: var(--text-secondary); }
 }
 .collectionArrow {
@@ -113,10 +104,6 @@
   .lane[data-lane='released'] { order: -3; }
   .advertisement { order: -2; }
   .lane[data-lane='upcoming'] { order: -1; }
-}
-
-@media (max-width: 540px) {
-  .genreGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 .visuallyHidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
