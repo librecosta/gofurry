@@ -31,7 +31,7 @@ func CreateSteamDraft(ctx context.Context, cat *catalog.Service, q *dbgen.Querie
 	}
 	slug := catalog.NewGameSlug(in.Localizations)
 	game, err := cat.CreateGame(ctx, catalog.GameInput{
-		Editorial: catalog.Editorial{Slug: slug, Localizations: in.Localizations}, Sources: []catalog.Source{source},
+		Editorial: catalog.Editorial{Slug: slug, Localizations: in.Localizations}, Sources: append([]catalog.Source{source}, in.Sources...), Information: in.Information,
 	})
 	return catalog.ManagementResult{Target: game.PublicID, Revision: game.Revision}, err
 }

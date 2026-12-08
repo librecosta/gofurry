@@ -333,23 +333,6 @@ func (q *Queries) ListSteamGameChanges(ctx context.Context, arg ListSteamGameCha
 	return items, nil
 }
 
-const lockSteamGame = `-- name: LockSteamGame :one
-SELECT id,revision,status FROM games WHERE public_id=$1 FOR UPDATE
-`
-
-type LockSteamGameRow struct {
-	ID       uuid.UUID `json:"id"`
-	Revision int64     `json:"revision"`
-	Status   string    `json:"status"`
-}
-
-func (q *Queries) LockSteamGame(ctx context.Context, publicID string) (LockSteamGameRow, error) {
-	row := q.db.QueryRow(ctx, lockSteamGame, publicID)
-	var i LockSteamGameRow
-	err := row.Scan(&i.ID, &i.Revision, &i.Status)
-	return i, err
-}
-
 const lockSteamRebuildDay = `-- name: LockSteamRebuildDay :exec
 INSERT INTO steam_change_days (binding_id,day) VALUES ($1,$2)
 ON CONFLICT (binding_id,day) DO UPDATE SET day=excluded.day
@@ -583,34 +566,6 @@ func (q *Queries) RecentSteamPriceDaily(ctx context.Context, arg RecentSteamPric
 		return nil, err
 	}
 	return items, nil
-}
-
-const recordSteamFirstAvailable = `-- name: RecordSteamFirstAvailable :exec
-INSERT INTO steam_first_available_reviews(binding_id,revision,window_start,window_end,evidence_url,reason,actor_id)
-VALUES ($1,$2,$3,$4,$5,$6,$7)
-`
-
-type RecordSteamFirstAvailableParams struct {
-	BindingID   uuid.UUID   `json:"binding_id"`
-	Revision    int64       `json:"revision"`
-	WindowStart pgtype.Date `json:"window_start"`
-	WindowEnd   pgtype.Date `json:"window_end"`
-	EvidenceUrl string      `json:"evidence_url"`
-	Reason      string      `json:"reason"`
-	ActorID     uuid.UUID   `json:"actor_id"`
-}
-
-func (q *Queries) RecordSteamFirstAvailable(ctx context.Context, arg RecordSteamFirstAvailableParams) error {
-	_, err := q.db.Exec(ctx, recordSteamFirstAvailable,
-		arg.BindingID,
-		arg.Revision,
-		arg.WindowStart,
-		arg.WindowEnd,
-		arg.EvidenceUrl,
-		arg.Reason,
-		arg.ActorID,
-	)
-	return err
 }
 
 const removeSupersededSteamChanges = `-- name: RemoveSupersededSteamChanges :exec

@@ -192,7 +192,7 @@ func readSteamFacts(ctx context.Context, q *dbgen.Queries, id, egress, market, l
 	}
 	if review, err := q.SteamFirstAvailableReview(ctx, bindings); err == nil {
 		out.AvailabilityReview = &review
-		out.FirstAvailable = &SteamFirstAvailable{dayString(review.WindowStart), dayString(review.WindowEnd)}
+
 	} else if !errors.Is(err, pgx.ErrNoRows) {
 		return out, err
 	}
@@ -212,12 +212,14 @@ func readSteamFacts(ctx context.Context, q *dbgen.Queries, id, egress, market, l
 		price := priceFact(dbgen.SteamPriceDailyPairInputsRow{State: p.State, Currency: p.Currency, Original: p.Original, Final: p.Final, Discount: p.Discount})
 		out.Prices = append(out.Prices, SteamMarketPrice{price, p.StoreCountry, dayString(p.UtcDay), p.Locale, p.ObservedAt.Time, freshness(p.ObservedAt.Time, 48*time.Hour)})
 	}
+	if first, err := q.SteamFirstObservedAvailable(ctx, bindings); err == nil {
+		out.FirstObserved = &first
+		day := first.ObservedAt.Time.UTC().Format(time.DateOnly)
+		out.FirstAvailable = &SteamFirstAvailable{day, day}
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		return out, err
+	}
 	if management {
-		if first, err := q.SteamFirstObservedAvailable(ctx, bindings); err == nil {
-			out.FirstObserved = &first
-		} else if !errors.Is(err, pgx.ErrNoRows) {
-			return out, err
-		}
 		out.PriceDays, err = q.RecentSteamPriceDaily(ctx, dbgen.RecentSteamPriceDailyParams{BindingIds: bindings, Egress: egress, Market: market,
 			Locale: locale, FromDay: pgtype.Date{Time: time.Now().UTC().AddDate(0, 0, -29), Valid: true}, TakeRows: 90})
 	}
@@ -232,67 +234,6 @@ func parseSteamDay(value string) (pgtype.Date, error) {
 		return pgtype.Date{}, ErrInvalid
 	}
 	return pgtype.Date{Time: d, Valid: true}, nil
-}
-
-type SteamFirstAvailableEdit struct {
-	Revision    int64     `json:"revision"`
-	TrackingID  uuid.UUID `json:"tracking_id"`
-	WindowStart string    `json:"window_start"`
-	WindowEnd   string    `json:"window_end"`
-	EvidenceURL string    `json:"evidence_url"`
-	Reason      string    `json:"reason"`
-}
-
-func RecordSteamFirstAvailable(ctx context.Context, q *dbgen.Queries, id string, in SteamFirstAvailableEdit, actor uuid.UUID) (ManagementResult, error) {
-	start, e1 := parseSteamDay(in.WindowStart)
-	end, e2 := parseSteamDay(in.WindowEnd)
-	if e1 != nil || e2 != nil || end.Time.Before(start.Time) || end.Time.After(time.Now().UTC().Truncate(24*time.Hour)) ||
-		!validText(in.Reason, 1, 512, false) || in.Revision < 0 {
-		return ManagementResult{}, ErrInvalid
-	}
-	game, err := q.LockSteamGame(ctx, id)
-	if err != nil {
-		return ManagementResult{}, err
-	}
-	if game.Status == "archived" {
-		return ManagementResult{}, ErrConflict
-	}
-	b, err := q.CurrentSteamFactBinding(ctx, id)
-	if err != nil {
-		return ManagementResult{}, err
-	}
-	if b.ID != in.TrackingID {
-		return ManagementResult{}, ErrConflict
-	}
-	if officialStoryURL(in.EvidenceURL, b.ExternalKey) != in.EvidenceURL ||
-		!strings.HasPrefix(in.EvidenceURL, "https://store.steampowered.com/news/app/"+b.ExternalKey+"/view/") {
-		return ManagementResult{}, ErrInvalid
-	}
-	bindings, err := q.ActiveSteamFactBindingIDs(ctx, b.ID)
-	if err != nil {
-		return ManagementResult{}, err
-	}
-	prior, err := q.SteamFirstAvailableReview(ctx, bindings)
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return ManagementResult{}, err
-	}
-	if prior.Revision != in.Revision {
-		return ManagementResult{}, ErrConflict
-	}
-	observed, err := q.SteamFirstObservedAvailable(ctx, bindings)
-	if err != nil {
-		return ManagementResult{}, err
-	}
-	if in.WindowEnd > observed.ObservedAt.Time.UTC().Format(time.DateOnly) {
-		return ManagementResult{}, ErrInvalid
-	}
-	reviewID := b.ID
-	if prior.BindingID != uuid.Nil() {
-		reviewID = prior.BindingID
-	}
-	err = q.RecordSteamFirstAvailable(ctx, dbgen.RecordSteamFirstAvailableParams{BindingID: reviewID, Revision: in.Revision + 1,
-		WindowStart: start, WindowEnd: end, EvidenceUrl: in.EvidenceURL, Reason: in.Reason, ActorID: actor})
-	return ManagementResult{Target: id, Revision: in.Revision + 1}, err
 }
 
 type PublicSteamChange struct {

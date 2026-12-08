@@ -133,7 +133,7 @@ func (q *Queries) ManagementCollections(ctx context.Context, arg ManagementColle
 }
 
 const managementGame = `-- name: ManagementGame :one
-SELECT id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, intake_display_source, first_published_at, content_rating, draft_slug FROM games WHERE public_id=$1 FOR SHARE
+SELECT id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, intake_display_source, first_published_at, content_rating, draft_slug, draft_information, published_information, draft_distribution FROM games WHERE public_id=$1 FOR SHARE
 `
 
 func (q *Queries) ManagementGame(ctx context.Context, publicID string) (Game, error) {
@@ -153,6 +153,9 @@ func (q *Queries) ManagementGame(ctx context.Context, publicID string) (Game, er
 		&i.FirstPublishedAt,
 		&i.ContentRating,
 		&i.DraftSlug,
+		&i.DraftInformation,
+		&i.PublishedInformation,
+		&i.DraftDistribution,
 	)
 	return i, err
 }
@@ -209,7 +212,7 @@ func (q *Queries) ManagementGameFacts(ctx context.Context, gameID uuid.UUID) ([]
 }
 
 const managementGameSources = `-- name: ManagementGameSources :many
-SELECT s.platform_code,s.external_key,s.source_url,s.active,
+SELECT s.platform_code,s.external_key,s.source_url,s.active,s.channel_name,s.delisted,s.demo,s.free_distribution,
  EXISTS(SELECT 1 FROM collection_bindings b WHERE b.game_source_id=s.id AND b.effective_until IS NULL)::boolean AS bound,
  (SELECT m.observed_at FROM game_source_metadata m WHERE m.game_source_id=s.id AND m.payload IS NOT NULL
   ORDER BY m.observed_at DESC LIMIT 1)::timestamptz AS observed_at
@@ -217,12 +220,16 @@ FROM game_sources s WHERE s.game_id=$1 ORDER BY s.active DESC,s.platform_code,s.
 `
 
 type ManagementGameSourcesRow struct {
-	PlatformCode string             `json:"platform_code"`
-	ExternalKey  string             `json:"external_key"`
-	SourceUrl    string             `json:"source_url"`
-	Active       bool               `json:"active"`
-	Bound        bool               `json:"bound"`
-	ObservedAt   pgtype.Timestamptz `json:"observed_at"`
+	PlatformCode     string             `json:"platform_code"`
+	ExternalKey      string             `json:"external_key"`
+	SourceUrl        string             `json:"source_url"`
+	Active           bool               `json:"active"`
+	ChannelName      string             `json:"channel_name"`
+	Delisted         bool               `json:"delisted"`
+	Demo             bool               `json:"demo"`
+	FreeDistribution bool               `json:"free_distribution"`
+	Bound            bool               `json:"bound"`
+	ObservedAt       pgtype.Timestamptz `json:"observed_at"`
 }
 
 func (q *Queries) ManagementGameSources(ctx context.Context, gameID uuid.UUID) ([]ManagementGameSourcesRow, error) {
@@ -239,6 +246,10 @@ func (q *Queries) ManagementGameSources(ctx context.Context, gameID uuid.UUID) (
 			&i.ExternalKey,
 			&i.SourceUrl,
 			&i.Active,
+			&i.ChannelName,
+			&i.Delisted,
+			&i.Demo,
+			&i.FreeDistribution,
 			&i.Bound,
 			&i.ObservedAt,
 		); err != nil {

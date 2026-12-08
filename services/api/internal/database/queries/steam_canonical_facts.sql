@@ -223,13 +223,6 @@ ORDER BY observed_at,observation_id LIMIT 1;
 SELECT * FROM steam_first_available_reviews WHERE binding_id=ANY(sqlc.arg(binding_ids)::uuid[])
 ORDER BY recorded_at DESC,revision DESC,id DESC LIMIT 1;
 
--- name: RecordSteamFirstAvailable :exec
-INSERT INTO steam_first_available_reviews(binding_id,revision,window_start,window_end,evidence_url,reason,actor_id)
-VALUES ($1,$2,$3,$4,$5,$6,$7);
-
--- name: LockSteamGame :one
-SELECT id,revision,status FROM games WHERE public_id=$1 FOR UPDATE;
-
 -- name: ListSteamGameChanges :many
 SELECT e.* FROM steam_game_changes e JOIN collection_bindings b ON b.id=e.binding_id
  JOIN games g ON g.id=b.game_id

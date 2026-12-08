@@ -8,7 +8,7 @@ import styles from './profile.module.scss'
 const copy = {
   zh: {
     title: 'Steam 发行与价格事实', release: '官方发行', available: '已可用', upcoming: '即将发行',
-    unknown: '未知', none: '无发行日期', tba: '待定', first: '首次正式可用', platforms: '平台支持',
+    unknown: '未知', none: '无发行日期', tba: '待定', first: '首次观察到可用', platforms: '平台支持',
     yes: '支持', no: '不支持', staleFact: '历史观察', unavailable: '来源已撤回', languages: '游戏语言', interface: '界面', subtitles: '字幕', audio: '完整语音',
     prices: '地区报价', stale: '历史报价', player: '近 30 天的玩家采样', observed: '观测', missing: '缺测',
     recent: 'Steam 变化记录', all: '查看变化历史', more: '更多变化', failed: '变化记录暂不可用。', empty: '暂无可核实的变化。',
@@ -16,7 +16,7 @@ const copy = {
   },
   en: {
     title: 'Steam release and price facts', release: 'Official release', available: 'Available', upcoming: 'Upcoming',
-    unknown: 'Unknown', none: 'No release date', tba: 'To be announced', first: 'First available', platforms: 'Platform support',
+    unknown: 'Unknown', none: 'No release date', tba: 'To be announced', first: 'First observed available', platforms: 'Platform support',
     yes: 'Supported', no: 'Unsupported', staleFact: 'Historical observation', unavailable: 'Source withdrawn', languages: 'Game languages', interface: 'Interface', subtitles: 'Subtitles', audio: 'Full audio',
     prices: 'Regional price', stale: 'Historical quote', player: 'Player sampling over the last 30 UTC days', observed: 'Observed', missing: 'Missing',
     recent: 'Steam change history', all: 'View change history', more: 'More changes', failed: 'Change history is temporarily unavailable.', empty: 'No verified changes yet.',
@@ -75,7 +75,7 @@ export function SteamProfileFacts({ value, page }: { value: SteamFacts; page: Pr
   const known = (v?: boolean) => v === undefined ? m.unknown : v ? m.yes : m.no
   const quality = (key: string) => value.quality[key]?.quality === 'stale' ? ' (' + m.staleFact + ')' :
     value.quality[key]?.quality === 'unavailable' ? ' (' + m.unavailable + ')' : ''
-  const release = value.official_release
+  const release = page.state === 'ready' && page.profile.release_state === 'unknown' ? undefined : value.official_release
   const releaseDate = release?.window_start && release.window_end ? calendarWindow(release.window_start,release.window_end,locale)
     : release?.precision === 'tba' ? m.tba : release?.precision === 'none' ? m.none : m.unknown
   return <section id="steam-facts" className={styles.section}>

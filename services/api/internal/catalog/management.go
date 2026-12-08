@@ -125,6 +125,11 @@ func (s *Service) ManagementSite(ctx context.Context, id string) (out SiteManage
 }
 
 type GameManagement struct {
+	Information           GameInformation                  `json:"information"`
+	PublishedInformation  GameInformation                  `json:"published_information"`
+	Distribution          []Source                         `json:"distribution"`
+	PublishedDistribution []Source                         `json:"published_distribution"`
+	SuggestedInformation  GameInformation                  `json:"suggested_information"`
 	PublicID              string                           `json:"public_id"`
 	Slug                  string                           `json:"slug"`
 	Status                string                           `json:"status"`
@@ -177,6 +182,30 @@ func (s *Service) ManagementGame(ctx context.Context, id string) (out GameManage
 		if err != nil {
 			return out, err
 		}
+		out.Information, err = decodeGameInformation(row.DraftInformation)
+		if err != nil {
+			return out, err
+		}
+		out.PublishedInformation, err = decodeGameInformation(row.PublishedInformation)
+		if err != nil {
+			return out, err
+		}
+		out.Distribution, err = gameDraftDistribution(ctx, q, row)
+		if err != nil {
+			return out, err
+		}
+		if row.Status == Published {
+			publishedRow := row
+			publishedRow.DraftDistribution = nil
+			out.PublishedDistribution, err = gameDraftDistribution(ctx, q, publishedRow)
+			if err != nil {
+				return out, err
+			}
+		}
+		out.SuggestedInformation, err = gameSteamSuggestions(ctx, q, row)
+		if err != nil {
+			return out, err
+		}
 		out.Facts = make([]GameManagementFact, 0, len(facts))
 		for _, fact := range facts {
 			out.Facts = append(out.Facts, GameManagementFact{
@@ -210,6 +239,9 @@ func (s *Service) ManagementGame(ctx context.Context, id string) (out GameManage
 			return out, err
 		}
 		public, err := gamePublicationContent(out.PublishedPresentation)
+		if err != nil {
+			return out, err
+		}
 		out.HasUnpublishedChanges, err = gameAssetDraftDiffers(ctx, q, row, draft, public)
 		if err != nil {
 			return out, err
@@ -307,6 +339,8 @@ func (s *Service) SaveManagementSite(ctx context.Context, id string, in SiteMana
 }
 
 type GameManagementEdit struct {
+	Information   *GameInformation   `json:"information,omitempty"`
+	Sources       []Source           `json:"sources,omitempty"`
 	Slug          string             `json:"slug"`
 	SteamAppID    string             `json:"steam_app_id,omitempty"`
 	Localizations []Localization     `json:"localizations"`
@@ -317,7 +351,7 @@ type GameManagementEdit struct {
 func (s *Service) SaveManagementGame(ctx context.Context, id string, in GameManagementEdit) (ManagementResult, error) {
 	var row dbgen.Game
 	var err error
-	data := GameInput{Editorial: Editorial{Slug: in.Slug, Localizations: in.Localizations}}
+	data := GameInput{Editorial: Editorial{Slug: in.Slug, Localizations: in.Localizations}, Sources: in.Sources, Information: in.Information}
 	if id == "" {
 		if in.Revision != 0 || len(in.Localizations) == 0 || len(in.TextAdoptions) > 0 {
 			return ManagementResult{}, ErrInvalid
@@ -341,7 +375,11 @@ func (s *Service) SaveManagementGame(ctx context.Context, id string, in GameMana
 					in.Slug = g.DraftSlug.String
 				}
 			}
-			return saveGameDraft(ctx, q, g, in)
+			next, err := saveGameDraft(ctx, q, g, in)
+			if err != nil {
+				return next, err
+			}
+			return saveGameEditorial(ctx, q, next, in, g.Revision)
 		})
 	}
 	return ManagementResult{Target: row.PublicID, Revision: row.Revision}, err

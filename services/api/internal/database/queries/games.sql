@@ -38,14 +38,18 @@ WHERE game_id=$1 AND locale=$2 AND name=$3 AND summary=$4
 UPDATE game_sources SET active=false WHERE game_id=$1 AND active;
 
 -- name: SaveGameSource :one
-INSERT INTO game_sources (id,game_id,platform_code,external_key,source_url) VALUES ($1,$2,$3,$4,$5)
-ON CONFLICT (platform_code,external_key) DO UPDATE SET source_url=excluded.source_url,active=true
+INSERT INTO game_sources (id,game_id,platform_code,external_key,source_url,channel_name,delisted,demo,free_distribution)
+VALUES (sqlc.arg(id),sqlc.arg(game_id),sqlc.arg(platform_code),
+ coalesce(nullif(sqlc.arg(external_key)::text,''),game_distribution_key(sqlc.arg(platform_code),sqlc.arg(source_url),'')),
+ sqlc.arg(source_url),sqlc.arg(channel_name),sqlc.arg(delisted),sqlc.arg(demo),sqlc.arg(free_distribution))
+ON CONFLICT (platform_code,distribution_key) DO UPDATE SET source_url=excluded.source_url,active=true,
+ channel_name=excluded.channel_name,delisted=excluded.delisted,demo=excluded.demo,free_distribution=excluded.free_distribution
 WHERE game_sources.game_id=excluded.game_id RETURNING id;
 
 -- name: PublishedGame :one
 SELECT e.public_id,e.slug,game_published_text(e.id)::jsonb AS localizations,
- COALESCE((SELECT jsonb_agg(jsonb_build_object('platform_code',x.platform_code,'external_key',x.external_key,'source_url',x.source_url) ORDER BY x.platform_code COLLATE "C",x.external_key COLLATE "C")
- FROM game_sources x WHERE x.game_id=e.id AND x.active),'[]'::jsonb)::jsonb AS sources
+ game_channel_sources(e.id,true)::jsonb AS sources,
+ (SELECT published_information FROM games WHERE id=e.id)::jsonb AS information
 FROM game_channel_public e
 WHERE e.public_id=$1;
 
@@ -54,3 +58,24 @@ SELECT e.public_id,e.slug,game_published_text(e.id)::jsonb AS localizations
 FROM game_channel_public e
 WHERE e.public_id>sqlc.arg(after_public_id)
 ORDER BY e.public_id LIMIT sqlc.arg(page_size);
+
+-- name: GameDistribution :one
+SELECT game_channel_sources(sqlc.arg(game_id),true)::jsonb;
+
+-- name: GameDistributionIdentity :one
+SELECT game_distribution_key(sqlc.arg(platform),sqlc.arg(address),sqlc.arg(external_id))::text;
+
+-- name: GameDistributionOwner :one
+SELECT game_id FROM game_sources WHERE platform_code=$1 AND distribution_key=$2;
+
+-- name: SetGameDraftInformation :exec
+UPDATE games SET draft_information=$2,draft_distribution=$3 WHERE id=$1;
+
+-- name: PublishGameInformation :exec
+UPDATE games SET published_information=draft_information,draft_distribution=NULL WHERE id=$1;
+
+-- name: GameSteamSuggestion :one
+SELECT m.payload FROM games g JOIN game_sources s ON s.game_id=g.id
+JOIN game_source_metadata m ON m.game_source_id=s.id
+WHERE g.id=$1 AND s.active AND s.platform_code='steam' AND NOT s.demo AND m.section='details' AND m.state='present' AND m.payload IS NOT NULL
+ORDER BY (s.id=g.intake_display_source) DESC NULLS LAST,(m.locale='en') DESC,m.observed_at DESC,s.id LIMIT 1;

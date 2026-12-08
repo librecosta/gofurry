@@ -83,7 +83,7 @@ func TestSteamFactsPostgreSQL(t *testing.T) {
 	}
 	exec(`INSERT INTO game_player_daily(game_source_id,egress_region,utc_day,samples)
 VALUES($1,'cn',$2,jsonb_build_object('2',jsonb_build_array(0,$3::timestamptz,$4::uuid,$5::uuid),
- '3',jsonb_build_array(20,$3::timestamptz,$6::uuid,$5::uuid),
+ '3',jsonb_build_array(20,$3::timestamptz+interval '30 minutes',$6::uuid,$5::uuid),
  '4',jsonb_build_array(5,$3::timestamptz,$7::uuid,$8::uuid)))`, source,
 		pgtype.Date{Time: yesterday, Valid: true}, yesterday.Add(time.Hour), uuid.NewV7(), next, uuid.NewV7(), uuid.NewV7(), first)
 	player, err := q.SteamFactsPlayerQuality(ctx, dbgen.SteamFactsPlayerQualityParams{BindingIds: []uuid.UUID{next}, EgressRegion: "cn"})
@@ -98,19 +98,9 @@ VALUES($1,'cn',$2,jsonb_build_object('2',jsonb_build_array(0,$3::timestamptz,$4:
 		ObservedAt: pgtype.Timestamptz{Time: yesterday.Add(time.Hour), Valid: true}, ObservationID: uuid.NewV7()}); err != nil {
 		t.Fatal(err)
 	}
-	review := SteamFirstAvailableEdit{TrackingID: next, WindowStart: "2020-01-01", WindowEnd: "2020-01-01",
-		EvidenceURL: "https://store.steampowered.com/news/app/4200000891/view/10", Reason: "Isolated attestation fixture"}
-	if got, err := RecordSteamFirstAvailable(ctx, q, publicID, review, uuid.NewV7()); err != nil || got.Revision != 1 {
-		t.Fatalf("initial review %+v %v", got, err)
-	}
-	if _, err := RecordSteamFirstAvailable(ctx, q, publicID, review, uuid.NewV7()); err != ErrConflict {
-		t.Fatalf("stale reply %v", err)
-	}
-	review.Revision = 1
-	review.WindowStart = "2019-12-30"
-	if got, err := RecordSteamFirstAvailable(ctx, q, publicID, review, uuid.NewV7()); err != nil || got.Revision != 2 {
-		t.Fatalf("correction %+v %v", got, err)
-	}
+	exec(`INSERT INTO steam_first_available_reviews(binding_id,revision,window_start,window_end,evidence_url,reason,actor_id)
+      VALUES ($1,1,'2020-01-01','2020-01-01','https://store.steampowered.com/news/app/4200000891/view/10','Historical fixture',$2),
+      ($1,2,'2019-12-30','2020-01-01','https://store.steampowered.com/news/app/4200000891/view/10','Historical correction',$2)`, next, uuid.NewV7())
 	day := pgtype.Date{Time: start.AddDate(0, 0, 1), Valid: true}
 	n, err := projectSteamChanges(ctx, q, first, day, true)
 	if err != nil || n != 7 {
@@ -209,10 +199,8 @@ VALUES($1,'cn',$2,jsonb_build_object('2',jsonb_build_array(0,$3::timestamptz,$4:
 		facts.PriceDays[1].Final.Int64 != 90 || len(facts.PriceEvidence) != 1 || facts.PriceEvidence[0].Final.Int64 != 80 {
 		t.Fatalf("both active source lineages must contribute with scoped evidence: %+v", facts)
 	}
-	review.TrackingID, review.Revision = native, 2
-	if got, err := RecordSteamFirstAvailable(ctx, q, publicID, review, uuid.NewV7()); err != nil || got.Revision != 3 ||
-		count("SELECT count(*) FROM steam_first_available_reviews WHERE binding_id=$1", next) != 3 ||
-		count("SELECT count(*) FROM steam_first_available_reviews WHERE binding_id=$1", native) != 0 {
-		t.Fatalf("V2 primary tracking must retain the original review lineage: %+v %v", got, err)
+	if facts.FirstAvailable == nil || facts.FirstAvailable.WindowStart != yesterday.Format(time.DateOnly) ||
+		facts.FirstAvailable.WindowEnd != yesterday.Format(time.DateOnly) {
+		t.Fatalf("public first availability must use actual observations: %+v", facts.FirstAvailable)
 	}
 }

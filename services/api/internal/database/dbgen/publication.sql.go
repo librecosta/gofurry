@@ -83,7 +83,7 @@ func (q *Queries) InitialSitePolicy(ctx context.Context, id uuid.UUID) (Site, er
 }
 
 const lockGamePublicID = `-- name: LockGamePublicID :one
-SELECT id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, intake_display_source, first_published_at, content_rating, draft_slug FROM games WHERE public_id=$1 FOR UPDATE
+SELECT id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, intake_display_source, first_published_at, content_rating, draft_slug, draft_information, published_information, draft_distribution FROM games WHERE public_id=$1 FOR UPDATE
 `
 
 func (q *Queries) LockGamePublicID(ctx context.Context, publicID string) (Game, error) {
@@ -103,6 +103,9 @@ func (q *Queries) LockGamePublicID(ctx context.Context, publicID string) (Game, 
 		&i.FirstPublishedAt,
 		&i.ContentRating,
 		&i.DraftSlug,
+		&i.DraftInformation,
+		&i.PublishedInformation,
+		&i.DraftDistribution,
 	)
 	return i, err
 }

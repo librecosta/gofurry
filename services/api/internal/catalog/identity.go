@@ -50,9 +50,13 @@ type Address struct {
 }
 
 type Source struct {
-	PlatformCode string `json:"platform_code"`
-	ExternalKey  string `json:"external_key"`
-	SourceURL    string `json:"source_url,omitempty"`
+	PlatformCode     string `json:"platform_code"`
+	ExternalKey      string `json:"external_key,omitempty"`
+	ChannelName      string `json:"channel_name,omitempty"`
+	Delisted         bool   `json:"delisted,omitzero"`
+	Demo             bool   `json:"demo,omitzero"`
+	FreeDistribution bool   `json:"free_distribution,omitzero"`
+	SourceURL        string `json:"source_url,omitempty"`
 }
 
 type Editorial struct {
@@ -67,7 +71,8 @@ type SiteInput struct {
 
 type GameInput struct {
 	Editorial
-	Sources []Source
+	Sources     []Source
+	Information *GameInformation
 }
 
 func newPublicID() string {
@@ -181,29 +186,55 @@ func normalizeSources(in []Source) ([]Source, error) {
 	for _, s := range in {
 		s.PlatformCode = strings.ToLower(strings.TrimSpace(s.PlatformCode))
 		s.ExternalKey = strings.TrimSpace(s.ExternalKey)
-		if !platformCode.MatchString(s.PlatformCode) || !validText(s.ExternalKey, 1, 160, false) {
+		s.SourceURL = strings.TrimSpace(s.SourceURL)
+		s.ChannelName = strings.TrimSpace(s.ChannelName)
+		if !slices.Contains(gameDistributionPlatforms, s.PlatformCode) || !validText(s.ExternalKey, 0, 160, false) || !validText(s.ChannelName, 0, 100, false) || s.Demo && s.FreeDistribution {
 			return nil, ErrInvalid
 		}
 		if s.SourceURL != "" {
 			var err error
+			s.SourceURL = PublicVisitURL(s.SourceURL)
+			if s.SourceURL == "" {
+				return nil, ErrInvalid
+			}
 			s.SourceURL, err = normalizeURL(s.SourceURL)
 			if err != nil {
 				return nil, err
 			}
 		}
 		if s.PlatformCode == "steam" {
+			if s.FreeDistribution {
+				return nil, ErrInvalid
+			}
+			if s.SourceURL != "" {
+				u, _ := url.Parse(s.SourceURL)
+				parts := strings.Split(strings.Trim(u.Path, "/"), "/")
+				if u.Host != "store.steampowered.com" || len(parts) < 2 || parts[0] != "app" || s.ExternalKey != "" && s.ExternalKey != parts[1] {
+					return nil, ErrInvalid
+				}
+				s.ExternalKey = parts[1]
+			}
 			appID, err := strconv.ParseUint(s.ExternalKey, 10, 32)
 			if err != nil || appID == 0 || !decimal.MatchString(s.ExternalKey) {
 				return nil, ErrInvalid
 			}
 			s.ExternalKey = strconv.FormatUint(appID, 10)
 			steamURL := "https://store.steampowered.com/app/" + s.ExternalKey
-			if s.SourceURL != "" && s.SourceURL != steamURL && s.SourceURL != steamURL+"/" {
-				return nil, ErrInvalid
-			}
+
 			s.SourceURL = steamURL + "/"
 		}
-		key := [2]string{s.PlatformCode, s.ExternalKey}
+		if s.PlatformCode != "steam" && s.SourceURL == "" && s.ExternalKey == "" {
+			return nil, ErrInvalid
+		}
+		if s.PlatformCode != "other" {
+			s.ChannelName = ""
+		}
+		identity := s.ExternalKey
+		if s.PlatformCode != "steam" && s.SourceURL != "" {
+			identity = s.SourceURL
+			s.ExternalKey = ""
+		}
+		key := [2]string{s.PlatformCode, identity}
 		if seen[key] {
 			return nil, ErrInvalid
 		}
@@ -214,7 +245,10 @@ func normalizeSources(in []Source) ([]Source, error) {
 		if byPlatform := strings.Compare(a.PlatformCode, b.PlatformCode); byPlatform != 0 {
 			return byPlatform
 		}
-		return strings.Compare(a.ExternalKey, b.ExternalKey)
+		if key := strings.Compare(a.ExternalKey, b.ExternalKey); key != 0 {
+			return key
+		}
+		return strings.Compare(a.SourceURL, b.SourceURL)
 	})
 	return out, nil
 }

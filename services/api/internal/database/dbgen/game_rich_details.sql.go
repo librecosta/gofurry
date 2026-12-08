@@ -143,6 +143,74 @@ func (q *Queries) ListGameRichDetails(ctx context.Context, gameID uuid.UUID) ([]
 	return items, nil
 }
 
+const publicGameSourceRequirements = `-- name: PublicGameSourceRequirements :many
+SELECT DISTINCT ON (s.id) m.id, m.game_source_id, m.collection_source_id, m.binding_id, m.target_id, m.namespace, m.capability, m.output_schema, m.locale, m.store_country, m.egress_region, m.requested_egress_region, m.scope_key, m.epoch, m.position, m.event_at, m.state, m.observation_id, m.content_hash, m.ruleset, m.observed_at, m.confirmed_at, m.payload
+FROM game_sources s JOIN game_source_media m ON m.game_source_id=s.id
+JOIN collection_bindings b ON b.id=m.binding_id AND b.game_source_id=s.id AND b.game_id=s.game_id
+JOIN game_channel_public g ON g.id=s.game_id
+WHERE g.public_id=$1 AND s.active AND NOT s.demo AND b.effective_until IS NULL
+ AND m.state='present' AND m.output_schema=3 AND m.ruleset='gofurry-steam-rich-3'
+ AND m.payload ?| ARRAY['pc_requirements','mac_requirements','linux_requirements']
+ORDER BY s.id,(m.store_country=$2::text) DESC,(m.locale=$3::text) DESC,
+ (m.egress_region=$4::text) DESC,(m.locale='en') DESC,m.confirmed_at DESC,m.id DESC
+`
+
+type PublicGameSourceRequirementsParams struct {
+	PublicID string `json:"public_id"`
+	Country  string `json:"country"`
+	Language string `json:"language"`
+	Egress   string `json:"egress"`
+}
+
+func (q *Queries) PublicGameSourceRequirements(ctx context.Context, arg PublicGameSourceRequirementsParams) ([]GameSourceMedium, error) {
+	rows, err := q.db.Query(ctx, publicGameSourceRequirements,
+		arg.PublicID,
+		arg.Country,
+		arg.Language,
+		arg.Egress,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GameSourceMedium{}
+	for rows.Next() {
+		var i GameSourceMedium
+		if err := rows.Scan(
+			&i.ID,
+			&i.GameSourceID,
+			&i.CollectionSourceID,
+			&i.BindingID,
+			&i.TargetID,
+			&i.Namespace,
+			&i.Capability,
+			&i.OutputSchema,
+			&i.Locale,
+			&i.StoreCountry,
+			&i.EgressRegion,
+			&i.RequestedEgressRegion,
+			&i.ScopeKey,
+			&i.Epoch,
+			&i.Position,
+			&i.EventAt,
+			&i.State,
+			&i.ObservationID,
+			&i.ContentHash,
+			&i.Ruleset,
+			&i.ObservedAt,
+			&i.ConfirmedAt,
+			&i.Payload,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const saveGameDraftRichDetails = `-- name: SaveGameDraftRichDetails :exec
 INSERT INTO game_draft_rich_details (game_id,locale,details) VALUES ($1,$2,$3)
 ON CONFLICT (game_id,locale) DO UPDATE SET details=excluded.details

@@ -2,7 +2,6 @@ package management
 
 import (
 	"context"
-	"uuid"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/librecosta/gofurry/services/api/internal/catalog"
@@ -37,14 +36,6 @@ func (o *Operations) steamFacts(g fiber.Router) {
 		}
 		return c.JSON(status)
 	})
-	g.Post("/games/:id/first-available", editOnly, writeOperation(o, "game.first_available",
-		func(ctx context.Context, _ *catalog.Service, q *dbgen.Queries, id string, in catalog.SteamFirstAvailableEdit, decision catalog.PublicationDecision) (catalog.ManagementResult, error) {
-			actor, err := uuid.Parse(decision.Actor)
-			if err != nil {
-				return catalog.ManagementResult{}, catalog.ErrInvalid
-			}
-			return catalog.RecordSteamFirstAvailable(ctx, q, id, in, actor)
-		}))
 	g.Post("/games/:id/changes/rebuild", editOnly, writeOperation(o, "game.changes.rebuild",
 		func(ctx context.Context, _ *catalog.Service, q *dbgen.Queries, id string, in catalog.SteamChangeRebuild, _ catalog.PublicationDecision) (catalog.ManagementResult, error) {
 			return catalog.RebuildSteamChanges(ctx, q, id, in)

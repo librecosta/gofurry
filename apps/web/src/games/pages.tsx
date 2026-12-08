@@ -39,14 +39,15 @@ function Card({ game, page, eager = false, compact = false }: { game: Game; page
     ? new Intl.NumberFormat(page.locale === 'zh' ? 'zh-CN' : 'en', { style: 'currency', currency: amounts.currency }).format(amounts.final / 100)
     : quote?.state === 'free' ? m.free : undefined
   const release = game.release
-  const platforms = [...new Set(game.platforms.map(platform => platform.platform_code))]
+  const platforms = [...new Set(game.platforms.filter(platform => !platform.delisted && !platform.demo).map(platform =>
+    platform.channel_name || stores.includes(platform.platform_code as typeof stores[number]) && m[platform.platform_code as typeof stores[number]] || platform.platform_code))]
   return <article className={compact ? styles.compact : styles.card}>
     {!compact && <Cover game={game} eager={eager} />}
     <div className={styles.cardBody}>
       <h3><Link to={gameHref(game, page)} lang={localized.locale}>{localized.name}</Link></h3>
       {!compact && localized.summary && <p className={styles.summary} lang={localized.locale}>{localized.summary}</p>}
       <ul className={styles.markers}>
-        {platforms.map(code => <li key={code}>{code === 'steam' || code === 'itch_io' ? m[code] : code}</li>)}
+        {platforms.map(label => <li key={label}>{label}</li>)}
         {game.editorial_tags.map(tag => <li key={tag.code}>{tag.name}</li>)}
       </ul>
       {game.systems.length > 0 && !compact && <p className={styles.metadata}>{game.systems.map(os => m[os]).join(' · ')}</p>}

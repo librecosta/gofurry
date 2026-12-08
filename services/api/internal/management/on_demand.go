@@ -44,17 +44,18 @@ type prefillText struct {
 }
 
 type editorialPrefill struct {
-	SourceKey  string         `json:"source_key"`
-	GameType   string         `json:"game_type,omitempty"`
-	SourceURL  string         `json:"source_url,omitempty"`
-	FinalURL   string         `json:"final_url,omitempty"`
-	HTTPStatus int            `json:"http_status,omitzero"`
-	Redirects  jsontext.Value `json:"redirects,omitempty"`
-	Icons      []string       `json:"icons,omitempty"`
-	Image      string         `json:"image,omitempty"`
-	Texts      []prefillText  `json:"texts"`
-	Sections   []string       `json:"sections"`
-	Media      []prefillMedia `json:"media,omitempty"`
+	SuggestedInformation *catalog.GameInformation `json:"suggested_information,omitempty"`
+	SourceKey            string                   `json:"source_key"`
+	GameType             string                   `json:"game_type,omitempty"`
+	SourceURL            string                   `json:"source_url,omitempty"`
+	FinalURL             string                   `json:"final_url,omitempty"`
+	HTTPStatus           int                      `json:"http_status,omitzero"`
+	Redirects            jsontext.Value           `json:"redirects,omitempty"`
+	Icons                []string                 `json:"icons,omitempty"`
+	Image                string                   `json:"image,omitempty"`
+	Texts                []prefillText            `json:"texts"`
+	Sections             []string                 `json:"sections"`
+	Media                []prefillMedia           `json:"media,omitempty"`
 }
 
 type prefillMedia struct {
@@ -241,9 +242,7 @@ func (out *editorialPrefill) readSteam(sections []collection.PrefillSection) {
 			Language string `json:"language"`
 		}
 		var data struct {
-			Type      string `json:"type"`
-			Name      string `json:"name"`
-			Summary   string `json:"description"`
+			catalog.SteamDetails
 			SourceURL string `json:"source_url"`
 		}
 		if json.Unmarshal(section.Data, &data) != nil || json.Unmarshal([]byte(section.Condition), &condition) != nil ||
@@ -251,11 +250,17 @@ func (out *editorialPrefill) readSteam(sections []collection.PrefillSection) {
 			continue
 		}
 		out.GameType, out.SourceURL = data.Type, data.SourceURL
+		if out.SuggestedInformation == nil || condition.Language == "english" {
+			info := catalog.SteamEditorialSuggestions(data.SteamDetails)
+			if len(info.RuntimePlatforms)+len(info.SupportedLanguages) > 0 {
+				out.SuggestedInformation = &info
+			}
+		}
 		if slices.ContainsFunc(out.Texts, func(t prefillText) bool { return t.RequestedLanguage == condition.Language }) {
 			continue
 		}
-		text := prefillText{RequestedLanguage: condition.Language, Name: data.Name, Summary: data.Summary, State: "language_unverified"}
-		evidence := data.Summary
+		text := prefillText{RequestedLanguage: condition.Language, Name: data.Name, Summary: data.Description, State: "language_unverified"}
+		evidence := data.Description
 		if strings.TrimSpace(evidence) == "" {
 			evidence = data.Name
 		}

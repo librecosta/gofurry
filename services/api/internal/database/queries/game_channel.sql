@@ -17,7 +17,7 @@ WITH picked AS MATERIALIZED (
 SELECT game_channel_card(g.id,g.public_id,g.slug,g.first_published_at,
  CASE sqlc.arg(language)::text WHEN 'zh-cn' THEN 'zh' ELSE 'en' END,
  f.genres,f.systems,f.release_state,f.release,
- (SELECT q.price FROM game_channel_quotes(sqlc.arg(country),sqlc.arg(currency)::text,sqlc.arg(egress)) q(game_id,game_source_id,locale,confirmed_at,price)
+ (SELECT q.price FROM game_recommended_quotes(sqlc.arg(country),sqlc.arg(currency)::text,sqlc.arg(egress)) q(game_id,game_source_id,locale,confirmed_at,price)
   WHERE q.game_id=g.id ORDER BY (q.game_source_id=g.intake_display_source) DESC NULLS LAST,
    (q.locale=sqlc.arg(language)) DESC,q.confirmed_at DESC,q.game_source_id LIMIT 1))::jsonb AS card,
  (g.first_published_at IS NULL)::integer AS e_bucket,
@@ -38,7 +38,7 @@ WITH settings AS NOT MATERIALIZED (
  sqlc.arg(phase_filter)::text AS phase,sqlc.arg(price_filter)::text AS price,sqlc.arg(keyword)::text AS keyword,
  sqlc.arg(tag_filter)::text AS tag
 ), prices AS NOT MATERIALIZED (
- SELECT q.* FROM settings p CROSS JOIN LATERAL game_channel_quotes(p.country,p.currency,p.egress) q(game_id,game_source_id,locale,confirmed_at,price)
+ SELECT q.* FROM settings p CROSS JOIN LATERAL game_recommended_quotes(p.country,p.currency,p.egress) q(game_id,game_source_id,locale,confirmed_at,price)
 ), works AS (
  SELECT g.*,0 AS position FROM game_channel_public g WHERE sqlc.arg(view_kind)::text='directory'
  UNION ALL
@@ -67,8 +67,10 @@ WITH settings AS NOT MATERIALIZED (
  AND (e.phase='' OR f.release_state=e.phase)
  AND (e.keyword='' OR EXISTS (SELECT 1 FROM game_channel_locales t WHERE t.game_id=e.id
   AND (strpos(normalize(lower(t.name),NFKC),e.keyword)>0 OR strpos(normalize(lower(t.summary),NFKC),e.keyword)>0))
-  OR EXISTS (SELECT 1 FROM unnest(f.developers) d WHERE strpos(normalize(lower(d),NFKC),e.keyword)>0))
- AND (e.price='' OR (e.price='free' AND q.price->>'state'='free') OR
+  OR EXISTS (SELECT 1 FROM unnest(f.developers) d WHERE strpos(normalize(lower(d),NFKC),e.keyword)>0)
+  OR EXISTS (SELECT 1 FROM game_sources s WHERE s.game_id=e.id AND s.active
+   AND (strpos(lower(s.source_url),e.keyword)>0 OR (s.platform_code='steam' AND s.external_key=e.keyword))))
+ AND (e.price='' OR (e.price='free' AND (game_free_distribution(e.id) OR EXISTS (SELECT 1 FROM prices free WHERE free.game_id=e.id AND free.price->>'state'='free'))) OR
   (e.price='discount' AND q.price->>'state' IN ('priced','zero_price')
    AND (q.price#>>'{amounts,discount_percent}')::int>0
    AND (q.price#>>'{amounts,initial}')::bigint>(q.price#>>'{amounts,final}')::bigint))
@@ -111,7 +113,7 @@ WITH settings AS (
  CROSS JOIN LATERAL game_channel_facts(g.id,g.intake_display_source,CASE p.locale WHEN 'zh' THEN 'zh-cn' ELSE 'en' END,p.country,p.egress) f(genres,systems,developers,release_state,release_day,release)
 ), quotes AS MATERIALIZED (
  SELECT DISTINCT ON (q.game_id) q.game_id,q.price,q.confirmed_at FROM settings p
- CROSS JOIN LATERAL game_channel_quotes(p.country,p.currency,p.egress) q(game_id,game_source_id,locale,confirmed_at,price) JOIN game_channel_public g ON g.id=q.game_id
+ CROSS JOIN LATERAL game_recommended_quotes(p.country,p.currency,p.egress) q(game_id,game_source_id,locale,confirmed_at,price) JOIN game_channel_public g ON g.id=q.game_id
  ORDER BY q.game_id,(q.game_source_id=g.intake_display_source) DESC NULLS LAST,
  (q.locale=CASE p.locale WHEN 'zh' THEN 'zh-cn' ELSE 'en' END) DESC,q.confirmed_at DESC,q.game_source_id
 ), lanes AS (
@@ -226,3 +228,9 @@ ORDER BY f.slot;
 -- name: SetGameChannelFeature :one
 UPDATE game_channel_features SET entity_id=sqlc.narg(entity_id)::uuid,revision=revision+1
 WHERE slot=sqlc.arg(slot) AND revision=sqlc.arg(expected_revision) RETURNING revision;
+
+-- name: GameProfileRelease :one
+SELECT f.release_state::text AS release_state,f.release::jsonb AS release,game_free_distribution(g.id)::boolean AS free_distribution
+FROM game_channel_public g CROSS JOIN LATERAL
+ game_channel_facts(g.id,g.intake_display_source,sqlc.arg(language),sqlc.arg(country),sqlc.arg(egress)) f(genres,systems,developers,release_state,release_day,release)
+WHERE g.public_id=sqlc.arg(public_id);

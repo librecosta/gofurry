@@ -354,9 +354,3 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
   article { min-inline-size: 0; }
 }
-
-.richTable {
-  overflow-x: auto;
-  table { border-collapse: collapse; inline-size: 100%; }
-  th, td { padding: 0.4rem 0.6rem; text-align: start; }
-}

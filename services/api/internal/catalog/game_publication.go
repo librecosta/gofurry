@@ -81,7 +81,7 @@ func gamePreviewToken(game dbgen.Game, draft []byte) (string, error) {
 }
 
 func gameDraftDiffers(game dbgen.Game, draft, published []byte) bool {
-	return game.DraftSlug.Valid || !bytes.Equal(draft, published)
+	return game.DraftSlug.Valid || len(game.DraftDistribution) > 0 || !bytes.Equal(game.DraftInformation, game.PublishedInformation) || !bytes.Equal(draft, published)
 }
 
 func reviewedSteamMedia(media SteamMedia) SteamMedia {
@@ -163,6 +163,18 @@ func (s *Service) publishManagementGame(ctx context.Context, id string, in GameP
 				next, err = q.PublishReviewedGame(ctx, g.ID)
 			}
 			if err != nil {
+				return g, err
+			}
+			if len(g.DraftDistribution) > 0 {
+				sources, err := gameDraftDistribution(ctx, q, g)
+				if err != nil {
+					return g, err
+				}
+				if err = replaceGameDistribution(ctx, q, g.ID, sources); err != nil {
+					return g, err
+				}
+			}
+			if err = q.PublishGameInformation(ctx, g.ID); err != nil {
 				return g, err
 			}
 			if err = q.ClearGamePublicationSnapshot(ctx, g.ID); err != nil {

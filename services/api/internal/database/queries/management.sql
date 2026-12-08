@@ -48,7 +48,7 @@ SELECT * FROM games WHERE public_id=$1 FOR SHARE;
 SELECT locale,name,summary,text_source_id,text_observation_id FROM game_localizations WHERE game_id=$1 ORDER BY locale;
 
 -- name: ManagementGameSources :many
-SELECT s.platform_code,s.external_key,s.source_url,s.active,
+SELECT s.platform_code,s.external_key,s.source_url,s.active,s.channel_name,s.delisted,s.demo,s.free_distribution,
  EXISTS(SELECT 1 FROM collection_bindings b WHERE b.game_source_id=s.id AND b.effective_until IS NULL)::boolean AS bound,
  (SELECT m.observed_at FROM game_source_metadata m WHERE m.game_source_id=s.id AND m.payload IS NOT NULL
   ORDER BY m.observed_at DESC LIMIT 1)::timestamptz AS observed_at

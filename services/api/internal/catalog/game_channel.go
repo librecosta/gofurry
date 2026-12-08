@@ -62,10 +62,13 @@ func (c *ChannelCriteria) normalize(kind string) error {
 		c.Sort = "added_desc"
 	}
 	if !slices.Contains([]string{"added_desc", "name_asc", "release_desc", "upcoming_asc"}, c.Sort) ||
-		!slices.Contains([]string{"", "steam", "itch_io"}, c.Store) || !slices.Contains([]string{"", "windows", "mac", "linux"}, c.System) ||
+		(c.Store != "" && !slices.Contains(gameDistributionPlatforms, c.Store)) || (c.System != "" && c.System != "mac" && !slices.Contains(gameRuntimePlatforms, c.System)) ||
 		!slices.Contains([]string{"", "released", "upcoming", "unknown"}, c.Phase) || !slices.Contains([]string{"", "free", "discount"}, c.Price) ||
 		len(c.Genres) > len(channelGenres) {
 		return ErrInvalid
+	}
+	if c.System == "mac" {
+		c.System = "macos"
 	}
 	c.Genres = append([]string{}, c.Genres...)
 	slices.Sort(c.Genres)
@@ -105,6 +108,7 @@ type GameRelease struct {
 	Text          string    `json:"text"`
 	Precision     string    `json:"precision"`
 	Day           *string   `json:"day"`
+	EarlyAccess   *bool     `json:"early_access,omitempty"`
 	StoreCountry  string    `json:"store_country"`
 	Locale        string    `json:"locale"`
 	ObservedAt    time.Time `json:"observed_at"`

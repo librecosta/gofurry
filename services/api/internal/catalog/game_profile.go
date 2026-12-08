@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"context"
+	json "encoding/json/v2"
 	"net/url"
 	"path"
 	"slices"
@@ -14,13 +15,18 @@ import (
 
 type GameProfile struct {
 	Summary
-	PublishedDetails *PublicGameRichDetails `json:"published_details,omitempty"`
-	Gallery          *PublicGameGallery     `json:"gallery_presentation,omitempty"`
-	SteamFacts       *PublicSteamFacts      `json:"steam_facts,omitempty"`
-	Sources          []GameProfileSource    `json:"sources"`
-	News             ChannelPage[GameStory] `json:"news"`
-	NewsStatus       string                 `json:"news_status"`
-	Related          []RelatedGame          `json:"related"`
+	GameInformation
+	SystemRequirements []GameSystemRequirements `json:"system_requirements,omitempty"`
+	ReleaseState       string                   `json:"release_state"`
+	Release            *GameRelease             `json:"release,omitempty"`
+	FreeDistribution   bool                     `json:"free_distribution,omitzero"`
+	PublishedDetails   *PublicGameRichDetails   `json:"published_details,omitempty"`
+	Gallery            *PublicGameGallery       `json:"gallery_presentation,omitempty"`
+	SteamFacts         *PublicSteamFacts        `json:"steam_facts,omitempty"`
+	Sources            []GameProfileSource      `json:"sources"`
+	News               ChannelPage[GameStory]   `json:"news"`
+	NewsStatus         string                   `json:"news_status"`
+	Related            []RelatedGame            `json:"related"`
 }
 
 type RelatedGame struct {
@@ -90,18 +96,17 @@ func validAppID(id string) bool {
 }
 
 func officialGameURL(source Source) string {
+	if source.Delisted {
+		return ""
+	}
 	switch source.PlatformCode {
 	case "steam":
 		if validAppID(source.ExternalKey) {
 			return "https://store.steampowered.com/app/" + source.ExternalKey + "/"
 		}
-	case "itch_io":
-		address := PublicVisitURL(source.SourceURL)
-		u, err := url.Parse(address)
-		if err == nil && u.Scheme == "https" && u.Host == u.Hostname() && u.RawQuery == "" && !u.ForceQuery &&
-			strings.HasSuffix(u.Host, ".itch.io") && strings.Count(u.Host, ".") == 2 &&
-			u.Path != "/" && strings.Count(strings.TrimSuffix(u.Path, "/"), "/") == 1 {
-			return address
+	default:
+		if slices.Contains(gameDistributionPlatforms, source.PlatformCode) {
+			return PublicVisitURL(source.SourceURL)
 		}
 	}
 	return ""
@@ -168,12 +173,17 @@ func readStoreEvidence(m *SteamMetadata) StoreEvidence {
 
 func projectGameSource(item GameSourceSnapshot, preferred bool, locale, country string) GameProfileSource {
 	out := GameProfileSource{Source: item.Source, Active: item.Active, Preferred: preferred, Quotes: []StoreQuote{}}
-	out.SourceURL = officialGameURL(item.Source)
+	if item.Active {
+		out.SourceURL = officialGameURL(item.Source)
+	} else {
+		out.SourceURL = ""
+	}
 	if item.PlatformCode != "steam" || !validAppID(item.ExternalKey) {
 		return out
 	}
 	if selected := preferredSteamDetails(item.Metadata, locale, country); selected != nil {
 		details := *selected.Details
+		out.Demo = out.Demo || details.Type == "demo"
 		details.Content, details.Release = nil, nil
 		details.Name, details.Description = "", ""
 		out.Details = &StoreDetails{StoreEvidence: readStoreEvidence(selected), SteamDetails: details, GenreCodes: selected.GenreCodes}
@@ -242,9 +252,21 @@ func (s *Service) PublicGameProfile(ctx context.Context, market ChannelMarket, i
 		return GameProfile{}, err
 	}
 	out := GameProfile{
-		Summary:          p.Summary,
+		Summary: p.Summary, GameInformation: p.GameInformation,
 		PublishedDetails: publishedGameRichDetails(p.Presentation, locale),
 		Sources:          []GameProfileSource{}, Related: []RelatedGame{}, NewsStatus: "available",
+	}
+	out.SystemRequirements, err = readGameSystemRequirements(ctx, q, id, steamLocale(locale), country, egress)
+	if err != nil {
+		return GameProfile{}, classify(err)
+	}
+	release, err := q.GameProfileRelease(ctx, dbgen.GameProfileReleaseParams{PublicID: id, Language: steamLocale(locale), Country: country, Egress: egress})
+	if err != nil {
+		return GameProfile{}, classify(err)
+	}
+	out.ReleaseState, out.FreeDistribution = release.ReleaseState, release.FreeDistribution
+	if len(release.Release) > 0 && json.Unmarshal(release.Release, &out.Release) != nil {
+		return GameProfile{}, ErrUnavailable
 	}
 	out.Gallery, err = readPublicGameGallery(ctx, q, id, locale, 0, -1)
 	if err != nil {
@@ -261,6 +283,15 @@ func (s *Service) PublicGameProfile(ctx context.Context, market ChannelMarket, i
 		}
 		for _, row := range recent.Items[:min(5, len(recent.Items))] {
 			facts.Changes = append(facts.Changes, publicSteamChange(row))
+		}
+		if (out.Release != nil && out.Release.AppID != facts.AppID) || !slices.ContainsFunc(p.Sources, func(source GameSourceSnapshot) bool {
+			if source.PlatformCode != "steam" || source.ExternalKey != facts.AppID || !source.Active || source.Demo {
+				return false
+			}
+			details := preferredSteamDetails(source.Metadata, steamLocale(locale), country)
+			return details == nil || details.Details.Type != "demo"
+		}) {
+			facts.OfficialRelease, facts.ReleaseObservedAt, facts.FirstAvailable = nil, nil, nil
 		}
 		out.SteamFacts = &facts.PublicSteamFacts
 	}
@@ -280,7 +311,13 @@ func (s *Service) PublicGameProfile(ctx context.Context, market ChannelMarket, i
 		})
 	}
 	for _, source := range p.Sources {
-		out.Sources = append(out.Sources, projectGameSource(source, p.PreferredSource != nil && source.ID == *p.PreferredSource, steamLocale(locale), country))
+		projected := projectGameSource(source, p.PreferredSource != nil && source.ID == *p.PreferredSource, steamLocale(locale), country)
+		if projected.Active && !projected.Delisted && !projected.Demo {
+			out.FreeDistribution = out.FreeDistribution || slices.ContainsFunc(projected.Quotes, func(q StoreQuote) bool {
+				return q.StoreCountry == country && q.State == "free" && time.Since(q.ConfirmedAt) <= 48*time.Hour
+			})
+		}
+		out.Sources = append(out.Sources, projected)
 	}
 	rows, err := q.RelatedGameProfiles(ctx, dbgen.RelatedGameProfilesParams{PublicID: id, Locale: locale})
 	if err != nil {

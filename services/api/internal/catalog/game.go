@@ -29,7 +29,20 @@ func (s *Service) CreateGame(ctx context.Context, in GameInput) (dbgen.Game, err
 				return row, err
 			}
 		}
-		return row, saveGameSources(ctx, q, row.ID, in.Sources)
+		if err := checkGameDistribution(ctx, q, row.ID, in.Sources); err != nil {
+			return row, err
+		}
+		if err := saveGameSources(ctx, q, row.ID, in.Sources); err != nil {
+			return row, err
+		}
+		if in.Information == nil {
+			return row, nil
+		}
+		info, err := normalizeGameInformation(*in.Information)
+		if err != nil {
+			return row, err
+		}
+		return row, q.SetGameDraftInformation(ctx, dbgen.SetGameDraftInformationParams{ID: row.ID, DraftInformation: info})
 	})
 }
 
@@ -94,10 +107,10 @@ func (s *Service) EditGame(ctx context.Context, id uuid.UUID, revision int64, in
 }
 
 func editGameSources(ctx context.Context, q *dbgen.Queries, row dbgen.Game, sources []Source, previousRevision int64) (dbgen.Game, error) {
-	if err := saveGameSources(ctx, q, row.ID, sources); err != nil {
+	if err := checkGameDistribution(ctx, q, row.ID, sources); err != nil {
 		return row, err
 	}
-	if err := q.CloseRemovedGameBindings(ctx, &row.ID); err != nil {
+	if err := replaceGameDistribution(ctx, q, row.ID, sources); err != nil {
 		return row, err
 	}
 	if row.Revision != previousRevision {
@@ -113,6 +126,7 @@ func saveGameSources(ctx context.Context, q *dbgen.Queries, id uuid.UUID, source
 	for _, source := range sources {
 		_, err := q.SaveGameSource(ctx, dbgen.SaveGameSourceParams{
 			ID: uuid.NewV7(), GameID: id, PlatformCode: source.PlatformCode, ExternalKey: source.ExternalKey, SourceUrl: source.SourceURL,
+			ChannelName: source.ChannelName, Delisted: source.Delisted, Demo: source.Demo, FreeDistribution: source.FreeDistribution,
 		})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrConflict

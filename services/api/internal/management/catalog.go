@@ -5,9 +5,11 @@ import (
 	"context"
 	"errors"
 	"io"
+	"slices"
 	"strconv"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/jackc/pgx/v5"
 	"github.com/librecosta/gofurry/services/api/internal/catalog"
 	"github.com/librecosta/gofurry/services/api/internal/collection"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
@@ -246,14 +248,32 @@ func (o *Operations) games(g fiber.Router) {
 
 	g.Get("/games/:id", readOperation(o.Catalog.ManagementGame))
 	save := func(ctx context.Context, s *catalog.Service, q *dbgen.Queries, id string, in catalog.GameManagementEdit, _ catalog.PublicationDecision) (catalog.ManagementResult, error) {
-		if id == "" && in.SteamAppID != "" {
-			return collection.CreateSteamDraft(ctx, s, q, in)
+		if id == "" {
+			if in.SteamAppID != "" {
+				return collection.CreateSteamDraft(ctx, s, q, in)
+			}
+			for _, proposed := range in.Sources {
+				if proposed.PlatformCode != "steam" {
+					continue
+				}
+				source, err := catalog.NormalizeGameSource(proposed)
+				if err != nil {
+					return catalog.ManagementResult{}, err
+				}
+				existing, err := q.ExistingSteamGame(ctx, source.ExternalKey)
+				if err == nil {
+					return catalog.ManagementResult{}, collection.SteamGameExists(existing)
+				}
+				if !errors.Is(err, pgx.ErrNoRows) {
+					return catalog.ManagementResult{}, err
+				}
+			}
 		}
 		return s.SaveManagementGame(ctx, id, in)
 	}
 	g.Post("/games", editOnly, writeOperation(o, "game.create", func(ctx context.Context, s *catalog.Service, q *dbgen.Queries, id string, in catalog.GameManagementEdit, d catalog.PublicationDecision) (catalog.ManagementResult, error) {
 		result, err := save(ctx, s, q, id, in, d)
-		if err == nil && o.Harvest != nil && in.SteamAppID != "" {
+		if err == nil && o.Harvest != nil && (in.SteamAppID != "" || slices.ContainsFunc(in.Sources, func(s catalog.Source) bool { return s.PlatformCode == "steam" })) {
 			err = q.EnqueueHarvestFirstCollection(ctx, dbgen.EnqueueHarvestFirstCollectionParams{Provider: "steam", PublicID: result.Target})
 		}
 		return result, err

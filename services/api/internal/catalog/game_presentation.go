@@ -12,6 +12,7 @@ import (
 
 type GamePresentation struct {
 	PreferredSource *uuid.UUID
+	GameInformation
 	Summary
 	Presentation []PublishedGameLocale
 	Sources      []GameSourceSnapshot
@@ -117,7 +118,7 @@ func readGamePresentation(ctx context.Context, q *dbgen.Queries, publicID, egres
 	}
 	base, err := summary(row.PublicID, row.Slug, row.Localizations)
 	out := GamePresentation{Summary: base, PreferredSource: row.PreferredSource}
-	if err != nil || json.Unmarshal(row.Presentation, &out.Presentation) != nil || json.Unmarshal(row.Sources, &out.Sources) != nil {
+	if err != nil || json.Unmarshal(row.Information, &out.GameInformation) != nil || json.Unmarshal(row.Presentation, &out.Presentation) != nil || json.Unmarshal(row.Sources, &out.Sources) != nil {
 		return GamePresentation{}, ErrUnavailable
 	}
 	return out, nil

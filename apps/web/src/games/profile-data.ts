@@ -1,5 +1,5 @@
 import type { Locale } from '../locale-path'
-import { mediaURL, type Copy, type List } from './data'
+import { mediaURL, type Copy, type DistributionChannel, type Game, type List, type systems } from './data'
 
 export type Country = 'cn' | 'us' | 'hk'
 export type Currency = 'CNY' | 'USD' | 'HKD'
@@ -25,7 +25,7 @@ export type StoreDetails = Evidence & {
 type PriceState = 'free' | 'zero_price' | 'priced'
 export type Quote = { locale: string; store_country: Country; currency: Currency; state: PriceState; observed_at: string; confirmed_at: string
   amounts: null | { currency: Currency; initial: number; final: number; discount_percent: number } }
-export type GameSource = { platform_code: string; external_key: string; active: boolean; preferred: boolean; source_url?: string
+export type GameSource = DistributionChannel & { active: boolean; preferred: boolean
   details?: StoreDetails; quotes: Quote[]; players?: { count: number; observed_at: string } }
 export type Story = { app_id: string; gid: string; title: string; url: string; published_at: string
   article_id?: string; locale?: 'en' | 'zh'; summary?: string }
@@ -51,7 +51,16 @@ export type SteamFacts = {
   players: { days: number; samples: number; missing_days: number; observed_at?: string; quality: string }
   changes: PublicSteamChange[]
 }
-export type Profile = Related & { steam_facts?: SteamFacts; published_details?: PublicGameRichDetails; gallery_presentation?: PublicGameGallery; sources: GameSource[]; related: Related[]; news: List<Story>; news_status: 'available' | 'unavailable' }
+export type GameRequirements = {
+  platform: 'steam'; app_id: number; locale: string; market: Country; egress_region: string; observed_at: string; version: string
+  windows?: Requirements; macos?: Requirements; linux?: Requirements
+}
+type Requirements = { minimum?: string; recommended?: string }
+export type Profile = Related & {
+  runtime_platforms?: typeof systems[number][]; supported_languages?: string[]
+  official_links?: import('../catalog/site-profile-data').OfficialLink[]; development_ended?: boolean; service_ended?: boolean
+  free_distribution?: boolean; release_state?: Game['release_state']; release?: Game['release']; system_requirements?: GameRequirements[]
+ steam_facts?: SteamFacts; published_details?: PublicGameRichDetails; gallery_presentation?: PublicGameGallery; sources: GameSource[]; related: Related[]; news: List<Story>; news_status: 'available' | 'unavailable' }
 export type PlayerDay = { day: string; samples: number; maximum: number; average: number; observed_at: string }
 export type PriceDay = { day: string; state: PriceState; final: number | null; original: number | null; discount_percent: number | null
   observed_at: string; observation_id: string }
@@ -71,9 +80,14 @@ export function profileMediaURL(raw: string | undefined, video = false) {
 
 export function sourceURL(source: GameSource) {
   const raw = source.source_url
+  if (!source.active || source.delisted) return undefined
   if (source.platform_code === 'steam' && validApp(source.external_key) &&
       raw === 'https://store.steampowered.com/app/' + source.external_key + '/') return raw
-  if (source.platform_code === 'itch_io' && raw && /^https:\/\/[a-z0-9-]+\.itch\.io\/[a-z0-9_-]+\/?$/.test(raw)) return raw
+  if (source.platform_code === 'steam' || !raw || raw.length > 2048) return undefined
+  try {
+    const url = new URL(raw)
+    if (['http:', 'https:'].includes(url.protocol) && !url.username && !url.password && !url.hash) return raw
+  } catch { return undefined }
   return undefined
 }
 

@@ -71,7 +71,7 @@ const publishReviewedGame = `-- name: PublishReviewedGame :one
 UPDATE games SET status='published',content_rating='sfw',revision=revision+1,
  published_at=transaction_timestamp(),first_published_at=coalesce(first_published_at,published_at,transaction_timestamp()),
  updated_at=transaction_timestamp()
-WHERE id=$1 AND status='draft' RETURNING id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, intake_display_source, first_published_at, content_rating, draft_slug
+WHERE id=$1 AND status='draft' RETURNING id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, intake_display_source, first_published_at, content_rating, draft_slug, draft_information, published_information, draft_distribution
 `
 
 func (q *Queries) PublishReviewedGame(ctx context.Context, id uuid.UUID) (Game, error) {
@@ -91,6 +91,9 @@ func (q *Queries) PublishReviewedGame(ctx context.Context, id uuid.UUID) (Game, 
 		&i.FirstPublishedAt,
 		&i.ContentRating,
 		&i.DraftSlug,
+		&i.DraftInformation,
+		&i.PublishedInformation,
+		&i.DraftDistribution,
 	)
 	return i, err
 }
@@ -98,7 +101,7 @@ func (q *Queries) PublishReviewedGame(ctx context.Context, id uuid.UUID) (Game, 
 const publishReviewedGameChanges = `-- name: PublishReviewedGameChanges :one
 UPDATE games SET slug=coalesce(draft_slug,slug),draft_slug=NULL,revision=revision+1,
  published_at=transaction_timestamp(),updated_at=transaction_timestamp()
-WHERE id=$1 AND status='published' AND content_rating='sfw' RETURNING id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, intake_display_source, first_published_at, content_rating, draft_slug
+WHERE id=$1 AND status='published' AND content_rating='sfw' RETURNING id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, intake_display_source, first_published_at, content_rating, draft_slug, draft_information, published_information, draft_distribution
 `
 
 func (q *Queries) PublishReviewedGameChanges(ctx context.Context, id uuid.UUID) (Game, error) {
@@ -118,6 +121,9 @@ func (q *Queries) PublishReviewedGameChanges(ctx context.Context, id uuid.UUID) 
 		&i.FirstPublishedAt,
 		&i.ContentRating,
 		&i.DraftSlug,
+		&i.DraftInformation,
+		&i.PublishedInformation,
+		&i.DraftDistribution,
 	)
 	return i, err
 }
@@ -173,7 +179,7 @@ func (q *Queries) SaveGamePublicationLocale(ctx context.Context, arg SaveGamePub
 
 const setDraftGameRating = `-- name: SetDraftGameRating :one
 UPDATE games SET content_rating=$2,revision=revision+1,updated_at=transaction_timestamp()
-WHERE id=$1 AND status='draft' RETURNING id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, intake_display_source, first_published_at, content_rating, draft_slug
+WHERE id=$1 AND status='draft' RETURNING id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, intake_display_source, first_published_at, content_rating, draft_slug, draft_information, published_information, draft_distribution
 `
 
 type SetDraftGameRatingParams struct {
@@ -198,6 +204,9 @@ func (q *Queries) SetDraftGameRating(ctx context.Context, arg SetDraftGameRating
 		&i.FirstPublishedAt,
 		&i.ContentRating,
 		&i.DraftSlug,
+		&i.DraftInformation,
+		&i.PublishedInformation,
+		&i.DraftDistribution,
 	)
 	return i, err
 }

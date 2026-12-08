@@ -31,3 +31,14 @@ DELETE FROM game_draft_rich_details WHERE game_id=$1 AND locale=$2;
 -- name: DeleteOrphanGameDraftRichDetails :exec
 DELETE FROM game_draft_rich_details d WHERE d.game_id=$1 AND NOT EXISTS (
  SELECT 1 FROM game_localizations l WHERE l.game_id=d.game_id AND l.locale=d.locale);
+
+-- name: PublicGameSourceRequirements :many
+SELECT DISTINCT ON (s.id) m.*
+FROM game_sources s JOIN game_source_media m ON m.game_source_id=s.id
+JOIN collection_bindings b ON b.id=m.binding_id AND b.game_source_id=s.id AND b.game_id=s.game_id
+JOIN game_channel_public g ON g.id=s.game_id
+WHERE g.public_id=sqlc.arg(public_id) AND s.active AND NOT s.demo AND b.effective_until IS NULL
+ AND m.state='present' AND m.output_schema=3 AND m.ruleset='gofurry-steam-rich-3'
+ AND m.payload ?| ARRAY['pc_requirements','mac_requirements','linux_requirements']
+ORDER BY s.id,(m.store_country=sqlc.arg(country)::text) DESC,(m.locale=sqlc.arg(language)::text) DESC,
+ (m.egress_region=sqlc.arg(egress)::text) DESC,(m.locale='en') DESC,m.confirmed_at DESC,m.id DESC;

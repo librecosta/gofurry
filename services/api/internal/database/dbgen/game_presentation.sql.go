@@ -13,16 +13,18 @@ import (
 
 const readGamePresentation = `-- name: ReadGamePresentation :one
 WITH work AS MATERIALIZED (
- SELECT id, public_id, slug, first_published_at, intake_display_source FROM game_channel_public WHERE public_id=$3
+ SELECT p.id, p.public_id, p.slug, p.first_published_at, p.intake_display_source FROM game_channel_public p WHERE p.public_id=$3
 ), sources AS MATERIALIZED (
- SELECT s.id, s.game_id, s.platform_code, s.external_key, s.source_url, s.active FROM game_sources s JOIN work g ON s.game_id=g.id
+ SELECT s.id, s.game_id, s.platform_code, s.external_key, s.source_url, s.active, s.channel_name, s.delisted, s.demo, s.free_distribution, s.distribution_key FROM game_sources s JOIN work g ON s.game_id=g.id
  ORDER BY s.active DESC,s.platform_code,s.external_key LIMIT 16
 )
 SELECT g.public_id,g.slug,g.intake_display_source AS preferred_source,game_published_text(g.id)::jsonb AS localizations,
+ (SELECT published_information FROM games WHERE id=g.id)::jsonb AS information,
  coalesce((SELECT jsonb_agg(jsonb_build_object('locale',p.locale,'rich_details',p.rich_details-'origin') ORDER BY p.locale)
   FROM game_published_localizations p WHERE p.game_id=g.id),'[]')::jsonb AS presentation,
  coalesce((SELECT jsonb_agg(jsonb_build_object(
   'id',s.id,'platform_code',s.platform_code,'external_key',s.external_key,'source_url',nullif(s.source_url,''),'active',s.active,
+  'channel_name',nullif(s.channel_name,''),'delisted',s.delisted,'demo',s.demo,'free_distribution',s.free_distribution,
   'metadata',(SELECT coalesce(jsonb_agg(jsonb_build_object('locale',m.locale,'store_country',m.store_country,'egress_region',m.egress_region,
     'section',m.section,'state',CASE WHEN m.state='present' AND s.active AND b.effective_until IS NULL AND b.id IS NOT NULL
      AND ((m.epoch IS NULL AND EXISTS (SELECT 1 FROM harvest_v2_result_current r
@@ -152,6 +154,7 @@ type ReadGamePresentationRow struct {
 	Slug            string     `json:"slug"`
 	PreferredSource *uuid.UUID `json:"preferred_source"`
 	Localizations   []byte     `json:"localizations"`
+	Information     []byte     `json:"information"`
 	Presentation    []byte     `json:"presentation"`
 	Sources         []byte     `json:"sources"`
 }
@@ -164,6 +167,7 @@ func (q *Queries) ReadGamePresentation(ctx context.Context, arg ReadGamePresenta
 		&i.Slug,
 		&i.PreferredSource,
 		&i.Localizations,
+		&i.Information,
 		&i.Presentation,
 		&i.Sources,
 	)

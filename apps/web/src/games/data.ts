@@ -2,8 +2,8 @@ import { localizedPath } from '../locale-path'
 import type { Locale, Region } from '../locale-path'
 
 export const genres = ['action', 'adventure', 'casual', 'free_to_play', 'indie', 'racing', 'rpg', 'simulation', 'sports', 'strategy'] as const
-export const stores = ['steam', 'itch_io'] as const
-export const systems = ['windows', 'mac', 'linux'] as const
+export const stores = ['steam', 'itch_io', 'epic', 'gog', 'google_play', 'app_store', 'roblox', 'website', 'other'] as const
+export const systems = ['windows', 'macos', 'linux', 'android', 'ios', 'web', 'nintendo_switch', 'playstation', 'xbox'] as const
 export const phases = ['upcoming', 'released', 'unknown'] as const
 export const prices = ['free', 'discount'] as const
 export const sorts = ['added_desc', 'name_asc', 'release_desc', 'upcoming_asc'] as const
@@ -15,12 +15,13 @@ export type GameCardSummary = Summary & {
   cover?: { thumbnail_url?: string; full_url?: string }
   editorial_tags: EditorialLabel[]
 }
+export type DistributionChannel = { platform_code: string; external_key: string; source_url?: string; channel_name?: string; demo?: boolean; delisted?: boolean; free_distribution?: boolean }
 export type Game = GameCardSummary & {
-  platforms: { platform_code: string; external_key: string; source_url?: string }[]
+  platforms: DistributionChannel[]
   genres: typeof genres[number][]
   systems: typeof systems[number][]
   release_state: typeof phases[number]
-  release?: { platform: 'steam'; app_id: string; text: string; precision: string; day: string | null; locale: 'en' | 'zh-cn' }
+  release?: { platform: 'steam'; app_id: string; text: string; precision: string; day: string | null; locale: 'en' | 'zh-cn'; early_access?: boolean }
   price_summary?: { platform: 'steam'; app_id: string; store_country: 'cn' | 'us'; state: string; confirmed_at: string;
     amounts: { currency: 'CNY' | 'USD'; initial: number; final: number; discount_percent: number } | null }
 }
@@ -81,8 +82,9 @@ export function parseCriteria(raw: string, kind: Kind): Criteria | null {
       const choices = { store: stores, system: systems, phase: phases, price: prices, sort: sorts, view: ['editorial', 'timeline'] } as const
       if (!Object.hasOwn(choices, key)) return null
       const name = key as keyof typeof choices
-      if (value && !choices[name].some(code => code === value)) return null
-      if (value) out[name] = value
+      const canonical = name === 'system' && value === 'mac' ? 'macos' : value
+      if (canonical && !choices[name].some(code => code === canonical)) return null
+      if (canonical) out[name] = canonical
     }
   }
   return out

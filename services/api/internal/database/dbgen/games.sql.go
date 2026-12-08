@@ -8,6 +8,7 @@ package dbgen
 import (
 	"context"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"uuid"
 )
 
@@ -65,7 +66,7 @@ UPDATE games SET status=$1,content_rating=$2,
  draft_slug=CASE WHEN $1::text='draft' THEN NULL ELSE draft_slug END,
  revision=revision+1,updated_at=transaction_timestamp(),
  archived_at=CASE WHEN $1::text='archived' THEN transaction_timestamp() ELSE NULL END
-WHERE id=$3 AND $1::text IN ('archived','draft') RETURNING id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, intake_display_source, first_published_at, content_rating, draft_slug
+WHERE id=$3 AND $1::text IN ('archived','draft') RETURNING id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, intake_display_source, first_published_at, content_rating, draft_slug, draft_information, published_information, draft_distribution
 `
 
 type ChangeGameVisibilityParams struct {
@@ -91,6 +92,9 @@ func (q *Queries) ChangeGameVisibility(ctx context.Context, arg ChangeGameVisibi
 		&i.FirstPublishedAt,
 		&i.ContentRating,
 		&i.DraftSlug,
+		&i.DraftInformation,
+		&i.PublishedInformation,
+		&i.DraftDistribution,
 	)
 	return i, err
 }
@@ -106,7 +110,7 @@ func (q *Queries) ClearGameLocalizations(ctx context.Context, gameID uuid.UUID) 
 
 const createGame = `-- name: CreateGame :one
 INSERT INTO games (id,public_id,slug) VALUES ($1,$2,$3)
-ON CONFLICT (public_id) DO NOTHING RETURNING id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, intake_display_source, first_published_at, content_rating, draft_slug
+ON CONFLICT (public_id) DO NOTHING RETURNING id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, intake_display_source, first_published_at, content_rating, draft_slug, draft_information, published_information, draft_distribution
 `
 
 type CreateGameParams struct {
@@ -132,6 +136,9 @@ func (q *Queries) CreateGame(ctx context.Context, arg CreateGameParams) (Game, e
 		&i.FirstPublishedAt,
 		&i.ContentRating,
 		&i.DraftSlug,
+		&i.DraftInformation,
+		&i.PublishedInformation,
+		&i.DraftDistribution,
 	)
 	return i, err
 }
@@ -145,8 +152,66 @@ func (q *Queries) DisableGameSources(ctx context.Context, gameID uuid.UUID) erro
 	return err
 }
 
+const gameDistribution = `-- name: GameDistribution :one
+SELECT game_channel_sources($1,true)::jsonb
+`
+
+func (q *Queries) GameDistribution(ctx context.Context, gameID uuid.UUID) ([]byte, error) {
+	row := q.db.QueryRow(ctx, gameDistribution, gameID)
+	var column_1 []byte
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const gameDistributionIdentity = `-- name: GameDistributionIdentity :one
+SELECT game_distribution_key($1,$2,$3)::text
+`
+
+type GameDistributionIdentityParams struct {
+	Platform   string `json:"platform"`
+	Address    string `json:"address"`
+	ExternalID string `json:"external_id"`
+}
+
+func (q *Queries) GameDistributionIdentity(ctx context.Context, arg GameDistributionIdentityParams) (string, error) {
+	row := q.db.QueryRow(ctx, gameDistributionIdentity, arg.Platform, arg.Address, arg.ExternalID)
+	var column_1 string
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const gameDistributionOwner = `-- name: GameDistributionOwner :one
+SELECT game_id FROM game_sources WHERE platform_code=$1 AND distribution_key=$2
+`
+
+type GameDistributionOwnerParams struct {
+	PlatformCode    string      `json:"platform_code"`
+	DistributionKey pgtype.Text `json:"distribution_key"`
+}
+
+func (q *Queries) GameDistributionOwner(ctx context.Context, arg GameDistributionOwnerParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, gameDistributionOwner, arg.PlatformCode, arg.DistributionKey)
+	var game_id uuid.UUID
+	err := row.Scan(&game_id)
+	return game_id, err
+}
+
+const gameSteamSuggestion = `-- name: GameSteamSuggestion :one
+SELECT m.payload FROM games g JOIN game_sources s ON s.game_id=g.id
+JOIN game_source_metadata m ON m.game_source_id=s.id
+WHERE g.id=$1 AND s.active AND s.platform_code='steam' AND NOT s.demo AND m.section='details' AND m.state='present' AND m.payload IS NOT NULL
+ORDER BY (s.id=g.intake_display_source) DESC NULLS LAST,(m.locale='en') DESC,m.observed_at DESC,s.id LIMIT 1
+`
+
+func (q *Queries) GameSteamSuggestion(ctx context.Context, id uuid.UUID) ([]byte, error) {
+	row := q.db.QueryRow(ctx, gameSteamSuggestion, id)
+	var payload []byte
+	err := row.Scan(&payload)
+	return payload, err
+}
+
 const lockGame = `-- name: LockGame :one
-SELECT id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, intake_display_source, first_published_at, content_rating, draft_slug FROM games WHERE id=$1 FOR UPDATE
+SELECT id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, intake_display_source, first_published_at, content_rating, draft_slug, draft_information, published_information, draft_distribution FROM games WHERE id=$1 FOR UPDATE
 `
 
 func (q *Queries) LockGame(ctx context.Context, id uuid.UUID) (Game, error) {
@@ -166,14 +231,26 @@ func (q *Queries) LockGame(ctx context.Context, id uuid.UUID) (Game, error) {
 		&i.FirstPublishedAt,
 		&i.ContentRating,
 		&i.DraftSlug,
+		&i.DraftInformation,
+		&i.PublishedInformation,
+		&i.DraftDistribution,
 	)
 	return i, err
 }
 
+const publishGameInformation = `-- name: PublishGameInformation :exec
+UPDATE games SET published_information=draft_information,draft_distribution=NULL WHERE id=$1
+`
+
+func (q *Queries) PublishGameInformation(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, publishGameInformation, id)
+	return err
+}
+
 const publishedGame = `-- name: PublishedGame :one
 SELECT e.public_id,e.slug,game_published_text(e.id)::jsonb AS localizations,
- COALESCE((SELECT jsonb_agg(jsonb_build_object('platform_code',x.platform_code,'external_key',x.external_key,'source_url',x.source_url) ORDER BY x.platform_code COLLATE "C",x.external_key COLLATE "C")
- FROM game_sources x WHERE x.game_id=e.id AND x.active),'[]'::jsonb)::jsonb AS sources
+ game_channel_sources(e.id,true)::jsonb AS sources,
+ (SELECT published_information FROM games WHERE id=e.id)::jsonb AS information
 FROM game_channel_public e
 WHERE e.public_id=$1
 `
@@ -183,6 +260,7 @@ type PublishedGameRow struct {
 	Slug          string `json:"slug"`
 	Localizations []byte `json:"localizations"`
 	Sources       []byte `json:"sources"`
+	Information   []byte `json:"information"`
 }
 
 func (q *Queries) PublishedGame(ctx context.Context, publicID string) (PublishedGameRow, error) {
@@ -193,6 +271,7 @@ func (q *Queries) PublishedGame(ctx context.Context, publicID string) (Published
 		&i.Slug,
 		&i.Localizations,
 		&i.Sources,
+		&i.Information,
 	)
 	return i, err
 }
@@ -262,17 +341,25 @@ func (q *Queries) SaveGameDraftText(ctx context.Context, arg SaveGameDraftTextPa
 }
 
 const saveGameSource = `-- name: SaveGameSource :one
-INSERT INTO game_sources (id,game_id,platform_code,external_key,source_url) VALUES ($1,$2,$3,$4,$5)
-ON CONFLICT (platform_code,external_key) DO UPDATE SET source_url=excluded.source_url,active=true
+INSERT INTO game_sources (id,game_id,platform_code,external_key,source_url,channel_name,delisted,demo,free_distribution)
+VALUES ($1,$2,$3,
+ coalesce(nullif($4::text,''),game_distribution_key($3,$5,'')),
+ $5,$6,$7,$8,$9)
+ON CONFLICT (platform_code,distribution_key) DO UPDATE SET source_url=excluded.source_url,active=true,
+ channel_name=excluded.channel_name,delisted=excluded.delisted,demo=excluded.demo,free_distribution=excluded.free_distribution
 WHERE game_sources.game_id=excluded.game_id RETURNING id
 `
 
 type SaveGameSourceParams struct {
-	ID           uuid.UUID `json:"id"`
-	GameID       uuid.UUID `json:"game_id"`
-	PlatformCode string    `json:"platform_code"`
-	ExternalKey  string    `json:"external_key"`
-	SourceUrl    string    `json:"source_url"`
+	ID               uuid.UUID `json:"id"`
+	GameID           uuid.UUID `json:"game_id"`
+	PlatformCode     string    `json:"platform_code"`
+	ExternalKey      string    `json:"external_key"`
+	SourceUrl        string    `json:"source_url"`
+	ChannelName      string    `json:"channel_name"`
+	Delisted         bool      `json:"delisted"`
+	Demo             bool      `json:"demo"`
+	FreeDistribution bool      `json:"free_distribution"`
 }
 
 func (q *Queries) SaveGameSource(ctx context.Context, arg SaveGameSourceParams) (uuid.UUID, error) {
@@ -282,17 +369,36 @@ func (q *Queries) SaveGameSource(ctx context.Context, arg SaveGameSourceParams) 
 		arg.PlatformCode,
 		arg.ExternalKey,
 		arg.SourceUrl,
+		arg.ChannelName,
+		arg.Delisted,
+		arg.Demo,
+		arg.FreeDistribution,
 	)
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err
 }
 
+const setGameDraftInformation = `-- name: SetGameDraftInformation :exec
+UPDATE games SET draft_information=$2,draft_distribution=$3 WHERE id=$1
+`
+
+type SetGameDraftInformationParams struct {
+	ID                uuid.UUID `json:"id"`
+	DraftInformation  []byte    `json:"draft_information"`
+	DraftDistribution []byte    `json:"draft_distribution"`
+}
+
+func (q *Queries) SetGameDraftInformation(ctx context.Context, arg SetGameDraftInformationParams) error {
+	_, err := q.db.Exec(ctx, setGameDraftInformation, arg.ID, arg.DraftInformation, arg.DraftDistribution)
+	return err
+}
+
 const updateGameDraft = `-- name: UpdateGameDraft :one
 UPDATE games SET slug=CASE WHEN status='draft' THEN $1::text ELSE slug END,
  draft_slug=CASE WHEN status='published' THEN nullif($1,slug) END,
  revision=revision+1,updated_at=transaction_timestamp()
-WHERE id=$2 AND status IN ('draft','published') RETURNING id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, intake_display_source, first_published_at, content_rating, draft_slug
+WHERE id=$2 AND status IN ('draft','published') RETURNING id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, intake_display_source, first_published_at, content_rating, draft_slug, draft_information, published_information, draft_distribution
 `
 
 type UpdateGameDraftParams struct {
@@ -317,6 +423,9 @@ func (q *Queries) UpdateGameDraft(ctx context.Context, arg UpdateGameDraftParams
 		&i.FirstPublishedAt,
 		&i.ContentRating,
 		&i.DraftSlug,
+		&i.DraftInformation,
+		&i.PublishedInformation,
+		&i.DraftDistribution,
 	)
 	return i, err
 }

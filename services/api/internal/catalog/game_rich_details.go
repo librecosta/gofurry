@@ -188,8 +188,9 @@ func applyRichEdit(ctx context.Context, q *dbgen.Queries, game uuid.UUID, prior 
 		if candidate.Origin.ObservationID != *in.ObservationID {
 			return nil, ErrConflict
 		}
-		next = GameRichSnapshot{SteamRichContent: candidate.Review, Origin: &candidate.Origin}
+		next = GameRichSnapshot{SteamRichContent: SteamRichContent{Detailed: candidate.Review.Detailed, About: candidate.Review.About, Short: candidate.Review.Short}, Origin: &candidate.Origin}
 	}
+	next.PC, next.Mac, next.Linux, next.Languages = nil, nil, nil, nil
 	if !in.UseDetailed {
 		next.Detailed = nil
 	} else if in.Detailed != nil {
@@ -216,6 +217,10 @@ func publishedGameRichDetails(rows []PublishedGameLocale, locale string) *Public
 			out.Locale, out.Fallback = row.Locale, pass
 			// Source diagnostics remain available in Management.
 			out.Invalid, out.Truncated = nil, nil
+			out.PC, out.Mac, out.Linux, out.Languages = nil, nil, nil, nil
+			if !richHasContent(out.SteamRichContent) {
+				continue
+			}
 			return &out
 		}
 	}
@@ -227,4 +232,58 @@ func richSnapshotJSON(details *GameRichSnapshot) (jsontext.Value, error) {
 		return nil, nil
 	}
 	return json.Marshal(details, json.Deterministic(true))
+}
+
+type GameSystemRequirements struct {
+	Platform        string            `json:"platform"`
+	AppID           uint32            `json:"app_id"`
+	Locale          string            `json:"locale"`
+	Market          string            `json:"market"`
+	Egress          string            `json:"egress_region"`
+	ObservedAt      time.Time         `json:"observed_at"`
+	ObservedVersion string            `json:"version"`
+	Windows         *RichRequirements `json:"windows,omitempty"`
+	MacOS           *RichRequirements `json:"macos,omitempty"`
+	Linux           *RichRequirements `json:"linux,omitempty"`
+}
+
+func readGameSystemRequirements(ctx context.Context, q *dbgen.Queries, id, locale, country, egress string) ([]GameSystemRequirements, error) {
+	rows, err := q.PublicGameSourceRequirements(ctx, dbgen.PublicGameSourceRequirementsParams{PublicID: id, Language: locale, Country: country, Egress: egress})
+	if err != nil {
+		return nil, err
+	}
+	var out []GameSystemRequirements
+	for _, row := range rows {
+		var raw SteamRichSource
+		if err = json.Unmarshal(row.Payload, &raw, json.RejectUnknownMembers(true)); err != nil {
+			return nil, err
+		}
+		reviewed := reviewRichContent(SteamRichContent{PC: raw.PC, Mac: raw.Mac, Linux: raw.Linux})
+		reviewed.PC = nonemptyRequirements(reviewed.PC)
+		reviewed.Mac = nonemptyRequirements(reviewed.Mac)
+		reviewed.Linux = nonemptyRequirements(reviewed.Linux)
+		if reviewed.PC == nil && reviewed.Mac == nil && reviewed.Linux == nil {
+			continue
+		}
+		out = append(out, GameSystemRequirements{Platform: "steam", AppID: raw.AppID, Locale: row.Locale, Market: row.StoreCountry,
+			Egress: row.EgressRegion, ObservedAt: row.ObservedAt.Time.UTC(), ObservedVersion: row.Ruleset,
+			Windows: reviewed.PC, MacOS: reviewed.Mac, Linux: reviewed.Linux})
+	}
+	return out, nil
+}
+
+func nonemptyRequirements(value *RichRequirements) *RichRequirements {
+	if value == nil {
+		return nil
+	}
+	if value.Minimum != nil && strings.TrimSpace(richTextSummary(*value.Minimum)) == "" {
+		value.Minimum = nil
+	}
+	if value.Recommended != nil && strings.TrimSpace(richTextSummary(*value.Recommended)) == "" {
+		value.Recommended = nil
+	}
+	if value.Minimum == nil && value.Recommended == nil {
+		return nil
+	}
+	return value
 }

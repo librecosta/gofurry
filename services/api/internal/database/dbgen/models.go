@@ -119,19 +119,22 @@ type CollectionSource struct {
 }
 
 type Game struct {
-	ID                  uuid.UUID          `json:"id"`
-	PublicID            string             `json:"public_id"`
-	Slug                string             `json:"slug"`
-	Status              string             `json:"status"`
-	Revision            int64              `json:"revision"`
-	CreatedAt           pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt           pgtype.Timestamptz `json:"updated_at"`
-	PublishedAt         pgtype.Timestamptz `json:"published_at"`
-	ArchivedAt          pgtype.Timestamptz `json:"archived_at"`
-	IntakeDisplaySource *uuid.UUID         `json:"intake_display_source"`
-	FirstPublishedAt    pgtype.Timestamptz `json:"first_published_at"`
-	ContentRating       string             `json:"content_rating"`
-	DraftSlug           pgtype.Text        `json:"draft_slug"`
+	ID                   uuid.UUID          `json:"id"`
+	PublicID             string             `json:"public_id"`
+	Slug                 string             `json:"slug"`
+	Status               string             `json:"status"`
+	Revision             int64              `json:"revision"`
+	CreatedAt            pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt            pgtype.Timestamptz `json:"updated_at"`
+	PublishedAt          pgtype.Timestamptz `json:"published_at"`
+	ArchivedAt           pgtype.Timestamptz `json:"archived_at"`
+	IntakeDisplaySource  *uuid.UUID         `json:"intake_display_source"`
+	FirstPublishedAt     pgtype.Timestamptz `json:"first_published_at"`
+	ContentRating        string             `json:"content_rating"`
+	DraftSlug            pgtype.Text        `json:"draft_slug"`
+	DraftInformation     []byte             `json:"draft_information"`
+	PublishedInformation []byte             `json:"published_information"`
+	DraftDistribution    []byte             `json:"draft_distribution"`
 }
 
 type GameAsset struct {
@@ -409,12 +412,17 @@ type GamePublishedLocalization struct {
 }
 
 type GameSource struct {
-	ID           uuid.UUID `json:"id"`
-	GameID       uuid.UUID `json:"game_id"`
-	PlatformCode string    `json:"platform_code"`
-	ExternalKey  string    `json:"external_key"`
-	SourceUrl    string    `json:"source_url"`
-	Active       bool      `json:"active"`
+	ID               uuid.UUID   `json:"id"`
+	GameID           uuid.UUID   `json:"game_id"`
+	PlatformCode     string      `json:"platform_code"`
+	ExternalKey      string      `json:"external_key"`
+	SourceUrl        string      `json:"source_url"`
+	Active           bool        `json:"active"`
+	ChannelName      string      `json:"channel_name"`
+	Delisted         bool        `json:"delisted"`
+	Demo             bool        `json:"demo"`
+	FreeDistribution bool        `json:"free_distribution"`
+	DistributionKey  pgtype.Text `json:"distribution_key"`
 }
 
 type GameSourceMedium struct {

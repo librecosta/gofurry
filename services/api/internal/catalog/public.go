@@ -16,6 +16,7 @@ type Summary struct {
 
 type GameDetail struct {
 	Summary
+	GameInformation
 	Sources []Source `json:"sources"`
 }
 
@@ -47,8 +48,11 @@ func (s *Service) PublishedGame(ctx context.Context, publicID string) (GameDetai
 	}
 	base, err := summary(row.PublicID, row.Slug, row.Localizations)
 	out := GameDetail{Summary: base}
-	if err != nil || json.Unmarshal(row.Sources, &out.Sources) != nil {
+	if err != nil || json.Unmarshal(row.Information, &out.GameInformation) != nil || json.Unmarshal(row.Sources, &out.Sources) != nil {
 		return GameDetail{}, ErrUnavailable
+	}
+	for i := range out.Sources {
+		out.Sources[i].SourceURL = officialGameURL(out.Sources[i])
 	}
 	return out, nil
 }

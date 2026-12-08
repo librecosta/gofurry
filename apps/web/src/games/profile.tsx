@@ -5,7 +5,9 @@ import { ArrowUpRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowUpRight'
 import { GameControllerIcon } from '@phosphor-icons/react/dist/ssr/GameController'
 import { entityPath } from '../catalog/public-path'
 import type { Locale } from '../locale-path'
-import { gamePath, genres } from './data'
+import { siteLanguageName } from '../navigation/site-language'
+import { SiteOfficialLinks } from '../catalog/site-information'
+import { gamePath, genres, stores } from './data'
 import { text } from './messages'
 import { marketLabel, profileCopy } from './profile-copy'
 import { money, newsArticleID, profileMediaURL, sourceURL, storyURL, utcDate, type GameSource, type Profile, type PublicGameGallery, type StoreDetails, type Story } from './profile-data'
@@ -13,16 +15,16 @@ import { selectPublishedGallery } from './published-media'
 import { readGameExtra, readGameGallery, type ProfilePage } from './profile-load'
 import styles from './profile.module.scss'
 import { NewsArticleView } from './profile-news-article'
-import { ProfileRichDetails } from './profile-rich-details'
+import { ProfileRichDetails, SystemRequirements } from './profile-rich-details'
 import { SteamProfileFacts } from './profile-steam-facts'
 
 const Gallery = lazy(() => import('./profile-published-gallery'))
 const Insights = lazy(() => import('./profile-insights'))
 const idOf = (source: GameSource) => source.platform_code + '/' + source.external_key
 
-function platform(source: GameSource) {
-  if (source.platform_code === 'itch_io') return 'itch.io'
-  return source.platform_code === 'steam' ? 'Steam' : source.platform_code
+function platform(source: GameSource, locale: Locale) {
+  const code = stores.find(value => value === source.platform_code)
+  return source.channel_name || (code ? text[locale][code] : source.platform_code)
 }
 
 function Cover({ url, hero }: { url?: string; hero?: boolean }) {
@@ -43,8 +45,11 @@ function StoreRail({ sources, locale, primary }: { sources: GameSource[]; locale
     {sources.map(source => {
       const href = sourceURL(source)
       return <section className={styles.store} key={idOf(source)}>
-        <h3>{platform(source)} {source.platform_code === 'steam' && <small>· {source.external_key}</small>}</h3>
+        <h3>{platform(source, locale)} {source.platform_code === 'steam' && <small>· {source.external_key}</small>}</h3>
         {!source.active && <p className={styles.muted}>{m.historical}</p>}
+        {source.delisted && <p className={styles.muted}>{locale === 'zh' ? '已停止销售' : 'Delisted'}</p>}
+        {source.demo && <p className={styles.muted}>{locale === 'zh' ? '试玩入口' : 'Demo'}</p>}
+        {source.free_distribution && !source.delisted && <p className={styles.muted}>{m.free}</p>}
         {source.quotes.map(q => <div key={q.store_country} className={styles.offer}>
           <span>{marketLabel[locale][q.store_country]} · {q.currency}</span>
           <strong>{q.state === 'free' ? m.free : q.amounts && money(q.amounts.final, q.currency, locale)}
@@ -58,8 +63,8 @@ function StoreRail({ sources, locale, primary }: { sources: GameSource[]; locale
         {source.players && <p className={styles.players}><strong>{new Intl.NumberFormat(locale).format(source.players.count)}</strong> {m.players}
           <small><time dateTime={source.players.observed_at}>{utcDate(source.players.observed_at, locale, true)}</time></small></p>}
         {href && source !== primary ? <a className={styles.storeLink} href={href} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">
-          {m.visit} {platform(source)} <ArrowUpRightIcon size={16} aria-hidden="true" /></a>
-          : !href && <p className={styles.muted}>{m.unavailableLink}</p>}
+          {m.visit} {platform(source, locale)} <ArrowUpRightIcon size={16} aria-hidden="true" /></a>
+          : !href && !source.delisted && <p className={styles.muted}>{m.unavailableLink}</p>}
       </section>
     })}
     {!sources.length && <p className={styles.muted}>{m.unavailableLink}</p>}
@@ -173,8 +178,8 @@ export function GameProfileView({ page }: { page: ProfilePage }) {
   const cover = ordered?.cover?.full_url ?? ordered?.cover?.thumbnail_url
   const facts = steam.filter((s): s is GameSource & { details: StoreDetails } => !!s.details)
   const about = facts.find(s => s.details.description)
-  const mainSource = p.sources.find(s => s.preferred && s.active && sourceURL(s)) ??
-    steam.find(s => s.active && sourceURL(s)) ?? p.sources.find(s => s.active && sourceURL(s))
+  const mainSource = p.sources.find(s => s.preferred && !s.demo && sourceURL(s)) ??
+    steam.find(s => !s.demo && sourceURL(s)) ?? p.sources.find(s => !s.demo && sourceURL(s))
   const links = [['overview', m.about], ...(showMedia ? [['media',m.media]] : []),
     ...(p.published_details ? [['published-details',m.details]] : []),
     ...(p.steam_facts ? [['steam-facts',locale === 'zh' ? '发行与价格' : 'Release and prices']] : []),
@@ -186,11 +191,15 @@ export function GameProfileView({ page }: { page: ProfilePage }) {
           <h1 lang={display?.locale}>{display?.name ?? id}</h1>
           {display?.summary && <p className={styles.lede} lang={display.locale}>{display.summary}</p>}
           {!translation && display && <p className={styles.muted}>{m.untranslated}</p>}
-          <ul className={styles.chips}>{[...new Set(p.sources.filter(s => s.active).map(platform))].map(label => <li key={label}>{label}</li>)}
-            {facts[0] && (['windows','mac','linux'] as const).filter(system => facts[0].details.platforms?.[system]).map(system => <li key={system}>{m[system]}</li>)}
+          <ul className={styles.chips}>{[...new Set(p.sources.filter(s => s.active).map(source => platform(source, locale)))].map(label => <li key={label}>{label}</li>)}
+            {p.runtime_platforms?.map(system => <li key={system}>{text[locale][system]}</li>)}
+            {p.development_ended && <li>{locale === 'zh' ? '已停止开发' : 'Development ended'}</li>}
+            {p.service_ended && <li>{locale === 'zh' ? '已停止服务' : 'Service ended'}</li>}
+            {p.release?.early_access && <li>{locale === 'zh' ? '抢先体验' : 'Early Access'}</li>}
+            {p.free_distribution && <li>{m.free}</li>}
           </ul>
           {mainSource && <a className={styles.primary} href={sourceURL(mainSource)} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">
-            {m.visit} {platform(mainSource)} <ArrowUpRightIcon size={18} aria-hidden="true" /></a>}
+            {m.visit} {platform(mainSource, locale)} <ArrowUpRightIcon size={18} aria-hidden="true" /></a>}
         </div>
         {cover && <Cover url={cover} hero />}
       </header>
@@ -205,10 +214,13 @@ export function GameProfileView({ page }: { page: ProfilePage }) {
               <p className={styles.description} lang={about.details.locale}>{about.details.description}</p>
               <p className={styles.observation}>{m.fromSteam} · {about.external_key} · <time dateTime={about.details.observed_at}>{utcDate(about.details.observed_at, locale)}</time></p>
             </> : <p className={styles.description} lang={display?.locale}>{display?.summary ?? m.noPresentation}</p>}
+            {!!p.supported_languages?.length && <p className={styles.observation}>{m.languages} · {p.supported_languages.map(code => siteLanguageName(code, locale)).join(' · ')}</p>}
+            {!!p.official_links?.length && <SiteOfficialLinks links={p.official_links} locale={locale} />}
           </section>
           {showMedia && <GameMediaSection key={id + '/' + locale} ordered={ordered} page={page}
             steamLink={steam.map(sourceURL).find(Boolean)} />}
           {p.published_details && <ProfileRichDetails value={p.published_details} locale={locale} />}
+          {!!p.system_requirements?.length && <SystemRequirements sources={p.system_requirements} locale={locale} />}
           {p.steam_facts && <SteamProfileFacts key={id + '/' + locale} value={p.steam_facts} page={page} />}
           <section id="insights" className={styles.section}>
             <h2>{m.insights}</h2>

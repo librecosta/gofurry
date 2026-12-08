@@ -397,7 +397,7 @@ func (q *Queries) LegacySiteHint(ctx context.Context, arg LegacySiteHintParams) 
 }
 
 const legacySourceOwners = `-- name: LegacySourceOwners :many
-SELECT id, game_id, platform_code, external_key, source_url, active FROM game_sources WHERE platform_code=$1 AND
+SELECT id, game_id, platform_code, external_key, source_url, active, channel_name, delisted, demo, free_distribution, distribution_key FROM game_sources WHERE platform_code=$1 AND
  (external_key=$2 OR (platform_code='itch_io' AND lower(btrim(external_key))=$2))
 ORDER BY id LIMIT 2
 `
@@ -423,6 +423,11 @@ func (q *Queries) LegacySourceOwners(ctx context.Context, arg LegacySourceOwners
 			&i.ExternalKey,
 			&i.SourceUrl,
 			&i.Active,
+			&i.ChannelName,
+			&i.Delisted,
+			&i.Demo,
+			&i.FreeDistribution,
+			&i.DistributionKey,
 		); err != nil {
 			return nil, err
 		}

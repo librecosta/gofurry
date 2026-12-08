@@ -76,19 +76,11 @@ func saveSiteInformation(ctx context.Context, q *dbgen.Queries, site uuid.UUID, 
 		p.Registration = pgtype.Text{String: access.Registration, Valid: true}
 	}
 	if in.OfficialLinks != nil {
-		if len(in.OfficialLinks) > 24 {
-			return ErrInvalid
+		links, err := normalizeOfficialLinks(in.OfficialLinks)
+		if err != nil {
+			return err
 		}
-		for i := range in.OfficialLinks {
-			link := &in.OfficialLinks[i]
-			link.Kind, link.EN, link.ZH = strings.TrimSpace(link.Kind), strings.TrimSpace(link.EN), strings.TrimSpace(link.ZH)
-			link.URL = PublicVisitURL(strings.TrimSpace(link.URL))
-			if link.URL == "" || !linkKindSyntax.MatchString(link.Kind) || link.Kind == "custom" && link.EN == "" && link.ZH == "" ||
-				!validText(link.EN, 0, 100, false) || !validText(link.ZH, 0, 100, false) {
-				return ErrInvalid
-			}
-		}
-		p.Links, err = json.Marshal(in.OfficialLinks)
+		p.Links, err = json.Marshal(links)
 		if err != nil {
 			return err
 		}
@@ -102,4 +94,21 @@ func readSiteInformation(languages []string, content, registration string, raw [
 		return info, err
 	}
 	return info, nil
+}
+
+func normalizeOfficialLinks(links []SiteOfficialLink) ([]SiteOfficialLink, error) {
+	links = slices.Clone(links)
+	if len(links) > 24 {
+		return nil, ErrInvalid
+	}
+	for i := range links {
+		link := &links[i]
+		link.Kind, link.EN, link.ZH = strings.TrimSpace(link.Kind), strings.TrimSpace(link.EN), strings.TrimSpace(link.ZH)
+		link.URL = PublicVisitURL(strings.TrimSpace(link.URL))
+		if link.URL == "" || !linkKindSyntax.MatchString(link.Kind) || link.Kind == "custom" && link.EN == "" && link.ZH == "" ||
+			!validText(link.EN, 0, 100, false) || !validText(link.ZH, 0, 100, false) {
+			return nil, ErrInvalid
+		}
+	}
+	return links, nil
 }

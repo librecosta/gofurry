@@ -1,13 +1,11 @@
+import { utcDate, type GameRequirements } from './profile-data'
 import type { Locale } from '../locale-path'
 import styles from './profile.module.scss'
 
-type Requirements = { minimum?: string; recommended?: string }
 export type PublicGameRichDetails = {
   locale: Locale; fallback: boolean
   detailed_description?: string; about_the_game?: string; short_description?: string
   website?: string; support_info?: { url?: string; email?: string }
-  pc_requirements?: Requirements; mac_requirements?: Requirements; linux_requirements?: Requirements
-  languages?: { code: string; steam_name: string; interface?: boolean; subtitles?: boolean; full_audio?: boolean }[]
   required_age?: number; ratings?: Record<string, { rating?: string; required_age?: string }>
   content_descriptors?: { ids: number[] | null; notes?: string }
   platforms?: Partial<Record<'windows' | 'mac' | 'linux', boolean>>
@@ -16,13 +14,11 @@ export type PublicGameRichDetails = {
 
 const messages = {
   en: { details: 'Detailed description', about: 'About the game', requirements: 'System requirements', minimum: 'Minimum',
-    recommended: 'Recommended', contact: 'Official links', website: 'Website', support: 'Support', languages: 'Languages',
-    language: 'Language', interface: 'Interface', subtitles: 'Subtitles', audio: 'Full audio', yes: 'Supported', no: 'Not supported',
+    recommended: 'Recommended', contact: 'Official links', website: 'Website', support: 'Support', yes: 'Supported', no: 'Not supported',
     unknown: 'Unknown', ratings: 'Steam ratings and content', age: 'Required age', descriptors: 'Content descriptor IDs',
     platforms: 'Platform support', controller: 'Controller support', fallback: 'Published in another language' },
   zh: { details: '详细介绍', about: '关于游戏', requirements: '系统需求', minimum: '最低配置',
-    recommended: '推荐配置', contact: '官方链接', website: '游戏官网', support: '客服支持', languages: '语言支持',
-    language: '语言', interface: '界面', subtitles: '字幕', audio: '完整配音', yes: '支持', no: '不支持',
+    recommended: '推荐配置', contact: '官方链接', website: '游戏官网', support: '客服支持', yes: '支持', no: '不支持',
     unknown: '未知', ratings: 'Steam 评级与内容描述', age: '最低年龄', descriptors: '内容描述代码',
     platforms: '平台支持', controller: '控制器支持', fallback: '显示另一语言的已发布内容' },
 }
@@ -38,7 +34,6 @@ function External({ href, label }: { href: string; label: string }) {
 
 export function ProfileRichDetails({ value, locale }: { value: PublicGameRichDetails; locale: Locale }) {
   const m = messages[locale]
-  const requirements = [['Windows', value.pc_requirements], ['macOS', value.mac_requirements], ['Linux', value.linux_requirements]] as const
   const support = (state?: boolean) => state === undefined ? m.unknown : state ? m.yes : m.no
   const ratings = Object.entries(value.ratings ?? {}).filter(([, entry]) => entry.rating || entry.required_age)
   const platforms = [['Windows', value.platforms?.windows], ['macOS', value.platforms?.mac], ['Linux', value.platforms?.linux]] as const
@@ -50,23 +45,6 @@ export function ProfileRichDetails({ value, locale }: { value: PublicGameRichDet
       {value.detailed_description && <><h2>{m.details}</h2><RichHTML html={value.detailed_description} /></>}
       {value.about_the_game && value.about_the_game !== value.detailed_description && <><h2>{m.about}</h2><RichHTML html={value.about_the_game} /></>}
       {!value.detailed_description && !value.about_the_game && value.short_description && <><h2>{m.about}</h2><RichHTML html={value.short_description} /></>}
-      {requirements.some(([, r]) => r?.minimum || r?.recommended) && <>
-        <h2>{m.requirements}</h2>
-        <div className={styles.richRequirements}>{requirements.map(([platform, r]) => r && (r.minimum || r.recommended) && <article key={platform}>
-          <h3>{platform}</h3>
-          {r.minimum && <><h4>{m.minimum}</h4><RichHTML html={r.minimum} /></>}
-          {r.recommended && <><h4>{m.recommended}</h4><RichHTML html={r.recommended} /></>}
-        </article>)}</div>
-      </>}
-      {!!value.languages?.length && <><h2>{m.languages}</h2>
-        <div className={styles.richTable}><table aria-label={m.languages}>
-          <thead><tr>{[m.language, m.interface, m.subtitles, m.audio].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
-          <tbody>{value.languages.map((language, index) => <tr key={language.code + '/' + index}>
-            <th scope="row">{language.steam_name}</th><td>{support(language.interface)}</td>
-            <td>{support(language.subtitles)}</td><td>{support(language.full_audio)}</td>
-          </tr>)}</tbody>
-        </table></div>
-      </>}
       {links && <><h2>{m.contact}</h2><ul>
         {value.website && <li><External href={value.website} label={m.website} /></li>}
         {value.support_info?.url && <li><External href={value.support_info.url} label={m.support} /></li>}
@@ -85,5 +63,21 @@ export function ProfileRichDetails({ value, locale }: { value: PublicGameRichDet
         {value.content_descriptors?.notes && <RichHTML html={value.content_descriptors.notes} />}
       </>}
     </div>
+  </section>
+}
+
+export function SystemRequirements({ sources, locale }: { sources: GameRequirements[]; locale: Locale }) {
+  const m = messages[locale]
+  return <section className={styles.section} id="system-requirements">
+    <h2>{m.requirements}</h2>
+    {sources.map(source => <article key={source.app_id} lang={source.locale}>
+      <p className={styles.observation}>Steam · {source.app_id} · {source.market.toUpperCase()} · <time dateTime={source.observed_at}>{utcDate(source.observed_at, locale)}</time></p>
+      <div className={styles.richRequirements}>{([['Windows', source.windows], ['macOS', source.macos], ['Linux', source.linux]] as const)
+        .map(([platform, requirement]) => requirement && <div key={platform}>
+          <h3>{platform}</h3>
+          {requirement.minimum && <><h4>{m.minimum}</h4><RichHTML html={requirement.minimum} /></>}
+          {requirement.recommended && <><h4>{m.recommended}</h4><RichHTML html={requirement.recommended} /></>}
+        </div>)}</div>
+    </article>)}
   </section>
 }
