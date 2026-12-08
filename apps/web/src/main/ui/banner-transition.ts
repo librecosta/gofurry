@@ -1,10 +1,11 @@
 import { animate, type AnimationPlaybackControls } from 'motion/react'
 import { captureLiquidFrame, createLiquidRenderer, drawBannerFace, type LiquidDirection } from './banner-liquid'
 
-export function createBannerTransition(host: HTMLElement, onMoving: (moving: boolean) => void) {
+export function createBannerTransition(host: HTMLElement, onMoving: (moving: boolean) => void, allowCanvasFallback = false) {
   let renderer: ReturnType<typeof createLiquidRenderer>
   let playback: AnimationPlaybackControls | undefined
   let preferWebGL = true
+  let useWebGL: boolean | undefined
   const from = document.createElement('canvas')
   const to = document.createElement('canvas')
   const snapshot = document.createElement('canvas')
@@ -47,8 +48,17 @@ export function createBannerTransition(host: HTMLElement, onMoving: (moving: boo
     }
 
     try {
+      const readableTexture = (image: HTMLImageElement) =>
+        image.crossOrigin === 'anonymous' || new URL(image.currentSrc).origin === location.origin
+      const nextUseWebGL = preferWebGL && (!allowCanvasFallback ||
+        (readableTexture(previous) && readableTexture(incoming) && !(playback && useWebGL === false)))
+      // Capture before replacing or resizing the renderer.
+      const interrupted = playback && renderer && captureLiquidFrame(renderer.canvas, snapshot)
+      playback?.stop()
+      if (renderer && useWebGL !== nextUseWebGL) releaseRenderer()
       if (!renderer) {
-        renderer = createLiquidRenderer(preferWebGL)
+        useWebGL = nextUseWebGL
+        renderer = createLiquidRenderer(nextUseWebGL)
         renderer?.canvas.addEventListener('webglcontextlost', contextLost)
       }
       if (!renderer || !drawBannerFace(to, incoming, width, height)) {
@@ -57,9 +67,6 @@ export function createBannerTransition(host: HTMLElement, onMoving: (moving: boo
       }
 
       const effect = renderer
-      // Retarget from the visible refraction before resizing or clearing its canvas.
-      const interrupted = Boolean(playback) && captureLiquidFrame(effect.canvas, snapshot)
-      playback?.stop()
       if (!interrupted && !drawBannerFace(from, previous, width, height)) {
         finish()
         return

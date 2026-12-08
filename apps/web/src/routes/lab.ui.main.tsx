@@ -9,7 +9,7 @@ export const Route = createFileRoute('/lab/ui/main')({
     return { section, navigationPreview }
   },
   loaderDeps: ({ search }) => ({
-    content: search.section === 'editorial' || search.section === 'media' || search.section === 'game-cards',
+    content: search.section === 'editorial' || search.section === 'media',
     profile: search.section === 'editorial',
     navigationPreview: search.navigationPreview,
   }),

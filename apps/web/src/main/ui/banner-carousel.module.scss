@@ -23,6 +23,7 @@
 
 .pagination {
   position: absolute;
+  z-index: 2;
   inset-inline-start: 50%;
   inset-block-end: 0;
   translate: -50%;

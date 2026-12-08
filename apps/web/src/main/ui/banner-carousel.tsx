@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type TouchEvent } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode, type TouchEvent } from 'react'
 import { animate, motion, useInView, useMotionValue, type AnimationPlaybackControls } from 'motion/react'
 import type { Locale } from '../../locale-path'
 import { cx } from '../../styles/classes'
@@ -18,12 +18,25 @@ const copy = {
   },
 }
 
-const dwell = 5
-
 export function BannerCarousel({ items, locale, className }: {
   items: readonly BannerProps[]
   locale: Locale
   className?: string
+}) {
+  return <LiquidCarousel locale={locale} className={className} slides={items.map((item, index) => ({
+    key: item.href + index, label: item.alt,
+    render: active => <Banner {...item} active={active} fit="cover" />,
+  }))} />
+}
+
+export function LiquidCarousel({ slides, locale, className, duration = 5, label, overlay, allowCanvasFallback = false }: {
+  slides: readonly { key: string; label: string; render: (active: boolean, moving: boolean) => ReactNode }[]
+  locale: Locale
+  className?: string
+  duration?: number
+  label?: string
+  overlay?: (index: number, moving: boolean) => ReactNode
+  allowCanvasFallback?: boolean
 }) {
   const id = useId()
   const root = useRef<HTMLElement>(null)
@@ -31,9 +44,11 @@ export function BannerCarousel({ items, locale, className }: {
   const effectHost = useRef<HTMLDivElement>(null)
   const transition = useRef<ReturnType<typeof createBannerTransition>>(null)
   const countdown = useRef<AnimationPlaybackControls>(null)
+  const cancelArtworkWait = useRef<() => void>(null)
   const current = useRef(0)
   const [selected, setSelected] = useState(0)
   const [moving, setMoving] = useState(false)
+  const [preparing, setPreparing] = useState(false)
   const [hovered, setHovered] = useState(false)
   const [focused, setFocused] = useState(false)
   const [visible, setVisible] = useState(false)
@@ -44,30 +59,43 @@ export function BannerCarousel({ items, locale, className }: {
   const pagination = useRef<HTMLDivElement>(null)
   const progress = useMotionValue(0)
   const inView = useInView(root, { amount: 0.45 })
-  const count = items.length
+  const count = slides.length
   const index = selected < count ? selected : 0
-  const rotates = count > 1 && visible && inView && !moving && !reduced && !hovered && !focused && !touching
+  const rotates = count > 1 && visible && inView && !preparing && !moving && !reduced && !hovered && !focused && !touching
   const text = copy[locale]
 
   const select = useCallback((target: number, direction?: LiquidDirection) => {
     if (count < 2) return
     const previous = current.current % count
     const next = (target + count) % count
-    if (next === previous) return
+    cancelArtworkWait.current?.()
+    cancelArtworkWait.current = null
+    if (next === previous) { setPreparing(false); return }
 
     countdown.current?.stop()
     progress.jump(0)
-    const host = effectHost.current
-    if (!reduced && host) {
+    function commit() {
+      cancelArtworkWait.current = null
+      setPreparing(false)
+      const host = effectHost.current
       const slides = viewport.current?.children
-      const from = slides?.[previous]?.querySelector('img') ?? undefined
-      const to = slides?.[next]?.querySelector('img') ?? undefined
-      transition.current ??= createBannerTransition(host, setMoving)
-      transition.current.start(from, to, direction ?? (next > previous ? 1 : -1))
+      if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches && host) {
+        const from = slides?.[previous]?.querySelector('img') ?? undefined
+        const to = slides?.[next]?.querySelector('img') ?? undefined
+        transition.current ??= createBannerTransition(host, setMoving, allowCanvasFallback)
+        transition.current.start(from, to, direction ?? (next > previous ? 1 : -1))
+      }
+      current.current = next
+      setSelected(next)
     }
-    current.current = next
-    setSelected(next)
-  }, [count, progress, reduced])
+
+    const slide = viewport.current?.children[next]
+    const incoming = slide?.querySelector('img')
+    if (allowCanvasFallback && slide && incoming && !incoming.naturalWidth) {
+      setPreparing(true)
+      cancelArtworkWait.current = waitForArtwork(slide, commit)
+    } else commit()
+  }, [allowCanvasFallback, count, progress])
 
   useEffect(() => {
     const preference = window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -83,6 +111,8 @@ export function BannerCarousel({ items, locale, className }: {
     return () => {
       preference.removeEventListener('change', updateMotion)
       document.removeEventListener('visibilitychange', updateVisibility)
+      cancelArtworkWait.current?.()
+      cancelArtworkWait.current = null
       transition.current?.dispose()
       transition.current = null
     }
@@ -91,7 +121,7 @@ export function BannerCarousel({ items, locale, className }: {
   useEffect(() => {
     if (!rotates) return
     const timer = animate(progress, 1, {
-      duration: dwell * (1 - progress.get()),
+      duration: duration * (1 - progress.get()),
       ease: 'linear',
       onComplete: () => {
         if (!document.hidden) select(current.current + 1, 1)
@@ -102,7 +132,7 @@ export function BannerCarousel({ items, locale, className }: {
       timer.stop()
       if (countdown.current === timer) countdown.current = null
     }
-  }, [index, progress, rotates, select])
+  }, [duration, index, progress, rotates, select])
 
   if (!count) return null
 
@@ -136,7 +166,7 @@ export function BannerCarousel({ items, locale, className }: {
     select(current.current + direction, direction)
   }
 
-  return <section ref={root} className={cx(styles.carousel, className)} aria-label={text.featured} aria-roledescription={text.carousel}
+  return <section ref={root} className={cx(styles.carousel, className)} aria-label={label ?? text.featured} aria-roledescription={text.carousel}
     onPointerEnter={event => { if (event.pointerType === 'mouse') setHovered(true) }}
     onPointerLeave={event => { if (event.pointerType === 'mouse') setHovered(false) }}
     onFocus={event => setFocused(event.target.matches(':focus-visible'))}
@@ -151,16 +181,17 @@ export function BannerCarousel({ items, locale, className }: {
         event.preventDefault()
         event.stopPropagation()
       }}>
-      {items.map((item, target) => <div key={item.href + target} className={styles.slide} role="group"
+      {slides.map((item, target) => <div key={item.key} className={styles.slide} role="group"
         aria-roledescription={text.slide} aria-label={target + 1 + ' / ' + count} hidden={index !== target}>
-        <Banner {...item} active={index === target} fit="cover" />
+        {item.render(index === target, moving)}
       </div>)}
+      {overlay?.(index, moving)}
     </div>
+    {count > 1 && <div ref={effectHost} className={styles.effect} hidden aria-hidden="true" />}
     {count > 1 && <>
-      <div ref={effectHost} className={styles.effect} hidden aria-hidden="true" />
-      <span className={styles.announcement} aria-live={focused || reduced ? 'polite' : 'off'}>{items[index].alt} ({index + 1}/{count})</span>
+      <span className={styles.announcement} aria-live={focused || reduced ? 'polite' : 'off'}>{slides[index].label} ({index + 1}/{count})</span>
       <div className={styles.pagination} role="group" aria-label={text.pages} ref={pagination}>
-        {items.map((item, target) => <button type="button" key={item.href + target} aria-label={text.show(target + 1)}
+        {slides.map((item, target) => <button type="button" key={item.key} aria-label={text.show(target + 1)}
           aria-controls={id} aria-current={index === target ? 'true' : undefined} onClick={() => select(target)}>
           <span className={styles.track} aria-hidden="true">
             {index === target && <motion.span className={styles.fill} style={{ scaleX: reduced ? 1 : progress }} />}
@@ -169,4 +200,29 @@ export function BannerCarousel({ items, locale, className }: {
       </div>
     </>}
   </section>
+}
+
+function waitForArtwork(slide: Element, ready: () => void) {
+  const observer = new MutationObserver(check)
+  const timeout = window.setTimeout(finish, 3000)
+  slide.addEventListener('load', check, true)
+  observer.observe(slide, { childList: true, subtree: true })
+
+  function cancel() {
+    window.clearTimeout(timeout)
+    observer.disconnect()
+    slide.removeEventListener('load', check, true)
+  }
+
+  function finish() {
+    cancel()
+    ready()
+  }
+
+  function check() {
+    const image = slide.querySelector('img')
+    if (!image || image.complete && image.naturalWidth) finish()
+  }
+
+  return cancel
 }

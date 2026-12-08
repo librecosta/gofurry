@@ -1,0 +1,78 @@
+.card, .row {
+  min-inline-size: 0;
+  display: grid;
+  color: var(--text);
+  text-decoration: none;
+  border-radius: var(--radius-small);
+
+  &:hover .gameName { color: var(--link); }
+  &:active .gameName { color: var(--brand-ink); }
+  &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; }
+}
+
+.card { align-content: start; gap: var(--space-4); }
+.card > div:first-child { margin-block-end: var(--space-4); }
+.gameName {
+  min-inline-size: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font: var(--type-content-title-weight) var(--type-content-title-size)/var(--type-content-title-line) var(--font-sans);
+}
+
+.metadata, .details {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px var(--space-8);
+  min-block-size: 1.4rem;
+  min-inline-size: 0;
+}
+
+.genres, .channels, .runtime, .price {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-inline-size: 0;
+}
+
+.genres {
+  font: var(--type-metadata-weight) var(--type-metadata-size)/var(--type-metadata-line) var(--font-sans);
+  color: var(--text-secondary);
+
+  > span { min-inline-size: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  > span > span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+}
+
+.metadata .genres { flex: 1 1 6em; }
+.channels, .runtime { flex-wrap: wrap; }
+.channels { margin-inline-start: auto; justify-content: end; }
+.channels, .runtime, .context, .rank {
+  font: var(--type-metadata-weight) var(--type-metadata-size)/var(--type-metadata-line) var(--font-sans);
+  color: var(--text-secondary);
+}
+
+.context, .rank { font-variant-numeric: tabular-nums; }
+.context { max-inline-size: 100%; margin-inline-start: auto; text-align: end; }
+.context:empty { display: none; }
+.rank { text-align: end; }
+.price { flex-wrap: wrap; white-space: nowrap; justify-content: flex-end; }
+.price strong { color: var(--text); }
+.discount, .free { color: var(--success-text); }
+.discount { background: var(--success-surface); border-radius: var(--radius-small); padding: 0 4px; }
+
+.row {
+  grid-template-columns: clamp(44px, 12%, 68px) minmax(0, 1fr) auto;
+  align-items: center;
+  min-block-size: 42px;
+  gap: var(--space-8);
+
+  &[data-ranked='true'] { grid-template-columns: 2ch clamp(44px, 12%, 68px) minmax(0, 1fr) auto; }
+  .gameName { display: block; font-size: var(--type-ui-size); }
+  .identity { min-inline-size: 0; display: grid; gap: 2px; }
+}
+
+@media (max-width: 420px) {
+  .row .price del { display: none; }
+}

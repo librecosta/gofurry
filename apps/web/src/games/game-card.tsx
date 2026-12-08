@@ -8,13 +8,13 @@ import { GlobeIcon } from '@phosphor-icons/react/dist/ssr/Globe'
 import { GameControllerIcon } from '@phosphor-icons/react/dist/ssr/GameController'
 import { type ReactNode } from 'react'
 import { entityPath } from '../catalog/public-path'
-import { HeatScore } from '../main/ui/data-display'
+import { HeatScore, Tag } from '../main/ui/data-display'
 import { MediaFrame } from '../main/ui/media-frame'
 import type { Locale, Region } from '../locale-path'
 import { displayCopy, mediaURL, stores, type Game, type GameCardSummary } from './data'
 import { money, utcDate } from './profile-data'
 import { text } from './messages'
-import styles from './overview.module.scss'
+import styles from './game-card.module.scss'
 
 type Presentation = 'released' | 'added' | 'free' | 'offer' | 'trending' | 'upcoming'
 type CardGame = GameCardSummary & Partial<Game>
@@ -31,12 +31,24 @@ type CardProps = {
 const platformIcons = { windows: WindowsLogoIcon, macos: AppleLogoIcon, linux: LinuxLogoIcon,
   android: AndroidLogoIcon, ios: AppleLogoIcon, web: GlobeIcon }
 
-export function GameGenres({ game }: { game: CardGame }) {
+export function GameGenres({ game, plain = false }: { game: CardGame; plain?: boolean }) {
   const genres = (game.genres ?? []).flatMap(code => game.editorial_tags.find(tag => tag.code === code) ?? [])
   if (!genres.length) return null
-  return <span className={styles.genres}>{genres.map((genre, i) => <span key={genre.code} data-primary={i === 0}>
-    {genre.name}
+  return <span className={styles.genres}>{genres.map((genre, i) => <span key={genre.code}>
+    {i === 0 && !plain ? <Tag>{genre.name}</Tag> : genre.name}
   </span>)}</span>
+}
+
+export function GamePrice({ amount, locale, discount = false }: {
+  amount: NonNullable<NonNullable<Game['price_summary']>['amounts']>; locale: Locale; discount?: boolean
+}) {
+  return <span className={styles.price}>
+    {discount && amount.discount_percent > 0 && amount.initial > amount.final && <>
+      <span className={styles.discount}>−{amount.discount_percent}%</span>
+      <del>{money(amount.initial, amount.currency, locale, 'symbol')}</del>
+    </>}
+    <strong>{money(amount.final, amount.currency, locale, 'symbol')}</strong>
+  </span>
 }
 
 export function GameCardValue({ game, presentation, locale }: { game: CardGame; presentation?: Presentation; locale: Locale }) {
@@ -51,14 +63,7 @@ export function GameCardValue({ game, presentation, locale }: { game: CardGame; 
   const quote = game.price_summary
   const amount = quote?.amounts
   if (game.free_distribution && presentation !== 'offer') return <strong className={styles.free}>{copy.free}</strong>
-  if (!amount) return null
-  return <span className={styles.price}>
-    {amount.discount_percent > 0 && amount.initial > amount.final && <>
-      <span className={styles.discount}>−{amount.discount_percent}%</span>
-      <del>{money(amount.initial, amount.currency, locale)}</del>
-    </>}
-    <strong>{money(amount.final, amount.currency, locale)}</strong>
-  </span>
+  return amount && <GamePrice amount={amount} locale={locale} discount />
 }
 
 export function GameCard({ game, locale, region, shape = 'horizontal', presentation, rank, value }: CardProps) {
@@ -69,25 +74,33 @@ export function GameCard({ game, locale, region, shape = 'horizontal', presentat
   const channels = new Map(game.platforms?.filter(source => !source.delisted && !source.demo).map(source => [source.platform_code,
     source.channel_name || text[locale][source.platform_code as typeof stores[number]] || source.platform_code]))
   const label = locale === 'zh' ? '暂无封面' : 'No cover available'
-  const indicator = value ?? <GameCardValue game={game} presentation={presentation} locale={locale} />
-
-  return <Link to={href} preload={false} className={styles.gameCard} data-shape={shape}>
+  const indicator = value === undefined ? <GameCardValue game={game} presentation={presentation} locale={locale} /> : value
+  const artwork = <MediaFrame ratio={shape === 'vertical' ? 'portrait' : 'game'} src={cover}
+    fallbackSrc={mediaURL(game.cover?.thumbnail_url)} alt="" loading="lazy" emptyLabel={label} errorLabel={label} />
+  const name = <strong className={styles.gameName} lang={localized.locale}>{localized.name}</strong>
+  if (shape === 'row') return <Link to={href} preload={false} className={styles.row} data-ranked={rank !== undefined}>
     {rank !== undefined && <span className={styles.rank}>{rank}</span>}
-    <MediaFrame ratio={shape === 'vertical' ? 'portrait' : 'game'} src={cover} alt="" loading="lazy" emptyLabel={label} errorLabel={label} />
-    <span className={styles.identity}>
-      <strong className={styles.gameName} lang={localized.locale}>{localized.name}</strong>
+    {artwork}
+    <span className={styles.identity}>{name}<GameGenres game={game} plain /></span>
+    <span className={styles.context}>{indicator}</span>
+  </Link>
+
+  return <Link to={href} preload={false} className={styles.card} data-shape={shape}>
+    {artwork}
+    {name}
+    <span className={styles.metadata}>
       <GameGenres game={game} />
-    </span>
-    {shape === 'horizontal' && <span className={styles.channels}>
-      {[...channels].map(([kind, name]) => kind === 'steam' ? <span title={name} key={kind}><SteamLogoIcon size={15} aria-label={name} /></span>
+      {shape === 'horizontal' && <span className={styles.channels}>
+      {[...channels].map(([kind, name]) => kind === 'steam' ? <SteamLogoIcon key={kind} size={16} role="img" aria-label={name} />
         : <span key={kind}>{name}</span>)}
-    </span>}
-    {shape === 'horizontal' && game.systems?.length ? <span className={styles.runtime}>
-      {game.systems.map(system => {
+      </span>}
+    </span>
+    {shape === 'horizontal' && <span className={styles.details}>
+      <span className={styles.runtime}>{game.systems?.map(system => {
         const Icon = platformIcons[system as keyof typeof platformIcons] ?? GameControllerIcon
-        return <span key={system} title={text[locale][system]}><Icon size={15} aria-label={text[locale][system]} /></span>
-      })}
-    </span> : null}
-    {shape !== 'vertical' && <span className={styles.context}>{indicator}</span>}
+        return <Icon key={system} size={15} role="img" aria-label={text[locale][system]} />
+      })}</span>
+      <span className={styles.context}>{indicator}</span>
+    </span>}
   </Link>
 }

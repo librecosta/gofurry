@@ -1,100 +1,24 @@
 import { Link } from '@tanstack/react-router'
-import { useEffect, useState } from 'react'
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { entityPath } from '../catalog/public-path'
 import { Placement } from '../advertising/placement'
-import { adClick, useAdExposure, type Delivery } from '../advertising/delivery'
+import { InternalLink, Link as MainLink } from '../main/ui/actions'
 import { SectionHeader } from '../main/ui/editorial'
 import { MediaFrame } from '../main/ui/media-frame'
 import { criteriaQuery, displayCopy, gamePath, mediaURL, type Criteria, type Game, type Home } from './data'
-import { GameCard, GameCardValue, GameGenres } from './game-card'
+import { GameCard } from './game-card'
+import { GameShowcase } from './game-showcase'
 import { utcDate } from './profile-data'
-import { SteamRankings } from './overview-rankings'
+import { SteamRankings } from './steam-rankings'
 import type { Page } from './load'
 import styles from './overview.module.scss'
 
 const copy = {
-  en: { showcase: 'Game Showcase', view: 'View game', learn: 'Learn more', slide: 'Showcase item', pause: 'Pause rotation', play: 'Resume rotation',
-    released: 'Recently Released', recent: 'Recently Added', free: 'Free to Play', offers: 'Special Offers', genres: 'Browse by Genre',
+  en: { released: 'Recently Released', recent: 'Recently Added', free: 'Free to Play', offers: 'Special Offers', genres: 'Browse by Genre',
     trending: 'Trending', upcoming: 'Coming Soon', collections: 'Collections', news: 'Game Updates', resources: 'Game Resources',
-    all: 'View all', games: 'Games', empty: 'No games are available yet.', sponsored: 'Sponsored' },
-  zh: { showcase: '游戏推荐', view: '查看游戏', learn: '了解更多', slide: '推荐位', pause: '暂停轮播', play: '继续轮播',
-    released: '最近发行', recent: '最近收录', free: '免费游玩', offers: '特惠', genres: '按游戏类型浏览',
+    all: 'View all', games: 'Games', empty: 'No games are available yet.' },
+  zh: { released: '最近发行', recent: '最近收录', free: '免费游玩', offers: '特惠', genres: '按游戏类型浏览',
     trending: '热门', upcoming: '即将发行', collections: '游戏合集', news: '游戏动态', resources: '游戏资源',
-    all: '查看全部', games: '游戏', empty: '暂无可展示的游戏。', sponsored: '赞助推广' },
-}
-
-export type ShowcaseSlide = {
-  position: number
-  source: 'manual' | 'upcoming' | 'released' | 'growth' | 'sponsored'
-  game?: Game
-  advertising?: Delivery
-}
-
-const slideKey = (slide: ShowcaseSlide) => slide.game?.public_id ?? slide.advertising?.creative_id
-
-function showcaseImage(game?: Game) {
-  return mediaURL(game?.background?.full_url) ?? mediaURL(game?.background?.thumbnail_url) ??
-    mediaURL(game?.cover?.full_url) ?? mediaURL(game?.cover?.thumbnail_url)
-}
-
-function Showcase({ page, items }: { page: Page; items: ShowcaseSlide[] }) {
-  const [index, setIndex] = useState(0)
-  const [element, setElement] = useState<HTMLElement | null>(null)
-  const [hover, setHover] = useState(false)
-  const [loaded, setLoaded] = useState<string>()
-  const [paused, setPaused] = useState(false)
-  const reduced = useReducedMotion()
-  const [stillPreferred, setStillPreferred] = useState(false)
-  useEffect(() => setStillPreferred(Boolean(reduced)), [reduced])
-  useEffect(() => {
-    if (items.length < 2 || paused || hover || reduced) return
-    let timer: number
-    function schedule() {
-      window.clearInterval(timer)
-      if (!document.hidden) timer = window.setInterval(() => setIndex(i => (i + 1) % items.length), 8000)
-    }
-    schedule()
-    document.addEventListener('visibilitychange', schedule)
-    return () => {
-      window.clearInterval(timer)
-      document.removeEventListener('visibilitychange', schedule)
-    }
-  }, [items.length, paused, hover, reduced])
-  const active = items[index % items.length]
-  const ad = active?.advertising
-  const artwork = (stillPreferred && ad?.still) || ad?.image || showcaseImage(active?.game)
-  useAdExposure(ad, element, Boolean(artwork && artwork === loaded))
-  if (!active) return null
-  const { locale, region } = page
-  const labels = copy[locale]
-  const game = active.game
-  const name = game && displayCopy(game, locale)
-  const href = game && entityPath('games', game.public_id, game.slug, locale, region)
-
-  return <section ref={setElement} className={styles.carousel} aria-label={labels.showcase} onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}>
-    <AnimatePresence initial={false}>
-      <motion.div key={slideKey(active) + (ad ? ':sponsored' : '')} className={styles.slide}
-        initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduced ? 0 : .42 }}>
-        <MediaFrame ratio="game" src={artwork} alt="" fetchPriority="high" onImageReady={setLoaded} />
-        <div className={styles.slideCopy}>
-          {ad && <span className={styles.sponsored}>{labels.sponsored}</span>}
-          <h2 lang={ad?.title ? locale : name?.locale}>{ad?.title || name?.name}</h2>
-          {game && <GameGenres game={game} />}
-          {(ad?.summary || name?.summary) && <p lang={ad?.summary ? locale : name?.locale}>{ad?.summary || name?.summary}</p>}
-          {game && <GameCardValue game={game} locale={locale} presentation={game.release_state === 'upcoming' ? 'upcoming'
-            : game.release_state === 'released' && !game.price_summary && !game.free_distribution ? 'released' : undefined} />}
-          {ad?.target ? <a href={ad?.target} rel="sponsored" onClick={event => adClick(ad,event.button)} onAuxClick={event => adClick(ad,event.button)}>{game ? labels.view : labels.learn}</a>
-            : href && <Link to={href} onClick={event => adClick(ad,event.button)} onAuxClick={event => adClick(ad,event.button)}>{labels.view}</Link>}
-        </div>
-      </motion.div>
-    </AnimatePresence>
-    {items.length > 1 && <div className={styles.carouselControls}>
-      {items.map((slide, i) => <button type="button" key={slideKey(slide)} aria-label={labels.slide + ' ' + (i + 1)} aria-pressed={index % items.length === i}
-        onClick={() => setIndex(i)}>{i + 1}</button>)}
-      <button type="button" className={styles.rotation} aria-label={paused ? labels.play : labels.pause} onClick={() => setPaused(v => !v)}>{paused ? '▶' : 'Ⅱ'}</button>
-    </div>}
-  </section>
+    all: '查看全部', games: '游戏', empty: '暂无可展示的游戏。' },
 }
 
 export function GameOverview({ page, home }: { page: Page; home: Home }) {
@@ -120,7 +44,7 @@ export function GameOverview({ page, home }: { page: Page; home: Home }) {
   return <div className={styles.layout}>
     <h1 className={styles.visuallyHidden}>{labels.games}</h1>
     <div className={styles.main}>
-      <Showcase page={page} items={showcase} />
+      <GameShowcase items={showcase} {...games} />
       {lane(labels.released, home.released, 'released', { phase: 'released', sort: 'release_desc' })}
       {lane(labels.recent, home.recent, 'added', {})}
       {lane(labels.free, home.free, 'free', { price: 'free' })}
@@ -131,20 +55,16 @@ export function GameOverview({ page, home }: { page: Page; home: Home }) {
           <Link key={genre.code} to={directory} href={directory + criteriaQuery({ genre: genre.code })}>{genre.name}</Link>)}</div>
       </section>}
       {!home.recent.length && <p className={styles.status}>{labels.empty}</p>}
-      <SteamRankings {...games} />
     </div>
     <aside className={styles.aside}>
       {lane(labels.trending, home.trending, 'trending', { sort: 'heat_7d' }, true)}
-      <div>
-        <div className={styles.adWide}><Placement items={ads} placement="games.overview.sidebar" format="portrait" {...games} /></div>
-        <div className={styles.adNarrow}><Placement items={ads} placement="games.overview.sidebar" format="compact" {...games} /></div>
-      </div>
+      <Placement items={ads} placement="games.overview.sidebar" format="compact" {...games} />
       {lane(labels.upcoming, home.upcoming, 'upcoming', { phase: 'upcoming', sort: 'upcoming_asc' }, true)}
       {home.collections.length > 0 && <section className={styles.collection} aria-labelledby="overview-collections">
         <SectionHeader id="overview-collections" title={labels.collections} variant="compact" as="h3"
           action={{ label: labels.all, internal: true, href: gamePath('collections', locale, region) }} />
         <ul className={styles.rows}>{home.collections.map(item => <li key={item.public_id}>
-          <Link to={gamePath('members', locale, region, item)}>{displayCopy(item, locale).name}</Link>
+          <InternalLink variant="section" to={gamePath('members', locale, region, item)}>{displayCopy(item, locale).name}</InternalLink>
         </li>)}</ul>
       </section>}
       {home.news.length > 0 && <section aria-labelledby="overview-updates">
@@ -154,21 +74,22 @@ export function GameOverview({ page, home }: { page: Page; home: Home }) {
           const href = item.article_id ? path + '?article=' + encodeURIComponent(item.article_id) + '#news' : item.url
           return <li key={item.public_id + ':' + item.gid}>
             <MediaFrame ratio="game" src={mediaURL(item.cover_url)} fallbackSrc={mediaURL(item.game_cover?.thumbnail_url)} alt="" loading="lazy" />
-            <div><strong>{item.article_id ? <Link to={path} href={href}>{item.title}</Link>
-              : <a href={href} target="_blank" rel="noreferrer">{item.title}</a>}</strong>
-            <p><Link to={path}>{displayCopy(item, locale).name}</Link> · <time dateTime={item.published_at}>{utcDate(item.published_at, locale)}</time></p></div>
+            <div><strong>{item.article_id ? <InternalLink variant="footer" to={href}>{item.title}</InternalLink>
+              : <MainLink variant="footer" href={href} target="_blank" rel="noreferrer">{item.title}</MainLink>}</strong>
+            <p><InternalLink variant="footer" to={path}>{displayCopy(item, locale).name}</InternalLink> · <time dateTime={item.published_at}>{utcDate(item.published_at, locale)}</time></p></div>
           </li>
         })}</ul>
       </section>}
       <section aria-labelledby="overview-resources">
         <SectionHeader id="overview-resources" title={labels.resources} variant="compact" as="h3" />
         <div className={styles.resources}>
-          <a href="https://store.steampowered.com/" target="_blank" rel="noreferrer">Steam</a>
-          <a href="https://steamdb.info/" target="_blank" rel="noreferrer">SteamDB</a>
-          <a href="https://itch.io/games" target="_blank" rel="noreferrer">itch.io</a>
-          <a href="https://www.pcgamingwiki.com/" target="_blank" rel="noreferrer">PCGamingWiki</a>
+          <MainLink variant="footer" externalIcon href="https://store.steampowered.com/" target="_blank" rel="noreferrer">Steam</MainLink>
+          <MainLink variant="footer" externalIcon href="https://steamdb.info/" target="_blank" rel="noreferrer">SteamDB</MainLink>
+          <MainLink variant="footer" externalIcon href="https://itch.io/games" target="_blank" rel="noreferrer">itch.io</MainLink>
+          <MainLink variant="footer" externalIcon href="https://www.pcgamingwiki.com/" target="_blank" rel="noreferrer">PCGamingWiki</MainLink>
         </div>
       </section>
     </aside>
+    <div className={styles.rankings}><SteamRankings {...games} /></div>
   </div>
 }

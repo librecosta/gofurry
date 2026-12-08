@@ -8,7 +8,7 @@ import { criteriaQuery, displayCopy, gamePath, parseCriteria, publicID, type Col
 import { text } from './messages'
 import { readGames, readOverviewPromotions } from './read.server'
 import type { Delivery } from '../advertising/delivery'
-import type { ShowcaseSlide } from './overview'
+import type { ShowcaseSlide } from './game-showcase'
 
 type Lookup = { kind: Kind; locale: Locale; region: Region; query: string; id?: string }
 type Result = { state: 'unavailable' | 'invalid' | 'missing' } | {

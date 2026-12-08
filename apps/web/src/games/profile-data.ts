@@ -124,6 +124,6 @@ export function utcDate(raw: string, locale: Locale, clock = false) {
   }).format(parsed) + (clock ? ' UTC' : '') : raw
 }
 
-export function money(amount: number, currency: string, locale: Locale) {
-  return new Intl.NumberFormat(locale === 'zh' ? 'zh-CN' : 'en', { style: 'currency', currency, currencyDisplay: 'code' }).format(amount / 100)
+export function money(amount: number, currency: string, locale: Locale, currencyDisplay: 'code' | 'symbol' = 'code') {
+  return new Intl.NumberFormat(locale === 'zh' ? 'zh-CN' : 'en', { style: 'currency', currency, currencyDisplay }).format(amount / 100)
 }

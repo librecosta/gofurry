@@ -16,7 +16,7 @@ export type MediaFrameProps = Pick<ComponentPropsWithoutRef<'img'>, 'alt' | 'src
   className?: string
 }
 
-type MediaFrameMotion = { imageVariants?: Variants; onImageReady?: (src: string) => void }
+type MediaFrameMotion = { imageVariants?: Variants; onImageReady?: (src: string) => void; preferCanvasAccess?: boolean }
 
 export function MediaFrame({
   ratio, fit = 'cover', className, src, fallbackSrc, emptyLabel = 'No image available', errorLabel = 'Image unavailable', ...image
@@ -28,27 +28,30 @@ export function MediaFrame({
   </div>
 }
 
-function MediaImage({ position, errorLabel, imageVariants, fallbackSrc, onImageReady, ...image }: Pick<MediaFrameProps, 'alt' | 'position' | 'loading' | 'fetchPriority'> & MediaFrameMotion & {
+function MediaImage({ position, errorLabel, imageVariants, fallbackSrc, onImageReady, preferCanvasAccess, ...image }: Pick<MediaFrameProps, 'alt' | 'position' | 'loading' | 'fetchPriority'> & MediaFrameMotion & {
   src: string; errorLabel: string; fallbackSrc?: string
 }) {
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading')
+  const [cors, setCors] = useState(Boolean(preferCanvasAccess))
   const checkCachedImage = useCallback((element: HTMLImageElement | null) => {
     if (!element?.complete) return
+    if (!element.naturalWidth && cors) { setCors(false); return }
     setStatus(element.naturalWidth > 0 ? 'ready' : 'failed')
     if (element.naturalWidth > 0) onImageReady?.(image.src)
-  }, [image.src, onImageReady])
+  }, [cors, image.src, onImageReady])
   if (status === 'failed') return fallbackSrc && fallbackSrc !== image.src
-    ? <MediaImage key={fallbackSrc} {...image} src={fallbackSrc} position={position} imageVariants={imageVariants} onImageReady={onImageReady} errorLabel={errorLabel} />
+    ? <MediaImage key={fallbackSrc} {...image} src={fallbackSrc} position={position} imageVariants={imageVariants} onImageReady={onImageReady}
+      preferCanvasAccess={preferCanvasAccess} errorLabel={errorLabel} />
     : <MediaFallback label={errorLabel} alt={image.alt} />
   const Image = imageVariants ? motion.img : 'img'
   return <>
     {status === 'loading' && <Skeleton className={styles.placeholder} />}
-    <Image {...image} {...(imageVariants && { variants: imageVariants })}
+    <Image key={String(cors)} crossOrigin={cors ? 'anonymous' : undefined} {...image} {...(imageVariants && { variants: imageVariants })}
       className={styles.image}
       style={position ? { objectPosition: position } : undefined}
       ref={checkCachedImage}
       onLoad={event => checkCachedImage(event.currentTarget)}
-      onError={() => setStatus('failed')}
+      onError={() => cors ? setCors(false) : setStatus('failed')}
     />
   </>
 }

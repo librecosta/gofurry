@@ -3,7 +3,7 @@ import { readCatalogAPI } from '../catalog/read-api.server'
 import type { Locale, Region } from '../locale-path'
 import { criteriaQuery, editorialCode, publicID, publicSlug, type Collection, type Criteria, type Directory, type EditorialLabel, type Game, type GameCardSummary, type Home, type Kind, type List, type Summary } from './data'
 import { storyURL } from './profile-data'
-import type { ShowcaseSlide } from './overview'
+import type { ShowcaseSlide } from './game-showcase'
 import type { Delivery } from '../advertising/delivery'
 import { relayOverviewRead } from '../catalog/game-overview-relay.server'
 
