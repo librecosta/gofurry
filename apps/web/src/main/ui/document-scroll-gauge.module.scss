@@ -53,6 +53,12 @@
   .gauge { inset-inline-end: env(safe-area-inset-right); }
 }
 
+.gauge[data-compact-edge] {
+  inset-inline-end: env(safe-area-inset-right);
+  inline-size: 24px;
+  .percent { right: -6px; translate: 0 -130%; }
+}
+
 @media (forced-colors: active) {
   .track { forced-color-adjust: none; background: GrayText; }
   .fill { background: Highlight; }

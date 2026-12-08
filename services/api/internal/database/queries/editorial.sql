@@ -11,9 +11,10 @@ LEFT JOIN counts c ON c.code=t.code ORDER BY d.position,t.position;
 -- name: GameTaxonomyTermDomains :many
 SELECT code,domain FROM game_taxonomy_terms WHERE code=ANY(sqlc.arg(codes)::text[]);
 
--- name: GameGenreOptions :many
-SELECT code,(CASE WHEN sqlc.arg(locale)::text='zh' THEN zh ELSE en END)::text AS name
-FROM game_taxonomy_terms WHERE domain='genre' ORDER BY position;
+-- name: DirectoryGameTaxonomy :many
+SELECT d.code AS domain,(CASE WHEN sqlc.arg(locale)::text='zh' THEN d.zh ELSE d.en END)::text AS domain_name,
+ t.code,(CASE WHEN sqlc.arg(locale)::text='zh' THEN t.zh ELSE t.en END)::text AS name
+FROM game_taxonomy_domains d JOIN game_taxonomy_terms t ON t.domain=d.code ORDER BY d.position,t.position;
 
 -- name: GamePublishedTaxonomy :one
 SELECT game_taxonomy_labels(g.published_information,sqlc.arg(locale)::text)::jsonb AS labels

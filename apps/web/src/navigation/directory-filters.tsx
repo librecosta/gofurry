@@ -11,6 +11,7 @@ import { tagCodes, type Criteria, type Term } from './data'
 import { categories, copy } from './messages'
 import { operatingCopy } from './site-operating'
 import { canonicalSiteLanguage, commonSiteLanguages, siteLanguageLimit, siteLanguageName } from './site-language'
+import { tagPalettes } from './palettes'
 import styles from './directory.module.scss'
 
 export type FilterDimension = 'category' | 'tags' | 'languages'
@@ -52,6 +53,7 @@ export function DirectoryFilters({ filters, tags, locale, onToggle, onOperating,
       <legend>{m.tags}</legend>
       <div className={styles.tags}>
         {tagCodes.map(code => <FilterChip key={code} label={tags.find(tag => tag.code === code)?.[locale] ?? code}
+          palette={tagPalettes[code]}
           selected={filters.tags.includes(code)} onSelect={() => onToggle('tags', code)} />)}
       </div>
     </fieldset>
@@ -59,7 +61,7 @@ export function DirectoryFilters({ filters, tags, locale, onToggle, onOperating,
   </div>
 }
 
-function LanguageFilters({ values, locale, toggle }: { values: string[]; locale: Locale; toggle: (code: string) => void }) {
+export function LanguageFilters({ values, locale, toggle }: { values: string[]; locale: Locale; toggle: (code: string) => void }) {
   const [input, setInput] = useState('')
   const zh = locale === 'zh'
   const code = canonicalSiteLanguage(input)

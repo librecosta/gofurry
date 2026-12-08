@@ -47,6 +47,14 @@ func GameChannel(service *catalog.Service, market catalog.ChannelMarket, view st
 				filters.ReleasedFrom = value
 			case key == "released_to" && view == "directory":
 				filters.ReleasedTo = value
+			case key == "playable_from" && view == "directory":
+				filters.PlayableFrom = value
+			case key == "playable_to" && view == "directory":
+				filters.PlayableTo = value
+			case key == "planned_from" && view == "directory":
+				filters.PlannedFrom = value
+			case key == "planned_to" && view == "directory":
+				filters.PlannedTo = value
 			case (key == "min_price" || key == "max_price") && view == "directory":
 				n, err := strconv.ParseInt(value, 10, 64)
 				invalid = invalid || err != nil || n < 0

@@ -28,6 +28,7 @@ import { Route as Char123LanguageChar125GamesIndexRouteImport } from './routes/{
 import { Route as Char123LanguageChar125GamesDirectoryRouteImport } from './routes/{-$language}.games.directory'
 import { Route as Char123LanguageChar125SitesIndexRouteImport } from './routes/{-$language}.sites.index'
 import { Route as Char123LanguageChar125SitesDirectoryRouteImport } from './routes/{-$language}.sites.directory'
+import { Route as ApiV1GamesDirectoryRouteImport } from './routes/api.v1.games.directory'
 import { Route as ApiV1GamesRandomRouteImport } from './routes/api.v1.games.random'
 import { Route as ApiV1SitesDirectoryRouteImport } from './routes/api.v1.sites.directory'
 import { Route as ApiV1SitesRandomRouteImport } from './routes/api.v1.sites.random'
@@ -145,6 +146,11 @@ const Char123LanguageChar125SitesDirectoryRoute =
     path: '/{-$language}/sites/directory',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiV1GamesDirectoryRoute = ApiV1GamesDirectoryRouteImport.update({
+  id: '/api/v1/games/directory',
+  path: '/api/v1/games/directory',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiV1GamesRandomRoute = ApiV1GamesRandomRouteImport.update({
   id: '/api/v1/games/random',
   path: '/api/v1/games/random',
@@ -249,6 +255,7 @@ export interface FileRoutesByFullPath {
   '/lab/ui/': typeof LabUiIndexRoute
   '/{-$language}/games/': typeof Char123LanguageChar125GamesIndexRoute
   '/{-$language}/sites/': typeof Char123LanguageChar125SitesIndexRoute
+  '/api/v1/games/directory': typeof ApiV1GamesDirectoryRoute
   '/api/v1/games/random': typeof ApiV1GamesRandomRoute
   '/api/v1/sites/directory': typeof ApiV1SitesDirectoryRoute
   '/api/v1/sites/random': typeof ApiV1SitesRandomRoute
@@ -284,6 +291,7 @@ export interface FileRoutesByTo {
   '/lab/ui': typeof LabUiIndexRoute
   '/{-$language}/games': typeof Char123LanguageChar125GamesIndexRoute
   '/{-$language}/sites': typeof Char123LanguageChar125SitesIndexRoute
+  '/api/v1/games/directory': typeof ApiV1GamesDirectoryRoute
   '/api/v1/games/random': typeof ApiV1GamesRandomRoute
   '/api/v1/sites/directory': typeof ApiV1SitesDirectoryRoute
   '/api/v1/sites/random': typeof ApiV1SitesRandomRoute
@@ -321,6 +329,7 @@ export interface FileRoutesById {
   '/lab/ui/': typeof LabUiIndexRoute
   '/{-$language}/games/': typeof Char123LanguageChar125GamesIndexRoute
   '/{-$language}/sites/': typeof Char123LanguageChar125SitesIndexRoute
+  '/api/v1/games/directory': typeof ApiV1GamesDirectoryRoute
   '/api/v1/games/random': typeof ApiV1GamesRandomRoute
   '/api/v1/sites/directory': typeof ApiV1SitesDirectoryRoute
   '/api/v1/sites/random': typeof ApiV1SitesRandomRoute
@@ -359,6 +368,7 @@ export interface FileRouteTypes {
     | '/lab/ui/'
     | '/{-$language}/games/'
     | '/{-$language}/sites/'
+    | '/api/v1/games/directory'
     | '/api/v1/games/random'
     | '/api/v1/sites/directory'
     | '/api/v1/sites/random'
@@ -394,6 +404,7 @@ export interface FileRouteTypes {
     | '/lab/ui'
     | '/{-$language}/games'
     | '/{-$language}/sites'
+    | '/api/v1/games/directory'
     | '/api/v1/games/random'
     | '/api/v1/sites/directory'
     | '/api/v1/sites/random'
@@ -430,6 +441,7 @@ export interface FileRouteTypes {
     | '/lab/ui/'
     | '/{-$language}/games/'
     | '/{-$language}/sites/'
+    | '/api/v1/games/directory'
     | '/api/v1/games/random'
     | '/api/v1/sites/directory'
     | '/api/v1/sites/random'
@@ -462,6 +474,7 @@ export interface RootRouteChildren {
   Char123LanguageChar125SitesDirectoryRoute: typeof Char123LanguageChar125SitesDirectoryRoute
   Char123LanguageChar125GamesIndexRoute: typeof Char123LanguageChar125GamesIndexRoute
   Char123LanguageChar125SitesIndexRoute: typeof Char123LanguageChar125SitesIndexRoute
+  ApiV1GamesDirectoryRoute: typeof ApiV1GamesDirectoryRoute
   ApiV1GamesRandomRoute: typeof ApiV1GamesRandomRoute
   ApiV1SitesDirectoryRoute: typeof ApiV1SitesDirectoryRoute
   ApiV1SitesRandomRoute: typeof ApiV1SitesRandomRoute
@@ -610,6 +623,13 @@ declare module '@tanstack/react-router' {
       path: '/{-$language}/sites/directory'
       fullPath: '/{-$language}/sites/directory'
       preLoaderRoute: typeof Char123LanguageChar125SitesDirectoryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/games/directory': {
+      id: '/api/v1/games/directory'
+      path: '/api/v1/games/directory'
+      fullPath: '/api/v1/games/directory'
+      preLoaderRoute: typeof ApiV1GamesDirectoryRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/v1/games/random': {
@@ -788,6 +808,7 @@ const rootRouteChildren: RootRouteChildren = {
     Char123LanguageChar125SitesDirectoryRoute,
   Char123LanguageChar125GamesIndexRoute: Char123LanguageChar125GamesIndexRoute,
   Char123LanguageChar125SitesIndexRoute: Char123LanguageChar125SitesIndexRoute,
+  ApiV1GamesDirectoryRoute: ApiV1GamesDirectoryRoute,
   ApiV1GamesRandomRoute: ApiV1GamesRandomRoute,
   ApiV1SitesDirectoryRoute: ApiV1SitesDirectoryRoute,
   ApiV1SitesRandomRoute: ApiV1SitesRandomRoute,

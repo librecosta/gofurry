@@ -17,7 +17,7 @@ import { money, utcDate } from './profile-data'
 import { text } from './messages'
 import styles from './game-card.module.scss'
 
-type Presentation = 'released' | 'added' | 'free' | 'offer' | 'trending' | 'upcoming'
+type Presentation = 'released' | 'added' | 'free' | 'offer' | 'trending' | 'upcoming' | 'updated'
 type CardGame = Pick<GameCardSummary, 'public_id' | 'slug' | 'localizations'> & Partial<Game>
 type CardProps = {
   game: CardGame
@@ -57,6 +57,7 @@ export function GameCardValue({ game, presentation, locale }: { game: CardGame; 
   const copy = text[locale]
   if (presentation === 'trending') return <HeatScore value={game.heat_score} locale={locale} />
   if (presentation === 'added' && game.first_published_at) return <time dateTime={game.first_published_at}>{utcDate(game.first_published_at, locale)}</time>
+  if (presentation === 'updated' && game.last_update) return <time dateTime={game.last_update}>{utcDate(game.last_update, locale)}</time>
   if (presentation === 'released' || presentation === 'upcoming') {
     const release = game.release
     if (release?.day) return <time dateTime={release.day}>{utcDate(release.day, locale)}</time>
@@ -64,7 +65,7 @@ export function GameCardValue({ game, presentation, locale }: { game: CardGame; 
   }
   const quote = game.price_summary
   const amount = quote?.amounts
-  if (game.free_distribution && presentation !== 'offer') return <strong className={styles.free}>{copy.free}</strong>
+  if ((game.free_distribution || quote?.state === 'free') && presentation !== 'offer') return <strong className={styles.free}>{copy.free}</strong>
   return amount && <GamePrice amount={amount} locale={locale} discount />
 }
 

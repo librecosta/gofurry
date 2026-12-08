@@ -37,6 +37,6 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
     <ChannelNavigation pathname={pathname} locale={locale} region={region} />
     <main className={styles.content} data-channel={channel}><PageContainer>{children}</PageContainer></main>
     <GlobalFooter locale={locale} region={region} />
-    <DocumentScrollGauge label={locale === 'zh' ? '页面滚动进度' : 'Page scroll progress'} />
+    <DocumentScrollGauge label={locale === 'zh' ? '页面滚动进度' : 'Page scroll progress'} compactEdge={path === '/games/directory'} />
   </div>
 }

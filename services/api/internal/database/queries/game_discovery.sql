@@ -132,6 +132,3 @@ LEFT JOIN LATERAL (
   AND (o.egress_region=f.egress OR src.id IS NOT NULL)
 ) h ON true
 ORDER BY p.ordering,g.public_id;
-
--- name: CountGameTaxonomyTerms :one
-SELECT count(*)::bigint FROM game_taxonomy_terms WHERE code=ANY(sqlc.arg(codes)::text[]);

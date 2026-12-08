@@ -32,6 +32,7 @@ var placements = []Placement{
 	{"sites.profile", []string{"wide", "compact"}},
 	{"sites.yearbook", []string{"wide", "compact"}},
 	{"games.overview.sidebar", []string{"portrait", "compact"}},
+	{"games.directory", []string{"wide", "compact"}},
 	{"games.overview.showcase", []string{"content"}},
 }
 

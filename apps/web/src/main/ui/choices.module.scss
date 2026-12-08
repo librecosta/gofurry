@@ -160,11 +160,12 @@
   &:not(:disabled) { cursor: pointer; }
   &:not(:disabled):hover { background: var(--selected); }
   &:not(:disabled):active { background: color-mix(in srgb, var(--selected) 87%, var(--text)); }
-  &[aria-pressed='true'] { background: var(--selected); color: var(--text); }
-  &[aria-pressed='true']:not(:disabled, :active):hover { background: color-mix(in srgb, var(--selected) 92%, var(--text)); }
+  &[aria-pressed='true'] { background: var(--chip-surface, var(--selected)); color: var(--chip-text, var(--text)); }
+  &[aria-pressed='true']:not(:disabled, :active):hover { background: color-mix(in srgb, var(--chip-surface, var(--selected)) 92%, currentColor); }
+  &[aria-pressed='true']:not(:disabled):active { background: color-mix(in srgb, var(--chip-surface, var(--selected)) 87%, currentColor); }
   &:focus-visible { @include focus-ring; }
 }
-.removableChip { background: var(--selected); color: var(--text); padding-inline-end: var(--space-4); }
+.removableChip { background: var(--chip-surface, var(--selected)); color: var(--chip-text, var(--text)); padding-inline-end: var(--space-4); }
 .chipRemove {
   display: grid;
   place-items: center;
@@ -176,8 +177,8 @@
   color: inherit;
   background: transparent;
   &:not(:disabled) { cursor: pointer; }
-  &:not(:disabled):hover { background: color-mix(in srgb, var(--selected) 87%, var(--text)); }
-  &:not(:disabled):active { background: color-mix(in srgb, var(--selected) 78%, var(--text)); }
+  &:not(:disabled):hover { background: color-mix(in srgb, var(--chip-surface, var(--selected)) 87%, currentColor); }
+  &:not(:disabled):active { background: color-mix(in srgb, var(--chip-surface, var(--selected)) 78%, currentColor); }
   &:focus-visible { @include focus-ring; outline-offset: 0; }
 }
 

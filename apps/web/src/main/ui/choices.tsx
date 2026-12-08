@@ -85,21 +85,22 @@ export function SegmentedControl<Value extends string>({ label, choices, value, 
   </LayoutGroup>
 }
 
-type FilterChipProps = { label: string; size?: 'compact' | 'default'; disabled?: boolean } & (
+type FilterChipProps = { label: string; size?: 'compact' | 'default'; disabled?: boolean; palette?: import('./categorical-colors').CategoricalPalette } & (
   { selected: boolean; onSelect: () => void; onRemove?: never } |
   { onRemove: () => void; removeLabel: string; selected?: never; onSelect?: never }
 )
 
 export function FilterChip(props: FilterChipProps) {
-  const { label, size = 'compact', disabled } = props
-  if (props.onRemove) return <span className={styles.removableChip} data-size={size} data-disabled={disabled || undefined}>
+  const { label, size = 'compact', disabled, palette } = props
+  const colors = palette ? { '--chip-surface': `var(--category-${palette}-surface)`, '--chip-text': `var(--category-${palette}-text)` } as React.CSSProperties : undefined
+  if (props.onRemove) return <span className={styles.removableChip} style={colors} data-size={size} data-disabled={disabled || undefined}>
     {label}
     <BaseButton type="button" aria-label={props.removeLabel} disabled={disabled} onClick={props.onRemove} className={styles.chipRemove}>
       <XIcon size={12} aria-hidden="true" />
     </BaseButton>
   </span>
-  return <BaseButton type="button" className={styles.filterChip} data-size={size} aria-pressed={props.selected}
+  return <BaseButton type="button" className={styles.filterChip} style={colors} data-size={size} aria-pressed={props.selected}
     disabled={disabled} onClick={props.onSelect}>
-    {props.selected && <CheckIcon size={13} weight="bold" aria-hidden="true" />}{label}
+    {props.selected && !palette && <CheckIcon size={13} weight="bold" aria-hidden="true" />}{label}
   </BaseButton>
 }

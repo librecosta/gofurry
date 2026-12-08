@@ -2,14 +2,15 @@ import { Link, useLocation, useNavigate, useRouter } from '@tanstack/react-route
 import { GameControllerIcon } from '@phosphor-icons/react/dist/ssr/GameController'
 import { ArrowRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowRight'
 import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/ssr/MagnifyingGlass'
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { InternalLink } from '../main/ui/actions'
 import { HeatScore } from '../main/ui/data-display'
 import { localizedPath, type Locale } from '../locale-path'
-import { criteriaQuery, displayCopy, gamePath, mediaURL, phases, prices, sorts, stores, systems,
-  type Collection, type Criteria, type Directory, type Game, type List, type Summary } from './data'
+import { criteriaQuery, displayCopy, gamePath, mediaURL, stores,
+  type Collection, type Directory, type Game, type List, type Summary } from './data'
 import type { Page } from './load'
 import { text } from './messages'
+import { GamesDirectory } from './directory'
 import { GameOverview } from './overview'
 import styles from './games.module.scss'
 
@@ -33,7 +34,7 @@ function Cover({ game, eager }: { game: Game; eager: boolean }) {
   </div>
 }
 
-function Card({ game, page, eager = false, compact = false }: { game: Game; page: Page; eager?: boolean; compact?: boolean }) {
+function Card({ game, page }: { game: Game; page: Page }) {
   const m = text[page.locale]
   const localized = displayCopy(game, page.locale)
   const quote = game.price_summary
@@ -44,23 +45,23 @@ function Card({ game, page, eager = false, compact = false }: { game: Game; page
   const release = game.release
   const platforms = [...new Set(game.platforms.filter(platform => !platform.delisted && !platform.demo).map(platform =>
     platform.channel_name || stores.includes(platform.platform_code as typeof stores[number]) && m[platform.platform_code as typeof stores[number]] || platform.platform_code))]
-  return <article className={compact ? styles.compact : styles.card}>
-    {!compact && <Cover game={game} eager={eager} />}
+  return <article className={styles.card}>
+    <Cover game={game} eager={false} />
     <div className={styles.cardBody}>
       <h3><Link to={gameHref(game, page)} lang={localized.locale}>{localized.name}</Link></h3>
-      {!compact && localized.summary && <p className={styles.summary} lang={localized.locale}>{localized.summary}</p>}
+      {localized.summary && <p className={styles.summary} lang={localized.locale}>{localized.summary}</p>}
       <ul className={styles.markers}>
         {platforms.map(label => <li key={label}>{label}</li>)}
         {game.editorial_tags.map(tag => <li key={tag.code}>{tag.name}</li>)}
       </ul>
-      {game.systems.length > 0 && !compact && <p className={styles.metadata}>{game.systems.map(os => m[os]).join(' · ')}</p>}
+      {game.systems.length > 0 && <p className={styles.metadata}>{game.systems.map(os => m[os]).join(' · ')}</p>}
       <p className={styles.metadata}>
         {release && <span>{m.steamRelease} · </span>}{m[game.release_state]}
         {release?.day ? <> · <time dateTime={release.day}>{dateLabel(release.day, page.locale)}</time></>
           : release?.text && release.precision !== 'tba' ? <> · <span lang={release.locale}>{release.text}</span></>
             : game.release_state === 'upcoming' ? <> · {m.tba}</> : null}
       </p>
-      {game.first_published_at && !compact && <p className={styles.metadata}>
+      {game.first_published_at && <p className={styles.metadata}>
         {m.recent} · <time dateTime={game.first_published_at}>{dateLabel(game.first_published_at, page.locale)}</time>
       </p>}
       {game.heat_score !== undefined && <HeatScore value={game.heat_score} locale={page.locale} />}
@@ -81,88 +82,10 @@ function CollectionTile({ item, page }: { item: Summary; page: Page }) {
   </article>
 }
 
-function SearchField({ label, hint, value, onChange, onComposition, onCommit }: {
-  label: string; hint?: string; value?: string; onChange?: (value: string) => void;
-  onComposition?: (active: boolean, value: string) => void; onCommit?: React.KeyboardEventHandler<HTMLInputElement>
-}) {
-  return <label className={styles.searchBox}>
-    <MagnifyingGlassIcon size={21} aria-hidden="true" />
-    <span className={styles.srOnly}>{label}</span>
-    <input type="search" name="q" value={value} maxLength={100} placeholder={hint ?? label}
-      onChange={onChange ? event => onChange(event.target.value) : undefined}
-      onCompositionStart={event => onComposition?.(true, event.currentTarget.value)}
-      onCompositionEnd={event => onComposition?.(false, event.currentTarget.value)} onKeyDown={onCommit} />
-  </label>
-}
-
-function Lane({ heading, items, page, compact = false }: { heading: string; items: Game[]; page: Page; compact?: boolean }) {
+function Lane({ heading, items, page }: { heading: string; items: Game[]; page: Page }) {
   if (!items.length) return null
-  if (compact) return <section className={styles.lane}><h2>{heading}</h2>
-    <ul className={styles.stack}>{items.map(game => <li key={game.public_id}><Card game={game} page={page} compact /></li>)}</ul></section>
   return <section className={styles.lane}><h2>{heading}</h2>
     <div className={styles.grid}>{items.map(game => <Card key={game.public_id} game={game} page={page} />)}</div></section>
-}
-
-function DirectoryFilters({ page, genres }: { page: Page; genres: Directory['genre_options'] }) {
-  const m = text[page.locale]
-  const navigate = useNavigate()
-  const [draft, setDraft] = useState(page.criteria)
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  const composing = useRef(false)
-  useEffect(() => {
-    clearTimeout(timer.current)
-    setDraft(page.criteria)
-    return () => clearTimeout(timer.current)
-  }, [page.query])
-
-  function submit(state: Criteria, replace = false) {
-    clearTimeout(timer.current)
-    const query = criteriaQuery({ ...state, q: state.q?.trim(), after: undefined })
-    if (query !== page.query) void navigate({ href: page.path + query, replace, resetScroll: false })
-  }
-  function changeKeyword(value: string, ready: boolean) {
-    clearTimeout(timer.current)
-    const next = { ...draft, q: value }
-    setDraft(next)
-    if (ready) timer.current = setTimeout(() => submit(next, true), 300)
-  }
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (!composing.current) submit(draft)
-  }
-  const set = (key: keyof Criteria, value: string) => {
-    clearTimeout(timer.current)
-    setDraft(prev => ({ ...prev, [key]: value }))
-  }
-  const selectedGenres = draft.genre?.split(',').filter(Boolean) ?? []
-  const dimensions = [['store', stores], ['system', systems], ['phase', phases], ['price', prices], ['sort', sorts]] as const
-  return <form className={styles.filters} action={page.path} onSubmit={handleSubmit}>
-    {draft.tag && <input type="hidden" name="tag" value={draft.tag} />}
-    <div className={styles.search}>
-      <SearchField label={m.search} hint={m.searchHint} value={draft.q ?? ''}
-        onChange={value => changeKeyword(value, !composing.current)}
-        onComposition={(active, value) => { composing.current = active; changeKeyword(value, !active) }}
-        onCommit={event => { if (event.key === 'Enter' && (event.nativeEvent.isComposing || composing.current)) event.preventDefault() }} />
-      <button className={styles.primary}>{m.submit}</button>
-    </div>
-    <div className={styles.selects}>
-      {dimensions.map(([key, options]) => <label key={key}>{m[key === 'sort' ? 'order' : key]}
-        <select name={key} value={draft[key] ?? (key === 'sort' ? 'added_desc' : '')} onChange={event => set(key, event.target.value)}>
-          {key !== 'sort' && <option value="">{m.all}</option>}
-          {options.map(value => <option value={value} key={value}>{m[value]}</option>)}
-        </select>
-      </label>)}
-    </div>
-    <fieldset className={styles.genreFilters}>
-      <legend>{m.genre}</legend><div>
-        {genres.map(({ code, name }) => <label key={code}><input type="checkbox" checked={selectedGenres.includes(code)}
-          onChange={event => set('genre', (event.target.checked ? [...selectedGenres, code] : selectedGenres.filter(item => item !== code)).sort().join(','))} />
-          {name}</label>)}
-      </div>
-      {draft.genre && <input type="hidden" name="genre" value={draft.genre} />}
-    </fieldset>
-    {page.query && <InternalLink variant="footer" className={styles.inline} to={page.path}>{m.reset}</InternalLink>}
-  </form>
 }
 
 function Pagination({ page, after }: { page: Page; after?: string }) {
@@ -175,20 +98,6 @@ function Pagination({ page, after }: { page: Page; after?: string }) {
     {page.criteria.after && <Link to={page.path} href={page.path + criteriaQuery({ ...page.criteria, after: undefined })}>{m.first}</Link>}
     {after && <Link rel="next" to={page.path} href={page.path + criteriaQuery({ ...page.criteria, after })}>{m.more}<ArrowRightIcon size={17} aria-hidden="true" /></Link>}
   </nav>
-}
-
-function DirectoryPage({ page, list }: { page: Page; list: Directory }) {
-  const m = text[page.locale]
-  return <>
-    <section className={styles.pageHeading}><h1>{m.directory}</h1><p>{m.directoryIntro}</p></section>
-    <DirectoryFilters page={page} genres={list.genre_options} />
-    <div className={styles.results} aria-live="polite">
-      {list.items.length > 0 ? <div className={styles.grid} aria-label={m.directory}>
-        {list.items.map(game => <Card key={game.public_id} game={game} page={page} />)}
-      </div> : <p className={styles.empty}>{m.emptyGames}</p>}
-    </div>
-    <Pagination page={page} after={list.after} />
-  </>
 }
 
 function CollectionsPage({ page, list }: { page: Page; list: List<Summary> }) {
@@ -256,7 +165,7 @@ export function GameChannelPage({ page }: { page: Page }) {
   </section>
   else if ('trending' in page.data) body = <GameOverview page={page} home={page.data} />
   else if ('members' in page.data) body = <CollectionPage page={page} collection={page.data} />
-  else if (page.kind === 'directory') body = <DirectoryPage page={page} list={page.data as Directory} />
+  else if (page.kind === 'directory') body = <GamesDirectory page={page} data={page.data as Directory} />
   else body = <CollectionsPage page={page} list={page.data} />
   return <div className={styles.content}>{body}</div>
 }

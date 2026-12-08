@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Checkbox, FilterChip, Radio, RadioGroup, SegmentedControl, Slider, Switch } from '../../main/ui/choices'
 import { Specimen } from './main-specimen'
+import { genrePalette } from '../../games/genre-palette'
 import styles from './main-navigation-samples.module.scss'
 
 const platforms = ['Windows', 'Linux'] as const
@@ -10,6 +11,10 @@ const releaseFilters = [
 const densities = [
   { value: 'list', label: 'List' }, { value: 'grid', label: 'Grid' }, { value: 'map', label: 'Map', disabled: true },
 ] as const
+const filterExamples: { label: string; genre?: string }[] = [
+  { label: 'Adventure', genre: 'adventure' }, { label: 'RPG', genre: 'rpg' },
+  { label: 'Visual novel', genre: 'visual-novel' }, { label: 'Cozy' },
+]
 
 export function Choices() {
   const [enabled, setEnabled] = useState<readonly string[]>(['Windows'])
@@ -73,9 +78,9 @@ function Chips() {
     </div>
     <p id="genre-filter">Multiple selection · 32px</p>
     <div className={styles.row} role="group" aria-labelledby="genre-filter">
-      {['Adventure', 'RPG', 'Visual novel', 'Simulation'].map(item => <FilterChip key={item} label={item} size="default"
-        selected={genres.includes(item)} disabled={item === 'Simulation'}
-        onSelect={() => setGenres(current => current.includes(item) ? current.filter(genre => genre !== item) : [...current, item])} />)}
+      {filterExamples.map(({ label, genre }) => <FilterChip key={label} label={label} size="default"
+        palette={genre ? genrePalette(genre) : undefined} selected={genres.includes(label)}
+        onSelect={() => setGenres(current => current.includes(label) ? current.filter(item => item !== label) : [...current, label])} />)}
       {platform ? <FilterChip label="Linux" removeLabel="Remove Linux filter" onRemove={() => setPlatform(false)} size="default" />
         : <FilterChip label="Linux" selected={false} onSelect={() => setPlatform(true)} size="default" />}
     </div>

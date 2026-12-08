@@ -165,7 +165,7 @@ func TestGameDiscoveryPostgreSQL(t *testing.T) {
 		t.Helper()
 		observed := now.Add(-ago)
 		exec(`INSERT INTO game_player_daily (game_source_id,egress_region,utc_day,samples)
-    SELECT id,'cn',$2::timestamptz::date,jsonb_build_object(extract(hour FROM ($2::timestamptz AT TIME ZONE 'UTC'))::int::text,jsonb_build_array($3::bigint,$2::timestamptz))
+    SELECT id,'cn',($2::timestamptz AT TIME ZONE 'UTC')::date,jsonb_build_object(extract(hour FROM ($2::timestamptz AT TIME ZONE 'UTC'))::int::text,jsonb_build_array($3::bigint,$2::timestamptz))
     FROM game_sources WHERE external_key=$1 AND platform_code='steam'
     ON CONFLICT (game_source_id,egress_region,utc_day) DO UPDATE SET samples=game_player_daily.samples||excluded.samples`, app, observed, n)
 	}
@@ -193,6 +193,37 @@ func TestGameDiscoveryPostgreSQL(t *testing.T) {
 	ok(t, err)
 	if dir.Total == nil || *dir.Total != 1 || len(dir.Items) != 1 || dir.Items[0].PublicID != full.PublicID {
 		t.Fatalf("free directory %+v", dir)
+	}
+	terms := 0
+	for _, group := range dir.Taxonomy {
+		terms += len(group.Terms)
+	}
+	if len(dir.Taxonomy) != 10 || terms != 92 || len(dir.GenreOptions) != 22 {
+		t.Fatalf("directory registry has %d groups, %d terms and %d genres", len(dir.Taxonomy), terms, len(dir.GenreOptions))
+	}
+	for _, check := range []struct {
+		filters ChannelCriteria
+		want    []string
+	}{
+		{ChannelCriteria{Genres: []string{"rpg"}, Tag: "adventure", Terms: []string{"feral", "anthro"}, Store: "website,steam", System: "web,linux"}, []string{full.PublicID, mixed.PublicID}},
+		{ChannelCriteria{Terms: []string{"feral", "co-op"}}, nil},
+		{ChannelCriteria{Store: "itch_io,website", System: "windows,web"}, []string{full.PublicID}},
+		{ChannelCriteria{Store: "website", System: "windows,linux"}, nil},
+		{ChannelCriteria{ReleasedFrom: pastDay, ReleasedTo: pastDay}, []string{mixed.PublicID}},
+		{ChannelCriteria{PlayableFrom: now.Format(time.DateOnly), PlayableTo: now.Format(time.DateOnly)}, []string{mixed.PublicID}},
+		{ChannelCriteria{PlannedFrom: monthStart.AddDate(0, 0, 7).Format(time.DateOnly), PlannedTo: monthStart.AddDate(0, 0, 7).Format(time.DateOnly)}, []string{normal.PublicID}},
+	} {
+		check.filters.Locale, check.filters.Keyword = "en", key
+		page, err := s.GameDirectory(ctx, market, check.filters)
+		ok(t, err)
+		if page.Total == nil || *page.Total != int64(len(check.want)) {
+			t.Fatalf("%+v returned %d games, want %d", check.filters, len(page.Items), len(check.want))
+		}
+		for _, id := range check.want {
+			if !has(page.Items, id) {
+				t.Fatalf("%+v did not return %s", check.filters, id)
+			}
+		}
 	}
 	empty, err := s.GameDirectory(ctx, market, ChannelCriteria{Locale: "en", Keyword: key + " unmatched", Limit: 1})
 	ok(t, err)

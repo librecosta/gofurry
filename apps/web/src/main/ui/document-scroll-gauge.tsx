@@ -26,7 +26,7 @@ function keyProgress(key: string, progress: number) {
   return step === undefined ? undefined : clampProgress(progress + step)
 }
 
-export function DocumentScrollGauge({ label }: { label: string }) {
+export function DocumentScrollGauge({ label, compactEdge }: { label: string; compactEdge?: boolean }) {
   const location = useLocation({ select: value => value.href })
   const reduced = useReducedMotion()
   const track = useRef<HTMLSpanElement>(null)
@@ -177,7 +177,7 @@ export function DocumentScrollGauge({ label }: { label: string }) {
   }
 
   return <div className={styles.gauge} hidden={!scrollable} data-document-scroll-gauge={scrollable !== null ? '' : undefined}
-    data-dragging={dragging} role="slider" tabIndex={0} aria-label={label} aria-orientation="vertical"
+    data-dragging={dragging} data-compact-edge={compactEdge || undefined} role="slider" tabIndex={0} aria-label={label} aria-orientation="vertical"
     aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} aria-valuetext={`${percent}%`}
     onPointerDown={startPointer} onKeyDown={onGaugeKey}>
     <span ref={track} className={styles.track} aria-hidden="true">

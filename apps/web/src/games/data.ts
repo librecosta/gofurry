@@ -5,7 +5,8 @@ export const stores = ['steam', 'itch_io', 'epic', 'gog', 'google_play', 'app_st
 export const systems = ['windows', 'macos', 'linux', 'android', 'ios', 'web', 'nintendo_switch', 'playstation', 'xbox'] as const
 export const phases = ['upcoming', 'released', 'unknown'] as const
 export const prices = ['free', 'discount'] as const
-export const sorts = ['added_desc', 'name_asc', 'release_desc', 'upcoming_asc', 'heat_7d', 'price_asc', 'price_desc'] as const
+export const sorts = ['added_desc', 'heat_7d', 'release_desc', 'upcoming_asc', 'updated_desc', 'price_asc', 'price_desc', 'discount_desc', 'name_asc'] as const
+export const dateFilters = ['released_from', 'released_to', 'playable_from', 'playable_to', 'planned_from', 'planned_to'] as const
 
 export type Copy = { locale: Locale; name: string; summary?: string }
 export type Summary = { public_id: string; slug: string; localizations: Copy[]; first_published_at: string | null }
@@ -19,6 +20,7 @@ export type DistributionChannel = { platform_code: string; external_key: string;
 export type Game = GameCardSummary & {
   platforms: DistributionChannel[]
   heat_score?: number
+  last_update?: string
   free_distribution?: boolean
   portrait?: GameCardSummary['cover']; background?: GameCardSummary['cover']
   genres: string[]
@@ -29,7 +31,9 @@ export type Game = GameCardSummary & {
     amounts: { currency: 'CNY' | 'USD' | 'HKD'; initial: number; final: number; discount_percent: number } | null }
 }
 export type List<T> = { items: T[]; after?: string }
-export type Directory = List<Game> & { total: number; genre_options: EditorialLabel[] }
+export type TaxonomyGroup = EditorialLabel & { terms: EditorialLabel[] }
+export type Directory = List<Game> & { total: number; genre_options: EditorialLabel[]; taxonomy: TaxonomyGroup[] }
+export const directoryPageSize = 32
 export type Home = {
   recent: Game[]; upcoming: Game[]; released: Game[]; offers: Game[]; free: Game[]; trending: Game[]
   genres: EditorialLabel[]
@@ -41,7 +45,7 @@ export type Home = {
 export type Collection = Summary & { members: List<Game> }
 export type Kind = 'home' | 'directory' | 'collections' | 'members'
 export type Criteria = { q?: string; genre?: string; tag?: string; store?: string; system?: string; phase?: string; price?: string; market?: string; min_price?: string; max_price?: string; language?: string; tags?: string;
-  released_from?: string; released_to?: string; sort?: string; after?: string; view?: string }
+  released_from?: string; released_to?: string; playable_from?: string; playable_to?: string; planned_from?: string; planned_to?: string; sort?: string; after?: string; view?: string }
 export const publicID = /^[0123456789abcdefghjkmnpqrstvwxyz]{16}$/
 export const publicSlug = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 export const editorialCode = (value: string) => value.length <= 64 && publicSlug.test(value)
@@ -54,7 +58,7 @@ export function gamePath(kind: Kind, locale: Locale, region: Region, entity?: Pi
 
 export function criteriaQuery(c: Criteria) {
   const query = new URLSearchParams()
-  for (const key of ['q', 'genre', 'tag', 'store', 'system', 'phase', 'price', 'market', 'min_price', 'max_price', 'language', 'tags', 'released_from', 'released_to', 'sort', 'view', 'after'] as const) {
+  for (const key of ['q', 'genre', 'tag', 'store', 'system', 'phase', 'price', 'market', 'min_price', 'max_price', 'language', 'tags', ...dateFilters, 'sort', 'view', 'after'] as const) {
     const value = c[key]
     if (value && !(key === 'sort' && value === 'added_desc') && !(key === 'view' && value === 'editorial')) query.set(key, value)
   }
@@ -62,9 +66,9 @@ export function criteriaQuery(c: Criteria) {
 }
 
 export function parseCriteria(raw: string, kind: Kind): Criteria | null {
-  if (raw.length > 3500 || /%(?![0-9A-Fa-f]{2})/.test(raw)) return null
+  if (raw.length > 6000 || /%(?![0-9A-Fa-f]{2})/.test(raw)) return null
   const out: Criteria = {}
-  const allowed = kind === 'directory' ? ['q','genre','tag','store','system','phase','price','market','min_price','max_price','language','tags','released_from','released_to','sort','after']
+  const allowed = kind === 'directory' ? ['q','genre','tag','store','system','phase','price','market','min_price','max_price','language','tags',...dateFilters,'sort','after']
     : kind === 'collections' ? ['q','after'] : kind === 'members' ? ['view','after'] : []
   const seen = new Set<string>()
   for (const [key, value] of new URLSearchParams(raw)) {
@@ -84,9 +88,14 @@ export function parseCriteria(raw: string, kind: Kind): Criteria | null {
       const values = value.split(',')
       if (values.some(code => !/^[a-z\d]+(?:-[a-z\d]+)*$/i.test(code))) return null
       out.language = values.join(',')
-    } else if (key === 'released_from' || key === 'released_to') {
+    } else if (dateFilters.some(date => date === key)) {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null
-      out[key] = value
+      out[key as typeof dateFilters[number]] = value
+    } else if (key === 'store' || key === 'system') {
+      const values = value.split(',').map(code => key === 'system' && code === 'mac' ? 'macos' : code)
+      const options: readonly string[] = key === 'store' ? stores : systems
+      if (values.some(code => !options.includes(code))) return null
+      out[key] = [...new Set(values)].sort().join(',')
     } else if (key === 'min_price' || key === 'max_price') {
       if (!/^\d{1,10}$/.test(value) || Number(value) > 1_000_000_000) return null
       out[key] = value

@@ -49,17 +49,6 @@ func (q *Queries) CountGameInteraction(ctx context.Context, arg CountGameInterac
 	return result.RowsAffected(), nil
 }
 
-const countGameTaxonomyTerms = `-- name: CountGameTaxonomyTerms :one
-SELECT count(*)::bigint FROM game_taxonomy_terms WHERE code=ANY($1::text[])
-`
-
-func (q *Queries) CountGameTaxonomyTerms(ctx context.Context, codes []string) (int64, error) {
-	row := q.db.QueryRow(ctx, countGameTaxonomyTerms, codes)
-	var column_1 int64
-	err := row.Scan(&column_1)
-	return column_1, err
-}
-
 const gameInteractionChannelAllowed = `-- name: GameInteractionChannelAllowed :one
 SELECT EXISTS (
  SELECT 1 FROM game_channel_public g JOIN game_sources s ON s.game_id=g.id

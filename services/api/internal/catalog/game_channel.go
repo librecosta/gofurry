@@ -32,6 +32,7 @@ type ChannelCriteria struct {
 	Locale, Keyword, Store, System, Phase, Price, Sort, After string
 	Genres, Languages, Terms                                  []string
 	Market, ReleasedFrom, ReleasedTo                          string
+	PlayableFrom, PlayableTo, PlannedFrom, PlannedTo          string `json:",omitzero"`
 	MinPrice, MaxPrice                                        *int64
 	Limit                                                     int32
 	Tag                                                       string `json:",omitzero"`
@@ -61,14 +62,19 @@ func (c *ChannelCriteria) normalize(kind string) error {
 	if c.Sort == "" {
 		c.Sort = "added_desc"
 	}
-	if !slices.Contains([]string{"added_desc", "name_asc", "release_desc", "upcoming_asc", "heat_7d", "price_asc", "price_desc"}, c.Sort) ||
-		(c.Store != "" && !slices.Contains(gameDistributionPlatforms, c.Store)) || (c.System != "" && c.System != "mac" && !slices.Contains(gameRuntimePlatforms, c.System)) ||
+	if !slices.Contains([]string{"added_desc", "name_asc", "release_desc", "upcoming_asc", "updated_desc", "heat_7d", "price_asc", "price_desc", "discount_desc"}, c.Sort) ||
 		!slices.Contains([]string{"", "released", "upcoming", "unknown"}, c.Phase) || !slices.Contains([]string{"", "free", "discount"}, c.Price) ||
 		len(c.Genres) > gameGenreLimit {
 		return ErrInvalid
 	}
-	if c.System == "mac" {
-		c.System = "macos"
+	var ok bool
+	c.Store, ok = directoryPlatforms(c.Store, gameDistributionPlatforms, false)
+	if !ok {
+		return ErrInvalid
+	}
+	c.System, ok = directoryPlatforms(c.System, gameRuntimePlatforms, true)
+	if !ok {
+		return ErrInvalid
 	}
 	c.Genres = append([]string{}, c.Genres...)
 	slices.Sort(c.Genres)
@@ -96,12 +102,38 @@ func (c *ChannelCriteria) normalize(kind string) error {
 		c.MinPrice != nil && c.MaxPrice != nil && *c.MinPrice > *c.MaxPrice {
 		return ErrInvalid
 	}
-	from, fromErr := directoryDate(c.ReleasedFrom)
-	to, toErr := directoryDate(c.ReleasedTo)
-	if fromErr != nil || toErr != nil || from.Valid && to.Valid && from.Time.After(to.Time) {
-		return ErrInvalid
+	for _, bounds := range [][2]string{{c.ReleasedFrom, c.ReleasedTo}, {c.PlayableFrom, c.PlayableTo}, {c.PlannedFrom, c.PlannedTo}} {
+		from, fromErr := directoryDate(bounds[0])
+		to, toErr := directoryDate(bounds[1])
+		if fromErr != nil || toErr != nil || from.Valid && to.Valid && from.Time.After(to.Time) {
+			return ErrInvalid
+		}
 	}
 	return nil
+}
+
+func directoryPlatforms(value string, registry []string, runtime bool) (string, bool) {
+	if value == "" {
+		return "", true
+	}
+	codes := strings.Split(value, ",")
+	for i, code := range codes {
+		if runtime && code == "mac" {
+			codes[i] = "macos"
+		}
+		if !slices.Contains(registry, codes[i]) {
+			return "", false
+		}
+	}
+	slices.Sort(codes)
+	return strings.Join(slices.Compact(codes), ","), true
+}
+
+func directoryCodes(value string) []string {
+	if value == "" {
+		return []string{}
+	}
+	return strings.Split(value, ",")
 }
 
 func validDirectoryPrice(price *int64) bool {
@@ -145,6 +177,7 @@ type GameCard struct {
 	Release          *GameRelease       `json:"release,omitempty"`
 	Price            *GameQuote         `json:"price_summary,omitempty"`
 	HeatScore        *int64             `json:"heat_score,omitempty"`
+	LastUpdate       *time.Time         `json:"last_update,omitempty"`
 	Portrait         *PublicGalleryItem `json:"portrait,omitempty"`
 	Background       *PublicGalleryItem `json:"background,omitempty"`
 }
@@ -253,7 +286,13 @@ func channelTime(micro int64) pgtype.Timestamptz {
 
 type GameDirectoryPage struct {
 	ChannelPage[GameCard]
-	GenreOptions []EditorialLabel `json:"genre_options"`
+	GenreOptions []EditorialLabel         `json:"genre_options"`
+	Taxonomy     []DirectoryTaxonomyGroup `json:"taxonomy"`
+}
+
+type DirectoryTaxonomyGroup struct {
+	EditorialLabel
+	Terms []EditorialLabel `json:"terms"`
 }
 
 func (s *Service) GameDirectory(ctx context.Context, market ChannelMarket, c ChannelCriteria) (GameDirectoryPage, error) {
@@ -266,7 +305,7 @@ func (s *Service) GameDirectory(ctx context.Context, market ChannelMarket, c Cha
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	q := dbgen.New(s.pool)
-	if !c.recentDirectory() || len(c.Terms) != 0 {
+	if !c.recentDirectory() {
 		tx, queries, err := s.channelRead(ctx)
 		if err != nil {
 			return GameDirectoryPage{}, err
@@ -274,35 +313,47 @@ func (s *Service) GameDirectory(ctx context.Context, market ChannelMarket, c Cha
 		defer tx.Rollback(context.Background())
 		q = queries
 	}
-	choices, err := q.GameGenreOptions(ctx, c.Locale)
+	choices, err := q.DirectoryGameTaxonomy(ctx, c.Locale)
 	if err != nil {
 		return GameDirectoryPage{}, classify(err)
 	}
-	genres := make([]EditorialLabel, 0, len(choices))
+	taxonomy := make([]DirectoryTaxonomyGroup, 0, 10)
+	domains := make(map[string]string, len(choices))
+	var genres []EditorialLabel
 	for _, choice := range choices {
-		genres = append(genres, EditorialLabel{Code: choice.Code, Name: choice.Name})
+		if len(taxonomy) == 0 || taxonomy[len(taxonomy)-1].Code != choice.Domain {
+			taxonomy = append(taxonomy, DirectoryTaxonomyGroup{EditorialLabel: EditorialLabel{Code: choice.Domain, Name: choice.DomainName}})
+		}
+		group := &taxonomy[len(taxonomy)-1]
+		group.Terms = append(group.Terms, EditorialLabel{Code: choice.Code, Name: choice.Name})
+		domains[choice.Code] = choice.Domain
+		if choice.Domain == "genre" {
+			genres = group.Terms
+		}
 	}
 	for _, code := range c.Genres {
-		if !slices.ContainsFunc(genres, func(term EditorialLabel) bool { return term.Code == code }) {
+		if domains[code] != "genre" {
 			return GameDirectoryPage{}, ErrInvalid
 		}
 	}
-	if len(c.Terms) > 0 {
-		known, err := q.CountGameTaxonomyTerms(ctx, c.Terms)
-		if err != nil {
-			return GameDirectoryPage{}, classify(err)
-		}
-		if known != int64(len(c.Terms)) {
+	c.Terms = append(c.Terms, c.Genres...)
+	if c.Tag != "" {
+		c.Terms = append(c.Terms, c.Tag)
+	}
+	for _, code := range c.Terms {
+		if domains[code] == "" {
 			return GameDirectoryPage{}, ErrInvalid
 		}
 	}
+	slices.Sort(c.Terms)
+	c.Terms, c.Genres, c.Tag = slices.Compact(c.Terms), nil, ""
 	items, err := s.channelCards(ctx, q, market, c, "directory", nil, "", 0)
-	return GameDirectoryPage{ChannelPage: items, GenreOptions: genres}, err
+	return GameDirectoryPage{ChannelPage: items, GenreOptions: genres, Taxonomy: taxonomy}, err
 }
 
 func (c ChannelCriteria) recentDirectory() bool {
-	return c.Sort == "added_desc" && len(c.Genres) == 0 && c.System == "" && c.Phase == "" && c.Price == "" && c.Keyword == "" && len(c.Terms) == 0 && len(c.Languages) == 0 &&
-		c.MinPrice == nil && c.MaxPrice == nil && c.ReleasedFrom == "" && c.ReleasedTo == ""
+	return c.Sort == "added_desc" && len(c.Genres) == 0 && c.Tag == "" && c.Store == "" && c.System == "" && c.Phase == "" && c.Price == "" && c.Keyword == "" && len(c.Terms) == 0 && len(c.Languages) == 0 &&
+		c.MinPrice == nil && c.MaxPrice == nil && c.ReleasedFrom == "" && c.ReleasedTo == "" && c.PlayableFrom == "" && c.PlayableTo == "" && c.PlannedFrom == "" && c.PlannedTo == ""
 }
 
 func (s *Service) channelRead(ctx context.Context) (pgx.Tx, *dbgen.Queries, error) {
@@ -363,7 +414,7 @@ func readChannelRows(ctx context.Context, q *dbgen.Queries, c ChannelCriteria, k
 			language = "zh-cn"
 		}
 		stream, err := q.RecentGameChannelCards(ctx, dbgen.RecentGameChannelCardsParams{
-			Language: language, Country: country, Currency: currency, Egress: egress, StoreFilter: c.Store, TagFilter: c.Tag,
+			Language: language, Country: country, Currency: currency, Egress: egress,
 			AsOf: channelTime(pos.AsOf), HasAfter: pos.ID != "", AfterBucket: pos.Bucket, AfterTime: channelTime(-pos.Ordering),
 			AfterID: pos.ID, TakeRows: c.Limit + 1,
 		})
@@ -378,11 +429,16 @@ func readChannelRows(ctx context.Context, q *dbgen.Queries, c ChannelCriteria, k
 	}
 	from, _ := directoryDate(c.ReleasedFrom)
 	to, _ := directoryDate(c.ReleasedTo)
+	playableFrom, _ := directoryDate(c.PlayableFrom)
+	playableTo, _ := directoryDate(c.PlayableTo)
+	plannedFrom, _ := directoryDate(c.PlannedFrom)
+	plannedTo, _ := directoryDate(c.PlannedTo)
 	return q.GameChannelCards(ctx, dbgen.GameChannelCardsParams{
 		Locale: c.Locale, Country: country, Currency: currency, Egress: egress, ViewKind: kind, SortKey: c.Sort,
-		GenreFilters: append([]string{}, c.Genres...), StoreFilter: c.Store, SystemFilter: c.System, PhaseFilter: c.Phase, PriceFilter: c.Price, Keyword: c.Keyword, TagFilter: c.Tag,
+		StoreFilters: directoryCodes(c.Store), SystemFilters: directoryCodes(c.System), PhaseFilter: c.Phase, PriceFilter: c.Price, Keyword: c.Keyword,
 		LanguageFilters: append([]string{}, c.Languages...), TaxonomyFilters: append([]string{}, c.Terms...),
 		MinPrice: priceBound(c.MinPrice), MaxPrice: priceBound(c.MaxPrice), ReleasedFrom: from, ReleasedTo: to,
+		PlayableFrom: playableFrom, PlayableTo: playableTo, PlannedFrom: plannedFrom, PlannedTo: plannedTo,
 		CollectionID: id, AsOf: channelTime(pos.AsOf), HasAfter: pos.ID != "", AfterBucket: pos.Bucket,
 		AfterOrdering: pos.Ordering, AfterName: pos.Name, AfterID: pos.ID, TakeRows: c.Limit + 1,
 	})

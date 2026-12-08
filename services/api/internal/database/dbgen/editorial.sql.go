@@ -29,26 +29,34 @@ func (q *Queries) AddGameTaxonomyCollectionRule(ctx context.Context, arg AddGame
 	return code, err
 }
 
-const gameGenreOptions = `-- name: GameGenreOptions :many
-SELECT code,(CASE WHEN $1::text='zh' THEN zh ELSE en END)::text AS name
-FROM game_taxonomy_terms WHERE domain='genre' ORDER BY position
+const directoryGameTaxonomy = `-- name: DirectoryGameTaxonomy :many
+SELECT d.code AS domain,(CASE WHEN $1::text='zh' THEN d.zh ELSE d.en END)::text AS domain_name,
+ t.code,(CASE WHEN $1::text='zh' THEN t.zh ELSE t.en END)::text AS name
+FROM game_taxonomy_domains d JOIN game_taxonomy_terms t ON t.domain=d.code ORDER BY d.position,t.position
 `
 
-type GameGenreOptionsRow struct {
-	Code string `json:"code"`
-	Name string `json:"name"`
+type DirectoryGameTaxonomyRow struct {
+	Domain     string `json:"domain"`
+	DomainName string `json:"domain_name"`
+	Code       string `json:"code"`
+	Name       string `json:"name"`
 }
 
-func (q *Queries) GameGenreOptions(ctx context.Context, locale string) ([]GameGenreOptionsRow, error) {
-	rows, err := q.db.Query(ctx, gameGenreOptions, locale)
+func (q *Queries) DirectoryGameTaxonomy(ctx context.Context, locale string) ([]DirectoryGameTaxonomyRow, error) {
+	rows, err := q.db.Query(ctx, directoryGameTaxonomy, locale)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []GameGenreOptionsRow{}
+	items := []DirectoryGameTaxonomyRow{}
 	for rows.Next() {
-		var i GameGenreOptionsRow
-		if err := rows.Scan(&i.Code, &i.Name); err != nil {
+		var i DirectoryGameTaxonomyRow
+		if err := rows.Scan(
+			&i.Domain,
+			&i.DomainName,
+			&i.Code,
+			&i.Name,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

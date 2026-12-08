@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate, useRouter, useRouterState } from '@tanstack/react-router'
 import { Placement } from '../advertising/placement'
 import { useAdDelivery } from '../advertising/delivery'
@@ -7,12 +7,13 @@ import { FilterChip } from '../main/ui/choices'
 import { EmptyState } from '../main/ui/feedback'
 import { SearchField } from '../main/ui/fields'
 import { SelectField } from '../main/ui/picker-fields'
-import { criteriaParams, criteriaQuery, emptyCriteria, normalizeCriteria, normalizeKeyword, sorts, type Criteria, type Directory } from './data'
+import { apiQuery, criteriaParams, criteriaQuery, decodeDirectory, directoryPageSize, directorySort, emptyCriteria, normalizeCriteria, normalizeKeyword, sorts, type Criteria, type Directory } from './data'
 import { DirectoryCard, DirectoryCardSkeleton } from './directory-card'
 import { DirectoryFilterDialog, DirectoryFilters, toggleFilter, type FilterDimension } from './directory-filters'
 import { siteLanguageName } from './site-language'
 import { siteQueryInputLimit } from '../main/search/query'
-import { useDirectoryPages } from './directory-pagination'
+import { useDirectoryPages } from '../catalog/use-directory-pages'
+import { tagPalettes } from './palettes'
 import { categories, copy } from './messages'
 import { operatingCopy } from './site-operating'
 import type { OperatingFilter } from './contracts'
@@ -35,7 +36,15 @@ export function DirectoryPage({ page, data }: { page: Page; data: Directory }) {
   const resultCount = useRef<HTMLParagraphElement>(null)
   const pageStatus = useRef<HTMLDivElement>(null)
   const canAppend = !changing && !composing && normalizeKeyword(query) === criteria.q
-  const listing = useDirectoryPages({ page, data, criteria, scope: region + path + key, canAppend })
+  const load = useCallback(async (cursor: string, signal: AbortSignal) => {
+    const response = await fetch('/api/v1/sites/directory?' + apiQuery({ ...criteria, sort: directorySort(criteria) }, locale, cursor, directoryPageSize), {
+      signal, redirect: 'error', credentials: 'omit',
+    })
+    if (response.status === 400) return 'stale' as const
+    if (!response.ok || response.headers.get('x-gofurry-region') !== region || response.headers.get('x-gofurry-content-mode') !== 'SFW') throw new Error()
+    return decodeDirectory(await response.json(), directoryPageSize)
+  }, [criteria, locale, region])
+  const listing = useDirectoryPages({ data, scope: region + path + key, canAppend, detailLink: 'article[data-site-id] a', load })
 
   useLayoutEffect(() => {
     const intent = submitted.current
@@ -140,6 +149,7 @@ export function DirectoryPage({ page, data }: { page: Page; data: Directory }) {
       </div>
       {(chips.length > 0 || criteria.operating_status) && <div className={styles.selected}>
         {chips.map(({ dimension, code, label }) => <FilterChip key={dimension + code} label={label} removeLabel={m.remove(label)}
+          palette={dimension === 'tags' ? tagPalettes[code] : undefined}
           onRemove={() => toggle(dimension, code)} />)}
         {criteria.operating_status && <FilterChip label={operatingCopy[locale][criteria.operating_status]}
           removeLabel={m.remove(operatingCopy[locale][criteria.operating_status])} onRemove={() => changeOperating()} />}

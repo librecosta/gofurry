@@ -1,22 +1,21 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
 import { useRouterState } from '@tanstack/react-router'
-import { apiQuery, decodeDirectory, directoryPageSize, directorySort, type Criteria, type Directory } from './data'
-import type { Page } from './load'
 
 type PageError = 'stale' | 'unavailable'
 type DirectoryPosition = { scope: string; depth: number; y: number }
-type DirectoryPages = { scope: string; source: Directory; rows: Directory['items']; next?: string; depth: number; restoreY?: number }
+type Batch<Item> = { items: Item[]; next?: string }
+type DirectoryPages<Item> = { scope: string; source: Batch<Item>; rows: Item[]; next?: string; depth: number; restoreY?: number }
 
 // Depth and position belong to a history entry. Reload cards and cursors from the active public snapshot.
 const directoryPositions = new Map<string, DirectoryPosition>()
 
-export function useDirectoryPages({ page, data, criteria, scope, canAppend }: {
-  page: Page; data: Directory; criteria: Criteria; scope: string; canAppend: boolean
+export function useDirectoryPages<Item extends { public_id: string }>({ data, scope, canAppend, detailLink, load }: {
+  data: Batch<Item>; scope: string; canAppend: boolean; detailLink: string
+  load: (cursor: string, signal: AbortSignal) => Promise<Batch<Item> | 'stale'>
 }) {
-  const { locale, region } = page
   const location = useRouterState({ select: state => state.location })
   const historyKey = location.state.__TSR_key
-  const [extra, setExtra] = useState<DirectoryPages>()
+  const [extra, setExtra] = useState<DirectoryPages<Item>>()
   const [loading, setLoading] = useState(false)
   const [showSkeleton, setShowSkeleton] = useState(false)
   const [issue, setIssue] = useState<PageError>()
@@ -39,7 +38,7 @@ export function useDirectoryPages({ page, data, criteria, scope, canAppend }: {
     setShowSkeleton(false)
   }, [])
 
-  const append = useCallback(async (cursor: string, rows: Directory['items'], depth: number) => {
+  const append = useCallback(async (cursor: string, rows: Item[], depth: number) => {
     if (pending.current || active.current.data !== data || active.current.href !== location.href) return
     const position = restore.current
     const controller = new AbortController()
@@ -53,14 +52,9 @@ export function useDirectoryPages({ page, data, criteria, scope, canAppend }: {
       const targetDepth = position?.depth ?? depth + 1
       let next: string | undefined = cursor
       while (next && depth < targetDepth) {
-        const response = await fetch('/api/v1/sites/directory?' + apiQuery({ ...criteria, sort: directorySort(criteria) }, locale, next, directoryPageSize), {
-          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]), redirect: 'error', credentials: 'omit',
-        })
+        const batch = await load(next, AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]))
         if (!current()) return
-        if (response.status === 400) { setIssue('stale'); return }
-        if (!response.ok || response.headers.get('x-gofurry-region') !== region || response.headers.get('x-gofurry-content-mode') !== 'SFW') throw new Error()
-        const batch = decodeDirectory(await response.json(), directoryPageSize)
-        if (!current()) return
+        if (batch === 'stale') { setIssue('stale'); return }
         const additions = batch.items.filter(item => {
           if (seen.has(item.public_id)) return false
           seen.add(item.public_id)
@@ -82,7 +76,7 @@ export function useDirectoryPages({ page, data, criteria, scope, canAppend }: {
         setShowSkeleton(false)
       }
     }
-  }, [criteria, data, locale, location.href, region, scope])
+  }, [data, load, location.href, scope])
 
   useEffect(() => {
     cancel()
@@ -123,7 +117,7 @@ export function useDirectoryPages({ page, data, criteria, scope, canAppend }: {
 
   function rememberPosition(event: MouseEvent<HTMLElement>) {
     if (!historyKey || !accumulated || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-    const link = event.target instanceof Element ? event.target.closest('article[data-site-id] a') : null
+    const link = event.target instanceof Element ? event.target.closest(detailLink) : null
     if (!(link instanceof HTMLAnchorElement) || link.target || link.origin !== window.location.origin) return
     directoryPositions.set(historyKey, { scope, depth: accumulated.depth, y: window.scrollY })
     if (directoryPositions.size > 16) directoryPositions.delete(directoryPositions.keys().next().value!)

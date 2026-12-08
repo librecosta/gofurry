@@ -1,11 +1,14 @@
 import { webConfig } from '../web-config.server'
 import { readCatalogAPI } from '../catalog/read-api.server'
 import type { Locale, Region } from '../locale-path'
-import { criteriaQuery, editorialCode, publicID, publicSlug, type Collection, type Criteria, type Directory, type EditorialLabel, type Game, type GameCardSummary, type Home, type Kind, type List, type Summary } from './data'
+import { criteriaQuery, type Collection, type Criteria, type Directory, type Home, type Kind, type List, type Summary } from './data'
+import { decodeGameDirectory, editorialLabel, game, list, record, summary } from './contracts'
 import { storyURL } from './profile-data'
 import type { ShowcaseSlide } from './game-showcase'
 import type { Delivery } from '../advertising/delivery'
 import { relayOverviewRead } from '../catalog/game-overview-relay.server'
+
+export { editorialLabel, gameCardSummary } from './contracts'
 
 async function readOverviewResource<T>(request: Request, locale: Locale, resource: 'advertising' | 'games/showcase'): Promise<T[]> {
   const url = new URL('/api/v1/' + resource, request.url)
@@ -29,34 +32,6 @@ export async function readOverviewPromotions(request: Request, locale: Locale) {
   return { advertising, showcase }
 }
 
-function record(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === 'object' && !Array.isArray(value)
-}
-
-function summary(value: unknown): value is Summary {
-  return record(value) && typeof value.public_id === 'string' && publicID.test(value.public_id) &&
-    typeof value.slug === 'string' && value.slug.length <= 80 && publicSlug.test(value.slug) &&
-    Array.isArray(value.localizations) && value.localizations.length > 0 && value.localizations.length <= 2 &&
-    value.localizations.every(item => record(item) && (item.locale === 'en' || item.locale === 'zh') &&
-      typeof item.name === 'string' && item.name.length > 0 && (item.summary === undefined || typeof item.summary === 'string'))
-}
-
-export function editorialLabel(value: unknown): value is EditorialLabel {
-  return record(value) && typeof value.code === 'string' && editorialCode(value.code) &&
-    typeof value.name === 'string' && value.name.length > 0
-}
-
-export function gameCardSummary(value: unknown): value is GameCardSummary {
-  return summary(value) && 'editorial_tags' in value && Array.isArray(value.editorial_tags) &&
-    value.editorial_tags.length <= 3 && value.editorial_tags.every(editorialLabel)
-}
-
-function game(value: unknown): value is Game {
-  return gameCardSummary(value) && 'platforms' in value && Array.isArray(value.platforms) && 'genres' in value && Array.isArray(value.genres) &&
-    'systems' in value && Array.isArray(value.systems) && 'release_state' in value &&
-    ['released','upcoming','unknown'].some(phase => phase === value.release_state)
-}
-
 function news(value: unknown) {
   if (!summary(value) || !('app_id' in value) || typeof value.app_id !== 'string' || !/^[1-9]\d{0,9}$/.test(value.app_id) ||
       !('title' in value) || typeof value.title !== 'string' || !value.title.trim() ||
@@ -64,11 +39,6 @@ function news(value: unknown) {
       !Number.isFinite(Date.parse(value.published_at)) || !('url' in value) || typeof value.url !== 'string' ||
       ('author' in value && typeof value.author !== 'string') || ('cover_url' in value && typeof value.cover_url !== 'string')) return false
   return storyURL({ app_id: value.app_id, url: value.url }) !== undefined
-}
-
-function list<T>(value: unknown, isItem: (candidate: unknown) => candidate is T): value is List<T> {
-  return record(value) && Array.isArray(value.items) && value.items.length <= 48 && value.items.every(isItem) &&
-    (value.after === undefined || (typeof value.after === 'string' && /^[A-Za-z0-9_-]{1,2048}$/.test(value.after)))
 }
 
 function resource(value: unknown): boolean {
@@ -82,8 +52,7 @@ function resource(value: unknown): boolean {
 }
 
 function decode(kind: Kind, value: unknown): Home | Directory | List<Summary> | Collection {
-  if (kind === 'directory' && list(value, game) && 'genre_options' in value && Array.isArray(value.genre_options) &&
-    value.genre_options.every(editorialLabel) && 'total' in value && typeof value.total === 'number') return { ...value, total: value.total, genre_options: value.genre_options }
+  if (kind === 'directory') return decodeGameDirectory(value)
   if (kind === 'collections' && list(value, summary)) return value
   if (kind === 'members' && summary(value) && 'members' in value && list(value.members, game)) return { ...value, members: value.members }
   if (kind === 'home' && record(value) &&

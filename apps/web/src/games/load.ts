@@ -4,7 +4,7 @@ import { notFound, redirect } from '@tanstack/react-router'
 import { defaultLocale } from '../locale-path'
 import type { Locale, Region } from '../locale-path'
 import { publicOrigin } from '../catalog/public-origin.server'
-import { criteriaQuery, displayCopy, gamePath, parseCriteria, publicID, type Collection, type Criteria, type Home, type Kind, type List, type Game, type Summary } from './data'
+import { criteriaQuery, directoryPageSize, displayCopy, gamePath, parseCriteria, publicID, type Collection, type Criteria, type Home, type Kind, type List, type Game, type Summary } from './data'
 import { text } from './messages'
 import { readGames, readOverviewPromotions } from './read.server'
 import type { Delivery } from '../advertising/delivery'
@@ -30,7 +30,7 @@ const readPage = createServerFn({ method: 'GET' }).validator((input: Lookup) => 
   try {
     const request = getRequest()
     const [result, promotions] = await Promise.all([
-      readGames(input.kind, input.locale, input.region, criteria, request.signal, { id: input.id }),
+      readGames(input.kind, input.locale, input.region, criteria, request.signal, { id: input.id, limit: input.kind === 'directory' ? directoryPageSize : undefined }),
       input.kind === 'home' ? readOverviewPromotions(request, input.locale) : undefined,
     ])
     if (result.state === 'missing') return result

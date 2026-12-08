@@ -4,7 +4,7 @@
   color: var(--text);
 }
 
-.pagination a, .switcher a, .genres a, .card a, .compact a, .collectionTile a {
+.pagination a, .switcher a, .card a, .collectionTile a {
   color: inherit;
   text-decoration: none;
 }
@@ -23,7 +23,7 @@
 .pageHeading p { max-width: 48rem; margin: 0 0 1.5rem; color: var(--game-muted); line-height: 1.65; overflow-wrap: anywhere; }
 
 .inline { --footer-link-color: var(--text); display: inline-flex; gap: .45rem; align-items: center; min-height: 2.75rem; font-weight: 750; }
-:is(.card, .compact, .collectionTile) h3 a:is(:hover, :active) { color: var(--link); }
+:is(.card, .collectionTile) h3 a:is(:hover, :active) { color: var(--link); }
 
 .search { display: flex; gap: .6rem; align-items: stretch; width: min(38rem, 100%); }
 .searchBox {
@@ -104,7 +104,7 @@
   overflow: hidden;
   overflow-wrap: anywhere;
 }
-.markers, .genres, .stack { list-style: none; margin: 0; padding: 0; }
+.markers { list-style: none; margin: 0; padding: 0; }
 .markers { display: flex; flex-wrap: wrap; gap: .28rem .35rem; }
 .markers li { font-size: .77rem; line-height: 1.22; padding: .15rem .35rem; border: 1px solid var(--game-border); border-radius: .28rem; }
 .metadata, .quote { margin: .5rem 0 0; font-size: .82rem; color: var(--game-muted); overflow-wrap: anywhere; }
@@ -113,10 +113,7 @@
 .quote small { display: block; }
 
 
-.compact { border-block-start: 1px solid var(--game-border); }
-.compact .cardBody { padding-inline: 0; }
-.genres { display: flex; flex-wrap: wrap; gap: .65rem; }
-.genres a, .pagination a, .switcher a {
+.pagination a, .switcher a {
   display: inline-flex;
   align-items: center;
   min-height: 2.75rem;
@@ -126,8 +123,7 @@
   padding: .4rem .82rem;
   font-weight: 700;
 }
-.genres a:hover, .pagination a:hover, .switcher a:hover, .switcher a[aria-current='page'] { background: var(--surface-hover); }
-.genres span { color: var(--game-muted); font-size: .85rem; }
+.pagination a:hover, .switcher a:hover, .switcher a[aria-current='page'] { background: var(--surface-hover); }
 .collectionTile { padding: 1.15rem; border-top: .2rem solid var(--game-accent); }
 .collectionTile h3 a { display: flex; gap: .5rem; align-items: center; justify-content: space-between; min-height: 2.75rem; }
 .collectionTile h3 svg { flex: none; }
@@ -139,25 +135,6 @@
 .news li div a + a time { font-size: .82rem; color: var(--game-muted); }
 
 .results { margin-top: clamp(1.35rem, 3vw, 2.4rem); }
-.filters { background: var(--game-panel); border: 1px solid var(--game-border); border-radius: .8rem; padding: clamp(.8rem, 2vw, 1.4rem); }
-.selects { display: flex; flex-wrap: wrap; gap: .6rem; padding-top: .9rem; }
-.selects label { flex: 1 1 8rem; font-size: .88rem; font-weight: 650; }
-.selects select {
-  display: block;
-  width: 100%;
-  min-height: 2.75rem;
-  margin-top: .3rem;
-  padding: .35rem .45rem;
-  border: 1px solid var(--game-border);
-  border-radius: .4rem;
-  background: var(--page-background);
-  color: var(--text);
-}
-.genreFilters { margin: .9rem 0 0; border: 0; padding: 0; min-width: 0; }
-.genreFilters legend { padding: 0; font-size: .88rem; font-weight: 650; }
-.genreFilters div { display: flex; gap: 0 .7rem; flex-wrap: wrap; }
-.genreFilters label { display: inline-flex; align-items: center; gap: .25rem; min-height: 2.75rem; font-size: .88rem; }
-.genreFilters input { accent-color: var(--game-accent); }
 .empty { padding: 1rem; border: 1px dashed var(--game-border); border-radius: .55rem; color: var(--game-muted); }
 .pagination, .switcher { display: flex; flex-wrap: wrap; gap: .65rem; margin-block: 1.2rem; }
 .pagination { justify-content: flex-end; }
