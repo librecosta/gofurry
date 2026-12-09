@@ -5,12 +5,15 @@ package catalog
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/binary"
 	"fmt"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 	"uuid"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/librecosta/gofurry/services/api/internal/database"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
 	"github.com/librecosta/gofurry/services/api/internal/platform"
@@ -367,4 +370,119 @@ func TestPublicCollectionsPostgreSQL(t *testing.T) {
 	if matching.Total != 32 || matching.Counts.Manual != 0 || matching.Counts.Effective != 39 {
 		t.Fatalf("matching counts were filtered or auto members materialized: %+v", matching.Counts)
 	}
+
+	t.Run("timeline phases and cursor", func(t *testing.T) {
+		now := time.Now().UTC()
+		today := now.Format(time.DateOnly)
+		put := func(binding uuid.UUID, fact string, when time.Time) {
+			t.Helper()
+			stamp := pgtype.Timestamptz{Time: when, Valid: true}
+			ok(t, q.PutSteamDailyFact(ctx, dbgen.PutSteamDailyFactParams{BindingID: binding, Kind: "release",
+				Value: []byte(fact), Market: "us", Locale: "en", Egress: "intl", ObservedAt: stamp, ConfirmedAt: stamp, ObservationID: uuid.NewV7()}))
+		}
+		releaseDay := func(state, date string) string {
+			return fmt.Sprintf(`{"state":%q,"precision":"day","exact_date":%q,"raw_text":%q}`, state, date, date)
+		}
+		cases := []struct {
+			id, fact, phase, precision, start, end string
+		}{
+			{fact: releaseDay("available", "2021-04-01"), phase: "released", precision: "day", start: "2021-04-01", end: "2021-04-01"},
+			{fact: `{"state":"available","precision":"month","window_start":"2021-04-01","window_end":"2021-04-30","raw_text":"April 2021"}`,
+				phase: "released", precision: "month", start: "2021-04-01", end: "2021-04-30"},
+			{fact: `{"state":"available","precision":"quarter","window_start":"2021-04-01","window_end":"2021-06-30","raw_text":"Q2 2021"}`,
+				phase: "released", precision: "quarter", start: "2021-04-01", end: "2021-06-30"},
+			{fact: `{"state":"available","precision":"year","window_start":"2022-01-01","window_end":"2022-12-31","raw_text":"2022"}`,
+				phase: "released", precision: "year", start: "2022-01-01", end: "2022-12-31"},
+			{fact: `{"state":"available","precision":"unknown","raw_text":""}`, phase: "released_unknown"},
+			{fact: releaseDay("upcoming", now.AddDate(0, 0, -1).Format(time.DateOnly)), phase: "upcoming_overdue", precision: "day",
+				start: now.AddDate(0, 0, -1).Format(time.DateOnly), end: now.AddDate(0, 0, -1).Format(time.DateOnly)},
+			{fact: releaseDay("upcoming", today), phase: "upcoming", precision: "day", start: today, end: today},
+			{fact: `{"state":"upcoming","precision":"tba","raw_text":"To be announced"}`, phase: "upcoming_tba"},
+			{id: missing, phase: "unknown"},
+		}
+		var ids []string
+		var bindings []uuid.UUID
+		for index, work := range cases {
+			if work.fact != "" {
+				cases[index].id = createGame(fmt.Sprintf("Timeline sample %02d ", index), "", "sfw")
+				var gameID uuid.UUID
+				ok(t, pool.QueryRow(ctx, "SELECT id FROM games WHERE public_id=$1", cases[index].id).Scan(&gameID))
+				suffix := uuid.NewV7()
+				appID := fmt.Sprintf("41%08d", binary.BigEndian.Uint32(suffix[12:])%100000000)
+				source, remote, binding := uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
+				_, err := pool.Exec(ctx, `INSERT INTO game_sources(id,game_id,platform_code,external_key,source_url)
+					VALUES($1,$2,'steam',$3,'https://store.steampowered.com/app/'||$3||'/')`, source, gameID, appID)
+				ok(t, err)
+				_, err = pool.Exec(ctx, `INSERT INTO collection_sources(id,namespace,provider,resource_type,external_key)
+					VALUES($1,'collection_timeline_test','steam','app',$2)`, remote, appID)
+				ok(t, err)
+				_, err = pool.Exec(ctx, `INSERT INTO collection_bindings(id,source_id,resource_type,game_id,game_source_id,purpose,effective_from)
+					VALUES($1,$2,'app',$3,$4,'steam',$5)`, binding, remote, gameID, source, now.Add(-2*time.Hour))
+				ok(t, err)
+				put(binding, work.fact, now.Add(-time.Hour))
+				if work.phase == "released_unknown" {
+					ok(t, q.PutSteamFirstObserved(ctx, dbgen.PutSteamFirstObservedParams{BindingID: binding,
+						ObservedAt: pgtype.Timestamptz{Time: now.Add(-time.Hour), Valid: true}, ObservationID: uuid.NewV7()}))
+				}
+				bindings = append(bindings, binding)
+			}
+			ids = append(ids, cases[index].id)
+		}
+		ids = append(ids, adult, hidden)
+		slices.Reverse(ids)
+		chronology := makeCollection("Timeline fixture "+token, "", ids)
+		filter := ChannelCriteria{Sort: "timeline", Locale: "en", Limit: 1}
+		first, err := service.PublicGameCollection(ctx, intl, chronology.PublicID, filter)
+		ok(t, err)
+		if first.AsOfDate != today || first.Members.After == "" {
+			t.Fatalf("missing UTC snapshot: %+v", first)
+		}
+		for _, expected := range cases {
+			detail, err := service.PublicGameCollection(ctx, intl, chronology.PublicID, filter)
+			ok(t, err)
+			if detail.AsOfDate != first.AsOfDate || detail.MemberCount != int64(len(cases)) || len(detail.Members.Items) != 1 {
+				t.Fatalf("inconsistent timeline page: %+v", detail)
+			}
+			work := detail.Members.Items[0]
+			if work.PublicID != expected.id || work.Timeline == nil || work.Timeline.Phase != expected.phase {
+				t.Fatalf("expected %s %s, got %+v", expected.id, expected.phase, work)
+			}
+			date := work.Timeline.Chronology
+			if expected.precision != "" && (date == nil || date.Precision != expected.precision || date.WindowStart != expected.start || date.WindowEnd != expected.end) ||
+				expected.precision == "" && date != nil {
+				t.Fatalf("lost date precision or manufactured chronology: %+v", date)
+			}
+			if expected.phase == "released_unknown" && (work.Release == nil || work.Release.FirstObservedAvailableOn == nil) {
+				t.Fatal("first observed availability was lost")
+			}
+			filter.After = detail.Members.After
+		}
+		if filter.After != "" {
+			t.Fatal("last timeline page has a continuation")
+		}
+		filter.After = first.Members.After
+		for _, mismatch := range []struct {
+			region                   ChannelMarket
+			locale, sort, collection string
+		}{
+			{cn, "en", "timeline", chronology.PublicID}, {intl, "zh", "timeline", chronology.PublicID},
+			{intl, "en", "editorial", chronology.PublicID}, {intl, "en", "timeline", main.PublicID},
+		} {
+			_, err := service.PublicGameCollection(ctx, mismatch.region, mismatch.collection,
+				ChannelCriteria{Sort: mismatch.sort, Locale: mismatch.locale, Limit: 1, After: filter.After})
+			want(t, err, ErrInvalid)
+		}
+		scoped, closeMode := withMode(intl, "NSFW")
+		defer closeMode()
+		_, err = service.PublicGameCollection(scoped, intl, chronology.PublicID, filter)
+		want(t, err, ErrInvalid)
+		visible, err := service.PublicGameCollection(scoped, intl, chronology.PublicID, ChannelCriteria{Sort: "timeline", Locale: "en"})
+		ok(t, err)
+		if visible.MemberCount != int64(len(cases)+1) || !slices.ContainsFunc(visible.Members.Items, func(game GameCard) bool { return game.PublicID == adult }) {
+			t.Fatalf("timeline visibility mismatch: %+v", visible)
+		}
+		put(bindings[0], releaseDay("available", "2020-01-01"), now)
+		_, err = service.PublicGameCollection(ctx, intl, chronology.PublicID, filter)
+		want(t, err, ErrInvalid)
+	})
 }

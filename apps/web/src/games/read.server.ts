@@ -2,7 +2,7 @@ import { webConfig } from '../web-config.server'
 import { readCatalogAPI } from '../catalog/read-api.server'
 import type { Locale, Region } from '../locale-path'
 import { criteriaQuery, type Collection, type CollectionList, type Criteria, type Directory, type Home, type Kind } from './data'
-import { count, decodeCollectionList, decodeGameDirectory, editorialLabel, game, list, record, summary } from './contracts'
+import { decodeCollection, decodeCollectionList, decodeGameDirectory, editorialLabel, game, record, summary } from './contracts'
 import { storyURL } from './profile-data'
 import type { ShowcaseSlide } from './game-showcase'
 import type { Delivery } from '../advertising/delivery'
@@ -54,8 +54,7 @@ function resource(value: unknown): boolean {
 function decode(kind: Kind, value: unknown): Home | Directory | CollectionList | Collection {
   if (kind === 'directory') return decodeGameDirectory(value)
   if (kind === 'collections') return decodeCollectionList(value)
-  if (kind === 'members' && summary(value) && 'member_count' in value && count(value.member_count) && 'members' in value && list(value.members, game))
-    return { ...value, member_count: value.member_count, members: value.members }
+  if (kind === 'members') return decodeCollection(value)
   if (kind === 'home' && record(value) &&
       (['recent','upcoming','released','offers','free','trending'] as const).every(key => Array.isArray(value[key]) && value[key].every(game)) &&
       Array.isArray(value.genres) && value.genres.length <= 8 && value.genres.every(editorialLabel) &&

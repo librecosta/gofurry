@@ -1,0 +1,26 @@
+.examples, .phase { display: grid; min-inline-size: 0; }
+.examples { gap: var(--space-40); }
+.phase { gap: var(--space-12); }
+.phase > .phase, .phase > p { margin-block-start: var(--space-12); }
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-12);
+}
+
+.preview {
+  min-inline-size: 0;
+  &[data-width='medium'] { max-inline-size: 42rem; }
+  &[data-width='narrow'] { max-inline-size: 22rem; }
+}
+
+.node {
+  display: grid;
+  place-items: center;
+  min-block-size: var(--space-48);
+  border-radius: var(--radius-small);
+  background: var(--surface);
+}
+
+.undated { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap: var(--space-32); }

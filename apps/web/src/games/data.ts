@@ -1,9 +1,12 @@
 import { localizedPath } from '../locale-path'
 import type { Locale, Region } from '../locale-path'
+import type { TimelinePrecision } from '../main/ui/timeline-date'
 
 export const stores = ['steam', 'itch_io', 'epic', 'gog', 'google_play', 'app_store', 'roblox', 'website', 'other'] as const
 export const systems = ['windows', 'macos', 'linux', 'android', 'ios', 'web', 'nintendo_switch', 'playstation', 'xbox'] as const
 export const phases = ['upcoming', 'released', 'unknown'] as const
+export const datedTimelinePhases = ['released', 'upcoming_overdue', 'upcoming'] as const
+export const undatedTimelinePhases = ['released_unknown', 'upcoming_tba', 'unknown'] as const
 export const prices = ['free', 'discount'] as const
 export const sorts = ['added_desc', 'heat_7d', 'release_desc', 'upcoming_asc', 'updated_desc', 'price_asc', 'price_desc', 'discount_desc', 'name_asc'] as const
 export const collectionSorts = ['published_desc', 'members_desc', 'members_asc', 'name_asc', 'name_desc'] as const
@@ -18,6 +21,10 @@ export type GameCardSummary = Summary & {
   editorial_tags: EditorialLabel[]
 }
 export type DistributionChannel = { platform_code: string; external_key: string; source_url?: string; channel_name?: string; demo?: boolean; delisted?: boolean; free_distribution?: boolean }
+export type GameTimeline =
+  | { phase: typeof datedTimelinePhases[number]; chronology: { source: 'release' | 'early_access' | 'planned_release';
+      precision: TimelinePrecision; window_start: string; window_end: string; inferred?: boolean } }
+  | { phase: typeof undatedTimelinePhases[number]; chronology?: never }
 export type Game = GameCardSummary & {
   platforms: DistributionChannel[]
   heat_score?: number
@@ -27,6 +34,7 @@ export type Game = GameCardSummary & {
   genres: string[]
   systems: typeof systems[number][]
   release_state: typeof phases[number]
+  timeline?: GameTimeline
   release?: { platform: 'steam'; app_id: string; text: string; precision: string; day: string | null; locale: 'en' | 'zh-cn'; early_access?: boolean;
     first_observed_available_on?: string; window_start?: string; window_end?: string }
   price_summary?: { platform: 'steam'; app_id: string; store_country: 'cn' | 'us' | 'hk'; state: string; confirmed_at: string;
@@ -47,7 +55,7 @@ export type Home = {
   news: (Pick<Summary, "public_id" | "slug" | "localizations"> & { gid: string; app_id: string; title: string; url: string; published_at: string;
     article_id?: string; author?: string; cover_url?: string; game_cover?: Game["cover"] })[]
 }
-export type Collection = Summary & { member_count: number; members: List<Game> }
+export type Collection = Summary & { member_count: number; members: List<Game>; as_of_date?: string }
 export type Kind = 'home' | 'directory' | 'collections' | 'members'
 export type Criteria = { q?: string; genre?: string; tag?: string; store?: string; system?: string; phase?: string; price?: string; market?: string; min_price?: string; max_price?: string; language?: string; tags?: string;
   released_from?: string; released_to?: string; playable_from?: string; playable_to?: string; planned_from?: string; planned_to?: string; sort?: string; after?: string; view?: string }

@@ -21,6 +21,38 @@
   font: var(--type-content-title-weight) var(--type-content-title-size)/var(--type-content-title-line) var(--font-sans);
 }
 
+.card[data-shape='timeline'] {
+  .gameName, .timelineSummary {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+}
+
+.timelineMetadata {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: var(--space-8);
+  min-block-size: 2lh;
+  font: var(--type-metadata-weight) var(--type-metadata-size)/var(--type-metadata-line) var(--font-sans);
+}
+
+.timelineDate {
+  flex: 0 0 auto;
+  max-inline-size: 58%;
+  color: var(--text);
+  font-weight: var(--type-ui-weight-emphasis);
+  overflow-wrap: anywhere;
+}
+
+.timelineNote, .timelineSummary { color: var(--text-secondary); }
+.timelineNote { display: block; font-weight: var(--type-metadata-weight); }
+.timelineSummary { font: var(--type-ui-weight) var(--type-ui-size)/var(--type-ui-line) var(--font-sans); }
+
 .metadata, .details {
   display: flex;
   align-items: center;

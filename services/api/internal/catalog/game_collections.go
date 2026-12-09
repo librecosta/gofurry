@@ -34,6 +34,7 @@ type PublicCollection struct {
 	CollectionSummary
 	MemberCount int64                 `json:"member_count"`
 	Members     ChannelPage[GameCard] `json:"members"`
+	AsOfDate    string                `json:"as_of_date,omitempty"`
 }
 type CollectionRecord struct {
 	CollectionSummary
@@ -136,7 +137,7 @@ func (s *Service) PublicGameCollection(ctx context.Context, market ChannelMarket
 	if err != nil {
 		return PublicCollection{}, err
 	}
-	return PublicCollection{CollectionSummary: heading, MemberCount: *members.Total, Members: members}, classify(tx.Commit(ctx))
+	return PublicCollection{CollectionSummary: heading, MemberCount: *members.Total, Members: members, AsOfDate: members.asOfDate}, classify(tx.Commit(ctx))
 }
 
 func collectionRecord(ctx context.Context, q *dbgen.Queries, row dbgen.GameCollection) (CollectionRecord, error) {

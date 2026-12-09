@@ -18,6 +18,7 @@ import { Advertising } from './main-advertising'
 import { DataDisplay } from './main-data-display'
 import { Archives } from './main-archives'
 import { Reading } from './main-reading'
+import { Timelines } from './main-timelines'
 import type { ContentSamples } from './content-samples'
 import styles from './main.module.scss'
 
@@ -93,6 +94,7 @@ export const mainSectionViews = {
   editorial: Editorial,
   'game-cards': GameCards,
   'collection-cards': CollectionCards,
+  timelines: Timelines,
   'game-genres': GameGenreSpecimen,
   'game-profile': GameProfileSpecimen,
   'game-showcase': ShowcaseSpecimen,

@@ -58,6 +58,8 @@ function sample(index: number, locale: Locale): Game {
   }
 }
 
+export { sample as galleryGame }
+
 function release(game: Game, locale: Locale, day: string, upcoming: boolean): Game {
   return { ...game, release_state: upcoming ? 'upcoming' : 'released', release: {
     platform: 'steam', app_id: game.platforms[0].external_key, text: '', precision: 'day', day, locale: locale === 'zh' ? 'zh-cn' : 'en',

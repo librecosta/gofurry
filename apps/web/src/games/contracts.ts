@@ -1,4 +1,4 @@
-import { editorialCode, publicID, publicSlug, type CollectionList, type CollectionPreviewGame, type CollectionSummary, type Directory, type EditorialLabel, type Game, type GameCardSummary, type List, type Summary } from './data'
+import { datedTimelinePhases, editorialCode, publicID, publicSlug, undatedTimelinePhases, type Collection, type CollectionList, type CollectionPreviewGame, type CollectionSummary, type Directory, type EditorialLabel, type Game, type GameCardSummary, type GameTimeline, type List, type Summary } from './data'
 import { publishedMediaURL } from './published-media'
 
 export function record(value: unknown): value is Record<string, unknown> {
@@ -26,7 +26,26 @@ export function gameCardSummary(value: unknown): value is GameCardSummary {
 export function game(value: unknown): value is Game {
   return gameCardSummary(value) && 'platforms' in value && Array.isArray(value.platforms) && 'genres' in value && Array.isArray(value.genres) &&
     'systems' in value && Array.isArray(value.systems) && 'release_state' in value &&
-    ['released','upcoming','unknown'].some(phase => phase === value.release_state)
+    ['released','upcoming','unknown'].some(phase => phase === value.release_state) &&
+    (!('timeline' in value) || gameTimeline(value.timeline))
+}
+
+function utcDay(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const date = new Date(value + 'T00:00:00Z')
+  return Number.isFinite(date.valueOf()) && date.toISOString().startsWith(value)
+}
+
+function gameTimeline(value: unknown): value is GameTimeline {
+  if (!record(value)) return false
+  if (undatedTimelinePhases.some(phase => phase === value.phase)) return value.chronology === undefined
+  const date = value.chronology
+  return datedTimelinePhases.some(phase => phase === value.phase) && record(date) &&
+    (value.phase === 'released' ? date.source === 'release' || date.source === 'early_access' : date.source === 'planned_release') &&
+    ['day', 'month', 'quarter', 'year'].some(precision => precision === date.precision) &&
+    utcDay(date.window_start) && utcDay(date.window_end) && date.window_start <= date.window_end &&
+    (date.precision !== 'day' || date.window_start === date.window_end) &&
+    (date.inferred === undefined || typeof date.inferred === 'boolean')
 }
 
 export function list<T>(value: unknown, isItem: (candidate: unknown) => candidate is T): value is List<T> {
@@ -60,6 +79,18 @@ export function decodeCollectionList(value: unknown): CollectionList {
   throw new Error('Invalid game collections response')
 }
 
+export function decodeCollection(value: unknown): Collection {
+  if (summary(value) && 'member_count' in value && count(value.member_count) &&
+    'members' in value && list(value.members, game) && value.member_count >= value.members.items.length) {
+    const detail = { ...value, member_count: value.member_count, members: value.members }
+    if (!('as_of_date' in value)) {
+      if (value.members.items.every(item => item.timeline === undefined)) return detail
+    } else if (utcDay(value.as_of_date) && value.members.items.every(item => item.timeline !== undefined)) {
+      return { ...detail, as_of_date: value.as_of_date }
+    }
+  }
+  throw new Error('Invalid game collection response')
+}
 export function decodeGameDirectory(value: unknown): Directory {
   if (list(value, game) && 'genre_options' in value && Array.isArray(value.genre_options) && value.genre_options.every(editorialLabel) &&
     'total' in value && count(value.total) &&

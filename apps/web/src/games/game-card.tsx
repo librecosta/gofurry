@@ -10,8 +10,9 @@ import { type ReactNode } from 'react'
 import { entityPath } from '../catalog/public-path'
 import { HeatScore, Tag } from '../main/ui/data-display'
 import { MediaFrame } from '../main/ui/media-frame'
+import { formatTimelineDate } from '../main/ui/timeline-date'
 import type { Locale, Region } from '../locale-path'
-import { displayCopy, mediaURL, stores, type Game, type GameCardSummary } from './data'
+import { displayCopy, mediaURL, stores, type Game, type GameCardSummary, type GameTimeline } from './data'
 import { genrePalette } from './genre-palette'
 import { money, utcDate } from './profile-data'
 import { text } from './messages'
@@ -20,15 +21,20 @@ import styles from './game-card.module.scss'
 type Presentation = 'released' | 'added' | 'free' | 'offer' | 'trending' | 'upcoming' | 'updated'
 type CardGame = Pick<GameCardSummary, 'public_id' | 'slug' | 'localizations'> & Partial<Game>
 type CardProps = {
-  game: CardGame
   locale: Locale
   region: Region
+} & ({
+  shape: 'timeline'
+  game: CardGame & { timeline: GameTimeline }
+  presentation?: never
+} | {
+  game: CardGame
   shape?: 'horizontal' | 'row' | 'vertical'
   rowMedia?: 'inset' | 'flush'
   presentation?: Presentation
   rank?: number
   value?: ReactNode
-}
+})
 
 const platformIcons = { windows: WindowsLogoIcon, macos: AppleLogoIcon, linux: LinuxLogoIcon,
   android: AndroidLogoIcon, ios: AppleLogoIcon, web: GlobeIcon }
@@ -76,19 +82,53 @@ export function GameCardValue({ game, presentation, locale }: { game: CardGame; 
   return amount && <GamePrice amount={amount} locale={locale} discount />
 }
 
-export function GameCard({ game, locale, region, shape = 'horizontal', rowMedia = 'inset', presentation, rank, value }: CardProps) {
+const timelineLabels = {
+  en: { released_unknown: 'Released · date unknown', upcoming_tba: 'Release date TBD', unknown: 'Release status unknown',
+    upcoming_overdue: 'Release overdue', early_access: 'Early Access', inferred: 'Estimated' },
+  zh: { released_unknown: '已发行 · 日期未知', upcoming_tba: '发行日期待定', unknown: '发行状态未知',
+    upcoming_overdue: '已过预计发行时间', early_access: '抢先体验', inferred: '推定' },
+}
+
+function TimelineDate({ timeline, locale }: { timeline: GameTimeline; locale: Locale }) {
+  const copy = timelineLabels[locale]
+  const date = timeline.chronology
+  if (!date) return <span className={styles.timelineDate}>{copy[timeline.phase]}</span>
+  const label = formatTimelineDate(date.window_start, locale, date.precision)
+  const dateTime = date.window_start.slice(0, date.precision === 'year' ? 4 : date.precision === 'month' ? 7 : 10)
+  const notes = [
+    timeline.phase === 'upcoming_overdue' && copy.upcoming_overdue,
+    date.source === 'early_access' && copy.early_access,
+    date.inferred && copy.inferred,
+  ].filter(Boolean).join(' · ')
+  return <span className={styles.timelineDate}>
+    {date.precision === 'quarter' ? <span>{label}</span> : <time dateTime={dateTime}>{label}</time>}
+    {notes && <span className={styles.timelineNote}>{notes}</span>}
+  </span>
+}
+
+export function GameCard(props: CardProps) {
+  const { game, locale, region, shape = 'horizontal' } = props
   const localized = displayCopy(game, locale)
   const href = entityPath('games', game.public_id, game.slug, locale, region)
   const image = shape === 'vertical' ? game.portrait ?? game.cover : game.cover
   const cover = mediaURL(image?.thumbnail_url) ?? mediaURL(image?.full_url)
-  const channels = new Map(game.platforms?.filter(source => !source.delisted && !source.demo).map(source => [source.platform_code,
-    source.channel_name || text[locale][source.platform_code as typeof stores[number]] || source.platform_code]))
   const label = locale === 'zh' ? '暂无封面' : 'No cover available'
-  const indicator = value === undefined ? <GameCardValue game={game} presentation={presentation} locale={locale} /> : value
   const artwork = <MediaFrame ratio={shape === 'vertical' ? 'portrait' : 'game'} src={cover}
     className={shape === 'row' ? styles.rowMedia : undefined} fallbackSrc={mediaURL(game.cover?.thumbnail_url)}
     alt="" loading="lazy" emptyLabel={label} errorLabel={label} />
   const name = <strong className={styles.gameName} lang={localized?.locale}>{localized?.name ?? game.public_id}</strong>
+  if (props.shape === 'timeline') return <Link to={href} preload={false} className={styles.card} data-shape="timeline">
+    {artwork}
+    <span className={styles.timelineMetadata}>
+      <TimelineDate timeline={props.game.timeline} locale={locale} />
+      <GameGenres game={game} />
+    </span>
+    {name}
+    {localized?.summary && <span className={styles.timelineSummary} lang={localized.locale}>{localized.summary}</span>}
+  </Link>
+
+  const { rowMedia = 'inset', presentation, rank, value } = props
+  const indicator = value === undefined ? <GameCardValue game={game} presentation={presentation} locale={locale} /> : value
   if (shape === 'row') return <Link to={href} preload={false} className={styles.row}
     data-row-media={rowMedia} data-ranked={rank !== undefined}>
     {rank !== undefined && <span className={styles.rank}>{rank}</span>}
@@ -97,6 +137,8 @@ export function GameCard({ game, locale, region, shape = 'horizontal', rowMedia 
     <span className={styles.context}>{indicator}</span>
   </Link>
 
+  const channels = new Map(game.platforms?.filter(source => !source.delisted && !source.demo).map(source => [source.platform_code,
+    source.channel_name || text[locale][source.platform_code as typeof stores[number]] || source.platform_code]))
   return <Link to={href} preload={false} className={styles.card} data-shape={shape}>
     {artwork}
     {name}

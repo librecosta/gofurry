@@ -186,11 +186,25 @@ type GameCard struct {
 	Systems          []string           `json:"systems"`
 	ReleaseState     string             `json:"release_state"`
 	Release          *GameRelease       `json:"release,omitempty"`
+	Timeline         *GameTimeline      `json:"timeline,omitempty"`
 	Price            *GameQuote         `json:"price_summary,omitempty"`
 	HeatScore        *int64             `json:"heat_score,omitempty"`
 	LastUpdate       *time.Time         `json:"last_update,omitempty"`
 	Portrait         *PublicGalleryItem `json:"portrait,omitempty"`
 	Background       *PublicGalleryItem `json:"background,omitempty"`
+}
+
+type GameTimeline struct {
+	Phase      string          `json:"phase"`
+	Chronology *GameChronology `json:"chronology,omitempty"`
+}
+
+type GameChronology struct {
+	Source      string `json:"source"`
+	Precision   string `json:"precision"`
+	WindowStart string `json:"window_start"`
+	WindowEnd   string `json:"window_end"`
+	Inferred    bool   `json:"inferred,omitempty"`
 }
 
 type GameRelease struct {
@@ -248,9 +262,10 @@ type GameChannel struct {
 	News        []ChannelNews          `json:"news"`
 }
 type ChannelPage[T any] struct {
-	Items []T    `json:"items"`
-	After string `json:"after,omitempty"`
-	Total *int64 `json:"total,omitempty"`
+	Items    []T    `json:"items"`
+	After    string `json:"after,omitempty"`
+	Total    *int64 `json:"total,omitempty"`
+	asOfDate string
 }
 
 type channelCursor struct {
@@ -259,11 +274,17 @@ type channelCursor struct {
 	Bucket   int32
 	Ordering int64
 	Name, ID string
+	Snapshot string `json:",omitempty"`
 }
 
 func newChannelCursor(c ChannelCriteria, market ChannelMarket, view, identity string, revision int64) (channelCursor, error) {
 	after := c.After
 	c.After = ""
+	maxBucket := int32(2)
+	if view == "members" && c.Sort == "timeline" {
+		view = "collection-timeline"
+		maxBucket = 5
+	}
 	data, err := json.Marshal([]any{view, identity, revision, market, c})
 	if err != nil {
 		return channelCursor{}, ErrInvalid
@@ -280,7 +301,7 @@ func newChannelCursor(c ChannelCriteria, market ChannelMarket, view, identity st
 	}
 	raw, err := base64.RawURLEncoding.Strict().DecodeString(after)
 	if err != nil || json.Unmarshal(raw, &pos) != nil || pos.Key != key || !ValidPublicID(pos.ID) ||
-		pos.Bucket < 0 || pos.Bucket > 2 || !validText(pos.Name, 0, 500, false) || pos.AsOf <= 0 || pos.AsOf > now ||
+		pos.Bucket < 0 || pos.Bucket > maxBucket || !validText(pos.Name, 0, 500, false) || pos.AsOf <= 0 || pos.AsOf > now ||
 		pos.Ordering < -9007199254740991 || pos.Ordering > 9007199254740991 {
 		return channelCursor{}, ErrInvalid
 	}
@@ -399,6 +420,14 @@ func (s *Service) channelCards(ctx context.Context, q *dbgen.Queries, market Cha
 	result := ChannelPage[GameCard]{Items: make([]GameCard, 0, min(int(c.Limit), len(rows)))}
 	if len(rows) > 0 {
 		result.Total = &rows[0].Total
+	}
+	if kind == "members" && c.Sort == "timeline" {
+		result.asOfDate = channelTime(pos.AsOf).Time.Format(time.DateOnly)
+		// Release facts can change independently of the collection configuration.
+		if pos.ID != "" && pos.Snapshot != rows[0].Snapshot {
+			return ChannelPage[GameCard]{}, ErrInvalid
+		}
+		pos.Snapshot = rows[0].Snapshot
 	}
 	if len(rows) == 1 && rows[0].PublicID == "" {
 		return result, nil

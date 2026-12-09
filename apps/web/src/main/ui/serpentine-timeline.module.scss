@@ -1,0 +1,77 @@
+.container { container: serpentine / inline-size; }
+
+.sequence {
+  --node-gap: var(--space-32);
+  --dash-color: color-mix(in srgb, var(--text-muted) 60%, transparent);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--node-gap);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.node {
+  --horizontal-width: calc(var(--node-gap) - var(--space-8));
+  position: relative;
+  min-inline-size: 0;
+
+  &:not(:last-child)::after {
+    content: '';
+    position: absolute;
+    pointer-events: none;
+    inline-size: 2px;
+    block-size: calc(var(--node-gap) - var(--space-8));
+    inset: calc(100% + var(--space-4)) auto auto calc(50% - 1px);
+    background-image: repeating-linear-gradient(180deg, var(--dash-color) 0 5px, transparent 5px 10px);
+    background-size: 2px 10px;
+    animation: var(--connector-animation, flow-down) .85s linear infinite;
+  }
+}
+
+@mixin columns($count, $breakpoint, $key) {
+  @container serpentine (min-width: #{$breakpoint}) {
+    .sequence { grid-template-columns: repeat($count, minmax(0, 1fr)); }
+    .node {
+      grid-area: var(--row-#{$key}) / var(--column-#{$key});
+
+      &[data-#{$key}='right']:not(:last-child)::after,
+      &[data-#{$key}='left']:not(:last-child)::after {
+        inline-size: var(--horizontal-width);
+        block-size: 2px;
+        inset: calc(50% - 1px) auto auto calc(100% + var(--space-4));
+        background-image: repeating-linear-gradient(90deg, var(--dash-color) 0 5px, transparent 5px 10px);
+        background-size: 10px 2px;
+        animation-name: var(--connector-animation, flow-right);
+        animation-direction: normal;
+      }
+
+      &[data-#{$key}='left']:not(:last-child)::after {
+        inset-inline: auto calc(100% + var(--space-4));
+        animation-direction: reverse;
+      }
+
+      &[data-#{$key}='down']:not(:last-child)::after {
+        inline-size: 2px;
+        block-size: calc(var(--node-gap) - var(--space-8));
+        inset: calc(100% + var(--space-4)) auto auto calc(50% - 1px);
+        background-image: repeating-linear-gradient(180deg, var(--dash-color) 0 5px, transparent 5px 10px);
+        background-size: 2px 10px;
+        animation-name: var(--connector-animation, flow-down);
+        animation-direction: normal;
+      }
+    }
+  }
+}
+
+@include columns(2, 34rem, two);
+@include columns(3, 50rem, three);
+
+.sequence[data-motion='static'] { --connector-animation: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .sequence { --connector-animation: none; }
+}
+
+@keyframes flow-right { to { background-position-x: 10px; } }
+@keyframes flow-down { to { background-position-y: 10px; } }

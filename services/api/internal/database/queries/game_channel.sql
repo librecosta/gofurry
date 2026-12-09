@@ -19,7 +19,7 @@ SELECT CASE WHEN g.id IS NULL THEN 'null'::jsonb ELSE game_channel_card(g.id,g.p
    q.confirmed_at DESC,q.game_source_id LIMIT 1)) || jsonb_build_object('free_distribution',game_free_distribution(g.id)) END::jsonb AS card,
  (g.first_published_at IS NULL)::integer AS e_bucket,
  (-coalesce((extract(epoch FROM g.first_published_at)*1000000)::bigint,0))::bigint AS e_ordering,
- ''::text AS e_name_key,coalesce(g.public_id,'')::text AS public_id,total.n::bigint AS total
+ ''::text AS e_name_key,coalesce(g.public_id,'')::text AS public_id,total.n::bigint AS total,''::text AS snapshot
 FROM total LEFT JOIN picked g ON true LEFT JOIN LATERAL game_channel_facts(g.id,g.intake_display_source,sqlc.arg(language),sqlc.arg(country),sqlc.arg(egress))
  f(genres,systems,developers,release_state,release_day,release) ON g.id IS NOT NULL
 ORDER BY g.first_published_at DESC NULLS LAST,g.public_id;
@@ -109,7 +109,30 @@ WITH settings AS NOT MATERIALIZED (
    AND (strpos(lower(s.source_url),e.keyword)>0 OR (s.platform_code='steam' AND s.external_key=e.keyword))))
  AND (e.price='' OR (e.price='free' AND (q.price->>'state'='free' OR (free.editorial AND e.min_price<=0))) OR
   (e.price='discount' AND q.price IS NOT NULL))
-), ranked AS (
+), dated AS (
+ SELECT i.*,CASE WHEN i.sort='timeline' AND i.release_state IN ('released','upcoming') THEN CASE i.release->>'precision'
+  WHEN 'day' THEN i.release_day IS NOT NULL
+  WHEN 'month' THEN true WHEN 'quarter' THEN true WHEN 'year' THEN true
+  ELSE false END END AND coalesce(i.release_day,(i.release->>'window_start')::date)
+  <=coalesce(i.release_day,(i.release->>'window_end')::date) AS has_window
+ FROM inspected i
+), chronology AS (
+ SELECT i.*,
+  CASE WHEN i.has_window THEN coalesce(i.release_day,(i.release->>'window_start')::date) END AS window_start,
+  CASE WHEN i.has_window THEN coalesce(i.release_day,(i.release->>'window_end')::date) END AS window_end,
+  CASE WHEN i.sort='timeline' THEN CASE i.release_state
+   WHEN 'released' THEN CASE WHEN i.has_window THEN 'released' ELSE 'released_unknown' END
+   WHEN 'upcoming' THEN CASE
+    WHEN i.has_window AND coalesce(i.release_day,(i.release->>'window_end')::date)
+     <(sqlc.arg(as_of)::timestamptz AT TIME ZONE 'UTC')::date THEN 'upcoming_overdue'
+    WHEN i.has_window THEN 'upcoming' ELSE 'upcoming_tba' END
+   ELSE 'unknown' END END AS timeline_phase,
+  CASE WHEN i.has_window THEN CASE
+   WHEN i.release_state='upcoming' THEN 'planned_release'
+   WHEN i.release->>'early_access'='true' THEN 'early_access'
+   ELSE 'release' END END AS timeline_source
+ FROM dated i
+), ranked AS MATERIALIZED (
  SELECT i.*,
   CASE i.sort WHEN 'added_desc' THEN (i.first_published_at IS NULL)::int
    WHEN 'release_desc' THEN (i.release_state<>'released' OR i.release_day IS NULL)::int
@@ -119,13 +142,12 @@ WITH settings AS NOT MATERIALIZED (
    WHEN 'discount_desc' THEN (i.discount IS NULL)::int
    WHEN 'price_asc' THEN (i.final IS NULL)::int
    WHEN 'price_desc' THEN (i.final IS NULL)::int
-   WHEN 'timeline' THEN CASE WHEN i.release_state='released' AND i.release_day IS NOT NULL THEN 0
-    WHEN i.release_state='upcoming' AND i.release_day IS NOT NULL THEN 1 ELSE 2 END
+   WHEN 'timeline' THEN array_position(ARRAY['released','released_unknown','upcoming_overdue','upcoming','upcoming_tba','unknown'],i.timeline_phase)-1
    ELSE 0 END AS bucket,
   CASE i.sort WHEN 'added_desc' THEN -coalesce((extract(epoch FROM i.first_published_at)*1000000)::bigint,0)
    WHEN 'release_desc' THEN CASE WHEN i.release_state='released' THEN -coalesce(i.release_day-date '2000-01-01',0) ELSE 0 END
    WHEN 'upcoming_asc' THEN CASE WHEN i.release_state='upcoming' THEN coalesce(coalesce(i.release_day,(i.release->>'window_start')::date)-date '2000-01-01',0) ELSE 0 END
-   WHEN 'timeline' THEN CASE WHEN i.release_state IN ('released','upcoming') AND i.release_day IS NOT NULL THEN i.release_day-date '2000-01-01' ELSE 0 END
+   WHEN 'timeline' THEN coalesce(i.window_start-date '2000-01-01',0)
    WHEN 'heat_7d' THEN coalesce(-i.heat_score,-(extract(epoch FROM i.first_published_at)*1000000)::bigint,0)
    WHEN 'updated_desc' THEN -coalesce((extract(epoch FROM i.latest_update)*1000000)::bigint,0)
    WHEN 'discount_desc' THEN -coalesce(i.discount,0)
@@ -133,20 +155,32 @@ WITH settings AS NOT MATERIALIZED (
    WHEN 'price_desc' THEN -coalesce(i.final,0)
    WHEN 'editorial' THEN i.position ELSE 0 END::bigint AS ordering,
   CASE i.sort WHEN 'name_asc' THEN coalesce((SELECT normalize(lower(t.name),NFKC) FROM game_channel_locales t WHERE t.game_id=i.id
-    ORDER BY (t.locale=i.locale) DESC,t.locale LIMIT 1),'') ELSE '' END COLLATE "C" AS name_key
- FROM inspected i
+    ORDER BY (t.locale=i.locale) DESC,t.locale LIMIT 1),'')
+   WHEN 'timeline' THEN coalesce(to_char(i.window_end,'YYYY-MM-DD'),'')
+   ELSE '' END COLLATE "C" AS name_key
+ FROM chronology i
 ), picked AS MATERIALIZED (
  SELECT r.id,r.public_id,r.slug,r.first_published_at,r.intake_display_source,r.locale,r.country,r.currency,r.egress,
-  r.found_genres,r.systems,r.release_state,r.release,r.quote,r.heat_score,r.is_free,r.latest_update,r.bucket,r.ordering,r.name_key FROM ranked r
+  r.found_genres,r.systems,r.release_state,r.release,r.quote,r.heat_score,r.is_free,r.latest_update,r.bucket,r.ordering,r.name_key,
+  r.timeline_phase,r.timeline_source,r.window_start,r.window_end FROM ranked r
  WHERE NOT sqlc.arg(has_after)::boolean OR (r.bucket,r.ordering,r.name_key,r.public_id)>
   (sqlc.arg(after_bucket)::integer,sqlc.arg(after_ordering)::bigint,sqlc.arg(after_name)::text COLLATE "C",sqlc.arg(after_id)::text)
  ORDER BY r.bucket,r.ordering,r.name_key,r.public_id LIMIT sqlc.arg(take_rows)::integer
-), total AS (SELECT count(*)::bigint AS n FROM ranked)
+), total AS (
+ SELECT count(*)::bigint AS n,coalesce(md5(jsonb_agg(jsonb_build_array(public_id,bucket,ordering,name_key,
+  timeline_source,release->>'precision',release->>'app_id') ORDER BY public_id)
+  FILTER (WHERE timeline_phase IS NOT NULL)::text),'')::text AS snapshot
+ FROM ranked
+)
 SELECT CASE WHEN e.id IS NULL THEN 'null'::jsonb ELSE
  (game_channel_card(e.id,e.public_id,e.slug,e.first_published_at,e.locale,e.found_genres,e.systems,e.release_state,e.release,e.quote)
- || jsonb_build_object('heat_score',round(e.heat_score::numeric/64000000)::bigint,'free_distribution',coalesce(e.is_free,false),'last_update',e.latest_update)) END::jsonb AS card,
+ || jsonb_build_object('heat_score',round(e.heat_score::numeric/64000000)::bigint,'free_distribution',coalesce(e.is_free,false),'last_update',e.latest_update)
+ || CASE WHEN e.timeline_phase IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('timeline',
+  jsonb_build_object('phase',e.timeline_phase) || CASE WHEN e.timeline_source IS NULL THEN '{}'::jsonb
+  ELSE jsonb_build_object('chronology',jsonb_build_object('source',e.timeline_source,'precision',e.release->>'precision',
+   'window_start',e.window_start,'window_end',e.window_end)) END) END) END::jsonb AS card,
  coalesce(e.bucket,0)::integer AS e_bucket,coalesce(e.ordering,0)::bigint AS e_ordering,
- coalesce(e.name_key,'')::text AS e_name_key,coalesce(e.public_id,'')::text AS public_id,total.n::bigint AS total
+ coalesce(e.name_key,'')::text AS e_name_key,coalesce(e.public_id,'')::text AS public_id,total.n::bigint AS total,total.snapshot
 FROM total LEFT JOIN picked e ON true ORDER BY e.bucket,e.ordering,e.name_key COLLATE "C",e.public_id;
 
 -- name: GameChannelHome :many
