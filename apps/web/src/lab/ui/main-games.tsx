@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { Locale } from '../../locale-path'
 import { GameCard } from '../../games/game-card'
 import { CollectionCard } from '../../games/collection-card'
+import collectionGrid from '../../games/collection-grid.module.scss'
 import type { CollectionSummary, Game } from '../../games/data'
 import { GameShowcase, type ShowcaseSlide } from '../../games/game-showcase'
 import { GenreLinks } from '../../games/genre-links'
@@ -164,8 +165,8 @@ export function CollectionCards() {
     sources={[[ 'CollectionCard', 'games/collection-card.tsx' ]]}>
     <div className={styles.stage} lang={locale}>
       {localePicker(locale, setLocale)}
-      <div className={styles.collectionPreview}>
-        <div className={styles.collectionCards}>{collections.map(collection =>
+      <div className={collectionGrid.container}>
+        <div className={collectionGrid.grid}>{collections.map(collection =>
           <CollectionCard key={collection.public_id} collection={collection} locale={locale} region={region} />)}</div>
       </div>
     </div>

@@ -4,7 +4,7 @@
   color: var(--text);
 }
 
-.pagination a, .switcher a, .card a, .collectionTile a {
+.pagination a, .switcher a, .card a {
   color: inherit;
   text-decoration: none;
 }
@@ -23,56 +23,18 @@
 .pageHeading p { max-width: 48rem; margin: 0 0 1.5rem; color: var(--game-muted); line-height: 1.65; overflow-wrap: anywhere; }
 
 .inline { --footer-link-color: var(--text); display: inline-flex; gap: .45rem; align-items: center; min-height: 2.75rem; font-weight: 750; }
-:is(.card, .collectionTile) h3 a:is(:hover, :active) { color: var(--link); }
-
-.search { display: flex; gap: .6rem; align-items: stretch; width: min(38rem, 100%); }
-.searchBox {
-  display: flex;
-  align-items: center;
-  gap: .65rem;
-  min-width: 0;
-  flex: 1;
-  border: 1px solid var(--game-border);
-  border-radius: .55rem;
-  padding: .4rem .75rem;
-  background: var(--game-panel);
-}
-.searchBox:focus-within { outline: 2px solid var(--game-accent); outline-offset: 2px; }
-.searchBox input {
-  width: 100%;
-  min-width: 0;
-  min-height: 2rem;
-  border: 0;
-  outline: none;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-}
-.searchBox input::placeholder { color: var(--game-muted); }
-.searchBox svg { flex: none; }
-.primary {
-  border: 1px solid var(--game-border);
-  border-radius: .55rem;
-  background: var(--text);
-  color: var(--page-background);
-  padding: .45rem 1rem;
-  font-weight: 800;
-  cursor: pointer;
-}
+.card h3 a:is(:hover, :active) { color: var(--link); }
 
 .lane { margin: clamp(1.6rem, 4.3vw, 3.6rem) 0; min-width: 0; }
 .lane h2 { font-size: clamp(1.28rem, 2.2vw, 1.8rem); line-height: 1.25; margin: 0 0 .9rem; letter-spacing: -.02em; }
-.grid, .collectionGrid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: clamp(.8rem, 2vw, 1.4rem); }
+.grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: clamp(.8rem, 2vw, 1.4rem); }
 
-.collectionGrid { grid-template-columns: repeat(3,minmax(0,1fr)); }
-.card, .collectionTile {
+.card {
   min-width: 0;
   overflow: hidden;
   border: 1px solid var(--game-border);
   border-radius: .8rem;
   background: var(--game-panel);
-}
-.card {
   position: relative;
   transition: border-color .16s, transform .16s;
   &:hover { border-color: var(--game-muted); transform: translateY(-2px); }
@@ -91,7 +53,7 @@
 }
 .cover img { position: absolute; width: 100%; height: 100%; inset: 0; object-fit: cover; }
 .cardBody { padding: .9rem 1rem; }
-.cardBody h3, .collectionTile h3 { font-size: 1.06rem; line-height: 1.34; margin: 0 0 .44rem; overflow-wrap: anywhere; }
+.cardBody h3 { font-size: 1.06rem; line-height: 1.34; margin: 0 0 .44rem; overflow-wrap: anywhere; }
 
 .summary {
   font-size: .9rem;
@@ -124,32 +86,20 @@
   font-weight: 700;
 }
 .pagination a:hover, .switcher a:hover, .switcher a[aria-current='page'] { background: var(--surface-hover); }
-.collectionTile { padding: 1.15rem; border-top: .2rem solid var(--game-accent); }
-.collectionTile h3 a { display: flex; gap: .5rem; align-items: center; justify-content: space-between; min-height: 2.75rem; }
-.collectionTile h3 svg { flex: none; }
-.collectionTile p { margin: .25rem 0 .1rem; color: var(--game-muted); overflow-wrap: anywhere; }
-
-
-
-
 .news li div a + a time { font-size: .82rem; color: var(--game-muted); }
 
-.results { margin-top: clamp(1.35rem, 3vw, 2.4rem); }
 .empty { padding: 1rem; border: 1px dashed var(--game-border); border-radius: .55rem; color: var(--game-muted); }
 .pagination, .switcher { display: flex; flex-wrap: wrap; gap: .65rem; margin-block: 1.2rem; }
 .pagination { justify-content: flex-end; }
 .missing { margin: 3rem max(1rem, 6vw); }
-.srOnly { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 @media (max-width: 65rem) {
   .grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
 }
 @media (max-width: 49rem) {
-  .grid, .collectionGrid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
 @media (max-width: 35rem) {
-  .collectionGrid { grid-template-columns: minmax(0,1fr); gap: 0; }
-  .collectionGrid { gap: .7rem; }
   .cardBody { padding: .6rem; }
   .cardBody h3 { font-size: .98rem; }
   .summary, .metadata { font-size: .8rem; }

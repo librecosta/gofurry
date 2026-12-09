@@ -1,6 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
+import { CollectionsPage } from '../games/collections'
 import { gameHead, gameHeaders, loadGames } from '../games/load'
-import { GameChannelPage, MissingGamePage } from '../games/pages'
+import { MissingGamePage } from '../games/pages'
 
 export const Route = createFileRoute('/{-$language}/games/collections/')({
   loaderDeps: ({ search }) => search,
@@ -12,5 +13,5 @@ export const Route = createFileRoute('/{-$language}/games/collections/')({
   head: ({ loaderData }) => gameHead(loaderData),
   headers: ({ loaderData }) => gameHeaders(loaderData),
   notFoundComponent: MissingGamePage,
-  component: () => <GameChannelPage page={Route.useLoaderData()} />,
+  component: () => <CollectionsPage page={Route.useLoaderData()} />,
 })

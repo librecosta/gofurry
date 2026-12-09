@@ -84,7 +84,7 @@ export function gameHead(page?: Page) {
   const name = label?.name ?? (page.kind === 'directory' ? m.directory : page.kind === 'collections' ? m.collections : m.home)
   const title = name + ' · GoFurry'
   const description = collection ? (translated ? label?.summary : undefined)
-    : page.kind === 'directory' ? m.directoryIntro : page.kind === 'collections' ? m.collectionsIntro : m.intro
+    : page.kind === 'directory' ? m.directoryIntro : page.kind === 'collections' ? m.collectionsDescription : m.intro
   const canonicalLocale = translated ? page.locale : label?.locale ?? page.locale
   const canonical = new URL(gamePath(page.kind, canonicalLocale, page.region, collection), page.origin).href
   const alternates = collection ? collection.localizations.map(item => item.locale) : ['en','zh'] as const

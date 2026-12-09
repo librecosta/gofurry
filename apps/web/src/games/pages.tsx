@@ -1,15 +1,13 @@
-import { Link, useLocation, useNavigate, useRouter } from '@tanstack/react-router'
+import { Link, useLocation, useRouter } from '@tanstack/react-router'
 import { GameControllerIcon } from '@phosphor-icons/react/dist/ssr/GameController'
 import { ArrowRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowRight'
-import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/ssr/MagnifyingGlass'
 import { useState, type ReactNode } from 'react'
 import { InternalLink } from '../main/ui/actions'
 import { HeatScore } from '../main/ui/data-display'
 import { Skeleton } from '../main/ui/feedback'
 import { localizedPath, type Locale } from '../locale-path'
 import { usePreferences } from '../preferences'
-import { criteriaQuery, displayCopy, gamePath, mediaURL, stores,
-  type Collection, type Directory, type Game, type List, type Summary } from './data'
+import { criteriaQuery, displayCopy, gamePath, mediaURL, stores, type Collection, type Game, type Summary } from './data'
 import type { Page } from './load'
 import { text } from './messages'
 import { GamesDirectory } from './directory'
@@ -76,14 +74,6 @@ function Card({ game, page }: { game: Game; page: Page }) {
   </article>
 }
 
-function CollectionTile({ item, page }: { item: Summary; page: Page }) {
-  const localized = displayCopy(item, page.locale)
-  return <article className={styles.collectionTile} lang={localized.locale}>
-    <h3><Link to={gamePath('members', page.locale, page.region, item)}>{localized.name}<ArrowRightIcon size={18} aria-hidden="true" /></Link></h3>
-    {localized.summary && <p>{localized.summary}</p>}
-  </article>
-}
-
 function Lane({ heading, items, page }: { heading: string; items: Game[]; page: Page }) {
   if (!items.length) return null
   return <section className={styles.lane}><h2>{heading}</h2>
@@ -100,30 +90,6 @@ function Pagination({ page, after }: { page: Page; after?: string }) {
     {page.criteria.after && <Link to={page.path} href={page.path + criteriaQuery({ ...page.criteria, after: undefined })}>{m.first}</Link>}
     {after && <Link rel="next" to={page.path} href={page.path + criteriaQuery({ ...page.criteria, after })}>{m.more}<ArrowRightIcon size={17} aria-hidden="true" /></Link>}
   </nav>
-}
-
-function CollectionsPage({ page, list }: { page: Page; list: List<Summary> }) {
-  const navigate = useNavigate()
-  const m = text[page.locale]
-  return <>
-    <section className={styles.pageHeading}><h1>{m.collections}</h1><p>{m.collectionsIntro}</p></section>
-    <form action={page.path} className={styles.search} key={page.query} onSubmit={event => {
-      event.preventDefault()
-      const q = String(new FormData(event.currentTarget).get('q') ?? '').trim()
-      void navigate({ href: page.path + criteriaQuery({ q, sort: page.criteria.sort }) })
-    }}>
-      <label className={styles.searchBox}>
-        <MagnifyingGlassIcon size={21} aria-hidden="true" /><span className={styles.srOnly}>{m.searchCollections}</span>
-        <input type="search" name="q" defaultValue={page.criteria.q} maxLength={100} placeholder={m.searchCollections} />
-      </label>
-      <button className={styles.primary}>{m.submit}</button>
-    </form>
-    <div className={styles.results}>
-      {list.items.length > 0 ? <div className={styles.collectionGrid}>{list.items.map(item =>
-        <CollectionTile key={item.public_id} item={item} page={page} />)}</div> : <p className={styles.empty}>{m.emptyCollections}</p>}
-    </div>
-    <Pagination page={page} after={list.after} />
-  </>
 }
 
 function timelinePhase(game: Game) {
@@ -159,19 +125,18 @@ export function GameChannelPage({ page }: { page: Page }) {
   const m = text[page.locale]
   const router = useRouter()
   const { contentPreference } = usePreferences()
-  let body: ReactNode
+  let body: ReactNode = null
   if (page.state !== 'ready') body = <section className={styles.pageHeading}>
     <h1>{page.state === 'invalid' ? m.invalid : m.unavailable}</h1>
     {page.state === 'invalid'
       ? <InternalLink variant="section" className={styles.inline} to={page.path}>{m.reset}</InternalLink>
       : <button className={styles.inline} onClick={() => void router.invalidate()}>{m.retry}<ArrowRightIcon size={18} aria-hidden="true" /></button>}
   </section>
-  else if ((page.kind === 'collections' || page.kind === 'members') && page.contentMode !== contentPreference)
+  else if (page.kind === 'members' && page.contentMode !== contentPreference)
     body = <Skeleton style={{ inlineSize: '100%', blockSize: 96 }} />
   else if ('trending' in page.data) body = <GameOverview page={page} home={page.data} />
   else if ('members' in page.data) body = <CollectionPage page={page} collection={page.data} />
-  else if (page.kind === 'directory') body = <GamesDirectory page={page} data={page.data as Directory} />
-  else body = <CollectionsPage page={page} list={page.data} />
+  else if ('taxonomy' in page.data) body = <GamesDirectory page={page} data={page.data} />
   return <div className={styles.content}>{body}</div>
 }
 

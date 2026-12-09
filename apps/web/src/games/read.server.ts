@@ -3,7 +3,7 @@ import { readCatalogAPI } from '../catalog/read-api.server'
 import type { Locale, Region } from '../locale-path'
 import type { MainContentPreference } from '../preferences'
 import { criteriaQuery, type Collection, type CollectionList, type Criteria, type Directory, type Home, type Kind } from './data'
-import { collectionSummary, count, decodeGameDirectory, editorialLabel, game, list, record, summary } from './contracts'
+import { count, decodeCollectionList, decodeGameDirectory, editorialLabel, game, list, record, summary } from './contracts'
 import { storyURL } from './profile-data'
 import type { ShowcaseSlide } from './game-showcase'
 import type { Delivery } from '../advertising/delivery'
@@ -54,8 +54,7 @@ function resource(value: unknown): boolean {
 
 function decode(kind: Kind, value: unknown): Home | Directory | CollectionList | Collection {
   if (kind === 'directory') return decodeGameDirectory(value)
-  if (kind === 'collections' && list(value, collectionSummary) && 'total' in value && count(value.total) && value.total >= value.items.length)
-    return { ...value, total: value.total }
+  if (kind === 'collections') return decodeCollectionList(value)
   if (kind === 'members' && summary(value) && 'member_count' in value && count(value.member_count) && 'members' in value && list(value.members, game))
     return { ...value, member_count: value.member_count, members: value.members }
   if (kind === 'home' && record(value) &&

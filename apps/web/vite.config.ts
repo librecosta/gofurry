@@ -41,6 +41,7 @@ export default defineConfig(({ command }) => {
           '/api/**': { proxy: webConfig().api_origin + '/api/**' },
           '/api/v1/sites/directory': { proxy: false },
           '/api/v1/sites/random': { proxy: false },
+          '/api/v1/games/collections': { proxy: false },
           '/api/v1/games/random': { proxy: false },
           '/api/v1/games/rankings/**': { proxy: false },
           '/api/v1/advertising': { proxy: false },

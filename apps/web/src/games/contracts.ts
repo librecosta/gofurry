@@ -1,4 +1,4 @@
-import { editorialCode, publicID, publicSlug, type CollectionPreviewGame, type CollectionSummary, type Directory, type EditorialLabel, type Game, type GameCardSummary, type List, type Summary } from './data'
+import { editorialCode, publicID, publicSlug, type CollectionList, type CollectionPreviewGame, type CollectionSummary, type Directory, type EditorialLabel, type Game, type GameCardSummary, type List, type Summary } from './data'
 import { publishedMediaURL } from './published-media'
 
 export function record(value: unknown): value is Record<string, unknown> {
@@ -46,12 +46,18 @@ function collectionPreview(value: unknown): value is CollectionPreviewGame {
     (value.cover === undefined || image(value.cover)) && (value.portrait === undefined || image(value.portrait))
 }
 
-export function collectionSummary(value: unknown): value is CollectionSummary {
+function collectionSummary(value: unknown): value is CollectionSummary {
   return summary(value) && 'member_count' in value && count(value.member_count) &&
     (value.first_published_at === null || typeof value.first_published_at === 'string' && Number.isFinite(Date.parse(value.first_published_at))) &&
     'preview_games' in value && Array.isArray(value.preview_games) &&
     value.preview_games.length <= Math.min(3, value.member_count) && value.preview_games.every(collectionPreview) &&
     new Set(value.preview_games.map(game => game.public_id)).size === value.preview_games.length
+}
+
+export function decodeCollectionList(value: unknown): CollectionList {
+  if (list(value, collectionSummary) && 'total' in value && count(value.total) && value.total >= value.items.length)
+    return { ...value, total: value.total }
+  throw new Error('Invalid game collections response')
 }
 
 export function decodeGameDirectory(value: unknown): Directory {
