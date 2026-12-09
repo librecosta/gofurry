@@ -128,7 +128,9 @@ func TestCatalogPostgreSQL(t *testing.T) {
 		}
 		return otherSite
 	}
-	second, err := c.CreateSite(ctx, updatedInput)
+	secondInput := updatedInput
+	secondInput.Addresses = []Address{{Kind: "primary", URL: "https://second.example.org"}}
+	second, err := c.CreateSite(ctx, secondInput)
 	ok(t, err)
 	if calls != 2 || second.ID == site.ID || second.PublicID != otherSite || second.Slug != site.Slug {
 		t.Fatal("Public ID retry or nonunique slug failed")
@@ -169,7 +171,9 @@ func TestCatalogPostgreSQL(t *testing.T) {
 	}
 
 	c.publicID = func() string { return "1234567890123456" }
-	decimalSite, err := c.CreateSite(ctx, updatedInput)
+	decimalInput := updatedInput
+	decimalInput.Addresses = []Address{{Kind: "primary", URL: "https://decimal.example.org"}}
+	decimalSite, err := c.CreateSite(ctx, decimalInput)
 	ok(t, err)
 	_, err = c.SetSiteStatus(ctx, decimalSite.ID, approve(c, "CN", decimalSite.PublicID, decimalSite.Revision), Published)
 	ok(t, err)
@@ -214,8 +218,12 @@ func TestCatalogPostgreSQL(t *testing.T) {
 	ok(t, err)
 	gameRead, err = c.PublicGameProfile(ctx, ChannelMarket{Region: "CN", Egress: "cn"}, fixtureGame, "en")
 	ok(t, err)
-	if game.PublicID != fixtureGame || len(gameRead.Sources) != 1 {
-		t.Fatal("Steam removal changed identity or remained public")
+	if game.PublicID != fixtureGame || !slices.ContainsFunc(gameRead.Sources, func(source GameProfileSource) bool {
+		return source.PlatformCode == "itch_io" && source.Active
+	}) || slices.ContainsFunc(gameRead.Sources, func(source GameProfileSource) bool {
+		return source.PlatformCode == "steam" && source.Active
+	}) {
+		t.Fatal("Steam removal changed identity or left an active Steam channel")
 	}
 
 	c.publicID = func() string { return otherGame }
@@ -262,11 +270,11 @@ func TestCatalogPostgreSQL(t *testing.T) {
 	if intlSite.ID == site.ID || intlGame.ID == game.ID || intlSite.PublicID != site.PublicID || intlGame.PublicID != game.PublicID {
 		t.Fatal("separate regional keys and shared public identity were not retained")
 	}
-	_, err = projected.PublicGameProfile(ctx, ChannelMarket{Region: "CN", Egress: "cn"}, otherGame, "en")
+	_, err = projected.PublicGameProfile(ctx, ChannelMarket{Region: "INTL", Egress: "us"}, otherGame, "en")
 	want(t, err, ErrNotFound)
 
 	projected.publicID = func() string { return "1234567890123456" }
-	intlDecimalSite, err := projected.CreateSite(ctx, updatedInput)
+	intlDecimalSite, err := projected.CreateSite(ctx, decimalInput)
 	ok(t, err)
 	_, err = projected.SetSiteStatus(ctx, intlDecimalSite.ID, approve(projected, "INTL", intlDecimalSite.PublicID, intlDecimalSite.Revision), Published)
 	ok(t, err)
