@@ -1,0 +1,24 @@
+.chart { min-inline-size: 0; }
+.canvas {
+  inline-size: 100%;
+  block-size: clamp(205px, 26vw, 285px);
+  min-inline-size: 0;
+  touch-action: pan-y;
+  &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: var(--radius-small); }
+}
+.legend {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: var(--space-8) var(--space-16);
+  list-style: none;
+  padding: 0;
+  margin: var(--space-8) 0 0;
+  color: var(--text-secondary);
+  font-size: var(--type-metadata-size);
+  li { display: flex; align-items: center; gap: var(--space-4); }
+  span { inline-size: 1rem; border-block-start: 2px solid currentColor; }
+  [data-dashed] { border-block-start-style: dashed; }
+}
+.accessible { position: absolute; inline-size: 1px; block-size: 1px; clip-path: inset(50%); overflow: hidden; }
+.missing { color: var(--text-secondary); font-size: var(--type-ui-size); }

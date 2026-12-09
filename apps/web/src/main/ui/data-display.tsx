@@ -37,7 +37,7 @@ type DisplaySize = 'default' | 'compact'
 
 export function DescriptionList({ items, layout = 'horizontal', size = 'default' }: {
   items: readonly { label: string; value: ReactNode; numeric?: boolean }[]
-  layout?: 'horizontal' | 'stacked'
+  layout?: 'horizontal' | 'compact-labels' | 'stacked'
   size?: DisplaySize
 }) {
   return <dl className={styles.descriptionList} data-layout={layout} data-size={size}>

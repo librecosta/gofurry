@@ -80,7 +80,7 @@ test('published rich details render in no-JavaScript SSR alongside the media gal
 })
 
 for (const [width, colorScheme] of [[390, 'dark'], [1280, 'light']] as const) {
-  test('published images have role shape, editorial order and keyboard preview at ' + width, async ({ page }) => {
+  test('published images keep fixed dimensions, editorial order and keyboard preview at ' + width, async ({ page }) => {
     await page.setViewportSize({ width, height: 820 })
     await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
     await images(page)
@@ -96,7 +96,9 @@ for (const [width, colorScheme] of [[390, 'dark'], [1280, 'light']] as const) {
     await expect(shot.locator('img')).toHaveAttribute('src', /z-thumb\.jpg$/)
     await thumb('Screenshot 2').scrollIntoViewIfNeeded()
     await expect(thumb('Screenshot 2').locator('img')).toHaveAttribute('src', /a-full\.jpg$/)
-    await expect(thumb('Community icon').locator('img')).toHaveAttribute('src', /shared\.st\.dl\.eccdnx\.com/)
+    await expect(thumb('Community icon')).toHaveCount(0)
+    const overviewStrip = await media.locator('ul').first().boundingBox()
+    expect(overviewStrip?.height).toBeLessThan(width === 390 ? 65 : 100)
     expect(requested.some(url => /legacy\.jpg|hls\.light|\.m3u8/.test(url))).toBe(false)
     await expand.focus()
     await page.keyboard.press('Enter')
@@ -118,10 +120,22 @@ for (const [width, colorScheme] of [[390, 'dark'], [1280, 'light']] as const) {
     await page.getByRole('tab', { name: 'Media', exact: true }).click()
     await media.getByRole('tab', { name: 'Official artwork' }).click()
     const collection = media.getByRole('tabpanel')
-    await expect(collection.getByRole('button', { name: 'Library capsule' }).locator('[data-shape]')).toHaveAttribute('data-shape', 'portrait')
-    await expect(collection.getByRole('button', { name: 'Library hero', exact: true }).locator('[data-shape]')).toHaveAttribute('data-shape', 'wide')
-    await expect(collection.getByRole('button', { name: 'Library hero · 2×' }).locator('img')).toHaveAttribute('src', /hero\.png$/)
-    await expect(collection.getByRole('button', { name: 'Library logo' }).locator('[data-shape]')).toHaveAttribute('data-shape', 'logo')
+    await expect(collection.getByRole('button', { name: 'Library capsule' })).toBeVisible()
+    await expect(collection.getByRole('button', { name: 'Library hero · 2×' })).toHaveCount(0)
+    await expect(collection.getByRole('button', { name: 'Library hero', exact: true }).locator('img')).toHaveAttribute('src', /hero\.png$/)
+    await expect(thumb('Community icon').locator('img')).toHaveAttribute('src', /shared\.st\.dl\.eccdnx\.com/)
+    const viewport = expand.locator('..')
+    await thumb('Library hero').click()
+    await expect(viewport.getByRole('img', { name: 'Library hero' })).toHaveAttribute('src', /hero_2x\.png$/)
+    const before = await viewport.boundingBox()
+    await collection.getByRole('button', { name: 'Library capsule' }).click()
+    await expect(viewport.getByRole('img', { name: 'Library capsule' })).toBeVisible()
+    expect(await viewport.boundingBox()).toMatchObject({ width: before?.width, height: before?.height })
+    const frames = await collection.locator('button > span:first-child').evaluateAll(nodes =>
+      nodes.map(node => node.clientWidth / node.clientHeight))
+    expect(frames.length).toBeGreaterThan(2)
+    for (const ratio of frames) expect(Math.abs(ratio - 16 / 9)).toBeLessThan(.03)
+    await expect(collection.getByRole('button', { name: 'Library logo' })).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
   })
 }

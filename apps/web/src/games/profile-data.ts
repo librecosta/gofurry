@@ -40,14 +40,14 @@ export type Related = { public_id: string; slug: string; localizations: Copy[]; 
   genres?: string[]; editorial_tags?: { code: string; name: string }[] }
 import type { PublicGameRichDetails } from './profile-rich-details'
 
-type CanonicalRelease = { state: string; precision: string; window_start?: string; window_end?: string }
-type PriceValue = { state: PriceState; currency: string; final?: number; original?: number; discount?: number }
+export type CanonicalRelease = { state: string; precision: string; exact_date?: string; year?: number; month?: number; quarter?: number; window_start?: string; window_end?: string }
+export type PriceValue = { state: PriceState; currency: string; final?: number; original?: number; discount?: number }
 type ChangeValue = boolean | CanonicalRelease | PriceValue | null
 export type PublicSteamChange = { day: string; code: string; market: Country; before: ChangeValue; after: ChangeValue; quality: 'observed' }
 export type SteamFacts = {
   official_release?: CanonicalRelease
   release_observed_at?: string; first_available?: { window_start: string; window_end: string }
-  languages?: { steam_name: string; interface?: boolean; subtitles?: boolean; full_audio?: boolean; sort_order: number }[]
+  languages?: { code?: string; steam_name: string; interface?: boolean; subtitles?: boolean; full_audio?: boolean; sort_order: number }[]
   free?: boolean; platforms: { windows?: boolean; mac?: boolean; linux?: boolean }
   quality: Record<string, { quality: 'observed' | 'not_observed' | 'stale' | 'unavailable'; observed_at?: string }>
   prices: { market: Country; state: PriceState; currency: string; final?: number; discount?: number; observed_at: string; quality: string }[]
@@ -75,11 +75,13 @@ export const profileTabs = ['overview', 'media', 'information', 'insights', 'new
 export type ProfileTab = typeof profileTabs[number]
 export const profileTab = (value: unknown) => profileTabs.find(tab => tab === value) ?? 'overview'
 export type PlayerDay = { day: string; samples: number; maximum: number; average: number; observed_at: string }
-export type PriceDay = { day: string; state: PriceState; final: number | null; original: number | null; discount_percent: number | null
-  observed_at: string; observation_id: string }
+export type InsightPrice = { state: PriceState; final: number | null; original: number | null; discount_percent: number | null }
+export type PriceDay = InsightPrice & { day: string; observed_at: string; observation_id: string; previous?: InsightPrice }
+export type PlayerOverview = { latest: { count: number; observed_at: string }; peak: number; average: number; days: number }
 export type Insights = {
   app_id?: string; store_country: Country; currency: Currency; price_locale?: string
   range: number; ranges: number[]; from_day: string; through_day: string
+  players?: PlayerOverview; changes?: PublicSteamChange[]
   player_days: PlayerDay[]; price_days: PriceDay[]; price_changes: PriceDay[]; news: Story[]
 }
 
@@ -89,6 +91,12 @@ export function profileMediaURL(raw: string | undefined, video = false) {
   const safe = mediaURL(raw)
   if (!safe) return undefined
   return (video ? /\.(mp4|webm)$/i : /\.(jpe?g|png|webp|avif)$/i).test(new URL(safe).pathname) ? safe : undefined
+}
+
+export function marketOffer(source: GameSource, market: Country) {
+  if (!source.active || source.delisted || source.demo) return { free: false }
+  const quote = source.quotes.find(item => item.store_country === market && item.currency === countries[market])
+  return { quote, minimum: source.price_minimums?.[market], free: quote?.state === 'free' || Boolean(source.free_distribution) }
 }
 
 export function sourceURL(source: GameSource) {

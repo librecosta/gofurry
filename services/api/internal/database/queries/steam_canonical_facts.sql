@@ -227,6 +227,7 @@ ORDER BY recorded_at DESC,revision DESC,id DESC LIMIT 1;
 SELECT e.* FROM steam_game_changes e JOIN collection_bindings b ON b.id=e.binding_id
  JOIN games g ON g.id=b.game_id
 WHERE g.public_id=sqlc.arg(public_id)::text
+ AND (sqlc.arg(game_source)::text='' OR b.game_source_id::text=sqlc.arg(game_source))
  AND (NOT sqlc.arg(published_only)::boolean OR (g.status='published' AND EXISTS (SELECT 1 FROM game_channel_public p WHERE p.id=g.id)))
  AND (sqlc.arg(market)::text='' OR e.market=sqlc.arg(market) OR sqlc.arg(published_only)::boolean AND e.detector<>'game_price_transition')
  AND (sqlc.arg(egress)::text='' OR e.egress=sqlc.arg(egress) OR is_harvest_v2_steam_binding(b.id::text))

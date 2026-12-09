@@ -7,7 +7,6 @@ import { ImageIcon } from '@phosphor-icons/react/dist/ssr/Image'
 import { PlayIcon } from '@phosphor-icons/react/dist/ssr/Play'
 import { ArrowsOutIcon } from '@phosphor-icons/react/dist/ssr/ArrowsOut'
 import { Button, IconButton, Link } from '../main/ui/actions'
-import { SectionHeader } from '../main/ui/editorial'
 import { Tabs } from '../main/ui/navigation'
 import type { Locale } from '../locale-path'
 import { profileCopy } from './profile-copy'
@@ -33,12 +32,35 @@ const artworkLabels: Record<PublicGameMediaImage['asset_type'], [string, string]
   library_logo: ['Library logo', '库标志'], library_logo_2x: ['Library logo · 2×', '库标志 · 2×'],
 }
 
-function artworkShape(role?: Entry['role']) {
-  if (role?.startsWith('library_capsule')) return 'portrait'
-  if (role?.startsWith('library_logo')) return 'logo'
-  if (role?.startsWith('library_hero')) return 'wide'
-  if (role === 'community_icon') return 'square'
-  return undefined
+function publishedEntries(galleries: PublicGameGallery[], locale: Locale): Entry[] {
+  const positions = new Map<string, number>()
+  const items: Entry[] = []
+  let screenshot = 0
+  let trailer = 0
+  const m = profileCopy[locale]
+  for (const item of galleries.flatMap(page => page.items)) {
+    const role = item.role === 'screenshot' ? undefined : item.role
+    const baseRole = role?.replace(/_2x$/, '') as Entry['role']
+    const full = item.full_url
+    // Merge only explicitly paired artwork roles and matching original URLs.
+    const high = role !== baseRole
+    const asset = high ? full?.replace(/(?:_2x|@2x)(?=\.[a-z0-9]+$)/i, '') : full
+    const group = baseRole && asset ? baseRole + '/' + asset : undefined
+    const entry = { id: item.movie ? 'movie/' + item.movie.movie_id : 'image/' + item.position, role: baseRole, movie: item.movie,
+      label: item.movie ? item.movie.name || m.video + ' ' + (++trailer) :
+        baseRole ? artworkLabels[baseRole][locale === 'en' ? 0 : 1] : m.screenshot + ' ' + (++screenshot),
+      thumbnail: item.thumbnail_url ?? item.movie?.thumbnail_url, full }
+    const previous = group === undefined ? undefined : positions.get(group)
+    if (previous === undefined) {
+      if (group !== undefined) positions.set(group, items.length)
+      items.push(entry)
+    } else {
+      const first = items[previous]
+      items[previous] = { ...first, full: high ? full : first.full,
+        thumbnail: high ? first.thumbnail ?? entry.thumbnail : entry.thumbnail ?? first.thumbnail }
+    }
+  }
+  return items
 }
 
 function Picture({ item, full = false, fallback }: { item: Picture; full?: boolean; fallback: string }) {
@@ -63,12 +85,12 @@ type MediaCategory = 'all' | 'movies' | 'screenshots' | 'artwork'
 const matches = (item: Entry, category: MediaCategory) => category === 'all' ||
   (item.movie ? category === 'movies' : item.role ? category === 'artwork' : category === 'screenshots')
 
-export function GameMediaBrowser({ ordered, loadPage, locale, complete = false }: {
-  ordered: PublicGameGallery; locale: Locale; complete?: boolean
+export function GameMediaBrowser({ ordered, loadPage, locale, complete = false, viewAll }: {
+  ordered: PublicGameGallery; locale: Locale; complete?: boolean; viewAll?: React.ReactNode
   loadPage: (cursor: string) => Promise<PublicGameGallery | null>
 }) {
   const m = profileCopy[locale]
-  const [index, setIndex] = useState(0)
+  const [selectedID, setSelectedID] = useState<string>()
   const [category, setCategory] = useState<MediaCategory>('all')
   const [open, setOpen] = useState(false)
   const [pages, setPages] = useState<PublicGameGallery[]>([])
@@ -81,17 +103,15 @@ export function GameMediaBrowser({ ordered, loadPage, locale, complete = false }
   const fade = { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 },
     transition: { duration: reduce ? 0 : .18 } }
   const more = (pages.at(-1) ?? ordered).next
-  const items: Entry[] = [ordered, ...pages].flatMap(page => page.items).map((item, i) => {
-    const role = item.role === 'screenshot' ? undefined : item.role
-    return { id: item.movie?.movie_id ?? String(item.position), role, movie: item.movie,
-      label: item.movie ? item.movie.name || m.video + ' ' + (i + 1) :
-        role ? artworkLabels[role][locale === 'en' ? 0 : 1] : m.screenshot + ' ' + (i + 1),
-      thumbnail: item.thumbnail_url ?? item.movie?.thumbnail_url, full: item.full_url }
-  })
+  const published = publishedEntries([ordered, ...pages], locale)
+  const highlights = published.filter(item => item.movie || !item.role)
+  const items = complete ? published : (highlights.length ? highlights : published).slice(0, 8)
+  const index = Math.max(0, items.findIndex(item => item.id === selectedID))
   const photos = items.flatMap((item, position) => item.movie ? [] : [position])
-  const selected = items[index] ?? items[0]
+  const selected = items[index]
+  const filtered = items.filter(item => matches(item, category))
   const filters = [
-    { value: 'all', label: locale === 'zh' ? '全部媒体' : 'All media' }, { value: 'movies', label: m.movies },
+    { value: 'all', label: locale === 'zh' ? '全部' : 'All' }, { value: 'movies', label: m.movies },
     { value: 'screenshots', label: m.screenshots }, { value: 'artwork', label: m.artwork },
   ] as const
 
@@ -107,7 +127,7 @@ export function GameMediaBrowser({ ordered, loadPage, locale, complete = false }
   }
 
   function choose(position: number, focus = false) {
-    setIndex(position)
+    setSelectedID(items[position]?.id)
     const rail = strip.current
     const button = rail?.querySelectorAll('button')[position]
     if (!rail || !button) return
@@ -153,31 +173,34 @@ export function GameMediaBrowser({ ordered, loadPage, locale, complete = false }
       <ul ref={strip} className={styles.thumbs} onKeyDown={event => arrows(event)}>
         {items.map((item, position) => <li key={item.id + '/' + position}>
           <button type="button" aria-label={item.label} aria-current={position === index || undefined}
-            onClick={() => choose(position)}>
+            data-logo={item.role === 'library_logo' || undefined} onClick={() => choose(position)}>
             <Picture item={item} fallback={m.mediaFailed} />
             {item.movie && <PlayIcon className={styles.playMark} weight="fill" size={18} aria-hidden="true" />}
           </button>
         </li>)}
       </ul>
+      {!complete && <div className={styles.mediaCaption}><span>{selected.label}</span>{viewAll}</div>}
       {complete && <section className={styles.mediaCollection}>
-        <SectionHeader title={filters[0].label} variant="compact" />
         <Tabs.Root value={category} onValueChange={setCategory}>
           <Tabs.List aria-label={m.media}>
-            {filters.filter(filter => filter.value === 'all' || items.some(item => matches(item, filter.value)))
+            {filters.filter(filter => filter.value === 'all' || filter.value === category || Boolean(more) || items.some(item => matches(item, filter.value)))
               .map(filter => <Tabs.Tab key={filter.value} value={filter.value}>{filter.label}</Tabs.Tab>)}
           </Tabs.List>
           <Tabs.Panel key={category} value={category}>
+            {!filtered.length && <p className={styles.muted}>{more
+              ? (locale === 'zh' ? '载入更多媒体以查看此分类。' : 'Load more media to see this category.')
+              : (locale === 'zh' ? '此分类暂无媒体。' : 'No media in this category.')}</p>}
             <ul className={styles.publishedCards}>{items.map((item, position) => matches(item, category) && <li key={item.id + '/' + position}>
               <button type="button" className={styles.publishedCard} aria-current={position === index || undefined} onClick={() => {
                 choose(position)
                 strip.current?.querySelectorAll('button')[position]?.focus({ preventScroll: true })
                 strip.current?.previousElementSibling?.scrollIntoView({ block: 'nearest' })
               }}>
-                <span className={styles.publishedThumb} data-shape={artworkShape(item.role)}>
+                <span className={styles.publishedThumb} data-logo={item.role === 'library_logo' || undefined}>
                   <Picture item={item} fallback={m.mediaFailed} />
                   {item.movie && <PlayIcon className={styles.playMark} weight="fill" size={20} aria-hidden="true" />}
                 </span>
-                <span>{item.label}</span>
+                <span className={styles.mediaLabel}>{item.label}</span>
               </button>
             </li>)}</ul>
           </Tabs.Panel>

@@ -1,151 +1,303 @@
 import { useEffect, useRef, useState } from 'react'
+import { CalendarIcon } from '@phosphor-icons/react/dist/ssr/Calendar'
+import { NewspaperIcon } from '@phosphor-icons/react/dist/ssr/Newspaper'
+import { TagIcon } from '@phosphor-icons/react/dist/ssr/Tag'
+import { entityPath } from '../catalog/public-path'
 import type { Locale } from '../locale-path'
-import { Button } from '../main/ui/actions'
-import { Metric } from '../main/ui/data-display'
+import { Button, InternalLink, Link } from '../main/ui/actions'
+import { SegmentedControl } from '../main/ui/choices'
+import { Metric, Table } from '../main/ui/data-display'
+import { SectionHeader } from '../main/ui/editorial'
 import { SelectField } from '../main/ui/picker-fields'
-import { marketLabel, profileCopy } from './profile-copy'
-import { money, storyURL, utcDate, type Country, type GameSource, type Insights, type PriceDay } from './profile-data'
-import { readGameExtra, type ProfilePage } from './profile-load'
+import { TimeSeriesChart } from '../main/ui/time-series-chart'
+import { GamePrice } from './game-card'
+import { profileCopy } from './profile-copy'
+import { countries, marketOffer, money, newsArticleID, storyURL, utcDate, type CanonicalRelease, type Country,
+  type GameSource, type InsightPrice, type Insights, type PriceValue, type Profile, type PublicSteamChange, type Story } from './profile-data'
+import { readGameExtra } from './profile-load'
+import type { ReadyProfile } from './profile'
 import { marketOptions } from './profile-sections'
-import styles from './profile.module.scss'
+import styles from './profile-insights.module.scss'
 
-type Point = { day: string; value: number; second?: number; label: string }
-
-function Chart({ data, points, locale, format, label, second }: {
-  data: Insights; points: Point[]; locale: Locale; format: (value: number) => string; label: string; second?: string
-}) {
-  const m = profileCopy[locale]
-  const [active, setActive] = useState(0)
-  const [focused, setFocused] = useState(false)
-  if (points.length < 2) return <p className={styles.muted}>{points.length ? m.insufficient + ' ' + points[0].label : m.none}</p>
-  const since = Date.parse(data.from_day)
-  const topValue = Math.max(...points.map(p => Math.max(p.value, p.second ?? 0)))
-  const max = topValue || 1
-  const day = (point: Point) => (Date.parse(point.day) - since) / 86400000
-  const x = (point: Point) => 16 + day(point) / Math.max(1, data.range - 1) * 464
-  const y = (n: number) => 140 - n / max * 120
-  const point = points[Math.min(active, points.length - 1)]
-  return <div className={styles.chart}>
-    <div className={styles.axisValues} aria-hidden="true"><span>{format(topValue)}</span><span>{format(0)}</span></div>
-    <svg viewBox="0 0 496 156" role="img" aria-label={label} onPointerMove={event => {
-      const bounds = event.currentTarget.getBoundingClientRect()
-      const nearest = (event.clientX - bounds.left) * 496 / bounds.width
-      setActive(points.reduce((best, candidate, i) => Math.abs(x(candidate) - nearest) < Math.abs(x(points[best]) - nearest) ? i : best, 0))
-      setFocused(true)
-    }} onPointerLeave={() => setFocused(false)} onPointerDown={event => { event.currentTarget.parentElement?.querySelector('input')?.focus() }}>
-      <path className={styles.gridLine} d="M16 20H480 M16 80H480 M16 140H480" />
-      {points.map((p, i) => {
-        const previous = points[i - 1]
-        return <g key={p.day}>
-          {previous && day(p) - day(previous) === 1 && <>
-            <path className={styles.series} d={["M",x(previous),y(previous.value),"L",x(p),y(p.value)].join(" ")} />
-            {p.second !== undefined && previous.second !== undefined &&
-              <path className={styles.secondSeries} d={["M",x(previous),y(previous.second),"L",x(p),y(p.second)].join(" ")} />}
-          </>}
-          <circle className={styles.seriesPoint} cx={x(p)} cy={y(p.value)} r={focused && p === point ? 5 : 2.7} />
-          {p.second !== undefined && <circle className={styles.secondPoint} cx={x(p)} cy={y(p.second)} r="2.3" />}
-        </g>
-      })}
-    </svg>
-    <span className={styles.chartDates}>{utcDate(data.from_day, locale)} <span>UTC</span> {utcDate(data.through_day, locale)}</span>
-    <label className={styles.chartScrubber}>{label}
-      <input type="range" min="0" max={points.length - 1} value={Math.min(active, points.length - 1)}
-        aria-valuetext={point.label} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
-        onChange={event => setActive(Number(event.target.value))} />
-    </label>
-    <output className={styles.chartValue}>{point.label}</output>
-    {second && <p className={styles.legend}><span>{m.average}</span><span>{second}</span></p>}
-  </div>
+const copy = {
+  zh: { overview: '玩家概览', latest: '最新采样', peak: '30 日峰值', average: '30 日平均', trend: '玩家趋势',
+    dailyPeak: '每日峰值', dailyAverage: '每日平均', coverage: '近 30 日覆盖', regional: '区域价格',
+    market: '市场', original: '原价', current: '当前价格', low: '近一年观测最低价', unavailable: '暂无报价',
+    observed: '观测到', noObservation: '无观测', discount: '折扣', price: '价格', release: '发行', news: '公告',
+    all: '全部', keys: '用方向键浏览观测值。Home 和 End 跳到第一个和最后一个观测。' },
+  en: { overview: 'Player overview', latest: 'Latest sample', peak: '30-day peak', average: '30-day average', trend: 'Player trend',
+    dailyPeak: 'Daily peak', dailyAverage: 'Daily average', coverage: '30-day coverage', regional: 'Regional prices',
+    market: 'Market', original: 'List price', current: 'Current price', low: 'Observed low, past year', unavailable: 'No quote',
+    observed: 'Observed', noObservation: 'No observation', discount: 'Discount', price: 'Price', release: 'Release', news: 'News',
+    all: 'All', keys: 'Use the arrow keys to browse observations. Home and End go to the first and last observation.' },
 }
 
-function priceLabel(point: PriceDay, data: Insights, locale: Locale) {
+const daily = 86400000
+const dayKey = (date: number) => new Date(date).toISOString().slice(0, 10)
+
+function Price({ source, market, locale, showOriginal = true }: {
+  source: GameSource; market: Country; locale: Locale; showOriginal?: boolean
+}) {
+  const { quote, free } = marketOffer(source, market)
+  const m = profileCopy[locale]
+  if (free) return <strong>{m.free}</strong>
+  if (!quote?.amounts) return <span className={styles.muted}>{copy[locale].unavailable}</span>
+  return <><GamePrice amount={quote.amounts} locale={locale} discount showOriginal={showOriginal} />
+    {quote.state === 'zero_price' && <small className={styles.priceStatus}>{m.zeroPrice}</small>}</>
+}
+
+function RegionalPrices({ source, locale }: { source: GameSource; locale: Locale }) {
+  const c = copy[locale]
+  return <section className={styles.section + ' ' + styles.regionalPrices}>
+    <SectionHeader title={c.regional} variant="compact" />
+    <Table caption={c.regional} hideCaption size="compact" minInlineSize="21rem">
+      <thead><tr><th scope="col">{c.market}</th><th scope="col" data-align="numeric">{c.original}</th>
+        <th scope="col" data-align="numeric">{c.current}</th><th scope="col" data-align="numeric">{c.low}</th></tr></thead>
+      <tbody>{marketOptions.map(({ value, label }) => {
+        const { quote, minimum } = marketOffer(source, value)
+        const format = (amount: number) => money(amount, countries[value], locale, 'symbol')
+        return <tr key={value}><th scope="row">{label}</th>
+          <td data-align="numeric">{quote?.amounts ? format(quote.amounts.initial) : '—'}</td>
+          <td data-align="numeric"><Price source={source} market={value} locale={locale} showOriginal={false} /></td>
+          <td data-align="numeric">{minimum ? format(minimum.amount) : '—'}</td></tr>
+      })}</tbody>
+    </Table>
+  </section>
+}
+
+function priceText(point: InsightPrice, currency: Insights['currency'], locale: Locale) {
   const m = profileCopy[locale]
   if (point.state === 'free') return m.free
-  const price = point.final === null ? '' : money(point.final, data.currency, locale)
-  return point.state === 'zero_price' ? m.zeroPrice + ' · ' + price : price
+  if (point.final == null) return copy[locale].unavailable
+  const price = money(point.final, currency, locale, 'symbol')
+  return point.state === 'zero_price' ? m.zeroPrice + ' (' + price + ')' : price
 }
 
-function History({ data, locale }: { data: Insights; locale: Locale }) {
+function quoteTransition(before: InsightPrice | undefined, after: InsightPrice, currency: Insights['currency'], locale: Locale) {
+  const format = (point: InsightPrice) => {
+    const final = priceText(point, currency, locale)
+    return point.discount_percent ? final + ' (−' + point.discount_percent + '%)' : final
+  }
+  return before ? format(before) + ' → ' + format(after) : format(after)
+}
+
+function releaseValue(value: PublicSteamChange['after'], locale: Locale) {
+  if (typeof value !== 'object' || value === null || !('precision' in value)) return ''
+  const { precision, exact_date, year, month, quarter, window_start, window_end } = value as CanonicalRelease
+  if (precision === 'day' && (exact_date || window_start)) return utcDate(exact_date ?? window_start!, locale)
+  if (precision === 'month' && year && month) return new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'long', timeZone: 'UTC' })
+    .format(new Date(Date.UTC(year, month - 1, 1)))
+  if (precision === 'quarter' && year && quarter) return locale === 'zh' ? year + ' 年第 ' + quarter + ' 季度' : 'Q' + quarter + ' ' + year
+  if (precision === 'year' && year) return String(year)
+  if (window_start && window_end) return utcDate(window_start, locale) + ' – ' + utcDate(window_end, locale)
+  return ''
+}
+
+function eventQuote(value: PublicSteamChange['after']): InsightPrice | undefined {
+  if (typeof value !== 'object' || value === null || !('currency' in value)) return
+  const p = value as PriceValue
+  return { state: p.state, original: p.original ?? null, final: p.final ?? null, discount_percent: p.discount ?? null }
+}
+
+const releaseEvents: Record<string, [string, string]> = {
+  game_became_available: ['观测到游戏可用', 'Game observed available'],
+  game_availability_withdrawn: ['回到待发行状态', 'Returned to upcoming'],
+  game_release_plan_changed: ['发行计划变化', 'Release plan changed'],
+}
+
+type Event = { id: string; date: string; kind: 'price' | 'release' | 'news'; title: string; detail?: string; story?: Story; observed?: boolean }
+
+function timelineEvents(data: Insights, profile: Profile, locale: Locale): Event[] {
   const m = profileCopy[locale]
-  const n = new Intl.NumberFormat(locale === 'zh' ? 'zh-CN' : 'en', { maximumFractionDigits: 2 })
-  const players = data.player_days.map(p => ({ day: p.day, value: p.average, second: p.maximum,
-    label: [utcDate(p.observed_at, locale, true), m.average + ' ' + n.format(p.average),
-      m.maximum + ' ' + n.format(p.maximum), p.samples + ' ' + m.samples].join(' · ') }))
-  const quotes = [...data.price_days].reverse()
-  const prices = quotes.flatMap(p => p.final === null ? [] : [{ day: p.day, value: p.final,
-    label: utcDate(p.observed_at, locale, true) + ' · ' + priceLabel(p, data, locale) }])
-  const timeline = [
-    ...data.price_changes.map(p => ({ time: p.observed_at, label: m.priceChange, text: priceLabel(p, data, locale), key: p.observation_id, url: undefined })),
-    ...data.news.map(p => ({ time: p.published_at, label: m.officialStory, text: p.title, key: p.gid, url: storyURL(p) })),
-  ].sort((a, b) => Date.parse(b.time) - Date.parse(a.time))
+  const items: Event[] = data.price_changes.map(point => ({
+    id: point.observation_id, date: point.observed_at, kind: 'price',
+    title: m.priceChange, detail: quoteTransition(point.previous, point, data.currency, locale),
+  }))
+  const quoteKey = (day: string, before: InsightPrice | undefined, after: InsightPrice) =>
+    [day, before?.state, before?.original, before?.final, before?.discount_percent,
+      after.state, after.original, after.final, after.discount_percent].join('/')
+  const priceTransitions = new Set(data.price_changes.map(point => quoteKey(point.day, point.previous, point)))
+  const handled = new Set<string>()
+  const release = profile.release
+  const releaseDay = profile.release_state === 'released' && release?.app_id === data.app_id && release?.precision === 'day' &&
+    release.day && release.day >= data.from_day && release.day <= data.through_day ? release.day : undefined
+  if (releaseDay) items.push({ id: 'release/' + releaseDay, date: releaseDay, kind: 'release', title: m.released })
+  for (const change of data.changes ?? []) {
+    const release = releaseEvents[change.code]
+    if (release) {
+      const before = releaseValue(change.before, locale)
+      const after = releaseValue(change.after, locale)
+      if (change.code === 'game_became_available' && releaseDay && after === utcDate(releaseDay, locale)) continue
+      const key = [change.day, change.code, before, after].join('/')
+      if (handled.has(key)) continue
+      handled.add(key)
+      items.push({ id: key, kind: 'release', date: change.day, observed: true, title: release[locale === 'zh' ? 0 : 1],
+        detail: before && after && before !== after ? before + ' → ' + after : after || undefined })
+    } else if (change.market === data.store_country) {
+      const before = eventQuote(change.before)
+      const after = eventQuote(change.after)
+      if (!after) continue
+      const key = quoteKey(change.day, before, after)
+      if (priceTransitions.has(key)) continue
+      priceTransitions.add(key)
+      items.push({ id: key, kind: 'price', date: change.day, title: m.priceChange,
+        detail: quoteTransition(before, after, data.currency, locale) })
+    }
+  }
+  for (const story of data.news) items.push({ id: story.app_id + '/' + story.gid, kind: 'news',
+    date: story.published_at, title: story.title, story })
+  return items.sort((a, b) => b.date.localeCompare(a.date))
+}
+
+function Timeline({ data, page }: { data: Insights; page: ReadyProfile }) {
+  const { locale, region, profile } = page
+  const m = profileCopy[locale]
+  const c = copy[locale]
+  const [kind, setKind] = useState<'all' | Event['kind']>('all')
+  const types = [
+    { value: 'all', label: c.all }, { value: 'price', label: c.price }, { value: 'release', label: c.release }, { value: 'news', label: c.news },
+  ] as const
+  const events = timelineEvents(data, profile, locale).filter(event => kind === 'all' || event.kind === kind)
+  const icons = { price: TagIcon, release: CalendarIcon, news: NewspaperIcon }
+  return <section className={styles.section}>
+    <div className={styles.heading}>
+      <SectionHeader title={m.timeline} variant="compact" />
+      <SegmentedControl label={m.timeline} value={kind} choices={types} onChange={setKind} />
+    </div>
+    {events.length ? <ol className={styles.events}>{events.map(event => {
+      const Icon = icons[event.kind]
+      const article = event.story?.article_id
+      const external = event.story && storyURL(event.story)
+      return <li key={event.id}>
+        <span className={styles.eventIcon}><Icon size={16} aria-hidden /><span className={styles.accessible}>{c[event.kind]}</span></span>
+        <div>
+          {newsArticleID(article) ? <InternalLink variant="footer"
+            to={entityPath('games', profile.public_id, profile.slug, locale, region)} search={{ article }} hash="news">{event.title}</InternalLink>
+            : external ? <Link href={external} variant="footer" externalIcon target="_blank" rel="noopener noreferrer">{event.title}</Link>
+              : <strong>{event.title}</strong>}
+          {event.detail && <span className={styles.eventDetail}>{event.detail}</span>}
+        </div>
+        <time dateTime={event.date}>{event.observed ? c.observed + ' ' : ''}{utcDate(event.date, locale)}</time>
+      </li>
+    })}</ol> : <p className={styles.muted}>{m.noTimeline}</p>}
+  </section>
+}
+
+function Charts({ data, playerData, page, source, market, setMarket, rangeControl, loading }: {
+  data?: Insights; playerData?: Insights; page: ReadyProfile; source: GameSource; market: Country
+  setMarket: (market: Country) => void; rangeControl: React.ReactNode; loading: React.ReactNode
+}) {
+  const { locale } = page
+  const m = profileCopy[locale]
+  const c = copy[locale]
+  const bounds = data ?? playerData
+  const dates = bounds ? Array.from({ length: bounds.range }, (_, i) => Date.parse(bounds.from_day) + i * daily) : []
+  const players = new Map(playerData?.player_days.map(value => [value.day, value]))
+  const quotes = new Map(data?.price_days.map(value => [value.day, value]))
+  const formatNumber = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format
+  const formatDate = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', timeZone: 'UTC' }).format
+  const currency = countries[market]
+  const formatPrice = (value: number) => money(value, currency, locale, 'symbol')
   return <>
-    <article className={styles.historyPanel}>
-      <h3>{m.history} · {marketLabel[locale][data.store_country]} · {data.currency}</h3>
-      <p className={styles.muted}>{m.priceNote}</p>
-      <p className={styles.coverage}>{m.coverage} {quotes.length} / {data.range}{data.price_locale ? ' · ' + m.storeLanguage + ' ' + data.price_locale : ''}</p>
-      <Chart key={data.app_id + data.store_country + data.range} data={data} points={prices} locale={locale} format={amount => money(amount, data.currency, locale)} label={m.history} />
-      {quotes.length > 0 && <details className={styles.observations}><summary>{m.values}</summary>
-        <ul>{quotes.map(p => <li key={p.observation_id}><time dateTime={p.observed_at}>{utcDate(p.observed_at, locale, true)}</time> · {priceLabel(p, data, locale)}
-          {p.discount_percent ? ' · −' + p.discount_percent + '%' : ''}</li>)}</ul></details>}
-    </article>
-    <article className={styles.historyPanel}>
-      <h3>{m.trend}{data.app_id ? ' · ' + data.app_id : ''}</h3>
-      <p className={styles.muted}>{m.onlySteam}</p>
-      <p className={styles.coverage}>{m.coverage} {players.length} / {data.range}</p>
-      <Chart key={data.app_id + ':' + data.range} data={data} points={players} locale={locale} format={value => n.format(value)} label={m.trend} second={m.maximum} />
-      {players.length > 0 && <details className={styles.observations}><summary>{m.values}</summary>
-        <ul>{players.map(p => <li key={p.day}>{p.label}</li>)}</ul></details>}
-    </article>
-    <article className={styles.historyPanel}>
-      <h3>{m.timeline}</h3>
-      {timeline.length ? <ol className={styles.timeline}>{timeline.map(item => <li key={item.label + item.key}>
-        <time dateTime={item.time}>{utcDate(item.time, locale, true)}</time><span>{item.label}</span>
-        {item.url ? <a href={item.url} rel="noopener noreferrer" referrerPolicy="no-referrer">{item.text}</a> : <strong>{item.text}</strong>}
-      </li>)}</ol> : <p className={styles.muted}>{m.noTimeline}</p>}
-    </article>
+    <section className={styles.section}>
+      <div className={styles.heading}><SectionHeader title={c.trend} variant="compact" />{rangeControl}</div>
+      {playerData ? <TimeSeriesChart title={c.trend} dates={dates} formatDate={formatDate} formatValue={formatNumber}
+        keyboardHint={c.keys} missing={m.none} tracks={[
+          { name: c.dailyPeak, color: '--brand-ink', values: dates.map(date => players.get(dayKey(date))?.maximum ?? null) },
+          { name: c.dailyAverage, color: '--link', dashed: true, values: dates.map(date => players.get(dayKey(date))?.average ?? null) },
+        ]} describe={date => {
+          const point = players.get(dayKey(date))
+          return point ? [utcDate(point.day, locale), c.dailyPeak + ' ' + formatNumber(point.maximum),
+            c.dailyAverage + ' ' + formatNumber(point.average), m.samples + ' ' + formatNumber(point.samples)]
+            : [utcDate(dayKey(date), locale), c.noObservation]
+        }} /> : loading}
+    </section>
+    <RegionalPrices source={source} locale={locale} />
+    <section className={styles.section}>
+      <div className={styles.heading}>
+        <SectionHeader title={m.history} variant="compact" />
+        <SelectField size="compact" label={m.market} hideLabel value={market} options={marketOptions}
+          onValueChange={next => { const option = marketOptions.find(item => item.value === next); if (option) setMarket(option.value) }} />
+      </div>
+      <div className={styles.currentPrice}><Price source={source} market={market} locale={locale} /></div>
+      {data ? <TimeSeriesChart title={m.history} dates={dates} formatDate={formatDate} formatValue={formatPrice}
+        keyboardHint={c.keys} missing={m.none} tracks={[
+          { name: m.history, color: '--link', step: 'end', values: dates.map(date => {
+            const value = quotes.get(dayKey(date))
+            return value?.state === 'free' ? null : value?.final ?? null
+          }) },
+        ]} describe={date => {
+          const point = quotes.get(dayKey(date))
+          if (!point) return [utcDate(dayKey(date), locale), c.noObservation]
+          return [utcDate(point.day, locale), point.original === null ? '' : c.original + ' ' + formatPrice(point.original),
+            priceText(point, currency, locale), point.discount_percent ? c.discount + ' −' + point.discount_percent + '%' : '']
+        }} /> : playerData ? loading : <div aria-hidden className={styles.chartLoading} />}
+      {!!data?.price_days.length && <p className={styles.coverage}>{locale === 'zh' ? '每日最后一次观测，缺失日期断开显示。' : 'Last observation each day. Gaps mark missing dates.'}</p>}
+    </section>
+    {data && <Timeline data={data} page={page} />}
   </>
 }
 
-export default function ProfileInsights({ page, sources }: { page: ProfilePage; sources: GameSource[] }) {
+export type InsightsSample = (app: string, market: Country, range: number) => Insights
+
+export default function ProfileInsights({ page, sources, market, onMarketChange, sample }: {
+  page: ReadyProfile; sources: GameSource[]; market: Country; onMarketChange: (market: Country) => void; sample?: InsightsSample
+}) {
   const { id, locale, region } = page
   const m = profileCopy[locale]
+  const c = copy[locale]
   const [app, setApp] = useState(sources[0]?.external_key)
-  const [country, setCountry] = useState<Country>(region === 'CN' ? 'cn' : 'us')
   const [range, setRange] = useState(30)
   const [revision, retry] = useState(0)
   const [result, setResult] = useState<{ key: string; data?: Insights }>()
   const cache = useRef(new Map<string, Insights>())
-  const key = [id, app, country, range].join('/')
-  const data = result?.key === key ? result.data : undefined
-  const latest = sources.find(source => source.external_key === app)?.players
+  const key = [id, app, market, range].join('/')
+  const source = sources.find(source => source.external_key === app)
+  const data = (sample && app ? sample(app, market, range) : undefined) ?? cache.current.get(key)
+  const previous = result?.data?.app_id === app ? result?.data : undefined
+  const playerData = data ?? (previous?.range === range ? previous : undefined)
+  const stats = data?.players ?? previous?.players
+  const sizes = Array.from(new Set([...(data?.ranges ?? previous?.ranges ?? [7, 30]), range])).sort((a, b) => a - b)
+
   useEffect(() => {
-    if (!app) return
-    const current = cache.current.get(key)
-    if (current) { setResult({ key, data: current }); return }
+    if (!app || sample || cache.current.has(key)) return
     const controller = new AbortController()
-    readGameExtra({ data: { id, locale, region, app, country, range, view: 'insights' }, signal: controller.signal }).then(reply => {
+    readGameExtra({ data: { id, locale, region, app, country: market, range, view: 'insights' }, signal: controller.signal }).then(reply => {
       if (controller.signal.aborted) return
-      const data = reply.state === 'ready' && 'price_days' in reply.data ? reply.data : undefined
-      if (data) cache.current.set(key, data)
-      setResult({ key, data })
+      const value = reply.state === 'ready' && 'price_days' in reply.data && reply.data.store_country === market && reply.data.app_id === app
+        ? reply.data : undefined
+      if (value) cache.current.set(key, value)
+      setResult({ key, data: value })
     }, () => { if (!controller.signal.aborted) setResult({ key }) })
     return () => controller.abort()
-  }, [key, id, locale, region, app, country, range, revision])
+  }, [key, id, locale, region, app, market, range, revision, sample])
+
+  if (!source) return null
+  const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format
+  const rangeControl = <SegmentedControl label={m.range} value={String(range)}
+    choices={sizes.map(value => ({ value: String(value), label: value + (locale === 'zh' ? '日' : 'd') }))}
+    onChange={value => setRange(Number(value))} />
   return <div className={styles.insights}>
-    <div className={styles.filters}>
-      {sources.length > 1 && <SelectField size="compact" label={m.app} value={app} options={sources.map(source => ({
-        value: source.external_key, label: source.external_key,
-      }))} onValueChange={value => { if (value) { setApp(value); setRange(30) } }} />}
-      <SelectField size="compact" label={m.market} value={country} options={marketOptions}
-        onValueChange={value => { const next = marketOptions.find(option => option.value === value); if (next) { setCountry(next.value); setRange(30) } }} />
-      <SelectField size="compact" label={m.range} value={String(range)} options={[...new Set([...(data?.ranges ?? [7, 30]), range])]
-        .sort((a, b) => a - b).map(size => ({ value: String(size), label: size + ' ' + m.days }))}
-        onValueChange={value => { if (value) setRange(Number(value)) }} />
-    </div>
-    {latest && <div className={styles.latestMetric}><Metric label={m.players} value={latest.count.toLocaleString(locale)}
-      description={utcDate(latest.observed_at, locale, true)} /></div>}
-    {data ? <History data={data} locale={locale} /> : result?.key === key
-      ? <div role="status"><p>{m.historyError}</p><Button size="compact" variant="secondary" onClick={() => { setResult(undefined); retry(revision + 1) }}>{m.retry}</Button></div>
-      : <p role="status">{m.loading}</p>}
+    <section className={styles.section}>
+      <div className={styles.heading}>
+        <SectionHeader title={c.overview} variant="compact" />
+        {sources.length > 1 ? <SelectField size="compact" label={m.app} hideLabel value={app}
+          options={sources.map(item => ({ value: item.external_key, label: 'Steam App ' + item.external_key }))}
+          onValueChange={value => { if (value) setApp(value) }} />
+          : <span className={styles.coverage}>Steam App {app}</span>}
+      </div>
+      <div className={styles.metrics}>
+        <Metric label={c.latest} value={stats ? number(stats.latest.count) : '—'} />
+        <Metric label={c.peak} value={stats ? number(stats.peak) : '—'} />
+        <Metric label={c.average} value={stats ? number(stats.average) : '—'} />
+      </div>
+      {stats && <p className={styles.coverage}>{c.latest} <time dateTime={stats.latest.observed_at}>{utcDate(stats.latest.observed_at, locale, true)}</time>
+        {' · '}{c.coverage} {stats.days}/30</p>}
+    </section>
+    <Charts data={data} playerData={playerData} page={page} source={source} market={market}
+      setMarket={onMarketChange} rangeControl={rangeControl} loading={result?.key === key
+        ? <div role="status" className={styles.chartLoading}><p>{m.historyError}</p>
+          <Button size="compact" variant="secondary" onClick={() => { setResult(undefined); retry(value => value + 1) }}>{m.retry}</Button></div>
+        : <p role="status" className={styles.chartLoading}>{m.loading}</p>} />
   </div>
 }

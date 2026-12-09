@@ -48,13 +48,13 @@ export function GameGenres({ game, plain = false }: { game: CardGame; plain?: bo
   </span>)}</span>
 }
 
-export function GamePrice({ amount, locale, discount = false }: {
-  amount: NonNullable<NonNullable<Game['price_summary']>['amounts']>; locale: Locale; discount?: boolean
+export function GamePrice({ amount, locale, discount = false, showOriginal = true }: {
+  amount: NonNullable<NonNullable<Game['price_summary']>['amounts']>; locale: Locale; discount?: boolean; showOriginal?: boolean
 }) {
   return <span className={styles.price}>
     {discount && amount.discount_percent > 0 && amount.initial > amount.final && <>
       <span className={styles.discount}>−{amount.discount_percent}%</span>
-      <del>{money(amount.initial, amount.currency, locale, 'symbol')}</del>
+      {showOriginal && <del>{money(amount.initial, amount.currency, locale, 'symbol')}</del>}
     </>}
     <strong>{money(amount.final, amount.currency, locale, 'symbol')}</strong>
   </span>

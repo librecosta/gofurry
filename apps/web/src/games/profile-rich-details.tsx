@@ -5,7 +5,7 @@ import { DescriptionList, Table } from '../main/ui/data-display'
 import { SectionHeader } from '../main/ui/editorial'
 import { SelectField } from '../main/ui/picker-fields'
 import { Prose } from '../main/ui/reading'
-import { siteLanguageName } from '../navigation/site-language'
+import { canonicalSiteLanguage, siteLanguageName } from '../navigation/site-language'
 import { text } from './messages'
 import { profileCopy } from './profile-copy'
 import { utcDate, type GameRequirements, type Profile } from './profile-data'
@@ -59,8 +59,12 @@ export function GameInformation({ profile, locale }: { profile: Profile; locale:
   add(zh ? '收录日期' : 'Added to GoFurry', listed && <time dateTime={listed}>{utcDate(listed, locale)}</time>)
   add(zh ? '年龄分级' : 'Age ratings', ratings.join(' · '))
   add(zh ? '最低年龄' : 'Minimum age', rich?.required_age ? rich.required_age + '+' : undefined)
-  const languages = profile.supported_languages ?? []
   const steamLanguages = profile.steam_facts?.languages ?? []
+  const coveredLanguages = new Set(steamLanguages.flatMap(item => {
+    const code = item.code && canonicalSiteLanguage(item.code)
+    return code && (item.interface || item.subtitles || item.full_audio) ? [code] : []
+  }))
+  const languages = (profile.supported_languages ?? []).filter(code => !coveredLanguages.has(canonicalSiteLanguage(code) ?? code))
   const steamTitle = zh ? 'Steam 语言详情' : 'Steam language details'
   const support = (value?: boolean) => {
     const label = value === undefined ? (zh ? '未知' : 'Unknown') : value ? (zh ? '支持' : 'Supported') : (zh ? '不支持' : 'Not supported')
@@ -69,7 +73,7 @@ export function GameInformation({ profile, locale }: { profile: Profile; locale:
   return <>
     {(details.length > 0 || rich?.content_descriptors?.notes) && <section>
       <SectionHeader title={zh ? '基本资料' : 'Basic information'} variant="compact" />
-      {details.length > 0 && <DescriptionList size="compact" items={details} />}
+      {details.length > 0 && <DescriptionList layout="compact-labels" size="compact" items={details} />}
       {rich?.content_descriptors?.notes && <Prose width="available"><RichHTML html={rich.content_descriptors.notes} /></Prose>}
     </section>}
     {(languages.length > 0 || steamLanguages.length > 0) && <section>
@@ -78,7 +82,7 @@ export function GameInformation({ profile, locale }: { profile: Profile; locale:
       {steamLanguages.length > 0 && <Table size="compact" caption={steamTitle + (profile.steam_facts_app_id ? ' · Steam App ' + profile.steam_facts_app_id : '')} minInlineSize="17rem">
         <thead><tr><th scope="col">{zh ? '语言' : 'Language'}</th><th scope="col">{zh ? '界面' : 'Interface'}</th>
           <th scope="col">{zh ? '字幕' : 'Subtitles'}</th><th scope="col">{zh ? '完整音频' : 'Full audio'}</th></tr></thead>
-        <tbody>{steamLanguages.map(item => <tr key={item.sort_order}><th scope="row">{item.steam_name}</th>
+        <tbody>{steamLanguages.map(item => <tr key={item.sort_order}><th scope="row">{item.code && canonicalSiteLanguage(item.code) ? siteLanguageName(item.code, locale) : item.steam_name}</th>
           <td>{support(item.interface)}</td><td>{support(item.subtitles)}</td><td>{support(item.full_audio)}</td></tr>)}</tbody>
       </Table>}
     </section>}
@@ -117,8 +121,19 @@ function SourceRequirements({ source, locale }: { source: GameRequirements; loca
   return <>
     {choices.length > 1 && <SegmentedControl label={zh ? '配置平台' : 'Requirements platform'} choices={choices} value={platform} onChange={setPlatform} />}
     <div className={styles.requirements} lang={source.locale === 'zh-cn' ? 'zh' : source.locale}>
-      {selected.minimum && <section><h3>{zh ? '最低配置' : 'Minimum'}</h3><Prose width="available"><RichHTML html={selected.minimum} /></Prose></section>}
-      {selected.recommended && <section><h3>{zh ? '推荐配置' : 'Recommended'}</h3><Prose width="available"><RichHTML html={selected.recommended} /></Prose></section>}
+      {selected.minimum && <Requirement html={selected.minimum} locale={locale} kind="minimum" />}
+      {selected.recommended && <Requirement html={selected.recommended} locale={locale} kind="recommended" />}
     </div>
   </>
+}
+
+function Requirement({ html, locale, kind }: { html: string; locale: Locale; kind: 'minimum' | 'recommended' }) {
+  const minimum = kind === 'minimum'
+  const title = minimum ? (locale === 'zh' ? '最低配置' : 'Minimum') : (locale === 'zh' ? '推荐配置' : 'Recommended')
+  const leadingHeading = /^\s*(?:<p>\s*)?<(b|strong|h[2-6])>\s*([^<]+?)\s*[：:]?\s*<\/\1>/i.exec(html)?.[2]?.trim()
+  const sourceHasTitle = minimum ? /^(?:minimum|最低配置)$/i.test(leadingHeading ?? '') : /^(?:recommended|推荐配置)$/i.test(leadingHeading ?? '')
+  return <section aria-label={title}>
+    {!sourceHasTitle && <h3>{title}</h3>}
+    <Prose width="available"><RichHTML html={html} /></Prose>
+  </section>
 }

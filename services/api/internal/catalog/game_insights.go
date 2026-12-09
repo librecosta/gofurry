@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	json "encoding/json/v2"
+	"math"
 	"net/url"
 	"strconv"
 	"strings"
@@ -110,29 +111,46 @@ type PlayerDay struct {
 	ObservedAt time.Time `json:"observed_at"`
 }
 
+type InsightPrice struct {
+	State    string `json:"state"`
+	Original *int64 `json:"original"`
+	Final    *int64 `json:"final"`
+	Discount *int32 `json:"discount_percent"`
+}
+
+type PlayerOverview struct {
+	Latest PlayerSample `json:"latest"`
+	Peak   int64        `json:"peak"`
+	Mean   float64      `json:"average"`
+	Days   int          `json:"days"`
+}
+
 type PricePoint struct {
-	Day           string    `json:"day"`
-	ObservedAt    time.Time `json:"observed_at"`
-	ObservationID string    `json:"observation_id"`
-	State         string    `json:"state"`
-	Original      *int64    `json:"original"`
-	Final         *int64    `json:"final"`
-	Discount      *int32    `json:"discount_percent"`
+	Day           string        `json:"day"`
+	ObservedAt    time.Time     `json:"observed_at"`
+	ObservationID string        `json:"observation_id"`
+	State         string        `json:"state"`
+	Original      *int64        `json:"original"`
+	Final         *int64        `json:"final"`
+	Discount      *int32        `json:"discount_percent"`
+	Previous      *InsightPrice `json:"previous,omitempty"`
 }
 
 type GameInsights struct {
-	AppID        string       `json:"app_id,omitempty"`
-	StoreCountry string       `json:"store_country"`
-	Currency     string       `json:"currency"`
-	PriceLocale  string       `json:"price_locale,omitempty"`
-	Ranges       []int32      `json:"ranges"`
-	Range        int32        `json:"range"`
-	FromDay      string       `json:"from_day"`
-	ThroughDay   string       `json:"through_day"`
-	PlayerDays   []PlayerDay  `json:"player_days"`
-	PriceDays    []PricePoint `json:"price_days"`
-	PriceChanges []PricePoint `json:"price_changes"`
-	News         []GameStory  `json:"news"`
+	AppID        string              `json:"app_id,omitempty"`
+	StoreCountry string              `json:"store_country"`
+	Currency     string              `json:"currency"`
+	PriceLocale  string              `json:"price_locale,omitempty"`
+	Ranges       []int32             `json:"ranges"`
+	Range        int32               `json:"range"`
+	FromDay      string              `json:"from_day"`
+	ThroughDay   string              `json:"through_day"`
+	Players      *PlayerOverview     `json:"players,omitempty"`
+	Changes      []PublicSteamChange `json:"changes,omitempty"`
+	PlayerDays   []PlayerDay         `json:"player_days"`
+	PriceDays    []PricePoint        `json:"price_days"`
+	PriceChanges []PricePoint        `json:"price_changes"`
+	News         []GameStory         `json:"news"`
 }
 
 func (s *Service) PublicGameNews(ctx context.Context, market ChannelMarket, id, app, after string, locales ...string) (ChannelPage[GameStory], error) {
@@ -226,6 +244,15 @@ func (s *Service) PublicGameInsights(ctx context.Context, market ChannelMarket, 
 		if err := loadGameInsights(ctx, q, source, egress, steamLocale(locale), &out); err != nil {
 			return GameInsights{}, err
 		}
+		changes, err := steamChanges(ctx, q, id, egress, SteamChangeFilter{
+			Market: country, From: out.FromDay, Through: today, GameSource: source.ID.String(),
+		}, true)
+		if err != nil {
+			return GameInsights{}, classify(err)
+		}
+		for _, row := range changes.Items {
+			out.Changes = append(out.Changes, publicSteamChange(row))
+		}
 		news, err := gameProfileNews(ctx, q, id, source.ExternalKey, egress, locale, "", 20)
 		if err != nil {
 			return GameInsights{}, err
@@ -255,12 +282,29 @@ func loadGameInsights(ctx context.Context, q *dbgen.Queries, source dbgen.GameIn
 	if span.ShowYear {
 		out.Ranges = append(out.Ranges, 365)
 	}
-	players, err := q.GamePlayerDays(ctx, dbgen.GamePlayerDaysParams{SourceID: source.ID, Egress: egress, Days: out.Range})
+	players, err := q.GamePlayerDays(ctx, dbgen.GamePlayerDaysParams{SourceID: source.ID, Egress: egress, Days: max(30, out.Range)})
 	if err != nil {
 		return classify(err)
 	}
+	day, _ := time.Parse(time.DateOnly, out.ThroughDay)
+	recentStart := day.AddDate(0, 0, -29).Format(time.DateOnly)
+	var overview PlayerOverview
+	var total, count int64
 	for _, row := range players {
-		out.PlayerDays = append(out.PlayerDays, PlayerDay{Day: row.Day, Samples: row.Samples, Maximum: row.Maximum, Average: row.Average, ObservedAt: row.ObservedAt.Time.UTC()})
+		if row.Day >= recentStart {
+			overview.Days++
+			overview.Peak = max(overview.Peak, row.Maximum)
+			overview.Latest = PlayerSample{Count: row.Latest, ObservedAt: row.ObservedAt.Time.UTC()}
+			total += row.Total
+			count += int64(row.Samples)
+		}
+		if row.Day >= out.FromDay {
+			out.PlayerDays = append(out.PlayerDays, PlayerDay{Day: row.Day, Samples: row.Samples, Maximum: row.Maximum, Average: row.Average, ObservedAt: row.ObservedAt.Time.UTC()})
+		}
+	}
+	if count > 0 {
+		overview.Mean = math.Round(float64(total)*100/float64(count)) / 100
+		out.Players = &overview
 	}
 	prices, err := q.GamePriceSeries(ctx, dbgen.GamePriceSeriesParams{SourceID: source.ID, Egress: egress,
 		Country: out.StoreCountry, Currency: out.Currency, Locale: locale, Days: out.Range})
@@ -278,6 +322,13 @@ func loadGameInsights(ctx context.Context, q *dbgen.Queries, source dbgen.GameIn
 			out.PriceDays = append(out.PriceDays, point)
 		}
 		if row.Changed && len(out.PriceChanges) < 60 {
+			if len(row.Previous) > 0 {
+				var previous InsightPrice
+				if err := json.Unmarshal(row.Previous, &previous); err != nil {
+					return classify(err)
+				}
+				point.Previous = &previous
+			}
 			out.PriceChanges = append(out.PriceChanges, point)
 		}
 	}

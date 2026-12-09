@@ -171,6 +171,8 @@ func TestGameDiscoveryPostgreSQL(t *testing.T) {
 	}
 	players(base, 0, time.Hour)
 	players(base, 100, 73*time.Hour)
+	players(base, 80, 74*time.Hour)
+	players(base, 40, 240*time.Hour)
 	players(stale, 50, 73*time.Hour)
 	players(demo, 999999, time.Hour)
 	has := func(items []GameCard, id string) bool {
@@ -261,9 +263,19 @@ func TestGameDiscoveryPostgreSQL(t *testing.T) {
 	latest, err := s.PlayerRankings(ctx, market, GameRankingFilter{Locale: "en"})
 	ok(t, err)
 	zero := slices.IndexFunc(latest.Items, func(item PlayerRank) bool { return item.PublicID == mixed.PublicID })
-	if zero < 0 || latest.Items[zero].Latest == nil || *latest.Items[zero].Latest != 0 || latest.Items[zero].Average != 50 ||
-		latest.Items[zero].Samples != 2 || slices.ContainsFunc(latest.Items, func(item PlayerRank) bool { return item.PublicID == trial.PublicID || item.PublicID == normal.PublicID }) {
+	if zero < 0 || latest.Items[zero].Latest == nil || *latest.Items[zero].Latest != 0 || latest.Items[zero].Average != 55 ||
+		latest.Items[zero].Samples != 4 || slices.ContainsFunc(latest.Items, func(item PlayerRank) bool { return item.PublicID == trial.PublicID || item.PublicID == normal.PublicID }) {
 		t.Fatalf("latest players %+v", latest)
+	}
+
+	short, err := s.PublicGameInsights(ctx, market, mixed.PublicID, base, "cn", "en", 7)
+	ok(t, err)
+	long, err := s.PublicGameInsights(ctx, market, mixed.PublicID, base, "us", "en", 30)
+	ok(t, err)
+	if short.Players == nil || long.Players == nil || *short.Players != *long.Players ||
+		short.Players.Latest.Count != 0 || short.Players.Peak != 100 || short.Players.Mean != latest.Items[zero].Average ||
+		len(short.PlayerDays) >= len(long.PlayerDays) {
+		t.Fatalf("player overview changed with range or market: short %+v, long %+v", short.Players, long.Players)
 	}
 	peak, err := s.PlayerRankings(ctx, market, GameRankingFilter{Locale: "en", Sort: "peak_30d"})
 	ok(t, err)

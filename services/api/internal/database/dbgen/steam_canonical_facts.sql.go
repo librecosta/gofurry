@@ -267,17 +267,19 @@ const listSteamGameChanges = `-- name: ListSteamGameChanges :many
 SELECT e.id, e.binding_id, e.day, e.detector, e.version, e.code, e.market, e.locale, e.egress, e.before_value, e.after_value, e.observation_id, e.observed_at, e.materialized_at FROM steam_game_changes e JOIN collection_bindings b ON b.id=e.binding_id
  JOIN games g ON g.id=b.game_id
 WHERE g.public_id=$1::text
- AND (NOT $2::boolean OR (g.status='published' AND EXISTS (SELECT 1 FROM game_channel_public p WHERE p.id=g.id)))
- AND ($3::text='' OR e.market=$3 OR $2::boolean AND e.detector<>'game_price_transition')
- AND ($4::text='' OR e.egress=$4 OR is_harvest_v2_steam_binding(b.id::text))
- AND ($5::text='' OR e.code=$5)
- AND e.day BETWEEN $6::date AND $7::date
- AND (e.day,e.id)<($8::date,$9::uuid)
+ AND ($2::text='' OR b.game_source_id::text=$2)
+ AND (NOT $3::boolean OR (g.status='published' AND EXISTS (SELECT 1 FROM game_channel_public p WHERE p.id=g.id)))
+ AND ($4::text='' OR e.market=$4 OR $3::boolean AND e.detector<>'game_price_transition')
+ AND ($5::text='' OR e.egress=$5 OR is_harvest_v2_steam_binding(b.id::text))
+ AND ($6::text='' OR e.code=$6)
+ AND e.day BETWEEN $7::date AND $8::date
+ AND (e.day,e.id)<($9::date,$10::uuid)
 ORDER BY e.day DESC,e.id DESC LIMIT 31
 `
 
 type ListSteamGameChangesParams struct {
 	PublicID      string      `json:"public_id"`
+	GameSource    string      `json:"game_source"`
 	PublishedOnly bool        `json:"published_only"`
 	Market        string      `json:"market"`
 	Egress        string      `json:"egress"`
@@ -291,6 +293,7 @@ type ListSteamGameChangesParams struct {
 func (q *Queries) ListSteamGameChanges(ctx context.Context, arg ListSteamGameChangesParams) ([]SteamGameChange, error) {
 	rows, err := q.db.Query(ctx, listSteamGameChanges,
 		arg.PublicID,
+		arg.GameSource,
 		arg.PublishedOnly,
 		arg.Market,
 		arg.Egress,

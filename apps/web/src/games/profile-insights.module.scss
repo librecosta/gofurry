@@ -1,0 +1,33 @@
+.insights { display: grid; gap: var(--space-24); min-inline-size: 0; }
+.section { min-inline-size: 0; display: grid; gap: var(--space-8); }
+.section + .section { border-block-start: 1px solid var(--divider); padding-block-start: var(--space-16); }
+.heading { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: var(--space-4) var(--space-12); }
+.metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-8); }
+.metrics > div { background: var(--surface); padding: var(--space-12); border-radius: var(--radius-small); }
+.coverage, .muted, .eventDetail, .priceStatus { color: var(--text-secondary); font-size: var(--type-metadata-size); }
+.coverage, .muted { margin: 0; }
+.regionalPrices th:first-child { white-space: nowrap; }
+.regionalPrices thead th[data-align='numeric'] { white-space: normal; overflow-wrap: normal; }
+.currentPrice { min-block-size: var(--space-32); display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-8); }
+.currentPrice strong { font-size: var(--type-h3-size); }
+.priceStatus { display: inline-block; margin-inline-start: var(--space-4); }
+.chartLoading { display: grid; place-content: center; gap: var(--space-8); min-block-size: clamp(205px, 26vw, 285px); margin: 0; color: var(--text-secondary); }
+.events { list-style: none; padding: 0; margin: 0; }
+.events li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--space-8);
+  align-items: start;
+  padding-block: var(--space-8);
+  border-block-end: 1px solid var(--divider);
+}
+.eventIcon { display: grid; place-items: center; inline-size: 27px; block-size: 27px; border-radius: var(--radius-small); background: var(--surface); color: var(--text-secondary); }
+.eventDetail { display: block; }
+.events time { color: var(--text-secondary); font-size: var(--type-metadata-size); text-align: end; }
+.accessible { position: absolute; inline-size: 1px; block-size: 1px; clip-path: inset(50%); overflow: hidden; }
+@media (max-width: 550px) {
+  .regionalPrices :is(th, td) { padding-inline: var(--space-4); }
+  .metrics > div { padding: var(--space-8); }
+  .events li { grid-template-columns: auto minmax(0, 1fr); gap: var(--space-4) var(--space-8); }
+  .events time { grid-column: 2; text-align: start; }
+}

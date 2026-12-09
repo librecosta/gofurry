@@ -13,7 +13,7 @@ const media = {
   cover: { asset_type: 'library_capsule', asset_family: 'library', url: image + 'cover.jpg' },
   images: [
     { asset_type: 'library_hero', asset_family: 'library', url: image + 'hero.png' },
-    { asset_type: 'library_hero_2x', asset_family: 'library', url: image + 'hero.png' },
+    { asset_type: 'library_hero_2x', asset_family: 'library', url: image + 'hero_2x.png' },
     { asset_type: 'library_logo', asset_family: 'library', url: image + 'logo.png' },
     { asset_type: 'community_icon', asset_family: 'community', url: 'https://shared.st.dl.eccdnx.com/steam/apps/1/icon.png' },
   ],

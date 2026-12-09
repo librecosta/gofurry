@@ -1,21 +1,22 @@
-import { useState } from 'react'
+import type { MouseEvent } from 'react'
 import { Link } from '@tanstack/react-router'
-import { ShareNetworkIcon } from '@phosphor-icons/react/dist/ssr/ShareNetwork'
+import { ArrowUpRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowUpRight'
 import { SteamLogoIcon } from '@phosphor-icons/react/dist/ssr/SteamLogo'
 import { entityPath } from '../catalog/public-path'
 import { SiteOfficialLinks } from '../catalog/site-information'
 import type { Locale, Region } from '../locale-path'
-import { IconButton, Link as ExternalLink } from '../main/ui/actions'
+import { ButtonLink, Link as ExternalLink } from '../main/ui/actions'
 import { Table, Tag } from '../main/ui/data-display'
 import { SectionHeader } from '../main/ui/editorial'
 import { MediaFrame } from '../main/ui/media-frame'
 import { SelectField } from '../main/ui/picker-fields'
+import { SharePopover } from '../main/ui/share-popover'
 import { gameOutbound } from '../navigation/site-interactions'
 import { displayCopy, gamePath, stores } from './data'
 import { GameCard, GameGenres, GamePlatforms, GamePrice } from './game-card'
 import { text } from './messages'
 import { profileCopy } from './profile-copy'
-import { countries, money, profileMediaURL, sourceURL, utcDate, type Country, type Profile } from './profile-data'
+import { countries, marketOffer, money, profileMediaURL, sourceURL, utcDate, type Country, type Profile } from './profile-data'
 import styles from './profile.module.scss'
 
 type Context = { profile: Profile; locale: Locale; region: Region }
@@ -28,7 +29,7 @@ export function releaseDate(profile: Profile, locale: Locale) {
   if (release && !['none', 'unknown', 'tba'].includes(release.precision)) return release.text || undefined
 }
 
-export function GameIdentity({ profile, locale, region }: Context) {
+export function GameIdentity({ profile, locale, region, origin }: Context & { origin: string }) {
   const zh = locale === 'zh'
   const copy = profileCopy[locale]
   const display = displayCopy(profile, locale)
@@ -39,19 +40,8 @@ export function GameIdentity({ profile, locale, region }: Context) {
   const statuses = [state, date, profile.release?.early_access && (zh ? '抢先体验' : 'Early Access'),
     profile.development_ended && (zh ? '已停止开发' : 'Development ended'),
     profile.service_ended && (zh ? '已停止服务' : 'Service ended')].filter(Boolean)
-  const [shareStatus, setShareStatus] = useState('')
-  async function share() {
-    const url = new URL(entityPath('games', profile.public_id, profile.slug, locale, region), window.location.origin).href
-    try {
-      if (navigator.share) { await navigator.share({ title: display?.name, url }); return }
-    } catch (error) {
-      if (error instanceof DOMException && error.name === 'AbortError') return
-    }
-    try {
-      await navigator.clipboard.writeText(url)
-      setShareStatus(zh ? '链接已复制' : 'Link copied')
-    } catch { setShareStatus(zh ? '请从地址栏复制链接' : 'Copy the link from the address bar') }
-  }
+  const title = display?.name ?? profile.public_id
+  const url = new URL(entityPath('games', profile.public_id, profile.slug, locale, region), origin).href
   return <header className={styles.identity} data-game-profile>
     <MediaFrame className={styles.identityCover} ratio="game" alt="" src={profileMediaURL(cover?.full_url)}
       fallbackSrc={profileMediaURL(cover?.thumbnail_url)} emptyLabel={zh ? '暂无封面' : 'No cover available'} loading="eager" />
@@ -67,46 +57,49 @@ export function GameIdentity({ profile, locale, region }: Context) {
       {statuses.length > 0 && <ul>{statuses.map((item, i) => <li key={i}>{item}</li>)}</ul>}
     </div>}
     <div className={styles.share}>
-      <IconButton aria-label={zh ? '分享游戏' : 'Share game'} onClick={() => void share()}><ShareNetworkIcon size={19} /></IconButton>
-      {shareStatus && <span role="status">{shareStatus}</span>}
+      <SharePopover label={zh ? '分享游戏' : 'Share game'} title={title} url={url} locale={locale} />
     </div>
   </header>
 }
 
-export function DistributionChannels({ profile, locale, region }: Context) {
+export function DistributionChannels({ profile, locale, market, onMarketChange }: Context & {
+  market: Country; onMarketChange: (value: Country) => void
+}) {
   const zh = locale === 'zh'
   const m = profileCopy[locale]
-  const [market, setMarket] = useState<Country>(region === 'CN' ? 'cn' : 'us')
   const steam = profile.sources.some(source => source.platform_code === 'steam' && source.active && !source.delisted && !source.demo)
   if (!profile.sources.length) return null
+  const primary = profile.sources.find(source => source.preferred && !source.demo && sourceURL(source)) ??
+    profile.sources.find(source => !source.demo && sourceURL(source))
   return <section aria-label={m.stores}>
     <div className={styles.railHeading}>
       <SectionHeader title={m.stores} variant="compact" />
       {steam && <SelectField label={m.market} hideLabel size="compact" options={marketOptions} value={market}
-        onValueChange={value => { const next = marketOptions.find(option => option.value === value); if (next) setMarket(next.value) }} />}
+        onValueChange={value => { const next = marketOptions.find(option => option.value === value); if (next) onMarketChange(next.value) }} />}
     </div>
     <ul className={styles.stores}>{profile.sources.map(source => {
       const code = stores.find(item => item === source.platform_code)
       const label = source.channel_name || (code ? text[locale][code] : source.platform_code)
       const href = sourceURL(source)
-      const available = source.active && !source.delisted
-      const quote = !source.demo && available ? source.quotes.find(item => item.store_country === market && item.currency === countries[market]) : undefined
-      const minimum = !source.demo && available ? source.price_minimums?.[market] : undefined
-      const free = available && !source.demo && (quote?.state === 'free' || source.free_distribution)
+      const { quote, minimum, free } = marketOffer(source, market)
+      const main = source === primary
       const state = !source.active ? m.historical : source.delisted ? (zh ? '已停止销售' : 'Delisted') : source.demo ? (zh ? '试玩' : 'Demo') : undefined
-      return <li key={source.platform_code + '/' + source.external_key} data-primary={source.preferred || undefined}>
+      const record = (event: MouseEvent<HTMLAnchorElement>) => gameOutbound(profile.public_id, source.interaction_key, event)
+      const visit = { target: '_blank', rel: 'noopener noreferrer', referrerPolicy: 'no-referrer' as const,
+        'aria-label': (source.demo ? m.watch : m.visit) + ' ' + label, onClick: record, onAuxClick: record }
+      return <li key={source.platform_code + '/' + source.external_key} data-primary={main || undefined}>
         <div className={styles.storeHeader}>
           <strong>{source.platform_code === 'steam' && <SteamLogoIcon size={16} aria-hidden />}{label}</strong>
           {state && <small>{state}</small>}
-          {href && <ExternalLink variant="footer" externalIcon href={href} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"
-            aria-label={(source.demo ? m.watch : m.visit) + ' ' + label}
-            onClick={event => gameOutbound(profile.public_id, source.interaction_key, event)}
-            onAuxClick={event => gameOutbound(profile.public_id, source.interaction_key, event)}>{zh ? '前往' : 'Visit'}</ExternalLink>}
+          {href && !main && <ExternalLink variant="footer" externalIcon href={href} {...visit}>{zh ? '前往' : 'Visit'}</ExternalLink>}
         </div>
         {(free || quote?.amounts) && <div className={styles.storePrice}>{free ? <strong>{m.free}</strong>
           : quote?.amounts && <><GamePrice amount={quote.amounts} locale={locale} discount />
             {quote.state === 'zero_price' && <small>{m.zeroPrice}</small>}</>}</div>}
-        {minimum && <small>{zh ? '近一年观测最低价' : 'Observed low · past year'} {money(minimum.amount, countries[market], locale, 'symbol')}</small>}
+        {minimum && <small>{zh ? '近一年观测最低价' : 'Observed low, past year'} {money(minimum.amount, countries[market], locale, 'symbol')}</small>}
+        {href && main && <ButtonLink className={styles.storeCta} size="compact" href={href} {...visit}>
+          {zh ? '前往商店' : 'Visit store'} <ArrowUpRightIcon size={14} aria-hidden />
+        </ButtonLink>}
       </li>
     })}</ul>
   </section>

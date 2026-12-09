@@ -1,10 +1,50 @@
 import { useState } from 'react'
 import { GameProfileComposition, type ReadyProfile } from '../../games/profile'
-import { countries, type ProfileTab, type Quote } from '../../games/profile-data'
+import { countries, type Country, type Insights, type PriceDay, type ProfileTab, type Quote } from '../../games/profile-data'
 import { readGameGallery } from '../../games/profile-load'
 import { SegmentedControl } from '../../main/ui/choices'
 import type { ContentSamples } from './content-samples'
 import { Specimen } from './main-specimen'
+
+const histories = [
+  { value: 'published', label: 'Published' }, { value: 'continuous', label: 'Continuous' },
+  { value: 'sparse', label: 'Sparse' }, { value: 'gap', label: 'Missing interval' },
+  { value: 'zero', label: 'Observed zero' }, { value: 'single', label: 'Single observation' },
+] as const
+type History = Exclude<typeof histories[number]['value'], 'published'>
+
+function exampleHistory(history: History, app: string, market: Country, range: number): Insights {
+  const currency = countries[market]
+  const through = Date.UTC(2026, 11, 8)
+  const day = (offset: number) => new Date(through - offset * 86400000).toISOString().slice(0, 10)
+  const observations = Array.from({ length: Math.max(30, range) }, (_, offset) => offset)
+    .filter(offset => history === 'single' ? offset === 0 : history === 'sparse' ? offset % 5 === 0
+      : history !== 'gap' || offset < 8 || offset > 13)
+  const read = (offset: number) => history === 'zero' && (offset === 0 || offset === 3) ? 0 : 93 + (offset * 13) % 52
+  const playerDays = observations.map(offset => {
+    const count = read(offset)
+    return { day: day(offset), samples: 2, maximum: count, average: count ? count - 7 : 0, observed_at: day(offset) + 'T18:00:00Z' }
+  })
+  const covered = playerDays.filter(point => point.day >= day(29))
+  const latest = playerDays[0]
+  const listPrice = { cn: 4800, us: 1499, hk: 8200 }[market]
+  const priceDays: PriceDay[] = observations.filter(offset => offset < range).map(offset => {
+    const discount = offset < 5 ? 25 : offset < 9 ? 0 : 50
+    return { day: day(offset), observed_at: day(offset) + 'T13:00:00Z', observation_id: day(offset),
+      state: 'priced', original: listPrice, final: Math.round(listPrice * (100 - discount) / 100), discount_percent: discount }
+  })
+  return { app_id: app, store_country: market, currency, range, ranges: [7, 30, 90, 365],
+    from_day: day(range - 1), through_day: day(0),
+    players: { latest: { count: latest.maximum, observed_at: latest.observed_at }, peak: Math.max(...covered.map(point => point.maximum)),
+      average: Math.round(100 * covered.reduce((total, point) => total + point.average, 0) / covered.length) / 100, days: covered.length },
+    player_days: playerDays.filter(point => point.day >= day(range - 1)), price_days: priceDays,
+    price_changes: priceDays.flatMap((point, i) => {
+      const previous = priceDays[i + 1]
+      return previous && previous.final !== point.final ? [{ ...point, previous }] : []
+    }), news: [], changes: [{ day: day(5), market, code: 'game_release_plan_changed', quality: 'observed',
+      before: { state: 'upcoming', precision: 'year', year: 2027 }, after: { state: 'upcoming', precision: 'quarter', year: 2027, quarter: 1 } }],
+  }
+}
 
 const scenarios = [
   { value: 'published', label: 'Published' }, { value: 'standard', label: 'Standard price' }, { value: 'free', label: 'Free' },
@@ -35,14 +75,17 @@ function specimenPage(page: ReadyProfile, scenario: Scenario): ReadyProfile {
 export function GameProfileSpecimen({ content }: { content?: ContentSamples }) {
   const [tab, setTab] = useState<ProfileTab>('overview')
   const [scenario, setScenario] = useState<Scenario>('published')
+  const [history, setHistory] = useState<typeof histories[number]['value']>('continuous')
   const sample = content?.gameProfile
   return <Specimen id="game-profile" title="Game Profile" description="Published profile data with selectable release and distribution examples."
     sources={ [['Composition', 'games/profile.tsx'], ['Identity and distribution', 'games/profile-sections.tsx'],
-      ['Media browser', 'games/profile-published-gallery.tsx'], ['Game information', 'games/profile-rich-details.tsx']] }
+      ['Media browser', 'games/profile-published-gallery.tsx'], ['Share', 'main/ui/share-popover.tsx'], ['Insights', 'games/profile-insights.tsx'], ['Game information', 'games/profile-rich-details.tsx']] }
     usage={'<GameProfileComposition page={page} tab={tab} onTabChange={setTab} loadMedia={loadMedia} />'}>
     {sample ? <>
       <SegmentedControl label="Profile scenario" choices={scenarios} value={scenario} onChange={setScenario} />
+      {tab === 'insights' && <SegmentedControl label="History example" choices={histories} value={history} onChange={setHistory} />}
       <GameProfileComposition page={specimenPage(sample, scenario)} tab={tab} onTabChange={setTab}
+        insightSample={history === 'published' ? undefined : (app, market, range) => exampleHistory(history, app, market, range)}
         loadMedia={after => readGameGallery({ data: { id: sample.id, locale: sample.locale, region: sample.region, after } })} />
     </> : <p>No published profile is currently available.</p>}
   </Specimen>

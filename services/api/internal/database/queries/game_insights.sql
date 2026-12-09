@@ -3,22 +3,28 @@ SELECT save_game_price_observations(sqlc.arg(generation)::uuid,sqlc.narg(source_
 
 -- name: GameInsightSources :many
 SELECT s.id,s.external_key FROM game_channel_public g JOIN game_sources s ON s.game_id=g.id AND s.platform_code='steam'
-WHERE g.public_id=$1
+WHERE g.public_id=$1 AND s.active AND NOT s.demo
+ AND NOT EXISTS (SELECT 1 FROM game_source_metadata m WHERE m.game_source_id=s.id AND m.section='details' AND m.payload->>'type'='demo')
 ORDER BY (s.id=g.intake_display_source) DESC NULLS LAST,s.active DESC,s.external_key LIMIT 16;
 
 -- name: GamePlayerDays :many
-WITH hours AS (
- SELECT DISTINCT ON (d.utc_day,p.slot) d.utc_day,p.slot,p.sample
+WITH hourly AS (
+ SELECT DISTINCT ON (sample_slot) d.utc_day,
+  date_bin(CASE WHEN is_harvest_v2_steam_binding(p.sample->>3) THEN interval '1 hour' ELSE interval '30 minutes' END,
+   (p.sample->>1)::timestamptz,'2000-01-01 UTC') AS sample_slot,
+  (p.sample->>0)::bigint AS players,(p.sample->>1)::timestamptz AS observed_at
  FROM game_player_daily d CROSS JOIN LATERAL game_player_sample_points(d.samples) p(slot,sample)
  WHERE d.game_source_id=sqlc.arg(source_id)::uuid
   AND (d.egress_region=sqlc.arg(egress)::text OR is_harvest_v2_steam_binding(p.sample->>3))
   AND d.utc_day BETWEEN ((transaction_timestamp() AT TIME ZONE 'UTC')::date+1-sqlc.arg(days)::integer)
    AND (transaction_timestamp() AT TIME ZONE 'UTC')::date AND (p.sample->>1)::timestamptz<=transaction_timestamp()
- ORDER BY 1,2,(p.sample->>1)::timestamptz DESC
+ ORDER BY sample_slot,observed_at DESC,d.egress_region
 )
-SELECT h.utc_day::text AS day,count(*)::integer AS samples,max((h.sample->>0)::bigint)::bigint AS maximum,
- round(avg((h.sample->>0)::bigint),2)::double precision AS average,max((h.sample->>1)::timestamptz)::timestamptz AS observed_at
-FROM hours h GROUP BY h.utc_day ORDER BY h.utc_day LIMIT 365;
+SELECT utc_day::text AS day,count(*)::integer AS samples,max(players)::bigint AS maximum,
+ sum(players)::bigint AS total,round(avg(players),2)::double precision AS average,
+ (array_agg(players ORDER BY observed_at DESC,sample_slot DESC))[1]::bigint AS latest,
+ max(observed_at)::timestamptz AS observed_at
+FROM hourly GROUP BY utc_day ORDER BY utc_day LIMIT 365;
 
 -- name: GamePriceSeries :many
 WITH bounds AS (
@@ -39,17 +45,17 @@ WITH bounds AS (
  UNION ALL
  (SELECT p.* FROM scoped p,bounds WHERE p.utc_day<first_day ORDER BY p.utc_day DESC,p.observed_at DESC,p.observation_id DESC LIMIT 1)
 ), points AS (
- SELECT p.*,lag(jsonb_build_array(state,original,final,discount)) OVER (PARTITION BY binding_id ORDER BY observed_at,observation_id) AS previous,
+ SELECT p.*,lag(jsonb_build_object('state',state,'original',original,'final',final,'discount_percent',discount)) OVER (PARTITION BY binding_id ORDER BY observed_at,observation_id) AS previous,
   row_number() OVER (PARTITION BY utc_day ORDER BY observed_at DESC,observation_id DESC) AS last_in_day
  FROM eligible p
 ), flags AS (
- SELECT p.*,last_in_day=1 AS daily,previous IS NOT NULL AND previous<>jsonb_build_array(state,original,final,discount) AS changed
+ SELECT p.*,last_in_day=1 AS daily,previous IS NOT NULL AND previous<>jsonb_build_object('state',state,'original',original,'final',final,'discount_percent',discount) AS changed
  FROM points p,bounds WHERE utc_day>=first_day
 ), capped AS (
  SELECT *,count(*) FILTER (WHERE changed) OVER (ORDER BY observed_at DESC,observation_id DESC) AS change_rank
  FROM flags
 )
-SELECT utc_day::text AS day,observed_at,observation_id,state,original,final,discount,locale,daily::boolean AS daily,
+SELECT utc_day::text AS day,observed_at,observation_id,state,original,final,discount,locale,previous::jsonb AS previous,daily::boolean AS daily,
  (changed AND change_rank<=60)::boolean AS changed
 FROM capped WHERE daily OR (changed AND change_rank<=60)
 ORDER BY observed_at DESC,observation_id DESC;

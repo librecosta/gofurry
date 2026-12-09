@@ -1,0 +1,4 @@
+.share { display: grid; gap: var(--space-8); min-inline-size: 0; }
+.actions { display: flex; flex-wrap: wrap; gap: var(--space-8); }
+.status { color: var(--text-secondary); font-size: var(--type-metadata-size); }
+.status:empty { display: none; }

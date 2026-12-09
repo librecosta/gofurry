@@ -250,7 +250,7 @@ type SteamChangePage[T any] struct {
 	After string `json:"after,omitempty"`
 }
 
-type SteamChangeFilter struct{ Market, Code, From, Through, After string }
+type SteamChangeFilter struct{ Market, Code, From, Through, After, GameSource string }
 
 func steamChanges(ctx context.Context, q *dbgen.Queries, id, egress string, filter SteamChangeFilter, public bool) (SteamChangePage[dbgen.SteamGameChange], error) {
 	var out SteamChangePage[dbgen.SteamGameChange]
@@ -262,7 +262,7 @@ func steamChanges(ctx context.Context, q *dbgen.Queries, id, egress string, filt
 	if err != nil {
 		return out, err
 	}
-	a := dbgen.ListSteamGameChangesParams{PublicID: id, Egress: egress, Market: filter.Market, Code: filter.Code, FromDay: bounds.FirstDay,
+	a := dbgen.ListSteamGameChangesParams{PublicID: id, Egress: egress, Market: filter.Market, Code: filter.Code, GameSource: filter.GameSource, FromDay: bounds.FirstDay,
 		ThroughDay: bounds.LastDay, PublishedOnly: public, AfterDay: pgtype.Date{Time: bounds.LastDay.Time.AddDate(0, 0, 1), Valid: true}}
 	if filter.From != "" {
 		a.FromDay, err = parseSteamDay(filter.From)

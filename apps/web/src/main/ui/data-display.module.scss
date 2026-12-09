@@ -56,6 +56,7 @@
   font: var(--type-body-weight) var(--type-body-size)/var(--type-body-line) var(--font-sans);
 
   &[data-size='compact'] { font: var(--type-ui-weight) var(--type-ui-size)/var(--type-ui-line) var(--font-sans); }
+  &[data-layout='compact-labels'] { --description-label-width: clamp(7.5rem, 22%, 10rem); }
   dt {
     color: var(--text-muted);
     font: var(--type-metadata-weight) var(--type-metadata-size)/var(--type-metadata-line) var(--font-sans);
@@ -73,8 +74,8 @@
 }
 .descriptionItem { display: grid; gap: var(--space-4); overflow-wrap: anywhere; }
 @container (inline-size >= 250px) {
-  .descriptionList[data-layout='horizontal'] > .descriptionItem {
-    grid-template-columns: minmax(0, 32%) minmax(0, 1fr);
+  .descriptionList:is([data-layout='horizontal'], [data-layout='compact-labels']) > .descriptionItem {
+    grid-template-columns: var(--description-label-width, 32%) minmax(0, 1fr);
     align-items: baseline;
     gap: var(--space-16);
   }
