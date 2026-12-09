@@ -27,8 +27,7 @@
   text-align: start;
   text-decoration: none;
   cursor: pointer;
-  &:not(:disabled, [data-disabled]):hover { background: var(--surface-hover); color: var(--text); }
-  &:not(:disabled, [data-disabled]):active { background: var(--selected); }
+  &:not(:disabled, [data-disabled]):hover { color: var(--text); }
   &:is([data-active], [aria-current='page']) { color: var(--text); }
   &:is(:disabled, [data-disabled]) { opacity: 0.5; cursor: default; }
   &:focus-visible { @include focus-ring; }
@@ -55,7 +54,6 @@
     border-radius: 0;
     white-space: nowrap;
     transition: color var(--motion-fast) ease;
-    &:is(:hover, :active) { background: transparent; }
     &[aria-current] { color: var(--text); }
     &::after {
       content: '';
@@ -76,6 +74,8 @@
 
 .navList[data-variant='soft'] .navItem {
   padding-inline: var(--space-12);
+  &:not(:disabled, [data-disabled]):hover { background: var(--surface-hover); }
+  &:not(:disabled, [data-disabled]):active { background: var(--selected); }
   &:is([data-active], [aria-current='page']) {
     background: var(--selected);
     @media (forced-colors: active) { text-decoration: underline; }

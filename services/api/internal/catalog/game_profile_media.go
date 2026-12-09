@@ -53,7 +53,12 @@ func unsafeMediaRune(r rune) bool { return unicode.IsControl(r) || unicode.Is(un
 // An empty format denotes a static image. StoreBrowse's additional mirrors
 // are limited to their known static app-asset paths.
 func publicMediaURL(raw, format string) string {
-	if raw == "" || len(raw) > publicMediaURLBytes || strings.ContainsAny(raw, "#?\\<>") ||
+	return steamMediaURL(raw, format, false)
+}
+
+func steamMediaURL(raw, format string, allowQuery bool) string {
+	if raw == "" || len(raw) > publicMediaURLBytes || strings.ContainsAny(raw, "#\\<>") ||
+		!allowQuery && strings.Contains(raw, "?") ||
 		strings.ContainsFunc(raw, func(r rune) bool { return unsafeMediaRune(r) || unicode.IsSpace(r) }) {
 		return ""
 	}

@@ -5,6 +5,7 @@ import { Placement } from '../advertising/placement'
 import { useAdDelivery } from '../advertising/delivery'
 import { InternalLink, Button } from '../main/ui/actions'
 import { SectionHeader } from '../main/ui/editorial'
+import { useToast } from '../main/ui/toast'
 import type { CardContext } from './cards'
 import { categoryCodes } from './contracts'
 import { decodeRandomSites, directoryHref, emptyCriteria, type Card, type Home } from './data'
@@ -67,13 +68,12 @@ function RandomDiscovery({ initial, avoid, ctx }: { initial: Card[]; avoid: stri
   const [sites, setSites] = useState(initial)
   const [batch, setBatch] = useState(0)
   const [pending, setPending] = useState(false)
-  const [failed, setFailed] = useState(false)
+  const notify = useToast()
   const reduced = useReducedMotion()
   const m = copy[ctx.locale]
 
   async function shuffle() {
     setPending(true)
-    setFailed(false)
     try {
       const query = new URLSearchParams()
       if (sites.length) query.set('previous', sites.map(site => site.public_id).join(','))
@@ -86,7 +86,7 @@ function RandomDiscovery({ initial, avoid, ctx }: { initial: Card[]; avoid: stri
       setSites(decodeRandomSites(await response.json()).slice(0, 1))
       setBatch(batch => batch + 1)
     } catch {
-      setFailed(true)
+      notify({ title: m.shuffleError, tone: 'danger' })
     } finally {
       setPending(false)
     }
@@ -103,7 +103,6 @@ function RandomDiscovery({ initial, avoid, ctx }: { initial: Card[]; avoid: stri
       {sites.length ? <motion.div key={batch} initial={batch > 0 && !reduced ? { opacity: 0.35 } : false} animate={{ opacity: 1 }} transition={{ duration: 0.18 }}>
         <RandomSiteList sites={sites} ctx={ctx} />
       </motion.div> : <p className={styles.empty}>{m.noRandom}</p>}
-      {failed && <p className={styles.empty}>{m.shuffleError}</p>}
     </div>
   </section>
 }

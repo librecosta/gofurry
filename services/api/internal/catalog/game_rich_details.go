@@ -79,7 +79,7 @@ func readGameDescription(ctx context.Context, q *dbgen.Queries, game GamePresent
 func sourceGameDescription(content SteamRichContent) *string {
 	reviewed := reviewRichContent(SteamRichContent{About: content.About, Detailed: content.Detailed})
 	for _, body := range []*string{reviewed.About, reviewed.Detailed} {
-		if body != nil && (strings.TrimSpace(richTextSummary(*body)) != "" || strings.Contains(*body, "<img ")) {
+		if body != nil && (strings.TrimSpace(richTextSummary(*body)) != "" || strings.Contains(*body, "<img ") || strings.Contains(*body, "<video ")) {
 			return body
 		}
 	}

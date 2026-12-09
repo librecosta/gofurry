@@ -10,6 +10,7 @@ import { QuickAccessProvider } from '../start/quick-access-data'
 import { StartToastProvider } from '../start/ui/toast'
 import { Tooltip } from '@base-ui/react/tooltip'
 import { DocumentScrollGauge } from '../main/ui/document-scroll-gauge'
+import { ToastProvider } from '../main/ui/toast'
 import { isPublicMainPath, isStartGalleryPath, isStartPath, localizedPath, type Locale, type Region } from '../locale-path'
 import { MainSiteShell } from '../main/main-site-shell'
 import type { Theme, ThemePreference } from '../appearance'
@@ -71,8 +72,10 @@ function MainDocument({ path }: { path: string }) {
   const { theme, themePreference, locale, region } = usePreferences()
   const publicShell = isPublicMainPath(path)
   return <Document product="main" theme={theme} themePreference={themePreference} locale={locale} region={region} publicShell={publicShell}>
-    {publicShell ? <MainSiteShell pathname={path}><Outlet /></MainSiteShell> : <Outlet />}
-    {import.meta.env.DEV && /^\/lab\/ui\/main\/?$/.test(path) && <DocumentScrollGauge label="Page scroll progress" />}
+    <ToastProvider closeLabel={locale === 'zh' ? '关闭通知' : undefined}>
+      {publicShell ? <MainSiteShell pathname={path}><Outlet /></MainSiteShell> : <Outlet />}
+      {import.meta.env.DEV && /^\/lab\/ui\/main\/?$/.test(path) && <DocumentScrollGauge label="Page scroll progress" />}
+    </ToastProvider>
   </Document>
 }
 

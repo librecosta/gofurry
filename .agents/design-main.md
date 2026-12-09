@@ -137,7 +137,7 @@ Use FilterChip for compact filters. Keep selection state in the caller and group
 
 ### Navigation
 
-Use the [main-site navigation primitives](../apps/web/src/main/ui/navigation.tsx). Use PageNav links for real destinations and Base UI Tabs for local content panels. Use Editorial for an open list with an underline on the current item. Use Soft for a compact view switch. Pair each tab with its panel, and identify the current page in navigation links and breadcrumbs.
+Use the [main-site navigation primitives](../apps/web/src/main/ui/navigation.tsx). Use PageNav links for real destinations and Base UI Tabs for local content panels. Editorial and Channel use a text-color change on hover and emphasize the current item with an underline. Soft uses a surface for hover and selection. Pair each tab with its panel, and identify the current page in navigation links and breadcrumbs.
 
 Use Numbered pagination when readers need direct access to the first, last or nearby pages. Use Compact when space is limited or when moving one page at a time is sufficient. The caller owns the current page and its data. For cursor-backed lists, use the shared Button for Load More and reflect the existing loading and end-of-list states.
 
@@ -151,7 +151,7 @@ Use [Dialog and Sheet](../apps/web/src/main/ui/dialogs.tsx) for modal tasks. Use
 
 ### Feedback
 
-Use [InlineNotice and Alert](../apps/web/src/main/ui/feedback.tsx) for feedback that belongs beside content. Use [Toast](../apps/web/src/main/ui/toast.tsx) for temporary confirmation or a brief recovery action. Give a toast a short title, keep essential instructions in the page, and mount a ToastProvider around the features that use it.
+Use the [Main Document Toast provider](../apps/web/src/routes/__root.tsx) for the success or failure of one action. Keep existing content in view when a refresh or discovery request fails. Use [InlineNotice](../apps/web/src/main/ui/feedback.tsx) for problems that belong beside content, inline feedback for field validation, and a retry in place for pagination and incremental loading. Use the same Toast API in the Gallery.
 
 Use Progress for a known percentage, Spinner for an unknown wait and Skeleton when the loaded structure is known. Size skeletons to the eventual content. Use EmptyState or ErrorState with a short explanation and a recovery action when one is available.
 
@@ -290,7 +290,7 @@ Use [Prose](../apps/web/src/main/ui/reading.tsx) for semantic article content. I
 
 Use ArticleHeading for a title, optional lead and Metadata. Choose its semantic heading level for the document outline. Pass `src` and `alt` directly to Figure, and give the browser the original `width` and `height` when available. Use `loading` for native loading behavior and localize `errorLabel` as needed. The optional caption uses Metadata with Text Secondary. The optional credit uses Caption with Text Muted and the shared Link color. Use SourceReference for a named link to the original source. It follows the text alignment of the surrounding content. Plain semantic images, links and tables use the shared prose presentation.
 
-Use Table for wide tables so they scroll in their own named region. Preformatted blocks share the internal scrollbar and retain whitespace. Give keyboard-focusable code samples an accessible name when readers need to scroll them. Prose takes rendered children and adds presentation. Reviewed RichHTML stays within the existing canonical snapshot and renderer boundary.
+Use Table for wide tables so they scroll in their own named region. Preformatted blocks share the internal scrollbar and retain whitespace. Give keyboard-focusable code samples an accessible name when readers need to scroll them. Prose takes rendered children and adds presentation. Render reviewed Steam images, animations, and playable clips in the order and positions provided by the source. Keep media within the Prose width and play video on request with native controls.
 
 ### Gallery
 

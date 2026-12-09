@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { useNavigate, useRouter, useRouterState } from '@tanstack/react-router'
+import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { useAdDelivery } from '../advertising/delivery'
 import { Placement } from '../advertising/placement'
 import { DirectoryFilterHeader } from '../catalog/directory-filter-header'
-import { useDirectoryPages } from '../catalog/use-directory-pages'
+import { useDirectoryPages, useDirectoryRefresh } from '../catalog/use-directory-pages'
 import { Button } from '../main/ui/actions'
 import { FilterChip } from '../main/ui/choices'
 import { EmptyState, Skeleton } from '../main/ui/feedback'
 import { SearchField } from '../main/ui/fields'
 import { SelectField } from '../main/ui/picker-fields'
+import { useToast } from '../main/ui/toast'
 import { decodeGameDirectory } from './contracts'
 import { criteriaQuery, directoryPageSize, sorts, type Criteria, type Directory, type Game } from './data'
 import { activeDirectoryFilters, clearDirectoryFilters, directoryLabels, GameDirectoryFilterDialog, GameDirectoryFilters } from './directory-filters'
@@ -24,12 +25,12 @@ function cardPresentation(game: Game, sort?: string) {
   if (sort === 'updated_desc' && game.last_update) return 'updated'
 }
 
-export function GamesDirectory({ page, data }: { page: Page; data: Directory }) {
+export function GamesDirectory({ page, data: initial }: { page: Page; data: Directory }) {
   const { locale, region, path, criteria } = page
   const content = text[locale]
   const m = directoryLabels[locale]
   const navigate = useNavigate()
-  const router = useRouter()
+  const notify = useToast()
   const changing = useRouterState({ select: state => state.isLoading })
   const [query, setQuery] = useState(criteria.q ?? '')
   const [composing, setComposing] = useState(false)
@@ -38,18 +39,27 @@ export function GamesDirectory({ page, data }: { page: Page; data: Directory }) 
   const submitted = useRef<{ criteria: Criteria; query: string; scroll: boolean }>(undefined)
   const resultsStart = useRef<HTMLDivElement>(null)
   const key = criteriaQuery(criteria)
-  const first = useMemo(() => ({ items: data.items, next: data.after }), [data])
-  const load = useCallback(async (after: string, signal: AbortSignal) => {
+  const requestPage = useCallback(async (after: string | undefined, signal: AbortSignal) => {
     const params = new URLSearchParams(criteriaQuery({ ...criteria, after }))
     params.set('locale', locale)
     params.set('limit', String(directoryPageSize))
     const response = await fetch('/api/v1/games/directory?' + params, { signal, redirect: 'error', credentials: 'omit' })
     if (response.status === 400) return 'stale' as const
     if (!response.ok || response.headers.get('x-gofurry-region') !== region || response.headers.get('x-gofurry-content-mode') !== 'SFW') throw new Error()
-    const batch = decodeGameDirectory(await response.json())
-    return { items: batch.items, next: batch.after }
+    return decodeGameDirectory(await response.json())
   }, [criteria, locale, region])
-  const canAppend = !changing && !composing && query.trim() === (criteria.q ?? '')
+  const { data, refreshing, refresh } = useDirectoryRefresh(initial, async signal => {
+    const batch = await requestPage(undefined, signal)
+    if (batch === 'stale') throw new Error()
+    return batch
+  })
+  const first = useMemo(() => ({ items: data.items, next: data.after }), [data])
+  const load = useCallback(async (after: string, signal: AbortSignal) => {
+    const batch = await requestPage(after, signal)
+    if (batch === 'stale') return batch
+    return { items: batch.items, next: batch.after }
+  }, [requestPage])
+  const canAppend = !changing && !refreshing && !composing && query.trim() === (criteria.q ?? '')
   const listing = useDirectoryPages({ data: first, scope: region + path + key, canAppend, detailLink: '[data-game-id] a', load })
 
   useLayoutEffect(() => {
@@ -86,6 +96,13 @@ export function GamesDirectory({ page, data }: { page: Page; data: Directory }) 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!composing) commit({})
+  }
+
+  async function refreshResults() {
+    listing.cancel()
+    if (await refresh() === 'failed') {
+      notify({ title: locale === 'zh' ? '暂时无法刷新游戏目录' : 'Could not refresh the game directory', tone: 'danger' })
+    }
   }
 
   const filters = pending ?? criteria
@@ -129,7 +146,7 @@ export function GamesDirectory({ page, data }: { page: Page; data: Directory }) 
         {chips.map(chip => <FilterChip key={chip.key} label={chip.label} palette={chip.palette} removeLabel={m.remove(chip.label)} onRemove={() => commit(chip.remove)} />)}
         <Button variant="ghost" size="compact" onClick={reset}>{m.clear}</Button>
       </div>}
-      <div aria-busy={listing.loading || changing} onClickCapture={listing.rememberPosition}>
+      <div aria-busy={listing.loading || changing || refreshing} onClickCapture={listing.rememberPosition}>
         {listing.results.length ? <div className={styles.grid}>{listing.results.map(game => <article key={game.public_id} data-game-id={game.public_id}>
           <GameCard game={game} locale={locale} region={region} presentation={cardPresentation(game, selectedSort)} />
         </article>)}</div> : <EmptyState heading="h3" title={content.emptyGames} />}
@@ -141,7 +158,7 @@ export function GamesDirectory({ page, data }: { page: Page; data: Directory }) 
       {listing.next && <div ref={listing.sentinel} className={styles.sentinel} aria-hidden />}
       {listing.issue && <div className={styles.pageStatus}>
         <p role="status">{listing.issue === 'stale' ? m.stale : m.loadFailed}</p>
-        {listing.issue === 'stale' ? <Button size="compact" variant="secondary" onClick={() => { listing.cancel(); void router.invalidate() }}>{m.refresh}</Button>
+        {listing.issue === 'stale' ? <Button size="compact" variant="secondary" disabled={refreshing} onClick={() => void refreshResults()}>{m.refresh}</Button>
           : <Button size="compact" variant="secondary" onClick={listing.loadMore}>{content.retry}</Button>}
       </div>}
       <span className={styles.status} role="status">{listing.loading ? m.loading : ''}</span>

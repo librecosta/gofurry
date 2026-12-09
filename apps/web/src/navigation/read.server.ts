@@ -60,14 +60,15 @@ export async function relayDirectory(request: Request) {
     const url = new URL(request.url)
     const params = url.searchParams
     const size = params.get('page_size')
+    const cursor = params.get('cursor') ?? undefined
     if (url.search.length > siteQueryEncodedLimit || [...params.keys()].some(key => !queryKeys.includes(key) || params.getAll(key).length !== 1) ||
-      !/^[A-Za-z0-9_-]{1,200}$/.test(params.get('cursor') ?? '') || !['en', 'zh'].includes(params.get('locale') ?? '') ||
+      (cursor !== undefined && !/^[A-Za-z0-9_-]{1,200}$/.test(cursor)) || !['en', 'zh'].includes(params.get('locale') ?? '') ||
       size !== null && size !== String(directoryPageSize)) {
       return new Response(null, { status: 400, headers: { 'Cache-Control': 'no-store' } })
     }
     const criteria = normalizeCriteria(Object.fromEntries(params))
     const pageSize = size === null ? undefined : directoryPageSize
-    const response = await navigationAPI('directory', apiQuery(criteria, params.get('locale') as Locale, params.get('cursor')!, pageSize), request.signal)
+    const response = await navigationAPI('directory', apiQuery(criteria, params.get('locale') as Locale, cursor, pageSize), request.signal)
     if (!response.ok) {
       await response.body?.cancel()
       return relayReadError(response)

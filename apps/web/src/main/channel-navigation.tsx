@@ -7,6 +7,7 @@ import { channelDestinations } from './destinations'
 import { Button } from './ui/actions'
 import { PageNav } from './ui/navigation'
 import { PageContainer } from './ui/page-container'
+import { useToast } from './ui/toast'
 import styles from './channel-navigation.module.scss'
 
 export function ChannelNavigation({ pathname, locale, region }: { pathname: string; locale: Locale; region: Region }) {
@@ -36,9 +37,9 @@ export function ChannelNavigation({ pathname, locale, region }: { pathname: stri
 function RandomGame({ locale, region, exclude }: { locale: Locale; region: Region; exclude?: string }) {
   const navigate = useNavigate()
   const [busy, setBusy] = useState(false)
-  const [failed, setFailed] = useState(false)
+  const notify = useToast()
   async function pick() {
-    setBusy(true); setFailed(false)
+    setBusy(true)
     try {
       const query = new URLSearchParams({ locale })
       if (exclude) query.set('exclude', exclude)
@@ -47,15 +48,14 @@ function RandomGame({ locale, region, exclude }: { locale: Locale; region: Regio
       const game = await response.json() as { public_id: string; slug: string }
       await navigate({ href: entityPath('games', game.public_id, game.slug, locale, region) })
     } catch {
-      setFailed(true)
+      notify({ title: locale === 'zh' ? '暂时无法随机发现游戏' : 'Could not find a random game', tone: 'danger' })
     } finally {
       setBusy(false)
     }
   }
   const label = locale === 'zh' ? '随机游戏' : 'Random Game'
-  const retry = locale === 'zh' ? '重试随机游戏' : 'Retry Random Game'
   return <Button variant="ghost" size="compact" icon={<ShuffleIcon />} loading={busy} hideLabelOnSmallScreens
-    className={styles.random} data-failed={failed || undefined} aria-label={failed ? retry : label} onClick={() => void pick()}>
-    {failed ? locale === 'zh' ? '重试' : 'Retry' : label}
+    className={styles.random} aria-label={label} onClick={() => void pick()}>
+    {label}
   </Button>
 }

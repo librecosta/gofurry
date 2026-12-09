@@ -9,6 +9,35 @@ type DirectoryPages<Item> = { scope: string; source: Batch<Item>; rows: Item[]; 
 // Depth and position belong to a history entry. Reload cards and cursors from the active public snapshot.
 const directoryPositions = new Map<string, DirectoryPosition>()
 
+export function useDirectoryRefresh<T extends object>(source: T, load: (signal: AbortSignal) => Promise<T>) {
+  const [snapshot, setSnapshot] = useState<{ source: T; data: T }>()
+  const [refreshing, setRefreshing] = useState(false)
+  const request = useRef<AbortController>(undefined)
+  useEffect(() => () => request.current?.abort(), [source])
+
+  async function refresh() {
+    if (request.current && !request.current.signal.aborted) return
+    const controller = new AbortController()
+    request.current = controller
+    setRefreshing(true)
+    try {
+      const data = await load(AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]))
+      if (controller.signal.aborted) return
+      setSnapshot({ source, data })
+      return 'loaded'
+    } catch {
+      if (!controller.signal.aborted) return 'failed'
+    } finally {
+      if (request.current === controller) {
+        request.current = undefined
+        setRefreshing(false)
+      }
+    }
+  }
+
+  return { data: snapshot?.source === source ? snapshot.data : source, refreshing, refresh }
+}
+
 export function useDirectoryPages<Item extends { public_id: string }>({ data, scope, canAppend, detailLink, load }: {
   data: Batch<Item>; scope: string; canAppend: boolean; detailLink: string
   load: (cursor: string, signal: AbortSignal) => Promise<Batch<Item> | 'stale'>

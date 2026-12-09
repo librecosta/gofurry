@@ -46,6 +46,8 @@ export function Navigation() {
       <section className={styles.card}>
         <h3>Page links</h3>
         <PageNav label="Browse GoFurry" items={destinations} />
+        <h3>Channel links</h3>
+        <PageNav label="Channel navigation" variant="channel" items={destinations} />
         <h3>Breadcrumb</h3>
         <Breadcrumb items={[{ href: '/', label: 'Home' }, { href: '/games', label: 'Games' }]}
           current="A longer title for the independent games yearbook" />

@@ -42,5 +42,3 @@
 
   button { white-space: nowrap; }
 }
-.status { color: var(--text-secondary); font-size: var(--type-metadata-size); }
-.status:empty { position: absolute; clip-path: inset(50%); }

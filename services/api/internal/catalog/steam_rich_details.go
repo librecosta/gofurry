@@ -4,6 +4,7 @@ import (
 	"net/mail"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -112,10 +113,6 @@ func richAttribute(node *html.Node, key string) string {
 }
 
 func richMarkup(value string) (string, bool) {
-	return richMarkupImages(value, func(raw string) string { return publicMediaURL(raw, "") })
-}
-
-func richMarkupImages(value string, imageURL func(string) string) (string, bool) {
 	if !strings.Contains(value, "<") && strings.Contains(value, "[") {
 		value, _ = markup.CleanSteamContent(value, markup.WithVideoTags(false))
 	}
@@ -141,13 +138,31 @@ func richMarkupImages(value string, imageURL func(string) string) (string, bool)
 		}
 		tag := node.Data
 		switch tag {
-		case "script", "style", "iframe", "video", "audio", "source", "object", "embed", "template":
+		case "script", "style", "iframe", "audio", "object", "embed", "template":
+			return
+		case "source":
+			if node.Parent == nil || node.Parent.DataAtom != atom.Picture {
+				return
+			}
+			// Steam's animated pictures provide a single URL and an AVIF fallback.
+			raw := richAttribute(node, "srcset")
+			if link := steamMediaURL(raw, "", true); link != "" && !strings.Contains(raw, ",") {
+				_ = html.Render(&out, &html.Node{Type: html.ElementNode, Data: "source", DataAtom: atom.Source,
+					Attr: []html.Attribute{{Key: "srcset", Val: link}}})
+			}
+			return
+		case "video":
+			if video := richVideo(node); video != nil {
+				_ = html.Render(&out, video)
+			}
 			return
 		case "img":
-			if link := imageURL(richAttribute(node, "src")); link != "" {
-				_ = html.Render(&out, &html.Node{Type: html.ElementNode, Data: "img", DataAtom: atom.Img,
+			if link := steamMediaURL(richAttribute(node, "src"), "", true); link != "" {
+				image := &html.Node{Type: html.ElementNode, Data: "img", DataAtom: atom.Img,
 					Attr: []html.Attribute{{Key: "src", Val: link}, {Key: "alt", Val: richAttribute(node, "alt")},
-						{Key: "loading", Val: "lazy"}, {Key: "referrerpolicy", Val: "no-referrer"}}})
+						{Key: "loading", Val: "lazy"}, {Key: "referrerpolicy", Val: "no-referrer"}}}
+				image.Attr = append(image.Attr, richPositiveAttributes(node, "width", "height")...)
+				_ = html.Render(&out, image)
 			}
 			return
 		case "br", "hr":
@@ -159,8 +174,24 @@ func richMarkupImages(value string, imageURL func(string) string) (string, bool)
 			} else {
 				tag = ""
 			}
-		case "p", "div", "ul", "ol", "li", "blockquote", "pre", "code", "strong", "em", "b", "i", "u", "s":
+		case "p", "div", "ul", "ol", "li", "blockquote", "pre", "code", "strong", "em", "b", "i", "u", "s",
+			"picture", "table", "caption", "thead", "tbody", "tfoot", "tr", "colgroup":
 			out.WriteString("<" + tag + ">")
+		case "col", "td", "th":
+			cell := &html.Node{Type: html.ElementNode, Data: tag, DataAtom: node.DataAtom}
+			if tag == "col" {
+				cell.Attr = richPositiveAttributes(node, "span")
+				_ = html.Render(&out, cell)
+				return
+			}
+			out.WriteString("<" + tag)
+			for _, attr := range richPositiveAttributes(node, "colspan", "rowspan") {
+				out.WriteString(" " + attr.Key + `="` + attr.Val + `"`)
+			}
+			if scope := richAttribute(node, "scope"); tag == "th" && slices.Contains([]string{"row", "col", "rowgroup", "colgroup"}, scope) {
+				out.WriteString(` scope="` + scope + `"`)
+			}
+			out.WriteString(">")
 		case "h1", "h2", "h3", "h4", "h5", "h6":
 			tag = "h4"
 			out.WriteString("<h4>")
@@ -181,6 +212,51 @@ func richMarkupImages(value string, imageURL func(string) string) (string, bool)
 		return "", true
 	}
 	return strings.TrimSpace(out.String()), false
+}
+
+func richPositiveAttributes(node *html.Node, keys ...string) []html.Attribute {
+	var attrs []html.Attribute
+	for _, key := range keys {
+		if n, err := strconv.Atoi(richAttribute(node, key)); err == nil && n > 0 && n <= 8192 {
+			attrs = append(attrs, html.Attribute{Key: key, Val: strconv.Itoa(n)})
+		}
+	}
+	return attrs
+}
+
+func richVideo(node *html.Node) *html.Node {
+	video := &html.Node{Type: html.ElementNode, Data: "video", DataAtom: atom.Video,
+		Attr: []html.Attribute{{Key: "controls"}, {Key: "playsinline"}, {Key: "preload", Val: "none"}}}
+	video.Attr = append(video.Attr, richPositiveAttributes(node, "width", "height")...)
+	if poster := steamMediaURL(richAttribute(node, "poster"), "", true); poster != "" {
+		video.Attr = append(video.Attr, html.Attribute{Key: "poster", Val: poster})
+	}
+	for _, attr := range node.Attr {
+		if attr.Namespace == "" && (attr.Key == "loop" || attr.Key == "muted") {
+			video.Attr = append(video.Attr, html.Attribute{Key: attr.Key})
+		}
+	}
+	for child := node.FirstChild; child != nil; child = child.NextSibling {
+		if child.Type == html.ElementNode && child.DataAtom == atom.Source && child.Namespace == "" {
+			if source := richVideoSource(richAttribute(child, "src")); source != nil {
+				video.AppendChild(source)
+			}
+		}
+	}
+	if video.FirstChild == nil {
+		return nil
+	}
+	return video
+}
+
+func richVideoSource(raw string) *html.Node {
+	for _, format := range []string{"webm", "mp4"} {
+		if source := steamMediaURL(raw, "."+format, true); source != "" {
+			return &html.Node{Type: html.ElementNode, Data: "source", DataAtom: atom.Source,
+				Attr: []html.Attribute{{Key: "src", Val: source}, {Key: "type", Val: "video/" + format}}}
+		}
+	}
+	return nil
 }
 
 // CleanSteamEventBody uses the same final allowlist as published rich details.

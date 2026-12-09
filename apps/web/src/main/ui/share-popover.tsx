@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useRef } from 'react'
 import { CopyIcon } from '@phosphor-icons/react/dist/ssr/Copy'
 import { FacebookLogoIcon } from '@phosphor-icons/react/dist/ssr/FacebookLogo'
 import { ShareNetworkIcon } from '@phosphor-icons/react/dist/ssr/ShareNetwork'
@@ -9,11 +9,12 @@ import type { Locale } from '../../locale-path'
 import { Button, IconButton, IconLink } from './actions'
 import { TextField } from './fields'
 import { Popover } from './overlays'
+import { useToast } from './toast'
 import styles from './share-popover.module.scss'
 
 const copy = {
-  zh: { title: '分享链接', link: '公开链接', copy: '复制链接', copied: '链接已复制', fallback: '链接已选中，可手动复制。' },
-  en: { title: 'Share link', link: 'Public link', copy: 'Copy link', copied: 'Link copied', fallback: 'Link selected for manual copying.' },
+  zh: { title: '分享链接', link: '公开链接', copy: '复制链接', copied: '链接已复制', failed: '复制失败，可手动复制已选中的链接。' },
+  en: { title: 'Share link', link: 'Public link', copy: 'Copy link', copied: 'Link copied', failed: 'Could not copy. Copy the selected link manually.' },
 }
 
 // Bluesky's butterfly, from Simple Icons (CC0).
@@ -34,7 +35,7 @@ export function SharePopover({ label, title, url, locale }: { label: string; tit
 function ShareActions({ title, url, locale }: { title: string; url: string; locale: Locale }) {
   const m = copy[locale]
   const input = useRef<HTMLInputElement>(null)
-  const [status, setStatus] = useState('')
+  const notify = useToast()
   const message = title + '\n' + url
   const networks = [
     { name: 'X', icon: <XLogoIcon weight="fill" />, endpoint: 'https://x.com/intent/tweet', params: { text: title, url } },
@@ -47,11 +48,11 @@ function ShareActions({ title, url, locale }: { title: string; url: string; loca
   async function copyLink() {
     try {
       await navigator.clipboard.writeText(url)
-      setStatus(m.copied)
+      notify({ title: m.copied, tone: 'success' })
     } catch {
       input.current?.focus()
       input.current?.select()
-      setStatus(m.fallback)
+      notify({ title: m.failed, tone: 'danger' })
     }
   }
 
@@ -73,6 +74,5 @@ function ShareActions({ title, url, locale }: { title: string; url: string; loca
       <TextField label={m.link} hideLabel value={url} readOnly ref={input} size="compact" />
       <Button size="compact" icon={<CopyIcon />} onClick={() => void copyLink()}>{m.copy}</Button>
     </div>
-    <span className={styles.status} role="status">{status}</span>
   </div>
 }

@@ -5,7 +5,6 @@
 .container { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); container-type: inline-size; }
 .actions { display: flex; flex: none; align-items: center; gap: var(--space-4); }
 .random { white-space: nowrap; }
-.random[data-failed] { --action-text: var(--danger-text); }
 
 @container (inline-size < 288px) {
   .container > nav {

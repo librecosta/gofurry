@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
-import { useNavigate, useRouter, useRouterState } from '@tanstack/react-router'
+import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { Placement } from '../advertising/placement'
 import { useAdDelivery } from '../advertising/delivery'
 import { DirectoryFilterHeader } from '../catalog/directory-filter-header'
@@ -8,12 +8,13 @@ import { FilterChip } from '../main/ui/choices'
 import { EmptyState } from '../main/ui/feedback'
 import { SearchField } from '../main/ui/fields'
 import { SelectField } from '../main/ui/picker-fields'
+import { useToast } from '../main/ui/toast'
 import { apiQuery, criteriaParams, criteriaQuery, decodeDirectory, directoryPageSize, directorySort, emptyCriteria, normalizeCriteria, normalizeKeyword, sorts, type Criteria, type Directory } from './data'
 import { DirectoryCard, DirectoryCardSkeleton } from './directory-card'
 import { DirectoryFilterDialog, DirectoryFilters, directoryFilterCount, emptyDirectoryFilters, toggleFilter, type DirectoryFilterValues, type FilterDimension } from './directory-filters'
 import { siteLanguageName } from './site-language'
 import { siteQueryInputLimit } from '../main/search/query'
-import { useDirectoryPages } from '../catalog/use-directory-pages'
+import { useDirectoryPages, useDirectoryRefresh } from '../catalog/use-directory-pages'
 import { tagPalettes } from './palettes'
 import { categories, copy } from './messages'
 import { operatingCopy } from './site-operating'
@@ -21,13 +22,13 @@ import type { OperatingFilter } from './contracts'
 import type { Page } from './load'
 import styles from './directory.module.scss'
 
-export function DirectoryPage({ page, data }: { page: Page; data: Directory }) {
+export function DirectoryPage({ page, data: initial }: { page: Page; data: Directory }) {
   const { locale, region, path } = page
   const criteria = page.criteria ?? emptyCriteria
   const key = criteriaQuery(criteria)
   const m = copy[locale]
   const navigate = useNavigate()
-  const router = useRouter()
+  const notify = useToast()
   const changing = useRouterState({ select: state => state.isLoading })
   const [query, setQuery] = useState(criteria.q)
   const [composing, setComposing] = useState(false)
@@ -36,8 +37,7 @@ export function DirectoryPage({ page, data }: { page: Page; data: Directory }) {
   const resultsStart = useRef<HTMLDivElement>(null)
   const resultCount = useRef<HTMLParagraphElement>(null)
   const pageStatus = useRef<HTMLDivElement>(null)
-  const canAppend = !changing && !composing && normalizeKeyword(query) === criteria.q
-  const load = useCallback(async (cursor: string, signal: AbortSignal) => {
+  const load = useCallback(async (cursor: string | undefined, signal: AbortSignal) => {
     const response = await fetch('/api/v1/sites/directory?' + apiQuery({ ...criteria, sort: directorySort(criteria) }, locale, cursor, directoryPageSize), {
       signal, redirect: 'error', credentials: 'omit',
     })
@@ -45,6 +45,12 @@ export function DirectoryPage({ page, data }: { page: Page; data: Directory }) {
     if (!response.ok || response.headers.get('x-gofurry-region') !== region || response.headers.get('x-gofurry-content-mode') !== 'SFW') throw new Error()
     return decodeDirectory(await response.json(), directoryPageSize)
   }, [criteria, locale, region])
+  const { data, refreshing, refresh } = useDirectoryRefresh(initial, async signal => {
+    const batch = await load(undefined, signal)
+    if (batch === 'stale') throw new Error()
+    return batch
+  })
+  const canAppend = !changing && !refreshing && !composing && normalizeKeyword(query) === criteria.q
   const listing = useDirectoryPages({ data, scope: region + path + key, canAppend, detailLink: 'article[data-site-id] a', load })
 
   useLayoutEffect(() => {
@@ -98,12 +104,15 @@ export function DirectoryPage({ page, data }: { page: Page; data: Directory }) {
     commit({ ...(submitted.current?.criteria ?? criteria), q: query, operating_status })
   }
 
-  async function refresh() {
+  async function refreshResults() {
     listing.cancel()
     const scroll = scrollNeeded()
-    await router.invalidate()
-    if (scroll) resultsStart.current?.scrollIntoView({ block: 'start', behavior: 'instant' })
-    resultCount.current?.focus({ preventScroll: true })
+    const result = await refresh()
+    if (result === 'failed') notify({ title: locale === 'zh' ? '暂时无法刷新网站目录' : 'Could not refresh the site directory', tone: 'danger' })
+    if (result === 'loaded') {
+      if (scroll) resultsStart.current?.scrollIntoView({ block: 'start', behavior: 'instant' })
+      resultCount.current?.focus({ preventScroll: true })
+    }
   }
 
   const chips = [
@@ -115,7 +124,7 @@ export function DirectoryPage({ page, data }: { page: Page; data: Directory }) {
   const ctx = { locale, region, interactions: data.interactions, tags: data.tag_registry }
   const sort = data.effective_sort
   const ads = useAdDelivery(locale, 'sites.directory')
-  const waiting = listing.loading || changing
+  const waiting = listing.loading || changing || refreshing
   const hasFilters = directoryFilterCount(criteria) > 0
   const clearFilters = () => applyFilters(emptyDirectoryFilters)
 
@@ -172,7 +181,7 @@ export function DirectoryPage({ page, data }: { page: Page; data: Directory }) {
         {listing.issue && <>
           <p role="status">{listing.issue === 'stale' ? m.stale : m.pageError}</p>
           {listing.issue === 'stale'
-            ? <Button size="compact" variant="secondary" onClick={() => void refresh()} disabled={waiting}>{m.refresh}</Button>
+            ? <Button size="compact" variant="secondary" onClick={() => void refreshResults()} disabled={waiting}>{m.refresh}</Button>
             : <Button size="compact" variant="secondary" onClick={() => {
               pageStatus.current?.focus({ preventScroll: true })
               listing.loadMore()

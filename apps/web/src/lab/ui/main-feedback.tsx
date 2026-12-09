@@ -4,7 +4,7 @@ import { ArrowClockwiseIcon } from '@phosphor-icons/react/dist/ssr/ArrowClockwis
 import { GameControllerIcon } from '@phosphor-icons/react/dist/ssr/GameController'
 import { Button } from '../../main/ui/actions'
 import { Alert, EmptyState, ErrorState, InlineNotice, Progress, Skeleton, Spinner } from '../../main/ui/feedback'
-import { ToastProvider, useToast } from '../../main/ui/toast'
+import { useToast } from '../../main/ui/toast'
 import { Specimen } from './main-specimen'
 import styles from './main-feedback-samples.module.scss'
 
@@ -27,7 +27,7 @@ export function Feedback() {
       <div className={styles.stack}>
         <section className={styles.card}>
           <h3>Toast</h3>
-          <ToastProvider><ToastExamples /></ToastProvider>
+          <ToastExamples />
         </section>
         <ProgressExample />
         <NavigationProgressExample />
