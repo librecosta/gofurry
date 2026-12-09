@@ -5,7 +5,9 @@ import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/ssr/MagnifyingGl
 import { useState, type ReactNode } from 'react'
 import { InternalLink } from '../main/ui/actions'
 import { HeatScore } from '../main/ui/data-display'
+import { Skeleton } from '../main/ui/feedback'
 import { localizedPath, type Locale } from '../locale-path'
+import { usePreferences } from '../preferences'
 import { criteriaQuery, displayCopy, gamePath, mediaURL, stores,
   type Collection, type Directory, type Game, type List, type Summary } from './data'
 import type { Page } from './load'
@@ -108,7 +110,7 @@ function CollectionsPage({ page, list }: { page: Page; list: List<Summary> }) {
     <form action={page.path} className={styles.search} key={page.query} onSubmit={event => {
       event.preventDefault()
       const q = String(new FormData(event.currentTarget).get('q') ?? '').trim()
-      void navigate({ href: page.path + criteriaQuery({ q }) })
+      void navigate({ href: page.path + criteriaQuery({ q, sort: page.criteria.sort }) })
     }}>
       <label className={styles.searchBox}>
         <MagnifyingGlassIcon size={21} aria-hidden="true" /><span className={styles.srOnly}>{m.searchCollections}</span>
@@ -156,6 +158,7 @@ function CollectionPage({ page, collection }: { page: Page; collection: Collecti
 export function GameChannelPage({ page }: { page: Page }) {
   const m = text[page.locale]
   const router = useRouter()
+  const { contentPreference } = usePreferences()
   let body: ReactNode
   if (page.state !== 'ready') body = <section className={styles.pageHeading}>
     <h1>{page.state === 'invalid' ? m.invalid : m.unavailable}</h1>
@@ -163,6 +166,8 @@ export function GameChannelPage({ page }: { page: Page }) {
       ? <InternalLink variant="section" className={styles.inline} to={page.path}>{m.reset}</InternalLink>
       : <button className={styles.inline} onClick={() => void router.invalidate()}>{m.retry}<ArrowRightIcon size={18} aria-hidden="true" /></button>}
   </section>
+  else if ((page.kind === 'collections' || page.kind === 'members') && page.contentMode !== contentPreference)
+    body = <Skeleton style={{ inlineSize: '100%', blockSize: 96 }} />
   else if ('trending' in page.data) body = <GameOverview page={page} home={page.data} />
   else if ('members' in page.data) body = <CollectionPage page={page} collection={page.data} />
   else if (page.kind === 'directory') body = <GamesDirectory page={page} data={page.data as Directory} />

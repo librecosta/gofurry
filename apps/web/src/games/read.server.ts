@@ -1,8 +1,9 @@
 import { webConfig } from '../web-config.server'
 import { readCatalogAPI } from '../catalog/read-api.server'
 import type { Locale, Region } from '../locale-path'
-import { criteriaQuery, type Collection, type Criteria, type Directory, type Home, type Kind, type List, type Summary } from './data'
-import { decodeGameDirectory, editorialLabel, game, list, record, summary } from './contracts'
+import type { MainContentPreference } from '../preferences'
+import { criteriaQuery, type Collection, type CollectionList, type Criteria, type Directory, type Home, type Kind } from './data'
+import { collectionSummary, count, decodeGameDirectory, editorialLabel, game, list, record, summary } from './contracts'
 import { storyURL } from './profile-data'
 import type { ShowcaseSlide } from './game-showcase'
 import type { Delivery } from '../advertising/delivery'
@@ -51,10 +52,12 @@ function resource(value: unknown): boolean {
   }
 }
 
-function decode(kind: Kind, value: unknown): Home | Directory | List<Summary> | Collection {
+function decode(kind: Kind, value: unknown): Home | Directory | CollectionList | Collection {
   if (kind === 'directory') return decodeGameDirectory(value)
-  if (kind === 'collections' && list(value, summary)) return value
-  if (kind === 'members' && summary(value) && 'members' in value && list(value.members, game)) return { ...value, members: value.members }
+  if (kind === 'collections' && list(value, collectionSummary) && 'total' in value && count(value.total) && value.total >= value.items.length)
+    return { ...value, total: value.total }
+  if (kind === 'members' && summary(value) && 'member_count' in value && count(value.member_count) && 'members' in value && list(value.members, game))
+    return { ...value, member_count: value.member_count, members: value.members }
   if (kind === 'home' && record(value) &&
       (['recent','upcoming','released','offers','free','trending'] as const).every(key => Array.isArray(value[key]) && value[key].every(game)) &&
       Array.isArray(value.genres) && value.genres.length <= 8 && value.genres.every(editorialLabel) &&
@@ -65,15 +68,16 @@ function decode(kind: Kind, value: unknown): Home | Directory | List<Summary> | 
 }
 
 export async function readGames(kind: Kind, locale: Locale, region: Region, criteria: Criteria, signal: AbortSignal,
-  { id, limit }: { id?: string; limit?: number } = {}) {
+  { id, limit, contentMode = 'SFW' }: { id?: string; limit?: number; contentMode?: MainContentPreference } = {}) {
   if ((webConfig().region) !== region) throw new Error('Game deployment mismatch')
   const resource = kind === 'members' ? 'collections/' + id : kind === 'home' ? 'discovery' : kind
   const url = new URL('/api/v1/games/' + resource, webConfig().api_origin)
   url.search = criteriaQuery(criteria)
   url.searchParams.set('locale', locale)
   if (limit !== undefined) url.searchParams.set('limit', String(limit))
-  const response = await readCatalogAPI(url, AbortSignal.any([signal, AbortSignal.timeout(3000)]))
-  if (response.headers.get('x-gofurry-region') !== region || response.headers.get('x-gofurry-content-mode') !== 'SFW') {
+  const headers = contentMode === 'NSFW' ? { 'X-GoFurry-Content-Mode': contentMode } : undefined
+  const response = await readCatalogAPI(url, AbortSignal.any([signal, AbortSignal.timeout(3000)]), headers)
+  if (response.headers.get('x-gofurry-region') !== region || response.headers.get('x-gofurry-content-mode') !== contentMode) {
     await response.body?.cancel()
     throw new Error('Game API region or visibility mismatch')
   }

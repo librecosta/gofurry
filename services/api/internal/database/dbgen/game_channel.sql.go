@@ -582,22 +582,81 @@ func (q *Queries) GameProfileRelease(ctx context.Context, arg GameProfileRelease
 }
 
 const listGameCollections = `-- name: ListGameCollections :many
-SELECT public_id,slug,localizations,first_published_at FROM game_collections c
-WHERE status='published' AND c.first_published_at<=$1::timestamptz
-AND (NOT $2::boolean OR c.first_published_at<$3::timestamptz
- OR (c.first_published_at=$3 AND c.public_id>$4::text))
-AND ($5::text='' OR EXISTS (SELECT 1 FROM jsonb_array_elements(c.localizations) t
- WHERE strpos(normalize(lower(t->>'name'),NFKC),$5)>0 OR strpos(normalize(lower(t->>'summary'),NFKC),$5)>0))
-ORDER BY first_published_at DESC,public_id LIMIT $6::integer
+WITH collections AS MATERIALIZED (
+ SELECT id,public_id,slug,localizations,first_published_at FROM game_collections
+ WHERE status='published' AND (first_published_at IS NULL OR first_published_at<=$2::timestamptz)
+), visible AS MATERIALIZED (
+ -- Use the same publication authority as detail members and game profiles.
+ SELECT m.collection_id,m.game_id,m.position,g.public_id,g.first_published_at
+ FROM collections c JOIN game_collection_effective_members m ON m.collection_id=c.id
+ JOIN game_channel_public g ON g.id=m.game_id
+ WHERE g.first_published_at IS NULL OR g.first_published_at<=$2::timestamptz
+), counts AS (
+ SELECT collection_id,count(*) AS member_count FROM visible GROUP BY collection_id
+), matched AS MATERIALIZED (
+ SELECT c.id, c.public_id, c.slug, c.localizations, c.first_published_at,coalesce(n.member_count,0)::bigint AS member_count,
+ CASE WHEN $1::text IN ('name_asc','name_desc') THEN coalesce((
+  SELECT normalize(lower(t.copy->>'name'),NFKC) FROM jsonb_array_elements(c.localizations) WITH ORDINALITY t(copy,position)
+  ORDER BY (t.copy->>'locale'=$3::text) DESC,t.position LIMIT 1
+ ),'') ELSE '' END COLLATE "C" AS name_key
+ FROM collections c LEFT JOIN counts n ON n.collection_id=c.id
+ WHERE $4::text='' OR EXISTS (SELECT 1 FROM jsonb_array_elements(c.localizations) t
+  WHERE strpos(normalize(lower(t->>'name'),NFKC),$4)>0 OR strpos(normalize(lower(t->>'summary'),NFKC),$4)>0)
+ OR EXISTS (SELECT 1 FROM visible m JOIN game_channel_locales t ON t.game_id=m.game_id
+  WHERE m.collection_id=c.id AND strpos(normalize(lower(t.name),NFKC),$4)>0)
+), ranked AS (
+ SELECT m.id, m.public_id, m.slug, m.localizations, m.first_published_at, m.member_count, m.name_key,($1::text='published_desc' AND m.first_published_at IS NULL)::integer AS bucket,
+ CASE $1::text WHEN 'published_desc' THEN -coalesce((extract(epoch FROM m.first_published_at)*1000000)::bigint,0)
+  WHEN 'members_desc' THEN -m.member_count WHEN 'members_asc' THEN m.member_count ELSE 0 END::bigint AS ordering
+ FROM matched m
+), picked AS MATERIALIZED (
+ SELECT r.id, r.public_id, r.slug, r.localizations, r.first_published_at, r.member_count, r.name_key, r.bucket, r.ordering FROM ranked r
+ WHERE NOT $5::boolean OR (r.bucket,r.ordering)>($6::integer,$7::bigint)
+ OR ((r.bucket,r.ordering)=($6,$7) AND (
+  ($1::text='name_desc' AND r.name_key<$8::text COLLATE "C")
+  OR ($1::text<>'name_desc' AND r.name_key>$8::text COLLATE "C")
+  OR (r.name_key=$8::text COLLATE "C" AND r.public_id>$9::text)))
+ ORDER BY r.bucket,r.ordering,CASE WHEN $1::text='name_desc' THEN r.name_key END DESC,r.name_key,r.public_id
+ LIMIT $10::integer
+), artwork AS MATERIALIZED (
+ SELECT g.game_id,game_public_cover(g.game_id,$3::text) AS cover,
+  game_public_image(g.game_id,$3::text,'portrait') AS portrait
+ FROM (SELECT DISTINCT m.game_id FROM picked p JOIN visible m ON m.collection_id=p.id) g
+), previews AS (
+ SELECT m.collection_id,m.public_id,a.cover,a.portrait,
+ row_number() OVER (PARTITION BY m.collection_id ORDER BY m.position NULLS LAST,
+  (a.portrait IS NOT NULL) DESC,m.first_published_at DESC NULLS LAST,m.public_id) AS priority
+ FROM picked p JOIN visible m ON m.collection_id=p.id JOIN artwork a ON a.game_id=m.game_id
+ WHERE a.cover IS NOT NULL OR a.portrait IS NOT NULL
+), distinct_previews AS (
+ SELECT DISTINCT ON (collection_id,coalesce(portrait->>'full_url',cover->>'full_url')) collection_id, public_id, cover, portrait, priority
+ FROM previews WHERE coalesce(portrait->>'full_url',cover->>'full_url') IS NOT NULL
+ ORDER BY collection_id,coalesce(portrait->>'full_url',cover->>'full_url'),priority
+), numbered_previews AS (
+ SELECT collection_id, public_id, cover, portrait, priority,row_number() OVER (PARTITION BY collection_id ORDER BY priority) AS tile FROM distinct_previews
+), collection_art AS (
+ SELECT collection_id,jsonb_agg(jsonb_build_object('public_id',public_id,'cover',cover,'portrait',portrait) ORDER BY tile) AS items
+ FROM numbered_previews WHERE tile<=3 GROUP BY collection_id
+), total AS (SELECT count(*)::bigint AS n FROM matched)
+SELECT coalesce(p.public_id,'')::text AS public_id,coalesce(p.slug,'')::text AS slug,
+ p.localizations,p.first_published_at,coalesce(p.member_count,0)::bigint AS member_count,
+ coalesce(a.items,'[]'::jsonb)::jsonb AS preview_games,total.n::bigint AS total,
+ coalesce(p.bucket,0)::integer AS cursor_bucket,coalesce(p.ordering,0)::bigint AS cursor_ordering,coalesce(p.name_key,'')::text AS cursor_name
+FROM total LEFT JOIN picked p ON true LEFT JOIN collection_art a ON a.collection_id=p.id
+ORDER BY p.bucket,p.ordering,CASE WHEN $1::text='name_desc' THEN p.name_key END DESC,p.name_key,p.public_id
 `
 
 type ListGameCollectionsParams struct {
-	AsOf      pgtype.Timestamptz `json:"as_of"`
-	HasAfter  bool               `json:"has_after"`
-	AfterTime pgtype.Timestamptz `json:"after_time"`
-	AfterID   string             `json:"after_id"`
-	Keyword   string             `json:"keyword"`
-	TakeRows  int32              `json:"take_rows"`
+	SortKey       string             `json:"sort_key"`
+	AsOf          pgtype.Timestamptz `json:"as_of"`
+	Locale        string             `json:"locale"`
+	Keyword       string             `json:"keyword"`
+	HasAfter      bool               `json:"has_after"`
+	AfterBucket   int32              `json:"after_bucket"`
+	AfterOrdering int64              `json:"after_ordering"`
+	AfterName     string             `json:"after_name"`
+	AfterID       string             `json:"after_id"`
+	TakeRows      int32              `json:"take_rows"`
 }
 
 type ListGameCollectionsRow struct {
@@ -605,15 +664,25 @@ type ListGameCollectionsRow struct {
 	Slug             string             `json:"slug"`
 	Localizations    []byte             `json:"localizations"`
 	FirstPublishedAt pgtype.Timestamptz `json:"first_published_at"`
+	MemberCount      int64              `json:"member_count"`
+	PreviewGames     []byte             `json:"preview_games"`
+	Total            int64              `json:"total"`
+	CursorBucket     int32              `json:"cursor_bucket"`
+	CursorOrdering   int64              `json:"cursor_ordering"`
+	CursorName       string             `json:"cursor_name"`
 }
 
 func (q *Queries) ListGameCollections(ctx context.Context, arg ListGameCollectionsParams) ([]ListGameCollectionsRow, error) {
 	rows, err := q.db.Query(ctx, listGameCollections,
+		arg.SortKey,
 		arg.AsOf,
-		arg.HasAfter,
-		arg.AfterTime,
-		arg.AfterID,
+		arg.Locale,
 		arg.Keyword,
+		arg.HasAfter,
+		arg.AfterBucket,
+		arg.AfterOrdering,
+		arg.AfterName,
+		arg.AfterID,
 		arg.TakeRows,
 	)
 	if err != nil {
@@ -628,6 +697,12 @@ func (q *Queries) ListGameCollections(ctx context.Context, arg ListGameCollectio
 			&i.Slug,
 			&i.Localizations,
 			&i.FirstPublishedAt,
+			&i.MemberCount,
+			&i.PreviewGames,
+			&i.Total,
+			&i.CursorBucket,
+			&i.CursorOrdering,
+			&i.CursorName,
 		); err != nil {
 			return nil, err
 		}

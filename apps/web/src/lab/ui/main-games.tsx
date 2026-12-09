@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import type { Locale } from '../../locale-path'
 import { GameCard } from '../../games/game-card'
-import type { Game } from '../../games/data'
+import { CollectionCard } from '../../games/collection-card'
+import type { CollectionSummary, Game } from '../../games/data'
 import { GameShowcase, type ShowcaseSlide } from '../../games/game-showcase'
 import { GenreLinks } from '../../games/genre-links'
 import { genrePalette, genrePalettes } from '../../games/genre-palette'
@@ -117,6 +118,56 @@ export function GameCards() {
         <SectionHeader title="Long titles and missing data" as="h3" />
         <div className={styles.cards}>{[long, sparse].map(game => <GameCard key={game.public_id} game={game} locale={locale} region={region} />)}</div>
       </section>
+    </div>
+  </Specimen>
+}
+
+export function CollectionCards() {
+  const [locale, setLocale] = useState<Locale>('en')
+  const [a, b, c, d, e, f] = [0, 1, 2, 3, 8, 5].map(index => {
+    const { public_id, cover, portrait } = sample(index, locale)
+    return { public_id, cover, portrait }
+  })
+  const collections: CollectionSummary[] = [
+    {
+      public_id: 'gcccccccccccccc1', slug: 'small-worlds', first_published_at: null, member_count: 12, preview_games: [a, b, { ...c, portrait: undefined }],
+      localizations: [
+        { locale: 'en', name: 'Small Worlds, Long Walks', summary: 'Take the scenic route through islands, forests and towns where the best discoveries happen away from the main path. These games invite you to explore at your own pace and linger a little longer.' },
+        { locale: 'zh', name: '小小世界，漫长旅途', summary: '穿过岛屿、森林和小镇，在主路之外寻找意外的风景。在这些游戏里，你可以按自己的节奏探索，也可以在喜欢的地方多停留一会儿。' },
+      ],
+    },
+    {
+      public_id: 'gcccccccccccccc2', slug: 'after-the-last-train', first_published_at: null, member_count: 2, preview_games: [d, e],
+      localizations: [
+        { locale: 'en', name: 'After the Last Train: Stories from the Far Side of Town' },
+        { locale: 'zh', name: '末班列车之后：关于远方、故乡与归途的游戏故事' },
+      ],
+    },
+    {
+      public_id: 'gcccccccccccccc3', slug: 'field-notes', first_published_at: null, member_count: 1, preview_games: [f],
+      localizations: [
+        { locale: 'en', name: 'Field Notes', summary: 'Bring a notebook and follow the small details.' },
+        { locale: 'zh', name: '野外手记', summary: '带上笔记本，跟随沿途的小小线索。' },
+      ],
+    },
+    {
+      public_id: 'gcccccccccccccc4', slug: 'winter-archive', first_published_at: null, member_count: 0, preview_games: [],
+      localizations: [{ locale: 'en', name: 'Winter Archive' }, { locale: 'zh', name: '冬日档案' }],
+    },
+    {
+      public_id: 'gcccccccccccccc5', slug: 'tiny-worlds', first_published_at: null, member_count: 3, preview_games: [],
+      localizations: [{ locale: 'en', name: 'Tiny Worlds' }, { locale: 'zh', name: '微缩世界' }],
+    },
+  ]
+  return <Specimen id="collection-cards" title="Collection cards" description="Collection previews with official Steam artwork."
+    usage={'<CollectionCard collection={collection} locale="en" region="INTL" />'}
+    sources={[[ 'CollectionCard', 'games/collection-card.tsx' ]]}>
+    <div className={styles.stage} lang={locale}>
+      {localePicker(locale, setLocale)}
+      <div className={styles.collectionPreview}>
+        <div className={styles.collectionCards}>{collections.map(collection =>
+          <CollectionCard key={collection.public_id} collection={collection} locale={locale} region={region} />)}</div>
+      </div>
     </div>
   </Specimen>
 }

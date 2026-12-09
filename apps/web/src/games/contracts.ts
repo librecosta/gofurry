@@ -1,4 +1,5 @@
-import { editorialCode, publicID, publicSlug, type Directory, type EditorialLabel, type Game, type GameCardSummary, type List, type Summary } from './data'
+import { editorialCode, publicID, publicSlug, type CollectionPreviewGame, type CollectionSummary, type Directory, type EditorialLabel, type Game, type GameCardSummary, type List, type Summary } from './data'
+import { publishedMediaURL } from './published-media'
 
 export function record(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value)
@@ -33,9 +34,29 @@ export function list<T>(value: unknown, isItem: (candidate: unknown) => candidat
     (value.after === undefined || (typeof value.after === 'string' && /^[A-Za-z0-9_-]{1,2048}$/.test(value.after)))
 }
 
+export function count(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+}
+
+function collectionPreview(value: unknown): value is CollectionPreviewGame {
+  const image = (media: unknown) => record(media) && !!publishedMediaURL(media.full_url) &&
+    (media.thumbnail_url === undefined || !!publishedMediaURL(media.thumbnail_url))
+  return record(value) && typeof value.public_id === 'string' && publicID.test(value.public_id) &&
+    (value.cover !== undefined || value.portrait !== undefined) &&
+    (value.cover === undefined || image(value.cover)) && (value.portrait === undefined || image(value.portrait))
+}
+
+export function collectionSummary(value: unknown): value is CollectionSummary {
+  return summary(value) && 'member_count' in value && count(value.member_count) &&
+    (value.first_published_at === null || typeof value.first_published_at === 'string' && Number.isFinite(Date.parse(value.first_published_at))) &&
+    'preview_games' in value && Array.isArray(value.preview_games) &&
+    value.preview_games.length <= Math.min(3, value.member_count) && value.preview_games.every(collectionPreview) &&
+    new Set(value.preview_games.map(game => game.public_id)).size === value.preview_games.length
+}
+
 export function decodeGameDirectory(value: unknown): Directory {
   if (list(value, game) && 'genre_options' in value && Array.isArray(value.genre_options) && value.genre_options.every(editorialLabel) &&
-    'total' in value && typeof value.total === 'number' && Number.isSafeInteger(value.total) && value.total >= 0 &&
+    'total' in value && count(value.total) &&
     'taxonomy' in value && Array.isArray(value.taxonomy) && value.taxonomy.every(group => editorialLabel(group) &&
       'terms' in group && Array.isArray(group.terms) && group.terms.every(editorialLabel))) return value as Directory
   throw new Error('Invalid games directory response')

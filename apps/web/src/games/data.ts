@@ -6,6 +6,7 @@ export const systems = ['windows', 'macos', 'linux', 'android', 'ios', 'web', 'n
 export const phases = ['upcoming', 'released', 'unknown'] as const
 export const prices = ['free', 'discount'] as const
 export const sorts = ['added_desc', 'heat_7d', 'release_desc', 'upcoming_asc', 'updated_desc', 'price_asc', 'price_desc', 'discount_desc', 'name_asc'] as const
+export const collectionSorts = ['published_desc', 'members_desc', 'members_asc', 'name_asc', 'name_desc'] as const
 export const dateFilters = ['released_from', 'released_to', 'playable_from', 'playable_to', 'planned_from', 'planned_to'] as const
 
 export type Copy = { locale: Locale; name: string; summary?: string }
@@ -32,6 +33,9 @@ export type Game = GameCardSummary & {
     amounts: { currency: 'CNY' | 'USD' | 'HKD'; initial: number; final: number; discount_percent: number } | null }
 }
 export type List<T> = { items: T[]; after?: string }
+export type CollectionPreviewGame = Pick<Game, 'public_id' | 'cover' | 'portrait'>
+export type CollectionSummary = Summary & { member_count: number; preview_games: CollectionPreviewGame[] }
+export type CollectionList = List<CollectionSummary> & { total: number }
 export type TaxonomyGroup = EditorialLabel & { terms: EditorialLabel[] }
 export type Directory = List<Game> & { total: number; genre_options: EditorialLabel[]; taxonomy: TaxonomyGroup[] }
 export const directoryPageSize = 32
@@ -43,7 +47,7 @@ export type Home = {
   news: (Pick<Summary, "public_id" | "slug" | "localizations"> & { gid: string; app_id: string; title: string; url: string; published_at: string;
     article_id?: string; author?: string; cover_url?: string; game_cover?: Game["cover"] })[]
 }
-export type Collection = Summary & { members: List<Game> }
+export type Collection = Summary & { member_count: number; members: List<Game> }
 export type Kind = 'home' | 'directory' | 'collections' | 'members'
 export type Criteria = { q?: string; genre?: string; tag?: string; store?: string; system?: string; phase?: string; price?: string; market?: string; min_price?: string; max_price?: string; language?: string; tags?: string;
   released_from?: string; released_to?: string; playable_from?: string; playable_to?: string; planned_from?: string; planned_to?: string; sort?: string; after?: string; view?: string }
@@ -61,7 +65,7 @@ export function criteriaQuery(c: Criteria) {
   const query = new URLSearchParams()
   for (const key of ['q', 'genre', 'tag', 'store', 'system', 'phase', 'price', 'market', 'min_price', 'max_price', 'language', 'tags', ...dateFilters, 'sort', 'view', 'after'] as const) {
     const value = c[key]
-    if (value && !(key === 'sort' && value === 'added_desc') && !(key === 'view' && value === 'editorial')) query.set(key, value)
+    if (value && !(key === 'sort' && (value === 'added_desc' || value === 'published_desc')) && !(key === 'view' && value === 'editorial')) query.set(key, value)
   }
   return query.size ? '?' + query.toString() : ''
 }
@@ -70,7 +74,7 @@ export function parseCriteria(raw: string, kind: Kind): Criteria | null {
   if (raw.length > 6000 || /%(?![0-9A-Fa-f]{2})/.test(raw)) return null
   const out: Criteria = {}
   const allowed = kind === 'directory' ? ['q','genre','tag','store','system','phase','price','market','min_price','max_price','language','tags',...dateFilters,'sort','after']
-    : kind === 'collections' ? ['q','after'] : kind === 'members' ? ['view','after'] : []
+    : kind === 'collections' ? ['q','sort','after'] : kind === 'members' ? ['view','after'] : []
   const seen = new Set<string>()
   for (const [key, value] of new URLSearchParams(raw)) {
     if (!allowed.includes(key) || seen.has(key) || /[\p{Cc}\uFFFD]/u.test(value)) return null
@@ -104,7 +108,8 @@ export function parseCriteria(raw: string, kind: Kind): Criteria | null {
       if (!/^[A-Za-z0-9_-]{1,2048}$/.test(value)) return null
       out.after = value
     } else {
-      const choices = { store: stores, system: systems, phase: phases, price: prices, market: ['cn', 'us', 'hk'], sort: sorts, view: ['editorial', 'timeline'] } as const
+      const choices = { store: stores, system: systems, phase: phases, price: prices, market: ['cn', 'us', 'hk'],
+        sort: kind === 'collections' ? collectionSorts : sorts, view: ['editorial', 'timeline'] } as const
       if (!Object.hasOwn(choices, key)) return null
       const name = key as keyof typeof choices
       const canonical = name === 'system' && value === 'mac' ? 'macos' : value

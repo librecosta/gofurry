@@ -4,6 +4,7 @@ import (
 	"context"
 	json "encoding/json/v2"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 	"uuid"
@@ -18,9 +19,20 @@ type CollectionSummary struct {
 	Summary
 	FirstPublishedAt *time.Time `json:"first_published_at"`
 }
+type CollectionPreviewGame struct {
+	PublicID string             `json:"public_id"`
+	Cover    *PublicGalleryItem `json:"cover,omitempty"`
+	Portrait *PublicGalleryItem `json:"portrait,omitempty"`
+}
+type CollectionCardSummary struct {
+	CollectionSummary
+	MemberCount  int64                   `json:"member_count"`
+	PreviewGames []CollectionPreviewGame `json:"preview_games"`
+}
 type PublicCollection struct {
 	CollectionSummary
-	Members ChannelPage[GameCard] `json:"members"`
+	MemberCount int64                 `json:"member_count"`
+	Members     ChannelPage[GameCard] `json:"members"`
 }
 type CollectionRecord struct {
 	CollectionSummary
@@ -39,38 +51,56 @@ func collectionSummary(id, slug string, text []byte, first pgtype.Timestamptz) (
 	return result, err
 }
 
-func (s *Service) GameCollections(ctx context.Context, market ChannelMarket, c ChannelCriteria) (ChannelPage[CollectionSummary], error) {
+func (s *Service) GameCollections(ctx context.Context, market ChannelMarket, c ChannelCriteria) (ChannelPage[CollectionCardSummary], error) {
+	var out ChannelPage[CollectionCardSummary]
 	if err := c.normalize("collections"); err != nil {
-		return ChannelPage[CollectionSummary]{}, err
+		return out, err
 	}
+	c.ContentMode = market.CollectionContentMode(c.ContentMode)
 	pos, err := newChannelCursor(c, market, "collections", "", 0)
 	if err != nil {
-		return ChannelPage[CollectionSummary]{}, err
+		return out, err
 	}
 	if s.pool == nil {
-		return ChannelPage[CollectionSummary]{}, ErrUnavailable
+		return out, ErrUnavailable
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	rows, err := dbgen.New(s.pool).ListGameCollections(ctx, dbgen.ListGameCollectionsParams{
-		AsOf: channelTime(pos.AsOf), HasAfter: pos.ID != "", AfterID: pos.ID, AfterTime: channelTime(pos.Ordering), Keyword: c.Keyword, TakeRows: c.Limit + 1,
+		AsOf: channelTime(pos.AsOf), Locale: c.Locale, SortKey: c.Sort, Keyword: c.Keyword, TakeRows: c.Limit + 1,
+		HasAfter: pos.ID != "", AfterID: pos.ID, AfterBucket: pos.Bucket, AfterOrdering: pos.Ordering, AfterName: pos.Name,
 	})
 	if err != nil {
-		return ChannelPage[CollectionSummary]{}, classify(err)
+		return out, classify(err)
 	}
-	out := ChannelPage[CollectionSummary]{Items: make([]CollectionSummary, 0, min(int(c.Limit), len(rows)))}
+	out.Items = make([]CollectionCardSummary, 0, min(int(c.Limit), len(rows)))
+	if len(rows) > 0 {
+		out.Total = &rows[0].Total
+	}
 	if len(rows) > int(c.Limit) {
 		rows = rows[:c.Limit]
 		last := rows[len(rows)-1]
-		pos.ID, pos.Ordering = last.PublicID, last.FirstPublishedAt.Time.UnixMicro()
+		pos.ID, pos.Bucket, pos.Ordering, pos.Name = last.PublicID, last.CursorBucket, last.CursorOrdering, last.CursorName
 		out.After = pos.encode()
 	}
 	for _, r := range rows {
+		if r.PublicID == "" {
+			continue
+		}
 		item, err := collectionSummary(r.PublicID, r.Slug, r.Localizations, r.FirstPublishedAt)
 		if err != nil {
-			return ChannelPage[CollectionSummary]{}, err
+			return out, err
 		}
-		out.Items = append(out.Items, item)
+		var previews []CollectionPreviewGame
+		if json.Unmarshal(r.PreviewGames, &previews) != nil {
+			return out, ErrUnavailable
+		}
+		for i := range previews {
+			previews[i].Cover = s.validPublicCover(previews[i].Cover)
+			previews[i].Portrait = s.validPublicCover(previews[i].Portrait)
+		}
+		previews = slices.DeleteFunc(previews, func(game CollectionPreviewGame) bool { return game.Cover == nil && game.Portrait == nil })
+		out.Items = append(out.Items, CollectionCardSummary{CollectionSummary: item, MemberCount: r.MemberCount, PreviewGames: previews})
 	}
 	return out, nil
 }
@@ -81,6 +111,9 @@ func (s *Service) PublicGameCollection(ctx context.Context, market ChannelMarket
 	}
 	if err := c.normalize("members"); err != nil {
 		return PublicCollection{}, err
+	}
+	if market.CollectionContentMode(c.ContentMode) == "SFW" {
+		c.ContentMode = ""
 	}
 	if s.pool == nil {
 		return PublicCollection{}, ErrUnavailable
@@ -104,7 +137,7 @@ func (s *Service) PublicGameCollection(ctx context.Context, market ChannelMarket
 	if err != nil {
 		return PublicCollection{}, err
 	}
-	return PublicCollection{CollectionSummary: heading, Members: members}, classify(tx.Commit(ctx))
+	return PublicCollection{CollectionSummary: heading, MemberCount: *members.Total, Members: members}, classify(tx.Commit(ctx))
 }
 
 func collectionRecord(ctx context.Context, q *dbgen.Queries, row dbgen.GameCollection) (CollectionRecord, error) {

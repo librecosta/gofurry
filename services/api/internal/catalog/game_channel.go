@@ -21,6 +21,13 @@ import (
 
 type ChannelMarket struct{ Region, Egress string }
 
+func (m ChannelMarket) CollectionContentMode(requested string) string {
+	if m.Region == "INTL" && requested == "NSFW" {
+		return "NSFW"
+	}
+	return "SFW"
+}
+
 func (m ChannelMarket) scope() (country, currency, egress string) {
 	if m.Region == "INTL" {
 		return "us", "USD", m.Egress
@@ -36,6 +43,7 @@ type ChannelCriteria struct {
 	MinPrice, MaxPrice                                        *int64
 	Limit                                                     int32
 	Tag                                                       string `json:",omitzero"`
+	ContentMode                                               string `json:",omitzero"`
 }
 
 func (c *ChannelCriteria) normalize(kind string) error {
@@ -55,6 +63,15 @@ func (c *ChannelCriteria) normalize(kind string) error {
 			c.Sort = "editorial"
 		}
 		if c.Sort != "editorial" && c.Sort != "timeline" {
+			return ErrInvalid
+		}
+		return nil
+	}
+	if kind == "collections" {
+		if c.Sort == "" {
+			c.Sort = "published_desc"
+		}
+		if !slices.Contains([]string{"published_desc", "members_desc", "members_asc", "name_asc", "name_desc"}, c.Sort) {
 			return ErrInvalid
 		}
 		return nil
@@ -385,7 +402,7 @@ func (s *Service) channelCards(ctx context.Context, q *dbgen.Queries, market Cha
 		return ChannelPage[GameCard]{}, classify(err)
 	}
 	result := ChannelPage[GameCard]{Items: make([]GameCard, 0, min(int(c.Limit), len(rows)))}
-	if kind == "directory" && len(rows) > 0 {
+	if len(rows) > 0 {
 		result.Total = &rows[0].Total
 	}
 	if len(rows) == 1 && rows[0].PublicID == "" {

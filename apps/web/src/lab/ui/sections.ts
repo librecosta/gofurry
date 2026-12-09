@@ -28,6 +28,7 @@ export const mainSections = [
   ['feedback', 'Feedback'],
   ['editorial', 'Editorial'],
   ['game-cards', 'Game cards'],
+  ['collection-cards', 'Collection cards'],
   ['game-genres', 'Game genres'],
   ['game-profile', 'Game Profile'],
   ['game-showcase', 'Game Showcase'],

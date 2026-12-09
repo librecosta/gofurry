@@ -11,6 +11,14 @@ import (
 func GameChannel(service *catalog.Service, market catalog.ChannelMarket, view string) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		var filters catalog.ChannelCriteria
+		collection := view == "collections" || view == "members"
+		if collection {
+			filters.ContentMode = market.CollectionContentMode(c.Get("X-GoFurry-Content-Mode"))
+			c.Set("X-GoFurry-Content-Mode", filters.ContentMode)
+			if market.Region == "INTL" {
+				c.Vary("X-GoFurry-Content-Mode")
+			}
+		}
 		filters.Locale = "zh"
 		if market.Region == "INTL" {
 			filters.Locale = "en"
@@ -73,7 +81,7 @@ func GameChannel(service *catalog.Service, market catalog.ChannelMarket, view st
 				filters.Phase = value
 			case key == "price" && view == "directory":
 				filters.Price = value
-			case key == "sort" && view == "directory", key == "view" && view == "members":
+			case key == "sort" && (view == "directory" || view == "collections"), key == "view" && view == "members":
 				filters.Sort = value
 			default:
 				invalid = true
@@ -92,12 +100,20 @@ func GameChannel(service *catalog.Service, market catalog.ChannelMarket, view st
 			return catalogResponse(c, data, err)
 		case "collections":
 			data, err := service.GameCollections(ctx, market, filters)
-			return catalogResponse(c, data, err)
+			return collectionResponse(c, filters.ContentMode, data, err)
 		default:
 			data, err := service.PublicGameCollection(ctx, market, c.Params("publicID"), filters)
-			return catalogResponse(c, data, err)
+			return collectionResponse(c, filters.ContentMode, data, err)
 		}
 	}
+}
+
+func collectionResponse(c fiber.Ctx, mode string, result any, err error) error {
+	if mode == "NSFW" && err == nil {
+		c.Set("Cache-Control", "private, no-store")
+		return c.JSON(result)
+	}
+	return catalogResponse(c, result, err)
 }
 
 func RandomGame(service *catalog.Service, market catalog.ChannelMarket) fiber.Handler {

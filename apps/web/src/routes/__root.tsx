@@ -2,7 +2,7 @@ import { createRootRoute, HeadContent, Link, Outlet, Scripts } from '@tanstack/r
 import type { ReactNode } from 'react'
 import mainDocument from '../styles/document.module.scss'
 import startDocument from '../start/styles/document.module.scss'
-import { mainAppearanceScript, MainPreferencesProvider, readMainPreferences, usePreferences } from '../preferences'
+import { isGameCollectionsPath, mainAppearanceScript, MainPreferencesProvider, readMainPreferences, usePreferences, type MainContentPreference } from '../preferences'
 import { readStartPreferences, StartPreferencesProvider, useStartPreferences } from '../start/preferences'
 import type { StartColorTheme } from '../start/color-theme'
 import type { StartMaterial } from '../start/start-materials'
@@ -69,9 +69,10 @@ function StartDocument({ preview }: { preview: boolean }) {
 }
 
 function MainDocument({ path }: { path: string }) {
-  const { theme, themePreference, locale, region } = usePreferences()
+  const { theme, themePreference, locale, region, contentPreference } = usePreferences()
   const publicShell = isPublicMainPath(path)
-  return <Document product="main" theme={theme} themePreference={themePreference} locale={locale} region={region} publicShell={publicShell}>
+  return <Document product="main" theme={theme} themePreference={themePreference} locale={locale} region={region} publicShell={publicShell}
+    contentMode={isGameCollectionsPath(path) ? contentPreference : undefined}>
     <ToastProvider closeLabel={locale === 'zh' ? '关闭通知' : undefined}>
       {publicShell ? <MainSiteShell pathname={path}><Outlet /></MainSiteShell> : <Outlet />}
       {import.meta.env.DEV && /^\/lab\/ui\/main\/?$/.test(path) && <DocumentScrollGauge label="Page scroll progress" />}
@@ -88,12 +89,13 @@ function MainNotFound() {
   </section>
 }
 
-function Document({ product, theme, themePreference, colorTheme, startMaterial, locale, region, publicShell, children }: {
-  product: 'start' | 'main'; theme: Theme; themePreference: ThemePreference; colorTheme?: StartColorTheme; startMaterial?: StartMaterial; locale: Locale; region: Region; publicShell?: boolean; children: ReactNode
+function Document({ product, theme, themePreference, colorTheme, startMaterial, locale, region, publicShell, contentMode = 'SFW', children }: {
+  product: 'start' | 'main'; theme: Theme; themePreference: ThemePreference; colorTheme?: StartColorTheme; startMaterial?: StartMaterial;
+  locale: Locale; region: Region; publicShell?: boolean; contentMode?: MainContentPreference; children: ReactNode
 }) {
   const styles = product === 'start' ? startDocument : mainDocument
   return (
-    <html lang={locale} data-product={product} data-theme={theme} data-theme-preference={themePreference} data-start-color-theme={colorTheme} data-start-material={startMaterial} data-region={region} data-content-mode="SFW" className={styles.document} suppressHydrationWarning={publicShell}>
+    <html lang={locale} data-product={product} data-theme={theme} data-theme-preference={themePreference} data-start-color-theme={colorTheme} data-start-material={startMaterial} data-region={region} data-content-mode={contentMode} className={styles.document} suppressHydrationWarning={publicShell}>
       <head>{publicShell && <script dangerouslySetInnerHTML={{ __html: mainAppearanceScript }} />}<HeadContent /></head>
       <body className={styles.body}>
         {product === 'start' && <div aria-hidden="true" data-page-dots className={startDocument.dots} />}

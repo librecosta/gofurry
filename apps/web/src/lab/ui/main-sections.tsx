@@ -12,7 +12,7 @@ import { Navigation } from './main-navigation'
 import { Overlays } from './main-overlays'
 import { Feedback } from './main-feedback'
 import { Editorial, Media } from './main-editorial'
-import { GameCards, GameGenreSpecimen, ShowcaseSpecimen, RankingsSpecimen } from './main-games'
+import { CollectionCards, GameCards, GameGenreSpecimen, ShowcaseSpecimen, RankingsSpecimen } from './main-games'
 import { GameProfileSpecimen } from './main-game-profile'
 import { Advertising } from './main-advertising'
 import { DataDisplay } from './main-data-display'
@@ -92,6 +92,7 @@ export const mainSectionViews = {
   feedback: Feedback,
   editorial: Editorial,
   'game-cards': GameCards,
+  'collection-cards': CollectionCards,
   'game-genres': GameGenreSpecimen,
   'game-profile': GameProfileSpecimen,
   'game-showcase': ShowcaseSpecimen,

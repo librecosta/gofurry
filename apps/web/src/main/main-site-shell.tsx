@@ -1,7 +1,7 @@
 import { useLocation, useMatches, useNavigate } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { defaultLocale, localizedPath, type Locale } from '../locale-path'
-import { usePreferences } from '../preferences'
+import { isGameCollectionsPath, usePreferences, type MainContentPreference } from '../preferences'
 import { ChannelNavigation } from './channel-navigation'
 import { GlobalFooter } from './global-footer'
 import { GlobalHeader } from './global-header'
@@ -29,11 +29,21 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
     void navigate({ to, search, hash: location.hash })
   }
 
+  function changeContent(next: MainContentPreference) {
+    if (next === preferences.contentPreference) return
+    preferences.setContentPreference(next)
+    if (isGameCollectionsPath(pathname)) {
+      const url = new URL(window.location.href)
+      url.searchParams.delete('after')
+      window.location.replace(url)
+    }
+  }
+
   return <div className={styles.shell}>
     <NavigationProgressBar />
     <GlobalHeader channel={channel} region={region} locale={locale} appearance={preferences.themePreference}
       contentPreference={preferences.contentPreference} onLocaleChange={changeLanguage}
-      onAppearanceChange={preferences.setTheme} onContentPreferenceChange={preferences.setContentPreference} />
+      onAppearanceChange={preferences.setTheme} onContentPreferenceChange={changeContent} />
     <ChannelNavigation pathname={pathname} locale={locale} region={region} />
     <main className={styles.content} data-channel={channel}><PageContainer>{children}</PageContainer></main>
     <GlobalFooter locale={locale} region={region} />

@@ -235,13 +235,68 @@ SELECT public_id,slug,external_key,gid,published_at,observation_id,article_id,ti
 FROM picked ORDER BY per_game,published_at DESC,gid DESC,public_id;
 
 -- name: ListGameCollections :many
-SELECT public_id,slug,localizations,first_published_at FROM game_collections c
-WHERE status='published' AND c.first_published_at<=sqlc.arg(as_of)::timestamptz
-AND (NOT sqlc.arg(has_after)::boolean OR c.first_published_at<sqlc.arg(after_time)::timestamptz
- OR (c.first_published_at=sqlc.arg(after_time) AND c.public_id>sqlc.arg(after_id)::text))
-AND (sqlc.arg(keyword)::text='' OR EXISTS (SELECT 1 FROM jsonb_array_elements(c.localizations) t
- WHERE strpos(normalize(lower(t->>'name'),NFKC),sqlc.arg(keyword))>0 OR strpos(normalize(lower(t->>'summary'),NFKC),sqlc.arg(keyword))>0))
-ORDER BY first_published_at DESC,public_id LIMIT sqlc.arg(take_rows)::integer;
+WITH collections AS MATERIALIZED (
+ SELECT id,public_id,slug,localizations,first_published_at FROM game_collections
+ WHERE status='published' AND (first_published_at IS NULL OR first_published_at<=sqlc.arg(as_of)::timestamptz)
+), visible AS MATERIALIZED (
+ -- Use the same publication authority as detail members and game profiles.
+ SELECT m.collection_id,m.game_id,m.position,g.public_id,g.first_published_at
+ FROM collections c JOIN game_collection_effective_members m ON m.collection_id=c.id
+ JOIN game_channel_public g ON g.id=m.game_id
+ WHERE g.first_published_at IS NULL OR g.first_published_at<=sqlc.arg(as_of)::timestamptz
+), counts AS (
+ SELECT collection_id,count(*) AS member_count FROM visible GROUP BY collection_id
+), matched AS MATERIALIZED (
+ SELECT c.*,coalesce(n.member_count,0)::bigint AS member_count,
+ CASE WHEN sqlc.arg(sort_key)::text IN ('name_asc','name_desc') THEN coalesce((
+  SELECT normalize(lower(t.copy->>'name'),NFKC) FROM jsonb_array_elements(c.localizations) WITH ORDINALITY t(copy,position)
+  ORDER BY (t.copy->>'locale'=sqlc.arg(locale)::text) DESC,t.position LIMIT 1
+ ),'') ELSE '' END COLLATE "C" AS name_key
+ FROM collections c LEFT JOIN counts n ON n.collection_id=c.id
+ WHERE sqlc.arg(keyword)::text='' OR EXISTS (SELECT 1 FROM jsonb_array_elements(c.localizations) t
+  WHERE strpos(normalize(lower(t->>'name'),NFKC),sqlc.arg(keyword))>0 OR strpos(normalize(lower(t->>'summary'),NFKC),sqlc.arg(keyword))>0)
+ OR EXISTS (SELECT 1 FROM visible m JOIN game_channel_locales t ON t.game_id=m.game_id
+  WHERE m.collection_id=c.id AND strpos(normalize(lower(t.name),NFKC),sqlc.arg(keyword))>0)
+), ranked AS (
+ SELECT m.*,(sqlc.arg(sort_key)::text='published_desc' AND m.first_published_at IS NULL)::integer AS bucket,
+ CASE sqlc.arg(sort_key)::text WHEN 'published_desc' THEN -coalesce((extract(epoch FROM m.first_published_at)*1000000)::bigint,0)
+  WHEN 'members_desc' THEN -m.member_count WHEN 'members_asc' THEN m.member_count ELSE 0 END::bigint AS ordering
+ FROM matched m
+), picked AS MATERIALIZED (
+ SELECT r.* FROM ranked r
+ WHERE NOT sqlc.arg(has_after)::boolean OR (r.bucket,r.ordering)>(sqlc.arg(after_bucket)::integer,sqlc.arg(after_ordering)::bigint)
+ OR ((r.bucket,r.ordering)=(sqlc.arg(after_bucket),sqlc.arg(after_ordering)) AND (
+  (sqlc.arg(sort_key)::text='name_desc' AND r.name_key<sqlc.arg(after_name)::text COLLATE "C")
+  OR (sqlc.arg(sort_key)::text<>'name_desc' AND r.name_key>sqlc.arg(after_name)::text COLLATE "C")
+  OR (r.name_key=sqlc.arg(after_name)::text COLLATE "C" AND r.public_id>sqlc.arg(after_id)::text)))
+ ORDER BY r.bucket,r.ordering,CASE WHEN sqlc.arg(sort_key)::text='name_desc' THEN r.name_key END DESC,r.name_key,r.public_id
+ LIMIT sqlc.arg(take_rows)::integer
+), artwork AS MATERIALIZED (
+ SELECT g.game_id,game_public_cover(g.game_id,sqlc.arg(locale)::text) AS cover,
+  game_public_image(g.game_id,sqlc.arg(locale)::text,'portrait') AS portrait
+ FROM (SELECT DISTINCT m.game_id FROM picked p JOIN visible m ON m.collection_id=p.id) g
+), previews AS (
+ SELECT m.collection_id,m.public_id,a.cover,a.portrait,
+ row_number() OVER (PARTITION BY m.collection_id ORDER BY m.position NULLS LAST,
+  (a.portrait IS NOT NULL) DESC,m.first_published_at DESC NULLS LAST,m.public_id) AS priority
+ FROM picked p JOIN visible m ON m.collection_id=p.id JOIN artwork a ON a.game_id=m.game_id
+ WHERE a.cover IS NOT NULL OR a.portrait IS NOT NULL
+), distinct_previews AS (
+ SELECT DISTINCT ON (collection_id,coalesce(portrait->>'full_url',cover->>'full_url')) *
+ FROM previews WHERE coalesce(portrait->>'full_url',cover->>'full_url') IS NOT NULL
+ ORDER BY collection_id,coalesce(portrait->>'full_url',cover->>'full_url'),priority
+), numbered_previews AS (
+ SELECT *,row_number() OVER (PARTITION BY collection_id ORDER BY priority) AS tile FROM distinct_previews
+), collection_art AS (
+ SELECT collection_id,jsonb_agg(jsonb_build_object('public_id',public_id,'cover',cover,'portrait',portrait) ORDER BY tile) AS items
+ FROM numbered_previews WHERE tile<=3 GROUP BY collection_id
+), total AS (SELECT count(*)::bigint AS n FROM matched)
+SELECT coalesce(p.public_id,'')::text AS public_id,coalesce(p.slug,'')::text AS slug,
+ p.localizations,p.first_published_at,coalesce(p.member_count,0)::bigint AS member_count,
+ coalesce(a.items,'[]'::jsonb)::jsonb AS preview_games,total.n::bigint AS total,
+ coalesce(p.bucket,0)::integer AS cursor_bucket,coalesce(p.ordering,0)::bigint AS cursor_ordering,coalesce(p.name_key,'')::text AS cursor_name
+FROM total LEFT JOIN picked p ON true LEFT JOIN collection_art a ON a.collection_id=p.id
+ORDER BY p.bucket,p.ordering,CASE WHEN sqlc.arg(sort_key)::text='name_desc' THEN p.name_key END DESC,p.name_key,p.public_id;
 
 -- name: FeaturedGameCollections :many
 SELECT c.public_id,c.slug,c.localizations,c.first_published_at FROM game_channel_features f
