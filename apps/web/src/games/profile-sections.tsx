@@ -71,7 +71,7 @@ export function DistributionChannels({ profile, locale, market, onMarketChange }
   if (!profile.sources.length) return null
   const primary = profile.sources.find(source => source.preferred && !source.demo && sourceURL(source)) ??
     profile.sources.find(source => !source.demo && sourceURL(source))
-  return <section aria-label={m.stores}>
+  return <section className={styles.distribution} aria-label={m.stores}>
     <div className={styles.railHeading}>
       <SectionHeader title={m.stores} variant="compact" />
       {steam && <SelectField label={m.market} hideLabel size="compact" options={marketOptions} value={market}

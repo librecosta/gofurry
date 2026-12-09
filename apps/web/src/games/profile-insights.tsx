@@ -190,27 +190,37 @@ function Charts({ data, playerData, page, source, market, setMarket, rangeContro
   const { locale } = page
   const m = profileCopy[locale]
   const c = copy[locale]
-  const bounds = data ?? playerData
-  const dates = bounds ? Array.from({ length: bounds.range }, (_, i) => Date.parse(bounds.from_day) + i * daily) : []
+  const days = (history?: Insights) => history
+    ? Array.from({ length: history.range }, (_, i) => Date.parse(history.from_day) + i * daily) : []
+  const playerDates = days(playerData)
+  const priceDates = days(data)
   const players = new Map(playerData?.player_days.map(value => [value.day, value]))
   const quotes = new Map(data?.price_days.map(value => [value.day, value]))
   const formatNumber = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format
   const formatDate = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', timeZone: 'UTC' }).format
   const currency = countries[market]
   const formatPrice = (value: number) => money(value, currency, locale, 'symbol')
+  const priceAxis = new Intl.NumberFormat(locale, {
+    style: 'currency', currency, minimumFractionDigits: 0, maximumFractionDigits: 2,
+  })
+  const emptyReading = (date: number) => ({ date: utcDate(dayKey(date), locale), rows: [{ label: c.noObservation, value: '—' }] })
   return <>
     <section className={styles.section}>
       <div className={styles.heading}><SectionHeader title={c.trend} variant="compact" />{rangeControl}</div>
-      {playerData ? <TimeSeriesChart title={c.trend} dates={dates} formatDate={formatDate} formatValue={formatNumber}
-        keyboardHint={c.keys} missing={m.none} tracks={[
-          { name: c.dailyPeak, color: '--brand-ink', values: dates.map(date => players.get(dayKey(date))?.maximum ?? null) },
-          { name: c.dailyAverage, color: '--link', dashed: true, values: dates.map(date => players.get(dayKey(date))?.average ?? null) },
+      <TimeSeriesChart title={c.trend} scope={source.external_key} dates={playerDates} formatDate={formatDate}
+        formatValue={formatNumber} keyboardHint={c.keys} missing={m.none} placeholder={playerData ? undefined : loading} tracks={[
+          { id: 'average', name: c.dailyAverage, color: 'blue', width: 2.5, area: true,
+            values: playerDates.map(date => players.get(dayKey(date))?.average ?? null) },
+          { id: 'peak', name: c.dailyPeak, color: 'gold', width: 1.9,
+            values: playerDates.map(date => players.get(dayKey(date))?.maximum ?? null) },
         ]} describe={date => {
           const point = players.get(dayKey(date))
-          return point ? [utcDate(point.day, locale), c.dailyPeak + ' ' + formatNumber(point.maximum),
-            c.dailyAverage + ' ' + formatNumber(point.average), m.samples + ' ' + formatNumber(point.samples)]
-            : [utcDate(dayKey(date), locale), c.noObservation]
-        }} /> : loading}
+          return point ? { date: utcDate(point.day, locale), rows: [
+            { label: c.dailyAverage, value: formatNumber(point.average), color: 'blue' },
+            { label: c.dailyPeak, value: formatNumber(point.maximum), color: 'gold' },
+            { label: m.samples, value: formatNumber(point.samples) },
+          ] } : emptyReading(date)
+        }} />
     </section>
     <RegionalPrices source={source} locale={locale} />
     <section className={styles.section}>
@@ -220,18 +230,23 @@ function Charts({ data, playerData, page, source, market, setMarket, rangeContro
           onValueChange={next => { const option = marketOptions.find(item => item.value === next); if (option) setMarket(option.value) }} />
       </div>
       <div className={styles.currentPrice}><Price source={source} market={market} locale={locale} /></div>
-      {data ? <TimeSeriesChart title={m.history} dates={dates} formatDate={formatDate} formatValue={formatPrice}
-        keyboardHint={c.keys} missing={m.none} tracks={[
-          { name: m.history, color: '--link', step: 'end', values: dates.map(date => {
+      <TimeSeriesChart title={m.history} scope={source.external_key + '/' + market} dates={priceDates}
+        formatDate={formatDate} formatValue={value => priceAxis.format(value / 100)}
+        keyboardHint={c.keys} missing={m.none} placeholder={data ? undefined : playerData ? loading : <span aria-hidden />} tracks={[
+          { id: 'price', name: m.history, color: 'amber', step: 'end', width: 2.4, area: true, values: priceDates.map(date => {
             const value = quotes.get(dayKey(date))
             return value?.state === 'free' ? null : value?.final ?? null
           }) },
         ]} describe={date => {
           const point = quotes.get(dayKey(date))
-          if (!point) return [utcDate(dayKey(date), locale), c.noObservation]
-          return [utcDate(point.day, locale), point.original === null ? '' : c.original + ' ' + formatPrice(point.original),
-            priceText(point, currency, locale), point.discount_percent ? c.discount + ' −' + point.discount_percent + '%' : '']
-        }} /> : playerData ? loading : <div aria-hidden className={styles.chartLoading} />}
+          if (!point) return emptyReading(date)
+          return { date: utcDate(point.day, locale), rows: [
+            { label: c.original, value: point.original === null ? '—' : formatPrice(point.original) },
+            { label: c.current, value: priceText(point, currency, locale), color: 'amber' },
+            { label: c.discount, value: point.discount_percent === null ? '—'
+              : point.discount_percent ? '−' + point.discount_percent + '%' : '0%' },
+          ] }
+        }} />
       {!!data?.price_days.length && <p className={styles.coverage}>{locale === 'zh' ? '每日最后一次观测，缺失日期断开显示。' : 'Last observation each day. Gaps mark missing dates.'}</p>}
     </section>
     {data && <Timeline data={data} page={page} />}
@@ -298,6 +313,6 @@ export default function ProfileInsights({ page, sources, market, onMarketChange,
       setMarket={onMarketChange} rangeControl={rangeControl} loading={result?.key === key
         ? <div role="status" className={styles.chartLoading}><p>{m.historyError}</p>
           <Button size="compact" variant="secondary" onClick={() => { setResult(undefined); retry(value => value + 1) }}>{m.retry}</Button></div>
-        : <p role="status" className={styles.chartLoading}>{m.loading}</p>} />
+        : <span role="status">{m.loading}</span>} />
   </div>
 }

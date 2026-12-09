@@ -140,6 +140,47 @@ for (const [width, colorScheme] of [[390, 'dark'], [1280, 'light']] as const) {
   })
 }
 
+test('share opens with an unselected canonical link and five direct web intents', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await page.addInitScript(() => {
+    const systemShare = () => { throw new Error('The share popover called a system sharing API') }
+    Object.defineProperty(navigator, 'share', { value: systemShare })
+    Object.defineProperty(navigator, 'canShare', { value: systemShare })
+  })
+  const errors: Error[] = []
+  page.on('pageerror', error => errors.push(error))
+  await images(page)
+  await page.goto(path(1) + '?tab=media')
+  const trigger = page.getByRole('button', { name: 'Share game' })
+  await trigger.press('Enter')
+  const dialog = page.getByRole('dialog', { name: 'Share link' })
+  const input = dialog.getByRole('textbox', { name: 'Public link' })
+  const title = await page.locator('[data-game-profile] h1').innerText()
+  const canonical = (await page.locator('link[rel=canonical]').getAttribute('href'))!
+  expect(await input.inputValue()).toBe(canonical)
+  expect(await input.evaluate(el => (el as HTMLInputElement).selectionStart === (el as HTMLInputElement).selectionEnd)).toBe(true)
+  expect(await dialog.getByRole('link').count()).toBe(5)
+  for (const [platform, endpoint, expected] of [
+    ['X', 'https://x.com/intent/tweet', { url: canonical, text: title }],
+    ['Telegram', 'https://t.me/share/url', { url: canonical, text: title }],
+    ['Bluesky', 'https://bsky.app/intent/compose', { text: title + '\n' + canonical }],
+    ['Facebook', 'https://www.facebook.com/sharer/sharer.php', { u: canonical }],
+    ['WhatsApp', 'https://wa.me/', { text: title + '\n' + canonical }],
+  ] as const) {
+    const link = dialog.getByRole('link', { name: platform })
+    const to = new URL((await link.getAttribute('href'))!)
+    expect(to.origin + to.pathname).toBe(endpoint)
+    expect(Object.fromEntries(to.searchParams)).toEqual(expected)
+    await expect(link).toHaveAttribute('target', '_blank')
+  }
+  await dialog.getByRole('button', { name: 'Copy link' }).click()
+  await expect(dialog.getByRole('status')).toHaveText('Link copied')
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(canonical)
+  await page.keyboard.press('Escape')
+  await expect(trigger).toBeFocused()
+  expect(errors).toEqual([])
+})
+
 test('catalog entry and exit keep one document, its media policy and scroll history', async ({ page, request }) => {
   await images(page)
   const directory = await page.goto('/en/games/directory')

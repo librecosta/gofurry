@@ -37,10 +37,10 @@ export function FieldFrame({ id, label, description, error, children, hideLabel 
   </div>
 }
 
-type TextFieldProps = FieldProps & Omit<ComponentPropsWithRef<'input'>, 'size'>
-export function TextField({ id, label, description, error, size, className, type = 'text', ...props }: TextFieldProps) {
+type TextFieldProps = FieldProps & Omit<ComponentPropsWithRef<'input'>, 'size'> & { hideLabel?: boolean }
+export function TextField({ id, label, description, error, size, className, type = 'text', hideLabel, ...props }: TextFieldProps) {
   const control = useFieldControl({ id, description, error, 'aria-describedby': props['aria-describedby'] })
-  return <FieldFrame id={control.id} label={label} description={description} error={error}>
+  return <FieldFrame id={control.id} label={label} description={description} error={error} hideLabel={hideLabel}>
     <input {...props} {...control} aria-invalid={control['aria-invalid'] ?? props['aria-invalid']}
       className={cx(styles.control, className)} type={type} data-size={size} />
   </FieldFrame>
@@ -59,7 +59,6 @@ type SearchFieldProps = Omit<TextFieldProps, 'type' | 'value' | 'defaultValue' |
   value: string
   onValueChange: (value: string) => void
   clearLabel?: string
-  hideLabel?: boolean
   inputRef?: RefObject<HTMLInputElement | null>
 }
 

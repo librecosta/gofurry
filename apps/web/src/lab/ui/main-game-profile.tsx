@@ -77,9 +77,9 @@ export function GameProfileSpecimen({ content }: { content?: ContentSamples }) {
   const [scenario, setScenario] = useState<Scenario>('published')
   const [history, setHistory] = useState<typeof histories[number]['value']>('continuous')
   const sample = content?.gameProfile
-  return <Specimen id="game-profile" title="Game Profile" description="Published profile data with selectable release and distribution examples."
+  return <Specimen id="game-profile" title="Game Profile" description="Published profile with social sharing and selectable release, distribution, and chart states."
     sources={ [['Composition', 'games/profile.tsx'], ['Identity and distribution', 'games/profile-sections.tsx'],
-      ['Media browser', 'games/profile-published-gallery.tsx'], ['Share', 'main/ui/share-popover.tsx'], ['Insights', 'games/profile-insights.tsx'], ['Game information', 'games/profile-rich-details.tsx']] }
+      ['Media browser', 'games/profile-published-gallery.tsx'], ['Social sharing', 'main/ui/share-popover.tsx'], ['Time series', 'main/ui/time-series-chart.tsx'], ['Insights', 'games/profile-insights.tsx'], ['Game information', 'games/profile-rich-details.tsx']] }
     usage={'<GameProfileComposition page={page} tab={tab} onTabChange={setTab} loadMedia={loadMedia} />'}>
     {sample ? <>
       <SegmentedControl label="Profile scenario" choices={scenarios} value={scenario} onChange={setScenario} />

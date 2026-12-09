@@ -1,24 +1,79 @@
 .chart { min-inline-size: 0; }
+
+.plot {
+  position: relative;
+  min-inline-size: 0;
+  block-size: clamp(220px, 27vw, 300px);
+}
+
 .canvas {
   inline-size: 100%;
-  block-size: clamp(205px, 26vw, 285px);
+  block-size: 100%;
   min-inline-size: 0;
   touch-action: pan-y;
+  &[data-available='false'] { visibility: hidden; }
   &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: var(--radius-small); }
 }
+
 .legend {
   display: flex;
-  justify-content: center;
   flex-wrap: wrap;
   gap: var(--space-8) var(--space-16);
   list-style: none;
   padding: 0;
-  margin: var(--space-8) 0 0;
+  margin: var(--space-4) 0 var(--space-8);
   color: var(--text-secondary);
   font-size: var(--type-metadata-size);
   li { display: flex; align-items: center; gap: var(--space-4); }
-  span { inline-size: 1rem; border-block-start: 2px solid currentColor; }
-  [data-dashed] { border-block-start-style: dashed; }
+  span { inline-size: 16px; border-radius: var(--radius-full); background: var(--chart-marker); }
 }
-.accessible { position: absolute; inline-size: 1px; block-size: 1px; clip-path: inset(50%); overflow: hidden; }
-.missing { color: var(--text-secondary); font-size: var(--type-ui-size); }
+
+.chart [data-color='blue'] { --chart-marker: var(--chart-blue); }
+.chart [data-color='gold'] { --chart-marker: var(--chart-gold); }
+.chart [data-color='amber'] { --chart-marker: var(--chart-amber); }
+
+.canvas .tooltip {
+  border-radius: var(--radius-medium) !important;
+  box-shadow: 0 3px 12px rgb(0 0 0 / 0.13) !important;
+}
+
+.tooltipContent {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--space-4) var(--space-16);
+  min-inline-size: 132px;
+  line-height: 1.4;
+
+  strong {
+    grid-column: 1 / -1;
+    color: var(--text);
+    font-weight: var(--type-ui-weight-emphasis);
+    padding-block-end: var(--space-4);
+  }
+}
+.tooltipLabel {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  color: var(--text-secondary);
+
+  i { inline-size: 7px; block-size: 7px; border-radius: var(--radius-full); background: var(--chart-marker); }
+}
+.tooltipValue { text-align: end; font-variant-numeric: tabular-nums; color: var(--text); }
+
+.placeholder {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  color: var(--text-secondary);
+}
+
+.accessible {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+  white-space: nowrap;
+}
