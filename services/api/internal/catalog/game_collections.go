@@ -225,7 +225,7 @@ func (s *Service) EditGameCollection(ctx context.Context, id string, rev int64, 
 }
 
 func (s *Service) SetGameCollectionMembers(ctx context.Context, id string, rev int64, ids []string) (CollectionRecord, error) {
-	if len(ids) > 512 {
+	if len(ids) > maxCollectionPins {
 		return CollectionRecord{}, ErrInvalid
 	}
 	seen := make(map[string]bool, len(ids))
@@ -236,6 +236,15 @@ func (s *Service) SetGameCollectionMembers(ctx context.Context, id string, rev i
 		seen[id] = true
 	}
 	return s.changeCollection(ctx, id, rev, func(ctx context.Context, q *dbgen.Queries, row dbgen.GameCollection) (dbgen.GameCollection, error) {
+		excluded, err := q.ManagementCollectionExclusions(ctx, row.ID)
+		if err != nil {
+			return row, err
+		}
+		for _, id := range excluded {
+			if seen[id] {
+				return row, ErrInvalid
+			}
+		}
 		if err := q.ClearGameCollectionMembers(ctx, row.ID); err != nil {
 			return row, err
 		}
@@ -273,7 +282,7 @@ func (s *Service) SetGameCollectionStatus(ctx context.Context, id string, rev in
 				return row, ErrInvalid
 			}
 			d := PublicationDecision{Actor: actor.ActorID.String(), Reason: publicationReason("Collection", action, row.Status, next.Status), ManagementRequestID: &actor.RequestID}
-			err = d.Save(ctx, q, "collection", row.ID, next.Revision, action)
+			err = d.Save(ctx, q, "collection", row.ID, collectionEditRevision(next), action)
 		}
 		return next, err
 	})

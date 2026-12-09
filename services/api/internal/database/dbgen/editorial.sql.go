@@ -163,30 +163,24 @@ func (q *Queries) ListGameTaxonomy(ctx context.Context) ([]ListGameTaxonomyRow, 
 }
 
 const managementCollectionExclusions = `-- name: ManagementCollectionExclusions :many
-SELECT g.public_id,coalesce((SELECT name FROM game_channel_locales l
- WHERE l.game_id=g.id ORDER BY l.locale DESC LIMIT 1),g.public_id)::text AS name
+SELECT g.public_id
 FROM game_collection_exclusions e JOIN games g ON g.id=e.game_id
 WHERE e.collection_id=$1 ORDER BY g.public_id
 `
 
-type ManagementCollectionExclusionsRow struct {
-	PublicID string `json:"public_id"`
-	Name     string `json:"name"`
-}
-
-func (q *Queries) ManagementCollectionExclusions(ctx context.Context, collectionID uuid.UUID) ([]ManagementCollectionExclusionsRow, error) {
+func (q *Queries) ManagementCollectionExclusions(ctx context.Context, collectionID uuid.UUID) ([]string, error) {
 	rows, err := q.db.Query(ctx, managementCollectionExclusions, collectionID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ManagementCollectionExclusionsRow{}
+	items := []string{}
 	for rows.Next() {
-		var i ManagementCollectionExclusionsRow
-		if err := rows.Scan(&i.PublicID, &i.Name); err != nil {
+		var public_id string
+		if err := rows.Scan(&public_id); err != nil {
 			return nil, err
 		}
-		items = append(items, i)
+		items = append(items, public_id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -195,29 +189,24 @@ func (q *Queries) ManagementCollectionExclusions(ctx context.Context, collection
 }
 
 const managementCollectionTags = `-- name: ManagementCollectionTags :many
-SELECT t.code,t.zh AS name
+SELECT t.code
 FROM game_collection_taxonomy_rules r JOIN game_taxonomy_terms t ON t.code=r.code
 WHERE r.collection_id=$1 ORDER BY t.domain,t.position
 `
 
-type ManagementCollectionTagsRow struct {
-	Code string `json:"code"`
-	Name string `json:"name"`
-}
-
-func (q *Queries) ManagementCollectionTags(ctx context.Context, collectionID uuid.UUID) ([]ManagementCollectionTagsRow, error) {
+func (q *Queries) ManagementCollectionTags(ctx context.Context, collectionID uuid.UUID) ([]string, error) {
 	rows, err := q.db.Query(ctx, managementCollectionTags, collectionID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ManagementCollectionTagsRow{}
+	items := []string{}
 	for rows.Next() {
-		var i ManagementCollectionTagsRow
-		if err := rows.Scan(&i.Code, &i.Name); err != nil {
+		var code string
+		if err := rows.Scan(&code); err != nil {
 			return nil, err
 		}
-		items = append(items, i)
+		items = append(items, code)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

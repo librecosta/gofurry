@@ -330,8 +330,8 @@ SELECT FROM management_operations WHERE action='site.feature' AND target='sites'
 
 	const collections = "/internal/v1/ops/games/collections"
 	var set catalog.ManagementResult
-	request("POST", adminURL, collections, "owner", collectionEdit{
-		Slug: "old-client-input", Localizations: []catalog.Localization{{Locale: "en", Name: "Test & Collection: 2026!"}},
+	request("POST", adminURL, collections, "owner", catalog.CollectionCompositionEdit{
+		Composition: catalog.CollectionConfiguration{Rules: []string{}, Manual: []string{}, Excluded: []string{}}, Localizations: []catalog.Localization{{Locale: "en", Name: "Test & Collection: 2026!"}},
 	}, 200, &set)
 	collectionPath := collections + "/" + set.Target
 	row, err := dbgen.New(pool).ReadGameCollection(ctx, set.Target)
@@ -339,8 +339,8 @@ SELECT FROM management_operations WHERE action='site.feature' AND target='sites'
 	if row.Slug != "test-collection-2026" {
 		t.Fatalf("unexpected generated collection slug: %q", row.Slug)
 	}
-	request("PATCH", adminURL, collectionPath, "operator", collectionEdit{
-		Revision: set.Revision, Slug: "old-client-rename", Members: []string{newGame.Target},
+	request("PATCH", adminURL, collectionPath, "operator", catalog.CollectionCompositionEdit{
+		Revision: set.Revision, Composition: catalog.CollectionConfiguration{Rules: []string{}, Manual: []string{newGame.Target}, Excluded: []string{}},
 		Localizations: []catalog.Localization{{Locale: "zh", Name: "叙事合集"}, {Locale: "en", Name: "Another collection", Summary: "Updated description"}},
 	}, 200, &set)
 	updated, err := dbgen.New(pool).ReadGameCollection(ctx, set.Target)
@@ -356,7 +356,7 @@ SELECT FROM management_operations WHERE action='site.feature' AND target='sites'
 		{{Locale: "zh", Name: "另一个合集"}, {Locale: "en", Name: "🦊"}},
 	} {
 		var fallback catalog.ManagementResult
-		request("POST", adminURL, collections, "owner", collectionEdit{Localizations: localizations}, 200, &fallback)
+		request("POST", adminURL, collections, "owner", catalog.CollectionCompositionEdit{Localizations: localizations, Composition: catalog.CollectionConfiguration{Rules: []string{}, Manual: []string{}, Excluded: []string{}}}, 200, &fallback)
 		item, err := dbgen.New(pool).ReadGameCollection(ctx, fallback.Target)
 		siteMust(t, err)
 		if item.Slug != "collection" || slices.Contains(fallbackIDs, item.PublicID) {

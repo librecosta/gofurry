@@ -107,7 +107,7 @@ func writeOperation[T any](o *Operations, action string, fn func(context.Context
 		switch action {
 		case "game.edit", "game.create":
 			limit = 320 << 10
-		case "game.overview.editorial":
+		case "game.overview.editorial", "collection.create", "collection.edit":
 			limit = 64 << 10
 		}
 		if err := boundedJSON(c, &input, limit); err != nil {

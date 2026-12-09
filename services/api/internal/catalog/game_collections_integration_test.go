@@ -99,6 +99,10 @@ func TestPublicCollectionsPostgreSQL(t *testing.T) {
 	excluded := createGame("Excluded", "portrait", "sfw")
 	hidden := createGame("Hidden", "", "")
 	adult := createGame("Restricted", "cover", "nsfw")
+	sourceKey := "composition/" + token
+	_, err = pool.Exec(ctx, `INSERT INTO game_sources (id,game_id,platform_code,external_key,source_url)
+		SELECT uuidv7(),id,'itch_io',$2,'https://composition.itch.io/'||$2 FROM games WHERE public_id=$1`, hidden, sourceKey)
+	ok(t, err)
 
 	makeCollection := func(en, zh string, members []string) CollectionRecord {
 		t.Helper()
@@ -115,9 +119,10 @@ func TestPublicCollectionsPostgreSQL(t *testing.T) {
 		ok(t, err)
 		return row
 	}
-	main := makeCollection("Zebra trail", "Alba trail", []string{missing, manualB, manualA, excluded, hidden})
+	main := makeCollection("Zebra trail", "Alba trail", []string{missing, manualB, manualA, hidden})
 	rules, excludes := []string{term}, []string{excluded}
-	ruleEdit, err := service.EditManagementCollectionRules(ctx, main.PublicID, CollectionRulesEdit{Revision: main.Revision, Tags: &rules, Exclusions: &excludes})
+	ruleEdit, err := service.SaveCollectionComposition(ctx, main.PublicID, CollectionCompositionEdit{Revision: main.Revision,
+		Localizations: main.Localizations, Composition: CollectionConfiguration{Rules: rules, Manual: main.Members, Excluded: excludes}})
 	ok(t, err)
 	empty := makeCollection("Alba trail", "Zebra trail", []string{hidden})
 	first := makeCollection("Luna trail", "", []string{portrait})
@@ -236,12 +241,130 @@ func TestPublicCollectionsPostgreSQL(t *testing.T) {
 	_, err = service.PublicGameCollection(ctx, intl, main.PublicID, members)
 	ok(t, err)
 
-	_, err = service.SetGameCollectionMembers(ctx, main.PublicID, ruleEdit.Revision, []string{manualA, manualB})
+	_, err = service.SaveCollectionComposition(ctx, main.PublicID, CollectionCompositionEdit{Revision: ruleEdit.Revision, Localizations: main.Localizations,
+		Composition: CollectionConfiguration{Rules: rules, Manual: []string{manualA, manualB}, Excluded: excludes}})
 	ok(t, err)
 	reordered := read(intl, ChannelCriteria{Locale: "en", Keyword: "Zebra trail"})
 	index := slices.IndexFunc(reordered.Items, func(item CollectionCardSummary) bool { return item.PublicID == main.PublicID })
 	if len(reordered.Items) != 2 || index < 0 || len(reordered.Items[index].PreviewGames) == 0 ||
 		reordered.Items[index].PreviewGames[0].PublicID != manualA {
 		t.Fatalf("edited fixed order was ignored: %+v", reordered)
+	}
+
+	// The same read model serves pre-creation previews, drafts, and stored compositions.
+	compositionName := []Localization{{Locale: "en", Name: "Composition " + token}}
+	config := CollectionConfiguration{Rules: rules, Manual: []string{}, Excluded: []string{}}
+	preview, err := service.ManagementCollectionMembers(ctx, "", config, CollectionMemberCriteria{})
+	ok(t, err)
+	if preview.Counts.SFW != 6 || preview.Counts.NSFW != 1 || preview.Counts.Automatic != 7 || preview.Counts.Effective != 7 {
+		t.Fatalf("unexpected automation preview: %+v", preview.Counts)
+	}
+	save := func(id string, revision int64, cfg CollectionConfiguration) (ManagementResult, error) {
+		return service.SaveCollectionComposition(ctx, id, CollectionCompositionEdit{
+			Revision: revision, Localizations: compositionName, Composition: cfg,
+		})
+	}
+	created, err := save("", 0, config)
+	ok(t, err)
+	collections = append(collections, created.Target)
+	readMembers := func(criteria CollectionMemberCriteria) CollectionMemberPage {
+		t.Helper()
+		result, err := service.ManagementCollectionMembers(ctx, created.Target, CollectionConfiguration{}, criteria)
+		ok(t, err)
+		return result
+	}
+	if stored := readMembers(CollectionMemberCriteria{}); !slices.EqualFunc(stored.Items, preview.Items,
+		func(a, b EffectiveCollectionMember) bool { return a.PublicID == b.PublicID && a.Source == b.Source }) || stored.Counts != preview.Counts {
+		t.Fatalf("saved composition differs from preview: %+v", stored)
+	}
+
+	newGame := createGame("New published member", "", "nsfw")
+	memberPage := readMembers(CollectionMemberCriteria{Keyword: newGame})
+	if memberPage.Total != 1 || memberPage.Items[0].Source != "automatic" || memberPage.Counts.NSFW != 2 {
+		t.Fatalf("normal publication did not add the new game: %+v", memberPage)
+	}
+	config.Manual = []string{newGame, hidden}
+	changed, err := save(created.Target, created.Revision, config)
+	ok(t, err) // A game joining the collection did not invalidate the editor's revision.
+	page := readMembers(CollectionMemberCriteria{Source: "both"})
+	if len(page.Items) != 1 || page.Items[0].PublicID != newGame || page.Items[0].Position == nil || *page.Items[0].Position != 1 ||
+		page.Counts.Effective != 9 || page.Counts.SFW+page.Counts.NSFW != 8 {
+		t.Fatalf("counting overlapping automatic/manual and draft games failed: %+v", page)
+	}
+
+	sourceMatch := readMembers(CollectionMemberCriteria{Keyword: "itch_io:" + sourceKey})
+	if sourceMatch.Total != 1 || sourceMatch.Items[0].PublicID != hidden || sourceMatch.Items[0].Status != Draft {
+		t.Fatalf("source search lost the unpublished pin: %+v", sourceMatch)
+	}
+	poster := readMembers(CollectionMemberCriteria{Keyword: adult})
+	if poster.Total != 1 || poster.Items[0].Cover == nil {
+		t.Fatalf("NSFW member without accessible admin thumbnail: %+v", poster)
+	}
+
+	// Changing the published taxonomy removes the automatic origin but preserves the pin.
+	game, err := service.ManagementGame(ctx, newGame)
+	ok(t, err)
+	edit, err := service.SaveManagementGame(ctx, newGame, GameManagementEdit{
+		Revision: game.Revision, Localizations: []Localization{{Locale: "en", Name: "New published member" + token}},
+		Information: &GameInformation{Classification: &GameClassification{}},
+	})
+	ok(t, err)
+	game, err = service.ManagementGame(ctx, newGame)
+	ok(t, err)
+	manage("game.publish_changes", func(ctx context.Context, managed *Service) (ManagementResult, error) {
+		return managed.PublishManagementGameChanges(ctx, newGame, GamePublicationReview{
+			Revision: edit.Revision, ConfirmRelevance: true, ContentRating: "nsfw", PreviewToken: game.PreviewToken,
+		})
+	})
+	page = readMembers(CollectionMemberCriteria{Keyword: newGame})
+	if len(page.Items) != 1 || page.Items[0].Source != "manual" {
+		t.Fatalf("changing taxonomy removed manual membership: %+v", page)
+	}
+	config.Manual = []string{portrait}
+	_, err = save(created.Target, created.Revision, config)
+	want(t, err, ErrConflict)
+	changed, err = save(created.Target, changed.Revision, config)
+	ok(t, err)
+	config.Manual = []string{}
+	changed, err = save(created.Target, changed.Revision, config)
+	ok(t, err)
+	page = readMembers(CollectionMemberCriteria{Keyword: portrait})
+	if len(page.Items) != 1 || page.Items[0].Source != "automatic" {
+		t.Fatalf("unpinning removed automatic membership: %+v", page)
+	}
+
+	config.Excluded = []string{portrait}
+	changed, err = save(created.Target, changed.Revision, config)
+	ok(t, err)
+	if page := readMembers(CollectionMemberCriteria{Keyword: portrait}); page.Total != 0 || page.Counts.Automatic != 7 {
+		t.Fatalf("exclusions changed auto match counts or leaked into effective members: %+v", page)
+	}
+	config.Manual = []string{portrait}
+	_, err = save(created.Target, changed.Revision, config)
+	want(t, err, ErrInvalid)
+	config.Manual = []string{}
+	config.Excluded = []string{strings.Repeat("0", 16)}
+	_, err = save(created.Target, changed.Revision, config)
+	want(t, err, ErrInvalid)
+	detail, err := service.ManagementCollectionComposition(ctx, created.Target)
+	ok(t, err)
+	if detail.Revision != changed.Revision || len(detail.Excluded) != 1 || detail.Excluded[0].PublicID != portrait ||
+		!strings.HasPrefix(detail.Excluded[0].Name, "Portrait") || len(detail.Manual) != 0 {
+		t.Fatalf("failed saves left partial data: %+v", detail)
+	}
+	config.Excluded = []string{}
+	_, err = save(created.Target, changed.Revision, config)
+	ok(t, err)
+	for i := range 32 {
+		createGame(fmt.Sprintf("Batch member %02d", i), "", "sfw")
+	}
+	firstPage := readMembers(CollectionMemberCriteria{})
+	secondPage := readMembers(CollectionMemberCriteria{After: firstPage.Next})
+	if len(firstPage.Items) != 30 || len(secondPage.Items) != 9 || firstPage.Total != 39 || secondPage.Total != 39 || secondPage.Next != "" || firstPage.Items[29].PublicID >= secondPage.Items[0].PublicID {
+		t.Fatalf("pagination failed: %d/%d and totals %d/%d", len(firstPage.Items), len(secondPage.Items), firstPage.Total, secondPage.Total)
+	}
+	matching := readMembers(CollectionMemberCriteria{Keyword: "Batch member"})
+	if matching.Total != 32 || matching.Counts.Manual != 0 || matching.Counts.Effective != 39 {
+		t.Fatalf("matching counts were filtered or auto members materialized: %+v", matching.Counts)
 	}
 }

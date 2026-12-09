@@ -192,7 +192,8 @@ func TestGameEditorialAuthorityPostgreSQL(t *testing.T) {
 	set, err := s.CreateGameCollection(ctx, Editorial{Slug: "selected-" + key, Localizations: []Localization{{Locale: "en", Name: "Selected"}}})
 	ok(t, err)
 	rule := []string{"farming"}
-	_, err = s.EditManagementCollectionRules(ctx, set.PublicID, CollectionRulesEdit{Revision: set.Revision, Tags: &rule})
+	_, err = s.SaveCollectionComposition(ctx, set.PublicID, CollectionCompositionEdit{Revision: set.Revision,
+		Localizations: set.Localizations, Composition: CollectionConfiguration{Rules: rule, Manual: []string{}, Excluded: []string{}}})
 	ok(t, err)
 	var derived int64
 	ok(t, pool.QueryRow(ctx, "SELECT derived_membership_revision FROM game_collections WHERE public_id=$1", set.PublicID).Scan(&derived))

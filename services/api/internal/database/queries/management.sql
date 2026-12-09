@@ -65,13 +65,26 @@ FROM game_sources s JOIN LATERAL (
 ORDER BY s.active DESC,s.platform_code,s.external_key,m.locale,m.store_country LIMIT 32;
 
 -- name: ManagementCollections :many
-SELECT c.public_id,c.slug,c.revision,c.status,
- coalesce((SELECT l->>'name' FROM jsonb_array_elements(c.localizations) l ORDER BY l->>'locale' DESC LIMIT 1),c.public_id)::text AS name
-FROM game_collections c
-WHERE c.public_id>sqlc.arg(after_id)::text AND (sqlc.arg(state)::text='' OR c.status=sqlc.arg(state))
- AND (sqlc.arg(keyword)::text='' OR c.public_id=sqlc.arg(keyword) OR EXISTS (
-  SELECT FROM jsonb_array_elements(c.localizations) l WHERE strpos(lower(l->>'name'),lower(sqlc.arg(keyword)))>0))
-ORDER BY c.public_id LIMIT sqlc.arg(take_rows)::integer;
+WITH page AS MATERIALIZED (
+ SELECT c.id,c.public_id,c.status,c.updated_at,
+  coalesce((SELECT l->>'name' FROM jsonb_array_elements(c.localizations) l ORDER BY l->>'locale' DESC LIMIT 1),'未命名合集')::text AS name
+ FROM game_collections c
+ WHERE c.public_id>sqlc.arg(after_id)::text AND (sqlc.arg(state)::text='' OR c.status=sqlc.arg(state))
+  AND (sqlc.arg(keyword)::text='' OR c.public_id=sqlc.arg(keyword) OR EXISTS (
+   SELECT FROM jsonb_array_elements(c.localizations) l WHERE strpos(lower(l->>'name'),lower(sqlc.arg(keyword)))>0))
+ ORDER BY c.public_id LIMIT sqlc.arg(take_rows)::integer
+)
+SELECT c.public_id,c.status,c.updated_at,c.name,coalesce(f.slot,'')::text AS featured_slot,
+ stats.effective,stats.sfw,stats.nsfw
+FROM page c
+LEFT JOIN game_channel_features f ON f.entity_id=c.id AND f.slot IN ('collection_1','collection_2','collection_3')
+CROSS JOIN LATERAL (
+ SELECT count(*)::bigint AS effective,count(*) FILTER (WHERE g.content_rating='sfw')::bigint AS sfw,
+  count(*) FILTER (WHERE g.content_rating='nsfw')::bigint AS nsfw
+ FROM game_collection_effective_members m LEFT JOIN game_channel_published g ON g.id=m.game_id
+ WHERE m.collection_id=c.id
+) stats
+ORDER BY c.public_id;
 
 -- name: ManagementOverviewCounts :many
 SELECT 'site'::text AS kind,status,count(*)::bigint AS total FROM sites GROUP BY status

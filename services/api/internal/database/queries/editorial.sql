@@ -21,13 +21,12 @@ SELECT game_taxonomy_labels(g.published_information,sqlc.arg(locale)::text)::jso
 FROM game_channel_public g WHERE g.public_id=sqlc.arg(public_id)::text;
 
 -- name: ManagementCollectionTags :many
-SELECT t.code,t.zh AS name
+SELECT t.code
 FROM game_collection_taxonomy_rules r JOIN game_taxonomy_terms t ON t.code=r.code
 WHERE r.collection_id=$1 ORDER BY t.domain,t.position;
 
 -- name: ManagementCollectionExclusions :many
-SELECT g.public_id,coalesce((SELECT name FROM game_channel_locales l
- WHERE l.game_id=g.id ORDER BY l.locale DESC LIMIT 1),g.public_id)::text AS name
+SELECT g.public_id
 FROM game_collection_exclusions e JOIN games g ON g.id=e.game_id
 WHERE e.collection_id=$1 ORDER BY g.public_id;
 

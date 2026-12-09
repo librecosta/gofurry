@@ -304,11 +304,6 @@ func (o *Operations) games(g fiber.Router) {
 	}))
 }
 
-type collectionEdit struct {
-	catalog.GameManagementEdit
-	Members []string `json:"members"`
-}
-
 func (o *Operations) collections(g fiber.Router) {
 	const base = "/games/collections"
 	g.Get(base, func(c fiber.Ctx) error {
@@ -319,28 +314,23 @@ func (o *Operations) collections(g fiber.Router) {
 		rows, err := dbgen.New(o.Pool).ManagementCollections(c.Context(), dbgen.ManagementCollectionsParams{AfterID: v.Get("after"), Keyword: v.Get("q"), State: v.Get("status"), TakeRows: pageSize + 1})
 		return page(c, rows, err, pageSize, func(row dbgen.ManagementCollectionsRow) string { return row.PublicID })
 	})
-	g.Get(base+"/:id/rules", readOperation(o.Catalog.ManagementCollectionRules))
-	g.Patch(base+"/:id/rules", editOnly, writeOperation(o, "collection.rules", func(ctx context.Context, s *catalog.Service, _ *dbgen.Queries, id string, in catalog.CollectionRulesEdit, _ catalog.PublicationDecision) (catalog.ManagementResult, error) {
-		return s.EditManagementCollectionRules(ctx, id, in)
-	}))
-
-	g.Get(base+"/:id", readOperation(o.Catalog.InspectGameCollection))
-	save := func(ctx context.Context, s *catalog.Service, _ *dbgen.Queries, id string, in collectionEdit, _ catalog.PublicationDecision) (catalog.ManagementResult, error) {
-		editorial := catalog.Editorial{Localizations: in.Localizations}
-		var row catalog.CollectionRecord
-		var err error
-		if id == "" {
-			if in.Revision != 0 {
-				return catalog.ManagementResult{}, catalog.ErrInvalid
-			}
-			row, err = s.CreateGameCollection(ctx, editorial)
-		} else {
-			row, err = s.EditGameCollection(ctx, id, in.Revision, editorial)
+	g.Post(base+"/preview", func(c fiber.Ctx) error {
+		var in catalog.CollectionConfiguration
+		if err := boundedJSON(c, &in, 64<<10); err != nil {
+			return err
 		}
-		if err == nil {
-			row, err = s.SetGameCollectionMembers(ctx, row.PublicID, row.Revision, in.Members)
+		return o.collectionMembers(c, "", in)
+	})
+	g.Get(base+"/:id/members", func(c fiber.Ctx) error {
+		id := c.Params("id")
+		if !catalog.ValidPublicID(id) {
+			return fiber.ErrBadRequest
 		}
-		return catalog.ManagementResult{Target: row.PublicID, Revision: row.Revision}, err
+		return o.collectionMembers(c, id, catalog.CollectionConfiguration{})
+	})
+	g.Get(base+"/:id", readOperation(o.Catalog.ManagementCollectionComposition))
+	save := func(ctx context.Context, s *catalog.Service, _ *dbgen.Queries, id string, in catalog.CollectionCompositionEdit, _ catalog.PublicationDecision) (catalog.ManagementResult, error) {
+		return s.SaveCollectionComposition(ctx, id, in)
 	}
 	g.Post(base, editOnly, writeOperation(o, "collection.create", save))
 	g.Patch(base+"/:id", editOnly, writeOperation(o, "collection.edit", save))
@@ -350,8 +340,21 @@ func (o *Operations) collections(g fiber.Router) {
 			if action == "archive" {
 				status = catalog.Archived
 			}
-			row, err := s.SetGameCollectionStatus(ctx, id, in.Revision, status)
-			return catalog.ManagementResult{Target: row.PublicID, Revision: row.Revision}, err
+			return s.SetManagementCollectionStatus(ctx, id, in.Revision, status)
 		}))
 	}
+}
+
+func (o *Operations) collectionMembers(c fiber.Ctx, id string, in catalog.CollectionConfiguration) error {
+	v, err := search(c, "q", "source", "after")
+	if err != nil {
+		return err
+	}
+	out, err := o.Catalog.ManagementCollectionMembers(c.Context(), id, in, catalog.CollectionMemberCriteria{
+		Keyword: v.Get("q"), Source: v.Get("source"), After: v.Get("after"),
+	})
+	if err != nil {
+		return failure(err)
+	}
+	return c.JSON(out)
 }

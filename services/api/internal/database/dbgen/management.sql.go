@@ -77,13 +77,26 @@ func (q *Queries) ManagementCollectionState(ctx context.Context, namespace strin
 }
 
 const managementCollections = `-- name: ManagementCollections :many
-SELECT c.public_id,c.slug,c.revision,c.status,
- coalesce((SELECT l->>'name' FROM jsonb_array_elements(c.localizations) l ORDER BY l->>'locale' DESC LIMIT 1),c.public_id)::text AS name
-FROM game_collections c
-WHERE c.public_id>$1::text AND ($2::text='' OR c.status=$2)
- AND ($3::text='' OR c.public_id=$3 OR EXISTS (
-  SELECT FROM jsonb_array_elements(c.localizations) l WHERE strpos(lower(l->>'name'),lower($3))>0))
-ORDER BY c.public_id LIMIT $4::integer
+WITH page AS MATERIALIZED (
+ SELECT c.id,c.public_id,c.status,c.updated_at,
+  coalesce((SELECT l->>'name' FROM jsonb_array_elements(c.localizations) l ORDER BY l->>'locale' DESC LIMIT 1),'未命名合集')::text AS name
+ FROM game_collections c
+ WHERE c.public_id>$1::text AND ($2::text='' OR c.status=$2)
+  AND ($3::text='' OR c.public_id=$3 OR EXISTS (
+   SELECT FROM jsonb_array_elements(c.localizations) l WHERE strpos(lower(l->>'name'),lower($3))>0))
+ ORDER BY c.public_id LIMIT $4::integer
+)
+SELECT c.public_id,c.status,c.updated_at,c.name,coalesce(f.slot,'')::text AS featured_slot,
+ stats.effective,stats.sfw,stats.nsfw
+FROM page c
+LEFT JOIN game_channel_features f ON f.entity_id=c.id AND f.slot IN ('collection_1','collection_2','collection_3')
+CROSS JOIN LATERAL (
+ SELECT count(*)::bigint AS effective,count(*) FILTER (WHERE g.content_rating='sfw')::bigint AS sfw,
+  count(*) FILTER (WHERE g.content_rating='nsfw')::bigint AS nsfw
+ FROM game_collection_effective_members m LEFT JOIN game_channel_published g ON g.id=m.game_id
+ WHERE m.collection_id=c.id
+) stats
+ORDER BY c.public_id
 `
 
 type ManagementCollectionsParams struct {
@@ -94,11 +107,14 @@ type ManagementCollectionsParams struct {
 }
 
 type ManagementCollectionsRow struct {
-	PublicID string `json:"public_id"`
-	Slug     string `json:"slug"`
-	Revision int64  `json:"revision"`
-	Status   string `json:"status"`
-	Name     string `json:"name"`
+	PublicID     string             `json:"public_id"`
+	Status       string             `json:"status"`
+	UpdatedAt    pgtype.Timestamptz `json:"updated_at"`
+	Name         string             `json:"name"`
+	FeaturedSlot string             `json:"featured_slot"`
+	Effective    int64              `json:"effective"`
+	Sfw          int64              `json:"sfw"`
+	Nsfw         int64              `json:"nsfw"`
 }
 
 func (q *Queries) ManagementCollections(ctx context.Context, arg ManagementCollectionsParams) ([]ManagementCollectionsRow, error) {
@@ -117,10 +133,13 @@ func (q *Queries) ManagementCollections(ctx context.Context, arg ManagementColle
 		var i ManagementCollectionsRow
 		if err := rows.Scan(
 			&i.PublicID,
-			&i.Slug,
-			&i.Revision,
 			&i.Status,
+			&i.UpdatedAt,
 			&i.Name,
+			&i.FeaturedSlot,
+			&i.Effective,
+			&i.Sfw,
+			&i.Nsfw,
 		); err != nil {
 			return nil, err
 		}
