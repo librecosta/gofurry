@@ -459,18 +459,3 @@ func (q *Queries) RelatedGameProfiles(ctx context.Context, arg RelatedGameProfil
 	}
 	return items, nil
 }
-
-const saveGamePriceObservations = `-- name: SaveGamePriceObservations :exec
-SELECT save_game_price_observations($1::uuid,$2::uuid,$3::text)
-`
-
-type SaveGamePriceObservationsParams struct {
-	Generation uuid.UUID  `json:"generation"`
-	SourceID   *uuid.UUID `json:"source_id"`
-	ScopeKey   string     `json:"scope_key"`
-}
-
-func (q *Queries) SaveGamePriceObservations(ctx context.Context, arg SaveGamePriceObservationsParams) error {
-	_, err := q.db.Exec(ctx, saveGamePriceObservations, arg.Generation, arg.SourceID, arg.ScopeKey)
-	return err
-}

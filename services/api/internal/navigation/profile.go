@@ -45,7 +45,7 @@ func (s *Service) Profile(ctx context.Context, directory *catalog.Service, yearb
 		if err != nil {
 			return SiteProfile{}, err
 		}
-		out.Stats, out.Related = &stats, related.Items
+		out.Stats, out.Related = &stats, related
 		return out, nil
 	})
 }

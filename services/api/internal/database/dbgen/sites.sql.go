@@ -263,44 +263,6 @@ func (q *Queries) PublishedSite(ctx context.Context, publicID string) (Published
 	return i, err
 }
 
-const publishedSitePage = `-- name: PublishedSitePage :many
-SELECT e.public_id,e.slug,COALESCE((SELECT jsonb_agg(jsonb_build_object('locale',l.locale,'name',l.name,'summary',l.summary) ORDER BY l.locale)
- FROM site_localizations l WHERE l.site_id=e.id),'[]'::jsonb)::jsonb AS localizations
-FROM site_public_navigation e WHERE e.public_id>$1
-ORDER BY e.public_id LIMIT $2
-`
-
-type PublishedSitePageParams struct {
-	AfterPublicID string `json:"after_public_id"`
-	PageSize      int32  `json:"page_size"`
-}
-
-type PublishedSitePageRow struct {
-	PublicID      string `json:"public_id"`
-	Slug          string `json:"slug"`
-	Localizations []byte `json:"localizations"`
-}
-
-func (q *Queries) PublishedSitePage(ctx context.Context, arg PublishedSitePageParams) ([]PublishedSitePageRow, error) {
-	rows, err := q.db.Query(ctx, publishedSitePage, arg.AfterPublicID, arg.PageSize)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []PublishedSitePageRow{}
-	for rows.Next() {
-		var i PublishedSitePageRow
-		if err := rows.Scan(&i.PublicID, &i.Slug, &i.Localizations); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const removeOmittedSiteLocalizations = `-- name: RemoveOmittedSiteLocalizations :exec
 DELETE FROM site_localizations WHERE site_id=$1 AND NOT (locale=ANY($2::text[]))
 `

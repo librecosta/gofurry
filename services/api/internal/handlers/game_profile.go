@@ -38,29 +38,13 @@ func profileLocale(market catalog.ChannelMarket, value string) string {
 }
 
 func GameProfile(service *catalog.Service, market catalog.ChannelMarket) fiber.Handler {
-	compact := CatalogDetail(service.PublishedGame)
 	return func(c fiber.Ctx) error {
-		if !c.Request().URI().QueryArgs().Has("profile") {
-			return compact(c)
-		}
-		params, valid := gameProfileParams(c, "profile", "locale")
-		if !valid || params["profile"] != "1" {
+		params, valid := gameProfileParams(c, "locale")
+		if !valid {
 			return catalogResponse(c, nil, catalog.ErrInvalid)
 		}
 		data, err := service.PublicGameProfile(c.Context(), market, c.Params("publicID"), profileLocale(market, params["locale"]))
 		return catalogResponse(c, data, err)
-	}
-}
-
-func GameChanges(service *catalog.Service, market catalog.ChannelMarket) fiber.Handler {
-	return func(c fiber.Ctx) error {
-		args, ok := gameProfileParams(c, "after", "code", "from", "through")
-		if !ok {
-			return catalogResponse(c, nil, catalog.ErrInvalid)
-		}
-		out, err := service.PublicSteamChanges(c.Context(), c.Params("publicID"), market,
-			catalog.SteamChangeFilter{After: args["after"], Code: args["code"], From: args["from"], Through: args["through"]})
-		return catalogResponse(c, out, err)
 	}
 }
 

@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { isPublicID } from '../catalog/detail-server'
+import { isPublicID } from '../catalog/public-path'
 import { relayInteraction } from '../catalog/interaction-relay.server'
 
 export const Route = createFileRoute('/api/v1/$subject/$publicId/interactions')({

@@ -1,6 +1,6 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getRequest } from '@tanstack/react-start/server'
-import { lookupCatalogDetail, type Detail } from '../../catalog/detail-server'
+import { lookupSiteDetail, type SiteDetail } from '../../catalog/detail-server'
 import { entityPath } from '../../catalog/public-path'
 import { displayCopy, gamePath } from '../../games/data'
 import { loadGameProfile } from '../../games/profile-load'
@@ -21,7 +21,7 @@ export type ContentSamples = {
   game?: { title: string; href: string; summary?: string; cover?: string }
   site?: { title: string; href: string; summary?: string; category?: string; logo?: string }
   siteOverview?: { region: Region; discovery: Home }
-  siteProfile?: { region: Region; detail: Extract<Detail, { kind: 'sites' }> }
+  siteProfile?: { region: Region; detail: SiteDetail }
   gameProfile?: ReadyProfile
   screenshot?: string
   portrait?: string
@@ -53,8 +53,8 @@ export const readContentSamples = createServerFn({ method: 'GET' }).validator((p
       logo: safeImageURL(site.logo_url, 'logo'),
     }
     if (includeProfile) {
-      const result = await lookupCatalogDetail({ kind: 'sites', publicId: site.public_id, region }, signal)
-      if (result.state === 'published' && result.detail.kind === 'sites') content.siteProfile = { region, detail: result.detail }
+      const result = await lookupSiteDetail({ publicId: site.public_id, region }, signal)
+      if (result.state === 'published') content.siteProfile = { region, detail: result.detail }
     }
   }
 

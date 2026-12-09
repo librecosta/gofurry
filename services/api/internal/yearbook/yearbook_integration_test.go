@@ -408,26 +408,26 @@ func seedLegacy(t *testing.T, pool *pgxpool.Pool, site uuid.UUID) {
  VALUES ($1,'fixture','web','origin','https://old-layout.example.org',$2)`, source, target)
 	execFixture(t, pool, `INSERT INTO collection_bindings (id,source_id,resource_type,site_id,address_id,purpose,effective_from)
  VALUES ($1,$2,'origin',$3,$4,'primary','2024-01-01 UTC')`, binding, source, site, address)
-	q := dbgen.New(pool)
 	start := moment("2024-02-02T12:00:00Z")
 	obs := uuid.NewV7()
-	checked(t, q.AddSiteEvidenceChange(t.Context(), dbgen.AddSiteEvidenceChangeParams{
-		ID: uuid.NewV7(), SiteID: site, BindingID: binding, TargetID: target, Epoch: uuid.NewV7(), Position: 1,
-		Capability: "web.http", OutputSchema: 1, ScopeKey: siteScope, Scope: jsontextScope("http"),
-		FactKey: "http.response", EventKind: "baseline",
-		Value:   []byte(`{"origin":"https://old-layout.example.org","final_url":"https://old-layout.example.org/site"}`),
-		Ruleset: "gofurry-evidence-1", SourceObservationID: &obs, ContentHash: siteScope, Evidence: "verified_observation",
-		FirstObservedAt: stamp(start), SourceObservedAt: stamp(start), ReceivedAt: stamp(start),
-	}))
+	// Insert the pre-cutover row into the historical schema under test.
+	execFixture(t, pool, `INSERT INTO site_evidence_changes
+	 (id,site_id,binding_id,target_id,epoch,position,capability,output_schema,scope_key,scope,
+	 fact_key,event_kind,value,ruleset,prior_ruleset,source_observation_id,content_hash,evidence,first_observed_at,source_observed_at,received_at)
+	 VALUES (uuidv7(),$1,$2,$3,uuidv7(),1,'web.http',1,$4,$5,'http.response','baseline',
+	 '{"origin":"https://old-layout.example.org","final_url":"https://old-layout.example.org/site"}',
+	 'gofurry-evidence-1','',$6,$4,'verified_observation',$7,$7,$7)`,
+		site, binding, target, siteScope, jsontextScope("http"), obs, stamp(start))
 	for i := range 14 {
 		ago := 2 * i
 		if i == 13 {
 			ago = 27
 		}
-		checked(t, q.PutSiteDailyCoverage(t.Context(), dbgen.PutSiteDailyCoverageParams{
-			SiteID: site, SourceID: source, BindingID: binding, Capability: "web.http", OutputSchema: 1, ScopeKey: siteScope,
-			ConfirmedAt: stamp(start.AddDate(0, 0, ago)), EvidenceState: "present", ObservationID: uuid.NewV7(),
-		}))
+		confirmed := start.AddDate(0, 0, ago)
+		execFixture(t, pool, `INSERT INTO site_daily_coverage
+		 (site_id,source_id,binding_id,capability,output_schema,scope_key,utc_day,confirmed_at,evidence_state,observation_id)
+		 VALUES ($1,$2,$3,'web.http',1,$4,($5::timestamptz AT TIME ZONE 'UTC')::date,$5,'present',uuidv7())`,
+			site, source, binding, siteScope, stamp(confirmed))
 	}
 }
 

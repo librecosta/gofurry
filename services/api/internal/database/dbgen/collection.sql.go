@@ -126,66 +126,6 @@ func (q *Queries) AddCollectionGap(ctx context.Context, arg AddCollectionGapPara
 	return err
 }
 
-const addSiteEvidenceChange = `-- name: AddSiteEvidenceChange :exec
-INSERT INTO site_evidence_changes (id,site_id,binding_id,target_id,epoch,position,capability,output_schema,scope_key,scope,
- fact_key,prior_value,value,ruleset,prior_ruleset,source_observation_id,content_hash,evidence,first_observed_at,source_observed_at,received_at,event_kind)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)
-ON CONFLICT (binding_id,epoch,position,fact_key) DO NOTHING
-`
-
-type AddSiteEvidenceChangeParams struct {
-	ID                  uuid.UUID          `json:"id"`
-	SiteID              uuid.UUID          `json:"site_id"`
-	BindingID           uuid.UUID          `json:"binding_id"`
-	TargetID            uuid.UUID          `json:"target_id"`
-	Epoch               uuid.UUID          `json:"epoch"`
-	Position            int64              `json:"position"`
-	Capability          string             `json:"capability"`
-	OutputSchema        int32              `json:"output_schema"`
-	ScopeKey            string             `json:"scope_key"`
-	Scope               []byte             `json:"scope"`
-	FactKey             string             `json:"fact_key"`
-	PriorValue          []byte             `json:"prior_value"`
-	Value               []byte             `json:"value"`
-	Ruleset             string             `json:"ruleset"`
-	PriorRuleset        string             `json:"prior_ruleset"`
-	SourceObservationID *uuid.UUID         `json:"source_observation_id"`
-	ContentHash         string             `json:"content_hash"`
-	Evidence            string             `json:"evidence"`
-	FirstObservedAt     pgtype.Timestamptz `json:"first_observed_at"`
-	SourceObservedAt    pgtype.Timestamptz `json:"source_observed_at"`
-	ReceivedAt          pgtype.Timestamptz `json:"received_at"`
-	EventKind           string             `json:"event_kind"`
-}
-
-func (q *Queries) AddSiteEvidenceChange(ctx context.Context, arg AddSiteEvidenceChangeParams) error {
-	_, err := q.db.Exec(ctx, addSiteEvidenceChange,
-		arg.ID,
-		arg.SiteID,
-		arg.BindingID,
-		arg.TargetID,
-		arg.Epoch,
-		arg.Position,
-		arg.Capability,
-		arg.OutputSchema,
-		arg.ScopeKey,
-		arg.Scope,
-		arg.FactKey,
-		arg.PriorValue,
-		arg.Value,
-		arg.Ruleset,
-		arg.PriorRuleset,
-		arg.SourceObservationID,
-		arg.ContentHash,
-		arg.Evidence,
-		arg.FirstObservedAt,
-		arg.SourceObservedAt,
-		arg.ReceivedAt,
-		arg.EventKind,
-	)
-	return err
-}
-
 const applyCollectionMediaWithdrawal = `-- name: ApplyCollectionMediaWithdrawal :exec
 DELETE FROM collection_current WHERE generation=$1 AND source_id=$2 AND capability=$3 AND output_schema=$4 AND scope_key=$5
  AND execution_egress_region<>'' AND position<=$6
@@ -934,43 +874,6 @@ func (q *Queries) PutGameEvidencePlayers(ctx context.Context, arg PutGameEvidenc
 		arg.ObservedAt,
 		arg.ObservationID,
 		arg.Players,
-	)
-	return err
-}
-
-const putSiteDailyCoverage = `-- name: PutSiteDailyCoverage :exec
-INSERT INTO site_daily_coverage (site_id,source_id,binding_id,capability,output_schema,scope_key,utc_day,confirmed_at,evidence_state,observation_id)
-VALUES ($1,$2,$3,$4,$5,
- $6,($7::timestamptz AT TIME ZONE 'UTC')::date,$7,
- $8,$9)
-ON CONFLICT (site_id,source_id,capability,output_schema,scope_key,utc_day) DO UPDATE SET
- binding_id=excluded.binding_id,confirmed_at=excluded.confirmed_at,evidence_state=excluded.evidence_state,observation_id=excluded.observation_id
-WHERE site_daily_coverage.confirmed_at<excluded.confirmed_at
-`
-
-type PutSiteDailyCoverageParams struct {
-	SiteID        uuid.UUID          `json:"site_id"`
-	SourceID      uuid.UUID          `json:"source_id"`
-	BindingID     uuid.UUID          `json:"binding_id"`
-	Capability    string             `json:"capability"`
-	OutputSchema  int32              `json:"output_schema"`
-	ScopeKey      string             `json:"scope_key"`
-	ConfirmedAt   pgtype.Timestamptz `json:"confirmed_at"`
-	EvidenceState string             `json:"evidence_state"`
-	ObservationID uuid.UUID          `json:"observation_id"`
-}
-
-func (q *Queries) PutSiteDailyCoverage(ctx context.Context, arg PutSiteDailyCoverageParams) error {
-	_, err := q.db.Exec(ctx, putSiteDailyCoverage,
-		arg.SiteID,
-		arg.SourceID,
-		arg.BindingID,
-		arg.Capability,
-		arg.OutputSchema,
-		arg.ScopeKey,
-		arg.ConfirmedAt,
-		arg.EvidenceState,
-		arg.ObservationID,
 	)
 	return err
 }

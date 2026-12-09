@@ -409,17 +409,17 @@ type Stats struct {
 	TotalOutboundClicks *int64 `json:"total_outbound_clicks,omitempty"`
 }
 
-type Related struct {
+type RandomBatch struct {
 	Items []Card `json:"items"`
 }
 
-func (s *Service) Random(ctx context.Context, previous, avoid []string) (Related, error) {
+func (s *Service) Random(ctx context.Context, previous, avoid []string) (RandomBatch, error) {
 	if !validRandomIDs(previous, 3) || !validRandomIDs(avoid, 18) {
-		return Related{}, catalog.ErrInvalid
+		return RandomBatch{}, catalog.ErrInvalid
 	}
-	return read(ctx, s.pool, func(ctx context.Context, q *dbgen.Queries) (Related, error) {
+	return read(ctx, s.pool, func(ctx context.Context, q *dbgen.Queries) (RandomBatch, error) {
 		sites, err := s.randomSites(ctx, q, previous, avoid)
-		return Related{Items: sites}, err
+		return RandomBatch{Items: sites}, err
 	})
 }
 
@@ -443,59 +443,20 @@ func (s *Service) randomSites(ctx context.Context, q *dbgen.Queries, previous, a
 	return out, nil
 }
 
-func (s *Service) Related(ctx context.Context, id string) (Related, error) {
-	if !catalog.ValidPublicID(id) {
-		return Related{}, catalog.ErrNotFound
-	}
-	return read(ctx, s.pool, func(ctx context.Context, q *dbgen.Queries) (Related, error) {
-		subject, err := q.NavigationSubject(ctx, id)
-		if err != nil {
-			return Related{}, err
-		}
-		heat, err := heatState(ctx, q, s.now().UTC())
-		if err != nil {
-			return Related{}, err
-		}
-		return s.readRelated(ctx, q, dbgen.NavigationRelatedParams{
-			SiteID: subject.ID, PrimaryCategory: subject.PrimaryCategory.String,
-			SecondaryCategories: subject.SecondaryCategories, NavigationTags: subject.NavigationTags,
-			UseHeat: heat.Status == "ready",
-		})
-	})
-}
-
-func (s *Service) readRelated(ctx context.Context, q *dbgen.Queries, params dbgen.NavigationRelatedParams) (Related, error) {
+func (s *Service) readRelated(ctx context.Context, q *dbgen.Queries, params dbgen.NavigationRelatedParams) ([]Card, error) {
 	raw, err := q.NavigationRelated(ctx, params)
 	if err != nil {
-		return Related{}, err
+		return nil, err
 	}
 	var cards []cardProjection
 	if err = json.Unmarshal(raw, &cards); err != nil {
-		return Related{}, err
+		return nil, err
 	}
-	out := Related{Items: make([]Card, 0, len(cards))}
+	out := make([]Card, 0, len(cards))
 	for _, item := range cards {
-		out.Items = append(out.Items, s.project(item))
+		out = append(out, s.project(item))
 	}
 	return out, nil
-}
-
-func (s *Service) Stats(ctx context.Context, id string) (Stats, error) {
-	if !catalog.ValidPublicID(id) {
-		return Stats{}, catalog.ErrNotFound
-	}
-	now := s.now().UTC()
-	return read(ctx, s.pool, func(ctx context.Context, q *dbgen.Queries) (Stats, error) {
-		subject, err := q.NavigationSubject(ctx, id)
-		if err != nil {
-			return Stats{}, err
-		}
-		heat, err := heatState(ctx, q, now)
-		if err != nil {
-			return Stats{}, err
-		}
-		return s.readStats(ctx, q, subject.ID, now, subject.Discoverable && heat.Status == "ready")
-	})
 }
 
 func (s *Service) readStats(ctx context.Context, q *dbgen.Queries, id uuid.UUID, now time.Time, useHeat bool) (Stats, error) {

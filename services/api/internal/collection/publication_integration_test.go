@@ -69,7 +69,7 @@ func TestDurableCatalogForward(t *testing.T) {
 
 	editor := catalog.New(pool)
 	for _, id := range []string{expired, revoked, "000000000000000c"} {
-		_, err := editor.PublishedGame(ctx, id)
+		_, err := editor.PublicGameProfile(ctx, catalog.ChannelMarket{Region: "CN", Egress: "cn"}, id, "en")
 		if !errors.Is(err, catalog.ErrNotFound) {
 			t.Fatalf("unverified pre-cutover publication %s is visible: %v", id, err)
 		}
@@ -78,7 +78,7 @@ func TestDurableCatalogForward(t *testing.T) {
 	count(t, pool, 1, "SELECT count(*) FROM games WHERE public_id='000000000000000f' AND status='archived'")
 	count(t, pool, 2, "SELECT count(*) FROM game_sources")
 	count(t, pool, 2, "SELECT count(*) FROM game_intake_candidates WHERE state='accepted'")
-	count(t, pool, 2, "SELECT count(*) FROM game_source_text_history WHERE name='Legacy Fable'")
+	count(t, pool, 0, "SELECT count(*) FROM pg_class WHERE relname='game_source_text_history'")
 	count(t, pool, 0, "SELECT count(*) FROM game_published_localizations")
 	count(t, pool, 3, "SELECT count(*) FROM catalog_publication_decisions WHERE entity_kind='game' AND action='unpublish' AND actor='schema-migration'")
 	count(t, pool, 1, "SELECT count(*) FROM catalog_publication_decisions WHERE entity_kind='game' AND action='block' AND actor='r1_migration'")

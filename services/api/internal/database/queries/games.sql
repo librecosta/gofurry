@@ -46,19 +46,6 @@ ON CONFLICT (platform_code,distribution_key) DO UPDATE SET source_url=excluded.s
  channel_name=excluded.channel_name,delisted=excluded.delisted,demo=excluded.demo,free_distribution=excluded.free_distribution
 WHERE game_sources.game_id=excluded.game_id RETURNING id;
 
--- name: PublishedGame :one
-SELECT e.public_id,e.slug,game_published_text(e.id)::jsonb AS localizations,
- game_channel_sources(e.id,true)::jsonb AS sources,
- (SELECT published_information FROM games WHERE id=e.id)::jsonb AS information
-FROM game_channel_public e
-WHERE e.public_id=$1;
-
--- name: PublishedGamePage :many
-SELECT e.public_id,e.slug,game_published_text(e.id)::jsonb AS localizations
-FROM game_channel_public e
-WHERE e.public_id>sqlc.arg(after_public_id)
-ORDER BY e.public_id LIMIT sqlc.arg(page_size);
-
 -- name: GameDistribution :one
 SELECT game_channel_sources(sqlc.arg(game_id),true)::jsonb;
 

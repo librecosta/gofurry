@@ -11,7 +11,7 @@
 | Admin | `librecosta_admin_cn` / `public`。启动必需，保存自身账号、Session、操作审计。 | `services/api/migrations/` · `202611050002`（2） | 无 |
 | AI Gateway | `gateway` / `public`。启动必需，保存运营注册表、加密凭据、请求流水、异步任务、用量及审计。 | `migrations/`（嵌入）· 4 | 启动必需。共享限流、占用租约、熔断、重试预算及可选响应缓存。 |
 | Billing | 无。审计时 `develop` 只有项目说明与 Git 忽略文件。 | 无 | 无 |
-| GoFurry | `gofurry_cn` / `public`。CN 产品必需，保存 Site、Game、合集、壁纸元数据、事实和游标。仅 Start 可无库运行。 | `services/api/migrations/` · `202611150003`（17） | 可选。缓存、合并并发请求和共享限流。站点有效浏览及点击还需启用 Redis、交互密钥和来源配置。 |
+| GoFurry | `gofurry_cn` / `public`。CN 产品必需，保存 Site、Game、合集、壁纸元数据、事实和游标。仅 Start 可无库运行。 | `services/api/migrations/` · 以当前 Goose 迁移目录为准 | 可选。缓存、合并并发请求和共享限流。站点有效浏览及点击还需启用 Redis、交互密钥和来源配置。 |
 | Harvest | `harvest` / `harvest`。Server 必需，保存调度、租约、限流、运营策略、Observation、Change Stream。`public` 存 Goose 记录。 | `db/migrations/`（嵌入）· 7，首条迁移创建 `harvest` Schema | 无。Worker 经 HTTP 使用 Server，无需数据库凭据。 |
 | Identity | `identity` / `public`。启动必需，持有账号、凭据、Session、撤销状态及通知投递账目。 | `services/api/migrations/`（嵌入）· 10 | 启动必需。共享准入、匿名 CSRF、OAuth 状态、待注册资料及加密重试缓存。 |
 | Notification | 无。发送服务执行单次 SMTP 尝试，限流在进程内，可选本地标记文件。持久投递状态在 Identity。 | 无 | 无 |
@@ -73,13 +73,13 @@ CN 已配置三个独立 ACL，使用 DB 0。GoFurry 的 Redis 依赖仍可选�
    | Identity | `identity-migrate --config <identity-maintenance.yaml> up` |
 
 3. 每个库以自己的 Migrator 登录，执行 `psql -X -d <database> -f grants.sql`。[grants.sql](grants.sql) 在单库事务内先校验标记、所有权及冻结 Goose 版本，再应用授权。每次升级需先核查新对象和 DML、复审版本及矩阵。既有脚本不会为未知版本放权。使用实际运行账号验证本库插读或服务探针、跨库连接拒绝、无 CREATE/ALTER/TRUNCATE、审计表不可修改、迁移版本表不可写。
-4. 按上线范围执行领域初始化。Admin 首次用受控终端运行 `admin account init-owner --config <admin-runtime.yaml>`。Identity 只在全新部署显式执行 `identity-migrate --config <identity-maintenance.yaml> bind`，冻结真实 CN Issuer，然后用应用操作员注册获准客户端。Harvest 需要采集时运行一次 `harvest policy init --config <harvest-server-init.yaml>`，先确认各 Source、Quota、Egress 与 Steam 每日预算。后续使用版本化策略 API。AI Gateway 使用独立维护入口进行 Registry 管理和审计留存（`gatewayctl retention run`），本地 `seed` 命令不用于生产。GoFurry 若初始化 D5 内容，沿用已验收的隔离导入与数据/对象提升流程。从受控备份恢复时保留身份、导入回执和对象键，核对所有权和授权，不覆盖已有写入。 [D5-C2 恢复契约](../../../docs/v0.1-d5-c2-migration-closure.md)
+4. 按上线范围执行领域初始化。Admin 首次用受控终端运行 `admin account init-owner --config <admin-runtime.yaml>`。Identity 只在全新部署显式执行 `identity-migrate --config <identity-maintenance.yaml> bind`，冻结真实 CN Issuer，然后用应用操作员注册获准客户端。Harvest 需要采集时运行一次 `harvest policy init --config <harvest-server-init.yaml>`，先确认各 Source、Quota、Egress 与 Steam 每日预算。后续使用版本化策略 API。AI Gateway 使用独立维护入口进行 Registry 管理和审计留存（`gatewayctl retention run`），本地 `seed` 命令不用于生产。GoFurry 的内容由运营通过 Admin 录入和发布。从受控备份恢复时保留现有实体身份及对象键，并核对所有权和授权。
 5. 以 Runtime 配置启动获准产品并做实际读、写及就绪检查。Admin、Harvest、Identity、AI Gateway 独立上线。GoFurry 公开 SSR 不等待它们。迁移失败保持应用停写，确认 Goose 元数据和对象状态后重跑原命令。已发流量的数据回退走经验证的独立恢复流程，禁止自动 Down 或清库。
 
 ## 实施前需确认
 
 - **私有网络。** 现有 CN 实例已完成迁移及授权，切换应用连接时沿用既有数据库、角色和三套 ACL。应用侧使用外部网络 `librecosta-backend`，中间件无宿主机端口。Tailscale 保留给 SSH。
-- **Identity 和内容。** Identity 既有认证端到端夹具仍为 PG17。PG18 已跑原生迁移和隔离绑定，正式启动前仍需带实际部署权限在 PG18 上跑注册、会话、撤销与应用操作员验收。真实 CN Issuer 必须在首次绑定前确认。D5-C2 的 Bootstrap Ready 为 PASS，现有 CLI 有隔离目标守卫，内容提升和 Publication 审批与建库分别执行。
+- **Identity 和内容。** Identity 既有认证端到端夹具仍为 PG17。PG18 已跑原生迁移和隔离绑定，正式启动前仍需带实际部署权限在 PG18 上跑注册、会话、撤销与应用操作员验收。真实 CN Issuer 必须在首次绑定前确认。GoFurry 的内容审核与发布独立于数据库初始化。 执行 G1 旧表退役迁移前，备份并验证可恢复性。旧站点观测中缺少可归属绑定的原始证据保存在此次迁移的备份中。
 
 上面的建库步骤仅用于新环境。已完成迁移和授权的 CN 实例直接切换应用连接。业务放流量仍以对应服务验收为准。
 

@@ -141,14 +141,6 @@ func TestCatalogPostgreSQL(t *testing.T) {
 	ok(t, err)
 	_, err = c.SetSiteStatus(ctx, hidden.ID, hidden.Revision, Published)
 	want(t, err, ErrInvalid)
-	firstPage, err := c.SitePage(ctx, "", 1)
-	ok(t, err)
-	nextPage, err := c.SitePage(ctx, firstPage.After, 1)
-	ok(t, err)
-	if len(firstPage.Items) != 1 || firstPage.Items[0].PublicID != fixtureSite || firstPage.After != fixtureSite ||
-		len(nextPage.Items) != 1 || nextPage.Items[0].PublicID != otherSite || nextPage.After != "" {
-		t.Fatal("published page cursor missed/duplicated content or exposed a draft")
-	}
 
 	// A second writer for the same revision cannot overwrite the first.
 	outcomes := make(chan error, 2)
@@ -205,7 +197,7 @@ func TestCatalogPostgreSQL(t *testing.T) {
 
 	game, err = publishCatalogGame(t, ctx, c, game)
 	ok(t, err)
-	gameRead, err := c.PublishedGame(ctx, fixtureGame)
+	gameRead, err := c.PublicGameProfile(ctx, ChannelMarket{Region: "CN", Egress: "cn"}, fixtureGame, "en")
 	ok(t, err)
 	if len(gameRead.Sources) != 2 || gameRead.Sources[1].ExternalKey != "42" {
 		t.Fatal("game source normalization failed")
@@ -220,7 +212,7 @@ func TestCatalogPostgreSQL(t *testing.T) {
 	ok(t, err)
 	game, err = publishCatalogGame(t, ctx, c, game)
 	ok(t, err)
-	gameRead, err = c.PublishedGame(ctx, fixtureGame)
+	gameRead, err = c.PublicGameProfile(ctx, ChannelMarket{Region: "CN", Egress: "cn"}, fixtureGame, "en")
 	ok(t, err)
 	if game.PublicID != fixtureGame || len(gameRead.Sources) != 1 {
 		t.Fatal("Steam removal changed identity or remained public")
@@ -250,7 +242,7 @@ func TestCatalogPostgreSQL(t *testing.T) {
 	if !archived.PublishedAt.Valid || !archived.ArchivedAt.Valid || archived.PublicID != archiveGame {
 		t.Fatal("archival lost published history or identity")
 	}
-	_, err = c.PublishedGame(ctx, archiveGame)
+	_, err = c.PublicGameProfile(ctx, ChannelMarket{Region: "CN", Egress: "cn"}, archiveGame, "en")
 	want(t, err, ErrNotFound)
 	_, err = c.EditGame(ctx, archived.ID, archived.Revision, gameInput)
 	want(t, err, ErrConflict)
@@ -270,10 +262,21 @@ func TestCatalogPostgreSQL(t *testing.T) {
 	if intlSite.ID == site.ID || intlGame.ID == game.ID || intlSite.PublicID != site.PublicID || intlGame.PublicID != game.PublicID {
 		t.Fatal("separate regional keys and shared public identity were not retained")
 	}
-	_, err = projected.PublishedGame(ctx, otherGame)
+	_, err = projected.PublicGameProfile(ctx, ChannelMarket{Region: "CN", Egress: "cn"}, otherGame, "en")
 	want(t, err, ErrNotFound)
 
+	projected.publicID = func() string { return "1234567890123456" }
+	intlDecimalSite, err := projected.CreateSite(ctx, updatedInput)
+	ok(t, err)
+	_, err = projected.SetSiteStatus(ctx, intlDecimalSite.ID, approve(projected, "INTL", intlDecimalSite.PublicID, intlDecimalSite.Revision), Published)
+	ok(t, err)
+
 	for _, editor := range []*Service{c, projected} {
+		editor.publicID = func() string { return "1234567890123457" }
+		numeric, err := editor.CreateGame(ctx, GameInput{Editorial: gameInput.Editorial})
+		ok(t, err)
+		_, err = publishCatalogGame(t, ctx, editor, numeric)
+		ok(t, err)
 		seedIntakeBrowserGame(t, ctx, editor, "000000000000000g", "40001", "Fixture Starlight", false)
 		seedIntakeBrowserGame(t, ctx, editor, "000000000000000h", "40002", "Fixture Hidden", true)
 		editor.publicID = func() string { return "000000000000000j" }
@@ -451,7 +454,7 @@ func testGameDraftPublication(t *testing.T, s *Service) {
 	if next.Status != Draft || next.Slug != "restore-slug" || next.DraftSlug.Valid {
 		t.Fatal("archive and restore did not preserve the edited slug in Draft")
 	}
-	_, err = s.PublishedGame(ctx, next.PublicID)
+	_, err = s.PublicGameProfile(ctx, ChannelMarket{Region: "CN", Egress: "cn"}, next.PublicID, "en")
 	want(t, err, ErrNotFound)
 }
 

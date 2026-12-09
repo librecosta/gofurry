@@ -1,6 +1,6 @@
 import { notFound, redirect } from '@tanstack/react-router'
 import { ArrowLeftIcon } from '@phosphor-icons/react/dist/ssr/ArrowLeft'
-import { isPublicID } from '../catalog/detail-server'
+import { isPublicID } from '../catalog/public-path'
 import { entityPath } from '../catalog/public-path'
 import { defaultLocale, localizedPath } from '../locale-path'
 import type { Locale, Region } from '../locale-path'

@@ -12,7 +12,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/librecosta/gofurry/services/api/internal/database"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
 )
 
@@ -323,7 +322,7 @@ func publicSteamChange(row dbgen.SteamGameChange) PublicSteamChange {
 	return PublicSteamChange{row.Code, dayString(row.Day), row.Market, jsontext.Value(before), jsontext.Value(after), "observed"}
 }
 
-func (s *Service) SteamGameChangeHistory(ctx context.Context, id, egress string, filter SteamChangeFilter, public bool) (SteamChangePage[dbgen.SteamGameChange], error) {
+func (s *Service) ManagementSteamGameChangeHistory(ctx context.Context, id string, filter SteamChangeFilter) (SteamChangePage[dbgen.SteamGameChange], error) {
 	if s.pool == nil {
 		return SteamChangePage[dbgen.SteamGameChange]{}, ErrUnavailable
 	}
@@ -334,33 +333,13 @@ func (s *Service) SteamGameChangeHistory(ctx context.Context, id, egress string,
 		return SteamChangePage[dbgen.SteamGameChange]{}, err
 	}
 	defer tx.Rollback(ctx)
-	if public {
-		_, err = q.PublicGameIdentity(ctx, id)
-	} else {
-		_, err = q.SteamManagementIdentity(ctx, id)
-	}
+	_, err = q.SteamManagementIdentity(ctx, id)
 	if err != nil {
 		return SteamChangePage[dbgen.SteamGameChange]{}, classify(err)
 	}
-	out, err := steamChanges(ctx, q, id, egress, filter, public)
+	out, err := steamChanges(ctx, q, id, "", filter, false)
 	if err != nil {
 		return out, classify(err)
 	}
 	return out, classify(tx.Commit(ctx))
-}
-
-func (s *Service) PublicSteamChanges(ctx context.Context, id string, market ChannelMarket, filter SteamChangeFilter) (SteamChangePage[PublicSteamChange], error) {
-	country, _, egress := market.scope()
-	filter.Market = country
-	var valid bool
-	filter.After, valid = database.ParsePublicCursor(ctx, filter.After)
-	if !valid {
-		return SteamChangePage[PublicSteamChange]{}, ErrInvalid
-	}
-	page, err := s.SteamGameChangeHistory(ctx, id, egress, filter, true)
-	out := SteamChangePage[PublicSteamChange]{Items: make([]PublicSteamChange, 0, len(page.Items)), After: database.PublicCursor(ctx, page.After)}
-	for _, row := range page.Items {
-		out.Items = append(out.Items, publicSteamChange(row))
-	}
-	return out, err
 }

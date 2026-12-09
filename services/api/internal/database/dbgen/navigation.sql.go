@@ -581,32 +581,6 @@ func (q *Queries) NavigationStats(ctx context.Context, arg NavigationStatsParams
 	return i, err
 }
 
-const navigationSubject = `-- name: NavigationSubject :one
-SELECT id,discoverable,primary_category,secondary_categories,navigation_tags
-FROM site_public_navigation WHERE public_id=$1
-`
-
-type NavigationSubjectRow struct {
-	ID                  uuid.UUID   `json:"id"`
-	Discoverable        bool        `json:"discoverable"`
-	PrimaryCategory     pgtype.Text `json:"primary_category"`
-	SecondaryCategories []string    `json:"secondary_categories"`
-	NavigationTags      []string    `json:"navigation_tags"`
-}
-
-func (q *Queries) NavigationSubject(ctx context.Context, publicID string) (NavigationSubjectRow, error) {
-	row := q.db.QueryRow(ctx, navigationSubject, publicID)
-	var i NavigationSubjectRow
-	err := row.Scan(
-		&i.ID,
-		&i.Discoverable,
-		&i.PrimaryCategory,
-		&i.SecondaryCategories,
-		&i.NavigationTags,
-	)
-	return i, err
-}
-
 const readSiteNavigationEditorial = `-- name: ReadSiteNavigationEditorial :one
 SELECT singleton, revision, featured_sites FROM site_navigation_editorial WHERE singleton
 `

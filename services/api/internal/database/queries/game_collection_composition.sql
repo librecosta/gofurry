@@ -68,3 +68,6 @@ LEFT JOIN LATERAL (
 ) media ON true
 WHERE g.public_id=ANY(sqlc.arg(public_ids)::text[])
 ORDER BY array_position(sqlc.arg(public_ids)::text[],g.public_id::text);
+
+-- name: AddGameCollectionExclusion :exec
+INSERT INTO game_collection_exclusions (collection_id,game_id) VALUES ($1,$2);

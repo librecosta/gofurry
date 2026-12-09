@@ -74,7 +74,7 @@ createServer((request, response) => {
       genre_options: [], taxonomy: [], after: after ? undefined : 'second' }))
     return
   }
-  if (!match || url.searchParams.get('profile') !== '1') {
+  if (!match) {
     response.writeHead(404).end('{}')
     return
   }

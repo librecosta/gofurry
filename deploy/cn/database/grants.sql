@@ -90,7 +90,6 @@ ALTER DEFAULT PRIVILEGES REVOKE EXECUTE ON ROUTINES FROM PUBLIC;
 \if :gofurry_db
     GRANT USAGE ON SCHEMA public TO gofurry_cn_runtime;
     GRANT EXECUTE ON ALL ROUTINES IN SCHEMA public TO gofurry_cn_runtime;
-    -- Exact schema version is checked above. Import provenance belongs to the offline importer.
     SELECT format('GRANT SELECT ON %I.%I TO gofurry_cn_runtime', n.nspname, c.relname),
            CASE WHEN c.relkind IN ('r', 'p') AND c.relname NOT IN
                 ('management_operations', 'catalog_publication_decisions', 'wallpaper_audit_logs', 'site_navigation_reviews')
@@ -100,8 +99,7 @@ ALTER DEFAULT PRIVILEGES REVOKE EXECUTE ON ROUTINES FROM PUBLIC;
            END
     FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
     WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'v', 'm')
-      AND c.relname NOT IN ('goose_db_version', 'legacy_import_batches', 'legacy_import_receipts',
-                            'legacy_site_ids', 'legacy_game_ids', 'legacy_editorial_ids', 'legacy_editorial_mappings')
+      AND c.relname <> 'goose_db_version'
     ORDER BY c.relname
     \gexec
 \endif

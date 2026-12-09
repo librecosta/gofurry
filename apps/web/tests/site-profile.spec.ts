@@ -32,9 +32,9 @@ test('public Site API preserves identity and isolates facts, visibility and rank
   ]))
   expect(text).not.toMatch(/PRIVATE-FIXTURE|rdap|certificate_sha|asset_key|target_id|other\.example/)
   const related = async (base: string) => {
-    const response = await request.get(base + key + '/related')
+    const response = await request.get(base + key)
     expect(response.status()).toBe(200)
-    return (await response.json()).items.map((item: { public_id: string; primary_category: string }) => item)
+    return ((await response.json()).related ?? []).map((item: { public_id: string; primary_category: string }) => item)
   }
   const matches = await related(api)
   expect(matches).toHaveLength(6)
@@ -48,10 +48,10 @@ test('public Site API preserves identity and isolates facts, visibility and rank
   const independent = await (await request.get(intlAPI + key)).json()
   expect(independent.localizations[0].name).toBe('Cedar Commons')
   expect(independent.technology).toBeUndefined()
-  const stats = await (await request.get(api + key + '/stats')).json()
+  const stats = (await (await request.get(api + key)).json()).stats
   expect(stats.detail_views).toBeGreaterThanOrEqual(78)
   expect(stats.outbound_clicks).toBeGreaterThanOrEqual(4)
-  const low = await (await request.get(api + '/api/v1/sites/0000000000001002/stats')).json()
+  const low = (await (await request.get(api + '/api/v1/sites/0000000000001002')).json()).stats
   expect(low.detail_views).toEqual(expect.any(Number))
   expect(low.outbound_clicks).toEqual(expect.any(Number))
   expect(low.heat_score).toBeUndefined()

@@ -27,6 +27,7 @@ import (
 	"github.com/librecosta/gofurry/services/api/internal/navigation"
 	"github.com/librecosta/gofurry/services/api/internal/platform"
 	"github.com/librecosta/gofurry/services/api/internal/wallpaper"
+	"github.com/librecosta/gofurry/services/api/internal/yearbook"
 )
 
 var siteIntakeConfig = flag.String("site-intake-config", "", "absolute path to the native development YAML")
@@ -67,7 +68,7 @@ func TestSiteIntakePostgresHTTP(t *testing.T) {
 	api := fiber.New(fiber.Config{JSONEncoder: platform.MarshalJSON})
 	nav := navigation.New(pool)
 	api.Get("/api/v1/sites/directory", handlers.NavigationDirectory(nav, "CN"))
-	api.Get("/api/v1/sites/:publicID/related", handlers.NavigationRelated(nav))
+	api.Get("/api/v1/sites/:publicID", handlers.SiteDetail(sites, nav, yearbook.New(pool), false))
 	adminURL, apiURL := siteListen(t, admin), siteListen(t, api)
 	request := func(method, origin, path, role string, payload any, want int, into any) {
 		t.Helper()
@@ -234,9 +235,9 @@ func TestSiteIntakePostgresHTTP(t *testing.T) {
 	}
 	request("GET", apiURL, "/api/v1/sites/directory?language=en", "", nil, 400, nil)
 	var recommendations struct {
-		Items []navigation.Card `json:"items"`
+		Items []navigation.Card `json:"related"`
 	}
-	request("GET", apiURL, "/api/v1/sites/"+created.Target+"/related", "", nil, 200, &recommendations)
+	request("GET", apiURL, "/api/v1/sites/"+created.Target+"", "", nil, 200, &recommendations)
 	if len(recommendations.Items) != 1 || recommendations.Items[0].PublicID != related.Target {
 		t.Fatal("shared tags did not produce a related site")
 	}

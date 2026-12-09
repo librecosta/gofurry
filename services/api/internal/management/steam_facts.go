@@ -17,9 +17,9 @@ func (o *Operations) steamFacts(g fiber.Router) {
 		if err != nil {
 			return err
 		}
-		page, err := o.Catalog.SteamGameChangeHistory(c.Context(), c.Params("id"), "", catalog.SteamChangeFilter{
+		page, err := o.Catalog.ManagementSteamGameChangeHistory(c.Context(), c.Params("id"), catalog.SteamChangeFilter{
 			Market: args.Get("market"), Code: args.Get("code"), From: args.Get("from"), Through: args.Get("through"), After: args.Get("cursor"),
-		}, false)
+		})
 		if err != nil {
 			return failure(err)
 		}

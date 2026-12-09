@@ -94,11 +94,6 @@ func TestGameChannelScale(t *testing.T) {
 			if len(home.Recent) != 8 || len(home.Upcoming) != 4 || len(home.Collections) != 1 {
 				t.Fatalf("wrong lane bounds: %+v", home)
 			}
-			for _, genre := range home.Genres {
-				if genre.Code == "adventure" && genre.Count != int64(size) {
-					t.Fatal("genre count drift")
-				}
-			}
 		})
 		measure("collection first+next", func() {
 			criteria := catalog.ChannelCriteria{Locale: "en", Sort: "timeline"}

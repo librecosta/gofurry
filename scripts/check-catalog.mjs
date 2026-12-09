@@ -432,7 +432,7 @@ navigation:
         !html.match(/<link rel="alternate"[^>]+>/g)?.some(link => link.includes('href="' + canonical + '"'))) {
       throw new Error('Game SSR title, canonical or alternate URL is inconsistent')
     }
-    const listing = await fetch(gofurry.api + '/api/v1/games')
+    const listing = await fetch(gofurry.api + '/api/v1/games/directory?q=' + encodeURIComponent(name))
     if (!listing.ok || !(await listing.json()).items.some(game => game.public_id === reviewID && game.slug === slug)) {
       throw new Error('Published Game listing does not match the public slug')
     }
@@ -465,7 +465,7 @@ navigation:
     const withdrawn = JSON.parse(run(binary, [...nav, 'review', id, String(profile.revision), '--rating', 'adult', '--keep-taxonomy',
       '--actor', 'fixture', '--reason', 'Withdraw public visibility'], root, process.env, true))
     const base = fixture.api + '/api/v1/sites/'
-    for (const path of [id, id + '/stats', id + '/related', id + '/yearbooks', id + '/yearbooks/2025']) {
+    for (const path of [id, id + '/yearbooks', id + '/yearbooks/2025']) {
       if (!await status(base + path, 404)) throw new Error(region + ' rating withdrawal leaked through an API')
     }
     const page = '/sites/000000000000000a/example-community'

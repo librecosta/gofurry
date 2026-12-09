@@ -1,3 +1,4 @@
+import { isPublicID } from '../catalog/public-path'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequest, setResponseStatus } from '@tanstack/react-start/server'
 import { notFound, redirect } from '@tanstack/react-router'
@@ -5,7 +6,7 @@ import { defaultLocale } from '../locale-path'
 import type { Locale, Region } from '../locale-path'
 import { publicOrigin } from '../catalog/public-origin.server'
 import { readMainContentPreference, type MainContentPreference } from '../preferences'
-import { criteriaQuery, directoryPageSize, displayCopy, gamePath, parseCriteria, publicID, type Collection, type CollectionList, type Criteria, type Directory, type Home, type Kind } from './data'
+import { criteriaQuery, directoryPageSize, displayCopy, gamePath, parseCriteria, type Collection, type CollectionList, type Criteria, type Directory, type Home, type Kind } from './data'
 import { text } from './messages'
 import { readGames, readOverviewPromotions } from './read.server'
 import type { Delivery } from '../advertising/delivery'
@@ -21,7 +22,7 @@ export type Page = Result & { kind: Kind; locale: Locale; region: Region; path: 
 export const readGamePage = createServerFn({ method: 'GET' }).validator((input: Lookup) => {
   if (!input || !['home','directory','collections','members'].includes(input.kind) || !['en','zh'].includes(input.locale) ||
       !['CN','INTL'].includes(input.region) || typeof input.query !== 'string' ||
-      (input.kind === 'members' && !publicID.test(input.id ?? ''))) throw new Error('Invalid game page request')
+      (input.kind === 'members' && !isPublicID(input.id ?? ''))) throw new Error('Invalid game page request')
   return input
 }).handler(async ({ data: input }): Promise<Result> => {
   const contentMode = readMainContentPreference(input.region)
@@ -57,7 +58,7 @@ export async function loadGames(kind: Kind, params: { language?: string; publicI
   const locale = language ?? defaultLocale(region)
   const base = kind === 'members' ? '/games/collections/' + publicId + (slug ? '/' + slug : '') : '/games' + (kind === 'home' ? '' : '/' + kind)
   const actual = (language ? '/' + language : '') + base
-  if ((pathname !== actual && pathname !== actual + '/') || (kind === 'members' && !publicID.test(publicId ?? ''))) throw notFound()
+  if ((pathname !== actual && pathname !== actual + '/') || (kind === 'members' && !isPublicID(publicId ?? ''))) throw notFound()
   const criteria = parseCriteria(query, kind)
   // Validate URL state before canonicalizing. The server also validates keyset cursors.
   const result = await readGamePage({ data: { kind, locale, region, query, id: publicId }, signal })

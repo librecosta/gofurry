@@ -67,16 +67,6 @@ tasks:
     desc: Docker-only. Verify Site, Game, Yearbook and both regional Navigation pages with disposable PostgreSQL 18 and Redis 8
     cmds:
       - node scripts/check-catalog.mjs
-  check:docker:legacy-seed:
-    aliases: [check:legacy-seed]
-    desc: Docker-only. Exercise the D5-A legacy CLI against a disposable PostgreSQL 18 fixture and local Logo bytes
-    cmds:
-      - go -C services/api test -tags=integration ./internal/legacyseed -count=1 -timeout=8m -v
-  check:docker:legacy-import:
-    aliases: [check:legacy-import]
-    desc: Docker-only. Exercise the D5-B1 importer against disposable PostgreSQL 18 and isolated TLS object storage
-    cmds:
-      - go -C services/api test -tags=integration ./internal/legacyimport -count=1 -timeout=8m -v
   check:collection:
     desc: Verify Harvest V2 results and inventory against two disposable loopback PostgreSQL 18 databases
     requires:
@@ -108,14 +98,6 @@ tasks:
       vars: [OBSERVATION]
     cmds:
       - go -C services/api test -count=1 -tags=integration ./internal/wallpaper -run '^TestC3CrossServiceAudit$' -args -wallpaper-config "{{default .DEFAULT_API_CONFIG .CONFIG}}" -c3-observation "{{.OBSERVATION}}"
-  wallpaper:import:
-    requires:
-      vars: [BUCKET, PUBLIC_BASE]
-    vars:
-      INPUT: '{{default (print .ROOT_DIR "/services/api/internal/handlers/backgrounds.json") .INPUT}}'
-      REVIEWED: '{{default "false" .REVIEWED}}'
-    cmds:
-      - go -C services/api run ./cmd/api wallpaper-import "{{.INPUT}}" --config "{{default .DEFAULT_API_CONFIG .CONFIG}}" --development-bucket "{{.BUCKET}}" --development-public-base "{{.PUBLIC_BASE}}" --confirm-reviewed-sfw={{.REVIEWED}}
   check:
     desc: Verify toolchains, Go formatting/vet/tests/build, Web build/types and browser smoke tests
     cmds:

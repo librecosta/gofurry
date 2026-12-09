@@ -1,14 +1,14 @@
 import { notFound, redirect } from '@tanstack/react-router'
 import { defaultLocale } from '../locale-path'
 import type { Locale, Region } from '../locale-path'
-import { isPublicID, readCatalogDetail, type Detail, type Kind } from './detail-server'
-import { entityPath } from './public-path'
+import { readSiteDetail, type SiteDetail } from './detail-server'
+import { entityPath, isPublicID } from './public-path'
 import styles from './detail.module.scss'
 
 export type CatalogParams = { language?: string; publicId: string; slug?: string }
 type DetailPage = {
   state: 'published'
-  detail: Detail
+  detail: SiteDetail
   locale: Locale
   region: Region
   canonical?: string
@@ -16,23 +16,20 @@ type DetailPage = {
 }
 export type DetailPageData = DetailPage | { state: 'unavailable'; locale: Locale; region: Region }
 
-export async function loadDetail(kind: Kind, params: CatalogParams, pathname: string, region: Region): Promise<DetailPageData> {
+export async function loadSiteDetail(params: CatalogParams, pathname: string, region: Region): Promise<DetailPageData> {
   const { language, publicId } = params
   // TanStack can also match a route as a prefix of a longer unknown path.
-  if (!/^\/(?:(?:en|zh)\/)?(?:sites|games)\/[^/]+(?:\/[^/]+)?\/?$/.test(pathname)) throw notFound()
+  if (!/^\/(?:(?:en|zh)\/)?sites\/[^/]+(?:\/[^/]+)?\/?$/.test(pathname)) throw notFound()
   if ((language !== undefined && language !== 'en' && language !== 'zh') || !isPublicID(publicId)) throw notFound()
-  // Bare decimal legacy keys stay unmapped until an audited import. Full
-  // typed paths also support the rare all-decimal 16-character Public ID.
-  if (params.slug === undefined && /^[1-9][0-9]*$/.test(publicId)) throw notFound()
   const locale = language ?? defaultLocale(region)
-  const result = await readCatalogDetail({ data: { kind, publicId, region } })
+  const result = await readSiteDetail({ data: { publicId, region } })
   if (result.state === 'missing') throw notFound()
   if (result.state === 'unavailable') return { state: 'unavailable', locale, region }
   const { detail, origin } = result
-  const path = entityPath(kind, publicId, detail.slug, locale, region)
+  const path = entityPath('sites', publicId, detail.slug, locale, region)
   if (pathname !== path) throw redirect({ href: path, statusCode: 301, headers: { 'Cache-Control': 'no-store' } })
   const alternatives = detail.localizations.map(entry => {
-    const path = entityPath(kind, publicId, detail.slug, entry.locale, region)
+    const path = entityPath('sites', publicId, detail.slug, entry.locale, region)
     return { locale: entry.locale, path, url: new URL(path, origin).href }
   })
   return { state: 'published', detail, locale, region, canonical: alternatives.find(entry => entry.locale === locale)?.url, alternatives }

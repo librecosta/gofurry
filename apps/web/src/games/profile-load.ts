@@ -3,12 +3,12 @@ import { readCatalogAPI } from '../catalog/read-api.server'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequest, setResponseStatus } from '@tanstack/react-start/server'
 import { notFound, redirect } from '@tanstack/react-router'
-import { entityPath } from '../catalog/public-path'
+import { entityPath, isPublicID } from '../catalog/public-path'
 import { publicOrigin } from '../catalog/public-origin.server'
 import type { CatalogParams } from '../catalog/detail'
 import { defaultLocale } from '../locale-path'
 import type { Locale, Region } from '../locale-path'
-import { publicID, publicSlug, type List } from './data'
+import { publicSlug, type List } from './data'
 import { galleryCursor, selectPublishedGallery } from './published-media'
 import { countries, newsArticleID, profileMediaURL, profileTab, storyURL, validApp, type NewsArticle, type Country, type Insights, type Profile, type Related, type Story } from './profile-data'
 
@@ -18,7 +18,7 @@ type Page = { state: 'ready'; profile: Profile; origin: string }
 export type ProfilePage = Identity & (Page & { article?: NewsArticle | null } | { state: 'unavailable' })
 
 function validate<T extends Identity>(input: T): T {
-  if (!input || typeof input.id !== 'string' || input.id.length !== 16 || !publicID.test(input.id) ||
+  if (!input || typeof input.id !== 'string' || !isPublicID(input.id) ||
       !['en','zh'].includes(input.locale) || !['CN','INTL'].includes(input.region)) throw new Error('Invalid game profile request')
   return input
 }
@@ -52,14 +52,14 @@ async function fetchProfile(input: Identity, suffix: string, query: URLSearchPar
 }
 
 function identityOK(p: Related | undefined, id?: string) {
-  return p && p.public_id.length === 16 && publicID.test(p.public_id) && (id === undefined || id === p.public_id) &&
+  return p && isPublicID(p.public_id) && (id === undefined || id === p.public_id) &&
     p.slug.length <= 80 && publicSlug.exec(p.slug)?.[0] === p.slug && Array.isArray(p.localizations) && p.localizations.length <= 2 &&
     p.localizations.every(c => ['zh','en'].includes(c.locale) && typeof c.name === 'string')
 }
 
 const readProfile = createServerFn({ method: 'GET' }).validator(validate<Identity>).handler(async ({ data }): Promise<Page | { state: 'missing' | 'unavailable' }> => {
   try {
-    const p: Profile | null = await fetchProfile(data, '', new URLSearchParams({ profile: '1', locale: data.locale }))
+    const p: Profile | null = await fetchProfile(data, '', new URLSearchParams({ locale: data.locale }))
     if (!p) return { state: 'missing' }
     if (!identityOK(p, data.id) || !Array.isArray(p.sources) || p.sources.length > 16 ||
       !Array.isArray(p.related) || p.related.length > 6 || p.related.some(item => !identityOK(item)) ||
@@ -132,8 +132,8 @@ export async function loadGameProfile(params: CatalogParams, pathname: string, r
   const articleID = newsArticleID(article) ? article : undefined
   const { publicId: id, slug, language } = params
   const path = (language ? '/' + language : '') + '/games/' + id + (slug ? '/' + slug : '')
-  if ((pathname !== path && pathname !== path + '/') || id.length !== 16 || !publicID.test(id) ||
-      language !== undefined && language !== 'en' && language !== 'zh' || !slug && /^[1-9][0-9]*$/.test(id)) throw notFound()
+  if ((pathname !== path && pathname !== path + '/') || !isPublicID(id) ||
+      (language !== undefined && language !== 'en' && language !== 'zh')) throw notFound()
   const locale = language ?? defaultLocale(region)
   const result = await readProfile({ data: { id, locale, region }, signal })
   if (result.state === 'missing') throw notFound()

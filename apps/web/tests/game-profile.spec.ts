@@ -11,7 +11,7 @@ const intl = process.env.CATALOG_INTL_WEB!
 const pixels = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jtyQAAAAASUVORK5CYII=', 'base64')
 
 test('scoped profile, official news keyset and authenticated observation semantics', async ({ request }) => {
-  const response = await request.get(api + id + '?profile=1&locale=en')
+  const response = await request.get(api + id + '?locale=en')
   expect(response.status()).toBe(200)
   const profile = await response.json()
   expect(profile.sources).toHaveLength(3)
@@ -49,7 +49,7 @@ test('scoped profile, official news keyset and authenticated observation semanti
   for (const query of ['range=31', 'range=30&range=7', 'country=gb', 'app_id=3990000041', 'app_id=0001']) {
     expect((await request.get(api + id + '/insights?' + query)).status(), query).toBe(400)
   }
-  for (const suffix of ['?profile=1', '/news', '/insights']) {
+  for (const suffix of ['', '/news', '/insights']) {
     expect((await request.get(api + blocked + suffix)).status(), suffix).toBe(404)
   }
 })

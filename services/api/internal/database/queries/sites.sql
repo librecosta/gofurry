@@ -73,9 +73,3 @@ SELECT s.id,s.public_id,s.slug,COALESCE((SELECT jsonb_agg(jsonb_build_object('lo
  FROM site_addresses x WHERE x.site_id=s.id AND x.active),'[]'::jsonb)::jsonb AS addresses
 FROM site_public_navigation n JOIN sites s ON s.id=n.id
 WHERE s.public_id=$1;
-
--- name: PublishedSitePage :many
-SELECT e.public_id,e.slug,COALESCE((SELECT jsonb_agg(jsonb_build_object('locale',l.locale,'name',l.name,'summary',l.summary) ORDER BY l.locale)
- FROM site_localizations l WHERE l.site_id=e.id),'[]'::jsonb)::jsonb AS localizations
-FROM site_public_navigation e WHERE e.public_id>sqlc.arg(after_public_id)
-ORDER BY e.public_id LIMIT sqlc.arg(page_size);

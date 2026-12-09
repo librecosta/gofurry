@@ -59,7 +59,6 @@ export type Collection = Summary & { member_count: number; members: List<Game>; 
 export type Kind = 'home' | 'directory' | 'collections' | 'members'
 export type Criteria = { q?: string; genre?: string; tag?: string; store?: string; system?: string; phase?: string; price?: string; market?: string; min_price?: string; max_price?: string; language?: string; tags?: string;
   released_from?: string; released_to?: string; playable_from?: string; playable_to?: string; planned_from?: string; planned_to?: string; sort?: string; after?: string; view?: string }
-export const publicID = /^[0123456789abcdefghjkmnpqrstvwxyz]{16}$/
 export const publicSlug = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 export const editorialCode = (value: string) => value.length <= 64 && publicSlug.test(value)
 

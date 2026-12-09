@@ -1,4 +1,5 @@
-import { datedTimelinePhases, editorialCode, publicID, publicSlug, undatedTimelinePhases, type Collection, type CollectionList, type CollectionPreviewGame, type CollectionSummary, type Directory, type EditorialLabel, type Game, type GameCardSummary, type GameTimeline, type List, type Summary } from './data'
+import { isPublicID } from '../catalog/public-path'
+import { datedTimelinePhases, editorialCode, publicSlug, undatedTimelinePhases, type Collection, type CollectionList, type CollectionPreviewGame, type CollectionSummary, type Directory, type EditorialLabel, type Game, type GameCardSummary, type GameTimeline, type List, type Summary } from './data'
 import { publishedMediaURL } from './published-media'
 
 export function record(value: unknown): value is Record<string, unknown> {
@@ -6,7 +7,7 @@ export function record(value: unknown): value is Record<string, unknown> {
 }
 
 export function summary(value: unknown): value is Summary {
-  return record(value) && typeof value.public_id === 'string' && publicID.test(value.public_id) &&
+  return record(value) && typeof value.public_id === 'string' && isPublicID(value.public_id) &&
     typeof value.slug === 'string' && value.slug.length <= 80 && publicSlug.test(value.slug) &&
     Array.isArray(value.localizations) && value.localizations.length > 0 && value.localizations.length <= 2 &&
     value.localizations.every(item => record(item) && (item.locale === 'en' || item.locale === 'zh') &&
@@ -60,7 +61,7 @@ export function count(value: unknown): value is number {
 function collectionPreview(value: unknown): value is CollectionPreviewGame {
   const image = (media: unknown) => record(media) && !!publishedMediaURL(media.full_url) &&
     (media.thumbnail_url === undefined || !!publishedMediaURL(media.thumbnail_url))
-  return record(value) && typeof value.public_id === 'string' && publicID.test(value.public_id) &&
+  return record(value) && typeof value.public_id === 'string' && isPublicID(value.public_id) &&
     (value.cover !== undefined || value.portrait !== undefined) &&
     (value.cover === undefined || image(value.cover)) && (value.portrait === undefined || image(value.portrait))
 }

@@ -5,14 +5,15 @@ package database_test
 import (
 	"context"
 	"flag"
-	"github.com/librecosta/gofurry/services/api/internal/database"
-	"github.com/librecosta/gofurry/services/api/internal/platform"
-	"github.com/librecosta/gofurry/services/api/internal/server"
-	"github.com/rs/zerolog"
 	"io"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/librecosta/gofurry/services/api/internal/database"
+	"github.com/librecosta/gofurry/services/api/internal/platform"
+	"github.com/librecosta/gofurry/services/api/internal/server"
+	"github.com/rs/zerolog"
 )
 
 var emptyConfig = flag.String("empty-wallpaper-config", "", "Explicit isolated gofurry_c2_*_empty_test YAML")
@@ -70,11 +71,24 @@ func TestExplicitMigrationOnly(t *testing.T) {
 		t.Fatal(e)
 	}
 	defer func() {
-		if _, e := pool.Exec(context.Background(), "DROP VIEW site_public_navigation,site_public_history; DROP TABLE site_navigation_reviews,site_navigation_editorial,site_interaction_days,site_navigation_heat_state,site_navigation_heat,site_yearbooks,site_yearbook_revisions,site_monthly_coverage,collection_sources,collection_bindings,collection_plans,collection_plan_bindings,collection_consumer,collection_gaps,collection_current,site_evidence_changes,site_daily_coverage,game_evidence_news,game_evidence_players,game_sources,game_localizations,games,site_addresses,site_localizations,sites,wallpaper_audit_logs,start_wallpapers,goose_db_version; DROP FUNCTION preserve_catalog_identity(),navigation_distinct_codes(text[])"); e != nil {
-			t.Error("isolated test cleanup failed")
+		// Only objects installed into the verified empty, disposable fixture schema are removed.
+		if _, e := pool.Exec(context.Background(), "DROP SCHEMA public CASCADE; CREATE SCHEMA public AUTHORIZATION pg_database_owner"); e != nil {
+			t.Errorf("isolated fixture cleanup: %v", e)
 		}
 	}()
-	if count() != 30 {
-		t.Fatal("wrong migrated schema count")
+	for _, relation := range []struct {
+		name string
+		want bool
+	}{
+		{"start_wallpapers", true}, {"site_web_v2_current", true}, {"game_collection_effective_members", true},
+		{"legacy_import_batches", false}, {"steam_discovery_state", false}, {"site_evidence_changes", false},
+	} {
+		var exists bool
+		if e := pool.QueryRow(ctx, "SELECT to_regclass($1) IS NOT NULL", "public."+relation.name).Scan(&exists); e != nil {
+			t.Fatal(e)
+		}
+		if exists != relation.want {
+			t.Errorf("relation %s exists=%t, want %t", relation.name, exists, relation.want)
+		}
 	}
 }

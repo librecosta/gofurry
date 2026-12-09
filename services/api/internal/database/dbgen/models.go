@@ -544,18 +544,6 @@ type GameSourceMetadatum struct {
 	Payload       []byte             `json:"payload"`
 }
 
-type GameSourceTextHistory struct {
-	GameID        uuid.UUID          `json:"game_id"`
-	Locale        string             `json:"locale"`
-	Name          string             `json:"name"`
-	Summary       string             `json:"summary"`
-	GameSourceID  uuid.UUID          `json:"game_source_id"`
-	ObservationID uuid.UUID          `json:"observation_id"`
-	ObservedAt    pgtype.Timestamptz `json:"observed_at"`
-	StoreCountry  pgtype.Text        `json:"store_country"`
-	EgressRegion  pgtype.Text        `json:"egress_region"`
-}
-
 type GameSteamEvent struct {
 	ID                    uuid.UUID          `json:"id"`
 	GameSourceID          uuid.UUID          `json:"game_source_id"`
@@ -711,105 +699,6 @@ type HomepageEditorial struct {
 	GameInterests []string `json:"game_interests"`
 }
 
-type LegacyEditorialID struct {
-	LegacyDeployment string             `json:"legacy_deployment"`
-	Kind             string             `json:"kind"`
-	LegacyID         int64              `json:"legacy_id"`
-	TargetID         uuid.UUID          `json:"target_id"`
-	PublicIDAtLink   string             `json:"public_id_at_link"`
-	FirstPlanSha256  string             `json:"first_plan_sha256"`
-	Origin           string             `json:"origin"`
-	DecisionSha256   string             `json:"decision_sha256"`
-	VerifiedAt       pgtype.Timestamptz `json:"verified_at"`
-	VerifiedBy       pgtype.Text        `json:"verified_by"`
-}
-
-type LegacyEditorialMapping struct {
-	Kind             string    `json:"kind"`
-	LegacyDeployment string    `json:"legacy_deployment"`
-	LegacyID         int64     `json:"legacy_id"`
-	TargetID         uuid.UUID `json:"target_id"`
-	PublicIDAtLink   string    `json:"public_id_at_link"`
-	Origin           string    `json:"origin"`
-	FirstPlanSha256  string    `json:"first_plan_sha256"`
-}
-
-type LegacyGameCollectionTagRule struct {
-	CollectionID uuid.UUID `json:"collection_id"`
-	TagID        uuid.UUID `json:"tag_id"`
-}
-
-type LegacyGameID struct {
-	LegacyDeployment string             `json:"legacy_deployment"`
-	LegacyID         int64              `json:"legacy_id"`
-	TargetID         uuid.UUID          `json:"target_id"`
-	PublicIDAtLink   string             `json:"public_id_at_link"`
-	FirstPlanSha256  string             `json:"first_plan_sha256"`
-	Origin           string             `json:"origin"`
-	DecisionSha256   string             `json:"decision_sha256"`
-	VerifiedAt       pgtype.Timestamptz `json:"verified_at"`
-	VerifiedBy       pgtype.Text        `json:"verified_by"`
-}
-
-type LegacyGameTag struct {
-	ID            uuid.UUID          `json:"id"`
-	CategoryID    uuid.UUID          `json:"category_id"`
-	Code          string             `json:"code"`
-	Localizations []byte             `json:"localizations"`
-	ArchivedAt    pgtype.Timestamptz `json:"archived_at"`
-}
-
-type LegacyGameTagCategory struct {
-	ID            uuid.UUID          `json:"id"`
-	Code          string             `json:"code"`
-	Localizations []byte             `json:"localizations"`
-	SortOrder     int32              `json:"sort_order"`
-	ArchivedAt    pgtype.Timestamptz `json:"archived_at"`
-}
-
-type LegacyGameTagMember struct {
-	GameID uuid.UUID `json:"game_id"`
-	TagID  uuid.UUID `json:"tag_id"`
-	Role   string    `json:"role"`
-}
-
-type LegacyImportBatch struct {
-	PlanSha256       string             `json:"plan_sha256"`
-	LegacyDeployment string             `json:"legacy_deployment"`
-	BackupSha256     string             `json:"backup_sha256"`
-	ContentSha256    string             `json:"content_sha256"`
-	DecisionsSha256  string             `json:"decisions_sha256"`
-	RuleVersion      int32              `json:"rule_version"`
-	ExecutedBy       string             `json:"executed_by"`
-	StartedAt        pgtype.Timestamptz `json:"started_at"`
-}
-
-type LegacyImportReceipt struct {
-	PlanSha256     string             `json:"plan_sha256"`
-	SourceKey      string             `json:"source_key"`
-	Phase          string             `json:"phase"`
-	IntentSha256   string             `json:"intent_sha256"`
-	DecisionSha256 string             `json:"decision_sha256"`
-	Outcome        string             `json:"outcome"`
-	TargetID       uuid.UUID          `json:"target_id"`
-	PublicID       string             `json:"public_id"`
-	Revision       int64              `json:"revision"`
-	PostSha256     string             `json:"post_sha256"`
-	CommittedAt    pgtype.Timestamptz `json:"committed_at"`
-}
-
-type LegacySiteID struct {
-	LegacyDeployment string             `json:"legacy_deployment"`
-	LegacyID         int64              `json:"legacy_id"`
-	TargetID         uuid.UUID          `json:"target_id"`
-	PublicIDAtLink   string             `json:"public_id_at_link"`
-	FirstPlanSha256  string             `json:"first_plan_sha256"`
-	Origin           string             `json:"origin"`
-	DecisionSha256   string             `json:"decision_sha256"`
-	VerifiedAt       pgtype.Timestamptz `json:"verified_at"`
-	VerifiedBy       pgtype.Text        `json:"verified_by"`
-}
-
 type ManagedGameImage struct {
 	ObjectKey  string    `json:"object_key"`
 	OwnerToken uuid.UUID `json:"owner_token"`
@@ -904,31 +793,6 @@ type SiteDailyCoverage struct {
 	ObservationID uuid.UUID          `json:"observation_id"`
 }
 
-type SiteEvidenceChange struct {
-	ID                  uuid.UUID          `json:"id"`
-	SiteID              uuid.UUID          `json:"site_id"`
-	BindingID           uuid.UUID          `json:"binding_id"`
-	TargetID            uuid.UUID          `json:"target_id"`
-	Epoch               uuid.UUID          `json:"epoch"`
-	Position            int64              `json:"position"`
-	Capability          string             `json:"capability"`
-	OutputSchema        int32              `json:"output_schema"`
-	ScopeKey            string             `json:"scope_key"`
-	Scope               []byte             `json:"scope"`
-	FactKey             string             `json:"fact_key"`
-	EventKind           string             `json:"event_kind"`
-	PriorValue          []byte             `json:"prior_value"`
-	Value               []byte             `json:"value"`
-	Ruleset             string             `json:"ruleset"`
-	PriorRuleset        string             `json:"prior_ruleset"`
-	SourceObservationID *uuid.UUID         `json:"source_observation_id"`
-	ContentHash         string             `json:"content_hash"`
-	Evidence            string             `json:"evidence"`
-	FirstObservedAt     pgtype.Timestamptz `json:"first_observed_at"`
-	SourceObservedAt    pgtype.Timestamptz `json:"source_observed_at"`
-	ReceivedAt          pgtype.Timestamptz `json:"received_at"`
-}
-
 type SiteInteractionDay struct {
 	SiteID         uuid.UUID   `json:"site_id"`
 	UtcDay         pgtype.Date `json:"utc_day"`
@@ -942,24 +806,6 @@ type SiteLocalization struct {
 	Name    string    `json:"name"`
 	Summary string    `json:"summary"`
 	Body    string    `json:"body"`
-}
-
-type SiteMonthlyCoverage struct {
-	SiteID           uuid.UUID          `json:"site_id"`
-	BindingID        uuid.UUID          `json:"binding_id"`
-	SourceID         uuid.UUID          `json:"source_id"`
-	TargetID         uuid.UUID          `json:"target_id"`
-	SourceKey        string             `json:"source_key"`
-	BindingPurpose   string             `json:"binding_purpose"`
-	BindingFrom      pgtype.Timestamptz `json:"binding_from"`
-	BindingUntil     pgtype.Timestamptz `json:"binding_until"`
-	Capability       string             `json:"capability"`
-	OutputSchema     int32              `json:"output_schema"`
-	ScopeKey         string             `json:"scope_key"`
-	Month            pgtype.Date        `json:"month"`
-	DayMask          int64              `json:"day_mask"`
-	FirstConfirmedAt pgtype.Timestamptz `json:"first_confirmed_at"`
-	LastConfirmedAt  pgtype.Timestamptz `json:"last_confirmed_at"`
 }
 
 type SiteNavigationEditorial struct {
@@ -1211,36 +1057,6 @@ type SteamChangeRegistry struct {
 	Policy         string   `json:"policy"`
 	Codes          []string `json:"codes"`
 	Enabled        bool     `json:"enabled"`
-}
-
-type SteamDiscoveryState struct {
-	Namespace     string             `json:"namespace"`
-	Paused        bool               `json:"paused"`
-	Backfill      bool               `json:"backfill"`
-	Watermark     int64              `json:"watermark"`
-	WindowStarted int64              `json:"window_started"`
-	ModifiedSince int64              `json:"modified_since"`
-	LastAppid     int64              `json:"last_appid"`
-	PageLimit     int32              `json:"page_limit"`
-	EgressRegion  string             `json:"egress_region"`
-	TargetID      *uuid.UUID         `json:"target_id"`
-	IntentID      *uuid.UUID         `json:"intent_id"`
-	IntentAt      pgtype.Timestamptz `json:"intent_at"`
-	WriterBinding string             `json:"writer_binding"`
-	JobID         *uuid.UUID         `json:"job_id"`
-	NextAt        pgtype.Timestamptz `json:"next_at"`
-	BudgetDay     int64              `json:"budget_day"`
-	JobsToday     int32              `json:"jobs_today"`
-	SelectedToday int32              `json:"selected_today"`
-	ExploredToday int32              `json:"explored_today"`
-	AdmissionDay  int64              `json:"admission_day"`
-	AdmittedToday int32              `json:"admitted_today"`
-	Pages         int64              `json:"pages"`
-	RowsSeen      int64              `json:"rows_seen"`
-	Windows       int64              `json:"windows"`
-	Admitted      int64              `json:"admitted"`
-	Pending       []byte             `json:"pending"`
-	LastCode      string             `json:"last_code"`
 }
 
 type SteamEditorialPrefill struct {

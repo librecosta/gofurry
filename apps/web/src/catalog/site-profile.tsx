@@ -29,7 +29,7 @@ export function SiteProfile({ data }: { data: DetailPageData }) {
   const { locale, region } = data
   const m = copy[locale]
   const router = useRouter()
-  if (data.state === 'unavailable' || data.detail.kind !== 'sites') {
+  if (data.state === 'unavailable') {
     return <ErrorState heading="h1" title={m.unavailable} action={<Button variant="secondary"
       onClick={() => void router.invalidate()}>{navigationCopy[locale].retry}</Button>} />
   }

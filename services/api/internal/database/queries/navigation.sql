@@ -77,10 +77,6 @@ ON CONFLICT (site_id,utc_day) DO UPDATE SET detail_views=site_interaction_days.d
  outbound_clicks=site_interaction_days.outbound_clicks+excluded.outbound_clicks
 WHERE site_interaction_days.detail_views<1000000000 AND site_interaction_days.outbound_clicks<1000000000;
 
--- name: NavigationSubject :one
-SELECT id,discoverable,primary_category,secondary_categories,navigation_tags
-FROM site_public_navigation WHERE public_id=$1;
-
 -- name: NavigationStats :one
 SELECT coalesce(sum(d.detail_views) FILTER (WHERE d.utc_day>=sqlc.arg(utc_day)::date-6),0)::bigint AS detail_views,
  coalesce(sum(d.outbound_clicks) FILTER (WHERE d.utc_day>=sqlc.arg(utc_day)::date-6),0)::bigint AS outbound_clicks,

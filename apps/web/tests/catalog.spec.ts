@@ -1,9 +1,4 @@
-import { createServer } from 'node:http'
-import type { AddressInfo } from 'node:net'
 import { expect, test } from '@playwright/test'
-import { defaultLocale } from '../src/locale-path'
-import { entityPath } from '../src/catalog/public-path'
-import type { Kind } from '../src/catalog/detail-server'
 
 const cn = process.env.CATALOG_CN_WEB!
 const intl = process.env.CATALOG_INTL_WEB!
@@ -54,8 +49,12 @@ test('301 resolves by Public ID once, keeps locale, and drops arbitrary query da
     [cn, `/sites/${site}`, sitePath],
     [cn, `/en/sites/${site}/original-slug?next=https://untrusted.example`, '/en' + sitePath],
     [cn, '/zh' + sitePath, sitePath],
+    [cn, '/sites/1234567890123456', '/sites/1234567890123456/example-community'],
+    [intl, '/zh/sites/1234567890123456/stale', '/zh/sites/1234567890123456/example-community'],
     [intl, `/zh/sites/${site}`, '/zh' + sitePath],
     [intl, '/en' + gamePath, gamePath],
+    [cn, '/en/games/1234567890123457', '/en/games/1234567890123457/orbit-game'],
+    [intl, '/games/1234567890123457/stale', '/games/1234567890123457/orbit-game'],
     [intl, `/games/${game}/Previous-Slug`, gamePath],
   ]) {
     const response = await request.get(base + from, { maxRedirects: 0 })
@@ -96,7 +95,7 @@ test('approved automatic Game profiles render locally and revoked work is absent
     expect(await fallback.text()).toContain('Fixture Starlight')
     expect((await request.get(web + english + '/games/' + hidden + '/fixture-hidden')).status()).toBe(404)
     expect((await request.get(api + '/api/v1/games/' + hidden)).status()).toBe(404)
-    const listing = await (await request.get(api + '/api/v1/games')).json()
+    const listing = await (await request.get(api + '/api/v1/games/directory?q=Fixture&locale=en')).json()
     expect(listing.items.map((item: { public_id: string }) => item.public_id)).toContain(active)
     expect(listing.items.map((item: { public_id: string }) => item.public_id)).not.toContain(hidden)
   }
@@ -121,8 +120,7 @@ test('uncategorized Sites render and remain discoverable in both regions', async
       await link.click()
       await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
       await expect(page.getByText(label, { exact: true }).first()).toBeVisible()
-      const related = await request.get(catalog + '/' + id + '/related')
-      expect(related.status()).toBe(200)
+      expect((await request.get(catalog + '/' + id + '/related')).status()).toBe(404)
     } finally {
       await page.close()
     }
@@ -130,20 +128,26 @@ test('uncategorized Sites render and remain discoverable in both regions', async
 })
 
 test('real API exposes bounded published DTOs and preserves Start and read boundaries', async ({ request }) => {
-  const rows = await request.get(cnAPI + '/api/v1/sites?limit=1')
+  const rows = await request.get(cnAPI + '/api/v1/sites/directory?page_size=1')
   expect(rows.status()).toBe(200)
   const page = await rows.json()
   expect(page.items).toHaveLength(1)
-  expect(page.after).toBe(site)
-  expect(Object.keys(page.items[0]).sort()).toEqual(['localizations', 'public_id', 'slug'])
-  const next = await (await request.get(cnAPI + '/api/v1/sites?limit=1&after=' + site)).json()
+  expect(page.next).toBeTruthy()
+  expect(page.total).toBeGreaterThan(1)
+  const next = await (await request.get(cnAPI + '/api/v1/sites/directory?page_size=1&cursor=' + encodeURIComponent(page.next))).json()
   expect(next.items).toHaveLength(1)
-  expect(next.after).toBe(next.items[0].public_id)
-  for (const query of ['limit=0', 'limit=51', 'limit=1&limit=2', 'after=17', 'unknown=true']) {
-    expect((await request.get(cnAPI + '/api/v1/sites?' + query)).status()).toBe(400)
+  expect(next.items[0].public_id).not.toBe(page.items[0].public_id)
+  expect(next.total).toBe(page.total)
+  for (const query of ['page_size=0', 'page_size=51', 'page_size=1&page_size=2', 'cursor=17', 'unknown=true']) {
+    expect((await request.get(cnAPI + '/api/v1/sites/directory?' + query)).status()).toBe(400)
   }
   const detail = await (await request.get(cnAPI + '/api/v1/games/' + game)).json()
-  expect(Object.keys(detail).sort()).toEqual(['localizations', 'public_id', 'slug', 'sources'])
+  expect(detail.public_id).toBe(game)
+  expect(detail).toHaveProperty('news.items')
+  expect(detail).toHaveProperty('release_state')
+  for (const endpoint of ['/sites', '/games', '/sites/' + site + '/stats', '/sites/' + site + '/related', '/games/' + game + '/changes']) {
+    expect((await request.get(cnAPI + '/api/v1' + endpoint)).status()).toBe(404)
+  }
   expect(detail.sources.map((source: { platform_code: string }) => source.platform_code)).toEqual(['itch_io', 'steam'])
   expect((await request.get(intlAPI + '/api/v1/games/000000000000000e')).status()).toBe(404)
   expect((await request.get(cnAPI + '/api/v1/sites/000000000000000c')).status()).toBe(404)
@@ -165,7 +169,7 @@ test('drafts, archive, malformed IDs, numeric routes and reserved yearbook retur
   for (const path of [
     '/sites/short/no', '/sites/000000000000000A/known', '/sites/000000000000000z/unknown',
     '/en/sites/000000000000000c/private-draft', '/games/' + archivedGame + '/orbit-game',
-    '/site/41', '/en/sites/41', '/games/41', '/sites/example-community', '/sites/1234567890123456',
+    '/site/41', '/en/sites/41', '/games/41', '/sites/example-community',
     '/fr' + sitePath, sitePath + '/yearbook/2026',
   ]) {
     const response = await request.get(cn + path, { maxRedirects: 0 })
@@ -173,40 +177,5 @@ test('drafts, archive, malformed IDs, numeric routes and reserved yearbook retur
     expect(response.headers().location).toBeUndefined()
     expect(response.headers()['cache-control'], path).toContain('no-store')
     expect(await response.text()).not.toContain('Hidden Site')
-  }
-})
-
-test('mock legacy mapping is typed, resolves only published targets, and redirects once', async ({ request }) => {
-  const keys = new Map([['sites:41', site], ['games:41', game], ['games:42', archivedGame]])
-  const server = createServer(async (incoming, outgoing) => {
-    const match = /^\/(?:(en|zh)\/)?(site|sites|games)\/([1-9][0-9]*)$/.exec(incoming.url ?? '')
-    if (!match) { outgoing.writeHead(404).end(); return }
-    const kind: Kind = match[2] === 'games' ? 'games' : 'sites'
-    const key = keys.get(kind + ':' + match[3])
-    if (!key) { outgoing.writeHead(404).end(); return }
-    try {
-      const response = await fetch(`${cnAPI}/api/v1/${kind}/${key}`)
-      if (!response.ok) { outgoing.writeHead(response.status).end(); return }
-      const row = await response.json()
-      const locale = match[1] === 'en' || match[1] === 'zh' ? match[1] : defaultLocale('CN')
-      outgoing.writeHead(301, { Location: cn + entityPath(kind, row.public_id, row.slug, locale, 'CN') }).end()
-    } catch {
-      outgoing.writeHead(503).end()
-    }
-  })
-  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
-  const origin = 'http://127.0.0.1:' + (server.address() as AddressInfo).port
-  try {
-    for (const [from, to] of [['/site/41', sitePath], ['/en/sites/41', '/en' + sitePath], ['/games/41', gamePath]]) {
-      const response = await request.get(origin + from, { maxRedirects: 0 })
-      expect(response.status()).toBe(301)
-      expect(response.headers().location).toBe(cn + to)
-      expect((await request.get(cn + to, { maxRedirects: 0 })).status()).toBe(200)
-    }
-    for (const invalid of ['/site/999', '/sites/0', '/games/42']) {
-      expect((await request.get(origin + invalid)).status()).toBe(404)
-    }
-  } finally {
-    await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()))
   }
 })

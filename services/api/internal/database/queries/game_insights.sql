@@ -1,6 +1,3 @@
--- name: SaveGamePriceObservations :exec
-SELECT save_game_price_observations(sqlc.arg(generation)::uuid,sqlc.narg(source_id)::uuid,sqlc.arg(scope_key)::text);
-
 -- name: GameInsightSources :many
 SELECT s.id,s.external_key FROM game_channel_public g JOIN game_sources s ON s.game_id=g.id AND s.platform_code='steam'
 WHERE g.public_id=$1 AND s.active AND NOT s.demo

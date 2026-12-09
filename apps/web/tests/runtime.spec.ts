@@ -31,7 +31,7 @@ test('SSR sends metadata, content and extracted CSS before hydration', async ({ 
 
 test('health probes and direct SSR navigation', async ({ request }) => {
   for (const path of ['/livez', '/readyz']) expect((await request.get(path)).status()).toBe(200)
-  expect(await (await request.get('/status')).text()).toContain('Web SSR ready')
+  expect((await request.get('/status')).status()).toBe(404)
   const missing = await request.get('/does-not-exist')
   expect(missing.status()).toBe(404)
   expect(await missing.text()).toMatch(/aria-label="(?:GoFurry footer|GoFurry 页脚)"/)
@@ -79,7 +79,7 @@ test('public search renders the requested language and only accepts a keyword an
 })
 
 test('the document gauge follows native scrolling and stays scoped to the main site', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/about')
   const gauge = page.locator('[data-document-scroll-gauge]')
   await expect(gauge).toHaveCount(1)
   await expect(gauge).toBeHidden()

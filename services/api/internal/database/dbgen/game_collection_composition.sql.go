@@ -7,7 +7,23 @@ package dbgen
 
 import (
 	"context"
+
+	"uuid"
 )
+
+const addGameCollectionExclusion = `-- name: AddGameCollectionExclusion :exec
+INSERT INTO game_collection_exclusions (collection_id,game_id) VALUES ($1,$2)
+`
+
+type AddGameCollectionExclusionParams struct {
+	CollectionID uuid.UUID `json:"collection_id"`
+	GameID       uuid.UUID `json:"game_id"`
+}
+
+func (q *Queries) AddGameCollectionExclusion(ctx context.Context, arg AddGameCollectionExclusionParams) error {
+	_, err := q.db.Exec(ctx, addGameCollectionExclusion, arg.CollectionID, arg.GameID)
+	return err
+}
 
 const collectionCompositionPage = `-- name: CollectionCompositionPage :one
 WITH automatic AS MATERIALIZED (

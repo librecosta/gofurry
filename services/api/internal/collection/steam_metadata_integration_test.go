@@ -132,7 +132,7 @@ func replaySteamMetadata(t *testing.T, pool *pgxpool.Pool, consumer dbgen.Collec
 func readAgedSteamGame(t *testing.T, pool *pgxpool.Pool, editor *catalog.Service, gameID string, checkHTTP func()) {
 	t.Helper()
 	ctx := t.Context()
-	first, err := editor.PublishedGame(ctx, gameID)
+	first, err := editor.PublicGameProfile(ctx, catalog.ChannelMarket{Region: "CN", Egress: "cn"}, gameID, "en")
 	must(t, err)
 	before, err := editor.ReadGamePresentation(ctx, gameID, "cn")
 	must(t, err)
@@ -146,9 +146,9 @@ func readAgedSteamGame(t *testing.T, pool *pgxpool.Pool, editor *catalog.Service
 	for _, days := range []int32{31, 181, 365} {
 		execSQL(t, pool, "UPDATE game_source_metadata SET observed_at=now()-make_interval(days=>$1),confirmed_at=now()-make_interval(days=>$1) WHERE payload IS NOT NULL", days)
 		execSQL(t, pool, "UPDATE collection_current SET observed_at=now()-make_interval(days=>$1),confirmed_at=now()-make_interval(days=>$1) WHERE capability IN ('steam.players','steam.details')", days)
-		after, err := editor.PublishedGame(ctx, gameID)
+		after, err := editor.PublicGameProfile(ctx, catalog.ChannelMarket{Region: "CN", Egress: "cn"}, gameID, "en")
 		must(t, err)
-		if !reflect.DeepEqual(first, after) {
+		if !reflect.DeepEqual(first.Summary, after.Summary) {
 			t.Fatalf("published identity changed at day %d", days)
 		}
 		checkHTTP()

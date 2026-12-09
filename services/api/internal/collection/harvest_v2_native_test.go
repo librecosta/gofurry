@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -251,6 +252,31 @@ func TestNativeV2Results(t *testing.T) {
 	require(s.Tick(ctx))
 	count(1, "SELECT count(*) FROM harvest_v2_result_sync WHERE provider='steam' AND cursor='steam15'")
 	count(4, "SELECT count(*) FROM game_price_observations WHERE game_source_id=$1", source)
+	// Re-applying a canonical V2 observation from concurrent writers neither
+	// creates duplicate history nor rewrites the retained row.
+	qReplay := dbgen.New(pool)
+	replay := dbgen.PutV2SteamPriceParams{GameSourceID: source}
+	require(pool.QueryRow(ctx, `SELECT binding_id,observation_id,egress_region,store_country,currency,locale,
+ observed_at,state,original,final,discount FROM game_price_observations
+ WHERE game_source_id=$1 ORDER BY observed_at DESC LIMIT 1`, source).Scan(&replay.BindingID, &replay.ObservationID,
+		&replay.Egress, &replay.StoreCountry, &replay.Currency, &replay.Locale, &replay.ObservedAt,
+		&replay.State, &replay.Original, &replay.Final, &replay.Discount))
+	var originalTransaction string
+	const replayTransaction = "SELECT xmin::text FROM game_price_observations WHERE game_source_id=$1 AND observation_id=$2 ORDER BY observed_at DESC LIMIT 1"
+	require(pool.QueryRow(ctx, replayTransaction, source, replay.ObservationID).Scan(&originalTransaction))
+	var writers sync.WaitGroup
+	results := make(chan error, 6)
+	for range 6 {
+		writers.Go(func() { results <- qReplay.PutV2SteamPrice(ctx, replay) })
+	}
+	writers.Wait()
+	close(results)
+	for err := range results {
+		require(err)
+	}
+	count(4, "SELECT count(*) FROM game_price_observations WHERE game_source_id=$1", source)
+	count(1, "SELECT count(*) FROM game_price_observations WHERE game_source_id=$1 AND observation_id=$2 AND xmin::text=$3", source, replay.ObservationID, originalTransaction)
+
 	count(2, "SELECT count(*) FROM game_player_daily d CROSS JOIN LATERAL jsonb_each(d.samples) p WHERE d.game_source_id=$1 AND p.value->>0='0'", source)
 	count(1, "SELECT count(*) FROM game_steam_events WHERE game_source_id=$1 AND language=0 AND metrics->>'comment_count'='0'", source)
 	count(1, "SELECT count(*) FROM game_steam_events WHERE game_source_id=$1 AND language=6 AND metrics='{}'::jsonb", source)

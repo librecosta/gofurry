@@ -26,6 +26,7 @@ import (
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
 	"github.com/librecosta/gofurry/services/api/internal/platform"
 	"github.com/librecosta/gofurry/services/api/internal/storage"
+	"github.com/librecosta/gofurry/services/api/internal/yearbook"
 )
 
 var fixtureConfig = flag.String("navigation-config", "", "Disposable navigation PostgreSQL YAML")
@@ -132,15 +133,11 @@ func TestNavigationPostgreSQLRedis(t *testing.T) {
 		value[int](t, pool, "SELECT count(*) FROM collection_sources WHERE namespace='fixture'") != 1 ||
 		value[int](t, pool, "SELECT count(*) FROM site_navigation_reviews WHERE site_id=$1", legacy) != 1 ||
 		value[int](t, pool, "SELECT count(*) FROM start_wallpapers WHERE title='Preserved fixture' AND status='published'") != 1 ||
-		value[int](t, pool, `SELECT count(*) FROM pg_constraint WHERE contype='f' AND connamespace='public'::regnamespace
- AND confdeltype='r' AND (conrelid,confrelid) IN
- (('legacy_site_ids'::regclass,'sites'::regclass),('legacy_game_ids'::regclass,'games'::regclass))
- AND pg_get_constraintdef(oid) LIKE 'FOREIGN KEY (target_id) REFERENCES %'`) != 2 ||
 		value[int](t, pool, "SELECT count(*) FROM games WHERE id=$1 AND public_id='000000000000000g'", game) != 1 ||
 		value[int](t, pool, "SELECT count(*) FROM collection_bindings WHERE site_id=$1", legacy) != 1 ||
 		value[int](t, pool, "SELECT count(*) FROM site_navigation_heat WHERE site_id=$1 AND score=20", legacy) != 1 ||
 		value[string](t, pool, "SELECT body FROM site_localizations WHERE site_id=$1", legacy) != "" {
-		t.Fatal("migration lost history or changed the expected foreign-key inventory")
+		t.Fatal("migration lost current business history")
 	}
 	if !value[bool](t, pool, "SELECT content_rating='unreviewed' AND first_published_at IS NULL AND primary_category IS NULL AND logo_asset_key=$2 AND featured_cover_asset_key IS NULL FROM sites WHERE id=$1", legacy, logo) {
 		t.Fatal("migration invented editorial facts for a legacy Site")
@@ -149,7 +146,7 @@ func TestNavigationPostgreSQLRedis(t *testing.T) {
 	_, err = editor.PublishedSite(ctx, oldID)
 	mustError(t, err, catalog.ErrNotFound)
 	svc := New(pool)
-	_, err = svc.Related(ctx, oldID)
+	_, err = profileRelated(ctx, svc, oldID)
 	mustError(t, err, catalog.ErrNotFound)
 	now := time.Date(2027, 1, 8, 14, 0, 0, 0, time.UTC)
 	svc.now = func() time.Time { return now }
@@ -159,7 +156,7 @@ func TestNavigationPostgreSQLRedis(t *testing.T) {
 	if empty.Total != 0 || len(empty.Items) != 0 || empty.Heat.Status != "cold" {
 		t.Fatal("legacy publication was discovered or cold state was hidden")
 	}
-	_, err = svc.Stats(ctx, oldID)
+	_, err = profileStats(ctx, svc, oldID)
 	mustError(t, err, catalog.ErrNotFound)
 
 	input := catalog.NavigationEdit{Rating: "sfw", Primary: "gallery", Secondary: []string{"community", "resources"},
@@ -186,13 +183,13 @@ func TestNavigationPostgreSQLRedis(t *testing.T) {
 		return row
 	}
 	a := add("Art %_Hub", "兽装展示", "Bilingual fixture", input)
-	unavailable, err := svc.Stats(ctx, a.PublicID)
+	unavailable, err := profileStats(ctx, svc, a.PublicID)
 	must(t, err)
 	if unavailable.TotalDetailViews != nil || unavailable.DetailViews != nil {
 		t.Fatal("a disabled counter with no history reported zero")
 	}
 	svc.interactions = true
-	emptyCounts, err := svc.Stats(ctx, a.PublicID)
+	emptyCounts, err := profileStats(ctx, svc, a.PublicID)
 	must(t, err)
 	if emptyCounts.TotalDetailViews == nil || *emptyCounts.TotalDetailViews != 0 ||
 		emptyCounts.DetailViews == nil || *emptyCounts.DetailViews != 0 ||
@@ -340,13 +337,13 @@ func TestNavigationPostgreSQLRedis(t *testing.T) {
 	if rank.Items[0].HeatScore == nil || *rank.Items[0].HeatScore != *out.Trending[0].HeatScore {
 		t.Fatal("directory and discovery must expose the same normalized score")
 	}
-	low, err := svc.Stats(ctx, c.PublicID)
+	low, err := profileStats(ctx, svc, c.PublicID)
 	must(t, err)
 	if low.DetailViews == nil || *low.DetailViews != 99 || low.OutboundClicks == nil || *low.OutboundClicks != 0 ||
 		low.HeatScore != nil || low.TotalDetailViews == nil || *low.TotalDetailViews != 99 {
 		t.Fatal("one observed day should expose counts independently of heat")
 	}
-	stats, err := svc.Stats(ctx, a.PublicID)
+	stats, err := profileStats(ctx, svc, a.PublicID)
 	must(t, err)
 	if stats.DetailViews == nil || *stats.DetailViews != 8 || *stats.OutboundClicks != 3 {
 		t.Fatal("stats did not use the seven-day UTC window")
@@ -357,7 +354,7 @@ func TestNavigationPostgreSQLRedis(t *testing.T) {
 	if stats.HeatScore == nil || *stats.HeatScore != *out.Trending[0].HeatScore {
 		t.Fatal("profile and discovery must expose the same normalized snapshot score")
 	}
-	zero, err := svc.Stats(ctx, b.PublicID)
+	zero, err := profileStats(ctx, svc, b.PublicID)
 	must(t, err)
 	if zero.OutboundClicks == nil || *zero.OutboundClicks != 0 || zero.TotalOutboundClicks == nil || *zero.TotalOutboundClicks != 0 ||
 		zero.HeatScore == nil || *zero.HeatScore != 9 {
@@ -369,7 +366,7 @@ func TestNavigationPostgreSQLRedis(t *testing.T) {
 	if stale.Heat.Status != "stale" || stale.EffectiveSort != "published_desc" || stale.Items[0].HeatScore != nil {
 		t.Fatal("stale heat did not disclose its fallback")
 	}
-	stats, err = svc.Stats(ctx, a.PublicID)
+	stats, err = profileStats(ctx, svc, a.PublicID)
 	must(t, err)
 	if stats.HeatScore != nil || stats.DetailViews == nil || stats.TotalDetailViews == nil {
 		t.Fatal("stale heat must be omitted independently of qualified counters")
@@ -380,7 +377,7 @@ func TestNavigationPostgreSQLRedis(t *testing.T) {
 	execute(t, pool, "UPDATE site_interaction_days SET detail_views=8 WHERE site_id=$1", c.ID)
 	execute(t, pool, "INSERT INTO site_interaction_days VALUES ($1,$2,1,0)", c.ID, pgDay(now.AddDate(0, 0, -2)))
 	execute(t, pool, "INSERT INTO site_interaction_days VALUES ($1,$2,0,12)", c.ID, pgDay(now.AddDate(0, 0, -30)))
-	history, err := svc.Stats(ctx, c.PublicID)
+	history, err := profileStats(ctx, svc, c.PublicID)
 	must(t, err)
 	if history.TotalDetailViews == nil || *history.TotalDetailViews != 9 || history.TotalOutboundClicks == nil || *history.TotalOutboundClicks != 12 ||
 		history.HeatScore != nil || history.DetailViews == nil || *history.DetailViews != 9 || history.OutboundClicks == nil || *history.OutboundClicks != 0 {
@@ -401,9 +398,9 @@ func TestNavigationPostgreSQLRedis(t *testing.T) {
 	}
 	_, err = editor.PublishedSite(ctx, a.PublicID)
 	mustError(t, err, catalog.ErrNotFound)
-	_, err = svc.Stats(ctx, a.PublicID)
+	_, err = profileStats(ctx, svc, a.PublicID)
 	mustError(t, err, catalog.ErrNotFound)
-	_, err = svc.Related(ctx, a.PublicID)
+	_, err = profileRelated(ctx, svc, a.PublicID)
 	mustError(t, err, catalog.ErrNotFound)
 	out, err = svc.Home(ctx)
 	must(t, err)
@@ -541,9 +538,22 @@ func checkRedis(t *testing.T, pool *pgxpool.Pool, svc *Service, id string, site 
 	execute(t, pool, "UPDATE sites SET operating_status='closed',suspended_visit_allowed=false WHERE id=$1", site)
 	count(two, netip.MustParseAddr("192.0.2.60"), OutboundClick, false, catalog.ErrNotFound)
 	count(two, netip.MustParseAddr("192.0.2.60"), DetailView, true, nil)
-	closed, err := svc.Stats(ctx, id)
+	closed, err := profileStats(ctx, svc, id)
 	must(t, err)
 	if closed.HeatScore != nil || closed.TotalOutboundClicks == nil || *closed.TotalOutboundClicks == 0 {
 		t.Fatal("closing a Site discarded recorded history or exposed heat")
 	}
+}
+
+func profileStats(ctx context.Context, nav *Service, id string) (Stats, error) {
+	profile, err := nav.Profile(ctx, catalog.New(nav.pool), yearbook.New(nav.pool), id)
+	if err != nil {
+		return Stats{}, err
+	}
+	return *profile.Stats, nil
+}
+
+func profileRelated(ctx context.Context, nav *Service, id string) ([]Card, error) {
+	profile, err := nav.Profile(ctx, catalog.New(nav.pool), yearbook.New(nav.pool), id)
+	return profile.Related, err
 }

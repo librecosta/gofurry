@@ -154,27 +154,12 @@ DELETE FROM collection_current WHERE ctid IN (
  LIMIT 2048
 );
 
--- name: AddSiteEvidenceChange :exec
-INSERT INTO site_evidence_changes (id,site_id,binding_id,target_id,epoch,position,capability,output_schema,scope_key,scope,
- fact_key,prior_value,value,ruleset,prior_ruleset,source_observation_id,content_hash,evidence,first_observed_at,source_observed_at,received_at,event_kind)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)
-ON CONFLICT (binding_id,epoch,position,fact_key) DO NOTHING;
-
 -- name: ConfirmCollectionCurrent :execrows
 UPDATE collection_current SET confirmed_at=sqlc.arg(confirmed_at)
 WHERE generation=sqlc.arg(generation) AND source_id=sqlc.arg(source_id) AND capability=sqlc.arg(capability)
  AND output_schema=sqlc.arg(output_schema) AND scope_key=sqlc.arg(scope_key)
  AND position=sqlc.arg(position) AND observation_id=sqlc.arg(observation_id)
  AND confirmed_at<sqlc.arg(confirmed_at);
-
--- name: PutSiteDailyCoverage :exec
-INSERT INTO site_daily_coverage (site_id,source_id,binding_id,capability,output_schema,scope_key,utc_day,confirmed_at,evidence_state,observation_id)
-VALUES (sqlc.arg(site_id),sqlc.arg(source_id),sqlc.arg(binding_id),sqlc.arg(capability),sqlc.arg(output_schema),
- sqlc.arg(scope_key),(sqlc.arg(confirmed_at)::timestamptz AT TIME ZONE 'UTC')::date,sqlc.arg(confirmed_at),
- sqlc.arg(evidence_state),sqlc.arg(observation_id))
-ON CONFLICT (site_id,source_id,capability,output_schema,scope_key,utc_day) DO UPDATE SET
- binding_id=excluded.binding_id,confirmed_at=excluded.confirmed_at,evidence_state=excluded.evidence_state,observation_id=excluded.observation_id
-WHERE site_daily_coverage.confirmed_at<excluded.confirmed_at;
 
 -- name: PutGameEvidenceNews :exec
 INSERT INTO game_evidence_news (source_id,scope_key,gid,published_at,observed_at,observation_id,value)

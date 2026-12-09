@@ -22,7 +22,7 @@ func measureNavigation(t *testing.T, pool *pgxpool.Pool, svc *Service) {
 	for _, n := range []int{100, 1000, 10000} {
 		// The caller verified the explicitly named, disposable D2 database.
 		execute(t, pool, "TRUNCATE site_localizations,site_addresses,sites,site_interaction_days,site_navigation_heat,site_navigation_heat_state")
-		execute(t, pool, "TRUNCATE collection_current,collection_plan_bindings,collection_plans,collection_bindings,collection_sources,collection_consumer,collection_gaps,site_evidence_changes")
+		execute(t, pool, "TRUNCATE collection_current,collection_plan_bindings,collection_plans,collection_bindings,collection_sources,collection_consumer,collection_gaps,site_web_v2_current,site_web_v2_changes")
 		begin := time.Now()
 		execute(t, pool, `WITH fixture AS MATERIALIZED (
  SELECT i,uuidv7() AS id FROM generate_series(1,$1::integer) i
@@ -140,7 +140,7 @@ FROM input i WHERE i.public_id<>'0000000000000001';
 		read func() error
 	}{
 		{"detail", func() error { _, err := editor.PublishedSite(ctx, id); return err }},
-		{"related", func() error { _, err := svc.Related(ctx, id); return err }},
+		{"related", func() error { _, err := profileRelated(ctx, svc, id); return err }},
 		{"tech", func() error {
 			_, err := q.SiteTechnology(ctx, dbgen.SiteTechnologyParams{SiteID: siteID, FactKeys: []string{"http.response", "tech.detected.astro", "tech.detected.wordpress"}})
 			return err
