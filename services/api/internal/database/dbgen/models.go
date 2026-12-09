@@ -604,11 +604,11 @@ type GameTaxonomyTerm struct {
 }
 
 type HarvestFirstCollection struct {
-	Provider    string             `json:"provider"`
-	PublicID    string             `json:"public_id"`
-	AvailableAt pgtype.Timestamptz `json:"available_at"`
-	ExpiresAt   pgtype.Timestamptz `json:"expires_at"`
-	Attempts    int32              `json:"attempts"`
+	Provider     string             `json:"provider"`
+	PublicID     string             `json:"public_id"`
+	AvailableAt  pgtype.Timestamptz `json:"available_at"`
+	Attempts     int32              `json:"attempts"`
+	FailedReason pgtype.Text        `json:"failed_reason"`
 }
 
 type HarvestV2ResultCurrent struct {
@@ -700,11 +700,12 @@ type HomepageEditorial struct {
 }
 
 type ManagedGameImage struct {
-	ObjectKey  string    `json:"object_key"`
-	OwnerToken uuid.UUID `json:"owner_token"`
-	Ready      bool      `json:"ready"`
-	Width      int32     `json:"width"`
-	Height     int32     `json:"height"`
+	ObjectKey       string    `json:"object_key"`
+	OwnerToken      uuid.UUID `json:"owner_token"`
+	Ready           bool      `json:"ready"`
+	Width           int32     `json:"width"`
+	Height          int32     `json:"height"`
+	DeletionPending bool      `json:"deletion_pending"`
 }
 
 type ManagementOperation struct {
@@ -724,12 +725,13 @@ type PriorTaxonomyCollectionMember struct {
 }
 
 type PromotionImage struct {
-	ObjectKey  string      `json:"object_key"`
-	OwnerToken uuid.UUID   `json:"owner_token"`
-	Width      int32       `json:"width"`
-	Height     int32       `json:"height"`
-	StillKey   pgtype.Text `json:"still_key"`
-	Ready      bool        `json:"ready"`
+	ObjectKey       string      `json:"object_key"`
+	OwnerToken      uuid.UUID   `json:"owner_token"`
+	Width           int32       `json:"width"`
+	Height          int32       `json:"height"`
+	StillKey        pgtype.Text `json:"still_key"`
+	Ready           bool        `json:"ready"`
+	DeletionPending bool        `json:"deletion_pending"`
 }
 
 type Site struct {

@@ -1,5 +1,5 @@
 import { useLocation, useMatches, useNavigate } from '@tanstack/react-router'
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { defaultLocale, localizedPath, type Locale } from '../locale-path'
 import { mainContentCookie, usePreferences, type MainContentPreference } from '../preferences'
 import { ChannelNavigation } from './channel-navigation'
@@ -27,6 +27,7 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
   const location = useLocation()
   const links = useMatches({ select: matches => matches.at(-1)?.links })
   const navigate = useNavigate()
+  const contentChannel = useRef<BroadcastChannel | null>(null)
 
   function changeLanguage(next: Locale) {
     if (locale === next) return
@@ -40,26 +41,30 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
   function changeContent(next: MainContentPreference) {
     if (next === preferences.contentPreference) return
     preferences.setContentPreference(next)
+    contentChannel.current?.postMessage(null)
     refreshContent()
   }
 
   useEffect(() => {
     if (region !== 'INTL') return
+    const channel = new BroadcastChannel(mainContentCookie)
+    contentChannel.current = channel
     function syncContent() {
-      if (document.visibilityState === 'hidden') return
       const saved = document.cookie.split(/;\s*/).includes(mainContentCookie + '=NSFW') ? 'NSFW' : 'SFW'
-      if (saved === preferences.contentPreference) {
-        document.documentElement.style.visibility = ''
-      } else refreshContent()
+      if (saved !== preferences.contentPreference) refreshContent()
+      else if (document.visibilityState !== 'hidden') document.documentElement.style.visibility = ''
     }
     function hide() {
       if (preferences.contentPreference === 'NSFW') document.documentElement.style.visibility = 'hidden'
     }
     syncContent()
+    channel.addEventListener('message', syncContent)
     document.addEventListener('visibilitychange', syncContent)
     window.addEventListener('pageshow', syncContent)
     window.addEventListener('pagehide', hide)
     return () => {
+      channel.close()
+      contentChannel.current = null
       document.removeEventListener('visibilitychange', syncContent)
       window.removeEventListener('pageshow', syncContent)
       window.removeEventListener('pagehide', hide)

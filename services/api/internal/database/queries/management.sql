@@ -42,7 +42,7 @@ WHERE g.public_id>sqlc.arg(after_id)::text AND (sqlc.arg(state)::text='' OR g.st
 ORDER BY g.public_id LIMIT sqlc.arg(take_rows)::integer;
 
 -- name: ManagementGame :one
-SELECT * FROM games WHERE public_id=$1 FOR SHARE;
+SELECT * FROM games WHERE public_id=$1;
 
 -- name: ManagementGameText :many
 SELECT locale,name,summary,text_source_id,text_observation_id,description FROM game_localizations WHERE game_id=$1 ORDER BY locale;

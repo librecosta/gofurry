@@ -10,6 +10,9 @@ SELECT * FROM promotion_images WHERE object_key=$1 FOR UPDATE;
 -- name: MarkPromotionImageReady :exec
 UPDATE promotion_images SET ready=true,still_key=sqlc.narg(still_key)::text WHERE object_key=$1;
 
+-- name: MarkPromotionImageForDeletion :exec
+UPDATE promotion_images SET deletion_pending=true WHERE object_key=$1;
+
 -- name: ForgetPromotionImage :exec
 DELETE FROM promotion_images WHERE object_key=$1;
 

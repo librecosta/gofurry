@@ -84,7 +84,7 @@ func (s *Service) ManagementSite(ctx context.Context, id string) (out SiteManage
 	if !ValidPublicID(id) {
 		return out, ErrInvalid
 	}
-	return write(ctx, s, func(ctx context.Context, q *dbgen.Queries) (SiteManagement, error) {
+	return readManagementSnapshot(ctx, s, func(ctx context.Context, q *dbgen.Queries) (SiteManagement, error) {
 		row, err := q.FindYearbookSite(ctx, id)
 		if err != nil {
 			return out, err
@@ -161,7 +161,7 @@ func (s *Service) ManagementGame(ctx context.Context, id string) (out GameManage
 	if !ValidPublicID(id) {
 		return out, ErrInvalid
 	}
-	return write(ctx, s, func(ctx context.Context, q *dbgen.Queries) (GameManagement, error) {
+	return readManagementSnapshot(ctx, s, func(ctx context.Context, q *dbgen.Queries) (GameManagement, error) {
 		row, err := q.ManagementGame(ctx, id)
 		if err != nil {
 			return out, err
@@ -180,6 +180,9 @@ func (s *Service) ManagementGame(ctx context.Context, id string) (out GameManage
 			return out, err
 		}
 		facts, err := q.ManagementGameFacts(ctx, row.ID)
+		if err != nil {
+			return out, err
+		}
 		if err != nil {
 			return out, err
 		}

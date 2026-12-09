@@ -2,10 +2,12 @@ package management
 
 import (
 	"context"
+	"errors"
 	"net/url"
 	"time"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/jackc/pgx/v5"
 	"github.com/librecosta/gofurry/services/api/internal/catalog"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
 )
@@ -50,6 +52,21 @@ func (o *Operations) sourceStatus(g fiber.Router, entity string) {
 		if len(items) == 0 {
 			return c.JSON(fiber.Map{"items": items})
 		}
+		reply := fiber.Map{"items": items}
+		sync, err := q.GetHarvestV2ResultSync(ctx, provider)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return failure(err)
+		}
+		if sync.LastSuccessAt.Valid {
+			reply["last_sync_at"] = sync.LastSuccessAt.Time
+		}
+		rejected, err := q.ReadHarvestFirstCollection(ctx, dbgen.ReadHarvestFirstCollectionParams{Provider: provider, PublicID: id})
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return failure(err)
+		}
+		if rejected.Valid {
+			reply["first_collection_rejected"] = true
+		}
 		keys := make([]string, 0, len(items))
 		for _, item := range items {
 			keys = append(keys, item.SourceKey)
@@ -81,7 +98,7 @@ func (o *Operations) sourceStatus(g fiber.Router, entity string) {
 				}
 			}
 		}
-		return c.JSON(fiber.Map{"items": items})
+		return c.JSON(reply)
 	})
 }
 

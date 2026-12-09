@@ -54,7 +54,7 @@ func (s *Service) ManagementGameAssetPresentation(ctx context.Context, id, local
 		!validAssetPosition(GameAssetPosition{Slot: slot}) || after < -1 {
 		return GameAssetPresentationPage{}, ErrInvalid
 	}
-	return write(ctx, s, func(ctx context.Context, q *dbgen.Queries) (out GameAssetPresentationPage, err error) {
+	return readManagementSnapshot(ctx, s, func(ctx context.Context, q *dbgen.Queries) (out GameAssetPresentationPage, err error) {
 		g, err := q.ManagementGame(ctx, id)
 		if err != nil {
 			return out, err

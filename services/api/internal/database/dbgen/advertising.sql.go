@@ -317,7 +317,7 @@ func (q *Queries) ListAdvertisingCampaigns(ctx context.Context, arg ListAdvertis
 }
 
 const lockPromotionImage = `-- name: LockPromotionImage :one
-SELECT object_key, owner_token, width, height, still_key, ready FROM promotion_images WHERE object_key=$1 FOR UPDATE
+SELECT object_key, owner_token, width, height, still_key, ready, deletion_pending FROM promotion_images WHERE object_key=$1 FOR UPDATE
 `
 
 func (q *Queries) LockPromotionImage(ctx context.Context, objectKey string) (PromotionImage, error) {
@@ -330,8 +330,18 @@ func (q *Queries) LockPromotionImage(ctx context.Context, objectKey string) (Pro
 		&i.Height,
 		&i.StillKey,
 		&i.Ready,
+		&i.DeletionPending,
 	)
 	return i, err
+}
+
+const markPromotionImageForDeletion = `-- name: MarkPromotionImageForDeletion :exec
+UPDATE promotion_images SET deletion_pending=true WHERE object_key=$1
+`
+
+func (q *Queries) MarkPromotionImageForDeletion(ctx context.Context, objectKey string) error {
+	_, err := q.db.Exec(ctx, markPromotionImageForDeletion, objectKey)
+	return err
 }
 
 const markPromotionImageReady = `-- name: MarkPromotionImageReady :exec
@@ -381,7 +391,7 @@ func (q *Queries) PromotedGameCard(ctx context.Context, arg PromotedGameCardPara
 }
 
 const readPromotionImage = `-- name: ReadPromotionImage :one
-SELECT object_key, owner_token, width, height, still_key, ready FROM promotion_images WHERE object_key=$1
+SELECT object_key, owner_token, width, height, still_key, ready, deletion_pending FROM promotion_images WHERE object_key=$1
 `
 
 func (q *Queries) ReadPromotionImage(ctx context.Context, objectKey string) (PromotionImage, error) {
@@ -394,6 +404,7 @@ func (q *Queries) ReadPromotionImage(ctx context.Context, objectKey string) (Pro
 		&i.Height,
 		&i.StillKey,
 		&i.Ready,
+		&i.DeletionPending,
 	)
 	return i, err
 }

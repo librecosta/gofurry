@@ -347,7 +347,7 @@ navigation:
     '-d', 'gofurry_d1_' + region.toLowerCase() + '_test', '-c', sql])
   async function catalogProjection(region, fixture) {
     const categorized = '000000000000000a'
-    const uncategorized = '000000000000000j'
+    const almanacID = '000000000000000j'
     const game = '000000000000000g'
     const api = fixture.api + '/api/v1'
     const read = async path => {
@@ -355,21 +355,21 @@ navigation:
       if (!response.ok) throw new Error(region + ' ' + path + ': ' + response.status)
       return response.json()
     }
-    const [site, unclassified, games, sites, directory, annual] = await Promise.all([
-      read('/sites/' + categorized), read('/sites/' + uncategorized), read('/games'),
-      read('/sites'), read('/sites/directory?sort=heat_7d'), read('/sites/' + categorized + '/yearbooks/2025'),
+    const [site, almanac, games, sites, directory, annual] = await Promise.all([
+      read('/sites/' + categorized), read('/sites/' + almanacID), read('/games/directory?q=Fixture%20Starlight'),
+      read('/sites/directory'), read('/sites/directory?sort=heat_7d'), read('/sites/' + categorized + '/yearbooks/2025'),
     ])
-    for (const id of [categorized, uncategorized]) {
+    for (const id of [categorized, almanacID]) {
       if (![sites, directory].every(page => page.items.some(row => row.public_id === id))) throw new Error('Site missing from catalog')
     }
     const listing = games.items.find(row => row.public_id === game)
-    if (!listing || !site.primary_category || unclassified.primary_category) throw new Error('Catalog taxonomy or Game identity changed')
+    if (!listing || !site.primary_category || almanac.primary_category !== 'knowledge') throw new Error('Catalog taxonomy or Game identity changed')
     const presentation = await read('/games/' + game)
     const english = region === 'CN' ? '/en' : ''
     const chinese = region === 'CN' ? '' : '/zh'
     const details = [
       [site, 'sites', english, 'Example Community', 'A curated English summary.'],
-      [unclassified, 'sites', chinese, '无类手册', '双语索引。'],
+      [almanac, 'sites', chinese, '无类手册', '双语索引。'],
       [presentation, 'games', english, 'Fixture Starlight', 'Collected English synopsis.'],
     ]
     for (const [row, kind, prefix, name, summary] of details) {
@@ -385,7 +385,7 @@ navigation:
     if (!await status(fixture.web + english + '/sites/' + categorized + '/example-community/yearbook/2025', 200)) {
       throw new Error('Published yearbook lost its URL')
     }
-    return { directory, stable: [site, unclassified, listing, presentation.localizations, annual] }
+    return { directory, stable: [site, almanac, listing, presentation.localizations, annual] }
   }
   for (const [region, fixture] of Object.entries(fixtures)) {
     // A separate simulated client keeps the time-forward batch and browser

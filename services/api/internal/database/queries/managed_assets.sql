@@ -21,6 +21,9 @@ ON CONFLICT (object_key) DO UPDATE SET object_key=excluded.object_key RETURNING 
 -- name: LockGameImage :one
 SELECT * FROM managed_game_images WHERE object_key=$1 FOR UPDATE;
 
+-- name: MarkGameImageForDeletion :exec
+UPDATE managed_game_images SET deletion_pending=true WHERE object_key=$1;
+
 -- name: ForgetGameImage :exec
 DELETE FROM managed_game_images WHERE object_key=$1;
 

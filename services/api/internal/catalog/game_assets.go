@@ -71,7 +71,7 @@ func (s *Service) ManagementGameAssets(ctx context.Context, id string, f GameAss
 		f.Locale != "" && !assetLocale.MatchString(f.Locale) || f.Role != "" && !assetCode.MatchString(f.Role) {
 		return GameAssetPage{}, ErrInvalid
 	}
-	return write(ctx, s, func(ctx context.Context, q *dbgen.Queries) (out GameAssetPage, err error) {
+	return readManagementSnapshot(ctx, s, func(ctx context.Context, q *dbgen.Queries) (out GameAssetPage, err error) {
 		g, err := q.ManagementGame(ctx, id)
 		if err != nil {
 			return out, err
@@ -97,7 +97,7 @@ func (s *Service) ManagementGameAsset(ctx context.Context, id string, asset, ver
 	if !ValidPublicID(id) || !validAssetVersionID(asset) || !validAssetVersionID(version) {
 		return GameAssetDetail{}, ErrInvalid
 	}
-	return write(ctx, s, func(ctx context.Context, q *dbgen.Queries) (out GameAssetDetail, err error) {
+	return readManagementSnapshot(ctx, s, func(ctx context.Context, q *dbgen.Queries) (out GameAssetDetail, err error) {
 		g, err := q.ManagementGame(ctx, id)
 		if err != nil {
 			return out, err

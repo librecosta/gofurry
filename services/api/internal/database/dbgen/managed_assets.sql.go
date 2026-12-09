@@ -186,7 +186,7 @@ func (q *Queries) ForgetGameImage(ctx context.Context, objectKey string) error {
 }
 
 const lockGameImage = `-- name: LockGameImage :one
-SELECT object_key, owner_token, ready, width, height FROM managed_game_images WHERE object_key=$1 FOR UPDATE
+SELECT object_key, owner_token, ready, width, height, deletion_pending FROM managed_game_images WHERE object_key=$1 FOR UPDATE
 `
 
 func (q *Queries) LockGameImage(ctx context.Context, objectKey string) (ManagedGameImage, error) {
@@ -198,8 +198,18 @@ func (q *Queries) LockGameImage(ctx context.Context, objectKey string) (ManagedG
 		&i.Ready,
 		&i.Width,
 		&i.Height,
+		&i.DeletionPending,
 	)
 	return i, err
+}
+
+const markGameImageForDeletion = `-- name: MarkGameImageForDeletion :exec
+UPDATE managed_game_images SET deletion_pending=true WHERE object_key=$1
+`
+
+func (q *Queries) MarkGameImageForDeletion(ctx context.Context, objectKey string) error {
+	_, err := q.db.Exec(ctx, markGameImageForDeletion, objectKey)
+	return err
 }
 
 const markGameImageReady = `-- name: MarkGameImageReady :exec
@@ -212,7 +222,7 @@ func (q *Queries) MarkGameImageReady(ctx context.Context, objectKey string) erro
 }
 
 const readGameImage = `-- name: ReadGameImage :one
-SELECT object_key, owner_token, ready, width, height FROM managed_game_images WHERE object_key=$1
+SELECT object_key, owner_token, ready, width, height, deletion_pending FROM managed_game_images WHERE object_key=$1
 `
 
 func (q *Queries) ReadGameImage(ctx context.Context, objectKey string) (ManagedGameImage, error) {
@@ -224,6 +234,7 @@ func (q *Queries) ReadGameImage(ctx context.Context, objectKey string) (ManagedG
 		&i.Ready,
 		&i.Width,
 		&i.Height,
+		&i.DeletionPending,
 	)
 	return i, err
 }

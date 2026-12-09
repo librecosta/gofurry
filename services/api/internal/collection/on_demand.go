@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json/jsontext"
 	json "encoding/json/v2"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -142,7 +143,8 @@ func (s *V2Consumer) Wake() {
 }
 
 func OnDemandHTTPStatus(err error) int {
-	if status, ok := err.(remoteStatus); ok {
+	var status remoteStatus
+	if errors.As(err, &status) {
 		return int(status)
 	}
 	return http.StatusBadGateway

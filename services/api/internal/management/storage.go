@@ -190,47 +190,93 @@ func (o *Operations) storageRoutes(g fiber.Router, wallpapers *wallpaper.Service
 		if !storage.ValidGameImageKey(key) && !promotion {
 			return fiber.ErrForbidden
 		}
-		result, err := o.Catalog.Manage(c.Context(), receipt(c, "storage.delete"), func(ctx context.Context, _ *catalog.Service, q *dbgen.Queries) (catalog.ManagementResult, error) {
-			var owner string
+		ctx := c.Context()
+		result, err := o.Catalog.Manage(ctx, receipt(c, "storage.delete"), func(ctx context.Context, _ *catalog.Service, q *dbgen.Queries) (catalog.ManagementResult, error) {
 			prefix := storage.GameImagePrefix
 			if promotion {
-				row, e := q.LockPromotionImage(ctx, key)
-				if e != nil {
-					return catalog.ManagementResult{}, e
-				}
-				owner, prefix = row.OwnerToken.String(), storage.PromotionImagePrefix
-			} else {
-				row, e := q.LockGameImage(ctx, key)
-				if e != nil {
-					return catalog.ManagementResult{}, e
-				}
-				owner = row.OwnerToken.String()
+				prefix = storage.PromotionImagePrefix
 			}
-			obj, err := o.Assets.Head(ctx, key)
-			if err != nil {
-				return catalog.ManagementResult{}, err
+			result := catalog.ManagementResult{Target: strings.SplitN(strings.TrimPrefix(key, prefix), ".", 2)[0], Revision: 1}
+			owner, pending, err := lockManagedImage(ctx, q, key, promotion)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return result, nil
+			}
+			if err != nil || pending {
+				return result, err
 			}
 			refs, err := q.AssetReferences(ctx, []string{key})
 			if err != nil {
-				return catalog.ManagementResult{}, err
+				return result, err
 			}
-			if obj.Owner != owner || len(refs) > 0 {
-				return catalog.ManagementResult{}, catalog.ErrConflict
+			if len(refs) > 0 {
+				return result, catalog.ErrConflict
 			}
-			if err = o.Assets.DeleteManagedImage(ctx, key, obj.ETag); err != nil {
-				return catalog.ManagementResult{}, err
+			obj, err := o.Assets.Head(ctx, key)
+			if err == nil && obj.Owner != owner {
+				return result, catalog.ErrConflict
 			}
-			result := catalog.ManagementResult{Target: strings.SplitN(strings.TrimPrefix(key, prefix), ".", 2)[0], Revision: 1}
+			if err != nil && !errors.Is(err, storage.ErrNotFound) {
+				return result, err
+			}
 			if promotion {
-				return result, q.ForgetPromotionImage(ctx, key)
+				return result, q.MarkPromotionImageForDeletion(ctx, key)
 			}
-			return result, q.ForgetGameImage(ctx, key)
+			return result, q.MarkGameImageForDeletion(ctx, key)
 		})
 		if err != nil {
 			return assetFailure(err)
 		}
+		if err := o.reclaimManagedImage(ctx, key, promotion); err != nil {
+			return assetFailure(err)
+		}
 		return c.JSON(result)
 	})
+}
+
+func lockManagedImage(ctx context.Context, q *dbgen.Queries, key string, promotion bool) (string, bool, error) {
+	if promotion {
+		row, err := q.LockPromotionImage(ctx, key)
+		return row.OwnerToken.String(), row.DeletionPending, err
+	}
+	row, err := q.LockGameImage(ctx, key)
+	return row.OwnerToken.String(), row.DeletionPending, err
+}
+
+// A committed registry marker makes the object unavailable for binding and
+// lets the same operation resume reclamation after a process or storage failure.
+func (o *Operations) reclaimManagedImage(ctx context.Context, key string, promotion bool) error {
+	tx, err := o.Pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	q := dbgen.New(tx)
+	owner, pending, err := lockManagedImage(ctx, q, key, promotion)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil || !pending {
+		return err
+	}
+	obj, err := o.Assets.Head(ctx, key)
+	if err == nil {
+		if obj.Owner != owner {
+			return catalog.ErrConflict
+		}
+		err = o.Assets.DeleteManagedImage(ctx, key, obj.ETag)
+	}
+	if err != nil && !errors.Is(err, storage.ErrNotFound) {
+		return err
+	}
+	if promotion {
+		err = q.ForgetPromotionImage(ctx, key)
+	} else {
+		err = q.ForgetGameImage(ctx, key)
+	}
+	if err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 func (o *Operations) uploadGameImage(c fiber.Ctx) (storage.Object, error) {
@@ -254,6 +300,9 @@ func (o *Operations) uploadGameImage(c fiber.Ctx) (storage.Object, error) {
 	row, err := dbgen.New(tx).LockGameImage(ctx, image.Key)
 	if err != nil {
 		return storage.Object{}, err
+	}
+	if row.DeletionPending {
+		return storage.Object{}, catalog.ErrConflict
 	}
 	object, err := o.Assets.PutGameImage(ctx, image, row.OwnerToken.String())
 	if err != nil {
@@ -314,6 +363,9 @@ func (o *Operations) uploadPromotionImage(c fiber.Ctx) (storage.Object, error) {
 		row, e := q.LockPromotionImage(ctx, asset.Key)
 		if e != nil {
 			return storage.Object{}, e
+		}
+		if row.DeletionPending {
+			return storage.Object{}, catalog.ErrConflict
 		}
 		out, e = o.Assets.PutPromotionImage(ctx, asset, row.OwnerToken.String())
 		if e != nil {

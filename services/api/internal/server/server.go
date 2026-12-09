@@ -214,7 +214,7 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 			if collector != nil {
 				collectionWG.Go(func() {
 					directory.RunSteamChanges(collectionCtx, func(err error) {
-						logger.Warn().Err(err).Msg("Steam change projection deferred")
+						logger.Warn().Str("reason", collection.Diagnostic(err)).Msg("Steam change projection deferred")
 					})
 				})
 				collectionWG.Go(func() {

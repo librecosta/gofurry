@@ -117,6 +117,7 @@ export function GameProfileComposition({ page, tab, onTabChange, ads = [], loadM
     <InternalLink className={styles.back} variant="footer" to={gamePath('directory', locale, region)}
       leadingIcon={<ArrowLeftIcon size={15} />}>{m.browse}</InternalLink>
     <GameIdentity {...context} origin={page.origin} />
+    {!profile.localizations.some(item => item.locale === locale) && <p className={styles.muted}>{m.untranslated}</p>}
     <div className={styles.layout}>
       <div className={styles.railTop}>
         <Placement items={ads} placement="games.profile" format="compact" tablet locale={locale} region={region} />

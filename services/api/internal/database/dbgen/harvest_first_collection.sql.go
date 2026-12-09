@@ -14,14 +14,14 @@ import (
 const claimHarvestFirstCollection = `-- name: ClaimHarvestFirstCollection :one
 WITH next AS (
     SELECT provider, public_id FROM harvest_first_collection
-    WHERE available_at <= clock_timestamp() AND expires_at > clock_timestamp()
+    WHERE available_at <= clock_timestamp() AND failed_reason IS NULL
     ORDER BY available_at, provider, public_id LIMIT 1 FOR UPDATE SKIP LOCKED
 )
 UPDATE harvest_first_collection q
 SET available_at = clock_timestamp() + interval '1 minute', attempts = q.attempts + 1
 FROM next
 WHERE q.provider = next.provider AND q.public_id = next.public_id
-RETURNING q.provider, q.public_id, q.available_at, q.expires_at, q.attempts
+RETURNING q.provider, q.public_id, q.available_at, q.attempts, q.failed_reason
 `
 
 func (q *Queries) ClaimHarvestFirstCollection(ctx context.Context) (HarvestFirstCollection, error) {
@@ -31,8 +31,8 @@ func (q *Queries) ClaimHarvestFirstCollection(ctx context.Context) (HarvestFirst
 		&i.Provider,
 		&i.PublicID,
 		&i.AvailableAt,
-		&i.ExpiresAt,
 		&i.Attempts,
+		&i.FailedReason,
 	)
 	return i, err
 }
@@ -78,8 +78,8 @@ func (q *Queries) DeferHarvestFirstCollection(ctx context.Context, arg DeferHarv
 const enqueueHarvestFirstCollection = `-- name: EnqueueHarvestFirstCollection :exec
 INSERT INTO harvest_first_collection (provider, public_id) VALUES ($1, $2)
 ON CONFLICT (provider,public_id) DO UPDATE SET available_at=excluded.available_at,
- expires_at=excluded.expires_at,attempts=harvest_first_collection.attempts+1
-WHERE excluded.provider='web'
+ failed_reason=NULL,attempts=0
+WHERE excluded.provider='web' OR harvest_first_collection.failed_reason IS NOT NULL
 `
 
 type EnqueueHarvestFirstCollectionParams struct {
@@ -89,6 +89,28 @@ type EnqueueHarvestFirstCollectionParams struct {
 
 func (q *Queries) EnqueueHarvestFirstCollection(ctx context.Context, arg EnqueueHarvestFirstCollectionParams) error {
 	_, err := q.db.Exec(ctx, enqueueHarvestFirstCollection, arg.Provider, arg.PublicID)
+	return err
+}
+
+const failHarvestFirstCollection = `-- name: FailHarvestFirstCollection :exec
+UPDATE harvest_first_collection SET failed_reason=$4
+WHERE provider = $1 AND public_id = $2 AND available_at = $3
+`
+
+type FailHarvestFirstCollectionParams struct {
+	Provider    string             `json:"provider"`
+	PublicID    string             `json:"public_id"`
+	AvailableAt pgtype.Timestamptz `json:"available_at"`
+	Reason      pgtype.Text        `json:"reason"`
+}
+
+func (q *Queries) FailHarvestFirstCollection(ctx context.Context, arg FailHarvestFirstCollectionParams) error {
+	_, err := q.db.Exec(ctx, failHarvestFirstCollection,
+		arg.Provider,
+		arg.PublicID,
+		arg.AvailableAt,
+		arg.Reason,
+	)
 	return err
 }
 
@@ -145,11 +167,34 @@ func (q *Queries) HarvestFirstWebSources(ctx context.Context, publicID string) (
 	return items, nil
 }
 
-const pruneHarvestFirstCollections = `-- name: PruneHarvestFirstCollections :exec
-DELETE FROM harvest_first_collection WHERE expires_at <= clock_timestamp()
+const readHarvestFirstCollection = `-- name: ReadHarvestFirstCollection :one
+SELECT failed_reason FROM harvest_first_collection WHERE provider=$1 AND public_id=$2
 `
 
-func (q *Queries) PruneHarvestFirstCollections(ctx context.Context) error {
-	_, err := q.db.Exec(ctx, pruneHarvestFirstCollections)
+type ReadHarvestFirstCollectionParams struct {
+	Provider string `json:"provider"`
+	PublicID string `json:"public_id"`
+}
+
+func (q *Queries) ReadHarvestFirstCollection(ctx context.Context, arg ReadHarvestFirstCollectionParams) (pgtype.Text, error) {
+	row := q.db.QueryRow(ctx, readHarvestFirstCollection, arg.Provider, arg.PublicID)
+	var failed_reason pgtype.Text
+	err := row.Scan(&failed_reason)
+	return failed_reason, err
+}
+
+const removeInactiveHarvestFirstCollections = `-- name: RemoveInactiveHarvestFirstCollections :exec
+DELETE FROM harvest_first_collection q WHERE
+ (q.provider='steam' AND NOT EXISTS (
+   SELECT 1 FROM game_sources s JOIN games g ON g.id=s.game_id
+   WHERE g.public_id=q.public_id AND g.status IN ('draft','published') AND s.platform_code='steam' AND s.active))
+ OR (q.provider='web' AND NOT EXISTS (
+   SELECT 1 FROM site_addresses a JOIN site_collection_members s ON s.id=a.site_id
+   JOIN site_address_periods p ON p.address_id=a.id AND p.effective_until IS NULL
+   WHERE s.public_id=q.public_id AND a.active))
+`
+
+func (q *Queries) RemoveInactiveHarvestFirstCollections(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, removeInactiveHarvestFirstCollections)
 	return err
 }

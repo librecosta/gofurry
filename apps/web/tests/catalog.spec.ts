@@ -10,7 +10,7 @@ const archivedGame = '000000000000000f'
 const sitePath = `/sites/${site}/example-community`
 const gamePath = `/games/${game}/orbit-game`
 
-test('regional SSR, published metadata and cookie-independent HTML', async ({ request, browser }) => {
+test('regional SSR, published metadata and content preference cache isolation', async ({ request, browser }) => {
   for (const [base, prefix, origin, locale, name, summary] of [
     [cn, '', 'https://cn.catalog.example', 'zh', '示例社区', '中文编辑简介。'],
     [cn, '/en', 'https://cn.catalog.example', 'en', 'Example Community', 'A curated English summary.'],
@@ -21,7 +21,9 @@ test('regional SSR, published metadata and cookie-independent HTML', async ({ re
     const response = await request.get(base + path, { headers: { Cookie: 'gf-locale=zh; gf-theme=dark', 'Accept-Language': 'fr-FR' } })
     expect(response.status()).toBe(200)
     expect(response.headers()['cache-control']).toBe(path.includes('/sites/') ? 'public, max-age=0, must-revalidate' : 'public, max-age=60')
-    expect(response.headers()['vary'] ?? '').not.toMatch(/cookie/i)
+    const vary = response.headers()['vary'] ?? ''
+    if (base === intl) expect(vary).toMatch(/(?:^|,\s*)cookie(?:,|$)/i)
+    else expect(vary).not.toMatch(/cookie/i)
     const html = await response.text()
     expect(html).toContain(`<html lang="${locale}"`)
     expect(html).toContain(`<title>${name}</title>`)
@@ -39,6 +41,46 @@ test('regional SSR, published metadata and cookie-independent HTML', async ({ re
     await expect(page.locator('link[rel=alternate][hreflang=zh]')).toHaveAttribute('href', 'https://cn.catalog.example' + sitePath)
     await page.goto(cn + '/en' + sitePath)
     await expect(page.getByRole('heading', { level: 1, name: 'Example Community', exact: true })).toBeVisible()
+  } finally {
+    await context.close()
+  }
+})
+
+test('INTL preferences refresh a published restricted game in an already open tab', async ({ browser }) => {
+  const context = await browser.newContext()
+  try {
+    const current = await context.newPage()
+    const detail = await context.newPage()
+    const path = '/games/000000000000000k/restricted-fixture'
+    const title = 'Restricted browser fixture'
+    expect((await detail.goto(intl + path))?.status()).toBe(404)
+    await current.goto(intl + '/games/directory?q=Restricted%20browser%20fixture')
+    await expect(current.getByRole('link', { name: title })).toHaveCount(0)
+
+    async function change(mode: 'NSFW' | 'SFW') {
+      await current.bringToFront()
+      await current.getByRole('button', { name: 'Preferences', exact: true }).click()
+      await Promise.all([
+        current.waitForEvent('framenavigated', frame => frame === current.mainFrame()),
+        current.getByRole('radio', { name: mode, exact: true }).click(),
+      ])
+      expect(new URL(current.url()).searchParams.get('q')).toBe('Restricted browser fixture')
+    }
+
+    await change('NSFW')
+    await current.getByRole('link', { name: title }).click()
+    await expect(current.getByRole('heading', { name: title, exact: true })).toBeVisible()
+    const response = await detail.goto(intl + path)
+    expect(response?.headers()['cache-control']).toBe('private, no-store')
+    await expect(detail.getByRole('heading', { name: title, exact: true })).toBeVisible()
+    await current.goto(intl + '/games/directory?q=Restricted%20browser%20fixture')
+    const [updated] = await Promise.all([
+      detail.waitForResponse(result => result.request().isNavigationRequest() && result.url() === intl + path),
+      change('SFW'),
+    ])
+    expect(updated.status()).toBe(404)
+    await expect(detail.getByRole('heading', { name: title, exact: true })).toHaveCount(0)
+    expect((await detail.goto(cn + '/en' + path))?.status()).toBe(404)
   } finally {
     await context.close()
   }
@@ -75,7 +117,7 @@ test('missing translation keeps the source name and suppresses translated SEO', 
   await expect(page.getByText('此页面暂无中文译文。')).toBeVisible()
   await expect(page.locator('link[rel=canonical], link[rel=alternate][hreflang=zh], meta[name=description]')).toHaveCount(0)
   await expect(page.locator('link[rel=alternate][hreflang=en]')).toHaveAttribute('href', 'https://cn.catalog.example/en' + gamePath)
-  await expect(page.getByRole('link', { name: 'steam' })).toHaveAttribute('href', 'https://store.steampowered.com/app/42/')
+  await expect(page.getByRole('link', { name: '前往 Steam', exact: true })).toHaveAttribute('href', 'https://store.steampowered.com/app/42/')
 })
 
 test('approved automatic Game profiles render locally and revoked work is absent in both regions', async ({ request }) => {
@@ -101,22 +143,24 @@ test('approved automatic Game profiles render locally and revoked work is absent
   }
 })
 
-test('uncategorized Sites render and remain discoverable in both regions', async ({ browser, request }) => {
+test('classified Sites render and remain discoverable in both regions', async ({ browser, request }) => {
   const id = '000000000000000j'
   const detail = '/sites/' + id + '/unsorted-almanac'
-  for (const [web, api, name, label, width] of [[cn, cnAPI, '无类手册', '未分类', 390], [intl, intlAPI, 'Unsorted Almanac', 'Uncategorized', 1280]] as const) {
+  for (const [web, api, name, label, width] of [[cn, cnAPI, '无类手册', '资讯百科', 390], [intl, intlAPI, 'Unsorted Almanac', 'News & Knowledge', 1280]] as const) {
     const catalog = api + '/api/v1/sites'
     const search = '/sites/directory?q=' + encodeURIComponent(name)
     const results = await (await request.get(api + '/api/v1' + search)).json()
     expect(results.items.map((row: { public_id: string }) => row.public_id)).toEqual([id])
+    const matched = await (await request.get(api + '/api/v1' + search + '&category=knowledge')).json()
+    expect(matched.items.map((row: { public_id: string }) => row.public_id)).toEqual([id])
     const filtered = await (await request.get(api + '/api/v1' + search + '&category=community')).json()
     expect(filtered.items).toEqual([])
     const page = await browser.newPage({ javaScriptEnabled: false, viewport: { width, height: 800 } })
     try {
       expect((await page.goto(web + search))?.status()).toBe(200)
-      await expect(page.getByText(label, { exact: true })).toBeVisible()
       const link = page.getByRole('link', { name, exact: true })
       await expect(link).toHaveAttribute('href', detail)
+      await expect(link.getByText(label, { exact: true })).toBeVisible()
       await link.click()
       await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
       await expect(page.getByText(label, { exact: true }).first()).toBeVisible()
@@ -169,7 +213,7 @@ test('drafts, archive, malformed IDs, numeric routes and reserved yearbook retur
   for (const path of [
     '/sites/short/no', '/sites/000000000000000A/known', '/sites/000000000000000z/unknown',
     '/en/sites/000000000000000c/private-draft', '/games/' + archivedGame + '/orbit-game',
-    '/site/41', '/en/sites/41', '/games/41', '/sites/example-community',
+    '/status', '/does-not-exist', '/site/41', '/en/sites/41', '/games/41', '/sites/example-community',
     '/fr' + sitePath, sitePath + '/yearbook/2026',
   ]) {
     const response = await request.get(cn + path, { maxRedirects: 0 })

@@ -287,6 +287,17 @@ func TestCatalogPostgreSQL(t *testing.T) {
 		ok(t, err)
 		seedIntakeBrowserGame(t, ctx, editor, "000000000000000g", "40001", "Fixture Starlight", false)
 		seedIntakeBrowserGame(t, ctx, editor, "000000000000000h", "40002", "Fixture Hidden", true)
+		editor.publicID = func() string { return "000000000000000k" }
+		restricted, err := editor.CreateGame(ctx, GameInput{Editorial: Editorial{
+			Slug: "restricted-fixture", Localizations: []Localization{{Locale: "en", Name: "Restricted browser fixture"}},
+		}})
+		ok(t, err)
+		preview, err := editor.ManagementGame(ctx, restricted.PublicID)
+		ok(t, err)
+		_, err = changeCatalogGame(t, ctx, editor, restricted, "publish", GamePublicationReview{
+			Revision: restricted.Revision, ConfirmRelevance: true, ContentRating: "nsfw", PreviewToken: preview.PreviewToken,
+		})
+		ok(t, err)
 		editor.publicID = func() string { return "000000000000000j" }
 		input := SiteInput{
 			Editorial: Editorial{Localizations: []Localization{

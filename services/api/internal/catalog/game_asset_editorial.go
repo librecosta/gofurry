@@ -76,7 +76,7 @@ func (s *Service) AddEditorialGameAsset(ctx context.Context, id string, in Edito
 			if err != nil {
 				return ManagementResult{}, err
 			}
-			if !row.Ready {
+			if !row.Ready || row.DeletionPending {
 				return ManagementResult{}, ErrConflict
 			}
 			variant.ObjectKey = pgtype.Text{String: in.ObjectKey, Valid: true}

@@ -238,12 +238,12 @@ func SaveCampaign(ctx context.Context, q *dbgen.Queries, c Campaign) (catalog.Ma
 		if v.ObjectKey == nil {
 			continue
 		}
-		p, err := q.ReadPromotionImage(ctx, *v.ObjectKey)
+		p, err := q.LockPromotionImage(ctx, *v.ObjectKey)
 		if err != nil {
 			return catalog.ManagementResult{}, err
 		}
 		d := dimensions[v.Format]
-		if !p.Ready || p.Width != d[0] || p.Height != d[1] {
+		if !p.Ready || p.DeletionPending || p.Width != d[0] || p.Height != d[1] {
 			return catalog.ManagementResult{}, catalog.ErrInvalid
 		}
 	}

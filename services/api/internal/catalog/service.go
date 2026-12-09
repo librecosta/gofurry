@@ -37,6 +37,14 @@ func (s *Service) WithAssets(assets *storage.Store) *Service {
 }
 
 func write[T any](ctx context.Context, s *Service, operation func(context.Context, *dbgen.Queries) (T, error)) (result T, err error) {
+	return withTransaction(ctx, s, pgx.TxOptions{}, operation)
+}
+
+func readManagementSnapshot[T any](ctx context.Context, s *Service, operation func(context.Context, *dbgen.Queries) (T, error)) (T, error) {
+	return withTransaction(ctx, s, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, operation)
+}
+
+func withTransaction[T any](ctx context.Context, s *Service, opts pgx.TxOptions, operation func(context.Context, *dbgen.Queries) (T, error)) (result T, err error) {
 	if s.transaction != nil {
 		result, err = operation(ctx, s.transaction)
 		return result, classify(err)
@@ -46,7 +54,7 @@ func write[T any](ctx context.Context, s *Service, operation func(context.Contex
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	tx, err := s.pool.Begin(ctx)
+	tx, err := s.pool.BeginTx(ctx, opts)
 	if err != nil {
 		return result, ErrUnavailable
 	}

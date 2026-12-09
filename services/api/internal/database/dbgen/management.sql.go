@@ -152,7 +152,7 @@ func (q *Queries) ManagementCollections(ctx context.Context, arg ManagementColle
 }
 
 const managementGame = `-- name: ManagementGame :one
-SELECT id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, intake_display_source, first_published_at, content_rating, draft_slug, draft_information, published_information, draft_distribution, showcase_eligible FROM games WHERE public_id=$1 FOR SHARE
+SELECT id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, intake_display_source, first_published_at, content_rating, draft_slug, draft_information, published_information, draft_distribution, showcase_eligible FROM games WHERE public_id=$1
 `
 
 func (q *Queries) ManagementGame(ctx context.Context, publicID string) (Game, error) {

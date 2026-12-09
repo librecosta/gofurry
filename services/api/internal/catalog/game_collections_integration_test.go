@@ -78,8 +78,15 @@ func TestPublicCollectionsPostgreSQL(t *testing.T) {
 			library, err := service.ManagementGameAssets(ctx, g.PublicID, GameAssetFilter{}, true)
 			ok(t, err)
 			result = manage("game.asset_presentation", func(ctx context.Context, managed *Service) (ManagementResult, error) {
+				version := library.Items[0].VersionID
+				placements := []GameAssetPlacement{{GameAssetPosition: GameAssetPosition{Slot: slot}, VersionID: version}}
+				if rating == "nsfw" {
+					for position := range int64(publicGalleryPageSize + 1) {
+						placements = append(placements, GameAssetPlacement{GameAssetPosition: GameAssetPosition{Slot: "gallery", Position: position}, VersionID: version})
+					}
+				}
 				return managed.EditGameAssetPresentation(ctx, g.PublicID, GameAssetPresentationEdit{Revision: result.Revision,
-					Locale: "und", Set: []GameAssetPlacement{{GameAssetPosition: GameAssetPosition{Slot: slot}, VersionID: library.Items[0].VersionID}}})
+					Locale: "und", Set: placements})
 			})
 			g.Revision = result.Revision
 		}
@@ -145,6 +152,32 @@ func TestPublicCollectionsPostgreSQL(t *testing.T) {
 		ok(t, err)
 		return scoped, func() { _ = tx.Rollback(ctx) }
 	}
+	t.Run("published_gallery_and_related_visibility", func(t *testing.T) {
+		_, err := service.PublicGameProfile(ctx, intl, adult, "en")
+		want(t, err, ErrNotFound)
+		scoped, closeMode := withMode(intl, "NSFW")
+		defer closeMode()
+		profile, err := service.PublicGameProfile(scoped, intl, adult, "en")
+		ok(t, err)
+		if profile.Gallery == nil || profile.Gallery.Cover == nil || len(profile.Gallery.Items) != publicGalleryPageSize || profile.Gallery.Next == "" {
+			t.Fatalf("initial published gallery: %+v", profile.Gallery)
+		}
+		page, err := service.PublicGameGallery(scoped, adult, "en", profile.Gallery.Next)
+		ok(t, err)
+		if len(page.Items) != 1 || page.Items[0].Position != publicGalleryPageSize || page.Items[0].Full != profile.Gallery.Cover.Full || page.Next != "" {
+			t.Fatalf("next gallery page: %+v", page)
+		}
+		_, err = service.PublicGameGallery(ctx, adult, "en", profile.Gallery.Next)
+		want(t, err, ErrInvalid)
+		for _, mode := range []context.Context{ctx, scoped} {
+			related, err := service.PublicGameProfile(mode, intl, portrait, "en")
+			ok(t, err)
+			visible := slices.ContainsFunc(related.Related, func(game RelatedGame) bool { return game.PublicID == adult })
+			if visible != (database.PublicMode(mode) == "NSFW") {
+				t.Fatalf("related games disagree with %s visibility", database.PublicMode(mode))
+			}
+		}
+	})
 	read := func(m ChannelMarket, filters ChannelCriteria) ChannelPage[CollectionCardSummary] {
 		t.Helper()
 		scoped, closeMode := withMode(m, filters.ContentMode)

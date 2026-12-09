@@ -73,7 +73,7 @@ func (s *Service) validateGameDescriptions(ctx context.Context, q *dbgen.Queries
 		if err != nil {
 			return err
 		}
-		if !image.Ready {
+		if !image.Ready || image.DeletionPending {
 			return ErrGameDescriptionImage
 		}
 	}

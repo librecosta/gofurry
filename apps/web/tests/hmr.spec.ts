@@ -162,6 +162,8 @@ test('SCSS Modules HMR and Fast Refresh preserve open state', async ({ page, req
   try {
     const html = await (await request.get('/')).text()
     expect(html).toContain('/src/styles/global.scss')
+    await page.route(url => url.pathname === '/api/v1/advertising' && url.searchParams.get('placements') === 'home.lead,home.banner',
+      route => route.fulfill({ json: [] }))
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.goto('/')
     await page.waitForLoadState('networkidle')

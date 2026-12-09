@@ -381,6 +381,45 @@ func TestNativeV2Results(t *testing.T) {
 	count(2, "SELECT count(*) FROM game_player_daily d CROSS JOIN LATERAL jsonb_each(d.samples) p WHERE d.game_source_id=$1", source)
 	count(1, "SELECT count(*) FROM game_steam_events WHERE id=$1 AND egress_region='jp' AND actual_egress_region='us'", article)
 
+	t.Run("published_steam_visibility", func(t *testing.T) {
+		const publicID = "1111111111111111"
+		tx, err := pool.Begin(ctx)
+		require(err)
+		defer tx.Rollback(ctx)
+		_, err = tx.Exec(ctx, `UPDATE games SET status='published',content_rating='nsfw',published_at=now()-interval '1 minute',first_published_at=now()-interval '1 minute' WHERE id=$1`, game)
+		require(err)
+		_, err = tx.Exec(ctx, `INSERT INTO game_published_localizations(game_id,locale,name,summary,revision)
+		 VALUES ($1,'en','Steam news fixture','Isolated publication fixture',1)`, game)
+		require(err)
+		require(tx.Commit(ctx))
+
+		service := catalog.New(pool)
+		market := catalog.ChannelMarket{Region: "INTL", Egress: "intl"}
+		if _, err := service.PublicGameNewsArticle(ctx, market, publicID, article); !errors.Is(err, catalog.ErrNotFound) {
+			t.Fatalf("default content mode should hide the article, got %v", err)
+		}
+		visible, err := pool.Begin(ctx)
+		require(err)
+		defer visible.Rollback(ctx)
+		scoped, err := database.WithNSFWVisibility(ctx, visible)
+		require(err)
+		story, err := service.PublicGameNewsArticle(scoped, market, publicID, article)
+		require(err)
+		if story.ID != article || story.AppID != "440" || story.Locale != "en" ||
+			!strings.Contains(story.HTML, "Updated article") || story.URL != "https://store.steampowered.com/news/app/440/view/11" {
+			t.Fatalf("unexpected public Steam article: %+v", story)
+		}
+		filter := catalog.GameRankingFilter{Locale: "en"}
+		for _, scope := range []context.Context{ctx, scoped} {
+			players, err := service.PlayerRankings(scope, market, filter)
+			require(err)
+			allowed := database.PublicMode(scope) == "NSFW"
+			if slices.ContainsFunc(players.Items, func(item catalog.PlayerRank) bool { return item.PublicID == publicID }) != allowed {
+				t.Fatalf("player ranking is inconsistent with %s visibility: %+v", database.PublicMode(scope), players.Items)
+			}
+		}
+	})
+
 	// A shared origin continues to collect for its other Site after one closes.
 	q = dbgen.New(pool)
 	const first = "0000000000000041"

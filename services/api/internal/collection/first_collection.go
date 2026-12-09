@@ -3,11 +3,13 @@ package collection
 import (
 	"context"
 	"errors"
+	"net/http"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/librecosta/gofurry/services/api/internal/catalog"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
 )
@@ -48,7 +50,7 @@ func (s *V2Consumer) RunFirstCollections(ctx context.Context, report func(string
 }
 
 func (s *V2Consumer) deliverFirstCollection(ctx context.Context, q *dbgen.Queries) (bool, error) {
-	if err := q.PruneHarvestFirstCollections(ctx); err != nil {
+	if err := q.RemoveInactiveHarvestFirstCollections(ctx); err != nil {
 		return false, err
 	}
 	intent, err := q.ClaimHarvestFirstCollection(ctx)
@@ -59,6 +61,12 @@ func (s *V2Consumer) deliverFirstCollection(ctx context.Context, q *dbgen.Querie
 		return false, err
 	}
 	if err := s.submitFirstCollection(ctx, q, intent); err != nil {
+		var rejected *firstCollectionRejected
+		if errors.As(err, &rejected) {
+			return true, errors.Join(err, q.FailHarvestFirstCollection(ctx, dbgen.FailHarvestFirstCollectionParams{
+				Provider: intent.Provider, PublicID: intent.PublicID, AvailableAt: intent.AvailableAt, Reason: pgtype.Text{String: Diagnostic(err), Valid: true},
+			}))
+		}
 		retry := min(1800, 30<<min(intent.Attempts-1, 6))
 		return true, errors.Join(err, q.DeferHarvestFirstCollection(ctx, dbgen.DeferHarvestFirstCollectionParams{
 			Provider: intent.Provider, PublicID: intent.PublicID, AvailableAt: intent.AvailableAt, RetrySeconds: float64(retry),
@@ -104,5 +112,12 @@ func (s *V2Consumer) submitFirstCollection(ctx context.Context, q *dbgen.Queries
 		return err
 	}
 	_, err = s.RequestCollection(ctx, intent.Provider, input)
+	if status := OnDemandHTTPStatus(err); status == http.StatusBadRequest || status == http.StatusUnprocessableEntity {
+		return &firstCollectionRejected{err}
+	}
 	return err
 }
+
+type firstCollectionRejected struct{ error }
+
+func (e *firstCollectionRejected) Unwrap() error { return e.error }
