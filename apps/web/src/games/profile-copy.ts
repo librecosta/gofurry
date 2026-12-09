@@ -1,7 +1,7 @@
 const en = {
   unavailable: 'This game profile is temporarily unavailable.', untranslated: 'This game profile has no English translation yet.',
   noPresentation: 'An introduction is unavailable.', about: 'Overview', media: 'Media', insights: 'Insights', news: 'Official news',
-  details: 'Game information', stores: 'Official stores', related: 'Related games', browse: 'Game directory',
+  details: 'Information', stores: 'Distribution channels', related: 'Related games', browse: 'Game directory',
   steam: 'Steam', itch_io: 'itch.io', visit: 'View on', unavailableLink: 'Official link unavailable', historical: 'Historical source',
   windows: 'Windows', mac: 'macOS', linux: 'Linux', developers: 'Developers', publishers: 'Publishers', type: 'Steam type',
   genres: 'Genres', categories: 'Steam features', languages: 'Languages listed by Steam', release: 'Release on Steam',
@@ -28,7 +28,7 @@ const en = {
 }
 const zh: Record<keyof typeof en, string> = {
   unavailable: '游戏详情暂时无法加载。', untranslated: '此页面暂无中文译文。', noPresentation: '暂无游戏介绍。',
-  about: '概览', media: '媒体', insights: '数据', news: '官方动态', details: '游戏资料', stores: '官方发行入口',
+  about: '介绍', media: '媒体', insights: '数据', news: '官方动态', details: '游戏资料', stores: '发行渠道',
   related: '相关游戏', browse: '游戏目录', steam: 'Steam', itch_io: 'itch.io', visit: '前往', unavailableLink: '暂无可信的官方链接',
   historical: '历史来源', windows: 'Windows', mac: 'macOS', linux: 'Linux', developers: '开发商', publishers: '发行商',
   type: 'Steam 类型', genres: '类型', categories: 'Steam 功能', languages: 'Steam 标注语言', release: 'Steam 发行情况',

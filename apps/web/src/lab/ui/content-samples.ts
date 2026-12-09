@@ -4,6 +4,7 @@ import { lookupCatalogDetail, type Detail } from '../../catalog/detail-server'
 import { entityPath } from '../../catalog/public-path'
 import { displayCopy, gamePath } from '../../games/data'
 import { loadGameProfile } from '../../games/profile-load'
+import type { ReadyProfile } from '../../games/profile'
 import { newsArticleID, profileMediaURL, storyURL, utcDate } from '../../games/profile-data'
 import { publishedMediaURL } from '../../games/published-media'
 import { readGames } from '../../games/read.server'
@@ -21,6 +22,7 @@ export type ContentSamples = {
   site?: { title: string; href: string; summary?: string; category?: string; logo?: string }
   siteOverview?: { region: Region; discovery: Home }
   siteProfile?: { region: Region; detail: Extract<Detail, { kind: 'sites' }> }
+  gameProfile?: ReadyProfile
   screenshot?: string
   portrait?: string
   news: NewsEntry[]
@@ -64,11 +66,20 @@ export const readContentSamples = createServerFn({ method: 'GET' }).validator((p
   const href = entityPath('games', game.public_id, game.slug, locale, region)
   content.game = { title: copy.name, href, summary: copy.summary, cover: profileMediaURL(game.cover?.thumbnail_url ?? game.cover?.full_url) }
 
-  const page = await loadGameProfile({
-    publicId: game.public_id,
-    slug: game.slug,
+  const load = (item: typeof game) => loadGameProfile({
+    publicId: item.public_id,
+    slug: item.slug,
     language: region === 'CN' ? locale : undefined,
-  }, href, region, signal).catch(() => undefined)
+  }, entityPath('games', item.public_id, item.slug, locale, region), region, signal).catch(() => undefined)
+  const page = await load(game)
+  if (includeProfile) {
+    const picked = await readGames('directory', locale, region, { q: 'A Short Hike' }, signal, { limit: 4 }).catch(() => undefined)
+    const candidate = picked?.state === 'ready' && 'taxonomy' in picked.data ? picked.data.items.find(item =>
+      displayCopy(item, locale)?.name === 'A Short Hike') : undefined
+    const preferred = candidate && candidate.public_id !== game.public_id ? await load(candidate) : page
+    if (preferred?.state === 'ready') content.gameProfile = preferred
+    else if (page?.state === 'ready') content.gameProfile = page
+  }
   if (page?.state !== 'ready') return content
   const { profile } = page
   const gallery = profile.gallery_presentation?.items ?? []

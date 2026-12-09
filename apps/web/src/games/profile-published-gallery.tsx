@@ -1,10 +1,14 @@
-import { useRef, useState, type KeyboardEvent } from 'react'
+import { useCallback, useRef, useState, type KeyboardEvent } from 'react'
 import { Dialog } from '@base-ui/react/dialog'
-import { AnimatePresence, motion, useIsPresent, useReducedMotion } from 'motion/react'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { ArrowLeftIcon } from '@phosphor-icons/react/dist/ssr/ArrowLeft'
 import { ArrowRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowRight'
 import { ImageIcon } from '@phosphor-icons/react/dist/ssr/Image'
 import { PlayIcon } from '@phosphor-icons/react/dist/ssr/Play'
+import { ArrowsOutIcon } from '@phosphor-icons/react/dist/ssr/ArrowsOut'
+import { Button, IconButton, Link } from '../main/ui/actions'
+import { SectionHeader } from '../main/ui/editorial'
+import { Tabs } from '../main/ui/navigation'
 import type { Locale } from '../locale-path'
 import { profileCopy } from './profile-copy'
 import type { PublicGameGallery, PublicGameMediaImage, PublicGameMovie } from './profile-data'
@@ -42,39 +46,55 @@ function Picture({ item, full = false, fallback }: { item: Picture; full?: boole
   const alternate = full ? item.thumbnail : item.full
   const [failed, setFailed] = useState<string[]>([])
   const url = [preferred, alternate].find(source => source && !failed.includes(source))
+  const fail = useCallback(() => {
+    if (url) setFailed(current => current.includes(url) ? current : [...current, url])
+  }, [url])
+  const checkCached = useCallback((image: HTMLImageElement | null) => {
+    if (image?.complete && !image.naturalWidth) fail()
+  }, [fail])
   return url
-    ? <img src={url} alt={full ? item.label : ''} loading={full ? 'eager' : 'lazy'} decoding="async"
-        referrerPolicy="no-referrer" onError={() => setFailed(current => [...current, url])} />
+    ? <img key={url} ref={checkCached} src={url} alt={full ? item.label : ''} loading={full ? 'eager' : 'lazy'} decoding="async"
+        referrerPolicy="no-referrer" onError={fail} />
     : full ? <p role="status" className={styles.mediaFailed}>{fallback}</p>
       : <ImageIcon size={24} aria-hidden="true" />
 }
 
-function Preview({ item, locale }: { item: Entry; locale: Locale }) {
-  const present = useIsPresent()
-  return <div className={styles.stage}>
-    {item.movie?.watch_url
-      ? <a href={item.movie.watch_url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">{profileCopy[locale].watch} {item.label}</a>
-      : item.movie
-      ? present && <PublishedMoviePlayer movie={item.movie} label={item.label} locale={locale} />
-      : <Picture item={item} fallback={profileCopy[locale].mediaFailed} full />}
-  </div>
-}
+type MediaCategory = 'all' | 'movies' | 'screenshots' | 'artwork'
+const matches = (item: Entry, category: MediaCategory) => category === 'all' ||
+  (item.movie ? category === 'movies' : item.role ? category === 'artwork' : category === 'screenshots')
 
-export default function PublishedGallery({ ordered, loadPage, locale }: {
-  ordered: PublicGameGallery; locale: Locale; loadPage: (cursor: string) => Promise<PublicGameGallery | null>
+export function GameMediaBrowser({ ordered, loadPage, locale, complete = false }: {
+  ordered: PublicGameGallery; locale: Locale; complete?: boolean
+  loadPage: (cursor: string) => Promise<PublicGameGallery | null>
 }) {
   const m = profileCopy[locale]
   const [index, setIndex] = useState(0)
+  const [category, setCategory] = useState<MediaCategory>('all')
   const [open, setOpen] = useState(false)
   const [pages, setPages] = useState<PublicGameGallery[]>([])
   const [loading, setLoading] = useState(false)
   const [failed, setFailed] = useState(false)
+  const strip = useRef<HTMLUListElement>(null)
   const opener = useRef<HTMLElement>(null)
+  const finger = useRef<{ x: number; y: number }>(null)
   const reduce = useReducedMotion()
   const fade = { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 },
     transition: { duration: reduce ? 0 : .18 } }
-
   const more = (pages.at(-1) ?? ordered).next
+  const items: Entry[] = [ordered, ...pages].flatMap(page => page.items).map((item, i) => {
+    const role = item.role === 'screenshot' ? undefined : item.role
+    return { id: item.movie?.movie_id ?? String(item.position), role, movie: item.movie,
+      label: item.movie ? item.movie.name || m.video + ' ' + (i + 1) :
+        role ? artworkLabels[role][locale === 'en' ? 0 : 1] : m.screenshot + ' ' + (i + 1),
+      thumbnail: item.thumbnail_url ?? item.movie?.thumbnail_url, full: item.full_url }
+  })
+  const photos = items.flatMap((item, position) => item.movie ? [] : [position])
+  const selected = items[index] ?? items[0]
+  const filters = [
+    { value: 'all', label: locale === 'zh' ? '全部媒体' : 'All media' }, { value: 'movies', label: m.movies },
+    { value: 'screenshots', label: m.screenshots }, { value: 'artwork', label: m.artwork },
+  ] as const
+
   async function loadMore() {
     if (!more || loading) return
     setLoading(true)
@@ -85,57 +105,103 @@ export default function PublishedGallery({ ordered, loadPage, locale }: {
       else setPages(current => [...current, page])
     } catch { setFailed(true) } finally { setLoading(false) }
   }
-  const items: Entry[] = [ordered, ...pages].flatMap(page => page.items).map((item, i) => {
-      const role = item.role === 'screenshot' ? undefined : item.role
-      return { id: item.movie?.movie_id ?? String(item.position), role, movie: item.movie,
-        label: item.movie ? item.movie.name || m.video + ' ' + (i + 1) :
-          role ? artworkLabels[role][locale === 'en' ? 0 : 1] : m.screenshot + ' ' + (i + 1),
-        thumbnail: item.thumbnail_url ?? item.movie?.thumbnail_url, full: item.full_url }
-    })
 
-  const selected = items[index]
-
-  function step(delta: number) { setIndex(current => (current + delta + items.length) % items.length) }
-  function arrows(event: KeyboardEvent) {
-    if (items.length < 2 || (event.target as HTMLElement).tagName === 'VIDEO') return
-    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
-      event.preventDefault()
-      step(event.key === 'ArrowLeft' ? -1 : 1)
-    }
+  function choose(position: number, focus = false) {
+    setIndex(position)
+    const rail = strip.current
+    const button = rail?.querySelectorAll('button')[position]
+    if (!rail || !button) return
+    if (focus) button.focus({ preventScroll: true })
+    const bounds = rail.getBoundingClientRect()
+    const item = button.getBoundingClientRect()
+    const left = item.left < bounds.left ? item.left - bounds.left : Math.max(0, item.right - bounds.right)
+    if (left) rail.scrollBy({ left, behavior: reduce ? 'instant' : 'smooth' })
   }
 
+  function step(delta: number, gallery = false, focus = false) {
+    if (!gallery) choose((index + delta + items.length) % items.length, focus)
+    else choose(photos[(photos.indexOf(index) + delta + photos.length) % photos.length])
+  }
+
+  function arrows(event: KeyboardEvent, gallery = false) {
+    if (event.defaultPrevented || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return
+    if ((gallery ? photos.length : items.length) < 2) return
+    event.preventDefault()
+    step(event.key === 'ArrowLeft' ? -1 : 1, gallery, !gallery)
+  }
+
+  if (!selected) return complete && more ? <Button type="button" variant="secondary" disabled={loading}
+    onClick={() => void loadMore()}>{loading ? m.loading : failed ? m.retry : m.more}</Button> : null
   return <Dialog.Root open={open} onOpenChange={setOpen}>
-    <div className={styles.publishedGallery}>
-      <ul className={styles.publishedCards}>{items.map((item, position) => {
-          return <li key={item.id + '/' + position}>
-            <Dialog.Trigger className={styles.publishedCard} aria-current={position === index || undefined}
-              aria-label={item.movie ? m.watch + ' ' + item.label : item.label}
-              data-media-id={item.id}
-              onClick={event => { opener.current = event.currentTarget; setIndex(position) }}>
-              <span className={styles.publishedThumb} data-shape={artworkShape(item.role)}>
-                <Picture item={item} fallback={m.mediaFailed} />
-                {item.movie && <span className={styles.playMark}><PlayIcon size={19} aria-hidden="true" /></span>}
-              </span>
-              <span className={styles.mediaLabel}>{item.label}</span>
-              {item.movie?.highlight && <span className={styles.mediaHighlight}>{m.highlight}</span>}
-            </Dialog.Trigger>
-          </li>
-        })}</ul>
-    </div>
-    {more && <button type="button" className={styles.button} disabled={loading} onClick={() => void loadMore()}>
-      {loading ? m.loading : failed ? m.retry : m.more}
-    </button>}
-    {failed && <p role="status" className={styles.muted}>{m.mediaFailed}</p>}
-    <AnimatePresence>{open && selected && <Dialog.Portal keepMounted>
+    <section aria-label={m.media} className={styles.mediaBrowser} data-game-media>
+      <div className={styles.stage} onPointerDown={event => {
+        finger.current = event.pointerType === 'touch' && !selected.movie ? { x: event.clientX, y: event.clientY } : null
+      }} onPointerUp={event => {
+        const origin = finger.current
+        finger.current = null
+        if (origin && Math.abs(origin.x - event.clientX) > Math.max(45, Math.abs(origin.y - event.clientY) * 1.5)) {
+          step(origin.x > event.clientX ? 1 : -1)
+        }
+      }} onPointerCancel={() => { finger.current = null }}>
+        {selected.movie?.watch_url ? <Link variant="footer" externalIcon href={selected.movie.watch_url} target="_blank" rel="noopener noreferrer">
+          {m.watch} {selected.label}</Link>
+          : selected.movie ? <PublishedMoviePlayer key={selected.id} movie={selected.movie} label={selected.label} locale={locale} />
+          : <Picture key={selected.id} item={selected} fallback={m.mediaFailed} full />}
+        {!selected.movie && <Dialog.Trigger render={<IconButton className={styles.expandMedia} variant="soft" aria-label={m.expand}
+          onClick={event => { opener.current = event.currentTarget }}><ArrowsOutIcon size={19} /></IconButton>} />}
+      </div>
+      <ul ref={strip} className={styles.thumbs} onKeyDown={event => arrows(event)}>
+        {items.map((item, position) => <li key={item.id + '/' + position}>
+          <button type="button" aria-label={item.label} aria-current={position === index || undefined}
+            onClick={() => choose(position)}>
+            <Picture item={item} fallback={m.mediaFailed} />
+            {item.movie && <PlayIcon className={styles.playMark} weight="fill" size={18} aria-hidden="true" />}
+          </button>
+        </li>)}
+      </ul>
+      {complete && <section className={styles.mediaCollection}>
+        <SectionHeader title={filters[0].label} variant="compact" />
+        <Tabs.Root value={category} onValueChange={setCategory}>
+          <Tabs.List aria-label={m.media}>
+            {filters.filter(filter => filter.value === 'all' || items.some(item => matches(item, filter.value)))
+              .map(filter => <Tabs.Tab key={filter.value} value={filter.value}>{filter.label}</Tabs.Tab>)}
+          </Tabs.List>
+          <Tabs.Panel key={category} value={category}>
+            <ul className={styles.publishedCards}>{items.map((item, position) => matches(item, category) && <li key={item.id + '/' + position}>
+              <button type="button" className={styles.publishedCard} aria-current={position === index || undefined} onClick={() => {
+                choose(position)
+                strip.current?.querySelectorAll('button')[position]?.focus({ preventScroll: true })
+                strip.current?.previousElementSibling?.scrollIntoView({ block: 'nearest' })
+              }}>
+                <span className={styles.publishedThumb} data-shape={artworkShape(item.role)}>
+                  <Picture item={item} fallback={m.mediaFailed} />
+                  {item.movie && <PlayIcon className={styles.playMark} weight="fill" size={20} aria-hidden="true" />}
+                </span>
+                <span>{item.label}</span>
+              </button>
+            </li>)}</ul>
+          </Tabs.Panel>
+        </Tabs.Root>
+        {more && <Button variant="secondary" size="compact" disabled={loading} onClick={() => void loadMore()}>
+          {loading ? m.loading : failed ? m.retry : m.more}
+        </Button>}
+        {failed && <p role="status" className={styles.muted}>{m.mediaFailed}</p>}
+      </section>}
+      <noscript><ul>{items.map(item => {
+        const href = item.full || item.movie?.watch_url || item.movie?.sources.mp4_max || item.movie?.sources.webm_max
+        return href ? <li key={item.id}><a href={href}>{item.label}</a></li> : null
+      })}</ul></noscript>
+    </section>
+    <AnimatePresence>{open && !selected.movie && <Dialog.Portal keepMounted>
       <Dialog.Backdrop className={styles.backdrop} render={<motion.div {...fade} />} />
-      <Dialog.Popup className={styles.lightbox} finalFocus={() => opener.current ?? true} onKeyDown={arrows}
+      <Dialog.Popup className={styles.lightbox} finalFocus={() => opener.current ?? true} onKeyDown={event => arrows(event, true)}
         render={<motion.div {...fade} />}>
-        <header><Dialog.Title>{selected.label}</Dialog.Title><Dialog.Close className={styles.button}>{m.close}</Dialog.Close></header>
-        <Preview key={index} item={selected} locale={locale} />
-        {items.length > 1 && <div className={styles.galleryControls}>
-          <button type="button" className={styles.button} onClick={() => step(-1)} aria-label={m.previous}><ArrowLeftIcon aria-hidden="true" /></button>
-          <span aria-live="polite">{index + 1} / {items.length} · {selected.label}</span>
-          <button type="button" className={styles.button} onClick={() => step(1)} aria-label={m.next}><ArrowRightIcon aria-hidden="true" /></button>
+        <header><Dialog.Title>{selected.label}</Dialog.Title><Dialog.Close render={<Button variant="secondary" size="compact" />}>{m.close}</Dialog.Close></header>
+        <div className={styles.lightboxImage}><Picture key={selected.id} item={selected} fallback={m.mediaFailed} full /></div>
+        {photos.length > 1 && <div className={styles.galleryControls}>
+          <IconButton onClick={() => step(-1, true)} aria-label={m.previous}><ArrowLeftIcon /></IconButton>
+          <span aria-live="polite">{photos.indexOf(index) + 1} / {photos.length}</span>
+          <IconButton onClick={() => step(1, true)} aria-label={m.next}><ArrowRightIcon /></IconButton>
         </div>}
       </Dialog.Popup>
     </Dialog.Portal>}</AnimatePresence>

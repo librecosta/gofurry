@@ -40,21 +40,38 @@ func readGameDescription(ctx context.Context, q *dbgen.Queries, game GamePresent
 	if err != nil {
 		return nil, err
 	}
+	var result PublicGameRichDetails
+	var information bool
 	for _, row := range rows {
 		var source SteamRichSource
 		if err := json.Unmarshal(row.Payload, &source, json.RejectUnknownMembers(true)); err != nil {
 			return nil, err
 		}
-		value := sourceGameDescription(source.SteamRichContent)
-		if value == nil {
-			continue
+		if !information {
+			facts := reviewRichContent(SteamRichContent{Controller: source.Controller, RequiredAge: source.RequiredAge,
+				Ratings: source.Ratings, Descriptors: source.Descriptors})
+			result.Controller, result.RequiredAge, result.Ratings, result.Descriptors = facts.Controller, facts.RequiredAge, facts.Ratings, facts.Descriptors
+			information = facts.Controller != nil || facts.RequiredAge != nil || len(facts.Ratings) != 0 || facts.Descriptors != nil
 		}
-		language := "en"
-		if row.Locale == "zh-cn" {
-			language = "zh"
+		if result.About == nil {
+			result.About = sourceGameDescription(source.SteamRichContent)
+			if result.About != nil {
+				result.Locale = "en"
+				if row.Locale == "zh-cn" {
+					result.Locale = "zh"
+				}
+				result.Fallback = result.Locale != locale
+			}
 		}
-		return &PublicGameRichDetails{SteamRichContent: SteamRichContent{About: value},
-			Locale: language, Fallback: language != locale}, nil
+		if information && result.About != nil {
+			break
+		}
+	}
+	if result.About != nil || information {
+		if result.Locale == "" {
+			result.Locale = locale
+		}
+		return &result, nil
 	}
 	return nil, nil
 }

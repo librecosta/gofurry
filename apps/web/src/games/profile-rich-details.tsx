@@ -1,83 +1,124 @@
-import { utcDate, type GameRequirements } from './profile-data'
+import { useState, type ReactNode } from 'react'
 import type { Locale } from '../locale-path'
+import { SegmentedControl } from '../main/ui/choices'
+import { DescriptionList, Table } from '../main/ui/data-display'
+import { SectionHeader } from '../main/ui/editorial'
+import { SelectField } from '../main/ui/picker-fields'
+import { Prose } from '../main/ui/reading'
+import { siteLanguageName } from '../navigation/site-language'
+import { text } from './messages'
+import { profileCopy } from './profile-copy'
+import { utcDate, type GameRequirements, type Profile } from './profile-data'
+import { releaseDate } from './profile-sections'
 import styles from './profile.module.scss'
 
 export type PublicGameRichDetails = {
   locale: Locale; fallback: boolean
   markdown?: boolean
   detailed_description?: string; about_the_game?: string; short_description?: string
-  website?: string; support_info?: { url?: string; email?: string }
   required_age?: number; ratings?: Record<string, { rating?: string; required_age?: string }>
   content_descriptors?: { ids: number[] | null; notes?: string }
-  platforms?: Partial<Record<'windows' | 'mac' | 'linux', boolean>>
   controller_support?: string
 }
 
-const messages = {
-  en: { details: 'Detailed description', about: 'About the game', requirements: 'System requirements', minimum: 'Minimum',
-    recommended: 'Recommended', contact: 'Official links', website: 'Website', support: 'Support', yes: 'Supported', no: 'Not supported',
-    unknown: 'Unknown', ratings: 'Steam ratings and content', age: 'Required age', descriptors: 'Content descriptor IDs',
-    platforms: 'Platform support', controller: 'Controller support', fallback: 'Published in another language' },
-  zh: { details: '详细介绍', about: '关于游戏', requirements: '系统需求', minimum: '最低配置',
-    recommended: '推荐配置', contact: '官方链接', website: '游戏官网', support: '客服支持', yes: '支持', no: '不支持',
-    unknown: '未知', ratings: 'Steam 评级与内容描述', age: '最低年龄', descriptors: '内容描述代码',
-    platforms: '平台支持', controller: '控制器支持', fallback: '显示另一语言的已发布内容' },
-}
-
-export function RichHTML({ html, markdown }: { html: string; markdown?: boolean }) {
+export function RichHTML({ html }: { html: string }) {
   // The public DTO contains the canonical, reviewed GoFurry HTML snapshot.
-  return <div className={markdown ? styles.richBody + ' ' + styles.markdown : styles.richBody} dangerouslySetInnerHTML={{ __html: html }} />
+  return <div className={styles.richBody} dangerouslySetInnerHTML={{ __html: html }} />
 }
 
-function External({ href, label }: { href: string; label: string }) {
-  return <a href={href} rel="noopener noreferrer nofollow" referrerPolicy="no-referrer">{label}</a>
-}
-
-export function ProfileRichDetails({ value, locale }: { value: PublicGameRichDetails; locale: Locale }) {
-  const m = messages[locale]
-  const support = (state?: boolean) => state === undefined ? m.unknown : state ? m.yes : m.no
-  const ratings = Object.entries(value.ratings ?? {}).filter(([, entry]) => entry.rating || entry.required_age)
-  const platforms = [['Windows', value.platforms?.windows], ['macOS', value.platforms?.mac], ['Linux', value.platforms?.linux]] as const
-  const descriptors = value.content_descriptors?.ids
-  const links = value.website || value.support_info?.url || value.support_info?.email
-  const body = value.about_the_game ?? value.detailed_description ?? value.short_description
-  return <section className={styles.section} id="published-details">
-    {value.fallback && <p className={styles.muted}>{m.fallback} ({value.locale})</p>}
-    <div lang={value.locale}>
-      {body && <><h2>{m.about}</h2><RichHTML html={body} markdown={value.markdown} /></>}
-      {links && <><h2>{m.contact}</h2><ul>
-        {value.website && <li><External href={value.website} label={m.website} /></li>}
-        {value.support_info?.url && <li><External href={value.support_info.url} label={m.support} /></li>}
-        {value.support_info?.email && <li>{value.support_info.email}</li>}
-      </ul></>}
-      {(value.platforms || value.controller_support) && <><h2>{m.platforms}</h2><ul>
-        {value.platforms && platforms.map(([platform, state]) => <li key={platform}>{platform} · {support(state)}</li>)}
-        {value.controller_support && <li>{m.controller} · {value.controller_support}</li>}
-      </ul></>}
-      {(ratings.length > 0 || value.required_age !== undefined || descriptors?.length || value.content_descriptors?.notes) && <>
-        <h2>{m.ratings}</h2><ul>
-          {value.required_age !== undefined && <li>{m.age} {value.required_age}</li>}
-          {!!descriptors?.length && <li>{m.descriptors} {descriptors.join(', ')}</li>}
-          {ratings.map(([board, rating]) => <li key={board}>{board.replaceAll('_', ' ')} {[rating.rating, rating.required_age].filter(Boolean).join(' · ')}</li>)}
-        </ul>
-        {value.content_descriptors?.notes && <RichHTML html={value.content_descriptors.notes} />}
-      </>}
-    </div>
+export function ProfileIntroduction({ value, locale }: { value?: PublicGameRichDetails; locale: Locale }) {
+  const body = value?.about_the_game || value?.detailed_description
+  if (!body || !value) return null
+  return <section>
+    <SectionHeader title={locale === 'zh' ? '关于游戏' : 'About the game'} variant="compact" />
+    <Prose width="available" lang={value.locale}><RichHTML html={body} /></Prose>
   </section>
 }
+
+export function GameInformation({ profile, locale }: { profile: Profile; locale: Locale }) {
+  const zh = locale === 'zh'
+  const m = profileCopy[locale]
+  const rich = profile.published_details
+  const sources = profile.sources.filter(source => source.active && !source.demo)
+  const published = (key: 'developers' | 'publishers') => sources.find(source => source.details?.[key]?.length)?.details?.[key]?.join(' · ')
+  const firstPlayable = profile.release?.first_observed_available_on ?? profile.steam_facts?.first_available?.window_start
+  const listed = profile.first_published_at
+  const controller = rich?.controller_support === 'full' ? (zh ? '完整支持' : 'Full support')
+    : rich?.controller_support === 'partial' ? (zh ? '部分支持' : 'Partial support') : undefined
+  const ratings = Object.entries(rich?.ratings ?? {}).flatMap(([board, value]) =>
+    value.rating ? [board.toUpperCase() + ' ' + value.rating] : [])
+  const details: { label: string; value: ReactNode }[] = []
+  const add = (label: string, value: ReactNode) => { if (value != null && value !== '') details.push({ label, value }) }
+  add(m.developers, published('developers'))
+  add(m.publishers, published('publishers'))
+  add(profile.release_state === 'upcoming' ? (zh ? '计划发行' : 'Planned release') : (zh ? '发行日期' : 'Release date'),
+    profile.release_state === 'unknown' ? undefined : releaseDate(profile, locale))
+  add(zh ? '首次观测可玩' : 'First seen playable', firstPlayable && <time dateTime={firstPlayable}>{utcDate(firstPlayable, locale)}</time>)
+  add(zh ? '运行平台' : 'Platforms', profile.runtime_platforms?.map(system => text[locale][system]).join(' · '))
+  add(zh ? '控制器支持' : 'Controller support', controller)
+  add(zh ? '收录日期' : 'Added to GoFurry', listed && <time dateTime={listed}>{utcDate(listed, locale)}</time>)
+  add(zh ? '年龄分级' : 'Age ratings', ratings.join(' · '))
+  add(zh ? '最低年龄' : 'Minimum age', rich?.required_age ? rich.required_age + '+' : undefined)
+  const languages = profile.supported_languages ?? []
+  const steamLanguages = profile.steam_facts?.languages ?? []
+  const steamTitle = zh ? 'Steam 语言详情' : 'Steam language details'
+  const support = (value?: boolean) => {
+    const label = value === undefined ? (zh ? '未知' : 'Unknown') : value ? (zh ? '支持' : 'Supported') : (zh ? '不支持' : 'Not supported')
+    return <span aria-label={label} data-supported={value}>{value === undefined ? '?' : value ? '✓' : '—'}</span>
+  }
+  return <>
+    {(details.length > 0 || rich?.content_descriptors?.notes) && <section>
+      <SectionHeader title={zh ? '基本资料' : 'Basic information'} variant="compact" />
+      {details.length > 0 && <DescriptionList size="compact" items={details} />}
+      {rich?.content_descriptors?.notes && <Prose width="available"><RichHTML html={rich.content_descriptors.notes} /></Prose>}
+    </section>}
+    {(languages.length > 0 || steamLanguages.length > 0) && <section>
+      <SectionHeader title={zh ? '支持语言' : 'Supported languages'} variant="compact" />
+      {languages.length > 0 && <ul className={styles.languageTags}>{languages.map(code => <li key={code}>{siteLanguageName(code, locale)}</li>)}</ul>}
+      {steamLanguages.length > 0 && <Table size="compact" caption={steamTitle + (profile.steam_facts_app_id ? ' · Steam App ' + profile.steam_facts_app_id : '')} minInlineSize="17rem">
+        <thead><tr><th scope="col">{zh ? '语言' : 'Language'}</th><th scope="col">{zh ? '界面' : 'Interface'}</th>
+          <th scope="col">{zh ? '字幕' : 'Subtitles'}</th><th scope="col">{zh ? '完整音频' : 'Full audio'}</th></tr></thead>
+        <tbody>{steamLanguages.map(item => <tr key={item.sort_order}><th scope="row">{item.steam_name}</th>
+          <td>{support(item.interface)}</td><td>{support(item.subtitles)}</td><td>{support(item.full_audio)}</td></tr>)}</tbody>
+      </Table>}
+    </section>}
+    {!!profile.system_requirements?.length && <SystemRequirements sources={profile.system_requirements} locale={locale} />}
+    {!details.length && !rich?.content_descriptors?.notes && !languages.length && !steamLanguages.length && !profile.system_requirements?.length &&
+      <p className={styles.muted}>{zh ? '暂无公开游戏资料。' : 'No published game information yet.'}</p>}
+  </>
+}
+
+const requirementPlatforms = [
+  { value: 'windows', label: 'Windows' }, { value: 'macos', label: 'macOS' }, { value: 'linux', label: 'Linux' },
+] as const
 
 export function SystemRequirements({ sources, locale }: { sources: GameRequirements[]; locale: Locale }) {
-  const m = messages[locale]
-  return <section className={styles.section} id="system-requirements">
-    <h2>{m.requirements}</h2>
-    {sources.map(source => <article key={source.app_id} lang={source.locale}>
-      <p className={styles.observation}>Steam · {source.app_id} · {source.market.toUpperCase()} · <time dateTime={source.observed_at}>{utcDate(source.observed_at, locale)}</time></p>
-      <div className={styles.richRequirements}>{([['Windows', source.windows], ['macOS', source.macos], ['Linux', source.linux]] as const)
-        .map(([platform, requirement]) => requirement && <div key={platform}>
-          <h3>{platform}</h3>
-          {requirement.minimum && <><h4>{m.minimum}</h4><RichHTML html={requirement.minimum} /></>}
-          {requirement.recommended && <><h4>{m.recommended}</h4><RichHTML html={requirement.recommended} /></>}
-        </div>)}</div>
-    </article>)}
+  const zh = locale === 'zh'
+  const [selected, setSelected] = useState(String(sources[0]?.app_id))
+  const source = sources.find(item => String(item.app_id) === selected) ?? sources[0]
+  if (!source) return null
+  return <section>
+    <div className={styles.railHeading}>
+      <SectionHeader title={zh ? '系统需求' : 'System requirements'} variant="compact" />
+      {sources.length > 1 && <SelectField label={zh ? '配置来源' : 'Requirements source'} size="compact" hideLabel
+        options={sources.map(item => ({ value: String(item.app_id), label: 'Steam App ' + item.app_id }))}
+        value={selected} onValueChange={value => { if (value) setSelected(value) }} />}
+    </div>
+    <SourceRequirements key={source.app_id} source={source} locale={locale} />
   </section>
+}
+
+function SourceRequirements({ source, locale }: { source: GameRequirements; locale: Locale }) {
+  const zh = locale === 'zh'
+  const choices = requirementPlatforms.filter(item => source[item.value])
+  const [platform, setPlatform] = useState<(typeof requirementPlatforms)[number]['value']>(choices[0]?.value ?? 'windows')
+  const selected = source[platform]
+  if (!selected) return null
+  return <>
+    {choices.length > 1 && <SegmentedControl label={zh ? '配置平台' : 'Requirements platform'} choices={choices} value={platform} onChange={setPlatform} />}
+    <div className={styles.requirements} lang={source.locale === 'zh-cn' ? 'zh' : source.locale}>
+      {selected.minimum && <section><h3>{zh ? '最低配置' : 'Minimum'}</h3><Prose width="available"><RichHTML html={selected.minimum} /></Prose></section>}
+      {selected.recommended && <section><h3>{zh ? '推荐配置' : 'Recommended'}</h3><Prose width="available"><RichHTML html={selected.recommended} /></Prose></section>}
+    </div>
+  </>
 }

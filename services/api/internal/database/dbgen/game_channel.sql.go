@@ -541,7 +541,8 @@ func (q *Queries) GameChannelNews(ctx context.Context, locale string) ([]GameCha
 }
 
 const gameProfileRelease = `-- name: GameProfileRelease :one
-SELECT f.release_state::text AS release_state,f.release::jsonb AS release,game_free_distribution(g.id)::boolean AS free_distribution
+SELECT f.release_state::text AS release_state,f.release::jsonb AS release,game_free_distribution(g.id)::boolean AS free_distribution,
+ g.first_published_at,f.systems::text[] AS systems
 FROM game_channel_public g CROSS JOIN LATERAL
  game_channel_facts(g.id,g.intake_display_source,$1,$2,$3) f(genres,systems,developers,release_state,release_day,release)
 WHERE g.public_id=$4
@@ -555,9 +556,11 @@ type GameProfileReleaseParams struct {
 }
 
 type GameProfileReleaseRow struct {
-	ReleaseState     string `json:"release_state"`
-	Release          []byte `json:"release"`
-	FreeDistribution bool   `json:"free_distribution"`
+	ReleaseState     string             `json:"release_state"`
+	Release          []byte             `json:"release"`
+	FreeDistribution bool               `json:"free_distribution"`
+	FirstPublishedAt pgtype.Timestamptz `json:"first_published_at"`
+	Systems          []string           `json:"systems"`
 }
 
 func (q *Queries) GameProfileRelease(ctx context.Context, arg GameProfileReleaseParams) (GameProfileReleaseRow, error) {
@@ -568,7 +571,13 @@ func (q *Queries) GameProfileRelease(ctx context.Context, arg GameProfileRelease
 		arg.PublicID,
 	)
 	var i GameProfileReleaseRow
-	err := row.Scan(&i.ReleaseState, &i.Release, &i.FreeDistribution)
+	err := row.Scan(
+		&i.ReleaseState,
+		&i.Release,
+		&i.FreeDistribution,
+		&i.FirstPublishedAt,
+		&i.Systems,
+	)
 	return i, err
 }
 

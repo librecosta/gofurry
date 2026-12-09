@@ -18,6 +18,7 @@ type GameStory struct {
 	ArticleID   string    `json:"article_id,omitempty"`
 	Locale      string    `json:"locale,omitempty"`
 	Summary     string    `json:"summary,omitempty"`
+	Cover       string    `json:"cover,omitempty"`
 	AppID       string    `json:"app_id"`
 	GID         string    `json:"gid"`
 	Title       string    `json:"title"`
@@ -86,7 +87,7 @@ func gameProfileNews(ctx context.Context, q *dbgen.Queries, id, app, egress, loc
 	out := ChannelPage[GameStory]{Items: []GameStory{}}
 	for _, row := range rows[:min(len(rows), int(limit))] {
 		if safe := officialStoryURL(row.Url, row.AppID); safe != "" {
-			item := GameStory{AppID: row.AppID, GID: row.Gid, Title: row.Title, URL: safe, PublishedAt: row.PublishedAt.Time.UTC()}
+			item := GameStory{AppID: row.AppID, GID: row.Gid, Title: row.Title, URL: safe, Cover: publicMediaURL(row.Cover, ""), PublishedAt: row.PublishedAt.Time.UTC()}
 			if row.ArticleID != uuid.Nil() {
 				item.ArticleID, item.Locale, item.Summary = row.ArticleID.String(), eventLocale(row.Language), row.Summary
 			}

@@ -17,7 +17,6 @@ test('scoped profile, official news keyset and authenticated observation semanti
   expect(profile.sources).toHaveLength(3)
   expect(profile.sources.find((source: { external_key: string }) => source.external_key === app)).toMatchObject({
     details: { publishers: ['Pine Press'] },
-    media: { screenshots: expect.arrayContaining([expect.stringContaining('harbor.jpg')]), movies: [expect.stringContaining('trailer.mp4')] },
   })
   expect(profile.localizations).toContainEqual(expect.objectContaining({ locale: 'en', summary: expect.stringContaining('forgotten coastline') }))
   expect(profile.sources.find((source: { external_key: string }) => source.external_key === app).details.description).toBeUndefined()
@@ -77,7 +76,7 @@ test('game profile SSR is bilingual and initial navigation requires no JavaScrip
   }
 })
 
-test('keyboard media, CDN failure, lazy insights and gap-aware chart', async ({ page }, info) => {
+test('profile tabs, automatic insights and gap-aware chart', async ({ page }, info) => {
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' })
   const errors: string[] = []
@@ -91,29 +90,15 @@ test('keyboard media, CDN failure, lazy insights and gap-aware chart', async ({ 
   })
   await page.goto(cn + '/en' + path)
   await expect(page.getByRole('heading', { name: 'Fox Atlas', level: 1 })).toBeVisible()
-  await expect(page.locator('#overview').getByText('The foxes chart a forgotten coastline.', { exact: false })).toBeVisible()
+  await expect(page.locator('[data-game-profile]').getByText('forgotten coastline', { exact: false })).toBeVisible()
   await expect(page.locator('video')).toHaveCount(0)
   expect(requests.some(url => url.includes('fixture/harbor.jpg') || url.includes('trailer.mp4'))).toBe(false)
 
-  await page.getByRole('button', { name: 'Open gallery' }).click()
-  const fullscreen = page.getByRole('button', { name: 'View full screen' })
-  await fullscreen.focus()
-  await page.keyboard.press('Enter')
-  await expect(page.getByRole('dialog')).toBeVisible()
-  await page.keyboard.press('ArrowRight')
-  await expect(page.getByRole('dialog').getByText('This media could not be loaded.')).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(page.getByRole('dialog')).toHaveCount(0)
-  await expect(fullscreen).toBeFocused()
-  await page.getByRole('button', { name: 'Trailer 1' }).click()
-  const video = page.locator('video')
-  await expect(video).toHaveAttribute('preload', 'none')
-  expect(await video.evaluate((node: HTMLVideoElement) => node.paused && !node.autoplay)).toBe(true)
-  await page.getByRole('button', { name: 'Screenshot 1' }).click()
-  await expect(video).toHaveCount(0)
-
-  await page.getByRole('button', { name: 'Load Steam insights' }).click()
-  await page.getByLabel('Steam store').selectOption('us')
+  await page.getByRole('tab', { name: 'Information' }).click()
+  await expect(page).toHaveURL(/tab=information$/)
+  await page.getByRole('tab', { name: 'Insights' }).click()
+  await page.getByRole('combobox', { name: 'Steam store' }).click()
+  await page.getByRole('option', { name: /US/ }).click()
   await expect(page.getByRole('heading', { name: 'Price history · United States · USD' })).toBeVisible()
   const scrubber = page.getByRole('slider', { name: 'Price history' })
   await scrubber.focus()
@@ -124,6 +109,7 @@ test('keyboard media, CDN failure, lazy insights and gap-aware chart', async ({ 
   await expect(chart.locator('path')).toHaveCount(2)
   await expect(page.getByText('Price change observed', { exact: true })).toHaveCount(1)
 
+  await page.getByRole('tab', { name: 'Official news' }).click()
   const firstNews = page.locator('#news li')
   await expect(firstNews).toHaveCount(6)
   await page.getByRole('button', { name: 'Load more' }).click()

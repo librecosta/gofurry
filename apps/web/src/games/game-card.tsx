@@ -33,6 +33,13 @@ type CardProps = {
 const platformIcons = { windows: WindowsLogoIcon, macos: AppleLogoIcon, linux: LinuxLogoIcon,
   android: AndroidLogoIcon, ios: AppleLogoIcon, web: GlobeIcon }
 
+export function GamePlatforms({ systems, locale }: { systems?: Game['systems']; locale: Locale }) {
+  return <span className={styles.runtime}>{systems?.map(system => {
+    const Icon = platformIcons[system as keyof typeof platformIcons] ?? GameControllerIcon
+    return <Icon key={system} size={15} role="img" aria-label={text[locale][system]} />
+  })}</span>
+}
+
 export function GameGenres({ game, plain = false }: { game: CardGame; plain?: boolean }) {
   const genres = (game.genres ?? []).flatMap(code => game.editorial_tags?.find(tag => tag.code === code) ?? [])
   if (!genres.length) return null
@@ -101,10 +108,7 @@ export function GameCard({ game, locale, region, shape = 'horizontal', rowMedia 
       </span>}
     </span>
     {shape === 'horizontal' && <span className={styles.details}>
-      <span className={styles.runtime}>{game.systems?.map(system => {
-        const Icon = platformIcons[system as keyof typeof platformIcons] ?? GameControllerIcon
-        return <Icon key={system} size={15} role="img" aria-label={text[locale][system]} />
-      })}</span>
+      <GamePlatforms systems={game.systems} locale={locale} />
       <span className={styles.context}>{indicator}</span>
     </span>}
   </Link>

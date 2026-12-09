@@ -13,6 +13,7 @@ import { Overlays } from './main-overlays'
 import { Feedback } from './main-feedback'
 import { Editorial, Media } from './main-editorial'
 import { GameCards, GameGenreSpecimen, ShowcaseSpecimen, RankingsSpecimen } from './main-games'
+import { GameProfileSpecimen } from './main-game-profile'
 import { Advertising } from './main-advertising'
 import { DataDisplay } from './main-data-display'
 import { Archives } from './main-archives'
@@ -92,6 +93,7 @@ export const mainSectionViews = {
   editorial: Editorial,
   'game-cards': GameCards,
   'game-genres': GameGenreSpecimen,
+  'game-profile': GameProfileSpecimen,
   'game-showcase': ShowcaseSpecimen,
   'steam-rankings': RankingsSpecimen,
   media: Media,

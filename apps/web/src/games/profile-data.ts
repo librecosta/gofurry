@@ -27,15 +27,17 @@ type PriceState = 'free' | 'zero_price' | 'priced'
 export type Quote = { locale: string; store_country: Country; currency: Currency; state: PriceState; observed_at: string; confirmed_at: string
   amounts: null | { currency: Currency; initial: number; final: number; discount_percent: number } }
 export type GameSource = DistributionChannel & { active: boolean; preferred: boolean; interaction_key?: string
+  price_minimums?: Partial<Record<Country, { amount: number; from: string; through: string }>>
   details?: StoreDetails; quotes: Quote[]; players?: { count: number; observed_at: string } }
 export type Story = { app_id: string; gid: string; title: string; url: string; published_at: string
-  article_id?: string; locale?: 'en' | 'zh'; summary?: string }
+  article_id?: string; locale?: 'en' | 'zh'; summary?: string; cover?: string }
 export type NewsArticle = { id: string; app_id: string; title: string; locale: 'en' | 'zh'; published_at: string
   updated_at?: string; url: string; html: string; summary: string; tags?: string[]
   metrics?: { comment_count?: number; vote_up_count?: number; vote_down_count?: number } }
 export const newsArticleID = (value: unknown): value is string => typeof value === 'string' &&
   /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value)
-export type Related = { public_id: string; slug: string; localizations: Copy[]; cover?: PublicGalleryItem }
+export type Related = { public_id: string; slug: string; localizations: Copy[]; cover?: PublicGalleryItem;
+  genres?: string[]; editorial_tags?: { code: string; name: string }[] }
 import type { PublicGameRichDetails } from './profile-rich-details'
 
 type CanonicalRelease = { state: string; precision: string; window_start?: string; window_end?: string }
@@ -58,6 +60,7 @@ export type GameRequirements = {
 }
 type Requirements = { minimum?: string; recommended?: string }
 export type Profile = Related & {
+  first_published_at?: string
   interactions?: boolean
   statistics?: { detail_views: number; outbound_clicks: number; total_detail_views: number; total_outbound_clicks: number
     heat_score?: number; window_start: string; window_end: string }
@@ -66,7 +69,11 @@ export type Profile = Related & {
   runtime_platforms?: typeof systems[number][]; supported_languages?: string[]
   official_links?: import('../catalog/site-profile-data').OfficialLink[]; development_ended?: boolean; service_ended?: boolean
   free_distribution?: boolean; release_state?: Game['release_state']; release?: Game['release']; system_requirements?: GameRequirements[]
- steam_facts?: SteamFacts; published_details?: PublicGameRichDetails; gallery_presentation?: PublicGameGallery; sources: GameSource[]; related: Related[]; news: List<Story>; news_status: 'available' | 'unavailable' }
+  steam_facts?: SteamFacts; steam_facts_app_id?: string; published_details?: PublicGameRichDetails; gallery_presentation?: PublicGameGallery; sources: GameSource[]; related: Related[]; news: List<Story>; news_status: 'available' | 'unavailable' }
+
+export const profileTabs = ['overview', 'media', 'information', 'insights', 'news'] as const
+export type ProfileTab = typeof profileTabs[number]
+export const profileTab = (value: unknown) => profileTabs.find(tab => tab === value) ?? 'overview'
 export type PlayerDay = { day: string; samples: number; maximum: number; average: number; observed_at: string }
 export type PriceDay = { day: string; state: PriceState; final: number | null; original: number | null; discount_percent: number | null
   observed_at: string; observation_id: string }

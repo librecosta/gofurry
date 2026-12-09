@@ -256,6 +256,12 @@ Place [Game Updates and Coming Soon](../apps/web/src/home/game-activity.tsx) 32p
 
 Game Updates shows up to six official announcements by publication date, newest first. Show a 96 × 54px thumbnail with 6px corners, the title, the published game name, the author when Steam reports one, and the date. The thumbnail and title open the Steam original in a new tab. The game name opens the public game profile. Prefer the announcement cover and use the published game cover when Steam provides none. Coming Soon keeps Discovery order and shows up to four games with 112px-wide covers. Localize confirmed days and preserve the original month, quarter or year for less precise release information. View all opens the game directory with the upcoming filter and upcoming-date sort.
 
+### Game Profile
+
+Start with a compact 460:215 cover, game name, shared genre and runtime presentation, short summary, verified release information and Share. Keep that identity and the single advertisement mounted while changing tabs. The desktop layout uses an open main column and context rail. Start the rail with the 3:1 advertisement, followed by distribution channels, feature tags, official links, statistics and up to six Inset Compact Game Rows. Below 1024px move advertisement and distribution before the tabs, with the remaining context after the active tab. At tablet widths use the Sites Profile 4:1 ad. Keep tabs keyboard-accessible and reachable on narrow screens.
+
+Use the same [Game Media Browser](../apps/web/src/games/profile-published-gallery.tsx) for Overview and Media. Start with the published media order, use a fixed 16:9 preview with a horizontal thumbnail strip, and preserve the full proportions of artwork. Media adds categories and cursor pagination. Play the active trailer inline with native controls and open images in a focus-restoring lightbox. Use Prose for the single authoritative introduction and source requirements. Game Information shows confirmed game languages alongside source-specific Steam interface, subtitle and audio support. The [Game Profile Gallery](http://127.0.0.1:17320/lab/ui/main?section=game-profile) uses the same composition and components.
+
 ### Data display
 
 Use [Tag](../apps/web/src/main/ui/data-display.tsx) for static categories and attributes. Use FilterChip when a reader can apply or remove a filter. Use Status when the label expresses an explicit state. Soft uses the semantic text and surface pair. Dot adds a semantic color marker to neutral metadata text. Give every status a descriptive visible label.

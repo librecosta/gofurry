@@ -65,9 +65,10 @@ export function Metric({ label, value, unit, description, size = 'default' }: {
   </div>
 }
 
-export function Table({ children, caption, size = 'default', variant = 'plain', minInlineSize }: {
+export function Table({ children, caption, hideCaption, size = 'default', variant = 'plain', minInlineSize }: {
   children: ReactNode
   caption: string
+  hideCaption?: boolean
   size?: DisplaySize
   variant?: 'plain' | 'striped'
   minInlineSize?: number | string
@@ -75,7 +76,7 @@ export function Table({ children, caption, size = 'default', variant = 'plain', 
   const captionId = useId()
   return <div className={styles.tableViewport} tabIndex={0} role="region" aria-labelledby={captionId}>
     <table className={styles.table} data-size={size} data-variant={variant} style={{ minInlineSize }}>
-      <caption id={captionId}>{caption}</caption>
+      <caption id={captionId} className={hideCaption ? styles.hiddenCaption : undefined}>{caption}</caption>
       {children}
     </table>
   </div>

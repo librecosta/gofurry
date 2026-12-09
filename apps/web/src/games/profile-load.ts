@@ -10,7 +10,7 @@ import { defaultLocale } from '../locale-path'
 import type { Locale, Region } from '../locale-path'
 import { publicID, publicSlug, type List } from './data'
 import { galleryCursor, selectPublishedGallery } from './published-media'
-import { countries, newsArticleID, profileMediaURL, storyURL, validApp, type NewsArticle, type Country, type Insights, type Profile, type PublicSteamChange, type Related, type Story } from './profile-data'
+import { countries, newsArticleID, profileMediaURL, profileTab, storyURL, validApp, type NewsArticle, type Country, type Insights, type Profile, type PublicSteamChange, type Related, type Story } from './profile-data'
 
 type Identity = { id: string; locale: Locale; region: Region }
 type Extra = Identity & { app?: string; country?: Country; range?: number; after?: string }
@@ -141,7 +141,8 @@ const readArticle = createServerFn({ method: 'GET' }).validator((input: Identity
 })
 
 export async function loadGameProfile(params: CatalogParams, pathname: string, region: Region, signal: AbortSignal, search = ''): Promise<ProfilePage> {
-  const article = new URLSearchParams(search).get('article')
+  const paramsSearch = new URLSearchParams(search)
+  const article = paramsSearch.get('article')
   const articleID = newsArticleID(article) ? article : undefined
   const { publicId: id, slug, language } = params
   const path = (language ? '/' + language : '') + '/games/' + id + (slug ? '/' + slug : '')
@@ -152,7 +153,8 @@ export async function loadGameProfile(params: CatalogParams, pathname: string, r
   if (result.state === 'missing') throw notFound()
   if (result.state !== 'ready') return { state: 'unavailable', locale, region, id }
   const canonicalPath = entityPath('games', id, result.profile.slug, locale, region)
-  const articlePath = articleID ? '?article=' + articleID + '#news' : ''
+  const tab = profileTab(paramsSearch.get('tab'))
+  const articlePath = articleID ? '?article=' + articleID + '#news' : tab === 'overview' ? '' : '?tab=' + tab
   if (pathname !== canonicalPath) throw redirect({ href: canonicalPath + articlePath, statusCode: 301, headers: { 'Cache-Control': 'no-store' } })
   const fullArticle = articleID ? await readArticle({ data: { id, locale, region, article: articleID }, signal }) : undefined
   return { ...result, locale, region, id, article: fullArticle }

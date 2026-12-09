@@ -1,8 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Locale } from '../locale-path'
+import { Button } from '../main/ui/actions'
+import { Metric } from '../main/ui/data-display'
+import { SelectField } from '../main/ui/picker-fields'
 import { marketLabel, profileCopy } from './profile-copy'
-import { countries, money, storyURL, utcDate, type Country, type GameSource, type Insights, type PriceDay } from './profile-data'
+import { money, storyURL, utcDate, type Country, type GameSource, type Insights, type PriceDay } from './profile-data'
 import { readGameExtra, type ProfilePage } from './profile-load'
+import { marketOptions } from './profile-sections'
 import styles from './profile.module.scss'
 
 type Point = { day: string; value: number; second?: number; label: string }
@@ -113,6 +117,7 @@ export default function ProfileInsights({ page, sources }: { page: ProfilePage; 
   const cache = useRef(new Map<string, Insights>())
   const key = [id, app, country, range].join('/')
   const data = result?.key === key ? result.data : undefined
+  const latest = sources.find(source => source.external_key === app)?.players
   useEffect(() => {
     if (!app) return
     const current = cache.current.get(key)
@@ -128,24 +133,19 @@ export default function ProfileInsights({ page, sources }: { page: ProfilePage; 
   }, [key, id, locale, region, app, country, range, revision])
   return <div className={styles.insights}>
     <div className={styles.filters}>
-      <label className={styles.control}>{m.app}
-        <select value={app} onChange={event => { setApp(event.target.value); setRange(30) }}>
-          {sources.map(source => <option key={source.external_key} value={source.external_key}>{source.external_key}</option>)}
-        </select>
-      </label>
-      <label className={styles.control}>{m.market}
-        <select value={country} onChange={event => { setCountry(event.target.value as Country); setRange(30) }}>
-          {(Object.keys(countries) as Country[]).map(store => <option key={store} value={store}>{marketLabel[locale][store]} · {countries[store]}</option>)}
-        </select>
-      </label>
-      <label className={styles.control}>{m.range}
-        <select value={range} onChange={event => setRange(Number(event.target.value))}>
-          {[...new Set([...(data?.ranges ?? [7,30]), range])].sort((a, b) => a - b).map(size => <option key={size} value={size}>{size} {m.days}</option>)}
-        </select>
-      </label>
+      {sources.length > 1 && <SelectField size="compact" label={m.app} value={app} options={sources.map(source => ({
+        value: source.external_key, label: source.external_key,
+      }))} onValueChange={value => { if (value) { setApp(value); setRange(30) } }} />}
+      <SelectField size="compact" label={m.market} value={country} options={marketOptions}
+        onValueChange={value => { const next = marketOptions.find(option => option.value === value); if (next) { setCountry(next.value); setRange(30) } }} />
+      <SelectField size="compact" label={m.range} value={String(range)} options={[...new Set([...(data?.ranges ?? [7, 30]), range])]
+        .sort((a, b) => a - b).map(size => ({ value: String(size), label: size + ' ' + m.days }))}
+        onValueChange={value => { if (value) setRange(Number(value)) }} />
     </div>
+    {latest && <div className={styles.latestMetric}><Metric label={m.players} value={latest.count.toLocaleString(locale)}
+      description={utcDate(latest.observed_at, locale, true)} /></div>}
     {data ? <History data={data} locale={locale} /> : result?.key === key
-      ? <div role="status"><p>{m.historyError}</p><button className={styles.button} onClick={() => { setResult(undefined); retry(revision + 1) }}>{m.retry}</button></div>
+      ? <div role="status"><p>{m.historyError}</p><Button size="compact" variant="secondary" onClick={() => { setResult(undefined); retry(revision + 1) }}>{m.retry}</Button></div>
       : <p role="status">{m.loading}</p>}
   </div>
 }

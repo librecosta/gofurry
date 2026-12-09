@@ -17,7 +17,7 @@ JOIN game_source_media m ON m.game_source_id=s.id
 JOIN collection_bindings b ON b.id=m.binding_id AND b.game_source_id=s.id AND b.game_id=g.id
 WHERE g.public_id=$1 AND b.effective_until IS NULL
  AND m.state='present' AND m.output_schema=3 AND m.ruleset='gofurry-steam-rich-3'
- AND (nullif(btrim(m.payload->>'about_the_game'),'') IS NOT NULL OR nullif(btrim(m.payload->>'detailed_description'),'') IS NOT NULL)
+ AND m.payload ?| ARRAY['about_the_game','detailed_description','controller_support','required_age','ratings','content_descriptors']
 ORDER BY (m.locale=$2::text) DESC,(m.locale='en') DESC,
  (s.id=g.intake_display_source) DESC NULLS LAST,(m.store_country=$3::text) DESC,
  (m.egress_region=$4::text) DESC,m.confirmed_at DESC,s.id,m.id LIMIT 16

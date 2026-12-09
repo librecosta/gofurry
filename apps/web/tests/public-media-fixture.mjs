@@ -65,11 +65,13 @@ createServer((request, response) => {
   if (url.pathname === '/readyz') { response.end('{}'); return }
   if (url.pathname === '/api/v1/games/directory') {
     const games = Array.from({ length: 36 }, (_, i) => ({
-      public_id: i === 35 ? 'p000000000000001' : 'p' + String(i + 10).padStart(15, '0'),
-      slug: 'gallery', localizations: [{ locale: 'en', name: i === 35 ? 'Published game' : 'Other game ' + i }],
+      public_id: i === 31 ? 'p000000000000001' : 'p' + String(i + 10).padStart(15, '0'),
+      slug: 'gallery', localizations: [{ locale: 'en', name: i === 31 ? 'Published game' : 'Other game ' + i }],
       platforms: [], genres: [], systems: [], editorial_tags: [], release_state: 'unknown', first_published_at: null,
     }))
-    response.end(JSON.stringify({ items: games, total: games.length, genre_options: [] }))
+    const after = url.searchParams.has('after')
+    response.end(JSON.stringify({ items: after ? games.slice(32) : games.slice(0, 32), total: games.length,
+      genre_options: [], taxonomy: [], after: after ? undefined : 'second' }))
     return
   }
   if (!match || url.searchParams.get('profile') !== '1') {
@@ -85,8 +87,8 @@ createServer((request, response) => {
     published_details: n === '1' ? {
       locale: 'en', fallback: url.searchParams.get('locale') !== 'en',
       about_the_game: '<h4>Field report</h4><p>Keep <strong>moving</strong>.</p><ul><li>First item</li></ul>',
-      website: 'https://example.test/game',
     } : undefined,
+    official_links: n === '1' ? [{ kind: 'website', url: 'https://example.test/game', zh: '游戏官网' }] : [],
     system_requirements: n === '1' ? [{ platform: 'steam', app_id: 1, locale: 'en', market: 'cn', egress_region: 'cn',
       observed_at: '2026-12-01T14:00:00Z', version: 'review', windows: { minimum: '<p>4 GB memory</p>' } }] : undefined,
     gallery_presentation: gallery(published, url.searchParams.get('locale')),

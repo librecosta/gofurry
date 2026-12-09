@@ -5,7 +5,7 @@ import { loadGameProfile, profileHead, profileHeaders } from '../games/profile-l
 import { GameProfileView } from '../games/profile'
 
 export const Route = createFileRoute('/{-$language}/games/$publicId/{-$slug}')({
-  loaderDeps: ({ search }) => search,
+  loaderDeps: ({ search }) => ({ article: (search as { article?: unknown }).article }),
   loader: { staleReloadMode: 'blocking', handler: ({ params, location, context, abortController }) =>
     loadGameProfile(params, location.pathname, context.preferences.region, abortController.signal, location.searchStr) },
   head: ({ loaderData }) => profileHead(loaderData),

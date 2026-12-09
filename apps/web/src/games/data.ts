@@ -26,7 +26,8 @@ export type Game = GameCardSummary & {
   genres: string[]
   systems: typeof systems[number][]
   release_state: typeof phases[number]
-  release?: { platform: 'steam'; app_id: string; text: string; precision: string; day: string | null; locale: 'en' | 'zh-cn'; early_access?: boolean }
+  release?: { platform: 'steam'; app_id: string; text: string; precision: string; day: string | null; locale: 'en' | 'zh-cn'; early_access?: boolean;
+    first_observed_available_on?: string; window_start?: string; window_end?: string }
   price_summary?: { platform: 'steam'; app_id: string; store_country: 'cn' | 'us' | 'hk'; state: string; confirmed_at: string;
     amounts: { currency: 'CNY' | 'USD' | 'HKD'; initial: number; final: number; discount_percent: number } | null }
 }

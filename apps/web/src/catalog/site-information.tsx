@@ -38,13 +38,15 @@ export function SiteAccessConditions({ access, locale }: { access?: AccessCondit
   return <div className={styles.taxonomy}>{terms.map(code => <Status key={code} tone={tones[code]}>{labels[code]}</Status>)}</div>
 }
 
-export function SiteOfficialLinks({ links, locale }: { links: OfficialLink[]; locale: Locale }) {
+export function SiteOfficialLinks({ links, locale, variant = 'external' }: {
+  links: OfficialLink[]; locale: Locale; variant?: 'external' | 'footer'
+}) {
   return <ul className={styles.officialLinks}>{links.map((link, index) => {
     const platform = Object.hasOwn(platforms, link.kind) ? platforms[link.kind as keyof typeof platforms] : undefined
     const label = platform?.[0] || link[locale] || link[locale === 'zh' ? 'en' : 'zh'] || new URL(link.url).hostname
     const Icon = platform?.[1] ?? LinkSimpleIcon
     return <li key={`${link.url}-${index}`}>
-      <Link href={link.url} variant="external" target="_blank" rel="noopener noreferrer" leadingIcon={<Icon size={15} aria-hidden />}>
+      <Link href={link.url} variant={variant} externalIcon target="_blank" rel="noopener noreferrer" leadingIcon={<Icon size={15} aria-hidden />}>
         {label}
       </Link>
     </li>

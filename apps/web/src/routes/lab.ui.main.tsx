@@ -9,8 +9,8 @@ export const Route = createFileRoute('/lab/ui/main')({
     return { section, navigationPreview }
   },
   loaderDeps: ({ search }) => ({
-    content: search.section === 'editorial' || search.section === 'media',
-    profile: search.section === 'editorial',
+    content: search.section === 'editorial' || search.section === 'media' || search.section === 'game-profile',
+    profile: search.section === 'editorial' || search.section === 'game-profile',
     navigationPreview: search.navigationPreview,
   }),
   loader: import.meta.env.DEV ? async ({ deps, abortController, preload }) => {

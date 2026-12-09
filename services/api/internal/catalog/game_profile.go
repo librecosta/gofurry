@@ -17,6 +17,7 @@ type GameProfile struct {
 	Summary
 	GameInformation
 	Taxonomy           []GameTaxonomyLabel      `json:"taxonomy,omitempty"`
+	FirstPublishedAt   *time.Time               `json:"first_published_at,omitempty"`
 	SystemRequirements []GameSystemRequirements `json:"system_requirements,omitempty"`
 	ReleaseState       string                   `json:"release_state"`
 	Release            *GameRelease             `json:"release,omitempty"`
@@ -24,6 +25,7 @@ type GameProfile struct {
 	PublishedDetails   *PublicGameRichDetails   `json:"published_details,omitempty"`
 	Gallery            *PublicGameGallery       `json:"gallery_presentation,omitempty"`
 	SteamFacts         *PublicSteamFacts        `json:"steam_facts,omitempty"`
+	SteamFactsAppID    string                   `json:"steam_facts_app_id,omitempty"`
 	Sources            []GameProfileSource      `json:"sources"`
 	News               ChannelPage[GameStory]   `json:"news"`
 	NewsStatus         string                   `json:"news_status"`
@@ -34,17 +36,20 @@ type GameProfile struct {
 
 type RelatedGame struct {
 	Summary
-	Cover *PublicGalleryItem `json:"cover,omitempty"`
+	Cover         *PublicGalleryItem `json:"cover,omitempty"`
+	Genres        []string           `json:"genres,omitempty"`
+	EditorialTags []EditorialLabel   `json:"editorial_tags,omitempty"`
 }
 
 type GameProfileSource struct {
 	Source
-	Active         bool          `json:"active"`
-	InteractionKey string        `json:"interaction_key,omitempty"`
-	Preferred      bool          `json:"preferred"`
-	Details        *StoreDetails `json:"details,omitempty"`
-	Quotes         []StoreQuote  `json:"quotes"`
-	Players        *PlayerSample `json:"players,omitempty"`
+	Active         bool                           `json:"active"`
+	InteractionKey string                         `json:"interaction_key,omitempty"`
+	Preferred      bool                           `json:"preferred"`
+	Details        *StoreDetails                  `json:"details,omitempty"`
+	Quotes         []StoreQuote                   `json:"quotes"`
+	PriceMinimums  map[string]ObservedGameMinimum `json:"price_minimums,omitempty"`
+	Players        *PlayerSample                  `json:"players,omitempty"`
 }
 
 type StoreEvidence struct {
@@ -284,6 +289,10 @@ func (s *Service) PublicGameProfile(ctx context.Context, market ChannelMarket, i
 		return GameProfile{}, classify(err)
 	}
 	out.ReleaseState, out.FreeDistribution = release.ReleaseState, release.FreeDistribution
+	if release.FirstPublishedAt.Valid {
+		out.FirstPublishedAt = &release.FirstPublishedAt.Time
+	}
+	out.RuntimePlatforms = release.Systems
 	if len(release.Release) > 0 && json.Unmarshal(release.Release, &out.Release) != nil {
 		return GameProfile{}, ErrUnavailable
 	}
@@ -313,6 +322,7 @@ func (s *Service) PublicGameProfile(ctx context.Context, market ChannelMarket, i
 			facts.OfficialRelease, facts.ReleaseObservedAt, facts.FirstAvailable = nil, nil, nil
 		}
 		out.SteamFacts = &facts.PublicSteamFacts
+		out.SteamFactsAppID = facts.AppID
 	}
 	// Keep the publication-selected source first, irrespective of quote freshness.
 	if p.PreferredSource != nil {
@@ -329,8 +339,20 @@ func (s *Service) PublicGameProfile(ctx context.Context, market ChannelMarket, i
 			}
 		})
 	}
+	minimums, err := q.ProfilePriceMinimums(ctx, dbgen.ProfilePriceMinimumsParams{PublicID: id, Egress: egress})
+	if err != nil {
+		return GameProfile{}, classify(err)
+	}
 	for _, source := range p.Sources {
 		projected := projectGameSource(source, p.PreferredSource != nil && source.ID == *p.PreferredSource, steamLocale(locale), country)
+		for _, minimum := range minimums {
+			if minimum.GameSourceID == source.ID && minimum.Currency == storeCurrency(minimum.StoreCountry) {
+				if projected.PriceMinimums == nil {
+					projected.PriceMinimums = make(map[string]ObservedGameMinimum)
+				}
+				projected.PriceMinimums[minimum.StoreCountry] = ObservedGameMinimum{Amount: minimum.Minimum, From: minimum.FromDay, Through: minimum.ThroughDay}
+			}
+		}
 		if projected.Active && !projected.Delisted && !projected.Demo {
 			out.FreeDistribution = out.FreeDistribution || slices.ContainsFunc(projected.Quotes, func(q StoreQuote) bool {
 				return q.StoreCountry == country && q.State == "free" && time.Since(q.ConfirmedAt) <= 48*time.Hour
@@ -354,7 +376,18 @@ func (s *Service) PublicGameProfile(ctx context.Context, market ChannelMarket, i
 		if err != nil {
 			return GameProfile{}, err
 		}
-		out.Related = append(out.Related, RelatedGame{Summary: item, Cover: cover})
+		var taxonomy []GameTaxonomyLabel
+		if json.Unmarshal(row.Taxonomy, &taxonomy) != nil {
+			return GameProfile{}, ErrUnavailable
+		}
+		related := RelatedGame{Summary: item, Cover: cover}
+		for _, term := range taxonomy {
+			if term.Role == "primary" || term.Role == "secondary" {
+				related.Genres = append(related.Genres, term.Code)
+				related.EditorialTags = append(related.EditorialTags, term.EditorialLabel)
+			}
+		}
+		out.Related = append(out.Related, related)
 	}
 	out.News, err = gameProfileNews(ctx, q, id, "", egress, locale, "", 6)
 	if err != nil {

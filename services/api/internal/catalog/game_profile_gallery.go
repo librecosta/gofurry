@@ -58,6 +58,10 @@ func (s *Service) projectGalleryItem(row dbgen.ListGameAssetPresentationRow) *Pu
 		}
 		out.Thumbnail = first(row.VariantKey.String, "thumbnail", "standard", "2x", "full")
 		out.Full = first(row.VariantKey.String, "full", "standard", "2x", "thumbnail")
+		if row.Slot == "gallery" {
+			out.Thumbnail = first("thumbnail", row.VariantKey.String, "standard", "2x", "full")
+			out.Full = first("full", "2x", row.VariantKey.String, "standard", "thumbnail")
+		}
 		if out.Full == "" {
 			return nil
 		}

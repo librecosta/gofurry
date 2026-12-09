@@ -63,6 +63,14 @@
   dd { margin: 0; min-inline-size: 0; }
   [data-numeric] { font-variant-numeric: tabular-nums; }
 }
+.hiddenCaption {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+  white-space: nowrap;
+}
 .descriptionItem { display: grid; gap: var(--space-4); overflow-wrap: anywhere; }
 @container (inline-size >= 250px) {
   .descriptionList[data-layout='horizontal'] > .descriptionItem {
