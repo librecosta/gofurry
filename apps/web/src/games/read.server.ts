@@ -51,10 +51,14 @@ function resource(value: unknown): boolean {
   }
 }
 
-function decode(kind: Kind, value: unknown): Home | Directory | CollectionList | Collection {
+function decode(kind: Kind, value: unknown, view: Criteria['view']): Home | Directory | CollectionList | Collection {
   if (kind === 'directory') return decodeGameDirectory(value)
   if (kind === 'collections') return decodeCollectionList(value)
-  if (kind === 'members') return decodeCollection(value)
+  if (kind === 'members') {
+    const collection = decodeCollection(value)
+    if ((view === 'timeline') !== (collection.as_of_date !== undefined)) throw new Error('Invalid game collection view')
+    return collection
+  }
   if (kind === 'home' && record(value) &&
       (['recent','upcoming','released','offers','free','trending'] as const).every(key => Array.isArray(value[key]) && value[key].every(game)) &&
       Array.isArray(value.genres) && value.genres.length <= 8 && value.genres.every(editorialLabel) &&
@@ -79,5 +83,5 @@ export async function readGames(kind: Kind, locale: Locale, region: Region, crit
     if (response.status === 404 && kind === 'members') return { state: 'missing' } as const
     throw new Error('Game API unavailable')
   }
-  return { state: 'ready', data: decode(kind, await response.json()) } as const
+  return { state: 'ready', data: decode(kind, await response.json(), criteria.view) } as const
 }

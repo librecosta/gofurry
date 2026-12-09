@@ -13,6 +13,7 @@
 
 .node {
   --horizontal-width: calc(var(--node-gap) - var(--space-8));
+  container-type: inline-size;
   position: relative;
   min-inline-size: 0;
 
@@ -39,7 +40,7 @@
       &[data-#{$key}='left']:not(:last-child)::after {
         inline-size: var(--horizontal-width);
         block-size: 2px;
-        inset: calc(50% - 1px) auto auto calc(100% + var(--space-4));
+        inset: calc(var(--horizontal-anchor, 50%) - 1px) auto auto calc(100% + var(--space-4));
         background-image: repeating-linear-gradient(90deg, var(--dash-color) 0 5px, transparent 5px 10px);
         background-size: 10px 2px;
         animation-name: var(--connector-animation, flow-right);

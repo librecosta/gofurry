@@ -1,0 +1,77 @@
+.page, .timeline, .phase, .heading {
+  display: grid;
+  min-inline-size: 0;
+}
+
+.page, .timeline { gap: var(--space-24); }
+.phase { gap: var(--space-12); }
+
+.heading {
+  justify-items: start;
+  gap: var(--space-8);
+
+  h1 {
+    margin: 0;
+    font: var(--type-h1-weight) var(--type-h1-size)/var(--type-h1-line) var(--font-sans);
+    overflow-wrap: anywhere;
+  }
+}
+
+.meta, .description, .pageStatus p { margin: 0; color: var(--text-secondary); }
+.meta, .pageStatus p { font: var(--type-metadata-weight) var(--type-metadata-size)/var(--type-metadata-line) var(--font-sans); }
+.meta { font-variant-numeric: tabular-nums; }
+.description { max-inline-size: 68ch; white-space: pre-line; overflow-wrap: anywhere; }
+
+.tabBar { border-block-end: 1px solid var(--divider); }
+.panel { container-type: inline-size; padding-block-start: var(--space-16); }
+
+.editorialGrid, .timelineSkeletons, .undated {
+  display: grid;
+  grid-template-columns: repeat(var(--member-columns, 1), minmax(0, 1fr));
+  gap: var(--space-24) var(--space-16);
+}
+
+.editorialGrid { --member-columns: 2; }
+.undated { grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); }
+
+.pageStatus {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+  margin-block-start: var(--space-16);
+}
+.sentinel { block-size: 1px; overflow-anchor: none; }
+
+.panel > .editorialGrid:has(.skeletonCard), .timelineSkeletons {
+  margin-block-start: var(--space-16);
+  overflow-anchor: none;
+}
+
+.headingSkeleton, .skeletonCard { display: grid; gap: var(--space-8); }
+.headingSkeleton { max-inline-size: min(100%, 32rem); }
+.skeletonCover { aspect-ratio: 460 / 215; inline-size: 100%; }
+.skeletonHeading { block-size: 1.8rem; inline-size: 60%; }
+.skeletonLine { block-size: 1em; inline-size: 70%; }
+.skeletonShortLine { block-size: .75em; inline-size: 45%; }
+.editorialGrid .skeletonCard:nth-child(n + 3), .timelineSkeletons .skeletonCard:nth-child(n + 2) { display: none; }
+
+@container (min-width: 34rem) {
+  .timelineSkeletons { --member-columns: 2; }
+  .timelineSkeletons .skeletonCard:nth-child(2) { display: grid; }
+}
+
+@container (min-width: 40rem) {
+  .editorialGrid { --member-columns: 3; }
+  .editorialGrid .skeletonCard:nth-child(3) { display: grid; }
+}
+
+@container (min-width: 50rem) {
+  .timelineSkeletons { --member-columns: 3; }
+  .timelineSkeletons .skeletonCard:nth-child(3) { display: grid; }
+}
+
+@container (min-width: 56rem) {
+  .editorialGrid { --member-columns: 4; }
+  .editorialGrid .skeletonCard:nth-child(4) { display: grid; }
+}

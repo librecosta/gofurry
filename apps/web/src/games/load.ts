@@ -18,7 +18,7 @@ type Result = { state: 'unavailable' | 'invalid' | 'missing' } | {
 }
 export type Page = Result & { kind: Kind; locale: Locale; region: Region; path: string; criteria: Criteria; query: string }
 
-const readPage = createServerFn({ method: 'GET' }).validator((input: Lookup) => {
+export const readGamePage = createServerFn({ method: 'GET' }).validator((input: Lookup) => {
   if (!input || !['home','directory','collections','members'].includes(input.kind) || !['en','zh'].includes(input.locale) ||
       !['CN','INTL'].includes(input.region) || typeof input.query !== 'string' ||
       (input.kind === 'members' && !publicID.test(input.id ?? ''))) throw new Error('Invalid game page request')
@@ -33,7 +33,7 @@ const readPage = createServerFn({ method: 'GET' }).validator((input: Lookup) => 
   try {
     const request = getRequest()
     const [result, promotions] = await Promise.all([
-      readGames(input.kind, input.locale, input.region, criteria, request.signal, {
+      readGames(input.kind, input.locale, input.region, input.kind === 'members' ? { ...criteria, view: criteria.view ?? 'timeline' } : criteria, request.signal, {
         id: input.id, limit: input.kind === 'directory' ? directoryPageSize : undefined,
       }),
       input.kind === 'home' ? readOverviewPromotions(request, input.locale) : undefined,
@@ -60,7 +60,7 @@ export async function loadGames(kind: Kind, params: { language?: string; publicI
   if ((pathname !== actual && pathname !== actual + '/') || (kind === 'members' && !publicID.test(publicId ?? ''))) throw notFound()
   const criteria = parseCriteria(query, kind)
   // Validate URL state before canonicalizing. The server also validates keyset cursors.
-  const result = await readPage({ data: { kind, locale, region, query, id: publicId }, signal })
+  const result = await readGamePage({ data: { kind, locale, region, query, id: publicId }, signal })
   if (result.state === 'missing') throw notFound()
   const collection = result.state === 'ready' && 'members' in result.data ? result.data : undefined
   const path = kind === 'members' && !collection ? pathname : gamePath(kind, locale, region, collection)

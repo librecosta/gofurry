@@ -1,7 +1,6 @@
 .examples, .phase { display: grid; min-inline-size: 0; }
 .examples { gap: var(--space-40); }
 .phase { gap: var(--space-12); }
-.phase > .phase, .phase > p { margin-block-start: var(--space-12); }
 
 .controls {
   display: flex;
@@ -22,5 +21,3 @@
   border-radius: var(--radius-small);
   background: var(--surface);
 }
-
-.undated { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap: var(--space-32); }

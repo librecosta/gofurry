@@ -73,7 +73,7 @@ export function criteriaQuery(c: Criteria) {
   const query = new URLSearchParams()
   for (const key of ['q', 'genre', 'tag', 'store', 'system', 'phase', 'price', 'market', 'min_price', 'max_price', 'language', 'tags', ...dateFilters, 'sort', 'view', 'after'] as const) {
     const value = c[key]
-    if (value && !(key === 'sort' && (value === 'added_desc' || value === 'published_desc')) && !(key === 'view' && value === 'editorial')) query.set(key, value)
+    if (value && !(key === 'sort' && (value === 'added_desc' || value === 'published_desc'))) query.set(key, value)
   }
   return query.size ? '?' + query.toString() : ''
 }

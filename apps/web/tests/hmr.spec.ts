@@ -34,6 +34,7 @@ test('Dev Galleries render one section on direct requests and fall back for inva
       ['/lab/ui/main?section=advertising', 'advertising', 'Advertising & banners'],
       ['/lab/ui/main?section=data-display', 'data-display', 'Data display'],
       ['/lab/ui/main?section=reading', 'reading', 'Reading'],
+      ['/lab/ui/main?section=timelines', 'timelines', 'Timelines'],
       ['/lab/ui/main?section=layouts', 'layouts', 'Layouts'],
       ['/lab/ui/main?section=invalid', 'colors', 'Colors'],
     ]) {
@@ -46,6 +47,25 @@ test('Dev Galleries render one section on direct requests and fall back for inva
   } finally {
     await context.close()
   }
+})
+
+test('Timeline dashes align to the cover and hold still for reduced motion', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/lab/ui/main?section=timelines')
+  const released = page.locator('[data-phase="released"]')
+  const first = released.locator('ol > li').first()
+  await expect(first.locator('[data-ratio="game"]')).toBeVisible()
+  const connector = () => first.evaluate(node => {
+    const bounds = node.getBoundingClientRect()
+    const cover = node.querySelector('[data-ratio="game"]')!.getBoundingClientRect()
+    const line = getComputedStyle(node, '::after')
+    return { offset: bounds.top + parseFloat(line.top) + parseFloat(line.height) / 2 - (cover.top + cover.height / 2),
+      height: parseFloat(line.height), animation: line.animationName }
+  })
+  expect((await connector()).height).toBe(2)
+  expect(Math.abs((await connector()).offset)).toBeLessThan(1)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect.poll(async () => (await connector()).animation).toBe('none')
 })
 
 test('Main Gallery fields wait for Chinese composition before submitting or filtering', async ({ page, context }) => {

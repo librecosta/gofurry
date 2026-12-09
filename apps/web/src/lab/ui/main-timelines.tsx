@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { Locale } from '../../locale-path'
-import { GameCard } from '../../games/game-card'
-import { datedTimelinePhases, type Game, type GameTimeline } from '../../games/data'
+import { CollectionTimeline } from '../../games/collection-timeline'
+import type { Game, GameTimeline } from '../../games/data'
 import { SegmentedControl } from '../../main/ui/choices'
 import { SectionHeader } from '../../main/ui/editorial'
 import { SerpentineTimeline } from '../../main/ui/serpentine-timeline'
@@ -25,11 +25,6 @@ const timeline: GameTimeline[] = [
   { phase: 'upcoming_tba' },
   { phase: 'unknown' },
 ]
-const titles = {
-  released: ['Released', '已发行'], released_unknown: ['Released · date unknown', '已发行 · 日期未知'],
-  upcoming_overdue: ['Overdue releases', '已过预计发行时间'], upcoming: ['Upcoming', '即将发行'],
-  upcoming_tba: ['Release date TBD', '发行日期待定'], unknown: ['Release status unknown', '发行状态未知'],
-}
 
 function sampleCards(locale: Locale) {
   return timeline.map((timing, index) => {
@@ -57,16 +52,6 @@ export function Timelines() {
   const [length, setLength] = useState('8')
   const [motion, setMotion] = useState<'flow' | 'static'>('flow')
   const games = sampleCards(locale)
-  const phaseSection = (phase: GameTimeline['phase']) => {
-    const cards = games.filter(game => game.timeline.phase === phase).map(game =>
-      <GameCard key={game.public_id} shape="timeline" game={game} locale={locale} region="INTL" />)
-    return <section className={styles.phase} data-phase={phase}>
-      <SectionHeader title={titles[phase][locale === 'zh' ? 1 : 0]} as="h4" />
-      {datedTimelinePhases.some(dated => dated === phase)
-        ? <SerpentineTimeline>{cards}</SerpentineTimeline>
-        : <div className={styles.undated}>{cards}</div>}
-    </section>
-  }
 
   return <Specimen id="timelines" title="Timelines"
     description="Official game artwork with sample chronology for every release phase."
@@ -106,13 +91,7 @@ export function Timelines() {
         <SegmentedControl label="Specimen language" value={locale} onChange={setLocale} choices={[
           { value: 'en', label: 'English' }, { value: 'zh', label: '中文' },
         ]} />
-        {phaseSection('released')}
-        {phaseSection('released_unknown')}
-        <TimelineMarker date={asOf} locale={locale} />
-        {phaseSection('upcoming_overdue')}
-        {phaseSection('upcoming')}
-        {phaseSection('upcoming_tba')}
-        {phaseSection('unknown')}
+        <CollectionTimeline games={games} date={asOf} locale={locale} region="INTL" />
       </section>
     </div>
   </Specimen>

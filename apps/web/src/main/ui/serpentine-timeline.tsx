@@ -12,10 +12,13 @@ function position(index: number, columns: 2 | 3) {
   }
 }
 
-export function SerpentineTimeline({ children, motion = 'flow' }: { children: ReactNode; motion?: 'flow' | 'static' }) {
+export function SerpentineTimeline({ children, motion = 'flow', horizontalMediaRatio }: {
+  children: ReactNode; motion?: 'flow' | 'static'; horizontalMediaRatio?: number
+}) {
   const nodes = Children.toArray(children)
   return <div className={styles.container}>
-    <ol className={styles.sequence} role="list" data-motion={motion}>
+    <ol className={styles.sequence} role="list" data-motion={motion}
+      style={horizontalMediaRatio ? { '--horizontal-anchor': `calc(50cqi / ${horizontalMediaRatio})` } as CSSProperties : undefined}>
       {nodes.map((node, index) => {
         const two = position(index, 2)
         const three = position(index, 3)
