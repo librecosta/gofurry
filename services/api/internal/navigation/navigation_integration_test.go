@@ -393,10 +393,10 @@ func TestNavigationPostgreSQLRedis(t *testing.T) {
 	}
 	checkRedis(t, pool, svc, c.PublicID, c.ID)
 	restricted := input
-	restricted.Rating = "mixed"
+	restricted.Rating = "nsfw"
 	profile, err := editor.ReviewSiteNavigation(ctx, "INTL", a.PublicID, a.Revision, restricted)
 	must(t, err)
-	if profile.Rating != "mixed" {
+	if profile.Rating != "nsfw" {
 		t.Fatal("INTL quarantine rating was not recorded")
 	}
 	_, err = editor.PublishedSite(ctx, a.PublicID)

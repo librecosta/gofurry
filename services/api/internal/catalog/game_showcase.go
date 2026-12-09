@@ -196,7 +196,7 @@ func SaveShowcaseRecommendation(ctx context.Context, q *dbgen.Queries, id string
 	if err != nil {
 		return ManagementResult{}, err
 	}
-	if in.Revision == 0 && (!game.ShowcaseEligible || game.Status != Published || game.ContentRating != "sfw") {
+	if in.Revision == 0 && (!game.ShowcaseEligible || game.Status != Published) {
 		return ManagementResult{}, ErrConflict
 	}
 	var start, end pgtype.Timestamptz

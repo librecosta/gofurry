@@ -12,6 +12,7 @@ import (
 	"uuid"
 
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/librecosta/gofurry/services/api/internal/database"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
 )
 
@@ -29,6 +30,7 @@ type GameStory struct {
 
 type gameNewsCursor struct {
 	Game, App, GID, Source string
+	Mode                   string `json:",omitempty"`
 	Locale                 string `json:",omitempty"`
 	Time                   int64
 }
@@ -68,10 +70,14 @@ func validStoryID(id string) bool {
 }
 
 func gameProfileNews(ctx context.Context, q *dbgen.Queries, id, app, egress, locale, after string, limit int32) (ChannelPage[GameStory], error) {
-	pos := gameNewsCursor{Game: id, Source: app, Time: time.Now().Add(time.Minute).UnixMicro(), GID: "~", App: "~"}
+	mode := database.PublicMode(ctx)
+	if mode == "SFW" {
+		mode = ""
+	}
+	pos := gameNewsCursor{Game: id, Mode: mode, Source: app, Time: time.Now().Add(time.Minute).UnixMicro(), GID: "~", App: "~"}
 	if after != "" {
 		raw, err := base64.RawURLEncoding.Strict().DecodeString(after)
-		if len(after) > 512 || err != nil || json.Unmarshal(raw, &pos) != nil || pos.Game != id || pos.Source != app ||
+		if len(after) > 512 || err != nil || json.Unmarshal(raw, &pos) != nil || pos.Game != id || pos.Source != app || pos.Mode != mode ||
 			!validAppID(pos.App) || pos.Time <= 0 || pos.Time > time.Now().UnixMicro() || pos.Locale != "" && pos.Locale != locale {
 			return ChannelPage[GameStory]{}, ErrInvalid
 		}
@@ -97,7 +103,7 @@ func gameProfileNews(ctx context.Context, q *dbgen.Queries, id, app, egress, loc
 	}
 	if len(rows) > int(limit) {
 		last := rows[limit-1]
-		raw, _ := json.Marshal(gameNewsCursor{Game: id, Source: app, Locale: locale, GID: last.Gid, App: last.AppID, Time: last.PublishedAt.Time.UnixMicro()})
+		raw, _ := json.Marshal(gameNewsCursor{Game: id, Mode: mode, Source: app, Locale: locale, GID: last.Gid, App: last.AppID, Time: last.PublishedAt.Time.UnixMicro()})
 		out.After = base64.RawURLEncoding.EncodeToString(raw)
 	}
 	return out, nil

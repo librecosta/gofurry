@@ -27,12 +27,7 @@ export async function navigationAPI(path: 'discovery' | 'directory' | 'random' |
   const url = new URL('/api/v1/sites/' + path, base)
   url.search = query
   const deadline = AbortSignal.timeout(3000)
-  const response = await readCatalogAPI(url, signal ? AbortSignal.any([deadline, signal]) : deadline)
-  if (response.headers.get('x-gofurry-region') !== navigationRegion() || response.headers.get('x-gofurry-content-mode') !== 'SFW') {
-    await response.body?.cancel()
-    throw new Error('Sites deployment mismatch')
-  }
-  return response
+  return readCatalogAPI(url, signal ? AbortSignal.any([deadline, signal]) : deadline)
 }
 
 export async function readHome(signal?: AbortSignal) {
@@ -74,7 +69,7 @@ export async function relayDirectory(request: Request) {
       return relayReadError(response)
     }
     return Response.json(decodeDirectory(await response.json(), pageSize), {
-      headers: { 'Cache-Control': 'no-store', 'X-GoFurry-Region': navigationRegion(), 'X-GoFurry-Content-Mode': 'SFW' },
+      headers: { 'Cache-Control': 'no-store', 'X-GoFurry-Region': navigationRegion(), 'X-GoFurry-Content-Mode': response.headers.get('x-gofurry-content-mode')! },
     })
   } catch {
     return unavailable()

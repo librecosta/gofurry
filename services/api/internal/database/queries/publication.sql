@@ -10,6 +10,6 @@ WHERE id=$1 RETURNING *;
 -- name: LockGamePublicID :one
 SELECT * FROM games WHERE public_id=$1 FOR UPDATE;
 
--- name: InitialSitePolicy :one
-UPDATE sites SET content_rating='sfw',revision=revision+1,updated_at=transaction_timestamp()
+-- name: ApplyInitialSiteRating :one
+UPDATE sites SET content_rating=$2,revision=revision+1,updated_at=transaction_timestamp()
 WHERE id=$1 RETURNING *;

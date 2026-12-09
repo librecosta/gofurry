@@ -15,18 +15,12 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/librecosta/gofurry/services/api/internal/database"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
 	"golang.org/x/text/unicode/norm"
 )
 
 type ChannelMarket struct{ Region, Egress string }
-
-func (m ChannelMarket) CollectionContentMode(requested string) string {
-	if m.Region == "INTL" && requested == "NSFW" {
-		return "NSFW"
-	}
-	return "SFW"
-}
 
 func (m ChannelMarket) scope() (country, currency, egress string) {
 	if m.Region == "INTL" {
@@ -313,6 +307,7 @@ type DirectoryTaxonomyGroup struct {
 }
 
 func (s *Service) GameDirectory(ctx context.Context, market ChannelMarket, c ChannelCriteria) (GameDirectoryPage, error) {
+	c.ContentMode = database.PublicMode(ctx)
 	if err := c.normalize("directory"); err != nil {
 		return GameDirectoryPage{}, err
 	}
@@ -321,7 +316,7 @@ func (s *Service) GameDirectory(ctx context.Context, market ChannelMarket, c Cha
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	q := dbgen.New(s.pool)
+	q := database.PublicQueries(ctx, s.pool)
 	if !c.recentDirectory() {
 		tx, queries, err := s.channelRead(ctx)
 		if err != nil {
@@ -374,7 +369,7 @@ func (c ChannelCriteria) recentDirectory() bool {
 }
 
 func (s *Service) channelRead(ctx context.Context) (pgx.Tx, *dbgen.Queries, error) {
-	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	tx, err := database.BeginPublicRead(ctx, s.pool)
 	if err != nil {
 		return nil, nil, ErrUnavailable
 	}
@@ -563,7 +558,7 @@ func (s *Service) GameHome(ctx context.Context, market ChannelMarket, locale str
 
 func (s *Service) PromotedGame(ctx context.Context, market ChannelMarket, locale, id string, requireEligible bool) (GameCard, error) {
 	country, _, egress := market.scope()
-	raw, err := dbgen.New(s.pool).PromotedGameCard(ctx, dbgen.PromotedGameCardParams{PublicID: id, Locale: locale, Language: steamLocale(locale), Country: country, Egress: egress, RequireEligible: requireEligible})
+	raw, err := database.PublicQueries(ctx, s.pool).PromotedGameCard(ctx, dbgen.PromotedGameCardParams{PublicID: id, Locale: locale, Language: steamLocale(locale), Country: country, Egress: egress, RequireEligible: requireEligible})
 	if err != nil {
 		return GameCard{}, classify(err)
 	}

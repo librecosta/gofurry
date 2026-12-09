@@ -18,7 +18,6 @@ var (
 	ErrGamePublicationIdentity = errors.New("authenticated admin operator required")
 	ErrGamePublicationText     = errors.New("game needs a public name")
 	ErrGamePublicationReview   = errors.New("confirm Game relevance and content rating")
-	ErrGamePublicationPolicy   = errors.New("only SFW games can be published")
 	ErrGamePreviewChanged      = errors.New("game publication preview changed")
 )
 
@@ -90,14 +89,7 @@ func reviewedSteamMedia(media SteamMedia) SteamMedia {
 		Screenshots: profileMediaList(media.Screenshots, false, 8), Movies: profileMediaList(media.Movies, true, 4)}
 }
 
-func validGameRating(rating string) bool {
-	switch rating {
-	case "unreviewed", "sfw", "mixed", "adult":
-		return true
-	default:
-		return false
-	}
-}
+func reviewedRating(rating string) bool { return rating == "sfw" || rating == "nsfw" }
 
 // PublishManagementGame may only run inside the authenticated Management operation
 // that records the operator, decision and snapshot in the same transaction.
@@ -110,15 +102,12 @@ func (s *Service) PublishManagementGameChanges(ctx context.Context, id string, i
 }
 
 func (s *Service) publishManagementGame(ctx context.Context, id string, in GamePublicationReview, action, status string) (ManagementResult, error) {
-	if !in.ConfirmRelevance || !validGameRating(in.ContentRating) || in.ContentRating == "unreviewed" {
+	if !in.ConfirmRelevance || !reviewedRating(in.ContentRating) {
 		return ManagementResult{}, ErrGamePublicationReview
-	}
-	if in.ContentRating != "sfw" {
-		return ManagementResult{}, ErrGamePublicationPolicy
 	}
 	return s.changeManagementGame(ctx, id, in.Revision, action,
 		func(ctx context.Context, q *dbgen.Queries, g dbgen.Game) (dbgen.Game, error) {
-			if g.Status != status || (status == Published && g.ContentRating != "sfw") {
+			if g.Status != status || ((status == Published || g.ContentRating != "unreviewed") && in.ContentRating != g.ContentRating) {
 				return g, ErrConflict
 			}
 			locales, err := gamePresentation(ctx, q, g.ID, false)
@@ -161,7 +150,7 @@ func (s *Service) publishManagementGame(ctx context.Context, id string, in GameP
 					return g, err
 				}
 			} else {
-				next, err = q.PublishReviewedGame(ctx, g.ID)
+				next, err = q.PublishReviewedGame(ctx, dbgen.PublishReviewedGameParams{ID: g.ID, ContentRating: in.ContentRating})
 			}
 			if err != nil {
 				return g, err
@@ -213,14 +202,14 @@ func (s *Service) ChangeManagementGameVisibility(ctx context.Context, id string,
 }
 
 func (s *Service) RateManagementGame(ctx context.Context, id string, revision int64, rating string) (ManagementResult, error) {
-	if !validGameRating(rating) {
+	if !reviewedRating(rating) && rating != "unreviewed" {
 		return ManagementResult{}, ErrInvalid
 	}
 	return s.changeManagementGame(ctx, id, revision, "rating", func(ctx context.Context, q *dbgen.Queries, g dbgen.Game) (dbgen.Game, error) {
-		if g.Status != Draft {
+		if g.Status == Archived || g.Status == Published && rating == "unreviewed" {
 			return g, ErrConflict
 		}
-		return q.SetDraftGameRating(ctx, dbgen.SetDraftGameRatingParams{ID: g.ID, ContentRating: rating})
+		return q.SetGameRating(ctx, dbgen.SetGameRatingParams{ID: g.ID, ContentRating: rating})
 	})
 }
 

@@ -283,6 +283,16 @@ type GameChannelPublic struct {
 	PublishedInformation []byte             `json:"published_information"`
 }
 
+type GameChannelPublished struct {
+	ID                   uuid.UUID          `json:"id"`
+	PublicID             string             `json:"public_id"`
+	Slug                 string             `json:"slug"`
+	FirstPublishedAt     pgtype.Timestamptz `json:"first_published_at"`
+	IntakeDisplaySource  *uuid.UUID         `json:"intake_display_source"`
+	PublishedInformation []byte             `json:"published_information"`
+	ContentRating        string             `json:"content_rating"`
+}
+
 type GameChannelSteam struct {
 	GameSourceID  uuid.UUID          `json:"game_source_id"`
 	Locale        string             `json:"locale"`
@@ -993,6 +1003,28 @@ type SiteOperatingHistory struct {
 }
 
 type SitePublicNavigation struct {
+	ID                    uuid.UUID          `json:"id"`
+	PublicID              string             `json:"public_id"`
+	Slug                  string             `json:"slug"`
+	Status                string             `json:"status"`
+	Revision              int64              `json:"revision"`
+	CreatedAt             pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt             pgtype.Timestamptz `json:"updated_at"`
+	PublishedAt           pgtype.Timestamptz `json:"published_at"`
+	ArchivedAt            pgtype.Timestamptz `json:"archived_at"`
+	FirstPublishedAt      pgtype.Timestamptz `json:"first_published_at"`
+	ContentRating         string             `json:"content_rating"`
+	PrimaryCategory       pgtype.Text        `json:"primary_category"`
+	SecondaryCategories   []string           `json:"secondary_categories"`
+	NavigationTags        []string           `json:"navigation_tags"`
+	OperatingStatus       string             `json:"operating_status"`
+	LogoAssetKey          pgtype.Text        `json:"logo_asset_key"`
+	FeaturedCoverAssetKey pgtype.Text        `json:"featured_cover_asset_key"`
+	Discoverable          bool               `json:"discoverable"`
+	VisitAllowed          pgtype.Bool        `json:"visit_allowed"`
+}
+
+type SitePublishedNavigation struct {
 	ID                    uuid.UUID          `json:"id"`
 	PublicID              string             `json:"public_id"`
 	Slug                  string             `json:"slug"`

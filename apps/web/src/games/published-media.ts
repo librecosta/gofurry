@@ -90,7 +90,7 @@ function selectMovie(movie?: PublicGameMovie): PublicGameMovie | undefined {
     highlight: typeof movie.highlight === 'boolean' ? movie.highlight : undefined, sources } : undefined
 }
 
-export const galleryCursor = (value?: string) => typeof value === 'string' && /^[1-9]\d{0,18}~(?:0|[1-9]\d{0,15})$/.test(value)
+export const galleryCursor = (value?: string) => typeof value === 'string' && /^(?:NSFW~)?[1-9]\d{0,18}~(?:0|[1-9]\d{0,15})$/.test(value)
 
 export function selectPublishedGallery(value?: PublicGameGallery): PublicGameGallery | undefined {
   if (!value || !['zh', 'en', 'und'].includes(value.locale) || typeof value.fallback !== 'boolean' ||

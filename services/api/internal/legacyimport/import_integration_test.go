@@ -289,7 +289,7 @@ func TestLegacyImportPostgreSQL18(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	site, err = s.ChangeSitePublication(ctx, site.PublicID, taxonomy.Revision, "publish", true, catalog.PublicationDecision{Actor: "fixture", Reason: "Test existing publication"})
+	site, err = s.ChangeSitePublication(ctx, site.PublicID, taxonomy.Revision, "publish", "sfw", catalog.PublicationDecision{Actor: "fixture", Reason: "Test existing publication"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -451,7 +451,7 @@ CREATE TRIGGER fixture_logo_failure BEFORE UPDATE ON sites FOR EACH ROW
 		t.Fatalf("asset and source reconciliation %+v", success.Assets)
 	}
 	expectInt(t, pool, ctx, 3, "SELECT count(*) FROM sites WHERE logo_asset_key=$1", logoKey(logoHash))
-	expectInt(t, pool, ctx, 1, "SELECT count(*) FROM sites WHERE slug='archived-site' AND status='archived' AND content_rating='adult' AND first_published_at IS NULL")
+	expectInt(t, pool, ctx, 1, "SELECT count(*) FROM sites WHERE slug='archived-site' AND status='archived' AND content_rating='nsfw' AND first_published_at IS NULL")
 	expectInt(t, pool, ctx, 1, "SELECT count(*) FROM games WHERE slug='adult-fixture' AND content_rating='unreviewed' AND status='draft'")
 	expectInt(t, pool, ctx, 1, "SELECT count(*) FROM games WHERE slug='indie' AND content_rating='unreviewed' AND status='draft'")
 	expectInt(t, pool, ctx, 1, "SELECT count(*) FROM sites WHERE slug='example' AND primary_category='community' AND navigation_tags=ARRAY['forum'] AND status='published'")

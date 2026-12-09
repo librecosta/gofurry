@@ -67,7 +67,7 @@ WITH recorded AS (
  AND v.month<make_date(sqlc.arg(last_year)::integer+1,1,1)
 )
 SELECT s.public_id,r.year,y.checked_at FROM recorded r
-JOIN site_public_navigation s ON s.id=r.site_id AND s.status='published'
+JOIN site_published_navigation s ON s.id=r.site_id
 LEFT JOIN site_yearbooks y ON y.site_id=r.site_id AND y.year=r.year
 WHERE (NOT sqlc.arg(automatic)::boolean OR (y.published_revision IS NULL AND y.status IS DISTINCT FROM 'hidden'
  AND (y.checked_at IS NULL OR y.checked_at<=sqlc.arg(recheck_before)::timestamptz)))

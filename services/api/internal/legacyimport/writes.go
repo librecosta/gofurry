@@ -119,7 +119,7 @@ func (e *engine) create(q *dbgen.Queries, it intent) (uuid.UUID, error) {
 		if it.Adult || it.Taxonomy.Primary != "" || len(it.Taxonomy.Tags) > 0 {
 			rating := "unreviewed"
 			if it.Adult {
-				rating = "adult"
+				rating = "nsfw"
 			}
 			t := it.Taxonomy
 			_, err = bound.ReviewSiteNavigation(e.ctx, "CN", row.PublicID, row.Revision, catalog.NavigationEdit{Rating: rating, Primary: t.Primary, Secondary: t.Secondary,
@@ -265,11 +265,11 @@ func (e *engine) lifecycle(bound *catalog.Service, it intent, state targetState)
 	}
 	switch it.Key.Table {
 	case sites:
-		action := "archive"
+		action, rating := "archive", ""
 		if it.Publish {
-			action = "publish"
+			action, rating = "publish", "sfw"
 		}
-		_, err := bound.ChangeSitePublication(e.ctx, state.PublicID, state.Revision, action, it.Publish, d)
+		_, err := bound.ChangeSitePublication(e.ctx, state.PublicID, state.Revision, action, rating, d)
 		return err
 	case collections:
 		status := catalog.Archived

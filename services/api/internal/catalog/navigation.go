@@ -99,7 +99,7 @@ func (s *Service) ReviewSiteNavigation(ctx context.Context, region, id string, r
 		return invalid, ErrInvalid
 	}
 	switch in.Rating {
-	case "sfw", "unreviewed", "mixed", "adult":
+	case "sfw", "unreviewed", "nsfw":
 	default:
 		return invalid, ErrInvalid
 	}

@@ -140,7 +140,7 @@ func (s *Service) refreshCurrent(ctx context.Context, publicID string, year int3
 	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead}, func(tx pgx.Tx) error {
 		q := dbgen.New(tx)
 		site, err := q.LockYearbookSite(ctx, publicID)
-		if err != nil || site.Status != "published" || site.ContentRating != "sfw" {
+		if err != nil || site.Status != "published" {
 			return err
 		}
 		head, err := q.YearbookHead(ctx, dbgen.YearbookHeadParams{SiteID: site.ID, Year: year})

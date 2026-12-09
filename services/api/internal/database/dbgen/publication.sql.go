@@ -44,13 +44,18 @@ func (q *Queries) AddCatalogPublicationDecision(ctx context.Context, arg AddCata
 	return err
 }
 
-const initialSitePolicy = `-- name: InitialSitePolicy :one
-UPDATE sites SET content_rating='sfw',revision=revision+1,updated_at=transaction_timestamp()
+const applyInitialSiteRating = `-- name: ApplyInitialSiteRating :one
+UPDATE sites SET content_rating=$2,revision=revision+1,updated_at=transaction_timestamp()
 WHERE id=$1 RETURNING id, public_id, slug, status, revision, created_at, updated_at, published_at, archived_at, first_published_at, content_rating, primary_category, secondary_categories, navigation_tags, logo_asset_key, featured_cover_asset_key, operating_status, operating_effective_on, suspended_visit_allowed, operating_status_changed_at, operating_status_changed_by, supported_languages, access_content, access_registration, official_links
 `
 
-func (q *Queries) InitialSitePolicy(ctx context.Context, id uuid.UUID) (Site, error) {
-	row := q.db.QueryRow(ctx, initialSitePolicy, id)
+type ApplyInitialSiteRatingParams struct {
+	ID            uuid.UUID `json:"id"`
+	ContentRating string    `json:"content_rating"`
+}
+
+func (q *Queries) ApplyInitialSiteRating(ctx context.Context, arg ApplyInitialSiteRatingParams) (Site, error) {
+	row := q.db.QueryRow(ctx, applyInitialSiteRating, arg.ID, arg.ContentRating)
 	var i Site
 	err := row.Scan(
 		&i.ID,

@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/librecosta/gofurry/services/api/internal/catalog"
+	"github.com/librecosta/gofurry/services/api/internal/database"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
 )
 
@@ -160,7 +161,7 @@ func assess(ctx context.Context, q *dbgen.Queries, site dbgen.Site, year int32, 
 	if year > eligibleThrough(now) {
 		result.Reasons = append(result.Reasons, "grace_period_open")
 	}
-	if site.Status != catalog.Published || site.ContentRating != "sfw" || len(result.Document.Names) == 0 {
+	if site.Status != catalog.Published || len(result.Document.Names) == 0 {
 		result.Reasons = append(result.Reasons, "site_not_published")
 	}
 	if coverage.Days < minDays {
@@ -242,7 +243,7 @@ func (s *Service) generate(ctx context.Context, id string, year int32, apply, au
 			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 				return err
 			}
-			if automatic && (site.Status != catalog.Published || site.ContentRating != "sfw" || head.PublishedRevision.Valid || head.Status == "hidden") {
+			if automatic && (site.Status != catalog.Published || head.PublishedRevision.Valid || head.Status == "hidden") {
 				return nil
 			}
 			var raw []byte
@@ -337,7 +338,7 @@ func (s *Service) Publish(ctx context.Context, id string, year, revision int32, 
 		if err != nil {
 			return err
 		}
-		if site.Status != catalog.Published || site.ContentRating != "sfw" || head.LatestRevision != revision {
+		if site.Status != catalog.Published || head.LatestRevision != revision {
 			return ErrConflict
 		}
 		if head.Status == "published" && head.PublishedRevision.Int32 == revision && head.PublishedDigest.String == digest {
@@ -379,7 +380,7 @@ func (s *Service) Public(ctx context.Context, id string, year int32) (PublicDocu
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	row, err := dbgen.New(s.pool).PublicYearbook(ctx, dbgen.PublicYearbookParams{PublicID: id, Year: year, LastYear: eligibleThrough(now)})
+	row, err := database.PublicQueries(ctx, s.pool).PublicYearbook(ctx, dbgen.PublicYearbookParams{PublicID: id, Year: year, LastYear: eligibleThrough(now)})
 	if err != nil {
 		return PublicDocument{}, known(err)
 	}
@@ -424,7 +425,7 @@ func (s *Service) Years(ctx context.Context, id string) ([]Edition, error) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	var years []Edition
-	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+	err := database.PublicRead(ctx, s.pool, func(tx pgx.Tx) error {
 		q := dbgen.New(tx)
 		siteID, err := q.PublicYearbookSite(ctx, id)
 		if err == nil {

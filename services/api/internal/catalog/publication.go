@@ -7,6 +7,7 @@ import (
 	"strings"
 	"uuid"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
 )
 
@@ -19,12 +20,17 @@ type PublicationDecision struct {
 func (d PublicationDecision) Valid() bool { return reviewText(d.Actor, d.Reason) }
 
 func (d PublicationDecision) Save(ctx context.Context, q *dbgen.Queries, kind string, id uuid.UUID, revision int64, action string) error {
+	return d.save(ctx, q, kind, id, revision, action, "")
+}
+
+func (d PublicationDecision) save(ctx context.Context, q *dbgen.Queries, kind string, id uuid.UUID, revision int64, action, rating string) error {
 	if !d.Valid() {
 		return ErrInvalid
 	}
 	return q.AddCatalogPublicationDecision(ctx, dbgen.AddCatalogPublicationDecisionParams{
 		ID: uuid.NewV7(), EntityKind: kind, EntityID: id, Revision: revision, Action: action,
 		Actor: d.Actor, Reason: strings.TrimSpace(d.Reason), ManagementRequestID: d.ManagementRequestID,
+		ContentRating: pgtype.Text{String: rating, Valid: rating != ""},
 	})
 }
 
@@ -33,9 +39,6 @@ func publicationReason(kind, action, before, after string) string {
 	switch action {
 	case "publish":
 		intent = "Publication confirmed by operator"
-		if kind == "Site" || kind == "Game" {
-			intent = "SFW publication confirmed by operator"
-		}
 	case "publish_changes":
 		intent = "Publication changes confirmed by operator"
 	case "unpublish":
@@ -52,8 +55,8 @@ func publicationReason(kind, action, before, after string) string {
 	return fmt.Sprintf("System: %s %s (%s → %s)", kind, intent, before, after)
 }
 
-func (s *Service) ChangeSitePublication(ctx context.Context, publicID string, revision int64, action string, sfw bool, d PublicationDecision) (dbgen.Site, error) {
-	if !ValidPublicID(publicID) || sfw && action != "publish" || s.management == nil && !d.Valid() {
+func (s *Service) ChangeSitePublication(ctx context.Context, publicID string, revision int64, action, rating string, d PublicationDecision) (dbgen.Site, error) {
+	if !ValidPublicID(publicID) || rating != "" && (action != "publish" || !reviewedRating(rating)) || s.management == nil && !d.Valid() {
 		return dbgen.Site{}, ErrInvalid
 	}
 	if actor := s.management; actor != nil && (actor.ActorID == uuid.Nil() || actor.RequestID == uuid.Nil() ||
@@ -78,13 +81,16 @@ func (s *Service) ChangeSitePublication(ctx context.Context, publicID string, re
 			}
 			d = PublicationDecision{Actor: actor.ActorID.String(), Reason: publicationReason("Site", action, site.Status, desired), ManagementRequestID: &actor.RequestID}
 		}
-		if sfw && site.Status == Draft && !site.PublishedAt.Valid && site.ContentRating == "unreviewed" {
-			site, err = q.InitialSitePolicy(ctx, site.ID)
+		if rating != "" && site.ContentRating != "unreviewed" && rating != site.ContentRating {
+			return site, ErrConflict
+		}
+		if rating != "" && site.Status == Draft && site.ContentRating == "unreviewed" {
+			site, err = q.ApplyInitialSiteRating(ctx, dbgen.ApplyInitialSiteRatingParams{ID: site.ID, ContentRating: rating})
 			if err != nil {
 				return site, err
 			}
 			if err = q.AddNavigationReview(ctx, dbgen.AddNavigationReviewParams{ID: uuid.NewV7(), SiteID: site.ID,
-				SiteRevision: site.Revision, PreviousRating: "unreviewed", Rating: "sfw", Actor: d.Actor, Reason: strings.TrimSpace(d.Reason)}); err != nil {
+				SiteRevision: site.Revision, PreviousRating: "unreviewed", Rating: rating, Actor: d.Actor, Reason: strings.TrimSpace(d.Reason)}); err != nil {
 				return site, err
 			}
 		}
@@ -139,7 +145,7 @@ func changeSiteVisibility(ctx context.Context, q *dbgen.Queries, site dbgen.Site
 		if err := checkSiteAddresses(ctx, q, site.ID, addresses, false); err != nil {
 			var conflict SiteAddressConflict
 			if action == "restore_draft" && errors.As(err, &conflict) {
-				return next, d.Save(ctx, q, "site", site.ID, next.Revision, action)
+				return next, d.save(ctx, q, "site", site.ID, next.Revision, action, next.ContentRating)
 			}
 			return site, err
 		}
@@ -153,5 +159,5 @@ func changeSiteVisibility(ctx context.Context, q *dbgen.Queries, site dbgen.Site
 			}
 		}
 	}
-	return next, d.Save(ctx, q, "site", site.ID, next.Revision, action)
+	return next, d.save(ctx, q, "site", site.ID, next.Revision, action, next.ContentRating)
 }

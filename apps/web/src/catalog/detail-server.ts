@@ -69,10 +69,6 @@ export const lookupCatalogDetail = createServerOnlyFn(async ({ kind, publicId, r
     const url = new URL(`/api/v1/${kind}/${publicId}`, webConfig().api_origin)
     if (kind === 'sites') url.searchParams.set('profile', '1')
     const response = await readCatalogAPI(url, AbortSignal.any([signal, AbortSignal.timeout(3000)]))
-    if (response.headers.get('x-gofurry-region') !== deployment || response.headers.get('x-gofurry-content-mode') !== 'SFW') {
-      await response.body?.cancel()
-      throw new Error('API deployment mismatch')
-    }
     if (response.status !== 200) {
       await response.body?.cancel()
       if (response.status === 404) return { state: 'missing' }

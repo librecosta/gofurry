@@ -1,7 +1,7 @@
 import { useLocation, useMatches, useNavigate } from '@tanstack/react-router'
-import type { ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { defaultLocale, localizedPath, type Locale } from '../locale-path'
-import { isGameCollectionsPath, usePreferences, type MainContentPreference } from '../preferences'
+import { mainContentCookie, usePreferences, type MainContentPreference } from '../preferences'
 import { ChannelNavigation } from './channel-navigation'
 import { GlobalFooter } from './global-footer'
 import { GlobalHeader } from './global-header'
@@ -9,6 +9,14 @@ import { DocumentScrollGauge } from './ui/document-scroll-gauge'
 import { NavigationProgressBar } from './ui/navigation-progress-bar'
 import { PageContainer } from './ui/page-container'
 import styles from './main-site-shell.module.scss'
+
+function refreshContent() {
+  const url = new URL(window.location.href)
+  url.searchParams.delete('after')
+  url.searchParams.delete('cursor')
+  document.documentElement.style.visibility = 'hidden'
+  window.location.replace(url)
+}
 
 export function MainSiteShell({ pathname, children }: { pathname: string; children: ReactNode }) {
   const preferences = usePreferences()
@@ -32,12 +40,31 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
   function changeContent(next: MainContentPreference) {
     if (next === preferences.contentPreference) return
     preferences.setContentPreference(next)
-    if (isGameCollectionsPath(pathname)) {
-      const url = new URL(window.location.href)
-      url.searchParams.delete('after')
-      window.location.replace(url)
-    }
+    refreshContent()
   }
+
+  useEffect(() => {
+    if (region !== 'INTL') return
+    function syncContent() {
+      if (document.visibilityState === 'hidden') return
+      const saved = document.cookie.split(/;\s*/).includes(mainContentCookie + '=NSFW') ? 'NSFW' : 'SFW'
+      if (saved === preferences.contentPreference) {
+        document.documentElement.style.visibility = ''
+      } else refreshContent()
+    }
+    function hide() {
+      if (preferences.contentPreference === 'NSFW') document.documentElement.style.visibility = 'hidden'
+    }
+    syncContent()
+    document.addEventListener('visibilitychange', syncContent)
+    window.addEventListener('pageshow', syncContent)
+    window.addEventListener('pagehide', hide)
+    return () => {
+      document.removeEventListener('visibilitychange', syncContent)
+      window.removeEventListener('pageshow', syncContent)
+      window.removeEventListener('pagehide', hide)
+    }
+  }, [region, preferences.contentPreference])
 
   return <div className={styles.shell}>
     <NavigationProgressBar />

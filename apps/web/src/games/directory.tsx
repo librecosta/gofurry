@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useNavigate, useRouterState } from '@tanstack/react-router'
+import { usePreferences } from '../preferences'
 import { useAdDelivery } from '../advertising/delivery'
 import { Placement } from '../advertising/placement'
 import { DirectoryFilterHeader } from '../catalog/directory-filter-header'
@@ -29,6 +30,7 @@ export function GamesDirectory({ page, data: initial }: { page: Page; data: Dire
   const { locale, region, path, criteria } = page
   const content = text[locale]
   const m = directoryLabels[locale]
+  const { contentPreference } = usePreferences()
   const navigate = useNavigate()
   const notify = useToast()
   const changing = useRouterState({ select: state => state.isLoading })
@@ -43,11 +45,11 @@ export function GamesDirectory({ page, data: initial }: { page: Page; data: Dire
     const params = new URLSearchParams(criteriaQuery({ ...criteria, after }))
     params.set('locale', locale)
     params.set('limit', String(directoryPageSize))
-    const response = await fetch('/api/v1/games/directory?' + params, { signal, redirect: 'error', credentials: 'omit' })
+    const response = await fetch('/api/v1/games/directory?' + params, { signal, redirect: 'error', credentials: 'same-origin' })
     if (response.status === 400) return 'stale' as const
-    if (!response.ok || response.headers.get('x-gofurry-region') !== region || response.headers.get('x-gofurry-content-mode') !== 'SFW') throw new Error()
+    if (!response.ok || response.headers.get('x-gofurry-region') !== region || response.headers.get('x-gofurry-content-mode') !== contentPreference) throw new Error()
     return decodeGameDirectory(await response.json())
-  }, [criteria, locale, region])
+  }, [criteria, locale, region, contentPreference])
   const { data, refreshing, refresh } = useDirectoryRefresh(initial, async signal => {
     const batch = await requestPage(undefined, signal)
     if (batch === 'stale') throw new Error()
@@ -60,7 +62,7 @@ export function GamesDirectory({ page, data: initial }: { page: Page; data: Dire
     return { items: batch.items, next: batch.after }
   }, [requestPage])
   const canAppend = !changing && !refreshing && !composing && query.trim() === (criteria.q ?? '')
-  const listing = useDirectoryPages({ data: first, scope: region + path + key, canAppend, detailLink: '[data-game-id] a', load })
+  const listing = useDirectoryPages({ data: first, scope: region + ':' + contentPreference + ':' + path + key, canAppend, detailLink: '[data-game-id] a', load })
 
   useLayoutEffect(() => {
     if (submitted.current?.query === key) {

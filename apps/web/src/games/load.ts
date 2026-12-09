@@ -1,5 +1,5 @@
 import { createServerFn } from '@tanstack/react-start'
-import { getRequest, setResponseHeader, setResponseStatus } from '@tanstack/react-start/server'
+import { getRequest, setResponseStatus } from '@tanstack/react-start/server'
 import { notFound, redirect } from '@tanstack/react-router'
 import { defaultLocale } from '../locale-path'
 import type { Locale, Region } from '../locale-path'
@@ -24,12 +24,7 @@ const readPage = createServerFn({ method: 'GET' }).validator((input: Lookup) => 
       (input.kind === 'members' && !publicID.test(input.id ?? ''))) throw new Error('Invalid game page request')
   return input
 }).handler(async ({ data: input }): Promise<Result> => {
-  const collection = input.kind === 'collections' || input.kind === 'members'
-  const contentMode = collection ? readMainContentPreference(input.region) : 'SFW'
-  if (collection && input.region === 'INTL') {
-    setResponseHeader('Vary', 'Cookie')
-    if (contentMode === 'NSFW') setResponseHeader('Cache-Control', 'private, no-store')
-  }
+  const contentMode = readMainContentPreference(input.region)
   const criteria = parseCriteria(input.query, input.kind)
   if (!criteria) {
     setResponseStatus(400)
@@ -39,7 +34,7 @@ const readPage = createServerFn({ method: 'GET' }).validator((input: Lookup) => 
     const request = getRequest()
     const [result, promotions] = await Promise.all([
       readGames(input.kind, input.locale, input.region, criteria, request.signal, {
-        id: input.id, limit: input.kind === 'directory' ? directoryPageSize : undefined, contentMode,
+        id: input.id, limit: input.kind === 'directory' ? directoryPageSize : undefined,
       }),
       input.kind === 'home' ? readOverviewPromotions(request, input.locale) : undefined,
     ])
@@ -103,7 +98,7 @@ export function gameHead(page?: Page) {
 export function gameHeaders(page?: Page): Record<string,string> {
   if (page?.state !== 'ready') return { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' }
   const noIndex = !!page.query || page.contentMode === 'NSFW' || ('members' in page.data && !page.data.localizations.some(item => item.locale === page.locale))
-  const variesByCookie = page.region === 'INTL' && (page.kind === 'collections' || page.kind === 'members')
+  const variesByCookie = page.region === 'INTL'
   return {
     'Cache-Control': page.contentMode === 'NSFW' ? 'private, no-store' : 'public, max-age=0, must-revalidate',
     ...(variesByCookie ? { Vary: 'Cookie' } : {}),

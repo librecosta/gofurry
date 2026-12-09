@@ -54,9 +54,9 @@ func TestPublicCollectionsPostgreSQL(t *testing.T) {
 	}
 	var term string
 	ok(t, pool.QueryRow(ctx, `SELECT code FROM game_taxonomy_terms t WHERE domain='genre' AND NOT EXISTS
-		(SELECT 1 FROM game_channel_public g WHERE game_taxonomy_codes(g.published_information) @> ARRAY[t.code]) ORDER BY code LIMIT 1`).Scan(&term))
+		(SELECT 1 FROM game_channel_published g WHERE game_taxonomy_codes(g.published_information) @> ARRAY[t.code]) ORDER BY code LIMIT 1`).Scan(&term))
 
-	createGame := func(name, slot string, publish bool) string {
+	createGame := func(name, slot, rating string) string {
 		t.Helper()
 		g, err := service.CreateGame(ctx, GameInput{
 			Editorial:   Editorial{Localizations: []Localization{{Locale: "en", Name: name + token}, {Locale: "zh", Name: name + "溪谷" + token}}},
@@ -80,25 +80,25 @@ func TestPublicCollectionsPostgreSQL(t *testing.T) {
 			})
 			g.Revision = result.Revision
 		}
-		if publish {
-			_, err = publishCatalogGame(t, ctx, service, g)
+		if rating != "" {
+			preview, err := service.ManagementGame(ctx, g.PublicID)
 			ok(t, err)
+			manage("game.publish", func(ctx context.Context, managed *Service) (ManagementResult, error) {
+				return managed.PublishManagementGame(ctx, g.PublicID, GamePublicationReview{
+					Revision: g.Revision, ConfirmRelevance: true, ContentRating: rating, PreviewToken: preview.PreviewToken,
+				})
+			})
 		}
 		return g.PublicID
 	}
-	portrait := createGame("Portrait", "portrait", true)
-	autoCover := createGame("Landscape", "cover", true) // newer than the portrait
-	manualA := createGame("Fixed A", "cover", true)
-	manualB := createGame("Fixed B", "cover", true)
-	missing := createGame("Missing", "", true)
-	excluded := createGame("Excluded", "portrait", true)
-	hidden := createGame("Hidden", "", false)
-	_, err = pool.Exec(ctx, "UPDATE games SET content_rating='adult' WHERE public_id=$1", hidden)
-	ok(t, err)
-	_, err = pool.Exec(ctx, "UPDATE games SET content_rating='adult' WHERE public_id=$1", portrait)
-	if err == nil || !strings.Contains(err.Error(), "games_published_sfw") {
-		t.Fatalf("expected the publication authority to reject adult publication, got %v", err)
-	}
+	portrait := createGame("Portrait", "portrait", "sfw")
+	autoCover := createGame("Landscape", "cover", "sfw")
+	manualA := createGame("Fixed A", "cover", "sfw")
+	manualB := createGame("Fixed B", "cover", "sfw")
+	missing := createGame("Missing", "", "sfw")
+	excluded := createGame("Excluded", "portrait", "sfw")
+	hidden := createGame("Hidden", "", "")
+	adult := createGame("Restricted", "cover", "nsfw")
 
 	makeCollection := func(en, zh string, members []string) CollectionRecord {
 		t.Helper()
@@ -126,14 +126,30 @@ func TestPublicCollectionsPostgreSQL(t *testing.T) {
 	slices.Sort(ties)
 
 	intl := ChannelMarket{Region: "INTL", Egress: "intl"}
+	withMode := func(m ChannelMarket, mode string) (context.Context, func()) {
+		t.Helper()
+		if m.Region != "INTL" || mode != "NSFW" {
+			return ctx, func() {}
+		}
+		tx, err := pool.Begin(ctx)
+		ok(t, err)
+		scoped, err := database.WithNSFWVisibility(ctx, tx)
+		ok(t, err)
+		return scoped, func() { _ = tx.Rollback(ctx) }
+	}
 	read := func(m ChannelMarket, filters ChannelCriteria) ChannelPage[CollectionCardSummary] {
 		t.Helper()
-		page, err := service.GameCollections(ctx, m, filters)
+		scoped, closeMode := withMode(m, filters.ContentMode)
+		defer closeMode()
+		page, err := service.GameCollections(scoped, m, filters)
 		ok(t, err)
 		return page
 	}
-	visible := []string{missing, manualB, manualA, autoCover, portrait}
 	for _, mode := range []string{"SFW", "NSFW"} {
+		visible := []string{missing, manualB, manualA, autoCover, portrait}
+		if mode == "NSFW" {
+			visible = append(visible, adult)
+		}
 		criteria := ChannelCriteria{Locale: "zh", Keyword: "Landscape溪谷" + token, ContentMode: mode}
 		page := read(intl, criteria)
 		if *page.Total != 1 || page.Items[0].MemberCount != int64(len(visible)) {
@@ -150,8 +166,14 @@ func TestPublicCollectionsPostgreSQL(t *testing.T) {
 				t.Fatalf("invisible member matched %q in %s", name, mode)
 			}
 		}
+		criteria.Keyword = "Restricted" + token
+		if found := read(intl, criteria); (*found.Total == 1) != (mode == "NSFW") {
+			t.Fatalf("restricted member search in %s: %+v", mode, found)
+		}
 		criteria.Keyword = ""
-		detail, err := service.PublicGameCollection(ctx, intl, main.PublicID, criteria)
+		scoped, closeMode := withMode(intl, mode)
+		detail, err := service.PublicGameCollection(scoped, intl, main.PublicID, criteria)
+		closeMode()
 		ok(t, err)
 		if detail.MemberCount != int64(len(visible)) || len(detail.Members.Items) != len(visible) {
 			t.Fatalf("detail disagrees with count in %s: %+v", mode, detail)
@@ -192,7 +214,9 @@ func TestPublicCollectionsPostgreSQL(t *testing.T) {
 	criteria := ChannelCriteria{Locale: "en", Keyword: token, Limit: 1}
 	criteria.After = read(intl, criteria).After
 	criteria.ContentMode = "NSFW"
-	_, err = service.GameCollections(ctx, intl, criteria)
+	scoped, closeMode := withMode(intl, "NSFW")
+	_, err = service.GameCollections(scoped, intl, criteria)
+	closeMode()
 	want(t, err, ErrInvalid)
 	cn := ChannelMarket{Region: "CN", Egress: "cn"}
 	_, err = service.GameCollections(ctx, cn, criteria)
@@ -204,7 +228,9 @@ func TestPublicCollectionsPostgreSQL(t *testing.T) {
 	firstMember, err := service.PublicGameCollection(ctx, intl, main.PublicID, members)
 	ok(t, err)
 	members.After, members.ContentMode = firstMember.Members.After, "NSFW"
-	_, err = service.PublicGameCollection(ctx, intl, main.PublicID, members)
+	scoped, closeMode = withMode(intl, "NSFW")
+	_, err = service.PublicGameCollection(scoped, intl, main.PublicID, members)
+	closeMode()
 	want(t, err, ErrInvalid)
 	members.ContentMode = "SFW"
 	_, err = service.PublicGameCollection(ctx, intl, main.PublicID, members)

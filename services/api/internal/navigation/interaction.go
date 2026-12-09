@@ -12,6 +12,7 @@ import (
 	"uuid"
 
 	"github.com/librecosta/gofurry/services/api/internal/catalog"
+	"github.com/librecosta/gofurry/services/api/internal/database"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
 	"github.com/redis/go-redis/v9"
 )
@@ -85,7 +86,7 @@ func (c *Counter) count(ctx context.Context, ip netip.Addr, id, kind string, gam
 	if !c.Enabled() {
 		return false, catalog.ErrUnavailable
 	}
-	q := dbgen.New(c.service.pool)
+	q := database.PublicQueries(ctx, c.service.pool)
 	if game && kind == OutboundClick {
 		if channel == nil {
 			return false, catalog.ErrInvalid
@@ -185,7 +186,7 @@ func (c *Counter) CountAd(ctx context.Context, ip netip.Addr, campaign, creative
 	} else {
 		args.Clicks = 1
 	}
-	written, err := dbgen.New(c.service.pool).CountAdvertising(ctx, args)
+	written, err := database.PublicQueries(ctx, c.service.pool).CountAdvertising(ctx, args)
 	if err != nil {
 		return false, ErrInteractionWrite
 	}

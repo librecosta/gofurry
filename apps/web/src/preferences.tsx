@@ -2,7 +2,7 @@ import { webConfig } from './web-config.server'
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { getCookie, setResponseHeader } from '@tanstack/react-start/server'
-import { localeForPath, type Locale, type Region } from './locale-path'
+import { isPublicMainPath, localeForPath, type Locale, type Region } from './locale-path'
 import { readTheme, remember, useSystemTheme, type Theme, type ThemePreference } from './appearance'
 import { mainDocumentMediaPolicy } from './games/published-media'
 
@@ -10,14 +10,10 @@ export type MainContentPreference = 'SFW' | 'NSFW'
 type MainPreferences = { region: Region; locale: Locale; initialContent?: MainContentPreference }
 
 const themeCookie = 'gf-main-theme'
-const contentCookie = 'gf-main-content'
-
-export function isGameCollectionsPath(path: string) {
-  return /^(?:\/(?:en|zh))?\/games\/collections(?:\/|$)/.test(path)
-}
+export const mainContentCookie = 'gf-main-content'
 
 export const readMainContentPreference = createServerOnlyFn((region: Region): MainContentPreference => {
-  return region === 'INTL' && getCookie(contentCookie) === 'NSFW' ? 'NSFW' : 'SFW'
+  return region === 'INTL' && getCookie(mainContentCookie) === 'NSFW' ? 'NSFW' : 'SFW'
 })
 
 export const mainAppearanceScript = `{
@@ -35,11 +31,7 @@ export const readMainPreferences = createServerFn({ method: 'GET' }).validator((
   setResponseHeader('Content-Security-Policy', mainDocumentMediaPolicy)
   setResponseHeader('Referrer-Policy', 'no-referrer')
   const locale = localeForPath(pathname, region)
-  if (!isGameCollectionsPath(pathname) || region !== 'INTL') return { region, locale }
-  setResponseHeader('Vary', 'Cookie')
-  const initialContent = readMainContentPreference(region)
-  if (initialContent === 'NSFW') setResponseHeader('Cache-Control', 'private, no-store')
-  return { region, locale, initialContent }
+  return { region, locale, initialContent: isPublicMainPath(pathname) ? readMainContentPreference(region) : undefined }
 })
 
 type Context = MainPreferences & {
@@ -53,20 +45,18 @@ const PreferencesContext = createContext<Context | null>(null)
 
 export function MainPreferencesProvider({ initial, publicShell, children }: { initial: MainPreferences; publicShell: boolean; children: ReactNode }) {
   const [themePreference, changeThemePreference] = useState<ThemePreference>('system')
-  const [savedContent, changeContent] = useState<MainContentPreference>(initial.initialContent ?? 'SFW')
   const theme = useSystemTheme(themePreference)
   useEffect(() => {
     if (!publicShell) return
     const cookies = document.cookie.split(/;\s*/)
     const saved = (name: string) => cookies.find(cookie => cookie.startsWith(name + '='))?.slice(name.length + 1)
     changeThemePreference(readTheme(saved(themeCookie)))
-    changeContent(saved(contentCookie) === 'NSFW' ? 'NSFW' : 'SFW')
   }, [publicShell])
   return <PreferencesContext value={{ ...initial, theme, themePreference,
-    contentPreference: initial.region === 'INTL' ? savedContent : 'SFW',
+    contentPreference: initial.initialContent ?? 'SFW',
     setTheme: value => { remember(themeCookie, value); changeThemePreference(value) },
     setContentPreference: value => {
-      if (initial.region === 'INTL') { remember(contentCookie, value); changeContent(value) }
+      if (initial.region === 'INTL') remember(mainContentCookie, value)
     },
   }}>{children}</PreferencesContext>
 }

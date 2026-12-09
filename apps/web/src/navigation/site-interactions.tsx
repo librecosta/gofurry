@@ -14,7 +14,7 @@ function report(subject: Subject, publicID: string, type: Interaction, channel?:
   }
   void fetch(endpoint, {
     method: 'POST', body, headers: { 'Content-Type': 'application/json' },
-    keepalive: true, credentials: 'omit', redirect: 'error',
+    keepalive: true, credentials: 'same-origin', redirect: 'error',
   }).catch(() => undefined)
 }
 

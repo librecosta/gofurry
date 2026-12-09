@@ -14,12 +14,11 @@ type HomepageEditorial = {
 }
 
 export async function readHomepageEditorial(locale: Locale, signal: AbortSignal): Promise<HomepageEditorial> {
-  const { api_origin, region } = webConfig()
+  const { api_origin } = webConfig()
   const url = new URL('/api/v1/homepage/editorial', api_origin)
   url.searchParams.set('locale', locale)
   const response = await readCatalogAPI(url, AbortSignal.any([signal, AbortSignal.timeout(3000)]))
-  if (!response.ok || response.headers.get('x-gofurry-region') !== region ||
-      response.headers.get('x-gofurry-content-mode') !== 'SFW') {
+  if (!response.ok) {
     await response.body?.cancel()
     throw new Error('Homepage editorial unavailable')
   }

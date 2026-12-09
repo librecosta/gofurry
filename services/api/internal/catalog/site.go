@@ -22,7 +22,7 @@ const (
 	ErrSiteAddressInvalid    = siteInputError("site primary URL is invalid")
 	ErrSiteCategoryRequired  = siteInputError("site needs a primary category")
 	ErrSiteSecondaryConflict = siteInputError("site secondary categories conflict with the primary category")
-	ErrSiteReviewRequired    = siteInputError("site needs SFW review")
+	ErrSiteReviewRequired    = siteInputError("site needs a reviewed content rating")
 )
 
 type SiteAddressConflict struct{ PublicID string }
@@ -326,7 +326,7 @@ func requireSitePublication(ctx context.Context, q *dbgen.Queries, site dbgen.Si
 	if !site.PrimaryCategory.Valid {
 		return ErrSiteCategoryRequired
 	}
-	if site.ContentRating != "sfw" {
+	if !reviewedRating(site.ContentRating) {
 		return ErrSiteReviewRequired
 	}
 	return nil

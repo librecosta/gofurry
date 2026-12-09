@@ -1,7 +1,6 @@
 import { webConfig } from '../web-config.server'
 import { readCatalogAPI } from '../catalog/read-api.server'
 import type { Locale, Region } from '../locale-path'
-import type { MainContentPreference } from '../preferences'
 import { criteriaQuery, type Collection, type CollectionList, type Criteria, type Directory, type Home, type Kind } from './data'
 import { count, decodeCollectionList, decodeGameDirectory, editorialLabel, game, list, record, summary } from './contracts'
 import { storyURL } from './profile-data'
@@ -67,19 +66,14 @@ function decode(kind: Kind, value: unknown): Home | Directory | CollectionList |
 }
 
 export async function readGames(kind: Kind, locale: Locale, region: Region, criteria: Criteria, signal: AbortSignal,
-  { id, limit, contentMode = 'SFW' }: { id?: string; limit?: number; contentMode?: MainContentPreference } = {}) {
+  { id, limit }: { id?: string; limit?: number } = {}) {
   if ((webConfig().region) !== region) throw new Error('Game deployment mismatch')
   const resource = kind === 'members' ? 'collections/' + id : kind === 'home' ? 'discovery' : kind
   const url = new URL('/api/v1/games/' + resource, webConfig().api_origin)
   url.search = criteriaQuery(criteria)
   url.searchParams.set('locale', locale)
   if (limit !== undefined) url.searchParams.set('limit', String(limit))
-  const headers = contentMode === 'NSFW' ? { 'X-GoFurry-Content-Mode': contentMode } : undefined
-  const response = await readCatalogAPI(url, AbortSignal.any([signal, AbortSignal.timeout(3000)]), headers)
-  if (response.headers.get('x-gofurry-region') !== region || response.headers.get('x-gofurry-content-mode') !== contentMode) {
-    await response.body?.cancel()
-    throw new Error('Game API region or visibility mismatch')
-  }
+  const response = await readCatalogAPI(url, AbortSignal.any([signal, AbortSignal.timeout(3000)]))
   if (!response.ok) {
     await response.body?.cancel()
     if (response.status === 400) return { state: 'invalid' } as const

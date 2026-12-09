@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/librecosta/gofurry/services/api/internal/catalog"
+	"github.com/librecosta/gofurry/services/api/internal/database"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
 	"github.com/librecosta/gofurry/services/api/internal/storage"
 )
@@ -238,7 +239,7 @@ func read[T any](ctx context.Context, pool *pgxpool.Pool, fn func(context.Contex
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	err = pgx.BeginTxFunc(ctx, pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+	err = database.PublicRead(ctx, pool, func(tx pgx.Tx) error {
 		var err error
 		out, err = fn(ctx, dbgen.New(tx))
 		return err
@@ -259,7 +260,7 @@ func (s *Service) Directory(ctx context.Context, filters Filters, cursor string)
 		return Directory{}, err
 	}
 	fingerprint, _ := json.Marshal(f, json.Deterministic(true))
-	digest := sha256.Sum256(fingerprint)
+	digest := sha256.Sum256(append(fingerprint, database.PublicMode(ctx)...))
 	key := hex.EncodeToString(digest[:16])
 	var after position
 	if cursor != "" {
@@ -330,7 +331,7 @@ func (s *Service) Search(ctx context.Context, keyword, locale string, limit int3
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	urls, origins, host := catalog.SiteSearchAddress(f.Keyword)
-	rows, err := dbgen.New(s.pool).NavigationSearch(ctx, dbgen.NavigationSearchParams{
+	rows, err := database.PublicQueries(ctx, s.pool).NavigationSearch(ctx, dbgen.NavigationSearchParams{
 		ExactUrls: urls, ExactOrigins: origins, Hostname: host,
 		Keyword: f.Keyword, SearchTags: keywordTags(f.Keyword), Locale: f.Locale, PageSize: limit,
 	})

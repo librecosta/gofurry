@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/librecosta/gofurry/services/api/internal/database"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
 )
 
@@ -159,7 +160,7 @@ func (s *Service) readPublicGameGallery(ctx context.Context, q *dbgen.Queries, i
 			continue
 		}
 		if galleryCount == publicGalleryPageSize {
-			out.Next = strconv.FormatInt(row.Revision, 10) + "~" + strconv.FormatInt(lastPosition, 10)
+			out.Next = database.PublicCursor(ctx, strconv.FormatInt(row.Revision, 10)+"~"+strconv.FormatInt(lastPosition, 10))
 			break
 		}
 		galleryCount++
@@ -175,10 +176,11 @@ func (s *Service) PublicGameGallery(ctx context.Context, id, locale, cursor stri
 	if !ValidPublicID(id) {
 		return nil, ErrNotFound
 	}
+	cursor, scoped := database.ParsePublicCursor(ctx, cursor)
 	version, position, ok := strings.Cut(cursor, "~")
 	revision, rerr := strconv.ParseInt(version, 10, 64)
 	after, aerr := strconv.ParseInt(position, 10, 64)
-	if locale != "en" && locale != "zh" || !ok || rerr != nil || aerr != nil || revision < 1 || after < 0 || after > (1<<53)-1 ||
+	if locale != "en" && locale != "zh" || !scoped || !ok || rerr != nil || aerr != nil || revision < 1 || after < 0 || after > (1<<53)-1 ||
 		strconv.FormatInt(revision, 10) != version || strconv.FormatInt(after, 10) != position {
 		return nil, ErrInvalid
 	}

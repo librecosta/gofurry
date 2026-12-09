@@ -17,10 +17,10 @@ import (
 )
 
 type publication struct {
-	Action     string `json:"action"`
-	Reason     string `json:"reason"`
-	Revision   int64  `json:"revision"`
-	ConfirmSFW bool   `json:"confirm_sfw"`
+	Action        string `json:"action"`
+	Reason        string `json:"reason"`
+	Revision      int64  `json:"revision"`
+	ContentRating string `json:"content_rating"`
 }
 type gameVisibility struct {
 	Revision int64  `json:"revision"`
@@ -59,7 +59,7 @@ func (o *Operations) sites(g fiber.Router) {
 		}
 		rating, uncategorized := v.Get("rating"), v.Get("uncategorized")
 		switch rating {
-		case "", "unreviewed", "sfw", "mixed", "adult":
+		case "", "unreviewed", "sfw", "nsfw":
 		default:
 			return fiber.ErrBadRequest
 		}
@@ -114,7 +114,7 @@ func (o *Operations) sites(g fiber.Router) {
 	g.Patch("/sites/:id", editOnly, writeOperation(o, "site.edit", save, o.wakeFirstCollection))
 	for _, action := range []string{"publish", "archive", "restore", "restore_draft", "unpublish"} {
 		g.Post("/sites/:id/"+action, editOnly, writeOperation(o, "site."+action, func(ctx context.Context, s *catalog.Service, _ *dbgen.Queries, id string, in publication, d catalog.PublicationDecision) (catalog.ManagementResult, error) {
-			row, err := s.ChangeSitePublication(ctx, id, in.Revision, action, in.ConfirmSFW, d)
+			row, err := s.ChangeSitePublication(ctx, id, in.Revision, action, in.ContentRating, d)
 			return catalog.ManagementResult{Target: row.PublicID, Revision: row.Revision}, err
 		}, o.wakeFirstCollection))
 	}

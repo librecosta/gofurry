@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/librecosta/gofurry/services/api/internal/catalog"
+	"github.com/librecosta/gofurry/services/api/internal/database"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
 	"github.com/librecosta/gofurry/services/api/internal/storage"
 )
@@ -111,7 +112,7 @@ func (s Service) Deliver(ctx context.Context, locale string, locations []string)
 	}
 	ctx, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
-	rows, err := dbgen.New(s.Pool).DeliverAdvertising(ctx, dbgen.DeliverAdvertisingParams{Locale: locale, Placements: locations, Region: s.Region})
+	rows, err := database.PublicQueries(ctx, s.Pool).DeliverAdvertising(ctx, dbgen.DeliverAdvertisingParams{Locale: locale, Placements: locations, Region: s.Region})
 	if err != nil {
 		return nil, err
 	}

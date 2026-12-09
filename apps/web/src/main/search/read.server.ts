@@ -1,3 +1,4 @@
+import { readMainContentPreference } from '../../preferences'
 import { entityPath } from '../../catalog/public-path'
 import { displayCopy, mediaURL } from '../../games/data'
 import { readGames } from '../../games/read.server'
@@ -8,7 +9,7 @@ import { navigationRegion, readSiteSearch } from '../../navigation/read.server'
 import { normalizeSearchQuery, searchChannels, type CatalogSearch, type SearchGroup, type SearchResult, type SearchUpdate } from './model'
 import { siteQueryEncodedLimit } from './query'
 
-const headers = { 'Cache-Control': 'no-store', 'X-GoFurry-Content-Mode': 'SFW' }
+const headers = { 'Cache-Control': 'no-store' }
 
 export function relayCatalogSearch(request: Request) {
   const { search, searchParams } = new URL(request.url)
@@ -35,7 +36,7 @@ export function relayCatalogSearch(request: Request) {
     cancel: () => cancel.abort(),
   })
   return new Response(stream, {
-    headers: { ...headers, 'Content-Type': 'application/x-ndjson; charset=utf-8', 'X-GoFurry-Region': navigationRegion() },
+    headers: { ...headers, 'Content-Type': 'application/x-ndjson; charset=utf-8', 'X-GoFurry-Region': navigationRegion(), 'X-GoFurry-Content-Mode': readMainContentPreference(navigationRegion()) },
   })
 }
 

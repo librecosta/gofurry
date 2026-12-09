@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/librecosta/gofurry/services/api/internal/database"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
 )
 
@@ -56,7 +57,7 @@ func (s *Service) GameCollections(ctx context.Context, market ChannelMarket, c C
 	if err := c.normalize("collections"); err != nil {
 		return out, err
 	}
-	c.ContentMode = market.CollectionContentMode(c.ContentMode)
+	c.ContentMode = database.PublicMode(ctx)
 	pos, err := newChannelCursor(c, market, "collections", "", 0)
 	if err != nil {
 		return out, err
@@ -66,7 +67,7 @@ func (s *Service) GameCollections(ctx context.Context, market ChannelMarket, c C
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	rows, err := dbgen.New(s.pool).ListGameCollections(ctx, dbgen.ListGameCollectionsParams{
+	rows, err := database.PublicQueries(ctx, s.pool).ListGameCollections(ctx, dbgen.ListGameCollectionsParams{
 		AsOf: channelTime(pos.AsOf), Locale: c.Locale, SortKey: c.Sort, Keyword: c.Keyword, TakeRows: c.Limit + 1,
 		HasAfter: pos.ID != "", AfterID: pos.ID, AfterBucket: pos.Bucket, AfterOrdering: pos.Ordering, AfterName: pos.Name,
 	})
@@ -112,9 +113,7 @@ func (s *Service) PublicGameCollection(ctx context.Context, market ChannelMarket
 	if err := c.normalize("members"); err != nil {
 		return PublicCollection{}, err
 	}
-	if market.CollectionContentMode(c.ContentMode) == "SFW" {
-		c.ContentMode = ""
-	}
+	c.ContentMode = database.PublicMode(ctx)
 	if s.pool == nil {
 		return PublicCollection{}, ErrUnavailable
 	}

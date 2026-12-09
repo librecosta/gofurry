@@ -88,7 +88,7 @@ func TestCurrentYearbookLifecycle(t *testing.T) {
 	_, err = svc.Public(ctx, id, 2024)
 	checked(t, err)
 	for _, update := range []string{
-		"status='draft'", "status='archived',archived_at=now()", "status='published',archived_at=NULL,content_rating='adult'",
+		"status='draft'", "status='archived',archived_at=now()", "status='published',archived_at=NULL,content_rating='nsfw'",
 	} {
 		execFixture(t, pool, "UPDATE sites SET "+update+" WHERE id=$1", site)
 		if _, err = svc.Public(ctx, id, 2024); !errors.Is(err, ErrMissing) {

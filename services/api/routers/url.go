@@ -14,11 +14,11 @@ import (
 	"github.com/rs/zerolog"
 )
 
-func registerURLs(v1 fiber.Router, backgrounds, suggestions, location, weather, cities, nearestCity fiber.Handler, shared *redis.Client, region string, directory *catalog.Service, yearbooks *yearbook.Service, discovery *navigation.Service, interactions fiber.Handler, interactionsEnabled bool, market catalog.ChannelMarket, showcase fiber.Handler, webReadToken string, logger zerolog.Logger) {
+func registerURLs(v1 fiber.Router, visibility, backgrounds, suggestions, location, weather, cities, nearestCity fiber.Handler, shared *redis.Client, region string, directory *catalog.Service, yearbooks *yearbook.Service, discovery *navigation.Service, interactions fiber.Handler, interactionsEnabled bool, market catalog.ChannelMarket, showcase fiber.Handler, webReadToken string, logger zerolog.Logger) {
 	v1.Get("/status", handlers.Status)
 	catalogGet := func(scope string) func(string, fiber.Handler) {
 		admit, visitor, capacity := middleware.PublicReadLimit(shared, region, scope, webReadToken, logger)
-		return func(path string, handler fiber.Handler) { v1.Get(path, admit, visitor, capacity, handler) }
+		return func(path string, handler fiber.Handler) { v1.Get(path, admit, visitor, capacity, visibility, handler) }
 	}
 	sites, games := catalogGet("sites"), catalogGet("games")
 	sites("/sites/:publicID/yearbooks", handlers.Yearbooks(yearbooks))
@@ -37,8 +37,8 @@ func registerURLs(v1 fiber.Router, backgrounds, suggestions, location, weather, 
 	// Redis enforces the shared per-IP and global interaction budgets. The
 	// local prefilter is global only and does not persist client identifiers.
 	interactionAdmission := limited(900, func(fiber.Ctx) string { return "navigation-interaction" })
-	v1.Post("/sites/:publicID/interactions", interactionAdmission, interactions)
-	v1.Post("/games/:publicID/interactions", interactionAdmission, interactions)
+	v1.Post("/sites/:publicID/interactions", interactionAdmission, visibility, interactions)
+	v1.Post("/games/:publicID/interactions", interactionAdmission, visibility, interactions)
 	sites("/sites/discovery", handlers.NavigationHome(discovery))
 	sites("/sites/random", handlers.NavigationRandom(discovery))
 	sites("/sites/directory", handlers.NavigationDirectory(discovery, region))
@@ -73,9 +73,9 @@ func registerURLs(v1 fiber.Router, backgrounds, suggestions, location, weather, 
 	v1.Post("/start/cities/nearest", limited(60, func(fiber.Ctx) string { return "nearest-city" }), limited(6, func(c fiber.Ctx) string { return c.IP() }), nearestCity)
 }
 
-func RegisterAdvertising(app *fiber.App, shared *redis.Client, region, webReadToken string, logger zerolog.Logger, deliver, interaction fiber.Handler) {
+func RegisterAdvertising(app *fiber.App, visibility fiber.Handler, shared *redis.Client, region, webReadToken string, logger zerolog.Logger, deliver, interaction fiber.Handler) {
 	admit, visitor, capacity := middleware.PublicReadLimit(shared, region, "advertising", webReadToken, logger)
-	app.Get("/api/v1/advertising", admit, visitor, capacity, deliver)
+	app.Get("/api/v1/advertising", admit, visitor, capacity, visibility, deliver)
 	app.Post("/api/v1/advertising/interactions", limiter.New(limiter.Config{Max: 900, Expiration: time.Minute,
-		KeyGenerator: func(fiber.Ctx) string { return "advertising-interaction" }}), interaction)
+		KeyGenerator: func(fiber.Ctx) string { return "advertising-interaction" }}), visibility, interaction)
 }

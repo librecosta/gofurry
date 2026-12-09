@@ -113,10 +113,6 @@ export const readYearbook = createServerFn({ method: 'GET' }).validator((input: 
     if ((webConfig().region) !== data.region) throw new Error('Region mismatch')
     const url = new URL(`/api/v1/sites/${data.id}/yearbooks/${data.year}`, webConfig().api_origin)
     const response = await readCatalogAPI(url, AbortSignal.timeout(3000))
-    if (response.headers.get('x-gofurry-region') !== data.region || response.headers.get('x-gofurry-content-mode') !== 'SFW') {
-      await response.body?.cancel()
-      throw new Error('API deployment mismatch')
-    }
     if (response.status !== 200) {
       await response.body?.cancel()
       if (response.status === 404) return { state: 'missing' }

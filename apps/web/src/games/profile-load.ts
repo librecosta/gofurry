@@ -29,10 +29,9 @@ async function fetchProfile(input: Identity, suffix: string, query: URLSearchPar
   const url = new URL('/api/v1/games/' + input.id + suffix, webConfig().api_origin)
   url.search = query.toString()
   const response = await readCatalogAPI(url, AbortSignal.any([AbortSignal.timeout(3000), getRequest().signal]))
-  if (response.headers.get('x-gofurry-region') !== region || response.headers.get('x-gofurry-content-mode') !== 'SFW' || !response.ok) {
+  if (!response.ok) {
     await response.body?.cancel()
-    if (response.status === 404 && response.headers.get('x-gofurry-region') === region &&
-        response.headers.get('x-gofurry-content-mode') === 'SFW') return null
+    if (response.status === 404) return null
     throw new Error('Game API unavailable')
   }
   if (!limit) return await response.json()

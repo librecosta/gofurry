@@ -1,0 +1,22 @@
+import { createMiddleware, createStart } from '@tanstack/react-start'
+import { isPublicMainPath } from './locale-path'
+import { readMainContentPreference } from './preferences'
+import { webConfig } from './web-config.server'
+
+const catalogVisibility = createMiddleware().server(async ({ request, next }) => {
+  const path = new URL(request.url).pathname
+  const varies = webConfig().region === 'INTL' && (isPublicMainPath(path) ||
+    path.startsWith('/_serverFn/') || /^\/api\/v1\/(?:sites|games|advertising|search)(?:\/|$)/.test(path))
+  if (!varies) return next()
+  const mode = readMainContentPreference('INTL')
+  const result = await next()
+  const headers = result.response.headers
+  if (!headers.get('Vary')?.split(',').some(name => name.trim().toLowerCase() === 'cookie')) headers.append('Vary', 'Cookie')
+  if (mode === 'NSFW') {
+    headers.set('Cache-Control', 'private, no-store')
+    headers.set('X-Robots-Tag', 'noindex, follow')
+  }
+  return result
+})
+
+export const startInstance = createStart(() => ({ requestMiddleware: [catalogVisibility] }))

@@ -8,6 +8,7 @@ import (
 	"uuid"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/librecosta/gofurry/services/api/internal/database"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
 )
 
@@ -49,7 +50,7 @@ func (s *Service) PublicGameNewsArticle(ctx context.Context, market ChannelMarke
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	row, err := dbgen.New(s.pool).PublicSteamEventDetail(ctx, dbgen.PublicSteamEventDetailParams{PublicID: game, ID: article, EgressRegion: egress})
+	row, err := database.PublicQueries(ctx, s.pool).PublicSteamEventDetail(ctx, dbgen.PublicSteamEventDetailParams{PublicID: game, ID: article, EgressRegion: egress})
 	if err != nil {
 		return GameNewsArticle{}, classify(err)
 	}

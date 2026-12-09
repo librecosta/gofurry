@@ -91,7 +91,7 @@ func (q *Queries) EditGameCollection(ctx context.Context, arg EditGameCollection
 }
 
 const effectivePublishedGameCollectionMembers = `-- name: EffectivePublishedGameCollectionMembers :one
-SELECT count(*) FROM game_collection_effective_members m JOIN game_channel_public g ON g.id=m.game_id WHERE m.collection_id=$1
+SELECT count(*) FROM game_collection_effective_members m JOIN game_channel_published g ON g.id=m.game_id WHERE m.collection_id=$1
 `
 
 func (q *Queries) EffectivePublishedGameCollectionMembers(ctx context.Context, collectionID uuid.UUID) (int64, error) {

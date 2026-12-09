@@ -155,7 +155,7 @@ func TestSiteIntakePostgresHTTP(t *testing.T) {
 	intake["create_with_address_history"] = true
 	request("POST", adminURL, mgmt, "owner", intake, 200, &replacement)
 	request("POST", adminURL, mgmt+"/"+original.Target+"/restore_draft", "owner", publication{Revision: original.Revision}, 200, &original)
-	request("POST", adminURL, mgmt+"/"+original.Target+"/publish", "owner", publication{Revision: original.Revision, ConfirmSFW: true}, 409, &duplicate)
+	request("POST", adminURL, mgmt+"/"+original.Target+"/publish", "owner", publication{Revision: original.Revision, ContentRating: "sfw"}, 409, &duplicate)
 	if duplicate.Error.Message != "site address already exists: "+replacement.Target {
 		t.Fatalf("restored Draft bypassed the live claim: %s", duplicate.Error.Message)
 	}
@@ -200,7 +200,7 @@ func TestSiteIntakePostgresHTTP(t *testing.T) {
 	operation := func(id, action string, rev int64, sfw bool, status int) catalog.ManagementResult {
 		t.Helper()
 		var result catalog.ManagementResult
-		request("POST", adminURL, mgmt+"/"+id+"/"+action, "owner", publication{Revision: rev, ConfirmSFW: sfw},
+		request("POST", adminURL, mgmt+"/"+id+"/"+action, "owner", publication{Revision: rev, ContentRating: map[bool]string{true: "sfw"}[sfw]},
 			status, nilIfError(status, &result))
 		return result
 	}

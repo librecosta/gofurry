@@ -5,6 +5,7 @@ import (
 	json "encoding/json/v2"
 	"time"
 
+	"github.com/librecosta/gofurry/services/api/internal/database"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
 )
 
@@ -42,7 +43,7 @@ func (s *Service) PublishedGame(ctx context.Context, publicID string) (GameDetai
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	row, err := dbgen.New(s.pool).PublishedGame(ctx, publicID)
+	row, err := database.PublicQueries(ctx, s.pool).PublishedGame(ctx, publicID)
 	if err != nil {
 		return GameDetail{}, classify(err)
 	}
@@ -63,13 +64,21 @@ type projection struct {
 }
 
 func (s *Service) SitePage(ctx context.Context, after string, limit int32) (Page, error) {
-	return readPage(ctx, s, after, limit, dbgen.New(s.pool).PublishedSitePage, func(r dbgen.PublishedSitePageRow) projection {
+	after, valid := database.ParsePublicCursor(ctx, after)
+	if !valid {
+		return Page{}, ErrInvalid
+	}
+	return readPage(ctx, s, after, limit, database.PublicQueries(ctx, s.pool).PublishedSitePage, func(r dbgen.PublishedSitePageRow) projection {
 		return projection{r.PublicID, r.Slug, r.Localizations}
 	}, dbgen.PublishedSitePageParams{AfterPublicID: after, PageSize: limit + 1})
 }
 
 func (s *Service) GamePage(ctx context.Context, after string, limit int32) (Page, error) {
-	return readPage(ctx, s, after, limit, dbgen.New(s.pool).PublishedGamePage, func(r dbgen.PublishedGamePageRow) projection {
+	after, valid := database.ParsePublicCursor(ctx, after)
+	if !valid {
+		return Page{}, ErrInvalid
+	}
+	return readPage(ctx, s, after, limit, database.PublicQueries(ctx, s.pool).PublishedGamePage, func(r dbgen.PublishedGamePageRow) projection {
 		return projection{r.PublicID, r.Slug, r.Localizations}
 	}, dbgen.PublishedGamePageParams{AfterPublicID: after, PageSize: limit + 1})
 }
@@ -97,7 +106,7 @@ func readPage[T, P any](ctx context.Context, s *Service, after string, limit int
 		out.Items = append(out.Items, item)
 	}
 	if len(rows) > int(limit) {
-		out.After = out.Items[len(out.Items)-1].PublicID
+		out.After = database.PublicCursor(ctx, out.Items[len(out.Items)-1].PublicID)
 	}
 	return out, nil
 }

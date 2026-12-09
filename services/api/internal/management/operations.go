@@ -71,7 +71,7 @@ func failure(err error) error {
 		return nil
 	case errors.Is(err, catalog.ErrGamePublicationIdentity):
 		return fiber.ErrForbidden
-	case errors.Is(err, catalog.ErrGamePublicationText), errors.Is(err, catalog.ErrGamePublicationReview), errors.Is(err, catalog.ErrGamePublicationPolicy):
+	case errors.Is(err, catalog.ErrGamePublicationText), errors.Is(err, catalog.ErrGamePublicationReview):
 		return fiber.NewError(fiber.StatusBadRequest, err.Error())
 	case errors.Is(err, catalog.ErrGameDescriptionImage):
 		return fiber.NewError(fiber.StatusUnprocessableEntity, err.Error())

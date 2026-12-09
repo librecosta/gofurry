@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/librecosta/gofurry/services/api/internal/database"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
 )
 
@@ -54,7 +55,7 @@ func (s *Service) RandomGame(ctx context.Context, market ChannelMarket, locale, 
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	country, _, egress := market.scope()
-	raw, err := dbgen.New(s.pool).RandomPublicGame(ctx, dbgen.RandomPublicGameParams{
+	raw, err := database.PublicQueries(ctx, s.pool).RandomPublicGame(ctx, dbgen.RandomPublicGameParams{
 		Locale: locale, Language: steamLocale(locale), Country: country, Egress: egress, ExcludeID: exclude,
 	})
 	if err != nil {
@@ -79,9 +80,9 @@ func (f *GameRankingFilter) normalize() error {
 	return nil
 }
 
-func (f GameRankingFilter) cursor(market ChannelMarket, kind string) (channelCursor, error) {
+func (f GameRankingFilter) cursor(ctx context.Context, market ChannelMarket, kind string) (channelCursor, error) {
 	return newChannelCursor(ChannelCriteria{
-		Locale: f.Locale, After: f.After, Sort: f.Sort, Market: f.Market, Limit: f.Limit,
+		Locale: f.Locale, After: f.After, Sort: f.Sort, Market: f.Market, Limit: f.Limit, ContentMode: database.PublicMode(ctx),
 	}, market, kind, strconv.FormatInt(f.Budget, 10), 0)
 }
 
@@ -113,7 +114,7 @@ func (s *Service) PlayerRankings(ctx context.Context, market ChannelMarket, f Ga
 	if s.pool == nil {
 		return PlayerRanking{}, ErrUnavailable
 	}
-	pos, err := f.cursor(market, "player_rankings")
+	pos, err := f.cursor(ctx, market, "player_rankings")
 	if err != nil {
 		return PlayerRanking{}, err
 	}
@@ -207,7 +208,7 @@ func (s *Service) MarketRankings(ctx context.Context, market ChannelMarket, f Ga
 		return MarketRanking{}, ErrUnavailable
 	}
 	f.Market = country
-	pos, err := f.cursor(market, "market_rankings")
+	pos, err := f.cursor(ctx, market, "market_rankings")
 	if err != nil {
 		return MarketRanking{}, err
 	}

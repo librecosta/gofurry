@@ -108,9 +108,9 @@ WITH settings AS (
   (transaction_timestamp() AT TIME ZONE 'UTC')::date AS today
 ), candidates AS MATERIALIZED (
  SELECT g.id,g.public_id,g.slug,g.first_published_at,g.intake_display_source,g.showcase_eligible,
-   (p.id IS NOT NULL)::boolean AS visible
- FROM games g LEFT JOIN game_channel_public p ON p.id=g.id CROSS JOIN settings x
- WHERE (NOT $1::boolean OR (p.id IS NOT NULL AND g.showcase_eligible))
+   (p.id IS NOT NULL AND (NOT $1::boolean OR catalog_public_rating(p.content_rating)))::boolean AS visible
+ FROM games g LEFT JOIN game_channel_published p ON p.id=g.id CROSS JOIN settings x
+ WHERE (NOT $1::boolean OR (p.id IS NOT NULL AND catalog_public_rating(p.content_rating) AND g.showcase_eligible))
    AND (x.keyword='' OR EXISTS (SELECT 1 FROM game_localizations l WHERE l.game_id=g.id AND strpos(lower(l.name),x.keyword)>0)
     OR EXISTS (SELECT 1 FROM game_published_localizations l WHERE l.game_id=g.id AND strpos(lower(l.name),x.keyword)>0))
 ), steam_sources AS MATERIALIZED (
@@ -273,7 +273,7 @@ LEFT JOIN LATERAL (SELECT l.name FROM game_published_localizations l WHERE l.gam
 LEFT JOIN LATERAL (SELECT l.name FROM game_localizations l WHERE l.game_id=g.id
  ORDER BY (l.locale=$1::text) DESC,l.locale LIMIT 1) d ON p.name IS NULL
 WHERE NOT $2::boolean OR (
- r.enabled AND g.showcase_eligible AND g.status='published' AND g.content_rating='sfw'
+ r.enabled AND g.showcase_eligible AND EXISTS (SELECT 1 FROM game_channel_public p WHERE p.id=g.id)
  AND coalesce(game_public_image(g.id,$1::text,'background'),
   game_public_image(g.id,$1::text,'showcase_hero'),game_public_cover(g.id,$1::text)) IS NOT NULL
  AND (r.starts_at IS NULL OR r.starts_at<=transaction_timestamp())

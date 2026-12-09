@@ -137,7 +137,7 @@ SELECT s.public_id,s.slug,s.status,s.operating_status,(v.id IS NOT NULL)::boolea
   FROM site_localizations l WHERE l.site_id=s.id),'[]'::jsonb)::jsonb AS localizations
 FROM unnest($1::text[]) WITH ORDINALITY AS chosen(public_id,position)
 JOIN sites s ON s.public_id=chosen.public_id
-LEFT JOIN site_public_navigation v ON v.id=s.id
+LEFT JOIN site_published_navigation v ON v.id=s.id
 ORDER BY chosen.position
 `
 
@@ -229,7 +229,7 @@ WITH scored AS MATERIALIZED (
   OR s.secondary_categories && $11::text[])
  AND (cardinality($12::text[])=0 OR s.navigation_tags && $12::text[])
  AND (cardinality($13::text[])=0 OR EXISTS (
-  SELECT 1 FROM sites i WHERE i.id=s.id AND i.status='published' AND i.content_rating='sfw'
+  SELECT 1 FROM sites i WHERE i.id=s.id
    AND i.supported_languages && $13::text[]))
  AND ($5::text='' OR f.site_id IS NOT NULL)
 ), anchor AS MATERIALIZED (
@@ -621,11 +621,11 @@ func (q *Queries) ReadSiteNavigationEditorial(ctx context.Context) (SiteNavigati
 const refreshNavigationHeat = `-- name: RefreshNavigationHeat :one
 WITH eligible_days AS (
  SELECT 'site' AS kind,d.site_id AS id,d.utc_day,d.detail_views,d.outbound_clicks
- FROM site_interaction_days d JOIN site_public_navigation s ON s.id=d.site_id AND s.discoverable
+ FROM site_interaction_days d JOIN site_published_navigation s ON s.id=d.site_id AND s.discoverable
  WHERE d.utc_day BETWEEN $1::date-6 AND $1::date
  UNION ALL
  SELECT 'game',d.game_id,d.utc_day,d.detail_views,d.outbound_clicks
- FROM game_interaction_days d JOIN game_channel_public g ON g.id=d.game_id
+ FROM game_interaction_days d JOIN game_channel_published g ON g.id=d.game_id
  WHERE d.utc_day BETWEEN $1::date-6 AND $1::date
 ), weighted AS MATERIALIZED (
  SELECT d.kind,d.id,sum((d.detail_views::bigint+3*d.outbound_clicks::bigint) *

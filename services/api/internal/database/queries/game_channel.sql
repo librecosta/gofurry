@@ -338,7 +338,7 @@ UPDATE game_collections SET revision=revision+1,updated_at=statement_timestamp()
 SELECT g.public_id FROM game_collection_members m JOIN games g ON g.id=m.game_id WHERE m.collection_id=$1 ORDER BY m.position;
 
 -- name: EffectivePublishedGameCollectionMembers :one
-SELECT count(*) FROM game_collection_effective_members m JOIN game_channel_public g ON g.id=m.game_id WHERE m.collection_id=$1;
+SELECT count(*) FROM game_collection_effective_members m JOIN game_channel_published g ON g.id=m.game_id WHERE m.collection_id=$1;
 
 -- name: ReadGameChannelFeatures :many
 SELECT f.slot,f.revision,coalesce(c.public_id,'')::text AS public_id FROM game_channel_features f

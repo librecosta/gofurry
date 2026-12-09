@@ -7,6 +7,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/librecosta/gofurry/services/api/internal/database"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
 )
 
@@ -108,7 +109,7 @@ func (s *Service) ReadGamePresentation(ctx context.Context, publicID, egressRegi
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	return readGamePresentation(ctx, dbgen.New(s.pool), publicID, egressRegion, true)
+	return readGamePresentation(ctx, database.PublicQueries(ctx, s.pool), publicID, egressRegion, true)
 }
 
 func readGamePresentation(ctx context.Context, q *dbgen.Queries, publicID, egressRegion string, news bool) (GamePresentation, error) {

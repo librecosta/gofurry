@@ -13,6 +13,7 @@ import (
 	"uuid"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/librecosta/gofurry/services/api/internal/database"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
 	"github.com/librecosta/gofurry/services/api/internal/storage"
 )
@@ -83,7 +84,7 @@ func (s *Service) PublishedSite(ctx context.Context, publicID string) (out SiteD
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	err = pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+	err = database.PublicRead(ctx, s.pool, func(tx pgx.Tx) error {
 		out, err = s.ReadPublishedSite(ctx, dbgen.New(tx), publicID)
 		return err
 	})

@@ -16,14 +16,14 @@ SELECT 'site'::text AS kind,wanted.position,s.public_id,s.slug,s.status,s.operat
  FROM site_localizations l WHERE l.site_id=s.id),'[]'::jsonb)::jsonb AS localizations
 FROM unnest(sqlc.arg(site_ids)::text[]) WITH ORDINALITY wanted(public_id,position)
 JOIN sites s ON s.public_id=wanted.public_id
-LEFT JOIN site_public_navigation visible ON visible.id=s.id
+LEFT JOIN site_published_navigation visible ON visible.id=s.id
 UNION ALL
 SELECT 'game'::text,wanted.position,g.public_id,g.slug,g.status,''::text,(visible.id IS NOT NULL)::boolean,
  coalesce((SELECT jsonb_agg(jsonb_build_object('locale',l.locale,'name',l.name,'summary',l.summary) ORDER BY l.locale)
  FROM game_localizations l WHERE l.game_id=g.id),'[]'::jsonb)::jsonb AS localizations
 FROM unnest(sqlc.arg(game_ids)::text[]) WITH ORDINALITY wanted(public_id,position)
 JOIN games g ON g.public_id=wanted.public_id
-LEFT JOIN game_channel_public visible ON visible.id=g.id
+LEFT JOIN game_channel_published visible ON visible.id=g.id
 ORDER BY kind,position;
 
 -- name: ManagedHomepageGameInterests :many

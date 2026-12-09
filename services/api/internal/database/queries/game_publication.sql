@@ -19,7 +19,7 @@ LEFT JOIN game_sources ts ON ts.id=p.text_source_id
 WHERE p.game_id=$1;
 
 -- name: PublishReviewedGame :one
-UPDATE games SET status='published',content_rating='sfw',revision=revision+1,
+UPDATE games SET status='published',content_rating=$2,revision=revision+1,
  published_at=transaction_timestamp(),first_published_at=coalesce(first_published_at,published_at,transaction_timestamp()),
  updated_at=transaction_timestamp()
 WHERE id=$1 AND status='draft' RETURNING *;
@@ -27,7 +27,7 @@ WHERE id=$1 AND status='draft' RETURNING *;
 -- name: PublishReviewedGameChanges :one
 UPDATE games SET slug=coalesce(draft_slug,slug),draft_slug=NULL,revision=revision+1,
  published_at=transaction_timestamp(),updated_at=transaction_timestamp()
-WHERE id=$1 AND status='published' AND content_rating='sfw' RETURNING *;
+WHERE id=$1 AND status='published' RETURNING *;
 
 -- name: ClearGamePublicationSnapshot :exec
 DELETE FROM game_published_localizations WHERE game_id=$1;
@@ -37,9 +37,9 @@ INSERT INTO game_published_localizations
  (game_id,locale,name,summary,text_source_id,text_observation_id,revision,description)
 VALUES ($1,$2,$3,$4,$5,$6,$7,$8);
 
--- name: SetDraftGameRating :one
+-- name: SetGameRating :one
 UPDATE games SET content_rating=$2,revision=revision+1,updated_at=transaction_timestamp()
-WHERE id=$1 AND status='draft' RETURNING *;
+WHERE id=$1 AND status<>'archived' RETURNING *;
 
 -- name: ManagementGameSourceCandidates :one
 SELECT coalesce(jsonb_agg(to_jsonb(offers) ORDER BY observed_at DESC,source_id,observation_id,locale,section,store_country),'[]')::jsonb AS candidates

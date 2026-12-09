@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/librecosta/gofurry/services/api/internal/database"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
 )
 
@@ -351,8 +352,13 @@ func (s *Service) SteamGameChangeHistory(ctx context.Context, id, egress string,
 func (s *Service) PublicSteamChanges(ctx context.Context, id string, market ChannelMarket, filter SteamChangeFilter) (SteamChangePage[PublicSteamChange], error) {
 	country, _, egress := market.scope()
 	filter.Market = country
+	var valid bool
+	filter.After, valid = database.ParsePublicCursor(ctx, filter.After)
+	if !valid {
+		return SteamChangePage[PublicSteamChange]{}, ErrInvalid
+	}
 	page, err := s.SteamGameChangeHistory(ctx, id, egress, filter, true)
-	out := SteamChangePage[PublicSteamChange]{Items: make([]PublicSteamChange, 0, len(page.Items)), After: page.After}
+	out := SteamChangePage[PublicSteamChange]{Items: make([]PublicSteamChange, 0, len(page.Items)), After: database.PublicCursor(ctx, page.After)}
 	for _, row := range page.Items {
 		out.Items = append(out.Items, publicSteamChange(row))
 	}

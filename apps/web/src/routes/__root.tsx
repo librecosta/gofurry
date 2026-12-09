@@ -2,7 +2,7 @@ import { createRootRoute, HeadContent, Link, Outlet, Scripts } from '@tanstack/r
 import type { ReactNode } from 'react'
 import mainDocument from '../styles/document.module.scss'
 import startDocument from '../start/styles/document.module.scss'
-import { isGameCollectionsPath, mainAppearanceScript, MainPreferencesProvider, readMainPreferences, usePreferences, type MainContentPreference } from '../preferences'
+import { mainAppearanceScript, MainPreferencesProvider, readMainPreferences, usePreferences, type MainContentPreference } from '../preferences'
 import { readStartPreferences, StartPreferencesProvider, useStartPreferences } from '../start/preferences'
 import type { StartColorTheme } from '../start/color-theme'
 import type { StartMaterial } from '../start/start-materials'
@@ -72,7 +72,7 @@ function MainDocument({ path }: { path: string }) {
   const { theme, themePreference, locale, region, contentPreference } = usePreferences()
   const publicShell = isPublicMainPath(path)
   return <Document product="main" theme={theme} themePreference={themePreference} locale={locale} region={region} publicShell={publicShell}
-    contentMode={isGameCollectionsPath(path) ? contentPreference : undefined}>
+    contentMode={publicShell ? contentPreference : undefined}>
     <ToastProvider closeLabel={locale === 'zh' ? '关闭通知' : undefined}>
       {publicShell ? <MainSiteShell pathname={path}><Outlet /></MainSiteShell> : <Outlet />}
       {import.meta.env.DEV && /^\/lab\/ui\/main\/?$/.test(path) && <DocumentScrollGauge label="Page scroll progress" />}

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { Placement } from '../advertising/placement'
+import { usePreferences } from '../preferences'
 import { useAdDelivery } from '../advertising/delivery'
 import { DirectoryFilterHeader } from '../catalog/directory-filter-header'
 import { Button } from '../main/ui/actions'
@@ -27,6 +28,7 @@ export function DirectoryPage({ page, data: initial }: { page: Page; data: Direc
   const criteria = page.criteria ?? emptyCriteria
   const key = criteriaQuery(criteria)
   const m = copy[locale]
+  const { contentPreference } = usePreferences()
   const navigate = useNavigate()
   const notify = useToast()
   const changing = useRouterState({ select: state => state.isLoading })
@@ -39,19 +41,19 @@ export function DirectoryPage({ page, data: initial }: { page: Page; data: Direc
   const pageStatus = useRef<HTMLDivElement>(null)
   const load = useCallback(async (cursor: string | undefined, signal: AbortSignal) => {
     const response = await fetch('/api/v1/sites/directory?' + apiQuery({ ...criteria, sort: directorySort(criteria) }, locale, cursor, directoryPageSize), {
-      signal, redirect: 'error', credentials: 'omit',
+      signal, redirect: 'error', credentials: 'same-origin',
     })
     if (response.status === 400) return 'stale' as const
-    if (!response.ok || response.headers.get('x-gofurry-region') !== region || response.headers.get('x-gofurry-content-mode') !== 'SFW') throw new Error()
+    if (!response.ok || response.headers.get('x-gofurry-region') !== region || response.headers.get('x-gofurry-content-mode') !== contentPreference) throw new Error()
     return decodeDirectory(await response.json(), directoryPageSize)
-  }, [criteria, locale, region])
+  }, [criteria, locale, region, contentPreference])
   const { data, refreshing, refresh } = useDirectoryRefresh(initial, async signal => {
     const batch = await load(undefined, signal)
     if (batch === 'stale') throw new Error()
     return batch
   })
   const canAppend = !changing && !refreshing && !composing && normalizeKeyword(query) === criteria.q
-  const listing = useDirectoryPages({ data, scope: region + path + key, canAppend, detailLink: 'article[data-site-id] a', load })
+  const listing = useDirectoryPages({ data, scope: region + ':' + contentPreference + ':' + path + key, canAppend, detailLink: 'article[data-site-id] a', load })
 
   useLayoutEffect(() => {
     const intent = submitted.current

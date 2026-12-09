@@ -287,25 +287,25 @@ func TestCatalogPostgreSQL(t *testing.T) {
 		pending, err := editor.CreateSite(ctx, input)
 		ok(t, err)
 		decision := PublicationDecision{Actor: "fixture", Reason: "Reviewed ordinary reference material"}
-		_, err = editor.ChangeSitePublication(ctx, pending.PublicID, pending.Revision, "publish", false, decision)
+		_, err = editor.ChangeSitePublication(ctx, pending.PublicID, pending.Revision, "publish", "", decision)
 		want(t, err, ErrSiteCategoryRequired)
-		_, err = editor.ChangeSitePublication(ctx, pending.PublicID, pending.Revision, "publish", true, decision)
+		_, err = editor.ChangeSitePublication(ctx, pending.PublicID, pending.Revision, "publish", "sfw", decision)
 		want(t, err, ErrSiteCategoryRequired)
 		classified, err := editor.ReviewSiteNavigation(ctx, "CN", pending.PublicID, pending.Revision,
 			NavigationEdit{Rating: "unreviewed", Primary: "knowledge", Actor: decision.Actor, Reason: "Set the primary category"})
 		ok(t, err)
-		published, err := editor.ChangeSitePublication(ctx, pending.PublicID, classified.Revision, "publish", true, decision)
+		published, err := editor.ChangeSitePublication(ctx, pending.PublicID, classified.Revision, "publish", "sfw", decision)
 		ok(t, err)
 		if published.PrimaryCategory.String != "knowledge" || len(published.NavigationTags) != 0 {
 			t.Fatal("publishing invented optional taxonomy")
 		}
 		_, err = editor.SaveSiteFeatures(ctx, SiteFeaturesEdit{Revision: 1, FeaturedSites: []string{published.PublicID}})
 		ok(t, err)
-		archived, err := editor.ChangeSitePublication(ctx, published.PublicID, published.Revision, "archive", false, decision)
+		archived, err := editor.ChangeSitePublication(ctx, published.PublicID, published.Revision, "archive", "", decision)
 		ok(t, err)
 		_, err = editor.PublishedSite(ctx, published.PublicID)
 		want(t, err, ErrNotFound)
-		restored, err := editor.ChangeSitePublication(ctx, published.PublicID, archived.Revision, "restore", false, decision)
+		restored, err := editor.ChangeSitePublication(ctx, published.PublicID, archived.Revision, "restore", "", decision)
 		ok(t, err)
 		if restored.PublicID != published.PublicID || !restored.FirstPublishedAt.Time.Equal(published.FirstPublishedAt.Time) {
 			t.Fatal("Site restore changed its identity or first publication date")

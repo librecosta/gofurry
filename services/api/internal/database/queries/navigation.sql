@@ -25,7 +25,7 @@ SELECT s.public_id,s.slug,s.status,s.operating_status,(v.id IS NOT NULL)::boolea
   FROM site_localizations l WHERE l.site_id=s.id),'[]'::jsonb)::jsonb AS localizations
 FROM unnest(sqlc.arg(site_ids)::text[]) WITH ORDINALITY AS chosen(public_id,position)
 JOIN sites s ON s.public_id=chosen.public_id
-LEFT JOIN site_public_navigation v ON v.id=s.id
+LEFT JOIN site_published_navigation v ON v.id=s.id
 ORDER BY chosen.position;
 
 -- name: NavigationHeatState :one
@@ -37,11 +37,11 @@ SELECT pg_try_advisory_xact_lock(hashtextextended('gofurry/navigation/heat-v1',0
 -- name: RefreshNavigationHeat :one
 WITH eligible_days AS (
  SELECT 'site' AS kind,d.site_id AS id,d.utc_day,d.detail_views,d.outbound_clicks
- FROM site_interaction_days d JOIN site_public_navigation s ON s.id=d.site_id AND s.discoverable
+ FROM site_interaction_days d JOIN site_published_navigation s ON s.id=d.site_id AND s.discoverable
  WHERE d.utc_day BETWEEN sqlc.arg(window_end)::date-6 AND sqlc.arg(window_end)::date
  UNION ALL
  SELECT 'game',d.game_id,d.utc_day,d.detail_views,d.outbound_clicks
- FROM game_interaction_days d JOIN game_channel_public g ON g.id=d.game_id
+ FROM game_interaction_days d JOIN game_channel_published g ON g.id=d.game_id
  WHERE d.utc_day BETWEEN sqlc.arg(window_end)::date-6 AND sqlc.arg(window_end)::date
 ), weighted AS MATERIALIZED (
  SELECT d.kind,d.id,sum((d.detail_views::bigint+3*d.outbound_clicks::bigint) *
@@ -115,7 +115,7 @@ WITH scored AS MATERIALIZED (
   OR s.secondary_categories && sqlc.arg(categories)::text[])
  AND (cardinality(sqlc.arg(tags)::text[])=0 OR s.navigation_tags && sqlc.arg(tags)::text[])
  AND (cardinality(sqlc.arg(languages)::text[])=0 OR EXISTS (
-  SELECT 1 FROM sites i WHERE i.id=s.id AND i.status='published' AND i.content_rating='sfw'
+  SELECT 1 FROM sites i WHERE i.id=s.id
    AND i.supported_languages && sqlc.arg(languages)::text[]))
  AND (sqlc.arg(keyword)::text='' OR f.site_id IS NOT NULL)
 ), anchor AS MATERIALIZED (
