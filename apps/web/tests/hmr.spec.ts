@@ -49,11 +49,13 @@ test('Dev Galleries render one section on direct requests and fall back for inva
   }
 })
 
-test('Timeline dashes align to the cover and hold still for reduced motion', async ({ page }) => {
+test('Timeline dashes flow in sequence, align to the cover and honor reduced motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/lab/ui/main?section=timelines')
   const released = page.locator('[data-phase="released"]')
-  const first = released.locator('ol > li').first()
+  const nodes = released.locator('ol > li')
+  const first = nodes.first()
   await expect(first.locator('[data-ratio="game"]')).toBeVisible()
   const connector = () => first.evaluate(node => {
     const bounds = node.getBoundingClientRect()
@@ -64,6 +66,25 @@ test('Timeline dashes align to the cover and hold still for reduced motion', asy
   })
   expect((await connector()).height).toBe(2)
   expect(Math.abs((await connector()).offset)).toBeLessThan(1)
+
+  // Sample two consecutive frames to verify the compiled keyframes are running.
+  await expect.poll(() => nodes.evaluateAll(async items => {
+    const positions = () => [0, 2, 3].map(index => {
+      const style = getComputedStyle(items[index], '::after')
+      return parseFloat(index === 2 ? style.backgroundPositionY : style.backgroundPositionX)
+    })
+    const start = positions()
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    return positions().map((value, index) => {
+      const delta = value - start[index]
+      return Math.sign(delta - 10 * Math.round(delta / 10))
+    })
+  })).toEqual([1, 1, -1])
+
+  await page.waitForLoadState('networkidle')
+  await page.getByRole('radio', { name: 'Static', exact: true }).click()
+  const staticLine = page.locator('ol[data-motion="static"] > li').first()
+  await expect.poll(() => staticLine.evaluate(node => getComputedStyle(node, '::after').animationName)).toBe('none')
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await expect.poll(async () => (await connector()).animation).toBe('none')
 })

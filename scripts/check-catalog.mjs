@@ -203,9 +203,7 @@ try {
     const published = JSON.parse(channel(['status', created.public_id, String(numbered.revision), 'published']))
     fixture.gameCollection = published.public_id
     if (region === 'CN') {
-      channel(['feature', 'primary', '1', collectionGame])
       channel(['feature', 'collection_1', '1', published.public_id])
-      channel(['feature', 'secondary_1', '1', '2000000000000029'])
       const conflict = spawnSync(binary, ['--config', fixture.config, 'game-channel', 'members', created.public_id, '1', members], { cwd: root, encoding: 'utf8' })
       if (conflict.status !== 1 || !conflict.stderr.includes('revision or source conflict')) throw new Error('Stale collection edit was accepted')
     }

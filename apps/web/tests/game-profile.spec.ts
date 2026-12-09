@@ -105,7 +105,7 @@ test('profile tabs, automatic insights and gap-aware chart', async ({ page }, in
   await expect(chart.locator('canvas')).toBeVisible()
   await chart.press('End')
   await expect(history.locator('[aria-live="polite"]')).toContainText(/Zero-price offer.*0\.00/)
-  await expect(page.getByRole('slider')).toHaveCount(0)
+  await expect(page.getByRole('tabpanel', { name: 'Insights' }).getByRole('slider')).toHaveCount(0)
   await expect(page.getByText('Price change observed', { exact: true })).toHaveCount(1)
 
   await page.getByRole('tab', { name: 'Official news' }).click()

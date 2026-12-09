@@ -4,14 +4,4 @@
   color: var(--text);
 }
 
-.inline svg { color: var(--game-accent); }
-.pageHeading { padding: clamp(2rem, 6vw, 5rem) 0 clamp(1.5rem, 3.5vw, 2.7rem); }
-.pageHeading h1 {
-  margin: 0 0 .7rem;
-  font-size: clamp(1.9rem, 4vw, 3.65rem);
-  line-height: 1.06;
-  letter-spacing: -.044em;
-  overflow-wrap: anywhere;
-}
-.inline { --footer-link-color: var(--text); display: inline-flex; gap: .45rem; align-items: center; min-height: 2.75rem; font-weight: 750; }
 .missing { margin: 3rem max(1rem, 6vw); }

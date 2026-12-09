@@ -9,10 +9,10 @@ export const gamesFixtureSQL = (region) => {
 WITH rows AS (
  INSERT INTO games (id,public_id,slug,status,published_at,first_published_at,content_rating)
  SELECT uuidv7(),'2'||lpad(n::text,15,'0'),'game-'||n,
-   CASE WHEN n>=29 THEN 'draft' ELSE 'published' END,
+   CASE WHEN n IN (29,30) THEN 'draft' ELSE 'published' END,
    CASE WHEN n<>30 THEN statement_timestamp()-make_interval(hours=>n) END,
-   CASE WHEN n<>30 THEN statement_timestamp()-make_interval(hours=>n) END,CASE WHEN n>=29 THEN 'unreviewed' ELSE 'sfw' END
- FROM generate_series(0,30) n RETURNING id,public_id
+   CASE WHEN n<>30 THEN statement_timestamp()-make_interval(hours=>n) END,CASE WHEN n IN (29,30) THEN 'unreviewed' ELSE 'sfw' END
+ FROM generate_series(0,38) n RETURNING id,public_id
 )
 INSERT INTO game_localizations (game_id,locale,name,summary)
 SELECT id,'en',CASE right(public_id,2)::int
@@ -21,6 +21,10 @@ SELECT id,'en',CASE right(public_id,2)::int
  'An anthropomorphic field guide.' FROM rows;
 
 INSERT INTO game_localizations SELECT id,'zh','狐狸图册','双语合集的第一款游戏。' FROM games WHERE public_id='${collectionGame}';
+UPDATE games SET published_information=CASE public_id
+ WHEN '${collectionGame}' THEN '{"classification":{"primary":"adventure"},"runtime_platforms":["linux"]}'::jsonb
+ ELSE '{"classification":{"primary":"adventure","secondary":"rpg"}}'::jsonb END
+WHERE public_id IN ('${collectionGame}','${memberTwo}','2000000000000002');
 INSERT INTO game_sources (id,game_id,platform_code,external_key,source_url)
 SELECT uuidv7(),id,'steam',(3990000000+right(public_id,2)::bigint)::text,
  'https://store.steampowered.com/app/'||(3990000000+right(public_id,2)::bigint)||'/'
@@ -49,7 +53,5 @@ SELECT s.id,'en','us','cn','media',uuidv7(),repeat('1',64),uuidv7(),1,now(),'pre
  ELSE 'https://media.steamstatic.com.evil.invalid/header.jpg' END,'screenshots',jsonb_build_array('unused'))
 FROM game_sources s WHERE external_key IN ('3990000000','3990000001');
 
-UPDATE game_source_metadata SET payload='{"screenshots":["unused"]}' WHERE section='media' AND game_source_id IN (
- SELECT id FROM game_sources WHERE external_key='3990000000');
 `
 }

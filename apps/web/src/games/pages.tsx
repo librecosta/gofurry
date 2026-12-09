@@ -1,26 +1,20 @@
 import { useRouter } from '@tanstack/react-router'
-import { ArrowRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowRight'
 import type { ReactNode } from 'react'
-import { InternalLink } from '../main/ui/actions'
+import { Button, InternalLink } from '../main/ui/actions'
+import { ErrorState } from '../main/ui/feedback'
 import type { Page } from './load'
 import { text } from './messages'
-import { GamesDirectory } from './directory'
-import { GameOverview } from './overview'
 import styles from './games.module.scss'
 
-export function GameChannelPage({ page }: { page: Page }) {
+export function GameChannelPage({ page, children }: { page: Page; children: ReactNode }) {
   const m = text[page.locale]
   const router = useRouter()
-  let body: ReactNode = null
-  if (page.state !== 'ready') body = <section className={styles.pageHeading}>
-    <h1>{page.state === 'invalid' ? m.invalid : m.unavailable}</h1>
-    {page.state === 'invalid'
-      ? <InternalLink variant="section" className={styles.inline} to={page.path}>{m.reset}</InternalLink>
-      : <button className={styles.inline} onClick={() => void router.invalidate()}>{m.retry}<ArrowRightIcon size={18} aria-hidden="true" /></button>}
-  </section>
-  else if ('trending' in page.data) body = <GameOverview page={page} home={page.data} />
-  else if ('taxonomy' in page.data) body = <GamesDirectory page={page} data={page.data} />
-  return <div className={styles.content}>{body}</div>
+  return <div className={styles.content}>
+    {page.state === 'ready' ? children : <ErrorState heading="h1" title={page.state === 'invalid' ? m.invalid : m.unavailable}
+      action={page.state === 'invalid'
+        ? <InternalLink variant="section" to={page.path}>{m.reset}</InternalLink>
+        : <Button variant="secondary" size="compact" onClick={() => void router.invalidate()}>{m.retry}</Button>} />}
+  </div>
 }
 
 export function MissingGamePage() {

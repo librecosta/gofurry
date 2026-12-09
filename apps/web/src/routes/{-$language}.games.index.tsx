@@ -1,5 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { gameHead, gameHeaders, loadGames } from '../games/load'
+import { GameOverview } from '../games/overview'
 import { GameChannelPage, MissingGamePage } from '../games/pages'
 
 export const Route = createFileRoute('/{-$language}/games/')({
@@ -12,5 +13,10 @@ export const Route = createFileRoute('/{-$language}/games/')({
   head: ({ loaderData }) => gameHead(loaderData),
   headers: ({ loaderData }) => gameHeaders(loaderData),
   notFoundComponent: MissingGamePage,
-  component: () => <GameChannelPage page={Route.useLoaderData()} />,
+  component: () => {
+    const page = Route.useLoaderData()
+    return <GameChannelPage page={page}>
+      {page.state === 'ready' && 'trending' in page.data && <GameOverview page={page} home={page.data} />}
+    </GameChannelPage>
+  },
 })
