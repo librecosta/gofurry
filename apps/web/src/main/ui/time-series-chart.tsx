@@ -153,7 +153,7 @@ export function TimeSeriesChart({ title, scope, dates, tracks, formatDate, descr
   const focusedDate = available && observed.includes(selected ?? NaN) ? selected : undefined
   const reading = focusedDate === undefined ? undefined : describe(focusedDate)
   return <div className={styles.chart} data-legend={legendPosition}>
-    {tracks.length > 1 && <ul className={styles.legend}>
+    {(tracks.length > 1 || legendPosition === 'after') && <ul className={styles.legend}>
       {tracks.map(track => <li key={track.id}><span aria-hidden="true" data-color={track.color}
         style={{ height: track.width }} />{track.name}</li>)}
     </ul>}

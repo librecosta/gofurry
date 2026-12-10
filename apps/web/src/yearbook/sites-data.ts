@@ -19,7 +19,7 @@ export type Infrastructure = {
   technology_sites: number; technologies: Record<string, Record<string, number>>; domain_suffixes: Record<string, number>
   rdap_sites: number; registrars: Record<string, { name: string; sites: number }>
 }
-type SiteRank = SiteIdentity & { value: number }
+export type SiteRank = SiteIdentity & { value: number; logo_url?: string }
 export type SiteYearbookSections = {
   discoveries: Page<SiteYearbookEntry>
   archives: Page<SiteYearbookEntry>

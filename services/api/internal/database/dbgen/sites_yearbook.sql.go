@@ -26,7 +26,7 @@ WITH annual AS MATERIALIZED (
  (SELECT 'clicks',site_id,clicks FROM annual WHERE clicks>0 ORDER BY clicks DESC,site_id LIMIT 10)
 ), boards AS (
  SELECT l.board,jsonb_agg(jsonb_build_object('public_id',s.public_id,'slug',s.slug,
-  'name',coalesce(n.name,s.public_id),'locale',coalesce(n.locale,$2::text),'value',l.value) ORDER BY l.value DESC,l.site_id) AS items
+  'name',coalesce(n.name,s.public_id),'locale',coalesce(n.locale,$2::text),'logo_asset_key',s.logo_asset_key,'value',l.value) ORDER BY l.value DESC,l.site_id) AS items
  FROM leaders l JOIN site_public_navigation s ON s.id=l.site_id
  LEFT JOIN LATERAL (
   SELECT name,locale FROM site_localizations WHERE site_id=s.id

@@ -19,6 +19,7 @@ import (
 	"github.com/librecosta/gofurry/services/api/internal/handlers"
 	"github.com/librecosta/gofurry/services/api/internal/middleware"
 	"github.com/librecosta/gofurry/services/api/internal/platform"
+	"github.com/librecosta/gofurry/services/api/internal/storage"
 )
 
 var channelYearbookFixture = flag.String("native-channel-yearbook-config", "", "explicit dedicated PostgreSQL fixture YAML")
@@ -114,7 +115,7 @@ INSERT INTO site_web_v2_changes(id,site_id,address_id,address_from,purpose,sourc
  '{"version":"1.2"}','{"version":"1.3"}','gofurry-evidence-1','gofurry-evidence-1',uuidv7(),1,repeat('a',64),'2024-02-29Z','2024-02-29Z'
  FROM site_addresses a JOIN site_address_periods p ON p.address_id=a.id WHERE a.url='https://old.yearbook-fixture.example.com';`)
 	siteMust(t, err)
-	service := catalog.New(pool)
+	service := catalog.New(pool).WithAssets(storage.New(platform.StorageConfig{PublicBaseURL: "https://media.yearbook.test"}))
 	app := fiber.New(fiber.Config{JSONEncoder: platform.MarshalJSON})
 	for _, region := range []string{"CN", "INTL"} {
 		group := app.Group("/"+region, middleware.PublicVisibility(region, pool))

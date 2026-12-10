@@ -3,6 +3,7 @@ package management
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -21,6 +22,7 @@ INSERT INTO site_localizations(site_id,locale,name,summary)
  SELECT id,'en','Native yearbook fixture '||slug,'' FROM sites WHERE public_id LIKE 'b005%';
 INSERT INTO site_localizations(site_id,locale,name,summary)
  SELECT id,'en','Closed site fixture','' FROM sites WHERE public_id='b004000000000011';
+UPDATE sites SET logo_asset_key='sites/logos/'||repeat('b',64)||'.webp' WHERE public_id='b004000000000011';
 INSERT INTO site_interaction_days(site_id,utc_day,detail_views,outbound_clicks)
  SELECT id,'2024-02-29',CASE WHEN content_rating='sfw' THEN 3 ELSE 70 END,0
  FROM sites WHERE public_id IN ('b004000000000011','b004000000000012');
@@ -162,10 +164,20 @@ INSERT INTO site_web_v2_changes(id,site_id,address_id,address_from,purpose,sourc
 	if len(changes.Items) != 2 || changes.Items[0].Category != "technical" {
 		t.Fatalf("technical changes pagination lost rows: %+v", changes)
 	}
-	var attention struct{ Views, Clicks *int }
+	var attention struct {
+		Views, Clicks *int
+		ViewLeaders   []struct {
+			LogoURL string `json:"logo_url"`
+			LogoKey string `json:"logo_asset_key"`
+		} `json:"view_leaders"`
+	}
 	get("/CN/sites/yearbook/attention?year=2024", "NSFW", 200, &attention)
 	if attention.Views == nil || *attention.Views != 3 || attention.Clicks == nil || *attention.Clicks != 0 {
 		t.Fatalf("SFW attention or real zero clicks was lost: %+v", attention)
+	}
+	if len(attention.ViewLeaders) != 1 || attention.ViewLeaders[0].LogoKey != "" ||
+		attention.ViewLeaders[0].LogoURL != "https://media.yearbook.test/sites/logos/"+strings.Repeat("b", 64)+".webp" {
+		t.Fatalf("expected only the public logo URL for a ranked site: %+v", attention.ViewLeaders)
 	}
 	get("/INTL/sites/yearbook/attention?year=2024", "NSFW", 200, &attention)
 	if attention.Views == nil || *attention.Views != 73 {
