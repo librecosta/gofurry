@@ -12,30 +12,6 @@ import (
 	"uuid"
 )
 
-const activeSteamFactBindingIDs = `-- name: ActiveSteamFactBindingIDs :many
-SELECT steam_active_fact_bindings($1)::uuid AS id ORDER BY 1
-`
-
-func (q *Queries) ActiveSteamFactBindingIDs(ctx context.Context, binding uuid.UUID) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, activeSteamFactBindingIDs, binding)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []uuid.UUID{}
-	for rows.Next() {
-		var id uuid.UUID
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const advanceSteamCheckpoint = `-- name: AdvanceSteamCheckpoint :exec
 INSERT INTO steam_change_checkpoints AS old(detector,version,source_start,processed_through,upstream_through)
 VALUES ($1,$2,$3,$3,(transaction_timestamp() AT TIME ZONE 'UTC')::date-1)
@@ -101,7 +77,11 @@ func (q *Queries) ClearSteamFactResetInputs(ctx context.Context, generation uuid
 }
 
 const currentSteamDailyFacts = `-- name: CurrentSteamDailyFacts :many
-SELECT p.kind,p.value,p.locale,p.market,p.egress,p.day,p.observed_at,p.confirmed_at,p.observation_id,p.normalizer,p.binding_id
+SELECT p.kind,p.value,p.locale,p.market,p.egress,p.day,p.observed_at,p.confirmed_at,p.observation_id,p.normalizer,p.binding_id,
+ EXISTS (SELECT 1 FROM game_source_media m
+  WHERE m.binding_id=p.binding_id AND m.egress_region=p.egress AND m.capability='steam.details'
+   AND m.output_schema=3 AND m.locale='en' AND m.store_country='us' AND m.ruleset='gofurry-steam-rich-3'
+   AND m.state='withdrawn' AND m.event_at>p.confirmed_at)::boolean AS withdrawn
 FROM (VALUES ('release'),('languages'),('free'),('windows'),('mac'),('linux')) AS kinds(kind)
 CROSS JOIN LATERAL steam_current_daily_fact($1::uuid[],kinds.kind) p
 ORDER BY p.kind
@@ -119,6 +99,7 @@ type CurrentSteamDailyFactsRow struct {
 	ObservationID uuid.UUID          `json:"observation_id"`
 	Normalizer    int32              `json:"normalizer"`
 	BindingID     uuid.UUID          `json:"binding_id"`
+	Withdrawn     bool               `json:"withdrawn"`
 }
 
 func (q *Queries) CurrentSteamDailyFacts(ctx context.Context, bindingIds []uuid.UUID) ([]CurrentSteamDailyFactsRow, error) {
@@ -142,6 +123,7 @@ func (q *Queries) CurrentSteamDailyFacts(ctx context.Context, bindingIds []uuid.
 			&i.ObservationID,
 			&i.Normalizer,
 			&i.BindingID,
+			&i.Withdrawn,
 		); err != nil {
 			return nil, err
 		}
@@ -154,18 +136,22 @@ func (q *Queries) CurrentSteamDailyFacts(ctx context.Context, bindingIds []uuid.
 }
 
 const currentSteamFactBinding = `-- name: CurrentSteamFactBinding :one
-SELECT b.id::uuid AS id,b.external_key::text AS external_key FROM games g CROSS JOIN LATERAL game_steam_fact_binding(g.id) b(id,external_key) WHERE g.public_id=$1
+SELECT b.id::uuid AS id,b.external_key::text AS external_key,
+ ARRAY(SELECT steam_active_fact_bindings(b.id) ORDER BY 1)::uuid[] AS binding_ids
+FROM games g CROSS JOIN LATERAL game_steam_fact_binding(g.id) b(id,external_key)
+WHERE g.public_id=$1
 `
 
 type CurrentSteamFactBindingRow struct {
-	ID          uuid.UUID `json:"id"`
-	ExternalKey string    `json:"external_key"`
+	ID          uuid.UUID   `json:"id"`
+	ExternalKey string      `json:"external_key"`
+	BindingIds  []uuid.UUID `json:"binding_ids"`
 }
 
 func (q *Queries) CurrentSteamFactBinding(ctx context.Context, publicID string) (CurrentSteamFactBindingRow, error) {
 	row := q.db.QueryRow(ctx, currentSteamFactBinding, publicID)
 	var i CurrentSteamFactBindingRow
-	err := row.Scan(&i.ID, &i.ExternalKey)
+	err := row.Scan(&i.ID, &i.ExternalKey, &i.BindingIds)
 	return i, err
 }
 
@@ -272,9 +258,10 @@ WHERE g.public_id=$1::text
  AND ($4::text='' OR e.market=$4 OR $3::boolean AND e.detector<>'game_price_transition')
  AND ($5::text='' OR e.egress=$5 OR is_harvest_v2_steam_binding(b.id::text))
  AND ($6::text='' OR e.code=$6)
- AND e.day BETWEEN $7::date AND $8::date
- AND (e.day,e.id)<($9::date,$10::uuid)
-ORDER BY e.day DESC,e.id DESC LIMIT 31
+ AND e.day BETWEEN coalesce($7::date,(transaction_timestamp() AT TIME ZONE 'UTC')::date-399)
+  AND coalesce($8::date,(transaction_timestamp() AT TIME ZONE 'UTC')::date-1)
+ AND (e.day,e.id)<(coalesce($9::date,(transaction_timestamp() AT TIME ZONE 'UTC')::date),$10::uuid)
+ORDER BY e.day DESC,e.id DESC LIMIT $11
 `
 
 type ListSteamGameChangesParams struct {
@@ -288,6 +275,7 @@ type ListSteamGameChangesParams struct {
 	ThroughDay    pgtype.Date `json:"through_day"`
 	AfterDay      pgtype.Date `json:"after_day"`
 	AfterID       uuid.UUID   `json:"after_id"`
+	TakeRows      int32       `json:"take_rows"`
 }
 
 func (q *Queries) ListSteamGameChanges(ctx context.Context, arg ListSteamGameChangesParams) ([]SteamGameChange, error) {
@@ -302,6 +290,7 @@ func (q *Queries) ListSteamGameChanges(ctx context.Context, arg ListSteamGameCha
 		arg.ThroughDay,
 		arg.AfterDay,
 		arg.AfterID,
+		arg.TakeRows,
 	)
 	if err != nil {
 		return nil, err
@@ -705,39 +694,6 @@ func (q *Queries) SteamCanonicalInputs(ctx context.Context, arg SteamCanonicalIn
 			&i.Egress,
 			&i.Payload,
 		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const steamCanonicalScopeWithdrawals = `-- name: SteamCanonicalScopeWithdrawals :many
-SELECT binding_id,egress_region,max(event_at)::timestamptz AS event_at FROM game_source_media
-WHERE binding_id=ANY($1::uuid[]) AND capability='steam.details' AND output_schema=3 AND locale='en' AND store_country='us'
- AND ruleset='gofurry-steam-rich-3' AND state='withdrawn'
-GROUP BY binding_id,egress_region
-`
-
-type SteamCanonicalScopeWithdrawalsRow struct {
-	BindingID    uuid.UUID          `json:"binding_id"`
-	EgressRegion string             `json:"egress_region"`
-	EventAt      pgtype.Timestamptz `json:"event_at"`
-}
-
-func (q *Queries) SteamCanonicalScopeWithdrawals(ctx context.Context, bindingIds []uuid.UUID) ([]SteamCanonicalScopeWithdrawalsRow, error) {
-	rows, err := q.db.Query(ctx, steamCanonicalScopeWithdrawals, bindingIds)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []SteamCanonicalScopeWithdrawalsRow{}
-	for rows.Next() {
-		var i SteamCanonicalScopeWithdrawalsRow
-		if err := rows.Scan(&i.BindingID, &i.EgressRegion, &i.EventAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

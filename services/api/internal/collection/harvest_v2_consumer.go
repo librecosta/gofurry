@@ -202,11 +202,14 @@ func (s *V2Consumer) withProvider(ctx context.Context, provider string) error {
 			closeConn(ctx, lease)
 		}
 	}()
-	if err := q.InitHarvestV2ResultSync(ctx, provider); err != nil {
-		return syncFailure(state, "sync", "initialize", err)
-	}
 	for range 4 {
 		next, err := q.GetHarvestV2ResultSync(ctx, provider)
+		if errors.Is(err, pgx.ErrNoRows) {
+			if err := q.InitHarvestV2ResultSync(ctx, provider); err != nil {
+				return syncFailure(state, "sync", "initialize", err)
+			}
+			next, err = q.GetHarvestV2ResultSync(ctx, provider)
+		}
 		if err != nil {
 			return syncFailure(state, "sync", "read_checkpoint", err)
 		}

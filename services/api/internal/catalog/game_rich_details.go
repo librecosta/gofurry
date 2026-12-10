@@ -19,7 +19,7 @@ type PublicGameRichDetails struct {
 	Markdown bool   `json:"markdown,omitempty"`
 }
 
-func readGameDescription(ctx context.Context, q *dbgen.Queries, game GamePresentation, assets *storage.Store, locale, country, egress string) (*PublicGameRichDetails, error) {
+func gameDescription(rows []dbgen.PublicGameSourceRichDetailsRow, game GamePresentation, assets *storage.Store, locale string) (*PublicGameRichDetails, error) {
 	if !slices.ContainsFunc(game.Sources, func(source GameSourceSnapshot) bool { return source.Active }) {
 		for _, language := range []string{locale, "en", "zh"} {
 			for _, row := range game.Presentation {
@@ -35,14 +35,12 @@ func readGameDescription(ctx context.Context, q *dbgen.Queries, game GamePresent
 		}
 		return nil, nil
 	}
-	rows, err := q.PublicGameSourceDescription(ctx, dbgen.PublicGameSourceDescriptionParams{
-		PublicID: game.PublicID, Language: steamLocale(locale), Country: country, Egress: egress})
-	if err != nil {
-		return nil, err
-	}
 	var result PublicGameRichDetails
 	var information bool
 	for _, row := range rows {
+		if row.Requirements {
+			break
+		}
 		var source SteamRichSource
 		if err := json.Unmarshal(row.Payload, &source, json.RejectUnknownMembers(true)); err != nil {
 			return nil, err
@@ -99,15 +97,14 @@ type GameSystemRequirements struct {
 	Linux           *RichRequirements `json:"linux,omitempty"`
 }
 
-func readGameSystemRequirements(ctx context.Context, q *dbgen.Queries, id, locale, country, egress string) ([]GameSystemRequirements, error) {
-	rows, err := q.PublicGameSourceRequirements(ctx, dbgen.PublicGameSourceRequirementsParams{PublicID: id, Language: locale, Country: country, Egress: egress})
-	if err != nil {
-		return nil, err
-	}
+func gameSystemRequirements(rows []dbgen.PublicGameSourceRichDetailsRow) ([]GameSystemRequirements, error) {
 	var out []GameSystemRequirements
 	for _, row := range rows {
+		if !row.Requirements {
+			continue
+		}
 		var raw SteamRichSource
-		if err = json.Unmarshal(row.Payload, &raw, json.RejectUnknownMembers(true)); err != nil {
+		if err := json.Unmarshal(row.Payload, &raw, json.RejectUnknownMembers(true)); err != nil {
 			return nil, err
 		}
 		reviewed := reviewRichContent(SteamRichContent{PC: raw.PC, Mac: raw.Mac, Linux: raw.Linux})
@@ -122,6 +119,21 @@ func readGameSystemRequirements(ctx context.Context, q *dbgen.Queries, id, local
 			Windows: reviewed.PC, MacOS: reviewed.Mac, Linux: reviewed.Linux})
 	}
 	return out, nil
+}
+
+func readGameSourceRichDetails(ctx context.Context, q *dbgen.Queries, game GamePresentation, assets *storage.Store, locale, country, egress string) (*PublicGameRichDetails, []GameSystemRequirements, error) {
+	rows, err := q.PublicGameSourceRichDetails(ctx, dbgen.PublicGameSourceRichDetailsParams{
+		PublicID: game.PublicID, Language: steamLocale(locale), Country: country, Egress: egress,
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	description, err := gameDescription(rows, game, assets, locale)
+	if err != nil {
+		return nil, nil, err
+	}
+	requirements, err := gameSystemRequirements(rows)
+	return description, requirements, err
 }
 
 func nonemptyRequirements(value *RichRequirements) *RichRequirements {

@@ -15,7 +15,7 @@ import { countries, newsArticleID, profileMediaURL, profileTab, storyURL, validA
 type Identity = { id: string; locale: Locale; region: Region }
 type Extra = Identity & { app?: string; country?: Country; range?: number; after?: string }
 type Page = { state: 'ready'; profile: Profile; origin: string }
-export type ProfilePage = Identity & (Page & { article?: NewsArticle | null } | { state: 'unavailable' })
+export type ProfilePage = Identity & (Page & { article?: NewsArticle | null; articleID?: string } | { state: 'unavailable' })
 
 function validate<T extends Identity>(input: T): T {
   if (!input || typeof input.id !== 'string' || !isPublicID(input.id) ||
@@ -112,7 +112,7 @@ export const readGameGallery = createServerFn({ method: 'GET' }).validator((inpu
   } catch { return null }
 })
 
-const readArticle = createServerFn({ method: 'GET' }).validator((input: Identity & { article: string }) => {
+export const readGameArticle = createServerFn({ method: 'GET' }).validator((input: Identity & { article: string }) => {
   validate(input)
   if (!newsArticleID(input.article)) throw new Error('Invalid article ID')
   return input
@@ -142,8 +142,8 @@ export async function loadGameProfile(params: CatalogParams, pathname: string, r
   const tab = profileTab(paramsSearch.get('tab'))
   const articlePath = articleID ? '?article=' + articleID + '#news' : tab === 'overview' ? '' : '?tab=' + tab
   if (pathname !== canonicalPath) throw redirect({ href: canonicalPath + articlePath, statusCode: 301, headers: { 'Cache-Control': 'no-store' } })
-  const fullArticle = articleID ? await readArticle({ data: { id, locale, region, article: articleID }, signal }) : undefined
-  return { ...result, locale, region, id, article: fullArticle }
+  const fullArticle = articleID ? await readGameArticle({ data: { id, locale, region, article: articleID }, signal }) : undefined
+  return { ...result, locale, region, id, articleID, article: fullArticle }
 }
 
 export function profileHead(page?: ProfilePage) {

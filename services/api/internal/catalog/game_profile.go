@@ -265,28 +265,26 @@ func (s *Service) PublicGameProfile(ctx context.Context, market ChannelMarket, i
 		Sources: []GameProfileSource{}, Related: []RelatedGame{}, NewsStatus: "available",
 	}
 	out.Interactions = s.gameInteractions
-	out.Statistics, err = s.gameStatistics(ctx, q, id)
-	if err != nil {
-		return GameProfile{}, err
-	}
-	out.PublishedDetails, err = readGameDescription(ctx, q, p, s.assets, locale, country, egress)
+	out.PublishedDetails, out.SystemRequirements, err = readGameSourceRichDetails(ctx, q, p, s.assets, locale, country, egress)
 	if err != nil {
 		return GameProfile{}, classify(err)
 	}
-	labels, err := q.GamePublishedTaxonomy(ctx, dbgen.GamePublishedTaxonomyParams{PublicID: id, Locale: locale})
+	release, err := q.GameProfileSummaryFacts(ctx, dbgen.GameProfileSummaryFactsParams{PublicID: id, Locale: locale, Language: steamLocale(locale), Country: country, Egress: egress})
 	if err != nil {
 		return GameProfile{}, classify(err)
 	}
-	if json.Unmarshal(labels, &out.Taxonomy) != nil {
+	if out.Interactions || release.HasHistory {
+		out.Statistics = &GameStatistics{
+			DetailViews: release.DetailViews, OutboundClicks: release.OutboundClicks,
+			TotalDetailViews: release.TotalDetailViews, TotalOutboundClicks: release.TotalOutboundClicks,
+			WindowStart: release.WindowStart, WindowEnd: release.WindowEnd,
+		}
+		if release.HasHeat {
+			out.Statistics.HeatScore = &release.HeatScore
+		}
+	}
+	if json.Unmarshal(release.Taxonomy, &out.Taxonomy) != nil {
 		return GameProfile{}, ErrUnavailable
-	}
-	out.SystemRequirements, err = readGameSystemRequirements(ctx, q, id, steamLocale(locale), country, egress)
-	if err != nil {
-		return GameProfile{}, classify(err)
-	}
-	release, err := q.GameProfileRelease(ctx, dbgen.GameProfileReleaseParams{PublicID: id, Language: steamLocale(locale), Country: country, Egress: egress})
-	if err != nil {
-		return GameProfile{}, classify(err)
 	}
 	out.ReleaseState, out.FreeDistribution = release.ReleaseState, release.FreeDistribution
 	if release.FirstPublishedAt.Valid {
@@ -305,11 +303,13 @@ func (s *Service) PublicGameProfile(ctx context.Context, market ChannelMarket, i
 		return GameProfile{}, classify(err)
 	}
 	if facts.AppID != "" && (len(facts.Sources)+len(facts.Prices) > 0 || facts.Players.Samples > 0 || facts.FirstAvailable != nil) {
-		recent, err := steamChanges(ctx, q, id, egress, SteamChangeFilter{Market: country}, true)
+		recent, err := q.ListSteamGameChanges(ctx, dbgen.ListSteamGameChangesParams{
+			PublicID: id, Egress: egress, Market: country, PublishedOnly: true, TakeRows: 5,
+		})
 		if err != nil {
 			return GameProfile{}, classify(err)
 		}
-		for _, row := range recent.Items[:min(5, len(recent.Items))] {
+		for _, row := range recent {
 			facts.Changes = append(facts.Changes, publicSteamChange(row))
 		}
 		if (out.Release != nil && out.Release.AppID != facts.AppID) || !slices.ContainsFunc(p.Sources, func(source GameSourceSnapshot) bool {

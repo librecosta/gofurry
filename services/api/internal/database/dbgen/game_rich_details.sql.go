@@ -7,36 +7,60 @@ package dbgen
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const publicGameSourceDescription = `-- name: PublicGameSourceDescription :many
-SELECT m.payload,m.locale
-FROM game_channel_public g
-JOIN game_sources s ON s.game_id=g.id AND s.active AND s.platform_code='steam' AND NOT s.demo
-JOIN game_source_media m ON m.game_source_id=s.id
-JOIN collection_bindings b ON b.id=m.binding_id AND b.game_source_id=s.id AND b.game_id=g.id
-WHERE g.public_id=$1 AND b.effective_until IS NULL
- AND m.state='present' AND m.output_schema=3 AND m.ruleset='gofurry-steam-rich-3'
- AND m.payload ?| ARRAY['about_the_game','detailed_description','controller_support','required_age','ratings','content_descriptors']
-ORDER BY (m.locale=$2::text) DESC,(m.locale='en') DESC,
- (s.id=g.intake_display_source) DESC NULLS LAST,(m.store_country=$3::text) DESC,
- (m.egress_region=$4::text) DESC,m.confirmed_at DESC,s.id,m.id LIMIT 16
+const publicGameSourceRichDetails = `-- name: PublicGameSourceRichDetails :many
+WITH source_media AS MATERIALIZED (
+ SELECT m.id,s.id AS source_id,s.platform_code,g.intake_display_source,m.locale,m.store_country,
+  m.egress_region,m.confirmed_at,m.observed_at,m.ruleset,m.payload
+ FROM game_channel_public g
+ JOIN game_sources s ON s.game_id=g.id AND s.active AND NOT s.demo
+ JOIN game_source_media m ON m.game_source_id=s.id
+ JOIN collection_bindings b ON b.id=m.binding_id AND b.game_source_id=s.id AND b.game_id=g.id
+ WHERE g.public_id=$1 AND b.effective_until IS NULL
+  AND m.state='present' AND m.output_schema=3 AND m.ruleset='gofurry-steam-rich-3'
+), descriptions AS (
+ SELECT id, source_id, platform_code, intake_display_source, locale, store_country, egress_region, confirmed_at, observed_at, ruleset, payload,row_number() OVER (ORDER BY (locale=$2::text) DESC,(locale='en') DESC,
+  (source_id=intake_display_source) DESC NULLS LAST,(store_country=$3::text) DESC,
+  (egress_region=$4::text) DESC,confirmed_at DESC,source_id,id) AS ordering
+ FROM source_media WHERE platform_code='steam'
+  AND payload ?| ARRAY['about_the_game','detailed_description','controller_support','required_age','ratings','content_descriptors']
+ ORDER BY ordering LIMIT 16
+), requirements AS (
+ SELECT DISTINCT ON (source_id) id, source_id, platform_code, intake_display_source, locale, store_country, egress_region, confirmed_at, observed_at, ruleset, payload FROM source_media
+ WHERE payload ?| ARRAY['pc_requirements','mac_requirements','linux_requirements']
+ ORDER BY source_id,(store_country=$3::text) DESC,(locale=$2::text) DESC,
+  (egress_region=$4::text) DESC,(locale='en') DESC,confirmed_at DESC,id DESC
+), picked AS (
+ SELECT false AS requirements,ordering,source_id,locale,store_country,egress_region,observed_at,ruleset,payload FROM descriptions
+ UNION ALL
+ SELECT true,0,source_id,locale,store_country,egress_region,observed_at,ruleset,payload FROM requirements
+)
+SELECT requirements,locale,store_country,egress_region,observed_at,ruleset,payload
+FROM picked ORDER BY requirements,ordering,source_id
 `
 
-type PublicGameSourceDescriptionParams struct {
+type PublicGameSourceRichDetailsParams struct {
 	PublicID string `json:"public_id"`
 	Language string `json:"language"`
 	Country  string `json:"country"`
 	Egress   string `json:"egress"`
 }
 
-type PublicGameSourceDescriptionRow struct {
-	Payload []byte `json:"payload"`
-	Locale  string `json:"locale"`
+type PublicGameSourceRichDetailsRow struct {
+	Requirements bool               `json:"requirements"`
+	Locale       string             `json:"locale"`
+	StoreCountry string             `json:"store_country"`
+	EgressRegion string             `json:"egress_region"`
+	ObservedAt   pgtype.Timestamptz `json:"observed_at"`
+	Ruleset      string             `json:"ruleset"`
+	Payload      []byte             `json:"payload"`
 }
 
-func (q *Queries) PublicGameSourceDescription(ctx context.Context, arg PublicGameSourceDescriptionParams) ([]PublicGameSourceDescriptionRow, error) {
-	rows, err := q.db.Query(ctx, publicGameSourceDescription,
+func (q *Queries) PublicGameSourceRichDetails(ctx context.Context, arg PublicGameSourceRichDetailsParams) ([]PublicGameSourceRichDetailsRow, error) {
+	rows, err := q.db.Query(ctx, publicGameSourceRichDetails,
 		arg.PublicID,
 		arg.Language,
 		arg.Country,
@@ -46,76 +70,16 @@ func (q *Queries) PublicGameSourceDescription(ctx context.Context, arg PublicGam
 		return nil, err
 	}
 	defer rows.Close()
-	items := []PublicGameSourceDescriptionRow{}
+	items := []PublicGameSourceRichDetailsRow{}
 	for rows.Next() {
-		var i PublicGameSourceDescriptionRow
-		if err := rows.Scan(&i.Payload, &i.Locale); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const publicGameSourceRequirements = `-- name: PublicGameSourceRequirements :many
-SELECT DISTINCT ON (s.id) m.id, m.game_source_id, m.collection_source_id, m.binding_id, m.target_id, m.namespace, m.capability, m.output_schema, m.locale, m.store_country, m.egress_region, m.requested_egress_region, m.scope_key, m.epoch, m.position, m.event_at, m.state, m.observation_id, m.content_hash, m.ruleset, m.observed_at, m.confirmed_at, m.payload
-FROM game_sources s JOIN game_source_media m ON m.game_source_id=s.id
-JOIN collection_bindings b ON b.id=m.binding_id AND b.game_source_id=s.id AND b.game_id=s.game_id
-JOIN game_channel_public g ON g.id=s.game_id
-WHERE g.public_id=$1 AND s.active AND NOT s.demo AND b.effective_until IS NULL
- AND m.state='present' AND m.output_schema=3 AND m.ruleset='gofurry-steam-rich-3'
- AND m.payload ?| ARRAY['pc_requirements','mac_requirements','linux_requirements']
-ORDER BY s.id,(m.store_country=$2::text) DESC,(m.locale=$3::text) DESC,
- (m.egress_region=$4::text) DESC,(m.locale='en') DESC,m.confirmed_at DESC,m.id DESC
-`
-
-type PublicGameSourceRequirementsParams struct {
-	PublicID string `json:"public_id"`
-	Country  string `json:"country"`
-	Language string `json:"language"`
-	Egress   string `json:"egress"`
-}
-
-func (q *Queries) PublicGameSourceRequirements(ctx context.Context, arg PublicGameSourceRequirementsParams) ([]GameSourceMedium, error) {
-	rows, err := q.db.Query(ctx, publicGameSourceRequirements,
-		arg.PublicID,
-		arg.Country,
-		arg.Language,
-		arg.Egress,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []GameSourceMedium{}
-	for rows.Next() {
-		var i GameSourceMedium
+		var i PublicGameSourceRichDetailsRow
 		if err := rows.Scan(
-			&i.ID,
-			&i.GameSourceID,
-			&i.CollectionSourceID,
-			&i.BindingID,
-			&i.TargetID,
-			&i.Namespace,
-			&i.Capability,
-			&i.OutputSchema,
+			&i.Requirements,
 			&i.Locale,
 			&i.StoreCountry,
 			&i.EgressRegion,
-			&i.RequestedEgressRegion,
-			&i.ScopeKey,
-			&i.Epoch,
-			&i.Position,
-			&i.EventAt,
-			&i.State,
-			&i.ObservationID,
-			&i.ContentHash,
-			&i.Ruleset,
 			&i.ObservedAt,
-			&i.ConfirmedAt,
+			&i.Ruleset,
 			&i.Payload,
 		); err != nil {
 			return nil, err

@@ -397,13 +397,16 @@ func (q *Queries) GameChannelCards(ctx context.Context, arg GameChannelCardsPara
 
 const gameChannelHome = `-- name: GameChannelHome :many
 WITH settings AS (
- SELECT $1::text AS locale,$2::text AS country,$3::text AS currency,$4::text AS egress
+ SELECT $1::text AS locale,$2::text AS country,$3::text AS currency,
+  $4::text AS egress,$5::boolean AS homepage
 ), facts AS MATERIALIZED (
  SELECT g.id,g.public_id,f.genres,f.systems,f.release_state,f.release_day,f.release
  FROM game_channel_public g CROSS JOIN settings p
  CROSS JOIN LATERAL game_channel_facts(g.id,g.intake_display_source,CASE p.locale WHEN 'zh' THEN 'zh-cn' ELSE 'en' END,p.country,p.egress) f(genres,systems,developers,release_state,release_day,release)
+), market_settings AS MATERIALIZED (
+ SELECT locale, country, currency, egress, homepage FROM settings WHERE NOT homepage
 ), markets AS MATERIALIZED (
- SELECT q.game_id,q.game_source_id,q.price,q.discount,q.confirmed_at FROM settings p
+ SELECT q.game_id,q.game_source_id,q.price,q.discount,q.confirmed_at FROM market_settings p
  CROSS JOIN LATERAL game_market_quotes(p.country,p.currency,p.egress,CASE p.locale WHEN 'zh' THEN 'zh-cn' ELSE 'en' END,statement_timestamp())
  q(game_id,game_source_id,confirmed_at,price,final,discount) JOIN game_channel_public g ON g.id=q.game_id
 ), quotes AS (
@@ -415,16 +418,16 @@ WITH settings AS (
 ), lanes(kind,slot,ranking,id) AS (
  SELECT 'recent','',row_number() OVER (ORDER BY x.first_published_at DESC,x.public_id),x.id FROM (
   SELECT id,first_published_at,public_id FROM game_channel_public WHERE first_published_at IS NOT NULL
-  ORDER BY first_published_at DESC,public_id LIMIT 8) x
+  ORDER BY first_published_at DESC,public_id LIMIT CASE WHEN $5::boolean THEN 5 ELSE 8 END) x
  UNION ALL
  SELECT 'upcoming','',row_number() OVER (ORDER BY x.planned_day NULLS LAST,x.public_id),x.id FROM (
   SELECT id,coalesce(release_day,(release->>'window_start')::date) AS planned_day,public_id
   FROM facts WHERE release_state='upcoming' AND coalesce(release_day,(release->>'window_end')::date,'infinity'::date)
    >=(statement_timestamp() AT TIME ZONE 'UTC')::date
-  ORDER BY planned_day NULLS LAST,public_id LIMIT 6) x
+  ORDER BY planned_day NULLS LAST,public_id LIMIT CASE WHEN $5::boolean THEN 4 ELSE 6 END) x
  UNION ALL
  SELECT 'released','',row_number() OVER (ORDER BY x.release_day DESC,x.public_id),x.id FROM (
-  SELECT id,release_day,public_id FROM facts WHERE release_state='released'
+  SELECT id,release_day,public_id FROM facts WHERE NOT $5::boolean AND release_state='released'
   AND release_day BETWEEN (statement_timestamp() AT TIME ZONE 'UTC')::date-90 AND (statement_timestamp() AT TIME ZONE 'UTC')::date
   ORDER BY release_day DESC,public_id LIMIT 4) x
  UNION ALL
@@ -432,19 +435,21 @@ WITH settings AS (
   SELECT game_id,discount FROM discounts ORDER BY discount DESC,game_id LIMIT 8) x
  UNION ALL
  SELECT 'free','',row_number() OVER (ORDER BY x.first_published_at DESC,x.public_id),x.id FROM (
-  SELECT g.id,g.first_published_at,g.public_id FROM game_channel_public g WHERE
-  game_free_distribution(g.id) OR EXISTS (SELECT 1 FROM markets q WHERE q.game_id=g.id AND q.price->>'state'='free')
+  SELECT g.id,g.first_published_at,g.public_id FROM game_channel_public g WHERE NOT $5::boolean AND
+  (game_free_distribution(g.id) OR EXISTS (SELECT 1 FROM markets q WHERE q.game_id=g.id AND q.price->>'state'='free'))
   ORDER BY first_published_at DESC NULLS LAST,public_id LIMIT 4) x
  UNION ALL
  SELECT 'trending','',row_number() OVER (ORDER BY h.score DESC,g.public_id),g.id
  FROM (SELECT h.game_id,h.score FROM game_current_heat h JOIN game_channel_public g ON g.id=h.game_id
-  ORDER BY h.score DESC,g.public_id LIMIT 6) h JOIN game_channel_public g ON g.id=h.game_id
+  ORDER BY h.score DESC,g.public_id LIMIT CASE WHEN $5::boolean THEN 4 ELSE 6 END) h JOIN game_channel_public g ON g.id=h.game_id
 )
 SELECT l.kind,l.slot::text AS slot,l.ranking,(game_channel_card(g.id,g.public_id,g.slug,g.first_published_at,
  p.locale,f.genres,f.systems,f.release_state,f.release,
  CASE l.kind WHEN 'offers' THEN d.price WHEN 'free' THEN free.price ELSE q.price END)
- || jsonb_build_object('heat_score',round(h.score::numeric/64000000)::bigint,'free_distribution',game_free_distribution(g.id) OR EXISTS (SELECT 1 FROM markets fm WHERE fm.game_id=g.id AND fm.price->>'state'='free'),
-  'portrait',game_public_image(g.id,p.locale,'portrait'),'background',game_public_image(g.id,p.locale,'background')))::jsonb AS payload
+ || jsonb_build_object('heat_score',round(h.score::numeric/64000000)::bigint)
+ || CASE WHEN p.homepage THEN '{}'::jsonb ELSE jsonb_build_object(
+  'free_distribution',game_free_distribution(g.id) OR EXISTS (SELECT 1 FROM markets fm WHERE fm.game_id=g.id AND fm.price->>'state'='free'),
+  'portrait',game_public_image(g.id,p.locale,'portrait'),'background',game_public_image(g.id,p.locale,'background')) END)::jsonb AS payload
 FROM lanes l JOIN game_channel_public g ON g.id=l.id CROSS JOIN settings p
 JOIN facts f ON f.id=g.id LEFT JOIN quotes q ON q.game_id=g.id
 LEFT JOIN discounts d ON d.game_id=g.id AND l.kind='offers'
@@ -460,6 +465,7 @@ type GameChannelHomeParams struct {
 	Country  string `json:"country"`
 	Currency string `json:"currency"`
 	Egress   string `json:"egress"`
+	Homepage bool   `json:"homepage"`
 }
 
 type GameChannelHomeRow struct {
@@ -475,6 +481,7 @@ func (q *Queries) GameChannelHome(ctx context.Context, arg GameChannelHomeParams
 		arg.Country,
 		arg.Currency,
 		arg.Egress,
+		arg.Homepage,
 	)
 	if err != nil {
 		return nil, err
@@ -576,43 +583,82 @@ func (q *Queries) GameChannelNews(ctx context.Context, locale string) ([]GameCha
 	return items, nil
 }
 
-const gameProfileRelease = `-- name: GameProfileRelease :one
+const gameProfileSummaryFacts = `-- name: GameProfileSummaryFacts :one
 SELECT f.release_state::text AS release_state,f.release::jsonb AS release,game_free_distribution(g.id)::boolean AS free_distribution,
- g.first_published_at,f.systems::text[] AS systems
-FROM game_channel_public g CROSS JOIN LATERAL
- game_channel_facts(g.id,g.intake_display_source,$1,$2,$3) f(genres,systems,developers,release_state,release_day,release)
-WHERE g.public_id=$4
+ g.first_published_at,f.systems::text[] AS systems,
+ game_taxonomy_labels(g.published_information,$1::text)::jsonb AS taxonomy,
+ stats.detail_views, stats.outbound_clicks, stats.total_detail_views, stats.total_outbound_clicks, stats.has_history, stats.has_heat, stats.heat_score, stats.window_start, stats.window_end
+FROM game_channel_public g
+CROSS JOIN LATERAL game_channel_facts(g.id,g.intake_display_source,$2,$3,$4)
+ f(genres,systems,developers,release_state,release_day,release)
+CROSS JOIN LATERAL (
+ SELECT coalesce(sum(d.detail_views) FILTER (WHERE d.utc_day>=today.day-6),0)::bigint AS detail_views,
+ coalesce(sum(d.outbound_clicks) FILTER (WHERE d.utc_day>=today.day-6),0)::bigint AS outbound_clicks,
+ coalesce(sum(d.detail_views),0)::bigint AS total_detail_views,
+ coalesce(sum(d.outbound_clicks),0)::bigint AS total_outbound_clicks,
+ (count(d.utc_day)>0)::boolean AS has_history,
+ (h.score IS NOT NULL)::boolean AS has_heat,
+ coalesce(round(h.score::numeric/64000000),0)::bigint AS heat_score,
+ (today.day-6)::text AS window_start,today.day::text AS window_end
+ FROM (SELECT (transaction_timestamp() AT TIME ZONE 'UTC')::date AS day) today
+ LEFT JOIN game_interaction_days d ON d.game_id=g.id AND d.utc_day<=today.day
+ LEFT JOIN game_current_heat h ON h.game_id=g.id
+ GROUP BY today.day,h.score
+) stats
+WHERE g.public_id=$5
 `
 
-type GameProfileReleaseParams struct {
+type GameProfileSummaryFactsParams struct {
+	Locale   string `json:"locale"`
 	Language string `json:"language"`
 	Country  string `json:"country"`
 	Egress   string `json:"egress"`
 	PublicID string `json:"public_id"`
 }
 
-type GameProfileReleaseRow struct {
-	ReleaseState     string             `json:"release_state"`
-	Release          []byte             `json:"release"`
-	FreeDistribution bool               `json:"free_distribution"`
-	FirstPublishedAt pgtype.Timestamptz `json:"first_published_at"`
-	Systems          []string           `json:"systems"`
+type GameProfileSummaryFactsRow struct {
+	ReleaseState        string             `json:"release_state"`
+	Release             []byte             `json:"release"`
+	FreeDistribution    bool               `json:"free_distribution"`
+	FirstPublishedAt    pgtype.Timestamptz `json:"first_published_at"`
+	Systems             []string           `json:"systems"`
+	Taxonomy            []byte             `json:"taxonomy"`
+	DetailViews         int64              `json:"detail_views"`
+	OutboundClicks      int64              `json:"outbound_clicks"`
+	TotalDetailViews    int64              `json:"total_detail_views"`
+	TotalOutboundClicks int64              `json:"total_outbound_clicks"`
+	HasHistory          bool               `json:"has_history"`
+	HasHeat             bool               `json:"has_heat"`
+	HeatScore           int64              `json:"heat_score"`
+	WindowStart         string             `json:"window_start"`
+	WindowEnd           string             `json:"window_end"`
 }
 
-func (q *Queries) GameProfileRelease(ctx context.Context, arg GameProfileReleaseParams) (GameProfileReleaseRow, error) {
-	row := q.db.QueryRow(ctx, gameProfileRelease,
+func (q *Queries) GameProfileSummaryFacts(ctx context.Context, arg GameProfileSummaryFactsParams) (GameProfileSummaryFactsRow, error) {
+	row := q.db.QueryRow(ctx, gameProfileSummaryFacts,
+		arg.Locale,
 		arg.Language,
 		arg.Country,
 		arg.Egress,
 		arg.PublicID,
 	)
-	var i GameProfileReleaseRow
+	var i GameProfileSummaryFactsRow
 	err := row.Scan(
 		&i.ReleaseState,
 		&i.Release,
 		&i.FreeDistribution,
 		&i.FirstPublishedAt,
 		&i.Systems,
+		&i.Taxonomy,
+		&i.DetailViews,
+		&i.OutboundClicks,
+		&i.TotalDetailViews,
+		&i.TotalOutboundClicks,
+		&i.HasHistory,
+		&i.HasHeat,
+		&i.HeatScore,
+		&i.WindowStart,
+		&i.WindowEnd,
 	)
 	return i, err
 }
@@ -654,10 +700,19 @@ WITH collections AS MATERIALIZED (
   OR (r.name_key=$8::text COLLATE "C" AND r.public_id>$9::text)))
  ORDER BY r.bucket,r.ordering,CASE WHEN $1::text='name_desc' THEN r.name_key END DESC,r.name_key,r.public_id
  LIMIT $10::integer
+), artwork_slots AS (
+ -- Narrow the projection to games with an assigned published asset in
+ -- either preview slot. The public image functions still decide eligibility.
+ SELECT i.game_id,bool_or(i.slot='cover') AS has_cover,bool_or(i.slot='portrait') AS has_portrait
+ FROM game_asset_presentation_items i
+ JOIN (SELECT DISTINCT m.game_id FROM picked p JOIN visible m ON m.collection_id=p.id) g ON g.game_id=i.game_id
+ WHERE i.surface='published' AND i.slot IN ('cover','portrait')
+ GROUP BY i.game_id
 ), artwork AS MATERIALIZED (
- SELECT g.game_id,game_public_cover(g.game_id,$3::text) AS cover,
-  game_public_image(g.game_id,$3::text,'portrait') AS portrait
- FROM (SELECT DISTINCT m.game_id FROM picked p JOIN visible m ON m.collection_id=p.id) g
+ SELECT game_id,
+  CASE WHEN has_cover THEN game_public_cover(game_id,$3::text) END AS cover,
+  CASE WHEN has_portrait THEN game_public_image(game_id,$3::text,'portrait') END AS portrait
+ FROM artwork_slots
 ), previews AS (
  SELECT m.collection_id,m.public_id,a.cover,a.portrait,
  row_number() OVER (PARTITION BY m.collection_id ORDER BY m.position NULLS LAST,

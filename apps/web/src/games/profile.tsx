@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useRouter } from '@tanstack/react-router'
 import { ArrowLeftIcon } from '@phosphor-icons/react/dist/ssr/ArrowLeft'
 import { useAdDelivery, type Delivery } from '../advertising/delivery'
@@ -12,9 +12,9 @@ import { Tabs } from '../main/ui/navigation'
 import { InteractionDwell } from '../navigation/site-interactions'
 import { gamePath } from './data'
 import { profileCopy } from './profile-copy'
-import { newsArticleID, profileMediaURL, profileTab, profileTabs, storyURL, utcDate, validApp, type Country, type Profile, type ProfileTab, type PublicGameGallery, type Story } from './profile-data'
-import type { InsightsSample } from './profile-insights'
-import { readGameExtra, readGameGallery, type ProfilePage } from './profile-load'
+import { newsArticleID, profileMediaURL, profileTab, profileTabs, storyURL, utcDate, validApp, type Country, type NewsArticle, type Profile, type ProfileTab, type PublicGameGallery, type Story } from './profile-data'
+import Insights, { type InsightsCache, type InsightsSample } from './profile-insights'
+import { readGameArticle, readGameExtra, readGameGallery, type ProfilePage } from './profile-load'
 import { NewsArticleView } from './profile-news-article'
 import { GameMediaBrowser } from './profile-published-gallery'
 import { GameInformation, ProfileIntroduction } from './profile-rich-details'
@@ -22,13 +22,24 @@ import { DistributionChannels, GameIdentity, ProfileSidebar } from './profile-se
 import { selectPublishedGallery } from './published-media'
 import styles from './profile.module.scss'
 
-const Insights = lazy(() => import('./profile-insights'))
 export type ReadyProfile = Extract<ProfilePage, { state: 'ready' }>
-function News({ profile, page }: { profile: Profile; page: ProfilePage }) {
-  const m = profileCopy[page.locale]
+function News({ profile, page, articleID }: { profile: Profile; page: ReadyProfile; articleID?: string }) {
+  const { id, locale, region } = page
+  const m = profileCopy[locale]
   const [news, setNews] = useState(profile.news)
+  const [loadedArticle, setLoadedArticle] = useState<{ id: string; article: NewsArticle | null }>()
+  const article = page.articleID === articleID ? page.article : loadedArticle?.id === articleID ? loadedArticle?.article : undefined
   const [status, setStatus] = useState<'idle' | 'loading' | 'failed'>('idle')
   const [unavailable, setUnavailable] = useState(profile.news_status === 'unavailable')
+  useEffect(() => {
+    if (!articleID || page.articleID === articleID) return
+    const controller = new AbortController()
+    const complete = (article: NewsArticle | null) => {
+      if (!controller.signal.aborted) setLoadedArticle({ id: articleID, article })
+    }
+    readGameArticle({ data: { id, locale, region, article: articleID }, signal: controller.signal }).then(complete, () => complete(null))
+    return () => controller.abort()
+  }, [id, locale, region, articleID, page.articleID])
   async function load() {
     if (status === 'loading') return
     setStatus('loading')
@@ -62,8 +73,9 @@ function News({ profile, page }: { profile: Profile; page: ProfilePage }) {
   })
   return <section id="news" className={styles.section}>
     <SectionHeader title={m.news} variant="compact" />
-    {page.state === 'ready' && (page.article ? <NewsArticleView article={page.article} locale={page.locale} />
-      : page.article === null ? <p role="status">{m.articleUnavailable}</p> : null)}
+    {article ? <NewsArticleView article={article} locale={locale} />
+      : article === null ? <p role="status">{m.articleUnavailable}</p>
+        : articleID ? <p role="status">{m.loading}</p> : null}
     {rows.length > 0 ? <ol className={styles.news}>{rows}</ol>
       : <p className={styles.muted}>{unavailable ? m.newsError : m.noNews}</p>}
     {status === 'failed' && <p role="status">{m.newsError}</p>}
@@ -86,8 +98,10 @@ function PublishedProfile({ page }: { page: ReadyProfile }) {
   const navigate = useNavigate()
   const location = useLocation()
   const params = new URLSearchParams(location.searchStr)
-  const tab = newsArticleID(params.get('article')) || location.hash === 'news' ? 'news' : profileTab(params.get('tab'))
-  return <GameProfileComposition page={page} ads={ads} tab={tab}
+  const article = params.get('article')
+  const articleID = newsArticleID(article) ? article : undefined
+  const tab = articleID || location.hash === 'news' ? 'news' : profileTab(params.get('tab'))
+  return <GameProfileComposition page={page} ads={ads} tab={tab} articleID={articleID}
     mediaPath={{ to: '.', search: { tab: 'media' } }}
     loadMedia={after => readGameGallery({ data: { id, locale, region, after } })}
     onTabChange={next => {
@@ -95,8 +109,8 @@ function PublishedProfile({ page }: { page: ReadyProfile }) {
     }} />
 }
 
-export function GameProfileComposition({ page, tab, onTabChange, ads = [], loadMedia, mediaPath, insightSample }: {
-  page: ReadyProfile; tab: ProfileTab; onTabChange: (tab: ProfileTab) => void; ads?: Delivery[]
+export function GameProfileComposition({ page, tab, onTabChange, ads = [], loadMedia, mediaPath, insightSample, articleID }: {
+  page: ReadyProfile; tab: ProfileTab; onTabChange: (tab: ProfileTab) => void; ads?: Delivery[]; articleID?: string
   loadMedia: (after: string) => Promise<PublicGameGallery | null>
   mediaPath?: { to: string; search: { tab: 'media' } }; insightSample?: InsightsSample
 }) {
@@ -108,6 +122,7 @@ export function GameProfileComposition({ page, tab, onTabChange, ads = [], loadM
   const labels = { overview: m.about, media: m.media, information: m.details, insights: m.insights, news: m.news }
   const context = { profile, locale, region }
   const [market, setMarket] = useState<Country>(region === 'CN' ? 'cn' : 'us')
+  const insightsCache = useRef<InsightsCache>(new Map())
   const viewMedia = zh ? '查看全部媒体' : 'View all media'
   const mediaLink = mediaPath ? <InternalLink variant="section" {...mediaPath} resetScroll={false}>{viewMedia}</InternalLink>
     : <Button size="compact" variant="ghost" onClick={() => onTabChange('media')}>{viewMedia}</Button>
@@ -136,11 +151,10 @@ export function GameProfileComposition({ page, tab, onTabChange, ads = [], loadM
             </>}
             {tab === 'information' && <GameInformation profile={profile} locale={locale} />}
             {tab === 'insights' && (steam.length
-              ? <Suspense fallback={<p role="status">{m.loading}</p>}>
-                <Insights page={page} sources={steam} market={market} onMarketChange={setMarket} sample={insightSample} />
-              </Suspense>
+              ? <Insights page={page} sources={steam} market={market} onMarketChange={setMarket}
+                sample={insightSample} cache={insightsCache.current} />
               : <p className={styles.muted}>{m.noSteam}</p>)}
-            {tab === 'news' && <News profile={profile} page={page} />}
+            {tab === 'news' && <News profile={profile} page={page} articleID={articleID} />}
           </Tabs.Panel>
         </Tabs.Root>
       </div>

@@ -4,19 +4,34 @@ package collection
 
 import (
 	"errors"
+	"flag"
 	"io"
 	"runtime"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/librecosta/gofurry/services/api/internal/catalog"
 	"github.com/librecosta/gofurry/services/api/internal/database"
+	"github.com/librecosta/gofurry/services/api/internal/platform"
 )
+
+var gameChannelScaleConfig = flag.String("game-channel-scale-config", "", "fresh native PostgreSQL fixture YAML")
 
 func TestGameChannelScale(t *testing.T) {
 	ctx := t.Context()
-	cfg, _ := fixtureDB(t, "game_channel")
+	var cfg platform.DatabaseConfig
+	if *gameChannelScaleConfig == "" {
+		cfg, _ = fixtureDB(t, "game_channel")
+	} else {
+		fixture, err := platform.LoadConfig(*gameChannelScaleConfig)
+		must(t, err)
+		if fixture.Database == nil || fixture.Database.Host != "127.0.0.1" || !strings.HasSuffix(fixture.Database.Name, "_test") {
+			t.Fatal("isolated loopback fixture required")
+		}
+		cfg = *fixture.Database
+	}
 	must(t, database.Migrate(ctx, cfg, "../../migrations", "up", io.Discard))
 	pool, err := database.Open(ctx, cfg)
 	must(t, err)
@@ -36,12 +51,27 @@ func TestGameChannelScale(t *testing.T) {
    SELECT uuidv7(),g.id,'steam',(3200000000+right(g.public_id,6)::bigint)::text,
      'https://store.steampowered.com/app/'||(3200000000+right(g.public_id,6)::bigint)||'/'
    FROM games g WHERE right(g.public_id,6)::int BETWEEN $1::int AND $2::int`, prior+1, size)
+		execSQL(t, pool, `WITH sources AS (
+   INSERT INTO collection_sources(id,namespace,provider,resource_type,external_key)
+   SELECT uuidv7(),'game_channel_scale','steam','app',s.external_key FROM game_sources s
+   WHERE s.external_key::bigint BETWEEN 3200000000+$1::int AND 3200000000+$2::int RETURNING id,external_key
+), bindings AS (
+   INSERT INTO collection_bindings(id,source_id,resource_type,game_id,game_source_id,purpose,effective_from)
+   SELECT uuidv7(),r.id,'app',s.game_id,s.id,'steam',now()-interval '31 days'
+   FROM sources r JOIN game_sources s USING (external_key) RETURNING id,game_source_id
+)
+INSERT INTO steam_game_daily_facts(binding_id,day,locale,market,egress,kind,value,observation_id,observed_at,confirmed_at,normalizer)
+SELECT b.id,(now() AT TIME ZONE 'UTC')::date,'en','us','cn','release',
+ jsonb_build_object('state','upcoming','precision','day','exact_date',planned.day,'raw_text',planned.day::text),uuidv7(),now(),now(),1
+FROM bindings b JOIN game_sources s ON s.id=b.game_source_id
+CROSS JOIN LATERAL (SELECT (now() AT TIME ZONE 'UTC')::date+30 AS day) planned
+WHERE s.external_key::bigint BETWEEN 3200000001 AND 3200000004`, prior+1, size)
 		execSQL(t, pool, `INSERT INTO game_source_metadata
    (game_source_id,locale,store_country,egress_region,section,binding_id,scope_key,epoch,position,event_at,state,output_schema,
    ruleset,observation_id,content_hash,observed_at,confirmed_at,payload)
    SELECT id,'en','us','cn','details',uuidv7(),repeat('a',64),uuidv7(),1,now(),'present',1,'gofurry-steam-1',
     uuidv7(),repeat('b',64),now(),now(),'{"name":"Scale fixture","developers":["Burrow Studio"],"genres":[{"id":"25"}],
-     "platforms":{"windows":true},"release":{"coming_soon":true,"date_text":"Q3 2027"}}'
+     "platforms":{"windows":true}}'
    FROM game_sources WHERE external_key::bigint BETWEEN 3200000000+$1::int AND 3200000000+$2::int`, prior+1, size)
 		execSQL(t, pool, "ANALYZE games; ANALYZE game_sources; ANALYZE game_published_localizations; ANALYZE game_channel_steam")
 		heading := catalog.Editorial{Slug: "scale", Localizations: []catalog.Localization{{Locale: "en", Name: "Scale Collection"}}}
@@ -114,9 +144,11 @@ func TestGameChannelScale(t *testing.T) {
  FROM game_sources s CROSS JOIN generate_series(0,29,2) d
  WHERE external_key::bigint-3200000000 BETWEEN $1::int AND $2::int AND (external_key::bigint%5)=1`, prior+1, size)
 		execSQL(t, pool, `INSERT INTO game_price_observations
- SELECT s.id,uuidv7(),uuidv7(),'cn','us','USD','en',(now() AT TIME ZONE 'UTC')::date-d,
-  now()-make_interval(days=>d),'priced',1999,CASE WHEN d>=10 THEN 1999 ELSE 999 END,CASE WHEN d>=10 THEN 0 ELSE 50 END
- FROM game_sources s CROSS JOIN generate_series(0,29,3) d
+ (game_source_id,binding_id,observation_id,egress_region,store_country,currency,locale,utc_day,
+  observed_at,state,original,final,discount,confirmed_at,output_schema)
+ SELECT s.id,b.id,uuidv7(),'cn','us','USD','en',(now() AT TIME ZONE 'UTC')::date-d,
+  now()-make_interval(days=>d),'priced',1999,CASE WHEN d>=10 THEN 1999 ELSE 999 END,CASE WHEN d>=10 THEN 0 ELSE 50 END,now(),3
+ FROM game_sources s JOIN collection_bindings b ON b.game_source_id=s.id CROSS JOIN generate_series(0,29,3) d
  WHERE external_key::bigint-3200000000 BETWEEN $1::int AND $2::int AND (external_key::bigint%5)=1`, prior+1, size)
 		execSQL(t, pool, "ANALYZE game_player_daily; ANALYZE game_price_observations")
 		measure("detail + related", func() {

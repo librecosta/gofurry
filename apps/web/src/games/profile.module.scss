@@ -115,6 +115,10 @@
   > :first-child { margin-block-start: 0; }
   > :last-child { margin-block-end: 0; }
   :is(img, video) { max-inline-size: 100%; block-size: auto; }
+  img[loading='lazy']:not([width][height], [data-loaded]) {
+    inline-size: 100%;
+    aspect-ratio: auto 16 / 9;
+  }
   video { display: block; margin-block: var(--space-12); }
   table { border-collapse: collapse; }
   th, td { border: 1px solid var(--divider); padding: var(--space-4) var(--space-8); text-align: start; }

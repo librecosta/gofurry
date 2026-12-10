@@ -19,21 +19,6 @@ ON CONFLICT (game_id,utc_day) DO UPDATE SET detail_views=game_interaction_days.d
  outbound_clicks=game_interaction_days.outbound_clicks+excluded.outbound_clicks
 WHERE game_interaction_days.detail_views<1000000000 AND game_interaction_days.outbound_clicks<1000000000;
 
--- name: GameInteractionStats :one
-SELECT coalesce(sum(d.detail_views) FILTER (WHERE d.utc_day>=today.day-6),0)::bigint AS detail_views,
- coalesce(sum(d.outbound_clicks) FILTER (WHERE d.utc_day>=today.day-6),0)::bigint AS outbound_clicks,
- coalesce(sum(d.detail_views),0)::bigint AS total_detail_views,
- coalesce(sum(d.outbound_clicks),0)::bigint AS total_outbound_clicks,
- (count(d.utc_day)>0)::boolean AS has_history,
- (h.score IS NOT NULL)::boolean AS has_heat,
- coalesce(round(h.score::numeric/64000000),0)::bigint AS heat_score,
- (today.day-6)::text AS window_start,today.day::text AS window_end
-FROM game_channel_public g CROSS JOIN (SELECT (transaction_timestamp() AT TIME ZONE 'UTC')::date AS day) today
-LEFT JOIN game_interaction_days d ON d.game_id=g.id AND d.utc_day<=today.day
-LEFT JOIN game_current_heat h ON h.game_id=g.id
-WHERE g.public_id=sqlc.arg(public_id)
-GROUP BY today.day,h.score;
-
 -- name: RandomPublicGame :one
 WITH candidate AS MATERIALIZED (
  SELECT g.* FROM game_channel_public g

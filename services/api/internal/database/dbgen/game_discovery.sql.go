@@ -69,51 +69,6 @@ func (q *Queries) GameInteractionChannelAllowed(ctx context.Context, arg GameInt
 	return column_1, err
 }
 
-const gameInteractionStats = `-- name: GameInteractionStats :one
-SELECT coalesce(sum(d.detail_views) FILTER (WHERE d.utc_day>=today.day-6),0)::bigint AS detail_views,
- coalesce(sum(d.outbound_clicks) FILTER (WHERE d.utc_day>=today.day-6),0)::bigint AS outbound_clicks,
- coalesce(sum(d.detail_views),0)::bigint AS total_detail_views,
- coalesce(sum(d.outbound_clicks),0)::bigint AS total_outbound_clicks,
- (count(d.utc_day)>0)::boolean AS has_history,
- (h.score IS NOT NULL)::boolean AS has_heat,
- coalesce(round(h.score::numeric/64000000),0)::bigint AS heat_score,
- (today.day-6)::text AS window_start,today.day::text AS window_end
-FROM game_channel_public g CROSS JOIN (SELECT (transaction_timestamp() AT TIME ZONE 'UTC')::date AS day) today
-LEFT JOIN game_interaction_days d ON d.game_id=g.id AND d.utc_day<=today.day
-LEFT JOIN game_current_heat h ON h.game_id=g.id
-WHERE g.public_id=$1
-GROUP BY today.day,h.score
-`
-
-type GameInteractionStatsRow struct {
-	DetailViews         int64  `json:"detail_views"`
-	OutboundClicks      int64  `json:"outbound_clicks"`
-	TotalDetailViews    int64  `json:"total_detail_views"`
-	TotalOutboundClicks int64  `json:"total_outbound_clicks"`
-	HasHistory          bool   `json:"has_history"`
-	HasHeat             bool   `json:"has_heat"`
-	HeatScore           int64  `json:"heat_score"`
-	WindowStart         string `json:"window_start"`
-	WindowEnd           string `json:"window_end"`
-}
-
-func (q *Queries) GameInteractionStats(ctx context.Context, publicID string) (GameInteractionStatsRow, error) {
-	row := q.db.QueryRow(ctx, gameInteractionStats, publicID)
-	var i GameInteractionStatsRow
-	err := row.Scan(
-		&i.DetailViews,
-		&i.OutboundClicks,
-		&i.TotalDetailViews,
-		&i.TotalOutboundClicks,
-		&i.HasHistory,
-		&i.HasHeat,
-		&i.HeatScore,
-		&i.WindowStart,
-		&i.WindowEnd,
-	)
-	return i, err
-}
-
 const gameMarketRankings = `-- name: GameMarketRankings :many
 WITH settings AS (
  SELECT $2::timestamptz AS at,$3::text AS mode,$4::text AS country,

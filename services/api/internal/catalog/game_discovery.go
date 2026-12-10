@@ -26,25 +26,6 @@ func (s *Service) WithGameInteractions(enabled bool) *Service {
 	return s
 }
 
-func (s *Service) gameStatistics(ctx context.Context, q *dbgen.Queries, id string) (*GameStatistics, error) {
-	row, err := q.GameInteractionStats(ctx, id)
-	if err != nil {
-		return nil, classify(err)
-	}
-	if !s.gameInteractions && !row.HasHistory {
-		return nil, nil
-	}
-	stats := &GameStatistics{
-		DetailViews: row.DetailViews, OutboundClicks: row.OutboundClicks,
-		TotalDetailViews: row.TotalDetailViews, TotalOutboundClicks: row.TotalOutboundClicks,
-		WindowStart: row.WindowStart, WindowEnd: row.WindowEnd,
-	}
-	if row.HasHeat {
-		stats.HeatScore = &row.HeatScore
-	}
-	return stats, nil
-}
-
 func (s *Service) RandomGame(ctx context.Context, market ChannelMarket, locale, exclude string) (GameCard, error) {
 	if locale != "en" && locale != "zh" || exclude != "" && !ValidPublicID(exclude) {
 		return GameCard{}, ErrInvalid

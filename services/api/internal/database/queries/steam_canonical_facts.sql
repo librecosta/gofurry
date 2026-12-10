@@ -159,13 +159,17 @@ FROM steam_change_days;
 SELECT id FROM games WHERE public_id=$1;
 
 -- name: CurrentSteamFactBinding :one
-SELECT b.id::uuid AS id,b.external_key::text AS external_key FROM games g CROSS JOIN LATERAL game_steam_fact_binding(g.id) b(id,external_key) WHERE g.public_id=$1;
-
--- name: ActiveSteamFactBindingIDs :many
-SELECT steam_active_fact_bindings($1)::uuid AS id ORDER BY 1;
+SELECT b.id::uuid AS id,b.external_key::text AS external_key,
+ ARRAY(SELECT steam_active_fact_bindings(b.id) ORDER BY 1)::uuid[] AS binding_ids
+FROM games g CROSS JOIN LATERAL game_steam_fact_binding(g.id) b(id,external_key)
+WHERE g.public_id=$1;
 
 -- name: CurrentSteamDailyFacts :many
-SELECT p.kind,p.value,p.locale,p.market,p.egress,p.day,p.observed_at,p.confirmed_at,p.observation_id,p.normalizer,p.binding_id
+SELECT p.kind,p.value,p.locale,p.market,p.egress,p.day,p.observed_at,p.confirmed_at,p.observation_id,p.normalizer,p.binding_id,
+ EXISTS (SELECT 1 FROM game_source_media m
+  WHERE m.binding_id=p.binding_id AND m.egress_region=p.egress AND m.capability='steam.details'
+   AND m.output_schema=3 AND m.locale='en' AND m.store_country='us' AND m.ruleset='gofurry-steam-rich-3'
+   AND m.state='withdrawn' AND m.event_at>p.confirmed_at)::boolean AS withdrawn
 FROM (VALUES ('release'),('languages'),('free'),('windows'),('mac'),('linux')) AS kinds(kind)
 CROSS JOIN LATERAL steam_current_daily_fact(sqlc.arg(binding_ids)::uuid[],kinds.kind) p
 ORDER BY p.kind;
@@ -199,12 +203,6 @@ CROSS JOIN LATERAL (
 WHERE sqlc.arg(market)::text='' OR markets.market=sqlc.arg(market)
 ORDER BY p.store_country;
 
--- name: SteamCanonicalScopeWithdrawals :many
-SELECT binding_id,egress_region,max(event_at)::timestamptz AS event_at FROM game_source_media
-WHERE binding_id=ANY(sqlc.arg(binding_ids)::uuid[]) AND capability='steam.details' AND output_schema=3 AND locale='en' AND store_country='us'
- AND ruleset='gofurry-steam-rich-3' AND state='withdrawn'
-GROUP BY binding_id,egress_region;
-
 -- name: SteamFactsPlayerQuality :one
 SELECT count(DISTINCT d.utc_day)::int AS days,count(DISTINCT date_bin(CASE WHEN is_harvest_v2_steam_binding(b.id::text) THEN '1 hour'::interval ELSE '30 minutes'::interval END,(p.value->>1)::timestamptz,'2000-01-01 UTC'))::int AS samples,
   max((p.value->>1)::timestamptz)::timestamptz AS observed_at
@@ -232,9 +230,10 @@ WHERE g.public_id=sqlc.arg(public_id)::text
  AND (sqlc.arg(market)::text='' OR e.market=sqlc.arg(market) OR sqlc.arg(published_only)::boolean AND e.detector<>'game_price_transition')
  AND (sqlc.arg(egress)::text='' OR e.egress=sqlc.arg(egress) OR is_harvest_v2_steam_binding(b.id::text))
  AND (sqlc.arg(code)::text='' OR e.code=sqlc.arg(code))
- AND e.day BETWEEN sqlc.arg(from_day)::date AND sqlc.arg(through_day)::date
- AND (e.day,e.id)<(sqlc.arg(after_day)::date,sqlc.arg(after_id)::uuid)
-ORDER BY e.day DESC,e.id DESC LIMIT 31;
+ AND e.day BETWEEN coalesce(sqlc.narg(from_day)::date,(transaction_timestamp() AT TIME ZONE 'UTC')::date-399)
+  AND coalesce(sqlc.narg(through_day)::date,(transaction_timestamp() AT TIME ZONE 'UTC')::date-1)
+ AND (e.day,e.id)<(coalesce(sqlc.narg(after_day)::date,(transaction_timestamp() AT TIME ZONE 'UTC')::date),sqlc.arg(after_id)::uuid)
+ORDER BY e.day DESC,e.id DESC LIMIT sqlc.arg(take_rows);
 
 -- name: SteamChangeWorkBounds :one
 SELECT ((transaction_timestamp() AT TIME ZONE 'UTC')::date-399)::date AS first_day,

@@ -67,23 +67,6 @@ func (q *Queries) DirectoryGameTaxonomy(ctx context.Context, locale string) ([]D
 	return items, nil
 }
 
-const gamePublishedTaxonomy = `-- name: GamePublishedTaxonomy :one
-SELECT game_taxonomy_labels(g.published_information,$1::text)::jsonb AS labels
-FROM game_channel_public g WHERE g.public_id=$2::text
-`
-
-type GamePublishedTaxonomyParams struct {
-	Locale   string `json:"locale"`
-	PublicID string `json:"public_id"`
-}
-
-func (q *Queries) GamePublishedTaxonomy(ctx context.Context, arg GamePublishedTaxonomyParams) ([]byte, error) {
-	row := q.db.QueryRow(ctx, gamePublishedTaxonomy, arg.Locale, arg.PublicID)
-	var labels []byte
-	err := row.Scan(&labels)
-	return labels, err
-}
-
 const gameTaxonomyTermDomains = `-- name: GameTaxonomyTermDomains :many
 SELECT code,domain FROM game_taxonomy_terms WHERE code=ANY($1::text[])
 `

@@ -16,10 +16,6 @@ SELECT d.code AS domain,(CASE WHEN sqlc.arg(locale)::text='zh' THEN d.zh ELSE d.
  t.code,(CASE WHEN sqlc.arg(locale)::text='zh' THEN t.zh ELSE t.en END)::text AS name
 FROM game_taxonomy_domains d JOIN game_taxonomy_terms t ON t.domain=d.code ORDER BY d.position,t.position;
 
--- name: GamePublishedTaxonomy :one
-SELECT game_taxonomy_labels(g.published_information,sqlc.arg(locale)::text)::jsonb AS labels
-FROM game_channel_public g WHERE g.public_id=sqlc.arg(public_id)::text;
-
 -- name: ManagementCollectionTags :many
 SELECT t.code
 FROM game_collection_taxonomy_rules r JOIN game_taxonomy_terms t ON t.code=r.code

@@ -16,7 +16,7 @@ func GameChannel(service *catalog.Service, market catalog.ChannelMarket, view st
 			filters.Locale = "en"
 		}
 		seen := map[string]bool{}
-		invalid := false
+		invalid, homepage := false, false
 		c.Request().URI().QueryArgs().VisitAll(func(rawKey, rawValue []byte) {
 			key, value := string(rawKey), string(rawValue)
 			if seen[key] || value == "" || len(value) > 2048 {
@@ -27,6 +27,8 @@ func GameChannel(service *catalog.Service, market catalog.ChannelMarket, view st
 			switch {
 			case key == "locale":
 				filters.Locale = value
+			case key == "view" && view == "home" && value == "homepage":
+				homepage = true
 			case key == "after" && view != "home":
 				filters.After = value
 			case key == "limit" && view != "home":
@@ -85,6 +87,10 @@ func GameChannel(service *catalog.Service, market catalog.ChannelMarket, view st
 		ctx := c.Context()
 		switch view {
 		case "home":
+			if homepage {
+				data, err := service.HomepageGames(ctx, market, filters.Locale)
+				return catalogResponse(c, data, err)
+			}
 			data, err := service.GameHome(ctx, market, filters.Locale)
 			return catalogResponse(c, data, err)
 		case "directory":

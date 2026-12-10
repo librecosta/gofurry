@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useState, type ComponentProps } from 'react'
 import { CalendarIcon } from '@phosphor-icons/react/dist/ssr/Calendar'
 import { NewspaperIcon } from '@phosphor-icons/react/dist/ssr/Newspaper'
 import { TagIcon } from '@phosphor-icons/react/dist/ssr/Tag'
@@ -9,7 +9,8 @@ import { SegmentedControl } from '../main/ui/choices'
 import { Metric, Table } from '../main/ui/data-display'
 import { SectionHeader } from '../main/ui/editorial'
 import { SelectField } from '../main/ui/picker-fields'
-import { TimeSeriesChart } from '../main/ui/time-series-chart'
+import type { TimeSeriesChart as Chart } from '../main/ui/time-series-chart'
+import chartStyles from '../main/ui/time-series-chart.module.scss'
 import { GamePrice } from './game-card'
 import { profileCopy } from './profile-copy'
 import { countries, marketOffer, money, newsArticleID, storyURL, utcDate, type CanonicalRelease, type Country,
@@ -30,6 +31,18 @@ const copy = {
     market: 'Market', original: 'List price', current: 'Current price', low: 'Observed low, past year', unavailable: 'No quote',
     observed: 'Observed', noObservation: 'No observation', discount: 'Discount', price: 'Price', release: 'Release', news: 'News',
     all: 'All', keys: 'Use the arrow keys to browse observations. Home and End go to the first and last observation.' },
+}
+
+const LazyChart = lazy(() => import('../main/ui/time-series-chart').then(module => ({ default: module.TimeSeriesChart })))
+function TimeSeriesChart(props: ComponentProps<typeof Chart>) {
+  return <Suspense fallback={<div className={chartStyles.chart}>
+    {props.tracks.length > 1 && <ul className={chartStyles.legend} aria-hidden>
+      {props.tracks.map(track => <li key={track.id}>{track.name}</li>)}
+    </ul>}
+    <div className={chartStyles.plot}><div className={chartStyles.placeholder}>{props.placeholder}</div></div>
+  </div>}>
+    <LazyChart {...props} />
+  </Suspense>
 }
 
 const daily = 86400000
@@ -254,9 +267,11 @@ function Charts({ data, playerData, page, source, market, setMarket, rangeContro
 }
 
 export type InsightsSample = (app: string, market: Country, range: number) => Insights
+export type InsightsCache = Map<string, { data: Insights; expiresAt: number }>
+const insightsReuseMs = 60_000
 
-export default function ProfileInsights({ page, sources, market, onMarketChange, sample }: {
-  page: ReadyProfile; sources: GameSource[]; market: Country; onMarketChange: (market: Country) => void; sample?: InsightsSample
+export default function ProfileInsights({ page, sources, market, onMarketChange, sample, cache }: {
+  page: ReadyProfile; sources: GameSource[]; market: Country; onMarketChange: (market: Country) => void; sample?: InsightsSample; cache: InsightsCache
 }) {
   const { id, locale, region } = page
   const m = profileCopy[locale]
@@ -265,27 +280,34 @@ export default function ProfileInsights({ page, sources, market, onMarketChange,
   const [range, setRange] = useState(30)
   const [revision, retry] = useState(0)
   const [result, setResult] = useState<{ key: string; data?: Insights }>()
-  const cache = useRef(new Map<string, Insights>())
-  const key = [id, app, market, range].join('/')
+  const sourceKey = [region, locale, id, app].join('/') + '/'
+  const key = sourceKey + market + '/' + range
   const source = sources.find(source => source.external_key === app)
-  const data = (sample && app ? sample(app, market, range) : undefined) ?? cache.current.get(key)
-  const previous = result?.data?.app_id === app ? result?.data : undefined
+  const cached = cache.get(key)
+  const reusable = cached && cached.expiresAt > Date.now() ? cached.data : undefined
+  const data = (sample && app ? sample(app, market, range) : undefined) ?? (result?.key === key ? result.data : reusable)
+  const previous = result?.key.startsWith(sourceKey) ? result.data : undefined
   const playerData = data ?? (previous?.range === range ? previous : undefined)
   const stats = data?.players ?? previous?.players
   const sizes = Array.from(new Set([...(data?.ranges ?? previous?.ranges ?? [7, 30]), range])).sort((a, b) => a - b)
 
   useEffect(() => {
-    if (!app || sample || cache.current.has(key)) return
+    const existing = cache.get(key)
+    if (!app || sample || (existing && existing.expiresAt > Date.now())) return
     const controller = new AbortController()
     readGameExtra({ data: { id, locale, region, app, country: market, range, view: 'insights' }, signal: controller.signal }).then(reply => {
       if (controller.signal.aborted) return
       const value = reply.state === 'ready' && 'price_days' in reply.data && reply.data.store_country === market && reply.data.app_id === app
         ? reply.data : undefined
-      if (value) cache.current.set(key, value)
+      if (value) {
+        cache.delete(key)
+        cache.set(key, { data: value, expiresAt: Date.now() + insightsReuseMs })
+        if (cache.size > 12) cache.delete(cache.keys().next().value!)
+      }
       setResult({ key, data: value })
     }, () => { if (!controller.signal.aborted) setResult({ key }) })
     return () => controller.abort()
-  }, [key, id, locale, region, app, market, range, revision, sample])
+  }, [key, id, locale, region, app, market, range, revision, sample, cache])
 
   if (!source) return null
   const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format
@@ -306,8 +328,8 @@ export default function ProfileInsights({ page, sources, market, onMarketChange,
         <Metric label={c.peak} value={stats ? number(stats.peak) : '—'} />
         <Metric label={c.average} value={stats ? number(stats.average) : '—'} />
       </div>
-      {stats && <p className={styles.coverage}>{c.latest} <time dateTime={stats.latest.observed_at}>{utcDate(stats.latest.observed_at, locale, true)}</time>
-        {' · '}{c.coverage} {stats.days}/30</p>}
+      <p className={styles.coverage} aria-hidden={!stats}>{stats ? <>{c.latest} <time dateTime={stats.latest.observed_at}>{utcDate(stats.latest.observed_at, locale, true)}</time>
+        {' · '}{c.coverage} {stats.days}/30</> : '\u00a0'}</p>
     </section>
     <Charts data={data} playerData={playerData} page={page} source={source} market={market}
       setMarket={onMarketChange} rangeControl={rangeControl} loading={result?.key === key

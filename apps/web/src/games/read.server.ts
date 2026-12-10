@@ -69,12 +69,13 @@ function decode(kind: Kind, value: unknown, view: Criteria['view']): Home | Dire
 }
 
 export async function readGames(kind: Kind, locale: Locale, region: Region, criteria: Criteria, signal: AbortSignal,
-  { id, limit }: { id?: string; limit?: number } = {}) {
+  { id, limit, homepage }: { id?: string; limit?: number; homepage?: boolean } = {}) {
   if ((webConfig().region) !== region) throw new Error('Game deployment mismatch')
   const resource = kind === 'members' ? 'collections/' + id : kind === 'home' ? 'discovery' : kind
   const url = new URL('/api/v1/games/' + resource, webConfig().api_origin)
   url.search = criteriaQuery(criteria)
   url.searchParams.set('locale', locale)
+  if (kind === 'home' && homepage) url.searchParams.set('view', 'homepage')
   if (limit !== undefined) url.searchParams.set('limit', String(limit))
   const response = await readCatalogAPI(url, AbortSignal.any([signal, AbortSignal.timeout(3000)]))
   if (!response.ok) {

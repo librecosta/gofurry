@@ -20,7 +20,7 @@ export const readHomepage = createServerFn({ method: 'GET' }).validator((locale:
   const signal = getRequest().signal
   const [sitesRead, gamesRead, editorialRead] = await Promise.allSettled([
     readHome(signal),
-    readGames('home', locale, region, {}, signal),
+    readGames('home', locale, region, {}, signal, { homepage: true }),
     readHomepageEditorial(locale, signal),
   ])
   const sites = sitesRead.status === 'fulfilled' ? sitesRead.value : undefined

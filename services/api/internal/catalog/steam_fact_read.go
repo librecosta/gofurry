@@ -56,8 +56,17 @@ type PublicSteamFacts struct {
 }
 
 type SteamFactEvidence struct {
-	dbgen.CurrentSteamDailyFactsRow
-	Value jsontext.Value `json:"value"`
+	Kind          string             `json:"kind"`
+	Value         jsontext.Value     `json:"value"`
+	Locale        string             `json:"locale"`
+	Market        string             `json:"market"`
+	Egress        string             `json:"egress"`
+	Day           pgtype.Date        `json:"day"`
+	ObservedAt    pgtype.Timestamptz `json:"observed_at"`
+	ConfirmedAt   pgtype.Timestamptz `json:"confirmed_at"`
+	ObservationID uuid.UUID          `json:"observation_id"`
+	Normalizer    int32              `json:"normalizer"`
+	BindingID     uuid.UUID          `json:"binding_id"`
 }
 
 type SteamChangeEvidence struct {
@@ -137,35 +146,24 @@ func readSteamFacts(ctx context.Context, q *dbgen.Queries, id, egress, market, l
 		return out, err
 	}
 	out.TrackingID, out.AppID = binding.ID, binding.ExternalKey
-	bindings, err := q.ActiveSteamFactBindingIDs(ctx, binding.ID)
-	if err != nil {
-		return out, err
-	}
+	bindings := binding.BindingIds
 	rows, err := q.CurrentSteamDailyFacts(ctx, bindings)
 	if err != nil {
 		return out, err
 	}
 	out.Sources = make([]SteamFactEvidence, 0, len(rows))
-	withdrawals, err := q.SteamCanonicalScopeWithdrawals(ctx, bindings)
-	if err != nil {
-		return out, err
-	}
-	type factScope struct {
-		binding uuid.UUID
-		egress  string
-	}
-	latestWithdrawal := make(map[factScope]time.Time, len(withdrawals))
-	for _, withdrawal := range withdrawals {
-		latestWithdrawal[factScope{withdrawal.BindingID, withdrawal.EgressRegion}] = withdrawal.EventAt.Time
-	}
 	out.Quality = make(map[string]SteamFactStatus, 6)
 	for _, kind := range []string{"release", "languages", "free", "windows", "mac", "linux"} {
 		out.Quality[kind] = SteamFactStatus{Quality: "not_observed"}
 	}
 	for _, source := range rows {
-		out.Sources = append(out.Sources, SteamFactEvidence{source, jsontext.Value(source.Value)})
+		out.Sources = append(out.Sources, SteamFactEvidence{
+			Kind: source.Kind, Value: jsontext.Value(source.Value), Locale: source.Locale, Market: source.Market,
+			Egress: source.Egress, Day: source.Day, ObservedAt: source.ObservedAt, ConfirmedAt: source.ConfirmedAt,
+			ObservationID: source.ObservationID, Normalizer: source.Normalizer, BindingID: source.BindingID,
+		})
 		status := freshness(source.ObservedAt.Time, 7*24*time.Hour)
-		if latestWithdrawal[factScope{source.BindingID, source.Egress}].After(source.ConfirmedAt.Time) {
+		if source.Withdrawn {
 			status = "unavailable"
 		}
 		out.Quality[source.Kind] = SteamFactStatus{Quality: status, ObservedAt: &source.ObservedAt.Time}
@@ -190,11 +188,12 @@ func readSteamFacts(ctx context.Context, q *dbgen.Queries, id, egress, market, l
 			return out, err
 		}
 	}
-	if review, err := q.SteamFirstAvailableReview(ctx, bindings); err == nil {
-		out.AvailabilityReview = &review
-
-	} else if !errors.Is(err, pgx.ErrNoRows) {
-		return out, err
+	if management {
+		if review, err := q.SteamFirstAvailableReview(ctx, bindings); err == nil {
+			out.AvailabilityReview = &review
+		} else if !errors.Is(err, pgx.ErrNoRows) {
+			return out, err
+		}
 	}
 	players, err := q.SteamFactsPlayerQuality(ctx, dbgen.SteamFactsPlayerQualityParams{BindingIds: bindings, EgressRegion: egress})
 	if err != nil {
@@ -263,7 +262,7 @@ func steamChanges(ctx context.Context, q *dbgen.Queries, id, egress string, filt
 		return out, err
 	}
 	a := dbgen.ListSteamGameChangesParams{PublicID: id, Egress: egress, Market: filter.Market, Code: filter.Code, GameSource: filter.GameSource, FromDay: bounds.FirstDay,
-		ThroughDay: bounds.LastDay, PublishedOnly: public, AfterDay: pgtype.Date{Time: bounds.LastDay.Time.AddDate(0, 0, 1), Valid: true}}
+		ThroughDay: bounds.LastDay, PublishedOnly: public, AfterDay: pgtype.Date{Time: bounds.LastDay.Time.AddDate(0, 0, 1), Valid: true}, TakeRows: 31}
 	if filter.From != "" {
 		a.FromDay, err = parseSteamDay(filter.From)
 		if err != nil {

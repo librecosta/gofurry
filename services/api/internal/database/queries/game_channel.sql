@@ -185,13 +185,16 @@ FROM total LEFT JOIN picked e ON true ORDER BY e.bucket,e.ordering,e.name_key CO
 
 -- name: GameChannelHome :many
 WITH settings AS (
- SELECT sqlc.arg(locale)::text AS locale,sqlc.arg(country)::text AS country,sqlc.arg(currency)::text AS currency,sqlc.arg(egress)::text AS egress
+ SELECT sqlc.arg(locale)::text AS locale,sqlc.arg(country)::text AS country,sqlc.arg(currency)::text AS currency,
+  sqlc.arg(egress)::text AS egress,sqlc.arg(homepage)::boolean AS homepage
 ), facts AS MATERIALIZED (
  SELECT g.id,g.public_id,f.genres,f.systems,f.release_state,f.release_day,f.release
  FROM game_channel_public g CROSS JOIN settings p
  CROSS JOIN LATERAL game_channel_facts(g.id,g.intake_display_source,CASE p.locale WHEN 'zh' THEN 'zh-cn' ELSE 'en' END,p.country,p.egress) f(genres,systems,developers,release_state,release_day,release)
+), market_settings AS MATERIALIZED (
+ SELECT * FROM settings WHERE NOT homepage
 ), markets AS MATERIALIZED (
- SELECT q.game_id,q.game_source_id,q.price,q.discount,q.confirmed_at FROM settings p
+ SELECT q.game_id,q.game_source_id,q.price,q.discount,q.confirmed_at FROM market_settings p
  CROSS JOIN LATERAL game_market_quotes(p.country,p.currency,p.egress,CASE p.locale WHEN 'zh' THEN 'zh-cn' ELSE 'en' END,statement_timestamp())
  q(game_id,game_source_id,confirmed_at,price,final,discount) JOIN game_channel_public g ON g.id=q.game_id
 ), quotes AS (
@@ -203,16 +206,16 @@ WITH settings AS (
 ), lanes(kind,slot,ranking,id) AS (
  SELECT 'recent','',row_number() OVER (ORDER BY x.first_published_at DESC,x.public_id),x.id FROM (
   SELECT id,first_published_at,public_id FROM game_channel_public WHERE first_published_at IS NOT NULL
-  ORDER BY first_published_at DESC,public_id LIMIT 8) x
+  ORDER BY first_published_at DESC,public_id LIMIT CASE WHEN sqlc.arg(homepage)::boolean THEN 5 ELSE 8 END) x
  UNION ALL
  SELECT 'upcoming','',row_number() OVER (ORDER BY x.planned_day NULLS LAST,x.public_id),x.id FROM (
   SELECT id,coalesce(release_day,(release->>'window_start')::date) AS planned_day,public_id
   FROM facts WHERE release_state='upcoming' AND coalesce(release_day,(release->>'window_end')::date,'infinity'::date)
    >=(statement_timestamp() AT TIME ZONE 'UTC')::date
-  ORDER BY planned_day NULLS LAST,public_id LIMIT 6) x
+  ORDER BY planned_day NULLS LAST,public_id LIMIT CASE WHEN sqlc.arg(homepage)::boolean THEN 4 ELSE 6 END) x
  UNION ALL
  SELECT 'released','',row_number() OVER (ORDER BY x.release_day DESC,x.public_id),x.id FROM (
-  SELECT id,release_day,public_id FROM facts WHERE release_state='released'
+  SELECT id,release_day,public_id FROM facts WHERE NOT sqlc.arg(homepage)::boolean AND release_state='released'
   AND release_day BETWEEN (statement_timestamp() AT TIME ZONE 'UTC')::date-90 AND (statement_timestamp() AT TIME ZONE 'UTC')::date
   ORDER BY release_day DESC,public_id LIMIT 4) x
  UNION ALL
@@ -220,19 +223,21 @@ WITH settings AS (
   SELECT game_id,discount FROM discounts ORDER BY discount DESC,game_id LIMIT 8) x
  UNION ALL
  SELECT 'free','',row_number() OVER (ORDER BY x.first_published_at DESC,x.public_id),x.id FROM (
-  SELECT g.id,g.first_published_at,g.public_id FROM game_channel_public g WHERE
-  game_free_distribution(g.id) OR EXISTS (SELECT 1 FROM markets q WHERE q.game_id=g.id AND q.price->>'state'='free')
+  SELECT g.id,g.first_published_at,g.public_id FROM game_channel_public g WHERE NOT sqlc.arg(homepage)::boolean AND
+  (game_free_distribution(g.id) OR EXISTS (SELECT 1 FROM markets q WHERE q.game_id=g.id AND q.price->>'state'='free'))
   ORDER BY first_published_at DESC NULLS LAST,public_id LIMIT 4) x
  UNION ALL
  SELECT 'trending','',row_number() OVER (ORDER BY h.score DESC,g.public_id),g.id
  FROM (SELECT h.game_id,h.score FROM game_current_heat h JOIN game_channel_public g ON g.id=h.game_id
-  ORDER BY h.score DESC,g.public_id LIMIT 6) h JOIN game_channel_public g ON g.id=h.game_id
+  ORDER BY h.score DESC,g.public_id LIMIT CASE WHEN sqlc.arg(homepage)::boolean THEN 4 ELSE 6 END) h JOIN game_channel_public g ON g.id=h.game_id
 )
 SELECT l.kind,l.slot::text AS slot,l.ranking,(game_channel_card(g.id,g.public_id,g.slug,g.first_published_at,
  p.locale,f.genres,f.systems,f.release_state,f.release,
  CASE l.kind WHEN 'offers' THEN d.price WHEN 'free' THEN free.price ELSE q.price END)
- || jsonb_build_object('heat_score',round(h.score::numeric/64000000)::bigint,'free_distribution',game_free_distribution(g.id) OR EXISTS (SELECT 1 FROM markets fm WHERE fm.game_id=g.id AND fm.price->>'state'='free'),
-  'portrait',game_public_image(g.id,p.locale,'portrait'),'background',game_public_image(g.id,p.locale,'background')))::jsonb AS payload
+ || jsonb_build_object('heat_score',round(h.score::numeric/64000000)::bigint)
+ || CASE WHEN p.homepage THEN '{}'::jsonb ELSE jsonb_build_object(
+  'free_distribution',game_free_distribution(g.id) OR EXISTS (SELECT 1 FROM markets fm WHERE fm.game_id=g.id AND fm.price->>'state'='free'),
+  'portrait',game_public_image(g.id,p.locale,'portrait'),'background',game_public_image(g.id,p.locale,'background')) END)::jsonb AS payload
 FROM lanes l JOIN game_channel_public g ON g.id=l.id CROSS JOIN settings p
 JOIN facts f ON f.id=g.id LEFT JOIN quotes q ON q.game_id=g.id
 LEFT JOIN discounts d ON d.game_id=g.id AND l.kind='offers'
@@ -305,10 +310,19 @@ WITH collections AS MATERIALIZED (
   OR (r.name_key=sqlc.arg(after_name)::text COLLATE "C" AND r.public_id>sqlc.arg(after_id)::text)))
  ORDER BY r.bucket,r.ordering,CASE WHEN sqlc.arg(sort_key)::text='name_desc' THEN r.name_key END DESC,r.name_key,r.public_id
  LIMIT sqlc.arg(take_rows)::integer
+), artwork_slots AS (
+ -- Narrow the projection to games with an assigned published asset in
+ -- either preview slot. The public image functions still decide eligibility.
+ SELECT i.game_id,bool_or(i.slot='cover') AS has_cover,bool_or(i.slot='portrait') AS has_portrait
+ FROM game_asset_presentation_items i
+ JOIN (SELECT DISTINCT m.game_id FROM picked p JOIN visible m ON m.collection_id=p.id) g ON g.game_id=i.game_id
+ WHERE i.surface='published' AND i.slot IN ('cover','portrait')
+ GROUP BY i.game_id
 ), artwork AS MATERIALIZED (
- SELECT g.game_id,game_public_cover(g.game_id,sqlc.arg(locale)::text) AS cover,
-  game_public_image(g.game_id,sqlc.arg(locale)::text,'portrait') AS portrait
- FROM (SELECT DISTINCT m.game_id FROM picked p JOIN visible m ON m.collection_id=p.id) g
+ SELECT game_id,
+  CASE WHEN has_cover THEN game_public_cover(game_id,sqlc.arg(locale)::text) END AS cover,
+  CASE WHEN has_portrait THEN game_public_image(game_id,sqlc.arg(locale)::text,'portrait') END AS portrait
+ FROM artwork_slots
 ), previews AS (
  SELECT m.collection_id,m.public_id,a.cover,a.portrait,
  row_number() OVER (PARTITION BY m.collection_id ORDER BY m.position NULLS LAST,
@@ -383,9 +397,26 @@ ORDER BY f.slot;
 UPDATE game_channel_features SET entity_id=sqlc.narg(entity_id)::uuid,revision=revision+1
 WHERE slot=sqlc.arg(slot) AND revision=sqlc.arg(expected_revision) RETURNING revision;
 
--- name: GameProfileRelease :one
+-- name: GameProfileSummaryFacts :one
 SELECT f.release_state::text AS release_state,f.release::jsonb AS release,game_free_distribution(g.id)::boolean AS free_distribution,
- g.first_published_at,f.systems::text[] AS systems
-FROM game_channel_public g CROSS JOIN LATERAL
- game_channel_facts(g.id,g.intake_display_source,sqlc.arg(language),sqlc.arg(country),sqlc.arg(egress)) f(genres,systems,developers,release_state,release_day,release)
+ g.first_published_at,f.systems::text[] AS systems,
+ game_taxonomy_labels(g.published_information,sqlc.arg(locale)::text)::jsonb AS taxonomy,
+ stats.*
+FROM game_channel_public g
+CROSS JOIN LATERAL game_channel_facts(g.id,g.intake_display_source,sqlc.arg(language),sqlc.arg(country),sqlc.arg(egress))
+ f(genres,systems,developers,release_state,release_day,release)
+CROSS JOIN LATERAL (
+ SELECT coalesce(sum(d.detail_views) FILTER (WHERE d.utc_day>=today.day-6),0)::bigint AS detail_views,
+ coalesce(sum(d.outbound_clicks) FILTER (WHERE d.utc_day>=today.day-6),0)::bigint AS outbound_clicks,
+ coalesce(sum(d.detail_views),0)::bigint AS total_detail_views,
+ coalesce(sum(d.outbound_clicks),0)::bigint AS total_outbound_clicks,
+ (count(d.utc_day)>0)::boolean AS has_history,
+ (h.score IS NOT NULL)::boolean AS has_heat,
+ coalesce(round(h.score::numeric/64000000),0)::bigint AS heat_score,
+ (today.day-6)::text AS window_start,today.day::text AS window_end
+ FROM (SELECT (transaction_timestamp() AT TIME ZONE 'UTC')::date AS day) today
+ LEFT JOIN game_interaction_days d ON d.game_id=g.id AND d.utc_day<=today.day
+ LEFT JOIN game_current_heat h ON h.game_id=g.id
+ GROUP BY today.day,h.score
+) stats
 WHERE g.public_id=sqlc.arg(public_id);

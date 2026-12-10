@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Locale } from '../locale-path'
 import { SegmentedControl } from '../main/ui/choices'
 import { DescriptionList, Table } from '../main/ui/data-display'
@@ -22,8 +22,19 @@ export type PublicGameRichDetails = {
 }
 
 export function RichHTML({ html }: { html: string }) {
-  // The public DTO contains the canonical, reviewed GoFurry HTML snapshot.
-  return <div className={styles.richBody} dangerouslySetInnerHTML={{ __html: html }} />
+  const body = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    body.current?.querySelectorAll<HTMLImageElement>('img[loading="lazy"]:not([width][height])').forEach(image => {
+      if (image.complete && image.currentSrc) image.dataset.loaded = ''
+    })
+  }, [html])
+  // Images without source dimensions need a layout box before the browser can
+  // tell which lazy images are near the viewport.
+  return <div ref={body} className={styles.richBody} onLoadCapture={event => {
+    if (event.target instanceof HTMLImageElement) event.target.dataset.loaded = ''
+  }} onErrorCapture={event => {
+    if (event.target instanceof HTMLImageElement) event.target.dataset.loaded = ''
+  }} dangerouslySetInnerHTML={{ __html: html }} />
 }
 
 export function ProfileIntroduction({ value, locale }: { value?: PublicGameRichDetails; locale: Locale }) {

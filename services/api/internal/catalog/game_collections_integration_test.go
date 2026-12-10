@@ -59,7 +59,7 @@ func TestPublicCollectionsPostgreSQL(t *testing.T) {
 	ok(t, pool.QueryRow(ctx, `SELECT code FROM game_taxonomy_terms t WHERE domain='genre' AND NOT EXISTS
 		(SELECT 1 FROM game_channel_published g WHERE game_taxonomy_codes(g.published_information) @> ARRAY[t.code]) ORDER BY code LIMIT 1`).Scan(&term))
 
-	createGame := func(name, slot, rating string) string {
+	createGame := func(name, slot, rating string, sharedObject ...string) string {
 		t.Helper()
 		g, err := service.CreateGame(ctx, GameInput{
 			Editorial:   Editorial{Localizations: []Localization{{Locale: "en", Name: name + token}, {Locale: "zh", Name: name + "溪谷" + token}}},
@@ -69,9 +69,13 @@ func TestPublicCollectionsPostgreSQL(t *testing.T) {
 		games = append(games, g.PublicID)
 		if slot != "" {
 			key := fmt.Sprintf("games/images/%x.webp", sha256.Sum256([]byte(g.PublicID)))
-			_, err := q.ReserveGameImage(ctx, dbgen.ReserveGameImageParams{ObjectKey: key, Width: 360, Height: 540})
-			ok(t, err)
-			ok(t, q.MarkGameImageReady(ctx, key))
+			if len(sharedObject) > 0 {
+				key = sharedObject[0]
+			} else {
+				_, err := q.ReserveGameImage(ctx, dbgen.ReserveGameImageParams{ObjectKey: key, Width: 360, Height: 540})
+				ok(t, err)
+				ok(t, q.MarkGameImageReady(ctx, key))
+			}
 			result := manage("game.asset_add", func(ctx context.Context, managed *Service) (ManagementResult, error) {
 				return managed.AddEditorialGameAsset(ctx, g.PublicID, EditorialGameAsset{Revision: g.Revision, ObjectKey: key})
 			})
@@ -517,5 +521,30 @@ func TestPublicCollectionsPostgreSQL(t *testing.T) {
 		put(bindings[0], releaseDay("available", "2020-01-01"), now)
 		_, err = service.PublicGameCollection(ctx, intl, chronology.PublicID, filter)
 		want(t, err, ErrInvalid)
+	})
+
+	t.Run("shared automatic members and duplicate cover", func(t *testing.T) {
+		object := fmt.Sprintf("games/images/%x.webp", sha256.Sum256([]byte(manualA)))
+		duplicate := createGame("Duplicate cover", "cover", "sfw", object)
+		ids := make(map[string]bool)
+		for _, title := range []string{"Shared artwork A " + token, "Shared artwork B " + token} {
+			group := makeCollection(title, "", []string{missing, manualA, duplicate})
+			_, err := service.SaveCollectionComposition(ctx, group.PublicID, CollectionCompositionEdit{
+				Revision: group.Revision, Localizations: group.Localizations,
+				Composition: CollectionConfiguration{Rules: rules, Manual: group.Members, Excluded: []string{}},
+			})
+			ok(t, err)
+			ids[group.PublicID] = true
+		}
+		page := read(intl, ChannelCriteria{Locale: "en", Keyword: "Shared artwork"})
+		if len(page.Items) != 2 {
+			t.Fatalf("missing shared collections: %+v", page)
+		}
+		for _, item := range page.Items {
+			if !ids[item.PublicID] || item.MemberCount <= 3 || len(item.PreviewGames) != 3 || item.PreviewGames[0].PublicID != manualA ||
+				slices.ContainsFunc(item.PreviewGames, func(game CollectionPreviewGame) bool { return game.PublicID == duplicate || game.PublicID == missing }) {
+				t.Fatalf("duplicate or absent cover prevented preview backfill: %+v", item)
+			}
+		}
 	})
 }

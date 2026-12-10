@@ -519,6 +519,14 @@ func SteamMediaURL(raw string) string {
 }
 
 func (s *Service) GameHome(ctx context.Context, market ChannelMarket, locale string) (GameChannel, error) {
+	return s.gameDiscovery(ctx, market, locale, false)
+}
+
+func (s *Service) HomepageGames(ctx context.Context, market ChannelMarket, locale string) (GameChannel, error) {
+	return s.gameDiscovery(ctx, market, locale, true)
+}
+
+func (s *Service) gameDiscovery(ctx context.Context, market ChannelMarket, locale string, homepage bool) (GameChannel, error) {
 	if locale != "zh" && locale != "en" {
 		return GameChannel{}, ErrInvalid
 	}
@@ -533,16 +541,12 @@ func (s *Service) GameHome(ctx context.Context, market ChannelMarket, locale str
 	}
 	defer tx.Rollback(context.Background())
 	country, currency, egress := market.scope()
-	rows, err := q.GameChannelHome(ctx, dbgen.GameChannelHomeParams{Locale: locale, Country: country, Currency: currency, Egress: egress})
+	rows, err := q.GameChannelHome(ctx, dbgen.GameChannelHomeParams{Locale: locale, Country: country, Currency: currency, Egress: egress, Homepage: homepage})
 	if err != nil {
 		return GameChannel{}, classify(err)
 	}
 	result := GameChannel{Recent: []GameCard{}, Upcoming: []GameCard{}, Released: []GameCard{}, Offers: []GameCard{}, Free: []GameCard{}, Trending: []GameCard{},
-		Collections: []CollectionSummary{}, News: []ChannelNews{}}
-	result.Genres, result.Resources, err = readPublicGameOverviewEditorial(ctx, q, locale)
-	if err != nil {
-		return GameChannel{}, classify(err)
-	}
+		Collections: []CollectionSummary{}, News: []ChannelNews{}, Genres: []EditorialLabel{}, Resources: []GameOverviewResource{}}
 	lanes := map[string]*[]GameCard{"recent": &result.Recent, "upcoming": &result.Upcoming, "released": &result.Released, "offers": &result.Offers, "free": &result.Free, "trending": &result.Trending}
 	for _, r := range rows {
 		card, err := s.decodeGameCard(r.Payload)
@@ -553,16 +557,22 @@ func (s *Service) GameHome(ctx context.Context, market ChannelMarket, locale str
 			*lane = append(*lane, card)
 		}
 	}
-	collections, err := q.FeaturedGameCollections(ctx)
-	if err != nil {
-		return GameChannel{}, classify(err)
-	}
-	for _, r := range collections {
-		item, err := collectionSummary(r.PublicID, r.Slug, r.Localizations, r.FirstPublishedAt)
+	if !homepage {
+		result.Genres, result.Resources, err = readPublicGameOverviewEditorial(ctx, q, locale)
 		if err != nil {
-			return GameChannel{}, err
+			return GameChannel{}, classify(err)
 		}
-		result.Collections = append(result.Collections, item)
+		collections, err := q.FeaturedGameCollections(ctx)
+		if err != nil {
+			return GameChannel{}, classify(err)
+		}
+		for _, r := range collections {
+			item, err := collectionSummary(r.PublicID, r.Slug, r.Localizations, r.FirstPublishedAt)
+			if err != nil {
+				return GameChannel{}, err
+			}
+			result.Collections = append(result.Collections, item)
+		}
 	}
 	news, err := q.GameChannelNews(ctx, locale)
 	if err != nil {
