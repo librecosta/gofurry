@@ -37,7 +37,7 @@ test('health probes and direct SSR navigation', async ({ request }) => {
   expect(await missing.text()).toMatch(/aria-label="(?:GoFurry footer|GoFurry 页脚)"/)
 })
 
-test('information pages publish localized metadata and keep placeholders out of search', async ({ request }) => {
+test('information pages publish localized metadata and keep review drafts and placeholders out of search', async ({ request }) => {
   const alternate = process.env.WEB_REGION === 'INTL' ? 'zh' : 'en'
   const prefix = '/' + alternate
   const defaultLanguage = alternate === 'en' ? 'zh' : 'en'
@@ -45,6 +45,7 @@ test('information pages publish localized metadata and keep placeholders out of 
     '/about': { zh: '了解 GoFurry。我们为 Furry 社群提供内容发现与服务', en: 'Learn about GoFurry, a discovery and services platform' },
     '/advertising': { zh: 'GoFurry 面向 Furry 创作者、游戏开发者、社区及相关品牌提供广告与赞助合作', en: 'GoFurry offers display advertising and sponsorships for the furry community' },
     '/contact': { zh: '联系 GoFurry，咨询商务合作', en: 'Contact GoFurry about partnerships, listings and corrections' },
+    '/terms': { zh: 'GoFurry 服务条款审核草稿', en: 'Draft GoFurry terms of service' },
   }
   for (const path of ['/about', '/advertising', '/contact', '/terms', '/privacy', '/legal']) {
     for (const target of [path, prefix + path]) {
@@ -52,18 +53,20 @@ test('information pages publish localized metadata and keep placeholders out of 
       expect(response.status()).toBe(200)
       const html = await response.text()
       const description = descriptions[path]
+      if (!description || path === '/terms') {
+        expect(response.headers()['x-robots-tag']).toBe('noindex')
+        expect(html).toContain('name="robots" content="noindex"')
+      } else {
+        expect(response.headers()['x-robots-tag']).toBeUndefined()
+        expect(html).not.toContain('name="robots" content="noindex"')
+      }
       if (description) {
         const origin = new URL(response.url()).origin
         const language = target === path ? defaultLanguage : alternate
-        expect(response.headers()['x-robots-tag']).toBeUndefined()
-        expect(html).not.toContain('name="robots" content="noindex"')
         expect(html).toContain(`name="description" content="${description[language]}`)
         expect(html).toContain(`rel="canonical" href="${origin}${target}"`)
         expect(html).toContain(`rel="alternate" hrefLang="${alternate}" href="${origin}${prefix}${path}"`)
         expect(html).toContain(`rel="alternate" hrefLang="${defaultLanguage}" href="${origin}${path}"`)
-      } else {
-        expect(response.headers()['x-robots-tag']).toBe('noindex')
-        expect(html).toContain('name="robots" content="noindex"')
       }
       expect(html).toContain('href="' + target + '"')
       expect(html).not.toContain('data-variant="channel"')
@@ -73,6 +76,55 @@ test('information pages publish localized metadata and keep placeholders out of 
   }
   expect((await request.get(prefix)).status()).toBe(200)
   expect((await request.get('/fr/about')).status()).toBe(404)
+})
+
+test('terms draft links to eight localized sections and follows the deployment content rules', async ({ page }) => {
+  const international = process.env.WEB_REGION === 'INTL'
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  for (const text of [
+    {
+      prefix: international ? '' : '/en', contents: 'Contents', title: 'Terms of Service', draft: 'Draft for development review.',
+      listings: 'Listings & Information', advertising: 'Advertising', contact: 'Contact', contactHeading: '8. Updates & Contact',
+      regionalRule: international ? 'The international site shows content rated SFW by default.' : 'Public listings on the Chinese site only show content rated SFW.',
+    },
+    {
+      prefix: international ? '/zh' : '', contents: '目录', title: '服务条款', draft: '待审核初稿，仅供开发验收。',
+      listings: '内容收录', advertising: '广告合作', contact: '联系我们', contactHeading: '8. 条款更新与联系',
+      regionalRule: international ? '国际站默认展示标为 SFW 的内容。' : '国内站的公开目录仅展示标为 SFW 的内容。',
+    },
+  ]) {
+    const path = text.prefix + '/terms'
+    await page.goto(path)
+    const main = page.getByRole('main')
+    await expect(main.getByRole('heading', { level: 1 })).toHaveText(text.title)
+    await expect(main.getByText(text.draft, { exact: true })).toBeVisible()
+    await expect(main.locator('time')).toHaveAttribute('datetime', '2026-12-11')
+    const contents = main.getByRole('navigation', { name: text.contents })
+    const entries = contents.getByRole('link')
+    await expect(entries).toHaveCount(8)
+    const targets = ['service-scope', 'use-of-services', 'listings', 'third-party-services', 'advertising-and-sponsorship',
+      'intellectual-property', 'service-availability', 'updates-and-contact']
+    for (const [index, id] of targets.entries()) {
+      await expect(entries.nth(index)).toHaveAttribute('href', path + '#' + id)
+      await expect(main.locator('h2#' + id)).toHaveText(new RegExp(`^${index + 1}\\. `))
+    }
+    await contents.getByRole('link', { name: text.listings }).focus()
+    await page.keyboard.press('Enter')
+    await expect(page).toHaveURL(new RegExp(path + '#listings$'))
+    const listings = main.getByRole('region', { name: '3. ' + text.listings })
+    await expect(listings.getByRole('heading')).toBeFocused()
+    await expect(listings.getByRole('heading')).toBeInViewport()
+    await expect(listings).toContainText(text.regionalRule)
+    expect((await listings.textContent())?.includes('NSFW')).toBe(international)
+
+    await expect(main.locator('#advertising-and-sponsorship').locator('..').getByRole('link', { name: text.advertising }))
+      .toHaveAttribute('href', text.prefix + '/advertising')
+    await page.goto(path + '#updates-and-contact')
+    await expect(main.getByRole('heading', { name: text.contactHeading })).toBeInViewport()
+    const contact = main.getByRole('region', { name: text.contactHeading })
+    await expect(contact.getByRole('link', { name: text.contact, exact: true })).toHaveAttribute('href', text.prefix + '/contact')
+    await expect(contact.getByRole('link', { name: 'contact@librecosta.com' })).toHaveAttribute('href', 'mailto:contact@librecosta.com')
+  }
 })
 
 test('advertising previews show the live placement formats without requesting or tracking ads', async ({ page }) => {
@@ -324,7 +376,7 @@ test('public search renders the requested language and only accepts a keyword an
 })
 
 test('the document gauge follows native scrolling and stays scoped to the main site', async ({ page }) => {
-  await page.goto('/terms')
+  await page.goto('/privacy')
   const gauge = page.locator('[data-document-scroll-gauge]')
   await expect(gauge).toHaveCount(1)
   await expect(gauge).toBeHidden()
