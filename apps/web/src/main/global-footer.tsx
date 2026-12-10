@@ -1,10 +1,6 @@
-import { ChatsCircleIcon } from '@phosphor-icons/react/dist/ssr/ChatsCircle'
-import { GithubLogoIcon } from '@phosphor-icons/react/dist/ssr/GithubLogo'
 import { Link as RouterLink } from '@tanstack/react-router'
-import { PaperPlaneTiltIcon } from '@phosphor-icons/react/dist/ssr/PaperPlaneTilt'
 import { ShieldIcon } from '@phosphor-icons/react/dist/ssr/Shield'
-import { XLogoIcon } from '@phosphor-icons/react/dist/ssr/XLogo'
-import { goFurryTelegram, libreCostaX } from '../community-links'
+import { communityLinksFor } from '../community-links'
 import { cnDeploymentFilings, icpFilingLookup } from '../deployment-filings'
 import { localizedPath, type Locale, type Region } from '../locale-path'
 import { footerInformationGroups, libreCostaOrigins } from './destinations'
@@ -32,13 +28,6 @@ const copy = {
   },
 } as const
 
-const communityLinks = [
-  { label: 'GitHub', icon: GithubLogoIcon, href: 'https://github.com/librecosta/gofurry' },
-  { label: 'QQ', icon: ChatsCircleIcon, href: 'https://qm.qq.com/q/EBtWC3DH5C' },
-  { label: 'Telegram', icon: PaperPlaneTiltIcon, href: goFurryTelegram, region: 'INTL' },
-  { label: 'X', icon: XLogoIcon, href: libreCostaX, region: 'INTL' },
-] as const
-
 const attribution = {
   INTL: { name: 'LibreCosta', href: libreCostaOrigins.INTL, lang: 'en' },
   CN: { name: '成都远岸开物科技有限公司', href: libreCostaOrigins.CN, lang: 'zh-Hans' },
@@ -59,7 +48,7 @@ export function GlobalFooter({ locale, region, previewFilings = false }: { local
             <p>{text.intro}</p>
           </div>
           <nav className={styles.social} aria-label={text.community}>
-            {communityLinks.filter(link => !('region' in link) || link.region === region).map(({ label, href, icon: Icon }) =>
+            {communityLinksFor(region).map(({ label, href, icon: Icon }) =>
               <Tooltip key={href} trigger={<IconLink className={styles.socialLink} href={href} aria-label={label}><Icon /></IconLink>}>
                 {label}
               </Tooltip>)}

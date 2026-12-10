@@ -41,19 +41,22 @@ test('information pages publish localized metadata and keep placeholders out of 
   const alternate = process.env.WEB_REGION === 'INTL' ? 'zh' : 'en'
   const prefix = '/' + alternate
   const defaultLanguage = alternate === 'en' ? 'zh' : 'en'
+  const descriptions: Partial<Record<string, Record<'en' | 'zh', string>>> = {
+    '/about': { zh: '了解 GoFurry。我们为 Furry 社群提供内容发现与服务', en: 'Learn about GoFurry, a discovery and services platform' },
+    '/advertising': { zh: 'GoFurry 面向 Furry 创作者、游戏开发者、社区及相关品牌提供广告与赞助合作', en: 'GoFurry offers display advertising and sponsorships for the furry community' },
+    '/contact': { zh: '联系 GoFurry，咨询商务合作', en: 'Contact GoFurry about partnerships, listings and corrections' },
+  }
   for (const path of ['/about', '/advertising', '/contact', '/terms', '/privacy', '/legal']) {
     for (const target of [path, prefix + path]) {
       const response = await request.get(target)
       expect(response.status()).toBe(200)
       const html = await response.text()
-      if (path === '/about' || path === '/advertising') {
+      const description = descriptions[path]
+      if (description) {
         const origin = new URL(response.url()).origin
         const language = target === path ? defaultLanguage : alternate
         expect(response.headers()['x-robots-tag']).toBeUndefined()
         expect(html).not.toContain('name="robots" content="noindex"')
-        const description = path === '/about'
-          ? { zh: '了解 GoFurry。我们为 Furry 社群提供内容发现与服务', en: 'Learn about GoFurry, a discovery and services platform' }
-          : { zh: 'GoFurry 面向 Furry 创作者、游戏开发者、社区及相关品牌提供广告与赞助合作', en: 'GoFurry offers display advertising and sponsorships for the furry community' }
         expect(html).toContain(`name="description" content="${description[language]}`)
         expect(html).toContain(`rel="canonical" href="${origin}${target}"`)
         expect(html).toContain(`rel="alternate" hrefLang="${alternate}" href="${origin}${prefix}${path}"`)
@@ -162,6 +165,75 @@ test('advertising jumps to business inquiries and copies the email address in bo
   }
 })
 
+test('contact connects each topic to the official mailbox and shares regional community links with the footer', async ({ page, context }) => {
+  const international = process.env.WEB_REGION === 'INTL'
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  const email = 'contact@librecosta.com'
+  const social = [
+    ['GitHub', 'https://github.com/librecosta/gofurry'],
+    ['QQ', 'https://qm.qq.com/q/EBtWC3DH5C'],
+    ['Telegram', 'https://t.me/GoFurryOfficial'],
+    ['X', 'https://x.com/LibreCostaHQ'],
+  ] as const
+  for (const text of [
+    {
+      prefix: international ? '' : '/en', title: 'Contact', official: 'Official contact email', copy: 'Copy email address',
+      copied: 'Email address copied', send: 'Send email', advertising: 'Advertising', topicHeading: 'Contact topics',
+      community: 'Community & social media', footer: 'GoFurry community',
+      topics: [
+        ['Business Inquiries', 'GoFurry Business Inquiry'], ['Listings & Corrections', 'GoFurry Content Feedback'],
+        ['Technical Feedback', 'GoFurry Technical Feedback'], ['Copyright & Privacy', 'GoFurry Copyright & Privacy Inquiry'],
+      ],
+    },
+    {
+      prefix: international ? '/zh' : '', title: '联系我们', official: '官方联系邮箱', copy: '复制邮箱地址',
+      copied: '邮箱地址已复制', send: '发送邮件', advertising: '广告合作', topicHeading: '联系事项',
+      community: '社区与社交媒体', footer: 'GoFurry 社区',
+      topics: [
+        ['商务合作', 'GoFurry 商务合作'], ['内容收录与纠错', 'GoFurry 内容反馈'],
+        ['技术反馈', 'GoFurry 技术反馈'], ['版权与隐私', 'GoFurry 版权与隐私'],
+      ],
+    },
+  ]) {
+    await page.goto(text.prefix + '/contact')
+    const main = page.getByRole('main')
+    await expect(main.getByRole('heading', { level: 1 })).toHaveText(text.title)
+    const official = main.getByRole('region', { name: text.official })
+    const address = official.getByText(email, { exact: true })
+    await expect(address).toBeVisible()
+    await expect(official.getByRole('link', { name: text.send })).toHaveAttribute('href', 'mailto:' + email)
+    const before = await official.boundingBox()
+    await page.evaluate(() => navigator.clipboard.writeText(''))
+    const copyButton = official.getByRole('button', { name: text.copy })
+    await copyButton.focus()
+    await page.keyboard.press('Enter')
+    await expect(page.getByText(text.copied, { exact: true })).toBeVisible()
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(email)
+    expect((await official.boundingBox())?.height).toBe(before?.height)
+
+    const topics = main.getByRole('region', { name: text.topicHeading })
+    await expect(topics.getByRole('article')).toHaveCount(4)
+    for (const [title, subject] of text.topics) {
+      const topic = topics.getByRole('article', { name: title })
+      await expect(topic.getByRole('link', { name: `${text.send} (${title})` })).toHaveAttribute(
+        'href', `mailto:${email}?subject=${encodeURIComponent(subject)}`,
+      )
+    }
+    await expect(topics.getByRole('article', { name: text.topics[0][0] }).getByRole('link', { name: text.advertising }))
+      .toHaveAttribute('href', text.prefix + '/advertising')
+
+    const community = main.getByRole('region', { name: text.community })
+    const footer = page.getByRole('contentinfo').getByRole('navigation', { name: text.footer })
+    await expect(community.getByRole('link')).toHaveCount(international ? 4 : 2)
+    await expect(footer.getByRole('link')).toHaveCount(international ? 4 : 2)
+    for (const [label, href] of international ? social : social.slice(0, 2)) {
+      await expect(community.getByRole('link').filter({ hasText: label })).toHaveAttribute('href', href)
+      await expect(footer.getByRole('link', { name: label, exact: true })).toHaveAttribute('href', href)
+    }
+    if (international) await expect(community.getByRole('link', { name: 'X LibreCosta HQ' })).toBeVisible()
+  }
+})
+
 test('information navigation and About product destinations work in both languages', async ({ page }) => {
   const international = process.env.WEB_REGION === 'INTL'
   const englishPrefix = international ? '' : '/en'
@@ -183,8 +255,12 @@ test('information navigation and About product destinations work in both languag
   await expect(main.getByRole('link', { name: 'LibreCosta' })).toHaveAttribute('href', `https://librecosta.${domain}/`)
   await expect(main.getByRole('link', { name: /^Tool4Furry A browser-based/ })).toHaveAttribute('href', `https://tool4furry.${domain}/`)
 
-  for (const name of ['About', 'Advertising', 'Contact', 'Terms of Service', 'Privacy Policy', 'Legal Notice']) {
+  for (const [name, path] of [
+    ['About', '/about'], ['Advertising', '/advertising'], ['Contact', '/contact'],
+    ['Terms of Service', '/terms'], ['Privacy Policy', '/privacy'], ['Legal Notice', '/legal'],
+  ]) {
     const link = nav.getByRole('link', { name, exact: true })
+    await expect(page.getByRole('contentinfo').getByRole('link', { name, exact: true })).toHaveAttribute('href', englishPrefix + path)
     await link.click()
     await expect(main.getByRole('heading', { level: 1 })).toHaveText(name)
     await expect(link).toHaveAttribute('aria-current', 'page')
@@ -248,7 +324,7 @@ test('public search renders the requested language and only accepts a keyword an
 })
 
 test('the document gauge follows native scrolling and stays scoped to the main site', async ({ page }) => {
-  await page.goto('/contact')
+  await page.goto('/terms')
   const gauge = page.locator('[data-document-scroll-gauge]')
   await expect(gauge).toHaveCount(1)
   await expect(gauge).toBeHidden()

@@ -3,22 +3,20 @@ import { ArrowDownIcon } from '@phosphor-icons/react/dist/ssr/ArrowDown'
 import { BrowsersIcon } from '@phosphor-icons/react/dist/ssr/Browsers'
 import { CalendarBlankIcon } from '@phosphor-icons/react/dist/ssr/CalendarBlank'
 import { ChartBarIcon } from '@phosphor-icons/react/dist/ssr/ChartBar'
-import { CopyIcon } from '@phosphor-icons/react/dist/ssr/Copy'
 import { EnvelopeSimpleIcon } from '@phosphor-icons/react/dist/ssr/EnvelopeSimple'
 import { GlobeIcon } from '@phosphor-icons/react/dist/ssr/Globe'
 import { NewspaperIcon } from '@phosphor-icons/react/dist/ssr/Newspaper'
 import { TranslateIcon } from '@phosphor-icons/react/dist/ssr/Translate'
 import { useReducedMotion } from 'motion/react'
 import { localizedPath, type Locale, type Region } from '../locale-path'
-import { ButtonLink, IconButton, Link } from '../main/ui/actions'
+import { ButtonLink, Link } from '../main/ui/actions'
 import { SectionHeader } from '../main/ui/editorial'
-import { useToast } from '../main/ui/toast'
 import { AdvertisingPreview } from './advertising-preview'
+import { contactEmail, contactMailto, CopyContactEmail } from './contact-email'
 import styles from './advertising.module.scss'
 
 const ContactLink = createLink(ButtonLink)
 const contactId = 'advertising-contact'
-const businessEmail = 'contact@librecosta.com'
 
 export const advertisingDescription = {
   zh: 'GoFurry 面向 Furry 创作者、游戏开发者、社区及相关品牌提供广告与赞助合作。查看双区域投放位置、素材规格、合作流程及商务联系方式。',
@@ -57,9 +55,6 @@ const copy = {
     contactCopy: '无论你正在推广一款游戏、一个独立项目，还是面向 Furry 社群的产品与服务，我们都欢迎与你探讨合适的合作方式。',
     action: '联系合作',
     inquiries: '商务联系',
-    copyEmail: '复制邮箱地址',
-    copied: '邮箱地址已复制',
-    copyFailed: '复制失败，请手动复制邮箱地址。',
     sendEmail: '发送邮件',
     subject: 'GoFurry 广告合作',
     whatToInclude: '合作咨询',
@@ -98,9 +93,6 @@ const copy = {
     contactCopy: 'Whether you are promoting a game, an independent project, or a product or service for the furry community, we welcome the opportunity to explore how we can work together.',
     action: 'Get in touch',
     inquiries: 'Business Inquiries',
-    copyEmail: 'Copy email address',
-    copied: 'Email address copied',
-    copyFailed: 'Could not copy. Copy the email address manually.',
     sendEmail: 'Send email',
     subject: 'GoFurry Advertising Inquiry',
     whatToInclude: 'What to Include',
@@ -191,17 +183,7 @@ export function AdvertisingPage({ locale, region }: { locale: Locale; region: Re
 
 function AdvertisingContact({ locale }: { locale: Locale }) {
   const text = copy[locale]
-  const toast = useToast()
-  const mailto = `mailto:${businessEmail}?subject=${encodeURIComponent(text.subject)}`
-
-  async function copyEmail() {
-    try {
-      await navigator.clipboard.writeText(businessEmail)
-      toast({ title: text.copied, tone: 'success' })
-    } catch {
-      toast({ title: text.copyFailed, tone: 'danger' })
-    }
-  }
+  const mailto = contactMailto(text.subject)
 
   return <section id={contactId} className={`${styles.section} ${styles.contact}`} aria-labelledby="advertising-contact-heading" tabIndex={-1}>
     <h2 id="advertising-contact-heading">{text.contact}</h2>
@@ -210,8 +192,8 @@ function AdvertisingContact({ locale }: { locale: Locale }) {
       <div>
         <h3>{text.inquiries}</h3>
         <div className={styles.email}>
-          <Link href={mailto} leadingIcon={<EnvelopeSimpleIcon size={16} aria-hidden="true" />}>{businessEmail}</Link>
-          <IconButton aria-label={text.copyEmail} onClick={() => void copyEmail()}><CopyIcon /></IconButton>
+          <Link href={mailto} leadingIcon={<EnvelopeSimpleIcon size={16} aria-hidden="true" />}>{contactEmail}</Link>
+          <CopyContactEmail locale={locale} />
         </div>
         <ButtonLink href={mailto}><EnvelopeSimpleIcon size={18} aria-hidden="true" />{text.sendEmail}</ButtonLink>
       </div>
