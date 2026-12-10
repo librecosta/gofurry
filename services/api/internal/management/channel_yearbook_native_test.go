@@ -124,6 +124,9 @@ INSERT INTO site_web_v2_changes(id,site_id,address_id,address_from,purpose,sourc
 			return service.GamesYearbook(ctx, year, "us")
 		}))
 		market := catalog.ChannelMarket{Region: region, Egress: "us"}
+		group.Get("/games/calendar", handlers.GameCalendar(service, market))
+		group.Get("/games/calendar/tba", handlers.GameCalendarTBA(service, market))
+		group.Get("/games/events/:publicID", handlers.GameEvent(service, market))
 		group.Get("/games/yearbook/:section", handlers.YearbookSection(func(ctx context.Context, query catalog.ChannelYearbookQuery) (any, error) {
 			return service.GamesYearbookSection(ctx, market, query)
 		}))
@@ -146,6 +149,7 @@ INSERT INTO site_web_v2_changes(id,site_id,address_id,address_from,purpose,sourc
 		}
 		return res.Header.Get("Cache-Control")
 	}
+	checkGameCalendarFacts(t, get)
 	var games catalog.GamesYearbook
 	get("/CN/games/yearbook?year=2020", "NSFW", 200, &games)
 	if games.Metrics.Released != 3 || games.Metrics.Added != 0 || *games.Months[1].Released != 1 || *games.Months[3].Released != 0 ||
@@ -348,5 +352,100 @@ INSERT INTO steam_game_changes(binding_id,day,code,market,locale,egress,before_v
 	if !games.Current || games.Metrics.Released != 0 || len(games.Months) != 12 ||
 		(now.Month() < time.December && games.Months[now.Month()].Added != nil) {
 		t.Fatalf("unexpected current-year cutoff or future months: %+v", games)
+	}
+	_, err = pool.Exec(ctx, `
+INSERT INTO games(id,public_id,slug,status,content_rating,published_at,first_published_at)
+SELECT uuidv7(),'b00400000000003'||i,'calendar-fixture','published','sfw','2020-01-01Z','2020-01-01Z'
+FROM generate_series(1,3) i;
+INSERT INTO game_published_localizations(game_id,locale,name,summary,revision)
+ SELECT id,'en','Calendar fixture','',1 FROM games WHERE slug='calendar-fixture';
+INSERT INTO game_sources(id,game_id,platform_code,external_key,source_url)
+ SELECT uuidv7(),id,'steam','9400'||right(public_id,1),'https://store.steampowered.com/app/9400'||right(public_id,1)||'/'
+ FROM games WHERE slug='calendar-fixture';
+INSERT INTO collection_sources(id,namespace,provider,resource_type,external_key)
+ SELECT uuidv7(),'harvest-v2','steam','app',external_key FROM game_sources WHERE external_key BETWEEN '94001' AND '94003';
+INSERT INTO collection_bindings(id,source_id,resource_type,game_id,game_source_id,purpose,effective_from)
+ SELECT uuidv7(),s.id,'app',g.game_id,g.id,'steam','2020-01-01Z' FROM collection_sources s JOIN game_sources g USING(external_key)
+ WHERE s.namespace='harvest-v2' AND s.external_key BETWEEN '94001' AND '94003';
+INSERT INTO steam_game_daily_facts(binding_id,day,locale,market,egress,kind,value,observation_id,observed_at,confirmed_at,normalizer)
+ SELECT b.id,'2024-09-01','en','us','us','release',data::jsonb,uuidv7(),'2024-09-01Z','2024-09-01Z',1
+ FROM collection_bindings b JOIN game_sources g ON g.id=b.game_source_id JOIN (VALUES
+ ('94001','{"state":"upcoming","precision":"day","exact_date":"2023-02-02"}'),
+ ('94002','{"state":"upcoming","precision":"unknown"}'),
+ ('94003','{"state":"available","precision":"day","exact_date":"2023-02-02"}')
+ ) a(app,data) ON g.external_key=a.app;
+INSERT INTO game_source_metadata(game_source_id,locale,store_country,egress_region,section,binding_id,scope_key,epoch,position,event_at,state,
+ output_schema,ruleset,observation_id,content_hash,observed_at,confirmed_at,payload)
+ SELECT g.id,'en','us','us','details',b.id,repeat('a',64),NULL,1,'2024-09-01Z','present',1,'gofurry-steam-1',uuidv7(),
+ repeat('b',64),'2024-09-01Z','2024-09-01Z','{"name":"Calendar fixture","type":"game","genres":[{"id":"70"}]}'
+ FROM game_sources g JOIN collection_bindings b ON b.game_source_id=g.id WHERE g.external_key='94003';
+INSERT INTO game_events(public_id,status,localizations,content_rating,category,organizer,format,location,official_url,time_zone,start_date,end_date,cancelled)
+VALUES ('b004000000000021','published','[{"locale":"en","name":"Cross-year fixture"}]','sfw','game_jam','Fixture','online','','https://example.com','Pacific/Auckland','2020-12-31','2021-01-02',true),
+ ('b004000000000022','draft','[{"locale":"en","name":"Draft fixture"}]','sfw','festival','','online','','','UTC','2021-01-01','2021-01-02',false),
+ ('b004000000000023','archived','[{"locale":"en","name":"Archived fixture"}]','sfw','community','','online','','','UTC','2021-01-01','2021-01-02',false);
+INSERT INTO game_events(public_id,status,localizations,content_rating,category,organizer,format,location,official_url,time_zone,start_at,end_at)
+VALUES ('b004000000000024','published','[{"locale":"en","name":"Timed fixture"}]','nsfw','festival','Fixture','hybrid','Fixture hall','https://example.com','Asia/Shanghai','2021-01-01T06:00:00+08:00','2021-01-01T08:00:00+08:00');`)
+	siteMust(t, err)
+	checkGameCalendarEvents(t, get)
+}
+
+func checkGameCalendarFacts(t *testing.T, get func(string, string, int, any) string) {
+	t.Helper()
+	var data catalog.GameCalendar
+	get("/CN/games/calendar?year=2020&kind=games", "NSFW", 200, &data)
+	if len(data.DatedGames) != 1 || data.DatedGames[0].Day != "2020-02-29" || data.DatedGames[0].Text.Locale != "en" ||
+		len(data.WindowedGames) != 2 || len(data.Events) != 0 ||
+		data.WindowedGames[0].Chronology.Precision != "year" || data.WindowedGames[1].Chronology.Precision != "quarter" {
+		t.Fatalf("unexpected 2020 schedule: %+v", data)
+	}
+	get("/CN/games/calendar?year=2021", "", 200, &data)
+	if len(data.DatedGames)+len(data.WindowedGames) != 0 {
+		t.Fatal("first observation was used as an actual release date")
+	}
+	get("/CN/games/calendar?year=2022&quarter=2", "NSFW", 200, &data)
+	if len(data.WindowedGames) != 0 {
+		t.Fatal("CN calendar included a hidden game")
+	}
+	cache := get("/INTL/games/calendar?year=2022&quarter=2", "NSFW", 200, &data)
+	if cache != "private, no-store" || len(data.WindowedGames) != 1 || data.WindowedGames[0].Chronology.Precision != "month" {
+		t.Fatalf("missing opt-in monthly release: %+v (%s)", data, cache)
+	}
+	get("/INTL/games/calendar?year=2020&month=2&quarter=1", "", 400, nil)
+	get("/CN/games/calendar?from=2020-01-01&until=2022-01-01", "", 400, nil)
+}
+
+func checkGameCalendarEvents(t *testing.T, get func(string, string, int, any) string) {
+	t.Helper()
+	var data catalog.GameCalendar
+	get("/CN/games/calendar?year=2023&month=2&kind=games", "", 200, &data)
+	if len(data.DatedGames) != 2 || data.DatedGames[0].Phase != "upcoming_overdue" ||
+		data.DatedGames[1].Phase != "early_access" || !data.DatedGames[1].EarlyAccess {
+		t.Fatalf("expected one overdue release and one Early Access schedule: %+v", data.DatedGames)
+	}
+	var tba catalog.GameCalendarTBA
+	get("/CN/games/calendar/tba", "", 200, &tba)
+	if len(tba.Items) != 1 || tba.Items[0].Phase != "upcoming_tba" || tba.Items[0].Chronology != nil || tba.Items[0].Day != "" {
+		t.Fatalf("TBA item received a calendar date: %+v", tba)
+	}
+	get("/CN/games/calendar?year=2020&month=12&kind=events", "NSFW", 200, &data)
+	if len(data.Events) != 1 || !data.Events[0].Cancelled || !data.Events[0].AllDay || data.Events[0].StartDate != "2020-12-31" || data.Events[0].EndDate != "2021-01-02" {
+		t.Fatalf("cross-year all-day event changed dates: %+v", data.Events)
+	}
+	get("/INTL/games/calendar?year=2021&month=1&kind=events", "NSFW", 200, &data)
+	if len(data.Events) != 1 || data.Events[0].TimeStatus != "ended" || data.Events[0].Text.Locale != "en" {
+		t.Fatalf("events do not respect the exclusive midnight boundary: %+v", data.Events)
+	}
+	get("/INTL/games/calendar?year=2020&kind=events", "NSFW", 200, &data)
+	if len(data.Events) != 2 || data.Events[1].StartAt == nil || data.Events[1].EndDate != "2021-01-01" || data.Events[1].StartAt.Format(time.RFC3339) != "2020-12-31T22:00:00Z" {
+		t.Fatalf("timed event UTC span is incorrect: %+v", data.Events)
+	}
+	get("/CN/games/events/b004000000000024", "NSFW", 404, nil)
+	get("/INTL/games/events/b004000000000024", "", 404, nil)
+	get("/INTL/games/events/b004000000000022", "NSFW", 404, nil)
+	get("/INTL/games/events/b004000000000023", "NSFW", 404, nil)
+	var event catalog.GameEvent
+	get("/INTL/games/events/b004000000000024?locale=zh", "NSFW", 200, &event)
+	if event.Text.Name != "Timed fixture" || event.TimeZone != "Asia/Shanghai" || event.Text.Locale != "en" || event.Format != "hybrid" {
+		t.Fatalf("unexpected activity detail: %+v", event)
 	}
 }

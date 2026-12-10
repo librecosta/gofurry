@@ -72,6 +72,8 @@ SELECT DISTINCT r.key,'advertising',c.id::text,c.name FROM requested r
  JOIN advertising_creatives v ON v.object_key=r.key JOIN advertising_campaigns c ON c.id=v.campaign_id
 UNION ALL
 SELECT r.key,'promotion_preview',p.object_key,p.object_key FROM requested r JOIN promotion_images p ON p.still_key=r.key
+UNION ALL
+SELECT r.key,'game_event',e.public_id,e.public_id FROM requested r JOIN game_events e ON e.cover_key=r.key
 `
 
 type AssetReferencesRow struct {

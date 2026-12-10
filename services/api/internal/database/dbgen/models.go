@@ -285,6 +285,27 @@ type GameDescriptionHistory struct {
 	Details []byte    `json:"details"`
 }
 
+type GameEvent struct {
+	PublicID      string             `json:"public_id"`
+	Revision      int64              `json:"revision"`
+	Status        string             `json:"status"`
+	ContentRating string             `json:"content_rating"`
+	Cancelled     bool               `json:"cancelled"`
+	Localizations []byte             `json:"localizations"`
+	Category      string             `json:"category"`
+	Organizer     string             `json:"organizer"`
+	Format        string             `json:"format"`
+	Location      string             `json:"location"`
+	OfficialUrl   string             `json:"official_url"`
+	TimeZone      string             `json:"time_zone"`
+	StartDate     pgtype.Date        `json:"start_date"`
+	EndDate       pgtype.Date        `json:"end_date"`
+	StartAt       pgtype.Timestamptz `json:"start_at"`
+	EndAt         pgtype.Timestamptz `json:"end_at"`
+	CoverKey      pgtype.Text        `json:"cover_key"`
+	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
+}
+
 type GameEvidenceNews struct {
 	SourceID      uuid.UUID          `json:"source_id"`
 	ScopeKey      string             `json:"scope_key"`
@@ -655,6 +676,27 @@ type PromotionImage struct {
 	StillKey        pgtype.Text `json:"still_key"`
 	Ready           bool        `json:"ready"`
 	DeletionPending bool        `json:"deletion_pending"`
+}
+
+type PublicGameEvent struct {
+	PublicID      string             `json:"public_id"`
+	Revision      int64              `json:"revision"`
+	Status        string             `json:"status"`
+	ContentRating string             `json:"content_rating"`
+	Cancelled     bool               `json:"cancelled"`
+	Localizations []byte             `json:"localizations"`
+	Category      string             `json:"category"`
+	Organizer     string             `json:"organizer"`
+	Format        string             `json:"format"`
+	Location      string             `json:"location"`
+	OfficialUrl   string             `json:"official_url"`
+	TimeZone      string             `json:"time_zone"`
+	StartDate     pgtype.Date        `json:"start_date"`
+	EndDate       pgtype.Date        `json:"end_date"`
+	StartAt       pgtype.Timestamptz `json:"start_at"`
+	EndAt         pgtype.Timestamptz `json:"end_at"`
+	CoverKey      pgtype.Text        `json:"cover_key"`
+	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
 }
 
 type Site struct {

@@ -55,6 +55,9 @@ func registerURLs(v1 fiber.Router, visibility, backgrounds, suggestions, locatio
 	games("/games/rankings/market", handlers.GameRankings(directory, market, false))
 	games("/games/discovery", handlers.GameChannel(directory, market, "home"))
 	games("/games/directory", handlers.GameChannel(directory, market, "directory"))
+	games("/games/calendar", handlers.GameCalendar(directory, market))
+	games("/games/calendar/tba", handlers.GameCalendarTBA(directory, market))
+	games("/games/events/:publicID", handlers.GameEvent(directory, market))
 	games("/games/collections", handlers.GameChannel(directory, market, "collections"))
 	games("/games/collections/:publicID", handlers.GameChannel(directory, market, "members"))
 	games("/games/yearbook", handlers.ChannelYearbook(func(ctx context.Context, year int32) (catalog.GamesYearbook, error) {
