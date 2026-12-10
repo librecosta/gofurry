@@ -29,8 +29,9 @@ type CardProps = {
   presentation?: never
 } | {
   game: CardGame
-  shape?: 'horizontal' | 'row' | 'vertical'
+  shape?: 'horizontal' | 'row' | 'vertical' | 'yearbook'
   rowMedia?: 'inset' | 'flush'
+  rowMetadata?: ReactNode
   presentation?: Presentation
   rank?: number
   value?: ReactNode
@@ -127,14 +128,21 @@ export function GameCard(props: CardProps) {
     {localized?.summary && <span className={styles.timelineSummary} lang={localized.locale}>{localized.summary}</span>}
   </Link>
 
-  const { rowMedia = 'inset', presentation, rank, value } = props
+  const { rowMedia = 'inset', rowMetadata, presentation, rank, value } = props
   const indicator = value === undefined ? <GameCardValue game={game} presentation={presentation} locale={locale} /> : value
   if (shape === 'row') return <Link to={href} preload={false} className={styles.row}
     data-row-media={rowMedia} data-ranked={rank !== undefined}>
     {rank !== undefined && <span className={styles.rank}>{rank}</span>}
     {artwork}
-    <span className={styles.identity}>{name}<GameGenres game={game} plain /></span>
+    <span className={styles.identity}>{name}{rowMetadata ?? <GameGenres game={game} plain />}</span>
     <span className={styles.context}>{indicator}</span>
+  </Link>
+
+  if (shape === 'yearbook') return <Link to={href} preload={false} className={styles.card} data-shape={shape}>
+    {artwork}
+    {name}
+    <GameGenres game={game} />
+    {indicator && <span className={styles.yearbookDate}>{indicator}</span>}
   </Link>
 
   const channels = new Map(game.platforms?.filter(source => !source.delisted && !source.demo).map(source => [source.platform_code,

@@ -103,10 +103,13 @@ WITH bounds AS (
  (SELECT 'peak' AS board,game_id,samples,days,peak::numeric AS value FROM annual ORDER BY peak DESC,game_id LIMIT 10)
  UNION ALL
  (SELECT 'average',game_id,samples,days,average FROM annual ORDER BY average DESC,game_id LIMIT 10)
+), artwork AS MATERIALIZED (
+ SELECT game_id,game_public_cover(game_id,sqlc.arg(locale)::text) AS cover
+ FROM (SELECT DISTINCT game_id FROM leaders) ranked
 ), boards AS (
- SELECT board,jsonb_agg(jsonb_build_object('public_id',g.public_id,'slug',g.slug,'localizations',game_published_text(g.id),
+ SELECT board,jsonb_agg(jsonb_build_object('public_id',g.public_id,'slug',g.slug,'localizations',game_published_text(g.id),'cover',a.cover,
   'samples',l.samples,'days',l.days,'value',round(l.value,2)) ORDER BY l.value DESC,l.game_id) AS items
- FROM leaders l JOIN game_channel_public g ON g.id=l.game_id GROUP BY board
+ FROM leaders l JOIN game_channel_public g ON g.id=l.game_id JOIN artwork a ON a.game_id=l.game_id GROUP BY board
 )
 SELECT jsonb_build_object('games',(SELECT count(*) FROM annual),
  'samples',coalesce((SELECT sum(samples) FROM annual),0),'days',coalesce((SELECT sum(days) FROM annual),0),
@@ -176,10 +179,13 @@ WITH annual AS MATERIALIZED (
  (SELECT 'views' AS board,game_id,views AS value FROM annual WHERE views>0 ORDER BY views DESC,game_id LIMIT 10)
  UNION ALL
  (SELECT 'clicks',game_id,clicks FROM annual WHERE clicks>0 ORDER BY clicks DESC,game_id LIMIT 10)
+), artwork AS MATERIALIZED (
+ SELECT game_id,game_public_cover(game_id,sqlc.arg(locale)::text) AS cover
+ FROM (SELECT DISTINCT game_id FROM leaders) ranked
 ), boards AS (
  SELECT l.board,jsonb_agg(jsonb_build_object('public_id',g.public_id,'slug',g.slug,
-  'localizations',game_published_text(g.id),'value',l.value) ORDER BY l.value DESC,l.game_id) AS items
- FROM leaders l JOIN game_channel_public g ON g.id=l.game_id GROUP BY l.board
+  'localizations',game_published_text(g.id),'cover',a.cover,'value',l.value) ORDER BY l.value DESC,l.game_id) AS items
+ FROM leaders l JOIN game_channel_public g ON g.id=l.game_id JOIN artwork a ON a.game_id=l.game_id GROUP BY l.board
 )
 SELECT jsonb_build_object('views',(SELECT sum(views) FROM annual),'clicks',(SELECT sum(clicks) FROM annual),
  'view_leaders',coalesce((SELECT items FROM boards WHERE board='views'),'[]'::jsonb),

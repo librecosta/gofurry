@@ -66,3 +66,10 @@
   > li:last-child { padding-block-end: 0; }
   > li + li { border-block-start: 1px solid var(--divider); }
 }
+
+.news[data-compact='true'] .summary {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}

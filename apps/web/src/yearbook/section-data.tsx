@@ -12,12 +12,13 @@ const feedback = {
 
 type PageFields = { after?: string; items?: unknown[] }
 
-export function YearbookSectionData<C extends YearbookChannel, K extends keyof Sections[C] & string>({ selection, channel, section, title, category, children }: {
+export function YearbookSectionData<C extends YearbookChannel, K extends keyof Sections[C] & string>({ selection, channel, section, title, category, active = true, children }: {
   selection: YearbookSelection
   section: K
   channel: C
   title: string
   category?: string
+  active?: boolean
   children: (data: Sections[C][K], pages: ReactNode) => ReactNode
 }) {
   const { locale, mode, year } = selection
@@ -29,7 +30,7 @@ export function YearbookSectionData<C extends YearbookChannel, K extends keyof S
   const [loading, setLoading] = useState(false)
 
   useEffect(() => {
-    if (!target.current) return
+    if (!active || request || !target.current) return
     const observer = new IntersectionObserver(([entry]) => {
       if (entry.isIntersecting) {
         observer.disconnect()
@@ -38,7 +39,7 @@ export function YearbookSectionData<C extends YearbookChannel, K extends keyof S
     }, { rootMargin: '160px' })
     observer.observe(target.current.closest('section') ?? target.current)
     return () => observer.disconnect()
-  }, [])
+  }, [active, request])
 
   useEffect(() => {
     if (!request) return

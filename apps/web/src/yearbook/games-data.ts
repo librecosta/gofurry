@@ -26,7 +26,7 @@ export type YearbookChange = GameLink & {
 export type Landscape = { games: number; dimensions: Record<'genres' | 'platforms' | 'channels', {
   known: number; items: { code: string; name: string | null; games: number }[]
 }> }
-export type Rank = GameLink & { value: number }
+export type Rank = GameLink & { value: number; cover?: GameCardSummary['cover'] }
 type PlayerRank = Rank & { samples: number; days: number }
 export type PlayerMonth = { month: number; started: boolean; games: number | null; samples: number | null; average: number | null }
 export type Players = { games: number; samples: number; days: number; months: PlayerMonth[]; peak: PlayerRank[]; average: PlayerRank[] }

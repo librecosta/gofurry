@@ -37,10 +37,10 @@ function chartTooltip({ date, rows }: Reading) {
   return content
 }
 
-export function TimeSeriesChart({ title, scope, dates, tracks, formatDate, describe, formatValue, keyboardHint, missing, placeholder, countValues }: {
+export function TimeSeriesChart({ title, scope, dates, tracks, formatDate, describe, formatValue, keyboardHint, missing, placeholder, countValues, legendPosition }: {
   title: string; scope: string; dates: number[]; tracks: Track[]; formatDate: (timestamp: number) => string
   describe: (timestamp: number) => Reading; formatValue: (value: number) => string
-  keyboardHint: string; missing: string; placeholder?: ReactNode; countValues?: boolean
+  keyboardHint: string; missing: string; placeholder?: ReactNode; countValues?: boolean; legendPosition?: 'after'
 }) {
   const mount = useRef<HTMLDivElement>(null)
   const instance = useRef<EChartsType>(null)
@@ -152,7 +152,7 @@ export function TimeSeriesChart({ title, scope, dates, tracks, formatDate, descr
 
   const focusedDate = available && observed.includes(selected ?? NaN) ? selected : undefined
   const reading = focusedDate === undefined ? undefined : describe(focusedDate)
-  return <div className={styles.chart}>
+  return <div className={styles.chart} data-legend={legendPosition}>
     {tracks.length > 1 && <ul className={styles.legend}>
       {tracks.map(track => <li key={track.id}><span aria-hidden="true" data-color={track.color}
         style={{ height: track.width }} />{track.name}</li>)}

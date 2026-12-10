@@ -38,13 +38,13 @@ func (s *Service) GamesYearbookSection(ctx context.Context, market ChannelMarket
 	case "landscape":
 		data, err = q.GamesYearbookLandscape(ctx, dbgen.GamesYearbookLandscapeParams{ReportYear: p.Year, Egress: market.Egress, Locale: p.Locale})
 	case "players":
-		data, err = q.GamesYearbookPlayers(ctx, dbgen.GamesYearbookPlayersParams{ReportYear: p.Year, Egress: market.Egress})
+		data, err = q.GamesYearbookPlayers(ctx, dbgen.GamesYearbookPlayersParams{ReportYear: p.Year, Egress: market.Egress, Locale: p.Locale})
 	case "changes":
 		data, err = q.GamesYearbookChanges(ctx, dbgen.GamesYearbookChangesParams{ReportYear: p.Year, Egress: market.Egress, Category: p.Category, AfterTime: after, AfterID: key})
 	case "updates":
 		return yearbookOfficialUpdates(ctx, q, market.Egress, p)
 	case "attention":
-		data, err = q.GamesYearbookAttention(ctx, p.Year)
+		data, err = q.GamesYearbookAttention(ctx, dbgen.GamesYearbookAttentionParams{ReportYear: p.Year, Locale: p.Locale})
 	default:
 		return nil, ErrNotFound
 	}

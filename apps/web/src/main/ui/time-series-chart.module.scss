@@ -1,4 +1,9 @@
 .chart { min-inline-size: 0; }
+.chart[data-legend='after'] {
+  display: flex;
+  flex-direction: column;
+  .legend { order: 1; margin-block: var(--space-8) 0; }
+}
 
 .plot {
   position: relative;

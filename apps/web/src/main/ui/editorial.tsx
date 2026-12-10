@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { InternalLink, Link } from './actions'
 import { MediaFrame, type MediaFrameProps } from './media-frame'
 import styles from './editorial.module.scss'
@@ -24,12 +25,12 @@ export function SectionHeader({
   </header>
 }
 
-export type MetadataItem = { text: string; dateTime?: string }
+export type MetadataItem = { text: string; dateTime?: string; lang?: string }
 
 export function Metadata({ items }: { items: readonly MetadataItem[] }) {
   if (!items.length) return null
   return <p className={styles.metadata}>
-    {items.map(({ text, dateTime }, index) => <span key={index}>
+    {items.map(({ text, dateTime, lang }, index) => <span key={index} lang={lang}>
       {index > 0 && <span className={styles.separator} aria-hidden="true"> · </span>}
       {dateTime ? <time dateTime={dateTime}>{text}</time> : text}
     </span>)}
@@ -40,14 +41,16 @@ type ContentCopy = { title: string; href?: string; summary?: string; metadata?: 
 type HeadingLevel = 'h2' | 'h3' | 'h4' | 'p'
 type MediaCard = ContentCopy & { media: MediaFrameProps; as?: HeadingLevel }
 
-function EntryCopy({ title, href, summary, metadata, as: Heading = 'h3', action }: ContentCopy & {
+function EntryCopy({ title, href, summary, metadata, as: Heading = 'h3', action, titleLink, lang }: ContentCopy & {
   as?: HeadingLevel
   action?: EditorialAction
+  titleLink?: ReactNode
+  lang?: string
 }) {
   return <div className={styles.copy}>
-    <Heading className={styles.title}>{href ? <Link className={styles.titleLink} variant="footer" href={href}>{title}</Link> : title}</Heading>
+    <Heading className={styles.title} lang={lang}>{titleLink ?? (href ? <Link className={styles.titleLink} variant="footer" href={href}>{title}</Link> : title)}</Heading>
     {metadata && <Metadata items={metadata} />}
-    {summary && <p className={styles.summary}>{summary}</p>}
+    {summary && <p className={styles.summary} lang={lang}>{summary}</p>}
     {action && <SectionAction {...action} />}
   </div>
 }
@@ -80,24 +83,28 @@ export function HorizontalMediaRow({ media, ...copy }: MediaCard) {
 export type NewsEntry = Omit<ContentCopy, 'metadata'> & {
   id: string
   source: string
+  sourceLang?: string
+  lang?: string
   published: { text: string; dateTime: string }
   thumbnail?: MediaFrameProps
 }
 
-export function NewsList({ items, label, entryHeading = 'h3' }: {
-  items: readonly NewsEntry[]
+export function NewsList<T extends NewsEntry>({ items, label, entryHeading = 'h3', compact, renderTitle }: {
+  items: readonly T[]
   label?: string
   entryHeading?: HeadingLevel
+  compact?: boolean
+  renderTitle?: (item: T) => ReactNode
 }) {
-  return <ul className={styles.news} role="list" aria-label={label}>
-    {items.map(({ id, ...item }) => <li key={id}><NewsItem {...item} as={entryHeading} /></li>)}
+  return <ul className={styles.news} role="list" aria-label={label} data-compact={compact || undefined}>
+    {items.map(item => <li key={item.id}><NewsItem {...item} as={entryHeading} titleLink={renderTitle?.(item)} /></li>)}
   </ul>
 }
 
-export function NewsItem({ source, published, thumbnail, as, ...copy }: Omit<NewsEntry, 'id'> & { as?: HeadingLevel }) {
+export function NewsItem({ source, sourceLang, published, thumbnail, as, ...copy }: Omit<NewsEntry, 'id'> & { as?: HeadingLevel; titleLink?: ReactNode }) {
   return <article className={styles.newsItem} data-thumbnail={!!thumbnail || undefined}>
     {thumbnail && <MediaFrame {...thumbnail} />}
-    <EntryCopy {...copy} as={as} metadata={[{ text: source }, published]} />
+    <EntryCopy {...copy} as={as} metadata={[{ text: source, lang: sourceLang }, published]} />
   </article>
 }
 

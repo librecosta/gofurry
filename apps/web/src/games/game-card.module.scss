@@ -21,6 +21,19 @@
   font: var(--type-content-title-weight) var(--type-content-title-size)/var(--type-content-title-line) var(--font-sans);
 }
 
+.card[data-shape='yearbook'] .gameName {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.yearbookDate {
+  color: var(--text-secondary);
+  font: var(--type-metadata-weight) var(--type-metadata-size)/var(--type-metadata-line) var(--font-sans);
+}
+
 .card[data-shape='timeline'] {
   .gameName, .timelineSummary {
     display: -webkit-box;
