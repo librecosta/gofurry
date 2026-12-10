@@ -197,7 +197,7 @@ Show HTTP and TLS values separately from observation dates. When a verified TLS 
 
 ### Site Yearbooks
 
-Channel yearbooks use the Main Shell with a year selector, UTC cutoff, headline statistics, monthly trends and observation coverage. Show future periods as unavailable and list coarse release dates separately from monthly counts.
+Channel yearbooks use the Main Shell with a year selector, UTC cutoff, headline statistics, monthly trends and observation coverage. Show future periods as unavailable and list coarse release dates separately from monthly counts. The Sites channel calendar shows distinct Sites per UTC day, supports pointer and keyboard inspection, and distinguishes zero recorded observations from future dates.
 
 The [Site Yearbook](../apps/web/src/yearbook/page.tsx) uses a compact year cover and archived name. A published edition shows its publication date and revision. A current edition shows its update date and In progress state, uses Latest observations in the article and contents, and marks dates beyond its snapshot cutoff as faint outlines. Coverage statistics include only dates through the cutoff. Site Profile gives the cover to the latest edition and shows the current edition's status and update date. Place the review, Coverage Calendar, recorded Timeline and Compact Striped Table in the 70% main column. Place the single 3:1 house ad, sticky contents, archive information and scope in the right column. Below 1024px, put the ad below the identity with 4:1 artwork on tablets and 3:1 below 768px. Keep the contents in the document flow on smaller screens.
 

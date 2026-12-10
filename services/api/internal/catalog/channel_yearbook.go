@@ -2,9 +2,16 @@ package catalog
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/json/jsontext"
 	json "encoding/json/v2"
 	"slices"
+	"strconv"
+	"strings"
 	"time"
+	"uuid"
+
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/librecosta/gofurry/services/api/internal/database"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
@@ -80,7 +87,7 @@ func (s *Service) SitesYearbook(ctx context.Context, year int32) (SitesYearbook,
 	if s.pool == nil {
 		return SitesYearbook{}, ErrUnavailable
 	}
-	data, err := database.PublicQueries(ctx, s.pool).SitesChannelYearbook(ctx, year)
+	data, err := database.PublicQueries(ctx, s.pool).SitesChannelYearbook(ctx, dbgen.SitesChannelYearbookParams{ReportYear: year, LastYear: SiteYearbookEligibleThrough(time.Now())})
 	var report SitesYearbook
 	err = decodeChannelYearbook(data, err, year, &report, &report.ChannelYearbook)
 	return report, err
@@ -98,4 +105,74 @@ func decodeChannelYearbook(data []byte, err error, year int32, report any, heade
 	}
 	header.Year = year
 	return nil
+}
+
+type ChannelYearbookQuery struct {
+	Year                             int32
+	Locale, Section, Category, After string
+}
+
+type yearbookPosition struct {
+	Time time.Time `json:"time"`
+	ID   uuid.UUID `json:"id"`
+}
+
+type yearbookPage struct {
+	Total int64          `json:"total"`
+	Games *int64         `json:"games,omitempty"`
+	Sites *int64         `json:"sites,omitempty"`
+	Items jsontext.Value `json:"items"`
+	After string         `json:"after,omitempty"`
+}
+
+func yearbookScope(channel string, market ChannelMarket, p ChannelYearbookQuery) string {
+	scope := strings.Join([]string{market.Region, market.Egress, p.Locale, strconv.Itoa(int(p.Year)), p.Section, p.Category}, "~") + "~"
+	if channel == "sites" {
+		return channel + "~" + scope
+	}
+	return scope
+}
+
+func decodeYearbookPosition(ctx context.Context, scope, token string) (pgtype.Timestamptz, uuid.UUID, error) {
+	after := pgtype.Timestamptz{Valid: true, InfinityModifier: pgtype.Infinity}
+	if token == "" {
+		return after, uuid.Nil(), nil
+	}
+	raw, scoped := database.ParsePublicCursor(ctx, token)
+	decoded, err := base64.RawURLEncoding.DecodeString(raw)
+	position, matches := strings.CutPrefix(string(decoded), scope)
+	var parsed yearbookPosition
+	if !scoped || !matches || err != nil || json.Unmarshal([]byte(position), &parsed) != nil ||
+		parsed.Time.IsZero() || parsed.Time.After(time.Now()) || parsed.ID == uuid.Nil() {
+		return pgtype.Timestamptz{}, uuid.Nil(), ErrInvalid
+	}
+	return pgtype.Timestamptz{Time: parsed.Time, Valid: true}, parsed.ID, nil
+}
+
+func decodeYearbookPage(ctx context.Context, scope string, data []byte) (yearbookPage, error) {
+	var result struct {
+		yearbookPage
+		Next *yearbookPosition `json:"next"`
+	}
+	if err := json.Unmarshal(data, &result); err != nil {
+		return yearbookPage{}, err
+	}
+	if result.Next != nil {
+		position, err := json.Marshal(result.Next)
+		if err != nil {
+			return yearbookPage{}, err
+		}
+		result.After = database.PublicCursor(ctx, base64.RawURLEncoding.EncodeToString(append([]byte(scope), position...)))
+	}
+	return result.yearbookPage, nil
+}
+
+// SiteYearbookEligibleThrough applies the shared public archive calendar and annual publication schedule.
+func SiteYearbookEligibleThrough(now time.Time) int32 {
+	now = now.UTC()
+	latest := now.Year() - 1
+	if now.Before(time.Date(now.Year(), 1, 8, 0, 0, 0, 0, time.UTC)) {
+		latest--
+	}
+	return min(9998, int32(latest))
 }

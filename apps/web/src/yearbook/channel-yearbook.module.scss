@@ -34,3 +34,5 @@
 .precision { margin-block-start: var(--space-12); }
 .headingSkeleton { display: block; inline-size: min(18rem, 100%); block-size: var(--space-32); }
 .chartSkeleton { display: block; block-size: 15rem; }
+
+.skeleton { display: block; block-size: 8rem; margin-block: var(--space-12); }

@@ -111,45 +111,24 @@ WITH clock AS (
 ), additions AS MATERIALIZED (
  SELECT (v.first_published_at AT TIME ZONE 'UTC')::date AS day FROM visible v,bounds b WHERE v.first_published_at<=b.now
 ), coverage AS MATERIALIZED (
- -- Merge each site's valid monthly masks before expanding into calendar days.
- SELECT c.site_id,c.month,bit_or(c.day_mask & ((1::bigint << (d.last_day-c.month+1))-1)
-  & ~((1::bigint << (d.first_day-c.month))-1)) AS mask
- FROM site_web_v2_coverage c JOIN visible v ON v.id=c.site_id
- LEFT JOIN site_address_periods p ON (p.address_id,p.effective_from)=(c.address_id,c.address_from)
- CROSS JOIN bounds b
- CROSS JOIN LATERAL (SELECT greatest(c.month,(p.effective_from AT TIME ZONE 'UTC')::date),
-  least((c.month+interval '1 month')::date-1,b.today,
-   ((p.effective_until-interval '1 microsecond') AT TIME ZONE 'UTC')::date)) d(first_day,last_day)
- WHERE (c.address_from IS NULL OR p.address_id IS NOT NULL) AND c.first_confirmed_at<=b.now
-  AND d.first_day<=d.last_day GROUP BY c.site_id,c.month
-), operating AS MATERIALIZED (
- SELECT coalesce(h.effective_on,(h.confirmed_at AT TIME ZONE 'UTC')::date) AS day
- FROM site_operating_history h JOIN visible v ON v.id=h.site_id CROSS JOIN bounds b
- WHERE h.confirmed_at<=b.now AND coalesce(h.effective_on,b.today)<=b.today
-), technical AS MATERIALIZED (
- SELECT (c.observed_at AT TIME ZONE 'UTC')::date AS day
- FROM site_web_v2_changes c JOIN visible v ON v.id=c.site_id
- JOIN site_address_periods p ON (p.address_id,p.effective_from)=(c.address_id,c.address_from)
- CROSS JOIN bounds b WHERE c.event_kind='change' AND c.prior_value<>c.value AND c.observed_at<=b.now
-  AND c.observed_at>=p.effective_from AND (p.effective_until IS NULL OR c.observed_at<p.effective_until)
-), address_history AS (
- SELECT p.effective_from,a.url,lag(a.url) OVER(PARTITION BY a.site_id ORDER BY p.effective_from,a.id) AS prior_url
- FROM visible v JOIN site_addresses a ON v.id=a.site_id
- JOIN site_address_periods p ON p.address_id=a.id AND p.kind='primary' CROSS JOIN bounds b
- WHERE p.effective_from<=b.now AND (p.effective_until IS NULL OR p.effective_until>p.effective_from)
-), migrations AS MATERIALIZED (
- SELECT (effective_from AT TIME ZONE 'UTC')::date AS day FROM address_history WHERE url<>prior_url
+ SELECT site_id,month,bit_or(mask) AS mask
+ FROM site_channel_yearbook_coverage('0001-01-01','infinity')
+  c(site_id,address_id,address_from,source_key,capability,scope_key,month,mask,last_confirmed_at,last_result)
+ GROUP BY site_id,month
+), events AS MATERIALIZED (
+ SELECT (event_at AT TIME ZONE 'UTC')::date AS day,category
+ FROM site_channel_yearbook_events('0001-01-01','infinity')
+  e(site_id,id,event_at,category,kind,before_value,after_value,effective_on,confirmed_at,egress,detail)
 ), editions AS MATERIALIZED (
- SELECT e.year FROM site_yearbook_editions e JOIN visible v ON v.id=e.site_id CROSS JOIN bounds b
- WHERE (e.edition='published' AND e.published_at<=b.now) OR (e.edition='current' AND e.updated_at<=b.now)
+ SELECT year FROM site_channel_yearbook_editions($2::integer) e(site_id,year,edition,released_at)
 ), years AS (
  SELECT current_year AS year FROM bounds
  UNION SELECT extract(year FROM day)::int FROM additions
  UNION SELECT extract(year FROM month)::int FROM coverage WHERE mask<>0
- UNION SELECT extract(year FROM day)::int FROM operating
- UNION SELECT extract(year FROM day)::int FROM technical
- UNION SELECT extract(year FROM day)::int FROM migrations
+ UNION SELECT extract(year FROM day)::int FROM events
  UNION SELECT year FROM editions
+ UNION SELECT extract(year FROM i.utc_day)::int FROM site_interaction_days i JOIN visible v ON v.id=i.site_id
+ CROSS JOIN bounds b WHERE i.utc_day<=b.today
 ), monthly_additions AS (
  SELECT extract(month FROM day)::int AS month,count(*) AS n
  FROM additions,bounds WHERE day>=first_day AND day<next_year GROUP BY 1
@@ -169,9 +148,9 @@ SELECT jsonb_build_object(
   FROM generate_series(1,12) m LEFT JOIN monthly_additions a ON a.month=m),
  'metrics',jsonb_build_object('added',coalesce((SELECT sum(n) FROM monthly_additions),0),
   'observed',(SELECT count(DISTINCT site_id) FROM annual_coverage),
-  'operating_changes',(SELECT count(*) FROM operating WHERE day>=first_day AND day<next_year),
-  'technical_changes',(SELECT count(*) FROM technical WHERE day>=first_day AND day<next_year),
-  'address_migrations',(SELECT count(*) FROM migrations WHERE day>=first_day AND day<next_year),
+  'operating_changes',(SELECT count(*) FROM events WHERE category='operating' AND day>=first_day AND day<next_year),
+  'technical_changes',(SELECT count(*) FROM events WHERE category='technical' AND day>=first_day AND day<next_year),
+  'address_migrations',(SELECT count(*) FROM events WHERE category='address' AND day>=first_day AND day<next_year),
   'individual_yearbooks',(SELECT count(*) FROM editions WHERE year=$1::int)),
  'coverage',jsonb_build_object('site_days',coalesce((SELECT sum(n) FROM daily),0),
   'observed_days',(SELECT count(*) FROM daily WHERE n>0),
@@ -179,8 +158,13 @@ SELECT jsonb_build_object(
 FROM bounds
 `
 
-func (q *Queries) SitesChannelYearbook(ctx context.Context, reportYear int32) ([]byte, error) {
-	row := q.db.QueryRow(ctx, sitesChannelYearbook, reportYear)
+type SitesChannelYearbookParams struct {
+	ReportYear int32 `json:"report_year"`
+	LastYear   int32 `json:"last_year"`
+}
+
+func (q *Queries) SitesChannelYearbook(ctx context.Context, arg SitesChannelYearbookParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, sitesChannelYearbook, arg.ReportYear, arg.LastYear)
 	var report []byte
 	err := row.Scan(&report)
 	return report, err

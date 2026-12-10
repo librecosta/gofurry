@@ -96,10 +96,10 @@ INSERT INTO sites(id,public_id,slug,status,content_rating,operating_status,prima
  VALUES (uuidv7(),'b004000000000011','yearbook-site','published','sfw','closed','community','2024-01-01Z','2024-01-01Z'),
  (uuidv7(),'b004000000000012','yearbook-site','published','nsfw','active','community','2022-02-01Z','2022-02-01Z');
 INSERT INTO site_addresses(id,site_id,url,kind,active)
- SELECT uuidv7(),id,'https://'||host||'.yearbook-fixture.example',kind,false FROM sites
+ SELECT uuidv7(),id,'https://'||host||'.yearbook-fixture.example.com',kind,false FROM sites
  CROSS JOIN (VALUES ('old','primary'),('new','primary'),('second','alternate')) a(host,kind) WHERE public_id='b004000000000011';
 INSERT INTO site_address_periods(address_id,kind,effective_from,effective_until)
- SELECT a.id,a.kind,CASE WHEN a.url LIKE '%//new.%' THEN '2024-03-01Z'::timestamptz ELSE '2024-02-28Z' END,
+ SELECT a.id,a.kind,CASE WHEN a.url LIKE '%//new.%' THEN '2024-03-01Z'::timestamptz WHEN a.url LIKE '%//old.%' THEN '2023-02-28Z' ELSE '2024-02-28Z' END,
   CASE WHEN a.url LIKE '%//old.%' THEN '2024-03-01Z'::timestamptz END
  FROM site_addresses a JOIN sites s ON s.id=a.site_id WHERE s.public_id='b004000000000011';
 INSERT INTO site_web_v2_coverage(site_id,address_id,address_from,source_key,capability,scope_key,month,day_mask,first_confirmed_at,last_confirmed_at)
@@ -112,7 +112,7 @@ INSERT INTO site_web_v2_changes(id,site_id,address_id,address_from,purpose,sourc
  prior_value,value,ruleset,prior_ruleset,observation_id,position,content_hash,observed_at,received_at)
  SELECT uuidv7(),a.site_id,a.id,p.effective_from,'primary',a.url,'web.tls',repeat('a',64),'{}','tls.certificate','change',
  '{"version":"1.2"}','{"version":"1.3"}','gofurry-evidence-1','gofurry-evidence-1',uuidv7(),1,repeat('a',64),'2024-02-29Z','2024-02-29Z'
- FROM site_addresses a JOIN site_address_periods p ON p.address_id=a.id WHERE a.url='https://old.yearbook-fixture.example';`)
+ FROM site_addresses a JOIN site_address_periods p ON p.address_id=a.id WHERE a.url='https://old.yearbook-fixture.example.com';`)
 	siteMust(t, err)
 	service := catalog.New(pool)
 	app := fiber.New(fiber.Config{JSONEncoder: platform.MarshalJSON})
@@ -122,7 +122,13 @@ INSERT INTO site_web_v2_changes(id,site_id,address_id,address_from,purpose,sourc
 		group.Get("/games/yearbook", handlers.ChannelYearbook(func(ctx context.Context, year int32) (catalog.GamesYearbook, error) {
 			return service.GamesYearbook(ctx, year, "us")
 		}))
-		group.Get("/games/yearbook/:section", handlers.GamesYearbookSection(service, catalog.ChannelMarket{Region: region, Egress: "us"}))
+		market := catalog.ChannelMarket{Region: region, Egress: "us"}
+		group.Get("/games/yearbook/:section", handlers.YearbookSection(func(ctx context.Context, query catalog.ChannelYearbookQuery) (any, error) {
+			return service.GamesYearbookSection(ctx, market, query)
+		}))
+		group.Get("/sites/yearbook/:section", handlers.YearbookSection(func(ctx context.Context, query catalog.ChannelYearbookQuery) (any, error) {
+			return service.SitesYearbookSection(ctx, market, query)
+		}))
 	}
 	get := func(path, mode string, status int, into any) string {
 		t.Helper()
@@ -308,6 +314,7 @@ INSERT INTO steam_game_changes(binding_id,day,code,market,locale,egress,before_v
 	}
 	get("/INTL/sites/yearbook?year=2022", "", 404, nil)
 	get("/INTL/sites/yearbook?year=2022", "NSFW", 200, &sites)
+	checkNativeSitesYearbookSections(t, ctx, pool, get)
 	_, err = pool.Exec(ctx, `UPDATE sites SET content_rating='nsfw' WHERE public_id='b004000000000011';
  UPDATE games SET status='archived',published_at=NULL,archived_at=now() WHERE public_id='b004000000000005';`)
 	siteMust(t, err)

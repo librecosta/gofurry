@@ -45,6 +45,9 @@ func registerURLs(v1 fiber.Router, visibility, backgrounds, suggestions, locatio
 	sites("/sites/directory", handlers.NavigationDirectory(discovery, region))
 	sites("/sites/search", handlers.NavigationSearch(discovery, region))
 	sites("/sites/yearbook", handlers.ChannelYearbook(directory.SitesYearbook))
+	sites("/sites/yearbook/:section", handlers.YearbookSection(func(ctx context.Context, query catalog.ChannelYearbookQuery) (any, error) {
+		return directory.SitesYearbookSection(ctx, market, query)
+	}))
 	sites("/sites/:publicID", handlers.SiteDetail(directory, discovery, yearbooks, interactionsEnabled))
 	games("/games/showcase", showcase)
 	games("/games/random", handlers.RandomGame(directory, market))
@@ -57,7 +60,9 @@ func registerURLs(v1 fiber.Router, visibility, backgrounds, suggestions, locatio
 	games("/games/yearbook", handlers.ChannelYearbook(func(ctx context.Context, year int32) (catalog.GamesYearbook, error) {
 		return directory.GamesYearbook(ctx, year, market.Egress)
 	}))
-	games("/games/yearbook/:section", handlers.GamesYearbookSection(directory, market))
+	games("/games/yearbook/:section", handlers.YearbookSection(func(ctx context.Context, query catalog.ChannelYearbookQuery) (any, error) {
+		return directory.GamesYearbookSection(ctx, market, query)
+	}))
 	games("/games/:publicID/insights", handlers.GameProfileSecondary(directory, market, false))
 	games("/games/:publicID/gallery", handlers.GameGallery(directory, market))
 	games("/games/:publicID/news", handlers.GameProfileSecondary(directory, market, true))

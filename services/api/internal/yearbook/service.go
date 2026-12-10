@@ -49,15 +49,6 @@ func ParseYear(value string) (int32, error) {
 
 func validYear(year int32) bool { return year >= 2000 && year <= 9998 }
 
-func eligibleThrough(now time.Time) int32 {
-	now = now.UTC()
-	latest := now.Year() - 1
-	if now.Before(time.Date(now.Year(), 1, 8, 0, 0, 0, 0, time.UTC)) {
-		latest--
-	}
-	return min(9998, int32(latest))
-}
-
 func bounds(year int32) (time.Time, time.Time) {
 	return time.Date(int(year), 1, 1, 0, 0, 0, 0, time.UTC), time.Date(int(year)+1, 1, 1, 0, 0, 0, 0, time.UTC)
 }
@@ -158,7 +149,7 @@ func assess(ctx context.Context, q *dbgen.Queries, site dbgen.Site, year int32, 
 	result.Document = doc
 	coverage := doc.Coverage
 
-	if year > eligibleThrough(now) {
+	if year > catalog.SiteYearbookEligibleThrough(now) {
 		result.Reasons = append(result.Reasons, "grace_period_open")
 	}
 	if site.Status != catalog.Published || len(result.Document.Names) == 0 {
@@ -216,7 +207,7 @@ func (s *Service) generate(ctx context.Context, id string, year int32, apply, au
 		return result, ErrUnavailable
 	}
 	now := s.now().UTC()
-	if apply && year > eligibleThrough(now) {
+	if apply && year > catalog.SiteYearbookEligibleThrough(now) {
 		return result, ErrEarly
 	}
 	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
@@ -320,7 +311,7 @@ func (s *Service) Publish(ctx context.Context, id string, year, revision int32, 
 		return ErrInvalid
 	}
 	now := s.now().UTC()
-	if year > eligibleThrough(now) {
+	if year > catalog.SiteYearbookEligibleThrough(now) {
 		return ErrEarly
 	}
 	if s.pool == nil {
@@ -380,7 +371,7 @@ func (s *Service) Public(ctx context.Context, id string, year int32) (PublicDocu
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	row, err := database.PublicQueries(ctx, s.pool).PublicYearbook(ctx, dbgen.PublicYearbookParams{PublicID: id, Year: year, LastYear: eligibleThrough(now)})
+	row, err := database.PublicQueries(ctx, s.pool).PublicYearbook(ctx, dbgen.PublicYearbookParams{PublicID: id, Year: year, LastYear: catalog.SiteYearbookEligibleThrough(now)})
 	if err != nil {
 		return PublicDocument{}, known(err)
 	}
@@ -439,7 +430,7 @@ func (s *Service) Years(ctx context.Context, id string) ([]Edition, error) {
 // YearsForSite uses the site identity already confirmed in the caller's snapshot.
 func (s *Service) YearsForSite(ctx context.Context, q *dbgen.Queries, siteID uuid.UUID, publicID string) ([]Edition, error) {
 	now := s.now().UTC()
-	rows, err := q.PublicYearbookList(ctx, dbgen.PublicYearbookListParams{SiteID: siteID, PublicID: publicID, LastYear: eligibleThrough(now), CurrentYear: int32(now.Year())})
+	rows, err := q.PublicYearbookList(ctx, dbgen.PublicYearbookListParams{SiteID: siteID, PublicID: publicID, LastYear: catalog.SiteYearbookEligibleThrough(now), CurrentYear: int32(now.Year())})
 	if err != nil {
 		return nil, err
 	}

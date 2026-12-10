@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/librecosta/gofurry/services/api/internal/catalog"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
 )
 
@@ -51,7 +52,7 @@ func (s *Service) reconcilePage(ctx context.Context, year int32, apply, automati
 		return page, ErrUnavailable
 	}
 	now := s.now().UTC()
-	first, last := int32(2000), eligibleThrough(now)
+	first, last := int32(2000), catalog.SiteYearbookEligibleThrough(now)
 	if year != 0 {
 		if !validYear(year) {
 			return page, ErrInvalid
@@ -187,7 +188,7 @@ const (
 )
 
 func nextYearbookJob(now time.Time, schedule dbgen.YearbookScheduleRow) (yearbookJob, time.Time) {
-	if eligibleThrough(now) > schedule.LastPublicationYear {
+	if catalog.SiteYearbookEligibleThrough(now) > schedule.LastPublicationYear {
 		return publishLastYear, now
 	}
 	if !now.Before(schedule.NextCurrentAt.Time) {
@@ -232,7 +233,7 @@ func (s *Service) run(ctx context.Context, batchInterval time.Duration, report f
 			if job == idleYearbook {
 				delay = wake.Sub(now)
 			} else {
-				last := eligibleThrough(now)
+				last := catalog.SiteYearbookEligibleThrough(now)
 				first := int32(2000)
 				recheck := now.Add(-refreshPeriod)
 				switch job {

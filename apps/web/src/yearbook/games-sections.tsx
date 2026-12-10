@@ -11,7 +11,7 @@ import { EmptyState, Skeleton } from '../main/ui/feedback'
 import { SelectField } from '../main/ui/picker-fields'
 import { formatTimelineDate } from '../main/ui/timeline-date'
 import { changeCategories, type ChangeCategory, type Players, type Rank, type YearbookChange } from './games-data'
-import type { YearbookSelection } from './games-load'
+import type { YearbookSelection } from './section-load'
 import { changeLabels, gamesYearbookCopy } from './games-messages'
 import { YearbookSectionData } from './section-data'
 import base from './channel-yearbook.module.scss'
@@ -49,7 +49,7 @@ export function GamesYearbookSections({ selection, region }: { selection: Yearbo
   return <>
     {(['releases', 'discoveries'] as const).map(kind => <section key={kind} aria-labelledby={'annual-' + kind}>
       <SectionHeader id={'annual-' + kind} title={m[kind]} description={kind === 'releases' ? m.releasesNote : m.discoveriesNote} />
-      <YearbookSectionData selection={selection} section={kind}>{(page, pages) => page.items.length ? <>
+      <YearbookSectionData channel="games" selection={selection} section={kind} title={m[kind]}>{(page, pages) => page.items.length ? <>
         <div className={styles.cards}>{page.items.map(game => {
           const timeline: GameTimeline | null = game.release_window && { phase: 'released', chronology: { source: 'release', ...game.release_window } }
           return timeline ? <GameCard key={game.public_id} shape="timeline" game={{ ...game, timeline }} locale={locale} region={region} />
@@ -60,7 +60,7 @@ export function GamesYearbookSections({ selection, region }: { selection: Yearbo
     </section>)}
     <section aria-labelledby="annual-landscape">
       <SectionHeader id="annual-landscape" title={m.landscape} description={m.landscapeNote} />
-      <YearbookSectionData selection={selection} section="landscape">{data => data.games ? <div className={styles.columns}>
+      <YearbookSectionData channel="games" selection={selection} section="landscape" title={m.landscape}>{data => data.games ? <div className={styles.columns}>
         {(['genres', 'platforms', 'channels'] as const).map(dimension => {
           const { known, items } = data.dimensions[dimension]
           const labels: readonly string[] = dimension === 'platforms' ? systems : stores
@@ -80,7 +80,7 @@ export function GamesYearbookSections({ selection, region }: { selection: Yearbo
     </section>
     <section aria-labelledby="annual-players">
       <SectionHeader id="annual-players" title={m.players} description={m.playersNote} />
-      <YearbookSectionData selection={selection} section="players">{data => data.games ? <>
+      <YearbookSectionData channel="games" selection={selection} section="players" title={m.players}>{data => data.games ? <>
         {figures([[m.playerGames, data.games], [m.samples, data.samples], [m.days, data.days]])}
         <PlayerTrend data={data} selection={selection} />
         <div className={styles.columns}>{rankings(m.peak, data.peak)}{rankings(m.average, data.average)}</div>
@@ -91,7 +91,7 @@ export function GamesYearbookSections({ selection, region }: { selection: Yearbo
       <SelectField label={m.category} size="compact" value={category || 'all'}
         options={[{ value: 'all', label: m.all }, ...changeCategories.map(value => ({ value, label: m[value] }))]}
         onValueChange={value => setCategory(value && value !== 'all' ? value as ChangeCategory : '')} />
-      <YearbookSectionData key={category} selection={selection} section="changes" category={category || undefined}>{(page, pages) => page.items.length ? <>
+      <YearbookSectionData channel="games" key={category} selection={selection} section="changes" title={m.changes} category={category || undefined}>{(page, pages) => page.items.length ? <>
         {figures([[m.changedGames, page.games], [m.eventCount, page.total]])}
         <ul className={styles.records}>{page.items.map(change => <li key={change.id}>
           <div>{gameLink(change)}<p>{changeLabels[change.code]?.[locale === 'zh' ? 0 : 1] ?? m[change.category]}</p></div>
@@ -109,7 +109,7 @@ export function GamesYearbookSections({ selection, region }: { selection: Yearbo
     </section>
     <section aria-labelledby="annual-updates">
       <SectionHeader id="annual-updates" title={m.updates} description={m.updatesNote} />
-      <YearbookSectionData selection={selection} section="updates">{items => items.length ? <ul className={styles.records}>{items.map(item => <li key={item.article_id}>
+      <YearbookSectionData channel="games" selection={selection} section="updates" title={m.updates}>{items => items.length ? <ul className={styles.records}>{items.map(item => <li key={item.article_id}>
         <div>
           <InternalLink to={gamePath(item)} search={{ article: item.article_id }} hash="news" preload={false} lang={item.locale}>{item.title}</InternalLink>
           <p className={base.note} lang={gameCopy(item)?.locale}>{gameCopy(item)?.name}</p>
@@ -120,7 +120,7 @@ export function GamesYearbookSections({ selection, region }: { selection: Yearbo
     </section>
     <section aria-labelledby="annual-attention">
       <SectionHeader id="annual-attention" title={m.attention} description={m.attentionNote} />
-      <YearbookSectionData selection={selection} section="attention">{data => data.views !== null && data.clicks !== null ? <>
+      <YearbookSectionData channel="games" selection={selection} section="attention" title={m.attention}>{data => data.views !== null && data.clicks !== null ? <>
         {figures([[m.views, data.views], [m.clicks, data.clicks]])}
         <div className={styles.columns}>
           {!!data.view_leaders.length && rankings(m.views, data.view_leaders)}

@@ -1,3 +1,4 @@
+import { technologyNames } from './site-technology-labels'
 import { useId, type MouseEventHandler } from 'react'
 import { Link } from '@tanstack/react-router'
 import { ArrowRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowRight'
@@ -51,12 +52,6 @@ export function SiteIdentity({ display, locale, region, logo, category, primary,
         onClick={outbound} onAuxClick={outbound}>{status === 'read_only' ? operating.visitArchive : channel.visit}<ArrowUpRightIcon size={16} aria-hidden /></ButtonLink>}
     </div>
   </header>
-}
-
-const technologyNames: Record<string, string> = {
-  wordpress: 'WordPress', ghost: 'Ghost', drupal: 'Drupal', discourse: 'Discourse', xenforo: 'XenForo', mediawiki: 'MediaWiki',
-  nextjs: 'Next.js', nuxt: 'Nuxt', astro: 'Astro', vercel: 'Vercel', netlify: 'Netlify', 'github-pages': 'GitHub Pages',
-  cloudflare: 'Cloudflare', fastly: 'Fastly', cloudfront: 'Amazon CloudFront', nginx: 'NGINX', apache: 'Apache', caddy: 'Caddy',
 }
 
 const technologyPalettes: Record<TechnologyCategory, CategoricalPalette | undefined> = {

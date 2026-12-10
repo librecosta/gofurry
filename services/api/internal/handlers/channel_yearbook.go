@@ -20,20 +20,20 @@ func ChannelYearbook[T any](read func(context.Context, int32) (T, error)) fiber.
 	}
 }
 
-func GamesYearbookSection(service *catalog.Service, market catalog.ChannelMarket) fiber.Handler {
+func YearbookSection(read func(context.Context, catalog.ChannelYearbookQuery) (any, error)) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		query, err := channelYearbookQuery(c, c.Params("section"))
 		if err != nil {
 			return catalogResponse(c, nil, err)
 		}
-		result, err := service.GamesYearbookSection(c.Context(), market, query)
+		result, err := read(c.Context(), query)
 		return catalogResponse(c, result, err)
 	}
 }
 
-func channelYearbookQuery(c fiber.Ctx, section string) (catalog.GamesYearbookQuery, error) {
+func channelYearbookQuery(c fiber.Ctx, section string) (catalog.ChannelYearbookQuery, error) {
 	current := int32(time.Now().UTC().Year())
-	query := catalog.GamesYearbookQuery{Year: current, Locale: "en", Section: section}
+	query := catalog.ChannelYearbookQuery{Year: current, Locale: "en", Section: section}
 	valid := true
 	seen := map[string]bool{}
 	c.Request().URI().QueryArgs().VisitAll(func(key, value []byte) {
