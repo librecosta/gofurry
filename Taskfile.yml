@@ -68,12 +68,12 @@ tasks:
     cmds:
       - node scripts/check-catalog.mjs
   check:collection:
-    desc: Verify Harvest V2 results and inventory against two disposable loopback PostgreSQL 18 databases
+    desc: Verify Harvest V2 and native Site management against two disposable loopback PostgreSQL 18 databases
     requires:
       vars: [RESULTS_CONFIG, INVENTORY_CONFIG]
     cmds:
       - go -C services/api test ./internal/collection -run '^TestNative(V2Results|FirstCollectionDelivery)$' -count=1 -v -args -native-v2-results-config "{{.RESULTS_CONFIG}}"
-      - go -C services/api test ./internal/management -run '^TestNative(HarvestInventory|ManagedImageReclamation|ManagementSnapshot)$' -count=1 -v -args -native-harvest-inventory-config "{{.INVENTORY_CONFIG}}"
+      - go -C services/api test ./internal/management -run '^TestNative(HarvestInventory|ManagedImageReclamation|ManagementSnapshot|SiteIntake)$' -count=1 -v -args -native-harvest-inventory-config "{{.INVENTORY_CONFIG}}"
   check:wallpapers:
     cmds:
       - go -C services/api test ./internal/wallpaper ./internal/management ./internal/storage ./internal/platform

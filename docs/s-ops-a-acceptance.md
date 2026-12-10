@@ -1,5 +1,7 @@
 # S-OPS-A 网站录入验收
 
+> 历史验收记录。现行网站录入回归由 `task check:collection` 中的 `TestNativeSiteIntake` 在完整迁移的隔离 PostgreSQL 上执行。
+
 ## 实施结果
 
 - Admin 的「新建网站」只要求主访问 URL、中文名称和主分类，可选填英文名称、双语简介和最多 8 个固定标签。成功后进入详情页。详情页继续提供补充分类、备用地址、长介绍和图片上传。
@@ -18,7 +20,7 @@
 | --- | --- |
 | GoFurry API | `task check:api` 通过；sqlc generate、diff、vet 通过 |
 | GoFurry Web | 界面类型检查和 SSR 构建通过 |
-| 原生 HTTP 与 PostgreSQL | `TestSiteIntakePostgresHTTP` 通过。使用 VPN PostgreSQL 单会话临时表运行前向 DDL，并向本机真实 GoFurry Management 和公开 HTTP 路由发请求。验证迁移保全、权限、最小 Draft、重复地址、双语、分类、标签筛选及相关推荐、发布门槛、撤回、恢复和历史链接 |
+| 原生 HTTP 与 PostgreSQL | 当时使用单会话临时表通过了权限、最小 Draft、重复地址、双语、分类、标签筛选及相关推荐、发布门槛、撤回、恢复和历史链接验收。 |
 | Admin API 与 Web | `task check:api`、`task check:gofurry`、`task check:web` 通过 |
 | Admin Playwright | `task check:web:browser` 通过，5 条通过，21 条需要显式夹具而跳过。网站新建用例使用原生 Vite 和隔离 API 响应，验证双语切换、窄屏与暗色、未保存提醒、标签上限、重复地址提示及保存跳转 |
 | 日常开发服务 | 检查时常用 GoFurry API、Management、SSR 和 Admin 本机端口均未监听。共享库仍使用旧 Schema，尚未执行已迁移共享库上的整链路验收 |

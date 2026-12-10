@@ -234,7 +234,8 @@ func TestNativeV2Results(t *testing.T) {
 	require(s.Tick(ctx))
 	count(1, "SELECT count(*) FROM game_source_metadata WHERE game_source_id=$1 AND epoch IS NULL AND payload->>'name'=$2 AND egress_region=$3", source, detailsName, egress)
 	count(1, `SELECT count(*) FROM games g JOIN game_localizations l ON l.game_id=g.id
-         WHERE g.id=$1 AND g.revision=1 AND l.locale='en' AND l.name='Editorial name' AND l.summary='Editorial summary'`, game)
+         WHERE g.id=$1 AND g.revision=1 AND l.locale='en' AND l.name='Editorial name' AND l.summary='Editorial summary'
+          AND l.text_source_id IS NULL AND l.text_observation_id IS NULL`, game)
 	count(0, "SELECT count(*) FROM harvest_v2_result_current WHERE provider='steam' AND egress_region=$1", productEgress)
 	count(2, "SELECT count(*) FROM game_steam_events WHERE game_source_id=$1 AND target_id IS NULL AND requested_locale IS NULL", source)
 	count(1, "SELECT count(*) FROM game_steam_events WHERE game_source_id=$1 AND language=0 AND metadata->>'url'='https://store.steampowered.com/news/app/440/view/11'", source)
