@@ -111,19 +111,23 @@
   }
 
   &.footer {
-    --underline-size: 0;
-    --underline-origin: right;
-    --underline-duration: 220ms;
-    --underline-offset: 0px;
     color: var(--footer-link-color, var(--text-secondary));
-    &:is(:hover, :focus-visible) {
-      --underline-size: 1;
-      --underline-origin: left;
-      color: var(--text);
-    }
+    &:is(:hover, :focus-visible) { color: var(--text); }
   }
 
   &.external { text-decoration-color: color-mix(in srgb, var(--link) 65%, transparent); }
+}
+
+.footer, .revealUnderline {
+  --underline-size: 0;
+  --underline-origin: right;
+  --underline-duration: 220ms;
+  --underline-offset: 0px;
+
+  &:is(:hover, :focus-visible) {
+    --underline-size: 1;
+    --underline-origin: left;
+  }
 }
 
 .linkLabel {

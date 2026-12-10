@@ -8,6 +8,8 @@ import { SquaresFourIcon } from '@phosphor-icons/react/dist/ssr/SquaresFour'
 import { localizedPath, type Locale, type Region } from '../locale-path'
 import { channelDestinations, libreCostaOrigins, tool4furryOrigins } from '../main/destinations'
 import { InternalLink, Link } from '../main/ui/actions'
+import actionStyles from '../main/ui/actions.module.scss'
+import { cx } from '../styles/classes'
 import styles from './about.module.scss'
 
 export const aboutDescription = {
@@ -131,11 +133,11 @@ export function About({ locale, region }: { locale: Locale; region: Region }) {
       <h2 id="about-explore">{text.explore}</h2>
       <div className={styles.products}>
         {products.map(({ path, palette, icon: Icon, label, description }) =>
-          <InternalLink className={styles.card} data-palette={palette} key={path} to={localizedPath(path, locale, region)}
+          <InternalLink className={cx(styles.card, actionStyles.revealUnderline)} data-palette={palette} key={path} to={localizedPath(path, locale, region)}
             reloadDocument={path === '/start'}>
             <Icon className={styles.productIcon} aria-hidden="true" />
             <ArrowUpRightIcon className={styles.cardArrow} aria-hidden="true" />
-            <h3>{label[locale]}</h3>
+            <h3 className={actionStyles.linkLabel}>{label[locale]}</h3>
             <p>{description[locale]}</p>
           </InternalLink>,
         )}

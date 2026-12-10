@@ -18,11 +18,12 @@
   font: var(--type-h3-weight) var(--type-h3-size)/var(--type-h3-line) var(--font-sans);
 }
 
+.intro p, .story { max-inline-size: 60rem; }
+
 .intro {
   padding-block-end: var(--space-32);
 
   img { display: block; margin-block-end: var(--space-12); }
-  p { max-inline-size: var(--reading-measure); }
   p:first-of-type { color: var(--text); }
 }
 
@@ -62,8 +63,6 @@
 }
 
 a.card {
-  &:is(:hover, :focus-visible) { color: var(--text); text-decoration: none; }
-  &:is(:hover, :focus-visible) h3 { text-decoration: underline; text-underline-offset: 0.2em; }
   &:active { color: var(--product-ink); }
 }
 
@@ -113,7 +112,6 @@ a.card {
 .archiveIcon { color: var(--chart-amber); }
 
 .story {
-  max-inline-size: var(--reading-measure);
   margin-block-start: var(--space-12);
 
   p + p { margin-block-start: var(--space-12); }
