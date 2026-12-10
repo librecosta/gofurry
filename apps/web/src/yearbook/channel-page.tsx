@@ -9,11 +9,12 @@ import { channelYearbookNames, channelYearbookPath, type YearbookMonth } from '.
 import type { ChannelYearbookPage } from './channel-load'
 import styles from './channel-yearbook.module.scss'
 
+const GamesYearbookSections = lazy(() => import('./games-sections').then(module => ({ default: module.GamesYearbookSections })))
 const Trend = lazy(() => import('../main/ui/time-series-chart').then(module => ({ default: module.TimeSeriesChart })))
 
 const messages = {
   zh: { year: '选择年份', current: '本年度进行中', history: '历史年度', through: '统计截至', headline: '年度统计',
-    unavailable: '暂时无法读取年鉴', retry: '重试', empty: '这一年度还没有可展示的记录', missing: '没有找到这一年度的年鉴',
+    unavailable: '暂时无法读取年鉴', retry: '重试', empty: '这一年度还没有可展示的记录', emptyOverview: '本年度暂无概览记录', missing: '没有找到这一年度的年鉴',
     scope: '统计基于 GoFurry 当前可公开展示的内容。', trend: '月度趋势', added: '首次公开收录', released: '实际发行',
     gamesChanged: '有变化记录的游戏', news: '官方动态', sitesObserved: '有有效观测的网站',
     operating: '运营状态变化', technical: '技术变化', migrations: '主地址迁移', editions: '个体网站年鉴',
@@ -23,7 +24,7 @@ const messages = {
     noValue: '尚未发生', chartHint: '使用方向键查看各月份。', coverageNote: '观测覆盖记录实际取得的观测。',
   },
   en: { year: 'Select year', current: 'Year in progress', history: 'Past year', through: 'Data through', headline: 'Annual statistics',
-    unavailable: 'The yearbook is temporarily unavailable', retry: 'Retry', empty: 'No records are available for this year yet', missing: 'This yearbook could not be found',
+    unavailable: 'The yearbook is temporarily unavailable', retry: 'Retry', empty: 'No records are available for this year yet', emptyOverview: 'No overview records for this year', missing: 'This yearbook could not be found',
     scope: 'Statistics cover entries currently visible in the GoFurry public catalog.', trend: 'Monthly trends', added: 'First listed', released: 'Released',
     gamesChanged: 'Games with recorded changes', news: 'Official updates', sitesObserved: 'Sites with valid observations',
     operating: 'Operating status changes', technical: 'Technical changes', migrations: 'Primary address changes', editions: 'Individual site yearbooks',
@@ -86,7 +87,7 @@ export function ChannelYearbookView({ page }: { page: ChannelYearbookPage }) {
         onValueChange={value => { if (value) void navigate({ href: channelYearbookPath(channel, Number(value), locale, region) }) }} />
     </header>
     <p className={styles.note}>{m.scope}</p>
-    {empty ? <EmptyState title={m.empty} /> : <>
+    {empty ? <EmptyState title={channel === 'games' ? m.emptyOverview : m.empty} /> : <>
       <section aria-labelledby="annual-statistics">
         <SectionHeader id="annual-statistics" title={m.headline} />
         <Figures entries={metrics} number={number} />
@@ -104,6 +105,8 @@ export function ChannelYearbookView({ page }: { page: ChannelYearbookPage }) {
         <Figures entries={observations} number={number} />
       </section>
     </>}
+    {page.channel === 'games' && <Suspense fallback={<Skeleton className={styles.chartSkeleton} />}><GamesYearbookSections key={`${region}/${locale}/${page.mode}/${year}`}
+      selection={{ year, locale, mode: page.mode }} region={region} /></Suspense>}
   </article>
 }
 

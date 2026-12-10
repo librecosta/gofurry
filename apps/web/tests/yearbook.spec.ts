@@ -57,6 +57,46 @@ test('channel yearbook uses a temporary current-year redirect, localized reports
   }
 })
 
+test('Games Yearbook loads bounded releases, discoveries, players and official articles', async ({ browser }) => {
+  const now = new Date()
+  const year = now.getUTCFullYear()
+  const releaseYear = new Date(now.getTime() - 10 * 86400000).getUTCFullYear()
+  const context = await browser.newContext({ viewport: { width: 390, height: 780 }, colorScheme: 'dark', reducedMotion: 'reduce' })
+  try {
+    const page = await context.newPage()
+    await page.goto(`${cn}/games/yearbook/${releaseYear}`)
+    const releases = page.getByRole('region', { name: '年度正式发行' })
+    await releases.scrollIntoViewIfNeeded()
+    await expect(releases.getByRole('link', { name: /狐狸图册/ })).toHaveAttribute('href', /\/games\/2000000000000000\//)
+    if (year !== releaseYear) await page.goto(`${cn}/games/yearbook/${year}`)
+    const discoveries = page.getByRole('region', { name: '年度新增收录' })
+    await discoveries.scrollIntoViewIfNeeded()
+    await expect(discoveries.getByRole('link')).toHaveCount(12)
+    await discoveries.getByRole('button', { name: '加载更多' }).click()
+    await expect(discoveries.getByRole('link')).toHaveCount(24)
+    const players = page.getByRole('region', { name: 'Steam 玩家观测' })
+    await players.scrollIntoViewIfNeeded()
+    await expect(players.getByRole('table').getByRole('row')).toHaveCount(13)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+    const updates = page.getByRole('region', { name: '官方动态' })
+    await updates.scrollIntoViewIfNeeded()
+    await updates.getByRole('link', { name: 'Harbour dispatch 0' }).click()
+    await expect(page.getByRole('heading', { name: 'Harbour dispatch 0', exact: true })).toBeVisible()
+    await page.setViewportSize({ width: 1280, height: 850 })
+    await page.emulateMedia({ colorScheme: 'light' })
+    await page.goto(`${intl}/games/yearbook/${year}`)
+    const internationalReleases = page.getByRole('region', { name: 'Official releases' })
+    await internationalReleases.scrollIntoViewIfNeeded()
+    if (year === releaseYear) await expect(internationalReleases.getByRole('link', { name: /Fox Atlas International/ })).toBeVisible()
+    const international = page.getByRole('region', { name: 'Newly listed games' })
+    await international.scrollIntoViewIfNeeded()
+    await expect(international.getByRole('link', { name: /Fox Atlas International/ })).toBeVisible()
+    await expect(international.getByRole('link', { name: /Restricted browser fixture/ })).toHaveCount(0)
+  } finally {
+    await context.close()
+  }
+})
+
 test('published yearbook is indexed in its own locale and linked from the Site', async ({ request, browser }) => {
   for (const [base, origin, prefix, locale, title] of [
     [cn, 'https://cn.catalog.example', '', 'zh', '示例社区 · 2025 年站点年鉴'],

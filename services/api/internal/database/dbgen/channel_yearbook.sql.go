@@ -21,38 +21,16 @@ WITH clock AS (
 ), v2_bindings AS MATERIALIZED (
  SELECT b.id,b.id::text AS key FROM collection_bindings b JOIN visible v ON v.id=b.game_id
  JOIN collection_sources s ON s.id=b.source_id WHERE s.namespace='harvest-v2' AND s.provider='steam'
-), release_windows AS (
- SELECT coalesce(f.release_day,(f.release->>'window_start')::date) AS day_start,
-  coalesce(f.release_day,(f.release->>'window_end')::date) AS day_end,f.release->>'precision' AS precision
- FROM visible g CROSS JOIN bounds b
- CROSS JOIN LATERAL game_channel_facts(g.id,g.intake_display_source,'en','us',$2::text)
-  f(genres,systems,developers,release_state,release_day,release)
- WHERE f.release_state='released' AND (f.release->>'early_access') IS DISTINCT FROM 'true'
-  AND (f.release->>'observed_at')::timestamptz<=b.now
 ), releases AS MATERIALIZED (
- SELECT day_start,day_end,precision FROM release_windows,bounds WHERE day_start<=today
-  AND day_end>=day_start AND extract(year FROM day_start)=extract(year FROM day_end)
-  AND (precision IN ('quarter','year') OR precision IN ('day','month') AND date_trunc('month',day_start)=date_trunc('month',day_end))
+ SELECT day_start,day_end,date_precision AS precision FROM game_yearbook_releases($2::text) r(game_id,day_start,day_end,date_precision)
 ), additions AS MATERIALIZED (
  SELECT (v.first_published_at AT TIME ZONE 'UTC')::date AS day
  FROM visible v CROSS JOIN bounds b WHERE v.first_published_at<=b.now
 ), changes AS MATERIALIZED (
- -- Non-price facts use the canonical Steam scope. Price transitions retain each market and currency.
- SELECT DISTINCT v.id,e.binding_id,e.day,e.code,e.market,e.currency
- FROM steam_game_changes e JOIN collection_bindings s ON s.id=e.binding_id JOIN visible v ON v.id=s.game_id
- CROSS JOIN bounds b WHERE e.observed_at<=b.now
-  AND (e.currency<>'' OR (e.market,e.locale)=('us','en'))
-  AND (e.egress=$2::text OR s.id IN (SELECT id FROM v2_bindings))
+ SELECT game_id AS id,day,code FROM game_yearbook_changes($2::text,'0001-01-01','infinity') c(game_id,id,day,code,market,currency,observed_at,previous_observed_at,before_value,after_value)
 ), official AS MATERIALIZED (
- -- All eligible supported translations contribute to a single Steam announcement identity.
- SELECT s.external_key,e.announcement_gid,min(e.published_at AT TIME ZONE 'UTC')::date AS day
- FROM visible v JOIN game_sources s ON s.game_id=v.id AND s.active AND s.platform_code='steam' AND NOT s.demo
- JOIN game_steam_events e ON e.game_source_id=s.id
- JOIN game_steam_event_versions body ON (body.event_id,body.body_hash)=(e.id,e.body_hash)
- CROSS JOIN bounds b WHERE e.eligible AND NOT e.hidden AND e.language IN (0,6)
-  AND e.published_at<=b.now AND coalesce(e.metadata->>'url','')<>''
-  AND (e.namespace='harvest-v2' OR e.egress_region=$2::text)
- GROUP BY s.external_key,e.announcement_gid
+ SELECT min(published_at AT TIME ZONE 'UTC')::date AS day
+ FROM game_yearbook_announcements($2::text) a(game_id,app_id,gid,article_id,published_at,language,observed_at,title,url) GROUP BY app_id,gid
 ), player_days AS MATERIALIZED (
  SELECT DISTINCT v.id,d.utc_day AS day
  FROM visible v JOIN game_sources s ON s.game_id=v.id AND s.platform_code='steam' AND NOT s.demo
@@ -75,6 +53,8 @@ WITH clock AS (
  UNION SELECT extract(year FROM day)::int FROM official
  UNION SELECT extract(year FROM day)::int FROM player_days
  UNION SELECT extract(year FROM day)::int FROM price_days
+ UNION SELECT extract(year FROM i.utc_day)::int FROM game_interaction_days i JOIN visible v ON v.id=i.game_id
+ CROSS JOIN bounds b WHERE i.utc_day<=b.today AND (i.detail_views>0 OR i.outbound_clicks>0)
 ), annual_releases AS (
  SELECT precision,extract(month FROM day_start)::int AS month,extract(quarter FROM day_start)::int AS quarter,count(*) AS n
  FROM releases,bounds WHERE day_start>=first_day AND day_start<next_year GROUP BY 1,2,3

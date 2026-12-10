@@ -57,6 +57,7 @@ func registerURLs(v1 fiber.Router, visibility, backgrounds, suggestions, locatio
 	games("/games/yearbook", handlers.ChannelYearbook(func(ctx context.Context, year int32) (catalog.GamesYearbook, error) {
 		return directory.GamesYearbook(ctx, year, market.Egress)
 	}))
+	games("/games/yearbook/:section", handlers.GamesYearbookSection(directory, market))
 	games("/games/:publicID/insights", handlers.GameProfileSecondary(directory, market, false))
 	games("/games/:publicID/gallery", handlers.GameGallery(directory, market))
 	games("/games/:publicID/news", handlers.GameProfileSecondary(directory, market, true))

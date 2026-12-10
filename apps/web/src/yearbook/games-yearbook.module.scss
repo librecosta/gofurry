@@ -1,0 +1,49 @@
+.cards, .columns {
+  display: grid;
+  gap: var(--space-16);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  margin-block: var(--space-12);
+}
+
+.skeleton { display: block; block-size: 8rem; margin-block: var(--space-12); }
+
+.records, .ranking {
+  display: grid;
+  gap: var(--space-12);
+  padding: 0;
+  margin-block: var(--space-12);
+  list-style: none;
+
+  li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--space-4) var(--space-12); }
+  p { margin: 0; }
+  time { color: var(--text-muted); }
+}
+
+.ranking {
+  list-style: decimal;
+  padding-inline-start: var(--space-24);
+
+  li { display: list-item; }
+  li > div { display: inline-block; padding-inline-end: var(--space-12); vertical-align: top; }
+  strong { white-space: nowrap; }
+}
+
+.distribution {
+  display: grid;
+  gap: var(--space-8);
+  margin-block: var(--space-8);
+
+  > div { display: grid; grid-template-columns: 1fr auto; gap: var(--space-8); }
+  dd { margin: 0; text-align: end; }
+  meter { display: block; inline-size: 100%; accent-color: var(--chart-blue); }
+}
+
+.playerTrend { margin-block: var(--space-16); }
+.months {
+  inline-size: 100%;
+  border-collapse: collapse;
+  margin-block: var(--space-12);
+
+  th, td { text-align: start; padding: var(--space-4); }
+  th { font-weight: 600; }
+}

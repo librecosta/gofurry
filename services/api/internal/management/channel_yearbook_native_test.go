@@ -122,6 +122,7 @@ INSERT INTO site_web_v2_changes(id,site_id,address_id,address_from,purpose,sourc
 		group.Get("/games/yearbook", handlers.ChannelYearbook(func(ctx context.Context, year int32) (catalog.GamesYearbook, error) {
 			return service.GamesYearbook(ctx, year, "us")
 		}))
+		group.Get("/games/yearbook/:section", handlers.GamesYearbookSection(service, catalog.ChannelMarket{Region: region, Egress: "us"}))
 	}
 	get := func(path, mode string, status int, into any) string {
 		t.Helper()
@@ -134,7 +135,7 @@ INSERT INTO site_web_v2_changes(id,site_id,address_id,address_from,purpose,sourc
 			t.Fatalf("GET %s (%s): status %d, want %d", path, mode, res.StatusCode, status)
 		}
 		if into != nil {
-			siteMust(t, json.UnmarshalRead(res.Body, into))
+			siteMust(t, json.UnmarshalRead(res.Body, into, json.MatchCaseInsensitiveNames(true)))
 		}
 		return res.Header.Get("Cache-Control")
 	}
@@ -157,6 +158,147 @@ INSERT INTO site_web_v2_changes(id,site_id,address_id,address_from,purpose,sourc
 		games.Metrics.Released != 1 || *games.Months[5].Released != 1 {
 		t.Fatalf("opt-in month-precision release/cache: %+v (%s)", games, cache)
 	}
+	var works struct {
+		Total int
+		After string
+		Items []struct {
+			PublicID      string `json:"public_id"`
+			ReleaseWindow struct {
+				Precision string
+				Start     string `json:"window_start"`
+				End       string `json:"window_end"`
+			} `json:"release_window"`
+		}
+	}
+	get("/CN/games/yearbook/releases?year=2020", "NSFW", 200, &works)
+	if works.Total != 3 || len(works.Items) != 3 || works.Items[0].ReleaseWindow.Precision != "quarter" ||
+		works.Items[0].ReleaseWindow.End != "2020-06-30" || works.Items[1].ReleaseWindow.Start != "2020-02-29" ||
+		works.Items[2].ReleaseWindow.Precision != "year" {
+		t.Fatalf("unexpected release list or date precision: %+v", works)
+	}
+	get("/INTL/games/yearbook/discoveries?year=2024", "SFW", 200, &works)
+	if works.Total != 4 || len(works.Items) != 4 {
+		t.Fatalf("unexpected discovery count: %+v", works)
+	}
+	get("/CN/games/yearbook/releases?year=2022", "NSFW", 200, &works)
+	if works.Total != 0 || len(works.Items) != 0 {
+		t.Fatal("CN releases exposed NSFW")
+	}
+	if cache := get("/INTL/games/yearbook/releases?year=2022", "NSFW", 200, &works); cache != "private, no-store" ||
+		works.Total != 1 || works.Items[0].ReleaseWindow.Precision != "month" {
+		t.Fatalf("unexpected opt-in release: %+v (%s)", works, cache)
+	}
+	var updates []struct {
+		ArticleID string `json:"article_id"`
+		Locale    string
+		Summary   string
+	}
+	get("/INTL/games/yearbook/updates?year=2024&locale=zh", "", 200, &updates)
+	if len(updates) != 1 || updates[0].Locale != "zh" || updates[0].ArticleID == "" || updates[0].Summary != "Update" {
+		t.Fatalf("unexpected deduplicated localized updates: %+v", updates)
+	}
+	get("/INTL/games/yearbook/updates?year=2024&locale=en", "", 200, &updates)
+	if len(updates) != 1 || updates[0].Locale != "en" {
+		t.Fatalf("unexpected localized updates: %+v", updates)
+	}
+	var landscape struct {
+		Games      int
+		Dimensions map[string]struct{ Known int }
+	}
+	get("/CN/games/yearbook/landscape?year=2020&locale=zh", "", 200, &landscape)
+	if landscape.Games != 3 || landscape.Dimensions["platforms"].Known != 0 || landscape.Dimensions["channels"].Known != 3 {
+		t.Fatalf("unexpected landscape: %+v", landscape)
+	}
+	_, err = pool.Exec(ctx, `
+UPDATE games SET intake_display_source=(SELECT id FROM game_sources WHERE external_key='93001') WHERE public_id='b004000000000001';
+INSERT INTO game_player_daily(game_source_id,egress_region,utc_day,samples)
+ SELECT g.id,'jp','2024-02-28',jsonb_build_object('0',jsonb_build_array(v.players,'2024-02-28T00:00:00Z',uuidv7(),b.id))
+ FROM game_sources g JOIN collection_bindings b ON b.game_source_id=g.id
+ JOIN (VALUES ('93001',10),('93002',1000),('93003',100),('93006',3000)) v(app,players) ON v.app=g.external_key;
+UPDATE collection_bindings SET effective_until='2024-03-01Z'
+ WHERE game_source_id=(SELECT id FROM game_sources WHERE external_key='93003');
+UPDATE game_sources SET active=false WHERE external_key='93003';
+INSERT INTO game_interaction_days(game_id,utc_day,detail_views,outbound_clicks)
+ SELECT id,d.day::date,d.views,d.clicks FROM games g
+ JOIN (VALUES ('1','2024-02-29',9,5),('1','2024-03-01',7,2),('5','2024-03-01',50,20),('1','2025-01-01',4,0)) d(n,day,views,clicks)
+ ON g.public_id='b00400000000000'||d.n;
+INSERT INTO steam_game_changes(binding_id,day,code,market,locale,egress,before_value,after_value,observation_id,observed_at,previous_observed_at)
+ SELECT b.id,'2023-01-01'::date+i,'windows_support_added','us','en','jp','false','true',uuidv7(),
+  '2023-01-01Z'::timestamptz+i*interval '1 day','2022-12-31Z'::timestamptz+i*interval '1 day'
+ FROM collection_bindings b JOIN game_sources g ON g.id=b.game_source_id
+ CROSS JOIN generate_series(0,13) i WHERE g.external_key='93001';`)
+	siteMust(t, err)
+	var players struct {
+		Games, Samples, Days int
+		Months               []struct {
+			Games, Samples *int
+			Average        *float64
+		}
+		Peak, Average []struct {
+			Value         float64
+			Samples, Days int
+		}
+	}
+	get("/CN/games/yearbook/players?year=2024", "NSFW", 200, &players)
+	if players.Games != 2 || players.Samples != 3 || players.Days != 3 || players.Months[0].Average != nil ||
+		players.Months[1].Games == nil || *players.Months[1].Games != 2 || *players.Months[1].Average != 52.5 ||
+		players.Peak[0].Value != 100 || players.Average[1].Value != 5 || players.Average[1].Samples != 2 {
+		t.Fatalf("unexpected cross-exit, zero, or historical player observations: %+v", players)
+	}
+	get("/INTL/games/yearbook/players?year=2024", "NSFW", 200, &players)
+	if players.Games != 3 || players.Peak[0].Value != 3000 {
+		t.Fatalf("unexpected opt-in player ranking: %+v", players)
+	}
+	var changes struct {
+		Total, Games int
+		After        string
+		Items        []struct {
+			ID       string
+			Market   string
+			Currency string
+			Previous string `json:"previous_observed_at"`
+		}
+	}
+	get("/INTL/games/yearbook/changes?year=2024&category=price", "", 200, &changes)
+	if changes.Total != 2 || changes.Games != 1 || len(changes.Items) != 2 || changes.Items[0].Currency == changes.Items[1].Currency {
+		t.Fatalf("unexpected price scopes or deduplication: %+v", changes)
+	}
+	get("/INTL/games/yearbook/changes?year=2023&category=platform", "NSFW", 200, &changes)
+	if changes.Total != 14 || len(changes.Items) != 12 || changes.Items[0].Previous == "" || changes.After == "" {
+		t.Fatalf("unexpected first change page: %+v", changes)
+	}
+	last, cursor := changes.Items[11].ID, changes.After
+	page := "/games/yearbook/changes?year=2023&category=platform&after=" + cursor
+	get("/CN"+page, "NSFW", 400, nil)
+	get("/INTL"+page, "SFW", 400, nil)
+	get("/INTL"+strings.Replace(page, "category=platform", "category=price", 1), "NSFW", 400, nil)
+	changes.After = ""
+	get("/INTL"+page, "NSFW", 200, &changes)
+	if changes.Total != 14 || len(changes.Items) != 2 || changes.After != "" || changes.Items[0].ID == last {
+		t.Fatalf("unexpected second change page: %+v", changes)
+	}
+	var attention struct {
+		Views, Clicks *int
+		ViewLeaders   []struct{ Value int } `json:"view_leaders"`
+	}
+	get("/CN/games/yearbook/attention?year=2024", "NSFW", 200, &attention)
+	if attention.Views == nil || *attention.Views != 16 || *attention.Clicks != 7 ||
+		len(attention.ViewLeaders) != 1 || attention.ViewLeaders[0].Value != 16 {
+		t.Fatalf("unexpected public attention: %+v", attention)
+	}
+	get("/INTL/games/yearbook/attention?year=2024", "NSFW", 200, &attention)
+	if *attention.Views != 66 || *attention.Clicks != 27 || attention.ViewLeaders[0].Value != 50 {
+		t.Fatalf("unexpected opt-in attention: %+v", attention)
+	}
+	get("/INTL/games/yearbook/attention?year=2020", "", 200, &attention)
+	if attention.Views != nil || attention.Clicks != nil || len(attention.ViewLeaders) != 0 {
+		t.Fatalf("unobserved attention appears as zero: %+v", attention)
+	}
+	get("/CN/games/yearbook?year=2025", "", 200, &games)
+	get("/CN/games/yearbook/attention?year=2025", "", 200, &attention)
+	if games.Metrics.Added != 0 || attention.Views == nil || *attention.Views != 4 || *attention.Clicks != 0 {
+		t.Fatalf("attention-only year or true zero clicks were lost: %+v %+v", games, attention)
+	}
 	var sites catalog.SitesYearbook
 	get("/CN/sites/yearbook?year=2024", "NSFW", 200, &sites)
 	if sites.Metrics.Added != 1 || sites.Metrics.Observed != 1 || sites.Metrics.OperatingChanges != 1 || sites.Metrics.TechnicalChanges != 1 ||
@@ -172,6 +314,25 @@ INSERT INTO site_web_v2_changes(id,site_id,address_id,address_from,purpose,sourc
 	get("/CN/sites/yearbook?year=2024", "NSFW", 404, nil)
 	get("/INTL/sites/yearbook?year=2024", "NSFW", 200, &sites)
 	get("/INTL/games/yearbook?year=2022", "NSFW", 404, nil)
+	get("/INTL/games/yearbook/players?year=2024", "NSFW", 200, &players)
+	if players.Games != 2 || players.Peak[0].Value != 100 {
+		t.Fatalf("archived game remained in historical rankings: %+v", players)
+	}
+	_, err = pool.Exec(ctx, `UPDATE games SET content_rating='nsfw' WHERE public_id='b004000000000001';
+ UPDATE games SET status='draft',published_at=NULL WHERE public_id='b004000000000002';`)
+	siteMust(t, err)
+	get("/CN/games/yearbook/releases?year=2020", "NSFW", 200, &works)
+	if works.Total != 1 {
+		t.Fatalf("old release membership after reclassification and withdrawal: %+v", works)
+	}
+	get("/INTL/games/yearbook/releases?year=2020", "NSFW", 200, &works)
+	if works.Total != 2 {
+		t.Fatalf("opt-in release membership after withdrawal: %+v", works)
+	}
+	get("/INTL/games/yearbook/updates?year=2024", "SFW", 200, &updates)
+	if len(updates) != 0 {
+		t.Fatalf("announcement remained visible after reclassification: %+v", updates)
+	}
 	get("/CN/games/yearbook?year=2021", "", 404, nil)
 	get("/CN/sites/yearbook?year=9999", "", 404, nil)
 	now := time.Now().UTC()
