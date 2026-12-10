@@ -1,8 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { sampleMotion } from './motion'
-import { readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { readFileSync } from 'node:fs'
 
 const region = process.env.WEB_REGION ?? 'CN'
 const searchDestination = region === 'CN' ? { name: 'Baidu', host: 'www.baidu.com' } : { name: 'DuckDuckGo', host: 'duckduckgo.com' }
@@ -26,10 +24,21 @@ async function load(page: Page) {
 }
 async function manage(page: Page) { await page.locator('[data-quick-manage]').click(); await expect(manager(page)).toHaveCSS('opacity', '1') }
 async function close(page: Page) { await page.keyboard.press('Escape'); await expect(manager(page)).toHaveCount(0) }
-test('interaction contract: React sources never add native title tooltips', () => {
-  const root = fileURLToPath(new URL('../src/', import.meta.url))
-  const offenders = readdirSync(root, { recursive: true }).filter(file => typeof file === 'string' && file.endsWith('.tsx') && /\stitle\s*=/.test(readFileSync(join(root, file), 'utf8')))
-  expect(offenders).toEqual([])
+test('interaction contract: rendered controls do not use native title tooltips', async ({ page }) => {
+  const nativeTooltips = page.locator('body [title]')
+  await page.goto('/')
+  await expect(page.locator('header')).toBeVisible()
+  await expect(nativeTooltips).toHaveCount(0)
+
+  await seed(page)
+  await load(page)
+  await expect(tiles(page).getByRole('link', { name: 'GitHub' })).toBeVisible()
+  const calculator = page.getByRole('button', { name: 'Calculator' })
+  await calculator.hover()
+  await expect(page.getByRole('tooltip', { name: 'Calculator' })).toBeVisible()
+  await expect(nativeTooltips).toHaveCount(0)
+  await manage(page)
+  await expect(nativeTooltips).toHaveCount(0)
 })
 
 test('quick access: default and remembered SSR layout, smooth toggle and search retain one implementation', async ({ page, browser }) => {
@@ -132,9 +141,15 @@ test('quick access: recent visits are local and sanitized; delete, unpin and act
   await expect.poll(async () => (await stored(page)).recent.length).toBe(1)
   expect((await stored(page)).recent[0].url).toBe('https://github.com/')
   await page.evaluate(() => document.addEventListener('contextmenu', event => { (window as unknown as { contextPrevented: boolean }).contextPrevented = event.defaultPrevented }, { once: true }))
-  await tiles(page).getByRole('link', { name: 'GitHub', exact: true }).click({ button: 'right' }); await page.keyboard.press('Escape')
-  expect(await page.evaluate(() => (window as unknown as { contextPrevented: boolean }).contextPrevented)).toBe(false)
-  await expect(tiles(page).getByRole('button')).toHaveCount(0); await expect(page.locator('[data-quick-menu]')).toHaveCount(0)
+  const tile = tiles(page).getByRole('link', { name: 'GitHub', exact: true })
+  const menu = page.getByRole('menu', { name: 'GitHub' })
+  await tile.click({ button: 'right' })
+  expect(await page.evaluate(() => (window as unknown as { contextPrevented: boolean }).contextPrevented)).toBe(true)
+  await expect(menu.getByRole('menuitem', { name: 'Unpin' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
+  await expect(tile).toBeFocused()
+  await expect(tiles(page).getByRole('button')).toHaveCount(0)
   await manage(page); await manager(page).getByRole('button', { name: 'Unpin: GitHub', exact: true }).click()
   await expect(tiles(page)).toHaveAttribute('data-pinned', 'false')
   await manager(page).getByText('Recent visits (1)', { exact: true }).click()

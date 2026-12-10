@@ -1,6 +1,10 @@
 @use '../styles/popup-surface';
 
-.positioner { z-index: 20; }
+.positioner, .tooltipPositioner { z-index: 20; }
+
+@media (hover: none) {
+  .tooltipPositioner { pointer-events: none; }
+}
 
 .menu {
   @include popup-surface.surface;

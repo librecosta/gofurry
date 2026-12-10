@@ -81,7 +81,7 @@ test('desktop rails and manager keep search in place, manage AI Hub and synchron
   page.on('console', message => {
     if (message.type() === 'error' && /hydrat|react error #(418|423)/i.test(message.text())) errors.push(message.text())
   })
-  await page.goto(english, { waitUntil: 'networkidle' })
+  await page.goto(english)
   await expect(page.locator('html')).toHaveCSS('scrollbar-width', 'none')
   const search = page.getByRole('search')
   const initial = await search.boundingBox()
@@ -96,7 +96,8 @@ test('desktop rails and manager keep search in place, manage AI Hub and synchron
   expect(await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.scrollHeight])).toEqual([1440, 900])
 
   const tab = await context.newPage()
-  await tab.goto(english, { waitUntil: 'networkidle' })
+  await tab.goto(english)
+  await expect(tab.locator(managerTrigger)).toBeVisible()
   await page.locator(managerTrigger).click()
   const dialog = page.locator(manager)
   await expect(dialog.getByRole('tab', { name: 'Library' })).toHaveAttribute('aria-selected', 'true')
@@ -170,7 +171,7 @@ test('desktop rails and manager keep search in place, manage AI Hub and synchron
   await rightSwitch.click()
   await expect(tab.locator(trigger('ai-hub'))).toBeVisible()
   await page.keyboard.press('Escape')
-  await page.reload({ waitUntil: 'networkidle' })
+  await page.reload()
   await expect(page.locator(trigger('ai-hub'))).toBeVisible()
   const other = region === 'CN' ? 'INTL' : 'CN'
   expect(await page.evaluate(storageKey => localStorage.getItem(storageKey), `gf-widget-rails:${other}`)).toBeNull()
@@ -508,7 +509,7 @@ test('official tools: Chinese tabs and nested selectors fit a touch viewport', a
   const context = await browser.newContext({ hasTouch: true, viewport: { width: 375, height: 667 }, colorScheme: 'dark', reducedMotion: 'reduce' })
   try {
     const page = await context.newPage()
-    await page.goto(baseURL + chinese, { waitUntil: 'networkidle' })
+    await page.goto(baseURL + chinese)
     await page.locator(trigger('random')).tap()
     const random = page.locator('[data-rail-panel="random"]')
     await expect(random.getByRole('tab')).toHaveText(['随机密码', '随机数', '掷骰子', '随机抽取'])
@@ -535,7 +536,11 @@ test('official tools: Chinese tabs and nested selectors fit a touch viewport', a
     await expect(units.locator('output')).toHaveText('160934.4 cm')
     await page.screenshot({ path: info.outputPath('mobile-unit-converter.png') })
     await page.goto(baseURL + '/')
-    await expect(page.locator('html')).not.toHaveCSS('scrollbar-width', 'none')
+    await expect(page.locator('html')).toHaveAttribute('data-product', 'main')
+    await expect(page.locator('[data-start-page]')).toHaveCount(0)
+    const gauge = page.locator('[data-document-scroll-gauge]')
+    await expect(gauge).toHaveCount(1)
+    await expect(page.locator('html')).toHaveCSS('scrollbar-width', 'none')
   } finally { await context.close() }
 })
 

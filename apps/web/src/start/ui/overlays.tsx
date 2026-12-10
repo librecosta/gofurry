@@ -58,7 +58,7 @@ export function StartTooltip({ trigger, children, side = 'top' }: {
   return <Tooltip.Root open={open} onOpenChange={setOpen}>
     <Tooltip.Trigger render={trigger} aria-describedby={open ? [description, id].filter(Boolean).join(' ') : description} />
     <AnimatePresence>{open && <Tooltip.Portal keepMounted>
-      <Tooltip.Positioner side={side} sideOffset={6} collisionPadding={8} className={styles.positioner}>
+      <Tooltip.Positioner side={side} sideOffset={6} collisionPadding={8} className={styles.tooltipPositioner}>
         <Tooltip.Popup id={id} role="tooltip" className={styles.tooltip} render={<motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={transition} />}>
           {children}
         </Tooltip.Popup>
