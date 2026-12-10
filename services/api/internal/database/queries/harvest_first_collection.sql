@@ -1,8 +1,7 @@
 -- name: EnqueueHarvestFirstCollection :exec
 INSERT INTO harvest_first_collection (provider, public_id) VALUES ($1, $2)
 ON CONFLICT (provider,public_id) DO UPDATE SET available_at=excluded.available_at,
- failed_reason=NULL,attempts=0
-WHERE excluded.provider='web' OR harvest_first_collection.failed_reason IS NOT NULL;
+ failed_reason=NULL,attempts=0;
 
 -- name: RemoveInactiveHarvestFirstCollections :exec
 DELETE FROM harvest_first_collection q WHERE

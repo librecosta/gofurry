@@ -283,13 +283,19 @@ func (o *Operations) games(g fiber.Router) {
 		}
 		return result, err
 	}, o.wakeFirstCollection))
-	g.Patch("/games/:id", editOnly, writeOperation(o, "game.edit", save))
+	g.Patch("/games/:id", editOnly, writeOperation(o, "game.edit", func(ctx context.Context, s *catalog.Service, q *dbgen.Queries, id string, in catalog.GameManagementEdit, d catalog.PublicationDecision) (catalog.ManagementResult, error) {
+		return o.withFirstSteamCollection(ctx, q, id, in.Sources != nil, func() (catalog.ManagementResult, error) {
+			return save(ctx, s, q, id, in, d)
+		})
+	}, o.wakeFirstCollection))
 	g.Post("/games/:id/publish", editOnly, writeOperation(o, "game.publish", func(ctx context.Context, s *catalog.Service, _ *dbgen.Queries, id string, in catalog.GamePublicationReview, _ catalog.PublicationDecision) (catalog.ManagementResult, error) {
 		return s.PublishManagementGame(ctx, id, in)
 	}))
-	g.Post("/games/:id/publish-changes", editOnly, writeOperation(o, "game.publish_changes", func(ctx context.Context, s *catalog.Service, _ *dbgen.Queries, id string, in catalog.GamePublicationReview, _ catalog.PublicationDecision) (catalog.ManagementResult, error) {
-		return s.PublishManagementGameChanges(ctx, id, in)
-	}))
+	g.Post("/games/:id/publish-changes", editOnly, writeOperation(o, "game.publish_changes", func(ctx context.Context, s *catalog.Service, q *dbgen.Queries, id string, in catalog.GamePublicationReview, _ catalog.PublicationDecision) (catalog.ManagementResult, error) {
+		return o.withFirstSteamCollection(ctx, q, id, true, func() (catalog.ManagementResult, error) {
+			return s.PublishManagementGameChanges(ctx, id, in)
+		})
+	}, o.wakeFirstCollection))
 	for _, action := range []string{"archive", "restore", "unpublish"} {
 		g.Post("/games/:id/"+action, editOnly, writeOperation(o, "game."+action, func(ctx context.Context, s *catalog.Service, _ *dbgen.Queries, id string, in gameVisibility, _ catalog.PublicationDecision) (catalog.ManagementResult, error) {
 			return s.ChangeManagementGameVisibility(ctx, id, in.Revision, action)
@@ -298,10 +304,31 @@ func (o *Operations) games(g fiber.Router) {
 	g.Post("/games/:id/rating", editOnly, writeOperation(o, "game.rating", func(ctx context.Context, s *catalog.Service, _ *dbgen.Queries, id string, in policy, _ catalog.PublicationDecision) (catalog.ManagementResult, error) {
 		return s.RateManagementGame(ctx, id, in.Revision, in.Rating)
 	}))
-	g.Post("/games/:id/sources", ownerOnly, writeOperation(o, "game.sources", func(ctx context.Context, s *catalog.Service, _ *dbgen.Queries, id string, in sources, d catalog.PublicationDecision) (catalog.ManagementResult, error) {
+	g.Post("/games/:id/sources", ownerOnly, writeOperation(o, "game.sources", func(ctx context.Context, s *catalog.Service, q *dbgen.Queries, id string, in sources, d catalog.PublicationDecision) (catalog.ManagementResult, error) {
 		d.Reason = in.Reason
-		return s.CorrectGameSources(ctx, id, in.Revision, in.Sources, d)
-	}))
+		return o.withFirstSteamCollection(ctx, q, id, true, func() (catalog.ManagementResult, error) {
+			return s.CorrectGameSources(ctx, id, in.Revision, in.Sources, d)
+		})
+	}, o.wakeFirstCollection))
+}
+
+func (o *Operations) withFirstSteamCollection(ctx context.Context, q *dbgen.Queries, id string, sourcesMayChange bool, change func() (catalog.ManagementResult, error)) (catalog.ManagementResult, error) {
+	if o.Harvest == nil || !sourcesMayChange {
+		return change()
+	}
+	before, err := q.HarvestFirstSteamSources(ctx, id)
+	if err != nil {
+		return catalog.ManagementResult{}, err
+	}
+	result, err := change()
+	if err != nil {
+		return result, err
+	}
+	after, err := q.HarvestFirstSteamSources(ctx, id)
+	if err == nil && slices.ContainsFunc(after, func(key string) bool { return !slices.Contains(before, key) }) {
+		err = q.EnqueueHarvestFirstCollection(ctx, dbgen.EnqueueHarvestFirstCollectionParams{Provider: "steam", PublicID: id})
+	}
+	return result, err
 }
 
 func (o *Operations) collections(g fiber.Router) {

@@ -47,13 +47,11 @@ func TestNativeFirstCollectionDelivery(t *testing.T) {
 	requests := make(chan OnDemandInput, 2)
 	center := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/internal/v2/product/steam/sync":
+		case "/internal/v2/product/steam/collection-requests":
 			if down.Load() {
 				w.WriteHeader(http.StatusServiceUnavailable)
-			} else {
-				w.WriteHeader(http.StatusNoContent)
+				return
 			}
-		case "/internal/v2/product/steam/collection-requests":
 			if rejected.Load() {
 				w.WriteHeader(http.StatusBadRequest)
 				return
@@ -89,7 +87,7 @@ func TestNativeFirstCollectionDelivery(t *testing.T) {
 		t.Fatalf("expected transient failure, got %v %v", processed, err)
 	}
 	if len(requests) != 0 {
-		t.Fatal("attempted collection before synchronizing the source")
+		t.Fatal("the unavailable Center must not accept work")
 	}
 	if processed, err := collector.deliverFirstCollection(ctx, q); processed || err != nil {
 		t.Fatalf("failed delivery must be deferred, got %v %v", processed, err)
@@ -145,7 +143,7 @@ func TestNativeFirstCollectionDelivery(t *testing.T) {
 	check(q.EnqueueHarvestFirstCollection(ctx, intent))
 	_, err = pool.Exec(ctx, "UPDATE game_sources SET active=false WHERE external_key='4080000003'")
 	check(err)
-	if processed, err := restarted.deliverFirstCollection(ctx, q); processed || err != nil {
+	if processed, err := restarted.deliverFirstCollection(ctx, q); !processed || err != nil || len(requests) != 0 {
 		t.Fatalf("unbound source must not be submitted: %v %v", processed, err)
 	}
 	if _, err := q.ReadHarvestFirstCollection(ctx, dbgen.ReadHarvestFirstCollectionParams(intent)); !errors.Is(err, pgx.ErrNoRows) {

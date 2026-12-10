@@ -133,7 +133,8 @@ func testNativeV2Web(t *testing.T, pool *pgxpool.Pool) {
 	tick := func(n int32) error {
 		t.Helper()
 		step.Store(n)
-		return consumer.withProvider(ctx, "web")
+		_, err := consumer.withProvider(ctx, "web")
+		return err
 	}
 	fail := func(n int32, phase, stage, reason, section string, position int64) {
 		t.Helper()

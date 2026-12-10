@@ -361,24 +361,14 @@ func (o *Operations) beginRefresh(c fiber.Ctx, entity string, ids []string, inpu
 	if len(keys) == 0 {
 		return fiber.NewError(422, "collection_no_active_sources")
 	}
-	status, err := o.submitCollection(ctx, provider, keys, input)
+	status, err := o.Harvest.RequestCollection(ctx, provider, collection.OnDemandInput{
+		Execution: "manual", SourceKeys: keys, Kinds: input.Kinds, Refresh: input.Refresh,
+	})
 	if err != nil {
 		return collectionFailure(err)
 	}
 	result := catalog.ManagementResult{Target: status.ID, CollectionRequest: status.ID}
 	return o.recordCollection(c, "collection.refresh", result)
-}
-
-func (o *Operations) submitCollection(ctx context.Context, provider string, keys []string, input collectSelection) (collection.OnDemandStatus, error) {
-	if err := o.Harvest.SyncInventory(ctx, provider); err != nil {
-		return collection.OnDemandStatus{}, err
-	}
-	if len(input.Kinds) == 0 {
-		return collection.OnDemandStatus{}, nil
-	}
-	return o.Harvest.RequestCollection(ctx, provider, collection.OnDemandInput{
-		Execution: "manual", SourceKeys: keys, Kinds: input.Kinds, Refresh: input.Refresh,
-	})
 }
 
 func (o *Operations) wakeFirstCollection() {

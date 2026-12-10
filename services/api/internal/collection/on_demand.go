@@ -103,14 +103,6 @@ func (s *V2Consumer) productRequest(ctx context.Context, method, provider, path 
 	return nil
 }
 
-func (s *V2Consumer) SyncInventory(ctx context.Context, provider string) error {
-	err := s.productRequest(ctx, http.MethodPost, provider, "/sync", nil, nil, nil)
-	if err == nil {
-		s.Wake()
-	}
-	return err
-}
-
 func (s *V2Consumer) RequestCollection(ctx context.Context, provider string, in OnDemandInput) (OnDemandStatus, error) {
 	var status OnDemandStatus
 	err := s.productRequest(ctx, http.MethodPost, provider, "/collection-requests", nil, in, &status)

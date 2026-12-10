@@ -1,16 +1,11 @@
 -- name: CreateEditorialGameAsset :one
-INSERT INTO game_assets (game_id,platform_code,external_key,kind,category,source_family,source_role,source_identity)
-VALUES ($1,'editorial','editorial',$2,$2,'editorial',$2,$3)
+INSERT INTO game_assets (game_id,platform_code,external_key,kind,category,source_family,source_role,source_identity,name)
+VALUES ($1,'editorial','editorial',$2,$2,'editorial',$2,$3,$4)
 ON CONFLICT (game_id,kind,source_identity) WHERE game_source_id IS NULL
 DO UPDATE SET source_identity=excluded.source_identity RETURNING id;
 
--- name: CreateEditorialAssetVersion :one
-INSERT INTO game_asset_versions (game_id,asset_id,scope_key,egress_region,locale,origin,name)
-VALUES ($1,$2,'','','und','{}',$3)
-ON CONFLICT (asset_id) WHERE binding_id IS NULL DO UPDATE SET name=game_asset_versions.name RETURNING id;
-
 -- name: CreateEditorialAssetVariant :exec
-INSERT INTO game_asset_variants (version_id,variant_key,url,object_key,format,source_role,source_asset_id,source_slot,source_digest,source_family,width,height)
+INSERT INTO game_asset_variants (asset_id,variant_key,url,object_key,format,source_role,source_asset_id,source_slot,source_digest,source_family,width,height)
 VALUES ($1,$2,$3,sqlc.narg(object_key),sqlc.narg(format),'editorial',$4,'editorial','','editorial',sqlc.narg(width),sqlc.narg(height))
 ON CONFLICT DO NOTHING;
 
@@ -35,7 +30,7 @@ UNION ALL
 SELECT r.key,'site',s.public_id,s.slug FROM requested r JOIN sites s ON r.key IN (s.logo_asset_key,s.featured_cover_asset_key)
 UNION ALL
 SELECT DISTINCT r.key,'game_asset',g.public_id,g.slug FROM requested r
- JOIN game_asset_variants v ON v.object_key=r.key JOIN game_asset_versions versions ON versions.id=v.version_id JOIN games g ON g.id=versions.game_id
+ JOIN game_asset_variants v ON v.object_key=r.key JOIN game_assets a ON a.id=v.asset_id JOIN games g ON g.id=a.game_id
 UNION ALL
 SELECT DISTINCT r.key,'game_draft_content',g.public_id,g.slug FROM requested r
  JOIN game_localizations l ON left(r.key,13)='games/images/' AND strpos(l.description,r.key)>0 JOIN games g ON g.id=l.game_id

@@ -78,24 +78,20 @@ JOIN (VALUES
 CROSS JOIN (VALUES ('cn'),('intl')) region(code);
 
 WITH asset AS (
- INSERT INTO game_assets(game_id,game_source_id,platform_code,external_key,kind,category,source_family,source_role,source_identity)
- SELECT game_id,id,'steam',external_key,'image','artwork','store','header','header.jpg'
- FROM game_sources WHERE external_key='3990000000' RETURNING id,game_id,game_source_id
-), version AS (
- INSERT INTO game_asset_versions(game_id,asset_id,binding_id,observation_id,scope_key,egress_region,locale,origin,name)
- SELECT a.game_id,a.id,b.id,uuidv7(),repeat('0',64),'cn','en','{}','Fixture cover'
- FROM asset a JOIN collection_bindings b ON b.game_source_id=a.game_source_id RETURNING id,game_id
+ INSERT INTO game_assets(game_id,game_source_id,platform_code,external_key,kind,category,source_family,source_role,source_identity,name)
+ SELECT game_id,id,'steam',external_key,'image','artwork','store','header','header.jpg','Fixture cover'
+ FROM game_sources WHERE external_key='3990000000' RETURNING id,game_id
 ), variant AS (
- INSERT INTO game_asset_variants(version_id,variant_key,url,format,source_role,source_asset_id,source_slot,source_digest,source_family)
- SELECT id,'full','https://${coverHost}/store_item_assets/steam/apps/3990000000/header.jpg','jpg','header','header.jpg','cover','','store' FROM version
- RETURNING version_id
+ INSERT INTO game_asset_variants(asset_id,variant_key,url,format,source_role,source_asset_id,source_slot,source_digest,source_family)
+ SELECT id,'full','https://${coverHost}/store_item_assets/steam/apps/3990000000/header.jpg','jpg','header','header.jpg','cover','','store' FROM asset
+ RETURNING asset_id
 ), presentation AS (
  INSERT INTO game_asset_presentations(game_id,locale,surface,revision)
- SELECT game_id,'und','published',1 FROM version RETURNING *
+ SELECT game_id,'und','published',1 FROM asset RETURNING *
 )
-INSERT INTO game_asset_presentation_items(game_id,locale,surface,slot,position,version_id,variant_key)
-SELECT p.game_id,p.locale,p.surface,'cover',0,v.id,'full' FROM presentation p JOIN version v USING (game_id)
-JOIN variant a ON a.version_id=v.id;
+INSERT INTO game_asset_presentation_items(game_id,locale,surface,slot,position,asset_id,variant_key)
+SELECT p.game_id,p.locale,p.surface,'cover',0,a.id,'full' FROM presentation p JOIN asset a USING (game_id)
+JOIN variant v ON v.asset_id=a.id;
 
 UPDATE games SET showcase_eligible=true WHERE public_id IN ('2000000000000000','2000000000000029');
 INSERT INTO game_showcase_recommendations(game_id,position,enabled)

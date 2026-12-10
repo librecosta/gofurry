@@ -21,23 +21,44 @@ func (s *Service) ValidateSteamDetectors(ctx context.Context) error {
 }
 
 func (s *Service) RunSteamChanges(ctx context.Context, report func(error)) {
-	timer := time.NewTicker(15 * time.Second)
+	timer := time.NewTimer(0)
 	defer timer.Stop()
+	prune := time.NewTimer(0)
+	defer prune.Stop()
+	q := dbgen.New(s.pool)
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-timer.C:
 			tick, cancel := context.WithTimeout(ctx, 12*time.Second)
-			if err := s.reconcileSteamChanges(tick); err != nil && ctx.Err() == nil {
+			more, err := s.reconcileSteamChanges(tick)
+			cancel()
+			if err != nil && ctx.Err() == nil {
 				report(err)
 			}
+			delay := time.Minute
+			if more {
+				delay = 0
+			}
+			timer.Reset(delay)
+		case <-prune.C:
+			tick, cancel := context.WithTimeout(ctx, 12*time.Second)
+			more, err := q.PruneSteamFactHistory(tick)
 			cancel()
+			if err != nil && ctx.Err() == nil {
+				report(err)
+			}
+			delay := time.Hour
+			if more {
+				delay = time.Minute
+			}
+			prune.Reset(delay)
 		}
 	}
 }
 
-func (s *Service) reconcileSteamChanges(ctx context.Context) error {
+func (s *Service) reconcileSteamChanges(ctx context.Context) (bool, error) {
 	var failed error
 	for range 32 {
 		var item dbgen.SteamChangeDay
@@ -52,19 +73,19 @@ func (s *Service) reconcileSteamChanges(ctx context.Context) error {
 			return err
 		})
 		if errors.Is(err, pgx.ErrNoRows) {
-			break
+			return false, failed
 		}
 		if err != nil {
 			if item.BindingID == uuid.Nil() {
-				return err
+				return false, err
 			}
 			failed = errors.Join(failed, err)
 			if err := dbgen.New(s.pool).DelaySteamChangeDay(ctx, dbgen.DelaySteamChangeDayParams{BindingID: item.BindingID, Day: item.Day}); err != nil {
-				return errors.Join(failed, err)
+				return false, errors.Join(failed, err)
 			}
 		}
 	}
-	return errors.Join(failed, dbgen.New(s.pool).PruneSteamFactHistory(ctx))
+	return true, failed
 }
 
 func steamChangeInputs(ctx context.Context, q *dbgen.Queries, binding uuid.UUID, day pgtype.Date, enabled map[string]bool) ([]dbgen.PutSteamChangeParams, error) {

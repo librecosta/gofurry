@@ -6,10 +6,6 @@ import (
 	json "encoding/json/v2"
 	"errors"
 	"flag"
-	"github.com/librecosta/gofurry/services/api/internal/catalog"
-	"github.com/librecosta/gofurry/services/api/internal/database"
-	"github.com/librecosta/gofurry/services/api/internal/platform"
-	"github.com/librecosta/gofurry/services/api/internal/wallpaper"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -17,6 +13,11 @@ import (
 	"strings"
 	"testing"
 	"uuid"
+
+	"github.com/librecosta/gofurry/services/api/internal/catalog"
+	"github.com/librecosta/gofurry/services/api/internal/database"
+	"github.com/librecosta/gofurry/services/api/internal/platform"
+	"github.com/librecosta/gofurry/services/api/internal/wallpaper"
 )
 
 var assetLibraryConfig = flag.String("asset-library-config", "", "Loopback MEDIA-U1 PostgreSQL fixture with real Consumer source rows")
@@ -60,8 +61,12 @@ func TestGameAssetLibraryPostgres(t *testing.T) {
 	var publicID string
 	err = pool.QueryRow(ctx, `
 SELECT g.id,g.public_id FROM games g JOIN game_sources s ON s.game_id=g.id
-WHERE s.platform_code='steam' AND s.external_key='434000' AND EXISTS (SELECT 1 FROM game_asset_versions v WHERE v.game_id=g.id)`).Scan(&gameID, &publicID)
+WHERE s.platform_code='steam' AND s.external_key='434000' AND EXISTS (SELECT 1 FROM game_assets a WHERE a.game_id=g.id AND a.source_candidate)`).Scan(&gameID, &publicID)
 	if err != nil {
+		t.Fatal(err)
+	}
+	// Start the pagination exercise with an empty English gallery in the isolated fixture.
+	if _, err := pool.Exec(ctx, `DELETE FROM game_asset_presentation_items WHERE game_id=$1 AND locale='en' AND slot='gallery'`, gameID); err != nil {
 		t.Fatal(err)
 	}
 	actor := uuid.NewV7()
@@ -118,26 +123,22 @@ FROM game_sources WHERE game_id=$1 AND platform_code IN ('steam','itch_io')`, ga
 	// synthetic positions and identities to exercise business capacity.
 	if _, err = pool.Exec(ctx, `
 WITH base AS (
- SELECT a.game_id,a.game_source_id,a.external_key,a.platform_code,v.binding_id,v.observation_id,v.scope_key,v.egress_region,v.locale,v.origin
- FROM game_assets a JOIN game_asset_versions v ON a.id=v.asset_id
- WHERE a.game_id=$1 ORDER BY v.id LIMIT 1
+ SELECT game_id,game_source_id,external_key,platform_code,binding_id,locale,store_country,confirmed_at
+ FROM game_assets WHERE game_id=$1 AND source_candidate ORDER BY id LIMIT 1
 ), new_assets AS (
- INSERT INTO game_assets(game_id,game_source_id,platform_code,external_key,kind,category,source_family,source_role,source_identity)
- SELECT game_id,game_source_id,platform_code,external_key,
- CASE WHEN n>70 THEN 'video' ELSE 'image' END,
- CASE WHEN n<=35 THEN 'artwork' WHEN n<=70 THEN 'screenshot' ELSE 'trailer' END,
- 'scale_fixture','fixture_role',n::text FROM base CROSS JOIN generate_series(1,94) n
- RETURNING id,game_id,kind,source_identity
-), versions AS (
- INSERT INTO game_asset_versions(game_id,asset_id,binding_id,observation_id,scope_key,egress_region,locale,origin,name,original_order,highlight,truncated)
- SELECT b.game_id,a.id,b.binding_id,b.observation_id,b.scope_key,b.egress_region,b.locale,b.origin,'Scale fixture',a.source_identity::int,NULL,false
- FROM new_assets a CROSS JOIN base b ORDER BY a.source_identity::int RETURNING id,original_order
+ INSERT INTO game_assets(game_id,game_source_id,platform_code,external_key,kind,category,source_family,source_role,source_identity,
+  source_candidate,binding_id,locale,store_country,confirmed_at,name,original_order)
+ SELECT game_id,game_source_id,platform_code,external_key,CASE WHEN n>70 THEN 'video' ELSE 'image' END,
+  CASE WHEN n<=35 THEN 'artwork' WHEN n<=70 THEN 'screenshot' ELSE 'trailer' END,
+  'scale_fixture','fixture_role',n::text,true,binding_id,locale,store_country,confirmed_at,'Scale fixture',n
+ FROM base CROSS JOIN generate_series(1,94) AS entry(n) ORDER BY entry.n
+ RETURNING id,original_order
 )
-INSERT INTO game_asset_variants(version_id,variant_key,url,format,source_role,source_asset_id,source_slot,source_digest,source_family)
-SELECT v.id,CASE WHEN v.original_order>70 THEN 'mp4_max' ELSE 'standard' END,
- CASE WHEN v.original_order>70 THEN 'https://shared.steamstatic.com/synthetic.mp4' ELSE 'https://shared.steamstatic.com/synthetic.jpg' END,
- CASE WHEN v.original_order>70 THEN 'mp4' ELSE 'jpg' END,'fixture_role',v.original_order::text,'fixture','',''
-FROM versions v`, gameID); err != nil {
+INSERT INTO game_asset_variants(asset_id,variant_key,url,format,source_role,source_asset_id,source_slot,source_digest,source_family)
+SELECT id,CASE WHEN original_order>70 THEN 'mp4_max' ELSE 'standard' END,
+ CASE WHEN original_order>70 THEN 'https://shared.steamstatic.com/synthetic.mp4' ELSE 'https://shared.steamstatic.com/synthetic.jpg' END,
+ CASE WHEN original_order>70 THEN 'mp4' ELSE 'jpg' END,'fixture_role',original_order::text,'fixture','',''
+FROM new_assets`, gameID); err != nil {
 		t.Fatal(err)
 	}
 	ids := make([]uuid.UUID, 0, 94)
@@ -150,9 +151,9 @@ FROM versions v`, gameID); err != nil {
 			t.Fatalf("bad page %d: %d", i, len(page.Items))
 		}
 		for _, a := range page.Items {
-			v := a.VersionID
+			v := a.ID
 			if seen[v] {
-				t.Fatal("repeated version")
+				t.Fatal("repeated asset")
 			}
 			seen[v] = true
 			ids = append(ids, v)
@@ -160,8 +161,8 @@ FROM versions v`, gameID); err != nil {
 		if i == 0 {
 			first := page.Items[0]
 			var detail catalog.GameAssetDetail
-			mediaCursorRequest(t, app, cfg.Management.Token, base+"/assets/"+first.GameAsset.ID.String()+"/versions/"+first.VersionID.String(), http.StatusOK, &detail)
-			if len(detail.Variants) != 1 || detail.Variants[0].SourceAssetID != "1" || detail.VersionID != first.VersionID {
+			mediaCursorRequest(t, app, cfg.Management.Token, base+"/assets/"+first.ID.String(), http.StatusOK, &detail)
+			if len(detail.Variants) != 1 || detail.Variants[0].SourceAssetID != "1" || detail.ID != first.ID {
 				t.Fatal("asset detail returned wrong provenance")
 			}
 		}
@@ -190,6 +191,16 @@ FROM versions v`, gameID); err != nil {
 	if result.Revision != rev || *result.Affected != 0 {
 		t.Fatal("duplicate membership changed revision")
 	}
+	for i, candidate := range ids {
+		if err := pool.QueryRow(ctx, `SELECT adopted.id FROM game_assets source
+JOIN game_assets adopted ON adopted.game_id=source.game_id AND adopted.source_family=source.source_family
+ AND adopted.source_identity=source.source_identity AND NOT adopted.source_candidate WHERE source.id=$1`, candidate).Scan(&ids[i]); err != nil {
+			t.Fatal(err)
+		}
+		if ids[i] == candidate {
+			t.Fatal("presentation must reference a retained asset")
+		}
+	}
 	var publishedBefore, publishedAfter string
 	if err := pool.QueryRow(ctx, "SELECT md5(jsonb_agg(to_jsonb(p) ORDER BY locale)::text) FROM game_published_localizations p WHERE game_id=$1", gameID).Scan(&publishedBefore); err != nil {
 		t.Fatal(err)
@@ -200,13 +211,13 @@ FROM versions v`, gameID); err != nil {
 			operation(presentation, http.MethodPatch, "operator", part, http.StatusOK, &result)
 			part.Revision, part.Set = result.Revision, nil
 		}
-		part.Set = append(part.Set, catalog.GameAssetPlacement{GameAssetPosition: catalog.GameAssetPosition{Slot: "gallery", Position: int64(i) * 10}, VersionID: v})
+		part.Set = append(part.Set, catalog.GameAssetPlacement{GameAssetPosition: catalog.GameAssetPosition{Slot: "gallery", Position: int64(i) * 10}, AssetID: v})
 	}
 	operation(presentation, http.MethodPatch, "operator", part, http.StatusOK, &result)
 	operation(library, http.MethodPatch, "operator", catalog.GameAssetLibraryEdit{Revision: result.Revision, Remove: ids[:1]}, http.StatusOK, &result)
 	orderEdit := catalog.GameAssetPresentationEdit{Locale: "en", Revision: result.Revision,
 		Remove: []catalog.GameAssetPosition{{Slot: "gallery", Position: 0}},
-		Set:    []catalog.GameAssetPlacement{{GameAssetPosition: catalog.GameAssetPosition{Slot: "gallery", Position: 5}, VersionID: ids[1]}}}
+		Set:    []catalog.GameAssetPlacement{{GameAssetPosition: catalog.GameAssetPosition{Slot: "gallery", Position: 5}, AssetID: ids[1]}}}
 	operation(presentation, http.MethodPatch, "operator", orderEdit, http.StatusOK, &result)
 	query := presentation + "?locale=en&surface=draft&slot=gallery"
 	after = ""
@@ -217,7 +228,7 @@ FROM versions v`, gameID); err != nil {
 		if len(page.Items) != want || (page.Next == nil) != (i == 2) {
 			t.Fatalf("bad gallery page: %d", len(page.Items))
 		}
-		if i == 0 && (page.Items[0].Position != 5 || page.Items[0].VersionID != ids[1]) {
+		if i == 0 && (page.Items[0].Position != 5 || page.Items[0].AssetID != ids[1]) {
 			t.Fatal("manual reorder lost")
 		}
 		if page.Next != nil {
@@ -274,7 +285,7 @@ FROM versions v`, gameID); err != nil {
 	}
 	moveOnly := catalog.GameAssetPresentationEdit{Locale: "en", Revision: result.Revision,
 		Remove: []catalog.GameAssetPosition{{Slot: "gallery", Position: 20}},
-		Set:    []catalog.GameAssetPlacement{{GameAssetPosition: catalog.GameAssetPosition{Slot: "gallery", Position: 1}, VersionID: ids[2]}}}
+		Set:    []catalog.GameAssetPlacement{{GameAssetPosition: catalog.GameAssetPosition{Slot: "gallery", Position: 1}, AssetID: ids[2]}}}
 	operation(presentation, http.MethodPatch, "operator", moveOnly, http.StatusOK, &result)
 	if pending := public(); pending.Items[0].Position != 5 || pending.Next != before.Next {
 		t.Fatal("draft reorder changed the live gallery")

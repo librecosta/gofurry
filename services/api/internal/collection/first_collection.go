@@ -25,34 +25,41 @@ func (s *V2Consumer) WakeFirstCollection() {
 // remains responsible for reusing evidence and scheduling the actual collection.
 func (s *V2Consumer) RunFirstCollections(ctx context.Context, report func(string)) {
 	q := dbgen.New(s.pool)
-	delay := time.Duration(0)
+	timer := time.NewTimer(0)
+	defer timer.Stop()
+	cleanup := time.NewTimer(0)
+	defer cleanup.Stop()
 	for {
-		timer := time.NewTimer(delay)
 		select {
 		case <-ctx.Done():
-			timer.Stop()
 			return
 		case <-s.firstWake:
-			timer.Stop()
 		case <-timer.C:
+		case <-cleanup.C:
+			check, cancel := context.WithTimeout(ctx, 5*time.Second)
+			err := q.RemoveInactiveHarvestFirstCollections(check)
+			cancel()
+			if err != nil && ctx.Err() == nil {
+				report(Diagnostic(err))
+			}
+			cleanup.Reset(time.Hour)
+			continue
 		}
-		delay = 5 * time.Second
 		check, cancel := context.WithTimeout(ctx, 25*time.Second)
 		processed, err := s.deliverFirstCollection(check, q)
 		cancel()
 		if err != nil && ctx.Err() == nil {
 			report(Diagnostic(err))
 		}
-		if processed {
+		delay := time.Minute
+		if processed && check.Err() != context.DeadlineExceeded {
 			delay = 0
 		}
+		timer.Reset(delay)
 	}
 }
 
 func (s *V2Consumer) deliverFirstCollection(ctx context.Context, q *dbgen.Queries) (bool, error) {
-	if err := q.RemoveInactiveHarvestFirstCollections(ctx); err != nil {
-		return false, err
-	}
 	intent, err := q.ClaimHarvestFirstCollection(ctx)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
@@ -106,9 +113,6 @@ func (s *V2Consumer) submitFirstCollection(ctx context.Context, q *dbgen.Queries
 		}
 	}
 	if err != nil || len(input.SourceKeys) == 0 {
-		return err
-	}
-	if err := s.SyncInventory(ctx, intent.Provider); err != nil {
 		return err
 	}
 	_, err = s.RequestCollection(ctx, intent.Provider, input)

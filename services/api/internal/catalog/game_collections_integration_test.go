@@ -82,11 +82,11 @@ func TestPublicCollectionsPostgreSQL(t *testing.T) {
 			library, err := service.ManagementGameAssets(ctx, g.PublicID, GameAssetFilter{}, true)
 			ok(t, err)
 			result = manage("game.asset_presentation", func(ctx context.Context, managed *Service) (ManagementResult, error) {
-				version := library.Items[0].VersionID
-				placements := []GameAssetPlacement{{GameAssetPosition: GameAssetPosition{Slot: slot}, VersionID: version}}
+				asset := library.Items[0].ID
+				placements := []GameAssetPlacement{{GameAssetPosition: GameAssetPosition{Slot: slot}, AssetID: asset}}
 				if rating == "nsfw" {
 					for position := range int64(publicGalleryPageSize + 1) {
-						placements = append(placements, GameAssetPlacement{GameAssetPosition: GameAssetPosition{Slot: "gallery", Position: position}, VersionID: version})
+						placements = append(placements, GameAssetPlacement{GameAssetPosition: GameAssetPosition{Slot: "gallery", Position: position}, AssetID: asset})
 					}
 				}
 				return managed.EditGameAssetPresentation(ctx, g.PublicID, GameAssetPresentationEdit{Revision: result.Revision,

@@ -84,19 +84,15 @@ func (s *Service) AddEditorialGameAsset(ctx context.Context, id string, in Edito
 			variant.Width = pgtype.Int4{Int32: row.Width, Valid: true}
 			variant.Height = pgtype.Int4{Int32: row.Height, Valid: true}
 		}
-		asset, err := q.CreateEditorialGameAsset(ctx, dbgen.CreateEditorialGameAssetParams{GameID: g.ID, Kind: kind, SourceIdentity: identity})
+		asset, err := q.CreateEditorialGameAsset(ctx, dbgen.CreateEditorialGameAssetParams{GameID: g.ID, Kind: kind, SourceIdentity: identity, Name: strings.TrimSpace(in.Name)})
 		if err != nil {
 			return ManagementResult{}, err
 		}
-		version, err := q.CreateEditorialAssetVersion(ctx, dbgen.CreateEditorialAssetVersionParams{GameID: g.ID, AssetID: asset, Name: strings.TrimSpace(in.Name)})
-		if err != nil {
-			return ManagementResult{}, err
-		}
-		variant.VersionID = version
+		variant.AssetID = asset
 		if err = q.CreateEditorialAssetVariant(ctx, variant); err != nil {
 			return ManagementResult{}, err
 		}
-		changed, err := q.AddGameAssetLibrary(ctx, dbgen.AddGameAssetLibraryParams{GameID: g.ID, VersionID: version, SelectedBy: &s.management.ActorID, SelectionOrigin: "operator"})
+		changed, err := q.AddGameAssetLibrary(ctx, dbgen.AddGameAssetLibraryParams{GameID: g.ID, AssetID: asset, SelectedBy: &s.management.ActorID, SelectionOrigin: "operator"})
 		if err != nil {
 			return ManagementResult{}, err
 		}

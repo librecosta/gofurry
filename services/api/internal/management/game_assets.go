@@ -44,13 +44,12 @@ func (o *Operations) gameAssets(g fiber.Router) {
 		func(ctx context.Context, s *catalog.Service, _ *dbgen.Queries, id string, in catalog.EditorialGameAsset, _ catalog.PublicationDecision) (catalog.ManagementResult, error) {
 			return s.AddEditorialGameAsset(ctx, id, in)
 		}))
-	g.Get("/games/:id/assets/:asset/versions/:version", func(c fiber.Ctx) error {
+	g.Get("/games/:id/assets/:asset", func(c fiber.Ctx) error {
 		asset, err := collectionUUID(c.Params("asset"))
-		version, versionErr := collectionUUID(c.Params("version"))
-		if err != nil || versionErr != nil || asset == nil || version == nil || len(c.Request().URI().QueryString()) != 0 {
+		if err != nil || asset == nil || len(c.Request().URI().QueryString()) != 0 {
 			return fiber.ErrBadRequest
 		}
-		out, err := o.Catalog.ManagementGameAsset(c.Context(), c.Params("id"), *asset, *version)
+		out, err := o.Catalog.ManagementGameAsset(c.Context(), c.Params("id"), *asset)
 		if err != nil {
 			return failure(err)
 		}
@@ -90,16 +89,15 @@ func (o *Operations) gameAssets(g fiber.Router) {
 
 func (o *Operations) gameAssetList(library bool) fiber.Handler {
 	return func(c fiber.Ctx) error {
-		q, err := gameAssetQuery(c, "after", "asset_id", "platform_code", "kind", "category", "locale", "source_role")
+		q, err := gameAssetQuery(c, "after", "platform_code", "kind", "category", "locale", "source_role")
 		if err != nil {
 			return err
 		}
 		after, err := collectionUUID(q.Get("after"))
-		asset, assetErr := collectionUUID(q.Get("asset_id"))
-		if err != nil || assetErr != nil {
+		if err != nil {
 			return fiber.ErrBadRequest
 		}
-		f := catalog.GameAssetFilter{AssetID: asset, Platform: q.Get("platform_code"), Kind: q.Get("kind"), Category: q.Get("category"),
+		f := catalog.GameAssetFilter{Platform: q.Get("platform_code"), Kind: q.Get("kind"), Category: q.Get("category"),
 			Locale: q.Get("locale"), Role: q.Get("source_role"), After: uuid.Nil()}
 		if after != nil {
 			f.After = *after

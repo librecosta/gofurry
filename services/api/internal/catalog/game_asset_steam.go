@@ -14,7 +14,6 @@ import (
 	"uuid"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
 )
 
@@ -173,7 +172,18 @@ func assetSteamSource(ctx context.Context, q *dbgen.Queries, row dbgen.GameSourc
 		}
 		for i := range items {
 			if items[i].Role == a.Role && items[i].Identity == a.Identity {
-				items[i].Variants = append(items[i].Variants, a.Variants...)
+				for _, variant := range a.Variants {
+					for _, existing := range items[i].Variants {
+						if existing.Key == variant.Key {
+							if existing.URL != variant.URL {
+								invalid = true
+							}
+							variant.URL = ""
+							break
+						}
+					}
+					items[i].add(variant)
+				}
 				return
 			}
 		}
@@ -214,75 +224,55 @@ func assetSteamSource(ctx context.Context, q *dbgen.Queries, row dbgen.GameSourc
 	return b, items, truncated, err
 }
 
-func putAssetVersions(ctx context.Context, q *dbgen.Queries, o GameMediaOrigin, externalKey string, items []sourceAsset, truncated *bool) (int, error) {
-	if len(items) == 0 {
-		return 0, nil
+// ProjectGameAssetSource updates the current candidates inside the result
+// transaction. Library and presentation assets are never updated by Harvest.
+func ProjectGameAssetSource(ctx context.Context, q *dbgen.Queries, row dbgen.GameSourceMedium, partial bool) error {
+	if row.Ruleset != "gofurry-steam-media-2" || row.Capability != "steam.details" && row.Capability != "steam.assets" {
+		return nil
+	}
+	items := []sourceAsset{}
+	complete := !partial
+	if row.State == "present" {
+		_, normalized, truncated, err := assetSteamSource(ctx, q, row)
+		if err != nil && !errors.Is(err, errAssetNormalization) {
+			return err
+		}
+		complete = complete && err == nil && (truncated == nil || !*truncated)
+		if len(normalized) > 0 {
+			items = normalized
+		}
+	} else if row.State != "confirmed_empty" {
+		return nil
 	}
 	data, err := json.Marshal(items)
 	if err != nil {
-		return 0, err
-	}
-	origin, err := json.Marshal(o)
-	if err != nil {
-		return 0, err
-	}
-	trunc := pgtype.Bool{}
-	if truncated != nil {
-		trunc = pgtype.Bool{Bool: *truncated, Valid: true}
-	}
-	err = q.PutGameAssets(ctx, dbgen.PutGameAssetsParams{GameSourceID: o.GameSourceID, ExternalKey: externalKey, SourceFamily: o.Capability, Items: data})
-	if err != nil {
-		return 0, err
-	}
-	err = q.PutGameAssetVersions(ctx, dbgen.PutGameAssetVersionsParams{
-		GameSourceID: &o.GameSourceID, ExternalKey: externalKey, SourceFamily: o.Capability, Items: data,
-		Origin: origin, BindingID: &o.BindingID, ObservationID: &o.ObservationID, ScopeKey: o.ScopeKey, EgressRegion: o.EgressRegion, Locale: o.Locale, Truncated: trunc,
-	})
-	if err != nil {
-		return 0, err
-	}
-	p := dbgen.PutGameAssetVariantsParams{Items: data, GameSourceID: &o.GameSourceID, ExternalKey: externalKey, SourceFamily: o.Capability,
-		BindingID: &o.BindingID, ObservationID: &o.ObservationID, ScopeKey: o.ScopeKey, EgressRegion: o.EgressRegion}
-	inserted, err := q.PutGameAssetVariants(ctx, p)
-	if err != nil {
-		return 0, err
-	}
-	count, err := q.CountGameAssetNormalization(ctx, dbgen.CountGameAssetNormalizationParams(p))
-	if err != nil {
-		return 0, err
-	}
-	want := 0
-	for _, item := range items {
-		want += len(item.Variants)
-	}
-	if int(count) != want {
-		return 0, errAssetAttribution
-	}
-	return len(inserted), nil
-}
-
-// ProjectGameAssetSource runs inside the Consumer transaction that persists the
-// existing trusted source projection and its cursor. Historical versions remain.
-func ProjectGameAssetSource(ctx context.Context, q *dbgen.Queries, row dbgen.GameSourceMedium) error {
-	if row.State != "present" || row.Ruleset != "gofurry-steam-media-2" {
-		return nil
-	}
-	b, items, truncated, err := assetSteamSource(ctx, q, row)
-	if err != nil && !errors.Is(err, errAssetNormalization) {
 		return err
 	}
-	o, err := mediaOrigin(row)
-	if err != nil {
-		return err
+	variants := dbgen.PutCurrentGameAssetVariantsParams{Items: data, GameSourceID: &row.GameSourceID,
+		Locale: row.Locale, StoreCountry: row.StoreCountry, SourceFamily: row.Capability, ConfirmedAt: row.ConfirmedAt}
+	if len(items) > 0 {
+		if err := q.PutCurrentGameAssets(ctx, dbgen.PutCurrentGameAssetsParams{
+			Items: data, GameSourceID: row.GameSourceID, BindingID: &row.BindingID, SourceFamily: row.Capability,
+			Locale: row.Locale, StoreCountry: row.StoreCountry, ConfirmedAt: row.ConfirmedAt,
+		}); err != nil {
+			return err
+		}
+		if err := q.PutCurrentGameAssetVariants(ctx, variants); err != nil {
+			return err
+		}
+		if complete {
+			if err := q.RemoveMissingCurrentGameAssetVariants(ctx, dbgen.RemoveMissingCurrentGameAssetVariantsParams(variants)); err != nil {
+				return err
+			}
+		}
 	}
-	_, err = putAssetVersions(ctx, q, o, b.ExternalKey, items, truncated)
-	return err
-}
-
-func findAssetVersion(ctx context.Context, q *dbgen.Queries, o GameMediaOrigin, externalKey string, a sourceAsset) (uuid.UUID, error) {
-	return q.FindGameAssetVersion(ctx, dbgen.FindGameAssetVersionParams{GameSourceID: &o.GameSourceID, ExternalKey: externalKey,
-		SourceFamily: o.Capability, SourceRole: a.Role, SourceIdentity: a.Identity, BindingID: &o.BindingID,
-		ObservationID: &o.ObservationID, ScopeKey: o.ScopeKey, EgressRegion: o.EgressRegion})
+	if complete {
+		return q.RemoveMissingCurrentGameAssets(ctx, dbgen.RemoveMissingCurrentGameAssetsParams{
+			Items: data, GameSourceID: &row.GameSourceID, Locale: row.Locale, StoreCountry: row.StoreCountry,
+			SourceFamily: row.Capability, ConfirmedAt: row.ConfirmedAt,
+		})
+	}
+	return nil
 }
 
 func steamArtworkPath(v *SteamAsset, app string) bool {

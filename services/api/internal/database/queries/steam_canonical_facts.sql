@@ -123,21 +123,23 @@ ON CONFLICT (detector,version) DO UPDATE SET
  source_start=least(old.source_start,excluded.source_start),processed_through=greatest(old.processed_through,excluded.processed_through),
  upstream_through=greatest(old.upstream_through,excluded.upstream_through),updated_at=transaction_timestamp();
 
--- name: PruneSteamFactHistory :exec
+-- name: PruneSteamFactHistory :one
 WITH retired_inputs AS (
  DELETE FROM steam_fact_reset_inputs WHERE ctid IN (
   SELECT ctid FROM steam_fact_reset_inputs WHERE recorded_at<transaction_timestamp()-interval '2 days'
   ORDER BY recorded_at LIMIT 256
- )
+ ) RETURNING 1
 ), changes AS (
  DELETE FROM steam_game_changes WHERE id IN (SELECT id FROM steam_game_changes
- WHERE day<(transaction_timestamp() AT TIME ZONE 'UTC')::date-399 ORDER BY day,id LIMIT 256)
-)
+ WHERE day<(transaction_timestamp() AT TIME ZONE 'UTC')::date-399 ORDER BY day,id LIMIT 256) RETURNING 1
+), daily AS (
 DELETE FROM steam_game_daily_facts WHERE id IN (SELECT x.id FROM steam_game_daily_facts x
  WHERE x.day<(transaction_timestamp() AT TIME ZONE 'UTC')::date-400
  AND EXISTS (SELECT 1 FROM steam_game_daily_facts n WHERE n.binding_id=x.binding_id AND n.locale=x.locale AND n.market=x.market
  AND n.kind=x.kind AND n.egress=x.egress AND n.day>x.day)
- ORDER BY x.day,x.id LIMIT 256);
+ ORDER BY x.day,x.id LIMIT 256) RETURNING 1
+)
+SELECT greatest((SELECT count(*) FROM retired_inputs),(SELECT count(*) FROM changes),(SELECT count(*) FROM daily))=256 AS more;
 
 -- name: SteamCheckpointStatus :many
 SELECT r.detector,r.version,r.source_contract,r.policy,r.codes,r.enabled,

@@ -33,7 +33,7 @@ func (c *Config) validateHarvest() error {
 		return errors.New("Harvest results, inventory and management credentials must be distinct")
 	}
 	if h.PollInterval == 0 {
-		h.PollInterval = 5 * time.Second
+		h.PollInterval = time.Minute
 	}
 	if h.PageSize == 0 {
 		h.PageSize = 32

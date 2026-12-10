@@ -69,7 +69,7 @@ func TestEditorialGameMediaPostgreSQL(t *testing.T) {
 	edit("game.asset_presentation", func(ctx context.Context, managed *Service) (ManagementResult, error) {
 		placements := []GameAssetPlacement{}
 		for _, slot := range []string{"cover", "portrait", "background", "gallery"} {
-			placements = append(placements, GameAssetPlacement{GameAssetPosition: GameAssetPosition{Slot: slot}, VersionID: library.Items[0].VersionID})
+			placements = append(placements, GameAssetPlacement{GameAssetPosition: GameAssetPosition{Slot: slot}, AssetID: library.Items[0].ID})
 		}
 		return managed.EditGameAssetPresentation(ctx, game.PublicID, GameAssetPresentationEdit{Revision: game.Revision, Locale: "und", Set: placements})
 	})

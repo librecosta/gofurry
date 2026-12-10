@@ -175,7 +175,7 @@ func projectV2Result(ctx context.Context, q *dbgen.Queries, provider string, id 
 	scopeKey := v2ScopeHash(e.ConditionKey)
 	// AppDetails media and rich details can share a Harvest condition, but
 	// they belong to distinct current projections. Keep existing media keys
-	// stable for editorial asset versions and distinguish rich details here.
+	// stable for current source assets and distinguish rich details here.
 	if e.Section == "rich_details" {
 		scopeKey = v2ScopeHash("rich_details:" + scopeKey)
 	}
@@ -217,8 +217,8 @@ func projectV2Result(ctx context.Context, q *dbgen.Queries, provider string, id 
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
-		if err == nil {
-			if err := catalog.ProjectGameAssetSource(ctx, q, row); err != nil {
+		if err == nil && (e.Operation != "confirmed" || row.ObservationID != nil && *row.ObservationID == id) {
+			if err := catalog.ProjectGameAssetSource(ctx, q, row, e.incomplete()); err != nil {
 				return err
 			}
 		}

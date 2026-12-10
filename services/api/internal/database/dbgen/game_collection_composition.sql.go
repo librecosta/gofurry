@@ -125,9 +125,8 @@ LEFT JOIN LATERAL (
  SELECT jsonb_build_object('position',i.position,'role',a.source_role,
   'thumbnail_url',coalesce(v.object_key,v.url),'full_url',coalesce(v.object_key,v.url)) AS cover
  FROM game_asset_presentation_items i
- JOIN game_asset_versions av ON av.id=i.version_id
- JOIN game_assets a ON a.id=av.asset_id AND a.kind='image'
- JOIN game_asset_variants v ON v.version_id=av.id AND v.variant_key IN ('thumbnail','standard','full','2x')
+ JOIN game_assets a ON a.id=i.asset_id AND a.kind='image'
+ JOIN game_asset_variants v ON v.asset_id=i.asset_id AND v.variant_key IN ('thumbnail','standard','full','2x')
  WHERE i.game_id=g.id AND i.slot='cover'
   AND i.surface=CASE WHEN g.status='published' THEN 'published' ELSE 'draft' END
  ORDER BY array_position(ARRAY['zh','und','en'],i.locale),

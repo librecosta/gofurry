@@ -2,7 +2,6 @@ package catalog
 
 import (
 	"context"
-	"encoding/json/jsontext"
 	"errors"
 	"regexp"
 	"uuid"
@@ -22,34 +21,38 @@ var (
 	assetEgress   = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,34}$")
 )
 
-func validAssetVersionID(id uuid.UUID) bool { return id[6]>>4 == 7 && id[8]>>6 == 2 }
+func validAssetID(id uuid.UUID) bool { return id[6]>>4 == 7 && id[8]>>6 == 2 }
 
 type GameAssetFilter struct {
 	After                                  uuid.UUID
-	AssetID                                *uuid.UUID
 	Platform, Kind, Category, Locale, Role string
 }
 
-type GameAssetVersionView struct {
-	VersionID     uuid.UUID          `json:"version_id"`
-	Origin        jsontext.Value     `json:"origin"`
-	Name          string             `json:"name,omitempty"`
-	OriginalOrder pgtype.Int4        `json:"original_order"`
-	Highlight     pgtype.Bool        `json:"highlight"`
-	Truncated     pgtype.Bool        `json:"truncated"`
-	Current       bool               `json:"current"`
-	SelectedAt    pgtype.Timestamptz `json:"selected_at"`
+type GameAssetView struct {
+	ID             uuid.UUID          `json:"id"`
+	GameSourceID   *uuid.UUID         `json:"game_source_id"`
+	PlatformCode   string             `json:"platform_code"`
+	ExternalKey    string             `json:"external_key"`
+	Kind           string             `json:"kind"`
+	Category       string             `json:"category"`
+	SourceFamily   string             `json:"source_family"`
+	SourceRole     string             `json:"source_role"`
+	SourceIdentity string             `json:"source_identity"`
+	Locale         string             `json:"locale"`
+	StoreCountry   string             `json:"store_country"`
+	Name           string             `json:"name,omitempty"`
+	OriginalOrder  pgtype.Int4        `json:"original_order"`
+	Highlight      pgtype.Bool        `json:"highlight"`
+	SelectedAt     pgtype.Timestamptz `json:"selected_at"`
 }
 
 type GameAssetSummary struct {
-	dbgen.GameAsset
-	GameAssetVersionView
+	GameAssetView
 	PreviewURL string `json:"preview_url,omitempty"`
 }
 
 type GameAssetDetail struct {
-	dbgen.GameAsset
-	GameAssetVersionView
+	GameAssetView
 	Variants []dbgen.GameAssetVariant `json:"variants"`
 }
 
@@ -58,13 +61,14 @@ type GameAssetPage struct {
 	Next  *uuid.UUID         `json:"next,omitempty"`
 }
 
-func gameAssetVersionView(v dbgen.GameAssetVersion, selected pgtype.Timestamptz, current bool) GameAssetVersionView {
-	return GameAssetVersionView{VersionID: v.ID, Origin: v.Origin, Name: v.Name, OriginalOrder: v.OriginalOrder, Highlight: v.Highlight,
-		Truncated: v.Truncated, Current: current, SelectedAt: selected}
+func gameAssetView(a dbgen.GameAsset, selected pgtype.Timestamptz) GameAssetView {
+	return GameAssetView{ID: a.ID, GameSourceID: a.GameSourceID, PlatformCode: a.PlatformCode, ExternalKey: a.ExternalKey,
+		Kind: a.Kind, Category: a.Category, SourceFamily: a.SourceFamily, SourceRole: a.SourceRole, SourceIdentity: a.SourceIdentity,
+		Locale: a.Locale, StoreCountry: a.StoreCountry, Name: a.Name, OriginalOrder: a.OriginalOrder, Highlight: a.Highlight, SelectedAt: selected}
 }
 
 func (s *Service) ManagementGameAssets(ctx context.Context, id string, f GameAssetFilter, library bool) (GameAssetPage, error) {
-	if !ValidPublicID(id) || f.After != uuid.Nil() && !validAssetVersionID(f.After) || f.AssetID != nil && !validAssetVersionID(*f.AssetID) ||
+	if !ValidPublicID(id) || f.After != uuid.Nil() && !validAssetID(f.After) ||
 		f.Kind != "" && f.Kind != "image" && f.Kind != "video" ||
 		f.Platform != "" && (len(f.Platform) > 32 || !assetCode.MatchString(f.Platform)) ||
 		f.Category != "" && (len(f.Category) > 48 || !assetCode.MatchString(f.Category)) ||
@@ -76,25 +80,25 @@ func (s *Service) ManagementGameAssets(ctx context.Context, id string, f GameAss
 		if err != nil {
 			return out, err
 		}
-		rows, err := q.ListGameAssetVersions(ctx, dbgen.ListGameAssetVersionsParams{GameID: g.ID, AfterID: f.After, AssetID: f.AssetID,
+		rows, err := q.ListGameAssets(ctx, dbgen.ListGameAssetsParams{GameID: g.ID, AfterID: f.After,
 			LibraryOnly: library, Platform: f.Platform, Kind: f.Kind, Category: f.Category, Locale: f.Locale, SourceRole: f.Role, TakeRows: gameAssetPageSize + 1})
 		if err != nil {
 			return out, err
 		}
 		if len(rows) > gameAssetPageSize {
 			rows = rows[:gameAssetPageSize]
-			out.Next = &rows[len(rows)-1].GameAssetVersion.ID
+			out.Next = &rows[len(rows)-1].GameAsset.ID
 		}
 		out.Items = make([]GameAssetSummary, 0, len(rows))
 		for _, row := range rows {
-			out.Items = append(out.Items, GameAssetSummary{row.GameAsset, gameAssetVersionView(row.GameAssetVersion, row.SelectedAt, row.Current), s.projectAssetImage(row.PreviewUrl)})
+			out.Items = append(out.Items, GameAssetSummary{gameAssetView(row.GameAsset, row.SelectedAt), s.projectAssetImage(row.PreviewUrl)})
 		}
 		return out, nil
 	})
 }
 
-func (s *Service) ManagementGameAsset(ctx context.Context, id string, asset, version uuid.UUID) (GameAssetDetail, error) {
-	if !ValidPublicID(id) || !validAssetVersionID(asset) || !validAssetVersionID(version) {
+func (s *Service) ManagementGameAsset(ctx context.Context, id string, asset uuid.UUID) (GameAssetDetail, error) {
+	if !ValidPublicID(id) || !validAssetID(asset) {
 		return GameAssetDetail{}, ErrInvalid
 	}
 	return readManagementSnapshot(ctx, s, func(ctx context.Context, q *dbgen.Queries) (out GameAssetDetail, err error) {
@@ -102,12 +106,12 @@ func (s *Service) ManagementGameAsset(ctx context.Context, id string, asset, ver
 		if err != nil {
 			return out, err
 		}
-		row, err := q.ReadGameAssetVersion(ctx, dbgen.ReadGameAssetVersionParams{GameID: g.ID, AssetID: asset, VersionID: version})
+		row, err := q.ReadGameAsset(ctx, dbgen.ReadGameAssetParams{GameID: g.ID, AssetID: asset})
 		if err != nil {
 			return out, err
 		}
-		out.GameAsset, out.GameAssetVersionView = row.GameAsset, gameAssetVersionView(row.GameAssetVersion, row.SelectedAt, row.Current)
-		out.Variants, err = q.ListGameAssetVariants(ctx, version)
+		out.GameAssetView = gameAssetView(row.GameAsset, row.SelectedAt)
+		out.Variants, err = q.ListGameAssetVariants(ctx, asset)
 		for i := range out.Variants {
 			variant := &out.Variants[i]
 			if variant.ObjectKey.Valid {
@@ -134,11 +138,11 @@ func (s *Service) EditGameAssetLibrary(ctx context.Context, id string, in GameAs
 	}
 	seen := make(map[uuid.UUID]bool, n)
 	for _, batch := range [][]uuid.UUID{in.Add, in.Remove} {
-		for _, version := range batch {
-			if !validAssetVersionID(version) || seen[version] {
+		for _, id := range batch {
+			if !validAssetID(id) || seen[id] {
 				return ManagementResult{}, ErrInvalid
 			}
-			seen[version] = true
+			seen[id] = true
 		}
 	}
 	return write(ctx, s, func(ctx context.Context, q *dbgen.Queries) (ManagementResult, error) {
@@ -150,28 +154,52 @@ func (s *Service) EditGameAssetLibrary(ctx context.Context, id string, in GameAs
 			return ManagementResult{}, err
 		}
 		var changed int64
-		for _, version := range in.Add {
-			if _, err := q.GameAssetPresentationPick(ctx, dbgen.GameAssetPresentationPickParams{GameID: g.ID, VersionID: version}); err != nil {
-				if errors.Is(err, pgx.ErrNoRows) {
-					err = ErrInvalid
-				}
+		for _, id := range in.Add {
+			asset, err := q.LockSelectableGameAsset(ctx, dbgen.LockSelectableGameAssetParams{GameID: g.ID, AssetID: id})
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ManagementResult{}, ErrInvalid
+			}
+			if err != nil {
 				return ManagementResult{}, err
 			}
-			n, err := q.AddGameAssetLibrary(ctx, dbgen.AddGameAssetLibraryParams{GameID: g.ID, VersionID: version, SelectedBy: &s.management.ActorID, SelectionOrigin: "operator"})
+			if asset.SourceCandidate {
+				id, err = adoptGameAsset(ctx, q, id)
+				if err != nil {
+					return ManagementResult{}, err
+				}
+			}
+			n, err := q.AddGameAssetLibrary(ctx, dbgen.AddGameAssetLibraryParams{GameID: g.ID, AssetID: id, SelectedBy: &s.management.ActorID, SelectionOrigin: "operator"})
 			if err != nil {
 				return ManagementResult{}, err
 			}
 			changed += n
 		}
-		for _, version := range in.Remove {
-			n, err := q.RemoveGameAssetLibrary(ctx, dbgen.RemoveGameAssetLibraryParams{GameID: g.ID, VersionID: version})
+		for _, id := range in.Remove {
+			n, err := q.RemoveGameAssetLibrary(ctx, dbgen.RemoveGameAssetLibraryParams{GameID: g.ID, AssetID: id})
 			if err != nil {
 				return ManagementResult{}, err
+			}
+			if n > 0 {
+				if err := q.RemoveUnusedGameAsset(ctx, id); err != nil {
+					return ManagementResult{}, err
+				}
 			}
 			changed += n
 		}
 		return finishGameAssetEdit(ctx, q, g, changed)
 	})
+}
+
+func adoptGameAsset(ctx context.Context, q *dbgen.Queries, source uuid.UUID) (uuid.UUID, error) {
+	id, err := q.FindAdoptedGameAsset(ctx, source)
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return id, err
+	}
+	id, err = q.CopyGameAsset(ctx, source)
+	if err != nil {
+		return uuid.Nil(), err
+	}
+	return id, q.CopyGameAssetVariants(ctx, dbgen.CopyGameAssetVariantsParams{NewAsset: id, SourceAsset: source})
 }
 
 func finishGameAssetEdit(ctx context.Context, q *dbgen.Queries, g dbgen.Game, changed int64) (ManagementResult, error) {

@@ -123,17 +123,24 @@ func (s *V2Consumer) get(ctx context.Context, provider, path string, values url.
 }
 
 func (s *V2Consumer) Run(ctx context.Context, report func(*ResultFailure)) {
-	delay := time.Duration(0)
 	poll := max(time.Second, s.poll)
+	type stream struct {
+		provider string
+		next     time.Time
+		backoff  time.Duration
+	}
+	streams := []stream{{provider: "steam"}, {provider: "web"}}
 	var nextPrune time.Time
 	for {
-		timer := time.NewTimer(delay)
+		timer := time.NewTimer(time.Until(minTime(streams[0].next, streams[1].next)))
+		woken := false
 		select {
 		case <-ctx.Done():
 			timer.Stop()
 			return
 		case <-s.wake:
 			timer.Stop()
+			woken = true
 		case <-timer.C:
 		}
 		if now := time.Now().UTC(); !now.Before(nextPrune) {
@@ -148,39 +155,56 @@ func (s *V2Consumer) Run(ctx context.Context, report func(*ResultFailure)) {
 				nextPrune = now.Add(time.Minute)
 			}
 		}
-		err := s.Tick(ctx)
-		if err == nil || errors.Is(err, errBusy) {
-			delay = poll
-			continue
-		}
-		if ctx.Err() != nil {
-			return
-		}
-		for _, cause := range err.(interface{ Unwrap() []error }).Unwrap() {
-			var failure *ResultFailure
-			if errors.As(cause, &failure) {
-				report(failure)
+		for i := range streams {
+			stream := &streams[i]
+			if !woken && time.Now().Before(stream.next) {
+				continue
 			}
+			more, err := s.withProvider(ctx, stream.provider)
+			if ctx.Err() != nil {
+				return
+			}
+			delay := poll
+			if err != nil && !errors.Is(err, errBusy) {
+				var failure *ResultFailure
+				if errors.As(err, &failure) {
+					report(failure)
+				}
+				stream.backoff = min(max(poll, 2*stream.backoff), max(poll, time.Minute))
+				delay = stream.backoff
+			} else {
+				stream.backoff = 0
+				if more {
+					delay = 0
+				}
+			}
+			stream.next = time.Now().Add(delay)
 		}
-		delay = min(max(poll, 2*delay), max(poll, time.Minute))
 	}
+}
+
+func minTime(a, b time.Time) time.Time {
+	if a.Before(b) {
+		return a
+	}
+	return b
 }
 
 func (s *V2Consumer) Tick(ctx context.Context) error {
 	var failures []error
 	for _, provider := range []string{"steam", "web"} {
-		if err := s.withProvider(ctx, provider); err != nil && !errors.Is(err, errBusy) {
+		if _, err := s.withProvider(ctx, provider); err != nil && !errors.Is(err, errBusy) {
 			failures = append(failures, err)
 		}
 	}
 	return errors.Join(failures...)
 }
 
-func (s *V2Consumer) withProvider(ctx context.Context, provider string) error {
+func (s *V2Consumer) withProvider(ctx context.Context, provider string) (bool, error) {
 	state := dbgen.HarvestV2ResultSync{Provider: provider}
 	lease, err := s.pool.Acquire(ctx)
 	if err != nil {
-		return syncFailure(state, "sync", "acquire", err)
+		return false, syncFailure(state, "sync", "acquire", err)
 	}
 	defer lease.Release()
 	conn := lease.Conn()
@@ -189,10 +213,10 @@ func (s *V2Consumer) withProvider(ctx context.Context, provider string) error {
 	locked, err := q.TryCollectionLock(ctx, key)
 	if err != nil {
 		closeConn(ctx, lease)
-		return syncFailure(state, "sync", "lock", err)
+		return false, syncFailure(state, "sync", "lock", err)
 	}
 	if !locked {
-		return errBusy
+		return false, errBusy
 	}
 	defer func() {
 		release, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
@@ -206,12 +230,12 @@ func (s *V2Consumer) withProvider(ctx context.Context, provider string) error {
 		next, err := q.GetHarvestV2ResultSync(ctx, provider)
 		if errors.Is(err, pgx.ErrNoRows) {
 			if err := q.InitHarvestV2ResultSync(ctx, provider); err != nil {
-				return syncFailure(state, "sync", "initialize", err)
+				return false, syncFailure(state, "sync", "initialize", err)
 			}
 			next, err = q.GetHarvestV2ResultSync(ctx, provider)
 		}
 		if err != nil {
-			return syncFailure(state, "sync", "read_checkpoint", err)
+			return false, syncFailure(state, "sync", "read_checkpoint", err)
 		}
 		state = next
 		path := ""
@@ -232,42 +256,42 @@ func (s *V2Consumer) withProvider(ctx context.Context, provider string) error {
 		var reset *v2SnapshotRequired
 		if errors.As(err, &reset) {
 			if err = restartV2Snapshot(ctx, conn, state, reset); err != nil {
-				return syncFailure(state, phase, "restart_snapshot", err)
+				return false, syncFailure(state, phase, "restart_snapshot", err)
 			}
 			continue
 		}
 		if err != nil {
-			return syncFailure(state, phase, "fetch_page", err)
+			return false, syncFailure(state, phase, "fetch_page", err)
 		}
 		if err := validateV2Page(state, page, s.limit, snapshot); err != nil {
-			return syncFailure(state, phase, "validate_page", err)
+			return false, syncFailure(state, phase, "validate_page", err)
 		}
 		if snapshot {
 			if err := saveV2Snapshot(ctx, conn, state, page); err != nil {
-				return syncFailure(state, phase, "commit_snapshot", err)
+				return false, syncFailure(state, phase, "commit_snapshot", err)
 			}
 			if page.NextPage != "" {
 				continue
 			}
-			return nil
+			return true, nil
 		}
 		if err := s.loadV2ConfirmedBodies(ctx, q, provider, page.Entries); err != nil {
 			if errors.Is(err, errV2ContentMissing) {
 				reset := &v2SnapshotRequired{Reason: "confirmed_content_missing"}
 				if restartErr := restartV2Snapshot(ctx, conn, state, reset); restartErr != nil {
-					return syncFailure(state, phase, "restart_snapshot", restartErr)
+					return false, syncFailure(state, phase, "restart_snapshot", restartErr)
 				}
 			}
-			return syncFailure(state, phase, "recover_content", err)
+			return false, syncFailure(state, phase, "recover_content", err)
 		}
 		if err := saveV2Delta(ctx, conn, state, page); err != nil {
-			return syncFailure(state, phase, "commit_page", err)
+			return false, syncFailure(state, phase, "commit_page", err)
 		}
 		if len(page.Entries) < s.limit {
-			return nil
+			return false, nil
 		}
 	}
-	return nil
+	return true, nil
 }
 
 func closeConn(ctx context.Context, lease *pgxpool.Conn) {
@@ -413,7 +437,7 @@ func saveV2Snapshot(ctx context.Context, conn *pgx.Conn, state dbgen.HarvestV2Re
 
 func saveV2Delta(ctx context.Context, conn *pgx.Conn, state dbgen.HarvestV2ResultSync, page v2ResultPage) error {
 	if page.Cursor == state.Cursor {
-		if time.Since(state.LastSuccessAt.Time) >= time.Minute {
+		if time.Since(state.LastSuccessAt.Time) >= 2*time.Minute {
 			return dbgen.New(conn).ConfirmHarvestV2Sync(ctx, state.Provider)
 		}
 		return nil

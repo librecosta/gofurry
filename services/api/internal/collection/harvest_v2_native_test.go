@@ -241,13 +241,10 @@ func TestNativeV2Results(t *testing.T) {
 	count(1, "SELECT count(*) FROM game_source_media WHERE game_source_id=$1 AND payload->'truncated'='true'::jsonb", source)
 	count(1, "SELECT count(*) FROM steam_game_daily_facts WHERE kind='windows' AND value='true'::jsonb")
 	count(1, "SELECT count(*) FROM game_evidence_news WHERE gid='33' AND value->>'title'='Fixture News'")
-	count(2, `SELECT count(*) FROM game_asset_variants p JOIN game_asset_versions v ON v.id=p.version_id
-	 JOIN game_assets a ON a.id=v.asset_id WHERE a.game_id=$1 AND a.source_role='library_capsule'
-	  AND p.variant_key IN ('standard','2x') AND NOT (v.origin ? 'target_id')`, game)
-	count(8, `SELECT count(*) FROM game_asset_variants p JOIN game_asset_versions v ON v.id=p.version_id
-	 JOIN game_assets a ON a.id=v.asset_id WHERE a.game_id=$1 AND a.source_role='movie'`, game)
-	count(2, `SELECT count(*) FROM game_asset_variants p JOIN game_asset_versions v ON v.id=p.version_id
-	 JOIN game_assets a ON a.id=v.asset_id WHERE a.game_id=$1 AND a.source_role='screenshot'`, game)
+	count(2, `SELECT count(*) FROM game_asset_variants p JOIN game_assets a ON a.id=p.asset_id WHERE a.game_id=$1 AND a.source_role='library_capsule'
+	  AND p.variant_key IN ('standard','2x') AND a.source_candidate`, game)
+	count(8, `SELECT count(*) FROM game_asset_variants p JOIN game_assets a ON a.id=p.asset_id WHERE a.game_id=$1 AND a.source_role='movie'`, game)
+	count(2, `SELECT count(*) FROM game_asset_variants p JOIN game_assets a ON a.id=p.asset_id WHERE a.game_id=$1 AND a.source_role='screenshot'`, game)
 	require(s.Tick(ctx))
 	require(s.Tick(ctx))
 	count(1, "SELECT count(*) FROM harvest_v2_result_sync WHERE provider='steam' AND cursor='steam15'")
@@ -304,6 +301,13 @@ func TestNativeV2Results(t *testing.T) {
 	delta("steam18", entry(18, "media", mediaKey, "5", "partial", newPartial, now.Add(-3*time.Hour)))
 	count(1, "SELECT count(*) FROM harvest_v2_result_current WHERE provider='steam' AND section='media' AND position=17 AND NOT partial")
 	count(1, "SELECT count(*) FROM game_source_media WHERE game_source_id=$1 AND position=17 AND payload->'truncated'='false'::jsonb", source)
+	const candidate = `SELECT id FROM game_assets WHERE game_source_id=$1 AND source_candidate AND source_role=$2 AND locale='en' AND store_country='us'`
+	var screenshot, movie uuid.UUID
+	require(pool.QueryRow(ctx, candidate, source, "screenshot").Scan(&screenshot))
+	require(pool.QueryRow(ctx, candidate, source, "movie").Scan(&movie))
+	const resources = `SELECT count(*) FROM game_asset_variants WHERE asset_id=$1`
+	count(8, resources, movie)
+	count(1, resources+` AND variant_key='full' AND url LIKE '%/shot.jpg'`, screenshot)
 	partialRich := strings.Replace(rich, `"is_free":false`, `"invalid":["website"],"is_free":false`, 1)
 	delta("steam19", entry(19, "rich_details", `{"language":"english","market":"HK"}`, "6", "partial", partialRich, now.Add(-2*time.Hour)))
 	count(1, "SELECT count(*) FROM harvest_v2_result_current WHERE provider='steam' AND section='rich_details' AND position=19 AND partial")
@@ -380,6 +384,16 @@ func TestNativeV2Results(t *testing.T) {
 	count(1, "SELECT count(*) FROM game_source_media WHERE game_source_id=$1 AND capability='steam.assets'", source)
 	count(2, "SELECT count(*) FROM game_player_daily d CROSS JOIN LATERAL jsonb_each(d.samples) p WHERE d.game_source_id=$1", source)
 	count(1, "SELECT count(*) FROM game_steam_events WHERE id=$1 AND egress_region='jp' AND actual_egress_region='us'", article)
+	tx, err = pool.Begin(ctx)
+	require(err)
+	q = dbgen.New(tx)
+	changedShot := entry(43, "media", mediaKey, "d", "updated", strings.Replace(media, "shot.jpg", "changed-shot.jpg", 1), now.Add(-time.Minute))
+	changedShot.EgressRegion = "us"
+	require(projectV2Result(ctx, q, "steam", uuid.NewV7(), changedShot, true))
+	require(tx.Commit(ctx))
+	count(1, resources+` AND variant_key='full' AND url LIKE '%/changed-shot.jpg'`, screenshot)
+	count(8, resources, movie)
+	count(2, `SELECT count(*) FROM game_assets WHERE game_source_id=$1 AND source_candidate AND source_role IN ('screenshot','movie')`, source)
 
 	t.Run("published_steam_visibility", func(t *testing.T) {
 		const publicID = "1111111111111111"

@@ -18,7 +18,7 @@ type GameAssetPosition struct {
 
 type GameAssetPlacement struct {
 	GameAssetPosition
-	VersionID  uuid.UUID `json:"version_id"`
+	AssetID    uuid.UUID `json:"asset_id"`
 	VariantKey *string   `json:"variant_key,omitempty"`
 }
 
@@ -39,7 +39,6 @@ type GameAssetPresentationPage struct {
 type GameAssetPresentationItem struct {
 	GameAssetPosition
 	AssetID    uuid.UUID          `json:"asset_id"`
-	VersionID  uuid.UUID          `json:"version_id"`
 	VariantKey pgtype.Text        `json:"variant_key"`
 	Preview    *PublicGalleryItem `json:"preview,omitempty"`
 }
@@ -87,7 +86,7 @@ func (s *Service) ManagementGameAssetPresentation(ctx context.Context, id, local
 		for _, row := range rows {
 			item := GameAssetPresentationItem{
 				GameAssetPosition: GameAssetPosition{Slot: row.Slot, Position: row.Position}, AssetID: row.AssetID,
-				VersionID: row.VersionID, VariantKey: row.VariantKey,
+				VariantKey: row.VariantKey,
 			}
 			if preview {
 				item.Preview = s.projectGalleryItem(row)
@@ -115,7 +114,7 @@ func (s *Service) EditGameAssetPresentation(ctx context.Context, id string, in G
 	}
 	for _, item := range in.Set {
 		p := item.GameAssetPosition
-		if !validAssetPosition(p) || seen[p] || !validAssetVersionID(item.VersionID) ||
+		if !validAssetPosition(p) || seen[p] || !validAssetID(item.AssetID) ||
 			item.VariantKey != nil && (len(*item.VariantKey) > 48 || *item.VariantKey != "2x" && !assetCode.MatchString(*item.VariantKey)) {
 			return ManagementResult{}, ErrInvalid
 		}
@@ -172,7 +171,7 @@ func setDraftGameAssetItem(ctx context.Context, q *dbgen.Queries, id uuid.UUID, 
 	if item.VariantKey != nil {
 		key = pgtype.Text{String: *item.VariantKey, Valid: true}
 	}
-	v, err := q.GameAssetPresentationPick(ctx, dbgen.GameAssetPresentationPickParams{GameID: id, VersionID: item.VersionID, VariantKey: key})
+	v, err := q.GameAssetPresentationPick(ctx, dbgen.GameAssetPresentationPickParams{GameID: id, AssetID: item.AssetID, VariantKey: key})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, ErrInvalid
 	}
@@ -183,7 +182,7 @@ func setDraftGameAssetItem(ctx context.Context, q *dbgen.Queries, id uuid.UUID, 
 		return 0, ErrInvalid
 	}
 	return q.SetGameAssetPresentationItem(ctx, dbgen.SetGameAssetPresentationItemParams{
-		GameID: id, Locale: locale, Surface: "draft", Slot: item.Slot, Position: item.Position, VersionID: item.VersionID, VariantKey: key})
+		GameID: id, Locale: locale, Surface: "draft", Slot: item.Slot, Position: item.Position, AssetID: item.AssetID, VariantKey: key})
 }
 
 func gameAssetDraftDiffers(ctx context.Context, q *dbgen.Queries, g dbgen.Game, draft, published []byte) (bool, error) {

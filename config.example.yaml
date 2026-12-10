@@ -97,5 +97,5 @@ harvest: null
 # harvest:
 #   url: http://127.0.0.1:18082
 #   results_token: <private-regional-harvest-product-credential>
-#   poll_interval: 5s
+#   poll_interval: 60s
 #   page_size: 32

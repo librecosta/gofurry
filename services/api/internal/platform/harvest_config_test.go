@@ -62,7 +62,7 @@ func TestHarvestExplicitYAML(t *testing.T) {
 			if cfg.Harvest == nil {
 				return
 			}
-			if cfg.Harvest.PollInterval != 5*time.Second || cfg.Harvest.PageSize != 32 {
+			if cfg.Harvest.PollInterval != time.Minute || cfg.Harvest.PageSize != 32 {
 				t.Fatal("unexpected poll bounds")
 			}
 			raw, err := MarshalJSON(cfg.Harvest)
