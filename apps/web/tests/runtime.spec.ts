@@ -37,25 +37,27 @@ test('health probes and direct SSR navigation', async ({ request }) => {
   expect(await missing.text()).toMatch(/aria-label="(?:GoFurry footer|GoFurry 页脚)"/)
 })
 
-test('information pages publish localized About metadata and keep placeholders out of search', async ({ request }) => {
-  const prefix = process.env.WEB_REGION === 'INTL' ? '/zh' : '/en'
-  const alternate = prefix.slice(1)
+test('information pages publish localized metadata and keep placeholders out of search', async ({ request }) => {
+  const alternate = process.env.WEB_REGION === 'INTL' ? 'zh' : 'en'
+  const prefix = '/' + alternate
   const defaultLanguage = alternate === 'en' ? 'zh' : 'en'
   for (const path of ['/about', '/advertising', '/contact', '/terms', '/privacy', '/legal']) {
     for (const target of [path, prefix + path]) {
       const response = await request.get(target)
       expect(response.status()).toBe(200)
       const html = await response.text()
-      if (path === '/about') {
+      if (path === '/about' || path === '/advertising') {
         const origin = new URL(response.url()).origin
         const language = target === path ? defaultLanguage : alternate
         expect(response.headers()['x-robots-tag']).toBeUndefined()
         expect(html).not.toContain('name="robots" content="noindex"')
-        const description = language === 'zh' ? '了解 GoFurry。我们为 Furry 社群提供内容发现与服务' : 'Learn about GoFurry, a discovery and services platform'
-        expect(html).toContain(`name="description" content="${description}`)
+        const description = path === '/about'
+          ? { zh: '了解 GoFurry。我们为 Furry 社群提供内容发现与服务', en: 'Learn about GoFurry, a discovery and services platform' }
+          : { zh: '了解 GoFurry 的展示广告、赞助内容', en: 'Explore GoFurry display ads, sponsored content' }
+        expect(html).toContain(`name="description" content="${description[language]}`)
         expect(html).toContain(`rel="canonical" href="${origin}${target}"`)
-        expect(html).toContain(`rel="alternate" hrefLang="${alternate}" href="${origin}${prefix}/about"`)
-        expect(html).toContain(`rel="alternate" hrefLang="${defaultLanguage}" href="${origin}/about"`)
+        expect(html).toContain(`rel="alternate" hrefLang="${alternate}" href="${origin}${prefix}${path}"`)
+        expect(html).toContain(`rel="alternate" hrefLang="${defaultLanguage}" href="${origin}${path}"`)
       } else {
         expect(response.headers()['x-robots-tag']).toBe('noindex')
         expect(html).toContain('name="robots" content="noindex"')
@@ -68,6 +70,60 @@ test('information pages publish localized About metadata and keep placeholders o
   }
   expect((await request.get(prefix)).status()).toBe(200)
   expect((await request.get('/fr/about')).status()).toBe(404)
+})
+
+test('advertising previews show the live placement formats without requesting or tracking ads', async ({ page }) => {
+  const englishPrefix = process.env.WEB_REGION === 'INTL' ? '' : '/en'
+  const requests: string[] = []
+  page.on('request', request => {
+    if (new URL(request.url()).pathname.startsWith('/api/v1/advertising')) requests.push(request.url())
+  })
+  await page.goto(englishPrefix + '/advertising')
+  const main = page.getByRole('main')
+  await expect(main.getByRole('heading', { level: 1 })).toHaveText('Advertising')
+  const panel = main.getByRole('tabpanel')
+  const dimensions = panel.locator('dd')
+  const portrait = '800 × 1000 px · 4:5'
+  const compact = '1080 × 360 px · 3:1'
+  const wide = '1200 × 300 px · 4:1'
+  await expect(dimensions).toHaveText([portrait, compact])
+
+  const picker = main.getByRole('combobox', { name: 'Preview placement' })
+  const choose = async (name: string) => {
+    await picker.click()
+    await page.getByRole('option', { name, exact: true }).click()
+  }
+
+  await main.getByRole('tab', { name: 'Sites channel' }).click()
+  await expect(dimensions).toHaveText([compact, wide])
+  await choose('Sites Overview')
+  await expect(dimensions).toHaveText([compact])
+  await choose('Site Profile')
+  await expect(dimensions).toHaveText([compact, wide])
+  await choose('Individual Site Yearbook')
+  await expect(panel.getByText(/individual site yearbook rail/)).toBeVisible()
+  await expect(dimensions).toHaveText([compact, wide])
+
+  await main.getByRole('tab', { name: 'Games channel' }).click()
+  await expect(dimensions).toHaveText([compact, wide])
+  await choose('Games Overview rail')
+  await expect(dimensions).toHaveText([compact])
+  await choose('Game Profile')
+  await expect(dimensions).toHaveText([compact, wide])
+
+  await main.getByRole('tab', { name: 'Sponsored content' }).click()
+  await expect(panel.getByText('Sponsored', { exact: true })).toBeVisible()
+  await expect(dimensions).toHaveText([wide])
+  await choose('Games Showcase')
+  await expect(panel.getByText(/Games Overview showcase/)).toBeVisible()
+  await expect(dimensions).toHaveText([wide])
+  await expect(main.locator('[data-advertisement], iframe')).toHaveCount(0)
+  expect(requests).toEqual([])
+
+  const contact = main.getByRole('link', { name: 'Get in touch' })
+  await expect(contact).toHaveCount(2)
+  await contact.last().click()
+  await expect(page).toHaveURL(new RegExp(`${englishPrefix}/contact$`))
 })
 
 test('information navigation and About product destinations work in both languages', async ({ page }) => {
