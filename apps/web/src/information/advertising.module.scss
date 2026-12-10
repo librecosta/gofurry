@@ -1,4 +1,5 @@
 .advertising {
+  container-type: inline-size;
   font: var(--type-body-weight) var(--type-body-size)/var(--type-body-line) var(--font-sans);
 
   h2 { margin: 0; font: var(--type-h2-weight) var(--type-h2-size)/var(--type-h2-line) var(--font-sans); }
@@ -9,7 +10,7 @@
 .intro {
   padding-block-end: var(--space-24);
 
-  p { max-inline-size: 60rem; }
+  p:first-of-type { color: var(--text); }
   a { margin-block-start: var(--space-12); }
 }
 
@@ -214,26 +215,129 @@
 
 .capabilities, .process {
   display: grid;
-  gap: var(--space-12) var(--space-20);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .capabilities {
-  grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
-  color: var(--text-secondary);
+  gap: var(--space-20) var(--space-24);
 
-  li { padding-inline-start: var(--space-12); border-inline-start: 2px solid var(--divider); }
+  svg {
+    display: block;
+    inline-size: var(--space-24);
+    block-size: var(--space-24);
+    margin-block-end: var(--space-8);
+    color: var(--text-secondary);
+  }
 }
-
-.advertising .processHeading { margin-block: var(--space-24) var(--space-12); }
 
 .process {
-  grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
+  --step-size: var(--space-32);
+  gap: var(--space-20);
 
-  li { display: flex; align-items: center; gap: var(--space-8); }
-  svg { flex: none; inline-size: var(--space-20); block-size: var(--space-20); color: var(--text-secondary); }
+  li {
+    position: relative;
+    padding-inline-start: calc(var(--step-size) + var(--space-12));
+
+    &:not(:last-child)::before {
+      content: '';
+      position: absolute;
+      inset-block: calc(var(--step-size) / 2) calc(var(--space-20) / -1);
+      inset-inline-start: calc(var(--step-size) / 2 - 0.5px);
+      inline-size: 1px;
+      background: var(--divider);
+    }
+
+    h3 { min-block-size: var(--step-size); align-content: center; }
+  }
 }
 
-.contact { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-16); }
+.stepNumber {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  display: grid;
+  place-items: center;
+  inline-size: var(--step-size);
+  block-size: var(--step-size);
+  border-radius: var(--radius-full);
+  background: var(--surface-hover);
+  color: var(--text);
+  font: var(--type-ui-weight-emphasis) var(--type-ui-size)/var(--type-ui-line) var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+
+.details {
+  margin: 0;
+  padding-inline-start: var(--space-20);
+
+  li + li { margin-block-start: var(--space-8); }
+}
+
+.contact {
+  scroll-margin-block-start: var(--space-16);
+
+  > p:first-of-type { color: var(--text); }
+}
+
+.contactColumns {
+  display: grid;
+  gap: var(--space-24);
+  margin-block-start: var(--space-20);
+
+  .details { margin-block-start: var(--space-8); }
+}
+
+.email {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-8);
+  margin-block: var(--space-8);
+
+  a {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-8);
+    overflow-wrap: anywhere;
+  }
+  svg { flex: none; }
+}
+
+.advertising .pricing {
+  margin-block-start: var(--space-24);
+  padding-block-start: var(--space-16);
+  border-block-start: 1px solid var(--divider);
+}
+
+@container (min-width: 400px) {
+  .capabilities { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@container (min-width: 620px) {
+  .process {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0;
+
+    li {
+      padding-block-start: calc(var(--step-size) + var(--space-16));
+      padding-inline: 0 var(--space-24);
+
+      &:not(:last-child)::before {
+        inset-block: calc(var(--step-size) / 2 - 0.5px) auto;
+        inset-inline: var(--step-size) 0;
+        inline-size: auto;
+        block-size: 1px;
+      }
+
+      h3 { min-block-size: 0; }
+    }
+  }
+
+  .contactColumns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@container (min-width: 760px) {
+  .capabilities { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}

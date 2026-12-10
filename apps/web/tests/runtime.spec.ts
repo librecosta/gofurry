@@ -53,7 +53,7 @@ test('information pages publish localized metadata and keep placeholders out of 
         expect(html).not.toContain('name="robots" content="noindex"')
         const description = path === '/about'
           ? { zh: '了解 GoFurry。我们为 Furry 社群提供内容发现与服务', en: 'Learn about GoFurry, a discovery and services platform' }
-          : { zh: '了解 GoFurry 的展示广告、赞助内容', en: 'Explore GoFurry display ads, sponsored content' }
+          : { zh: 'GoFurry 面向 Furry 创作者、游戏开发者、社区及相关品牌提供广告与赞助合作', en: 'GoFurry offers display advertising and sponsorships for the furry community' }
         expect(html).toContain(`name="description" content="${description[language]}`)
         expect(html).toContain(`rel="canonical" href="${origin}${target}"`)
         expect(html).toContain(`rel="alternate" hrefLang="${alternate}" href="${origin}${prefix}${path}"`)
@@ -119,11 +119,47 @@ test('advertising previews show the live placement formats without requesting or
   await expect(dimensions).toHaveText([wide])
   await expect(main.locator('[data-advertisement], iframe')).toHaveCount(0)
   expect(requests).toEqual([])
+})
 
-  const contact = main.getByRole('link', { name: 'Get in touch' })
-  await expect(contact).toHaveCount(2)
-  await contact.last().click()
-  await expect(page).toHaveURL(new RegExp(`${englishPrefix}/contact$`))
+test('advertising jumps to business inquiries and copies the email address in both languages', async ({ page, context }) => {
+  const international = process.env.WEB_REGION === 'INTL'
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const email = 'contact@librecosta.com'
+  for (const { path, action, title, copyButton, copied, send, subject } of [
+    {
+      path: (international ? '' : '/en') + '/advertising', action: 'Get in touch', title: 'Work with GoFurry',
+      copyButton: 'Copy email address', copied: 'Email address copied', send: 'Send email', subject: 'GoFurry Advertising Inquiry',
+    },
+    {
+      path: (international ? '/zh' : '') + '/advertising', action: '联系合作', title: '与 GoFurry 合作',
+      copyButton: '复制邮箱地址', copied: '邮箱地址已复制', send: '发送邮件', subject: 'GoFurry 广告合作',
+    },
+  ]) {
+    await page.goto(path)
+    const main = page.getByRole('main')
+    const contact = main.getByRole('region', { name: title })
+    const jump = main.getByRole('link', { name: action })
+    await expect(jump).toHaveAttribute('href', path + '#advertising-contact')
+    await jump.focus()
+    await page.keyboard.press('Enter')
+    await expect(page).toHaveURL(new RegExp(path + '#advertising-contact$'))
+    await expect(contact.getByRole('heading', { name: title })).toBeInViewport()
+    await expect(contact).toBeFocused()
+
+    const mailto = `mailto:${email}?subject=${encodeURIComponent(subject)}`
+    const address = contact.getByRole('link', { name: email })
+    await expect(address).toHaveAttribute('href', mailto)
+    await expect(contact.getByRole('link', { name: send })).toHaveAttribute('href', mailto)
+    await page.evaluate(() => navigator.clipboard.writeText(''))
+    await page.keyboard.press('Tab')
+    await expect(address).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(contact.getByRole('button', { name: copyButton })).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(page.getByText(copied, { exact: true })).toBeVisible()
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(email)
+  }
 })
 
 test('information navigation and About product destinations work in both languages', async ({ page }) => {
