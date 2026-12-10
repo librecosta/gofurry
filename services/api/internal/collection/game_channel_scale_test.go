@@ -114,10 +114,21 @@ WHERE s.external_key::bigint BETWEEN 3200000001 AND 3200000004`, prior+1, size)
 		measure("directory developer/genre/name", func() {
 			result, err := editor.GameDirectory(ctx, market, catalog.ChannelCriteria{Locale: "en", Keyword: "burrow studio", Genres: []string{"adventure"}, Sort: "name_asc"})
 			must(t, err)
-			if len(result.Items) != 24 || result.After == "" {
+			if len(result.Items) != 24 || result.Total == nil || *result.Total != int64(size) || result.After == "" {
 				t.Fatal("scale filters broken")
 			}
 		})
+		criteria := catalog.ChannelCriteria{Locale: "en", Keyword: "ＢＵＲＲＯＷ Studio", Genres: []string{"adventure"}, Sort: "name_asc"}
+		first, err := editor.GameDirectory(ctx, market, criteria)
+		must(t, err)
+		criteria.Keyword, criteria.After = "burrow studio", first.After
+		next, err := editor.GameDirectory(ctx, market, criteria)
+		must(t, err)
+		if first.Total == nil || *first.Total != int64(size) || next.Total == nil || *next.Total != *first.Total ||
+			len(first.Items) != 24 || len(next.Items) != 24 ||
+			first.Items[23].PublicID != ids[23] || next.Items[0].PublicID != ids[24] || next.Items[23].PublicID != ids[47] {
+			t.Fatal("scale developer search lost its normalized keyset order")
+		}
 		measure("homepage", func() {
 			home, err := editor.GameHome(ctx, market, "en")
 			must(t, err)

@@ -140,7 +140,12 @@ func (q *Queries) FeaturedGameCollections(ctx context.Context) ([]FeaturedGameCo
 
 const gameChannelCards = `-- name: GameChannelCards :many
 WITH settings AS NOT MATERIALIZED (
- SELECT $1::text AS locale,$2::text AS country,$3::text AS currency,
+ SELECT p.locale, p.country, p.currency, p.egress, p.sort, p.stores, p.systems, p.phase, p.price, p.keyword, p.languages, p.terms, p.min_price, p.max_price, p.released_from, p.released_to, p.playable_from, p.playable_to, p.planned_from, p.planned_to,
+  (p.price<>'' OR p.min_price>=0 OR p.max_price>=0 OR p.sort IN ('price_asc','price_desc','discount_desc')) AS price_required,
+  (p.phase<>'' OR p.sort IN ('release_desc','upcoming_asc','timeline')
+   OR p.released_from IS NOT NULL OR p.released_to IS NOT NULL OR p.playable_from IS NOT NULL OR p.playable_to IS NOT NULL
+   OR p.planned_from IS NOT NULL OR p.planned_to IS NOT NULL) AS facts_required
+ FROM (SELECT $1::text AS locale,$2::text AS country,$3::text AS currency,
  $4::text AS egress,$5::text AS sort,
  $6::text[] AS stores,$7::text[] AS systems,
  $8::text AS phase,$9::text AS price,$10::text AS keyword,
@@ -148,39 +153,83 @@ WITH settings AS NOT MATERIALIZED (
  $12::text[] AS terms,$13::bigint AS min_price,$14::bigint AS max_price,
  $15::date AS released_from,$16::date AS released_to,
  $17::date AS playable_from,$18::date AS playable_to,
- $19::date AS planned_from,$20::date AS planned_to
+ $19::date AS planned_from,$20::date AS planned_to) p
 ), taxonomy_groups AS (
  SELECT array_agg(t.code) AS codes FROM game_taxonomy_terms t CROSS JOIN settings p WHERE t.code=ANY(p.terms) GROUP BY t.domain
+), keyword_matches AS (
+ SELECT game_id,bool_or(direct) AS direct
+ FROM (
+  SELECT t.game_id,true AS direct FROM game_channel_locales t CROSS JOIN settings p WHERE p.keyword<>''
+   AND (strpos(normalize(lower(t.name),NFKC),p.keyword)>0 OR strpos(normalize(lower(t.summary),NFKC),p.keyword)>0)
+  UNION ALL
+  SELECT s.game_id,true FROM game_sources s CROSS JOIN settings p WHERE p.keyword<>'' AND s.active
+   AND (strpos(lower(s.source_url),p.keyword)>0 OR (s.platform_code='steam' AND s.external_key=p.keyword))
+  UNION ALL
+  -- Match possible developers cheaply, then verify the selected source below.
+  SELECT m.game_id,false FROM game_channel_steam m CROSS JOIN settings p WHERE p.keyword<>'' AND m.section='details'
+   AND EXISTS (SELECT 1 FROM unnest(m.developers) d WHERE strpos(normalize(lower(d),NFKC),p.keyword)>0)
+ ) matches GROUP BY game_id
 ), prices AS MATERIALIZED (
  SELECT q.game_id,q.game_source_id,q.confirmed_at,q.price,
   CASE WHEN q.price->>'state'='free' THEN 0 ELSE q.final END AS final,q.discount FROM settings p
  CROSS JOIN LATERAL game_market_quotes(p.country,p.currency,p.egress,CASE p.locale WHEN 'zh' THEN 'zh-cn' ELSE 'en' END,$21::timestamptz)
  q(game_id,game_source_id,confirmed_at,price,final,discount)
+), filter_quotes AS (
+ SELECT DISTINCT ON (q.game_id) q.game_id,q.price,q.final,q.discount
+ FROM settings p CROSS JOIN prices q JOIN game_channel_public g ON g.id=q.game_id
+ WHERE p.price_required
+  AND (p.price<>'discount' OR game_quote_discounted(q.price))
+  AND (p.price<>'free' OR q.price->>'state'='free')
+  AND (p.min_price<0 OR q.final>=p.min_price) AND (p.max_price<0 OR q.final<=p.max_price)
+  AND (p.sort NOT IN ('price_asc','price_desc') OR q.final IS NOT NULL)
+ ORDER BY q.game_id,
+  CASE WHEN (p.price='discount' OR p.sort='discount_desc') AND game_quote_discounted(q.price) THEN q.discount END DESC NULLS LAST,
+  CASE WHEN p.price<>'discount' AND p.sort<>'discount_desc' THEN (q.price->>'state'='free') END DESC NULLS LAST,
+  CASE WHEN p.sort='price_asc' THEN q.final END ASC NULLS LAST,
+  CASE WHEN p.sort='price_desc' THEN q.final END DESC NULLS LAST,
+  (q.game_source_id=g.intake_display_source) DESC NULLS LAST,q.confirmed_at DESC,q.game_source_id
 ), works AS (
  SELECT g.id, g.public_id, g.slug, g.first_published_at, g.intake_display_source, g.published_information,0 AS position FROM game_channel_public g WHERE $22::text='directory'
  UNION ALL
  SELECT g.id, g.public_id, g.slug, g.first_published_at, g.intake_display_source, g.published_information,coalesce(m.position,513)::integer AS position FROM game_collection_effective_members m JOIN game_channel_public g ON g.id=m.game_id
  WHERE m.collection_id=$23::uuid AND $22::text='members'
 ), eligible AS NOT MATERIALIZED (
- SELECT g.id, g.public_id, g.slug, g.first_published_at, g.intake_display_source, g.published_information, g.position,p.locale,p.country,p.currency,p.egress,p.sort,p.systems AS runtime_filter,p.phase,p.price,p.keyword,
-  p.min_price,p.max_price,p.released_from,p.released_to,p.playable_from,p.playable_to,p.planned_from,p.planned_to
- FROM settings p CROSS JOIN works g
+ SELECT g.id, g.public_id, g.slug, g.first_published_at, g.intake_display_source, g.published_information, g.position,p.locale,p.country,p.egress,p.sort,p.phase,p.price,p.keyword,
+  p.min_price,p.max_price,p.released_from,p.released_to,p.playable_from,p.playable_to,p.planned_from,p.planned_to,
+  p.price_required,p.facts_required,(p.keyword='' OR matches.direct) AS direct_match
+ FROM settings p CROSS JOIN works g LEFT JOIN keyword_matches matches ON matches.game_id=g.id
  WHERE (cardinality(p.stores)=0 OR EXISTS (SELECT 1 FROM game_sources s WHERE s.game_id=g.id AND s.platform_code=ANY(p.stores) AND s.active AND NOT s.demo AND NOT s.delisted))
+ AND (cardinality(p.systems)=0 OR p.systems && game_runtime_platforms(g.id))
  AND (cardinality(p.languages)=0 OR (g.published_information->'supported_languages') ?| p.languages)
  AND NOT EXISTS (SELECT 1 FROM taxonomy_groups t WHERE NOT (game_taxonomy_codes(g.published_information) && t.codes))
+ AND (p.keyword='' OR matches.game_id IS NOT NULL)
  AND (g.first_published_at IS NULL OR g.first_published_at<=$21::timestamptz)
 ), inspected AS (
- SELECT e.id, e.public_id, e.slug, e.first_published_at, e.intake_display_source, e.published_information, e.position, e.locale, e.country, e.currency, e.egress, e.sort, e.runtime_filter, e.phase, e.price, e.keyword, e.min_price, e.max_price, e.released_from, e.released_to, e.playable_from, e.playable_to, e.planned_from, e.planned_to,f.genres AS found_genres,f.systems,f.release_state,f.release_day,f.release,
+ SELECT e.id, e.public_id, e.slug, e.first_published_at, e.intake_display_source, e.published_information, e.position, e.locale, e.country, e.egress, e.sort, e.phase, e.price, e.keyword, e.min_price, e.max_price, e.released_from, e.released_to, e.playable_from, e.playable_to, e.planned_from, e.planned_to, e.price_required, e.facts_required, e.direct_match,f.genres AS found_genres,f.systems,f.release_state,f.release_day,f.release,
   q.price AS quote,coalesce(CASE WHEN free.editorial AND e.price<>'discount' AND e.sort<>'discount_desc'
    AND e.min_price<=0 THEN 0 END,q.final) AS final,
   CASE WHEN game_quote_discounted(q.price) THEN q.discount END AS discount,h.score AS heat_score,
   free.editorial AND e.price<>'discount' AND e.sort<>'discount_desc' AND e.min_price<=0 OR q.price->>'state'='free' AS is_free,
   updates.latest_update
  FROM eligible e
- CROSS JOIN LATERAL game_channel_facts(e.id,e.intake_display_source,
-  CASE e.locale WHEN 'zh' THEN 'zh-cn' ELSE 'en' END,e.country,e.egress) f(genres,systems,developers,release_state,release_day,release)
+ LEFT JOIN LATERAL (
+  SELECT f.genres,f.systems,f.developers,f.release_state,f.release_day,f.release
+  FROM game_channel_facts(e.id,e.intake_display_source,
+   CASE e.locale WHEN 'zh' THEN 'zh-cn' ELSE 'en' END,e.country,e.egress) f(genres,systems,developers,release_state,release_day,release)
+  WHERE (e.facts_required OR NOT e.direct_match)
+  AND (e.phase='' OR f.release_state=e.phase)
+  AND (e.released_from IS NULL OR (f.release_state='released' AND f.release_day>=e.released_from))
+  AND (e.released_to IS NULL OR (f.release_state='released' AND f.release_day<=e.released_to))
+  AND (e.playable_from IS NULL OR (f.release->>'first_observed_available_on')::date>=e.playable_from)
+  AND (e.playable_to IS NULL OR (f.release->>'first_observed_available_on')::date<=e.playable_to)
+  AND ((e.planned_from IS NULL AND e.planned_to IS NULL) OR (f.release_state='upcoming'
+   AND coalesce(f.release_day,(f.release->>'window_start')::date) IS NOT NULL
+   AND (e.planned_from IS NULL OR coalesce(f.release_day,(f.release->>'window_end')::date)>=e.planned_from)
+   AND (e.planned_to IS NULL OR coalesce(f.release_day,(f.release->>'window_start')::date)<=e.planned_to)))
+  OFFSET 0
+ ) f ON true
  LEFT JOIN game_current_heat h ON h.game_id=e.id AND e.sort='heat_7d'
- CROSS JOIN LATERAL (SELECT game_free_distribution(e.id) AS editorial) free
+ CROSS JOIN LATERAL (SELECT CASE WHEN e.price_required THEN game_free_distribution(e.id) END AS editorial) free
  LEFT JOIN LATERAL (
   -- Steam EProtoClanEventType small update (12) and major update (14).
   SELECT max(v.published_at) AS latest_update FROM game_sources s
@@ -190,45 +239,21 @@ WITH settings AS NOT MATERIALIZED (
    AND v.namespace='harvest-v2' AND v.eligible AND NOT v.hidden AND v.metadata->>'event_type' IN ('12','14')
    AND v.published_at<=$21::timestamptz
  ) updates ON true
- LEFT JOIN LATERAL (
-  SELECT price,final,discount FROM prices q WHERE q.game_id=e.id
-   AND (e.price<>'discount' OR game_quote_discounted(q.price))
-   AND (e.price<>'free' OR q.price->>'state'='free')
-   AND (e.min_price<0 OR q.final>=e.min_price) AND (e.max_price<0 OR q.final<=e.max_price)
-   AND (e.sort NOT IN ('price_asc','price_desc') OR q.final IS NOT NULL)
-  ORDER BY CASE WHEN (e.price='discount' OR e.sort='discount_desc') AND game_quote_discounted(q.price) THEN q.discount END DESC NULLS LAST,
-   CASE WHEN e.price<>'discount' AND e.sort<>'discount_desc' THEN (q.price->>'state'='free') END DESC NULLS LAST,
-   CASE WHEN e.sort='price_asc' THEN q.final END ASC NULLS LAST,
-   CASE WHEN e.sort='price_desc' THEN q.final END DESC NULLS LAST,
-   (q.game_source_id=e.intake_display_source) DESC NULLS LAST,q.confirmed_at DESC,q.game_source_id LIMIT 1
- ) q ON true
- WHERE (cardinality(e.runtime_filter)=0 OR e.runtime_filter && f.systems)
- AND (e.phase='' OR f.release_state=e.phase)
- AND (e.released_from IS NULL OR (f.release_state='released' AND f.release_day>=e.released_from))
- AND (e.released_to IS NULL OR (f.release_state='released' AND f.release_day<=e.released_to))
- AND (e.playable_from IS NULL OR (f.release->>'first_observed_available_on')::date>=e.playable_from)
- AND (e.playable_to IS NULL OR (f.release->>'first_observed_available_on')::date<=e.playable_to)
- AND ((e.planned_from IS NULL AND e.planned_to IS NULL) OR (f.release_state='upcoming'
-  AND coalesce(f.release_day,(f.release->>'window_start')::date) IS NOT NULL
-  AND (e.planned_from IS NULL OR coalesce(f.release_day,(f.release->>'window_end')::date)>=e.planned_from)
-  AND (e.planned_to IS NULL OR coalesce(f.release_day,(f.release->>'window_start')::date)<=e.planned_to)))
+ LEFT JOIN filter_quotes q ON q.game_id=e.id
+ WHERE (NOT e.facts_required OR f.release_state IS NOT NULL)
  AND ((e.min_price<0 AND e.max_price<0) OR q.final IS NOT NULL OR (free.editorial AND e.price<>'discount' AND e.min_price<=0))
- AND (e.keyword='' OR EXISTS (SELECT 1 FROM game_channel_locales t WHERE t.game_id=e.id
-  AND (strpos(normalize(lower(t.name),NFKC),e.keyword)>0 OR strpos(normalize(lower(t.summary),NFKC),e.keyword)>0))
-  OR EXISTS (SELECT 1 FROM unnest(f.developers) d WHERE strpos(normalize(lower(d),NFKC),e.keyword)>0)
-  OR EXISTS (SELECT 1 FROM game_sources s WHERE s.game_id=e.id AND s.active
-   AND (strpos(lower(s.source_url),e.keyword)>0 OR (s.platform_code='steam' AND s.external_key=e.keyword))))
+ AND (e.direct_match OR EXISTS (SELECT 1 FROM unnest(f.developers) d WHERE strpos(normalize(lower(d),NFKC),e.keyword)>0))
  AND (e.price='' OR (e.price='free' AND (q.price->>'state'='free' OR (free.editorial AND e.min_price<=0))) OR
   (e.price='discount' AND q.price IS NOT NULL))
 ), dated AS (
- SELECT i.id, i.public_id, i.slug, i.first_published_at, i.intake_display_source, i.published_information, i.position, i.locale, i.country, i.currency, i.egress, i.sort, i.runtime_filter, i.phase, i.price, i.keyword, i.min_price, i.max_price, i.released_from, i.released_to, i.playable_from, i.playable_to, i.planned_from, i.planned_to, i.found_genres, i.systems, i.release_state, i.release_day, i.release, i.quote, i.final, i.discount, i.heat_score, i.is_free, i.latest_update,CASE WHEN i.sort='timeline' AND i.release_state IN ('released','upcoming') THEN CASE i.release->>'precision'
+ SELECT i.id, i.public_id, i.slug, i.first_published_at, i.intake_display_source, i.published_information, i.position, i.locale, i.country, i.egress, i.sort, i.phase, i.price, i.keyword, i.min_price, i.max_price, i.released_from, i.released_to, i.playable_from, i.playable_to, i.planned_from, i.planned_to, i.price_required, i.facts_required, i.direct_match, i.found_genres, i.systems, i.release_state, i.release_day, i.release, i.quote, i.final, i.discount, i.heat_score, i.is_free, i.latest_update,CASE WHEN i.sort='timeline' AND i.release_state IN ('released','upcoming') THEN CASE i.release->>'precision'
   WHEN 'day' THEN i.release_day IS NOT NULL
   WHEN 'month' THEN true WHEN 'quarter' THEN true WHEN 'year' THEN true
   ELSE false END END AND coalesce(i.release_day,(i.release->>'window_start')::date)
   <=coalesce(i.release_day,(i.release->>'window_end')::date) AS has_window
  FROM inspected i
 ), chronology AS (
- SELECT i.id, i.public_id, i.slug, i.first_published_at, i.intake_display_source, i.published_information, i.position, i.locale, i.country, i.currency, i.egress, i.sort, i.runtime_filter, i.phase, i.price, i.keyword, i.min_price, i.max_price, i.released_from, i.released_to, i.playable_from, i.playable_to, i.planned_from, i.planned_to, i.found_genres, i.systems, i.release_state, i.release_day, i.release, i.quote, i.final, i.discount, i.heat_score, i.is_free, i.latest_update, i.has_window,
+ SELECT i.id, i.public_id, i.slug, i.first_published_at, i.intake_display_source, i.published_information, i.position, i.locale, i.country, i.egress, i.sort, i.phase, i.price, i.keyword, i.min_price, i.max_price, i.released_from, i.released_to, i.playable_from, i.playable_to, i.planned_from, i.planned_to, i.price_required, i.facts_required, i.direct_match, i.found_genres, i.systems, i.release_state, i.release_day, i.release, i.quote, i.final, i.discount, i.heat_score, i.is_free, i.latest_update, i.has_window,
   CASE WHEN i.has_window THEN coalesce(i.release_day,(i.release->>'window_start')::date) END AS window_start,
   CASE WHEN i.has_window THEN coalesce(i.release_day,(i.release->>'window_end')::date) END AS window_end,
   CASE WHEN i.sort='timeline' THEN CASE i.release_state
@@ -244,7 +269,7 @@ WITH settings AS NOT MATERIALIZED (
    ELSE 'release' END END AS timeline_source
  FROM dated i
 ), ranked AS MATERIALIZED (
- SELECT i.id, i.public_id, i.slug, i.first_published_at, i.intake_display_source, i.published_information, i.position, i.locale, i.country, i.currency, i.egress, i.sort, i.runtime_filter, i.phase, i.price, i.keyword, i.min_price, i.max_price, i.released_from, i.released_to, i.playable_from, i.playable_to, i.planned_from, i.planned_to, i.found_genres, i.systems, i.release_state, i.release_day, i.release, i.quote, i.final, i.discount, i.heat_score, i.is_free, i.latest_update, i.has_window, i.window_start, i.window_end, i.timeline_phase, i.timeline_source,
+ SELECT i.id, i.public_id, i.slug, i.first_published_at, i.intake_display_source, i.published_information, i.position, i.locale, i.country, i.egress, i.sort, i.phase, i.price, i.keyword, i.min_price, i.max_price, i.released_from, i.released_to, i.playable_from, i.playable_to, i.planned_from, i.planned_to, i.price_required, i.facts_required, i.direct_match, i.found_genres, i.systems, i.release_state, i.release_day, i.release, i.quote, i.final, i.discount, i.heat_score, i.is_free, i.latest_update, i.has_window, i.window_start, i.window_end, i.timeline_phase, i.timeline_source,
   CASE i.sort WHEN 'added_desc' THEN (i.first_published_at IS NULL)::int
    WHEN 'release_desc' THEN (i.release_state<>'released' OR i.release_day IS NULL)::int
    WHEN 'upcoming_asc' THEN (i.release_state<>'upcoming' OR coalesce(i.release_day,(i.release->>'window_start')::date) IS NULL)::int
@@ -271,7 +296,7 @@ WITH settings AS NOT MATERIALIZED (
    ELSE '' END COLLATE "C" AS name_key
  FROM chronology i
 ), picked AS MATERIALIZED (
- SELECT r.id,r.public_id,r.slug,r.first_published_at,r.intake_display_source,r.locale,r.country,r.currency,r.egress,
+ SELECT r.id,r.public_id,r.slug,r.first_published_at,r.intake_display_source,r.locale,r.country,r.egress,r.price_required,
   r.found_genres,r.systems,r.release_state,r.release,r.quote,r.heat_score,r.is_free,r.latest_update,r.bucket,r.ordering,r.name_key,
   r.timeline_phase,r.timeline_source,r.window_start,r.window_end FROM ranked r
  WHERE NOT $24::boolean OR (r.bucket,r.ordering,r.name_key,r.public_id)>
@@ -284,15 +309,32 @@ WITH settings AS NOT MATERIALIZED (
  FROM ranked
 )
 SELECT CASE WHEN e.id IS NULL THEN 'null'::jsonb ELSE
- (game_channel_card(e.id,e.public_id,e.slug,e.first_published_at,e.locale,e.found_genres,e.systems,e.release_state,e.release,e.quote)
- || jsonb_build_object('heat_score',round(e.heat_score::numeric/64000000)::bigint,'free_distribution',coalesce(e.is_free,false),'last_update',e.latest_update)
+ (game_channel_card(e.id,e.public_id,e.slug,e.first_published_at,e.locale,
+  coalesce(e.found_genres,f.genres),coalesce(e.systems,f.systems),coalesce(e.release_state,f.release_state),coalesce(e.release,f.release),
+  CASE WHEN e.price_required THEN e.quote ELSE display_quote.price END)
+ || jsonb_build_object('heat_score',round(e.heat_score::numeric/64000000)::bigint,'free_distribution',
+  coalesce(CASE WHEN e.price_required THEN e.is_free ELSE game_free_distribution(e.id) OR display_quote.price->>'state'='free' END,false),
+  'last_update',e.latest_update)
  || CASE WHEN e.timeline_phase IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('timeline',
   jsonb_build_object('phase',e.timeline_phase) || CASE WHEN e.timeline_source IS NULL THEN '{}'::jsonb
   ELSE jsonb_build_object('chronology',jsonb_build_object('source',e.timeline_source,'precision',e.release->>'precision',
    'window_start',e.window_start,'window_end',e.window_end)) END) END) END::jsonb AS card,
  coalesce(e.bucket,0)::integer AS e_bucket,coalesce(e.ordering,0)::bigint AS e_ordering,
  coalesce(e.name_key,'')::text AS e_name_key,coalesce(e.public_id,'')::text AS public_id,total.n::bigint AS total,total.snapshot
-FROM total LEFT JOIN picked e ON true ORDER BY e.bucket,e.ordering,e.name_key COLLATE "C",e.public_id
+FROM total LEFT JOIN picked e ON true
+LEFT JOIN LATERAL (
+ SELECT f.genres,f.systems,f.release_state,f.release
+ FROM game_channel_facts(e.id,e.intake_display_source,
+  CASE e.locale WHEN 'zh' THEN 'zh-cn' ELSE 'en' END,e.country,e.egress) f(genres,systems,developers,release_state,release_day,release)
+ WHERE e.id IS NOT NULL AND e.release_state IS NULL
+ OFFSET 0
+) f ON true
+LEFT JOIN LATERAL (
+ SELECT q.price FROM prices q WHERE NOT e.price_required AND q.game_id=e.id
+ ORDER BY (q.price->>'state'='free') DESC NULLS LAST,(q.game_source_id=e.intake_display_source) DESC NULLS LAST,
+  q.confirmed_at DESC,q.game_source_id LIMIT 1
+) display_quote ON true
+ORDER BY e.bucket,e.ordering,e.name_key COLLATE "C",e.public_id
 `
 
 type GameChannelCardsParams struct {
