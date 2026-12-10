@@ -45,7 +45,7 @@ func TestSteamReleaseAndAvailabilityRemainSeparate(t *testing.T) {
 }
 
 func TestSteamChangeRules(t *testing.T) {
-	d := steamDetectors[4]
+	d := steamFactRules["release"]
 	for _, test := range []struct{ before, after, code string }{
 		{`{"state":"upcoming","precision":"quarter","window_start":"2027-04-01"}`, `{"state":"upcoming","precision":"quarter","window_start":"2027-07-01"}`, "game_release_plan_changed"},
 		{`{"state":"upcoming","precision":"day","window_start":"2027-04-01","raw_text":"Apr 1, 2027"}`, `{"state":"upcoming","precision":"day","window_start":"2027-04-01","raw_text":"2027-04-01"}`, ""},
@@ -61,19 +61,18 @@ func TestSteamChangeRules(t *testing.T) {
 	oldPrice, newPrice := int64(100), int64(75)
 	full, discount := int32(0), int32(25)
 	a, b := SteamPriceFact{State: "priced", Currency: "USD", Final: &oldPrice, Discount: &full}, SteamPriceFact{State: "priced", Currency: "USD", Final: &newPrice, Discount: &discount}
-	d = steamDetectors[5]
-	if got := d.priceCodes(a, b); !slices.Equal(got, []string{"game_price_decreased", "game_discount_started"}) {
+	if got := priceChangeCodes(a, b); !slices.Equal(got, []string{"game_price_decreased", "game_discount_started"}) {
 		t.Fatal(got)
 	}
-	if got := d.priceCodes(b, a); !slices.Equal(got, []string{"game_price_increased", "game_discount_ended"}) {
+	if got := priceChangeCodes(b, a); !slices.Equal(got, []string{"game_price_increased", "game_discount_ended"}) {
 		t.Fatal(got)
 	}
 	b.Currency = "HKD"
-	if got := d.priceCodes(a, b); !slices.Equal(got, []string{"game_price_currency_changed"}) {
+	if got := priceChangeCodes(a, b); len(got) != 0 {
 		t.Fatal(got)
 	}
 	b = SteamPriceFact{State: "free", Currency: "USD"}
-	if got := d.priceCodes(a, b); !slices.Equal(got, []string{"game_price_state_changed"}) {
+	if got := priceChangeCodes(a, b); !slices.Equal(got, []string{"game_price_state_changed"}) {
 		t.Fatal(got)
 	}
 }

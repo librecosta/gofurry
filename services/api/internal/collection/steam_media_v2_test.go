@@ -13,7 +13,9 @@ func TestSteamMediaWireValidation(t *testing.T) {
 		Scope:                 segmentScope{scope: scope{Locale: "en", Region: "us", EgressRegion: "cn"}, Dimensions: map[string]string{"section": "media"}},
 		ExecutionEgressRegion: "hk"}
 	c, err := normalizeSteam(o, "434000")
-	requirePlanTest(t, err)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if !sameParams(c.Data, base) {
 		t.Fatal("structured projection changed wire facts")
 	}

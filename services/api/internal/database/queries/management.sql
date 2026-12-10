@@ -90,26 +90,3 @@ ORDER BY c.public_id;
 SELECT 'site'::text AS kind,status,count(*)::bigint AS total FROM sites GROUP BY status
 UNION ALL SELECT 'game',status,count(*) FROM games GROUP BY status
 UNION ALL SELECT 'collection',status,count(*) FROM game_collections GROUP BY status;
-
--- name: ManagementIntakeRows :many
-SELECT c.external_key,c.state,c.reason,c.discovered_via,c.next_at,c.updated_at,coalesce(g.public_id,'')::text AS public_id
-FROM game_intake_candidates c LEFT JOIN games g ON g.id=c.game_id
-WHERE c.platform_code='steam'
- AND (sqlc.arg(state)::text='' OR c.state=sqlc.arg(state))
- AND (sqlc.arg(app_id)::text='' OR c.external_key=sqlc.arg(app_id))
-ORDER BY c.updated_at DESC,c.id LIMIT 40;
-
--- name: ManagementCollectionState :one
-SELECT c.ack_pending,(c.reset_ack IS NOT NULL)::boolean AS resetting,(c.generation IS NOT NULL)::boolean AS initialized,
- (SELECT r.confirmed_at FROM collection_current r WHERE r.generation=c.generation AND r.confirmed_at IS NOT NULL
-  ORDER BY r.confirmed_at DESC LIMIT 1)::timestamptz AS confirmed_at,
- (SELECT max(g.detected_at) FROM collection_gaps g WHERE g.namespace=c.namespace)::timestamptz AS last_gap
-FROM collection_consumer c WHERE c.namespace=$1;
-
--- name: ManagementCollectionPlans :many
-SELECT p.capability,
- CASE WHEN p.post_started AND p.schedule_id IS NULL THEN 'uncertain'
- WHEN p.schedule_id IS NULL THEN 'pending'
- WHEN p.remote_enabled THEN 'enabled' ELSE 'disabled' END::text AS state,count(*)::bigint AS total
-FROM collection_plans p JOIN collection_sources s ON s.id=p.source_id WHERE s.namespace=$1
-GROUP BY p.capability,2;

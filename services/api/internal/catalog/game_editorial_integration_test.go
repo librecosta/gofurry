@@ -66,6 +66,7 @@ func TestEditorialGameMediaPostgreSQL(t *testing.T) {
 	if len(library.Items) != 1 || library.Items[0].GameSourceID != nil || library.Items[0].PlatformCode != "editorial" {
 		t.Fatalf("invalid editorial asset: %+v", library.Items)
 	}
+	beforePlacement := game.Revision
 	edit("game.asset_presentation", func(ctx context.Context, managed *Service) (ManagementResult, error) {
 		placements := []GameAssetPlacement{}
 		for _, slot := range []string{"cover", "portrait", "background", "gallery"} {
@@ -73,6 +74,11 @@ func TestEditorialGameMediaPostgreSQL(t *testing.T) {
 		}
 		return managed.EditGameAssetPresentation(ctx, game.PublicID, GameAssetPresentationEdit{Revision: game.Revision, Locale: "und", Set: placements})
 	})
+	if game.Revision <= beforePlacement {
+		t.Fatal("changed publication artwork did not invalidate the reviewed revision")
+	}
+	_, err = changeCatalogGame(t, ctx, s, game, "publish", GamePublicationReview{Revision: beforePlacement, ContentRating: "sfw"})
+	want(t, err, ErrConflict)
 	description := "    preserved indent\n\n**Editorial description** <script>\n\n![Cover][image]\n\n[image]: " + key
 	edit("game.edit", func(ctx context.Context, managed *Service) (ManagementResult, error) {
 		return managed.SaveManagementGame(ctx, game.PublicID, GameManagementEdit{Revision: game.Revision,
@@ -227,6 +233,8 @@ func TestGameEditorialAuthorityPostgreSQL(t *testing.T) {
 	if !slices.Equal(read().Taxonomy, old.Taxonomy) {
 		t.Fatal("unpublished classification escaped")
 	}
+	_, err = changeCatalogGame(t, ctx, s, game, "publish_changes", GamePublicationReview{Revision: game.Revision, ContentRating: "sfw"})
+	want(t, err, ErrConflict)
 	slices.Sort(tags)
 	if draft := preview.Information.Classification; draft == nil || draft.Primary != "simulation" ||
 		draft.Secondary != "management" || !slices.Equal(draft.Tags, tags) {
@@ -237,7 +245,7 @@ func TestGameEditorialAuthorityPostgreSQL(t *testing.T) {
 	}
 	game.Revision = saved.Revision
 	_, err = changeCatalogGame(t, ctx, s, game, "publish_changes", GamePublicationReview{Revision: saved.Revision,
-		ConfirmRelevance: true, ContentRating: "sfw", PreviewToken: preview.PreviewToken})
+		ContentRating: "sfw"})
 	ok(t, err)
 	now := read()
 	assertMember(true)

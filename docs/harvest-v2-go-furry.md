@@ -22,11 +22,11 @@ CN 和 INTL 使用相同的代码和接口，各自连接区域 PostgreSQL。每
 
 ## 旧数据的保留边界
 
-旧 `collection_sources` 和 `collection_bindings` 保存历史来源及生效期。现有 V1 技术及证据读取继续使用对应的历史数据。年鉴读取本地 V2 事实、覆盖和变更。V2 结果拥有独立的本地游标，新的采集范围由产品源清单决定。已有审核记录、发布快照、手选素材、文案所引用的观察标识和旧候选决定保留。旧预填记录留供追溯既有草稿文案出处。
+`collection_sources` 和 `collection_bindings` 保存来源身份、归属及生效期。历史价格、玩家、媒体及发行事实从现行领域表读取。年鉴读取本地 V2 事实、覆盖和变更。V2 结果拥有本地持久游标，采集范围由产品源清单决定。已有审核记录、发布快照、手选素材、文案所引用的观察标识和旧候选决定保留。旧预填记录留供追溯既有草稿文案出处。
 
 Web 结果按 `observed_at` 匹配各站点的 `site_address_periods`。迟到结果可以补入有效历史周期，开放周期中的最新观测用于当前事实。新地址和恢复运营沿用即时采集请求的 `refresh`，以取得归属开始后的观测。同一 Origin 下独立网站各自保留地址周期和观测归属。
 
-Steam Catalog 已退役。升级区域 GoFurry 服务前，从私有 YAML 删除旧的 harvest.discovery 配置段。保留既有候选和历史新闻数据，区域采集清单由正式业务来源生成。GoFurry 已移除 V1 Consumer、ACK、重置、远端同步、预填与逐对象计划接口。
+Steam Catalog 已退役。区域采集清单由正式业务来源生成。GoFurry 已移除 V1 Consumer、ACK、重置、远端同步、预填与逐对象计划接口，对应的本地计划、游标、当前结果及重置暂存也已退役。历史来源归属继续使用同一绑定。
 
 原 D1–R4 采集验收记录保留相应版本的操作证据。当前启动入口为 `go -C services/api run ./cmd/api --config <private.yaml>`。验证时分别记录隔离 PostgreSQL 测试、实际开发库迁移状态、Windows 原生 HTTP 或 Worker 操作结果。
 

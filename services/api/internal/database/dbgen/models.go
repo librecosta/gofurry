@@ -87,79 +87,6 @@ type CollectionBinding struct {
 	EffectiveUntil pgtype.Timestamptz `json:"effective_until"`
 }
 
-type CollectionConsumer struct {
-	Namespace  string             `json:"namespace"`
-	ConsumerID uuid.UUID          `json:"consumer_id"`
-	Generation *uuid.UUID         `json:"generation"`
-	Epoch      *uuid.UUID         `json:"epoch"`
-	Cursor     string             `json:"cursor"`
-	AckPending bool               `json:"ack_pending"`
-	ResetAck   *uuid.UUID         `json:"reset_ack"`
-	SweepAfter string             `json:"sweep_after"`
-	SweepAt    pgtype.Timestamptz `json:"sweep_at"`
-}
-
-type CollectionCurrent struct {
-	SourceID              uuid.UUID          `json:"source_id"`
-	Generation            uuid.UUID          `json:"generation"`
-	Capability            string             `json:"capability"`
-	OutputSchema          int32              `json:"output_schema"`
-	ScopeKey              string             `json:"scope_key"`
-	Scope                 []byte             `json:"scope"`
-	Position              int64              `json:"position"`
-	State                 string             `json:"state"`
-	ObservationID         *uuid.UUID         `json:"observation_id"`
-	ObservedAt            pgtype.Timestamptz `json:"observed_at"`
-	ReceivedAt            pgtype.Timestamptz `json:"received_at"`
-	ConfirmedAt           pgtype.Timestamptz `json:"confirmed_at"`
-	ContentHash           string             `json:"content_hash"`
-	Evidence              string             `json:"evidence"`
-	Ruleset               string             `json:"ruleset"`
-	Data                  []byte             `json:"data"`
-	Facts                 []byte             `json:"facts"`
-	ExecutionEgressRegion string             `json:"execution_egress_region"`
-}
-
-type CollectionGap struct {
-	ID              uuid.UUID          `json:"id"`
-	Namespace       string             `json:"namespace"`
-	PriorEpoch      uuid.UUID          `json:"prior_epoch"`
-	PriorCursor     string             `json:"prior_cursor"`
-	DetectedAt      pgtype.Timestamptz `json:"detected_at"`
-	PriorGeneration *uuid.UUID         `json:"prior_generation"`
-}
-
-type CollectionPlan struct {
-	ID                      uuid.UUID          `json:"id"`
-	SourceID                uuid.UUID          `json:"source_id"`
-	Capability              string             `json:"capability"`
-	RequestSchema           int32              `json:"request_schema"`
-	Params                  []byte             `json:"params"`
-	Scope                   []byte             `json:"scope"`
-	IntervalSeconds         int32              `json:"interval_seconds"`
-	AnchorAt                pgtype.Timestamptz `json:"anchor_at"`
-	Policy                  string             `json:"policy"`
-	ScheduleID              *uuid.UUID         `json:"schedule_id"`
-	RemoteRevision          pgtype.Int8        `json:"remote_revision"`
-	RemoteEnabled           pgtype.Bool        `json:"remote_enabled"`
-	PostStarted             bool               `json:"post_started"`
-	CheckedAt               pgtype.Timestamptz `json:"checked_at"`
-	IntervalOverrideSeconds int32              `json:"interval_override_seconds"`
-	ExecutionPolicy         []byte             `json:"execution_policy"`
-	ConfigRevision          int64              `json:"config_revision"`
-	SyncedConfigRevision    int64              `json:"synced_config_revision"`
-	ConfigSyncError         string             `json:"config_sync_error"`
-	OutputSchema            int32              `json:"output_schema"`
-}
-
-type CollectionPlanBinding struct {
-	PlanID     uuid.UUID          `json:"plan_id"`
-	BindingID  uuid.UUID          `json:"binding_id"`
-	SourceID   uuid.UUID          `json:"source_id"`
-	AttachedAt pgtype.Timestamptz `json:"attached_at"`
-	Enabled    bool               `json:"enabled"`
-}
-
 type CollectionSource struct {
 	ID           uuid.UUID          `json:"id"`
 	Namespace    string             `json:"namespace"`
@@ -366,15 +293,6 @@ type GameEvidenceNews struct {
 	ObservedAt    pgtype.Timestamptz `json:"observed_at"`
 	ObservationID uuid.UUID          `json:"observation_id"`
 	Value         []byte             `json:"value"`
-}
-
-type GameEvidencePlayer struct {
-	SourceID      uuid.UUID          `json:"source_id"`
-	ScopeKey      string             `json:"scope_key"`
-	Bucket        pgtype.Timestamptz `json:"bucket"`
-	ObservedAt    pgtype.Timestamptz `json:"observed_at"`
-	ObservationID uuid.UUID          `json:"observation_id"`
-	Players       int64              `json:"players"`
 }
 
 type GameIntakeCandidate struct {
@@ -1041,15 +959,6 @@ type StartWallpaper struct {
 	PublishedAt   pgtype.Timestamptz `json:"published_at"`
 }
 
-type SteamChangeCheckpoint struct {
-	Detector         string             `json:"detector"`
-	Version          int32              `json:"version"`
-	SourceStart      pgtype.Date        `json:"source_start"`
-	ProcessedThrough pgtype.Date        `json:"processed_through"`
-	UpstreamThrough  pgtype.Date        `json:"upstream_through"`
-	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
-}
-
 type SteamChangeDay struct {
 	BindingID  uuid.UUID          `json:"binding_id"`
 	Day        pgtype.Date        `json:"day"`
@@ -1057,13 +966,9 @@ type SteamChangeDay struct {
 	RetryAfter pgtype.Timestamptz `json:"retry_after"`
 }
 
-type SteamChangeRegistry struct {
-	Detector       string   `json:"detector"`
-	Version        int32    `json:"version"`
-	SourceContract string   `json:"source_contract"`
-	Policy         string   `json:"policy"`
-	Codes          []string `json:"codes"`
-	Enabled        bool     `json:"enabled"`
+type SteamChangeProcessing struct {
+	Singleton     bool               `json:"singleton"`
+	LastSuccessAt pgtype.Timestamptz `json:"last_success_at"`
 }
 
 type SteamEditorialPrefill struct {
@@ -1081,39 +986,6 @@ type SteamEditorialPrefill struct {
 	Summary            string             `json:"summary"`
 	Facts              []byte             `json:"facts"`
 	Media              []byte             `json:"media"`
-}
-
-type SteamFactInput struct {
-	Generation            uuid.UUID          `json:"generation"`
-	SourceID              uuid.UUID          `json:"source_id"`
-	Capability            string             `json:"capability"`
-	OutputSchema          int32              `json:"output_schema"`
-	ScopeKey              string             `json:"scope_key"`
-	Scope                 []byte             `json:"scope"`
-	State                 string             `json:"state"`
-	Ruleset               string             `json:"ruleset"`
-	ObservationID         *uuid.UUID         `json:"observation_id"`
-	ObservedAt            pgtype.Timestamptz `json:"observed_at"`
-	ConfirmedAt           pgtype.Timestamptz `json:"confirmed_at"`
-	ExecutionEgressRegion string             `json:"execution_egress_region"`
-	Data                  []byte             `json:"data"`
-}
-
-type SteamFactResetInput struct {
-	Generation            uuid.UUID          `json:"generation"`
-	SourceID              uuid.UUID          `json:"source_id"`
-	Capability            string             `json:"capability"`
-	OutputSchema          int32              `json:"output_schema"`
-	ScopeKey              string             `json:"scope_key"`
-	Scope                 []byte             `json:"scope"`
-	State                 string             `json:"state"`
-	Ruleset               string             `json:"ruleset"`
-	ObservationID         uuid.UUID          `json:"observation_id"`
-	ObservedAt            pgtype.Timestamptz `json:"observed_at"`
-	ConfirmedAt           pgtype.Timestamptz `json:"confirmed_at"`
-	ExecutionEgressRegion string             `json:"execution_egress_region"`
-	Data                  []byte             `json:"data"`
-	RecordedAt            pgtype.Timestamptz `json:"recorded_at"`
 }
 
 type SteamFirstAvailableReview struct {
@@ -1136,20 +1008,21 @@ type SteamGameAvailabilityEvidence struct {
 }
 
 type SteamGameChange struct {
-	ID             uuid.UUID          `json:"id"`
-	BindingID      uuid.UUID          `json:"binding_id"`
-	Day            pgtype.Date        `json:"day"`
-	Detector       string             `json:"detector"`
-	Version        int32              `json:"version"`
-	Code           string             `json:"code"`
-	Market         string             `json:"market"`
-	Locale         string             `json:"locale"`
-	Egress         string             `json:"egress"`
-	BeforeValue    []byte             `json:"before_value"`
-	AfterValue     []byte             `json:"after_value"`
-	ObservationID  uuid.UUID          `json:"observation_id"`
-	ObservedAt     pgtype.Timestamptz `json:"observed_at"`
-	MaterializedAt pgtype.Timestamptz `json:"materialized_at"`
+	ID                 uuid.UUID          `json:"id"`
+	BindingID          uuid.UUID          `json:"binding_id"`
+	Day                pgtype.Date        `json:"day"`
+	Code               string             `json:"code"`
+	Market             string             `json:"market"`
+	Locale             string             `json:"locale"`
+	Egress             string             `json:"egress"`
+	BeforeValue        []byte             `json:"before_value"`
+	AfterValue         []byte             `json:"after_value"`
+	ObservationID      uuid.UUID          `json:"observation_id"`
+	ObservedAt         pgtype.Timestamptz `json:"observed_at"`
+	MaterializedAt     pgtype.Timestamptz `json:"materialized_at"`
+	PreviousObservedAt pgtype.Timestamptz `json:"previous_observed_at"`
+	Currency           string             `json:"currency"`
+	ComparisonEgress   string             `json:"comparison_egress"`
 }
 
 type SteamGameDailyFact struct {

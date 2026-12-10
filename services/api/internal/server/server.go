@@ -3,7 +3,6 @@ package server
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net"
 	"net/http"
 	"strings"
@@ -178,14 +177,7 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 			logger.Warn().Msg("Yearbook maintenance pool unavailable")
 		}
 	}
-	if collector != nil {
-		check, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		err := directory.ValidateSteamDetectors(check)
-		cancel()
-		if err != nil && s.initErr == nil {
-			s.initErr = fmt.Errorf("Steam change registry: %w", err)
-		}
-	}
+
 	var runCollection sync.Once
 	var collectionWG sync.WaitGroup
 	if cfg.Management != nil {

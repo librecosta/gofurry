@@ -3,40 +3,42 @@ package catalog
 import (
 	"bytes"
 	json "encoding/json/v2"
-	"fmt"
 	"slices"
 
-	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
-type steamDetector struct {
-	kind, key, source string
-	codes             []string
+type steamFactRule struct {
+	kind  string
+	codes []string
 }
 
-var steamDetectors = []steamDetector{
-	{"free", "free_game_transition", "steam.details/3", []string{"game_became_free", "game_became_paid"}},
-	{"windows", "windows_support_transition", "steam.details/3", []string{"windows_support_added", "windows_support_removed"}},
-	{"mac", "mac_support_transition", "steam.details/3", []string{"mac_support_added", "mac_support_removed"}},
-	{"linux", "linux_support_transition", "steam.details/3", []string{"linux_support_added", "linux_support_removed"}},
-	{"release", "game_release_transition", "steam.details/3", []string{"game_became_available", "game_availability_withdrawn", "game_release_plan_changed"}},
-	{"price", "game_price_transition", "steam.price_daily/1", []string{"game_price_state_changed", "game_price_currency_changed", "game_price_decreased", "game_price_increased", "game_discount_started", "game_discount_ended", "game_discount_changed"}},
+const steamReleasePlanChanged = "game_release_plan_changed"
+
+var steamFactRules = map[string]steamFactRule{
+	"free":    {"free", []string{"game_became_free", "game_became_paid"}},
+	"windows": {"windows", []string{"windows_support_added", "windows_support_removed"}},
+	"mac":     {"mac", []string{"mac_support_added", "mac_support_removed"}},
+	"linux":   {"linux", []string{"linux_support_added", "linux_support_removed"}},
+	"release": {"release", []string{"game_became_available", "game_availability_withdrawn", steamReleasePlanChanged}},
 }
 
-func validateSteamDetectors(rows []dbgen.SteamChangeRegistry) error {
-	if len(rows) != len(steamDetectors) {
-		return fmt.Errorf("unexpected Steam detector count %d", len(rows))
+var steamPriceChanges = []string{"game_price_state_changed", "game_price_decreased", "game_price_increased",
+	"game_discount_started", "game_discount_ended", "game_discount_changed"}
+
+func knownSteamChange(code string) bool {
+	if slices.Contains(steamPriceChanges, code) || code == "game_price_currency_changed" {
+		return true
 	}
-	for _, row := range rows {
-		i := slices.IndexFunc(steamDetectors, func(d steamDetector) bool { return d.key == row.Detector })
-		if i < 0 || row.Version != 1 || row.Policy != "adjacent_utc_day" || steamDetectors[i].source != row.SourceContract || !slices.Equal(steamDetectors[i].codes, row.Codes) {
-			return fmt.Errorf("Steam detector contract mismatch for %s/%d", row.Detector, row.Version)
+	for _, rule := range steamFactRules {
+		if slices.Contains(rule.codes, code) {
+			return true
 		}
 	}
-	return nil
+	return false
 }
 
-func (d steamDetector) factCodes(before, after []byte) ([]string, error) {
+func (d steamFactRule) factCodes(before, after []byte) ([]string, error) {
 	if bytes.Equal(before, after) {
 		return nil, nil
 	}
@@ -84,38 +86,38 @@ type SteamPriceFact struct {
 	Discount *int32 `json:"discount,omitempty"`
 }
 
-func priceFact(row dbgen.SteamPriceDailyPairInputsRow) SteamPriceFact {
-	v := SteamPriceFact{Currency: row.Currency, State: row.State, Original: amount(row.Original), Final: amount(row.Final)}
-	if row.Discount.Valid {
-		v.Discount = &row.Discount.Int32
+func priceFact(currency, state string, original, final pgtype.Int8, discount pgtype.Int4) SteamPriceFact {
+	v := SteamPriceFact{Currency: currency, State: state, Original: amount(original), Final: amount(final)}
+	if discount.Valid {
+		v.Discount = &discount.Int32
 	}
 	return v
 }
 
-func (d steamDetector) priceCodes(a, b SteamPriceFact) []string {
+func priceChangeCodes(a, b SteamPriceFact) []string {
+	if a.Currency != b.Currency {
+		return nil
+	}
 	var changes []string
 	if a.State != b.State {
-		changes = append(changes, d.codes[0])
-	}
-	if a.Final != nil && b.Final != nil && a.Currency != b.Currency {
-		return append(changes, d.codes[1])
+		changes = append(changes, "game_price_state_changed")
 	}
 	if a.Final != nil && b.Final != nil {
 		if *b.Final < *a.Final {
-			changes = append(changes, d.codes[2])
+			changes = append(changes, "game_price_decreased")
 		}
 		if *b.Final > *a.Final {
-			changes = append(changes, d.codes[3])
+			changes = append(changes, "game_price_increased")
 		}
 	}
 	if a.Discount != nil && b.Discount != nil && *a.Discount != *b.Discount {
 		switch {
 		case *a.Discount == 0:
-			changes = append(changes, d.codes[4])
+			changes = append(changes, "game_discount_started")
 		case *b.Discount == 0:
-			changes = append(changes, d.codes[5])
+			changes = append(changes, "game_discount_ended")
 		default:
-			changes = append(changes, d.codes[6])
+			changes = append(changes, "game_discount_changed")
 		}
 	}
 	return changes

@@ -2,10 +2,11 @@ package catalog
 
 import (
 	"context"
+	"errors"
 	"time"
 	"uuid"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
 )
 
@@ -19,66 +20,43 @@ type SteamChangeRebuild struct {
 func RebuildSteamChanges(ctx context.Context, q *dbgen.Queries, id string, in SteamChangeRebuild) (ManagementResult, error) {
 	from, e1 := parseSteamDay(in.From)
 	through, e2 := parseSteamDay(in.Through)
-	if e1 != nil || e2 != nil || in.TrackingID[6]>>4 != 7 || in.TrackingID[8]>>6 != 2 ||
-		through.Time.Before(from.Time) || through.Time.Sub(from.Time) > 6*24*time.Hour {
+	if e1 != nil || e2 != nil || in.TrackingID[6]>>4 != 7 || in.TrackingID[8]>>6 != 2 || through.Time.Before(from.Time) {
 		return ManagementResult{}, ErrInvalid
 	}
-	bounds, err := q.SteamChangeWorkBounds(ctx)
+	allowed, err := q.CanRebuildSteamBinding(ctx, dbgen.CanRebuildSteamBindingParams{
+		PublicID: id, BindingID: in.TrackingID, FromDay: from, ThroughDay: through,
+	})
 	if err != nil {
 		return ManagementResult{}, err
 	}
-	if from.Time.Before(bounds.FirstDay.Time) || through.Time.After(bounds.LastDay.Time) {
+	if !allowed {
 		return ManagementResult{}, ErrInvalid
 	}
-	days := make([]pgtype.Date, 0, 7)
-	for day := from; !day.Time.After(through.Time); day.Time = day.Time.AddDate(0, 0, 1) {
-		allowed, err := q.CanRebuildSteamBinding(ctx, dbgen.CanRebuildSteamBindingParams{PublicID: id, BindingID: in.TrackingID, Day: day})
-		if err != nil {
-			return ManagementResult{}, err
-		}
-		if !allowed {
-			return ManagementResult{}, ErrInvalid
-		}
-		days = append(days, day)
+	bounds, err := q.SteamChangeEvidenceBounds(ctx, &in.TrackingID)
+	if err != nil {
+		return ManagementResult{}, err
 	}
-	// Lock the full interval before taking any detector checkpoint locks.
-	if !in.DryRun {
-		for _, day := range days {
-			if err := q.LockSteamRebuildDay(ctx, dbgen.LockSteamRebuildDayParams{BindingID: in.TrackingID, Day: day}); err != nil {
-				return ManagementResult{}, err
-			}
-		}
+	if !bounds.FirstDay.Valid || from.Time.Before(bounds.FirstDay.Time) || through.Time.After(bounds.LastDay.Time) {
+		return ManagementResult{}, ErrInvalid
 	}
-	n := 0
-	for _, day := range days {
-		count, err := projectSteamChanges(ctx, q, in.TrackingID, day, in.DryRun)
-		if err != nil {
-			return ManagementResult{}, err
-		}
-		n += count
+	days, err := q.QueueSteamChangeRebuild(ctx, dbgen.QueueSteamChangeRebuildParams{
+		BindingID: in.TrackingID, FromDay: from, ThroughDay: through, DryRun: in.DryRun,
+	})
+	if err != nil {
+		return ManagementResult{}, err
 	}
+	n := int(days)
 	return ManagementResult{Target: id, Revision: 1, Affected: &n}, nil
 }
 
-type SteamDetectorStatus struct {
-	Key              string   `json:"detector"`
-	Version          int32    `json:"version"`
-	SourceContract   string   `json:"source_contract"`
-	Policy           string   `json:"policy"`
-	Codes            []string `json:"codes"`
-	Enabled          bool     `json:"enabled"`
-	SourceStart      string   `json:"source_start,omitempty"`
-	ProcessedThrough string   `json:"processed_through,omitempty"`
-	UpstreamThrough  string   `json:"upstream_through"`
-	LagDays          int      `json:"lag_days"`
-	Status           string   `json:"status"`
-}
-
 type SteamChangeStatus struct {
-	Detectors  []SteamDetectorStatus `json:"detectors"`
-	Pending    int64                 `json:"pending"`
-	Failed     int64                 `json:"failed"`
-	RetryAfter *time.Time            `json:"retry_after,omitempty"`
+	Pending     int64      `json:"pending"`
+	Failed      int64      `json:"failed"`
+	RetryAfter  *time.Time `json:"retry_after,omitempty"`
+	LastSuccess *time.Time `json:"last_success_at,omitempty"`
+	Oldest      string     `json:"oldest_pending,omitempty"`
+	FirstDay    string     `json:"first_evidence_day,omitempty"`
+	LastDay     string     `json:"last_evidence_day,omitempty"`
 }
 
 func (s *Service) SteamChangeStatus(ctx context.Context) (SteamChangeStatus, error) {
@@ -93,10 +71,6 @@ func (s *Service) SteamChangeStatus(ctx context.Context) (SteamChangeStatus, err
 		return out, err
 	}
 	defer tx.Rollback(ctx)
-	rows, err := q.SteamCheckpointStatus(ctx)
-	if err != nil {
-		return out, err
-	}
 	pending, err := q.SteamPendingStatus(ctx)
 	if err != nil {
 		return out, err
@@ -105,35 +79,22 @@ func (s *Service) SteamChangeStatus(ctx context.Context) (SteamChangeStatus, err
 	if pending.RetryAfter.Valid {
 		out.RetryAfter = &pending.RetryAfter.Time
 	}
-	bounds, err := q.SteamChangeWorkBounds(ctx)
+	if pending.OldestPending.Valid {
+		out.Oldest = dayString(pending.OldestPending)
+	}
+	last, err := q.SteamChangeProcessingStatus(ctx)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return out, err
+	}
+	if last.Valid {
+		out.LastSuccess = &last.Time
+	}
+	bounds, err := q.SteamChangeEvidenceBounds(ctx, nil)
 	if err != nil {
 		return out, err
 	}
-	for _, r := range rows {
-		status := SteamDetectorStatus{Key: r.Detector, Version: r.Version, SourceContract: r.SourceContract, Policy: r.Policy, Codes: r.Codes,
-			Enabled: r.Enabled, UpstreamThrough: dayString(bounds.LastDay), Status: "waiting_for_source"}
-		if r.SourceStart.Valid {
-			status.SourceStart = dayString(r.SourceStart)
-			status.Status = "idle"
-		}
-		if r.ProcessedThrough.Valid {
-			status.ProcessedThrough = dayString(r.ProcessedThrough)
-		}
-		if r.OldestPending != "" {
-			day, err := parseSteamDay(r.OldestPending)
-			if err != nil {
-				return out, err
-			}
-			status.Status = "pending"
-			status.LagDays = int(bounds.LastDay.Time.Sub(day.Time)/(24*time.Hour)) + 1
-		}
-		if pending.Failed > 0 {
-			status.Status = "retrying"
-		}
-		if !r.Enabled {
-			status.Status = "disabled"
-		}
-		out.Detectors = append(out.Detectors, status)
+	if bounds.FirstDay.Valid {
+		out.FirstDay, out.LastDay = dayString(bounds.FirstDay), dayString(bounds.LastDay)
 	}
 	return out, classify(tx.Commit(ctx))
 }

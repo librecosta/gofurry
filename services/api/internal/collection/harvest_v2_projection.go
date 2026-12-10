@@ -189,8 +189,8 @@ func projectV2Result(ctx context.Context, q *dbgen.Queries, provider string, id 
 			}
 		case "rich_details":
 			if !e.ObservedAt.Before(b.EffectiveFrom.Time) {
-				if err := saveSteamCanonicalInput(ctx, q, dbgen.SteamCanonicalInputsRow{BindingID: b.BindingID, Locale: locale, Market: market,
-					Egress: egress, ObservationID: &id, ObservedAt: observed, ConfirmedAt: observed, Payload: payload}); err != nil {
+				if err := saveSteamCanonicalInput(ctx, q, steamCanonicalInput{BindingID: b.BindingID, Locale: locale, Market: market,
+					Egress: egress, ObservationID: id, ObservedAt: observed, ConfirmedAt: observed, Payload: payload}); err != nil {
 					return err
 				}
 			}

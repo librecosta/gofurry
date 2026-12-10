@@ -184,11 +184,18 @@ func steamEventTime(n *int64) pgtype.Timestamptz {
 	return timestamp(time.Unix(*n, 0))
 }
 
-func saveSteamEvent(ctx context.Context, q *dbgen.Queries, r dbgen.EligibleSteamEventObservationsRow, batch steamEventPage, event steamEvent) error {
+type steamEventObservation struct {
+	GameSourceID, CollectionSourceID, BindingID                     uuid.UUID
+	TargetID, ObservationID                                         *uuid.UUID
+	Namespace, ScopeKey, RequestedLocale, EgressRegion, ContentHash string
+	ObservedAt, ConfirmedAt                                         pgtype.Timestamptz
+}
+
+func saveSteamEvent(ctx context.Context, q *dbgen.Queries, r steamEventObservation, batch steamEventPage, event steamEvent) error {
 	return writeSteamEvent(ctx, q, r, pgtype.Text{String: r.RequestedLocale, Valid: true}, batch, event)
 }
 
-func writeSteamEvent(ctx context.Context, q *dbgen.Queries, r dbgen.EligibleSteamEventObservationsRow, requestedLocale pgtype.Text, batch steamEventPage, event steamEvent) error {
+func writeSteamEvent(ctx context.Context, q *dbgen.Queries, r steamEventObservation, requestedLocale pgtype.Text, batch steamEventPage, event steamEvent) error {
 	version, err := json.Marshal([]string{event.Headline, event.Body})
 	if err != nil {
 		return err

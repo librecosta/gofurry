@@ -35,7 +35,7 @@ func TestSteamEventNativeVersioning(t *testing.T) {
 	must(t, err)
 	defer tx.Rollback(ctx)
 	q := dbgen.New(tx)
-	var row dbgen.EligibleSteamEventObservationsRow
+	var row steamEventObservation
 	var id uuid.UUID
 	var gid, announcement, public string
 	var language int

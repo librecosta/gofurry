@@ -42,26 +42,6 @@ FROM due WHERE i.id=due.id RETURNING i.*;
 -- name: LockIntakeLease :one
 SELECT * FROM game_intake_candidates WHERE id=$1 AND lease_id=$2 AND lease_until>statement_timestamp() FOR UPDATE;
 
--- name: SaveIntakeTarget :execrows
-UPDATE game_intake_candidates SET target_id=$3, updated_at=statement_timestamp()
-WHERE id=$1 AND lease_id=$2 AND lease_until>statement_timestamp() AND (target_id IS NULL OR target_id=$3);
-
--- name: StartIntakeJob :one
-UPDATE game_intake_candidates SET job_started_at=coalesce(job_started_at,statement_timestamp()),
- job_writer_binding=sqlc.arg(writer_binding)
-WHERE id=sqlc.arg(id) AND lease_id=sqlc.arg(lease_id) AND lease_until>statement_timestamp()
- AND (job_writer_binding='' OR job_writer_binding=sqlc.arg(writer_binding)) RETURNING job_started_at;
-
--- name: SaveIntakeJob :execrows
-UPDATE game_intake_candidates SET job_id=$3, updated_at=statement_timestamp()
-WHERE id=$1 AND lease_id=$2 AND lease_until>statement_timestamp() AND (job_id IS NULL OR job_id=$3);
-
--- name: RestartIntakeJob :execrows
-UPDATE game_intake_candidates SET job_round=2,job_id=NULL,job_started_at=NULL,job_writer_binding='',
- state='deferred',reason='job_retry',next_at=statement_timestamp()+interval '5 minutes',
- lease_id=NULL,lease_until=NULL,failures=0,updated_at=statement_timestamp()
-WHERE id=$1 AND lease_id=$2 AND job_id=$3 AND lease_until>statement_timestamp() AND job_round=1;
-
 -- name: ReleaseIntake :execrows
 UPDATE game_intake_candidates SET state=sqlc.arg(state),reason=sqlc.arg(reason),
  lease_id=NULL,lease_until=NULL,
@@ -108,11 +88,6 @@ UPDATE game_intake_candidates SET state='rejected',reason='operator_dismissed',
  next_at=NULL,decided_at=statement_timestamp(),updated_at=statement_timestamp()
 WHERE id=$1 AND state IN ('discovered','deferred');
 
--- name: FindIntakePlan :one
-SELECT p.id FROM collection_plans p
-WHERE p.source_id=$1 AND p.capability='steam.details' AND p.output_schema=1 AND p.params=$2 AND p.scope=$3 AND p.policy='state_refresh'
-ORDER BY (p.schedule_id IS NOT NULL) DESC,p.id LIMIT 1;
-
 -- name: IntakeStatus :many
 SELECT i.state,i.reason,coalesce(g.status,'')::text AS game_status,count(*) AS total
 FROM game_intake_candidates i LEFT JOIN games g ON g.id=i.game_id
@@ -130,36 +105,6 @@ DELETE FROM game_intake_candidates WHERE id IN (
    AND relation='{}' AND updated_at<statement_timestamp()-interval '30 days'
  ORDER BY updated_at LIMIT 128 FOR UPDATE SKIP LOCKED
 );
-
--- name: RefreshIntakeProfiles :exec
-WITH newer AS (
- SELECT i.id,c.observation_id,c.state,c.data,c.observed_at
- FROM collection_current c JOIN collection_sources s ON s.id=c.source_id
- JOIN game_intake_candidates i ON i.namespace=s.namespace AND i.platform_code='steam' AND i.external_key=s.external_key
-    AND i.profile_scope_key=c.scope_key AND i.state='accepted'
- JOIN game_sources gs ON gs.id=i.game_source_id AND gs.game_id=i.game_id AND gs.active
- WHERE s.provider='steam' AND s.resource_type='app' AND (i.target_id IS NULL OR i.target_id=s.target_id)
-    AND c.generation=sqlc.arg(generation) AND c.capability='steam.details' AND c.output_schema=1
-    AND (sqlc.narg(source_id)::uuid IS NULL OR c.source_id=sqlc.narg(source_id))
-    AND (sqlc.narg(scope_key)::text IS NULL OR c.scope_key=sqlc.narg(scope_key))
-    AND c.observed_at>coalesce(i.profile_at,'-infinity')
-    AND (c.state='withdrawn' OR c.data->>'type' IS DISTINCT FROM 'game'
-      OR (c.data->>'name'<>''))
-    AND EXISTS (
-      SELECT 1 FROM collection_bindings b JOIN collection_plan_bindings m ON m.binding_id=b.id AND m.source_id=b.source_id
-      JOIN collection_plans p ON p.id=m.plan_id AND p.source_id=b.source_id
-      WHERE b.source_id=s.id AND b.game_source_id=gs.id AND b.game_id=i.game_id AND b.effective_until IS NULL
-        AND p.capability=c.capability AND p.output_schema=c.output_schema AND p.scope=c.scope-'namespace'-'dimensions'
-        AND m.attached_at<=coalesce(c.confirmed_at,c.received_at) AND b.effective_from<=coalesce(c.confirmed_at,c.received_at)
-    )
-)
-UPDATE game_intake_candidates i SET
- profile=CASE WHEN n.state='present' AND n.data->>'type'='game'
-   THEN jsonb_build_object('locale','en','name',left(n.data->>'name',160),'summary',n.data->>'description') ELSE '{}'::jsonb END,
- profile_at=n.observed_at,
- profile_observation_id=CASE WHEN n.state='present' AND n.data->>'type'='game' THEN n.observation_id END,
- updated_at=statement_timestamp()
-FROM newer n WHERE i.id=n.id AND n.observed_at>coalesce(i.profile_at,'-infinity');
 
 -- name: PickIntakeSource :exec
 UPDATE games SET intake_display_source=coalesce(intake_display_source,$2) WHERE id=$1;

@@ -125,27 +125,27 @@ func (s *Service) ManagementSite(ctx context.Context, id string) (out SiteManage
 }
 
 type GameManagement struct {
-	ShowcaseEligible      bool                             `json:"showcase_eligible"`
-	AssetBaseURL          string                           `json:"asset_base_url,omitempty"`
-	Information           GameInformation                  `json:"information"`
-	PublishedInformation  GameInformation                  `json:"published_information"`
-	Distribution          []Source                         `json:"distribution"`
-	PublishedDistribution []Source                         `json:"published_distribution"`
-	SuggestedInformation  GameInformation                  `json:"suggested_information"`
-	PublicID              string                           `json:"public_id"`
-	Slug                  string                           `json:"slug"`
-	Status                string                           `json:"status"`
-	Revision              int64                            `json:"revision"`
-	ContentRating         string                           `json:"content_rating"`
-	DraftSlug             *string                          `json:"draft_slug"`
-	DraftPresentation     []GamePublicationLocale          `json:"draft_presentation"`
-	PublishedPresentation []GamePublicationLocale          `json:"published_presentation"`
-	SourceCandidates      []GameSourceCandidate            `json:"source_candidates"`
-	HasUnpublishedChanges bool                             `json:"has_unpublished_changes"`
-	PreviewToken          string                           `json:"preview_token"`
-	Localizations         []dbgen.ManagementGameTextRow    `json:"localizations"`
-	Sources               []dbgen.ManagementGameSourcesRow `json:"sources"`
-	Facts                 []GameManagementFact             `json:"facts"`
+	ShowcaseEligible      bool                    `json:"showcase_eligible"`
+	AssetBaseURL          string                  `json:"asset_base_url,omitempty"`
+	Information           GameInformation         `json:"information"`
+	PublishedInformation  GameInformation         `json:"published_information"`
+	Distribution          []Source                `json:"distribution"`
+	PublishedDistribution []Source                `json:"published_distribution"`
+	SuggestedInformation  GameInformation         `json:"suggested_information"`
+	PublicID              string                  `json:"public_id"`
+	Slug                  string                  `json:"slug"`
+	Status                string                  `json:"status"`
+	Revision              int64                   `json:"revision"`
+	ContentRating         string                  `json:"content_rating"`
+	DraftSlug             *string                 `json:"draft_slug"`
+	DraftPresentation     []GamePublicationLocale `json:"draft_presentation"`
+	PublishedPresentation []GamePublicationLocale `json:"published_presentation"`
+	SourceCandidates      []GameSourceCandidate   `json:"source_candidates"`
+	HasUnpublishedChanges bool                    `json:"has_unpublished_changes"`
+
+	Localizations []dbgen.ManagementGameTextRow    `json:"localizations"`
+	Sources       []dbgen.ManagementGameSourcesRow `json:"sources"`
+	Facts         []GameManagementFact             `json:"facts"`
 }
 
 type GameManagementFact struct {
@@ -230,9 +230,8 @@ func (s *Service) ManagementGame(ctx context.Context, id string) (out GameManage
 		if err != nil {
 			return out, err
 		}
-		out.PreviewToken, err = gamePreviewToken(row, draft)
-		if err != nil || row.Status != Published {
-			return out, err
+		if row.Status != Published {
+			return out, nil
 		}
 		out.PublishedPresentation, err = gamePresentation(ctx, q, row.ID, true)
 		if err != nil {

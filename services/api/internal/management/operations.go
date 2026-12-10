@@ -75,8 +75,6 @@ func failure(err error) error {
 		return fiber.NewError(fiber.StatusBadRequest, err.Error())
 	case errors.Is(err, catalog.ErrGameDescriptionImage):
 		return fiber.NewError(fiber.StatusUnprocessableEntity, err.Error())
-	case errors.Is(err, catalog.ErrGamePreviewChanged):
-		return fiber.NewError(fiber.StatusConflict, err.Error())
 	case errors.As(err, &duplicate):
 		return fiber.NewError(fiber.StatusConflict, duplicate.Error())
 	case errors.As(err, &addressHistory):

@@ -187,9 +187,7 @@ func TestCatalogPostgreSQL(t *testing.T) {
 	c.publicID = func() string { return fixtureGame }
 	game, err := c.CreateGame(ctx, gameInput)
 	ok(t, err)
-	preview, err := c.ManagementGame(ctx, game.PublicID)
-	ok(t, err)
-	operation := GamePublicationReview{Revision: game.Revision, ConfirmRelevance: true, ContentRating: "sfw", PreviewToken: preview.PreviewToken}
+	operation := GamePublicationReview{Revision: game.Revision, ContentRating: "sfw"}
 	_, err = c.PublishManagementGame(ctx, game.PublicID, operation)
 	want(t, err, ErrGamePublicationIdentity)
 	_, err = c.Manage(ctx, dbgen.RecordManagementOperationParams{
@@ -292,10 +290,8 @@ func TestCatalogPostgreSQL(t *testing.T) {
 			Slug: "restricted-fixture", Localizations: []Localization{{Locale: "en", Name: "Restricted browser fixture"}},
 		}})
 		ok(t, err)
-		preview, err := editor.ManagementGame(ctx, restricted.PublicID)
-		ok(t, err)
 		_, err = changeCatalogGame(t, ctx, editor, restricted, "publish", GamePublicationReview{
-			Revision: restricted.Revision, ConfirmRelevance: true, ContentRating: "nsfw", PreviewToken: preview.PreviewToken,
+			Revision: restricted.Revision, ContentRating: "nsfw",
 		})
 		ok(t, err)
 		editor.publicID = func() string { return "000000000000000j" }
@@ -421,11 +417,11 @@ func testGameDraftPublication(t *testing.T, s *Service) {
 		t.Fatal("no-op changed the revision")
 	}
 	g.Revision = draft.Revision
-	intent := GamePublicationReview{Revision: g.Revision, ConfirmRelevance: true, ContentRating: "sfw", PreviewToken: reloaded.PreviewToken}
+	intent := GamePublicationReview{Revision: g.Revision, ContentRating: "sfw"}
 	stale := intent
-	stale.PreviewToken = published.PreviewToken
+	stale.Revision = published.Revision
 	_, err = changeCatalogGame(t, ctx, s, g, "publish_changes", stale)
-	want(t, err, ErrGamePreviewChanged)
+	want(t, err, ErrConflict)
 
 	receipt := dbgen.RecordManagementOperationParams{RequestID: uuid.NewV7(), ActorID: uuid.NewV7(), ActorName: "Fixture", ActorRole: "owner", Action: "game.publish_changes", Target: g.PublicID, Revision: g.Revision}
 	ok(t, dbgen.New(s.pool).RecordManagementOperation(ctx, receipt))
@@ -466,7 +462,7 @@ func testGameDraftPublication(t *testing.T, s *Service) {
 	next, err = changeCatalogGame(t, ctx, s, next, "archive", GamePublicationReview{})
 	ok(t, err)
 	_, err = changeCatalogGame(t, ctx, s, next, "publish_changes", GamePublicationReview{
-		Revision: next.Revision, ConfirmRelevance: true, ContentRating: "sfw", PreviewToken: intent.PreviewToken})
+		Revision: next.Revision, ContentRating: "sfw"})
 	want(t, err, ErrConflict)
 	next, err = changeCatalogGame(t, ctx, s, next, "restore", GamePublicationReview{})
 	ok(t, err)
@@ -507,11 +503,7 @@ func seedIntakeBrowserGame(t *testing.T, ctx context.Context, s *Service, public
 
 func publishCatalogGame(t *testing.T, ctx context.Context, s *Service, g dbgen.Game) (dbgen.Game, error) {
 	t.Helper()
-	preview, err := s.ManagementGame(ctx, g.PublicID)
-	if err != nil {
-		return g, err
-	}
-	return changeCatalogGame(t, ctx, s, g, "publish", GamePublicationReview{Revision: g.Revision, ConfirmRelevance: true, ContentRating: "sfw", PreviewToken: preview.PreviewToken})
+	return changeCatalogGame(t, ctx, s, g, "publish", GamePublicationReview{Revision: g.Revision, ContentRating: "sfw"})
 }
 
 func changeCatalogGame(t *testing.T, ctx context.Context, s *Service, g dbgen.Game, action string, review GamePublicationReview) (dbgen.Game, error) {

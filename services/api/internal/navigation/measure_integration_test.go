@@ -22,7 +22,7 @@ func measureNavigation(t *testing.T, pool *pgxpool.Pool, svc *Service) {
 	for _, n := range []int{100, 1000, 10000} {
 		// The caller verified the explicitly named, disposable D2 database.
 		execute(t, pool, "TRUNCATE site_localizations,site_addresses,sites,site_interaction_days,site_navigation_heat,site_navigation_heat_state")
-		execute(t, pool, "TRUNCATE collection_current,collection_plan_bindings,collection_plans,collection_bindings,collection_sources,collection_consumer,collection_gaps,site_web_v2_current,site_web_v2_changes")
+		execute(t, pool, "TRUNCATE collection_bindings,collection_sources,site_web_v2_current,site_web_v2_changes")
 		begin := time.Now()
 		execute(t, pool, `WITH fixture AS MATERIALIZED (
  SELECT i,uuidv7() AS id FROM generate_series(1,$1::integer) i

@@ -82,6 +82,10 @@ func TestExplicitMigrationOnly(t *testing.T) {
 	}{
 		{"start_wallpapers", true}, {"site_web_v2_current", true}, {"game_collection_effective_members", true},
 		{"legacy_import_batches", false}, {"steam_discovery_state", false}, {"site_evidence_changes", false},
+		{"steam_change_processing", true}, {"steam_game_changes", true}, {"steam_game_daily_facts", true},
+		{"game_price_observations", true}, {"game_player_daily", true}, {"collection_bindings", true}, {"harvest_v2_result_sync", true},
+		{"steam_change_registry", false}, {"steam_change_checkpoints", false}, {"steam_fact_reset_inputs", false}, {"steam_fact_inputs", false},
+		{"collection_plans", false}, {"collection_plan_bindings", false}, {"collection_consumer", false}, {"collection_current", false}, {"collection_gaps", false},
 	} {
 		var exists bool
 		if e := pool.QueryRow(ctx, "SELECT to_regclass($1) IS NOT NULL", "public."+relation.name).Scan(&exists); e != nil {

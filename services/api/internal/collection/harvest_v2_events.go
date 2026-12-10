@@ -69,7 +69,7 @@ func projectV2SteamEvent(ctx context.Context, q *dbgen.Queries, id uuid.UUID, re
 			// placement. Native evidence still records the actual egress.
 			placement.EventGID, egress = identity.EventGid, identity.EgressRegion
 		}
-		row := dbgen.EligibleSteamEventObservationsRow{GameSourceID: b.GameSourceID, CollectionSourceID: b.CollectionSourceID,
+		row := steamEventObservation{GameSourceID: b.GameSourceID, CollectionSourceID: b.CollectionSourceID,
 			BindingID: b.BindingID, Namespace: "harvest-v2", ScopeKey: v2ScopeHash(result.ConditionKey), EgressRegion: egress,
 			ObservationID: &id, ContentHash: result.ContentHash, ObservedAt: observed, ConfirmedAt: observed}
 		if err := writeSteamEvent(ctx, q, row, pgtype.Text{}, steamEventPage{}, placement); err != nil {

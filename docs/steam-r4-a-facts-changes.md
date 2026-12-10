@@ -1,5 +1,7 @@
 # STEAM-R4-A canonical facts and change intelligence
 
+> Historical design. Current Steam change rules, history retention and maintenance behavior are described in the [architecture guide](../.agents/architecture.md).
+
 ## Legacy contract and sources
 
 The legacy audit used Game Collector V2 at `27d4c1db`. The US/English canonical source, typed release windows and language normalization come from decision 0005. Decisions 0007 and 0008 distinguish observed history from missing data. The legacy Game Change Registry provides the six version-1 detector keys and their event codes.

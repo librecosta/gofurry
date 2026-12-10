@@ -150,25 +150,6 @@ func (q *Queries) ExistingIntakeSource(ctx context.Context, arg ExistingIntakeSo
 	return i, err
 }
 
-const findIntakePlan = `-- name: FindIntakePlan :one
-SELECT p.id FROM collection_plans p
-WHERE p.source_id=$1 AND p.capability='steam.details' AND p.output_schema=1 AND p.params=$2 AND p.scope=$3 AND p.policy='state_refresh'
-ORDER BY (p.schedule_id IS NOT NULL) DESC,p.id LIMIT 1
-`
-
-type FindIntakePlanParams struct {
-	SourceID uuid.UUID `json:"source_id"`
-	Params   []byte    `json:"params"`
-	Scope    []byte    `json:"scope"`
-}
-
-func (q *Queries) FindIntakePlan(ctx context.Context, arg FindIntakePlanParams) (uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, findIntakePlan, arg.SourceID, arg.Params, arg.Scope)
-	var id uuid.UUID
-	err := row.Scan(&id)
-	return id, err
-}
-
 const harvestIntakeDetails = `-- name: HarvestIntakeDetails :one
 SELECT id,content_hash,observed_at,condition_key,data
 FROM harvest_v2_result_current
@@ -640,48 +621,6 @@ func (q *Queries) PruneIntakeAbandoned(ctx context.Context) (int64, error) {
 	return result.RowsAffected(), nil
 }
 
-const refreshIntakeProfiles = `-- name: RefreshIntakeProfiles :exec
-WITH newer AS (
- SELECT i.id,c.observation_id,c.state,c.data,c.observed_at
- FROM collection_current c JOIN collection_sources s ON s.id=c.source_id
- JOIN game_intake_candidates i ON i.namespace=s.namespace AND i.platform_code='steam' AND i.external_key=s.external_key
-    AND i.profile_scope_key=c.scope_key AND i.state='accepted'
- JOIN game_sources gs ON gs.id=i.game_source_id AND gs.game_id=i.game_id AND gs.active
- WHERE s.provider='steam' AND s.resource_type='app' AND (i.target_id IS NULL OR i.target_id=s.target_id)
-    AND c.generation=$1 AND c.capability='steam.details' AND c.output_schema=1
-    AND ($2::uuid IS NULL OR c.source_id=$2)
-    AND ($3::text IS NULL OR c.scope_key=$3)
-    AND c.observed_at>coalesce(i.profile_at,'-infinity')
-    AND (c.state='withdrawn' OR c.data->>'type' IS DISTINCT FROM 'game'
-      OR (c.data->>'name'<>''))
-    AND EXISTS (
-      SELECT 1 FROM collection_bindings b JOIN collection_plan_bindings m ON m.binding_id=b.id AND m.source_id=b.source_id
-      JOIN collection_plans p ON p.id=m.plan_id AND p.source_id=b.source_id
-      WHERE b.source_id=s.id AND b.game_source_id=gs.id AND b.game_id=i.game_id AND b.effective_until IS NULL
-        AND p.capability=c.capability AND p.output_schema=c.output_schema AND p.scope=c.scope-'namespace'-'dimensions'
-        AND m.attached_at<=coalesce(c.confirmed_at,c.received_at) AND b.effective_from<=coalesce(c.confirmed_at,c.received_at)
-    )
-)
-UPDATE game_intake_candidates i SET
- profile=CASE WHEN n.state='present' AND n.data->>'type'='game'
-   THEN jsonb_build_object('locale','en','name',left(n.data->>'name',160),'summary',n.data->>'description') ELSE '{}'::jsonb END,
- profile_at=n.observed_at,
- profile_observation_id=CASE WHEN n.state='present' AND n.data->>'type'='game' THEN n.observation_id END,
- updated_at=statement_timestamp()
-FROM newer n WHERE i.id=n.id AND n.observed_at>coalesce(i.profile_at,'-infinity')
-`
-
-type RefreshIntakeProfilesParams struct {
-	Generation uuid.UUID   `json:"generation"`
-	SourceID   *uuid.UUID  `json:"source_id"`
-	ScopeKey   pgtype.Text `json:"scope_key"`
-}
-
-func (q *Queries) RefreshIntakeProfiles(ctx context.Context, arg RefreshIntakeProfilesParams) error {
-	_, err := q.db.Exec(ctx, refreshIntakeProfiles, arg.Generation, arg.SourceID, arg.ScopeKey)
-	return err
-}
-
 const releaseIntake = `-- name: ReleaseIntake :execrows
 UPDATE game_intake_candidates SET state=$1,reason=$2,
  lease_id=NULL,lease_until=NULL,
@@ -708,27 +647,6 @@ func (q *Queries) ReleaseIntake(ctx context.Context, arg ReleaseIntakeParams) (i
 		arg.ID,
 		arg.LeaseID,
 	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const restartIntakeJob = `-- name: RestartIntakeJob :execrows
-UPDATE game_intake_candidates SET job_round=2,job_id=NULL,job_started_at=NULL,job_writer_binding='',
- state='deferred',reason='job_retry',next_at=statement_timestamp()+interval '5 minutes',
- lease_id=NULL,lease_until=NULL,failures=0,updated_at=statement_timestamp()
-WHERE id=$1 AND lease_id=$2 AND job_id=$3 AND lease_until>statement_timestamp() AND job_round=1
-`
-
-type RestartIntakeJobParams struct {
-	ID      uuid.UUID  `json:"id"`
-	LeaseID *uuid.UUID `json:"lease_id"`
-	JobID   *uuid.UUID `json:"job_id"`
-}
-
-func (q *Queries) RestartIntakeJob(ctx context.Context, arg RestartIntakeJobParams) (int64, error) {
-	result, err := q.db.Exec(ctx, restartIntakeJob, arg.ID, arg.LeaseID, arg.JobID)
 	if err != nil {
 		return 0, err
 	}
@@ -774,64 +692,6 @@ func (q *Queries) SaveIntakeDecision(ctx context.Context, arg SaveIntakeDecision
 		arg.ID,
 	)
 	return err
-}
-
-const saveIntakeJob = `-- name: SaveIntakeJob :execrows
-UPDATE game_intake_candidates SET job_id=$3, updated_at=statement_timestamp()
-WHERE id=$1 AND lease_id=$2 AND lease_until>statement_timestamp() AND (job_id IS NULL OR job_id=$3)
-`
-
-type SaveIntakeJobParams struct {
-	ID      uuid.UUID  `json:"id"`
-	LeaseID *uuid.UUID `json:"lease_id"`
-	JobID   *uuid.UUID `json:"job_id"`
-}
-
-func (q *Queries) SaveIntakeJob(ctx context.Context, arg SaveIntakeJobParams) (int64, error) {
-	result, err := q.db.Exec(ctx, saveIntakeJob, arg.ID, arg.LeaseID, arg.JobID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const saveIntakeTarget = `-- name: SaveIntakeTarget :execrows
-UPDATE game_intake_candidates SET target_id=$3, updated_at=statement_timestamp()
-WHERE id=$1 AND lease_id=$2 AND lease_until>statement_timestamp() AND (target_id IS NULL OR target_id=$3)
-`
-
-type SaveIntakeTargetParams struct {
-	ID       uuid.UUID  `json:"id"`
-	LeaseID  *uuid.UUID `json:"lease_id"`
-	TargetID *uuid.UUID `json:"target_id"`
-}
-
-func (q *Queries) SaveIntakeTarget(ctx context.Context, arg SaveIntakeTargetParams) (int64, error) {
-	result, err := q.db.Exec(ctx, saveIntakeTarget, arg.ID, arg.LeaseID, arg.TargetID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const startIntakeJob = `-- name: StartIntakeJob :one
-UPDATE game_intake_candidates SET job_started_at=coalesce(job_started_at,statement_timestamp()),
- job_writer_binding=$1
-WHERE id=$2 AND lease_id=$3 AND lease_until>statement_timestamp()
- AND (job_writer_binding='' OR job_writer_binding=$1) RETURNING job_started_at
-`
-
-type StartIntakeJobParams struct {
-	WriterBinding string     `json:"writer_binding"`
-	ID            uuid.UUID  `json:"id"`
-	LeaseID       *uuid.UUID `json:"lease_id"`
-}
-
-func (q *Queries) StartIntakeJob(ctx context.Context, arg StartIntakeJobParams) (pgtype.Timestamptz, error) {
-	row := q.db.QueryRow(ctx, startIntakeJob, arg.WriterBinding, arg.ID, arg.LeaseID)
-	var job_started_at pgtype.Timestamptz
-	err := row.Scan(&job_started_at)
-	return job_started_at, err
 }
 
 const tryIntakeDispatch = `-- name: TryIntakeDispatch :one

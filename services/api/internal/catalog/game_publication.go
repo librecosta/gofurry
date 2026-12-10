@@ -3,9 +3,6 @@ package catalog
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json/jsontext"
 	json "encoding/json/v2"
 	"errors"
 	"uuid"
@@ -17,8 +14,7 @@ import (
 var (
 	ErrGamePublicationIdentity = errors.New("authenticated admin operator required")
 	ErrGamePublicationText     = errors.New("game needs a public name")
-	ErrGamePublicationReview   = errors.New("confirm Game relevance and content rating")
-	ErrGamePreviewChanged      = errors.New("game publication preview changed")
+	ErrGamePublicationReview   = errors.New("game needs a reviewed content rating")
 )
 
 type GamePublicationLocale struct {
@@ -30,10 +26,8 @@ type GamePublicationLocale struct {
 }
 
 type GamePublicationReview struct {
-	Revision         int64  `json:"revision"`
-	ConfirmRelevance bool   `json:"confirm_relevance"`
-	ContentRating    string `json:"content_rating"`
-	PreviewToken     string `json:"preview_token"`
+	Revision      int64  `json:"revision"`
+	ContentRating string `json:"content_rating"`
 }
 
 func gamePresentation(ctx context.Context, q *dbgen.Queries, id uuid.UUID, published bool) ([]GamePublicationLocale, error) {
@@ -64,22 +58,6 @@ func gamePublicationContent(locales []GamePublicationLocale) ([]byte, error) {
 	return json.Marshal(content, json.Deterministic(true))
 }
 
-func gamePreviewToken(game dbgen.Game, draft []byte) (string, error) {
-	raw, err := json.Marshal(struct {
-		GameID       uuid.UUID
-		Revision     int64
-		Slug         string
-		Content      jsontext.Value
-		Information  jsontext.Value
-		Distribution jsontext.Value
-	}{game.ID, game.Revision, gameEditSlug(game), draft, game.DraftInformation, game.DraftDistribution}, json.Deterministic(true))
-	if err != nil {
-		return "", err
-	}
-	hash := sha256.Sum256(raw)
-	return hex.EncodeToString(hash[:]), nil
-}
-
 func gameDraftDiffers(game dbgen.Game, draft, published []byte) bool {
 	return game.DraftSlug.Valid || len(game.DraftDistribution) > 0 || !bytes.Equal(game.DraftInformation, game.PublishedInformation) || !bytes.Equal(draft, published)
 }
@@ -102,7 +80,7 @@ func (s *Service) PublishManagementGameChanges(ctx context.Context, id string, i
 }
 
 func (s *Service) publishManagementGame(ctx context.Context, id string, in GamePublicationReview, action, status string) (ManagementResult, error) {
-	if !in.ConfirmRelevance || !reviewedRating(in.ContentRating) {
+	if !reviewedRating(in.ContentRating) {
 		return ManagementResult{}, ErrGamePublicationReview
 	}
 	return s.changeManagementGame(ctx, id, in.Revision, action,
@@ -120,13 +98,6 @@ func (s *Service) publishManagementGame(ctx context.Context, id string, in GameP
 			draft, err := gamePublicationContent(locales)
 			if err != nil {
 				return g, err
-			}
-			token, err := gamePreviewToken(g, draft)
-			if err != nil {
-				return g, err
-			}
-			if token != in.PreviewToken {
-				return g, ErrGamePreviewChanged
 			}
 			var next dbgen.Game
 			if status == Published {

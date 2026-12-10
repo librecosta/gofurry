@@ -247,7 +247,7 @@ JOIN game_assets adopted ON adopted.game_id=source.game_id AND adopted.source_fa
 		t.Fatalf("new presentation draft not detected: %v", err)
 	}
 	operation(base+"/publish-changes", http.MethodPost, "operator", catalog.GamePublicationReview{Revision: view.Revision,
-		PreviewToken: view.PreviewToken, ConfirmRelevance: true, ContentRating: "sfw"}, http.StatusOK, &result)
+		ContentRating: "sfw"}, http.StatusOK, &result)
 	var next catalog.GameAssetPresentationPage
 	mediaCursorRequest(t, app, cfg.Management.Token, presentation+"?locale=en&surface=published&slot=gallery", http.StatusOK, &next)
 	if len(next.Items) != 32 || *next.Revision != result.Revision || next.Items[0].Position != 5 || next.GameRevision != nil || next.Items[0].Preview != nil {
@@ -295,7 +295,7 @@ JOIN game_assets adopted ON adopted.game_id=source.game_id AND adopted.source_fa
 		t.Fatalf("draft reorder not marked for publication: %v", err)
 	}
 	operation(base+"/publish-changes", http.MethodPost, "operator", catalog.GamePublicationReview{Revision: view.Revision,
-		PreviewToken: view.PreviewToken, ConfirmRelevance: true, ContentRating: "sfw"}, http.StatusOK, &result)
+		ContentRating: "sfw"}, http.StatusOK, &result)
 	if after := public(); after.Items[0].Position != 1 || after.Items[1].Position != 5 || after.Next == before.Next {
 		t.Fatal("published reorder did not update the live gallery")
 	}

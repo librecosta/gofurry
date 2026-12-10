@@ -95,11 +95,9 @@ func TestPublicCollectionsPostgreSQL(t *testing.T) {
 			g.Revision = result.Revision
 		}
 		if rating != "" {
-			preview, err := service.ManagementGame(ctx, g.PublicID)
-			ok(t, err)
 			manage("game.publish", func(ctx context.Context, managed *Service) (ManagementResult, error) {
 				return managed.PublishManagementGame(ctx, g.PublicID, GamePublicationReview{
-					Revision: g.Revision, ConfirmRelevance: true, ContentRating: rating, PreviewToken: preview.PreviewToken,
+					Revision: g.Revision, ContentRating: rating,
 				})
 			})
 		}
@@ -353,7 +351,7 @@ func TestPublicCollectionsPostgreSQL(t *testing.T) {
 	ok(t, err)
 	manage("game.publish_changes", func(ctx context.Context, managed *Service) (ManagementResult, error) {
 		return managed.PublishManagementGameChanges(ctx, newGame, GamePublicationReview{
-			Revision: edit.Revision, ConfirmRelevance: true, ContentRating: "nsfw", PreviewToken: game.PreviewToken,
+			Revision: edit.Revision, ContentRating: "nsfw",
 		})
 	})
 	page = readMembers(CollectionMemberCriteria{Keyword: newGame})

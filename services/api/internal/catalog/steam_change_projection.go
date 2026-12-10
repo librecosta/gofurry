@@ -4,6 +4,7 @@ import (
 	"context"
 	json "encoding/json/v2"
 	"errors"
+	"slices"
 	"time"
 	"uuid"
 
@@ -12,20 +13,9 @@ import (
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
 )
 
-func (s *Service) ValidateSteamDetectors(ctx context.Context) error {
-	rows, err := dbgen.New(s.pool).SteamDetectorRegistry(ctx)
-	if err != nil {
-		return err
-	}
-	return validateSteamDetectors(rows)
-}
-
 func (s *Service) RunSteamChanges(ctx context.Context, report func(error)) {
 	timer := time.NewTimer(0)
 	defer timer.Stop()
-	prune := time.NewTimer(0)
-	defer prune.Stop()
-	q := dbgen.New(s.pool)
 	for {
 		select {
 		case <-ctx.Done():
@@ -42,18 +32,6 @@ func (s *Service) RunSteamChanges(ctx context.Context, report func(error)) {
 				delay = 0
 			}
 			timer.Reset(delay)
-		case <-prune.C:
-			tick, cancel := context.WithTimeout(ctx, 12*time.Second)
-			more, err := q.PruneSteamFactHistory(tick)
-			cancel()
-			if err != nil && ctx.Err() == nil {
-				report(err)
-			}
-			delay := time.Hour
-			if more {
-				delay = time.Minute
-			}
-			prune.Reset(delay)
 		}
 	}
 }
@@ -88,103 +66,72 @@ func (s *Service) reconcileSteamChanges(ctx context.Context) (bool, error) {
 	return true, failed
 }
 
-func steamChangeInputs(ctx context.Context, q *dbgen.Queries, binding uuid.UUID, day pgtype.Date, enabled map[string]bool) ([]dbgen.PutSteamChangeParams, error) {
+func steamChangeInputs(ctx context.Context, q *dbgen.Queries, binding uuid.UUID, day pgtype.Date) ([]dbgen.PutSteamChangeParams, error) {
 	events := []dbgen.PutSteamChangeParams{}
-	appendEvents := func(e dbgen.PutSteamChangeParams, codes []string) {
+	appendEvents := func(event dbgen.PutSteamChangeParams, codes []string) {
 		for _, code := range codes {
-			e.Code = code
-			events = append(events, e)
+			event.Code = code
+			events = append(events, event)
 		}
 	}
 	facts, err := q.SteamDailyPairs(ctx, dbgen.SteamDailyPairsParams{BindingID: binding, Day: day})
 	if err != nil {
 		return nil, err
 	}
-	price, err := q.SteamPriceDailyPairInputs(ctx, dbgen.SteamPriceDailyPairInputsParams{BindingID: binding, Day: day})
+	for _, fact := range facts {
+		codes, err := steamFactRules[fact.Kind].factCodes(fact.BeforeValue, fact.AfterValue)
+		if err != nil {
+			return nil, err
+		}
+		codes = slices.DeleteFunc(codes, func(code string) bool { return fact.Plan != (code == steamReleasePlanChanged) })
+		appendEvents(dbgen.PutSteamChangeParams{BindingID: binding, Day: day, Market: fact.Market, Locale: fact.Locale,
+			Egress: fact.Egress, ComparisonEgress: fact.ComparisonEgress, BeforeValue: fact.BeforeValue, AfterValue: fact.AfterValue,
+			ObservationID: fact.ObservationID, ObservedAt: fact.ObservedAt, PreviousObservedAt: fact.PreviousObservedAt}, codes)
+	}
+	prices, err := q.SteamPriceDailyPairs(ctx, dbgen.SteamPriceDailyPairsParams{BindingID: binding, Day: day})
 	if err != nil {
 		return nil, err
 	}
-	for _, d := range steamDetectors {
-		if !enabled[d.key] {
+	for _, p := range prices {
+		before := priceFact(p.Currency, p.BeforeState, p.BeforeOriginal, p.BeforeFinal, p.BeforeDiscount)
+		after := priceFact(p.Currency, p.State, p.Original, p.Final, p.Discount)
+		codes := priceChangeCodes(before, after)
+		if len(codes) == 0 {
 			continue
 		}
-		if d.kind != "price" {
-			for _, f := range facts {
-				if f.Kind != d.kind {
-					continue
-				}
-				codes, err := d.factCodes(f.BeforeValue, f.AfterValue)
-				if err != nil {
-					return nil, err
-				}
-				appendEvents(dbgen.PutSteamChangeParams{BindingID: binding, Day: day, Detector: d.key, Version: 1, Market: f.Market, Locale: f.Locale,
-					Egress: f.Egress, BeforeValue: f.BeforeValue, AfterValue: f.AfterValue, ObservationID: f.ObservationID, ObservedAt: f.ObservedAt}, codes)
-			}
-			continue
+		a, err := json.Marshal(before)
+		if err != nil {
+			return nil, err
 		}
-		type scope struct{ market, locale, route string }
-		prior := make(map[scope]SteamPriceFact)
-		for _, p := range price {
-			key := scope{p.StoreCountry, p.Locale, p.RouteKey}
-			b := priceFact(p)
-			if p.UtcDay.Time.Before(day.Time) {
-				prior[key] = b
-				continue
-			}
-			a, ok := prior[key]
-			if !ok {
-				continue
-			}
-			before, err := json.Marshal(a)
-			if err != nil {
-				return nil, err
-			}
-			after, err := json.Marshal(b)
-			if err != nil {
-				return nil, err
-			}
-			appendEvents(dbgen.PutSteamChangeParams{BindingID: binding, Day: day, Detector: d.key, Version: 1, Market: key.market, Locale: key.locale,
-				Egress: p.EgressRegion, BeforeValue: before, AfterValue: after, ObservationID: p.ObservationID, ObservedAt: p.ObservedAt}, d.priceCodes(a, b))
+		b, err := json.Marshal(after)
+		if err != nil {
+			return nil, err
 		}
+		appendEvents(dbgen.PutSteamChangeParams{BindingID: binding, Day: day, Market: p.StoreCountry, Locale: p.Locale,
+			Currency: p.Currency, Egress: p.EgressRegion, ComparisonEgress: p.ComparisonEgress, BeforeValue: a, AfterValue: b,
+			ObservationID: p.ObservationID, ObservedAt: p.ObservedAt, PreviousObservedAt: p.PreviousObservedAt}, codes)
 	}
 	return events, nil
 }
 
 func projectSteamChanges(ctx context.Context, q *dbgen.Queries, binding uuid.UUID, day pgtype.Date, dryRun bool) (int, error) {
-	rows, err := q.SteamDetectorRegistry(ctx)
-	if err != nil {
-		return 0, err
-	}
-	if err := validateSteamDetectors(rows); err != nil {
-		return 0, err
-	}
-	enabled := make(map[string]bool)
-	var keys []string
-	for _, row := range rows {
-		if row.Enabled {
-			enabled[row.Detector] = true
-			keys = append(keys, row.Detector)
-		}
-	}
-	events, err := steamChangeInputs(ctx, q, binding, day, enabled)
+	events, err := steamChangeInputs(ctx, q, binding, day)
 	if err != nil || dryRun {
 		return len(events), err
 	}
 	kept := make([]uuid.UUID, 0, len(events))
-	for _, e := range events {
-		id, err := q.PutSteamChange(ctx, e)
+	for _, event := range events {
+		id, err := q.PutSteamChange(ctx, event)
 		if err != nil {
 			return 0, err
 		}
 		kept = append(kept, id)
 	}
-	if err := q.RemoveSupersededSteamChanges(ctx, dbgen.RemoveSupersededSteamChangesParams{BindingID: binding, Day: day, Detectors: keys, Kept: kept}); err != nil {
+	if err := q.RemoveSupersededSteamChanges(ctx, dbgen.RemoveSupersededSteamChangesParams{BindingID: binding, Day: day, Kept: kept}); err != nil {
 		return 0, err
 	}
-	for _, key := range keys {
-		if err := q.AdvanceSteamCheckpoint(ctx, dbgen.AdvanceSteamCheckpointParams{Detector: key, Version: 1, SourceStart: day}); err != nil {
-			return 0, err
-		}
+	if err := q.ClearSteamChangeDay(ctx, dbgen.ClearSteamChangeDayParams{BindingID: binding, Day: day}); err != nil {
+		return 0, err
 	}
-	return len(events), q.ClearSteamChangeDay(ctx, dbgen.ClearSteamChangeDayParams{BindingID: binding, Day: day})
+	return len(events), q.RecordSteamChangeSuccess(ctx)
 }

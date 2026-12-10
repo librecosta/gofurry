@@ -12,70 +12,6 @@ import (
 	"uuid"
 )
 
-const managementCollectionPlans = `-- name: ManagementCollectionPlans :many
-SELECT p.capability,
- CASE WHEN p.post_started AND p.schedule_id IS NULL THEN 'uncertain'
- WHEN p.schedule_id IS NULL THEN 'pending'
- WHEN p.remote_enabled THEN 'enabled' ELSE 'disabled' END::text AS state,count(*)::bigint AS total
-FROM collection_plans p JOIN collection_sources s ON s.id=p.source_id WHERE s.namespace=$1
-GROUP BY p.capability,2
-`
-
-type ManagementCollectionPlansRow struct {
-	Capability string `json:"capability"`
-	State      string `json:"state"`
-	Total      int64  `json:"total"`
-}
-
-func (q *Queries) ManagementCollectionPlans(ctx context.Context, namespace string) ([]ManagementCollectionPlansRow, error) {
-	rows, err := q.db.Query(ctx, managementCollectionPlans, namespace)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ManagementCollectionPlansRow{}
-	for rows.Next() {
-		var i ManagementCollectionPlansRow
-		if err := rows.Scan(&i.Capability, &i.State, &i.Total); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const managementCollectionState = `-- name: ManagementCollectionState :one
-SELECT c.ack_pending,(c.reset_ack IS NOT NULL)::boolean AS resetting,(c.generation IS NOT NULL)::boolean AS initialized,
- (SELECT r.confirmed_at FROM collection_current r WHERE r.generation=c.generation AND r.confirmed_at IS NOT NULL
-  ORDER BY r.confirmed_at DESC LIMIT 1)::timestamptz AS confirmed_at,
- (SELECT max(g.detected_at) FROM collection_gaps g WHERE g.namespace=c.namespace)::timestamptz AS last_gap
-FROM collection_consumer c WHERE c.namespace=$1
-`
-
-type ManagementCollectionStateRow struct {
-	AckPending  bool               `json:"ack_pending"`
-	Resetting   bool               `json:"resetting"`
-	Initialized bool               `json:"initialized"`
-	ConfirmedAt pgtype.Timestamptz `json:"confirmed_at"`
-	LastGap     pgtype.Timestamptz `json:"last_gap"`
-}
-
-func (q *Queries) ManagementCollectionState(ctx context.Context, namespace string) (ManagementCollectionStateRow, error) {
-	row := q.db.QueryRow(ctx, managementCollectionState, namespace)
-	var i ManagementCollectionStateRow
-	err := row.Scan(
-		&i.AckPending,
-		&i.Resetting,
-		&i.Initialized,
-		&i.ConfirmedAt,
-		&i.LastGap,
-	)
-	return i, err
-}
-
 const managementCollections = `-- name: ManagementCollections :many
 WITH page AS MATERIALIZED (
  SELECT c.id,c.public_id,c.status,c.updated_at,
@@ -375,58 +311,6 @@ func (q *Queries) ManagementGames(ctx context.Context, arg ManagementGamesParams
 			&i.Status,
 			&i.ContentRating,
 			&i.Name,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const managementIntakeRows = `-- name: ManagementIntakeRows :many
-SELECT c.external_key,c.state,c.reason,c.discovered_via,c.next_at,c.updated_at,coalesce(g.public_id,'')::text AS public_id
-FROM game_intake_candidates c LEFT JOIN games g ON g.id=c.game_id
-WHERE c.platform_code='steam'
- AND ($1::text='' OR c.state=$1)
- AND ($2::text='' OR c.external_key=$2)
-ORDER BY c.updated_at DESC,c.id LIMIT 40
-`
-
-type ManagementIntakeRowsParams struct {
-	State string `json:"state"`
-	AppID string `json:"app_id"`
-}
-
-type ManagementIntakeRowsRow struct {
-	ExternalKey   string             `json:"external_key"`
-	State         string             `json:"state"`
-	Reason        string             `json:"reason"`
-	DiscoveredVia string             `json:"discovered_via"`
-	NextAt        pgtype.Timestamptz `json:"next_at"`
-	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
-	PublicID      string             `json:"public_id"`
-}
-
-func (q *Queries) ManagementIntakeRows(ctx context.Context, arg ManagementIntakeRowsParams) ([]ManagementIntakeRowsRow, error) {
-	rows, err := q.db.Query(ctx, managementIntakeRows, arg.State, arg.AppID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ManagementIntakeRowsRow{}
-	for rows.Next() {
-		var i ManagementIntakeRowsRow
-		if err := rows.Scan(
-			&i.ExternalKey,
-			&i.State,
-			&i.Reason,
-			&i.DiscoveredVia,
-			&i.NextAt,
-			&i.UpdatedAt,
-			&i.PublicID,
 		); err != nil {
 			return nil, err
 		}

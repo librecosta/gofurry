@@ -44,11 +44,7 @@ func TestSteamFactsPostgreSQL(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	bounds, err := q.SteamChangeWorkBounds(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	yesterday := bounds.LastDay.Time
+	yesterday := time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -1)
 	start := yesterday.AddDate(0, 0, -3)
 	publicID := "7zzzzzzzzzzzzzz0"
 	game, source, remote, first, next := uuid.NewV7(), uuid.NewV7(), uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
@@ -153,11 +149,11 @@ VALUES($1,'cn',$2,jsonb_build_object('2',jsonb_build_array(0,$3::timestamptz,$4:
 	exec("INSERT INTO game_price_observations(game_source_id,binding_id,observation_id,egress_region,store_country,currency,locale,utc_day,observed_at,state,original,final,discount,confirmed_at,output_schema) VALUES($1,$2,$3,'cn','us','EUR','en',$4,$5,'priced',100,90,10,$5,3)",
 		source, first, uuid.NewV7(), day, day.Time.Add(2*time.Hour))
 	n, err = projectSteamChanges(ctx, q, first, day, false)
-	if err != nil || n != 6 {
+	if err != nil || n != 7 {
 		t.Fatalf("currency and non-price transitions=%d err=%v", n, err)
 	}
-	if count("SELECT count(*) FROM steam_game_changes WHERE binding_id=$1 AND detector='game_price_transition' AND code='game_price_currency_changed'", first) != 1 {
-		t.Fatal("currency transition missing or stale arithmetic events survived")
+	if count("SELECT count(*) FROM steam_game_changes WHERE binding_id=$1 AND code='game_price_currency_changed'", first) != 0 {
+		t.Fatal("a different currency generated a transition without a comparable baseline")
 	}
 
 	// The GoFurry V2 projection links the same GameSource through local IDs.
@@ -203,4 +199,88 @@ VALUES($1,'cn',$2,jsonb_build_object('2',jsonb_build_array(0,$3::timestamptz,$4:
 		facts.FirstAvailable.WindowEnd != yesterday.Format(time.DateOnly) {
 		t.Fatalf("public first availability must use actual observations: %+v", facts.FirstAvailable)
 	}
+
+	t.Run("old evidence, gaps and late observations", func(t *testing.T) {
+		old := yesterday.AddDate(0, 0, -480)
+		late, last := old.AddDate(0, 0, 1), old.AddDate(0, 0, 6)
+		dayOf := func(value time.Time) pgtype.Date { return pgtype.Date{Time: value, Valid: true} }
+		exec("UPDATE collection_bindings SET effective_from=$2 WHERE id=$1", native, old)
+		putPrice := func(date time.Time, exit, market, currency string, final int64) {
+			exec(`INSERT INTO game_price_observations(game_source_id,binding_id,observation_id,egress_region,store_country,currency,
+				locale,utc_day,observed_at,state,original,final,discount,confirmed_at,output_schema)
+				VALUES($1,$2,$3,$4,$5,$6,'en',$7,$8,'priced',100,$9,$10,$8,3)`,
+				source, native, uuid.NewV7(), exit, market, currency, dayOf(date), date.Add(time.Hour), final, 100-final)
+		}
+		put(native, old, "free", "false", "us", "cn")
+		put(native, last, "free", "true", "us", "intl")
+		put(native, old, "release", `{"state":"upcoming","precision":"year","window_start":"2027-01-01","window_end":"2027-12-31"}`, "us", "cn")
+		put(native, old.AddDate(0, 0, 2), "release", `{"state":"upcoming","precision":"unknown"}`, "us", "cn")
+		put(native, last, "release", `{"state":"upcoming","precision":"year","window_start":"2028-01-01","window_end":"2028-12-31"}`, "us", "intl")
+		putPrice(old, "cn", "us", "USD", 100)
+		putPrice(last, "intl", "us", "USD", 75)
+		putPrice(last, "intl", "us", "EUR", 90)
+		putPrice(last, "intl", "hk", "HKD", 90)
+		project := func(date time.Time, want int) {
+			t.Helper()
+			n, err := projectSteamChanges(ctx, q, native, dayOf(date), false)
+			if err != nil || n != want {
+				t.Fatalf("project %s yielded %d, want %d: %v", date.Format(time.DateOnly), n, want, err)
+			}
+		}
+		project(old, 0)
+		project(last, 4)
+		if got := count(`SELECT count(*) FROM steam_game_changes WHERE binding_id=$1 AND day=$2 AND egress='intl'
+			AND comparison_egress='' AND previous_observed_at=$3 AND observed_at=$4`, native, dayOf(last), old.Add(time.Hour), last.Add(time.Hour)); got != 4 {
+			t.Fatalf("observed change interval and actual exit preserved for %d events", got)
+		}
+		put(native, late, "free", "true", "us", "cn")
+		put(native, late, "release", `{"state":"upcoming","precision":"year","window_start":"2028-01-01","window_end":"2028-12-31"}`, "us", "cn")
+		putPrice(late, "cn", "us", "USD", 75)
+		if got := count("SELECT count(*) FROM steam_change_days WHERE binding_id=$1 AND day IN ($2,$3)", native, dayOf(late), dayOf(last)); got != 2 {
+			t.Fatalf("late observation must requeue both inferred edges, got %d rows", got)
+		}
+		project(late, 4)
+		project(last, 0)
+		project(late, 4)
+		if got := count("SELECT count(*) FROM steam_game_changes WHERE binding_id=$1", native); got != 4 {
+			t.Fatalf("superseded or replayed changes survived: %d", got)
+		}
+
+		// Rebuild the actual evidence across a range longer than 400 days.
+		in := SteamChangeRebuild{TrackingID: native, From: old.Format(time.DateOnly), Through: yesterday.Format(time.DateOnly), DryRun: true}
+		result, err := RebuildSteamChanges(ctx, q, publicID, in)
+		if err != nil || result.Affected == nil || *result.Affected != 5 {
+			t.Fatalf("preview rebuild of five observed days: %+v %v", result, err)
+		}
+		if got := count("SELECT count(*) FROM steam_change_days WHERE binding_id=$1 AND day=$2", native, dayOf(old)); got != 0 {
+			t.Fatal("dry run requeued already completed history")
+		}
+		in.DryRun = false
+		result, err = RebuildSteamChanges(ctx, q, publicID, in)
+		if err != nil || result.Affected == nil || *result.Affected != 5 {
+			t.Fatalf("queue rebuild of retained history: %+v %v", result, err)
+		}
+		if err := q.DelaySteamChangeDay(ctx, dbgen.DelaySteamChangeDayParams{BindingID: native, Day: dayOf(late)}); err != nil {
+			t.Fatal(err)
+		}
+		if got := count("SELECT count(*) FROM steam_change_days WHERE binding_id=$1 AND day=$2 AND failures=1 AND retry_after>transaction_timestamp()", native, dayOf(late)); got != 1 {
+			t.Fatal("failed historical work was lost")
+		}
+		for i := range 34 {
+			date := old.AddDate(0, 0, 10+i)
+			put(native, date, "free", map[bool]string{true: "true", false: "false"}[i%2 == 1], "us", "cn")
+			project(date, 1)
+		}
+		filter := SteamChangeFilter{From: in.From, Through: old.AddDate(0, 0, 44).Format(time.DateOnly), Market: "us"}
+		page, err := steamChanges(ctx, q, publicID, "", filter, false)
+		if err != nil || page.After == "" || len(page.Items) != 30 {
+			t.Fatalf("first historical page %d %q %v", len(page.Items), page.After, err)
+		}
+		filter.After = page.After
+		page, err = steamChanges(ctx, q, publicID, "", filter, false)
+		if err != nil || page.After != "" || len(page.Items) != 8 ||
+			!page.Items[len(page.Items)-1].Day.Time.Equal(late) {
+			t.Fatalf("second historical page %d %q %v", len(page.Items), page.After, err)
+		}
+	})
 }

@@ -71,27 +71,38 @@ type SteamFactEvidence struct {
 
 type SteamChangeEvidence struct {
 	PublicSteamChange
-	ID             uuid.UUID `json:"id"`
-	BindingID      uuid.UUID `json:"binding_id"`
-	ObservationID  uuid.UUID `json:"observation_id"`
-	Detector       string    `json:"detector"`
-	Version        int32     `json:"version"`
-	Locale         string    `json:"locale"`
-	Egress         string    `json:"egress"`
-	ObservedAt     time.Time `json:"observed_at"`
-	MaterializedAt time.Time `json:"materialized_at"`
+	ID                 uuid.UUID  `json:"id"`
+	BindingID          uuid.UUID  `json:"binding_id"`
+	ObservationID      uuid.UUID  `json:"observation_id"`
+	PreviousObservedAt *time.Time `json:"previous_observed_at,omitempty"`
+	Locale             string     `json:"locale"`
+	Egress             string     `json:"egress"`
+	ObservedAt         time.Time  `json:"observed_at"`
+	MaterializedAt     time.Time  `json:"materialized_at"`
 }
 
 func SteamChangeForManagement(row dbgen.SteamGameChange) SteamChangeEvidence {
+	var previous *time.Time
+	if row.PreviousObservedAt.Valid {
+		previous = &row.PreviousObservedAt.Time
+	}
 	return SteamChangeEvidence{
 		PublicSteamChange: PublicSteamChange{row.Code, dayString(row.Day), row.Market, jsontext.Value(row.BeforeValue), jsontext.Value(row.AfterValue), "observed"},
-		ID:                row.ID, BindingID: row.BindingID, ObservationID: row.ObservationID, Detector: row.Detector, Version: row.Version, Locale: row.Locale,
+		ID:                row.ID, BindingID: row.BindingID, ObservationID: row.ObservationID, PreviousObservedAt: previous, Locale: row.Locale,
 		Egress: row.Egress, ObservedAt: row.ObservedAt.Time, MaterializedAt: row.MaterializedAt.Time,
 	}
 }
 
+type SteamChangeSource struct {
+	TrackingID uuid.UUID `json:"tracking_id"`
+	AppID      string    `json:"app_id"`
+	FirstDay   string    `json:"first_day"`
+	LastDay    string    `json:"last_day"`
+}
+
 type SteamFactsManagement struct {
 	PublicSteamFacts
+	ChangeSources      []SteamChangeSource                   `json:"change_sources,omitempty"`
 	TrackingID         uuid.UUID                             `json:"tracking_id"`
 	AppID              string                                `json:"app_id"`
 	FirstObserved      *dbgen.SteamFirstObservedAvailableRow `json:"first_observed_available,omitempty"`
@@ -131,6 +142,16 @@ func (s *Service) SteamManagementFacts(ctx context.Context, id, egress string) (
 	out, err := readSteamFacts(ctx, q, id, egress, "", "en", true)
 	if err != nil {
 		return out, classify(err)
+	}
+	sources, err := q.SteamGameChangeSources(ctx, id)
+	if err != nil {
+		return out, classify(err)
+	}
+	for _, source := range sources {
+		out.ChangeSources = append(out.ChangeSources, SteamChangeSource{
+			TrackingID: source.ID, AppID: source.ExternalKey,
+			FirstDay: dayString(source.FirstDay), LastDay: dayString(source.LastDay),
+		})
 	}
 	return out, classify(tx.Commit(ctx))
 }
@@ -208,7 +229,7 @@ func readSteamFacts(ctx context.Context, q *dbgen.Queries, id, egress, market, l
 		return out, err
 	}
 	for _, p := range out.PriceEvidence {
-		price := priceFact(dbgen.SteamPriceDailyPairInputsRow{State: p.State, Currency: p.Currency, Original: p.Original, Final: p.Final, Discount: p.Discount})
+		price := priceFact(p.Currency, p.State, p.Original, p.Final, p.Discount)
 		out.Prices = append(out.Prices, SteamMarketPrice{price, p.StoreCountry, dayString(p.UtcDay), p.Locale, p.ObservedAt.Time, freshness(p.ObservedAt.Time, 48*time.Hour)})
 	}
 	if first, err := q.SteamFirstObservedAvailable(ctx, bindings); err == nil {
@@ -254,15 +275,12 @@ type SteamChangeFilter struct{ Market, Code, From, Through, After, GameSource st
 func steamChanges(ctx context.Context, q *dbgen.Queries, id, egress string, filter SteamChangeFilter, public bool) (SteamChangePage[dbgen.SteamGameChange], error) {
 	var out SteamChangePage[dbgen.SteamGameChange]
 	if !ValidPublicID(id) || filter.Market != "" && storeCurrency(filter.Market) == "" ||
-		filter.Code != "" && !slices.ContainsFunc(steamDetectors, func(d steamDetector) bool { return slices.Contains(d.codes, filter.Code) }) {
+		filter.Code != "" && !knownSteamChange(filter.Code) {
 		return out, ErrInvalid
 	}
-	bounds, err := q.SteamChangeWorkBounds(ctx)
-	if err != nil {
-		return out, err
-	}
-	a := dbgen.ListSteamGameChangesParams{PublicID: id, Egress: egress, Market: filter.Market, Code: filter.Code, GameSource: filter.GameSource, FromDay: bounds.FirstDay,
-		ThroughDay: bounds.LastDay, PublishedOnly: public, AfterDay: pgtype.Date{Time: bounds.LastDay.Time.AddDate(0, 0, 1), Valid: true}, TakeRows: 31}
+	var err error
+	a := dbgen.ListSteamGameChangesParams{PublicID: id, Egress: egress, Market: filter.Market, Code: filter.Code,
+		GameSource: filter.GameSource, PublishedOnly: public, TakeRows: 31}
 	if filter.From != "" {
 		a.FromDay, err = parseSteamDay(filter.From)
 		if err != nil {
@@ -275,7 +293,7 @@ func steamChanges(ctx context.Context, q *dbgen.Queries, id, egress string, filt
 			return out, err
 		}
 	}
-	if a.ThroughDay.Time.Before(a.FromDay.Time) {
+	if a.ThroughDay.Valid && a.FromDay.Valid && a.ThroughDay.Time.Before(a.FromDay.Time) {
 		return out, ErrInvalid
 	}
 	if filter.After != "" {
@@ -306,7 +324,7 @@ func publicSteamChange(row dbgen.SteamGameChange) PublicSteamChange {
 	// Release events expose only comparable calendar facts. Raw source text and
 	// private tracking information stay in the operator's history.
 	before, after := row.BeforeValue, row.AfterValue
-	if row.Detector == "game_release_transition" {
+	if slices.Contains(steamFactRules["release"].codes, row.Code) {
 		scrub := func(data []byte) []byte {
 			var v SteamReleaseFact
 			if json.Unmarshal(data, &v) != nil {

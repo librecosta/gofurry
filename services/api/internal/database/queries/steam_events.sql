@@ -1,28 +1,3 @@
--- name: EligibleSteamEventObservations :many
-SELECT DISTINCT ON (gs.id,c.scope_key,c.execution_egress_region)
- gs.id AS game_source_id,src.id AS collection_source_id,b.id AS binding_id,src.target_id,src.namespace,
- c.scope_key,(c.scope->>'locale')::text AS requested_locale,c.execution_egress_region AS egress_region,
- c.observation_id,c.content_hash,c.observed_at,coalesce(c.confirmed_at,c.received_at) AS confirmed_at,c.data
-FROM collection_current c
-JOIN collection_sources src ON src.id=c.source_id AND src.provider='steam' AND src.resource_type='app' AND src.target_id IS NOT NULL
-JOIN collection_bindings b ON b.source_id=src.id AND b.purpose='steam' AND b.effective_until IS NULL
-JOIN game_sources gs ON gs.id=b.game_source_id AND gs.game_id=b.game_id AND gs.active AND gs.platform_code='steam' AND gs.external_key=src.external_key
-JOIN collection_plan_bindings m ON m.binding_id=b.id AND m.source_id=src.id
-JOIN collection_plans p ON p.id=m.plan_id AND p.source_id=src.id AND p.capability=c.capability
- AND p.output_schema=c.output_schema AND p.scope=c.scope-'namespace'-'dimensions'
-WHERE c.generation=sqlc.arg(generation)::uuid AND src.namespace=sqlc.arg(namespace)::text
- AND (sqlc.narg(source_id)::uuid IS NULL OR c.source_id=sqlc.narg(source_id))
- AND (sqlc.arg(filter_scope)::text='' OR c.scope_key=sqlc.arg(filter_scope))
- AND (gs.id,c.scope_key,c.execution_egress_region) >
-     (sqlc.arg(after_game_source)::uuid,sqlc.arg(after_scope)::text,sqlc.arg(after_egress)::text)
- AND c.capability='steam.events' AND c.output_schema=1 AND c.scope->'dimensions'='{"section":"events"}'
- AND c.scope->>'namespace'=src.namespace AND c.scope->>'locale' IN ('en','zh-cn') AND c.execution_egress_region<>''
- AND c.state='present' AND c.ruleset='gofurry-steam-events-1' AND c.observation_id IS NOT NULL AND c.data->>'app_id'=gs.external_key
- AND coalesce(c.confirmed_at,c.received_at)>=greatest(b.effective_from,m.attached_at)
- AND (c.received_at>=greatest(b.effective_from,m.attached_at) OR NOT EXISTS (
-  SELECT 1 FROM collection_bindings prior WHERE prior.game_source_id=b.game_source_id AND prior.effective_from<b.effective_from))
-ORDER BY gs.id,c.scope_key,c.execution_egress_region,b.effective_from DESC,c.position DESC,b.id DESC LIMIT 16;
-
 -- name: UpsertSteamEvent :one
 INSERT INTO game_steam_events AS e
  (id,game_source_id,collection_source_id,binding_id,target_id,namespace,scope_key,requested_locale,egress_region,

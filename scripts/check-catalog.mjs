@@ -448,8 +448,7 @@ navigation:
   await assertGamePage(original.slug, 'Fixture Starlight')
   await assertGameRedirect(editedSlug, original.slug)
   const draft = await reviewRequest()
-  await reviewRequest('/publish-changes', 'POST', { revision: draft.revision, preview_token: draft.preview_token,
-    confirm_relevance: true, content_rating: 'sfw' })
+  await reviewRequest('/publish-changes', 'POST', { revision: draft.revision, content_rating: 'sfw' })
   await assertGamePage(editedSlug, 'Editorial Starlight')
   await assertGameRedirect(original.slug, editedSlug)
   console.log('R1-B1: saved draft preserves the public title, canonical and 301 target until Management publishes changes.')
