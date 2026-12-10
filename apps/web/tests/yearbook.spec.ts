@@ -32,6 +32,10 @@ test('channel yearbook uses a temporary current-year redirect, localized reports
         expect(report.headers()['cache-control']).toBe('public, max-age=0, must-revalidate')
       }
       const html = await report.text()
+      if (channel === 'games') {
+        expect(html).not.toMatch(/本年度进行中|Year in progress/)
+        expect(html).toMatch(/统计截至|Data through/)
+      }
       expect(html).toContain(`<html lang="${locale}"`)
       expect(html.toLowerCase()).toMatch(new RegExp(`<link rel="alternate" hreflang="${locale === 'en' ? 'zh' : 'en'}" href="[^" ]+${alternate}/${channel}/yearbook/${year}"`))
     }
@@ -44,6 +48,15 @@ test('channel yearbook uses a temporary current-year redirect, localized reports
     await expect(page.getByRole('navigation', { name: '游戏', exact: true }).getByRole('link', { name: '游戏年鉴' })).toHaveAttribute('aria-current', 'location')
     await expect(page.getByRole('button', { name: '下一年度' })).toBeDisabled()
     const picker = page.getByRole('combobox', { name: '选择年份' })
+    const iconOffset = await picker.evaluate(trigger => {
+      const label = [...trigger.querySelectorAll('span')].find(span => span.textContent?.trim() && getComputedStyle(span).visibility === 'visible')!
+      const center = (element: Element) => {
+        const { y, height } = element.getBoundingClientRect()
+        return y + height / 2
+      }
+      return Math.abs(center(label) - center(trigger.querySelector('svg')!))
+    })
+    expect(iconOffset).toBeLessThanOrEqual(0.5)
     await picker.click()
     const historical = page.getByRole('option').filter({ hasNotText: String(year) }).first()
     if (await historical.count()) {
@@ -102,9 +115,17 @@ test('Games Yearbook loads bounded releases, discoveries, players and official a
     const players = page.getByRole('region', { name: 'Steam 玩家表现' })
     await players.scrollIntoViewIfNeeded()
     await expect(players.getByRole('heading', { name: '年度观测峰值' })).toBeVisible()
+    const peak = players.getByRole('list', { name: '年度观测峰值' }).getByRole('link').first()
+    const average = players.getByRole('list', { name: '年度样本平均在线人数' }).getByRole('link').first()
+    await expect(peak).toHaveAccessibleName(/ [\d,]+$/)
+    await expect(average).toHaveAccessibleName(/ [\d,]+\.\d$/)
+    const chart = players.getByRole('img', { name: '每款游戏平均观测在线人数' })
+    await chart.press('End')
+    await expect(players.locator('[aria-live=polite]')).toContainText(/每款游戏平均观测在线人数 [\d,]+\.\d/)
     await expect(players.getByRole('table')).toBeHidden()
     await players.getByText('查看月度数据', { exact: true }).click()
     await expect(players.getByRole('table').getByRole('row')).toHaveCount(13)
+    await expect(players.getByRole('cell', { name: /^[\d,]+\.\d$/ }).first()).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
     const updates = page.getByRole('region', { name: '官方动态' })
     await updates.scrollIntoViewIfNeeded()

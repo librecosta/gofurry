@@ -4,10 +4,10 @@ import { entityPath } from '../catalog/public-path'
 import { displayCopy, stores, systems } from '../games/data'
 import { GameCard, GamePlatforms } from '../games/game-card'
 import { text } from '../games/messages'
-import { money, utcDate } from '../games/profile-data'
+import { utcDate } from '../games/profile-data'
 import type { Locale, Region } from '../locale-path'
 import { InternalLink } from '../main/ui/actions'
-import { Metadata, NewsList, SectionHeader } from '../main/ui/editorial'
+import { NewsList, SectionHeader } from '../main/ui/editorial'
 import { EmptyState, Skeleton } from '../main/ui/feedback'
 import { Tabs } from '../main/ui/navigation'
 import { SelectField } from '../main/ui/picker-fields'
@@ -29,7 +29,12 @@ export function GamesYearbookSections({ selection, region, report }: { selection
   const { locale } = selection
   const m = gamesYearbookCopy[locale]
   const [category, setCategory] = useState<ChangeCategory | ''>('')
-  const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format
+  const number = new Intl.NumberFormat(locale).format
+  const average = new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format
+  const observedDate = new Intl.DateTimeFormat(locale, {
+    timeZone: 'UTC', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
+  })
+  const observedDateWithYear = new Intl.DateTimeFormat(locale, { timeZone: 'UTC', dateStyle: 'medium', timeStyle: 'short' })
   const percent = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 }).format
   const empty = <EmptyState title={m.empty} />
   const gamePath = (game: Pick<Rank, 'public_id' | 'slug'>) => entityPath('games', game.public_id, game.slug, locale, region)
@@ -40,12 +45,14 @@ export function GamesYearbookSections({ selection, region, report }: { selection
   const figures = (values: [string, number][]) => <dl className={styles.figures}>{values.map(([label, value]) => <div key={label}>
     <dt>{label}</dt><dd>{number(value)}</dd>
   </div>)}</dl>
-  const rankings = (title: string, entries: RankEntry[], heading?: ReactNode) => <div className={styles.board}>
+  const rankings = (title: string, entries: RankEntry[], { heading, format = number }: {
+    heading?: ReactNode; format?: Intl.NumberFormat['format']
+  } = {}) => <div className={styles.board}>
     {heading ?? <SectionHeader as="h3" variant="compact" title={title} />}
     {entries.length ? <ol className={styles.ranking} role="list" aria-label={title}>
       {entries.map((item, index) => <li key={item.public_id}>
         <GameCard game={item} locale={locale} region={region} shape="row" rank={index + 1}
-          value={<strong className={styles.rankValue}>{number(item.value)}</strong>}
+          value={<strong className={styles.rankValue}>{format(item.value)}</strong>}
           rowMetadata={item.samples !== undefined && item.days !== undefined
             ? <span className={styles.rankCoverage}>{m.sampleCount(number(item.samples))} · {m.dayCount(number(item.days))}</span>
             : undefined} />
@@ -56,7 +63,7 @@ export function GamesYearbookSections({ selection, region, report }: { selection
   return <>
     <AnnualWorks selection={selection} region={region} report={report} number={number} />
     <section aria-labelledby="annual-landscape" className={styles.section}>
-      <SectionHeader id="annual-landscape" title={m.landscape} description={m.landscapeNote} />
+      <SectionHeader id="annual-landscape" title={m.landscape} />
       <YearbookSectionData channel="games" selection={selection} section="landscape" title={m.landscape}>{data => data.games ? <div className={styles.landscape}>
         {(['genres', 'platforms', 'channels'] as const).map(dimension => {
           const { known, items } = data.dimensions[dimension]
@@ -80,43 +87,47 @@ export function GamesYearbookSections({ selection, region, report }: { selection
       </div> : empty}</YearbookSectionData>
     </section>
     <section aria-labelledby="annual-players" className={styles.section}>
-      <SectionHeader id="annual-players" title={m.players} description={m.playersNote} />
+      <SectionHeader id="annual-players" title={m.players} />
       <YearbookSectionData channel="games" selection={selection} section="players" title={m.players}>{data => data.games ? <>
         {figures([[m.playerGames, data.games], [m.samples, data.samples], [m.days, data.days]])}
-        <PlayerTrend data={data} selection={selection} />
-        <div className={styles.boards}>{rankings(m.peak, data.peak)}{rankings(m.average, data.average)}</div>
+        <PlayerTrend data={data} selection={selection} average={average} />
+        <div className={styles.boards}>{rankings(m.peak, data.peak)}{rankings(m.average, data.average, { format: average })}</div>
       </> : empty}</YearbookSectionData>
     </section>
     <div className={styles.activity}>
       <section aria-labelledby="annual-changes">
-        <SectionHeader id="annual-changes" title={m.changes} />
-        {report.coverage.price_game_days > 0 && <p className={styles.note}>
-          {m.priceCoverage(number(report.coverage.price_games), number(report.coverage.price_game_days))}
-        </p>}
-        <div className={styles.filter}>
+        <div className={styles.changeHeader}>
+          <SectionHeader id="annual-changes" title={m.changes} />
           <SelectField label={m.category} size="compact" hideLabel value={category || 'all'}
             options={[{ value: 'all', label: m.all }, ...changeCategories.map(value => ({ value, label: m[value] }))]}
             onValueChange={value => setCategory(changeCategories.find(item => item === value) ?? '')} />
         </div>
-        <YearbookSectionData channel="games" key={category} selection={selection} section="changes" title={m.changes} category={category || undefined}>{(page, pages) => page.items.length ? <>
-          <p className={styles.note}>{m.events(number(page.total), number(page.games))}</p>
-          <ul className={styles.records}>{page.items.map(change => {
-            const observed = utcDate(change.observed_at, locale, true)
-            return <li key={change.id}>
-              <div className={styles.changeHeadline}>
-                {gameLink(change)}
-                <span>{changeLabels[change.code]?.[locale === 'zh' ? 0 : 1] ?? m[change.category]}</span>
-              </div>
-              <p className={styles.changeValues}>{[change.market?.toUpperCase(), change.currency,
-                [changeValue(change.before, change, locale), changeValue(change.after, change, locale)].join(' → ')].filter(Boolean).join(' · ')}</p>
-              <Metadata items={[
-                ...(change.previous_observed_at ? [{ text: m.previousObservation(utcDate(change.previous_observed_at, locale, true)), dateTime: change.previous_observed_at }] : []),
-                { text: m.confirmed + ' ' + observed, dateTime: change.observed_at },
-              ]} />
-            </li>
-          })}</ul>
-          {pages}
-        </> : empty}</YearbookSectionData>
+        <YearbookSectionData channel="games" key={category} selection={selection} section="changes" title={m.changes} category={category || undefined}>{(page, pages) => <>
+          <div className={styles.changeSummary}>
+            {report.coverage.price_game_days > 0 && <p className={styles.note}>
+              {m.priceCoverage(number(report.coverage.price_games), number(report.coverage.price_game_days))}
+            </p>}
+            <p className={styles.note}>{m.events(number(page.total), number(page.games))}</p>
+          </div>
+          {page.items.length ? <>
+            <ul className={styles.records}>{page.items.map(change => {
+              const current = new Date(change.observed_at)
+              const previous = change.previous_observed_at ? new Date(change.previous_observed_at) : null
+              const date = previous && previous.getUTCFullYear() !== current.getUTCFullYear() ? observedDateWithYear : observedDate
+              const observed = previous ? date.formatRange(previous, current) : date.format(current)
+              return <li key={change.id}>
+                <div className={styles.changeHeadline}>
+                  {gameLink(change)}
+                  <span>{changeLabels[change.code]?.[locale === 'zh' ? 0 : 1] ?? m[change.category]}</span>
+                </div>
+                <p className={styles.changeValues}>{[change.market?.toUpperCase(), change.currency,
+                  [changeValue(change.before, change, locale), changeValue(change.after, change, locale)].join(' → ')].filter(Boolean).join(' · ')}</p>
+                <p className={styles.note}>{m.observed} {observed} UTC</p>
+              </li>
+            })}</ul>
+            {pages}
+          </> : empty}
+        </>}</YearbookSectionData>
       </section>
       <section aria-labelledby="annual-updates">
         <SectionHeader id="annual-updates" title={m.updates} />
@@ -136,8 +147,8 @@ export function GamesYearbookSections({ selection, region, report }: { selection
       <SectionHeader id="annual-attention" title={m.attention} />
       <YearbookSectionData channel="games" selection={selection} section="attention" title={m.attention}>{data => data.views !== null && data.clicks !== null ?
         <div className={styles.boards}>
-          {rankings(m.viewRanking, data.view_leaders, <><h3>{m.views}</h3><div className={styles.attentionTotal}>{number(data.views)}</div></>)}
-          {rankings(m.clickRanking, data.click_leaders, <><h3>{m.clicks}</h3><div className={styles.attentionTotal}>{number(data.clicks)}</div></>)}
+          {rankings(m.viewRanking, data.view_leaders, { heading: <><h3>{m.views}</h3><div className={styles.attentionTotal}>{number(data.views)}</div></> })}
+          {rankings(m.clickRanking, data.click_leaders, { heading: <><h3>{m.clicks}</h3><div className={styles.attentionTotal}>{number(data.clicks)}</div></> })}
         </div> : empty}</YearbookSectionData>
     </section>
   </>
@@ -182,23 +193,25 @@ function annualReleaseDate(window: YearbookWork['release_window'], locale: Local
   return <time dateTime={start.slice(0, precision === 'year' ? 4 : precision === 'month' ? 7 : 10)}>{label}</time>
 }
 
-function PlayerTrend({ data, selection }: { data: Players; selection: YearbookSelection }) {
+function PlayerTrend({ data, selection, average }: {
+  data: Players; selection: YearbookSelection; average: Intl.NumberFormat['format']
+}) {
   const { year, locale } = selection
   const m = gamesYearbookCopy[locale]
-  const format = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format
+  const number = new Intl.NumberFormat(locale).format
   const dates = data.months.map(({ month }) => Date.parse(String(year).padStart(4, '0') + '-' + String(month).padStart(2, '0') + '-01T00:00:00Z'))
   const date = new Intl.DateTimeFormat(locale, { timeZone: 'UTC', month: 'short' })
   const tracks = [{ id: 'players', name: m.monthlyPlayers, color: 'blue' as const, values: data.months.map(row => row.average), width: 2 }]
   return <div className={styles.playerTrend}>
     <Suspense fallback={<Skeleton className={base.chartSkeleton} />}>
       <Trend title={m.monthlyPlayers} scope={'yearbook/' + year + '/players'} dates={dates} tracks={tracks}
-        formatDate={date.format} formatValue={format} keyboardHint={m.chartHint} missing={m.unknown}
+        formatDate={date.format} formatValue={average} keyboardHint={m.chartHint} missing={m.unknown}
         describe={instant => {
           const row = data.months[dates.indexOf(instant)]
           return { date: date.format(instant), rows: [
-            { label: m.monthlyPlayers, value: row.average == null ? row.started ? m.unknown : m.notYet : format(row.average), color: 'blue' },
-            { label: m.playerGames, value: row.games == null ? row.started ? m.unknown : m.notYet : format(row.games), color: 'blue' },
-            { label: m.samples, value: row.samples == null ? row.started ? m.unknown : m.notYet : format(row.samples), color: 'blue' },
+            { label: m.monthlyPlayers, value: row.average == null ? row.started ? m.unknown : m.notYet : average(row.average), color: 'blue' },
+            { label: m.playerGames, value: row.games == null ? row.started ? m.unknown : m.notYet : number(row.games), color: 'blue' },
+            { label: m.samples, value: row.samples == null ? row.started ? m.unknown : m.notYet : number(row.samples), color: 'blue' },
           ] }
         }} />
     </Suspense>
@@ -207,8 +220,8 @@ function PlayerTrend({ data, selection }: { data: Players; selection: YearbookSe
       <table className={styles.months}>
         <thead><tr><th scope="col">{m.month}</th><th scope="col">{m.playerGames}</th><th scope="col">{m.samples}</th><th scope="col">{m.monthlyPlayers}</th></tr></thead>
         <tbody>{data.months.map((row, i) => <tr key={row.month}><th scope="row">{date.format(dates[i])}</th>
-          <td>{row.games == null ? '—' : format(row.games)}</td><td>{row.samples == null ? '—' : format(row.samples)}</td>
-          <td>{row.average == null ? row.started ? m.unknown : m.notYet : format(row.average)}</td>
+          <td>{row.games == null ? '—' : number(row.games)}</td><td>{row.samples == null ? '—' : number(row.samples)}</td>
+          <td>{row.average == null ? row.started ? m.unknown : m.notYet : average(row.average)}</td>
         </tr>)}</tbody>
       </table>
     </details>
@@ -222,7 +235,9 @@ function changeValue(value: YearbookChange['before'], change: YearbookChange, lo
   if (change.category === 'price') {
     const { final, discount, state, currency } = value
     const code = currency || change.currency
-    const quote = final !== undefined && code && /^[A-Z]{3}$/.test(code) ? money(final, code, locale)
+    const quote = final !== undefined && code && /^[A-Z]{3}$/.test(code)
+      ? new Intl.NumberFormat(locale, { style: 'currency', currency: code, currencyDisplay: 'code' }).formatToParts(final / 100)
+        .filter(part => part.type !== 'currency' || code !== change.currency).map(part => part.value).join('').trim()
       : state === 'free' ? m.free : m.unknown
     return discount ? quote + ' (−' + discount + '%)' : quote
   }

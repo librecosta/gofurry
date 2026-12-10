@@ -47,6 +47,7 @@
 }
 .group { padding-inline-end: var(--space-4); }
 .groupIcon, .triggerIcon { flex: none; color: var(--text-secondary); }
+.triggerIcon { display: flex; align-items: center; }
 .input {
   flex: 1;
   min-inline-size: 0;

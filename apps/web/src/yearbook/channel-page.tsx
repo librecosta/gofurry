@@ -16,6 +16,8 @@ const GamesYearbookSections = lazy(() => import('./games-sections').then(module 
 const SitesYearbookSections = lazy(() => import('./sites-sections').then(module => ({ default: module.SitesYearbookSections })))
 const Trend = lazy(() => import('../main/ui/time-series-chart').then(module => ({ default: module.TimeSeriesChart })))
 
+type Figure = [label: string, value: number, palette?: 'amber' | 'blue' | 'violet' | 'teal']
+
 const messages = {
   zh: { year: '选择年份', previousYear: '上一年度', nextYear: '下一年度', current: '本年度进行中', history: '历史年度', through: '统计截至', headline: '年度统计',
     unavailable: '暂时无法读取年鉴', retry: '重试', emptyOverview: '本年度暂无概览记录', missing: '没有找到这一年度的年鉴',
@@ -59,9 +61,9 @@ export function ChannelYearbookView({ page }: { page: ChannelYearbookPage }) {
   const number = new Intl.NumberFormat(locale)
   const cutoff = new Date(Date.parse(report.cutoff) - (report.current ? 0 : 1))
   const date = new Intl.DateTimeFormat(locale, { timeZone: 'UTC', dateStyle: 'medium', timeStyle: report.current ? 'short' : undefined })
-  const metrics: [string, number][] = page.channel === 'games' ? [
-    [m.released, page.report.metrics.released], [m.added, page.report.metrics.added],
-    [m.gamesChanged, page.report.metrics.changed_games], [m.news, page.report.metrics.official_updates],
+  const metrics: Figure[] = page.channel === 'games' ? [
+    [m.released, page.report.metrics.released, 'amber'], [m.added, page.report.metrics.added, 'blue'],
+    [m.gamesChanged, page.report.metrics.changed_games, 'violet'], [m.news, page.report.metrics.official_updates, 'teal'],
   ] : [
     [m.added, page.report.metrics.added], [m.sitesObserved, page.report.metrics.observed],
     [m.operating, page.report.metrics.operating_changes], [m.technical, page.report.metrics.technical_changes],
@@ -82,7 +84,10 @@ export function ChannelYearbookView({ page }: { page: ChannelYearbookPage }) {
     <header className={styles.header}>
       <div>
         <h1>{name}</h1>
-        <Metadata items={[{ text: report.current ? m.current : m.history }, { text: `${m.through} ${date.format(cutoff)} UTC`, dateTime: cutoff.toISOString() }]} />
+        <Metadata items={[
+          ...(report.current && games ? [] : [{ text: report.current ? m.current : m.history }]),
+          { text: `${m.through} ${date.format(cutoff)} UTC`, dateTime: cutoff.toISOString() },
+        ]} />
       </div>
       {games ? <div className={gamesStyles.yearChooser}>
         <IconButton aria-label={m.previousYear} disabled={yearIndex >= report.years.length - 1}
@@ -123,8 +128,8 @@ export function ChannelYearbookView({ page }: { page: ChannelYearbookPage }) {
   </article>
 }
 
-function Figures({ entries, number }: { entries: [string, number][]; number: Intl.NumberFormat }) {
-  return <dl className={styles.figures}>{entries.map(([label, value]) => <div key={label}>
+function Figures({ entries, number }: { entries: Figure[]; number: Intl.NumberFormat }) {
+  return <dl className={styles.figures}>{entries.map(([label, value, palette]) => <div key={label} data-palette={palette}>
     <dt>{label}</dt><dd>{number.format(value)}</dd>
   </div>)}</dl>
 }
