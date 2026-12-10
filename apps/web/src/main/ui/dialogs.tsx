@@ -5,11 +5,12 @@ import { AnimatePresence, motion, useIsPresent } from 'motion/react'
 import { useMotionTiming } from '../../motion'
 import { cx } from '../../styles/classes'
 import { Button, IconButton } from './actions'
-import { useOverlayState } from './overlay-motion'
+import { useOverlayState, type OverlayControl } from './overlay-motion'
 import styles from './overlays.module.scss'
 
 type DialogProps = {
-  trigger: ReactElement
+  trigger?: ReactElement
+  control?: OverlayControl
   title: string
   description?: string
   children?: ReactNode
@@ -18,6 +19,7 @@ type DialogProps = {
   size?: 'wide'
   placement?: 'bottom'
   initialFocus?: BaseDialog.Popup.Props['initialFocus']
+  finalFocus?: BaseDialog.Popup.Props['finalFocus']
 }
 
 export function Dialog(props: DialogProps) { return <Modal {...props} /> }
@@ -37,10 +39,10 @@ export function ConfirmDialog({ confirmLabel, cancelLabel, onConfirm, danger, ..
   </>} />
 }
 
-function Modal({ trigger, ...content }: DialogProps & { sheet?: boolean }) {
-  const { open, actionsRef, onOpenChange, finishExit } = useOverlayState<BaseDialog.Root.Actions>()
+function Modal({ trigger, control, ...content }: DialogProps & { sheet?: boolean }) {
+  const { open, actionsRef, onOpenChange, finishExit } = useOverlayState<BaseDialog.Root.Actions>(control)
   return <BaseDialog.Root open={open} actionsRef={actionsRef} onOpenChange={onOpenChange}>
-    <BaseDialog.Trigger render={trigger} />
+    {trigger && <BaseDialog.Trigger render={trigger} />}
     <BaseDialog.Portal keepMounted className={styles.modalLayer}>
       <AnimatePresence onExitComplete={finishExit}>
         {open && <ModalSurface {...content} />}
@@ -49,7 +51,7 @@ function Modal({ trigger, ...content }: DialogProps & { sheet?: boolean }) {
   </BaseDialog.Root>
 }
 
-function ModalSurface({ title, description, children, footer, closeLabel = 'Close', size, initialFocus, placement, sheet }: Omit<DialogProps, 'trigger'> & { sheet?: boolean }) {
+function ModalSurface({ title, description, children, footer, closeLabel = 'Close', size, initialFocus, finalFocus, placement, sheet }: Omit<DialogProps, 'trigger' | 'control'> & { sheet?: boolean }) {
   const present = useIsPresent()
   const transition = useMotionTiming(0.2, [0.2, 0, 0.3, 1])
   const bottom = placement === 'bottom'
@@ -59,7 +61,7 @@ function ModalSurface({ title, description, children, footer, closeLabel = 'Clos
   return <>
     <BaseDialog.Backdrop className={styles.backdrop} render={<motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={transition} />} />
     <div className={cx(styles.modalFrame, sheet && styles.sheetFrame, bottom && styles.bottomFrame)} inert={!present}>
-      <BaseDialog.Popup data-field-surface="floating" data-size={size} initialFocus={initialFocus}
+      <BaseDialog.Popup data-field-surface="floating" data-size={size} initialFocus={initialFocus} finalFocus={finalFocus}
         className={cx(styles.surface, styles.modal, sheet && styles.sheet, bottom && styles.bottomSheet)}
         render={<motion.div initial={closed} animate={opened} exit={closed} transition={transition} />}>
         <header className={styles.modalHeader}>

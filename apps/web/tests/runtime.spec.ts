@@ -45,7 +45,7 @@ test('information pages publish localized metadata and keep review drafts and pl
     '/about': { zh: '了解 GoFurry。我们为 Furry 社群提供内容发现与服务', en: 'Learn about GoFurry, a discovery and services platform' },
     '/advertising': { zh: 'GoFurry 面向 Furry 创作者、游戏开发者、社区及相关品牌提供广告与赞助合作', en: 'GoFurry offers display advertising and sponsorships for the furry community' },
     '/contact': { zh: '联系 GoFurry，咨询商务合作', en: 'Contact GoFurry about partnerships, listings and corrections' },
-    '/terms': { zh: 'GoFurry 服务条款审核草稿', en: 'Draft GoFurry terms of service' },
+    '/terms': { zh: 'GoFurry 服务条款拟定稿', en: 'Draft GoFurry terms of service' },
   }
   for (const path of ['/about', '/advertising', '/contact', '/terms', '/privacy', '/legal']) {
     for (const target of [path, prefix + path]) {
@@ -78,44 +78,48 @@ test('information pages publish localized metadata and keep review drafts and pl
   expect((await request.get('/fr/about')).status()).toBe(404)
 })
 
-test('terms draft links to eight localized sections and follows the deployment content rules', async ({ page }) => {
+test('terms draft links to sixteen localized sections and follows the deployment content rules', async ({ page }) => {
   const international = process.env.WEB_REGION === 'INTL'
   await page.emulateMedia({ reducedMotion: 'reduce' })
   for (const text of [
     {
-      prefix: international ? '' : '/en', contents: 'Contents', title: 'Terms of Service', draft: 'Draft for development review.',
-      listings: 'Listings & Information', advertising: 'Advertising', contact: 'Contact', contactHeading: '8. Updates & Contact',
-      regionalRule: international ? 'The international site shows content rated SFW by default.' : 'Public listings on the Chinese site only show content rated SFW.',
+      prefix: international ? '' : '/en', contents: 'Contents', title: 'Terms of Service', draft: 'Draft pending legal review, for development review only.',
+      ratings: 'Content Ratings and Regional Restrictions', advertising: 'Advertising', contact: 'Contact', contactHeading: '16. Changes and General Provisions',
+      regionalRule: international ? 'The international site uses SFW content mode by default.' : 'The Chinese site provides only content eligible for public display in that region and does not offer an NSFW content mode.',
     },
     {
-      prefix: international ? '/zh' : '', contents: '目录', title: '服务条款', draft: '待审核初稿，仅供开发验收。',
-      listings: '内容收录', advertising: '广告合作', contact: '联系我们', contactHeading: '8. 条款更新与联系',
-      regionalRule: international ? '国际站默认展示标为 SFW 的内容。' : '国内站的公开目录仅展示标为 SFW 的内容。',
+      prefix: international ? '/zh' : '', contents: '目录', title: '服务条款', draft: '待正式法律审阅的拟定稿，仅供开发验收。',
+      ratings: '内容分级与区域限制', advertising: '广告合作', contact: '联系我们', contactHeading: '16. 条款更新及其他约定',
+      regionalRule: international ? '国际站默认采用 SFW 内容模式。' : '国内站仅提供符合其公开展示要求的内容，不提供 NSFW 内容模式。',
     },
   ]) {
     const path = text.prefix + '/terms'
-    await page.goto(path)
+    const response = await page.goto(path)
+    expect(response?.headers()['x-robots-tag']).toBe('noindex')
     const main = page.getByRole('main')
     await expect(main.getByRole('heading', { level: 1 })).toHaveText(text.title)
     await expect(main.getByText(text.draft, { exact: true })).toBeVisible()
     await expect(main.locator('time')).toHaveAttribute('datetime', '2026-12-11')
     const contents = main.getByRole('navigation', { name: text.contents })
     const entries = contents.getByRole('link')
-    await expect(entries).toHaveCount(8)
-    const targets = ['service-scope', 'use-of-services', 'listings', 'third-party-services', 'advertising-and-sponsorship',
-      'intellectual-property', 'service-availability', 'updates-and-contact']
+    await expect(entries).toHaveCount(16)
+    const targets = ['service-scope', 'use-of-services', 'content-ratings', 'acceptable-use', 'automated-access',
+      'listings', 'information-accuracy', 'third-party-services', 'advertising-and-sponsorship', 'intellectual-property',
+      'infringement-notices', 'privacy', 'service-availability', 'liability', 'disputes', 'updates-and-contact']
     for (const [index, id] of targets.entries()) {
       await expect(entries.nth(index)).toHaveAttribute('href', path + '#' + id)
       await expect(main.locator('h2#' + id)).toHaveText(new RegExp(`^${index + 1}\\. `))
     }
-    await contents.getByRole('link', { name: text.listings }).focus()
+    await contents.getByRole('link', { name: text.ratings }).focus()
     await page.keyboard.press('Enter')
-    await expect(page).toHaveURL(new RegExp(path + '#listings$'))
-    const listings = main.getByRole('region', { name: '3. ' + text.listings })
+    await expect(page).toHaveURL(new RegExp(path + '#content-ratings$'))
+    const listings = main.getByRole('region', { name: '3. ' + text.ratings })
     await expect(listings.getByRole('heading')).toBeFocused()
     await expect(listings.getByRole('heading')).toBeInViewport()
     await expect(listings).toContainText(text.regionalRule)
-    expect((await listings.textContent())?.includes('NSFW')).toBe(international)
+    await expect(main.locator('#intellectual-property').locator('..').getByRole('link'))
+      .toHaveAttribute('href', 'https://github.com/librecosta/gofurry/blob/develop/LICENSE')
+    await expect(main.locator('#privacy').locator('..').getByRole('link')).toHaveAttribute('href', text.prefix + '/privacy')
 
     await expect(main.locator('#advertising-and-sponsorship').locator('..').getByRole('link', { name: text.advertising }))
       .toHaveAttribute('href', text.prefix + '/advertising')

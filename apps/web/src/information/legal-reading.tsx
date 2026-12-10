@@ -47,11 +47,19 @@ export function LegalReading({ locale, updatedOn, notice, sections }: {
       </ol>
     </nav>
 
-    <Prose>
-      {sections.map(({ id, title, body }, index) => <section key={id} aria-labelledby={id}>
-        <h2 className={styles.heading} id={id} tabIndex={-1}>{index + 1}. {title}</h2>
-        {body}
-      </section>)}
-    </Prose>
+    <LegalSections sections={sections} />
   </div>
+}
+
+export function LegalSections({ sections, idPrefix = '', headingLevel: Heading = 'h2' }: {
+  sections: readonly LegalSection[]
+  idPrefix?: string
+  headingLevel?: 'h2' | 'h3'
+}) {
+  return <Prose>
+    {sections.map(({ id, title, body }, index) => <section key={id} aria-labelledby={idPrefix + id}>
+      <Heading className={styles.heading} id={idPrefix + id} tabIndex={-1}>{index + 1}. {title}</Heading>
+      {body}
+    </section>)}
+  </Prose>
 }

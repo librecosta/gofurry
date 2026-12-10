@@ -19,7 +19,7 @@ export async function relayInteraction(request: Request) {
       payload.set(chunk.value, length)
       length += chunk.value.length
     }
-    const { api_origin, region, trusted_proxies } = webConfig()
+    const { api_origin, region, trusted_proxies, web_read_token } = webConfig()
     const upstream = new Headers()
     for (const name of ['Origin', 'Sec-Fetch-Site', 'Content-Type', 'Content-Encoding']) {
       const value = request.headers.get(name)
@@ -29,7 +29,10 @@ export async function relayInteraction(request: Request) {
       const visitor = catalogRequestVisitor(request)
       if (visitor) upstream.set('X-Forwarded-For', visitor)
     }
-    if (readMainContentPreference(region) === 'NSFW') upstream.set('X-GoFurry-Content-Mode', 'NSFW')
+    if (web_read_token && readMainContentPreference(region) === 'NSFW') {
+      upstream.set('X-GoFurry-Content-Mode', 'NSFW')
+      upstream.set('Authorization', `Bearer ${web_read_token}`)
+    }
     const response = await fetch(new URL(pathname, api_origin), {
       method: 'POST', headers: upstream, body: payload.subarray(0, length), redirect: 'error',
       signal: AbortSignal.any([request.signal, AbortSignal.timeout(2500)]),

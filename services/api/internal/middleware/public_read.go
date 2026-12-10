@@ -27,8 +27,19 @@ type readClient struct {
 
 type readClientKey struct{}
 
+func hasWebReadAuthorization(c fiber.Ctx, bearer string) bool {
+	return bearer != "" && subtle.ConstantTimeCompare([]byte(c.Get(fiber.HeaderAuthorization)), []byte(bearer)) == 1
+}
+
+func webReadBearer(token string) string {
+	if token == "" {
+		return ""
+	}
+	return "Bearer " + token
+}
+
 func publicReadClient(c fiber.Ctx, bearer string) readClient {
-	if bearer != "" && subtle.ConstantTimeCompare([]byte(c.Get(fiber.HeaderAuthorization)), []byte(bearer)) == 1 {
+	if hasWebReadAuthorization(c, bearer) {
 		if ip, ok := readIP(c.Get(webReadIP)); ok {
 			return readClient{visitor: ip, source: "web"}
 		}
@@ -64,10 +75,7 @@ return 0`)
 // PublicReadLimit shares one budget between authenticated Web calls and direct
 // clients. Fiber provides the same bounds locally only if Redis is unavailable.
 func PublicReadLimit(client *redis.Client, region, scope, token string, logger zerolog.Logger) (fiber.Handler, fiber.Handler, fiber.Handler) {
-	bearer := ""
-	if token != "" {
-		bearer = "Bearer " + token
-	}
+	bearer := webReadBearer(token)
 	deny := func(c fiber.Ctx, source, reason, backend string) error {
 		logger.Warn().Str("request_id", requestid.FromContext(c)).Str("route", c.Route().Path).
 			Str("scope", scope).Str("subject", source).Str("reason", reason).Str("limiter", backend).Msg("public read limited")

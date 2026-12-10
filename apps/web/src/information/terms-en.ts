@@ -1,0 +1,132 @@
+import type { TermsSectionID } from './terms-copy'
+
+export const termsEn = {
+  'service-scope': [
+    'These Terms of Service govern your access to and use of GoFurry, including its content, features, and related services.',
+    'GoFurry is operated by 成都远岸开物科技有限公司 (Chengdu Yuanan Kaiwu Technology Co., Ltd., referred to as “we,” “us,” or “our”) under the LibreCosta brand.',
+    'These Terms, together with the applicable Privacy Policy and service-specific rules, set out the arrangements governing your use of GoFurry.',
+    'Please read and understand these Terms before using the relevant services. Features or services requiring explicit acceptance may only be used after completing the applicable confirmation process.',
+    'If you use commercial services on behalf of a company, organization, or other entity, you must have the appropriate authority to act on its behalf.',
+  ],
+  'use-of-services': [
+    'GoFurry is a discovery and services platform for the furry community. Its services include website and game directories, game collections, yearbooks, release calendars, event information, historical records, and customizable browser start pages.',
+    'We may offer both free and paid services in accordance with applicable law. Individual services may have different eligibility requirements, permitted uses, and additional rules.',
+    'Minors may use age-appropriate services in accordance with applicable law and with parental or guardian consent or guidance where required.',
+    'Age-restricted content and services are available only to users who meet the applicable age and legal requirements.',
+  ],
+  'content-ratings': [
+    'GoFurry applies content ratings and access restrictions according to the nature of the content, the service region, and applicable law.',
+    'A content rating does not constitute an endorsement of third-party content or a guarantee of its legality, suitability, or safety.',
+    'All content must comply with applicable law and our publication requirements. We may restrict, withdraw, remove, or otherwise take appropriate action concerning content that does not meet these requirements.',
+  ],
+  'acceptable-use': [
+    'You must use GoFurry lawfully and reasonably, respecting the legitimate rights and interests of other users, creators, operators, and third parties.',
+    'You must not use the platform or its services to:',
+    [
+      'Violate applicable laws, distribute unlawful information, or infringe the legitimate rights of others.',
+      'Engage in fraud, impersonation, harassment, malicious marketing, or other harmful conduct.',
+      'Attack, disrupt, damage, or gain unauthorized access to the platform, its servers, networks, or related services.',
+      'Distribute malicious software, interfere with normal operation, or unreasonably consume platform resources.',
+      'Circumvent legally required age restrictions, regional restrictions, content visibility rules, or other access controls.',
+      'Manipulate statistics, rankings, or advertising results through artificial views, clicks, or other deceptive methods.',
+    ],
+    'We may take lawful and proportionate action in response to violations of these Terms.',
+  ],
+  'automated-access': [
+    "We permit ordinary browsing, sharing, quotation, and reasonable research involving GoFurry's public content within the limits of applicable law and relevant licenses.",
+    'Search engine indexing and other automated access must comply with published access rules, robots.txt, applicable API requirements, and reasonable resource usage requirements.',
+    'You must not obtain platform data or disrupt normal operation through unauthorized persistent high-volume requests, circumvention of access controls, or other improper methods.',
+    'Where we hold the relevant rights in data products, original compilations, or collections of content, systematic reproduction, commercial redistribution in bulk, creation of substitute data services, or large-scale use for training artificial intelligence or machine learning models requires prior authorization, except where otherwise permitted by applicable law or relevant licenses.',
+    'These Terms do not restrict lawful exceptions, facts that may be freely used under applicable law, or rights expressly granted by open-source licenses.',
+    'Please contact us regarding bulk data use or commercial licensing.',
+  ],
+  listings: [
+    'GoFurry maintains website, game, and event listings using public sources, editorial research, lawfully obtained data, and direct observations.',
+    'Users and rights holders may suggest new entries, provide additional information, request corrections, or submit removal requests.',
+    'When providing information, you must ensure that it is accurate and lawful and that you have the rights or authorization necessary to provide it.',
+    "Submitting information does not guarantee inclusion. We determine whether to list and display content according to the platform's scope, information quality, publication requirements, and applicable law.",
+    'Where information changes, becomes inaccurate, involves infringement, or no longer qualifies for publication, we may lawfully correct, restrict, withdraw, or remove the relevant entries.',
+    'Historical information that remains eligible for public display, including archives of websites that have ceased operating, may be retained.',
+  ],
+  'information-accuracy': [
+    'We aim to provide useful information about websites, games, and events and maintain it based on available sources.',
+    'Information may be delayed, incomplete, or inaccurate due to changes in third-party sources, collection coverage, observation frequency, and other circumstances.',
+    'Game prices, discounts, release plans, player counts, website availability, and technical information reflect the circumstances when the relevant information or observations were obtained. They do not necessarily represent real-time conditions.',
+    'Historical records and yearbooks are based on available information and observations. Missing observations do not establish that an event did not occur or that a website ceased operating.',
+    'Before making purchases, attending events, or making other important decisions, we recommend checking the relevant official sources.',
+  ],
+  'third-party-services': [
+    'GoFurry may provide links to third-party websites, game stores, communities, event pages, and other external resources, together with related public information.',
+    'Unless expressly identified as a service provided by us, third-party products and services are independently operated by their respective providers. Listing, displaying, or linking to them does not by itself establish a partnership, agency, guarantee, or endorsement.',
+    'When using third-party services, you should review their terms, privacy policies, and applicable conditions. Pricing, delivery, after-sales service, and other matters relating to third-party transactions are governed by the relevant agreements and applicable law.',
+    'We remain responsible for fulfilling our own legally applicable content management, risk mitigation, and other obligations.',
+  ],
+  'advertising-and-sponsorship': [
+    'GoFurry is a commercially operated platform. We may generate revenue through advertising, sponsorships, commercial partnerships, and other lawfully offered products and services.',
+    'Before a user purchases a paid service or confirms a commercial arrangement, we will specify the relevant services, fees, method of performance, and applicable conditions.',
+    'Advertising and sponsorship arrangements must comply with platform content requirements, regional requirements, and applicable law.',
+    'Partners must ensure that their advertising creatives, promotional materials, and destination pages are lawfully authorized and do not contain false, misleading, or infringing information.',
+    'Paid advertisements and sponsored recommendations are clearly identified.',
+    'Placements, campaign periods, fees, settlement arrangements, and the rights and obligations of each party are governed by the commercial agreement lawfully confirmed by both parties.',
+    'Unless expressly agreed otherwise, advertising services do not guarantee particular sales figures, conversion rates, or commercial returns.',
+  ],
+  'intellectual-property': [
+    'The GoFurry and LibreCosta names, logos, original designs, software, original content, and other legally protected works are subject to intellectual property rights held by their respective rights holders.',
+    'Data products and original editorial compilations in which we hold relevant rights must be used in accordance with these Terms, applicable law, and relevant licenses.',
+    'Intellectual property rights in third-party game covers, screenshots, logos, announcements, and other materials remain with their respective rights holders.',
+    'GoFurry source code and related files released under open-source licenses remain subject to those licenses. These Terms do not revoke or restrict rights already granted under such licenses.',
+    'Without authorization, you must not misuse our brands, logos, or other protected works, impersonate us, or falsely imply an official partnership, sponsorship, or endorsement.',
+    'These restrictions do not prevent lawful and accurate references to GoFurry, ordinary link sharing, or other uses permitted by law.',
+  ],
+  'infringement-notices': [
+    'We respect intellectual property, privacy, and other legitimate rights.',
+    'If you believe content displayed on GoFurry infringes your rights, you may submit a notice through our official contact channels.',
+    'To assist our review, please provide relevant information about your rights, the location or links of the content concerned, necessary supporting materials, and valid contact information.',
+    'We will review notices and take necessary measures in accordance with applicable law and the circumstances, including correction, access restrictions, disabling links, or removal.',
+    'Where applicable, objections, statements, and restoration procedures will be handled according to the relevant legal requirements.',
+    'Persons submitting notices or related statements are responsible for the accuracy and legality of the information they provide.',
+  ],
+  privacy: [
+    'We process personal information involved in providing our services in accordance with applicable personal information protection and data security laws.',
+    'Details regarding processing purposes, methods, scope, retention periods, and user rights are set out in the applicable Privacy Policy.',
+    'Where consent is legally required for a particular processing activity, we will obtain it in accordance with the applicable requirements.',
+    'Acceptance of these Terms does not by itself constitute consent to all personal information processing activities.',
+  ],
+  'service-availability': [
+    'We may modify, suspend, or discontinue parts of our services in response to product development, maintenance, security, business arrangements, or legal requirements.',
+    "Where service changes may materially affect users' rights and interests, we will provide appropriate notice and take appropriate measures as required by law.",
+    'If a user violates these Terms, threatens service security, or engages in unlawful conduct, we may impose necessary access restrictions, suspend functionality, or take other appropriate action in accordance with the circumstances and applicable law.',
+    'Existing paid service commitments and commercial arrangements remain subject to the obligations established by the relevant agreements and applicable law.',
+  ],
+  liability: [
+    'Except as expressly agreed or otherwise required by law, we do not guarantee that freely provided information and services will always be complete, accurate, continuously available, or suitable for every particular requirement.',
+    'Network failures, maintenance, changes to third-party services, and other circumstances may temporarily interrupt services or delay information updates.',
+    'For independently operated third-party products, services, and transactions, each party is responsible according to its conduct, contractual relationships, and applicable law.',
+    'Users are responsible under applicable law for losses caused by their own unlawful conduct, infringement, or breach of these Terms. We may seek lawful compensation for actual losses and reasonable expenses arising from such conduct.',
+    "The scope of liability is determined according to the relevant circumstances, contractual arrangements, and applicable law. These Terms do not unreasonably exclude or restrict any party's legal rights.",
+    'Nothing in these Terms excludes liability that cannot lawfully be excluded, including applicable liability for personal injury or property loss caused by intentional misconduct or gross negligence, or restricts statutory consumer rights.',
+  ],
+  disputes: [
+    'GoFurry is operated by a company established in China and is subject to applicable laws in its relevant service regions.',
+    'The law governing the formation, interpretation, performance, and disputes arising from these Terms shall be determined in accordance with applicable legal requirements.',
+    'In the event of a dispute, the parties may first seek to resolve it through amicable discussions. If the dispute cannot be resolved, either party may seek lawful remedies before a competent authority.',
+    'These Terms do not restrict consumer protections or other statutory rights available under applicable mandatory laws.',
+  ],
+  'updates-and-contact': [
+    'We may update these Terms in response to changes in our services, commercial arrangements, or legal requirements.',
+    "Updated Terms will be published on this page with the date of the latest revision. Where changes may materially affect users' rights and interests, we will provide appropriate notice and obtain renewed acceptance where necessary.",
+    'These Terms and applicable service-specific agreements govern the relevant services. Lawful and valid provisions of service-specific agreements apply to the particular services they cover.',
+    'If any provision of these Terms is found to be invalid or unenforceable, the remaining provisions continue to apply to the extent that they can operate independently.',
+    'For questions about these Terms, service feedback, commercial inquiries, or rights-related matters, please contact us through our Contact page or official email address.',
+  ],
+} satisfies Record<TermsSectionID, readonly (string | readonly string[])[]>
+
+export const regionalTermsEn = {
+  CN: ['The Chinese site provides only content eligible for public display in that region and does not offer an NSFW content mode.'],
+  INTL: [
+    'The international site uses SFW content mode by default.',
+    'Where permitted by applicable law and subject to the relevant access requirements, users who are at least eighteen years old and meet the legal age requirements in their jurisdiction may enable NSFW content mode after reading and accepting the applicable Terms.',
+    'This mode may include information about works with adult or sensitive themes, as well as third-party links unsuitable for minors.',
+    'Users may return to SFW mode at any time. Self-declaration of age does not replace age verification required by law.',
+  ],
+}

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { setContentMode } from './content-confirmation'
 
 const cn = process.env.CATALOG_CN_WEB!
 const intl = process.env.CATALOG_INTL_WEB!
@@ -22,7 +23,9 @@ test('channel yearbook uses a temporary current-year redirect, localized reports
         expect(missing.status()).toBe(404)
         expect(missing.headers()['cache-control']).toBe('no-store')
       }
-      const report = await request.get(`${entry}/${year}`, { headers: { Cookie: 'gf-main-content=NSFW' } })
+      if (base === intl) await setContentMode(request, intl, 'NSFW')
+      const report = await request.get(`${entry}/${year}`)
+      if (base === intl) await setContentMode(request, intl, 'SFW')
       expect(report.status()).toBe(200)
       if (base === intl) {
         expect(report.headers()['cache-control']).toBe('private, no-store')
@@ -152,8 +155,8 @@ test('published yearbook is indexed in its own locale and linked from the Site',
   for (const [base, origin, prefix, locale, title] of [
     [cn, 'https://cn.catalog.example', '', 'zh', '示例社区 · 2025 年站点年鉴'],
     [cn, 'https://cn.catalog.example', '/en', 'en', 'Example Community · 2025 Site Yearbook'],
-    [intl, 'https://intl.catalog.example', '', 'en', 'Example Community · 2025 Site Yearbook'],
-    [intl, 'https://intl.catalog.example', '/zh', 'zh', '示例社区 · 2025 年站点年鉴'],
+    [intl, intl, '', 'en', 'Example Community · 2025 Site Yearbook'],
+    [intl, intl, '/zh', 'zh', '示例社区 · 2025 年站点年鉴'],
   ]) {
     const response = await request.get(base + prefix + yearbook, {
       headers: { Cookie: 'gf-locale=en; gf-theme=dark', 'Accept-Language': 'fr', 'X-Forwarded-Host': 'untrusted.example' },

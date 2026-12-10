@@ -106,11 +106,13 @@ async function observedAPI(port, fixture) {
   return 'http://127.0.0.1:' + port
 }
 
-function yaml(region, databasePort, apiPort) {
+function yaml(region, databasePort, apiPort, previewToken) {
   return `server:
   address: 127.0.0.1:${apiPort}
   trusted_proxies: [127.0.0.1]
-deployment:
+${previewToken ? `  nsfw_preview: true
+  web_read_token: ${previewToken}
+` : ''}deployment:
   region: ${region}
 logging:
   slow_request: 1s
@@ -159,8 +161,10 @@ try {
     const webPort = await port()
     const edgePort = await port()
     const config = join(scratch, region + '.yaml')
-    await writeFile(config, yaml(region, databasePort, apiPort), { mode: 0o600 })
-    fixtures[region] = { apiPort, webPort, edgePort, config, api: 'http://127.0.0.1:' + apiPort,
+    const previewToken = region === 'INTL' ? randomBytes(32).toString('base64url') : undefined
+    await writeFile(config, yaml(region, databasePort, apiPort, previewToken), { mode: 0o600 })
+    const confirmationKey = previewToken ? randomBytes(32).toString('base64url') : undefined
+    fixtures[region] = { apiPort, webPort, edgePort, config, previewToken, confirmationKey, api: 'http://127.0.0.1:' + apiPort,
       web: 'http://127.0.0.1:' + webPort, edge: 'http://127.0.0.1:' + edgePort }
   }
   run('go', ['-C', 'services/api', 'test', '-count=1', '-v', '-tags=integration', './internal/catalog',
@@ -261,7 +265,11 @@ navigation:
         'automatic navigation heat')
     }
     const webConfigFile = join(scratch, 'web-' + region + '.yaml')
-    await writeFile(webConfigFile, JSON.stringify({ region, api_origin: await observedAPI(await port(), fixture), public_origin: 'https://' + region.toLowerCase() + '.catalog.example' }))
+    await writeFile(webConfigFile, JSON.stringify({
+      region, api_origin: await observedAPI(await port(), fixture),
+      public_origin: region === 'INTL' ? fixture.web : 'https://cn.catalog.example',
+      ...(fixture.previewToken ? { web_read_token: fixture.previewToken, nsfw_confirmation_key: fixture.confirmationKey } : {}),
+    }), { mode: 0o600 })
     launch(process.execPath, ['.output/server/index.mjs'], webDir, {
       ...process.env, NODE_ENV: 'production', HOST: '127.0.0.1', PORT: String(fixture.webPort),
       GOFURRY_WEB_CONFIG_FILE: webConfigFile,
@@ -280,6 +288,7 @@ navigation:
   }
   await runAsync(process.execPath, ['node_modules/@playwright/test/cli.js', 'test', '--config', 'playwright.catalog.config.ts'], webDir, {
     ...process.env, CATALOG_CN_WEB: fixtures.CN.web, CATALOG_INTL_WEB: fixtures.INTL.web,
+    CATALOG_INTL_CONFIRMATION_KEY: fixtures.INTL.confirmationKey,
     CATALOG_CN_API: fixtures.CN.api, CATALOG_INTL_API: fixtures.INTL.api,
     CATALOG_CN_EDGE: fixtures.CN.edge,
     GAME_COLLECTION_CN: fixtures.CN.gameCollection, GAME_COLLECTION_INTL: fixtures.INTL.gameCollection,

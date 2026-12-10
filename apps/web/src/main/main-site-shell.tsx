@@ -1,13 +1,15 @@
 import { useLocation, useMatches, useNavigate } from '@tanstack/react-router'
 import { useEffect, useRef, type ReactNode } from 'react'
+import { mainContentCookie, mainContentEndpoint } from '../content-preference'
 import { defaultLocale, localizedPath, type Locale } from '../locale-path'
-import { mainContentCookie, usePreferences, type MainContentPreference } from '../preferences'
+import { usePreferences } from '../preferences'
 import { ChannelNavigation } from './channel-navigation'
 import { GlobalFooter } from './global-footer'
 import { GlobalHeader } from './global-header'
 import { DocumentScrollGauge } from './ui/document-scroll-gauge'
 import { NavigationProgressBar } from './ui/navigation-progress-bar'
 import { PageContainer } from './ui/page-container'
+import { useToast } from './ui/toast'
 import styles from './main-site-shell.module.scss'
 
 function refreshContent() {
@@ -20,7 +22,7 @@ function refreshContent() {
 
 export function MainSiteShell({ pathname, children }: { pathname: string; children: ReactNode }) {
   const preferences = usePreferences()
-  const { locale, region } = preferences
+  const { locale, region, contentPreference, contentPreview, contentExpiresAt } = preferences
   const path = localizedPath(pathname, defaultLocale(region), region)
   const section = path.split('/')[1]
   const channel = path === '/' ? 'home' : section === 'sites' || section === 'games' ? section : undefined
@@ -28,6 +30,8 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
   const links = useMatches({ select: matches => matches.at(-1)?.links })
   const navigate = useNavigate()
   const contentChannel = useRef<BroadcastChannel | null>(null)
+  const toast = useToast()
+  const changingContent = useRef(false)
 
   function changeLanguage(next: Locale) {
     if (locale === next) return
@@ -38,44 +42,96 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
     void navigate({ to, search, hash: location.hash })
   }
 
-  function changeContent(next: MainContentPreference) {
-    if (next === preferences.contentPreference) return
-    preferences.setContentPreference(next)
-    contentChannel.current?.postMessage(null)
-    refreshContent()
+  async function changeContent(body: { mode: 'SFW' } | {
+    mode: 'NSFW'; ageConfirmed: true; termsAccepted: true; termsID: string
+  }) {
+    if (changingContent.current) return
+    changingContent.current = true
+    if (body.mode === 'SFW') document.documentElement.style.visibility = 'hidden'
+    try {
+      const response = await fetch(mainContentEndpoint, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      })
+      if (!response.ok) throw new Error('Content preference update failed')
+      contentChannel.current?.postMessage(null)
+      refreshContent()
+    } catch (error) {
+      changingContent.current = false
+      if (body.mode === 'SFW') {
+        document.documentElement.style.visibility = ''
+        toast({ title: locale === 'zh' ? '无法切换内容模式，请重试。' : 'Could not switch content mode. Try again.', tone: 'danger' })
+        return
+      }
+      throw error
+    }
   }
 
   useEffect(() => {
-    if (region !== 'INTL') return
-    const channel = new BroadcastChannel(mainContentCookie)
+    if (!contentPreview) return
+    const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel(mainContentCookie) : null
     contentChannel.current = channel
-    function syncContent() {
-      const saved = document.cookie.split(/;\s*/).includes(mainContentCookie + '=NSFW') ? 'NSFW' : 'SFW'
-      if (saved !== preferences.contentPreference) refreshContent()
-      else if (document.visibilityState !== 'hidden') document.documentElement.style.visibility = ''
-    }
+    let verification: AbortController | undefined
+    let refreshing = false
     function hide() {
-      if (preferences.contentPreference === 'NSFW') document.documentElement.style.visibility = 'hidden'
+      if (contentPreference === 'NSFW') document.documentElement.style.visibility = 'hidden'
     }
-    syncContent()
-    channel.addEventListener('message', syncContent)
-    document.addEventListener('visibilitychange', syncContent)
-    window.addEventListener('pageshow', syncContent)
+    async function syncContent() {
+      if (refreshing || changingContent.current) return
+      verification?.abort()
+      const request = new AbortController()
+      verification = request
+      hide()
+      try {
+        const response = await fetch(mainContentEndpoint, { signal: request.signal })
+        if (!response.ok) throw new Error('Content preference unavailable')
+        const { mode } = await response.json()
+        if (request.signal.aborted || changingContent.current) return
+        if (mode !== contentPreference) {
+          refreshing = true
+          refreshContent()
+        } else if (document.visibilityState !== 'hidden') {
+          document.documentElement.style.visibility = ''
+        }
+      } catch {
+        if (!request.signal.aborted && contentPreference === 'NSFW' && !changingContent.current) refreshContent()
+      }
+    }
+    function onVisible() {
+      if (document.visibilityState === 'hidden') {
+        hide()
+        return
+      }
+      const saved = document.cookie.split(/;\s*/).includes(mainContentCookie + '=NSFW')
+      if (contentPreference === 'NSFW' || saved) void syncContent()
+    }
+    function onPageShow(event: PageTransitionEvent) {
+      if (event.persisted) onVisible()
+    }
+    const timer = contentExpiresAt === undefined ? undefined : window.setTimeout(() => {
+      if (!changingContent.current) refreshContent()
+    }, Math.max(0, contentExpiresAt - Date.now()))
+    channel?.addEventListener('message', syncContent)
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('pageshow', onPageShow)
     window.addEventListener('pagehide', hide)
     return () => {
-      channel.close()
+      verification?.abort()
+      window.clearTimeout(timer)
+      channel?.close()
       contentChannel.current = null
-      document.removeEventListener('visibilitychange', syncContent)
-      window.removeEventListener('pageshow', syncContent)
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('pageshow', onPageShow)
       window.removeEventListener('pagehide', hide)
     }
-  }, [region, preferences.contentPreference])
+  }, [contentPreview, contentExpiresAt, contentPreference])
 
   return <div className={styles.shell}>
     <NavigationProgressBar />
     <GlobalHeader channel={channel} region={region} locale={locale} appearance={preferences.themePreference}
-      contentPreference={preferences.contentPreference} onLocaleChange={changeLanguage}
-      onAppearanceChange={preferences.setTheme} onContentPreferenceChange={changeContent} />
+      contentPreference={contentPreference} contentPreview={Boolean(contentPreview)} onLocaleChange={changeLanguage}
+      onAppearanceChange={preferences.setTheme}
+      onContentPreferenceChange={next => { if (next === 'SFW' && contentPreference === 'NSFW') void changeContent({ mode: 'SFW' }) }}
+      onConfirmNSFW={acceptance => changeContent({ mode: 'NSFW', ...acceptance })} />
     <ChannelNavigation pathname={pathname} locale={locale} region={region} />
     <main className={styles.content} data-channel={channel}><PageContainer>{children}</PageContainer></main>
     <GlobalFooter locale={locale} region={region} />

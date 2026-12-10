@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link, useLocation } from '@tanstack/react-router'
 import { BrowsersIcon } from '@phosphor-icons/react/dist/ssr/Browsers'
 import { CaretDownIcon } from '@phosphor-icons/react/dist/ssr/CaretDown'
@@ -35,6 +35,7 @@ const messages = {
 } as const
 
 const appearances = ['light', 'dark', 'system'] as const
+const ContentConfirmation = lazy(() => import('./content-confirmation'))
 const contentModes = [{ value: 'SFW', label: 'SFW' }, { value: 'NSFW', label: 'NSFW' }] as const
 const languages = [
   { value: 'en', label: <span lang="en">English</span> },
@@ -48,6 +49,8 @@ type HeaderPreferences = {
   onLocaleChange: (locale: Locale) => void
   onAppearanceChange: (appearance: ThemePreference) => void
   onContentPreferenceChange: (preference: MainContentPreference) => void
+  contentPreview?: boolean
+  onConfirmNSFW?: (acceptance: { ageConfirmed: true; termsAccepted: true; termsID: string }) => Promise<void>
 }
 
 export function GlobalHeader({ channel, region, ...preferences }: HeaderPreferences & { channel?: MainChannel; region: Region }) {
@@ -57,6 +60,8 @@ export function GlobalHeader({ channel, region, ...preferences }: HeaderPreferen
   const homePath = localizedPath('/', locale, region)
   const location = useLocation({ select: value => value.href })
   const [panel, setPanel] = useState<HeaderPanel | null>(null)
+  const [confirmationOpen, setConfirmationOpen] = useState(false)
+  const [confirmationAttempt, setConfirmationAttempt] = useState(0)
   const ecosystemOpen = panel === 'ecosystem'
   const measurePanelSpace = ecosystemOpen || panel === 'search'
   const masthead = useRef<HTMLElement>(null)
@@ -64,6 +69,7 @@ export function GlobalHeader({ channel, region, ...preferences }: HeaderPreferen
   const homeLink = useRef<HTMLAnchorElement>(null)
   const menu = useRef<HTMLDivElement>(null)
   const toggle = useRef<HTMLButtonElement>(null)
+  const preferencesButton = useRef<HTMLButtonElement>(null)
   const hoverTimer = useRef<number>(undefined)
   const focusMenu = useRef(false)
   const menuId = useId()
@@ -91,7 +97,7 @@ export function GlobalHeader({ channel, region, ...preferences }: HeaderPreferen
     }, 140)
   }
 
-  useEffect(() => { setPanel(null); clearHover() }, [channel, location])
+  useEffect(() => { setPanel(null); setConfirmationOpen(false); clearHover() }, [channel, location])
   useEffect(() => clearHover, [])
 
   useEffect(() => {
@@ -181,9 +187,17 @@ export function GlobalHeader({ channel, region, ...preferences }: HeaderPreferen
             clearHover()
             setPanel(previous => open ? 'preferences' : previous === 'preferences' ? null : previous)
           } }} trigger={
-          <IconButton className={styles.preferencesButton} aria-label={copy.preferences} size="default"><GearIcon /></IconButton>
+          <IconButton ref={preferencesButton} className={styles.preferencesButton} aria-label={copy.preferences} size="default"><GearIcon /></IconButton>
         }>
-          <HeaderPreferencesPanel {...preferences} region={region} />
+          <HeaderPreferencesPanel {...preferences} region={region} onContentPreferenceChange={next => {
+            if (next === 'NSFW' && preferences.onConfirmNSFW && preferences.contentPreference === 'SFW') {
+              setPanel(null)
+              setConfirmationAttempt(attempt => attempt + 1)
+              setConfirmationOpen(true)
+            } else {
+              preferences.onContentPreferenceChange(next)
+            }
+          }} />
         </Popover>
       </div>
     </PageContainer>
@@ -191,6 +205,10 @@ export function GlobalHeader({ channel, region, ...preferences }: HeaderPreferen
       {ecosystemOpen && <HomeMegaMenu id={menuId} locale={locale} region={region} panelRef={menu} focusOnMount={focusMenu.current}
         onEnter={clearHover} onLeave={leaveEcosystem} onNavigate={() => setPanel(null)} />}
     </AnimatePresence>
+    {confirmationAttempt > 0 && preferences.onConfirmNSFW && <Suspense fallback={null}>
+      <ContentConfirmation key={confirmationAttempt} locale={locale} open={confirmationOpen} onClose={() => setConfirmationOpen(false)}
+        onAccept={preferences.onConfirmNSFW} finalFocus={preferencesButton} />
+    </Suspense>}
   </header>
 }
 
@@ -200,7 +218,7 @@ function headerPopoverOffset({ side }: { side: string }) {
 }
 
 function HeaderPreferencesPanel({
-  locale, appearance, contentPreference, onLocaleChange, onAppearanceChange, onContentPreferenceChange, region,
+  locale, appearance, contentPreference, contentPreview, onLocaleChange, onAppearanceChange, onContentPreferenceChange, region,
 }: HeaderPreferences & { region: Region }) {
   const copy = messages[locale]
   return <div className={styles.panel}>
@@ -209,7 +227,7 @@ function HeaderPreferencesPanel({
       <SegmentedControl label={copy.appearance} choices={appearances.map(value => ({ value, label: copy[value] }))}
         value={appearance} onChange={onAppearanceChange} />
     </div>
-    {region === 'INTL' && <div className={styles.preference}>
+    {region === 'INTL' && contentPreview !== false && <div className={styles.preference}>
       <span>{copy.content}</span>
       <SegmentedControl label={copy.content} choices={contentModes} value={contentPreference} onChange={onContentPreferenceChange} />
     </div>}

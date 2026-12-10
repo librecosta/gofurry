@@ -2,4 +2,5 @@ region: CN
 api_origin: http://127.0.0.1:17321
 # public_origin: https://gofurry.example
 # web_read_token: set the same private token as API server.web_read_token
+# nsfw_confirmation_key: separate private 32-byte base64url key for isolated INTL acceptance
 # trusted_proxies: [] # list only proxy peer IPs that overwrite X-Forwarded-For with one client address

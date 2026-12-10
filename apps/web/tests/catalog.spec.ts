@@ -14,8 +14,8 @@ test('regional SSR, published metadata and content preference cache isolation', 
   for (const [base, prefix, origin, locale, name, summary] of [
     [cn, '', 'https://cn.catalog.example', 'zh', '示例社区', '中文编辑简介。'],
     [cn, '/en', 'https://cn.catalog.example', 'en', 'Example Community', 'A curated English summary.'],
-    [intl, '', 'https://intl.catalog.example', 'en', 'Example Community', 'A curated English summary.'],
-    [intl, '/zh', 'https://intl.catalog.example', 'zh', '示例社区', '中文编辑简介。'],
+    [intl, '', intl, 'en', 'Example Community', 'A curated English summary.'],
+    [intl, '/zh', intl, 'zh', '示例社区', '中文编辑简介。'],
   ]) {
     const path = prefix + sitePath
     const response = await request.get(base + path, { headers: { Cookie: 'gf-locale=zh; gf-theme=dark', 'Accept-Language': 'fr-FR' } })
@@ -60,9 +60,26 @@ test('INTL preferences refresh a published restricted game in an already open ta
     async function change(mode: 'NSFW' | 'SFW') {
       await current.bringToFront()
       await current.getByRole('button', { name: 'Preferences', exact: true }).click()
+      const selector = current.getByRole('radio', { name: mode, exact: true })
+      let action = selector
+      if (mode === 'NSFW') {
+        await selector.click()
+        const dialog = current.getByRole('dialog', { name: 'Enable NSFW Content' })
+        await expect(dialog.getByRole('heading', { level: 3 })).toHaveCount(16)
+        await expect(dialog.getByRole('link', { name: 'Read the full Terms of Service' })).toHaveAttribute('href', '/terms')
+        const boxes = dialog.getByRole('checkbox')
+        action = dialog.getByRole('button', { name: 'Accept and Continue' })
+        await expect(action).toBeDisabled()
+        await boxes.first().check()
+        await expect(action).toBeDisabled()
+        await boxes.first().uncheck()
+        await boxes.last().check()
+        await expect(action).toBeDisabled()
+        await boxes.first().check()
+      }
       await Promise.all([
         current.waitForEvent('framenavigated', frame => frame === current.mainFrame()),
-        current.getByRole('radio', { name: mode, exact: true }).click(),
+        action.click(),
       ])
       expect(new URL(current.url()).searchParams.get('q')).toBe('Restricted browser fixture')
     }

@@ -3,6 +3,7 @@ server:
   # Empty by default. List only your actual proxy peer IPs/CIDRs, never 0.0.0.0/0.
   trusted_proxies: []
   # web_read_token: set the same private 32-byte base64url token in the Web YAML
+  # nsfw_preview: false # isolated INTL development only, with a loopback listener and web_read_token
 deployment:
   region: CN
 logging:

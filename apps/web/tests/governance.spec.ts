@@ -27,10 +27,8 @@ test('main preferences persist while the public document stays cacheable', async
   await page.getByRole('button', { name: settings[initialLocale] }).click()
   await page.getByRole('radio', { name: initialLocale === 'zh' ? '深色' : 'Dark' }).click()
   const nsfw = page.getByRole('radio', { name: 'NSFW' })
-  if (region === 'INTL') {
-    await nsfw.click()
-    await expect(page.locator('html')).toHaveAttribute('data-content-mode', 'SFW')
-  } else await expect(nsfw).toHaveCount(0)
+  await expect(nsfw).toHaveCount(0)
+  await expect(page.locator('html')).toHaveAttribute('data-content-mode', 'SFW')
   await page.keyboard.press('Escape')
 
   const context = await browser.newContext({ colorScheme: 'light' })
@@ -42,13 +40,13 @@ test('main preferences persist while the public document stays cacheable', async
   await expect(beforeHydration.locator('html')).toHaveCSS('background-color', 'rgb(24, 25, 28)')
   expect(response!.headers()['cache-control']).toContain('public')
   expect(response!.headers()['cache-control']).toBe((await request.get('/')).headers()['cache-control'])
-  expect(response!.headers()['vary'] ?? '').not.toMatch(/cookie/i)
+  expect(/cookie/i.test(response!.headers()['vary'] ?? '')).toBe(region === 'INTL')
   await context.close()
 
   await page.reload()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
   await page.getByRole('button', { name: settings[initialLocale] }).click()
-  if (region === 'INTL') await expect(nsfw).toBeChecked()
+  await expect(nsfw).toHaveCount(0)
   await page.getByRole('radio', { name: initialLocale === 'zh' ? '浅色' : 'Light' }).click()
   await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
   expect(errors).toEqual([])

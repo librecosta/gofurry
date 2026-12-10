@@ -117,8 +117,9 @@ INSERT INTO site_web_v2_changes(id,site_id,address_id,address_from,purpose,sourc
 	siteMust(t, err)
 	service := catalog.New(pool).WithAssets(storage.New(platform.StorageConfig{PublicBaseURL: "https://media.yearbook.test"}))
 	app := fiber.New(fiber.Config{JSONEncoder: platform.MarshalJSON})
+	const previewToken = "channel-yearbook-test-token"
 	for _, region := range []string{"CN", "INTL"} {
-		group := app.Group("/"+region, middleware.PublicVisibility(region, pool))
+		group := app.Group("/"+region, middleware.PublicVisibility(region, previewToken, pool))
 		group.Get("/sites/yearbook", handlers.ChannelYearbook(service.SitesYearbook))
 		group.Get("/games/yearbook", handlers.ChannelYearbook(func(ctx context.Context, year int32) (catalog.GamesYearbook, error) {
 			return service.GamesYearbook(ctx, year, "us")
@@ -138,6 +139,7 @@ INSERT INTO site_web_v2_changes(id,site_id,address_id,address_from,purpose,sourc
 		t.Helper()
 		req := httptest.NewRequest("GET", path, nil)
 		req.Header.Set("X-GoFurry-Content-Mode", mode)
+		req.Header.Set("Authorization", "Bearer "+previewToken)
 		res, err := app.Test(req, fiber.TestConfig{Timeout: 6 * time.Second, FailOnTimeout: true})
 		siteMust(t, err)
 		defer res.Body.Close()
@@ -148,6 +150,14 @@ INSERT INTO site_web_v2_changes(id,site_id,address_id,address_from,purpose,sourc
 			siteMust(t, json.UnmarshalRead(res.Body, into, json.MatchCaseInsensitiveNames(true)))
 		}
 		return res.Header.Get("Cache-Control")
+	}
+	req := httptest.NewRequest("GET", "/INTL/games/yearbook?year=2022", nil)
+	req.Header.Set("X-GoFurry-Content-Mode", "NSFW")
+	res, err := app.Test(req)
+	siteMust(t, err)
+	_ = res.Body.Close()
+	if res.StatusCode != 404 {
+		t.Fatalf("untrusted content mode returned %d", res.StatusCode)
 	}
 	checkGameCalendarFacts(t, get)
 	var games catalog.GamesYearbook

@@ -7,6 +7,7 @@ type WebConfig = {
   api_origin: string
   public_origin?: string
   web_read_token?: string
+  nsfw_confirmation_key?: string
   trusted_proxies: readonly string[]
 }
 
@@ -43,18 +44,20 @@ export function webConfig(): Readonly<WebConfig> {
   try {
     const data: unknown = load(readFileSync(path, 'utf8'))
     if (!data || typeof data !== 'object' || Array.isArray(data) ||
-        Object.keys(data).some(key => !['region', 'api_origin', 'public_origin', 'web_read_token', 'trusted_proxies'].includes(key))) throw new Error()
-    const { region, api_origin, public_origin, web_read_token, trusted_proxies = [] } = data as Partial<WebConfig>
+        Object.keys(data).some(key => !['region', 'api_origin', 'public_origin', 'web_read_token', 'nsfw_confirmation_key', 'trusted_proxies'].includes(key))) throw new Error()
+    const { region, api_origin, public_origin, web_read_token, nsfw_confirmation_key, trusted_proxies = [] } = data as Partial<WebConfig>
     if (region !== 'CN' && region !== 'INTL') throw new Error()
-    if (web_read_token !== undefined &&
-        (typeof web_read_token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(web_read_token) ||
-         Buffer.from(web_read_token, 'base64url').toString('base64url') !== web_read_token)) throw new Error()
+    for (const key of [web_read_token, nsfw_confirmation_key]) {
+      if (key !== undefined && (typeof key !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(key) ||
+        Buffer.from(key, 'base64url').toString('base64url') !== key)) throw new Error()
+    }
     if (!Array.isArray(trusted_proxies)) throw new Error()
     config = Object.freeze({
       region,
       api_origin: origin(api_origin),
       public_origin: public_origin === undefined ? undefined : origin(public_origin),
       web_read_token,
+      nsfw_confirmation_key,
       trusted_proxies: Object.freeze(trusted_proxies.map(proxy => {
         const address = typeof proxy === 'string' && readClientIP(proxy)
         if (!address) throw new Error()

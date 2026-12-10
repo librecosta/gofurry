@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { setContentMode } from './content-confirmation'
 
 const cn = process.env.CATALOG_CN_WEB!
 const intl = process.env.CATALOG_INTL_WEB!
@@ -16,11 +17,15 @@ test('calendar SSR localizes links and content and separates published counts by
   const english = await regular.text()
   expect(regular.status()).toBe(200)
   expect(regular.headers().vary).toMatch(/cookie/i)
-  expect(english).toContain('rel="canonical" href="https://intl.catalog.example/games/calendar"')
+  expect(english).toContain('rel="canonical" href="' + intl + '/games/calendar"')
   expect(english).toContain('/zh/games/calendar')
   expect(english).toContain('Across the Burrow Jam')
   expect(english).not.toMatch(/Restricted Night|Unpublished calendar event/)
-  const optIn = await request.get(intl + february, { headers: { cookie: 'gf-main-content=NSFW' } })
+  const legacy = await request.get(intl + february, { headers: { cookie: 'gf-main-content=NSFW' } })
+  expect(await legacy.text()).not.toContain('Restricted Night')
+  await setContentMode(request, intl, 'NSFW')
+  const optIn = await request.get(intl + february)
+  await setContentMode(request, intl, 'SFW')
   expect(optIn.headers()['cache-control']).toBe('private, no-store')
   expect(await optIn.text()).toContain('Restricted Night')
   const chinese = await request.get(cn + february, { headers: { cookie: 'gf-main-content=NSFW', 'X-GoFurry-Content-Mode': 'NSFW' } })
@@ -150,7 +155,7 @@ test('quarter and year previews use URL history and render in a Chinese dark mob
 })
 
 test('TBA appends scoped pages and remains idle until opened', async ({ page, context }) => {
-  await context.addCookies([{ url: intl, name: 'gf-main-content', value: 'NSFW' }])
+  await setContentMode(context.request, intl, 'NSFW')
   const reads: string[] = []
   page.on('request', request => {
     const url = new URL(request.url())
@@ -200,7 +205,7 @@ test('annual event review excludes cancelled and unfinished events and includes 
 })
 
 test('switching content mode in another tab closes an in-flight event sheet and preserves the calendar URL', async ({ context, page }) => {
-  await context.addCookies([{ url: intl, name: 'gf-main-content', value: 'NSFW' }])
+  await setContentMode(context.request, intl, 'NSFW')
   let allowResponse = () => {}
   let responseReady = () => {}
   const held = new Promise<void>(resolve => { allowResponse = resolve })

@@ -21,6 +21,7 @@ type Config struct {
 		Address        string   `mapstructure:"address"`
 		TrustedProxies []string `mapstructure:"trusted_proxies"`
 		WebReadToken   string   `mapstructure:"web_read_token" json:"-"`
+		NSFWPreview    bool     `mapstructure:"nsfw_preview"`
 	} `mapstructure:"server"`
 	Deployment struct {
 		Region string `mapstructure:"region"`
@@ -107,7 +108,7 @@ func LoadConfig(path string) (Config, error) {
 	if err := validateWallpaperSource(v); err != nil {
 		return cfg, err
 	}
-	for _, key := range []string{"yearbook.enabled", "navigation.heat_enabled"} {
+	for _, key := range []string{"yearbook.enabled", "navigation.heat_enabled", "server.nsfw_preview"} {
 		if v.IsSet(key) {
 			if _, ok := v.Get(key).(bool); !ok {
 				return cfg, fmt.Errorf("%s must be a YAML boolean", key)
@@ -157,6 +158,9 @@ func LoadConfig(path string) (Config, error) {
 		if err != nil || len(raw) != 32 || len(token) != 43 {
 			return cfg, fmt.Errorf("server.web_read_token must contain exactly 32 unpadded base64url bytes")
 		}
+	}
+	if cfg.Server.NSFWPreview && (cfg.Deployment.Region != "INTL" || !net.ParseIP(host).IsLoopback() || cfg.Server.WebReadToken == "") {
+		return cfg, fmt.Errorf("server.nsfw_preview requires INTL, a loopback listener and server.web_read_token")
 	}
 	for i, value := range cfg.Server.TrustedProxies {
 		if ip, err := netip.ParseAddr(value); err == nil && ip.Zone() == "" && !ip.IsUnspecified() && !ip.IsMulticast() {

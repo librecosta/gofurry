@@ -62,7 +62,7 @@ test('CN and INTL SSR, canonical redirects, fallback, and errors', async ({ requ
     const html = await root.text()
     expect(html).toContain('<html lang="' + language + '"')
     expect(html).toContain('<title>' + title + ' · GoFurry</title>')
-    expect(html).toContain('rel="canonical" href="https://' + region + '.catalog.example/games"')
+    expect(html).toContain('rel="canonical" href="' + (region === 'cn' ? 'https://cn.catalog.example' : intl) + '/games"')
     expect(html).toContain('property="og:url"')
     expect(html).toContain(region === 'cn' ? '狐狸图册' : 'Fox Atlas International')
     const redirect = await request.get(base + '/' + language + '/games', { maxRedirects: 0 })
@@ -77,7 +77,7 @@ test('CN and INTL SSR, canonical redirects, fallback, and errors', async ({ requ
     const filtered = await request.get(base + '/games/directory?q=Fox')
     expect(filtered.status()).toBe(200)
     expect(filtered.headers()['x-robots-tag']).toBe('noindex, follow')
-    expect(await filtered.text()).toContain('rel="canonical" href="https://' + region + '.catalog.example/games/directory"')
+    expect(await filtered.text()).toContain('rel="canonical" href="' + (region === 'cn' ? 'https://cn.catalog.example' : intl) + '/games/directory"')
   }
   const path = '/games/collections/' + cnCollection
   const moved = await request.get(cn + path + '/old-slug', { maxRedirects: 0 })
@@ -86,7 +86,7 @@ test('CN and INTL SSR, canonical redirects, fallback, and errors', async ({ requ
   const fallback = await request.get(intl + '/zh/games/collections/' + intlCollection + '/fox-volumes')
   expect(fallback.status()).toBe(200)
   expect(fallback.headers()['x-robots-tag']).toBe('noindex, follow')
-  expect(await fallback.text()).toContain('rel="canonical" href="https://intl.catalog.example/games/collections/' + intlCollection + '/fox-volumes"')
+  expect(await fallback.text()).toContain('rel="canonical" href="' + intl + '/games/collections/' + intlCollection + '/fox-volumes"')
 })
 
 test('desktop search with IME, next page, and Back restoration', async ({ page, context }) => {

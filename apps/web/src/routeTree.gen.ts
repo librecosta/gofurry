@@ -32,6 +32,7 @@ import { Route as ApiV1AdvertisingInteractionsRouteImport } from './routes/api.v
 import { Route as ApiV1GamesCollectionsRouteImport } from './routes/api.v1.games.collections'
 import { Route as ApiV1GamesDirectoryRouteImport } from './routes/api.v1.games.directory'
 import { Route as ApiV1GamesRandomRouteImport } from './routes/api.v1.games.random'
+import { Route as ApiV1PreferencesContentRouteImport } from './routes/api.v1.preferences.content'
 import { Route as ApiV1SitesDirectoryRouteImport } from './routes/api.v1.sites.directory'
 import { Route as ApiV1SitesRandomRouteImport } from './routes/api.v1.sites.random'
 import { Route as ApiV1StartBackgroundsRouteImport } from './routes/api.v1.start.backgrounds'
@@ -173,6 +174,11 @@ const ApiV1GamesRandomRoute = ApiV1GamesRandomRouteImport.update({
   path: '/api/v1/games/random',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiV1PreferencesContentRoute = ApiV1PreferencesContentRouteImport.update({
+  id: '/api/v1/preferences/content',
+  path: '/api/v1/preferences/content',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiV1SitesDirectoryRoute = ApiV1SitesDirectoryRouteImport.update({
   id: '/api/v1/sites/directory',
   path: '/api/v1/sites/directory',
@@ -294,6 +300,7 @@ export interface FileRoutesByFullPath {
   '/api/v1/games/collections': typeof ApiV1GamesCollectionsRoute
   '/api/v1/games/directory': typeof ApiV1GamesDirectoryRoute
   '/api/v1/games/random': typeof ApiV1GamesRandomRoute
+  '/api/v1/preferences/content': typeof ApiV1PreferencesContentRoute
   '/api/v1/sites/directory': typeof ApiV1SitesDirectoryRoute
   '/api/v1/sites/random': typeof ApiV1SitesRandomRoute
   '/api/v1/start/backgrounds': typeof ApiV1StartBackgroundsRouteWithChildren
@@ -335,6 +342,7 @@ export interface FileRoutesByTo {
   '/api/v1/games/collections': typeof ApiV1GamesCollectionsRoute
   '/api/v1/games/directory': typeof ApiV1GamesDirectoryRoute
   '/api/v1/games/random': typeof ApiV1GamesRandomRoute
+  '/api/v1/preferences/content': typeof ApiV1PreferencesContentRoute
   '/api/v1/sites/directory': typeof ApiV1SitesDirectoryRoute
   '/api/v1/sites/random': typeof ApiV1SitesRandomRoute
   '/api/v1/start/backgrounds': typeof ApiV1StartBackgroundsRouteWithChildren
@@ -378,6 +386,7 @@ export interface FileRoutesById {
   '/api/v1/games/collections': typeof ApiV1GamesCollectionsRoute
   '/api/v1/games/directory': typeof ApiV1GamesDirectoryRoute
   '/api/v1/games/random': typeof ApiV1GamesRandomRoute
+  '/api/v1/preferences/content': typeof ApiV1PreferencesContentRoute
   '/api/v1/sites/directory': typeof ApiV1SitesDirectoryRoute
   '/api/v1/sites/random': typeof ApiV1SitesRandomRoute
   '/api/v1/start/backgrounds': typeof ApiV1StartBackgroundsRouteWithChildren
@@ -422,6 +431,7 @@ export interface FileRouteTypes {
     | '/api/v1/games/collections'
     | '/api/v1/games/directory'
     | '/api/v1/games/random'
+    | '/api/v1/preferences/content'
     | '/api/v1/sites/directory'
     | '/api/v1/sites/random'
     | '/api/v1/start/backgrounds'
@@ -463,6 +473,7 @@ export interface FileRouteTypes {
     | '/api/v1/games/collections'
     | '/api/v1/games/directory'
     | '/api/v1/games/random'
+    | '/api/v1/preferences/content'
     | '/api/v1/sites/directory'
     | '/api/v1/sites/random'
     | '/api/v1/start/backgrounds'
@@ -505,6 +516,7 @@ export interface FileRouteTypes {
     | '/api/v1/games/collections'
     | '/api/v1/games/directory'
     | '/api/v1/games/random'
+    | '/api/v1/preferences/content'
     | '/api/v1/sites/directory'
     | '/api/v1/sites/random'
     | '/api/v1/start/backgrounds'
@@ -542,6 +554,7 @@ export interface RootRouteChildren {
   ApiV1GamesCollectionsRoute: typeof ApiV1GamesCollectionsRoute
   ApiV1GamesDirectoryRoute: typeof ApiV1GamesDirectoryRoute
   ApiV1GamesRandomRoute: typeof ApiV1GamesRandomRoute
+  ApiV1PreferencesContentRoute: typeof ApiV1PreferencesContentRoute
   ApiV1SitesDirectoryRoute: typeof ApiV1SitesDirectoryRoute
   ApiV1SitesRandomRoute: typeof ApiV1SitesRandomRoute
   ApiV1StartBackgroundsRoute: typeof ApiV1StartBackgroundsRouteWithChildren
@@ -720,6 +733,13 @@ declare module '@tanstack/react-router' {
       path: '/api/v1/games/random'
       fullPath: '/api/v1/games/random'
       preLoaderRoute: typeof ApiV1GamesRandomRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/preferences/content': {
+      id: '/api/v1/preferences/content'
+      path: '/api/v1/preferences/content'
+      fullPath: '/api/v1/preferences/content'
+      preLoaderRoute: typeof ApiV1PreferencesContentRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/v1/sites/directory': {
@@ -927,6 +947,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiV1GamesCollectionsRoute: ApiV1GamesCollectionsRoute,
   ApiV1GamesDirectoryRoute: ApiV1GamesDirectoryRoute,
   ApiV1GamesRandomRoute: ApiV1GamesRandomRoute,
+  ApiV1PreferencesContentRoute: ApiV1PreferencesContentRoute,
   ApiV1SitesDirectoryRoute: ApiV1SitesDirectoryRoute,
   ApiV1SitesRandomRoute: ApiV1SitesRandomRoute,
   ApiV1StartBackgroundsRoute: ApiV1StartBackgroundsRouteWithChildren,
