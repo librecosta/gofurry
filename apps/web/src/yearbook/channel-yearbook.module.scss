@@ -1,0 +1,36 @@
+.report {
+  display: grid;
+  gap: var(--space-24);
+  padding-block: var(--space-24) var(--space-48);
+  min-inline-size: 0;
+
+  h1 { margin: 0 0 var(--space-8); }
+  section { min-inline-size: 0; }
+}
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-12);
+}
+
+.note {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: var(--space-16) var(--space-24);
+  margin: var(--space-12) 0 0;
+
+  dt { color: var(--text-muted); }
+  dd { margin: var(--space-4) 0 0; font-size: 1.5rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+}
+
+.precision { margin-block-start: var(--space-12); }
+.headingSkeleton { display: block; inline-size: min(18rem, 100%); block-size: var(--space-32); }
+.chartSkeleton { display: block; block-size: 15rem; }

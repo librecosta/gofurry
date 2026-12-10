@@ -37,10 +37,10 @@ function chartTooltip({ date, rows }: Reading) {
   return content
 }
 
-export function TimeSeriesChart({ title, scope, dates, tracks, formatDate, describe, formatValue, keyboardHint, missing, placeholder }: {
+export function TimeSeriesChart({ title, scope, dates, tracks, formatDate, describe, formatValue, keyboardHint, missing, placeholder, countValues }: {
   title: string; scope: string; dates: number[]; tracks: Track[]; formatDate: (timestamp: number) => string
   describe: (timestamp: number) => Reading; formatValue: (value: number) => string
-  keyboardHint: string; missing: string; placeholder?: ReactNode
+  keyboardHint: string; missing: string; placeholder?: ReactNode; countValues?: boolean
 }) {
   const mount = useRef<HTMLDivElement>(null)
   const instance = useRef<EChartsType>(null)
@@ -111,6 +111,7 @@ export function TimeSeriesChart({ title, scope, dates, tracks, formatDate, descr
         axisLabel: { ...axisLabel, formatter: formatDate, customValues: dateLabels }, axisTick: { show: false },
         axisLine: { lineStyle: { color: grid } }, splitLine: { show: false } },
       yAxis: { type: 'value', min: 0, splitNumber: tickCount < 4 ? 4 : 5,
+        minInterval: countValues ? 1 : undefined,
         axisLabel: { ...axisLabel, formatter: formatValue },
         splitLine: { lineStyle: { color: grid, width: 1 } } },
       tooltip: {
@@ -147,7 +148,7 @@ export function TimeSeriesChart({ title, scope, dates, tracks, formatDate, descr
       const fade = animate(element, { opacity: [0.48, 1] }, { duration: 0.23, ease: 'easeOut' })
       return () => { fade.stop(); element.style.removeProperty('opacity') }
     }
-  }, [available, appearance, tickCount, scope, dates, tracks, formatDate, describe, formatValue])
+  }, [available, appearance, tickCount, scope, dates, tracks, formatDate, describe, formatValue, countValues])
 
   const focusedDate = available && observed.includes(selected ?? NaN) ? selected : undefined
   const reading = focusedDate === undefined ? undefined : describe(focusedDate)

@@ -71,6 +71,7 @@
   }
   &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
   a { align-items: center; padding: var(--space-4) var(--space-8); text-decoration: none; }
+  a[aria-current='page'] { background: var(--selected); }
 }
 .linkName { display: flex; align-items: center; gap: var(--space-4); font-weight: var(--type-ui-weight-emphasis); }
 .description { display: block; color: var(--text-muted); font-size: var(--type-metadata-size); }

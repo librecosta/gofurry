@@ -38,7 +38,9 @@ import { Route as ApiV1StartCitiesRouteImport } from './routes/api.v1.start.citi
 import { Route as ApiV1StartWeatherRouteImport } from './routes/api.v1.start.weather'
 import { Route as Char123LanguageChar125GamesPublicIdChar123SlugChar125RouteImport } from './routes/{-$language}.games.$publicId.{-$slug}'
 import { Route as Char123LanguageChar125GamesCollectionsIndexRouteImport } from './routes/{-$language}.games.collections.index'
+import { Route as Char123LanguageChar125GamesYearbookChar123YearChar125RouteImport } from './routes/{-$language}.games.yearbook.{-$year}'
 import { Route as Char123LanguageChar125SitesPublicIdChar123SlugChar125RouteImport } from './routes/{-$language}.sites.$publicId.{-$slug}'
+import { Route as Char123LanguageChar125SitesYearbookChar123YearChar125RouteImport } from './routes/{-$language}.sites.yearbook.{-$year}'
 import { Route as ApiV1SubjectPublicIdInteractionsRouteImport } from './routes/api.v1.$subject.$publicId.interactions'
 import { Route as ApiV1GamesRankingsKindRouteImport } from './routes/api.v1.games.rankings.$kind'
 import { Route as ApiV1StartBackgroundsIdRouteImport } from './routes/api.v1.start.backgrounds.$id'
@@ -201,10 +203,22 @@ const Char123LanguageChar125GamesCollectionsIndexRoute =
     path: '/{-$language}/games/collections/',
     getParentRoute: () => rootRouteImport,
   } as any)
+const Char123LanguageChar125GamesYearbookChar123YearChar125Route =
+  Char123LanguageChar125GamesYearbookChar123YearChar125RouteImport.update({
+    id: '/{-$language}/games/yearbook/{-$year}',
+    path: '/{-$language}/games/yearbook/{-$year}',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const Char123LanguageChar125SitesPublicIdChar123SlugChar125Route =
   Char123LanguageChar125SitesPublicIdChar123SlugChar125RouteImport.update({
     id: '/{-$language}/sites/$publicId/{-$slug}',
     path: '/{-$language}/sites/$publicId/{-$slug}',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const Char123LanguageChar125SitesYearbookChar123YearChar125Route =
+  Char123LanguageChar125SitesYearbookChar123YearChar125RouteImport.update({
+    id: '/{-$language}/sites/yearbook/{-$year}',
+    path: '/{-$language}/sites/yearbook/{-$year}',
     getParentRoute: () => rootRouteImport,
   } as any)
 const ApiV1SubjectPublicIdInteractionsRoute =
@@ -278,7 +292,9 @@ export interface FileRoutesByFullPath {
   '/api/v1/start/cities': typeof ApiV1StartCitiesRouteWithChildren
   '/api/v1/start/weather': typeof ApiV1StartWeatherRoute
   '/{-$language}/games/$publicId/{-$slug}': typeof Char123LanguageChar125GamesPublicIdChar123SlugChar125Route
+  '/{-$language}/games/yearbook/{-$year}': typeof Char123LanguageChar125GamesYearbookChar123YearChar125Route
   '/{-$language}/sites/$publicId/{-$slug}': typeof Char123LanguageChar125SitesPublicIdChar123SlugChar125Route
+  '/{-$language}/sites/yearbook/{-$year}': typeof Char123LanguageChar125SitesYearbookChar123YearChar125Route
   '/{-$language}/games/collections/': typeof Char123LanguageChar125GamesCollectionsIndexRoute
   '/api/v1/$subject/$publicId/interactions': typeof ApiV1SubjectPublicIdInteractionsRoute
   '/api/v1/games/rankings/$kind': typeof ApiV1GamesRankingsKindRoute
@@ -316,7 +332,9 @@ export interface FileRoutesByTo {
   '/api/v1/start/cities': typeof ApiV1StartCitiesRouteWithChildren
   '/api/v1/start/weather': typeof ApiV1StartWeatherRoute
   '/{-$language}/games/$publicId/{-$slug}': typeof Char123LanguageChar125GamesPublicIdChar123SlugChar125Route
+  '/{-$language}/games/yearbook/{-$year}': typeof Char123LanguageChar125GamesYearbookChar123YearChar125Route
   '/{-$language}/sites/$publicId/{-$slug}': typeof Char123LanguageChar125SitesPublicIdChar123SlugChar125Route
+  '/{-$language}/sites/yearbook/{-$year}': typeof Char123LanguageChar125SitesYearbookChar123YearChar125Route
   '/{-$language}/games/collections': typeof Char123LanguageChar125GamesCollectionsIndexRoute
   '/api/v1/$subject/$publicId/interactions': typeof ApiV1SubjectPublicIdInteractionsRoute
   '/api/v1/games/rankings/$kind': typeof ApiV1GamesRankingsKindRoute
@@ -356,7 +374,9 @@ export interface FileRoutesById {
   '/api/v1/start/cities': typeof ApiV1StartCitiesRouteWithChildren
   '/api/v1/start/weather': typeof ApiV1StartWeatherRoute
   '/{-$language}/games/$publicId/{-$slug}': typeof Char123LanguageChar125GamesPublicIdChar123SlugChar125Route
+  '/{-$language}/games/yearbook/{-$year}': typeof Char123LanguageChar125GamesYearbookChar123YearChar125Route
   '/{-$language}/sites/$publicId/{-$slug}': typeof Char123LanguageChar125SitesPublicIdChar123SlugChar125Route
+  '/{-$language}/sites/yearbook/{-$year}': typeof Char123LanguageChar125SitesYearbookChar123YearChar125Route
   '/{-$language}/games/collections/': typeof Char123LanguageChar125GamesCollectionsIndexRoute
   '/api/v1/$subject/$publicId/interactions': typeof ApiV1SubjectPublicIdInteractionsRoute
   '/api/v1/games/rankings/$kind': typeof ApiV1GamesRankingsKindRoute
@@ -397,7 +417,9 @@ export interface FileRouteTypes {
     | '/api/v1/start/cities'
     | '/api/v1/start/weather'
     | '/{-$language}/games/$publicId/{-$slug}'
+    | '/{-$language}/games/yearbook/{-$year}'
     | '/{-$language}/sites/$publicId/{-$slug}'
+    | '/{-$language}/sites/yearbook/{-$year}'
     | '/{-$language}/games/collections/'
     | '/api/v1/$subject/$publicId/interactions'
     | '/api/v1/games/rankings/$kind'
@@ -435,7 +457,9 @@ export interface FileRouteTypes {
     | '/api/v1/start/cities'
     | '/api/v1/start/weather'
     | '/{-$language}/games/$publicId/{-$slug}'
+    | '/{-$language}/games/yearbook/{-$year}'
     | '/{-$language}/sites/$publicId/{-$slug}'
+    | '/{-$language}/sites/yearbook/{-$year}'
     | '/{-$language}/games/collections'
     | '/api/v1/$subject/$publicId/interactions'
     | '/api/v1/games/rankings/$kind'
@@ -474,7 +498,9 @@ export interface FileRouteTypes {
     | '/api/v1/start/cities'
     | '/api/v1/start/weather'
     | '/{-$language}/games/$publicId/{-$slug}'
+    | '/{-$language}/games/yearbook/{-$year}'
     | '/{-$language}/sites/$publicId/{-$slug}'
+    | '/{-$language}/sites/yearbook/{-$year}'
     | '/{-$language}/games/collections/'
     | '/api/v1/$subject/$publicId/interactions'
     | '/api/v1/games/rankings/$kind'
@@ -508,7 +534,9 @@ export interface RootRouteChildren {
   ApiV1StartCitiesRoute: typeof ApiV1StartCitiesRouteWithChildren
   ApiV1StartWeatherRoute: typeof ApiV1StartWeatherRoute
   Char123LanguageChar125GamesPublicIdChar123SlugChar125Route: typeof Char123LanguageChar125GamesPublicIdChar123SlugChar125Route
+  Char123LanguageChar125GamesYearbookChar123YearChar125Route: typeof Char123LanguageChar125GamesYearbookChar123YearChar125Route
   Char123LanguageChar125SitesPublicIdChar123SlugChar125Route: typeof Char123LanguageChar125SitesPublicIdChar123SlugChar125Route
+  Char123LanguageChar125SitesYearbookChar123YearChar125Route: typeof Char123LanguageChar125SitesYearbookChar123YearChar125Route
   Char123LanguageChar125GamesCollectionsIndexRoute: typeof Char123LanguageChar125GamesCollectionsIndexRoute
   ApiV1SubjectPublicIdInteractionsRoute: typeof ApiV1SubjectPublicIdInteractionsRoute
   ApiV1GamesRankingsKindRoute: typeof ApiV1GamesRankingsKindRoute
@@ -722,11 +750,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof Char123LanguageChar125GamesCollectionsIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/{-$language}/games/yearbook/{-$year}': {
+      id: '/{-$language}/games/yearbook/{-$year}'
+      path: '/{-$language}/games/yearbook/{-$year}'
+      fullPath: '/{-$language}/games/yearbook/{-$year}'
+      preLoaderRoute: typeof Char123LanguageChar125GamesYearbookChar123YearChar125RouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/{-$language}/sites/$publicId/{-$slug}': {
       id: '/{-$language}/sites/$publicId/{-$slug}'
       path: '/{-$language}/sites/$publicId/{-$slug}'
       fullPath: '/{-$language}/sites/$publicId/{-$slug}'
       preLoaderRoute: typeof Char123LanguageChar125SitesPublicIdChar123SlugChar125RouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/{-$language}/sites/yearbook/{-$year}': {
+      id: '/{-$language}/sites/yearbook/{-$year}'
+      path: '/{-$language}/sites/yearbook/{-$year}'
+      fullPath: '/{-$language}/sites/yearbook/{-$year}'
+      preLoaderRoute: typeof Char123LanguageChar125SitesYearbookChar123YearChar125RouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/v1/$subject/$publicId/interactions': {
@@ -869,8 +911,12 @@ const rootRouteChildren: RootRouteChildren = {
   ApiV1StartWeatherRoute: ApiV1StartWeatherRoute,
   Char123LanguageChar125GamesPublicIdChar123SlugChar125Route:
     Char123LanguageChar125GamesPublicIdChar123SlugChar125Route,
+  Char123LanguageChar125GamesYearbookChar123YearChar125Route:
+    Char123LanguageChar125GamesYearbookChar123YearChar125Route,
   Char123LanguageChar125SitesPublicIdChar123SlugChar125Route:
     Char123LanguageChar125SitesPublicIdChar123SlugChar125Route,
+  Char123LanguageChar125SitesYearbookChar123YearChar125Route:
+    Char123LanguageChar125SitesYearbookChar123YearChar125Route,
   Char123LanguageChar125GamesCollectionsIndexRoute:
     Char123LanguageChar125GamesCollectionsIndexRoute,
   ApiV1SubjectPublicIdInteractionsRoute: ApiV1SubjectPublicIdInteractionsRoute,

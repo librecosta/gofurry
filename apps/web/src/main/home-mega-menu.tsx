@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react'
 import { Link } from '@tanstack/react-router'
 import { Tabs } from '@base-ui/react/tabs'
 import { ArrowUpRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowUpRight'
+import { BookOpenIcon } from '@phosphor-icons/react/dist/ssr/BookOpen'
 import { BrowsersIcon } from '@phosphor-icons/react/dist/ssr/Browsers'
 import { CompassIcon } from '@phosphor-icons/react/dist/ssr/Compass'
 import { GameControllerIcon } from '@phosphor-icons/react/dist/ssr/GameController'
@@ -23,6 +24,8 @@ const groups = [
       description: { en: 'Discover communities and the furry web', zh: '探索兽圈社区与站点' } },
     { path: '/sites/directory', icon: ListBulletsIcon, label: { en: 'Site directory', zh: '网站目录' },
       description: { en: 'Browse websites by category and tag', zh: '按分类和标签浏览网站' } },
+    { path: '/sites/yearbook', icon: BookOpenIcon, label: { en: 'Sites Yearbook', zh: '网站年鉴' },
+      description: { en: 'Review annual listings and observations', zh: '回顾年度收录与观测' } },
   ] },
   { id: 'games', icon: GameControllerIcon, label: { en: 'Games', zh: '游戏' }, links: [
     { path: '/games', icon: CompassIcon, label: { en: 'Overview', zh: '游戏概览' },
@@ -31,6 +34,8 @@ const groups = [
       description: { en: 'Find games by genre and platform', zh: '按类型和平台查找游戏' } },
     { path: '/games/collections', icon: StackIcon, label: { en: 'Collections', zh: '游戏合集' },
       description: { en: 'Browse curated groups of games', zh: '浏览编辑精选的游戏合集' } },
+    { path: '/games/yearbook', icon: BookOpenIcon, label: { en: 'Games Yearbook', zh: '游戏年鉴' },
+      description: { en: 'Review annual releases and listings', zh: '回顾年度发行与收录' } },
   ] },
   { id: 'products', icon: SquaresFourIcon, label: { en: 'Products', zh: '产品' }, links: [
     { path: '/start', icon: BrowsersIcon, label: { en: 'GoFurry Start', zh: 'GoFurry 起始页' },
@@ -79,7 +84,7 @@ export function HomeMegaMenu({ id, locale, region, panelRef, focusOnMount, onEnt
               </span><span className={styles.description}>{description[locale]}</span></span>
             </>
             return typeof path === 'string' && path !== '/start'
-              ? <Link key={href} to={href} onClick={onNavigate}>{content}</Link>
+              ? <Link key={href} to={href} activeOptions={{ exact: path === '/games' || path === '/sites' }} onClick={onNavigate}>{content}</Link>
               : <a key={href} href={href} onClick={onNavigate}>{content}</a>
           })}
         </Tabs.Panel>)}

@@ -1,6 +1,7 @@
 package routers
 
 import (
+	"context"
 	"time"
 
 	"github.com/gofiber/fiber/v3"
@@ -43,6 +44,7 @@ func registerURLs(v1 fiber.Router, visibility, backgrounds, suggestions, locatio
 	sites("/sites/random", handlers.NavigationRandom(discovery))
 	sites("/sites/directory", handlers.NavigationDirectory(discovery, region))
 	sites("/sites/search", handlers.NavigationSearch(discovery, region))
+	sites("/sites/yearbook", handlers.ChannelYearbook(directory.SitesYearbook))
 	sites("/sites/:publicID", handlers.SiteDetail(directory, discovery, yearbooks, interactionsEnabled))
 	games("/games/showcase", showcase)
 	games("/games/random", handlers.RandomGame(directory, market))
@@ -52,6 +54,9 @@ func registerURLs(v1 fiber.Router, visibility, backgrounds, suggestions, locatio
 	games("/games/directory", handlers.GameChannel(directory, market, "directory"))
 	games("/games/collections", handlers.GameChannel(directory, market, "collections"))
 	games("/games/collections/:publicID", handlers.GameChannel(directory, market, "members"))
+	games("/games/yearbook", handlers.ChannelYearbook(func(ctx context.Context, year int32) (catalog.GamesYearbook, error) {
+		return directory.GamesYearbook(ctx, year, market.Egress)
+	}))
 	games("/games/:publicID/insights", handlers.GameProfileSecondary(directory, market, false))
 	games("/games/:publicID/gallery", handlers.GameGallery(directory, market))
 	games("/games/:publicID/news", handlers.GameProfileSecondary(directory, market, true))

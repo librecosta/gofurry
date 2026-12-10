@@ -8,6 +8,55 @@ const site = `/sites/${id}/example-community`
 const yearbook = site + '/yearbook/2025'
 const collection = `${api}/api/v1/sites/${id}/yearbooks`
 
+test('channel yearbook uses a temporary current-year redirect, localized reports and visibility headers', async ({ request, browser }) => {
+  const year = new Date().getUTCFullYear()
+  for (const [base, locale, alternate] of [[cn, 'zh', '/en'], [intl, 'en', '/zh']]) {
+    for (const channel of ['games', 'sites']) {
+      const entry = `${base}/${channel}/yearbook`
+      const redirect = await request.get(entry, { maxRedirects: 0 })
+      expect(redirect.status()).toBe(302)
+      expect(redirect.headers().location).toBe(`/${channel}/yearbook/${year}`)
+      expect(redirect.headers()['cache-control']).toBe('no-store')
+      for (const suffix of ['bad', String(year + 1)]) {
+        const missing = await request.get(`${entry}/${suffix}`)
+        expect(missing.status()).toBe(404)
+        expect(missing.headers()['cache-control']).toBe('no-store')
+      }
+      const report = await request.get(`${entry}/${year}`, { headers: { Cookie: 'gf-main-content=NSFW' } })
+      expect(report.status()).toBe(200)
+      if (base === intl) {
+        expect(report.headers()['cache-control']).toBe('private, no-store')
+        expect(report.headers().vary).toMatch(/cookie/i)
+        expect(report.headers()['x-robots-tag']).toMatch(/noindex/i)
+      } else {
+        expect(report.headers()['cache-control']).toBe('public, max-age=0, must-revalidate')
+      }
+      const html = await report.text()
+      expect(html).toContain(`<html lang="${locale}"`)
+      expect(html.toLowerCase()).toMatch(new RegExp(`<link rel="alternate" hreflang="${locale === 'en' ? 'zh' : 'en'}" href="[^" ]+${alternate}/${channel}/yearbook/${year}"`))
+    }
+  }
+  const context = await browser.newContext({ viewport: { width: 360, height: 740 }, colorScheme: 'dark', reducedMotion: 'reduce' })
+  try {
+    const page = await context.newPage()
+    await page.goto(`${cn}/games/yearbook/${year}`)
+    await expect(page.getByRole('heading', { level: 1, name: `${year} 游戏年鉴` })).toBeVisible()
+    await expect(page.getByRole('navigation', { name: '游戏', exact: true }).getByRole('link', { name: '游戏年鉴' })).toHaveAttribute('aria-current', 'location')
+    const picker = page.getByRole('combobox', { name: '选择年份' })
+    await picker.click()
+    const historical = page.getByRole('option').filter({ hasNotText: String(year) }).first()
+    if (await historical.count()) {
+      const selected = await historical.innerText()
+      await historical.click()
+      await expect(page).toHaveURL(new RegExp(`/games/yearbook/${selected}$`))
+      await expect(page.getByRole('heading', { level: 1, name: `${selected} 游戏年鉴` })).toBeVisible()
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
+  } finally {
+    await context.close()
+  }
+})
+
 test('published yearbook is indexed in its own locale and linked from the Site', async ({ request, browser }) => {
   for (const [base, origin, prefix, locale, title] of [
     [cn, 'https://cn.catalog.example', '', 'zh', '示例社区 · 2025 年站点年鉴'],
@@ -20,7 +69,8 @@ test('published yearbook is indexed in its own locale and linked from the Site',
     })
     expect(response.status()).toBe(200)
     expect(response.headers()['cache-control']).toBe('public, max-age=0, must-revalidate')
-    expect(response.headers()['vary'] ?? '').not.toMatch(/cookie/i)
+    if (base === intl) expect(response.headers()['vary']).toMatch(/cookie/i)
+    else expect(response.headers()['vary'] ?? '').not.toMatch(/cookie/i)
     const html = await response.text()
     expect(html).toContain(`<html lang="${locale}"`)
     expect(html).toContain(`<title>${title}</title>`)
@@ -40,7 +90,7 @@ test('published yearbook is indexed in its own locale and linked from the Site',
     await expect(page.locator('link[rel=alternate][hreflang=en]')).toHaveAttribute('href', 'https://cn.catalog.example/en' + yearbook)
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)
     expect(overflow).toBe(false)
-    await page.getByRole('navigation', { name: '网站', exact: true }).getByRole('link', { name: '网站目录' }).focus()
+    await page.getByRole('navigation', { name: '网站', exact: true }).getByRole('link', { name: '网站年鉴' }).focus()
     await page.keyboard.press('Tab')
     await expect(page.getByRole('navigation', { name: '当前位置' }).getByRole('link', { name: '网站目录' })).toBeFocused()
     const darkText = await page.locator('main').evaluate(el => getComputedStyle(el).color)

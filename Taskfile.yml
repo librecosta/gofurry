@@ -74,6 +74,12 @@ tasks:
     cmds:
       - go -C services/api test ./internal/collection -run '^TestNative(V2Results|FirstCollectionDelivery)$' -count=1 -v -args -native-v2-results-config "{{.RESULTS_CONFIG}}"
       - go -C services/api test ./internal/management -run '^TestNative(HarvestInventory|ManagedImageReclamation|ManagementSnapshot|SiteIntake)$' -count=1 -v -args -native-harvest-inventory-config "{{.INVENTORY_CONFIG}}"
+  check:yearbook:channel:
+    desc: Verify channel yearbooks against a disposable loopback PostgreSQL 18 database
+    requires:
+      vars: [CONFIG]
+    cmds:
+      - go -C services/api test ./internal/management -run '^TestNativeChannelYearbook$' -count=1 -v -args -native-channel-yearbook-config "{{.CONFIG}}"
   check:wallpapers:
     cmds:
       - go -C services/api test ./internal/wallpaper ./internal/management ./internal/storage ./internal/platform

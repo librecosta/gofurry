@@ -16,6 +16,7 @@ export function ChannelNavigation({ pathname, locale, region }: { pathname: stri
   if (channel !== 'sites' && channel !== 'games') return null
 
   const currentSection = !section ? path
+    : section === 'yearbook' ? `/${channel}/yearbook`
     : channel === 'games' && section === 'collections' ? '/games/collections'
     : `/${channel}/directory`
   const { label, items } = channelDestinations[channel]

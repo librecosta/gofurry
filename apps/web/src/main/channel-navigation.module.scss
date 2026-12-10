@@ -6,7 +6,7 @@
 .actions { display: flex; flex: none; align-items: center; gap: var(--space-4); }
 .random { white-space: nowrap; }
 
-@container (inline-size < 288px) {
+@container (inline-size < 400px) {
   .container > nav {
     --channel-nav-gap: var(--space-8);
     min-inline-size: 0;
