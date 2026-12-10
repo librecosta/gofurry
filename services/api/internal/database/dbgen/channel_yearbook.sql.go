@@ -17,7 +17,7 @@ WITH clock AS (
   make_date($1::int,1,1) AS first_day,
   make_date($1::int+1,1,1) AS next_year FROM clock
 ), visible AS MATERIALIZED (
- SELECT id,first_published_at,intake_display_source FROM game_channel_public
+ SELECT id,first_published_at FROM game_channel_public
 ), v2_bindings AS MATERIALIZED (
  SELECT b.id,b.id::text AS key FROM collection_bindings b JOIN visible v ON v.id=b.game_id
  JOIN collection_sources s ON s.id=b.source_id WHERE s.namespace='harvest-v2' AND s.provider='steam'
@@ -26,33 +26,50 @@ WITH clock AS (
 ), additions AS MATERIALIZED (
  SELECT (v.first_published_at AT TIME ZONE 'UTC')::date AS day
  FROM visible v CROSS JOIN bounds b WHERE v.first_published_at<=b.now
-), changes AS MATERIALIZED (
- SELECT game_id AS id,day,code FROM game_yearbook_changes($2::text,'0001-01-01','infinity') c(game_id,id,day,code,market,currency,observed_at,previous_observed_at,before_value,after_value)
+), annual_changes AS MATERIALIZED (
+ SELECT c.game_id AS id,c.code FROM bounds b
+ CROSS JOIN LATERAL game_yearbook_changes($2::text,b.first_day,b.next_year)
+  c(game_id,id,day,code,market,currency,observed_at,previous_observed_at,before_value,after_value)
 ), official AS MATERIALIZED (
  SELECT min(published_at AT TIME ZONE 'UTC')::date AS day
  FROM game_yearbook_announcements($2::text) a(game_id,app_id,gid,article_id,published_at,language,observed_at,title,url) GROUP BY app_id,gid
-), player_days AS MATERIALIZED (
- SELECT DISTINCT v.id,d.utc_day AS day
- FROM visible v JOIN game_sources s ON s.game_id=v.id AND s.platform_code='steam' AND NOT s.demo
- JOIN game_player_daily d ON d.game_source_id=s.id CROSS JOIN bounds b
- WHERE d.utc_day<=b.today AND EXISTS (
-  SELECT 1 FROM game_player_sample_points(d.samples) p
-  WHERE (d.egress_region=$2::text OR p.sample->>3 IN (SELECT key FROM v2_bindings))
-   AND (d.utc_day<b.today OR (p.sample->>1)::timestamptz<=b.now)
- )
-), price_days AS MATERIALIZED (
- SELECT DISTINCT v.id,p.utc_day AS day
+), annual_players AS (
+ SELECT count(DISTINCT p.game_id) AS games,count(DISTINCT (p.game_id,p.utc_day)) AS game_days
+ FROM bounds b CROSS JOIN LATERAL game_yearbook_player_samples($2::text,b.first_day,b.next_year) p(game_id,utc_day,players)
+), price_evidence AS NOT MATERIALIZED (
+ SELECT v.id,p.utc_day AS day
  FROM visible v JOIN game_sources s ON s.game_id=v.id AND s.platform_code='steam' AND NOT s.demo
  JOIN game_price_observations p ON p.game_source_id=s.id CROSS JOIN bounds b
  WHERE p.observed_at<=b.now AND (p.egress_region=$2::text OR p.binding_id IN (SELECT id FROM v2_bindings))
+), annual_prices AS (
+ SELECT count(DISTINCT p.id) AS games,count(DISTINCT (p.id,p.day)) AS game_days
+ FROM price_evidence p,bounds b WHERE p.day>=b.first_day AND p.day<b.next_year
+), player_candidate_years AS (
+ SELECT generate_series(extract(year FROM min(utc_day))::int,extract(year FROM max(utc_day))::int) AS year
+ FROM game_player_daily WHERE utc_day<=(transaction_timestamp() AT TIME ZONE 'UTC')::date
+), change_candidate_years AS (
+ SELECT DISTINCT extract(year FROM e.day)::int AS year FROM steam_game_changes e CROSS JOIN bounds b WHERE e.day<=b.today
+), ended_event_years AS (
+ SELECT y.year
+ FROM public_game_events e CROSS JOIN LATERAL generate_series(
+  extract(year FROM coalesce(e.start_date,(e.start_at AT TIME ZONE 'UTC')::date))::int,
+  extract(year FROM coalesce(e.end_date-1,((e.end_at-interval '1 microsecond') AT TIME ZONE 'UTC')::date))::int
+ ) AS y(year)
+ WHERE NOT e.cancelled AND coalesce(e.end_at<=transaction_timestamp(),
+  e.end_date<=(transaction_timestamp() AT TIME ZONE e.time_zone)::date)
 ), years AS (
  SELECT current_year AS year FROM bounds
  UNION SELECT extract(year FROM day_start)::int FROM releases
  UNION SELECT extract(year FROM day)::int FROM additions
- UNION SELECT extract(year FROM day)::int FROM changes
+ UNION SELECT $1::int WHERE EXISTS (SELECT 1 FROM annual_changes)
+ UNION SELECT y.year FROM change_candidate_years y WHERE y.year<>$1::int AND EXISTS (
+  SELECT 1 FROM game_yearbook_change_evidence($2::text,make_date(y.year,1,1),make_date(y.year+1,1,1)))
  UNION SELECT extract(year FROM day)::int FROM official
- UNION SELECT extract(year FROM day)::int FROM player_days
- UNION SELECT extract(year FROM day)::int FROM price_days
+ UNION SELECT $1::int FROM annual_players WHERE games>0
+ UNION SELECT y.year FROM player_candidate_years y WHERE y.year<>$1::int AND EXISTS (
+  SELECT 1 FROM game_yearbook_player_evidence($2::text,make_date(y.year,1,1),make_date(y.year+1,1,1)))
+ UNION SELECT extract(year FROM day)::int FROM price_evidence
+ UNION SELECT year FROM ended_event_years
  UNION SELECT extract(year FROM i.utc_day)::int FROM game_interaction_days i JOIN visible v ON v.id=i.game_id
  CROSS JOIN bounds b WHERE i.utc_day<=b.today AND (i.detail_views>0 OR i.outbound_clicks>0)
 ), annual_releases AS (
@@ -61,8 +78,6 @@ WITH clock AS (
 ), monthly_additions AS (
  SELECT extract(month FROM day)::int AS month,count(*) AS n
  FROM additions,bounds WHERE day>=first_day AND day<next_year GROUP BY 1
-), annual_changes AS (
- SELECT id,code FROM changes,bounds WHERE day>=first_day AND day<next_year
 )
 SELECT jsonb_build_object(
  'years',(SELECT jsonb_agg(year ORDER BY year DESC) FROM years WHERE year BETWEEN 1 AND current_year),
@@ -80,10 +95,10 @@ SELECT jsonb_build_object(
  'year_precision_releases',coalesce((SELECT sum(n) FROM annual_releases WHERE precision='year'),0),
  'changes',coalesce((SELECT jsonb_object_agg(code,n) FROM (SELECT code,count(*) AS n FROM annual_changes GROUP BY code) c),'{}'::jsonb),
  'coverage',jsonb_build_object(
-  'player_games',(SELECT count(DISTINCT id) FROM player_days WHERE day>=first_day AND day<next_year),
-  'player_game_days',(SELECT count(*) FROM player_days WHERE day>=first_day AND day<next_year),
-  'price_games',(SELECT count(DISTINCT id) FROM price_days WHERE day>=first_day AND day<next_year),
-  'price_game_days',(SELECT count(*) FROM price_days WHERE day>=first_day AND day<next_year)))::jsonb AS report
+  'player_games',(SELECT games FROM annual_players),
+  'player_game_days',(SELECT game_days FROM annual_players),
+  'price_games',(SELECT games FROM annual_prices),
+  'price_game_days',(SELECT game_days FROM annual_prices)))::jsonb AS report
 FROM bounds
 `
 
@@ -110,35 +125,50 @@ WITH clock AS (
  SELECT id,first_published_at FROM site_public_navigation
 ), additions AS MATERIALIZED (
  SELECT (v.first_published_at AT TIME ZONE 'UTC')::date AS day FROM visible v,bounds b WHERE v.first_published_at<=b.now
-), coverage AS MATERIALIZED (
- SELECT site_id,month,bit_or(mask) AS mask
- FROM site_channel_yearbook_coverage('0001-01-01','infinity')
+), annual_coverage AS MATERIALIZED (
+ SELECT c.site_id,c.month,bit_or(c.mask) AS mask FROM bounds b
+ CROSS JOIN LATERAL site_channel_yearbook_coverage(b.first_day,b.next_year)
   c(site_id,address_id,address_from,source_key,capability,scope_key,month,mask,last_confirmed_at,last_result)
- GROUP BY site_id,month
-), events AS MATERIALIZED (
- SELECT (event_at AT TIME ZONE 'UTC')::date AS day,category
- FROM site_channel_yearbook_events('0001-01-01','infinity')
-  e(site_id,id,event_at,category,kind,before_value,after_value,effective_on,confirmed_at,egress,detail)
+ WHERE c.mask<>0 GROUP BY c.site_id,c.month
+), annual_events AS (
+ SELECT e.category,count(*) AS n FROM bounds b
+ CROSS JOIN LATERAL site_channel_yearbook_events(b.first_day,b.next_year)
+  e(site_id,id,event_at,category,kind,before_value,after_value,effective_on,confirmed_at,egress,detail) GROUP BY e.category
+), coverage_candidate_years AS (
+ SELECT DISTINCT extract(year FROM c.month)::int AS year FROM site_web_v2_coverage c
+ JOIN visible v ON v.id=c.site_id CROSS JOIN bounds b WHERE c.month<=b.today AND c.day_mask<>0
+), event_candidate_years AS (
+ SELECT extract(year FROM coalesce(h.effective_on,(h.confirmed_at AT TIME ZONE 'UTC')::date))::int AS year
+ FROM site_operating_history h JOIN visible v ON v.id=h.site_id WHERE h.confirmed_at<=transaction_timestamp()
+ UNION SELECT extract(year FROM p.effective_from AT TIME ZONE 'UTC')::int
+ FROM site_address_periods p JOIN site_addresses a ON a.id=p.address_id JOIN visible v ON v.id=a.site_id
+ WHERE p.kind='primary' AND p.effective_from<=transaction_timestamp()
+ UNION SELECT extract(year FROM e.observed_at AT TIME ZONE 'UTC')::int
+ FROM site_web_v2_changes e JOIN visible v ON v.id=e.site_id WHERE e.event_kind='change' AND e.observed_at<=transaction_timestamp()
 ), editions AS MATERIALIZED (
  SELECT year FROM site_channel_yearbook_editions($2::integer) e(site_id,year,edition,released_at)
 ), years AS (
  SELECT current_year AS year FROM bounds
  UNION SELECT extract(year FROM day)::int FROM additions
- UNION SELECT extract(year FROM month)::int FROM coverage WHERE mask<>0
- UNION SELECT extract(year FROM day)::int FROM events
+ UNION SELECT $1::int WHERE EXISTS (SELECT 1 FROM annual_coverage)
+ UNION SELECT y.year FROM coverage_candidate_years y WHERE y.year<>$1::int AND EXISTS (
+  SELECT 1 FROM site_channel_yearbook_coverage(make_date(y.year,1,1),make_date(y.year+1,1,1))
+   c(site_id,address_id,address_from,source_key,capability,scope_key,month,mask,last_confirmed_at,last_result) WHERE c.mask<>0)
+ UNION SELECT $1::int WHERE EXISTS (SELECT 1 FROM annual_events)
+ UNION SELECT y.year FROM event_candidate_years y WHERE y.year<>$1::int AND EXISTS (
+  SELECT 1 FROM site_channel_yearbook_events(make_date(y.year,1,1),make_date(y.year+1,1,1)))
  UNION SELECT year FROM editions
  UNION SELECT extract(year FROM i.utc_day)::int FROM site_interaction_days i JOIN visible v ON v.id=i.site_id
  CROSS JOIN bounds b WHERE i.utc_day<=b.today
 ), monthly_additions AS (
  SELECT extract(month FROM day)::int AS month,count(*) AS n
  FROM additions,bounds WHERE day>=first_day AND day<next_year GROUP BY 1
-), annual_coverage AS MATERIALIZED (
- SELECT site_id,month,mask FROM coverage,bounds WHERE month>=first_day AND month<next_year AND mask<>0
 ), daily AS (
- SELECT day,count(c.site_id) AS n
+ SELECT day,coalesce(sum(c.n),0)::bigint AS n
  FROM bounds b CROSS JOIN LATERAL generate_series(0,least(b.today,b.next_year-1)-b.first_day) i
  CROSS JOIN LATERAL (SELECT b.first_day+i AS day) d
- LEFT JOIN annual_coverage c ON c.month=date_trunc('month',d.day)::date AND (c.mask & (1::bigint << (d.day-c.month)))<>0
+ LEFT JOIN (SELECT month,mask,count(*) AS n FROM annual_coverage GROUP BY month,mask) c
+  ON c.month=date_trunc('month',d.day)::date AND (c.mask & (1::bigint << (d.day-c.month)))<>0
  GROUP BY day
 )
 SELECT jsonb_build_object(
@@ -148,9 +178,9 @@ SELECT jsonb_build_object(
   FROM generate_series(1,12) m LEFT JOIN monthly_additions a ON a.month=m),
  'metrics',jsonb_build_object('added',coalesce((SELECT sum(n) FROM monthly_additions),0),
   'observed',(SELECT count(DISTINCT site_id) FROM annual_coverage),
-  'operating_changes',(SELECT count(*) FROM events WHERE category='operating' AND day>=first_day AND day<next_year),
-  'technical_changes',(SELECT count(*) FROM events WHERE category='technical' AND day>=first_day AND day<next_year),
-  'address_migrations',(SELECT count(*) FROM events WHERE category='address' AND day>=first_day AND day<next_year),
+  'operating_changes',coalesce((SELECT n FROM annual_events WHERE category='operating'),0),
+  'technical_changes',coalesce((SELECT n FROM annual_events WHERE category='technical'),0),
+  'address_migrations',coalesce((SELECT n FROM annual_events WHERE category='address'),0),
   'individual_yearbooks',(SELECT count(*) FROM editions WHERE year=$1::int)),
  'coverage',jsonb_build_object('site_days',coalesce((SELECT sum(n) FROM daily),0),
   'observed_days',(SELECT count(*) FROM daily WHERE n>0),

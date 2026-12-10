@@ -2,12 +2,12 @@ import { CalendarDotsIcon } from '@phosphor-icons/react/dist/ssr/CalendarDots'
 import { GameControllerIcon } from '@phosphor-icons/react/dist/ssr/GameController'
 import { XCircleIcon } from '@phosphor-icons/react/dist/ssr/XCircle'
 import { useHydrated } from '@tanstack/react-router'
-import { useRef, type KeyboardEvent } from 'react'
+import { useMemo, useRef, type KeyboardEvent } from 'react'
 import type { Region } from '../locale-path'
 import { EmptyState } from '../main/ui/feedback'
 import { MediaFrame } from '../main/ui/media-frame'
 import { SectionHeader } from '../main/ui/editorial'
-import { addDays, dayDate, monthWeeks, overlaps, weekEventSegments, type CalendarKind, type CalendarReport, type CalendarScope } from './calendar-data'
+import { addDays, dayDate, monthWeeks, weekEventSegments, type CalendarKind, type CalendarReport, type CalendarScope } from './calendar-data'
 import { EventCard, eventDates, EventTrigger } from './calendar-event'
 import { calendarCopy } from './calendar-messages'
 import { CalendarGameCard, gamePhase } from './calendar-releases'
@@ -24,15 +24,31 @@ export function CalendarMonth({ report, selected, today, scope, region, kind, on
   const dayHeading = new Intl.DateTimeFormat(locale, { timeZone: 'UTC', month: 'long', day: 'numeric' })
   const number = new Intl.NumberFormat(locale).format
   const grid = useRef<HTMLDivElement>(null)
-  const weeks = monthWeeks(report.from, report.until)
-  const releases = new Map<string, CalendarReport['dated_games']>()
-  for (const game of report.dated_games) {
-    const items = releases.get(game.day)
-    if (items) items.push(game)
-    else releases.set(game.day, [game])
-  }
+  const { weeks, releases, eventsByDay } = useMemo(() => {
+    const releases = new Map<string, CalendarReport['dated_games']>()
+    const eventsByDay = new Map<string, CalendarReport['events']>()
+    for (const game of report.dated_games) {
+      const items = releases.get(game.day)
+      if (items) items.push(game)
+      else releases.set(game.day, [game])
+    }
+    for (const event of report.events) {
+      const first = event.start_date < report.from ? report.from : event.start_date
+      const until = event.end_date > report.until ? report.until : event.end_date
+      for (let day = first; day < until; day = addDays(day, 1)) {
+        const items = eventsByDay.get(day)
+        if (items) items.push(event)
+        else eventsByDay.set(day, [event])
+      }
+    }
+    const weeks = monthWeeks(report.from, report.until).map(days => ({
+      days,
+      segments: weekEventSegments(report.events, days, report.from, report.until).filter(item => item.lane < 2),
+    }))
+    return { weeks, releases, eventsByDay }
+  }, [report])
   const selectedGames = releases.get(selected) ?? []
-  const selectedEvents = report.events.filter(event => overlaps(event, selected, addDays(selected, 1)))
+  const selectedEvents = eventsByDay.get(selected) ?? []
 
   function handleDayKey(event: KeyboardEvent<HTMLButtonElement>, day: string) {
     const shifts: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7,
@@ -50,14 +66,13 @@ export function CalendarMonth({ report, selected, today, scope, region, kind, on
   return <div className={styles.monthLayout}>
     <div className={styles.monthGrid} ref={grid}>
       <div className={styles.weekdays} aria-hidden="true">{m.weekdays.map(day => <span key={day}>{day}</span>)}</div>
-      {weeks.map(week => {
-        const segments = weekEventSegments(report.events, week, report.from, report.until).filter(item => item.lane < 2)
+      {weeks.map(({ days: week, segments }) => {
         return <div key={week[0]} className={styles.week}>
           <div className={styles.days}>
             {week.map(day => {
               const outside = day < report.from || day >= report.until
               const games = releases.get(day) ?? []
-              const events = outside ? [] : report.events.filter(event => overlaps(event, day, addDays(day, 1)))
+              const events = eventsByDay.get(day) ?? []
               const lead = games[0]
               const cover = mediaURL(lead?.cover?.thumbnail_url) ?? mediaURL(lead?.cover?.full_url)
               const counts = [games.length && m.gameCount(number(games.length)), events.length && m.eventCount(number(events.length))].filter(Boolean)

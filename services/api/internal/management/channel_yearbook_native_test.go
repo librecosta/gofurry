@@ -226,6 +226,9 @@ INSERT INTO game_player_daily(game_source_id,egress_region,utc_day,samples)
  SELECT g.id,'jp','2024-02-28',jsonb_build_object('0',jsonb_build_array(v.players,'2024-02-28T00:00:00Z',uuidv7(),b.id))
  FROM game_sources g JOIN collection_bindings b ON b.game_source_id=g.id
  JOIN (VALUES ('93001',10),('93002',1000),('93003',100),('93006',3000)) v(app,players) ON v.app=g.external_key;
+INSERT INTO game_player_daily(game_source_id,egress_region,utc_day,samples)
+ SELECT g.id,'jp','2024-03-01',jsonb_build_object('0',jsonb_build_array(2000,'2024-03-01T00:00:00Z',uuidv7(),b.id))
+ FROM game_sources g JOIN collection_bindings b ON b.game_source_id=g.id WHERE g.external_key='93002';
 UPDATE collection_bindings SET effective_until='2024-03-01Z'
  WHERE game_source_id=(SELECT id FROM game_sources WHERE external_key='93003');
 UPDATE game_sources SET active=false WHERE external_key='93003';
@@ -255,6 +258,10 @@ INSERT INTO steam_game_changes(binding_id,day,code,market,locale,egress,before_v
 		players.Months[1].Games == nil || *players.Months[1].Games != 2 || *players.Months[1].Average != 52.5 ||
 		players.Peak[0].Value != 100 || players.Average[1].Value != 5 || players.Average[1].Samples != 2 {
 		t.Fatalf("unexpected cross-exit, zero, or historical player observations: %+v", players)
+	}
+	get("/CN/games/yearbook?year=2024", "NSFW", 200, &games)
+	if games.Coverage.PlayerGames != int64(players.Games) || games.Coverage.PlayerGameDays != int64(players.Days) {
+		t.Fatalf("overview included observations from an unselected Steam source: %+v", games.Coverage)
 	}
 	get("/INTL/games/yearbook/players?year=2024", "NSFW", 200, &players)
 	if players.Games != 3 || players.Peak[0].Value != 3000 {
@@ -387,6 +394,31 @@ INSERT INTO game_events(public_id,status,localizations,content_rating,category,o
 VALUES ('b004000000000024','published','[{"locale":"en","name":"Timed fixture"}]','nsfw','festival','Fixture','hybrid','Fixture hall','https://example.com','Asia/Shanghai','2021-01-01T06:00:00+08:00','2021-01-01T08:00:00+08:00');`)
 	siteMust(t, err)
 	checkGameCalendarEvents(t, get)
+	_, err = pool.Exec(ctx, `
+INSERT INTO game_events(public_id,status,localizations,content_rating,category,organizer,format,location,official_url,time_zone,start_date,end_date,cancelled)
+VALUES
+ ('b004000000000025','published','[{"locale":"en","name":"Cross-year review"}]','sfw','game_jam','','online','','','Pacific/Auckland','2015-12-29','2016-01-03',false),
+ ('b004000000000026','published','[{"locale":"en","name":"Cancelled review"}]','sfw','festival','','online','','','UTC','2017-01-01','2017-01-02',true),
+ ('b004000000000027','published','[{"locale":"en","name":"Restricted review"}]','nsfw','community','','online','','','UTC','2018-01-01','2018-01-02',false),
+ ('b004000000000028','published','[{"locale":"en","name":"Unfinished review"}]','sfw','community','','online','','','UTC','2019-01-01',CURRENT_DATE+30,false),
+ ('b004000000000029','archived','[{"locale":"en","name":"Archived review"}]','sfw','community','','online','','','UTC','2014-01-01','2014-01-02',false);`)
+	siteMust(t, err)
+	for _, year := range []int{2015, 2016} {
+		get(fmt.Sprintf("/CN/games/yearbook?year=%d", year), "NSFW", 200, &games)
+		if games.Metrics.Released != 0 || games.Metrics.Added != 0 || !slices.Contains(games.Years, int32(year)) {
+			t.Fatalf("public event-only year missing: %+v", games)
+		}
+	}
+	for _, year := range []int{2014, 2017, 2018, 2019} {
+		get(fmt.Sprintf("/CN/games/yearbook?year=%d", year), "NSFW", 404, nil)
+	}
+	get("/INTL/games/yearbook?year=2018", "", 404, nil)
+	if cache := get("/INTL/games/yearbook?year=2018", "NSFW", 200, &games); cache != "private, no-store" {
+		t.Fatalf("event-only opt-in cache: %s", cache)
+	}
+	_, err = pool.Exec(ctx, "UPDATE game_events SET status='draft' WHERE public_id='b004000000000025'")
+	siteMust(t, err)
+	get("/CN/games/yearbook?year=2015", "", 404, nil)
 }
 
 func checkGameCalendarFacts(t *testing.T, get func(string, string, int, any) string) {

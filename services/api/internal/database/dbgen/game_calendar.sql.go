@@ -18,28 +18,30 @@ WITH selected AS MATERIALIZED (
   coalesce(f.release_day,(f.release->>'window_end')::date) AS window_end
  FROM game_channel_public g
  CROSS JOIN LATERAL game_channel_facts(g.id,g.intake_display_source,
-  CASE $1::text WHEN 'zh' THEN 'zh-cn' ELSE 'en' END,$3::text,$4::text)
+  CASE $2::text WHEN 'zh' THEN 'zh-cn' ELSE 'en' END,$4::text,$5::text)
   AS f(genres,systems,developers,release_state,release_day,release)
  WHERE f.release_state IN ('released','upcoming')
   AND (g.first_published_at IS NULL OR g.first_published_at <= transaction_timestamp())
+  AND (NOT $3::boolean OR g.public_id>$6::text)
 ), dated AS (
  SELECT id, public_id, slug, release_state, release, window_start, window_end, coalesce(window_start<=window_end AND
   (release->>'precision' IN ('month','quarter','year') OR release->>'precision'='day' AND window_start=window_end), false) AS has_window
  FROM selected
 ), picked AS MATERIALIZED (
  SELECT id, public_id, slug, release_state, release, window_start, window_end, has_window FROM dated
- WHERE CASE WHEN $2::boolean THEN release_state='upcoming' AND NOT has_window
-  AND public_id>$5::text
- ELSE has_window AND window_start<$6::date AND window_end>=$7::date END
- ORDER BY CASE WHEN NOT $2 THEN window_start END,public_id
- LIMIT CASE WHEN $2 THEN 31 ELSE NULL END
+ WHERE CASE WHEN $3::boolean THEN release_state='upcoming' AND NOT has_window
+ ELSE has_window AND window_start<$7::date AND window_end>=$8::date END
+ ORDER BY CASE WHEN NOT $3 THEN window_start END,public_id
+ LIMIT CASE WHEN $3 THEN 31 ELSE NULL END
 )
 SELECT public_id,slug,release_state::text AS release_state,release::jsonb AS release,
- game_published_text(id) AS localizations,game_public_cover(id,$1) AS cover
-FROM picked ORDER BY CASE WHEN NOT $2 THEN window_start END,public_id
+ game_published_text(id) AS localizations,
+ CASE WHEN NOT $1::boolean OR release->>'precision'<>'day' THEN game_public_cover(id,$2) END::jsonb AS cover
+FROM picked ORDER BY CASE WHEN NOT $3 THEN window_start END,public_id
 `
 
 type GameCalendarReleasesParams struct {
+	Overview  bool        `json:"overview"`
 	Locale    string      `json:"locale"`
 	Tba       interface{} `json:"tba"`
 	Country   string      `json:"country"`
@@ -60,6 +62,7 @@ type GameCalendarReleasesRow struct {
 
 func (q *Queries) GameCalendarReleases(ctx context.Context, arg GameCalendarReleasesParams) ([]GameCalendarReleasesRow, error) {
 	rows, err := q.db.Query(ctx, gameCalendarReleases,
+		arg.Overview,
 		arg.Locale,
 		arg.Tba,
 		arg.Country,

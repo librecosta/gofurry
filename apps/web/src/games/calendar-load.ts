@@ -7,7 +7,7 @@ import { readCatalogAPI } from '../catalog/read-api.server'
 import { defaultLocale, localizedPath, type Locale, type Region } from '../locale-path'
 import { readMainContentPreference } from '../preferences'
 import { webConfig } from '../web-config.server'
-import { parseCalendarSearch, type CalendarEvent, type CalendarReport, type CalendarScope, type CalendarSearch, type CalendarTBA } from './calendar-data'
+import { parseCalendarSearch, viewOf, type CalendarEvent, type CalendarReport, type CalendarScope, type CalendarSearch, type CalendarTBA } from './calendar-data'
 import { calendarCopy } from './calendar-messages'
 
 type Result = { state: 'ready'; report: CalendarReport; origin: string; mode: CalendarScope['mode'] } | { state: 'unavailable' }
@@ -41,7 +41,9 @@ const readCalendarPage = createServerFn({ method: 'GET' }).validator((data: { lo
 }).handler(async ({ data }): Promise<Result> => {
   const mode = readMainContentPreference(webConfig().region)
   try {
-    const report = await readCalendarResource<CalendarReport>('calendar', apiCalendarSearch(data.search, data.locale))
+    const query = apiCalendarSearch(data.search, data.locale)
+    if (viewOf(data.search) !== 'month') query.set('view', 'overview')
+    const report = await readCalendarResource<CalendarReport>('calendar', query)
     if (!report) throw new Error('Missing calendar')
     return { state: 'ready', report, mode, origin: publicOrigin() }
   } catch {

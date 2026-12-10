@@ -14,6 +14,7 @@ import (
 type GameCalendarQuery struct {
 	From, Until  time.Time
 	Kind, Locale string
+	Overview     bool
 }
 
 type GameCalendarItem struct {
@@ -68,7 +69,7 @@ func (s *Service) ReadGameCalendar(ctx context.Context, market ChannelMarket, in
 				return out, err
 			}
 			rows, err := q.GameCalendarReleases(ctx, dbgen.GameCalendarReleasesParams{Locale: in.Locale,
-				Country: country, Egress: egress, Tba: false, FromDate: eventPGDate(in.From), UntilDate: eventPGDate(in.Until)})
+				Country: country, Egress: egress, Tba: false, Overview: in.Overview, FromDate: eventPGDate(in.From), UntilDate: eventPGDate(in.Until)})
 			if err != nil {
 				return out, err
 			}

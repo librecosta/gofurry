@@ -65,31 +65,9 @@ WITH bounds AS (
  SELECT make_date(sqlc.arg(report_year)::integer,1,1) AS first_day,
   make_date(sqlc.arg(report_year)::integer+1,1,1) AS until_day,
   (transaction_timestamp() AT TIME ZONE 'UTC')::date AS today
-), steam_sources AS MATERIALIZED (
- SELECT g.id AS game_id,g.intake_display_source,s.id AS source_id,s.active,s.external_key
- FROM game_channel_public g JOIN game_sources s ON s.game_id=g.id AND s.platform_code='steam' AND NOT s.demo
- WHERE NOT EXISTS (SELECT 1 FROM game_source_metadata m WHERE m.game_source_id=s.id AND m.section='details' AND m.payload->>'type'='demo')
-), v2 AS MATERIALIZED (
- SELECT b.id::text AS key FROM collection_bindings b JOIN collection_sources s ON s.id=b.source_id
- WHERE (s.namespace,s.provider)=('harvest-v2','steam') AND b.game_source_id IN (SELECT source_id FROM steam_sources)
-), observations AS MATERIALIZED (
- SELECT s.game_id,s.source_id,s.intake_display_source,s.active,s.external_key,d.utc_day,d.egress_region,
-  (p.sample->>0)::bigint AS players,(p.sample->>1)::timestamptz AS observed_at,
-  date_bin(CASE WHEN v2.key IS NOT NULL THEN interval '1 hour' ELSE interval '30 minutes' END,
-   (p.sample->>1)::timestamptz,'2000-01-01 UTC') AS slot
- FROM steam_sources s JOIN game_player_daily d ON d.game_source_id=s.source_id
- CROSS JOIN bounds b CROSS JOIN LATERAL game_player_sample_points(d.samples) p
- LEFT JOIN v2 ON v2.key=p.sample->>3
- WHERE d.utc_day>=b.first_day AND d.utc_day<b.until_day AND d.utc_day<=b.today
-  AND (d.egress_region=sqlc.arg(egress)::text OR v2.key IS NOT NULL)
-  AND (p.sample->>1)::timestamptz<=transaction_timestamp()
-), source_choice AS (
- SELECT DISTINCT ON (game_id) game_id,source_id FROM observations
- ORDER BY game_id,(source_id=intake_display_source) DESC NULLS LAST,active DESC,external_key,source_id
 ), samples AS (
- SELECT DISTINCT ON (o.game_id,o.slot) o.game_id,o.utc_day,o.players
- FROM observations o JOIN source_choice c USING(game_id,source_id)
- ORDER BY o.game_id,o.slot,o.observed_at DESC,o.egress_region
+ SELECT p.game_id,p.utc_day,p.players FROM bounds b
+ CROSS JOIN LATERAL game_yearbook_player_samples(sqlc.arg(egress)::text,b.first_day,b.until_day) p(game_id,utc_day,players)
 ), per_game_month AS MATERIALIZED (
  SELECT game_id,extract(month FROM utc_day)::integer AS month,count(*) AS samples,count(DISTINCT utc_day) AS days,
   sum(players) AS players,max(players) AS peak FROM samples GROUP BY 1,2

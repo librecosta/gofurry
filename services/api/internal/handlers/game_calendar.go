@@ -39,7 +39,7 @@ func calendarLocale(values map[string]string, market catalog.ChannelMarket) stri
 
 func GameCalendar(service *catalog.Service, market catalog.ChannelMarket) fiber.Handler {
 	return func(c fiber.Ctx) error {
-		p, err := calendarParameters(c, "from", "until", "year", "month", "quarter", "kind", "locale")
+		p, err := calendarParameters(c, "from", "until", "year", "month", "quarter", "kind", "locale", "view")
 		if err != nil {
 			return catalogResponse(c, nil, err)
 		}
@@ -54,6 +54,12 @@ func GameCalendar(service *catalog.Service, market catalog.ChannelMarket) fiber.
 
 func gameCalendarQuery(p map[string]string, market catalog.ChannelMarket, now time.Time) (catalog.GameCalendarQuery, error) {
 	in := catalog.GameCalendarQuery{Kind: p["kind"], Locale: calendarLocale(p, market)}
+	if view := p["view"]; view != "" {
+		if view != "overview" {
+			return in, catalog.ErrInvalid
+		}
+		in.Overview = true
+	}
 	if in.Kind == "" {
 		in.Kind = "all"
 	}

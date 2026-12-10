@@ -11,6 +11,9 @@ end and have not been cancelled.
 `kind` supports `all`, `games` and `events`. `locale` supports `zh` and `en`
 and defaults to the deployment language. The response returns `from`,
 `until`, `as_of`, `dated_games`, `windowed_games` and `events`.
+The quarter and year pages request `view=overview` to omit covers for
+exact-date text rows. Exact-date counts and ordering, windowed game cards
+and event detail are unchanged.
 
 Each game uses the authority selected by `game_channel_facts`, including
 any confirmed Early Access label. It appears at most once per response.
@@ -31,7 +34,9 @@ dates and instants are exclusive. `time_status` is computed on read. For an
 all-day event it uses the current date in the event's zone. `cancelled` is
 independent. An annual activity review can use the event-only calendar
 range and exclude cancelled records. An elapsed schedule alone does not
-establish that an event took place.
+establish that an event took place. A year can be available in the Games
+Yearbook solely because it overlaps a visible, non-cancelled event whose
+scheduled end has passed.
 
 Public routes use the existing Games visibility middleware. CN always reads
 SFW. INTL opt-in has private, non-cacheable responses. Private Management

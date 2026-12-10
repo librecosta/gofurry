@@ -18,18 +18,23 @@ import styles from './calendar.module.scss'
 
 export const eventPalette = { game_jam: 'violet', festival: 'amber', community: 'teal' } as const
 
+function formatEventRange(format: Intl.DateTimeFormat, start: Date, end: Date) {
+  // Node and Chromium can use different ICU spaces for the same range.
+  return format.formatRange(start, end).replace(/[\u00a0\u2009\u202f]/g, ' ')
+}
+
 export function eventDates(event: CalendarEvent, locale: Locale, localTime = false) {
   if (localTime && event.start_at && event.end_at) {
     const format = new Intl.DateTimeFormat(locale, {
       timeZone: event.time_zone, year: 'numeric', month: 'short', day: 'numeric',
       hour: 'numeric', minute: '2-digit',
     })
-    return `${format.formatRange(new Date(event.start_at), new Date(event.end_at))} (${event.time_zone})`
+    return `${formatEventRange(format, new Date(event.start_at), new Date(event.end_at))} (${event.time_zone})`
   }
   const format = new Intl.DateTimeFormat(locale, {
     timeZone: 'UTC', ...(localTime ? { year: 'numeric' } : {}), month: 'short', day: 'numeric',
   })
-  return format.formatRange(dayDate(event.start_date), dayDate(addDays(event.end_date, -1)))
+  return formatEventRange(format, dayDate(event.start_date), dayDate(addDays(event.end_date, -1)))
 }
 
 function eventStatus(event: CalendarEvent, locale: Locale) {

@@ -36,6 +36,8 @@ test('calendar SSR localizes links and content and separates published counts by
 })
 
 test('month clips exclusive event spans, exposes overflow and opens real event details', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', error => errors.push(error.message))
   await page.setViewportSize({ width: 1440, height: 1080 })
   await page.goto(intl + february)
   await expect(page.getByRole('navigation', { name: 'Games', exact: true }).getByRole('link', { name: 'Calendar' })).toHaveAttribute('aria-current', 'page')
@@ -91,6 +93,21 @@ test('month clips exclusive event spans, exposes overflow and opens real event d
   await expect(page.getByRole('region', { name: 'March 5' }).getByText('Nothing scheduled for this day.')).toBeVisible()
   await expect(page.getByRole('region', { name: 'Releases without an exact date' }).getByText('Spring Month Release')).toBeVisible()
   await screenshot(page, 'cross-week-event')
+  expect(errors).toEqual([])
+})
+
+test('calendar overview projects away exact-date covers while retaining month details', async ({ request }) => {
+  const endpoint = process.env.CATALOG_INTL_API + '/api/v1/games/calendar?year=2020&month=2&locale=en'
+  const normal = await request.get(endpoint)
+  const overview = await request.get(endpoint + '&view=overview')
+  expect(normal.status()).toBe(200)
+  expect(overview.status()).toBe(200)
+  const full = await normal.json()
+  const light = await overview.json()
+  expect(full.dated_games.some((game: { cover?: object }) => game.cover)).toBe(true)
+  expect(light.dated_games).toEqual(full.dated_games.map(({ cover: _cover, ...game }: { cover?: object }) => game))
+  expect(light.windowed_games).toEqual(full.windowed_games)
+  expect(light.events).toEqual(full.events)
 })
 
 test('quarter and year previews use URL history and render in a Chinese dark mobile calendar', async ({ page, browser }) => {
