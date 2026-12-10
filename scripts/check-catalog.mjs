@@ -11,6 +11,7 @@ import { sitesFixtureSQL } from './sites-fixture.mjs'
 import { profileFixtureSQL, profileID } from './site-profile-fixture.mjs'
 import { collectionGame, gamesFixtureSQL, memberTwo } from './game-channel-fixture.mjs'
 import { gameProfileFixtureSQL } from './game-profile-fixture.mjs'
+import { gameCalendarFixtureSQL } from './game-calendar-fixture.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const webDir = join(root, 'apps', 'web')
@@ -561,6 +562,11 @@ navigation:
   const historicalHTML = await (await fetch(cn.web + '/en/sites/' + profileID + '/field-guide-1')).text()
   if (!historicalHTML.includes('Historical observation')) throw new Error('Site SSR failed to label old evidence')
   console.log('Site profile: attributed 31/181/365-day HTTP history; detector upgrade and fact withdrawals verified.')
+  for (const region of Object.keys(fixtures)) fixtureSQL(region, gameCalendarFixtureSQL)
+  await runAsync(process.execPath, ['node_modules/@playwright/test/cli.js', 'test', '--config', 'playwright.catalog.config.ts',
+    '--output', 'playwright-report/calendar'], webDir, {
+    ...process.env, CATALOG_CALENDAR_ONLY: '1', CATALOG_CN_WEB: fixtures.CN.web, CATALOG_INTL_WEB: fixtures.INTL.web,
+  })
 } finally {
   if (container && paused) run('docker', ['unpause', container])
   if (redisContainer && redisPaused) run('docker', ['unpause', redisContainer])

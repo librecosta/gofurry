@@ -1,0 +1,229 @@
+import { expect, test, type Page } from '@playwright/test'
+
+const cn = process.env.CATALOG_CN_WEB!
+const intl = process.env.CATALOG_INTL_WEB!
+const february = '/games/calendar?year=2020&month=2'
+const date = (page: Page, day: string) => page.locator(`button[data-date="${day}"]`)
+const bar = (page: Page, name: RegExp) => page.getByRole('button', { name }).and(page.locator('[data-presentation="bar"]'))
+const artifacts = process.env.CALENDAR_SCREENSHOTS
+
+async function screenshot(page: Page, name: string) {
+  if (artifacts) await page.screenshot({ path: `${artifacts}/${name}.png`, fullPage: true, animations: 'disabled' })
+}
+
+test('calendar SSR localizes links and content and separates published counts by region and mode', async ({ request }) => {
+  const regular = await request.get(intl + february)
+  const english = await regular.text()
+  expect(regular.status()).toBe(200)
+  expect(regular.headers().vary).toMatch(/cookie/i)
+  expect(english).toContain('rel="canonical" href="https://intl.catalog.example/games/calendar"')
+  expect(english).toContain('/zh/games/calendar')
+  expect(english).toContain('Across the Burrow Jam')
+  expect(english).not.toMatch(/Restricted Night|Unpublished calendar event/)
+  const optIn = await request.get(intl + february, { headers: { cookie: 'gf-main-content=NSFW' } })
+  expect(optIn.headers()['cache-control']).toBe('private, no-store')
+  expect(await optIn.text()).toContain('Restricted Night')
+  const chinese = await request.get(cn + february, { headers: { cookie: 'gf-main-content=NSFW', 'X-GoFurry-Content-Mode': 'NSFW' } })
+  expect(chinese.status()).toBe(200)
+  expect(chinese.headers()['cache-control']).toBe('public, max-age=0, must-revalidate')
+  const html = await chinese.text()
+  expect(html).toContain('<html lang="zh"')
+  expect(html).toContain('穿越地洞 Game Jam')
+  expect(html).not.toContain('Restricted Night')
+  const redirect = await request.get(cn + '/zh' + february, { maxRedirects: 0 })
+  expect(redirect.status()).toBe(301)
+  expect(redirect.headers().location).toBe(february)
+})
+
+test('month clips exclusive event spans, exposes overflow and opens real event details', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1080 })
+  await page.goto(intl + february)
+  await expect(page.getByRole('navigation', { name: 'Games', exact: true }).getByRole('link', { name: 'Calendar' })).toHaveAttribute('aria-current', 'page')
+  const jam = bar(page, /Across the Burrow Jam/)
+  await expect(jam).toHaveCSS('grid-column', '1 / 7')
+  await expect(bar(page, /Foxlight Festival/)).toHaveCSS('grid-row', '2')
+  await expect(bar(page, /Cancelled Showcase.*Cancelled/)).toBeVisible()
+  await date(page, '2020-02-28').click()
+  await page.keyboard.press('ArrowRight')
+  await expect(date(page, '2020-02-29')).toBeFocused()
+  await expect(date(page, '2020-02-29')).toHaveAttribute('aria-pressed', 'true')
+  const day = page.getByRole('region', { name: 'February 29' })
+  await expect(day.getByRole('button', { name: /Campfire Meetup/ })).toBeVisible()
+  await expect(day.getByRole('link', { name: /A Short Hike/ })).toHaveAttribute('href', /\/games\/7000000000000001\//)
+  await expect(day.getByRole('link', { name: /Pine Observatory.*Early Access/ })).toBeVisible()
+  await expect(day.getByRole('link', { name: /Harbor Signals.*Planned release date passed/ })).toBeVisible()
+  await expect(day.getByText('No cover available').first()).toBeVisible()
+  const preview = date(page, '2020-02-29')
+  const thumbnail = await preview.locator('[data-ratio="game"]').boundingBox()
+  const previewTitle = await preview.getByText('A Short Hike (calendar sample)').boundingBox()
+  expect(previewTitle!.y).toBeGreaterThanOrEqual(thumbnail!.y + thumbnail!.height)
+  if (artifacts) {
+    const cover = day.getByRole('link', { name: /A Short Hike/ }).locator('img')
+    await cover.scrollIntoViewIfNeeded()
+    await expect.poll(() => cover.evaluate(el => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
+  }
+  await screenshot(page, 'month-desktop')
+  await jam.click()
+  const sheet = page.getByRole('dialog', { name: 'Across the Burrow Jam' })
+  await expect(sheet.getByText('Burrow Collective', { exact: false })).toBeVisible()
+  await expect(sheet.getByText('A week of making games together.')).toBeVisible()
+  await expect(sheet.getByRole('link', { name: 'Visit event website' })).toHaveAttribute('href', 'https://example.com/jam')
+  if (artifacts) {
+    const close = sheet.getByRole('button', { name: 'Close' })
+    await expect.poll(async () => {
+      const bounds = await close.boundingBox()
+      return bounds ? bounds.x + bounds.width <= page.viewportSize()!.width : false
+    }).toBe(true)
+    await page.screenshot({ path: `${artifacts}/event-detail.png`, animations: 'disabled' })
+  }
+  await page.keyboard.press('Escape')
+  await expect(jam).toBeFocused()
+  await bar(page, /Twilight Panel/).click()
+  await expect(page.getByRole('dialog').getByText(/Asia\/Shanghai/)).toBeVisible()
+  await expect(page.getByRole('dialog').getByText(/Harbor Hall/)).toBeVisible()
+  await expect(page.getByRole('dialog').getByRole('link', { name: 'Visit event website' })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Next period' }).click()
+  await expect(page).toHaveURL(/month=3/)
+  await expect(bar(page, /Across the Burrow Jam/)).toHaveCount(2)
+  await expect(bar(page, /Across the Burrow Jam/).nth(1)).toHaveCSS('grid-column', '1 / 4')
+  await date(page, '2020-03-05').click()
+  await expect(page.getByRole('region', { name: 'March 5' }).getByText('Nothing scheduled for this day.')).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Releases without an exact date' }).getByText('Spring Month Release')).toBeVisible()
+  await screenshot(page, 'cross-week-event')
+})
+
+test('quarter and year previews use URL history and render in a Chinese dark mobile calendar', async ({ page, browser }) => {
+  await page.setViewportSize({ width: 1024, height: 900 })
+  await page.goto(intl + february)
+  await page.getByRole('radio', { name: 'Quarter' }).click()
+  await expect(page).toHaveURL(/quarter=1/)
+  await expect(page.getByRole('heading', { name: 'Q1 2020' })).toBeVisible()
+  await expect(page.locator('[data-view="quarter"] section')).toHaveCount(3)
+  await screenshot(page, 'quarter-tablet')
+  await page.getByRole('radio', { name: 'Year', exact: true }).click()
+  await expect(page).toHaveURL(/\?year=2020$/)
+  await expect(page.locator('[data-view="year"] section')).toHaveCount(12)
+  await expect(page.getByRole('region', { name: '2020' }).getByText('12 items')).toBeVisible()
+  const undated = page.getByRole('region', { name: 'Releases without an exact date' })
+  await expect(undated.getByText('Spring Quarter Release')).toHaveCount(1)
+  await expect(undated.getByText('Calendar Year Release')).toHaveCount(1)
+  await screenshot(page, 'year-overview')
+  await page.goBack()
+  await expect(page.getByRole('heading', { name: 'Q1 2020' })).toBeVisible()
+  await page.goForward()
+  await expect(page.locator('[data-view="year"]')).toBeVisible()
+  await page.getByRole('region', { name: 'February', exact: true }).getByRole('button', { name: /Open month/ }).click()
+  await expect(page).toHaveURL(/month=2/)
+
+  const mobile = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: 'dark', isMobile: true, hasTouch: true, reducedMotion: 'reduce' })
+  try {
+    const phone = await mobile.newPage()
+    await phone.goto(cn + february)
+    await date(phone, '2020-02-29').tap()
+    await expect(phone.getByRole('region', { name: '2月29日' }).getByText('穿越地洞 Game Jam')).toBeVisible()
+    const bounds = await date(phone, '2020-02-29').boundingBox()
+    const detail = await phone.getByRole('region', { name: '2月29日' }).boundingBox()
+    expect(detail!.y).toBeGreaterThan(bounds!.y + bounds!.height)
+    expect(await phone.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+    await screenshot(phone, 'month-mobile-dark-zh')
+  } finally {
+    await mobile.close()
+  }
+})
+
+test('TBA appends scoped pages and remains idle until opened', async ({ page, context }) => {
+  await context.addCookies([{ url: intl, name: 'gf-main-content', value: 'NSFW' }])
+  const reads: string[] = []
+  page.on('request', request => {
+    const url = new URL(request.url())
+    if (url.pathname.includes('/_serverFn/') && decodeURIComponent(url.search).includes('tba')) reads.push(url.search)
+  })
+  await page.goto(intl + february)
+  const list = page.getByRole('region', { name: 'Release dates to be announced' })
+  expect(reads).toHaveLength(0)
+  await list.getByRole('button', { name: 'Show games with dates TBA' }).click()
+  await expect(list.getByRole('link')).toHaveCount(30)
+  await expect(list.getByText('Restricted calendar game')).toBeVisible()
+  await list.getByRole('button', { name: 'Load more' }).click()
+  await expect(list.getByRole('link')).toHaveCount(34)
+  expect(reads).toHaveLength(2)
+  await page.getByRole('button', { name: 'Next period' }).click()
+  await expect(page).toHaveURL(/month=3/)
+  await expect(list.getByRole('link')).toHaveCount(34)
+  expect(reads).toHaveLength(2)
+  await page.getByRole('radio', { name: 'Events', exact: true }).click()
+  await expect(page).toHaveURL(/kind=events/)
+  await expect(list).toHaveCount(0)
+  await expect(page.getByText('Spring Month Release')).toHaveCount(0)
+  expect(reads).toHaveLength(2)
+})
+
+test('annual event review excludes cancelled and unfinished events and includes both covered years', async ({ page }) => {
+  for (const year of [2020, 2021]) {
+    await page.goto(`${intl}/games/yearbook/${year}`)
+    const attention = page.getByRole('region', { name: 'Community attention' })
+    await attention.scrollIntoViewIfNeeded()
+    const review = page.getByRole('region', { name: 'Annual event review' })
+    await expect(review.getByRole('button', { name: /Year Crossing/ })).toHaveCount(1)
+    await expect(review.getByText('Cancelled Showcase')).toHaveCount(0)
+    await expect(review.getByText('Restricted Night')).toHaveCount(0)
+    if (year === 2020) {
+      await expect(review.getByText(/^5 events/)).toBeVisible()
+      await review.getByRole('button', { name: /Year Crossing/ }).click()
+      await expect(page.getByRole('dialog').getByText('Burrow Collective', { exact: false })).toBeVisible()
+      await page.keyboard.press('Escape')
+      await screenshot(page, 'yearbook-event-review')
+    }
+  }
+  await page.goto(`${intl}/games/yearbook/${new Date().getUTCFullYear()}`)
+  await page.getByRole('region', { name: 'Community attention' }).scrollIntoViewIfNeeded()
+  await expect(page.getByText('Still Scheduled')).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Annual event review' })).toHaveCount(0)
+})
+
+test('switching content mode in another tab closes an in-flight event sheet and preserves the calendar URL', async ({ context, page }) => {
+  await context.addCookies([{ url: intl, name: 'gf-main-content', value: 'NSFW' }])
+  let allowResponse = () => {}
+  let responseReady = () => {}
+  const held = new Promise<void>(resolve => { allowResponse = resolve })
+  const fetched = new Promise<void>(resolve => { responseReady = resolve })
+  await page.route('**/_serverFn/**', async route => {
+    if (!decodeURIComponent(route.request().url()).includes('7000000000000106')) return route.continue()
+    const response = await route.fetch()
+    responseReady()
+    await held
+    // The mode refresh can already have disconnected this browser request.
+    await route.fulfill({ response }).catch(() => {})
+  })
+  const preferences = await context.newPage()
+  try {
+    await preferences.goto(intl + '/games/calendar')
+    await page.goto(intl + february + '&kind=events')
+    await bar(page, /Restricted Night/).click()
+    await fetched
+    await expect(page.getByRole('dialog', { name: 'Restricted Night' })).toBeVisible()
+
+    await preferences.bringToFront()
+    await preferences.getByRole('button', { name: 'Preferences', exact: true }).click()
+    await Promise.all([
+      page.waitForResponse(response => response.request().isNavigationRequest() && response.url() === intl + february + '&kind=events'),
+      preferences.getByRole('radio', { name: 'SFW', exact: true }).click(),
+    ])
+    allowResponse()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(bar(page, /Restricted Night/)).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: 'Feb 2020' })).toBeVisible()
+    await page.bringToFront()
+    await expect(page.getByRole('radio', { name: 'Events', exact: true })).toBeEnabled()
+    await page.getByRole('button', { name: 'Preferences', exact: true }).click()
+    await page.getByRole('radio', { name: '简体中文' }).click()
+    await expect(page).toHaveURL(url => url.pathname === '/zh/games/calendar' &&
+      url.searchParams.get('year') === '2020' && url.searchParams.get('month') === '2' && url.searchParams.get('kind') === 'events')
+    await expect(page.getByRole('heading', { name: '游戏日历', level: 1 })).toBeVisible()
+    await expect(bar(page, /穿越地洞 Game Jam/)).toBeVisible()
+  } finally {
+    allowResponse()
+    await preferences.close()
+  }
+})

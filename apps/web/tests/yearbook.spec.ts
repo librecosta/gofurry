@@ -66,6 +66,7 @@ test('channel yearbook uses a temporary current-year redirect, localized reports
       await expect(page.getByRole('heading', { level: 1, name: `${selected} 游戏年鉴` })).toBeVisible()
       await page.getByRole('button', { name: '下一年度' }).click()
       await expect(page).toHaveURL(new RegExp(`/games/yearbook/${year}$`))
+      await expect(page.getByRole('heading', { level: 1, name: `${year} 游戏年鉴` })).toBeVisible()
       await page.getByRole('button', { name: '上一年度' }).click()
       await expect(page).toHaveURL(new RegExp(`/games/yearbook/${selected}$`))
     }

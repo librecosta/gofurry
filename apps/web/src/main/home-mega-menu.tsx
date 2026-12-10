@@ -12,6 +12,7 @@ import { SquaresFourIcon } from '@phosphor-icons/react/dist/ssr/SquaresFour'
 import { StackIcon } from '@phosphor-icons/react/dist/ssr/Stack'
 import { WrenchIcon } from '@phosphor-icons/react/dist/ssr/Wrench'
 import { motion, useIsPresent } from 'motion/react'
+import { CalendarDotsIcon } from '@phosphor-icons/react/dist/ssr/CalendarDots'
 import { localizedPath, type Locale, type Region } from '../locale-path'
 import { useMotionTiming } from '../motion'
 import { tool4furryOrigins } from './destinations'
@@ -34,6 +35,8 @@ const groups = [
       description: { en: 'Find games by genre and platform', zh: '按类型和平台查找游戏' } },
     { path: '/games/collections', icon: StackIcon, label: { en: 'Collections', zh: '游戏合集' },
       description: { en: 'Browse curated groups of games', zh: '浏览编辑精选的游戏合集' } },
+    { path: '/games/calendar', icon: CalendarDotsIcon, label: { en: 'Calendar', zh: '游戏日历' },
+      description: { en: 'See game releases and upcoming events', zh: '查看发行安排及活动' } },
     { path: '/games/yearbook', icon: BookOpenIcon, label: { en: 'Games Yearbook', zh: '游戏年鉴' },
       description: { en: 'Review annual releases and listings', zh: '回顾年度发行与收录' } },
   ] },

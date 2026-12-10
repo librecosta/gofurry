@@ -1,5 +1,11 @@
 # Games calendar and events
 
+The localized `/games/calendar` uses the current UTC month by default.
+Its URL preserves the period and filter. Only exact releases occupy day
+cells. The Games Yearbook reads the selected year with `kind=events` and
+includes public events that overlap that year, have passed their scheduled
+end and have not been cancelled.
+
 `GET /api/v1/games/calendar` uses the current UTC month by default. Select
 `year=2026`, `year=2026&quarter=4`, `year=2026&month=12`, or `from=2026-12-01&until=2027-01-01`. Explicit ranges are half-open and span at most one year.
 `kind` supports `all`, `games` and `events`. `locale` supports `zh` and `en`

@@ -14,6 +14,7 @@ import { formatTimelineDate } from '../main/ui/timeline-date'
 import type { GamesYearbook } from './channel-data'
 import { changeCategories, type ChangeCategory, type Players, type Rank, type YearbookChange, type YearbookWork } from './games-data'
 import { changeLabels, gamesYearbookCopy } from './games-messages'
+import { GamesEventReview } from './games-event-review'
 import { YearbookSectionData } from './section-data'
 import type { YearbookSelection } from './section-load'
 import { YearbookDetails, YearbookDistribution } from './yearbook-ui'
@@ -134,6 +135,7 @@ export function GamesYearbookSections({ selection, region, report }: { selection
         </YearbookSectionData>
       </section>
     </div>
+    <GamesEventReview selection={selection} />
     <section aria-labelledby="annual-attention" className={base.section}>
       <SectionHeader id="annual-attention" title={m.attention} />
       <YearbookSectionData channel="games" selection={selection} section="attention" title={m.attention}>{data => data.views !== null && data.clicks !== null ?

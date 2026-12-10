@@ -13,6 +13,7 @@ export const channelDestinations = {
       { path: '/games', label: { en: 'Overview', zh: '概览' } },
       { path: '/games/directory', label: { en: 'Directory', zh: '游戏目录' } },
       { path: '/games/collections', label: { en: 'Collections', zh: '游戏合集' } },
+      { path: '/games/calendar', label: { en: 'Calendar', zh: '游戏日历' } },
       { path: '/games/yearbook', label: { en: 'Yearbook', zh: '游戏年鉴' } },
     ],
   },

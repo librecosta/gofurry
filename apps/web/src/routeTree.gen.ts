@@ -24,6 +24,7 @@ import { Route as LabUiIndexRouteImport } from './routes/lab.ui.index'
 import { Route as LabUiMainRouteImport } from './routes/lab.ui.main'
 import { Route as LabUiStartRouteImport } from './routes/lab.ui.start'
 import { Route as Char123LanguageChar125GamesIndexRouteImport } from './routes/{-$language}.games.index'
+import { Route as Char123LanguageChar125GamesCalendarRouteImport } from './routes/{-$language}.games.calendar'
 import { Route as Char123LanguageChar125GamesDirectoryRouteImport } from './routes/{-$language}.games.directory'
 import { Route as Char123LanguageChar125SitesIndexRouteImport } from './routes/{-$language}.sites.index'
 import { Route as Char123LanguageChar125SitesDirectoryRouteImport } from './routes/{-$language}.sites.directory'
@@ -125,6 +126,12 @@ const Char123LanguageChar125GamesIndexRoute =
   Char123LanguageChar125GamesIndexRouteImport.update({
     id: '/{-$language}/games/',
     path: '/{-$language}/games/',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const Char123LanguageChar125GamesCalendarRoute =
+  Char123LanguageChar125GamesCalendarRouteImport.update({
+    id: '/{-$language}/games/calendar',
+    path: '/{-$language}/games/calendar',
     getParentRoute: () => rootRouteImport,
   } as any)
 const Char123LanguageChar125GamesDirectoryRoute =
@@ -277,6 +284,7 @@ export interface FileRoutesByFullPath {
   '/api/v1/advertising': typeof ApiV1AdvertisingRouteWithChildren
   '/lab/ui/main': typeof LabUiMainRoute
   '/lab/ui/start': typeof LabUiStartRoute
+  '/{-$language}/games/calendar': typeof Char123LanguageChar125GamesCalendarRoute
   '/{-$language}/games/directory': typeof Char123LanguageChar125GamesDirectoryRoute
   '/{-$language}/sites/directory': typeof Char123LanguageChar125SitesDirectoryRoute
   '/lab/ui/': typeof LabUiIndexRoute
@@ -317,6 +325,7 @@ export interface FileRoutesByTo {
   '/api/v1/advertising': typeof ApiV1AdvertisingRouteWithChildren
   '/lab/ui/main': typeof LabUiMainRoute
   '/lab/ui/start': typeof LabUiStartRoute
+  '/{-$language}/games/calendar': typeof Char123LanguageChar125GamesCalendarRoute
   '/{-$language}/games/directory': typeof Char123LanguageChar125GamesDirectoryRoute
   '/{-$language}/sites/directory': typeof Char123LanguageChar125SitesDirectoryRoute
   '/lab/ui': typeof LabUiIndexRoute
@@ -359,6 +368,7 @@ export interface FileRoutesById {
   '/api/v1/advertising': typeof ApiV1AdvertisingRouteWithChildren
   '/lab/ui/main': typeof LabUiMainRoute
   '/lab/ui/start': typeof LabUiStartRoute
+  '/{-$language}/games/calendar': typeof Char123LanguageChar125GamesCalendarRoute
   '/{-$language}/games/directory': typeof Char123LanguageChar125GamesDirectoryRoute
   '/{-$language}/sites/directory': typeof Char123LanguageChar125SitesDirectoryRoute
   '/lab/ui/': typeof LabUiIndexRoute
@@ -402,6 +412,7 @@ export interface FileRouteTypes {
     | '/api/v1/advertising'
     | '/lab/ui/main'
     | '/lab/ui/start'
+    | '/{-$language}/games/calendar'
     | '/{-$language}/games/directory'
     | '/{-$language}/sites/directory'
     | '/lab/ui/'
@@ -442,6 +453,7 @@ export interface FileRouteTypes {
     | '/api/v1/advertising'
     | '/lab/ui/main'
     | '/lab/ui/start'
+    | '/{-$language}/games/calendar'
     | '/{-$language}/games/directory'
     | '/{-$language}/sites/directory'
     | '/lab/ui'
@@ -483,6 +495,7 @@ export interface FileRouteTypes {
     | '/api/v1/advertising'
     | '/lab/ui/main'
     | '/lab/ui/start'
+    | '/{-$language}/games/calendar'
     | '/{-$language}/games/directory'
     | '/{-$language}/sites/directory'
     | '/lab/ui/'
@@ -521,6 +534,7 @@ export interface RootRouteChildren {
   Char123LanguageChar125SearchRoute: typeof Char123LanguageChar125SearchRoute
   Char123LanguageChar125IndexRoute: typeof Char123LanguageChar125IndexRoute
   ApiV1AdvertisingRoute: typeof ApiV1AdvertisingRouteWithChildren
+  Char123LanguageChar125GamesCalendarRoute: typeof Char123LanguageChar125GamesCalendarRoute
   Char123LanguageChar125GamesDirectoryRoute: typeof Char123LanguageChar125GamesDirectoryRoute
   Char123LanguageChar125SitesDirectoryRoute: typeof Char123LanguageChar125SitesDirectoryRoute
   Char123LanguageChar125GamesIndexRoute: typeof Char123LanguageChar125GamesIndexRoute
@@ -650,6 +664,13 @@ declare module '@tanstack/react-router' {
       path: '/{-$language}/games'
       fullPath: '/{-$language}/games/'
       preLoaderRoute: typeof Char123LanguageChar125GamesIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/{-$language}/games/calendar': {
+      id: '/{-$language}/games/calendar'
+      path: '/{-$language}/games/calendar'
+      fullPath: '/{-$language}/games/calendar'
+      preLoaderRoute: typeof Char123LanguageChar125GamesCalendarRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/{-$language}/games/directory': {
@@ -895,6 +916,8 @@ const rootRouteChildren: RootRouteChildren = {
   Char123LanguageChar125SearchRoute: Char123LanguageChar125SearchRoute,
   Char123LanguageChar125IndexRoute: Char123LanguageChar125IndexRoute,
   ApiV1AdvertisingRoute: ApiV1AdvertisingRouteWithChildren,
+  Char123LanguageChar125GamesCalendarRoute:
+    Char123LanguageChar125GamesCalendarRoute,
   Char123LanguageChar125GamesDirectoryRoute:
     Char123LanguageChar125GamesDirectoryRoute,
   Char123LanguageChar125SitesDirectoryRoute:
