@@ -9,3 +9,5 @@ The English wordmark uses Nunito ExtraBold 800 from Google Fonts (`Nunito[wght].
 Treat `logo-mini.svg` as the source for symbol geometry. Keep its paths and transform in sync across the three SVGs, and reuse the same wordmark outlines in the horizontal artwork and OG master. The favicon places the symbol at 78 px visible width on a 96 px circular backplate and centers it by its visible bounds. After editing the OG master, export the PNG at the SVG's native 1200 × 630 size with resvg. The current PNG was exported with `resvg-py==0.5.0`.
 
 About reuses the [LibreCosta Admin monochrome mark](https://github.com/librecosta/admin/blob/f68fcc3/apps/web/public/brand/librecosta-monochrome-cutout.svg) as a theme-colored SVG mask.
+
+The [Tool4Furry symbol](https://github.com/librecosta/tool4furry/blob/a14429a384b2cd7df6fc475f5a30642560a368fa/public/brand/tool4furry-symbol.svg) uses the upstream vector paths and the [Tool4Furry BSD notice](../License/tool4furry-editorial-links.txt).

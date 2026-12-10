@@ -40,6 +40,7 @@ test('health probes and direct SSR navigation', async ({ request }) => {
 test('information pages publish localized About metadata and keep placeholders out of search', async ({ request }) => {
   const prefix = process.env.WEB_REGION === 'INTL' ? '/zh' : '/en'
   const alternate = prefix.slice(1)
+  const defaultLanguage = alternate === 'en' ? 'zh' : 'en'
   for (const path of ['/about', '/advertising', '/contact', '/terms', '/privacy', '/legal']) {
     for (const target of [path, prefix + path]) {
       const response = await request.get(target)
@@ -47,10 +48,11 @@ test('information pages publish localized About metadata and keep placeholders o
       const html = await response.text()
       if (path === '/about') {
         const origin = new URL(response.url()).origin
-        const defaultLanguage = alternate === 'en' ? 'zh' : 'en'
+        const language = target === path ? defaultLanguage : alternate
         expect(response.headers()['x-robots-tag']).toBeUndefined()
         expect(html).not.toContain('name="robots" content="noindex"')
-        expect(html).toContain('name="description"')
+        const description = language === 'zh' ? '了解 GoFurry。我们为 Furry 社群提供内容发现与服务' : 'Learn about GoFurry, a discovery and services platform'
+        expect(html).toContain(`name="description" content="${description}`)
         expect(html).toContain(`rel="canonical" href="${origin}${target}"`)
         expect(html).toContain(`rel="alternate" hrefLang="${alternate}" href="${origin}${prefix}/about"`)
         expect(html).toContain(`rel="alternate" hrefLang="${defaultLanguage}" href="${origin}/about"`)
@@ -69,7 +71,9 @@ test('information pages publish localized About metadata and keep placeholders o
 })
 
 test('information navigation and About product destinations work in both languages', async ({ page }) => {
-  const englishPrefix = process.env.WEB_REGION === 'INTL' ? '' : '/en'
+  const international = process.env.WEB_REGION === 'INTL'
+  const englishPrefix = international ? '' : '/en'
+  const domain = international ? 'com' : 'cn'
   await page.goto(englishPrefix + '/about')
   const main = page.getByRole('main')
   const nav = main.getByRole('navigation', { name: 'Information and legal' })
@@ -79,12 +83,13 @@ test('information navigation and About product destinations work in both languag
   await expect(main.getByRole('img', { name: 'GoFurry' })).toBeVisible()
   await expect(main.getByRole('heading', { name: 'Explore the Furry World.' })).toBeVisible()
   for (const [name, path] of [
-    [/^Sites Discover/, '/sites'], [/^Games Explore/, '/games'], [/^Start A personal/, '/start'],
+    [/^Sites Discover/, '/sites'], [/^Games Explore/, '/games'], [/^Start Make your/, '/start'],
     ['Sites Yearbook', '/sites/yearbook'], ['Games Yearbook', '/games/yearbook'],
   ] as const) {
     await expect(main.getByRole('link', { name })).toHaveAttribute('href', englishPrefix + path)
   }
-  await expect(main.getByRole('link', { name: 'LibreCosta' })).toHaveAttribute('href', 'https://librecosta.com/')
+  await expect(main.getByRole('link', { name: 'LibreCosta' })).toHaveAttribute('href', `https://librecosta.${domain}/`)
+  await expect(main.getByRole('link', { name: /^Tool4Furry A browser-based/ })).toHaveAttribute('href', `https://tool4furry.${domain}/`)
 
   for (const name of ['About', 'Advertising', 'Contact', 'Terms of Service', 'Privacy Policy', 'Legal Notice']) {
     const link = nav.getByRole('link', { name, exact: true })
@@ -101,6 +106,31 @@ test('information navigation and About product destinations work in both languag
   await expect(main.getByRole('navigation', { name: '信息与法律' }).getByRole('link', { name: '关于我们' }))
     .toHaveAttribute('aria-current', 'page')
   await expect(main.getByRole('link', { name: '游戏年鉴' })).toHaveAttribute('href', chinesePrefix + '/games/yearbook')
+  await expect(main.getByRole('link', { name: /^Tool4Furry 面向 Furry 创作者/ })).toHaveAttribute('href', `https://tool4furry.${domain}/`)
+})
+
+test('About shows the approved milestones in a horizontal or vertical timeline', async ({ page }) => {
+  const englishPrefix = process.env.WEB_REGION === 'INTL' ? '' : '/en'
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(englishPrefix + '/about')
+  const principles = page.getByRole('region', { name: 'Discovery & Archive' })
+  await expect(principles.getByRole('heading', { level: 3 })).toHaveText([
+    'Discover more works and communities', 'Document an evolving ecosystem',
+  ])
+  const dates = page.getByRole('region', { name: 'Our Story' }).locator('time')
+  await expect(dates).toHaveText(['2025.10.01', '2026.05.16', '2026.10.10'])
+  for (const [index, date] of ['2025-10-01', '2026-05-16', '2026-10-10'].entries()) {
+    await expect(dates.nth(index)).toHaveAttribute('datetime', date)
+  }
+  const desktop = await dates.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().top))
+  expect(desktop[0]).toBe(desktop[2])
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect.poll(() => dates.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().top)))
+    .not.toEqual(desktop)
+  const mobile = await dates.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().top))
+  expect(mobile[0]).toBeLessThan(mobile[1])
+  expect(mobile[1]).toBeLessThan(mobile[2])
 })
 
 test('production excludes the Gallery and section deep links', async ({ request }) => {

@@ -33,3 +33,4 @@ export const footerInformationGroups = [
 ] as const
 
 export const tool4furryOrigins = { CN: 'https://tool4furry.cn/', INTL: 'https://tool4furry.com/' } as const
+export const libreCostaOrigins = { CN: 'https://librecosta.cn/', INTL: 'https://librecosta.com/' } as const

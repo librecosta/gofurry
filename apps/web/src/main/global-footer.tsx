@@ -7,7 +7,7 @@ import { XLogoIcon } from '@phosphor-icons/react/dist/ssr/XLogo'
 import { goFurryTelegram, libreCostaX } from '../community-links'
 import { cnDeploymentFilings, icpFilingLookup } from '../deployment-filings'
 import { localizedPath, type Locale, type Region } from '../locale-path'
-import { footerInformationGroups } from './destinations'
+import { footerInformationGroups, libreCostaOrigins } from './destinations'
 import { IconLink, InternalLink, Link } from './ui/actions'
 import { Tooltip } from './ui/overlays'
 import { PageContainer } from './ui/page-container'
@@ -40,8 +40,8 @@ const communityLinks = [
 ] as const
 
 const attribution = {
-  INTL: { name: 'LibreCosta', href: 'https://librecosta.com/', lang: 'en' },
-  CN: { name: '成都远岸开物科技有限公司', href: 'https://librecosta.cn/', lang: 'zh-Hans' },
+  INTL: { name: 'LibreCosta', href: libreCostaOrigins.INTL, lang: 'en' },
+  CN: { name: '成都远岸开物科技有限公司', href: libreCostaOrigins.CN, lang: 'zh-Hans' },
 } as const
 
 export function GlobalFooter({ locale, region, previewFilings = false }: { locale: Locale; region: Region; previewFilings?: boolean }) {
