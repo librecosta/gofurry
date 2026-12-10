@@ -37,23 +37,70 @@ test('health probes and direct SSR navigation', async ({ request }) => {
   expect(await missing.text()).toMatch(/aria-label="(?:GoFurry footer|GoFurry 页脚)"/)
 })
 
-test('footer information pages have localized routes and noindex responses', async ({ request }) => {
+test('information pages publish localized About metadata and keep placeholders out of search', async ({ request }) => {
   const prefix = process.env.WEB_REGION === 'INTL' ? '/zh' : '/en'
   const alternate = prefix.slice(1)
   for (const path of ['/about', '/advertising', '/contact', '/terms', '/privacy', '/legal']) {
     for (const target of [path, prefix + path]) {
       const response = await request.get(target)
       expect(response.status()).toBe(200)
-      expect(response.headers()['x-robots-tag']).toBe('noindex')
       const html = await response.text()
-      expect(html).toContain('name="robots" content="noindex"')
+      if (path === '/about') {
+        const origin = new URL(response.url()).origin
+        const defaultLanguage = alternate === 'en' ? 'zh' : 'en'
+        expect(response.headers()['x-robots-tag']).toBeUndefined()
+        expect(html).not.toContain('name="robots" content="noindex"')
+        expect(html).toContain('name="description"')
+        expect(html).toContain(`rel="canonical" href="${origin}${target}"`)
+        expect(html).toContain(`rel="alternate" hrefLang="${alternate}" href="${origin}${prefix}/about"`)
+        expect(html).toContain(`rel="alternate" hrefLang="${defaultLanguage}" href="${origin}/about"`)
+      } else {
+        expect(response.headers()['x-robots-tag']).toBe('noindex')
+        expect(html).toContain('name="robots" content="noindex"')
+      }
       expect(html).toContain('href="' + target + '"')
       expect(html).not.toContain('data-variant="channel"')
+      expect(html).not.toContain('data-advertisement')
       if (target.startsWith(prefix + '/')) expect(html).toContain('<html lang="' + alternate + '"')
     }
   }
   expect((await request.get(prefix)).status()).toBe(200)
   expect((await request.get('/fr/about')).status()).toBe(404)
+})
+
+test('information navigation and About product destinations work in both languages', async ({ page }) => {
+  const englishPrefix = process.env.WEB_REGION === 'INTL' ? '' : '/en'
+  await page.goto(englishPrefix + '/about')
+  const main = page.getByRole('main')
+  const nav = main.getByRole('navigation', { name: 'Information and legal' })
+
+  await expect(nav.getByRole('link')).toHaveCount(6)
+  await expect(main.getByRole('heading', { level: 1 })).toHaveText('About')
+  await expect(main.getByRole('img', { name: 'GoFurry' })).toBeVisible()
+  await expect(main.getByRole('heading', { name: 'Explore the Furry World.' })).toBeVisible()
+  for (const [name, path] of [
+    [/^Sites Discover/, '/sites'], [/^Games Explore/, '/games'], [/^Start A personal/, '/start'],
+    ['Sites Yearbook', '/sites/yearbook'], ['Games Yearbook', '/games/yearbook'],
+  ] as const) {
+    await expect(main.getByRole('link', { name })).toHaveAttribute('href', englishPrefix + path)
+  }
+  await expect(main.getByRole('link', { name: 'LibreCosta' })).toHaveAttribute('href', 'https://librecosta.com/')
+
+  for (const name of ['About', 'Advertising', 'Contact', 'Terms of Service', 'Privacy Policy', 'Legal Notice']) {
+    const link = nav.getByRole('link', { name, exact: true })
+    await link.click()
+    await expect(main.getByRole('heading', { level: 1 })).toHaveText(name)
+    await expect(link).toHaveAttribute('aria-current', 'page')
+    await expect(nav.locator('[aria-current="page"]')).toHaveCount(1)
+  }
+
+  const chinesePrefix = englishPrefix ? '' : '/zh'
+  await page.goto(chinesePrefix + '/sites')
+  await page.getByRole('contentinfo').getByRole('link', { name: '关于我们' }).click()
+  await expect(main.getByRole('heading', { level: 1 })).toHaveText('关于我们')
+  await expect(main.getByRole('navigation', { name: '信息与法律' }).getByRole('link', { name: '关于我们' }))
+    .toHaveAttribute('aria-current', 'page')
+  await expect(main.getByRole('link', { name: '游戏年鉴' })).toHaveAttribute('href', chinesePrefix + '/games/yearbook')
 })
 
 test('production excludes the Gallery and section deep links', async ({ request }) => {
@@ -79,7 +126,7 @@ test('public search renders the requested language and only accepts a keyword an
 })
 
 test('the document gauge follows native scrolling and stays scoped to the main site', async ({ page }) => {
-  await page.goto('/about')
+  await page.goto('/contact')
   const gauge = page.locator('[data-document-scroll-gauge]')
   await expect(gauge).toHaveCount(1)
   await expect(gauge).toBeHidden()

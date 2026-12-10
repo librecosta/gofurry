@@ -1,0 +1,108 @@
+.about {
+  font: var(--type-body-weight) var(--type-body-size)/var(--type-body-line) var(--font-sans);
+
+  h2 {
+    margin: 0;
+    font: var(--type-h2-weight) var(--type-h2-size)/var(--type-h2-line) var(--font-sans);
+  }
+
+  p {
+    margin: var(--space-8) 0 0;
+    color: var(--text-secondary);
+  }
+}
+
+.intro {
+  padding-block-end: var(--space-32);
+
+  img { display: block; margin-block-end: var(--space-12); }
+}
+
+.section {
+  padding-block-start: var(--space-24);
+  border-block-start: 1px solid var(--divider);
+
+  & + & { margin-block-start: var(--space-24); }
+}
+
+.products {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-12);
+  margin-block-start: var(--space-16);
+
+  @media (min-width: 1280px) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: var(--space-8);
+  padding: var(--space-16);
+  border-radius: var(--radius-large);
+  color: var(--text);
+  background: var(--product-surface);
+  text-decoration: none;
+
+  @each $palette in 'blue', 'violet', 'teal', 'amber' {
+    &[data-palette='#{$palette}'] {
+      --product-surface: var(--category-#{$palette}-surface);
+      --product-ink: var(--category-#{$palette}-text);
+    }
+  }
+
+  h3 {
+    margin: 0;
+    font: var(--type-h3-weight) var(--type-h3-size)/var(--type-h3-line) var(--font-sans);
+  }
+  p { margin: 0; }
+}
+
+a.card {
+  &:is(:hover, :focus-visible) { color: var(--text); text-decoration: none; }
+  &:is(:hover, :focus-visible) h3 { text-decoration: underline; text-underline-offset: 0.2em; }
+  &:active { color: var(--product-ink); }
+}
+
+.productIcon {
+  flex: none;
+  inline-size: var(--space-20);
+  block-size: var(--space-20);
+  color: var(--product-ink);
+}
+
+.yearbooks {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-12);
+  row-gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.history {
+  display: grid;
+  gap: var(--space-8);
+  margin: var(--space-12) 0 0;
+  padding-inline-start: var(--space-20);
+  list-style: disc;
+
+  li::marker { color: var(--text-secondary); }
+}
+
+.librecosta {
+  --footer-link-color: var(--text);
+  display: inline-flex;
+  align-items: center;
+
+  &::before {
+    content: '';
+    inline-size: var(--space-24);
+    block-size: var(--space-24);
+    margin-inline-end: var(--space-8);
+    background: currentColor;
+    mask: url('/brand/librecosta-monochrome-cutout.svg') center / contain no-repeat;
+  }
+}
