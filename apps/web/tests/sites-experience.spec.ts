@@ -3,7 +3,6 @@ import { readFile, mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { categoryCodes } from '../src/navigation/contracts'
 import { directoryPageSize } from '../src/navigation/data'
-import { categories } from '../src/navigation/messages'
 
 const sfw = process.env.CATALOG_SFW_WEB!
 const preview = process.env.CATALOG_PREVIEW_WEB!
@@ -55,14 +54,15 @@ test('bilingual SSR, canonical URLs, ordered editorial layout and projected data
   const homeResponse = await request.get(api + '/api/v1/sites/discovery')
   const homeBytes = (await homeResponse.body()).length
   const home = await homeResponse.json()
-  expect(home.categories.map((term: { code: typeof categoryCodes[number]; zh: string; en: string }) => {
-    expect(term.zh).toBe(categories[term.code].zh)
-    expect(term.en).toBe(categories[term.code].en)
-    return term.code
-  })).toEqual(categoryCodes)
+  expect(home.categories.map((term: { code: string }) => term.code)).toEqual(categoryCodes)
+  expect(home.categories.map(({ zh, en }: { zh: string; en: string }) => [zh, en])).toEqual([
+    ['社区交流', 'Communities'], ['作品展示', 'Art & Galleries'], ['文学阅读', 'Literature'],
+    ['工具资源', 'Tools & Resources'], ['委托交易', 'Commissions & Marketplace'], ['资讯百科', 'News & Knowledge'],
+    ['游戏互动', 'Games & Interactive'], ['活动组织', 'Events & Organizations'],
+  ])
   expect(home.featured[0].logo_url).toMatch(/\/sites\/logos\/[a-f0-9]{64}\.webp$/)
   expect(home.featured[0].cover_url).toBeUndefined()
-  expect(home.featured[0].visit_url).toBe('https://field-guide.example/entry/1?view=guide')
+  expect(home.featured[0].visit_url).toBe('https://field-guide.example.com/entry/1?view=guide')
   expect(home.featured[1].public_id).toBe('0000000000001002')
   expect(home.featured[2].public_id).toBe('0000000000001003')
   expect(home.featured).toHaveLength(4)
@@ -101,7 +101,7 @@ test('bilingual SSR, canonical URLs, ordered editorial layout and projected data
 
 test('discovery links, reviewed images, safe native visit and locale fallback', async ({ page, context }) => {
   await assets(context)
-  await context.route('https://field-guide.example/**', route => route.fulfill({ body: 'Destination fixture' }))
+  await context.route('https://field-guide.example.com/**', route => route.fulfill({ body: 'Destination fixture' }))
   await page.route('**/interactions', route => route.fulfill({ status: 503 }))
   await page.goto(edge + '/zh/sites')
   await expect(page.getByRole('heading', { name: '编辑精选' })).toBeVisible()
@@ -133,7 +133,7 @@ test('discovery links, reviewed images, safe native visit and locale fallback', 
   expect(shuffled.every(id => !initial.includes(id))).toBeTruthy()
   await page.route('**/api/v1/sites/random?**', route => route.fulfill({ status: 503 }))
   await random.getByRole('button', { name: '换一批' }).click()
-  await expect(random.getByText('暂时无法换一批。')).toBeVisible()
+  await expect(page.getByText('暂时无法换一批。', { exact: true })).toBeVisible()
   expect(await batch()).toEqual(shuffled)
   await page.getByRole('link', { name: /作品展示/ }).click()
   await expect(page).toHaveURL(/\/sites\/directory\?category=gallery$/)
@@ -176,8 +176,8 @@ test('tablet directory filters apply together and stay in history', async ({ pag
   const filter = page.getByRole('button', { name: 'Filters', exact: true })
   await filter.click()
   const dialog = page.getByRole('dialog')
-  await dialog.getByLabel('Communities', { exact: true }).check()
-  await dialog.getByLabel('Art & Galleries', { exact: true }).check()
+  await dialog.getByRole('checkbox', { name: 'Communities', exact: true }).check()
+  await dialog.getByRole('checkbox', { name: 'Art & Galleries', exact: true }).check()
   await dialog.getByRole('button', { name: 'Portfolio', exact: true }).click()
   await expect(dialog.getByLabel('English', { exact: true })).toHaveCount(0)
   await expect(page).toHaveURL(/\/sites\/directory$/)
@@ -303,7 +303,7 @@ test('responsive surfaces, failed images and measured first load', async ({ page
   await expect(sheet).toBeVisible()
   const bounds = await sheet.boundingBox()
   expect(bounds && Math.abs(bounds.y + bounds.height - 850)).toBeLessThan(2)
-  await expect(sheet.getByLabel('Communities', { exact: true })).toBeChecked()
+  await expect(sheet.getByRole('checkbox', { name: 'Communities', exact: true })).toBeChecked()
   if (folder) await page.screenshot({ path: join(folder, 'directory-filter-sheet.jpg'), type: 'jpeg', quality: 80 })
   await sheet.getByRole('button', { name: 'Cancel' }).click()
   await expect(page.getByRole('button', { name: 'Filters (1)' })).toBeFocused()

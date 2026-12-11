@@ -1,6 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process'
-import { randomBytes, randomUUID } from 'node:crypto'
-import { appendFile, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
+import { appendFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { createServer as createHTTPServer, request as proxyRequest } from 'node:http'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -494,7 +494,7 @@ navigation:
     const nav = ['--config', fixture.config, 'navigation']
     const id = '000000000000000a'
     const profile = JSON.parse(run(binary, [...nav, 'inspect', id], root, process.env, true))
-    const withdrawn = JSON.parse(run(binary, [...nav, 'review', id, String(profile.revision), '--rating', 'adult', '--keep-taxonomy',
+    const withdrawn = JSON.parse(run(binary, [...nav, 'review', id, String(profile.revision), '--rating', 'nsfw', '--keep-taxonomy',
       '--actor', 'fixture', '--reason', 'Withdraw public visibility'], root, process.env, true))
     const base = fixture.api + '/api/v1/sites/'
     for (const path of [id, id + '/yearbooks', id + '/yearbooks/2025']) {
@@ -524,7 +524,9 @@ navigation:
     join(root, 'services', 'api', 'internal', 'storage', 'testdata', file), '--preflight',
   ], root, process.env, true)).key
   const logo = siteAsset('logo', 'site-logo.webp')
-  const cover = siteAsset('cover', 'site-cover.avif')
+  // The fixture represents an already stored AVIF cover. New cover imports use WebP.
+  const legacyCover = await readFile(join(root, 'services', 'api', 'internal', 'storage', 'testdata', 'site-cover.avif'))
+  const cover = 'sites/covers/' + createHash('sha256').update(legacyCover).digest('hex') + '.avif'
   for (const mode of ['SFW', 'PREVIEW']) {
     fixtureSQL(mode, sitesFixtureSQL(mode, logo, cover) + profileFixtureSQL(mode))
   }
@@ -589,7 +591,7 @@ navigation:
     const fact = historical?.[0]
     if (historical?.length !== 1 || fact?.kind !== 'http' || fact.observation_state !== 'last_observed' ||
         Math.abs((Date.now() - Date.parse(fact.last_observed_at)) / 86400000 - days) >= 2 ||
-        fact.source !== 'field-guide.example' || fact.http_status !== 200) throw new Error('Historical evidence lost attribution or claimed freshness')
+        fact.source !== 'field-guide.example.com' || fact.http_status !== 200) throw new Error('Historical evidence lost attribution or claimed freshness')
   }
   const historicalHTML = await (await fetch(sfw.web + '/sites/' + profileID + '/field-guide-1')).text()
   if (!historicalHTML.includes('Historical observation')) throw new Error('Site SSR failed to label old evidence')
@@ -598,6 +600,7 @@ navigation:
   await runAsync(process.execPath, ['node_modules/@playwright/test/cli.js', 'test', '--config', 'playwright.catalog.config.ts',
     '--output', 'playwright-report/calendar'], webDir, {
     ...process.env, CATALOG_CALENDAR_ONLY: '1', CATALOG_SFW_WEB: fixtures.SFW.web, CATALOG_PREVIEW_WEB: fixtures.PREVIEW.web,
+    CATALOG_PREVIEW_API: fixtures.PREVIEW.api,
   })
 } finally {
   if (container && paused) run('docker', ['unpause', container])

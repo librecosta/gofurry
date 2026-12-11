@@ -9,7 +9,7 @@ WITH fixture AS MATERIALIZED (
    navigation_tags,logo_asset_key,featured_cover_asset_key)
  SELECT id,public_id,'field-guide-'||i,CASE WHEN i=40 THEN 'archived' ELSE 'published' END,
   now()-i*interval '1 day',now()-i*interval '1 day',CASE WHEN i=40 THEN now() END,
-  CASE WHEN i=39 THEN '${mode === 'SFW' ? 'unreviewed' : 'adult'}' ELSE 'sfw' END,
+  CASE WHEN i=39 THEN '${mode === 'SFW' ? 'unreviewed' : 'nsfw'}' ELSE 'sfw' END,
   (ARRAY['community','gallery','literature','resources','marketplace','knowledge','gaming','events'])[1+(i-1)%8],
   CASE WHEN i%8=0 THEN ARRAY['community'] ELSE '{}'::text[] END,
   CASE WHEN i%2=0 THEN ARRAY['portfolio','tutorial'] ELSE ARRAY['forum'] END,
@@ -34,7 +34,7 @@ WITH fixture AS MATERIALIZED (
 ), addresses AS (
  INSERT INTO site_addresses(id,site_id,kind,url)
  SELECT uuidv7(),id,'primary',CASE i WHEN 16 THEN 'https://user:fixture@unsafe.example/'
-  ELSE 'https://field-guide.example/entry/'||i||'?view=guide' END FROM fixture
+  ELSE 'https://field-guide.example.com/entry/'||i||'?view=guide' END FROM fixture
 ), sample AS (
  INSERT INTO site_interaction_days(site_id,utc_day,detail_views,outbound_clicks)
  SELECT id,(now() AT TIME ZONE 'UTC')::date-d,40-i,2 FROM fixture CROSS JOIN generate_series(0,1) d

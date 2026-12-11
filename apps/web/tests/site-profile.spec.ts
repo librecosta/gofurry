@@ -23,10 +23,10 @@ test('public Site API preserves identity and isolates facts, visibility and rank
   expect(profile).toMatchObject({ primary_category: 'community', secondary_categories: ['knowledge'] })
   expect(profile.first_published_at).toEqual(expect.any(String))
   expect(profile).not.toHaveProperty('supported_languages')
-  expect(profile.addresses.map((address: { kind: string }) => address.kind)).toEqual(['primary', 'alternate'])
+  expect(profile.addresses.map((address: { kind: string }) => address.kind)).toEqual(['primary', 'alternate', 'alternate'])
   expect(profile.logo_url).toMatch(/\/sites\/logos\/[a-f0-9]{64}\.webp$/)
   expect(profile.technology).toEqual(expect.arrayContaining([
-    expect.objectContaining({ kind: 'http', http_status: 200, source: 'field-guide.example', latest_confirmed_at: expect.any(String) }),
+    expect.objectContaining({ kind: 'http', http_status: 200, source: 'field-guide.example.com', latest_confirmed_at: expect.any(String) }),
     expect.objectContaining({ kind: 'fingerprint', technology: 'astro', first_observed_at: expect.any(String), ruleset: 'web-passive-1' }),
     expect.objectContaining({ kind: 'tls', ruleset: 'gofurry-evidence-1' }),
   ]))
@@ -76,11 +76,12 @@ test('SSR uses real translations, canonical status and the normal publication ga
     expect(html).toContain('rel="canonical" href="' + origin + prefix + path + '"')
     expect(html).not.toMatch(/PRIVATE-FIXTURE|Runtime skeleton|Restricted specimen|Archived specimen/)
   }
-  const missing = await request.get(sfw + lantern)
+  const missing = await request.get(sfw + '/zh' + lantern)
   expect(missing.status()).toBe(200)
   expect(missing.headers()['x-robots-tag']).toBe('noindex')
-  expect(await missing.text()).toMatch(/<h1 lang="en">Lantern Sketchbook<\/h1>/)
-  expect(await missing.text()).not.toMatch(/name="description"|hreflang="zh"|<h2[^>]*>站点统计/)
+  expect(await missing.text()).toMatch(/<h1\b[^>]*\blang="en"[^>]*>Lantern Sketchbook<\/h1>/)
+  expect(await missing.text()).not.toMatch(/name="description"|hreflang="zh"|rel="canonical"/i)
+  expect(await missing.text()).toMatch(/<h2[^>]*>站点统计<\/h2>/)
   const old = await request.get(sfw + '/en' + legacy)
   expect(old.status()).toBe(404)
   expect(await old.text()).not.toMatch(/PRIVATE-LEGACY-BODY|Related sites|Technology overview|Site statistics|Visit website/)
@@ -93,7 +94,7 @@ test('SSR uses real translations, canonical status and the normal publication ga
 
 test('directory history and Start menu preserve the navigation path, with native outbound on failure', async ({ page, context }) => {
   await context.route(asset, route => route.fulfill({ status: 503 }))
-  await context.route('https://mirror.field-guide.example/**', route => route.fulfill({ body: 'Alternate destination fixture' }))
+  await context.route('https://mirror.field-guide.example.com/**', route => route.fulfill({ body: 'Alternate destination fixture' }))
   const events: string[] = []
   await page.route('**/interactions', route => {
     events.push(route.request().postDataJSON().type)
@@ -126,13 +127,13 @@ test('directory history and Start menu preserve the navigation path, with native
   await sites.press('Enter')
   await expect(page).toHaveURL(edge + '/sites')
   await expect(menu).toHaveCount(0)
-  await page.getByRole('link', { name: 'Pinewood Commons', exact: true }).click()
+  await page.getByRole('region', { name: 'Editor’s picks' }).getByRole('link', { name: 'Pinewood Commons', exact: true }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Pinewood Commons' })).toBeVisible()
   const info = page.getByRole('region', { name: 'Site information' })
   await expect(info.getByText('Alternate addresses', { exact: true })).toBeVisible()
-  await expect(info.getByRole('link', { name: 'https://backup.field-guide.example/archives' })).toBeVisible()
-  const alternate = page.getByRole('link', { name: 'https://mirror.field-guide.example/browse?view=community', exact: true })
-  await expect(alternate).toHaveAttribute('href', 'https://mirror.field-guide.example/browse?view=community')
+  await expect(info.getByRole('link', { name: 'https://backup.field-guide.example.com/archives' })).toBeVisible()
+  const alternate = page.getByRole('link', { name: 'https://mirror.field-guide.example.com/browse?view=community', exact: true })
+  await expect(alternate).toHaveAttribute('href', 'https://mirror.field-guide.example.com/browse?view=community')
   await expect(alternate).toHaveAttribute('rel', 'noopener noreferrer')
   const opened = context.waitForEvent('page')
   await alternate.press('Enter')
@@ -170,7 +171,7 @@ test('profile renders readable columns, localized text and last-confirmed eviden
   const breadcrumb = page.getByRole('navigation', { name: 'Breadcrumb' })
   await expect(breadcrumb.getByRole('link', { name: 'Communities' })).toHaveAttribute('href', '/sites/directory?category=community')
   await expect(breadcrumb.locator('[aria-current="page"]')).toHaveText('Pinewood Commons')
-  await expect(page.getByRole('link', { name: 'Visit website', exact: true })).toHaveAttribute('href', 'https://field-guide.example/entry/1?view=guide')
+  await expect(page.getByRole('link', { name: 'Visit website', exact: true })).toHaveAttribute('href', 'https://field-guide.example.com/entry/1?view=guide')
   await expect(page.locator('article > header img')).toBeVisible()
   await page.locator('article > header img').evaluate((img: HTMLImageElement) => img.decode())
   const about = page.getByRole('region', { name: 'About this site' })
@@ -179,8 +180,8 @@ test('profile renders readable columns, localized text and last-confirmed eviden
   const info = page.getByRole('region', { name: 'Site information' })
   expect((await info.boundingBox())!.x).toBeGreaterThan((await about.boundingBox())!.x + (await about.boundingBox())!.width)
   await expect(info.getByText('First added', { exact: true })).toBeVisible()
-  await expect(page.locator('main picture')).toHaveCount(1)
-  expect((await page.locator('main picture').boundingBox())!.y).toBeLessThan((await info.boundingBox())!.y)
+  const header = page.locator('article > header').first()
+  expect((await header.boundingBox())!.y).toBeLessThan((await info.boundingBox())!.y)
   if (folder) await page.screenshot({ path: join(folder, 'profile-desktop.jpg'), fullPage: true, type: 'jpeg', quality: 82 })
   const overflow = () => page.evaluate(() => document.documentElement.scrollWidth > innerWidth)
   for (const width of [1440, 1280, 1024, 768, 390, 320]) {
@@ -188,8 +189,8 @@ test('profile renders readable columns, localized text and last-confirmed eviden
     expect(await overflow()).toBe(false)
   }
   expect((await related.boundingBox())!.y).toBeGreaterThan((await about.boundingBox())!.y + (await about.boundingBox())!.height)
-  expect((await about.boundingBox())!.y).toBeGreaterThan((await page.locator('main picture').boundingBox())!.y)
-  expect((await related.boundingBox())!.y).toBeGreaterThan((await page.locator('main picture').boundingBox())!.y)
+  expect((await about.boundingBox())!.y).toBeGreaterThan((await header.boundingBox())!.y)
+  expect((await related.boundingBox())!.y).toBeGreaterThan((await header.boundingBox())!.y)
   await page.setViewportSize({ width: 390, height: 850 })
   await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' })
   await page.getByRole('button', { name: 'Preferences' }).click()
