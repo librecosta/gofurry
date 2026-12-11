@@ -19,7 +19,7 @@ type PrivacyBody = Record<PrivacySectionID, readonly string[]>
 
 export const privacyZh: PrivacyBody = {
   scope: [
-    '本政策说明您访问和使用 GoFurry 主站及浏览器起始页（Start）时，我们如何处理个人信息。个人信息处理者为成都远岸开物科技有限公司。LibreCosta 是我们的品牌，GoFurry 是本政策所述的服务。其他独立的 LibreCosta 产品适用各自的隐私说明。',
+    '本政策说明您访问 gofurry.com 或使用其浏览器起始页（Start）时，我们如何处理个人信息。个人信息处理者为成都远岸开物科技有限公司。LibreCosta 是我们的品牌，GoFurry 是本政策所述的服务。其他独立的 LibreCosta 产品适用各自的隐私说明。',
   ],
   information: [
     '访问页面或 API 时，提供服务所需的网络请求可能包含 IP 地址、请求的资源和浏览器请求头。主站目录搜索会处理您输入的查询词及请求语言。偏好 Cookie 可能随符合其范围的请求发送至 GoFurry。',
@@ -46,14 +46,14 @@ export const privacyZh: PrivacyBody = {
   ],
   sharing: [
     '提供服务可能涉及托管、反向代理、内容分发、媒体和对象存储、天气和搜索联想、电子邮件等服务。各方按其实际职责接收提供相应服务所需的信息，我们也可能在履行法定义务时向依法有权的机构提供必要信息。',
-    'GoFurry 分区域提供服务。您使用的区域、基础设施及外部资源决定相关请求的实际处理路径，外部服务可能在其他国家或地区处理请求。若处理涉及依法受管制的跨境提供，我们会按适用法律完成相应告知、保护措施及其他必要程序。',
+    'GoFurry 在 gofurry.com 提供英文和简体中文服务。实际处理地点取决于请求使用的托管、内容分发和第三方服务，这些服务可能在其他国家或地区处理请求。语言选择用于显示界面和资料。若处理涉及依法受管制的跨境提供，我们会按适用法律完成相应告知、保护措施及其他必要程序。',
     '用于更新目录的公开事实与观测资料有独立的数据流。它们与访客的访问、偏好、搜索和广告统计数据分开处理。',
   ],
   retention: [
     '浏览器存储期限见第 4 节。第 6 节说明了临时去重记录的保留上限。搜索联想结果可命中缓存 10 分钟。天气结果自获取后 20 分钟内视为新鲜数据，无法刷新时可使用获取后未满 60 分钟的结果。到期后进程内的旧缓存可能暂留至替换、淘汰或进程退出。服务没有用于长期保存个人搜索历史的数据库记录。',
     'Go API 的慢请求和错误访问日志记录请求方法、路由模板、响应状态、耗时和请求编号，不记录完整路径、查询参数、请求头或正文。反向代理、托管或网络安全服务的日志可能包含 IP 或访问路径，其范围和期限取决于实际服务设置。',
     '日级汇总当前没有固定自动删除周期。邮件及附件按处理来信、维权和法定留存需要保存。日志与备份适用各自的保留规则，备份副本可能保留至轮换期结束。',
-    '现有安全措施包括对公开接口限流、对部分短期统计键作 HMAC 派生、使用区域隔离的缓存键，以及在 HTTPS 请求中使用安全 Cookie 属性。对于国际站开发预览，确认凭据采用服务端签名并使用 HttpOnly。',
+    '现有安全措施包括对公开接口限流、对部分短期统计键作 HMAC 派生、在 GoFurry 的缓存命名空间中按功能和适用的内容可见性区分缓存键，以及在 HTTPS 请求中使用安全 Cookie 属性。对于本地开发预览，确认凭据采用服务端签名并使用 HttpOnly。',
   ],
   rights: [
     '在适用法律规定的范围内，您可以请求查阅、复制、更正或删除个人信息，撤回同意，限制、拒绝或反对有关处理，以及行使其他适用权利。您也可以依法向有权的监管机构投诉。我们会根据请求和相关风险，仅在必要时核实身份。',
@@ -70,7 +70,7 @@ export const privacyZh: PrivacyBody = {
 
 export const privacyEn: PrivacyBody = {
   scope: [
-    'This policy explains how we process personal information when you use the GoFurry website and its browser start page (Start). The controller is 成都远岸开物科技有限公司 (Chengdu Yuanan Kaiwu Technology Co., Ltd.). LibreCosta is our brand, and GoFurry is the service covered here. Separate LibreCosta products have their own privacy notices.',
+    'This policy explains how we process personal information when you visit gofurry.com or use its browser start page (Start). The controller is 成都远岸开物科技有限公司 (Chengdu Yuanan Kaiwu Technology Co., Ltd.). LibreCosta is our brand, and GoFurry is the service covered here. Separate LibreCosta products have their own privacy notices.',
   ],
   information: [
     'Requests to our pages and APIs may include your IP address, the requested resource, and browser headers. A catalog search on the main site uses your search terms and requested language. Preference cookies may accompany eligible requests to GoFurry.',
@@ -97,14 +97,14 @@ export const privacyEn: PrivacyBody = {
   ],
   sharing: [
     'Providing the service can involve hosting, reverse proxies, content delivery, media and object storage, weather, search suggestions, and email. Each recipient receives information necessary for its role. We may also provide necessary information to an authority legally entitled to receive it.',
-    'GoFurry serves separate regions. The site region, infrastructure, and resources you use determine where requests go. An external service may process requests in other countries or regions. Where cross-border processing is regulated, we will follow the applicable notice, safeguard, and other requirements.',
+    'GoFurry offers English and Simplified Chinese on gofurry.com. Where a request is processed depends on the hosting, content delivery, and third-party services involved. Those services may process requests in other countries or regions. Your language choice determines the interface and content language. Where cross-border processing is regulated, we will follow the applicable notice, safeguard, and other requirements.',
     'Public facts and observations used to update the catalog follow a separate data flow from visitor requests, preferences, searches, and advertising statistics.',
   ],
   retention: [
     'See section 4 for browser storage and section 6 for temporary interaction records. Search suggestions can be reused for 10 minutes. Weather results stay fresh for 20 minutes after retrieval. If a refresh is unavailable, we may use results retrieved less than 60 minutes ago. Expired entries can remain in process memory until replacement, eviction, or restart. The service does not keep a database of personal search histories.',
     'The Go API access log for errors and slow requests records the method, route template, status, duration, and request ID. That log omits full paths, query parameters, request headers, and bodies. Reverse proxies, hosting, and security services may log IP addresses or paths. Log scope and retention depend on their configuration.',
     'Daily aggregates have no fixed automatic deletion interval. We retain correspondence and attachments as needed to handle inquiries, protect rights, and meet applicable legal obligations. Logs and backups follow their own retention rules, and copies may remain until the backup rotates.',
-    'Security measures include public API rate limiting, HMAC-derived keys for some short-lived statistics, regional cache keys, and secure cookie attributes over HTTPS. The international development confirmation uses a server-signed HttpOnly credential.',
+    'Security measures include public API rate limiting, HMAC-derived keys for some short-lived statistics, cache keys scoped by function and applicable visibility within the GoFurry namespace, and secure cookie attributes over HTTPS. Local development preview confirmation uses a server-signed HttpOnly credential.',
   ],
   rights: [
     'Subject to applicable law, you may request access, a copy, correction, or deletion of personal information, withdraw consent, restrict or object to processing, and exercise other applicable rights. You may also complain to a competent regulator. We use identity checks only where necessary, based on the request and the associated risk.',

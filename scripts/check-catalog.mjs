@@ -346,6 +346,8 @@ navigation:
   await waitFor(() => status(fixtures.SFW.web + '/games/directory', 503), 'Game directory SSR database-outage status')
   await waitFor(() => status(fixtures.SFW.web + '/games/' + collectionGame + '/game-0', 503), 'Game profile SSR database-outage status')
   await waitFor(() => status(fixtures.SFW.web + '/games/collections/' + fixtures.SFW.gameCollection + '/fox-volumes', 503), 'Collection SSR database-outage status')
+  const sitemap = await fetch(fixtures.SFW.web + '/sitemap.xml')
+  if (sitemap.status !== 503 || (await sitemap.text()).includes('<urlset')) throw new Error('Incomplete sitemap during database outage')
   if (!(await status(fixtures.SFW.web + '/start', 200))) throw new Error('Database outage affected Start SSR')
   run('docker', ['unpause', container])
   paused = false
@@ -355,6 +357,7 @@ navigation:
   await waitFor(() => status(webYearbook, 200), 'Yearbook SSR database recovery')
   await waitFor(() => status(fixtures.SFW.api + '/api/v1/sites/directory', 200), 'Navigation database recovery')
   await waitFor(() => status(fixtures.SFW.web + '/games', 200), 'Game discovery database recovery')
+  await waitFor(() => status(fixtures.SFW.web + '/sitemap.xml', 200), 'Sitemap database recovery')
   // A request paused in flight may already have reached PostgreSQL before its
   // client deadline. Either commit outcome is valid; replay must add nothing.
   const committed = totals()
@@ -504,6 +507,9 @@ navigation:
     for (const path of [page, page + '/yearbook/2025']) {
       if (!await status(fixture.web + path, 404)) throw new Error(mode + ' rating withdrawal leaked through SSR')
     }
+    const sitemapURL = fixture.web + '/sitemap.xml'
+    const sitemap = await fetch(sitemapURL)
+    if (!sitemap.ok || (await sitemap.text()).includes(page)) throw new Error(mode + ' withdrawn profile or yearbook leaked into sitemap')
     const discovery = await (await fetch(base + 'discovery')).json()
     const listing = await (await fetch(base + 'directory')).json()
     if (JSON.stringify(discovery).includes(id) || JSON.stringify(listing).includes(id)) {
@@ -513,6 +519,10 @@ navigation:
       '--actor', 'fixture', '--reason', 'Reverse fixture policy disposition'], root, process.env, true)
     if (!await status(fixture.web + page, 200) || !await status(base + id + '/yearbooks/2025', 200)) {
       throw new Error(mode + ' explicit reversal lost the original identity or yearbook')
+    }
+    const restored = await fetch(sitemapURL)
+    if (!restored.ok || !(await restored.text()).includes(page + '/yearbook/2025</loc>')) {
+      throw new Error(mode + ' restored yearbook was missing from sitemap')
     }
     if (mode === 'SFW' && (await (await fetch(base + 'discovery')).json()).featured[0]?.public_id !== id) {
       throw new Error('Rating disposition erased the editorial assignment')

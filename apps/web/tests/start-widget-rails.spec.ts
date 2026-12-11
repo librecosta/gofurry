@@ -73,7 +73,7 @@ test('official tool arithmetic, range and unit boundaries', () => {
   expect(parseQuantity('0x10')).toBeNull()
 })
 
-test('desktop rails and manager keep search in place, manage AI Hub and synchronize regional state', async ({ page, context, baseURL }, info) => {
+test('desktop rails and manager keep search in place, manage AI Hub and synchronize browser preferences', async ({ page, context, baseURL }, info) => {
   test.setTimeout(60_000)
   await page.setViewportSize({ width: 1440, height: 900 })
   const errors: string[] = []
@@ -226,13 +226,6 @@ test('mobile rails stack below quick access and grow the whole page on short scr
         const { x, y, width, height } = element.getBoundingClientRect()
         return [x, y, width, height]
       })).toEqual([0, 0, width, height])
-    }
-    if (false && height === 380) {
-      const filing = page.locator('[data-start-filing]')
-      await filing.scrollIntoViewIfNeeded()
-      const bounds = (await filing.boundingBox())!
-      expect(bounds.y + bounds.height).toBeLessThanOrEqual(height + 1)
-      expect(await page.evaluate(() => window.scrollX)).toBe(0)
     }
   }
   await page.setViewportSize({ width: 375, height: 667 })

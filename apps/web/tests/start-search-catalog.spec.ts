@@ -22,7 +22,7 @@ test.beforeEach(async ({ page }) => {
   })
 })
 
-test('catalog UI: furry preference resets safely, preserves keyword/NSFW and survives locale/reload', async ({ page }, info) => {
+test('catalog UI: furry preference resets the target safely and survives locale changes and reload', async ({ page }, info) => {
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message))
   page.on('console', message => { if (/hydrat|did not match/i.test(message.text())) errors.push(message.text()) })
   await page.goto(english)
@@ -52,24 +52,20 @@ test('catalog UI: furry preference resets safely, preserves keyword/NSFW and sur
   expect(errors).toEqual([])
 })
 
-test('catalog UI: default SFW, opt-in adult links and immediate valid fallback', async ({ page }) => {
-  await page.context().addCookies([{ name: 'gf-content-preference', value: 'NSFW', url: test.info().project.use.baseURL! }])
-  await page.goto(english); await category(page, 'Furry').click()
-  await expect(row(page).getByRole('button', { name: 'e621', exact: true })).toHaveCount(1)
-  await expect(row(page).getByRole('button', { name: 'YiffParty', exact: true })).toHaveCount(1)
-  {
-    await row(page).getByRole('button', { name: 'e621', exact: true }).click(); await field(page).fill('fox')
-    await settings(page); await page.getByRole('radio', { name: 'SFW', exact: true }).click()
-    await expect(row(page).getByRole('button', { name: 'e621', exact: true, includeHidden: true })).toHaveCount(0)
-    await expect(row(page).locator('[aria-pressed=true]')).toHaveText('WikiFur')
-    await page.getByRole('radio', { name: 'NSFW', exact: true }).click()
-    await page.getByRole('switch', { name: 'Show furry search options' }).click()
-    await expect(page.getByRole('radio', { name: 'NSFW', exact: true })).toBeChecked()
-    await page.getByRole('switch', { name: 'Show furry search options' }).click(); await close(page)
-    await category(page, 'Furry').click(); await row(page).getByRole('button', { name: 'YiffParty', exact: true }).click()
-    await field(page).press('Enter')
-    expect(await page.evaluate(() => (window as unknown as { opened: { url: string }[] }).opened.map(o => o.url))).toEqual(['https://yiff-party.com/search/?q=fox'])
+test('catalog UI: a saved NSFW preference cannot expand public destinations', async ({ page, baseURL }) => {
+  await page.context().addCookies([{ name: 'gf-content-preference', value: 'NSFW', url: baseURL! }])
+  for (const [path, label] of [[english, 'Furry'], [chinese, '兽圈']]) {
+    const response = await page.goto(path)
+    expect(await response!.text()).not.toMatch(/e621\\.net|yiff-party\\.com/)
+    await category(page, label).click()
+    await expect(row(page).getByRole('button')).toHaveCount(5)
+    await expect(row(page).getByRole('button', { name: /e621|YiffParty/ })).toHaveCount(0)
+    await settings(page)
+    await expect(dialog(page).getByRole('radio', { name: 'NSFW', exact: true })).toHaveCount(0)
+    await expect(page.locator('html')).toHaveAttribute('data-content-mode', 'SFW')
+    await close(page)
   }
+  expect((await page.context().cookies()).find(item => item.name === 'gf-content-preference')?.value).toBe('NSFW')
 })
 
 test('catalog UI: locale retains valid selection, suggestions stay destination-independent and IME never submits', async ({ page }) => {

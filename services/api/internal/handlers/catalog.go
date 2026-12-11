@@ -19,6 +19,13 @@ func SiteDetail(service *catalog.Service, discovery *navigation.Service, yearboo
 	}
 }
 
+func Sitemap(service *catalog.Service, market catalog.ChannelMarket) fiber.Handler {
+	return func(c fiber.Ctx) error {
+		result, err := service.Sitemap(c.Context(), market)
+		return catalogResponse(c, result, err)
+	}
+}
+
 func catalogResponse(c fiber.Ctx, result any, err error) error {
 	if err == nil {
 		c.Set("Cache-Control", "public, max-age=0, must-revalidate")

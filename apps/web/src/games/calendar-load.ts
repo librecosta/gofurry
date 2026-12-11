@@ -2,6 +2,7 @@ import { notFound, redirect } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequest, setResponseHeader, setResponseStatus } from '@tanstack/react-start/server'
 import { isPublicID } from '../catalog/public-path'
+import { websiteMetadata } from '../catalog/metadata'
 import { publicOrigin } from '../catalog/public-origin.server'
 import { readCatalogAPI } from '../catalog/read-api.server'
 import { defaultLocale, localizedPath, type Locale } from '../locale-path'
@@ -100,7 +101,7 @@ export function calendarHead(page?: CalendarPageData) {
   const copy = calendarCopy[page.locale]
   const url = (locale: Locale) => new URL(calendarPath(locale), page.origin).href
   return {
-    meta: [{ title: copy.title + ' · GoFurry' }, { name: 'description', content: copy.description },
+    meta: [...websiteMetadata(copy.title + ' · GoFurry', copy.description, url(page.locale)),
       ...(page.mode === 'NSFW' || Object.keys(page.search).length ? [{ name: 'robots', content: 'noindex, follow' }] : [])],
     links: [{ rel: 'canonical', href: url(page.locale) }, ...(['zh', 'en'] as const).map(hrefLang => ({
       rel: 'alternate', hrefLang, href: url(hrefLang),

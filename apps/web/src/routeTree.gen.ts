@@ -12,6 +12,8 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as StartRouteImport } from './routes/_start'
 import { Route as LivezRouteImport } from './routes/livez'
 import { Route as ReadyzRouteImport } from './routes/readyz'
+import { Route as RobotsDottxtRouteImport } from './routes/robots[.]txt'
+import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as StartStartRouteImport } from './routes/_start.start'
 import { Route as LabUiRouteImport } from './routes/lab.ui'
 import { Route as SearchSuggestionsRouteImport } from './routes/search.suggestions'
@@ -63,6 +65,16 @@ const LivezRoute = LivezRouteImport.update({
 const ReadyzRoute = ReadyzRouteImport.update({
   id: '/readyz',
   path: '/readyz',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RobotsDottxtRoute = RobotsDottxtRouteImport.update({
+  id: '/robots.txt',
+  path: '/robots.txt',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
+  id: '/sitemap.xml',
+  path: '/sitemap.xml',
   getParentRoute: () => rootRouteImport,
 } as any)
 const StartStartRoute = StartStartRouteImport.update({
@@ -280,6 +292,8 @@ export interface FileRoutesByFullPath {
   '/': typeof StartRouteWithChildren
   '/livez': typeof LivezRoute
   '/readyz': typeof ReadyzRoute
+  '/robots.txt': typeof RobotsDottxtRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/start': typeof StartStartRoute
   '/lab/ui': typeof LabUiRouteWithChildren
   '/search/suggestions': typeof SearchSuggestionsRoute
@@ -323,6 +337,8 @@ export interface FileRoutesByTo {
   '/': typeof StartRouteWithChildren
   '/livez': typeof LivezRoute
   '/readyz': typeof ReadyzRoute
+  '/robots.txt': typeof RobotsDottxtRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/start': typeof StartStartRoute
   '/search/suggestions': typeof SearchSuggestionsRoute
   '/{-$language}/$informationPage': typeof Char123LanguageChar125InformationPageRoute
@@ -366,6 +382,8 @@ export interface FileRoutesById {
   '/_start': typeof StartRouteWithChildren
   '/livez': typeof LivezRoute
   '/readyz': typeof ReadyzRoute
+  '/robots.txt': typeof RobotsDottxtRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/_start/start': typeof StartStartRoute
   '/lab/ui': typeof LabUiRouteWithChildren
   '/search/suggestions': typeof SearchSuggestionsRoute
@@ -411,6 +429,8 @@ export interface FileRouteTypes {
     | '/'
     | '/livez'
     | '/readyz'
+    | '/robots.txt'
+    | '/sitemap.xml'
     | '/start'
     | '/lab/ui'
     | '/search/suggestions'
@@ -454,6 +474,8 @@ export interface FileRouteTypes {
     | '/'
     | '/livez'
     | '/readyz'
+    | '/robots.txt'
+    | '/sitemap.xml'
     | '/start'
     | '/search/suggestions'
     | '/{-$language}/$informationPage'
@@ -496,6 +518,8 @@ export interface FileRouteTypes {
     | '/_start'
     | '/livez'
     | '/readyz'
+    | '/robots.txt'
+    | '/sitemap.xml'
     | '/_start/start'
     | '/lab/ui'
     | '/search/suggestions'
@@ -540,6 +564,8 @@ export interface RootRouteChildren {
   StartRoute: typeof StartRouteWithChildren
   LivezRoute: typeof LivezRoute
   ReadyzRoute: typeof ReadyzRoute
+  RobotsDottxtRoute: typeof RobotsDottxtRoute
+  SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   LabUiRoute: typeof LabUiRouteWithChildren
   SearchSuggestionsRoute: typeof SearchSuggestionsRoute
   Char123LanguageChar125InformationPageRoute: typeof Char123LanguageChar125InformationPageRoute
@@ -593,6 +619,20 @@ declare module '@tanstack/react-router' {
       path: '/readyz'
       fullPath: '/readyz'
       preLoaderRoute: typeof ReadyzRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/robots.txt': {
+      id: '/robots.txt'
+      path: '/robots.txt'
+      fullPath: '/robots.txt'
+      preLoaderRoute: typeof RobotsDottxtRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sitemap.xml': {
+      id: '/sitemap.xml'
+      path: '/sitemap.xml'
+      fullPath: '/sitemap.xml'
+      preLoaderRoute: typeof SitemapDotxmlRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_start/start': {
@@ -929,6 +969,8 @@ const rootRouteChildren: RootRouteChildren = {
   StartRoute: StartRouteWithChildren,
   LivezRoute: LivezRoute,
   ReadyzRoute: ReadyzRoute,
+  RobotsDottxtRoute: RobotsDottxtRoute,
+  SitemapDotxmlRoute: SitemapDotxmlRoute,
   LabUiRoute: LabUiRouteWithChildren,
   SearchSuggestionsRoute: SearchSuggestionsRoute,
   Char123LanguageChar125InformationPageRoute:

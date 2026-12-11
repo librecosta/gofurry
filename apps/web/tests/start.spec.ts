@@ -500,19 +500,14 @@ test('start: settings trap focus, retain their shell across language URLs and fu
     })
     expect(inside).toBe(true)
   }
-  await expect(dialog.getByRole('link', { name: /GitHub/ })).toHaveAttribute('href', 'https://github.com/gofurry')
-  await expect(dialog.getByRole('radio', { name: 'NSFW', exact: true })).toHaveCount(1)
-  {
-    await dialog.getByRole('radio', { name: 'NSFW', exact: true }).click()
-    expect((await page.context().cookies()).find(c => c.name === 'gf-content-preference')?.value).toBe('NSFW')
-    await expect(dialog).not.toContainText('Controls adult search links')
-    await expect(page.locator('html')).toHaveAttribute('data-content-mode', 'SFW')
-  }
+  await expect(dialog.getByRole('link', { name: /GitHub/ })).toHaveAttribute('href', 'https://github.com/librecosta/gofurry')
+  await expect(dialog.getByRole('radiogroup', { name: 'External search preview' })).toHaveCount(0)
+  await expect(page.locator('html')).toHaveAttribute('data-content-mode', 'SFW')
   await dialog.getByRole('radio', { name: '简体中文', exact: true }).click()
   await expect(page).toHaveURL(chinesePath)
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh')
   await expect(dialog).toBeVisible()
-  await expect(dialog).not.toContainText('控制成人搜索入口的显示')
+  await expect(dialog.getByRole('radiogroup', { name: '外部搜索预览' })).toHaveCount(0)
   expect(await page.locator('[data-start-page]').evaluate((el, first) => el === first, shell)).toBe(true)
   await dialog.getByRole('radio', { name: 'English', exact: true }).click(); await expect(page).toHaveURL(englishPath)
   await page.keyboard.press('Escape'); await expect(dialog).toHaveAttribute('data-ending-style')
@@ -522,7 +517,7 @@ test('start: settings trap focus, retain their shell across language URLs and fu
   await expect(page.locator('[data-start-settings]')).toBeFocused()
   await settings(page); await page.mouse.click(4, 4); await expect(dialog).toHaveCount(0)
   await page.reload(); await settings(page)
-  await expect(dialog.getByRole('radio', { name: 'NSFW', exact: true })).toBeChecked()
+  await expect(dialog.getByRole('radio', { name: 'NSFW', exact: true })).toHaveCount(0)
   await page.emulateMedia({ reducedMotion: 'reduce' }); await expect(dialog).toHaveCSS('transition-duration', '0s')
   await dialog.getByRole('button', { name: 'Close settings' }).click(); await expect(dialog).toHaveCount(0)
 })
@@ -594,7 +589,7 @@ test('start: settings text tabs move their underline and resize around the viewp
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
   }
   await dialog.getByRole('radio', { name: 'English', exact: true }).click(); await expect(footer).toHaveText('Made with care. Open source on GitHub.')
-  await expect(footer.getByRole('link')).toHaveAttribute('href', 'https://github.com/gofurry'); await expect(footer.getByRole('link')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await expect(footer.getByRole('link')).toHaveAttribute('href', 'https://github.com/librecosta/gofurry'); await expect(footer.getByRole('link')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   await page.emulateMedia({ reducedMotion: 'reduce' }); await expect(underline).toHaveCSS('transition-duration', '0s')
 })
 
@@ -675,14 +670,9 @@ test('start: settings segments slide, retain flat theme-aware surfaces and prese
   const progress = await sampleMotion(selection)
   expect(progress.some(frame => frame.x > selectionStart + 0.1 && frame.x < progress.at(-1)!.x - 0.1)).toBe(true)
   await expect(page.locator('html')).not.toHaveAttribute('data-gf-theme-reveal'); expect(await track.evaluate(el => getComputedStyle(el).backgroundColor)).not.toBe(lightSurface)
-  {
-    const content = dialog.getByRole('radiogroup', { name: 'Content preference', exact: true })
-    await expect(content.getByRole('radio', { name: 'SFW', exact: true })).toBeChecked()
-    await content.getByRole('radio', { name: 'NSFW', exact: true }).click()
-    await expect(page.locator('html')).toHaveAttribute('data-content-mode', 'SFW')
-  }
+  await expect(page.locator('html')).toHaveAttribute('data-content-mode', 'SFW')
   await page.reload(); await settings(page); await expect(track.getByRole('radio', { name: 'Dark', exact: true })).toBeChecked()
-  await expect(dialog.getByRole('radio', { name: 'NSFW', exact: true })).toBeChecked()
+  await expect(dialog.getByRole('radio', { name: 'NSFW', exact: true })).toHaveCount(0)
   await page.emulateMedia({ reducedMotion: 'reduce' }); await expect(selection).toHaveCSS('transition-duration', '0s')
   await track.getByRole('radio', { name: 'Light', exact: true }).hover(); await expect(track.getByRole('radio', { name: 'Light', exact: true })).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   await track.getByRole('radio', { name: 'Dark', exact: true }).focus(); await page.keyboard.press('ArrowLeft')

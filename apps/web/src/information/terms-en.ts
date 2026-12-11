@@ -64,7 +64,7 @@ export const termsEn = {
   'advertising-and-sponsorship': [
     'GoFurry is a commercially operated platform. We may generate revenue through advertising, sponsorships, commercial partnerships, and other lawfully offered products and services.',
     'Before a user purchases a paid service or confirms a commercial arrangement, we will specify the relevant services, fees, method of performance, and applicable conditions.',
-    'Advertising and sponsorship arrangements must comply with platform content requirements, regional requirements, and applicable law.',
+    'Advertising and sponsorship arrangements must comply with GoFurry’s content requirements and applicable law.',
     'Partners must ensure that their advertising creatives, promotional materials, and destination pages are lawfully authorized and do not contain false, misleading, or infringing information.',
     'Paid advertisements and sponsored recommendations are clearly identified.',
     'Placements, campaign periods, fees, settlement arrangements, and the rights and obligations of each party are governed by the commercial agreement lawfully confirmed by both parties.',
@@ -122,7 +122,7 @@ export const termsEn = {
 } satisfies Record<TermsSectionID, readonly (string | readonly string[])[]>
 
 export const previewTermsEn = [
-  'The international site uses SFW content mode by default.',
+  'GoFurry uses SFW content mode by default.',
   'Where permitted by applicable law and subject to the relevant access requirements, users who are at least eighteen years old and meet the legal age requirements in their jurisdiction may enable NSFW content mode after reading and accepting the applicable Terms.',
   'This mode may include information about works with adult or sensitive themes, as well as third-party links unsuitable for minors.',
   'Users may return to SFW mode at any time. Self-declaration of age does not replace age verification required by law.',

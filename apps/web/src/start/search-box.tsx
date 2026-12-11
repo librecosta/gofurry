@@ -21,7 +21,7 @@ type Suggestions = { query: string; items: string[] }
 export function SearchBox() {
   const hoverTransition = useStartMotion(0.3)
   const validationTransition = useStartMotion(0.18)
-  const { locale, quickAccess, contentPreference, showFurrySearch } = useStartPreferences()
+  const { locale, quickAccess, contentPreference, restrictedSearch, showFurrySearch } = useStartPreferences()
   const m = useStartMessages()
   const [mobile, setMobile] = useState<boolean | null>(null)
   const [platformWidth, setPlatformWidth] = useState<number>()
@@ -52,7 +52,8 @@ export function SearchBox() {
   const [categoryEdges, setCategoryEdges] = useState({ left: false, right: false })
   const panelId = useId()
   const validationId = useId()
-  const catalog = useMemo(() => availablePlatforms(contentPreference, showFurrySearch), [contentPreference, showFurrySearch])
+  const catalog = useMemo(() => availablePlatforms(showFurrySearch, contentPreference === 'NSFW' ? restrictedSearch : undefined),
+    [contentPreference, restrictedSearch, showFurrySearch])
   // Resolve synchronously: no render or submit can use a hidden/missing target.
   const { category, target, choices: available } = resolveSelection(catalog, selection.category, selection.id)
   const selected = target.id

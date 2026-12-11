@@ -1,7 +1,5 @@
 import { Link as RouterLink } from '@tanstack/react-router'
-import { ShieldIcon } from '@phosphor-icons/react/dist/ssr/Shield'
-import { communityLinksFor } from '../community-links'
-import { cnDeploymentFilings, icpFilingLookup } from '../deployment-filings'
+import { communityLinks } from '../community-links'
 import { localizedPath, type Locale } from '../locale-path'
 import { footerInformationGroups, libreCostaOrigin } from './destinations'
 import { IconLink, InternalLink, Link } from './ui/actions'
@@ -14,23 +12,17 @@ const copy = {
     intro: 'Discover furry websites, communities and games.',
     community: 'GoFurry community',
     footer: 'GoFurry footer',
-    icpPending: 'ICP filing pending',
-    securityPending: 'Public security filing pending',
-    securityIcon: 'Public security filing',
   },
   zh: {
     intro: '发现兽圈网站、社区与游戏。',
     community: 'GoFurry 社区',
     footer: 'GoFurry 页脚',
-    icpPending: 'ICP备案待确认',
-    securityPending: '公安备案待确认',
-    securityIcon: '公安备案',
   },
 } as const
 
 const owner = { name: 'LibreCosta', href: libreCostaOrigin, lang: 'en' } as const
 
-export function GlobalFooter({ locale, previewFilings = false }: { locale: Locale; previewFilings?: boolean }) {
+export function GlobalFooter({ locale }: { locale: Locale }) {
   const text = copy[locale]
   const year = new Date().getUTCFullYear()
   const years = year > 2026 ? `2026–${year}` : '2026'
@@ -44,7 +36,7 @@ export function GlobalFooter({ locale, previewFilings = false }: { locale: Local
             <p>{text.intro}</p>
           </div>
           <nav className={styles.social} aria-label={text.community}>
-            {communityLinksFor().map(({ label, href, icon: Icon }) =>
+            {communityLinks.map(({ label, href, icon: Icon }) =>
               <Tooltip key={href} trigger={<IconLink className={styles.socialLink} href={href} aria-label={label}><Icon /></IconLink>}>
                 {label}
               </Tooltip>)}
@@ -64,21 +56,7 @@ export function GlobalFooter({ locale, previewFilings = false }: { locale: Local
           <span lang="en">© {years} GoFurry · Explore the Furry World.</span>
           <Link className={styles.attribution} variant="footer" href={owner.href} lang={owner.lang} externalIcon>{owner.name}</Link>
         </div>
-        {import.meta.env.DEV && previewFilings && <FilingRow text={text} preview />}
       </div>
     </PageContainer>
   </footer>
-}
-
-function FilingRow({ text, preview }: { text: (typeof copy)[Locale]; preview: boolean }) {
-  const { icp, publicSecurity } = cnDeploymentFilings
-  if (!preview && !icp && !publicSecurity) return null
-
-  return <div className={styles.filings}>
-    {icp ? <Link variant="footer" href={icpFilingLookup}>{icp.number}</Link> : preview && <span>{text.icpPending}</span>}
-    {publicSecurity ? <Link className={styles.publicSecurity} variant="footer" href={publicSecurity.queryUrl}
-      leadingIcon={<img src={publicSecurity.icon} alt={text.securityIcon} width={12} height={12} />}>
-      {publicSecurity.number}
-    </Link> : preview && <span className={styles.publicSecurity}><ShieldIcon size={12} aria-hidden="true" />{text.securityPending}</span>}
-  </div>
 }

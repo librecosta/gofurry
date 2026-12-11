@@ -54,7 +54,8 @@ test('information pages publish localized metadata and keep review drafts out of
       const response = await request.get(target)
       expect(response.status()).toBe(200)
       const html = await response.text()
-      if (path === '/terms' || path === '/privacy' || path === '/legal') {
+      const reviewOnly = path === '/terms' || path === '/privacy' || path === '/legal'
+      if (reviewOnly) {
         expect(response.headers()['x-robots-tag']).toBe('noindex')
         expect(html).toContain('name="robots" content="noindex"')
       } else {
@@ -64,14 +65,21 @@ test('information pages publish localized metadata and keep review drafts out of
       const origin = new URL(response.url()).origin
       const language = target === path ? defaultLanguage : alternate
       expect(html).toContain(`name="description" content="${description[language]}`)
-      expect(html).toContain(`rel="canonical" href="${origin}${target}"`)
-      expect(html).toContain(`rel="alternate" hrefLang="${alternate}" href="${origin}${prefix}${path}"`)
-      expect(html).toContain(`rel="alternate" hrefLang="${defaultLanguage}" href="${origin}${path}"`)
+      if (reviewOnly) {
+        expect(html).not.toMatch(/rel="(?:canonical|alternate)"|property="og:url"/)
+      } else {
+        expect(html).toContain(`rel="canonical" href="${origin}${target}"`)
+        expect(html).toContain(`property="og:url" content="${origin}${target}"`)
+        expect(html).toContain(`rel="alternate" hrefLang="${alternate}" href="${origin}${prefix}${path}"`)
+        expect(html).toContain(`rel="alternate" hrefLang="${defaultLanguage}" href="${origin}${path}"`)
+      }
       expect(html).not.toMatch(/This page is being prepared|此页面的内容正在准备中/)
       if (path === '/legal') {
         expect(html).toContain('id="website-operator"')
         expect(html).toContain('id="rights-notices"')
         expect(html).toContain('/weather/LICENSE.txt')
+        expect(html).toContain('href="https://gofurry.com/"')
+        expect(html).not.toContain('go-furry.com')
       }
       expect(html).toContain('href="' + target + '"')
       expect(html).not.toContain('data-variant="channel"')
@@ -83,19 +91,19 @@ test('information pages publish localized metadata and keep review drafts out of
   expect((await request.get('/fr/about')).status()).toBe(404)
 })
 
-test('terms draft links to sixteen localized sections and follows the deployment content rules', async ({ page }) => {
+test('terms draft links to sixteen localized sections and explains SFW defaults', async ({ page }) => {
 
   await page.emulateMedia({ reducedMotion: 'reduce' })
   for (const text of [
     {
       prefix: '', contents: 'Contents', title: 'Terms of Service', draft: 'Draft pending legal review, for development review only.',
       ratings: 'Content Ratings and Regional Restrictions', advertising: 'Advertising', contact: 'Contact', contactHeading: '16. Changes and General Provisions',
-      regionalRule: 'The international site uses SFW content mode by default.',
+      contentRule: 'GoFurry uses SFW content mode by default.',
     },
     {
       prefix: '/zh', contents: '目录', title: '服务条款', draft: '待正式法律审阅的拟定稿，仅供开发验收。',
       ratings: '内容分级与区域限制', advertising: '广告合作', contact: '联系我们', contactHeading: '16. 条款更新及其他约定',
-      regionalRule: '国际站默认采用 SFW 内容模式。',
+      contentRule: 'GoFurry 默认采用 SFW 内容模式。',
     },
   ]) {
     const path = text.prefix + '/terms'
@@ -121,7 +129,7 @@ test('terms draft links to sixteen localized sections and follows the deployment
     const listings = main.getByRole('region', { name: '3. ' + text.ratings })
     await expect(listings.getByRole('heading')).toBeFocused()
     await expect(listings.getByRole('heading')).toBeInViewport()
-    await expect(listings).toContainText(text.regionalRule)
+    await expect(listings).toContainText(text.contentRule)
     await expect(main.locator('#intellectual-property').locator('..').getByRole('link'))
       .toHaveAttribute('href', 'https://github.com/librecosta/gofurry/blob/develop/LICENSE')
     await expect(main.locator('#privacy').locator('..').getByRole('link')).toHaveAttribute('href', text.prefix + '/privacy')
@@ -254,6 +262,8 @@ test('advertising jumps to business inquiries and copies the email address in bo
   ]) {
     await page.goto(path)
     const main = page.getByRole('main')
+    await expect(main.getByText(path.startsWith('/zh') ? '面向国际 Furry 社群' : 'International Audience', { exact: true })).toBeVisible()
+    await expect(main).not.toContainText(/Regional Reach|Preferred regions|国内站|双区域/)
     const contact = main.getByRole('region', { name: title })
     const jump = main.getByRole('link', { name: action })
     await expect(jump).toHaveAttribute('href', path + '#advertising-contact')

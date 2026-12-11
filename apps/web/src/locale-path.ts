@@ -12,5 +12,5 @@ export function localizedPath(pathname: string, locale: Locale) {
 export function isStartPath(pathname: string) { return /^\/(?:(?:en|zh)\/)?start\/?$/.test(pathname) }
 export function isStartGalleryPath(pathname: string) { return /^\/lab\/ui\/start\/?$/.test(pathname) }
 export function isPublicMainPath(pathname: string) {
-  return !isStartPath(pathname) && !/^\/(?:lab|status|livez|readyz|api|_serverFn)(?:\/|$)/.test(pathname)
+  return !isStartPath(pathname) && !/^\/(?:lab|status|livez|readyz|api|_serverFn|sitemap\.xml|robots\.txt)(?:\/|$)/.test(pathname)
 }

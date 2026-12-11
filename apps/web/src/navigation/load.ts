@@ -1,6 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getRequest, setResponseStatus } from '@tanstack/react-start/server'
 import { notFound, redirect } from '@tanstack/react-router'
+import { websiteMetadata } from '../catalog/metadata'
 import { publicOrigin } from '../catalog/public-origin.server'
 import { defaultLocale, localizedPath } from '../locale-path'
 import type { Locale } from '../locale-path'
@@ -53,14 +54,15 @@ export function sitesHead(data?: Page) {
   if (!data) return { meta: [{ name: 'robots', content: 'noindex' }] }
   const m = copy[data.locale]
   const title = (data.page === 'home' ? m.homeTitle : m.directory) + ' · GoFurry'
-  const meta = [{ title }, { name: 'description', content: data.page === 'home' ? m.intro : m.directoryDescription }]
-  if (data.state !== 'ready') return { meta: [...meta, { name: 'robots', content: 'noindex' }] }
+  if (data.state !== 'ready') return { meta: [{ title }, { name: 'robots', content: 'noindex' }] }
   const indexable = !data.criteria || !criteriaQuery(data.criteria)
   const base = data.page === 'home' ? '/sites' : '/sites/directory'
+  const canonical = new URL(localizedPath(base, data.locale), data.origin).href
+  const meta = websiteMetadata(title, data.page === 'home' ? m.intro : m.directoryDescription, canonical)
   return {
     meta: indexable ? meta : [...meta, { name: 'robots', content: 'noindex, follow' }],
     links: [
-      { rel: 'canonical', href: new URL(data.path, data.origin).href },
+      { rel: 'canonical', href: canonical },
       ...(['zh', 'en'] as const).map(locale => ({ rel: 'alternate', hrefLang: locale, href: new URL(localizedPath(base, locale), data.origin).href })),
     ],
   }

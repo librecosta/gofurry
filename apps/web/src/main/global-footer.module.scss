@@ -68,27 +68,16 @@
   line-height: var(--type-metadata-line);
 }
 
-.row, .filings {
+.row {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: var(--space-4) var(--space-16);
 }
 
-.attribution, .publicSecurity { margin-inline-start: auto; }
-.attribution, .filings { --footer-link-color: var(--link); }
-
-.filings {
-  margin-block-start: var(--space-8);
-  font-size: var(--type-caption-size);
-  line-height: var(--type-caption-line);
-}
-
-.publicSecurity {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-4);
-  :is(img, svg) { flex: none; }
+.attribution {
+  margin-inline-start: auto;
+  --footer-link-color: var(--link);
 }
 
 @media (width >= 1024px) {

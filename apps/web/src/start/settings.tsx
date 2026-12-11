@@ -18,7 +18,7 @@ import { XLogoIcon } from '@phosphor-icons/react/dist/ssr/XLogo'
 import { ChatsCircleIcon } from '@phosphor-icons/react/dist/ssr/ChatsCircle'
 import { EnvelopeSimpleIcon } from '@phosphor-icons/react/dist/ssr/EnvelopeSimple'
 import { PaperPlaneTiltIcon } from '@phosphor-icons/react/dist/ssr/PaperPlaneTilt'
-import { goFurryTelegram, libreCostaX } from '../community-links'
+import { goFurryRepository, goFurryTelegram, libreCostaX } from '../community-links'
 import styles from './settings.module.scss'
 import { useStartPreferences, type ContentPreference, type Locale, type ThemePreference } from './preferences'
 import { CopyButton } from './ui/copy-button'
@@ -34,7 +34,7 @@ import { useWidgetRails } from './widget-rails-state'
 import { startMaterials } from './start-materials'
 
 export function StartSettings({ open, setOpen }: { open: boolean; setOpen: (open: boolean) => void }) {
-  const { locale, themePreference, contentPreference, setLocale, setContentPreference, quickAccess, setQuickAccess, showFurrySearch, setShowFurrySearch, showHomepageEntry, setShowHomepageEntry, startMaterial, setStartMaterial, colorTheme, setColorTheme } = useStartPreferences()
+  const { locale, themePreference, contentPreference, restrictedSearch, setLocale, setContentPreference, quickAccess, setQuickAccess, showFurrySearch, setShowFurrySearch, showHomepageEntry, setShowHomepageEntry, startMaterial, setStartMaterial, colorTheme, setColorTheme } = useStartPreferences()
   const m = useStartMessages()
   const q = useQuickMessages()
   const rail = useRailMessages()
@@ -88,10 +88,10 @@ export function StartSettings({ open, setOpen }: { open: boolean; setOpen: (open
               <label className={styles.quickSetting}>{q.toggle}<StartSwitch checked={quickAccess} onCheckedChange={setQuickAccess} /></label>
               <label className={styles.quickSetting}>{m.showFurrySearch}<StartSwitch checked={showFurrySearch} onCheckedChange={setShowFurrySearch} /></label>
               <button type="button" data-open-wallpapers className={styles.wallpaperSetting} onClick={() => { pendingLibrary.current = true; setOpen(false) }}><span>{locale === 'zh' ? '背景' : 'Background'}</span><span>{locale === 'zh' ? ({ random: '随机', fixed: '固定', off: '关闭' }[preference?.mode ?? 'random']) : preference?.mode ?? 'random'} <CaretRightIcon size={14} /></span></button>
-              <fieldset className={styles.field}><legend className={styles.label}>{m.contentPreference}</legend>
+              {restrictedSearch.length > 0 && <fieldset className={styles.field}><legend className={styles.label}>{m.contentPreference}</legend>
                 <StartSegmentedControl label={m.contentPreference} value={contentPreference} indicator="content" onChange={(value: ContentPreference) => setContentPreference(value)}
                   choices={[{ value: 'SFW', label: 'SFW' }, { value: 'NSFW', label: 'NSFW' }]} />
-              </fieldset>
+              </fieldset>}
             </Tabs.Panel>
             <Tabs.Panel value="advanced" keepMounted className={styles.panel}>
               <fieldset className={styles.field}><legend className={styles.label}>{m.material.label}</legend>
@@ -106,7 +106,7 @@ export function StartSettings({ open, setOpen }: { open: boolean; setOpen: (open
             <Tabs.Panel value="feedback" className={styles.panel}><SettingsFeedback /></Tabs.Panel>
           </SettingsPanels>
         </Tabs.Root></LayoutGroup>
-        <footer className={styles.footer}><GithubLogoIcon size={17} aria-hidden="true" className={styles.githubIcon} /><p className={styles.caption}>{m.githubLead}<a href="https://github.com/gofurry" target="_blank" rel="noopener noreferrer" aria-label={m.github} className={styles.github}>GitHub</a>{m.githubStop}</p></footer>
+        <footer className={styles.footer}><GithubLogoIcon size={17} aria-hidden="true" className={styles.githubIcon} /><p className={styles.caption}>{m.githubLead}<a href={goFurryRepository} target="_blank" rel="noopener noreferrer" aria-label={m.github} className={styles.github}>GitHub</a>{m.githubStop}</p></footer>
       </Dialog.Popup>
     </Dialog.Portal>}</AnimatePresence>
   </Dialog.Root><WallpaperLibrary open={library} close={() => setLibrary(false)} finalFocus={trigger} /></>

@@ -3,7 +3,7 @@ import { ChatCircleIcon } from '@phosphor-icons/react/dist/ssr/ChatCircle'
 import { EnvelopeSimpleIcon } from '@phosphor-icons/react/dist/ssr/EnvelopeSimple'
 import { NotePencilIcon } from '@phosphor-icons/react/dist/ssr/NotePencil'
 import { ShieldCheckIcon } from '@phosphor-icons/react/dist/ssr/ShieldCheck'
-import { communityLinksFor } from '../community-links'
+import { communityLinks } from '../community-links'
 import { localizedPath, type Locale } from '../locale-path'
 import { ButtonLink, InternalLink, Link } from '../main/ui/actions'
 import actionStyles from '../main/ui/actions.module.scss'
@@ -106,7 +106,7 @@ export function Contact({ locale }: { locale: Locale }) {
     <section className={styles.section} aria-labelledby="contact-community">
       <SectionHeader id="contact-community" title={text.community} />
       <ul className={styles.social} role="list">
-        {communityLinksFor().map(({ label, href, icon: Icon }) => <li key={label}>
+        {communityLinks.map(({ label, href, icon: Icon }) => <li key={label}>
           <Link className={cx(styles.socialLink, actionStyles.revealUnderline)} href={href} externalIcon
             leadingIcon={<Icon className={styles.socialIcon} aria-hidden="true" />}>
             <span className={styles.socialIdentity}>

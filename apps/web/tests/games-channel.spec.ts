@@ -86,7 +86,8 @@ test('SFW and preview SSR, canonical redirects, fallback, and errors', async ({ 
   const fallback = await request.get(preview + '/zh/games/collections/' + previewCollection + '/fox-volumes')
   expect(fallback.status()).toBe(200)
   expect(fallback.headers()['x-robots-tag']).toBe('noindex, follow')
-  expect(await fallback.text()).toContain('rel="canonical" href="' + preview + '/games/collections/' + previewCollection + '/fox-volumes"')
+  expect(await fallback.text()).not.toMatch(/rel="canonical"|property="og:url"|hrefLang="zh"/)
+  expect(await fallback.text()).toContain('rel="alternate" hrefLang="en" href="' + preview + '/games/collections/' + previewCollection + '/fox-volumes"')
 })
 
 test('desktop search with IME, next page, and Back restoration', async ({ page, context }) => {

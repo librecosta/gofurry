@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { setContentMode } from './content-confirmation'
 
 const sfw = process.env.CATALOG_SFW_WEB!
 const preview = process.env.CATALOG_PREVIEW_WEB!
@@ -9,6 +10,97 @@ const game = '000000000000000b'
 const archivedGame = '000000000000000f'
 const sitePath = `/sites/${site}/example-community`
 const gamePath = `/games/${game}/orbit-game`
+
+test('sitemap, canonical metadata and robots use the same anonymous public origin', async ({ request, page }) => {
+  const origin = 'https://sfw.catalog.example'
+  const response = await request.get(sfw + '/sitemap.xml', { headers: {
+    Cookie: 'gf-content-preference=NSFW; gf-main-content=NSFW; gf-nsfw-confirmation=invalid',
+    'X-GoFurry-Content-Mode': 'NSFW',
+    'X-Forwarded-Host': 'untrusted.example',
+  } })
+  expect(response.status()).toBe(200)
+  expect(response.headers()['content-type']).toMatch(/^application\/xml\b/)
+  expect(response.headers()['cache-control']).toBe('public, max-age=0, must-revalidate')
+  const xml = await response.text()
+  const entries = await page.evaluate(body => {
+    const document = new DOMParser().parseFromString(body, 'application/xml')
+    if (document.querySelector('parsererror') || document.documentElement.namespaceURI !== 'http://www.sitemaps.org/schemas/sitemap/0.9') {
+      throw new Error('Invalid sitemap XML')
+    }
+    return Array.from(document.querySelectorAll('url'), entry => ({
+      location: entry.querySelector('loc')?.textContent,
+      modified: entry.querySelector('lastmod')?.textContent,
+    }))
+  }, xml)
+  const locations = entries.map(entry => entry.location!)
+  expect(new Set(locations).size).toBe(locations.length)
+  expect(locations.every(location => new URL(location).origin === origin && !new URL(location).search)).toBe(true)
+  const year = new Date().getUTCFullYear()
+  for (const path of ['/', '/zh', '/about', '/zh/advertising', '/contact', '/sites/directory', '/zh/games/directory',
+    '/games/collections', '/zh/games/calendar', `/sites/yearbook/${year}`, `/zh/games/yearbook/${year}`,
+    sitePath, '/zh' + sitePath, gamePath, sitePath + '/yearbook/2025']) {
+    expect(locations).toContain(origin + path)
+  }
+  expect(entries.find(entry => entry.location === origin + sitePath + '/yearbook/2025')?.modified).toMatch(/^\d{4}-\d{2}-\d{2}T/)
+  expect(xml).not.toMatch(/untrusted\.example|000000000000000[kfc]|(?:\/zh)?\/(?:terms|privacy|legal|start|search|lab|api)(?:[/<]|$)/)
+  expect(locations).not.toContain(origin + '/zh' + gamePath)
+  expect(locations).not.toContain(origin + '/sites/yearbook')
+  expect(locations).not.toContain(origin + '/games/yearbook')
+  const robots = await request.get(sfw + '/robots.txt')
+  expect(robots.status()).toBe(200)
+  expect(robots.headers()['content-type']).toMatch(/^text\/plain\b/)
+  expect(await robots.text()).toContain('Sitemap: ' + origin + '/sitemap.xml')
+  expect(await robots.text()).not.toMatch(/Disallow:.*(?:terms|privacy|legal|start|search)/)
+  for (const prefix of ['', '/zh']) {
+    for (const path of ['/terms', '/privacy', '/legal']) {
+      const draft = await request.get(sfw + prefix + path)
+      expect(draft.status()).toBe(200)
+      expect(draft.headers()['x-robots-tag']).toBe('noindex')
+      const html = await draft.text()
+      expect(html).toContain(prefix ? '待正式法律审阅。' : 'Pending formal legal review.')
+      expect(html).not.toMatch(/id="(?:website-operator|service-scope|retention)"|rel="canonical"/)
+    }
+  }
+  for (const path of [sitePath, '/zh' + sitePath, '/games/calendar', '/zh/games/yearbook/' + year]) {
+    const ssr = await request.get(sfw + path)
+    expect(ssr.status()).toBe(200)
+    const html = await ssr.text()
+    expect(html).toContain(`rel="canonical" href="${origin}${path}"`)
+    expect(html).toContain(`property="og:url" content="${origin}${path}"`)
+  }
+})
+
+test('qualified Start preview keeps its own destination preference and sitemap stays SFW', async ({ page, context }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await context.addCookies([{ url: preview, name: 'gf-content-preference', value: 'NSFW' }])
+  await page.goto(preview + '/start')
+  await page.locator('[data-categories]').getByRole('button', { name: 'Furry', exact: true }).click()
+  const platforms = page.locator('[data-desktop-platforms]')
+  await expect(platforms.getByRole('button', { name: 'e621', exact: true })).toBeVisible()
+  await expect(platforms.getByRole('button', { name: 'YiffParty', exact: true })).toBeVisible()
+  await expect(page.locator('html')).toHaveAttribute('data-content-mode', 'SFW')
+  await platforms.getByRole('button', { name: 'e621', exact: true }).click()
+  await page.locator('input[name=q]').fill('fox')
+  await page.locator('[data-start-settings]').click()
+  await page.getByRole('radiogroup', { name: 'External search preview' }).getByRole('radio', { name: 'SFW', exact: true }).click()
+  await page.keyboard.press('Escape')
+  await expect(platforms.getByRole('button', { name: 'e621', exact: true })).toHaveCount(0)
+  await expect(platforms.locator('[aria-pressed=true]')).toHaveText('WikiFur')
+  await expect(page.locator('input[name=q]')).toHaveValue('fox')
+
+  const baseline = await context.request.get(preview + '/sitemap.xml')
+  expect(baseline.status()).toBe(200)
+  const url = preview + '/games/000000000000000k/restricted-fixture'
+  expect((await context.request.get(url)).status()).toBe(404)
+  await setContentMode(context.request, preview, 'NSFW')
+  const restricted = await context.request.get(url)
+  expect(restricted.status()).toBe(200)
+  expect(restricted.headers()['x-robots-tag']).toMatch(/^noindex/)
+  const sitemap = await context.request.get(preview + '/sitemap.xml')
+  expect(sitemap.status()).toBe(200)
+  expect(await sitemap.text()).toBe(await baseline.text())
+  expect(await sitemap.text()).not.toContain('000000000000000k')
+})
 
 test('bilingual SSR, published metadata and content preference cache isolation', async ({ request, browser }) => {
   for (const [base, prefix, origin, locale, name, summary] of [
@@ -134,6 +226,8 @@ test('missing translation keeps the source name and suppresses translated SEO', 
   await expect(page.locator('link[rel=canonical], link[rel=alternate][hreflang=zh], meta[name=description]')).toHaveCount(0)
   await expect(page.locator('link[rel=alternate][hreflang=en]')).toHaveAttribute('href', 'https://sfw.catalog.example' + gamePath)
   await expect(page.getByRole('link', { name: '前往 Steam', exact: true })).toHaveAttribute('href', 'https://store.steampowered.com/app/42/')
+  await page.getByRole('button', { name: '分享游戏', exact: true }).click()
+  await expect(page.getByRole('textbox', { name: '公开链接' })).toHaveValue('https://sfw.catalog.example' + gamePath)
 })
 
 test('approved automatic Game profiles render locally and revoked work is absent in both visibility fixtures', async ({ request }) => {

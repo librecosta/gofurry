@@ -1,4 +1,4 @@
 api_origin: http://gofurry-api:8080
-# public_origin: https://gofurry.example
+# public_origin: https://gofurry.com
 # web_read_token: set the same private token as API server.web_read_token
 # trusted_proxies: [] # list only proxy peer IPs that overwrite X-Forwarded-For with one client address

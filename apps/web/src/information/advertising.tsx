@@ -19,7 +19,7 @@ const ContactLink = createLink(ButtonLink)
 const contactId = 'advertising-contact'
 
 export const advertisingDescription = {
-  zh: 'GoFurry 面向 Furry 创作者、游戏开发者、社区及相关品牌提供广告与赞助合作。查看双区域投放位置、素材规格、合作流程及商务联系方式。',
+  zh: 'GoFurry 面向 Furry 创作者、游戏开发者、社区及相关品牌提供广告与赞助合作。查看广告位置、素材规格、合作流程及商务联系方式。',
   en: 'GoFurry offers display advertising and sponsorships for the furry community. Explore placements, creative specs, campaign options, and business inquiries.',
 } as const
 
@@ -34,7 +34,7 @@ const copy = {
     placements: '广告位置与素材规格',
     capabilities: '合作能力',
     support: [
-      { title: '双区域投放', description: '选择国内站、国际站或同时在两个区域开展推广。' },
+      { title: '面向国际 Furry 社群', description: '通过同一个 GoFurry 网站，为使用英文或简体中文的访客介绍你的作品。' },
       { title: '多语言素材', description: '支持中文、英文及通用广告素材。' },
       { title: '灵活投放', description: '根据合作需求选择广告位置与投放周期。' },
       { title: '投放统计', description: '提供广告实际记录的展示量与点击量。' },
@@ -42,13 +42,13 @@ const copy = {
     process: '合作流程',
     steps: [
       { title: '沟通需求', description: '介绍你的项目、推广内容及预期投放需求。' },
-      { title: '确认方案', description: '共同确定投放区域、广告位置、素材、周期及合作费用。' },
+      { title: '确认方案', description: '共同确定广告位置、素材、投放周期及合作费用。' },
       { title: '上线与反馈', description: '确认广告素材后安排上线，并提供投放期间的展示与点击统计。' },
     ],
     guidelines: '合作原则',
     principles: [
       '仅接受与 Furry 社群及相关文化、产品和服务有关的广告合作。',
-      '广告素材及目标页面需符合对应投放区域的内容规范。',
+      '广告素材及目标页面需符合 GoFurry 的内容规范及适用法律。',
       '所有付费广告及赞助推荐均具有明确标识。',
     ],
     contact: '与 GoFurry 合作',
@@ -59,8 +59,8 @@ const copy = {
     subject: 'GoFurry 广告合作',
     whatToInclude: '合作咨询',
     inquiryGuide: '为了方便沟通，可以在邮件中附上：',
-    inquiryDetails: ['项目或品牌名称及链接。', '希望推广的内容。', '预期投放区域及时间（如已确定）。'],
-    pricing: '广告费用根据投放位置、区域、周期及具体合作内容确定。',
+    inquiryDetails: ['项目或品牌名称及链接。', '希望推广的内容。', '期望的广告位置和投放时间（如已确定）。'],
+    pricing: '广告费用根据投放位置、周期及具体合作内容确定。',
   },
   en: {
     headline: 'Help more people discover your work.',
@@ -72,7 +72,7 @@ const copy = {
     placements: 'Placements and creative specifications',
     capabilities: 'Partnership Capabilities',
     support: [
-      { title: 'Regional Reach', description: 'Choose to advertise on our Chinese site, international site, or both.' },
+      { title: 'International Audience', description: 'Promote your work to people browsing the same GoFurry site in English or Simplified Chinese.' },
       { title: 'Multilingual Creatives', description: 'Use Chinese, English, or language-neutral advertising creatives.' },
       { title: 'Flexible Placements', description: 'Choose advertising placements and campaign periods according to your needs.' },
       { title: 'Campaign Statistics', description: 'Receive recorded impression and click statistics for your campaign.' },
@@ -80,13 +80,13 @@ const copy = {
     process: 'How It Works',
     steps: [
       { title: 'Discuss Your Goals', description: 'Tell us about your project, what you would like to promote, and your advertising needs.' },
-      { title: 'Agree on a Campaign', description: 'Together, we determine the target regions, placements, creatives, campaign period, and pricing.' },
+      { title: 'Agree on a Campaign', description: 'Together, we determine the placements, creatives, campaign period, and pricing.' },
       { title: 'Launch & Reporting', description: 'Once the creatives are approved, we launch your campaign and provide recorded impression and click statistics.' },
     ],
     guidelines: 'Partnership Guidelines',
     principles: [
       'We only accept advertising partnerships relevant to the furry community, its culture, and related products or services.',
-      'Advertising creatives and destination pages must comply with the content requirements of the regions in which they appear.',
+      'Advertising creatives and destination pages must comply with GoFurry’s content requirements and applicable law.',
       'All paid advertisements and sponsored recommendations are clearly identified.',
     ],
     contact: 'Work with GoFurry',
@@ -97,8 +97,8 @@ const copy = {
     subject: 'GoFurry Advertising Inquiry',
     whatToInclude: 'What to Include',
     inquiryGuide: 'To help us understand your needs, you may include:',
-    inquiryDetails: ['Your project or brand name and website.', 'The content you would like to promote.', 'Preferred regions and campaign dates, if known.'],
-    pricing: 'Advertising fees are determined by the placements, regions, campaign period, and specific partnership requirements.',
+    inquiryDetails: ['Your project or brand name and website.', 'The content you would like to promote.', 'Preferred placements and campaign dates, if known.'],
+    pricing: 'Advertising fees are determined by the placements, campaign period, and specific partnership requirements.',
   },
 } as const
 

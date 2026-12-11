@@ -1,4 +1,5 @@
 import { createFileRoute, notFound, redirect } from '@tanstack/react-router'
+import { websiteMetadata } from '../catalog/metadata'
 import { localizedPath } from '../locale-path'
 import { Homepage } from '../home/homepage'
 import { readHomepage } from '../home/load'
@@ -13,15 +14,15 @@ export const Route = createFileRoute('/{-$language}/')({
     if (params.language !== undefined && params.language !== 'en' && params.language !== 'zh') throw notFound()
     const { locale } = context.preferences
     const path = localizedPath('/', locale)
-    if (location.pathname.replace(/\/$/, '') !== path.replace(/\/$/, '')) throw redirect({ href: path, statusCode: 301 })
+    if (location.pathname !== path) throw redirect({ href: path, statusCode: 301 })
     const content = await readHomepage({ data: locale, signal: abortController.signal })
-    return { locale, ...content }
+    return { locale, ...content, canonical: new URL(path, content.origin).href }
   },
   headers: () => ({ 'Cache-Control': 'public, max-age=0, must-revalidate' }),
   head: ({ loaderData: page }) => page ? {
-    meta: [{ title: 'GoFurry' }, { name: 'description', content: description[page.locale] }],
+    meta: websiteMetadata('GoFurry', description[page.locale], page.canonical),
     links: [
-      { rel: 'canonical', href: new URL(localizedPath('/', page.locale), page.origin).href },
+      { rel: 'canonical', href: page.canonical },
       ...(['en', 'zh'] as const).map(locale => ({
         rel: 'alternate', hrefLang: locale, href: new URL(localizedPath('/', locale), page.origin).href,
       })),

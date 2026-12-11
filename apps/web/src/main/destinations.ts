@@ -20,17 +20,18 @@ export const channelDestinations = {
 } as const
 
 export const footerInformationGroups = [
-  { label: { en: 'Information', zh: '信息' }, pages: [
+  { label: { en: 'Information', zh: '信息' }, indexable: true, pages: [
     { path: '/about', label: { en: 'About', zh: '关于我们' } },
     { path: '/advertising', label: { en: 'Advertising', zh: '广告合作' } },
     { path: '/contact', label: { en: 'Contact', zh: '联系我们' } },
   ] },
-  { label: { en: 'Legal', zh: '法律' }, pages: [
+  { label: { en: 'Legal', zh: '法律' }, indexable: false, pages: [
     { path: '/terms', label: { en: 'Terms of Service', zh: '服务条款' } },
     { path: '/privacy', label: { en: 'Privacy Policy', zh: '隐私政策' } },
     { path: '/legal', label: { en: 'Legal Notice', zh: '法律声明' } },
   ] },
 ] as const
 
+export const goFurryOrigin = 'https://gofurry.com/'
 export const tool4furryOrigin = 'https://tool4furry.com/'
 export const libreCostaOrigin = 'https://librecosta.com/'

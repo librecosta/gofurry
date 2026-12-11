@@ -7,11 +7,13 @@ import { isStartPath, localeForPath, localizedPath, type Locale } from '../local
 import { readTheme, remember, useSystemTheme, type ThemePreference } from '../appearance'
 import { readStartColorTheme, type StartColorTheme } from './color-theme'
 import { readStartMaterial, type StartMaterial } from './start-materials'
+import { previewSearchPlatforms } from './search-preview.server'
+import type { Platform } from './search-platforms'
 export type { Locale } from '../locale-path'
 export type { ThemePreference } from '../appearance'
 
 export type ContentPreference = 'SFW' | 'NSFW'
-export type StartPreferences = {  locale: Locale; themePreference: ThemePreference; contentPreference: ContentPreference; quickAccess: boolean; showFurrySearch: boolean; showHomepageEntry: boolean; startMaterial: StartMaterial; colorTheme: StartColorTheme }
+export type StartPreferences = {  locale: Locale; themePreference: ThemePreference; contentPreference: ContentPreference; restrictedSearch: readonly Platform[]; quickAccess: boolean; showFurrySearch: boolean; showHomepageEntry: boolean; startMaterial: StartMaterial; colorTheme: StartColorTheme }
 
 export const readStartPreferences = createServerFn({ method: 'GET' }).validator((pathname: string) => {
   if (typeof pathname !== 'string' || pathname.length > 2048) throw new Error('Invalid pathname')
@@ -21,6 +23,7 @@ export const readStartPreferences = createServerFn({ method: 'GET' }).validator(
   setResponseHeader('Vary', 'Cookie')
   const locale = getCookie('gf-locale')
   const themePreference = readTheme(getCookie('gf-theme'))
+  const restrictedSearch = previewSearchPlatforms()
   return {
     locale: isStartPath(pathname) ? localeForPath(pathname) : locale === 'zh' || locale === 'en' ? locale : 'en',
     themePreference,
@@ -29,7 +32,8 @@ export const readStartPreferences = createServerFn({ method: 'GET' }).validator(
     showHomepageEntry: getCookie(`gf-homepage-entry-INTL`) !== '0',
     startMaterial: readStartMaterial(getCookie(`gf-start-material-INTL`)),
     colorTheme: readStartColorTheme(getCookie(`gf-start-color-theme-INTL`)),
-    contentPreference: getCookie('gf-content-preference') === 'NSFW' ? 'NSFW' : 'SFW',
+    restrictedSearch,
+    contentPreference: restrictedSearch.length && getCookie('gf-content-preference') === 'NSFW' ? 'NSFW' : 'SFW',
   }
 })
 
@@ -51,7 +55,7 @@ export function StartPreferencesProvider({ initial, preview, children }: { initi
   const [colorTheme, changeColorTheme] = useState(initial.colorTheme)
   useEffect(() => { changeLocale(null) }, [pathname])
   return <PreferencesContext value={{
-    locale: isStartPath(pathname) ? localeForPath(pathname) : legacyLocale ?? initial.locale, theme, themePreference, contentPreference, quickAccess, showFurrySearch, showHomepageEntry, startMaterial, colorTheme,
+    locale: isStartPath(pathname) ? localeForPath(pathname) : legacyLocale ?? initial.locale, theme, themePreference, contentPreference, restrictedSearch: initial.restrictedSearch, quickAccess, showFurrySearch, showHomepageEntry, startMaterial, colorTheme,
     setColorTheme: value => {
       const next = readStartColorTheme(value)
       try { save(`gf-start-color-theme-INTL`, next) } catch { /* In-memory preference remains usable. */ }
@@ -83,8 +87,9 @@ export function StartPreferencesProvider({ initial, preview, children }: { initi
       save('gf-theme', value); changeThemePreference(value)
     },
     setContentPreference: (value) => {
-      const next = value
-      save('gf-content-preference', next); changeContentPreference(next)
+      if (!initial.restrictedSearch.length) return
+      save('gf-content-preference', value)
+      changeContentPreference(value)
     },
   }}>{children}</PreferencesContext>
 }

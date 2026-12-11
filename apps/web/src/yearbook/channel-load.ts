@@ -1,6 +1,7 @@
 import { notFound, redirect } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequest, setResponseHeader, setResponseStatus } from '@tanstack/react-start/server'
+import { websiteMetadata } from '../catalog/metadata'
 import { publicOrigin } from '../catalog/public-origin.server'
 import { readCatalogAPI } from '../catalog/read-api.server'
 import { defaultLocale, type Locale } from '../locale-path'
@@ -69,8 +70,8 @@ export function channelYearbookHead(page?: ChannelYearbookPage) {
   const { channel, locale, year, origin } = page
   const url = (language: Locale) => new URL(channelYearbookPath(channel, year, language), origin).href
   return {
-    meta: [{ title: `${year} ${channelYearbookNames[channel][locale]} · GoFurry` },
-      { name: 'description', content: locale === 'zh' ? 'GoFurry 公开目录的年度回顾。' : 'An annual review of the GoFurry public catalog.' },
+    meta: [...websiteMetadata(`${year} ${channelYearbookNames[channel][locale]} · GoFurry`,
+      locale === 'zh' ? 'GoFurry 公开目录的年度回顾。' : 'An annual review of the GoFurry public catalog.', url(locale)),
       ...(page.mode === 'NSFW' ? [{ name: 'robots', content: 'noindex, follow' }] : [])],
     links: [{ rel: 'canonical', href: url(locale) }, ...(['zh', 'en'] as const).map(hrefLang => ({
       rel: 'alternate', hrefLang, href: url(hrefLang),

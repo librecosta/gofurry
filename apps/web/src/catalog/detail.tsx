@@ -2,6 +2,7 @@ import { notFound, redirect } from '@tanstack/react-router'
 import { defaultLocale } from '../locale-path'
 import type { Locale } from '../locale-path'
 import { readSiteDetail, type SiteDetail } from './detail-server'
+import { websiteMetadata } from './metadata'
 import { entityPath, isPublicID } from './public-path'
 import styles from './detail.module.scss'
 
@@ -47,8 +48,7 @@ export function detailHead(data: DetailPageData | undefined) {
   const name = (translation ?? data.detail.localizations[0])?.name ?? data.detail.public_id
   return {
     meta: [
-      { title: name },
-      ...(translation?.summary ? [{ name: 'description', content: translation.summary }] : []),
+      ...websiteMetadata(name, translation?.summary, data.canonical),
       ...(!translation ? [{ name: 'robots', content: 'noindex' }] : []),
     ],
     links: [

@@ -4,20 +4,21 @@ import { platforms, availablePlatforms, resolveSelection, searchURL, categories 
 test('catalog: exact membership and order, unique IDs and no removed entries', () => {
   const shared = { games: ['steam', 'itchio', 'epic', 'roblox', 'gog', 'gamejolt'], art: ['pixiv', 'deviantart', 'artstation', 'pinterest', 'zcool', 'booth', 'sketchfab'] }
   const expected = {
-    INTL: { search: ['bing', 'google', 'duckduckgo', 'youtube', 'x', 'bluesky', 'reddit'], furry: ['wikifur', 'furaffinity', 'e621', 'yiffparty', 'wilddream', 'furrynovel', 'linpx'], ...shared, novel: ['wattpad', 'royalroad', 'ao3', 'webnovel', 'scribblehub', 'fanfiction'] },
+    search: ['bing', 'google', 'duckduckgo', 'youtube', 'x', 'bluesky', 'reddit'],
+    furry: ['wikifur', 'furaffinity', 'wilddream', 'furrynovel', 'linpx'],
+    ...shared,
+    novel: ['wattpad', 'royalroad', 'ao3', 'webnovel', 'scribblehub', 'fanfiction'],
   }
   expect(new Set(platforms.map(p => p.id)).size).toBe(platforms.length)
   const catalog = platforms
-  expect(catalog).toHaveLength(33)
-  for (const category of categories) expect(catalog.filter(p => p.category === category).map(p => p.id)).toEqual(expected.INTL[category])
-  expect(availablePlatforms('SFW', true).some(p => p.nsfw)).toBe(false)
-  expect(availablePlatforms('NSFW', true).filter(p => p.nsfw).map(p => p.id)).toEqual(['e621', 'yiffparty'])
-  for (const content of ['SFW', 'NSFW'] as const) expect(availablePlatforms(content, false).some(p => p.category === 'furry')).toBe(false)
+  expect(catalog).toHaveLength(31)
+  for (const category of categories) expect(catalog.filter(p => p.category === category).map(p => p.id)).toEqual(expected[category])
+  expect(availablePlatforms(false).some(p => p.category === 'furry')).toBe(false)
 })
 
-test('catalog: every content and Furry search transition resolves a valid target, preserving valid IDs', () => {
-  for (const content of ['SFW', 'NSFW'] as const) for (const furry of [true, false]) {
-    const visible = availablePlatforms(content, furry)
+test('catalog: transitions resolve a valid target and preserve available IDs', () => {
+  for (const furry of [true, false]) {
+    const visible = availablePlatforms(furry)
     for (const previous of [...platforms, { category: 'search' as const, id: 'obsolete-id' }]) {
       const next = resolveSelection(visible, previous.category, previous.id)
       expect(visible).toContain(next.target)
@@ -25,15 +26,14 @@ test('catalog: every content and Furry search transition resolves a valid target
       if (visible.some(p => p.id === previous.id)) expect(next.target.id).toBe(previous.id)
     }
     expect(resolveSelection(visible, 'search', 'unknown').target.id).toBe('bing')
-    if (!furry) expect(resolveSelection(visible, 'furry', 'e621').target.id).toBe('bing')
-    if (content === 'SFW') expect(resolveSelection(visible, 'furry', 'e621').target.id).toBe(furry ? 'wikifur' : 'bing')
+    expect(resolveSelection(visible, 'furry', 'e621').target.id).toBe(furry ? 'wikifur' : 'bing')
   }
 })
 
 test('catalog: authoritative templates preserve only the required query parameters', () => {
   const expected = {
 wilddream: 'https://www.wilddream.net/Art/index/index?keyword={kw}', linpx: 'https://linpx.ink/search?word={kw}',
-    yiffparty: 'https://yiff-party.com/search/?q={kw}', epic: 'https://store.epicgames.com/browse?q={kw}', gog: 'https://www.gog.com/en/games?query={kw}',
+    epic: 'https://store.epicgames.com/browse?q={kw}', gog: 'https://www.gog.com/en/games?query={kw}',
     scribblehub: 'https://www.scribblehub.com/series-finder/?sf=1&sh={kw}',
   }
   for (const query of ['  兽人 小说  ', 'Fox & Dragon? #1/100% + $']) {

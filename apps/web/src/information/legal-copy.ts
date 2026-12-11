@@ -3,9 +3,7 @@ export const legalUpdatedOn = '2026-12-11'
 export const legalCopy = {
   zh: {
     operator: '运营主体',
-    operatorRows: ['运营主体', '企业品牌', '产品名称', '国内站', '国际站', '企业官网', '官方邮箱'],
-    icp: 'ICP 备案',
-    security: '公安备案',
+    operatorRows: ['运营主体', '企业品牌', '产品名称', 'GoFurry 网站', '企业官网', '官方邮箱'],
     intellectualProperty: '品牌与知识产权',
     brand: [
       'GoFurry 与 LibreCosta 的品牌名称、标识、原创设计、软件及其他依法受到保护的成果，其知识产权归相应权利人所有。',
@@ -42,7 +40,7 @@ export const legalCopy = {
     advertising: '广告与商业声明',
     commercial: [
       'GoFurry 为商业运营的平台，可以依法通过广告、赞助、商业合作及其他产品与服务获得收入。我们提供与 Furry 社群及相关文化、产品和服务有关的直接广告合作。',
-      '付费广告及赞助推荐具有明确标识，并应符合对应服务区域的内容规范和适用法律。商业合作不改变第三方内容的知识产权归属，具体合作条件以双方依法确认的协议为准。',
+      '付费广告及赞助推荐具有明确标识，并应符合GoFurry 的内容规范及适用法律。商业合作不改变第三方内容的知识产权归属，具体合作条件以双方依法确认的协议为准。',
     ],
     advertisingLink: '广告合作',
     notices: '权利通知与侵权处理',
@@ -73,9 +71,7 @@ export const legalCopy = {
   },
   en: {
     operator: 'Website Operator',
-    operatorRows: ['Legal operator', 'Company brand', 'Product', 'Chinese site', 'International site', 'Company website', 'Official email'],
-    icp: 'ICP filing',
-    security: 'Public security filing',
+    operatorRows: ['Legal operator', 'Company brand', 'Product', 'GoFurry website', 'Company website', 'Official email'],
     intellectualProperty: 'Brands and Intellectual Property',
     brand: [
       'Intellectual property rights in GoFurry and LibreCosta names, marks, original designs, software, and other protected works belong to their respective rights holders.',
@@ -112,7 +108,7 @@ export const legalCopy = {
     advertising: 'Advertising and Commercial Disclosure',
     commercial: [
       'GoFurry is a commercial platform and may earn revenue from advertising, sponsorships, partnerships, and other lawfully offered products and services. We offer direct advertising partnerships relevant to the furry community, its culture, and related products and services.',
-      'Paid ads and sponsored recommendations are clearly identified and must meet the content requirements and applicable laws of the service region. Commercial arrangements leave ownership of third-party intellectual property with the relevant rights holders. Specific conditions are governed by the agreement confirmed by both parties.',
+      'Paid ads and sponsored recommendations are clearly identified and must meet GoFurry’s content requirements and applicable law. Commercial arrangements leave ownership of third-party intellectual property with the relevant rights holders. Specific conditions are governed by the agreement confirmed by both parties.',
     ],
     advertisingLink: 'Advertising',
     notices: 'Rights Notices and Infringement',

@@ -4,6 +4,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { getRequest, setResponseStatus } from '@tanstack/react-start/server'
 import { notFound, redirect } from '@tanstack/react-router'
 import { entityPath, isPublicID } from '../catalog/public-path'
+import { websiteMetadata } from '../catalog/metadata'
 import { publicOrigin } from '../catalog/public-origin.server'
 import type { CatalogParams } from '../catalog/detail'
 import { defaultLocale } from '../locale-path'
@@ -153,10 +154,8 @@ export function profileHead(page?: ProfilePage) {
   const cover = profileMediaURL(profile.gallery_presentation?.cover?.full_url ?? profile.gallery_presentation?.cover?.thumbnail_url)
   const canonical = translation ? new URL(entityPath('games', id, profile.slug, locale), origin).href : undefined
   return {
-    meta: [{ title: name }, { property: 'og:title', content: name }, { property: 'og:type', content: 'website' },
-      ...(canonical ? [{ property: 'og:url', content: canonical }] : []),
+    meta: [...websiteMetadata(name, translation?.summary, canonical),
       ...(cover ? [{ property: 'og:image', content: cover }] : []),
-      ...(translation?.summary ? [{ name: 'description', content: translation.summary }, { property: 'og:description', content: translation.summary }] : []),
       ...(!translation ? [{ name: 'robots', content: 'noindex, follow' }] : []),
     ],
     links: [...(canonical ? [{ rel: 'canonical', href: canonical }] : []), ...profile.localizations.map(c => ({

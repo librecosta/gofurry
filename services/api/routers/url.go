@@ -21,6 +21,8 @@ func registerURLs(v1 fiber.Router, visibility, backgrounds, suggestions, locatio
 		admit, visitor, capacity := middleware.PublicReadLimit(shared, scope, webReadToken, logger)
 		return func(path string, handler fiber.Handler) { v1.Get(path, admit, visitor, capacity, visibility, handler) }
 	}
+	admit, visitor, capacity := middleware.PublicReadLimit(shared, "sitemap", webReadToken, logger)
+	v1.Get("/catalog/sitemap", admit, visitor, capacity, handlers.Sitemap(directory, market))
 	sites, games := catalogGet("sites"), catalogGet("games")
 	sites("/sites/:publicID/yearbooks", handlers.Yearbooks(yearbooks))
 	sites("/sites/:publicID/yearbooks/:year", handlers.Yearbook(yearbooks))

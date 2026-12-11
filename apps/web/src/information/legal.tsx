@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { localizedPath, type Locale } from '../locale-path'
-import { libreCostaOrigin } from '../main/destinations'
+import { goFurryRepository } from '../community-links'
+import { goFurryOrigin, libreCostaOrigin } from '../main/destinations'
 import { ButtonLink, InternalLink, Link } from '../main/ui/actions'
 import { Table } from '../main/ui/data-display'
 import { contactEmail, contactMailto, CopyContactEmail } from './contact-email'
@@ -13,7 +14,6 @@ export const legalDescription = {
   en: 'Draft GoFurry legal notice covering the website operator, intellectual property, data sources, third-party licenses, advertising, and rights notices.',
 }
 
-const repository = 'https://github.com/librecosta/gofurry'
 const ccBy = 'https://creativecommons.org/licenses/by/4.0/'
 const sources = [
   null,
@@ -50,20 +50,19 @@ export function Legal({ locale }: { locale: Locale }) {
     <><span lang="zh-Hans">成都远岸开物科技有限公司</span>{!zh && ' (Chengdu Yuanan Kaiwu Technology Co., Ltd.)'}</>,
     'LibreCosta',
     'GoFurry',
-    <Link href="https://go-furry.com/">go-furry.com</Link>,
-    <Link href="https://gofurry.com/">gofurry.com</Link>,
+    <Link href={goFurryOrigin}>{new URL(goFurryOrigin).hostname}</Link>,
     <Link href={libreCostaOrigin}>{new URL(libreCostaOrigin).hostname}</Link>,
     email,
   ]
   const operatorRows = text.operatorRows.map((label, index): [string, ReactNode] => [label, operatorValues[index]])
   const bsd = 'BSD 3-Clause'
   const licenseRows = [
-    ['GoFurry', <Link href={repository + '/blob/develop/LICENSE'}>{bsd}</Link>],
+    ['GoFurry', <Link href={goFurryRepository + '/blob/develop/LICENSE'}>{bsd}</Link>],
     ['LibreCosta Website', <Link href="/License/librecosta-website.txt">{bsd}</Link>],
     ['Tool4Furry', <Link href="/License/tool4furry-editorial-links.txt">{bsd}</Link>],
     ['TuneShape', <span className={styles.links}>
       <Link href="/License/tuneshape-liquid-carousel.txt">{zh ? '轮播渲染（MIT）' : 'Carousel renderer (MIT)'}</Link>
-      <Link href={repository + '/blob/develop/apps/web/src/main/ui/TuneShape.LICENSE.txt'}>{zh ? '阅读进度条（MIT）' : 'Scroll gauge (MIT)'}</Link>
+      <Link href={goFurryRepository + '/blob/develop/apps/web/src/main/ui/TuneShape.LICENSE.txt'}>{zh ? '阅读进度条（MIT）' : 'Scroll gauge (MIT)'}</Link>
     </span>],
     ['QWeather Icons', <span className={styles.links}>
       <Link href="https://icons.qweather.com/en/about/">© QWeather</Link>
@@ -99,7 +98,7 @@ export function Legal({ locale }: { locale: Locale }) {
       <p>{text.sourceLimits}</p>
     </> },
     { id: 'licenses', title: text.licenses, body: <>
-      <p>{text.licenseIntro} <Link href={repository}>{text.repository}</Link></p>
+      <p>{text.licenseIntro} <Link href={goFurryRepository}>{text.repository}</Link></p>
       <LegalTable caption={text.licenses} headers={text.licenseHeaders} rows={licenseRows} />
       {text.licenseCopy.map(p => <p key={p}>{p}</p>)}
     </> },

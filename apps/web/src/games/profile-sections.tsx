@@ -41,7 +41,7 @@ export function GameIdentity({ profile, locale, origin }: Context & { origin: st
     profile.development_ended && (zh ? '已停止开发' : 'Development ended'),
     profile.service_ended && (zh ? '已停止服务' : 'Service ended')].filter(Boolean)
   const title = display?.name ?? profile.public_id
-  const url = new URL(entityPath('games', profile.public_id, profile.slug, locale), origin).href
+  const url = new URL(entityPath('games', profile.public_id, profile.slug, display?.locale ?? locale), origin).href
   return <header className={styles.identity} data-game-profile>
     <MediaFrame className={styles.identityCover} ratio="game" alt="" src={profileMediaURL(cover?.full_url)}
       fallbackSrc={profileMediaURL(cover?.thumbnail_url)} emptyLabel={zh ? '暂无封面' : 'No cover available'} loading="eager" />

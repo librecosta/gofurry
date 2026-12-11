@@ -124,7 +124,7 @@ export function Layouts({ appearancePicker, appearance, onAppearanceChange }: {
       <PageContainer ref={content} className={styles.previewContent} data-layout-slot="content">
         <Preview />
       </PageContainer>
-      <GlobalFooter locale={locale} previewFilings />
+      <GlobalFooter locale={locale} />
     </div>
     <PageContainer className={styles.reference}>
       <SpecimenFooter sources={[

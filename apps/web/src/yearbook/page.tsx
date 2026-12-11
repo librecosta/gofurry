@@ -1,5 +1,6 @@
 import { notFound, redirect } from '@tanstack/react-router'
 import { ArrowLeftIcon } from '@phosphor-icons/react/dist/ssr/ArrowLeft'
+import { websiteMetadata } from '../catalog/metadata'
 import { isPublicID } from '../catalog/public-path'
 import { entityPath } from '../catalog/public-path'
 import { defaultLocale, localizedPath } from '../locale-path'
@@ -52,8 +53,7 @@ export function yearbookHead(data?: Page) {
   const { snapshot, locale } = data
   const name = snapshot.document.names.find(n => n.locale === locale)
   return {
-    meta: name ? [{ title: copy[locale].title(name.name, snapshot.year) },
-      { name: 'description', content: copy[locale].description(name.name, snapshot.year) }]
+    meta: name ? websiteMetadata(copy[locale].title(name.name, snapshot.year), copy[locale].description(name.name, snapshot.year), data.canonical)
       : [{ title: copy[locale].yearbook(snapshot.year) }, { name: 'robots', content: 'noindex' }],
     links: [
       ...(data.canonical ? [{ rel: 'canonical', href: data.canonical }] : []),

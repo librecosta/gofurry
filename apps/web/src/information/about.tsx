@@ -20,7 +20,7 @@ export const aboutDescription = {
 const copy = {
   en: {
     intro: [
-      'GoFurry is a discovery and services platform for the furry community.',
+      'GoFurry is a discovery and services platform for the furry community, available in English and Simplified Chinese at gofurry.com.',
       'From websites and communities to games and creative works, we aim to provide a starting point for exploring the furry world while documenting its evolving online ecosystem.',
     ],
     explore: 'Explore GoFurry',
@@ -48,7 +48,7 @@ const copy = {
   },
   zh: {
     intro: [
-      'GoFurry 是一个面向 Furry 社群的内容发现与服务平台。',
+      'GoFurry 是一个面向 Furry 社群的内容发现与服务平台，在 gofurry.com 提供英文及简体中文服务。',
       '从网站、社区到游戏与创意作品，我们希望为每个人提供一个探索兽圈的入口，同时记录这个不断变化的网络生态。',
     ],
     explore: '探索 GoFurry',

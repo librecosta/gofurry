@@ -95,8 +95,6 @@ Use 14px / 600 group headings and 14px / 400 entries. Information links to About
 
 Start the 13px copyright row 16px below the columns and 12px below its divider. Align `© 2026 GoFurry · Explore the Furry World.` with the LibreCosta attribution link at the opposite end. In later calendar years, display `2026–YYYY`. Keep the English slogan across languages. Link LibreCosta to `https://librecosta.com/`. Allow both ends to wrap on narrow screens.
 
-In CN, place the ICP number and public security icon and number at opposite ends of a 12px row, 8px below the copyright, using the same alignment and a single shared divider above both rows. Read the approved numbers, local icon and official lookup URLs from [shared deployment filing data](../apps/web/src/deployment-filings.ts). Use records for the deployed domain and operator. Layouts shows explicit pending labels, and the public footer renders confirmed records. INTL omits the filing row.
-
 ### Navigation Progress
 
 The [NavigationProgressBar](../apps/web/src/main/ui/navigation-progress-bar.tsx) sits above the route outlet and its error boundaries. It is fixed at the viewport top, uses a 3px `--brand-navigation` fill (`#E5583D`), and waits 150ms before appearing. Motion advances the fill during a pending location change, then completes and fades once the navigation settles. Reduced motion uses a steady fill and immediate dismissal.

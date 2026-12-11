@@ -32,8 +32,7 @@ const messages = {
       description: '安装适用于 Microsoft Edge 或 Google Chrome 的浏览器扩展，即可将 GoFurry 设为新标签页。',
       unreleased: '扩展暂未发布', download: '前往下载', close: '关闭',
     },
-    contentPreference: '内容偏好', moreCategories: '滚动查看其他分类',
-    company: '成都远岸开物科技有限公司', icpPending: 'ICP备案待配置', securityPending: '公安联网备案待配置', securityIcon: '公安备案',
+    contentPreference: '外部搜索预览', moreCategories: '滚动查看其他分类',
     category: { search: '搜索', furry: '兽圈', games: '游戏', art: '艺术', novel: '小说' },
   },
   en: {
@@ -67,8 +66,7 @@ const messages = {
       description: 'Install the browser extension for Microsoft Edge or Google Chrome to make GoFurry your new tab page.',
       unreleased: 'Extension not yet released', download: 'Download', close: 'Close',
     },
-    contentPreference: 'Content preference', moreCategories: 'Scroll for more categories',
-    company: 'Chengdu Yuanan Kaiwu Technology Co., Ltd.', icpPending: 'ICP filing pending configuration', securityPending: 'Public security filing pending configuration', securityIcon: 'Public security filing',
+    contentPreference: 'External search preview', moreCategories: 'Scroll for more categories',
     category: { search: 'Search', furry: 'Furry', games: 'Games', art: 'Art', novel: 'Novel' },
   },
 }

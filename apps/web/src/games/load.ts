@@ -1,3 +1,4 @@
+import { websiteMetadata } from '../catalog/metadata'
 import { isPublicID } from '../catalog/public-path'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequest, setResponseStatus } from '@tanstack/react-start/server'
@@ -81,16 +82,13 @@ export function gameHead(page?: Page) {
   const title = name + ' · GoFurry'
   const description = collection ? (translated ? label?.summary : undefined)
     : page.kind === 'directory' ? m.directoryIntro : page.kind === 'collections' ? m.collectionsDescription : m.intro
-  const canonicalLocale = translated ? page.locale : label?.locale ?? page.locale
-  const canonical = new URL(gamePath(page.kind, canonicalLocale, collection), page.origin).href
+  const canonical = translated ? new URL(gamePath(page.kind, page.locale, collection), page.origin).href : undefined
   const alternates = collection ? collection.localizations.map(item => item.locale) : ['en','zh'] as const
   return {
-    meta: [{ title }, { property: 'og:title', content: title }, { property: 'og:type', content: 'website' },
-      { property: 'og:url', content: canonical },
-      ...(description ? [{ name: 'description', content: description }, { property: 'og:description', content: description }] : []),
+    meta: [...websiteMetadata(title, description, canonical),
       ...(!translated || page.query || page.contentMode === 'NSFW' ? [{ name: 'robots', content: 'noindex, follow' }] : []),
     ],
-    links: [{ rel: 'canonical', href: canonical }, ...alternates.map(locale => ({
+    links: [...(canonical ? [{ rel: 'canonical', href: canonical }] : []), ...alternates.map(locale => ({
       rel: 'alternate', hrefLang: locale, href: new URL(gamePath(page.kind, locale, collection), page.origin).href,
     }))],
   }
