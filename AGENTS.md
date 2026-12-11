@@ -24,7 +24,7 @@ Public main routes share `apps/web/src/main/main-site-shell.tsx`. Keep channel a
 - Go application configuration comes from one required `--config` YAML only: no environment lookup/binding, .env, search or merge. Use Go 1.27.3 standard-library JSON v2/jsontext and preserve response contracts.
 - GoFurry uses SFW for public catalog reads. Only explicitly configured loopback preview verifies a signed age and Terms confirmation and enables NSFW reads. Editorial membership, publication state, rating and operating status are separate.
 - Start defaults to Bing and offers the approved external search catalog. The Furry switch controls its category. Restricted external destinations are supplied only under the configured loopback preview qualification and use a separate Start preference. Locale and Main catalog authorization do not select Start destinations.
-- Use focused checks from `README.md` for governance changes; `task check` is the native general entry point. Run `task check:hmr` after styling/build-plugin changes.
+- Use checks proportional to the affected behavior. `task check:fast` covers normal Go and TypeScript work. Use targeted browser, Docker, HMR or performance checks for changes that affect those boundaries. Documentation, copy and ordinary style changes do not require unrelated business regression runs.
 
 ## Native-First Development
 
@@ -35,7 +35,7 @@ Public main routes share `apps/web/src/main/main-site-shell.tsx`. Keep channel a
 - Codex must never invoke Docker, Docker Compose, Podman, Testcontainers or tasks that invoke them on its own. Containers are reserved for an explicitly authorized deployment, production build or container acceptance task. Container fixtures may never substitute for native development integration.
 - Keep every configured development database synchronized with the current schema. Whenever a migration is added or changed, apply all pending migrations to the designated development databases and verify migration status and affected services in the same task. Use the configured development databases for routine acceptance and isolated databases for supplemental testing. Never defer routine development migrations. Production migrations require separate authorization. Keep fixture resets, destructive tests and batch rebuilds away from persistent development data.
 - Report native tests, actual development database status and real local HTTP verification separately. Identify any checks that could not run.
-- After each implementation task, Codex runs the required native tests, applies authorized real development database migrations, verifies the running services, commits, and pushes each affected repository to `origin/develop`. Reuse the existing private configuration and report any concrete access blocker.
+- After local verification, commit and push authorized changes to `origin/develop`. Ordinary tasks can finish while CI is pending. Report its observed state. For release, migration, security and key cross-service changes, complete the affected verification. Reuse valid results for unchanged behavior and add tests that can detect a concrete regression.
 
 ## Styling, motion and interaction states
 

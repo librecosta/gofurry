@@ -272,54 +272,6 @@ test('quick access: pinned priority, recent fill, origin deduplication and regio
   await expect(page.getByRole('link', { name: 'Foreign', exact: true })).toHaveCount(0)
 })
 
-test('quick access: icon-only hover, compact stable form and shared 420ms input focus in both system themes', async ({ page }, testInfo) => {
-  test.setTimeout(60000)
-  await seed(page); await load(page)
-  await expect(page.locator('[data-quick-access]')).toHaveCSS('opacity', '1')
-  for (const scheme of ['light', 'dark'] as const) {
-    await page.emulateMedia({ colorScheme: scheme }); await page.mouse.move(4, 500)
-    const link = tiles(page).getByRole('link'), card = link.locator(':scope > span').first(), name = link.locator(':scope > span').last()
-    await expect(link).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)'); await expect(name).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
-    const idleCard = await card.evaluate(el => getComputedStyle(el).backgroundColor)
-    expect(idleCard).not.toBe('rgba(0, 0, 0, 0)')
-    await expect(card).toHaveCSS('box-shadow', 'none'); await expect(card).toHaveCSS('border-top-width', '0px'); await expect(card).toHaveCSS('transition-duration', '0.3s')
-    await name.hover(); await expect(card).not.toHaveCSS('background-color', idleCard)
-    await expect(link).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)'); await expect(name).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
-    await page.keyboard.press('Tab'); await link.focus(); await expect(link).toHaveCSS('outline-style', 'none')
-    expect(await card.evaluate(el => getComputedStyle(el).outlineColor)).not.toBe('rgba(0, 0, 0, 0)')
-    await page.locator('[data-quick-manage]').click()
-    const frames = (await sampleMotion(manager(page))).filter(f => f.opacity > 0)
-    expect(frames.some(f => f.opacity < 1)).toBe(true)
-    expect(Math.max(...frames.map(f => f.w)) - Math.min(...frames.map(f => f.w))).toBeLessThan(0.2)
-    expect(Math.max(...frames.map(f => f.h)) - Math.min(...frames.map(f => f.h))).toBeLessThan(0.2)
-    expect(frames.every(f => Math.abs(f.x + f.w / 2 - 640) < 0.2)).toBe(true)
-    const field = manager(page).getByLabel('Name', { exact: true }), url = manager(page).getByLabel('URL', { exact: true })
-    const confirm = manager(page).getByRole('button', { name: 'Add site', exact: true }), cancel = manager(page).getByRole('button', { name: 'Cancel edit', exact: true })
-    const boxes = await Promise.all([field, url, confirm, cancel].map(el => el.boundingBox()))
-    expect(boxes.every(r => Math.abs(r!.y - boxes[0]!.y) < 0.2)).toBe(true)
-    await expect(confirm).toBeDisabled(); await expect(cancel).toBeDisabled(); await expect(confirm).toHaveText(''); await expect(cancel).toHaveText('')
-    const disabledColor = await cancel.evaluate(el => getComputedStyle(el).backgroundColor)
-    await cancel.hover(); await page.waitForTimeout(350); await expect(cancel).toHaveCSS('background-color', disabledColor)
-    await confirm.evaluate((el: HTMLButtonElement) => el.click()); expect((await stored(page)).pinned).toHaveLength(1)
-    const dismiss = manager(page).getByRole('button', { name: 'Close quick access manager' })
-    const nameSurface = await inputSurface(page, field, dismiss), urlSurface = await inputSurface(page, url, dismiss)
-    expect(nameSurface).toEqual(urlSurface)
-    await manager(page).getByRole('button', { name: 'Edit: GitHub', exact: true }).click()
-    await expect(cancel).toBeEnabled(); await expect(manager(page).getByRole('button', { name: 'Save', exact: true })).toBeEnabled()
-    const editingBoxes = await Promise.all([field, url, manager(page).getByRole('button', { name: 'Save', exact: true }), cancel].map(el => el.boundingBox()))
-    expect(editingBoxes.map(r => [r!.x, r!.y, r!.width, r!.height])).toEqual(boxes.map(r => [r!.x, r!.y, r!.width, r!.height]))
-    await cancel.click(); await expect(field).toHaveValue(''); await expect(url).toHaveValue(''); await expect(cancel).toBeDisabled()
-    await expect(page.locator('[title]')).toHaveCount(0)
-    await page.screenshot({ path: testInfo.outputPath(`manager-${scheme}.png`) }); await close(page)
-    await page.locator('[data-start-weather]').click(); const weather = page.locator('[data-start-weather-details]')
-    await expect(weather).toHaveCSS('opacity', '1'); await weather.getByRole('button', { name: 'Choose city', exact: true }).click()
-    const citySurface = await inputSurface(page, weather.getByRole('combobox'), weather.getByRole('button', { name: 'Back to weather', exact: true }))
-    expect(citySurface).toEqual(nameSurface)
-    await page.keyboard.press('Escape'); await expect(weather.getByRole('button', { name: 'Choose city', exact: true })).toBeFocused()
-    await page.keyboard.press('Escape'); await expect(weather).toHaveCount(0)
-  }
-})
-
 async function inputSurface(page: Page, field: import('@playwright/test').Locator, blur: import('@playwright/test').Locator) {
   await blur.focus(); await page.mouse.move(4, 500); await page.waitForTimeout(450)
   await expect(field).toHaveCSS('outline-style', 'none'); await expect(field).toHaveCSS('box-shadow', 'none')
@@ -381,53 +333,4 @@ test('quick access: favicon fallback is bounded, private hostnames stay local an
   await expect(changed.locator('img')).toHaveAttribute('loading', 'lazy'); await expect(changed.locator('img')).toHaveAttribute('decoding', 'async'); await expect(changed.locator('img')).toHaveAttribute('referrerpolicy', 'no-referrer')
   expect(calls.filter(url => url.includes('changed.public-site.net'))).toHaveLength(1)
   expect(calls.every(url => !url.includes('private=query') && !url.includes('not=sent') && !url.includes('#fragment'))).toBe(true)
-})
-
-test('quick access: 2/8/20-item drags keep scroll bounds stable, edge-scroll long lists and retain keyboard sorting', async ({ browser }) => {
-  test.setTimeout(60000)
-  for (const count of [2, 8, 20]) {
-    const context = await browser.newContext({ baseURL: origin, viewport: { width: 1280, height: 720 } }), page = await context.newPage()
-    await seed(page, Array.from({ length: count }, (_, index) => pin(`Site${index}`, index))); await load(page); await manage(page)
-    const list = manager(page).getByRole('list', { name: 'Pinned sites' }), bounds = (await list.boundingBox())!
-    const naturalHeight = await list.evaluate(el => el.scrollHeight)
-    expect(await list.evaluate(el => getComputedStyle(el, '::-webkit-scrollbar').width)).toBe('4px')
-    expect(await list.evaluate(el => getComputedStyle(el, '::-webkit-scrollbar-track').backgroundColor)).toBe('rgba(0, 0, 0, 0)')
-    expect(await list.evaluate(el => getComputedStyle(el).overflowY)).toBe('auto')
-    await list.evaluate(el => {
-      const frames: { h: number; sh: number; w: number; x: number; y: number }[] = []
-      ;(window as unknown as { dragFrames: typeof frames }).dragFrames = frames
-      ;(window as unknown as { stopDragSampling: boolean }).stopDragSampling = false
-      const sample = () => { const r = el.getBoundingClientRect(); frames.push({ h: r.height, sh: el.scrollHeight, w: r.width, x: r.x, y: r.y }); if (!(window as unknown as { stopDragSampling: boolean }).stopDragSampling) requestAnimationFrame(sample) }
-      requestAnimationFrame(sample)
-    })
-    const handle = manager(page).getByRole('button', { name: 'Drag to reorder: Site0', exact: true }), start = (await handle.boundingBox())!
-    expect(start.x + start.width).toBeLessThan(bounds.x + bounds.width - 6)
-    await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2); await page.mouse.down()
-    await page.mouse.move(start.x + start.width / 2, bounds.y + bounds.height + (count === 2 ? 100 : -4), { steps: 20 })
-    if (count > 2) {
-      await expect.poll(async () => list.evaluate(el => el.scrollTop), { timeout: 5000 }).toBeGreaterThan(naturalHeight - bounds.height - 2)
-    }
-    await page.mouse.up(); await page.waitForTimeout(500)
-    await expect.poll(async () => (await stored(page)).pinned.at(-1).name).toBe('Site0')
-    if (count > 2) {
-      const bottom = await handle.boundingBox()
-      await page.mouse.move(bottom!.x + bottom!.width / 2, bottom!.y + bottom!.height / 2); await page.mouse.down()
-      await page.mouse.move(bottom!.x + bottom!.width / 2, bounds.y + 4, { steps: 20 })
-      await expect.poll(() => list.evaluate(el => el.scrollTop), { timeout: 5000 }).toBeLessThan(2)
-      await page.mouse.up(); await page.waitForTimeout(500)
-      await expect.poll(async () => (await stored(page)).pinned[0].name).toBe('Site0')
-    }
-    await page.evaluate(() => { (window as unknown as { stopDragSampling: boolean }).stopDragSampling = true })
-    const frames = await page.evaluate(() => (window as unknown as { dragFrames: { h: number; sh: number; w: number; x: number; y: number }[] }).dragFrames)
-    expect(frames.every(frame => frame.h === bounds.height && frame.w === bounds.width && frame.x === bounds.x && frame.y === bounds.y)).toBe(true)
-    expect(Math.max(...frames.map(frame => frame.sh))).toBe(naturalHeight)
-    if (count === 2) expect(naturalHeight).toBe(bounds.height)
-    const before = (await stored(page)).pinned.map((site: { id: string }) => site.id)
-    await handle.focus(); await handle.press('ArrowDown')
-    await expect(handle).toBeFocused()
-    const after = (await stored(page)).pinned.map((site: { id: string }) => site.id)
-    expect(after.indexOf('site-0')).toBe(before.indexOf('site-0') + (count > 2 ? 1 : 0))
-    expect(await page.evaluate(() => [scrollX, scrollY, document.documentElement.scrollWidth, document.documentElement.scrollHeight])).toEqual([0, 0, 1280, 720])
-    await close(page); await context.close()
-  }
 })

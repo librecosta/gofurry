@@ -13,10 +13,7 @@ x-runtime: &runtime
 services:
   web:
     <<: *runtime
-    image: ${GOFURRY_WEB_IMAGE:-gofurry-web:local}
-    build:
-      context: ../..
-      dockerfile: apps/web/Dockerfile
+    image: ${GOFURRY_WEB_IMAGE:?Set GOFURRY_WEB_IMAGE to the selected Web image}
     ports:
       - '127.0.0.1:${WEB_PORT:-17320}:3000'
     networks:
@@ -34,10 +31,7 @@ services:
 
   api:
     <<: *runtime
-    image: ${GOFURRY_API_IMAGE:-gofurry-api:local}
-    build:
-      context: ../..
-      dockerfile: services/api/Dockerfile
+    image: ${GOFURRY_API_IMAGE:?Set GOFURRY_API_IMAGE to the selected API image}
     ports:
       - '127.0.0.1:${API_PORT:-17321}:8080'
     networks:

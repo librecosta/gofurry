@@ -6,6 +6,7 @@ const project = `gofurry-smoke-${process.pid}`
 const fixtures = resolve('scripts/fixtures')
 const options = { encoding: 'utf8', env: {
   ...process.env, WEB_PORT: '0', API_PORT: '0', API_DATA_DIR: fixtures,
+  GOFURRY_WEB_IMAGE: 'gofurry-web:local', GOFURRY_API_IMAGE: 'gofurry-api:local',
   WEB_CONFIG_FILE: resolve(fixtures, 'container-web.yaml'), API_CONFIG_FILE: resolve(fixtures, 'container-api.yaml'),
 }, timeout: 60_000 }
 const backend = `${project}-backend`

@@ -6,15 +6,39 @@
 
 ## 构建与配置
 
-在仓库根目录运行。Go 在宿主机原生编译，Web 使用仓库锁定的 Docker Node/pnpm 构建，运行镜像只包含已建产物及其运行依赖。
+生产 Linux amd64 主机使用 GHCR 产物，只需要 Docker Engine 与 Compose。构建由 GitHub-hosted runner 完成。选择与镜像对应的正式部署配置，可用 Git 获取：
 
 ```sh
-task build:linux
-task build:web
-docker compose -f deploy/compose/compose.yaml build
+git fetch origin master
+release='替换为正式完整提交SHA'
+git merge-base --is-ancestor "$release" origin/master
+git switch --detach "$release"
 ```
 
-ARM64 使用 `task build:linux ARCH=arm64`，并使用 ARM64 的 Docker 构建平台。生产工作目录示例为 `/srv/apps/gofurry`。以 [API](compose/config.example.yaml)、[Web](compose/web.example.yaml) 和 [迁移](compose/migrate.example.yaml) 模板分别创建外部 `api.yaml`、`web.yaml`、`migrate.yaml`，替换所有占位值。用独立文件和权限控制密钥。API、Migrator 以 UID 65532 运行，Web 以 Node 镜像的 `node` 用户运行。提供可读文件与目录，迁移配置只供维护命令使用。
+在仓库外创建 `/srv/apps/gofurry/images.env`，将占位值换为发布记录中的 SHA 或完整 Digest。GoFurry Web 和 API 选择同一正式提交。生产固定版本，`latest` 只用于识别最新发布。
+
+```sh
+GOFURRY_API_IMAGE='ghcr.io/librecosta/gofurry-api:sha-<已验收的完整提交SHA>'
+GOFURRY_WEB_IMAGE='ghcr.io/librecosta/gofurry-web:sha-<同一完整提交SHA>'
+```
+
+在同一维护终端加载镜像配置，再执行下文命令：
+
+```sh
+set -a
+. /srv/apps/gofurry/images.env
+set +a
+```
+
+备用源码构建在构建机执行。按工具链和本机架构准备相应镜像：
+
+```sh
+# 备用源码构建，构建机安装仓库规定的 Go、Task 和 Docker
+task check:docker
+export GOFURRY_API_IMAGE=gofurry-api:local GOFURRY_WEB_IMAGE=gofurry-web:local
+```
+
+生产工作目录示例为 `/srv/apps/gofurry`。以 [API](compose/config.example.yaml)、[Web](compose/web.example.yaml) 和 [迁移](compose/migrate.example.yaml) 模板分别创建外部 `api.yaml`、`web.yaml`、`migrate.yaml`，替换所有占位值。用独立文件和权限控制密钥。API、Migrator 以 UID 65532 运行，Web 以 Node 镜像的 `node` 用户运行。提供可读文件与目录，迁移配置只供维护命令使用。
 
 - PostgreSQL 使用 `gofurry_runtime`。Redis 使用独立 ACL 用户 `gofurry`、DB 0 和键前缀 `gofurry:v1:{gofurry}:`，命令范围见 [ACL 示例](database/redis.acl.example)。把相同私有密码配置在 Redis 和 API。私网外使用经过验证的 TLS。Redis 保存缓存、限流和去重临时状态，不能代替 PostgreSQL 的业务数据。
 - 对象存储填真实 S3 Endpoint、区域、Bucket、此 Bucket 专用凭据及 HTTPS 媒体域。账号按上传、读取、列举、删除实际需要授权。保持存储版本、对象键和 PostgreSQL 的媒体引用一起备份。
@@ -33,7 +57,7 @@ psql -X -d postgres -c '\password gofurry_runtime'
 migrate_gofurry() {
   docker run --rm --network librecosta-backend \
     --mount type=bind,src=/srv/apps/gofurry/migrate.yaml,dst=/run/migrate.yaml,readonly \
-    gofurry-api:local migrate "$1" --config /run/migrate.yaml --dir /app/migrations
+    "$GOFURRY_API_IMAGE" migrate "$1" --config /run/migrate.yaml --dir /app/migrations
 }
 migrate_gofurry status
 migrate_gofurry up
@@ -54,10 +78,22 @@ export WEB_CONFIG_FILE=/srv/apps/gofurry/web.yaml
 export API_DATA_DIR=/srv/apps/gofurry/data
 gofurry() { docker compose -f deploy/compose/compose.yaml "$@"; }
 gofurry config --quiet
-gofurry up -d --wait
+gofurry up -d --no-build --wait
 gofurry ps
 gofurry logs --tail 100 -f api web
 gofurry stop
 ```
 
-按已选提交重新构建，再按需迁移和授权，最后运行 `gofurry up -d --wait`。若改动桥地址，先停止并重建项目网络。确认回环 `/readyz`、公开站及私有授权接口。保存数据库一致备份、媒体、私有 YAML、外部数据文件和 TLS 入口配置。Redis 的临时缓存可重新生成，迁移时不清空共享实例。
+按下文更新顺序滚动更新。若改动桥地址，先停止并重建项目网络。确认回环 `/readyz`、公开站及私有授权接口。保存数据库一致备份、媒体、私有 YAML、外部数据文件和 TLS 入口配置。Redis 的临时缓存可重新生成，迁移时不清空共享实例。
+
+## 更新顺序与回退
+
+1. 取得选定的 master 提交与对应镜像版本。比较新旧提交的 Compose、YAML 示例及迁移目录。更新外部镜像与私有配置，保留上一版 SHA 和配置。
+2. 在 Compose 项目执行 `gofurry config --quiet` 和 `gofurry pull`。用选定镜像执行上文 `migrate_gofurry status`。
+3. 有待应用迁移时验证备份可恢复，停止受影响的写入，按上文执行 `migrate up`、Runtime 授权及 `migrate status`。
+4. 运行 `gofurry up -d --no-build --wait`，然后检查就绪、`ps`、日志和关联服务。生产只更新指定镜像。
+5. 若数据库结构和持久状态仍兼容，可把镜像与配置切回先前 SHA 或 Digest。数据库恢复是独立操作，需停止写入并按已验证的备份恢复数据库及关联状态。检查介于备份点与恢复之间的写入、媒体和采集游标。
+
+## 发布分支
+
+`develop` 提供日常快速检查。将验证通过的提交推进到 `pre-master`，候选检查通过后再推进到 `master`。正式构建要求 master 与通过验证的候选代码树一致。正式镜像用完整 SHA 标识。若维护者为选定提交提供正式版本标签，发布同时生成该标签。

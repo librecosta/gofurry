@@ -1,5 +1,6 @@
 ARG NODE_IMAGE=node:24.22.1-bookworm-slim
 FROM ${NODE_IMAGE}
+LABEL org.opencontainers.image.source="https://github.com/librecosta/gofurry"
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=3000
 WORKDIR /app
 COPY --chown=node:node apps/web/.output .output

@@ -132,6 +132,8 @@ task check:hmr
 
 Browser setup uses `pnpm --filter @gofurry/web exec playwright install chromium`. Set `PLAYWRIGHT_CHANNEL=chrome` to select installed Chrome.
 
-`task check` remains the native general repository entry point. HMR temporarily edits and restores the diagnostic route and its SCSS Module. Leave both files untouched while it runs. `task check:docker` and `task check:containers` are for explicitly authorized container work. The container smoke check uses example YAML, random ports and its own disposable Compose project.
+`task check` and `task check:fast` are the ordinary native checks. Select browser specs for affected user flows. Use `task check:hmr` for dev-server regressions and `task check:build` to verify the native SSR build. Container work uses `task check:docker` to build local artifacts and `task check:containers` to smoke-test those images in a disposable Compose project.
+
+Develop and ordinary pull requests get fast feedback. A push to pre-master verifies the migrations, provider streams, catalog and key SSR flows. Master validates the accepted candidate tree, packages both Linux amd64 images, and verifies them before publication. See [production deployment](deploy/README.md).
 
 See [B0 verification](docs/v0.1-b0.md), [architecture](.agents/architecture.md) and [historical V0.1-A verification](docs/v0.1-a.md). Legacy source is read-only and excluded from builds/CI. Issue #1 tracks deferred integrations; Issue #2 defers shared UI/Go libraries.

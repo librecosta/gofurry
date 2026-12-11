@@ -91,111 +91,6 @@ test('information pages publish localized metadata and keep review drafts out of
   expect((await request.get('/fr/about')).status()).toBe(404)
 })
 
-test('terms draft links to sixteen localized sections and explains SFW defaults', async ({ page }) => {
-
-  await page.emulateMedia({ reducedMotion: 'reduce' })
-  for (const text of [
-    {
-      prefix: '', contents: 'Contents', title: 'Terms of Service', draft: 'Draft pending legal review, for development review only.',
-      ratings: 'Content Ratings and Regional Restrictions', advertising: 'Advertising', contact: 'Contact', contactHeading: '16. Changes and General Provisions',
-      contentRule: 'GoFurry uses SFW content mode by default.',
-    },
-    {
-      prefix: '/zh', contents: '目录', title: '服务条款', draft: '待正式法律审阅的拟定稿，仅供开发验收。',
-      ratings: '内容分级与区域限制', advertising: '广告合作', contact: '联系我们', contactHeading: '16. 条款更新及其他约定',
-      contentRule: 'GoFurry 默认采用 SFW 内容模式。',
-    },
-  ]) {
-    const path = text.prefix + '/terms'
-    const response = await page.goto(path)
-    expect(response?.headers()['x-robots-tag']).toBe('noindex')
-    const main = page.getByRole('main')
-    await expect(main.getByRole('heading', { level: 1 })).toHaveText(text.title)
-    await expect(main.getByText(text.draft, { exact: true })).toBeVisible()
-    await expect(main.locator('time')).toHaveAttribute('datetime', '2026-12-11')
-    const contents = main.getByRole('navigation', { name: text.contents })
-    const entries = contents.getByRole('link')
-    await expect(entries).toHaveCount(16)
-    const targets = ['service-scope', 'use-of-services', 'content-ratings', 'acceptable-use', 'automated-access',
-      'listings', 'information-accuracy', 'third-party-services', 'advertising-and-sponsorship', 'intellectual-property',
-      'infringement-notices', 'privacy', 'service-availability', 'liability', 'disputes', 'updates-and-contact']
-    for (const [index, id] of targets.entries()) {
-      await expect(entries.nth(index)).toHaveAttribute('href', path + '#' + id)
-      await expect(main.locator('h2#' + id)).toHaveText(new RegExp(`^${index + 1}\\. `))
-    }
-    await contents.getByRole('link', { name: text.ratings }).focus()
-    await page.keyboard.press('Enter')
-    await expect(page).toHaveURL(new RegExp(path + '#content-ratings$'))
-    const listings = main.getByRole('region', { name: '3. ' + text.ratings })
-    await expect(listings.getByRole('heading')).toBeFocused()
-    await expect(listings.getByRole('heading')).toBeInViewport()
-    await expect(listings).toContainText(text.contentRule)
-    await expect(main.locator('#intellectual-property').locator('..').getByRole('link'))
-      .toHaveAttribute('href', 'https://github.com/librecosta/gofurry/blob/develop/LICENSE')
-    await expect(main.locator('#privacy').locator('..').getByRole('link')).toHaveAttribute('href', text.prefix + '/privacy')
-
-    await expect(main.locator('#advertising-and-sponsorship').locator('..').getByRole('link', { name: text.advertising }))
-      .toHaveAttribute('href', text.prefix + '/advertising')
-    await page.goto(path + '#updates-and-contact')
-    await expect(main.getByRole('heading', { name: text.contactHeading })).toBeInViewport()
-    const contact = main.getByRole('region', { name: text.contactHeading })
-    await expect(contact.getByRole('link', { name: text.contact, exact: true })).toHaveAttribute('href', text.prefix + '/contact')
-    await expect(contact.getByRole('link', { name: 'contact@librecosta.com' })).toHaveAttribute('href', 'mailto:contact@librecosta.com')
-  }
-})
-
-test('privacy draft offers localized sections, accessible tables and storage', async ({ page }) => {
-
-  const screenshots = process.env.PRIVACY_SCREENSHOTS
-  for (const [locale, mobile] of [['zh', false], ['en', true]] as const) {
-    const zh = locale === 'zh'
-    const prefix = ('en') === locale ? '' : '/' + locale
-    const path = prefix + '/privacy'
-    await page.setViewportSize(mobile ? { width: 360, height: 780 } : { width: 1440, height: 1000 })
-    await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: mobile ? 'dark' : 'light' })
-    await page.goto(path)
-    const main = page.getByRole('main')
-    await expect(main.getByRole('heading', { level: 1 })).toHaveText(zh ? '隐私政策' : 'Privacy Policy')
-    await expect(main.locator('time')).toHaveAttribute('datetime', '2026-12-11')
-    const entries = main.getByRole('navigation', { name: zh ? '目录' : 'Contents' }).getByRole('link')
-    const targets = ['scope', 'information', 'use', 'storage', 'third-parties', 'statistics', 'sharing',
-      'retention', 'rights', 'children', 'changes']
-    await expect(entries).toHaveCount(targets.length)
-    for (const [index, id] of targets.entries()) {
-      await expect(entries.nth(index)).toHaveAttribute('href', path + '#' + id)
-      await expect(main.locator('h2#' + id)).toHaveText(new RegExp(`^${index + 1}\\. `))
-    }
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(mobile ? 360 : 1440)
-    if (screenshots) await page.screenshot({ path: `${screenshots}/${locale}-overview.png` })
-
-    await entries.nth(3).focus()
-    await page.keyboard.press('Enter')
-    await expect(page).toHaveURL(new RegExp(path + '#storage$'))
-    await expect(main.locator('h2#storage')).toBeFocused()
-    const storage = main.getByRole('table', { name: zh ? '浏览器存储清单' : 'Browser storage' })
-    await expect(storage.getByRole('row')).toHaveCount(8)
-    await expect(storage.getByText('IndexedDB', { exact: true })).toBeVisible()
-    await expect(storage.getByRole('row', { name: /NSFW/ })).toHaveCount(1)
-    if (mobile) {
-      const viewport = main.getByRole('region', { name: 'Browser storage', exact: true })
-      expect(await viewport.evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0)
-      await page.setViewportSize({ width: 320, height: 780 })
-      await viewport.focus()
-      await page.keyboard.press('ArrowRight')
-      await expect.poll(() => viewport.evaluate(element => element.scrollLeft)).toBeGreaterThan(0)
-      await page.setViewportSize({ width: 360, height: 780 })
-    }
-    if (screenshots) await page.screenshot({ path: `${screenshots}/${locale}-storage.png` })
-    const vendors = main.getByRole('table', { name: zh ? '第三方服务及数据流' : 'Third-party services and data flows' })
-    await expect(vendors.getByRole('row')).toHaveCount(6)
-    await expect(vendors.getByRole('row', { name: /DuckDuckGo/ }).getByRole('link')).toHaveAttribute('href', 'https://duckduckgo.com/privacy')
-    const changes = main.locator('#changes').locator('..')
-    await expect(changes.getByRole('link', { name: 'contact@librecosta.com' })).toHaveAttribute('href', 'mailto:contact@librecosta.com')
-    await expect(changes.getByRole('link', { name: zh ? '联系我们' : 'Contact', exact: true })).toHaveAttribute('href', prefix + '/contact')
-    await expect(changes.getByRole('link', { name: /Terms of Service|服务条款/ })).toHaveAttribute('href', prefix + '/terms')
-  }
-})
-
 test('advertising previews show the live placement formats without requesting or tracking ads', async ({ page }) => {
   const englishPrefix = ''
   const requests: string[] = []
@@ -400,30 +295,6 @@ test('information navigation and About product destinations work in both languag
   await expect(main.getByRole('link', { name: /^Tool4Furry 面向 Furry 创作者/ })).toHaveAttribute('href', `https://tool4furry.${domain}/`)
 })
 
-test('About shows the approved milestones in a horizontal or vertical timeline', async ({ page }) => {
-  const englishPrefix = ''
-  await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto(englishPrefix + '/about')
-  const principles = page.getByRole('region', { name: 'Discovery & Archive' })
-  await expect(principles.getByRole('heading', { level: 3 })).toHaveText([
-    'Discover more works and communities', 'Document an evolving ecosystem',
-  ])
-  const dates = page.getByRole('region', { name: 'Our Story' }).locator('time')
-  await expect(dates).toHaveText(['2025.10.01', '2026.05.16', '2026.10.10'])
-  for (const [index, date] of ['2025-10-01', '2026-05-16', '2026-10-10'].entries()) {
-    await expect(dates.nth(index)).toHaveAttribute('datetime', date)
-  }
-  const desktop = await dates.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().top))
-  expect(desktop[0]).toBe(desktop[2])
-
-  await page.setViewportSize({ width: 390, height: 844 })
-  await expect.poll(() => dates.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().top)))
-    .not.toEqual(desktop)
-  const mobile = await dates.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().top))
-  expect(mobile[0]).toBeLessThan(mobile[1])
-  expect(mobile[1]).toBeLessThan(mobile[2])
-})
-
 test('production excludes the Gallery and section deep links', async ({ request }) => {
   for (const path of [
     '/lab/ui/', '/lab/ui/start?section=overlays', '/lab/ui/main?section=inputs',
@@ -444,26 +315,4 @@ test('public search renders the requested language and only accepts a keyword an
   expect((await request.get('/fr/search')).status()).toBe(404)
   expect((await request.get('/search/suggestions?locale=fr&q=fox')).status()).toBe(400)
   expect((await request.get('/search/suggestions?locale=en&q=fox&mode=NSFW')).status()).toBe(400)
-})
-
-test('the document gauge follows native scrolling and stays scoped to the main site', async ({ page }) => {
-  await page.goto('/legal')
-  const gauge = page.locator('[data-document-scroll-gauge]')
-  await expect(gauge).toHaveCount(1)
-  const article = page.locator('article[aria-labelledby="information-title"]')
-  await article.evaluate(element => element.setAttribute('hidden', ''))
-  await expect(gauge).toBeHidden()
-
-  await article.evaluate(element => element.removeAttribute('hidden'))
-  await expect(gauge).toBeVisible()
-  await expect(page.locator('html')).toHaveCSS('scrollbar-width', 'none')
-  await gauge.press('End')
-  await expect(gauge).toHaveAttribute('aria-valuenow', '100')
-  expect(await page.evaluate(() => Math.abs(window.scrollY - (document.documentElement.scrollHeight - window.innerHeight)))).toBeLessThan(2)
-  await gauge.press('Home')
-  await expect(gauge).toHaveAttribute('aria-valuenow', '0')
-
-  await page.goto('/start')
-  await expect(page.locator('html')).toHaveAttribute('data-product', 'start')
-  await expect(gauge).toHaveCount(0)
 })

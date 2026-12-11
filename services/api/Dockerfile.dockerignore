@@ -1,0 +1,9 @@
+**
+!bin/
+!bin/linux/
+!bin/linux/*/
+!bin/linux/*/api
+!services/
+!services/api/
+!services/api/migrations/
+!services/api/migrations/*.sql

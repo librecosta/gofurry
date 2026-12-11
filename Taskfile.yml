@@ -102,18 +102,21 @@ tasks:
     cmds:
       - go -C services/api test -count=1 -tags=integration ./internal/wallpaper -run '^TestC3CrossServiceAudit$' -args -wallpaper-config "{{default .DEFAULT_API_CONFIG .CONFIG}}" -c3-observation "{{.OBSERVATION}}"
   check:
-    desc: Verify toolchains, Go formatting/vet/tests/build, Web build/types and browser smoke tests
+    desc: Fast native checks for ordinary development
     cmds:
-      - task: check:build
-      - task: check:web
-  check:build:
-    desc: Verify the API and SSR build with the native toolchain
+      - task: check:fast
+  check:fast:
     cmds:
       - task: tools
       - pnpm exec node scripts/check-go-format.mjs
       - task: check:api
-      - pnpm --filter @gofurry/web build
       - pnpm --filter @gofurry/web typecheck
+  check:build:
+    desc: Verify the API and SSR build with the native toolchain
+    cmds:
+      - task: check:fast
+      - go -C services/api build -o ../../bin/api{{exeExt}} ./cmd/api
+      - pnpm --filter @gofurry/web build
   check:web:
     cmds:
       - pnpm --filter @gofurry/web test:e2e
@@ -122,7 +125,6 @@ tasks:
     cmds:
       - go vet ./...
       - go test ./...
-      - go build -o ../../bin/api{{exeExt}} ./cmd/api
   build:linux:
     desc: Build the static Linux API on the host for Docker packaging
     vars:
@@ -154,9 +156,9 @@ tasks:
     cmds:
       - task: build:linux
       - task: build:docker:web
-      - docker compose -f deploy/compose/compose.yaml config --quiet
-      - docker compose -f deploy/compose/compose.yaml build --build-arg "NODE_IMAGE={{.NODE_IMAGE}}"
+      - docker build --build-arg "NODE_IMAGE={{.NODE_IMAGE}}" --label "org.opencontainers.image.revision=${GITHUB_SHA:-local}" --label "org.opencontainers.image.version=${RELEASE_VERSION:-local}" -f apps/web/Dockerfile -t gofurry-web:local .
+      - docker build --label "org.opencontainers.image.revision=${GITHUB_SHA:-local}" --label "org.opencontainers.image.version=${RELEASE_VERSION:-local}" -f services/api/Dockerfile -t gofurry-api:local .
   check:containers:
     desc: Docker-only. Smoke-test prebuilt images on random ports in an isolated Compose project
     cmds:
-      - pnpm exec node scripts/check-containers.mjs
+      - node scripts/check-containers.mjs

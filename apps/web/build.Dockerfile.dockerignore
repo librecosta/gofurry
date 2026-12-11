@@ -5,7 +5,15 @@
 !.npmrc
 !apps/
 !apps/web/
-!apps/web/**
+!apps/web/package.json
+!apps/web/tsconfig.json
+!apps/web/vite.config.ts
+!apps/web/public/
+!apps/web/public/**
+!apps/web/server/
+!apps/web/server/**
+!apps/web/src/
+!apps/web/src/**
 !services/
 !services/api/
 !services/api/internal/
@@ -23,6 +31,10 @@
 **/*.pem
 **/*.key
 **/*.log
+**/*.pfx
+**/*.sql
+**/*.dump
+**/*.bak
 **/test-results
 **/playwright-report
 **/.git

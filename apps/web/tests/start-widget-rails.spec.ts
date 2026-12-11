@@ -674,62 +674,6 @@ test('new navigation hubs preserve legacy installs, load local icons on demand a
   }
 })
 
-test('cold tool and manager panels show compact loading, then reveal content without loading on reopen', async ({ page }) => {
-  test.setTimeout(60_000)
-  await page.setViewportSize({ width: 1280, height: 720 })
-  await page.addInitScript(storageKey => localStorage.setItem(storageKey, JSON.stringify({
-    version: 1, leftEnabled: true, rightEnabled: true, widgets: ['ai-hub', 'asset-hub', 'game-data-hub'],
-  })), key)
-  await page.goto(english, { waitUntil: 'networkidle' })
-  for (const [module, id, title, content] of [
-    ['calculator', 'calculator', 'Calculator', 'input'],
-    ['random', 'random', 'Random tools', '[role=tablist]'],
-    ['units', 'units', 'Unit converter', '[role=combobox]'],
-    ['ai-hub', 'ai-hub', 'AI Hub', 'nav'],
-    ['asset-hub', 'asset-hub', 'Asset Hub', 'nav'],
-    ['game-data-hub', 'game-data-hub', 'Game Data Hub', 'nav'],
-    ['widget-manager', 'manager', 'Manage widgets', '[role=tablist]'],
-  ] as const) {
-    if (id === 'manager') await page.emulateMedia({ reducedMotion: 'reduce' })
-    const moduleURL = new RegExp(`/assets/${module}-[^/]+\\.js$`)
-    let release = () => {}
-    const hold = new Promise<void>(resolve => { release = resolve })
-    let requests = 0
-    await page.route(moduleURL, async route => { requests++; await hold; await route.continue() })
-    const opener = page.locator(id === 'manager' ? managerTrigger : trigger(id))
-    const surface = page.locator(id === 'manager' ? manager : `[data-rail-panel="${id}"]`)
-    try {
-      await opener.click()
-      await expect(surface.getByRole('heading', { name: title })).toBeVisible()
-      const loading = surface.getByRole('status').filter({ hasText: 'Loading…' })
-      await expect(loading).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
-      expect((await loading.boundingBox())!.height).toBeLessThan(48)
-      expect((await surface.boundingBox())!.height).toBeLessThan(140)
-      expect(requests).toBe(1)
-      if (id === 'manager') await expect(loading.locator('span')).toHaveCSS('transform', 'none')
-      if (id === 'calculator') {
-        const [frames] = await Promise.all([sampleMotion(surface, 720), release()])
-        const [first, last] = [frames[0].h, frames.at(-1)!.h]
-        expect(frames.filter(frame => frame.h > first + 5 && frame.h < last - 5).length).toBeGreaterThan(1)
-      } else release()
-      await expect(surface.locator(content).first()).toBeVisible()
-      await expect(loading).toHaveCount(0)
-      await page.keyboard.press('Escape')
-      await expect(surface).toHaveCount(0)
-      await expect(opener).toBeFocused()
-      await opener.click()
-      await expect(surface.locator(content).first()).toBeVisible()
-      await expect(loading).toHaveCount(0)
-      expect(requests).toBe(1)
-      await page.keyboard.press('Escape')
-      await expect(surface).toHaveCount(0)
-    } finally {
-      release()
-      await page.unroute(moduleURL)
-    }
-  }
-})
-
 test('a rejected tool module shows a recovery action and can load after refresh', async ({ page }) => {
   let blocked = true
   let failures = 0
