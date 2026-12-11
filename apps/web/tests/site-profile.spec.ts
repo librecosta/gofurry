@@ -95,9 +95,12 @@ test('SSR uses real translations, canonical status and the normal publication ga
 test('directory history and Start menu preserve the navigation path, with native outbound on failure', async ({ page, context }) => {
   await context.route(asset, route => route.fulfill({ status: 503 }))
   await context.route('https://mirror.field-guide.example.com/**', route => route.fulfill({ body: 'Alternate destination fixture' }))
-  const events: string[] = []
+  const eventsForProfile: string[] = []
   await page.route('**/interactions', route => {
-    events.push(route.request().postDataJSON().type)
+    const request = route.request()
+    if (new URL(request.url()).pathname === `/api/v1/sites/${id}/interactions`) {
+      eventsForProfile.push(request.postDataJSON().type)
+    }
     return route.fulfill({ status: 503 })
   })
   const filtered = '/sites/directory?tags=forum%2Cportfolio'
@@ -136,11 +139,13 @@ test('directory history and Start menu preserve the navigation path, with native
   await expect(alternate).toHaveAttribute('href', 'https://mirror.field-guide.example.com/browse?view=community')
   await expect(alternate).toHaveAttribute('rel', 'noopener noreferrer')
   const opened = context.waitForEvent('page')
+  // The dwell event confirms the detail page has hydrated before testing its outbound handler.
+  await expect.poll(() => eventsForProfile.includes('detail_view'), { timeout: 10_000 }).toBe(true)
   await alternate.press('Enter')
   const tab = await opened
   await expect(tab.locator('body')).toHaveText('Alternate destination fixture')
   await tab.close()
-  await expect.poll(() => events.filter(event => event === 'outbound_click').length).toBe(1)
+  await expect.poll(() => eventsForProfile.filter(event => event === 'outbound_click').length).toBe(1)
   await expect(info.getByRole('link', { name: 'News & Knowledge' })).toHaveAttribute('href', '/sites/directory?category=knowledge')
   await expect(info.getByRole('link', { name: 'Wiki' })).toHaveAttribute('href', '/sites/directory?tags=wiki')
 })
