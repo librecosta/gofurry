@@ -2,11 +2,11 @@ import { expect, test } from '@playwright/test'
 import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
-const cn = process.env.CATALOG_CN_WEB!
-const intl = process.env.CATALOG_INTL_WEB!
-const edge = process.env.CATALOG_CN_EDGE!
-const api = process.env.CATALOG_CN_API!
-const intlAPI = process.env.CATALOG_INTL_API!
+const sfw = process.env.CATALOG_SFW_WEB!
+const preview = process.env.CATALOG_PREVIEW_WEB!
+const edge = process.env.CATALOG_SFW_EDGE!
+const api = process.env.CATALOG_SFW_API!
+const previewAPI = process.env.CATALOG_PREVIEW_API!
 const id = '0000000000001001'
 const path = '/sites/' + id + '/field-guide-1'
 const lantern = '/sites/0000000000001002/field-guide-2'
@@ -45,7 +45,7 @@ test('public Site API preserves identity and isolates facts, visibility and rank
   expect(ids).not.toContain('0000000000001027')
   expect(ids).not.toContain('0000000000001028')
   expect(await related(api)).toEqual(matches)
-  const independent = await (await request.get(intlAPI + key)).json()
+  const independent = await (await request.get(previewAPI + key)).json()
   expect(independent.localizations[0].name).toBe('Cedar Commons')
   expect(independent.technology).toBeUndefined()
   const stats = (await (await request.get(api + key)).json()).stats
@@ -58,14 +58,14 @@ test('public Site API preserves identity and isolates facts, visibility and rank
   const legacyAPI = '/api/v1/sites/0000000000001027'
   expect((await request.get(api + legacyAPI)).status()).toBe(404)
   for (const suffix of ['/related', '/stats']) expect((await request.get(api + legacyAPI + suffix)).status()).toBe(404)
-  expect((await request.get(intlAPI + legacyAPI)).status()).toBe(404)
+  expect((await request.get(previewAPI + legacyAPI)).status()).toBe(404)
   expect((await request.post(api + key, { data: { body: 'No public editing' } })).status()).toBe(405)
 })
 
 test('SSR uses real translations, canonical status and the normal publication gate', async ({ request }) => {
   for (const [base, prefix, lang, name, origin] of [
-    [cn, '', 'zh', '松林兽圈', 'cn'], [cn, '/en', 'en', 'Pinewood Commons', 'cn'],
-    [intl, '', 'en', 'Cedar Commons', 'intl'], [intl, '/zh', 'zh', '松林兽圈', 'intl'],
+    [sfw, '/zh', 'zh', '松林兽圈', 'https://sfw.catalog.example'], [sfw, '', 'en', 'Pinewood Commons', 'https://sfw.catalog.example'],
+    [preview, '', 'en', 'Cedar Commons', preview], [preview, '/zh', 'zh', '松林兽圈', preview],
   ]) {
     const response = await request.get(base + prefix + path)
     const html = await response.text()
@@ -73,22 +73,22 @@ test('SSR uses real translations, canonical status and the normal publication ga
     expect(response.headers()['x-robots-tag']).toBeUndefined()
     expect(html).toContain('<title>' + name + '</title>')
     expect(html).toContain('<html lang="' + lang + '"')
-    expect(html).toContain('rel="canonical" href="https://' + origin + '.catalog.example' + prefix + path + '"')
+    expect(html).toContain('rel="canonical" href="' + origin + prefix + path + '"')
     expect(html).not.toMatch(/PRIVATE-FIXTURE|Runtime skeleton|Restricted specimen|Archived specimen/)
   }
-  const missing = await request.get(cn + lantern)
+  const missing = await request.get(sfw + lantern)
   expect(missing.status()).toBe(200)
   expect(missing.headers()['x-robots-tag']).toBe('noindex')
   expect(await missing.text()).toMatch(/<h1 lang="en">Lantern Sketchbook<\/h1>/)
   expect(await missing.text()).not.toMatch(/name="description"|hreflang="zh"|<h2[^>]*>站点统计/)
-  const old = await request.get(cn + '/en' + legacy)
+  const old = await request.get(sfw + '/en' + legacy)
   expect(old.status()).toBe(404)
   expect(await old.text()).not.toMatch(/PRIVATE-LEGACY-BODY|Related sites|Technology overview|Site statistics|Visit website/)
-  expect((await request.get(intl + legacy)).status()).toBe(404)
-  const alias = await request.get(cn + '/en/sites/' + id + '/wrong-slug?next=ignore', { maxRedirects: 0 })
+  expect((await request.get(preview + legacy)).status()).toBe(404)
+  const alias = await request.get(sfw + '/en/sites/' + id + '/wrong-slug?next=ignore', { maxRedirects: 0 })
   expect(alias.status()).toBe(301)
-  expect(alias.headers().location).toBe('/en' + path)
-  expect((await request.get(cn + '/fr' + path)).status()).toBe(404)
+  expect(alias.headers().location).toBe(path)
+  expect((await request.get(sfw + '/fr' + path)).status()).toBe(404)
 })
 
 test('directory history and Start menu preserve the navigation path, with native outbound on failure', async ({ page, context }) => {
@@ -99,7 +99,7 @@ test('directory history and Start menu preserve the navigation path, with native
     events.push(route.request().postDataJSON().type)
     return route.fulfill({ status: 503 })
   })
-  const filtered = '/en/sites/directory?tags=forum%2Cportfolio'
+  const filtered = '/sites/directory?tags=forum%2Cportfolio'
   await page.goto(edge + filtered)
   const source = page.locator('article[data-site-id="0000000000001019"]').getByRole('link', { name: 'Field Guide 25', exact: true })
   if (await source.count() === 0) await page.locator('[class*="sentinel"]').scrollIntoViewIfNeeded()
@@ -116,15 +116,15 @@ test('directory history and Start menu preserve the navigation path, with native
   await expect(page.getByRole('button', { name: 'Remove Forum' })).toBeVisible()
   await expect(source).toBeVisible()
   await expect.poll(() => page.evaluate(() => scrollY)).toBeCloseTo(scroll, 0)
-  await page.goto(edge + '/en/start')
+  await page.goto(edge + '/start')
   await page.getByRole('button', { name: 'GoFurry brand' }).press('Enter')
   const menu = page.locator('[data-start-brand]')
   const sites = menu.getByRole('link', { name: 'Sites', exact: true })
-  await expect(sites).toHaveAttribute('href', '/en/sites')
-  await expect(menu.getByRole('link', { name: 'Games' })).toHaveAttribute('href', '/en/games')
+  await expect(sites).toHaveAttribute('href', '/sites')
+  await expect(menu.getByRole('link', { name: 'Games' })).toHaveAttribute('href', '/games')
   await sites.focus()
   await sites.press('Enter')
-  await expect(page).toHaveURL(edge + '/en/sites')
+  await expect(page).toHaveURL(edge + '/sites')
   await expect(menu).toHaveCount(0)
   await page.getByRole('link', { name: 'Pinewood Commons', exact: true }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Pinewood Commons' })).toBeVisible()
@@ -140,8 +140,8 @@ test('directory history and Start menu preserve the navigation path, with native
   await expect(tab.locator('body')).toHaveText('Alternate destination fixture')
   await tab.close()
   await expect.poll(() => events.filter(event => event === 'outbound_click').length).toBe(1)
-  await expect(info.getByRole('link', { name: 'News & Knowledge' })).toHaveAttribute('href', '/en/sites/directory?category=knowledge')
-  await expect(info.getByRole('link', { name: 'Wiki' })).toHaveAttribute('href', '/en/sites/directory?tags=wiki')
+  await expect(info.getByRole('link', { name: 'News & Knowledge' })).toHaveAttribute('href', '/sites/directory?category=knowledge')
+  await expect(info.getByRole('link', { name: 'Wiki' })).toHaveAttribute('href', '/sites/directory?tags=wiki')
 })
 
 test('profile renders readable columns, localized text and last-confirmed evidence in both themes', async ({ page, context }) => {
@@ -153,7 +153,7 @@ test('profile renders readable columns, localized text and last-confirmed eviden
   }))
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' })
   await page.setViewportSize({ width: 1440, height: 920 })
-  await page.goto(edge + '/en' + path)
+  await page.goto(edge + path)
   await expect(page.getByRole('region', { name: 'About this site' }).locator('p')).toHaveCount(2)
   await expect(page.getByRole('region', { name: 'Site statistics' })).toContainText('Total profile views')
   const tech = page.getByRole('region', { name: 'Technology overview' })
@@ -168,7 +168,7 @@ test('profile renders readable columns, localized text and last-confirmed eviden
   await expect(observations.getByRole('row')).toHaveCount(6)
   await expect(observations.getByText('Web framework', { exact: true })).toBeVisible()
   const breadcrumb = page.getByRole('navigation', { name: 'Breadcrumb' })
-  await expect(breadcrumb.getByRole('link', { name: 'Communities' })).toHaveAttribute('href', '/en/sites/directory?category=community')
+  await expect(breadcrumb.getByRole('link', { name: 'Communities' })).toHaveAttribute('href', '/sites/directory?category=community')
   await expect(breadcrumb.locator('[aria-current="page"]')).toHaveText('Pinewood Commons')
   await expect(page.getByRole('link', { name: 'Visit website', exact: true })).toHaveAttribute('href', 'https://field-guide.example/entry/1?view=guide')
   await expect(page.locator('article > header img')).toBeVisible()

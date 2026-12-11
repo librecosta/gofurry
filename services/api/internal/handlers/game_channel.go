@@ -11,10 +11,7 @@ import (
 func GameChannel(service *catalog.Service, market catalog.ChannelMarket, view string) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		var filters catalog.ChannelCriteria
-		filters.Locale = "zh"
-		if market.Region == "INTL" {
-			filters.Locale = "en"
-		}
+		filters.Locale = "en"
 		seen := map[string]bool{}
 		invalid, homepage := false, false
 		c.Request().URI().QueryArgs().VisitAll(func(rawKey, rawValue []byte) {
@@ -112,7 +109,7 @@ func RandomGame(service *catalog.Service, market catalog.ChannelMarket) fiber.Ha
 		if !ok {
 			return catalogResponse(c, nil, catalog.ErrInvalid)
 		}
-		data, err := service.RandomGame(c.Context(), market, profileLocale(market, args["locale"]), args["exclude"])
+		data, err := service.RandomGame(c.Context(), market, profileLocale(args["locale"]), args["exclude"])
 		return navigationResponse(c, data, err)
 	}
 }
@@ -127,7 +124,7 @@ func GameRankings(service *catalog.Service, market catalog.ChannelMarket, player
 		if !ok {
 			return catalogResponse(c, nil, catalog.ErrInvalid)
 		}
-		f := catalog.GameRankingFilter{Locale: profileLocale(market, args["locale"]), Sort: args["sort"], Market: args["market"], After: args["after"]}
+		f := catalog.GameRankingFilter{Locale: profileLocale(args["locale"]), Sort: args["sort"], Market: args["market"], After: args["after"]}
 		if raw := args["limit"]; raw != "" {
 			n, err := strconv.ParseInt(raw, 10, 32)
 			if err != nil || n < 1 || n > 100 {

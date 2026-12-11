@@ -19,7 +19,7 @@ export async function relayInteraction(request: Request) {
       payload.set(chunk.value, length)
       length += chunk.value.length
     }
-    const { api_origin, region, trusted_proxies, web_read_token } = webConfig()
+    const { api_origin, trusted_proxies, web_read_token } = webConfig()
     const upstream = new Headers()
     for (const name of ['Origin', 'Sec-Fetch-Site', 'Content-Type', 'Content-Encoding']) {
       const value = request.headers.get(name)
@@ -29,7 +29,7 @@ export async function relayInteraction(request: Request) {
       const visitor = catalogRequestVisitor(request)
       if (visitor) upstream.set('X-Forwarded-For', visitor)
     }
-    if (web_read_token && readMainContentPreference(region) === 'NSFW') {
+    if (web_read_token && readMainContentPreference() === 'NSFW') {
       upstream.set('X-GoFurry-Content-Mode', 'NSFW')
       upstream.set('Authorization', `Bearer ${web_read_token}`)
     }

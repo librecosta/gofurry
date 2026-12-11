@@ -4,7 +4,7 @@ import { EnvelopeSimpleIcon } from '@phosphor-icons/react/dist/ssr/EnvelopeSimpl
 import { NotePencilIcon } from '@phosphor-icons/react/dist/ssr/NotePencil'
 import { ShieldCheckIcon } from '@phosphor-icons/react/dist/ssr/ShieldCheck'
 import { communityLinksFor } from '../community-links'
-import { localizedPath, type Locale, type Region } from '../locale-path'
+import { localizedPath, type Locale } from '../locale-path'
 import { ButtonLink, InternalLink, Link } from '../main/ui/actions'
 import actionStyles from '../main/ui/actions.module.scss'
 import { SectionHeader } from '../main/ui/editorial'
@@ -61,7 +61,7 @@ const copy = {
   },
 } as const
 
-export function Contact({ locale, region }: { locale: Locale; region: Region }) {
+export function Contact({ locale }: { locale: Locale }) {
   const text = copy[locale]
   return <div className={styles.contact}>
     <p className={styles.introduction}>{text.introduction}</p>
@@ -92,10 +92,10 @@ export function Contact({ locale, region }: { locale: Locale; region: Region }) 
             <div className={styles.topicLinks}>
               <Link variant="footer" href={contactMailto(subject)} externalIcon aria-label={`${text.sendEmail} (${title})`}>{text.sendEmail}</Link>
               {id === 'business' &&
-                <InternalLink variant="footer" to={localizedPath('/advertising', locale, region)}>{text.advertising}</InternalLink>}
+                <InternalLink variant="footer" to={localizedPath('/advertising', locale)}>{text.advertising}</InternalLink>}
               {id === 'rights' && <>
-                <InternalLink variant="footer" to={localizedPath('/legal', locale, region)} hash="rights-notices">{text.legal}</InternalLink>
-                <InternalLink variant="footer" to={localizedPath('/privacy', locale, region)} hash="rights">{text.privacy}</InternalLink>
+                <InternalLink variant="footer" to={localizedPath('/legal', locale)} hash="rights-notices">{text.legal}</InternalLink>
+                <InternalLink variant="footer" to={localizedPath('/privacy', locale)} hash="rights">{text.privacy}</InternalLink>
               </>}
             </div>
           </article>
@@ -106,7 +106,7 @@ export function Contact({ locale, region }: { locale: Locale; region: Region }) 
     <section className={styles.section} aria-labelledby="contact-community">
       <SectionHeader id="contact-community" title={text.community} />
       <ul className={styles.social} role="list">
-        {communityLinksFor(region).map(({ label, href, icon: Icon }) => <li key={label}>
+        {communityLinksFor().map(({ label, href, icon: Icon }) => <li key={label}>
           <Link className={cx(styles.socialLink, actionStyles.revealUnderline)} href={href} externalIcon
             leadingIcon={<Icon className={styles.socialIcon} aria-hidden="true" />}>
             <span className={styles.socialIdentity}>

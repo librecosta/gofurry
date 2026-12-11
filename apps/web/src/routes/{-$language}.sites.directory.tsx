@@ -9,7 +9,7 @@ export const Route = createFileRoute('/{-$language}/sites/directory')({
   loader: {
     staleReloadMode: 'blocking',
     handler: ({ params, location, context, deps, abortController }) =>
-      loadSites('directory', params.language, location.pathname, location.searchStr, context.preferences.region, deps, abortController.signal),
+      loadSites('directory', params.language, location.pathname, location.searchStr, deps, abortController.signal),
   },
   head: ({ loaderData }) => sitesHead(loaderData),
   headers: ({ loaderData }) => sitesHeaders(loaderData),

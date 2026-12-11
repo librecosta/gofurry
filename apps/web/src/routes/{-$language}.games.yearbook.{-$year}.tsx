@@ -6,7 +6,7 @@ export const Route = createFileRoute('/{-$language}/games/yearbook/{-$year}')({
   loader: {
     staleReloadMode: 'blocking',
     handler: ({ params, location, context, abortController }) =>
-      loadChannelYearbook('games', params, location.pathname, context.preferences.region, abortController.signal),
+      loadChannelYearbook('games', params, location.pathname, abortController.signal),
   },
   head: ({ loaderData }) => channelYearbookHead(loaderData),
   headers: ({ loaderData }) => channelYearbookHeaders(loaderData),

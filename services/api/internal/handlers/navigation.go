@@ -51,12 +51,9 @@ func NavigationRandom(service *navigation.Service) fiber.Handler {
 	}
 }
 
-func HomepageEditorial(service *navigation.Service, region string) fiber.Handler {
+func HomepageEditorial(service *navigation.Service) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		locale := "en"
-		if region == "CN" {
-			locale = "zh"
-		}
 		args := c.Request().URI().QueryArgs()
 		if args.Len() != 0 {
 			if args.Len() != 1 || !args.Has("locale") {
@@ -69,12 +66,9 @@ func HomepageEditorial(service *navigation.Service, region string) fiber.Handler
 	}
 }
 
-func NavigationDirectory(service *navigation.Service, region string) fiber.Handler {
+func NavigationDirectory(service *navigation.Service) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		f := navigation.Filters{Locale: "en"}
-		if region == "CN" {
-			f.Locale = "zh"
-		}
 		if len(c.Request().URI().QueryString()) > 12288 {
 			return navigationResponse(c, nil, catalog.ErrInvalid)
 		}
@@ -121,12 +115,9 @@ func NavigationDirectory(service *navigation.Service, region string) fiber.Handl
 	}
 }
 
-func NavigationSearch(service *navigation.Service, region string) fiber.Handler {
+func NavigationSearch(service *navigation.Service) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		locale := "en"
-		if region == "CN" {
-			locale = "zh"
-		}
 		args := c.Request().URI().QueryArgs()
 		limit := int32(12)
 		seen := make(map[string]bool, 3)

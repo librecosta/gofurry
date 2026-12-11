@@ -19,7 +19,7 @@ func TestYearbookBacklog(t *testing.T) {
 	if *backlogConfig == "" {
 		t.Skip("requires an isolated loopback PostgreSQL database")
 	}
-	cfg, pool := fixture(t, *backlogConfig, "INTL", "gofurry_yearbook_batch_native_test")
+	cfg, pool := fixture(t, *backlogConfig, "gofurry_yearbook_batch_native_test")
 	ctx := t.Context()
 	checked(t, database.Migrate(ctx, cfg, "../../migrations", "up", io.Discard))
 	if scalarFixture[int](t, pool, "SELECT count(*) FROM sites") != 0 {

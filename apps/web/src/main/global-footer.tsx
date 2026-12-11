@@ -2,8 +2,8 @@ import { Link as RouterLink } from '@tanstack/react-router'
 import { ShieldIcon } from '@phosphor-icons/react/dist/ssr/Shield'
 import { communityLinksFor } from '../community-links'
 import { cnDeploymentFilings, icpFilingLookup } from '../deployment-filings'
-import { localizedPath, type Locale, type Region } from '../locale-path'
-import { footerInformationGroups, libreCostaOrigins } from './destinations'
+import { localizedPath, type Locale } from '../locale-path'
+import { footerInformationGroups, libreCostaOrigin } from './destinations'
 import { IconLink, InternalLink, Link } from './ui/actions'
 import { Tooltip } from './ui/overlays'
 import { PageContainer } from './ui/page-container'
@@ -28,14 +28,10 @@ const copy = {
   },
 } as const
 
-const attribution = {
-  INTL: { name: 'LibreCosta', href: libreCostaOrigins.INTL, lang: 'en' },
-  CN: { name: '成都远岸开物科技有限公司', href: libreCostaOrigins.CN, lang: 'zh-Hans' },
-} as const
+const owner = { name: 'LibreCosta', href: libreCostaOrigin, lang: 'en' } as const
 
-export function GlobalFooter({ locale, region, previewFilings = false }: { locale: Locale; region: Region; previewFilings?: boolean }) {
+export function GlobalFooter({ locale, previewFilings = false }: { locale: Locale; previewFilings?: boolean }) {
   const text = copy[locale]
-  const owner = attribution[region]
   const year = new Date().getUTCFullYear()
   const years = year > 2026 ? `2026–${year}` : '2026'
 
@@ -44,11 +40,11 @@ export function GlobalFooter({ locale, region, previewFilings = false }: { local
       <div className={styles.columns}>
         <div className={styles.brand}>
           <div className={styles.identity}>
-            <RouterLink className={styles.logo} to={localizedPath('/', locale, region)}><img src="/brand/gofurry-horizontal.svg" alt="GoFurry" width={128} height={32} /></RouterLink>
+            <RouterLink className={styles.logo} to={localizedPath('/', locale)}><img src="/brand/gofurry-horizontal.svg" alt="GoFurry" width={128} height={32} /></RouterLink>
             <p>{text.intro}</p>
           </div>
           <nav className={styles.social} aria-label={text.community}>
-            {communityLinksFor(region).map(({ label, href, icon: Icon }) =>
+            {communityLinksFor().map(({ label, href, icon: Icon }) =>
               <Tooltip key={href} trigger={<IconLink className={styles.socialLink} href={href} aria-label={label}><Icon /></IconLink>}>
                 {label}
               </Tooltip>)}
@@ -57,7 +53,7 @@ export function GlobalFooter({ locale, region, previewFilings = false }: { local
         {footerInformationGroups.map(group => <section key={group.label.en}>
           <h2>{group.label[locale]}</h2>
           <ul>{group.pages.map(page => <li key={page.path}>
-            <InternalLink variant="footer" to={localizedPath(page.path, locale, region)} activeOptions={{ exact: true }}>
+            <InternalLink variant="footer" to={localizedPath(page.path, locale)} activeOptions={{ exact: true }}>
               {page.label[locale]}
             </InternalLink>
           </li>)}</ul>
@@ -68,7 +64,7 @@ export function GlobalFooter({ locale, region, previewFilings = false }: { local
           <span lang="en">© {years} GoFurry · Explore the Furry World.</span>
           <Link className={styles.attribution} variant="footer" href={owner.href} lang={owner.lang} externalIcon>{owner.name}</Link>
         </div>
-        {region === 'CN' && <FilingRow text={text} preview={import.meta.env.DEV && previewFilings} />}
+        {import.meta.env.DEV && previewFilings && <FilingRow text={text} preview />}
       </div>
     </PageContainer>
   </footer>

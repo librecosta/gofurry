@@ -121,12 +121,9 @@ export const termsEn = {
   ],
 } satisfies Record<TermsSectionID, readonly (string | readonly string[])[]>
 
-export const regionalTermsEn = {
-  CN: ['The Chinese site provides only content eligible for public display in that region and does not offer an NSFW content mode.'],
-  INTL: [
-    'The international site uses SFW content mode by default.',
-    'Where permitted by applicable law and subject to the relevant access requirements, users who are at least eighteen years old and meet the legal age requirements in their jurisdiction may enable NSFW content mode after reading and accepting the applicable Terms.',
-    'This mode may include information about works with adult or sensitive themes, as well as third-party links unsuitable for minors.',
-    'Users may return to SFW mode at any time. Self-declaration of age does not replace age verification required by law.',
-  ],
-}
+export const previewTermsEn = [
+  'The international site uses SFW content mode by default.',
+  'Where permitted by applicable law and subject to the relevant access requirements, users who are at least eighteen years old and meet the legal age requirements in their jurisdiction may enable NSFW content mode after reading and accepting the applicable Terms.',
+  'This mode may include information about works with adult or sensitive themes, as well as third-party links unsuitable for minors.',
+  'Users may return to SFW mode at any time. Self-declaration of age does not replace age verification required by law.',
+]

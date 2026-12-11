@@ -21,7 +21,7 @@ try {
     assert.equal(res.status, 200)
     assert.ok(res.headers.get('x-request-id'))
     if (service === 'api') {
-      assert.equal(res.headers.get('x-gofurry-region'), 'CN')
+      assert.equal(res.headers.get('x-gofurry-region'), null)
       assert.equal(res.headers.get('x-gofurry-content-mode'), 'SFW')
     }
     assert.equal((await fetch(base + '/does-not-exist')).status, 404)

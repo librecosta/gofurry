@@ -23,9 +23,6 @@ type Config struct {
 		WebReadToken   string   `mapstructure:"web_read_token" json:"-"`
 		NSFWPreview    bool     `mapstructure:"nsfw_preview"`
 	} `mapstructure:"server"`
-	Deployment struct {
-		Region string `mapstructure:"region"`
-	} `mapstructure:"deployment"`
 	Logging struct {
 		SlowRequest time.Duration `mapstructure:"slow_request"`
 	} `mapstructure:"logging"`
@@ -47,11 +44,12 @@ type YearbookConfig struct {
 }
 
 type RedisConfig struct {
-	URL      string `mapstructure:"url" json:"-"`
-	Address  string `mapstructure:"address" json:"-"`
-	Username string `mapstructure:"username" json:"-"`
-	Password string `mapstructure:"password" json:"-"`
-	DB       int    `mapstructure:"db"`
+	KeyPrefix string `mapstructure:"key_prefix"`
+	URL       string `mapstructure:"url" json:"-"`
+	Address   string `mapstructure:"address" json:"-"`
+	Username  string `mapstructure:"username" json:"-"`
+	Password  string `mapstructure:"password" json:"-"`
+	DB        int    `mapstructure:"db"`
 }
 
 type CitiesConfig struct {
@@ -138,9 +136,6 @@ func LoadConfig(path string) (Config, error) {
 	if err != nil || number < 1 || number > 65535 {
 		return cfg, fmt.Errorf("server.address port must be 1..65535")
 	}
-	if cfg.Deployment.Region != "CN" && cfg.Deployment.Region != "INTL" {
-		return cfg, fmt.Errorf("deployment.region must be CN or INTL")
-	}
 	if err := cfg.validateHarvest(); err != nil {
 		return cfg, err
 	}
@@ -159,8 +154,8 @@ func LoadConfig(path string) (Config, error) {
 			return cfg, fmt.Errorf("server.web_read_token must contain exactly 32 unpadded base64url bytes")
 		}
 	}
-	if cfg.Server.NSFWPreview && (cfg.Deployment.Region != "INTL" || !net.ParseIP(host).IsLoopback() || cfg.Server.WebReadToken == "") {
-		return cfg, fmt.Errorf("server.nsfw_preview requires INTL, a loopback listener and server.web_read_token")
+	if cfg.Server.NSFWPreview && (!net.ParseIP(host).IsLoopback() || cfg.Server.WebReadToken == "") {
+		return cfg, fmt.Errorf("server.nsfw_preview requires a loopback listener and server.web_read_token")
 	}
 	for i, value := range cfg.Server.TrustedProxies {
 		if ip, err := netip.ParseAddr(value); err == nil && ip.Zone() == "" && !ip.IsUnspecified() && !ip.IsMulticast() {

@@ -6,10 +6,10 @@ import { readWidgetOrder, sameWidgetSet, toggleWidgetInOrder } from '../src/star
 import { moveSortableItem } from '../src/start/ui/sort-order'
 import { sampleMotion } from './motion'
 
-const region = process.env.WEB_REGION === 'INTL' ? 'INTL' : 'CN'
-const english = region === 'CN' ? '/en/start' : '/start'
-const chinese = region === 'CN' ? '/start' : '/zh/start'
-const key = `gf-widget-rails:${region}`
+const storageSuffix = 'INTL'
+const english = '/start'
+const chinese = '/zh/start'
+const key = `gf-widget-rails:${storageSuffix}`
 const tools = '[data-start-tools]'
 const widgets = '[data-start-widgets]'
 const manager = '[data-widget-manager]'
@@ -173,7 +173,7 @@ test('desktop rails and manager keep search in place, manage AI Hub and synchron
   await page.keyboard.press('Escape')
   await page.reload()
   await expect(page.locator(trigger('ai-hub'))).toBeVisible()
-  const other = region === 'CN' ? 'INTL' : 'CN'
+  const other = 'CN'
   expect(await page.evaluate(storageKey => localStorage.getItem(storageKey), `gf-widget-rails:${other}`)).toBeNull()
   await page.locator(managerTrigger).click()
   await dialog.getByRole('tab', { name: 'Added' }).click()
@@ -185,7 +185,7 @@ test('desktop rails and manager keep search in place, manage AI Hub and synchron
 })
 
 test('mobile rails stack below quick access and grow the whole page on short screens', async ({ page, context, baseURL }, info) => {
-  await context.addCookies([{ name: `gf-quick-access-${region}`, value: '1', url: baseURL! }])
+  await context.addCookies([{ name: `gf-quick-access-${storageSuffix}`, value: '1', url: baseURL! }])
   await page.addInitScript(storageKey => localStorage.setItem(storageKey, JSON.stringify({
     version: 1, leftEnabled: true, rightEnabled: true, widgets: ['fake', 'ai-hub', 'ai-hub'],
   })), key)
@@ -215,7 +215,7 @@ test('mobile rails stack below quick access and grow the whole page on short scr
     }
     await expect(page.locator('html')).toHaveCSS('scrollbar-width', 'none')
     expect(await page.evaluate(() => [document.documentElement.clientWidth, document.documentElement.scrollWidth, window.scrollX])).toEqual([width, width, 0])
-    if (region === 'CN') expect((await page.locator('[data-start-filing]').boundingBox())!.y).toBeGreaterThan(self.y + self.height)
+
     if (height === 280) {
       expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeGreaterThan(height)
       await page.mouse.move(width / 2, height - 10)
@@ -227,7 +227,7 @@ test('mobile rails stack below quick access and grow the whole page on short scr
         return [x, y, width, height]
       })).toEqual([0, 0, width, height])
     }
-    if (region === 'CN' && height === 380) {
+    if (false && height === 380) {
       const filing = page.locator('[data-start-filing]')
       await filing.scrollIntoViewIfNeeded()
       const bounds = (await filing.boundingBox())!
@@ -554,7 +554,7 @@ test('AI Hub loads on demand and uses ten direct official links without feeding 
     if (hosts.includes(url.hostname)) outbound.push(url.hostname)
     if (url.pathname.endsWith('.js')) assets.push(url.pathname)
   })
-  await context.addCookies([{ name: `gf-quick-access-${region}`, value: '1', url: baseURL! }])
+  await context.addCookies([{ name: `gf-quick-access-${storageSuffix}`, value: '1', url: baseURL! }])
   await page.addInitScript(storageKey => localStorage.setItem(storageKey, JSON.stringify({
     version: 1, leftEnabled: true, rightEnabled: true, widgets: ['ai-hub'],
   })), key)
@@ -583,7 +583,7 @@ test('AI Hub loads on demand and uses ten direct official links without feeding 
   await opened.waitForLoadState()
   expect(opened.url()).toBe('https://chatgpt.com/')
   expect(await opened.evaluate(() => [document.referrer, window.opener])).toEqual(['', null])
-  expect(await page.evaluate(storageKey => localStorage.getItem(storageKey), `gf-quick-access:${region}`)).toBeNull()
+  expect(await page.evaluate(storageKey => localStorage.getItem(storageKey), `gf-quick-access:${storageSuffix}`)).toBeNull()
   await opened.close()
 })
 

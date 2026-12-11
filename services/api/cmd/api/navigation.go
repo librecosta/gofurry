@@ -50,7 +50,7 @@ func navigationCommand(cfg *platform.Config) *cobra.Command {
 			if err != nil {
 				return nil, catalog.ErrInvalid
 			}
-			return edit.ReviewSiteNavigation(cmd.Context(), cfg.Deployment.Region, args[0], rev, in)
+			return edit.ReviewSiteNavigation(cmd.Context(), args[0], rev, in)
 		})
 	review.Flags().StringVar(&in.Rating, "rating", "", "unreviewed, sfw, or nsfw")
 	review.Flags().BoolVar(&in.KeepTaxonomy, "keep-taxonomy", false, "Keep the existing classification, tags and languages")

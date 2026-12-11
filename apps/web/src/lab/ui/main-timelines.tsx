@@ -91,7 +91,7 @@ export function Timelines() {
         <SegmentedControl label="Specimen language" value={locale} onChange={setLocale} choices={[
           { value: 'en', label: 'English' }, { value: 'zh', label: '中文' },
         ]} />
-        <CollectionTimeline games={games} date={asOf} locale={locale} region="INTL" />
+        <CollectionTimeline games={games} date={asOf} locale={locale} />
       </section>
     </div>
   </Specimen>

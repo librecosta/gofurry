@@ -17,7 +17,6 @@ import { Specimen } from './main-specimen'
 import artworks from './games-artwork.json'
 import styles from './main-games.module.scss'
 
-const region = 'INTL'
 const variants = ['standard', 'offer', 'free', 'upcoming', 'released', 'added'] as const
 const variantCopy = {
   en: ['Standard', 'Discount', 'Free', 'Coming soon', 'Recently released', 'Recently added'],
@@ -93,7 +92,7 @@ export function GameCards() {
   long.localizations = long.localizations.map(item => ({ ...item, name: item.name +
     (item.locale === 'zh' ? '——完整冒险收藏版与月下故事合集' : ' — Complete Adventure Collection and Stories Under the Moon') }))
   return <Specimen id="game-cards" title="Game cards" description="Official Steam artwork with sample prices, dates and heat."
-    usage={'<GameCard game={game} locale="en" region="INTL" shape="row" presentation="trending" />'}
+    usage={'<GameCard game={game} locale="en" shape="row" presentation="trending" />'}
     sources={[[ 'GameCard', 'games/game-card.tsx' ]]}>
     <div className={styles.stage} lang={locale}>
       {localePicker(locale, setLocale)}
@@ -101,25 +100,25 @@ export function GameCards() {
         <SectionHeader title="Horizontal Game Card" as="h3" />
         <SegmentedControl label="Card state" value={variant} onChange={setVariant}
           choices={variants.map((value, index) => ({ value, label: variantCopy[locale][index] }))} />
-        <div className={styles.cards}>{games.map(game => <GameCard key={game.public_id} game={game} locale={locale} region={region}
+        <div className={styles.cards}>{games.map(game => <GameCard key={game.public_id} game={game} locale={locale}
           presentation={variant === 'standard' ? undefined : variant} />)}</div>
       </section>
       <section>
         <SectionHeader title="Compact Game Row · Inset" as="h3" />
         <div className={styles.pair}>
           <div><SectionHeader title={locale === 'zh' ? '热门' : 'Trending'} as="h4" variant="compact" />
-            {base.map((game, index) => <GameCard key={game.public_id} game={game} locale={locale} region={region} shape="row" rank={index + 1} presentation="trending" />)}</div>
+            {base.map((game, index) => <GameCard key={game.public_id} game={game} locale={locale} shape="row" rank={index + 1} presentation="trending" />)}</div>
           <div><SectionHeader title={locale === 'zh' ? '即将发行' : 'Coming Soon'} as="h4" variant="compact" />
-            {[base[0], base[1], long].map(game => <GameCard key={game.public_id} game={release(game, locale, '2027-03-18', true)} locale={locale} region={region} shape="row" presentation="upcoming" />)}</div>
+            {[base[0], base[1], long].map(game => <GameCard key={game.public_id} game={release(game, locale, '2027-03-18', true)} locale={locale} shape="row" presentation="upcoming" />)}</div>
         </div>
       </section>
       <section>
         <SectionHeader title="Portrait Game Card" as="h3" />
-        <div className={styles.portraits}>{base.map(game => <GameCard key={game.public_id} game={game} locale={locale} region={region} shape="vertical" />)}</div>
+        <div className={styles.portraits}>{base.map(game => <GameCard key={game.public_id} game={game} locale={locale} shape="vertical" />)}</div>
       </section>
       <section>
         <SectionHeader title="Long titles and missing data" as="h3" />
-        <div className={styles.cards}>{[long, sparse].map(game => <GameCard key={game.public_id} game={game} locale={locale} region={region} />)}</div>
+        <div className={styles.cards}>{[long, sparse].map(game => <GameCard key={game.public_id} game={game} locale={locale} />)}</div>
       </section>
     </div>
   </Specimen>
@@ -163,13 +162,13 @@ export function CollectionCards() {
     },
   ]
   return <Specimen id="collection-cards" title="Collection cards" description="Collection previews with official Steam artwork."
-    usage={'<CollectionCard collection={collection} locale="en" region="INTL" />'}
+    usage={'<CollectionCard collection={collection} locale="en" />'}
     sources={[[ 'CollectionCard', 'games/collection-card.tsx' ]]}>
     <div className={styles.stage} lang={locale}>
       {localePicker(locale, setLocale)}
       <div className={collectionGrid.container}>
         <div className={collectionGrid.grid}>{collections.map(collection =>
-          <CollectionCard key={collection.public_id} collection={collection} locale={locale} region={region} />)}</div>
+          <CollectionCard key={collection.public_id} collection={collection} locale={locale} />)}</div>
       </div>
     </div>
   </Specimen>
@@ -186,7 +185,7 @@ export function GameGenreSpecimen() {
 
   return <Specimen id="game-genres" title="Game genres and navigation"
     description="Resize the browser to preview the compact Random Game action."
-    usage={'<GenreLinks genres={genres} locale={locale} region={region} />'}
+    usage={'<GenreLinks genres={genres} locale={locale} />'}
     sources={[[ 'Core genre palettes', 'games/genre-palette.ts' ], [ 'GenreLinks', 'games/genre-links.tsx' ], [ 'ChannelNavigation', 'main/channel-navigation.tsx' ]]}>
     <div className={styles.stage} lang={locale}>
       {localePicker(locale, setLocale)}
@@ -199,11 +198,11 @@ export function GameGenreSpecimen() {
       </section>
       <section>
         <SectionHeader title={locale === 'zh' ? '按游戏类型浏览' : 'Browse by Genre'} as="h3" />
-        <GenreLinks genres={groups.map(group => group.genres[0])} locale={locale} region={region} />
+        <GenreLinks genres={groups.map(group => group.genres[0])} locale={locale} />
       </section>
       <section>
         <SectionHeader title={locale === 'zh' ? '游戏频道导航' : 'Games channel navigation'} as="h3" />
-        <ChannelNavigation pathname="/games" locale={locale} region={region} />
+        <ChannelNavigation pathname="/games" locale={locale} />
       </section>
     </div>
   </Specimen>
@@ -223,7 +222,7 @@ export function ShowcaseSpecimen() {
     { position: 4, source: 'upcoming', game: release(sample(3, locale), locale, '2027-03-18', true) },
   ]
   return <Specimen id="game-showcase" title="Game Showcase" description="Four official Steam backgrounds with an eight-second dwell."
-    usage={'<GameShowcase items={showcase} locale="en" region="INTL" />'}
+    usage={'<GameShowcase items={showcase} locale="en" />'}
     sources={[[ 'GameShowcase', 'games/game-showcase.tsx' ], ['LiquidCarousel', 'main/ui/banner-carousel.tsx']]}>
     <div className={styles.stage} lang={locale}><div className={styles.controls}>{localePicker(locale, setLocale)}
       <SegmentedControl label="Third slide treatment" value={sponsorship} onChange={setSponsorship} choices={[
@@ -231,7 +230,7 @@ export function ShowcaseSpecimen() {
         { value: 'sponsored', label: locale === 'zh' ? '赞助推广' : 'Sponsored' },
       ]} />
       </div>
-      <GameShowcase items={items} locale={locale} region={region} preview />
+      <GameShowcase items={items} locale={locale} preview />
     </div>
   </Specimen>
 }
@@ -263,9 +262,9 @@ const fixtureRankings: RankingRead = async (kind, query) => {
 export function RankingsSpecimen() {
   const [locale, setLocale] = useState<Locale>('en')
   return <Specimen id="steam-rankings" title="Steam Rankings" description="Flush game rows with sample player counts and quotes in CNY, USD and HKD."
-    usage={'<SteamRankings locale="en" region="INTL" />'} sources={[[ 'SteamRankings', 'games/steam-rankings.tsx' ]]}>
+    usage={'<SteamRankings locale="en" />'} sources={[[ 'SteamRankings', 'games/steam-rankings.tsx' ]]}>
     <div className={styles.stage} lang={locale}>{localePicker(locale, setLocale)}
-      <SteamRankings locale={locale} region={region} read={fixtureRankings} />
+      <SteamRankings locale={locale} read={fixtureRankings} />
     </div>
   </Specimen>
 }

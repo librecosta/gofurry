@@ -11,19 +11,19 @@ const description = {
 export const Route = createFileRoute('/{-$language}/')({
   loader: async ({ params, context, location, abortController }) => {
     if (params.language !== undefined && params.language !== 'en' && params.language !== 'zh') throw notFound()
-    const { locale, region } = context.preferences
-    const path = localizedPath('/', locale, region)
+    const { locale } = context.preferences
+    const path = localizedPath('/', locale)
     if (location.pathname.replace(/\/$/, '') !== path.replace(/\/$/, '')) throw redirect({ href: path, statusCode: 301 })
     const content = await readHomepage({ data: locale, signal: abortController.signal })
-    return { locale, region, ...content }
+    return { locale, ...content }
   },
   headers: () => ({ 'Cache-Control': 'public, max-age=0, must-revalidate' }),
   head: ({ loaderData: page }) => page ? {
     meta: [{ title: 'GoFurry' }, { name: 'description', content: description[page.locale] }],
     links: [
-      { rel: 'canonical', href: new URL(localizedPath('/', page.locale, page.region), page.origin).href },
+      { rel: 'canonical', href: new URL(localizedPath('/', page.locale), page.origin).href },
       ...(['en', 'zh'] as const).map(locale => ({
-        rel: 'alternate', hrefLang: locale, href: new URL(localizedPath('/', locale, page.region), page.origin).href,
+        rel: 'alternate', hrefLang: locale, href: new URL(localizedPath('/', locale), page.origin).href,
       })),
     ],
   } : {},

@@ -74,7 +74,7 @@ return 0`)
 
 // PublicReadLimit shares one budget between authenticated Web calls and direct
 // clients. Fiber provides the same bounds locally only if Redis is unavailable.
-func PublicReadLimit(client *redis.Client, region, scope, token string, logger zerolog.Logger) (fiber.Handler, fiber.Handler, fiber.Handler) {
+func PublicReadLimit(client *platform.Redis, scope, token string, logger zerolog.Logger) (fiber.Handler, fiber.Handler, fiber.Handler) {
 	bearer := webReadBearer(token)
 	deny := func(c fiber.Ctx, source, reason, backend string) error {
 		logger.Warn().Str("request_id", requestid.FromContext(c)).Str("route", c.Route().Path).
@@ -83,7 +83,7 @@ func PublicReadLimit(client *redis.Client, region, scope, token string, logger z
 		c.Set(fiber.HeaderRetryAfter, "60")
 		return fiber.ErrTooManyRequests
 	}
-	capacityKey := platform.RedisKey(region, "rate:read:"+scope, "capacity")
+	capacityKey := client.Key("rate:read:"+scope, "capacity")
 	skipLocal := func(c fiber.Ctx) bool { return fiber.Locals[readClient](c, readClientKey{}).source == "" }
 	capacity := limiter.New(limiter.Config{
 		Next: skipLocal,
@@ -106,7 +106,7 @@ func PublicReadLimit(client *redis.Client, region, scope, token string, logger z
 		if client != nil {
 			ctx, cancel := context.WithTimeout(c.Context(), 250*time.Millisecond)
 			result, err := admitRead.Run(ctx, client, []string{
-				platform.RedisKey(region, "rate:read:"+scope, subject.visitor), capacityKey,
+				client.Key("rate:read:"+scope, subject.visitor), capacityKey,
 			}, readVisitor, readCapacity).Int()
 			cancel()
 			if err == nil {

@@ -11,7 +11,7 @@
 | Admin | `librecosta_admin_cn` / `public`。启动必需，保存自身账号、Session、操作审计。 | `services/api/migrations/` · `202611050002`（2） | 无 |
 | AI Gateway | `gateway` / `public`。启动必需，保存运营注册表、加密凭据、请求流水、异步任务、用量及审计。 | `migrations/`（嵌入）· 4 | 启动必需。共享限流、占用租约、熔断、重试预算及可选响应缓存。 |
 | Billing | 无。审计时 `develop` 只有项目说明与 Git 忽略文件。 | 无 | 无 |
-| GoFurry | `gofurry_cn` / `public`。CN 产品必需，保存 Site、Game、合集、壁纸元数据、事实和游标。仅 Start 可无库运行。 | `services/api/migrations/` · 以当前 Goose 迁移目录为准 | 可选。缓存、合并并发请求和共享限流。站点有效浏览及点击还需启用 Redis、交互密钥和来源配置。 |
+| GoFurry | `gofurry_cn` / `public`。GoFurry 目录和管理必需，保存 Site、Game、合集、壁纸元数据、事实和游标。仅 Start 可无库运行。 | `services/api/migrations/` · 以当前 Goose 迁移目录为准 | 可选。缓存、合并并发请求和共享限流。站点有效浏览及点击还需启用 Redis、交互密钥和来源配置。 |
 | Harvest | `harvest` / `harvest`。Server 必需，保存调度、租约、限流、运营策略、Observation、Change Stream。`public` 存 Goose 记录。 | `db/migrations/`（嵌入）· 7，首条迁移创建 `harvest` Schema | 无。Worker 经 HTTP 使用 Server，无需数据库凭据。 |
 | Identity | `identity` / `public`。启动必需，持有账号、凭据、Session、撤销状态及通知投递账目。 | `services/api/migrations/`（嵌入）· 10 | 启动必需。共享准入、匿名 CSRF、OAuth 状态、待注册资料及加密重试缓存。 |
 | Notification | 无。发送服务执行单次 SMTP 尝试，限流在进程内，可选本地标记文件。持久投递状态在 Identity。 | 无 | 无 |
@@ -45,7 +45,7 @@ CN 已配置三个独立 ACL，使用 DB 0。GoFurry 的 Redis 依赖仍可选�
 | --- | --- | --- |
 | `identity_cn` | `lcid:cn:v1:*` | `HELLO/PING`、准入和短期状态所需的 KV、TTL 及 Lua。CN 用 `redis://`。需要内部 TLS 时使用 `rediss://` 并按需设置 `trust.ca_file`。Redis 客户端池上限 4。 |
 | `ai_gateway_cn` | `aigw:{runtime}:*`、`aigw:cache:*` | KV、TTL、Lua、熔断 Hash、租约/限流 ZSET、`TIME`。前缀没有区域字段，CN Redis 实例不得与 INTL 共用。CN 用 `redis://`。选用 `rediss://` 时，CA 由镜像系统信任链提供。`redis.url` 可带 `pool_size=4&max_active_conns=8` 作为起步值。 |
-| `gofurry_cn` | `gofurry:v1:{CN}:*` | KV、TTL、Lua 与限额 ZSET。配置 `redis.address/username/password/db`，池基准 8、活动连接上限 16。也可单独设置 `redis.url` 为 `redis://` 或 `rediss://`。 |
+| `gofurry_cn` | `gofurry:v1:{CN}:*` | KV、TTL、Lua 与限额 ZSET。按实际 ACL 配置 `redis.key_prefix`，并配置 `redis.address/username/password/db`，池基准 8、活动连接上限 16。也可单独设置 `redis.url` 为 `redis://` 或 `rediss://`。 |
 
 [redis.acl.example](redis.acl.example) 提供精确命令表，初始账号禁用且无密码。先确认名称未占用，按现有实例管理方式把需要的行合入私有 ACL 文件，保留已有运维账号和规则。获批启用时在对应行末加入 `on #<独立随机密码的 SHA256>`，应用私有 YAML 保存对应明文。禁止把带密码哈希的 ACL 文件提交 Git。新实例关闭默认免密用户。既有实例先确认无依赖，再按运维变更流程处理。使用现有 Redis ACL 装载/校验方式，逐个账号验证认证、键读写及 TTL，确认其他前缀、`SELECT 1`、`FLUSHALL`、`CONFIG`、发布订阅均被拒绝。模板不授予全局键扫描或管理命令。共享实例建议保留 `noeviction` 并监测内存和拒写，避免缓存挤掉安全状态及活动租约。
 

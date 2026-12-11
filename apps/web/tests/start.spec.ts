@@ -1,23 +1,23 @@
 import { test, expect, type Page } from '@playwright/test'
 import { sampleMotion } from './motion'
 
-const region = process.env.WEB_REGION ?? 'CN'
+const storageSuffix = 'INTL'
 const origin = 'http://127.0.0.1:17320'
-const englishPath = region === 'CN' ? '/en/start' : '/start'
-const chinesePath = region === 'CN' ? '/start' : '/zh/start'
+const englishPath = '/start'
+const chinesePath = '/zh/start'
 const input = (page: Page) => page.locator('input[name="q"]')
 async function english(page: Page) { await page.goto(englishPath); await page.waitForLoadState('networkidle') }
 async function settings(page: Page) { await page.locator('[data-start-settings]').click(); await expect(page.locator('[data-start-preferences]')).toHaveCSS('opacity', '1') }
 
 test.use({ viewport: { width: 1440, height: 900 } })
 
-test('start color theme follows its own regional preference and paints before hydration', async ({ page, browser, context, baseURL }) => {
-  const cookie = `gf-start-color-theme-${region}`
-  const other = region === 'CN' ? 'INTL' : 'CN'
+test('start color theme follows its own preference and paints before hydration', async ({ page, browser, context, baseURL }) => {
+  const cookie = `gf-start-color-theme-${storageSuffix}`
+  const other = 'CN'
   await context.addCookies([
     { name: cookie, value: 'retired-palette', url: baseURL! },
     { name: `gf-start-color-theme-${other}`, value: 'amber', url: baseURL! },
-    { name: `gf-start-material-${region}`, value: 'transparent', url: baseURL! },
+    { name: `gf-start-material-${storageSuffix}`, value: 'transparent', url: baseURL! },
     { name: 'gf-theme', value: 'dark', url: baseURL! },
   ])
   await page.goto(englishPath)
@@ -53,16 +53,16 @@ test('start color theme follows its own regional preference and paints before hy
 })
 
 test('start material: default is lazy; visible surfaces use SVG refraction and release it', async ({ page, context, baseURL }) => {
-  const cookie = `gf-start-material-${region}`
-  const other = region === 'CN' ? 'INTL' : 'CN'
+  const cookie = `gf-start-material-${storageSuffix}`
+  const other = 'CN'
   await context.addCookies([
     { name: cookie, value: 'unsupported', url: baseURL! },
     { name: `gf-start-material-${other}`, value: 'liquid', url: baseURL! },
-    { name: `gf-quick-access-${region}`, value: '1', url: baseURL! },
+    { name: `gf-quick-access-${storageSuffix}`, value: '1', url: baseURL! },
   ])
-  await page.addInitScript(region => localStorage.setItem(`gf-quick-access:${region}`, JSON.stringify({
+  await page.addInitScript(storageSuffix => localStorage.setItem(`gf-quick-access:${storageSuffix}`, JSON.stringify({
     version: 1, pinned: [{ id: 'example', name: 'Example', url: 'https://example.com/', order: 0 }], recent: [],
-  })), region)
+  })), storageSuffix)
   await context.route(/https:\/\/(a\.favicon\.im\/example\.com|example\.com\/favicon\.ico)/, route => route.fulfill({ status: 404 }))
   const liquidRequests: string[] = []
   page.on('request', request => { if (/\/assets\/start-liquid-[^/]+\.(css|js)$/.test(request.url())) liquidRequests.push(request.url()) })
@@ -127,19 +127,19 @@ test('start material: default is lazy; visible surfaces use SVG refraction and r
 
 test('start material: responsive shortcuts and keyed rail changes only bind visible surfaces', async ({ page, context, baseURL }) => {
   await context.addCookies([
-    { name: `gf-start-material-${region}`, value: 'liquid', url: baseURL! },
-    { name: `gf-quick-access-${region}`, value: '1', url: baseURL! },
+    { name: `gf-start-material-${storageSuffix}`, value: 'liquid', url: baseURL! },
+    { name: `gf-quick-access-${storageSuffix}`, value: '1', url: baseURL! },
   ])
-  await page.addInitScript(region => {
-    localStorage.setItem(`gf-quick-access:${region}`, JSON.stringify({
+  await page.addInitScript(storageSuffix => {
+    localStorage.setItem(`gf-quick-access:${storageSuffix}`, JSON.stringify({
       version: 1,
       pinned: Array.from({ length: 9 }, (_, order) => ({ id: `pin-${order}`, name: `Pin ${order}`, url: `https://pin-${order}.example/`, order })),
       recent: Array.from({ length: 3 }, (_, index) => ({ name: `Recent ${index}`, url: `https://recent-${index}.example/`, lastVisited: Date.now() - index, count: 1 })),
     }))
-    localStorage.setItem(`gf-widget-rails:${region}`, JSON.stringify({
+    localStorage.setItem(`gf-widget-rails:${storageSuffix}`, JSON.stringify({
       version: 1, leftEnabled: true, rightEnabled: true, widgets: ['ai-hub', 'asset-hub', 'game-data-hub'],
     }))
-  }, region)
+  }, storageSuffix)
   await context.route(/favicon\.im|\.example\/favicon\.ico/, route => route.fulfill({ status: 404 }))
   await english(page)
   const surfaces = page.locator('[data-start-liquid]')
@@ -211,7 +211,7 @@ test('start material: responsive shortcuts and keyed rail changes only bind visi
 })
 
 test('start material: the original blur remains when SVG backdrop is unavailable', async ({ page, context, baseURL }) => {
-  await context.addCookies([{ name: `gf-start-material-${region}`, value: 'liquid', url: baseURL! }])
+  await context.addCookies([{ name: `gf-start-material-${storageSuffix}`, value: 'liquid', url: baseURL! }])
   await page.route(/\/assets\/start-liquid-[^/]+\.js$/, async route => {
     await page.evaluate(() => document.documentElement.setAttribute('data-hyalite', 'off'))
     await route.continue()
@@ -223,12 +223,12 @@ test('start material: the original blur remains when SVG backdrop is unavailable
 })
 
 test('start material: Transparent paints on SSR, keeps its scope and releases Liquid', async ({ page, context, baseURL }) => {
-  const cookie = `gf-start-material-${region}`
-  const other = region === 'CN' ? 'INTL' : 'CN'
+  const cookie = `gf-start-material-${storageSuffix}`
+  const other = 'CN'
   await context.addCookies([
     { name: cookie, value: 'transparent', url: baseURL! },
     { name: `gf-start-material-${other}`, value: 'liquid', url: baseURL! },
-    { name: `gf-quick-access-${region}`, value: '1', url: baseURL! },
+    { name: `gf-quick-access-${storageSuffix}`, value: '1', url: baseURL! },
   ])
   const requests: string[] = []
   const errors: string[] = []
@@ -280,10 +280,10 @@ test('start material: Transparent paints on SSR, keeps its scope and releases Li
 })
 
 test('start material: Solid paints before hydration and reaches floating panels', async ({ page, browser, context, baseURL }) => {
-  const cookie = 'gf-start-material-' + region
+  const cookie = 'gf-start-material-' + storageSuffix
   await context.addCookies([
     { name: cookie, value: 'solid', url: baseURL! },
-    { name: 'gf-start-color-theme-' + region, value: 'pine', url: baseURL! },
+    { name: 'gf-start-color-theme-' + storageSuffix, value: 'pine', url: baseURL! },
   ])
   const ssr = await browser.newContext({ javaScriptEnabled: false, colorScheme: 'dark', storageState: await context.storageState(), baseURL })
   try {
@@ -330,7 +330,7 @@ for (const { locale, path, width, colorScheme, message, query } of [
     await page.emulateMedia({ colorScheme, reducedMotion: width === 375 ? 'reduce' : 'no-preference' })
     await context.route('https://www.bing.com/search?**', route => route.fulfill({ body: 'Search destination' }))
     await page.route('**/api/v1/start/search/suggestions?*', route => route.fulfill({
-      headers: { 'X-GoFurry-Region': region, 'X-GoFurry-Content-Mode': 'SFW' },
+      headers: { 'X-GoFurry-Content-Mode': 'SFW' },
       json: { suggestions: [] },
     }))
     const errors: string[] = []
@@ -431,19 +431,20 @@ test('start: search without JavaScript rejects blanks and submits the native GET
 test('start: explicit language URLs own SSR metadata and ignore conflicting cookies', async ({ browser }) => {
   for (const [path, locale] of [[englishPath, 'en'], [chinesePath, 'zh']]) {
     const context = await browser.newContext({ javaScriptEnabled: false, locale: locale === 'en' ? 'zh-CN' : 'en-US' })
-    await context.addCookies([{ name: 'gf-locale', value: locale === 'en' ? 'zh' : 'en', url: origin }, { name: 'gf-region', value: region === 'CN' ? 'INTL' : 'CN', url: origin }])
+    await context.addCookies([{ name: 'gf-locale', value: locale === 'en' ? 'zh' : 'en', url: origin }, { name: 'gf-region', value: 'CN', url: origin }])
     const page = await context.newPage(), response = await page.goto(path)
     expect(response!.status()).toBe(200)
     expect(new URL(page.url()).pathname).toBe(path)
     await expect(page.locator('html')).toHaveAttribute('lang', locale)
-    await expect(page.locator('html')).toHaveAttribute('data-region', region)
+
+  expect(await page.locator('html').getAttribute('data-region')).toBeNull()
     await expect(page.locator('html')).toHaveAttribute('data-content-mode', 'SFW')
     expect(response!.headers()['x-robots-tag']).toBe('noindex')
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex')
     await expect(page).toHaveTitle(locale === 'en' ? 'GoFurry · Start' : 'GoFurry · 起始页')
     await expect(page.locator('[data-start-actions] > *')).toHaveCount(4)
     await expect(page.locator('[data-start-logo]')).toHaveCSS('background-color', 'rgb(215, 220, 226)')
-    await expect(page.locator('[data-start-filing]')).toHaveCount(region === 'CN' ? 1 : 0)
+    await expect(page.locator('[data-start-filing]')).toHaveCount(0)
     await expect(page.getByRole('search')).toHaveAttribute('action', 'https://www.bing.com/search')
     await context.close()
   }
@@ -461,12 +462,12 @@ test('start: system theme is painted by SSR CSS before JS and stays synchronized
   // This suite starts the production Web without a Go API. Provide the neutral
   // weather response and use the real local no-wallpaper preference.
   await page.route('**/api/v1/start/weather?*', route => route.fulfill({
-    headers: { 'X-GoFurry-Region': region, 'X-GoFurry-Content-Mode': 'SFW' },
+    headers: { 'X-GoFurry-Content-Mode': 'SFW' },
     json: { state: 'unavailable', location: null, weather: null },
   }))
-  await page.addInitScript(region => {
-    localStorage.setItem(`gf-wallpaper:${region}`, JSON.stringify({ version: 1, source: 'official', mode: 'off' }))
-  }, region)
+  await page.addInitScript(storageSuffix => {
+    localStorage.setItem(`gf-wallpaper:${storageSuffix}`, JSON.stringify({ version: 1, source: 'official', mode: 'off' }))
+  }, storageSuffix)
   const errors: string[] = []
   page.on('pageerror', e => errors.push(e.message)); page.on('console', e => { if (e.type() === 'error') errors.push(e.text()) })
   await page.emulateMedia({ colorScheme: 'dark' }); await english(page)
@@ -500,8 +501,8 @@ test('start: settings trap focus, retain their shell across language URLs and fu
     expect(inside).toBe(true)
   }
   await expect(dialog.getByRole('link', { name: /GitHub/ })).toHaveAttribute('href', 'https://github.com/gofurry')
-  await expect(dialog.getByRole('radio', { name: 'NSFW', exact: true })).toHaveCount(region === 'CN' ? 0 : 1)
-  if (region === 'INTL') {
+  await expect(dialog.getByRole('radio', { name: 'NSFW', exact: true })).toHaveCount(1)
+  {
     await dialog.getByRole('radio', { name: 'NSFW', exact: true }).click()
     expect((await page.context().cookies()).find(c => c.name === 'gf-content-preference')?.value).toBe('NSFW')
     await expect(dialog).not.toContainText('Controls adult search links')
@@ -511,7 +512,7 @@ test('start: settings trap focus, retain their shell across language URLs and fu
   await expect(page).toHaveURL(chinesePath)
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh')
   await expect(dialog).toBeVisible()
-  if (region === 'INTL') await expect(dialog).not.toContainText('控制成人搜索入口的显示')
+  await expect(dialog).not.toContainText('控制成人搜索入口的显示')
   expect(await page.locator('[data-start-page]').evaluate((el, first) => el === first, shell)).toBe(true)
   await dialog.getByRole('radio', { name: 'English', exact: true }).click(); await expect(page).toHaveURL(englishPath)
   await page.keyboard.press('Escape'); await expect(dialog).toHaveAttribute('data-ending-style')
@@ -521,8 +522,7 @@ test('start: settings trap focus, retain their shell across language URLs and fu
   await expect(page.locator('[data-start-settings]')).toBeFocused()
   await settings(page); await page.mouse.click(4, 4); await expect(dialog).toHaveCount(0)
   await page.reload(); await settings(page)
-  if (region === 'INTL') await expect(dialog.getByRole('radio', { name: 'NSFW', exact: true })).toBeChecked()
-  else await expect(dialog.getByRole('radio', { name: 'NSFW', exact: true })).toHaveCount(0)
+  await expect(dialog.getByRole('radio', { name: 'NSFW', exact: true })).toBeChecked()
   await page.emulateMedia({ reducedMotion: 'reduce' }); await expect(dialog).toHaveCSS('transition-duration', '0s')
   await dialog.getByRole('button', { name: 'Close settings' }).click(); await expect(dialog).toHaveCount(0)
 })
@@ -627,13 +627,13 @@ test('start: settings feedback follows deployment and copies contact details in 
   await expect(statuses).toHaveText(['Copied', 'Could not copy'])
   await page.evaluate(() => Reflect.deleteProperty(navigator.clipboard, 'writeText'))
   const telegram = panel.getByRole('link', { name: /Telegram Channel/ })
-  if (region === 'INTL') {
+  {
     await expect(telegram).toHaveAttribute('href', 'https://t.me/GoFurryOfficial')
     await expect(telegram).toHaveAttribute('rel', 'noopener noreferrer')
     const [opened] = await Promise.all([page.waitForEvent('popup'), telegram.click()])
     await expect(opened).toHaveURL('https://t.me/GoFurryOfficial')
     await opened.close()
-  } else await expect(telegram).toHaveCount(0)
+  }
 
   await dialog.getByRole('tab', { name: 'Basic' }).click()
   await dialog.getByRole('radio', { name: '简体中文', exact: true }).click()
@@ -649,7 +649,7 @@ test('start: settings feedback follows deployment and copies contact details in 
   await expect.poll(() => dialog.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
   await dialog.getByRole('tab', { name: '反馈' }).click()
   await expect(panel.getByRole('button', { name: /复制 QQ 交流群群号/ })).toContainText('QQ 交流群')
-  await expect(panel.getByRole('link', { name: /Telegram 频道/ })).toHaveCount(region === 'INTL' ? 1 : 0)
+  await expect(panel.getByRole('link', { name: /Telegram 频道/ })).toHaveCount(1)
   const chineseEmail = panel.getByRole('button', { name: `复制邮箱地址 ${address}` })
   await expect(chineseEmail).toContainText('官方邮箱')
   await page.evaluate(() => navigator.clipboard.writeText(''))
@@ -675,14 +675,14 @@ test('start: settings segments slide, retain flat theme-aware surfaces and prese
   const progress = await sampleMotion(selection)
   expect(progress.some(frame => frame.x > selectionStart + 0.1 && frame.x < progress.at(-1)!.x - 0.1)).toBe(true)
   await expect(page.locator('html')).not.toHaveAttribute('data-gf-theme-reveal'); expect(await track.evaluate(el => getComputedStyle(el).backgroundColor)).not.toBe(lightSurface)
-  if (region === 'INTL') {
+  {
     const content = dialog.getByRole('radiogroup', { name: 'Content preference', exact: true })
     await expect(content.getByRole('radio', { name: 'SFW', exact: true })).toBeChecked()
     await content.getByRole('radio', { name: 'NSFW', exact: true }).click()
     await expect(page.locator('html')).toHaveAttribute('data-content-mode', 'SFW')
-  } else await expect(dialog.getByRole('radio', { name: 'NSFW', exact: true })).toHaveCount(0)
+  }
   await page.reload(); await settings(page); await expect(track.getByRole('radio', { name: 'Dark', exact: true })).toBeChecked()
-  if (region === 'INTL') await expect(dialog.getByRole('radio', { name: 'NSFW', exact: true })).toBeChecked()
+  await expect(dialog.getByRole('radio', { name: 'NSFW', exact: true })).toBeChecked()
   await page.emulateMedia({ reducedMotion: 'reduce' }); await expect(selection).toHaveCSS('transition-duration', '0s')
   await track.getByRole('radio', { name: 'Light', exact: true }).hover(); await expect(track.getByRole('radio', { name: 'Light', exact: true })).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   await track.getByRole('radio', { name: 'Dark', exact: true }).focus(); await page.keyboard.press('ArrowLeft')
@@ -699,13 +699,13 @@ test('start: logo navigation has stable placement and opens localized main-site 
   const trigger = page.getByRole('button', { name: 'GoFurry brand', exact: true }), popup = page.locator('[data-start-brand]')
   await trigger.click(); await expect(popup).toHaveCSS('opacity', '1')
   const sites = popup.getByRole('link', { name: 'Sites', exact: true })
-  const sitesPath = region === 'CN' ? '/en/sites' : '/sites'
+  const sitesPath = '/sites'
   await expect(sites).toHaveAttribute('href', sitesPath)
   await expect(sites).not.toHaveAttribute('aria-disabled')
   const games = popup.getByRole('link', { name: 'Games', exact: true })
-  await expect(games).toHaveAttribute('href', region === 'CN' ? '/en/games' : '/games')
+  await expect(games).toHaveAttribute('href', '/games')
   await expect(games).not.toHaveAttribute('aria-disabled')
-  await expect(popup.getByRole('link', { name: 'Home', exact: true })).toHaveAttribute('href', region === 'CN' ? '/en' : '/')
+  await expect(popup.getByRole('link', { name: 'Home', exact: true })).toHaveAttribute('href', '/')
   const final = (await popup.boundingBox())!, samples = await page.evaluate(() => (window as unknown as { navigationFrames: { x: number; y: number; w: number; h: number; opacity: number }[] }).navigationFrames)
   const visible = samples.filter(s => s.opacity > 0.01)
   expect(visible.length).toBeGreaterThan(5)
@@ -723,7 +723,7 @@ test('start: logo navigation has stable placement and opens localized main-site 
 
 test('start: custom clear cancels suggestions, preserves focus and never submits', async ({ page }) => {
   let calls = 0
-  await page.route('**/api/v1/start/search/suggestions?*', route => { calls++; return route.fulfill({ headers: { 'X-GoFurry-Region': region, 'X-GoFurry-Content-Mode': 'SFW' }, json: { suggestions: ['golang tutorial'] } }) })
+  await page.route('**/api/v1/start/search/suggestions?*', route => { calls++; return route.fulfill({ headers: { 'X-GoFurry-Content-Mode': 'SFW' }, json: { suggestions: ['golang tutorial'] } }) })
   await english(page); await input(page).fill('golang')
   await expect(page.locator('[data-search-panel][data-open="true"]')).toHaveCSS('opacity', '1')
   const clear = page.getByRole('button', { name: 'Clear search', exact: true }), submit = page.getByRole('button', { name: 'Search (new tab)', exact: true })
@@ -815,7 +815,7 @@ test('start: first and repeated popup frames have CSS, stable geometry and compl
 
 test('start: cold menu fonts are fetched with SSR, not on first open', async ({ page, context, baseURL }, info) => {
   test.setTimeout(45000)
-  await context.addCookies([{name:`gf-quick-access-${region}`,value:'1',url:baseURL!}])
+  await context.addCookies([{name:`gf-quick-access-${storageSuffix}`,value:'1',url:baseURL!}])
   const cdp=await context.newCDPSession(page)
   await cdp.send('DOM.enable');await cdp.send('CSS.enable');await cdp.send('Network.enable')
   await cdp.send('Network.setCacheDisabled',{cacheDisabled:true})
@@ -882,8 +882,8 @@ test.describe('start: popup focus and scaled-display text', () => {
   })
 
   test('Logo, User and both search lists fade on a fixed text grid, including full exits', async ({ page, context, baseURL }, info) => {
-    await context.addCookies([{name:`gf-quick-access-${region}`,value:'1',url:baseURL!}])
-    await page.route('**/api/v1/start/search/suggestions?*',r=>r.fulfill({headers:{'X-GoFurry-Region':region,'X-GoFurry-Content-Mode':'SFW'},json:{suggestions:['furry Google','furry DuckDuckGo']}}))
+    await context.addCookies([{name:`gf-quick-access-${storageSuffix}`,value:'1',url:baseURL!}])
+    await page.route('**/api/v1/start/search/suggestions?*',r=>r.fulfill({headers:{'X-GoFurry-Content-Mode':'SFW'},json:{suggestions:['furry Google','furry DuckDuckGo']}}))
     await english(page)
     const evidence=[]
     for(const kind of ['brand','user','platforms','suggestions']){

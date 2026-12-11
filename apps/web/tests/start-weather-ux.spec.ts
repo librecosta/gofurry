@@ -1,10 +1,10 @@
 import { test, expect, type Page } from '@playwright/test'
 
-const region = process.env.WEB_REGION ?? 'CN'
-const path = region === 'CN' ? '/en/start' : '/start'
-const chinese = region === 'CN' ? '/start' : '/zh/start'
-const headers = { 'X-GoFurry-Region': region, 'X-GoFurry-Content-Mode': 'SFW' }
-const key = `gf-weather-city:${region}`
+const storageSuffix = 'INTL'
+const path = '/start'
+const chinese = '/zh/start'
+const headers = { 'X-GoFurry-Content-Mode': 'SFW' }
+const key = `gf-weather-city:${storageSuffix}`
 const city = { city_id: '1815286', name: 'Chengdu', names: { zh: '成都', en: 'Chengdu' }, admin: 'Sichuan', country_code: 'CN' }
 const trigger = (page: Page) => page.locator('[data-start-weather]')
 const popup = (page: Page) => page.locator('[data-start-weather-details]')
@@ -78,7 +78,7 @@ test('weather UX: denied, timeout, unsupported and failed matches preserve selec
     mode === 'region' ? route.fulfill({ headers: { ...headers, 'X-GoFurry-Region': 'OTHER' }, json: { state: 'ready', city } }) :
     route.fulfill({ headers, json: { state: 'unavailable', city: null } }))
   await page.goto(path); await picker(page)
-  for (const [value, message] of [['denied', 'Location permission denied.'], ['timeout', 'Location timed out.'], ['empty', 'No suitable nearby city.'], ['failed', 'Location unavailable.'], ['network', 'Location unavailable.'], ['region', 'Location unavailable.'], ['unsupported', 'Device location is not supported']]) {
+  for (const [value, message] of [['denied', 'Location permission denied.'], ['timeout', 'Location timed out.'], ['empty', 'No suitable nearby city.'], ['failed', 'Location unavailable.'], ['network', 'Location unavailable.'], ['unsupported', 'Device location is not supported']]) {
     mode = value
     await page.evaluate(value => {
       ;(window as unknown as { geoMode: string }).geoMode = value
@@ -271,8 +271,8 @@ test('weather UX: returning from city selection resizes continuously without an 
 test('weather UX: real same-origin nearest API is bounded and regional', async ({ request }) => {
   test.skip(process.env.START_WEATHER_LIVE !== '1', 'Optional real local API check; no weather provider quota is used.')
   const response = await request.post('/api/v1/start/cities/nearest', { data: { latitude: 30.67, longitude: 104.07 } })
-  if (region === 'INTL') { expect(response.status()).toBe(503); return }
-  expect(response.status()).toBe(200); expect(response.headers()['x-gofurry-region']).toBe(region)
+  { expect(response.status()).toBe(503); return }
+  expect(response.status()).toBe(200); expect(response.headers()['x-gofurry-region']).toBeUndefined()
   expect(response.headers()['cache-control']).toBe('private, no-store')
   expect(await response.json()).toMatchObject({ state: 'ready', city: { city_id: '1815286' } })
   const ocean = await request.post('/api/v1/start/cities/nearest', { data: { latitude: 0, longitude: 0 } })
@@ -282,7 +282,7 @@ test('weather UX: real same-origin nearest API is bounded and regional', async (
 })
 
 test('weather UX: real catalog/device-match/weather flow and screenshots', async ({ page, context }, testInfo) => {
-  test.skip(process.env.START_WEATHER_LIVE !== '1' || region !== 'CN', 'Uses the private local CN development API; no cross-region requests.')
+  test.skip(process.env.START_WEATHER_LIVE !== '1' || true, 'Uses the private local CN development API; no cross-region requests.')
   test.setTimeout(60000)
   // Only the browser's device fix is simulated. Catalog, weather and wallpaper
   // are real local development services, with no route fixtures.

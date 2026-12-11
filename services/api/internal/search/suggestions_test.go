@@ -22,7 +22,7 @@ func reply(status int, body string) *http.Response {
 }
 
 func TestSuggestionsJSONv2AndBounds(t *testing.T) {
-	s := New(&platform.SearchSuggestionsConfig{Enabled: true}, "INTL", nil)
+	s := New(&platform.SearchSuggestionsConfig{Enabled: true}, nil)
 	defer s.Close()
 	for _, tc := range []struct {
 		name, body    string
@@ -63,7 +63,7 @@ func TestSuggestionsJSONv2AndBounds(t *testing.T) {
 }
 
 func TestSuggestionsCacheLimitsAndCopies(t *testing.T) {
-	s := New(&platform.SearchSuggestionsConfig{Enabled: true}, "INTL", nil)
+	s := New(&platform.SearchSuggestionsConfig{Enabled: true}, nil)
 	defer s.Close()
 	var calls int
 	s.client.Transport = roundTrip(func(r *http.Request) (*http.Response, error) {
@@ -76,7 +76,7 @@ func TestSuggestionsCacheLimitsAndCopies(t *testing.T) {
 	if calls != 1 || b[0] != "a" || len(b) != maxSuggestions {
 		t.Fatal("cache is mutable or unbounded")
 	}
-	s.cache[platform.RedisKey("INTL", "suggestions", "go")] = entry{expires: time.Now().Add(-time.Second)}
+	s.cache[s.redis.Key("suggestions", "go")] = entry{expires: time.Now().Add(-time.Second)}
 	s.Suggestions(context.Background(), "go")
 	if calls != 2 {
 		t.Fatal("expired entry reused")
@@ -89,12 +89,12 @@ func TestSuggestionsCacheLimitsAndCopies(t *testing.T) {
 	}
 }
 
-func TestSuggestionsRegionalEqualityAndExplicitProxy(t *testing.T) {
+func TestSuggestionsLookupUsesExplicitProxy(t *testing.T) {
 	t.Setenv("HTTP_PROXY", "http://127.0.0.1:1")
 	t.Setenv("HTTPS_PROXY", "http://127.0.0.1:1")
-	for _, region := range []string{"CN", "INTL"} {
+	{
 		for _, cfg := range []*platform.SearchSuggestionsConfig{nil, {Enabled: true}, {Enabled: true, ProxyURL: "http://127.0.0.1:7897"}} {
-			s := New(cfg, region, nil)
+			s := New(cfg, nil)
 			if cfg == nil || cfg.ProxyURL == "" {
 				if s.transport.Proxy != nil {
 					t.Fatal("environment proxy used")
@@ -111,12 +111,12 @@ func TestSuggestionsRegionalEqualityAndExplicitProxy(t *testing.T) {
 			for _, q := range []string{"furry", "兽人", "GoFurry", "p.o.r.n"} {
 				got, err := s.Suggestions(context.Background(), q)
 				if err != nil || len(got) != 5 {
-					t.Fatal("regional/content restriction remains", region, q)
+					t.Fatal("lookup unexpectedly filtered suggestions", q)
 				}
 			}
 			s.Close()
 		}
-		disabled := New(&platform.SearchSuggestionsConfig{Enabled: false}, region, nil)
+		disabled := New(&platform.SearchSuggestionsConfig{Enabled: false}, nil)
 		if _, err := disabled.Suggestions(context.Background(), "furry"); !errors.Is(err, ErrDisabled) {
 			t.Fatal("explicit disable is not diagnosable")
 		}
@@ -131,7 +131,7 @@ func TestSuggestionsFailureDiagnosticsAndInput(t *testing.T) {
 	}{
 		{503, `[]`, "upstream_http"}, {429, `[]`, "upstream_http"}, {200, `not json`, "invalid_response"}, {200, strings.Repeat("x", maxBody+1), "response_size"},
 	} {
-		s := New(nil, "CN", nil)
+		s := New(nil, nil)
 		s.client.Transport = roundTrip(func(*http.Request) (*http.Response, error) { return reply(tc.status, tc.body), nil })
 		_, err := s.Suggestions(context.Background(), "furry")
 		kind, status := Diagnostic(err)
@@ -140,7 +140,7 @@ func TestSuggestionsFailureDiagnosticsAndInput(t *testing.T) {
 		}
 		s.Close()
 	}
-	s := New(nil, "CN", nil)
+	s := New(nil, nil)
 	defer s.Close()
 	s.client.Transport = roundTrip(func(*http.Request) (*http.Response, error) { return nil, context.DeadlineExceeded })
 	_, err := s.Suggestions(context.Background(), "furry")
@@ -155,7 +155,7 @@ func TestSuggestionsFailureDiagnosticsAndInput(t *testing.T) {
 }
 
 func TestSuggestionsSameKeyMerging(t *testing.T) {
-	s := New(nil, "CN", nil)
+	s := New(nil, nil)
 	defer s.Close()
 	var calls atomic.Int32
 	entered, release := make(chan struct{}), make(chan struct{})
@@ -183,7 +183,7 @@ func TestSuggestionsSameKeyMerging(t *testing.T) {
 }
 
 func TestSuggestionsConcurrentAdmissionAndCancellation(t *testing.T) {
-	s := New(&platform.SearchSuggestionsConfig{Enabled: true}, "INTL", nil)
+	s := New(&platform.SearchSuggestionsConfig{Enabled: true}, nil)
 	defer s.Close()
 	var started atomic.Int32
 	s.client.Transport = roundTrip(func(r *http.Request) (*http.Response, error) {

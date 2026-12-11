@@ -3,7 +3,7 @@ import { ArrowLeftIcon } from '@phosphor-icons/react/dist/ssr/ArrowLeft'
 import { isPublicID } from '../catalog/public-path'
 import { entityPath } from '../catalog/public-path'
 import { defaultLocale, localizedPath } from '../locale-path'
-import type { Locale, Region } from '../locale-path'
+import type { Locale } from '../locale-path'
 import { validYear, yearbookPath } from './path'
 import { Placement } from '../advertising/placement'
 import { useAdDelivery } from '../advertising/delivery'
@@ -17,28 +17,28 @@ import styles from './yearbook.module.scss'
 
 type Params = { language?: string; publicId: string; slug: string; year: string }
 type Page = { state: 'unavailable'; locale: Locale } | {
-  state: 'available'; snapshot: Snapshot; locale: Locale; region: Region; canonical?: string;
+  state: 'available'; snapshot: Snapshot; locale: Locale; canonical?: string;
   alternatives: { locale: Locale; path: string; href: string }[]
 }
 
-export async function loadYearbook(params: Params, pathname: string, region: Region): Promise<Page> {
+export async function loadYearbook(params: Params, pathname: string): Promise<Page> {
   const { language, publicId, year: rawYear } = params
   if (!/^\/(?:(?:en|zh)\/)?sites\/[^/]+\/[^/]+\/yearbook\/[0-9]{4}\/?$/.test(pathname) ||
     (language !== undefined && language !== 'en' && language !== 'zh') || !isPublicID(publicId) ||
     !/^[0-9]{4}$/.test(rawYear) || !validYear(Number(rawYear))) throw notFound()
-  const locale = language ?? defaultLocale(region)
+  const locale = language ?? defaultLocale()
   const year = Number(rawYear)
-  const result = await readYearbook({ data: { id: publicId, year, region } })
+  const result = await readYearbook({ data: { id: publicId, year } })
   if (result.state === 'missing') throw notFound()
   if (result.state === 'unavailable') return { state: 'unavailable', locale }
   const { snapshot, origin } = result
-  const canonicalPath = yearbookPath(publicId, snapshot.slug, year, locale, region)
+  const canonicalPath = yearbookPath(publicId, snapshot.slug, year, locale)
   if (pathname !== canonicalPath) throw redirect({ href: canonicalPath, statusCode: 301, headers: { 'Cache-Control': 'no-store' } })
   const alternatives = snapshot.document.names.map(name => {
-    const path = yearbookPath(publicId, snapshot.slug, year, name.locale, region)
+    const path = yearbookPath(publicId, snapshot.slug, year, name.locale)
     return { locale: name.locale, path, href: new URL(path, origin).href }
   })
-  return { state: 'available', snapshot, locale, region, alternatives, canonical: alternatives.find(a => a.locale === locale)?.href }
+  return { state: 'available', snapshot, locale, alternatives, canonical: alternatives.find(a => a.locale === locale)?.href }
 }
 
 export function yearbookHeaders(data?: Page): Record<string, string> {
@@ -69,14 +69,14 @@ export function MissingYearbook() {
 export function YearbookView({ data }: { data: Page }) {
   const m = copy[data.locale]
   if (data.state === 'unavailable') return <article className={styles.sheet}><h1>{m.unavailable}</h1></article>
-  const { snapshot: y, locale, region } = data
+  const { snapshot: y, locale } = data
   const d = y.document
   const through = y.edition === 'current' ? y.recorded_through : undefined
   const localized = d.names.find(n => n.locale === locale)
   const display = localized ?? d.names[0]
   const current = y.current_names.find(n => n.locale === locale)
-  const dir = localizedPath('/sites/directory', locale, region)
-  const profile = entityPath('sites', y.public_id, y.slug, locale, region)
+  const dir = localizedPath('/sites/directory', locale)
+  const profile = entityPath('sites', y.public_id, y.slug, locale)
   const ads = useAdDelivery(locale, 'sites.yearbook')
   const info = [
     [m.year, y.year],
@@ -109,7 +109,7 @@ export function YearbookView({ data }: { data: Page }) {
 
     <div className={styles.columns}>
       <div className={styles.ad}>
-        <Placement items={ads} placement="sites.yearbook" format="compact" tablet locale={locale} region={region} />
+        <Placement items={ads} placement="sites.yearbook" format="compact" tablet locale={locale} />
       </div>
       <ArchiveContents locale={locale} current={Boolean(through)} />
       <div className={styles.body}>

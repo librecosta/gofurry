@@ -13,11 +13,11 @@ import { WeatherCityPicker } from './weather-city-picker'
 import { WeatherIcon } from './weather-icon'
 
 function useWeather() {
-  const { locale, region } = useStartPreferences()
+  const { locale } = useStartPreferences()
   const [data, setData] = useState<WeatherData>(unavailableWeather)
   const [cityId, setCityId] = useState<string | null | undefined>(undefined)
   const generation = useRef(0)
-  const key = `gf-weather-city:${region}`
+  const key = `gf-weather-city:INTL`
   useEffect(() => {
     let saved: string | null = null
     try { const value = localStorage.getItem(key); if (value && /^[1-9]\d{0,11}$/.test(value)) saved = value } catch { /* Storage can be disabled. */ }
@@ -38,7 +38,7 @@ function useWeather() {
         const response = await fetch(`/api/v1/start/weather?lang=${locale}${cityId ? `&city_id=${cityId}` : ''}`, {
           credentials: 'omit', redirect: 'error', signal: AbortSignal.any([controller.signal, AbortSignal.timeout(6000)]),
         })
-        if (!response.ok || response.headers.get('x-gofurry-region') !== region || response.headers.get('x-gofurry-content-mode') !== 'SFW') throw new Error('Weather unavailable')
+        if (!response.ok || response.headers.get('x-gofurry-content-mode') !== 'SFW') throw new Error('Weather unavailable')
         const next = parseWeather(await response.json())
         if (next.locationSource !== (cityId ? 'manual' : 'ip') || next.cityId !== cityId) throw new Error('Location mismatch')
         if (generation.current === request) { lastSuccess = Date.now(); setData(next) }
@@ -56,7 +56,7 @@ function useWeather() {
       controller?.abort()
       document.removeEventListener('visibilitychange', onVisible)
     }
-  }, [locale, region, cityId])
+  }, [locale, cityId])
   const selectCity = (id: string | null) => {
     if (id === cityId) return
     ++generation.current

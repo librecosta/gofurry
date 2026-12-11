@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-const validYAML = "server:\n  address: 127.0.0.1:17321\ndeployment:\n  region: CN\nlogging:\n  slow_request: 1s\n"
+const validYAML = "server:\n  address: 127.0.0.1:17321\nlogging:\n  slow_request: 1s\n"
 
 func TestRuntimeExamples(t *testing.T) {
 	for _, relative := range []string{"config.example.yaml", "deploy/compose/config.example.yaml"} {
@@ -25,25 +25,22 @@ func TestConfigSingleSource(t *testing.T) {
 		name, data string
 		valid      bool
 	}{
-		{"CN", validYAML, true},
-		{"INTL", strings.ReplaceAll(validYAML, "region: CN", "region: INTL"), true},
-		{"invalid region", strings.ReplaceAll(validYAML, "region: CN", "region: other"), false},
+		{"single product", validYAML, true},
+		{"retired deployment metadata", validYAML + "deployment:\n  region: INTL\n", false},
 		{"invalid environment", strings.Replace(validYAML, "server:", "server:\n  environment: development", 1), false},
-		{"missing region", strings.ReplaceAll(validYAML, "  region: CN", ""), false},
 		{"unknown option", validYAML + "nsfw: true\n", false},
 		{"test gate", validYAML + "d4: {}\n", false},
 		{"development launcher", validYAML + "development: {}\n", false},
 		{"empty unknown", validYAML + "fixture: {}\n", false},
 		{"maintenance credential", validYAML + "database:\n  migration_url: rejected-maintenance-value\n", false},
-		{"unknown nested option", strings.ReplaceAll(validYAML, "region: CN", "region: CN\n  nsfw: true"), false},
+		{"unknown nested option", strings.Replace(validYAML, "server:", "server:\n  nsfw: true", 1), false},
 		{"invalid port", strings.ReplaceAll(validYAML, "17321", "70000"), false},
 		{"invalid duration", strings.ReplaceAll(validYAML, "1s", "0s"), false},
 		{"duplicate", validYAML + "server: {}\n", false},
 		{"invalid YAML", "server: [", false},
-		{"suggestions disabled CN", validYAML + "search_suggestions:\n  enabled: false\n", true},
-		{"suggestions enabled CN", validYAML + "search_suggestions:\n  enabled: true\n", true},
+		{"suggestions disabled", validYAML + "search_suggestions:\n  enabled: false\n", true},
+		{"suggestions enabled", validYAML + "search_suggestions:\n  enabled: true\n", true},
 		{"removed allowlist rejected", validYAML + "search_suggestions:\n  cn_allowlist: [golang tutorial]\n", false},
-		{"suggestions INTL", strings.ReplaceAll(validYAML, "region: CN", "region: INTL") + "search_suggestions:\n  enabled: true\n", true},
 		{"invalid proxy", validYAML + "search_suggestions:\n  proxy_url: file:///private\n", false},
 		{"proxy endpoint path", validYAML + "search_suggestions:\n  proxy_url: https://proxy.example/api?q=x\n", false},
 		{"Redis ACL", validYAML + "redis:\n  address: redis.example:6379\n  username: dev\n  password: yaml-secret\n  db: 0\n", true},
@@ -62,7 +59,7 @@ func TestConfigSingleSource(t *testing.T) {
 				t.Fatal(cfg.ProbeURL())
 			}
 			if tc.valid && !strings.Contains(tc.data, "enabled: false") && !cfg.SearchSuggestions.Enabled {
-				t.Fatal("suggestions must default on in both regions")
+				t.Fatal("suggestions must default on for GoFurry")
 			}
 			if tc.valid && cfg.Redis != nil {
 				encoded, _ := MarshalJSON(cfg.Redis)

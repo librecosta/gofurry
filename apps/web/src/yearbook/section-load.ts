@@ -27,7 +27,7 @@ export const readYearbookSection = createServerFn({ method: 'GET' }).validator((
 }).handler(async ({ data }) => {
   const config = webConfig()
   setResponseHeader('Cache-Control', 'private, no-store')
-  if (readMainContentPreference(config.region) !== data.mode) throw new Error('Yearbook content preference changed')
+  if (readMainContentPreference() !== data.mode) throw new Error('Yearbook content preference changed')
   const url = new URL(`/api/v1/${data.channel}/yearbook/${data.section}`, config.api_origin)
   url.search = new URLSearchParams({ year: String(data.year).padStart(4, '0'), locale: data.locale }).toString()
   if (data.category) url.searchParams.set('category', data.category)

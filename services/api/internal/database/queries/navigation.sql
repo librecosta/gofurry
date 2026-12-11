@@ -20,12 +20,11 @@ SELECT * FROM site_navigation_editorial WHERE singleton FOR UPDATE;
 UPDATE site_navigation_editorial SET featured_sites=$1,revision=revision+1 WHERE singleton RETURNING revision;
 
 -- name: ManagedEditorialSites :many
-SELECT s.public_id,s.slug,s.status,s.operating_status,(v.id IS NOT NULL)::boolean AS public,
+SELECT s.public_id,s.slug,s.status,s.operating_status,s.content_rating,
  coalesce((SELECT jsonb_agg(jsonb_build_object('locale',l.locale,'name',l.name,'summary',l.summary) ORDER BY l.locale)
   FROM site_localizations l WHERE l.site_id=s.id),'[]'::jsonb)::jsonb AS localizations
 FROM unnest(sqlc.arg(site_ids)::text[]) WITH ORDINALITY AS chosen(public_id,position)
 JOIN sites s ON s.public_id=chosen.public_id
-LEFT JOIN site_published_navigation v ON v.id=s.id
 ORDER BY chosen.position;
 
 -- name: NavigationHeatState :one

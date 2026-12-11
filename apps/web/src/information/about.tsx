@@ -5,8 +5,8 @@ import { CompassIcon } from '@phosphor-icons/react/dist/ssr/Compass'
 import { GameControllerIcon } from '@phosphor-icons/react/dist/ssr/GameController'
 import { GlobeIcon } from '@phosphor-icons/react/dist/ssr/Globe'
 import { SquaresFourIcon } from '@phosphor-icons/react/dist/ssr/SquaresFour'
-import { localizedPath, type Locale, type Region } from '../locale-path'
-import { channelDestinations, libreCostaOrigins, tool4furryOrigins } from '../main/destinations'
+import { localizedPath, type Locale } from '../locale-path'
+import { channelDestinations, libreCostaOrigin, tool4furryOrigin } from '../main/destinations'
 import { InternalLink, Link } from '../main/ui/actions'
 import actionStyles from '../main/ui/actions.module.scss'
 import { cx } from '../styles/classes'
@@ -118,7 +118,7 @@ const milestones = [
   },
 ] as const
 
-export function About({ locale, region }: { locale: Locale; region: Region }) {
+export function About({ locale }: { locale: Locale }) {
   const text = copy[locale]
 
   return <div className={styles.about}>
@@ -133,7 +133,7 @@ export function About({ locale, region }: { locale: Locale; region: Region }) {
       <h2 id="about-explore">{text.explore}</h2>
       <div className={styles.products}>
         {products.map(({ path, palette, icon: Icon, label, description }) =>
-          <InternalLink className={cx(styles.card, actionStyles.revealUnderline)} data-palette={palette} key={path} to={localizedPath(path, locale, region)}
+          <InternalLink className={cx(styles.card, actionStyles.revealUnderline)} data-palette={palette} key={path} to={localizedPath(path, locale)}
             reloadDocument={path === '/start'}>
             <Icon className={styles.productIcon} aria-hidden="true" />
             <ArrowUpRightIcon className={styles.cardArrow} aria-hidden="true" />
@@ -147,8 +147,8 @@ export function About({ locale, region }: { locale: Locale; region: Region }) {
           <h3>{text.yearbooks}</h3>
           <p>{text.yearbooksDescription}</p>
           <ul className={styles.yearbooks}>
-            <li><InternalLink variant="footer" to={localizedPath('/sites/yearbook', locale, region)}>{text.sitesYearbook}</InternalLink></li>
-            <li><InternalLink variant="footer" to={localizedPath('/games/yearbook', locale, region)}>{text.gamesYearbook}</InternalLink></li>
+            <li><InternalLink variant="footer" to={localizedPath('/sites/yearbook', locale)}>{text.sitesYearbook}</InternalLink></li>
+            <li><InternalLink variant="footer" to={localizedPath('/games/yearbook', locale)}>{text.gamesYearbook}</InternalLink></li>
           </ul>
         </div>
       </div>
@@ -188,12 +188,12 @@ export function About({ locale, region }: { locale: Locale; region: Region }) {
 
     <section className={styles.section} aria-labelledby="about-librecosta">
       <h2 id="about-librecosta">
-        <Link className={styles.librecosta} variant="footer" href={libreCostaOrigins[region]} lang="en" externalIcon>
+        <Link className={styles.librecosta} variant="footer" href={libreCostaOrigin} lang="en" externalIcon>
           LibreCosta
         </Link>
       </h2>
       <p>{text.librecosta}</p>
-      <Link className={styles.relatedProduct} variant="footer" href={tool4furryOrigins[region]} externalIcon
+      <Link className={styles.relatedProduct} variant="footer" href={tool4furryOrigin} externalIcon
         leadingIcon={<span className={styles.toolLogo} aria-hidden="true" />}>
         <strong lang="en">Tool4Furry</strong>
         <span className={styles.relatedDescription}>{text.tool4furry}</span>

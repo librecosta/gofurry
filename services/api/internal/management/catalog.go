@@ -96,14 +96,14 @@ func (o *Operations) sites(g fiber.Router) {
 	}))
 	g.Get("/sites/:id", readOperation(o.site))
 	save := func(ctx context.Context, s *catalog.Service, q *dbgen.Queries, id string, in catalog.SiteManagementEdit, d catalog.PublicationDecision) (catalog.ManagementResult, error) {
-		result, err := s.SaveManagementSite(ctx, id, in, o.Region, d.Actor)
+		result, err := s.SaveManagementSite(ctx, id, in, d.Actor)
 		if err == nil && o.Harvest != nil && result.CollectSite {
 			err = q.EnqueueHarvestFirstCollection(ctx, dbgen.EnqueueHarvestFirstCollectionParams{Provider: "web", PublicID: result.Target})
 		}
 		return result, err
 	}
 	g.Post("/sites/bulk", editOnly, writeOperation(o, "site.bulk", func(ctx context.Context, s *catalog.Service, _ *dbgen.Queries, _ string, in catalog.BulkSiteEdit, d catalog.PublicationDecision) (catalog.ManagementResult, error) {
-		return s.BulkEditSites(ctx, in, o.Region, d.Actor)
+		return s.BulkEditSites(ctx, in, d.Actor)
 	}))
 	g.Delete("/sites/:id/logo", editOnly, writeOperation(o, "site.logo.clear", func(ctx context.Context, s *catalog.Service, _ *dbgen.Queries, id string, in revisionOnly, _ catalog.PublicationDecision) (catalog.ManagementResult, error) {
 		next, err := s.SetSiteAsset(ctx, id, in.Revision, storage.SiteLogo, "")
@@ -119,7 +119,7 @@ func (o *Operations) sites(g fiber.Router) {
 		}, o.wakeFirstCollection))
 	}
 	g.Post("/sites/:id/policy", ownerOnly, writeOperation(o, "site.policy", func(ctx context.Context, s *catalog.Service, _ *dbgen.Queries, id string, in policy, d catalog.PublicationDecision) (catalog.ManagementResult, error) {
-		row, err := s.ReviewSiteNavigation(ctx, o.Region, id, in.Revision, catalog.NavigationEdit{Rating: in.Rating, Actor: d.Actor, Reason: "System: Site content rating updated by operator", KeepTaxonomy: true})
+		row, err := s.ReviewSiteNavigation(ctx, id, in.Revision, catalog.NavigationEdit{Rating: in.Rating, Actor: d.Actor, Reason: "System: Site content rating updated by operator", KeepTaxonomy: true})
 		return catalog.ManagementResult{Target: row.PublicID, Revision: row.Revision}, err
 	}))
 	g.Post("/sites/:id/assets/:kind", editOnly, o.asset)

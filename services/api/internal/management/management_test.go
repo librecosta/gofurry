@@ -19,7 +19,6 @@ func TestBearerAndActorBoundary(t *testing.T) {
 	token := base64.RawURLEncoding.EncodeToString(b)
 	var cfg platform.Config
 	cfg.Management = &platform.ManagementConfig{Token: token}
-	cfg.Deployment.Region = "CN"
 
 	var logs bytes.Buffer
 	app := New(platform.NewLogger(&logs), cfg, wallpaper.New(nil, nil, true))
@@ -30,7 +29,6 @@ func TestBearerAndActorBoundary(t *testing.T) {
 		{"missing", "", "", "", 401}, {"wrong", "Bearer incorrect", "", "", 401}, {"query only", "", "", "", 401},
 		{"valid", "Bearer " + token, "", "", 503},
 		{"query with header", "Bearer " + token, "", "", 400},
-		{"region", "Bearer " + token, "X-LC-Region", "INTL", 403},
 		{"actor", "Bearer " + token, "X-LC-Actor-ID", "invalid", 400}, {"role", "Bearer " + token, "X-LC-Actor-Role", "root", 400}, {"id", "Bearer " + token, "X-Request-ID", "invalid", 400},
 	}
 	for _, tc := range cases {
@@ -46,7 +44,6 @@ func TestBearerAndActorBoundary(t *testing.T) {
 			req.Header.Set("X-LC-Actor-Name", "Local Operator")
 			req.Header.Set("X-LC-Actor-Role", "operator")
 			req.Header.Set("X-Request-ID", uuid.NewV7().String())
-			req.Header.Set("X-LC-Region", "CN")
 
 			if tc.field != "" {
 				req.Header.Set(tc.field, tc.value)

@@ -19,16 +19,14 @@ tasks:
   dev:web:
     dir: apps/web
     vars:
-      DEV_WEB_CONFIG: '{{if .CONFIG}}{{.CONFIG}}{{else if .REGION}}{{.ROOT_DIR}}/apps/web/config.{{lower .REGION}}.local.yaml{{else}}{{default (print .ROOT_DIR "/apps/web/config.example.yaml") .GOFURRY_WEB_CONFIG_FILE}}{{end}}'
+      DEV_WEB_CONFIG: '{{if not .CONFIG}}{{default (print .ROOT_DIR "/apps/web/config.yaml") .GOFURRY_WEB_CONFIG_FILE}}{{else if osIsAbs .CONFIG}}{{.CONFIG}}{{else}}{{.USER_WORKING_DIR}}/{{.CONFIG}}{{end}}'
     cmds:
-      - '{{if .REGION}}node "{{.ROOT_DIR}}/scripts/check-dev-region.mjs" web "{{.REGION}}" "{{.DEV_WEB_CONFIG}}"{{end}}'
       - GOFURRY_WEB_CONFIG_FILE="{{.DEV_WEB_CONFIG}}" pnpm dev
   dev:api:
     dir: services/api
     vars:
-      DEV_API_CONFIG: &dev_api_config '{{if .CONFIG}}{{.CONFIG}}{{else if .REGION}}{{.ROOT_DIR}}/config.{{lower .REGION}}.local.yaml{{else}}{{.DEFAULT_API_CONFIG}}{{end}}'
+      DEV_API_CONFIG: &dev_api_config '{{if not .CONFIG}}{{.DEFAULT_API_CONFIG}}{{else if osIsAbs .CONFIG}}{{.CONFIG}}{{else}}{{.USER_WORKING_DIR}}/{{.CONFIG}}{{end}}'
     cmds:
-      - '{{if .REGION}}node "{{.ROOT_DIR}}/scripts/check-dev-region.mjs" api "{{.REGION}}" "{{.DEV_API_CONFIG}}"{{end}}'
       - go run ./cmd/api --config "{{.DEV_API_CONFIG}}"
   stop:
     desc: Stop this checkout's local Web and API on ports 17320/17321
@@ -52,7 +50,6 @@ tasks:
       ACTION: '{{default "status" .ACTION}}'
       DEV_API_CONFIG: *dev_api_config
     cmds:
-      - '{{if .REGION}}node "{{.ROOT_DIR}}/scripts/check-dev-region.mjs" api "{{.REGION}}" "{{.DEV_API_CONFIG}}"{{end}}'
       - go run ./cmd/api migrate {{.ACTION}} --config "{{.DEV_API_CONFIG}}" --dir "{{.ROOT_DIR}}/services/api/migrations"
   sql:generate:
     dir: services/api
@@ -64,7 +61,7 @@ tasks:
       - go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1 diff
   check:docker:catalog:
     aliases: [check:catalog]
-    desc: Docker-only. Verify Site, Game, Yearbook and both regional Navigation pages with disposable PostgreSQL 18 and Redis 8
+    desc: Docker-only. Verify Site, Game, Yearbook and Navigation with disposable PostgreSQL 18 and Redis 8
     cmds:
       - node scripts/check-catalog.mjs
   check:collection:

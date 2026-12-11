@@ -3,7 +3,7 @@ import { createLink } from '@tanstack/react-router'
 import { useReducedMotion } from 'motion/react'
 import { adClick, useAdExposure, type Delivery } from '../advertising/delivery'
 import { entityPath } from '../catalog/public-path'
-import type { Locale, Region } from '../locale-path'
+import type { Locale } from '../locale-path'
 import { ButtonLink } from '../main/ui/actions'
 import { LiquidCarousel } from '../main/ui/banner-carousel'
 import { MediaFrame } from '../main/ui/media-frame'
@@ -27,8 +27,8 @@ const copy = {
 
 const GameLink = createLink(ButtonLink)
 
-export function GameShowcase({ items, locale, region, preview = false }: {
-  items: readonly ShowcaseSlide[]; locale: Locale; region: Region; preview?: boolean
+export function GameShowcase({ items, locale, preview = false }: {
+  items: readonly ShowcaseSlide[]; locale: Locale; preview?: boolean
 }) {
   const labels = copy[locale]
   const reduced = useReducedMotion()
@@ -50,7 +50,7 @@ export function GameShowcase({ items, locale, region, preview = false }: {
     overlay={index => {
       const item = entries[index]
       const { game, name, advertising: ad } = item
-      const href = game && entityPath('games', game.public_id, game.slug, locale, region)
+      const href = game && entityPath('games', game.public_id, game.slug, locale)
       const title = ad?.title ? locale : name?.locale
       const summary = ad?.summary || name?.summary
       const click = (event: { button: number }) => { if (!preview) adClick(ad, event.button) }

@@ -5,7 +5,7 @@ import { CaretDownIcon } from '@phosphor-icons/react/dist/ssr/CaretDown'
 import { GearIcon } from '@phosphor-icons/react/dist/ssr/Gear'
 import { AnimatePresence } from 'motion/react'
 import type { ThemePreference } from '../appearance'
-import { localizedPath, type Locale, type Region } from '../locale-path'
+import { localizedPath, type Locale } from '../locale-path'
 import type { MainContentPreference } from '../preferences'
 export type { MainContentPreference } from '../preferences'
 import { HomeMegaMenu } from './home-mega-menu'
@@ -53,11 +53,11 @@ type HeaderPreferences = {
   onConfirmNSFW?: (acceptance: { ageConfirmed: true; termsAccepted: true; termsID: string }) => Promise<void>
 }
 
-export function GlobalHeader({ channel, region, ...preferences }: HeaderPreferences & { channel?: MainChannel; region: Region }) {
+export function GlobalHeader({ channel, ...preferences }: HeaderPreferences & { channel?: MainChannel }) {
   const { locale } = preferences
   const copy = messages[locale]
   const lang = locale === 'zh' ? 'zh-Hans' : 'en'
-  const homePath = localizedPath('/', locale, region)
+  const homePath = localizedPath('/', locale)
   const location = useLocation({ select: value => value.href })
   const [panel, setPanel] = useState<HeaderPanel | null>(null)
   const [confirmationOpen, setConfirmationOpen] = useState(false)
@@ -174,12 +174,12 @@ export function GlobalHeader({ channel, region, ...preferences }: HeaderPreferen
             }}><CaretDownIcon size={13} aria-hidden="true" /></button>
         </div>
         {(['sites', 'games'] as const).map(item => <Link key={item} className={styles.navItem}
-          data-current={channel === item || undefined} to={localizedPath('/' + item, locale, region)}
+          data-current={channel === item || undefined} to={localizedPath('/' + item, locale)}
           aria-current={channel === item ? 'page' : undefined} onClick={() => setPanel(null)}>{copy[item]}</Link>)}
       </nav>
       <div className={styles.actions}>
-        <HeaderSearch locale={locale} region={region} open={panel === 'search'} onOpenChange={changeSearch} />
-        <a className={styles.start} href={localizedPath('/start', locale, region)} aria-label={copy.start}>
+        <HeaderSearch locale={locale} open={panel === 'search'} onOpenChange={changeSearch} />
+        <a className={styles.start} href={localizedPath('/start', locale)} aria-label={copy.start}>
           <BrowsersIcon size={18} aria-hidden="true" /><span className={styles.startLabel}>{copy.start}</span>
         </a>
         <Popover title={copy.preferences} width={280} align="end" sideOffset={headerPopoverOffset} lang={lang}
@@ -189,7 +189,7 @@ export function GlobalHeader({ channel, region, ...preferences }: HeaderPreferen
           } }} trigger={
           <IconButton ref={preferencesButton} className={styles.preferencesButton} aria-label={copy.preferences} size="default"><GearIcon /></IconButton>
         }>
-          <HeaderPreferencesPanel {...preferences} region={region} onContentPreferenceChange={next => {
+          <HeaderPreferencesPanel {...preferences} onContentPreferenceChange={next => {
             if (next === 'NSFW' && preferences.onConfirmNSFW && preferences.contentPreference === 'SFW') {
               setPanel(null)
               setConfirmationAttempt(attempt => attempt + 1)
@@ -202,7 +202,7 @@ export function GlobalHeader({ channel, region, ...preferences }: HeaderPreferen
       </div>
     </PageContainer>
     <AnimatePresence>
-      {ecosystemOpen && <HomeMegaMenu id={menuId} locale={locale} region={region} panelRef={menu} focusOnMount={focusMenu.current}
+      {ecosystemOpen && <HomeMegaMenu id={menuId} locale={locale} panelRef={menu} focusOnMount={focusMenu.current}
         onEnter={clearHover} onLeave={leaveEcosystem} onNavigate={() => setPanel(null)} />}
     </AnimatePresence>
     {confirmationAttempt > 0 && preferences.onConfirmNSFW && <Suspense fallback={null}>
@@ -218,8 +218,8 @@ function headerPopoverOffset({ side }: { side: string }) {
 }
 
 function HeaderPreferencesPanel({
-  locale, appearance, contentPreference, contentPreview, onLocaleChange, onAppearanceChange, onContentPreferenceChange, region,
-}: HeaderPreferences & { region: Region }) {
+  locale, appearance, contentPreference, contentPreview, onLocaleChange, onAppearanceChange, onContentPreferenceChange,
+}: HeaderPreferences & {}) {
   const copy = messages[locale]
   return <div className={styles.panel}>
     <div className={styles.preference}>
@@ -227,7 +227,7 @@ function HeaderPreferencesPanel({
       <SegmentedControl label={copy.appearance} choices={appearances.map(value => ({ value, label: copy[value] }))}
         value={appearance} onChange={onAppearanceChange} />
     </div>
-    {region === 'INTL' && contentPreview !== false && <div className={styles.preference}>
+    {contentPreview !== false && <div className={styles.preference}>
       <span>{copy.content}</span>
       <SegmentedControl label={copy.content} choices={contentModes} value={contentPreference} onChange={onContentPreferenceChange} />
     </div>}

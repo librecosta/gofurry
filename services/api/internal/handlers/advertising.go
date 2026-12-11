@@ -25,7 +25,7 @@ func AdvertisingDelivery(service advertising.Service) fiber.Handler {
 	}
 }
 
-func AdvertisingInteraction(counter *navigation.Counter, region, origin string, trustedPeers bool, logger zerolog.Logger) fiber.Handler {
+func AdvertisingInteraction(counter *navigation.Counter, origin string, trustedPeers bool, logger zerolog.Logger) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		c.Set("Cache-Control", "no-store")
 		ip, ok := interactionIP(c, trustedPeers)
@@ -46,7 +46,7 @@ func AdvertisingInteraction(counter *navigation.Counter, region, origin string, 
 			event.Type != "impression" && event.Type != "click" || advertising.Formats(event.Placement) == nil {
 			return fiber.ErrBadRequest
 		}
-		counted, err := counter.CountAd(c.Context(), ip, event.CampaignID, event.CreativeID, event.Placement, region, event.Type, advertising.Formats(event.Placement))
+		counted, err := counter.CountAd(c.Context(), ip, event.CampaignID, event.CreativeID, event.Placement, event.Type, advertising.Formats(event.Placement))
 		if errors.Is(err, navigation.ErrLimited) {
 			c.Set("Retry-After", "60")
 			return fiber.ErrTooManyRequests

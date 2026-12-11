@@ -21,7 +21,6 @@ import (
 func TestLocationUnavailableAndRateLimit(t *testing.T) {
 	for _, database := range []string{"", "missing-private-city-file"} {
 		var cfg platform.Config
-		cfg.Deployment.Region = "CN"
 		cfg.GeoIP = &platform.GeoIPConfig{DatabasePath: database}
 		var logs bytes.Buffer
 		s := New(platform.NewLogger(&logs), cfg)
@@ -34,7 +33,7 @@ func TestLocationUnavailableAndRateLimit(t *testing.T) {
 			}
 			body, _ := io.ReadAll(res.Body)
 			res.Body.Close()
-			if res.Header.Get("X-GoFurry-Region") != "CN" || res.Header.Get("X-GoFurry-Content-Mode") != "SFW" {
+			if res.Header.Get("X-GoFurry-Content-Mode") != "SFW" {
 				t.Fatal("regional boundary missing")
 			}
 			if !strings.Contains(res.Header.Get("Cache-Control"), "no-store") {
@@ -72,7 +71,6 @@ func TestLocationCorruptDatabaseDegrades(t *testing.T) {
 		t.Fatal(err)
 	}
 	var cfg platform.Config
-	cfg.Deployment.Region = "INTL"
 	cfg.GeoIP = &platform.GeoIPConfig{DatabasePath: path}
 	var logs bytes.Buffer
 	s := New(platform.NewLogger(&logs), cfg)
@@ -136,7 +134,6 @@ func TestLocalLocationHTTPTrustAndRegions(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var cfg platform.Config
-			cfg.Deployment.Region = tc.region
 			cfg.Server.TrustedProxies = tc.proxies
 			cfg.GeoIP = &platform.GeoIPConfig{DatabasePath: path}
 			s := New(zerolog.Nop(), cfg)
@@ -172,7 +169,7 @@ func TestLocalLocationHTTPTrustAndRegions(t *testing.T) {
 				if err := platform.UnmarshalJSON(body, &result); err != nil {
 					t.Fatal(err)
 				}
-				if res.StatusCode != 200 || result.Source != "ip" || res.Header.Get("X-GoFurry-Region") != tc.region || res.Header.Get("X-GoFurry-Content-Mode") != "SFW" {
+				if res.StatusCode != 200 || result.Source != "ip" || res.Header.Get("X-GoFurry-Content-Mode") != "SFW" {
 					t.Fatalf("region/contract changed: %s", body)
 				}
 				if tc.trusted && query.country != "" {

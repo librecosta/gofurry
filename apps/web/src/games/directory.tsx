@@ -27,7 +27,7 @@ function cardPresentation(game: Game, sort?: string) {
 }
 
 export function GamesDirectory({ page, data: initial }: { page: Page; data: Directory }) {
-  const { locale, region, path, criteria } = page
+  const { locale, path, criteria } = page
   const content = text[locale]
   const m = directoryLabels[locale]
   const { contentPreference } = usePreferences()
@@ -47,9 +47,9 @@ export function GamesDirectory({ page, data: initial }: { page: Page; data: Dire
     params.set('limit', String(directoryPageSize))
     const response = await fetch('/api/v1/games/directory?' + params, { signal, redirect: 'error', credentials: 'same-origin' })
     if (response.status === 400) return 'stale' as const
-    if (!response.ok || response.headers.get('x-gofurry-region') !== region || response.headers.get('x-gofurry-content-mode') !== contentPreference) throw new Error()
+    if (!response.ok || response.headers.get('x-gofurry-content-mode') !== contentPreference) throw new Error()
     return decodeGameDirectory(await response.json())
-  }, [criteria, locale, region, contentPreference])
+  }, [criteria, locale, contentPreference])
   const { data, refreshing, refresh } = useDirectoryRefresh(initial, async signal => {
     const batch = await requestPage(undefined, signal)
     if (batch === 'stale') throw new Error()
@@ -62,7 +62,7 @@ export function GamesDirectory({ page, data: initial }: { page: Page; data: Dire
     return { items: batch.items, next: batch.after }
   }, [requestPage])
   const canAppend = !changing && !refreshing && !composing && query.trim() === (criteria.q ?? '')
-  const listing = useDirectoryPages({ data: first, scope: region + ':' + contentPreference + ':' + path + key, canAppend, detailLink: '[data-game-id] a', load })
+  const listing = useDirectoryPages({ data: first, scope: contentPreference + ':' + path + key, canAppend, detailLink: '[data-game-id] a', load })
 
   useLayoutEffect(() => {
     if (submitted.current?.query === key) {
@@ -108,7 +108,7 @@ export function GamesDirectory({ page, data: initial }: { page: Page; data: Dire
   }
 
   const filters = pending ?? criteria
-  const chips = activeDirectoryFilters(filters, data.taxonomy, locale, region)
+  const chips = activeDirectoryFilters(filters, data.taxonomy, locale)
   const reset = () => commit(clearDirectoryFilters())
   const ads = useAdDelivery(locale, 'games.directory')
   const sortOptions = sorts.map(value => ({ value, label: value === 'updated_desc' || value === 'discount_desc' ? m[value] : content[value] }))
@@ -117,11 +117,11 @@ export function GamesDirectory({ page, data: initial }: { page: Page; data: Dire
     <h1 className={styles.title}>{content.directory}</h1>
     <aside className={styles.sidebar} aria-label={m.filters}>
       <div className={styles.advertisement} data-directory-ad>
-        <Placement items={ads} placement="games.directory" format="compact" tablet locale={locale} region={region} />
+        <Placement items={ads} placement="games.directory" format="compact" tablet locale={locale} />
       </div>
       <div className={styles.sticky}>
         <DirectoryFilterHeader locale={locale} active={chips.length > 0} onReset={reset} />
-        <GameDirectoryFilters value={filters} taxonomy={data.taxonomy} locale={locale} region={region} onChange={commit} />
+        <GameDirectoryFilters value={filters} taxonomy={data.taxonomy} locale={locale} onChange={commit} />
       </div>
     </aside>
     <form role="search" action={path} onSubmit={submit} className={styles.search}>
@@ -135,7 +135,7 @@ export function GamesDirectory({ page, data: initial }: { page: Page; data: Dire
     <section className={styles.results} aria-label={content.directory}>
       <div ref={resultsStart} className={styles.resultsHeader}>
         <div className={styles.filterTrigger}>
-          <GameDirectoryFilterDialog value={filters} taxonomy={data.taxonomy} locale={locale} region={region} onApply={commit} />
+          <GameDirectoryFilterDialog value={filters} taxonomy={data.taxonomy} locale={locale} onApply={commit} />
         </div>
         <p className={styles.resultCount} aria-live="polite">{m.count(data.total)}</p>
         <div className={styles.sort}>
@@ -150,7 +150,7 @@ export function GamesDirectory({ page, data: initial }: { page: Page; data: Dire
       </div>}
       <div aria-busy={listing.loading || changing || refreshing} onClickCapture={listing.rememberPosition}>
         {listing.results.length ? <div className={styles.grid}>{listing.results.map(game => <article key={game.public_id} data-game-id={game.public_id}>
-          <GameCard game={game} locale={locale} region={region} presentation={cardPresentation(game, selectedSort)} />
+          <GameCard game={game} locale={locale} presentation={cardPresentation(game, selectedSort)} />
         </article>)}</div> : <EmptyState heading="h3" title={content.emptyGames} />}
         {listing.showSkeleton && <div className={styles.skeletonRow} aria-hidden>{[0, 1, 2, 3].map(index => <div key={index} className={styles.skeleton}>
           <Skeleton className={styles.coverSkeleton} /><Skeleton className={styles.titleSkeleton} /><Skeleton className={styles.metaSkeleton} />

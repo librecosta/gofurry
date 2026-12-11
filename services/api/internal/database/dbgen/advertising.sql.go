@@ -13,28 +13,25 @@ import (
 )
 
 const advertisingStatistics = `-- name: AdvertisingStatistics :many
-SELECT d.utc_day,d.region,d.placement,d.campaign_id,a.name,
+SELECT d.utc_day,d.placement,d.campaign_id,a.name,
  sum(d.impressions)::bigint AS impressions,sum(d.clicks)::bigint AS clicks
 FROM advertising_days d JOIN advertising_campaigns a ON a.id=d.campaign_id
 WHERE d.utc_day BETWEEN $1::date AND $2::date
- AND ($3::text='' OR d.region=$3)
- AND ($4::text='' OR d.placement=$4)
- AND ($5::uuid IS NULL OR d.campaign_id=$5)
-GROUP BY d.utc_day,d.region,d.placement,d.campaign_id,a.name
-ORDER BY d.utc_day DESC,d.region,d.placement,d.campaign_id LIMIT 5001
+ AND ($3::text='' OR d.placement=$3)
+ AND ($4::uuid IS NULL OR d.campaign_id=$4)
+GROUP BY d.utc_day,d.placement,d.campaign_id,a.name
+ORDER BY d.utc_day DESC,d.placement,d.campaign_id LIMIT 5001
 `
 
 type AdvertisingStatisticsParams struct {
 	FromDay    pgtype.Date `json:"from_day"`
 	ThroughDay pgtype.Date `json:"through_day"`
-	Region     string      `json:"region"`
 	Placement  string      `json:"placement"`
 	CampaignID *uuid.UUID  `json:"campaign_id"`
 }
 
 type AdvertisingStatisticsRow struct {
 	UtcDay      pgtype.Date `json:"utc_day"`
-	Region      string      `json:"region"`
 	Placement   string      `json:"placement"`
 	CampaignID  uuid.UUID   `json:"campaign_id"`
 	Name        string      `json:"name"`
@@ -46,7 +43,6 @@ func (q *Queries) AdvertisingStatistics(ctx context.Context, arg AdvertisingStat
 	rows, err := q.db.Query(ctx, advertisingStatistics,
 		arg.FromDay,
 		arg.ThroughDay,
-		arg.Region,
 		arg.Placement,
 		arg.CampaignID,
 	)
@@ -59,7 +55,6 @@ func (q *Queries) AdvertisingStatistics(ctx context.Context, arg AdvertisingStat
 		var i AdvertisingStatisticsRow
 		if err := rows.Scan(
 			&i.UtcDay,
-			&i.Region,
 			&i.Placement,
 			&i.CampaignID,
 			&i.Name,
@@ -77,19 +72,18 @@ func (q *Queries) AdvertisingStatistics(ctx context.Context, arg AdvertisingStat
 }
 
 const countAdvertising = `-- name: CountAdvertising :execrows
-INSERT INTO advertising_days (campaign_id,creative_id,placement,region,utc_day,impressions,clicks)
-SELECT a.campaign_id,a.creative_id,$1,$2,$3,$4,$5
-FROM advertising_live a WHERE a.creative_id=$6 AND a.campaign_id=$7
- AND $1::text=ANY(a.placements) AND $2::text=ANY(a.regions)
- AND a.format=ANY($8::text[])
+INSERT INTO advertising_days (campaign_id,creative_id,placement,utc_day,impressions,clicks)
+SELECT a.campaign_id,a.creative_id,$1,$2,$3,$4
+FROM advertising_live a WHERE a.creative_id=$5 AND a.campaign_id=$6
+ AND $1::text=ANY(a.placements)
+ AND a.format=ANY($7::text[])
  AND ($1<>'games.overview.showcase' OR NOT a.game_linked OR a.game_eligible)
-ON CONFLICT(campaign_id,creative_id,placement,region,utc_day) DO UPDATE
+ON CONFLICT(campaign_id,creative_id,placement,utc_day) DO UPDATE
 SET impressions=advertising_days.impressions+excluded.impressions,clicks=advertising_days.clicks+excluded.clicks
 `
 
 type CountAdvertisingParams struct {
 	Placement   string      `json:"placement"`
-	Region      string      `json:"region"`
 	UtcDay      pgtype.Date `json:"utc_day"`
 	Impressions int64       `json:"impressions"`
 	Clicks      int64       `json:"clicks"`
@@ -101,7 +95,6 @@ type CountAdvertisingParams struct {
 func (q *Queries) CountAdvertising(ctx context.Context, arg CountAdvertisingParams) (int64, error) {
 	result, err := q.db.Exec(ctx, countAdvertising,
 		arg.Placement,
-		arg.Region,
 		arg.UtcDay,
 		arg.Impressions,
 		arg.Clicks,
@@ -116,8 +109,8 @@ func (q *Queries) CountAdvertising(ctx context.Context, arg CountAdvertisingPara
 }
 
 const createAdvertisingCampaign = `-- name: CreateAdvertisingCampaign :one
-INSERT INTO advertising_campaigns(id,name,enabled,starts_at,ends_at,regions,placements,game_id)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8::uuid) RETURNING revision
+INSERT INTO advertising_campaigns(id,name,enabled,starts_at,ends_at,placements,game_id)
+VALUES ($1,$2,$3,$4,$5,$6,$7::uuid) RETURNING revision
 `
 
 type CreateAdvertisingCampaignParams struct {
@@ -126,7 +119,6 @@ type CreateAdvertisingCampaignParams struct {
 	Enabled    bool               `json:"enabled"`
 	StartsAt   pgtype.Timestamptz `json:"starts_at"`
 	EndsAt     pgtype.Timestamptz `json:"ends_at"`
-	Regions    []string           `json:"regions"`
 	Placements []string           `json:"placements"`
 	GameID     *uuid.UUID         `json:"game_id"`
 }
@@ -138,7 +130,6 @@ func (q *Queries) CreateAdvertisingCampaign(ctx context.Context, arg CreateAdver
 		arg.Enabled,
 		arg.StartsAt,
 		arg.EndsAt,
-		arg.Regions,
 		arg.Placements,
 		arg.GameID,
 	)
@@ -153,15 +144,14 @@ SELECT DISTINCT ON (slot.id,a.format) slot.id::text AS placement,a.campaign_id,a
  coalesce(a.game_public_id,'')::text AS game_public_id
 FROM (SELECT unnest($1::text[]) AS id) AS slot
 JOIN advertising_live a ON slot.id=ANY(a.placements)
-WHERE $2::text=ANY(a.regions) AND a.locale IN ($3::text,'und')
+WHERE a.locale IN ($2::text,'und')
 AND (slot.id<>'games.overview.showcase' OR NOT a.game_linked OR a.game_eligible)
-ORDER BY slot.id,a.format,(a.locale=$3) DESC,
+ORDER BY slot.id,a.format,(a.locale=$2) DESC,
  md5(a.campaign_id::text || slot.id || (statement_timestamp() AT TIME ZONE 'UTC')::date::text),a.creative_id
 `
 
 type DeliverAdvertisingParams struct {
 	Placements []string `json:"placements"`
-	Region     string   `json:"region"`
 	Locale     string   `json:"locale"`
 }
 
@@ -179,7 +169,7 @@ type DeliverAdvertisingRow struct {
 }
 
 func (q *Queries) DeliverAdvertising(ctx context.Context, arg DeliverAdvertisingParams) ([]DeliverAdvertisingRow, error) {
-	rows, err := q.db.Query(ctx, deliverAdvertising, arg.Placements, arg.Region, arg.Locale)
+	rows, err := q.db.Query(ctx, deliverAdvertising, arg.Placements, arg.Locale)
 	if err != nil {
 		return nil, err
 	}
@@ -210,9 +200,9 @@ func (q *Queries) DeliverAdvertising(ctx context.Context, arg DeliverAdvertising
 }
 
 const editAdvertisingCampaign = `-- name: EditAdvertisingCampaign :one
-UPDATE advertising_campaigns SET name=$2,enabled=$3,starts_at=$4,ends_at=$5,regions=$6,placements=$7,
- game_id=$8::uuid,revision=revision+1,updated_at=statement_timestamp()
-WHERE id=$1 AND revision=$9 RETURNING revision
+UPDATE advertising_campaigns SET name=$2,enabled=$3,starts_at=$4,ends_at=$5,placements=$6,
+ game_id=$7::uuid,revision=revision+1,updated_at=statement_timestamp()
+WHERE id=$1 AND revision=$8 RETURNING revision
 `
 
 type EditAdvertisingCampaignParams struct {
@@ -221,7 +211,6 @@ type EditAdvertisingCampaignParams struct {
 	Enabled          bool               `json:"enabled"`
 	StartsAt         pgtype.Timestamptz `json:"starts_at"`
 	EndsAt           pgtype.Timestamptz `json:"ends_at"`
-	Regions          []string           `json:"regions"`
 	Placements       []string           `json:"placements"`
 	GameID           *uuid.UUID         `json:"game_id"`
 	ExpectedRevision int64              `json:"expected_revision"`
@@ -234,7 +223,6 @@ func (q *Queries) EditAdvertisingCampaign(ctx context.Context, arg EditAdvertisi
 		arg.Enabled,
 		arg.StartsAt,
 		arg.EndsAt,
-		arg.Regions,
 		arg.Placements,
 		arg.GameID,
 		arg.ExpectedRevision,
@@ -254,7 +242,7 @@ func (q *Queries) ForgetPromotionImage(ctx context.Context, objectKey string) er
 }
 
 const listAdvertisingCampaigns = `-- name: ListAdvertisingCampaigns :many
-SELECT a.id, a.revision, a.name, a.enabled, a.starts_at, a.ends_at, a.regions, a.placements, a.game_id, a.updated_at,coalesce(g.public_id,'')::text AS game_public_id,
+SELECT a.id, a.revision, a.name, a.enabled, a.starts_at, a.ends_at, a.placements, a.game_id, a.updated_at,coalesce(g.public_id,'')::text AS game_public_id,
  coalesce((SELECT jsonb_agg(jsonb_build_object('locale',c.locale,'format',c.format,'object_key',c.object_key,
  'title',c.title,'summary',c.summary,'target',c.target) ORDER BY c.format,c.locale) FROM advertising_creatives c
  WHERE c.campaign_id=a.id AND c.campaign_revision=a.revision),'[]'::jsonb)::jsonb AS creatives
@@ -275,7 +263,6 @@ type ListAdvertisingCampaignsRow struct {
 	Enabled      bool               `json:"enabled"`
 	StartsAt     pgtype.Timestamptz `json:"starts_at"`
 	EndsAt       pgtype.Timestamptz `json:"ends_at"`
-	Regions      []string           `json:"regions"`
 	Placements   []string           `json:"placements"`
 	GameID       *uuid.UUID         `json:"game_id"`
 	UpdatedAt    pgtype.Timestamptz `json:"updated_at"`
@@ -299,7 +286,6 @@ func (q *Queries) ListAdvertisingCampaigns(ctx context.Context, arg ListAdvertis
 			&i.Enabled,
 			&i.StartsAt,
 			&i.EndsAt,
-			&i.Regions,
 			&i.Placements,
 			&i.GameID,
 			&i.UpdatedAt,

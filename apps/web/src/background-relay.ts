@@ -11,7 +11,7 @@ export async function relayBackgrounds(request: Request, id?: string) {
   const unavailable = () => new Response(null, { status: 503, headers: { 'Cache-Control': 'no-store' } })
   try {
     const response = await fetch(url, { credentials: 'omit', redirect: 'error', signal: AbortSignal.any([request.signal, AbortSignal.timeout(5000)]) })
-    if (response.headers.get('x-gofurry-region') !== (webConfig().region) || response.headers.get('x-gofurry-content-mode') !== 'SFW') return unavailable()
-    return new Response(await response.text(), { status: response.status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-GoFurry-Region': response.headers.get('x-gofurry-region')!, 'X-GoFurry-Content-Mode': 'SFW' } })
+    if (response.headers.get('x-gofurry-content-mode') !== 'SFW') return unavailable()
+    return new Response(await response.text(), { status: response.status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-GoFurry-Content-Mode': 'SFW' } })
   } catch { return unavailable() }
 }

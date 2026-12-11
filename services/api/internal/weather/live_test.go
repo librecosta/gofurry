@@ -68,7 +68,7 @@ func TestQWeatherLive(t *testing.T) {
 	}
 	counter := &countingTransport{base: p.transport}
 	p.client.Transport = counter
-	s := NewService(p, nil, "CN")
+	s := NewService(p, nil)
 	defer s.Close()
 	for _, lang := range []string{"zh", "en"} {
 		counter.expectedLang = lang

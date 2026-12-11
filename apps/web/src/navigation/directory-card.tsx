@@ -12,10 +12,10 @@ import { operatingCopy, SiteOperatingBadge } from './site-operating'
 import styles from './directory-card.module.scss'
 
 export function DirectoryCard({ site, ctx, sort }: { site: Card; ctx: CardContext; sort: Sort }) {
-  const { locale, region } = ctx
+  const { locale } = ctx
   const titleId = useId()
   const label = localization(site, locale)
-  const profile = entityPath('sites', site.public_id, site.slug, locale, region)
+  const profile = entityPath('sites', site.public_id, site.slug, locale)
   const viewProfile = site.operating_status === 'closed' || site.operating_status === 'suspended' && !site.visit_url
   const date = sort === 'published_desc' ? addedDate(site.first_published_at, locale) : null
   const heat = sort === 'heat_7d' ? site.heat_score : undefined

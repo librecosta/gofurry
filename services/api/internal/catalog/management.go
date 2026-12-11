@@ -265,7 +265,7 @@ type SiteManagementEdit struct {
 	OperatingCorrections     []SiteOperatingCorrection `json:"operating_corrections,omitempty"`
 }
 
-func (s *Service) SaveManagementSite(ctx context.Context, id string, in SiteManagementEdit, region, actor string) (ManagementResult, error) {
+func (s *Service) SaveManagementSite(ctx context.Context, id string, in SiteManagementEdit, actor string) (ManagementResult, error) {
 	return write(ctx, s, func(ctx context.Context, q *dbgen.Queries) (ManagementResult, error) {
 		s := s.InTransaction(q)
 		input := SiteInput{Editorial: Editorial{Slug: in.Slug, Localizations: []Localization{}}, Addresses: in.Addresses}
@@ -329,7 +329,7 @@ func (s *Service) SaveManagementSite(ctx context.Context, id string, in SiteMana
 		// Taxonomy edits retain the durable content policy and its prior decision.
 		if in.Primary != row.PrimaryCategory.String || !slices.Equal(in.Secondary, row.SecondaryCategories) ||
 			!slices.Equal(in.Tags, row.NavigationTags) {
-			p, err := s.ReviewSiteNavigation(ctx, region, row.PublicID, row.Revision, NavigationEdit{Rating: row.ContentRating, Primary: in.Primary, Secondary: in.Secondary,
+			p, err := s.ReviewSiteNavigation(ctx, row.PublicID, row.Revision, NavigationEdit{Rating: row.ContentRating, Primary: in.Primary, Secondary: in.Secondary,
 				Tags: in.Tags, Actor: actor, Reason: "Catalog taxonomy edit"})
 			return ManagementResult{Target: p.PublicID, Revision: p.Revision, CollectSite: collect}, err
 		}

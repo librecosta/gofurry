@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net"
 	"net/http"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -45,7 +44,6 @@ type Server struct {
 }
 
 func New(logger zerolog.Logger, cfg platform.Config) *Server {
-	logger = logger.With().Str("region", cfg.Deployment.Region).Logger()
 	s := &Server{}
 	s.App = fiber.New(fiber.Config{
 		AppName:            "gofurry-api",
@@ -64,7 +62,6 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 	})
 	middleware.Register(s.App, logger, cfg.Logging.SlowRequest)
 	s.App.Use(func(c fiber.Ctx) error {
-		c.Set("X-GoFurry-Region", cfg.Deployment.Region)
 		c.Set("X-GoFurry-Content-Mode", "SFW")
 		return c.Next()
 	})
@@ -103,7 +100,7 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 		}
 		cancel()
 	}
-	suggestions := search.New(cfg.SearchSuggestions, cfg.Deployment.Region, shared)
+	suggestions := search.New(cfg.SearchSuggestions, shared)
 	var cities *geoip.Resolver
 	if cfg.GeoIP != nil && cfg.GeoIP.DatabasePath != "" {
 		var err error
@@ -118,7 +115,7 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 	if weatherErr != nil {
 		logger.Warn().Strs("missing_fields", cfg.QWeather.MissingFields()).Msg("weather provider unavailable")
 	}
-	weatherService := weather.NewService(provider, shared, cfg.Deployment.Region)
+	weatherService := weather.NewService(provider, shared)
 	var cityIndex *citycatalog.Catalog
 	if cfg.Cities != nil && cfg.Cities.IndexPath != "" {
 		var err error
@@ -134,22 +131,22 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 	if cfg.Navigation != nil {
 		interactionOrigin = cfg.Navigation.Origin
 	}
-	counter := navigation.NewCounter(discovery, shared, cfg.Navigation.InteractionKey(), cfg.Deployment.Region)
+	counter := navigation.NewCounter(discovery, shared, cfg.Navigation.InteractionKey())
 	discovery.Presentation(objects, counter.Enabled())
 	interactions := handlers.NavigationInteraction(counter, interactionOrigin, len(cfg.Server.TrustedProxies) != 0, logger)
-	market := catalog.ChannelMarket{Region: cfg.Deployment.Region, Egress: strings.ToLower(cfg.Deployment.Region)}
+	market := catalog.ChannelMarket{}
 	directory := catalog.New(pool).WithAssets(objects).WithGameInteractions(counter.Enabled() && interactionOrigin != "")
-	advertisingService := advertising.Service{Pool: pool, Assets: objects, Region: cfg.Deployment.Region, Catalog: directory, Market: market}
+	advertisingService := advertising.Service{Pool: pool, Assets: objects, Catalog: directory, Market: market}
 	gameShowcase := showcase.Service{Catalog: directory, Advertising: advertisingService, Market: market}
 	previewToken := ""
 	if cfg.Server.NSFWPreview {
 		previewToken = cfg.Server.WebReadToken
 	}
-	visibility := middleware.PublicVisibility(cfg.Deployment.Region, previewToken, pool)
-	routers.Register(s.App, visibility, s.ready.Load, handlers.Backgrounds(s.Wallpapers), handlers.Suggestions(suggestions, logger), handlers.Location(cities), handlers.Weather(cities, weatherService, cityIndex), handlers.Cities(cityIndex), handlers.NearestCity(cityIndex), shared, cfg.Deployment.Region, directory, yearbook.New(pool), discovery, interactions, counter.Enabled(), market, handlers.GameShowcase(gameShowcase), cfg.Server.WebReadToken, logger)
-	routers.RegisterAdvertising(s.App, visibility, shared, cfg.Deployment.Region, cfg.Server.WebReadToken, logger,
+	visibility := middleware.PublicVisibility(previewToken, pool)
+	routers.Register(s.App, visibility, s.ready.Load, handlers.Backgrounds(s.Wallpapers), handlers.Suggestions(suggestions, logger), handlers.Location(cities), handlers.Weather(cities, weatherService, cityIndex), handlers.Cities(cityIndex), handlers.NearestCity(cityIndex), shared, directory, yearbook.New(pool), discovery, interactions, counter.Enabled(), market, handlers.GameShowcase(gameShowcase), cfg.Server.WebReadToken, logger)
+	routers.RegisterAdvertising(s.App, visibility, shared, cfg.Server.WebReadToken, logger,
 		handlers.AdvertisingDelivery(advertisingService),
-		handlers.AdvertisingInteraction(counter, cfg.Deployment.Region, interactionOrigin, len(cfg.Server.TrustedProxies) != 0, logger))
+		handlers.AdvertisingInteraction(counter, interactionOrigin, len(cfg.Server.TrustedProxies) != 0, logger))
 	collectionCtx, stopCollection := context.WithCancel(context.Background())
 	var collector *collection.V2Consumer
 	var collectionPool *pgxpool.Pool
@@ -189,7 +186,7 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 			s.initErr = err
 		}
 		if s.initErr == nil {
-			ops := &management.Operations{Pool: pool, Catalog: directory, Assets: objects, Harvest: collector, Region: cfg.Deployment.Region, Egress: market.Egress, Showcase: gameShowcase}
+			ops := &management.Operations{Pool: pool, Catalog: directory, Assets: objects, Harvest: collector, Showcase: gameShowcase}
 			s.Management = management.New(logger, cfg, s.Wallpapers, ops)
 			s.managementAddress = cfg.Management.Address
 		}

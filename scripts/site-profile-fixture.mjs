@@ -1,7 +1,7 @@
 export const profileID = '0000000000001001'
 
-export function profileFixtureSQL(region) {
-  if (region !== 'CN' && region !== 'INTL') throw new Error('Invalid profile fixture region')
+export function profileFixtureSQL(mode) {
+  if (mode !== 'SFW' && mode !== 'PREVIEW') throw new Error('Invalid profile fixture mode')
   const fixtures = `
 UPDATE sites SET secondary_categories=ARRAY['knowledge'],navigation_tags=ARRAY['forum','wiki'] WHERE public_id='${profileID}';
 INSERT INTO site_addresses (id,site_id,kind,url)
@@ -11,7 +11,7 @@ INSERT INTO site_addresses (id,site_id,kind,url)
 INSERT INTO site_addresses (id,site_id,kind,url)
  SELECT uuidv7(),id,'alternate','https://field-guide.example/private?token=PRIVATE-FIXTURE' FROM sites WHERE public_id='${profileID}';
 `
-  if (region === 'INTL') return fixtures
+  if (mode === 'PREVIEW') return fixtures
   return fixtures + `
 UPDATE sites SET content_rating='unreviewed' WHERE public_id='0000000000001027';
 UPDATE site_localizations SET body='PRIVATE-LEGACY-BODY'

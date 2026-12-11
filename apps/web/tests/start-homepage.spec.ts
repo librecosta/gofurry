@@ -1,11 +1,11 @@
 import { expect, test } from '@playwright/test'
 
-const region = process.env.WEB_REGION === 'INTL' ? 'INTL' : 'CN'
-const englishPath = region === 'CN' ? '/en/start' : '/start'
-const chinesePath = region === 'CN' ? '/start' : '/zh/start'
+const storageSuffix = 'INTL'
+const englishPath = '/start'
+const chinesePath = '/zh/start'
 const guide = '[data-start-homepage-guide]'
 const entry = '[data-start-homepage]'
-const cookie = `gf-homepage-entry-${region}`
+const cookie = `gf-homepage-entry-${storageSuffix}`
 
 for (const variant of [
   {
@@ -102,7 +102,7 @@ test('homepage preference is regional, persisted and already applied on the SSR 
   page.on('console', message => {
     if (message.type() === 'error' && /hydrat|react error #(418|423)/i.test(message.text())) errors.push(message.text())
   })
-  const other = region === 'CN' ? 'INTL' : 'CN'
+  const other = 'CN'
   await context.addCookies([{ name: `gf-homepage-entry-${other}`, value: '0', url: baseURL! }])
   await page.goto(chinesePath, { waitUntil: 'networkidle' })
   const toggle = page.getByRole('switch', { name: '显示设为主页入口' })

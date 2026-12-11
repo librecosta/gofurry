@@ -1,5 +1,4 @@
 import { cx } from '../styles/classes'
-import { icpFilingLookup } from '../deployment-filings'
 import { Link } from '@tanstack/react-router'
 import { useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
@@ -17,7 +16,6 @@ import { StartIconButton } from './ui/controls'
 import { StartMenuItem, StartMenuPopup } from './ui/overlays'
 import { useStartPreferences } from './preferences'
 import controls from './ui/controls.module.scss'
-import { cnFiling } from './filing.config'
 import { useStartMessages } from './messages'
 import { localizedPath } from '../locale-path'
 import { StartSettings } from './settings'
@@ -27,9 +25,9 @@ import { HomepageGuide } from './homepage-guide'
 type HeaderPanel = 'homepage' | 'weather' | 'settings'
 
 export function StartHeader() {
-  const { locale, region, showHomepageEntry } = useStartPreferences()
+  const { locale, showHomepageEntry } = useStartPreferences()
   const m = useStartMessages()
-  const home = localizedPath('/', locale, region)
+  const home = localizedPath('/', locale)
   const [brandOpen, setBrandOpen] = useState(false)
   const [userOpen, setUserOpen] = useState(false)
   const [panel, setPanel] = useState<HeaderPanel | null>(null)
@@ -50,8 +48,8 @@ export function StartHeader() {
             <Popover.Title className={styles.srOnly}>{m.navigation}</Popover.Title>
             <nav aria-label={m.navigation}>
               <Popover.Close nativeButton={false} role="link" render={<Link to={home} reloadDocument />} className={styles.navItem}><HouseIcon size={17} aria-hidden="true" />{m.home}</Popover.Close>
-              <Popover.Close nativeButton={false} role="link" render={<Link to={localizedPath('/sites', locale, region)} reloadDocument />} className={styles.navItem}><CompassIcon size={17} aria-hidden="true" />{m.sites}</Popover.Close>
-              <Popover.Close nativeButton={false} role="link" render={<Link to={localizedPath('/games', locale, region)} reloadDocument />} className={styles.navItem}><GameControllerIcon size={17} aria-hidden="true" />{m.games}</Popover.Close>
+              <Popover.Close nativeButton={false} role="link" render={<Link to={localizedPath('/sites', locale)} reloadDocument />} className={styles.navItem}><CompassIcon size={17} aria-hidden="true" />{m.sites}</Popover.Close>
+              <Popover.Close nativeButton={false} role="link" render={<Link to={localizedPath('/games', locale)} reloadDocument />} className={styles.navItem}><GameControllerIcon size={17} aria-hidden="true" />{m.games}</Popover.Close>
             </nav>
           </Popover.Popup>
         </Popover.Positioner>
@@ -76,23 +74,4 @@ export function StartHeader() {
       </Menu.Root>
     </div>
   </header>
-}
-
-export function StartFooter() {
-  const { region } = useStartPreferences()
-  const m = useStartMessages()
-  if (region !== 'CN') return null
-  const hasICP = !!cnFiling.icp || cnFiling.showPending
-  const hasSecurity = !!cnFiling.publicSecurity || cnFiling.showPending
-  return <footer data-start-filing className={styles.footer}>
-    <span className={styles.text}>{m.company}</span>
-    <div className={cx(styles.text, styles.filings)}>
-      {cnFiling.icp ? <a href={icpFilingLookup} target="_blank" rel="noopener noreferrer" className={styles.footerLink}>{cnFiling.icp.number}</a>
-        : cnFiling.showPending && <span>{m.icpPending}</span>}
-      {hasICP && hasSecurity && <span aria-hidden="true">·</span>}
-      {cnFiling.publicSecurity ? <a href={cnFiling.publicSecurity.queryUrl} target="_blank" rel="noopener noreferrer" className={styles.footerLink}>
-        <img src={cnFiling.publicSecurity.icon} alt={m.securityIcon} width={14} height={14} />{cnFiling.publicSecurity.number}
-      </a> : cnFiling.showPending && <span>{m.securityPending}</span>}
-    </div>
-  </footer>
 }

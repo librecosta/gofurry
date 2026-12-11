@@ -1,5 +1,5 @@
 import { localizedPath } from '../locale-path'
-import type { Locale, Region } from '../locale-path'
+import type { Locale } from '../locale-path'
 import type { TimelinePrecision } from '../main/ui/timeline-date'
 
 export const stores = ['steam', 'itch_io', 'epic', 'gog', 'google_play', 'app_store', 'roblox', 'website', 'other'] as const
@@ -62,10 +62,10 @@ export type Criteria = { q?: string; genre?: string; tag?: string; store?: strin
 export const publicSlug = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 export const editorialCode = (value: string) => value.length <= 64 && publicSlug.test(value)
 
-export function gamePath(kind: Kind, locale: Locale, region: Region, entity?: Pick<Summary, 'public_id' | 'slug'>) {
+export function gamePath(kind: Kind, locale: Locale, entity?: Pick<Summary, 'public_id' | 'slug'>) {
   const suffix = kind === 'home' ? '' : kind === 'members' && entity
     ? '/collections/' + entity.public_id + '/' + entity.slug : '/' + kind
-  return localizedPath('/games' + suffix, locale, region)
+  return localizedPath('/games' + suffix, locale)
 }
 
 export function criteriaQuery(c: Criteria) {

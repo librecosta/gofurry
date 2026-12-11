@@ -17,11 +17,11 @@ UPDATE promotion_images SET deletion_pending=true WHERE object_key=$1;
 DELETE FROM promotion_images WHERE object_key=$1;
 
 -- name: CreateAdvertisingCampaign :one
-INSERT INTO advertising_campaigns(id,name,enabled,starts_at,ends_at,regions,placements,game_id)
-VALUES ($1,$2,$3,$4,$5,$6,$7,sqlc.narg(game_id)::uuid) RETURNING revision;
+INSERT INTO advertising_campaigns(id,name,enabled,starts_at,ends_at,placements,game_id)
+VALUES ($1,$2,$3,$4,$5,$6,sqlc.narg(game_id)::uuid) RETURNING revision;
 
 -- name: EditAdvertisingCampaign :one
-UPDATE advertising_campaigns SET name=$2,enabled=$3,starts_at=$4,ends_at=$5,regions=$6,placements=$7,
+UPDATE advertising_campaigns SET name=$2,enabled=$3,starts_at=$4,ends_at=$5,placements=$6,
  game_id=sqlc.narg(game_id)::uuid,revision=revision+1,updated_at=statement_timestamp()
 WHERE id=$1 AND revision=sqlc.arg(expected_revision) RETURNING revision;
 
@@ -44,31 +44,30 @@ SELECT DISTINCT ON (slot.id,a.format) slot.id::text AS placement,a.campaign_id,a
  coalesce(a.game_public_id,'')::text AS game_public_id
 FROM (SELECT unnest(sqlc.arg(placements)::text[]) AS id) AS slot
 JOIN advertising_live a ON slot.id=ANY(a.placements)
-WHERE sqlc.arg(region)::text=ANY(a.regions) AND a.locale IN (sqlc.arg(locale)::text,'und')
+WHERE a.locale IN (sqlc.arg(locale)::text,'und')
 AND (slot.id<>'games.overview.showcase' OR NOT a.game_linked OR a.game_eligible)
 ORDER BY slot.id,a.format,(a.locale=sqlc.arg(locale)) DESC,
  md5(a.campaign_id::text || slot.id || (statement_timestamp() AT TIME ZONE 'UTC')::date::text),a.creative_id;
 
 -- name: CountAdvertising :execrows
-INSERT INTO advertising_days (campaign_id,creative_id,placement,region,utc_day,impressions,clicks)
-SELECT a.campaign_id,a.creative_id,sqlc.arg(placement),sqlc.arg(region),sqlc.arg(utc_day),sqlc.arg(impressions),sqlc.arg(clicks)
+INSERT INTO advertising_days (campaign_id,creative_id,placement,utc_day,impressions,clicks)
+SELECT a.campaign_id,a.creative_id,sqlc.arg(placement),sqlc.arg(utc_day),sqlc.arg(impressions),sqlc.arg(clicks)
 FROM advertising_live a WHERE a.creative_id=sqlc.arg(creative_id) AND a.campaign_id=sqlc.arg(campaign_id)
- AND sqlc.arg(placement)::text=ANY(a.placements) AND sqlc.arg(region)::text=ANY(a.regions)
+ AND sqlc.arg(placement)::text=ANY(a.placements)
  AND a.format=ANY(sqlc.arg(formats)::text[])
  AND (sqlc.arg(placement)<>'games.overview.showcase' OR NOT a.game_linked OR a.game_eligible)
-ON CONFLICT(campaign_id,creative_id,placement,region,utc_day) DO UPDATE
+ON CONFLICT(campaign_id,creative_id,placement,utc_day) DO UPDATE
 SET impressions=advertising_days.impressions+excluded.impressions,clicks=advertising_days.clicks+excluded.clicks;
 
 -- name: AdvertisingStatistics :many
-SELECT d.utc_day,d.region,d.placement,d.campaign_id,a.name,
+SELECT d.utc_day,d.placement,d.campaign_id,a.name,
  sum(d.impressions)::bigint AS impressions,sum(d.clicks)::bigint AS clicks
 FROM advertising_days d JOIN advertising_campaigns a ON a.id=d.campaign_id
 WHERE d.utc_day BETWEEN sqlc.arg(from_day)::date AND sqlc.arg(through_day)::date
- AND (sqlc.arg(region)::text='' OR d.region=sqlc.arg(region))
  AND (sqlc.arg(placement)::text='' OR d.placement=sqlc.arg(placement))
  AND (sqlc.narg(campaign_id)::uuid IS NULL OR d.campaign_id=sqlc.narg(campaign_id))
-GROUP BY d.utc_day,d.region,d.placement,d.campaign_id,a.name
-ORDER BY d.utc_day DESC,d.region,d.placement,d.campaign_id LIMIT 5001;
+GROUP BY d.utc_day,d.placement,d.campaign_id,a.name
+ORDER BY d.utc_day DESC,d.placement,d.campaign_id LIMIT 5001;
 
 
 -- name: PromotedGameCard :one

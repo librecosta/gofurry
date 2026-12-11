@@ -8,7 +8,7 @@ export const Route = createFileRoute('/{-$language}/games/')({
   loader: {
     staleReloadMode: 'blocking',
     handler: ({ params, location, context, abortController }) =>
-      loadGames('home', params, location.pathname, location.searchStr, context.preferences.region, abortController.signal),
+      loadGames('home', params, location.pathname, location.searchStr, abortController.signal),
   },
   head: ({ loaderData }) => gameHead(loaderData),
   headers: ({ loaderData }) => gameHeaders(loaderData),

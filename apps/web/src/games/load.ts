@@ -3,7 +3,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { getRequest, setResponseStatus } from '@tanstack/react-start/server'
 import { notFound, redirect } from '@tanstack/react-router'
 import { defaultLocale } from '../locale-path'
-import type { Locale, Region } from '../locale-path'
+import type { Locale } from '../locale-path'
 import { publicOrigin } from '../catalog/public-origin.server'
 import { readMainContentPreference, type MainContentPreference } from '../preferences'
 import { criteriaQuery, directoryPageSize, displayCopy, gamePath, parseCriteria, type Collection, type CollectionList, type Criteria, type Directory, type Home, type Kind } from './data'
@@ -12,20 +12,20 @@ import { readGames, readOverviewPromotions } from './read.server'
 import type { Delivery } from '../advertising/delivery'
 import type { ShowcaseSlide } from './game-showcase'
 
-type Lookup = { kind: Kind; locale: Locale; region: Region; query: string; id?: string }
+type Lookup = { kind: Kind; locale: Locale; query: string; id?: string }
 type Result = { state: 'unavailable' | 'invalid' | 'missing' } | {
   state: 'ready'; origin: string; data: Home | Directory | CollectionList | Collection; contentMode: MainContentPreference;
   advertising?: Delivery[]; showcase?: ShowcaseSlide[]
 }
-export type Page = Result & { kind: Kind; locale: Locale; region: Region; path: string; criteria: Criteria; query: string }
+export type Page = Result & { kind: Kind; locale: Locale; path: string; criteria: Criteria; query: string }
 
 export const readGamePage = createServerFn({ method: 'GET' }).validator((input: Lookup) => {
   if (!input || !['home','directory','collections','members'].includes(input.kind) || !['en','zh'].includes(input.locale) ||
-      !['CN','INTL'].includes(input.region) || typeof input.query !== 'string' ||
+      typeof input.query !== 'string' ||
       (input.kind === 'members' && !isPublicID(input.id ?? ''))) throw new Error('Invalid game page request')
   return input
 }).handler(async ({ data: input }): Promise<Result> => {
-  const contentMode = readMainContentPreference(input.region)
+  const contentMode = readMainContentPreference()
   const criteria = parseCriteria(input.query, input.kind)
   if (!criteria) {
     setResponseStatus(400)
@@ -34,7 +34,7 @@ export const readGamePage = createServerFn({ method: 'GET' }).validator((input: 
   try {
     const request = getRequest()
     const [result, promotions] = await Promise.all([
-      readGames(input.kind, input.locale, input.region, input.kind === 'members' ? { ...criteria, view: criteria.view ?? 'timeline' } : criteria, request.signal, {
+      readGames(input.kind, input.locale, input.kind === 'members' ? { ...criteria, view: criteria.view ?? 'timeline' } : criteria, request.signal, {
         id: input.id, limit: input.kind === 'directory' ? directoryPageSize : undefined,
       }),
       input.kind === 'home' ? readOverviewPromotions(request, input.locale) : undefined,
@@ -52,23 +52,23 @@ export const readGamePage = createServerFn({ method: 'GET' }).validator((input: 
 })
 
 export async function loadGames(kind: Kind, params: { language?: string; publicId?: string; slug?: string },
-  pathname: string, query: string, region: Region, signal: AbortSignal): Promise<Page> {
+  pathname: string, query: string, signal: AbortSignal): Promise<Page> {
   const { language, publicId, slug } = params
   if (language !== undefined && language !== 'zh' && language !== 'en') throw notFound()
-  const locale = language ?? defaultLocale(region)
+  const locale = language ?? defaultLocale()
   const base = kind === 'members' ? '/games/collections/' + publicId + (slug ? '/' + slug : '') : '/games' + (kind === 'home' ? '' : '/' + kind)
   const actual = (language ? '/' + language : '') + base
   if ((pathname !== actual && pathname !== actual + '/') || (kind === 'members' && !isPublicID(publicId ?? ''))) throw notFound()
   const criteria = parseCriteria(query, kind)
   // Validate URL state before canonicalizing. The server also validates keyset cursors.
-  const result = await readGamePage({ data: { kind, locale, region, query, id: publicId }, signal })
+  const result = await readGamePage({ data: { kind, locale, query, id: publicId }, signal })
   if (result.state === 'missing') throw notFound()
   const collection = result.state === 'ready' && 'members' in result.data ? result.data : undefined
-  const path = kind === 'members' && !collection ? pathname : gamePath(kind, locale, region, collection)
+  const path = kind === 'members' && !collection ? pathname : gamePath(kind, locale, collection)
   if (result.state === 'ready' && criteria && (path !== pathname || criteriaQuery(criteria) !== query)) {
     throw redirect({ href: path + criteriaQuery(criteria), statusCode: 301, headers: { 'Cache-Control': 'no-store' } })
   }
-  return { ...result, kind, locale, region, path, query, criteria: criteria ?? {} }
+  return { ...result, kind, locale, path, query, criteria: criteria ?? {} }
 }
 
 export function gameHead(page?: Page) {
@@ -82,7 +82,7 @@ export function gameHead(page?: Page) {
   const description = collection ? (translated ? label?.summary : undefined)
     : page.kind === 'directory' ? m.directoryIntro : page.kind === 'collections' ? m.collectionsDescription : m.intro
   const canonicalLocale = translated ? page.locale : label?.locale ?? page.locale
-  const canonical = new URL(gamePath(page.kind, canonicalLocale, page.region, collection), page.origin).href
+  const canonical = new URL(gamePath(page.kind, canonicalLocale, collection), page.origin).href
   const alternates = collection ? collection.localizations.map(item => item.locale) : ['en','zh'] as const
   return {
     meta: [{ title }, { property: 'og:title', content: title }, { property: 'og:type', content: 'website' },
@@ -91,7 +91,7 @@ export function gameHead(page?: Page) {
       ...(!translated || page.query || page.contentMode === 'NSFW' ? [{ name: 'robots', content: 'noindex, follow' }] : []),
     ],
     links: [{ rel: 'canonical', href: canonical }, ...alternates.map(locale => ({
-      rel: 'alternate', hrefLang: locale, href: new URL(gamePath(page.kind, locale, page.region, collection), page.origin).href,
+      rel: 'alternate', hrefLang: locale, href: new URL(gamePath(page.kind, locale, collection), page.origin).href,
     }))],
   }
 }
@@ -99,10 +99,9 @@ export function gameHead(page?: Page) {
 export function gameHeaders(page?: Page): Record<string,string> {
   if (page?.state !== 'ready') return { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' }
   const noIndex = !!page.query || page.contentMode === 'NSFW' || ('members' in page.data && !page.data.localizations.some(item => item.locale === page.locale))
-  const variesByCookie = page.region === 'INTL'
   return {
     'Cache-Control': page.contentMode === 'NSFW' ? 'private, no-store' : 'public, max-age=0, must-revalidate',
-    ...(variesByCookie ? { Vary: 'Cookie' } : {}),
+    Vary: 'Cookie',
     ...(noIndex ? { 'X-Robots-Tag': 'noindex, follow' } : {}),
   }
 }

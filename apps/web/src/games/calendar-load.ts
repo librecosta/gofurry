@@ -4,15 +4,15 @@ import { getRequest, setResponseHeader, setResponseStatus } from '@tanstack/reac
 import { isPublicID } from '../catalog/public-path'
 import { publicOrigin } from '../catalog/public-origin.server'
 import { readCatalogAPI } from '../catalog/read-api.server'
-import { defaultLocale, localizedPath, type Locale, type Region } from '../locale-path'
+import { defaultLocale, localizedPath, type Locale } from '../locale-path'
 import { readMainContentPreference } from '../preferences'
 import { webConfig } from '../web-config.server'
 import { parseCalendarSearch, viewOf, type CalendarEvent, type CalendarReport, type CalendarScope, type CalendarSearch, type CalendarTBA } from './calendar-data'
 import { calendarCopy } from './calendar-messages'
 
 type Result = { state: 'ready'; report: CalendarReport; origin: string; mode: CalendarScope['mode'] } | { state: 'unavailable' }
-export type CalendarPageData = Result & { locale: Locale; region: Region; search: CalendarSearch }
-const calendarPath = (locale: Locale, region: Region) => localizedPath('/games/calendar', locale, region)
+export type CalendarPageData = Result & { locale: Locale; search: CalendarSearch }
+const calendarPath = (locale: Locale) => localizedPath('/games/calendar', locale)
 
 function apiCalendarSearch(search: CalendarSearch, locale: Locale) {
   const query = new URLSearchParams({ locale })
@@ -39,7 +39,7 @@ const readCalendarPage = createServerFn({ method: 'GET' }).validator((data: { lo
   if (data?.locale !== 'zh' && data?.locale !== 'en') throw new Error('Invalid calendar locale')
   return { locale: data.locale, search: parseCalendarSearch(data.search ?? {}) }
 }).handler(async ({ data }): Promise<Result> => {
-  const mode = readMainContentPreference(webConfig().region)
+  const mode = readMainContentPreference()
   try {
     const query = apiCalendarSearch(data.search, data.locale)
     if (viewOf(data.search) !== 'month') query.set('view', 'overview')
@@ -65,7 +65,7 @@ export const readCalendarExtra = createServerFn({ method: 'GET' }).validator((in
   throw new Error('Invalid calendar resource')
 }).handler(async ({ data }) => {
   setResponseHeader('Cache-Control', 'private, no-store')
-  if (readMainContentPreference(webConfig().region) !== data.mode) throw new Error('Calendar content preference changed')
+  if (readMainContentPreference() !== data.mode) throw new Error('Calendar content preference changed')
   const query = new URLSearchParams({ locale: data.locale })
   switch (data.resource) {
     case 'event': return { resource: data.resource, event: await readCalendarResource<CalendarEvent>('events/' + data.id, query, true) }
@@ -82,23 +82,23 @@ export const readCalendarExtra = createServerFn({ method: 'GET' }).validator((in
   }
 })
 
-export async function loadCalendar(language: string | undefined, pathname: string, search: CalendarSearch, region: Region,
+export async function loadCalendar(language: string | undefined, pathname: string, search: CalendarSearch,
   signal: AbortSignal): Promise<CalendarPageData> {
   if (language !== undefined && language !== 'zh' && language !== 'en') throw notFound()
-  const locale = language ?? defaultLocale(region)
-  const path = calendarPath(locale, region)
+  const locale = language ?? defaultLocale()
+  const path = calendarPath(locale)
   if (pathname !== path) {
     const query = apiCalendarSearch(search, locale)
     query.delete('locale')
     throw redirect({ href: path + (query.size ? '?' + query : ''), statusCode: 301, headers: { 'Cache-Control': 'no-store' } })
   }
-  return { ...await readCalendarPage({ data: { locale, search }, signal }), locale, region, search }
+  return { ...await readCalendarPage({ data: { locale, search }, signal }), locale, search }
 }
 
 export function calendarHead(page?: CalendarPageData) {
   if (page?.state !== 'ready') return { meta: [{ name: 'robots', content: 'noindex' }] }
   const copy = calendarCopy[page.locale]
-  const url = (locale: Locale) => new URL(calendarPath(locale, page.region), page.origin).href
+  const url = (locale: Locale) => new URL(calendarPath(locale), page.origin).href
   return {
     meta: [{ title: copy.title + ' · GoFurry' }, { name: 'description', content: copy.description },
       ...(page.mode === 'NSFW' || Object.keys(page.search).length ? [{ name: 'robots', content: 'noindex, follow' }] : [])],
@@ -112,7 +112,7 @@ export function calendarHeaders(page?: CalendarPageData): Record<string, string>
   if (page?.state !== 'ready') return { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' }
   return {
     'Cache-Control': page.mode === 'NSFW' ? 'private, no-store' : 'public, max-age=0, must-revalidate',
-    ...(page.region === 'INTL' ? { Vary: 'Cookie' } : {}),
+    Vary: 'Cookie',
     ...(page.mode === 'NSFW' || Object.keys(page.search).length ? { 'X-Robots-Tag': 'noindex, follow' } : {}),
   }
 }

@@ -9,18 +9,17 @@ import (
 
 func TestPublicVisibilityRequiresEnabledPreviewAndWebAuthorization(t *testing.T) {
 	for _, test := range []struct {
-		name, region, token, authorization string
-		status                             int
+		name, token, authorization string
+		status                     int
 	}{
-		{"CN with credentials", "CN", "test-token", "Bearer test-token", 200},
-		{"INTL preview disabled", "INTL", "", "Bearer test-token", 200},
-		{"INTL missing authorization", "INTL", "test-token", "", 200},
-		{"INTL wrong authorization", "INTL", "test-token", "Bearer wrong-token", 200},
-		{"INTL trusted preview", "INTL", "test-token", "Bearer test-token", 503},
+		{"preview disabled", "", "Bearer test-token", 200},
+		{"missing authorization", "test-token", "", 200},
+		{"wrong authorization", "test-token", "Bearer wrong-token", 200},
+		{"trusted preview", "test-token", "Bearer test-token", 503},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			app := fiber.New()
-			app.Get("/", PublicVisibility(test.region, test.token, nil), func(c fiber.Ctx) error {
+			app.Get("/", PublicVisibility(test.token, nil), func(c fiber.Ctx) error {
 				return c.SendString("SFW")
 			})
 			req := httptest.NewRequest("GET", "/", nil)

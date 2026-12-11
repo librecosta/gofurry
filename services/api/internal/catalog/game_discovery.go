@@ -107,8 +107,9 @@ func (s *Service) PlayerRankings(ctx context.Context, market ChannelMarket, f Ga
 	}
 	defer tx.Rollback(ctx)
 	at := channelTime(pos.AsOf)
+	_, _, egress := market.scope()
 	rows, err := q.GamePlayerRankings(ctx, dbgen.GamePlayerRankingsParams{
-		Locale: f.Locale, RankBy: f.Sort, Egress: market.Egress, AsOf: at, AfterID: pos.ID, AfterOrdering: pos.Ordering, TakeRows: f.Limit + 1,
+		Locale: f.Locale, RankBy: f.Sort, Egress: egress, AsOf: at, AfterID: pos.ID, AfterOrdering: pos.Ordering, TakeRows: f.Limit + 1,
 	})
 	if err != nil {
 		return PlayerRanking{}, classify(err)

@@ -9,13 +9,13 @@ import { InformationLayout } from '../information/layout'
 import { Legal, legalDescription } from '../information/legal'
 import { Privacy, privacyDescription } from '../information/privacy'
 import { Terms, termsDescription } from '../information/terms'
-import { localizedPath, type Locale, type Region } from '../locale-path'
+import { localizedPath, type Locale } from '../locale-path'
 import { footerInformationGroups } from '../main/destinations'
 import { Prose } from '../main/ui/reading'
 
 const pages = footerInformationGroups.flatMap(({ pages }) => [...pages])
 type InformationDocument = {
-  Content: ComponentType<{ locale: Locale; region: Region }>
+  Content: ComponentType<{ locale: Locale }>
   description: Record<Locale, string>
   reviewOnly?: true
 }
@@ -49,12 +49,12 @@ export const Route = createFileRoute('/{-$language}/$informationPage')({
     const page = findPage(params.informationPage)
     if (!page) throw notFound()
 
-    const { locale, region } = context.preferences
-    const path = localizedPath(page.path, locale, region)
+    const { locale } = context.preferences
+    const path = localizedPath(page.path, locale)
     if (location.pathname !== path) throw redirect({ href: path, statusCode: 301 })
     const { origin, loopback } = await readInformationOrigin({ signal: abortController.signal })
     const reviewOnly = documents[page.path].reviewOnly
-    return { title: page.label[locale], path: page.path, locale, region, origin, indexable: !reviewOnly, visible: !reviewOnly || loopback }
+    return { title: page.label[locale], path: page.path, locale, origin, indexable: !reviewOnly, visible: !reviewOnly || loopback }
   },
   headers: ({ loaderData }) => loaderData?.indexable ? undefined : { 'X-Robots-Tag': 'noindex' },
   head: ({ loaderData: page }) => {
@@ -63,7 +63,7 @@ export const Route = createFileRoute('/{-$language}/$informationPage')({
     const description = documents[page.path].description
 
     const alternates = (['en', 'zh'] as const).map(locale => ({
-      rel: 'alternate', hrefLang: locale, href: new URL(localizedPath(page.path, locale, page.region), page.origin).href,
+      rel: 'alternate', hrefLang: locale, href: new URL(localizedPath(page.path, locale), page.origin).href,
     }))
     return {
       meta: [
@@ -71,7 +71,7 @@ export const Route = createFileRoute('/{-$language}/$informationPage')({
         ...(page.indexable ? [] : [{ name: 'robots', content: 'noindex' }]),
       ],
       links: [
-        { rel: 'canonical', href: new URL(localizedPath(page.path, page.locale, page.region), page.origin).href },
+        { rel: 'canonical', href: new URL(localizedPath(page.path, page.locale), page.origin).href },
         ...alternates,
       ],
     }
@@ -80,9 +80,9 @@ export const Route = createFileRoute('/{-$language}/$informationPage')({
 })
 
 function InformationPage() {
-  const { title, locale, region, path, visible } = Route.useLoaderData()
+  const { title, locale, path, visible } = Route.useLoaderData()
   const { Content } = documents[path]
-  return <InformationLayout title={title} locale={locale} region={region}>
-    {visible ? <Content locale={locale} region={region} /> : <Prose><p>{pendingReview[locale]}</p></Prose>}
+  return <InformationLayout title={title} locale={locale}>
+    {visible ? <Content locale={locale} /> : <Prose><p>{pendingReview[locale]}</p></Prose>}
   </InformationLayout>
 }

@@ -33,7 +33,7 @@ export function WallpaperLibrary({ open, close, finalFocus }: { open: boolean; c
 }
 
 function LibraryContent() {
-  const { locale, region } = useStartPreferences(), zh = locale === 'zh'
+  const { locale } = useStartPreferences(), zh = locale === 'zh'
   const { preference, choose, current, error, restoreLocalPreference } = useWallpaper()
   const [tab, setTab] = useState(preference?.source === 'local' ? 'local' : 'featured'), [visitedLocal, visitLocal] = useState(tab === 'local')
   const [query, setQuery] = useState(''), [debounced, setDebounced] = useState(''), [page, setPage] = useState(1)
@@ -47,20 +47,20 @@ function LibraryContent() {
   useEffect(() => () => { if (selectedLocal) URL.revokeObjectURL(selectedLocal.url) }, [selectedLocal?.url])
   useEffect(() => {
     if (tab !== 'featured') return
-    const abort = new AbortController(), key = region + ':' + page + ':' + debounced
+    const abort = new AbortController(), key = page + ':' + debounced
     setStatus('')
     const cached = pages.current.get(key)
     if (cached && Date.now() - cached.at < 30000) { setResult(cached.value); setLoading(false); return }
     // Keep the displayed page and its pager together until its replacement arrives.
     setLoading(true)
-    void wallpaperRequest<WallpaperPage>('?page=' + page + '&page_size=9&q=' + encodeURIComponent(debounced), region, abort.signal).then(value => {
+    void wallpaperRequest<WallpaperPage>('?page=' + page + '&page_size=9&q=' + encodeURIComponent(debounced), abort.signal).then(value => {
       if (abort.signal.aborted) return
       setResult(value); setLoading(false)
       if (pages.current.size >= 3) pages.current.delete(pages.current.keys().next().value!)
       pages.current.set(key, { value, at: Date.now() })
     }).catch(e => { if (!abort.signal.aborted) { setStatus(e instanceof WallpaperError ? e.state : 'unavailable'); setLoading(false) } })
     return () => abort.abort()
-  }, [region, tab, page, debounced])
+  }, [tab, page, debounced])
   const showLocal = async (file: LocalFile) => {
     previewWork.current?.abort()
     const abort = new AbortController(); previewWork.current = abort

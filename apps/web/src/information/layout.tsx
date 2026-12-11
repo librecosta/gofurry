@@ -1,11 +1,11 @@
 import type { ReactNode } from 'react'
-import { localizedPath, type Locale, type Region } from '../locale-path'
+import { localizedPath, type Locale } from '../locale-path'
 import { footerInformationGroups } from '../main/destinations'
 import { InternalLink } from '../main/ui/actions'
 import styles from './layout.module.scss'
 
-export function InformationLayout({ title, locale, region, children }: {
-  title: string; locale: Locale; region: Region; children: ReactNode
+export function InformationLayout({ title, locale, children }: {
+  title: string; locale: Locale; children: ReactNode
 }) {
   return <div className={styles.layout}>
     <nav className={styles.navigation} aria-label={locale === 'zh' ? '信息与法律' : 'Information and legal'}>
@@ -15,7 +15,7 @@ export function InformationLayout({ title, locale, region, children }: {
           <p className={styles.groupLabel} id={labelId}>{group.label[locale]}</p>
           <ul aria-labelledby={labelId}>
             {group.pages.map(page => <li key={page.path}>
-              <InternalLink className={styles.navigationLink} variant="footer" to={localizedPath(page.path, locale, region)}
+              <InternalLink className={styles.navigationLink} variant="footer" to={localizedPath(page.path, locale)}
                 activeOptions={{ exact: true, includeSearch: false }}>
                 {page.label[locale]}
               </InternalLink>

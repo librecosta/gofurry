@@ -69,7 +69,7 @@ func TestDurableCatalogForward(t *testing.T) {
 
 	editor := catalog.New(pool)
 	for _, id := range []string{expired, revoked, "000000000000000c"} {
-		_, err := editor.PublicGameProfile(ctx, catalog.ChannelMarket{Region: "CN", Egress: "cn"}, id, "en")
+		_, err := editor.PublicGameProfile(ctx, catalog.ChannelMarket{Country: "cn", Egress: "cn"}, id, "en")
 		if !errors.Is(err, catalog.ErrNotFound) {
 			t.Fatalf("unverified pre-cutover publication %s is visible: %v", id, err)
 		}

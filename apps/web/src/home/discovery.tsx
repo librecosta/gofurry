@@ -5,7 +5,7 @@ import { motion, useReducedMotion, type Variants } from 'motion/react'
 import { entityPath } from '../catalog/public-path'
 import { displayCopy, gamePath, mediaURL, type EditorialLabel, type GameCardSummary } from '../games/data'
 import { text as gamesCopy } from '../games/messages'
-import { localizedPath, type Locale, type Region } from '../locale-path'
+import { localizedPath, type Locale } from '../locale-path'
 import { Metadata, SectionHeader } from '../main/ui/editorial'
 import { MediaFrame } from '../main/ui/media-frame'
 import { SiteLogo } from '../navigation/cards'
@@ -32,9 +32,9 @@ const coverMotion = {
   hover: { scale: 1.025, transition: { duration: 0.2, ease: 'easeOut' } },
 } satisfies Variants
 
-type DiscoveryContext = { locale: Locale; region: Region }
+type DiscoveryContext = { locale: Locale }
 
-export function FeaturedDiscovery({ locale, region, sites, games }: DiscoveryContext & { sites: Card[]; games: GameCardSummary[] }) {
+export function FeaturedDiscovery({ locale, sites, games }: DiscoveryContext & { sites: Card[]; games: GameCardSummary[] }) {
   const labels = copy[locale]
   const reducedMotion = useReducedMotion()
   if (!sites.length && !games.length) return null
@@ -42,13 +42,13 @@ export function FeaturedDiscovery({ locale, region, sites, games }: DiscoveryCon
   return <div className={styles.featured} data-paired={Boolean(sites.length && games.length) || undefined}>
     {sites.length > 0 && <section aria-labelledby="featured-sites">
       <SectionHeader title={labels.featuredSites} id="featured-sites"
-        action={{ label: labels.exploreSites, href: localizedPath('/sites', locale, region), internal: true }} />
+        action={{ label: labels.exploreSites, href: localizedPath('/sites', locale), internal: true }} />
       <ul className={styles.siteList} role="list">
         {sites.map(site => {
           const { name, summary, locale: language } = displayCopy(site, locale)
           const category = site.primary_category ? categories[site.primary_category][locale] : sitesCopy[locale].uncategorized
           return <li key={site.public_id}>
-            <Link className={styles.siteLink} to={entityPath('sites', site.public_id, site.slug, locale, region)} preload={false}>
+            <Link className={styles.siteLink} to={entityPath('sites', site.public_id, site.slug, locale)} preload={false}>
               <SiteLogo className={styles.siteLogo} name={name} locale={language} src={site.logo_url} />
               <div className={styles.siteCopy}>
                 <h3 lang={language}>{name}</h3>
@@ -63,12 +63,12 @@ export function FeaturedDiscovery({ locale, region, sites, games }: DiscoveryCon
     </section>}
     {games.length > 0 && <section aria-labelledby="featured-games">
       <SectionHeader title={labels.featuredGames} id="featured-games"
-        action={{ label: labels.exploreGames, href: gamePath('home', locale, region), internal: true }} />
+        action={{ label: labels.exploreGames, href: gamePath('home', locale), internal: true }} />
       <ul className={styles.gameList} role="list">
         {games.map(game => {
           const { name, locale: language } = displayCopy(game, locale)
           return <motion.li key={game.public_id} initial={false} animate="rest" whileHover={reducedMotion ? undefined : 'hover'}>
-            <Link className={styles.gameLink} to={entityPath('games', game.public_id, game.slug, locale, region)} preload={false}>
+            <Link className={styles.gameLink} to={entityPath('games', game.public_id, game.slug, locale)} preload={false}>
               <MediaFrame ratio="game" src={mediaURL(game.cover?.thumbnail_url ?? game.cover?.full_url)} alt="" loading="lazy"
                 emptyLabel={labels.noCover} errorLabel={labels.coverUnavailable} imageVariants={coverMotion} />
               <div className={styles.gameCopy}>
@@ -83,7 +83,7 @@ export function FeaturedDiscovery({ locale, region, sites, games }: DiscoveryCon
   </div>
 }
 
-export function ExploreMore({ locale, region, sites, games }: DiscoveryContext & { sites: EditorialLabel[]; games: EditorialLabel[] }) {
+export function ExploreMore({ locale, sites, games }: DiscoveryContext & { sites: EditorialLabel[]; games: EditorialLabel[] }) {
   const labels = copy[locale]
   if (!sites.length && !games.length) return null
   return <section className={styles.interest} aria-labelledby="explore-more">
@@ -93,7 +93,7 @@ export function ExploreMore({ locale, region, sites, games }: DiscoveryContext &
         <h3><GlobeIcon size={16} aria-hidden="true" />{labels.sites}</h3>
         <ul role="list">
           {sites.map(({ code, name }) => <li key={code}>
-            <Link to={directoryPath(locale, region)} search={{ category: code }} preload={false}>{name}</Link>
+            <Link to={directoryPath(locale)} search={{ category: code }} preload={false}>{name}</Link>
           </li>)}
         </ul>
       </div>}
@@ -101,7 +101,7 @@ export function ExploreMore({ locale, region, sites, games }: DiscoveryContext &
         <h3><GameControllerIcon size={16} aria-hidden="true" />{gamesCopy[locale].home}</h3>
         <ul role="list">
           {games.map(({ code, name }) => <li key={code}>
-            <Link to={gamePath('directory', locale, region)} search={{ tag: code }} preload={false}>{name}</Link>
+            <Link to={gamePath('directory', locale)} search={{ tag: code }} preload={false}>{name}</Link>
           </li>)}
         </ul>
       </div>}

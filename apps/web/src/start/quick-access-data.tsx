@@ -58,8 +58,8 @@ type Context = {
 const QuickContext = createContext<Context | null>(null)
 
 export function QuickAccessProvider({ children, previewData }: { children: ReactNode; previewData?: QuickData }) {
-  const { region, quickAccess } = useStartPreferences()
-  const storageKey = `gf-quick-access:${region}`
+  const { quickAccess } = useStartPreferences()
+  const storageKey = `gf-quick-access:INTL`
   const [data, setData] = useState<QuickData>(() => previewData ?? empty())
   const current = useRef(data)
   const [ready, setReady] = useState(!!previewData)

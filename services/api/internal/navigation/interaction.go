@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"github.com/redis/go-redis/v9"
 	"net/netip"
 	"strconv"
 	"time"
@@ -14,7 +15,7 @@ import (
 	"github.com/librecosta/gofurry/services/api/internal/catalog"
 	"github.com/librecosta/gofurry/services/api/internal/database"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
-	"github.com/redis/go-redis/v9"
+	"github.com/librecosta/gofurry/services/api/internal/platform"
 )
 
 const DetailView = "detail_view"
@@ -29,13 +30,13 @@ var (
 
 type Counter struct {
 	service *Service
-	redis   *redis.Client
+	redis   *platform.Redis
 	secret  []byte
 	prefix  string
 }
 
-func NewCounter(service *Service, client *redis.Client, secret []byte, region string) *Counter {
-	return &Counter{service, client, append([]byte(nil), secret...), "gofurry:v1:{" + region + "}:nav:"}
+func NewCounter(service *Service, client *platform.Redis, secret []byte) *Counter {
+	return &Counter{service, client, append([]byte(nil), secret...), client.Namespace("nav")}
 }
 
 func (c *Counter) Enabled() bool {
@@ -169,7 +170,7 @@ func (c *Counter) reserve(ctx context.Context, ip netip.Addr, subject string, no
 	return true, nil
 }
 
-func (c *Counter) CountAd(ctx context.Context, ip netip.Addr, campaign, creative uuid.UUID, placement, region, kind string, formats []string) (bool, error) {
+func (c *Counter) CountAd(ctx context.Context, ip netip.Addr, campaign, creative uuid.UUID, placement, kind string, formats []string) (bool, error) {
 	if !c.Enabled() {
 		return false, catalog.ErrUnavailable
 	}
@@ -180,7 +181,7 @@ func (c *Counter) CountAd(ctx context.Context, ip netip.Addr, campaign, creative
 	}
 	ctx, stop := context.WithTimeout(ctx, 800*time.Millisecond)
 	defer stop()
-	args := dbgen.CountAdvertisingParams{Placement: placement, Region: region, CampaignID: campaign, CreativeID: creative, UtcDay: pgDay(now), Formats: formats}
+	args := dbgen.CountAdvertisingParams{Placement: placement, CampaignID: campaign, CreativeID: creative, UtcDay: pgDay(now), Formats: formats}
 	if kind == "impression" {
 		args.Impressions = 1
 	} else {

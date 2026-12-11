@@ -32,13 +32,13 @@ import { ChannelNavigation } from './main/channel-navigation'
 import { GlobalFooter } from './main/global-footer'
 import { PageContainer } from './main/ui/page-container'
 
-<GlobalHeader channel={channel} region={region} locale={locale}
+<GlobalHeader channel={channel} locale={locale}
   appearance={appearance} contentPreference={contentPreference}
   onLocaleChange={setLocale} onAppearanceChange={setAppearance}
   onContentPreferenceChange={setContentPreference} />
-<ChannelNavigation pathname={pathname} locale={locale} region={region} />
+<ChannelNavigation pathname={pathname} locale={locale} />
 <main><PageContainer>…</PageContainer></main>
-<GlobalFooter region={region} locale={locale} />
+<GlobalFooter locale={locale} />
 
 /* Use var(--page-column-gap) between columns and
    var(--page-section-gap) between major sections. */`
@@ -51,7 +51,6 @@ export function Layouts({ appearancePicker, appearance, onAppearanceChange }: {
   appearance: ThemePreference
   onAppearanceChange: (appearance: ThemePreference) => void
 }) {
-  const { region } = usePreferences()
   const [pattern, setPattern] = useState<Pattern>('discovery')
   const [pathname, setPathname] = useState('/')
   const [locale, setLocale] = useState<Locale>('en')
@@ -119,13 +118,13 @@ export function Layouts({ appearancePicker, appearance, onAppearanceChange }: {
       </PageContainer>
     </header>
     <div className={styles.stage}>
-      <GlobalHeader channel={channel} region={region} locale={locale} appearance={appearance} contentPreference={contentPreference}
+      <GlobalHeader channel={channel} locale={locale} appearance={appearance} contentPreference={contentPreference}
         onAppearanceChange={onAppearanceChange} onLocaleChange={setLocale} onContentPreferenceChange={setContentPreference} />
-      <ChannelNavigation pathname={pathname} locale={locale} region={region} />
+      <ChannelNavigation pathname={pathname} locale={locale} />
       <PageContainer ref={content} className={styles.previewContent} data-layout-slot="content">
         <Preview />
       </PageContainer>
-      <GlobalFooter region={region} locale={locale} previewFilings />
+      <GlobalFooter locale={locale} previewFilings />
     </div>
     <PageContainer className={styles.reference}>
       <SpecimenFooter sources={[

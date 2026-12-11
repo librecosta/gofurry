@@ -86,7 +86,7 @@ export function GameProfileSpecimen({ content }: { content?: ContentSamples }) {
       {tab === 'insights' && <SegmentedControl label="History example" choices={histories} value={history} onChange={setHistory} />}
       <GameProfileComposition page={specimenPage(sample, scenario)} tab={tab} onTabChange={setTab}
         insightSample={history === 'published' ? undefined : (app, market, range) => exampleHistory(history, app, market, range)}
-        loadMedia={after => readGameGallery({ data: { id: sample.id, locale: sample.locale, region: sample.region, after } })} />
+        loadMedia={after => readGameGallery({ data: { id: sample.id, locale: sample.locale, after } })} />
     </> : <p>No published profile is currently available.</p>}
   </Specimen>
 }

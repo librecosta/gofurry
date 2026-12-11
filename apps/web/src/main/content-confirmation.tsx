@@ -82,13 +82,13 @@ export default function ContentConfirmation({ locale, open, onClose, onAccept, f
     <div className={styles.terms} ref={terms} role="region" aria-label={text.terms} tabIndex={0}>
       <div className={styles.intro}>
         <span className={styles.age}>18+</span>
-        <InternalLink to={localizedPath('/terms', locale, 'INTL')} target="_blank" rel="noopener"
+        <InternalLink to={localizedPath('/terms', locale)} target="_blank" rel="noopener"
           preload={false}>{text.read}</InternalLink>
-        <InternalLink to={localizedPath('/privacy', locale, 'INTL')} target="_blank" rel="noopener"
+        <InternalLink to={localizedPath('/privacy', locale)} target="_blank" rel="noopener"
           preload={false}>{text.privacy}</InternalLink>
       </div>
       <p className={styles.draft}>{text.draft}</p>
-      <TermsForConfirmation locale={locale} region="INTL" />
+      <TermsForConfirmation locale={locale} />
     </div>
   </Dialog>
 }

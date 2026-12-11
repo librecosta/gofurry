@@ -21,7 +21,7 @@ type Suggestions = { query: string; items: string[] }
 export function SearchBox() {
   const hoverTransition = useStartMotion(0.3)
   const validationTransition = useStartMotion(0.18)
-  const { region, locale, quickAccess, contentPreference, showFurrySearch } = useStartPreferences()
+  const { locale, quickAccess, contentPreference, showFurrySearch } = useStartPreferences()
   const m = useStartMessages()
   const [mobile, setMobile] = useState<boolean | null>(null)
   const [platformWidth, setPlatformWidth] = useState<number>()
@@ -52,7 +52,7 @@ export function SearchBox() {
   const [categoryEdges, setCategoryEdges] = useState({ left: false, right: false })
   const panelId = useId()
   const validationId = useId()
-  const catalog = useMemo(() => availablePlatforms(region, contentPreference, showFurrySearch), [region, contentPreference, showFurrySearch])
+  const catalog = useMemo(() => availablePlatforms(contentPreference, showFurrySearch), [contentPreference, showFurrySearch])
   // Resolve synchronously: no render or submit can use a hidden/missing target.
   const { category, target, choices: available } = resolveSelection(catalog, selection.category, selection.id)
   const selected = target.id
@@ -167,9 +167,9 @@ export function SearchBox() {
         const response = await fetch(`/api/v1/start/search/suggestions?q=${encodeURIComponent(query)}`, {
           signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]), credentials: 'omit',
         })
-        // Development's existing API proxy must enforce the same regional
+        // Development's existing API proxy must enforce the same
         // boundary as the production Web relay, before publishing any phrases.
-        if (!response.ok || response.headers.get('x-gofurry-region') !== region || response.headers.get('x-gofurry-content-mode') !== 'SFW') throw new Error('unavailable')
+        if (!response.ok || response.headers.get('x-gofurry-content-mode') !== 'SFW') throw new Error('unavailable')
         const body = await response.json() as { suggestions: string[] }
         if (id !== sequence.current || controller.signal.aborted || document.activeElement !== input.current || composing.current) return
         const items = Array.isArray(body.suggestions) ? body.suggestions.filter((item) => typeof item === 'string' && item.trim() && [...item].length <= 128).slice(0, 8) : []

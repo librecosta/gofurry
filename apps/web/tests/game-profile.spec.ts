@@ -5,9 +5,9 @@ const app = '3990000000'
 const second = '3990000040'
 const blocked = '2000000000000029'
 const path = '/games/' + id + '/game-0'
-const api = process.env.CATALOG_CN_API + '/api/v1/games/'
-const cn = process.env.CATALOG_CN_WEB!
-const intl = process.env.CATALOG_INTL_WEB!
+const api = process.env.CATALOG_SFW_API + '/api/v1/games/'
+const sfw = process.env.CATALOG_SFW_WEB!
+const preview = process.env.CATALOG_PREVIEW_WEB!
 const pixels = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jtyQAAAAASUVORK5CYII=', 'base64')
 
 test('scoped profile, official news keyset and authenticated observation semantics', async ({ request }) => {
@@ -55,8 +55,9 @@ test('scoped profile, official news keyset and authenticated observation semanti
 })
 
 test('game profile SSR is bilingual and initial navigation requires no JavaScript', async ({ browser, request }) => {
-  for (const [origin, label, lang, width] of [[cn, '狐狸图册', 'zh', 390], [intl, 'Fox Atlas International', 'en', 1280]] as const) {
-    const response = await request.get(origin + path)
+  for (const [origin, label, lang, width] of [[sfw, '狐狸图册', 'zh', 390], [preview, 'Fox Atlas International', 'en', 1280]] as const) {
+    const localizedPath = (lang === 'zh' ? '/zh' : '') + path
+    const response = await request.get(origin + localizedPath)
     expect(response.status()).toBe(200)
     const html = await response.text()
     expect(html).toContain('<title>' + label + '</title>')
@@ -66,7 +67,7 @@ test('game profile SSR is bilingual and initial navigation requires no JavaScrip
     const page = await browser.newPage({ javaScriptEnabled: false, viewport: { width, height: 820 }, colorScheme: lang === 'zh' ? 'dark' : 'light' })
     await page.route('https://**.steamstatic.com/**', route => route.fulfill({ contentType: 'image/png', body: pixels }))
     try {
-      await page.goto(origin + path)
+      await page.goto(origin + localizedPath)
       await expect(page.getByRole('heading', { name: label, level: 1 })).toBeVisible()
       await expect(page.getByRole('link', { name: lang === 'zh' ? '前往 Steam' : 'View on Steam' }).first()).toHaveAttribute('href', 'https://store.steampowered.com/app/' + app + '/')
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
@@ -88,7 +89,7 @@ test('profile tabs, automatic insights and gap-aware chart', async ({ page }, in
     return url.endsWith('cove.jpg') || url.endsWith('trailer.mp4') ? route.fulfill({ status: 404, body: '' })
       : route.fulfill({ contentType: 'image/png', body: pixels })
   })
-  await page.goto(cn + '/en' + path)
+  await page.goto(sfw + path)
   await expect(page.getByRole('heading', { name: 'Fox Atlas', level: 1 })).toBeVisible()
   await expect(page.locator('[data-game-profile]').getByText('forgotten coastline', { exact: false })).toBeVisible()
   await expect(page.locator('video')).toHaveCount(0)

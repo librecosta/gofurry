@@ -89,7 +89,7 @@ func TestEditorialGameMediaPostgreSQL(t *testing.T) {
 	if len(refs) != 2 || !slices.ContainsFunc(refs, func(ref dbgen.AssetReferencesRow) bool { return ref.Kind == "game_draft_content" }) {
 		t.Fatalf("draft asset references: %+v", refs)
 	}
-	market := ChannelMarket{Region: cfg.Deployment.Region, Egress: strings.ToLower(cfg.Deployment.Region)}
+	market := ChannelMarket{}
 	_, err = s.PublicGameProfile(ctx, market, game.PublicID, "en")
 	want(t, err, ErrNotFound)
 	_, err = publishCatalogGame(t, ctx, s, game)
@@ -168,7 +168,7 @@ func TestGameEditorialAuthorityPostgreSQL(t *testing.T) {
 	}
 	game, err := s.CreateGame(ctx, input)
 	ok(t, err)
-	market := ChannelMarket{Region: cfg.Deployment.Region, Egress: strings.ToLower(cfg.Deployment.Region)}
+	market := ChannelMarket{}
 	_, err = s.PublicGameProfile(ctx, market, game.PublicID, "en")
 	want(t, err, ErrNotFound)
 	game, err = publishCatalogGame(t, ctx, s, game)

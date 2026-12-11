@@ -118,13 +118,13 @@ INSERT INTO site_web_v2_changes(id,site_id,address_id,address_from,purpose,sourc
 	service := catalog.New(pool).WithAssets(storage.New(platform.StorageConfig{PublicBaseURL: "https://media.yearbook.test"}))
 	app := fiber.New(fiber.Config{JSONEncoder: platform.MarshalJSON})
 	const previewToken = "channel-yearbook-test-token"
-	for _, region := range []string{"CN", "INTL"} {
-		group := app.Group("/"+region, middleware.PublicVisibility(region, previewToken, pool))
+	for _, mode := range []struct{ name, token string }{{"sfw", ""}, {"preview", previewToken}} {
+		group := app.Group("/"+mode.name, middleware.PublicVisibility(mode.token, pool))
 		group.Get("/sites/yearbook", handlers.ChannelYearbook(service.SitesYearbook))
 		group.Get("/games/yearbook", handlers.ChannelYearbook(func(ctx context.Context, year int32) (catalog.GamesYearbook, error) {
-			return service.GamesYearbook(ctx, year, "us")
+			return service.GamesYearbook(ctx, year, catalog.ChannelMarket{Egress: "us"})
 		}))
-		market := catalog.ChannelMarket{Region: region, Egress: "us"}
+		market := catalog.ChannelMarket{Egress: "us"}
 		group.Get("/games/calendar", handlers.GameCalendar(service, market))
 		group.Get("/games/calendar/tba", handlers.GameCalendarTBA(service, market))
 		group.Get("/games/events/:publicID", handlers.GameEvent(service, market))
@@ -151,7 +151,7 @@ INSERT INTO site_web_v2_changes(id,site_id,address_id,address_from,purpose,sourc
 		}
 		return res.Header.Get("Cache-Control")
 	}
-	req := httptest.NewRequest("GET", "/INTL/games/yearbook?year=2022", nil)
+	req := httptest.NewRequest("GET", "/preview/games/yearbook?year=2022", nil)
 	req.Header.Set("X-GoFurry-Content-Mode", "NSFW")
 	res, err := app.Test(req)
 	siteMust(t, err)
@@ -161,21 +161,21 @@ INSERT INTO site_web_v2_changes(id,site_id,address_id,address_from,purpose,sourc
 	}
 	checkGameCalendarFacts(t, get)
 	var games catalog.GamesYearbook
-	get("/CN/games/yearbook?year=2020", "NSFW", 200, &games)
+	get("/sfw/games/yearbook?year=2020", "NSFW", 200, &games)
 	if games.Metrics.Released != 3 || games.Metrics.Added != 0 || *games.Months[1].Released != 1 || *games.Months[3].Released != 0 ||
 		len(games.ReleaseQuarters) != 1 || games.ReleaseQuarters[0].Quarter != 2 || games.ReleaseQuarters[0].Games != 1 || games.YearPrecisionReleases != 1 ||
 		slices.Contains(games.Years, 2021) || slices.Contains(games.Years, 2022) {
 		t.Fatalf("unexpected release precision or visible years: %+v", games)
 	}
-	get("/INTL/games/yearbook?year=2024&locale=zh", "", 200, &games)
+	get("/preview/games/yearbook?year=2024&locale=zh", "", 200, &games)
 	if games.Metrics.Added != 4 || games.Metrics.Released != 0 || games.Metrics.ChangedGames != 1 || games.Metrics.OfficialUpdates != 1 ||
 		games.Changes["game_price_increased"] != 2 || games.Coverage.PlayerGames != 1 || games.Coverage.PlayerGameDays != 1 ||
 		games.Coverage.PriceGames != 1 || games.Coverage.PriceGameDays != 1 {
 		t.Fatalf("unexpected addition or changes: %+v", games)
 	}
-	get("/CN/games/yearbook?year=2022", "NSFW", 404, nil)
-	get("/INTL/games/yearbook?year=2022", "SFW", 404, nil)
-	if cache := get("/INTL/games/yearbook?year=2022", "NSFW", 200, &games); cache != "private, no-store" ||
+	get("/sfw/games/yearbook?year=2022", "NSFW", 404, nil)
+	get("/preview/games/yearbook?year=2022", "SFW", 404, nil)
+	if cache := get("/preview/games/yearbook?year=2022", "NSFW", 200, &games); cache != "private, no-store" ||
 		games.Metrics.Released != 1 || *games.Months[5].Released != 1 {
 		t.Fatalf("opt-in month-precision release/cache: %+v (%s)", games, cache)
 	}
@@ -191,21 +191,21 @@ INSERT INTO site_web_v2_changes(id,site_id,address_id,address_from,purpose,sourc
 			} `json:"release_window"`
 		}
 	}
-	get("/CN/games/yearbook/releases?year=2020", "NSFW", 200, &works)
+	get("/sfw/games/yearbook/releases?year=2020", "NSFW", 200, &works)
 	if works.Total != 3 || len(works.Items) != 3 || works.Items[0].ReleaseWindow.Precision != "quarter" ||
 		works.Items[0].ReleaseWindow.End != "2020-06-30" || works.Items[1].ReleaseWindow.Start != "2020-02-29" ||
 		works.Items[2].ReleaseWindow.Precision != "year" {
 		t.Fatalf("unexpected release list or date precision: %+v", works)
 	}
-	get("/INTL/games/yearbook/discoveries?year=2024", "SFW", 200, &works)
+	get("/preview/games/yearbook/discoveries?year=2024", "SFW", 200, &works)
 	if works.Total != 4 || len(works.Items) != 4 {
 		t.Fatalf("unexpected discovery count: %+v", works)
 	}
-	get("/CN/games/yearbook/releases?year=2022", "NSFW", 200, &works)
+	get("/sfw/games/yearbook/releases?year=2022", "NSFW", 200, &works)
 	if works.Total != 0 || len(works.Items) != 0 {
-		t.Fatal("CN releases exposed NSFW")
+		t.Fatal("SFW releases exposed NSFW")
 	}
-	if cache := get("/INTL/games/yearbook/releases?year=2022", "NSFW", 200, &works); cache != "private, no-store" ||
+	if cache := get("/preview/games/yearbook/releases?year=2022", "NSFW", 200, &works); cache != "private, no-store" ||
 		works.Total != 1 || works.Items[0].ReleaseWindow.Precision != "month" {
 		t.Fatalf("unexpected opt-in release: %+v (%s)", works, cache)
 	}
@@ -214,11 +214,11 @@ INSERT INTO site_web_v2_changes(id,site_id,address_id,address_from,purpose,sourc
 		Locale    string
 		Summary   string
 	}
-	get("/INTL/games/yearbook/updates?year=2024&locale=zh", "", 200, &updates)
+	get("/preview/games/yearbook/updates?year=2024&locale=zh", "", 200, &updates)
 	if len(updates) != 1 || updates[0].Locale != "zh" || updates[0].ArticleID == "" || updates[0].Summary != "Update" {
 		t.Fatalf("unexpected deduplicated localized updates: %+v", updates)
 	}
-	get("/INTL/games/yearbook/updates?year=2024&locale=en", "", 200, &updates)
+	get("/preview/games/yearbook/updates?year=2024&locale=en", "", 200, &updates)
 	if len(updates) != 1 || updates[0].Locale != "en" {
 		t.Fatalf("unexpected localized updates: %+v", updates)
 	}
@@ -226,7 +226,7 @@ INSERT INTO site_web_v2_changes(id,site_id,address_id,address_from,purpose,sourc
 		Games      int
 		Dimensions map[string]struct{ Known int }
 	}
-	get("/CN/games/yearbook/landscape?year=2020&locale=zh", "", 200, &landscape)
+	get("/sfw/games/yearbook/landscape?year=2020&locale=zh", "", 200, &landscape)
 	if landscape.Games != 3 || landscape.Dimensions["platforms"].Known != 0 || landscape.Dimensions["channels"].Known != 3 {
 		t.Fatalf("unexpected landscape: %+v", landscape)
 	}
@@ -263,17 +263,17 @@ INSERT INTO steam_game_changes(binding_id,day,code,market,locale,egress,before_v
 			Samples, Days int
 		}
 	}
-	get("/CN/games/yearbook/players?year=2024", "NSFW", 200, &players)
+	get("/sfw/games/yearbook/players?year=2024", "NSFW", 200, &players)
 	if players.Games != 2 || players.Samples != 3 || players.Days != 3 || players.Months[0].Average != nil ||
 		players.Months[1].Games == nil || *players.Months[1].Games != 2 || *players.Months[1].Average != 52.5 ||
 		players.Peak[0].Value != 100 || players.Average[1].Value != 5 || players.Average[1].Samples != 2 {
 		t.Fatalf("unexpected cross-exit, zero, or historical player observations: %+v", players)
 	}
-	get("/CN/games/yearbook?year=2024", "NSFW", 200, &games)
+	get("/sfw/games/yearbook?year=2024", "NSFW", 200, &games)
 	if games.Coverage.PlayerGames != int64(players.Games) || games.Coverage.PlayerGameDays != int64(players.Days) {
 		t.Fatalf("overview included observations from an unselected Steam source: %+v", games.Coverage)
 	}
-	get("/INTL/games/yearbook/players?year=2024", "NSFW", 200, &players)
+	get("/preview/games/yearbook/players?year=2024", "NSFW", 200, &players)
 	if players.Games != 3 || players.Peak[0].Value != 3000 {
 		t.Fatalf("unexpected opt-in player ranking: %+v", players)
 	}
@@ -287,21 +287,21 @@ INSERT INTO steam_game_changes(binding_id,day,code,market,locale,egress,before_v
 			Previous string `json:"previous_observed_at"`
 		}
 	}
-	get("/INTL/games/yearbook/changes?year=2024&category=price", "", 200, &changes)
+	get("/preview/games/yearbook/changes?year=2024&category=price", "", 200, &changes)
 	if changes.Total != 2 || changes.Games != 1 || len(changes.Items) != 2 || changes.Items[0].Currency == changes.Items[1].Currency {
 		t.Fatalf("unexpected price scopes or deduplication: %+v", changes)
 	}
-	get("/INTL/games/yearbook/changes?year=2023&category=platform", "NSFW", 200, &changes)
+	get("/preview/games/yearbook/changes?year=2023&category=platform", "NSFW", 200, &changes)
 	if changes.Total != 14 || len(changes.Items) != 12 || changes.Items[0].Previous == "" || changes.After == "" {
 		t.Fatalf("unexpected first change page: %+v", changes)
 	}
 	last, cursor := changes.Items[11].ID, changes.After
 	page := "/games/yearbook/changes?year=2023&category=platform&after=" + cursor
-	get("/CN"+page, "NSFW", 400, nil)
-	get("/INTL"+page, "SFW", 400, nil)
-	get("/INTL"+strings.Replace(page, "category=platform", "category=price", 1), "NSFW", 400, nil)
+	get("/sfw"+page, "NSFW", 400, nil)
+	get("/preview"+page, "SFW", 400, nil)
+	get("/preview"+strings.Replace(page, "category=platform", "category=price", 1), "NSFW", 400, nil)
 	changes.After = ""
-	get("/INTL"+page, "NSFW", 200, &changes)
+	get("/preview"+page, "NSFW", 200, &changes)
 	if changes.Total != 14 || len(changes.Items) != 2 || changes.After != "" || changes.Items[0].ID == last {
 		t.Fatalf("unexpected second change page: %+v", changes)
 	}
@@ -309,63 +309,63 @@ INSERT INTO steam_game_changes(binding_id,day,code,market,locale,egress,before_v
 		Views, Clicks *int
 		ViewLeaders   []struct{ Value int } `json:"view_leaders"`
 	}
-	get("/CN/games/yearbook/attention?year=2024", "NSFW", 200, &attention)
+	get("/sfw/games/yearbook/attention?year=2024", "NSFW", 200, &attention)
 	if attention.Views == nil || *attention.Views != 16 || *attention.Clicks != 7 ||
 		len(attention.ViewLeaders) != 1 || attention.ViewLeaders[0].Value != 16 {
 		t.Fatalf("unexpected public attention: %+v", attention)
 	}
-	get("/INTL/games/yearbook/attention?year=2024", "NSFW", 200, &attention)
+	get("/preview/games/yearbook/attention?year=2024", "NSFW", 200, &attention)
 	if *attention.Views != 66 || *attention.Clicks != 27 || attention.ViewLeaders[0].Value != 50 {
 		t.Fatalf("unexpected opt-in attention: %+v", attention)
 	}
-	get("/INTL/games/yearbook/attention?year=2020", "", 200, &attention)
+	get("/preview/games/yearbook/attention?year=2020", "", 200, &attention)
 	if attention.Views != nil || attention.Clicks != nil || len(attention.ViewLeaders) != 0 {
 		t.Fatalf("unobserved attention appears as zero: %+v", attention)
 	}
-	get("/CN/games/yearbook?year=2025", "", 200, &games)
-	get("/CN/games/yearbook/attention?year=2025", "", 200, &attention)
+	get("/sfw/games/yearbook?year=2025", "", 200, &games)
+	get("/sfw/games/yearbook/attention?year=2025", "", 200, &attention)
 	if games.Metrics.Added != 0 || attention.Views == nil || *attention.Views != 4 || *attention.Clicks != 0 {
 		t.Fatalf("attention-only year or true zero clicks were lost: %+v %+v", games, attention)
 	}
 	var sites catalog.SitesYearbook
-	get("/CN/sites/yearbook?year=2024", "NSFW", 200, &sites)
+	get("/sfw/sites/yearbook?year=2024", "NSFW", 200, &sites)
 	if sites.Metrics.Added != 1 || sites.Metrics.Observed != 1 || sites.Metrics.OperatingChanges != 1 || sites.Metrics.TechnicalChanges != 1 ||
 		sites.Metrics.AddressMigrations != 1 || sites.Coverage.SiteDays != 1 || sites.Coverage.ObservedDays != 1 || len(sites.Coverage.Days) != 366 ||
 		sites.Coverage.Days[59].Day != "2024-02-29" || sites.Coverage.Days[59].Sites != 1 || sites.Coverage.Days[60].Sites != 0 {
 		t.Fatalf("unexpected closed-site counts or leap day coverage: %+v", sites.Metrics)
 	}
-	get("/INTL/sites/yearbook?year=2022", "", 404, nil)
-	get("/INTL/sites/yearbook?year=2022", "NSFW", 200, &sites)
+	get("/preview/sites/yearbook?year=2022", "", 404, nil)
+	get("/preview/sites/yearbook?year=2022", "NSFW", 200, &sites)
 	checkNativeSitesYearbookSections(t, ctx, pool, get)
 	_, err = pool.Exec(ctx, `UPDATE sites SET content_rating='nsfw' WHERE public_id='b004000000000011';
  UPDATE games SET status='archived',published_at=NULL,archived_at=now() WHERE public_id='b004000000000005';`)
 	siteMust(t, err)
-	get("/CN/sites/yearbook?year=2024", "NSFW", 404, nil)
-	get("/INTL/sites/yearbook?year=2024", "NSFW", 200, &sites)
-	get("/INTL/games/yearbook?year=2022", "NSFW", 404, nil)
-	get("/INTL/games/yearbook/players?year=2024", "NSFW", 200, &players)
+	get("/sfw/sites/yearbook?year=2024", "NSFW", 404, nil)
+	get("/preview/sites/yearbook?year=2024", "NSFW", 200, &sites)
+	get("/preview/games/yearbook?year=2022", "NSFW", 404, nil)
+	get("/preview/games/yearbook/players?year=2024", "NSFW", 200, &players)
 	if players.Games != 2 || players.Peak[0].Value != 100 {
 		t.Fatalf("archived game remained in historical rankings: %+v", players)
 	}
 	_, err = pool.Exec(ctx, `UPDATE games SET content_rating='nsfw' WHERE public_id='b004000000000001';
  UPDATE games SET status='draft',published_at=NULL WHERE public_id='b004000000000002';`)
 	siteMust(t, err)
-	get("/CN/games/yearbook/releases?year=2020", "NSFW", 200, &works)
+	get("/sfw/games/yearbook/releases?year=2020", "NSFW", 200, &works)
 	if works.Total != 1 {
 		t.Fatalf("old release membership after reclassification and withdrawal: %+v", works)
 	}
-	get("/INTL/games/yearbook/releases?year=2020", "NSFW", 200, &works)
+	get("/preview/games/yearbook/releases?year=2020", "NSFW", 200, &works)
 	if works.Total != 2 {
 		t.Fatalf("opt-in release membership after withdrawal: %+v", works)
 	}
-	get("/INTL/games/yearbook/updates?year=2024", "SFW", 200, &updates)
+	get("/preview/games/yearbook/updates?year=2024", "SFW", 200, &updates)
 	if len(updates) != 0 {
 		t.Fatalf("announcement remained visible after reclassification: %+v", updates)
 	}
-	get("/CN/games/yearbook?year=2021", "", 404, nil)
-	get("/CN/sites/yearbook?year=9999", "", 404, nil)
+	get("/sfw/games/yearbook?year=2021", "", 404, nil)
+	get("/sfw/sites/yearbook?year=9999", "", 404, nil)
 	now := time.Now().UTC()
-	get(fmt.Sprintf("/CN/games/yearbook?year=%d", now.Year()), "", 200, &games)
+	get(fmt.Sprintf("/sfw/games/yearbook?year=%d", now.Year()), "", 200, &games)
 	if !games.Current || games.Metrics.Released != 0 || len(games.Months) != 12 ||
 		(now.Month() < time.December && games.Months[now.Month()].Added != nil) {
 		t.Fatalf("unexpected current-year cutoff or future months: %+v", games)
@@ -414,79 +414,79 @@ VALUES
  ('b004000000000029','archived','[{"locale":"en","name":"Archived review"}]','sfw','community','','online','','','UTC','2014-01-01','2014-01-02',false);`)
 	siteMust(t, err)
 	for _, year := range []int{2015, 2016} {
-		get(fmt.Sprintf("/CN/games/yearbook?year=%d", year), "NSFW", 200, &games)
+		get(fmt.Sprintf("/sfw/games/yearbook?year=%d", year), "NSFW", 200, &games)
 		if games.Metrics.Released != 0 || games.Metrics.Added != 0 || !slices.Contains(games.Years, int32(year)) {
 			t.Fatalf("public event-only year missing: %+v", games)
 		}
 	}
 	for _, year := range []int{2014, 2017, 2018, 2019} {
-		get(fmt.Sprintf("/CN/games/yearbook?year=%d", year), "NSFW", 404, nil)
+		get(fmt.Sprintf("/sfw/games/yearbook?year=%d", year), "NSFW", 404, nil)
 	}
-	get("/INTL/games/yearbook?year=2018", "", 404, nil)
-	if cache := get("/INTL/games/yearbook?year=2018", "NSFW", 200, &games); cache != "private, no-store" {
+	get("/preview/games/yearbook?year=2018", "", 404, nil)
+	if cache := get("/preview/games/yearbook?year=2018", "NSFW", 200, &games); cache != "private, no-store" {
 		t.Fatalf("event-only opt-in cache: %s", cache)
 	}
 	_, err = pool.Exec(ctx, "UPDATE game_events SET status='draft' WHERE public_id='b004000000000025'")
 	siteMust(t, err)
-	get("/CN/games/yearbook?year=2015", "", 404, nil)
+	get("/sfw/games/yearbook?year=2015", "", 404, nil)
 }
 
 func checkGameCalendarFacts(t *testing.T, get func(string, string, int, any) string) {
 	t.Helper()
 	var data catalog.GameCalendar
-	get("/CN/games/calendar?year=2020&kind=games", "NSFW", 200, &data)
+	get("/sfw/games/calendar?year=2020&kind=games", "NSFW", 200, &data)
 	if len(data.DatedGames) != 1 || data.DatedGames[0].Day != "2020-02-29" || data.DatedGames[0].Text.Locale != "en" ||
 		len(data.WindowedGames) != 2 || len(data.Events) != 0 ||
 		data.WindowedGames[0].Chronology.Precision != "year" || data.WindowedGames[1].Chronology.Precision != "quarter" {
 		t.Fatalf("unexpected 2020 schedule: %+v", data)
 	}
-	get("/CN/games/calendar?year=2021", "", 200, &data)
+	get("/sfw/games/calendar?year=2021", "", 200, &data)
 	if len(data.DatedGames)+len(data.WindowedGames) != 0 {
 		t.Fatal("first observation was used as an actual release date")
 	}
-	get("/CN/games/calendar?year=2022&quarter=2", "NSFW", 200, &data)
+	get("/sfw/games/calendar?year=2022&quarter=2", "NSFW", 200, &data)
 	if len(data.WindowedGames) != 0 {
-		t.Fatal("CN calendar included a hidden game")
+		t.Fatal("SFW calendar included a hidden game")
 	}
-	cache := get("/INTL/games/calendar?year=2022&quarter=2", "NSFW", 200, &data)
+	cache := get("/preview/games/calendar?year=2022&quarter=2", "NSFW", 200, &data)
 	if cache != "private, no-store" || len(data.WindowedGames) != 1 || data.WindowedGames[0].Chronology.Precision != "month" {
 		t.Fatalf("missing opt-in monthly release: %+v (%s)", data, cache)
 	}
-	get("/INTL/games/calendar?year=2020&month=2&quarter=1", "", 400, nil)
-	get("/CN/games/calendar?from=2020-01-01&until=2022-01-01", "", 400, nil)
+	get("/preview/games/calendar?year=2020&month=2&quarter=1", "", 400, nil)
+	get("/sfw/games/calendar?from=2020-01-01&until=2022-01-01", "", 400, nil)
 }
 
 func checkGameCalendarEvents(t *testing.T, get func(string, string, int, any) string) {
 	t.Helper()
 	var data catalog.GameCalendar
-	get("/CN/games/calendar?year=2023&month=2&kind=games", "", 200, &data)
+	get("/sfw/games/calendar?year=2023&month=2&kind=games", "", 200, &data)
 	if len(data.DatedGames) != 2 || data.DatedGames[0].Phase != "upcoming_overdue" ||
 		data.DatedGames[1].Phase != "early_access" || !data.DatedGames[1].EarlyAccess {
 		t.Fatalf("expected one overdue release and one Early Access schedule: %+v", data.DatedGames)
 	}
 	var tba catalog.GameCalendarTBA
-	get("/CN/games/calendar/tba", "", 200, &tba)
+	get("/sfw/games/calendar/tba", "", 200, &tba)
 	if len(tba.Items) != 1 || tba.Items[0].Phase != "upcoming_tba" || tba.Items[0].Chronology != nil || tba.Items[0].Day != "" {
 		t.Fatalf("TBA item received a calendar date: %+v", tba)
 	}
-	get("/CN/games/calendar?year=2020&month=12&kind=events", "NSFW", 200, &data)
+	get("/sfw/games/calendar?year=2020&month=12&kind=events", "NSFW", 200, &data)
 	if len(data.Events) != 1 || !data.Events[0].Cancelled || !data.Events[0].AllDay || data.Events[0].StartDate != "2020-12-31" || data.Events[0].EndDate != "2021-01-02" {
 		t.Fatalf("cross-year all-day event changed dates: %+v", data.Events)
 	}
-	get("/INTL/games/calendar?year=2021&month=1&kind=events", "NSFW", 200, &data)
+	get("/preview/games/calendar?year=2021&month=1&kind=events", "NSFW", 200, &data)
 	if len(data.Events) != 1 || data.Events[0].TimeStatus != "ended" || data.Events[0].Text.Locale != "en" {
 		t.Fatalf("events do not respect the exclusive midnight boundary: %+v", data.Events)
 	}
-	get("/INTL/games/calendar?year=2020&kind=events", "NSFW", 200, &data)
+	get("/preview/games/calendar?year=2020&kind=events", "NSFW", 200, &data)
 	if len(data.Events) != 2 || data.Events[1].StartAt == nil || data.Events[1].EndDate != "2021-01-01" || data.Events[1].StartAt.Format(time.RFC3339) != "2020-12-31T22:00:00Z" {
 		t.Fatalf("timed event UTC span is incorrect: %+v", data.Events)
 	}
-	get("/CN/games/events/b004000000000024", "NSFW", 404, nil)
-	get("/INTL/games/events/b004000000000024", "", 404, nil)
-	get("/INTL/games/events/b004000000000022", "NSFW", 404, nil)
-	get("/INTL/games/events/b004000000000023", "NSFW", 404, nil)
+	get("/sfw/games/events/b004000000000024", "NSFW", 404, nil)
+	get("/preview/games/events/b004000000000024", "", 404, nil)
+	get("/preview/games/events/b004000000000022", "NSFW", 404, nil)
+	get("/preview/games/events/b004000000000023", "NSFW", 404, nil)
 	var event catalog.GameEvent
-	get("/INTL/games/events/b004000000000024?locale=zh", "NSFW", 200, &event)
+	get("/preview/games/events/b004000000000024?locale=zh", "NSFW", 200, &event)
 	if event.Text.Name != "Timed fixture" || event.TimeZone != "Asia/Shanghai" || event.Text.Locale != "en" || event.Format != "hybrid" {
 		t.Fatalf("unexpected activity detail: %+v", event)
 	}

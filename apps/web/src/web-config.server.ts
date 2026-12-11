@@ -3,7 +3,6 @@ import { isIP, SocketAddress } from 'node:net'
 import { load } from 'js-yaml'
 
 type WebConfig = {
-  region: 'CN' | 'INTL'
   api_origin: string
   public_origin?: string
   web_read_token?: string
@@ -44,16 +43,14 @@ export function webConfig(): Readonly<WebConfig> {
   try {
     const data: unknown = load(readFileSync(path, 'utf8'))
     if (!data || typeof data !== 'object' || Array.isArray(data) ||
-        Object.keys(data).some(key => !['region', 'api_origin', 'public_origin', 'web_read_token', 'nsfw_confirmation_key', 'trusted_proxies'].includes(key))) throw new Error()
-    const { region, api_origin, public_origin, web_read_token, nsfw_confirmation_key, trusted_proxies = [] } = data as Partial<WebConfig>
-    if (region !== 'CN' && region !== 'INTL') throw new Error()
+        Object.keys(data).some(key => !['api_origin', 'public_origin', 'web_read_token', 'nsfw_confirmation_key', 'trusted_proxies'].includes(key))) throw new Error()
+    const { api_origin, public_origin, web_read_token, nsfw_confirmation_key, trusted_proxies = [] } = data as Partial<WebConfig>
     for (const key of [web_read_token, nsfw_confirmation_key]) {
       if (key !== undefined && (typeof key !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(key) ||
         Buffer.from(key, 'base64url').toString('base64url') !== key)) throw new Error()
     }
     if (!Array.isArray(trusted_proxies)) throw new Error()
     config = Object.freeze({
-      region,
       api_origin: origin(api_origin),
       public_origin: public_origin === undefined ? undefined : origin(public_origin),
       web_read_token,
@@ -66,6 +63,6 @@ export function webConfig(): Readonly<WebConfig> {
     })
     return config
   } catch {
-    throw new Error('Invalid GoFurry Web YAML; check region, origins and public API access settings')
+    throw new Error('Invalid GoFurry Web YAML; check origins and public API access settings')
   }
 }

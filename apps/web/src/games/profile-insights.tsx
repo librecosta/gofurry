@@ -163,7 +163,7 @@ function timelineEvents(data: Insights, profile: Profile, locale: Locale): Event
 }
 
 function Timeline({ data, page }: { data: Insights; page: ReadyProfile }) {
-  const { locale, region, profile } = page
+  const { locale, profile } = page
   const m = profileCopy[locale]
   const c = copy[locale]
   const [kind, setKind] = useState<'all' | Event['kind']>('all')
@@ -185,7 +185,7 @@ function Timeline({ data, page }: { data: Insights; page: ReadyProfile }) {
         <span className={styles.eventIcon}><Icon size={16} aria-hidden /><span className={styles.accessible}>{c[event.kind]}</span></span>
         <div>
           {newsArticleID(article) ? <InternalLink variant="footer"
-            to={entityPath('games', profile.public_id, profile.slug, locale, region)} search={{ article }} hash="news">{event.title}</InternalLink>
+            to={entityPath('games', profile.public_id, profile.slug, locale)} search={{ article }} hash="news">{event.title}</InternalLink>
             : external ? <Link href={external} variant="footer" externalIcon target="_blank" rel="noopener noreferrer">{event.title}</Link>
               : <strong>{event.title}</strong>}
           {event.detail && <span className={styles.eventDetail}>{event.detail}</span>}
@@ -273,14 +273,14 @@ const insightsReuseMs = 60_000
 export default function ProfileInsights({ page, sources, market, onMarketChange, sample, cache }: {
   page: ReadyProfile; sources: GameSource[]; market: Country; onMarketChange: (market: Country) => void; sample?: InsightsSample; cache: InsightsCache
 }) {
-  const { id, locale, region } = page
+  const { id, locale } = page
   const m = profileCopy[locale]
   const c = copy[locale]
   const [app, setApp] = useState(sources[0]?.external_key)
   const [range, setRange] = useState(30)
   const [revision, retry] = useState(0)
   const [result, setResult] = useState<{ key: string; data?: Insights }>()
-  const sourceKey = [region, locale, id, app].join('/') + '/'
+  const sourceKey = [locale, id, app].join('/') + '/'
   const key = sourceKey + market + '/' + range
   const source = sources.find(source => source.external_key === app)
   const cached = cache.get(key)
@@ -295,7 +295,7 @@ export default function ProfileInsights({ page, sources, market, onMarketChange,
     const existing = cache.get(key)
     if (!app || sample || (existing && existing.expiresAt > Date.now())) return
     const controller = new AbortController()
-    readGameExtra({ data: { id, locale, region, app, country: market, range, view: 'insights' }, signal: controller.signal }).then(reply => {
+    readGameExtra({ data: { id, locale, app, country: market, range, view: 'insights' }, signal: controller.signal }).then(reply => {
       if (controller.signal.aborted) return
       const value = reply.state === 'ready' && 'price_days' in reply.data && reply.data.store_country === market && reply.data.app_id === app
         ? reply.data : undefined
@@ -307,7 +307,7 @@ export default function ProfileInsights({ page, sources, market, onMarketChange,
       setResult({ key, data: value })
     }, () => { if (!controller.signal.aborted) setResult({ key }) })
     return () => controller.abort()
-  }, [key, id, locale, region, app, market, range, revision, sample, cache])
+  }, [key, id, locale, app, market, range, revision, sample, cache])
 
   if (!source) return null
   const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format

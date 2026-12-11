@@ -7,25 +7,23 @@ import { entityPath, isPublicID } from '../catalog/public-path'
 import { publicOrigin } from '../catalog/public-origin.server'
 import type { CatalogParams } from '../catalog/detail'
 import { defaultLocale } from '../locale-path'
-import type { Locale, Region } from '../locale-path'
+import type { Locale } from '../locale-path'
 import { publicSlug, type List } from './data'
 import { galleryCursor, selectPublishedGallery } from './published-media'
 import { countries, newsArticleID, profileMediaURL, profileTab, storyURL, validApp, type NewsArticle, type Country, type Insights, type Profile, type Related, type Story } from './profile-data'
 
-type Identity = { id: string; locale: Locale; region: Region }
+type Identity = { id: string; locale: Locale }
 type Extra = Identity & { app?: string; country?: Country; range?: number; after?: string }
 type Page = { state: 'ready'; profile: Profile; origin: string }
 export type ProfilePage = Identity & (Page & { article?: NewsArticle | null; articleID?: string } | { state: 'unavailable' })
 
 function validate<T extends Identity>(input: T): T {
   if (!input || typeof input.id !== 'string' || !isPublicID(input.id) ||
-      !['en','zh'].includes(input.locale) || !['CN','INTL'].includes(input.region)) throw new Error('Invalid game profile request')
+      !['en','zh'].includes(input.locale)) throw new Error('Invalid game profile request')
   return input
 }
 
 async function fetchProfile(input: Identity, suffix: string, query: URLSearchParams, limit = 0) {
-  const region = webConfig().region
-  if (region !== input.region) throw new Error('Game API region mismatch')
   const url = new URL('/api/v1/games/' + input.id + suffix, webConfig().api_origin)
   url.search = query.toString()
   const response = await readCatalogAPI(url, AbortSignal.any([AbortSignal.timeout(3000), getRequest().signal]))
@@ -126,7 +124,7 @@ export const readGameArticle = createServerFn({ method: 'GET' }).validator((inpu
   } catch { return null }
 })
 
-export async function loadGameProfile(params: CatalogParams, pathname: string, region: Region, signal: AbortSignal, search = ''): Promise<ProfilePage> {
+export async function loadGameProfile(params: CatalogParams, pathname: string, signal: AbortSignal, search = ''): Promise<ProfilePage> {
   const paramsSearch = new URLSearchParams(search)
   const article = paramsSearch.get('article')
   const articleID = newsArticleID(article) ? article : undefined
@@ -134,26 +132,26 @@ export async function loadGameProfile(params: CatalogParams, pathname: string, r
   const path = (language ? '/' + language : '') + '/games/' + id + (slug ? '/' + slug : '')
   if ((pathname !== path && pathname !== path + '/') || !isPublicID(id) ||
       (language !== undefined && language !== 'en' && language !== 'zh')) throw notFound()
-  const locale = language ?? defaultLocale(region)
-  const result = await readProfile({ data: { id, locale, region }, signal })
+  const locale = language ?? defaultLocale()
+  const result = await readProfile({ data: { id, locale }, signal })
   if (result.state === 'missing') throw notFound()
-  if (result.state !== 'ready') return { state: 'unavailable', locale, region, id }
-  const canonicalPath = entityPath('games', id, result.profile.slug, locale, region)
+  if (result.state !== 'ready') return { state: 'unavailable', locale, id }
+  const canonicalPath = entityPath('games', id, result.profile.slug, locale)
   const tab = profileTab(paramsSearch.get('tab'))
   const articlePath = articleID ? '?article=' + articleID + '#news' : tab === 'overview' ? '' : '?tab=' + tab
   if (pathname !== canonicalPath) throw redirect({ href: canonicalPath + articlePath, statusCode: 301, headers: { 'Cache-Control': 'no-store' } })
-  const fullArticle = articleID ? await readGameArticle({ data: { id, locale, region, article: articleID }, signal }) : undefined
-  return { ...result, locale, region, id, articleID, article: fullArticle }
+  const fullArticle = articleID ? await readGameArticle({ data: { id, locale, article: articleID }, signal }) : undefined
+  return { ...result, locale, id, articleID, article: fullArticle }
 }
 
 export function profileHead(page?: ProfilePage) {
   if (page?.state !== 'ready') return { meta: [{ name: 'robots', content: 'noindex' }] }
-  const { profile, origin, id, locale, region } = page
+  const { profile, origin, id, locale } = page
   const translation = profile.localizations.find(c => c.locale === locale)
   const display = translation ?? profile.localizations[0]
   const name = display?.name ?? id
   const cover = profileMediaURL(profile.gallery_presentation?.cover?.full_url ?? profile.gallery_presentation?.cover?.thumbnail_url)
-  const canonical = translation ? new URL(entityPath('games', id, profile.slug, locale, region), origin).href : undefined
+  const canonical = translation ? new URL(entityPath('games', id, profile.slug, locale), origin).href : undefined
   return {
     meta: [{ title: name }, { property: 'og:title', content: name }, { property: 'og:type', content: 'website' },
       ...(canonical ? [{ property: 'og:url', content: canonical }] : []),
@@ -162,7 +160,7 @@ export function profileHead(page?: ProfilePage) {
       ...(!translation ? [{ name: 'robots', content: 'noindex, follow' }] : []),
     ],
     links: [...(canonical ? [{ rel: 'canonical', href: canonical }] : []), ...profile.localizations.map(c => ({
-      rel: 'alternate', hrefLang: c.locale, href: new URL(entityPath('games', id, profile.slug, c.locale, region), origin).href,
+      rel: 'alternate', hrefLang: c.locale, href: new URL(entityPath('games', id, profile.slug, c.locale), origin).href,
     }))],
   }
 }

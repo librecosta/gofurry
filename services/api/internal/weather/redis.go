@@ -18,7 +18,7 @@ func (s *Service) sharedFetch(ctx context.Context, lat, lon float64, lang, key s
 	if s.redis == nil {
 		return s.provider.Fetch(ctx, lat, lon, lang)
 	}
-	key = platform.RedisKey(s.region, "weather", key)
+	key = s.redis.Key("weather", key)
 	read := func() (*observation, bool, bool) {
 		data, hit, available := platform.RedisRead(ctx, s.redis, key)
 		var value sharedObservation
@@ -40,7 +40,7 @@ func (s *Service) sharedFetch(ctx context.Context, lat, lon float64, lang, key s
 		}
 	}
 	if available {
-		_, cooling, reachable := platform.RedisRead(ctx, s.redis, platform.RedisKey(s.region, "weather", "cooldown"))
+		_, cooling, reachable := platform.RedisRead(ctx, s.redis, s.redis.Key("weather", "cooldown"))
 		if cooling {
 			return fallback, ErrUnavailable
 		}
@@ -84,7 +84,7 @@ func (s *Service) sharedFetch(ctx context.Context, lat, lon float64, lang, key s
 		if err == nil && data != nil {
 			encoded, _ := json.Marshal(sharedObservation{Current: data.current, Attributions: data.attributions})
 			ttl := maxAge - s.now().Sub(data.current.FetchedAt)
-			platform.RedisWrite(ctx, s.redis, key, platform.RedisKey(s.region, "weather", "index"), encoded, ttl, maxEntries)
+			platform.RedisWrite(ctx, s.redis, key, s.redis.Key("weather", "index"), encoded, ttl, maxEntries)
 		} else {
 			cooldown := 15 * time.Second
 			var upstream *upstreamError
@@ -92,7 +92,7 @@ func (s *Service) sharedFetch(ctx context.Context, lat, lon float64, lang, key s
 				cooldown = upstream.cooldown
 			}
 			limited, cancel := context.WithTimeout(context.WithoutCancel(ctx), 250*time.Millisecond)
-			s.redis.SetNX(limited, platform.RedisKey(s.region, "weather", "cooldown"), "1", cooldown)
+			s.redis.SetNX(limited, s.redis.Key("weather", "cooldown"), "1", cooldown)
 			cancel()
 		}
 	}

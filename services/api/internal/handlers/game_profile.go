@@ -27,14 +27,11 @@ func gameProfileParams(c fiber.Ctx, names ...string) (map[string]string, bool) {
 	return params, valid
 }
 
-func profileLocale(market catalog.ChannelMarket, value string) string {
+func profileLocale(value string) string {
 	if value != "" {
 		return value
 	}
-	if market.Region == "INTL" {
-		return "en"
-	}
-	return "zh"
+	return "en"
 }
 
 func GameProfile(service *catalog.Service, market catalog.ChannelMarket) fiber.Handler {
@@ -43,18 +40,18 @@ func GameProfile(service *catalog.Service, market catalog.ChannelMarket) fiber.H
 		if !valid {
 			return catalogResponse(c, nil, catalog.ErrInvalid)
 		}
-		data, err := service.PublicGameProfile(c.Context(), market, c.Params("publicID"), profileLocale(market, params["locale"]))
+		data, err := service.PublicGameProfile(c.Context(), market, c.Params("publicID"), profileLocale(params["locale"]))
 		return catalogResponse(c, data, err)
 	}
 }
 
-func GameGallery(service *catalog.Service, market catalog.ChannelMarket) fiber.Handler {
+func GameGallery(service *catalog.Service) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		params, ok := gameProfileParams(c, "locale", "after")
 		if !ok {
 			return catalogResponse(c, nil, catalog.ErrInvalid)
 		}
-		data, err := service.PublicGameGallery(c.Context(), c.Params("publicID"), profileLocale(market, params["locale"]), params["after"])
+		data, err := service.PublicGameGallery(c.Context(), c.Params("publicID"), profileLocale(params["locale"]), params["after"])
 		if errors.Is(err, catalog.ErrConflict) {
 			c.Set("Cache-Control", "no-store")
 			return fiber.ErrConflict
@@ -84,7 +81,7 @@ func GameProfileSecondary(service *catalog.Service, market catalog.ChannelMarket
 		if !valid {
 			return catalogResponse(c, nil, catalog.ErrInvalid)
 		}
-		data, err := service.PublicGameInsights(c.Context(), market, id, params["app_id"], params["country"], profileLocale(market, params["locale"]), int32(days))
+		data, err := service.PublicGameInsights(c.Context(), market, id, params["app_id"], params["country"], profileLocale(params["locale"]), int32(days))
 		return catalogResponse(c, data, err)
 	}
 }

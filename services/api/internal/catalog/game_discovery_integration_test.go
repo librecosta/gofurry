@@ -31,7 +31,7 @@ func TestGameDiscoveryPostgreSQL(t *testing.T) {
 	defer pool.Close()
 	s := New(pool).WithGameInteractions(true)
 	q := dbgen.New(pool)
-	market := ChannelMarket{Region: "CN", Egress: "cn"}
+	market := ChannelMarket{Country: "cn", Egress: "cn"}
 	exec := func(query string, args ...any) {
 		t.Helper()
 		_, err := pool.Exec(ctx, query, args...)

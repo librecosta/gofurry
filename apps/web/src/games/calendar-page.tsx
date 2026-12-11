@@ -3,7 +3,7 @@ import { CaretRightIcon } from '@phosphor-icons/react/dist/ssr/CaretRight'
 import { useHydrated, useRouter } from '@tanstack/react-router'
 import { useState } from 'react'
 import { entityPath } from '../catalog/public-path'
-import type { Locale, Region } from '../locale-path'
+import type { Locale } from '../locale-path'
 import { Button, IconButton, InternalLink } from '../main/ui/actions'
 import { SegmentedControl } from '../main/ui/choices'
 import { SectionHeader } from '../main/ui/editorial'
@@ -27,7 +27,7 @@ export function CalendarPage({ page, navigate }: { page: CalendarPageData; navig
   return <article className={styles.calendar}>
     <h1>{m.title}</h1>
     {page.state === 'ready'
-      ? <CalendarContent key={`${page.region}/${page.locale}/${page.mode}`} page={page} navigate={navigate} />
+      ? <CalendarContent key={`${page.locale}/${page.mode}`} page={page} navigate={navigate} />
       : <ErrorState title={m.unavailable} action={<Button disabled={!hydrated} onClick={() => void router.invalidate()}>{m.retry}</Button>} />}
   </article>
 }
@@ -39,7 +39,7 @@ export function CalendarPending({ locale }: { locale: Locale }) {
   </article>
 }
 
-function CalendarContent({ page: { report, search, locale, region, mode }, navigate }: {
+function CalendarContent({ page: { report, search, locale, mode }, navigate }: {
   page: Extract<CalendarPageData, { state: 'ready' }>; navigate: (search: CalendarSearch) => void
 }) {
   const m = calendarCopy[locale]
@@ -89,21 +89,21 @@ function CalendarContent({ page: { report, search, locale, region, mode }, navig
         </div>
       </div>
       {view === 'month'
-        ? <CalendarMonth key={`${report.from}/${kind}`} {...{ report, selected, today, scope, region, kind }} onSelect={selectDay} />
-        : <CalendarPeriods key={`${report.from}/${view}/${kind}`} {...{ report, view, scope, region, kind, openMonth }} />}
+        ? <CalendarMonth key={`${report.from}/${kind}`} {...{ report, selected, today, scope, kind }} onSelect={selectDay} />
+        : <CalendarPeriods key={`${report.from}/${view}/${kind}`} {...{ report, view, scope, kind, openMonth }} />}
     </section>
     {report.windowed_games.length > 0 && <section className={styles.secondarySection} aria-labelledby="calendar-windowed">
       <SectionHeader id="calendar-windowed" title={m.windowed} />
       <ul className={styles.cardGrid} role="list">
-        {report.windowed_games.map(game => <li key={game.public_id}><CalendarGameCard game={game} locale={locale} region={region} includeDate /></li>)}
+        {report.windowed_games.map(game => <li key={game.public_id}><CalendarGameCard game={game} locale={locale} includeDate /></li>)}
       </ul>
     </section>}
-    {kind !== 'events' && <CalendarTBASection scope={scope} region={region} />}
+    {kind !== 'events' && <CalendarTBASection scope={scope} />}
   </>
 }
 
-function CalendarPeriods({ report, view, scope, region, kind, openMonth }: {
-  report: CalendarReport; view: Exclude<CalendarView, 'month'>; scope: CalendarScope; region: Region; kind: CalendarKind; openMonth: (day: string) => void
+function CalendarPeriods({ report, view, scope, kind, openMonth }: {
+  report: CalendarReport; view: Exclude<CalendarView, 'month'>; scope: CalendarScope; kind: CalendarKind; openMonth: (day: string) => void
 }) {
   const { locale } = scope
   const m = calendarCopy[locale]
@@ -131,7 +131,7 @@ function CalendarPeriods({ report, view, scope, region, kind, openMonth }: {
         {items.length ? <ul className={styles.periodItems} role="list">
           {items.slice(0, limit).map(item => 'game' in item
             ? <li key={`game/${item.game.public_id}`}>
-              <InternalLink to={entityPath('games', item.game.public_id, item.game.slug, locale, region)} preload={false} className={styles.periodGame}>
+              <InternalLink to={entityPath('games', item.game.public_id, item.game.slug, locale)} preload={false} className={styles.periodGame}>
                 <time className={styles.metadata} dateTime={item.day}>{date.format(dayDate(item.day))}</time>
                 <span lang={item.game.text.locale}>{item.game.text.name}</span>
                 <span className={styles.metadata}>{gamePhase(item.game, locale)}</span>

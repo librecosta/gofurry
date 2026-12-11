@@ -27,12 +27,9 @@ func calendarParameters(c fiber.Ctx, allowed ...string) (map[string]string, erro
 	return values, nil
 }
 
-func calendarLocale(values map[string]string, market catalog.ChannelMarket) string {
+func calendarLocale(values map[string]string) string {
 	if locale := values["locale"]; locale != "" {
 		return locale
-	}
-	if market.Region == "CN" {
-		return "zh"
 	}
 	return "en"
 }
@@ -43,7 +40,7 @@ func GameCalendar(service *catalog.Service, market catalog.ChannelMarket) fiber.
 		if err != nil {
 			return catalogResponse(c, nil, err)
 		}
-		query, err := gameCalendarQuery(p, market, time.Now().UTC())
+		query, err := gameCalendarQuery(p, time.Now().UTC())
 		if err != nil {
 			return catalogResponse(c, nil, err)
 		}
@@ -52,8 +49,8 @@ func GameCalendar(service *catalog.Service, market catalog.ChannelMarket) fiber.
 	}
 }
 
-func gameCalendarQuery(p map[string]string, market catalog.ChannelMarket, now time.Time) (catalog.GameCalendarQuery, error) {
-	in := catalog.GameCalendarQuery{Kind: p["kind"], Locale: calendarLocale(p, market)}
+func gameCalendarQuery(p map[string]string, now time.Time) (catalog.GameCalendarQuery, error) {
+	in := catalog.GameCalendarQuery{Kind: p["kind"], Locale: calendarLocale(p)}
 	if view := p["view"]; view != "" {
 		if view != "overview" {
 			return in, catalog.ErrInvalid
@@ -105,7 +102,7 @@ func GameCalendarTBA(service *catalog.Service, market catalog.ChannelMarket) fib
 		if err != nil {
 			return catalogResponse(c, nil, err)
 		}
-		out, err := service.ReadGameCalendarTBA(c.Context(), market, calendarLocale(p, market), p["after"])
+		out, err := service.ReadGameCalendarTBA(c.Context(), market, calendarLocale(p), p["after"])
 		return catalogResponse(c, out, err)
 	}
 }
@@ -116,7 +113,7 @@ func GameEvent(service *catalog.Service, market catalog.ChannelMarket) fiber.Han
 		if err != nil {
 			return catalogResponse(c, nil, err)
 		}
-		out, err := service.ReadPublicGameEvent(c.Context(), c.Params("publicID"), calendarLocale(p, market))
+		out, err := service.ReadPublicGameEvent(c.Context(), c.Params("publicID"), calendarLocale(p))
 		return catalogResponse(c, out, err)
 	}
 }

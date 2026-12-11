@@ -15,12 +15,12 @@ import { CategoryTile, OverviewSiteCard, RandomSiteList, RankedSiteList } from '
 import styles from './overview.module.scss'
 
 export function SitesOverview({ page, home }: { page: Page; home: Home }) {
-  const { locale, region } = page
+  const { locale } = page
   const m = copy[locale]
-  const ctx: CardContext = { locale, region, interactions: home.interactions, tags: home.tag_registry }
-  const directory = directoryHref(locale, region)
-  const ranking = directoryHref(locale, region, { ...emptyCriteria, sort: 'heat_7d' })
-  const latest = directoryHref(locale, region, { ...emptyCriteria, sort: 'published_desc' })
+  const ctx: CardContext = { locale, interactions: home.interactions, tags: home.tag_registry }
+  const directory = directoryHref(locale)
+  const ranking = directoryHref(locale, { ...emptyCriteria, sort: 'heat_7d' })
+  const latest = directoryHref(locale, { ...emptyCriteria, sort: 'published_desc' })
   const trending = home.trending
   const random = home.random.slice(0, 1)
   const avoid = [...new Set([...home.featured, ...trending, ...home.recent].map(site => site.public_id))]
@@ -35,7 +35,7 @@ export function SitesOverview({ page, home }: { page: Page; home: Home }) {
         <section aria-labelledby="sites-topics">
           <SectionHeader title={m.topics} id="sites-topics" variant="compact" />
           <ul className={styles.categoryGrid}>{categoryCodes.map(code => <li key={code}>
-            <CategoryTile code={code} count={home.categories.find(category => category.code === code)?.count ?? 0} locale={locale} region={region} />
+            <CategoryTile code={code} count={home.categories.find(category => category.code === code)?.count ?? 0} locale={locale} />
           </li>)}</ul>
         </section>
         {home.featured.length > 0 && <section aria-labelledby="sites-featured">
@@ -46,7 +46,7 @@ export function SitesOverview({ page, home }: { page: Page; home: Home }) {
         </section>}
       </div>
       <div className={styles.aside}>
-        <Placement items={ads} placement="sites.overview" format="compact" locale={locale} region={region} />
+        <Placement items={ads} placement="sites.overview" format="compact" locale={locale} />
         <section aria-labelledby="sites-trending">
           <SectionHeader title={m.trending} id="sites-trending" variant="compact" action={{ href: ranking, label: m.ranking, internal: true }} />
           {trending.length ? <RankedSiteList sites={trending} ctx={ctx} />

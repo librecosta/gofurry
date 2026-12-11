@@ -3,7 +3,7 @@ import { Link, useNavigate } from '@tanstack/react-router'
 import { ArrowElbowDownLeftIcon } from '@phosphor-icons/react/dist/ssr/ArrowElbowDownLeft'
 import { ArrowRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowRight'
 import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/ssr/MagnifyingGlass'
-import type { Locale, Region } from '../../locale-path'
+import type { Locale } from '../../locale-path'
 import { IconButton } from '../ui/actions'
 import { SearchField } from '../ui/fields'
 import { channelSearchHref, normalizeSearchQuery, searchChannels, searchCopy, searchHref, type CatalogSearch, type SearchUpdate } from './model'
@@ -13,8 +13,8 @@ import styles from './search.module.scss'
 
 const unavailable = { sites: { error: true }, games: { error: true } } as const
 
-export function HeaderSearch({ locale, region, open, onOpenChange }: {
-  locale: Locale; region: Region; open: boolean; onOpenChange: (open: boolean) => void
+export function HeaderSearch({ locale, open, onOpenChange }: {
+  locale: Locale; open: boolean; onOpenChange: (open: boolean) => void
 }) {
   const [query, setQuery] = useState('')
   const navigate = useNavigate()
@@ -27,13 +27,13 @@ export function HeaderSearch({ locale, region, open, onOpenChange }: {
   const copy = searchCopy[locale]
   const q = normalizeSearchQuery(query)
   const key = locale + ':' + q
-  const all = searchHref(q, locale, region)
+  const all = searchHref(q, locale)
   const expanded = open && q.length > 0
   const results = response?.key === key ? response.results : undefined
   const groups = searchChannels.map(channel => {
     const group = results?.[channel]
     return {
-      channel, directory: channelSearchHref(channel, q, locale, region),
+      channel, directory: channelSearchHref(channel, q, locale),
       items: group && 'items' in group ? group.items : [],
       status: !group ? copy.loading : 'error' in group ? copy.failed : group.items.length === 0 ? copy.empty : undefined,
     }
@@ -113,7 +113,7 @@ export function HeaderSearch({ locale, region, open, onOpenChange }: {
       <MagnifyingGlassIcon />
     </IconButton>
     <form id={id + '-form'} className={styles.headerForm} data-open={open || undefined} role="search"
-      action={searchHref('', locale, region)} onSubmit={event => {
+      action={searchHref('', locale)} onSubmit={event => {
         event.preventDefault()
         if (q) {
           close()
@@ -153,7 +153,7 @@ export function HeaderSearch({ locale, region, open, onOpenChange }: {
           {status && <p className={styles.groupStatus} role="status">{status}</p>}
           {items.map(item => <SearchResultLink key={item.href} item={item} channel={channel} locale={locale} {...optionProps(item.href)} />)}
         </div>)}
-        <Link className={styles.allLink} to={searchHref('', locale, region)} href={all} {...optionProps(all)}>{copy.all}<ArrowElbowDownLeftIcon size={16} aria-hidden="true" /></Link>
+        <Link className={styles.allLink} to={searchHref('', locale)} href={all} {...optionProps(all)}>{copy.all}<ArrowElbowDownLeftIcon size={16} aria-hidden="true" /></Link>
       </div>}
     </form>
   </div>

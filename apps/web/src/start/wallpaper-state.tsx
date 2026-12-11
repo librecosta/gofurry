@@ -1,5 +1,4 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { useStartPreferences } from './preferences'
 import { WallpaperError, wallpaperRequest, type Wallpaper } from './wallpaper-api'
 import { localWallpaperFailure, useLocalFolder } from './local-wallpapers'
 
@@ -18,8 +17,7 @@ export function parseWallpaperPreference(raw: string | null): WallpaperPreferenc
 type Controller = { preference: WallpaperPreference | null; choose: (p: WallpaperPreference) => void; shuffle: () => void; restoreLocalPreference: () => void; resource: BackgroundResource | null; current: Wallpaper | null; error: string; setError: (s: string) => void; local: ReturnType<typeof useLocalFolder> }
 const Context = createContext<Controller | null>(null)
 export function WallpaperProvider({ children }: { children: ReactNode }) {
-  const { region } = useStartPreferences()
-  const local = useLocalFolder(region)
+  const local = useLocalFolder()
   const [preference, setPreference] = useState<WallpaperPreference | null>(null), [revision, refresh] = useState(0)
   const [resource, setResource] = useState<BackgroundResource | null>(null), [current, setCurrent] = useState<Wallpaper | null>(null), [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -27,7 +25,7 @@ export function WallpaperProvider({ children }: { children: ReactNode }) {
   const restoreLocalPreference = () => {
     let saved = preference
     try {
-      const stored = localStorage.getItem('gf-wallpaper:' + region)
+      const stored = localStorage.getItem('gf-wallpaper:INTL')
       if (stored !== null) saved = parseWallpaperPreference(stored)
     } catch { /* Keep the in-memory preference when storage is unavailable. */ }
     if (saved?.source === 'local' && saved.mode !== 'off') {
@@ -35,8 +33,8 @@ export function WallpaperProvider({ children }: { children: ReactNode }) {
       refresh(value => value + 1)
     }
   }
-  const choose = (p: WallpaperPreference) => { setNotice(''); setPreference(p); try { localStorage.setItem(`gf-wallpaper:${region}`, JSON.stringify(p)) } catch { /* Memory-only fallback. */ } }
-  useEffect(() => { let p = defaults; try { p = parseWallpaperPreference(localStorage.getItem(`gf-wallpaper:${region}`)) } catch { /* Storage unavailable. */ } setPreference(p) }, [region])
+  const choose = (p: WallpaperPreference) => { setNotice(''); setPreference(p); try { localStorage.setItem(`gf-wallpaper:INTL`, JSON.stringify(p)) } catch { /* Memory-only fallback. */ } }
+  useEffect(() => { let p = defaults; try { p = parseWallpaperPreference(localStorage.getItem(`gf-wallpaper:INTL`)) } catch { /* Storage unavailable. */ } setPreference(p) }, [])
   useEffect(() => {
     if (!preference) return
     const abort = new AbortController()
@@ -55,7 +53,7 @@ export function WallpaperProvider({ children }: { children: ReactNode }) {
       return () => abort.abort()
     }
     const path = preference.mode === 'fixed' ? `/${preference.fixedId}` : `/random${current ? `?exclude=${current.id}` : ''}`
-    void wallpaperRequest<Wallpaper>(path, region, abort.signal).then(item => {
+    void wallpaperRequest<Wallpaper>(path, abort.signal).then(item => {
       if (!abort.signal.aborted) { setCurrent(item); setResource({ key: item.id, preview: item.preview.url, image: item.image.url }) }
     }).catch(e => {
       if (abort.signal.aborted) return
@@ -65,7 +63,7 @@ export function WallpaperProvider({ children }: { children: ReactNode }) {
     return () => abort.abort()
     // A stable session selection: locale/theme/resize/current metadata never rerandomize.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preference, revision, region])
+  }, [preference, revision])
   return <Context value={{ preference, choose, shuffle: () => refresh(n => n + 1), restoreLocalPreference, resource, current, error: error || notice, setError, local }}>{children}</Context>
 }
 export function useWallpaper() { const value = useContext(Context); if (!value) throw new Error('WallpaperProvider required'); return value }

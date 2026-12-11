@@ -21,7 +21,7 @@ func TestCurrentYearbookLifecycle(t *testing.T) {
 		t.Skip("requires an isolated loopback PostgreSQL database")
 	}
 	ctx := t.Context()
-	cfg, pool := fixture(t, *yearbookCurrent, "CN", "gofurry_d1_forward_test")
+	cfg, pool := fixture(t, *yearbookCurrent, "gofurry_d1_forward_test")
 	checked(t, database.Migrate(ctx, cfg, "../../migrations", "up", io.Discard))
 	const id = "0000000000000001"
 	const shortID = "0000000000000002"

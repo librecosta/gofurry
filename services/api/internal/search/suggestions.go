@@ -15,7 +15,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/librecosta/gofurry/services/api/internal/platform"
-	"github.com/redis/go-redis/v9"
 )
 
 const (
@@ -81,8 +80,7 @@ type Service struct {
 	transport *http.Transport
 	enabled   bool
 	configErr bool
-	region    string
-	redis     *redis.Client
+	redis     *platform.Redis
 	mu        sync.Mutex
 	cache     map[string]entry
 	flights   map[string]*flight
@@ -91,9 +89,9 @@ type Service struct {
 	closed    bool
 }
 
-func New(cfg *platform.SearchSuggestionsConfig, region string, shared *redis.Client) *Service {
+func New(cfg *platform.SearchSuggestionsConfig, shared *platform.Redis) *Service {
 	ctx, cancel := context.WithCancel(context.Background())
-	s := &Service{enabled: cfg == nil || cfg.Enabled, region: region, redis: shared, cache: make(map[string]entry), flights: make(map[string]*flight), ctx: ctx, cancel: cancel}
+	s := &Service{enabled: cfg == nil || cfg.Enabled, redis: shared, cache: make(map[string]entry), flights: make(map[string]*flight), ctx: ctx, cancel: cancel}
 	transport := &http.Transport{
 		DialContext:         (&net.Dialer{Timeout: 2 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
 		TLSHandshakeTimeout: requestTimeout, ResponseHeaderTimeout: requestTimeout, MaxResponseHeaderBytes: 8 << 10,
@@ -136,7 +134,7 @@ func (s *Service) Suggestions(ctx context.Context, query string) ([]string, erro
 	if s.configErr {
 		return nil, &upstreamError{kind: "configuration"}
 	}
-	key := platform.RedisKey(s.region, "suggestions", strings.ToLower(query))
+	key := s.redis.Key("suggestions", strings.ToLower(query))
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()
@@ -240,7 +238,7 @@ func (s *Service) sharedOrFetch(ctx context.Context, key, query string) (entry, 
 	cached = entry{phrases: phrases, expires: time.Now().Add(cacheTTL)}
 	if err == nil && available {
 		data, _ := json.Marshal(sharedEntry{Phrases: phrases, Expires: cached.expires})
-		platform.RedisWrite(ctx, s.redis, key, platform.RedisKey(s.region, "suggestions", "index"), data, cacheTTL, maxCache)
+		platform.RedisWrite(ctx, s.redis, key, s.redis.Key("suggestions", "index"), data, cacheTTL, maxCache)
 	}
 	return cached, err
 }

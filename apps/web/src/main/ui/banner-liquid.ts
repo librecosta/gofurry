@@ -53,9 +53,9 @@ export function createLiquidRenderer(preferWebGL: boolean): LiquidRenderer | nul
   let faces: [HTMLCanvasElement, HTMLCanvasElement] | undefined;
   return {
     canvas,
-    prepare(from, to) { faces = [from, to]; },
-    draw(progress, direction) { if (faces) drawLiquidFrame(context, ...faces, progress, direction); },
-    dispose() { faces = undefined; },
+    prepare(from, to) { faces = [from, to] },
+    draw(progress, direction) { if (faces) drawLiquidFrame(context, ...faces, progress, direction) },
+    dispose() { faces = undefined },
   };
 }
 
@@ -95,8 +95,8 @@ function createRefractionRenderer(gl: WebGLRenderingContext): Omit<LiquidRendere
     uniform vec4 uWave, uRipple;
     void main() {
       vec2 uv = vUv;
-      if (uProgress <= 0.) { gl_FragColor = texture2D(uFrom, uv); return; }
-      if (uProgress >= 1.) { gl_FragColor = texture2D(uTo, uv); return; }
+      if (uProgress <= 0.) { gl_FragColor = texture2D(uFrom, uv); return }
+      if (uProgress >= 1.) { gl_FragColor = texture2D(uTo, uv); return }
 
       vec2 origin = vec2(uDirection > 0. ? .889 : .111, .5);
       vec2 q = (uv - origin) * vec2(uAspect, 1.);

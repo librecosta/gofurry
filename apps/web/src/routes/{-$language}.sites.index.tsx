@@ -5,7 +5,7 @@ import { loadSites, sitesHead, sitesHeaders } from '../navigation/load'
 
 export const Route = createFileRoute('/{-$language}/sites/')({
   loader: ({ params, location, context, abortController }) =>
-    loadSites('home', params.language, location.pathname, location.searchStr, context.preferences.region, undefined, abortController.signal),
+    loadSites('home', params.language, location.pathname, location.searchStr, undefined, abortController.signal),
   head: ({ loaderData }) => sitesHead(loaderData),
   headers: ({ loaderData }) => sitesHeaders(loaderData),
   component: Sites,

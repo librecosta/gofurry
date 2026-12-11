@@ -4,9 +4,9 @@ import { mainContentEndpoint } from '../src/content-preference'
 import { termsAcceptanceID } from '../src/information/terms-copy'
 import { setContentMode } from './content-confirmation'
 
-const intl = process.env.CATALOG_INTL_WEB!
-const cn = process.env.CATALOG_CN_WEB!
-const key = process.env.CATALOG_INTL_CONFIRMATION_KEY!
+const preview = process.env.CATALOG_PREVIEW_WEB!
+const sfw = process.env.CATALOG_SFW_WEB!
+const key = process.env.CATALOG_PREVIEW_CONFIRMATION_KEY!
 const screenshots = process.env.CONFIRMATION_SCREENSHOTS
 const restricted = '/games/000000000000000k/restricted-fixture'
 const confirmed = { mode: 'NSFW', ageConfirmed: true, termsAccepted: true, termsID: termsAcceptanceID }
@@ -23,10 +23,10 @@ test('confirmation opens without disclosing restricted data and resets on dismis
     for (const checkbox of await dialog.getByRole('checkbox').all()) await expect(checkbox).not.toBeChecked()
     await expect(accept).toBeDisabled()
     await expect(mode).toHaveAttribute('data-content-mode', 'SFW')
-    expect((await context.cookies(intl)).some(cookie => cookie.name === 'gf-nsfw-confirmation')).toBe(false)
+    expect((await context.cookies(preview)).some(cookie => cookie.name === 'gf-nsfw-confirmation')).toBe(false)
   }
 
-  await page.goto(intl + '/terms')
+  await page.goto(preview + '/terms')
   await open()
   const terms = dialog.getByRole('region', { name: 'Terms of Service', exact: true })
   await expect(terms).toBeFocused()
@@ -38,7 +38,7 @@ test('confirmation opens without disclosing restricted data and resets on dismis
   await expect(draft.locator('html')).toHaveAttribute('data-content-mode', 'SFW')
   await draft.close()
   await expect(accept).toBeDisabled()
-  expect((await context.cookies(intl)).some(cookie => cookie.name === 'gf-nsfw-confirmation')).toBe(false)
+  expect((await context.cookies(preview)).some(cookie => cookie.name === 'gf-nsfw-confirmation')).toBe(false)
   await terms.getByRole('heading', { name: '16. Changes and General Provisions' }).scrollIntoViewIfNeeded()
   await expect(accept).toBeInViewport()
   await dialog.getByRole('checkbox').first().check()
@@ -53,12 +53,12 @@ test('confirmation opens without disclosing restricted data and resets on dismis
   await dialog.getByRole('button', { name: 'Cancel' }).click()
   await expect(dialog).toBeHidden()
   await open()
-  if (screenshots) await page.screenshot({ path: screenshots + '/intl-en-light-dialog.png', animations: 'disabled' })
+  if (screenshots) await page.screenshot({ path: screenshots + '/preview-en-light-dialog.png', animations: 'disabled' })
   await dialog.getByRole('checkbox').first().check()
   await dialog.getByRole('checkbox').last().check()
   await Promise.all([page.waitForNavigation(), accept.click()])
   await expect(mode).toHaveAttribute('data-content-mode', 'NSFW')
-  const credentials = await context.cookies(intl)
+  const credentials = await context.cookies(preview)
   expect(credentials.find(cookie => cookie.name === 'gf-nsfw-confirmation')).toMatchObject({
     httpOnly: true, sameSite: 'Lax', secure: false, path: '/',
   })
@@ -73,9 +73,9 @@ test('confirmation opens without disclosing restricted data and resets on dismis
   await open()
   await dialog.getByRole('button', { name: 'Close', exact: true }).click()
   await expect(dialog).toBeHidden()
-  expect((await page.goto(intl + restricted))?.status()).toBe(404)
-  await setContentMode(context.request, intl, 'NSFW')
-  expect((await page.goto(intl + restricted))?.status()).toBe(200)
+  expect((await page.goto(preview + restricted))?.status()).toBe(404)
+  await setContentMode(context.request, preview, 'NSFW')
+  expect((await page.goto(preview + restricted))?.status()).toBe(200)
   await context.clearCookies({ name: 'gf-nsfw-confirmation' })
   expect((await page.reload())?.status()).toBe(404)
 })
@@ -83,18 +83,18 @@ test('confirmation opens without disclosing restricted data and resets on dismis
 test('Chinese mobile dialog keeps the actions visible while the full Terms scroll', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 680 })
   await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' })
-  await page.goto(intl + '/zh/terms')
+  await page.goto(preview + '/zh/terms')
   await page.getByRole('button', { name: '偏好设置' }).click()
   await page.getByRole('radio', { name: 'NSFW', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '开启 NSFW 内容模式' })
   await expect(dialog.getByRole('button', { name: '确认并继续' })).toBeInViewport()
   const terms = dialog.getByRole('region', { name: '服务条款', exact: true })
   await expect(terms.getByRole('heading', { level: 3 })).toHaveCount(16)
-  if (screenshots) await page.screenshot({ path: screenshots + '/intl-zh-dark-mobile-dialog.png', animations: 'disabled' })
+  if (screenshots) await page.screenshot({ path: screenshots + '/preview-zh-dark-mobile-dialog.png', animations: 'disabled' })
   await terms.getByRole('heading', { level: 3 }).last().scrollIntoViewIfNeeded()
   await expect(dialog.getByRole('button', { name: '确认并继续' })).toBeInViewport()
   await dialog.getByRole('button', { name: '取消' }).click()
-  await page.goto(cn + '/en/terms')
+  await page.goto(sfw + '/terms')
   await page.getByRole('button', { name: 'Preferences' }).click()
   await expect(page.getByRole('radio', { name: 'NSFW', exact: true })).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'Terms of Service', exact: true })).toBeVisible()
@@ -107,38 +107,38 @@ test('old, invalid, expired and older-terms credentials retain SFW across reads'
     const payload = Buffer.from(JSON.stringify({
       ...confirmed, termsID, issuedAt, expiresAt: issuedAt + lifetime,
     })).toString('base64url')
-    return payload + '.' + createHmac('sha256', Buffer.from(key, 'base64url')).update(intl).update('\n').update(payload).digest('base64url')
+    return payload + '.' + createHmac('sha256', Buffer.from(key, 'base64url')).update(preview).update('\n').update(payload).digest('base64url')
   }
   const valid = signed(now - 1, termsAcceptanceID)
   for (const value of ['', 'invalid', valid.slice(0, -1) + (valid.endsWith('a') ? 'b' : 'a'),
     signed(now - lifetime - 1, termsAcceptanceID), signed(now - 1, 'previous-terms')]) {
     const headers = { Cookie: 'gf-main-content=NSFW' + (value ? '; gf-nsfw-confirmation=' + value : '') }
-    const preference = await request.get(intl + mainContentEndpoint, { headers })
+    const preference = await request.get(preview + mainContentEndpoint, { headers })
     expect(await preference.json()).toEqual({ mode: 'SFW' })
-    expect((await request.get(intl + restricted, { headers })).status()).toBe(404)
-    const results = await request.get(intl + '/search/suggestions?locale=en&q=Restricted%20browser%20fixture', { headers })
+    expect((await request.get(preview + restricted, { headers })).status()).toBe(404)
+    const results = await request.get(preview + '/search/suggestions?locale=en&q=Restricted%20browser%20fixture', { headers })
     expect(results.headers()['x-gofurry-content-mode']).toBe('SFW')
     expect(await results.text()).not.toContain('Restricted browser fixture')
   }
   const startPreference = { headers: { Cookie: 'gf-content-preference=NSFW; gf-main-content=NSFW' } }
-  expect(await (await request.get(intl + mainContentEndpoint, startPreference)).json()).toEqual({ mode: 'SFW' })
-  expect((await request.get(intl + restricted, startPreference)).status()).toBe(404)
+  expect(await (await request.get(preview + mainContentEndpoint, startPreference)).json()).toEqual({ mode: 'SFW' })
+  expect((await request.get(preview + restricted, startPreference)).status()).toBe(404)
   for (const data of [{ mode: 'NSFW' }, { ...confirmed, ageConfirmed: false },
     { ...confirmed, termsAccepted: false }, { ...confirmed, termsID: 'previous-terms' }]) {
-    const response = await request.post(intl + mainContentEndpoint, { data, headers: { Origin: intl } })
+    const response = await request.post(preview + mainContentEndpoint, { data, headers: { Origin: preview } })
     expect(response.status()).toBe(400)
     expect(response.headers()['set-cookie']).toBeUndefined()
   }
-  expect((await request.post(intl + mainContentEndpoint, { data: confirmed, headers: { Origin: 'https://example.com' } })).status()).toBe(403)
-  expect((await request.post(cn + mainContentEndpoint, { data: confirmed, headers: { Origin: cn } })).status()).toBe(404)
-  const upstream = process.env.CATALOG_INTL_API!
+  expect((await request.post(preview + mainContentEndpoint, { data: confirmed, headers: { Origin: 'https://example.com' } })).status()).toBe(403)
+  expect((await request.post(sfw + mainContentEndpoint, { data: confirmed, headers: { Origin: sfw } })).status()).toBe(404)
+  const upstream = process.env.CATALOG_PREVIEW_API!
   const direct = await request.get(upstream + '/api/v1/games/000000000000000k?locale=en', {
     headers: { 'X-GoFurry-Content-Mode': 'NSFW' },
   })
   expect(direct.headers()['x-gofurry-content-mode']).toBe('SFW')
   expect(direct.status()).toBe(404)
-  await setContentMode(request, intl, 'NSFW')
-  const search = await request.get(intl + '/search/suggestions?locale=en&q=Restricted%20browser%20fixture')
+  await setContentMode(request, preview, 'NSFW')
+  const search = await request.get(preview + '/search/suggestions?locale=en&q=Restricted%20browser%20fixture')
   expect(search.headers()['cache-control']).toBe('private, no-store')
   expect(search.headers()['x-robots-tag']).toMatch(/noindex/i)
   expect(await search.text()).toContain('Restricted browser fixture')

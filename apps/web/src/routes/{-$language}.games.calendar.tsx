@@ -10,7 +10,7 @@ export const Route = createFileRoute('/{-$language}/games/calendar')({
   loader: {
     staleReloadMode: 'blocking',
     handler: ({ params, deps, location, context, abortController }) =>
-      loadCalendar(params.language, location.pathname, deps, context.preferences.region, abortController.signal),
+      loadCalendar(params.language, location.pathname, deps, abortController.signal),
   },
   head: ({ loaderData }) => calendarHead(loaderData),
   headers: ({ loaderData }) => calendarHeaders(loaderData),

@@ -59,7 +59,6 @@ function gallery(published, locale) {
 createServer((request, response) => {
   const url = new URL(request.url, 'http://localhost')
   const match = /^\/api\/v1\/games\/p00000000000000([1-7])$/.exec(url.pathname)
-  response.setHeader('X-GoFurry-Region', 'CN')
   response.setHeader('X-GoFurry-Content-Mode', 'SFW')
   response.setHeader('Content-Type', 'application/json')
   if (url.pathname === '/readyz') { response.end('{}'); return }

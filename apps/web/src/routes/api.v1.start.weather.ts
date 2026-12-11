@@ -15,8 +15,8 @@ export const Route = createFileRoute('/api/v1/start/weather')({
       url.searchParams.set('lang', lang)
       if (cityId !== null) url.searchParams.set('city_id', cityId)
       const response = await fetch(url, { credentials: 'omit', redirect: 'error', signal: AbortSignal.any([request.signal, AbortSignal.timeout(5000)]) })
-      if (response.headers.get('x-gofurry-region') !== (webConfig().region) || response.headers.get('x-gofurry-content-mode') !== 'SFW') return unavailable()
-      const headers = new Headers({ 'Cache-Control': 'private, no-store', 'X-GoFurry-Region': response.headers.get('x-gofurry-region')!, 'X-GoFurry-Content-Mode': 'SFW' })
+      if (response.headers.get('x-gofurry-content-mode') !== 'SFW') return unavailable()
+      const headers = new Headers({ 'Cache-Control': 'private, no-store', 'X-GoFurry-Content-Mode': 'SFW' })
       if (response.headers.has('retry-after')) headers.set('Retry-After', response.headers.get('retry-after')!)
       return Response.json(await response.json(), { status: response.status, headers })
     } catch { return unavailable() }

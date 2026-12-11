@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -17,7 +18,12 @@ import (
 
 // One YAML-configured client belongs to the server lifecycle. Redis failures are
 // bounded and optional; domain services retain their bounded local fallback.
-func NewRedis(cfg *RedisConfig) *redis.Client {
+type Redis struct {
+	*redis.Client
+	keyPrefix string
+}
+
+func NewRedis(cfg *RedisConfig) *Redis {
 	options, err := redisOptions(cfg)
 	if err != nil || options == nil {
 		return nil
@@ -31,10 +37,13 @@ func NewRedis(cfg *RedisConfig) *redis.Client {
 	options.MaxRetries = -1
 	options.ContextTimeoutEnabled = true
 	options.DisableIdentity = true
-	return redis.NewClient(options)
+	return &Redis{Client: redis.NewClient(options), keyPrefix: cfg.KeyPrefix}
 }
 
 func redisOptions(cfg *RedisConfig) (*redis.Options, error) {
+	if cfg != nil && cfg.KeyPrefix != "" && !redisPrefixPattern.MatchString(cfg.KeyPrefix) {
+		return nil, errors.New("redis.key_prefix must be a GoFurry namespace with a Redis hash tag")
+	}
 	if cfg == nil || (cfg.Address == "" && cfg.URL == "") {
 		return nil, nil
 	}
@@ -72,13 +81,23 @@ func redisOptions(cfg *RedisConfig) (*redis.Options, error) {
 	return options, nil
 }
 
-// Keys never contain search text, raw IPs or coordinates. The deployment tag
-// isolates namespaces even when development deployments share one Redis server.
-func RedisKey(region, kind, value string) string {
-	return fmt.Sprintf("gofurry:v1:{%s}:%s:%x", region, kind, sha256.Sum256([]byte(value)))
+var redisPrefixPattern = regexp.MustCompile("^gofurry:v1:[{][A-Za-z0-9_-]+[}]:(?:[A-Za-z0-9_-]+:)*$")
+
+// Namespace retains a shared hash tag for scripts that act on multiple keys.
+func (r *Redis) Namespace(kind string) string {
+	prefix := "gofurry:v1:{gofurry}:"
+	if r != nil && r.keyPrefix != "" {
+		prefix = r.keyPrefix
+	}
+	return prefix + kind + ":"
 }
 
-func RedisRead(ctx context.Context, client *redis.Client, key string) (data []byte, hit, available bool) {
+// Key hashes search text, client identities and coordinates.
+func (r *Redis) Key(kind, value string) string {
+	return fmt.Sprintf("%s%x", r.Namespace(kind), sha256.Sum256([]byte(value)))
+}
+
+func RedisRead(ctx context.Context, client *Redis, key string) (data []byte, hit, available bool) {
 	if client == nil {
 		return nil, false, false
 	}
@@ -90,7 +109,7 @@ func RedisRead(ctx context.Context, client *redis.Client, key string) (data []by
 
 // A bounded lease coalesces cold misses across API processes. Ownership-checked
 // release cannot delete a replacement lease after expiry; it never logs keys.
-func RedisLease(ctx context.Context, client *redis.Client, key string, ttl time.Duration) (release func(), owned, available bool) {
+func RedisLease(ctx context.Context, client *Redis, key string, ttl time.Duration) (release func(), owned, available bool) {
 	noop := func() {}
 	if client == nil {
 		return noop, true, false
@@ -114,7 +133,7 @@ func RedisLease(ctx context.Context, client *redis.Client, key string, ttl time.
 
 // One small Redis transaction bounds each domain's shared cache and TTL. Only
 // this deployment/domain's own indexed keys can be evicted; no FLUSH/scan job.
-func RedisWrite(ctx context.Context, client *redis.Client, key, index string, data []byte, ttl time.Duration, capacity int) {
+func RedisWrite(ctx context.Context, client *Redis, key, index string, data []byte, ttl time.Duration, capacity int) {
 	if client == nil || ttl <= 0 {
 		return
 	}

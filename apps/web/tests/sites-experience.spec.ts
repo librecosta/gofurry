@@ -5,10 +5,10 @@ import { categoryCodes } from '../src/navigation/contracts'
 import { directoryPageSize } from '../src/navigation/data'
 import { categories } from '../src/navigation/messages'
 
-const cn = process.env.CATALOG_CN_WEB!
-const intl = process.env.CATALOG_INTL_WEB!
-const edge = process.env.CATALOG_CN_EDGE!
-const api = process.env.CATALOG_CN_API!
+const sfw = process.env.CATALOG_SFW_WEB!
+const preview = process.env.CATALOG_PREVIEW_WEB!
+const edge = process.env.CATALOG_SFW_EDGE!
+const api = process.env.CATALOG_SFW_API!
 const assetHost = 'https://wallpapers.catalog.example'
 const id = '0000000000001001'
 const asset = (file: string) => readFile(new URL('../../../services/api/internal/storage/testdata/' + file, import.meta.url))
@@ -21,14 +21,14 @@ async function assets(context: BrowserContext, failed = false) {
   })
 }
 
-test('regional SSR, canonical URLs, ordered editorial layout and projected data', async ({ request }) => {
+test('bilingual SSR, canonical URLs, ordered editorial layout and projected data', async ({ request }) => {
   const routes = [
-    [cn, '/sites', 'zh', '网站发现', 'cn'], [cn, '/en/sites', 'en', 'Discover sites', 'cn'],
-    [intl, '/sites', 'en', 'Discover sites', 'intl'], [intl, '/zh/sites', 'zh', '网站发现', 'intl'],
-    [cn, '/sites/directory', 'zh', '网站目录', 'cn'], [cn, '/en/sites/directory', 'en', 'Site directory', 'cn'],
-    [intl, '/sites/directory', 'en', 'Site directory', 'intl'], [intl, '/zh/sites/directory', 'zh', '网站目录', 'intl'],
+    [sfw, '/zh/sites', 'zh', '网站发现', 'https://sfw.catalog.example'], [sfw, '/sites', 'en', 'Discover sites', 'https://sfw.catalog.example'],
+    [preview, '/sites', 'en', 'Discover sites', preview], [preview, '/zh/sites', 'zh', '网站发现', preview],
+    [sfw, '/zh/sites/directory', 'zh', '网站目录', 'https://sfw.catalog.example'], [sfw, '/sites/directory', 'en', 'Site directory', 'https://sfw.catalog.example'],
+    [preview, '/sites/directory', 'en', 'Site directory', preview], [preview, '/zh/sites/directory', 'zh', '网站目录', preview],
   ] as const
-  for (const [base, path, lang, title, region] of routes) {
+  for (const [base, path, lang, title, origin] of routes) {
     const response = await request.get(base + path)
     expect(response.status()).toBe(200)
     expect(response.headers()['cache-control']).toBe('public, max-age=0, must-revalidate')
@@ -36,18 +36,18 @@ test('regional SSR, canonical URLs, ordered editorial layout and projected data'
     const html = await response.text()
     expect(html).toContain('<html lang="' + lang + '"')
     expect(html).toContain('<title>' + title + ' · GoFurry</title>')
-    expect(html).toContain('href="https://' + region + '.catalog.example' + path + '"')
+    expect(html).toContain('href="' + origin + path + '"')
     expect(html).toMatch(/hrefLang="(?:en|zh)"/i)
     expect(html).toContain('data-site-id=')
     expect(html).not.toMatch(/Restricted specimen|Archived specimen|Runtime skeleton/)
   }
-  const alias = await request.get(cn + '/zh/sites/directory?tags=tutorial,forum&category=resources,gallery', { maxRedirects: 0 })
+  const alias = await request.get(sfw + '/zh/sites/directory?tags=tutorial,forum&category=resources,gallery', { maxRedirects: 0 })
   expect(alias.status()).toBe(301)
-  expect(alias.headers().location).toBe('/sites/directory?category=gallery%2Cresources&tags=forum%2Ctutorial')
-  expect((await request.get(intl + '/en/sites', { maxRedirects: 0 })).headers().location).toBe('/sites')
-  expect((await request.get(cn + '/fr/sites', { maxRedirects: 0 })).status()).toBe(404)
-  expect((await request.get(cn + '/sites/not-a-public-id', { maxRedirects: 0 })).status()).toBe(404)
-  const filtered = await request.get(cn + '/en/sites/directory?q=absent%25_')
+  expect(alias.headers().location).toBe('/zh/sites/directory?category=gallery%2Cresources&tags=forum%2Ctutorial')
+  expect((await request.get(preview + '/en/sites', { maxRedirects: 0 })).headers().location).toBe('/sites')
+  expect((await request.get(sfw + '/fr/sites', { maxRedirects: 0 })).status()).toBe(404)
+  expect((await request.get(sfw + '/sites/not-a-public-id', { maxRedirects: 0 })).status()).toBe(404)
+  const filtered = await request.get(sfw + '/sites/directory?q=absent%25_')
   expect(filtered.status()).toBe(200)
   expect(filtered.headers()['x-robots-tag']).toBe('noindex, follow')
   expect(await filtered.text()).toContain('No sites match these filters.')
@@ -138,7 +138,7 @@ test('discovery links, reviewed images, safe native visit and locale fallback', 
   await page.getByRole('link', { name: /作品展示/ }).click()
   await expect(page).toHaveURL(/\/sites\/directory\?category=gallery$/)
   await expect(page.getByRole('checkbox', { name: '作品展示', exact: true })).toBeChecked()
-  await page.goto(intl + '/sites/directory?sort=heat_7d')
+  await page.goto(preview + '/sites/directory?sort=heat_7d')
   await expect(page.getByRole('status').filter({ hasText: 'Weekly heat is unavailable.' })).toBeVisible()
 })
 
@@ -146,7 +146,7 @@ test('directory appends each Public ID once and restores depth and scroll after 
   await assets(context)
   await page.setViewportSize({ width: 1440, height: 850 })
   const paging = page.waitForRequest(request => request.url().includes('/api/v1/sites/directory?') && new URL(request.url()).searchParams.has('cursor'))
-  await page.goto(edge + '/en/sites/directory')
+  await page.goto(edge + '/sites/directory')
   const cards = page.locator('[data-site-id]')
   await expect(cards).toHaveCount(directoryPageSize)
   const first = await cards.first().getAttribute('data-site-id')
@@ -171,7 +171,7 @@ test('directory appends each Public ID once and restores depth and scroll after 
 test('tablet directory filters apply together and stay in history', async ({ page, context }) => {
   await assets(context)
   await page.setViewportSize({ width: 820, height: 850 })
-  await page.goto(edge + '/en/sites/directory')
+  await page.goto(edge + '/sites/directory')
   const cards = page.locator('[data-site-id]')
   const filter = page.getByRole('button', { name: 'Filters', exact: true })
   await filter.click()
@@ -207,7 +207,7 @@ test('tablet directory filters apply together and stay in history', async ({ pag
 test('IME debounce, page failure, stale refresh and typing cancellation', async ({ page, context }) => {
   await assets(context)
   await page.setViewportSize({ width: 1440, height: 850 })
-  await page.goto(edge + '/en/sites/directory')
+  await page.goto(edge + '/sites/directory')
   const field = page.getByRole('searchbox', { name: 'Search sites', exact: true })
   const cards = page.locator('[data-site-id]')
   await field.focus()
@@ -274,7 +274,7 @@ test('responsive surfaces, failed images and measured first load', async ({ page
   const overflow = async () => page.evaluate(() => document.documentElement.scrollWidth > innerWidth)
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' })
   await page.setViewportSize({ width: 1440, height: 960 })
-  const response = await page.goto(edge + '/en/sites')
+  const response = await page.goto(edge + '/sites')
   expect(response?.status()).toBe(200)
   await expect(page.getByRole('region', { name: 'Editor’s picks' }).locator('[data-site-id]')).toHaveCount(4)
   await expect(page.getByRole('region', { name: 'Trending' }).locator('[data-site-id]')).toHaveCount(6)
@@ -293,7 +293,7 @@ test('responsive surfaces, failed images and measured first load', async ({ page
   }
   await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' })
   await page.setViewportSize({ width: 390, height: 850 })
-  await page.goto(edge + '/en/sites/directory?category=community')
+  await page.goto(edge + '/sites/directory?category=community')
   expect(await overflow()).toBeFalsy()
   await expect(page.locator('img[src$=".avif"]')).toHaveCount(0)
   expect(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)).toBe(true)
@@ -316,7 +316,7 @@ test('responsive surfaces, failed images and measured first load', async ({ page
   await expect(page).toHaveURL(/category=community&sort=published_desc$/)
   await context.unroute(assetHost + '/sites/**')
   await assets(context, true)
-  await page.goto(edge + '/en/sites')
+  await page.goto(edge + '/sites')
   await expect(page.locator('img[src$=".avif"]')).toHaveCount(0)
   await expect(page.getByRole('region', { name: 'Editor’s picks' }).getByRole('link', { name: 'Pinewood Commons', exact: true })).toBeVisible()
   await page.setViewportSize({ width: 640, height: 480 })

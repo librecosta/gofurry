@@ -1,6 +1,6 @@
 import { webConfig } from '../web-config.server'
 import { readCatalogAPI } from '../catalog/read-api.server'
-import type { Locale, Region } from '../locale-path'
+import type { Locale } from '../locale-path'
 import { apiQuery, decodeDirectory, decodeHome, decodeRandomSites, decodeSiteSearch, directoryPageSize, normalizeCriteria, type Criteria } from './data'
 import { siteQueryEncodedLimit } from '../main/search/query'
 
@@ -15,12 +15,6 @@ function relayReadError(response: Response) {
   return response.status === 400 ? new Response(null, { status: 400, headers }) : unavailable()
 }
 const queryKeys = ['q', 'category', 'tags', 'languages', 'sort', 'locale', 'cursor', 'page_size', 'operating_status']
-
-export function navigationRegion(): Region {
-  const region = webConfig().region
-  if (region !== 'CN' && region !== 'INTL') throw new Error('Invalid Sites deployment')
-  return region
-}
 
 export async function navigationAPI(path: 'discovery' | 'directory' | 'random' | 'search', query: string, signal?: AbortSignal) {
   const base = webConfig().api_origin
@@ -69,7 +63,7 @@ export async function relayDirectory(request: Request) {
       return relayReadError(response)
     }
     return Response.json(decodeDirectory(await response.json(), pageSize), {
-      headers: { 'Cache-Control': 'no-store', 'X-GoFurry-Region': navigationRegion(), 'X-GoFurry-Content-Mode': response.headers.get('x-gofurry-content-mode')! },
+      headers: { 'Cache-Control': 'no-store', 'X-GoFurry-Content-Mode': response.headers.get('x-gofurry-content-mode')! },
     })
   } catch {
     return unavailable()

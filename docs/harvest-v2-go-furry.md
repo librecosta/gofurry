@@ -1,6 +1,6 @@
 # GoFurry 与 Harvest V2
 
-CN 和 INTL 使用相同的代码和接口，各自连接区域 PostgreSQL。每个区域单独配置来源清单凭据和 Harvest 产品结果凭据。应用启动不执行数据库迁移。公共 API、SSR 和已有目录读取从本地获取业务数据。
+GoFurry 使用一套 PostgreSQL 和业务运行配置。Harvest 以 gofurry 为产品身份，Steam 与 Web 各有独立来源注册、成员版本和结果游标。来源清单凭据与 Harvest 产品结果凭据独立配置。应用启动不执行数据库迁移。公共 API、SSR 和已有目录读取从本地获取业务数据。
 
 ## 来源清单
 
@@ -11,13 +11,13 @@ CN 和 INTL 使用相同的代码和接口，各自连接区域 PostgreSQL。每
 | `GET /internal/v2/harvest/sources/steam` | `{"app_ids":["434000"]}` | Draft 或已发布游戏的启用 Steam 来源。 |
 | `GET /internal/v2/harvest/sources/web` | `{"urls":["https://example.com/"]}` | 未归档且未闭站的站点中具有开放归属周期的地址，按 Harvest Web 支持的公开 HTTP(S) Origin 去重。编辑器保留完整业务 URL。 |
 
-接口返回单一完整数组。合法空清单返回 HTTP 200，读取异常或超过成员上限返回非成功状态。站点或游戏归档、来源停用后，下次完整同步移除相应成员。保留区域数据库中的既有事实、手动选择和历史关联。
+接口返回单一完整数组。合法空清单返回 HTTP 200，读取异常或超过成员上限返回非成功状态。站点或游戏归档、来源停用后，下次完整同步移除相应成员。保留业务数据库中的既有事实、手动选择和历史关联。
 
 ## 录入与消费
 
 - 通过 Admin 游戏或网站管理单条预填和创建草稿。带来源的草稿与首次采集意图在同一事务保存，提交事务后主动唤醒执行器，启动和空闲每 60 秒补查。Harvest 已确认来源成员时直接受理，缺少成员时才刷新该产品的来源清单。暂时不可用时，持久意图按退避继续重试。已收录条目继续参与周期采集。
-- 区域库迁移 `202612030009` 创建首次采集待提交记录。开发验收通过 Admin 创建网站，后台复用了 HTTP、TLS 和 RDAP，并在本区域立即可读到原有网页资料。原生 PostgreSQL 测试验证 Harvest 暂时返回 503 时延后提交，恢复后交给 Harvest 处理。
-- 配置 `harvest.url` 和 `harvest.results_token` 后，产品读取 Snapshot 和 Incremental，将区域结果和游标同事务保存。启动及主动唤醒时立即检查，空闲默认每 60 秒检查，积压时继续分批读取。可选设置 `harvest.poll_interval` 和 `harvest.page_size`。无新增结果时最多每两分钟写入一次同步确认。
+- 数据库迁移 `202612030009` 创建首次采集待提交记录。开发验收通过 Admin 创建网站，后台复用了 HTTP、TLS 和 RDAP，并在本地立即可读到原有网页资料。原生 PostgreSQL 测试验证 Harvest 暂时返回 503 时延后提交，恢复后交给 Harvest 处理。
+- 配置 `harvest.url` 和 `harvest.results_token` 后，产品读取 Snapshot 和 Incremental，将各提供方结果和游标同事务保存。启动及主动唤醒时立即检查，空闲默认每 60 秒检查，积压时继续分批读取。可选设置 `harvest.poll_interval` 和 `harvest.page_size`。无新增结果时最多每两分钟写入一次同步确认。
 - Harvest 管理界面负责产品接入、全域计划、Run、Worker、出口组和预算。GoFurry 管理器保留业务来源和本地摄取状态。
 
 ## 旧数据的保留边界
@@ -26,23 +26,23 @@ CN 和 INTL 使用相同的代码和接口，各自连接区域 PostgreSQL。每
 
 Web 结果按 `observed_at` 匹配各站点的 `site_address_periods`。迟到结果可以补入有效历史周期，开放周期中的最新观测用于当前事实。新地址和恢复运营沿用即时采集请求的 `refresh`，以取得归属开始后的观测。同一 Origin 下独立网站各自保留地址周期和观测归属。
 
-Steam Catalog 已退役。区域采集清单由正式业务来源生成。GoFurry 已移除 V1 Consumer、ACK、重置、远端同步、预填与逐对象计划接口，对应的本地计划、游标、当前结果及重置暂存也已退役。历史来源归属继续使用同一绑定。
+Steam Catalog 已退役。采集清单由正式业务来源生成。GoFurry 已移除 V1 Consumer、ACK、重置、远端同步、预填与逐对象计划接口，对应的本地计划、游标、当前结果及重置暂存也已退役。历史来源归属继续使用同一绑定。
 
 原 D1–R4 采集验收记录保留相应版本的操作证据。当前启动入口为 `go -C services/api run ./cmd/api --config <private.yaml>`。验证时分别记录隔离 PostgreSQL 测试、实际开发库迁移状态、Windows 原生 HTTP 或 Worker 操作结果。
 
-在 Windows 原生 PostgreSQL 18 上准备两个新的回环数据库，库名以 `_native_test` 结尾，分别以区域私有夹具 YAML 配置。
+在 Windows 原生 PostgreSQL 18 上准备两个新的回环数据库，库名以 `_native_test` 结尾，分别配置私有夹具 YAML。
 
 ~~~powershell
 task check:collection "RESULTS_CONFIG=<absolute-results-yaml>" "INVENTORY_CONFIG=<absolute-inventory-yaml>"
 ~~~
 
-测试验证数据库边界后应用迁移。两个夹具各自写入测试数据，按同样方式用独立 YAML 和数据库验证 INTL。
+测试验证数据库边界后应用迁移。两个夹具各自写入测试数据。
 
 ## V2-D-R1 出口与结果读取
 
-区域服务独立消费 Harvest 公共 Steam 结果，使用实际商店市场、币种和语言作业务筛选，结果保留 Worker 实际出口。V2 公共详情、公告、市场价格、玩家小时样本与 R4 变化可来自合法的国际出口。相同市场和语言的媒体与 Rich Details 内容在切换出口后复用已有投影，公告沿用编辑身份并单独保存最新观测的实际出口。已采用的素材和生效的编辑内容继续引用原始版本。
+GoFurry 独立消费 Harvest 公共 Steam 结果，使用实际商店市场、币种和语言作业务筛选，结果保留 Worker 实际出口。V2 公共详情、公告、市场价格、玩家小时样本与 R4 变化可来自合法的国际出口。相同市场和语言的媒体与 Rich Details 内容在切换出口后复用已有投影，公告沿用编辑身份并单独保存最新观测的实际出口。已采用的素材和生效的编辑内容继续引用原始版本。
 
-`202612030010` 推进区域库的 Steam 读取和来源字段。先在对应区域执行 `task migrate ACTION=up CONFIG=...`，再启动 API 和结果消费。Web HTTP、DNS、TLS 继续按实际观测地区保存，Auto 内容可以用于网页资料。部署区域与实际采集出口独立。
+`202612030010` 推进数据库的 Steam 读取和来源字段。先执行 `task migrate ACTION=up CONFIG=...`，再启动 API 和结果消费。Web HTTP、DNS、TLS 继续按实际观测地区保存，Auto 内容可以用于网页资料。商店市场、币种与实际采集出口独立。
 
 ## V2-G 结果完整性
 

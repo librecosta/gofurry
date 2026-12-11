@@ -17,7 +17,6 @@ func TestOptionalDatabaseOutagePreservesPublicAPIs(t *testing.T) {
 	port := ln.Addr().(*net.TCPAddr).Port
 	ln.Close()
 	var cfg platform.Config
-	cfg.Deployment.Region = "CN"
 	cfg.Database = &platform.DatabaseConfig{Host: "127.0.0.1", Port: uint16(port), Name: "unavailable_test", User: "unused", SSLMode: "disable", ConnectTimeout: time.Second, MaxConnections: 1, MaxConnectionLifetime: time.Minute, MaxConnectionIdleTime: time.Minute}
 	s := New(zerolog.Nop(), cfg)
 	defer s.close()

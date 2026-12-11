@@ -5,7 +5,7 @@ import { SiteProfile } from '../catalog/site-profile'
 export const Route = createFileRoute('/{-$language}/sites/$publicId/{-$slug}')({
   loader: {
     staleReloadMode: 'blocking',
-    handler: ({ params, location, context }) => loadSiteDetail(params, location.pathname, context.preferences.region),
+    handler: ({ params, location, context }) => loadSiteDetail(params, location.pathname),
   },
   staleTime: 0,
   gcTime: 0,

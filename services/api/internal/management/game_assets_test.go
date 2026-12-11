@@ -25,8 +25,7 @@ var assetLibraryConfig = flag.String("asset-library-config", "", "Loopback MEDIA
 func TestGameAssetQueryBoundaries(t *testing.T) {
 	token := base64.RawURLEncoding.EncodeToString(make([]byte, 32))
 	cfg := platform.Config{Management: &platform.ManagementConfig{Token: token}}
-	cfg.Deployment.Region = "CN"
-	app := New(platform.NewLogger(io.Discard), cfg, wallpaper.New(nil, nil, true), &Operations{Catalog: catalog.New(nil), Region: "CN"})
+	app := New(platform.NewLogger(io.Discard), cfg, wallpaper.New(nil, nil, true), &Operations{Catalog: catalog.New(nil)})
 	base := "games/" + mediaFixtureGame
 	for _, path := range []string{
 		"/assets?after=", "/assets?after=" + uuid.NewV4().String(), "/assets?unknown=x",
@@ -56,7 +55,7 @@ func TestGameAssetLibraryPostgres(t *testing.T) {
 	}
 	defer pool.Close()
 	s := catalog.New(pool)
-	app := New(platform.NewLogger(io.Discard), cfg, wallpaper.New(pool, nil, true), &Operations{Pool: pool, Catalog: s, Region: "CN"})
+	app := New(platform.NewLogger(io.Discard), cfg, wallpaper.New(pool, nil, true), &Operations{Pool: pool, Catalog: s})
 	var gameID uuid.UUID
 	var publicID string
 	err = pool.QueryRow(ctx, `
@@ -84,7 +83,6 @@ WHERE s.platform_code='steam' AND s.external_key='434000' AND EXISTS (SELECT 1 F
 		req.Header.Set("X-LC-Actor-ID", actor.String())
 		req.Header.Set("X-LC-Actor-Name", "Media fixture operator")
 		req.Header.Set("X-LC-Actor-Role", role)
-		req.Header.Set("X-LC-Region", cfg.Deployment.Region)
 		req.Header.Set("X-Request-ID", requestID.String())
 		res, err := app.Test(req)
 		if err != nil {
@@ -257,7 +255,7 @@ JOIN game_assets adopted ON adopted.game_id=source.game_id AND adopted.source_fa
 	if next.GameRevision == nil || *next.GameRevision != result.Revision || next.Items[0].Preview == nil {
 		t.Fatal("review request did not identify the game revision and projected media")
 	}
-	market := catalog.ChannelMarket{Region: "CN", Egress: "cn"}
+	market := catalog.ChannelMarket{Country: "cn", Egress: "cn"}
 	public := func() *catalog.PublicGameGallery {
 		t.Helper()
 		profile, err := s.PublicGameProfile(ctx, market, publicID, "en")

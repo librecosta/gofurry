@@ -11,7 +11,7 @@ export function SiteDirectorySamples({ sample }: { sample?: ContentSamples['site
     <div className={styles.cards}>
       {sample && site && operatingStatuses.map(status => <DirectoryCard key={status}
         site={{ ...site, operating_status: status, visit_url: status === 'active' || status === 'read_only' ? site.visit_url : undefined }} sort="published_desc"
-        ctx={{ region: sample.region, locale: 'en', interactions: false, tags: sample.discovery.tag_registry }} />)}
+        ctx={{ locale: 'en', interactions: false, tags: sample.discovery.tag_registry }} />)}
       <DirectoryCardSkeleton showFact />
     </div>
     <SpecimenFooter sources={[[ 'Directory card and skeleton', 'navigation/directory-card.tsx' ], [ 'Card styles', 'navigation/directory-card.module.scss' ]]}

@@ -14,7 +14,7 @@ function isCity(city: City | undefined): city is City {
 }
 
 export function WeatherCityPicker({ selected, active: enabled, locationSource, onSelect, onBack }: { selected: string | null; active: boolean; locationSource: 'ip' | 'manual'; onSelect: (id: string | null) => void; onBack: () => void }) {
-  const { locale, region } = useStartPreferences()
+  const { locale } = useStartPreferences()
   const m = useStartMessages().weather
   const [query, setQuery] = useState(''), [composing, setComposing] = useState(false)
   const [results, setResults] = useState<City[]>([])
@@ -32,7 +32,7 @@ export function WeatherCityPicker({ selected, active: enabled, locationSource, o
   useEffect(() => {
     cancelLocation(); setLocating(false); setLocationStatus('')
     return cancelLocation
-  }, [enabled, present, locale, region])
+  }, [enabled, present, locale])
   function select(id: string | null) { cancelLocation(); onSelect(id) }
   function back() { cancelLocation(); onBack() }
   function locate() {
@@ -62,7 +62,7 @@ export function WeatherCityPicker({ selected, active: enabled, locationSource, o
               body: JSON.stringify({ latitude: Math.round(latitude * 100) / 100, longitude: Math.round(longitude * 100) / 100 }),
               signal: AbortSignal.any([controller.signal, AbortSignal.timeout(3500)]),
             })
-            if (!response.ok || response.headers.get('x-gofurry-region') !== region || response.headers.get('x-gofurry-content-mode') !== 'SFW') throw new Error('Unavailable')
+            if (!response.ok || response.headers.get('x-gofurry-content-mode') !== 'SFW') throw new Error('Unavailable')
             const value = await response.json() as { state?: string; city?: City }
             if (version !== device.current.version) return
             if (value.state === 'unavailable') { finish(m.noNearbyCity); return }
@@ -86,7 +86,7 @@ export function WeatherCityPicker({ selected, active: enabled, locationSource, o
       void (async () => {
         try {
           const response = await fetch(`/api/v1/start/cities?q=${encodeURIComponent(q)}`, { credentials: 'omit', signal: AbortSignal.any([controller.signal, AbortSignal.timeout(4000)]) })
-          if (!response.ok || response.headers.get('x-gofurry-region') !== region || response.headers.get('x-gofurry-content-mode') !== 'SFW') throw new Error('Unavailable')
+          if (!response.ok || response.headers.get('x-gofurry-content-mode') !== 'SFW') throw new Error('Unavailable')
           const value = await response.json() as { state?: string; cities?: City[] }
           if (!Array.isArray(value.cities) || value.cities.length > 10 || !value.cities.every(isCity)) throw new Error('Invalid cities')
           if (version === sequence.current) {
@@ -97,7 +97,7 @@ export function WeatherCityPicker({ selected, active: enabled, locationSource, o
       })()
     }, 300)
     return () => { ++sequence.current; clearTimeout(timer); controller.abort() }
-  }, [query, composing, region, enabled, present])
+  }, [query, composing, enabled, present])
   return <div data-weather-city-picker onKeyDownCapture={event => {
     if (event.key === 'Escape' && !event.nativeEvent.isComposing) { event.preventDefault(); event.stopPropagation(); back() }
   }}>

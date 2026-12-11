@@ -11,7 +11,7 @@ import { entityPath } from '../catalog/public-path'
 import { HeatScore, Tag } from '../main/ui/data-display'
 import { MediaFrame } from '../main/ui/media-frame'
 import { formatTimelineDate } from '../main/ui/timeline-date'
-import type { Locale, Region } from '../locale-path'
+import type { Locale } from '../locale-path'
 import { displayCopy, mediaURL, stores, type Game, type GameCardSummary, type GameTimeline } from './data'
 import { genrePalette } from './genre-palette'
 import { money, utcDate } from './profile-data'
@@ -22,7 +22,7 @@ type Presentation = 'released' | 'added' | 'free' | 'offer' | 'trending' | 'upco
 type CardGame = Pick<GameCardSummary, 'public_id' | 'slug' | 'localizations'> & Partial<Game>
 type CardProps = {
   locale: Locale
-  region: Region
+
 } & ({
   shape: 'timeline'
   game: CardGame & { timeline: GameTimeline }
@@ -108,9 +108,9 @@ function TimelineDate({ timeline, locale }: { timeline: GameTimeline; locale: Lo
 }
 
 export function GameCard(props: CardProps) {
-  const { game, locale, region, shape = 'horizontal' } = props
+  const { game, locale, shape = 'horizontal' } = props
   const localized = displayCopy(game, locale)
-  const href = entityPath('games', game.public_id, game.slug, locale, region)
+  const href = entityPath('games', game.public_id, game.slug, locale)
   const image = shape === 'vertical' ? game.portrait ?? game.cover : game.cover
   const cover = mediaURL(image?.thumbnail_url) ?? mediaURL(image?.full_url)
   const label = locale === 'zh' ? '暂无封面' : 'No cover available'

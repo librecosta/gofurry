@@ -2,14 +2,14 @@ import { test, expect, type Page } from '@playwright/test'
 import { sampleMotion } from './motion'
 
 const endpoint = '**/api/v1/start/search/suggestions?*'
-const headers = { 'X-GoFurry-Region': process.env.WEB_REGION ?? 'CN', 'X-GoFurry-Content-Mode': 'SFW' }
-const destination = headers['X-GoFurry-Region'] === 'CN' ? { name: 'Baidu', host: 'www.baidu.com', query: 'wd' } : { name: 'DuckDuckGo', host: 'duckduckgo.com', query: 'q' }
+const headers = { 'X-GoFurry-Content-Mode': 'SFW' }
+const destination = { name: 'DuckDuckGo', host: 'duckduckgo.com', query: 'q' }
 const input = (page: Page) => page.locator('input[name="q"]')
 const panel = (page: Page) => page.locator('[data-search-panel="suggestions"][data-open="true"]')
 async function open(page: Page, width = 1280) {
   await page.setViewportSize({ width, height: 844 })
   await page.context().addCookies([{ name: 'gf-locale', value: 'en', url: 'http://127.0.0.1:17320' }])
-  await page.goto(process.env.WEB_REGION === 'INTL' ? '/start' : '/en/start')
+  await page.goto('/start')
   await page.evaluate(() => { (window as unknown as { submitted: string[] }).submitted = []; window.open = (url) => { (window as unknown as { submitted: string[] }).submitted.push(String(url)); return null } })
 }
 
@@ -108,11 +108,11 @@ test('suggestions: mobile menus share one panel, fully exit, restore focus and f
   }
 })
 
-test('suggestions: region mismatch and timed-out requests publish nothing and normal search remains immediate', async ({ page }) => {
+test('suggestions: content-mode mismatch and timed-out requests publish nothing and normal search remains immediate', async ({ page }) => {
   await page.route(endpoint, async (route) => {
     const q = new URL(route.request().url()).searchParams.get('q')
     if (q === 'timeout') await new Promise((resolve) => setTimeout(resolve, 6000))
-    await route.fulfill({ headers: { ...headers, 'X-GoFurry-Region': headers['X-GoFurry-Region'] === 'CN' ? 'INTL' : 'CN' }, json: { suggestions: ['unreviewed'] } }).catch(() => {})
+    await route.fulfill({ headers: { ...headers, 'X-GoFurry-Content-Mode': 'NSFW' }, json: { suggestions: ['unreviewed'] } }).catch(() => {})
   })
   await open(page)
   await input(page).fill('mismatch'); await page.waitForTimeout(900)

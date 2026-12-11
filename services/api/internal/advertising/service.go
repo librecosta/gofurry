@@ -52,7 +52,6 @@ func Formats(id string) []string {
 type Service struct {
 	Pool    *pgxpool.Pool
 	Assets  *storage.Store
-	Region  string
 	Catalog *catalog.Service
 	Market  catalog.ChannelMarket
 }
@@ -73,7 +72,6 @@ type Campaign struct {
 	Enabled      bool       `json:"enabled"`
 	StartsAt     time.Time  `json:"starts_at"`
 	EndsAt       time.Time  `json:"ends_at"`
-	Regions      []string   `json:"regions"`
 	Placements   []string   `json:"placements"`
 	GamePublicID string     `json:"game_public_id"`
 	Creatives    []Creative `json:"creatives"`
@@ -112,7 +110,7 @@ func (s Service) Deliver(ctx context.Context, locale string, locations []string)
 	}
 	ctx, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
-	rows, err := database.PublicQueries(ctx, s.Pool).DeliverAdvertising(ctx, dbgen.DeliverAdvertisingParams{Locale: locale, Placements: locations, Region: s.Region})
+	rows, err := database.PublicQueries(ctx, s.Pool).DeliverAdvertising(ctx, dbgen.DeliverAdvertisingParams{Locale: locale, Placements: locations})
 	if err != nil {
 		return nil, err
 	}
@@ -151,7 +149,7 @@ func Campaigns(ctx context.Context, q *dbgen.Queries, after uuid.UUID) (Campaign
 	}
 	for _, r := range rows {
 		c := Campaign{ID: r.ID, Revision: r.Revision, Name: r.Name, Enabled: r.Enabled, StartsAt: r.StartsAt.Time, EndsAt: r.EndsAt.Time,
-			Regions: r.Regions, Placements: r.Placements, GamePublicID: r.GamePublicID}
+			Placements: r.Placements, GamePublicID: r.GamePublicID}
 		if err = json.Unmarshal(r.Creatives, &c.Creatives); err != nil {
 			return CampaignPage{}, err
 		}
@@ -163,17 +161,10 @@ func Campaigns(ctx context.Context, q *dbgen.Queries, after uuid.UUID) (Campaign
 func (c *Campaign) validate() error {
 	c.Name = strings.TrimSpace(c.Name)
 	if c.Name == "" || utf8.RuneCountInString(c.Name) > 100 || !c.EndsAt.After(c.StartsAt) || c.StartsAt.IsZero() ||
-		len(c.Regions) < 1 || len(c.Regions) > 2 || len(c.Placements) < 1 || len(c.Placements) > len(placements) ||
+		len(c.Placements) < 1 || len(c.Placements) > len(placements) ||
 		len(c.Creatives) < 1 || len(c.Creatives) > 12 || (c.ID == uuid.Nil()) != (c.Revision == 0) || c.Revision < 0 ||
 		c.GamePublicID != "" && !catalog.ValidPublicID(c.GamePublicID) {
 		return catalog.ErrInvalid
-	}
-	slices.Sort(c.Regions)
-	c.Regions = slices.Compact(c.Regions)
-	for _, region := range c.Regions {
-		if region != "CN" && region != "INTL" {
-			return catalog.ErrInvalid
-		}
 	}
 	slices.Sort(c.Placements)
 	c.Placements = slices.Compact(c.Placements)
@@ -253,10 +244,10 @@ func SaveCampaign(ctx context.Context, q *dbgen.Queries, c Campaign) (catalog.Ma
 	if c.ID == uuid.Nil() {
 		c.ID = uuid.NewV7()
 		revision, err = q.CreateAdvertisingCampaign(ctx, dbgen.CreateAdvertisingCampaignParams{ID: c.ID, Name: c.Name, Enabled: c.Enabled,
-			StartsAt: starts, EndsAt: ends, Regions: c.Regions, Placements: c.Placements, GameID: gameID})
+			StartsAt: starts, EndsAt: ends, Placements: c.Placements, GameID: gameID})
 	} else {
 		revision, err = q.EditAdvertisingCampaign(ctx, dbgen.EditAdvertisingCampaignParams{ID: c.ID, ExpectedRevision: c.Revision, Name: c.Name,
-			Enabled: c.Enabled, StartsAt: starts, EndsAt: ends, Regions: c.Regions, Placements: c.Placements, GameID: gameID})
+			Enabled: c.Enabled, StartsAt: starts, EndsAt: ends, Placements: c.Placements, GameID: gameID})
 		if errors.Is(err, pgx.ErrNoRows) {
 			err = catalog.ErrConflict
 		}
@@ -278,7 +269,7 @@ func SaveCampaign(ctx context.Context, q *dbgen.Queries, c Campaign) (catalog.Ma
 	return catalog.ManagementResult{Target: c.ID.String(), Revision: revision}, nil
 }
 
-func Statistics(ctx context.Context, q *dbgen.Queries, from, through, region, placement, campaign string) ([]dbgen.AdvertisingStatisticsRow, error) {
+func Statistics(ctx context.Context, q *dbgen.Queries, from, through, placement, campaign string) ([]dbgen.AdvertisingStatisticsRow, error) {
 	today := time.Now().UTC().Truncate(24 * time.Hour)
 	start, end := today.AddDate(0, 0, -29), today
 	var err error
@@ -294,7 +285,7 @@ func Statistics(ctx context.Context, q *dbgen.Queries, from, through, region, pl
 			return nil, catalog.ErrInvalid
 		}
 	}
-	if end.Before(start) || end.Sub(start) > 366*24*time.Hour || region != "" && region != "CN" && region != "INTL" ||
+	if end.Before(start) || end.Sub(start) > 366*24*time.Hour ||
 		placement != "" && Formats(placement) == nil {
 		return nil, catalog.ErrInvalid
 	}
@@ -307,7 +298,7 @@ func Statistics(ctx context.Context, q *dbgen.Queries, from, through, region, pl
 		id = &value
 	}
 	rows, err := q.AdvertisingStatistics(ctx, dbgen.AdvertisingStatisticsParams{FromDay: pgtype.Date{Time: start, Valid: true},
-		ThroughDay: pgtype.Date{Time: end, Valid: true}, Region: region, Placement: placement, CampaignID: id})
+		ThroughDay: pgtype.Date{Time: end, Valid: true}, Placement: placement, CampaignID: id})
 	if len(rows) > 5000 {
 		return nil, catalog.ErrInvalid
 	}

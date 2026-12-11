@@ -3,24 +3,23 @@ import { getRequest, setResponseStatus } from '@tanstack/react-start/server'
 import { notFound, redirect } from '@tanstack/react-router'
 import { publicOrigin } from '../catalog/public-origin.server'
 import { defaultLocale, localizedPath } from '../locale-path'
-import type { Locale, Region } from '../locale-path'
+import type { Locale } from '../locale-path'
 import { criteriaQuery, directoryPageSize, directorySort, normalizeCriteria, type Criteria, type Directory, type Home } from './data'
-import { navigationRegion, readDirectory, readHome } from './read.server'
+import { readDirectory, readHome } from './read.server'
 import { copy } from './messages'
 
 type PageType = 'home' | 'directory'
-type Lookup = { page: PageType; locale: Locale; region: Region; criteria?: Criteria }
+type Lookup = { page: PageType; locale: Locale; criteria?: Criteria }
 type Result = { state: 'unavailable' | 'invalid' } | { state: 'ready'; origin: string; data: Home | Directory }
-export type Page = Result & { page: PageType; path: string; locale: Locale; region: Region; criteria?: Criteria }
+export type Page = Result & { page: PageType; path: string; locale: Locale; criteria?: Criteria }
 
 const readPage = createServerFn({ method: 'GET' }).validator((input: Lookup) => {
-  if (!input || !['home', 'directory'].includes(input.page) || !['en', 'zh'].includes(input.locale) || !['CN', 'INTL'].includes(input.region)) {
+  if (!input || !['home', 'directory'].includes(input.page) || !['en', 'zh'].includes(input.locale)) {
     throw new Error('Invalid Sites page request')
   }
   return input
 }).handler(async ({ data: input }): Promise<Result> => {
   try {
-    if (navigationRegion() !== input.region) throw new Error('Sites deployment mismatch')
     const criteria = input.criteria
     const normalized = normalizeCriteria(criteria ?? {})
     const signal = getRequest().signal
@@ -37,18 +36,17 @@ const readPage = createServerFn({ method: 'GET' }).validator((input: Lookup) => 
   }
 })
 
-export async function loadSites(page: PageType, language: string | undefined, pathname: string, rawQuery: string,
-  region: Region, criteria?: Criteria, signal?: AbortSignal): Promise<Page> {
+export async function loadSites(page: PageType, language: string | undefined, pathname: string, rawQuery: string, criteria?: Criteria, signal?: AbortSignal): Promise<Page> {
   const base = page === 'home' ? '/sites' : '/sites/directory'
   if (language !== undefined && language !== 'zh' && language !== 'en') throw notFound()
   const actual = language ? '/' + language + base : base
   if (pathname !== actual && pathname !== actual + '/') throw notFound()
-  const locale = language ?? defaultLocale(region)
-  const path = localizedPath(base, locale, region)
+  const locale = language ?? defaultLocale()
+  const path = localizedPath(base, locale)
   const query = criteria ? criteriaQuery(criteria) : ''
   if (pathname !== path || rawQuery !== query) throw redirect({ href: path + query, statusCode: 301, headers: { 'Cache-Control': 'no-store' } })
-  const result = await readPage({ data: { page, locale, region, criteria }, signal })
-  return { ...result, page, locale, region, path, criteria }
+  const result = await readPage({ data: { page, locale, criteria }, signal })
+  return { ...result, page, locale, path, criteria }
 }
 
 export function sitesHead(data?: Page) {
@@ -63,7 +61,7 @@ export function sitesHead(data?: Page) {
     meta: indexable ? meta : [...meta, { name: 'robots', content: 'noindex, follow' }],
     links: [
       { rel: 'canonical', href: new URL(data.path, data.origin).href },
-      ...(['zh', 'en'] as const).map(locale => ({ rel: 'alternate', hrefLang: locale, href: new URL(localizedPath(base, locale, data.region), data.origin).href })),
+      ...(['zh', 'en'] as const).map(locale => ({ rel: 'alternate', hrefLang: locale, href: new URL(localizedPath(base, locale), data.origin).href })),
     ],
   }
 }

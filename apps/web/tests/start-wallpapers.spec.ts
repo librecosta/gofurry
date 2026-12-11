@@ -1,13 +1,13 @@
 import { test, expect } from '@playwright/test'
 const api = process.env.START_API_URL ?? 'http://127.0.0.1:17321'
-const region = process.env.WEB_REGION ?? 'CN'
+const storageSuffix = 'INTL'
 const unavailable = process.env.START_EXPECT_UNAVAILABLE === '1'
 test('live: database catalog, WebP high-resolution compatibility and outage fallback preserve Start', async ({ page, request }) => {
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
   page.on('console', entry => { if (entry.type() === 'error') errors.push(entry.text()) })
   const response = await request.get(`${api}/api/v1/start/backgrounds`)
-  expect(response.headers()['x-gofurry-region']).toBe(region)
+  expect(response.headers()['x-gofurry-region']).toBeUndefined()
   expect(response.headers()['x-gofurry-content-mode']).toBe('SFW')
   const imageRequests: string[] = []
   page.on('request', request => { if (request.resourceType() === 'image' && request.url().includes('/start/backgrounds/')) imageRequests.push(request.url()) })

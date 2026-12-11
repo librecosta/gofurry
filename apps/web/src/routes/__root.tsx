@@ -11,7 +11,7 @@ import { StartToastProvider } from '../start/ui/toast'
 import { Tooltip } from '@base-ui/react/tooltip'
 import { DocumentScrollGauge } from '../main/ui/document-scroll-gauge'
 import { ToastProvider } from '../main/ui/toast'
-import { isPublicMainPath, isStartGalleryPath, isStartPath, localizedPath, type Locale, type Region } from '../locale-path'
+import { isPublicMainPath, isStartGalleryPath, isStartPath, localizedPath, type Locale } from '../locale-path'
 import { MainSiteShell } from '../main/main-site-shell'
 import type { Theme, ThemePreference } from '../appearance'
 import cssUrl from '../styles/global.scss?url'
@@ -60,8 +60,8 @@ function Root() {
 }
 
 function StartDocument({ preview }: { preview: boolean }) {
-  const { theme, themePreference, colorTheme, startMaterial, locale, region } = useStartPreferences()
-  return <Document product="start" theme={theme} themePreference={themePreference} colorTheme={colorTheme} startMaterial={startMaterial} locale={locale} region={region}>
+  const { theme, themePreference, colorTheme, startMaterial, locale } = useStartPreferences()
+  return <Document product="start" theme={theme} themePreference={themePreference} colorTheme={colorTheme} startMaterial={startMaterial} locale={locale}>
     <Tooltip.Provider delay={450} closeDelay={100}>
       <StartToastProvider>{preview ? <Outlet /> : <QuickAccessProvider><Outlet /></QuickAccessProvider>}</StartToastProvider>
     </Tooltip.Provider>
@@ -69,9 +69,9 @@ function StartDocument({ preview }: { preview: boolean }) {
 }
 
 function MainDocument({ path }: { path: string }) {
-  const { theme, themePreference, locale, region, contentPreference } = usePreferences()
+  const { theme, themePreference, locale, contentPreference } = usePreferences()
   const publicShell = isPublicMainPath(path)
-  return <Document product="main" theme={theme} themePreference={themePreference} locale={locale} region={region} publicShell={publicShell}
+  return <Document product="main" theme={theme} themePreference={themePreference} locale={locale} publicShell={publicShell}
     contentMode={publicShell ? contentPreference : undefined}>
     <ToastProvider closeLabel={locale === 'zh' ? '关闭通知' : undefined}>
       {publicShell ? <MainSiteShell pathname={path}><Outlet /></MainSiteShell> : <Outlet />}
@@ -81,21 +81,21 @@ function MainDocument({ path }: { path: string }) {
 }
 
 function MainNotFound() {
-  const { preferences: { locale, region } } = Route.useRouteContext()
+  const { preferences: { locale } } = Route.useRouteContext()
   return <section>
     <h1>404</h1>
     <p>{locale === 'zh' ? '找不到此页面。' : 'This page was not found.'}</p>
-    <Link to={localizedPath('/', locale, region)}>{locale === 'zh' ? '返回首页' : 'Return home'}</Link>
+    <Link to={localizedPath('/', locale)}>{locale === 'zh' ? '返回首页' : 'Return home'}</Link>
   </section>
 }
 
-function Document({ product, theme, themePreference, colorTheme, startMaterial, locale, region, publicShell, contentMode = 'SFW', children }: {
+function Document({ product, theme, themePreference, colorTheme, startMaterial, locale, publicShell, contentMode = 'SFW', children }: {
   product: 'start' | 'main'; theme: Theme; themePreference: ThemePreference; colorTheme?: StartColorTheme; startMaterial?: StartMaterial;
-  locale: Locale; region: Region; publicShell?: boolean; contentMode?: MainContentPreference; children: ReactNode
+  locale: Locale; publicShell?: boolean; contentMode?: MainContentPreference; children: ReactNode
 }) {
   const styles = product === 'start' ? startDocument : mainDocument
   return (
-    <html lang={locale} data-product={product} data-theme={theme} data-theme-preference={themePreference} data-start-color-theme={colorTheme} data-start-material={startMaterial} data-region={region} data-content-mode={contentMode} className={styles.document} suppressHydrationWarning={publicShell}>
+    <html lang={locale} data-product={product} data-theme={theme} data-theme-preference={themePreference} data-start-color-theme={colorTheme} data-start-material={startMaterial} data-content-mode={contentMode} className={styles.document} suppressHydrationWarning={publicShell}>
       <head>{publicShell && <script dangerouslySetInnerHTML={{ __html: mainAppearanceScript }} />}<HeadContent /></head>
       <body className={styles.body}>
         {product === 'start' && <div aria-hidden="true" data-page-dots className={startDocument.dots} />}

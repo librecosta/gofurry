@@ -78,7 +78,7 @@ func TestNativeManagedImageReclamation(t *testing.T) {
 	const token = "asset_fixture_management_token_000000000000"
 	cfg.Management = &platform.ManagementConfig{Token: token}
 	directory := catalog.New(pool).WithAssets(assets)
-	ops := &Operations{Pool: pool, Catalog: directory, Region: cfg.Deployment.Region, Assets: assets}
+	ops := &Operations{Pool: pool, Catalog: directory, Assets: assets}
 	address := siteListen(t, New(platform.NewLogger(io.Discard), cfg, wallpaper.New(pool, nil, true), ops))
 	remove := func(want int) {
 		t.Helper()
@@ -86,7 +86,6 @@ func TestNativeManagedImageReclamation(t *testing.T) {
 		check(err)
 		req.Header.Set("Authorization", "Bearer "+token)
 		req.Header.Set("X-Request-ID", uuid.NewV7().String())
-		req.Header.Set("X-LC-Region", cfg.Deployment.Region)
 		req.Header.Set("X-LC-Actor-ID", uuid.NewV7().String())
 		req.Header.Set("X-LC-Actor-Name", "Asset fixture")
 		req.Header.Set("X-LC-Actor-Role", "owner")

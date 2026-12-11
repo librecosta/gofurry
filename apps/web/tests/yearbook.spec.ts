@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test'
 import { setContentMode } from './content-confirmation'
 
-const cn = process.env.CATALOG_CN_WEB!
-const intl = process.env.CATALOG_INTL_WEB!
-const api = process.env.CATALOG_CN_API!
+const sfw = process.env.CATALOG_SFW_WEB!
+const preview = process.env.CATALOG_PREVIEW_WEB!
+const api = process.env.CATALOG_SFW_API!
 const id = '000000000000000a'
 const site = `/sites/${id}/example-community`
 const yearbook = site + '/yearbook/2025'
@@ -11,7 +11,7 @@ const collection = `${api}/api/v1/sites/${id}/yearbooks`
 
 test('channel yearbook uses a temporary current-year redirect, localized reports and visibility headers', async ({ request, browser }) => {
   const year = new Date().getUTCFullYear()
-  for (const [base, locale, alternate] of [[cn, 'zh', '/en'], [intl, 'en', '/zh']]) {
+  for (const [base, locale, alternate] of [[sfw, 'en', '/zh'], [preview, 'en', '/zh']]) {
     for (const channel of ['games', 'sites']) {
       const entry = `${base}/${channel}/yearbook`
       const redirect = await request.get(entry, { maxRedirects: 0 })
@@ -23,11 +23,11 @@ test('channel yearbook uses a temporary current-year redirect, localized reports
         expect(missing.status()).toBe(404)
         expect(missing.headers()['cache-control']).toBe('no-store')
       }
-      if (base === intl) await setContentMode(request, intl, 'NSFW')
+      if (base === preview) await setContentMode(request, preview, 'NSFW')
       const report = await request.get(`${entry}/${year}`)
-      if (base === intl) await setContentMode(request, intl, 'SFW')
+      if (base === preview) await setContentMode(request, preview, 'SFW')
       expect(report.status()).toBe(200)
-      if (base === intl) {
+      if (base === preview) {
         expect(report.headers()['cache-control']).toBe('private, no-store')
         expect(report.headers().vary).toMatch(/cookie/i)
         expect(report.headers()['x-robots-tag']).toMatch(/noindex/i)
@@ -46,7 +46,7 @@ test('channel yearbook uses a temporary current-year redirect, localized reports
   const context = await browser.newContext({ viewport: { width: 360, height: 740 }, colorScheme: 'dark', reducedMotion: 'reduce' })
   try {
     const page = await context.newPage()
-    await page.goto(`${cn}/games/yearbook/${year}`)
+    await page.goto(`${sfw}/zh/games/yearbook/${year}`)
     await expect(page.getByRole('heading', { level: 1, name: `${year} 游戏年鉴` })).toBeVisible()
     await expect(page.getByRole('navigation', { name: '游戏', exact: true }).getByRole('link', { name: '游戏年鉴' })).toHaveAttribute('aria-current', 'location')
     await expect(page.getByRole('button', { name: '下一年度' })).toBeDisabled()
@@ -84,6 +84,7 @@ test('Games Yearbook loads bounded releases, discoveries, players and official a
   const year = now.getUTCFullYear()
   const releaseYear = new Date(now.getTime() - 10 * 86400000).getUTCFullYear()
   const context = await browser.newContext({ viewport: { width: 390, height: 780 }, colorScheme: 'dark', reducedMotion: 'reduce' })
+  await context.route('https://**', route => route.abort())
   try {
     const page = await context.newPage()
     const workRequests: string[] = []
@@ -94,7 +95,7 @@ test('Games Yearbook loads bounded releases, discoveries, players and official a
       if (args.includes('discoveries')) workRequests.push('discoveries')
       if (args.includes('releases')) workRequests.push('releases')
     })
-    await page.goto(`${cn}/games/yearbook/${releaseYear}`)
+    await page.goto(`${sfw}/zh/games/yearbook/${releaseYear}`)
     const works = page.getByRole('region', { name: '年度作品' })
     const releaseTab = works.getByRole('tab', { name: /^正式发行/ })
     const discoveryTab = works.getByRole('tab', { name: /^新增收录/ })
@@ -104,7 +105,7 @@ test('Games Yearbook loads bounded releases, discoveries, players and official a
     await expect(releases.getByRole('link', { name: /狐狸图册/ })).toHaveAttribute('href', /\/games\/2000000000000000\//)
     expect(workRequests).toContain('releases')
     expect(workRequests).not.toContain('discoveries')
-    if (year !== releaseYear) await page.goto(`${cn}/games/yearbook/${year}`)
+    if (year !== releaseYear) await page.goto(`${sfw}/zh/games/yearbook/${year}`)
     await discoveryTab.click()
     const discoveries = works.getByRole('tabpanel', { name: /^新增收录/ })
     await expect(discoveries.getByRole('link')).toHaveCount(12)
@@ -137,7 +138,7 @@ test('Games Yearbook loads bounded releases, discoveries, players and official a
     await expect(page.getByRole('heading', { name: 'Harbour dispatch 0', exact: true })).toBeVisible()
     await page.setViewportSize({ width: 1280, height: 850 })
     await page.emulateMedia({ colorScheme: 'light' })
-    await page.goto(`${intl}/games/yearbook/${year}`)
+    await page.goto(`${preview}/games/yearbook/${year}`)
     const internationalWorks = page.getByRole('region', { name: 'Annual works' })
     await internationalWorks.scrollIntoViewIfNeeded()
     if (year === releaseYear) await expect(internationalWorks.getByRole('tabpanel', { name: /^Official releases/ })
@@ -153,18 +154,17 @@ test('Games Yearbook loads bounded releases, discoveries, players and official a
 
 test('published yearbook is indexed in its own locale and linked from the Site', async ({ request, browser }) => {
   for (const [base, origin, prefix, locale, title] of [
-    [cn, 'https://cn.catalog.example', '', 'zh', '示例社区 · 2025 年站点年鉴'],
-    [cn, 'https://cn.catalog.example', '/en', 'en', 'Example Community · 2025 Site Yearbook'],
-    [intl, intl, '', 'en', 'Example Community · 2025 Site Yearbook'],
-    [intl, intl, '/zh', 'zh', '示例社区 · 2025 年站点年鉴'],
+    [sfw, 'https://sfw.catalog.example', '/zh', 'zh', '示例社区 · 2025 年站点年鉴'],
+    [sfw, 'https://sfw.catalog.example', '', 'en', 'Example Community · 2025 Site Yearbook'],
+    [preview, preview, '', 'en', 'Example Community · 2025 Site Yearbook'],
+    [preview, preview, '/zh', 'zh', '示例社区 · 2025 年站点年鉴'],
   ]) {
     const response = await request.get(base + prefix + yearbook, {
       headers: { Cookie: 'gf-locale=en; gf-theme=dark', 'Accept-Language': 'fr', 'X-Forwarded-Host': 'untrusted.example' },
     })
     expect(response.status()).toBe(200)
     expect(response.headers()['cache-control']).toBe('public, max-age=0, must-revalidate')
-    if (base === intl) expect(response.headers()['vary']).toMatch(/cookie/i)
-    else expect(response.headers()['vary'] ?? '').not.toMatch(/cookie/i)
+    expect(response.headers()['vary']).toMatch(/cookie/i)
     const html = await response.text()
     expect(html).toContain(`<html lang="${locale}"`)
     expect(html).toContain(`<title>${title}</title>`)
@@ -175,13 +175,13 @@ test('published yearbook is indexed in its own locale and linked from the Site',
   const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 360, height: 740 }, colorScheme: 'dark', reducedMotion: 'reduce' })
   try {
     const page = await context.newPage()
-    await page.goto(cn + site)
+    await page.goto(sfw + '/zh' + site)
     await page.getByRole('link', { name: '2025 年站点年鉴', exact: true }).click()
     await expect(page.getByRole('heading', { level: 1, name: '示例社区' })).toBeVisible()
     await expect(page.getByText('14 / 365', { exact: true })).toBeVisible()
     await expect(page.getByText('无确认记录表示该日期缺少可确认的观测，不代表网站停机。观测日期均以 UTC 计。')).toBeVisible()
-    await expect(page.locator('link[rel=alternate][hreflang=zh]')).toHaveAttribute('href', 'https://cn.catalog.example' + yearbook)
-    await expect(page.locator('link[rel=alternate][hreflang=en]')).toHaveAttribute('href', 'https://cn.catalog.example/en' + yearbook)
+    await expect(page.locator('link[rel=alternate][hreflang=zh]')).toHaveAttribute('href', 'https://sfw.catalog.example/zh' + yearbook)
+    await expect(page.locator('link[rel=alternate][hreflang=en]')).toHaveAttribute('href', 'https://sfw.catalog.example' + yearbook)
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)
     expect(overflow).toBe(false)
     await page.getByRole('navigation', { name: '网站', exact: true }).getByRole('link', { name: '网站年鉴' }).focus()
@@ -191,7 +191,7 @@ test('published yearbook is indexed in its own locale and linked from the Site',
     await page.emulateMedia({ colorScheme: 'light' })
     const lightText = await page.locator('main').evaluate(el => getComputedStyle(el).color)
     expect(lightText).not.toBe(darkText)
-    await page.goto(cn + '/en' + yearbook)
+    await page.goto(sfw + yearbook)
     await expect(page.getByRole('heading', { level: 1, name: 'Example Community' })).toBeVisible()
     await expect(page.getByText('14 / 365', { exact: true })).toBeVisible()
     await expect(page.getByRole('table', { name: 'Year-end observations' })).toHaveAttribute('data-variant', 'striped')
@@ -204,14 +204,14 @@ test('published yearbook is indexed in its own locale and linked from the Site',
 })
 
 test('yearbook routing, revision visibility and public data allowlist', async ({ request }) => {
-  const redirect = await request.get(cn + `/en/sites/${id}/old-slug/yearbook/2025?next=https://untrusted.example`, { maxRedirects: 0 })
+  const redirect = await request.get(sfw + `/en/sites/${id}/old-slug/yearbook/2025?next=https://untrusted.example`, { maxRedirects: 0 })
   expect(redirect.status()).toBe(301)
-  expect(new URL(redirect.headers().location, cn).href).toBe(cn + '/en' + yearbook)
+  expect(new URL(redirect.headers().location, sfw).href).toBe(sfw + yearbook)
   expect(redirect.headers()['cache-control']).toContain('no-store')
   for (const path of [site + '/yearbook/25', site + '/yearbook/2026', yearbook + '/extra',
     `/sites/${id}/yearbook/2025`, '/sites/000000000000000c/private-draft/yearbook/2025',
     '/games/000000000000000b/orbit-game/yearbook/2025']) {
-    const response = await request.get(cn + path, { maxRedirects: 0 })
+    const response = await request.get(sfw + path, { maxRedirects: 0 })
     expect(response.status(), path).toBe(404)
   }
   const list = await request.get(collection)
@@ -235,7 +235,7 @@ test('yearbook routing, revision visibility and public data allowlist', async ({
   const draft = await request.get(api + '/api/v1/sites/000000000000000c/yearbooks/2025')
   expect(draft.status()).toBe(404)
   expect(draft.headers()['cache-control']).toContain('no-store')
-  expect((await request.get(cn + '/start')).status()).toBe(200)
+  expect((await request.get(sfw + '/start')).status()).toBe(200)
 })
 
 test('Sites Yearbook exposes observed days with keyboard navigation and links persisted site editions', async ({ browser }) => {
@@ -251,7 +251,7 @@ test('Sites Yearbook exposes observed days with keyboard navigation and links pe
         if (search.includes(kind)) reads.push(kind)
       }
     })
-    await page.goto(`${cn}/sites/yearbook/2025`)
+    await page.goto(`${sfw}/zh/sites/yearbook/2025`)
     await expect(page.getByRole('heading', { level: 1, name: '2025 网站年鉴' })).toBeVisible()
     const calendar = page.getByRole('group', { name: '年度观测日历' })
     await calendar.scrollIntoViewIfNeeded()
@@ -286,18 +286,18 @@ test('Sites Yearbook exposes observed days with keyboard navigation and links pe
     expect(reads).not.toContain(hasDiscoveries ? 'archives' : 'discoveries')
     await archivesTab.click()
     const archive = entries.getByRole('tabpanel', { name: /^个体网站年鉴/ }).getByRole('link', { name: '示例社区' })
-    await expect(archive).toHaveAttribute('href', yearbook)
+    await expect(archive).toHaveAttribute('href', '/zh' + yearbook)
     await archive.click()
     await expect(page.getByRole('heading', { level: 1, name: '示例社区' })).toBeVisible()
 
     await page.setViewportSize({ width: 1280, height: 850 })
     await page.emulateMedia({ colorScheme: 'light' })
-    await page.goto(`${intl}/sites/yearbook/2025`)
+    await page.goto(`${preview}/sites/yearbook/2025`)
     const international = page.getByRole('region', { name: 'Annual sites', exact: true })
     await international.getByRole('tab', { name: /^Individual site yearbooks/ }).click()
     await expect(international.getByRole('link', { name: 'Example Community' })).toHaveAttribute('href', yearbook)
     const year = new Date().getUTCFullYear()
-    await page.goto(`${intl}/sites/yearbook/${year}`)
+    await page.goto(`${preview}/sites/yearbook/${year}`)
     const thisYear = page.getByRole('group', { name: 'Annual observation calendar' })
     const tomorrow = new Date(Date.now() + 86_400_000)
     if (tomorrow.getUTCFullYear() === year) {

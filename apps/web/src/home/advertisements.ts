@@ -1,7 +1,7 @@
-import { localizedPath, type Locale, type Region } from '../locale-path'
+import { localizedPath, type Locale } from '../locale-path'
 import { advertisementFormats, type AdvertisementCreative, type AdvertisementFormat } from '../main/ui/linked-media'
 
-export function houseAdvertisement(format: AdvertisementFormat, locale: Locale, region: Region): AdvertisementCreative {
+export function houseAdvertisement(format: AdvertisementFormat, locale: Locale): AdvertisementCreative {
   const { width, height } = advertisementFormats[format]
   const portrait = format === 'portrait'
   const x = portrait ? 72 : 74
@@ -23,7 +23,7 @@ export function houseAdvertisement(format: AdvertisementFormat, locale: Locale, 
     + '<path d="m143 150 6 6" stroke="#765d94" stroke-width="3" stroke-linecap="round"/></g></svg>'
   return {
     src: 'data:image/svg+xml,' + encodeURIComponent(svg),
-    href: localizedPath('/start', locale, region),
+    href: localizedPath('/start', locale),
     alt: 'GoFurry Start · ' + message,
     loading: 'lazy',
   }

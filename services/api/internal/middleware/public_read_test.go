@@ -11,7 +11,7 @@ import (
 
 func TestPublicReadAdmission(t *testing.T) {
 	const token = "test credential"
-	admit, visitor, capacity := PublicReadLimit(nil, "INTL", "sites", token, zerolog.Nop())
+	admit, visitor, capacity := PublicReadLimit(nil, "sites", token, zerolog.Nop())
 	app := fiber.New()
 	app.Get("/sites", admit, visitor, capacity, func(c fiber.Ctx) error {
 		return c.SendStatus(fiber.StatusNoContent)

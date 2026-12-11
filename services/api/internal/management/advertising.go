@@ -32,11 +32,11 @@ func (o *Operations) advertisingRoutes(g fiber.Router) {
 		return c.JSON(out)
 	})
 	g.Get("/statistics", func(c fiber.Ctx) error {
-		args, err := search(c, "from", "through", "region", "placement", "campaign")
+		args, err := search(c, "from", "through", "placement", "campaign")
 		if err != nil {
 			return err
 		}
-		out, err := advertising.Statistics(c.Context(), dbgen.New(o.Pool), args.Get("from"), args.Get("through"), args.Get("region"), args.Get("placement"), args.Get("campaign"))
+		out, err := advertising.Statistics(c.Context(), dbgen.New(o.Pool), args.Get("from"), args.Get("through"), args.Get("placement"), args.Get("campaign"))
 		if err != nil {
 			return failure(err)
 		}

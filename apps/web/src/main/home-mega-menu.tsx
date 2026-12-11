@@ -13,9 +13,9 @@ import { StackIcon } from '@phosphor-icons/react/dist/ssr/Stack'
 import { WrenchIcon } from '@phosphor-icons/react/dist/ssr/Wrench'
 import { motion, useIsPresent } from 'motion/react'
 import { CalendarDotsIcon } from '@phosphor-icons/react/dist/ssr/CalendarDots'
-import { localizedPath, type Locale, type Region } from '../locale-path'
+import { localizedPath, type Locale } from '../locale-path'
 import { useMotionTiming } from '../motion'
-import { tool4furryOrigins } from './destinations'
+import { tool4furryOrigin } from './destinations'
 import { PageContainer } from './ui/page-container'
 import styles from './home-mega-menu.module.scss'
 
@@ -43,13 +43,13 @@ const groups = [
   { id: 'products', icon: SquaresFourIcon, label: { en: 'Products', zh: '产品' }, links: [
     { path: '/start', icon: BrowsersIcon, label: { en: 'GoFurry Start', zh: 'GoFurry 起始页' },
       description: { en: 'Your personal starting page', zh: '你的个性化浏览器起始页' } },
-    { path: tool4furryOrigins, icon: WrenchIcon,
+    { path: tool4furryOrigin, icon: WrenchIcon,
       label: { en: 'Tool4Furry', zh: 'Tool4Furry' }, description: { en: 'Tools for the furry community', zh: '面向兽圈创作者的实用工具' } },
   ] },
 ] as const
 
-export function HomeMegaMenu({ id, locale, region, panelRef, focusOnMount, onEnter, onLeave, onNavigate }: {
-  id: string; locale: Locale; region: Region; panelRef: RefObject<HTMLDivElement | null>; focusOnMount: boolean
+export function HomeMegaMenu({ id, locale, panelRef, focusOnMount, onEnter, onLeave, onNavigate }: {
+  id: string; locale: Locale; panelRef: RefObject<HTMLDivElement | null>; focusOnMount: boolean
   onEnter: () => void; onLeave: () => void; onNavigate: () => void
 }) {
   const [category, setCategory] = useState<string>('sites')
@@ -79,7 +79,7 @@ export function HomeMegaMenu({ id, locale, region, panelRef, focusOnMount, onEnt
         </Tabs.List>
         {groups.map(({ id, links }) => <Tabs.Panel key={id} value={id} className={styles.links}>
           {links.map(({ path, icon: Icon, label, description }) => {
-            const href = typeof path === 'string' ? localizedPath(path, locale, region) : path[region]
+            const href = path.startsWith('/') ? localizedPath(path, locale) : path
             const content = <>
               <Icon size={18} aria-hidden="true" />
               <span><span className={styles.linkName}>{label[locale]}

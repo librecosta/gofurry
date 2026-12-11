@@ -93,9 +93,9 @@ func (s *Service) InspectSiteNavigation(ctx context.Context, id string) (Navigat
 	})
 }
 
-func (s *Service) ReviewSiteNavigation(ctx context.Context, region, id string, revision int64, in NavigationEdit) (NavigationProfile, error) {
+func (s *Service) ReviewSiteNavigation(ctx context.Context, id string, revision int64, in NavigationEdit) (NavigationProfile, error) {
 	invalid := NavigationProfile{}
-	if !ValidPublicID(id) || revision < 1 || !reviewText(in.Actor, in.Reason) || region != "CN" && region != "INTL" {
+	if !ValidPublicID(id) || revision < 1 || !reviewText(in.Actor, in.Reason) {
 		return invalid, ErrInvalid
 	}
 	switch in.Rating {

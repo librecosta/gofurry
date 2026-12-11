@@ -46,7 +46,7 @@ function LoadingCards() {
 }
 
 export function CollectionsPage({ page }: { page: Page }) {
-  const { locale, region, path, criteria } = page
+  const { locale, path, criteria } = page
   const m = labels[locale]
   const copy = text[locale]
   const { contentPreference } = usePreferences()
@@ -68,10 +68,10 @@ export function CollectionsPage({ page }: { page: Page }) {
     params.set('locale', locale)
     const response = await fetch('/api/v1/games/collections?' + params, { signal, redirect: 'error', credentials: 'same-origin' })
     if (response.status === 400) return 'stale' as const
-    if (!response.ok || response.headers.get('x-gofurry-region') !== region ||
+    if (!response.ok ||
         response.headers.get('x-gofurry-content-mode') !== contentPreference) throw new Error()
     return decodeCollectionList(await response.json())
-  }, [criteria.q, criteria.sort, locale, region, contentPreference])
+  }, [criteria.q, criteria.sort, locale, contentPreference])
   const { data, refreshing, refresh } = useDirectoryRefresh(initial, async signal => {
     const batch = await requestPage(undefined, signal)
     if (batch === 'stale') throw new Error()
@@ -83,7 +83,7 @@ export function CollectionsPage({ page }: { page: Page }) {
     return batch === 'stale' ? batch : { items: batch.items, next: batch.after }
   }, [requestPage])
   const listing = useDirectoryPages({
-    data: first, scope: region + ':' + contentPreference + ':' + path + key, load,
+    data: first, scope: contentPreference + ':' + path + key, load,
     canAppend: matchingMode && !changing && !refreshing && !pending && !composing && query.trim() === (criteria.q ?? ''),
     detailLink: 'article a',
   })
@@ -169,7 +169,7 @@ export function CollectionsPage({ page }: { page: Page }) {
             onClick={() => invalid ? commit(criteria.q ?? '') : void router.invalidate()}>{invalid ? m.refresh : copy.retry}</Button>} />
         : listing.results.length ? <div className={grid.grid} onClickCapture={listing.rememberPosition}>
           {listing.results.map(collection => <article key={collection.public_id}>
-            <CollectionCard collection={collection} locale={locale} region={region} />
+            <CollectionCard collection={collection} locale={locale} />
           </article>)}
         </div> : <EmptyState title={criteria.q ? m.noMatches : m.empty}
           action={criteria.q && <Button variant="secondary" size="compact" onClick={() => commit('')}>{m.clear}</Button>} />}

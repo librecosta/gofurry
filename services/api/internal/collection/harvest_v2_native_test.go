@@ -81,11 +81,11 @@ func TestNativeV2Results(t *testing.T) {
 
 	now := time.Now().UTC().Truncate(time.Second)
 	egress := "jp"
-	productEgress := strings.ToLower(cfg.Deployment.Region)
+	productEgress := "intl"
 	market := `{"egress_region":"` + egress + `","language":"english","market":"US","section":"price"}`
 	const en = `{"announcement_gid":"22","language":"0"}`
 	const zh = `{"announcement_gid":"22","language":"6"}`
-	detailsName := "Fixture " + cfg.Deployment.Region
+	detailsName := "Fixture Harvest observation"
 	details := `{"app_id":440,"tier":"observed_storefront","source_url":"https://store.steampowered.com/api/appdetails","name":"` + detailsName + `","type":"game","description":"Fixture game"}`
 	const rich = `{"app_id":440,"tier":"observed_storefront","source_url":"https://store.steampowered.com/api/appdetails","is_free":false,"platforms":{"windows":true}}`
 	const oldPrice = `{"app_id":440,"tier":"observed_storefront","source_url":"https://store.steampowered.com/api/appdetails","state":"priced","amounts":{"currency":"USD","initial":200,"final":100,"discount_percent":50}}`
@@ -363,7 +363,7 @@ func TestNativeV2Results(t *testing.T) {
 	count(0, "SELECT count(*) FROM collection_bindings WHERE game_source_id=$1", unboundSource)
 	count(1, "SELECT count(*) FROM game_channel_quotes('us','USD',$2) WHERE game_source_id=$1 AND price#>>'{amounts,final}'='120'",
 		unboundSource, productEgress)
-	profile, err := catalog.New(pool).PublicGameProfile(ctx, catalog.ChannelMarket{Region: cfg.Deployment.Region, Egress: productEgress}, "2222222222222222", "en")
+	profile, err := catalog.New(pool).PublicGameProfile(ctx, catalog.ChannelMarket{Egress: productEgress}, "2222222222222222", "en")
 	require(err)
 	if len(profile.Sources) != 1 || len(profile.Sources[0].Quotes) != 1 || profile.Sources[0].Quotes[0].StoreCountry != "us" ||
 		profile.Sources[0].Quotes[0].Amounts == nil || profile.Sources[0].Quotes[0].Amounts.Final == nil ||
@@ -413,7 +413,7 @@ func TestNativeV2Results(t *testing.T) {
 		require(tx.Commit(ctx))
 
 		service := catalog.New(pool)
-		market := catalog.ChannelMarket{Region: "INTL", Egress: "intl"}
+		market := catalog.ChannelMarket{Egress: "intl"}
 		if _, err := service.PublicGameNewsArticle(ctx, market, publicID, article); !errors.Is(err, catalog.ErrNotFound) {
 			t.Fatalf("default content mode should hide the article, got %v", err)
 		}

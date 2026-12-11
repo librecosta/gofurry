@@ -11,7 +11,6 @@ import { Specimen } from './main-specimen'
 import styles from './main-controls.module.scss'
 
 export function Actions() {
-  const { region } = usePreferences()
   const [message, setMessage] = useState('')
   const [loading, setLoading] = useState(false)
   const [saved, setSaved] = useState(false)
@@ -79,17 +78,17 @@ export function Actions() {
         <dl className={styles.editorialLinks}>
           <div>
             <dt>Standard Link</dt>
-            <dd><InternalLink to={localizedPath('/sites/directory', 'en', region)}>Browse the directory of community websites and independent projects</InternalLink></dd>
-            <dd><InternalLink to={localizedPath('/sites/directory', 'zh', region)} lang="zh-Hans">浏览网站目录，发现兽圈社区、创作资源与独立项目</InternalLink></dd>
+            <dd><InternalLink to={localizedPath('/sites/directory', 'en')}>Browse the directory of community websites and independent projects</InternalLink></dd>
+            <dd><InternalLink to={localizedPath('/sites/directory', 'zh')} lang="zh-Hans">浏览网站目录，发现兽圈社区、创作资源与独立项目</InternalLink></dd>
           </div>
           <div>
             <dt>Editorial Link</dt>
-            <dd><InternalLink variant="section" to={localizedPath('/games', 'en', region)}>View all games</InternalLink></dd>
-            <dd><InternalLink variant="section" to={localizedPath('/sites', 'zh', region)} lang="zh-Hans">探索网站</InternalLink></dd>
+            <dd><InternalLink variant="section" to={localizedPath('/games', 'en')}>View all games</InternalLink></dd>
+            <dd><InternalLink variant="section" to={localizedPath('/sites', 'zh')} lang="zh-Hans">探索网站</InternalLink></dd>
           </div>
           <div>
             <dt>Footer Link</dt>
-            <dd><InternalLink variant="footer" to={localizedPath('/about', 'en', region)}>About</InternalLink></dd>
+            <dd><InternalLink variant="footer" to={localizedPath('/about', 'en')}>About</InternalLink></dd>
             <dd><Link variant="footer" href="https://librecosta.cn/" lang="zh-Hans" externalIcon>成都远岸开物科技有限公司</Link></dd>
           </div>
         </dl>

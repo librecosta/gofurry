@@ -1,4 +1,4 @@
-import type { Locale, Region } from '../locale-path'
+import type { Locale } from '../locale-path'
 import { SectionHeader } from '../main/ui/editorial'
 import { SerpentineTimeline } from '../main/ui/serpentine-timeline'
 import { TimelineMarker } from '../main/ui/timeline-marker'
@@ -16,7 +16,7 @@ const headings = {
 }
 type Phase = GameTimeline['phase']
 
-export function CollectionTimeline({ games, date, locale, region }: { games: Game[]; date: string; locale: Locale; region: Region }) {
+export function CollectionTimeline({ games, date, locale }: { games: Game[]; date: string; locale: Locale }) {
   const groups = new Map<Phase, (Game & { timeline: GameTimeline })[]>()
   for (const game of games) {
     if (!game.timeline) continue
@@ -30,7 +30,7 @@ export function CollectionTimeline({ games, date, locale, region }: { games: Gam
     const members = groups.get(phase)
     if (!members?.length) return null
     const heading = 'collection-phase-' + phase
-    const cards = members.map(game => <GameCard key={game.public_id} shape="timeline" game={game} locale={locale} region={region} />)
+    const cards = members.map(game => <GameCard key={game.public_id} shape="timeline" game={game} locale={locale} />)
     return <section key={phase} className={styles.phase} data-phase={phase} aria-labelledby={heading}>
       <SectionHeader id={heading} title={headings[locale][phase]} variant="compact" />
       {datedTimelinePhases.some(dated => dated === phase)

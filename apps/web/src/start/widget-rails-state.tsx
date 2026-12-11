@@ -1,5 +1,4 @@
 import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { useStartPreferences } from './preferences'
 import { registeredWidgets, type WidgetId } from './widget-catalog'
 import { readWidgetOrder, sameWidgetSet, toggleWidgetInOrder } from './widget-order'
 
@@ -29,8 +28,7 @@ type WidgetRailsContext = RailState & {
 const WidgetRailsContext = createContext<WidgetRailsContext | null>(null)
 
 export function WidgetRailsProvider({ children }: { children: ReactNode }) {
-  const { region } = useStartPreferences()
-  const key = `gf-widget-rails:${region}`
+  const key = `gf-widget-rails:INTL`
   const [state, setState] = useState(defaults)
   const latest = useRef(state)
 

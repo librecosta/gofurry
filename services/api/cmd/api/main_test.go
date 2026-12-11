@@ -30,7 +30,7 @@ func TestCLIYAMLStartAndProbe(t *testing.T) {
 	address := listener.Addr().String()
 	listener.Close()
 	path := filepath.Join(t.TempDir(), "config.yaml")
-	data := "server:\n  address: " + address + "\ndeployment:\n  region: INTL\nlogging:\n  slow_request: 1s\n"
+	data := "server:\n  address: " + address + "\nlogging:\n  slow_request: 1s\n"
 	if err := os.WriteFile(path, []byte(data), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +63,7 @@ func TestCLIYAMLStartAndProbe(t *testing.T) {
 		t.Fatal(err)
 	}
 	response.Body.Close()
-	if response.Header.Get("X-GoFurry-Region") != "INTL" || response.Header.Get("X-GoFurry-Content-Mode") != "SFW" {
+	if response.Header.Get("X-GoFurry-Content-Mode") != "SFW" {
 		t.Fatal("request changed deployment policy")
 	}
 	probe.SetArgs([]string{"healthcheck", "--config", path})

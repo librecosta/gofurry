@@ -1,11 +1,11 @@
 import { test, expect, type Page } from '@playwright/test'
 import { sampleMotion } from './motion'
 
-const region = process.env.WEB_REGION ?? 'CN'
-const path = region === 'CN' ? '/en/start' : '/start'
-const headers = { 'X-GoFurry-Region': region, 'X-GoFurry-Content-Mode': 'SFW' }
+const storageSuffix = 'INTL'
+const path = '/start'
+const headers = { 'X-GoFurry-Content-Mode': 'SFW' }
 const weatherURL = '**/api/v1/start/weather?*', citiesURL = '**/api/v1/start/cities?*'
-const storageKey = `gf-weather-city:${region}`
+const storageKey = `gf-weather-city:${storageSuffix}`
 const popup = (page: Page) => page.locator('[data-start-weather-details]')
 const trigger = (page: Page) => page.locator('[data-start-weather]')
 const chengdu = { city_id: '1815286', name: 'Chengdu', names: { zh: '成都', en: 'Chengdu' }, admin: 'Sichuan', country_code: 'CN' }

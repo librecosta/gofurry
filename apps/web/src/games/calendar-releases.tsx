@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useHydrated } from '@tanstack/react-router'
-import type { Locale, Region } from '../locale-path'
+import type { Locale } from '../locale-path'
 import { Button } from '../main/ui/actions'
 import { SectionHeader } from '../main/ui/editorial'
 import { EmptyState, ErrorState, Skeleton } from '../main/ui/feedback'
@@ -17,15 +17,15 @@ export function gamePhase(game: CalendarGame, locale: Locale) {
   return game.early_access && game.phase !== 'early_access' ? `${phase} · ${m.early_access}` : phase
 }
 
-export function CalendarGameCard({ game, locale, region, includeDate = false }: {
-  game: CalendarGame; locale: Locale; region: Region; includeDate?: boolean
+export function CalendarGameCard({ game, locale, includeDate = false }: {
+  game: CalendarGame; locale: Locale; includeDate?: boolean
 }) {
   const date = game.chronology
-  return <GameCard shape="yearbook" game={{ ...game, localizations: [game.text] }} locale={locale} region={region}
+  return <GameCard shape="yearbook" game={{ ...game, localizations: [game.text] }} locale={locale}
     value={<>{includeDate && date && <>{formatTimelineDate(date.window_start, locale, date.precision)} · </>}{gamePhase(game, locale)}</>} />
 }
 
-export function CalendarTBASection({ scope: { locale, mode }, region }: { scope: CalendarScope; region: Region }) {
+export function CalendarTBASection({ scope: { locale, mode } }: { scope: CalendarScope }) {
   const m = calendarCopy[locale]
   const hydrated = useHydrated()
   const [request, setRequest] = useState<{ after?: string }>()
@@ -51,7 +51,7 @@ export function CalendarTBASection({ scope: { locale, mode }, region }: { scope:
   return <section className={styles.secondarySection} aria-labelledby="calendar-tba">
     <SectionHeader id="calendar-tba" title={m.tba} />
     {data && (data.items.length ? <ul className={styles.cardGrid} role="list">
-      {data.items.map(game => <li key={game.public_id}><CalendarGameCard game={game} locale={locale} region={region} /></li>)}
+      {data.items.map(game => <li key={game.public_id}><CalendarGameCard game={game} locale={locale} /></li>)}
     </ul> : <EmptyState title={m.noTba} heading="p" />)}
     {error ? <ErrorState title={m.unavailable} action={<Button onClick={() => setRequest({ ...request })}>{m.retry}</Button>} />
       : !request ? <Button variant="secondary" disabled={!hydrated} onClick={() => setRequest({})}>{m.load}</Button>

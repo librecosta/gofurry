@@ -16,15 +16,13 @@ import (
 )
 
 func TestNearestCityHTTPPrivacyAndLimits(t *testing.T) {
-	for _, region := range []string{"CN", "INTL"} {
+	{
 		var cfg platform.Config
-		cfg.Deployment.Region = region
 		var logs bytes.Buffer
 		s := New(platform.NewLogger(&logs), cfg)
 		for i := range 7 {
 			req := httptest.NewRequest("POST", "/api/v1/start/cities/nearest?region=OTHER", strings.NewReader(`{"latitude":30.671234,"longitude":104.071234}`))
 			req.Header.Set("Content-Type", "application/json")
-			req.Header.Set("X-GoFurry-Region", "OTHER")
 			req.Header.Set("X-Forwarded-For", "8.8.8.8")
 			res, err := s.App.Test(req)
 			if err != nil {
@@ -32,7 +30,7 @@ func TestNearestCityHTTPPrivacyAndLimits(t *testing.T) {
 			}
 			body, _ := io.ReadAll(res.Body)
 			res.Body.Close()
-			if res.Header.Get("X-GoFurry-Region") != region || res.Header.Get("X-GoFurry-Content-Mode") != "SFW" {
+			if res.Header.Get("X-GoFurry-Content-Mode") != "SFW" {
 				t.Fatal("nearest region boundary missing")
 			}
 			if i < 6 {
@@ -57,7 +55,6 @@ func TestNearestCityHTTPPrivacyAndLimits(t *testing.T) {
 		}
 	}
 	var cfg platform.Config
-	cfg.Deployment.Region = "CN"
 	cfg.Server.TrustedProxies = []string{"127.0.0.1"}
 	s := New(platform.NewLogger(io.Discard), cfg)
 	base := listenLocationTest(t, s)
@@ -83,14 +80,12 @@ func TestNearestCityHTTPPrivacyAndLimits(t *testing.T) {
 }
 
 func TestCitiesHTTPBoundaryAndLimit(t *testing.T) {
-	for _, region := range []string{"CN", "INTL"} {
+	{
 		var cfg platform.Config
-		cfg.Deployment.Region = region
 		cfg.Cities = &platform.CitiesConfig{IndexPath: filepath.Join(t.TempDir(), "missing.json")}
 		s := New(platform.NewLogger(io.Discard), cfg)
 		for i := range 41 {
 			req := httptest.NewRequest("GET", "/api/v1/start/cities?q=Chengdu&region=OTHER", nil)
-			req.Header.Set("X-GoFurry-Region", "OTHER")
 			req.Header.Set("X-Forwarded-For", "8.8.8.8")
 			res, err := s.App.Test(req)
 			if err != nil {
@@ -98,7 +93,7 @@ func TestCitiesHTTPBoundaryAndLimit(t *testing.T) {
 			}
 			body, _ := io.ReadAll(res.Body)
 			res.Body.Close()
-			if res.Header.Get("X-GoFurry-Region") != region || res.Header.Get("X-GoFurry-Content-Mode") != "SFW" {
+			if res.Header.Get("X-GoFurry-Content-Mode") != "SFW" {
 				t.Fatal("request crossed region")
 			}
 			if i < 40 {
@@ -125,7 +120,6 @@ func TestCitiesCorruptCatalogDegrades(t *testing.T) {
 		t.Fatal(err)
 	}
 	var cfg platform.Config
-	cfg.Deployment.Region = "CN"
 	cfg.Cities = &platform.CitiesConfig{IndexPath: path}
 	s := New(platform.NewLogger(io.Discard), cfg)
 	for _, path := range []string{"/api/v1/status", "/api/v1/start/weather", "/api/v1/start/location"} {

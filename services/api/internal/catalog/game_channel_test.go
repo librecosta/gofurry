@@ -6,7 +6,7 @@ import (
 )
 
 func TestEditorialTagDirectoryCursor(t *testing.T) {
-	market := ChannelMarket{Region: "CN"}
+	market := ChannelMarket{Country: "cn"}
 	criteria := ChannelCriteria{Locale: "zh", Tag: "visual-novel", Limit: 1}
 	if err := criteria.normalize("directory"); err != nil {
 		t.Fatal(err)

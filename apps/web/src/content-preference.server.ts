@@ -9,8 +9,8 @@ const confirmationCookie = 'gf-nsfw-confirmation'
 const maxAge = 14 * 24 * 60 * 60
 
 function previewSettings() {
-  const { region, api_origin, public_origin, web_read_token, nsfw_confirmation_key: key } = webConfig()
-  if (region !== 'INTL' || !public_origin || !key || !web_read_token ||
+  const { api_origin, public_origin, web_read_token, nsfw_confirmation_key: key } = webConfig()
+  if (!public_origin || !key || !web_read_token ||
       !isLoopbackHostname(new URL(public_origin).hostname) || !isLoopbackHostname(new URL(api_origin).hostname)) return
   const requestURL = getRequestUrl({ xForwardedHost: false, xForwardedProto: false })
   if (isLoopbackHostname(requestURL.hostname)) return { key, origin: requestURL.origin, secure: requestURL.protocol === 'https:' }

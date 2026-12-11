@@ -33,7 +33,7 @@ func (s *Service) ManagementSiteFeatures(ctx context.Context) (ManagedSiteFeatur
 			if err != nil {
 				return ManagedSiteFeatures{}, err
 			}
-			out.FeaturedSites = append(out.FeaturedSites, ManagedEditorialEntity{Summary: copy, Status: site.Status, Public: site.Public, OperatingStatus: site.OperatingStatus})
+			out.FeaturedSites = append(out.FeaturedSites, ManagedEditorialEntity{Summary: copy, Status: site.Status, ContentRating: site.ContentRating, OperatingStatus: site.OperatingStatus})
 		}
 		return out, nil
 	})
@@ -57,7 +57,7 @@ func (s *Service) SaveSiteFeatures(ctx context.Context, in SiteFeaturesEdit) (Ma
 			return ManagementResult{}, err
 		}
 		if len(sites) != len(in.FeaturedSites) || slices.ContainsFunc(sites, func(site dbgen.ManagedEditorialSitesRow) bool {
-			return !site.Public && !slices.Contains(row.FeaturedSites, site.PublicID)
+			return site.Status != Published && !slices.Contains(row.FeaturedSites, site.PublicID)
 		}) {
 			return ManagementResult{}, ErrInvalid
 		}

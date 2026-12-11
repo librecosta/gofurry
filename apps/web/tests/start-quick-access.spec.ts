@@ -2,13 +2,13 @@ import { test, expect, type Page } from '@playwright/test'
 import { sampleMotion } from './motion'
 import { readFileSync } from 'node:fs'
 
-const region = process.env.WEB_REGION ?? 'CN'
-const searchDestination = region === 'CN' ? { name: 'Baidu', host: 'www.baidu.com' } : { name: 'DuckDuckGo', host: 'duckduckgo.com' }
-const path = region === 'CN' ? '/en/start' : '/start'
-const chinese = region === 'CN' ? '/start' : '/zh/start'
+const storageSuffix = 'INTL'
+const searchDestination = { name: 'DuckDuckGo', host: 'duckduckgo.com' }
+const path = '/start'
+const chinese = '/zh/start'
 const origin = 'http://127.0.0.1:17320'
-const key = `gf-quick-access:${region}`
-const cookie = `gf-quick-access-${region}`
+const key = `gf-quick-access:${storageSuffix}`
+const cookie = `gf-quick-access-${storageSuffix}`
 const pin = (name: string, order: number, host = `${name.toLowerCase()}.example`) => ({ id: `site-${order}`, name, url: `https://${host}/`, order })
 const stored = (page: Page) => page.evaluate(k => JSON.parse(localStorage.getItem(k)!), key)
 const manager = (page: Page) => page.locator('[data-quick-manager]')
@@ -27,7 +27,7 @@ async function close(page: Page) { await page.keyboard.press('Escape'); await ex
 test('interaction contract: rendered controls do not use native title tooltips', async ({ page }) => {
   const nativeTooltips = page.locator('body [title]')
   await page.goto('/')
-  await expect(page.locator('header')).toBeVisible()
+  await expect(page.getByRole('banner')).toBeVisible()
   await expect(nativeTooltips).toHaveCount(0)
 
   await seed(page)
@@ -91,7 +91,7 @@ test('quick access: default and remembered SSR layout, smooth toggle and search 
   await closeSettings(page)
   await expect(page.locator('[data-mobile-platform-trigger]')).toBeVisible()
   await page.locator('[data-mobile-platform-trigger]').click(); await page.getByRole('option', { name: searchDestination.name, exact: true }).click()
-  await page.route('**/api/v1/start/search/suggestions?*', route => route.fulfill({ headers: { 'X-GoFurry-Region': region, 'X-GoFurry-Content-Mode': 'SFW' }, json: { suggestions: ['furry art'] } }))
+  await page.route('**/api/v1/start/search/suggestions?*', route => route.fulfill({ headers: { 'X-GoFurry-Content-Mode': 'SFW' }, json: { suggestions: ['furry art'] } }))
   await page.evaluate(() => { (window as unknown as { targets: string[] }).targets = []; window.open = url => { (window as unknown as { targets: string[] }).targets.push(String(url)); return null } })
   await page.locator('input[name=q]').fill('furry'); await expect(page.getByRole('option', { name: 'furry art' })).toBeVisible()
   await page.locator('input[name=q]').press('Enter')
@@ -258,7 +258,7 @@ test('quick access: blocked storage degrades to memory', async ({ page }) => {
 })
 
 test('quick access: pinned priority, recent fill, origin deduplication and regional isolation', async ({ page }) => {
-  const now = Date.now(), otherKey = `gf-quick-access:${region === 'CN' ? 'INTL' : 'CN'}`
+  const now = Date.now(), otherKey = `gf-quick-access:${'CN'}`
   await seed(page, [pin('GitHub', 0, 'github.com'), pin('Docs', 1, 'docs.example')], [
     { url: 'http://www.github.com/private?q=secret#fragment', name: 'Duplicate', lastVisited: now, count: 3 },
     { url: 'https://older.example/path', name: 'Older', lastVisited: now - 1000, count: 1 },

@@ -45,10 +45,10 @@ func TestNativeSiteIntake(t *testing.T) {
 	token, actor := uuid.NewV7().String()+uuid.NewV7().String(), uuid.NewV7().String()
 	cfg.Management = &platform.ManagementConfig{Token: token}
 	sites := catalog.New(pool)
-	admin := New(platform.NewLogger(io.Discard), cfg, wallpaper.New(pool, nil, true), &Operations{Pool: pool, Catalog: sites, Region: cfg.Deployment.Region})
+	admin := New(platform.NewLogger(io.Discard), cfg, wallpaper.New(pool, nil, true), &Operations{Pool: pool, Catalog: sites})
 	api := fiber.New(fiber.Config{JSONEncoder: platform.MarshalJSON})
 	nav := navigation.New(pool)
-	api.Get("/api/v1/sites/directory", handlers.NavigationDirectory(nav, cfg.Deployment.Region))
+	api.Get("/api/v1/sites/directory", handlers.NavigationDirectory(nav))
 	api.Get("/api/v1/sites/:publicID", handlers.SiteDetail(sites, nav, yearbook.New(pool), false))
 	adminURL, apiURL := siteListen(t, admin), siteListen(t, api)
 	client := &http.Client{Transport: &http.Transport{}, Timeout: 6 * time.Second}
@@ -65,7 +65,6 @@ func TestNativeSiteIntake(t *testing.T) {
 			req.Header.Set("X-LC-Actor-ID", actor)
 			req.Header.Set("X-LC-Actor-Name", "Test administrator")
 			req.Header.Set("X-LC-Actor-Role", role)
-			req.Header.Set("X-LC-Region", cfg.Deployment.Region)
 			req.Header.Set("X-Request-ID", uuid.NewV7().String())
 		}
 		response, err := client.Do(req)

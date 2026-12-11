@@ -73,10 +73,11 @@ type SitesYearbook struct {
 	} `json:"coverage"`
 }
 
-func (s *Service) GamesYearbook(ctx context.Context, year int32, egress string) (GamesYearbook, error) {
+func (s *Service) GamesYearbook(ctx context.Context, year int32, market ChannelMarket) (GamesYearbook, error) {
 	if s.pool == nil {
 		return GamesYearbook{}, ErrUnavailable
 	}
+	_, _, egress := market.scope()
 	data, err := database.PublicQueries(ctx, s.pool).GamesChannelYearbook(ctx, dbgen.GamesChannelYearbookParams{ReportYear: year, Egress: egress})
 	var report GamesYearbook
 	err = decodeChannelYearbook(data, err, year, &report, &report.ChannelYearbook)
@@ -126,7 +127,8 @@ type yearbookPage struct {
 }
 
 func yearbookScope(channel string, market ChannelMarket, p ChannelYearbookQuery) string {
-	scope := strings.Join([]string{market.Region, market.Egress, p.Locale, strconv.Itoa(int(p.Year)), p.Section, p.Category}, "~") + "~"
+	country, _, egress := market.scope()
+	scope := strings.Join([]string{country, egress, p.Locale, strconv.Itoa(int(p.Year)), p.Section, p.Category}, "~") + "~"
 	if channel == "sites" {
 		return channel + "~" + scope
 	}

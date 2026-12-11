@@ -22,8 +22,8 @@ function refreshContent() {
 
 export function MainSiteShell({ pathname, children }: { pathname: string; children: ReactNode }) {
   const preferences = usePreferences()
-  const { locale, region, contentPreference, contentPreview, contentExpiresAt } = preferences
-  const path = localizedPath(pathname, defaultLocale(region), region)
+  const { locale, contentPreference, contentPreview, contentExpiresAt } = preferences
+  const path = localizedPath(pathname, defaultLocale())
   const section = path.split('/')[1]
   const channel = path === '/' ? 'home' : section === 'sites' || section === 'games' ? section : undefined
   const location = useLocation()
@@ -36,7 +36,7 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
   function changeLanguage(next: Locale) {
     if (locale === next) return
     const alternate = links?.find(link => link?.rel === 'alternate' && link.hrefLang === next)
-    const to = alternate?.href ? new URL(alternate.href).pathname : localizedPath(pathname, next, region)
+    const to = alternate?.href ? new URL(alternate.href).pathname : localizedPath(pathname, next)
     const search: Record<string, unknown> = { ...location.search }
     delete search.after
     void navigate({ to, search, hash: location.hash })
@@ -127,14 +127,14 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
 
   return <div className={styles.shell}>
     <NavigationProgressBar />
-    <GlobalHeader channel={channel} region={region} locale={locale} appearance={preferences.themePreference}
+    <GlobalHeader channel={channel} locale={locale} appearance={preferences.themePreference}
       contentPreference={contentPreference} contentPreview={Boolean(contentPreview)} onLocaleChange={changeLanguage}
       onAppearanceChange={preferences.setTheme}
       onContentPreferenceChange={next => { if (next === 'SFW' && contentPreference === 'NSFW') void changeContent({ mode: 'SFW' }) }}
       onConfirmNSFW={acceptance => changeContent({ mode: 'NSFW', ...acceptance })} />
-    <ChannelNavigation pathname={pathname} locale={locale} region={region} />
+    <ChannelNavigation pathname={pathname} locale={locale} />
     <main className={styles.content} data-channel={channel}><PageContainer>{children}</PageContainer></main>
-    <GlobalFooter locale={locale} region={region} />
+    <GlobalFooter locale={locale} />
     <DocumentScrollGauge label={locale === 'zh' ? '页面滚动进度' : 'Page scroll progress'}
       compactEdge={path === '/games/directory' || path === '/games/collections'} />
   </div>

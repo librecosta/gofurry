@@ -10,12 +10,9 @@ import (
 	"github.com/librecosta/gofurry/services/api/internal/database"
 )
 
-func PublicVisibility(region, previewToken string, pool *pgxpool.Pool) fiber.Handler {
+func PublicVisibility(previewToken string, pool *pgxpool.Pool) fiber.Handler {
 	bearer := webReadBearer(previewToken)
 	return func(c fiber.Ctx) error {
-		if region != "INTL" {
-			return c.Next()
-		}
 		c.Vary("X-GoFurry-Content-Mode")
 		if bearer != "" {
 			c.Vary(fiber.HeaderAuthorization)

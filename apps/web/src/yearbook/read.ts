@@ -5,7 +5,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { setResponseStatus } from '@tanstack/react-start/server'
 import { isPublicID } from '../catalog/public-path'
 import { publicOrigin } from '../catalog/public-origin.server'
-import type { Locale, Region } from '../locale-path'
+import type { Locale } from '../locale-path'
 import type { OperatingStatus } from '../navigation/contracts'
 
 export type Name = { locale: Locale; name: string }
@@ -28,7 +28,7 @@ export type Snapshot = {
   document: { algorithm: number; names: Name[]; coverage: Coverage; timeline: Fact[]; year_end: ObservedFact[]; timeline_omitted: number; year_end_omitted: number }
 } & ( { edition: 'published'; revision: number; published_at: string }
   | { edition: 'current'; updated_at: string; recorded_through: string } )
-type Input = { id: string; year: number; region: Region }
+type Input = { id: string; year: number }
 type Read = { state: 'missing' } | { state: 'unavailable' } | { state: 'available'; snapshot: Snapshot; origin: string }
 
 const localeOK = (value: unknown): value is Locale => value === 'en' || value === 'zh'
@@ -105,12 +105,10 @@ async function readBounded(response: Response) {
 }
 
 export const readYearbook = createServerFn({ method: 'GET' }).validator((input: Input) => {
-  if (!input || typeof input.id !== 'string' || !isPublicID(input.id) || !validYear(input.year) ||
-    (input.region !== 'CN' && input.region !== 'INTL')) throw new Error('Invalid yearbook request')
+  if (!input || typeof input.id !== 'string' || !isPublicID(input.id) || !validYear(input.year)) throw new Error('Invalid yearbook request')
   return input
 }).handler(async ({ data }): Promise<Read> => {
   try {
-    if ((webConfig().region) !== data.region) throw new Error('Region mismatch')
     const url = new URL(`/api/v1/sites/${data.id}/yearbooks/${data.year}`, webConfig().api_origin)
     const response = await readCatalogAPI(url, AbortSignal.timeout(3000))
     if (response.status !== 200) {

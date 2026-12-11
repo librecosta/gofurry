@@ -1,5 +1,5 @@
-export function sitesFixtureSQL(region, logo, cover) {
-  if (!['CN', 'INTL'].includes(region) || !/^sites\/logos\/[a-f0-9]{64}\.webp$/.test(logo) || !/^sites\/covers\/[a-f0-9]{64}\.avif$/.test(cover)) throw new Error('Invalid test assets')
+export function sitesFixtureSQL(mode, logo, cover) {
+  if (!['SFW', 'PREVIEW'].includes(mode) || !/^sites\/logos\/[a-f0-9]{64}\.webp$/.test(logo) || !/^sites\/covers\/[a-f0-9]{64}\.avif$/.test(cover)) throw new Error('Invalid test assets')
   return `
 UPDATE sites SET status='archived',archived_at=now() WHERE status='published';
 WITH fixture AS MATERIALIZED (
@@ -9,7 +9,7 @@ WITH fixture AS MATERIALIZED (
    navigation_tags,logo_asset_key,featured_cover_asset_key)
  SELECT id,public_id,'field-guide-'||i,CASE WHEN i=40 THEN 'archived' ELSE 'published' END,
   now()-i*interval '1 day',now()-i*interval '1 day',CASE WHEN i=40 THEN now() END,
-  CASE WHEN i=39 THEN '${region === 'CN' ? 'unreviewed' : 'adult'}' ELSE 'sfw' END,
+  CASE WHEN i=39 THEN '${mode === 'SFW' ? 'unreviewed' : 'adult'}' ELSE 'sfw' END,
   (ARRAY['community','gallery','literature','resources','marketplace','knowledge','gaming','events'])[1+(i-1)%8],
   CASE WHEN i%8=0 THEN ARRAY['community'] ELSE '{}'::text[] END,
   CASE WHEN i%2=0 THEN ARRAY['portfolio','tutorial'] ELSE ARRAY['forum'] END,
@@ -17,7 +17,7 @@ WITH fixture AS MATERIALIZED (
  FROM fixture
 ), names AS (
  INSERT INTO site_localizations
- SELECT id,'en',CASE i WHEN 1 THEN '${region === 'CN' ? 'Pinewood Commons' : 'Cedar Commons'}' WHEN 2 THEN 'Lantern Sketchbook'
+ SELECT id,'en',CASE i WHEN 1 THEN '${mode === 'SFW' ? 'Pinewood Commons' : 'Cedar Commons'}' WHEN 2 THEN 'Lantern Sketchbook'
   WHEN 3 THEN 'Moontrail Stories' WHEN 39 THEN 'Restricted specimen' WHEN 40 THEN 'Archived specimen' ELSE 'Field Guide '||lpad(i::text,2,'0') END,
   CASE i WHEN 1 THEN 'A gathering place for furry makers, illustrators and friends, with community projects and regular events.'
   WHEN 2 THEN 'An independent collection of illustration and character design.'

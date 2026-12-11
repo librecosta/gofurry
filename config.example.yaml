@@ -4,8 +4,6 @@ server:
   trusted_proxies: []
   # web_read_token: set the same private 32-byte base64url token in the Web YAML
   # nsfw_preview: false # isolated INTL development only, with a loopback listener and web_read_token
-deployment:
-  region: CN
 logging:
   slow_request: 1s
 
@@ -40,6 +38,7 @@ search_suggestions:
 # Username is only needed for ACL authentication. Credentials stay in private YAML.
 # Alternatively set only redis.url with an authenticated redis:// or rediss:// URL.
 redis:
+  # key_prefix: "gofurry:v1:{gofurry}:" # Match the Redis ACL and keep one hash tag.
   address: ""
   username: ""
   password: ""

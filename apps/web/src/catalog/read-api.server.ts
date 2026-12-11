@@ -9,8 +9,8 @@ export function catalogRequestVisitor(request: Request) {
 }
 
 export async function readCatalogAPI(url: URL, signal: AbortSignal) {
-  const { region, web_read_token: token } = webConfig()
-  const mode = readMainContentPreference(region)
+  const { web_read_token: token } = webConfig()
+  const mode = readMainContentPreference()
   const headers = new Headers()
   if (mode === 'NSFW') headers.set('X-GoFurry-Content-Mode', mode)
   if (token) {
@@ -19,9 +19,9 @@ export async function readCatalogAPI(url: URL, signal: AbortSignal) {
     if (visitor) headers.set('X-GoFurry-Read-Client', visitor)
   }
   const response = await fetch(url, { headers, signal, redirect: 'error' })
-  if (response.headers.get('x-gofurry-region') !== region || response.headers.get('x-gofurry-content-mode') !== mode) {
+  if (response.headers.get('x-gofurry-content-mode') !== mode) {
     await response.body?.cancel()
-    throw new Error('Catalog API region or visibility mismatch')
+    throw new Error('Catalog API visibility mismatch')
   }
   return response
 }

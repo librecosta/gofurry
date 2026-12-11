@@ -25,8 +25,6 @@ type Operations struct {
 	Catalog    *catalog.Service
 	Assets     *storage.Store
 	Harvest    *collection.V2Consumer
-	Region     string
-	Egress     string
 	assetSlots chan struct{}
 }
 
@@ -224,7 +222,7 @@ func (o *Operations) overview(c fiber.Ctx) error {
 	if err != nil {
 		return failure(err)
 	}
-	return c.JSON(fiber.Map{"region": o.Region, "site_assets": o.Assets != nil, "counts": counts})
+	return c.JSON(fiber.Map{"site_assets": o.Assets != nil, "counts": counts})
 }
 
 func validAppID(s string) bool {

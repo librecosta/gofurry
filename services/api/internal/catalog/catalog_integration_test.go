@@ -24,8 +24,8 @@ import (
 	"github.com/librecosta/gofurry/services/api/internal/platform"
 )
 
-var cnFixture = flag.String("catalog-cn-config", "", "Explicit empty disposable CN database YAML")
-var intlFixture = flag.String("catalog-intl-config", "", "Explicit empty disposable INTL database YAML")
+var sfwFixture = flag.String("catalog-sfw-config", "", "Explicit empty disposable primary database YAML")
+var previewFixture = flag.String("catalog-preview-config", "", "Explicit empty disposable snapshot projection database YAML")
 
 const (
 	fixtureSite = "000000000000000a"
@@ -37,18 +37,18 @@ const (
 )
 
 func TestCatalogPostgreSQL(t *testing.T) {
-	if *cnFixture == "" || *intlFixture == "" {
+	if *sfwFixture == "" || *previewFixture == "" {
 		t.Skip("explicit independent empty catalog fixtures required")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 75*time.Second)
 	defer cancel()
-	cn := openFixture(t, ctx, *cnFixture, "CN")
-	intl := openFixture(t, ctx, *intlFixture, "INTL")
+	cn := openFixture(t, ctx, *sfwFixture, "sfw")
+	intl := openFixture(t, ctx, *previewFixture, "preview")
 	c := New(cn)
 	projected := New(intl)
-	approve := func(editor *Service, region, id string, rev int64) int64 {
+	approve := func(editor *Service, id string, rev int64) int64 {
 		t.Helper()
-		profile, err := editor.ReviewSiteNavigation(ctx, region, id, rev,
+		profile, err := editor.ReviewSiteNavigation(ctx, id, rev,
 			NavigationEdit{Rating: "sfw", Primary: "community", Actor: "fixture", Reason: "Reviewed Site fixture"})
 		ok(t, err)
 		return profile.Revision
@@ -73,7 +73,7 @@ func TestCatalogPostgreSQL(t *testing.T) {
 	want(t, err, ErrNotFound)
 	_, err = c.SetSiteStatus(ctx, site.ID, site.Revision, Published)
 	want(t, err, ErrInvalid)
-	site, err = c.SetSiteStatus(ctx, site.ID, approve(c, "CN", site.PublicID, site.Revision), Published)
+	site, err = c.SetSiteStatus(ctx, site.ID, approve(c, site.PublicID, site.Revision), Published)
 	ok(t, err)
 	if !site.PublishedAt.Valid {
 		t.Fatal("missing publication timestamp")
@@ -135,7 +135,7 @@ func TestCatalogPostgreSQL(t *testing.T) {
 	if calls != 2 || second.ID == site.ID || second.PublicID != otherSite || second.Slug != site.Slug {
 		t.Fatal("Public ID retry or nonunique slug failed")
 	}
-	_, err = c.SetSiteStatus(ctx, second.ID, approve(c, "CN", second.PublicID, second.Revision), Published)
+	_, err = c.SetSiteStatus(ctx, second.ID, approve(c, second.PublicID, second.Revision), Published)
 	ok(t, err)
 
 	c.publicID = func() string { return draftSite }
@@ -175,7 +175,7 @@ func TestCatalogPostgreSQL(t *testing.T) {
 	decimalInput.Addresses = []Address{{Kind: "primary", URL: "https://decimal.example.org"}}
 	decimalSite, err := c.CreateSite(ctx, decimalInput)
 	ok(t, err)
-	_, err = c.SetSiteStatus(ctx, decimalSite.ID, approve(c, "CN", decimalSite.PublicID, decimalSite.Revision), Published)
+	_, err = c.SetSiteStatus(ctx, decimalSite.ID, approve(c, decimalSite.PublicID, decimalSite.Revision), Published)
 	ok(t, err)
 
 	gameInput := GameInput{Editorial: Editorial{Slug: "orbit-game", Localizations: []Localization{
@@ -199,7 +199,7 @@ func TestCatalogPostgreSQL(t *testing.T) {
 
 	game, err = publishCatalogGame(t, ctx, c, game)
 	ok(t, err)
-	gameRead, err := c.PublicGameProfile(ctx, ChannelMarket{Region: "CN", Egress: "cn"}, fixtureGame, "en")
+	gameRead, err := c.PublicGameProfile(ctx, ChannelMarket{Country: "cn", Egress: "cn"}, fixtureGame, "en")
 	ok(t, err)
 	if len(gameRead.Sources) != 2 || gameRead.Sources[1].ExternalKey != "42" {
 		t.Fatal("game source normalization failed")
@@ -214,7 +214,7 @@ func TestCatalogPostgreSQL(t *testing.T) {
 	ok(t, err)
 	game, err = publishCatalogGame(t, ctx, c, game)
 	ok(t, err)
-	gameRead, err = c.PublicGameProfile(ctx, ChannelMarket{Region: "CN", Egress: "cn"}, fixtureGame, "en")
+	gameRead, err = c.PublicGameProfile(ctx, ChannelMarket{Country: "cn", Egress: "cn"}, fixtureGame, "en")
 	ok(t, err)
 	if game.PublicID != fixtureGame || !slices.ContainsFunc(gameRead.Sources, func(source GameProfileSource) bool {
 		return source.PlatformCode == "itch_io" && source.Active
@@ -248,7 +248,7 @@ func TestCatalogPostgreSQL(t *testing.T) {
 	if !archived.PublishedAt.Valid || !archived.ArchivedAt.Valid || archived.PublicID != archiveGame {
 		t.Fatal("archival lost published history or identity")
 	}
-	_, err = c.PublicGameProfile(ctx, ChannelMarket{Region: "CN", Egress: "cn"}, archiveGame, "en")
+	_, err = c.PublicGameProfile(ctx, ChannelMarket{Country: "cn", Egress: "cn"}, archiveGame, "en")
 	want(t, err, ErrNotFound)
 	_, err = c.EditGame(ctx, archived.ID, archived.Revision, gameInput)
 	want(t, err, ErrConflict)
@@ -258,7 +258,7 @@ func TestCatalogPostgreSQL(t *testing.T) {
 	projected.publicID = func() string { return fixtureSite }
 	intlSite, err := projected.CreateSite(ctx, updatedInput)
 	ok(t, err)
-	intlSite, err = projected.SetSiteStatus(ctx, intlSite.ID, approve(projected, "INTL", intlSite.PublicID, intlSite.Revision), Published)
+	intlSite, err = projected.SetSiteStatus(ctx, intlSite.ID, approve(projected, intlSite.PublicID, intlSite.Revision), Published)
 	ok(t, err)
 	projected.publicID = func() string { return fixtureGame }
 	intlGame, err := projected.CreateGame(ctx, gameInput)
@@ -266,15 +266,15 @@ func TestCatalogPostgreSQL(t *testing.T) {
 	intlGame, err = publishCatalogGame(t, ctx, projected, intlGame)
 	ok(t, err)
 	if intlSite.ID == site.ID || intlGame.ID == game.ID || intlSite.PublicID != site.PublicID || intlGame.PublicID != game.PublicID {
-		t.Fatal("separate regional keys and shared public identity were not retained")
+		t.Fatal("separate storage keys and shared public identity were not retained")
 	}
-	_, err = projected.PublicGameProfile(ctx, ChannelMarket{Region: "INTL", Egress: "us"}, otherGame, "en")
+	_, err = projected.PublicGameProfile(ctx, ChannelMarket{Egress: "us"}, otherGame, "en")
 	want(t, err, ErrNotFound)
 
 	projected.publicID = func() string { return "1234567890123456" }
 	intlDecimalSite, err := projected.CreateSite(ctx, decimalInput)
 	ok(t, err)
-	_, err = projected.SetSiteStatus(ctx, intlDecimalSite.ID, approve(projected, "INTL", intlDecimalSite.PublicID, intlDecimalSite.Revision), Published)
+	_, err = projected.SetSiteStatus(ctx, intlDecimalSite.ID, approve(projected, intlDecimalSite.PublicID, intlDecimalSite.Revision), Published)
 	ok(t, err)
 
 	for _, editor := range []*Service{c, projected} {
@@ -309,7 +309,7 @@ func TestCatalogPostgreSQL(t *testing.T) {
 		want(t, err, ErrSiteCategoryRequired)
 		_, err = editor.ChangeSitePublication(ctx, pending.PublicID, pending.Revision, "publish", "sfw", decision)
 		want(t, err, ErrSiteCategoryRequired)
-		classified, err := editor.ReviewSiteNavigation(ctx, "CN", pending.PublicID, pending.Revision,
+		classified, err := editor.ReviewSiteNavigation(ctx, pending.PublicID, pending.Revision,
 			NavigationEdit{Rating: "unreviewed", Primary: "knowledge", Actor: decision.Actor, Reason: "Set the primary category"})
 		ok(t, err)
 		published, err := editor.ChangeSitePublication(ctx, pending.PublicID, classified.Revision, "publish", "sfw", decision)
@@ -374,7 +374,7 @@ func testGameDraftPublication(t *testing.T, s *Service) {
 	firstPublished := g.FirstPublishedAt
 	assertPublic := func(slug, name string, locales int) {
 		t.Helper()
-		p, err := s.PublicGameProfile(ctx, ChannelMarket{Region: "CN", Egress: "cn"}, g.PublicID, "en")
+		p, err := s.PublicGameProfile(ctx, ChannelMarket{Country: "cn", Egress: "cn"}, g.PublicID, "en")
 		ok(t, err)
 		if p.Summary.Slug != slug || len(p.Summary.Localizations) != locales || p.Summary.Localizations[0].Name != name || p.Gallery != nil && p.Gallery.Cover != nil {
 			t.Fatalf("unexpected public game: %+v", p)
@@ -469,11 +469,11 @@ func testGameDraftPublication(t *testing.T, s *Service) {
 	if next.Status != Draft || next.Slug != "restore-slug" || next.DraftSlug.Valid {
 		t.Fatal("archive and restore did not preserve the edited slug in Draft")
 	}
-	_, err = s.PublicGameProfile(ctx, ChannelMarket{Region: "CN", Egress: "cn"}, next.PublicID, "en")
+	_, err = s.PublicGameProfile(ctx, ChannelMarket{Country: "cn", Egress: "cn"}, next.PublicID, "en")
 	want(t, err, ErrNotFound)
 }
 
-// Seed only the final local projection for the independent CN and INTL SSR
+// Seed only the final local projection for the isolated SFW and preview SSR
 // fixtures. The real preflight-to-public path runs in TestGameIntakeHarvestD.
 func seedIntakeBrowserGame(t *testing.T, ctx context.Context, s *Service, publicID, key, name string, revoked bool) {
 	t.Helper()
@@ -525,13 +525,13 @@ func changeCatalogGame(t *testing.T, ctx context.Context, s *Service, g dbgen.Ga
 	return dbgen.New(s.pool).LockGame(ctx, g.ID)
 }
 
-func openFixture(t *testing.T, ctx context.Context, path, region string) *pgxpool.Pool {
+func openFixture(t *testing.T, ctx context.Context, path, mode string) *pgxpool.Pool {
 	t.Helper()
 	cfg, err := platform.LoadConfig(path)
 	ok(t, err)
 	d := cfg.Database
-	if cfg.Deployment.Region != region || d == nil || d.Host != "127.0.0.1" ||
-		d.Name != "gofurry_d1_"+strings.ToLower(region)+"_test" || d.User != "postgres" || d.Port == 5432 ||
+	if d == nil || d.Host != "127.0.0.1" ||
+		d.Name != "gofurry_d1_"+strings.ToLower(mode)+"_test" || d.User != "postgres" || d.Port == 5432 ||
 		cfg.Storage != nil || cfg.Redis != nil || cfg.Management != nil {
 		t.Fatal("not an isolated catalog fixture")
 	}

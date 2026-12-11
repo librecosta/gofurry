@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import type { Locale, Region } from '../locale-path'
+import type { Locale } from '../locale-path'
 import { Button } from '../main/ui/actions'
 import { SegmentedControl } from '../main/ui/choices'
 import { SectionHeader } from '../main/ui/editorial'
@@ -37,7 +37,7 @@ const readRankings: RankingRead = async (kind, query, signal) => {
   return await response.json() as Results
 }
 
-export function SteamRankings({ locale, region, read = readRankings }: { locale: Locale; region: Region; read?: RankingRead }) {
+export function SteamRankings({ locale, read = readRankings }: { locale: Locale; read?: RankingRead }) {
   const id = useId()
   const ref = useRef<HTMLElement>(null)
   const [visible, setVisible] = useState(false)
@@ -53,19 +53,19 @@ export function SteamRankings({ locale, region, read = readRankings }: { locale:
   return <section aria-labelledby={id} ref={ref} className={styles.rankings}>
     <SectionHeader id={id} title={copy[locale].title} />
     <div className={styles.pair}>
-      <Ranking locale={locale} region={region} visible={visible} kind="players" read={read} />
-      <Ranking locale={locale} region={region} visible={visible} kind="market" read={read} />
+      <Ranking locale={locale} visible={visible} kind="players" read={read} />
+      <Ranking locale={locale} visible={visible} kind="market" read={read} />
     </div>
   </section>
 }
 
-function Ranking({ locale, region, visible, kind, read }: {
-  locale: Locale; region: Region; visible: boolean; kind: 'players' | 'market'; read: RankingRead
+function Ranking({ locale, visible, kind, read }: {
+  locale: Locale; visible: boolean; kind: 'players' | 'market'; read: RankingRead
 }) {
   const t = copy[locale]
   const modes = kind === 'players' ? playerModes : marketModes
   const [mode, setMode] = useState<typeof modes[number]>(modes[0])
-  const [market, setMarket] = useState<keyof typeof thresholds>(region === 'CN' ? 'cn' : 'us')
+  const [market, setMarket] = useState<keyof typeof thresholds>('us')
   const [budget, setBudget] = useState(thresholds[market][0])
   const [cursors, setCursors] = useState([''])
   const [page, setPage] = useState(0)
@@ -125,7 +125,7 @@ function Ranking({ locale, region, visible, kind, read }: {
           const score = displayed.mode === 'latest' ? row.latest
             : displayed.mode === 'peak_30d' ? row.observed_peak_30d : row.observed_average_30d
           return <li key={row.public_id}><GameCard game={{ ...row, editorial_tags: [] }} rank={displayed.page * pageSize + index + 1}
-            shape="row" rowMedia="flush" locale={locale} region={region}
+            shape="row" rowMedia="flush" locale={locale}
             value={kind === 'players' && score !== undefined ? number.format(score)
               : amount ? <GamePrice amount={amount} locale={locale} discount={displayed.mode === 'discount'} /> : null} /></li>
         })}

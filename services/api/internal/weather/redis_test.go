@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"flag"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -22,7 +23,15 @@ func TestWeatherRedisLive(t *testing.T) {
 	if err != nil {
 		t.Fatal("development YAML could not load")
 	}
-	client := platform.NewRedis(cfg.Redis)
+	if cfg.Redis == nil {
+		t.Fatal("Redis missing")
+	}
+	isolated := *cfg.Redis
+	if isolated.KeyPrefix == "" {
+		isolated.KeyPrefix = "gofurry:v1:{gofurry}:"
+	}
+	isolated.KeyPrefix += "test-" + strings.ToLower(rand.Text()) + ":"
+	client := platform.NewRedis(&isolated)
 	if client == nil {
 		t.Fatal("Redis missing")
 	}
@@ -32,10 +41,9 @@ func TestWeatherRedisLive(t *testing.T) {
 	if client.Ping(ctx).Err() != nil {
 		t.Fatal("Redis unavailable")
 	}
-	region := "CN-d1-" + rand.Text()
 	_, _, normalizedKey, _ := normalized(30.67, 104.07, "zh")
-	key := platform.RedisKey(region, "weather", normalizedKey)
-	index, cooling := platform.RedisKey(region, "weather", "index"), platform.RedisKey(region, "weather", "cooldown")
+	key := client.Key("weather", normalizedKey)
+	index, cooling := client.Key("weather", "index"), client.Key("weather", "cooldown")
 	defer client.Del(context.Background(), key, key+":lease", index, cooling)
 	now := time.Now()
 	initial := now
@@ -44,7 +52,7 @@ func TestWeatherRedisLive(t *testing.T) {
 		calls.Add(1)
 		return sample(now), nil
 	}}
-	a, b := NewService(nil, client, region), NewService(nil, client, region)
+	a, b := NewService(nil, client), NewService(nil, client)
 	defer a.Close()
 	defer b.Close()
 	a.provider = provider
@@ -66,7 +74,7 @@ func TestWeatherRedisLive(t *testing.T) {
 	if got := a.Get(ctx, 30.67, 104.07, "zh"); got.State != "stale" || got.Weather == nil || !got.Weather.FetchedAt.Equal(initial) {
 		t.Fatal("Redis Stale/fetched_at contract failed")
 	}
-	c := NewService(nil, client, region)
+	c := NewService(nil, client)
 	defer c.Close()
 	c.provider = provider
 	c.now = a.now
@@ -79,16 +87,14 @@ func TestWeatherRedisLive(t *testing.T) {
 	}
 	t.Logf("real Redis: Fresh <20m, Stale <60m, expiry at 60m, shared 429 cooldown, TTL %.0fs: passed", ttl.Seconds())
 	// Two empty local caches share a bounded lease, not a second paid fetch.
-	region = "INTL-d1-" + rand.Text()
-	key = platform.RedisKey(region, "weather", normalizedKey)
-	defer client.Del(context.Background(), key, key+":lease", platform.RedisKey(region, "weather", "index"))
+	client.Del(ctx, key, key+":lease", index, cooling)
 	var merged atomic.Int32
 	provider = &fakeFetcher{fetch: func(context.Context, float64, float64, string) (*observation, error) {
 		merged.Add(1)
 		time.Sleep(100 * time.Millisecond)
 		return sample(time.Now()), nil
 	}}
-	a, b = NewService(nil, client, region), NewService(nil, client, region)
+	a, b = NewService(nil, client), NewService(nil, client)
 	defer a.Close()
 	defer b.Close()
 	a.provider = provider
@@ -109,7 +115,7 @@ func TestWeatherRedisLive(t *testing.T) {
 	}
 	offline := platform.NewRedis(cfg.Redis)
 	offline.Close()
-	fallback := NewService(nil, offline, region)
+	fallback := NewService(nil, offline)
 	defer fallback.Close()
 	fallback.provider = provider
 	if fallback.Get(ctx, 31, 105, "en").State != "ready" {

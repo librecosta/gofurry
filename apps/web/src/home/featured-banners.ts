@@ -1,5 +1,5 @@
-import { localizedPath, type Locale, type Region } from '../locale-path'
-import { tool4furryOrigins } from '../main/destinations'
+import { localizedPath, type Locale } from '../locale-path'
+import { tool4furryOrigin } from '../main/destinations'
 import type { BannerProps } from '../main/ui/linked-media'
 
 const features = [
@@ -31,14 +31,14 @@ const features = [
   },
 ] as const
 
-export function featuredBanners(locale: Locale, region: Region): BannerProps[] {
+export function featuredBanners(locale: Locale): BannerProps[] {
   return features.map(feature => ({
     src: artwork(feature, locale, false),
     source: { media: '(max-width: 959px)', srcSet: artwork(feature, locale, true) },
     width: 1600,
     height: 600,
     alt: feature.lines[locale].join(' '),
-    href: feature.destination === 'tools' ? tool4furryOrigins[region] : localizedPath(feature.destination, locale, region),
+    href: feature.destination === 'tools' ? tool4furryOrigin : localizedPath(feature.destination, locale),
     errorLabel: locale === 'zh' ? '图片暂不可用' : 'Image unavailable',
   }))
 }

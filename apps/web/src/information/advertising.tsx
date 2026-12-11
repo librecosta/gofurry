@@ -8,7 +8,7 @@ import { GlobeIcon } from '@phosphor-icons/react/dist/ssr/Globe'
 import { NewspaperIcon } from '@phosphor-icons/react/dist/ssr/Newspaper'
 import { TranslateIcon } from '@phosphor-icons/react/dist/ssr/Translate'
 import { useReducedMotion } from 'motion/react'
-import { localizedPath, type Locale, type Region } from '../locale-path'
+import { localizedPath, type Locale } from '../locale-path'
 import { ButtonLink, Link } from '../main/ui/actions'
 import { SectionHeader } from '../main/ui/editorial'
 import { AdvertisingPreview } from './advertising-preview'
@@ -104,10 +104,10 @@ const copy = {
 
 const capabilityIcons = [GlobeIcon, TranslateIcon, CalendarBlankIcon, ChartBarIcon]
 
-export function AdvertisingPage({ locale, region }: { locale: Locale; region: Region }) {
+export function AdvertisingPage({ locale }: { locale: Locale }) {
   const text = copy[locale]
   const reducedMotion = useReducedMotion()
-  const path = localizedPath('/advertising', locale, region)
+  const path = localizedPath('/advertising', locale)
   return <div className={styles.advertising}>
     <section className={styles.intro} aria-labelledby="advertising-lead">
       <h2 id="advertising-lead">{text.headline}</h2>
@@ -142,7 +142,7 @@ export function AdvertisingPage({ locale, region }: { locale: Locale; region: Re
 
     <section className={styles.section} aria-labelledby="advertising-placements">
       <SectionHeader id="advertising-placements" title={text.placements} />
-      <AdvertisingPreview locale={locale} region={region} />
+      <AdvertisingPreview locale={locale} />
     </section>
 
     <section className={styles.section} aria-labelledby="advertising-capabilities">

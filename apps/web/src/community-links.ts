@@ -2,7 +2,6 @@ import { ChatsCircleIcon } from '@phosphor-icons/react/dist/ssr/ChatsCircle'
 import { GithubLogoIcon } from '@phosphor-icons/react/dist/ssr/GithubLogo'
 import { PaperPlaneTiltIcon } from '@phosphor-icons/react/dist/ssr/PaperPlaneTilt'
 import { XLogoIcon } from '@phosphor-icons/react/dist/ssr/XLogo'
-import type { Region } from './locale-path'
 
 export const goFurryTelegram = 'https://t.me/GoFurryOfficial'
 export const libreCostaX = 'https://x.com/LibreCostaHQ'
@@ -18,6 +17,6 @@ const internationalLinks = [
   { label: 'X', icon: XLogoIcon, href: libreCostaX },
 ] as const
 
-export function communityLinksFor(region: Region) {
-  return region === 'INTL' ? internationalLinks : commonLinks
+export function communityLinksFor() {
+  return internationalLinks
 }

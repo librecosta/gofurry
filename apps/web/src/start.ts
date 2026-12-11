@@ -1,13 +1,12 @@
 import { createMiddleware, createStart } from '@tanstack/react-start'
 import { isPublicMainPath } from './locale-path'
 import { readMainContentPreference } from './preferences'
-import { webConfig } from './web-config.server'
 
 const catalogVisibility = createMiddleware().server(async ({ request, next }) => {
   const path = new URL(request.url).pathname
-  const varies = webConfig().region === 'INTL' && (isPublicMainPath(path) ||
-    path.startsWith('/_serverFn/') || /^\/api\/v1\/(?:sites|games|advertising|search)(?:\/|$)/.test(path))
-  const mode = varies ? readMainContentPreference('INTL') : 'SFW'
+  const varies = isPublicMainPath(path) ||
+    path.startsWith('/_serverFn/') || /^\/api\/v1\/(?:sites|games|advertising|search)(?:\/|$)/.test(path)
+  const mode = varies ? readMainContentPreference() : 'SFW'
   const result = await next()
   const headers = result.response.headers
   if (result.response.status === 404) headers.set('Cache-Control', 'no-store')

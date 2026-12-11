@@ -26,11 +26,11 @@ export function localWallpaperFailure(error: unknown): LocalFailure {
 
 const supported = /\.(jpe?g|png|webp|avif)$/i
 const aborted = (signal: AbortSignal) => signal.throwIfAborted()
-async function handleStore(region: string, value?: DirectoryHandle) {
+async function handleStore(value?: DirectoryHandle) {
   const db = await new Promise<IDBDatabase>((resolve, reject) => { const r = indexedDB.open('gf-wallpaper-folders', 1); r.onupgradeneeded = () => r.result.createObjectStore('handles'); r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error); r.onblocked = () => reject(new Error('blocked')) })
-  try { return await new Promise<DirectoryHandle | undefined>((resolve, reject) => { const tx = db.transaction('handles', value ? 'readwrite' : 'readonly'), store = tx.objectStore('handles'), r = value ? store.put(value, region) : store.get(region); tx.oncomplete = () => resolve(value ?? r.result); tx.onerror = () => reject(tx.error); tx.onabort = () => reject(tx.error) }) } finally { db.close() }
+  try { return await new Promise<DirectoryHandle | undefined>((resolve, reject) => { const tx = db.transaction('handles', value ? 'readwrite' : 'readonly'), store = tx.objectStore('handles'), r = value ? store.put(value, 'INTL') : store.get('INTL'); tx.oncomplete = () => resolve(value ?? r.result); tx.onerror = () => reject(tx.error); tx.onabort = () => reject(tx.error) }) } finally { db.close() }
 }
-export function useLocalFolder(region: string) {
+export function useLocalFolder() {
   const root = useRef<DirectoryHandle | null | undefined>(undefined), index = useRef<LocalFile[]>([]), work = useRef<AbortController | null>(null)
   const loading = useRef<Promise<DirectoryHandle | undefined> | undefined>(undefined)
   const lastRandom = useRef('')
@@ -39,7 +39,7 @@ export function useLocalFolder(region: string) {
   useEffect(() => () => cancel(), [cancel])
   const readRoot = useCallback(async () => {
     if (root.current !== undefined) return root.current
-    const pending = loading.current ??= handleStore(region)
+    const pending = loading.current ??= handleStore()
     try {
       const saved = await pending
       if (root.current === undefined) root.current = saved ?? null
@@ -47,7 +47,7 @@ export function useLocalFolder(region: string) {
     } finally {
       if (loading.current === pending) loading.current = undefined
     }
-  }, [region])
+  }, [])
   const getRoot = useCallback(async () => {
     const handle = await readRoot()
     if (!handle) throw new LocalWallpaperError('no-folder')
@@ -111,14 +111,14 @@ export function useLocalFolder(region: string) {
     try {
       const picker = (window as Window & { showDirectoryPicker?: (options: { mode: 'read'; id: string }) => Promise<DirectoryHandle> }).showDirectoryPicker
       if (!picker) return false
-      const handle = await picker({ mode: 'read', id: `gofurry-wallpaper-${region}` })
+      const handle = await picker({ mode: 'read', id: `gofurry-wallpaper-INTL` })
       if (await handle.queryPermission({ mode: 'read' }) !== 'granted') { setStatus('scanfailed'); return }
       root.current = handle; setPersistent(true)
       index.current = []; setFiles([])
-      try { await handleStore(region, handle) } catch { setPersistent(false) }
+      try { await handleStore(handle) } catch { setPersistent(false) }
       await scan(undefined, handle); return true
     } catch (e) { if (!(e instanceof DOMException && e.name === 'AbortError')) setStatus('scanfailed') }
-  }, [region, scan])
+  }, [scan])
   const fallback = useCallback((selected: FileList) => {
     cancel(); root.current=null; setPersistent(false)
     const out:LocalFile[]=[];let visited=0,limited=false

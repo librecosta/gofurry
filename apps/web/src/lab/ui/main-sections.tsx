@@ -109,7 +109,7 @@ export const mainSectionViews = {
 
 function Colors({ values }: { values: TokenValues }) {
   return <Specimen id="colors" title="Colors" description="Neutral surfaces and type, with blue links and orange brand ink."
-    usage={'color: var(--text);\nbackground: var(--page-background);\na { color: var(--link); }'}>
+    usage={'color: var(--text);\nbackground: var(--page-background);\na { color: var(--link) }'}>
     <ColorSamples values={values} />
   </Specimen>
 }

@@ -21,7 +21,6 @@ func mediaCursorRequest(t *testing.T, app *fiber.App, token, path string, status
 		req.Header.Set("X-LC-Actor-ID", uuid.NewV7().String())
 		req.Header.Set("X-LC-Actor-Name", "Native media tester")
 		req.Header.Set("X-LC-Actor-Role", "operator")
-		req.Header.Set("X-LC-Region", "CN")
 		req.Header.Set("X-Request-ID", uuid.NewV7().String())
 	}
 	res, err := app.Test(req)

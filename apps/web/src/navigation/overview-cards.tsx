@@ -9,7 +9,7 @@ import { NewspaperIcon } from '@phosphor-icons/react/dist/ssr/Newspaper'
 import { GameControllerIcon } from '@phosphor-icons/react/dist/ssr/GameController'
 import { CalendarDotsIcon } from '@phosphor-icons/react/dist/ssr/CalendarDots'
 import { entityPath } from '../catalog/public-path'
-import type { Locale, Region } from '../locale-path'
+import type { Locale } from '../locale-path'
 import { Metadata } from '../main/ui/editorial'
 import { HeatScore } from '../main/ui/data-display'
 import { addedDate, categoryLabel, localization, SiteLogo, SiteTags, SiteVisit, type CardContext } from './cards'
@@ -24,10 +24,10 @@ const categoryAppearance = {
   marketplace: StorefrontIcon, knowledge: NewspaperIcon, gaming: GameControllerIcon, events: CalendarDotsIcon,
 } satisfies Record<CategoryCode, typeof ChatsCircleIcon>
 
-export function CategoryTile({ code, count, locale, region }: { code: CategoryCode; count: number; locale: Locale; region: Region }) {
+export function CategoryTile({ code, count, locale }: { code: CategoryCode; count: number; locale: Locale }) {
   const Icon = categoryAppearance[code]
   const palette = categoryPalettes[code]
-  return <Link className={styles.category} to={directoryHref(locale, region, { ...emptyCriteria, category: [code] })}>
+  return <Link className={styles.category} to={directoryHref(locale, { ...emptyCriteria, category: [code] })}>
     <span className={styles.categoryTop}>
       <Icon size={20} style={{ color: `var(--category-${palette}-text)` }} aria-hidden />
       <span aria-label={copy[locale].results(count)}>{count.toLocaleString(locale)}</span>
@@ -39,7 +39,7 @@ export function CategoryTile({ code, count, locale, region }: { code: CategoryCo
 function SiteIdentity({ site, ctx, title: Title }: { site: Card; ctx: CardContext; title: 'h3' | 'span' }) {
   const label = localization(site, ctx.locale)
   const titleId = useId()
-  return <Link className={styles.identity} to={entityPath('sites', site.public_id, site.slug, ctx.locale, ctx.region)} preload={false} aria-labelledby={titleId}>
+  return <Link className={styles.identity} to={entityPath('sites', site.public_id, site.slug, ctx.locale)} preload={false} aria-labelledby={titleId}>
     <SiteLogo name={label.name} locale={label.locale} src={site.logo_url} className={styles.logo} />
     <div className={styles.identityCopy}>
       <Title className={styles.name} lang={label.locale} id={titleId}>{label.name}</Title>

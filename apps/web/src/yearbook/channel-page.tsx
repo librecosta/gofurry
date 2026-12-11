@@ -50,7 +50,7 @@ export function ChannelYearbookPending() {
 export function ChannelYearbookView({ page }: { page: ChannelYearbookPage }) {
   const navigate = useNavigate()
   const router = useRouter()
-  const { channel, locale, region, year } = page
+  const { channel, locale, year } = page
   const m = messages[locale]
   const name = `${year} ${channelYearbookNames[channel][locale]}`
   if (page.state === 'unavailable') return <article className={styles.report}>
@@ -76,7 +76,7 @@ export function ChannelYearbookView({ page }: { page: ChannelYearbookPage }) {
   ] : []
   const games = page.channel === 'games'
   const yearIndex = report.years.indexOf(year)
-  const openYear = (value: number) => { void navigate({ href: channelYearbookPath(channel, value, locale, region) }) }
+  const openYear = (value: number) => { void navigate({ href: channelYearbookPath(channel, value, locale) }) }
   const chooser = <SelectField size="compact" label={m.year} hideLabel value={String(year)}
     options={report.years.map(value => ({ value: String(value), label: String(value) }))}
     onValueChange={value => { if (value) openYear(Number(value)) }} />
@@ -109,10 +109,10 @@ export function ChannelYearbookView({ page }: { page: ChannelYearbookPage }) {
         </p>}
       </section>
     </div>
-    {page.channel === 'games' && <Suspense fallback={<Skeleton className={styles.chartSkeleton} />}><GamesYearbookSections key={`${region}/${locale}/${page.mode}/${year}`}
-      selection={{ year, locale, mode: page.mode }} region={region} report={page.report} /></Suspense>}
+    {page.channel === 'games' && <Suspense fallback={<Skeleton className={styles.chartSkeleton} />}><GamesYearbookSections key={`${locale}/${page.mode}/${year}`}
+      selection={{ year, locale, mode: page.mode }} report={page.report} /></Suspense>}
     {page.channel === 'sites' && <Suspense fallback={<Skeleton className={styles.chartSkeleton} />}><SitesYearbookSections
-      key={`${region}/${locale}/${page.mode}/${year}`} selection={{ year, locale, mode: page.mode }} region={region} report={page.report} /></Suspense>}
+      key={`${locale}/${page.mode}/${year}`} selection={{ year, locale, mode: page.mode }} report={page.report} /></Suspense>}
   </article>
 }
 

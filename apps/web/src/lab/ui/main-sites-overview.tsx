@@ -10,19 +10,19 @@ export function SiteOverviewSamples({ sample }: { sample?: ContentSamples['siteO
     <h3 id="sites-overview-title">Sites overview</h3>
     {sample ? <SiteOverviewContent {...sample} /> : <p>Site discovery is temporarily unavailable.</p>}
     <SpecimenFooter sources={[[ 'Category tile, site card and lists', 'navigation/overview-cards.tsx' ], [ 'Overview styles', 'navigation/overview.module.scss' ]]}
-      usage={'<CategoryTile code="community" count={count} locale={locale} region={region} />\n<OverviewSiteCard site={site} ctx={context} variant="featured" />\n<RankedSiteList sites={rankedSites} ctx={context} />'} />
+      usage={'<CategoryTile code="community" count={count} locale={locale} />\n<OverviewSiteCard site={site} ctx={context} variant="featured" />\n<RankedSiteList sites={rankedSites} ctx={context} />'} />
   </section>
 }
 
-function SiteOverviewContent({ region, discovery }: NonNullable<ContentSamples['siteOverview']>) {
+function SiteOverviewContent({ discovery }: NonNullable<ContentSamples['siteOverview']>) {
   const locale = 'en'
   const m = copy[locale]
-  const ctx: CardContext = { region, locale, interactions: false, tags: discovery.tag_registry }
+  const ctx: CardContext = { locale, interactions: false, tags: discovery.tag_registry }
   const { categories, featured, trending, random, recent, heat } = discovery
   return <div className={styles.stage}>
     <div className={styles.cards}>
       {(['community', 'marketplace'] as const).map(code => <CategoryTile key={code} code={code}
-        count={categories.find(category => category.code === code)?.count ?? 0} locale={locale} region={region} />)}
+        count={categories.find(category => category.code === code)?.count ?? 0} locale={locale} />)}
     </div>
     {featured.length > 0 && <div className={styles.cards}>
       {featured.map(site => <OverviewSiteCard key={site.public_id} site={site} ctx={ctx} variant="featured" />)}

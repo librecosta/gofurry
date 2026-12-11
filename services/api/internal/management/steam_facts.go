@@ -10,7 +10,7 @@ import (
 
 func (o *Operations) steamFacts(g fiber.Router) {
 	g.Get("/games/:id/facts", readOperation(func(ctx context.Context, id string) (catalog.SteamFactsManagement, error) {
-		return o.Catalog.SteamManagementFacts(ctx, id, o.Egress)
+		return o.Catalog.SteamManagementFacts(ctx, id, catalog.HistoricalSteamEgress)
 	}))
 	g.Get("/games/:id/changes", func(c fiber.Ctx) error {
 		args, err := search(c, "market", "code", "from", "through", "cursor")

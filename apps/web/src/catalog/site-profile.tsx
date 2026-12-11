@@ -2,7 +2,7 @@ import type { MouseEventHandler, ReactNode } from 'react'
 import { Link, useRouter } from '@tanstack/react-router'
 import { Placement } from '../advertising/placement'
 import { useAdDelivery } from '../advertising/delivery'
-import type { Locale, Region } from '../locale-path'
+import type { Locale } from '../locale-path'
 import { Button, Link as ExternalLink } from '../main/ui/actions'
 import { DescriptionList, Tag } from '../main/ui/data-display'
 import { Metadata, SectionHeader } from '../main/ui/editorial'
@@ -23,10 +23,10 @@ import { siteProfileCopy as copy } from './site-profile-messages'
 import { SiteIdentity, SiteStatistics, SiteTechnologyOverview, SiteYearbooks } from './site-profile-sections'
 import styles from './site-profile.module.scss'
 
-type Context = { locale: Locale; region: Region }
+type Context = { locale: Locale }
 
 export function SiteProfile({ data }: { data: DetailPageData }) {
-  const { locale, region } = data
+  const { locale } = data
   const m = copy[locale]
   const router = useRouter()
   if (data.state === 'unavailable') {
@@ -43,11 +43,11 @@ export function SiteProfile({ data }: { data: DetailPageData }) {
 
   return <article className={styles.profile}>
     {detail.interactions && <InteractionDwell publicID={detail.public_id} />}
-    <SiteIdentity display={display} locale={locale} region={region} logo={detail.logo} category={detail.primaryCategory} primary={primary}
+    <SiteIdentity display={display} locale={locale} logo={detail.logo} category={detail.primaryCategory} primary={primary}
       status={detail.operatingStatus} effectiveOn={detail.operatingEffectiveOn} visitAllowed={detail.visitAllowed} outbound={outbound} />
     <div className={styles.columns}>
       <div className={styles.ad}>
-        <Placement items={ads} placement="sites.profile" format="compact" tablet locale={locale} region={region} />
+        <Placement items={ads} placement="sites.profile" format="compact" tablet locale={locale} />
       </div>
       {(body || detail.technology.length > 0 || detail.related.length > 0) && <div className={styles.editorial}>
         {body && <section aria-labelledby="site-about">
@@ -57,23 +57,23 @@ export function SiteProfile({ data }: { data: DetailPageData }) {
           </Prose>
         </section>}
         <SiteTechnologyOverview facts={detail.technology} locale={locale} historical={detail.operatingStatus === 'closed'} />
-        {detail.related.length > 0 && <RelatedSites sites={detail.related} locale={locale} region={region} />}
+        {detail.related.length > 0 && <RelatedSites sites={detail.related} locale={locale} />}
       </div>}
       <aside className={styles.sidebar}>
-        <SiteInformation site={detail} locale={locale} region={region} outbound={outbound} />
+        <SiteInformation site={detail} locale={locale} outbound={outbound} />
         {detail.stats && <SiteStatistics stats={detail.stats} locale={locale} />}
-        <SiteYearbooks years={detail.yearbooks} publicID={detail.public_id} slug={detail.slug} locale={locale} region={region} />
+        <SiteYearbooks years={detail.yearbooks} publicID={detail.public_id} slug={detail.slug} locale={locale} />
       </aside>
     </div>
   </article>
 }
 
-function SiteInformation({ site, locale, region, outbound }: Context & {
+function SiteInformation({ site, locale, outbound }: Context & {
   site: SiteProfileData; outbound?: MouseEventHandler<HTMLAnchorElement>
 }) {
   const m = copy[locale], channel = navigationCopy[locale]
   const information = siteInformationCopy[locale]
-  const route = directoryHref(locale, region)
+  const route = directoryHref(locale)
   const categoryLink = (code: CategoryCode) => <Link key={code} to={route} search={{ category: code }}>
     <Tag palette={categoryPalettes[code]}>{categories[code][locale]}</Tag>
   </Link>
@@ -88,7 +88,7 @@ function SiteInformation({ site, locale, region, outbound }: Context & {
     {site.tags.map(tag => <Link key={tag.code} to={route} search={{ tags: tag.code }}><Tag palette={tagPalettes[tag.code]}>{tag[locale]}</Tag></Link>)}
   </div> })
   if (site.supportedLanguages.length) items.push({ label: information.languages, value: <div className={styles.taxonomy}>
-    {site.supportedLanguages.map(code => <Link key={code} to={directoryHref(locale, region, { ...emptyCriteria, languages: [code] })}>
+    {site.supportedLanguages.map(code => <Link key={code} to={directoryHref(locale, { ...emptyCriteria, languages: [code] })}>
       <Tag>{siteLanguageName(code, locale)}</Tag>
     </Link>)}
   </div> })
@@ -110,13 +110,13 @@ function SiteInformation({ site, locale, region, outbound }: Context & {
   </section>
 }
 
-function RelatedSites({ sites, locale, region }: Context & { sites: Card[] }) {
+function RelatedSites({ sites, locale }: Context & { sites: Card[] }) {
   return <section className={styles.related} aria-labelledby="site-related">
     <SectionHeader id="site-related" title={copy[locale].related} variant="compact" />
     <ul>{sites.map(site => {
       const display = localization(site, locale)
       return <li key={site.public_id}>
-        <Link className={styles.relatedLink} to={entityPath('sites', site.public_id, site.slug, locale, region)} preload={false}>
+        <Link className={styles.relatedLink} to={entityPath('sites', site.public_id, site.slug, locale)} preload={false}>
           <SiteLogo className={styles.relatedLogo} src={site.logo_url} name={display.name} locale={display.locale} />
           <div><strong lang={display.locale}>{display.name}</strong><Metadata items={[{ text: categoryLabel(site, locale) }]} />
             <SiteOperatingBadge status={site.operating_status} locale={locale} /></div>

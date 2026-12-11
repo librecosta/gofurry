@@ -46,7 +46,7 @@ export function CollectionDetailPending() {
 }
 
 export function CollectionDetailPage({ page }: { page: Page }) {
-  const { locale, region, criteria, path } = page
+  const { locale, criteria, path } = page
   const copy = labels[locale]
   const { contentPreference } = usePreferences()
   const router = useRouter()
@@ -59,14 +59,14 @@ export function CollectionDetailPage({ page }: { page: Page }) {
   const id = collection?.public_id
   const first = useMemo(() => ({ items: collection?.members.items ?? [], next: collection?.members.after }), [collection])
   const load = useCallback(async (after: string, signal: AbortSignal) => {
-    const result = await readGamePage({ data: { kind: 'members', locale, region, id, query: criteriaQuery({ view, after }) }, signal })
+    const result = await readGamePage({ data: { kind: 'members', locale, id, query: criteriaQuery({ view, after }) }, signal })
     if (result.state === 'invalid') return 'stale' as const
     if (result.state !== 'ready' || result.contentMode !== contentPreference || !('members' in result.data)) throw new Error()
     if (result.data.as_of_date !== asOfDate) return 'stale' as const
     return { items: result.data.members.items, next: result.data.members.after }
-  }, [asOfDate, contentPreference, id, locale, region, view])
+  }, [asOfDate, contentPreference, id, locale, view])
   const listing = useDirectoryPages({
-    data: first, scope: region + ':' + contentPreference + ':' + path + page.query,
+    data: first, scope: contentPreference + ':' + path + page.query,
     canAppend: !!collection && !changing, detailLink: 'a[data-shape]', load,
   })
   const heading = collection && displayCopy(collection, locale)
@@ -89,7 +89,7 @@ export function CollectionDetailPage({ page }: { page: Page }) {
 
   return <article className={styles.page}>
     <header className={styles.heading}>
-      <InternalLink variant="footer" to={gamePath('collections', locale, region)}
+      <InternalLink variant="footer" to={gamePath('collections', locale)}
         leadingIcon={<ArrowLeftIcon size={15} />}>{text[locale].collections}</InternalLink>
       {heading && collection && <>
         <h1 lang={heading.locale}>{heading.name}</h1>
@@ -109,9 +109,9 @@ export function CollectionDetailPage({ page }: { page: Page }) {
       </div>
       <Tabs.Panel value={view} className={styles.panel} aria-busy={listing.loading || changing} onClickCapture={listing.rememberPosition}>
         {!listing.results.length ? <EmptyState title={copy.empty} heading="p" /> : asOfDate
-          ? <CollectionTimeline games={listing.results} date={asOfDate} locale={locale} region={region} />
+          ? <CollectionTimeline games={listing.results} date={asOfDate} locale={locale} />
           : <div className={styles.editorialGrid}>
-            {listing.results.map(game => <article key={game.public_id}><GameCard game={game} locale={locale} region={region} /></article>)}
+            {listing.results.map(game => <article key={game.public_id}><GameCard game={game} locale={locale} /></article>)}
           </div>}
         {listing.showSkeleton && <CardSkeletons timeline={view === 'timeline'} />}
         {listing.issue && <div className={styles.pageStatus}>

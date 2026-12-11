@@ -1,6 +1,6 @@
 import { webConfig } from '../web-config.server'
 import { readCatalogAPI } from '../catalog/read-api.server'
-import type { Locale, Region } from '../locale-path'
+import type { Locale } from '../locale-path'
 import { criteriaQuery, type Collection, type CollectionList, type Criteria, type Directory, type Home, type Kind } from './data'
 import { decodeCollection, decodeCollectionList, decodeGameDirectory, editorialLabel, game, record, summary } from './contracts'
 import { storyURL } from './profile-data'
@@ -68,9 +68,8 @@ function decode(kind: Kind, value: unknown, view: Criteria['view']): Home | Dire
   throw new Error('Invalid game channel response')
 }
 
-export async function readGames(kind: Kind, locale: Locale, region: Region, criteria: Criteria, signal: AbortSignal,
+export async function readGames(kind: Kind, locale: Locale, criteria: Criteria, signal: AbortSignal,
   { id, limit, homepage }: { id?: string; limit?: number; homepage?: boolean } = {}) {
-  if ((webConfig().region) !== region) throw new Error('Game deployment mismatch')
   const resource = kind === 'members' ? 'collections/' + id : kind === 'home' ? 'discovery' : kind
   const url = new URL('/api/v1/games/' + resource, webConfig().api_origin)
   url.search = criteriaQuery(criteria)

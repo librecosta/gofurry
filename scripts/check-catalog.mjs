@@ -106,22 +106,20 @@ async function observedAPI(port, fixture) {
   return 'http://127.0.0.1:' + port
 }
 
-function yaml(region, databasePort, apiPort, previewToken) {
+function yaml(mode, databasePort, apiPort, previewToken) {
   return `server:
   address: 127.0.0.1:${apiPort}
   trusted_proxies: [127.0.0.1]
 ${previewToken ? `  nsfw_preview: true
   web_read_token: ${previewToken}
-` : ''}deployment:
-  region: ${region}
-logging:
+` : ''}logging:
   slow_request: 1s
 search_suggestions:
   enabled: false
 database:
   host: 127.0.0.1
   port: ${databasePort}
-  name: gofurry_d1_${region.toLowerCase()}_test
+  name: gofurry_d1_${mode.toLowerCase()}_test
   user: postgres
   password: ''
   ssl_mode: disable
@@ -155,36 +153,36 @@ try {
       if (!used.has(candidate)) { used.add(candidate); return candidate }
     }
   }
-  for (const region of ['CN', 'INTL']) {
-    run('docker', ['exec', container, 'createdb', '-U', 'postgres', 'gofurry_d1_' + region.toLowerCase() + '_test'])
+  for (const mode of ['SFW', 'PREVIEW']) {
+    run('docker', ['exec', container, 'createdb', '-U', 'postgres', 'gofurry_d1_' + mode.toLowerCase() + '_test'])
     const apiPort = await port()
     const webPort = await port()
     const edgePort = await port()
-    const config = join(scratch, region + '.yaml')
-    const previewToken = region === 'INTL' ? randomBytes(32).toString('base64url') : undefined
-    await writeFile(config, yaml(region, databasePort, apiPort, previewToken), { mode: 0o600 })
+    const config = join(scratch, mode + '.yaml')
+    const previewToken = mode === 'PREVIEW' ? randomBytes(32).toString('base64url') : undefined
+    await writeFile(config, yaml(mode, databasePort, apiPort, previewToken), { mode: 0o600 })
     const confirmationKey = previewToken ? randomBytes(32).toString('base64url') : undefined
-    fixtures[region] = { apiPort, webPort, edgePort, config, previewToken, confirmationKey, api: 'http://127.0.0.1:' + apiPort,
+    fixtures[mode] = { apiPort, webPort, edgePort, config, previewToken, confirmationKey, api: 'http://127.0.0.1:' + apiPort,
       web: 'http://127.0.0.1:' + webPort, edge: 'http://127.0.0.1:' + edgePort }
   }
   run('go', ['-C', 'services/api', 'test', '-count=1', '-v', '-tags=integration', './internal/catalog',
-    '-args', '-catalog-cn-config', fixtures.CN.config, '-catalog-intl-config', fixtures.INTL.config])
+    '-args', '-catalog-sfw-config', fixtures.SFW.config, '-catalog-preview-config', fixtures.PREVIEW.config])
   run('docker', ['exec', container, 'createdb', '-U', 'postgres', 'gofurry_d1_forward_test'])
   const assetDatabase = 'gofurry_d4_assets_test'
   run('docker', ['exec', container, 'createdb', '-U', 'postgres', assetDatabase])
   const assetConfig = join(scratch, 'management-assets.yaml')
-  await writeFile(assetConfig, yaml('CN', databasePort, await port()).replace('gofurry_d1_cn_test', assetDatabase), { mode: 0o600 })
+  await writeFile(assetConfig, yaml('SFW', databasePort, await port()).replace('gofurry_d1_sfw_test', assetDatabase), { mode: 0o600 })
   run('go', ['-C', 'services/api', 'test', '-count=1', '-v', '-tags=integration', './internal/management',
     '-args', '-management-asset-config', assetConfig])
   const forwardConfig = join(scratch, 'forward.yaml')
-  await writeFile(forwardConfig, yaml('CN', databasePort, await port()).replace('gofurry_d1_cn_test', 'gofurry_d1_forward_test'), { mode: 0o600 })
+  await writeFile(forwardConfig, yaml('SFW', databasePort, await port()).replace('gofurry_d1_sfw_test', 'gofurry_d1_forward_test'), { mode: 0o600 })
   run('go', ['-C', 'services/api', 'test', '-count=1', '-v',
     ...(process.env.YEARBOOK_RACE === '1' ? ['-race'] : []), '-tags=integration', './internal/yearbook',
-    '-args', '-yearbook-cn-config', fixtures.CN.config, '-yearbook-intl-config', fixtures.INTL.config,
+    '-args', '-yearbook-sfw-config', fixtures.SFW.config, '-yearbook-preview-config', fixtures.PREVIEW.config,
     '-yearbook-forward-config', forwardConfig, ...(process.env.YEARBOOK_MEASURE === '1' ? ['-yearbook-measure'] : [])])
   run('docker', ['exec', container, 'createdb', '-U', 'postgres', 'gofurry_d2_navigation_test'])
   const navigationConfig = join(scratch, 'navigation.yaml')
-  await writeFile(navigationConfig, yaml('CN', databasePort, await port()).replace('gofurry_d1_cn_test', 'gofurry_d2_navigation_test'), { mode: 0o600 })
+  await writeFile(navigationConfig, yaml('SFW', databasePort, await port()).replace('gofurry_d1_sfw_test', 'gofurry_d2_navigation_test'), { mode: 0o600 })
   run('go', ['-C', 'services/api', 'test', '-count=1', '-v',
     ...(process.env.NAVIGATION_RACE === '1' ? ['-race'] : []), '-tags=integration', './internal/navigation',
     '-args', '-navigation-config', navigationConfig, '-navigation-redis', redisAddress,
@@ -192,14 +190,18 @@ try {
   const binary = join(scratch, process.platform === 'win32' ? 'api.exe' : 'api')
   run('go', ['-C', 'services/api', 'build', '-o', binary, './cmd/api'])
 
-  for (const [region, fixture] of Object.entries(fixtures)) {
+  for (const [mode, fixture] of Object.entries(fixtures)) {
     run('docker', ['exec', container, 'psql', '-Xq', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres',
-      '-d', 'gofurry_d1_' + region.toLowerCase() + '_test', '-c', gamesFixtureSQL(region) + gameProfileFixtureSQL])
-    const editor = join(scratch, region + '-collection.json')
-    const members = join(scratch, region + '-members.json')
+      '-d', 'gofurry_d1_' + mode.toLowerCase() + '_test', '-c', gamesFixtureSQL(mode) + gameProfileFixtureSQL])
+    if (mode === 'SFW') run('docker', ['exec', container, 'psql', '-Xq', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres',
+      '-d', 'gofurry_d1_sfw_test', '-c', `INSERT INTO site_interaction_days(site_id,utc_day,detail_views,outbound_clicks)
+      SELECT id,(now() AT TIME ZONE 'UTC')::date-back.days,12,4
+      FROM sites CROSS JOIN (VALUES (2),(3)) back(days) WHERE public_id='000000000000000a'`])
+    const editor = join(scratch, mode + '-collection.json')
+    const members = join(scratch, mode + '-members.json')
     await writeFile(editor, JSON.stringify({ slug: 'fox-volumes', localizations: [
       { locale: 'en', name: 'Fox Volumes', summary: 'An editorial collection of fox stories.' },
-      ...(region === 'CN' ? [{ locale: 'zh', name: '狐狸故事集', summary: '一次策展。' }] : []),
+      ...(mode === 'SFW' ? [{ locale: 'zh', name: '狐狸故事集', summary: '一次策展。' }] : []),
     ] }))
     await writeFile(members, JSON.stringify([memberTwo, collectionGame, '2000000000000029']))
     const channel = (args, capture = true) => run(binary, ['--config', fixture.config, 'game-channel', ...args], root, process.env, capture)
@@ -207,7 +209,7 @@ try {
     const numbered = JSON.parse(channel(['members', created.public_id, String(created.revision), members]))
     const published = JSON.parse(channel(['status', created.public_id, String(numbered.revision), 'published']))
     fixture.gameCollection = published.public_id
-    if (region === 'CN') {
+    if (mode === 'SFW') {
       channel(['feature', 'collection_1', '1', published.public_id])
       const conflict = spawnSync(binary, ['--config', fixture.config, 'game-channel', 'members', created.public_id, '1', members], { cwd: root, encoding: 'utf8' })
       if (conflict.status !== 1 || !conflict.stderr.includes('revision or source conflict')) throw new Error('Stale collection edit was accepted')
@@ -225,13 +227,14 @@ yearbook:
   enabled: true
 redis:
   address: ${redisAddress}
+  key_prefix: "gofurry:v1:{catalog-${mode.toLowerCase()}}:"
 navigation:
-  heat_enabled: ${region === 'CN'}
+  heat_enabled: ${mode === 'SFW'}
 `)
-    if (region === 'CN') await appendFile(fixture.config, `  interaction_origin: ${fixture.edge}
+    if (mode === 'SFW') await appendFile(fixture.config, `  interaction_origin: ${fixture.edge}
   interaction_hmac_key: ${randomBytes(32).toString('base64url')}
 `)
-    if (region === 'CN') {
+    if (mode === 'SFW') {
       const managementPort = await port()
       fixture.management = 'http://127.0.0.1:' + managementPort
       fixture.managementToken = randomBytes(32).toString('base64url')
@@ -241,9 +244,9 @@ navigation:
 `)
     }
     launch(binary, ['--config', fixture.config], root, process.env)
-    await waitFor(() => status(fixture.api + '/readyz', 200), region + ' API')
-    await waitFor(() => status(fixture.api + '/api/v1/sites/000000000000000a/yearbooks/2025', 200), region + ' automatic yearbook publication')
-    if (region === 'CN') {
+    await waitFor(() => status(fixture.api + '/readyz', 200), mode + ' API')
+    await waitFor(() => status(fixture.api + '/api/v1/sites/000000000000000a/yearbooks/2025', 200), mode + ' automatic yearbook publication')
+    if (mode === 'SFW') {
       const options = ['--config', fixture.config, 'yearbook']
       const read = args => JSON.parse(run(binary, [...options, ...args], root, process.env, true))
       const preview = read(['preview', '000000000000000a', '2025'])
@@ -255,26 +258,32 @@ navigation:
       const nav = ['--config', fixture.config, 'navigation']
       const profile = JSON.parse(run(binary, [...nav, 'inspect', '000000000000000a'], root, process.env, true))
       if (profile.rating !== 'sfw') throw new Error('Approved Site fixture lost its review')
-      const changed = await fetch(fixture.management + '/internal/v1/ops/sites/features', { method: 'PUT', headers: {
-        Authorization: 'Bearer ' + fixture.managementToken, 'X-LC-Region': 'CN', 'X-LC-Actor-ID': randomUUID(),
-        'X-LC-Actor-Name': 'Fixture operator', 'X-LC-Actor-Role': 'operator', 'X-Request-ID': randomUUID(),
-        'Content-Type': 'application/json',
-      }, body: JSON.stringify({ revision: 1, featured_sites: [profile.public_id] }) })
+      const featurePath = fixture.management + '/internal/v1/ops/sites/features'
+      const actor = { Authorization: 'Bearer ' + fixture.managementToken, 'X-LC-Actor-ID': randomUUID(),
+        'X-LC-Actor-Name': 'Fixture operator', 'X-LC-Actor-Role': 'operator' }
+      const current = await fetch(featurePath, { headers: { ...actor, 'X-Request-ID': randomUUID() } })
+      if (!current.ok) throw new Error('Could not read fixture editorial: ' + current.status)
+      const { revision } = await current.json()
+      const changed = await fetch(featurePath, {
+        method: 'PUT', headers: { ...actor, 'X-Request-ID': randomUUID(), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ revision, featured_sites: [profile.public_id] }),
+      })
       if (!changed.ok) throw new Error('Could not set fixture editorial: ' + changed.status)
       await waitFor(async () => (await (await fetch(fixture.api + '/api/v1/sites/discovery')).json()).heat?.status === 'ready',
         'automatic navigation heat')
     }
-    const webConfigFile = join(scratch, 'web-' + region + '.yaml')
+    const webConfigFile = join(scratch, 'web-' + mode + '.yaml')
+    fixture.origin = mode === 'PREVIEW' ? fixture.web : 'https://sfw.catalog.example'
     await writeFile(webConfigFile, JSON.stringify({
-      region, api_origin: await observedAPI(await port(), fixture),
-      public_origin: region === 'INTL' ? fixture.web : 'https://cn.catalog.example',
+      api_origin: await observedAPI(await port(), fixture),
+      public_origin: fixture.origin,
       ...(fixture.previewToken ? { web_read_token: fixture.previewToken, nsfw_confirmation_key: fixture.confirmationKey } : {}),
     }), { mode: 0o600 })
     launch(process.execPath, ['.output/server/index.mjs'], webDir, {
       ...process.env, NODE_ENV: 'production', HOST: '127.0.0.1', PORT: String(fixture.webPort),
       GOFURRY_WEB_CONFIG_FILE: webConfigFile,
     })
-    await waitFor(() => status(fixture.web + '/readyz', 200), region + ' Web')
+    await waitFor(() => status(fixture.web + '/readyz', 200), mode + ' Web')
     await fixtureEdge(fixture.edgePort, fixture)
   }
   if (process.env.YEARBOOK_MEASURE === '1') {
@@ -284,31 +293,31 @@ navigation:
     const before = workers()
     await delay(1500)
     if (workers() !== before) throw new Error('Yearbook maintenance did work between scheduled runs')
-    console.log('Yearbook idle sample: one idle maintenance connection per deployment, no SQL activity over 1.5 seconds.')
+    console.log('Yearbook idle sample: one idle maintenance connection per fixture, no SQL activity over 1.5 seconds.')
   }
   await runAsync(process.execPath, ['node_modules/@playwright/test/cli.js', 'test', '--config', 'playwright.catalog.config.ts'], webDir, {
-    ...process.env, CATALOG_CN_WEB: fixtures.CN.web, CATALOG_INTL_WEB: fixtures.INTL.web,
-    CATALOG_INTL_CONFIRMATION_KEY: fixtures.INTL.confirmationKey,
-    CATALOG_CN_API: fixtures.CN.api, CATALOG_INTL_API: fixtures.INTL.api,
-    CATALOG_CN_EDGE: fixtures.CN.edge,
-    GAME_COLLECTION_CN: fixtures.CN.gameCollection, GAME_COLLECTION_INTL: fixtures.INTL.gameCollection,
+    ...process.env, CATALOG_SFW_WEB: fixtures.SFW.web, CATALOG_PREVIEW_WEB: fixtures.PREVIEW.web,
+    CATALOG_PREVIEW_CONFIRMATION_KEY: fixtures.PREVIEW.confirmationKey,
+    CATALOG_SFW_API: fixtures.SFW.api, CATALOG_PREVIEW_API: fixtures.PREVIEW.api,
+    CATALOG_SFW_EDGE: fixtures.SFW.edge,
+    GAME_COLLECTION_SFW: fixtures.SFW.gameCollection, GAME_COLLECTION_PREVIEW: fixtures.PREVIEW.gameCollection,
   })
 
-  const apiDetail = fixtures.CN.api + '/api/v1/sites/000000000000000a'
-  const webDetail = fixtures.CN.web + '/sites/000000000000000a/example-community'
+  const apiDetail = fixtures.SFW.api + '/api/v1/sites/000000000000000a'
+  const webDetail = fixtures.SFW.web + '/sites/000000000000000a/example-community'
   const apiYearbook = apiDetail + '/yearbooks/2025'
   const webYearbook = webDetail + '/yearbook/2025'
   async function event(type, { spoofedIP, siteID = '000000000000000a' } = {}) {
-    const url = fixtures.CN.edge + '/api/v1/sites/' + siteID + '/interactions'
+    const url = fixtures.SFW.edge + '/api/v1/sites/' + siteID + '/interactions'
     const response = await fetch(url, { method: 'POST', signal: AbortSignal.timeout(5000), body: JSON.stringify({ type }),
-      headers: { 'Content-Type': 'application/json', Origin: fixtures.CN.edge, 'Sec-Fetch-Site': 'same-origin',
+      headers: { 'Content-Type': 'application/json', Origin: fixtures.SFW.edge, 'Sec-Fetch-Site': 'same-origin',
         ...(spoofedIP ? { 'X-Forwarded-For': spoofedIP } : {}) } })
     await response.body?.cancel()
     return response.status
   }
   function totals() {
-    return run('docker', ['exec', container, 'psql', '-XAt', '-U', 'postgres', '-d', 'gofurry_d1_cn_test', '-c',
-      'SELECT sum(detail_views),sum(outbound_clicks) FROM site_interaction_days'],
+    return run('docker', ['exec', container, 'psql', '-XAt', '-U', 'postgres', '-d', 'gofurry_d1_sfw_test', '-c',
+      "SELECT sum(detail_views),sum(outbound_clicks) FROM site_interaction_days WHERE utc_day=(now() AT TIME ZONE 'UTC')::date"],
     root, process.env, true)
   }
   if (totals() !== '1|0' || await event('detail_view', { spoofedIP: '192.0.2.33' }) !== 202) throw new Error('Edge identity or browser interaction count was wrong')
@@ -316,10 +325,10 @@ navigation:
   redisPaused = true
   // A Redis command can complete after its client times out. Use a different
   // Site for this probe so it cannot reserve the PostgreSQL failure probe.
-  if (await event('outbound_click', { siteID: '000000000000000d' }) !== 503 || !await status(fixtures.CN.api + '/api/v1/sites/directory', 200)) {
+  if (await event('outbound_click', { siteID: '000000000000000d' }) !== 503 || !await status(fixtures.SFW.api + '/api/v1/sites/directory', 200)) {
     throw new Error('Redis outage affected browsing or accepted an event')
   }
-  if (!(await status(fixtures.CN.api + '/api/v1/games/directory', 200))) throw new Error('Redis outage affected the game directory')
+  if (!(await status(fixtures.SFW.api + '/api/v1/games/directory', 200))) throw new Error('Redis outage affected the game directory')
   run('docker', ['unpause', redisContainer])
   redisPaused = false
   await waitFor(async () => await event('detail_view') === 202, 'Shared Redis reservations')
@@ -331,21 +340,21 @@ navigation:
   await waitFor(() => status(webDetail, 503), 'SSR database-outage status')
   await waitFor(() => status(apiYearbook, 503), 'Yearbook API database-outage status')
   await waitFor(() => status(webYearbook, 503), 'Yearbook SSR database-outage status')
-  await waitFor(() => status(fixtures.CN.api + '/api/v1/sites/directory', 503), 'Navigation database-outage status')
-  await waitFor(() => status(fixtures.CN.web + '/sites', 503), 'Discovery SSR database-outage status')
-  await waitFor(() => status(fixtures.CN.web + '/sites/directory?category=community', 503), 'Directory SSR database-outage status')
-  await waitFor(() => status(fixtures.CN.web + '/games/directory', 503), 'Game directory SSR database-outage status')
-  await waitFor(() => status(fixtures.CN.web + '/games/' + collectionGame + '/game-0', 503), 'Game profile SSR database-outage status')
-  await waitFor(() => status(fixtures.CN.web + '/games/collections/' + fixtures.CN.gameCollection + '/fox-volumes', 503), 'Collection SSR database-outage status')
-  if (!(await status(fixtures.CN.web + '/start', 200))) throw new Error('Database outage affected Start SSR')
+  await waitFor(() => status(fixtures.SFW.api + '/api/v1/sites/directory', 503), 'Navigation database-outage status')
+  await waitFor(() => status(fixtures.SFW.web + '/sites', 503), 'Discovery SSR database-outage status')
+  await waitFor(() => status(fixtures.SFW.web + '/sites/directory?category=community', 503), 'Directory SSR database-outage status')
+  await waitFor(() => status(fixtures.SFW.web + '/games/directory', 503), 'Game directory SSR database-outage status')
+  await waitFor(() => status(fixtures.SFW.web + '/games/' + collectionGame + '/game-0', 503), 'Game profile SSR database-outage status')
+  await waitFor(() => status(fixtures.SFW.web + '/games/collections/' + fixtures.SFW.gameCollection + '/fox-volumes', 503), 'Collection SSR database-outage status')
+  if (!(await status(fixtures.SFW.web + '/start', 200))) throw new Error('Database outage affected Start SSR')
   run('docker', ['unpause', container])
   paused = false
   await waitFor(() => status(apiDetail, 200), 'API database recovery')
   await waitFor(() => status(webDetail, 200), 'SSR database recovery')
   await waitFor(() => status(apiYearbook, 200), 'Yearbook API database recovery')
   await waitFor(() => status(webYearbook, 200), 'Yearbook SSR database recovery')
-  await waitFor(() => status(fixtures.CN.api + '/api/v1/sites/directory', 200), 'Navigation database recovery')
-  await waitFor(() => status(fixtures.CN.web + '/games', 200), 'Game discovery database recovery')
+  await waitFor(() => status(fixtures.SFW.api + '/api/v1/sites/directory', 200), 'Navigation database recovery')
+  await waitFor(() => status(fixtures.SFW.web + '/games', 200), 'Game discovery database recovery')
   // A request paused in flight may already have reached PostgreSQL before its
   // client deadline. Either commit outcome is valid; replay must add nothing.
   const committed = totals()
@@ -353,16 +362,16 @@ navigation:
     throw new Error('An ambiguous aggregate write was incorrectly retried')
   }
   console.log('PostgreSQL outage returned API/SSR 503 for Site and Yearbook, Start remained 200, and both recovered.')
-  const fixtureSQL = (region, sql) => run('docker', ['exec', container, 'psql', '-Xq', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres',
-    '-d', 'gofurry_d1_' + region.toLowerCase() + '_test', '-c', sql])
-  async function catalogProjection(region, fixture) {
+  const fixtureSQL = (mode, sql) => run('docker', ['exec', container, 'psql', '-Xq', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres',
+    '-d', 'gofurry_d1_' + mode.toLowerCase() + '_test', '-c', sql])
+  async function catalogProjection(mode, fixture) {
     const categorized = '000000000000000a'
     const almanacID = '000000000000000j'
     const game = '000000000000000g'
     const api = fixture.api + '/api/v1'
     const read = async path => {
       const response = await fetch(api + path, { headers: { 'X-Forwarded-For': fixture.ssrClient } })
-      if (!response.ok) throw new Error(region + ' ' + path + ': ' + response.status)
+      if (!response.ok) throw new Error(mode + ' ' + path + ': ' + response.status)
       return response.json()
     }
     const [site, almanac, games, sites, directory, annual] = await Promise.all([
@@ -375,8 +384,8 @@ navigation:
     const listing = games.items.find(row => row.public_id === game)
     if (!listing || !site.primary_category || almanac.primary_category !== 'knowledge') throw new Error('Catalog taxonomy or Game identity changed')
     const presentation = await read('/games/' + game)
-    const english = region === 'CN' ? '/en' : ''
-    const chinese = region === 'CN' ? '' : '/zh'
+    const english = ''
+    const chinese = '/zh'
     const details = [
       [site, 'sites', english, 'Example Community', 'A curated English summary.'],
       [almanac, 'sites', chinese, '无类手册', '双语索引。'],
@@ -386,7 +395,7 @@ navigation:
       const path = prefix + '/' + kind + '/' + row.public_id + '/' + row.slug
       const response = await fetch(fixture.web + path, { redirect: 'manual' })
       const html = await response.text()
-      const canonical = 'https://' + region.toLowerCase() + '.catalog.example' + path
+      const canonical = fixture.origin + path
       if (response.status !== 200 || !html.includes('<title>' + name + '</title>') ||
           !html.includes('content="' + summary + '"') || !html.includes('rel="canonical" href="' + canonical + '"')) {
         throw new Error('Time-forward SSR changed identity, locale or content at ' + path)
@@ -395,38 +404,42 @@ navigation:
     if (!await status(fixture.web + english + '/sites/' + categorized + '/example-community/yearbook/2025', 200)) {
       throw new Error('Published yearbook lost its URL')
     }
-    return { directory, stable: [site, almanac, listing, presentation.localizations, annual] }
+    const { first_published_at: siteFirst, ...siteContent } = site
+    const { first_published_at: almanacFirst, ...almanacContent } = almanac
+    return { directory, firstPublished: [siteFirst, almanacFirst], stable: [siteContent, almanacContent, listing, presentation.localizations, annual] }
   }
-  for (const [region, fixture] of Object.entries(fixtures)) {
+  for (const [mode, fixture] of Object.entries(fixtures)) {
     // A separate simulated client keeps the time-forward batch and browser
     // suite within their normal per-client catalog budgets.
     fixture.ssrClient = '192.0.2.43'
-    const baseline = await catalogProjection(region, fixture)
+    const baseline = await catalogProjection(mode, fixture)
     for (const days of [31, 181, 365]) {
       const age = "now()-interval '" + days + " days'"
-      fixtureSQL(region, "UPDATE sites SET published_at=" + age + ", first_published_at=" + age +
+      fixtureSQL(mode, "UPDATE sites SET published_at=" + age + ", first_published_at=" + age +
         " WHERE public_id IN ('000000000000000a','000000000000000j'); UPDATE games SET published_at=" + age +
         " WHERE public_id='000000000000000g'; UPDATE game_intake_candidates SET profile_at=" + age +
         " WHERE external_key='40001'; UPDATE site_navigation_heat_state SET computed_at=" + age)
-      const result = await catalogProjection(region, fixture)
-      if (JSON.stringify(result.stable) !== JSON.stringify(baseline.stable) || result.directory.effective_sort === 'heat_7d') {
-        throw new Error(region + ' published content or Heat fallback changed at day ' + days)
+      const result = await catalogProjection(mode, fixture)
+      const ageInDays = result.firstPublished.map(at => (Date.now() - Date.parse(at)) / 86_400_000)
+      if (ageInDays.some(age => !Number.isFinite(age) || Math.abs(age - days) > 0.01) ||
+          JSON.stringify(result.stable) !== JSON.stringify(baseline.stable) || result.directory.effective_sort === 'heat_7d') {
+        throw new Error(mode + ' published content or Heat fallback changed at day ' + days)
       }
     }
-    fixtureSQL(region, "UPDATE game_sources SET active=false WHERE external_key='40001'; DELETE FROM game_intake_candidates WHERE external_key='40001'")
-    const after = await catalogProjection(region, fixture)
+    fixtureSQL(mode, "UPDATE game_sources SET active=false WHERE external_key='40001'; DELETE FROM game_intake_candidates WHERE external_key='40001'")
+    const after = await catalogProjection(mode, fixture)
     if (JSON.stringify(after.stable) !== JSON.stringify(baseline.stable)) throw new Error('Game depended on an active source or Candidate')
     fixture.ssrClient = undefined
   }
-  console.log('R1: CN/INTL catalog, SSR, canonical URLs and published yearbook survive 31/181/365 days; Game survives disabled source and removed Candidate.')
-  const gofurry = fixtures.CN
+  console.log('Catalog, SSR, canonical URLs and published yearbook survive 31/181/365 days; Game survives disabled source and removed Candidate.')
+  const gofurry = fixtures.SFW
   const reviewID = '000000000000000g'
-  const gameBase = '/en/games/' + reviewID + '/'
+  const gameBase = '/games/' + reviewID + '/'
   const managementGame = gofurry.management + '/internal/v1/ops/games/' + reviewID
   const reviewActor = randomUUID()
   async function reviewRequest(suffix = '', method = 'GET', data) {
     const response = await fetch(managementGame + suffix, { method, headers: {
-      Authorization: 'Bearer ' + gofurry.managementToken, 'X-LC-Region': 'CN',
+      Authorization: 'Bearer ' + gofurry.managementToken,
       'X-LC-Actor-ID': reviewActor, 'X-LC-Actor-Name': 'SSR fixture operator', 'X-LC-Actor-Role': 'operator',
       'X-Request-ID': randomUUID(), 'Content-Type': 'application/json',
     }, body: data ? JSON.stringify(data) : undefined })
@@ -436,7 +449,7 @@ navigation:
   async function assertGamePage(slug, name) {
     const response = await fetch(gofurry.web + gameBase + slug, { redirect: 'manual' })
     const html = await response.text()
-    const canonical = 'https://cn.catalog.example' + gameBase + slug
+    const canonical = 'https://sfw.catalog.example' + gameBase + slug
     if (response.status !== 200 || !html.includes('<title>' + name + '</title>') ||
         !html.includes('rel="canonical" href="' + canonical + '"') ||
         !html.match(/<link rel="alternate"[^>]+>/g)?.some(link => link.includes('href="' + canonical + '"'))) {
@@ -462,12 +475,12 @@ navigation:
   await assertGamePage(editedSlug, 'Editorial Starlight')
   await assertGameRedirect(original.slug, editedSlug)
   console.log('R1-B1: saved draft preserves the public title, canonical and 301 target until Management publishes changes.')
-  fixtureSQL('CN', "UPDATE sites SET content_rating='unreviewed' WHERE public_id='000000000000000a'")
+  fixtureSQL('SFW', "UPDATE sites SET content_rating='unreviewed' WHERE public_id='000000000000000a'")
   if (!await status(webDetail, 404) || !await status(apiYearbook, 404)) {
     throw new Error('Unreviewed Site or its yearbook is public')
   }
-  fixtureSQL('CN', "UPDATE sites SET content_rating='sfw' WHERE public_id='000000000000000a'")
-  for (const [region, fixture] of Object.entries(fixtures)) {
+  fixtureSQL('SFW', "UPDATE sites SET content_rating='sfw' WHERE public_id='000000000000000a'")
+  for (const [mode, fixture] of Object.entries(fixtures)) {
     const nav = ['--config', fixture.config, 'navigation']
     const id = '000000000000000a'
     const profile = JSON.parse(run(binary, [...nav, 'inspect', id], root, process.env, true))
@@ -475,38 +488,38 @@ navigation:
       '--actor', 'fixture', '--reason', 'Withdraw public visibility'], root, process.env, true))
     const base = fixture.api + '/api/v1/sites/'
     for (const path of [id, id + '/yearbooks', id + '/yearbooks/2025']) {
-      if (!await status(base + path, 404)) throw new Error(region + ' rating withdrawal leaked through an API')
+      if (!await status(base + path, 404)) throw new Error(mode + ' rating withdrawal leaked through an API')
     }
     const page = '/sites/000000000000000a/example-community'
     for (const path of [page, page + '/yearbook/2025']) {
-      if (!await status(fixture.web + path, 404)) throw new Error(region + ' rating withdrawal leaked through SSR')
+      if (!await status(fixture.web + path, 404)) throw new Error(mode + ' rating withdrawal leaked through SSR')
     }
     const discovery = await (await fetch(base + 'discovery')).json()
     const listing = await (await fetch(base + 'directory')).json()
     if (JSON.stringify(discovery).includes(id) || JSON.stringify(listing).includes(id)) {
-      throw new Error(region + ' rating withdrawal leaked through discovery or directory')
+      throw new Error(mode + ' rating withdrawal leaked through discovery or directory')
     }
     run(binary, [...nav, 'review', id, String(withdrawn.revision), '--rating', 'sfw', '--keep-taxonomy',
       '--actor', 'fixture', '--reason', 'Reverse fixture policy disposition'], root, process.env, true)
     if (!await status(fixture.web + page, 200) || !await status(base + id + '/yearbooks/2025', 200)) {
-      throw new Error(region + ' explicit reversal lost the original identity or yearbook')
+      throw new Error(mode + ' explicit reversal lost the original identity or yearbook')
     }
-    if (region === 'CN' && (await (await fetch(base + 'discovery')).json()).featured[0]?.public_id !== id) {
+    if (mode === 'SFW' && (await (await fetch(base + 'discovery')).json()).featured[0]?.public_id !== id) {
       throw new Error('Rating disposition erased the editorial assignment')
     }
   }
-  console.log('Navigation: trusted edge dedup, failed-write reservation, Redis/PG outage and both regions’ withdrawal verified.')
+  console.log('Navigation: trusted edge dedup, failed-write reservation, Redis/PG outage and withdrawal under both visibility configurations verified.')
   const siteAsset = (kind, file) => JSON.parse(run(binary, [
-    '--config', fixtures.CN.config, 'site-assets', 'import', kind,
+    '--config', fixtures.SFW.config, 'site-assets', 'import', kind,
     join(root, 'services', 'api', 'internal', 'storage', 'testdata', file), '--preflight',
   ], root, process.env, true)).key
   const logo = siteAsset('logo', 'site-logo.webp')
   const cover = siteAsset('cover', 'site-cover.avif')
-  for (const region of ['CN', 'INTL']) {
-    fixtureSQL(region, sitesFixtureSQL(region, logo, cover) + profileFixtureSQL(region))
+  for (const mode of ['SFW', 'PREVIEW']) {
+    fixtureSQL(mode, sitesFixtureSQL(mode, logo, cover) + profileFixtureSQL(mode))
   }
-  const cn = fixtures.CN
-  const profileURL = cn.api + '/api/v1/sites/' + profileID
+  const sfw = fixtures.SFW
+  const profileURL = sfw.api + '/api/v1/sites/' + profileID
   const readProfile = async () => {
     const response = await fetch(profileURL, { headers: { 'X-Forwarded-For': '192.0.2.44' } })
     if (!response.ok) throw new Error('Site profile returned ' + response.status)
@@ -517,7 +530,7 @@ navigation:
   if (observations.length !== 7 || observations.find(fact => fact.kind === 'tls')?.connection_tls_version !== 'TLS 1.3' ||
       observations.find(fact => fact.technology === 'astro')?.category !== 'framework' ||
       observations.some(fact => fact.technology === 'ghost')) throw new Error('Site profile lost public observations or exposed low confidence')
-  const options = ['--config', cn.config]
+  const options = ['--config', sfw.config]
   const op = ['site-profile', 'set-description', profileID]
   const revision = JSON.parse(run(binary, [...options, 'navigation', 'inspect', profileID], root, process.env, true)).revision
   const enText = join(scratch, 'description.en.txt')
@@ -535,32 +548,32 @@ navigation:
       ['addresses', 'tags', 'primary_category', 'logo_url'].some(key => JSON.stringify(before[key]) !== JSON.stringify(after[key]))) {
     throw new Error('Site profile CLI changed unrelated fields or lost one language')
   }
-  cn.ssrPaths = []
+  sfw.ssrPaths = []
   const begin = performance.now()
-  const ssr = await fetch(cn.web + '/en/sites/' + profileID + '/field-guide-1')
+  const ssr = await fetch(sfw.web + '/sites/' + profileID + '/field-guide-1')
   const bytes = (await ssr.arrayBuffer()).byteLength
-  const actual = cn.ssrPaths
-  cn.ssrPaths = undefined
+  const actual = sfw.ssrPaths
+  sfw.ssrPaths = undefined
   if (!ssr.ok || actual.length !== 1 || actual[0] !== '/api/v1/sites/' + profileID) throw new Error('Unexpected detail SSR API fan-out: ' + actual)
-  console.log(`Site profile: ${bytes} B SSR HTML, ${(performance.now() - begin).toFixed(1)} ms local, 1 regional API read; bilingual CLI CAS verified.`)
-  run(binary, ['--config', fixtures.CN.config, 'navigation', 'refresh-heat'])
-  cn.ssrClient = '192.0.2.45'
+  console.log(`Site profile: ${bytes} B SSR HTML, ${(performance.now() - begin).toFixed(1)} ms local, 1 API read; bilingual CLI CAS verified.`)
+  run(binary, ['--config', fixtures.SFW.config, 'navigation', 'refresh-heat'])
+  sfw.ssrClient = '192.0.2.45'
   await runAsync(process.execPath, ['node_modules/@playwright/test/cli.js', 'test', '--config', 'playwright.sites.config.ts'], webDir, {
-    ...process.env, CATALOG_CN_WEB: fixtures.CN.web, CATALOG_INTL_WEB: fixtures.INTL.web,
-    CATALOG_CN_API: fixtures.CN.api, CATALOG_INTL_API: fixtures.INTL.api, CATALOG_CN_EDGE: fixtures.CN.edge,
+    ...process.env, CATALOG_SFW_WEB: fixtures.SFW.web, CATALOG_PREVIEW_WEB: fixtures.PREVIEW.web,
+    CATALOG_SFW_API: fixtures.SFW.api, CATALOG_PREVIEW_API: fixtures.PREVIEW.api, CATALOG_SFW_EDGE: fixtures.SFW.edge,
   })
-  cn.ssrClient = '192.0.2.44'
+  sfw.ssrClient = '192.0.2.44'
   const profileOwner = " FROM sites s WHERE s.id=c.site_id AND s.public_id='" + profileID + "'"
-  fixtureSQL('CN', "UPDATE site_web_v2_current c SET ruleset='web-passive-2'" + profileOwner + " AND c.section='html'")
+  fixtureSQL('SFW', "UPDATE site_web_v2_current c SET ruleset='web-passive-2'" + profileOwner + " AND c.section='html'")
   const revised = (await readProfile()).technology
   if (!revised?.some(fact => fact.technology === 'astro' && fact.ruleset === 'web-passive-2')) {
     throw new Error('A detector version change hid an understood technology fact')
   }
-  fixtureSQL('CN', "UPDATE site_address_periods p SET effective_from=now()-interval '400 days' FROM site_addresses a, sites s" +
+  fixtureSQL('SFW', "UPDATE site_address_periods p SET effective_from=now()-interval '400 days' FROM site_addresses a, sites s" +
     " WHERE p.address_id=a.id AND a.site_id=s.id AND s.public_id='" + profileID + "' AND p.effective_until IS NULL")
-  fixtureSQL('CN', "UPDATE site_web_v2_current c SET facts='{}'" + profileOwner + " AND c.section IN ('html','tls')")
+  fixtureSQL('SFW', "UPDATE site_web_v2_current c SET facts='{}'" + profileOwner + " AND c.section IN ('html','tls')")
   for (const days of [31, 181, 365]) {
-    fixtureSQL('CN', "UPDATE site_web_v2_current c SET observed_at=current_date-interval '" + days + " days'" +
+    fixtureSQL('SFW', "UPDATE site_web_v2_current c SET observed_at=current_date-interval '" + days + " days'" +
       profileOwner + " AND c.section='http'")
     const historical = (await readProfile()).technology
     const fact = historical?.[0]
@@ -568,13 +581,13 @@ navigation:
         Math.abs((Date.now() - Date.parse(fact.last_observed_at)) / 86400000 - days) >= 2 ||
         fact.source !== 'field-guide.example' || fact.http_status !== 200) throw new Error('Historical evidence lost attribution or claimed freshness')
   }
-  const historicalHTML = await (await fetch(cn.web + '/en/sites/' + profileID + '/field-guide-1')).text()
+  const historicalHTML = await (await fetch(sfw.web + '/sites/' + profileID + '/field-guide-1')).text()
   if (!historicalHTML.includes('Historical observation')) throw new Error('Site SSR failed to label old evidence')
   console.log('Site profile: attributed 31/181/365-day HTTP history; detector upgrade and fact withdrawals verified.')
-  for (const region of Object.keys(fixtures)) fixtureSQL(region, gameCalendarFixtureSQL)
+  for (const mode of Object.keys(fixtures)) fixtureSQL(mode, gameCalendarFixtureSQL)
   await runAsync(process.execPath, ['node_modules/@playwright/test/cli.js', 'test', '--config', 'playwright.catalog.config.ts',
     '--output', 'playwright-report/calendar'], webDir, {
-    ...process.env, CATALOG_CALENDAR_ONLY: '1', CATALOG_CN_WEB: fixtures.CN.web, CATALOG_INTL_WEB: fixtures.INTL.web,
+    ...process.env, CATALOG_CALENDAR_ONLY: '1', CATALOG_SFW_WEB: fixtures.SFW.web, CATALOG_PREVIEW_WEB: fixtures.PREVIEW.web,
   })
 } finally {
   if (container && paused) run('docker', ['unpause', container])

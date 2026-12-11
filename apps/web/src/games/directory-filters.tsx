@@ -9,7 +9,7 @@ import { TextField } from '../main/ui/fields'
 import { SelectField } from '../main/ui/picker-fields'
 import { LanguageFilters } from '../navigation/directory-filters'
 import { siteLanguageLimit, siteLanguageName } from '../navigation/site-language'
-import type { Locale, Region } from '../locale-path'
+import type { Locale } from '../locale-path'
 import { dateFilters, stores, systems, type Criteria, type TaxonomyGroup } from './data'
 import { genrePalette } from './genre-palette'
 import { text } from './messages'
@@ -44,7 +44,7 @@ export const clearDirectoryFilters = () => resetPatch
 const codes = (value?: string) => value?.split(',').filter(Boolean) ?? []
 const selectedTerms = (criteria: Criteria) => new Set([...codes(criteria.genre), ...codes(criteria.tag), ...codes(criteria.tags)])
 const toggleCode = (selection: readonly string[], code: string) => (selection.includes(code) ? selection.filter(item => item !== code) : [...selection, code]).sort().join(',') || undefined
-const marketFor = (value: string | undefined, region: Region) => markets.find(option => option.value === value) ?? markets[region === 'INTL' ? 1 : 0]
+const marketFor = (value: string | undefined) => markets.find(option => option.value === value) ?? markets[1]
 
 function taxonomyPatch(terms: Set<string>, code: string): Partial<Criteria> {
   return { genre: undefined, tag: undefined, tags: toggleCode([...terms], code) }
@@ -62,9 +62,9 @@ function Disclosure({ title, count, initialOpen, children }: { title: string; co
   </details>
 }
 
-type FilterProps = { value: Criteria; taxonomy: TaxonomyGroup[]; locale: Locale; region: Region; onChange: (patch: Partial<Criteria>) => void }
+type FilterProps = { value: Criteria; taxonomy: TaxonomyGroup[]; locale: Locale; onChange: (patch: Partial<Criteria>) => void }
 
-export function GameDirectoryFilters({ value, taxonomy, locale, region, onChange }: FilterProps) {
+export function GameDirectoryFilters({ value, taxonomy, locale, onChange }: FilterProps) {
   const copy = text[locale]
   const m = directoryLabels[locale]
   const terms = selectedTerms(value)
@@ -91,7 +91,7 @@ export function GameDirectoryFilters({ value, taxonomy, locale, region, onChange
       <LanguageFilters values={languages} locale={locale} toggle={code => {
         if (languages.includes(code) || languages.length < siteLanguageLimit) onChange({ language: toggleCode(languages, code) })
       }} />
-      <PriceFilter value={value} locale={locale} region={region} onChange={onChange} />
+      <PriceFilter value={value} locale={locale} onChange={onChange} />
     </Disclosure>
     <Disclosure title={m.dates} count={datesCount} initialOpen={datesCount > 0}>
       {(['released', 'playable', 'planned'] as const).map(kind => <FilterGroup label={m[kind]} key={kind}>
@@ -102,10 +102,10 @@ export function GameDirectoryFilters({ value, taxonomy, locale, region, onChange
   </div>
 }
 
-function PriceFilter({ value, locale, region, onChange }: Pick<FilterProps, 'value' | 'locale' | 'region' | 'onChange'>) {
+function PriceFilter({ value, locale, onChange }: Pick<FilterProps, 'value' | 'locale' | 'onChange'>) {
   const m = directoryLabels[locale]
   const copy = text[locale]
-  const market = marketFor(value.market, region)
+  const market = marketFor(value.market)
   const amount = (minor?: string) => minor === undefined ? '' : String(Number(minor) / 100)
   return <FilterGroup label={copy.price}>
     <div className={styles.price}>
@@ -157,11 +157,11 @@ function RangeFields({ lower, upper, locale, date, label, onCommit }: {
   </div>
 }
 
-export function activeDirectoryFilters(value: Criteria, taxonomy: TaxonomyGroup[], locale: Locale, region: Region) {
+export function activeDirectoryFilters(value: Criteria, taxonomy: TaxonomyGroup[], locale: Locale) {
   const m = directoryLabels[locale]
   const copy = text[locale]
   const terms = selectedTerms(value)
-  const market = marketFor(value.market, region)
+  const market = marketFor(value.market)
   const chips = taxonomy.flatMap(group => group.terms.filter(term => terms.has(term.code)).map(term => ({
     key: term.code, label: term.name, palette: group.code === 'genre' ? genrePalette(term.code) : undefined, remove: taxonomyPatch(terms, term.code),
   })))
@@ -186,21 +186,21 @@ export function activeDirectoryFilters(value: Criteria, taxonomy: TaxonomyGroup[
   return chips
 }
 
-export function GameDirectoryFilterDialog({ value, taxonomy, locale, region, onApply }: Omit<FilterProps, 'onChange'> & { onApply: (draft: Criteria) => void }) {
+export function GameDirectoryFilterDialog({ value, taxonomy, locale, onApply }: Omit<FilterProps, 'onChange'> & { onApply: (draft: Criteria) => void }) {
   const m = directoryLabels[locale]
   const [draft, setDraft] = useState(value)
-  const count = activeDirectoryFilters(value, taxonomy, locale, region).length
+  const count = activeDirectoryFilters(value, taxonomy, locale).length
   return <Dialog title={m.filters} closeLabel={m.close} placement="bottom" size="wide"
     trigger={<Button variant="secondary" size="compact" onClick={() => setDraft(value)}>
       <SlidersHorizontalIcon size={16} aria-hidden />{m.filters}{count ? ' (' + count + ')' : ''}
     </Button>}
     footer={<>
       <Button type="button" variant="ghost" size="compact" className={styles.dialogReset}
-        disabled={!activeDirectoryFilters(draft, taxonomy, locale, region).length} onClick={() => setDraft(current => ({ ...current, ...resetPatch }))}>{m.reset}</Button>
+        disabled={!activeDirectoryFilters(draft, taxonomy, locale).length} onClick={() => setDraft(current => ({ ...current, ...resetPatch }))}>{m.reset}</Button>
       <DialogClose render={<Button variant="secondary" size="compact" />}>{m.cancel}</DialogClose>
       <DialogClose render={<Button size="compact" onClick={() => onApply(draft)} />}>{m.apply}</DialogClose>
     </>}>
-    <GameDirectoryFilters value={draft} taxonomy={taxonomy} locale={locale} region={region}
+    <GameDirectoryFilters value={draft} taxonomy={taxonomy} locale={locale}
       onChange={patch => setDraft(current => ({ ...current, ...patch }))} />
   </Dialog>
 }

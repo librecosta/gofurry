@@ -23,7 +23,7 @@ WITH events AS (
  INSERT INTO game_steam_events
   (id,game_source_id,collection_source_id,binding_id,target_id,namespace,scope_key,requested_locale,egress_region,
    observation_id,content_hash,observed_at,confirmed_at,event_gid,announcement_gid,language,headline,published_at,eligible,body_hash,metadata,metrics)
- SELECT uuidv7(),b.game_source_id,s.id,b.id,s.target_id,s.namespace,repeat('0',64),'en','cn',
+ SELECT uuidv7(),b.game_source_id,s.id,b.id,s.target_id,s.namespace,repeat('0',64),'en','intl',
   uuidv7(),repeat('1',64),now(),now(),(9000+n)::text,(9000+n)::text,0,'Harbour dispatch '||n,
   now()-make_interval(hours=>n+1),true,repeat('2',64),jsonb_build_object('url',CASE WHEN n=8
    THEN 'https://steamcommunity.com.evil.invalid/announcements/detail/9008'
@@ -37,16 +37,16 @@ SELECT id,body_hash,headline,'News from the coast.','<p>News from the coast.</p>
 FROM events;
 
 INSERT INTO game_player_daily
-SELECT s.id,'cn',(now() AT TIME ZONE 'UTC')::date-n-1,jsonb_build_object(
+SELECT s.id,'intl',(now() AT TIME ZONE 'UTC')::date-n-1,jsonb_build_object(
  '0',jsonb_build_array(CASE n WHEN 3 THEN 23 WHEN 2 THEN 14 ELSE 0 END,(date_trunc('day',now(),'UTC')-make_interval(days=>n+1)),uuidv7(),uuidv7()),
  '1',jsonb_build_array(CASE n WHEN 3 THEN 17 WHEN 2 THEN 18 ELSE 0 END,(date_trunc('day',now(),'UTC')-make_interval(days=>n+1)) + interval '30 minutes',uuidv7(),uuidv7()))
 FROM game_sources s CROSS JOIN (VALUES (0),(2),(3)) days(n) WHERE s.external_key='3990000000';
 INSERT INTO game_player_daily
-SELECT s.id,'cn',(now() AT TIME ZONE 'UTC')::date,jsonb_build_object('0',jsonb_build_array(
+SELECT s.id,'intl',(now() AT TIME ZONE 'UTC')::date,jsonb_build_object('0',jsonb_build_array(
  7,now()-interval '1 second',uuidv7(),uuidv7())) FROM game_sources s WHERE s.external_key='3990000040';
 
 INSERT INTO game_price_observations
-SELECT s.id,b.id,uuidv7(),'cn',country,currency,locale,(now() AT TIME ZONE 'UTC')::date-n,now()-make_interval(days=>n),
+SELECT s.id,b.id,uuidv7(),'intl',country,currency,locale,(now() AT TIME ZONE 'UTC')::date-n,now()-make_interval(days=>n),
  state,initial,final,discount FROM game_sources s JOIN collection_bindings b ON b.game_source_id=s.id
  CROSS JOIN (VALUES ('cn','CNY','zh-cn',0,'free',NULL::bigint,NULL::bigint,NULL::int),
   ('us','USD','en',3,'priced',1500,1500,0),('us','USD','en',2,'priced',1500,1500,0),('us','USD','en',0,'zero_price',1500,0,100),

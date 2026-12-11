@@ -1,7 +1,7 @@
 import styles from './page.module.scss'
 import { Outlet } from '@tanstack/react-router'
 import { StartBackground } from './start-background'
-import { StartHeader, StartFooter } from './chrome'
+import { StartHeader } from './chrome'
 import { SearchBox } from './search-box'
 import { WallpaperProvider } from './wallpaper-state'
 import { WidgetRailsProvider } from './widget-rails-state'
@@ -12,7 +12,7 @@ export function StartPage() {
     <StartBackground />
     <StartHeader />
     <main className={styles.page}><SearchBox /><SideRails /></main>
-    <StartFooter />
+
     <Outlet />
   </div></WidgetRailsProvider></WallpaperProvider>
 }

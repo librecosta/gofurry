@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 
 const api = process.env.START_API_URL ?? 'http://127.0.0.1:17321'
-const region = process.env.WEB_REGION ?? 'CN'
+const storageSuffix = 'INTL'
 type Asset = { key: string; url: string; sha256: string; bytes: number; content_type: string; width: number; height: number }
 type Background = { id: string; sfw: boolean; preview: Asset; image: Asset }
 
@@ -85,7 +85,7 @@ test('live: real Go/R2 metadata and CDN WebP decode precede the AVIF handoff', a
   test.setTimeout(90000)
   const response = await request.get(`${api}/api/v1/start/backgrounds`)
   expect(response.ok()).toBe(true)
-  expect(response.headers()['x-gofurry-region']).toBe(region)
+  expect(response.headers()['x-gofurry-region']).toBeUndefined()
   const item = (await response.json() as { backgrounds: Background[] }).backgrounds[0]
   expect(item.sfw).toBe(true)
   for (const asset of [item.preview, item.image]) {
@@ -120,12 +120,12 @@ test('live: real Go/R2 metadata and CDN WebP decode precede the AVIF handoff', a
   })
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/start')
-  await expect(page.locator('html')).toHaveAttribute('lang', region === 'CN' ? 'zh' : 'en')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en')
   await expect(page.locator('input[name="q"]')).toBeVisible()
   await expect(page.locator('[data-start-background]')).toHaveAttribute('data-stage', 'preview', { timeout: 20000 })
   await expect(page.locator('[data-start-preview]')).toHaveCSS('opacity', '1')
   expect(await page.locator('[data-start-preview]').evaluate((img) => (img as HTMLImageElement).naturalWidth)).toBe(item.preview.width)
-  await page.screenshot({ path: testInfo.outputPath(`start-${region}-preview-desktop.png`) })
+  await page.screenshot({ path: testInfo.outputPath(`start-${storageSuffix}-preview-desktop.png`) })
   release()
   await expect(page.locator('[data-start-background]')).toHaveAttribute('data-stage', 'image', { timeout: 20000 })
   await expect(page.locator('[data-start-hd]')).toHaveCSS('opacity', '1')
@@ -139,16 +139,16 @@ test('live: real Go/R2 metadata and CDN WebP decode precede the AVIF handoff', a
     await page.reload()
     await expect(page.locator('[data-start-hd]')).toHaveCSS('opacity', '1', { timeout: 20000 })
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
-    await page.screenshot({ path: testInfo.outputPath(`start-${region}-${theme}-desktop.png`) })
+    await page.screenshot({ path: testInfo.outputPath(`start-${storageSuffix}-${theme}-desktop.png`) })
   }
   await page.setViewportSize({ width: 390, height: 844 })
   const form = (await page.getByRole('search').boundingBox())!
   expect(Math.abs(form.x + form.width / 2 - 195)).toBeLessThanOrEqual(1)
   expect(form.y + form.height / 2).toBeLessThan(844 * 0.35)
-  await page.screenshot({ path: testInfo.outputPath(`start-${region}-dark-mobile.png`) })
+  await page.screenshot({ path: testInfo.outputPath(`start-${storageSuffix}-dark-mobile.png`) })
   await page.locator('[data-mobile-platform-trigger]').click()
   await expect(page.locator('[data-search-panel="platforms"]')).toHaveCSS('opacity', '1')
-  await page.screenshot({ path: testInfo.outputPath(`start-${region}-mobile-platforms.png`) })
+  await page.screenshot({ path: testInfo.outputPath(`start-${storageSuffix}-mobile-platforms.png`) })
   expect(errors).toEqual([])
 })
 

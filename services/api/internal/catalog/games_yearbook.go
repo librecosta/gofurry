@@ -30,19 +30,20 @@ func (s *Service) GamesYearbookSection(ctx context.Context, market ChannelMarket
 	if err != nil {
 		return nil, err
 	}
+	_, _, egress := market.scope()
 	var data []byte
 	switch p.Section {
 	case "releases", "discoveries":
-		data, err = q.GamesYearbookWorks(ctx, dbgen.GamesYearbookWorksParams{ReportYear: p.Year, Egress: market.Egress, Locale: p.Locale,
+		data, err = q.GamesYearbookWorks(ctx, dbgen.GamesYearbookWorksParams{ReportYear: p.Year, Egress: egress, Locale: p.Locale,
 			Releases: p.Section == "releases", AfterTime: after, AfterID: key})
 	case "landscape":
-		data, err = q.GamesYearbookLandscape(ctx, dbgen.GamesYearbookLandscapeParams{ReportYear: p.Year, Egress: market.Egress, Locale: p.Locale})
+		data, err = q.GamesYearbookLandscape(ctx, dbgen.GamesYearbookLandscapeParams{ReportYear: p.Year, Egress: egress, Locale: p.Locale})
 	case "players":
-		data, err = q.GamesYearbookPlayers(ctx, dbgen.GamesYearbookPlayersParams{ReportYear: p.Year, Egress: market.Egress, Locale: p.Locale})
+		data, err = q.GamesYearbookPlayers(ctx, dbgen.GamesYearbookPlayersParams{ReportYear: p.Year, Egress: egress, Locale: p.Locale})
 	case "changes":
-		data, err = q.GamesYearbookChanges(ctx, dbgen.GamesYearbookChangesParams{ReportYear: p.Year, Egress: market.Egress, Category: p.Category, AfterTime: after, AfterID: key})
+		data, err = q.GamesYearbookChanges(ctx, dbgen.GamesYearbookChangesParams{ReportYear: p.Year, Egress: egress, Category: p.Category, AfterTime: after, AfterID: key})
 	case "updates":
-		return yearbookOfficialUpdates(ctx, q, market.Egress, p)
+		return yearbookOfficialUpdates(ctx, q, egress, p)
 	case "attention":
 		data, err = q.GamesYearbookAttention(ctx, dbgen.GamesYearbookAttentionParams{ReportYear: p.Year, Locale: p.Locale})
 	default:

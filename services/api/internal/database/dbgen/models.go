@@ -16,10 +16,15 @@ type AdvertisingCampaign struct {
 	Enabled    bool               `json:"enabled"`
 	StartsAt   pgtype.Timestamptz `json:"starts_at"`
 	EndsAt     pgtype.Timestamptz `json:"ends_at"`
-	Regions    []string           `json:"regions"`
 	Placements []string           `json:"placements"`
 	GameID     *uuid.UUID         `json:"game_id"`
 	UpdatedAt  pgtype.Timestamptz `json:"updated_at"`
+}
+
+type AdvertisingCampaignRegionHistory struct {
+	CampaignID uuid.UUID `json:"campaign_id"`
+	Revision   int64     `json:"revision"`
+	Regions    []string  `json:"regions"`
 }
 
 type AdvertisingCreative struct {
@@ -35,6 +40,15 @@ type AdvertisingCreative struct {
 }
 
 type AdvertisingDay struct {
+	CampaignID  uuid.UUID   `json:"campaign_id"`
+	CreativeID  uuid.UUID   `json:"creative_id"`
+	Placement   string      `json:"placement"`
+	UtcDay      pgtype.Date `json:"utc_day"`
+	Impressions int64       `json:"impressions"`
+	Clicks      int64       `json:"clicks"`
+}
+
+type AdvertisingDayRegionHistory struct {
 	CampaignID  uuid.UUID   `json:"campaign_id"`
 	CreativeID  uuid.UUID   `json:"creative_id"`
 	Placement   string      `json:"placement"`
@@ -55,7 +69,6 @@ type AdvertisingLive struct {
 	ObjectKey    pgtype.Text `json:"object_key"`
 	StillKey     pgtype.Text `json:"still_key"`
 	Placements   []string    `json:"placements"`
-	Regions      []string    `json:"regions"`
 	GamePublicID pgtype.Text `json:"game_public_id"`
 	GameLinked   interface{} `json:"game_linked"`
 	GameEligible interface{} `json:"game_eligible"`

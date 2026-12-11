@@ -1,6 +1,6 @@
 import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
-import type { Locale, Region } from '../../locale-path'
+import type { Locale } from '../../locale-path'
 import { Button } from '../ui/actions'
 import { SearchField } from '../ui/fields'
 import { SectionHeader } from '../ui/editorial'
@@ -9,15 +9,15 @@ import { siteQueryInputLimit } from './query'
 import { SearchResultLink } from './results'
 import styles from './search.module.scss'
 
-export function SearchPage({ q, locale, region, results }: { q: string; locale: Locale; region: Region; results?: CatalogSearch }) {
+export function SearchPage({ q, locale, results }: { q: string; locale: Locale; results?: CatalogSearch }) {
   const navigate = useNavigate()
   const [query, setQuery] = useState(q)
   const copy = searchCopy[locale]
   return <section className={styles.pageContent} lang={locale === 'zh' ? 'zh-Hans' : 'en'}>
     <h1>{copy.title}</h1>
-    <form role="search" action={searchHref('', locale, region)} className={styles.pageForm} onSubmit={event => {
+    <form role="search" action={searchHref('', locale)} className={styles.pageForm} onSubmit={event => {
       event.preventDefault()
-      void navigate({ href: searchHref(normalizeSearchQuery(query), locale, region) })
+      void navigate({ href: searchHref(normalizeSearchQuery(query), locale) })
     }}>
       <SearchField hideLabel label={copy.search} placeholder={copy.placeholder} clearLabel={copy.clear}
         value={query} onValueChange={setQuery} name="q" maxLength={siteQueryInputLimit} />
@@ -28,7 +28,7 @@ export function SearchPage({ q, locale, region, results }: { q: string; locale: 
         const group = results[channel]
         return <section className={styles.pageGroup} key={channel}>
           <SectionHeader title={copy[channel]} action={{
-            internal: true, href: channelSearchHref(channel, q, locale, region), label: channel === 'sites' ? copy.allSites : copy.allGames,
+            internal: true, href: channelSearchHref(channel, q, locale), label: channel === 'sites' ? copy.allSites : copy.allGames,
           }} />
           {'error' in group ? <p>{copy.failed}</p> : group.items.length === 0 ? <p>{copy.empty}</p> :
             <ul>{group.items.map(item => <li key={item.href}><SearchResultLink item={item} channel={channel} locale={locale} /></li>)}</ul>}

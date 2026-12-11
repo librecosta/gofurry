@@ -3,8 +3,6 @@ server:
   # Add only the exact peer if a trusted host ingress forwards client IPs.
   trusted_proxies: []
   # web_read_token: set the same private 32-byte base64url token in the Web YAML
-deployment:
-  region: CN
 logging:
   slow_request: 1s
 database:
@@ -24,6 +22,7 @@ database:
 redis:
   address: librecosta-redis:6379
   username: gofurry_cn
+  key_prefix: "gofurry:v1:{CN}:product:"
   password: "<private Redis password>"
   db: 0
 storage: null

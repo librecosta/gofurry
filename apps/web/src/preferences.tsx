@@ -1,8 +1,7 @@
-import { webConfig } from './web-config.server'
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { setResponseHeader } from '@tanstack/react-start/server'
-import { isPublicMainPath, localeForPath, type Locale, type Region } from './locale-path'
+import { isPublicMainPath, localeForPath, type Locale } from './locale-path'
 import { readTheme, remember, useSystemTheme, type Theme, type ThemePreference } from './appearance'
 import { mainDocumentMediaPolicy } from './games/published-media'
 import { readContentConfirmation } from './content-preference.server'
@@ -10,7 +9,6 @@ import type { MainContentPreference } from './content-preference'
 
 export type { MainContentPreference } from './content-preference'
 type MainPreferences = {
-  region: Region
   locale: Locale
   initialContent?: MainContentPreference
   contentPreview?: boolean
@@ -18,8 +16,8 @@ type MainPreferences = {
 }
 
 const themeCookie = 'gf-main-theme'
-export const readMainContentPreference = createServerOnlyFn((region: Region): MainContentPreference => {
-  return region === 'INTL' && readContentConfirmation().expiresAt ? 'NSFW' : 'SFW'
+export const readMainContentPreference = createServerOnlyFn((): MainContentPreference => {
+  return readContentConfirmation().expiresAt ? 'NSFW' : 'SFW'
 })
 
 export const mainAppearanceScript = `{
@@ -33,13 +31,12 @@ export const readMainPreferences = createServerFn({ method: 'GET' }).validator((
   if (typeof pathname !== 'string' || pathname.length > 2048) throw new Error('Invalid pathname')
   return pathname
 }).handler(({ data: pathname }): MainPreferences => {
-  const region = webConfig().region
   setResponseHeader('Content-Security-Policy', mainDocumentMediaPolicy)
   setResponseHeader('Referrer-Policy', 'no-referrer')
-  const locale = localeForPath(pathname, region)
-  if (!isPublicMainPath(pathname)) return { region, locale }
+  const locale = localeForPath(pathname)
+  if (!isPublicMainPath(pathname)) return { locale }
   const { enabled, expiresAt } = readContentConfirmation()
-  return { region, locale, initialContent: expiresAt ? 'NSFW' : 'SFW', contentPreview: enabled, contentExpiresAt: expiresAt }
+  return { locale, initialContent: expiresAt ? 'NSFW' : 'SFW', contentPreview: enabled, contentExpiresAt: expiresAt }
 })
 
 type Context = MainPreferences & {

@@ -8,6 +8,6 @@ export default defineConfig({
     command: 'node .output/server/index.mjs',
     url: 'http://127.0.0.1:17320/readyz',
     env: { PORT: '17320', HOST: '127.0.0.1', NODE_ENV: 'production', GOFURRY_WEB_CONFIG_FILE: webFixtureConfig() },
-    reuseExistingServer: false,
+    reuseExistingServer: process.env.GOFURRY_USE_RUNNING_WEB === '1',
   },
 })

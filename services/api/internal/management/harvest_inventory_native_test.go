@@ -30,11 +30,8 @@ func TestNativeHarvestInventory(t *testing.T) {
 		cfg.Database.Host != "127.0.0.1" || !strings.HasSuffix(cfg.Database.Name, "_native_test") {
 		t.Fatal("inventory fixture requires an absolute YAML path and dedicated loopback *_native_test database")
 	}
-	region := strings.ToLower(cfg.Deployment.Region)
-	otherRegion, prefix := "intl", "420"
-	if region == "intl" {
-		otherRegion, prefix = "cn", "520"
-	}
+	region := "single"
+	otherRegion, prefix := "other", "420"
 	sourceToken := "fixture_source_token_" + region + "_000000000000000000"
 	otherToken := "fixture_source_token_" + otherRegion + "_000000000000000000"
 	draftApp, batchApp, dismissedApp := prefix+"1", prefix+"2", prefix+"3"
@@ -51,7 +48,7 @@ func TestNativeHarvestInventory(t *testing.T) {
 	defer pool.Close()
 	directory := catalog.New(pool)
 	app := New(platform.NewLogger(io.Discard), cfg, wallpaper.New(pool, nil, true), &Operations{
-		Pool: pool, Catalog: directory, Region: cfg.Deployment.Region,
+		Pool: pool, Catalog: directory,
 	})
 	address := siteListen(t, app)
 	client := &http.Client{Transport: &http.Transport{}, Timeout: 6 * time.Second}
@@ -72,7 +69,6 @@ func TestNativeHarvestInventory(t *testing.T) {
 		}
 		if token == adminToken {
 			req.Header.Set("X-Request-ID", uuid.NewV7().String())
-			req.Header.Set("X-LC-Region", cfg.Deployment.Region)
 			req.Header.Set("X-LC-Actor-ID", uuid.NewV7().String())
 			req.Header.Set("X-LC-Actor-Name", "Inventory Fixture")
 			req.Header.Set("X-LC-Actor-Role", "owner")

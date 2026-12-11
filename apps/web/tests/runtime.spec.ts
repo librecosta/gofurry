@@ -38,9 +38,9 @@ test('health probes and direct SSR navigation', async ({ request }) => {
 })
 
 test('information pages publish localized metadata and keep review drafts out of search', async ({ request }) => {
-  const alternate = process.env.WEB_REGION === 'INTL' ? 'zh' : 'en'
+  const alternate = 'zh'
   const prefix = '/' + alternate
-  const defaultLanguage = alternate === 'en' ? 'zh' : 'en'
+  const defaultLanguage = 'en'
   const descriptions = {
     '/about': { zh: '了解 GoFurry。我们为 Furry 社群提供内容发现与服务', en: 'Learn about GoFurry, a discovery and services platform' },
     '/advertising': { zh: 'GoFurry 面向 Furry 创作者、游戏开发者、社区及相关品牌提供广告与赞助合作', en: 'GoFurry offers display advertising and sponsorships for the furry community' },
@@ -84,18 +84,18 @@ test('information pages publish localized metadata and keep review drafts out of
 })
 
 test('terms draft links to sixteen localized sections and follows the deployment content rules', async ({ page }) => {
-  const international = process.env.WEB_REGION === 'INTL'
+
   await page.emulateMedia({ reducedMotion: 'reduce' })
   for (const text of [
     {
-      prefix: international ? '' : '/en', contents: 'Contents', title: 'Terms of Service', draft: 'Draft pending legal review, for development review only.',
+      prefix: '', contents: 'Contents', title: 'Terms of Service', draft: 'Draft pending legal review, for development review only.',
       ratings: 'Content Ratings and Regional Restrictions', advertising: 'Advertising', contact: 'Contact', contactHeading: '16. Changes and General Provisions',
-      regionalRule: international ? 'The international site uses SFW content mode by default.' : 'The Chinese site provides only content eligible for public display in that region and does not offer an NSFW content mode.',
+      regionalRule: 'The international site uses SFW content mode by default.',
     },
     {
-      prefix: international ? '/zh' : '', contents: '目录', title: '服务条款', draft: '待正式法律审阅的拟定稿，仅供开发验收。',
+      prefix: '/zh', contents: '目录', title: '服务条款', draft: '待正式法律审阅的拟定稿，仅供开发验收。',
       ratings: '内容分级与区域限制', advertising: '广告合作', contact: '联系我们', contactHeading: '16. 条款更新及其他约定',
-      regionalRule: international ? '国际站默认采用 SFW 内容模式。' : '国内站仅提供符合其公开展示要求的内容，不提供 NSFW 内容模式。',
+      regionalRule: '国际站默认采用 SFW 内容模式。',
     },
   ]) {
     const path = text.prefix + '/terms'
@@ -136,12 +136,12 @@ test('terms draft links to sixteen localized sections and follows the deployment
   }
 })
 
-test('privacy draft offers localized sections, accessible tables and region-specific storage', async ({ page }) => {
-  const international = process.env.WEB_REGION === 'INTL'
+test('privacy draft offers localized sections, accessible tables and storage', async ({ page }) => {
+
   const screenshots = process.env.PRIVACY_SCREENSHOTS
   for (const [locale, mobile] of [['zh', false], ['en', true]] as const) {
     const zh = locale === 'zh'
-    const prefix = (international ? 'en' : 'zh') === locale ? '' : '/' + locale
+    const prefix = ('en') === locale ? '' : '/' + locale
     const path = prefix + '/privacy'
     await page.setViewportSize(mobile ? { width: 360, height: 780 } : { width: 1440, height: 1000 })
     await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: mobile ? 'dark' : 'light' })
@@ -158,16 +158,16 @@ test('privacy draft offers localized sections, accessible tables and region-spec
       await expect(main.locator('h2#' + id)).toHaveText(new RegExp(`^${index + 1}\\. `))
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(mobile ? 360 : 1440)
-    if (screenshots) await page.screenshot({ path: `${screenshots}/${process.env.WEB_REGION}-${locale}-overview.png` })
+    if (screenshots) await page.screenshot({ path: `${screenshots}/${locale}-overview.png` })
 
     await entries.nth(3).focus()
     await page.keyboard.press('Enter')
     await expect(page).toHaveURL(new RegExp(path + '#storage$'))
     await expect(main.locator('h2#storage')).toBeFocused()
     const storage = main.getByRole('table', { name: zh ? '浏览器存储清单' : 'Browser storage' })
-    await expect(storage.getByRole('row')).toHaveCount(international ? 8 : 6)
+    await expect(storage.getByRole('row')).toHaveCount(8)
     await expect(storage.getByText('IndexedDB', { exact: true })).toBeVisible()
-    await expect(storage.getByRole('row', { name: /NSFW/ })).toHaveCount(international ? 1 : 0)
+    await expect(storage.getByRole('row', { name: /NSFW/ })).toHaveCount(1)
     if (mobile) {
       const viewport = main.getByRole('region', { name: 'Browser storage', exact: true })
       expect(await viewport.evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0)
@@ -177,7 +177,7 @@ test('privacy draft offers localized sections, accessible tables and region-spec
       await expect.poll(() => viewport.evaluate(element => element.scrollLeft)).toBeGreaterThan(0)
       await page.setViewportSize({ width: 360, height: 780 })
     }
-    if (screenshots) await page.screenshot({ path: `${screenshots}/${process.env.WEB_REGION}-${locale}-storage.png` })
+    if (screenshots) await page.screenshot({ path: `${screenshots}/${locale}-storage.png` })
     const vendors = main.getByRole('table', { name: zh ? '第三方服务及数据流' : 'Third-party services and data flows' })
     await expect(vendors.getByRole('row')).toHaveCount(6)
     await expect(vendors.getByRole('row', { name: /DuckDuckGo/ }).getByRole('link')).toHaveAttribute('href', 'https://duckduckgo.com/privacy')
@@ -189,7 +189,7 @@ test('privacy draft offers localized sections, accessible tables and region-spec
 })
 
 test('advertising previews show the live placement formats without requesting or tracking ads', async ({ page }) => {
-  const englishPrefix = process.env.WEB_REGION === 'INTL' ? '' : '/en'
+  const englishPrefix = ''
   const requests: string[] = []
   page.on('request', request => {
     if (new URL(request.url()).pathname.startsWith('/api/v1/advertising')) requests.push(request.url())
@@ -238,17 +238,17 @@ test('advertising previews show the live placement formats without requesting or
 })
 
 test('advertising jumps to business inquiries and copies the email address in both languages', async ({ page, context }) => {
-  const international = process.env.WEB_REGION === 'INTL'
+
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const email = 'contact@librecosta.com'
   for (const { path, action, title, copyButton, copied, send, subject } of [
     {
-      path: (international ? '' : '/en') + '/advertising', action: 'Get in touch', title: 'Work with GoFurry',
+      path: ('') + '/advertising', action: 'Get in touch', title: 'Work with GoFurry',
       copyButton: 'Copy email address', copied: 'Email address copied', send: 'Send email', subject: 'GoFurry Advertising Inquiry',
     },
     {
-      path: (international ? '/zh' : '') + '/advertising', action: '联系合作', title: '与 GoFurry 合作',
+      path: ('/zh') + '/advertising', action: '联系合作', title: '与 GoFurry 合作',
       copyButton: '复制邮箱地址', copied: '邮箱地址已复制', send: '发送邮件', subject: 'GoFurry 广告合作',
     },
   ]) {
@@ -278,8 +278,8 @@ test('advertising jumps to business inquiries and copies the email address in bo
   }
 })
 
-test('contact connects each topic to the official mailbox and shares regional community links with the footer', async ({ page, context }) => {
-  const international = process.env.WEB_REGION === 'INTL'
+test('contact connects each topic to the official mailbox and shares community links with the footer', async ({ page, context }) => {
+
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   const email = 'contact@librecosta.com'
   const social = [
@@ -290,7 +290,7 @@ test('contact connects each topic to the official mailbox and shares regional co
   ] as const
   for (const text of [
     {
-      prefix: international ? '' : '/en', title: 'Contact', official: 'Official contact email', copy: 'Copy email address',
+      prefix: '', title: 'Contact', official: 'Official contact email', copy: 'Copy email address',
       copied: 'Email address copied', send: 'Send email', advertising: 'Advertising', topicHeading: 'Contact topics',
       community: 'Community & social media', footer: 'GoFurry community',
       topics: [
@@ -299,7 +299,7 @@ test('contact connects each topic to the official mailbox and shares regional co
       ],
     },
     {
-      prefix: international ? '/zh' : '', title: '联系我们', official: '官方联系邮箱', copy: '复制邮箱地址',
+      prefix: '/zh', title: '联系我们', official: '官方联系邮箱', copy: '复制邮箱地址',
       copied: '邮箱地址已复制', send: '发送邮件', advertising: '广告合作', topicHeading: '联系事项',
       community: '社区与社交媒体', footer: 'GoFurry 社区',
       topics: [
@@ -337,20 +337,20 @@ test('contact connects each topic to the official mailbox and shares regional co
 
     const community = main.getByRole('region', { name: text.community })
     const footer = page.getByRole('contentinfo').getByRole('navigation', { name: text.footer })
-    await expect(community.getByRole('link')).toHaveCount(international ? 4 : 2)
-    await expect(footer.getByRole('link')).toHaveCount(international ? 4 : 2)
-    for (const [label, href] of international ? social : social.slice(0, 2)) {
+    await expect(community.getByRole('link')).toHaveCount(4)
+    await expect(footer.getByRole('link')).toHaveCount(4)
+    for (const [label, href] of social) {
       await expect(community.getByRole('link').filter({ hasText: label })).toHaveAttribute('href', href)
       await expect(footer.getByRole('link', { name: label, exact: true })).toHaveAttribute('href', href)
     }
-    if (international) await expect(community.getByRole('link', { name: 'X LibreCosta HQ' })).toBeVisible()
+    await expect(community.getByRole('link', { name: 'X LibreCosta HQ' })).toBeVisible()
   }
 })
 
 test('information navigation and About product destinations work in both languages', async ({ page }) => {
-  const international = process.env.WEB_REGION === 'INTL'
-  const englishPrefix = international ? '' : '/en'
-  const domain = international ? 'com' : 'cn'
+
+  const englishPrefix = ''
+  const domain = 'com'
   await page.goto(englishPrefix + '/about')
   const main = page.getByRole('main')
   const nav = main.getByRole('navigation', { name: 'Information and legal' })
@@ -391,7 +391,7 @@ test('information navigation and About product destinations work in both languag
 })
 
 test('About shows the approved milestones in a horizontal or vertical timeline', async ({ page }) => {
-  const englishPrefix = process.env.WEB_REGION === 'INTL' ? '' : '/en'
+  const englishPrefix = ''
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto(englishPrefix + '/about')
   const principles = page.getByRole('region', { name: 'Discovery & Archive' })
@@ -427,7 +427,7 @@ test('production excludes the Gallery and section deep links', async ({ request 
 })
 
 test('public search renders the requested language and only accepts a keyword and locale for suggestions', async ({ request }) => {
-  const page = await request.get(process.env.WEB_REGION === 'INTL' ? '/search' : '/en/search')
+  const page = await request.get('/search')
   expect(page.status()).toBe(200)
   expect(await page.text()).toContain('<title>Search results · GoFurry</title>')
   expect(page.headers()['x-robots-tag']).toBe('noindex, follow')

@@ -4,7 +4,7 @@ import { ArrowUpRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowUpRight'
 import { SteamLogoIcon } from '@phosphor-icons/react/dist/ssr/SteamLogo'
 import { entityPath } from '../catalog/public-path'
 import { SiteOfficialLinks } from '../catalog/site-information'
-import type { Locale, Region } from '../locale-path'
+import type { Locale } from '../locale-path'
 import { ButtonLink, Link as ExternalLink } from '../main/ui/actions'
 import { Table, Tag } from '../main/ui/data-display'
 import { SectionHeader } from '../main/ui/editorial'
@@ -19,7 +19,7 @@ import { profileCopy } from './profile-copy'
 import { countries, marketOffer, money, profileMediaURL, sourceURL, utcDate, type Country, type Profile } from './profile-data'
 import styles from './profile.module.scss'
 
-type Context = { profile: Profile; locale: Locale; region: Region }
+type Context = { profile: Profile; locale: Locale }
 
 export const marketOptions = (Object.keys(countries) as Country[]).map(value => ({ value, label: value.toUpperCase() + ' / ' + countries[value] }))
 
@@ -29,7 +29,7 @@ export function releaseDate(profile: Profile, locale: Locale) {
   if (release && !['none', 'unknown', 'tba'].includes(release.precision)) return release.text || undefined
 }
 
-export function GameIdentity({ profile, locale, region, origin }: Context & { origin: string }) {
+export function GameIdentity({ profile, locale, origin }: Context & { origin: string }) {
   const zh = locale === 'zh'
   const copy = profileCopy[locale]
   const display = displayCopy(profile, locale)
@@ -41,7 +41,7 @@ export function GameIdentity({ profile, locale, region, origin }: Context & { or
     profile.development_ended && (zh ? '已停止开发' : 'Development ended'),
     profile.service_ended && (zh ? '已停止服务' : 'Service ended')].filter(Boolean)
   const title = display?.name ?? profile.public_id
-  const url = new URL(entityPath('games', profile.public_id, profile.slug, locale, region), origin).href
+  const url = new URL(entityPath('games', profile.public_id, profile.slug, locale), origin).href
   return <header className={styles.identity} data-game-profile>
     <MediaFrame className={styles.identityCover} ratio="game" alt="" src={profileMediaURL(cover?.full_url)}
       fallbackSrc={profileMediaURL(cover?.thumbnail_url)} emptyLabel={zh ? '暂无封面' : 'No cover available'} loading="eager" />
@@ -105,7 +105,7 @@ export function DistributionChannels({ profile, locale, market, onMarketChange }
   </section>
 }
 
-export function ProfileSidebar({ profile, locale, region }: Context) {
+export function ProfileSidebar({ profile, locale }: Context) {
   const zh = locale === 'zh'
   const tags = profile.taxonomy?.filter(term => term.role === 'tag') ?? []
   const stores = new Set(profile.sources.flatMap(source => [source.source_url?.replace(/\/$/, '')]))
@@ -117,7 +117,7 @@ export function ProfileSidebar({ profile, locale, region }: Context) {
     {tags.length > 0 && <section>
       <SectionHeader title={zh ? '分类与标签' : 'Classification & tags'} variant="compact" />
       <ul className={styles.tagLinks}>{tags.map(term => <li key={term.code}>
-        <Link to={gamePath('directory', locale, region)} search={{ tags: term.code }}><Tag>{term.name}</Tag></Link>
+        <Link to={gamePath('directory', locale)} search={{ tags: term.code }}><Tag>{term.name}</Tag></Link>
       </li>)}</ul>
     </section>}
     {!!links?.length && <section>
@@ -136,7 +136,7 @@ export function ProfileSidebar({ profile, locale, region }: Context) {
     {profile.related.length > 0 && <section>
       <SectionHeader title={zh ? '相似游戏' : 'Similar games'} variant="compact" />
       <ul className={styles.related}>{profile.related.slice(0, 6).map(game => <li key={game.public_id}>
-        <GameCard game={game} locale={locale} region={region} shape="row" />
+        <GameCard game={game} locale={locale} shape="row" />
       </li>)}</ul>
     </section>}
   </aside>

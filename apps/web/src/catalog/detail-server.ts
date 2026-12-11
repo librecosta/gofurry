@@ -2,7 +2,6 @@ import { webConfig } from '../web-config.server'
 import { readCatalogAPI } from './read-api.server'
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { getRequest, setResponseStatus } from '@tanstack/react-start/server'
-import type { Region } from '../locale-path'
 import { decodeRelated } from '../navigation/data'
 import { isPublicID } from './public-path'
 import { publicOrigin } from './public-origin.server'
@@ -11,7 +10,7 @@ import { decodeSiteProfile, decodeSiteStats, type SiteProfileData } from './site
 export type Localized = { locale: 'zh' | 'en'; name: string; summary?: string; body?: string }
 type Identity = { public_id: string; slug: string; localizations: Localized[] }
 export type SiteDetail = Identity & SiteProfileData
-type Lookup = { publicId: string; region: Region }
+type Lookup = { publicId: string }
 type Result = { state: 'missing' } | { state: 'unavailable' } | { state: 'published'; detail: SiteDetail; origin: string }
 
 const slug = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
@@ -32,8 +31,7 @@ function decode(input: unknown, id: string): SiteDetail {
 }
 
 export const readSiteDetail = createServerFn({ method: 'GET' }).validator((input: Lookup) => {
-  if (!input || typeof input.publicId !== 'string' || !isPublicID(input.publicId) ||
-    (input.region !== 'CN' && input.region !== 'INTL')) throw new Error('Invalid catalog request')
+  if (!input || typeof input.publicId !== 'string' || !isPublicID(input.publicId)) throw new Error('Invalid catalog request')
   return input
 }).handler(async ({ data }): Promise<Result> => {
   const result = await lookupSiteDetail(data, getRequest().signal)
@@ -41,10 +39,8 @@ export const readSiteDetail = createServerFn({ method: 'GET' }).validator((input
   return result
 })
 
-export const lookupSiteDetail = createServerOnlyFn(async ({ publicId, region }: Lookup, signal: AbortSignal): Promise<Result> => {
+export const lookupSiteDetail = createServerOnlyFn(async ({ publicId }: Lookup, signal: AbortSignal): Promise<Result> => {
   try {
-    const deployment = webConfig().region
-    if (deployment !== region) throw new Error('Region mismatch')
     const url = new URL(`/api/v1/sites/${publicId}`, webConfig().api_origin)
     const response = await readCatalogAPI(url, AbortSignal.any([signal, AbortSignal.timeout(3000)]))
     if (response.status !== 200) {

@@ -5,7 +5,7 @@ import { CaretDownIcon } from '@phosphor-icons/react/dist/ssr/CaretDown'
 import { CaretRightIcon } from '@phosphor-icons/react/dist/ssr/CaretRight'
 import { entityPath } from '../catalog/public-path'
 import { displayCopy, gamePath } from '../games/data'
-import type { Locale, Region } from '../locale-path'
+import type { Locale } from '../locale-path'
 import { InternalLink } from '../main/ui/actions'
 import { BannerCarousel } from '../main/ui/banner-carousel'
 import type { CategoricalPalette } from '../main/ui/categorical-colors'
@@ -38,38 +38,38 @@ const copy = {
   },
 }
 
-type HomeContext = { locale: Locale; region: Region }
+type HomeContext = { locale: Locale }
 
 export function Homepage({ page }: { page: HomepageContent & HomeContext }) {
-  const { locale, region, editorial } = page
+  const { locale, editorial } = page
   const text = copy[locale]
   const ads = useAdDelivery(locale, 'home.lead,home.banner')
-  const paidBanner = promotedBanner(ads.find(item => item.placement === 'home.banner'), locale, region)
-  const banners = featuredBanners(locale, region)
+  const paidBanner = promotedBanner(ads.find(item => item.placement === 'home.banner'), locale)
+  const banners = featuredBanners(locale)
   return <>
     <section className={styles.lead} aria-labelledby="homepage-title">
       <h1 id="homepage-title" className={styles.accessible}>{text.home}</h1>
       <div className={styles.portraitAd}>
-        <Placement items={ads} placement="home.lead" format="portrait" locale={locale} region={region} />
+        <Placement items={ads} placement="home.lead" format="portrait" locale={locale} />
       </div>
       <div className={styles.compactAd}>
-        <Placement items={ads} placement="home.lead" format="compact" locale={locale} region={region} />
+        <Placement items={ads} placement="home.lead" format="compact" locale={locale} />
       </div>
       <div className={styles.feature}>
         <BannerCarousel className={styles.carousel} items={paidBanner ? [...banners, { ...paidBanner, fallback: banners[0] }] : banners} locale={locale} />
       </div>
-      <DailyDiscovery site={page.random} date={page.date} locale={locale} region={region} />
+      <DailyDiscovery site={page.random} date={page.date} locale={locale} />
       <ContentBlock page={page} />
     </section>
     {editorial && <>
-      <FeaturedDiscovery locale={locale} region={region} sites={editorial.featured_sites} games={editorial.featured_games} />
-      <ExploreMore locale={locale} region={region} sites={editorial.explore_sites} games={editorial.explore_games} />
+      <FeaturedDiscovery locale={locale} sites={editorial.featured_sites} games={editorial.featured_games} />
+      <ExploreMore locale={locale} sites={editorial.explore_sites} games={editorial.explore_games} />
     </>}
-    <HomepageGameActivity trending={page.gameTrending} locale={locale} region={region} updates={page.updates} upcoming={page.upcoming} />
+    <HomepageGameActivity trending={page.gameTrending} locale={locale} updates={page.updates} upcoming={page.upcoming} />
   </>
 }
 
-function DailyDiscovery({ site, date, locale, region }: HomeContext & { site?: Card | null; date: number }) {
+function DailyDiscovery({ site, date, locale }: HomeContext & { site?: Card | null; date: number }) {
   const text = copy[locale]
   const [zone, setZone] = useState('UTC')
   useEffect(() => setZone(Intl.DateTimeFormat().resolvedOptions().timeZone), [])
@@ -91,7 +91,7 @@ function DailyDiscovery({ site, date, locale, region }: HomeContext & { site?: C
         <CaretRightIcon size={16} aria-hidden="true" />
       </button>}>
       {site && label ? <Link className={styles.discovery}
-        to={entityPath('sites', site.public_id, site.slug, locale, region)} lang={label.locale}>
+        to={entityPath('sites', site.public_id, site.slug, locale)} lang={label.locale}>
         <SiteLogo className={styles.siteMark} name={label.name} locale={label.locale} src={site.logo_url} />
         <div><span className={styles.discoveryName}>{label.name}</span>
           <SiteOperatingBadge status={site.operating_status} locale={locale} compact /></div>
@@ -104,21 +104,21 @@ function DailyDiscovery({ site, date, locale, region }: HomeContext & { site?: C
 const recentPalettes = { sites: 'blue', games: 'violet' } satisfies Record<HomepageContent['recent'][number]['kind'], CategoricalPalette>
 
 function ContentBlock({ page }: { page: HomepageContent & HomeContext }) {
-  const { locale, region, heat, trending, recent, recentUnavailable } = page
+  const { locale, heat, trending, recent, recentUnavailable } = page
   const text = copy[locale]
 
   return <aside className={styles.content}>
     <section aria-labelledby="homepage-trending">
       <div className={styles.contentHeader}>
         <h2 id="homepage-trending">{text.trending}</h2>
-        <InternalLink variant="section" className={styles.trendingAction} to={directoryPath(locale, region)} search={{ sort: 'heat_7d' }}
+        <InternalLink variant="section" className={styles.trendingAction} to={directoryPath(locale)} search={{ sort: 'heat_7d' }}
           aria-label={sitesCopy[locale].ranking}>{text.days}</InternalLink>
       </div>
       {trending.length > 0 ? <ol role="list" className={styles.trendingList}>
         {trending.map(site => {
           const label = displayCopy(site, locale)
           return <li key={site.public_id} value={site.rank}>
-            <Link className={styles.trendingSite} to={entityPath('sites', site.public_id, site.slug, locale, region)} preload={false}>
+            <Link className={styles.trendingSite} to={entityPath('sites', site.public_id, site.slug, locale)} preload={false}>
               <SiteLogo className={styles.trendingLogo} name={label.name} locale={label.locale} src={site.logo_url} />
               <span className={styles.siteName} lang={label.locale}>{label.name}</span>
               <SiteOperatingBadge status={site.operating_status} locale={locale} compact />
@@ -137,15 +137,15 @@ function ContentBlock({ page }: { page: HomepageContent & HomeContext }) {
             {text.more}<CaretDownIcon size={14} aria-hidden="true" />
           </button>}>
           <div className={styles.recentLinks}>
-            <InternalLink variant="footer" to={directoryPath(locale, region)} search={{ sort: 'published_desc' }}>{text.latestSites}</InternalLink>
-            <InternalLink variant="footer" to={gamePath('directory', locale, region)}>{text.latestGames}</InternalLink>
+            <InternalLink variant="footer" to={directoryPath(locale)} search={{ sort: 'published_desc' }}>{text.latestSites}</InternalLink>
+            <InternalLink variant="footer" to={gamePath('directory', locale)}>{text.latestGames}</InternalLink>
           </div>
         </Popover>
       </div>
       {recent.length > 0 ? <ul role="list" className={styles.recentList}>
         {recent.map(({ kind, public_id, slug, name, language, context, tag, operatingStatus }) => (
           <li key={kind + public_id}>
-            <Link className={styles.recentRow} to={entityPath(kind, public_id, slug, locale, region)} preload={false}>
+            <Link className={styles.recentRow} to={entityPath(kind, public_id, slug, locale)} preload={false}>
               <Tag palette={recentPalettes[kind]}>{text[kind]}</Tag>
               <span className={styles.recentName} lang={language}>{name}</span>
               {(context || tag || operatingStatus) && <span className={styles.recentContext}>

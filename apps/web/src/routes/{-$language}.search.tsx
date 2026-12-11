@@ -14,15 +14,14 @@ const readSearchPage = createServerFn({ method: 'GET' }).validator((input: { q: 
 export const Route = createFileRoute('/{-$language}/search')({
   loaderDeps: ({ search }) => search,
   loader: { staleReloadMode: 'blocking', handler: async ({ params, location, context, abortController }) => {
-    const { region } = context.preferences
     const { language } = params
     if (language !== undefined && language !== 'en' && language !== 'zh') throw notFound()
-    const locale = language ?? defaultLocale(region)
+    const locale = language ?? defaultLocale()
     const q = normalizeSearchQuery(new URLSearchParams(location.searchStr).get('q'))
-    const href = searchHref(q, locale, region)
+    const href = searchHref(q, locale)
     if (location.pathname !== href.split('?')[0]) throw redirect({ href, statusCode: 301, headers: { 'Cache-Control': 'no-store' } })
     const results = q ? await readSearchPage({ data: { q, locale }, signal: abortController.signal }) : undefined
-    return { q, locale, region, results }
+    return { q, locale, results }
   } },
   headers: () => ({ 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex, follow' }),
   head: ({ loaderData }) => ({ meta: [

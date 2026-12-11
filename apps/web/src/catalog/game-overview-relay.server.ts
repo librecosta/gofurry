@@ -11,9 +11,9 @@ export async function relayOverviewRead(request: Request, resource: Resource) {
   const pagedCatalog = collections || resource === 'games/directory'
   if (query.length > (pagedCatalog ? 6000 : 2400)) return new Response(null, { status: 400, headers })
   try {
-    const { api_origin, region } = webConfig()
-    const mode = readMainContentPreference(region)
-    if (region === 'INTL') headers.set('Vary', 'Cookie')
+    const { api_origin } = webConfig()
+    const mode = readMainContentPreference()
+    headers.set('Vary', 'Cookie')
     if (mode === 'NSFW') headers.set('Cache-Control', 'private, no-store')
     const url = new URL('/api/v1/' + resource, api_origin)
     url.search = query
@@ -26,7 +26,6 @@ export async function relayOverviewRead(request: Request, resource: Resource) {
       return new Response(null, { status, headers })
     }
     headers.set('Content-Type', 'application/json')
-    headers.set('X-GoFurry-Region', region)
     headers.set('X-GoFurry-Content-Mode', mode)
     return new Response(response.body, { headers })
   } catch {

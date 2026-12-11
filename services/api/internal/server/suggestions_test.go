@@ -12,7 +12,6 @@ import (
 
 func TestSuggestionsHTTPContractAndRateLimit(t *testing.T) {
 	var cfg platform.Config
-	cfg.Deployment.Region = "CN"
 	cfg.SearchSuggestions = &platform.SearchSuggestionsConfig{Enabled: false}
 	s := New(zerolog.Nop(), cfg)
 	for i := range 61 {
@@ -22,7 +21,7 @@ func TestSuggestionsHTTPContractAndRateLimit(t *testing.T) {
 		}
 		body, _ := io.ReadAll(response.Body)
 		response.Body.Close()
-		if response.Header.Get("X-GoFurry-Region") != "CN" || response.Header.Get("X-GoFurry-Content-Mode") != "SFW" {
+		if response.Header.Get("X-GoFurry-Content-Mode") != "SFW" {
 			t.Fatal("regional boundary missing")
 		}
 		if i < 60 {

@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
 import { setContentMode } from './content-confirmation'
 
-const cn = process.env.CATALOG_CN_WEB!
-const intl = process.env.CATALOG_INTL_WEB!
+const sfw = process.env.CATALOG_SFW_WEB!
+const preview = process.env.CATALOG_PREVIEW_WEB!
 const february = '/games/calendar?year=2020&month=2'
 const date = (page: Page, day: string) => page.locator(`button[data-date="${day}"]`)
 const bar = (page: Page, name: RegExp) => page.getByRole('button', { name }).and(page.locator('[data-presentation="bar"]'))
@@ -12,30 +12,30 @@ async function screenshot(page: Page, name: string) {
   if (artifacts) await page.screenshot({ path: `${artifacts}/${name}.png`, fullPage: true, animations: 'disabled' })
 }
 
-test('calendar SSR localizes links and content and separates published counts by region and mode', async ({ request }) => {
-  const regular = await request.get(intl + february)
+test('calendar SSR localizes links and content and separates published counts by content mode', async ({ request }) => {
+  const regular = await request.get(preview + february)
   const english = await regular.text()
   expect(regular.status()).toBe(200)
   expect(regular.headers().vary).toMatch(/cookie/i)
-  expect(english).toContain('rel="canonical" href="' + intl + '/games/calendar"')
+  expect(english).toContain('rel="canonical" href="' + preview + '/games/calendar"')
   expect(english).toContain('/zh/games/calendar')
   expect(english).toContain('Across the Burrow Jam')
   expect(english).not.toMatch(/Restricted Night|Unpublished calendar event/)
-  const legacy = await request.get(intl + february, { headers: { cookie: 'gf-main-content=NSFW' } })
+  const legacy = await request.get(preview + february, { headers: { cookie: 'gf-main-content=NSFW' } })
   expect(await legacy.text()).not.toContain('Restricted Night')
-  await setContentMode(request, intl, 'NSFW')
-  const optIn = await request.get(intl + february)
-  await setContentMode(request, intl, 'SFW')
+  await setContentMode(request, preview, 'NSFW')
+  const optIn = await request.get(preview + february)
+  await setContentMode(request, preview, 'SFW')
   expect(optIn.headers()['cache-control']).toBe('private, no-store')
   expect(await optIn.text()).toContain('Restricted Night')
-  const chinese = await request.get(cn + february, { headers: { cookie: 'gf-main-content=NSFW', 'X-GoFurry-Content-Mode': 'NSFW' } })
+  const chinese = await request.get(sfw + '/zh' + february, { headers: { cookie: 'gf-main-content=NSFW', 'X-GoFurry-Content-Mode': 'NSFW' } })
   expect(chinese.status()).toBe(200)
   expect(chinese.headers()['cache-control']).toBe('public, max-age=0, must-revalidate')
   const html = await chinese.text()
   expect(html).toContain('<html lang="zh"')
   expect(html).toContain('穿越地洞 Game Jam')
   expect(html).not.toContain('Restricted Night')
-  const redirect = await request.get(cn + '/zh' + february, { maxRedirects: 0 })
+  const redirect = await request.get(sfw + '/en' + february, { maxRedirects: 0 })
   expect(redirect.status()).toBe(301)
   expect(redirect.headers().location).toBe(february)
 })
@@ -44,7 +44,7 @@ test('month clips exclusive event spans, exposes overflow and opens real event d
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
   await page.setViewportSize({ width: 1440, height: 1080 })
-  await page.goto(intl + february)
+  await page.goto(preview + february)
   await expect(page.getByRole('navigation', { name: 'Games', exact: true }).getByRole('link', { name: 'Calendar' })).toHaveAttribute('aria-current', 'page')
   const jam = bar(page, /Across the Burrow Jam/)
   await expect(jam).toHaveCSS('grid-column', '1 / 7')
@@ -60,9 +60,9 @@ test('month clips exclusive event spans, exposes overflow and opens real event d
   await expect(day.getByRole('link', { name: /Pine Observatory.*Early Access/ })).toBeVisible()
   await expect(day.getByRole('link', { name: /Harbor Signals.*Planned release date passed/ })).toBeVisible()
   await expect(day.getByText('No cover available').first()).toBeVisible()
-  const preview = date(page, '2020-02-29')
-  const thumbnail = await preview.locator('[data-ratio="game"]').boundingBox()
-  const previewTitle = await preview.getByText('A Short Hike (calendar sample)').boundingBox()
+  const thumbnailDay = date(page, '2020-02-29')
+  const thumbnail = await thumbnailDay.locator('[data-ratio="game"]').boundingBox()
+  const previewTitle = await thumbnailDay.getByText('A Short Hike (calendar sample)').boundingBox()
   expect(previewTitle!.y).toBeGreaterThanOrEqual(thumbnail!.y + thumbnail!.height)
   if (artifacts) {
     const cover = day.getByRole('link', { name: /A Short Hike/ }).locator('img')
@@ -102,7 +102,7 @@ test('month clips exclusive event spans, exposes overflow and opens real event d
 })
 
 test('calendar overview projects away exact-date covers while retaining month details', async ({ request }) => {
-  const endpoint = process.env.CATALOG_INTL_API + '/api/v1/games/calendar?year=2020&month=2&locale=en'
+  const endpoint = process.env.CATALOG_PREVIEW_API + '/api/v1/games/calendar?year=2020&month=2&locale=en'
   const normal = await request.get(endpoint)
   const overview = await request.get(endpoint + '&view=overview')
   expect(normal.status()).toBe(200)
@@ -117,7 +117,7 @@ test('calendar overview projects away exact-date covers while retaining month de
 
 test('quarter and year previews use URL history and render in a Chinese dark mobile calendar', async ({ page, browser }) => {
   await page.setViewportSize({ width: 1024, height: 900 })
-  await page.goto(intl + february)
+  await page.goto(preview + february)
   await page.getByRole('radio', { name: 'Quarter' }).click()
   await expect(page).toHaveURL(/quarter=1/)
   await expect(page.getByRole('heading', { name: 'Q1 2020' })).toBeVisible()
@@ -141,7 +141,7 @@ test('quarter and year previews use URL history and render in a Chinese dark mob
   const mobile = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: 'dark', isMobile: true, hasTouch: true, reducedMotion: 'reduce' })
   try {
     const phone = await mobile.newPage()
-    await phone.goto(cn + february)
+    await phone.goto(sfw + february)
     await date(phone, '2020-02-29').tap()
     await expect(phone.getByRole('region', { name: '2月29日' }).getByText('穿越地洞 Game Jam')).toBeVisible()
     const bounds = await date(phone, '2020-02-29').boundingBox()
@@ -155,13 +155,13 @@ test('quarter and year previews use URL history and render in a Chinese dark mob
 })
 
 test('TBA appends scoped pages and remains idle until opened', async ({ page, context }) => {
-  await setContentMode(context.request, intl, 'NSFW')
+  await setContentMode(context.request, preview, 'NSFW')
   const reads: string[] = []
   page.on('request', request => {
     const url = new URL(request.url())
     if (url.pathname.includes('/_serverFn/') && decodeURIComponent(url.search).includes('tba')) reads.push(url.search)
   })
-  await page.goto(intl + february)
+  await page.goto(preview + february)
   const list = page.getByRole('region', { name: 'Release dates to be announced' })
   expect(reads).toHaveLength(0)
   await list.getByRole('button', { name: 'Show games with dates TBA' }).click()
@@ -183,7 +183,7 @@ test('TBA appends scoped pages and remains idle until opened', async ({ page, co
 
 test('annual event review excludes cancelled and unfinished events and includes both covered years', async ({ page }) => {
   for (const year of [2020, 2021]) {
-    await page.goto(`${intl}/games/yearbook/${year}`)
+    await page.goto(`${preview}/games/yearbook/${year}`)
     const attention = page.getByRole('region', { name: 'Community attention' })
     await attention.scrollIntoViewIfNeeded()
     const review = page.getByRole('region', { name: 'Annual event review' })
@@ -198,14 +198,14 @@ test('annual event review excludes cancelled and unfinished events and includes 
       await screenshot(page, 'yearbook-event-review')
     }
   }
-  await page.goto(`${intl}/games/yearbook/${new Date().getUTCFullYear()}`)
+  await page.goto(`${preview}/games/yearbook/${new Date().getUTCFullYear()}`)
   await page.getByRole('region', { name: 'Community attention' }).scrollIntoViewIfNeeded()
   await expect(page.getByText('Still Scheduled')).toHaveCount(0)
   await expect(page.getByRole('region', { name: 'Annual event review' })).toHaveCount(0)
 })
 
 test('switching content mode in another tab closes an in-flight event sheet and preserves the calendar URL', async ({ context, page }) => {
-  await setContentMode(context.request, intl, 'NSFW')
+  await setContentMode(context.request, preview, 'NSFW')
   let allowResponse = () => {}
   let responseReady = () => {}
   const held = new Promise<void>(resolve => { allowResponse = resolve })
@@ -220,8 +220,8 @@ test('switching content mode in another tab closes an in-flight event sheet and 
   })
   const preferences = await context.newPage()
   try {
-    await preferences.goto(intl + '/games/calendar')
-    await page.goto(intl + february + '&kind=events')
+    await preferences.goto(preview + '/games/calendar')
+    await page.goto(preview + february + '&kind=events')
     await bar(page, /Restricted Night/).click()
     await fetched
     await expect(page.getByRole('dialog', { name: 'Restricted Night' })).toBeVisible()
@@ -229,7 +229,7 @@ test('switching content mode in another tab closes an in-flight event sheet and 
     await preferences.bringToFront()
     await preferences.getByRole('button', { name: 'Preferences', exact: true }).click()
     await Promise.all([
-      page.waitForResponse(response => response.request().isNavigationRequest() && response.url() === intl + february + '&kind=events'),
+      page.waitForResponse(response => response.request().isNavigationRequest() && response.url() === preview + february + '&kind=events'),
       preferences.getByRole('radio', { name: 'SFW', exact: true }).click(),
     ])
     allowResponse()

@@ -37,7 +37,7 @@ func TestGameChannelScale(t *testing.T) {
 	must(t, err)
 	defer pool.Close()
 	editor := catalog.New(pool)
-	market := catalog.ChannelMarket{Region: "CN", Egress: "cn"}
+	market := catalog.ChannelMarket{Country: "cn", Egress: "cn"}
 	prior := 0
 	for _, size := range []int{100, 1000, 10000} {
 		execSQL(t, pool, `WITH rows AS (
@@ -194,7 +194,7 @@ func TestGameCollectionLifecycle(t *testing.T) {
 	must(t, err)
 	defer pool.Close()
 	s := catalog.New(pool)
-	market := catalog.ChannelMarket{Region: "CN", Egress: "cn"}
+	market := catalog.ChannelMarket{Country: "cn", Egress: "cn"}
 	criteria := catalog.ChannelCriteria{Locale: "en"}
 	createGame := func(name string) string {
 		row, err := s.CreateGame(ctx, catalog.GameInput{Editorial: catalog.Editorial{Localizations: []catalog.Localization{{Locale: "en", Name: name}}}})

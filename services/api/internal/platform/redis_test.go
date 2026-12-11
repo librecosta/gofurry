@@ -31,9 +31,9 @@ func TestRedisLiveBoundsTTLAndLease(t *testing.T) {
 	if client.Ping(ctx).Err() != nil {
 		t.Fatal("development Redis authentication/PING failed")
 	}
-	region := "CN-d1-" + rand.Text()
-	index := RedisKey(region, "test", "index")
-	keys := []string{RedisKey(region, "test", "furry"), RedisKey(region, "test", "8.8.8.8"), RedisKey(region, "test", "30.67,104.07")}
+	kind := "test-" + rand.Text()
+	index := client.Key(kind, "index")
+	keys := []string{client.Key(kind, "furry"), client.Key(kind, "8.8.8.8"), client.Key(kind, "30.67,104.07")}
 	defer client.Del(context.Background(), append(keys, index, keys[0]+":lease")...)
 	for _, key := range keys {
 		digest := key[strings.LastIndex(key, ":")+1:]

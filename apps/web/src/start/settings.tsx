@@ -34,7 +34,7 @@ import { useWidgetRails } from './widget-rails-state'
 import { startMaterials } from './start-materials'
 
 export function StartSettings({ open, setOpen }: { open: boolean; setOpen: (open: boolean) => void }) {
-  const { region, locale, themePreference, contentPreference, setLocale, setContentPreference, quickAccess, setQuickAccess, showFurrySearch, setShowFurrySearch, showHomepageEntry, setShowHomepageEntry, startMaterial, setStartMaterial, colorTheme, setColorTheme } = useStartPreferences()
+  const { locale, themePreference, contentPreference, setLocale, setContentPreference, quickAccess, setQuickAccess, showFurrySearch, setShowFurrySearch, showHomepageEntry, setShowHomepageEntry, startMaterial, setStartMaterial, colorTheme, setColorTheme } = useStartPreferences()
   const m = useStartMessages()
   const q = useQuickMessages()
   const rail = useRailMessages()
@@ -88,10 +88,10 @@ export function StartSettings({ open, setOpen }: { open: boolean; setOpen: (open
               <label className={styles.quickSetting}>{q.toggle}<StartSwitch checked={quickAccess} onCheckedChange={setQuickAccess} /></label>
               <label className={styles.quickSetting}>{m.showFurrySearch}<StartSwitch checked={showFurrySearch} onCheckedChange={setShowFurrySearch} /></label>
               <button type="button" data-open-wallpapers className={styles.wallpaperSetting} onClick={() => { pendingLibrary.current = true; setOpen(false) }}><span>{locale === 'zh' ? '背景' : 'Background'}</span><span>{locale === 'zh' ? ({ random: '随机', fixed: '固定', off: '关闭' }[preference?.mode ?? 'random']) : preference?.mode ?? 'random'} <CaretRightIcon size={14} /></span></button>
-              {region === 'INTL' && <fieldset className={styles.field}><legend className={styles.label}>{m.contentPreference}</legend>
+              <fieldset className={styles.field}><legend className={styles.label}>{m.contentPreference}</legend>
                 <StartSegmentedControl label={m.contentPreference} value={contentPreference} indicator="content" onChange={(value: ContentPreference) => setContentPreference(value)}
                   choices={[{ value: 'SFW', label: 'SFW' }, { value: 'NSFW', label: 'NSFW' }]} />
-              </fieldset>}
+              </fieldset>
             </Tabs.Panel>
             <Tabs.Panel value="advanced" keepMounted className={styles.panel}>
               <fieldset className={styles.field}><legend className={styles.label}>{m.material.label}</legend>
@@ -135,7 +135,6 @@ const qqGroup = '1074661551'
 const email = 'contact@librecosta.com'
 
 function SettingsFeedback() {
-  const { region } = useStartPreferences()
   const { feedback: m } = useStartMessages()
   return <div className={styles.feedback}>
     <CopyButton className={styles.contact} value={qqGroup} label={`${m.copyGroup} ${qqGroup}`}>
@@ -145,7 +144,6 @@ function SettingsFeedback() {
         <span className={styles.contactAction} aria-hidden="true">{status || icon}</span>
       </>}
     </CopyButton>
-    {region === 'INTL' && <>
       <a className={cx(controls.glass, styles.contact)} href={goFurryTelegram} target="_blank" rel="noopener noreferrer" data-quick-ignore>
         <PaperPlaneTiltIcon size={18} aria-hidden="true" />
         <span className={styles.contactDetails}>{m.telegram}<span>{goFurryTelegram.slice('https://'.length)}</span></span>
@@ -154,7 +152,6 @@ function SettingsFeedback() {
         <XLogoIcon size={18} aria-hidden="true" />
         <span className={styles.contactDetails}>X<span>@LibreCostaHQ</span></span>
       </a>
-    </>}
     <CopyButton className={styles.contact} value={email} label={`${m.copyEmail} ${email}`}>
       {(icon, status) => <>
         <EnvelopeSimpleIcon size={18} aria-hidden="true" />

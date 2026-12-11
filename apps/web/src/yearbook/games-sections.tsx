@@ -4,7 +4,7 @@ import { displayCopy, stores, systems } from '../games/data'
 import { GameCard, GamePlatforms } from '../games/game-card'
 import { text } from '../games/messages'
 import { utcDate } from '../games/profile-data'
-import type { Locale, Region } from '../locale-path'
+import type { Locale } from '../locale-path'
 import { InternalLink } from '../main/ui/actions'
 import { NewsList, SectionHeader } from '../main/ui/editorial'
 import { EmptyState, Skeleton } from '../main/ui/feedback'
@@ -26,7 +26,7 @@ const workKinds = ['releases', 'discoveries'] as const
 type WorkKind = typeof workKinds[number]
 type RankEntry = Rank & { samples?: number; days?: number }
 
-export function GamesYearbookSections({ selection, region, report }: { selection: YearbookSelection; region: Region; report: GamesYearbook }) {
+export function GamesYearbookSections({ selection, report }: { selection: YearbookSelection; report: GamesYearbook }) {
   const { locale } = selection
   const m = gamesYearbookCopy[locale]
   const [category, setCategory] = useState<ChangeCategory | ''>('')
@@ -37,7 +37,7 @@ export function GamesYearbookSections({ selection, region, report }: { selection
   })
   const observedDateWithYear = new Intl.DateTimeFormat(locale, { timeZone: 'UTC', dateStyle: 'medium', timeStyle: 'short' })
   const empty = <EmptyState title={m.empty} />
-  const gamePath = (game: Pick<Rank, 'public_id' | 'slug'>) => entityPath('games', game.public_id, game.slug, locale, region)
+  const gamePath = (game: Pick<Rank, 'public_id' | 'slug'>) => entityPath('games', game.public_id, game.slug, locale)
   const gameLink = (game: Pick<Rank, 'public_id' | 'slug' | 'localizations'>) => {
     const copy = displayCopy(game, locale)
     return <InternalLink to={gamePath(game)} preload={false} lang={copy?.locale}>{copy?.name}</InternalLink>
@@ -51,7 +51,7 @@ export function GamesYearbookSections({ selection, region, report }: { selection
     {heading ?? <SectionHeader as="h3" variant="compact" title={title} />}
     {entries.length ? <ol className={base.ranking} role="list" aria-label={title}>
       {entries.map((item, index) => <li key={item.public_id}>
-        <GameCard game={item} locale={locale} region={region} shape="row" rank={index + 1}
+        <GameCard game={item} locale={locale} shape="row" rank={index + 1}
           value={<strong className={base.rankValue}>{format(item.value)}</strong>}
           rowMetadata={item.samples !== undefined && item.days !== undefined
             ? <span className={styles.rankCoverage}>{m.sampleCount(number(item.samples))} · {m.dayCount(number(item.days))}</span>
@@ -61,7 +61,7 @@ export function GamesYearbookSections({ selection, region, report }: { selection
   </div>
 
   return <>
-    <AnnualWorks selection={selection} region={region} report={report} number={number} />
+    <AnnualWorks selection={selection} report={report} number={number} />
     <section aria-labelledby="annual-landscape" className={base.section}>
       <SectionHeader id="annual-landscape" title={m.landscape} />
       <YearbookSectionData channel="games" selection={selection} section="landscape" title={m.landscape}>{data => data.games ? <div className={styles.landscape}>
@@ -147,8 +147,8 @@ export function GamesYearbookSections({ selection, region, report }: { selection
   </>
 }
 
-function AnnualWorks({ selection, region, report, number }: {
-  selection: YearbookSelection; region: Region; report: GamesYearbook; number: Intl.NumberFormat['format']
+function AnnualWorks({ selection, report, number }: {
+  selection: YearbookSelection; report: GamesYearbook; number: Intl.NumberFormat['format']
 }) {
   const { locale } = selection
   const m = gamesYearbookCopy[locale]
@@ -166,7 +166,7 @@ function AnnualWorks({ selection, region, report, number }: {
         <YearbookSectionData channel="games" selection={selection} section={kind} title={m[kind]} active={selected === kind}>{(page, pages) => page.items.length ? <>
           <ul className={styles.cards} role="list">
             {page.items.map(game => <li key={game.public_id}>
-              <GameCard shape="yearbook" game={game} locale={locale} region={region}
+              <GameCard shape="yearbook" game={game} locale={locale}
                 presentation={kind === 'discoveries' ? 'added' : undefined}
                 value={kind === 'releases' ? annualReleaseDate(game.release_window, locale) : undefined} />
             </li>)}

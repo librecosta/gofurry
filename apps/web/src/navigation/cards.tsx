@@ -1,6 +1,6 @@
 import { useRef, useEffect, useState } from 'react'
 import { ArrowUpRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowUpRight'
-import type { Locale, Region } from '../locale-path'
+import type { Locale } from '../locale-path'
 import { IconLink, Link } from '../main/ui/actions'
 import { Tag } from '../main/ui/data-display'
 import { type Card, type Term } from './data'
@@ -10,7 +10,7 @@ import { operatingCopy } from './site-operating'
 import { tagPalettes } from './palettes'
 import styles from './sites.module.scss'
 
-export type CardContext = { locale: Locale; region: Region; interactions: boolean; tags?: Term[] }
+export type CardContext = { locale: Locale; interactions: boolean; tags?: Term[] }
 
 function LogoImage({ src }: { src: string }) {
   const ref = useRef<HTMLImageElement>(null)

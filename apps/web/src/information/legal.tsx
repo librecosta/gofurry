@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react'
-import { cnDeploymentFilings, icpFilingLookup } from '../deployment-filings'
-import { localizedPath, type Locale, type Region } from '../locale-path'
-import { libreCostaOrigins } from '../main/destinations'
+import { localizedPath, type Locale } from '../locale-path'
+import { libreCostaOrigin } from '../main/destinations'
 import { ButtonLink, InternalLink, Link } from '../main/ui/actions'
 import { Table } from '../main/ui/data-display'
 import { contactEmail, contactMailto, CopyContactEmail } from './contact-email'
@@ -43,7 +42,7 @@ function LegalTable({ caption, headers, rows }: {
   </div>
 }
 
-export function Legal({ locale, region }: { locale: Locale; region: Region }) {
+export function Legal({ locale }: { locale: Locale }) {
   const text = legalCopy[locale]
   const zh = locale === 'zh'
   const email = <Link href={contactMailto()}>{contactEmail}</Link>
@@ -53,15 +52,10 @@ export function Legal({ locale, region }: { locale: Locale; region: Region }) {
     'GoFurry',
     <Link href="https://go-furry.com/">go-furry.com</Link>,
     <Link href="https://gofurry.com/">gofurry.com</Link>,
-    <Link href={libreCostaOrigins[region]}>{new URL(libreCostaOrigins[region]).hostname}</Link>,
+    <Link href={libreCostaOrigin}>{new URL(libreCostaOrigin).hostname}</Link>,
     email,
   ]
   const operatorRows = text.operatorRows.map((label, index): [string, ReactNode] => [label, operatorValues[index]])
-  if (region === 'CN') {
-    const { icp, publicSecurity } = cnDeploymentFilings
-    if (icp) operatorRows.push([text.icp, <Link href={icpFilingLookup}>{icp.number}</Link>])
-    if (publicSecurity) operatorRows.push([text.security, <Link href={publicSecurity.queryUrl}>{publicSecurity.number}</Link>])
-  }
   const bsd = 'BSD 3-Clause'
   const licenseRows = [
     ['GoFurry', <Link href={repository + '/blob/develop/LICENSE'}>{bsd}</Link>],
@@ -112,7 +106,7 @@ export function Legal({ locale, region }: { locale: Locale; region: Region }) {
     { id: 'third-party-content', title: text.independence, body: text.thirdParty.map(p => <p key={p}>{p}</p>) },
     { id: 'commercial-disclosure', title: text.advertising, body: <>
       {text.commercial.map(p => <p key={p}>{p}</p>)}
-      <p><InternalLink to={localizedPath('/advertising', locale, region)}>{text.advertisingLink}</InternalLink></p>
+      <p><InternalLink to={localizedPath('/advertising', locale)}>{text.advertisingLink}</InternalLink></p>
     </> },
     { id: 'rights-notices', title: text.notices, body: <>
       <h3>{text.submission}</h3>
@@ -139,9 +133,9 @@ export function Legal({ locale, region }: { locale: Locale; region: Region }) {
     </> },
     { id: 'legal-contact', title: text.contact, body: <ul>
       <li>{email}</li>
-      <li><InternalLink to={localizedPath('/contact', locale, region)}>{text.contactLink}</InternalLink></li>
-      <li><InternalLink to={localizedPath('/terms', locale, region)}>{text.terms}</InternalLink></li>
-      <li><InternalLink to={localizedPath('/privacy', locale, region)}>{text.privacy}</InternalLink></li>
+      <li><InternalLink to={localizedPath('/contact', locale)}>{text.contactLink}</InternalLink></li>
+      <li><InternalLink to={localizedPath('/terms', locale)}>{text.terms}</InternalLink></li>
+      <li><InternalLink to={localizedPath('/privacy', locale)}>{text.privacy}</InternalLink></li>
     </ul> },
   ]} />
 }

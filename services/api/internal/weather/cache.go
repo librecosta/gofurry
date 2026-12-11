@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/redis/go-redis/v9"
+	"github.com/librecosta/gofurry/services/api/internal/platform"
 )
 
 const freshTTL = 20 * time.Minute
@@ -34,8 +34,7 @@ type Result struct {
 type Service struct {
 	mu       sync.Mutex
 	provider fetcher
-	redis    *redis.Client
-	region   string
+	redis    *platform.Redis
 	cache    map[string]cacheEntry
 	flights  map[string]*flight
 	cooldown time.Time
@@ -43,8 +42,8 @@ type Service struct {
 	now      func() time.Time
 }
 
-func NewService(provider *Provider, shared *redis.Client, region string) *Service {
-	s := &Service{cache: make(map[string]cacheEntry), flights: make(map[string]*flight), now: time.Now, redis: shared, region: region}
+func NewService(provider *Provider, shared *platform.Redis) *Service {
+	s := &Service{cache: make(map[string]cacheEntry), flights: make(map[string]*flight), now: time.Now, redis: shared}
 	if provider != nil {
 		s.provider = provider
 	}

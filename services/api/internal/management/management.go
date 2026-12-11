@@ -101,9 +101,6 @@ func authenticate(cfg platform.Config) fiber.Handler {
 			return fiber.ErrUnsupportedMediaType
 		}
 		// These are trusted-service assertions, never independently trusted credentials.
-		if c.Get("X-LC-Region") != cfg.Deployment.Region {
-			return fiber.ErrForbidden
-		}
 		id, e := uuid.Parse(c.Get("X-LC-Actor-ID"))
 		name := c.Get("X-LC-Actor-Name")
 		role := c.Get("X-LC-Actor-Role")

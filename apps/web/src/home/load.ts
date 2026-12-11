@@ -7,7 +7,6 @@ import { readGames } from '../games/read.server'
 import { readHome } from '../navigation/read.server'
 import { categories } from '../navigation/messages'
 import type { Locale } from '../locale-path'
-import { webConfig } from '../web-config.server'
 import { readHomepageEditorial } from './editorial.server'
 
 export type HomepageContent = Awaited<ReturnType<typeof readHomepage>>
@@ -16,11 +15,10 @@ export const readHomepage = createServerFn({ method: 'GET' }).validator((locale:
   if (locale !== 'en' && locale !== 'zh') throw new Error('Invalid homepage locale')
   return locale
 }).handler(async ({ data: locale }) => {
-  const { region } = webConfig()
   const signal = getRequest().signal
   const [sitesRead, gamesRead, editorialRead] = await Promise.allSettled([
     readHome(signal),
-    readGames('home', locale, region, {}, signal, { homepage: true }),
+    readGames('home', locale, {}, signal, { homepage: true }),
     readHomepageEditorial(locale, signal),
   ])
   const sites = sitesRead.status === 'fulfilled' ? sitesRead.value : undefined

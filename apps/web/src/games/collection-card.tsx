@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import type { Locale, Region } from '../locale-path'
+import type { Locale } from '../locale-path'
 import { MediaFrame } from '../main/ui/media-frame'
 import { displayCopy, gamePath, type CollectionPreviewGame, type CollectionSummary } from './data'
 import { publishedMediaURL } from './published-media'
@@ -9,7 +9,7 @@ function artwork(image: CollectionPreviewGame['cover']) {
   return publishedMediaURL(image?.thumbnail_url) ?? publishedMediaURL(image?.full_url)
 }
 
-export function CollectionCard({ collection, locale, region }: { collection: CollectionSummary; locale: Locale; region: Region }) {
+export function CollectionCard({ collection, locale }: { collection: CollectionSummary; locale: Locale }) {
   const copy = displayCopy(collection, locale)
   const previews = collection.preview_games.map(game => ({
     id: game.public_id, cover: artwork(game.cover), portrait: artwork(game.portrait),
@@ -17,7 +17,7 @@ export function CollectionCard({ collection, locale, region }: { collection: Col
   const number = new Intl.NumberFormat(locale).format(collection.member_count)
   const count = locale === 'zh' ? number + ' 款游戏' : number + (collection.member_count === 1 ? ' game' : ' games')
   const missing = locale === 'zh' ? '暂无合集封面' : 'No collection artwork'
-  return <Link to={gamePath('members', locale, region, collection)} preload={false} className={styles.card}>
+  return <Link to={gamePath('members', locale, collection)} preload={false} className={styles.card}>
     <div className={styles.artwork} aria-hidden="true">
       {previews.length ? previews.map(({ id, cover, portrait }) => {
         const single = previews.length === 1

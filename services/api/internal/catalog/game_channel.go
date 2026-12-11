@@ -20,13 +20,22 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-type ChannelMarket struct{ Region, Egress string }
+// ChannelMarket selects store prices and observation evidence independently of locale.
+// The zero value uses the US store and the historical international evidence cohort.
+// Harvest-bound evidence remains eligible through the corresponding source bindings.
+type ChannelMarket struct{ Country, Egress string }
+
+const HistoricalSteamEgress = "intl"
 
 func (m ChannelMarket) scope() (country, currency, egress string) {
-	if m.Region == "INTL" {
-		return "us", "USD", m.Egress
+	country, egress = m.Country, m.Egress
+	if country == "" {
+		country = "us"
 	}
-	return "cn", "CNY", m.Egress
+	if egress == "" {
+		egress = HistoricalSteamEgress
+	}
+	return country, storeCurrency(country), egress
 }
 
 type ChannelCriteria struct {

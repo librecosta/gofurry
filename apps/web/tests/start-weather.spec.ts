@@ -2,12 +2,12 @@ import { test, expect, type Page } from '@playwright/test'
 import { sampleMotion } from './motion'
 import { writeFile } from 'node:fs/promises'
 
-const region = process.env.WEB_REGION ?? 'CN'
+const storageSuffix = 'INTL'
 const live = process.env.START_WEATHER_LIVE === '1'
-const english = region === 'CN' ? '/en/start' : '/start'
-const chinese = region === 'CN' ? '/start' : '/zh/start'
+const english = '/start'
+const chinese = '/zh/start'
 const endpoint = '**/api/v1/start/weather?*'
-const headers = { 'X-GoFurry-Region': region, 'X-GoFurry-Content-Mode': 'SFW' }
+const headers = { 'X-GoFurry-Content-Mode': 'SFW' }
 const trigger = (page: Page) => page.locator('[data-start-weather]')
 const popup = (page: Page) => page.locator('[data-start-weather-details]')
 function weather(state = 'ready', lang = 'en', code = '101') {
@@ -165,11 +165,11 @@ test('weather: visibility refresh after 20 minutes retains content, bounds stale
 })
 
 test('weather: failures, bounded timeout and wrong region/content never fabricate weather', async ({ page }) => {
-  for (const mode of ['timeout', 'network', 'invalid', 'region', 'content']) {
+  for (const mode of ['timeout', 'network', 'invalid', 'content']) {
     await page.route(endpoint, async route => {
       if (mode === 'timeout') { await new Promise(resolve => setTimeout(resolve, 6200)); return route.fulfill({ headers, json: weather() }).catch(() => {}) }
       if (mode === 'network') return route.abort('failed')
-      return route.fulfill({ headers: { ...headers, ...(mode === 'region' ? { 'X-GoFurry-Region': region === 'CN' ? 'INTL' : 'CN' } : {}), ...(mode === 'content' ? { 'X-GoFurry-Content-Mode': 'NSFW' } : {}) }, json: mode === 'invalid' ? { ...weather(), weather: { temperature_c: 500 } } : weather() })
+      return route.fulfill({ headers: { ...headers, ...(mode === 'region' ? { 'X-GoFurry-Region': 'CN' } : {}), ...(mode === 'content' ? { 'X-GoFurry-Content-Mode': 'NSFW' } : {}) }, json: mode === 'invalid' ? { ...weather(), weather: { temperature_c: 500 } } : weather() })
     })
     await page.goto(english)
     if (mode === 'timeout') await page.waitForTimeout(6100)
@@ -193,9 +193,9 @@ test('weather: compact layouts, themes and real wallpaper remain stable', async 
   await expect(trigger(page)).toHaveCSS('box-shadow', 'none'); await expect(trigger(page)).toHaveCSS('border-top-width', '0px')
   // The live local Go deployment is CN. INTL must reject its metadata instead
   // of bypassing the region boundary to obtain a test wallpaper.
-  if (live && region === 'CN') await expect(page.locator('[data-start-hd]')).toHaveCSS('opacity', '1', { timeout: 20000 })
+  if (live && false) await expect(page.locator('[data-start-hd]')).toHaveCSS('opacity', '1', { timeout: 20000 })
   else await page.waitForLoadState('networkidle')
-  if (live && region === 'INTL') await expect(page.locator('[data-start-background]')).toHaveAttribute('data-stage', 'theme')
+  if (live && true) await expect(page.locator('[data-start-background]')).toHaveAttribute('data-stage', 'theme')
   const image = await page.locator('[data-start-hd]').count() ? await page.locator('[data-start-hd]').elementHandle() : null, count = requests.length
   for (const [width, height] of [[1280, 720], [960, 600], [390, 844], [375, 667], [320, 480], [768, 360]]) {
     await page.setViewportSize({ width, height }); await open(page)
@@ -224,9 +224,9 @@ test('weather: local same-origin API keeps loopback unavailable and regional hea
   test.skip(!live, 'Opt-in local Go API check; ordinary UI tests need no private YAML or live API.')
   const response = await request.get('/api/v1/start/weather?lang=en&ip=8.8.8.8&latitude=30&longitude=104')
   // INTL verification uses a separate Web deployment but no cross-region Go API.
-  if (region === 'INTL') { expect(response.status()).toBe(503); return }
+  { expect(response.status()).toBe(503); return }
   expect(response.status()).toBe(200)
-  expect(response.headers()['x-gofurry-region']).toBe(region); expect(response.headers()['x-gofurry-content-mode']).toBe('SFW')
+  expect(response.headers()['x-gofurry-region']).toBeUndefined(); expect(response.headers()['x-gofurry-content-mode']).toBe('SFW')
   expect(await response.json()).toMatchObject({ state: 'unavailable', weather: null })
   await page.goto(english); await open(page); await expect(popup(page)).toContainText('Weather unavailable')
 })

@@ -25,10 +25,10 @@ const copy = {
 }
 
 export function GameOverview({ page, home }: { page: Page; home: Home }) {
-  const { locale, region } = page
+  const { locale } = page
   const labels = copy[locale]
-  const directory = gamePath('directory', locale, region)
-  const games = { locale, region }
+  const directory = gamePath('directory', locale)
+  const games = { locale }
   const ads = page.state === 'ready' ? page.advertising ?? [] : []
   const showcase = page.state === 'ready' ? page.showcase ?? [] : []
   const all = (criteria: Criteria) => ({ label: labels.all, href: directory + criteriaQuery(criteria), internal: true })
@@ -68,11 +68,11 @@ export function GameOverview({ page, home }: { page: Page; home: Home }) {
       {lane(labels.upcoming, home.upcoming, 'upcoming', { phase: 'upcoming', sort: 'upcoming_asc' })}
       {home.collections.length > 0 && <section aria-labelledby="overview-collections">
         <SectionHeader id="overview-collections" title={labels.collections} variant="compact"
-          action={{ label: labels.all, internal: true, href: gamePath('collections', locale, region) }} />
+          action={{ label: labels.all, internal: true, href: gamePath('collections', locale) }} />
         <ul className={styles.collections} role="list">{home.collections.map(item => {
           const name = displayCopy(item, locale)
           return <li key={item.public_id}>
-            <Link className={styles.collection} to={gamePath('members', locale, region, item)} lang={name.locale}>
+            <Link className={styles.collection} to={gamePath('members', locale, item)} lang={name.locale}>
               <StackIcon aria-hidden="true" />
               {name.name}
             </Link>
@@ -83,7 +83,7 @@ export function GameOverview({ page, home }: { page: Page; home: Home }) {
       {home.news.length > 0 && <section aria-labelledby="overview-updates">
         <SectionHeader id="overview-updates" title={labels.news} variant="compact" />
         <ul className={styles.updates} role="list">{home.news.map(item => {
-          const path = entityPath('games', item.public_id, item.slug, locale, region)
+          const path = entityPath('games', item.public_id, item.slug, locale)
           const name = displayCopy(item, locale)
           const cover = mediaURL(item.game_cover?.thumbnail_url ?? item.game_cover?.full_url)
           return <li key={item.public_id + ':' + item.app_id + ':' + item.gid}>

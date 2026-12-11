@@ -24,8 +24,8 @@ import (
 )
 
 var (
-	yearbookCN      = flag.String("yearbook-cn-config", "", "Explicit disposable D1 CN YAML")
-	yearbookINTL    = flag.String("yearbook-intl-config", "", "Explicit disposable D1 INTL YAML")
+	yearbookSFW      = flag.String("yearbook-sfw-config", "", "Explicit disposable SFW YAML")
+	yearbookPreview    = flag.String("yearbook-preview-config", "", "Explicit disposable preview YAML")
 	yearbookForward = flag.String("yearbook-forward-config", "", "Explicit empty loopback upgrade YAML")
 	yearbookMeasure = flag.Bool("yearbook-measure", false, "Measure archive preview CPU")
 )
@@ -66,12 +66,12 @@ func scalarFixture[T any](t *testing.T, pool *pgxpool.Pool, sql string, args ...
 	return value
 }
 
-func fixture(t *testing.T, yaml, region, name string) (platform.DatabaseConfig, *pgxpool.Pool) {
+func fixture(t *testing.T, yaml, name string) (platform.DatabaseConfig, *pgxpool.Pool) {
 	t.Helper()
 	cfg, err := platform.LoadConfig(yaml)
 	checked(t, err)
 	d := cfg.Database
-	if cfg.Deployment.Region != region || d == nil || d.Host != "127.0.0.1" || d.Port == 5432 ||
+	if d == nil || d.Host != "127.0.0.1" || d.Port == 5432 ||
 		cfg.Storage != nil || cfg.Redis != nil || cfg.Harvest != nil || cfg.Management != nil {
 		t.Fatal("not a disposable yearbook fixture")
 	}
@@ -158,7 +158,7 @@ func TestYearbookPostgreSQL(t *testing.T) {
 		t.Skip("explicit disposable upgrade fixture required")
 	}
 	ctx := t.Context()
-	cfg, pool := fixture(t, *yearbookForward, "CN", "gofurry_d1_forward_test")
+	cfg, pool := fixture(t, *yearbookForward, "gofurry_d1_forward_test")
 	if n := scalarFixture[int](t, pool, "SELECT count(*) FROM pg_tables WHERE schemaname='public'"); n != 0 {
 		t.Fatal("upgrade fixture must be empty")
 	}
@@ -301,13 +301,13 @@ func TestYearbookPostgreSQL(t *testing.T) {
 		testAnnualSelection(t, pool, svc)
 	})
 
-	for _, target := range []struct{ path, region, name string }{
-		{*yearbookCN, "CN", "gofurry_d1_cn_test"}, {*yearbookINTL, "INTL", "gofurry_d1_intl_test"},
+	for _, target := range []struct{ path, name string }{
+		{*yearbookSFW, "gofurry_d1_sfw_test"}, {*yearbookPreview, "gofurry_d1_preview_test"},
 	} {
 		if target.path == "" {
 			continue
 		}
-		_, db := fixture(t, target.path, target.region, target.name)
+		_, db := fixture(t, target.path, target.name)
 		seedPublicYearbook(t, db)
 	}
 }

@@ -1,6 +1,6 @@
 import { defaultStringifySearch } from '@tanstack/react-router'
 import { localizedPath } from '../locale-path'
-import type { Locale, Region } from '../locale-path'
+import type { Locale } from '../locale-path'
 import { categoryCodes, operatingFilters, operatingStatus, type OperatingFilter, type OperatingStatus } from './contracts'
 import { normalizeSiteQuery } from '../main/search/query'
 import { canonicalSiteLanguage, siteLanguageLimit } from './site-language'
@@ -60,8 +60,8 @@ export function criteriaParams(c: Criteria) {
   }
 }
 export const criteriaQuery = (criteria: Criteria) => defaultStringifySearch(criteriaParams(criteria))
-export const directoryPath = (locale: Locale, region: Region) => localizedPath('/sites/directory', locale, region)
-export const directoryHref = (locale: Locale, region: Region, criteria = emptyCriteria) => directoryPath(locale, region) + criteriaQuery(criteria)
+export const directoryPath = (locale: Locale) => localizedPath('/sites/directory', locale)
+export const directoryHref = (locale: Locale, criteria = emptyCriteria) => directoryPath(locale) + criteriaQuery(criteria)
 
 export function apiQuery(criteria: Criteria, locale: Locale, cursor?: string, pageSize?: number) {
   const params = new URLSearchParams({ locale })

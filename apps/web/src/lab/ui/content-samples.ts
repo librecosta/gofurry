@@ -8,20 +8,19 @@ import type { ReadyProfile } from '../../games/profile'
 import { newsArticleID, profileMediaURL, storyURL, utcDate } from '../../games/profile-data'
 import { publishedMediaURL } from '../../games/published-media'
 import { readGames } from '../../games/read.server'
-import { localizedPath, type Region } from '../../locale-path'
+import { localizedPath } from '../../locale-path'
 import type { NewsEntry } from '../../main/ui/editorial'
 import { safeImageURL, type Home } from '../../navigation/data'
 import { categories } from '../../navigation/messages'
 import { readHome } from '../../navigation/read.server'
-import { webConfig } from '../../web-config.server'
 
 export type ContentSamples = {
   gamesHref: string
   sitesHref: string
   game?: { title: string; href: string; summary?: string; cover?: string }
   site?: { title: string; href: string; summary?: string; category?: string; logo?: string }
-  siteOverview?: { region: Region; discovery: Home }
-  siteProfile?: { region: Region; detail: SiteDetail }
+  siteOverview?: {  discovery: Home }
+  siteProfile?: {  detail: SiteDetail }
   gameProfile?: ReadyProfile
   screenshot?: string
   portrait?: string
@@ -30,31 +29,30 @@ export type ContentSamples = {
 
 export const readContentSamples = createServerFn({ method: 'GET' }).validator((profile: boolean) => profile === true)
   .handler(async ({ data: includeProfile }): Promise<ContentSamples> => {
-  const { region } = webConfig()
   const locale = 'en'
   const signal = getRequest().signal
   const [games, sites] = await Promise.allSettled([
-    readGames('home', locale, region, {}, signal),
+    readGames('home', locale, {}, signal),
     readHome(signal),
   ])
   const content: ContentSamples = {
-    gamesHref: gamePath('directory', locale, region),
-    sitesHref: localizedPath('/sites/directory', locale, region),
+    gamesHref: gamePath('directory', locale),
+    sitesHref: localizedPath('/sites/directory', locale),
     news: [],
   }
   const discovery = sites.status === 'fulfilled' ? sites.value : undefined
-  if (discovery) content.siteOverview = { region, discovery }
+  if (discovery) content.siteOverview = { discovery }
   const site = discovery && [...discovery.featured, ...discovery.recent].find(item => safeImageURL(item.logo_url, 'logo'))
   if (site) {
     const copy = displayCopy(site, locale)
     if (copy) content.site = {
-      title: copy.name, summary: copy.summary, href: entityPath('sites', site.public_id, site.slug, locale, region),
+      title: copy.name, summary: copy.summary, href: entityPath('sites', site.public_id, site.slug, locale),
       category: site.primary_category ? categories[site.primary_category].en : undefined,
       logo: safeImageURL(site.logo_url, 'logo'),
     }
     if (includeProfile) {
-      const result = await lookupSiteDetail({ publicId: site.public_id, region }, signal)
-      if (result.state === 'published') content.siteProfile = { region, detail: result.detail }
+      const result = await lookupSiteDetail({ publicId: site.public_id }, signal)
+      if (result.state === 'published') content.siteProfile = { detail: result.detail }
     }
   }
 
@@ -63,17 +61,16 @@ export const readContentSamples = createServerFn({ method: 'GET' }).validator((p
   const game = [...trending, ...recent].find(item => profileMediaURL(item.cover?.thumbnail_url ?? item.cover?.full_url))
   const copy = game && displayCopy(game, locale)
   if (!game || !copy) return content
-  const href = entityPath('games', game.public_id, game.slug, locale, region)
+  const href = entityPath('games', game.public_id, game.slug, locale)
   content.game = { title: copy.name, href, summary: copy.summary, cover: profileMediaURL(game.cover?.thumbnail_url ?? game.cover?.full_url) }
 
   const load = (item: typeof game) => loadGameProfile({
     publicId: item.public_id,
     slug: item.slug,
-    language: region === 'CN' ? locale : undefined,
-  }, entityPath('games', item.public_id, item.slug, locale, region), region, signal).catch(() => undefined)
+  }, entityPath('games', item.public_id, item.slug, locale), signal).catch(() => undefined)
   const page = await load(game)
   if (includeProfile) {
-    const picked = await readGames('directory', locale, region, { q: 'A Short Hike' }, signal, { limit: 4 }).catch(() => undefined)
+    const picked = await readGames('directory', locale, { q: 'A Short Hike' }, signal, { limit: 4 }).catch(() => undefined)
     const candidate = picked?.state === 'ready' && 'taxonomy' in picked.data ? picked.data.items.find(item =>
       displayCopy(item, locale)?.name === 'A Short Hike') : undefined
     const preferred = candidate && candidate.public_id !== game.public_id ? await load(candidate) : page

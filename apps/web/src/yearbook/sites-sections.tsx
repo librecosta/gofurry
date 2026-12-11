@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { entityPath } from '../catalog/public-path'
 import { technologyNames } from '../catalog/site-technology-labels'
-import type { Locale, Region } from '../locale-path'
+import type { Locale } from '../locale-path'
 import { InternalLink } from '../main/ui/actions'
 import { Tag } from '../main/ui/data-display'
 import { SectionHeader } from '../main/ui/editorial'
@@ -26,8 +26,8 @@ import styles from './sites-yearbook.module.scss'
 const directoryKinds = ['discoveries', 'archives'] as const
 type DirectoryKind = typeof directoryKinds[number]
 
-export function SitesYearbookSections({ selection, region, report }: {
-  selection: YearbookSelection; region: Region; report: SitesYearbook
+export function SitesYearbookSections({ selection, report }: {
+  selection: YearbookSelection; report: SitesYearbook
 }) {
   const { locale, year } = selection
   const m = sitesYearbookCopy[locale]
@@ -42,7 +42,7 @@ export function SitesYearbookSections({ selection, region, report }: {
       <h3>{label}</h3><div className={base.attentionTotal}>{number(count)}</div>
       {items.length ? <ol className={base.ranking} role="list" aria-label={title}>{items.map((site, i) => <li key={site.public_id}>
         <InternalLink className={styles.rankRow} preload={false} lang={site.locale}
-          to={entityPath('sites', site.public_id, site.slug, locale, region)}>
+          to={entityPath('sites', site.public_id, site.slug, locale)}>
           <span className={styles.rank}>{i + 1}</span>
           <SiteLogo className={styles.rankLogo} src={site.logo_url} name={site.name} locale={site.locale} />
           <span className={styles.siteName}>{site.name}</span>
@@ -53,7 +53,7 @@ export function SitesYearbookSections({ selection, region, report }: {
   }
 
   return <>
-    <AnnualSites selection={selection} region={region} report={report} number={number} date={date} />
+    <AnnualSites selection={selection} report={report} number={number} date={date} />
     <section className={base.section} aria-labelledby="sites-yearbook-landscape">
       <SectionHeader id="sites-yearbook-landscape" title={m.landscape} />
       <YearbookSectionData channel="sites" selection={selection} section="landscape" title={m.landscape}>{data => data.sites ? <>
@@ -111,7 +111,7 @@ export function SitesYearbookSections({ selection, region, report }: {
           const effective = change.effective_on ?? change.at
           return <li key={change.category + '/' + change.id + '/' + change.at}>
             <div className={base.changeHeadline}>
-              <InternalLink preload={false} lang={change.locale} to={entityPath('sites', change.public_id, change.slug, locale, region)}>{change.name}</InternalLink>
+              <InternalLink preload={false} lang={change.locale} to={entityPath('sites', change.public_id, change.slug, locale)}>{change.name}</InternalLink>
               <span>{changeLabel(change, locale)}</span>
             </div>
             {transition && <p className={base.changeValues}>{transition}</p>}
@@ -136,8 +136,8 @@ export function SitesYearbookSections({ selection, region, report }: {
   </>
 }
 
-function AnnualSites({ selection, region, report, number, date }: {
-  selection: YearbookSelection; region: Region; report: SitesYearbook
+function AnnualSites({ selection, report, number, date }: {
+  selection: YearbookSelection; report: SitesYearbook
   number: Intl.NumberFormat['format']; date: Intl.DateTimeFormat
 }) {
   const { locale } = selection
@@ -157,8 +157,8 @@ function AnnualSites({ selection, region, report, number, date }: {
           data.items.length ? <>
             <ul className={styles.directory} role="list">{data.items.map(site => <li key={site.public_id}>
               <InternalLink preload={false} lang={site.locale} className={styles.siteRow}
-                to={kind === 'archives' ? yearbookPath(site.public_id, site.slug, site.year, locale, region)
-                  : entityPath('sites', site.public_id, site.slug, locale, region)}>
+                to={kind === 'archives' ? yearbookPath(site.public_id, site.slug, site.year, locale)
+                  : entityPath('sites', site.public_id, site.slug, locale)}>
                 <SiteLogo className={styles.logo} src={site.logo_url} name={site.name} locale={site.locale} />
                 <span className={styles.siteCopy}>
                   <strong className={styles.siteName}>{site.name}</strong>

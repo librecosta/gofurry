@@ -31,7 +31,7 @@ func (o *Operations) gameShowcase(g fiber.Router) {
 		if err != nil {
 			return err
 		}
-		market := catalog.ChannelMarket{Region: o.Region, Egress: o.Egress}
+		market := catalog.ChannelMarket{}
 		items, err := o.Catalog.ShowcaseCandidates(c.Context(), market, args.Get("locale"), args.Get("pool"), args.Get("q"), args.Get("candidate"), page)
 		if err != nil {
 			return failure(err)

@@ -21,19 +21,17 @@ func (q *Queries) LockHomepageEditorial(ctx context.Context) (int64, error) {
 }
 
 const managedHomepageEntities = `-- name: ManagedHomepageEntities :many
-SELECT 'site'::text AS kind,wanted.position,s.public_id,s.slug,s.status,s.operating_status,(visible.id IS NOT NULL)::boolean AS public,
+SELECT 'site'::text AS kind,wanted.position,s.public_id,s.slug,s.status,s.operating_status,s.content_rating,
  coalesce((SELECT jsonb_agg(jsonb_build_object('locale',l.locale,'name',l.name,'summary',l.summary) ORDER BY l.locale)
  FROM site_localizations l WHERE l.site_id=s.id),'[]'::jsonb)::jsonb AS localizations
 FROM unnest($1::text[]) WITH ORDINALITY wanted(public_id,position)
 JOIN sites s ON s.public_id=wanted.public_id
-LEFT JOIN site_published_navigation visible ON visible.id=s.id
 UNION ALL
-SELECT 'game'::text,wanted.position,g.public_id,g.slug,g.status,''::text,(visible.id IS NOT NULL)::boolean,
+SELECT 'game'::text,wanted.position,g.public_id,g.slug,g.status,''::text,g.content_rating,
  coalesce((SELECT jsonb_agg(jsonb_build_object('locale',l.locale,'name',l.name,'summary',l.summary) ORDER BY l.locale)
  FROM game_localizations l WHERE l.game_id=g.id),'[]'::jsonb)::jsonb AS localizations
 FROM unnest($2::text[]) WITH ORDINALITY wanted(public_id,position)
 JOIN games g ON g.public_id=wanted.public_id
-LEFT JOIN game_channel_published visible ON visible.id=g.id
 ORDER BY kind,position
 `
 
@@ -49,7 +47,7 @@ type ManagedHomepageEntitiesRow struct {
 	Slug            string      `json:"slug"`
 	Status          string      `json:"status"`
 	OperatingStatus string      `json:"operating_status"`
-	Public          bool        `json:"public"`
+	ContentRating   string      `json:"content_rating"`
 	Localizations   []byte      `json:"localizations"`
 }
 
@@ -69,7 +67,7 @@ func (q *Queries) ManagedHomepageEntities(ctx context.Context, arg ManagedHomepa
 			&i.Slug,
 			&i.Status,
 			&i.OperatingStatus,
-			&i.Public,
+			&i.ContentRating,
 			&i.Localizations,
 		); err != nil {
 			return nil, err

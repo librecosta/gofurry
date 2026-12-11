@@ -96,7 +96,6 @@ func TestManagementRealDevelopmentHTTP(t *testing.T) {
 		req.Header.Set("X-LC-Actor-ID", actor)
 		req.Header.Set("X-LC-Actor-Name", "HTTP Acceptance")
 		req.Header.Set("X-LC-Actor-Role", "owner")
-		req.Header.Set("X-LC-Region", cfg.Deployment.Region)
 
 		req.Header.Set("X-Request-ID", uuid.NewV7().String())
 	}
@@ -155,7 +154,7 @@ func TestManagementRealDevelopmentHTTP(t *testing.T) {
 			q.Set("token", cfg.Management.Token)
 			r.URL.RawQuery = q.Encode()
 		}, 401},
-		{"region", func(r *http.Request) { r.Header.Set("X-LC-Region", "OTHER") }, 403}, {"actor", func(r *http.Request) { r.Header.Set("X-LC-Actor-ID", "invalid") }, 400}, {"role", func(r *http.Request) { r.Header.Set("X-LC-Actor-Role", "root") }, 400}, {"id", func(r *http.Request) { r.Header.Set("X-Request-ID", "invalid") }, 400},
+		{"actor", func(r *http.Request) { r.Header.Set("X-LC-Actor-ID", "invalid") }, 400}, {"role", func(r *http.Request) { r.Header.Set("X-LC-Actor-Role", "root") }, 400}, {"id", func(r *http.Request) { r.Header.Set("X-Request-ID", "invalid") }, 400},
 	} {
 		status, _ := request("GET", base, nil, tc.modify)
 		if status != tc.status {
@@ -336,7 +335,7 @@ func TestManagementRealDevelopmentHTTP(t *testing.T) {
 	}
 	boundary := "interrupted-upload"
 	prefix := "--" + boundary + "\r\nContent-Disposition: form-data; name=\"image\"; filename=\"image.avif\"\r\nContent-Type: image/avif\r\n\r\n"
-	fmt.Fprintf(conn, "POST /internal/v1/start/wallpapers HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer %s\r\nX-LC-Actor-ID: %s\r\nX-LC-Actor-Name: HTTP Acceptance\r\nX-LC-Actor-Role: owner\r\nX-LC-Region: %s\r\nX-LC-Environment: development\r\nX-Request-ID: %s\r\nContent-Type: multipart/form-data; boundary=%s\r\nContent-Length: 262144\r\n\r\n%s%s", cfg.Management.Token, actor, cfg.Deployment.Region, uuid.NewV7().String(), boundary, prefix, strings.Repeat("x", 8192))
+	fmt.Fprintf(conn, "POST /internal/v1/start/wallpapers HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer %s\r\nX-LC-Actor-ID: %s\r\nX-LC-Actor-Name: HTTP Acceptance\r\nX-LC-Actor-Role: owner\r\nX-LC-Environment: development\r\nX-Request-ID: %s\r\nContent-Type: multipart/form-data; boundary=%s\r\nContent-Length: 262144\r\n\r\n%s%s", cfg.Management.Token, actor, uuid.NewV7().String(), boundary, prefix, strings.Repeat("x", 8192))
 	time.Sleep(100 * time.Millisecond)
 	conn.Close()
 	deadline = time.Now().Add(3 * time.Second)

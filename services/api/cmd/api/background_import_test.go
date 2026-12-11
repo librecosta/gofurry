@@ -15,7 +15,7 @@ func TestBackgroundImportGuards(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := filepath.Join(dir, "config.yaml")
-	yaml := "server:\n  address: 127.0.0.1:17321\ndeployment:\n  region: CN\nlogging:\n  slow_request: 1s\nstorage:\n  endpoint: https://storage.invalid\n  region: auto\n  bucket: fixture\n  access_key_id: test\n  secret_access_key: test\n  public_base_url: https://public.invalid\n"
+	yaml := "server:\n  address: 127.0.0.1:17321\nlogging:\n  slow_request: 1s\nstorage:\n  endpoint: https://storage.invalid\n  region: auto\n  bucket: fixture\n  access_key_id: test\n  secret_access_key: test\n  public_base_url: https://public.invalid\n"
 	if err := os.WriteFile(path, []byte(yaml), 0600); err != nil {
 		t.Fatal(err)
 	}

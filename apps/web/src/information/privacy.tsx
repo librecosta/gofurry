@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { localizedPath, type Locale, type Region } from '../locale-path'
+import { localizedPath, type Locale } from '../locale-path'
 import { InternalLink, Link } from '../main/ui/actions'
 import { Table } from '../main/ui/data-display'
 import { contactEmail, contactMailto } from './contact-email'
@@ -78,13 +78,12 @@ function PrivacyTable({ caption, headers, rows, storage = false }: {
   </Table>
 }
 
-export function Privacy({ locale, region }: { locale: Locale; region: Region }) {
+export function Privacy({ locale }: { locale: Locale }) {
   const zh = locale === 'zh'
-  const intl = region === 'INTL'
   const copy = zh ? privacyZh : privacyEn
   const email = <Link href={contactMailto()}>{contactEmail}</Link>
-  const contact = <InternalLink to={localizedPath('/contact', locale, region)}>{zh ? '联系我们' : 'Contact'}</InternalLink>
-  const terms = <InternalLink to={localizedPath('/terms', locale, region)}>{zh ? '服务条款（审核草稿）' : 'Terms of Service (review draft)'}</InternalLink>
+  const contact = <InternalLink to={localizedPath('/contact', locale)}>{zh ? '联系我们' : 'Contact'}</InternalLink>
+  const terms = <InternalLink to={localizedPath('/terms', locale)}>{zh ? '服务条款（审核草稿）' : 'Terms of Service (review draft)'}</InternalLink>
   return <LegalReading locale={locale} updatedOn={privacyUpdatedOn}
     notice={zh ? '待审阅草稿，仅供开发验收。' : 'Draft pending privacy review, for development review only.'}
     sections={privacySections.map(({ id, [locale]: title }) => ({
@@ -93,7 +92,7 @@ export function Privacy({ locale, region }: { locale: Locale; region: Region }) 
         {id === 'storage' && <PrivacyTable storage
           caption={zh ? '浏览器存储清单' : 'Browser storage'}
           headers={zh ? ['用途', '存储方式', '期限'] : ['Purpose', 'Storage', 'Retention']}
-          rows={intl ? [...storage[locale], ...internationalStorage[locale]] : storage[locale]} />}
+          rows={[...storage[locale], ...internationalStorage[locale]]} />}
         {id === 'third-parties' && <PrivacyTable
           caption={zh ? '第三方服务及数据流' : 'Third-party services and data flows'}
           headers={zh ? ['服务', '用途与信息', '官方资料'] : ['Service', 'Purpose and information', 'Provider information']}
@@ -103,7 +102,7 @@ export function Privacy({ locale, region }: { locale: Locale; region: Region }) 
               : (zh ? '隐私政策' : 'Privacy policy')}</Link>])} />}
         {copy[id].map(paragraph => <p key={paragraph}>{paragraph}</p>)}
         {id === 'scope' && <p>{zh ? <>联系方式：{email}。</> : <>Contact email: {email}.</>}</p>}
-        {id === 'storage' && intl && <>
+        {id === 'storage' && <>
           <p>{zh
             ? '国际站本地开发预览的 NSFW 确认会要求您自行声明达到年龄条件并主动接受服务条款。服务端签发 HMAC 确认 Cookie，其中记录内容模式、年龄声明和条款接受状态、条款接受标识、签发及过期时间。另一个 Cookie 用于同步显示模式。两者的固定有效期为 14 天，恢复 SFW 时一并清除。'
             : 'The international local NSFW preview asks you to declare that you meet the age requirements and actively accept the Terms. The server issues an HMAC-signed cookie with the content mode, age declaration and acceptance status, Terms acceptance identifier, issue time, and expiry. A separate cookie synchronizes the display mode. Both expire after 14 days and are cleared when you return to SFW.'}</p>
@@ -111,10 +110,8 @@ export function Privacy({ locale, region }: { locale: Locale; region: Region }) 
             ? '生产主站保持 SFW。确认不验证身份或实际年龄，不收集身份证件、人脸或出生日期，不建立持久的个人接受记录，也不用于广告画像。Start 的独立偏好只选择可用的外部搜索服务，不改变主站内容访问资格。'
             : 'The production main site remains SFW. Confirmation does not verify your identity or actual age. It collects no identity document, facial data, or date of birth. We keep no persistent personal acceptance record and do not use the setting for ad profiling. Start’s separate preference only selects available external search services and confers no main-site access.'}</p>
         </>}
-        {id === 'children' && <p>{intl
-          ? (zh ? '国际站本地预览中的年龄自行声明仅用于年龄限制模式的确认，不验证实际年龄，也不能代替对普通服务中未成年人个人信息的保护。'
-            : 'The international preview’s age declaration is used only to confirm access to the restricted mode. It neither verifies age nor replaces safeguards for children’s information in ordinary services.')
-          : (zh ? '国内站主站仅提供 SFW 内容。' : 'The Chinese main site provides SFW content only.')}</p>}
+        {id === 'children' && <p>{zh ? '国际站本地预览中的年龄自行声明仅用于年龄限制模式的确认，不验证实际年龄，也不能代替对普通服务中未成年人个人信息的保护。'
+            : 'The international preview’s age declaration is used only to confirm access to the restricted mode. It neither verifies age nor replaces safeguards for children’s information in ordinary services.'}</p>}
         {(id === 'rights' || id === 'changes') && <p>{zh
           ? <>您可以通过{contact}页面或 {email} 与我们联系。{id === 'changes' && <>服务使用规则见{terms}。</>}</>
           : <>Reach us through the {contact} page or at {email}. {id === 'changes' && <>See also our {terms}.</>}</>}</p>}

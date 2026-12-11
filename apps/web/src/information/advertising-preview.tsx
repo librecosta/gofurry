@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/ssr/MagnifyingGlass'
 import { houseAdvertisement } from '../home/advertisements'
-import type { Locale, Region } from '../locale-path'
+import type { Locale } from '../locale-path'
 import { advertisementFormats, type AdvertisementFormat } from '../main/ui/linked-media'
 import { Tabs } from '../main/ui/navigation'
 import { SelectField } from '../main/ui/picker-fields'
@@ -14,7 +14,7 @@ const formats = {
   content: { ...advertisementFormats.wide, ratio: '4:1', name: 'Sponsored Content' },
 } as const
 
-type Context = { locale: Locale; region: Region }
+type Context = { locale: Locale }
 type Localized = Record<Locale, string>
 type Layout = 'home-lead' | 'home-banner' | 'directory' | 'profile' | 'overview' | 'showcase'
 type Placement = {
@@ -75,18 +75,18 @@ const copy = {
   },
 } as const
 
-export function AdvertisingPreview({ locale, region }: Context) {
+export function AdvertisingPreview({ locale }: Context) {
   return <Tabs.Root defaultValue="home" className={styles.preview}>
     <Tabs.List aria-labelledby="advertising-placements">
       {groups.map(group => <Tabs.Tab key={group.id} value={group.id}>{group.title[locale]}</Tabs.Tab>)}
     </Tabs.List>
     {groups.map(group => <Tabs.Panel key={group.id} value={group.id}>
-      <PlacementPreview placements={group.placements} locale={locale} region={region} />
+      <PlacementPreview placements={group.placements} locale={locale} />
     </Tabs.Panel>)}
   </Tabs.Root>
 }
 
-function PlacementPreview({ placements, locale, region }: Context & { placements: PlacementGroup['placements'] }) {
+function PlacementPreview({ placements, locale }: Context & { placements: PlacementGroup['placements'] }) {
   const [selected, setSelected] = useState(placements[0].id)
   const placement = placements.find(item => item.id === selected) ?? placements[0]
   const text = copy[locale]
@@ -102,7 +102,7 @@ function PlacementPreview({ placements, locale, region }: Context & { placements
           <span>{text.home}</span><span>{text.sites}</span><span>{text.games}</span>
           <MagnifyingGlassIcon size={14} />
         </div>
-        <PreviewScene placement={placement} locale={locale} region={region} />
+        <PreviewScene placement={placement} locale={locale} />
       </div>
       <figcaption><strong>{text.sample}</strong><span>{placement.position[locale]}</span></figcaption>
     </figure>
@@ -121,10 +121,10 @@ function PlacementPreview({ placements, locale, region }: Context & { placements
   </div>
 }
 
-function PreviewScene({ placement, locale, region }: Context & { placement: Placement }) {
+function PreviewScene({ placement, locale }: Context & { placement: Placement }) {
   const { layout, title } = placement
   const text = copy[locale]
-  const creative = <PreviewCreative placement={placement} locale={locale} region={region} />
+  const creative = <PreviewCreative placement={placement} locale={locale} />
   const home = layout === 'home-lead' || layout === 'home-banner'
   return <div className={styles.scene} data-layout={layout}>
     {!home && <div className={styles.sceneTitle}>{title[locale]}</div>}
@@ -159,17 +159,17 @@ function PreviewBlocks({ label, count, tiles }: { label?: string; count: number;
   </div>
 }
 
-function PreviewCreative({ placement, locale, region }: Context & { placement: Placement }) {
+function PreviewCreative({ placement, locale }: Context & { placement: Placement }) {
   const primary = placement.formats[0]
   const format: AdvertisementFormat = primary === 'content' ? 'wide' : primary
-  const artwork = houseAdvertisement(format, locale, region)
+  const artwork = houseAdvertisement(format, locale)
   const responsive = primary === 'portrait' ? { format: 'compact', media: '(width < 768px)' } as const
     : placement.formats.includes('wide') ? { format: 'wide', media: '(768px <= width < 1024px)' } as const : undefined
 
   // Keep the illustration separate from linked-media delivery and interaction tracking.
   return <div className={styles.previewCreative}>
     <picture>
-      {responsive && <source media={responsive.media} srcSet={houseAdvertisement(responsive.format, locale, region).src}
+      {responsive && <source media={responsive.media} srcSet={houseAdvertisement(responsive.format, locale).src}
         {...advertisementFormats[responsive.format]} />}
       <img src={artwork.src} {...advertisementFormats[format]} alt="" />
     </picture>

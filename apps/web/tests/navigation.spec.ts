@@ -1,46 +1,48 @@
 import { expect, test } from '@playwright/test'
 import { categoryCodes } from '../src/navigation/contracts'
 
-const cn = process.env.CATALOG_CN_API!
-const intl = process.env.CATALOG_INTL_API!
-const edge = process.env.CATALOG_CN_EDGE!
+const sfw = process.env.CATALOG_SFW_API!
+const preview = process.env.CATALOG_PREVIEW_API!
+const edge = process.env.CATALOG_SFW_EDGE!
 const id = '000000000000000a'
 const site = `/sites/${id}/example-community`
 const interactions = `/api/v1/sites/${id}/interactions`
 
-test('regional discovery contract, pagination and request boundary', async ({ request }) => {
-  for (const [base, region] of [[cn, 'CN'], [intl, 'INTL']]) {
+test('discovery contract, pagination and request boundary', async ({ request }) => {
+  for (const [base, enabled] of [[sfw, true], [preview, false]]) {
     const detail = await request.get(base + '/api/v1/sites/' + id)
     expect(detail.status()).toBe(200)
-    expect(detail.headers()['x-gofurry-interactions']).toBe(region === 'CN' ? 'enabled' : undefined)
+    expect(detail.headers()['x-gofurry-interactions']).toBe(enabled ? 'enabled' : undefined)
     const home = await request.get(base + '/api/v1/sites/discovery')
     expect(home.status()).toBe(200)
-    expect(home.headers()['x-gofurry-region']).toBe(region)
+    expect(home.headers()['x-gofurry-region']).toBeUndefined()
     expect(home.headers()['cache-control']).toBe('no-store')
     const data = await home.json()
     expect(data.version).toBe(2)
     expect(Array.isArray(data.featured)).toBe(true)
     expect(data.categories.map((item: { code: string }) => item.code)).toEqual(categoryCodes)
-    expect(data.heat.status).toBe(region === 'CN' ? 'ready' : 'cold')
-    if (region === 'CN') expect(data.trending[0]?.public_id).toBe(id)
-    else expect(data.trending).toEqual([])
-    expect(data.featured[0]?.public_id ?? null).toBe(region === 'CN' ? id : null)
-    expect(JSON.stringify(data)).not.toMatch(/Hidden Site|layout|welfare|country|actor|score/)
+    expect(data.heat.status).toBe(enabled ? 'ready' : 'cold')
+    if (enabled) {
+      expect(data.trending[0]?.public_id).toBe(id)
+      expect(Number.isInteger(data.trending[0]?.heat_score)).toBe(true)
+    } else expect(data.trending).toEqual([])
+    expect(data.featured[0]?.public_id).toBe(enabled ? id : '000000000000000j')
+    expect(JSON.stringify(data)).not.toMatch(/Hidden Site|layout|welfare|country|actor|"score"\s*:/)
   }
-  const first = await request.get(cn + '/api/v1/sites/directory?category=community&page_size=1')
+  const first = await request.get(sfw + '/api/v1/sites/directory?category=community&page_size=1')
   expect(first.status()).toBe(200)
   const a = await first.json()
   expect(a.total).toBeGreaterThan(1)
   expect(a.items).toHaveLength(1)
-  const next = await request.get(cn + '/api/v1/sites/directory?category=community&page_size=1&cursor=' + a.next)
+  const next = await request.get(sfw + '/api/v1/sites/directory?category=community&page_size=1&cursor=' + a.next)
   const b = await next.json()
   expect(b.total).toBe(a.total)
   expect(b.items[0].public_id).not.toBe(a.items[0].public_id)
   for (const query of ['country=CN', 'welfare=public', 'rating=adult', 'page_size=49', 'category=not-a-category', 'cursor=abc', 'sort=relevance']) {
-    expect((await request.get(cn + '/api/v1/sites/directory?' + query)).status()).toBe(400)
+    expect((await request.get(sfw + '/api/v1/sites/directory?' + query)).status()).toBe(400)
   }
-  expect((await request.get(cn + '/api/v1/sites/000000000000000c/stats')).status()).toBe(404)
-  expect((await request.post(cn + '/api/v1/sites/discovery', { data: {} })).status()).toBe(405)
+  expect((await request.get(sfw + '/api/v1/sites/000000000000000c/stats')).status()).toBe(404)
+  expect((await request.post(sfw + '/api/v1/sites/discovery', { data: {} })).status()).toBe(405)
   expect((await request.post(edge + interactions, { data: { type: 'detail_view' }, headers: {
     Origin: 'https://untrusted.example', 'Sec-Fetch-Site': 'same-origin',
   } })).status()).toBe(403)
@@ -53,7 +55,7 @@ test('regional discovery contract, pagination and request boundary', async ({ re
 })
 
 test('site previews share Directory relevance and public scope', async ({ request }) => {
-  for (const [base, locale] of [[cn, 'zh'], [intl, 'en']]) {
+  for (const [base, locale] of [[sfw, 'zh'], [preview, 'en']]) {
     for (const q of ['COMMUNITY', '论坛', '%_']) {
       const preview = await request.get(base + '/api/v1/sites/search', { params: { locale, q, limit: '4' } })
       const directory = await request.get(base + '/api/v1/sites/directory', {
@@ -117,7 +119,7 @@ test('SSR is silent and only visible dwell sends a single real Beacon', async ({
 test('approved outbound navigation still opens natively when analytics fails', async ({ page, context }) => {
   await context.route('https://example.com/**', route => route.fulfill({ body: 'fixture destination' }))
   await page.route('**/interactions', route => route.fulfill({ status: 503 }))
-  await page.goto(edge + site)
+  await page.goto(edge + '/zh' + site)
   const link = page.getByRole('link', { name: '访问网站' })
   await expect(link).toHaveAttribute('target', '_blank')
   await expect(link).toHaveAttribute('rel', 'noopener noreferrer')

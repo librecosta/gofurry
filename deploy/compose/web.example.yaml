@@ -1,4 +1,3 @@
-region: CN
 api_origin: http://gofurry-api:8080
 # public_origin: https://gofurry.example
 # web_read_token: set the same private token as API server.web_read_token

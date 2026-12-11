@@ -3,7 +3,6 @@ import { GameControllerIcon } from '@phosphor-icons/react/dist/ssr/GameControlle
 import { XCircleIcon } from '@phosphor-icons/react/dist/ssr/XCircle'
 import { useHydrated } from '@tanstack/react-router'
 import { useMemo, useRef, type KeyboardEvent } from 'react'
-import type { Region } from '../locale-path'
 import { EmptyState } from '../main/ui/feedback'
 import { MediaFrame } from '../main/ui/media-frame'
 import { SectionHeader } from '../main/ui/editorial'
@@ -14,8 +13,8 @@ import { CalendarGameCard, gamePhase } from './calendar-releases'
 import { mediaURL } from './data'
 import styles from './calendar.module.scss'
 
-export function CalendarMonth({ report, selected, today, scope, region, kind, onSelect }: {
-  report: CalendarReport; selected: string; today: string; scope: CalendarScope; region: Region; kind: CalendarKind; onSelect: (day: string) => void
+export function CalendarMonth({ report, selected, today, scope, kind, onSelect }: {
+  report: CalendarReport; selected: string; today: string; scope: CalendarScope; kind: CalendarKind; onSelect: (day: string) => void
 }) {
   const { locale } = scope
   const m = calendarCopy[locale]
@@ -121,7 +120,7 @@ export function CalendarMonth({ report, selected, today, scope, region, kind, on
       {selectedGames.length || selectedEvents.length ? <ul className={styles.dayList} key={selected} role="list"
         data-dense={selectedGames.length + selectedEvents.length > 3 || undefined}>
         {selectedEvents.map(event => <li key={event.public_id}><EventCard event={event} scope={scope} /></li>)}
-        {selectedGames.map(game => <li key={game.public_id}><CalendarGameCard game={game} locale={locale} region={region} /></li>)}
+        {selectedGames.map(game => <li key={game.public_id}><CalendarGameCard game={game} locale={locale} /></li>)}
       </ul> : <EmptyState title={m.noDay} heading="p" />}
     </section>
   </div>

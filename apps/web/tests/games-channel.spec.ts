@@ -1,10 +1,10 @@
 import { expect, test } from '@playwright/test'
 
-const api = process.env.CATALOG_CN_API + '/api/v1/games'
-const cn = process.env.CATALOG_CN_WEB!
-const intl = process.env.CATALOG_INTL_WEB!
-const cnCollection = process.env.GAME_COLLECTION_CN!
-const intlCollection = process.env.GAME_COLLECTION_INTL!
+const api = process.env.CATALOG_SFW_API + '/api/v1/games'
+const sfw = process.env.CATALOG_SFW_WEB!
+const preview = process.env.CATALOG_PREVIEW_WEB!
+const sfwCollection = process.env.GAME_COLLECTION_SFW!
+const previewCollection = process.env.GAME_COLLECTION_PREVIEW!
 const atlas = '2000000000000000'
 const signal = '2000000000000001'
 const cartographer = '2000000000000002'
@@ -15,7 +15,7 @@ test('discovery, scoped search, stable pages, and collection views', async ({ re
   expect(showcase[0]).toMatchObject({ position: 1, source: 'manual', game: { public_id: atlas,
     cover: { full_url: expect.stringContaining('steamstatic.com/') } } })
   expect(showcase.every((item: { game: { public_id: string } }) => item.game.public_id !== '2000000000000029')).toBe(true)
-  expect(home.collections[0].public_id).toBe(cnCollection)
+  expect(home.collections[0].public_id).toBe(sfwCollection)
   expect(home.offers).toEqual([])
   expect(home.released.map((row: { public_id: string }) => row.public_id)).toContain(atlas)
   expect(home.upcoming.map((row: { public_id: string }) => row.public_id)).toEqual([cartographer])
@@ -42,30 +42,30 @@ test('discovery, scoped search, stable pages, and collection views', async ({ re
   expect((await request.get(api + '/directory?q=Fox&genre=rpg&sort=name_asc&limit=8&after=' + first.after)).status()).toBe(400)
   expect((await request.get(api + '/directory?locale=zh&sort=release_desc&sort=name_asc')).status()).toBe(400)
   expect((await read('?q=Blocked+Fox')).items).toEqual([])
-  expect((await request.post(api + '/collections/' + cnCollection, { data: {} })).status()).toBe(405)
-  const collection = await (await request.get(api + '/collections/' + cnCollection)).json()
+  expect((await request.post(api + '/collections/' + sfwCollection, { data: {} })).status()).toBe(405)
+  const collection = await (await request.get(api + '/collections/' + sfwCollection)).json()
   expect(collection.members.items.map((row: { public_id: string }) => row.public_id)).toEqual([signal, atlas])
-  const time = await (await request.get(api + '/collections/' + cnCollection + '?view=timeline')).json()
+  const time = await (await request.get(api + '/collections/' + sfwCollection + '?view=timeline')).json()
   expect(time.members.items).toMatchObject([
     { public_id: atlas, timeline: { phase: 'released' } },
     { public_id: signal, timeline: { phase: 'upcoming_overdue', chronology: { precision: 'day', window_start: '2021-01-02' } } },
   ])
   expect(time.members.items[1].cover).toBeUndefined()
   const list = await (await request.get(api + '/collections?q=Fox+Volumes')).json()
-  expect(list.items.map((row: { public_id: string }) => row.public_id)).toEqual([cnCollection])
+  expect(list.items.map((row: { public_id: string }) => row.public_id)).toEqual([sfwCollection])
 })
 
-test('CN and INTL SSR, canonical redirects, fallback, and errors', async ({ request }) => {
-  for (const [base, region, language, title] of [[cn, 'cn', 'zh', '游戏'], [intl, 'intl', 'en', 'Games']]) {
-    const root = await request.get(base + '/games')
+test('SFW and preview SSR, canonical redirects, fallback, and errors', async ({ request }) => {
+  for (const [base, language, prefix, title] of [[sfw, 'zh', '/zh', '游戏'], [preview, 'en', '', 'Games']]) {
+    const root = await request.get(base + prefix + '/games')
     expect(root.status()).toBe(200)
     const html = await root.text()
     expect(html).toContain('<html lang="' + language + '"')
     expect(html).toContain('<title>' + title + ' · GoFurry</title>')
-    expect(html).toContain('rel="canonical" href="' + (region === 'cn' ? 'https://cn.catalog.example' : intl) + '/games"')
+    expect(html).toContain('rel="canonical" href="' + (base === sfw ? 'https://sfw.catalog.example' : preview) + prefix + '/games"')
     expect(html).toContain('property="og:url"')
-    expect(html).toContain(region === 'cn' ? '狐狸图册' : 'Fox Atlas International')
-    const redirect = await request.get(base + '/' + language + '/games', { maxRedirects: 0 })
+    expect(html).toContain(base === sfw ? '狐狸图册' : 'Fox Atlas International')
+    const redirect = await request.get(base + '/en/games', { maxRedirects: 0 })
     expect(redirect.status()).toBe(301)
     expect(redirect.headers().location).toBe('/games')
     expect((await request.get(base + '/games/collections')).status()).toBe(200)
@@ -74,29 +74,29 @@ test('CN and INTL SSR, canonical redirects, fallback, and errors', async ({ requ
     const invalid = await request.get(base + '/games/directory?after=invalid')
     expect(invalid.status()).toBe(400)
     expect(invalid.headers()['x-robots-tag']).toBe('noindex')
-    const filtered = await request.get(base + '/games/directory?q=Fox')
+    const filtered = await request.get(base + prefix + '/games/directory?q=Fox')
     expect(filtered.status()).toBe(200)
     expect(filtered.headers()['x-robots-tag']).toBe('noindex, follow')
-    expect(await filtered.text()).toContain('rel="canonical" href="' + (region === 'cn' ? 'https://cn.catalog.example' : intl) + '/games/directory"')
+    expect(await filtered.text()).toContain('rel="canonical" href="' + (base === sfw ? 'https://sfw.catalog.example' : preview) + prefix + '/games/directory"')
   }
-  const path = '/games/collections/' + cnCollection
-  const moved = await request.get(cn + path + '/old-slug', { maxRedirects: 0 })
+  const path = '/games/collections/' + sfwCollection
+  const moved = await request.get(sfw + path + '/old-slug', { maxRedirects: 0 })
   expect(moved.status()).toBe(301)
   expect(moved.headers().location).toBe(path + '/fox-volumes')
-  const fallback = await request.get(intl + '/zh/games/collections/' + intlCollection + '/fox-volumes')
+  const fallback = await request.get(preview + '/zh/games/collections/' + previewCollection + '/fox-volumes')
   expect(fallback.status()).toBe(200)
   expect(fallback.headers()['x-robots-tag']).toBe('noindex, follow')
-  expect(await fallback.text()).toContain('rel="canonical" href="' + intl + '/games/collections/' + intlCollection + '/fox-volumes"')
+  expect(await fallback.text()).toContain('rel="canonical" href="' + preview + '/games/collections/' + previewCollection + '/fox-volumes"')
 })
 
 test('desktop search with IME, next page, and Back restoration', async ({ page, context }) => {
   await context.route('https://cdn.cloudflare.steamstatic.com/**', route => route.abort())
   await page.setViewportSize({ width: 1280, height: 800 })
-  await page.goto(cn + '/en/games/directory')
+  await page.goto(sfw + '/games/directory')
   const search = page.getByRole('searchbox', { name: 'Search games' })
   await search.fill('Fox')
   await search.press('Enter')
-  await expect(page).toHaveURL(/\/en\/games\/directory\?q=Fox$/)
+  await expect(page).toHaveURL(/\/games\/directory\?q=Fox$/)
   const cards = page.locator('[data-game-id]')
   await expect(cards).toHaveCount(32)
   await cards.last().scrollIntoViewIfNeeded()
@@ -134,7 +134,7 @@ test('touch, dark, reduced motion, cover fallback and Start menu at 390px', asyn
   await context.route('https://cdn.cloudflare.steamstatic.com/**', route => route.abort())
   const page = await context.newPage()
   try {
-    await page.goto(cn + '/start')
+    await page.goto(sfw + '/zh/start')
     await page.locator('header button:has([data-start-logo])').tap()
     await page.locator('[data-start-brand]').getByRole('link', { name: '游戏', exact: true }).tap()
     await expect(page).toHaveURL(/\/games$/)

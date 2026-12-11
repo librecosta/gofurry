@@ -24,7 +24,7 @@ import styles from './profile.module.scss'
 
 export type ReadyProfile = Extract<ProfilePage, { state: 'ready' }>
 function News({ profile, page, articleID }: { profile: Profile; page: ReadyProfile; articleID?: string }) {
-  const { id, locale, region } = page
+  const { id, locale } = page
   const m = profileCopy[locale]
   const [news, setNews] = useState(profile.news)
   const [loadedArticle, setLoadedArticle] = useState<{ id: string; article: NewsArticle | null }>()
@@ -37,14 +37,14 @@ function News({ profile, page, articleID }: { profile: Profile; page: ReadyProfi
     const complete = (article: NewsArticle | null) => {
       if (!controller.signal.aborted) setLoadedArticle({ id: articleID, article })
     }
-    readGameArticle({ data: { id, locale, region, article: articleID }, signal: controller.signal }).then(complete, () => complete(null))
+    readGameArticle({ data: { id, locale, article: articleID }, signal: controller.signal }).then(complete, () => complete(null))
     return () => controller.abort()
-  }, [id, locale, region, articleID, page.articleID])
+  }, [id, locale, articleID, page.articleID])
   async function load() {
     if (status === 'loading') return
     setStatus('loading')
     try {
-      const reply = await readGameExtra({ data: { id: page.id, locale: page.locale, region: page.region, view: 'news', after: news.after } })
+      const reply = await readGameExtra({ data: { id: page.id, locale: page.locale, view: 'news', after: news.after } })
       if (reply.state !== 'ready' || !('items' in reply.data)) throw new Error('News unavailable')
       const updated = reply.data
       setNews(previous => ({ after: updated.after, items: [...previous.items, ...updated.items.filter(item =>
@@ -60,7 +60,7 @@ function News({ profile, page, articleID }: { profile: Profile; page: ReadyProfi
       {cover && <MediaFrame ratio="landscape" src={cover} alt="" />}
       <div>
         {newsArticleID(item.article_id) ? <InternalLink className={styles.newsTitle} variant="footer"
-          to={entityPath('games', profile.public_id, profile.slug, page.locale, page.region)}
+          to={entityPath('games', profile.public_id, profile.slug, page.locale)}
           search={{ article: item.article_id }} hash="news" lang={item.locale}>{item.title}</InternalLink>
           : <MainLink className={styles.newsTitle} variant="footer" externalIcon href={href} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">{item.title}</MainLink>}
         <p className={styles.newsMeta}><span>Steam</span><time dateTime={item.published_at}>{utcDate(item.published_at, page.locale)}</time>
@@ -93,7 +93,7 @@ export function GameProfileView({ page }: { page: ProfilePage }) {
 }
 
 function PublishedProfile({ page }: { page: ReadyProfile }) {
-  const { locale, region, id } = page
+  const { locale, id } = page
   const ads = useAdDelivery(locale, 'games.profile')
   const navigate = useNavigate()
   const location = useLocation()
@@ -103,7 +103,7 @@ function PublishedProfile({ page }: { page: ReadyProfile }) {
   const tab = articleID || location.hash === 'news' ? 'news' : profileTab(params.get('tab'))
   return <GameProfileComposition page={page} ads={ads} tab={tab} articleID={articleID}
     mediaPath={{ to: '.', search: { tab: 'media' } }}
-    loadMedia={after => readGameGallery({ data: { id, locale, region, after } })}
+    loadMedia={after => readGameGallery({ data: { id, locale, after } })}
     onTabChange={next => {
       if (tab !== next) void navigate({ to: '.', search: next === 'overview' ? {} : { tab: next }, hash: '', resetScroll: false })
     }} />
@@ -114,14 +114,14 @@ export function GameProfileComposition({ page, tab, onTabChange, ads = [], loadM
   loadMedia: (after: string) => Promise<PublicGameGallery | null>
   mediaPath?: { to: string; search: { tab: 'media' } }; insightSample?: InsightsSample
 }) {
-  const { profile, id, locale, region } = page
+  const { profile, id, locale } = page
   const zh = locale === 'zh'
   const m = profileCopy[locale]
   const ordered = useMemo(() => selectPublishedGallery(profile.gallery_presentation), [profile.gallery_presentation])
   const steam = profile.sources.filter(source => source.platform_code === 'steam' && source.active && !source.demo && validApp(source.external_key))
   const labels = { overview: m.about, media: m.media, information: m.details, insights: m.insights, news: m.news }
-  const context = { profile, locale, region }
-  const [market, setMarket] = useState<Country>(region === 'CN' ? 'cn' : 'us')
+  const context = { profile, locale }
+  const [market, setMarket] = useState<Country>('us')
   const insightsCache = useRef<InsightsCache>(new Map())
   const viewMedia = zh ? '查看全部媒体' : 'View all media'
   const mediaLink = mediaPath ? <InternalLink variant="section" {...mediaPath} resetScroll={false}>{viewMedia}</InternalLink>
@@ -129,13 +129,13 @@ export function GameProfileComposition({ page, tab, onTabChange, ads = [], loadM
 
   return <article className={styles.profile}>
     {profile.interactions && <InteractionDwell publicID={id} subject="games" />}
-    <InternalLink className={styles.back} variant="footer" to={gamePath('directory', locale, region)}
+    <InternalLink className={styles.back} variant="footer" to={gamePath('directory', locale)}
       leadingIcon={<ArrowLeftIcon size={15} />}>{m.browse}</InternalLink>
     <GameIdentity {...context} origin={page.origin} />
     {!profile.localizations.some(item => item.locale === locale) && <p className={styles.muted}>{m.untranslated}</p>}
     <div className={styles.layout}>
       <div className={styles.railTop}>
-        <Placement items={ads} placement="games.profile" format="compact" tablet locale={locale} region={region} />
+        <Placement items={ads} placement="games.profile" format="compact" tablet locale={locale} />
         <DistributionChannels {...context} market={market} onMarketChange={setMarket} />
       </div>
       <div className={styles.content}>

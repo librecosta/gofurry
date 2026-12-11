@@ -24,7 +24,7 @@ import type { Page } from './load'
 import styles from './directory.module.scss'
 
 export function DirectoryPage({ page, data: initial }: { page: Page; data: Directory }) {
-  const { locale, region, path } = page
+  const { locale, path } = page
   const criteria = page.criteria ?? emptyCriteria
   const key = criteriaQuery(criteria)
   const m = copy[locale]
@@ -44,16 +44,16 @@ export function DirectoryPage({ page, data: initial }: { page: Page; data: Direc
       signal, redirect: 'error', credentials: 'same-origin',
     })
     if (response.status === 400) return 'stale' as const
-    if (!response.ok || response.headers.get('x-gofurry-region') !== region || response.headers.get('x-gofurry-content-mode') !== contentPreference) throw new Error()
+    if (!response.ok || response.headers.get('x-gofurry-content-mode') !== contentPreference) throw new Error()
     return decodeDirectory(await response.json(), directoryPageSize)
-  }, [criteria, locale, region, contentPreference])
+  }, [criteria, locale, contentPreference])
   const { data, refreshing, refresh } = useDirectoryRefresh(initial, async signal => {
     const batch = await load(undefined, signal)
     if (batch === 'stale') throw new Error()
     return batch
   })
   const canAppend = !changing && !refreshing && !composing && normalizeKeyword(query) === criteria.q
-  const listing = useDirectoryPages({ data, scope: region + ':' + contentPreference + ':' + path + key, canAppend, detailLink: 'article[data-site-id] a', load })
+  const listing = useDirectoryPages({ data, scope: contentPreference + ':' + path + key, canAppend, detailLink: 'article[data-site-id] a', load })
 
   useLayoutEffect(() => {
     const intent = submitted.current
@@ -123,7 +123,7 @@ export function DirectoryPage({ page, data: initial }: { page: Page; data: Direc
     ...criteria.languages.map(code => ({ dimension: 'languages' as const, code, label: siteLanguageName(code, locale) })),
   ]
   const order = sorts.filter(sort => sort !== 'relevance' || criteria.q).map(value => ({ value, label: m[value] }))
-  const ctx = { locale, region, interactions: data.interactions, tags: data.tag_registry }
+  const ctx = { locale, interactions: data.interactions, tags: data.tag_registry }
   const sort = data.effective_sort
   const ads = useAdDelivery(locale, 'sites.directory')
   const waiting = listing.loading || changing || refreshing
@@ -133,7 +133,7 @@ export function DirectoryPage({ page, data: initial }: { page: Page; data: Direc
   return <div className={styles.directory}>
     <h1 className={styles.title}>{m.directory}</h1>
     <aside className={styles.sidebar} aria-label={m.filters}>
-      <Placement items={ads} placement="sites.directory" format="compact" tablet locale={locale} region={region} />
+      <Placement items={ads} placement="sites.directory" format="compact" tablet locale={locale} />
       <div className={styles.stickyFilters}>
         <DirectoryFilterHeader locale={locale} active={hasFilters} onReset={clearFilters} />
         <DirectoryFilters filters={criteria} tags={data.tag_registry} locale={locale} onToggle={toggle} onOperating={changeOperating} />

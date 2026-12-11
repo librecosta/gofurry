@@ -1,4 +1,4 @@
-import type { Locale, Region } from '../locale-path'
+import type { Locale } from '../locale-path'
 import { localizedPath } from '../locale-path'
 
 export type YearbookChannel = 'games' | 'sites'
@@ -18,8 +18,8 @@ export type SitesYearbook = Header & {
 
 export type ChannelReport = { channel: 'games'; report: GamesYearbook } | { channel: 'sites'; report: SitesYearbook }
 
-export function channelYearbookPath(channel: YearbookChannel, year: number, locale: Locale, region: Region) {
-  return localizedPath(`/${channel}/yearbook/${String(year).padStart(4, '0')}`, locale, region)
+export function channelYearbookPath(channel: YearbookChannel, year: number, locale: Locale) {
+  return localizedPath(`/${channel}/yearbook/${String(year).padStart(4, '0')}`, locale)
 }
 
 export const channelYearbookNames = {

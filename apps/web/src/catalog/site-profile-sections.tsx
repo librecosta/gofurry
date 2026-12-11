@@ -4,7 +4,7 @@ import { Link } from '@tanstack/react-router'
 import { ArrowRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowRight'
 import { ArrowUpRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowUpRight'
 import { CaretDownIcon } from '@phosphor-icons/react/dist/ssr/CaretDown'
-import type { Locale, Region } from '../locale-path'
+import type { Locale } from '../locale-path'
 import { ButtonLink } from '../main/ui/actions'
 import { HeatScore, Metric, Status, Table, Tag } from '../main/ui/data-display'
 import type { CategoricalPalette } from '../main/ui/categorical-colors'
@@ -23,17 +23,17 @@ import type { SiteStats, Technology, TechnologyCategory, YearbookEdition } from 
 import { siteProfileCopy as copy } from './site-profile-messages'
 import styles from './site-profile.module.scss'
 
-type Context = { locale: Locale; region: Region }
+type Context = { locale: Locale }
 
-export function SiteIdentity({ display, locale, region, logo, category, primary, status = 'active', effectiveOn, visitAllowed, outbound, heading: Heading = 'h1' }: Context & {
+export function SiteIdentity({ display, locale, logo, category, primary, status = 'active', effectiveOn, visitAllowed, outbound, heading: Heading = 'h1' }: Context & {
   display: Localized; logo?: string; category?: CategoryCode; primary?: string; outbound?: MouseEventHandler<HTMLAnchorElement>; heading?: 'h1' | 'h4'
   status?: OperatingStatus; effectiveOn?: string; visitAllowed: boolean
 }) {
   const m = copy[locale], channel = navigationCopy[locale]
   const operating = operatingCopy[locale]
   const date = status === 'active' ? null : addedDate(effectiveOn ?? null, locale)
-  const crumbs = [{ href: directoryHref(locale, region), label: channel.directory, internal: true }]
-  if (category) crumbs.push({ href: directoryHref(locale, region, { ...emptyCriteria, category: [category] }), label: categories[category][locale], internal: true })
+  const crumbs = [{ href: directoryHref(locale), label: channel.directory, internal: true }]
+  if (category) crumbs.push({ href: directoryHref(locale, { ...emptyCriteria, category: [category] }), label: categories[category][locale], internal: true })
   return <header className={styles.identity}>
     <Breadcrumb items={crumbs} current={display.name} currentLang={display.locale} label={m.breadcrumb} />
     <div className={styles.identityRow}>
@@ -185,7 +185,7 @@ function ObservationDate({ value, locale }: { value: string; locale: Locale }) {
   return <time dateTime={value}>{addedDate(value, locale)}</time>
 }
 
-export function SiteYearbooks({ years, publicID, slug, locale, region, heading = 'h2' }: Context & {
+export function SiteYearbooks({ years, publicID, slug, locale, heading = 'h2' }: Context & {
   years: YearbookEdition[]; publicID: string; slug: string; heading?: 'h2' | 'h4'
 }) {
   const id = useId()
@@ -196,7 +196,7 @@ export function SiteYearbooks({ years, publicID, slug, locale, region, heading =
     <SectionHeader id={id} as={heading} title={m.yearbooks} variant="compact" />
     <ul className={styles.yearbooks}>{ordered.map((edition, index) => <li key={edition.year}>
       <Link className={styles.yearbook} data-featured={index === 0 || undefined}
-        to={yearbookPath(publicID, slug, edition.year, locale, region)} preload={false}>
+        to={yearbookPath(publicID, slug, edition.year, locale)} preload={false}>
         {index === 0 && <SiteYearbookCover year={edition.year} />}
         <span>{m.year(edition.year)}
           {edition.edition === 'current' && <Metadata items={[

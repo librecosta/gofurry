@@ -132,12 +132,11 @@ func (q *Queries) LockSiteNavigationEditorial(ctx context.Context) (SiteNavigati
 }
 
 const managedEditorialSites = `-- name: ManagedEditorialSites :many
-SELECT s.public_id,s.slug,s.status,s.operating_status,(v.id IS NOT NULL)::boolean AS public,
+SELECT s.public_id,s.slug,s.status,s.operating_status,s.content_rating,
  coalesce((SELECT jsonb_agg(jsonb_build_object('locale',l.locale,'name',l.name,'summary',l.summary) ORDER BY l.locale)
   FROM site_localizations l WHERE l.site_id=s.id),'[]'::jsonb)::jsonb AS localizations
 FROM unnest($1::text[]) WITH ORDINALITY AS chosen(public_id,position)
 JOIN sites s ON s.public_id=chosen.public_id
-LEFT JOIN site_published_navigation v ON v.id=s.id
 ORDER BY chosen.position
 `
 
@@ -146,7 +145,7 @@ type ManagedEditorialSitesRow struct {
 	Slug            string `json:"slug"`
 	Status          string `json:"status"`
 	OperatingStatus string `json:"operating_status"`
-	Public          bool   `json:"public"`
+	ContentRating   string `json:"content_rating"`
 	Localizations   []byte `json:"localizations"`
 }
 
@@ -164,7 +163,7 @@ func (q *Queries) ManagedEditorialSites(ctx context.Context, siteIds []string) (
 			&i.Slug,
 			&i.Status,
 			&i.OperatingStatus,
-			&i.Public,
+			&i.ContentRating,
 			&i.Localizations,
 		); err != nil {
 			return nil, err

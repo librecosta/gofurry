@@ -160,10 +160,7 @@ type GameInsights struct {
 }
 
 func (s *Service) PublicGameNews(ctx context.Context, market ChannelMarket, id, app, after string, locales ...string) (ChannelPage[GameStory], error) {
-	locale := "zh"
-	if market.Region == "INTL" {
-		locale = "en"
-	}
+	locale := "en"
 	if len(locales) != 0 && locales[0] != "" {
 		locale = locales[0]
 	} else if len(after) <= 512 {

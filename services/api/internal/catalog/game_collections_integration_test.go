@@ -142,10 +142,10 @@ func TestPublicCollectionsPostgreSQL(t *testing.T) {
 	ties := []string{first.PublicID, latest.PublicID}
 	slices.Sort(ties)
 
-	intl := ChannelMarket{Region: "INTL", Egress: "intl"}
+	intl := ChannelMarket{Egress: "intl"}
 	withMode := func(m ChannelMarket, mode string) (context.Context, func()) {
 		t.Helper()
-		if m.Region != "INTL" || mode != "NSFW" {
+		if m.Country == "cn" || mode != "NSFW" {
 			return ctx, func() {}
 		}
 		tx, err := pool.Begin(ctx)
@@ -261,7 +261,7 @@ func TestPublicCollectionsPostgreSQL(t *testing.T) {
 	_, err = service.GameCollections(scoped, intl, criteria)
 	closeMode()
 	want(t, err, ErrInvalid)
-	cn := ChannelMarket{Region: "CN", Egress: "cn"}
+	cn := ChannelMarket{Country: "cn", Egress: "cn"}
 	_, err = service.GameCollections(ctx, cn, criteria)
 	want(t, err, ErrInvalid)
 	criteria.After = read(cn, ChannelCriteria{Locale: criteria.Locale, Keyword: token, Limit: 1}).After

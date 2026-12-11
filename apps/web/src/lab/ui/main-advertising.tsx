@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { localizedPath, type Locale } from '../../locale-path'
 import { houseAdvertisement } from '../../home/advertisements'
 import { featuredBanners } from '../../home/featured-banners'
-import { tool4furryOrigins } from '../../main/destinations'
+import { tool4furryOrigin } from '../../main/destinations'
 import { BannerCarousel } from '../../main/ui/banner-carousel'
 import { SegmentedControl } from '../../main/ui/choices'
 import {
@@ -42,10 +42,9 @@ import { BannerCarousel } from './main/ui/banner-carousel'
 <Banner src={artwork} alt="Explore GoFurry" href="/about"
   width={1280} height={720} loading="lazy" />
 
-<BannerCarousel items={featuredBanners(locale, region)} locale={locale} />`
+<BannerCarousel items={featuredBanners(locale)} locale={locale} />`
 
 export function Advertising() {
-  const { region } = usePreferences()
   const [labelPosition, setLabelPosition] = useState<AdvertisementLabelPosition>('bottom-right')
   const [locale, setLocale] = useState<Locale>('en')
 
@@ -71,7 +70,7 @@ export function Advertising() {
             const { width, height } = advertisementFormats[format]
             return <figure key={format} className={styles.sample} data-format={format}>
               <Advertisement format={format} locale={locale} labelPosition={labelPosition}
-                fallback={houseAdvertisement(format, locale, region)} />
+                fallback={houseAdvertisement(format, locale)} />
               <figcaption><strong>{name}</strong><span>{ratio} · {width} × {height}px</span></figcaption>
             </figure>
           })}
@@ -82,12 +81,12 @@ export function Advertising() {
         <h3 id="banner-samples-title">Banner</h3>
         <div className={styles.banners}>
           <figure className={styles.sample}>
-            <Banner src={bannerEditorial} alt="Explore the Furry World · About GoFurry" href={localizedPath('/about', 'en', region)}
+            <Banner src={bannerEditorial} alt="Explore the Furry World · About GoFurry" href={localizedPath('/about', 'en')}
               width={1280} height={720} />
             <figcaption><strong>Editorial feature</strong><span>16:9</span></figcaption>
           </figure>
           <figure className={styles.sample}>
-            <Banner src={bannerTools} alt="Tool4Furry · Tools for the furry community" href={tool4furryOrigins[region]}
+            <Banner src={bannerTools} alt="Tool4Furry · Tools for the furry community" href={tool4furryOrigin}
               width={1200} height={320} />
             <figcaption><strong>Product recommendation</strong><span>15:4</span></figcaption>
           </figure>
@@ -95,7 +94,7 @@ export function Advertising() {
       </section>
       <section className={styles.examples} aria-labelledby="carousel-sample-title">
         <h3 id="carousel-sample-title">Banner carousel</h3>
-        <BannerCarousel items={featuredBanners(locale, region)} locale={locale} />
+        <BannerCarousel items={featuredBanners(locale)} locale={locale} />
       </section>
     </div>
   </Specimen>

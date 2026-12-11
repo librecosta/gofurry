@@ -69,7 +69,6 @@ func TestNavigationPostgreSQLRedis(t *testing.T) {
 	host, port, err := net.SplitHostPort(*fixtureRedis)
 	must(t, err)
 	if d == nil || d.Host != "127.0.0.1" || d.Port == 5432 ||
-		cfg.Deployment.Region != "CN" ||
 		host != "127.0.0.1" || port == "6379" || cfg.Harvest != nil || cfg.Redis != nil {
 		t.Fatal("isolated local fixtures required")
 	}
@@ -170,7 +169,7 @@ func TestNavigationPostgreSQLRedis(t *testing.T) {
 		row, err := editor.CreateSite(ctx, catalog.SiteInput{Editorial: catalog.Editorial{Slug: "navigation-fixture", Localizations: localizations},
 			Addresses: []catalog.Address{{Kind: "primary", URL: "https://site.example.com/entry?type=fixture&name=" + url.QueryEscape(name) + "&category=" + intent.Primary}}})
 		must(t, err)
-		profile, err := editor.ReviewSiteNavigation(ctx, "CN", row.PublicID, row.Revision, intent)
+		profile, err := editor.ReviewSiteNavigation(ctx, row.PublicID, row.Revision, intent)
 		must(t, err)
 		if intent.Rating != "sfw" {
 			return row
@@ -214,10 +213,10 @@ func TestNavigationPostgreSQLRedis(t *testing.T) {
 		{Rating: "sfw", Primary: "gallery", Tags: []string{"forum", "forum"}, Actor: "fixture", Reason: "invalid"},
 		{Rating: "sfw", Primary: "gallery", Tags: []string{"unknown"}, Actor: "fixture", Reason: "invalid"},
 	} {
-		_, err := editor.ReviewSiteNavigation(ctx, "CN", a.PublicID, a.Revision, invalid)
+		_, err := editor.ReviewSiteNavigation(ctx, a.PublicID, a.Revision, invalid)
 		mustError(t, err, catalog.ErrInvalid)
 	}
-	_, err = editor.ReviewSiteNavigation(ctx, "CN", a.PublicID, a.Revision-1, input)
+	_, err = editor.ReviewSiteNavigation(ctx, a.PublicID, a.Revision-1, input)
 	mustError(t, err, catalog.ErrConflict)
 	if value[int](t, pool, "SELECT count(*) FROM site_navigation_reviews WHERE site_id=$1", a.ID) != 1 {
 		t.Fatal("failed reviews were not atomic")
@@ -391,7 +390,7 @@ func TestNavigationPostgreSQLRedis(t *testing.T) {
 	checkRedis(t, pool, svc, c.PublicID, c.ID)
 	restricted := input
 	restricted.Rating = "nsfw"
-	profile, err := editor.ReviewSiteNavigation(ctx, "INTL", a.PublicID, a.Revision, restricted)
+	profile, err := editor.ReviewSiteNavigation(ctx, a.PublicID, a.Revision, restricted)
 	must(t, err)
 	if profile.Rating != "nsfw" {
 		t.Fatal("INTL quarantine rating was not recorded")
@@ -409,8 +408,11 @@ func TestNavigationPostgreSQLRedis(t *testing.T) {
 	}
 	picks, err := editor.ManagementSiteFeatures(ctx)
 	must(t, err)
-	if len(picks.FeaturedSites) != 2 || picks.FeaturedSites[1].PublicID != a.PublicID || picks.FeaturedSites[1].Public || picks.Revision != saved.Revision {
-		t.Fatal("withdrawal lost internal feature assignment")
+	if len(picks.FeaturedSites) != 2 || picks.FeaturedSites[0].PublicID != b.PublicID || picks.FeaturedSites[1].PublicID != a.PublicID || picks.Revision != saved.Revision {
+		t.Fatal("rating change altered internal feature assignments, order or revision")
+	}
+	if restrictedPick := picks.FeaturedSites[1]; restrictedPick.Status != catalog.Published || restrictedPick.ContentRating != "nsfw" {
+		t.Fatalf("management must report publication and content rating independently: %+v", restrictedPick)
 	}
 	_, err = save(saved.Revision, []string{}...)
 	must(t, err)
@@ -430,7 +432,7 @@ func checkRedis(t *testing.T, pool *pgxpool.Pool, svc *Service, id string, site 
 	must(t, client.Ping(ctx).Err())
 	key := make([]byte, 32)
 	key[0] = 42
-	one, two := NewCounter(svc, client, key, "CN"), NewCounter(svc, other, key, "CN")
+	one, two := NewCounter(svc, client, key), NewCounter(svc, other, key)
 	now := time.Date(2027, 1, 9, 23, 55, 0, 0, time.UTC)
 	svc.now = func() time.Time { return now }
 	count := func(counter *Counter, ip netip.Addr, kind string, want bool, wantErr error) {
@@ -465,9 +467,9 @@ func checkRedis(t *testing.T, pool *pgxpool.Pool, svc *Service, id string, site 
 		count(two, ip, DetailView, false, nil)
 	}
 	count(one, ip, DetailView, false, ErrLimited)
-	count(NewCounter(svc, nil, key, "CN"), ip, DetailView, false, catalog.ErrUnavailable)
-	count(NewCounter(svc, other, nil, "CN"), ip, DetailView, false, catalog.ErrUnavailable)
-	broken := NewCounter(New(nil), other, key, "CN")
+	count(NewCounter(svc, nil, key), ip, DetailView, false, catalog.ErrUnavailable)
+	count(NewCounter(svc, other, nil), ip, DetailView, false, catalog.ErrUnavailable)
+	broken := NewCounter(New(nil), other, key)
 	count(broken, ip, DetailView, false, catalog.ErrUnavailable)
 	// Separate clients agree on the atomic reservation when called concurrently.
 	ip = netip.MustParseAddr("192.0.2.53")
@@ -528,7 +530,7 @@ func checkRedis(t *testing.T, pool *pgxpool.Pool, svc *Service, id string, site 
 	offline := platform.NewRedis(options)
 	must(t, offline.Close())
 	ip = netip.MustParseAddr("192.0.2.57")
-	count(NewCounter(svc, offline, key, "CN"), ip, DetailView, false, ErrReservation)
+	count(NewCounter(svc, offline, key), ip, DetailView, false, ErrReservation)
 	count(two, ip, DetailView, true, nil)
 
 	execute(t, pool, "UPDATE sites SET operating_status='suspended' WHERE id=$1", site)

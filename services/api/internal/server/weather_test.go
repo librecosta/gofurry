@@ -14,9 +14,8 @@ import (
 )
 
 func TestWeatherHTTPBoundaryLimitAndDegradation(t *testing.T) {
-	for _, region := range []string{"CN", "INTL"} {
+	{
 		var cfg platform.Config
-		cfg.Deployment.Region = region
 		cfg.QWeather = &platform.QWeatherConfig{Enabled: true} // Missing values degrade, never stop the API.
 		var logs bytes.Buffer
 		s := New(platform.NewLogger(&logs), cfg)
@@ -30,7 +29,7 @@ func TestWeatherHTTPBoundaryLimitAndDegradation(t *testing.T) {
 			}
 			body, _ := io.ReadAll(res.Body)
 			res.Body.Close()
-			if res.Header.Get("X-GoFurry-Region") != region || res.Header.Get("X-GoFurry-Content-Mode") != "SFW" || !strings.Contains(res.Header.Get("Cache-Control"), "no-store") {
+			if res.Header.Get("X-GoFurry-Content-Mode") != "SFW" || !strings.Contains(res.Header.Get("Cache-Control"), "no-store") {
 				t.Fatal("regional/privacy boundary missing")
 			}
 			if i < 20 {
@@ -58,7 +57,6 @@ func TestWeatherHTTPBoundaryLimitAndDegradation(t *testing.T) {
 		}
 	}
 	var cfg platform.Config
-	cfg.Deployment.Region = "CN"
 	s := New(platform.NewLogger(io.Discard), cfg)
 	res, err := s.App.Test(httptest.NewRequest(http.MethodGet, "/api/v1/start/weather?lang=fr", nil))
 	if err != nil {
@@ -72,7 +70,6 @@ func TestWeatherHTTPBoundaryLimitAndDegradation(t *testing.T) {
 
 func TestWeatherHTTPGlobalLimit(t *testing.T) {
 	var cfg platform.Config
-	cfg.Deployment.Region = "CN"
 	cfg.Server.TrustedProxies = []string{"127.0.0.1"}
 	s := New(platform.NewLogger(io.Discard), cfg)
 	base := listenLocationTest(t, s)

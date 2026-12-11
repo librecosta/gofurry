@@ -1,5 +1,5 @@
 import { criteriaQuery as gameQuery, gamePath } from '../../games/data'
-import { localizedPath, type Locale, type Region } from '../../locale-path'
+import { localizedPath, type Locale } from '../../locale-path'
 import { directoryHref, emptyCriteria, normalizeKeyword } from '../../navigation/data'
 import type { OperatingStatus } from '../../navigation/contracts'
 import { normalizeSiteQuery } from './query'
@@ -14,15 +14,15 @@ export type SearchUpdate = { channel: SearchChannel; result: SearchGroup }
 
 export const normalizeSearchQuery = normalizeSiteQuery
 
-export function searchHref(q: string, locale: Locale, region: Region) {
-  const path = localizedPath('/search', locale, region)
+export function searchHref(q: string, locale: Locale) {
+  const path = localizedPath('/search', locale)
   return q ? path + '?' + new URLSearchParams({ q }) : path
 }
 
-export function channelSearchHref(channel: SearchChannel, q: string, locale: Locale, region: Region) {
+export function channelSearchHref(channel: SearchChannel, q: string, locale: Locale) {
   return channel === 'sites'
-    ? directoryHref(locale, region, { ...emptyCriteria, q: normalizeKeyword(q), operating_status: 'all' })
-    : gamePath('directory', locale, region) + gameQuery({ q })
+    ? directoryHref(locale, { ...emptyCriteria, q: normalizeKeyword(q), operating_status: 'all' })
+    : gamePath('directory', locale) + gameQuery({ q })
 }
 
 export const searchCopy = {

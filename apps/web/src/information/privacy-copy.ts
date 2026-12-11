@@ -40,7 +40,7 @@ export const privacyZh: PrivacyBody = {
     '外部服务可能随直接资源请求或您主动打开外链而收到 IP 地址等网络信息。浏览器也可能按其规则向目标服务发送该服务自己的 Cookie。',
   ],
   statistics: [
-    'GoFurry 统计网站和游戏详情浏览、出站点击，以及广告展示和点击。统计会使用相应的条目编号，或广告活动、素材、投放区域、广告位及 UTC 日期。广告分配按区域、语言、位置及投放安排等条件进行。',
+    'GoFurry 统计网站和游戏详情浏览、出站点击，以及广告展示和点击。统计会使用相应的条目编号，或广告活动、素材、广告位及 UTC 日期。广告分配按语言、位置及投放安排等条件进行。',
     '服务端使用请求 IP 和以 HMAC 派生的 Redis 标识进行限流、重复过滤和防滥用。这类短期标识仍可能属于个人信息。分钟级互动限流记录保存最多 120 秒，半小时重复过滤使用的记录保存最多 1 小时，日级限制记录保存最多 48 小时。',
     '长期保存的是每日计数。日级统计表不包含 IP、短期派生标识或逐次个人访问记录。目前主站的这套统计由 GoFurry 自身处理，不使用第三方广告追踪脚本、设备指纹或跨站行为画像，也不向广告主提供个人访问记录。',
   ],
@@ -91,7 +91,7 @@ export const privacyEn: PrivacyBody = {
     'External services may receive IP addresses and other network information when your browser fetches their resources or you follow a link. Your browser may also send cookies belonging to that service according to its own rules.',
   ],
   statistics: [
-    'GoFurry counts website and game detail views, outbound clicks, and advertising impressions and clicks. The totals use the relevant listing ID, or ad campaign, creative, region, and placement, and a UTC date. We use criteria such as region, language, placement, and campaign schedule to deliver ads.',
+    'GoFurry counts website and game detail views, outbound clicks, and advertising impressions and clicks. The totals use the relevant listing ID, or ad campaign, creative, and placement, and a UTC date. We use criteria such as language, placement, and campaign schedule to deliver ads.',
     'To limit requests, filter repeats, and prevent abuse, our servers use request IP addresses and store HMAC-derived identifiers in Redis. These short-lived identifiers can still constitute personal information. Minute-level interaction limits are kept for up to 120 seconds, records supporting the half-hour repeat filter for up to one hour, and daily limits for up to 48 hours.',
     'Longer-lived daily totals contain no IP addresses, short-lived identifiers, or individual visit records. GoFurry runs this measurement on the main site without third-party ad trackers, device fingerprinting, or cross-site behavioral profiles. Advertisers do not receive individual visit records from this measurement.',
   ],
