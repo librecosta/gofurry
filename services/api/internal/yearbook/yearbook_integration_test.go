@@ -24,8 +24,8 @@ import (
 )
 
 var (
-	yearbookSFW      = flag.String("yearbook-sfw-config", "", "Explicit disposable SFW YAML")
-	yearbookPreview    = flag.String("yearbook-preview-config", "", "Explicit disposable preview YAML")
+	yearbookSFW     = flag.String("yearbook-sfw-config", "", "Explicit disposable SFW YAML")
+	yearbookPreview = flag.String("yearbook-preview-config", "", "Explicit disposable preview YAML")
 	yearbookForward = flag.String("yearbook-forward-config", "", "Explicit empty loopback upgrade YAML")
 	yearbookMeasure = flag.Bool("yearbook-measure", false, "Measure archive preview CPU")
 )

@@ -141,7 +141,7 @@ test('quarter and year previews use URL history and render in a Chinese dark mob
   const mobile = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: 'dark', isMobile: true, hasTouch: true, reducedMotion: 'reduce' })
   try {
     const phone = await mobile.newPage()
-    await phone.goto(sfw + february)
+    await phone.goto(sfw + '/zh' + february)
     await date(phone, '2020-02-29').tap()
     await expect(phone.getByRole('region', { name: '2月29日' }).getByText('穿越地洞 Game Jam')).toBeVisible()
     const bounds = await date(phone, '2020-02-29').boundingBox()

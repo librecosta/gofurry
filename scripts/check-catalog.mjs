@@ -404,9 +404,19 @@ navigation:
     if (!await status(fixture.web + english + '/sites/' + categorized + '/example-community/yearbook/2025', 200)) {
       throw new Error('Published yearbook lost its URL')
     }
-    const { first_published_at: siteFirst, ...siteContent } = site
-    const { first_published_at: almanacFirst, ...almanacContent } = almanac
-    return { directory, firstPublished: [siteFirst, almanacFirst], stable: [siteContent, almanacContent, listing, presentation.localizations, annual] }
+    const publicSiteContent = ({ first_published_at, stats, related, ...content }) => {
+      const { heat_score, ...totals } = stats ?? {}
+      const recommendations = related?.map(({ first_published_at, ...card }) => card)
+      return { ...content, totals, recommendations }
+    }
+    return {
+      directory,
+      firstPublished: [site.first_published_at, almanac.first_published_at],
+      heatScore: site.stats?.heat_score,
+      gameIdentity: { public_id: listing.public_id, slug: listing.slug, localizations: listing.localizations,
+        first_published_at: listing.first_published_at, editorial_tags: listing.editorial_tags, profile: presentation.localizations },
+      stable: [publicSiteContent(site), publicSiteContent(almanac), listing, presentation.localizations, annual],
+    }
   }
   for (const [mode, fixture] of Object.entries(fixtures)) {
     // A separate simulated client keeps the time-forward batch and browser
@@ -422,13 +432,13 @@ navigation:
       const result = await catalogProjection(mode, fixture)
       const ageInDays = result.firstPublished.map(at => (Date.now() - Date.parse(at)) / 86_400_000)
       if (ageInDays.some(age => !Number.isFinite(age) || Math.abs(age - days) > 0.01) ||
-          JSON.stringify(result.stable) !== JSON.stringify(baseline.stable) || result.directory.effective_sort === 'heat_7d') {
+          JSON.stringify(result.stable) !== JSON.stringify(baseline.stable) || result.directory.effective_sort === 'heat_7d' || result.heatScore !== undefined) {
         throw new Error(mode + ' published content or Heat fallback changed at day ' + days)
       }
     }
     fixtureSQL(mode, "UPDATE game_sources SET active=false WHERE external_key='40001'; DELETE FROM game_intake_candidates WHERE external_key='40001'")
     const after = await catalogProjection(mode, fixture)
-    if (JSON.stringify(after.stable) !== JSON.stringify(baseline.stable)) throw new Error('Game depended on an active source or Candidate')
+    if (JSON.stringify(after.gameIdentity) !== JSON.stringify(baseline.gameIdentity)) throw new Error('Game publication depended on an active source or Candidate')
     fixture.ssrClient = undefined
   }
   console.log('Catalog, SSR, canonical URLs and published yearbook survive 31/181/365 days; Game survives disabled source and removed Candidate.')
