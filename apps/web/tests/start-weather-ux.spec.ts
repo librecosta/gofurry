@@ -268,11 +268,11 @@ test('weather UX: returning from city selection resizes continuously without an 
   }
 })
 
-test('weather UX: real same-origin nearest API is bounded and regional', async ({ request }) => {
+test('weather UX: real same-origin nearest API validates and bounds coordinate lookups', async ({ request }) => {
   test.skip(process.env.START_WEATHER_LIVE !== '1', 'Optional real local API check; no weather provider quota is used.')
   const response = await request.post('/api/v1/start/cities/nearest', { data: { latitude: 30.67, longitude: 104.07 } })
-  { expect(response.status()).toBe(503); return }
-  expect(response.status()).toBe(200); expect(response.headers()['x-gofurry-region']).toBeUndefined()
+  expect(response.status()).toBe(200)
+  expect(response.headers()['x-gofurry-content-mode']).toBe('SFW')
   expect(response.headers()['cache-control']).toBe('private, no-store')
   expect(await response.json()).toMatchObject({ state: 'ready', city: { city_id: '1815286' } })
   const ocean = await request.post('/api/v1/start/cities/nearest', { data: { latitude: 0, longitude: 0 } })
@@ -282,7 +282,7 @@ test('weather UX: real same-origin nearest API is bounded and regional', async (
 })
 
 test('weather UX: real catalog/device-match/weather flow and screenshots', async ({ page, context }, testInfo) => {
-  test.skip(process.env.START_WEATHER_LIVE !== '1' || true, 'Uses the private local CN development API; no cross-region requests.')
+  test.skip(process.env.START_WEATHER_PROVIDER_LIVE !== '1', 'Opt-in check requiring a configured local weather provider.')
   test.setTimeout(60000)
   // Only the browser's device fix is simulated. Catalog, weather and wallpaper
   // are real local development services, with no route fixtures.

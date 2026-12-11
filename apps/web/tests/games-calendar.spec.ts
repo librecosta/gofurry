@@ -182,10 +182,19 @@ test('TBA appends scoped pages and remains idle until opened', async ({ page, co
 })
 
 test('annual event review excludes cancelled and unfinished events and includes both covered years', async ({ page }) => {
-  for (const year of [2020, 2021]) {
+  async function openEventReview(year: number) {
+    const reviewResponse = page.waitForResponse(response => {
+      const url = new URL(response.url())
+      return url.pathname.includes('/_serverFn/') && decodeURIComponent(url.search).includes('"review"')
+    })
     await page.goto(`${preview}/games/yearbook/${year}`)
     const attention = page.getByRole('region', { name: 'Community attention' })
-    await attention.scrollIntoViewIfNeeded()
+    // The review loads when its placeholder immediately before this section intersects the viewport.
+    await attention.evaluate(element => element.scrollIntoView({ block: 'center' }))
+    expect((await reviewResponse).ok()).toBe(true)
+  }
+  for (const year of [2020, 2021]) {
+    await openEventReview(year)
     const review = page.getByRole('region', { name: 'Annual event review' })
     await expect(review.getByRole('button', { name: /Year Crossing/ })).toHaveCount(1)
     await expect(review.getByText('Cancelled Showcase')).toHaveCount(0)
@@ -198,8 +207,7 @@ test('annual event review excludes cancelled and unfinished events and includes 
       await screenshot(page, 'yearbook-event-review')
     }
   }
-  await page.goto(`${preview}/games/yearbook/${new Date().getUTCFullYear()}`)
-  await page.getByRole('region', { name: 'Community attention' }).scrollIntoViewIfNeeded()
+  await openEventReview(new Date().getUTCFullYear())
   await expect(page.getByText('Still Scheduled')).toHaveCount(0)
   await expect(page.getByRole('region', { name: 'Annual event review' })).toHaveCount(0)
 })

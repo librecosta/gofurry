@@ -220,13 +220,11 @@ test('weather: compact layouts, themes and real wallpaper remain stable', async 
   await page.screenshot({ path: testInfo.outputPath('mobile-weather.png') })
 })
 
-test('weather: local same-origin API keeps loopback unavailable and regional headers intact', async ({ page, request }) => {
+test('weather: local same-origin API keeps loopback weather unavailable in SFW mode', async ({ page, request }) => {
   test.skip(!live, 'Opt-in local Go API check; ordinary UI tests need no private YAML or live API.')
   const response = await request.get('/api/v1/start/weather?lang=en&ip=8.8.8.8&latitude=30&longitude=104')
-  // INTL verification uses a separate Web deployment but no cross-region Go API.
-  { expect(response.status()).toBe(503); return }
   expect(response.status()).toBe(200)
-  expect(response.headers()['x-gofurry-region']).toBeUndefined(); expect(response.headers()['x-gofurry-content-mode']).toBe('SFW')
+  expect(response.headers()['x-gofurry-content-mode']).toBe('SFW')
   expect(await response.json()).toMatchObject({ state: 'unavailable', weather: null })
   await page.goto(english); await open(page); await expect(popup(page)).toContainText('Weather unavailable')
 })
