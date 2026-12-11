@@ -37,37 +37,41 @@ test('health probes and direct SSR navigation', async ({ request }) => {
   expect(await missing.text()).toMatch(/aria-label="(?:GoFurry footer|GoFurry 页脚)"/)
 })
 
-test('information pages publish localized metadata and keep review drafts and placeholders out of search', async ({ request }) => {
+test('information pages publish localized metadata and keep review drafts out of search', async ({ request }) => {
   const alternate = process.env.WEB_REGION === 'INTL' ? 'zh' : 'en'
   const prefix = '/' + alternate
   const defaultLanguage = alternate === 'en' ? 'zh' : 'en'
-  const descriptions: Partial<Record<string, Record<'en' | 'zh', string>>> = {
+  const descriptions = {
     '/about': { zh: '了解 GoFurry。我们为 Furry 社群提供内容发现与服务', en: 'Learn about GoFurry, a discovery and services platform' },
     '/advertising': { zh: 'GoFurry 面向 Furry 创作者、游戏开发者、社区及相关品牌提供广告与赞助合作', en: 'GoFurry offers display advertising and sponsorships for the furry community' },
     '/contact': { zh: '联系 GoFurry，咨询商务合作', en: 'Contact GoFurry about partnerships, listings and corrections' },
     '/terms': { zh: 'GoFurry 服务条款拟定稿', en: 'Draft GoFurry terms of service' },
     '/privacy': { zh: 'GoFurry 隐私政策草稿', en: 'Draft GoFurry privacy policy' },
-  }
-  for (const path of ['/about', '/advertising', '/contact', '/terms', '/privacy', '/legal']) {
+    '/legal': { zh: 'GoFurry 法律声明拟定稿', en: 'Draft GoFurry legal notice' },
+  } as const
+  for (const [path, description] of Object.entries(descriptions)) {
     for (const target of [path, prefix + path]) {
       const response = await request.get(target)
       expect(response.status()).toBe(200)
       const html = await response.text()
-      const description = descriptions[path]
-      if (!description || path === '/terms' || path === '/privacy') {
+      if (path === '/terms' || path === '/privacy' || path === '/legal') {
         expect(response.headers()['x-robots-tag']).toBe('noindex')
         expect(html).toContain('name="robots" content="noindex"')
       } else {
         expect(response.headers()['x-robots-tag']).toBeUndefined()
         expect(html).not.toContain('name="robots" content="noindex"')
       }
-      if (description) {
-        const origin = new URL(response.url()).origin
-        const language = target === path ? defaultLanguage : alternate
-        expect(html).toContain(`name="description" content="${description[language]}`)
-        expect(html).toContain(`rel="canonical" href="${origin}${target}"`)
-        expect(html).toContain(`rel="alternate" hrefLang="${alternate}" href="${origin}${prefix}${path}"`)
-        expect(html).toContain(`rel="alternate" hrefLang="${defaultLanguage}" href="${origin}${path}"`)
+      const origin = new URL(response.url()).origin
+      const language = target === path ? defaultLanguage : alternate
+      expect(html).toContain(`name="description" content="${description[language]}`)
+      expect(html).toContain(`rel="canonical" href="${origin}${target}"`)
+      expect(html).toContain(`rel="alternate" hrefLang="${alternate}" href="${origin}${prefix}${path}"`)
+      expect(html).toContain(`rel="alternate" hrefLang="${defaultLanguage}" href="${origin}${path}"`)
+      expect(html).not.toMatch(/This page is being prepared|此页面的内容正在准备中/)
+      if (path === '/legal') {
+        expect(html).toContain('id="website-operator"')
+        expect(html).toContain('id="rights-notices"')
+        expect(html).toContain('/weather/LICENSE.txt')
       }
       expect(html).toContain('href="' + target + '"')
       expect(html).not.toContain('data-variant="channel"')
@@ -436,9 +440,11 @@ test('the document gauge follows native scrolling and stays scoped to the main s
   await page.goto('/legal')
   const gauge = page.locator('[data-document-scroll-gauge]')
   await expect(gauge).toHaveCount(1)
+  const article = page.locator('article[aria-labelledby="information-title"]')
+  await article.evaluate(element => element.setAttribute('hidden', ''))
   await expect(gauge).toBeHidden()
 
-  await page.locator('main').evaluate(main => { main.style.minHeight = '300vh' })
+  await article.evaluate(element => element.removeAttribute('hidden'))
   await expect(gauge).toBeVisible()
   await expect(page.locator('html')).toHaveCSS('scrollbar-width', 'none')
   await gauge.press('End')

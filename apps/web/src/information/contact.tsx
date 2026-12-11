@@ -31,6 +31,8 @@ const copy = {
     sendEmail: '发送邮件',
     topicHeading: '联系事项',
     advertising: '广告合作',
+    legal: '权利通知',
+    privacy: '隐私政策',
     topics: {
       business: { title: '商务合作', description: '广告、品牌、游戏推广及其他合作。', subject: 'GoFurry 商务合作' },
       listings: { title: '内容收录与纠错', description: '推荐网站、游戏、活动，或反馈现有资料错误。', subject: 'GoFurry 内容反馈' },
@@ -46,6 +48,8 @@ const copy = {
     sendEmail: 'Send email',
     topicHeading: 'Contact topics',
     advertising: 'Advertising',
+    legal: 'Rights Notices',
+    privacy: 'Privacy Policy',
     topics: {
       business: { title: 'Business Inquiries', description: 'Advertising, brand partnerships, game promotion, and other collaborations.', subject: 'GoFurry Business Inquiry' },
       listings: { title: 'Listings & Corrections', description: 'Suggest websites, games, and events, or report inaccuracies in existing listings.', subject: 'GoFurry Content Feedback' },
@@ -89,6 +93,10 @@ export function Contact({ locale, region }: { locale: Locale; region: Region }) 
               <Link variant="footer" href={contactMailto(subject)} externalIcon aria-label={`${text.sendEmail} (${title})`}>{text.sendEmail}</Link>
               {id === 'business' &&
                 <InternalLink variant="footer" to={localizedPath('/advertising', locale, region)}>{text.advertising}</InternalLink>}
+              {id === 'rights' && <>
+                <InternalLink variant="footer" to={localizedPath('/legal', locale, region)} hash="rights-notices">{text.legal}</InternalLink>
+                <InternalLink variant="footer" to={localizedPath('/privacy', locale, region)} hash="rights">{text.privacy}</InternalLink>
+              </>}
             </div>
           </article>
         })}

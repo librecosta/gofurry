@@ -33,7 +33,11 @@ function content({ locale, region }: TermsProps, preview = false) {
       {section.id === 'intellectual-property' && <p>
         <Link href="https://github.com/librecosta/gofurry/blob/develop/LICENSE">{zh ? 'BSD 3-Clause 许可证' : 'BSD 3-Clause License'}</Link>
       </p>}
-      {section.id === 'infringement-notices' && <p>{contact}</p>}
+      {section.id === 'infringement-notices' && <p>{preview ? contact : (
+        <InternalLink to={localizedPath('/legal', locale, region)} hash="rights-notices">
+          {zh ? '权利通知与侵权处理' : 'Rights Notices and Infringement'}
+        </InternalLink>
+      )}</p>}
       {section.id === 'privacy' && !preview && <p>
         <InternalLink to={localizedPath('/privacy', locale, region)}>{zh ? '隐私政策（审核草稿）' : 'Privacy Policy (review draft)'}</InternalLink>
       </p>}
