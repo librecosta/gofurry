@@ -1,6 +1,6 @@
 # GoFurry 与 Admin 容器运行
 
-本地开发照常使用 Go 和 Vite 命令。服务器使用相同程序和 YAML。GoFurry API、SSR Web 和可选 Admin 各自运行，统一使用 [Compose](../compose/compose.yaml)。需要 Docker Engine 28+、Compose 2.33.1+ 和已有的 `librecosta-backend`。 [环回端口](https://docs.docker.com/engine/network/port-publishing/) · [默认路由](https://docs.docker.com/reference/compose-file/services/#gw_priority)
+本目录记录现有基础设施的容器运行方式。GoFurry 使用单一产品配置，资源、角色及 ACL 的原有名称取决于实际基础设施。本地开发照常使用 Go 和 Vite 命令。服务器使用相同程序和 YAML。GoFurry API、SSR Web 和可选 Admin 各自运行，统一使用 [Compose](../compose/compose.yaml)。需要 Docker Engine 28+、Compose 2.33.1+ 和已有的 `librecosta-backend`。 [环回端口](https://docs.docker.com/engine/network/port-publishing/) · [默认路由](https://docs.docker.com/reference/compose-file/services/#gw_priority)
 
 - 在仓库外准备私有 YAML，可参考 [GoFurry API](gofurry.example.yaml)、[Web](../compose/web.example.yaml) 和 [Admin](admin.example.yaml)。`API_CONFIG_FILE`、`WEB_CONFIG_FILE` 和 `ADMIN_CONFIG_FILE` 指向各自的运行文件。API 与 Admin 通过 `librecosta-postgres:5432` 使用独立 Runtime 角色。GoFurry Redis 使用 `librecosta-redis:6379` 和自己的 ACL。Goose 维护使用单独的 Migrator YAML，按 [数据库契约](database/README.md) 显式执行。
 - 默认在宿主 `127.0.0.1` 发布 Web 17320、API 17321、Admin 8082。应用在容器内分别监听 3000、8080、8082。SSR 通过 `http://gofurry-api:8080` 访问 GoFurry API。配置公开站点时设定实际的 `public_origin`。以下同源入口转发至 Web，由 Web 从请求 Cookie 解析公开内容模式。其余 `/api/` 请求继续访问 API。
