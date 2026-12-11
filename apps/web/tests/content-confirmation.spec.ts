@@ -31,7 +31,14 @@ test('confirmation opens without disclosing restricted data and resets on dismis
   const terms = dialog.getByRole('region', { name: 'Terms of Service', exact: true })
   await expect(terms).toBeFocused()
   await expect(terms.getByRole('heading', { level: 3 })).toHaveCount(16)
-  await expect(terms.getByRole('link', { name: /Privacy Policy/ })).toHaveCount(0)
+  const privacy = terms.getByRole('link', { name: 'Privacy Policy (review draft)' })
+  const [draft] = await Promise.all([page.waitForEvent('popup'), privacy.click()])
+  await expect(draft.getByRole('heading', { name: 'Privacy Policy', level: 1 })).toBeVisible()
+  await expect(draft.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex')
+  await expect(draft.locator('html')).toHaveAttribute('data-content-mode', 'SFW')
+  await draft.close()
+  await expect(accept).toBeDisabled()
+  expect((await context.cookies(intl)).some(cookie => cookie.name === 'gf-nsfw-confirmation')).toBe(false)
   await terms.getByRole('heading', { name: '16. Changes and General Provisions' }).scrollIntoViewIfNeeded()
   await expect(accept).toBeInViewport()
   await dialog.getByRole('checkbox').first().check()
@@ -113,6 +120,9 @@ test('old, invalid, expired and older-terms credentials retain SFW across reads'
     expect(results.headers()['x-gofurry-content-mode']).toBe('SFW')
     expect(await results.text()).not.toContain('Restricted browser fixture')
   }
+  const startPreference = { headers: { Cookie: 'gf-content-preference=NSFW; gf-main-content=NSFW' } }
+  expect(await (await request.get(intl + mainContentEndpoint, startPreference)).json()).toEqual({ mode: 'SFW' })
+  expect((await request.get(intl + restricted, startPreference)).status()).toBe(404)
   for (const data of [{ mode: 'NSFW' }, { ...confirmed, ageConfirmed: false },
     { ...confirmed, termsAccepted: false }, { ...confirmed, termsID: 'previous-terms' }]) {
     const response = await request.post(intl + mainContentEndpoint, { data, headers: { Origin: intl } })

@@ -46,6 +46,7 @@ test('information pages publish localized metadata and keep review drafts and pl
     '/advertising': { zh: 'GoFurry 面向 Furry 创作者、游戏开发者、社区及相关品牌提供广告与赞助合作', en: 'GoFurry offers display advertising and sponsorships for the furry community' },
     '/contact': { zh: '联系 GoFurry，咨询商务合作', en: 'Contact GoFurry about partnerships, listings and corrections' },
     '/terms': { zh: 'GoFurry 服务条款拟定稿', en: 'Draft GoFurry terms of service' },
+    '/privacy': { zh: 'GoFurry 隐私政策草稿', en: 'Draft GoFurry privacy policy' },
   }
   for (const path of ['/about', '/advertising', '/contact', '/terms', '/privacy', '/legal']) {
     for (const target of [path, prefix + path]) {
@@ -53,7 +54,7 @@ test('information pages publish localized metadata and keep review drafts and pl
       expect(response.status()).toBe(200)
       const html = await response.text()
       const description = descriptions[path]
-      if (!description || path === '/terms') {
+      if (!description || path === '/terms' || path === '/privacy') {
         expect(response.headers()['x-robots-tag']).toBe('noindex')
         expect(html).toContain('name="robots" content="noindex"')
       } else {
@@ -128,6 +129,58 @@ test('terms draft links to sixteen localized sections and follows the deployment
     const contact = main.getByRole('region', { name: text.contactHeading })
     await expect(contact.getByRole('link', { name: text.contact, exact: true })).toHaveAttribute('href', text.prefix + '/contact')
     await expect(contact.getByRole('link', { name: 'contact@librecosta.com' })).toHaveAttribute('href', 'mailto:contact@librecosta.com')
+  }
+})
+
+test('privacy draft offers localized sections, accessible tables and region-specific storage', async ({ page }) => {
+  const international = process.env.WEB_REGION === 'INTL'
+  const screenshots = process.env.PRIVACY_SCREENSHOTS
+  for (const [locale, mobile] of [['zh', false], ['en', true]] as const) {
+    const zh = locale === 'zh'
+    const prefix = (international ? 'en' : 'zh') === locale ? '' : '/' + locale
+    const path = prefix + '/privacy'
+    await page.setViewportSize(mobile ? { width: 360, height: 780 } : { width: 1440, height: 1000 })
+    await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: mobile ? 'dark' : 'light' })
+    await page.goto(path)
+    const main = page.getByRole('main')
+    await expect(main.getByRole('heading', { level: 1 })).toHaveText(zh ? '隐私政策' : 'Privacy Policy')
+    await expect(main.locator('time')).toHaveAttribute('datetime', '2026-12-11')
+    const entries = main.getByRole('navigation', { name: zh ? '目录' : 'Contents' }).getByRole('link')
+    const targets = ['scope', 'information', 'use', 'storage', 'third-parties', 'statistics', 'sharing',
+      'retention', 'rights', 'children', 'changes']
+    await expect(entries).toHaveCount(targets.length)
+    for (const [index, id] of targets.entries()) {
+      await expect(entries.nth(index)).toHaveAttribute('href', path + '#' + id)
+      await expect(main.locator('h2#' + id)).toHaveText(new RegExp(`^${index + 1}\\. `))
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(mobile ? 360 : 1440)
+    if (screenshots) await page.screenshot({ path: `${screenshots}/${process.env.WEB_REGION}-${locale}-overview.png` })
+
+    await entries.nth(3).focus()
+    await page.keyboard.press('Enter')
+    await expect(page).toHaveURL(new RegExp(path + '#storage$'))
+    await expect(main.locator('h2#storage')).toBeFocused()
+    const storage = main.getByRole('table', { name: zh ? '浏览器存储清单' : 'Browser storage' })
+    await expect(storage.getByRole('row')).toHaveCount(international ? 8 : 6)
+    await expect(storage.getByText('IndexedDB', { exact: true })).toBeVisible()
+    await expect(storage.getByRole('row', { name: /NSFW/ })).toHaveCount(international ? 1 : 0)
+    if (mobile) {
+      const viewport = main.getByRole('region', { name: 'Browser storage', exact: true })
+      expect(await viewport.evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0)
+      await page.setViewportSize({ width: 320, height: 780 })
+      await viewport.focus()
+      await page.keyboard.press('ArrowRight')
+      await expect.poll(() => viewport.evaluate(element => element.scrollLeft)).toBeGreaterThan(0)
+      await page.setViewportSize({ width: 360, height: 780 })
+    }
+    if (screenshots) await page.screenshot({ path: `${screenshots}/${process.env.WEB_REGION}-${locale}-storage.png` })
+    const vendors = main.getByRole('table', { name: zh ? '第三方服务及数据流' : 'Third-party services and data flows' })
+    await expect(vendors.getByRole('row')).toHaveCount(6)
+    await expect(vendors.getByRole('row', { name: /DuckDuckGo/ }).getByRole('link')).toHaveAttribute('href', 'https://duckduckgo.com/privacy')
+    const changes = main.locator('#changes').locator('..')
+    await expect(changes.getByRole('link', { name: 'contact@librecosta.com' })).toHaveAttribute('href', 'mailto:contact@librecosta.com')
+    await expect(changes.getByRole('link', { name: zh ? '联系我们' : 'Contact', exact: true })).toHaveAttribute('href', prefix + '/contact')
+    await expect(changes.getByRole('link', { name: /Terms of Service|服务条款/ })).toHaveAttribute('href', prefix + '/terms')
   }
 })
 
@@ -380,7 +433,7 @@ test('public search renders the requested language and only accepts a keyword an
 })
 
 test('the document gauge follows native scrolling and stays scoped to the main site', async ({ page }) => {
-  await page.goto('/privacy')
+  await page.goto('/legal')
   const gauge = page.locator('[data-document-scroll-gauge]')
   await expect(gauge).toHaveCount(1)
   await expect(gauge).toBeHidden()

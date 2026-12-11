@@ -35,7 +35,7 @@ function content({ locale, region }: TermsProps, preview = false) {
       </p>}
       {section.id === 'infringement-notices' && <p>{contact}</p>}
       {section.id === 'privacy' && !preview && <p>
-        <InternalLink to={localizedPath('/privacy', locale, region)}>{zh ? '隐私政策（待完成）' : 'Privacy Policy (pending)'}</InternalLink>
+        <InternalLink to={localizedPath('/privacy', locale, region)}>{zh ? '隐私政策（审核草稿）' : 'Privacy Policy (review draft)'}</InternalLink>
       </p>}
       {section.id === 'updates-and-contact' && <>
         <p>{contact}</p>

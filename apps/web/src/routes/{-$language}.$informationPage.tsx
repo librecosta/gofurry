@@ -6,6 +6,7 @@ import { About, aboutDescription } from '../information/about'
 import { AdvertisingPage, advertisingDescription } from '../information/advertising'
 import { Contact, contactDescription } from '../information/contact'
 import { InformationLayout } from '../information/layout'
+import { Privacy, privacyDescription } from '../information/privacy'
 import { Terms, termsDescription } from '../information/terms'
 import { localizedPath, type Locale, type Region } from '../locale-path'
 import { footerInformationGroups } from '../main/destinations'
@@ -22,6 +23,7 @@ const documents: Partial<Record<(typeof pages)[number]['path'], InformationDocum
   '/advertising': { Content: AdvertisingPage, description: advertisingDescription },
   '/contact': { Content: Contact, description: contactDescription },
   '/terms': { Content: Terms, description: termsDescription, reviewOnly: true },
+  '/privacy': { Content: Privacy, description: privacyDescription, reviewOnly: true },
 }
 
 const preparing = { en: 'This page is being prepared.', zh: '此页面的内容正在准备中。' }

@@ -13,6 +13,7 @@ const copy = {
     description: '此模式可能包含不适宜未成年人浏览的作品资料及第三方链接。',
     terms: '服务条款',
     read: '阅读完整服务条款',
+    privacy: '隐私政策（审核草稿）',
     draft: '待正式法律审阅的拟定稿，仅供开发验收。',
     age: '我已年满 18 周岁，并达到所在地法律要求的访问年龄。',
     accept: '我已阅读并同意服务条款。',
@@ -26,6 +27,7 @@ const copy = {
     description: 'This mode may include information about works and third-party links unsuitable for minors.',
     terms: 'Terms of Service',
     read: 'Read the full Terms of Service',
+    privacy: 'Privacy Policy (review draft)',
     draft: 'Draft pending legal review, for development review only.',
     age: 'I confirm that I am at least 18 years old and meet the legal age requirements in my jurisdiction.',
     accept: 'I have read and agree to the Terms of Service.',
@@ -82,6 +84,8 @@ export default function ContentConfirmation({ locale, open, onClose, onAccept, f
         <span className={styles.age}>18+</span>
         <InternalLink to={localizedPath('/terms', locale, 'INTL')} target="_blank" rel="noopener"
           preload={false}>{text.read}</InternalLink>
+        <InternalLink to={localizedPath('/privacy', locale, 'INTL')} target="_blank" rel="noopener"
+          preload={false}>{text.privacy}</InternalLink>
       </div>
       <p className={styles.draft}>{text.draft}</p>
       <TermsForConfirmation locale={locale} region="INTL" />
