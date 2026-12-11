@@ -3,7 +3,7 @@ server:
   # Empty by default. List only your actual proxy peer IPs/CIDRs, never 0.0.0.0/0.
   trusted_proxies: []
   # web_read_token: set the same private 32-byte base64url token in the Web YAML
-  # nsfw_preview: false # isolated INTL development only, with a loopback listener and web_read_token
+  # nsfw_preview: false # isolated development only, with a loopback listener and web_read_token
 logging:
   slow_request: 1s
 
@@ -28,13 +28,13 @@ qweather:
   private_key_path: data/private/qweather/gofurry-dev-private.pem
   proxy_url: ""
 
-# Enabled by default in both regions. An explicit false disables suggestions.
+# Enabled by default. An explicit false disables suggestions.
 # Blank proxy_url means direct access, never HTTP_PROXY discovery.
 search_suggestions:
   enabled: true
   proxy_url: ""
 
-# Existing regional Redis, optional local fallback if blank/unavailable.
+# Redis is optional. Blank or unavailable Redis uses bounded local fallback.
 # Username is only needed for ACL authentication. Credentials stay in private YAML.
 # Alternatively set only redis.url with an authenticated redis:// or rediss:// URL.
 redis:
@@ -55,13 +55,13 @@ storage: null
 #   secret_access_key: <private>
 #   public_base_url: https://<verified-development-cdn>
 
-# Optional, independent for every CN/INTL deployment. No static catalog fallback.
+# The GoFurry catalog database. No static catalog fallback.
 database: null
 # database:
 #   host: 127.0.0.1
 #   port: 5432
-#   name: gofurry_cn
-#   user: gofurry_cn
+#   name: gofurry
+#   user: gofurry_runtime
 #   password: ""
 #   ssl_mode: disable
 #   ssl_root_cert: /run/gofurry/postgres-ca.pem # Optional absolute CA file for verify-full
@@ -71,31 +71,30 @@ database: null
 #   max_connection_lifetime: 30m
 #   max_connection_idle_time: 5m
 
-# Requires an explicitly migrated regional database. Enables daily UTC close and compaction.
+# Requires an explicitly migrated database. Enables daily UTC close and compaction.
 yearbook:
   enabled: false
 
-# Heat uses the migrated regional PostgreSQL database. Events are disabled
+# Heat uses the migrated PostgreSQL database. Events are disabled
 # unless a private 32-byte base64url key, the exact origin and Redis are set.
 navigation:
   heat_enabled: false
-  # interaction_origin: https://<regional-web-origin>
+  # interaction_origin: https://gofurry.com
   # interaction_hmac_key: <private-unpadded-base64url>
 
 # Disabled unless complete. Generate 32 crypto/rand bytes as unpadded base64url.
 # Token goes only in private YAML. Database is required. R2 storage is required for media operations.
-# Admin must use the same region. New uploads: 16:9 AVIF + WebP.
+# New uploads: 16:9 AVIF + WebP.
 management: null
 # management:
 #   address: 127.0.0.1:17324
 #   token: <private-random-32-byte-base64url>
 #   harvest_source_token: <private-distinct-harvest-source-credential>
 
-# Optional regional Harvest V2 result ingestion. Each deployment has its
-# own PostgreSQL inventory, private source credential and results credential.
+# Optional Harvest V2 result ingestion with separate inventory and results credentials.
 harvest: null
 # harvest:
 #   url: http://127.0.0.1:18082
-#   results_token: <private-regional-harvest-product-credential>
+#   results_token: <private-harvest-product-credential>
 #   poll_interval: 60s
 #   page_size: 32

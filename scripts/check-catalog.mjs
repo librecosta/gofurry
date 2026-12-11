@@ -145,6 +145,15 @@ try {
   const redisAddress = run('docker', ['port', redisContainer, '6379/tcp'], root, process.env, true)
   if (!/^127\.0\.0\.1:\d+$/.test(redisAddress)) throw new Error('Redis fixture must be published on loopback only')
   await waitFor(() => spawnSync('docker', ['exec', redisContainer, 'redis-cli', 'ping'], { stdio: 'ignore' }).status === 0, 'Redis fixture')
+  const redisPassword = randomBytes(32).toString('base64url')
+  const [directive, redisUser, ...acl] = (await readFile(join(root, 'deploy', 'database', 'redis.acl.example'), 'utf8')).trim().split(/\s+/)
+  if (directive !== 'user') throw new Error('Invalid production Redis ACL template')
+  const redisCLI = (...args) => run('docker', ['exec', redisContainer, 'redis-cli', ...args], root, process.env, true)
+  if (redisCLI('ACL', 'SETUSER', redisUser, ...acl.map(rule => rule === '>REPLACE_WITH_PRIVATE_PASSWORD' ? '>' + redisPassword : rule),
+    '~gofurry:v1:{catalog-sfw}:*', '~gofurry:v1:{catalog-nsfw}:*') !== 'OK') throw new Error('Cannot install the production Redis ACL')
+  if (redisCLI('ACL', 'DRYRUN', redisUser, 'GET', 'gofurry:v1:{gofurry}:fixture') !== 'OK' ||
+      redisCLI('ACL', 'DRYRUN', redisUser, 'GET', 'other-service:key') === 'OK' ||
+      redisCLI('ACL', 'DRYRUN', redisUser, 'FLUSHALL') === 'OK') throw new Error('Unexpected production Redis ACL scope')
   const fixtures = {}
   const used = new Set([databasePort])
   async function port() {
@@ -227,6 +236,8 @@ yearbook:
   enabled: true
 redis:
   address: ${redisAddress}
+  username: ${redisUser}
+  password: "${redisPassword}"
   key_prefix: "gofurry:v1:{catalog-${mode.toLowerCase()}}:"
 navigation:
   heat_enabled: ${mode === 'SFW'}

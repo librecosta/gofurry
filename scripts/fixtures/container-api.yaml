@@ -1,0 +1,7 @@
+server:
+  address: 0.0.0.0:8080
+logging:
+  slow_request: 1s
+storage: null
+yearbook:
+  enabled: false

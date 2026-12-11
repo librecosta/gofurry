@@ -3,7 +3,11 @@ import { execFileSync } from 'node:child_process'
 import { resolve } from 'node:path'
 
 const project = `gofurry-smoke-${process.pid}`
-const options = { encoding: 'utf8', env: { ...process.env, WEB_PORT: '0', API_PORT: '0', WEB_CONFIG_FILE: resolve('deploy/compose/web.example.yaml'), API_CONFIG_FILE: resolve('deploy/compose/config.example.yaml') }, timeout: 60_000 }
+const fixtures = resolve('scripts/fixtures')
+const options = { encoding: 'utf8', env: {
+  ...process.env, WEB_PORT: '0', API_PORT: '0', API_DATA_DIR: fixtures,
+  WEB_CONFIG_FILE: resolve(fixtures, 'container-web.yaml'), API_CONFIG_FILE: resolve(fixtures, 'container-api.yaml'),
+}, timeout: 60_000 }
 const backend = `${project}-backend`
 const docker = (...args) => execFileSync('docker', args, options).trim()
 const compose = (...args) => execFileSync('docker', ['compose', '-p', project, '-f', 'deploy/compose/compose.yaml', '-f', '-', ...args], {
@@ -12,6 +16,7 @@ const compose = (...args) => execFileSync('docker', ['compose', '-p', project, '
 }).trim()
 docker('network', 'create', '--internal', backend)
 try {
+  assert.deepEqual(compose('config', '--services').split(/\r?\n/).sort(), ['api', 'web'])
   console.log(compose('up', '--no-build', '--wait', '--wait-timeout', '45'))
   for (const [service, port] of [['web', '3000'], ['api', '8080']]) {
     const address = compose('port', service, port)
@@ -34,6 +39,8 @@ try {
     assert.deepEqual(container.HostConfig.LogConfig, { Type: 'local', Config: { compress: 'true', 'max-file': '3', 'max-size': '5m' } })
     if (service === 'api') {
       assert.ok(container.Mounts.some((m) => m.Destination === '/etc/gofurry/config.yaml' && m.RW === false))
+      assert.ok(container.Mounts.some((m) => m.Destination === '/etc/gofurry/data' && m.RW === false))
+      assert.deepEqual(Object.keys(container.HostConfig.PortBindings), ['8080/tcp'])
       assert.ok(!container.Config.Env.some((v) => v.startsWith('APP_ENV=') || v.startsWith('API_ADDR=')))
     }
     assert.notEqual(container.Config.User, 'root')

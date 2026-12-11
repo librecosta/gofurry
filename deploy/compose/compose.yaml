@@ -1,20 +1,27 @@
 name: gofurry
 
-x-logging: &logging
-  driver: local
-  options:
-    max-size: '5m'
-    max-file: '3'
-    compress: 'true'
+x-runtime: &runtime
+  restart: unless-stopped
+  stop_grace_period: 20s
+  logging:
+    driver: local
+    options:
+      max-size: '5m'
+      max-file: '3'
+      compress: 'true'
 
 services:
   web:
+    <<: *runtime
     image: ${GOFURRY_WEB_IMAGE:-gofurry-web:local}
     build:
       context: ../..
       dockerfile: apps/web/Dockerfile
     ports:
       - '127.0.0.1:${WEB_PORT:-17320}:3000'
+    networks:
+      default:
+        ipv4_address: 172.29.96.2
     environment:
       GOFURRY_WEB_CONFIG_FILE: /etc/gofurry/web.yaml
     volumes:
@@ -24,10 +31,9 @@ services:
         read_only: true
         bind:
           create_host_path: false
-    logging: *logging
-    stop_grace_period: 20s
 
   api:
+    <<: *runtime
     image: ${GOFURRY_API_IMAGE:-gofurry-api:local}
     build:
       context: ../..
@@ -37,6 +43,7 @@ services:
     networks:
       default:
         aliases: [gofurry-api]
+        ipv4_address: 172.29.96.3
         gw_priority: 1
       backend: {}
     volumes:
@@ -46,28 +53,19 @@ services:
         read_only: true
         bind:
           create_host_path: false
-    logging: *logging
-    stop_grace_period: 20s
-
-  admin:
-    profiles: [ops]
-    image: ${ADMIN_IMAGE:-librecosta-admin:local}
-    ports:
-      - '127.0.0.1:${ADMIN_PORT:-8082}:8082'
-    networks:
-      default: {gw_priority: 1}
-      backend: {}
-    volumes:
       - type: bind
-        source: ${ADMIN_CONFIG_FILE:-./admin.yaml}
-        target: /run/admin/config.yaml
+        source: ${API_DATA_DIR:-./data}
+        target: /etc/gofurry/data
         read_only: true
         bind:
           create_host_path: false
-    logging: *logging
-    stop_grace_period: 20s
 
 networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.29.96.0/28
+          gateway: 172.29.96.1
   backend:
     name: librecosta-backend
     external: true

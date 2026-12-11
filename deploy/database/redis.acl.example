@@ -1,0 +1,1 @@
+user gofurry on resetpass >REPLACE_WITH_PRIVATE_PASSWORD resetkeys resetchannels clearselectors -@all ~gofurry:v1:{gofurry}:* +hello +ping +eval +evalsha +get +set +incr +expire +del +time +zadd +zremrangebyscore +zcard +zrange +zrem +pttl +pexpire

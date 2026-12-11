@@ -1,6 +1,7 @@
 package platform
 
 import (
+	"encoding/base64"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,10 +11,29 @@ import (
 const validYAML = "server:\n  address: 127.0.0.1:17321\nlogging:\n  slow_request: 1s\n"
 
 func TestRuntimeExamples(t *testing.T) {
-	for _, relative := range []string{"config.example.yaml", "deploy/compose/config.example.yaml"} {
-		if _, err := LoadConfig(filepath.Join("..", "..", "..", "..", relative)); err != nil {
-			t.Fatalf("%s: %v", relative, err)
-		}
+	if _, err := LoadConfig("../../../../config.example.yaml"); err != nil {
+		t.Fatal(err)
+	}
+	production, err := os.ReadFile("../../../../deploy/compose/config.example.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	config := string(production)
+	for i, placeholder := range []string{"base64url-32-byte-web-token", "base64url-32-byte-admin-token",
+		"distinct-inventory-token", "distinct-product-results-token", "base64url-32-byte-interaction-key"} {
+		token := base64.RawURLEncoding.EncodeToString([]byte(strings.Repeat(string(rune('a'+i)), 32)))
+		config = strings.ReplaceAll(config, "<"+placeholder+">", token)
+	}
+	file := filepath.Join(t.TempDir(), "production.yaml")
+	if err := os.WriteFile(file, []byte(config), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := LoadConfig(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Server.NSFWPreview || cfg.Management == nil || cfg.Management.Address != "172.29.96.3:17324" || cfg.Harvest == nil {
+		t.Fatal("production configuration must use SFW and private management with Harvest")
 	}
 }
 

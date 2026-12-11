@@ -21,13 +21,13 @@ func (c *Config) validateHarvest() error {
 		return nil
 	}
 	if c.Database == nil {
-		return errors.New("harvest requires a regional database")
+		return errors.New("harvest requires a GoFurry database")
 	}
 	if !validServiceOrigin(h.URL) {
 		return errors.New("harvest.url requires an HTTPS or private HTTP origin")
 	}
 	if !harvestToken.MatchString(h.ResultsToken) {
-		return errors.New("harvest.results_token requires a URL-safe regional product credential")
+		return errors.New("harvest.results_token requires a URL-safe product credential")
 	}
 	if c.Management != nil && (h.ResultsToken == c.Management.HarvestSourceToken || h.ResultsToken == c.Management.Token) {
 		return errors.New("Harvest results, inventory and management credentials must be distinct")

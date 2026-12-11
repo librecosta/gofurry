@@ -12,6 +12,8 @@ test-results/
 *.log
 config.yaml
 /deploy/compose/web.yaml
+/deploy/compose/migrate.yaml
+/deploy/compose/data/
 /data/geoip/
 /data/cities/
 /data/private/

@@ -113,31 +113,11 @@ Catalog/preference checks: `pnpm --filter @gofurry/web exec playwright test sear
 
 With the development API running, use the native Start live Playwright configuration for suggestions and wallpapers. Use PLAYWRIGHT_CHANNEL=chrome to select installed Chrome. Tests use explicit fixture configuration.
 
-## Containers and logs
+## Production deployment
 
-Copy `deploy/compose/config.example.yaml` to `deploy/compose/config.yaml` and `deploy/compose/web.example.yaml` to `deploy/compose/web.yaml`. The API listens on port 8080 inside the container. Containers use the existing `librecosta-backend` network.
-
-```sh
-task build:linux
-task build:web
-docker compose -f deploy/compose/compose.yaml config --quiet
-docker compose -f deploy/compose/compose.yaml up --build --wait
-docker compose -f deploy/compose/compose.yaml down
-```
-
-The Compose project manages GoFurry API, Web, and the optional Admin service. Host ports default to loopback **17320/17321**, overridable with `WEB_PORT` / `API_PORT`; internal ports stay 3000/8080. `API_CONFIG_FILE` optionally chooses the bind-mount source path, not application fields. YAML is mounted read-only at `/etc/gofurry/config.yaml`; there is no API Compose `environment` / `env_file`. Missing files fail instead of creating directories. Web reads its separate YAML mounted at /etc/gofurry/web.yaml. WEB_CONFIG_FILE selects the host mount path.
-
-Images run non-root, have readiness probes and a 20-second stop window. Logs go to stdout/stderr; Docker `local` rotates at **5m × 3**, compressed. Runtime logging suppresses fast successful requests and probes; errors (including failed probes), slow requests and lifecycle events remain. API slow threshold comes from YAML; Web uses one second. Request logs allowlist route templates/status/duration/IDs, excluding credentials and bodies. Framework banner lines may remain plain text.
-
-If Docker Hub is unreachable, the equivalent official image mirror is supported:
-
-```sh
-docker compose -f deploy/compose/compose.yaml build --build-arg NODE_IMAGE=public.ecr.aws/docker/library/node:24.22.1-bookworm-slim
-```
-
-Production Go compilation runs on the host with Go 1.27.3 and `GOTOOLCHAIN=local`; frontend compilation uses a disposable Node 24.22.1 / pnpm 12.8.1 container. The host needs Go, Task and Docker. `task build:linux` writes the static API to `bin/linux/amd64/api`; `ARCH=arm64` selects an ARM64 artifact and requires the matching Docker `--platform linux/arm64`. The API Dockerfile copies that binary and the existing migration SQL. `task build:web` clears old output, builds SSR from the lockfile in Docker with a dependency cache, then exports `apps/web/.output`. The Web runtime Dockerfile copies that output into a Node-only runtime. `task check:docker` builds both artifacts before packaging. Runtime Docker contexts allow only artifacts and migration files; the separate frontend build context allows the required source and lockfiles. Runtime YAML, secrets and data remain read-only external mounts.
-
-The [container notes](deploy/cn/README.md) cover the shared middleware network, optional Admin and explicit database maintenance.
+Follow the [deployment guide](deploy/README.md) for the Web and API,
+external middleware, database roles, migrations, private Management and
+production ingress. Admin has its own deployment.
 
 ## Verification
 

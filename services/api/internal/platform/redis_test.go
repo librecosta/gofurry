@@ -89,15 +89,11 @@ func TestRedisConfigSingleYAML(t *testing.T) {
 	}
 }
 
-func TestCNRedisTransport(t *testing.T) {
-	cfg, err := LoadConfig("../../../../deploy/cn/gofurry.example.yaml")
-	if err != nil || cfg.Redis == nil {
-		t.Fatal("production configuration failed to load", err)
-	}
-	plain := NewRedis(cfg.Redis)
+func TestRedisTransport(t *testing.T) {
+	plain := NewRedis(&RedisConfig{Address: "librecosta-redis:6379", Username: "gofurry", Password: "synthetic"})
 	defer plain.Close()
 	o := plain.Options()
-	if o.Addr != "librecosta-redis:6379" || o.Username != "gofurry_cn" || o.Password != cfg.Redis.Password || o.TLSConfig != nil {
+	if o.Addr != "librecosta-redis:6379" || o.Username != "gofurry" || o.Password != "synthetic" || o.TLSConfig != nil {
 		t.Fatal("split Redis configuration changed")
 	}
 	for _, mode := range []string{"redis", "rediss"} {

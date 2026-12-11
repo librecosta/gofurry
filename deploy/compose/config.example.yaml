@@ -1,9 +1,63 @@
-# Copy to config.yaml here. Configure the Web upstream in web.yaml.
+# Production API YAML. Supply the real addresses, secrets and approved resource identifiers.
 server:
   address: 0.0.0.0:8080
-  # web_read_token: set the same private 32-byte base64url token in the Web YAML
+  trusted_proxies: [172.29.96.1, 172.29.96.2]
+  web_read_token: "<base64url-32-byte-web-token>"
+  nsfw_preview: false
 logging:
   slow_request: 1s
-storage: null
+database:
+  host: librecosta-postgres
+  port: 5432
+  name: gofurry
+  user: gofurry_runtime
+  password: "<runtime-password>"
+  ssl_mode: disable # private same-host backend only; for TLS use verify-full
+  # ssl_root_cert: /etc/gofurry/data/postgres-ca.pem
+  connect_timeout: 3s
+  max_connections: 8
+  min_connections: 0
+  max_connection_lifetime: 30m
+  max_connection_idle_time: 5m
+redis:
+  address: librecosta-redis:6379
+  username: gofurry
+  password: "<redis-acl-password>"
+  key_prefix: "gofurry:v1:{gofurry}:"
+  db: 0
+storage:
+  endpoint: https://s3.example.invalid
+  region: auto
+  bucket: gofurry
+  access_key_id: "<bucket-access-key>"
+  secret_access_key: "<bucket-secret-key>"
+  public_base_url: https://media.example.invalid
+management:
+  address: 172.29.96.3:17324
+  token: "<base64url-32-byte-admin-token>"
+  harvest_source_token: "<distinct-inventory-token>"
+harvest:
+  url: https://harvest.example.invalid
+  results_token: "<distinct-product-results-token>"
+  poll_interval: 60s
+  page_size: 32
 yearbook:
+  enabled: true
+navigation:
+  heat_enabled: true
+  interaction_origin: https://gofurry.com
+  interaction_hmac_key: "<base64url-32-byte-interaction-key>"
+geoip:
+  database_path: "" # data/geoip/dbip-city-lite.mmdb
+cities:
+  index_path: "" # data/cities/cities.json
+qweather:
   enabled: false
+  # api_host: "<provider-assigned-hostname>"
+  # developer_id: "<provider-developer-id>"
+  # project_id: "<provider-project-id>"
+  # credential_id: "<provider-credential-id>"
+  # private_key_path: data/qweather/private.pem
+search_suggestions:
+  enabled: true
+  proxy_url: ""

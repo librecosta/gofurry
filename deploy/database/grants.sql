@@ -1,0 +1,31 @@
+\set ON_ERROR_STOP on
+BEGIN;
+DO $$
+BEGIN
+    IF current_database() <> 'gofurry' OR current_user <> 'gofurry_migrator' THEN
+        RAISE EXCEPTION 'Connect to gofurry as gofurry_migrator';
+    END IF;
+END
+$$;
+REVOKE ALL ON DATABASE gofurry FROM PUBLIC;
+GRANT CONNECT ON DATABASE gofurry TO gofurry_runtime;
+REVOKE ALL ON SCHEMA public FROM PUBLIC;
+GRANT USAGE ON SCHEMA public TO gofurry_runtime;
+REVOKE EXECUTE ON ALL ROUTINES IN SCHEMA public FROM PUBLIC;
+ALTER DEFAULT PRIVILEGES REVOKE EXECUTE ON ROUTINES FROM PUBLIC;
+GRANT EXECUTE ON ALL ROUTINES IN SCHEMA public TO gofurry_runtime;
+
+SELECT format('GRANT SELECT ON public.%I TO gofurry_runtime', relname),
+       CASE
+         WHEN relkind NOT IN ('r', 'p') THEN NULL
+         WHEN relname IN ('management_operations', 'catalog_publication_decisions',
+                          'wallpaper_audit_logs', 'site_navigation_reviews')
+           THEN format('GRANT INSERT ON public.%I TO gofurry_runtime', relname)
+         ELSE format('GRANT INSERT, UPDATE, DELETE ON public.%I TO gofurry_runtime', relname)
+       END
+FROM pg_class
+WHERE relnamespace = 'public'::regnamespace
+  AND relkind IN ('r', 'p', 'v', 'm') AND relname <> 'goose_db_version'
+ORDER BY relname
+\gexec
+COMMIT;
