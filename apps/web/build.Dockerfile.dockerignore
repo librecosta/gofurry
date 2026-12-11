@@ -6,6 +6,11 @@
 !apps/
 !apps/web/
 !apps/web/**
+!services/
+!services/api/
+!services/api/internal/
+!services/api/internal/catalog/
+!services/api/internal/catalog/game_genre_palette.json
 **/node_modules
 **/.output
 **/dist
