@@ -183,15 +183,23 @@ test('TBA appends scoped pages and remains idle until opened', async ({ page, co
 
 test('annual event review excludes cancelled and unfinished events and includes both covered years', async ({ page }) => {
   async function openEventReview(year: number) {
+    let reviewLoaded = false
     const reviewResponse = page.waitForResponse(response => {
       const url = new URL(response.url())
       return url.pathname.includes('/_serverFn/') && decodeURIComponent(url.search).includes('"review"')
-    })
-    await page.goto(`${preview}/games/yearbook/${year}`)
-    const attention = page.getByRole('region', { name: 'Community attention' })
-    // The review loads when its placeholder immediately before this section intersects the viewport.
-    await attention.evaluate(element => element.scrollIntoView({ block: 'center' }))
-    expect((await reviewResponse).ok()).toBe(true)
+    }).then(response => { reviewLoaded = true; return response })
+    const revealReview = async () => {
+      await page.goto(`${preview}/games/yearbook/${year}`)
+      const attention = page.getByRole('region', { name: 'Community attention' })
+      // Earlier lazy sections can shift the review placeholder while the yearbook hydrates.
+      await expect.poll(async () => {
+        if (reviewLoaded) return true
+        await attention.evaluate(element => element.scrollIntoView({ block: 'center', behavior: 'instant' }))
+        return reviewLoaded
+      }).toBe(true)
+    }
+    const [response] = await Promise.all([reviewResponse, revealReview()])
+    expect(response.ok()).toBe(true)
   }
   for (const year of [2020, 2021]) {
     await openEventReview(year)
