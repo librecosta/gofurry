@@ -105,12 +105,7 @@ func (s *Service) projectGalleryItem(row dbgen.ListGameAssetPresentationRow) *Pu
 		name = ""
 	}
 	thumbnail := publicMediaURL(urls["poster"], "")
-	sources := SteamMovieSources{
-		MP4480: publicMediaURL(urls["mp4_480"], ".mp4"), MP4Max: publicMediaURL(urls["mp4_max"], ".mp4"),
-		WebM480: publicMediaURL(urls["webm_480"], ".webm"), WebMMax: publicMediaURL(urls["webm_max"], ".webm"),
-		HLSH264:  publicMediaURL(urls["hls_h264"], ".m3u8"),
-		DASHH264: publicMediaURL(urls["dash_h264"], ".mpd"), DASHAV1: publicMediaURL(urls["dash_av1"], ".mpd"),
-	}
+	sources := steamGallerySources(urls)
 	if name == "" && thumbnail == "" && sources == (SteamMovieSources{}) {
 		return nil
 	}
@@ -120,6 +115,15 @@ func (s *Service) projectGalleryItem(row dbgen.ListGameAssetPresentationRow) *Pu
 		out.Movie.Highlight = &row.Highlight.Bool
 	}
 	return &out
+}
+
+func steamGallerySources(urls map[string]string) SteamMovieSources {
+	return SteamMovieSources{
+		MP4480: publicMediaURL(urls["mp4_480"], ".mp4"), MP4Max: publicMediaURL(urls["mp4_max"], ".mp4"),
+		WebM480: publicMediaURL(urls["webm_480"], ".webm"), WebMMax: publicMediaURL(urls["webm_max"], ".webm"),
+		HLSH264:  publicMediaURL(urls["hls_h264"], ".m3u8"),
+		DASHH264: publicMediaURL(urls["dash_h264"], ".mpd"), DASHAV1: publicMediaURL(urls["dash_av1"], ".mpd"),
+	}
 }
 
 func (s *Service) readPublicGameGallery(ctx context.Context, q *dbgen.Queries, id, locale string, revision, after int64) (*PublicGameGallery, error) {

@@ -234,7 +234,7 @@ func TestNativeV2Results(t *testing.T) {
 	require(s.Tick(ctx))
 	count(1, "SELECT count(*) FROM game_source_metadata WHERE game_source_id=$1 AND epoch IS NULL AND payload->>'name'=$2 AND egress_region=$3", source, detailsName, egress)
 	count(1, `SELECT count(*) FROM games g JOIN game_localizations l ON l.game_id=g.id
-         WHERE g.id=$1 AND g.revision=1 AND l.locale='en' AND l.name='Editorial name' AND l.summary='Editorial summary'
+         WHERE g.id=$1 AND g.revision=2 AND l.locale='en' AND l.name='Editorial name' AND l.summary='Editorial summary'
           AND l.text_source_id IS NULL AND l.text_observation_id IS NULL`, game)
 	count(0, "SELECT count(*) FROM harvest_v2_result_current WHERE provider='steam' AND egress_region=$1", productEgress)
 	count(2, "SELECT count(*) FROM game_steam_events WHERE game_source_id=$1 AND target_id IS NULL AND requested_locale IS NULL", source)
@@ -248,8 +248,8 @@ func TestNativeV2Results(t *testing.T) {
 	count(1, "SELECT count(*) FROM game_evidence_news WHERE gid='33' AND value->>'title'='Fixture News'")
 	count(2, `SELECT count(*) FROM game_asset_variants p JOIN game_assets a ON a.id=p.asset_id WHERE a.game_id=$1 AND a.source_role='library_capsule'
 	  AND p.variant_key IN ('standard','2x') AND a.source_candidate`, game)
-	count(8, `SELECT count(*) FROM game_asset_variants p JOIN game_assets a ON a.id=p.asset_id WHERE a.game_id=$1 AND a.source_role='movie'`, game)
-	count(2, `SELECT count(*) FROM game_asset_variants p JOIN game_assets a ON a.id=p.asset_id WHERE a.game_id=$1 AND a.source_role='screenshot'`, game)
+	count(8, `SELECT count(*) FROM game_asset_variants p JOIN game_assets a ON a.id=p.asset_id WHERE a.game_id=$1 AND a.source_candidate AND a.source_role='movie'`, game)
+	count(2, `SELECT count(*) FROM game_asset_variants p JOIN game_assets a ON a.id=p.asset_id WHERE a.game_id=$1 AND a.source_candidate AND a.source_role='screenshot'`, game)
 	require(s.Tick(ctx))
 	require(s.Tick(ctx))
 	count(1, "SELECT count(*) FROM harvest_v2_result_sync WHERE provider='steam' AND cursor='steam15'")
@@ -313,6 +313,10 @@ func TestNativeV2Results(t *testing.T) {
 	const resources = `SELECT count(*) FROM game_asset_variants WHERE asset_id=$1`
 	count(8, resources, movie)
 	count(1, resources+` AND variant_key='full' AND url LIKE '%/shot.jpg'`, screenshot)
+	count(3, "SELECT count(*) FROM game_asset_library WHERE game_id=$1", game)
+	count(2, "SELECT count(*) FROM game_asset_presentation_items WHERE game_id=$1 AND surface='draft' AND slot='gallery'", game)
+	count(1, "SELECT count(*) FROM game_asset_presentation_items WHERE game_id=$1 AND surface='draft' AND slot='portrait'", game)
+	count(0, "SELECT count(*) FROM game_asset_presentations WHERE game_id=$1 AND surface='published'", game)
 	partialRich := strings.Replace(rich, `"is_free":false`, `"invalid":["website"],"is_free":false`, 1)
 	delta("steam19", entry(19, "rich_details", `{"language":"english","market":"HK"}`, "6", "partial", partialRich, now.Add(-2*time.Hour)))
 	count(1, "SELECT count(*) FROM harvest_v2_result_current WHERE provider='steam' AND section='rich_details' AND position=19 AND partial")
@@ -340,6 +344,7 @@ func TestNativeV2Results(t *testing.T) {
 	}
 	count(1, "SELECT count(*) FROM harvest_v2_result_sync WHERE provider='steam' AND cursor='steam30'")
 	count(4, "SELECT count(*) FROM game_price_observations WHERE game_source_id=$1", source)
+	count(3, "SELECT count(*) FROM game_asset_presentation_items WHERE game_id=$1 AND surface='draft'", game)
 
 	unboundGame, unboundSource := uuid.NewV7(), uuid.NewV7()
 	tx, err = pool.Begin(ctx)
@@ -389,6 +394,18 @@ func TestNativeV2Results(t *testing.T) {
 	count(1, "SELECT count(*) FROM game_source_media WHERE game_source_id=$1 AND capability='steam.assets'", source)
 	count(2, "SELECT count(*) FROM game_player_daily d CROSS JOIN LATERAL jsonb_each(d.samples) p WHERE d.game_source_id=$1", source)
 	count(1, "SELECT count(*) FROM game_steam_events WHERE id=$1 AND egress_region='jp' AND actual_egress_region='us'", article)
+	// An operator's removal must survive a subsequent change to a source URL.
+	editor := catalog.New(pool)
+	const publicID = "1111111111111111"
+	var revision int64
+	require(pool.QueryRow(ctx, "SELECT revision FROM games WHERE id=$1", game).Scan(&revision))
+	receipt := dbgen.RecordManagementOperationParams{ActorID: uuid.NewV7(), ActorName: "Editor", ActorRole: "operator", RequestID: uuid.NewV7(), Action: "game.asset_presentation"}
+	edited, err := editor.Manage(ctx, receipt, func(ctx context.Context, s *catalog.Service, _ *dbgen.Queries) (catalog.ManagementResult, error) {
+		return s.EditGameAssetPresentation(ctx, publicID, catalog.GameAssetPresentationEdit{
+			Revision: revision, Locale: "en", Remove: []catalog.GameAssetPosition{{Slot: "gallery", Position: 1000}},
+		})
+	})
+	require(err)
 	tx, err = pool.Begin(ctx)
 	require(err)
 	q = dbgen.New(tx)
@@ -397,7 +414,16 @@ func TestNativeV2Results(t *testing.T) {
 	require(projectV2Result(ctx, q, "steam", uuid.NewV7(), changedShot, true))
 	require(tx.Commit(ctx))
 	count(1, resources+` AND variant_key='full' AND url LIKE '%/changed-shot.jpg'`, screenshot)
+	count(1, "SELECT count(*) FROM games WHERE id=$1 AND revision=$2", game, edited.Revision)
+	count(1, "SELECT count(*) FROM game_asset_presentation_items WHERE game_id=$1 AND slot='gallery'", game)
+	count(0, "SELECT count(*) FROM game_asset_presentation_items WHERE game_id=$1 AND slot='gallery' AND position=1000", game)
+	count(1, `SELECT count(*) FROM game_asset_library l JOIN game_asset_variants v ON v.asset_id=l.asset_id
+	  WHERE l.game_id=$1 AND v.url LIKE '%/changed-shot.jpg'`, game)
 	count(8, resources, movie)
+	// Superseded resources survive only while a presentation still uses them.
+	count(0, `SELECT count(*) FROM game_asset_library l JOIN game_asset_variants v ON v.asset_id=l.asset_id
+	  WHERE l.game_id=$1 AND v.url LIKE '%/shot.jpg'
+	  AND NOT EXISTS (SELECT FROM game_asset_presentation_items i WHERE i.asset_id=l.asset_id)`, game)
 	count(2, `SELECT count(*) FROM game_assets WHERE game_source_id=$1 AND source_candidate AND source_role IN ('screenshot','movie')`, source)
 
 	t.Run("published_steam_visibility", func(t *testing.T) {

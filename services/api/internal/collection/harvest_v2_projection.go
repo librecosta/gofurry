@@ -218,7 +218,7 @@ func projectV2Result(ctx context.Context, q *dbgen.Queries, provider string, id 
 			return err
 		}
 		if err == nil && (e.Operation != "confirmed" || row.ObservationID != nil && *row.ObservationID == id) {
-			if err := catalog.ProjectGameAssetSource(ctx, q, row, e.incomplete()); err != nil {
+			if err := catalog.ProjectGameAssetSource(ctx, q, b.GameID, row, e.incomplete()); err != nil {
 				return err
 			}
 		}

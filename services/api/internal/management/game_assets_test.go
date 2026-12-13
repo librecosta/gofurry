@@ -36,7 +36,12 @@ func TestGameAssetQueryBoundaries(t *testing.T) {
 	} {
 		mediaCursorRequest(t, app, token, base+path, http.StatusBadRequest, nil)
 	}
-	mediaCursorRequest(t, app, "", base+"/assets", http.StatusUnauthorized, nil)
+	// Exhausting the anonymous budget must not throttle authenticated editors.
+	for range 120 {
+		mediaCursorRequest(t, app, "", base+"/assets", http.StatusUnauthorized, nil)
+	}
+	mediaCursorRequest(t, app, "", base+"/assets", http.StatusTooManyRequests, nil)
+	mediaCursorRequest(t, app, token, base+"/assets?unknown=x", http.StatusBadRequest, nil)
 }
 
 func TestGameAssetLibraryPostgres(t *testing.T) {
@@ -205,10 +210,6 @@ JOIN game_assets adopted ON adopted.game_id=source.game_id AND adopted.source_fa
 	}
 	part := catalog.GameAssetPresentationEdit{Revision: result.Revision, Locale: "en"}
 	for i, v := range ids {
-		if len(part.Set) == 64 {
-			operation(presentation, http.MethodPatch, "operator", part, http.StatusOK, &result)
-			part.Revision, part.Set = result.Revision, nil
-		}
 		part.Set = append(part.Set, catalog.GameAssetPlacement{GameAssetPosition: catalog.GameAssetPosition{Slot: "gallery", Position: int64(i) * 10}, AssetID: v})
 	}
 	operation(presentation, http.MethodPatch, "operator", part, http.StatusOK, &result)

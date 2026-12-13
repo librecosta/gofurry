@@ -225,10 +225,14 @@ func assetSteamSource(ctx context.Context, q *dbgen.Queries, row dbgen.GameSourc
 }
 
 // ProjectGameAssetSource updates the current candidates inside the result
-// transaction. Library and presentation assets are never updated by Harvest.
-func ProjectGameAssetSource(ctx context.Context, q *dbgen.Queries, row dbgen.GameSourceMedium, partial bool) error {
+// transaction. Only complete input may replace an untouched draft.
+func ProjectGameAssetSource(ctx context.Context, q *dbgen.Queries, gameID uuid.UUID, row dbgen.GameSourceMedium, partial bool) error {
 	if row.Ruleset != "gofurry-steam-media-2" || row.Capability != "steam.details" && row.Capability != "steam.assets" {
 		return nil
+	}
+	game, err := q.LockGame(ctx, gameID)
+	if err != nil {
+		return err
 	}
 	items := []sourceAsset{}
 	complete := !partial
@@ -267,12 +271,28 @@ func ProjectGameAssetSource(ctx context.Context, q *dbgen.Queries, row dbgen.Gam
 		}
 	}
 	if complete {
-		return q.RemoveMissingCurrentGameAssets(ctx, dbgen.RemoveMissingCurrentGameAssetsParams{
+		if err := q.RemoveMissingCurrentGameAssets(ctx, dbgen.RemoveMissingCurrentGameAssetsParams{
 			Items: data, GameSourceID: &row.GameSourceID, Locale: row.Locale, StoreCountry: row.StoreCountry,
 			SourceFamily: row.Capability, ConfirmedAt: row.ConfirmedAt,
-		})
+		}); err != nil {
+			return err
+		}
 	}
-	return nil
+	if err := q.RetainSteamAssets(ctx, game.ID); err != nil {
+		return err
+	}
+	if complete && len(items) != 0 {
+		changed, err := seedSteamPresentation(ctx, q, game)
+		if err != nil {
+			return err
+		}
+		if changed {
+			if _, err := q.UpdateGameDraft(ctx, dbgen.UpdateGameDraftParams{GameID: game.ID, EditSlug: gameEditSlug(game)}); err != nil {
+				return err
+			}
+		}
+	}
+	return q.PruneSteamAssets(ctx, game.ID)
 }
 
 func steamArtworkPath(v *SteamAsset, app string) bool {

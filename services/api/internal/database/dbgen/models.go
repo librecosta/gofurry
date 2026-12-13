@@ -173,10 +173,11 @@ type GameAssetLibrary struct {
 }
 
 type GameAssetPresentation struct {
-	GameID   uuid.UUID `json:"game_id"`
-	Locale   string    `json:"locale"`
-	Surface  string    `json:"surface"`
-	Revision int64     `json:"revision"`
+	GameID    uuid.UUID `json:"game_id"`
+	Locale    string    `json:"locale"`
+	Surface   string    `json:"surface"`
+	Revision  int64     `json:"revision"`
+	Automatic bool      `json:"automatic"`
 }
 
 type GameAssetPresentationItem struct {
