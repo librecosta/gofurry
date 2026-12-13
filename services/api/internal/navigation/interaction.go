@@ -6,16 +6,18 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"github.com/redis/go-redis/v9"
+	"net"
 	"net/netip"
 	"strconv"
 	"time"
 	"uuid"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/librecosta/gofurry/services/api/internal/catalog"
 	"github.com/librecosta/gofurry/services/api/internal/database"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
 	"github.com/librecosta/gofurry/services/api/internal/platform"
+	"github.com/redis/go-redis/v9"
 )
 
 const DetailView = "detail_view"
@@ -27,6 +29,47 @@ var (
 	ErrInteractionRead  = errors.New("interaction_subject_read_failed")
 	ErrInteractionWrite = errors.New("interaction_write_failed")
 )
+
+// Keep the business reason for errors.Is and discard driver messages and inputs.
+type InteractionFailure struct {
+	reason   error
+	Class    string
+	SQLState string
+}
+
+func (f *InteractionFailure) Error() string { return f.reason.Error() }
+func (f *InteractionFailure) Unwrap() error { return f.reason }
+
+func interactionFailure(reason, cause error) *InteractionFailure {
+	f := &InteractionFailure{reason: reason}
+	var pg *pgconn.PgError
+	var network net.Error
+	switch {
+	case errors.As(cause, &pg):
+		f.Class, f.SQLState = "postgres", pg.Code
+		if pg.Code == "42501" {
+			f.Class = "permission_denied"
+		}
+	case errors.Is(cause, context.DeadlineExceeded), pgconn.Timeout(cause):
+		f.Class = "timeout"
+	case errors.Is(cause, context.Canceled):
+		f.Class = "canceled"
+	case errors.As(cause, &network):
+		f.Class = "connection"
+		if network.Timeout() {
+			f.Class = "timeout"
+		}
+	case redis.HasErrorPrefix(cause, "NOPERM"):
+		f.Class = "permission_denied"
+	case redis.HasErrorPrefix(cause, "NOAUTH"), redis.HasErrorPrefix(cause, "WRONGPASS"):
+		f.Class = "authentication"
+	case reason == ErrReservation:
+		f.Class = "redis"
+	default:
+		f.Class = "database"
+	}
+	return f
+}
 
 type Counter struct {
 	service *Service
@@ -96,7 +139,7 @@ func (c *Counter) count(ctx context.Context, ip netip.Addr, id, kind string, gam
 		allowed, err := q.GameInteractionChannelAllowed(lookup, dbgen.GameInteractionChannelAllowedParams{PublicID: id, ChannelID: *channel})
 		cancel()
 		if err != nil {
-			return false, ErrInteractionRead
+			return false, interactionFailure(ErrInteractionRead, err)
 		}
 		if !allowed {
 			return false, catalog.ErrNotFound
@@ -132,7 +175,7 @@ func (c *Counter) count(ctx context.Context, ip netip.Addr, id, kind string, gam
 		})
 	}
 	if err != nil {
-		return false, ErrInteractionWrite
+		return false, interactionFailure(ErrInteractionWrite, err)
 	}
 	if n == 0 {
 		return false, catalog.ErrNotFound
@@ -156,7 +199,7 @@ func (c *Counter) reserve(ctx context.Context, ip netip.Addr, subject string, no
 	accepted, err := reserve.Run(gate, c.redis, keys, now.Unix()).Int()
 	cancel()
 	if err != nil {
-		return false, ErrReservation
+		return false, interactionFailure(ErrReservation, err)
 	}
 	switch accepted {
 	case 0:
@@ -165,7 +208,7 @@ func (c *Counter) reserve(ctx context.Context, ip netip.Addr, subject string, no
 		return false, ErrLimited
 	case 1:
 	default:
-		return false, ErrReservation
+		return false, interactionFailure(ErrReservation, nil)
 	}
 	return true, nil
 }

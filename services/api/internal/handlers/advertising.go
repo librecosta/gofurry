@@ -28,8 +28,8 @@ func AdvertisingDelivery(service advertising.Service) fiber.Handler {
 func AdvertisingInteraction(counter *navigation.Counter, origin string, trustedPeers bool, logger zerolog.Logger) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		c.Set("Cache-Control", "no-store")
-		ip, ok := interactionIP(c, trustedPeers)
-		if origin == "" || c.Get("Origin") != origin || c.Get("Sec-Fetch-Site") != "same-origin" || !ok {
+		ip, rejection := interactionIP(c, trustedPeers)
+		if origin == "" || c.Get("Origin") != origin || c.Get("Sec-Fetch-Site") != "same-origin" || rejection != "" {
 			return fiber.ErrForbidden
 		}
 		if c.Get("Content-Type") != "application/json" || c.Get("Content-Encoding") != "" || len(c.BodyRaw()) > 240 ||

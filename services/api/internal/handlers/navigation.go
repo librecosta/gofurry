@@ -10,6 +10,7 @@ import (
 	"uuid"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/gofiber/fiber/v3/middleware/requestid"
 	"github.com/librecosta/gofurry/services/api/internal/catalog"
 	"github.com/librecosta/gofurry/services/api/internal/navigation"
 	"github.com/rs/zerolog"
@@ -165,8 +166,11 @@ func NavigationInteraction(counter *navigation.Counter, origin string, trustedPe
 		if origin == "" {
 			return fiber.ErrServiceUnavailable
 		}
-		if c.Get("Origin") != origin || c.Get("Sec-Fetch-Site") != "same-origin" {
-			return fiber.ErrForbidden
+		if c.Get("Origin") != origin {
+			return rejectInteraction(c, logger, "origin_mismatch")
+		}
+		if c.Get("Sec-Fetch-Site") != "same-origin" {
+			return rejectInteraction(c, logger, "fetch_site_mismatch")
 		}
 		if c.Request().URI().QueryArgs().Len() != 0 || len(c.BodyRaw()) > 80 ||
 			c.Get("Content-Encoding") != "" {
@@ -177,9 +181,9 @@ func NavigationInteraction(counter *navigation.Counter, origin string, trustedPe
 			len(params) > 0 && (len(params) != 1 || !strings.EqualFold(params["charset"], "utf-8")) {
 			return fiber.ErrUnsupportedMediaType
 		}
-		ip, ok := interactionIP(c, trustedPeers)
-		if !ok {
-			return fiber.ErrForbidden
+		ip, rejection := interactionIP(c, trustedPeers)
+		if rejection != "" {
+			return rejectInteraction(c, logger, rejection)
 		}
 		var event struct {
 			Type    string `json:"type"`
@@ -211,9 +215,15 @@ func NavigationInteraction(counter *navigation.Counter, origin string, trustedPe
 			return fiber.ErrTooManyRequests
 		}
 		if err != nil {
-			if errors.Is(err, navigation.ErrReservation) || errors.Is(err, navigation.ErrInteractionRead) || errors.Is(err, navigation.ErrInteractionWrite) {
-				logger.Warn().Str("public_id", id).Bool("game", game).Str("event", event.Type).
-					Str("reason", err.Error()).Msg("Navigation interaction failed")
+			var failure *navigation.InteractionFailure
+			if errors.As(err, &failure) {
+				log := logger.Warn().Str("request_id", requestid.FromContext(c)).
+					Str("public_id", id).Bool("game", game).Str("event", event.Type).
+					Str("reason", failure.Error()).Str("error_class", failure.Class)
+				if failure.SQLState != "" {
+					log.Str("sqlstate", failure.SQLState)
+				}
+				log.Msg("Navigation interaction failed")
 			}
 			return navigationResponse(c, nil, err)
 		}
@@ -224,17 +234,31 @@ func NavigationInteraction(counter *navigation.Counter, origin string, trustedPe
 	}
 }
 
-func interactionIP(c fiber.Ctx, trustedPeers bool) (netip.Addr, bool) {
-	forwarded := c.Get(fiber.HeaderXForwardedFor)
-	var raw string
-	if trustedPeers && c.IsProxyTrusted() {
-		// The edge supplies exactly one address, replacing inbound forwarding headers.
-		raw = forwarded
-	} else if !trustedPeers && c.RequestCtx().RemoteIP().IsLoopback() && forwarded == "" && c.Get("Forwarded") == "" && c.Get("X-Real-IP") == "" {
-		raw = c.RequestCtx().RemoteIP().String()
+func rejectInteraction(c fiber.Ctx, logger zerolog.Logger, reason string) error {
+	logger.Warn().Str("request_id", requestid.FromContext(c)).Str("route", c.Route().Path).
+		Str("reason", reason).Msg("Navigation interaction rejected")
+	return fiber.ErrForbidden
+}
+
+func interactionIP(c fiber.Ctx, trustedPeers bool) (netip.Addr, string) {
+	raw := c.Get(fiber.HeaderXForwardedFor)
+	if trustedPeers {
+		if !c.IsProxyTrusted() {
+			return netip.Addr{}, "untrusted_peer"
+		}
 	} else {
-		return netip.Addr{}, false
+		if !c.RequestCtx().RemoteIP().IsLoopback() {
+			return netip.Addr{}, "untrusted_peer"
+		}
+		if raw != "" || c.Get("Forwarded") != "" || c.Get("X-Real-IP") != "" {
+			return netip.Addr{}, "invalid_forwarded_ip"
+		}
+		raw = c.RequestCtx().RemoteIP().String()
 	}
+	// A trusted edge supplies exactly one address.
 	ip, err := netip.ParseAddr(raw)
-	return ip.Unmap(), err == nil && ip.Zone() == "" && !ip.IsUnspecified() && !ip.IsMulticast()
+	if err != nil || ip.Zone() != "" || ip.IsUnspecified() || ip.IsMulticast() {
+		return netip.Addr{}, "invalid_forwarded_ip"
+	}
+	return ip.Unmap(), ""
 }

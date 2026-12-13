@@ -106,7 +106,7 @@ async function observedAPI(port, fixture) {
   return 'http://127.0.0.1:' + port
 }
 
-function yaml(mode, databasePort, apiPort, previewToken) {
+function yaml(database, databasePort, apiPort, user = 'postgres', previewToken) {
   return `server:
   address: 127.0.0.1:${apiPort}
   trusted_proxies: [127.0.0.1]
@@ -119,8 +119,8 @@ search_suggestions:
 database:
   host: 127.0.0.1
   port: ${databasePort}
-  name: gofurry_d1_${mode.toLowerCase()}_test
-  user: postgres
+  name: ${database}
+  user: ${user}
   password: ''
   ssl_mode: disable
   connect_timeout: 1s
@@ -163,13 +163,14 @@ try {
     }
   }
   for (const mode of ['SFW', 'PREVIEW']) {
-    run('docker', ['exec', container, 'createdb', '-U', 'postgres', 'gofurry_d1_' + mode.toLowerCase() + '_test'])
+    const database = 'gofurry_d1_' + mode.toLowerCase() + '_test'
+    run('docker', ['exec', container, 'createdb', '-U', 'postgres', database])
     const apiPort = await port()
     const webPort = await port()
     const edgePort = await port()
     const config = join(scratch, mode + '.yaml')
     const previewToken = mode === 'PREVIEW' ? randomBytes(32).toString('base64url') : undefined
-    await writeFile(config, yaml(mode, databasePort, apiPort, previewToken), { mode: 0o600 })
+    await writeFile(config, yaml(database, databasePort, apiPort, 'postgres', previewToken), { mode: 0o600 })
     const confirmationKey = previewToken ? randomBytes(32).toString('base64url') : undefined
     fixtures[mode] = { apiPort, webPort, edgePort, config, previewToken, confirmationKey, api: 'http://127.0.0.1:' + apiPort,
       web: 'http://127.0.0.1:' + webPort, edge: 'http://127.0.0.1:' + edgePort }
@@ -180,24 +181,41 @@ try {
   const assetDatabase = 'gofurry_d4_assets_test'
   run('docker', ['exec', container, 'createdb', '-U', 'postgres', assetDatabase])
   const assetConfig = join(scratch, 'management-assets.yaml')
-  await writeFile(assetConfig, yaml('SFW', databasePort, await port()).replace('gofurry_d1_sfw_test', assetDatabase), { mode: 0o600 })
+  await writeFile(assetConfig, yaml(assetDatabase, databasePort, await port()), { mode: 0o600 })
   run('go', ['-C', 'services/api', 'test', '-count=1', '-v', '-tags=integration', './internal/management',
     '-args', '-management-asset-config', assetConfig])
   const forwardConfig = join(scratch, 'forward.yaml')
-  await writeFile(forwardConfig, yaml('SFW', databasePort, await port()).replace('gofurry_d1_sfw_test', 'gofurry_d1_forward_test'), { mode: 0o600 })
+  await writeFile(forwardConfig, yaml('gofurry_d1_forward_test', databasePort, await port()), { mode: 0o600 })
   run('go', ['-C', 'services/api', 'test', '-count=1', '-v',
     ...(process.env.YEARBOOK_RACE === '1' ? ['-race'] : []), '-tags=integration', './internal/yearbook',
     '-args', '-yearbook-sfw-config', fixtures.SFW.config, '-yearbook-preview-config', fixtures.PREVIEW.config,
     '-yearbook-forward-config', forwardConfig, ...(process.env.YEARBOOK_MEASURE === '1' ? ['-yearbook-measure'] : [])])
   run('docker', ['exec', container, 'createdb', '-U', 'postgres', 'gofurry_d2_navigation_test'])
   const navigationConfig = join(scratch, 'navigation.yaml')
-  await writeFile(navigationConfig, yaml('SFW', databasePort, await port()).replace('gofurry_d1_sfw_test', 'gofurry_d2_navigation_test'), { mode: 0o600 })
+  await writeFile(navigationConfig, yaml('gofurry_d2_navigation_test', databasePort, await port()), { mode: 0o600 })
   run('go', ['-C', 'services/api', 'test', '-count=1', '-v',
     ...(process.env.NAVIGATION_RACE === '1' ? ['-race'] : []), '-tags=integration', './internal/navigation',
     '-args', '-navigation-config', navigationConfig, '-navigation-redis', redisAddress,
     ...(process.env.NAVIGATION_MEASURE === '1' ? ['-navigation-measure'] : [])])
   const binary = join(scratch, process.platform === 'win32' ? 'api.exe' : 'api')
   run('go', ['-C', 'services/api', 'build', '-o', binary, './cmd/api'])
+
+  // Apply the actual deployment scripts before renaming the disposable database for tests.
+  const psql = (user, database, ...args) => run('docker', ['exec', container, 'psql', '-Xq',
+    '-v', 'ON_ERROR_STOP=1', '-U', user, '-d', database, ...args])
+  for (const file of ['provision.sql', 'grants.sql']) {
+    run('docker', ['cp', 'deploy/database/' + file, container + ':/tmp/' + file])
+  }
+  psql('postgres', 'postgres', '-f', '/tmp/provision.sql')
+  const migrator = join(scratch, 'migrator.yaml')
+  await writeFile(migrator, yaml('gofurry', databasePort, await port(), 'gofurry_migrator'), { mode: 0o600 })
+  run(binary, ['migrate', 'up', '--config', migrator, '--dir', 'services/api/migrations'])
+  psql('gofurry_migrator', 'gofurry', '-f', '/tmp/grants.sql')
+  psql('postgres', 'postgres', '-c', 'ALTER DATABASE gofurry RENAME TO gofurry_runtime_test')
+  const runtime = join(scratch, 'runtime.yaml')
+  await writeFile(runtime, yaml('gofurry_runtime_test', databasePort, await port(), 'gofurry_runtime'), { mode: 0o600 })
+  run('go', ['-C', 'services/api', 'test', '-count=1', '-v', '-tags=integration', './internal/navigation',
+    '-run', '^TestRuntimeInteractions$', '-args', '-runtime-config', runtime])
 
   for (const [mode, fixture] of Object.entries(fixtures)) {
     run('docker', ['exec', container, 'psql', '-Xq', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres',

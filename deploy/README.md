@@ -43,7 +43,7 @@ export GOFURRY_API_IMAGE=gofurry-api:local GOFURRY_WEB_IMAGE=gofurry-web:local
 - PostgreSQL 使用 `gofurry_runtime`。Redis 使用独立 ACL 用户 `gofurry`、DB 0 和键前缀 `gofurry:v1:{gofurry}:`，命令范围见 [ACL 示例](database/redis.acl.example)。把相同私有密码配置在 Redis 和 API。私网外使用经过验证的 TLS。Redis 保存缓存、限流和去重临时状态，不能代替 PostgreSQL 的业务数据。
 - 对象存储填真实 S3 Endpoint、区域、Bucket、此 Bucket 专用凭据及 HTTPS 媒体域。账号按上传、读取、列举、删除实际需要授权。保持存储版本、对象键和 PostgreSQL 的媒体引用一起备份。
 - Web 和 API 使用相同的私有 `web_read_token`。交互统计按实际公开来源设置独立的 `navigation.interaction_hmac_key`。Admin 令牌、Harvest inventory 令牌、Harvest product results 令牌必须分开。公开 URL 固定 `https://gofurry.com`，保持 `nsfw_preview: false` 且 Web 不配置预览签名密钥。法律草稿审阅状态沿用当前版本。
-- GeoIP 使用有权使用的 DB-IP City Lite MMDB。GeoNames 手选城市索引用 `task cities:init` 在可用 Python 的维护机器上生成，再复制到外部 `data/cities/`。API 里路径相对于 `api.yaml` 在容器中的位置。天气启用时填 QWeather 实际 Host、Developer/Project/Credential ID 和已注册的 PEM 私钥，钥匙放在只读 `data` 挂载中。天气、GeoIP 和 GeoNames 可在对应资源就绪后启用。
+- GeoIP 使用有权使用的 DB-IP City Lite MMDB，建议固定路径为 `data/geoip/dbip-city-lite.mmdb`。GeoNames 手选城市索引用 `task cities:init` 在可用 Python 的维护机器上生成，再复制到外部 `data/cities/`。API 里路径相对于 `api.yaml` 在容器中的位置。天气启用时填 QWeather 实际 Host、Developer/Project/Credential ID 和已注册的 PEM 私钥，钥匙放在只读 `data` 挂载中。天气、GeoIP 和 GeoNames 可在对应资源就绪后启用。
 
 ## 空库与更新
 
@@ -65,7 +65,7 @@ psql -X -U gofurry_migrator -d gofurry -f deploy/database/grants.sql
 migrate_gofurry status
 ```
 
-`grants.sql` 在每次迁移后按当前表刷新 Runtime 权限。迁移账号拥有业务库和历史账本，运行账号没有 DDL 权限。空库执行全部现行迁移，无需导入旧站数据。
+`grants.sql` 刷新 Runtime 权限。网站和游戏互动需要对公开视图执行 `FOR SHARE`，因此仅在这两个视图的 `id` 列上授予 `UPDATE`。迁移账号拥有业务库和历史账本，运行账号没有 DDL 权限。空库执行全部现行迁移，无需导入旧站数据。
 
 ## 入口与日常操作
 
@@ -90,7 +90,7 @@ gofurry stop
 
 1. 取得选定的 master 提交与对应镜像版本。比较新旧提交的 Compose、YAML 示例及迁移目录。更新外部镜像与私有配置，保留上一版 SHA 和配置。
 2. 在 Compose 项目执行 `gofurry config --quiet` 和 `gofurry pull`。用选定镜像执行上文 `migrate_gofurry status`。
-3. 有待应用迁移时验证备份可恢复，停止受影响的写入，按上文执行 `migrate up`、Runtime 授权及 `migrate status`。
+3. 有待应用迁移或 `deploy/database/grants.sql` 有变化时，验证备份可恢复并停止受影响的写入。仅在有待应用迁移时执行 `migrate up`。两种情况都要执行目标提交的 `grants.sql` 并复查 `migrate status`。
 4. 运行 `gofurry up -d --no-build --wait`，然后检查就绪、`ps`、日志和关联服务。生产只更新指定镜像。
 5. 若数据库结构和持久状态仍兼容，可把镜像与配置切回先前 SHA 或 Digest。数据库恢复是独立操作，需停止写入并按已验证的备份恢复数据库及关联状态。检查介于备份点与恢复之间的写入、媒体和采集游标。
 

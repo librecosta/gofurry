@@ -10,7 +10,7 @@ logging:
 # Optional local DB-IP Lite City. Relative to this YAML file; blank disables.
 geoip:
   database_path: ""
-# database_path: data/geoip/dbip-city-lite-2026-11.mmdb
+# database_path: data/geoip/dbip-city-lite.mmdb
 
 # Optional manual weather cities. Initialize with task cities:init; relative to YAML.
 cities:

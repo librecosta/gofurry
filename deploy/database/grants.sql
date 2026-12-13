@@ -28,4 +28,10 @@ WHERE relnamespace = 'public'::regnamespace
   AND relkind IN ('r', 'p', 'v', 'm') AND relname <> 'goose_db_version'
 ORDER BY relname
 \gexec
+
+-- Interaction queries take FOR SHARE on these views. One column suffices.
+GRANT UPDATE (id)
+ON public.site_public_navigation,
+   public.game_channel_public
+TO gofurry_runtime;
 COMMIT;
