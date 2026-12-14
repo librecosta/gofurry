@@ -144,6 +144,7 @@ CROSS JOIN LATERAL (
  SELECT p.game_source_id, p.binding_id, p.observation_id, p.egress_region, p.store_country, p.currency, p.locale, p.utc_day, p.observed_at, p.state, p.original, p.final, p.discount, p.confirmed_at, p.output_schema FROM game_price_observations p
  WHERE p.binding_id=ANY($1::uuid[]) AND (p.egress_region=$2::text OR is_harvest_v2_steam_binding(p.binding_id::text))
   AND p.store_country=markets.market AND p.observed_at<=transaction_timestamp()
+  AND p.currency=CASE p.store_country WHEN 'cn' THEN 'CNY' WHEN 'us' THEN 'USD' WHEN 'hk' THEN 'HKD' END
  ORDER BY p.utc_day DESC,(p.locale=$3::text) DESC,p.observed_at DESC,p.observation_id DESC,p.binding_id DESC LIMIT 1
 ) p
 WHERE $4::text='' OR markets.market=$4

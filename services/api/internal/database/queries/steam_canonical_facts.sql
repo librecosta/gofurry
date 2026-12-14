@@ -133,6 +133,7 @@ CROSS JOIN LATERAL (
  SELECT p.* FROM game_price_observations p
  WHERE p.binding_id=ANY(sqlc.arg(binding_ids)::uuid[]) AND (p.egress_region=sqlc.arg(egress)::text OR is_harvest_v2_steam_binding(p.binding_id::text))
   AND p.store_country=markets.market AND p.observed_at<=transaction_timestamp()
+  AND p.currency=CASE p.store_country WHEN 'cn' THEN 'CNY' WHEN 'us' THEN 'USD' WHEN 'hk' THEN 'HKD' END
  ORDER BY p.utc_day DESC,(p.locale=sqlc.arg(locale)::text) DESC,p.observed_at DESC,p.observation_id DESC,p.binding_id DESC LIMIT 1
 ) p
 WHERE sqlc.arg(market)::text='' OR markets.market=sqlc.arg(market)

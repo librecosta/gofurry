@@ -19,6 +19,7 @@ import (
 )
 
 type collectSelection struct {
+	History bool     `json:"history,omitempty"`
 	Kinds   []string `json:"kinds,omitempty"`
 	Refresh bool     `json:"refresh,omitempty"`
 }
@@ -350,6 +351,9 @@ func (o *Operations) beginRefresh(c fiber.Ctx, entity string, ids []string, inpu
 	if o.Harvest == nil {
 		return fiber.ErrServiceUnavailable
 	}
+	if input.History && (entity != "games" || len(ids) != 1 || !slices.Equal(input.Kinds, []string{"steam.events"})) {
+		return fiber.ErrBadRequest
+	}
 	if len(ids) < 1 || len(ids) > 40 || len(input.Kinds) == 0 {
 		return fiber.ErrBadRequest
 	}
@@ -362,7 +366,7 @@ func (o *Operations) beginRefresh(c fiber.Ctx, entity string, ids []string, inpu
 		return fiber.NewError(422, "collection_no_active_sources")
 	}
 	status, err := o.Harvest.RequestCollection(ctx, provider, collection.OnDemandInput{
-		Execution: "manual", SourceKeys: keys, Kinds: input.Kinds, Refresh: input.Refresh,
+		Execution: "manual", SourceKeys: keys, Kinds: input.Kinds, Refresh: input.Refresh, History: input.History,
 	})
 	if err != nil {
 		return collectionFailure(err)

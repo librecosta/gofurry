@@ -220,6 +220,10 @@ VALUES($1,'cn',$2,jsonb_build_object('2',jsonb_build_array(0,$3::timestamptz,$4:
 		putPrice(last, "intl", "us", "USD", 75)
 		putPrice(last, "intl", "us", "EUR", 90)
 		putPrice(last, "intl", "hk", "HKD", 90)
+		prices, err := q.CurrentSteamMarketPrices(ctx, dbgen.CurrentSteamMarketPricesParams{BindingIds: []uuid.UUID{native}, Egress: "intl", Locale: "en"})
+		if err != nil || len(prices) != 2 || prices[0].StoreCountry != "hk" || prices[0].Currency != "HKD" || prices[1].Currency != "USD" {
+			t.Fatalf("management currencies: %+v, %v", prices, err)
+		}
 		project := func(date time.Time, want int) {
 			t.Helper()
 			n, err := projectSteamChanges(ctx, q, native, dayOf(date), false)

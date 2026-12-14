@@ -90,7 +90,8 @@ func (s *V2Consumer) submitFirstCollection(ctx context.Context, q *dbgen.Queries
 	switch intent.Provider {
 	case "steam":
 		input.SourceKeys, err = q.HarvestFirstSteamSources(ctx, intent.PublicID)
-		input.Kinds = []string{"steam.details", "steam.assets", "steam.events", "steam.players"}
+		input.History = true
+		input.Kinds = []string{"steam.details", "steam.assets", "steam.events", "steam.players", "steam.price"}
 	case "web":
 		input.WebContent = true
 		// A reused observation may predate the new address claim.

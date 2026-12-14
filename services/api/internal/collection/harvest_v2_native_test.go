@@ -92,7 +92,7 @@ func TestNativeV2Results(t *testing.T) {
 	const newPrice = `{"app_id":440,"tier":"observed_storefront","source_url":"https://store.steampowered.com/api/appdetails","state":"priced","amounts":{"currency":"USD","initial":200,"final":120,"discount_percent":40}}`
 	const players = `{"app_id":440,"tier":"official_api","source_url":"https://api.steampowered.com/ISteamUserStats/GetNumberOfCurrentPlayers/v1/","player_count":0,"result":1}`
 	const news = `{"app_id":440,"tier":"official_api","source_url":"https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/","items":[{"gid":"33","title":"Fixture News","url":"https://store.steampowered.com/news/app/440/view/33","published_at":"2026-12-01T10:00:00Z"}]}`
-	const english = `{"event_gid":"11","announcement_gid":"22","event_name":"Fixture","headline":"English","raw_body":"[b]Update[/b]","url":"https://store.steampowered.com/news/app/440/view/22","language":0,"published":true,"hidden":false,"tags":[],"post_time":1600000000}`
+	const english = `{"author":"Studio","event_gid":"11","announcement_gid":"22","event_name":"Fixture","headline":"English","raw_body":"[b]Update[/b]","url":"https://store.steampowered.com/news/app/440/view/22","language":0,"published":true,"hidden":false,"tags":[],"post_time":1600000000}`
 	const chinese = `{"event_gid":"11","announcement_gid":"22","clan_steam_id":"103582791429521412","event_name":"Fixture","headline":"Chinese","raw_body":"更新","url":"https://store.steampowered.com/news/?emclan=103582791429521412&emgid=11","language":6,"published":true,"hidden":false,"tags":[],"post_time":1600000000}`
 	const media = `{"app_id":440,"images":{},"screenshots":[{"screenshot_id":"0","order":0,"thumbnail_url":"https://shared.steamstatic.com/steam/apps/440/shot_thumb.jpg","full_url":"https://shared.steamstatic.com/steam/apps/440/shot.jpg"}],"movies":[{"movie_id":"1","order":0,"name":"Trailer","thumbnail_url":"https://cdn.cloudflare.steamstatic.com/steam/apps/440/poster.jpg","sources":{"mp4_480":"https://cdn.cloudflare.steamstatic.com/steam/apps/440/480.mp4","mp4_max":"https://cdn.cloudflare.steamstatic.com/steam/apps/440/max.mp4","webm_480":"https://cdn.cloudflare.steamstatic.com/steam/apps/440/480.webm","webm_max":"https://cdn.cloudflare.steamstatic.com/steam/apps/440/max.webm","hls_h264":"https://cdn.cloudflare.steamstatic.com/steam/apps/440/hls.m3u8","dash_h264":"https://cdn.cloudflare.steamstatic.com/steam/apps/440/dash.mpd","dash_av1":"https://cdn.cloudflare.steamstatic.com/steam/apps/440/av1.mpd"}}],"truncated":false}`
 	truncated := false
@@ -383,9 +383,11 @@ func TestNativeV2Results(t *testing.T) {
 	tx, err = pool.Begin(ctx)
 	require(err)
 	q := dbgen.New(tx)
+	_, err = tx.Exec(ctx, "UPDATE game_steam_events SET hidden=true WHERE id=$1", article)
+	require(err)
 	duplicateMedia := entry(40, "assets", `{"language":"english","market":"US","section":"assets"}`, "8", "updated", string(assetsBody), now.Add(-time.Minute))
 	duplicateHour := entry(41, "players", "{}", "1", "sample", players, firstPlayer.Add(10*time.Minute))
-	revised := entry(42, "event_article", en, "c", "updated", strings.Replace(english, "[b]Update[/b]", "[b]Updated article[/b]", 1), now.Add(-time.Minute))
+	revised := entry(42, "event_article", en, "c", "updated", strings.Replace(strings.Replace(english, `"author":"Studio",`, "", 1), "[b]Update[/b]", "[b]Updated article[/b]", 1), now.Add(-time.Minute))
 	for _, item := range []v2Result{duplicateMedia, duplicateHour, revised} {
 		item.EgressRegion = "us"
 		require(projectV2Result(ctx, q, "steam", uuid.NewV7(), item, true))
@@ -393,7 +395,10 @@ func TestNativeV2Results(t *testing.T) {
 	require(tx.Commit(ctx))
 	count(1, "SELECT count(*) FROM game_source_media WHERE game_source_id=$1 AND capability='steam.assets'", source)
 	count(2, "SELECT count(*) FROM game_player_daily d CROSS JOIN LATERAL jsonb_each(d.samples) p WHERE d.game_source_id=$1", source)
-	count(1, "SELECT count(*) FROM game_steam_events WHERE id=$1 AND egress_region='jp' AND actual_egress_region='us'", article)
+	count(1, "SELECT count(*) FROM game_steam_events WHERE id=$1 AND egress_region='jp' AND actual_egress_region='us' AND hidden AND metadata->>'author'='Studio'", article)
+	// Restore the visible fixture for the separate public rating checks.
+	_, err = pool.Exec(ctx, "UPDATE game_steam_events SET hidden=false WHERE id=$1", article)
+	require(err)
 	// An operator's removal must survive a subsequent change to a source URL.
 	editor := catalog.New(pool)
 	const publicID = "1111111111111111"

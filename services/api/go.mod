@@ -11,7 +11,7 @@ require (
 	github.com/gen2brain/gav1d v0.2.6
 	github.com/gofiber/contrib/v3/zerolog v1.1.8
 	github.com/gofiber/fiber/v3 v3.6.1
-	github.com/gofurry/steam-go v1.3.13
+	github.com/gofurry/steam-go v1.3.14-0.20261214081531-bd08f610ac29
 	github.com/jackc/pgx/v5 v5.11.0
 	github.com/oschwald/maxminddb-golang/v2 v2.9.0
 	github.com/pressly/goose/v3 v3.29.0

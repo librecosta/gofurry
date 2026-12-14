@@ -9,7 +9,10 @@ ON CONFLICT (game_source_id,egress_region,occurrence_key,language) DO UPDATE SET
  namespace=excluded.namespace,scope_key=excluded.scope_key,requested_locale=excluded.requested_locale,
  observation_id=excluded.observation_id,content_hash=excluded.content_hash,observed_at=excluded.observed_at,confirmed_at=excluded.confirmed_at,
  headline=excluded.headline,published_at=coalesce(excluded.published_at,e.published_at),updated_at=coalesce(excluded.updated_at,e.updated_at),
- eligible=excluded.eligible,body_hash=excluded.body_hash,metadata=excluded.metadata,metrics=e.metrics||excluded.metrics
+ eligible=excluded.eligible,body_hash=excluded.body_hash,metadata=CASE
+ WHEN coalesce(excluded.metadata->>'author','')='' AND e.metadata ? 'author'
+ THEN excluded.metadata || jsonb_build_object('author',e.metadata->'author')
+ ELSE excluded.metadata END,metrics=e.metrics||excluded.metrics
 WHERE e.announcement_gid=excluded.announcement_gid
  AND (coalesce(excluded.updated_at,e.updated_at,'-infinity'),excluded.observed_at,excluded.confirmed_at,excluded.observation_id)
   >= (coalesce(e.updated_at,'-infinity'),e.observed_at,e.confirmed_at,e.observation_id)
@@ -98,3 +101,10 @@ WHERE g.public_id=$1 AND e.id=$2 AND (e.namespace='harvest-v2' OR e.egress_regio
 UPDATE game_steam_events SET actual_egress_region=sqlc.arg(egress)
 WHERE game_source_id=sqlc.arg(game_source_id) AND announcement_gid=sqlc.arg(announcement_gid)
  AND language=sqlc.arg(language) AND target_id IS NULL AND observation_id=sqlc.arg(observation_id);
+
+-- name: SteamEventCoverage :one
+SELECT count(DISTINCT (e.game_source_id,e.egress_region,e.occurrence_key)) AS total,
+ coalesce(to_char(min(e.published_at) AT TIME ZONE 'UTC','YYYY-MM-DD'),'')::text AS earliest,
+ coalesce(to_char(max(e.published_at) AT TIME ZONE 'UTC','YYYY-MM-DD'),'')::text AS latest
+FROM games g JOIN game_sources gs ON gs.game_id=g.id AND gs.platform_code='steam'
+JOIN game_steam_events e ON e.game_source_id=gs.id WHERE g.public_id=$1;
