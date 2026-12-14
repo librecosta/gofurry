@@ -134,13 +134,13 @@ database:
 try {
   container = run('docker', ['run', '--detach', '--name', name, '--label', 'gofurry-test=d1-catalog',
     '--env', 'POSTGRES_HOST_AUTH_METHOD=trust', '--publish', '127.0.0.1::5432',
-    'postgres:18.6@sha256:5a5a84b19854a9ffaa54082c166ff4ec27473a361e496e5ea167f298f2da9722'], root, process.env, true)
+    'postgres:18.7-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328'], root, process.env, true)
   const portText = run('docker', ['port', container, '5432/tcp'], root, process.env, true)
   const databasePort = Number(/^127\.0\.0\.1:(\d+)$/.exec(portText)?.[1])
   if (!databasePort) throw new Error('PostgreSQL fixture must be published on loopback only')
   await waitFor(() => spawnSync('docker', ['exec', container, 'pg_isready', '-h', '127.0.0.1', '-U', 'postgres'], { stdio: 'ignore' }).status === 0, 'PostgreSQL fixture')
   redisContainer = run('docker', ['run', '--detach', '--name', name + '-redis', '--label', 'gofurry-test=d2-navigation',
-    '--publish', '127.0.0.1::6379', 'redis:8.2.1-alpine@sha256:987c376c727652f99625c7d205a1cba3cb2c53b92b0b62aade2bd48ee1593232',
+    '--publish', '127.0.0.1::6379', 'redis:8.12.2-trixie@sha256:e490f9a6ba3361161b216cfd6f2fc4126c6e41d63b4c3611fb36dd3f14757030',
     'redis-server', '--protected-mode', 'no', '--save', '', '--appendonly', 'no'], root, process.env, true)
   const redisAddress = run('docker', ['port', redisContainer, '6379/tcp'], root, process.env, true)
   if (!/^127\.0\.0\.1:\d+$/.test(redisAddress)) throw new Error('Redis fixture must be published on loopback only')

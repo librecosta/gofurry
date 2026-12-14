@@ -9,7 +9,7 @@ database used by the public API. See the [operating guide](docs/harvest-v2-go-fu
 
 ## Setup and development
 
-Pinned tools: Node **24.22.1**, pnpm **12.8.1**, Go **1.27.3**, Task **3.53.1**. Root version files and `package.json` are authoritative; `task tools` checks consistency and Go configuration/JSON rules. Install the required Go toolchain on PATH. Task sets `GOTOOLCHAIN=local` and refuses automatic toolchain downloads.
+Pinned tools: Node **24.24.0**, pnpm **12.29.0**, Go **1.27.5**, Task **3.55.0**. Root version files and `package.json` are authoritative; `task tools` checks consistency and Go configuration/JSON rules. Install the required Go toolchain on PATH. Task sets `GOTOOLCHAIN=local` and refuses automatic toolchain downloads.
 
 Run `task install`. Copy `config.example.yaml` to `config.yaml` and `apps/web/config.example.yaml` to `apps/web/config.yaml` if those private files are absent. Configure native development resources and use separate terminals.
 
@@ -59,7 +59,7 @@ Motion owns popup opacity/translation, Tab layout, segmented selection and image
 
 ## Site and Game details
 
-GoFurry PostgreSQL owns both catalogs. The public list contracts are the Sites and Games Directory endpoints. The public Site and Game detail endpoints return the full Profile. Apply reviewed schema changes explicitly with `task migrate ACTION=up CONFIG=<private-yaml>`. Startup and migration status are read-only with respect to schema. `GET /api/v1/sites` and `GET /api/v1/games` return published pages with optional `limit` (1–50) and a Public ID `after` cursor. Append a Public ID for the corresponding detail response. The Web uses the configured `api_origin` and serves `/sites/{public_id}/{slug}` and `/games/{public_id}/{slug}` with the local language prefixes.
+GoFurry PostgreSQL owns both catalogs. The public list contracts are the Sites and Games Directory endpoints. The public Site and Game detail endpoints return the full Profile. Apply reviewed schema changes explicitly with `task migrate ACTION=up CONFIG=<private-yaml>`. Startup and migration status are read-only with respect to schema. Verify published pages through the Web relay at `GET /api/v1/sites/directory?locale=en` and `GET /api/v1/games/directory?locale=en`. Use `locale=zh` for Chinese. Sites paginate with `cursor` and Games with `after`. The Web uses the configured `api_origin` and serves `/sites/{public_id}/{slug}` and `/games/{public_id}/{slug}` with the local language prefixes.
 
 The Games channel serves `/games`, `/games/directory`, and `/games/collections`. Published games appear automatically. The private `game-channel` CLI curates optional featured slots and manages bilingual collections with revision checks. See the [D3-B acceptance and commands](docs/v0.1-d3-b-acceptance.md).
 

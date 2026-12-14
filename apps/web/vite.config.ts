@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url'
-import { catalogVisitor, devReadClientHeader, webConfig } from './src/web-config.server'
+import { catalogVisitor, devReadClientHeader, webConfig } from './src/web-config.server.ts'
 import { defineConfig } from 'vite'
 import { tanstackStart } from '@tanstack/react-start/plugin/vite'
 import react from '@vitejs/plugin-react'
