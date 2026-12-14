@@ -145,7 +145,7 @@ export function GameCard(props: CardProps) {
     {indicator && <span className={styles.yearbookDate}>{indicator}</span>}
   </Link>
 
-  const channels = new Map(game.platforms?.filter(source => !source.delisted && !source.demo).map(source => [source.platform_code,
+  const channels = new Map(game.platforms?.filter(source => !source.delisted).map(source => [source.platform_code,
     source.channel_name || text[locale][source.platform_code as typeof stores[number]] || source.platform_code]))
   return <Link to={href} preload={false} className={styles.card} data-shape={shape}>
     {artwork}

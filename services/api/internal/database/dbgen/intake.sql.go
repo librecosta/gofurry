@@ -87,7 +87,7 @@ func (q *Queries) DismissIntake(ctx context.Context, id uuid.UUID) (int64, error
 }
 
 const existingIntakeItchSources = `-- name: ExistingIntakeItchSources :many
-SELECT s.id, s.game_id, s.platform_code, s.external_key, s.source_url, s.active, s.channel_name, s.delisted, s.demo, s.free_distribution, s.distribution_key FROM game_sources s WHERE s.platform_code='itch_io' AND lower(btrim(s.external_key))=$1 LIMIT 2
+SELECT s.id, s.game_id, s.platform_code, s.external_key, s.source_url, s.active, s.channel_name, s.delisted, s.free_distribution, s.distribution_key FROM game_sources s WHERE s.platform_code='itch_io' AND lower(btrim(s.external_key))=$1 LIMIT 2
 `
 
 func (q *Queries) ExistingIntakeItchSources(ctx context.Context, externalKey string) ([]GameSource, error) {
@@ -108,7 +108,6 @@ func (q *Queries) ExistingIntakeItchSources(ctx context.Context, externalKey str
 			&i.Active,
 			&i.ChannelName,
 			&i.Delisted,
-			&i.Demo,
 			&i.FreeDistribution,
 			&i.DistributionKey,
 		); err != nil {
@@ -123,7 +122,7 @@ func (q *Queries) ExistingIntakeItchSources(ctx context.Context, externalKey str
 }
 
 const existingIntakeSource = `-- name: ExistingIntakeSource :one
-SELECT s.id, s.game_id, s.platform_code, s.external_key, s.source_url, s.active, s.channel_name, s.delisted, s.demo, s.free_distribution, s.distribution_key FROM game_sources s WHERE s.platform_code=$1 AND s.external_key=$2
+SELECT s.id, s.game_id, s.platform_code, s.external_key, s.source_url, s.active, s.channel_name, s.delisted, s.free_distribution, s.distribution_key FROM game_sources s WHERE s.platform_code=$1 AND s.external_key=$2
 `
 
 type ExistingIntakeSourceParams struct {
@@ -143,7 +142,6 @@ func (q *Queries) ExistingIntakeSource(ctx context.Context, arg ExistingIntakeSo
 		&i.Active,
 		&i.ChannelName,
 		&i.Delisted,
-		&i.Demo,
 		&i.FreeDistribution,
 		&i.DistributionKey,
 	)
@@ -242,7 +240,7 @@ func (q *Queries) InsertIntakeCandidate(ctx context.Context, arg InsertIntakeCan
 
 const insertIntakeSource = `-- name: InsertIntakeSource :one
 INSERT INTO game_sources (id,game_id,platform_code,external_key,source_url) VALUES ($1,$2,$3,$4,$5)
-ON CONFLICT (platform_code,external_key) DO NOTHING RETURNING id, game_id, platform_code, external_key, source_url, active, channel_name, delisted, demo, free_distribution, distribution_key
+ON CONFLICT (platform_code,external_key) DO NOTHING RETURNING id, game_id, platform_code, external_key, source_url, active, channel_name, delisted, free_distribution, distribution_key
 `
 
 type InsertIntakeSourceParams struct {
@@ -271,7 +269,6 @@ func (q *Queries) InsertIntakeSource(ctx context.Context, arg InsertIntakeSource
 		&i.Active,
 		&i.ChannelName,
 		&i.Delisted,
-		&i.Demo,
 		&i.FreeDistribution,
 		&i.DistributionKey,
 	)

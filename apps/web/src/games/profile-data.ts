@@ -2,10 +2,7 @@ import { externalURL } from '../external-url'
 import type { Locale } from '../locale-path'
 import { mediaURL, type Copy, type DistributionChannel, type Game, type List, type TaxonomyLabel, type systems } from './data'
 
-export type Country = 'cn' | 'us' | 'hk'
-export type Currency = 'CNY' | 'USD' | 'HKD'
-export const countries = { cn: 'CNY', us: 'USD', hk: 'HKD' } as const
-
+import { countries, type Country, type Currency } from './markets'
 import type { artworkFamilies } from './published-media'
 
 export type PublicGameMediaImage = {
@@ -95,7 +92,7 @@ export function profileMediaURL(raw: string | undefined, video = false) {
 }
 
 export function marketOffer(source: GameSource, market: Country) {
-  if (!source.active || source.delisted || source.demo) return { free: false }
+  if (!source.active || source.delisted || source.details?.type === 'demo') return { free: false }
   const quote = source.quotes.find(item => item.store_country === market && item.currency === countries[market])
   return { quote, minimum: source.price_minimums?.[market], free: quote?.state === 'free' || Boolean(source.free_distribution) }
 }
@@ -138,5 +135,5 @@ export function utcDate(raw: string, locale: Locale, clock = false) {
 }
 
 export function money(amount: number, currency: string, locale: Locale, currencyDisplay: 'code' | 'symbol' = 'code') {
-  return new Intl.NumberFormat(locale === 'zh' ? 'zh-CN' : 'en', { style: 'currency', currency, currencyDisplay }).format(amount / 100)
+  return new Intl.NumberFormat(locale === 'zh' ? 'zh-CN' : 'en', { style: 'currency', currency, currencyDisplay, minimumFractionDigits: currency === 'TWD' ? 0 : undefined }).format(amount / 100)
 }

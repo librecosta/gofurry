@@ -16,7 +16,7 @@ WITH source_media AS MATERIALIZED (
  SELECT m.id,s.id AS source_id,s.platform_code,g.intake_display_source,m.locale,m.store_country,
   m.egress_region,m.confirmed_at,m.observed_at,m.ruleset,m.payload
  FROM game_channel_public g
- JOIN game_sources s ON s.game_id=g.id AND s.active AND NOT s.demo
+ JOIN game_sources s ON s.game_id=g.id AND s.active AND NOT game_steam_demo(s.id)
  JOIN game_source_media m ON m.game_source_id=s.id
  JOIN collection_bindings b ON b.id=m.binding_id AND b.game_source_id=s.id AND b.game_id=g.id
  WHERE g.public_id=$1 AND b.effective_until IS NULL

@@ -135,7 +135,7 @@ func saveGameSources(ctx context.Context, q *dbgen.Queries, id uuid.UUID, source
 	for _, source := range sources {
 		_, err := q.SaveGameSource(ctx, dbgen.SaveGameSourceParams{
 			ID: uuid.NewV7(), GameID: id, PlatformCode: source.PlatformCode, ExternalKey: source.ExternalKey, SourceUrl: source.SourceURL,
-			ChannelName: source.ChannelName, Delisted: source.Delisted, Demo: source.Demo, FreeDistribution: source.FreeDistribution,
+			ChannelName: source.ChannelName, Delisted: source.Delisted, FreeDistribution: source.FreeDistribution,
 		})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrConflict

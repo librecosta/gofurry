@@ -12,7 +12,8 @@ import { Tabs } from '../main/ui/navigation'
 import { InteractionDwell } from '../navigation/site-interactions'
 import { gamePath } from './data'
 import { profileCopy } from './profile-copy'
-import { newsArticleID, profileMediaURL, profileTab, profileTabs, storyURL, utcDate, validApp, type Country, type NewsArticle, type Profile, type ProfileTab, type PublicGameGallery, type Story } from './profile-data'
+import type { Country } from './markets'
+import { newsArticleID, profileMediaURL, profileTab, profileTabs, storyURL, utcDate, validApp, type NewsArticle, type Profile, type ProfileTab, type PublicGameGallery, type Story } from './profile-data'
 import Insights, { type InsightsCache, type InsightsSample } from './profile-insights'
 import { readGameArticle, readGameExtra, readGameGallery, type ProfilePage } from './profile-load'
 import { NewsArticleView } from './profile-news-article'
@@ -117,7 +118,7 @@ export function GameProfileComposition({ page, tab, onTabChange, ads = [], loadM
   const zh = locale === 'zh'
   const m = profileCopy[locale]
   const ordered = useMemo(() => selectPublishedGallery(profile.gallery_presentation), [profile.gallery_presentation])
-  const steam = profile.sources.filter(source => source.platform_code === 'steam' && source.active && !source.demo && validApp(source.external_key))
+  const steam = profile.sources.filter(source => source.platform_code === 'steam' && source.active && source.details?.type !== 'demo' && validApp(source.external_key))
   const labels = { overview: m.about, media: m.media, information: m.details, insights: m.insights, news: m.news }
   const context = { profile, locale }
   const [market, setMarket] = useState<Country>('us')

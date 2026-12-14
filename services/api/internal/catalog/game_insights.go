@@ -210,7 +210,7 @@ func (s *Service) PublicGameInsights(ctx context.Context, market ChannelMarket, 
 	if country == "" {
 		country = fallback
 	}
-	currency := storeCurrency(country)
+	currency := SteamCurrency(country)
 	if currency == "" || !steamEgress.MatchString(egress) || app != "" && !validAppID(app) ||
 		locale != "en" && locale != "zh" || days != 7 && days != 30 && days != 90 && days != 365 {
 		return GameInsights{}, ErrInvalid

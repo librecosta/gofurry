@@ -14,7 +14,7 @@ Enter a positive uint32 AppID in Admin. Steam URLs derive from that identity. Ot
 | --- | --- |
 | Details | AppDetails supplies localized descriptions, compatibility, release facts, screenshots, trailers and CN/CNY and US/USD prices. |
 | Artwork and languages | One StoreBrowse call supplies independent sections. Complete structured support wins over AppDetails. Preserve unknown values, additional languages and actual interface, subtitles and full audio flags. A complete newer result can withdraw support. Partial or late evidence cannot erase a complete table. |
-| Hong Kong | `steam.price` uses only the AppDetails price filter with HK, schinese and the INTL egress set. Keep actual currency and egress. Missing or wrong-currency prices are unavailable. Public prices expire after 48 hours. Admin can show a stale quote as such. |
+| Regional quotes | One `steam.price` plan selects HK/HKD, TW/TWD, JP/JPY, DE/EUR, BR/BRL, TR/USD, RU/RUB and AR/USD. Each selected market uses a filtered AppDetails request through INTL. US, TR and AR remain separate stores. An empty response never renews a quote. Public prices expire after 48 hours. Admin can show a stale quote as such. |
 | Events | Store Events is authoritative. New Steam sources request history. Use explicit backfill for existing games. Ordinary refresh starts with four events and follows a gap to the confirmed head for a covered source. |
 | Players | Preserve the hourly observation and its actual sample time. Zero and missing evidence are distinct. |
 

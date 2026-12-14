@@ -87,14 +87,25 @@ func steamLocale(locale string) string {
 	return "en"
 }
 
-func storeCurrency(country string) string {
+// SteamCurrency validates the requested store independently of the language and egress.
+func SteamCurrency(country string) string {
 	switch country {
 	case "cn":
 		return "CNY"
-	case "us":
+	case "us", "tr", "ar":
 		return "USD"
 	case "hk":
 		return "HKD"
+	case "tw":
+		return "TWD"
+	case "jp":
+		return "JPY"
+	case "de":
+		return "EUR"
+	case "br":
+		return "BRL"
+	case "ru":
+		return "RUB"
 	}
 	return ""
 }
@@ -192,16 +203,22 @@ func projectGameSource(item GameSourceSnapshot, preferred bool, locale, country 
 	}
 	if selected := preferredSteamDetails(item.Metadata, locale, country); selected != nil {
 		details := *selected.Details
-		out.Demo = out.Demo || details.Type == "demo"
 		details.Content, details.Release = nil, nil
 		details.Name, details.Description = "", ""
 		out.Details = &StoreDetails{StoreEvidence: readStoreEvidence(selected), SteamDetails: details, GenreCodes: selected.GenreCodes}
-	}
-	for _, market := range []string{country, "cn", "us", "hk"} {
-		if slices.ContainsFunc(out.Quotes, func(q StoreQuote) bool { return q.StoreCountry == market }) {
-			continue
+		if details.Type == "demo" {
+			out.Preferred = false
+			return out
 		}
-		currency := storeCurrency(market)
+	}
+	markets := []string{country}
+	for _, price := range item.Prices {
+		if !slices.Contains(markets, price.StoreCountry) {
+			markets = append(markets, price.StoreCountry)
+		}
+	}
+	for _, market := range markets {
+		currency := SteamCurrency(market)
 		var picked *SteamPrice
 		for i := range item.Prices {
 			quote := &item.Prices[i]
@@ -313,7 +330,7 @@ func (s *Service) PublicGameProfile(ctx context.Context, market ChannelMarket, i
 			facts.Changes = append(facts.Changes, publicSteamChange(row))
 		}
 		if (out.Release != nil && out.Release.AppID != facts.AppID) || !slices.ContainsFunc(p.Sources, func(source GameSourceSnapshot) bool {
-			if source.PlatformCode != "steam" || source.ExternalKey != facts.AppID || !source.Active || source.Demo {
+			if source.PlatformCode != "steam" || source.ExternalKey != facts.AppID || !source.Active {
 				return false
 			}
 			details := preferredSteamDetails(source.Metadata, steamLocale(locale), country)
@@ -346,14 +363,14 @@ func (s *Service) PublicGameProfile(ctx context.Context, market ChannelMarket, i
 	for _, source := range p.Sources {
 		projected := projectGameSource(source, p.PreferredSource != nil && source.ID == *p.PreferredSource, steamLocale(locale), country)
 		for _, minimum := range minimums {
-			if minimum.GameSourceID == source.ID && minimum.Currency == storeCurrency(minimum.StoreCountry) {
+			if minimum.GameSourceID == source.ID && minimum.Currency == SteamCurrency(minimum.StoreCountry) {
 				if projected.PriceMinimums == nil {
 					projected.PriceMinimums = make(map[string]ObservedGameMinimum)
 				}
 				projected.PriceMinimums[minimum.StoreCountry] = ObservedGameMinimum{Amount: minimum.Minimum, From: minimum.FromDay, Through: minimum.ThroughDay}
 			}
 		}
-		if projected.Active && !projected.Delisted && !projected.Demo {
+		if projected.Active && !projected.Delisted {
 			out.FreeDistribution = out.FreeDistribution || slices.ContainsFunc(projected.Quotes, func(q StoreQuote) bool {
 				return q.StoreCountry == country && q.State == "free" && time.Since(q.ConfirmedAt) <= 48*time.Hour
 			})

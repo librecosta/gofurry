@@ -54,7 +54,7 @@ export function GameInformation({ profile, locale }: { profile: Profile; locale:
   const zh = locale === 'zh'
   const m = profileCopy[locale]
   const rich = profile.published_details
-  const sources = profile.sources.filter(source => source.active && !source.demo)
+  const sources = profile.sources.filter(source => source.active && source.details?.type !== 'demo')
   const published = (key: 'developers' | 'publishers') => sources.find(source => source.details?.[key]?.length)?.details?.[key]?.join(' · ')
   const firstPlayable = profile.release?.first_observed_available_on ?? profile.steam_facts?.first_available?.window_start
   const listed = profile.first_published_at

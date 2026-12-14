@@ -44,7 +44,7 @@ WITH released AS MATERIALIZED (
  FROM released r CROSS JOIN LATERAL jsonb_array_elements_text(r.published_information->'runtime_platforms') p(code)
  UNION ALL
  SELECT r.id,'channels',s.platform_code,NULL
- FROM released r JOIN game_sources s ON s.game_id=r.id AND s.active AND NOT s.demo AND NOT s.delisted
+ FROM released r JOIN game_sources s ON s.game_id=r.id AND s.active AND NOT game_steam_demo(s.id) AND NOT s.delisted
 ), groups AS (
  SELECT dimension,code,name,count(DISTINCT id) AS games FROM memberships GROUP BY dimension,code,name
 ), covered AS (

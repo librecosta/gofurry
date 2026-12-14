@@ -168,7 +168,7 @@ func (q *Queries) ManagementGameFacts(ctx context.Context, gameID uuid.UUID) ([]
 }
 
 const managementGameSources = `-- name: ManagementGameSources :many
-SELECT s.platform_code,s.external_key,s.source_url,s.active,s.channel_name,s.delisted,s.demo,s.free_distribution,
+SELECT s.platform_code,s.external_key,s.source_url,s.active,s.channel_name,s.delisted,s.free_distribution,
  EXISTS(SELECT 1 FROM collection_bindings b WHERE b.game_source_id=s.id AND b.effective_until IS NULL)::boolean AS bound,
  (SELECT m.observed_at FROM game_source_metadata m WHERE m.game_source_id=s.id AND m.payload IS NOT NULL
   ORDER BY m.observed_at DESC LIMIT 1)::timestamptz AS observed_at
@@ -182,7 +182,6 @@ type ManagementGameSourcesRow struct {
 	Active           bool               `json:"active"`
 	ChannelName      string             `json:"channel_name"`
 	Delisted         bool               `json:"delisted"`
-	Demo             bool               `json:"demo"`
 	FreeDistribution bool               `json:"free_distribution"`
 	Bound            bool               `json:"bound"`
 	ObservedAt       pgtype.Timestamptz `json:"observed_at"`
@@ -204,7 +203,6 @@ func (q *Queries) ManagementGameSources(ctx context.Context, gameID uuid.UUID) (
 			&i.Active,
 			&i.ChannelName,
 			&i.Delisted,
-			&i.Demo,
 			&i.FreeDistribution,
 			&i.Bound,
 			&i.ObservedAt,

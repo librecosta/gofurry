@@ -1,10 +1,13 @@
 import { useState } from 'react'
 import { GameProfileComposition, type ReadyProfile } from '../../games/profile'
-import { countries, type Country, type Insights, type PriceDay, type ProfileTab, type Quote } from '../../games/profile-data'
+import { countries, type Country } from '../../games/markets'
+import type { Insights, PriceDay, ProfileTab, Quote } from '../../games/profile-data'
 import { readGameGallery } from '../../games/profile-load'
 import { SegmentedControl } from '../../main/ui/choices'
 import type { ContentSamples } from './content-samples'
 import { Specimen } from './main-specimen'
+
+const samplePrices = { cn: 4800, us: 1499, hk: 8200, tw: 43000, jp: 340000, de: 1499, br: 3999, tr: 999, ru: 79900, ar: 899 }
 
 const histories = [
   { value: 'published', label: 'Published' }, { value: 'continuous', label: 'Continuous' },
@@ -27,7 +30,7 @@ function exampleHistory(history: History, app: string, market: Country, range: n
   })
   const covered = playerDays.filter(point => point.day >= day(29))
   const latest = playerDays[0]
-  const listPrice = { cn: 4800, us: 1499, hk: 8200 }[market]
+  const listPrice = samplePrices[market]
   const priceDays: PriceDay[] = observations.filter(offset => offset < range).map(offset => {
     const discount = offset < 5 ? 25 : offset < 9 ? 0 : 50
     return { day: day(offset), observed_at: day(offset) + 'T13:00:00Z', observation_id: day(offset),
@@ -54,14 +57,20 @@ type Scenario = typeof scenarios[number]['value']
 
 function specimenPage(page: ReadyProfile, scenario: Scenario): ReadyProfile {
   const profile = page.profile
-  const prices: Quote[] = Object.entries(countries).map(([key, currency]) => ({
-    locale: 'en', store_country: key as Quote['store_country'], currency,
-    state: scenario === 'free' ? 'free' : 'priced', observed_at: '', confirmed_at: '',
-    amounts: scenario === 'free' ? null : { currency, initial: 1999, final: scenario === 'offer' ? 999 : 1999, discount_percent: scenario === 'offer' ? 50 : 0 },
-  }))
+  const prices: Quote[] = (Object.keys(countries) as Country[]).flatMap(market => {
+    const currency = countries[market]
+    const initial = samplePrices[market]
+    const free = scenario === 'free'
+    if (free && market !== 'us' && market !== 'cn') return []
+    const offer = scenario === 'offer'
+    return [{
+      locale: 'en', store_country: market, currency, state: free ? 'free' : 'priced', observed_at: '', confirmed_at: '',
+      amounts: free ? null : { currency, initial, final: offer ? Math.floor(initial / 2) : initial, discount_percent: offer ? 50 : 0 },
+    }]
+  })
   const channels = profile.sources.map(source => ({ ...source, interaction_key: undefined,
     ...(source.platform_code === 'steam' && ['standard', 'free', 'offer', 'planned'].includes(scenario)
-      ? { free_distribution: scenario === 'free', quotes: scenario === 'planned' ? [] : prices, price_minimums: undefined } : {}),
+      ? { free_distribution: false, quotes: scenario === 'planned' ? [] : prices, price_minimums: undefined } : {}),
   }))
   if (scenario === 'multiple' && channels.some(source => source.external_key === '1055540') && !channels.some(source => source.platform_code === 'itch_io')) {
     channels.push({ platform_code: 'itch_io', external_key: 'a-short-hike', active: true, preferred: false, quotes: [],
