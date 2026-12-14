@@ -5,13 +5,13 @@ WITH work AS MATERIALIZED (
  SELECT s.* FROM game_sources s JOIN work g ON s.game_id=g.id
  ORDER BY s.active DESC,s.platform_code,s.external_key LIMIT 16
 )
-SELECT g.public_id,g.slug,g.intake_display_source AS preferred_source,game_published_text(g.id)::jsonb AS localizations,
+SELECT g.public_id,g.slug,preferred.id AS preferred_source,game_published_text(g.id)::jsonb AS localizations,
  (SELECT published_information FROM games WHERE id=g.id)::jsonb AS information,
  coalesce((SELECT jsonb_agg(jsonb_build_object('locale',p.locale,'description',p.description) ORDER BY p.locale)
   FROM game_published_localizations p WHERE p.game_id=g.id),'[]')::jsonb AS presentation,
  coalesce((SELECT jsonb_agg(jsonb_build_object(
   'id',s.id,'platform_code',s.platform_code,'external_key',s.external_key,'source_url',nullif(s.source_url,''),'active',s.active,
-  'channel_name',nullif(s.channel_name,''),'delisted',s.delisted,'demo',s.demo,'free_distribution',s.free_distribution,
+  'channel_name',nullif(s.channel_name,''),'delisted',s.delisted,'free_distribution',s.free_distribution,
   'metadata',(SELECT coalesce(jsonb_agg(jsonb_build_object('locale',m.locale,'store_country',m.store_country,'egress_region',m.egress_region,
     'section',m.section,'state',CASE WHEN m.state='present' AND s.active AND b.effective_until IS NULL AND b.id IS NOT NULL
      AND m.epoch IS NULL AND EXISTS (SELECT 1 FROM harvest_v2_result_current r
@@ -43,7 +43,7 @@ SELECT g.public_id,g.slug,g.intake_display_source AS preferred_source,game_publi
     'gofurry-steam-rich-3' AS ruleset,3 AS output_schema,r.id AS observation_id,r.content_hash,r.observed_at,
     r.observed_at AS confirmed_at,r.data->>'state' AS state,r.data->'amounts' AS amounts
    FROM harvest_v2_steam_prices r
-   WHERE s.active AND s.platform_code='steam' AND r.source_key=s.external_key
+   WHERE s.active AND s.platform_code='steam' AND NOT game_steam_demo(s.id) AND r.source_key=s.external_key
     AND r.locale IN ('en','zh-cn') AND r.store_country IN ('cn','us','hk')
     AND r.observed_at BETWEEN statement_timestamp()-interval '48 hours' AND statement_timestamp()
     AND (r.data->>'state'='free' OR r.data#>>'{amounts,currency}'=
@@ -72,4 +72,4 @@ SELECT g.public_id,g.slug,g.intake_display_source AS preferred_source,game_publi
    ORDER BY observed_at DESC,observation_id LIMIT 1
   ) p))
  ORDER BY s.active DESC,s.platform_code,s.external_key) FROM sources s),'[]')::jsonb AS sources
-FROM work g;
+FROM work g LEFT JOIN game_sources preferred ON preferred.id=g.intake_display_source AND NOT game_steam_demo(preferred.id);

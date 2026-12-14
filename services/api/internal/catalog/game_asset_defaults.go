@@ -91,7 +91,7 @@ func steamPlacements(rows []dbgen.SteamDraftAssetsRow, locale string) ([]GameAss
 	}
 	best := make(map[string]int)
 	fixed := make(map[string]GameAssetPlacement)
-	var gallery []GameAssetPlacement
+	var gallery, screenshots []GameAssetPlacement
 	seen := make(map[string]bool)
 	for _, a := range ordered {
 		var urls map[string]string
@@ -147,8 +147,15 @@ func steamPlacements(rows []dbgen.SteamDraftAssetsRow, locale string) ([]GameAss
 		}
 		seen[key] = true
 		item.Slot = "gallery"
-		item.Position = int64(len(gallery)+1) * 1000
-		gallery = append(gallery, item)
+		if a.SourceRole == "movie" {
+			gallery = append(gallery, item)
+		} else {
+			screenshots = append(screenshots, item)
+		}
+	}
+	gallery = append(gallery, screenshots...)
+	for i := range gallery {
+		gallery[i].Position = int64(i+1) * 1000
 	}
 	for _, slot := range slots {
 		if item, ok := fixed[slot.slot]; ok {

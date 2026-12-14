@@ -192,10 +192,13 @@ func projectGameSource(item GameSourceSnapshot, preferred bool, locale, country 
 	}
 	if selected := preferredSteamDetails(item.Metadata, locale, country); selected != nil {
 		details := *selected.Details
-		out.Demo = out.Demo || details.Type == "demo"
 		details.Content, details.Release = nil, nil
 		details.Name, details.Description = "", ""
 		out.Details = &StoreDetails{StoreEvidence: readStoreEvidence(selected), SteamDetails: details, GenreCodes: selected.GenreCodes}
+		if details.Type == "demo" {
+			out.Preferred = false
+			return out
+		}
 	}
 	for _, market := range []string{country, "cn", "us", "hk"} {
 		if slices.ContainsFunc(out.Quotes, func(q StoreQuote) bool { return q.StoreCountry == market }) {
@@ -313,7 +316,7 @@ func (s *Service) PublicGameProfile(ctx context.Context, market ChannelMarket, i
 			facts.Changes = append(facts.Changes, publicSteamChange(row))
 		}
 		if (out.Release != nil && out.Release.AppID != facts.AppID) || !slices.ContainsFunc(p.Sources, func(source GameSourceSnapshot) bool {
-			if source.PlatformCode != "steam" || source.ExternalKey != facts.AppID || !source.Active || source.Demo {
+			if source.PlatformCode != "steam" || source.ExternalKey != facts.AppID || !source.Active {
 				return false
 			}
 			details := preferredSteamDetails(source.Metadata, steamLocale(locale), country)
@@ -353,7 +356,7 @@ func (s *Service) PublicGameProfile(ctx context.Context, market ChannelMarket, i
 				projected.PriceMinimums[minimum.StoreCountry] = ObservedGameMinimum{Amount: minimum.Minimum, From: minimum.FromDay, Through: minimum.ThroughDay}
 			}
 		}
-		if projected.Active && !projected.Delisted && !projected.Demo {
+		if projected.Active && !projected.Delisted {
 			out.FreeDistribution = out.FreeDistribution || slices.ContainsFunc(projected.Quotes, func(q StoreQuote) bool {
 				return q.StoreCountry == country && q.State == "free" && time.Since(q.ConfirmedAt) <= 48*time.Hour
 			})

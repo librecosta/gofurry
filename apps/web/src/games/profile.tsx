@@ -117,7 +117,7 @@ export function GameProfileComposition({ page, tab, onTabChange, ads = [], loadM
   const zh = locale === 'zh'
   const m = profileCopy[locale]
   const ordered = useMemo(() => selectPublishedGallery(profile.gallery_presentation), [profile.gallery_presentation])
-  const steam = profile.sources.filter(source => source.platform_code === 'steam' && source.active && !source.demo && validApp(source.external_key))
+  const steam = profile.sources.filter(source => source.platform_code === 'steam' && source.active && source.details?.type !== 'demo' && validApp(source.external_key))
   const labels = { overview: m.about, media: m.media, information: m.details, insights: m.insights, news: m.news }
   const context = { profile, locale }
   const [market, setMarket] = useState<Country>('us')

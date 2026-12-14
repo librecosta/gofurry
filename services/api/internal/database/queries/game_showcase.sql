@@ -14,9 +14,9 @@ WITH settings AS (
     OR EXISTS (SELECT 1 FROM game_published_localizations l WHERE l.game_id=g.id AND strpos(lower(l.name),x.keyword)>0))
 ), steam_sources AS MATERIALIZED (
  SELECT DISTINCT ON (c.id) c.id AS work,s.id
- FROM candidates c JOIN game_sources s ON s.game_id=c.id AND s.platform_code='steam' AND s.active AND NOT s.demo CROSS JOIN settings x
+ FROM candidates c JOIN game_sources s ON s.game_id=c.id AND s.platform_code='steam' AND s.active CROSS JOIN settings x
  WHERE x.pool='growth' AND c.visible
-  AND NOT EXISTS (SELECT 1 FROM game_source_metadata m WHERE m.game_source_id=s.id AND m.section='details' AND m.payload->>'type'='demo')
+  AND NOT game_steam_demo(s.id)
  ORDER BY c.id,(s.id=c.intake_display_source) DESC NULLS LAST,s.external_key
 ), hourly AS (
  SELECT DISTINCT ON (s.work,sample_hour) s.work,d.utc_day,

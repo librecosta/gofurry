@@ -55,7 +55,6 @@ type Source struct {
 	ExternalKey      string `json:"external_key,omitempty"`
 	ChannelName      string `json:"channel_name,omitempty"`
 	Delisted         bool   `json:"delisted,omitzero"`
-	Demo             bool   `json:"demo,omitzero"`
 	FreeDistribution bool   `json:"free_distribution,omitzero"`
 	SourceURL        string `json:"source_url,omitempty"`
 }
@@ -190,7 +189,7 @@ func normalizeSources(in []Source) ([]Source, error) {
 		s.ExternalKey = strings.TrimSpace(s.ExternalKey)
 		s.SourceURL = strings.TrimSpace(s.SourceURL)
 		s.ChannelName = strings.TrimSpace(s.ChannelName)
-		if !slices.Contains(gameDistributionPlatforms, s.PlatformCode) || !validText(s.ExternalKey, 0, 160, false) || !validText(s.ChannelName, 0, 100, false) || s.Demo && s.FreeDistribution {
+		if !slices.Contains(gameDistributionPlatforms, s.PlatformCode) || !validText(s.ExternalKey, 0, 160, false) || !validText(s.ChannelName, 0, 100, false) {
 			return nil, ErrInvalid
 		}
 		if s.SourceURL != "" {

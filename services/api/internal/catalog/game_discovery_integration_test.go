@@ -66,7 +66,7 @@ func TestGameDiscoveryPostgreSQL(t *testing.T) {
 	normal := makeGame("priced", []Source{{PlatformCode: "steam", ExternalKey: stale}}, []string{"co-op"}, true)
 	missing := makeGame("unavailable", []Source{{PlatformCode: "steam", ExternalKey: unavailable}}, nil, true)
 	retiredGame := makeGame("delisted", []Source{{PlatformCode: "steam", ExternalKey: retired, Delisted: true}}, nil, true)
-	trial := makeGame("demo", []Source{{PlatformCode: "steam", ExternalKey: demo, Demo: true}}, nil, true)
+	trial := makeGame("demo", []Source{{PlatformCode: "steam", ExternalKey: demo}}, nil, true)
 	hidden := makeGame("draft", nil, nil, false)
 	now := time.Now().UTC()
 	today := pgtype.Date{Time: now, Valid: true}
@@ -112,6 +112,11 @@ func TestGameDiscoveryPostgreSQL(t *testing.T) {
 	quote(stale, "cn", "CNY", "priced", 700, 700, 0, 1)
 	quote(stale, "hk", "HKD", "priced", 1800, 1800, 0, 1)
 	quote(stale, "us", "USD", "priced", 400, 400, 0, 70)
+	exec(`INSERT INTO game_source_metadata(game_source_id,locale,store_country,egress_region,section,
+ binding_id,scope_key,epoch,position,event_at,state,output_schema,ruleset,observation_id,content_hash,observed_at,confirmed_at,payload)
+ SELECT id,'en','us','cn','details',uuidv7(),repeat('a',64),uuidv7(),1,now(),'present',1,'gofurry-steam-1',
+ uuidv7(),repeat('b',64),now(),now(),'{"type":"demo","name":"Steam trial"}'
+ FROM game_sources WHERE platform_code='steam' AND external_key=$1`, demo)
 	quote(demo, "cn", "CNY", "free", 0, 0, 0, 1)
 	quote(retired, "cn", "CNY", "priced", 3000, 100, 97, 1)
 	quote(unavailable, "cn", "CNY", "unavailable", 0, 0, 0, 1)
@@ -132,6 +137,12 @@ func TestGameDiscoveryPostgreSQL(t *testing.T) {
 			ok(t, q.PutSteamFirstObserved(ctx, dbgen.PutSteamFirstObservedParams{BindingID: binding, ObservedAt: stamp, ObservationID: uuid.NewV7()}))
 		}
 		return source
+	}
+	release(demo, `{"state":"available","precision":"unknown"}`, false)
+	var eligible bool
+	ok(t, pool.QueryRow(ctx, `SELECT EXISTS (SELECT FROM game_steam_fact_binding($1))`, trial.ID).Scan(&eligible))
+	if eligible {
+		t.Fatal("Steam demo selected as the full game's fact binding")
 	}
 	pastDay := now.AddDate(0, 0, -1).Format(time.DateOnly)
 	preferred := release(base, fmt.Sprintf(`{"state":"upcoming","precision":"day","exact_date":%q}`, pastDay), false)

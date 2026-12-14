@@ -203,7 +203,7 @@ func (q *Queries) GameDistributionOwner(ctx context.Context, arg GameDistributio
 const gameSteamSuggestion = `-- name: GameSteamSuggestion :one
 SELECT m.payload FROM games g JOIN game_sources s ON s.game_id=g.id
 JOIN game_source_metadata m ON m.game_source_id=s.id
-WHERE g.id=$1 AND s.active AND s.platform_code='steam' AND NOT s.demo AND m.section='details' AND m.state='present' AND m.payload IS NOT NULL
+WHERE g.id=$1 AND s.active AND s.platform_code='steam' AND NOT game_steam_demo(s.id) AND m.section='details' AND m.state='present' AND m.payload IS NOT NULL
 ORDER BY (s.id=g.intake_display_source) DESC NULLS LAST,(m.locale='en') DESC,m.observed_at DESC,s.id LIMIT 1
 `
 
@@ -281,12 +281,12 @@ func (q *Queries) SaveGameDraftText(ctx context.Context, arg SaveGameDraftTextPa
 }
 
 const saveGameSource = `-- name: SaveGameSource :one
-INSERT INTO game_sources (id,game_id,platform_code,external_key,source_url,channel_name,delisted,demo,free_distribution)
+INSERT INTO game_sources (id,game_id,platform_code,external_key,source_url,channel_name,delisted,free_distribution)
 VALUES ($1,$2,$3,
  coalesce(nullif($4::text,''),game_distribution_key($3,$5,'')),
- $5,$6,$7,$8,$9)
+ $5,$6,$7,$8)
 ON CONFLICT (platform_code,distribution_key) DO UPDATE SET source_url=excluded.source_url,active=true,
- channel_name=excluded.channel_name,delisted=excluded.delisted,demo=excluded.demo,free_distribution=excluded.free_distribution
+ channel_name=excluded.channel_name,delisted=excluded.delisted,free_distribution=excluded.free_distribution
 WHERE game_sources.game_id=excluded.game_id RETURNING id
 `
 
@@ -298,7 +298,6 @@ type SaveGameSourceParams struct {
 	SourceUrl        string    `json:"source_url"`
 	ChannelName      string    `json:"channel_name"`
 	Delisted         bool      `json:"delisted"`
-	Demo             bool      `json:"demo"`
 	FreeDistribution bool      `json:"free_distribution"`
 }
 
@@ -311,7 +310,6 @@ func (q *Queries) SaveGameSource(ctx context.Context, arg SaveGameSourceParams) 
 		arg.SourceUrl,
 		arg.ChannelName,
 		arg.Delisted,
-		arg.Demo,
 		arg.FreeDistribution,
 	)
 	var id uuid.UUID

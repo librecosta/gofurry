@@ -21,7 +21,7 @@ export type GameCardSummary = Summary & {
   cover?: { thumbnail_url?: string; full_url?: string }
   editorial_tags: EditorialLabel[]
 }
-export type DistributionChannel = { platform_code: string; external_key: string; source_url?: string; channel_name?: string; demo?: boolean; delisted?: boolean; free_distribution?: boolean }
+export type DistributionChannel = { platform_code: string; external_key: string; source_url?: string; channel_name?: string; delisted?: boolean; free_distribution?: boolean }
 export type GameTimeline =
   | { phase: typeof datedTimelinePhases[number]; chronology: { source: 'release' | 'early_access' | 'planned_release';
       precision: TimelinePrecision; window_start: string; window_end: string; inferred?: boolean } }

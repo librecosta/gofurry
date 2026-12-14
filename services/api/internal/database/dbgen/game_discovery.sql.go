@@ -183,8 +183,8 @@ WITH settings AS (
   ($2::timestamptz AT TIME ZONE 'UTC')::date AS today
 ), sources AS MATERIALIZED (
  SELECT g.id AS work,g.public_id,g.intake_display_source,s.id,s.external_key
- FROM game_channel_public g JOIN game_sources s ON s.game_id=g.id AND s.platform_code='steam' AND s.active AND NOT s.demo
- WHERE NOT EXISTS (SELECT 1 FROM game_source_metadata m WHERE m.game_source_id=s.id AND m.section='details' AND m.payload->>'type'='demo')
+ FROM game_channel_public g JOIN game_sources s ON s.game_id=g.id AND s.platform_code='steam' AND s.active
+ WHERE NOT game_steam_demo(s.id)
    AND g.first_published_at<=$2
 ), v2_bindings AS MATERIALIZED (
  SELECT b.id::text AS id FROM collection_bindings b JOIN collection_sources s ON s.id=b.source_id

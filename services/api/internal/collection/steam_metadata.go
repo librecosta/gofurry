@@ -97,7 +97,7 @@ func normalizedSteamDetails(o observation) (steamDetail, error) {
 	}
 	// A requested Chinese locale may come back with an English fallback.
 	// Label Chinese-script synopsis text so a reviewer can distinguish it from fallback.
-	v.Localized = o.Scope.Locale == "zh-cn" && hasChineseSynopsis(v.Description)
+	v.Localized = o.Scope.Locale == "zh-cn" && HasChineseSynopsis(v.Description)
 	return v, nil
 }
 
@@ -117,7 +117,7 @@ func validSteamContent(v *catalog.SteamContent) bool {
 	return true
 }
 
-func hasChineseSynopsis(text string) bool {
+func HasChineseSynopsis(text string) bool {
 	han, letters := 0, 0
 	for _, r := range text {
 		switch {

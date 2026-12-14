@@ -10,7 +10,7 @@ A complete result can replace candidates in its scope. Partial, truncated and fa
 
 ## Default composition
 
-The first complete usable results can seed an unpublished draft with landscape and portrait covers, a store background, distinct screenshots and trailers with both playable sources and a poster. Prefer CN and Simplified Chinese for Chinese, US and English for English. Fall back across markets when necessary. Keep store backgrounds, Library Hero artwork and Showcase assets distinct.
+The first complete usable results can seed an unpublished draft with landscape and portrait covers, a store background, trailers with playable sources and a poster, then distinct screenshots. Preserve source order within each media type and market preference. Prefer CN and Simplified Chinese for Chinese, US and English for English. Fall back across markets when necessary. Keep store backgrounds, Library Hero artwork and Showcase assets distinct.
 
 As markets arrive, update only automatically managed compositions. A manual edit takes ownership for that locale, even when the editor empties the gallery. A shared manual composition also prevents automatic localization. Existing presentations survive the library migration.
 

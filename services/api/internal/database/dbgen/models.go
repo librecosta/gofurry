@@ -450,7 +450,6 @@ type GameSource struct {
 	Active           bool        `json:"active"`
 	ChannelName      string      `json:"channel_name"`
 	Delisted         bool        `json:"delisted"`
-	Demo             bool        `json:"demo"`
 	FreeDistribution bool        `json:"free_distribution"`
 	DistributionKey  pgtype.Text `json:"distribution_key"`
 }

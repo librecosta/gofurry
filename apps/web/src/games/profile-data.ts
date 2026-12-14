@@ -95,7 +95,7 @@ export function profileMediaURL(raw: string | undefined, video = false) {
 }
 
 export function marketOffer(source: GameSource, market: Country) {
-  if (!source.active || source.delisted || source.demo) return { free: false }
+  if (!source.active || source.delisted || source.details?.type === 'demo') return { free: false }
   const quote = source.quotes.find(item => item.store_country === market && item.currency === countries[market])
   return { quote, minimum: source.price_minimums?.[market], free: quote?.state === 'free' || Boolean(source.free_distribution) }
 }
