@@ -95,6 +95,9 @@ test('disabling link warnings requires fresh consent and never navigates on its 
   const checkbox = dialog.getByRole('checkbox')
   const preferences = page.getByRole('button', { name: 'Preferences' })
   const toggle = page.getByRole('switch', { name: 'External link warnings' })
+  // Before hydration the real SSR anchor still has its native browser behavior.
+  const gauge = page.getByRole('slider', { name: 'Page scroll progress' })
+  await expect(gauge).toBeVisible()
   await link.press('Enter')
   await expect(dialog).toContainText('github.com')
   await disable.click()
@@ -111,6 +114,7 @@ test('disabling link warnings requires fresh consent and never navigates on its 
   await expect(dialog).toHaveCount(0)
   await expect(page).toHaveURL(/\/contact$/)
   await page.reload()
+  await expect(gauge).toBeVisible()
   await preferences.click()
   await expect(toggle).not.toBeChecked()
   await expect(page.locator('html')).toHaveAttribute('data-content-mode', 'SFW')

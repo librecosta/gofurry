@@ -3,6 +3,8 @@ import { Link } from '@tanstack/react-router'
 import { ArrowLeftIcon } from '@phosphor-icons/react/dist/ssr/ArrowLeft'
 import type { ThemePreference } from '../../appearance'
 import type { Locale } from '../../locale-path'
+import { ExternalLinks } from '../../external-links'
+import { ExternalLinkDialog } from '../../main/ui/external-link-dialog'
 import { ChannelNavigation } from '../../main/channel-navigation'
 import { channelDestinations } from '../../main/destinations'
 import { GlobalFooter } from '../../main/global-footer'
@@ -118,8 +120,10 @@ export function Layouts({ appearancePicker, appearance, onAppearanceChange }: {
       </PageContainer>
     </header>
     <div className={styles.stage}>
-      <GlobalHeader channel={channel} locale={locale} appearance={appearance} contentPreference={contentPreference}
-        onAppearanceChange={onAppearanceChange} onLocaleChange={setLocale} onContentPreferenceChange={setContentPreference} />
+      <ExternalLinks locale={locale} dialog={ExternalLinkDialog} preview>
+        <GlobalHeader channel={channel} locale={locale} appearance={appearance} contentPreference={contentPreference}
+          onAppearanceChange={onAppearanceChange} onLocaleChange={setLocale} onContentPreferenceChange={setContentPreference} />
+      </ExternalLinks>
       <ChannelNavigation pathname={pathname} locale={locale} />
       <PageContainer ref={content} className={styles.previewContent} data-layout-slot="content">
         <Preview />

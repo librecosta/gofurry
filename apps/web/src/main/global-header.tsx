@@ -233,15 +233,15 @@ function HeaderPreferencesPanel({
       <SegmentedControl label={copy.appearance} choices={appearances.map(value => ({ value, label: copy[value] }))}
         value={appearance} onChange={onAppearanceChange} />
     </div>
+    <div className={styles.preference}>
+      <span>{copy.language}</span>
+      <SegmentedControl label={copy.language} choices={languages} value={locale} onChange={onLocaleChange} />
+    </div>
     {contentPreview !== false && <div className={styles.preference}>
       <span>{copy.content}</span>
       <SegmentedControl label={copy.content} choices={contentModes} value={contentPreference} onChange={onContentPreferenceChange} />
     </div>}
     {links && <Switch label={links.label} checked={links.checked}
       onCheckedChange={enabled => links.change(enabled, enabled ? null : closePreferences())} />}
-    <div className={styles.preference}>
-      <span>{copy.language}</span>
-      <SegmentedControl label={copy.language} choices={languages} value={locale} onChange={onLocaleChange} />
-    </div>
   </div>
 }

@@ -39,6 +39,7 @@ export default defineConfig(({ command }) => {
       nitro({ preset: 'node-server', plugins: ['./server/plugins/log.ts'],
         routeRules: command === 'serve' ? {
           '/api/**': { proxy: webConfig().api_origin + '/api/**' },
+          '/api/v1/preferences/content': { proxy: false },
           '/api/v1/sites/directory': { proxy: false },
           '/api/v1/sites/random': { proxy: false },
           '/api/v1/games/collections': { proxy: false },

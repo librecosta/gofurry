@@ -18,6 +18,14 @@ test('confirmation opens without disclosing restricted data and resets on dismis
   const mode = page.locator('html')
   async function open() {
     await preferences.click()
+    const groups = page.getByRole('radiogroup', { name: /^(Appearance|Language|Content preference)$/ })
+    await expect(groups).toHaveCount(3)
+    for (const [index, label] of ['Appearance', 'Language', 'Content preference'].entries()) {
+      await expect(groups.nth(index)).toHaveAccessibleName(label)
+    }
+    const warnings = page.getByRole('switch', { name: 'External link warnings' })
+    await expect(warnings).toBeChecked()
+    expect((await warnings.boundingBox())!.y).toBeGreaterThan((await groups.last().boundingBox())!.y)
     await page.getByRole('radio', { name: 'NSFW', exact: true }).click()
     await expect(dialog).toBeVisible()
     for (const checkbox of await dialog.getByRole('checkbox').all()) await expect(checkbox).not.toBeChecked()

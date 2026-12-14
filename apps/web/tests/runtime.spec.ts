@@ -4,7 +4,7 @@ test('SSR sends metadata, content and extracted CSS before hydration', async ({ 
   const response = await request.get('/')
   expect(response.status()).toBe(200)
   const html = await response.text()
-  expect(html).toContain('<title>GoFurry — Discover Furry Websites, Communities &amp; Games</title>')
+  expect(html).toContain('<title>GoFurry - Discover Furry Websites, Communities &amp; Games</title>')
   expect(html).toContain('name="description"')
   expect(html).toContain('name="robots" content="index, follow, max-image-preview:large"')
   expect(html).toContain('name="twitter:card" content="summary_large_image"')
@@ -187,6 +187,22 @@ test('advertising jumps to business inquiries and copies the email address in bo
     await page.keyboard.press('Enter')
     await expect(page.getByText(copied, { exact: true })).toBeVisible()
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(email)
+  }
+})
+
+test('footer attribution stays clear of the document gauge', async ({ page }) => {
+  await page.goto('/terms')
+  const owner = page.getByRole('contentinfo').getByRole('link', { name: 'LibreCosta' })
+  const gauge = page.getByRole('slider', { name: 'Page scroll progress' })
+  await expect(gauge).toBeVisible()
+  for (const width of [320, 768, 1440]) {
+    await page.setViewportSize({ width, height: 760 })
+    await gauge.press('End')
+    await expect(gauge).toHaveAttribute('aria-valuenow', '100')
+    const link = await owner.boundingBox()
+    const percent = await gauge.getByText('100%').boundingBox()
+    expect(link!.x + link!.width).toBeLessThan(percent!.x)
+    await owner.click({ trial: true, position: { x: link!.width - 4, y: link!.height / 2 } })
   }
 })
 
