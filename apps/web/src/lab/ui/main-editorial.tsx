@@ -1,3 +1,4 @@
+import { GameUpdateMeta } from '../../games/game-update-meta'
 import { HorizontalMediaRow, NewsList, OpenMediaCard, SectionHeader, SoftIdentityCard } from '../../main/ui/editorial'
 import { EmptyState } from '../../main/ui/feedback'
 import { MediaFrame } from '../../main/ui/media-frame'
@@ -18,8 +19,13 @@ export function Editorial({ content }: { content?: ContentSamples }) {
 <OpenMediaCard title={game.name} href={game.href} media={{ src: game.cover, alt: '', ratio: 'game' }} />
 <SoftIdentityCard title={site.name} logo={{ src: site.logo, alt: '' }} metadata={[{ text: site.category }]} />
 <HorizontalMediaRow title={game.name} media={{ src: game.screenshot, alt: '', ratio: 'landscape' }} />
-<NewsList items={announcements} label="Steam announcements" />`}
-    sources={[[ 'SectionHeader, cards, Metadata and NewsList', editorialSource ], [ 'MediaFrame', mediaSource ]]}>
+<NewsList items={announcements} label="Steam announcements" />
+<GameUpdateMeta to={game.href} name={game.name}>{author}</GameUpdateMeta>`}
+    sources={[
+      ['SectionHeader, cards, Metadata and NewsList', editorialSource],
+      ['MediaFrame', mediaSource],
+      ['GameUpdateMeta', 'games/game-update-meta.tsx'],
+    ]}>
     <div className={styles.stage}>
       <section aria-labelledby="editorial-header">
         <SectionHeader id="editorial-header" as="h3" title="Recent games" description="Editorial heading and open media cards."
@@ -51,6 +57,15 @@ export function Editorial({ content }: { content?: ContentSamples }) {
             summary="A thumbnail beside a title and supporting information." />
         </section>
       </div>
+
+      <section aria-labelledby="byline-header" className={styles.bylines}>
+        <SectionHeader id="byline-header" as="h3" title="Game update metadata" variant="compact" />
+        <GameUpdateMeta to={gamesHref} name="River Lights 河灯">Studio North</GameUpdateMeta>
+        <GameUpdateMeta to={gamesHref} name="夜游记" lang="zh" />
+        <GameUpdateMeta to={gamesHref} name="River Lights 河灯 — Stories from the Floating Markets">
+          North Coast Studio and the Floating Markets Community Team
+        </GameUpdateMeta>
+      </section>
 
       <section aria-labelledby="news-header">
         <SectionHeader id="news-header" as="h3" title="Steam announcements" variant="compact" divider />

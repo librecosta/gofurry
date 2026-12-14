@@ -2,9 +2,10 @@ import { Link } from '@tanstack/react-router'
 import { entityPath } from '../catalog/public-path'
 import { criteriaQuery, displayCopy, gamePath, mediaURL, type Game } from '../games/data'
 import { text as gamesCopy } from '../games/messages'
+import { GameUpdateMeta } from '../games/game-update-meta'
 import { utcDate } from '../games/profile-data'
 import type { Locale } from '../locale-path'
-import { InternalLink, Link as MainLink } from '../main/ui/actions'
+import { Link as MainLink } from '../main/ui/actions'
 import { HeatScore } from '../main/ui/data-display'
 import { SectionHeader } from '../main/ui/editorial'
 import { MediaFrame } from '../main/ui/media-frame'
@@ -62,12 +63,9 @@ export function HomepageGameActivity({ updates, upcoming, trending, locale }: Pi
               <h3><MainLink variant="footer" className={styles.updateTitle} href={item.url} target="_blank" rel="noreferrer">
                 <span className={styles.ellipsis}>{item.title}</span>
               </MainLink></h3>
-              <p className={styles.byline}>
-                <InternalLink variant="footer" to={entityPath('games', item.public_id, item.slug, locale)} preload={false} lang={game.locale}>
-                  <span className={styles.ellipsis}>{game.name}</span>
-                </InternalLink>
-                {item.author && <><span aria-hidden="true">·</span><span>{item.author}</span></>}
-              </p>
+              <GameUpdateMeta to={entityPath('games', item.public_id, item.slug, locale)} name={game.name} lang={game.locale} preload={false}>
+                {item.author}
+              </GameUpdateMeta>
             </div>
             <time dateTime={item.published_at}>{utcDate(item.published_at, locale)}</time>
           </li>

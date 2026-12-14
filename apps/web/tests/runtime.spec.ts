@@ -262,6 +262,9 @@ test('information navigation and About product destinations work in both languag
 
   await expect(nav.getByRole('link')).toHaveCount(6)
   await expect(main.getByRole('heading', { level: 1 })).toHaveText('About')
+  const milestones = main.locator('[aria-labelledby="about-story"] ol')
+  await expect(milestones.locator('time')).toHaveText(['2025.10.01', '2026.05.16', '2026.10.10', '2026.12.12'])
+  await expect(milestones.getByRole('heading').last()).toHaveText('GoFurry Goes Global')
   await expect(main.getByRole('img', { name: 'GoFurry' })).toBeVisible()
   await expect(main.getByRole('heading', { name: 'Explore the Furry World.' })).toBeVisible()
   for (const [name, path] of [
@@ -289,6 +292,7 @@ test('information navigation and About product destinations work in both languag
   await page.goto(chinesePrefix + '/sites')
   await page.getByRole('contentinfo').getByRole('link', { name: '关于我们' }).click()
   await expect(main.getByRole('heading', { level: 1 })).toHaveText('关于我们')
+  await expect(milestones.getByRole('heading').last()).toHaveText('GoFurry 国际站上线')
   await expect(main.getByRole('navigation', { name: '信息与法律' }).getByRole('link', { name: '关于我们' }))
     .toHaveAttribute('aria-current', 'page')
   await expect(main.getByRole('link', { name: '游戏年鉴' })).toHaveAttribute('href', chinesePrefix + '/games/yearbook')

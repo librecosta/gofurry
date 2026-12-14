@@ -2,6 +2,8 @@
   width: min(1180px, 100%);
   margin-inline: auto;
   padding: 0 clamp(16px, 4vw, 44px) 48px;
+
+  &:has([data-gallery-section='timelines']) { width: min(var(--page-content-max), 100%); }
 }
 
 .header {

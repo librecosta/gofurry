@@ -8,6 +8,7 @@ import { SectionHeader } from '../main/ui/editorial'
 import { MediaFrame } from '../main/ui/media-frame'
 import { criteriaQuery, displayCopy, gamePath, mediaURL, type Criteria, type Game, type Home } from './data'
 import { GameCard } from './game-card'
+import { GameUpdateMeta } from './game-update-meta'
 import { GameShowcase } from './game-showcase'
 import { GenreLinks } from './genre-links'
 import { newsArticleID, utcDate } from './profile-data'
@@ -91,8 +92,9 @@ export function GameOverview({ page, home }: { page: Page; home: Home }) {
             <div className={styles.updateCopy}>
               <h3>{newsArticleID(item.article_id) ? <InternalLink variant="footer" to={path} search={{ article: item.article_id }} hash="news">{item.title}</InternalLink>
                 : <MainLink variant="footer" href={item.url} target="_blank" rel="noreferrer">{item.title}</MainLink>}</h3>
-              <p><InternalLink variant="footer" to={path} lang={name.locale}>{name.name}</InternalLink>
-                <span aria-hidden="true">·</span><time dateTime={item.published_at}>{utcDate(item.published_at, locale)}</time></p>
+              <GameUpdateMeta to={path} name={name.name} lang={name.locale}>
+                <time dateTime={item.published_at}>{utcDate(item.published_at, locale)}</time>
+              </GameUpdateMeta>
             </div>
           </li>
         })}</ul>

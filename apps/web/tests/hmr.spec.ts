@@ -49,6 +49,44 @@ test('Dev Galleries render one section on direct requests and fall back for inva
   }
 })
 
+test('Editorial milestones end connectors at each row and wrap a fifth item', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/lab/ui/main?section=timelines')
+  const sample = page.getByRole('region', { name: 'Editorial milestones' })
+  const items = sample.getByRole('listitem')
+  await expect(items).toHaveCount(5)
+  await page.waitForLoadState('networkidle')
+  for (const [label, columns] of [['Full width', 4], ['Wrapped', 2], ['Vertical', 1]] as const) {
+    await sample.getByRole('radio', { name: label }).click()
+    await expect.poll(() => items.evaluateAll(nodes => nodes.map(node => ({
+      row: node.getBoundingClientRect().top === nodes[0].getBoundingClientRect().top,
+      line: getComputedStyle(node, '::before').content !== 'none',
+    })))).toEqual(Array.from({ length: 5 }, (_, i) => ({
+      row: i < columns, line: i < 4 && (columns === 1 || (i + 1) % columns !== 0),
+    })))
+  }
+})
+
+test('Game update bylines align mixed scripts and omit absent authors', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/lab/ui/main?section=editorial')
+  const rows = page.getByRole('region', { name: 'Game update metadata' }).locator('p')
+  await expect(rows).toHaveCount(3)
+  await expect(rows.nth(1)).toHaveText('夜游记')
+  const first = rows.first()
+  await expect(first).toHaveText('River Lights 河灯·Studio North')
+  await page.waitForLoadState('networkidle')
+  await page.evaluate(() => document.fonts.ready)
+  const tops = await first.locator('a > span, :scope > span').evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().top))
+  expect(tops).toHaveLength(3)
+  expect(new Set(tops).size).toBe(1)
+  const [width, content, name, author] = await rows.last().evaluate(row => [
+    row.clientWidth, row.scrollWidth, row.firstElementChild!.clientWidth, row.lastElementChild!.clientWidth,
+  ])
+  expect(content).toBe(width)
+  expect(Math.min(name, author)).toBeGreaterThan(width / 3)
+})
+
 test('Timeline dashes flow in sequence, align to the cover and honor reduced motion', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.setViewportSize({ width: 1440, height: 900 })
