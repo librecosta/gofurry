@@ -5,12 +5,22 @@ import { load } from 'js-yaml'
 type WebConfig = {
   api_origin: string
   public_origin?: string
-  web_read_token?: string
-  nsfw_confirmation_key?: string
+  web_read_token: string
+  nsfw_confirmation_key: string
   trusted_proxies: readonly string[]
 }
 
 let config: Readonly<WebConfig> | undefined
+
+export function isLoopbackHostname(hostname: string) {
+  return ['127.0.0.1', '[::1]', 'localhost'].includes(hostname)
+}
+
+function key(value: unknown): string {
+  if (typeof value !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(value) ||
+      Buffer.from(value, 'base64url').toString('base64url') !== value) throw new Error()
+  return value
+}
 
 function origin(raw: unknown): string {
   if (typeof raw !== 'string' || !/^https?:\/\/[^/?#\\\s]+\/?$/.test(raw)) throw new Error()
@@ -45,16 +55,16 @@ export function webConfig(): Readonly<WebConfig> {
     if (!data || typeof data !== 'object' || Array.isArray(data) ||
         Object.keys(data).some(key => !['api_origin', 'public_origin', 'web_read_token', 'nsfw_confirmation_key', 'trusted_proxies'].includes(key))) throw new Error()
     const { api_origin, public_origin, web_read_token, nsfw_confirmation_key, trusted_proxies = [] } = data as Partial<WebConfig>
-    for (const key of [web_read_token, nsfw_confirmation_key]) {
-      if (key !== undefined && (typeof key !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(key) ||
-        Buffer.from(key, 'base64url').toString('base64url') !== key)) throw new Error()
-    }
-    if (!Array.isArray(trusted_proxies)) throw new Error()
+    if (!Array.isArray(trusted_proxies) || web_read_token === nsfw_confirmation_key) throw new Error()
+    const api = origin(api_origin)
+    const site = public_origin === undefined ? undefined : origin(public_origin)
+    if (!site && (!isLoopbackHostname(new URL(api).hostname) || trusted_proxies.length)) throw new Error()
+    if (site && !site.startsWith('https://') && !isLoopbackHostname(new URL(site).hostname)) throw new Error()
     config = Object.freeze({
-      api_origin: origin(api_origin),
-      public_origin: public_origin === undefined ? undefined : origin(public_origin),
-      web_read_token,
-      nsfw_confirmation_key,
+      api_origin: api,
+      public_origin: site,
+      web_read_token: key(web_read_token),
+      nsfw_confirmation_key: key(nsfw_confirmation_key),
       trusted_proxies: Object.freeze(trusted_proxies.map(proxy => {
         const address = typeof proxy === 'string' && readClientIP(proxy)
         if (!address) throw new Error()
@@ -63,6 +73,6 @@ export function webConfig(): Readonly<WebConfig> {
     })
     return config
   } catch {
-    throw new Error('Invalid GoFurry Web YAML; check origins and public API access settings')
+    throw new Error('Invalid GoFurry Web YAML. Check api_origin, HTTPS public_origin, trusted_proxies and distinct 32-byte base64url web_read_token and nsfw_confirmation_key')
   }
 }

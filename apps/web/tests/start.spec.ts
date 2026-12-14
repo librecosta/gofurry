@@ -327,7 +327,8 @@ test('start: settings feedback follows deployment and copies contact details in 
   {
     await expect(telegram).toHaveAttribute('href', 'https://t.me/GoFurryOfficial')
     await expect(telegram).toHaveAttribute('rel', 'noopener noreferrer')
-    const [opened] = await Promise.all([page.waitForEvent('popup'), telegram.click()])
+    await telegram.click()
+    const [opened] = await Promise.all([page.waitForEvent('popup'), page.getByRole('link', { name: 'Continue', exact: true }).click()])
     await expect(opened).toHaveURL('https://t.me/GoFurryOfficial')
     await opened.close()
   }

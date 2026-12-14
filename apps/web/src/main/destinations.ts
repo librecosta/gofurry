@@ -31,7 +31,3 @@ export const footerInformationGroups = [
     { path: '/legal', label: { en: 'Legal Notice', zh: '法律声明' } },
   ] },
 ] as const
-
-export const goFurryOrigin = 'https://gofurry.com/'
-export const tool4furryOrigin = 'https://tool4furry.com/'
-export const libreCostaOrigin = 'https://librecosta.com/'

@@ -63,7 +63,7 @@ function ShareActions({ title, url, locale }: { title: string; url: string; loca
         for (const [key, value] of Object.entries(params)) {
           if (value !== undefined) destination.searchParams.set(key, value)
         }
-        return <li key={name}><IconLink aria-label={name} className={styles.target} size="large"
+        return <li key={name}><IconLink share aria-label={name} className={styles.target} size="large"
           href={destination.href} target="_blank" rel="noopener noreferrer">
           <span className={styles.brand} data-platform={name}>{icon}</span>
           <span>{name}</span>

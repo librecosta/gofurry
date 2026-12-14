@@ -1,3 +1,4 @@
+import { businessQuery } from '../catalog/campaign'
 import { localizedPath } from '../locale-path'
 import type { Locale } from '../locale-path'
 import type { TimelinePrecision } from '../main/ui/timeline-date'
@@ -83,7 +84,7 @@ export function parseCriteria(raw: string, kind: Kind): Criteria | null {
   const allowed = kind === 'directory' ? ['q','genre','tag','store','system','phase','price','market','min_price','max_price','language','tags',...dateFilters,'sort','after']
     : kind === 'collections' ? ['q','sort','after'] : kind === 'members' ? ['view','after'] : []
   const seen = new Set<string>()
-  for (const [key, value] of new URLSearchParams(raw)) {
+  for (const [key, value] of new URLSearchParams(businessQuery(raw))) {
     if (!allowed.includes(key) || seen.has(key) || /[\p{Cc}\uFFFD]/u.test(value)) return null
     seen.add(key)
     if (key === 'q') {

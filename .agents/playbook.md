@@ -1,0 +1,35 @@
+# Engineering playbook
+
+## Local setup
+
+From the repository root, run `task install` and `task tools` with the pinned [Node](../.node-version), [pnpm](../package.json) and [Go](../services/api/go.mod) versions and Task. Use the existing native Windows environment and private development services. Keep current configuration when present.
+
+For a fresh checkout copy [the API example](../config.example.yaml) to `config.yaml` and [the Web example](../apps/web/config.example.yaml) to `apps/web/config.yaml`. Set `server.web_read_token` on the API and use the same `web_read_token` on Web. Generate a separate `nsfw_confirmation_key` only for Web. Run this twice for two independent values, keeping both private.
+
+```sh
+node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"
+```
+
+Keep the local Web origin and API loopback address aligned. The shell and Start can run without a populated catalog. For product work configure the existing development PostgreSQL, Redis, object storage and necessary private integrations. Use the actual development bucket. Keep database, API, management and storage credentials out of logs and Git.
+
+| Command | Purpose |
+| --- | --- |
+| `task dev:api` | Run the API on port 17321. Check `/livez`, `/readyz` and `/api/v1/status`. |
+| `task dev:web` | Run Vite on port 17320. Use a separate terminal. |
+| `task stop` | Stop both local services. Use `task stop:web` or `task stop:api` for one. |
+
+Pass `CONFIG=<path>` to select a different YAML for a task. Web also accepts `GOFURRY_WEB_CONFIG_FILE`. API configuration comes from a single explicit `--config` file. Runtime startup never applies migrations.
+
+## Schema and verification
+
+- Check `task migrate ACTION=status` against the intended development database. For a migration change, verify the target and recoverable backup, quiesce writers, run `task migrate ACTION=up` with maintenance credentials and recheck status. Keep configured development databases in sync. Refresh [runtime grants](../deploy/database/grants.sql) in the appropriate deployment context. Never edit an applied migration.
+- Edit query sources and run `task sql:generate` and `task sql:check`. TanStack generates `routeTree.gen.ts`. Leave generated files to their tools.
+- `task check:fast` checks tool versions, formatting, Go vet and tests, and TypeScript. `task check:build` includes native API and SSR builds. Use targeted Playwright tests for affected routes and `task check:hmr` for development rendering. Match verification to the change.
+- Exercise operator flows through Admin. For database, Management or Harvest work, distinguish isolated test results, migration status on the real development database and actual native HTTP or Worker behavior. Keep destructive fixtures, replays and test resets off shared data. Use the [Taskfile](../Taskfile.yml) for isolated checks.
+- Keep [local evidence](../.gitignore) under `.local/`. Record gaps explicitly. Reuse valid evidence for unchanged behavior.
+
+## Delivery
+
+Review the diff, commit related changes and push `origin/develop` after verification. Ordinary work can report CI pending. Complete relevant checks before accepting releases, migrations and changes to security or service contracts.
+
+For a release, summarize notable changes since master in the [changelog](../CHANGELOG.md). Merge by PR into `pre-master`. Wait for the [push workflow](../.github/workflows/check.yml), including SQL, catalog with PostgreSQL and Redis ACLs, provider integration and browser checks. Admin runs its candidate against this GoFurry branch. Use a merge commit for the PR to `master` so the successful candidate remains an ancestor with an identical tree. The publisher verifies both conditions, runs container smoke tests and verifies both registry images. Record revisions and digests before [deployment](../deploy/README.md).

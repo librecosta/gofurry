@@ -11,13 +11,12 @@ export type { MainContentPreference } from './content-preference'
 type MainPreferences = {
   locale: Locale
   initialContent?: MainContentPreference
-  contentPreview?: boolean
   contentExpiresAt?: number
 }
 
 const themeCookie = 'gf-main-theme'
 export const readMainContentPreference = createServerOnlyFn((): MainContentPreference => {
-  return readContentConfirmation().expiresAt ? 'NSFW' : 'SFW'
+  return readContentConfirmation().mode
 })
 
 export const mainAppearanceScript = `{
@@ -35,8 +34,8 @@ export const readMainPreferences = createServerFn({ method: 'GET' }).validator((
   setResponseHeader('Referrer-Policy', 'no-referrer')
   const locale = localeForPath(pathname)
   if (!isPublicMainPath(pathname)) return { locale }
-  const { enabled, expiresAt } = readContentConfirmation()
-  return { locale, initialContent: expiresAt ? 'NSFW' : 'SFW', contentPreview: enabled, contentExpiresAt: expiresAt }
+  const { mode, expiresAt } = readContentConfirmation(true)
+  return { locale, initialContent: mode, contentExpiresAt: expiresAt }
 })
 
 type Context = MainPreferences & {

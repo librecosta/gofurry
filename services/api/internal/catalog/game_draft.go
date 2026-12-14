@@ -132,6 +132,11 @@ func (s *Service) saveGameDraft(ctx context.Context, q *dbgen.Queries, game dbge
 				return game, err
 			}
 		}
+		if len(text) > len(oldText) {
+			if _, err := seedSteamPresentation(ctx, q, game); err != nil {
+				return game, err
+			}
+		}
 	}
 	return q.UpdateGameDraft(ctx, dbgen.UpdateGameDraftParams{GameID: game.ID, EditSlug: ed.Slug})
 }

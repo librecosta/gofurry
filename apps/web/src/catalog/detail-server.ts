@@ -4,14 +4,14 @@ import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { getRequest, setResponseStatus } from '@tanstack/react-start/server'
 import { decodeRelated } from '../navigation/data'
 import { isPublicID } from './public-path'
-import { publicOrigin } from './public-origin.server'
+import { pageContext, type PageContext } from './public-origin.server'
 import { decodeSiteProfile, decodeSiteStats, type SiteProfileData } from './site-profile-data'
 
 export type Localized = { locale: 'zh' | 'en'; name: string; summary?: string; body?: string }
 type Identity = { public_id: string; slug: string; localizations: Localized[] }
 export type SiteDetail = Identity & SiteProfileData
 type Lookup = { publicId: string }
-type Result = { state: 'missing' } | { state: 'unavailable' } | { state: 'published'; detail: SiteDetail; origin: string }
+type Result = { state: 'missing' } | { state: 'unavailable' } | ({ state: 'published'; detail: SiteDetail } & PageContext)
 
 const slug = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 
@@ -53,7 +53,7 @@ export const lookupSiteDetail = createServerOnlyFn(async ({ publicId }: Lookup, 
     detail.interactions = response.headers.get('x-gofurry-interactions') === 'enabled'
     detail.related = decodeRelated({ items: payload.related ?? [] })
     detail.stats = decodeSiteStats(payload.stats)
-    return { state: 'published', detail, origin: publicOrigin() }
+    return { state: 'published', detail, ...pageContext() }
   } catch {
     return { state: 'unavailable' }
   }

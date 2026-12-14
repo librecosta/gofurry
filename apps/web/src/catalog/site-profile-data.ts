@@ -36,6 +36,7 @@ export type SiteProfileData = {
   tags: Term[]
   firstPublishedAt?: string
   logo?: string
+  cover?: string
   technology: Technology[]
   yearbooks: YearbookEdition[]
   related: Card[]
@@ -106,6 +107,7 @@ export function decodeSiteProfile(item: Record<string, unknown>): SiteProfileDat
     visitAllowed: item.visit_allowed === true,
     secondaryCategories: Array.isArray(item.secondary_categories) ? item.secondary_categories.filter(category).slice(0, 2) : [],
     firstPublishedAt: validDate(item.first_published_at) ? item.first_published_at : undefined,
+    cover: safeImageURL(typeof item.cover_url === 'string' ? item.cover_url : undefined, 'cover'),
     logo: safeImageURL(typeof item.logo_url === 'string' ? item.logo_url : undefined, 'logo'),
     technology: decodeTechnology(item.technology), yearbooks: decodeYearbookEditions(item.yearbooks), related: [], interactions: false,
   }

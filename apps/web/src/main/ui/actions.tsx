@@ -4,6 +4,8 @@ import { Button as BaseButton } from '@base-ui/react/button'
 import { ArrowRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowRight'
 import { ArrowUpRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowUpRight'
 import { CircleNotchIcon } from '@phosphor-icons/react/dist/ssr/CircleNotch'
+import { isLocalPath } from '../../external-url'
+import { ExternalLink } from '../../external-links'
 import { cx } from '../../styles/classes'
 import styles from './actions.module.scss'
 
@@ -28,9 +30,16 @@ export function Button({
   </BaseButton>
 }
 
+function ActionAnchor({ share, ...props }: ComponentPropsWithRef<'a'> & { share?: boolean }) {
+  const { href } = props
+  const email = !props.target && !props.rel && href?.startsWith('mailto:')
+  if (!href || share || email || isLocalPath(href) || href.startsWith('#')) return <a {...props} />
+  return <ExternalLink {...props} />
+}
+
 export function ButtonLink({ size = 'default', className, ...props }:
   ComponentPropsWithRef<'a'> & { href: string; size?: ActionSize }) {
-  return <a {...props} className={cx(styles.action, styles.button, styles[size], styles.primary, className)} />
+  return <ActionAnchor {...props} className={cx(styles.action, styles.button, styles[size], styles.primary, className)} />
 }
 
 type IconButtonProps = ComponentPropsWithRef<'button'> & {
@@ -50,10 +59,10 @@ export function IconButton({
 }
 
 export function IconLink({ size = 'compact', className, children, ...props }:
-  ComponentPropsWithRef<'a'> & { href: string; 'aria-label': string; size?: ActionSize }) {
-  return <a {...props} className={cx(styles.action, styles.iconButton, styles[size], styles.ghost, className)}>
+  ComponentPropsWithRef<'a'> & { href: string; share?: boolean; 'aria-label': string; size?: ActionSize }) {
+  return <ActionAnchor {...props} className={cx(styles.action, styles.iconButton, styles[size], styles.ghost, className)}>
     <span className={styles.icon} aria-hidden="true">{children}</span>
-  </a>
+  </ActionAnchor>
 }
 
 export function Link({ variant = 'body', className, children, leadingIcon, externalIcon, ...props }:
@@ -63,12 +72,12 @@ export function Link({ variant = 'body', className, children, leadingIcon, exter
     externalIcon?: boolean
   }) {
   const animated = variant === 'section' || variant === 'footer'
-  return <a {...props} className={cx(styles.link, variant !== 'body' && styles[variant], className)}>
+  return <ActionAnchor {...props} className={cx(styles.link, variant !== 'body' && styles[variant], className)}>
     {leadingIcon}
     {animated ? <span className={styles.linkLabel}>{children}</span> : children}
     {variant === 'external' || externalIcon ? <ArrowUpRightIcon className={styles.linkIcon} aria-hidden="true" />
       : variant === 'section' && <ArrowRightIcon className={styles.linkIcon} aria-hidden="true" />}
-  </a>
+  </ActionAnchor>
 }
 
 export const InternalLink = createLink(Link)

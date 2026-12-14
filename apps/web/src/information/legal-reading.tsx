@@ -8,15 +8,16 @@ import styles from './legal-reading.module.scss'
 
 type LegalSection = { id: string; title: string; body: ReactNode }
 
+export const pendingReview = { en: 'Pending formal legal review.', zh: '待正式法律审阅。' }
+
 const copy = {
   zh: { updated: '最后更新于', contents: '目录', languageTag: 'zh-CN' },
   en: { updated: 'Last updated', contents: 'Contents', languageTag: 'en-US' },
 }
 
-export function LegalReading({ locale, updatedOn, notice, sections }: {
+export function LegalReading({ locale, updatedOn, sections }: {
   locale: Locale
   updatedOn: string
-  notice?: string
   sections: readonly LegalSection[]
 }) {
   const text = copy[locale]
@@ -28,7 +29,7 @@ export function LegalReading({ locale, updatedOn, notice, sections }: {
 
   return <div className={styles.document}>
     <p className={styles.updated}>{text.updated} <time dateTime={updatedOn}>{updated}</time></p>
-    {notice && <p className={styles.notice}>{notice}</p>}
+    <p className={styles.notice}>{pendingReview[locale]}</p>
     <nav className={styles.contents} aria-labelledby="legal-contents-heading">
       <h2 id="legal-contents-heading">{text.contents}</h2>
       <ol role="list">

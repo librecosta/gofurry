@@ -1,5 +1,5 @@
 api_origin: http://127.0.0.1:17321
-# public_origin: https://gofurry.com
-# web_read_token: set the same private token as API server.web_read_token
-# nsfw_confirmation_key: separate private 32-byte base64url key for isolated local preview
+public_origin: http://127.0.0.1:17320
+web_read_token: "<base64url-32-byte-web-token>" # Match API server.web_read_token
+nsfw_confirmation_key: "<distinct-base64url-32-byte-signing-key>"
 # trusted_proxies: [] # list only proxy peer IPs that overwrite X-Forwarded-For with one client address

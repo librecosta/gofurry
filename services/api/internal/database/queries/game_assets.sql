@@ -163,7 +163,7 @@ ORDER BY (i.slot<>sqlc.arg(slot)) DESC,i.position LIMIT sqlc.arg(take_rows);
 INSERT INTO game_asset_presentations (game_id,locale,surface,revision) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING;
 
 -- name: ReviseGameAssetPresentation :exec
-UPDATE game_asset_presentations SET revision=$4 WHERE game_id=$1 AND locale=$2 AND surface=$3;
+UPDATE game_asset_presentations SET revision=$4,automatic=false WHERE game_id=$1 AND locale=$2 AND surface=$3;
 
 -- name: SetGameAssetPresentationItem :execrows
 INSERT INTO game_asset_presentation_items (game_id,locale,surface,slot,position,asset_id,variant_key)
@@ -206,3 +206,50 @@ SELECT p.game_id,p.locale,'published',sqlc.arg(revision) FROM game_asset_present
 INSERT INTO game_asset_presentation_items (game_id,locale,surface,slot,position,asset_id,variant_key)
 SELECT i.game_id,i.locale,'published',i.slot,i.position,i.asset_id,i.variant_key
 FROM game_asset_presentation_items i WHERE i.game_id=$1 AND surface='draft';
+
+-- name: RetainSteamAssets :exec
+SELECT retain_steam_assets(sqlc.arg(game_id)::uuid);
+
+-- name: SteamDraftLocales :many
+SELECT l.locale FROM game_localizations l
+WHERE l.game_id=$1 AND NOT EXISTS (
+ SELECT FROM game_asset_presentations p WHERE p.game_id=l.game_id
+ AND (p.surface='published' OR (p.locale IN (l.locale,'und') AND NOT p.automatic)))
+ORDER BY l.locale;
+
+-- name: SteamDraftAssets :many
+SELECT a.id,a.locale,a.store_country,a.source_role,a.source_identity,
+ (SELECT jsonb_object_agg(v.variant_key,v.url) FROM game_asset_variants v WHERE v.asset_id=a.id)::jsonb AS urls
+FROM game_steam_library(sqlc.arg(game_id)::uuid) m JOIN game_assets a ON a.id=m.retained JOIN game_assets c ON c.id=m.candidate
+ORDER BY c.original_order NULLS LAST,c.id;
+
+-- name: SeedGamePresentation :execrows
+WITH proposed AS MATERIALIZED (
+ SELECT x.value->>'slot' AS slot,(x.value->>'position')::bigint AS position,(x.value->>'asset_id')::uuid AS asset_id FROM jsonb_array_elements(sqlc.arg(items)::jsonb) AS x(value)
+), previous AS MATERIALIZED (
+ SELECT slot,position,asset_id FROM game_asset_presentation_items
+ WHERE game_id=sqlc.arg(game_id) AND locale=sqlc.arg(locale) AND surface='draft'
+)
+INSERT INTO game_asset_presentations (game_id,locale,surface,revision,automatic)
+SELECT sqlc.arg(game_id),sqlc.arg(locale),'draft',sqlc.arg(revision),true
+WHERE EXISTS ((SELECT * FROM proposed EXCEPT SELECT * FROM previous)
+ UNION ALL (SELECT * FROM previous EXCEPT SELECT * FROM proposed))
+ON CONFLICT (game_id,locale,surface) DO UPDATE SET revision=excluded.revision
+WHERE game_asset_presentations.automatic;
+
+-- name: ClearAutomaticItems :exec
+DELETE FROM game_asset_presentation_items WHERE game_id=$1 AND locale=$2 AND surface='draft';
+
+-- name: InsertAutomaticItems :exec
+INSERT INTO game_asset_presentation_items (game_id,locale,surface,slot,position,asset_id)
+SELECT sqlc.arg(game_id),sqlc.arg(locale),'draft',x.slot,x.position,x.asset_id
+FROM jsonb_to_recordset(sqlc.arg(items)::jsonb) AS x(slot text,position bigint,asset_id uuid);
+
+-- name: PruneSteamAssets :exec
+WITH unused AS (
+ DELETE FROM game_asset_library l WHERE l.game_id=$1 AND l.selection_origin='steam'
+ AND NOT EXISTS (SELECT FROM game_steam_library($1::uuid) m WHERE m.retained=l.asset_id)
+ AND NOT EXISTS (SELECT FROM game_asset_presentation_items i WHERE i.game_id=l.game_id AND i.asset_id=l.asset_id)
+ RETURNING l.asset_id
+)
+DELETE FROM game_assets a USING unused WHERE a.id=unused.asset_id;

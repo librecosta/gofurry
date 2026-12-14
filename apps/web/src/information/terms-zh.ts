@@ -121,7 +121,7 @@ export const termsZh = {
   ],
 } satisfies Record<TermsSectionID, readonly (string | readonly string[])[]>
 
-export const previewTermsZh = [
+export const contentModeTermsZh = [
   'GoFurry 默认采用 SFW 内容模式。',
   '在适用法律允许且相关访问条件得到满足的情况下，年满十八周岁并达到所在地法定访问年龄要求的用户，可以在阅读并接受相关条款后主动开启 NSFW 内容模式。',
   '该模式可能包含具有成人主题、敏感题材或其他不适宜未成年人浏览的作品资料及第三方链接。',

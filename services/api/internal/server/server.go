@@ -138,11 +138,7 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 	directory := catalog.New(pool).WithAssets(objects).WithGameInteractions(counter.Enabled() && interactionOrigin != "")
 	advertisingService := advertising.Service{Pool: pool, Assets: objects, Catalog: directory, Market: market}
 	gameShowcase := showcase.Service{Catalog: directory, Advertising: advertisingService, Market: market}
-	previewToken := ""
-	if cfg.Server.NSFWPreview {
-		previewToken = cfg.Server.WebReadToken
-	}
-	visibility := middleware.PublicVisibility(previewToken, pool)
+	visibility := middleware.PublicVisibility(cfg.Server.WebReadToken, pool)
 	routers.Register(s.App, visibility, s.ready.Load, handlers.Backgrounds(s.Wallpapers), handlers.Suggestions(suggestions, logger), handlers.Location(cities), handlers.Weather(cities, weatherService, cityIndex), handlers.Cities(cityIndex), handlers.NearestCity(cityIndex), shared, directory, yearbook.New(pool), discovery, interactions, counter.Enabled(), market, handlers.GameShowcase(gameShowcase), cfg.Server.WebReadToken, logger)
 	routers.RegisterAdvertising(s.App, visibility, shared, cfg.Server.WebReadToken, logger,
 		handlers.AdvertisingDelivery(advertisingService),

@@ -383,7 +383,7 @@ func (q *Queries) ManagementReceipt(ctx context.Context, arg ManagementReceiptPa
 }
 
 const managementSchemaReady = `-- name: ManagementSchemaReady :one
-SELECT (to_regclass('game_asset_presentations') IS NOT NULL AND to_regclass('management_operations') IS NOT NULL
+SELECT (to_regprocedure('retain_steam_assets(uuid)') IS NOT NULL AND to_regclass('game_asset_presentations') IS NOT NULL AND to_regclass('management_operations') IS NOT NULL
  AND to_regclass('harvest_v2_result_current') IS NOT NULL AND to_regclass('managed_game_images') IS NOT NULL)::boolean
 `
 

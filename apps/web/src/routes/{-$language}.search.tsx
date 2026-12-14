@@ -1,3 +1,4 @@
+import { withCampaign } from '../catalog/campaign'
 import { createFileRoute, notFound, redirect } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequest } from '@tanstack/react-start/server'
@@ -19,7 +20,7 @@ export const Route = createFileRoute('/{-$language}/search')({
     const locale = language ?? defaultLocale()
     const q = normalizeSearchQuery(new URLSearchParams(location.searchStr).get('q'))
     const href = searchHref(q, locale)
-    if (location.pathname !== href.split('?')[0]) throw redirect({ href, statusCode: 301, headers: { 'Cache-Control': 'no-store' } })
+    if (location.pathname !== href.split('?')[0]) throw redirect({ href: withCampaign(href, location.searchStr), statusCode: 301, headers: { 'Cache-Control': 'no-store' } })
     const results = q ? await readSearchPage({ data: { q, locale }, signal: abortController.signal }) : undefined
     return { q, locale, results }
   } },

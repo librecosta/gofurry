@@ -1,9 +1,9 @@
 export const text = {
   en: {
     home: 'Games', directory: 'Game directory', collections: 'Collections',
-    intro: 'Discover games about anthropomorphic characters, the worlds they live in, and the people who make them.',
-    directoryIntro: 'Browse the full GoFurry game catalog by genre, platform, and release status.',
-    collectionsDescription: 'Browse curated GoFurry game collections by theme or find collections that include your favorite games.',
+    intro: 'Explore games featuring anthropomorphic characters, recent additions and official updates.',
+    directoryIntro: 'Browse games by genre, platform and release status.',
+    collectionsDescription: 'Browse curated collections by theme or find collections featuring your favorite games.',
     search: 'Search games', searchHint: 'Game title, developer, or description',
     browse: 'Browse all games', featured: "Editor's picks", recent: 'Recently added',
     upcoming: 'Upcoming', released: 'Released', unknown: 'Release status unknown', recentReleased: 'Recent releases',
@@ -19,9 +19,9 @@ export const text = {
   },
   zh: {
     home: '游戏', directory: '游戏目录', collections: '游戏合集',
-    intro: '发现以兽人和拟人角色为主角的游戏，了解他们的世界与创作者。',
-    directoryIntro: '按类型、平台和发行状态浏览 GoFurry 的完整游戏目录。',
-    collectionsDescription: '浏览 GoFurry 的主题游戏合集，或通过游戏名称找到相关合集。',
+    intro: '探索以拟人动物为主角的游戏，查看新收录作品与官方动态。',
+    directoryIntro: '按类型、平台和发行状态查找游戏。',
+    collectionsDescription: '按主题浏览精选合集，也可以从喜欢的游戏找到相关合集。',
     search: '搜索游戏', searchHint: '游戏名、开发者或简介',
     browse: '浏览全部游戏', featured: '编辑精选', recent: '最近收录',
     upcoming: '即将发售', released: '已发售', unknown: '发行状态未知', recentReleased: '近期发售',

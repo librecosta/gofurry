@@ -72,3 +72,13 @@ INSERT INTO site_web_v2_changes
  prior_value,value,ruleset,prior_ruleset,observation_id,position,content_hash,observed_at,received_at)
 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)
 ON CONFLICT (address_id,source_key,capability,scope_key,fact_key,position) DO NOTHING;
+
+-- name: ManagementSiteHTML :one
+SELECT r.source_key,r.data,r.observed_at
+FROM sites s
+JOIN site_addresses a ON a.site_id=s.id AND a.active AND a.kind='primary'
+JOIN site_address_periods p ON p.address_id=a.id AND p.kind='primary' AND p.effective_until IS NULL
+JOIN site_web_v2_current w ON w.address_id=a.id AND w.site_id=s.id AND w.section='html'
+JOIN harvest_v2_result_current r ON r.id=w.observation_id AND r.provider='web' AND NOT r.partial
+WHERE s.public_id=$1 AND w.observed_at>=p.effective_from
+ORDER BY w.observed_at DESC,w.position DESC LIMIT 1;

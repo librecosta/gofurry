@@ -1,4 +1,4 @@
-export const privacyUpdatedOn = '2026-12-11'
+export const privacyUpdatedOn = '2026-12-14'
 
 export const privacySections = [
   { id: 'scope', zh: '适用范围与处理主体', en: 'Scope and Controller' },

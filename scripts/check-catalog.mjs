@@ -92,7 +92,7 @@ async function observedAPI(port, fixture) {
   const listener = createHTTPServer((incoming, response) => {
     fixture.ssrPaths?.push(incoming.url?.split('?')[0])
     const headers = { ...incoming.headers }
-    if (fixture.ssrClient) headers['x-forwarded-for'] = fixture.ssrClient
+    if (fixture.ssrClient) headers['x-gofurry-read-client'] = fixture.ssrClient
     const upstream = proxyRequest(fixture.api, { path: incoming.url, method: incoming.method, headers }, result => {
       response.writeHead(result.statusCode, result.headers)
       result.pipe(response)
@@ -106,12 +106,11 @@ async function observedAPI(port, fixture) {
   return 'http://127.0.0.1:' + port
 }
 
-function yaml(database, databasePort, apiPort, user = 'postgres', previewToken) {
+function yaml(database, databasePort, apiPort, user = 'postgres', webReadToken) {
   return `server:
   address: 127.0.0.1:${apiPort}
   trusted_proxies: [127.0.0.1]
-${previewToken ? `  nsfw_preview: true
-  web_read_token: ${previewToken}
+${webReadToken ? `  web_read_token: ${webReadToken}
 ` : ''}logging:
   slow_request: 1s
 search_suggestions:
@@ -134,13 +133,13 @@ database:
 try {
   container = run('docker', ['run', '--detach', '--name', name, '--label', 'gofurry-test=d1-catalog',
     '--env', 'POSTGRES_HOST_AUTH_METHOD=trust', '--publish', '127.0.0.1::5432',
-    'postgres:18.6@sha256:5a5a84b19854a9ffaa54082c166ff4ec27473a361e496e5ea167f298f2da9722'], root, process.env, true)
+    'postgres:18.7-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328'], root, process.env, true)
   const portText = run('docker', ['port', container, '5432/tcp'], root, process.env, true)
   const databasePort = Number(/^127\.0\.0\.1:(\d+)$/.exec(portText)?.[1])
   if (!databasePort) throw new Error('PostgreSQL fixture must be published on loopback only')
   await waitFor(() => spawnSync('docker', ['exec', container, 'pg_isready', '-h', '127.0.0.1', '-U', 'postgres'], { stdio: 'ignore' }).status === 0, 'PostgreSQL fixture')
   redisContainer = run('docker', ['run', '--detach', '--name', name + '-redis', '--label', 'gofurry-test=d2-navigation',
-    '--publish', '127.0.0.1::6379', 'redis:8.2.1-alpine@sha256:987c376c727652f99625c7d205a1cba3cb2c53b92b0b62aade2bd48ee1593232',
+    '--publish', '127.0.0.1::6379', 'redis:8.12.2-trixie@sha256:e490f9a6ba3361161b216cfd6f2fc4126c6e41d63b4c3611fb36dd3f14757030',
     'redis-server', '--protected-mode', 'no', '--save', '', '--appendonly', 'no'], root, process.env, true)
   const redisAddress = run('docker', ['port', redisContainer, '6379/tcp'], root, process.env, true)
   if (!/^127\.0\.0\.1:\d+$/.test(redisAddress)) throw new Error('Redis fixture must be published on loopback only')
@@ -169,10 +168,10 @@ try {
     const webPort = await port()
     const edgePort = await port()
     const config = join(scratch, mode + '.yaml')
-    const previewToken = mode === 'PREVIEW' ? randomBytes(32).toString('base64url') : undefined
-    await writeFile(config, yaml(database, databasePort, apiPort, 'postgres', previewToken), { mode: 0o600 })
-    const confirmationKey = previewToken ? randomBytes(32).toString('base64url') : undefined
-    fixtures[mode] = { apiPort, webPort, edgePort, config, previewToken, confirmationKey, api: 'http://127.0.0.1:' + apiPort,
+    const webReadToken = randomBytes(32).toString('base64url')
+    await writeFile(config, yaml(database, databasePort, apiPort, 'postgres', webReadToken), { mode: 0o600 })
+    const confirmationKey = randomBytes(32).toString('base64url')
+    fixtures[mode] = { apiPort, webPort, edgePort, config, webReadToken, confirmationKey, api: 'http://127.0.0.1:' + apiPort,
       web: 'http://127.0.0.1:' + webPort, edge: 'http://127.0.0.1:' + edgePort }
   }
   run('go', ['-C', 'services/api', 'test', '-count=1', '-v', '-tags=integration', './internal/catalog',
@@ -306,7 +305,7 @@ navigation:
     await writeFile(webConfigFile, JSON.stringify({
       api_origin: await observedAPI(await port(), fixture),
       public_origin: fixture.origin,
-      ...(fixture.previewToken ? { web_read_token: fixture.previewToken, nsfw_confirmation_key: fixture.confirmationKey } : {}),
+      web_read_token: fixture.webReadToken, nsfw_confirmation_key: fixture.confirmationKey,
     }), { mode: 0o600 })
     launch(process.execPath, ['.output/server/index.mjs'], webDir, {
       ...process.env, NODE_ENV: 'production', HOST: '127.0.0.1', PORT: String(fixture.webPort),
@@ -419,16 +418,16 @@ navigation:
     const english = ''
     const chinese = '/zh'
     const details = [
-      [site, 'sites', english, 'Example Community', 'A curated English summary.'],
-      [almanac, 'sites', chinese, '无类手册', '双语索引。'],
-      [presentation, 'games', english, 'Fixture Starlight', 'Collected English synopsis.'],
+      [site, 'sites', english, 'Example Community · Site Profile · GoFurry', 'A curated English summary.'],
+      [almanac, 'sites', chinese, '无类手册 · 网站资料 · GoFurry', '双语索引。'],
+      [presentation, 'games', english, 'Fixture Starlight · Game Details · GoFurry', 'Collected English synopsis.'],
     ]
-    for (const [row, kind, prefix, name, summary] of details) {
+    for (const [row, kind, prefix, title, summary] of details) {
       const path = prefix + '/' + kind + '/' + row.public_id + '/' + row.slug
       const response = await fetch(fixture.web + path, { redirect: 'manual' })
       const html = await response.text()
       const canonical = fixture.origin + path
-      if (response.status !== 200 || !html.includes('<title>' + name + '</title>') ||
+      if (response.status !== 200 || !html.includes('<title>' + title + '</title>') ||
           !html.includes('content="' + summary + '"') || !html.includes('rel="canonical" href="' + canonical + '"')) {
         throw new Error('Time-forward SSR changed identity, locale or content at ' + path)
       }
@@ -492,7 +491,7 @@ navigation:
     const response = await fetch(gofurry.web + gameBase + slug, { redirect: 'manual' })
     const html = await response.text()
     const canonical = 'https://sfw.catalog.example' + gameBase + slug
-    if (response.status !== 200 || !html.includes('<title>' + name + '</title>') ||
+    if (response.status !== 200 || !html.includes('<title>' + name + ' · Game Details · GoFurry</title>') ||
         !html.includes('rel="canonical" href="' + canonical + '"') ||
         !html.match(/<link rel="alternate"[^>]+>/g)?.some(link => link.includes('href="' + canonical + '"'))) {
       throw new Error('Game SSR title, canonical or alternate URL is inconsistent')

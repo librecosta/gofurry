@@ -3,9 +3,17 @@ INSERT INTO steam_game_daily_facts AS old (binding_id,day,locale,market,egress,k
 SELECT sqlc.arg(binding_id),(sqlc.arg(observed_at)::timestamptz AT TIME ZONE 'UTC')::date,sqlc.arg(locale),
  sqlc.arg(market),sqlc.arg(egress),sqlc.arg(kind),sqlc.arg(value),sqlc.arg(observation_id),sqlc.arg(observed_at),sqlc.arg(confirmed_at),1
 WHERE sqlc.arg(observed_at)<=transaction_timestamp()
+ -- A complete StoreBrowse table supersedes AppDetails across request scopes.
+ AND (sqlc.arg(kind)::text <> 'languages' OR NOT EXISTS (
+  SELECT 1 FROM steam_game_daily_facts f
+  WHERE f.binding_id=sqlc.arg(binding_id) AND f.kind='languages' AND f.value->>'source_surface'='store_browse'
+   AND (sqlc.arg(value)::jsonb->>'source_surface' IS DISTINCT FROM 'store_browse'
+        OR f.observed_at>sqlc.arg(observed_at)
+        OR (f.observed_at=sqlc.arg(observed_at) AND f.value=sqlc.arg(value)))))
 ON CONFLICT (binding_id,locale,market,egress,kind,day) DO UPDATE SET
  value=excluded.value,observation_id=excluded.observation_id,observed_at=excluded.observed_at,confirmed_at=excluded.confirmed_at
-WHERE (excluded.observed_at,excluded.observation_id,excluded.confirmed_at)>(old.observed_at,old.observation_id,old.confirmed_at);
+WHERE (excluded.observed_at,excluded.observation_id,excluded.confirmed_at)>(old.observed_at,old.observation_id,old.confirmed_at)
+ OR (excluded.kind='languages' AND excluded.value->>'source_surface'='store_browse' AND old.value->>'source_surface' IS DISTINCT FROM 'store_browse');
 
 -- name: PutSteamFirstObserved :exec
 INSERT INTO steam_game_availability_evidence AS old(binding_id,observed_at,observation_id) VALUES ($1,$2,$3)
@@ -102,11 +110,21 @@ WHERE g.public_id=$1;
 -- name: CurrentSteamDailyFacts :many
 SELECT p.kind,p.value,p.locale,p.market,p.egress,p.day,p.observed_at,p.confirmed_at,p.observation_id,p.normalizer,p.binding_id,
  EXISTS (SELECT 1 FROM game_source_media m
-  WHERE m.binding_id=p.binding_id AND m.egress_region=p.egress AND m.capability='steam.details'
+  WHERE p.value->>'source_surface' IS DISTINCT FROM 'store_browse'
+   AND m.binding_id=p.binding_id AND m.egress_region=p.egress AND m.capability='steam.details'
    AND m.output_schema=3 AND m.locale='en' AND m.store_country='us' AND m.ruleset='gofurry-steam-rich-3'
    AND m.state='withdrawn' AND m.event_at>p.confirmed_at)::boolean AS withdrawn
-FROM (VALUES ('release'),('languages'),('free'),('windows'),('mac'),('linux')) AS kinds(kind)
-CROSS JOIN LATERAL steam_current_daily_fact(sqlc.arg(binding_ids)::uuid[],kinds.kind) p
+FROM (
+ SELECT daily.* FROM (VALUES ('release'),('free'),('windows'),('mac'),('linux')) AS kinds(kind)
+ CROSS JOIN LATERAL steam_current_daily_fact(sqlc.arg(binding_ids)::uuid[],kinds.kind) daily
+ UNION ALL
+ -- Only the legacy AppDetails fallback is tied to English/US.
+ (SELECT d.* FROM steam_game_daily_facts d
+  WHERE d.binding_id=ANY(sqlc.arg(binding_ids)::uuid[]) AND d.kind='languages'
+    AND (d.value->>'source_surface'='store_browse' OR (d.market='us' AND d.locale='en'))
+  ORDER BY (d.value->>'source_surface'='store_browse') DESC NULLS LAST,
+           d.observed_at DESC,d.observation_id DESC,d.binding_id DESC LIMIT 1)
+) p
 ORDER BY p.kind;
 
 -- name: RecentSteamPriceDaily :many
@@ -133,6 +151,7 @@ CROSS JOIN LATERAL (
  SELECT p.* FROM game_price_observations p
  WHERE p.binding_id=ANY(sqlc.arg(binding_ids)::uuid[]) AND (p.egress_region=sqlc.arg(egress)::text OR is_harvest_v2_steam_binding(p.binding_id::text))
   AND p.store_country=markets.market AND p.observed_at<=transaction_timestamp()
+  AND p.currency=CASE p.store_country WHEN 'cn' THEN 'CNY' WHEN 'us' THEN 'USD' WHEN 'hk' THEN 'HKD' END
  ORDER BY p.utc_day DESC,(p.locale=sqlc.arg(locale)::text) DESC,p.observed_at DESC,p.observation_id DESC,p.binding_id DESC LIMIT 1
 ) p
 WHERE sqlc.arg(market)::text='' OR markets.market=sqlc.arg(market)

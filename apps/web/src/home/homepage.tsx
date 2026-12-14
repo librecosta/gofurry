@@ -23,15 +23,20 @@ import { HomepageGameActivity } from './game-activity'
 import type { HomepageContent } from './load'
 import styles from './homepage.module.scss'
 
+export const homeTitle = {
+  en: 'GoFurry - Discover Furry Websites, Communities & Games',
+  zh: 'GoFurry — 兽人网站导航、社区发现与游戏资讯',
+}
+
 const copy = {
   en: {
-    home: 'Home', daily: 'Daily Discovery', hint: 'A site to explore', random: 'Random Discovery',
+    daily: 'Daily Discovery', hint: 'A site to explore', random: 'Random Discovery',
     noDiscovery: 'No site to recommend today.', trending: 'Trending', days: '7 days',
     latest: 'What’s New', noLatest: 'No recent additions.', unavailable: 'Temporarily unavailable.',
     sites: 'Site', games: 'Game', more: 'More', latestSites: 'Latest sites', latestGames: 'Latest games',
   },
   zh: {
-    home: '首页', daily: '每日发现', hint: '发现一个站点', random: '随机发现',
+    daily: '每日发现', hint: '发现一个站点', random: '随机发现',
     noDiscovery: '今天暂无推荐站点。', trending: '热门', days: '近 7 日',
     latest: '最新收录', noLatest: '暂无新收录。', unavailable: '暂时无法加载。',
     sites: '网站', games: '游戏', more: '更多', latestSites: '最新网站', latestGames: '最新游戏',
@@ -48,7 +53,7 @@ export function Homepage({ page }: { page: HomepageContent & HomeContext }) {
   const banners = featuredBanners(locale)
   return <>
     <section className={styles.lead} aria-labelledby="homepage-title">
-      <h1 id="homepage-title" className={styles.accessible}>{text.home}</h1>
+      <h1 id="homepage-title" className={styles.accessible}>{homeTitle[locale]}</h1>
       <div className={styles.portraitAd}>
         <Placement items={ads} placement="home.lead" format="portrait" locale={locale} />
       </div>

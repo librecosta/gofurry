@@ -1,4 +1,5 @@
-import { readContentConfirmation } from '../content-preference.server'
+import { getRequestUrl } from '@tanstack/react-start/server'
+import { isLoopbackHostname, webConfig } from '../web-config.server'
 import type { Platform } from './search-platforms'
 
 const restricted: readonly Platform[] = [
@@ -7,5 +8,8 @@ const restricted: readonly Platform[] = [
 ]
 
 export function previewSearchPlatforms() {
-  return readContentConfirmation().enabled ? restricted : []
+  const { public_origin, api_origin } = webConfig()
+  const request = getRequestUrl({ xForwardedHost: false, xForwardedProto: false })
+  return public_origin && [new URL(public_origin), new URL(api_origin), request].every(url => isLoopbackHostname(url.hostname))
+    ? restricted : []
 }

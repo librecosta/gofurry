@@ -101,7 +101,7 @@ func writeOperation[T any](o *Operations, action string, fn func(context.Context
 		var input T
 		limit := 16384
 		switch action {
-		case "game.edit", "game.create":
+		case "game.edit", "game.create", "game.asset_presentation":
 			limit = 320 << 10
 		case "game.overview.editorial", "collection.create", "collection.edit", "event.create", "event.edit":
 			limit = 64 << 10

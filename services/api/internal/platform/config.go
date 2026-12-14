@@ -21,7 +21,6 @@ type Config struct {
 		Address        string   `mapstructure:"address"`
 		TrustedProxies []string `mapstructure:"trusted_proxies"`
 		WebReadToken   string   `mapstructure:"web_read_token" json:"-"`
-		NSFWPreview    bool     `mapstructure:"nsfw_preview"`
 	} `mapstructure:"server"`
 	Logging struct {
 		SlowRequest time.Duration `mapstructure:"slow_request"`
@@ -106,7 +105,7 @@ func LoadConfig(path string) (Config, error) {
 	if err := validateWallpaperSource(v); err != nil {
 		return cfg, err
 	}
-	for _, key := range []string{"yearbook.enabled", "navigation.heat_enabled", "server.nsfw_preview"} {
+	for _, key := range []string{"yearbook.enabled", "navigation.heat_enabled"} {
 		if v.IsSet(key) {
 			if _, ok := v.Get(key).(bool); !ok {
 				return cfg, fmt.Errorf("%s must be a YAML boolean", key)
@@ -154,8 +153,8 @@ func LoadConfig(path string) (Config, error) {
 			return cfg, fmt.Errorf("server.web_read_token must contain exactly 32 unpadded base64url bytes")
 		}
 	}
-	if cfg.Server.NSFWPreview && (!net.ParseIP(host).IsLoopback() || cfg.Server.WebReadToken == "") {
-		return cfg, fmt.Errorf("server.nsfw_preview requires a loopback listener and server.web_read_token")
+	if !net.ParseIP(host).IsLoopback() && cfg.Server.WebReadToken == "" {
+		return cfg, fmt.Errorf("server.web_read_token is required for non-loopback listeners")
 	}
 	for i, value := range cfg.Server.TrustedProxies {
 		if ip, err := netip.ParseAddr(value); err == nil && ip.Zone() == "" && !ip.IsUnspecified() && !ip.IsMulticast() {

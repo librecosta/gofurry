@@ -3,8 +3,8 @@ import { directoryFilterCopy } from '../catalog/directory-filter-header'
 export const copy = {
   zh: {
     uncategorized: '未分类',
-    homeTitle: '网站发现', intro: '探索兽圈社区、创作、工具与活动，找到值得再访的网站。', directory: '网站目录',
-    directoryDescription: '按分类和标签查找已收录的兽圈网站。', search: '搜索网站', placeholder: '输入站点名称、简介或标签',
+    homeTitle: '网站发现', intro: '从编辑推荐和分类中发现兽圈社区、艺术网站、创作工具与活动。', directory: '网站目录',
+    directoryDescription: '按分类和标签查找网站，查看站点介绍与访问入口。', search: '搜索网站', placeholder: '输入站点名称、简介或标签',
     browse: '浏览全部网站', editorial: '编辑精选', recent: '最新收录', trending: '本周热门', topics: '按分类探索',
     random: '随机发现', ranking: '近 7 日', viewAll: '查看全部', shuffle: '换一批', shuffleError: '暂时无法换一批。', noRandom: '暂无可发现的网站。', heatStale: '热度榜暂不可用。', heatWaiting: '热度数据正在积累。', noTrend: '本周暂无符合条件的热门网站。',
     noRecent: '暂无新收录的网站。', visit: '访问网站', visitShort: '访问', newTab: '在新标签页打开', sites: '网站发现',
@@ -18,8 +18,8 @@ export const copy = {
   },
   en: {
     uncategorized: 'Uncategorized',
-    homeTitle: 'Discover sites', intro: 'Find communities, artwork, tools and events across the furry web.', directory: 'Site directory',
-    directoryDescription: 'Search the furry web by category and tag.', search: 'Search sites', placeholder: 'Name, description or tag',
+    homeTitle: 'Discover sites', intro: 'Explore community sites, art, creative tools and events through categories and editor picks.', directory: 'Site directory',
+    directoryDescription: 'Find websites by category and tag, then explore their profiles and links.', search: 'Search sites', placeholder: 'Name, description or tag',
     browse: 'Browse all sites', editorial: 'Editor’s picks', recent: 'Recently added', trending: 'Trending', topics: 'Explore by category',
     random: 'Random discovery', ranking: '7 days', viewAll: 'View all', shuffle: 'Shuffle', shuffleError: 'Could not shuffle sites.', noRandom: 'No sites to discover yet.', heatStale: 'Weekly rankings are temporarily unavailable.', heatWaiting: 'Weekly rankings are still gathering activity.', noTrend: 'No sites qualify for this week’s ranking yet.',
     noRecent: 'No new sites have been added yet.', visit: 'Visit website', visitShort: 'Visit', newTab: 'opens in a new tab', sites: 'Discover sites',

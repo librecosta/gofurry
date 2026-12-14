@@ -1,6 +1,8 @@
+import type { PageContext } from '../catalog/public-origin.server'
+import { withCampaign } from '../catalog/campaign'
 import { notFound, redirect } from '@tanstack/react-router'
 import { ArrowLeftIcon } from '@phosphor-icons/react/dist/ssr/ArrowLeft'
-import { websiteMetadata } from '../catalog/metadata'
+import { errorHead, websiteMetadata } from '../catalog/metadata'
 import { isPublicID } from '../catalog/public-path'
 import { entityPath } from '../catalog/public-path'
 import { defaultLocale, localizedPath } from '../locale-path'
@@ -17,12 +19,9 @@ import { ArchiveContents, ArchiveCoverage, RecordedChanges, YearEndObservations,
 import styles from './yearbook.module.scss'
 
 type Params = { language?: string; publicId: string; slug: string; year: string }
-type Page = { state: 'unavailable'; locale: Locale } | {
-  state: 'available'; snapshot: Snapshot; locale: Locale; canonical?: string;
-  alternatives: { locale: Locale; path: string; href: string }[]
-}
+type Page = { state: 'unavailable'; locale: Locale } | (PageContext & { state: 'available'; snapshot: Snapshot; locale: Locale })
 
-export async function loadYearbook(params: Params, pathname: string): Promise<Page> {
+export async function loadYearbook(params: Params, pathname: string, search: string): Promise<Page> {
   const { language, publicId, year: rawYear } = params
   if (!/^\/(?:(?:en|zh)\/)?sites\/[^/]+\/[^/]+\/yearbook\/[0-9]{4}\/?$/.test(pathname) ||
     (language !== undefined && language !== 'en' && language !== 'zh') || !isPublicID(publicId) ||
@@ -32,34 +31,40 @@ export async function loadYearbook(params: Params, pathname: string): Promise<Pa
   const result = await readYearbook({ data: { id: publicId, year } })
   if (result.state === 'missing') throw notFound()
   if (result.state === 'unavailable') return { state: 'unavailable', locale }
-  const { snapshot, origin } = result
+  const { snapshot } = result
   const canonicalPath = yearbookPath(publicId, snapshot.slug, year, locale)
-  if (pathname !== canonicalPath) throw redirect({ href: canonicalPath, statusCode: 301, headers: { 'Cache-Control': 'no-store' } })
-  const alternatives = snapshot.document.names.map(name => {
-    const path = yearbookPath(publicId, snapshot.slug, year, name.locale)
-    return { locale: name.locale, path, href: new URL(path, origin).href }
-  })
-  return { state: 'available', snapshot, locale, alternatives, canonical: alternatives.find(a => a.locale === locale)?.href }
+  if (pathname !== canonicalPath) throw redirect({ href: withCampaign(canonicalPath, search), statusCode: 301, headers: { 'Cache-Control': 'no-store' } })
+  return { ...result, locale }
 }
 
 export function yearbookHeaders(data?: Page): Record<string, string> {
-  return data?.state === 'available' && data.canonical
+  return data?.state === 'available' && data.snapshot.document.names.some(item => item.locale === data.locale)
     ? { 'Cache-Control': 'public, max-age=0, must-revalidate' }
     : { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' }
 }
 
+function yearbookBreadcrumbs(snapshot: Snapshot, locale: Locale, name: string) {
+  return [
+    { label: copy[locale].directory, href: localizedPath('/sites/directory', locale), internal: true },
+    { label: snapshot.current_names.find(n => n.locale === locale)?.name ?? name,
+      href: entityPath('sites', snapshot.public_id, snapshot.slug, locale), internal: true },
+  ]
+}
+
 export function yearbookHead(data?: Page) {
-  if (data?.state !== 'available') return { meta: [{ name: 'robots', content: 'noindex' }] }
-  const { snapshot, locale } = data
-  const name = snapshot.document.names.find(n => n.locale === locale)
-  return {
-    meta: name ? websiteMetadata(copy[locale].title(name.name, snapshot.year), copy[locale].description(name.name, snapshot.year), data.canonical)
-      : [{ title: copy[locale].yearbook(snapshot.year) }, { name: 'robots', content: 'noindex' }],
-    links: [
-      ...(data.canonical ? [{ rel: 'canonical', href: data.canonical }] : []),
-      ...data.alternatives.map(a => ({ rel: 'alternate', hrefLang: a.locale, href: a.href })),
-    ],
-  }
+  if (!data) return {}
+  if (data.state !== 'available') return errorHead(data.locale, data.state)
+  const { snapshot, locale, mode, origin } = data
+  const { public_id, slug, year, document } = snapshot
+  const name = (document.names.find(n => n.locale === locale) ?? document.names[0]).name
+  const url = new URL(yearbookPath(public_id, slug, year, locale), origin).href
+  const m = copy[locale]
+  return websiteMetadata({
+    locale, mode, url, languages: document.names.map(n => n.locale),
+    title: m.title(name, year) + ' · GoFurry', description: m.description(name, year),
+    keywords: [name, String(year), locale === 'zh' ? '网站年鉴' : 'site yearbook'],
+    breadcrumbs: [...yearbookBreadcrumbs(snapshot, locale, name), { label: m.yearbook(year), href: url }],
+  })
 }
 
 export function MissingYearbook() {
@@ -75,7 +80,6 @@ export function YearbookView({ data }: { data: Page }) {
   const localized = d.names.find(n => n.locale === locale)
   const display = localized ?? d.names[0]
   const current = y.current_names.find(n => n.locale === locale)
-  const dir = localizedPath('/sites/directory', locale)
   const profile = entityPath('sites', y.public_id, y.slug, locale)
   const ads = useAdDelivery(locale, 'sites.yearbook')
   const info = [
@@ -86,10 +90,7 @@ export function YearbookView({ data }: { data: Page }) {
       [[m.snapshotThrough, archiveDate(y.recorded_through, locale)]]),
   ] as const
   return <article className={styles.sheet}>
-    <Breadcrumb label={m.breadcrumb} items={[
-      { href: dir, label: m.directory, internal: true },
-      { href: profile, label: current?.name ?? display.name, internal: true },
-    ]} current={m.yearbook(y.year)} />
+    <Breadcrumb label={m.breadcrumb} items={yearbookBreadcrumbs(y, locale, display.name)} current={m.yearbook(y.year)} />
     <header className={styles.header}>
       <div className={styles.cover} aria-hidden><span>{m.cover}</span><strong>{y.year}</strong></div>
       <div className={styles.identity}>

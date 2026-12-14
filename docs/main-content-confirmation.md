@@ -1,15 +1,16 @@
-# Main 内容模式与条款确认
+# Main content modes and acceptance
 
-CN 始终读取 SFW。INTL 默认读取 SFW。当前条款仍待正式法律审阅，公网配置保持 SFW。
+Main defaults to SFW. Enabling NSFW for the first time requires separate confirmation of age eligibility and acceptance of the current Terms. Choosing SFW preserves valid acceptance. Start's external search options and the local preference for [external link warnings](catalog.md#external-visits) are independent.
 
-## 本地验收
+## Credential lifecycle
 
-使用隔离数据库与非露骨测试条目。API 的 INTL 私有 YAML 需要 loopback 监听、`server.nsfw_preview: true` 和 `server.web_read_token`。Web 的 INTL 私有 YAML 需要 loopback 的 `api_origin` 与显式 `public_origin`、匹配的 `web_read_token` 和单独生成的 `nsfw_confirmation_key`。两个密钥都使用随机 32 字节的无填充 base64url 表示，保持在私有 YAML。浏览器从 loopback 地址访问。Web 和 API 分别执行各自的开放检查。生产配置保留真实公网 canonical origin，省略本地验收开关和签名密钥。
+Web checks the actual Host, same-origin POST and both declarations before signing `gf-nsfw-confirmation`. This host-only HttpOnly cookie records mode, age declaration, accepted Terms version and status, issuance and expiration. Its HMAC binds the payload to the public origin. Use path `/`, SameSite=Lax and Secure on HTTPS. Valid acceptance lasts 365 days. Visits and server rechecks in the last 30 days can renew it. Tabs signal changes and recheck with the server. A client preference alone never authorizes a restricted read.
 
-Web 服务端在同源 POST 中校验两个声明和 `termsAcceptanceID`。只有已验证的签名凭据才能让 Web 使用现有服务间令牌向 API 请求 NSFW。未认证的内容模式请求头无法提升 API 公开资格。合资格响应保持 `private, no-store` 和 `noindex`。条款发生需要重新确认的实质变更时，更新 `termsAcceptanceID`。文本修订日期独立维护。
+Missing, expired, invalid or outdated credentials restore SFW and require fresh confirmation. Change `termsAcceptanceID` only when acceptance must be renewed. Keep the revision date separate. Terms and the confirmation dialog share [one version](../apps/web/src/information/terms-copy.ts) and localized text. Public Terms, Privacy and Legal pages retain a review notice and noindex. Age self-declaration cannot replace legally required age verification. Verify applicable regional access controls independently.
 
-## 后续隐私政策所需信息
+## Deployment checks
 
-- `gf-nsfw-confirmation` 记录模式、年龄自行声明、条款接受、接受标识、签发时间和过期时间。它使用 HMAC 签名并绑定签发 Web origin，14 天固定有效，HttpOnly、SameSite=Lax、路径 `/`，HTTPS 使用 Secure。
-- `gf-main-content` 只记录 NSFW 界面同步提示，14 天有效，可由同站脚本读取。两枚 Cookie 均为 host-only，切回 SFW 时由服务端同时清除。刷新和页面跳转不会延长有效期。
-- 年龄由用户自行声明。实现没有身份识别信息、持久接受记录或用户标识。已公开的 CDN 对象和第三方媒体地址的直接访问由各自服务控制。
+1. Match API `server.web_read_token` and Web `web_read_token`. Give Web an independent, persistent `nsfw_confirmation_key`. Each uses 32 random bytes encoded as unpadded base64url. Keep both private. Remove the retired API setting `server.nsfw_preview` before starting the new API. Restore compatible configuration along with any rollback.
+2. Configure Web `public_origin` as `https://gofurry.com` and use a private `api_origin`. Preserve actual Host and Origin. Forward `/api/v1/preferences/content`, SSR and the catalog, search and interaction relays to Web. Remove incoming internal authorization, mode and read-client headers at the gateway. Trust only configured proxies and the single visitor address they establish.
+3. The API requires both Web authorization and NSFW mode for transaction-local restricted reads. Keep signed sessions and preference responses private and non-cacheable. Preserve `Vary: Cookie` and noindex for restricted reads. Ensure the CDN bypasses personalized traffic and never shares Set-Cookie or private responses.
+4. Alternate anonymous and confirmed sessions against a restricted URL. Expect 404, then 200 with private/no-store, noindex and no sensitive sharing metadata, then 404 again. Check that the sitemap stays SFW. Direct access to published CDN objects and third-party media remains under their respective hosts' control.

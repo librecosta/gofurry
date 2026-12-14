@@ -5,7 +5,7 @@ const video = 'https://video.akamai.steamstatic.com/store_trailers/1/'
 const managed = 'https://assets.example.test/games/images/' + 'a'.repeat(64) + '.webp'
 const legacy = {
   platform_code: 'steam', external_key: '1', active: true, preferred: true,
-  source_url: 'https://store.steampowered.com/app/1/', quotes: [],
+  source_url: 'https://store.steampowered.com/app/1/', interaction_key: '00000000-0000-7000-8000-000000000001', quotes: [],
   media: { screenshots: [image + 'legacy.jpg'], movies: [video + 'legacy.mp4'] },
 }
 const media = {
@@ -82,10 +82,16 @@ createServer((request, response) => {
   response.end(JSON.stringify({
     public_id: 'p00000000000000' + n, slug: 'gallery', cover_url: image + 'legacy-cover.jpg',
     localizations: [{ locale: 'zh', name: '正式游戏' }, { locale: 'en', name: 'Published game' }],
+    supported_languages: n === '1' ? ['zh-Hans', 'en', 'fr'] : ['de'],
+    steam_facts_app_id: n === '1' ? '1' : undefined,
+    steam_facts: n === '1' ? { languages: [
+      { code: 'zh-Hans', steam_name: 'Simplified Chinese', sort_order: 0, interface: true, subtitles: true, full_audio: false },
+      { code: 'en', steam_name: 'English', sort_order: 1 },
+    ] } : undefined,
     sources: n <= '3' ? [legacy] : [],
     published_details: n === '1' ? {
       locale: 'en', fallback: url.searchParams.get('locale') !== 'en',
-      about_the_game: '<h4>Field report</h4><p>Keep <strong>moving</strong>.</p><ul><li>First item</li></ul>',
+      about_the_game: '<h4>Field report</h4><p>Keep <strong>moving</strong>.</p><ul><li>First item</li></ul><a href="https://example.test/post" rel="noopener noreferrer nofollow" referrerpolicy="no-referrer"><strong>Source notes</strong></a>',
     } : undefined,
     official_links: n === '1' ? [{ kind: 'website', url: 'https://example.test/game', zh: '游戏官网' }] : [],
     system_requirements: n === '1' ? [{ platform: 'steam', app_id: 1, locale: 'en', market: 'cn', egress_region: 'cn',

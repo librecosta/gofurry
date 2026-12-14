@@ -163,7 +163,7 @@ export function GameMediaBrowser({ ordered, loadPage, locale, complete = false, 
           step(origin.x > event.clientX ? 1 : -1)
         }
       }} onPointerCancel={() => { finger.current = null }}>
-        {selected.movie?.watch_url ? <Link variant="footer" externalIcon href={selected.movie.watch_url} target="_blank" rel="noopener noreferrer">
+        {selected.movie?.watch_url ? <Link variant="footer" externalIcon href={selected.movie.watch_url} target="_blank">
           {m.watch} {selected.label}</Link>
           : selected.movie ? <PublishedMoviePlayer key={selected.id} movie={selected.movie} label={selected.label} locale={locale} />
           : <Picture key={selected.id} item={selected} fallback={m.mediaFailed} full />}

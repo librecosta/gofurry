@@ -126,6 +126,7 @@ func (o *Operations) sites(g fiber.Router) {
 }
 
 type siteDetail struct {
+	Prefill *editorialPrefill `json:"prefill,omitempty"`
 	catalog.SiteManagement
 	Yearbooks []int32 `json:"yearbooks"`
 }
@@ -136,8 +137,22 @@ func (o *Operations) site(ctx context.Context, id string) (siteDetail, error) {
 	if err != nil {
 		return detail, err
 	}
-	detail.Yearbooks, err = dbgen.New(o.Pool).ManagementSiteYearbooks(ctx, id)
-	return detail, err
+	q := dbgen.New(o.Pool)
+	detail.Yearbooks, err = q.ManagementSiteYearbooks(ctx, id)
+	if err != nil {
+		return detail, err
+	}
+	html, err := q.ManagementSiteHTML(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return detail, nil
+	}
+	if err != nil {
+		return detail, err
+	}
+	candidate := editorialPrefill{SourceKey: html.SourceKey, ObservedAt: html.ObservedAt.Time, Texts: []prefillText{}, Sections: []string{"html"}}
+	candidate.readHTML(html.Data)
+	detail.Prefill = &candidate
+	return detail, nil
 }
 
 func (o *Operations) asset(c fiber.Ctx) error {

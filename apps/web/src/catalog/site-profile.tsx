@@ -99,7 +99,7 @@ function SiteInformation({ site, locale, outbound }: Context & {
   if (listed) items.push({ label: m.added, value: <time dateTime={site.firstPublishedAt}>{listed}</time> })
   if (alternates.length > 0) items.push({ label: m.alternates, value: <ul className={styles.alternates}>
     {alternates.map(({ url }) => <li key={url}>{site.visitAllowed
-      ? <ExternalLink href={url} variant="external" target="_blank" rel="noopener noreferrer"
+      ? <ExternalLink href={url} variant="external" target="_blank"
         aria-description={channel.newTab} onClick={outbound} onAuxClick={outbound}>{url}</ExternalLink>
       : url}</li>)}
   </ul> })

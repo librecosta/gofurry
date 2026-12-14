@@ -29,11 +29,13 @@ export const Route = createRootRoute({
     }
     return { product: 'main' as const, path, preferences: await readMainPreferences({ data: path }) }
   },
-  head: ({ match }) => ({
+  head: ({ match, matches }) => ({
     meta: [
       { charSet: 'utf-8' },
       { name: 'viewport', content: 'width=device-width, initial-scale=1' },
-      { title: 'GoFurry' },
+      { title: matches.some(item => item.status === 'notFound' || item._notFound)
+        ? (match.context.preferences.locale === 'zh' ? '未找到页面 · GoFurry' : 'Page not found · GoFurry')
+        : 'GoFurry' },
     ],
     links: [
       ...(match.context.product === 'main' && match.context.preferences.locale === 'en'

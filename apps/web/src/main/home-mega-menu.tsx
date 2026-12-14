@@ -15,7 +15,7 @@ import { motion, useIsPresent } from 'motion/react'
 import { CalendarDotsIcon } from '@phosphor-icons/react/dist/ssr/CalendarDots'
 import { localizedPath, type Locale } from '../locale-path'
 import { useMotionTiming } from '../motion'
-import { tool4furryOrigin } from './destinations'
+import { tool4furryOrigin } from '../external-url'
 import { PageContainer } from './ui/page-container'
 import styles from './home-mega-menu.module.scss'
 

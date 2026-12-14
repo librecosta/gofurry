@@ -1,3 +1,4 @@
+import { externalURL } from '../external-url'
 import type { Locale } from '../locale-path'
 import { mediaURL, type Copy, type DistributionChannel, type Game, type List, type TaxonomyLabel, type systems } from './data'
 
@@ -105,11 +106,8 @@ export function sourceURL(source: GameSource) {
   if (source.platform_code === 'steam' && validApp(source.external_key) &&
       raw === 'https://store.steampowered.com/app/' + source.external_key + '/') return raw
   if (source.platform_code === 'steam' || !raw || raw.length > 2048) return undefined
-  try {
-    const url = new URL(raw)
-    if (['http:', 'https:'].includes(url.protocol) && !url.username && !url.password && !url.hash) return raw
-  } catch { return undefined }
-  return undefined
+  const url = externalURL(raw)
+  return url && !url.hash ? raw : undefined
 }
 
 export function storyURL(story: Pick<Story, 'app_id' | 'url'>) {

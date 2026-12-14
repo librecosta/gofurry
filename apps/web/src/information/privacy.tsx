@@ -7,15 +7,13 @@ import { LegalReading } from './legal-reading'
 import { privacyEn, privacySections, privacyUpdatedOn, privacyZh } from './privacy-copy'
 import styles from './privacy.module.scss'
 
-export const privacyDescription = {
-  zh: 'GoFurry 隐私政策草稿，说明个人信息处理、Cookie 与本地存储、第三方服务、统计及您的权利。',
-  en: 'Draft GoFurry privacy policy covering personal information, browser storage, third-party services, statistics, and your rights.',
-} as const
-
 const storage = {
   zh: [
     ['主题、语言与主站或起始页入口偏好', 'Cookie', '最长 1 年'],
     ['Start 快捷访问开关、Furry 搜索、配色及背景材质偏好', 'Cookie', '最长 1 年'],
+    ['Start 本地预览的外部搜索选项', 'Cookie', '最长 1 年'],
+    ['主站内容模式与年龄及条款确认', 'HttpOnly Cookie', '365 天，到期前 30 天内访问可续期'],
+    ['关闭外链访问提示的偏好', '本地存储', '重新开启或清除站点数据前有效'],
     ['固定快捷网址及最近访问的站点', '本地存储', '无固定期限'],
     ['壁纸偏好、天气城市、组件开关及顺序', '本地存储', '无固定期限'],
     ['本地壁纸文件夹句柄', 'IndexedDB', '无固定期限，实际访问取决于浏览器授权'],
@@ -23,20 +21,12 @@ const storage = {
   en: [
     ['Theme, language, and main site or Start entry preferences', 'Cookie', 'Up to one year'],
     ['Start quick access, furry search, theme color, and surface preferences', 'Cookie', 'Up to one year'],
+    ['Start local-preview external search option', 'Cookie', 'Up to one year'],
+    ['Main site content mode, age declaration and Terms acceptance', 'HttpOnly cookie', '365 days, renewable on visits in the final 30 days'],
+    ['Disabled external link warnings', 'Local storage', 'Until re-enabled or site data is cleared'],
     ['Pinned shortcuts and recently visited sites', 'Local storage', 'No fixed expiry'],
     ['Wallpaper preferences, weather city, enabled widgets, and widget order', 'Local storage', 'No fixed expiry'],
     ['Local wallpaper folder handle', 'IndexedDB', 'No fixed expiry. Access depends on browser permission.'],
-  ],
-} as const
-
-const previewStorage = {
-  zh: [
-    ['Start 本地预览的外部搜索选项', 'Cookie', '最长 1 年'],
-    ['NSFW 确认凭据及同步提示（本地开发预览）', 'Cookie', '固定 14 天，恢复 SFW 时清除'],
-  ],
-  en: [
-    ['Start local-preview external search option', 'Cookie', 'Up to one year'],
-    ['NSFW credential and mode sync hint (local development preview)', 'Cookie', '14 days, cleared when returning to SFW'],
   ],
 } as const
 
@@ -83,16 +73,15 @@ export function Privacy({ locale }: { locale: Locale }) {
   const copy = zh ? privacyZh : privacyEn
   const email = <Link href={contactMailto()}>{contactEmail}</Link>
   const contact = <InternalLink to={localizedPath('/contact', locale)}>{zh ? '联系我们' : 'Contact'}</InternalLink>
-  const terms = <InternalLink to={localizedPath('/terms', locale)}>{zh ? '服务条款（审核草稿）' : 'Terms of Service (review draft)'}</InternalLink>
+  const terms = <InternalLink to={localizedPath('/terms', locale)}>{zh ? '服务条款' : 'Terms of Service'}</InternalLink>
   return <LegalReading locale={locale} updatedOn={privacyUpdatedOn}
-    notice={zh ? '待审阅草稿，仅供开发验收。' : 'Draft pending privacy review, for development review only.'}
     sections={privacySections.map(({ id, [locale]: title }) => ({
       id, title,
       body: <>
         {id === 'storage' && <PrivacyTable storage
           caption={zh ? '浏览器存储清单' : 'Browser storage'}
           headers={zh ? ['用途', '存储方式', '期限'] : ['Purpose', 'Storage', 'Retention']}
-          rows={[...storage[locale], ...previewStorage[locale]]} />}
+          rows={storage[locale]} />}
         {id === 'third-parties' && <PrivacyTable
           caption={zh ? '第三方服务及数据流' : 'Third-party services and data flows'}
           headers={zh ? ['服务', '用途与信息', '官方资料'] : ['Service', 'Purpose and information', 'Provider information']}
@@ -104,14 +93,14 @@ export function Privacy({ locale }: { locale: Locale }) {
         {id === 'scope' && <p>{zh ? <>联系方式：{email}。</> : <>Contact email: {email}.</>}</p>}
         {id === 'storage' && <>
           <p>{zh
-            ? '本地开发预览的 NSFW 确认会要求您自行声明达到年龄条件并主动接受服务条款。服务端签发 HMAC 确认 Cookie，其中记录内容模式、年龄声明和条款接受状态、条款接受标识、签发及过期时间。另一个 Cookie 用于同步显示模式。两者的固定有效期为 14 天，恢复 SFW 时一并清除。'
-            : 'The local NSFW preview asks you to declare that you meet the age requirements and actively accept the Terms. The server issues an HMAC-signed cookie with the content mode, age declaration and acceptance status, Terms acceptance identifier, issue time, and expiry. A separate cookie synchronizes the display mode. Both expire after 14 days and are cleared when you return to SFW.'}</p>
+            ? '首次开启 NSFW 时，您需要自行声明符合年龄要求并接受服务条款。服务器签名的 Cookie 记录当前模式、年龄声明、条款接受状态和版本、签发及过期时间。切回 SFW 会保留确认。清除 Cookie、凭据失效或接受版本变更后，您需要重新确认才能开启 NSFW。'
+            : 'To enable NSFW for the first time, you must declare that you meet the age requirements and accept the Terms. A server-signed cookie records your mode, age declaration, Terms acceptance and version, issue time and expiry. Returning to SFW keeps your acceptance. Enabling NSFW requires confirmation again if the cookie is missing, invalid, expired or tied to an older version of the Terms.'}</p>
           <p>{zh
-            ? '生产主站保持 SFW。确认不验证身份或实际年龄，不收集身份证件、人脸或出生日期，不建立持久的个人接受记录，也不用于广告画像。Start 的独立偏好只选择可用的外部搜索服务，不改变主站内容访问资格。'
-            : 'The production main site remains SFW. Confirmation does not verify your identity or actual age. It collects no identity document, facial data, or date of birth. We keep no persistent personal acceptance record and do not use the setting for ad profiling. Start’s separate preference only selects available external search services and confers no main-site access.'}</p>
+            ? '主站默认使用 SFW。确认不验证身份或实际年龄，不收集身份证件、人脸或出生日期，不建立持久的个人接受记录，也不用于广告画像。Start 的独立偏好只选择可用的外部搜索服务，不改变主站内容访问资格。'
+            : 'The main site defaults to SFW. Confirmation does not verify your identity or actual age. It collects no identity document, facial data, or date of birth. We keep no persistent personal acceptance record and do not use the setting for ad profiling. Start’s separate preference only selects available external search services and confers no main-site access.'}</p>
         </>}
-        {id === 'children' && <p>{zh ? '本地开发预览中的年龄自行声明仅用于年龄限制模式的确认，不验证实际年龄，也不能代替对普通服务中未成年人个人信息的保护。'
-            : 'The local preview’s age declaration is used only to confirm access to the restricted mode. It neither verifies age nor replaces safeguards for children’s information in ordinary services.'}</p>}
+        {id === 'children' && <p>{zh ? '年龄自行声明不能代替适用法律要求的年龄验证，也不能代替对未成年人个人信息的保护。'
+            : 'Self-declaration does not replace legally required age verification or safeguards for children’s information.'}</p>}
         {(id === 'rights' || id === 'changes') && <p>{zh
           ? <>您可以通过{contact}页面或 {email} 与我们联系。{id === 'changes' && <>服务使用规则见{terms}。</>}</>
           : <>Reach us through the {contact} page or at {email}. {id === 'changes' && <>See also our {terms}.</>}</>}</p>}

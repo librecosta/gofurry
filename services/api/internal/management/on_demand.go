@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/gofiber/fiber/v3"
@@ -16,9 +17,11 @@ import (
 	"github.com/librecosta/gofurry/services/api/internal/catalog"
 	"github.com/librecosta/gofurry/services/api/internal/collection"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
+	"golang.org/x/text/language"
 )
 
 type collectSelection struct {
+	History bool     `json:"history,omitempty"`
 	Kinds   []string `json:"kinds,omitempty"`
 	Refresh bool     `json:"refresh,omitempty"`
 }
@@ -44,6 +47,7 @@ type prefillText struct {
 }
 
 type editorialPrefill struct {
+	ObservedAt           time.Time                `json:"observed_at,omitzero"`
 	SuggestedInformation *catalog.GameInformation `json:"suggested_information,omitempty"`
 	SourceKey            string                   `json:"source_key"`
 	GameType             string                   `json:"game_type,omitempty"`
@@ -301,30 +305,79 @@ func (out *editorialPrefill) readWeb(sections []collection.PrefillSection) {
 				out.FinalURL, out.HTTPStatus, out.Redirects = page.FinalURL, page.Status, page.Redirects
 			}
 		case "html":
-			var html struct {
-				Title       string            `json:"title"`
-				Description string            `json:"description"`
-				Language    string            `json:"language"`
-				OpenGraph   map[string]string `json:"open_graph"`
-				Icons       []string          `json:"icons"`
+			if out.ObservedAt.IsZero() || section.ObservedAt.After(out.ObservedAt) {
+				out.ObservedAt = section.ObservedAt
+				out.Texts, out.Icons = out.Texts[:0], nil
+				out.readHTML(section.Data)
 			}
-			if json.Unmarshal(section.Data, &html) != nil || len(out.Texts) > 0 {
-				continue
-			}
-			out.Icons, out.Image = html.Icons, html.OpenGraph["image"]
-			text := prefillText{ActualLanguage: firstValue(html.Language, html.OpenGraph["locale"]),
-				Name:    firstValue(html.OpenGraph["title"], html.Title, html.OpenGraph["site_name"]),
-				Summary: firstValue(html.OpenGraph["description"], html.Description), State: "language_unverified"}
-			if text.Name == "" {
-				continue
-			}
-			language, _, _ := strings.Cut(strings.ReplaceAll(strings.ToLower(text.ActualLanguage), "_", "-"), "-")
-			if language == "zh" || language == "en" {
-				text.Locale, text.State = language, "localized"
-			}
-			out.Texts = append(out.Texts, text)
 		}
 	}
+}
+
+// Use the same bounded HTML evidence for intake and saved sites. A page
+// language does not establish the full set of languages a site supports.
+func (out *editorialPrefill) readHTML(raw jsontext.Value) {
+	var page struct {
+		Title         string            `json:"title"`
+		Description   string            `json:"description"`
+		Language      string            `json:"language"`
+		OpenGraph     map[string]string `json:"open_graph"`
+		Twitter       map[string]string `json:"twitter"`
+		MetadataScope string            `json:"metadata_scope"`
+		Icons         []string          `json:"icons"`
+		LinkedData    []struct {
+			Kind        string `json:"kind"`
+			Name        string `json:"name"`
+			Description string `json:"description"`
+		} `json:"json_ld"`
+	}
+	if json.Unmarshal(raw, &page) != nil {
+		return
+	}
+	og := page.OpenGraph
+	out.Image = og["image"]
+	for _, icon := range page.Icons {
+		if _, err := catalog.HarvestOrigin(icon); err == nil && !strings.Contains(icon, "?") {
+			out.Icons = append(out.Icons, icon)
+		}
+	}
+	var name, description string
+	for _, item := range page.LinkedData {
+		if item.Kind == "WebSite" {
+			name, description = item.Name, item.Description
+			break
+		}
+	}
+	text := prefillText{
+		Name:           firstValue(og["site_name"], name, og["title"], page.Title, page.Twitter["title"]),
+		Summary:        firstValue(og["description"], page.Description, description, page.Twitter["description"]),
+		ActualLanguage: firstValue(page.Language, og["locale"]), State: "language_unverified",
+	}
+	if text.Name == "" && text.Summary == "" {
+		return
+	}
+	locale := siteTextLocale(text.ActualLanguage)
+	if page.MetadataScope != "prefix" && locale != "" && (og["locale"] == "" || siteTextLocale(og["locale"]) == locale) {
+		text.Locale, text.State = locale, "localized"
+	}
+	out.Texts = append(out.Texts, text)
+}
+
+func siteTextLocale(raw string) string {
+	tag, err := language.Parse(strings.ReplaceAll(strings.TrimSpace(raw), "_", "-"))
+	if err != nil {
+		return ""
+	}
+	base, script, region := tag.Raw()
+	switch base.String() {
+	case "en":
+		return "en"
+	case "zh":
+		if script.String() == "Hans" || script.String() == "Zzzz" && (region.String() == "ZZ" || region.String() == "CN" || region.String() == "SG") {
+			return "zh"
+		}
+	}
+	return ""
 }
 
 func firstValue(values ...string) string {
@@ -350,6 +403,9 @@ func (o *Operations) beginRefresh(c fiber.Ctx, entity string, ids []string, inpu
 	if o.Harvest == nil {
 		return fiber.ErrServiceUnavailable
 	}
+	if input.History && (entity != "games" || len(ids) != 1 || !slices.Equal(input.Kinds, []string{"steam.events"})) {
+		return fiber.ErrBadRequest
+	}
 	if len(ids) < 1 || len(ids) > 40 || len(input.Kinds) == 0 {
 		return fiber.ErrBadRequest
 	}
@@ -362,7 +418,7 @@ func (o *Operations) beginRefresh(c fiber.Ctx, entity string, ids []string, inpu
 		return fiber.NewError(422, "collection_no_active_sources")
 	}
 	status, err := o.Harvest.RequestCollection(ctx, provider, collection.OnDemandInput{
-		Execution: "manual", SourceKeys: keys, Kinds: input.Kinds, Refresh: input.Refresh,
+		Execution: "manual", SourceKeys: keys, Kinds: input.Kinds, Refresh: input.Refresh, History: input.History,
 	})
 	if err != nil {
 		return collectionFailure(err)

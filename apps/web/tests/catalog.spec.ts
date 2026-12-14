@@ -96,6 +96,8 @@ test('qualified Start preview keeps its own destination preference and sitemap s
   const restricted = await context.request.get(url)
   expect(restricted.status()).toBe(200)
   expect(restricted.headers()['x-robots-tag']).toMatch(/^noindex/)
+  const privateHead = (await restricted.text()).split('</head>')[0]
+  expect(privateHead).not.toMatch(/name="(?:description|keywords|twitter:image)"|property="og:image"|application\/ld\+json/)
   const sitemap = await context.request.get(preview + '/sitemap.xml')
   expect(sitemap.status()).toBe(200)
   expect(await sitemap.text()).toBe(await baseline.text())
@@ -117,7 +119,7 @@ test('bilingual SSR, published metadata and content preference cache isolation',
     expect(vary).toMatch(/(?:^|,\s*)cookie(?:,|$)/i)
     const html = await response.text()
     expect(html).toContain(`<html lang="${locale}"`)
-    expect(html).toContain(`<title>${name}</title>`)
+    expect(html).toContain(`<title>${name} · ${locale === 'zh' ? '网站资料' : 'Site Profile'} · GoFurry</title>`)
     expect(html).toContain(`content="${summary}"`)
     expect(html).toContain(`rel="canonical" href="${origin}${path}"`)
     expect(html).not.toContain('Runtime skeleton')
@@ -137,7 +139,7 @@ test('bilingual SSR, published metadata and content preference cache isolation',
   }
 })
 
-test('local preview confirmation refresh a published restricted game in an already open tab', async ({ browser }) => {
+test('content mode changes refresh a published restricted game in an already open tab', async ({ browser }) => {
   const context = await browser.newContext()
   try {
     const current = await context.newPage()
@@ -157,7 +159,7 @@ test('local preview confirmation refresh a published restricted game in an alrea
         await selector.click()
         const dialog = current.getByRole('dialog', { name: 'Enable NSFW Content' })
         await expect(dialog.getByRole('heading', { level: 3 })).toHaveCount(16)
-        await expect(dialog.getByRole('link', { name: 'Read the full Terms of Service' })).toHaveAttribute('href', '/terms')
+        await expect(dialog.getByRole('link', { name: 'Terms of Service', exact: true })).toHaveAttribute('href', '/terms')
         const boxes = dialog.getByRole('checkbox')
         action = dialog.getByRole('button', { name: 'Accept and Continue' })
         await expect(action).toBeDisabled()
@@ -239,7 +241,7 @@ test('approved automatic Game profiles render locally and revoked work is absent
     expect(translated.status()).toBe(200)
     expect(translated.headers()['cache-control']).toBe('public, max-age=0, must-revalidate')
     const html = await translated.text()
-    expect(html).toContain('<title>Fixture Starlight</title>')
+    expect(html).toContain('<title>Fixture Starlight · Game Details · GoFurry</title>')
     expect(html).toContain('content="Collected English synopsis."')
     const fallback = await request.get(web + chinese + path)
     expect(fallback.status()).toBe(200)

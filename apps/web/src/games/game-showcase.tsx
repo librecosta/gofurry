@@ -61,9 +61,9 @@ export function GameShowcase({ items, locale, preview = false }: {
           {game && <GameGenres game={game} plain />}
           {summary && <p lang={ad?.summary ? locale : name?.locale}>{summary}</p>}
           <div className={styles.actions}>
-            {ad?.target ? <ButtonLink className={styles.cta} href={ad.target} rel="sponsored" size="compact"
+            {ad?.target ? <ButtonLink className={styles.cta} href={ad.target} rel="sponsored nofollow" size="compact"
               onClick={click} onAuxClick={click}>{game ? labels.view : labels.learn}</ButtonLink>
-              : href && <GameLink className={styles.cta} to={href} size="compact" preload={false} onClick={click} onAuxClick={click}>{labels.view}</GameLink>}
+              : href && <GameLink className={styles.cta} to={href} rel={ad ? 'sponsored nofollow' : undefined} size="compact" preload={false} onClick={click} onAuxClick={click}>{labels.view}</GameLink>}
             {game && <GameCardValue game={game} locale={locale} presentation={game.release_state === 'upcoming'
               ? 'upcoming' : game.release_state === 'released' && !game.price_summary?.amounts && !game.free_distribution ? 'released' : undefined} />}
           </div>

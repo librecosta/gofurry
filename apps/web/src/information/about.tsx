@@ -6,8 +6,10 @@ import { GameControllerIcon } from '@phosphor-icons/react/dist/ssr/GameControlle
 import { GlobeIcon } from '@phosphor-icons/react/dist/ssr/Globe'
 import { SquaresFourIcon } from '@phosphor-icons/react/dist/ssr/SquaresFour'
 import { localizedPath, type Locale } from '../locale-path'
-import { channelDestinations, libreCostaOrigin, tool4furryOrigin } from '../main/destinations'
+import { channelDestinations } from '../main/destinations'
+import { libreCostaOrigin, tool4furryOrigin } from '../external-url'
 import { InternalLink, Link } from '../main/ui/actions'
+import { MilestoneTimeline } from '../main/ui/milestone-timeline'
 import actionStyles from '../main/ui/actions.module.scss'
 import { cx } from '../styles/classes'
 import styles from './about.module.scss'
@@ -116,6 +118,11 @@ const milestones = [
     en: { title: 'LibreCosta Established', description: "LibreCosta was formally registered, marking GoFurry's transition to company-operated development." },
     zh: { title: 'LibreCosta 成立', description: 'LibreCosta 正式注册成立，标志着 GoFurry 迈入企业化运营阶段。' },
   },
+  {
+    date: '2026-12-12',
+    en: { title: 'GoFurry Goes Global', description: 'The new GoFurry officially launched as a unified international platform.' },
+    zh: { title: 'GoFurry 国际站上线', description: '全新的 GoFurry 国际站正式上线，开启统一的国际化产品运营。' },
+  },
 ] as const
 
 export function About({ locale }: { locale: Locale }) {
@@ -177,13 +184,7 @@ export function About({ locale }: { locale: Locale }) {
       <div className={styles.story}>
         {text.story.map(paragraph => <p key={paragraph}>{paragraph}</p>)}
       </div>
-      <ol className={styles.timeline} role="list">
-        {milestones.map(({ date, [locale]: milestone }) => <li key={date}>
-          <time dateTime={date}>{date.replaceAll('-', '.')}</time>
-          <h3>{milestone.title}</h3>
-          <p>{milestone.description}</p>
-        </li>)}
-      </ol>
+      <MilestoneTimeline items={milestones.map(item => ({ date: item.date, ...item[locale] }))} />
     </section>
 
     <section className={styles.section} aria-labelledby="about-librecosta">

@@ -9,7 +9,7 @@ end and have not been cancelled.
 `GET /api/v1/games/calendar` uses the current UTC month by default. Select
 `year=2026`, `year=2026&quarter=4`, `year=2026&month=12`, or `from=2026-12-01&until=2027-01-01`. Explicit ranges are half-open and span at most one year.
 `kind` supports `all`, `games` and `events`. `locale` supports `zh` and `en`
-and defaults to the deployment language. The response returns `from`,
+and defaults to English. The response returns `from`,
 `until`, `as_of`, `dated_games`, `windowed_games` and `events`.
 The quarter and year pages request `view=overview` to omit covers for
 exact-date text rows. Exact-date counts and ordering, windowed game cards
@@ -38,8 +38,8 @@ establish that an event took place. A year can be available in the Games
 Yearbook solely because it overlaps a visible, non-cancelled event whose
 scheduled end has passed.
 
-Public routes use the existing Games visibility middleware. CN always reads
-SFW. INTL opt-in has private, non-cacheable responses. Private Management
+Public routes use the existing Games visibility middleware. Anonymous reads use
+SFW. Authorized NSFW responses are private and non-cacheable. Private Management
 accepts both ratings through the existing authenticated Admin relay.
 Management all-day input uses dates with an exclusive end. Timed input
 accepts local `YYYY-MM-DDTHH:mm` or RFC 3339 with an offset consistent with

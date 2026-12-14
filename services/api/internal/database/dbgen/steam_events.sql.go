@@ -153,6 +153,27 @@ func (q *Queries) SetV2SteamEventEgress(ctx context.Context, arg SetV2SteamEvent
 	return err
 }
 
+const steamEventCoverage = `-- name: SteamEventCoverage :one
+SELECT count(DISTINCT (e.game_source_id,e.egress_region,e.occurrence_key)) AS total,
+ coalesce(to_char(min(e.published_at) AT TIME ZONE 'UTC','YYYY-MM-DD'),'')::text AS earliest,
+ coalesce(to_char(max(e.published_at) AT TIME ZONE 'UTC','YYYY-MM-DD'),'')::text AS latest
+FROM games g JOIN game_sources gs ON gs.game_id=g.id AND gs.platform_code='steam'
+JOIN game_steam_events e ON e.game_source_id=gs.id WHERE g.public_id=$1
+`
+
+type SteamEventCoverageRow struct {
+	Total    int64  `json:"total"`
+	Earliest string `json:"earliest"`
+	Latest   string `json:"latest"`
+}
+
+func (q *Queries) SteamEventCoverage(ctx context.Context, publicID string) (SteamEventCoverageRow, error) {
+	row := q.db.QueryRow(ctx, steamEventCoverage, publicID)
+	var i SteamEventCoverageRow
+	err := row.Scan(&i.Total, &i.Earliest, &i.Latest)
+	return i, err
+}
+
 const steamEventOperationsDetail = `-- name: SteamEventOperationsDetail :one
 SELECT e.id, e.game_source_id, e.collection_source_id, e.binding_id, e.target_id, e.namespace, e.scope_key, e.requested_locale, e.egress_region, e.observation_id, e.content_hash, e.observed_at, e.confirmed_at, e.event_gid, e.announcement_gid, e.language, e.headline, e.published_at, e.updated_at, e.eligible, e.hidden, e.revision, e.body_hash, e.metadata, e.metrics, e.interaction_observed_at, e.actual_egress_region, e.occurrence_key,coalesce(e.actual_egress_region,e.egress_region)::text AS observed_egress,gs.external_key AS app_id,v.html,v.raw_body,v.plain_text,v.summary,
  (SELECT jsonb_build_object('headline',p.headline,'plain_text',p.plain_text,'observed_at',p.observed_at)
@@ -359,7 +380,10 @@ ON CONFLICT (game_source_id,egress_region,occurrence_key,language) DO UPDATE SET
  namespace=excluded.namespace,scope_key=excluded.scope_key,requested_locale=excluded.requested_locale,
  observation_id=excluded.observation_id,content_hash=excluded.content_hash,observed_at=excluded.observed_at,confirmed_at=excluded.confirmed_at,
  headline=excluded.headline,published_at=coalesce(excluded.published_at,e.published_at),updated_at=coalesce(excluded.updated_at,e.updated_at),
- eligible=excluded.eligible,body_hash=excluded.body_hash,metadata=excluded.metadata,metrics=e.metrics||excluded.metrics
+ eligible=excluded.eligible,body_hash=excluded.body_hash,metadata=CASE
+ WHEN coalesce(excluded.metadata->>'author','')='' AND e.metadata ? 'author'
+ THEN excluded.metadata || jsonb_build_object('author',e.metadata->'author')
+ ELSE excluded.metadata END,metrics=e.metrics||excluded.metrics
 WHERE e.announcement_gid=excluded.announcement_gid
  AND (coalesce(excluded.updated_at,e.updated_at,'-infinity'),excluded.observed_at,excluded.confirmed_at,excluded.observation_id)
   >= (coalesce(e.updated_at,'-infinity'),e.observed_at,e.confirmed_at,e.observation_id)

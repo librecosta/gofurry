@@ -1,3 +1,4 @@
+import { externalURL } from '../external-url'
 import { GithubLogoIcon } from '@phosphor-icons/react/dist/ssr/GithubLogo'
 import { DiscordLogoIcon } from '@phosphor-icons/react/dist/ssr/DiscordLogo'
 import { TelegramLogoIcon } from '@phosphor-icons/react/dist/ssr/TelegramLogo'
@@ -42,11 +43,13 @@ export function SiteOfficialLinks({ links, locale, variant = 'external' }: {
   links: OfficialLink[]; locale: Locale; variant?: 'external' | 'footer'
 }) {
   return <ul className={styles.officialLinks}>{links.map((link, index) => {
+    const url = externalURL(link.url)
+    if (!url) return null
     const platform = Object.hasOwn(platforms, link.kind) ? platforms[link.kind as keyof typeof platforms] : undefined
-    const label = platform?.[0] || link[locale] || link[locale === 'zh' ? 'en' : 'zh'] || new URL(link.url).hostname
+    const label = platform?.[0] || link[locale] || link[locale === 'zh' ? 'en' : 'zh'] || url.hostname
     const Icon = platform?.[1] ?? LinkSimpleIcon
     return <li key={`${link.url}-${index}`}>
-      <Link href={link.url} variant={variant} externalIcon target="_blank" rel="noopener noreferrer" leadingIcon={<Icon size={15} aria-hidden />}>
+      <Link href={link.url} variant={variant} externalIcon target="_blank" leadingIcon={<Icon size={15} aria-hidden />}>
         {label}
       </Link>
     </li>
