@@ -5,7 +5,7 @@ const video = 'https://video.akamai.steamstatic.com/store_trailers/1/'
 const managed = 'https://assets.example.test/games/images/' + 'a'.repeat(64) + '.webp'
 const legacy = {
   platform_code: 'steam', external_key: '1', active: true, preferred: true,
-  source_url: 'https://store.steampowered.com/app/1/', quotes: [],
+  source_url: 'https://store.steampowered.com/app/1/', interaction_key: '00000000-0000-7000-8000-000000000001', quotes: [],
   media: { screenshots: [image + 'legacy.jpg'], movies: [video + 'legacy.mp4'] },
 }
 const media = {
@@ -91,7 +91,7 @@ createServer((request, response) => {
     sources: n <= '3' ? [legacy] : [],
     published_details: n === '1' ? {
       locale: 'en', fallback: url.searchParams.get('locale') !== 'en',
-      about_the_game: '<h4>Field report</h4><p>Keep <strong>moving</strong>.</p><ul><li>First item</li></ul>',
+      about_the_game: '<h4>Field report</h4><p>Keep <strong>moving</strong>.</p><ul><li>First item</li></ul><a href="https://example.test/post" rel="noopener noreferrer nofollow" referrerpolicy="no-referrer"><strong>Source notes</strong></a>',
     } : undefined,
     official_links: n === '1' ? [{ kind: 'website', url: 'https://example.test/game', zh: '游戏官网' }] : [],
     system_requirements: n === '1' ? [{ platform: 'steam', app_id: 1, locale: 'en', market: 'cn', egress_region: 'cn',

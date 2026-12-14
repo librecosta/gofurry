@@ -105,7 +105,7 @@ function EventDetail({ id, scope: { locale, mode } }: { id: string; scope: Calen
       {event.location && <li><MapPinIcon aria-hidden="true" /><span>{copy.location} · {event.location}</span></li>}
     </ul>
     {description && <p className={styles.eventDescription} lang={event.text.locale}>{description}</p>}
-    {event.official_url && <ButtonLink href={event.official_url} target="_blank" rel="noopener noreferrer">{copy.official}</ButtonLink>}
+    {event.official_url && <ButtonLink href={event.official_url} target="_blank">{copy.official}</ButtonLink>}
   </div>
 }
 

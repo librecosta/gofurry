@@ -1,3 +1,4 @@
+import { ExternalLink } from '../external-links'
 import { AcrylicInput } from './ui/controls'
 import { useEffect, useId, useRef, useState, type RefObject } from 'react'
 import { Dialog } from '@base-ui/react/dialog'
@@ -103,7 +104,7 @@ function LibraryContent() {
             {selected.created_at && <><dt>{text('创建', 'Created')}</dt><dd>{formatDate(selected.created_at, locale)}</dd></>}{selected.published_at && <><dt>{text('发布', 'Published')}</dt><dd>{formatDate(selected.published_at, locale)}</dd></>}
             {selected.credit && <><dt>{text('署名', 'Credit')}</dt><dd>{selected.credit}</dd></>}
           </dl>
-          {safeLink(selected.source_url) && <a href={safeLink(selected.source_url)} target="_blank" rel="noopener noreferrer">{text('来源与声明', 'Source and declaration')}</a>}
+          {safeLink(selected.source_url) && <ExternalLink href={safeLink(selected.source_url)} target="_blank" rel="noreferrer">{text('来源与声明', 'Source and declaration')}</ExternalLink>}
         </>}
       </>}
       {(error || previewError) && <p role="status">{messages[previewError || error] || messages.unavailable}</p>}

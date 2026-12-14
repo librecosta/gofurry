@@ -16,6 +16,7 @@ const storage = {
   zh: [
     ['主题、语言与主站或起始页入口偏好', 'Cookie', '最长 1 年'],
     ['Start 快捷访问开关、Furry 搜索、配色及背景材质偏好', 'Cookie', '最长 1 年'],
+    ['关闭外链访问提示的偏好', '本地存储', '重新开启或清除站点数据前有效'],
     ['固定快捷网址及最近访问的站点', '本地存储', '无固定期限'],
     ['壁纸偏好、天气城市、组件开关及顺序', '本地存储', '无固定期限'],
     ['本地壁纸文件夹句柄', 'IndexedDB', '无固定期限，实际访问取决于浏览器授权'],
@@ -23,6 +24,7 @@ const storage = {
   en: [
     ['Theme, language, and main site or Start entry preferences', 'Cookie', 'Up to one year'],
     ['Start quick access, furry search, theme color, and surface preferences', 'Cookie', 'Up to one year'],
+    ['Disabled external link warnings', 'Local storage', 'Until re-enabled or site data is cleared'],
     ['Pinned shortcuts and recently visited sites', 'Local storage', 'No fixed expiry'],
     ['Wallpaper preferences, weather city, enabled widgets, and widget order', 'Local storage', 'No fixed expiry'],
     ['Local wallpaper folder handle', 'IndexedDB', 'No fixed expiry. Access depends on browser permission.'],

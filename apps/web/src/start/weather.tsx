@@ -1,3 +1,4 @@
+import { ExternalLink } from '../external-links'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Popover } from '@base-ui/react/popover'
 import { AnimatePresence, motion, useIsPresent } from 'motion/react'
@@ -111,7 +112,7 @@ export function StartWeather({ open, setOpen, skipExit }: {
             }).format(new Date(data.weather.fetched_at))}</time></p>
           </> : <Popover.Description className={styles.description}>{m.unavailable}</Popover.Description>}
           <div className={styles.sources}>
-            <p>{m.weatherSource} <a href="https://www.qweather.com" target="_blank" rel="noopener noreferrer">{m.provider}</a>{attributionLinks.map(url => <span key={url}> · <a href={url} target="_blank" rel="noopener noreferrer">{new URL(url).hostname}</a></span>)}</p>
+            <p>{m.weatherSource} <ExternalLink href="https://www.qweather.com" target="_blank" rel="noreferrer">{m.provider}</ExternalLink>{attributionLinks.map(url => <span key={url}> · <ExternalLink href={url} target="_blank" rel="noreferrer">{new URL(url).hostname}</ExternalLink></span>)}</p>
             {attributionText.length > 0 && <ul>{attributionText.map((text,index) => <li key={`${index}:${text}`}>{text}</li>)}</ul>}
           </div>
           <button ref={cityButton} type="button" className={styles.cityAction} onClick={() => setSelecting(true)}><MapPinIcon size={16} aria-hidden="true" />{m.selectCity}</button>

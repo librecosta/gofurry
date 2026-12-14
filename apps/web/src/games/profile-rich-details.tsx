@@ -1,3 +1,4 @@
+import { useRichLinkClick } from '../external-links'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Locale } from '../locale-path'
 import { SegmentedControl } from '../main/ui/choices'
@@ -23,6 +24,7 @@ export type PublicGameRichDetails = {
 
 export function RichHTML({ html }: { html: string }) {
   const body = useRef<HTMLDivElement>(null)
+  const onClick = useRichLinkClick()
   useEffect(() => {
     body.current?.querySelectorAll<HTMLImageElement>('img[loading="lazy"]:not([width][height])').forEach(image => {
       if (image.complete && image.currentSrc) image.dataset.loaded = ''
@@ -30,7 +32,7 @@ export function RichHTML({ html }: { html: string }) {
   }, [html])
   // Images without source dimensions need a layout box before the browser can
   // tell which lazy images are near the viewport.
-  return <div ref={body} className={styles.richBody} onLoadCapture={event => {
+  return <div ref={body} onClick={onClick} className={styles.richBody} onLoadCapture={event => {
     if (event.target instanceof HTMLImageElement) event.target.dataset.loaded = ''
   }} onErrorCapture={event => {
     if (event.target instanceof HTMLImageElement) event.target.dataset.loaded = ''

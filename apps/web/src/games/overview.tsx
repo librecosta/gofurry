@@ -91,7 +91,7 @@ export function GameOverview({ page, home }: { page: Page; home: Home }) {
             <MediaFrame ratio="game" src={mediaURL(item.cover_url) ?? cover} fallbackSrc={cover} alt="" loading="lazy" />
             <div className={styles.updateCopy}>
               <h3>{newsArticleID(item.article_id) ? <InternalLink variant="footer" to={path} search={{ article: item.article_id }} hash="news">{item.title}</InternalLink>
-                : <MainLink variant="footer" href={item.url} target="_blank" rel="noreferrer">{item.title}</MainLink>}</h3>
+                : <MainLink variant="footer" href={item.url} target="_blank">{item.title}</MainLink>}</h3>
               <GameUpdateMeta to={path} name={name.name} lang={name.locale}>
                 <time dateTime={item.published_at}>{utcDate(item.published_at, locale)}</time>
               </GameUpdateMeta>
@@ -102,7 +102,7 @@ export function GameOverview({ page, home }: { page: Page; home: Home }) {
       {home.resources.length > 0 && <section aria-labelledby="overview-resources">
         <SectionHeader id="overview-resources" title={labels.resources} variant="compact" />
         <div className={styles.resources}>
-          {home.resources.map((resource, index) => <MainLink key={index} variant="footer" externalIcon href={resource.url} target="_blank" rel="noreferrer">{resource.name}</MainLink>)}
+          {home.resources.map((resource, index) => <MainLink key={index} variant="footer" externalIcon href={resource.url} target="_blank">{resource.name}</MainLink>)}
         </div>
       </section>}
     </aside>

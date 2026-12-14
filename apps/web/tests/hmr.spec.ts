@@ -49,6 +49,30 @@ test('Dev Galleries render one section on direct requests and fall back for inva
   }
 })
 
+test('Gallery external warnings wrap long URLs and keep consent local to the example', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 })
+  await page.goto('/lab/ui/main?section=overlays', { waitUntil: 'networkidle' })
+  await page.getByRole('link', { name: '长地址' }).press('Enter')
+  const dialog = page.getByRole('dialog', { name: '即将离开 GoFurry' })
+  const url = await dialog.getByRole('link', { name: '继续访问' }).getAttribute('href')
+  const address = dialog.getByText(url!, { exact: true })
+  await expect(address).toBeVisible()
+  expect(await address.evaluate(node => {
+    for (let el: Element | null = node; el; el = el.parentElement) {
+      if (el.clientWidth && el.scrollWidth > el.clientWidth) return false
+      if (el.role === 'dialog') return el.getBoundingClientRect().right <= innerWidth
+    }
+    return false
+  })).toBe(true)
+  await dialog.getByRole('button', { name: '关闭外链访问提示' }).click()
+  const notice = page.getByRole('dialog', { name: '关闭外链访问提示' })
+  await notice.getByRole('checkbox').click()
+  await notice.getByRole('button', { name: '确认关闭' }).click()
+  await expect(page.getByRole('switch', { name: '外链访问提示' })).not.toBeChecked()
+  await expect(page.getByRole('switch', { name: 'External link warnings' })).toBeChecked()
+  expect(await page.evaluate(() => localStorage.getItem('gofurry.externalLinkWarnings'))).toBeNull()
+})
+
 test('Editorial milestones end connectors at each row and wrap a fifth item', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/lab/ui/main?section=timelines')

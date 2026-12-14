@@ -11,7 +11,8 @@ export type { MainContentPreference } from '../preferences'
 import { HomeMegaMenu } from './home-mega-menu'
 import { HeaderSearch } from './search/header-search'
 import { IconButton } from './ui/actions'
-import { SegmentedControl } from './ui/choices'
+import { useLinkPreference } from '../external-links'
+import { SegmentedControl, Switch } from './ui/choices'
 import { Popover } from './ui/overlays'
 import { PageContainer } from './ui/page-container'
 import styles from './global-header.module.scss'
@@ -189,7 +190,10 @@ export function GlobalHeader({ channel, ...preferences }: HeaderPreferences & { 
           } }} trigger={
           <IconButton ref={preferencesButton} className={styles.preferencesButton} aria-label={copy.preferences} size="default"><GearIcon /></IconButton>
         }>
-          <HeaderPreferencesPanel {...preferences} onContentPreferenceChange={next => {
+          <HeaderPreferencesPanel {...preferences} closePreferences={() => {
+            setPanel(null)
+            return preferencesButton.current
+          }} onContentPreferenceChange={next => {
             if (next === 'NSFW' && preferences.onConfirmNSFW && preferences.contentPreference === 'SFW') {
               setPanel(null)
               setConfirmationAttempt(attempt => attempt + 1)
@@ -219,7 +223,9 @@ function headerPopoverOffset({ side }: { side: string }) {
 
 function HeaderPreferencesPanel({
   locale, appearance, contentPreference, contentPreview, onLocaleChange, onAppearanceChange, onContentPreferenceChange,
-}: HeaderPreferences & {}) {
+  closePreferences,
+}: HeaderPreferences & { closePreferences: () => HTMLElement | null }) {
+  const links = useLinkPreference(locale)
   const copy = messages[locale]
   return <div className={styles.panel}>
     <div className={styles.preference}>
@@ -231,6 +237,8 @@ function HeaderPreferencesPanel({
       <span>{copy.content}</span>
       <SegmentedControl label={copy.content} choices={contentModes} value={contentPreference} onChange={onContentPreferenceChange} />
     </div>}
+    {links && <Switch label={links.label} checked={links.checked}
+      onCheckedChange={enabled => links.change(enabled, enabled ? null : closePreferences())} />}
     <div className={styles.preference}>
       <span>{copy.language}</span>
       <SegmentedControl label={copy.language} choices={languages} value={locale} onChange={onLocaleChange} />

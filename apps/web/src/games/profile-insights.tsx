@@ -186,7 +186,7 @@ function Timeline({ data, page }: { data: Insights; page: ReadyProfile }) {
         <div>
           {newsArticleID(article) ? <InternalLink variant="footer"
             to={entityPath('games', profile.public_id, profile.slug, locale)} search={{ article }} hash="news">{event.title}</InternalLink>
-            : external ? <Link href={external} variant="footer" externalIcon target="_blank" rel="noopener noreferrer">{event.title}</Link>
+            : external ? <Link href={external} variant="footer" externalIcon target="_blank">{event.title}</Link>
               : <strong>{event.title}</strong>}
           {event.detail && <span className={styles.eventDetail}>{event.detail}</span>}
         </div>

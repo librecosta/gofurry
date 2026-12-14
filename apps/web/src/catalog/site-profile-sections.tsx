@@ -48,7 +48,7 @@ export function SiteIdentity({ display, locale, logo, category, primary, status 
         {date && <p className={styles.metadata}>{operating.effective} <time dateTime={effectiveOn}>{date}</time></p>}
         {display.locale !== locale && <p className={styles.metadata}>{m.untranslated}</p>}
       </div>
-      {primary && visitAllowed && <ButtonLink className={styles.visit} href={primary} target="_blank" rel="noopener noreferrer" aria-description={channel.newTab}
+      {primary && visitAllowed && <ButtonLink className={styles.visit} href={primary} target="_blank" aria-description={channel.newTab}
         onClick={outbound} onAuxClick={outbound}>{status === 'read_only' ? operating.visitArchive : channel.visit}<ArrowUpRightIcon size={16} aria-hidden /></ButtonLink>}
     </div>
   </header>

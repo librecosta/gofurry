@@ -94,16 +94,15 @@ export function QuickAccessProvider({ children, previewData }: { children: React
   }, [storageKey, previewData])
   useEffect(() => {
     if (previewData) return
-    // Only deliberate GoFurry link activations, including portal links/middle
-    // clicks. Search submissions use window.open and never pass through here.
+    // Observe links after the React handler so a pending or cancelled visit never enters recents.
     const clicked = (event: MouseEvent) => {
       if (!event.isTrusted || event.defaultPrevented || (event.type === 'click' ? event.button !== 0 : event.button !== 1)) return
       const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href]') : null
       if (!link || link.hasAttribute('download') || link.hasAttribute('data-quick-ignore')) return
       record(link.href, link.dataset.quickName ?? link.textContent?.trim() ?? '')
     }
-    document.addEventListener('click', clicked, true); document.addEventListener('auxclick', clicked, true)
-    return () => { document.removeEventListener('click', clicked, true); document.removeEventListener('auxclick', clicked, true) }
+    document.addEventListener('click', clicked); document.addEventListener('auxclick', clicked)
+    return () => { document.removeEventListener('click', clicked); document.removeEventListener('auxclick', clicked) }
   }, [quickAccess, ready, storageKey, previewData])
   const canSave: Context['canSave'] = (name, value, id) => {
     const url = siteURL(value)

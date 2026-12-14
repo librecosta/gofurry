@@ -1,3 +1,5 @@
+import { ExternalLinks } from '../external-links'
+import { ExternalLinkDialog } from './ui/external-link-dialog'
 import { useLocation, useMatches, useNavigate } from '@tanstack/react-router'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { mainContentCookie, mainContentEndpoint } from '../content-preference'
@@ -125,17 +127,19 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
     }
   }, [contentPreview, contentExpiresAt, contentPreference])
 
-  return <div className={styles.shell}>
-    <NavigationProgressBar />
-    <GlobalHeader channel={channel} locale={locale} appearance={preferences.themePreference}
-      contentPreference={contentPreference} contentPreview={Boolean(contentPreview)} onLocaleChange={changeLanguage}
-      onAppearanceChange={preferences.setTheme}
-      onContentPreferenceChange={next => { if (next === 'SFW' && contentPreference === 'NSFW') void changeContent({ mode: 'SFW' }) }}
-      onConfirmNSFW={acceptance => changeContent({ mode: 'NSFW', ...acceptance })} />
-    <ChannelNavigation pathname={pathname} locale={locale} />
-    <main className={styles.content} data-channel={channel}><PageContainer>{children}</PageContainer></main>
-    <GlobalFooter locale={locale} />
-    <DocumentScrollGauge label={locale === 'zh' ? '页面滚动进度' : 'Page scroll progress'}
-      compactEdge={path === '/games/directory' || path === '/games/collections'} />
-  </div>
+  return <ExternalLinks locale={locale} dialog={ExternalLinkDialog} privateReferrer={contentPreference === 'NSFW'}>
+    <div className={styles.shell}>
+      <NavigationProgressBar />
+      <GlobalHeader channel={channel} locale={locale} appearance={preferences.themePreference}
+        contentPreference={contentPreference} contentPreview={Boolean(contentPreview)} onLocaleChange={changeLanguage}
+        onAppearanceChange={preferences.setTheme}
+        onContentPreferenceChange={next => { if (next === 'SFW' && contentPreference === 'NSFW') void changeContent({ mode: 'SFW' }) }}
+        onConfirmNSFW={acceptance => changeContent({ mode: 'NSFW', ...acceptance })} />
+      <ChannelNavigation pathname={pathname} locale={locale} />
+      <main className={styles.content} data-channel={channel}><PageContainer>{children}</PageContainer></main>
+      <GlobalFooter locale={locale} />
+      <DocumentScrollGauge label={locale === 'zh' ? '页面滚动进度' : 'Page scroll progress'}
+        compactEdge={path === '/games/directory' || path === '/games/collections'} />
+    </div>
+  </ExternalLinks>
 }

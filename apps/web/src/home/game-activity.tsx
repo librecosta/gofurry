@@ -1,3 +1,4 @@
+import { ExternalLink } from '../external-links'
 import { Link } from '@tanstack/react-router'
 import { entityPath } from '../catalog/public-path'
 import { criteriaQuery, displayCopy, gamePath, mediaURL, type Game } from '../games/data'
@@ -56,11 +57,11 @@ export function HomepageGameActivity({ updates, upcoming, trending, locale }: Pi
           const thumbnail = mediaURL(item.cover_url)
           const fallback = mediaURL(item.game_cover?.thumbnail_url ?? item.game_cover?.full_url)
           return <li key={item.public_id + ':' + item.app_id + ':' + item.gid}>
-            <a className={styles.updateImage} href={item.url} target="_blank" rel="noreferrer" aria-label={item.title}>
+            <ExternalLink className={styles.updateImage} href={item.url} target="_blank" aria-label={item.title}>
               <MediaFrame ratio="landscape" src={thumbnail} fallbackSrc={fallback} alt="" emptyLabel={labels.noCover} errorLabel={labels.coverUnavailable} />
-            </a>
+            </ExternalLink>
             <div className={styles.updateCopy}>
-              <h3><MainLink variant="footer" className={styles.updateTitle} href={item.url} target="_blank" rel="noreferrer">
+              <h3><MainLink variant="footer" className={styles.updateTitle} href={item.url} target="_blank">
                 <span className={styles.ellipsis}>{item.title}</span>
               </MainLink></h3>
               <GameUpdateMeta to={entityPath('games', item.public_id, item.slug, locale)} name={game.name} lang={game.locale} preload={false}>

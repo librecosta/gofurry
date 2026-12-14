@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { localizedPath, type Locale } from '../locale-path'
 import { goFurryRepository } from '../community-links'
-import { goFurryOrigin, libreCostaOrigin } from '../main/destinations'
+import { goFurryOrigin, libreCostaOrigin } from '../external-url'
 import { ButtonLink, InternalLink, Link } from '../main/ui/actions'
 import { Table } from '../main/ui/data-display'
 import { contactEmail, contactMailto, CopyContactEmail } from './contact-email'

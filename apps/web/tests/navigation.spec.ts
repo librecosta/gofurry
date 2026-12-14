@@ -122,10 +122,11 @@ test('approved outbound navigation still opens natively when analytics fails', a
   await page.goto(edge + '/zh' + site)
   const link = page.getByRole('link', { name: '访问网站' })
   await expect(link).toHaveAttribute('target', '_blank')
-  await expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+  await expect(link).toHaveAttribute('rel', 'noopener')
   const event = page.waitForRequest(request => request.url() === edge + interactions && request.postDataJSON().type === 'outbound_click')
   const popup = context.waitForEvent('page')
   await link.click()
+  await page.getByRole('dialog').getByRole('link', { name: '继续访问' }).click()
   expect((await event).postDataJSON()).toEqual({ type: 'outbound_click' })
   const newPage = await popup
   await expect(newPage.locator('body')).toHaveText('fixture destination')
