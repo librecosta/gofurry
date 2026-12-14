@@ -35,7 +35,7 @@ func (m ChannelMarket) scope() (country, currency, egress string) {
 	if egress == "" {
 		egress = HistoricalSteamEgress
 	}
-	return country, storeCurrency(country), egress
+	return country, SteamCurrency(country), egress
 }
 
 type ChannelCriteria struct {
@@ -103,7 +103,7 @@ func (c *ChannelCriteria) normalize(kind string) error {
 			return ErrInvalid
 		}
 	}
-	if len(c.Terms) > 92 || c.Market != "" && storeCurrency(c.Market) == "" {
+	if len(c.Terms) > 92 || c.Market != "" && SteamCurrency(c.Market) == "" {
 		return ErrInvalid
 	}
 	slices.Sort(c.Terms)
@@ -420,7 +420,7 @@ func (s *Service) channelCards(ctx context.Context, q *dbgen.Queries, market Cha
 	}
 	country, currency, egress := market.scope()
 	if c.Market != "" {
-		country, currency = c.Market, storeCurrency(c.Market)
+		country, currency = c.Market, SteamCurrency(c.Market)
 	}
 	rows, err := readChannelRows(ctx, q, c, kind, id, pos, country, currency, egress)
 	if err != nil {

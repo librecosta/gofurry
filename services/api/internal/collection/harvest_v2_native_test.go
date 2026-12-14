@@ -254,6 +254,52 @@ func TestNativeV2Results(t *testing.T) {
 	require(s.Tick(ctx))
 	count(1, "SELECT count(*) FROM harvest_v2_result_sync WHERE provider='steam' AND cursor='steam15'")
 	count(4, "SELECT count(*) FROM game_price_observations WHERE game_source_id=$1", source)
+	t.Run("regional prices keep their store identity across history and replay", func(t *testing.T) {
+		regionTx, err := pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer regionTx.Rollback(ctx)
+		q := dbgen.New(regionTx)
+		var binding uuid.UUID
+		if err := regionTx.QueryRow(ctx, "SELECT binding_id FROM game_price_observations WHERE game_source_id=$1 LIMIT 1", source).Scan(&binding); err != nil {
+			t.Fatal(err)
+		}
+		stores := map[string]string{"CN": "CNY", "HK": "HKD", "TW": "TWD", "JP": "JPY", "DE": "EUR", "BR": "BRL", "TR": "USD", "RU": "RUB", "AR": "USD"}
+		for store, currency := range stores {
+			condition := `{"language":"schinese","market":"` + store + `"}`
+			for day := 1; day >= 0; day-- {
+				body := strings.Replace(newPrice, "USD", currency, 1)
+				if day == 1 && store == "AR" {
+					body = oldPrice
+				}
+				quote := entry(32, "price", condition, "b", "updated", body, now.AddDate(0, 0, -day))
+				for range 2 {
+					if err := projectV2Result(ctx, q, "steam", uuid.NewV7(), quote, true); err != nil {
+						t.Fatalf("%s: %v", store, err)
+					}
+				}
+			}
+		}
+		prices, err := q.CurrentSteamMarketPrices(ctx, dbgen.CurrentSteamMarketPricesParams{BindingIds: []uuid.UUID{binding}, Locale: "en", Egress: productEgress})
+		if err != nil || len(prices) != 10 {
+			t.Fatalf("quotes: %d %v", len(prices), err)
+		}
+		var samples int
+		if err := regionTx.QueryRow(ctx, "SELECT count(*) FROM game_price_observations WHERE binding_id=$1 AND store_country<>'us'", binding).Scan(&samples); err != nil || samples != 18 {
+			t.Fatalf("expected two samples per store: %d %v", samples, err)
+		}
+		pairs, err := q.SteamPriceDailyPairs(ctx, dbgen.SteamPriceDailyPairsParams{BindingID: binding, Day: pgtype.Date{Time: now, Valid: true}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for store, previous := range map[string]int64{"ar": 100, "tr": 120} {
+			i := slices.IndexFunc(pairs, func(pair dbgen.SteamPriceDailyPairsRow) bool { return pair.StoreCountry == store })
+			if i < 0 || pairs[i].Final.Int64 != 120 || pairs[i].BeforeFinal.Int64 != previous {
+				t.Fatalf("wrong daily comparison for %s", store)
+			}
+		}
+	})
 	// Re-applying a canonical V2 observation from concurrent writers neither
 	// creates duplicate history nor rewrites the retained row.
 	qReplay := dbgen.New(pool)

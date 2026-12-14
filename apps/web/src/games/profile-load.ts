@@ -13,7 +13,8 @@ import { defaultLocale } from '../locale-path'
 import type { Locale } from '../locale-path'
 import { publicSlug, type List } from './data'
 import { galleryCursor, selectPublishedGallery } from './published-media'
-import { countries, newsArticleID, profileMediaURL, profileTab, storyURL, validApp, type NewsArticle, type Country, type Insights, type Profile, type Related, type Story } from './profile-data'
+import { countries, type Country } from './markets'
+import { newsArticleID, profileMediaURL, profileTab, storyURL, validApp, type NewsArticle, type Insights, type Profile, type Related, type Story } from './profile-data'
 
 type Identity = { id: string; locale: Locale }
 type Extra = Identity & { app?: string; country?: Country; range?: number; after?: string }

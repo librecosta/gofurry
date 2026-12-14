@@ -134,28 +134,25 @@ WITH latest AS (
  count(*) OVER (PARTITION BY p.store_country,p.utc_day,p.locale)::integer AS samples
  FROM game_price_observations p
  WHERE p.binding_id=ANY(sqlc.arg(binding_ids)::uuid[]) AND (sqlc.arg(market)::text='' OR p.store_country=sqlc.arg(market))
+  AND p.currency=steam_store_currency(p.store_country)
   AND (p.egress_region=sqlc.arg(egress)::text OR is_harvest_v2_steam_binding(p.binding_id::text)) AND p.observed_at<=transaction_timestamp()
   AND p.utc_day>=sqlc.arg(from_day)::date
  ORDER BY p.store_country,p.utc_day,(p.locale=sqlc.arg(locale)::text) DESC,p.observed_at DESC,p.observation_id DESC,p.binding_id DESC
 )
-SELECT * FROM latest ORDER BY utc_day DESC,store_country LIMIT sqlc.arg(take_rows)::integer;
+SELECT * FROM latest ORDER BY utc_day DESC,store_country;
 
 -- name: CurrentSteamMarketPrices :many
-SELECT p.utc_day,p.store_country,p.locale,p.egress_region,p.currency,p.state,p.original,p.final,p.discount,
+SELECT DISTINCT ON (p.store_country) p.utc_day,p.store_country,p.locale,p.egress_region,p.currency,p.state,p.original,p.final,p.discount,
  p.observation_id,p.observed_at,p.confirmed_at,(
   SELECT count(*)::int FROM game_price_observations d WHERE d.binding_id=ANY(sqlc.arg(binding_ids)::uuid[]) AND (d.egress_region=p.egress_region OR is_harvest_v2_steam_binding(d.binding_id::text))
    AND d.store_country=p.store_country AND d.utc_day=p.utc_day AND d.locale=p.locale AND d.observed_at<=transaction_timestamp()
  )::int AS samples
-FROM (VALUES ('cn'),('us'),('hk')) AS markets(market)
-CROSS JOIN LATERAL (
- SELECT p.* FROM game_price_observations p
- WHERE p.binding_id=ANY(sqlc.arg(binding_ids)::uuid[]) AND (p.egress_region=sqlc.arg(egress)::text OR is_harvest_v2_steam_binding(p.binding_id::text))
-  AND p.store_country=markets.market AND p.observed_at<=transaction_timestamp()
-  AND p.currency=CASE p.store_country WHEN 'cn' THEN 'CNY' WHEN 'us' THEN 'USD' WHEN 'hk' THEN 'HKD' END
- ORDER BY p.utc_day DESC,(p.locale=sqlc.arg(locale)::text) DESC,p.observed_at DESC,p.observation_id DESC,p.binding_id DESC LIMIT 1
-) p
-WHERE sqlc.arg(market)::text='' OR markets.market=sqlc.arg(market)
-ORDER BY p.store_country;
+FROM game_price_observations p
+WHERE p.binding_id=ANY(sqlc.arg(binding_ids)::uuid[])
+ AND (p.egress_region=sqlc.arg(egress)::text OR is_harvest_v2_steam_binding(p.binding_id::text))
+ AND (sqlc.arg(market)::text='' OR p.store_country=sqlc.arg(market))
+ AND p.observed_at<=transaction_timestamp() AND p.currency=steam_store_currency(p.store_country)
+ORDER BY p.store_country,p.utc_day DESC,(p.locale=sqlc.arg(locale)::text) DESC,p.observed_at DESC,p.observation_id DESC,p.binding_id DESC;
 
 -- name: SteamFactsPlayerQuality :one
 SELECT count(DISTINCT d.utc_day)::int AS days,count(DISTINCT date_bin(CASE WHEN is_harvest_v2_steam_binding(b.id::text) THEN '1 hour'::interval ELSE '30 minutes'::interval END,(p.value->>1)::timestamptz,'2000-01-01 UTC'))::int AS samples,

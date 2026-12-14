@@ -66,7 +66,7 @@ func TestGameDiscoveryPostgreSQL(t *testing.T) {
 	normal := makeGame("priced", []Source{{PlatformCode: "steam", ExternalKey: stale}}, []string{"co-op"}, true)
 	missing := makeGame("unavailable", []Source{{PlatformCode: "steam", ExternalKey: unavailable}}, nil, true)
 	retiredGame := makeGame("delisted", []Source{{PlatformCode: "steam", ExternalKey: retired, Delisted: true}}, nil, true)
-	trial := makeGame("demo", []Source{{PlatformCode: "steam", ExternalKey: demo, Demo: true}}, nil, true)
+	trial := makeGame("demo", []Source{{PlatformCode: "steam", ExternalKey: demo}}, nil, true)
 	hidden := makeGame("draft", nil, nil, false)
 	now := time.Now().UTC()
 	today := pgtype.Date{Time: now, Valid: true}
@@ -112,6 +112,11 @@ func TestGameDiscoveryPostgreSQL(t *testing.T) {
 	quote(stale, "cn", "CNY", "priced", 700, 700, 0, 1)
 	quote(stale, "hk", "HKD", "priced", 1800, 1800, 0, 1)
 	quote(stale, "us", "USD", "priced", 400, 400, 0, 70)
+	exec(`INSERT INTO game_source_metadata(game_source_id,locale,store_country,egress_region,section,
+ binding_id,scope_key,epoch,position,event_at,state,output_schema,ruleset,observation_id,content_hash,observed_at,confirmed_at,payload)
+ SELECT id,'en','us','cn','details',uuidv7(),repeat('a',64),uuidv7(),1,now(),'present',1,'gofurry-steam-1',
+ uuidv7(),repeat('b',64),now(),now(),'{"type":"demo","name":"Steam trial"}'
+ FROM game_sources WHERE platform_code='steam' AND external_key=$1`, demo)
 	quote(demo, "cn", "CNY", "free", 0, 0, 0, 1)
 	quote(retired, "cn", "CNY", "priced", 3000, 100, 97, 1)
 	quote(unavailable, "cn", "CNY", "unavailable", 0, 0, 0, 1)
@@ -132,6 +137,12 @@ func TestGameDiscoveryPostgreSQL(t *testing.T) {
 			ok(t, q.PutSteamFirstObserved(ctx, dbgen.PutSteamFirstObservedParams{BindingID: binding, ObservedAt: stamp, ObservationID: uuid.NewV7()}))
 		}
 		return source
+	}
+	release(demo, `{"state":"available","precision":"unknown"}`, false)
+	var eligible bool
+	ok(t, pool.QueryRow(ctx, `SELECT EXISTS (SELECT FROM game_steam_fact_binding($1))`, trial.ID).Scan(&eligible))
+	if eligible {
+		t.Fatal("Steam demo selected as the full game's fact binding")
 	}
 	pastDay := now.AddDate(0, 0, -1).Format(time.DateOnly)
 	preferred := release(base, fmt.Sprintf(`{"state":"upcoming","precision":"day","exact_date":%q}`, pastDay), false)
@@ -260,6 +271,42 @@ func TestGameDiscoveryPostgreSQL(t *testing.T) {
 			t.Fatalf("invalid budget %+v", budget)
 		}
 	}
+	// One source with ten quotes must not be truncated or grouped by currency.
+	regional := []struct {
+		market, currency string
+		amount           int
+	}{
+		{"us", "USD", 400}, {"tw", "TWD", 43000}, {"jp", "JPY", 340000}, {"de", "EUR", 2950},
+		{"br", "BRL", 8999}, {"tr", "USD", 1300}, {"ru", "RUB", 139900}, {"ar", "USD", 1200},
+	}
+	for _, r := range regional {
+		if r.market == "us" {
+			exec(`UPDATE harvest_v2_result_current SET observed_at=now()
+ WHERE source_key=$1 AND condition_key::jsonb->>'market'='us'`, stale)
+		} else {
+			quote(stale, r.market, r.currency, "priced", r.amount, r.amount, 0, 1)
+		}
+	}
+	regionalProfile, err := s.PublicGameProfile(ctx, market, normal.PublicID, "en")
+	ok(t, err)
+	if len(regionalProfile.Sources) != 1 || len(regionalProfile.Sources[0].Quotes) != 10 {
+		t.Fatalf("regional profile: %+v", regionalProfile.Sources)
+	}
+	for _, r := range regional {
+		page, err := s.GameDirectory(ctx, market, ChannelCriteria{Locale: "en", Keyword: key, Market: r.market, Sort: "price_asc"})
+		ok(t, err)
+		if !slices.ContainsFunc(page.Items, func(item GameCard) bool {
+			return item.PublicID == normal.PublicID && item.Price != nil && item.Price.StoreCountry == r.market && item.Price.Amounts != nil && item.Price.Amounts.Currency == r.currency && *item.Price.Amounts.Final == int64(r.amount)
+		}) {
+			t.Fatalf("wrong directory quote for %s: %+v", r.market, page.Items)
+		}
+		ranks, err := s.MarketRankings(ctx, market, GameRankingFilter{Locale: "zh", Market: r.market, Sort: "budget"})
+		ok(t, err)
+		if ranks.Currency != r.currency || len(ranks.BudgetOptions) == 0 {
+			t.Fatalf("wrong ranking store: %+v", ranks)
+		}
+	}
+
 	latest, err := s.PlayerRankings(ctx, market, GameRankingFilter{Locale: "en"})
 	ok(t, err)
 	zero := slices.IndexFunc(latest.Items, func(item PlayerRank) bool { return item.PublicID == mixed.PublicID })

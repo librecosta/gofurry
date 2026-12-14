@@ -268,13 +268,11 @@ func (out *editorialPrefill) readSteam(sections []collection.PrefillSection) {
 		if strings.TrimSpace(evidence) == "" {
 			evidence = data.Name
 		}
-		han := strings.ContainsFunc(evidence, func(r rune) bool { return unicode.Is(unicode.Han, r) })
-		kana := strings.ContainsFunc(evidence, func(r rune) bool { return unicode.Is(unicode.Hiragana, r) || unicode.Is(unicode.Katakana, r) })
-		latin := strings.ContainsFunc(evidence, func(r rune) bool { return unicode.Is(unicode.Latin, r) })
+		// A localized title or proper noun alone does not establish the synopsis language.
 		switch {
-		case condition.Language == "schinese" && han && !kana:
+		case condition.Language == "schinese" && collection.HasChineseSynopsis(evidence):
 			text.Locale, text.ActualLanguage, text.State = "zh", "zh", "localized"
-		case condition.Language == "english" && latin && !han && !kana:
+		case condition.Language == "english" && predominantlyLatin(evidence):
 			text.Locale, text.ActualLanguage, text.State = "en", "en", "localized"
 		}
 		out.Texts = append(out.Texts, text)
@@ -290,6 +288,18 @@ func (out *editorialPrefill) readSteam(sections []collection.PrefillSection) {
 			out.Texts[i].State = "english_fallback"
 		}
 	}
+}
+
+func predominantlyLatin(text string) bool {
+	latin, other := 0, 0
+	for _, r := range text {
+		if unicode.Is(unicode.Latin, r) {
+			latin++
+		} else if unicode.IsLetter(r) {
+			other++
+		}
+	}
+	return latin > other
 }
 
 func (out *editorialPrefill) readWeb(sections []collection.PrefillSection) {

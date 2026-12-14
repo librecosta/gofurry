@@ -54,8 +54,8 @@ func (q *Queries) GameInsightCoverage(ctx context.Context, arg GameInsightCovera
 
 const gameInsightSources = `-- name: GameInsightSources :many
 SELECT s.id,s.external_key FROM game_channel_public g JOIN game_sources s ON s.game_id=g.id AND s.platform_code='steam'
-WHERE g.public_id=$1 AND s.active AND NOT s.demo
- AND NOT EXISTS (SELECT 1 FROM game_source_metadata m WHERE m.game_source_id=s.id AND m.section='details' AND m.payload->>'type'='demo')
+WHERE g.public_id=$1 AND s.active
+ AND NOT game_steam_demo(s.id)
 ORDER BY (s.id=g.intake_display_source) DESC NULLS LAST,s.active DESC,s.external_key LIMIT 16
 `
 
@@ -334,7 +334,7 @@ func (q *Queries) GameProfileNews(ctx context.Context, arg GameProfileNewsParams
 const profilePriceMinimums = `-- name: ProfilePriceMinimums :many
 SELECT o.game_source_id,o.store_country,o.currency,min(o.final)::bigint AS minimum,
  min(o.utc_day)::text AS from_day,max(o.utc_day)::text AS through_day
-FROM game_channel_public g JOIN game_sources s ON s.game_id=g.id AND s.active AND NOT s.demo AND NOT s.delisted AND s.platform_code='steam'
+FROM game_channel_public g JOIN game_sources s ON s.game_id=g.id AND s.active AND NOT game_steam_demo(s.id) AND NOT s.delisted AND s.platform_code='steam'
 JOIN game_price_observations o ON o.game_source_id=s.id
 LEFT JOIN collection_bindings b ON b.id=o.binding_id
 LEFT JOIN collection_sources src ON src.id=b.source_id AND src.namespace='harvest-v2' AND src.provider='steam'

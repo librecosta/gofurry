@@ -16,12 +16,11 @@ import { displayCopy, gamePath, stores } from './data'
 import { GameCard, GameGenres, GamePlatforms, GamePrice } from './game-card'
 import { text } from './messages'
 import { profileCopy } from './profile-copy'
-import { countries, marketOffer, money, profileMediaURL, sourceURL, utcDate, type Country, type Profile } from './profile-data'
+import { countries, type Country, marketOptions } from './markets'
+import { marketOffer, money, profileMediaURL, sourceURL, utcDate, type Profile } from './profile-data'
 import styles from './profile.module.scss'
 
 type Context = { profile: Profile; locale: Locale }
-
-export const marketOptions = (Object.keys(countries) as Country[]).map(value => ({ value, label: value.toUpperCase() + ' / ' + countries[value] }))
 
 export function releaseDate(profile: Profile, locale: Locale) {
   const { release } = profile
@@ -67,10 +66,10 @@ export function DistributionChannels({ profile, locale, market, onMarketChange }
 }) {
   const zh = locale === 'zh'
   const m = profileCopy[locale]
-  const steam = profile.sources.some(source => source.platform_code === 'steam' && source.active && !source.delisted && !source.demo)
+  const steam = profile.sources.some(source => source.platform_code === 'steam' && source.active && !source.delisted && source.details?.type !== 'demo')
   if (!profile.sources.length) return null
-  const primary = profile.sources.find(source => source.preferred && !source.demo && sourceURL(source)) ??
-    profile.sources.find(source => !source.demo && sourceURL(source))
+  const primary = profile.sources.find(source => source.preferred && source.details?.type !== 'demo' && sourceURL(source)) ??
+    profile.sources.find(source => source.details?.type !== 'demo' && sourceURL(source))
   return <section className={styles.distribution} aria-label={m.stores}>
     <div className={styles.railHeading}>
       <SectionHeader title={m.stores} variant="compact" />
@@ -83,10 +82,10 @@ export function DistributionChannels({ profile, locale, market, onMarketChange }
       const href = sourceURL(source)
       const { quote, minimum, free } = marketOffer(source, market)
       const main = source === primary
-      const state = !source.active ? m.historical : source.delisted ? (zh ? '已停止销售' : 'Delisted') : source.demo ? (zh ? '试玩' : 'Demo') : undefined
+      const state = !source.active ? m.historical : source.delisted ? (zh ? '已停止销售' : 'Delisted') : source.details?.type === 'demo' ? (zh ? '试玩' : 'Demo') : undefined
       const record = (event: MouseEvent<HTMLAnchorElement>) => gameOutbound(profile.public_id, source.interaction_key, event)
       const visit = { target: '_blank',
-        'aria-label': (source.demo ? m.watch : m.visit) + ' ' + label, onClick: record, onAuxClick: record }
+        'aria-label': m.visit + ' ' + label, onClick: record, onAuxClick: record }
       return <li key={source.platform_code + '/' + source.external_key} data-primary={main || undefined}>
         <div className={styles.storeHeader}>
           <strong>{source.platform_code === 'steam' && <SteamLogoIcon size={16} aria-hidden />}{label}</strong>
@@ -121,7 +120,7 @@ export function ProfileSidebar({ profile, locale }: Context) {
       </li>)}</ul>
     </section>}
     {!!links?.length && <section>
-      <SectionHeader title={zh ? '官方链接' : 'Official links'} variant="compact" />
+      <SectionHeader title={zh ? '相关链接' : 'Related links'} variant="compact" />
       <SiteOfficialLinks links={links} locale={locale} variant="footer" />
     </section>}
     {stats && <section>

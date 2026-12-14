@@ -144,28 +144,24 @@ func (q *Queries) CurrentSteamFactBinding(ctx context.Context, publicID string) 
 }
 
 const currentSteamMarketPrices = `-- name: CurrentSteamMarketPrices :many
-SELECT p.utc_day,p.store_country,p.locale,p.egress_region,p.currency,p.state,p.original,p.final,p.discount,
+SELECT DISTINCT ON (p.store_country) p.utc_day,p.store_country,p.locale,p.egress_region,p.currency,p.state,p.original,p.final,p.discount,
  p.observation_id,p.observed_at,p.confirmed_at,(
   SELECT count(*)::int FROM game_price_observations d WHERE d.binding_id=ANY($1::uuid[]) AND (d.egress_region=p.egress_region OR is_harvest_v2_steam_binding(d.binding_id::text))
    AND d.store_country=p.store_country AND d.utc_day=p.utc_day AND d.locale=p.locale AND d.observed_at<=transaction_timestamp()
  )::int AS samples
-FROM (VALUES ('cn'),('us'),('hk')) AS markets(market)
-CROSS JOIN LATERAL (
- SELECT p.game_source_id, p.binding_id, p.observation_id, p.egress_region, p.store_country, p.currency, p.locale, p.utc_day, p.observed_at, p.state, p.original, p.final, p.discount, p.confirmed_at, p.output_schema FROM game_price_observations p
- WHERE p.binding_id=ANY($1::uuid[]) AND (p.egress_region=$2::text OR is_harvest_v2_steam_binding(p.binding_id::text))
-  AND p.store_country=markets.market AND p.observed_at<=transaction_timestamp()
-  AND p.currency=CASE p.store_country WHEN 'cn' THEN 'CNY' WHEN 'us' THEN 'USD' WHEN 'hk' THEN 'HKD' END
- ORDER BY p.utc_day DESC,(p.locale=$3::text) DESC,p.observed_at DESC,p.observation_id DESC,p.binding_id DESC LIMIT 1
-) p
-WHERE $4::text='' OR markets.market=$4
-ORDER BY p.store_country
+FROM game_price_observations p
+WHERE p.binding_id=ANY($1::uuid[])
+ AND (p.egress_region=$2::text OR is_harvest_v2_steam_binding(p.binding_id::text))
+ AND ($3::text='' OR p.store_country=$3)
+ AND p.observed_at<=transaction_timestamp() AND p.currency=steam_store_currency(p.store_country)
+ORDER BY p.store_country,p.utc_day DESC,(p.locale=$4::text) DESC,p.observed_at DESC,p.observation_id DESC,p.binding_id DESC
 `
 
 type CurrentSteamMarketPricesParams struct {
 	BindingIds []uuid.UUID `json:"binding_ids"`
 	Egress     string      `json:"egress"`
-	Locale     string      `json:"locale"`
 	Market     string      `json:"market"`
+	Locale     string      `json:"locale"`
 }
 
 type CurrentSteamMarketPricesRow struct {
@@ -188,8 +184,8 @@ func (q *Queries) CurrentSteamMarketPrices(ctx context.Context, arg CurrentSteam
 	rows, err := q.db.Query(ctx, currentSteamMarketPrices,
 		arg.BindingIds,
 		arg.Egress,
-		arg.Locale,
 		arg.Market,
+		arg.Locale,
 	)
 	if err != nil {
 		return nil, err
@@ -483,16 +479,16 @@ WITH latest AS (
  p.utc_day,p.store_country,p.locale,p.egress_region,p.currency,p.state,p.original,p.final,p.discount,p.observation_id,p.observed_at,p.confirmed_at,
  count(*) OVER (PARTITION BY p.store_country,p.utc_day,p.locale)::integer AS samples
  FROM game_price_observations p
- WHERE p.binding_id=ANY($2::uuid[]) AND ($3::text='' OR p.store_country=$3)
-  AND (p.egress_region=$4::text OR is_harvest_v2_steam_binding(p.binding_id::text)) AND p.observed_at<=transaction_timestamp()
-  AND p.utc_day>=$5::date
- ORDER BY p.store_country,p.utc_day,(p.locale=$6::text) DESC,p.observed_at DESC,p.observation_id DESC,p.binding_id DESC
+ WHERE p.binding_id=ANY($1::uuid[]) AND ($2::text='' OR p.store_country=$2)
+  AND p.currency=steam_store_currency(p.store_country)
+  AND (p.egress_region=$3::text OR is_harvest_v2_steam_binding(p.binding_id::text)) AND p.observed_at<=transaction_timestamp()
+  AND p.utc_day>=$4::date
+ ORDER BY p.store_country,p.utc_day,(p.locale=$5::text) DESC,p.observed_at DESC,p.observation_id DESC,p.binding_id DESC
 )
-SELECT utc_day, store_country, locale, egress_region, currency, state, original, final, discount, observation_id, observed_at, confirmed_at, samples FROM latest ORDER BY utc_day DESC,store_country LIMIT $1::integer
+SELECT utc_day, store_country, locale, egress_region, currency, state, original, final, discount, observation_id, observed_at, confirmed_at, samples FROM latest ORDER BY utc_day DESC,store_country
 `
 
 type RecentSteamPriceDailyParams struct {
-	TakeRows   int32       `json:"take_rows"`
 	BindingIds []uuid.UUID `json:"binding_ids"`
 	Market     string      `json:"market"`
 	Egress     string      `json:"egress"`
@@ -518,7 +514,6 @@ type RecentSteamPriceDailyRow struct {
 
 func (q *Queries) RecentSteamPriceDaily(ctx context.Context, arg RecentSteamPriceDailyParams) ([]RecentSteamPriceDailyRow, error) {
 	rows, err := q.db.Query(ctx, recentSteamPriceDaily,
-		arg.TakeRows,
 		arg.BindingIds,
 		arg.Market,
 		arg.Egress,

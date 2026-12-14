@@ -111,7 +111,8 @@ func projectV2Result(ctx context.Context, q *dbgen.Queries, provider string, id 
 		return errProtocol
 	}
 	locale, market := condition.locale(), strings.ToLower(condition.Market)
-	if locale == "" || (market != "cn" && market != "us" && market != "hk") {
+	if locale == "" || catalog.SteamCurrency(market) == "" ||
+		e.Section != "price" && market != "cn" && market != "us" && market != "hk" {
 		return errProtocol
 	}
 	observed := timestamp(e.ObservedAt)
@@ -305,13 +306,21 @@ func projectV2SteamPrice(ctx context.Context, q *dbgen.Queries, id uuid.UUID, e 
 		ObservedAt: timestamp(e.ObservedAt), State: price.State}
 	switch price.State {
 	case "free":
-		p.Currency = map[string]string{"cn": "CNY", "us": "USD", "hk": "HKD"}[market]
+		if price.Amounts != nil || (market != "cn" && market != "us" && market != "hk") {
+			return errProtocol
+		}
+		p.Currency = catalog.SteamCurrency(market)
 	case "priced", "zero_price":
 		a := price.Amounts
 		if a == nil || !currencyCode.MatchString(a.Currency) || a.Original == nil || a.Final == nil || a.Discount == nil ||
 			*a.Final < 0 || *a.Original < *a.Final || *a.Discount < 0 || *a.Discount > 100 ||
 			(price.State == "zero_price") != (*a.Final == 0) {
 			return errProtocol
+		}
+		// Full AppDetails can return an off-market fallback. Keep the raw
+		// result without treating it as an observation for the requested store.
+		if a.Currency != catalog.SteamCurrency(market) {
+			return nil
 		}
 		p.Currency = a.Currency
 		p.Original, p.Final = pgtype.Int8{Int64: *a.Original, Valid: true}, pgtype.Int8{Int64: *a.Final, Valid: true}

@@ -15,16 +15,16 @@ const readGamePresentation = `-- name: ReadGamePresentation :one
 WITH work AS MATERIALIZED (
  SELECT p.id, p.public_id, p.slug, p.first_published_at, p.intake_display_source, p.published_information FROM game_channel_public p WHERE p.public_id=$3
 ), sources AS MATERIALIZED (
- SELECT s.id, s.game_id, s.platform_code, s.external_key, s.source_url, s.active, s.channel_name, s.delisted, s.demo, s.free_distribution, s.distribution_key FROM game_sources s JOIN work g ON s.game_id=g.id
+ SELECT s.id, s.game_id, s.platform_code, s.external_key, s.source_url, s.active, s.channel_name, s.delisted, s.free_distribution, s.distribution_key FROM game_sources s JOIN work g ON s.game_id=g.id
  ORDER BY s.active DESC,s.platform_code,s.external_key LIMIT 16
 )
-SELECT g.public_id,g.slug,g.intake_display_source AS preferred_source,game_published_text(g.id)::jsonb AS localizations,
+SELECT g.public_id,g.slug,preferred.id AS preferred_source,game_published_text(g.id)::jsonb AS localizations,
  (SELECT published_information FROM games WHERE id=g.id)::jsonb AS information,
  coalesce((SELECT jsonb_agg(jsonb_build_object('locale',p.locale,'description',p.description) ORDER BY p.locale)
   FROM game_published_localizations p WHERE p.game_id=g.id),'[]')::jsonb AS presentation,
  coalesce((SELECT jsonb_agg(jsonb_build_object(
   'id',s.id,'platform_code',s.platform_code,'external_key',s.external_key,'source_url',nullif(s.source_url,''),'active',s.active,
-  'channel_name',nullif(s.channel_name,''),'delisted',s.delisted,'demo',s.demo,'free_distribution',s.free_distribution,
+  'channel_name',nullif(s.channel_name,''),'delisted',s.delisted,'free_distribution',s.free_distribution,
   'metadata',(SELECT coalesce(jsonb_agg(jsonb_build_object('locale',m.locale,'store_country',m.store_country,'egress_region',m.egress_region,
     'section',m.section,'state',CASE WHEN m.state='present' AND s.active AND b.effective_until IS NULL AND b.id IS NOT NULL
      AND m.epoch IS NULL AND EXISTS (SELECT 1 FROM harvest_v2_result_current r
@@ -52,16 +52,16 @@ SELECT g.public_id,g.slug,g.intake_display_source AS preferred_source,game_publi
    LEFT JOIN collection_sources src ON src.id=b.source_id
    WHERE m.game_source_id=s.id),
   'prices',(SELECT coalesce(jsonb_agg(to_jsonb(p) ORDER BY p.locale,p.store_country),'[]') FROM (
-   SELECT r.locale,r.store_country,r.egress_region,encode(sha256(convert_to(r.condition_key,'UTF8')),'hex') AS scope_key,
+   SELECT DISTINCT ON (r.locale,r.store_country) r.locale,r.store_country,r.egress_region,encode(sha256(convert_to(r.condition_key,'UTF8')),'hex') AS scope_key,
     'gofurry-steam-rich-3' AS ruleset,3 AS output_schema,r.id AS observation_id,r.content_hash,r.observed_at,
     r.observed_at AS confirmed_at,r.data->>'state' AS state,r.data->'amounts' AS amounts
    FROM harvest_v2_steam_prices r
-   WHERE s.active AND s.platform_code='steam' AND r.source_key=s.external_key
-    AND r.locale IN ('en','zh-cn') AND r.store_country IN ('cn','us','hk')
+   WHERE s.active AND s.platform_code='steam' AND NOT game_steam_demo(s.id) AND r.source_key=s.external_key
+    AND r.locale IN ('en','zh-cn')
     AND r.observed_at BETWEEN statement_timestamp()-interval '48 hours' AND statement_timestamp()
-    AND (r.data->>'state'='free' OR r.data#>>'{amounts,currency}'=
-     CASE r.store_country WHEN 'cn' THEN 'CNY' WHEN 'us' THEN 'USD' WHEN 'hk' THEN 'HKD' END)
-   ORDER BY locale,store_country,confirmed_at DESC,output_schema DESC,observation_id LIMIT 6
+    AND ((r.data->>'state'='free' AND r.store_country IN ('cn','us','hk'))
+     OR r.data#>>'{amounts,currency}'=steam_store_currency(r.store_country))
+   ORDER BY r.locale,r.store_country,r.observed_at DESC,r.id
   ) p),
   'news',(SELECT coalesce(jsonb_agg(to_jsonb(n) ORDER BY n.published_at DESC,n.gid DESC),'[]') FROM (
    SELECT item.gid, item.published_at, item.observed_at, item.observation_id, item.scope_key, item.value FROM (
@@ -85,7 +85,7 @@ SELECT g.public_id,g.slug,g.intake_display_source AS preferred_source,game_publi
    ORDER BY observed_at DESC,observation_id LIMIT 1
   ) p))
  ORDER BY s.active DESC,s.platform_code,s.external_key) FROM sources s),'[]')::jsonb AS sources
-FROM work g
+FROM work g LEFT JOIN game_sources preferred ON preferred.id=g.intake_display_source AND NOT game_steam_demo(preferred.id)
 `
 
 type ReadGamePresentationParams struct {

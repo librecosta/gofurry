@@ -8,6 +8,7 @@ import { SelectField } from '../main/ui/picker-fields'
 import { GameCard, GamePrice } from './game-card'
 import type { GameCardSummary, Game } from './data'
 import { money } from './profile-data'
+import { budgets, countries, marketOptions, type Country } from './markets'
 import styles from './steam-rankings.module.scss'
 
 export type SteamRank = Omit<GameCardSummary, 'editorial_tags'> & {
@@ -20,8 +21,6 @@ export type RankingRead = (kind: 'players' | 'market', query: URLSearchParams, s
 const pageSize = 15
 const playerModes = ['latest', 'peak_30d', 'average_30d'] as const
 const marketModes = ['discount', 'price', 'budget'] as const
-const thresholds = { cn: [10, 15, 20, 25], us: [5, 10, 15, 20], hk: [20, 40, 60, 80] }
-const currencies = { cn: 'CNY', us: 'USD', hk: 'HKD' }
 const copy = {
   en: { title: 'Steam Rankings', players: 'Players', market: 'Market', latest: 'Latest sample', peak_30d: '30-day peak',
     average_30d: '30-day average', discount: 'Discounts', price: 'Highest price', budget: 'Budget', empty: 'No qualifying Steam data.',
@@ -65,8 +64,9 @@ function Ranking({ locale, visible, kind, read }: {
   const t = copy[locale]
   const modes = kind === 'players' ? playerModes : marketModes
   const [mode, setMode] = useState<typeof modes[number]>(modes[0])
-  const [market, setMarket] = useState<keyof typeof thresholds>('us')
-  const [budget, setBudget] = useState(thresholds[market][0])
+  const [market, setMarket] = useState<Country>('us')
+  const thresholds = budgets[countries[market]]
+  const [budget, setBudget] = useState(thresholds[0])
   const [cursors, setCursors] = useState([''])
   const [page, setPage] = useState(0)
   const [attempt, setAttempt] = useState(0)
@@ -105,17 +105,21 @@ function Ranking({ locale, visible, kind, read }: {
     <div className={styles.header}>
       <SectionHeader title={t[kind]} variant="compact" as="h3" />
       {kind === 'market' && <SelectField label={t.currency} hideLabel size="compact" value={market}
-        options={Object.entries(currencies).map(([value, currency]) => ({ value, label: value.toUpperCase() + ' / ' + currency }))}
+        options={marketOptions}
         onValueChange={value => {
-          if (value !== 'cn' && value !== 'us' && value !== 'hk') return
-          setMarket(value); setBudget(thresholds[value][0]); first()
+          const next = marketOptions.find(option => option.value === value)
+          if (!next || next.value === market) return
+          setResult(undefined)
+          setMarket(next.value)
+          setBudget(next.caps[0])
+          first()
         }} />}
     </div>
     <div className={styles.controls}>
       <SegmentedControl label={t[kind]} choices={modes.map(value => ({ value, label: t[value] }))} value={mode}
         onChange={value => { setMode(value); first() }} />
       {mode === 'budget' && <SelectField label={t.max} hideLabel size="compact" value={String(budget)}
-        options={thresholds[market].map(price => ({ value: String(price), label: money(price * 100, currencies[market], locale) }))}
+        options={thresholds.map(price => ({ value: String(price), label: money(price * 100, countries[market], locale) }))}
         onValueChange={value => { if (value) { setBudget(Number(value)); first() } }} />}
     </div>
     <div aria-busy={pending}>

@@ -13,11 +13,11 @@ import type { TimeSeriesChart as Chart } from '../main/ui/time-series-chart'
 import chartStyles from '../main/ui/time-series-chart.module.scss'
 import { GamePrice } from './game-card'
 import { profileCopy } from './profile-copy'
-import { countries, marketOffer, money, newsArticleID, storyURL, utcDate, type CanonicalRelease, type Country,
+import { countries, marketOptions, type Country } from './markets'
+import { marketOffer, money, newsArticleID, storyURL, utcDate, type CanonicalRelease,
   type GameSource, type InsightPrice, type Insights, type PriceValue, type Profile, type PublicSteamChange, type Story } from './profile-data'
 import { readGameExtra } from './profile-load'
 import type { ReadyProfile } from './profile'
-import { marketOptions } from './profile-sections'
 import styles from './profile-insights.module.scss'
 
 const copy = {
@@ -66,10 +66,10 @@ function RegionalPrices({ source, locale }: { source: GameSource; locale: Locale
     <Table caption={c.regional} hideCaption size="compact" minInlineSize="21rem">
       <thead><tr><th scope="col">{c.market}</th><th scope="col" data-align="numeric">{c.original}</th>
         <th scope="col" data-align="numeric">{c.current}</th><th scope="col" data-align="numeric">{c.low}</th></tr></thead>
-      <tbody>{marketOptions.map(({ value, label }) => {
+      <tbody>{marketOptions.map(({ value, name }) => {
         const { quote, minimum } = marketOffer(source, value)
         const format = (amount: number) => money(amount, countries[value], locale, 'symbol')
-        return <tr key={value}><th scope="row">{label}</th>
+        return <tr key={value}><th scope="row">{name[locale]} / {countries[value]}</th>
           <td data-align="numeric">{quote?.amounts ? format(quote.amounts.initial) : '—'}</td>
           <td data-align="numeric"><Price source={source} market={value} locale={locale} showOriginal={false} /></td>
           <td data-align="numeric">{minimum ? format(minimum.amount) : '—'}</td></tr>

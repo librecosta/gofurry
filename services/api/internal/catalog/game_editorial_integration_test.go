@@ -161,7 +161,7 @@ func TestGameEditorialAuthorityPostgreSQL(t *testing.T) {
 		Editorial: Editorial{Slug: slug, Localizations: []Localization{{Locale: "en", Name: "Example Editorial Game"}}},
 		Sources: []Source{
 			{PlatformCode: "website", SourceURL: website, FreeDistribution: true},
-			{PlatformCode: "other", SourceURL: website + "/demo", Demo: true, ChannelName: "Demo archive"},
+			{PlatformCode: "other", SourceURL: website + "/store", ChannelName: "Alternative store"},
 			{PlatformCode: "google_play", SourceURL: "https://play.google.com/store/apps/details?id=dev.game." + strings.ReplaceAll(key, "-", "")},
 		},
 		Information: &GameInformation{RuntimePlatforms: []string{"mac", "web", "web"}, SupportedLanguages: []string{"zh-hans", "en", "EN"}, Classification: &GameClassification{Primary: "visual-novel", Secondary: "interactive-fiction", Tags: []string{"feral", "transfur"}}},

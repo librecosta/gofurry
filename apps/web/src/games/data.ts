@@ -2,6 +2,7 @@ import { businessQuery } from '../catalog/campaign'
 import { localizedPath } from '../locale-path'
 import type { Locale } from '../locale-path'
 import type { TimelinePrecision } from '../main/ui/timeline-date'
+import { countries, type Country, type Currency } from './markets'
 
 export const stores = ['steam', 'itch_io', 'epic', 'gog', 'google_play', 'app_store', 'roblox', 'website', 'other'] as const
 export const systems = ['windows', 'macos', 'linux', 'android', 'ios', 'web', 'nintendo_switch', 'playstation', 'xbox'] as const
@@ -21,7 +22,7 @@ export type GameCardSummary = Summary & {
   cover?: { thumbnail_url?: string; full_url?: string }
   editorial_tags: EditorialLabel[]
 }
-export type DistributionChannel = { platform_code: string; external_key: string; source_url?: string; channel_name?: string; demo?: boolean; delisted?: boolean; free_distribution?: boolean }
+export type DistributionChannel = { platform_code: string; external_key: string; source_url?: string; channel_name?: string; delisted?: boolean; free_distribution?: boolean }
 export type GameTimeline =
   | { phase: typeof datedTimelinePhases[number]; chronology: { source: 'release' | 'early_access' | 'planned_release';
       precision: TimelinePrecision; window_start: string; window_end: string; inferred?: boolean } }
@@ -38,8 +39,8 @@ export type Game = GameCardSummary & {
   timeline?: GameTimeline
   release?: { platform: 'steam'; app_id: string; text: string; precision: string; day: string | null; locale: 'en' | 'zh-cn'; early_access?: boolean;
     first_observed_available_on?: string; window_start?: string; window_end?: string }
-  price_summary?: { platform: 'steam'; app_id: string; store_country: 'cn' | 'us' | 'hk'; state: string; confirmed_at: string;
-    amounts: { currency: 'CNY' | 'USD' | 'HKD'; initial: number; final: number; discount_percent: number } | null }
+  price_summary?: { platform: 'steam'; app_id: string; store_country: Country; state: string; confirmed_at: string;
+    amounts: { currency: Currency; initial: number; final: number; discount_percent: number } | null }
 }
 export type List<T> = { items: T[]; after?: string }
 export type CollectionPreviewGame = Pick<Game, 'public_id' | 'cover' | 'portrait'>
@@ -116,7 +117,7 @@ export function parseCriteria(raw: string, kind: Kind): Criteria | null {
       if (!/^[A-Za-z0-9_-]{1,2048}$/.test(value)) return null
       out.after = value
     } else {
-      const choices = { store: stores, system: systems, phase: phases, price: prices, market: ['cn', 'us', 'hk'],
+      const choices = { store: stores, system: systems, phase: phases, price: prices, market: Object.keys(countries),
         sort: kind === 'collections' ? collectionSorts : sorts, view: ['editorial', 'timeline'] } as const
       if (!Object.hasOwn(choices, key)) return null
       const name = key as keyof typeof choices

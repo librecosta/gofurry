@@ -38,7 +38,7 @@ WITH clock AS (
  FROM bounds b CROSS JOIN LATERAL game_yearbook_player_samples($2::text,b.first_day,b.next_year) p(game_id,utc_day,players)
 ), price_evidence AS NOT MATERIALIZED (
  SELECT v.id,p.utc_day AS day
- FROM visible v JOIN game_sources s ON s.game_id=v.id AND s.platform_code='steam' AND NOT s.demo
+ FROM visible v JOIN game_sources s ON s.game_id=v.id AND s.platform_code='steam' AND NOT game_steam_demo(s.id)
  JOIN game_price_observations p ON p.game_source_id=s.id CROSS JOIN bounds b
  WHERE p.observed_at<=b.now AND (p.egress_region=$2::text OR p.binding_id IN (SELECT id FROM v2_bindings))
 ), annual_prices AS (

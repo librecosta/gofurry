@@ -198,7 +198,7 @@ WITH settings AS NOT MATERIALIZED (
   p.min_price,p.max_price,p.released_from,p.released_to,p.playable_from,p.playable_to,p.planned_from,p.planned_to,
   p.price_required,p.facts_required,(p.keyword='' OR matches.direct) AS direct_match
  FROM settings p CROSS JOIN works g LEFT JOIN keyword_matches matches ON matches.game_id=g.id
- WHERE (cardinality(p.stores)=0 OR EXISTS (SELECT 1 FROM game_sources s WHERE s.game_id=g.id AND s.platform_code=ANY(p.stores) AND s.active AND NOT s.demo AND NOT s.delisted))
+ WHERE (cardinality(p.stores)=0 OR EXISTS (SELECT 1 FROM game_sources s WHERE s.game_id=g.id AND s.platform_code=ANY(p.stores) AND s.active AND NOT game_steam_demo(s.id) AND NOT s.delisted))
  AND (cardinality(p.systems)=0 OR p.systems && game_runtime_platforms(g.id))
  AND (cardinality(p.languages)=0 OR (g.published_information->'supported_languages') ?| p.languages)
  AND NOT EXISTS (SELECT 1 FROM taxonomy_groups t WHERE NOT (game_taxonomy_codes(g.published_information) && t.codes))
@@ -235,7 +235,7 @@ WITH settings AS NOT MATERIALIZED (
   SELECT max(v.published_at) AS latest_update FROM game_sources s
   JOIN game_steam_events v ON v.game_source_id=s.id
   JOIN game_steam_event_versions body ON body.event_id=v.id AND body.body_hash=v.body_hash
-  WHERE e.sort='updated_desc' AND s.game_id=e.id AND s.platform_code='steam' AND s.active AND NOT s.demo
+  WHERE e.sort='updated_desc' AND s.game_id=e.id AND s.platform_code='steam' AND s.active AND NOT game_steam_demo(s.id)
    AND v.namespace='harvest-v2' AND v.eligible AND NOT v.hidden AND v.metadata->>'event_type' IN ('12','14')
    AND v.published_at<=$21::timestamptz
  ) updates ON true
