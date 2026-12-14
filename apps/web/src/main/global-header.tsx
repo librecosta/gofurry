@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState } from 'react'
-import { Link, useLocation } from '@tanstack/react-router'
+import { Link, useHydrated, useLocation } from '@tanstack/react-router'
 import { BrowsersIcon } from '@phosphor-icons/react/dist/ssr/Browsers'
 import { CaretDownIcon } from '@phosphor-icons/react/dist/ssr/CaretDown'
 import { GearIcon } from '@phosphor-icons/react/dist/ssr/Gear'
@@ -50,7 +50,6 @@ type HeaderPreferences = {
   onLocaleChange: (locale: Locale) => void
   onAppearanceChange: (appearance: ThemePreference) => void
   onContentPreferenceChange: (preference: MainContentPreference) => void
-  contentPreview?: boolean
   onConfirmNSFW?: (acceptance: { ageConfirmed: true; termsAccepted: true; termsID: string }) => Promise<void>
 }
 
@@ -59,6 +58,7 @@ export function GlobalHeader({ channel, ...preferences }: HeaderPreferences & { 
   const copy = messages[locale]
   const lang = locale === 'zh' ? 'zh-Hans' : 'en'
   const homePath = localizedPath('/', locale)
+  const hydrated = useHydrated()
   const location = useLocation({ select: value => value.href })
   const [panel, setPanel] = useState<HeaderPanel | null>(null)
   const [confirmationOpen, setConfirmationOpen] = useState(false)
@@ -188,7 +188,7 @@ export function GlobalHeader({ channel, ...preferences }: HeaderPreferences & { 
             clearHover()
             setPanel(previous => open ? 'preferences' : previous === 'preferences' ? null : previous)
           } }} trigger={
-          <IconButton ref={preferencesButton} className={styles.preferencesButton} aria-label={copy.preferences} size="default"><GearIcon /></IconButton>
+          <IconButton ref={preferencesButton} disabled={!hydrated} className={styles.preferencesButton} aria-label={copy.preferences} size="default"><GearIcon /></IconButton>
         }>
           <HeaderPreferencesPanel {...preferences} closePreferences={() => {
             setPanel(null)
@@ -222,7 +222,7 @@ function headerPopoverOffset({ side }: { side: string }) {
 }
 
 function HeaderPreferencesPanel({
-  locale, appearance, contentPreference, contentPreview, onLocaleChange, onAppearanceChange, onContentPreferenceChange,
+  locale, appearance, contentPreference, onLocaleChange, onAppearanceChange, onContentPreferenceChange,
   closePreferences,
 }: HeaderPreferences & { closePreferences: () => HTMLElement | null }) {
   const links = useLinkPreference(locale)
@@ -237,10 +237,10 @@ function HeaderPreferencesPanel({
       <span>{copy.language}</span>
       <SegmentedControl label={copy.language} choices={languages} value={locale} onChange={onLocaleChange} />
     </div>
-    {contentPreview !== false && <div className={styles.preference}>
+    <div className={styles.preference}>
       <span>{copy.content}</span>
       <SegmentedControl label={copy.content} choices={contentModes} value={contentPreference} onChange={onContentPreferenceChange} />
-    </div>}
+    </div>
     {links && <Switch label={links.label} checked={links.checked}
       onCheckedChange={enabled => links.change(enabled, enabled ? null : closePreferences())} />}
   </div>

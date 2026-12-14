@@ -45,7 +45,7 @@ export async function sitemapResponse(request: Request) {
     const origin = publicOrigin()
     const { api_origin: api, web_read_token: token } = webConfig()
     const upstream = await fetch(new URL('/api/v1/catalog/sitemap', api), {
-      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      headers: { Authorization: `Bearer ${token}` },
       signal: AbortSignal.any([request.signal, AbortSignal.timeout(6000)]),
       redirect: 'error',
     })

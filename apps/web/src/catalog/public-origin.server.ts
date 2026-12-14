@@ -1,10 +1,8 @@
 import { readMainContentPreference } from '../preferences'
-import { webConfig } from '../web-config.server'
+import { isLoopbackHostname, webConfig } from '../web-config.server'
 import { getRequestUrl } from '@tanstack/react-start/server'
 
-export function isLoopbackHostname(hostname: string) {
-  return ['127.0.0.1', '[::1]', 'localhost'].includes(hostname)
-}
+export { isLoopbackHostname } from '../web-config.server'
 
 export function publicOrigin() {
   const configured = webConfig().public_origin

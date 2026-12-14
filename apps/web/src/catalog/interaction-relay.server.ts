@@ -29,7 +29,7 @@ export async function relayInteraction(request: Request) {
       const visitor = catalogRequestVisitor(request)
       if (visitor) upstream.set('X-Forwarded-For', visitor)
     }
-    if (web_read_token && readMainContentPreference() === 'NSFW') {
+    if (readMainContentPreference() === 'NSFW') {
       upstream.set('X-GoFurry-Content-Mode', 'NSFW')
       upstream.set('Authorization', `Bearer ${web_read_token}`)
     }

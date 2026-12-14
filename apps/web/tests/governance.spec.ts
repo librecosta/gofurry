@@ -37,7 +37,7 @@ test('main preferences persist while the public document stays cacheable', async
   await page.getByRole('button', { name: settings[initialLocale] }).click()
   await page.getByRole('radio', { name: 'Dark' }).click()
   const nsfw = page.getByRole('radio', { name: 'NSFW' })
-  await expect(nsfw).toHaveCount(0)
+  await expect(nsfw).toBeVisible()
   await expect(page.locator('html')).toHaveAttribute('data-content-mode', 'SFW')
   await page.keyboard.press('Escape')
 
@@ -56,7 +56,7 @@ test('main preferences persist while the public document stays cacheable', async
   await page.reload()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
   await page.getByRole('button', { name: settings[initialLocale] }).click()
-  await expect(nsfw).toHaveCount(0)
+  await expect(nsfw).toBeVisible()
   await page.getByRole('radio', { name: 'Light' }).click()
   await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
   expect(errors).toEqual([])

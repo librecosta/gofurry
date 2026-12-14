@@ -11,7 +11,7 @@ database used by the public API. See the [operating guide](docs/harvest-v2-go-fu
 
 Pinned tools: Node **24.24.0**, pnpm **12.29.0**, Go **1.27.5**, Task **3.55.0**. Root version files and `package.json` are authoritative; `task tools` checks consistency and Go configuration/JSON rules. Install the required Go toolchain on PATH. Task sets `GOTOOLCHAIN=local` and refuses automatic toolchain downloads.
 
-Run `task install`. Copy `config.example.yaml` to `config.yaml` and `apps/web/config.example.yaml` to `apps/web/config.yaml` if those private files are absent. Configure native development resources and use separate terminals.
+Run `task install`. Copy `config.example.yaml` to `config.yaml` and `apps/web/config.example.yaml` to `apps/web/config.yaml` if those private files are absent. Set matching API and Web read tokens and a separate Web signing key as described in [content mode configuration](docs/main-content-confirmation.md). Configure native development resources and use separate terminals.
 
 ~~~powershell
 task migrate ACTION=status
@@ -51,7 +51,7 @@ English is served without a prefix. Simplified Chinese uses /zh. Locale controls
 
 The URL owns the Main and Start language. English is unprefixed and Simplified Chinese uses `/zh`, including `/zh/start`. Set Web YAML `public_origin` to `https://gofurry.com` for public deployment. `/robots.txt` advertises `/sitemap.xml` on that origin. The sitemap uses anonymous SFW publication authority, actual translations, and the yearbook routes' available years. Start and the legal review drafts send noindex.
 
-[MainSiteShell](apps/web/src/main/main-site-shell.tsx) provides shared navigation, content alignment, footer and scroll controls. Appearance defaults to System and persists in gf-main-theme. Main public reads default to SFW. Local NSFW preview requires explicit loopback Web and API configuration, a Web read credential, and signed age and Terms confirmation. Production remains SFW.
+[MainSiteShell](apps/web/src/main/main-site-shell.tsx) provides shared navigation, content alignment, footer and scroll controls. Appearance defaults to System and persists in gf-main-theme. Main public reads default to SFW. NSFW requires a signed age and Terms confirmation and an authenticated Web request to the API. Choosing SFW retains current acceptance.
 
 The frontend uses TanStack Start, React, SCSS Modules, Base UI, Motion and Phosphor Icons. Start and the main site each own their appearance preferences, tokens and typography. The root links the shared reset and the active product's appearance stylesheet before first paint. See the [Start design guide](.agents/design-start.md) and [main-site design guide](.agents/design-main.md). The Vite development server exposes the [UI Gallery](http://127.0.0.1:17320/lab/ui/).
 

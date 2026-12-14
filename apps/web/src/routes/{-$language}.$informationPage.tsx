@@ -8,6 +8,7 @@ import { About, aboutDescription } from '../information/about'
 import { AdvertisingPage, advertisingDescription } from '../information/advertising'
 import { Contact, contactDescription } from '../information/contact'
 import { InformationLayout } from '../information/layout'
+import { pendingReview } from '../information/legal-reading'
 import { Legal } from '../information/legal'
 import { Privacy } from '../information/privacy'
 import { Terms } from '../information/terms'
@@ -38,7 +39,6 @@ const documents: Record<(typeof pages)[number]['path'], InformationDocument> = {
   '/legal': { Content: Legal },
 }
 
-const pendingReview = { en: 'Pending formal legal review.', zh: '待正式法律审阅。' }
 const readInformationOrigin = createServerFn({ method: 'GET' }).handler(() => {
   const context = pageContext()
   return { ...context, loopback: isLoopbackHostname(new URL(context.origin).hostname) }

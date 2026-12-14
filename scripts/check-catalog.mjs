@@ -92,7 +92,7 @@ async function observedAPI(port, fixture) {
   const listener = createHTTPServer((incoming, response) => {
     fixture.ssrPaths?.push(incoming.url?.split('?')[0])
     const headers = { ...incoming.headers }
-    if (fixture.ssrClient) headers['x-forwarded-for'] = fixture.ssrClient
+    if (fixture.ssrClient) headers['x-gofurry-read-client'] = fixture.ssrClient
     const upstream = proxyRequest(fixture.api, { path: incoming.url, method: incoming.method, headers }, result => {
       response.writeHead(result.statusCode, result.headers)
       result.pipe(response)
@@ -106,12 +106,11 @@ async function observedAPI(port, fixture) {
   return 'http://127.0.0.1:' + port
 }
 
-function yaml(database, databasePort, apiPort, user = 'postgres', previewToken) {
+function yaml(database, databasePort, apiPort, user = 'postgres', webReadToken) {
   return `server:
   address: 127.0.0.1:${apiPort}
   trusted_proxies: [127.0.0.1]
-${previewToken ? `  nsfw_preview: true
-  web_read_token: ${previewToken}
+${webReadToken ? `  web_read_token: ${webReadToken}
 ` : ''}logging:
   slow_request: 1s
 search_suggestions:
@@ -169,10 +168,10 @@ try {
     const webPort = await port()
     const edgePort = await port()
     const config = join(scratch, mode + '.yaml')
-    const previewToken = mode === 'PREVIEW' ? randomBytes(32).toString('base64url') : undefined
-    await writeFile(config, yaml(database, databasePort, apiPort, 'postgres', previewToken), { mode: 0o600 })
-    const confirmationKey = previewToken ? randomBytes(32).toString('base64url') : undefined
-    fixtures[mode] = { apiPort, webPort, edgePort, config, previewToken, confirmationKey, api: 'http://127.0.0.1:' + apiPort,
+    const webReadToken = randomBytes(32).toString('base64url')
+    await writeFile(config, yaml(database, databasePort, apiPort, 'postgres', webReadToken), { mode: 0o600 })
+    const confirmationKey = randomBytes(32).toString('base64url')
+    fixtures[mode] = { apiPort, webPort, edgePort, config, webReadToken, confirmationKey, api: 'http://127.0.0.1:' + apiPort,
       web: 'http://127.0.0.1:' + webPort, edge: 'http://127.0.0.1:' + edgePort }
   }
   run('go', ['-C', 'services/api', 'test', '-count=1', '-v', '-tags=integration', './internal/catalog',
@@ -306,7 +305,7 @@ navigation:
     await writeFile(webConfigFile, JSON.stringify({
       api_origin: await observedAPI(await port(), fixture),
       public_origin: fixture.origin,
-      ...(fixture.previewToken ? { web_read_token: fixture.previewToken, nsfw_confirmation_key: fixture.confirmationKey } : {}),
+      web_read_token: fixture.webReadToken, nsfw_confirmation_key: fixture.confirmationKey,
     }), { mode: 0o600 })
     launch(process.execPath, ['.output/server/index.mjs'], webDir, {
       ...process.env, NODE_ENV: 'production', HOST: '127.0.0.1', PORT: String(fixture.webPort),

@@ -1,4 +1,5 @@
 import { defineConfig } from '@playwright/test'
+import { webFixtureConfig } from './tests/web-fixture-config'
 const port = Number(process.env.PLAYWRIGHT_HMR_PORT ?? 17320)
 const baseURL = `http://127.0.0.1:${port}`
 export default defineConfig({
@@ -9,6 +10,7 @@ export default defineConfig({
   webServer: {
     command: `pnpm exec vite --port ${port} --strictPort`,
     url: `${baseURL}/readyz`,
+    env: { GOFURRY_WEB_CONFIG_FILE: webFixtureConfig() },
     reuseExistingServer: false,
   },
 })

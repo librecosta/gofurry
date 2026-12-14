@@ -75,7 +75,6 @@ export function Legal({ locale }: { locale: Locale }) {
   ] as const
 
   return <LegalReading locale={locale} updatedOn={legalUpdatedOn}
-    notice={zh ? '待正式法律审阅的拟定稿，仅供开发验收。' : 'Draft pending legal review, for development review only.'}
     sections={[
     { id: 'website-operator', title: text.operator, body: <LegalTable caption={text.operator} rows={operatorRows} /> },
     { id: 'intellectual-property', title: text.intellectualProperty, body: text.brand.map(p => <p key={p}>{p}</p>) },

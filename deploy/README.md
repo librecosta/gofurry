@@ -42,7 +42,7 @@ export GOFURRY_API_IMAGE=gofurry-api:local GOFURRY_WEB_IMAGE=gofurry-web:local
 
 - PostgreSQL 使用 `gofurry_runtime`。Redis 使用独立 ACL 用户 `gofurry`、DB 0 和键前缀 `gofurry:v1:{gofurry}:`，命令范围见 [ACL 示例](database/redis.acl.example)。把相同私有密码配置在 Redis 和 API。私网外使用经过验证的 TLS。Redis 保存缓存、限流和去重临时状态，不能代替 PostgreSQL 的业务数据。
 - 对象存储填真实 S3 Endpoint、区域、Bucket、此 Bucket 专用凭据及 HTTPS 媒体域。账号按上传、读取、列举、删除实际需要授权。保持存储版本、对象键和 PostgreSQL 的媒体引用一起备份。
-- Web 和 API 使用相同的私有 `web_read_token`。交互统计按实际公开来源设置独立的 `navigation.interaction_hmac_key`。Admin 令牌、Harvest inventory 令牌、Harvest product results 令牌必须分开。公开 URL 固定 `https://gofurry.com`，保持 `nsfw_preview: false` 且 Web 不配置预览签名密钥。法律草稿审阅状态沿用当前版本。
+- Web 和 API 使用相同的私有 `web_read_token`。交互统计按实际公开来源设置独立的 `navigation.interaction_hmac_key`。Admin 令牌、Harvest inventory 令牌、Harvest product results 令牌必须分开。公开 URL 固定 `https://gofurry.com`。升级前移除 API 的 `server.nsfw_preview`，仅在 Web 私有 YAML 配置独立且持久的 `nsfw_confirmation_key`。按[内容模式发布检查](../docs/main-content-confirmation.md)核对服务授权、网关和缓存。法律页面继续待审。
 - GeoIP 使用有权使用的 DB-IP City Lite MMDB，建议固定路径为 `data/geoip/dbip-city-lite.mmdb`。GeoNames 手选城市索引用 `task cities:init` 在可用 Python 的维护机器上生成，再复制到外部 `data/cities/`。API 里路径相对于 `api.yaml` 在容器中的位置。天气启用时填 QWeather 实际 Host、Developer/Project/Credential ID 和已注册的 PEM 私钥，钥匙放在只读 `data` 挂载中。天气、GeoIP 和 GeoNames 可在对应资源就绪后启用。
 
 ## 空库与更新

@@ -1,6 +1,10 @@
 import { test, expect } from '@playwright/test'
 import { readFile, writeFile } from 'node:fs/promises'
 
+test('Dev Web never serves private YAML from the project root', async ({ request }) => {
+  expect((await request.get('/config.example.yaml')).status()).toBe(403)
+})
+
 test('Dev SSR links complete SCSS Modules before JavaScript in both system themes', async ({ browser }) => {
   for (const colorScheme of ['light', 'dark'] as const) {
     const context = await browser.newContext({ javaScriptEnabled: false, colorScheme })

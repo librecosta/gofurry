@@ -7,15 +7,15 @@ import (
 	"github.com/gofiber/fiber/v3"
 )
 
-func TestPublicVisibilityRequiresEnabledPreviewAndWebAuthorization(t *testing.T) {
+func TestPublicVisibilityRequiresWebAuthorization(t *testing.T) {
 	for _, test := range []struct {
 		name, token, authorization string
 		status                     int
 	}{
-		{"preview disabled", "", "Bearer test-token", 200},
+		{"missing web token", "", "Bearer test-token", 200},
 		{"missing authorization", "test-token", "", 200},
 		{"wrong authorization", "test-token", "Bearer wrong-token", 200},
-		{"trusted preview", "test-token", "Bearer test-token", 503},
+		{"authorized NSFW", "test-token", "Bearer test-token", 503},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			app := fiber.New()

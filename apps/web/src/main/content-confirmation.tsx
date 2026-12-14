@@ -1,4 +1,5 @@
 import { useRef, useState, type RefObject } from 'react'
+import { pendingReview } from '../information/legal-reading'
 import { TermsForConfirmation } from '../information/terms'
 import { termsAcceptanceID } from '../information/terms-copy'
 import { localizedPath, type Locale } from '../locale-path'
@@ -13,8 +14,7 @@ const copy = {
     description: '此模式可能包含不适宜未成年人浏览的作品资料及第三方链接。',
     terms: '服务条款',
     read: '阅读完整服务条款',
-    privacy: '隐私政策（审核草稿）',
-    draft: '待正式法律审阅的拟定稿，仅供开发验收。',
+    privacy: '隐私政策',
     age: '我已年满 18 周岁，并达到所在地法律要求的访问年龄。',
     accept: '我已阅读并同意服务条款。',
     cancel: '取消',
@@ -27,8 +27,7 @@ const copy = {
     description: 'This mode may include information about works and third-party links unsuitable for minors.',
     terms: 'Terms of Service',
     read: 'Read the full Terms of Service',
-    privacy: 'Privacy Policy (review draft)',
-    draft: 'Draft pending legal review, for development review only.',
+    privacy: 'Privacy Policy',
     age: 'I confirm that I am at least 18 years old and meet the legal age requirements in my jurisdiction.',
     accept: 'I have read and agree to the Terms of Service.',
     cancel: 'Cancel',
@@ -87,7 +86,7 @@ export default function ContentConfirmation({ locale, open, onClose, onAccept, f
         <InternalLink to={localizedPath('/privacy', locale)} target="_blank" rel="noopener"
           preload={false}>{text.privacy}</InternalLink>
       </div>
-      <p className={styles.draft}>{text.draft}</p>
+      <p className={styles.draft}>{pendingReview[locale]}</p>
       <TermsForConfirmation locale={locale} />
     </div>
   </Dialog>

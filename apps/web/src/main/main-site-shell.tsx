@@ -2,7 +2,7 @@ import { ExternalLinks } from '../external-links'
 import { ExternalLinkDialog } from './ui/external-link-dialog'
 import { useLocation, useMatches, useNavigate } from '@tanstack/react-router'
 import { useEffect, useRef, type ReactNode } from 'react'
-import { mainContentCookie, mainContentEndpoint } from '../content-preference'
+import { mainContentEndpoint } from '../content-preference'
 import { defaultLocale, localizedPath, type Locale } from '../locale-path'
 import { usePreferences } from '../preferences'
 import { ChannelNavigation } from './channel-navigation'
@@ -24,7 +24,7 @@ function refreshContent() {
 
 export function MainSiteShell({ pathname, children }: { pathname: string; children: ReactNode }) {
   const preferences = usePreferences()
-  const { locale, contentPreference, contentPreview, contentExpiresAt } = preferences
+  const { locale, contentPreference, contentExpiresAt } = preferences
   const path = localizedPath(pathname, defaultLocale())
   const section = path.split('/')[1]
   const channel = path === '/' ? 'home' : section === 'sites' || section === 'games' ? section : undefined
@@ -44,7 +44,7 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
     void navigate({ to, search, hash: location.hash })
   }
 
-  async function changeContent(body: { mode: 'SFW' } | {
+  async function changeContent(body: { mode: 'SFW' | 'NSFW' } | {
     mode: 'NSFW'; ageConfirmed: true; termsAccepted: true; termsID: string
   }) {
     if (changingContent.current) return
@@ -54,12 +54,17 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
       const response = await fetch(mainContentEndpoint, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
       })
+      if (response.status === 400 && body.mode === 'NSFW' && !('termsID' in body)) {
+        // The saved acceptance expired or was removed while this tab was open.
+        refreshContent()
+        return
+      }
       if (!response.ok) throw new Error('Content preference update failed')
       contentChannel.current?.postMessage(null)
       refreshContent()
     } catch (error) {
       changingContent.current = false
-      if (body.mode === 'SFW') {
+      if (!('termsID' in body)) {
         document.documentElement.style.visibility = ''
         toast({ title: locale === 'zh' ? '无法切换内容模式，请重试。' : 'Could not switch content mode. Try again.', tone: 'danger' })
         return
@@ -69,11 +74,18 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
   }
 
   useEffect(() => {
-    if (!contentPreview) return
-    const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel(mainContentCookie) : null
+    const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('gf-main-content') : null
     contentChannel.current = channel
     let verification: AbortController | undefined
     let refreshing = false
+    let timer: number | undefined
+    function schedule(expiresAt?: number) {
+      window.clearTimeout(timer)
+      if (!expiresAt) return
+      // Stay below the signed 32-bit browser timeout limit and verify before any reload.
+      const delay = Math.min(2_000_000_000, Math.max(60_000, expiresAt - Date.now()))
+      timer = window.setTimeout(syncContent, delay)
+    }
     function hide() {
       if (contentPreference === 'NSFW') document.documentElement.style.visibility = 'hidden'
     }
@@ -86,13 +98,14 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
       try {
         const response = await fetch(mainContentEndpoint, { signal: request.signal })
         if (!response.ok) throw new Error('Content preference unavailable')
-        const { mode } = await response.json()
+        const { mode, expiresAt } = await response.json()
         if (request.signal.aborted || changingContent.current) return
-        if (mode !== contentPreference) {
+        if (mode !== contentPreference || Boolean(expiresAt) !== Boolean(contentExpiresAt)) {
           refreshing = true
           refreshContent()
-        } else if (document.visibilityState !== 'hidden') {
-          document.documentElement.style.visibility = ''
+        } else {
+          schedule(expiresAt)
+          if (document.visibilityState !== 'hidden') document.documentElement.style.visibility = ''
         }
       } catch {
         if (!request.signal.aborted && contentPreference === 'NSFW' && !changingContent.current) refreshContent()
@@ -103,15 +116,12 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
         hide()
         return
       }
-      const saved = document.cookie.split(/;\s*/).includes(mainContentCookie + '=NSFW')
-      if (contentPreference === 'NSFW' || saved) void syncContent()
+      void syncContent()
     }
     function onPageShow(event: PageTransitionEvent) {
       if (event.persisted) onVisible()
     }
-    const timer = contentExpiresAt === undefined ? undefined : window.setTimeout(() => {
-      if (!changingContent.current) refreshContent()
-    }, Math.max(0, contentExpiresAt - Date.now()))
+    schedule(contentExpiresAt)
     channel?.addEventListener('message', syncContent)
     document.addEventListener('visibilitychange', onVisible)
     window.addEventListener('pageshow', onPageShow)
@@ -125,16 +135,16 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
       window.removeEventListener('pageshow', onPageShow)
       window.removeEventListener('pagehide', hide)
     }
-  }, [contentPreview, contentExpiresAt, contentPreference])
+  }, [contentExpiresAt, contentPreference])
 
   return <ExternalLinks locale={locale} dialog={ExternalLinkDialog} privateReferrer={contentPreference === 'NSFW'}>
     <div className={styles.shell}>
       <NavigationProgressBar />
       <GlobalHeader channel={channel} locale={locale} appearance={preferences.themePreference}
-        contentPreference={contentPreference} contentPreview={Boolean(contentPreview)} onLocaleChange={changeLanguage}
+        contentPreference={contentPreference} onLocaleChange={changeLanguage}
         onAppearanceChange={preferences.setTheme}
-        onContentPreferenceChange={next => { if (next === 'SFW' && contentPreference === 'NSFW') void changeContent({ mode: 'SFW' }) }}
-        onConfirmNSFW={acceptance => changeContent({ mode: 'NSFW', ...acceptance })} />
+        onContentPreferenceChange={next => { if (next !== contentPreference) void changeContent({ mode: next }) }}
+        onConfirmNSFW={contentExpiresAt ? undefined : acceptance => changeContent({ mode: 'NSFW', ...acceptance })} />
       <ChannelNavigation pathname={pathname} locale={locale} />
       <main className={styles.content} data-channel={channel}><PageContainer>{children}</PageContainer></main>
       <GlobalFooter locale={locale} />

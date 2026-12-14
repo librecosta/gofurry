@@ -32,8 +32,8 @@ func TestRuntimeExamples(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Server.NSFWPreview || cfg.Management == nil || cfg.Management.Address != "172.29.96.3:17324" || cfg.Harvest == nil {
-		t.Fatal("production configuration must use SFW and private management with Harvest")
+	if cfg.Server.WebReadToken == "" || cfg.Management == nil || cfg.Management.Address != "172.29.96.3:17324" || cfg.Harvest == nil {
+		t.Fatal("production configuration must use authenticated Web reads and private management with Harvest")
 	}
 }
 
@@ -46,6 +46,8 @@ func TestConfigSingleSource(t *testing.T) {
 		valid      bool
 	}{
 		{"single product", validYAML, true},
+		{"missing production web token", strings.Replace(validYAML, "127.0.0.1", "0.0.0.0", 1), false},
+		{"retired content preview", strings.Replace(validYAML, "server:", "server:\n  nsfw_preview: true", 1), false},
 		{"retired deployment metadata", validYAML + "deployment:\n  region: INTL\n", false},
 		{"invalid environment", strings.Replace(validYAML, "server:", "server:\n  environment: development", 1), false},
 		{"unknown option", validYAML + "nsfw: true\n", false},

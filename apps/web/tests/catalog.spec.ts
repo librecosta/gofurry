@@ -139,7 +139,7 @@ test('bilingual SSR, published metadata and content preference cache isolation',
   }
 })
 
-test('local preview confirmation refresh a published restricted game in an already open tab', async ({ browser }) => {
+test('content mode changes refresh a published restricted game in an already open tab', async ({ browser }) => {
   const context = await browser.newContext()
   try {
     const current = await context.newPage()
