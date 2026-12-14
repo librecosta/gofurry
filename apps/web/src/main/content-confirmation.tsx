@@ -13,7 +13,6 @@ const copy = {
     title: '开启 NSFW 内容模式',
     description: '此模式可能包含不适宜未成年人浏览的作品资料及第三方链接。',
     terms: '服务条款',
-    read: '阅读完整服务条款',
     privacy: '隐私政策',
     age: '我已年满 18 周岁，并达到所在地法律要求的访问年龄。',
     accept: '我已阅读并同意服务条款。',
@@ -26,7 +25,6 @@ const copy = {
     title: 'Enable NSFW Content',
     description: 'This mode may include information about works and third-party links unsuitable for minors.',
     terms: 'Terms of Service',
-    read: 'Read the full Terms of Service',
     privacy: 'Privacy Policy',
     age: 'I confirm that I am at least 18 years old and meet the legal age requirements in my jurisdiction.',
     accept: 'I have read and agree to the Terms of Service.',
@@ -82,7 +80,7 @@ export default function ContentConfirmation({ locale, open, onClose, onAccept, f
       <div className={styles.intro}>
         <span className={styles.age}>18+</span>
         <InternalLink to={localizedPath('/terms', locale)} target="_blank" rel="noopener"
-          preload={false}>{text.read}</InternalLink>
+          preload={false}>{text.terms}</InternalLink>
         <InternalLink to={localizedPath('/privacy', locale)} target="_blank" rel="noopener"
           preload={false}>{text.privacy}</InternalLink>
       </div>

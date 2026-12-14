@@ -139,6 +139,7 @@ test('Chinese mobile dialog keeps the actions visible while the full Terms scrol
   await expect(dialog.getByText('待正式法律审阅。')).toBeVisible()
   await expect(dialog.getByRole('button', { name: '确认并继续' })).toBeInViewport()
   const terms = dialog.getByRole('region', { name: '服务条款', exact: true })
+  await expect(terms.getByRole('link', { name: '服务条款', exact: true })).toHaveAttribute('href', '/zh/terms')
   await expect(terms.getByRole('heading', { level: 3 })).toHaveCount(16)
   if (screenshots) await page.screenshot({ path: screenshots + '/preview-zh-dark-mobile-dialog.png', animations: 'disabled' })
   await terms.getByRole('heading', { level: 3 }).last().scrollIntoViewIfNeeded()
