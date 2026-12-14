@@ -419,16 +419,16 @@ navigation:
     const english = ''
     const chinese = '/zh'
     const details = [
-      [site, 'sites', english, 'Example Community', 'A curated English summary.'],
-      [almanac, 'sites', chinese, '无类手册', '双语索引。'],
-      [presentation, 'games', english, 'Fixture Starlight', 'Collected English synopsis.'],
+      [site, 'sites', english, 'Example Community · Site Profile · GoFurry', 'A curated English summary.'],
+      [almanac, 'sites', chinese, '无类手册 · 网站资料 · GoFurry', '双语索引。'],
+      [presentation, 'games', english, 'Fixture Starlight · Game Details · GoFurry', 'Collected English synopsis.'],
     ]
-    for (const [row, kind, prefix, name, summary] of details) {
+    for (const [row, kind, prefix, title, summary] of details) {
       const path = prefix + '/' + kind + '/' + row.public_id + '/' + row.slug
       const response = await fetch(fixture.web + path, { redirect: 'manual' })
       const html = await response.text()
       const canonical = fixture.origin + path
-      if (response.status !== 200 || !html.includes('<title>' + name + '</title>') ||
+      if (response.status !== 200 || !html.includes('<title>' + title + '</title>') ||
           !html.includes('content="' + summary + '"') || !html.includes('rel="canonical" href="' + canonical + '"')) {
         throw new Error('Time-forward SSR changed identity, locale or content at ' + path)
       }
@@ -492,7 +492,7 @@ navigation:
     const response = await fetch(gofurry.web + gameBase + slug, { redirect: 'manual' })
     const html = await response.text()
     const canonical = 'https://sfw.catalog.example' + gameBase + slug
-    if (response.status !== 200 || !html.includes('<title>' + name + '</title>') ||
+    if (response.status !== 200 || !html.includes('<title>' + name + ' · Game Details · GoFurry</title>') ||
         !html.includes('rel="canonical" href="' + canonical + '"') ||
         !html.match(/<link rel="alternate"[^>]+>/g)?.some(link => link.includes('href="' + canonical + '"'))) {
       throw new Error('Game SSR title, canonical or alternate URL is inconsistent')
