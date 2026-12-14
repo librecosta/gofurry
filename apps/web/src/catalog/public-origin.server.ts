@@ -1,3 +1,4 @@
+import { readMainContentPreference } from '../preferences'
 import { webConfig } from '../web-config.server'
 import { getRequestUrl } from '@tanstack/react-start/server'
 
@@ -14,3 +15,9 @@ export function publicOrigin() {
   }
   return url.origin
 }
+
+export function pageContext() {
+  return { origin: publicOrigin(), mode: readMainContentPreference() }
+}
+
+export type PageContext = ReturnType<typeof pageContext>

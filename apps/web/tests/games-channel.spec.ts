@@ -55,8 +55,28 @@ test('discovery, scoped search, stable pages, and collection views', async ({ re
   expect(list.items.map((row: { public_id: string }) => row.public_id)).toEqual([sfwCollection])
 })
 
+test('campaign parameters preserve destinations without becoming filters', async ({ request }) => {
+  const campaign = 'utm_source=community&utm_medium=post&utm_campaign=launch&utm_content=banner&utm_term=fox'
+  for (const path of ['/games', '/zh/games/directory', '/games/collections', '/games/collections/' + sfwCollection + '/fox-volumes',
+    '/games/calendar', '/sites', '/zh/sites/directory']) {
+    const response = await request.get(sfw + path + '?' + campaign, { maxRedirects: 0 })
+    expect(response.status(), path).toBe(200)
+    const head = (await response.text()).split('</head>')[0]
+    expect(head).toContain('name="robots" content="index, follow, max-image-preview:large"')
+    expect(head).toContain('rel="canonical" href="https://sfw.catalog.example' + path + '"')
+    expect(head).not.toMatch(/(?:href|content)="[^"]*utm_/)
+  }
+  const filtered = await request.get(sfw + '/games/directory?' + campaign + '&q=Fox', { maxRedirects: 0 })
+  expect(filtered.status()).toBe(200)
+  expect(filtered.headers()['x-robots-tag']).toBe('noindex, follow')
+  for (const invalid of ['utm_unknown=foo', 'genre=bad', 'q=Fox&q=Cat', 'after=invalid', 'q=%FF', 'q=%ZZ']) {
+    const response = await request.get(sfw + '/games/directory?' + invalid + '&' + campaign)
+    expect(response.status(), invalid).toBe(400)
+  }
+})
+
 test('SFW and preview SSR, canonical redirects, fallback, and errors', async ({ request }) => {
-  for (const [base, language, prefix, title] of [[sfw, 'zh', '/zh', '游戏'], [preview, 'en', '', 'Games']]) {
+  for (const [base, language, prefix, title] of [[sfw, 'zh', '/zh', '发现兽圈游戏'], [preview, 'en', '', 'Discover Furry Games']]) {
     const root = await request.get(base + prefix + '/games')
     expect(root.status()).toBe(200)
     const html = await root.text()

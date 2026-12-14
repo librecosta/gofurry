@@ -6,11 +6,6 @@ import { termsSections, termsUpdatedOn } from './terms-copy'
 import { previewTermsEn, termsEn } from './terms-en'
 import { previewTermsZh, termsZh } from './terms-zh'
 
-export const termsDescription = {
-  zh: 'GoFurry 服务条款拟定稿，涵盖访问资格、内容分级、数据使用、商业合作、知识产权及责任。',
-  en: 'Draft GoFurry terms of service covering eligibility, content ratings, data use, commercial partnerships, intellectual property, and liability.',
-} as const
-
 type TermsProps = { locale: Locale }
 
 function content({ locale }: TermsProps, preview = false) {

@@ -1,6 +1,6 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getRequest } from '@tanstack/react-start/server'
-import { publicOrigin } from '../catalog/public-origin.server'
+import { pageContext } from '../catalog/public-origin.server'
 import { displayCopy } from '../games/data'
 import { text as gameCopy } from '../games/messages'
 import { readGames } from '../games/read.server'
@@ -46,7 +46,7 @@ export const readHomepage = createServerFn({ method: 'GET' }).validator((locale:
   })
 
   return {
-    origin: publicOrigin(),
+    ...pageContext(),
     date: Date.now(),
     random: sites ? sites.random[0] ?? null : undefined,
     heat: sites?.heat.status,

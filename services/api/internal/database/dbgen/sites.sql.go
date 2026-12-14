@@ -208,7 +208,7 @@ const publishedSite = `-- name: PublishedSite :one
 SELECT s.id,s.public_id,s.slug,COALESCE((SELECT jsonb_agg(jsonb_build_object('locale',l.locale,'name',l.name,'summary',l.summary,
  'body',l.body) ORDER BY l.locale)
  FROM site_localizations l WHERE l.site_id=s.id),'[]'::jsonb)::jsonb AS localizations,
- n.primary_category,n.secondary_categories,n.navigation_tags,n.first_published_at,s.logo_asset_key,s.operating_status,s.operating_effective_on,
+ n.primary_category,n.secondary_categories,n.navigation_tags,n.first_published_at,s.logo_asset_key,n.featured_cover_asset_key,s.operating_status,s.operating_effective_on,
  n.visit_allowed,n.discoverable,s.supported_languages,s.access_content,s.access_registration,s.official_links,
  COALESCE((SELECT jsonb_agg(jsonb_build_object('kind',x.kind,'url',x.url) ORDER BY x.kind DESC,x.url COLLATE "C")
  FROM site_addresses x WHERE x.site_id=s.id AND x.active),'[]'::jsonb)::jsonb AS addresses
@@ -217,24 +217,25 @@ WHERE s.public_id=$1
 `
 
 type PublishedSiteRow struct {
-	ID                   uuid.UUID          `json:"id"`
-	PublicID             string             `json:"public_id"`
-	Slug                 string             `json:"slug"`
-	Localizations        []byte             `json:"localizations"`
-	PrimaryCategory      pgtype.Text        `json:"primary_category"`
-	SecondaryCategories  []string           `json:"secondary_categories"`
-	NavigationTags       []string           `json:"navigation_tags"`
-	FirstPublishedAt     pgtype.Timestamptz `json:"first_published_at"`
-	LogoAssetKey         pgtype.Text        `json:"logo_asset_key"`
-	OperatingStatus      string             `json:"operating_status"`
-	OperatingEffectiveOn pgtype.Date        `json:"operating_effective_on"`
-	VisitAllowed         pgtype.Bool        `json:"visit_allowed"`
-	Discoverable         bool               `json:"discoverable"`
-	SupportedLanguages   []string           `json:"supported_languages"`
-	AccessContent        string             `json:"access_content"`
-	AccessRegistration   string             `json:"access_registration"`
-	OfficialLinks        []byte             `json:"official_links"`
-	Addresses            []byte             `json:"addresses"`
+	ID                    uuid.UUID          `json:"id"`
+	PublicID              string             `json:"public_id"`
+	Slug                  string             `json:"slug"`
+	Localizations         []byte             `json:"localizations"`
+	PrimaryCategory       pgtype.Text        `json:"primary_category"`
+	SecondaryCategories   []string           `json:"secondary_categories"`
+	NavigationTags        []string           `json:"navigation_tags"`
+	FirstPublishedAt      pgtype.Timestamptz `json:"first_published_at"`
+	LogoAssetKey          pgtype.Text        `json:"logo_asset_key"`
+	FeaturedCoverAssetKey pgtype.Text        `json:"featured_cover_asset_key"`
+	OperatingStatus       string             `json:"operating_status"`
+	OperatingEffectiveOn  pgtype.Date        `json:"operating_effective_on"`
+	VisitAllowed          pgtype.Bool        `json:"visit_allowed"`
+	Discoverable          bool               `json:"discoverable"`
+	SupportedLanguages    []string           `json:"supported_languages"`
+	AccessContent         string             `json:"access_content"`
+	AccessRegistration    string             `json:"access_registration"`
+	OfficialLinks         []byte             `json:"official_links"`
+	Addresses             []byte             `json:"addresses"`
 }
 
 func (q *Queries) PublishedSite(ctx context.Context, publicID string) (PublishedSiteRow, error) {
@@ -250,6 +251,7 @@ func (q *Queries) PublishedSite(ctx context.Context, publicID string) (Published
 		&i.NavigationTags,
 		&i.FirstPublishedAt,
 		&i.LogoAssetKey,
+		&i.FeaturedCoverAssetKey,
 		&i.OperatingStatus,
 		&i.OperatingEffectiveOn,
 		&i.VisitAllowed,

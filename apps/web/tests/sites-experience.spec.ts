@@ -22,10 +22,10 @@ async function assets(context: BrowserContext, failed = false) {
 
 test('bilingual SSR, canonical URLs, ordered editorial layout and projected data', async ({ request }) => {
   const routes = [
-    [sfw, '/zh/sites', 'zh', '网站发现', 'https://sfw.catalog.example'], [sfw, '/sites', 'en', 'Discover sites', 'https://sfw.catalog.example'],
-    [preview, '/sites', 'en', 'Discover sites', preview], [preview, '/zh/sites', 'zh', '网站发现', preview],
-    [sfw, '/zh/sites/directory', 'zh', '网站目录', 'https://sfw.catalog.example'], [sfw, '/sites/directory', 'en', 'Site directory', 'https://sfw.catalog.example'],
-    [preview, '/sites/directory', 'en', 'Site directory', preview], [preview, '/zh/sites/directory', 'zh', '网站目录', preview],
+    [sfw, '/zh/sites', 'zh', '发现兽圈网站', 'https://sfw.catalog.example'], [sfw, '/sites', 'en', 'Discover Furry Websites', 'https://sfw.catalog.example'],
+    [preview, '/sites', 'en', 'Discover Furry Websites', preview], [preview, '/zh/sites', 'zh', '发现兽圈网站', preview],
+    [sfw, '/zh/sites/directory', 'zh', '兽圈网站目录', 'https://sfw.catalog.example'], [sfw, '/sites/directory', 'en', 'Furry Website Directory', 'https://sfw.catalog.example'],
+    [preview, '/sites/directory', 'en', 'Furry Website Directory', preview], [preview, '/zh/sites/directory', 'zh', '兽圈网站目录', preview],
   ] as const
   for (const [base, path, lang, title, origin] of routes) {
     const response = await request.get(base + path)

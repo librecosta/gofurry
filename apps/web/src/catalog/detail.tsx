@@ -1,23 +1,20 @@
+import type { PageContext } from './public-origin.server'
+import { categories } from '../navigation/messages'
+import { siteBreadcrumbs } from './site-profile-messages'
+import { withCampaign } from './campaign'
 import { notFound, redirect } from '@tanstack/react-router'
 import { defaultLocale } from '../locale-path'
 import type { Locale } from '../locale-path'
 import { readSiteDetail, type SiteDetail } from './detail-server'
-import { websiteMetadata } from './metadata'
+import { errorHead, websiteMetadata } from './metadata'
 import { entityPath, isPublicID } from './public-path'
 import styles from './detail.module.scss'
 
 export type CatalogParams = { language?: string; publicId: string; slug?: string }
-type DetailPage = {
-  state: 'published'
-  detail: SiteDetail
-  locale: Locale
-
-  canonical?: string
-  alternatives: { locale: Locale; path: string; url: string }[]
-}
+type DetailPage = PageContext & { state: 'published'; detail: SiteDetail; locale: Locale }
 export type DetailPageData = DetailPage | { state: 'unavailable'; locale: Locale }
 
-export async function loadSiteDetail(params: CatalogParams, pathname: string): Promise<DetailPageData> {
+export async function loadSiteDetail(params: CatalogParams, pathname: string, search: string): Promise<DetailPageData> {
   const { language, publicId } = params
   // TanStack can also match a route as a prefix of a longer unknown path.
   if (!/^\/(?:(?:en|zh)\/)?sites\/[^/]+(?:\/[^/]+)?\/?$/.test(pathname)) throw notFound()
@@ -26,36 +23,37 @@ export async function loadSiteDetail(params: CatalogParams, pathname: string): P
   const result = await readSiteDetail({ data: { publicId } })
   if (result.state === 'missing') throw notFound()
   if (result.state === 'unavailable') return { state: 'unavailable', locale }
-  const { detail, origin } = result
+  const { detail } = result
   const path = entityPath('sites', publicId, detail.slug, locale)
-  if (pathname !== path) throw redirect({ href: path, statusCode: 301, headers: { 'Cache-Control': 'no-store' } })
-  const alternatives = detail.localizations.map(entry => {
-    const path = entityPath('sites', publicId, detail.slug, entry.locale)
-    return { locale: entry.locale, path, url: new URL(path, origin).href }
-  })
-  return { state: 'published', detail, locale, canonical: alternatives.find(entry => entry.locale === locale)?.url, alternatives }
+  if (pathname !== path) throw redirect({ href: withCampaign(path, search), statusCode: 301, headers: { 'Cache-Control': 'no-store' } })
+  return { ...result, locale }
 }
 
 export function detailHeaders(data: DetailPageData | undefined): Record<string, string> {
-  return data?.state === 'published' && data.canonical
+  return data?.state === 'published' && data.detail.localizations.some(item => item.locale === data.locale)
     ? { 'Cache-Control': 'public, max-age=0, must-revalidate' }
     : { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' }
 }
 
 export function detailHead(data: DetailPageData | undefined) {
-  if (data?.state !== 'published') return { meta: [{ name: 'robots', content: 'noindex' }] }
-  const translation = data.detail.localizations.find(entry => entry.locale === data.locale)
-  const name = (translation ?? data.detail.localizations[0])?.name ?? data.detail.public_id
-  return {
-    meta: [
-      ...websiteMetadata(name, translation?.summary, data.canonical),
-      ...(!translation ? [{ name: 'robots', content: 'noindex' }] : []),
-    ],
-    links: [
-      ...(data.canonical ? [{ rel: 'canonical', href: data.canonical }] : []),
-      ...data.alternatives.map(item => ({ rel: 'alternate', hrefLang: item.locale, href: item.url })),
-    ],
-  }
+  if (!data) return {}
+  if (data.state !== 'published') return errorHead(data.locale, data.state)
+  const { detail, locale, mode, origin } = data
+  const zh = locale === 'zh'
+  const display = detail.localizations.find(entry => entry.locale === locale) ?? detail.localizations[0]
+  const name = display.name
+  const category = detail.primaryCategory
+  const url = new URL(entityPath('sites', detail.public_id, detail.slug, locale), origin).href
+  const official = detail.visitAllowed ? detail.addresses.find(a => a.kind === 'primary')?.url : undefined
+  return websiteMetadata({
+    locale, mode, url, languages: detail.localizations.map(item => item.locale),
+    title: name + (zh ? ' · 网站资料 · GoFurry' : ' · Site Profile · GoFurry'),
+    description: display.summary?.trim() || (zh ? `查看 GoFurry 收录的${name}资料与运营状态。` : `View the GoFurry profile and operating status of ${name}.`),
+    keywords: [name, ...(category ? [categories[category][locale]] : []), zh ? '兽圈网站' : 'furry websites'],
+    cover: detail.visitAllowed ? detail.cover : undefined,
+    entity: { '@type': 'WebSite', name, url: official },
+    breadcrumbs: [...siteBreadcrumbs(locale, category), { label: name, href: url }],
+  })
 }
 
 export function MissingDetail() {

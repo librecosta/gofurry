@@ -1,3 +1,16 @@
+import type { Locale } from '../locale-path'
+import { directoryHref, emptyCriteria, type CategoryCode } from '../navigation/data'
+import { categories, copy } from '../navigation/messages'
+
+export function siteBreadcrumbs(locale: Locale, category?: CategoryCode) {
+  const items = [{ href: directoryHref(locale), label: copy[locale].directory, internal: true }]
+  if (category) items.push({
+    href: directoryHref(locale, { ...emptyCriteria, category: [category] }),
+    label: categories[category][locale], internal: true,
+  })
+  return items
+}
+
 export const siteProfileCopy = {
   zh: {
     breadcrumb: '当前位置', about: '关于网站', information: '站点信息', primary: '主分类', secondary: '次分类', added: '首次收录',

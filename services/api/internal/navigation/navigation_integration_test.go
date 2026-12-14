@@ -238,6 +238,11 @@ func TestNavigationPostgreSQLRedis(t *testing.T) {
 	assets := storage.New(platform.StorageConfig{PublicBaseURL: "https://assets.example.test/region"})
 	defer assets.Close()
 	svc.Presentation(assets, true)
+	detail, err = catalog.New(pool).WithAssets(assets).PublishedSite(ctx, a.PublicID)
+	must(t, err)
+	if detail.CoverURL != "https://assets.example.test/region/"+coverKey {
+		t.Fatal("published site profile did not expose its cover")
+	}
 	for _, tc := range []struct {
 		query Filters
 		want  int64

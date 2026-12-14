@@ -1,13 +1,14 @@
+import { withCampaign } from '../catalog/campaign'
 import { notFound, redirect } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequest, setResponseHeader, setResponseStatus } from '@tanstack/react-start/server'
-import { websiteMetadata } from '../catalog/metadata'
+import { errorHead, websiteMetadata } from '../catalog/metadata'
 import { publicOrigin } from '../catalog/public-origin.server'
 import { readCatalogAPI } from '../catalog/read-api.server'
 import { defaultLocale, type Locale } from '../locale-path'
 import { readMainContentPreference, type MainContentPreference } from '../preferences'
 import { webConfig } from '../web-config.server'
-import { channelYearbookNames, channelYearbookPath, type ChannelReport, type GamesYearbook, type SitesYearbook, type YearbookChannel } from './channel-data'
+import { channelYearbookPath, type ChannelReport, type GamesYearbook, type SitesYearbook, type YearbookChannel } from './channel-data'
 
 type Input = { channel: YearbookChannel; locale: Locale; year: number }
 type Result = { state: 'missing' } | { state: 'unavailable'; channel: YearbookChannel } | ({ state: 'ready'; origin: string; mode: MainContentPreference } & ChannelReport)
@@ -48,7 +49,7 @@ const readChannelYearbook = createServerFn({ method: 'GET' }).validator((input: 
 })
 
 export async function loadChannelYearbook(channel: YearbookChannel, params: { language?: string; year?: string },
-  pathname: string, signal: AbortSignal): Promise<ChannelYearbookPage> {
+  pathname: string, signal: AbortSignal, search: string): Promise<ChannelYearbookPage> {
   const { language, year: rawYear } = params
   if (language !== undefined && language !== 'en' && language !== 'zh') throw notFound()
   const current = new Date().getUTCFullYear()
@@ -56,27 +57,30 @@ export async function loadChannelYearbook(channel: YearbookChannel, params: { la
   if (rawYear !== undefined && (!/^\d{4}$/.test(rawYear) || year < 1 || year > current)) throw notFound()
   const locale = language ?? defaultLocale()
   const path = channelYearbookPath(channel, year, locale)
-  if (rawYear === undefined) throw redirect({ href: path, statusCode: 302, headers: { 'Cache-Control': 'no-store' } })
+  if (rawYear === undefined) throw redirect({ href: withCampaign(path, search), statusCode: 302, headers: { 'Cache-Control': 'no-store' } })
   const result = await readChannelYearbook({ data: { channel, locale, year }, signal })
   if (result.state === 'missing') throw notFound()
   if (result.state === 'ready' && pathname !== path) {
-    throw redirect({ href: path, statusCode: 301, headers: { 'Cache-Control': 'no-store' } })
+    throw redirect({ href: withCampaign(path, search), statusCode: 301, headers: { 'Cache-Control': 'no-store' } })
   }
   return { ...result, locale, year }
 }
 
 export function channelYearbookHead(page?: ChannelYearbookPage) {
-  if (page?.state !== 'ready') return { meta: [{ name: 'robots', content: 'noindex' }] }
-  const { channel, locale, year, origin } = page
-  const url = (language: Locale) => new URL(channelYearbookPath(channel, year, language), origin).href
-  return {
-    meta: [...websiteMetadata(`${year} ${channelYearbookNames[channel][locale]} · GoFurry`,
-      locale === 'zh' ? 'GoFurry 公开目录的年度回顾。' : 'An annual review of the GoFurry public catalog.', url(locale)),
-      ...(page.mode === 'NSFW' ? [{ name: 'robots', content: 'noindex, follow' }] : [])],
-    links: [{ rel: 'canonical', href: url(locale) }, ...(['zh', 'en'] as const).map(hrefLang => ({
-      rel: 'alternate', hrefLang, href: url(hrefLang),
-    }))],
+  if (!page) return {}
+  if (page.state !== 'ready') return errorHead(page.locale, page.state)
+  const { channel, locale, year, origin, mode } = page
+  const zh = locale === 'zh'
+  const copy = channel === 'games' ? {
+    title: zh ? `${year} 兽圈游戏年鉴 · GoFurry` : `${year} Furry Games Yearbook · GoFurry`,
+    description: zh ? `回顾 ${year} 年的游戏作品、月度趋势与游戏分布。` : `Explore games recorded for ${year}, monthly trends and the makeup of the GoFurry game catalog.`,
+    keywords: [String(year), zh ? '游戏年鉴' : 'games yearbook'],
+  } : {
+    title: zh ? `${year} 兽圈网站年鉴 · GoFurry` : `${year} Furry Sites Yearbook · GoFurry`,
+    description: zh ? `回顾 ${year} 年 GoFurry 收录的网站、月度趋势与网站分布。` : `Explore sites in the GoFurry catalog for ${year}, with monthly trends and a breakdown of the directory.`,
+    keywords: [String(year), zh ? '网站年鉴' : 'sites yearbook'],
   }
+  return websiteMetadata({ ...copy, locale, mode, url: new URL(channelYearbookPath(channel, year, locale), origin).href, collection: true })
 }
 
 export function channelYearbookHeaders(page?: ChannelYearbookPage): Record<string, string> {

@@ -71,7 +71,7 @@ test('SSR uses real translations, canonical status and the normal publication ga
     const html = await response.text()
     expect(response.status()).toBe(200)
     expect(response.headers()['x-robots-tag']).toBeUndefined()
-    expect(html).toContain('<title>' + name + '</title>')
+    expect(html).toContain('<title>' + name + ' · ' + (lang === 'zh' ? '网站资料' : 'Site Profile') + ' · GoFurry</title>')
     expect(html).toContain('<html lang="' + lang + '"')
     expect(html).toContain('rel="canonical" href="' + origin + prefix + path + '"')
     expect(html).not.toMatch(/PRIVATE-FIXTURE|Runtime skeleton|Restricted specimen|Archived specimen/)

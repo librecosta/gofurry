@@ -4,7 +4,7 @@ import { readCatalogAPI } from '../catalog/read-api.server'
 import { createServerFn } from '@tanstack/react-start'
 import { setResponseStatus } from '@tanstack/react-start/server'
 import { isPublicID } from '../catalog/public-path'
-import { publicOrigin } from '../catalog/public-origin.server'
+import { pageContext, type PageContext } from '../catalog/public-origin.server'
 import type { Locale } from '../locale-path'
 import type { OperatingStatus } from '../navigation/contracts'
 
@@ -29,7 +29,7 @@ export type Snapshot = {
 } & ( { edition: 'published'; revision: number; published_at: string }
   | { edition: 'current'; updated_at: string; recorded_through: string } )
 type Input = { id: string; year: number }
-type Read = { state: 'missing' } | { state: 'unavailable' } | { state: 'available'; snapshot: Snapshot; origin: string }
+type Read = { state: 'missing' } | { state: 'unavailable' } | ({ state: 'available'; snapshot: Snapshot } & PageContext)
 
 const localeOK = (value: unknown): value is Locale => value === 'en' || value === 'zh'
 const date = (value: unknown) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
@@ -116,7 +116,7 @@ export const readYearbook = createServerFn({ method: 'GET' }).validator((input: 
       if (response.status === 404) return { state: 'missing' }
       throw new Error('Yearbook unavailable')
     }
-    return { state: 'available', snapshot: decode(await readBounded(response), data), origin: publicOrigin() }
+    return { state: 'available', snapshot: decode(await readBounded(response), data), ...pageContext() }
   } catch {
     setResponseStatus(503)
     return { state: 'unavailable' }

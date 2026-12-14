@@ -7,11 +7,20 @@ const settings = { en: 'Preferences', zh: '偏好设置' }
 
 test('English is the default and the URL selects the language', async ({ page }) => {
   await page.goto('/')
+  const graph = page.locator('head script[type="application/ld+json"]')
+  await expect(graph).toHaveCount(1)
+  await expect(page.locator('#homepage-title')).toHaveText(await page.title())
   await expect(page.locator('html')).toHaveAttribute('lang', initialLocale)
   await page.getByRole('button', { name: settings[initialLocale] }).click()
   await page.getByRole('radio', { name: '简体中文' }).click()
   await expect(page).toHaveURL(new RegExp('/' + alternate + '$'))
   await expect(page.locator('html')).toHaveAttribute('lang', alternate)
+  await expect(page).toHaveTitle('GoFurry — 兽人网站导航、社区发现与游戏资讯')
+  await expect(page.locator('#homepage-title')).toHaveText(await page.title())
+  await expect(graph).toHaveCount(1)
+  const entities = await graph.evaluate(element => JSON.parse(element.textContent!)['@graph'])
+  expect(entities.at(-1)).toMatchObject({ '@type': 'WebPage', inLanguage: 'zh', url: page.url() })
+  await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content', new URL('/brand/gofurry-og.png', page.url()).href)
   await page.reload()
   await expect(page.locator('html')).toHaveAttribute('lang', alternate)
 

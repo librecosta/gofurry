@@ -42,9 +42,11 @@ export function RichHTML({ html }: { html: string }) {
 export function ProfileIntroduction({ value, locale }: { value?: PublicGameRichDetails; locale: Locale }) {
   const body = value?.about_the_game || value?.detailed_description
   if (!body || !value) return null
+  // The sanitizer emits plain h4 tags. Only the introduction sits directly below an h2.
+  const introduction = body.replaceAll('<h4>', '<h3>').replaceAll('</h4>', '</h3>')
   return <section>
     <SectionHeader title={locale === 'zh' ? '关于游戏' : 'About the game'} variant="compact" />
-    <Prose width="available" lang={value.locale}><RichHTML html={body} /></Prose>
+    <Prose width="available" lang={value.locale}><RichHTML html={introduction} /></Prose>
   </section>
 }
 

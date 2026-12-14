@@ -1,18 +1,19 @@
+import { calendarCopy as messages } from './calendar-messages'
+import { businessQuery, withCampaign } from '../catalog/campaign'
 import { notFound, redirect } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequest, setResponseHeader, setResponseStatus } from '@tanstack/react-start/server'
 import { isPublicID } from '../catalog/public-path'
-import { websiteMetadata } from '../catalog/metadata'
+import { errorHead, websiteMetadata } from '../catalog/metadata'
 import { publicOrigin } from '../catalog/public-origin.server'
 import { readCatalogAPI } from '../catalog/read-api.server'
 import { defaultLocale, localizedPath, type Locale } from '../locale-path'
 import { readMainContentPreference } from '../preferences'
 import { webConfig } from '../web-config.server'
 import { parseCalendarSearch, viewOf, type CalendarEvent, type CalendarReport, type CalendarScope, type CalendarSearch, type CalendarTBA } from './calendar-data'
-import { calendarCopy } from './calendar-messages'
 
 type Result = { state: 'ready'; report: CalendarReport; origin: string; mode: CalendarScope['mode'] } | { state: 'unavailable' }
-export type CalendarPageData = Result & { locale: Locale; search: CalendarSearch }
+export type CalendarPageData = Result & { locale: Locale; search: CalendarSearch; filtered: boolean }
 const calendarPath = (locale: Locale) => localizedPath('/games/calendar', locale)
 
 function apiCalendarSearch(search: CalendarSearch, locale: Locale) {
@@ -84,29 +85,31 @@ export const readCalendarExtra = createServerFn({ method: 'GET' }).validator((in
 })
 
 export async function loadCalendar(language: string | undefined, pathname: string, search: CalendarSearch,
-  signal: AbortSignal): Promise<CalendarPageData> {
+  signal: AbortSignal, rawQuery: string): Promise<CalendarPageData> {
   if (language !== undefined && language !== 'zh' && language !== 'en') throw notFound()
   const locale = language ?? defaultLocale()
   const path = calendarPath(locale)
   if (pathname !== path) {
     const query = apiCalendarSearch(search, locale)
     query.delete('locale')
-    throw redirect({ href: path + (query.size ? '?' + query : ''), statusCode: 301, headers: { 'Cache-Control': 'no-store' } })
+    throw redirect({ href: withCampaign(path + (query.size ? '?' + query : ''), rawQuery), statusCode: 301, headers: { 'Cache-Control': 'no-store' } })
   }
-  return { ...await readCalendarPage({ data: { locale, search }, signal }), locale, search }
+  const criteria = parseCalendarSearch(search)
+  return { ...await readCalendarPage({ data: { locale, search: criteria }, signal }), locale, search: criteria, filtered: !!businessQuery(rawQuery) }
 }
 
 export function calendarHead(page?: CalendarPageData) {
-  if (page?.state !== 'ready') return { meta: [{ name: 'robots', content: 'noindex' }] }
-  const copy = calendarCopy[page.locale]
-  const url = (locale: Locale) => new URL(calendarPath(locale), page.origin).href
-  return {
-    meta: [...websiteMetadata(copy.title + ' · GoFurry', copy.description, url(page.locale)),
-      ...(page.mode === 'NSFW' || Object.keys(page.search).length ? [{ name: 'robots', content: 'noindex, follow' }] : [])],
-    links: [{ rel: 'canonical', href: url(page.locale) }, ...(['zh', 'en'] as const).map(hrefLang => ({
-      rel: 'alternate', hrefLang, href: url(hrefLang),
-    }))],
-  }
+  if (!page) return {}
+  const { locale } = page
+  if (page.state !== 'ready') return errorHead(locale, page.state)
+  const zh = locale === 'zh'
+  return websiteMetadata({
+    locale, mode: page.mode, url: new URL(calendarPath(locale), page.origin).href,
+    filtered: page.filtered, collection: true,
+    title: zh ? '游戏发行与活动日历 · GoFurry' : 'Game Releases and Events · GoFurry',
+    description: messages[locale].description,
+    keywords: zh ? ['游戏日历', '游戏发行', '游戏活动'] : ['game calendar', 'game releases', 'events'],
+  })
 }
 
 export function calendarHeaders(page?: CalendarPageData): Record<string, string> {
@@ -114,6 +117,6 @@ export function calendarHeaders(page?: CalendarPageData): Record<string, string>
   return {
     'Cache-Control': page.mode === 'NSFW' ? 'private, no-store' : 'public, max-age=0, must-revalidate',
     Vary: 'Cookie',
-    ...(page.mode === 'NSFW' || Object.keys(page.search).length ? { 'X-Robots-Tag': 'noindex, follow' } : {}),
+    ...(page.mode === 'NSFW' || page.filtered ? { 'X-Robots-Tag': 'noindex, follow' } : {}),
   }
 }

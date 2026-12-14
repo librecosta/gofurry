@@ -12,15 +12,15 @@ import { Metadata, SectionHeader } from '../main/ui/editorial'
 import type { FeedbackTone } from '../main/ui/feedback'
 import { Breadcrumb } from '../main/ui/navigation'
 import { addedDate, SiteLogo } from '../navigation/cards'
-import { directoryHref, emptyCriteria, type CategoryCode } from '../navigation/data'
-import { categories, copy as navigationCopy } from '../navigation/messages'
+import type { CategoryCode } from '../navigation/data'
+import { copy as navigationCopy } from '../navigation/messages'
 import type { OperatingStatus } from '../navigation/contracts'
 import { operatingCopy, SiteOperatingBadge } from '../navigation/site-operating'
 import { yearbookPath } from '../yearbook/path'
 import { yearbookCopy } from '../yearbook/messages'
 import type { Localized } from './detail-server'
 import type { SiteStats, Technology, TechnologyCategory, YearbookEdition } from './site-profile-data'
-import { siteProfileCopy as copy } from './site-profile-messages'
+import { siteBreadcrumbs, siteProfileCopy as copy } from './site-profile-messages'
 import styles from './site-profile.module.scss'
 
 type Context = { locale: Locale }
@@ -32,8 +32,7 @@ export function SiteIdentity({ display, locale, logo, category, primary, status 
   const m = copy[locale], channel = navigationCopy[locale]
   const operating = operatingCopy[locale]
   const date = status === 'active' ? null : addedDate(effectiveOn ?? null, locale)
-  const crumbs = [{ href: directoryHref(locale), label: channel.directory, internal: true }]
-  if (category) crumbs.push({ href: directoryHref(locale, { ...emptyCriteria, category: [category] }), label: categories[category][locale], internal: true })
+  const crumbs = siteBreadcrumbs(locale, category)
   return <header className={styles.identity}>
     <Breadcrumb items={crumbs} current={display.name} currentLang={display.locale} label={m.breadcrumb} />
     <div className={styles.identityRow}>

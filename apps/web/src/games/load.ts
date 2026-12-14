@@ -1,4 +1,6 @@
-import { websiteMetadata } from '../catalog/metadata'
+import { text as messages } from './messages'
+import { businessQuery, withCampaign } from '../catalog/campaign'
+import { errorHead, websiteMetadata } from '../catalog/metadata'
 import { isPublicID } from '../catalog/public-path'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequest, setResponseStatus } from '@tanstack/react-start/server'
@@ -8,7 +10,6 @@ import type { Locale } from '../locale-path'
 import { publicOrigin } from '../catalog/public-origin.server'
 import { readMainContentPreference, type MainContentPreference } from '../preferences'
 import { criteriaQuery, directoryPageSize, displayCopy, gamePath, parseCriteria, type Collection, type CollectionList, type Criteria, type Directory, type Home, type Kind } from './data'
-import { text } from './messages'
 import { readGames, readOverviewPromotions } from './read.server'
 import type { Delivery } from '../advertising/delivery'
 import type { ShowcaseSlide } from './game-showcase'
@@ -27,13 +28,16 @@ export const readGamePage = createServerFn({ method: 'GET' }).validator((input: 
   return input
 }).handler(async ({ data: input }): Promise<Result> => {
   const contentMode = readMainContentPreference()
+  const request = getRequest()
+  const original = new URL(request.url)
+  // SSR search normalization can merge repeated keys or repair invalid escapes.
   const criteria = parseCriteria(input.query, input.kind)
-  if (!criteria) {
+  const normalized = !original.pathname.startsWith('/_serverFn/') && original.search !== input.query
+  if (!criteria || (normalized && !parseCriteria(original.search, input.kind))) {
     setResponseStatus(400)
     return { state: 'invalid' }
   }
   try {
-    const request = getRequest()
     const [result, promotions] = await Promise.all([
       readGames(input.kind, input.locale, input.kind === 'members' ? { ...criteria, view: criteria.view ?? 'timeline' } : criteria, request.signal, {
         id: input.id, limit: input.kind === 'directory' ? directoryPageSize : undefined,
@@ -53,7 +57,8 @@ export const readGamePage = createServerFn({ method: 'GET' }).validator((input: 
 })
 
 export async function loadGames(kind: Kind, params: { language?: string; publicId?: string; slug?: string },
-  pathname: string, query: string, signal: AbortSignal): Promise<Page> {
+  pathname: string, search: string, signal: AbortSignal): Promise<Page> {
+  const query = businessQuery(search)
   const { language, publicId, slug } = params
   if (language !== undefined && language !== 'zh' && language !== 'en') throw notFound()
   const locale = language ?? defaultLocale()
@@ -67,31 +72,39 @@ export async function loadGames(kind: Kind, params: { language?: string; publicI
   const collection = result.state === 'ready' && 'members' in result.data ? result.data : undefined
   const path = kind === 'members' && !collection ? pathname : gamePath(kind, locale, collection)
   if (result.state === 'ready' && criteria && (path !== pathname || criteriaQuery(criteria) !== query)) {
-    throw redirect({ href: path + criteriaQuery(criteria), statusCode: 301, headers: { 'Cache-Control': 'no-store' } })
+    throw redirect({ href: withCampaign(path + criteriaQuery(criteria), search), statusCode: 301, headers: { 'Cache-Control': 'no-store' } })
   }
   return { ...result, kind, locale, path, query, criteria: criteria ?? {} }
 }
 
 export function gameHead(page?: Page) {
-  if (page?.state !== 'ready') return { meta: [{ name: 'robots', content: 'noindex' }] }
-  const m = text[page.locale]
+  if (!page) return {}
+  const { locale, kind } = page
+  if (page.state !== 'ready') return errorHead(locale, page.state === 'invalid' ? 'invalid' : 'unavailable')
   const collection = 'members' in page.data ? page.data : undefined
-  const label = collection ? displayCopy(collection, page.locale) : undefined
-  const translated = !collection || label?.locale === page.locale
-  const name = label?.name ?? (page.kind === 'directory' ? m.directory : page.kind === 'collections' ? m.collections : m.home)
-  const title = name + ' · GoFurry'
-  const description = collection ? (translated ? label?.summary : undefined)
-    : page.kind === 'directory' ? m.directoryIntro : page.kind === 'collections' ? m.collectionsDescription : m.intro
-  const canonical = translated ? new URL(gamePath(page.kind, page.locale, collection), page.origin).href : undefined
-  const alternates = collection ? collection.localizations.map(item => item.locale) : ['en','zh'] as const
-  return {
-    meta: [...websiteMetadata(title, description, canonical),
-      ...(!translated || page.query || page.contentMode === 'NSFW' ? [{ name: 'robots', content: 'noindex, follow' }] : []),
-    ],
-    links: [...(canonical ? [{ rel: 'canonical', href: canonical }] : []), ...alternates.map(locale => ({
-      rel: 'alternate', hrefLang: locale, href: new URL(gamePath(page.kind, locale, collection), page.origin).href,
-    }))],
+  const label = collection && displayCopy(collection, locale)
+  const zh = locale === 'zh'
+  const copy = label ? {
+    title: label.name + (zh ? ' · 游戏合集 · GoFurry' : ' · Game Collection · GoFurry'),
+    description: label.summary?.trim() || (zh ? '浏览「' + label.name + '」收录的游戏与时间线。' : 'Explore the games in ' + label.name + ' and follow their release timeline.'),
+    keywords: [label.name, zh ? '游戏合集' : 'game collection'],
+  } : kind === 'collections' ? {
+    title: zh ? '游戏合集 · GoFurry' : 'Game Collections · GoFurry',
+    description: messages[locale].collectionsDescription,
+    keywords: zh ? ['游戏合集', '兽圈游戏'] : ['game collections', 'furry games'],
+  } : kind === 'directory' ? {
+    title: zh ? '兽圈游戏目录 · GoFurry' : 'Furry Game Directory · GoFurry',
+    description: messages[locale].directoryIntro,
+    keywords: zh ? ['兽圈游戏', '游戏目录'] : ['furry games', 'game directory'],
+  } : {
+    title: zh ? '发现兽圈游戏 · GoFurry' : 'Discover Furry Games · GoFurry',
+    description: messages[locale].intro,
+    keywords: zh ? ['兽圈游戏', '游戏动态'] : ['furry games', 'game updates'],
   }
+  return websiteMetadata({
+    ...copy, locale, mode: page.contentMode, url: new URL(page.path, page.origin).href,
+    languages: collection?.localizations.map(item => item.locale), filtered: !!page.query, collection: true,
+  })
 }
 
 export function gameHeaders(page?: Page): Record<string,string> {

@@ -1,9 +1,9 @@
 import { CaretLeftIcon } from '@phosphor-icons/react/dist/ssr/CaretLeft'
 import { CaretRightIcon } from '@phosphor-icons/react/dist/ssr/CaretRight'
-import { useNavigate, useRouter } from '@tanstack/react-router'
+import { createLink, useNavigate, useRouter } from '@tanstack/react-router'
 import { lazy, Suspense } from 'react'
 import { usePreferences } from '../preferences'
-import { Button, IconButton } from '../main/ui/actions'
+import { Button, IconButton, IconLink } from '../main/ui/actions'
 import { Metadata, SectionHeader } from '../main/ui/editorial'
 import { ErrorState, Skeleton } from '../main/ui/feedback'
 import type { CategoricalPalette } from '../main/ui/categorical-colors'
@@ -12,6 +12,8 @@ import { channelYearbookNames, channelYearbookPath, type YearbookMonth } from '.
 import type { ChannelYearbookPage } from './channel-load'
 import styles from './channel-yearbook.module.scss'
 import gamesStyles from './games-yearbook.module.scss'
+
+const YearLink = createLink(IconLink)
 
 const GamesYearbookSections = lazy(() => import('./games-sections').then(module => ({ default: module.GamesYearbookSections })))
 const SitesYearbookSections = lazy(() => import('./sites-sections').then(module => ({ default: module.SitesYearbookSections })))
@@ -90,11 +92,11 @@ export function ChannelYearbookView({ page }: { page: ChannelYearbookPage }) {
         ]} />
       </div>
       <div className={styles.yearChooser}>
-        <IconButton aria-label={m.previousYear} disabled={yearIndex >= report.years.length - 1}
-          onClick={() => openYear(report.years[yearIndex + 1])}><CaretLeftIcon /></IconButton>
+        {yearIndex >= report.years.length - 1 ? <IconButton aria-label={m.previousYear} disabled><CaretLeftIcon /></IconButton>
+          : <YearLink aria-label={m.previousYear} to={channelYearbookPath(channel, report.years[yearIndex + 1], locale)}><CaretLeftIcon /></YearLink>}
         {chooser}
-        <IconButton aria-label={m.nextYear} disabled={yearIndex <= 0}
-          onClick={() => openYear(report.years[yearIndex - 1])}><CaretRightIcon /></IconButton>
+        {yearIndex <= 0 ? <IconButton aria-label={m.nextYear} disabled><CaretRightIcon /></IconButton>
+          : <YearLink aria-label={m.nextYear} to={channelYearbookPath(channel, report.years[yearIndex - 1], locale)}><CaretRightIcon /></YearLink>}
       </div>
     </header>
     <div className={styles.overview}>

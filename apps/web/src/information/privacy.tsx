@@ -7,11 +7,6 @@ import { LegalReading } from './legal-reading'
 import { privacyEn, privacySections, privacyUpdatedOn, privacyZh } from './privacy-copy'
 import styles from './privacy.module.scss'
 
-export const privacyDescription = {
-  zh: 'GoFurry 隐私政策草稿，说明个人信息处理、Cookie 与本地存储、第三方服务、统计及您的权利。',
-  en: 'Draft GoFurry privacy policy covering personal information, browser storage, third-party services, statistics, and your rights.',
-} as const
-
 const storage = {
   zh: [
     ['主题、语言与主站或起始页入口偏好', 'Cookie', '最长 1 年'],

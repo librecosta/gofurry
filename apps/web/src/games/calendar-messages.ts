@@ -1,6 +1,6 @@
 export const calendarCopy = {
   zh: {
-    title: '游戏日历', description: '浏览 GoFurry 收录的游戏发行安排与活动。',
+    title: '游戏日历', description: '按日期查看游戏发行和活动安排，了解日期待定的作品。',
     range: '显示范围', previous: '上一时间范围', next: '下一时间范围', today: '今天',
     month: '月', quarter: '季度', year: '年', kind: '内容筛选', all: '全部', games: '游戏', events: '活动',
     count: (n: string) => `${n} 项安排`, gameCount: (n: string) => `${n} 款游戏`, eventCount: (n: string) => `${n} 项活动`,
@@ -18,7 +18,7 @@ export const calendarCopy = {
     weekdays: ['一', '二', '三', '四', '五', '六', '日'],
   },
   en: {
-    title: 'Games Calendar', description: 'Browse game releases and events listed on GoFurry.',
+    title: 'Games Calendar', description: 'Browse releases and events by date and find games awaiting release dates.',
     range: 'Calendar range', previous: 'Previous period', next: 'Next period', today: 'Today',
     month: 'Month', quarter: 'Quarter', year: 'Year', kind: 'Content filter', all: 'All', games: 'Games', events: 'Events',
     count: (n: string) => `${n} ${n === '1' ? 'item' : 'items'}`, gameCount: (n: string) => `${n} ${n === '1' ? 'game' : 'games'}`,
