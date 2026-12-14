@@ -78,7 +78,7 @@ func projectV2Result(ctx context.Context, q *dbgen.Queries, provider string, id 
 		return nil
 	}
 	switch e.Section {
-	case "details", "media", "assets", "news", "event_article", "event_interactions":
+	case "details", "media", "assets", "languages", "news", "event_article", "event_interactions":
 		if !current {
 			return nil
 		}
@@ -168,6 +168,11 @@ func projectV2Result(ctx context.Context, q *dbgen.Queries, provider string, id 
 			return errProtocol
 		}
 		payload = e.Data
+	case "languages":
+		if e.incomplete() {
+			return nil
+		}
+		return projectV2SteamLanguages(ctx, q, id, e, uint32(app), locale, market, egress, bindings)
 	case "price":
 		return projectV2SteamPrice(ctx, q, id, e, locale, market, egress, bindings)
 	}

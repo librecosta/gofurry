@@ -5,7 +5,7 @@ const host = 'https://video.akamai.steamstatic.com/'
 const imgHost = 'https://shared.steamstatic.com/'
 const pixel = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jtyQAAAAASUVORK5CYII=', 'base64')
 const fixture = '/games/p00000000000000'
-const path = (index: number) => '/en' + fixture + index + '/gallery'
+const path = (index: number) => fixture + index + '/gallery'
 
 async function images(page: Page) {
   await page.route(/^https:\/\/[^/]+\/.+\.(?:jpg|png|webp)$/, route => route.request().url().includes('/bad-')
@@ -45,7 +45,7 @@ test('SSR/no-JS shows the published cover and direct links with locale fallback'
   const page = await browser.newPage({ javaScriptEnabled: false })
   try {
     await images(page)
-    const response = await page.goto(fixture + '1/gallery')
+    const response = await page.goto('/zh' + fixture + '1/gallery')
     expect(response?.status()).toBe(200)
     const csp = response?.headers()['content-security-policy']
     expect(csp).toContain("media-src 'self' blob: https://*.steamstatic.com")
@@ -64,7 +64,7 @@ test('published rich details render in no-JavaScript SSR alongside the media gal
   const page = await browser.newPage({ javaScriptEnabled: false, viewport: { width: 390, height: 844 } })
   try {
     await images(page)
-    expect((await page.goto(fixture + '1/gallery'))?.status()).toBe(200)
+    expect((await page.goto('/zh' + fixture + '1/gallery'))?.status()).toBe(200)
     const details = page.locator('section').filter({ has: page.getByRole('heading', { name: '关于游戏', exact: true }) })
     await expect(details.getByRole('heading', { name: 'Field report' })).toBeVisible()
     await expect(details.locator('[lang=en]').getByText('First item')).toBeVisible()
@@ -72,11 +72,27 @@ test('published rich details render in no-JavaScript SSR alongside the media gal
     await expect(website).toHaveAttribute('rel', 'noopener noreferrer')
     await expect(website).toHaveAttribute('href', 'https://example.test/game')
     await expect(page.getByRole('link', { name: 'Direct trailer' })).toBeVisible()
-    await page.goto(fixture + '1/gallery?tab=information')
+    await page.goto('/zh' + fixture + '1/gallery?tab=information')
     await expect(page.getByText('4 GB memory')).toBeVisible()
+    await expect(page.getByRole('table', { name: /Steam 语言详情/ }).getByRole('rowheader')).toHaveText(['简体中文', '英语'])
     await page.goto(path(2))
     await expect(page.getByRole('heading', { name: 'About the game' })).toHaveCount(0)
   } finally { await page.close() }
+})
+
+test('language facts distinguish unknown from unsupported and keep only editorial extras', async ({ page }) => {
+  await images(page)
+  await page.goto(path(1) + '?tab=information')
+  const table = page.getByRole('table', { name: 'Steam language details (2) · Steam App 1' })
+  const chinese = table.getByRole('row').filter({ hasText: 'Simplified Chinese' })
+  await expect(chinese.getByRole('img', { name: 'Supported', exact: true })).toHaveCount(2)
+  await expect(chinese.getByRole('img', { name: 'Not supported' })).toHaveText('—')
+  await expect(table.getByRole('img', { name: 'Unknown' })).toHaveText(['?', '?', '?'])
+  const languages = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Supported languages' }) })
+  await expect(languages.getByRole('listitem')).toHaveText(['French'])
+  await page.goto(path(4) + '?tab=information')
+  await expect(languages.getByRole('listitem')).toHaveText(['German'])
+  await expect(languages.getByRole('table')).toHaveCount(0)
 })
 
 for (const [width, colorScheme] of [[390, 'dark'], [1280, 'light']] as const) {
@@ -194,7 +210,7 @@ test('share opens with an unselected canonical link and five direct web intents'
 
 test('catalog entry and exit keep one document, its media policy and scroll history', async ({ page, request }) => {
   await images(page)
-  const directory = await page.goto('/en/games/directory')
+  const directory = await page.goto('/games/directory')
   expect(directory?.status()).toBe(200)
   const csp = directory?.headers()['content-security-policy']
   expect(csp).toContain("media-src 'self' blob:")
@@ -211,7 +227,7 @@ test('catalog entry and exit keep one document, its media policy and scroll hist
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThanOrEqual(scrollY - 16)
   await link.click()
   await page.getByRole('main').getByRole('link', { name: 'Game directory' }).click()
-  await expect(page).toHaveURL(/\/en\/games\/directory$/)
+  await expect(page).toHaveURL(/\/games\/directory$/)
   await expect(page.locator('body')).toHaveAttribute('data-media-test-document', 'original')
 })
 

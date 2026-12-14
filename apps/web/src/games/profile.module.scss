@@ -98,7 +98,6 @@
 }
 .related { display: grid; gap: var(--space-4); }
 .languageTags { color: var(--text-secondary); }
-.languageTags + div { margin-block-start: var(--space-12); }
 .panel [data-supported='true'] { color: var(--success-text); font-weight: var(--type-ui-weight-emphasis); }
 .panel [data-supported='false'] { color: var(--text-secondary); }
 .requirements {

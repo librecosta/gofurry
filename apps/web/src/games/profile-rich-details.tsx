@@ -73,13 +73,13 @@ export function GameInformation({ profile, locale }: { profile: Profile; locale:
   const steamLanguages = profile.steam_facts?.languages ?? []
   const coveredLanguages = new Set(steamLanguages.flatMap(item => {
     const code = item.code && canonicalSiteLanguage(item.code)
-    return code && (item.interface || item.subtitles || item.full_audio) ? [code] : []
+    return code ? [code] : []
   }))
   const languages = (profile.supported_languages ?? []).filter(code => !coveredLanguages.has(canonicalSiteLanguage(code) ?? code))
-  const steamTitle = zh ? 'Steam 语言详情' : 'Steam language details'
+  const steamTitle = (zh ? 'Steam 语言详情' : 'Steam language details') + ' (' + steamLanguages.length + ')'
   const support = (value?: boolean) => {
     const label = value === undefined ? (zh ? '未知' : 'Unknown') : value ? (zh ? '支持' : 'Supported') : (zh ? '不支持' : 'Not supported')
-    return <span aria-label={label} data-supported={value}>{value === undefined ? '?' : value ? '✓' : '—'}</span>
+    return <span role="img" aria-label={label} title={label} data-supported={value}>{value === undefined ? '?' : value ? '✓' : '—'}</span>
   }
   return <>
     {(details.length > 0 || rich?.content_descriptors?.notes) && <section>
@@ -89,13 +89,16 @@ export function GameInformation({ profile, locale }: { profile: Profile; locale:
     </section>}
     {(languages.length > 0 || steamLanguages.length > 0) && <section>
       <SectionHeader title={zh ? '支持语言' : 'Supported languages'} variant="compact" />
-      {languages.length > 0 && <ul className={styles.languageTags}>{languages.map(code => <li key={code}>{siteLanguageName(code, locale)}</li>)}</ul>}
       {steamLanguages.length > 0 && <Table size="compact" caption={steamTitle + (profile.steam_facts_app_id ? ' · Steam App ' + profile.steam_facts_app_id : '')} minInlineSize="17rem">
         <thead><tr><th scope="col">{zh ? '语言' : 'Language'}</th><th scope="col">{zh ? '界面' : 'Interface'}</th>
           <th scope="col">{zh ? '字幕' : 'Subtitles'}</th><th scope="col">{zh ? '完整音频' : 'Full audio'}</th></tr></thead>
         <tbody>{steamLanguages.map(item => <tr key={item.sort_order}><th scope="row">{item.code && canonicalSiteLanguage(item.code) ? siteLanguageName(item.code, locale) : item.steam_name}</th>
           <td>{support(item.interface)}</td><td>{support(item.subtitles)}</td><td>{support(item.full_audio)}</td></tr>)}</tbody>
       </Table>}
+      {languages.length > 0 && <>
+        {steamLanguages.length > 0 && <p className={styles.muted}>{zh ? '其他收录语言（编辑资料）' : 'Additional languages in the editorial record'}</p>}
+        <ul className={styles.languageTags}>{languages.map(code => <li key={code}>{siteLanguageName(code, locale)}</li>)}</ul>
+      </>}
     </section>}
     {!!profile.system_requirements?.length && <SystemRequirements sources={profile.system_requirements} locale={locale} />}
     {!details.length && !rich?.content_descriptors?.notes && !languages.length && !steamLanguages.length && !profile.system_requirements?.length &&

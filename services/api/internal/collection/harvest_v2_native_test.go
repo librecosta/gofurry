@@ -329,6 +329,42 @@ func TestNativeV2Results(t *testing.T) {
 		delta("legacy"+gid, item)
 	}
 	count(2, "SELECT count(DISTINCT occurrence_key) FROM game_steam_events WHERE game_source_id=$1 AND event_gid='0' AND eligible", source)
+	// Language support is app-wide. Requests in either locale may update it,
+	// while AppDetails, incomplete pages and late results cannot downgrade it.
+	const zhTable = `{"language":"schinese","market":"CN"}`
+	const columns = `{"app_id":440,"source_surface":"store_browse","items":[{"elanguage":6,"supported":true,"subtitles":true,"full_audio":false},{"elanguage":10,"supported":false,"subtitles":false,"full_audio":true}]}`
+	const changed = `{"app_id":440,"source_surface":"store_browse","items":[{"eadditionallanguage":10,"supported":true,"subtitles":false,"full_audio":false}]}`
+	readLanguages := func() []catalog.SteamLanguageFact {
+		t.Helper()
+		facts, err := catalog.New(pool).SteamManagementFacts(ctx, "1111111111111111", productEgress)
+		require(err)
+		return facts.Languages
+	}
+	appDetails := func(at time.Time) {
+		t.Helper()
+		require(saveSteamCanonicalInput(ctx, qReplay, steamCanonicalInput{BindingID: replay.BindingID, Locale: "en", Market: "us", Egress: egress,
+			ObservationID: uuid.NewV7(), ObservedAt: timestamp(at), ConfirmedAt: timestamp(at),
+			Payload: []byte(`{"supported_languages":"English","languages":[{"code":"en","steam_name":"English","known":true}]}`)}))
+	}
+	appDetails(now.Add(-time.Minute))
+	if langs := readLanguages(); len(langs) != 1 || langs[0].Code != "en" || langs[0].Interface != nil || langs[0].Subtitles != nil {
+		t.Fatalf("unexpected AppDetails fallback: %+v", langs)
+	}
+	delta("steam22", entry(22, "languages", zhTable, "1", "updated", columns, now.Add(-2*time.Hour)))
+	delta("steam23", entry(23, "languages", zhTable, "1", "updated", columns, now.Add(-2*time.Hour)))
+	delta("steam24", entry(24, "languages", mediaKey, "2", "partial", changed, now.Add(-time.Hour)))
+	appDetails(now)
+	count(1, "SELECT count(*) FROM steam_game_daily_facts WHERE kind='languages' AND value->>'source_surface'='store_browse'")
+	if langs := readLanguages(); len(langs) != 2 || langs[0].Code != "zh-Hans" || !*langs[0].Subtitles || *langs[0].FullAudio || *langs[1].Interface || !*langs[1].FullAudio {
+		t.Fatalf("unexpected Steam languages: %+v", langs)
+	}
+	delta("steam25", entry(25, "languages", mediaKey, "2", "updated", changed, now.Add(-30*time.Minute)))
+	delta("steam26", entry(26, "languages", zhTable, "3", "updated", columns, now.Add(-45*time.Minute)))
+	if langs := readLanguages(); len(langs) != 1 || langs[0].Code != "ca" || *langs[0].Subtitles {
+		t.Fatalf("expected only Catalan after replacement: %+v", langs)
+	}
+	count(0, "SELECT count(*) FROM harvest_v2_result_history WHERE section='languages'")
+	count(1, "SELECT count(*) FROM games WHERE id=$1 AND status='draft' AND draft_information='{}' AND published_information='{}'", game)
 	scenario.Store(2)
 	require(s.Tick(ctx))
 	count(1, "SELECT count(*) FROM harvest_v2_result_gaps WHERE provider='steam' AND reason='history_expired'")

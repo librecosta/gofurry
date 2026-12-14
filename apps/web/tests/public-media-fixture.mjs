@@ -82,6 +82,12 @@ createServer((request, response) => {
   response.end(JSON.stringify({
     public_id: 'p00000000000000' + n, slug: 'gallery', cover_url: image + 'legacy-cover.jpg',
     localizations: [{ locale: 'zh', name: '正式游戏' }, { locale: 'en', name: 'Published game' }],
+    supported_languages: n === '1' ? ['zh-Hans', 'en', 'fr'] : ['de'],
+    steam_facts_app_id: n === '1' ? '1' : undefined,
+    steam_facts: n === '1' ? { languages: [
+      { code: 'zh-Hans', steam_name: 'Simplified Chinese', sort_order: 0, interface: true, subtitles: true, full_audio: false },
+      { code: 'en', steam_name: 'English', sort_order: 1 },
+    ] } : undefined,
     sources: n <= '3' ? [legacy] : [],
     published_details: n === '1' ? {
       locale: 'en', fallback: url.searchParams.get('locale') !== 'en',

@@ -28,8 +28,9 @@ type SteamLanguageFact struct {
 }
 
 type SteamLanguagesFact struct {
-	Raw   string              `json:"raw"`
-	Items []SteamLanguageFact `json:"items"`
+	Raw    string              `json:"raw,omitempty"`
+	Source string              `json:"source_surface,omitempty"`
+	Items  []SteamLanguageFact `json:"items"`
 }
 
 type SteamFactValue struct {
