@@ -100,7 +100,7 @@ func TestDatabaseDisabledMissingCorrupt(t *testing.T) {
 func TestLocalDBIPCity(t *testing.T) {
 	path := filepath.Join("..", "..", "..", "..", "data", "geoip", "dbip-city-lite-2026-11.mmdb")
 	if _, err := os.Stat(path); os.IsNotExist(err) {
-		t.Skip("local November 2026 MMDB not installed; see docs/v0.1-c1-weather.md")
+		t.Skip("local November 2026 MMDB not installed; see docs/weather.md")
 	}
 	resolver, err := Open(path)
 	if err != nil {

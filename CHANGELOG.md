@@ -1,8 +1,15 @@
 # Changelog
 
-- C3: require AVIF HD and exact 16:9 official wallpapers with an incremental legacy-preserving constraint; add real 4K/invalid-format, migration and cross-service audit acceptance.
-
 ## Unreleased
+
+- Streamlined website prefill, automatic Steam asset retention, localized draft presentations and gallery editing.
+- Added resumable announcement history, independent HKD pricing and structured Steam language support with steam-go v1.3.14.
+- Updated localized metadata and sharing, external link consent, editorial bylines, timeline layout and mobile navigation. Made signed content modes available on the public site with renewable acceptance.
+- Updated Go and Web dependencies and production packaging checks. See [configuration changes](docs/main-content-confirmation.md).
+
+## Earlier wallpaper work
+
+- C3: require AVIF HD and exact 16:9 official wallpapers with an incremental legacy-preserving constraint; add real 4K/invalid-format, migration and cross-service audit acceptance.
 
 - C2-A: regional wallpaper PostgreSQL/sqlc/Goose infrastructure and authenticated loopback management runtime.
 - C2-B: bounded dual-file uploads, complete AVIF/WebP validation, immutable verified development storage and atomic Draft/audit creation.

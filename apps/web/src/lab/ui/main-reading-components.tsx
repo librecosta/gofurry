@@ -1,4 +1,4 @@
-import directoryPortrait from '../../../../../docs/figures/d2-b/directory-mobile-dark.jpg'
+import directoryPortrait from './assets/directory-mobile-dark.jpg'
 import { Table } from '../../main/ui/data-display'
 import { ArticleHeading, Figure, Prose, SourceReference } from '../../main/ui/reading'
 import styles from './main-reading.module.scss'
