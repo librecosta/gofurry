@@ -167,16 +167,22 @@ func (s *Service) MarketRankings(ctx context.Context, market ChannelMarket, f Ga
 	}
 	country, currency, egress := market.scope()
 	if f.Market != "" {
-		country, currency = f.Market, storeCurrency(f.Market)
+		country, currency = f.Market, SteamCurrency(f.Market)
 	}
 	var budgets []int64
 	switch currency {
 	case "CNY":
 		budgets = []int64{1000, 1500, 2000, 2500}
-	case "USD":
+	case "USD", "EUR":
 		budgets = []int64{500, 1000, 1500, 2000}
-	case "HKD":
+	case "HKD", "BRL":
 		budgets = []int64{2000, 4000, 6000, 8000}
+	case "TWD":
+		budgets = []int64{10000, 20000, 30000, 40000}
+	case "JPY":
+		budgets = []int64{50000, 100000, 150000, 200000}
+	case "RUB":
+		budgets = []int64{25000, 50000, 75000, 100000}
 	default:
 		return MarketRanking{}, ErrInvalid
 	}

@@ -15,6 +15,7 @@ import { Tag } from '../../main/ui/data-display'
 import { SectionHeader } from '../../main/ui/editorial'
 import { Specimen } from './main-specimen'
 import artworks from './games-artwork.json'
+import { countries, isMarket } from '../../games/markets'
 import styles from './main-games.module.scss'
 
 const variants = ['standard', 'offer', 'free', 'upcoming', 'released', 'added'] as const
@@ -239,8 +240,9 @@ const fixtureRankings: RankingRead = async (kind, query) => {
   const locale = query.get('locale') === 'zh' ? 'zh' : 'en'
   const sort = query.get('sort')
   const after = Number(query.get('after')) || 0
-  const market = query.get('market') === 'cn' ? 'cn' : query.get('market') === 'hk' ? 'hk' : 'us'
-  const currency = { cn: 'CNY', us: 'USD', hk: 'HKD' }[market] as 'CNY' | 'USD' | 'HKD'
+  const store = query.get('market')
+  const market = isMarket(store) ? store : 'us'
+  const currency = countries[market]
   const budget = Number(query.get('budget')) || 500
   return {
     items: Array.from({ length: 15 }, (_, row) => {
@@ -261,7 +263,7 @@ const fixtureRankings: RankingRead = async (kind, query) => {
 
 export function RankingsSpecimen() {
   const [locale, setLocale] = useState<Locale>('en')
-  return <Specimen id="steam-rankings" title="Steam Rankings" description="Flush game rows with sample player counts and quotes in CNY, USD and HKD."
+  return <Specimen id="steam-rankings" title="Steam Rankings" description="Flush game rows with sample player counts and quotes for each Steam market."
     usage={'<SteamRankings locale="en" />'} sources={[[ 'SteamRankings', 'games/steam-rankings.tsx' ]]}>
     <div className={styles.stage} lang={locale}>{localePicker(locale, setLocale)}
       <SteamRankings locale={locale} read={fixtureRankings} />

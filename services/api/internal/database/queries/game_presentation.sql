@@ -39,16 +39,16 @@ SELECT g.public_id,g.slug,preferred.id AS preferred_source,game_published_text(g
    LEFT JOIN collection_sources src ON src.id=b.source_id
    WHERE m.game_source_id=s.id),
   'prices',(SELECT coalesce(jsonb_agg(to_jsonb(p) ORDER BY p.locale,p.store_country),'[]') FROM (
-   SELECT r.locale,r.store_country,r.egress_region,encode(sha256(convert_to(r.condition_key,'UTF8')),'hex') AS scope_key,
+   SELECT DISTINCT ON (r.locale,r.store_country) r.locale,r.store_country,r.egress_region,encode(sha256(convert_to(r.condition_key,'UTF8')),'hex') AS scope_key,
     'gofurry-steam-rich-3' AS ruleset,3 AS output_schema,r.id AS observation_id,r.content_hash,r.observed_at,
     r.observed_at AS confirmed_at,r.data->>'state' AS state,r.data->'amounts' AS amounts
    FROM harvest_v2_steam_prices r
    WHERE s.active AND s.platform_code='steam' AND NOT game_steam_demo(s.id) AND r.source_key=s.external_key
-    AND r.locale IN ('en','zh-cn') AND r.store_country IN ('cn','us','hk')
+    AND r.locale IN ('en','zh-cn')
     AND r.observed_at BETWEEN statement_timestamp()-interval '48 hours' AND statement_timestamp()
-    AND (r.data->>'state'='free' OR r.data#>>'{amounts,currency}'=
-     CASE r.store_country WHEN 'cn' THEN 'CNY' WHEN 'us' THEN 'USD' WHEN 'hk' THEN 'HKD' END)
-   ORDER BY locale,store_country,confirmed_at DESC,output_schema DESC,observation_id LIMIT 6
+    AND ((r.data->>'state'='free' AND r.store_country IN ('cn','us','hk'))
+     OR r.data#>>'{amounts,currency}'=steam_store_currency(r.store_country))
+   ORDER BY r.locale,r.store_country,r.observed_at DESC,r.id
   ) p),
   'news',(SELECT coalesce(jsonb_agg(to_jsonb(n) ORDER BY n.published_at DESC,n.gid DESC),'[]') FROM (
    SELECT item.* FROM (

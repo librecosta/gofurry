@@ -87,14 +87,25 @@ func steamLocale(locale string) string {
 	return "en"
 }
 
-func storeCurrency(country string) string {
+// SteamCurrency validates the requested store independently of the language and egress.
+func SteamCurrency(country string) string {
 	switch country {
 	case "cn":
 		return "CNY"
-	case "us":
+	case "us", "tr", "ar":
 		return "USD"
 	case "hk":
 		return "HKD"
+	case "tw":
+		return "TWD"
+	case "jp":
+		return "JPY"
+	case "de":
+		return "EUR"
+	case "br":
+		return "BRL"
+	case "ru":
+		return "RUB"
 	}
 	return ""
 }
@@ -200,11 +211,14 @@ func projectGameSource(item GameSourceSnapshot, preferred bool, locale, country 
 			return out
 		}
 	}
-	for _, market := range []string{country, "cn", "us", "hk"} {
-		if slices.ContainsFunc(out.Quotes, func(q StoreQuote) bool { return q.StoreCountry == market }) {
-			continue
+	markets := []string{country}
+	for _, price := range item.Prices {
+		if !slices.Contains(markets, price.StoreCountry) {
+			markets = append(markets, price.StoreCountry)
 		}
-		currency := storeCurrency(market)
+	}
+	for _, market := range markets {
+		currency := SteamCurrency(market)
 		var picked *SteamPrice
 		for i := range item.Prices {
 			quote := &item.Prices[i]
@@ -349,7 +363,7 @@ func (s *Service) PublicGameProfile(ctx context.Context, market ChannelMarket, i
 	for _, source := range p.Sources {
 		projected := projectGameSource(source, p.PreferredSource != nil && source.ID == *p.PreferredSource, steamLocale(locale), country)
 		for _, minimum := range minimums {
-			if minimum.GameSourceID == source.ID && minimum.Currency == storeCurrency(minimum.StoreCountry) {
+			if minimum.GameSourceID == source.ID && minimum.Currency == SteamCurrency(minimum.StoreCountry) {
 				if projected.PriceMinimums == nil {
 					projected.PriceMinimums = make(map[string]ObservedGameMinimum)
 				}

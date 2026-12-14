@@ -241,7 +241,7 @@ func readSteamFacts(ctx context.Context, q *dbgen.Queries, id, egress, market, l
 	}
 	if management {
 		out.PriceDays, err = q.RecentSteamPriceDaily(ctx, dbgen.RecentSteamPriceDailyParams{BindingIds: bindings, Egress: egress, Market: market,
-			Locale: locale, FromDay: pgtype.Date{Time: time.Now().UTC().AddDate(0, 0, -29), Valid: true}, TakeRows: 90})
+			Locale: locale, FromDay: pgtype.Date{Time: time.Now().UTC().AddDate(0, 0, -29), Valid: true}})
 	}
 	return out, err
 }
@@ -274,7 +274,7 @@ type SteamChangeFilter struct{ Market, Code, From, Through, After, GameSource st
 
 func steamChanges(ctx context.Context, q *dbgen.Queries, id, egress string, filter SteamChangeFilter, public bool) (SteamChangePage[dbgen.SteamGameChange], error) {
 	var out SteamChangePage[dbgen.SteamGameChange]
-	if !ValidPublicID(id) || filter.Market != "" && storeCurrency(filter.Market) == "" ||
+	if !ValidPublicID(id) || filter.Market != "" && SteamCurrency(filter.Market) == "" ||
 		filter.Code != "" && !knownSteamChange(filter.Code) {
 		return out, ErrInvalid
 	}

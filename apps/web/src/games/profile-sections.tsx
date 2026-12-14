@@ -16,12 +16,11 @@ import { displayCopy, gamePath, stores } from './data'
 import { GameCard, GameGenres, GamePlatforms, GamePrice } from './game-card'
 import { text } from './messages'
 import { profileCopy } from './profile-copy'
-import { countries, marketOffer, money, profileMediaURL, sourceURL, utcDate, type Country, type Profile } from './profile-data'
+import { countries, type Country, marketOptions } from './markets'
+import { marketOffer, money, profileMediaURL, sourceURL, utcDate, type Profile } from './profile-data'
 import styles from './profile.module.scss'
 
 type Context = { profile: Profile; locale: Locale }
-
-export const marketOptions = (Object.keys(countries) as Country[]).map(value => ({ value, label: value.toUpperCase() + ' / ' + countries[value] }))
 
 export function releaseDate(profile: Profile, locale: Locale) {
   const { release } = profile

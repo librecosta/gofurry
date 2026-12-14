@@ -14,6 +14,7 @@ import { dateFilters, stores, systems, type Criteria, type TaxonomyGroup } from 
 import { genrePalette } from './genre-palette'
 import { text } from './messages'
 import { money } from './profile-data'
+import { marketOptions as markets } from './markets'
 import styles from './directory.module.scss'
 
 export const directoryLabels = {
@@ -30,12 +31,6 @@ export const directoryLabels = {
     loading: '正在加载游戏…', loadFailed: '暂时无法加载更多游戏。', stale: '结果已更新，刷新后可继续浏览。', refresh: '刷新',
     remove: (label: string) => '移除' + label, updated_desc: '最近更新', discount_desc: '折扣力度' },
 }
-
-const markets = [
-  { value: 'cn', label: 'CN / CNY', currency: 'CNY', caps: [10, 15, 20, 25] },
-  { value: 'us', label: 'US / USD', currency: 'USD', caps: [5, 10, 15, 20] },
-  { value: 'hk', label: 'HK / HKD', currency: 'HKD', caps: [20, 40, 60, 80] },
-] as const
 
 const listFields = ['system', 'store', 'language'] as const
 const filterFields = ['genre', 'tag', 'tags', ...listFields, 'phase', 'price', 'market', 'min_price', 'max_price', ...dateFilters] as const
