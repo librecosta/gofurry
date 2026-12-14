@@ -1,5 +1,7 @@
 server:
   address: 0.0.0.0:8080
+  # Synthetic token for the isolated container smoke test.
+  web_read_token: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
 logging:
   slow_request: 1s
 storage: null
