@@ -1,3 +1,5 @@
+import { ExternalLink } from '../../external-links'
+import { externalURL, isLocalPath } from '../../external-url'
 import { useCallback, useId, useState, type ComponentPropsWithoutRef, type CSSProperties } from 'react'
 import { Link as RouterLink } from '@tanstack/react-router'
 import { ImageIcon } from '@phosphor-icons/react/dist/ssr/Image'
@@ -63,14 +65,7 @@ export function Banner({ errorLabel = 'Image unavailable', fit = 'contain', sour
 }
 
 function usableImage({ src, alt, href }: LinkedImage) {
-  if (!src.trim() || !alt.trim() || href.includes('\\')) return false
-  if (href.startsWith('/')) return !href.startsWith('//')
-  if (!/^https?:\/\//i.test(href)) return false
-  try {
-    return Boolean(new URL(href).hostname)
-  } catch {
-    return false
-  }
+  return Boolean(src.trim() && alt.trim() && (isLocalPath(href) || externalURL(href)))
 }
 
 function ImagePlacement({ href, width, height, adLabel, errorLabel, fit, source, sponsored, onImageError,
@@ -108,7 +103,7 @@ function ImagePlacement({ href, width, height, adLabel, errorLabel, fit, source,
     'data-advertisement': Boolean(adLabel) || undefined,
     'data-responsive-ad': responsiveAd || undefined,
     'data-fit': fit,
-    rel: sponsored || delivery ? 'sponsored' : undefined,
+    rel: sponsored || delivery ? 'sponsored nofollow' : undefined,
     ref: setElement,
     onClick: (event: React.MouseEvent) => adClick(delivery, event.button),
     onAuxClick: (event: React.MouseEvent) => adClick(delivery, event.button),
@@ -132,5 +127,6 @@ function ImagePlacement({ href, width, height, adLabel, errorLabel, fit, source,
   const pathname = href.split(/[?#]/, 1)[0]
   return href.startsWith('/') && isPublicMainPath(pathname)
     ? <RouterLink {...props} to={pathname} href={href}>{content}</RouterLink>
-    : <a {...props} href={href}>{content}</a>
+    : href.startsWith('/') ? <a {...props} href={href}>{content}</a>
+    : <ExternalLink {...props} href={href}>{content}</ExternalLink>
 }

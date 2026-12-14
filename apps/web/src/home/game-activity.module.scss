@@ -63,25 +63,10 @@
   white-space: nowrap;
 }
 
-.byline, .game p {
+.game p {
   margin: 0;
   color: var(--text-muted);
   font: var(--type-metadata-weight) var(--type-metadata-size)/var(--type-metadata-line) var(--font-sans);
-}
-
-.byline {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-4);
-
-  > a { min-inline-size: 0; }
-  > span:last-child {
-    min-inline-size: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
 }
 
 .upcoming { display: grid; gap: var(--space-12); }

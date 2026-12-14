@@ -68,6 +68,7 @@ type SiteDetail struct {
 	SecondaryCategories  []string           `json:"secondary_categories,omitempty"`
 	Tags                 []NavigationTerm   `json:"tags,omitempty"`
 	FirstPublishedAt     *time.Time         `json:"first_published_at,omitempty"`
+	CoverURL             string             `json:"cover_url,omitempty"`
 	LogoURL              string             `json:"logo_url,omitempty"`
 	Technology           []SiteTechnology   `json:"technology,omitempty"`
 	OperatingStatus      string             `json:"operating_status"`
@@ -126,6 +127,9 @@ func (s *Service) ReadPublishedSite(ctx context.Context, q *dbgen.Queries, publi
 		}
 	}
 	out.LogoURL = s.assets.SiteAssetURL(storage.SiteLogo, row.LogoAssetKey.String)
+	if out.Discoverable {
+		out.CoverURL = s.assets.SiteAssetURL(storage.SiteCover, row.FeaturedCoverAssetKey.String)
+	}
 	for _, address := range addresses {
 		if address.URL = PublicVisitURL(address.URL); address.URL != "" {
 			out.Addresses = append(out.Addresses, address)

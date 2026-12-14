@@ -1,6 +1,10 @@
 import { test, expect } from '@playwright/test'
 import { readFile, writeFile } from 'node:fs/promises'
 
+test('Dev Web never serves private YAML from the project root', async ({ request }) => {
+  expect((await request.get('/config.example.yaml')).status()).toBe(403)
+})
+
 test('Dev SSR links complete SCSS Modules before JavaScript in both system themes', async ({ browser }) => {
   for (const colorScheme of ['light', 'dark'] as const) {
     const context = await browser.newContext({ javaScriptEnabled: false, colorScheme })
@@ -47,6 +51,68 @@ test('Dev Galleries render one section on direct requests and fall back for inva
   } finally {
     await context.close()
   }
+})
+
+test('Gallery external warnings wrap long URLs and keep consent local to the example', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 })
+  await page.goto('/lab/ui/main?section=overlays', { waitUntil: 'networkidle' })
+  await page.getByRole('link', { name: '长地址' }).press('Enter')
+  const dialog = page.getByRole('dialog', { name: '即将离开 GoFurry' })
+  const url = await dialog.getByRole('link', { name: '继续访问' }).getAttribute('href')
+  const address = dialog.getByText(url!, { exact: true })
+  await expect(address).toBeVisible()
+  expect(await address.evaluate(node => {
+    for (let el: Element | null = node; el; el = el.parentElement) {
+      if (el.clientWidth && el.scrollWidth > el.clientWidth) return false
+      if (el.role === 'dialog') return el.getBoundingClientRect().right <= innerWidth
+    }
+    return false
+  })).toBe(true)
+  await dialog.getByRole('button', { name: '关闭外链访问提示' }).click()
+  const notice = page.getByRole('dialog', { name: '关闭外链访问提示' })
+  await notice.getByRole('checkbox').click()
+  await notice.getByRole('button', { name: '确认关闭' }).click()
+  await expect(page.getByRole('switch', { name: '外链访问提示' })).not.toBeChecked()
+  await expect(page.getByRole('switch', { name: 'External link warnings' })).toBeChecked()
+  expect(await page.evaluate(() => localStorage.getItem('gofurry.externalLinkWarnings'))).toBeNull()
+})
+
+test('Editorial milestones end connectors at each row and wrap a fifth item', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/lab/ui/main?section=timelines')
+  const sample = page.getByRole('region', { name: 'Editorial milestones' })
+  const items = sample.getByRole('listitem')
+  await expect(items).toHaveCount(5)
+  await page.waitForLoadState('networkidle')
+  for (const [label, columns] of [['Full width', 4], ['Wrapped', 2], ['Vertical', 1]] as const) {
+    await sample.getByRole('radio', { name: label }).click()
+    await expect.poll(() => items.evaluateAll(nodes => nodes.map(node => ({
+      row: node.getBoundingClientRect().top === nodes[0].getBoundingClientRect().top,
+      line: getComputedStyle(node, '::before').content !== 'none',
+    })))).toEqual(Array.from({ length: 5 }, (_, i) => ({
+      row: i < columns, line: i < 4 && (columns === 1 || (i + 1) % columns !== 0),
+    })))
+  }
+})
+
+test('Game update bylines align mixed scripts and omit absent authors', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/lab/ui/main?section=editorial')
+  const rows = page.getByRole('region', { name: 'Game update metadata' }).locator('p')
+  await expect(rows).toHaveCount(3)
+  await expect(rows.nth(1)).toHaveText('夜游记')
+  const first = rows.first()
+  await expect(first).toHaveText('River Lights 河灯·Studio North')
+  await page.waitForLoadState('networkidle')
+  await page.evaluate(() => document.fonts.ready)
+  const tops = await first.locator('a > span, :scope > span').evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().top))
+  expect(tops).toHaveLength(3)
+  expect(new Set(tops).size).toBe(1)
+  const [width, content, name, author] = await rows.last().evaluate(row => [
+    row.clientWidth, row.scrollWidth, row.firstElementChild!.clientWidth, row.lastElementChild!.clientWidth,
+  ])
+  expect(content).toBe(width)
+  expect(Math.min(name, author)).toBeGreaterThan(width / 3)
 })
 
 test('Timeline dashes flow in sequence, align to the cover and honor reduced motion', async ({ page }) => {

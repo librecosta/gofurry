@@ -1,3 +1,4 @@
+import { ExternalLink, useLinkPreference } from '../external-links'
 import { cx } from '../styles/classes'
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, LayoutGroup, motion } from 'motion/react'
@@ -35,6 +36,7 @@ import { startMaterials } from './start-materials'
 
 export function StartSettings({ open, setOpen }: { open: boolean; setOpen: (open: boolean) => void }) {
   const { locale, themePreference, contentPreference, restrictedSearch, setLocale, setContentPreference, quickAccess, setQuickAccess, showFurrySearch, setShowFurrySearch, showHomepageEntry, setShowHomepageEntry, startMaterial, setStartMaterial, colorTheme, setColorTheme } = useStartPreferences()
+  const links = useLinkPreference(locale)
   const m = useStartMessages()
   const q = useQuickMessages()
   const rail = useRailMessages()
@@ -85,6 +87,9 @@ export function StartSettings({ open, setOpen }: { open: boolean; setOpen: (open
               <fieldset className={styles.field}><legend className={styles.label}>{m.colorTheme}</legend>
                 <ColorThemePicker label={m.colorTheme} value={colorTheme} onChange={setColorTheme} />
               </fieldset>
+              {links && <label className={styles.quickSetting}>{links.label}
+                <StartSwitch checked={links.checked} onCheckedChange={value => links.change(value)} />
+              </label>}
               <label className={styles.quickSetting}>{q.toggle}<StartSwitch checked={quickAccess} onCheckedChange={setQuickAccess} /></label>
               <label className={styles.quickSetting}>{m.showFurrySearch}<StartSwitch checked={showFurrySearch} onCheckedChange={setShowFurrySearch} /></label>
               <button type="button" data-open-wallpapers className={styles.wallpaperSetting} onClick={() => { pendingLibrary.current = true; setOpen(false) }}><span>{locale === 'zh' ? '背景' : 'Background'}</span><span>{locale === 'zh' ? ({ random: '随机', fixed: '固定', off: '关闭' }[preference?.mode ?? 'random']) : preference?.mode ?? 'random'} <CaretRightIcon size={14} /></span></button>
@@ -106,7 +111,7 @@ export function StartSettings({ open, setOpen }: { open: boolean; setOpen: (open
             <Tabs.Panel value="feedback" className={styles.panel}><SettingsFeedback /></Tabs.Panel>
           </SettingsPanels>
         </Tabs.Root></LayoutGroup>
-        <footer className={styles.footer}><GithubLogoIcon size={17} aria-hidden="true" className={styles.githubIcon} /><p className={styles.caption}>{m.githubLead}<a href={goFurryRepository} target="_blank" rel="noopener noreferrer" aria-label={m.github} className={styles.github}>GitHub</a>{m.githubStop}</p></footer>
+        <footer className={styles.footer}><GithubLogoIcon size={17} aria-hidden="true" className={styles.githubIcon} /><p className={styles.caption}>{m.githubLead}<ExternalLink href={goFurryRepository} target="_blank" rel="noreferrer" aria-label={m.github} className={styles.github}>GitHub</ExternalLink>{m.githubStop}</p></footer>
       </Dialog.Popup>
     </Dialog.Portal>}</AnimatePresence>
   </Dialog.Root><WallpaperLibrary open={library} close={() => setLibrary(false)} finalFocus={trigger} /></>
@@ -144,14 +149,14 @@ function SettingsFeedback() {
         <span className={styles.contactAction} aria-hidden="true">{status || icon}</span>
       </>}
     </CopyButton>
-      <a className={cx(controls.glass, styles.contact)} href={goFurryTelegram} target="_blank" rel="noopener noreferrer" data-quick-ignore>
+      <ExternalLink className={cx(controls.glass, styles.contact)} href={goFurryTelegram} target="_blank" rel="noreferrer" data-quick-ignore>
         <PaperPlaneTiltIcon size={18} aria-hidden="true" />
         <span className={styles.contactDetails}>{m.telegram}<span>{goFurryTelegram.slice('https://'.length)}</span></span>
-      </a>
-      <a className={cx(controls.glass, styles.contact)} href={libreCostaX} target="_blank" rel="noopener noreferrer" data-quick-ignore>
+      </ExternalLink>
+      <ExternalLink className={cx(controls.glass, styles.contact)} href={libreCostaX} target="_blank" rel="noreferrer" data-quick-ignore>
         <XLogoIcon size={18} aria-hidden="true" />
         <span className={styles.contactDetails}>X<span>@LibreCostaHQ</span></span>
-      </a>
+      </ExternalLink>
     <CopyButton className={styles.contact} value={email} label={`${m.copyEmail} ${email}`}>
       {(icon, status) => <>
         <EnvelopeSimpleIcon size={18} aria-hidden="true" />

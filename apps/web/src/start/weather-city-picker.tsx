@@ -1,3 +1,4 @@
+import { ExternalLink } from '../external-links'
 import { StartCombobox } from './ui/combobox'
 import { useEffect, useId, useRef, useState } from 'react'
 import { CrosshairIcon } from '@phosphor-icons/react/dist/ssr/Crosshair'
@@ -115,6 +116,6 @@ export function WeatherCityPicker({ selected, active: enabled, locationSource, o
         inputProps={{ ref: input, maxLength: 80, onCompositionStart: () => setComposing(true), onCompositionEnd: () => setComposing(false) }} />
     </div>
     <button className={styles.cityAction} type="button" onClick={() => select(null)}><GlobeIcon size={16} aria-hidden="true" />{m.network}</button>
-    <p className={styles.note}>{m.citySource} <a className={styles.sourceLink} href="https://www.geonames.org" target="_blank" rel="noopener noreferrer">GeoNames</a>{locationSource === 'ip' && <> · {m.locationSource} <a className={styles.sourceLink} href="https://db-ip.com" target="_blank" rel="noopener noreferrer">DB-IP</a></>}</p>
+    <p className={styles.note}>{m.citySource} <ExternalLink className={styles.sourceLink} href="https://www.geonames.org" target="_blank" rel="noreferrer">GeoNames</ExternalLink>{locationSource === 'ip' && <> · {m.locationSource} <ExternalLink className={styles.sourceLink} href="https://db-ip.com" target="_blank" rel="noreferrer">DB-IP</ExternalLink></>}</p>
   </div>
 }

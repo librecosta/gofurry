@@ -98,7 +98,6 @@
 }
 .related { display: grid; gap: var(--space-4); }
 .languageTags { color: var(--text-secondary); }
-.languageTags + div { margin-block-start: var(--space-12); }
 .panel [data-supported='true'] { color: var(--success-text); font-weight: var(--type-ui-weight-emphasis); }
 .panel [data-supported='false'] { color: var(--text-secondary); }
 .requirements {
@@ -112,6 +111,7 @@
   min-inline-size: 0;
   overflow-x: auto;
   overflow-wrap: anywhere;
+  h3 { font: var(--type-content-title-weight) var(--type-content-title-size)/var(--type-content-title-line) var(--font-sans); }
   > :first-child { margin-block-start: 0; }
   > :last-child { margin-block-end: 0; }
   :is(img, video) { max-inline-size: 100%; block-size: auto; }

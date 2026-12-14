@@ -4,11 +4,20 @@ import { CollectionTimeline } from '../../games/collection-timeline'
 import type { Game, GameTimeline } from '../../games/data'
 import { SegmentedControl } from '../../main/ui/choices'
 import { SectionHeader } from '../../main/ui/editorial'
+import { MilestoneTimeline } from '../../main/ui/milestone-timeline'
 import { SerpentineTimeline } from '../../main/ui/serpentine-timeline'
 import { TimelineMarker } from '../../main/ui/timeline-marker'
 import { galleryGame } from './main-games'
 import { Specimen } from './main-specimen'
 import styles from './main-timelines.module.scss'
+
+const milestones = [
+  { date: '2025-02-03', title: 'First sketches', description: 'The artists drew the first maps of the river town.' },
+  { date: '2025-04-16', title: 'Playable demo', description: 'Visitors tried the opening chapter at the festival.' },
+  { date: '2025-07-21', title: 'Community test', description: 'Players explored the market and shared their notes.' },
+  { date: '2025-10-12', title: 'Launch', description: 'The full game arrived on PC in four languages.' },
+  { date: '2026-01-09', title: 'Winter chapter', description: 'A free update opened the frozen docks.' },
+]
 
 const asOf = '2026-12-10'
 const artworkSamples = [0, 1, 2, 3, 11, 15, 6, 7, 8, 19, 10]
@@ -48,20 +57,31 @@ function sampleCards(locale: Locale) {
 
 export function Timelines() {
   const [locale, setLocale] = useState<Locale>('en')
+  const [milestoneWidth, setMilestoneWidth] = useState('wide')
   const [width, setWidth] = useState('wide')
   const [length, setLength] = useState('8')
   const [motion, setMotion] = useState<'flow' | 'static'>('flow')
   const games = sampleCards(locale)
 
   return <Specimen id="timelines" title="Timelines"
-    description="Official game artwork with sample chronology for every release phase."
-    usage={'<SerpentineTimeline>{cards}</SerpentineTimeline>\n<TimelineMarker date={asOfDate} locale={locale} />'}
+    description="Editorial milestones and release timelines with official game artwork."
+    usage={'<MilestoneTimeline items={milestones} />\n<SerpentineTimeline>{cards}</SerpentineTimeline>\n<TimelineMarker date={asOfDate} locale={locale} />'}
     sources={[
+      ['MilestoneTimeline', 'main/ui/milestone-timeline.tsx'],
       ['SerpentineTimeline', 'main/ui/serpentine-timeline.tsx'],
       ['TimelineMarker', 'main/ui/timeline-marker.tsx'],
       ['GameCard', 'games/game-card.tsx'],
     ]}>
     <div className={styles.examples}>
+      <section className={styles.phase} aria-label="Editorial milestones">
+        <SectionHeader title="Editorial milestones" as="h3" />
+        <SegmentedControl label="Milestone width" value={milestoneWidth} onChange={setMilestoneWidth} choices={[
+          { value: 'wide', label: 'Full width' }, { value: 'medium', label: 'Wrapped' }, { value: 'narrow', label: 'Vertical' },
+        ]} />
+        <div className={styles.preview} data-width={milestoneWidth}>
+          <MilestoneTimeline items={milestones} />
+        </div>
+      </section>
       <section className={styles.phase} aria-label="Serpentine geometry">
         <SectionHeader title="Serpentine geometry" as="h3" />
         <div className={styles.controls}>

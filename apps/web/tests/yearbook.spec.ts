@@ -9,7 +9,7 @@ const site = `/sites/${id}/example-community`
 const yearbook = site + '/yearbook/2025'
 const collection = `${api}/api/v1/sites/${id}/yearbooks`
 
-test('channel yearbook uses a temporary current-year redirect, localized reports and visibility headers', async ({ request, browser }) => {
+test('channel yearbook uses a temporary current-year redirect, localized reports and visibility headers', async ({ request, browser, context: visitor }) => {
   const year = new Date().getUTCFullYear()
   for (const [base, locale, alternate] of [[sfw, 'en', '/zh'], [preview, 'en', '/zh']]) {
     for (const channel of ['games', 'sites']) {
@@ -23,14 +23,21 @@ test('channel yearbook uses a temporary current-year redirect, localized reports
         expect(missing.status()).toBe(404)
         expect(missing.headers()['cache-control']).toBe('no-store')
       }
-      if (base === preview) await setContentMode(request, preview, 'NSFW')
-      const report = await request.get(`${entry}/${year}`)
-      if (base === preview) await setContentMode(request, preview, 'SFW')
+      // Switching back to SFW retains consent. Keep anonymous redirect and 404 checks cookie-free.
+      const reader = base === preview ? visitor.request : request
+      if (base === preview) await setContentMode(reader, preview, 'NSFW')
+      const report = await reader.get(`${entry}/${year}`)
       expect(report.status()).toBe(200)
       if (base === preview) {
         expect(report.headers()['cache-control']).toBe('private, no-store')
         expect(report.headers().vary).toMatch(/cookie/i)
         expect(report.headers()['x-robots-tag']).toMatch(/noindex/i)
+
+        await setContentMode(reader, preview, 'SFW')
+        const accepted = await reader.get(entry, { maxRedirects: 0 })
+        expect(accepted.status()).toBe(302)
+        expect(accepted.headers()['cache-control']).toBe('private, no-store')
+        expect(accepted.headers().vary).toMatch(/cookie/i)
       } else {
         expect(report.headers()['cache-control']).toBe('public, max-age=0, must-revalidate')
       }
@@ -67,10 +74,12 @@ test('channel yearbook uses a temporary current-year redirect, localized reports
       await historical.click()
       await expect(page).toHaveURL(new RegExp(`/games/yearbook/${selected}$`))
       await expect(page.getByRole('heading', { level: 1, name: `${selected} 游戏年鉴` })).toBeVisible()
-      await page.getByRole('button', { name: '下一年度' }).click()
+      await expect(page.getByRole('link', { name: '下一年度' })).toHaveAttribute('href', `/zh/games/yearbook/${year}`)
+      await page.getByRole('link', { name: '下一年度' }).click()
       await expect(page).toHaveURL(new RegExp(`/games/yearbook/${year}$`))
       await expect(page.getByRole('heading', { level: 1, name: `${year} 游戏年鉴` })).toBeVisible()
-      await page.getByRole('button', { name: '上一年度' }).click()
+      await expect(page.getByRole('link', { name: '上一年度' })).toHaveAttribute('href', `/zh/games/yearbook/${selected}`)
+      await page.getByRole('link', { name: '上一年度' }).click()
       await expect(page).toHaveURL(new RegExp(`/games/yearbook/${selected}$`))
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
@@ -167,7 +176,7 @@ test('published yearbook is indexed in its own locale and linked from the Site',
     expect(response.headers()['vary']).toMatch(/cookie/i)
     const html = await response.text()
     expect(html).toContain(`<html lang="${locale}"`)
-    expect(html).toContain(`<title>${title}</title>`)
+    expect(html).toContain(`<title>${title} · GoFurry</title>`)
     expect(html).toContain(`rel="canonical" href="${origin}${prefix}${yearbook}"`)
     expect(html).not.toContain('untrusted.example')
     expect(html).not.toContain('PRIVATE-FIXTURE')

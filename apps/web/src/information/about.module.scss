@@ -112,86 +112,14 @@ a.card {
 .archiveIcon { color: var(--chart-amber); }
 
 .story {
-  margin-block-start: var(--space-12);
+  margin-block: var(--space-12) var(--space-24);
 
   p + p { margin-block-start: var(--space-12); }
-}
-
-.timeline {
-  --timeline-marker: var(--space-12);
-  --timeline-axis: calc(var(--type-ui-line) / 2);
-  display: grid;
-  gap: var(--space-24);
-  margin: var(--space-24) 0 0;
-  padding: 0;
-  list-style: none;
-
-  li {
-    position: relative;
-    min-inline-size: 0;
-    padding-inline-start: var(--space-24);
-
-    &::before, &::after { content: ''; position: absolute; }
-
-    &::before {
-      inset-block: var(--timeline-axis) calc(0px - var(--space-24) - var(--timeline-axis));
-      inset-inline-start: calc(var(--timeline-marker) / 2 - 0.5px);
-      inline-size: 1px;
-      background: var(--divider);
-    }
-
-    &::after {
-      box-sizing: border-box;
-      inset-block-start: calc(var(--timeline-axis) - var(--timeline-marker) / 2);
-      inset-inline-start: 0;
-      inline-size: var(--timeline-marker);
-      block-size: var(--timeline-marker);
-      border: 2px solid var(--text-muted);
-      border-radius: var(--radius-full);
-      background: var(--page-background);
-    }
-
-    &:last-child::before { content: none; }
-    &:last-child::after {
-      padding: 2px;
-      border-color: var(--brand-navigation);
-      background: var(--brand-navigation) content-box;
-    }
-  }
-
-  time {
-    display: block;
-    margin-block-end: var(--space-8);
-    color: var(--text-secondary);
-    font: var(--type-ui-weight) var(--type-ui-size)/var(--type-ui-line) var(--font-sans);
-    font-variant-numeric: tabular-nums;
-  }
 }
 
 @container (min-width: 520px) {
   .products, .principles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .products { grid-auto-rows: 1fr; }
-}
-
-@container (min-width: 620px) {
-  .timeline {
-    --timeline-axis: calc(var(--type-ui-line) + var(--space-16));
-    grid-template-columns: repeat(auto-fit, minmax(192px, 1fr));
-    column-gap: 0;
-
-    time { margin-block-end: var(--space-32); }
-
-    li {
-      padding-inline: 0 var(--space-20);
-
-      &::before {
-        inset-block: calc(var(--timeline-axis) - 0.5px) auto;
-        inset-inline: calc(var(--timeline-marker) / 2) calc(var(--timeline-marker) / -2);
-        inline-size: auto;
-        block-size: 1px;
-      }
-    }
-  }
 }
 
 .librecosta {

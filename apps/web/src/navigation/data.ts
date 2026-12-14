@@ -1,3 +1,4 @@
+import { externalURL } from '../external-url'
 import { defaultStringifySearch } from '@tanstack/react-router'
 import { localizedPath } from '../locale-path'
 import type { Locale } from '../locale-path'
@@ -72,9 +73,8 @@ export function apiQuery(criteria: Criteria, locale: Locale, cursor?: string, pa
 }
 
 export function safeBusinessURL(raw?: string) {
-  if (!raw || raw.length > 2048 || /[\\\p{Cc}\s]/u.test(raw)) return
-  const url = URL.parse(raw)
-  if (url && (url.protocol === 'https:' || url.protocol === 'http:') && !url.username && !url.password && !url.hash) return url.href
+  const url = raw && raw.length <= 2048 && externalURL(raw)
+  if (url && !url.hash) return url.href
 }
 export function safeImageURL(raw: string | undefined, role: 'logo' | 'cover') {
   if (!raw || raw.length > 2048) return

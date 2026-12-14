@@ -1,11 +1,13 @@
+import { text } from './messages'
+import { withCampaign } from '../catalog/campaign'
 import { webConfig } from '../web-config.server'
 import { readCatalogAPI } from '../catalog/read-api.server'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequest, setResponseStatus } from '@tanstack/react-start/server'
 import { notFound, redirect } from '@tanstack/react-router'
 import { entityPath, isPublicID } from '../catalog/public-path'
-import { websiteMetadata } from '../catalog/metadata'
-import { publicOrigin } from '../catalog/public-origin.server'
+import { errorHead, websiteMetadata } from '../catalog/metadata'
+import { pageContext, type PageContext } from '../catalog/public-origin.server'
 import type { CatalogParams } from '../catalog/detail'
 import { defaultLocale } from '../locale-path'
 import type { Locale } from '../locale-path'
@@ -15,7 +17,7 @@ import { countries, newsArticleID, profileMediaURL, profileTab, storyURL, validA
 
 type Identity = { id: string; locale: Locale }
 type Extra = Identity & { app?: string; country?: Country; range?: number; after?: string }
-type Page = { state: 'ready'; profile: Profile; origin: string }
+type Page = { state: 'ready'; profile: Profile } & PageContext
 export type ProfilePage = Identity & (Page & { article?: NewsArticle | null; articleID?: string } | { state: 'unavailable' })
 
 function validate<T extends Identity>(input: T): T {
@@ -63,7 +65,7 @@ const readProfile = createServerFn({ method: 'GET' }).validator(validate<Identit
     if (!identityOK(p, data.id) || !Array.isArray(p.sources) || p.sources.length > 16 ||
       !Array.isArray(p.related) || p.related.length > 6 || p.related.some(item => !identityOK(item)) ||
       !Array.isArray(p.news?.items) || p.news.items.length > 6) throw new Error('Invalid profile')
-    return { state: 'ready', profile: p, origin: publicOrigin() }
+    return { state: 'ready', profile: p, ...pageContext() }
   } catch {
     setResponseStatus(503)
     return { state: 'unavailable' }
@@ -140,28 +142,30 @@ export async function loadGameProfile(params: CatalogParams, pathname: string, s
   const canonicalPath = entityPath('games', id, result.profile.slug, locale)
   const tab = profileTab(paramsSearch.get('tab'))
   const articlePath = articleID ? '?article=' + articleID + '#news' : tab === 'overview' ? '' : '?tab=' + tab
-  if (pathname !== canonicalPath) throw redirect({ href: canonicalPath + articlePath, statusCode: 301, headers: { 'Cache-Control': 'no-store' } })
+  if (pathname !== canonicalPath) throw redirect({ href: withCampaign(canonicalPath + articlePath, search), statusCode: 301, headers: { 'Cache-Control': 'no-store' } })
   const fullArticle = articleID ? await readGameArticle({ data: { id, locale, article: articleID }, signal }) : undefined
   return { ...result, locale, id, articleID, article: fullArticle }
 }
 
 export function profileHead(page?: ProfilePage) {
-  if (page?.state !== 'ready') return { meta: [{ name: 'robots', content: 'noindex' }] }
-  const { profile, origin, id, locale } = page
-  const translation = profile.localizations.find(c => c.locale === locale)
-  const display = translation ?? profile.localizations[0]
+  if (!page) return {}
+  if (page.state !== 'ready') return errorHead(page.locale, page.state)
+  const { profile, origin, id, locale, mode } = page
+  const display = profile.localizations.find(c => c.locale === locale) ?? profile.localizations[0]
   const name = display?.name ?? id
-  const cover = profileMediaURL(profile.gallery_presentation?.cover?.full_url ?? profile.gallery_presentation?.cover?.thumbnail_url)
-  const canonical = translation ? new URL(entityPath('games', id, profile.slug, locale), origin).href : undefined
-  return {
-    meta: [...websiteMetadata(name, translation?.summary, canonical),
-      ...(cover ? [{ property: 'og:image', content: cover }] : []),
-      ...(!translation ? [{ name: 'robots', content: 'noindex, follow' }] : []),
-    ],
-    links: [...(canonical ? [{ rel: 'canonical', href: canonical }] : []), ...profile.localizations.map(c => ({
-      rel: 'alternate', hrefLang: c.locale, href: new URL(entityPath('games', id, profile.slug, c.locale), origin).href,
-    }))],
-  }
+  const zh = locale === 'zh'
+  const cover = profile.gallery_presentation?.cover ?? profile.cover
+  const platforms = profile.runtime_platforms?.map(system => text[locale][system]) ?? []
+  const genres = profile.taxonomy?.filter(term => term.role !== 'tag').map(term => term.name) ?? []
+  return websiteMetadata({
+    locale, mode, url: new URL(entityPath('games', id, profile.slug, locale), origin).href,
+    languages: profile.localizations.map(item => item.locale),
+    title: name + (zh ? ' · 游戏资料 · GoFurry' : ' · Game Details · GoFurry'),
+    description: display?.summary?.trim() || (zh ? `查看 GoFurry 收录的《${name}》及其发行信息。` : `Explore the GoFurry profile and release information for ${name}.`),
+    keywords: [name, ...genres.slice(0, 2), ...platforms, zh ? '兽圈游戏' : 'furry games'],
+    cover: profileMediaURL(cover?.full_url) ?? profileMediaURL(cover?.thumbnail_url),
+    entity: { '@type': 'VideoGame', name, gamePlatform: platforms.length ? platforms : undefined },
+  })
 }
 
 export function profileHeaders(page?: ProfilePage): Record<string, string> {

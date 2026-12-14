@@ -1,1 +1,5 @@
 api_origin: http://gofurry-api:8080
+public_origin: https://smoke.example
+# Synthetic test keys. Only the read token is shared with the API fixture.
+web_read_token: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+nsfw_confirmation_key: AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE

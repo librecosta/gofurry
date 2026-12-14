@@ -92,7 +92,7 @@ func TestNativeV2Results(t *testing.T) {
 	const newPrice = `{"app_id":440,"tier":"observed_storefront","source_url":"https://store.steampowered.com/api/appdetails","state":"priced","amounts":{"currency":"USD","initial":200,"final":120,"discount_percent":40}}`
 	const players = `{"app_id":440,"tier":"official_api","source_url":"https://api.steampowered.com/ISteamUserStats/GetNumberOfCurrentPlayers/v1/","player_count":0,"result":1}`
 	const news = `{"app_id":440,"tier":"official_api","source_url":"https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/","items":[{"gid":"33","title":"Fixture News","url":"https://store.steampowered.com/news/app/440/view/33","published_at":"2026-12-01T10:00:00Z"}]}`
-	const english = `{"event_gid":"11","announcement_gid":"22","event_name":"Fixture","headline":"English","raw_body":"[b]Update[/b]","url":"https://store.steampowered.com/news/app/440/view/22","language":0,"published":true,"hidden":false,"tags":[],"post_time":1600000000}`
+	const english = `{"author":"Studio","event_gid":"11","announcement_gid":"22","event_name":"Fixture","headline":"English","raw_body":"[b]Update[/b]","url":"https://store.steampowered.com/news/app/440/view/22","language":0,"published":true,"hidden":false,"tags":[],"post_time":1600000000}`
 	const chinese = `{"event_gid":"11","announcement_gid":"22","clan_steam_id":"103582791429521412","event_name":"Fixture","headline":"Chinese","raw_body":"更新","url":"https://store.steampowered.com/news/?emclan=103582791429521412&emgid=11","language":6,"published":true,"hidden":false,"tags":[],"post_time":1600000000}`
 	const media = `{"app_id":440,"images":{},"screenshots":[{"screenshot_id":"0","order":0,"thumbnail_url":"https://shared.steamstatic.com/steam/apps/440/shot_thumb.jpg","full_url":"https://shared.steamstatic.com/steam/apps/440/shot.jpg"}],"movies":[{"movie_id":"1","order":0,"name":"Trailer","thumbnail_url":"https://cdn.cloudflare.steamstatic.com/steam/apps/440/poster.jpg","sources":{"mp4_480":"https://cdn.cloudflare.steamstatic.com/steam/apps/440/480.mp4","mp4_max":"https://cdn.cloudflare.steamstatic.com/steam/apps/440/max.mp4","webm_480":"https://cdn.cloudflare.steamstatic.com/steam/apps/440/480.webm","webm_max":"https://cdn.cloudflare.steamstatic.com/steam/apps/440/max.webm","hls_h264":"https://cdn.cloudflare.steamstatic.com/steam/apps/440/hls.m3u8","dash_h264":"https://cdn.cloudflare.steamstatic.com/steam/apps/440/dash.mpd","dash_av1":"https://cdn.cloudflare.steamstatic.com/steam/apps/440/av1.mpd"}}],"truncated":false}`
 	truncated := false
@@ -234,7 +234,7 @@ func TestNativeV2Results(t *testing.T) {
 	require(s.Tick(ctx))
 	count(1, "SELECT count(*) FROM game_source_metadata WHERE game_source_id=$1 AND epoch IS NULL AND payload->>'name'=$2 AND egress_region=$3", source, detailsName, egress)
 	count(1, `SELECT count(*) FROM games g JOIN game_localizations l ON l.game_id=g.id
-         WHERE g.id=$1 AND g.revision=1 AND l.locale='en' AND l.name='Editorial name' AND l.summary='Editorial summary'
+         WHERE g.id=$1 AND g.revision=2 AND l.locale='en' AND l.name='Editorial name' AND l.summary='Editorial summary'
           AND l.text_source_id IS NULL AND l.text_observation_id IS NULL`, game)
 	count(0, "SELECT count(*) FROM harvest_v2_result_current WHERE provider='steam' AND egress_region=$1", productEgress)
 	count(2, "SELECT count(*) FROM game_steam_events WHERE game_source_id=$1 AND target_id IS NULL AND requested_locale IS NULL", source)
@@ -248,8 +248,8 @@ func TestNativeV2Results(t *testing.T) {
 	count(1, "SELECT count(*) FROM game_evidence_news WHERE gid='33' AND value->>'title'='Fixture News'")
 	count(2, `SELECT count(*) FROM game_asset_variants p JOIN game_assets a ON a.id=p.asset_id WHERE a.game_id=$1 AND a.source_role='library_capsule'
 	  AND p.variant_key IN ('standard','2x') AND a.source_candidate`, game)
-	count(8, `SELECT count(*) FROM game_asset_variants p JOIN game_assets a ON a.id=p.asset_id WHERE a.game_id=$1 AND a.source_role='movie'`, game)
-	count(2, `SELECT count(*) FROM game_asset_variants p JOIN game_assets a ON a.id=p.asset_id WHERE a.game_id=$1 AND a.source_role='screenshot'`, game)
+	count(8, `SELECT count(*) FROM game_asset_variants p JOIN game_assets a ON a.id=p.asset_id WHERE a.game_id=$1 AND a.source_candidate AND a.source_role='movie'`, game)
+	count(2, `SELECT count(*) FROM game_asset_variants p JOIN game_assets a ON a.id=p.asset_id WHERE a.game_id=$1 AND a.source_candidate AND a.source_role='screenshot'`, game)
 	require(s.Tick(ctx))
 	require(s.Tick(ctx))
 	count(1, "SELECT count(*) FROM harvest_v2_result_sync WHERE provider='steam' AND cursor='steam15'")
@@ -313,6 +313,10 @@ func TestNativeV2Results(t *testing.T) {
 	const resources = `SELECT count(*) FROM game_asset_variants WHERE asset_id=$1`
 	count(8, resources, movie)
 	count(1, resources+` AND variant_key='full' AND url LIKE '%/shot.jpg'`, screenshot)
+	count(3, "SELECT count(*) FROM game_asset_library WHERE game_id=$1", game)
+	count(2, "SELECT count(*) FROM game_asset_presentation_items WHERE game_id=$1 AND surface='draft' AND slot='gallery'", game)
+	count(1, "SELECT count(*) FROM game_asset_presentation_items WHERE game_id=$1 AND surface='draft' AND slot='portrait'", game)
+	count(0, "SELECT count(*) FROM game_asset_presentations WHERE game_id=$1 AND surface='published'", game)
 	partialRich := strings.Replace(rich, `"is_free":false`, `"invalid":["website"],"is_free":false`, 1)
 	delta("steam19", entry(19, "rich_details", `{"language":"english","market":"HK"}`, "6", "partial", partialRich, now.Add(-2*time.Hour)))
 	count(1, "SELECT count(*) FROM harvest_v2_result_current WHERE provider='steam' AND section='rich_details' AND position=19 AND partial")
@@ -325,6 +329,42 @@ func TestNativeV2Results(t *testing.T) {
 		delta("legacy"+gid, item)
 	}
 	count(2, "SELECT count(DISTINCT occurrence_key) FROM game_steam_events WHERE game_source_id=$1 AND event_gid='0' AND eligible", source)
+	// Language support is app-wide. Requests in either locale may update it,
+	// while AppDetails, incomplete pages and late results cannot downgrade it.
+	const zhTable = `{"language":"schinese","market":"CN"}`
+	const columns = `{"app_id":440,"source_surface":"store_browse","items":[{"elanguage":6,"supported":true,"subtitles":true,"full_audio":false},{"elanguage":10,"supported":false,"subtitles":false,"full_audio":true}]}`
+	const changed = `{"app_id":440,"source_surface":"store_browse","items":[{"eadditionallanguage":10,"supported":true,"subtitles":false,"full_audio":false}]}`
+	readLanguages := func() []catalog.SteamLanguageFact {
+		t.Helper()
+		facts, err := catalog.New(pool).SteamManagementFacts(ctx, "1111111111111111", productEgress)
+		require(err)
+		return facts.Languages
+	}
+	appDetails := func(at time.Time) {
+		t.Helper()
+		require(saveSteamCanonicalInput(ctx, qReplay, steamCanonicalInput{BindingID: replay.BindingID, Locale: "en", Market: "us", Egress: egress,
+			ObservationID: uuid.NewV7(), ObservedAt: timestamp(at), ConfirmedAt: timestamp(at),
+			Payload: []byte(`{"supported_languages":"English","languages":[{"code":"en","steam_name":"English","known":true}]}`)}))
+	}
+	appDetails(now.Add(-time.Minute))
+	if langs := readLanguages(); len(langs) != 1 || langs[0].Code != "en" || langs[0].Interface != nil || langs[0].Subtitles != nil {
+		t.Fatalf("unexpected AppDetails fallback: %+v", langs)
+	}
+	delta("steam22", entry(22, "languages", zhTable, "1", "updated", columns, now.Add(-2*time.Hour)))
+	delta("steam23", entry(23, "languages", zhTable, "1", "updated", columns, now.Add(-2*time.Hour)))
+	delta("steam24", entry(24, "languages", mediaKey, "2", "partial", changed, now.Add(-time.Hour)))
+	appDetails(now)
+	count(1, "SELECT count(*) FROM steam_game_daily_facts WHERE kind='languages' AND value->>'source_surface'='store_browse'")
+	if langs := readLanguages(); len(langs) != 2 || langs[0].Code != "zh-Hans" || !*langs[0].Subtitles || *langs[0].FullAudio || *langs[1].Interface || !*langs[1].FullAudio {
+		t.Fatalf("unexpected Steam languages: %+v", langs)
+	}
+	delta("steam25", entry(25, "languages", mediaKey, "2", "updated", changed, now.Add(-30*time.Minute)))
+	delta("steam26", entry(26, "languages", zhTable, "3", "updated", columns, now.Add(-45*time.Minute)))
+	if langs := readLanguages(); len(langs) != 1 || langs[0].Code != "ca" || *langs[0].Subtitles {
+		t.Fatalf("expected only Catalan after replacement: %+v", langs)
+	}
+	count(0, "SELECT count(*) FROM harvest_v2_result_history WHERE section='languages'")
+	count(1, "SELECT count(*) FROM games WHERE id=$1 AND status='draft' AND draft_information='{}' AND published_information='{}'", game)
 	scenario.Store(2)
 	require(s.Tick(ctx))
 	count(1, "SELECT count(*) FROM harvest_v2_result_gaps WHERE provider='steam' AND reason='history_expired'")
@@ -340,6 +380,7 @@ func TestNativeV2Results(t *testing.T) {
 	}
 	count(1, "SELECT count(*) FROM harvest_v2_result_sync WHERE provider='steam' AND cursor='steam30'")
 	count(4, "SELECT count(*) FROM game_price_observations WHERE game_source_id=$1", source)
+	count(3, "SELECT count(*) FROM game_asset_presentation_items WHERE game_id=$1 AND surface='draft'", game)
 
 	unboundGame, unboundSource := uuid.NewV7(), uuid.NewV7()
 	tx, err = pool.Begin(ctx)
@@ -378,9 +419,11 @@ func TestNativeV2Results(t *testing.T) {
 	tx, err = pool.Begin(ctx)
 	require(err)
 	q := dbgen.New(tx)
+	_, err = tx.Exec(ctx, "UPDATE game_steam_events SET hidden=true WHERE id=$1", article)
+	require(err)
 	duplicateMedia := entry(40, "assets", `{"language":"english","market":"US","section":"assets"}`, "8", "updated", string(assetsBody), now.Add(-time.Minute))
 	duplicateHour := entry(41, "players", "{}", "1", "sample", players, firstPlayer.Add(10*time.Minute))
-	revised := entry(42, "event_article", en, "c", "updated", strings.Replace(english, "[b]Update[/b]", "[b]Updated article[/b]", 1), now.Add(-time.Minute))
+	revised := entry(42, "event_article", en, "c", "updated", strings.Replace(strings.Replace(english, `"author":"Studio",`, "", 1), "[b]Update[/b]", "[b]Updated article[/b]", 1), now.Add(-time.Minute))
 	for _, item := range []v2Result{duplicateMedia, duplicateHour, revised} {
 		item.EgressRegion = "us"
 		require(projectV2Result(ctx, q, "steam", uuid.NewV7(), item, true))
@@ -388,7 +431,22 @@ func TestNativeV2Results(t *testing.T) {
 	require(tx.Commit(ctx))
 	count(1, "SELECT count(*) FROM game_source_media WHERE game_source_id=$1 AND capability='steam.assets'", source)
 	count(2, "SELECT count(*) FROM game_player_daily d CROSS JOIN LATERAL jsonb_each(d.samples) p WHERE d.game_source_id=$1", source)
-	count(1, "SELECT count(*) FROM game_steam_events WHERE id=$1 AND egress_region='jp' AND actual_egress_region='us'", article)
+	count(1, "SELECT count(*) FROM game_steam_events WHERE id=$1 AND egress_region='jp' AND actual_egress_region='us' AND hidden AND metadata->>'author'='Studio'", article)
+	// Restore the visible fixture for the separate public rating checks.
+	_, err = pool.Exec(ctx, "UPDATE game_steam_events SET hidden=false WHERE id=$1", article)
+	require(err)
+	// An operator's removal must survive a subsequent change to a source URL.
+	editor := catalog.New(pool)
+	const publicID = "1111111111111111"
+	var revision int64
+	require(pool.QueryRow(ctx, "SELECT revision FROM games WHERE id=$1", game).Scan(&revision))
+	receipt := dbgen.RecordManagementOperationParams{ActorID: uuid.NewV7(), ActorName: "Editor", ActorRole: "operator", RequestID: uuid.NewV7(), Action: "game.asset_presentation"}
+	edited, err := editor.Manage(ctx, receipt, func(ctx context.Context, s *catalog.Service, _ *dbgen.Queries) (catalog.ManagementResult, error) {
+		return s.EditGameAssetPresentation(ctx, publicID, catalog.GameAssetPresentationEdit{
+			Revision: revision, Locale: "en", Remove: []catalog.GameAssetPosition{{Slot: "gallery", Position: 1000}},
+		})
+	})
+	require(err)
 	tx, err = pool.Begin(ctx)
 	require(err)
 	q = dbgen.New(tx)
@@ -397,7 +455,16 @@ func TestNativeV2Results(t *testing.T) {
 	require(projectV2Result(ctx, q, "steam", uuid.NewV7(), changedShot, true))
 	require(tx.Commit(ctx))
 	count(1, resources+` AND variant_key='full' AND url LIKE '%/changed-shot.jpg'`, screenshot)
+	count(1, "SELECT count(*) FROM games WHERE id=$1 AND revision=$2", game, edited.Revision)
+	count(1, "SELECT count(*) FROM game_asset_presentation_items WHERE game_id=$1 AND slot='gallery'", game)
+	count(0, "SELECT count(*) FROM game_asset_presentation_items WHERE game_id=$1 AND slot='gallery' AND position=1000", game)
+	count(1, `SELECT count(*) FROM game_asset_library l JOIN game_asset_variants v ON v.asset_id=l.asset_id
+	  WHERE l.game_id=$1 AND v.url LIKE '%/changed-shot.jpg'`, game)
 	count(8, resources, movie)
+	// Superseded resources survive only while a presentation still uses them.
+	count(0, `SELECT count(*) FROM game_asset_library l JOIN game_asset_variants v ON v.asset_id=l.asset_id
+	  WHERE l.game_id=$1 AND v.url LIKE '%/shot.jpg'
+	  AND NOT EXISTS (SELECT FROM game_asset_presentation_items i WHERE i.asset_id=l.asset_id)`, game)
 	count(2, `SELECT count(*) FROM game_assets WHERE game_source_id=$1 AND source_candidate AND source_role IN ('screenshot','movie')`, source)
 
 	t.Run("published_steam_visibility", func(t *testing.T) {

@@ -133,7 +133,7 @@ func TestNativeFirstCollectionDelivery(t *testing.T) {
 	}
 	input := <-requests
 	if input.Execution != "manual" || input.Refresh || !slices.Equal(input.SourceKeys, []string{"4080000003"}) ||
-		!slices.Equal(input.Kinds, []string{"steam.details", "steam.assets", "steam.events", "steam.players"}) {
+		!input.History || !slices.Equal(input.Kinds, []string{"steam.details", "steam.assets", "steam.events", "steam.players", "steam.price"}) {
 		t.Fatalf("unexpected first collection: %+v", input)
 	}
 	if processed, err := collector.deliverFirstCollection(ctx, q); processed || err != nil {

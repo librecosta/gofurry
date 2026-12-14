@@ -102,7 +102,7 @@ func (s *Service) EditGameAssetPresentation(ctx context.Context, id string, in G
 		return ManagementResult{}, ErrGamePublicationIdentity
 	}
 	n := len(in.Set) + len(in.Remove)
-	if n == 0 || n > gameAssetBatchSize || in.Locale != "en" && in.Locale != "zh" && in.Locale != "und" {
+	if n == 0 || in.Locale != "en" && in.Locale != "zh" && in.Locale != "und" {
 		return ManagementResult{}, ErrInvalid
 	}
 	seen := make(map[GameAssetPosition]bool, n)

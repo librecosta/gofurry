@@ -22,10 +22,10 @@ async function assets(context: BrowserContext, failed = false) {
 
 test('bilingual SSR, canonical URLs, ordered editorial layout and projected data', async ({ request }) => {
   const routes = [
-    [sfw, '/zh/sites', 'zh', '网站发现', 'https://sfw.catalog.example'], [sfw, '/sites', 'en', 'Discover sites', 'https://sfw.catalog.example'],
-    [preview, '/sites', 'en', 'Discover sites', preview], [preview, '/zh/sites', 'zh', '网站发现', preview],
-    [sfw, '/zh/sites/directory', 'zh', '网站目录', 'https://sfw.catalog.example'], [sfw, '/sites/directory', 'en', 'Site directory', 'https://sfw.catalog.example'],
-    [preview, '/sites/directory', 'en', 'Site directory', preview], [preview, '/zh/sites/directory', 'zh', '网站目录', preview],
+    [sfw, '/zh/sites', 'zh', '发现兽圈网站', 'https://sfw.catalog.example'], [sfw, '/sites', 'en', 'Discover Furry Websites', 'https://sfw.catalog.example'],
+    [preview, '/sites', 'en', 'Discover Furry Websites', preview], [preview, '/zh/sites', 'zh', '发现兽圈网站', preview],
+    [sfw, '/zh/sites/directory', 'zh', '兽圈网站目录', 'https://sfw.catalog.example'], [sfw, '/sites/directory', 'en', 'Furry Website Directory', 'https://sfw.catalog.example'],
+    [preview, '/sites/directory', 'en', 'Furry Website Directory', preview], [preview, '/zh/sites/directory', 'zh', '兽圈网站目录', preview],
   ] as const
   for (const [base, path, lang, title, origin] of routes) {
     const response = await request.get(base + path)
@@ -111,12 +111,13 @@ test('discovery links, reviewed images, safe native visit and locale fallback', 
   await expect(primary.getByRole('link', { name: '松林兽圈', exact: true })).toHaveAttribute('href', '/zh/sites/' + id + '/field-guide-1')
   await expect(primary.locator('img[src$=".webp"]')).toHaveAttribute('loading', 'lazy')
   const visit = primary.getByRole('link', { name: /^访问网站/ })
-  await expect(visit).toHaveAttribute('rel', 'noopener noreferrer')
+  await expect(visit).toHaveAttribute('rel', 'noopener')
   const sent = page.waitForRequest(request => request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/' + id + '/interactions'))
   const tab = context.waitForEvent('page')
   await visit.focus()
   await expect(visit).toBeFocused()
   await visit.press('Enter')
+  await page.getByRole('dialog').getByRole('link', { name: '继续访问' }).press('Enter')
   const destination = await tab
   await expect(destination.locator('body')).toHaveText('Destination fixture')
   expect(await destination.evaluate(() => window.opener)).toBeNull()

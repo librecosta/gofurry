@@ -72,6 +72,30 @@ func (q *Queries) AddSiteWebV2Change(ctx context.Context, arg AddSiteWebV2Change
 	return result.RowsAffected(), nil
 }
 
+const managementSiteHTML = `-- name: ManagementSiteHTML :one
+SELECT r.source_key,r.data,r.observed_at
+FROM sites s
+JOIN site_addresses a ON a.site_id=s.id AND a.active AND a.kind='primary'
+JOIN site_address_periods p ON p.address_id=a.id AND p.kind='primary' AND p.effective_until IS NULL
+JOIN site_web_v2_current w ON w.address_id=a.id AND w.site_id=s.id AND w.section='html'
+JOIN harvest_v2_result_current r ON r.id=w.observation_id AND r.provider='web' AND NOT r.partial
+WHERE s.public_id=$1 AND w.observed_at>=p.effective_from
+ORDER BY w.observed_at DESC,w.position DESC LIMIT 1
+`
+
+type ManagementSiteHTMLRow struct {
+	SourceKey  string             `json:"source_key"`
+	Data       []byte             `json:"data"`
+	ObservedAt pgtype.Timestamptz `json:"observed_at"`
+}
+
+func (q *Queries) ManagementSiteHTML(ctx context.Context, publicID string) (ManagementSiteHTMLRow, error) {
+	row := q.db.QueryRow(ctx, managementSiteHTML, publicID)
+	var i ManagementSiteHTMLRow
+	err := row.Scan(&i.SourceKey, &i.Data, &i.ObservedAt)
+	return i, err
+}
+
 const putSiteWebV2Coverage = `-- name: PutSiteWebV2Coverage :exec
 INSERT INTO site_web_v2_coverage
 (site_id,address_id,source_key,capability,scope_key,month,day_mask,first_confirmed_at,last_confirmed_at,last_result,address_from)

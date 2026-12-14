@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { localizedPath, type Locale } from '../../locale-path'
 import { houseAdvertisement } from '../../home/advertisements'
 import { featuredBanners } from '../../home/featured-banners'
-import { tool4furryOrigin } from '../../main/destinations'
+import { tool4furryOrigin } from '../../external-url'
 import { BannerCarousel } from '../../main/ui/banner-carousel'
 import { SegmentedControl } from '../../main/ui/choices'
 import {

@@ -1,5 +1,5 @@
 import { localizedPath, type Locale } from '../locale-path'
-import { tool4furryOrigin } from '../main/destinations'
+import { tool4furryOrigin } from '../external-url'
 import type { BannerProps } from '../main/ui/linked-media'
 
 const features = [

@@ -1,18 +1,13 @@
 import type { ReactNode } from 'react'
 import { localizedPath, type Locale } from '../locale-path'
 import { goFurryRepository } from '../community-links'
-import { goFurryOrigin, libreCostaOrigin } from '../main/destinations'
+import { goFurryOrigin, libreCostaOrigin } from '../external-url'
 import { ButtonLink, InternalLink, Link } from '../main/ui/actions'
 import { Table } from '../main/ui/data-display'
 import { contactEmail, contactMailto, CopyContactEmail } from './contact-email'
 import { legalCopy, legalUpdatedOn } from './legal-copy'
 import { LegalReading } from './legal-reading'
 import styles from './legal.module.scss'
-
-export const legalDescription = {
-  zh: 'GoFurry 法律声明拟定稿，说明运营主体、知识产权、内容与数据来源、第三方许可、广告合作和权利通知。',
-  en: 'Draft GoFurry legal notice covering the website operator, intellectual property, data sources, third-party licenses, advertising, and rights notices.',
-}
 
 const ccBy = 'https://creativecommons.org/licenses/by/4.0/'
 const sources = [
@@ -80,7 +75,6 @@ export function Legal({ locale }: { locale: Locale }) {
   ] as const
 
   return <LegalReading locale={locale} updatedOn={legalUpdatedOn}
-    notice={zh ? '待正式法律审阅的拟定稿，仅供开发验收。' : 'Draft pending legal review, for development review only.'}
     sections={[
     { id: 'website-operator', title: text.operator, body: <LegalTable caption={text.operator} rows={operatorRows} /> },
     { id: 'intellectual-property', title: text.intellectualProperty, body: text.brand.map(p => <p key={p}>{p}</p>) },

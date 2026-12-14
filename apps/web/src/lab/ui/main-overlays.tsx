@@ -3,8 +3,10 @@ import { BookmarkSimpleIcon } from '@phosphor-icons/react/dist/ssr/BookmarkSimpl
 import { DotsThreeIcon } from '@phosphor-icons/react/dist/ssr/DotsThree'
 import { FlagIcon } from '@phosphor-icons/react/dist/ssr/Flag'
 import { InfoIcon } from '@phosphor-icons/react/dist/ssr/Info'
-import { Button, IconButton } from '../../main/ui/actions'
-import { Checkbox } from '../../main/ui/choices'
+import { ExternalLinks, useLinkPreference } from '../../external-links'
+import { ExternalLinkDialog } from '../../main/ui/external-link-dialog'
+import { Button, IconButton, Link } from '../../main/ui/actions'
+import { Checkbox, Switch } from '../../main/ui/choices'
 import { ConfirmDialog, Dialog, DialogClose, Sheet } from '../../main/ui/dialogs'
 import { TextField } from '../../main/ui/fields'
 import { DropdownMenu, MenuCheckboxItem, MenuItem, MenuRadioGroup, MenuRadioItem, MenuSeparator, Popover, Tooltip } from '../../main/ui/overlays'
@@ -22,6 +24,20 @@ const tags = [
   'Fantasy', 'Free to play', 'Multiplayer', 'Open source', 'Platformer', 'Puzzle', 'Racing', 'RPG', 'Sandbox', 'Visual novel',
 ]
 
+function ExternalLinkExample({ locale }: { locale: 'en' | 'zh' }) {
+  const links = useLinkPreference(locale)!
+  return <section className={styles.card} lang={locale}>
+    <h3>{locale === 'zh' ? '外链确认' : 'External link dialog'}</h3>
+    <div className={styles.row}>
+      <Link externalIcon href="https://example.org/" target="_blank">{locale === 'zh' ? '普通链接' : 'External link'}</Link>
+      <Link externalIcon href={'https://example.org/games/?source=' + 'international'.repeat(12)} target="_blank">
+        {locale === 'zh' ? '长地址' : 'Long URL'}
+      </Link>
+    </div>
+    <Switch label={links.label} checked={links.checked} onCheckedChange={value => links.change(value)} />
+  </section>
+}
+
 export function Overlays() {
   const [menuStatus, setMenuStatus] = useState('')
   const [archived, setArchived] = useState(false)
@@ -31,9 +47,12 @@ export function Overlays() {
   const [confirmed, setConfirmed] = useState(false)
 
   return <Specimen id="overlays" title="Overlays" description="Reveal short actions, settings and focused tasks beside the content that opens them."
-    sources={ [['Menu, popover and tooltip', 'main/ui/overlays.tsx'], ['Dialog, confirm dialog and sheet', 'main/ui/dialogs.tsx'], ['Shared surface', 'main/ui/overlays.module.scss']] }
+    sources={ [['Menu, popover and tooltip', 'main/ui/overlays.tsx'], ['Dialog, confirm dialog and sheet', 'main/ui/dialogs.tsx'], ['External link dialog', 'main/ui/external-link-dialog.tsx'], ['Shared surface', 'main/ui/overlays.module.scss']] }
     usage={'<DropdownMenu trigger={<Button>Actions</Button>}>\n  <MenuItem onClick={save}>Save to list</MenuItem>\n</DropdownMenu>\n<Popover title="Settings" trigger={<Button>Settings</Button>}>\n  <TextField label="Display name" />\n</Popover>\n<Dialog title="Edit collection" trigger={<Button>Edit</Button>}>\n  <SelectField label="Section" options={sections} />\n</Dialog>'}>
     <div className={styles.grid}>
+      {(['en', 'zh'] as const).map(locale => <ExternalLinks key={locale} locale={locale} dialog={ExternalLinkDialog} preview>
+        <ExternalLinkExample locale={locale} />
+      </ExternalLinks>)}
       <section className={styles.card}>
         <h3>Dropdown menu</h3>
         <div className={styles.row}>

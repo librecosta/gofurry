@@ -47,8 +47,10 @@ func New(logger zerolog.Logger, cfg platform.Config, service *wallpaper.Service,
 		return nil
 	})
 	app.Hooks().OnPreShutdown(func() error { listening.Store(false); logger.Info().Msg("management draining"); return nil })
-	// Constant global key: bounded limiter state; forwarded addresses never matter.
-	app.Use(limiter.New(limiter.Config{Max: 120, Expiration: time.Minute, KeyGenerator: func(fiber.Ctx) string { return "management" }}))
+	// Keep the anonymous and inventory budget independent of authenticated Admin work.
+	admin := adminCredential(cfg)
+	app.Use(limiter.New(limiter.Config{Max: 120, Expiration: time.Minute, Next: admin,
+		KeyGenerator: func(fiber.Ctx) string { return "management" }}))
 	var ops *Operations
 	if len(operations) > 0 {
 		ops = operations[0]
@@ -56,7 +58,7 @@ func New(logger zerolog.Logger, cfg platform.Config, service *wallpaper.Service,
 	if ops != nil && ops.Pool != nil && cfg.Management != nil && cfg.Management.HarvestSourceToken != "" {
 		registerHarvestInventory(app, dbgen.New(ops.Pool), cfg.Management.HarvestSourceToken)
 	}
-	app.Use(authenticate(cfg))
+	app.Use(authenticate(admin))
 	app.Use(func(c fiber.Ctx) error {
 		c.Set("Cache-Control", "no-store")
 		ctx, cancel := context.WithTimeout(c.Context(), 90*time.Second)
@@ -81,17 +83,23 @@ func New(logger zerolog.Logger, cfg platform.Config, service *wallpaper.Service,
 	app.Use(func(fiber.Ctx) error { return fiber.ErrNotFound })
 	return app
 }
-func authenticate(cfg platform.Config) fiber.Handler {
+func adminCredential(cfg platform.Config) func(fiber.Ctx) bool {
 	expected := ""
 	if cfg.Management != nil {
 		expected = cfg.Management.Token
 	}
 	want := sha256.Sum256([]byte(expected))
-	return func(c fiber.Ctx) error {
+	return func(c fiber.Ctx) bool {
 		value := c.Get("Authorization")
 		supplied, ok := strings.CutPrefix(value, "Bearer ")
 		got := sha256.Sum256([]byte(supplied))
-		if expected == "" || !ok || len(supplied) != len(expected) || subtle.ConstantTimeCompare(got[:], want[:]) != 1 {
+		return expected != "" && ok && len(supplied) == len(expected) && subtle.ConstantTimeCompare(got[:], want[:]) == 1
+	}
+}
+
+func authenticate(admin func(fiber.Ctx) bool) fiber.Handler {
+	return func(c fiber.Ctx) error {
+		if !admin(c) {
 			return fiber.ErrUnauthorized
 		}
 		if c.Request().URI().QueryArgs().Has("token") || c.Request().URI().QueryArgs().Has("access_token") {

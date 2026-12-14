@@ -62,10 +62,9 @@ function News({ profile, page, articleID }: { profile: Profile; page: ReadyProfi
         {newsArticleID(item.article_id) ? <InternalLink className={styles.newsTitle} variant="footer"
           to={entityPath('games', profile.public_id, profile.slug, page.locale)}
           search={{ article: item.article_id }} hash="news" lang={item.locale}>{item.title}</InternalLink>
-          : <MainLink className={styles.newsTitle} variant="footer" externalIcon href={href} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">{item.title}</MainLink>}
+          : <MainLink className={styles.newsTitle} variant="footer" externalIcon href={href} target="_blank">{item.title}</MainLink>}
         <p className={styles.newsMeta}><span>Steam</span><time dateTime={item.published_at}>{utcDate(item.published_at, page.locale)}</time>
-          {newsArticleID(item.article_id) && <MainLink variant="footer" externalIcon href={href} target="_blank" rel="noopener noreferrer"
-            referrerPolicy="no-referrer">{page.locale === 'zh' ? '原文' : 'Original'}</MainLink>}
+          {newsArticleID(item.article_id) && <MainLink variant="footer" externalIcon href={href} target="_blank">{page.locale === 'zh' ? '原文' : 'Original'}</MainLink>}
         </p>
         {item.summary && <p className={styles.newsSummary} lang={item.locale}>{item.summary}</p>}
       </div>

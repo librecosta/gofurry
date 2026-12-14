@@ -79,17 +79,6 @@
     font: var(--type-ui-weight-emphasis) var(--type-ui-size)/var(--type-ui-line) var(--font-sans);
     overflow-wrap: anywhere;
   }
-  p {
-    display: flex;
-    align-items: baseline;
-    gap: var(--space-4);
-    margin: 0;
-    color: var(--text-muted);
-    font: var(--type-metadata-weight) var(--type-metadata-size)/var(--type-metadata-line) var(--font-sans);
-  }
-  p a { min-inline-size: 0; overflow: hidden; }
-  p a > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
-  time { white-space: nowrap; }
 }
 .resources {
   display: flex;

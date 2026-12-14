@@ -1,0 +1,100 @@
+// Allow the longest English title about 250px per column, plus the gaps.
+$paired: 33rem;
+$wide: 66rem;
+
+.timeline {
+  container-type: inline-size;
+  min-inline-size: 0;
+  --marker: var(--space-12);
+  --row-gap: var(--space-24);
+  --column-gap: var(--space-20);
+
+  ol {
+    display: grid;
+    gap: var(--row-gap) var(--column-gap);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    --axis: calc(var(--type-ui-line) / 2);
+    position: relative;
+    min-inline-size: 0;
+    padding-inline-start: var(--space-24);
+    overflow-wrap: anywhere;
+
+    &::before, &::after { content: ''; position: absolute; }
+
+    &::before {
+      inset-block-start: calc(var(--axis) + var(--marker) / 2);
+      inset-inline-start: calc(var(--marker) / 2 - 0.5px);
+      inline-size: 1px;
+      block-size: calc(100% + var(--row-gap) - var(--marker));
+      background: var(--divider);
+    }
+
+    &::after {
+      box-sizing: border-box;
+      inset-block-start: calc(var(--axis) - var(--marker) / 2);
+      inset-inline-start: 0;
+      inline-size: var(--marker);
+      block-size: var(--marker);
+      border: 2px solid var(--text-muted);
+      border-radius: var(--radius-full);
+    }
+
+    &:last-child::before { content: none; }
+    &:last-child::after {
+      padding: 2px;
+      border-color: var(--brand-navigation);
+      background: var(--brand-navigation) content-box;
+    }
+  }
+
+  time {
+    display: block;
+    margin-block-end: var(--space-8);
+    color: var(--text-secondary);
+    font: var(--type-ui-weight) var(--type-ui-size)/var(--type-ui-line) var(--font-sans);
+    font-variant-numeric: tabular-nums;
+  }
+
+  h3 {
+    margin: 0;
+    color: var(--text);
+    font: var(--type-h3-weight) var(--type-h3-size)/var(--type-h3-line) var(--font-sans);
+  }
+
+  p {
+    margin: var(--space-8) 0 0;
+    color: var(--text-secondary);
+    font: var(--type-body-weight) var(--type-body-size)/var(--type-body-line) var(--font-sans);
+  }
+
+  @container (min-width: #{$paired}) {
+    time { margin-block-end: var(--space-32); }
+
+    li {
+      --axis: calc(var(--type-ui-line) + var(--space-16));
+      padding-inline-start: 0;
+
+      &::before {
+        inset-block-start: calc(var(--axis) - 0.5px);
+        inset-inline-start: var(--marker);
+        inline-size: calc(100% + var(--column-gap) - var(--marker));
+        block-size: 1px;
+      }
+    }
+  }
+
+  @container (#{$paired} <= width < #{$wide}) {
+    ol { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    li:nth-child(2n)::before { content: none; }
+  }
+
+  @container (min-width: #{$wide}) {
+    ol { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    li:nth-child(4n)::before { content: none; }
+  }
+}

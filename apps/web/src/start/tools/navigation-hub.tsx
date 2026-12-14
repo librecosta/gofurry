@@ -1,3 +1,4 @@
+import { ExternalLink } from '../../external-links'
 import { useState } from 'react'
 import { GlobeIcon } from '@phosphor-icons/react/dist/ssr/Globe'
 import type { Locale } from '../../locale-path'
@@ -11,10 +12,10 @@ export type HubLink = { name: Record<Locale, string>; icon: string; href: `https
 export function NavigationHub({ label, links }: { label: string; links: readonly HubLink[] }) {
   const { locale } = useStartPreferences()
   return <nav aria-label={label} className={styles.navigation}>
-    {links.map(({ name, icon, href }) => <a key={href} href={href} target="_blank" rel="noopener noreferrer" data-quick-ignore
+    {links.map(({ name, icon, href }) => <ExternalLink key={href} href={href} target="_blank" rel="noreferrer" data-quick-ignore
       className={cx(controls.glass, styles.destination)}>
       <HubIcon key={icon} src={icon} /><span>{name[locale]}</span>
-    </a>)}
+    </ExternalLink>)}
   </nav>
 }
 

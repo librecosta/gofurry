@@ -1,3 +1,4 @@
+import { ExternalLink } from '../external-links'
 import type { Locale } from '../locale-path'
 import { ArrowUpRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowUpRight'
 import { Prose } from '../main/ui/reading'
@@ -21,8 +22,8 @@ export function NewsArticleView({ article, locale }: { article: NewsArticle; loc
       [m.articleComments, article.metrics?.comment_count], [m.articleVotesUp, article.metrics?.vote_up_count],
       [m.articleVotesDown, article.metrics?.vote_down_count],
     ].filter(([, count]) => typeof count === 'number').map(([label, count]) => label + ' ' + count).join(' · ')}</p>
-    <a href={article.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">
+    <ExternalLink href={article.url} target="_blank">
       {m.articleSource} <ArrowUpRightIcon size={15} aria-hidden="true" />
-    </a>
+    </ExternalLink>
   </article>
 }

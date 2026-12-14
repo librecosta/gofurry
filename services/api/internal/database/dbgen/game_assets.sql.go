@@ -39,6 +39,20 @@ func (q *Queries) AddGameAssetLibrary(ctx context.Context, arg AddGameAssetLibra
 	return result.RowsAffected(), nil
 }
 
+const clearAutomaticItems = `-- name: ClearAutomaticItems :exec
+DELETE FROM game_asset_presentation_items WHERE game_id=$1 AND locale=$2 AND surface='draft'
+`
+
+type ClearAutomaticItemsParams struct {
+	GameID uuid.UUID `json:"game_id"`
+	Locale string    `json:"locale"`
+}
+
+func (q *Queries) ClearAutomaticItems(ctx context.Context, arg ClearAutomaticItemsParams) error {
+	_, err := q.db.Exec(ctx, clearAutomaticItems, arg.GameID, arg.Locale)
+	return err
+}
+
 const clearPublishedGameAssetPresentation = `-- name: ClearPublishedGameAssetPresentation :exec
 DELETE FROM game_asset_presentations WHERE game_id=$1 AND surface='published'
 `
@@ -198,6 +212,23 @@ func (q *Queries) GameAssetSteamBinding(ctx context.Context, arg GameAssetSteamB
 	var i GameAssetSteamBindingRow
 	err := row.Scan(&i.GameID, &i.ExternalKey)
 	return i, err
+}
+
+const insertAutomaticItems = `-- name: InsertAutomaticItems :exec
+INSERT INTO game_asset_presentation_items (game_id,locale,surface,slot,position,asset_id)
+SELECT $1,$2,'draft',x.slot,x.position,x.asset_id
+FROM jsonb_to_recordset($3::jsonb) AS x(slot text,position bigint,asset_id uuid)
+`
+
+type InsertAutomaticItemsParams struct {
+	GameID uuid.UUID `json:"game_id"`
+	Locale string    `json:"locale"`
+	Items  []byte    `json:"items"`
+}
+
+func (q *Queries) InsertAutomaticItems(ctx context.Context, arg InsertAutomaticItemsParams) error {
+	_, err := q.db.Exec(ctx, insertAutomaticItems, arg.GameID, arg.Locale, arg.Items)
+	return err
 }
 
 const listGameAssetPresentation = `-- name: ListGameAssetPresentation :many
@@ -466,6 +497,21 @@ func (q *Queries) LockSelectableGameAsset(ctx context.Context, arg LockSelectabl
 	return i, err
 }
 
+const pruneSteamAssets = `-- name: PruneSteamAssets :exec
+WITH unused AS (
+ DELETE FROM game_asset_library l WHERE l.game_id=$1 AND l.selection_origin='steam'
+ AND NOT EXISTS (SELECT FROM game_steam_library($1::uuid) m WHERE m.retained=l.asset_id)
+ AND NOT EXISTS (SELECT FROM game_asset_presentation_items i WHERE i.game_id=l.game_id AND i.asset_id=l.asset_id)
+ RETURNING l.asset_id
+)
+DELETE FROM game_assets a USING unused WHERE a.id=unused.asset_id
+`
+
+func (q *Queries) PruneSteamAssets(ctx context.Context, gameID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, pruneSteamAssets, gameID)
+	return err
+}
+
 const putCurrentGameAssetVariants = `-- name: PutCurrentGameAssetVariants :exec
 INSERT INTO game_asset_variants AS old (asset_id,variant_key,url,format,source_role,source_asset_id,source_slot,source_digest,source_family,source_order)
 SELECT a.id,v.key,v.url,nullif(v.format,''),v.role,v.source_id,v.slot,v.digest,v.family,v.source_order
@@ -589,7 +635,7 @@ func (q *Queries) ReadGameAsset(ctx context.Context, arg ReadGameAssetParams) (R
 }
 
 const readGameAssetPresentation = `-- name: ReadGameAssetPresentation :one
-SELECT game_id, locale, surface, revision FROM game_asset_presentations WHERE game_id=$1 AND locale=$2 AND surface=$3
+SELECT game_id, locale, surface, revision, automatic FROM game_asset_presentations WHERE game_id=$1 AND locale=$2 AND surface=$3
 `
 
 type ReadGameAssetPresentationParams struct {
@@ -606,6 +652,7 @@ func (q *Queries) ReadGameAssetPresentation(ctx context.Context, arg ReadGameAss
 		&i.Locale,
 		&i.Surface,
 		&i.Revision,
+		&i.Automatic,
 	)
 	return i, err
 }
@@ -752,8 +799,17 @@ func (q *Queries) RemoveUnusedGameAsset(ctx context.Context, id uuid.UUID) error
 	return err
 }
 
+const retainSteamAssets = `-- name: RetainSteamAssets :exec
+SELECT retain_steam_assets($1::uuid)
+`
+
+func (q *Queries) RetainSteamAssets(ctx context.Context, gameID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, retainSteamAssets, gameID)
+	return err
+}
+
 const reviseGameAssetPresentation = `-- name: ReviseGameAssetPresentation :exec
-UPDATE game_asset_presentations SET revision=$4 WHERE game_id=$1 AND locale=$2 AND surface=$3
+UPDATE game_asset_presentations SET revision=$4,automatic=false WHERE game_id=$1 AND locale=$2 AND surface=$3
 `
 
 type ReviseGameAssetPresentationParams struct {
@@ -771,6 +827,41 @@ func (q *Queries) ReviseGameAssetPresentation(ctx context.Context, arg ReviseGam
 		arg.Revision,
 	)
 	return err
+}
+
+const seedGamePresentation = `-- name: SeedGamePresentation :execrows
+WITH proposed AS MATERIALIZED (
+ SELECT x.value->>'slot' AS slot,(x.value->>'position')::bigint AS position,(x.value->>'asset_id')::uuid AS asset_id FROM jsonb_array_elements($4::jsonb) AS x(value)
+), previous AS MATERIALIZED (
+ SELECT slot,position,asset_id FROM game_asset_presentation_items
+ WHERE game_id=$1 AND locale=$2 AND surface='draft'
+)
+INSERT INTO game_asset_presentations (game_id,locale,surface,revision,automatic)
+SELECT $1,$2,'draft',$3,true
+WHERE EXISTS ((SELECT slot, position, asset_id FROM proposed EXCEPT SELECT slot, position, asset_id FROM previous)
+ UNION ALL (SELECT slot, position, asset_id FROM previous EXCEPT SELECT slot, position, asset_id FROM proposed))
+ON CONFLICT (game_id,locale,surface) DO UPDATE SET revision=excluded.revision
+WHERE game_asset_presentations.automatic
+`
+
+type SeedGamePresentationParams struct {
+	GameID   uuid.UUID `json:"game_id"`
+	Locale   string    `json:"locale"`
+	Revision int64     `json:"revision"`
+	Items    []byte    `json:"items"`
+}
+
+func (q *Queries) SeedGamePresentation(ctx context.Context, arg SeedGamePresentationParams) (int64, error) {
+	result, err := q.db.Exec(ctx, seedGamePresentation,
+		arg.GameID,
+		arg.Locale,
+		arg.Revision,
+		arg.Items,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const setGameAssetPresentationItem = `-- name: SetGameAssetPresentationItem :execrows
@@ -832,4 +923,75 @@ FROM game_asset_presentation_items i WHERE i.game_id=$1 AND surface='draft'
 func (q *Queries) SnapshotGameAssetPresentationItems(ctx context.Context, gameID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, snapshotGameAssetPresentationItems, gameID)
 	return err
+}
+
+const steamDraftAssets = `-- name: SteamDraftAssets :many
+SELECT a.id,a.locale,a.store_country,a.source_role,a.source_identity,
+ (SELECT jsonb_object_agg(v.variant_key,v.url) FROM game_asset_variants v WHERE v.asset_id=a.id)::jsonb AS urls
+FROM game_steam_library($1::uuid) m JOIN game_assets a ON a.id=m.retained JOIN game_assets c ON c.id=m.candidate
+ORDER BY c.original_order NULLS LAST,c.id
+`
+
+type SteamDraftAssetsRow struct {
+	ID             uuid.UUID `json:"id"`
+	Locale         string    `json:"locale"`
+	StoreCountry   string    `json:"store_country"`
+	SourceRole     string    `json:"source_role"`
+	SourceIdentity string    `json:"source_identity"`
+	Urls           []byte    `json:"urls"`
+}
+
+func (q *Queries) SteamDraftAssets(ctx context.Context, gameID uuid.UUID) ([]SteamDraftAssetsRow, error) {
+	rows, err := q.db.Query(ctx, steamDraftAssets, gameID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SteamDraftAssetsRow{}
+	for rows.Next() {
+		var i SteamDraftAssetsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Locale,
+			&i.StoreCountry,
+			&i.SourceRole,
+			&i.SourceIdentity,
+			&i.Urls,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const steamDraftLocales = `-- name: SteamDraftLocales :many
+SELECT l.locale FROM game_localizations l
+WHERE l.game_id=$1 AND NOT EXISTS (
+ SELECT FROM game_asset_presentations p WHERE p.game_id=l.game_id
+ AND (p.surface='published' OR (p.locale IN (l.locale,'und') AND NOT p.automatic)))
+ORDER BY l.locale
+`
+
+func (q *Queries) SteamDraftLocales(ctx context.Context, gameID uuid.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, steamDraftLocales, gameID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var locale string
+		if err := rows.Scan(&locale); err != nil {
+			return nil, err
+		}
+		items = append(items, locale)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

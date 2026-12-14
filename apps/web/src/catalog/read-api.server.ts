@@ -13,11 +13,9 @@ export async function readCatalogAPI(url: URL, signal: AbortSignal) {
   const mode = readMainContentPreference()
   const headers = new Headers()
   if (mode === 'NSFW') headers.set('X-GoFurry-Content-Mode', mode)
-  if (token) {
-    const visitor = catalogRequestVisitor(getRequest())
-    headers.set('Authorization', `Bearer ${token}`)
-    if (visitor) headers.set('X-GoFurry-Read-Client', visitor)
-  }
+  const visitor = catalogRequestVisitor(getRequest())
+  headers.set('Authorization', `Bearer ${token}`)
+  if (visitor) headers.set('X-GoFurry-Read-Client', visitor)
   const response = await fetch(url, { headers, signal, redirect: 'error' })
   if (response.headers.get('x-gofurry-content-mode') !== mode) {
     await response.body?.cancel()

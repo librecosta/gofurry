@@ -13,6 +13,7 @@ import (
 )
 
 type OnDemandInput struct {
+	History    bool     `json:"history,omitempty"`
 	Execution  string   `json:"execution"`
 	SourceKeys []string `json:"source_keys"`
 	Kinds      []string `json:"kinds,omitempty"`
@@ -140,4 +141,10 @@ func OnDemandHTTPStatus(err error) int {
 		return int(status)
 	}
 	return http.StatusBadGateway
+}
+
+func (s *V2Consumer) EventHistory(ctx context.Context, app string) (map[string]string, error) {
+	var status map[string]string
+	err := s.productRequest(ctx, http.MethodGet, "steam", "/event-history", url.Values{"source": {app}}, nil, &status)
+	return status, err
 }

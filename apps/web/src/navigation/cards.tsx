@@ -37,7 +37,7 @@ export function SiteVisit({ site, ctx, iconOnly, label, className }: { site: Car
   const m = copy[ctx.locale]
   const wording = site.operating_status === 'read_only' ? operatingCopy[ctx.locale].visitArchive : m.visit
   const visit = ctx.interactions ? (event: Parameters<typeof siteOutbound>[1]) => siteOutbound(site.public_id, event) : undefined
-  const link = { className, href: site.visit_url, target: '_blank', rel: 'noopener noreferrer', onClick: visit, onAuxClick: visit,
+  const link = { className, href: site.visit_url, target: '_blank', onClick: visit, onAuxClick: visit,
     'aria-label': `${wording} · ${localization(site, ctx.locale).name} (${m.newTab})` }
   return iconOnly ? <IconLink {...link}><ArrowUpRightIcon /></IconLink>
     : <Link {...link} variant="footer" externalIcon>{site.operating_status === 'read_only' ? wording : label ?? wording}</Link>

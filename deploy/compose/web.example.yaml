@@ -1,4 +1,5 @@
 api_origin: http://gofurry-api:8080
 public_origin: https://gofurry.com
 web_read_token: "<base64url-32-byte-web-token>"
+nsfw_confirmation_key: "<distinct-base64url-32-byte-signing-key>"
 trusted_proxies: [172.29.96.1]

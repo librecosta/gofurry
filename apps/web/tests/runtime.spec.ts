@@ -4,8 +4,14 @@ test('SSR sends metadata, content and extracted CSS before hydration', async ({ 
   const response = await request.get('/')
   expect(response.status()).toBe(200)
   const html = await response.text()
-  expect(html).toContain('<title>GoFurry</title>')
+  expect(html).toContain('<title>GoFurry - Discover Furry Websites, Communities &amp; Games</title>')
   expect(html).toContain('name="description"')
+  expect(html).toContain('name="robots" content="index, follow, max-image-preview:large"')
+  expect(html).toContain('name="twitter:card" content="summary_large_image"')
+  const graph = JSON.parse(html.match(/<script type="application\/ld\+json">(.+?)<\/script>/)![1])['@graph']
+  const site = graph.find((item: { '@type': string }) => item['@type'] === 'WebSite')
+  expect(site.creator).toEqual({ '@id': new URL('/#organization', response.url()).href })
+  expect(site.publisher).toEqual(site.creator)
   expect(html).toContain('rel="canonical"')
   expect(html).toMatch(/hreflang="en"/i)
   const cssURLs = [...html.matchAll(/<link[^>]+href="([^"]+\.css)"/g)].map((m) => m[1])
@@ -34,6 +40,7 @@ test('health probes and direct SSR navigation', async ({ request }) => {
   expect((await request.get('/status')).status()).toBe(404)
   const missing = await request.get('/does-not-exist')
   expect(missing.status()).toBe(404)
+  expect(await missing.text()).toContain('<title>Page not found · GoFurry</title>')
   expect(await missing.text()).toMatch(/aria-label="(?:GoFurry footer|GoFurry 页脚)"/)
 })
 
@@ -45,16 +52,16 @@ test('information pages publish localized metadata and keep review drafts out of
     '/about': { zh: '了解 GoFurry。我们为 Furry 社群提供内容发现与服务', en: 'Learn about GoFurry, a discovery and services platform' },
     '/advertising': { zh: 'GoFurry 面向 Furry 创作者、游戏开发者、社区及相关品牌提供广告与赞助合作', en: 'GoFurry offers display advertising and sponsorships for the furry community' },
     '/contact': { zh: '联系 GoFurry，咨询商务合作', en: 'Contact GoFurry about partnerships, listings and corrections' },
-    '/terms': { zh: 'GoFurry 服务条款拟定稿', en: 'Draft GoFurry terms of service' },
-    '/privacy': { zh: 'GoFurry 隐私政策草稿', en: 'Draft GoFurry privacy policy' },
-    '/legal': { zh: 'GoFurry 法律声明拟定稿', en: 'Draft GoFurry legal notice' },
+    '/terms': null,
+    '/privacy': null,
+    '/legal': null,
   } as const
   for (const [path, description] of Object.entries(descriptions)) {
     for (const target of [path, prefix + path]) {
       const response = await request.get(target)
       expect(response.status()).toBe(200)
       const html = await response.text()
-      const reviewOnly = path === '/terms' || path === '/privacy' || path === '/legal'
+      const reviewOnly = description === null
       if (reviewOnly) {
         expect(response.headers()['x-robots-tag']).toBe('noindex')
         expect(html).toContain('name="robots" content="noindex"')
@@ -64,10 +71,10 @@ test('information pages publish localized metadata and keep review drafts out of
       }
       const origin = new URL(response.url()).origin
       const language = target === path ? defaultLanguage : alternate
-      expect(html).toContain(`name="description" content="${description[language]}`)
       if (reviewOnly) {
-        expect(html).not.toMatch(/rel="(?:canonical|alternate)"|property="og:url"/)
+        expect(html).not.toMatch(/name="description"|rel="(?:canonical|alternate)"|property="og:url"|application\/ld\+json/)
       } else {
+        expect(html).toContain(`name="description" content="${description[language]}`)
         expect(html).toContain(`rel="canonical" href="${origin}${target}"`)
         expect(html).toContain(`property="og:url" content="${origin}${target}"`)
         expect(html).toContain(`rel="alternate" hrefLang="${alternate}" href="${origin}${prefix}${path}"`)
@@ -183,6 +190,22 @@ test('advertising jumps to business inquiries and copies the email address in bo
   }
 })
 
+test('footer attribution stays clear of the document gauge', async ({ page }) => {
+  await page.goto('/terms')
+  const owner = page.getByRole('contentinfo').getByRole('link', { name: 'LibreCosta' })
+  const gauge = page.getByRole('slider', { name: 'Page scroll progress' })
+  await expect(gauge).toBeVisible()
+  for (const width of [320, 768, 1440]) {
+    await page.setViewportSize({ width, height: 760 })
+    await gauge.press('End')
+    await expect(gauge).toHaveAttribute('aria-valuenow', '100')
+    const link = await owner.boundingBox()
+    const percent = await gauge.getByText('100%').boundingBox()
+    expect(link!.x + link!.width).toBeLessThan(percent!.x)
+    await owner.click({ trial: true, position: { x: link!.width - 4, y: link!.height / 2 } })
+  }
+})
+
 test('contact connects each topic to the official mailbox and shares community links with the footer', async ({ page, context }) => {
 
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
@@ -262,6 +285,9 @@ test('information navigation and About product destinations work in both languag
 
   await expect(nav.getByRole('link')).toHaveCount(6)
   await expect(main.getByRole('heading', { level: 1 })).toHaveText('About')
+  const milestones = main.locator('[aria-labelledby="about-story"] ol')
+  await expect(milestones.locator('time')).toHaveText(['2025.10.01', '2026.05.16', '2026.10.10', '2026.12.12'])
+  await expect(milestones.getByRole('heading').last()).toHaveText('GoFurry Goes Global')
   await expect(main.getByRole('img', { name: 'GoFurry' })).toBeVisible()
   await expect(main.getByRole('heading', { name: 'Explore the Furry World.' })).toBeVisible()
   for (const [name, path] of [
@@ -289,6 +315,7 @@ test('information navigation and About product destinations work in both languag
   await page.goto(chinesePrefix + '/sites')
   await page.getByRole('contentinfo').getByRole('link', { name: '关于我们' }).click()
   await expect(main.getByRole('heading', { level: 1 })).toHaveText('关于我们')
+  await expect(milestones.getByRole('heading').last()).toHaveText('GoFurry 国际站上线')
   await expect(main.getByRole('navigation', { name: '信息与法律' }).getByRole('link', { name: '关于我们' }))
     .toHaveAttribute('aria-current', 'page')
   await expect(main.getByRole('link', { name: '游戏年鉴' })).toHaveAttribute('href', chinesePrefix + '/games/yearbook')

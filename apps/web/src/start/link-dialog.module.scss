@@ -1,0 +1,19 @@
+.backdrop.backdrop { z-index: 30; }
+.popup.popup {
+  z-index: 31;
+  font-size: 14px;
+  line-height: 1.55;
+  p { margin-block: 14px; }
+  > .action { font-size: 12px; }
+}
+.address {
+  display: grid;
+  gap: 4px;
+  overflow-wrap: anywhere;
+  user-select: text;
+  span { font-size: 13px; }
+}
+.choice, .actions { display: flex; align-items: center; gap: 8px; }
+.choice > :first-child { flex: none; }
+.actions { flex-wrap: wrap; justify-content: end; margin-top: 16px; }
+.action { padding: 8px 12px; font-size: inherit; text-decoration: none; }

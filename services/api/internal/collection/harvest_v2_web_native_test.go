@@ -12,6 +12,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/librecosta/gofurry/services/api/internal/catalog"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
@@ -164,9 +165,18 @@ func testNativeV2Web(t *testing.T, pool *pgxpool.Pool) {
 	count(1, `SELECT count(*) FROM harvest_v2_result_current WHERE provider='web' AND section='html' AND partial`)
 	count(1, `SELECT count(*) FROM site_web_v2_coverage WHERE site_id=$1`, site)
 	count(0, `SELECT count(*) FROM site_web_v2_current WHERE site_id=$1 AND section='html'`, site)
+	q := dbgen.New(pool)
+	if _, err := q.ManagementSiteHTML(ctx, publicID); !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatal("partial observation became an editorial suggestion", err)
+	}
 	require(tick(3))
 	require(tick(4)) // Complete observation predates the newest partial.
 	require(tick(5))
+	suggestion, err := q.ManagementSiteHTML(ctx, publicID)
+	require(err)
+	if suggestion.SourceKey != origin || !strings.Contains(string(suggestion.Data), "Full") {
+		t.Fatal("a later partial observation replaced the complete site suggestion")
+	}
 	count(1, `SELECT count(*) FROM harvest_v2_result_current WHERE provider='web' AND section='html' AND position=4 AND NOT partial`)
 	count(1, `SELECT count(*) FROM site_web_v2_current WHERE site_id=$1 AND section='html' AND position=4 AND facts ? 'tech.detected.astro'`, site)
 	count(1, `SELECT count(*) FROM site_web_v2_coverage WHERE site_id=$1 AND last_result->>'position'='4'`, site)
@@ -203,7 +213,6 @@ func testNativeV2Web(t *testing.T, pool *pgxpool.Pool) {
 	exec(`INSERT INTO harvest_v2_result_history(id,provider,position,source_key,section,condition_key,content_hash,operation,observed_at,received_at,egress_region,data)
  SELECT uuidv7(),p,1001,$1,'http','{}',repeat('a',64),'updated',$2,$2,'cn','{}'
  FROM unnest(ARRAY['steam','web']) p`, origin, at.AddDate(0, 0, -31))
-	q := dbgen.New(pool)
 	removed, err := q.PruneHarvestV2WebHistory(ctx, timestamp(at.AddDate(0, 0, -30)))
 	require(err)
 	if removed != 1 {

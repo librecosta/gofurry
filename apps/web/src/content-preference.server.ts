@@ -1,62 +1,84 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { getCookie, getRequestUrl, setCookie } from '@tanstack/react-start/server'
-import { isLoopbackHostname } from './catalog/public-origin.server'
-import { mainContentCookie } from './content-preference'
+import type { MainContentPreference } from './content-preference'
 import { termsAcceptanceID } from './information/terms-copy'
-import { webConfig } from './web-config.server'
+import { isLoopbackHostname, webConfig } from './web-config.server'
 
 const confirmationCookie = 'gf-nsfw-confirmation'
-const maxAge = 14 * 24 * 60 * 60
+const day = 24 * 60 * 60
+const maxAge = 365 * day
+const renewWithin = 30 * day
 
-function previewSettings() {
-  const { api_origin, public_origin, web_read_token, nsfw_confirmation_key: key } = webConfig()
-  if (!public_origin || !key || !web_read_token ||
-      !isLoopbackHostname(new URL(public_origin).hostname) || !isLoopbackHostname(new URL(api_origin).hostname)) return
-  const requestURL = getRequestUrl({ xForwardedHost: false, xForwardedProto: false })
-  if (isLoopbackHostname(requestURL.hostname)) return { key, origin: requestURL.origin, secure: requestURL.protocol === 'https:' }
+type Acceptance = { mode: MainContentPreference; issuedAt: number; expiresAt: number }
+type Confirmation = { mode: MainContentPreference; expiresAt?: number }
+
+function requestOrigin() {
+  const request = getRequestUrl({ xForwardedHost: false, xForwardedProto: false })
+  const configured = webConfig().public_origin
+  if (!configured) return isLoopbackHostname(request.hostname) ? request.origin : undefined
+  // TLS terminates at the gateway. Bind to the configured scheme and the actual Host.
+  return request.host === new URL(configured).host ? configured : undefined
 }
 
 function nowSeconds() { return Math.floor(Date.now() / 1000) }
 
-function sign(payload: string, { key, origin }: NonNullable<ReturnType<typeof previewSettings>>) {
+function sign(payload: string, origin: string) {
+  const key = webConfig().nsfw_confirmation_key
   return createHmac('sha256', Buffer.from(key, 'base64url')).update(origin).update('\n').update(payload).digest('base64url')
 }
 
-function expiry(settings: NonNullable<ReturnType<typeof previewSettings>>) {
+function verify(origin: string): Acceptance | undefined {
   const cookie = getCookie(confirmationCookie)
   if (!cookie || cookie.length > 512) return
   const [payload, signature, extra] = cookie.split('.')
   if (!payload || extra !== undefined || !/^[\w-]+$/.test(payload) || !signature || !/^[\w-]{43}$/.test(signature)) return
-  if (!timingSafeEqual(Buffer.from(signature), Buffer.from(sign(payload, settings)))) return
+  if (!timingSafeEqual(Buffer.from(signature), Buffer.from(sign(payload, origin)))) return
   try {
     const { mode, ageConfirmed, termsAccepted, termsID, issuedAt, expiresAt } = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'))
     const now = nowSeconds()
-    if (mode === 'NSFW' && ageConfirmed === true && termsAccepted === true && termsID === termsAcceptanceID &&
-        Number.isSafeInteger(issuedAt) && issuedAt <= now && expiresAt === issuedAt + maxAge && expiresAt > now) {
-      return expiresAt * 1000
+    if ((mode === 'NSFW' || mode === 'SFW') && ageConfirmed === true && termsAccepted === true && termsID === termsAcceptanceID &&
+        Number.isSafeInteger(issuedAt) && issuedAt <= now && Number.isSafeInteger(expiresAt) &&
+        expiresAt <= issuedAt + maxAge && expiresAt > now) {
+      return { mode, issuedAt, expiresAt }
     }
   } catch {
     // Malformed credentials always use the default visibility.
   }
 }
 
-export function readContentConfirmation() {
-  const settings = previewSettings()
-  return { enabled: Boolean(settings), expiresAt: settings && expiry(settings) }
+function save(origin: string, mode: MainContentPreference, accepted?: Acceptance) {
+  const now = nowSeconds()
+  const { issuedAt, expiresAt } = accepted && accepted.expiresAt - now > renewWithin
+    ? accepted : { issuedAt: now, expiresAt: now + maxAge }
+  const payload = Buffer.from(JSON.stringify({
+    mode, ageConfirmed: true, termsAccepted: true, termsID: termsAcceptanceID, issuedAt, expiresAt,
+  })).toString('base64url')
+  setCookie(confirmationCookie, payload + '.' + sign(payload, origin), {
+    path: '/', httpOnly: true, secure: origin.startsWith('https://'), sameSite: 'lax', maxAge: expiresAt - now,
+  })
+  return expiresAt
+}
+
+export function readContentConfirmation(renew = false): Confirmation {
+  const origin = requestOrigin()
+  if (!origin) return { mode: 'SFW' }
+  const accepted = verify(origin)
+  if (!accepted) return { mode: 'SFW' }
+  const { mode, expiresAt } = accepted
+  const expiry = renew && expiresAt - nowSeconds() <= renewWithin ? save(origin, mode) : expiresAt
+  return { mode, expiresAt: expiry * 1000 }
 }
 
 const privateHeaders = { 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex', Vary: 'Cookie' }
 
 export function contentPreferenceResponse() {
-  const { expiresAt } = readContentConfirmation()
-  return Response.json({ mode: expiresAt ? 'NSFW' : 'SFW' }, { headers: privateHeaders })
+  return Response.json(readContentConfirmation(true), { headers: privateHeaders })
 }
 
 export async function changeContentPreference(request: Request) {
-  const settings = previewSettings()
+  const origin = requestOrigin()
   const reply = (status: number) => new Response(null, { status, headers: privateHeaders })
-  if (!settings) return reply(404)
-  if (request.headers.get('Origin') !== settings.origin) return reply(403)
+  if (!origin || request.headers.get('Origin') !== origin) return reply(403)
   const length = Number(request.headers.get('Content-Length'))
   if (request.headers.get('Content-Type') !== 'application/json' || !Number.isSafeInteger(length) || length < 1 || length > 512) {
     return reply(400)
@@ -67,22 +89,16 @@ export async function changeContentPreference(request: Request) {
   } catch {
     return reply(400)
   }
-  const options = { path: '/', secure: settings.secure, sameSite: 'lax' as const }
+  const accepted = verify(origin)
   if (body?.mode === 'SFW') {
-    setCookie(confirmationCookie, '', { ...options, httpOnly: true, maxAge: 0 })
-    setCookie(mainContentCookie, '', { ...options, maxAge: 0 })
+    if (accepted) save(origin, 'SFW', accepted)
     return reply(204)
   }
-  if (body?.mode !== 'NSFW' || body.ageConfirmed !== true || body.termsAccepted !== true || body.termsID !== termsAcceptanceID) {
+  if (body?.mode !== 'NSFW') return reply(400)
+  const resume = accepted && Object.keys(body).length === 1
+  if (!resume && (body.ageConfirmed !== true || body.termsAccepted !== true || body.termsID !== termsAcceptanceID)) {
     return reply(400)
   }
-
-  const issuedAt = nowSeconds()
-  const payload = Buffer.from(JSON.stringify({
-    mode: 'NSFW', ageConfirmed: true, termsAccepted: true, termsID: termsAcceptanceID,
-    issuedAt, expiresAt: issuedAt + maxAge,
-  })).toString('base64url')
-  setCookie(confirmationCookie, payload + '.' + sign(payload, settings), { ...options, httpOnly: true, maxAge })
-  setCookie(mainContentCookie, 'NSFW', { ...options, maxAge })
+  save(origin, 'NSFW', accepted)
   return reply(204)
 }
