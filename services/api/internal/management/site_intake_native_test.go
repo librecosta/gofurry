@@ -129,7 +129,7 @@ func TestNativeSiteIntake(t *testing.T) {
 	if detail.Status != catalog.Draft || detail.PreviouslyPublished || detail.Rating != "unreviewed" || detail.Revision != original.Revision {
 		t.Fatalf("unexpected restore Draft: %+v", detail)
 	}
-	archiveSources, err := dbgen.New(pool).HarvestFirstWebSources(ctx, original.Target)
+	archiveSources, err := dbgen.New(pool).HarvestFirstSources(ctx, dbgen.HarvestFirstSourcesParams{Provider: "web", Ids: []string{original.Target}})
 	siteMust(t, err)
 	if len(archiveSources) != 0 {
 		t.Fatalf("conflicted Draft was registered for collection: %v", archiveSources)

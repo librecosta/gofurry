@@ -11,11 +11,11 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const claimHarvestFirstCollection = `-- name: ClaimHarvestFirstCollection :one
+const claimHarvestFirstCollections = `-- name: ClaimHarvestFirstCollections :many
 WITH next AS (
     SELECT provider, public_id FROM harvest_first_collection
     WHERE available_at <= clock_timestamp() AND failed_reason IS NULL
-    ORDER BY available_at, provider, public_id LIMIT 1 FOR UPDATE SKIP LOCKED
+    ORDER BY available_at, provider, public_id LIMIT $1::integer FOR UPDATE SKIP LOCKED
 )
 UPDATE harvest_first_collection q
 SET available_at = clock_timestamp() + interval '1 minute', attempts = q.attempts + 1
@@ -24,31 +24,46 @@ WHERE q.provider = next.provider AND q.public_id = next.public_id
 RETURNING q.provider, q.public_id, q.available_at, q.attempts, q.failed_reason
 `
 
-func (q *Queries) ClaimHarvestFirstCollection(ctx context.Context) (HarvestFirstCollection, error) {
-	row := q.db.QueryRow(ctx, claimHarvestFirstCollection)
-	var i HarvestFirstCollection
-	err := row.Scan(
-		&i.Provider,
-		&i.PublicID,
-		&i.AvailableAt,
-		&i.Attempts,
-		&i.FailedReason,
-	)
-	return i, err
+func (q *Queries) ClaimHarvestFirstCollections(ctx context.Context, take int32) ([]HarvestFirstCollection, error) {
+	rows, err := q.db.Query(ctx, claimHarvestFirstCollections, take)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []HarvestFirstCollection{}
+	for rows.Next() {
+		var i HarvestFirstCollection
+		if err := rows.Scan(
+			&i.Provider,
+			&i.PublicID,
+			&i.AvailableAt,
+			&i.Attempts,
+			&i.FailedReason,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
-const completeHarvestFirstCollection = `-- name: CompleteHarvestFirstCollection :exec
-DELETE FROM harvest_first_collection WHERE provider = $1 AND public_id = $2 AND available_at = $3
+const completeHarvestFirstCollections = `-- name: CompleteHarvestFirstCollections :exec
+DELETE FROM harvest_first_collection q USING (
+ SELECT unnest($1::text[]) AS public_id,unnest($2::timestamptz[]) AS available_at
+) done WHERE q.provider=$3 AND q.public_id=done.public_id AND q.available_at=done.available_at
 `
 
-type CompleteHarvestFirstCollectionParams struct {
-	Provider    string             `json:"provider"`
-	PublicID    string             `json:"public_id"`
-	AvailableAt pgtype.Timestamptz `json:"available_at"`
+type CompleteHarvestFirstCollectionsParams struct {
+	Ids      []string             `json:"ids"`
+	Fences   []pgtype.Timestamptz `json:"fences"`
+	Provider string               `json:"provider"`
 }
 
-func (q *Queries) CompleteHarvestFirstCollection(ctx context.Context, arg CompleteHarvestFirstCollectionParams) error {
-	_, err := q.db.Exec(ctx, completeHarvestFirstCollection, arg.Provider, arg.PublicID, arg.AvailableAt)
+func (q *Queries) CompleteHarvestFirstCollections(ctx context.Context, arg CompleteHarvestFirstCollectionsParams) error {
+	_, err := q.db.Exec(ctx, completeHarvestFirstCollections, arg.Ids, arg.Fences, arg.Provider)
 	return err
 }
 
@@ -113,6 +128,54 @@ func (q *Queries) FailHarvestFirstCollection(ctx context.Context, arg FailHarves
 	return err
 }
 
+const harvestFirstSources = `-- name: HarvestFirstSources :many
+SELECT g.public_id, s.external_key AS key,
+ (extract(epoch FROM coalesce(b.effective_from,uuid_extract_timestamp(s.id)))*1000000)::bigint AS version
+FROM game_sources s JOIN games g ON g.id=s.game_id
+LEFT JOIN collection_sources src ON src.namespace='harvest-v2' AND src.provider='steam'
+ AND src.resource_type='app' AND src.external_key=s.external_key
+LEFT JOIN collection_bindings b ON b.source_id=src.id AND b.game_source_id=s.id AND b.effective_until IS NULL
+WHERE $1::text='steam' AND g.public_id=ANY($2::text[])
+ AND g.status IN ('draft','published') AND s.platform_code='steam' AND s.active
+UNION ALL
+SELECT s.public_id, a.url, (extract(epoch FROM p.effective_from)*1000000)::bigint
+FROM site_addresses a JOIN site_collection_members s ON s.id=a.site_id
+JOIN site_address_periods p ON p.address_id=a.id AND p.effective_until IS NULL
+WHERE $1::text='web' AND s.public_id=ANY($2::text[]) AND a.active
+ORDER BY 1,2
+`
+
+type HarvestFirstSourcesParams struct {
+	Provider string   `json:"provider"`
+	Ids      []string `json:"ids"`
+}
+
+type HarvestFirstSourcesRow struct {
+	PublicID string `json:"public_id"`
+	Key      string `json:"key"`
+	Version  int64  `json:"version"`
+}
+
+func (q *Queries) HarvestFirstSources(ctx context.Context, arg HarvestFirstSourcesParams) ([]HarvestFirstSourcesRow, error) {
+	rows, err := q.db.Query(ctx, harvestFirstSources, arg.Provider, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []HarvestFirstSourcesRow{}
+	for rows.Next() {
+		var i HarvestFirstSourcesRow
+		if err := rows.Scan(&i.PublicID, &i.Key, &i.Version); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const harvestFirstSteamSources = `-- name: HarvestFirstSteamSources :many
 SELECT DISTINCT s.external_key FROM game_sources s JOIN games g ON g.id = s.game_id
 WHERE g.public_id = $1 AND g.status IN ('draft','published') AND s.platform_code = 'steam' AND s.active
@@ -132,33 +195,6 @@ func (q *Queries) HarvestFirstSteamSources(ctx context.Context, publicID string)
 			return nil, err
 		}
 		items = append(items, external_key)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const harvestFirstWebSources = `-- name: HarvestFirstWebSources :many
-SELECT DISTINCT a.url FROM site_addresses a JOIN site_collection_members s ON s.id = a.site_id
-JOIN site_address_periods p ON p.address_id=a.id AND p.effective_until IS NULL
-WHERE s.public_id = $1 AND a.active
-ORDER BY a.url
-`
-
-func (q *Queries) HarvestFirstWebSources(ctx context.Context, publicID string) ([]string, error) {
-	rows, err := q.db.Query(ctx, harvestFirstWebSources, publicID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []string{}
-	for rows.Next() {
-		var url string
-		if err := rows.Scan(&url); err != nil {
-			return nil, err
-		}
-		items = append(items, url)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

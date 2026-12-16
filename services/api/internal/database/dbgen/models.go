@@ -1026,6 +1026,21 @@ type SteamChangeProcessing struct {
 	LastSuccessAt pgtype.Timestamptz `json:"last_success_at"`
 }
 
+type SteamDisplayFact struct {
+	ID            uuid.UUID          `json:"id"`
+	BindingID     uuid.UUID          `json:"binding_id"`
+	Day           pgtype.Date        `json:"day"`
+	Locale        string             `json:"locale"`
+	Market        string             `json:"market"`
+	Egress        string             `json:"egress"`
+	Kind          string             `json:"kind"`
+	Value         []byte             `json:"value"`
+	ObservationID uuid.UUID          `json:"observation_id"`
+	ObservedAt    pgtype.Timestamptz `json:"observed_at"`
+	ConfirmedAt   pgtype.Timestamptz `json:"confirmed_at"`
+	Normalizer    int32              `json:"normalizer"`
+}
+
 type SteamEditorialPrefill struct {
 	Namespace          string             `json:"namespace"`
 	AppID              string             `json:"app_id"`
@@ -1081,6 +1096,21 @@ type SteamGameChange struct {
 }
 
 type SteamGameDailyFact struct {
+	ID            uuid.UUID          `json:"id"`
+	BindingID     uuid.UUID          `json:"binding_id"`
+	Day           pgtype.Date        `json:"day"`
+	Locale        string             `json:"locale"`
+	Market        string             `json:"market"`
+	Egress        string             `json:"egress"`
+	Kind          string             `json:"kind"`
+	Value         []byte             `json:"value"`
+	ObservationID uuid.UUID          `json:"observation_id"`
+	ObservedAt    pgtype.Timestamptz `json:"observed_at"`
+	ConfirmedAt   pgtype.Timestamptz `json:"confirmed_at"`
+	Normalizer    int32              `json:"normalizer"`
+}
+
+type SteamInitialFact struct {
 	ID            uuid.UUID          `json:"id"`
 	BindingID     uuid.UUID          `json:"binding_id"`
 	Day           pgtype.Date        `json:"day"`

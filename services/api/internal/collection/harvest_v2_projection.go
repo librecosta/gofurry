@@ -186,6 +186,10 @@ func projectV2Result(ctx context.Context, q *dbgen.Queries, provider string, id 
 		scopeKey = v2ScopeHash("rich_details:" + scopeKey)
 	}
 	for _, b := range bindings {
+		initial := e.ObservedAt.Before(b.EffectiveFrom.Time)
+		if initial && (b.Rebound || !current || e.incomplete() || b.EffectiveFrom.Time.Sub(e.ObservedAt) >= 6*time.Hour) {
+			continue
+		}
 		switch e.Section {
 		case "details":
 			if err := q.PutV2SteamMetadata(ctx, dbgen.PutV2SteamMetadataParams{GameSourceID: b.GameSourceID, BindingID: b.BindingID,
@@ -194,9 +198,9 @@ func projectV2Result(ctx context.Context, q *dbgen.Queries, provider string, id 
 				return err
 			}
 		case "rich_details":
-			if !e.ObservedAt.Before(b.EffectiveFrom.Time) {
+			if !e.incomplete() && (!initial || locale == "en" && market == "us") {
 				if err := saveSteamCanonicalInput(ctx, q, steamCanonicalInput{BindingID: b.BindingID, Locale: locale, Market: market,
-					Egress: egress, ObservationID: id, ObservedAt: observed, ConfirmedAt: observed, Payload: payload}); err != nil {
+					Egress: egress, ObservationID: id, ObservedAt: observed, ConfirmedAt: observed, Payload: payload, Initial: initial}); err != nil {
 					return err
 				}
 			}

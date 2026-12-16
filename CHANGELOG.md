@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Batch durable first collections and initialize current Steam display facts from eligible prefill evidence without inventing history. Apply migration 202612170001 with the matching Harvest protocol.
 - Streamlined website prefill, automatic Steam asset retention, localized draft presentations and gallery editing.
 - Added resumable announcement history, independent HKD pricing and structured Steam language support with steam-go v1.3.14.
 - Updated localized metadata and sharing, external link consent, editorial bylines, timeline layout and mobile navigation. Made signed content modes available on the public site with renewable acceptance.

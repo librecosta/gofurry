@@ -66,7 +66,7 @@ FROM (
  CROSS JOIN LATERAL steam_current_daily_fact($1::uuid[],kinds.kind) daily
  UNION ALL
  -- Only the legacy AppDetails fallback is tied to English/US.
- (SELECT d.id, d.binding_id, d.day, d.locale, d.market, d.egress, d.kind, d.value, d.observation_id, d.observed_at, d.confirmed_at, d.normalizer FROM steam_game_daily_facts d
+ (SELECT d.id, d.binding_id, d.day, d.locale, d.market, d.egress, d.kind, d.value, d.observation_id, d.observed_at, d.confirmed_at, d.normalizer FROM steam_display_facts d
   WHERE d.binding_id=ANY($1::uuid[]) AND d.kind='languages'
     AND (d.value->>'source_surface'='store_browse' OR (d.market='us' AND d.locale='en'))
   ORDER BY (d.value->>'source_surface'='store_browse') DESC NULLS LAST,
@@ -576,6 +576,42 @@ type RemoveSupersededSteamChangesParams struct {
 
 func (q *Queries) RemoveSupersededSteamChanges(ctx context.Context, arg RemoveSupersededSteamChangesParams) error {
 	_, err := q.db.Exec(ctx, removeSupersededSteamChanges, arg.BindingID, arg.Day, arg.Kept)
+	return err
+}
+
+const seedSteamDisplayFact = `-- name: SeedSteamDisplayFact :exec
+INSERT INTO steam_initial_facts AS old
+ (binding_id,day,locale,market,egress,kind,value,observation_id,observed_at,confirmed_at,normalizer)
+SELECT b.id,($1::timestamptz AT TIME ZONE 'UTC')::date,'en','us',$2,
+ $3,$4,$5,$1,$1,1
+FROM collection_bindings b
+WHERE b.id=$6 AND b.effective_until IS NULL
+ AND $1<b.effective_from AND $1>transaction_timestamp()-interval '6 hours'
+ AND NOT EXISTS (SELECT FROM steam_game_daily_facts d WHERE d.binding_id=b.id AND d.kind=$3
+   AND (d.market='us' AND d.locale='en' OR d.value->>'source_surface'='store_browse'))
+ON CONFLICT (binding_id,kind) DO UPDATE SET value=excluded.value,day=excluded.day,egress=excluded.egress,
+ observation_id=excluded.observation_id,observed_at=excluded.observed_at,confirmed_at=excluded.confirmed_at
+WHERE excluded.observed_at>old.observed_at
+`
+
+type SeedSteamDisplayFactParams struct {
+	ObservedAt    pgtype.Timestamptz `json:"observed_at"`
+	Egress        string             `json:"egress"`
+	Kind          string             `json:"kind"`
+	Value         []byte             `json:"value"`
+	ObservationID uuid.UUID          `json:"observation_id"`
+	BindingID     uuid.UUID          `json:"binding_id"`
+}
+
+func (q *Queries) SeedSteamDisplayFact(ctx context.Context, arg SeedSteamDisplayFactParams) error {
+	_, err := q.db.Exec(ctx, seedSteamDisplayFact,
+		arg.ObservedAt,
+		arg.Egress,
+		arg.Kind,
+		arg.Value,
+		arg.ObservationID,
+		arg.BindingID,
+	)
 	return err
 }
 

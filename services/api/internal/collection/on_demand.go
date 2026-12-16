@@ -13,21 +13,23 @@ import (
 )
 
 type OnDemandInput struct {
-	History    bool     `json:"history,omitempty"`
-	Execution  string   `json:"execution"`
-	SourceKeys []string `json:"source_keys"`
-	Kinds      []string `json:"kinds,omitempty"`
-	Refresh    bool     `json:"refresh,omitempty"`
-	WebContent bool     `json:"web_content,omitempty"`
+	SourceVersions map[string]int64 `json:"source_versions,omitempty"`
+	History        bool             `json:"history,omitempty"`
+	Execution      string           `json:"execution"`
+	SourceKeys     []string         `json:"source_keys"`
+	Kinds          []string         `json:"kinds,omitempty"`
+	Refresh        bool             `json:"refresh,omitempty"`
+	WebContent     bool             `json:"web_content,omitempty"`
 }
 
 type OnDemandStatus struct {
-	ID        string         `json:"id"`
-	Provider  string         `json:"provider"`
-	Execution string         `json:"execution"`
-	State     string         `json:"state"`
-	ExpiresAt time.Time      `json:"expires_at"`
-	Items     []OnDemandWork `json:"items"`
+	InitialRequests map[string]string `json:"initial_requests,omitempty"`
+	ID              string            `json:"id"`
+	Provider        string            `json:"provider"`
+	Execution       string            `json:"execution"`
+	State           string            `json:"state"`
+	ExpiresAt       time.Time         `json:"expires_at"`
+	Items           []OnDemandWork    `json:"items"`
 }
 
 type OnDemandWork struct {
@@ -49,7 +51,7 @@ type OnDemandWork struct {
 }
 
 func (s OnDemandStatus) Done() bool {
-	return s.State == "completed" || s.State == "partial" || s.State == "failed"
+	return s.State == "completed" || s.State == "partial" || s.State == "failed" || s.State == "expired"
 }
 
 type PrefillSection struct {
@@ -116,7 +118,7 @@ func (s *V2Consumer) RequestCollection(ctx context.Context, provider string, in 
 func (s *V2Consumer) CollectionStatus(ctx context.Context, provider, id string) (OnDemandStatus, error) {
 	var status OnDemandStatus
 	err := s.productRequest(ctx, http.MethodGet, provider, "/collection-requests/"+id, nil, nil, &status)
-	if err == nil && status.Execution == "manual" && status.Done() {
+	if err == nil && (status.Execution == "manual" || status.Execution == "initial") && status.Done() {
 		s.Wake()
 	}
 	return status, err
