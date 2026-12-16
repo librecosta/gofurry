@@ -1,3 +1,4 @@
+import { CookieNotice } from '../cookie-notice'
 import { createRootRoute, HeadContent, Link, Outlet, Scripts } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import mainDocument from '../styles/document.module.scss'
@@ -101,7 +102,9 @@ function Document({ product, theme, themePreference, colorTheme, startMaterial, 
       <head>{publicShell && <script dangerouslySetInnerHTML={{ __html: mainAppearanceScript }} />}<HeadContent /></head>
       <body className={styles.body}>
         {product === 'start' && <div aria-hidden="true" data-page-dots className={startDocument.dots} />}
-        {children}<Scripts />
+        {children}
+        <CookieNotice locale={locale} product={product} />
+        <Scripts />
       </body>
     </html>
   )

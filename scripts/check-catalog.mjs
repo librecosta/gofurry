@@ -473,6 +473,18 @@ navigation:
     fixture.ssrClient = undefined
   }
   console.log('Catalog, SSR, canonical URLs and published yearbook survive 31/181/365 days; Game survives disabled source and removed Candidate.')
+  {
+    // Exercise a published profile with real cover and source evidence before changing its rating.
+    const profileURL = fixtures.PREVIEW.api + '/api/v1/games/' + collectionGame
+    const original = await (await fetch(profileURL)).json()
+    if (!original.gallery_presentation?.cover) throw new Error('Missing published cover fixture')
+    fixtureSQL('PREVIEW', `UPDATE games SET content_rating='nsfw' WHERE public_id='${collectionGame}'`)
+    const limited = await (await fetch(profileURL)).json()
+    if (!limited.restricted || limited.gallery_presentation || limited.news.items.length ||
+        JSON.stringify(limited).includes('/header.jpg')) throw new Error('Restricted profile exposed source media')
+    fixtureSQL('PREVIEW', `UPDATE games SET content_rating='sfw' WHERE public_id='${collectionGame}'`)
+  }
+
   const gofurry = fixtures.SFW
   const reviewID = '000000000000000g'
   const gameBase = '/games/' + reviewID + '/'
@@ -528,16 +540,18 @@ navigation:
     const withdrawn = JSON.parse(run(binary, [...nav, 'review', id, String(profile.revision), '--rating', 'nsfw', '--keep-taxonomy',
       '--actor', 'fixture', '--reason', 'Withdraw public visibility'], root, process.env, true))
     const base = fixture.api + '/api/v1/sites/'
-    for (const path of [id, id + '/yearbooks', id + '/yearbooks/2025']) {
+    const limited = await fetch(base + id)
+    if (!limited.ok || !(await limited.json()).restricted) throw new Error(mode + ' missing restricted site profile')
+    for (const path of [id + '/yearbooks', id + '/yearbooks/2025']) {
       if (!await status(base + path, 404)) throw new Error(mode + ' rating withdrawal leaked through an API')
     }
     const page = '/sites/000000000000000a/example-community'
-    for (const path of [page, page + '/yearbook/2025']) {
-      if (!await status(fixture.web + path, 404)) throw new Error(mode + ' rating withdrawal leaked through SSR')
+    if (!await status(fixture.web + page, 200) || !await status(fixture.web + page + '/yearbook/2025', 404)) {
+      throw new Error(mode + ' restricted profile and yearbook have different access rules')
     }
-    const sitemapURL = fixture.web + '/sitemap.xml'
-    const sitemap = await fetch(sitemapURL)
-    if (!sitemap.ok || (await sitemap.text()).includes(page)) throw new Error(mode + ' withdrawn profile or yearbook leaked into sitemap')
+    const sitemap = await fetch(fixture.web + '/sitemap.xml')
+    const xml = await sitemap.text()
+    if (!sitemap.ok || !xml.includes(page) || xml.includes(page + '/yearbook/')) throw new Error(mode + ' invalid restricted sitemap entry')
     const discovery = await (await fetch(base + 'discovery')).json()
     const listing = await (await fetch(base + 'directory')).json()
     if (JSON.stringify(discovery).includes(id) || JSON.stringify(listing).includes(id)) {

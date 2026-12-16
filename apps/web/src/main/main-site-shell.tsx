@@ -1,7 +1,8 @@
 import { ExternalLinks } from '../external-links'
 import { ExternalLinkDialog } from './ui/external-link-dialog'
 import { useLocation, useMatches, useNavigate } from '@tanstack/react-router'
-import { useEffect, useRef, type ReactNode } from 'react'
+import { ContentAccess, type UnlockRequest } from './content-context'
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { mainContentEndpoint } from '../content-preference'
 import { defaultLocale, localizedPath, type Locale } from '../locale-path'
 import { usePreferences } from '../preferences'
@@ -13,6 +14,8 @@ import { NavigationProgressBar } from './ui/navigation-progress-bar'
 import { PageContainer } from './ui/page-container'
 import { useToast } from './ui/toast'
 import styles from './main-site-shell.module.scss'
+
+const ContentUnlockDialog = lazy(() => import('./content-confirmation'))
 
 function refreshContent() {
   const url = new URL(window.location.href)
@@ -35,6 +38,14 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
   const toast = useToast()
   const changingContent = useRef(false)
 
+  const trigger = useRef<HTMLButtonElement>(null)
+  const [unlock, setUnlock] = useState<{ destination?: URL; settings?: boolean }>()
+  useEffect(() => setUnlock(undefined), [location.href])
+  const requestUnlock: UnlockRequest = (button, destination) => {
+    trigger.current = button
+    setUnlock({ destination })
+  }
+
   function changeLanguage(next: Locale) {
     if (locale === next) return
     const alternate = links?.find(link => link?.rel === 'alternate' && link.hrefLang === next)
@@ -46,8 +57,11 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
 
   async function changeContent(body: { mode: 'SFW' | 'NSFW' } | {
     mode: 'NSFW'; ageConfirmed: true; termsAccepted: true; termsID: string
-  }) {
+  }, destination?: URL) {
     if (changingContent.current) return
+    // Reserve a tab during the user gesture. Do not visit the target until the server accepts the mode.
+    const tab = destination ? window.open('about:blank', '_blank') : null
+    if (tab) tab.opener = null
     changingContent.current = true
     if (body.mode === 'SFW') document.documentElement.style.visibility = 'hidden'
     try {
@@ -55,16 +69,25 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
       })
       if (response.status === 400 && body.mode === 'NSFW' && !('termsID' in body)) {
+        tab?.close()
         // The saved acceptance expired or was removed while this tab was open.
         refreshContent()
         return
       }
       if (!response.ok) throw new Error('Content preference update failed')
       contentChannel.current?.postMessage(null)
+      if (destination && !tab?.closed) {
+        const visit = (tab?.document ?? document).createElement('a')
+        visit.rel = 'noreferrer'
+        visit.href = destination.href
+        visit.click()
+        if (!tab) return
+      }
       refreshContent()
     } catch (error) {
+      tab?.close()
       changingContent.current = false
-      if (!('termsID' in body)) {
+      if (!unlock) {
         document.documentElement.style.visibility = ''
         toast({ title: locale === 'zh' ? '无法切换内容模式，请重试。' : 'Could not switch content mode. Try again.', tone: 'danger' })
         return
@@ -144,12 +167,22 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
         contentPreference={contentPreference} onLocaleChange={changeLanguage}
         onAppearanceChange={preferences.setTheme}
         onContentPreferenceChange={next => { if (next !== contentPreference) void changeContent({ mode: next }) }}
-        onConfirmNSFW={contentExpiresAt ? undefined : acceptance => changeContent({ mode: 'NSFW', ...acceptance })} />
+        onConfirmNSFW={contentExpiresAt ? undefined : button => {
+          trigger.current = button
+          setUnlock({ settings: true })
+        }} />
       <ChannelNavigation pathname={pathname} locale={locale} />
-      <main className={styles.content} data-channel={channel}><PageContainer>{children}</PageContainer></main>
+      <main className={styles.content} data-channel={channel}>
+        <PageContainer><ContentAccess value={requestUnlock}>{children}</ContentAccess></PageContainer>
+      </main>
       <GlobalFooter locale={locale} />
       <DocumentScrollGauge label={locale === 'zh' ? '页面滚动进度' : 'Page scroll progress'}
         compactEdge={path === '/games/directory' || path === '/games/collections'} />
     </div>
+    {unlock && <Suspense fallback={null}>
+      <ContentUnlockDialog locale={locale} acceptedBefore={Boolean(contentExpiresAt)} destination={unlock.destination}
+        settings={unlock.settings} finalFocus={trigger} onClose={() => setUnlock(undefined)}
+        onAccept={acceptance => changeContent({ mode: 'NSFW', ...acceptance }, unlock.destination)} />
+    </Suspense>}
   </ExternalLinks>
 }

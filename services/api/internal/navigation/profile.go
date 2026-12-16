@@ -26,6 +26,9 @@ func (s *Service) Profile(ctx context.Context, directory *catalog.Service, yearb
 			return SiteProfile{}, err
 		}
 		out := SiteProfile{SiteDetail: detail}
+		if detail.Restricted {
+			return out, nil
+		}
 		out.Yearbooks, err = yearbooks.YearsForSite(ctx, q, detail.ID, detail.PublicID)
 		if err != nil {
 			return out, err

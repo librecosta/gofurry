@@ -38,11 +38,12 @@ test('sitemap, canonical metadata and robots use the same anonymous public origi
   const year = new Date().getUTCFullYear()
   for (const path of ['/', '/zh', '/about', '/zh/advertising', '/contact', '/sites/directory', '/zh/games/directory',
     '/games/collections', '/zh/games/calendar', `/sites/yearbook/${year}`, `/zh/games/yearbook/${year}`,
-    sitePath, '/zh' + sitePath, gamePath, sitePath + '/yearbook/2025']) {
+    sitePath, '/zh' + sitePath, gamePath, sitePath + '/yearbook/2025',
+    '/games/000000000000000k/restricted-fixture', '/sites/000000000000000m/island-archive']) {
     expect(locations).toContain(origin + path)
   }
   expect(entries.find(entry => entry.location === origin + sitePath + '/yearbook/2025')?.modified).toMatch(/^\d{4}-\d{2}-\d{2}T/)
-  expect(xml).not.toMatch(/untrusted\.example|000000000000000[kfc]|(?:\/zh)?\/(?:terms|privacy|legal|start|search|lab|api)(?:[/<]|$)/)
+  expect(xml).not.toMatch(/untrusted\.example|000000000000000[fc]|(?:\/zh)?\/(?:terms|privacy|legal|start|search|lab|api)(?:[/<]|$)/)
   expect(locations).not.toContain(origin + '/zh' + gamePath)
   expect(locations).not.toContain(origin + '/sites/yearbook')
   expect(locations).not.toContain(origin + '/games/yearbook')
@@ -70,7 +71,7 @@ test('sitemap, canonical metadata and robots use the same anonymous public origi
   }
 })
 
-test('qualified Start preview keeps its own destination preference and sitemap stays SFW', async ({ page, context }) => {
+test('Start search preference is independent of the public sitemap and content mode', async ({ page, context }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
   await context.addCookies([{ url: preview, name: 'gf-content-preference', value: 'NSFW' }])
   await page.goto(preview + '/start')
@@ -91,7 +92,14 @@ test('qualified Start preview keeps its own destination preference and sitemap s
   const baseline = await context.request.get(preview + '/sitemap.xml')
   expect(baseline.status()).toBe(200)
   const url = preview + '/games/000000000000000k/restricted-fixture'
-  expect((await context.request.get(url)).status()).toBe(404)
+  const safe = await context.request.get(url)
+  expect(safe.status()).toBe(200)
+  const body = await safe.text()
+  expect(body).toContain('Restricted artwork')
+  expect(body).toContain('Explore the island')
+  expect(body).not.toContain('guide.example.org')
+  expect(body).toContain('gofurry-og.png')
+  expect(body).toContain('application/ld+json')
   await setContentMode(context.request, preview, 'NSFW')
   const restricted = await context.request.get(url)
   expect(restricted.status()).toBe(200)
@@ -101,7 +109,7 @@ test('qualified Start preview keeps its own destination preference and sitemap s
   const sitemap = await context.request.get(preview + '/sitemap.xml')
   expect(sitemap.status()).toBe(200)
   expect(await sitemap.text()).toBe(await baseline.text())
-  expect(await sitemap.text()).not.toContain('000000000000000k')
+  expect(await sitemap.text()).toContain('000000000000000k')
 })
 
 test('bilingual SSR, published metadata and content preference cache isolation', async ({ request, browser }) => {
@@ -146,7 +154,9 @@ test('content mode changes refresh a published restricted game in an already ope
     const detail = await context.newPage()
     const path = '/games/000000000000000k/restricted-fixture'
     const title = 'Restricted browser fixture'
-    expect((await detail.goto(preview + path))?.status()).toBe(404)
+    expect((await detail.goto(preview + path))?.status()).toBe(200)
+    await expect(detail.getByText('Restricted artwork')).toBeVisible()
+    await detail.getByRole('button', { name: 'Got it' }).click()
     await current.goto(preview + '/games/directory?q=Restricted%20browser%20fixture')
     await expect(current.getByRole('link', { name: title })).toHaveCount(0)
 
@@ -183,14 +193,17 @@ test('content mode changes refresh a published restricted game in an already ope
     const response = await detail.goto(preview + path)
     expect(response?.headers()['cache-control']).toBe('private, no-store')
     await expect(detail.getByRole('heading', { name: title, exact: true })).toBeVisible()
+    await expect(detail.getByRole('button', { name: 'Preferences', exact: true })).toBeEnabled()
+    await expect(detail.locator('html')).toHaveAttribute('data-content-mode', 'NSFW')
     await current.goto(preview + '/games/directory?q=Restricted%20browser%20fixture')
     const [updated] = await Promise.all([
       detail.waitForResponse(result => result.request().isNavigationRequest() && result.url() === preview + path),
       change('SFW'),
     ])
-    expect(updated.status()).toBe(404)
-    await expect(detail.getByRole('heading', { name: title, exact: true })).toHaveCount(0)
-    expect((await detail.goto(sfw + '/en' + path))?.status()).toBe(404)
+    expect(updated.status()).toBe(200)
+    await expect(detail.getByRole('heading', { name: title, exact: true })).toBeVisible()
+    await expect(detail.getByText('Restricted artwork')).toBeVisible()
+    expect((await detail.goto(sfw + '/en' + path))?.status()).toBe(200)
   } finally {
     await context.close()
   }

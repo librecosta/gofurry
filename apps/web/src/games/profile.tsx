@@ -1,3 +1,5 @@
+import { RestrictedActions } from '../main/content-context'
+import { RestrictedContent } from '../main/content-access'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useRouter } from '@tanstack/react-router'
 import { ArrowLeftIcon } from '@phosphor-icons/react/dist/ssr/ArrowLeft'
@@ -117,7 +119,8 @@ export function GameProfileComposition({ page, tab, onTabChange, ads = [], loadM
   const { profile, id, locale } = page
   const zh = locale === 'zh'
   const m = profileCopy[locale]
-  const ordered = useMemo(() => selectPublishedGallery(profile.gallery_presentation), [profile.gallery_presentation])
+  const restricted = !!profile.restricted
+  const ordered = useMemo(() => restricted ? undefined : selectPublishedGallery(profile.gallery_presentation), [restricted, profile.gallery_presentation])
   const steam = profile.sources.filter(source => source.platform_code === 'steam' && source.active && source.details?.type !== 'demo' && validApp(source.external_key))
   const labels = { overview: m.about, media: m.media, information: m.details, insights: m.insights, news: m.news }
   const context = { profile, locale }
@@ -136,7 +139,9 @@ export function GameProfileComposition({ page, tab, onTabChange, ads = [], loadM
     <div className={styles.layout}>
       <div className={styles.railTop}>
         <Placement items={ads} placement="games.profile" format="compact" tablet locale={locale} />
-        <DistributionChannels {...context} market={market} onMarketChange={setMarket} />
+        <RestrictedActions value={restricted}>
+          <DistributionChannels {...context} market={market} onMarketChange={setMarket} />
+        </RestrictedActions>
       </div>
       <div className={styles.content}>
         <Tabs.Root value={tab} onValueChange={onTabChange}>
@@ -144,21 +149,22 @@ export function GameProfileComposition({ page, tab, onTabChange, ads = [], loadM
             {profileTabs.map(value => <Tabs.Tab key={value} value={value}>{labels[value]}</Tabs.Tab>)}
           </Tabs.List></div>
           <Tabs.Panel value={tab} className={styles.panel}>
+            {restricted && tab !== 'information' && <RestrictedContent locale={locale} />}
             {(tab === 'overview' || tab === 'media') && <>
               {ordered && (ordered.items.length > 0 || tab === 'media' && ordered.next) && <GameMediaBrowser ordered={ordered} locale={locale} complete={tab === 'media'} viewAll={mediaLink} loadPage={loadMedia} />}
               {tab === 'overview' ? <ProfileIntroduction value={profile.published_details} locale={locale} />
-                : !ordered?.items.length && !ordered?.next && <EmptyState title={zh ? '暂无已发布媒体' : 'No published media'} heading="p" />}
+                : !restricted && !ordered?.items.length && !ordered?.next && <EmptyState title={zh ? '暂无已发布媒体' : 'No published media'} heading="p" />}
             </>}
             {tab === 'information' && <GameInformation profile={profile} locale={locale} />}
-            {tab === 'insights' && (steam.length
+            {!restricted && tab === 'insights' && (steam.length
               ? <Insights page={page} sources={steam} market={market} onMarketChange={setMarket}
                 sample={insightSample} cache={insightsCache.current} />
               : <p className={styles.muted}>{m.noSteam}</p>)}
-            {tab === 'news' && <News profile={profile} page={page} articleID={articleID} />}
+            {!restricted && tab === 'news' && <News profile={profile} page={page} articleID={articleID} />}
           </Tabs.Panel>
         </Tabs.Root>
       </div>
-      <ProfileSidebar {...context} />
+      <RestrictedActions value={restricted}><ProfileSidebar {...context} /></RestrictedActions>
     </div>
   </article>
 }

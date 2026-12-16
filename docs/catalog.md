@@ -20,7 +20,7 @@ Detail views and outbound clicks pass through a same-origin Web relay. Keep Orig
 
 English uses unprefixed paths. Simplified Chinese uses `/zh`. Direct requests retain their language. Missing translations follow the actual fallback language and index rules. Generate title, description, canonical URL, real alternate languages, sharing fields and JSON-LD from the same eligible SSR data. Check client navigation for stale head entries.
 
-- Public indexing and the sitemap use SFW. The homepage graph links LibreCosta to the GoFurry website. Third-party games and sites keep their own identities. Use a shareable cover or the [brand image](../apps/web/public/brand/gofurry-og.png).
+- Public indexing and the sitemap include safe detail pages for both reviewed ratings. Discovery remains SFW by default. The homepage graph links LibreCosta to the GoFurry website. Third-party games and sites keep their own identities. Use a shareable cover or the [brand image](../apps/web/public/brand/gofurry-og.png).
 - Keep Start, filtered and search states, legal pages under review and private responses out of the index. Announcements resolve within their parent game. Calendar drawers do not create separate indexed pages.
 - Preserve accepted campaign parameters in the browser, outside business filters and canonical URLs. Continue rejecting invalid business arguments. Follow [signed content mode](main-content-confirmation.md) for private responses.
 

@@ -40,7 +40,7 @@ func collectionUUID(raw string) (*uuid.UUID, error) {
 }
 
 func editOnly(c fiber.Ctx) error {
-	if Current(c).Role == "developer" {
+	if role := Current(c).Role; role != "owner" && role != "operator" {
 		return fiber.ErrForbidden
 	}
 	return c.Next()

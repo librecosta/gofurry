@@ -1,3 +1,5 @@
+import { MediaFrame } from '../main/ui/media-frame'
+import { RestrictedActions } from '../main/content-context'
 import type { MouseEventHandler, ReactNode } from 'react'
 import { Link, useRouter } from '@tanstack/react-router'
 import { Placement } from '../advertising/placement'
@@ -43,8 +45,10 @@ export function SiteProfile({ data }: { data: DetailPageData }) {
 
   return <article className={styles.profile}>
     {detail.interactions && <InteractionDwell publicID={detail.public_id} />}
-    <SiteIdentity display={display} locale={locale} logo={detail.logo} category={detail.primaryCategory} primary={primary}
-      status={detail.operatingStatus} effectiveOn={detail.operatingEffectiveOn} visitAllowed={detail.visitAllowed} outbound={outbound} />
+    <RestrictedActions value={!!detail.restricted}>
+      <SiteIdentity display={display} locale={locale} logo={detail.logo} category={detail.primaryCategory} primary={primary}
+        status={detail.operatingStatus} effectiveOn={detail.operatingEffectiveOn} visitAllowed={detail.visitAllowed} outbound={outbound} />
+    </RestrictedActions>
     <div className={styles.columns}>
       <div className={styles.ad}>
         <Placement items={ads} placement="sites.profile" format="compact" tablet locale={locale} />
@@ -60,7 +64,10 @@ export function SiteProfile({ data }: { data: DetailPageData }) {
         {detail.related.length > 0 && <RelatedSites sites={detail.related} locale={locale} />}
       </div>}
       <aside className={styles.sidebar}>
-        <SiteInformation site={detail} locale={locale} outbound={outbound} />
+        {detail.cover && detail.visitAllowed && <MediaFrame ratio="landscape" src={detail.cover} loading="lazy" alt="" />}
+        <RestrictedActions value={!!detail.restricted}>
+          <SiteInformation site={detail} locale={locale} outbound={outbound} />
+        </RestrictedActions>
         {detail.stats && <SiteStatistics stats={detail.stats} locale={locale} />}
         <SiteYearbooks years={detail.yearbooks} publicID={detail.public_id} slug={detail.slug} locale={locale} />
       </aside>

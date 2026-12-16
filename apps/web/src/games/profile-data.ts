@@ -58,6 +58,7 @@ export type GameRequirements = {
 }
 type Requirements = { minimum?: string; recommended?: string }
 export type Profile = Related & {
+  restricted?: boolean
   first_published_at?: string
   interactions?: boolean
   statistics?: { detail_views: number; outbound_clicks: number; total_detail_views: number; total_outbound_clicks: number

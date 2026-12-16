@@ -24,8 +24,7 @@ type SitemapCatalog struct {
 	GamesYears []int32        `json:"games_years"`
 }
 
-// Sitemap uses the anonymous public views and the same report queries as the
-// yearbook routes. Its HTTP endpoint never attaches preview visibility.
+// Sitemap lists reviewed, published details. Yearbooks retain their anonymous discovery scope.
 func (s *Service) Sitemap(ctx context.Context, market ChannelMarket) (SitemapCatalog, error) {
 	if s.pool == nil || database.PublicMode(ctx) != "SFW" {
 		return SitemapCatalog{}, ErrUnavailable

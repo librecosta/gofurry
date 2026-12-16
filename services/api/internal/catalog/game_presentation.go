@@ -12,6 +12,7 @@ import (
 )
 
 type GamePresentation struct {
+	restricted      bool
 	PreferredSource *uuid.UUID
 	GameInformation
 	Summary
@@ -109,16 +110,16 @@ func (s *Service) ReadGamePresentation(ctx context.Context, publicID, egressRegi
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	return readGamePresentation(ctx, database.PublicQueries(ctx, s.pool), publicID, egressRegion, true)
+	return readGamePresentation(ctx, database.PublicQueries(ctx, s.pool), publicID, egressRegion, false)
 }
 
-func readGamePresentation(ctx context.Context, q *dbgen.Queries, publicID, egressRegion string, news bool) (GamePresentation, error) {
-	row, err := q.ReadGamePresentation(ctx, dbgen.ReadGamePresentationParams{PublicID: publicID, EgressRegion: egressRegion, OmitNews: !news})
+func readGamePresentation(ctx context.Context, q *dbgen.Queries, publicID, egressRegion string, detail bool) (GamePresentation, error) {
+	row, err := q.ReadGamePresentation(ctx, dbgen.ReadGamePresentationParams{PublicID: publicID, EgressRegion: egressRegion, Detail: detail, OmitNews: detail})
 	if err != nil {
 		return GamePresentation{}, classify(err)
 	}
 	base, err := summary(row.PublicID, row.Slug, row.Localizations)
-	out := GamePresentation{Summary: base, PreferredSource: row.PreferredSource}
+	out := GamePresentation{restricted: row.Restricted, Summary: base, PreferredSource: row.PreferredSource}
 	if err != nil || json.Unmarshal(row.Information, &out.GameInformation) != nil || json.Unmarshal(row.Presentation, &out.Presentation) != nil || json.Unmarshal(row.Sources, &out.Sources) != nil {
 		return GamePresentation{}, ErrUnavailable
 	}

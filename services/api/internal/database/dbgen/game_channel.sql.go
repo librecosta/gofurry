@@ -630,7 +630,7 @@ SELECT f.release_state::text AS release_state,f.release::jsonb AS release,game_f
  g.first_published_at,f.systems::text[] AS systems,
  game_taxonomy_labels(g.published_information,$1::text)::jsonb AS taxonomy,
  stats.detail_views, stats.outbound_clicks, stats.total_detail_views, stats.total_outbound_clicks, stats.has_history, stats.has_heat, stats.heat_score, stats.window_start, stats.window_end
-FROM game_channel_public g
+FROM game_channel_published g
 CROSS JOIN LATERAL game_channel_facts(g.id,g.intake_display_source,$2,$3,$4)
  f(genres,systems,developers,release_state,release_day,release)
 CROSS JOIN LATERAL (
@@ -647,7 +647,7 @@ CROSS JOIN LATERAL (
  LEFT JOIN game_current_heat h ON h.game_id=g.id
  GROUP BY today.day,h.score
 ) stats
-WHERE g.public_id=$5
+WHERE g.content_rating IN ('sfw','nsfw') AND g.public_id=$5
 `
 
 type GameProfileSummaryFactsParams struct {
