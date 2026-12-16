@@ -404,10 +404,14 @@ func TestNavigationPostgreSQLRedis(t *testing.T) {
 	if err != nil || !locked.Restricted || locked.PublicID != a.PublicID {
 		t.Fatalf("expected a restricted public profile, got %v, %v", locked.Restricted, err)
 	}
-	_, err = profileStats(ctx, svc, a.PublicID)
-	mustError(t, err, catalog.ErrNotFound)
-	_, err = profileRelated(ctx, svc, a.PublicID)
-	mustError(t, err, catalog.ErrNotFound)
+	restrictedProfile, err := svc.Profile(ctx, editor, yearbook.New(pool), a.PublicID)
+	must(t, err)
+	if !restrictedProfile.Restricted || restrictedProfile.PublicID != a.PublicID {
+		t.Fatalf("expected restricted published navigation profile: %+v", restrictedProfile)
+	}
+	if restrictedProfile.Stats != nil || len(restrictedProfile.Related) != 0 || len(restrictedProfile.Yearbooks) != 0 {
+		t.Fatal("restricted profile exposed navigation statistics or discovery content")
+	}
 	out, err = svc.Home(ctx)
 	must(t, err)
 	if len(out.Featured) != 1 || out.Featured[0].PublicID != b.PublicID || slices.ContainsFunc(out.Trending, func(card Card) bool { return card.PublicID == a.PublicID }) {
