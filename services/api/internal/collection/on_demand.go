@@ -49,7 +49,7 @@ type OnDemandWork struct {
 }
 
 func (s OnDemandStatus) Done() bool {
-	return s.State == "completed" || s.State == "partial" || s.State == "failed"
+	return s.State == "completed" || s.State == "partial" || s.State == "failed" || s.State == "expired"
 }
 
 type PrefillSection struct {
@@ -116,7 +116,7 @@ func (s *V2Consumer) RequestCollection(ctx context.Context, provider string, in 
 func (s *V2Consumer) CollectionStatus(ctx context.Context, provider, id string) (OnDemandStatus, error) {
 	var status OnDemandStatus
 	err := s.productRequest(ctx, http.MethodGet, provider, "/collection-requests/"+id, nil, nil, &status)
-	if err == nil && status.Execution == "manual" && status.Done() {
+	if err == nil && (status.Execution == "manual" || status.Execution == "initial") && status.Done() {
 		s.Wake()
 	}
 	return status, err

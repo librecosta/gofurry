@@ -85,7 +85,7 @@ func (s *V2Consumer) deliverFirstCollection(ctx context.Context, q *dbgen.Querie
 }
 
 func (s *V2Consumer) submitFirstCollection(ctx context.Context, q *dbgen.Queries, intent dbgen.HarvestFirstCollection) error {
-	input := OnDemandInput{Execution: "manual"}
+	input := OnDemandInput{Execution: "initial"}
 	var err error
 	switch intent.Provider {
 	case "steam":

@@ -6,6 +6,12 @@ The private listener exposes `GET /internal/v2/harvest/sources/steam` and `/inte
 
 Harvest owns plans, quotas, execution, history checkpoints and results. GoFurry owns product membership, editorial decisions and local projections. The consumer applies each provider page and its cursor in one transaction. On failure retry from the last commit. Check provider, stage, position, last success and gaps before classifying a deferred sync. Recover expired history or changed membership with a fresh snapshot. Keep last-known-good evidence when transport, parsing or retrieval fails. Preserve observation times and provenance.
 
+After registration the durable first collection sends `execution: initial`.
+An operator refresh sends `manual`. Editorial previews use `prefill`.
+Harvest separates historical event work from the other first-collection
+operations. Upgrade Center before enabling the new producer. An old Center
+can reject the new execution as an invalid request.
+
 ## Steam
 
 Enter a positive uint32 AppID in Admin. Steam URLs derive from that identity. Other channels keep their addresses. Review bilingual suggestions, platforms and categories before saving. Repeated acquisition cannot take ownership of manual edits.

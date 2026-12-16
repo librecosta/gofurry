@@ -132,7 +132,7 @@ func TestNativeFirstCollectionDelivery(t *testing.T) {
 		t.Fatal("did not deliver the saved intent")
 	}
 	input := <-requests
-	if input.Execution != "manual" || input.Refresh || !slices.Equal(input.SourceKeys, []string{"4080000003"}) ||
+	if input.Execution != "initial" || input.Refresh || !slices.Equal(input.SourceKeys, []string{"4080000003"}) ||
 		!input.History || !slices.Equal(input.Kinds, []string{"steam.details", "steam.assets", "steam.events", "steam.players", "steam.price"}) {
 		t.Fatalf("unexpected first collection: %+v", input)
 	}
