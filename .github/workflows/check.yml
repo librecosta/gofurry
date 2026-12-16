@@ -2,9 +2,9 @@ name: Foundation checks
 
 on:
   push:
-    branches: [develop, pre-master, master]
+    branches: [develop, master]
   pull_request:
-    branches: [develop, pre-master, master]
+    branches: [develop, master]
   workflow_dispatch:
 
 permissions:
@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   check:
-    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/develop'
+    if: github.ref == 'refs/heads/develop' || github.base_ref == 'develop'
     runs-on: ubuntu-latest
     timeout-minutes: 8
     concurrency:
@@ -37,14 +37,26 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: task check:fast
 
-  candidate:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/pre-master'
+  release:
+    permissions:
+      actions: read
+      contents: read
+    if: github.event_name == 'pull_request' && github.base_ref == 'master'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2
+      - name: "Release PR #${{ github.event.number }} on ${{ github.event.pull_request.base.sha }}"
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: bash .github/scripts/release-image.sh verify-pr
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -58,14 +70,17 @@ jobs:
         with:
           version: '3.55.0'
       - run: pnpm install --frozen-lockfile
+      - if: steps.pr.outputs.checked != 'true'
+        run: task check:fast
       - run: pnpm --filter @gofurry/web exec playwright install --with-deps chromium
       - run: task sql:check
       - run: pnpm --filter @gofurry/web build
       - run: task check:catalog
       - name: Core browser journeys
         run: pnpm --filter @gofurry/web exec playwright test runtime.spec.ts governance.spec.ts start-search-catalog.spec.ts --grep 'metadata|health|production excludes|default and the URL|cannot expand public destinations'
+
   collection:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/pre-master'
+    if: github.event_name == 'pull_request' && github.base_ref == 'master'
     runs-on: ubuntu-latest
     timeout-minutes: 12
     services:
@@ -125,16 +140,17 @@ jobs:
     permissions:
       actions: read
       contents: read
+      pull-requests: read
       packages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Verify the release candidate tree
+      - name: Verify the merged Release PR and its validated tree
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash .github/scripts/release-image.sh verify-candidate
+        run: bash .github/scripts/release-image.sh verify-release
       - name: Select OCI version
         run: bash .github/scripts/release-image.sh version
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
