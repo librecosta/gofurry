@@ -304,6 +304,15 @@ WHERE d.reason LIKE 'System: Site%' AND m.target=$1 AND d.actor=m.actor_id::text
 	siteMust(t, pool.QueryRow(ctx, `SELECT cardinality(featured_sites)=0 AND revision=3 AND EXISTS (
 SELECT FROM management_operations WHERE action='site.feature' AND target='sites' AND revision=3 AND actor_id::text=$1
 ) FROM site_navigation_editorial`, actor).Scan(&cleared))
+	request("GET", adminURL, mgmt+"/"+first.PublicID, "developer", nil, 200, &detail)
+	rating := map[string]any{"revision": detail.Revision, "rating": "nsfw"}
+	request("POST", adminURL, mgmt+"/"+first.PublicID+"/policy", "developer", rating, 403, nil)
+	request("POST", adminURL, mgmt+"/"+first.PublicID+"/policy", "operator", rating, 200, nil)
+	var locked navigation.SiteProfile
+	request("GET", apiURL, "/api/v1/sites/"+first.PublicID, "", nil, 200, &locked)
+	if !locked.Restricted || locked.PrimaryCategory != detail.Primary || len(locked.Yearbooks) != 0 {
+		t.Fatal("rating change lost the published taxonomy or exposed private details")
+	}
 	if !cleared {
 		t.Fatal("clearing the editorial list did not record the operator receipt")
 	}

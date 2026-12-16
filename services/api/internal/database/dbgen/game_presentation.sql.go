@@ -13,12 +13,13 @@ import (
 
 const readGamePresentation = `-- name: ReadGamePresentation :one
 WITH work AS MATERIALIZED (
- SELECT p.id, p.public_id, p.slug, p.first_published_at, p.intake_display_source, p.published_information FROM game_channel_public p WHERE p.public_id=$3
+ SELECT p.id, p.public_id, p.slug, p.first_published_at, p.intake_display_source, p.published_information, p.content_rating FROM game_channel_published p WHERE p.public_id=$3
+ AND (catalog_public_rating(p.content_rating) OR ($4::boolean AND p.content_rating='nsfw'))
 ), sources AS MATERIALIZED (
  SELECT s.id, s.game_id, s.platform_code, s.external_key, s.source_url, s.active, s.channel_name, s.delisted, s.free_distribution, s.distribution_key FROM game_sources s JOIN work g ON s.game_id=g.id
  ORDER BY s.active DESC,s.platform_code,s.external_key LIMIT 16
 )
-SELECT g.public_id,g.slug,preferred.id AS preferred_source,game_published_text(g.id)::jsonb AS localizations,
+SELECT g.public_id,g.slug,(NOT catalog_public_rating(g.content_rating))::boolean AS restricted,preferred.id AS preferred_source,game_published_text(g.id)::jsonb AS localizations,
  (SELECT published_information FROM games WHERE id=g.id)::jsonb AS information,
  coalesce((SELECT jsonb_agg(jsonb_build_object('locale',p.locale,'description',p.description) ORDER BY p.locale)
   FROM game_published_localizations p WHERE p.game_id=g.id),'[]')::jsonb AS presentation,
@@ -92,11 +93,13 @@ type ReadGamePresentationParams struct {
 	EgressRegion string `json:"egress_region"`
 	OmitNews     bool   `json:"omit_news"`
 	PublicID     string `json:"public_id"`
+	Detail       bool   `json:"detail"`
 }
 
 type ReadGamePresentationRow struct {
 	PublicID        string     `json:"public_id"`
 	Slug            string     `json:"slug"`
+	Restricted      bool       `json:"restricted"`
 	PreferredSource *uuid.UUID `json:"preferred_source"`
 	Localizations   []byte     `json:"localizations"`
 	Information     []byte     `json:"information"`
@@ -105,11 +108,17 @@ type ReadGamePresentationRow struct {
 }
 
 func (q *Queries) ReadGamePresentation(ctx context.Context, arg ReadGamePresentationParams) (ReadGamePresentationRow, error) {
-	row := q.db.QueryRow(ctx, readGamePresentation, arg.EgressRegion, arg.OmitNews, arg.PublicID)
+	row := q.db.QueryRow(ctx, readGamePresentation,
+		arg.EgressRegion,
+		arg.OmitNews,
+		arg.PublicID,
+		arg.Detail,
+	)
 	var i ReadGamePresentationRow
 	err := row.Scan(
 		&i.PublicID,
 		&i.Slug,
+		&i.Restricted,
 		&i.PreferredSource,
 		&i.Localizations,
 		&i.Information,

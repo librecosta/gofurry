@@ -82,6 +82,15 @@
 @keyframes spin { to { transform: rotate(1turn); } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
 
+button.link {
+  padding: 0;
+  background: none;
+  border: 0;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
 .link, :where(.proseLinks) a {
   color: var(--link);
   text-decoration: underline;

@@ -118,7 +118,7 @@ func (o *Operations) sites(g fiber.Router) {
 			return catalog.ManagementResult{Target: row.PublicID, Revision: row.Revision}, err
 		}, o.wakeFirstCollection))
 	}
-	g.Post("/sites/:id/policy", ownerOnly, writeOperation(o, "site.policy", func(ctx context.Context, s *catalog.Service, _ *dbgen.Queries, id string, in policy, d catalog.PublicationDecision) (catalog.ManagementResult, error) {
+	g.Post("/sites/:id/policy", editOnly, writeOperation(o, "site.policy", func(ctx context.Context, s *catalog.Service, _ *dbgen.Queries, id string, in policy, d catalog.PublicationDecision) (catalog.ManagementResult, error) {
 		row, err := s.ReviewSiteNavigation(ctx, id, in.Revision, catalog.NavigationEdit{Rating: in.Rating, Actor: d.Actor, Reason: "System: Site content rating updated by operator", KeepTaxonomy: true})
 		return catalog.ManagementResult{Target: row.PublicID, Revision: row.Revision}, err
 	}))
@@ -319,7 +319,7 @@ func (o *Operations) games(g fiber.Router) {
 	g.Post("/games/:id/rating", editOnly, writeOperation(o, "game.rating", func(ctx context.Context, s *catalog.Service, _ *dbgen.Queries, id string, in policy, _ catalog.PublicationDecision) (catalog.ManagementResult, error) {
 		return s.RateManagementGame(ctx, id, in.Revision, in.Rating)
 	}))
-	g.Post("/games/:id/sources", ownerOnly, writeOperation(o, "game.sources", func(ctx context.Context, s *catalog.Service, q *dbgen.Queries, id string, in sources, d catalog.PublicationDecision) (catalog.ManagementResult, error) {
+	g.Post("/games/:id/sources", editOnly, writeOperation(o, "game.sources", func(ctx context.Context, s *catalog.Service, q *dbgen.Queries, id string, in sources, d catalog.PublicationDecision) (catalog.ManagementResult, error) {
 		d.Reason = in.Reason
 		return o.withFirstSteamCollection(ctx, q, id, true, func() (catalog.ManagementResult, error) {
 			return s.CorrectGameSources(ctx, id, in.Revision, in.Sources, d)

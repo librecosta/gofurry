@@ -3,6 +3,7 @@ package catalog
 import (
 	"context"
 	json "encoding/json/v2"
+	"html"
 	"slices"
 	"strings"
 	"time"
@@ -24,11 +25,11 @@ func gameDescription(rows []dbgen.PublicGameSourceRichDetailsRow, game GamePrese
 		for _, language := range []string{locale, "en", "zh"} {
 			for _, row := range game.Presentation {
 				if row.Locale == language && strings.TrimSpace(row.Description) != "" {
-					html, err := editorial.RenderMarkdown(row.Description, assets.GameImageURL)
+					rendered, err := editorial.RenderMarkdown(row.Description, assets.GameImageURL)
 					if err != nil {
 						return nil, err
 					}
-					return &PublicGameRichDetails{SteamRichContent: SteamRichContent{About: &html},
+					return &PublicGameRichDetails{SteamRichContent: SteamRichContent{About: &rendered},
 						Locale: row.Locale, Fallback: row.Locale != locale, Markdown: true}, nil
 				}
 			}
@@ -131,6 +132,14 @@ func readGameSourceRichDetails(ctx context.Context, q *dbgen.Queries, game GameP
 	description, err := gameDescription(rows, game, assets, locale)
 	if err != nil {
 		return nil, nil, err
+	}
+	if game.restricted {
+		// Neither embedded assets nor external anchors may survive into SSR or hydration.
+		if description != nil && description.About != nil {
+			text := html.EscapeString(richTextSummary(*description.About))
+			description.About = &text
+		}
+		return description, nil, nil
 	}
 	requirements, err := gameSystemRequirements(rows)
 	return description, requirements, err

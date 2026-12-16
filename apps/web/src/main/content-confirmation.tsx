@@ -1,4 +1,5 @@
 import { useRef, useState, type RefObject } from 'react'
+import { externalNotice, useLinkPreference } from '../external-links'
 import { pendingReview } from '../information/legal-reading'
 import { TermsForConfirmation } from '../information/terms'
 import { termsAcceptanceID } from '../information/terms-copy'
@@ -35,14 +36,20 @@ const copy = {
   },
 }
 
-export default function ContentConfirmation({ locale, open, onClose, onAccept, finalFocus }: {
+export default function ContentUnlockDialog({ locale, acceptedBefore, destination, settings, onClose, onAccept, finalFocus }: {
   locale: Locale
-  open: boolean
+  acceptedBefore: boolean
+  destination?: URL
+  settings?: boolean
   onClose: () => void
-  onAccept: (acceptance: { ageConfirmed: true; termsAccepted: true; termsID: string }) => Promise<void>
+  onAccept: (acceptance?: { ageConfirmed: true; termsAccepted: true; termsID: string }) => Promise<void>
   finalFocus: RefObject<HTMLButtonElement | null>
 }) {
   const text = copy[locale]
+  const warnings = useLinkPreference(locale)
+  const zh = locale === 'zh'
+  const title = settings ? text.title : zh ? '解锁内容' : 'Unlock content'
+  const action = settings ? text.confirm : zh ? '解锁并继续' : 'Unlock & continue'
   const terms = useRef<HTMLDivElement>(null)
   const [age, setAge] = useState(false)
   const [accepted, setAccepted] = useState(false)
@@ -50,33 +57,40 @@ export default function ContentConfirmation({ locale, open, onClose, onAccept, f
   const [failed, setFailed] = useState(false)
 
   async function confirm() {
-    if (!age || !accepted || pending) return
+    if ((!acceptedBefore && (!age || !accepted)) || pending) return
     setPending(true)
     setFailed(false)
     try {
-      await onAccept({ ageConfirmed: true, termsAccepted: true, termsID: termsAcceptanceID })
+      await onAccept(acceptedBefore ? undefined : { ageConfirmed: true, termsAccepted: true, termsID: termsAcceptanceID })
     } catch {
       setFailed(true)
       setPending(false)
     }
   }
 
-  return <Dialog size="wide" control={{ open, onOpenChange: next => {
+  return <Dialog size={acceptedBefore ? undefined : 'wide'} control={{ open: true, onOpenChange: next => {
     if (next || pending) return
     onClose()
-  } }} finalFocus={finalFocus} initialFocus={terms}
-    title={text.title} description={text.description} closeLabel={text.close} footer={
+  } }} finalFocus={finalFocus} initialFocus={acceptedBefore ? undefined : terms}
+    title={title} description={text.description} closeLabel={text.close} footer={
       <div className={styles.confirmation}>
-        <Checkbox checked={age} disabled={pending} onCheckedChange={setAge} label={text.age} />
-        <Checkbox checked={accepted} disabled={pending} onCheckedChange={setAccepted} label={text.accept} />
+        {!acceptedBefore && <>
+          <Checkbox checked={age} disabled={pending} onCheckedChange={setAge} label={text.age} />
+          <Checkbox checked={accepted} disabled={pending} onCheckedChange={setAccepted} label={text.accept} />
+        </>}
         {failed && <p role="alert" className={styles.error}>{text.error}</p>}
         <div className={styles.actions}>
           <DialogClose render={<Button variant="secondary" disabled={pending} />}>{text.cancel}</DialogClose>
-          <Button disabled={!age || !accepted} loading={pending} onClick={() => void confirm()}>{text.confirm}</Button>
+          <Button disabled={!acceptedBefore && (!age || !accepted)} loading={pending} onClick={() => void confirm()}>{action}</Button>
         </div>
       </div>
     }>
-    <div className={styles.terms} ref={terms} role="region" aria-label={text.terms} tabIndex={0}>
+    {destination && <div className={styles.terms}>
+      <strong>{destination.host}</strong>
+      <p>{destination.href}</p>
+      {warnings?.checked && <p>{externalNotice(locale)}</p>}
+    </div>}
+    {!acceptedBefore && <div className={styles.terms} ref={terms} role="region" aria-label={text.terms} tabIndex={0}>
       <div className={styles.intro}>
         <span className={styles.age}>18+</span>
         <InternalLink to={localizedPath('/terms', locale)} target="_blank" rel="noopener"
@@ -86,6 +100,6 @@ export default function ContentConfirmation({ locale, open, onClose, onAccept, f
       </div>
       <p className={styles.draft}>{pendingReview[locale]}</p>
       <TermsForConfirmation locale={locale} />
-    </div>
+    </div>}
   </Dialog>
 }

@@ -50,7 +50,7 @@ export const lookupSiteDetail = createServerOnlyFn(async ({ publicId }: Lookup, 
     }
     const payload = await response.json()
     const detail = decode(payload, publicId)
-    detail.interactions = response.headers.get('x-gofurry-interactions') === 'enabled'
+    detail.interactions = !detail.restricted && response.headers.get('x-gofurry-interactions') === 'enabled'
     detail.related = decodeRelated({ items: payload.related ?? [] })
     detail.stats = decodeSiteStats(payload.stats)
     return { state: 'published', detail, ...pageContext() }

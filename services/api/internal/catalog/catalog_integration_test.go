@@ -287,12 +287,38 @@ func TestCatalogPostgreSQL(t *testing.T) {
 		seedIntakeBrowserGame(t, ctx, editor, "000000000000000h", "40002", "Fixture Hidden", true)
 		editor.publicID = func() string { return "000000000000000k" }
 		restricted, err := editor.CreateGame(ctx, GameInput{Editorial: Editorial{
-			Slug: "restricted-fixture", Localizations: []Localization{{Locale: "en", Name: "Restricted browser fixture"}},
+			Slug: "restricted-fixture", Localizations: []Localization{{Locale: "en", Name: "Restricted browser fixture", Summary: "An illustrated mystery set on a quiet island.", Description: "Explore the island and solve its puzzles. [Guide](https://guide.example.org/)"}},
 		}})
 		ok(t, err)
 		_, err = changeCatalogGame(t, ctx, editor, restricted, "publish", GamePublicationReview{
 			Revision: restricted.Revision, ContentRating: "nsfw",
 		})
+		ok(t, err)
+		lockedGame, err := editor.PublicGameProfile(ctx, ChannelMarket{}, restricted.PublicID, "en")
+		ok(t, err)
+		if !lockedGame.Restricted || lockedGame.Gallery != nil || lockedGame.Interactions ||
+			lockedGame.PublishedDetails == nil || lockedGame.PublishedDetails.About == nil ||
+			!strings.Contains(*lockedGame.PublishedDetails.About, "Explore the island") ||
+			strings.Contains(*lockedGame.PublishedDetails.About, "guide.example.org") {
+			t.Fatal("expected published text without embedded actions or media")
+		}
+		editor.publicID = func() string { return "000000000000000m" }
+		adultSite, err := editor.CreateSite(ctx, SiteInput{
+			Editorial: Editorial{Slug: "island-archive", Localizations: []Localization{
+				{Locale: "en", Name: "Island Archive", Summary: "A community archive of illustrated stories."},
+				{Locale: "zh", Name: "岛屿档案馆", Summary: "记录插画故事的社区档案馆。"},
+			}},
+			Addresses: []Address{{Kind: "primary", URL: "https://island.example.org/"}, {Kind: "alternate", URL: "https://mirror.island.example.org/"}},
+		})
+		ok(t, err)
+		revision, err := editor.SetSiteDescription(ctx, adultSite.PublicID, adultSite.Revision, "en",
+			"Explore an independent collection of illustrated island tales, organized by setting and author.")
+		ok(t, err)
+		reviewed, err := editor.ReviewSiteNavigation(ctx, adultSite.PublicID, revision,
+			NavigationEdit{Rating: "nsfw", Primary: "community", Actor: "fixture", Reason: "Reviewed public profile"})
+		ok(t, err)
+		_, err = editor.ChangeSitePublication(ctx, adultSite.PublicID, reviewed.Revision, "publish", "nsfw",
+			PublicationDecision{Actor: "fixture", Reason: "Reviewed public profile"})
 		ok(t, err)
 		editor.publicID = func() string { return "000000000000000j" }
 		input := SiteInput{

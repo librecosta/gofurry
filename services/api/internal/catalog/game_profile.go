@@ -14,6 +14,7 @@ import (
 )
 
 type GameProfile struct {
+	Restricted bool `json:"restricted,omitzero"`
 	Summary
 	GameInformation
 	Taxonomy           []GameTaxonomyLabel      `json:"taxonomy,omitempty"`
@@ -273,7 +274,7 @@ func (s *Service) PublicGameProfile(ctx context.Context, market ChannelMarket, i
 		return GameProfile{}, err
 	}
 	defer tx.Rollback(ctx)
-	p, err := readGamePresentation(ctx, q, id, egress, false)
+	p, err := readGamePresentation(ctx, q, id, egress, true)
 	if err != nil {
 		return GameProfile{}, err
 	}
@@ -281,7 +282,8 @@ func (s *Service) PublicGameProfile(ctx context.Context, market ChannelMarket, i
 		Summary: p.Summary, GameInformation: p.GameInformation,
 		Sources: []GameProfileSource{}, Related: []RelatedGame{}, NewsStatus: "available",
 	}
-	out.Interactions = s.gameInteractions
+	out.Restricted = p.restricted
+	out.Interactions = s.gameInteractions && !p.restricted
 	out.PublishedDetails, out.SystemRequirements, err = readGameSourceRichDetails(ctx, q, p, s.assets, locale, country, egress)
 	if err != nil {
 		return GameProfile{}, classify(err)
@@ -310,6 +312,16 @@ func (s *Service) PublicGameProfile(ctx context.Context, market ChannelMarket, i
 	out.RuntimePlatforms = release.Systems
 	if len(release.Release) > 0 && json.Unmarshal(release.Release, &out.Release) != nil {
 		return GameProfile{}, ErrUnavailable
+	}
+	if p.restricted {
+		// The Web requires an array even when news and media are withheld.
+		out.News.Items = []GameStory{}
+		for _, source := range p.Sources {
+			if source.Active {
+				out.Sources = append(out.Sources, projectGameSource(source, p.PreferredSource != nil && source.ID == *p.PreferredSource, steamLocale(locale), country))
+			}
+		}
+		return out, nil
 	}
 	out.Gallery, err = s.readPublicGameGallery(ctx, q, id, locale, 0, -1)
 	if err != nil {

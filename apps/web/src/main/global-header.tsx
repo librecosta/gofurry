@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link, useHydrated, useLocation } from '@tanstack/react-router'
 import { BrowsersIcon } from '@phosphor-icons/react/dist/ssr/Browsers'
 import { CaretDownIcon } from '@phosphor-icons/react/dist/ssr/CaretDown'
@@ -36,7 +36,6 @@ const messages = {
 } as const
 
 const appearances = ['light', 'dark', 'system'] as const
-const ContentConfirmation = lazy(() => import('./content-confirmation'))
 const contentModes = [{ value: 'SFW', label: 'SFW' }, { value: 'NSFW', label: 'NSFW' }] as const
 const languages = [
   { value: 'en', label: <span lang="en">English</span> },
@@ -50,7 +49,7 @@ type HeaderPreferences = {
   onLocaleChange: (locale: Locale) => void
   onAppearanceChange: (appearance: ThemePreference) => void
   onContentPreferenceChange: (preference: MainContentPreference) => void
-  onConfirmNSFW?: (acceptance: { ageConfirmed: true; termsAccepted: true; termsID: string }) => Promise<void>
+  onConfirmNSFW?: (trigger: HTMLButtonElement) => void
 }
 
 export function GlobalHeader({ channel, ...preferences }: HeaderPreferences & { channel?: MainChannel }) {
@@ -61,8 +60,6 @@ export function GlobalHeader({ channel, ...preferences }: HeaderPreferences & { 
   const hydrated = useHydrated()
   const location = useLocation({ select: value => value.href })
   const [panel, setPanel] = useState<HeaderPanel | null>(null)
-  const [confirmationOpen, setConfirmationOpen] = useState(false)
-  const [confirmationAttempt, setConfirmationAttempt] = useState(0)
   const ecosystemOpen = panel === 'ecosystem'
   const measurePanelSpace = ecosystemOpen || panel === 'search'
   const masthead = useRef<HTMLElement>(null)
@@ -98,7 +95,7 @@ export function GlobalHeader({ channel, ...preferences }: HeaderPreferences & { 
     }, 140)
   }
 
-  useEffect(() => { setPanel(null); setConfirmationOpen(false); clearHover() }, [channel, location])
+  useEffect(() => { setPanel(null); clearHover() }, [channel, location])
   useEffect(() => clearHover, [])
 
   useEffect(() => {
@@ -196,8 +193,7 @@ export function GlobalHeader({ channel, ...preferences }: HeaderPreferences & { 
           }} onContentPreferenceChange={next => {
             if (next === 'NSFW' && preferences.onConfirmNSFW && preferences.contentPreference === 'SFW') {
               setPanel(null)
-              setConfirmationAttempt(attempt => attempt + 1)
-              setConfirmationOpen(true)
+              if (preferencesButton.current) preferences.onConfirmNSFW(preferencesButton.current)
             } else {
               preferences.onContentPreferenceChange(next)
             }
@@ -209,10 +205,6 @@ export function GlobalHeader({ channel, ...preferences }: HeaderPreferences & { 
       {ecosystemOpen && <HomeMegaMenu id={menuId} locale={locale} panelRef={menu} focusOnMount={focusMenu.current}
         onEnter={clearHover} onLeave={leaveEcosystem} onNavigate={() => setPanel(null)} />}
     </AnimatePresence>
-    {confirmationAttempt > 0 && preferences.onConfirmNSFW && <Suspense fallback={null}>
-      <ContentConfirmation key={confirmationAttempt} locale={locale} open={confirmationOpen} onClose={() => setConfirmationOpen(false)}
-        onAccept={preferences.onConfirmNSFW} finalFocus={preferencesButton} />
-    </Suspense>}
   </header>
 }
 

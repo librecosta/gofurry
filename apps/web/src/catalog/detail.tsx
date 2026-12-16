@@ -44,13 +44,13 @@ export function detailHead(data: DetailPageData | undefined) {
   const name = display.name
   const category = detail.primaryCategory
   const url = new URL(entityPath('sites', detail.public_id, detail.slug, locale), origin).href
-  const official = detail.visitAllowed ? detail.addresses.find(a => a.kind === 'primary')?.url : undefined
+  const official = detail.visitAllowed && !detail.restricted ? detail.addresses.find(a => a.kind === 'primary')?.url : undefined
   return websiteMetadata({
     locale, mode, url, languages: detail.localizations.map(item => item.locale),
     title: name + (zh ? ' · 网站资料 · GoFurry' : ' · Site Profile · GoFurry'),
     description: display.summary?.trim() || (zh ? `查看 GoFurry 收录的${name}资料与运营状态。` : `View the GoFurry profile and operating status of ${name}.`),
     keywords: [name, ...(category ? [categories[category][locale]] : []), zh ? '兽圈网站' : 'furry websites'],
-    cover: detail.visitAllowed ? detail.cover : undefined,
+    cover: detail.visitAllowed && !detail.restricted ? detail.cover : undefined,
     entity: { '@type': 'WebSite', name, url: official },
     breadcrumbs: [...siteBreadcrumbs(locale, category), { label: name, href: url }],
   })
