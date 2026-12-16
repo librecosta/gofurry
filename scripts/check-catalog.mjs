@@ -562,7 +562,7 @@ navigation:
     if (!await status(fixture.web + page, 200) || !await status(base + id + '/yearbooks/2025', 200)) {
       throw new Error(mode + ' explicit reversal lost the original identity or yearbook')
     }
-    const restored = await fetch(sitemapURL)
+    const restored = await fetch(fixture.web + '/sitemap.xml')
     if (!restored.ok || !(await restored.text()).includes(page + '/yearbook/2025</loc>')) {
       throw new Error(mode + ' restored yearbook was missing from sitemap')
     }
