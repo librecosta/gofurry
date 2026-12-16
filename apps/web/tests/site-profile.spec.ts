@@ -10,7 +10,9 @@ const previewAPI = process.env.CATALOG_PREVIEW_API!
 const id = '0000000000001001'
 const path = '/sites/' + id + '/field-guide-1'
 const lantern = '/sites/0000000000001002/field-guide-2'
-const legacy = '/sites/0000000000001027/field-guide-39'
+// Fixture 39 is unreviewed in SFW and published with an NSFW rating in PREVIEW.
+const ratedSiteID = '0000000000001027'
+const ratedSitePath = '/sites/' + ratedSiteID + '/field-guide-39'
 const asset = 'https://wallpapers.catalog.example/sites/logos/**'
 
 test('public Site API preserves identity and isolates facts, visibility and ranked matches', async ({ request }) => {
@@ -42,7 +44,7 @@ test('public Site API preserves identity and isolates facts, visibility and rank
   const ids = matches.map((item: { public_id: string }) => item.public_id)
   expect(new Set(ids).size).toBe(6)
   expect(ids).not.toContain(id)
-  expect(ids).not.toContain('0000000000001027')
+  expect(ids).not.toContain(ratedSiteID)
   expect(ids).not.toContain('0000000000001028')
   expect(await related(api)).toEqual(matches)
   const independent = await (await request.get(previewAPI + key)).json()
@@ -55,10 +57,14 @@ test('public Site API preserves identity and isolates facts, visibility and rank
   expect(low.detail_views).toEqual(expect.any(Number))
   expect(low.outbound_clicks).toEqual(expect.any(Number))
   expect(low.heat_score).toBeUndefined()
-  const legacyAPI = '/api/v1/sites/0000000000001027'
-  expect((await request.get(api + legacyAPI)).status()).toBe(404)
-  for (const suffix of ['/related', '/stats']) expect((await request.get(api + legacyAPI + suffix)).status()).toBe(404)
-  expect((await request.get(previewAPI + legacyAPI)).status()).toBe(404)
+  const ratedSiteAPI = '/api/v1/sites/' + ratedSiteID
+  const unreviewed = await request.get(api + ratedSiteAPI)
+  expect(unreviewed.status()).toBe(404)
+  expect(await unreviewed.text()).not.toContain('PRIVATE-LEGACY-BODY')
+  for (const suffix of ['/related', '/stats']) expect((await request.get(api + ratedSiteAPI + suffix)).status()).toBe(404)
+  const restricted = await request.get(previewAPI + ratedSiteAPI)
+  expect(restricted.status()).toBe(200)
+  expect(await restricted.json()).toMatchObject({ public_id: ratedSiteID, restricted: true })
   expect((await request.post(api + key, { data: { body: 'No public editing' } })).status()).toBe(405)
 })
 
@@ -82,10 +88,15 @@ test('SSR uses real translations, canonical status and the normal publication ga
   expect(await missing.text()).toMatch(/<h1\b[^>]*\blang="en"[^>]*>Lantern Sketchbook<\/h1>/)
   expect(await missing.text()).not.toMatch(/name="description"|hreflang="zh"|rel="canonical"/i)
   expect(await missing.text()).toMatch(/<h2[^>]*>站点统计<\/h2>/)
-  const old = await request.get(sfw + '/en' + legacy)
-  expect(old.status()).toBe(404)
-  expect(await old.text()).not.toMatch(/PRIVATE-LEGACY-BODY|Related sites|Technology overview|Site statistics|Visit website/)
-  expect((await request.get(preview + legacy)).status()).toBe(404)
+  const unreviewed = await request.get(sfw + '/en' + ratedSitePath)
+  expect(unreviewed.status()).toBe(404)
+  expect(await unreviewed.text()).not.toMatch(/PRIVATE-LEGACY-BODY|Related sites|Technology overview|Site statistics|Visit website/)
+  const restricted = await request.get(preview + ratedSitePath)
+  expect(restricted.status()).toBe(200)
+  const html = await restricted.text()
+  expect(html).toContain('Restricted specimen')
+  expect(html).toContain('Visit website')
+  expect(html).not.toContain('href="https://field-guide.example.com/entry/39')
   const alias = await request.get(sfw + '/en/sites/' + id + '/wrong-slug?next=ignore', { maxRedirects: 0 })
   expect(alias.status()).toBe(301)
   expect(alias.headers().location).toBe(path)
