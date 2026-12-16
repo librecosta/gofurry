@@ -13,6 +13,7 @@ import (
 )
 
 type steamCanonicalInput struct {
+	Initial                 bool
 	BindingID               uuid.UUID
 	Locale, Market, Egress  string
 	ObservationID           uuid.UUID
@@ -28,6 +29,20 @@ func saveSteamCanonicalInput(ctx context.Context, q *dbgen.Queries, row steamCan
 	facts, available, err := catalog.SteamFactValues(input)
 	if err != nil {
 		return err
+	}
+	if row.Initial {
+		if len(input.Invalid) > 0 || len(input.Truncated) > 0 {
+			return nil
+		}
+		for _, fact := range facts {
+			if err := q.SeedSteamDisplayFact(ctx, dbgen.SeedSteamDisplayFactParams{
+				BindingID: row.BindingID, ObservedAt: row.ObservedAt, ObservationID: row.ObservationID,
+				Egress: row.Egress, Kind: fact.Kind, Value: fact.Value,
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
 	}
 	if available && row.Locale == "en" && row.Market == "us" {
 		if err := q.PutSteamFirstObserved(ctx, dbgen.PutSteamFirstObservedParams{BindingID: row.BindingID, ObservedAt: row.ObservedAt, ObservationID: row.ObservationID}); err != nil {

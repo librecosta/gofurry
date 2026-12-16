@@ -15,8 +15,8 @@ import (
 const ensureV2SteamBindings = `-- name: EnsureV2SteamBindings :exec
 INSERT INTO collection_bindings (id,source_id,resource_type,game_id,game_source_id,purpose,effective_from)
 SELECT uuidv7(),src.id,'app',s.game_id,s.id,'steam',
- coalesce((SELECT max(b.effective_until) FROM collection_bindings b WHERE b.game_source_id=s.id),
-          uuid_extract_timestamp(s.id),transaction_timestamp())
+ CASE WHEN EXISTS (SELECT FROM collection_bindings b WHERE b.game_source_id=s.id AND b.effective_until IS NOT NULL)
+      THEN transaction_timestamp() ELSE uuid_extract_timestamp(s.id) END
 FROM game_sources s JOIN games g ON g.id=s.game_id
 JOIN collection_sources src ON src.external_key=s.external_key AND src.provider='steam' AND src.resource_type='app' AND src.namespace='harvest-v2'
 WHERE s.platform_code='steam' AND s.external_key=$1 AND s.active AND g.status IN ('draft','published')
@@ -183,8 +183,8 @@ VALUES ($1,$2,$3,$4,$5,$6,$7,
 ON CONFLICT (game_source_id,locale,store_country,egress_region,section) DO UPDATE SET
  binding_id=excluded.binding_id,scope_key=excluded.scope_key,epoch=NULL,position=excluded.position,event_at=excluded.event_at,state='present',
  output_schema=excluded.output_schema,ruleset=excluded.ruleset,
- observation_id=CASE WHEN old.content_hash=excluded.content_hash AND old.epoch IS NULL THEN old.observation_id ELSE excluded.observation_id END,
- content_hash=excluded.content_hash,observed_at=CASE WHEN old.content_hash=excluded.content_hash AND old.epoch IS NULL
+ observation_id=CASE WHEN old.binding_id=excluded.binding_id AND old.content_hash=excluded.content_hash AND old.epoch IS NULL THEN old.observation_id ELSE excluded.observation_id END,
+ content_hash=excluded.content_hash,observed_at=CASE WHEN old.binding_id=excluded.binding_id AND old.content_hash=excluded.content_hash AND old.epoch IS NULL
   THEN old.observed_at ELSE excluded.observed_at END,
  confirmed_at=excluded.confirmed_at,payload=excluded.payload
 WHERE excluded.confirmed_at>coalesce(old.confirmed_at,old.event_at)
@@ -310,7 +310,8 @@ func (q *Queries) PutV2SteamPrice(ctx context.Context, arg PutV2SteamPriceParams
 
 const v2SteamGameBindings = `-- name: V2SteamGameBindings :many
 SELECT DISTINCT ON (s.id) s.id AS game_source_id, s.game_id, b.id AS binding_id,
- b.source_id AS collection_source_id, b.effective_from
+ b.source_id AS collection_source_id, b.effective_from,
+ EXISTS (SELECT FROM collection_bindings prev WHERE prev.game_source_id=s.id AND prev.effective_until IS NOT NULL) AS rebound
 FROM game_sources s JOIN games g ON g.id=s.game_id
 JOIN collection_bindings b ON b.game_source_id=s.id AND b.game_id=s.game_id AND b.purpose='steam' AND b.effective_until IS NULL
 JOIN collection_sources src ON src.id=b.source_id AND src.provider='steam' AND src.resource_type='app'
@@ -325,6 +326,7 @@ type V2SteamGameBindingsRow struct {
 	BindingID          uuid.UUID          `json:"binding_id"`
 	CollectionSourceID uuid.UUID          `json:"collection_source_id"`
 	EffectiveFrom      pgtype.Timestamptz `json:"effective_from"`
+	Rebound            bool               `json:"rebound"`
 }
 
 func (q *Queries) V2SteamGameBindings(ctx context.Context, externalKey string) ([]V2SteamGameBindingsRow, error) {
@@ -342,6 +344,7 @@ func (q *Queries) V2SteamGameBindings(ctx context.Context, externalKey string) (
 			&i.BindingID,
 			&i.CollectionSourceID,
 			&i.EffectiveFrom,
+			&i.Rebound,
 		); err != nil {
 			return nil, err
 		}

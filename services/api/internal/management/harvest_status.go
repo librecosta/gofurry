@@ -66,6 +66,8 @@ func (o *Operations) sourceStatus(g fiber.Router, entity string) {
 		}
 		if rejected.Valid {
 			reply["first_collection_rejected"] = true
+		} else if err == nil {
+			reply["first_collection_pending"] = true
 		}
 		keys := make([]string, 0, len(items))
 		for _, item := range items {

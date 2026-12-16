@@ -13,21 +13,23 @@ import (
 )
 
 type OnDemandInput struct {
-	History    bool     `json:"history,omitempty"`
-	Execution  string   `json:"execution"`
-	SourceKeys []string `json:"source_keys"`
-	Kinds      []string `json:"kinds,omitempty"`
-	Refresh    bool     `json:"refresh,omitempty"`
-	WebContent bool     `json:"web_content,omitempty"`
+	SourceVersions map[string]int64 `json:"source_versions,omitempty"`
+	History        bool             `json:"history,omitempty"`
+	Execution      string           `json:"execution"`
+	SourceKeys     []string         `json:"source_keys"`
+	Kinds          []string         `json:"kinds,omitempty"`
+	Refresh        bool             `json:"refresh,omitempty"`
+	WebContent     bool             `json:"web_content,omitempty"`
 }
 
 type OnDemandStatus struct {
-	ID        string         `json:"id"`
-	Provider  string         `json:"provider"`
-	Execution string         `json:"execution"`
-	State     string         `json:"state"`
-	ExpiresAt time.Time      `json:"expires_at"`
-	Items     []OnDemandWork `json:"items"`
+	InitialRequests map[string]string `json:"initial_requests,omitempty"`
+	ID              string            `json:"id"`
+	Provider        string            `json:"provider"`
+	Execution       string            `json:"execution"`
+	State           string            `json:"state"`
+	ExpiresAt       time.Time         `json:"expires_at"`
+	Items           []OnDemandWork    `json:"items"`
 }
 
 type OnDemandWork struct {

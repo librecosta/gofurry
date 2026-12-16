@@ -639,7 +639,7 @@ func TestNativeV2Results(t *testing.T) {
 	setStatus("closed", false)
 	closedAt := time.Now()
 	addresses(closedAt, 1, false)
-	firstSources, err := q.HarvestFirstWebSources(ctx, first)
+	firstSources, err := q.HarvestFirstSources(ctx, dbgen.HarvestFirstSourcesParams{Provider: "web", Ids: []string{first}})
 	require(err)
 	inventory, err := q.HarvestWebInventory(ctx)
 	require(err)

@@ -1,3 +1,17 @@
+-- name: SeedSteamDisplayFact :exec
+INSERT INTO steam_initial_facts AS old
+ (binding_id,day,locale,market,egress,kind,value,observation_id,observed_at,confirmed_at,normalizer)
+SELECT b.id,(sqlc.arg(observed_at)::timestamptz AT TIME ZONE 'UTC')::date,'en','us',sqlc.arg(egress),
+ sqlc.arg(kind),sqlc.arg(value),sqlc.arg(observation_id),sqlc.arg(observed_at),sqlc.arg(observed_at),1
+FROM collection_bindings b
+WHERE b.id=sqlc.arg(binding_id) AND b.effective_until IS NULL
+ AND sqlc.arg(observed_at)<b.effective_from AND sqlc.arg(observed_at)>transaction_timestamp()-interval '6 hours'
+ AND NOT EXISTS (SELECT FROM steam_game_daily_facts d WHERE d.binding_id=b.id AND d.kind=sqlc.arg(kind)
+   AND (d.market='us' AND d.locale='en' OR d.value->>'source_surface'='store_browse'))
+ON CONFLICT (binding_id,kind) DO UPDATE SET value=excluded.value,day=excluded.day,egress=excluded.egress,
+ observation_id=excluded.observation_id,observed_at=excluded.observed_at,confirmed_at=excluded.confirmed_at
+WHERE excluded.observed_at>old.observed_at;
+
 -- name: PutSteamDailyFact :exec
 INSERT INTO steam_game_daily_facts AS old (binding_id,day,locale,market,egress,kind,value,observation_id,observed_at,confirmed_at,normalizer)
 SELECT sqlc.arg(binding_id),(sqlc.arg(observed_at)::timestamptz AT TIME ZONE 'UTC')::date,sqlc.arg(locale),
@@ -119,7 +133,7 @@ FROM (
  CROSS JOIN LATERAL steam_current_daily_fact(sqlc.arg(binding_ids)::uuid[],kinds.kind) daily
  UNION ALL
  -- Only the legacy AppDetails fallback is tied to English/US.
- (SELECT d.* FROM steam_game_daily_facts d
+ (SELECT d.* FROM steam_display_facts d
   WHERE d.binding_id=ANY(sqlc.arg(binding_ids)::uuid[]) AND d.kind='languages'
     AND (d.value->>'source_surface'='store_browse' OR (d.market='us' AND d.locale='en'))
   ORDER BY (d.value->>'source_surface'='store_browse') DESC NULLS LAST,

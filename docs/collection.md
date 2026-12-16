@@ -6,11 +6,38 @@ The private listener exposes `GET /internal/v2/harvest/sources/steam` and `/inte
 
 Harvest owns plans, quotas, execution, history checkpoints and results. GoFurry owns product membership, editorial decisions and local projections. The consumer applies each provider page and its cursor in one transaction. On failure retry from the last commit. Check provider, stage, position, last success and gaps before classifying a deferred sync. Recover expired history or changed membership with a fresh snapshot. Keep last-known-good evidence when transport, parsing or retrieval fails. Preserve observation times and provenance.
 
-After registration the durable first collection sends `execution: initial`.
-An operator refresh sends `manual`. Editorial previews use `prefill`.
-Harvest separates historical event work from the other first-collection
-operations. Upgrade Center before enabling the new producer. An old Center
-can reject the new execution as an invalid request.
+## First delivery
+
+Draft saves persist an intent in the editorial transaction. The dispatcher
+gathers adjacent saves for two seconds after a wake and drains due rows
+without waiting for a full batch. Each `initial` POST contains one provider
+and up to 20 distinct keys. Keep a game's sources together. Steam uses the
+normal plan conditions with historical events. Web requests fresh evidence
+after the address claim. An operator refresh sends `manual`. Editorial
+previews use `prefill`.
+
+Install the matching Center before GoFurry. The dispatcher sends the
+activation time in Unix microseconds as the version for each binding or
+Web origin. A retry may regroup sources. Center returns the original
+request UUID for each accepted key, including work still in progress.
+Each local intent requires coverage of all its current keys and its own
+claim fence. A rejected batch can isolate an invalid owner. Timeouts,
+rate limits and temporary failures use the existing backoff. Check
+per-source results before requesting a manual refresh.
+
+## Current and historical facts
+
+Migration `202612170001` separates initial Steam display values from daily
+facts. Complete English/US rich details from the current result stream can
+seed a first binding within six hours of observation. The projection keeps
+the original observation ID, time and egress. A reopened binding cannot
+inherit that seed. A genuine daily value wins independently for each fact,
+and structured StoreBrowse languages take precedence.
+
+Initial values never enter availability, price history, change derivation
+or Players sampling. No scheduled plan or automatic force refresh is needed
+to turn an accepted preview into a display value. Draft and published
+editorial fields remain independent.
 
 ## Steam
 

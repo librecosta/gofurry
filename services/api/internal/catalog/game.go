@@ -143,6 +143,16 @@ func saveGameSources(ctx context.Context, q *dbgen.Queries, id uuid.UUID, source
 		if err != nil {
 			return err
 		}
+		if source.PlatformCode == "steam" {
+			// Open the binding at activation. A later delivery retry must see
+			// the same version, even if no result has arrived yet.
+			if err := q.EnsureV2SteamSource(ctx, source.ExternalKey); err != nil {
+				return err
+			}
+			if err := q.EnsureV2SteamBindings(ctx, source.ExternalKey); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }
