@@ -2,7 +2,7 @@
 
 ## Identity and publication
 
-Sites and games have internal UUIDs and immutable public IDs. Resolve a public page by ID and use the current slug for its readable URL. Correct stale slugs using the resolved entity. Exclude drafts, archived records, unreviewed ratings and disallowed content before resolving public links. Keep source identities, official addresses and localizations separate from the public ID.
+Sites and games have internal UUIDs and immutable public IDs. Resolve a public page by ID and use the current slug for its readable URL. Correct stale slugs using the resolved entity. Exclude drafts, archived records and unreviewed ratings from public reads. For a reviewed, published NSFW game, SFW direct access returns the restricted profile without its gallery, news or related games. Discovery and gallery endpoints still enforce the active mode. Keep source identities, official addresses and localizations separate from the public ID.
 
 Operators create and review entries through Admin. Check existing primary and alternate addresses or channel identities first. Preserve address ownership periods and effective source bindings so reassignment cannot transfer historical observations. Observations can suggest copy. Only operators approve ratings and publish drafts. Respect revisions, preview tokens and operation receipts. An edit to a live site's fields or bound image can affect the listing immediately.
 

@@ -155,13 +155,25 @@ func TestPublicCollectionsPostgreSQL(t *testing.T) {
 		return scoped, func() { _ = tx.Rollback(ctx) }
 	}
 	t.Run("published_gallery_and_related_visibility", func(t *testing.T) {
-		_, err := service.PublicGameProfile(ctx, intl, adult, "en")
+		limited, err := service.PublicGameProfile(ctx, intl, adult, "en")
+		ok(t, err)
+		if !limited.Restricted || limited.PublicID != adult || !slices.ContainsFunc(limited.Localizations, func(l Localization) bool {
+			return l.Locale == "en" && l.Name == "Restricted"+token
+		}) {
+			t.Fatal("published restricted profile lost its public identity")
+		}
+		if limited.Gallery != nil || limited.SteamFacts != nil || limited.Interactions || len(limited.News.Items) != 0 || len(limited.Related) != 0 {
+			t.Fatal("restricted profile exposed private sections")
+		}
+		_, err = service.PublicGameProfile(ctx, intl, hidden, "en")
 		want(t, err, ErrNotFound)
 		scoped, closeMode := withMode(intl, "NSFW")
 		defer closeMode()
+		_, err = service.PublicGameProfile(scoped, intl, hidden, "en")
+		want(t, err, ErrNotFound)
 		profile, err := service.PublicGameProfile(scoped, intl, adult, "en")
 		ok(t, err)
-		if profile.Gallery == nil || profile.Gallery.Cover == nil || len(profile.Gallery.Items) != publicGalleryPageSize || profile.Gallery.Next == "" {
+		if profile.Restricted || profile.Gallery == nil || profile.Gallery.Cover == nil || len(profile.Gallery.Items) != publicGalleryPageSize || profile.Gallery.Next == "" {
 			t.Fatalf("initial published gallery: %+v", profile.Gallery)
 		}
 		page, err := service.PublicGameGallery(scoped, adult, "en", profile.Gallery.Next)
