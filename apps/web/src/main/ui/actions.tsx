@@ -1,10 +1,12 @@
-import type { ComponentPropsWithRef, ReactNode } from 'react'
+import { useContext, type ComponentPropsWithRef, type ReactNode } from 'react'
 import { createLink } from '@tanstack/react-router'
 import { Button as BaseButton } from '@base-ui/react/button'
 import { ArrowRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowRight'
 import { ArrowUpRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowUpRight'
 import { CircleNotchIcon } from '@phosphor-icons/react/dist/ssr/CircleNotch'
 import { isLocalPath } from '../../external-url'
+import { ContentAccess, RestrictedActions } from '../content-context'
+import { externalURL } from '../../external-url'
 import { ExternalLink } from '../../external-links'
 import { cx } from '../../styles/classes'
 import styles from './actions.module.scss'
@@ -31,9 +33,17 @@ export function Button({
 }
 
 function ActionAnchor({ share, ...props }: ComponentPropsWithRef<'a'> & { share?: boolean }) {
+  const restricted = useContext(RestrictedActions)
+  const unlock = useContext(ContentAccess)
   const { href } = props
   const email = !props.target && !props.rel && href?.startsWith('mailto:')
   if (!href || share || email || isLocalPath(href) || href.startsWith('#')) return <a {...props} />
+  if (restricted) {
+    const destination = externalURL(href)
+    if (!destination) return null
+    return <button type="button" className={props.className} aria-label={props['aria-label']}
+      disabled={!unlock} onClick={event => unlock?.(event.currentTarget, destination)}>{props.children}</button>
+  }
   return <ExternalLink {...props} />
 }
 

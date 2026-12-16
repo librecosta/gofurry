@@ -56,6 +56,7 @@ type SiteLocalization struct {
 }
 
 type SiteDetail struct {
+	Restricted bool `json:"restricted,omitzero"`
 	SiteInformation
 	ID                   uuid.UUID          `json:"-"`
 	Discoverable         bool               `json:"-"`
@@ -101,6 +102,7 @@ func (s *Service) ReadPublishedSite(ctx context.Context, q *dbgen.Queries, publi
 	if err != nil {
 		return out, err
 	}
+	out.Restricted = row.Restricted
 	out.ID, out.PublicID, out.Slug = row.ID, row.PublicID, row.Slug
 	out.OperatingStatus, out.VisitAllowed = row.OperatingStatus, row.VisitAllowed.Bool
 	out.Discoverable, out.NavigationTags = row.Discoverable, row.NavigationTags

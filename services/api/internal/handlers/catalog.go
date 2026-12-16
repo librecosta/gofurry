@@ -12,7 +12,7 @@ import (
 func SiteDetail(service *catalog.Service, discovery *navigation.Service, yearbooks *yearbook.Service, interactionsEnabled bool) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		result, err := discovery.Profile(c.Context(), service, yearbooks, c.Params("publicID"))
-		if err == nil && interactionsEnabled {
+		if err == nil && interactionsEnabled && !result.Restricted {
 			c.Set("X-GoFurry-Interactions", "enabled")
 		}
 		return navigationResponse(c, result, err)

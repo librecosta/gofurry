@@ -40,6 +40,7 @@ export type SiteProfileData = {
   technology: Technology[]
   yearbooks: YearbookEdition[]
   related: Card[]
+  restricted?: boolean
   interactions: boolean
   stats?: SiteStats
   supportedLanguages: string[]
@@ -99,6 +100,7 @@ export function decodeSiteProfile(item: Record<string, unknown>): SiteProfileDat
       en: typeof link.en === 'string' ? link.en : undefined, zh: typeof link.zh === 'string' ? link.zh : undefined }] : []
   }) : []
   return {
+    restricted: item.restricted === true,
     addresses, primaryCategory, tags, supportedLanguages, officialLinks,
     access: access ? { content: contentConditions.find(code => code === access.content) ?? 'unknown',
       registration: registrationConditions.find(code => code === access.registration) ?? 'unknown' } : undefined,

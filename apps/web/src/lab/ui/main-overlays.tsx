@@ -1,9 +1,12 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { BookmarkSimpleIcon } from '@phosphor-icons/react/dist/ssr/BookmarkSimple'
 import { DotsThreeIcon } from '@phosphor-icons/react/dist/ssr/DotsThree'
 import { FlagIcon } from '@phosphor-icons/react/dist/ssr/Flag'
 import { InfoIcon } from '@phosphor-icons/react/dist/ssr/Info'
 import { ExternalLinks, useLinkPreference } from '../../external-links'
+import { ContentAccess } from '../../main/content-context'
+import { RestrictedContent } from '../../main/content-access'
+import ContentUnlockDialog from '../../main/content-confirmation'
 import { ExternalLinkDialog } from '../../main/ui/external-link-dialog'
 import { Button, IconButton, Link } from '../../main/ui/actions'
 import { Checkbox, Switch } from '../../main/ui/choices'
@@ -23,6 +26,21 @@ const tags = [
   'Adventure', 'Animation', 'Arcade', 'Art', 'Browser games', 'Casual', 'Community', 'Co-op', 'Demo', 'Exploration',
   'Fantasy', 'Free to play', 'Multiplayer', 'Open source', 'Platformer', 'Puzzle', 'Racing', 'RPG', 'Sandbox', 'Visual novel',
 ]
+
+function ContentAccessExample() {
+  const [open, setOpen] = useState(false)
+  const [accepted, setAccepted] = useState(false)
+  const trigger = useRef<HTMLButtonElement>(null)
+  return <section className={styles.card}>
+    <h3>Content access</h3>
+    <Switch label="Previously accepted" checked={accepted} onCheckedChange={setAccepted} />
+    <ContentAccess value={button => { trigger.current = button; setOpen(true) }}>
+      <RestrictedContent locale="en" />
+    </ContentAccess>
+    {open && <ContentUnlockDialog locale="en" acceptedBefore={accepted} finalFocus={trigger}
+      onClose={() => setOpen(false)} onAccept={async () => { setAccepted(true); setOpen(false) }} />}
+  </section>
+}
 
 function ExternalLinkExample({ locale }: { locale: 'en' | 'zh' }) {
   const links = useLinkPreference(locale)!
@@ -47,9 +65,10 @@ export function Overlays() {
   const [confirmed, setConfirmed] = useState(false)
 
   return <Specimen id="overlays" title="Overlays" description="Reveal short actions, settings and focused tasks beside the content that opens them."
-    sources={ [['Menu, popover and tooltip', 'main/ui/overlays.tsx'], ['Dialog, confirm dialog and sheet', 'main/ui/dialogs.tsx'], ['External link dialog', 'main/ui/external-link-dialog.tsx'], ['Shared surface', 'main/ui/overlays.module.scss']] }
+    sources={ [['Menu, popover and tooltip', 'main/ui/overlays.tsx'], ['Dialog, confirm dialog and sheet', 'main/ui/dialogs.tsx'], ['Content access', 'main/content-access.tsx'], ['External link dialog', 'main/ui/external-link-dialog.tsx'], ['Shared surface', 'main/ui/overlays.module.scss']] }
     usage={'<DropdownMenu trigger={<Button>Actions</Button>}>\n  <MenuItem onClick={save}>Save to list</MenuItem>\n</DropdownMenu>\n<Popover title="Settings" trigger={<Button>Settings</Button>}>\n  <TextField label="Display name" />\n</Popover>\n<Dialog title="Edit collection" trigger={<Button>Edit</Button>}>\n  <SelectField label="Section" options={sections} />\n</Dialog>'}>
     <div className={styles.grid}>
+      <ContentAccessExample />
       {(['en', 'zh'] as const).map(locale => <ExternalLinks key={locale} locale={locale} dialog={ExternalLinkDialog} preview>
         <ExternalLinkExample locale={locale} />
       </ExternalLinks>)}

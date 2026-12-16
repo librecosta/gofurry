@@ -400,8 +400,10 @@ func TestNavigationPostgreSQLRedis(t *testing.T) {
 	if profile.Rating != "nsfw" {
 		t.Fatal("INTL quarantine rating was not recorded")
 	}
-	_, err = editor.PublishedSite(ctx, a.PublicID)
-	mustError(t, err, catalog.ErrNotFound)
+	locked, err := editor.PublishedSite(ctx, a.PublicID)
+	if err != nil || !locked.Restricted || locked.PublicID != a.PublicID {
+		t.Fatalf("expected a restricted public profile, got %v, %v", locked.Restricted, err)
+	}
 	_, err = profileStats(ctx, svc, a.PublicID)
 	mustError(t, err, catalog.ErrNotFound)
 	_, err = profileRelated(ctx, svc, a.PublicID)

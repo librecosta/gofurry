@@ -2,11 +2,11 @@
 WITH source_media AS MATERIALIZED (
  SELECT m.id,s.id AS source_id,s.platform_code,g.intake_display_source,m.locale,m.store_country,
   m.egress_region,m.confirmed_at,m.observed_at,m.ruleset,m.payload
- FROM game_channel_public g
+ FROM game_channel_published g
  JOIN game_sources s ON s.game_id=g.id AND s.active AND NOT game_steam_demo(s.id)
  JOIN game_source_media m ON m.game_source_id=s.id
  JOIN collection_bindings b ON b.id=m.binding_id AND b.game_source_id=s.id AND b.game_id=g.id
- WHERE g.public_id=sqlc.arg(public_id) AND b.effective_until IS NULL
+ WHERE g.content_rating IN ('sfw','nsfw') AND g.public_id=sqlc.arg(public_id) AND b.effective_until IS NULL
   AND m.state='present' AND m.output_schema=3 AND m.ruleset='gofurry-steam-rich-3'
 ), descriptions AS (
  SELECT *,row_number() OVER (ORDER BY (locale=sqlc.arg(language)::text) DESC,(locale='en') DESC,

@@ -144,7 +144,7 @@ export async function loadGameProfile(params: CatalogParams, pathname: string, s
   const tab = profileTab(paramsSearch.get('tab'))
   const articlePath = articleID ? '?article=' + articleID + '#news' : tab === 'overview' ? '' : '?tab=' + tab
   if (pathname !== canonicalPath) throw redirect({ href: withCampaign(canonicalPath + articlePath, search), statusCode: 301, headers: { 'Cache-Control': 'no-store' } })
-  const fullArticle = articleID ? await readGameArticle({ data: { id, locale, article: articleID }, signal }) : undefined
+  const fullArticle = articleID && !result.profile.restricted ? await readGameArticle({ data: { id, locale, article: articleID }, signal }) : undefined
   return { ...result, locale, id, articleID, article: fullArticle }
 }
 
@@ -155,7 +155,7 @@ export function profileHead(page?: ProfilePage) {
   const display = profile.localizations.find(c => c.locale === locale) ?? profile.localizations[0]
   const name = display?.name ?? id
   const zh = locale === 'zh'
-  const cover = profile.gallery_presentation?.cover ?? profile.cover
+  const cover = profile.restricted ? undefined : profile.gallery_presentation?.cover ?? profile.cover
   const platforms = profile.runtime_platforms?.map(system => text[locale][system]) ?? []
   const genres = profile.taxonomy?.filter(term => term.role !== 'tag').map(term => term.name) ?? []
   return websiteMetadata({

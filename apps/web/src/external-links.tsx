@@ -25,6 +25,8 @@ const messages = {
   },
 }
 
+export const externalNotice = (locale: Locale) => messages[locale].notice
+
 type Anchor = ComponentPropsWithRef<'a'>
 type Visit = Pick<Anchor, 'rel' | 'target' | 'referrerPolicy' | 'onClick' | 'onAuxClick'> & {
   href: string

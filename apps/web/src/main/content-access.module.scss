@@ -1,0 +1,27 @@
+.artwork, .block {
+  display: grid;
+  gap: var(--space-8);
+  padding: var(--space-12);
+  border-radius: var(--radius-medium);
+  background: var(--surface-hover);
+  color: var(--text-secondary);
+}
+
+.artwork {
+  grid-area: cover;
+  aspect-ratio: 460 / 215;
+  inline-size: 100%;
+  padding: var(--space-4);
+  gap: var(--space-4);
+  place-content: center;
+  justify-items: center;
+  text-align: center;
+  font-size: var(--type-caption-size);
+  background: linear-gradient(145deg, var(--selected), var(--surface-hover));
+}
+
+.block {
+  strong { display: flex; align-items: center; gap: var(--space-8); color: var(--text); }
+  p { margin: 0; }
+  button { justify-self: start; }
+}

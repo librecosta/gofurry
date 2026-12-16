@@ -444,7 +444,7 @@ SELECT f.release_state::text AS release_state,f.release::jsonb AS release,game_f
  g.first_published_at,f.systems::text[] AS systems,
  game_taxonomy_labels(g.published_information,sqlc.arg(locale)::text)::jsonb AS taxonomy,
  stats.*
-FROM game_channel_public g
+FROM game_channel_published g
 CROSS JOIN LATERAL game_channel_facts(g.id,g.intake_display_source,sqlc.arg(language),sqlc.arg(country),sqlc.arg(egress))
  f(genres,systems,developers,release_state,release_day,release)
 CROSS JOIN LATERAL (
@@ -461,4 +461,4 @@ CROSS JOIN LATERAL (
  LEFT JOIN game_current_heat h ON h.game_id=g.id
  GROUP BY today.day,h.score
 ) stats
-WHERE g.public_id=sqlc.arg(public_id);
+WHERE g.content_rating IN ('sfw','nsfw') AND g.public_id=sqlc.arg(public_id);

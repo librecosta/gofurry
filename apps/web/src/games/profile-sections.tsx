@@ -1,3 +1,4 @@
+import { RestrictedContent } from '../main/content-access'
 import type { MouseEvent } from 'react'
 import { Link } from '@tanstack/react-router'
 import { ArrowUpRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowUpRight'
@@ -42,8 +43,8 @@ export function GameIdentity({ profile, locale, origin }: Context & { origin: st
   const title = display?.name ?? profile.public_id
   const url = new URL(entityPath('games', profile.public_id, profile.slug, display?.locale ?? locale), origin).href
   return <header className={styles.identity} data-game-profile>
-    <MediaFrame className={styles.identityCover} ratio="game" alt="" src={profileMediaURL(cover?.full_url)}
-      fallbackSrc={profileMediaURL(cover?.thumbnail_url)} emptyLabel={zh ? '暂无封面' : 'No cover available'} loading="eager" />
+    {profile.restricted ? <RestrictedContent locale={locale} artwork /> : <MediaFrame className={styles.identityCover} ratio="game" alt="" src={profileMediaURL(cover?.full_url)}
+      fallbackSrc={profileMediaURL(cover?.thumbnail_url)} emptyLabel={zh ? '暂无封面' : 'No cover available'} loading="eager" />}
     <div className={styles.identityName}>
       <h1 lang={display?.locale}>{display?.name ?? profile.public_id}</h1>
       <div className={styles.identityMeta}>
