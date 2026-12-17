@@ -130,10 +130,21 @@ func TestNativeHarvestInventory(t *testing.T) {
 	send("POST", ops+"/operations/intake/batch", adminToken, map[string][]string{"app_ids": {dismissedApp}}, nil, 404)
 	send("POST", ops+"/games", adminToken, catalog.GameManagementEdit{SteamAppID: batchApp, Localizations: []catalog.Localization{{Locale: "en", Name: "Batch draft"}}}, nil, 200)
 	steam(draftApp, batchApp)
+	if _, err := pool.Exec(ctx, `INSERT INTO harvest_v2_result_sync (provider,cursor,position,history_target) VALUES ('steam','private-cursor',11,17)`); err != nil {
+		t.Fatal(err)
+	}
 	var local struct {
+		Consumer struct {
+			Position int64  `json:"position"`
+			Target   int64  `json:"history_target"`
+			Cursor   string `json:"cursor"`
+		} `json:"consumer"`
 		Items []sourceIngestStatus `json:"items"`
 	}
 	send("GET", ops+"/games/"+game.Target+"/source-status", adminToken, nil, &local, 200)
+	if local.Consumer.Position != 11 || local.Consumer.Target != 17 || local.Consumer.Cursor != "" {
+		t.Fatal("expected committed coverage without a cursor token")
+	}
 	if len(local.Items) != 1 || local.Items[0].SourceKey != draftApp || local.Items[0].State != "awaiting_result" {
 		t.Fatalf("unexpected local source status: %+v", local)
 	}

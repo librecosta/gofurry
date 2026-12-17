@@ -45,6 +45,16 @@ func (q *Queries) EnsureV2SteamSource(ctx context.Context, sourceKey string) err
 	return err
 }
 
+const markSteamSnapshotApplied = `-- name: MarkSteamSnapshotApplied :exec
+UPDATE collection_bindings SET steam_snapshot_applied=true
+WHERE id=$1 AND effective_until IS NULL AND NOT steam_snapshot_applied
+`
+
+func (q *Queries) MarkSteamSnapshotApplied(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, markSteamSnapshotApplied, id)
+	return err
+}
+
 const matchesLastV2SteamMedia = `-- name: MatchesLastV2SteamMedia :one
 SELECT coalesce((
  SELECT (m.content_hash=$1::text AND m.egress_region<>$2::text)
@@ -310,7 +320,7 @@ func (q *Queries) PutV2SteamPrice(ctx context.Context, arg PutV2SteamPriceParams
 
 const v2SteamGameBindings = `-- name: V2SteamGameBindings :many
 SELECT DISTINCT ON (s.id) s.id AS game_source_id, s.game_id, b.id AS binding_id,
- b.source_id AS collection_source_id, b.effective_from,
+ b.source_id AS collection_source_id, b.effective_from,b.steam_snapshot_applied,
  EXISTS (SELECT FROM collection_bindings prev WHERE prev.game_source_id=s.id AND prev.effective_until IS NOT NULL) AS rebound
 FROM game_sources s JOIN games g ON g.id=s.game_id
 JOIN collection_bindings b ON b.game_source_id=s.id AND b.game_id=s.game_id AND b.purpose='steam' AND b.effective_until IS NULL
@@ -321,12 +331,13 @@ ORDER BY s.id,b.effective_from DESC,b.id
 `
 
 type V2SteamGameBindingsRow struct {
-	GameSourceID       uuid.UUID          `json:"game_source_id"`
-	GameID             uuid.UUID          `json:"game_id"`
-	BindingID          uuid.UUID          `json:"binding_id"`
-	CollectionSourceID uuid.UUID          `json:"collection_source_id"`
-	EffectiveFrom      pgtype.Timestamptz `json:"effective_from"`
-	Rebound            bool               `json:"rebound"`
+	GameSourceID         uuid.UUID          `json:"game_source_id"`
+	GameID               uuid.UUID          `json:"game_id"`
+	BindingID            uuid.UUID          `json:"binding_id"`
+	CollectionSourceID   uuid.UUID          `json:"collection_source_id"`
+	EffectiveFrom        pgtype.Timestamptz `json:"effective_from"`
+	SteamSnapshotApplied bool               `json:"steam_snapshot_applied"`
+	Rebound              bool               `json:"rebound"`
 }
 
 func (q *Queries) V2SteamGameBindings(ctx context.Context, externalKey string) ([]V2SteamGameBindingsRow, error) {
@@ -344,6 +355,7 @@ func (q *Queries) V2SteamGameBindings(ctx context.Context, externalKey string) (
 			&i.BindingID,
 			&i.CollectionSourceID,
 			&i.EffectiveFrom,
+			&i.SteamSnapshotApplied,
 			&i.Rebound,
 		); err != nil {
 			return nil, err

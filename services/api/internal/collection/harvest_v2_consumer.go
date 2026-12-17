@@ -28,14 +28,15 @@ type V2ConsumerConfig struct {
 }
 
 type V2Consumer struct {
-	pool      *pgxpool.Pool
-	http      *http.Client
-	base      string
-	token     string
-	poll      time.Duration
-	limit     int
-	wake      chan struct{}
-	firstWake chan struct{}
+	pool       *pgxpool.Pool
+	http       *http.Client
+	base       string
+	token      string
+	poll       time.Duration
+	limit      int
+	wake       chan struct{}
+	firstWake  chan struct{}
+	steam, web resultMonitor
 }
 
 func NewV2Consumer(pool *pgxpool.Pool, cfg V2ConsumerConfig) *V2Consumer {
@@ -72,11 +73,15 @@ func (r v2Result) incomplete() bool {
 }
 
 type v2ResultPage struct {
-	Entries       []v2Result `json:"entries"`
-	MemberVersion int64      `json:"member_version"`
-	Position      int64      `json:"position"`
-	Cursor        string     `json:"cursor"`
-	NextPage      string     `json:"next_page,omitempty"`
+	Entries         []v2Result `json:"entries"`
+	MemberVersion   int64      `json:"member_version"`
+	Position        int64      `json:"position"`
+	Cursor          string     `json:"cursor"`
+	NextPage        string     `json:"next_page,omitempty"`
+	HeadPosition    int64      `json:"head_position"`
+	ResumeCursor    string     `json:"resume_cursor,omitempty"`
+	ResumePosition  int64      `json:"resume_position,omitempty"`
+	RetainedThrough int64      `json:"retained_through,omitempty"`
 }
 
 type v2SnapshotRequired struct {
@@ -200,7 +205,14 @@ func (s *V2Consumer) Tick(ctx context.Context) error {
 	return errors.Join(failures...)
 }
 
-func (s *V2Consumer) withProvider(ctx context.Context, provider string) (bool, error) {
+func (s *V2Consumer) withProvider(ctx context.Context, provider string) (more bool, failure error) {
+	m := s.monitor(provider)
+	defer func() {
+		var f *ResultFailure
+		if errors.As(failure, &f) {
+			m.update(func(p *ResultProgress) { p.Failures++; p.Error = f.Stage + " / " + f.Reason })
+		}
+	}()
 	state := dbgen.HarvestV2ResultSync{Provider: provider}
 	lease, err := s.pool.Acquire(ctx)
 	if err != nil {
@@ -245,16 +257,37 @@ func (s *V2Consumer) withProvider(ctx context.Context, provider string) (bool, e
 		if snapshot {
 			phase = "snapshot"
 			path = "/snapshot"
+			if state.ResumeCursor != "" {
+				args.Set("resume", state.ResumeCursor)
+			}
 			if state.SnapshotPage != "" {
 				args.Set("page", state.SnapshotPage)
 			}
 		} else {
 			args.Set("after", state.Cursor)
+			if state.HistoryTarget > state.Position {
+				phase = "catchup"
+			}
 		}
 		var page v2ResultPage
+		start := time.Now()
+		m.update(func(p *ResultProgress) {
+			p.Phase = phase
+			if snapshot && state.SnapshotPage == "" && state.LastReset != "" {
+				p.Phase = "rebuilding"
+			}
+		})
 		err = s.get(ctx, provider, path, args, &page)
+		m.update(func(p *ResultProgress) { p.FetchMS = time.Since(start).Milliseconds() })
 		var reset *v2SnapshotRequired
 		if errors.As(err, &reset) {
+			m.update(func(p *ResultProgress) {
+				p.LastContact = time.Now().UTC()
+				p.Head = reset.CurrentPosition
+				p.Phase = "rebuilding"
+				p.Rebuilds++
+				p.Scanned = 0
+			})
 			if err = restartV2Snapshot(ctx, conn, state, reset); err != nil {
 				return false, syncFailure(state, phase, "restart_snapshot", err)
 			}
@@ -266,10 +299,16 @@ func (s *V2Consumer) withProvider(ctx context.Context, provider string) (bool, e
 		if err := validateV2Page(state, page, s.limit, snapshot); err != nil {
 			return false, syncFailure(state, phase, "validate_page", err)
 		}
+		m.update(func(p *ResultProgress) {
+			p.LastContact = time.Now().UTC()
+			p.Head = max(page.HeadPosition, page.Position)
+		})
 		if snapshot {
-			if err := saveV2Snapshot(ctx, conn, state, page); err != nil {
+			start = time.Now()
+			if err := saveV2Snapshot(ctx, conn, state, page, m); err != nil {
 				return false, syncFailure(state, phase, "commit_snapshot", err)
 			}
+			m.committed(start, true)
 			if page.NextPage != "" {
 				continue
 			}
@@ -277,6 +316,9 @@ func (s *V2Consumer) withProvider(ctx context.Context, provider string) (bool, e
 		}
 		if err := s.loadV2ConfirmedBodies(ctx, q, provider, page.Entries); err != nil {
 			if errors.Is(err, errV2ContentMissing) {
+				// Membership or retention can change between a page and its
+				// content read. Let the Center bound the gap on resumption.
+				m.update(func(p *ResultProgress) { p.Phase = "rebuilding"; p.Rebuilds++ })
 				reset := &v2SnapshotRequired{Reason: "confirmed_content_missing"}
 				if restartErr := restartV2Snapshot(ctx, conn, state, reset); restartErr != nil {
 					return false, syncFailure(state, phase, "restart_snapshot", restartErr)
@@ -284,9 +326,11 @@ func (s *V2Consumer) withProvider(ctx context.Context, provider string) (bool, e
 			}
 			return false, syncFailure(state, phase, "recover_content", err)
 		}
+		start = time.Now()
 		if err := saveV2Delta(ctx, conn, state, page); err != nil {
 			return false, syncFailure(state, phase, "commit_page", err)
 		}
+		m.committed(start, page.Cursor != state.Cursor)
 		if len(page.Entries) < s.limit {
 			return false, nil
 		}
@@ -304,6 +348,17 @@ func validateV2Page(state dbgen.HarvestV2ResultSync, page v2ResultPage, limit in
 	if page.Cursor == "" || len(page.Cursor) > 500 || page.Entries == nil || len(page.Entries) > limit ||
 		page.Position < 0 || page.MemberVersion < 0 || len(page.NextPage) > 5000 ||
 		page.NextPage != "" && (len(page.Entries) == 0 || page.NextPage == state.SnapshotPage) {
+		return errProtocol
+	}
+	if page.HeadPosition < 0 || page.HeadPosition != 0 && page.HeadPosition < page.Position || page.RetainedThrough < 0 || page.ResumePosition < 0 {
+		return errProtocol
+	}
+	if snapshot && state.ResumeCursor != "" {
+		// A Center that ignored resume must never advance history to the snapshot head.
+		if page.ResumeCursor == "" || len(page.ResumeCursor) > 500 || page.ResumePosition != max(state.Position, page.RetainedThrough) || page.ResumePosition > page.Position {
+			return errProtocol
+		}
+	} else if page.ResumeCursor != "" || page.ResumePosition != 0 {
 		return errProtocol
 	}
 	if snapshot {
@@ -344,19 +399,28 @@ func restartV2Snapshot(ctx context.Context, conn *pgx.Conn, state dbgen.HarvestV
 		return errProtocol
 	}
 	return write(ctx, conn, func(q *dbgen.Queries) error {
-		if state.Cursor != "" {
-			switch reset.Reason {
-			case "history_expired", "registration_changed", "position_invalid", "confirmed_content_missing":
-				if err := q.AddHarvestV2ResultGap(ctx, dbgen.AddHarvestV2ResultGapParams{Provider: state.Provider, Cursor: state.Cursor,
-					PreviousPosition: state.Position, RetainedThrough: reset.RetainedThrough, Reason: reset.Reason}); err != nil {
-					return err
-				}
+		resume, position := state.Cursor, state.Position
+		if resume == "" {
+			resume = state.ResumeCursor
+		}
+		// An interrupted bootstrap already has an authorized baseline.
+		if resume == "" && state.SnapshotPage != "" {
+			resume, position = state.SnapshotCursor, state.SnapshotPosition
+		}
+		if reset.Reason != "membership_changed" && reset.Reason != "confirmed_content_missing" && resume != "" {
+			if err := q.AddHarvestV2ResultGap(ctx, dbgen.AddHarvestV2ResultGapParams{Provider: state.Provider, Cursor: resume,
+				PreviousPosition: position, RetainedThrough: reset.RetainedThrough, Reason: reset.Reason}); err != nil {
+				return err
+			}
+			if reset.Reason != "history_expired" {
+				resume = ""
 			}
 		}
 		if err := q.ClearHarvestV2StagedResults(ctx, state.Provider); err != nil {
 			return err
 		}
-		return q.RestartHarvestV2Snapshot(ctx, state.Provider)
+		return q.RestartHarvestV2Snapshot(ctx, dbgen.RestartHarvestV2SnapshotParams{
+			Provider: state.Provider, ResumeCursor: resume, CoveredPosition: position, Reason: reset.Reason})
 	})
 }
 
@@ -386,7 +450,7 @@ func (s *V2Consumer) loadV2ConfirmedBodies(ctx context.Context, q *dbgen.Queries
 			err = s.get(ctx, provider, "/content", url.Values{"source_key": {e.SourceKey}, "section": {e.Section},
 				"condition_key": {e.ConditionKey}, "content_hash": {e.ContentHash}}, &response)
 			var status remoteStatus
-			if provider == "web" && errors.As(err, &status) && status == http.StatusNotFound {
+			if errors.As(err, &status) && status == http.StatusNotFound {
 				err = errV2ContentMissing
 			}
 			if err == nil && response.ContentHash != e.ContentHash {
@@ -406,7 +470,7 @@ func (s *V2Consumer) loadV2ConfirmedBodies(ctx context.Context, q *dbgen.Queries
 	return nil
 }
 
-func saveV2Snapshot(ctx context.Context, conn *pgx.Conn, state dbgen.HarvestV2ResultSync, page v2ResultPage) error {
+func saveV2Snapshot(ctx context.Context, conn *pgx.Conn, state dbgen.HarvestV2ResultSync, page v2ResultPage, m *resultMonitor) error {
 	return write(ctx, conn, func(q *dbgen.Queries) error {
 		for _, e := range page.Entries {
 			if err := q.StageHarvestV2Result(ctx, dbgen.StageHarvestV2ResultParams{ID: uuid.NewV7(), Provider: state.Provider,
@@ -417,21 +481,34 @@ func saveV2Snapshot(ctx context.Context, conn *pgx.Conn, state dbgen.HarvestV2Re
 		}
 		if page.NextPage != "" {
 			return q.StageHarvestV2SnapshotPage(ctx, dbgen.StageHarvestV2SnapshotPageParams{Provider: state.Provider, NextPage: page.NextPage,
-				BaseCursor: page.Cursor, BasePosition: page.Position, MemberVersion: page.MemberVersion})
+				BaseCursor: page.Cursor, PageRows: int64(len(page.Entries)), BasePosition: page.Position, MemberVersion: page.MemberVersion})
 		}
+		start := time.Now()
+		m.update(func(p *ResultProgress) { p.Phase = "projection"; p.Scanned = 0; p.LastProgress = start.UTC() })
 		if err := q.PublishHarvestV2Snapshot(ctx, state.Provider); err != nil {
 			return err
 		}
 		if err := q.RemoveHarvestV2UnlistedResults(ctx, state.Provider); err != nil {
 			return err
 		}
-		if err := projectV2Snapshot(ctx, q, state.Provider); err != nil {
+		if err := projectV2Snapshot(ctx, q, state.Provider, m); err != nil {
 			return err
 		}
 		if err := q.ClearHarvestV2StagedResults(ctx, state.Provider); err != nil {
 			return err
 		}
-		return saveV2Cursor(ctx, q, state.Provider, page)
+		m.update(func(p *ResultProgress) { p.ProjectionMS = time.Since(start).Milliseconds() })
+		target := page.Position
+		if state.ResumeCursor != "" {
+			if page.ResumePosition > state.Position {
+				if err := q.AddHarvestV2ResultGap(ctx, dbgen.AddHarvestV2ResultGapParams{Provider: state.Provider, Cursor: state.ResumeCursor,
+					PreviousPosition: state.Position, RetainedThrough: page.RetainedThrough, Reason: "history_expired"}); err != nil {
+					return err
+				}
+			}
+			page.Cursor, page.Position = page.ResumeCursor, page.ResumePosition
+		}
+		return saveV2Cursor(ctx, q, state.Provider, page, target)
 	})
 }
 
@@ -443,6 +520,7 @@ func saveV2Delta(ctx context.Context, conn *pgx.Conn, state dbgen.HarvestV2Resul
 		return nil
 	}
 	return write(ctx, conn, func(q *dbgen.Queries) error {
+		var steam steamProjection
 		for _, e := range page.Entries {
 			id := uuid.NewV7()
 			current, err := q.PutHarvestV2Current(ctx, dbgen.PutHarvestV2CurrentParams{ID: id, Provider: state.Provider, SourceKey: e.SourceKey,
@@ -458,17 +536,20 @@ func saveV2Delta(ctx context.Context, conn *pgx.Conn, state dbgen.HarvestV2Resul
 					return entryFailure("save_history", e, err)
 				}
 			}
-			if err := projectV2Result(ctx, q, state.Provider, id, e, current > 0); err != nil {
+			if err := steam.project(ctx, q, state.Provider, id, e, current > 0); err != nil {
 				return entryFailure("project_result", e, err)
 			}
 		}
-		return saveV2Cursor(ctx, q, state.Provider, page)
+		return saveV2Cursor(ctx, q, state.Provider, page, state.HistoryTarget)
 	})
 }
 
-func saveV2Cursor(ctx context.Context, q *dbgen.Queries, provider string, page v2ResultPage) error {
+func saveV2Cursor(ctx context.Context, q *dbgen.Queries, provider string, page v2ResultPage, target int64) error {
+	if page.Position >= target {
+		target = 0
+	}
 	return q.SaveHarvestV2ResultCursor(ctx, dbgen.SaveHarvestV2ResultCursorParams{
-		Provider: provider, Cursor: page.Cursor, Position: page.Position, MemberVersion: page.MemberVersion})
+		Provider: provider, Cursor: page.Cursor, Position: page.Position, MemberVersion: page.MemberVersion, HistoryTarget: target})
 }
 
 func v2HistoryData(provider string, result v2Result) []byte {

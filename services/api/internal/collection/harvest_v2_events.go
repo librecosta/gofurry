@@ -19,7 +19,7 @@ type v2EventKey struct {
 	Language        string `json:"language"`
 }
 
-func projectV2SteamEvent(ctx context.Context, q *dbgen.Queries, id uuid.UUID, result v2Result) error {
+func projectV2SteamEvent(ctx context.Context, q *dbgen.Queries, id uuid.UUID, result v2Result, bindings []dbgen.V2SteamGameBindingsRow) error {
 	var condition v2EventKey
 	if json.Unmarshal([]byte(result.ConditionKey), &condition, json.RejectUnknownMembers(true)) != nil || !decimalSteamID(condition.AnnouncementGID) {
 		return errProtocol
@@ -31,10 +31,6 @@ func projectV2SteamEvent(ctx context.Context, q *dbgen.Queries, id uuid.UUID, re
 			return errProtocol
 		}
 		language = int32(n)
-	}
-	bindings, err := v2SteamBindings(ctx, q, result.SourceKey)
-	if err != nil || len(bindings) == 0 {
-		return err
 	}
 	if result.Section == "event_interactions" {
 		return projectV2EventInteractions(ctx, q, result.Data, timestamp(result.ObservedAt), condition, language, bindings)
@@ -55,6 +51,9 @@ func projectV2SteamEvent(ctx context.Context, q *dbgen.Queries, id uuid.UUID, re
 	}
 	observed := timestamp(result.ObservedAt)
 	for _, b := range bindings {
+		if b.Rebound && result.ObservedAt.Before(b.EffectiveFrom.Time) {
+			continue
+		}
 		placement := article
 		actualEgress := strings.ToLower(result.EgressRegion)
 		egress := actualEgress
@@ -104,6 +103,9 @@ func projectV2EventInteractions(ctx context.Context, q *dbgen.Queries, data []by
 		}
 	}
 	for _, binding := range bindings {
+		if binding.Rebound && observed.Time.Before(binding.EffectiveFrom.Time) {
+			continue
+		}
 		if err := q.UpdateV2SteamEventInteractions(ctx, dbgen.UpdateV2SteamEventInteractionsParams{
 			GameSourceID: binding.GameSourceID, AnnouncementGid: condition.AnnouncementGID, Language: language, Metrics: data, ObservedAt: observed,
 		}); err != nil {

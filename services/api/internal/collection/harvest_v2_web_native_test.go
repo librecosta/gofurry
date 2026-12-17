@@ -85,7 +85,13 @@ func testNativeV2Web(t *testing.T, pool *pgxpool.Pool) {
 			case step.Load() == 8:
 				e := item(10, "html", "current", "f", partial, 1)
 				e.Partial = true
-				send(10, "rebuilt", "", e)
+				if r.URL.Query().Get("resume") != "confirmed" {
+					t.Error("lost the boundary of the failed page")
+				}
+				if err := json.MarshalWrite(w, v2ResultPage{Entries: []v2Result{e}, Position: 10, Cursor: "rebuilt", MemberVersion: 1,
+					RetainedThrough: 8, ResumePosition: 8, ResumeCursor: "after-gap"}); err != nil {
+					t.Error(err)
+				}
 			case step.Load() == 10:
 				send(15, "registered", "", item(15, "html", "current", "e", partial, 0))
 			case r.URL.Query().Get("page") == "":
@@ -111,6 +117,8 @@ func testNativeV2Web(t *testing.T, pool *pgxpool.Pool) {
 				send(7, "confirmed", "", item(6, "html", "confirmed", "c", "", 24), item(7, "http", "updated", "b", response, 23))
 			case 7:
 				send(8, "missing", "", item(8, "html", "confirmed", "e", "", 22))
+			case 8:
+				send(10, "rebuilt", "")
 			case 9:
 				send(11, "withdrawn", "", item(11, "html", "updated", "e", partial, 0))
 			case 10:
@@ -192,8 +200,11 @@ func testNativeV2Web(t *testing.T, pool *pgxpool.Pool) {
 	count(0, `SELECT count(*) FROM harvest_v2_result_history WHERE provider='web' AND operation='confirmed'`)
 
 	fail(7, "incremental", "recover_content", "confirmed_content_missing", "html", 8)
-	count(1, `SELECT count(*) FROM harvest_v2_result_gaps WHERE provider='web' AND previous_position=7 AND reason='confirmed_content_missing'`)
+	count(1, `SELECT count(*) FROM harvest_v2_result_sync WHERE provider='web' AND last_reset='confirmed_content_missing' AND resume_cursor='confirmed'`)
 	count(1, `SELECT count(*) FROM site_web_v2_current WHERE site_id=$1 AND section='html' AND position=6`, site)
+	require(tick(8))
+	count(1, `SELECT count(*) FROM harvest_v2_result_gaps WHERE provider='web' AND previous_position=7 AND reason='history_expired' AND retained_through=8`)
+	checkpoint("after-gap", 8)
 	require(tick(8))
 	checkpoint("rebuilt", 10)
 	count(1, `SELECT count(*) FROM site_web_v2_current WHERE site_id=$1 AND section='html' AND position=6 AND facts ? 'tech.detected.astro'`, site)

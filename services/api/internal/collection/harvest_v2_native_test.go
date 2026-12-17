@@ -149,7 +149,13 @@ func TestNativeV2Results(t *testing.T) {
 				if scenario.Load() == 2 {
 					member = 4
 				}
-				send(snapshot(30, "steam30", "", member, latest))
+				rebuilt := snapshot(30, "steam30", "", member, latest)
+				if scenario.Load() == 2 {
+					rebuilt.ResumeCursor, rebuilt.ResumePosition, rebuilt.RetainedThrough = "steam28", 28, 28
+				} else {
+					rebuilt.ResumeCursor, rebuilt.ResumePosition = "steam30", 30
+				}
+				send(rebuilt)
 				return
 			}
 			switch args.Get("page") {
@@ -182,6 +188,10 @@ func TestNativeV2Results(t *testing.T) {
 			recovered.Add(1)
 			send(map[string]any{"content_hash": strings.Repeat("f", 64), "data": jsontext.Value(oldPrice)})
 		case "/internal/v2/results/steam":
+			if scenario.Load() == 2 && args.Get("after") == "steam28" {
+				send(snapshot(30, "steam30", "", 4))
+				return
+			}
 			if scenario.Load() == 4 {
 				send(snapshot(32, "steam32", "", 5,
 					entry(31, "price", market, "b", "updated", newPrice, now.Add(-time.Minute)),
@@ -194,7 +204,7 @@ func TestNativeV2Results(t *testing.T) {
 					reason = "membership_changed"
 				}
 				w.WriteHeader(http.StatusGone)
-				send(v2SnapshotRequired{Reason: reason, RetainedThrough: 20, CurrentPosition: 30})
+				send(v2SnapshotRequired{Reason: reason, RetainedThrough: 28, CurrentPosition: 30})
 				return
 			}
 			switch args.Get("after") {
@@ -275,7 +285,7 @@ func TestNativeV2Results(t *testing.T) {
 				}
 				quote := entry(32, "price", condition, "b", "updated", body, now.AddDate(0, 0, -day))
 				for range 2 {
-					if err := projectV2Result(ctx, q, "steam", uuid.NewV7(), quote, true); err != nil {
+					if err := new(steamProjection).project(ctx, q, "steam", uuid.NewV7(), quote, true); err != nil {
 						t.Fatalf("%s: %v", store, err)
 					}
 				}
@@ -413,6 +423,8 @@ func TestNativeV2Results(t *testing.T) {
 	count(1, "SELECT count(*) FROM games WHERE id=$1 AND status='draft' AND draft_information='{}' AND published_information='{}'", game)
 	scenario.Store(2)
 	require(s.Tick(ctx))
+	count(1, "SELECT count(*) FROM harvest_v2_result_sync WHERE provider='steam' AND position=28 AND history_target=30")
+	require(s.Tick(ctx))
 	count(1, "SELECT count(*) FROM harvest_v2_result_gaps WHERE provider='steam' AND reason='history_expired'")
 	count(0, "SELECT count(*) FROM harvest_v2_result_current WHERE provider='steam' AND section='event_article'")
 	count(4, "SELECT count(*) FROM game_steam_event_versions")
@@ -472,7 +484,7 @@ func TestNativeV2Results(t *testing.T) {
 	revised := entry(42, "event_article", en, "c", "updated", strings.Replace(strings.Replace(english, `"author":"Studio",`, "", 1), "[b]Update[/b]", "[b]Updated article[/b]", 1), now.Add(-time.Minute))
 	for _, item := range []v2Result{duplicateMedia, duplicateHour, revised} {
 		item.EgressRegion = "us"
-		require(projectV2Result(ctx, q, "steam", uuid.NewV7(), item, true))
+		require(new(steamProjection).project(ctx, q, "steam", uuid.NewV7(), item, true))
 	}
 	require(tx.Commit(ctx))
 	count(1, "SELECT count(*) FROM game_source_media WHERE game_source_id=$1 AND capability='steam.assets'", source)
@@ -498,7 +510,7 @@ func TestNativeV2Results(t *testing.T) {
 	q = dbgen.New(tx)
 	changedShot := entry(43, "media", mediaKey, "d", "updated", strings.Replace(media, "shot.jpg", "changed-shot.jpg", 1), now.Add(-time.Minute))
 	changedShot.EgressRegion = "us"
-	require(projectV2Result(ctx, q, "steam", uuid.NewV7(), changedShot, true))
+	require(new(steamProjection).project(ctx, q, "steam", uuid.NewV7(), changedShot, true))
 	require(tx.Commit(ctx))
 	count(1, resources+` AND variant_key='full' AND url LIKE '%/changed-shot.jpg'`, screenshot)
 	count(1, "SELECT count(*) FROM games WHERE id=$1 AND revision=$2", game, edited.Revision)
@@ -686,7 +698,7 @@ func TestNativeV2Results(t *testing.T) {
 		tx, err := pool.Begin(ctx)
 		require(err)
 		defer tx.Rollback(ctx)
-		require(projectV2Result(ctx, dbgen.New(tx), "web", uuid.NewV7(), item, current))
+		require(new(steamProjection).project(ctx, dbgen.New(tx), "web", uuid.NewV7(), item, current))
 		require(tx.Commit(ctx))
 	}
 	web(50, 0, 12, 200, true) // provider cache predates both claims
@@ -737,4 +749,5 @@ func TestNativeV2Results(t *testing.T) {
 	t.Run("Web snapshot, partial, recovery and retention", func(t *testing.T) {
 		testNativeV2Web(t, pool)
 	})
+	t.Run("membership preserves hourly and daily history", func(t *testing.T) { testMembershipContinuity(t, pool) })
 }

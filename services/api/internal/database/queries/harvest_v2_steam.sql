@@ -21,7 +21,7 @@ ON CONFLICT DO NOTHING;
 
 -- name: V2SteamGameBindings :many
 SELECT DISTINCT ON (s.id) s.id AS game_source_id, s.game_id, b.id AS binding_id,
- b.source_id AS collection_source_id, b.effective_from,
+ b.source_id AS collection_source_id, b.effective_from,b.steam_snapshot_applied,
  EXISTS (SELECT FROM collection_bindings prev WHERE prev.game_source_id=s.id AND prev.effective_until IS NOT NULL) AS rebound
 FROM game_sources s JOIN games g ON g.id=s.game_id
 JOIN collection_bindings b ON b.game_source_id=s.id AND b.game_id=s.game_id AND b.purpose='steam' AND b.effective_until IS NULL
@@ -29,6 +29,10 @@ JOIN collection_sources src ON src.id=b.source_id AND src.provider='steam' AND s
  AND src.external_key=s.external_key AND src.namespace='harvest-v2' AND src.target_id IS NULL
 WHERE s.platform_code='steam' AND s.external_key=$1 AND s.active AND g.status IN ('draft','published')
 ORDER BY s.id,b.effective_from DESC,b.id;
+
+-- name: MarkSteamSnapshotApplied :exec
+UPDATE collection_bindings SET steam_snapshot_applied=true
+WHERE id=$1 AND effective_until IS NULL AND NOT steam_snapshot_applied;
 
 -- name: PutV2SteamMetadata :exec
 INSERT INTO game_source_metadata AS old (game_source_id,locale,store_country,egress_region,section,binding_id,scope_key,

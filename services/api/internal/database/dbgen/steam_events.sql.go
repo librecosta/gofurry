@@ -132,6 +132,7 @@ const setV2SteamEventEgress = `-- name: SetV2SteamEventEgress :exec
 UPDATE game_steam_events SET actual_egress_region=$1
 WHERE game_source_id=$2 AND announcement_gid=$3
  AND language=$4 AND target_id IS NULL AND observation_id=$5
+ AND actual_egress_region IS DISTINCT FROM $1
 `
 
 type SetV2SteamEventEgressParams struct {

@@ -48,7 +48,39 @@ func v2SteamBindings(ctx context.Context, q *dbgen.Queries, sourceKey string) ([
 	return q.V2SteamGameBindings(ctx, sourceKey)
 }
 
-func projectV2Snapshot(ctx context.Context, q *dbgen.Queries, provider string) error {
+// Snapshot rows are ordered by source across page boundaries. Keep only
+// the current source, and never reuse bindings across transactions.
+type steamProjection struct {
+	source   string
+	bindings []dbgen.V2SteamGameBindingsRow
+	applied  bool
+}
+
+func (s *steamProjection) load(ctx context.Context, q *dbgen.Queries, key string, snapshot bool) error {
+	if s.source == key {
+		return nil
+	}
+	rows, err := v2SteamBindings(ctx, q, key)
+	if err != nil {
+		return err
+	}
+	s.source, s.bindings, s.applied = key, rows, true
+	if snapshot {
+		for _, b := range rows {
+			if !b.SteamSnapshotApplied {
+				s.applied = false
+				// Committed only with the entire projection. A reactivation gets a new binding.
+				if err := q.MarkSteamSnapshotApplied(ctx, b.BindingID); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
+}
+
+func projectV2Snapshot(ctx context.Context, q *dbgen.Queries, provider string, m *resultMonitor) error {
+	var steam steamProjection
 	page := dbgen.PageHarvestV2StagedResultsParams{Provider: provider}
 	for {
 		rows, err := q.PageHarvestV2StagedResults(ctx, page)
@@ -56,21 +88,32 @@ func projectV2Snapshot(ctx context.Context, q *dbgen.Queries, provider string) e
 			return err
 		}
 		for _, row := range rows {
+			page.AfterSource, page.AfterSection, page.AfterCondition = row.SourceKey, row.Section, row.ConditionKey
+			if provider == "steam" {
+				if err := steam.load(ctx, q, row.SourceKey, true); err != nil {
+					return err
+				}
+				// A fresh stage UUID becomes current only when the merge actually
+				// accepted the observation (including freshness and completeness).
+				if !row.Changed && steam.applied {
+					continue
+				}
+			}
 			e := v2Result{SourceKey: row.SourceKey, Section: row.Section, ConditionKey: row.ConditionKey,
 				ContentHash: row.ContentHash, ObservedAt: row.ObservedAt.Time, ReceivedAt: row.ReceivedAt.Time,
 				EgressRegion: row.EgressRegion, Position: row.Position, Operation: "current", Partial: row.Partial, Data: row.Data}
-			if err := projectV2Result(ctx, q, provider, row.ID, e, true); err != nil {
+			if err := steam.project(ctx, q, provider, row.ID, e, true); err != nil {
 				return entryFailure("project_snapshot_result", e, err)
 			}
-			page.AfterSource, page.AfterSection, page.AfterCondition = row.SourceKey, row.Section, row.ConditionKey
 		}
+		m.update(func(p *ResultProgress) { p.Scanned += int64(len(rows)); p.LastProgress = time.Now().UTC() })
 		if len(rows) < 32 {
 			return nil
 		}
 	}
 }
 
-func projectV2Result(ctx context.Context, q *dbgen.Queries, provider string, id uuid.UUID, e v2Result, current bool) error {
+func (s *steamProjection) project(ctx context.Context, q *dbgen.Queries, provider string, id uuid.UUID, e v2Result, current bool) error {
 	if provider == "web" {
 		return projectV2Web(ctx, q, id, e)
 	}
@@ -78,11 +121,11 @@ func projectV2Result(ctx context.Context, q *dbgen.Queries, provider string, id 
 		return nil
 	}
 	switch e.Section {
-	case "details", "media", "assets", "languages", "news", "event_article", "event_interactions":
+	case "details", "media", "assets", "news", "event_article", "event_interactions":
 		if !current {
 			return nil
 		}
-	case "price", "players", "rich_details":
+	case "price", "players", "rich_details", "languages":
 		// A concurrent Snapshot can already have a newer current row. Keep
 		// the genuine historical sample from each retained Delta regardless.
 	default:
@@ -93,12 +136,15 @@ func projectV2Result(ctx context.Context, q *dbgen.Queries, provider string, id 
 	if err != nil || app == 0 || strconv.FormatUint(app, 10) != e.SourceKey || !scopePart.MatchString(egress) {
 		return errProtocol
 	}
-	if e.Section == "event_article" || e.Section == "event_interactions" {
-		return projectV2SteamEvent(ctx, q, id, e)
-	}
-	bindings, err := v2SteamBindings(ctx, q, e.SourceKey)
-	if err != nil || len(bindings) == 0 {
+	if err := s.load(ctx, q, e.SourceKey, false); err != nil {
 		return err
+	}
+	bindings := s.bindings
+	if len(bindings) == 0 {
+		return nil
+	}
+	if e.Section == "event_article" || e.Section == "event_interactions" {
+		return projectV2SteamEvent(ctx, q, id, e, bindings)
 	}
 	if e.Section == "players" {
 		return projectV2PlayerSample(ctx, q, id, e, egress, bindings)

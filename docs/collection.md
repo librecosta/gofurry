@@ -6,6 +6,30 @@ The private listener exposes `GET /internal/v2/harvest/sources/steam` and `/inte
 
 Harvest owns plans, quotas, execution, history checkpoints and results. GoFurry owns product membership, editorial decisions and local projections. The consumer applies each provider page and its cursor in one transaction. On failure retry from the last commit. Check provider, stage, position, last success and gaps before classifying a deferred sync. Recover expired history or changed membership with a fresh snapshot. Keep last-known-good evidence when transport, parsing or retrieval fails. Preserve observation times and provenance.
 
+### Snapshot recovery
+
+Preserve the last committed cursor across membership changes. Send it as
+`resume` on every snapshot page. Publish the authoritative current set and
+store the reissued delta cursor together. Consume retained deltas through
+`history_target` and beyond using the same page transaction. Authorize each
+read against current membership and attribute facts to the applicable
+binding period. Only an initial bootstrap starts at the snapshot head
+without a previous cursor. An incompatible registration or position requires
+an explicit gap and a new baseline. Record a lost prefix when retention
+overtakes progress. Never recreate an expired sample from current state.
+
+Each new Steam binding receives a full snapshot projection once. Later
+snapshots use the accepted row identity to skip unchanged observations.
+Keep binding lookups local to the current source and transaction. A changed
+observation time, position or completeness can matter even for identical
+content. Delta history still accepts eligible older observations.
+
+For recovery, deploy a Center supporting `resume` first. Finish any old
+snapshot and stop the old consumer before applying the coverage migration.
+A consumer with an outstanding resume cursor rejects a snapshot that omits
+the reissued boundary. Keep the database and consumer version together
+until catch-up finishes.
+
 ## First delivery
 
 Draft saves persist an intent in the editorial transaction. The dispatcher

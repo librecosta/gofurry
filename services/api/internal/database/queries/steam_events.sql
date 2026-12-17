@@ -100,7 +100,8 @@ WHERE g.public_id=$1 AND e.id=$2 AND (e.namespace='harvest-v2' OR e.egress_regio
 -- name: SetV2SteamEventEgress :exec
 UPDATE game_steam_events SET actual_egress_region=sqlc.arg(egress)
 WHERE game_source_id=sqlc.arg(game_source_id) AND announcement_gid=sqlc.arg(announcement_gid)
- AND language=sqlc.arg(language) AND target_id IS NULL AND observation_id=sqlc.arg(observation_id);
+ AND language=sqlc.arg(language) AND target_id IS NULL AND observation_id=sqlc.arg(observation_id)
+ AND actual_egress_region IS DISTINCT FROM sqlc.arg(egress);
 
 -- name: SteamEventCoverage :one
 SELECT count(DISTINCT (e.game_source_id,e.egress_region,e.occurrence_key)) AS total,

@@ -4,14 +4,21 @@ INSERT INTO harvest_v2_result_sync (provider) VALUES ($1) ON CONFLICT DO NOTHING
 -- name: GetHarvestV2ResultSync :one
 SELECT * FROM harvest_v2_result_sync WHERE provider=$1;
 
+-- name: LatestHarvestV2ResultGap :one
+SELECT reason,previous_position,retained_through,recorded_at FROM harvest_v2_result_gaps
+WHERE provider=$1 ORDER BY recorded_at DESC LIMIT 1;
+
 -- name: StageHarvestV2SnapshotPage :exec
 UPDATE harvest_v2_result_sync SET snapshot_page=sqlc.arg(next_page), snapshot_cursor=sqlc.arg(base_cursor),
- snapshot_position=sqlc.arg(base_position), snapshot_members=sqlc.arg(member_version), updated_at=transaction_timestamp()
+ snapshot_rows=snapshot_rows+sqlc.arg(page_rows)::bigint,
+ snapshot_started_at=coalesce(snapshot_started_at,transaction_timestamp()),
+ snapshot_position=sqlc.arg(base_position), snapshot_members=sqlc.arg(member_version), updated_at=statement_timestamp()
 WHERE provider=sqlc.arg(provider);
 
 -- name: SaveHarvestV2ResultCursor :exec
-UPDATE harvest_v2_result_sync SET cursor=$2, position=$3, member_version=$4, updated_at=transaction_timestamp(),
- last_success_at=transaction_timestamp(),
+UPDATE harvest_v2_result_sync SET cursor=$2, position=$3, member_version=$4, updated_at=statement_timestamp(),
+ last_success_at=statement_timestamp(),resume_cursor='',history_target=$5,
+ snapshot_rows=0,snapshot_started_at=NULL,
  snapshot_page='', snapshot_cursor='', snapshot_position=0, snapshot_members=0
 WHERE provider=$1;
 
@@ -19,12 +26,17 @@ WHERE provider=$1;
 UPDATE harvest_v2_result_sync SET last_success_at=statement_timestamp() WHERE provider=$1;
 
 -- name: RestartHarvestV2Snapshot :exec
-UPDATE harvest_v2_result_sync SET cursor='', snapshot_page='', snapshot_cursor='', snapshot_position=0, snapshot_members=0,
- updated_at=transaction_timestamp() WHERE provider=$1;
+UPDATE harvest_v2_result_sync SET cursor='',resume_cursor=sqlc.arg(resume_cursor),
+ position=sqlc.arg(covered_position),snapshot_page='',snapshot_cursor='',snapshot_position=0,snapshot_members=0,
+ last_reset=sqlc.arg(reason),last_reset_at=transaction_timestamp(),snapshot_started_at=NULL,snapshot_rows=0,
+ updated_at=statement_timestamp() WHERE provider=sqlc.arg(provider);
 
 -- name: AddHarvestV2ResultGap :exec
 INSERT INTO harvest_v2_result_gaps (provider,cursor,previous_position,retained_through,reason)
-VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING;
+VALUES ($1,$2,$3,$4,$5)
+ON CONFLICT (provider,cursor,reason) DO UPDATE
+SET retained_through=excluded.retained_through,recorded_at=statement_timestamp()
+WHERE excluded.retained_through>harvest_v2_result_gaps.retained_through;
 
 -- name: ClearHarvestV2StagedResults :exec
 DELETE FROM harvest_v2_result_stage WHERE provider=$1;
@@ -55,8 +67,10 @@ DELETE FROM harvest_v2_result_current c WHERE c.provider=$1 AND NOT EXISTS (
  SELECT 1 FROM harvest_v2_result_stage s WHERE (s.provider,s.source_key,s.section,s.condition_key)=(c.provider,c.source_key,c.section,c.condition_key));
 
 -- name: PageHarvestV2StagedResults :many
-SELECT c.* FROM harvest_v2_result_current c JOIN harvest_v2_result_stage s USING (provider,source_key,section,condition_key)
+SELECT c.*, (c.id=s.id) AS changed FROM harvest_v2_result_current c JOIN harvest_v2_result_stage s USING (provider,source_key,section,condition_key)
 WHERE c.provider=$1 AND (c.source_key,c.section,c.condition_key)>(sqlc.arg(after_source),sqlc.arg(after_section),sqlc.arg(after_condition))
+-- Bound both sides. A merge join otherwise walks the staged prefix again on every page.
+ AND (s.source_key,s.section,s.condition_key)>(sqlc.arg(after_source),sqlc.arg(after_section),sqlc.arg(after_condition))
 ORDER BY c.source_key,c.section,c.condition_key LIMIT 32;
 
 -- name: GetCurrentHarvestV2Result :one
