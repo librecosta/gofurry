@@ -170,8 +170,12 @@ func (o *Operations) beginPrefill(c fiber.Ctx) error {
 			}
 			return fiber.ErrServiceUnavailable
 		}
+		var kinds []string
+		if input.Provider == "steam" {
+			kinds = []string{"steam.details", "steam.links"}
+		}
 		status, err := o.Harvest.RequestCollection(c.Context(), input.Provider, collection.OnDemandInput{
-			Execution: "prefill", SourceKeys: keys, Refresh: input.Refresh,
+			Execution: "prefill", SourceKeys: keys, Kinds: kinds, Refresh: input.Refresh,
 		})
 		if err != nil {
 			if len(input.Sources) == 1 && len(history) > 0 {
@@ -276,7 +280,7 @@ func (out *editorialPrefill) readSteam(sections []collection.PrefillSection) {
 		out.Texts = append(out.Texts, text)
 	}
 	for _, section := range sections {
-		if section.Section == "rich_details" {
+		if section.Section == "store_links" {
 			info.SuggestSteamLinks(out.SourceKey, section.Data)
 		}
 	}

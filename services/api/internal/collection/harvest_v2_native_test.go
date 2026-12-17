@@ -256,8 +256,17 @@ func TestNativeV2Results(t *testing.T) {
 	count(1, "SELECT count(*) FROM game_source_media WHERE game_source_id=$1 AND payload->'truncated'='true'::jsonb", source)
 	managed, err := catalog.New(pool).ManagementGame(ctx, "1111111111111111")
 	require(err)
+	if len(managed.SuggestedInformation.OfficialLinks) != 0 {
+		t.Fatal("AppDetails leaked into link suggestions")
+	}
+	_, err = pool.Exec(ctx, `INSERT INTO harvest_v2_result_current(id,provider,source_key,section,condition_key,content_hash,position,observed_at,received_at,egress_region,data,partial)
+    VALUES(uuidv7(),'steam','440','store_links','{}',repeat('4',64),8,$1,$1,'jp',
+    '{"app_id":440,"tier":"observed_storefront","source_url":"https://store.steampowered.com/app/440/","links":[{"platform":"Website","url":"https://game.example.org/"},{"platform":"Discord","url":"https://discord.gg/team"}]}',false)`, now)
+	require(err)
+	managed, err = catalog.New(pool).ManagementGame(ctx, "1111111111111111")
+	require(err)
 	if len(managed.Information.OfficialLinks) != 0 || len(managed.SuggestedInformation.OfficialLinks) != 2 ||
-		managed.SuggestedInformation.OfficialLinks[1].URL != "https://game.example.org/help" {
+		managed.SuggestedInformation.OfficialLinks[1].URL != "https://discord.gg/team" {
 		t.Fatal("bound evidence must suggest links without editing the draft")
 	}
 	count(1, "SELECT count(*) FROM steam_game_daily_facts WHERE kind='windows' AND value='true'::jsonb")
