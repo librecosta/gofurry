@@ -28,11 +28,15 @@ func (info *GameInformation) SuggestSteamLinks(app string, raw []byte) {
 		if len(info.OfficialLinks) >= 24 {
 			return
 		}
-		address := PublicVisitURL(strings.TrimSpace(entry.URL))
-		if _, err := HarvestOrigin(address); err != nil {
+		address, err := normalizeEditorialURL(strings.TrimSpace(entry.URL))
+		if err != nil {
 			continue
 		}
-		u, err := url.Parse(address)
+		base, fragment, hasFragment := strings.Cut(address, "#")
+		if _, err := HarvestOrigin(base); err != nil {
+			continue
+		}
+		u, err := url.Parse(base)
 		if err != nil {
 			continue
 		}
@@ -43,11 +47,18 @@ func (info *GameInformation) SuggestSteamLinks(app string, raw []byte) {
 		if u.Path == "" {
 			u.Path = "/"
 		}
+		address = u.String()
+		if hasFragment {
+			address += "#" + fragment
+		}
+		if len(address) > 2048 {
+			continue
+		}
 		label := strings.TrimSpace(entry.Platform)
 		if !validText(label, 1, 100, false) {
 			continue
 		}
-		link := SiteOfficialLink{Kind: storeLinkKind(label, strings.TrimPrefix(host, "www.")), URL: u.String()}
+		link := SiteOfficialLink{Kind: storeLinkKind(label, strings.TrimPrefix(host, "www.")), URL: address}
 		if link.Kind == "custom" {
 			link.EN, link.ZH = label, label
 		}

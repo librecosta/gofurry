@@ -104,8 +104,9 @@ func normalizeOfficialLinks(links []SiteOfficialLink) ([]SiteOfficialLink, error
 	for i := range links {
 		link := &links[i]
 		link.Kind, link.EN, link.ZH = strings.TrimSpace(link.Kind), strings.TrimSpace(link.EN), strings.TrimSpace(link.ZH)
-		link.URL = PublicVisitURL(strings.TrimSpace(link.URL))
-		if link.URL == "" || !linkKindSyntax.MatchString(link.Kind) || link.Kind == "custom" && link.EN == "" && link.ZH == "" ||
+		address, err := normalizeEditorialURL(strings.TrimSpace(link.URL))
+		link.URL = address
+		if err != nil || !linkKindSyntax.MatchString(link.Kind) || link.Kind == "custom" && link.EN == "" && link.ZH == "" ||
 			!validText(link.EN, 0, 100, false) || !validText(link.ZH, 0, 100, false) {
 			return nil, ErrInvalid
 		}

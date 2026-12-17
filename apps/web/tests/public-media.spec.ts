@@ -71,7 +71,7 @@ test('published rich details render in no-JavaScript SSR alongside the media gal
     const website = page.getByRole('link', { name: '游戏官网' })
     await expect(website).toHaveAttribute('rel', 'noopener')
     await expect(details.getByRole('link', { name: 'Source notes' })).toHaveAttribute('rel', 'noopener noreferrer nofollow')
-    await expect(website).toHaveAttribute('href', 'https://example.test/game')
+    await expect(website).toHaveAttribute('href', 'https://example.test/game#start')
     await expect(page.getByRole('link', { name: 'Direct trailer' })).toBeVisible()
     await page.goto('/zh' + fixture + '1/gallery?tab=information')
     await expect(page.getByText('4 GB memory')).toBeVisible()

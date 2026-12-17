@@ -254,6 +254,34 @@ func normalizeSources(in []Source) ([]Source, error) {
 	return out, nil
 }
 
+// Editorial links retain the exact client-side anchor. Source identities and
+// acquisition targets always use the fragment-free validator below.
+func normalizeEditorialURL(raw string) (string, error) {
+	base, fragment, hasFragment := strings.Cut(raw, "#")
+	address, err := normalizeURL(base)
+	if err != nil || !validText(raw, 1, 2048, false) || strings.ContainsFunc(fragment, unicode.IsSpace) {
+		return "", ErrInvalid
+	}
+	if hasFragment {
+		decoded, err := url.PathUnescape(fragment)
+		if err != nil || !validText(decoded, 0, 2048, false) || strings.Contains(decoded, "\\") || strings.ContainsFunc(decoded, func(r rune) bool { return unicode.Is(unicode.Cf, r) }) {
+			return "", ErrInvalid
+		}
+		// OAuth callbacks can carry credentials in the fragment or in a hash route.
+		for pair := range strings.FieldsFuncSeq(decoded, func(r rune) bool { return r == '?' || r == '&' || r == ';' || r == '#' }) {
+			key, _, hasValue := strings.Cut(pair, "=")
+			if hasValue && credentialKey(key) {
+				return "", ErrInvalid
+			}
+		}
+		address += "#" + fragment
+	}
+	if len(address) > 2048 {
+		return "", ErrInvalid
+	}
+	return address, nil
+}
+
 func normalizeURL(raw string) (string, error) {
 	if !validText(raw, 1, 2048, false) || strings.ContainsAny(raw, "#\\") || strings.ContainsFunc(raw, unicode.IsSpace) {
 		return "", ErrInvalid

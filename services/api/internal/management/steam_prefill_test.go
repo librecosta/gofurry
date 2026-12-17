@@ -41,8 +41,8 @@ func TestSteamPrefillLinks(t *testing.T) {
 		t.Fatal("promoted AppDetails destinations")
 	}
 	page := collection.PrefillSection{Section: "store_links", Data: []byte(`{"app_id":440,"tier":"observed_storefront","source_url":"https://store.steampowered.com/app/440/","links":[
- {"platform":"Website","url":"https://Studio.example.org:443"},
- {"platform":"Website","url":"https://studio.example.org/"},
+ {"platform":"Website","url":"https://Studio.example.org:443/#start"},
+ {"platform":"Website","url":"https://studio.example.org/#start"},
  {"platform":"Discord","url":"https://discord.gg/team"},
  {"platform":"RedNote","url":"https://www.xiaohongshu.com/user/profile/1"},
  {"platform":"LinkedIn","url":"https://www.linkedin.com/company/example"},
@@ -54,7 +54,7 @@ func TestSteamPrefillLinks(t *testing.T) {
 		t.Fatal("lost link suggestions")
 	}
 	got := out.SuggestedInformation.OfficialLinks
-	if len(got) != 4 || got[0].Kind != "official" || got[0].URL != "https://studio.example.org/" || got[1].Kind != "discord" || got[2].Kind != "xiaohongshu" || got[3].Kind != "custom" || got[3].EN != "LinkedIn" {
+	if len(got) != 4 || got[0].Kind != "official" || got[0].URL != "https://studio.example.org/#start" || got[1].Kind != "discord" || got[2].Kind != "xiaohongshu" || got[3].Kind != "custom" || got[3].EN != "LinkedIn" {
 		t.Fatalf("wrong suggestions: %+v", got)
 	}
 	out = editorialPrefill{SourceKey: "441"}

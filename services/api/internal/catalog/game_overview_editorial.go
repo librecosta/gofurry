@@ -5,9 +5,7 @@ import (
 	_ "embed"
 	json "encoding/json/v2"
 	"errors"
-	"net/url"
 	"strings"
-	"unicode"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
@@ -84,7 +82,7 @@ func (s *Service) SaveGameOverviewEditorial(ctx context.Context, in GameOverview
 	}
 	for i, item := range in.Resources {
 		name := strings.TrimSpace(item.Name)
-		address, err := gameOverviewResourceURL(strings.TrimSpace(item.URL))
+		address, err := normalizeEditorialURL(strings.TrimSpace(item.URL))
 		if err != nil || !validText(name, 1, 120, false) {
 			return ManagementResult{}, ErrInvalid
 		}
@@ -115,25 +113,6 @@ func (s *Service) SaveGameOverviewEditorial(ctx context.Context, in GameOverview
 		}
 		return ManagementResult{Target: GameOverviewEditorialTarget, Revision: revision}, err
 	})
-}
-
-func gameOverviewResourceURL(raw string) (string, error) {
-	base, fragment, hasFragment := strings.Cut(raw, "#")
-	address, err := normalizeURL(base)
-	if err != nil || !validText(raw, 1, 2048, false) || strings.ContainsFunc(fragment, unicode.IsSpace) {
-		return "", ErrInvalid
-	}
-	if hasFragment {
-		decoded, err := url.PathUnescape(fragment)
-		if err != nil || !validText(decoded, 0, 2048, false) {
-			return "", ErrInvalid
-		}
-		address += "#" + fragment
-	}
-	if len(address) > 2048 {
-		return "", ErrInvalid
-	}
-	return address, nil
 }
 
 func readPublicGameOverviewEditorial(ctx context.Context, q *dbgen.Queries, locale string) ([]EditorialLabel, []GameOverviewResource, error) {

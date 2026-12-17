@@ -35,7 +35,7 @@ until catch-up finishes.
 The prefill response and game editor use `suggested_information.official_links`.
 Read only the matching Steam app page's website and social links from
 `store_links`. Exclude AppDetails contacts, description anchors, Steam
-navigation, manuals and privacy notices. A failed page yields no new
+navigation, manuals and privacy notices. Related links preserve valid URL fragments. Source identities and collection targets reject them. A failed page yields no new
 evidence. Active bindings read stored suggestions without another request.
 The editor owns adoption and revision-checked writes.
 Preserve the original rich text in its existing source projection. Editorial

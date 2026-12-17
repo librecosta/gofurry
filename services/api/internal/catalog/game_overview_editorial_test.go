@@ -16,7 +16,7 @@ func TestGameOverviewResourceURL(t *testing.T) {
 		{"https://example.org/#with space", ""},
 		{"https://example.org/" + strings.Repeat("界", 224) + "#long-fragment", ""},
 	} {
-		got, err := gameOverviewResourceURL(test.raw)
+		got, err := normalizeEditorialURL(test.raw)
 		if got != test.want || (err == nil) != (test.want != "") {
 			t.Errorf("resource URL normalization wanted %q, got %q (%v)", test.want, got, err)
 		}

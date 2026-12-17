@@ -98,3 +98,23 @@ func TestNavigationURLsAndSources(t *testing.T) {
 		t.Fatal("accepted a conflicting Steam source link")
 	}
 }
+
+func TestRelatedLinkFragmentsStayOutOfSourceIdentity(t *testing.T) {
+	for _, address := range []string{"https://criticalrabbit.com/#start", "http://dreamotion.us/puppy.htm#en", "https://example.org/p?q=x#chap%20one"} {
+		links, err := normalizeOfficialLinks([]SiteOfficialLink{{Kind: "official", URL: address}})
+		if err != nil || len(links) != 1 || links[0].URL != address {
+			t.Fatalf("related link lost its anchor: %v, %v", links, err)
+		}
+		if PublicVisitURL(address) != "" {
+			t.Fatal("fragment accepted as source identity")
+		}
+		if _, err := HarvestOrigin(address); err == nil {
+			t.Fatal("fragment accepted as a collection target")
+		}
+	}
+	for _, raw := range []string{"https://example.org/#%00", "https://example.org/#%ZZ", "https://example.org/#%5c", "https://example.org/#%61ccess_token=x", "https://example.org/#/oauth?token=x", "https://user@host.example/#ok", "javascript:alert(1)#x", "https://example.org/?sig=x#ok"} {
+		if _, err := normalizeOfficialLinks([]SiteOfficialLink{{Kind: "official", URL: raw}}); err == nil {
+			t.Fatalf("unsafe related link %q", raw)
+		}
+	}
+}

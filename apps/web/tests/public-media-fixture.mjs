@@ -93,7 +93,7 @@ createServer((request, response) => {
       locale: 'en', fallback: url.searchParams.get('locale') !== 'en',
       about_the_game: '<h4>Field report</h4><p>Keep <strong>moving</strong>.</p><ul><li>First item</li></ul><a href="https://example.test/post" rel="noopener noreferrer nofollow" referrerpolicy="no-referrer"><strong>Source notes</strong></a>',
     } : undefined,
-    official_links: n === '1' ? [{ kind: 'website', url: 'https://example.test/game', zh: '游戏官网' }] : [],
+    official_links: n === '1' ? [{ kind: 'website', url: 'https://example.test/game#start', zh: '游戏官网' }] : [],
     system_requirements: n === '1' ? [{ platform: 'steam', app_id: 1, locale: 'en', market: 'cn', egress_region: 'cn',
       observed_at: '2026-12-01T14:00:00Z', version: 'review', windows: { minimum: '<p>4 GB memory</p>' } }] : undefined,
     gallery_presentation: gallery(published, url.searchParams.get('locale')),

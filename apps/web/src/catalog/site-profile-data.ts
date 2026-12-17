@@ -1,3 +1,4 @@
+import { externalURL } from '../external-url'
 import { validYear } from '../yearbook/path'
 import type { Card, CategoryCode, Term } from '../navigation/data'
 import { categoryCodes, operatingStatus, type OperatingStatus } from '../navigation/contracts'
@@ -95,7 +96,7 @@ export function decodeSiteProfile(item: Record<string, unknown>): SiteProfileDat
     .filter((code): code is string => typeof code === 'string' && canonicalSiteLanguage(code) !== undefined) : []
   const access = item.access && typeof item.access === 'object' ? item.access as Partial<AccessConditions> : undefined
   const officialLinks = Array.isArray(item.official_links) ? item.official_links.slice(0, 24).flatMap<OfficialLink>(link => {
-    const url = safeBusinessURL(typeof link?.url === 'string' ? link.url : undefined)
+    const url = typeof link?.url === 'string' && link.url.length <= 2048 && externalURL(link.url)?.href
     return url && typeof link.kind === 'string' ? [{ kind: link.kind, url,
       en: typeof link.en === 'string' ? link.en : undefined, zh: typeof link.zh === 'string' ? link.zh : undefined }] : []
   }) : []
