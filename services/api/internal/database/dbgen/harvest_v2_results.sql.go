@@ -14,7 +14,10 @@ import (
 
 const addHarvestV2ResultGap = `-- name: AddHarvestV2ResultGap :exec
 INSERT INTO harvest_v2_result_gaps (provider,cursor,previous_position,retained_through,reason)
-VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING
+VALUES ($1,$2,$3,$4,$5)
+ON CONFLICT (provider,cursor,reason) DO UPDATE
+SET retained_through=excluded.retained_through,recorded_at=statement_timestamp()
+WHERE excluded.retained_through>harvest_v2_result_gaps.retained_through
 `
 
 type AddHarvestV2ResultGapParams struct {
@@ -158,7 +161,7 @@ func (q *Queries) GetHarvestV2ResultBody(ctx context.Context, arg GetHarvestV2Re
 }
 
 const getHarvestV2ResultSync = `-- name: GetHarvestV2ResultSync :one
-SELECT provider, cursor, position, member_version, snapshot_page, snapshot_cursor, snapshot_position, snapshot_members, updated_at, last_success_at FROM harvest_v2_result_sync WHERE provider=$1
+SELECT provider, cursor, position, member_version, snapshot_page, snapshot_cursor, snapshot_position, snapshot_members, updated_at, last_success_at, resume_cursor, history_target, snapshot_rows, snapshot_started_at, last_reset, last_reset_at FROM harvest_v2_result_sync WHERE provider=$1
 `
 
 func (q *Queries) GetHarvestV2ResultSync(ctx context.Context, provider string) (HarvestV2ResultSync, error) {
@@ -175,6 +178,12 @@ func (q *Queries) GetHarvestV2ResultSync(ctx context.Context, provider string) (
 		&i.SnapshotMembers,
 		&i.UpdatedAt,
 		&i.LastSuccessAt,
+		&i.ResumeCursor,
+		&i.HistoryTarget,
+		&i.SnapshotRows,
+		&i.SnapshotStartedAt,
+		&i.LastReset,
+		&i.LastResetAt,
 	)
 	return i, err
 }
@@ -188,9 +197,34 @@ func (q *Queries) InitHarvestV2ResultSync(ctx context.Context, provider string) 
 	return err
 }
 
+const latestHarvestV2ResultGap = `-- name: LatestHarvestV2ResultGap :one
+SELECT reason,previous_position,retained_through,recorded_at FROM harvest_v2_result_gaps
+WHERE provider=$1 ORDER BY recorded_at DESC LIMIT 1
+`
+
+type LatestHarvestV2ResultGapRow struct {
+	Reason           string             `json:"reason"`
+	PreviousPosition int64              `json:"previous_position"`
+	RetainedThrough  int64              `json:"retained_through"`
+	RecordedAt       pgtype.Timestamptz `json:"recorded_at"`
+}
+
+func (q *Queries) LatestHarvestV2ResultGap(ctx context.Context, provider string) (LatestHarvestV2ResultGapRow, error) {
+	row := q.db.QueryRow(ctx, latestHarvestV2ResultGap, provider)
+	var i LatestHarvestV2ResultGapRow
+	err := row.Scan(
+		&i.Reason,
+		&i.PreviousPosition,
+		&i.RetainedThrough,
+		&i.RecordedAt,
+	)
+	return i, err
+}
+
 const pageHarvestV2StagedResults = `-- name: PageHarvestV2StagedResults :many
-SELECT c.id, c.provider, c.source_key, c.section, c.condition_key, c.content_hash, c.position, c.observed_at, c.received_at, c.egress_region, c.data, c.partial FROM harvest_v2_result_current c JOIN harvest_v2_result_stage s USING (provider,source_key,section,condition_key)
+SELECT c.id, c.provider, c.source_key, c.section, c.condition_key, c.content_hash, c.position, c.observed_at, c.received_at, c.egress_region, c.data, c.partial, (c.id=s.id) AS changed FROM harvest_v2_result_current c JOIN harvest_v2_result_stage s USING (provider,source_key,section,condition_key)
 WHERE c.provider=$1 AND (c.source_key,c.section,c.condition_key)>($2,$3,$4)
+ AND (s.source_key,s.section,s.condition_key)>($2,$3,$4)
 ORDER BY c.source_key,c.section,c.condition_key LIMIT 32
 `
 
@@ -201,7 +235,24 @@ type PageHarvestV2StagedResultsParams struct {
 	AfterCondition string `json:"after_condition"`
 }
 
-func (q *Queries) PageHarvestV2StagedResults(ctx context.Context, arg PageHarvestV2StagedResultsParams) ([]HarvestV2ResultCurrent, error) {
+type PageHarvestV2StagedResultsRow struct {
+	ID           uuid.UUID          `json:"id"`
+	Provider     string             `json:"provider"`
+	SourceKey    string             `json:"source_key"`
+	Section      string             `json:"section"`
+	ConditionKey string             `json:"condition_key"`
+	ContentHash  string             `json:"content_hash"`
+	Position     int64              `json:"position"`
+	ObservedAt   pgtype.Timestamptz `json:"observed_at"`
+	ReceivedAt   pgtype.Timestamptz `json:"received_at"`
+	EgressRegion string             `json:"egress_region"`
+	Data         []byte             `json:"data"`
+	Partial      bool               `json:"partial"`
+	Changed      bool               `json:"changed"`
+}
+
+// Bound both sides. A merge join otherwise walks the staged prefix again on every page.
+func (q *Queries) PageHarvestV2StagedResults(ctx context.Context, arg PageHarvestV2StagedResultsParams) ([]PageHarvestV2StagedResultsRow, error) {
 	rows, err := q.db.Query(ctx, pageHarvestV2StagedResults,
 		arg.Provider,
 		arg.AfterSource,
@@ -212,9 +263,9 @@ func (q *Queries) PageHarvestV2StagedResults(ctx context.Context, arg PageHarves
 		return nil, err
 	}
 	defer rows.Close()
-	items := []HarvestV2ResultCurrent{}
+	items := []PageHarvestV2StagedResultsRow{}
 	for rows.Next() {
-		var i HarvestV2ResultCurrent
+		var i PageHarvestV2StagedResultsRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.Provider,
@@ -228,6 +279,7 @@ func (q *Queries) PageHarvestV2StagedResults(ctx context.Context, arg PageHarves
 			&i.EgressRegion,
 			&i.Data,
 			&i.Partial,
+			&i.Changed,
 		); err != nil {
 			return nil, err
 		}
@@ -331,18 +383,33 @@ func (q *Queries) RemoveHarvestV2UnlistedResults(ctx context.Context, provider s
 }
 
 const restartHarvestV2Snapshot = `-- name: RestartHarvestV2Snapshot :exec
-UPDATE harvest_v2_result_sync SET cursor='', snapshot_page='', snapshot_cursor='', snapshot_position=0, snapshot_members=0,
- updated_at=transaction_timestamp() WHERE provider=$1
+UPDATE harvest_v2_result_sync SET cursor='',resume_cursor=$1,
+ position=$2,snapshot_page='',snapshot_cursor='',snapshot_position=0,snapshot_members=0,
+ last_reset=$3,last_reset_at=transaction_timestamp(),snapshot_started_at=NULL,snapshot_rows=0,
+ updated_at=statement_timestamp() WHERE provider=$4
 `
 
-func (q *Queries) RestartHarvestV2Snapshot(ctx context.Context, provider string) error {
-	_, err := q.db.Exec(ctx, restartHarvestV2Snapshot, provider)
+type RestartHarvestV2SnapshotParams struct {
+	ResumeCursor    string `json:"resume_cursor"`
+	CoveredPosition int64  `json:"covered_position"`
+	Reason          string `json:"reason"`
+	Provider        string `json:"provider"`
+}
+
+func (q *Queries) RestartHarvestV2Snapshot(ctx context.Context, arg RestartHarvestV2SnapshotParams) error {
+	_, err := q.db.Exec(ctx, restartHarvestV2Snapshot,
+		arg.ResumeCursor,
+		arg.CoveredPosition,
+		arg.Reason,
+		arg.Provider,
+	)
 	return err
 }
 
 const saveHarvestV2ResultCursor = `-- name: SaveHarvestV2ResultCursor :exec
-UPDATE harvest_v2_result_sync SET cursor=$2, position=$3, member_version=$4, updated_at=transaction_timestamp(),
- last_success_at=transaction_timestamp(),
+UPDATE harvest_v2_result_sync SET cursor=$2, position=$3, member_version=$4, updated_at=statement_timestamp(),
+ last_success_at=statement_timestamp(),resume_cursor='',history_target=$5,
+ snapshot_rows=0,snapshot_started_at=NULL,
  snapshot_page='', snapshot_cursor='', snapshot_position=0, snapshot_members=0
 WHERE provider=$1
 `
@@ -352,6 +419,7 @@ type SaveHarvestV2ResultCursorParams struct {
 	Cursor        string `json:"cursor"`
 	Position      int64  `json:"position"`
 	MemberVersion int64  `json:"member_version"`
+	HistoryTarget int64  `json:"history_target"`
 }
 
 func (q *Queries) SaveHarvestV2ResultCursor(ctx context.Context, arg SaveHarvestV2ResultCursorParams) error {
@@ -360,6 +428,7 @@ func (q *Queries) SaveHarvestV2ResultCursor(ctx context.Context, arg SaveHarvest
 		arg.Cursor,
 		arg.Position,
 		arg.MemberVersion,
+		arg.HistoryTarget,
 	)
 	return err
 }
@@ -409,13 +478,16 @@ func (q *Queries) StageHarvestV2Result(ctx context.Context, arg StageHarvestV2Re
 
 const stageHarvestV2SnapshotPage = `-- name: StageHarvestV2SnapshotPage :exec
 UPDATE harvest_v2_result_sync SET snapshot_page=$1, snapshot_cursor=$2,
- snapshot_position=$3, snapshot_members=$4, updated_at=transaction_timestamp()
-WHERE provider=$5
+ snapshot_rows=snapshot_rows+$3::bigint,
+ snapshot_started_at=coalesce(snapshot_started_at,transaction_timestamp()),
+ snapshot_position=$4, snapshot_members=$5, updated_at=statement_timestamp()
+WHERE provider=$6
 `
 
 type StageHarvestV2SnapshotPageParams struct {
 	NextPage      string `json:"next_page"`
 	BaseCursor    string `json:"base_cursor"`
+	PageRows      int64  `json:"page_rows"`
 	BasePosition  int64  `json:"base_position"`
 	MemberVersion int64  `json:"member_version"`
 	Provider      string `json:"provider"`
@@ -425,6 +497,7 @@ func (q *Queries) StageHarvestV2SnapshotPage(ctx context.Context, arg StageHarve
 	_, err := q.db.Exec(ctx, stageHarvestV2SnapshotPage,
 		arg.NextPage,
 		arg.BaseCursor,
+		arg.PageRows,
 		arg.BasePosition,
 		arg.MemberVersion,
 		arg.Provider,

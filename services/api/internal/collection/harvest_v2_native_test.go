@@ -87,7 +87,7 @@ func TestNativeV2Results(t *testing.T) {
 	const zh = `{"announcement_gid":"22","language":"6"}`
 	detailsName := "Fixture Harvest observation"
 	details := `{"app_id":440,"tier":"observed_storefront","source_url":"https://store.steampowered.com/api/appdetails","name":"` + detailsName + `","type":"game","description":"Fixture game"}`
-	const rich = `{"app_id":440,"tier":"observed_storefront","source_url":"https://store.steampowered.com/api/appdetails","is_free":false,"platforms":{"windows":true}}`
+	const rich = `{"app_id":440,"tier":"observed_storefront","source_url":"https://store.steampowered.com/api/appdetails","website":"https://game.example.org/","support_info":{"url":"https://game.example.org/help"},"is_free":false,"platforms":{"windows":true}}`
 	const oldPrice = `{"app_id":440,"tier":"observed_storefront","source_url":"https://store.steampowered.com/api/appdetails","state":"priced","amounts":{"currency":"USD","initial":200,"final":100,"discount_percent":50}}`
 	const newPrice = `{"app_id":440,"tier":"observed_storefront","source_url":"https://store.steampowered.com/api/appdetails","state":"priced","amounts":{"currency":"USD","initial":200,"final":120,"discount_percent":40}}`
 	const players = `{"app_id":440,"tier":"official_api","source_url":"https://api.steampowered.com/ISteamUserStats/GetNumberOfCurrentPlayers/v1/","player_count":0,"result":1}`
@@ -149,7 +149,13 @@ func TestNativeV2Results(t *testing.T) {
 				if scenario.Load() == 2 {
 					member = 4
 				}
-				send(snapshot(30, "steam30", "", member, latest))
+				rebuilt := snapshot(30, "steam30", "", member, latest)
+				if scenario.Load() == 2 {
+					rebuilt.ResumeCursor, rebuilt.ResumePosition, rebuilt.RetainedThrough = "steam28", 28, 28
+				} else {
+					rebuilt.ResumeCursor, rebuilt.ResumePosition = "steam30", 30
+				}
+				send(rebuilt)
 				return
 			}
 			switch args.Get("page") {
@@ -182,6 +188,10 @@ func TestNativeV2Results(t *testing.T) {
 			recovered.Add(1)
 			send(map[string]any{"content_hash": strings.Repeat("f", 64), "data": jsontext.Value(oldPrice)})
 		case "/internal/v2/results/steam":
+			if scenario.Load() == 2 && args.Get("after") == "steam28" {
+				send(snapshot(30, "steam30", "", 4))
+				return
+			}
 			if scenario.Load() == 4 {
 				send(snapshot(32, "steam32", "", 5,
 					entry(31, "price", market, "b", "updated", newPrice, now.Add(-time.Minute)),
@@ -194,7 +204,7 @@ func TestNativeV2Results(t *testing.T) {
 					reason = "membership_changed"
 				}
 				w.WriteHeader(http.StatusGone)
-				send(v2SnapshotRequired{Reason: reason, RetainedThrough: 20, CurrentPosition: 30})
+				send(v2SnapshotRequired{Reason: reason, RetainedThrough: 28, CurrentPosition: 30})
 				return
 			}
 			switch args.Get("after") {
@@ -244,6 +254,12 @@ func TestNativeV2Results(t *testing.T) {
 	count(1, "SELECT count(*) FROM game_source_media WHERE game_source_id=$1 AND ruleset='gofurry-steam-media-2' AND capability='steam.details' AND payload ? 'images'", source)
 	count(1, "SELECT count(*) FROM harvest_v2_result_current WHERE provider='steam' AND section='media' AND partial")
 	count(1, "SELECT count(*) FROM game_source_media WHERE game_source_id=$1 AND payload->'truncated'='true'::jsonb", source)
+	managed, err := catalog.New(pool).ManagementGame(ctx, "1111111111111111")
+	require(err)
+	if len(managed.Information.OfficialLinks) != 0 || len(managed.SuggestedInformation.OfficialLinks) != 2 ||
+		managed.SuggestedInformation.OfficialLinks[1].URL != "https://game.example.org/help" {
+		t.Fatal("bound evidence must suggest links without editing the draft")
+	}
 	count(1, "SELECT count(*) FROM steam_game_daily_facts WHERE kind='windows' AND value='true'::jsonb")
 	count(1, "SELECT count(*) FROM game_evidence_news WHERE gid='33' AND value->>'title'='Fixture News'")
 	count(2, `SELECT count(*) FROM game_asset_variants p JOIN game_assets a ON a.id=p.asset_id WHERE a.game_id=$1 AND a.source_role='library_capsule'
@@ -275,7 +291,7 @@ func TestNativeV2Results(t *testing.T) {
 				}
 				quote := entry(32, "price", condition, "b", "updated", body, now.AddDate(0, 0, -day))
 				for range 2 {
-					if err := projectV2Result(ctx, q, "steam", uuid.NewV7(), quote, true); err != nil {
+					if err := new(steamProjection).project(ctx, q, "steam", uuid.NewV7(), quote, true); err != nil {
 						t.Fatalf("%s: %v", store, err)
 					}
 				}
@@ -413,6 +429,8 @@ func TestNativeV2Results(t *testing.T) {
 	count(1, "SELECT count(*) FROM games WHERE id=$1 AND status='draft' AND draft_information='{}' AND published_information='{}'", game)
 	scenario.Store(2)
 	require(s.Tick(ctx))
+	count(1, "SELECT count(*) FROM harvest_v2_result_sync WHERE provider='steam' AND position=28 AND history_target=30")
+	require(s.Tick(ctx))
 	count(1, "SELECT count(*) FROM harvest_v2_result_gaps WHERE provider='steam' AND reason='history_expired'")
 	count(0, "SELECT count(*) FROM harvest_v2_result_current WHERE provider='steam' AND section='event_article'")
 	count(4, "SELECT count(*) FROM game_steam_event_versions")
@@ -472,7 +490,7 @@ func TestNativeV2Results(t *testing.T) {
 	revised := entry(42, "event_article", en, "c", "updated", strings.Replace(strings.Replace(english, `"author":"Studio",`, "", 1), "[b]Update[/b]", "[b]Updated article[/b]", 1), now.Add(-time.Minute))
 	for _, item := range []v2Result{duplicateMedia, duplicateHour, revised} {
 		item.EgressRegion = "us"
-		require(projectV2Result(ctx, q, "steam", uuid.NewV7(), item, true))
+		require(new(steamProjection).project(ctx, q, "steam", uuid.NewV7(), item, true))
 	}
 	require(tx.Commit(ctx))
 	count(1, "SELECT count(*) FROM game_source_media WHERE game_source_id=$1 AND capability='steam.assets'", source)
@@ -498,7 +516,7 @@ func TestNativeV2Results(t *testing.T) {
 	q = dbgen.New(tx)
 	changedShot := entry(43, "media", mediaKey, "d", "updated", strings.Replace(media, "shot.jpg", "changed-shot.jpg", 1), now.Add(-time.Minute))
 	changedShot.EgressRegion = "us"
-	require(projectV2Result(ctx, q, "steam", uuid.NewV7(), changedShot, true))
+	require(new(steamProjection).project(ctx, q, "steam", uuid.NewV7(), changedShot, true))
 	require(tx.Commit(ctx))
 	count(1, resources+` AND variant_key='full' AND url LIKE '%/changed-shot.jpg'`, screenshot)
 	count(1, "SELECT count(*) FROM games WHERE id=$1 AND revision=$2", game, edited.Revision)
@@ -686,7 +704,7 @@ func TestNativeV2Results(t *testing.T) {
 		tx, err := pool.Begin(ctx)
 		require(err)
 		defer tx.Rollback(ctx)
-		require(projectV2Result(ctx, dbgen.New(tx), "web", uuid.NewV7(), item, current))
+		require(new(steamProjection).project(ctx, dbgen.New(tx), "web", uuid.NewV7(), item, current))
 		require(tx.Commit(ctx))
 	}
 	web(50, 0, 12, 200, true) // provider cache predates both claims
@@ -737,4 +755,5 @@ func TestNativeV2Results(t *testing.T) {
 	t.Run("Web snapshot, partial, recovery and retention", func(t *testing.T) {
 		testNativeV2Web(t, pool)
 	})
+	t.Run("membership preserves hourly and daily history", func(t *testing.T) { testMembershipContinuity(t, pool) })
 }

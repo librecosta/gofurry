@@ -57,6 +57,27 @@ func (o *Operations) sourceStatus(g fiber.Router, entity string) {
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return failure(err)
 		}
+		if sync.Provider != "" {
+			progress := fiber.Map{"position": sync.Position, "member_version": sync.MemberVersion, "history_target": sync.HistoryTarget,
+				"checkpoint_at": sync.UpdatedAt.Time, "snapshot_rows": sync.SnapshotRows, "snapshot_position": sync.SnapshotPosition,
+				"snapshot_active": sync.Cursor == "", "last_reset": sync.LastReset}
+			if sync.SnapshotStartedAt.Valid {
+				progress["snapshot_started_at"] = sync.SnapshotStartedAt.Time
+			}
+			if sync.LastResetAt.Valid {
+				progress["last_reset_at"] = sync.LastResetAt.Time
+			}
+			if o.Harvest != nil {
+				progress["live"] = o.Harvest.ResultProgress(provider)
+			}
+			gap, gapErr := q.LatestHarvestV2ResultGap(ctx, provider)
+			if gapErr == nil {
+				progress["last_gap"] = gap
+			} else if !errors.Is(gapErr, pgx.ErrNoRows) {
+				return failure(gapErr)
+			}
+			reply["consumer"] = progress
+		}
 		if sync.LastSuccessAt.Valid {
 			reply["last_sync_at"] = sync.LastSuccessAt.Time
 		}

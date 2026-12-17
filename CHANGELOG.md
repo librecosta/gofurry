@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Keep result history across membership rebuilds and skip unchanged Steam projections. Apply migration 202612170002 after updating Harvest. Prompt returning NSFW visitors on a Terms version change and suggest Steam website and support links to editors.
 - Batch durable first collections and initialize current Steam display facts from eligible prefill evidence without inventing history. Apply migration 202612170001 with the matching Harvest protocol.
 - Streamlined website prefill, automatic Steam asset retention, localized draft presentations and gallery editing.
 - Added resumable announcement history, independent HKD pricing and structured Steam language support with steam-go v1.3.14.

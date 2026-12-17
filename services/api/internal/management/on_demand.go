@@ -235,6 +235,7 @@ func (o *Operations) collectionPrefill(c fiber.Ctx) error {
 }
 
 func (out *editorialPrefill) readSteam(sections []collection.PrefillSection) {
+	var info catalog.GameInformation
 	for _, section := range sections {
 		if section.Section == "media" {
 			out.Media = append(out.Media, prefillMedia{Condition: jsontext.Value(section.Condition), Data: section.Data})
@@ -254,11 +255,8 @@ func (out *editorialPrefill) readSteam(sections []collection.PrefillSection) {
 			continue
 		}
 		out.GameType, out.SourceURL = data.Type, data.SourceURL
-		if out.SuggestedInformation == nil || condition.Language == "english" {
-			info := catalog.SteamEditorialSuggestions(data.SteamDetails)
-			if len(info.RuntimePlatforms)+len(info.SupportedLanguages) > 0 {
-				out.SuggestedInformation = &info
-			}
+		if len(out.Texts) == 0 || condition.Language == "english" {
+			info = catalog.SteamEditorialSuggestions(data.SteamDetails)
 		}
 		if slices.ContainsFunc(out.Texts, func(t prefillText) bool { return t.RequestedLanguage == condition.Language }) {
 			continue
@@ -276,6 +274,14 @@ func (out *editorialPrefill) readSteam(sections []collection.PrefillSection) {
 			text.Locale, text.ActualLanguage, text.State = "en", "en", "localized"
 		}
 		out.Texts = append(out.Texts, text)
+	}
+	for _, section := range sections {
+		if section.Section == "rich_details" {
+			info.SuggestSteamLinks(out.SourceKey, section.Data)
+		}
+	}
+	if info.Classification != nil || len(info.RuntimePlatforms)+len(info.SupportedLanguages)+len(info.OfficialLinks) > 0 {
+		out.SuggestedInformation = &info
 	}
 	for i, t := range out.Texts {
 		if t.RequestedLanguage != "schinese" || t.Locale != "" {

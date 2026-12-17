@@ -66,3 +66,18 @@ SELECT m.payload FROM games g JOIN game_sources s ON s.game_id=g.id
 JOIN game_source_metadata m ON m.game_source_id=s.id
 WHERE g.id=$1 AND s.active AND s.platform_code='steam' AND NOT game_steam_demo(s.id) AND m.section='details' AND m.state='present' AND m.payload IS NOT NULL
 ORDER BY (s.id=g.intake_display_source) DESC NULLS LAST,(m.locale='en') DESC,m.observed_at DESC,s.id LIMIT 1;
+
+-- name: GameSteamLinkSuggestions :many
+-- Read only link evidence from the active source, never the description or support email.
+SELECT s.external_key,
+ jsonb_build_object('app_id',m.payload->'app_id','tier',m.payload->'tier','source_url',m.payload->'source_url',
+  'website',m.payload->'website','support_info',jsonb_build_object('url',m.payload#>'{support_info,url}'),
+  'invalid',m.payload->'invalid','truncated',m.payload->'truncated')::jsonb AS evidence
+FROM games g JOIN game_sources s ON s.game_id=g.id
+JOIN game_source_media m ON m.game_source_id=s.id
+JOIN collection_bindings b ON b.id=m.binding_id AND b.game_source_id=s.id AND b.game_id=g.id
+WHERE g.id=$1 AND s.active AND s.platform_code='steam' AND NOT game_steam_demo(s.id)
+ AND b.effective_until IS NULL AND b.purpose='steam' AND m.state='present'
+ AND m.output_schema=3 AND m.ruleset='gofurry-steam-rich-3'
+ AND (m.payload ? 'website' OR m.payload#>>'{support_info,url}' IS NOT NULL)
+ORDER BY (s.id=g.intake_display_source) DESC NULLS LAST,(m.locale='en') DESC,m.confirmed_at DESC,s.id,m.id;

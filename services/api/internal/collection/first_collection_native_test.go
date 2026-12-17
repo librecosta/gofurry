@@ -360,7 +360,7 @@ func verifyInitialEvidence(t *testing.T, pool *pgxpool.Pool, publicID string) {
 	project := func(item v2Result) uuid.UUID {
 		t.Helper()
 		id := uuid.NewV7()
-		check(projectV2Result(ctx, q, "steam", id, item, true))
+		check(new(steamProjection).project(ctx, q, "steam", id, item, true))
 		return id
 	}
 	invalid := e

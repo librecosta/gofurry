@@ -88,16 +88,17 @@ type CatalogPublicationDecision struct {
 }
 
 type CollectionBinding struct {
-	ID             uuid.UUID          `json:"id"`
-	SourceID       uuid.UUID          `json:"source_id"`
-	ResourceType   string             `json:"resource_type"`
-	SiteID         *uuid.UUID         `json:"site_id"`
-	GameID         *uuid.UUID         `json:"game_id"`
-	AddressID      *uuid.UUID         `json:"address_id"`
-	GameSourceID   *uuid.UUID         `json:"game_source_id"`
-	Purpose        string             `json:"purpose"`
-	EffectiveFrom  pgtype.Timestamptz `json:"effective_from"`
-	EffectiveUntil pgtype.Timestamptz `json:"effective_until"`
+	ID                   uuid.UUID          `json:"id"`
+	SourceID             uuid.UUID          `json:"source_id"`
+	ResourceType         string             `json:"resource_type"`
+	SiteID               *uuid.UUID         `json:"site_id"`
+	GameID               *uuid.UUID         `json:"game_id"`
+	AddressID            *uuid.UUID         `json:"address_id"`
+	GameSourceID         *uuid.UUID         `json:"game_source_id"`
+	Purpose              string             `json:"purpose"`
+	EffectiveFrom        pgtype.Timestamptz `json:"effective_from"`
+	EffectiveUntil       pgtype.Timestamptz `json:"effective_until"`
+	SteamSnapshotApplied bool               `json:"steam_snapshot_applied"`
 }
 
 type CollectionSource struct {
@@ -623,16 +624,22 @@ type HarvestV2ResultStage struct {
 }
 
 type HarvestV2ResultSync struct {
-	Provider         string             `json:"provider"`
-	Cursor           string             `json:"cursor"`
-	Position         int64              `json:"position"`
-	MemberVersion    int64              `json:"member_version"`
-	SnapshotPage     string             `json:"snapshot_page"`
-	SnapshotCursor   string             `json:"snapshot_cursor"`
-	SnapshotPosition int64              `json:"snapshot_position"`
-	SnapshotMembers  int64              `json:"snapshot_members"`
-	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
-	LastSuccessAt    pgtype.Timestamptz `json:"last_success_at"`
+	Provider          string             `json:"provider"`
+	Cursor            string             `json:"cursor"`
+	Position          int64              `json:"position"`
+	MemberVersion     int64              `json:"member_version"`
+	SnapshotPage      string             `json:"snapshot_page"`
+	SnapshotCursor    string             `json:"snapshot_cursor"`
+	SnapshotPosition  int64              `json:"snapshot_position"`
+	SnapshotMembers   int64              `json:"snapshot_members"`
+	UpdatedAt         pgtype.Timestamptz `json:"updated_at"`
+	LastSuccessAt     pgtype.Timestamptz `json:"last_success_at"`
+	ResumeCursor      string             `json:"resume_cursor"`
+	HistoryTarget     int64              `json:"history_target"`
+	SnapshotRows      int64              `json:"snapshot_rows"`
+	SnapshotStartedAt pgtype.Timestamptz `json:"snapshot_started_at"`
+	LastReset         string             `json:"last_reset"`
+	LastResetAt       pgtype.Timestamptz `json:"last_reset_at"`
 }
 
 type HarvestV2SteamPrice struct {

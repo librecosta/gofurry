@@ -27,7 +27,8 @@ function refreshContent() {
 
 export function MainSiteShell({ pathname, children }: { pathname: string; children: ReactNode }) {
   const preferences = usePreferences()
-  const { locale, contentPreference, contentExpiresAt } = preferences
+  const { locale, contentPreference, contentExpiresAt, renewalExpiresAt } = preferences
+  const renewing = Boolean(renewalExpiresAt)
   const path = localizedPath(pathname, defaultLocale())
   const section = path.split('/')[1]
   const channel = path === '/' ? 'home' : section === 'sites' || section === 'games' ? section : undefined
@@ -63,7 +64,7 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
     const tab = destination ? window.open('about:blank', '_blank') : null
     if (tab) tab.opener = null
     changingContent.current = true
-    if (body.mode === 'SFW') document.documentElement.style.visibility = 'hidden'
+    if (body.mode === 'SFW' && !renewing) document.documentElement.style.visibility = 'hidden'
     try {
       const response = await fetch(mainContentEndpoint, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
@@ -87,7 +88,7 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
     } catch (error) {
       tab?.close()
       changingContent.current = false
-      if (!unlock) {
+      if (!unlock && !renewing) {
         document.documentElement.style.visibility = ''
         toast({ title: locale === 'zh' ? '无法切换内容模式，请重试。' : 'Could not switch content mode. Try again.', tone: 'danger' })
         return
@@ -121,13 +122,13 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
       try {
         const response = await fetch(mainContentEndpoint, { signal: request.signal })
         if (!response.ok) throw new Error('Content preference unavailable')
-        const { mode, expiresAt } = await response.json()
+        const { mode, expiresAt, renewalExpiresAt: renewal } = await response.json()
         if (request.signal.aborted || changingContent.current) return
-        if (mode !== contentPreference || Boolean(expiresAt) !== Boolean(contentExpiresAt)) {
+        if (mode !== contentPreference || Boolean(expiresAt) !== Boolean(contentExpiresAt) || Boolean(renewal) !== renewing) {
           refreshing = true
           refreshContent()
         } else {
-          schedule(expiresAt)
+          schedule(expiresAt ?? renewal)
           if (document.visibilityState !== 'hidden') document.documentElement.style.visibility = ''
         }
       } catch {
@@ -144,7 +145,7 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
     function onPageShow(event: PageTransitionEvent) {
       if (event.persisted) onVisible()
     }
-    schedule(contentExpiresAt)
+    schedule(contentExpiresAt ?? renewalExpiresAt)
     channel?.addEventListener('message', syncContent)
     document.addEventListener('visibilitychange', onVisible)
     window.addEventListener('pageshow', onPageShow)
@@ -158,7 +159,7 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
       window.removeEventListener('pageshow', onPageShow)
       window.removeEventListener('pagehide', hide)
     }
-  }, [contentExpiresAt, contentPreference])
+  }, [contentExpiresAt, contentPreference, renewalExpiresAt, renewing])
 
   return <ExternalLinks locale={locale} dialog={ExternalLinkDialog} privateReferrer={contentPreference === 'NSFW'}>
     <div className={styles.shell}>
@@ -179,10 +180,11 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
       <DocumentScrollGauge label={locale === 'zh' ? '页面滚动进度' : 'Page scroll progress'}
         compactEdge={path === '/games/directory' || path === '/games/collections'} />
     </div>
-    {unlock && <Suspense fallback={null}>
-      <ContentUnlockDialog locale={locale} acceptedBefore={Boolean(contentExpiresAt)} destination={unlock.destination}
-        settings={unlock.settings} finalFocus={trigger} onClose={() => setUnlock(undefined)}
-        onAccept={acceptance => changeContent({ mode: 'NSFW', ...acceptance }, unlock.destination)} />
+    {(renewing || unlock) && <Suspense fallback={null}>
+      <ContentUnlockDialog locale={locale} acceptedBefore={Boolean(contentExpiresAt)} renewal={renewing}
+        destination={renewing ? undefined : unlock?.destination} settings={unlock?.settings} finalFocus={trigger}
+        onClose={() => renewing ? changeContent({ mode: 'SFW' }) : setUnlock(undefined)}
+        onAccept={acceptance => changeContent({ mode: 'NSFW', ...acceptance }, renewing ? undefined : unlock?.destination)} />
     </Suspense>}
   </ExternalLinks>
 }

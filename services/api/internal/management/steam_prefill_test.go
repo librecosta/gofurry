@@ -32,3 +32,33 @@ func TestSteamPrefillLanguages(t *testing.T) {
 		t.Fatal(out.Texts)
 	}
 }
+
+func TestSteamPrefillLinks(t *testing.T) {
+	const origin = `{"app_id":440,"tier":"observed_storefront","source_url":"https://store.steampowered.com/api/appdetails",`
+	rich := func(fields string) collection.PrefillSection {
+		return collection.PrefillSection{Section: "rich_details", Data: []byte(origin + fields + "}")}
+	}
+	out := editorialPrefill{SourceKey: "440"}
+	out.readSteam([]collection.PrefillSection{
+		rich(`"website":"https://Studio.example.org:443","support_info":{"url":"https://support.example.org/game"}`),
+		{Section: "details", Condition: `{"language":"english"}`, Data: []byte(`{"name":"Fixture","description":"A short summary"}`)},
+		rich(`"website":"https://studio.example.org/","support_info":{"url":"https://discord.gg/team"}`),
+		rich(`"website":"https://store.steampowered.com/app/440/Game/?l=en","support_info":{"url":"javascript:bad"}`),
+		rich(`"website":"https://user@studio.example.org","support_info":{"url":"https://127.0.0.1/"}`),
+		rich(`"website":"https://patreon.com/incomplete","truncated":["website"]`),
+		{Section: "rich_details", Data: []byte(`{"app_id":441,"tier":"observed_storefront","source_url":"https://store.steampowered.com/api/appdetails","website":"https://other.example.org/"}`)},
+	})
+	if out.SuggestedInformation == nil {
+		t.Fatal("lost link suggestions")
+	}
+	got := out.SuggestedInformation.OfficialLinks
+	if len(got) != 3 || got[0].Kind != "official" || got[0].URL != "https://studio.example.org/" ||
+		got[1].Kind != "custom" || got[1].EN != "Support" || got[1].ZH == "" || got[2].Kind != "discord" {
+		t.Fatalf("wrong suggestions: %+v", got)
+	}
+	out = editorialPrefill{SourceKey: "440"}
+	out.readSteam([]collection.PrefillSection{rich(`"support_info":{"email":"team@example.org"},"about_the_game":"<a href=\"https://x.com/other\">example</a>"`)})
+	if out.SuggestedInformation != nil {
+		t.Fatal("promoted an unrelated destination")
+	}
+}

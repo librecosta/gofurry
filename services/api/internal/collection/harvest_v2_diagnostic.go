@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
@@ -71,4 +72,59 @@ func diagnosticSource(provider, source string) string {
 		return source
 	}
 	return ""
+}
+
+// Live timings are local to this consumer. Only the database checkpoint
+// represents committed coverage, even while publication is in progress.
+type ResultProgress struct {
+	Phase        string    `json:"phase"`
+	LastContact  time.Time `json:"last_contact_at,omitzero"`
+	LastProgress time.Time `json:"last_progress_at,omitzero"`
+	Head         int64     `json:"head"`
+	Scanned      int64     `json:"scanned"`
+	FetchMS      int64     `json:"fetch_ms"`
+	WriteMS      int64     `json:"write_ms"`
+	ProjectionMS int64     `json:"projection_ms"`
+	Failures     int       `json:"failures"`
+	Error        string    `json:"error,omitempty"`
+	Rebuilds     int       `json:"rebuilds"`
+}
+
+type resultMonitor struct {
+	mu       sync.Mutex
+	progress ResultProgress
+}
+
+func (s *V2Consumer) monitor(provider string) *resultMonitor {
+	if provider == "steam" {
+		return &s.steam
+	}
+	return &s.web
+}
+
+func (m *resultMonitor) update(f func(*ResultProgress)) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	f(&m.progress)
+}
+
+func (m *resultMonitor) committed(start time.Time, advanced bool) {
+	m.update(func(p *ResultProgress) {
+		p.WriteMS = time.Since(start).Milliseconds()
+		if advanced {
+			p.LastProgress = time.Now().UTC()
+		}
+		p.Failures, p.Error = 0, ""
+		if p.Phase == "projection" {
+			p.Phase = "incremental"
+			p.Scanned = 0
+		}
+	})
+}
+
+func (s *V2Consumer) ResultProgress(provider string) ResultProgress {
+	m := s.monitor(provider)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.progress
 }
