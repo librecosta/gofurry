@@ -8,80 +8,106 @@ import (
 	"strings"
 )
 
-// SuggestSteamLinks reads only explicit AppDetails destinations. Store copy
-// can contain unrelated links, so never promote anchors found in rich text.
+// SuggestSteamLinks accepts the dedicated store sidebar observation only.
+// AppDetails support contacts and description links have different owners.
 func (info *GameInformation) SuggestSteamLinks(app string, raw []byte) {
-	var source SteamRichSource
+	var source struct {
+		AppID uint32 `json:"app_id"`
+		Tier  string `json:"tier"`
+		URL   string `json:"source_url"`
+		Links []struct {
+			Platform string `json:"platform"`
+			URL      string `json:"url"`
+		} `json:"links"`
+	}
 	if json.Unmarshal(raw, &source) != nil || source.AppID == 0 || strconv.FormatUint(uint64(source.AppID), 10) != app ||
-		source.Tier != "observed_storefront" || source.URL != "https://store.steampowered.com/api/appdetails" {
+		source.Tier != "observed_storefront" || source.URL != "https://store.steampowered.com/app/"+app+"/" {
 		return
 	}
-	add := func(field string, value *string) {
-		if value == nil || slices.Contains(source.Invalid, field) || slices.Contains(source.Truncated, field) || len(info.OfficialLinks) >= 24 {
+	for _, entry := range source.Links {
+		if len(info.OfficialLinks) >= 24 {
 			return
 		}
-		address := PublicVisitURL(strings.TrimSpace(*value))
+		address := PublicVisitURL(strings.TrimSpace(entry.URL))
 		if _, err := HarvestOrigin(address); err != nil {
-			return
+			continue
 		}
 		u, err := url.Parse(address)
 		if err != nil {
-			return
+			continue
+		}
+		host := u.Hostname()
+		if slices.ContainsFunc([]string{"steampowered.com", "steamcommunity.com", "steamstatic.com", "steamgames.com"}, func(domain string) bool { return host == domain || strings.HasSuffix(host, "."+domain) }) {
+			continue
 		}
 		if u.Path == "" {
 			u.Path = "/"
 		}
-		link := SiteOfficialLink{Kind: "official", URL: u.String()}
-		if slices.ContainsFunc(info.OfficialLinks, func(old SiteOfficialLink) bool { return old.URL == link.URL }) {
-			return
+		label := strings.TrimSpace(entry.Platform)
+		if !validText(label, 1, 100, false) {
+			continue
 		}
-		host := strings.TrimPrefix(u.Hostname(), "www.")
+		link := SiteOfficialLink{Kind: storeLinkKind(label, strings.TrimPrefix(host, "www.")), URL: u.String()}
+		if link.Kind == "custom" {
+			link.EN, link.ZH = label, label
+		}
+		if !slices.ContainsFunc(info.OfficialLinks, func(old SiteOfficialLink) bool { return old.URL == link.URL }) {
+			info.OfficialLinks = append(info.OfficialLinks, link)
+		}
+	}
+}
+
+// Steam also allows a social profile in the website slot. Only infer a
+// platform from an explicit hostname there. Keep new sidebar labels as custom.
+func storeLinkKind(label, host string) string {
+	switch kind := strings.ToLower(label); kind {
+	case "youtube", "facebook", "x", "twitch", "discord", "qq", "vk", "bilibili", "weibo", "reddit", "instagram", "tumblr", "tieba", "tiktok", "telegram", "wechat", "douyin", "bluesky", "mastodon", "threads", "xiaohongshu":
+		return kind
+	case "twitter":
+		return "x"
+	case "rednote":
+		return "xiaohongshu"
+	case "baidu tieba":
+		return "tieba"
+	case "qq channel", "qqchannel", "qqlink":
+		return "qq"
+	case "website":
 		switch host {
-		case "store.steampowered.com", "steamcommunity.com":
-			if strings.HasPrefix(u.Path, "/linkfilter") {
-				return
-			}
-			if host == "store.steampowered.com" {
-				if strings.HasPrefix(u.Path, "/app/") {
-					return
-				}
-				link.Kind = "steam"
-			} else {
-				link.Kind, link.EN, link.ZH = "custom", "Steam Community", "Steam 社区"
-			}
 		case "discord.gg", "discord.com":
-			link.Kind = "discord"
+			return "discord"
 		case "twitter.com", "x.com":
-			link.Kind = "x"
+			return "x"
 		case "patreon.com":
-			link.Kind = "patreon"
+			return "patreon"
 		case "youtube.com", "youtu.be":
-			link.Kind = "youtube"
+			return "youtube"
 		case "bsky.app":
-			link.Kind = "bluesky"
+			return "bluesky"
 		case "facebook.com":
-			link.Kind = "facebook"
+			return "facebook"
 		case "instagram.com":
-			link.Kind = "instagram"
+			return "instagram"
 		case "github.com":
-			link.Kind = "github"
+			return "github"
 		case "reddit.com":
-			link.Kind = "reddit"
+			return "reddit"
 		case "t.me":
-			link.Kind = "telegram"
+			return "telegram"
 		case "ko-fi.com":
-			link.Kind = "ko_fi"
-		default:
-			if host == "itch.io" || strings.HasSuffix(host, ".itch.io") {
-				link.Kind = "itch_io"
-			} else if field == "support_info" {
-				link.Kind, link.EN, link.ZH = "custom", "Support", "技术支持"
-			}
+			return "ko_fi"
+		case "weibo.com":
+			return "weibo"
+		case "bilibili.com", "space.bilibili.com":
+			return "bilibili"
+		case "afdian.net", "afdian.com":
+			return "afdian"
+		case "kickstarter.com":
+			return "kickstarter"
 		}
-		info.OfficialLinks = append(info.OfficialLinks, link)
+		if host == "itch.io" || strings.HasSuffix(host, ".itch.io") {
+			return "itch_io"
+		}
+		return "official"
 	}
-	add("website", source.Website)
-	if source.Support != nil {
-		add("support_info", source.Support.URL)
-	}
+	return "custom"
 }

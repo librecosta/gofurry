@@ -33,10 +33,11 @@ until catch-up finishes.
 ## Steam editorial links
 
 The prefill response and game editor use `suggested_information.official_links`.
-Only explicit AppDetails website and support URLs matching the Steam AppID
-and source are eligible. Ignore invalid or truncated fields, store listings,
-emails and links embedded in descriptions. Saved games use stored evidence
-from active bindings. The editor owns adoption and revision-checked writes.
+Read only the matching Steam app page's website and social links from
+`store_links`. Exclude AppDetails contacts, description anchors, Steam
+navigation, manuals and privacy notices. A failed page yields no new
+evidence. Active bindings read stored suggestions without another request.
+The editor owns adoption and revision-checked writes.
 Preserve the original rich text in its existing source projection. Editorial
 translations belong in localizations and never become Steam observations.
 
