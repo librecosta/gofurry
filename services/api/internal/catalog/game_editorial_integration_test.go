@@ -135,23 +135,33 @@ func TestGameEditorialAuthorityPostgreSQL(t *testing.T) {
 	q := dbgen.New(pool)
 	taxonomy, err := GameTaxonomy(ctx, q)
 	ok(t, err)
-	wantSizes := []int{22, 2, 17, 5, 15, 10, 6, 3, 5, 7}
+	wantSizes := []int{22, 2, 17, 6, 44, 11, 6, 3, 5, 7}
 	if len(taxonomy) != len(wantSizes) {
 		t.Fatalf("taxonomy domains %d", len(taxonomy))
 	}
-	seen := map[string]bool{}
+	type label struct{ domain, zh, en string }
+	seen := map[string]label{}
 	for i, domain := range taxonomy {
 		if len(domain.Terms) != wantSizes[i] || domain.Zh == "" || domain.En == "" {
 			t.Fatalf("taxonomy domain %+v", domain)
 		}
 		for _, term := range domain.Terms {
-			if seen[term.Code] || term.Zh == "" || term.En == "" {
+			if _, exists := seen[term.Code]; exists || term.Zh == "" || term.En == "" {
 				t.Fatalf("taxonomy term %+v", term)
 			}
-			seen[term.Code] = true
-			if term.Code == "feral" && term.Zh != "纯兽" || term.Code == "transfur" && term.Zh != "兽化" {
-				t.Fatalf("taxonomy label %+v", term)
-			}
+			seen[term.Code] = label{domain.Code, term.Zh, term.En}
+		}
+	}
+	for code, want := range map[string]label{
+		"feral":         {"character", "纯兽", "Feral"},
+		"transfur":      {"themes", "兽化", "Transformation"},
+		"investigation": {"gameplay", "调查推理", "Investigation"},
+		"detective":     {"themes", "侦探", "Detective"},
+		"rts":           {"gameplay", "即时战略", "Real-Time Strategy"},
+		"vr":            {"play-mode", "虚拟现实", "VR"},
+	} {
+		if got := seen[code]; got != want {
+			t.Fatalf("taxonomy %s = %+v, want %+v", code, got, want)
 		}
 	}
 	key := uuid.NewV7().String()
@@ -184,11 +194,11 @@ func TestGameEditorialAuthorityPostgreSQL(t *testing.T) {
 		old.Taxonomy[1].Code != "interactive-fiction" || old.Taxonomy[1].Role != "secondary" || old.Taxonomy[2].Name != "Feral" {
 		t.Fatalf("published taxonomy %+v", old.Taxonomy)
 	}
-	tags := []string{"farming", "open-world", "anthro", "feral", "wolf", "fox", "dog", "cat", "dragon", "avian",
+	tags := []string{"investigation", "detective", "survivors-like", "incremental", "rts", "turn-based-tactics", "vr", "farming", "dragon", "avian",
 		"bear", "cozy", "comedy", "mystery", "pvp", "co-op", "single-player", "online-multiplayer", "2d", "pixel"}
 	tooManyTags := append(slices.Clone(tags), "horror")
 	for _, bad := range []*GameClassification{
-		{Primary: "wolf"}, {Secondary: "action"}, {Primary: "action", Secondary: "action"},
+		{Primary: "rts"}, {Secondary: "action"}, {Primary: "action", Secondary: "action"},
 		{Tags: []string{"wolf", "wolf"}}, {Tags: []string{"indie"}}, {Tags: []string{"action"}},
 		{Tags: tooManyTags}, {Primary: "simulation", Secondary: "management", Tags: tooManyTags},
 	} {
@@ -197,7 +207,7 @@ func TestGameEditorialAuthorityPostgreSQL(t *testing.T) {
 	}
 	set, err := s.CreateGameCollection(ctx, Editorial{Slug: "selected-" + key, Localizations: []Localization{{Locale: "en", Name: "Selected"}}})
 	ok(t, err)
-	rule := []string{"farming"}
+	rule := []string{"investigation"}
 	_, err = s.SaveCollectionComposition(ctx, set.PublicID, CollectionCompositionEdit{Revision: set.Revision,
 		Localizations: set.Localizations, Composition: CollectionConfiguration{Rules: rule, Manual: []string{}, Excluded: []string{}}})
 	ok(t, err)

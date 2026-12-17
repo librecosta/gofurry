@@ -61,13 +61,13 @@ func TestGameDiscoveryPostgreSQL(t *testing.T) {
 	stale := fmt.Sprint(seed + 3)
 	unavailable := fmt.Sprint(seed + 4)
 	retired := fmt.Sprint(seed + 5)
-	full := makeGame("browser", []Source{{PlatformCode: "website", SourceURL: url, FreeDistribution: true}}, []string{"feral", "story-rich"}, true)
-	mixed := makeGame("offer", []Source{{PlatformCode: "steam", ExternalKey: base}, {PlatformCode: "steam", ExternalKey: promo}}, []string{"feral", "story-rich"}, true)
+	full := makeGame("browser", []Source{{PlatformCode: "website", SourceURL: url, FreeDistribution: true}}, []string{"feral", "story-rich", "investigation", "detective", "vr"}, true)
+	mixed := makeGame("offer", []Source{{PlatformCode: "steam", ExternalKey: base}, {PlatformCode: "steam", ExternalKey: promo}}, []string{"feral", "story-rich", "detective", "vr"}, true)
 	normal := makeGame("priced", []Source{{PlatformCode: "steam", ExternalKey: stale}}, []string{"co-op"}, true)
 	missing := makeGame("unavailable", []Source{{PlatformCode: "steam", ExternalKey: unavailable}}, nil, true)
 	retiredGame := makeGame("delisted", []Source{{PlatformCode: "steam", ExternalKey: retired, Delisted: true}}, nil, true)
 	trial := makeGame("demo", []Source{{PlatformCode: "steam", ExternalKey: demo}}, nil, true)
-	hidden := makeGame("draft", nil, nil, false)
+	hidden := makeGame("draft", nil, []string{"investigation", "detective", "vr"}, false)
 	now := time.Now().UTC()
 	today := pgtype.Date{Time: now, Valid: true}
 	var channel uuid.UUID
@@ -211,7 +211,7 @@ func TestGameDiscoveryPostgreSQL(t *testing.T) {
 	for _, group := range dir.Taxonomy {
 		terms += len(group.Terms)
 	}
-	if len(dir.Taxonomy) != 10 || terms != 92 || len(dir.GenreOptions) != 22 {
+	if len(dir.Taxonomy) != 10 || terms != 123 || len(dir.GenreOptions) != 22 {
 		t.Fatalf("directory registry has %d groups, %d terms and %d genres", len(dir.Taxonomy), terms, len(dir.GenreOptions))
 	}
 	for _, check := range []struct {
@@ -220,6 +220,7 @@ func TestGameDiscoveryPostgreSQL(t *testing.T) {
 	}{
 		{ChannelCriteria{Genres: []string{"rpg"}, Tag: "adventure", Terms: []string{"feral", "anthro"}, Store: "website,steam", System: "web,linux"}, []string{full.PublicID, mixed.PublicID}},
 		{ChannelCriteria{Terms: []string{"feral", "co-op"}}, nil},
+		{ChannelCriteria{Terms: []string{"investigation", "rts", "detective", "vr"}}, []string{full.PublicID}},
 		{ChannelCriteria{Store: "itch_io,website", System: "windows,web"}, []string{full.PublicID}},
 		{ChannelCriteria{Store: "website", System: "windows,linux"}, nil},
 		{ChannelCriteria{ReleasedFrom: pastDay, ReleasedTo: pastDay}, []string{mixed.PublicID}},
