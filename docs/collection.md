@@ -30,6 +30,16 @@ A consumer with an outstanding resume cursor rejects a snapshot that omits
 the reissued boundary. Keep the database and consumer version together
 until catch-up finishes.
 
+## Steam editorial links
+
+The prefill response and game editor use `suggested_information.official_links`.
+Only explicit AppDetails website and support URLs matching the Steam AppID
+and source are eligible. Ignore invalid or truncated fields, store listings,
+emails and links embedded in descriptions. Saved games use stored evidence
+from active bindings. The editor owns adoption and revision-checked writes.
+Preserve the original rich text in its existing source projection. Editorial
+translations belong in localizations and never become Steam observations.
+
 ## First delivery
 
 Draft saves persist an intent in the editorial transaction. The dispatcher

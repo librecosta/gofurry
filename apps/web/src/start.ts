@@ -12,7 +12,7 @@ const catalogVisibility = createMiddleware().server(async ({ request, next }) =>
   if (result.response.status === 404) headers.set('Cache-Control', 'no-store')
   if (!varies) return result
   if (!headers.get('Vary')?.split(',').some(name => name.trim().toLowerCase() === 'cookie')) headers.append('Vary', 'Cookie')
-  if (confirmation?.expiresAt) headers.set('Cache-Control', 'private, no-store')
+  if (confirmation?.expiresAt || confirmation?.renewalExpiresAt) headers.set('Cache-Control', 'private, no-store')
   if (confirmation?.mode === 'NSFW') {
     headers.set('X-Robots-Tag', 'noindex, follow')
   }

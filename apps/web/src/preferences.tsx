@@ -12,6 +12,7 @@ type MainPreferences = {
   locale: Locale
   initialContent?: MainContentPreference
   contentExpiresAt?: number
+  renewalExpiresAt?: number
 }
 
 const themeCookie = 'gf-main-theme'
@@ -34,8 +35,8 @@ export const readMainPreferences = createServerFn({ method: 'GET' }).validator((
   setResponseHeader('Referrer-Policy', 'no-referrer')
   const locale = localeForPath(pathname)
   if (!isPublicMainPath(pathname)) return { locale }
-  const { mode, expiresAt } = readContentConfirmation(true)
-  return { locale, initialContent: mode, contentExpiresAt: expiresAt }
+  const { mode, expiresAt, renewalExpiresAt } = readContentConfirmation(true)
+  return { locale, initialContent: mode, contentExpiresAt: expiresAt, renewalExpiresAt }
 })
 
 type Context = MainPreferences & {

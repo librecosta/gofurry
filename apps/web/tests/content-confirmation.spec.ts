@@ -180,6 +180,63 @@ test('current acceptance persists past 14 days and only renews near expiry in ei
   }
 })
 
+test('older signed NSFW choice requires updated terms before unlocking across tabs', async ({ page, context }) => {
+  const value = signed(Math.floor(Date.now() / 1000) - 340 * day, 'previous-terms')
+  await context.addCookies([{ url: preview, name: 'gf-nsfw-confirmation', value, httpOnly: true }])
+  const res = await page.goto(preview + restricted)
+  expect(res?.headers()['cache-control']).toBe('private, no-store')
+  expect(res?.headers()['set-cookie']).toBeUndefined()
+  expect(await res!.text()).toContain('Restricted artwork')
+  const dialog = page.getByRole('dialog', { name: 'Updated Terms of Service' })
+  const accept = dialog.getByRole('button', { name: 'Accept and Continue' })
+  await expect(dialog).toBeVisible()
+  await expect(accept).toBeDisabled()
+  await page.reload()
+  await expect(dialog).toBeVisible()
+  if (screenshots) await page.screenshot({ path: screenshots + '/renew-en.png', animations: 'disabled' })
+  const second = await context.newPage()
+  await second.setViewportSize({ width: 390, height: 844 })
+  await second.goto(preview + '/zh/sites/000000000000000m/island-archive')
+  await expect(second.getByRole('dialog', { name: '服务条款已更新' })).toBeVisible()
+  await expect(second.locator('a[href*="island.example.org"]')).toHaveCount(0)
+  if (screenshots) await second.screenshot({ path: screenshots + '/renew-zh.png', animations: 'disabled' })
+  await dialog.getByRole('checkbox').first().check()
+  await expect(accept).toBeDisabled()
+  await dialog.getByRole('checkbox').last().check()
+  await page.route('**' + mainContentEndpoint, route => route.fulfill({ status: 503 }), { times: 1 })
+  await accept.click()
+  await expect(dialog.getByRole('alert')).toBeVisible()
+  await expect(page.locator('html')).toHaveAttribute('data-content-mode', 'SFW')
+  await accept.click()
+  for (const tab of [page, second]) {
+    await expect(tab.locator('html')).toHaveAttribute('data-content-mode', 'NSFW')
+    await expect(tab.getByRole('dialog')).toHaveCount(0)
+  }
+  await expect(page).toHaveURL(preview + restricted)
+  await page.reload()
+  await expect(page.locator('html')).toHaveAttribute('data-content-mode', 'NSFW')
+})
+
+test('dismissing renewal persists SFW and a previous SFW choice never starts renewal', async ({ page, context }) => {
+  for (const action of ['Switch to SFW', 'Close', 'Escape', 'quiet']) {
+    const value = signed(Math.floor(Date.now() / 1000) - day, 'previous-terms', action === 'quiet' ? 'SFW' : 'NSFW')
+    await context.addCookies([{ url: preview, name: 'gf-nsfw-confirmation', value, httpOnly: true }])
+    await page.goto(preview + restricted)
+    const dialog = page.getByRole('dialog', { name: 'Updated Terms of Service' })
+    if (action !== 'quiet') {
+      await expect(dialog).toBeVisible()
+      await Promise.all([page.waitForNavigation(), action === 'Escape'
+        ? page.keyboard.press('Escape') : dialog.getByRole('button', { name: action, exact: true }).click()])
+    }
+    await page.reload()
+    await expect(page.getByText('Restricted artwork')).toBeVisible()
+    await expect(dialog).toHaveCount(0)
+    expect(await (await context.request.get(preview + mainContentEndpoint)).json()).toEqual({ mode: 'SFW' })
+  }
+  await page.getByRole('button', { name: 'Unlock content' }).click()
+  await expect(page.getByRole('dialog').getByRole('checkbox')).toHaveCount(2)
+})
+
 test('old, invalid, expired and older-terms credentials retain SFW across reads', async ({ request }) => {
   const now = Math.floor(Date.now() / 1000)
   const valid = signed(now - 1, termsAcceptanceID)
@@ -187,7 +244,10 @@ test('old, invalid, expired and older-terms credentials retain SFW across reads'
     signed(now - lifetime - 1, termsAcceptanceID), signed(now - 1, 'previous-terms')]) {
     const headers = { Cookie: 'gf-main-content=NSFW' + (value ? '; gf-nsfw-confirmation=' + value : '') }
     const preference = await request.get(preview + mainContentEndpoint, { headers })
-    expect(await preference.json()).toEqual({ mode: 'SFW' })
+    const state = await preference.json()
+    expect(state.mode).toBe('SFW')
+    expect(state.expiresAt).toBeUndefined()
+    expect(!!state.renewalExpiresAt).toBe(value === signed(now - 1, 'previous-terms'))
     expect(preference.headers()['set-cookie']).toBeUndefined()
     const resume = await request.post(preview + mainContentEndpoint, { data: { mode: 'NSFW' }, headers: { ...headers, Origin: preview } })
     expect(resume.status()).toBe(400)

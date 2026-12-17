@@ -207,15 +207,22 @@ func SteamEditorialSuggestions(details SteamDetails) GameInformation {
 
 func gameSteamSuggestions(ctx context.Context, q *dbgen.Queries, game dbgen.Game) (GameInformation, error) {
 	raw, err := q.GameSteamSuggestion(ctx, game.ID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return GameInformation{}, nil
+	var info GameInformation
+	if err == nil {
+		var details SteamDetails
+		if err := json.Unmarshal(raw, &details); err != nil {
+			return GameInformation{}, err
+		}
+		info = SteamEditorialSuggestions(details)
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		return GameInformation{}, err
 	}
+	links, err := q.GameSteamLinkSuggestions(ctx, game.ID)
 	if err != nil {
 		return GameInformation{}, err
 	}
-	var details SteamDetails
-	if err = json.Unmarshal(raw, &details); err != nil {
-		return GameInformation{}, err
+	for _, row := range links {
+		info.SuggestSteamLinks(row.ExternalKey, row.Evidence)
 	}
-	return SteamEditorialSuggestions(details), nil
+	return info, nil
 }

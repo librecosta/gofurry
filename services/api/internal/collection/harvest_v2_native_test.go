@@ -87,7 +87,7 @@ func TestNativeV2Results(t *testing.T) {
 	const zh = `{"announcement_gid":"22","language":"6"}`
 	detailsName := "Fixture Harvest observation"
 	details := `{"app_id":440,"tier":"observed_storefront","source_url":"https://store.steampowered.com/api/appdetails","name":"` + detailsName + `","type":"game","description":"Fixture game"}`
-	const rich = `{"app_id":440,"tier":"observed_storefront","source_url":"https://store.steampowered.com/api/appdetails","is_free":false,"platforms":{"windows":true}}`
+	const rich = `{"app_id":440,"tier":"observed_storefront","source_url":"https://store.steampowered.com/api/appdetails","website":"https://game.example.org/","support_info":{"url":"https://game.example.org/help"},"is_free":false,"platforms":{"windows":true}}`
 	const oldPrice = `{"app_id":440,"tier":"observed_storefront","source_url":"https://store.steampowered.com/api/appdetails","state":"priced","amounts":{"currency":"USD","initial":200,"final":100,"discount_percent":50}}`
 	const newPrice = `{"app_id":440,"tier":"observed_storefront","source_url":"https://store.steampowered.com/api/appdetails","state":"priced","amounts":{"currency":"USD","initial":200,"final":120,"discount_percent":40}}`
 	const players = `{"app_id":440,"tier":"official_api","source_url":"https://api.steampowered.com/ISteamUserStats/GetNumberOfCurrentPlayers/v1/","player_count":0,"result":1}`
@@ -254,6 +254,12 @@ func TestNativeV2Results(t *testing.T) {
 	count(1, "SELECT count(*) FROM game_source_media WHERE game_source_id=$1 AND ruleset='gofurry-steam-media-2' AND capability='steam.details' AND payload ? 'images'", source)
 	count(1, "SELECT count(*) FROM harvest_v2_result_current WHERE provider='steam' AND section='media' AND partial")
 	count(1, "SELECT count(*) FROM game_source_media WHERE game_source_id=$1 AND payload->'truncated'='true'::jsonb", source)
+	managed, err := catalog.New(pool).ManagementGame(ctx, "1111111111111111")
+	require(err)
+	if len(managed.Information.OfficialLinks) != 0 || len(managed.SuggestedInformation.OfficialLinks) != 2 ||
+		managed.SuggestedInformation.OfficialLinks[1].URL != "https://game.example.org/help" {
+		t.Fatal("bound evidence must suggest links without editing the draft")
+	}
 	count(1, "SELECT count(*) FROM steam_game_daily_facts WHERE kind='windows' AND value='true'::jsonb")
 	count(1, "SELECT count(*) FROM game_evidence_news WHERE gid='33' AND value->>'title'='Fixture News'")
 	count(2, `SELECT count(*) FROM game_asset_variants p JOIN game_assets a ON a.id=p.asset_id WHERE a.game_id=$1 AND a.source_role='library_capsule'

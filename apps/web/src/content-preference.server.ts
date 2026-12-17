@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
-import { getCookie, getRequestUrl, setCookie } from '@tanstack/react-start/server'
+import { deleteCookie, getCookie, getRequestUrl, setCookie } from '@tanstack/react-start/server'
 import type { MainContentPreference } from './content-preference'
 import { termsAcceptanceID } from './information/terms-copy'
 import { isLoopbackHostname, webConfig } from './web-config.server'
@@ -10,7 +10,7 @@ const maxAge = 365 * day
 const renewWithin = 30 * day
 
 type Acceptance = { mode: MainContentPreference; issuedAt: number; expiresAt: number }
-type Confirmation = { mode: MainContentPreference; expiresAt?: number }
+type Confirmation = { mode: MainContentPreference; expiresAt?: number; renewalExpiresAt?: number }
 
 function requestOrigin() {
   const request = getRequestUrl({ xForwardedHost: false, xForwardedProto: false })
@@ -27,7 +27,7 @@ function sign(payload: string, origin: string) {
   return createHmac('sha256', Buffer.from(key, 'base64url')).update(origin).update('\n').update(payload).digest('base64url')
 }
 
-function verify(origin: string): Acceptance | undefined {
+function verify(origin: string): (Acceptance & { termsID: string }) | undefined {
   const cookie = getCookie(confirmationCookie)
   if (!cookie || cookie.length > 512) return
   const [payload, signature, extra] = cookie.split('.')
@@ -36,10 +36,10 @@ function verify(origin: string): Acceptance | undefined {
   try {
     const { mode, ageConfirmed, termsAccepted, termsID, issuedAt, expiresAt } = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'))
     const now = nowSeconds()
-    if ((mode === 'NSFW' || mode === 'SFW') && ageConfirmed === true && termsAccepted === true && termsID === termsAcceptanceID &&
+    if ((mode === 'NSFW' || mode === 'SFW') && ageConfirmed === true && termsAccepted === true && typeof termsID === 'string' && termsID.length > 0 &&
         Number.isSafeInteger(issuedAt) && issuedAt <= now && Number.isSafeInteger(expiresAt) &&
         expiresAt <= issuedAt + maxAge && expiresAt > now) {
-      return { mode, issuedAt, expiresAt }
+      return { mode, issuedAt, expiresAt, termsID }
     }
   } catch {
     // Malformed credentials always use the default visibility.
@@ -65,6 +65,10 @@ export function readContentConfirmation(renew = false): Confirmation {
   const accepted = verify(origin)
   if (!accepted) return { mode: 'SFW' }
   const { mode, expiresAt } = accepted
+  // An authentic older preference can prompt renewal but grants no restricted access.
+  if (accepted.termsID !== termsAcceptanceID) {
+    return mode === 'NSFW' ? { mode: 'SFW', renewalExpiresAt: expiresAt * 1000 } : { mode: 'SFW' }
+  }
   const expiry = renew && expiresAt - nowSeconds() <= renewWithin ? save(origin, mode) : expiresAt
   return { mode, expiresAt: expiry * 1000 }
 }
@@ -89,9 +93,13 @@ export async function changeContentPreference(request: Request) {
   } catch {
     return reply(400)
   }
-  const accepted = verify(origin)
+  const credential = verify(origin)
+  const accepted = credential?.termsID === termsAcceptanceID ? credential : undefined
   if (body?.mode === 'SFW') {
     if (accepted) save(origin, 'SFW', accepted)
+    else if (credential) deleteCookie(confirmationCookie, {
+      path: '/', httpOnly: true, secure: origin.startsWith('https://'), sameSite: 'lax',
+    })
     return reply(204)
   }
   if (body?.mode !== 'NSFW') return reply(400)

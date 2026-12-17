@@ -121,10 +121,13 @@ func TestNativeHarvestInventory(t *testing.T) {
 	web()
 
 	var game catalog.ManagementResult
-	send("POST", ops+"/games", adminToken, catalog.GameManagementEdit{SteamAppID: draftApp, Localizations: []catalog.Localization{{Locale: "en", Name: "Editorial draft"}}}, &game, 200)
+	send("POST", ops+"/games", adminToken, catalog.GameManagementEdit{SteamAppID: draftApp, Information: &catalog.GameInformation{OfficialLinks: []catalog.SiteOfficialLink{
+		{Kind: "official", URL: "https://game.example.org/"},
+		{Kind: "custom", EN: "Support", ZH: "技术支持", URL: "https://game.example.org/help"},
+	}}, Localizations: []catalog.Localization{{Locale: "en", Name: "Editorial draft"}}}, &game, 200)
 	var created catalog.GameManagement
 	send("GET", ops+"/games/"+game.Target, adminToken, nil, &created, 200)
-	if created.Status != "draft" || len(created.Sources) != 1 {
+	if created.Status != "draft" || len(created.Sources) != 1 || len(created.Information.OfficialLinks) != 2 || created.Information.OfficialLinks[1].EN != "Support" {
 		t.Fatalf("new game must be a Draft with its Steam source: %+v", created)
 	}
 	send("POST", ops+"/operations/intake/batch", adminToken, map[string][]string{"app_ids": {dismissedApp}}, nil, 404)
