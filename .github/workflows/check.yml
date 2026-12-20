@@ -38,16 +38,19 @@ jobs:
       - &identity-module
         name: Download the private Identity SDK
         env:
-          GH_TOKEN: ${{ secrets.IDENTITY_GO_CONTENTS_READ }}
+          GH_TOKEN: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && secrets.LIBRECOSTA_DEPENDENCIES_READ || '' }}
           GIT_CONFIG_COUNT: '1'
           GIT_CONFIG_KEY_0: credential.https://github.com.helper
           GIT_CONFIG_VALUE_0: '!gh auth git-credential'
         run: |
           if [ -z "$GH_TOKEN" ]; then
-            echo "::error::Set IDENTITY_GO_CONTENTS_READ for read-only access to librecosta/identity-go"
+            echo "::error::Set LIBRECOSTA_DEPENDENCIES_READ for read-only access to librecosta/identity-go"
             exit 1
           fi
-          go -C services/api mod download github.com/librecosta/identity-go
+          git ls-remote --exit-code https://github.com/librecosta/identity-go.git HEAD >/dev/null
+          go -C services/api mod download -json github.com/librecosta/identity-go |
+            jq -er 'select(.Version and .Sum and (has("Replace") | not)) | "\(.Path)@\(.Version)"'
+          git diff --exit-code -- services/api/go.mod services/api/go.sum
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
         with:
           version: '3.55.0'
