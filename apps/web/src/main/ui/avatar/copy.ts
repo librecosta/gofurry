@@ -26,23 +26,15 @@ export const errors = {
 
 export const editorText = {
   en: {
-    choose: 'Choose image', change: 'Change image', cancel: 'Cancel', fill: 'Fill', fit: 'Fit', reset: 'Reset',
-    zoom: 'Zoom', guide: 'Circle guide', preview: 'Live preview', background: 'Background',
-    transparent: 'Transparent', white: 'White', charcoal: 'Charcoal', custom: 'Custom color',
-    shapes: ['Square', 'Soft square', 'Circle'], loading: 'Opening image…', saving: 'Creating images…',
-    low: 'For a sharper avatar, use an image at least 512 px on each side.',
-    hint: 'Drag to move. Scroll or pinch to zoom.',
-    keys: 'Square crop. Use arrows to move and plus or minus to zoom.',
-    rules: 'JPEG, PNG or still WebP · 20 MiB max · 128 px minimum per side',
+    title: 'Crop avatar', close: 'Close', save: 'Save avatar', background: 'Background',
+    transparent: 'Transparent', white: 'White', dark: 'Dark', custom: 'Custom color',
+    select: 'Crop selection. Use arrow keys to move and plus or minus to resize.',
+    failed: 'Couldn’t save your avatar. Try again.',
   },
   zh: {
-    choose: '选择图片', change: '更换图片', cancel: '取消', fill: '填充', fit: '完整显示', reset: '重置',
-    zoom: '缩放', guide: '圆形辅助线', preview: '实时预览', background: '背景',
-    transparent: '透明', white: '白色', charcoal: '深灰', custom: '自定义颜色',
-    shapes: ['方形', '柔方形', '圆形'], loading: '正在打开图片…', saving: '正在生成图片…',
-    low: '建议使用宽高均不低于 512 像素的图片，头像会更清晰。',
-    hint: '拖动调整位置，滚轮或双指缩放。',
-    keys: '正方形裁剪区。方向键移动，加减键缩放。',
-    rules: 'JPEG、PNG 或静态 WebP · 最大 20 MiB · 短边至少 128 像素',
+    title: '裁剪头像', close: '关闭', save: '保存头像', background: '背景色',
+    transparent: '透明', white: '白色', dark: '深色', custom: '自定义颜色',
+    select: '裁剪选区。方向键移动，加减键调整大小。',
+    failed: '头像保存失败，请重试。',
   },
 }

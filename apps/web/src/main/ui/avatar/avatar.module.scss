@@ -3,10 +3,11 @@
   flex: none;
   overflow: hidden;
   vertical-align: middle;
-  background: var(--avatar-surface, var(--selected));
+  background: var(--selected);
 
   &[data-shape='circle'] { border-radius: 50%; }
-  &[data-shape='soft-square'] { border-radius: 22%; }
+  &[data-shape='soft-square'] { border-radius: 12%; }
   img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  [data-default] { background: color-mix(in srgb, #f0b564 42%, var(--page-background)); }
   [data-state='loading'] { opacity: 0; }
 }

@@ -1,42 +1,41 @@
-// Positions and lengths are fractions of the square viewport. One unit of zoom
-// covers the frame on the shorter axis, independent of CSS pixels and DPR.
-export type Point = { x: number; y: number }
-export type Crop = Point & { zoom: number }
-type Size = { width: number; height: number }
-export const center = { x: .5, y: .5 }
-export const fill = { ...center, zoom: 1 }
-export const fit = (s: Size) => Math.min(s.width, s.height) / Math.max(s.width, s.height)
-export const minimum = (s: Size) => Math.min(.25, fit(s) / 2)
-export const maximum = 6
+export type Crop = { x: number; y: number; size: number }
+type ImageSize = { width: number; height: number }
+export const corners = ['nw', 'ne', 'se', 'sw'] as const
+export type Corner = typeof corners[number]
 
-function extent(s: Size, zoom: number) {
-  const scale = zoom / Math.min(s.width, s.height)
-  return { w: scale * s.width, h: scale * s.height }
+export function centered({ width, height }: ImageSize): Crop {
+  const size = Math.min(width, height)
+  return { x: Math.floor((width - size) / 2), y: Math.floor((height - size) / 2), size }
 }
 
-export function transform(s: Size, crop: Crop, zoom: number, from = center, to = from): Crop {
-  zoom = Math.min(maximum, Math.max(minimum(s), zoom))
-  const { w, h } = extent(s, zoom)
-  function bound(c: number, span: number) {
-    const extra = Math.max(0, span / 2 - .12)
-    return Math.min(1 + extra, Math.max(-extra, c))
-  }
-  return {
-    x: bound(to.x + (crop.x - from.x) * zoom / crop.zoom, w),
-    y: bound(to.y + (crop.y - from.y) * zoom / crop.zoom, h),
-    zoom,
-  }
+const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, Math.round(n)))
+
+export function move(image: ImageSize, crop: Crop, dx: number, dy: number): Crop {
+  const { x, y, size } = crop
+  return { x: clamp(x + dx, 0, image.width - size), y: clamp(y + dy, 0, image.height - size), size }
+}
+
+// Project the pointer onto the diagonal through the stationary corner.
+export function resize(image: ImageSize, crop: Crop, corner: Corner, dx: number, dy: number, scale: number): Crop {
+  const left = corner.endsWith('w'), top = corner.startsWith('n')
+  const x = left ? crop.x + crop.size : crop.x
+  const y = top ? crop.y + crop.size : crop.y
+  const max = Math.min(left ? x : image.width - x, top ? y : image.height - y)
+  const hitSize = Math.min(Math.ceil(44 / scale), Math.floor(Math.min(image.width, image.height) / 2))
+  const min = Math.min(crop.size, Math.max(128, hitSize))
+  const delta = ((left ? -dx : dx) + (top ? -dy : dy)) / 2
+  const size = clamp(crop.size + delta, min, max)
+  return { x: left ? x - size : x, y: top ? y - size : y, size }
 }
 
 export function draw(canvas: HTMLCanvasElement, source: ImageBitmap, crop: Crop, background: string) {
-  const ctx = canvas.getContext('2d')!
-  const n = canvas.width
-  ctx.clearRect(0, 0, n, n)
+  // Each target is immediately read back for encoding. Avoid uploading a
+  // multi-megapixel source to a separate GPU surface for each size.
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!
   if (background) {
     ctx.fillStyle = background
-    ctx.fillRect(0, 0, n, n)
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
   }
-  const { w, h } = extent(source, crop.zoom)
   ctx.imageSmoothingQuality = 'high'
-  ctx.drawImage(source, (crop.x - w / 2) * n, (crop.y - h / 2) * n, w * n, h * n)
+  ctx.drawImage(source, crop.x, crop.y, crop.size, crop.size, 0, 0, canvas.width, canvas.height)
 }

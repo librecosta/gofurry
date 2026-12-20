@@ -73,21 +73,49 @@ function dimensions(data: DataView, output = false) {
   return [width, height]
 }
 
+// Only an actual non-opaque pixel warrants offering a background. Bound
+// readback memory independently of the source dimensions.
+export function hasTransparency(source: ImageBitmap) {
+  const tile = document.createElement('canvas')
+  tile.width = Math.min(source.width, 1024)
+  tile.height = Math.min(source.height, 512)
+  const ctx = tile.getContext('2d', { willReadFrequently: true })!
+  try {
+    for (let y = 0; y < source.height; y += tile.height) {
+      for (let x = 0; x < source.width; x += tile.width) {
+        const w = Math.min(tile.width, source.width - x)
+        const h = Math.min(tile.height, source.height - y)
+        ctx.clearRect(0, 0, w, h)
+        ctx.drawImage(source, x, y, w, h, 0, 0, w, h)
+        const { data } = ctx.getImageData(0, 0, w, h)
+        for (let i = 3; i < data.length; i += 4) if (data[i] !== 255) return true
+      }
+    }
+    return false
+  } finally {
+    tile.width = tile.height = 0
+  }
+}
+
 export async function openAvatar(file: Blob, signal: AbortSignal) {
   if (file.size > 20 * 1024 * 1024) throw new ImageError('bytes')
   signal.throwIfAborted()
-  const [w, h] = dimensions(new DataView(await file.arrayBuffer()))
+  const data = new DataView(await file.arrayBuffer())
+  const [w, h] = dimensions(data)
+  const jpeg = data.getUint16(0) === 0xffd8
   if (w * h > 32_000_000) throw new ImageError('pixels')
   if (Math.min(w, h) < 128) throw new ImageError('small')
   signal.throwIfAborted()
   const source = await createImageBitmap(file, { imageOrientation: 'from-image' })
   const matches = (source.width === w && source.height === h) || (source.width === h && source.height === w)
-  if (signal.aborted || !matches) {
-    source.close()
+  try {
     signal.throwIfAborted()
-    throw new ImageError('corrupt')
+    if (!matches) throw new ImageError('corrupt')
+    return { bitmap: source, transparent: !jpeg && hasTransparency(source) }
+  } catch (error) {
+    source.close()
+    throw error
   }
-  return source
 }
 
 function validOutput(data: ArrayBuffer, size: number) {
