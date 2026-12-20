@@ -45,6 +45,7 @@ func TestPrivateRoutesDuringRedisLoss(t *testing.T) {
 	check("GET", "/me", "", "", 200)
 	check("GET", "/login?return_to=/sites&return_to=/games", "", "", 400)
 	check("GET", "/login", "", "", 503)
+	check("GET", "/login?reauthenticate=1", "", "", 401)
 	check("PATCH", "/name", "https://elsewhere.example.org", `{"display_name":"test"}`, 403)
 	check("PATCH", "/name", s.origin, `{"display_name":"test","uid":1}`, 400)
 	check("PATCH", "/name", s.origin, `{"display_name":"test"}`, 401)

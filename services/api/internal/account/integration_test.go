@@ -243,6 +243,46 @@ func TestRotationRecoveryAndLogoutFence(t *testing.T) {
 	}
 }
 
+func TestReauthenticationStaysOnOriginalAccount(t *testing.T) {
+	s := fixture(t)
+	ctx := t.Context()
+	q := dbgen.New(s.pool)
+	id, other := uuid.NewV7(), uuid.NewV7()
+	deadline := time.Now().Add(time.Minute)
+	handle, err := s.establish(ctx, sample(id), deadline, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := &loginSource{digest: digest(handle), reauthenticate: true}
+	for _, account := range []uuid.UUID{other, id} {
+		value := sample(account)
+		value.AuthenticatedAt = time.Now()
+		if account == id {
+			value.AuthenticatedAt = value.AuthenticatedAt.Add(-time.Hour)
+		}
+		if _, err := s.establish(ctx, value, deadline, source); !errors.Is(err, errBlocked) {
+			t.Fatal("accepted a different account or stale continuation")
+		}
+		if _, err := q.GetSession(ctx, source.digest); err != nil {
+			t.Fatal("lost original session")
+		}
+	}
+	if _, err := q.GetUser(ctx, other); !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatal("wrong account provisioned")
+	}
+	value := sample(id)
+	value.AuthenticatedAt = time.Now()
+	if _, err := s.establish(ctx, value, deadline, source); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.GetSession(ctx, source.digest); !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatal("old session survived")
+	}
+	if _, err := s.establish(ctx, value, deadline, source); !errors.Is(err, errBlocked) {
+		t.Fatal("replaced session reused")
+	}
+}
+
 func TestSingleUseCallback(t *testing.T) {
 	s := fixture(t)
 	ctx := t.Context()

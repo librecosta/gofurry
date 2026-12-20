@@ -81,6 +81,12 @@ func (s *Service) Rename(c fiber.Ctx) error {
 	return s.access(c, name, "")
 }
 
+// GoFurry uses a fixed half-hour window on authoritative product auth_time.
+// SDK Recent is a different, five-minute policy. Rotation never resets either.
+func recent(authenticated, now time.Time) bool {
+	return !now.Before(authenticated) && now.Before(authenticated.Add(30*time.Minute))
+}
+
 func (s *Service) Closure(c fiber.Ctx) error {
 	var input struct {
 		Action  string `json:"action"`
@@ -108,11 +114,7 @@ func (s *Service) access(c fiber.Ctx, name, closure string) error {
 	}
 	ctx, cancel := context.WithTimeout(c.Context(), 8*time.Second)
 	defer cancel()
-	mode := identity.Authoritative
-	if closure != "" {
-		mode = identity.Recent
-	}
-	row, validUntil, err := s.authorize(ctx, key, mode)
+	row, decision, err := s.authorize(ctx, key)
 	if err != nil {
 		switch {
 		case errors.Is(err, identity.ErrUncertain):
@@ -144,10 +146,15 @@ func (s *Service) access(c fiber.Ctx, name, closure string) error {
 		if err != nil {
 			return err
 		}
-		if id != row.UserID || !time.Now().Before(validUntil) {
+		now := time.Now()
+		if id != row.UserID || !now.Before(decision.ValidUntil) {
 			return errBusy
 		}
 		if closure != "" {
+			// Check both issuer time and local time after waiting for the locks.
+			if !recent(decision.AuthenticatedAt, decision.CheckedAt) || !recent(decision.AuthenticatedAt, now) {
+				return identity.ErrReauthenticate
+			}
 			until, err := q.SetClosure(ctx, dbgen.SetClosureParams{ID: id, Requested: closure == "request"})
 			if errors.Is(err, pgx.ErrNoRows) {
 				return errBusy
@@ -184,6 +191,8 @@ func (s *Service) access(c fiber.Ctx, name, closure string) error {
 		return nil
 	})
 	switch {
+	case errors.Is(err, identity.ErrReauthenticate):
+		return failure(c, 401, "reauthentication_required")
 	case errors.Is(err, errCooldown):
 		return failure(c, 409, "display_name_cooldown")
 	case errors.Is(err, errBusy):

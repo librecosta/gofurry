@@ -48,6 +48,7 @@ func (s *Service) read(c fiber.Ctx, name string) string {
 type attempt struct {
 	Transaction identity.Transaction
 	ReturnTo    string
+	ForSession  string
 }
 
 func localPath(raw string) bool {
@@ -76,8 +77,18 @@ func (s *Service) Login(c fiber.Ctx) error {
 		return failure(c, 400, "invalid_return_path")
 	}
 	a := s.client.Begin()
+	login := attempt{Transaction: a.Transaction, ReturnTo: back}
+	target := string(a.URL)
+	if c.Query("reauthenticate") == "1" {
+		handle := s.read(c, sessionCookie)
+		if handle == "" {
+			return failure(c, 401, "sign_in_required")
+		}
+		login.ForSession = sessionTag(digest(handle))
+		target += "#reauthenticate" // Identity Web hint only. No authority.
+	}
 	key := s.cache.Key("login", string(a.Transaction.State))
-	raw, err := json.Marshal(attempt{Transaction: a.Transaction, ReturnTo: back})
+	raw, err := json.Marshal(login)
 	if err != nil {
 		return failure(c, 503, "login_unavailable")
 	}
@@ -87,7 +98,7 @@ func (s *Service) Login(c fiber.Ctx) error {
 		return failure(c, 503, "login_unavailable")
 	}
 	s.cookie(c, bindingCookie, string(a.Binding), a.Transaction.ExpiresAt)
-	return redirect(c, string(a.URL))
+	return redirect(c, target)
 }
 
 // Use the existing GET/DEL script ACL. Never remove a replacement receipt.
@@ -146,13 +157,16 @@ func (s *Service) Callback(c fiber.Ctx) error {
 	if errors.Is(err, identity.ErrCancelled) {
 		return redirect(c, a.ReturnTo)
 	}
+	var previous *loginSource
+	if old := s.read(c, sessionCookie); old != "" {
+		previous = &loginSource{digest: digest(old), reauthenticate: a.ForSession != ""}
+	}
+	if a.ForSession != "" && (previous == nil || sessionTag(previous.digest) != a.ForSession) {
+		return redirect(c, "/?login_error=session_changed")
+	}
 	tokens, err := s.client.Exchange(ctx, grant)
 	if err != nil {
 		return redirect(c, "/?login_error=exchange_failed")
-	}
-	var previous []byte
-	if old := s.read(c, sessionCookie); old != "" {
-		previous = digest(old)
 	}
 	handle, err := s.establish(ctx, tokens, a.Transaction.ExpiresAt, previous)
 	if err != nil {

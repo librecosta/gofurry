@@ -52,7 +52,12 @@ func digest(handle string) []byte {
 	return d[:]
 }
 
-func (s *Service) establish(ctx context.Context, t identity.Tokens, deadline time.Time, previous []byte) (string, error) {
+type loginSource struct {
+	digest         []byte
+	reauthenticate bool
+}
+
+func (s *Service) establish(ctx context.Context, t identity.Tokens, deadline time.Time, previous *loginSource) (string, error) {
 	id, err := uuid.Parse(t.ApplicationAccountID)
 	if err != nil || t.SessionPolicy != identity.Persistent {
 		return "", errBlocked
@@ -76,8 +81,12 @@ func (s *Service) establish(ctx context.Context, t identity.Tokens, deadline tim
 			return err
 		}
 		if previous != nil {
-			if _, err := q.SignOut(ctx, previous); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			old, err := q.SignOut(ctx, previous.digest)
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 				return err
+			}
+			if previous.reauthenticate && (err != nil || old.UserID != id || !now.Before(old.ExpiresAt.Time) || !recent(t.AuthenticatedAt, now)) {
+				return errBlocked // Roll back provisioning and sign-out together.
 			}
 		}
 		return q.AddSession(ctx, dbgen.AddSessionParams{Digest: row.Digest, UserID: id, Vault: sealed, ExpiresAt: timestamp(t.RefreshExpiresAt)})
@@ -159,40 +168,40 @@ func (s *Service) rotate(ctx context.Context, client rotations, row *dbgen.UserS
 	return t, nil
 }
 
-func (s *Service) authorize(ctx context.Context, key []byte, mode identity.Mode) (dbgen.UserSession, time.Time, error) {
+func (s *Service) authorize(ctx context.Context, key []byte) (dbgen.UserSession, identity.Identity, error) {
 	q := dbgen.New(s.pool)
 	for {
 		row, err := q.GetSession(ctx, key)
 		if err != nil {
-			return row, time.Time{}, err
+			return row, identity.Identity{}, err
 		}
 		if !row.LeaseUntil.Valid || !time.Now().Before(row.LeaseUntil.Time) {
 			v, err := s.decrypt(row)
 			if err != nil {
-				return row, time.Time{}, err
+				return row, identity.Identity{}, err
 			}
 			t := v.Tokens
 			if v.Key != "" || time.Until(t.AccessExpiresAt) < 5*time.Second {
 				t, err = s.rotate(ctx, s.client, &row, v)
 				if !errors.Is(err, errBusy) && err != nil {
-					return row, time.Time{}, err
+					return row, identity.Identity{}, err
 				}
 			}
 			if err == nil {
-				decision, err := s.client.Validate(ctx, t.AccessToken, mode)
+				decision, err := s.client.Validate(ctx, t.AccessToken, identity.Authoritative)
 				if err != nil {
-					return row, time.Time{}, err
+					return row, identity.Identity{}, err
 				}
-				if decision.ApplicationAccountID != row.UserID.String() || decision.SessionID != t.SessionID || decision.ApplicationID != t.ApplicationID || decision.UserID != t.UserID || decision.SecurityVersion != t.SecurityVersion {
-					return row, time.Time{}, errInvalid
+				if decision.ApplicationAccountID != row.UserID.String() || decision.SessionID != t.SessionID || decision.ApplicationID != t.ApplicationID || decision.UserID != t.UserID || decision.SecurityVersion != t.SecurityVersion || !decision.AuthenticatedAt.Equal(t.AuthenticatedAt) {
+					return row, identity.Identity{}, errInvalid
 				}
 				row.ExpiresAt = timestamp(t.RefreshExpiresAt)
-				return row, decision.ValidUntil, nil
+				return row, decision, nil
 			}
 		}
 		select {
 		case <-ctx.Done():
-			return row, time.Time{}, ctx.Err()
+			return row, identity.Identity{}, ctx.Err()
 		case <-time.After(100 * time.Millisecond):
 		}
 	}

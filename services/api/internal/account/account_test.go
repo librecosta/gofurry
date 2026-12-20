@@ -7,6 +7,15 @@ import (
 	"time"
 )
 
+func TestClosureAuthenticationWindow(t *testing.T) {
+	auth := time.Date(2026, 1, 1, 12, 0, 0, 123000, time.UTC)
+	for _, elapsed := range []time.Duration{-1, 0, 5 * time.Minute, 306 * time.Second, 6 * time.Minute, 1799 * time.Second, 30*time.Minute - time.Nanosecond, 30 * time.Minute, 31 * time.Minute, 400 * 24 * time.Hour} {
+		if recent(auth, auth.Add(elapsed)) != (elapsed >= 0 && elapsed < 1800*time.Second) {
+			t.Errorf("unexpected authentication decision at %v", elapsed)
+		}
+	}
+}
+
 func TestDisplayNames(t *testing.T) {
 	for raw, want := range map[string]string{"  毛 球  ": "毛 球", "Alice 24": "Alice 24", "Cafe\u0301": "Café", "🌈": "🌈", "👨‍👩‍👧‍👦": "👨‍👩‍👧‍👦", strings.Repeat("👩🏽‍💻", 24): strings.Repeat("👩🏽‍💻", 24)} {
 		if got, ok := normalize(raw); !ok || got != want {
