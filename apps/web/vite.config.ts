@@ -1,5 +1,6 @@
+import { request } from 'node:http'
 import { fileURLToPath } from 'node:url'
-import { catalogVisitor, devReadClientHeader, webConfig } from './src/web-config.server.ts'
+import { catalogVisitor, devReadClientHeader, isLoopbackHostname, webConfig } from './src/web-config.server.ts'
 import { defineConfig } from 'vite'
 import { tanstackStart } from '@tanstack/react-start/plugin/vite'
 import react from '@vitejs/plugin-react'
@@ -7,9 +8,13 @@ import { nitro } from 'nitro/vite'
 
 export default defineConfig(({ command }) => {
   if (command === 'serve') process.env.GOFURRY_WEB_CONFIG_FILE ??= fileURLToPath(new URL('./config.yaml', import.meta.url))
+  const dev = command === 'serve' ? webConfig() : undefined
+  const host = dev?.public_origin && new URL(dev.public_origin).hostname
+  const localAPI = dev?.api_origin.startsWith('http:') && isLoopbackHostname(new URL(dev.api_origin).hostname)
+    ? dev.api_origin : undefined
   return {
     server: {
-      host: '127.0.0.1', port: 17320, strictPort: true,
+      host: host && isLoopbackHostname(host) && host.startsWith('127.') ? host : '127.0.0.1', port: 17320, strictPort: true,
       // Vite replaces its defaults when deny is set. Keep them and exclude private configuration.
       fs: { deny: ['.env', '.env.*', '*.{crt,pem,key,p12,pfx,cer,der}', '.npmrc', '.yarnrc.yml', '**/.git/**', '*.{yaml,yml}'] },
     },
@@ -21,7 +26,26 @@ export default defineConfig(({ command }) => {
         configureServer(server) {
           // The Nitro dev worker receives requests over an internal proxy.
           // Capture the visitor at the public dev listener before that hop.
-          server.middlewares.use((req, _res, next) => {
+          server.middlewares.use((req, res, next) => {
+            // Nitro rewrites the authority. Forward these loopback routes before
+            // that hop so the API sees the original Host and callback bytes.
+            if (localAPI && /^\/api\/v1\/(?:auth\/|me(?:[/?]|$))/.test(req.url ?? '')) {
+              const upstream = request(localAPI, {
+                method: req.method, path: req.url, timeout: 10_000,
+                headers: Object.fromEntries(Object.entries(req.headers).filter(([key]) =>
+                  ['host', 'cookie', 'origin', 'content-type', 'sec-fetch-site', 'x-gofurry-session'].includes(key))),
+              }, response => {
+                res.writeHead(response.statusCode ?? 502, response.headers)
+                response.pipe(res)
+              })
+              upstream.on('timeout', () => upstream.destroy())
+              upstream.on('error', () => {
+                if (!res.headersSent) res.writeHead(503, { 'Cache-Control': 'no-store' })
+                res.end()
+              })
+              req.pipe(upstream)
+              return
+            }
             // Nitro serializes the request's raw header list at the worker hop.
             for (let index = req.rawHeaders.length - 2; index >= 0; index -= 2) {
               if (req.rawHeaders[index].toLowerCase() === devReadClientHeader) req.rawHeaders.splice(index, 2)

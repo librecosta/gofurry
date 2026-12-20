@@ -16,8 +16,18 @@ import (
 	"github.com/spf13/viper"
 )
 
+type IdentityConfig struct {
+	Issuer        string `mapstructure:"issuer"`
+	Origin        string `mapstructure:"origin"`
+	ApplicationID string `mapstructure:"application_id"`
+	Secret        string `mapstructure:"application_secret" json:"-"`
+	VaultKey      string `mapstructure:"vault_key" json:"-"`
+	LoopbackHTTP  bool   `mapstructure:"loopback_http"`
+}
+
 type Config struct {
-	Server struct {
+	Identity *IdentityConfig `mapstructure:"identity" json:"-"`
+	Server   struct {
 		Address        string   `mapstructure:"address"`
 		TrustedProxies []string `mapstructure:"trusted_proxies"`
 		WebReadToken   string   `mapstructure:"web_read_token" json:"-"`
@@ -105,7 +115,7 @@ func LoadConfig(path string) (Config, error) {
 	if err := validateWallpaperSource(v); err != nil {
 		return cfg, err
 	}
-	for _, key := range []string{"yearbook.enabled", "navigation.heat_enabled"} {
+	for _, key := range []string{"yearbook.enabled", "navigation.heat_enabled", "identity.loopback_http"} {
 		if v.IsSet(key) {
 			if _, ok := v.Get(key).(bool); !ok {
 				return cfg, fmt.Errorf("%s must be a YAML boolean", key)
@@ -134,6 +144,9 @@ func LoadConfig(path string) (Config, error) {
 	number, err := strconv.Atoi(port)
 	if err != nil || number < 1 || number > 65535 {
 		return cfg, fmt.Errorf("server.address port must be 1..65535")
+	}
+	if cfg.Identity != nil && cfg.Identity.LoopbackHTTP && !net.ParseIP(host).IsLoopback() {
+		return cfg, fmt.Errorf("identity.loopback_http requires a loopback API listener")
 	}
 	if err := cfg.validateHarvest(); err != nil {
 		return cfg, err

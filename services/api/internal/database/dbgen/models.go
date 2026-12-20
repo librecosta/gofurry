@@ -9,6 +9,15 @@ import (
 	"uuid"
 )
 
+type AccountLifecycle struct {
+	ID        uuid.UUID          `json:"id"`
+	Revision  int64              `json:"revision"`
+	State     string             `json:"state"`
+	CloseAt   pgtype.Timestamptz `json:"close_at"`
+	RetryAt   pgtype.Timestamptz `json:"retry_at"`
+	RetiredAt pgtype.Timestamptz `json:"retired_at"`
+}
+
 type AdvertisingCampaign struct {
 	ID         uuid.UUID          `json:"id"`
 	Revision   int64              `json:"revision"`
@@ -72,6 +81,10 @@ type AdvertisingLive struct {
 	GamePublicID pgtype.Text `json:"game_public_id"`
 	GameLinked   interface{} `json:"game_linked"`
 	GameEligible interface{} `json:"game_eligible"`
+}
+
+type AllocatedUid struct {
+	Uid int32 `json:"uid"`
 }
 
 type CatalogPublicationDecision struct {
@@ -1137,6 +1150,25 @@ type TaxonomyConversion struct {
 	Code       string `json:"code"`
 	Component  int32  `json:"component"`
 	Equivalent bool   `json:"equivalent"`
+}
+
+type User struct {
+	ID                   uuid.UUID          `json:"id"`
+	Uid                  int32              `json:"uid"`
+	DisplayName          pgtype.Text        `json:"display_name"`
+	DisplayNameChangedAt pgtype.Timestamptz `json:"display_name_changed_at"`
+	CreatedAt            pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt            pgtype.Timestamptz `json:"updated_at"`
+}
+
+type UserSession struct {
+	Digest     []byte             `json:"digest"`
+	UserID     uuid.UUID          `json:"user_id"`
+	Vault      []byte             `json:"vault"`
+	Generation int64              `json:"generation"`
+	ExpiresAt  pgtype.Timestamptz `json:"expires_at"`
+	LeaseUntil pgtype.Timestamptz `json:"lease_until"`
+	RevokeAt   pgtype.Timestamptz `json:"revoke_at"`
 }
 
 type WallpaperAuditLog struct {

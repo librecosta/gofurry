@@ -2,6 +2,8 @@ version: '3'
 
 env:
   GOTOOLCHAIN: local
+  GOPRIVATE:
+    sh: printf '%s,github.com/librecosta/identity-go' "$(go env GOPRIVATE)"
 
 vars:
   DEFAULT_API_CONFIG: '{{.ROOT_DIR}}/config.yaml'

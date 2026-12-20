@@ -1,0 +1,226 @@
+package account
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	json "encoding/json/v2"
+	"errors"
+	"time"
+
+	"github.com/gofiber/fiber/v3"
+	"github.com/gofiber/fiber/v3/middleware/requestid"
+	"github.com/jackc/pgx/v5"
+	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
+	identity "github.com/librecosta/identity-go"
+)
+
+func failure(c fiber.Ctx, status int, code string) error {
+	return c.Status(status).JSON(fiber.Map{"error": fiber.Map{"code": status, "message": code}, "request_id": requestid.FromContext(c)})
+}
+
+func (s *Service) Private(c fiber.Ctx) error {
+	c.Set("Cache-Control", "private, no-store")
+	c.Set("Referrer-Policy", "no-referrer")
+	if s == nil || s.pool == nil {
+		return failure(c, 503, "account_unavailable")
+	}
+	if string(c.Request().Header.Host()) != s.host || c.Scheme()+"://"+s.host != s.origin {
+		return failure(c, 403, "invalid_origin")
+	}
+	if c.Method() != "GET" && c.Get("Origin") != s.origin {
+		return failure(c, 403, "invalid_origin")
+	}
+	return c.Next()
+}
+
+// This precondition catches an old tab submitting after a different login.
+// It has no standalone authority and cannot be used as a cookie.
+func sessionTag(key []byte) string {
+	tag := sha256.Sum256(key)
+	return base64.RawURLEncoding.EncodeToString(tag[:])
+}
+
+func profile(user dbgen.User, now time.Time) fiber.Map {
+	var name *string
+	var next *time.Time
+	if user.DisplayName.Valid {
+		name = &user.DisplayName.String
+		until := user.DisplayNameChangedAt.Time.UTC().Add(30 * 24 * time.Hour)
+		if now.Before(until) {
+			next = &until
+		}
+	}
+	return fiber.Map{"authenticated": true, "uid": user.Uid, "display_name": name, "created_at": user.CreatedAt.Time.UTC(), "can_change_display_name": next == nil, "next_display_name_change_at": next}
+}
+
+func (s *Service) Me(c fiber.Ctx) error {
+	if s.read(c, sessionCookie) == "" {
+		return c.JSON(fiber.Map{"authenticated": false})
+	}
+	if site := c.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" && site != "none" {
+		return failure(c, 403, "invalid_origin")
+	}
+	return s.access(c, "", "")
+}
+
+func decode(c fiber.Ctx, out any) bool {
+	return len(c.Body()) <= 8192 && c.Is("json") && json.Unmarshal(c.Body(), out, json.RejectUnknownMembers(true)) == nil
+}
+func (s *Service) Rename(c fiber.Ctx) error {
+	var input struct {
+		Name string `json:"display_name"`
+	}
+	if !decode(c, &input) {
+		return failure(c, 400, "invalid_request")
+	}
+	name, ok := normalize(input.Name)
+	if !ok {
+		return failure(c, 400, "invalid_display_name")
+	}
+	return s.access(c, name, "")
+}
+
+func (s *Service) Closure(c fiber.Ctx) error {
+	var input struct {
+		Action  string `json:"action"`
+		Confirm bool   `json:"confirm"`
+	}
+	if !decode(c, &input) || !input.Confirm || (input.Action != "request" && input.Action != "cancel") {
+		return failure(c, 400, "invalid_confirmation")
+	}
+	return s.access(c, "", input.Action)
+}
+
+func (s *Service) access(c fiber.Ctx, name, closure string) error {
+	handle := s.read(c, sessionCookie)
+	if handle == "" {
+		return failure(c, 401, "sign_in_required")
+	}
+	key := digest(handle)
+	tag := sessionTag(key)
+	// A failed authority read must still allow scoped local logout.
+	if c.Method() == "GET" {
+		c.Set("X-GoFurry-Session", tag)
+	}
+	if c.Method() != "GET" && c.Get("X-GoFurry-Session") != tag {
+		return failure(c, 409, "session_changed")
+	}
+	ctx, cancel := context.WithTimeout(c.Context(), 8*time.Second)
+	defer cancel()
+	mode := identity.Authoritative
+	if closure != "" {
+		mode = identity.Recent
+	}
+	row, validUntil, err := s.authorize(ctx, key, mode)
+	if err != nil {
+		switch {
+		case errors.Is(err, identity.ErrUncertain):
+			return failure(c, 503, "refresh_pending")
+		case errors.Is(err, identity.ErrReauthenticate):
+			return failure(c, 401, "reauthentication_required")
+		case errors.Is(err, identity.ErrInactive), errors.Is(err, pgx.ErrNoRows):
+			if errors.Is(err, identity.ErrInactive) {
+				_ = dbgen.New(s.pool).RemoveSession(ctx, dbgen.RemoveSessionParams{Digest: key, Generation: row.Generation})
+			}
+			return failure(c, 401, "session_inactive")
+		case errors.Is(err, identity.ErrConflict):
+			return failure(c, 409, "refresh_pending")
+		default:
+			return failure(c, 503, "authorization_unavailable")
+		}
+	}
+	var result fiber.Map
+	err = s.locked(ctx, row.UserID, false, func(q *dbgen.Queries, a dbgen.AccountLifecycle) error {
+		if a.State != "active" || a.CloseAt.Valid && !time.Now().Before(a.CloseAt.Time) {
+			return errBlocked
+		}
+		id, err := q.LockSession(ctx, dbgen.LockSessionParams{Digest: key, Generation: row.Generation})
+		// Another request may have advanced the Vault during online validation.
+		// Ask the browser to read again instead of declaring the grant inactive.
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errBusy
+		}
+		if err != nil {
+			return err
+		}
+		if id != row.UserID || !time.Now().Before(validUntil) {
+			return errBusy
+		}
+		if closure != "" {
+			until, err := q.SetClosure(ctx, dbgen.SetClosureParams{ID: id, Requested: closure == "request"})
+			if errors.Is(err, pgx.ErrNoRows) {
+				return errBusy
+			}
+			if err != nil {
+				return err
+			}
+			if until.Valid {
+				if err := q.EndUserSessions(ctx, id); err != nil {
+					return err
+				}
+				result = fiber.Map{"authenticated": false, "closure_at": until.Time.UTC()}
+				return nil
+			}
+		} else if a.CloseAt.Valid {
+			if name != "" {
+				return errBlocked
+			}
+			result = fiber.Map{"authenticated": false, "closure_at": a.CloseAt.Time.UTC(), "session_tag": tag}
+			return nil
+		}
+		u, err := q.GetUser(ctx, id)
+		if err != nil {
+			return err
+		}
+		if name != "" {
+			u, err = rename(ctx, q, u, name)
+			if err != nil {
+				return err
+			}
+		}
+		result = profile(u, time.Now())
+		result["session_tag"] = tag
+		return nil
+	})
+	switch {
+	case errors.Is(err, errCooldown):
+		return failure(c, 409, "display_name_cooldown")
+	case errors.Is(err, errBusy):
+		return failure(c, 409, "session_changed")
+	case errors.Is(err, errBlocked):
+		return failure(c, 403, "account_unavailable")
+	case errors.Is(err, pgx.ErrNoRows):
+		return failure(c, 401, "session_inactive")
+	case err != nil:
+		return failure(c, 503, "account_unavailable")
+	}
+	if closure == "request" {
+		s.cookie(c, sessionCookie, "", time.Unix(1, 0))
+	} else {
+		s.cookie(c, sessionCookie, handle, row.ExpiresAt.Time)
+	}
+	return c.JSON(result)
+}
+
+func (s *Service) Logout(c fiber.Ctx) error {
+	handle := s.read(c, sessionCookie)
+	if handle == "" {
+		return c.SendStatus(204)
+	}
+	key := digest(handle)
+	if c.Get("X-GoFurry-Session") != sessionTag(key) {
+		return failure(c, 409, "session_changed")
+	}
+	ctx, cancel := context.WithTimeout(c.Context(), 3*time.Second)
+	defer cancel()
+	row, err := dbgen.New(s.pool).SignOut(ctx, key)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return failure(c, 503, "logout_unavailable")
+	}
+	s.cookie(c, sessionCookie, "", time.Unix(1, 0))
+	if err == nil {
+		_ = s.revoke(ctx, row)
+	} // Durable, inaccessible to browsers, retried by maintenance.
+	return c.SendStatus(204)
+}

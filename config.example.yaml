@@ -7,6 +7,16 @@ server:
 logging:
   slow_request: 1s
 
+# Enable accounts only with the matching managed, persistent registration.
+# The callback is origin + /api/v1/auth/callback. See docs/accounts.md.
+# identity:
+#   origin: https://product.example.org
+#   issuer: https://identity.example.org
+#   application_id: <registered UUIDv7>
+#   application_secret: <backend credential>
+#   vault_key: <independent 32 random bytes as unpadded base64url>
+#   loopback_http: false
+#
 # Optional local DB-IP Lite City. Relative to this YAML file; blank disables.
 geoip:
   database_path: ""
