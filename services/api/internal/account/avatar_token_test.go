@@ -32,6 +32,15 @@ func TestAvatarVector(t *testing.T) {
 		t.Fatal("upload encoding")
 	}
 	now := time.Unix(v.Issued, 0)
+	// The Worker fixture accepts the shared vector at its exact starting second.
+	apiNow := now.Add(2*time.Second + 450*time.Millisecond)
+	token, expires, before := signer.upload(id, v.UID, apiNow)
+	if token != v.Upload || !expires.Equal(now.Add(300*time.Second)) || !before.Equal(now.Add(900*time.Second)) {
+		t.Fatal("clock offset changed the signed grant or either deadline")
+	}
+	if _, ok := signer.receipt(v.Receipt, id, v.UID, apiNow); !ok {
+		t.Fatal("immediate completion with a slower Edge clock")
+	}
 	if until, ok := signer.receipt(v.Receipt, id, v.UID, now); !ok || !until.Equal(now.Add(15*time.Minute)) {
 		t.Fatal("receipt mismatch")
 	}

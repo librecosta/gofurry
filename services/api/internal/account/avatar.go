@@ -114,13 +114,12 @@ func (a *avatars) change(ctx context.Context, q *dbgen.Queries, u dbgen.User, op
 			return nil, err
 		}
 		id := uuid.NewV7()
-		before := now.UTC().Truncate(time.Second).Add(15 * time.Minute)
+		token, expires, before := a.signer.upload(id, u.Uid, now)
 		prefix := fmt.Sprintf("%d/avatar/%s/", u.Uid, id)
 		if err := q.StartAvatarUpload(ctx, dbgen.StartAvatarUploadParams{ID: id, UserID: u.ID, ObjectPrefix: prefix, ConfirmBefore: timestamp(before)}); err != nil {
 			return nil, err
 		}
-		token := a.signer.sign("avatar-upload", id, u.Uid, now.Unix(), now.Unix()+300)
-		return fiber.Map{"upload_id": id.String(), "upload_url": a.uploadURL, "upload_token": token, "expires_at": before.Add(-10 * time.Minute), "confirm_before": before}, nil
+		return fiber.Map{"upload_id": id.String(), "upload_url": a.uploadURL, "upload_token": token, "expires_at": expires, "confirm_before": before}, nil
 	}
 	before, ok := a.signer.receipt(op.receipt, op.id, u.Uid, now)
 	if !ok {

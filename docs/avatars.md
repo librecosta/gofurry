@@ -17,6 +17,8 @@ On an uncertain confirmation read `/api/v1/me` and retry only the same receipt w
 
 Sign the ASCII bytes of `v1.<purpose>.<environment>.<upload_id>.<uid>.<issued>.<expires>` with HMAC-SHA256 and append a dot and the unpadded base64url MAC. Use canonical lowercase UUIDv7, decimal UID and Unix seconds. The exclusive deadline is issuance plus 300 seconds for `avatar-upload` and the **same issuance** plus 900 seconds for `avatar-complete`. The shared [test vector](../services/edge/tests/vector.json) uses public test material only.
 
+The API starts both windows two seconds before its current whole second to accommodate a slightly slower Edge clock. Use the returned deadlines. Both verifiers enforce strict expiry without a grace period.
+
 Three sequential create-only puts to `{uid}/avatar/{upload_id}/{64,256,512}.webp` must all succeed. The first conditional put selects one writer. Edge checks expiry before each write and caps the write phase at 15 seconds. Even unconfirmed versions are public to anyone who knows a URL. Successful confirmation consumes the job and stores the precise prefix, which survives a founder UID adjustment. An outstanding grant from before renumbering cannot confirm.
 
 The account maintenance loop claims up to 50 unreferenced versions each minute with four workers and a ten-second budget. It deletes three exact keys outside the transaction. Collection starts after the confirmation deadline. Work first collected before minute 20 remains for a late-write sweep at or after minute 20. Failed leases retry with backoff capped at an hour. Monitor `avatar cleanup batch` and deferred maintenance. Keep the storage configuration available while any references or work remain. Drain both before switching backends on one database.

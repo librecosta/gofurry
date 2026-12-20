@@ -16,6 +16,15 @@ type avatarSigner struct {
 	key         []byte
 }
 
+func (s avatarSigner) upload(id uuid.UUID, uid int32, now time.Time) (string, time.Time, time.Time) {
+	// A warm connection can reach Edge while its clock is still behind the API.
+	// Budget two seconds inside both signed lifetimes. Neither verifier needs leeway.
+	start := now.UTC().Truncate(time.Second).Add(-2 * time.Second)
+	expires := start.Add(5 * time.Minute)
+	token := s.sign("avatar-upload", id, uid, start.Unix(), expires.Unix())
+	return token, expires, start.Add(15 * time.Minute)
+}
+
 func (s avatarSigner) sign(purpose string, id uuid.UUID, uid int32, issued, expires int64) string {
 	payload := fmt.Sprintf("v1.%s.%s.%s.%d.%d.%d", purpose, s.environment, id, uid, issued, expires)
 	mac := hmac.New(sha256.New, s.key)
