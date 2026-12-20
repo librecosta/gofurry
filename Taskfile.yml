@@ -18,6 +18,29 @@ tasks:
     cmds:
       - pnpm install --frozen-lockfile
       - go -C services/api mod download
+  check:edge:
+    desc: Typecheck, bundle and exercise GoFurry Edge with local R2
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+    cmds:
+      - pnpm --filter @gofurry/edge check
+  dev:edge:
+    desc: Run the loopback avatar Worker and local R2 fixture
+    cmds:
+      - pnpm --filter @gofurry/edge dev
+  deploy:edge:dev:
+    desc: Deploy development only, including the private development secrets
+    dir: services/edge
+    cmds:
+      - pnpm exec wrangler deploy --env development --secrets-file .dev.vars.development
+  deploy:edge:production:
+    desc: Explicit production deployment with separately provisioned production secrets
+    dir: services/edge
+    preconditions:
+      - sh: '{{if eq (default "" .CONFIRM) "gofurry-edge-production"}}true{{else}}false{{end}}'
+        msg: Set CONFIRM=gofurry-edge-production to authorize production deployment.
+    cmds:
+      - pnpm exec wrangler deploy --env production
   dev:web:
     dir: apps/web
     vars:
@@ -112,6 +135,7 @@ tasks:
       - task: tools
       - pnpm exec node scripts/check-go-format.mjs
       - task: check:api
+      - task: check:edge
       - pnpm --filter @gofurry/web typecheck
   check:build:
     desc: Verify the API and SSR build with the native toolchain

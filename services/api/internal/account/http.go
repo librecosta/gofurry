@@ -61,7 +61,7 @@ func (s *Service) Me(c fiber.Ctx) error {
 	if site := c.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" && site != "none" {
 		return failure(c, 403, "invalid_origin")
 	}
-	return s.access(c, "", "")
+	return s.access(c, "", "", nil)
 }
 
 func decode(c fiber.Ctx, out any) bool {
@@ -78,7 +78,7 @@ func (s *Service) Rename(c fiber.Ctx) error {
 	if !ok {
 		return failure(c, 400, "invalid_display_name")
 	}
-	return s.access(c, name, "")
+	return s.access(c, name, "", nil)
 }
 
 // GoFurry uses a fixed half-hour window on authoritative product auth_time.
@@ -95,10 +95,10 @@ func (s *Service) Closure(c fiber.Ctx) error {
 	if !decode(c, &input) || !input.Confirm || (input.Action != "request" && input.Action != "cancel") {
 		return failure(c, 400, "invalid_confirmation")
 	}
-	return s.access(c, "", input.Action)
+	return s.access(c, "", input.Action, nil)
 }
 
-func (s *Service) access(c fiber.Ctx, name, closure string) error {
+func (s *Service) access(c fiber.Ctx, name, closure string, avatar *avatarAction) error {
 	handle := s.read(c, sessionCookie)
 	if handle == "" {
 		return failure(c, 401, "sign_in_required")
@@ -132,6 +132,18 @@ func (s *Service) access(c fiber.Ctx, name, closure string) error {
 			return failure(c, 503, "authorization_unavailable")
 		}
 	}
+	if avatar != nil {
+		if s.avatars == nil {
+			return failure(c, 503, "avatar_unavailable")
+		}
+		if !avatar.remove && avatar.receipt == "" {
+			if err := s.admitAvatar(ctx, row.UserID); errors.Is(err, errAvatarLimit) {
+				return failure(c, 429, "avatar_upload_limit")
+			} else if err != nil {
+				return failure(c, 503, "avatar_unavailable")
+			}
+		}
+	}
 	var result fiber.Map
 	err = s.locked(ctx, row.UserID, false, func(q *dbgen.Queries, a dbgen.AccountLifecycle) error {
 		if a.State != "active" || a.CloseAt.Valid && !time.Now().Before(a.CloseAt.Time) {
@@ -163,6 +175,9 @@ func (s *Service) access(c fiber.Ctx, name, closure string) error {
 				return err
 			}
 			if until.Valid {
+				if err := q.InvalidateAvatarUploads(ctx, id); err != nil {
+					return err
+				}
 				if err := q.EndUserSessions(ctx, id); err != nil {
 					return err
 				}
@@ -170,11 +185,23 @@ func (s *Service) access(c fiber.Ctx, name, closure string) error {
 				return nil
 			}
 		} else if a.CloseAt.Valid {
-			if name != "" {
+			if name != "" || avatar != nil {
 				return errBlocked
 			}
 			result = fiber.Map{"authenticated": false, "closure_at": a.CloseAt.Time.UTC(), "session_tag": tag}
 			return nil
+		}
+		if avatar != nil {
+			u, err := q.LockAvatarUser(ctx, id)
+			if err != nil {
+				return err
+			}
+			now = time.Now()
+			if !now.Before(decision.ValidUntil) {
+				return errBusy
+			}
+			result, err = s.avatars.change(ctx, q, u, *avatar, now)
+			return err
 		}
 		u, err := q.GetUser(ctx, id)
 		if err != nil {
@@ -187,12 +214,19 @@ func (s *Service) access(c fiber.Ctx, name, closure string) error {
 			}
 		}
 		result = profile(u, time.Now())
+		result["avatar"] = s.avatars.urls(u.AvatarPrefix)
 		result["session_tag"] = tag
 		return nil
 	})
 	switch {
 	case errors.Is(err, identity.ErrReauthenticate):
 		return failure(c, 401, "reauthentication_required")
+	case errors.Is(err, errAvatarProof):
+		return failure(c, 400, "invalid_avatar_receipt")
+	case errors.Is(err, errAvatarStale):
+		return failure(c, 409, "avatar_upload_inactive")
+	case errors.Is(err, errAvatarLimit):
+		return failure(c, 429, "avatar_daily_limit")
 	case errors.Is(err, errCooldown):
 		return failure(c, 409, "display_name_cooldown")
 	case errors.Is(err, errBusy):

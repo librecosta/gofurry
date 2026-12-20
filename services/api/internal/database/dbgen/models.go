@@ -87,6 +87,16 @@ type AllocatedUid struct {
 	Uid int32 `json:"uid"`
 }
 
+type AvatarUpload struct {
+	ID            uuid.UUID          `json:"id"`
+	UserID        uuid.UUID          `json:"user_id"`
+	ObjectPrefix  string             `json:"object_prefix"`
+	Pending       bool               `json:"pending"`
+	ConfirmBefore pgtype.Timestamptz `json:"confirm_before"`
+	NextAttempt   pgtype.Timestamptz `json:"next_attempt"`
+	Attempts      int16              `json:"attempts"`
+}
+
 type CatalogPublicationDecision struct {
 	ID                  uuid.UUID          `json:"id"`
 	EntityKind          string             `json:"entity_kind"`
@@ -1159,6 +1169,9 @@ type User struct {
 	DisplayNameChangedAt pgtype.Timestamptz `json:"display_name_changed_at"`
 	CreatedAt            pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt            pgtype.Timestamptz `json:"updated_at"`
+	AvatarPrefix         pgtype.Text        `json:"avatar_prefix"`
+	AvatarDay            pgtype.Date        `json:"avatar_day"`
+	AvatarChanges        int16              `json:"avatar_changes"`
 }
 
 type UserSession struct {

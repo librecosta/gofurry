@@ -35,6 +35,7 @@ var (
 )
 
 type Service struct {
+	avatars      *avatars
 	pool         *pgxpool.Pool
 	cache        *platform.Redis
 	client       *identity.Client

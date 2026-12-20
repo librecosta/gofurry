@@ -9,6 +9,7 @@
 | Manage featured entries, games and activity | [Homepage editorial](homepage-editorial.md) · [Games calendar](game-calendar.md) |
 | Integrate acquisition and editorial data | [Harvest and Steam facts](collection.md) · [Game media](game-unified-asset-library.md) |
 | Integrate product users, sessions and lifecycle | [Product accounts](accounts.md) |
+| Configure GoFurry Edge and upload static avatars | [Avatars](avatars.md) |
 | Review rating, consent and caching | [Content modes](main-content-confirmation.md) |
 | Maintain Start resources | [Location and weather](weather.md) · [Wallpapers](wallpapers.md) |
 | Package or operate the service | [Deployment](../deploy/README.md) · [Changelog](../CHANGELOG.md) |

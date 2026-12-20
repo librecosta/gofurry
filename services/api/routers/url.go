@@ -24,6 +24,9 @@ func RegisterAccounts(app *fiber.App, s *account.Service) {
 	app.Get("/api/v1/me", private, s.Me)
 	app.Patch("/api/v1/me/display-name", private, s.Rename)
 	app.Post("/api/v1/me/closure", private, s.Closure)
+	app.Post("/api/v1/me/avatar/uploads", private, s.Avatar)
+	app.Post("/api/v1/me/avatar/uploads/:upload_id/complete", private, s.Avatar)
+	app.Delete("/api/v1/me/avatar", private, s.Avatar)
 }
 
 func registerURLs(v1 fiber.Router, visibility, backgrounds, suggestions, location, weather, cities, nearestCity fiber.Handler, shared *platform.Redis, directory *catalog.Service, yearbooks *yearbook.Service, discovery *navigation.Service, interactions fiber.Handler, interactionsEnabled bool, market catalog.ChannelMarket, showcase fiber.Handler, webReadToken string, logger zerolog.Logger) {

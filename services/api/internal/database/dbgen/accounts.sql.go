@@ -91,7 +91,7 @@ func (q *Queries) ClosuresDue(ctx context.Context) ([]uuid.UUID, error) {
 }
 
 const createUser = `-- name: CreateUser :one
-INSERT INTO users (id, uid) VALUES ($1,$2) RETURNING id, uid, display_name, display_name_changed_at, created_at, updated_at
+INSERT INTO users (id, uid) VALUES ($1,$2) RETURNING id, uid, display_name, display_name_changed_at, created_at, updated_at, avatar_prefix, avatar_day, avatar_changes
 `
 
 type CreateUserParams struct {
@@ -109,6 +109,9 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.DisplayNameChangedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AvatarPrefix,
+		&i.AvatarDay,
+		&i.AvatarChanges,
 	)
 	return i, err
 }
@@ -163,7 +166,7 @@ func (q *Queries) GetSession(ctx context.Context, digest []byte) (UserSession, e
 }
 
 const getUser = `-- name: GetUser :one
-SELECT id, uid, display_name, display_name_changed_at, created_at, updated_at FROM users WHERE id = $1
+SELECT id, uid, display_name, display_name_changed_at, created_at, updated_at, avatar_prefix, avatar_day, avatar_changes FROM users WHERE id = $1
 `
 
 func (q *Queries) GetUser(ctx context.Context, id uuid.UUID) (User, error) {
@@ -176,6 +179,9 @@ func (q *Queries) GetUser(ctx context.Context, id uuid.UUID) (User, error) {
 		&i.DisplayNameChangedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AvatarPrefix,
+		&i.AvatarDay,
+		&i.AvatarChanges,
 	)
 	return i, err
 }
@@ -252,6 +258,7 @@ func (q *Queries) PendingRevocations(ctx context.Context) ([]UserSession, error)
 const releaseFences = `-- name: ReleaseFences :exec
 DELETE FROM account_lifecycle WHERE id IN (
  SELECT id FROM account_lifecycle WHERE retired_at < now() - interval '10 minutes'
+ AND NOT EXISTS (SELECT FROM avatar_uploads WHERE user_id = account_lifecycle.id)
  ORDER BY retired_at LIMIT 500 FOR UPDATE SKIP LOCKED
 )
 `
@@ -301,7 +308,7 @@ func (q *Queries) RemoveUser(ctx context.Context, id uuid.UUID) error {
 const renameUser = `-- name: RenameUser :one
 UPDATE users SET display_name = $2, display_name_changed_at = clock_timestamp(), updated_at = clock_timestamp()
 WHERE id = $1 AND (display_name_changed_at IS NULL OR display_name_changed_at <= clock_timestamp() - interval '720 hours')
-RETURNING id, uid, display_name, display_name_changed_at, created_at, updated_at
+RETURNING id, uid, display_name, display_name_changed_at, created_at, updated_at, avatar_prefix, avatar_day, avatar_changes
 `
 
 type RenameUserParams struct {
@@ -319,6 +326,9 @@ func (q *Queries) RenameUser(ctx context.Context, arg RenameUserParams) (User, e
 		&i.DisplayNameChangedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AvatarPrefix,
+		&i.AvatarDay,
+		&i.AvatarChanges,
 	)
 	return i, err
 }

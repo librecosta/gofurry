@@ -26,6 +26,7 @@ type IdentityConfig struct {
 }
 
 type Config struct {
+	Avatars  *AvatarConfig   `mapstructure:"avatars" json:"-"`
 	Identity *IdentityConfig `mapstructure:"identity" json:"-"`
 	Server   struct {
 		Address        string   `mapstructure:"address"`
@@ -212,6 +213,9 @@ func LoadConfig(path string) (Config, error) {
 		if err != nil {
 			return cfg, fmt.Errorf("resolve cities.index_path")
 		}
+	}
+	if cfg.Avatars != nil && !cfg.Avatars.valid(cfg.Identity) {
+		return cfg, fmt.Errorf("invalid avatar storage or signing configuration")
 	}
 	if s := cfg.Storage; s != nil {
 		for _, address := range []string{s.Endpoint, s.PublicBaseURL} {

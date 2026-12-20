@@ -16,7 +16,7 @@ func (s *Service) apply(ctx context.Context, item identity.AccountChange) error 
 	if err != nil {
 		return err
 	}
-	return s.locked(ctx, id, true, func(q *dbgen.Queries, a dbgen.AccountLifecycle) error {
+	err = s.locked(ctx, id, true, func(q *dbgen.Queries, a dbgen.AccountLifecycle) error {
 		if a.Revision >= item.Revision {
 			return nil
 		}
@@ -25,13 +25,14 @@ func (s *Service) apply(ctx context.Context, item identity.AccountChange) error 
 		}
 		switch item.State {
 		case identity.AccountDeleting:
+			if err := q.InvalidateAvatarUploads(ctx, id); err != nil {
+				return err
+			}
 			if err := q.SuspendSessions(ctx, id); err != nil {
 				return err
 			}
 		case identity.AccountDeleted:
-			// Profiles are the only private product data today. The FK also deletes
-			// all Vaults. The number remains allocated without any owner reference.
-			if err := q.RemoveUser(ctx, id); err != nil {
+			if err := disposeProfile(ctx, q, id); err != nil {
 				return err
 			}
 		case identity.AccountActive:
@@ -41,6 +42,27 @@ func (s *Service) apply(ctx context.Context, item identity.AccountChange) error 
 		}
 		return q.ApplyLifecycle(ctx, dbgen.ApplyLifecycleParams{ID: id, State: string(item.State), Revision: item.Revision})
 	})
+	if err != nil || item.State != identity.AccountDeleted {
+		return err
+	}
+	// A repeated revision must still wait for physical disposition before ACK.
+	pending, err := dbgen.New(s.pool).AvatarWorkExists(ctx, id)
+	if err != nil {
+		return err
+	}
+	if pending {
+		return errDisposing
+	}
+	return nil
+}
+
+var errDisposing = errors.New("avatar disposition pending")
+
+func disposeProfile(ctx context.Context, q *dbgen.Queries, id uuid.UUID) error {
+	if err := retireAvatar(ctx, q, id); err != nil {
+		return err
+	}
+	return q.RemoveUser(ctx, id)
 }
 
 type synchronization interface {
@@ -66,7 +88,9 @@ func (s *Service) scan(ctx context.Context, client synchronization, cursor *stri
 			err := s.apply(itemCtx, item)
 			cancel()
 			if err != nil {
-				failed = true
+				if !errors.Is(err, errDisposing) {
+					failed = true
+				}
 				continue
 			}
 			ack = append(ack, identity.AccountAcknowledgement{ApplicationAccountID: item.ApplicationAccountID, Revision: item.Revision})
@@ -94,8 +118,12 @@ func (s *Service) closeDue(ctx context.Context, id uuid.UUID, closeAccount func(
 		if err != nil || n == 0 {
 			return err
 		}
-		claimed = true
-		return q.RemoveUser(ctx, id)
+		if err := disposeProfile(ctx, q, id); err != nil {
+			return err
+		}
+		pending, err := q.AvatarWorkExists(ctx, id)
+		claimed = !pending
+		return err
 	})
 	if err != nil || !claimed {
 		return err
@@ -143,6 +171,13 @@ func (s *Service) Run(ctx context.Context, log zerolog.Logger) {
 			log.Warn().Msg("account maintenance deferred")
 		}
 		stop()
+		if s.avatars != nil && ctx.Err() == nil {
+			sweep, done := context.WithTimeout(ctx, 10*time.Second)
+			if err := s.cleanAvatars(sweep, log); err != nil && ctx.Err() == nil {
+				log.Warn().Msg("avatar cleanup deferred")
+			}
+			done()
+		}
 		select {
 		case <-ctx.Done():
 			return

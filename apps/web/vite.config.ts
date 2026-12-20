@@ -16,7 +16,7 @@ export default defineConfig(({ command }) => {
     server: {
       host: host && isLoopbackHostname(host) && host.startsWith('127.') ? host : '127.0.0.1', port: 17320, strictPort: true,
       // Vite replaces its defaults when deny is set. Keep them and exclude private configuration.
-      fs: { deny: ['.env', '.env.*', '*.{crt,pem,key,p12,pfx,cer,der}', '.npmrc', '.yarnrc.yml', '**/.git/**', '*.{yaml,yml}'] },
+      fs: { deny: ['.env', '.env.*', '**/.dev.vars*', '**/.local/**', '*.{crt,pem,key,p12,pfx,cer,der}', '.npmrc', '.yarnrc.yml', '**/.git/**', '*.{yaml,yml}'] },
     },
     plugins: [
       {
