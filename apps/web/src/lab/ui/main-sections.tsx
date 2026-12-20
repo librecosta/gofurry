@@ -5,6 +5,7 @@ import { categoricalPalettes } from '../../main/ui/categorical-colors'
 import { mainSections, type MainSection } from './sections'
 import { Specimen } from './main-specimen'
 import { Actions } from './main-actions'
+import { Avatars } from './main-avatars'
 import { Scrollbars } from './main-scrollbars'
 import { Inputs } from './main-inputs'
 import { Choices } from './main-choices'
@@ -86,6 +87,7 @@ export const mainSectionViews = {
   surfaces: Surfaces,
   scrollbars: Scrollbars,
   actions: Actions,
+  avatars: Avatars,
   inputs: Inputs,
   choices: Choices,
   navigation: Navigation,

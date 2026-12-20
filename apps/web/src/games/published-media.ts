@@ -13,8 +13,8 @@ const streamExtension = /\.(?:m3u8|m4s|mp4|ts|aac|m4a|cmfv|cmfa)$/i
 const localEdge = import.meta.env.DEV ? ['http://127.0.0.1:8787'] : []
 
 // A document can navigate between catalog images and Steam video without a reload.
-export const mainDocumentMediaPolicy = [
-  ['img-src', "'self'", 'data:', 'https:', ...localEdge],
+export const mainDocumentMediaPolicy = (gallery: boolean) => [
+  ['img-src', "'self'", 'data:', 'https:', ...localEdge, ...(import.meta.env.DEV && gallery ? ['blob:'] : [])],
   ['media-src', "'self'", 'blob:', ...steamOrigins, 'https:'],
   ['connect-src', "'self'", ...steamOrigins, 'https:', ...localEdge],
 ].map(directive => directive.join(' ')).join('; ')

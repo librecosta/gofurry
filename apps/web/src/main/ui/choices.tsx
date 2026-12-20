@@ -47,9 +47,10 @@ export function Switch({ label, ...props }: Omit<BaseSwitch.Root.Props, 'classNa
 type SliderProps = Omit<BaseSlider.Root.Props<number>, 'className' | 'children' | 'render' | 'orientation' | 'thumbAlignment'> & {
   label: string
   showValue?: boolean
+  getAriaValueText?: BaseSlider.Thumb.Props['getAriaValueText']
 }
 
-export function Slider({ label, showValue = true, ...props }: SliderProps) {
+export function Slider({ label, showValue = true, getAriaValueText, ...props }: SliderProps) {
   return <BaseSlider.Root<number> {...props} className={styles.slider}>
     <div className={styles.sliderCaption}>
       <BaseSlider.Label>{label}</BaseSlider.Label>
@@ -58,7 +59,7 @@ export function Slider({ label, showValue = true, ...props }: SliderProps) {
     <BaseSlider.Control className={styles.sliderControl}>
       <BaseSlider.Track className={styles.sliderTrack}>
         <BaseSlider.Indicator className={styles.sliderFill} />
-        <BaseSlider.Thumb className={styles.sliderThumb} />
+        <BaseSlider.Thumb getAriaValueText={getAriaValueText} className={styles.sliderThumb} />
       </BaseSlider.Track>
     </BaseSlider.Control>
   </BaseSlider.Root>

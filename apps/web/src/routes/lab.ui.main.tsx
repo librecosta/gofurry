@@ -1,4 +1,5 @@
-import { createFileRoute, ErrorComponent, lazyRouteComponent } from '@tanstack/react-router'
+import { lazy } from 'react'
+import { createFileRoute, ErrorComponent } from '@tanstack/react-router'
 import { mainSections, validateGallerySearch, type GallerySearchInput } from '../lab/ui/sections'
 
 export const Route = createFileRoute('/lab/ui/main')({
@@ -20,7 +21,7 @@ export const Route = createFileRoute('/lab/ui/main')({
     return readContentSamples({ data: deps.profile, signal: abortController.signal })
   } : undefined,
   head: () => ({ meta: [{ title: 'Main Site UI Gallery · GoFurry' }] }),
-  component: import.meta.env.DEV ? lazyRouteComponent(() => import('../lab/ui/main'), 'MainGallery') : undefined,
+  component: import.meta.env.DEV ? lazy(async () => ({ default: (await import('../lab/ui/main')).MainGallery })) : undefined,
   errorComponent: import.meta.env.DEV ? ErrorComponent : undefined,
 })
 

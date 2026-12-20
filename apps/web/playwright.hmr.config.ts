@@ -4,7 +4,7 @@ const port = Number(process.env.PLAYWRIGHT_HMR_PORT ?? 17320)
 const baseURL = `http://127.0.0.1:${port}`
 export default defineConfig({
   testDir: './tests',
-  testMatch: 'hmr.spec.ts',
+  testMatch: ['hmr.spec.ts', 'avatar.spec.ts'],
   workers: 1,
   use: { baseURL, browserName: 'chromium', channel: process.env.PLAYWRIGHT_CHANNEL },
   webServer: {

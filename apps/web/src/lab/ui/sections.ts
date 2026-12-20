@@ -26,6 +26,7 @@ export const mainSections = [
   ['navigation', 'Navigation'],
   ['overlays', 'Overlays'],
   ['feedback', 'Feedback'],
+  ['avatars', 'Avatars'],
   ['editorial', 'Editorial'],
   ['game-cards', 'Game cards'],
   ['collection-cards', 'Collection cards'],

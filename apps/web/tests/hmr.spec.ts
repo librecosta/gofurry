@@ -39,6 +39,7 @@ test('Dev Galleries render one section on direct requests and fall back for inva
       ['/lab/ui/main?section=data-display', 'data-display', 'Data display'],
       ['/lab/ui/main?section=reading', 'reading', 'Reading'],
       ['/lab/ui/main?section=timelines', 'timelines', 'Timelines'],
+      ['/lab/ui/main?section=avatars', 'avatars', 'Avatars'],
       ['/lab/ui/main?section=layouts', 'layouts', 'Layouts'],
       ['/lab/ui/main?section=invalid', 'colors', 'Colors'],
     ]) {
