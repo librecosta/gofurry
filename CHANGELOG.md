@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Publish the bilingual terms, privacy policy, legal notice and third-party license texts dated 2026-12-22. Attribute location, city and weather data at point of use.
+- Separate versioned NSFW confirmation from product consent, disclose public avatar links and bind sensitive reauthentication to the existing account.
+
 - Suggest developer website and social links from the Steam store sidebar. Preserve anchors on related links while keeping source identity fragment-free.
 
 - Keep result history across membership rebuilds and skip unchanged Steam projections. Apply migration 202612170002 after updating Harvest. Prompt returning NSFW visitors on a Terms version change.

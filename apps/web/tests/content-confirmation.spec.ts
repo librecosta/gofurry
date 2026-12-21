@@ -146,7 +146,7 @@ test('Chinese mobile dialog keeps the actions visible with localized content rul
   await page.goto(sfw + '/terms')
   await page.getByRole('button', { name: 'Preferences' }).click()
   await expect(page.getByRole('radio', { name: 'NSFW', exact: true })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Terms of Service', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'GoFurry Terms of Service', exact: true })).toBeVisible()
 })
 
 function signed(issuedAt: number, termsID: string, mode = 'NSFW') {

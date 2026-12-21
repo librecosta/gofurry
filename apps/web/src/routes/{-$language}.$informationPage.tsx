@@ -74,9 +74,9 @@ export const Route = createFileRoute('/{-$language}/$informationPage')({
 })
 
 function InformationPage() {
-  const { title, locale, path } = Route.useLoaderData()
+  const { title, locale, path, indexable } = Route.useLoaderData()
   const { Content } = documents[path]
-  return <InformationLayout title={title} locale={locale}>
+  return <InformationLayout title={indexable ? title : 'GoFurry ' + title} locale={locale}>
     <Content locale={locale} />
   </InformationLayout>
 }

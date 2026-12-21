@@ -52,12 +52,16 @@ The API scans on startup and about every minute. It serializes current targets b
 
 Identity owns acceptance, version validation, authorization and cleanup for each managed application account. Keep both exact callbacks enabled. Only a reauthentication attempt tied to the original local session can use the callback with `purpose=reauthenticate`. The ordinary callback cannot substitute for it. Recheck the active account and authentication time, return to the previous page, and wait for a fresh confirmation of the sensitive action. Do not replay the original write or provision an account during this continuation.
 
-The English and Chinese product documents currently on develop are review inputs. Replace all three with approved content and dates before publishing or enabling product confirmation. The content entries are in `apps/web/src/information/`.
+The approved English and Chinese V1 documents use revision `2026-12-22`. Register the terms and privacy revisions separately at acceptance version 1 during the coordinated maintenance window. The content entries are in `apps/web/src/information/`.
 
 | Document | Editing entry |
 | --- | --- |
-| Terms | `terms-en.ts` and `terms-zh.ts` for paragraphs, emphasis and lists. `terms-copy.tsx` for headings, related links, supplementary text and date. |
+| Terms | `terms-en.ts` and `terms-zh.ts` for the complete sections. `terms-copy.tsx` for the date. |
 | Privacy | `privacy-copy.tsx` for sections, localized content, service rows, references and date. |
 | Legal notice | `legal-copy.tsx` for sections, sources, links, tables and date. |
 
 Preserve stable anchors, especially `content-ratings` and `rights-notices`. Use explicit section and table keys. Build the Web and run `runtime.spec.ts` in an isolated preview. Check both locales, noindex, direct loads, all table and document links, and the two deep links with JavaScript off and on. Send the reviewed terms and privacy revision identifiers and exact public paths to the Identity operator. The notice date stays local. A text-only change keeps the acceptance version. A material change increases the product version. Record the content commit with each release. Neither change rotates the independent [content permission](main-content-confirmation.md).
+
+### Distribution notices
+
+Install the frozen pnpm workspace. After changing dependencies, rebuild the Worker map locally with `pnpm --filter @gofurry/edge exec wrangler deploy --env development --dry-run --outdir dist`. Set `GOFURRY_UPDATE_NOTICES=1` only for `pnpm --filter @gofurry/web build`. Review and commit `apps/web/public/License/THIRD_PARTY_NOTICES.txt`. The generator uses browser chunks, imported fonts and the actual Worker source map, checks versions against the lockfile, and includes the WebP codec and liquid glass notices. Confirm any missing text before distribution. The Web build normally ships the reviewed public copy. Keep the two local mirrors identical to the repository and scroll gauge licenses.

@@ -1,3 +1,18 @@
+.summary {
+  position: relative;
+  flex-shrink: 0;
+
+  small {
+    position: absolute;
+    inset-block-start: 100%;
+    inset-inline-end: 0;
+    padding-block: 3px;
+    font-size: 11px;
+    line-height: 1.4;
+    white-space: nowrap;
+  }
+}
+
 .trigger {
   display: inline-flex;
   align-items: center;

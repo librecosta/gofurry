@@ -44,7 +44,7 @@ test('health probes and direct SSR navigation', async ({ request }) => {
   expect(await missing.text()).toMatch(/aria-label="(?:GoFurry footer|GoFurry 页脚)"/)
 })
 
-test('information pages publish localized metadata and keep review drafts out of search', async ({ request }) => {
+test('information pages publish localized metadata and keep legal documents out of search', async ({ request }) => {
   const alternate = 'zh'
   const prefix = '/' + alternate
   const defaultLanguage = 'en'
@@ -61,8 +61,8 @@ test('information pages publish localized metadata and keep review drafts out of
       const response = await request.get(target)
       expect(response.status()).toBe(200)
       const html = await response.text()
-      const reviewOnly = description === null
-      if (reviewOnly) {
+      const legalDocument = description === null
+      if (legalDocument) {
         expect(response.headers()['x-robots-tag']).toBe('noindex')
         expect(html).toContain('name="robots" content="noindex"')
       } else {
@@ -71,7 +71,7 @@ test('information pages publish localized metadata and keep review drafts out of
       }
       const origin = new URL(response.url()).origin
       const language = target === path ? defaultLanguage : alternate
-      if (reviewOnly) {
+      if (legalDocument) {
         expect(html).not.toMatch(/name="description"|rel="(?:canonical|alternate)"|property="og:url"|application\/ld\+json/)
       } else {
         expect(html).toContain(`name="description" content="${description[language]}`)
@@ -94,6 +94,47 @@ test('information pages publish localized metadata and keep review drafts out of
   }
   expect((await request.get(prefix)).status()).toBe(200)
   expect((await request.get('/fr/about')).status()).toBe(404)
+})
+
+test('legal metadata and document navigation are available without JavaScript', async ({ browser, request }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 360, height: 780 } })
+  const page = await context.newPage()
+  for (const prefix of ['', '/zh']) {
+    const zh = prefix !== ''
+    for (const [path, title, count] of [
+      ['/terms', zh ? '服务条款' : 'Terms of Service', 18],
+      ['/privacy', zh ? '隐私政策' : 'Privacy Policy', 14],
+      ['/legal', zh ? '法律声明' : 'Legal Notice', 8],
+    ] as const) {
+      const response = await page.goto(prefix + path)
+      expect(response?.headers()['x-robots-tag']).toBe('noindex')
+      await expect(page.locator('#information-title')).toHaveText('GoFurry ' + title)
+      await expect(page.locator('main time')).toHaveAttribute('datetime', '2026-12-22')
+      await expect(page.locator('main section[aria-labelledby] > h2')).toHaveCount(count)
+      await expect(page.locator('#legal-contents-heading + ol a')).toHaveCount(count)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+      if (path === '/legal') {
+        await expect(page.locator('#rights-notices-review')).toHaveText(zh ? '7.4 处理流程' : '7.4 Review and Response')
+        const email = await page.locator('main a[href^="mailto:contact@librecosta.com?subject="]').first().getAttribute('href')
+        expect(new URL(email!).searchParams.get('subject')).toBe(zh ? 'GoFurry 权利通知' : 'GoFurry Rights Notice')
+        await expect(page.locator('a[download][href="/License/THIRD_PARTY_NOTICES.txt"]')).toHaveCount(1)
+        for (const kind of ['terms', 'privacy']) await expect(page.locator('main a[href="https://accounts.librecosta.com/' + kind + '"]').first()).toBeVisible()
+      }
+      if (path === '/terms') await expect(page.locator('#content-ratings + h3')).toContainText('4.1')
+    }
+  }
+  for (const file of ['gofurry.txt', 'tuneshape-scroll-gauge.txt', 'THIRD_PARTY_NOTICES.txt']) {
+    const res = await request.get('/License/' + file)
+    expect(res.status()).toBe(200)
+    const content = await res.text()
+    expect(content).toMatch(/copyright/i)
+    if (file === 'THIRD_PARTY_NOTICES.txt') {
+      expect(content).toContain('@jsquash/webp@')
+      expect(content).toContain('react-dom@')
+      expect(content).not.toContain('License text missing')
+    }
+  }
+  await context.close()
 })
 
 test('advertising previews show the live placement formats without requesting or tracking ads', async ({ page }) => {
@@ -305,7 +346,7 @@ test('information navigation and About product destinations work in both languag
     const link = nav.getByRole('link', { name, exact: true })
     await expect(page.getByRole('contentinfo').getByRole('link', { name, exact: true })).toHaveAttribute('href', englishPrefix + path)
     await link.click()
-    await expect(main.getByRole('heading', { level: 1 })).toHaveText(name)
+    await expect(main.getByRole('heading', { level: 1 })).toHaveText(['/terms', '/privacy', '/legal'].includes(path) ? 'GoFurry ' + name : name)
     await expect(link).toHaveAttribute('aria-current', 'page')
     await expect(nav.locator('[aria-current="page"]')).toHaveCount(1)
   }

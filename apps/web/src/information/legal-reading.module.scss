@@ -48,3 +48,10 @@
     outline-offset: 2px;
   }
 }
+
+.document section {
+  h3 { scroll-margin-block-start: var(--space-16); }
+  [role='region'] { margin-block-start: var(--space-16); max-inline-size: 100%; }
+  th[scope='row'] { inline-size: 30%; font-weight: var(--type-ui-weight-emphasis); }
+  th, td { vertical-align: top; }
+}

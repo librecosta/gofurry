@@ -1,268 +1,384 @@
-import type { ReactNode } from 'react'
-import { localizedPath, type Locale } from '../locale-path'
-import { goFurryRepository } from '../community-links'
-import { goFurryOrigin, libreCostaOrigin } from '../external-url'
-import { ButtonLink, InternalLink, Link } from '../main/ui/actions'
-import { Table } from '../main/ui/data-display'
-import { contactEmail, contactMailto, CopyContactEmail } from './contact-email'
-import { LegalReading } from './legal-reading'
-import styles from './legal.module.scss'
+import type { Locale } from '../locale-path'
+import { LegalReading, type LegalSection } from './legal-reading'
 
-const ccBy = 'https://creativecommons.org/licenses/by/4.0/'
-export const legalUpdatedOn = '2026-12-11'
+const zh = [
+  { id: "website-operator", title: "运营主体", blocks: [
+    "GoFurry 是 LibreCosta 旗下的 Furry 文化与资源发现平台，由以下主体运营。",
+    { headers: ["项目", "信息"], rows: [
+      ["运营主体", "成都远岸开物科技有限公司"],
+      ["企业品牌", "LibreCosta"],
+      ["产品名称", "GoFurry"],
+      ["GoFurry 网站", "[gofurry.com](https://gofurry.com)"],
+      ["企业官网", "[librecosta.com](https://librecosta.com)"],
+      ["官方邮箱", "[contact@librecosta.com](mailto:contact@librecosta.com)"],
+    ] },
+    "GoFurry 使用 LibreCosta 账号服务提供身份验证、登录授权及相关账号安全功能。LibreCosta 账号与 GoFurry 产品账户分别适用相应的服务条款与隐私政策。",
+    "本声明说明 GoFurry 的运营主体、知识产权、内容与数据来源、开源许可、商业关系及权利通知处理方式。",
+  ] },
+  { id: "intellectual-property", title: "品牌与知识产权", blocks: [
+    { heading: "2.1 品牌与原创成果", id: "intellectual-property-1" },
+    "GoFurry 与 LibreCosta 的品牌名称、标识、原创设计、软件、界面、文字、图形及其他依法受到保护的成果，其相关知识产权归相应权利人所有。",
+    "GoFurry 对网站、游戏、活动及其他资料进行的原创编写、翻译、分类、选择、整理、编排及可视化成果，在适用法律保护的范围内享有相应权利。",
+    "未经授权，不得冒用相关品牌及标识，虚构官方身份，或使他人误认为存在未经确认的隶属、合作、代理、赞助或认可关系。",
+    "正常的名称引用、链接分享、依法允许的使用及开源许可证授予的权利，不受上述限制。",
+    { heading: "2.2 用户资料与用户内容", id: "intellectual-property-2" },
+    "用户对其依法享有权利的头像、显示名称、原创角色、插画、文字及其他提交内容保留相应权利。向 GoFurry 提交内容不会导致相关知识产权自动转移给 GoFurry。",
+    "用户应确保其提交或使用的内容具有必要的权利或授权，并尊重创作者、角色权利人及其他相关主体的合法权益。",
+    "对于委托创作、共同创作、授权使用或包含第三方素材的作品，相关权利归属及使用范围取决于适用法律、许可条件及有关各方之间的约定。购买、委托制作或持有作品副本，并不当然取得该作品的全部知识产权。",
+    "为提供、维护和改进用户所使用的服务，GoFurry 可以在《GoFurry 服务条款》约定的范围内，对用户提交的内容进行必要的存储、复制、格式转换、裁剪、缩放、缓存、传输及展示。",
+    "未经另行授权或其他合法依据，GoFurry 不会仅因用户提交内容而取得将其用于独立商品开发、商业代言、对外出售或人工智能模型训练的权利。",
+    { heading: "2.3 公开展示与内容使用", id: "intellectual-property-3" },
+    "用户资料、头像或其他内容可以根据产品功能及用户设置公开展示。",
+    "内容能够被公开访问、搜索、预览或通过直接链接获取，不代表权利人放弃相关权利，也不代表其他人可以任意复制、修改、转载、用于商业用途或以其他方式利用该内容。",
+    "用户头像、显示名称、UID 或其他账户标识本身不构成身份认证、权利归属证明或官方认可。",
+  ] },
+  { id: "data-sources", title: "内容与数据来源", blocks: [
+    { heading: "3.1 资料来源", id: "data-sources-1" },
+    "GoFurry 通过公开资料、编辑整理、自动化采集、依法取得的数据及实际观测，维护网站、游戏、活动、历史记录及其他资源信息。",
+    "不同资料的来源、更新方式及可用范围可能有所不同。",
+    { headers: ["来源", "用途与取得方式"], rows: [
+      ["网站与社区", "资料来自网站及社区运营方的公开信息和编辑核对。通过 Harvest V2 观测已收录网址的 HTTP、DNS、TLS 和域名注册资料（RDAP），记录能够验证的技术事实及变化。"],
+      ["[Steam](https://store.steampowered.com/)", "Harvest V2 获取 Steam 商店资料、公开价格与折扣、发行信息、官方动态及相关媒体，并定时采集在线玩家数量。价格历史和玩家趋势基于实际采样，发行历史也参考官方资料。"],
+      ["其他游戏发行渠道", "编辑收录 itch.io、Epic Games Store、GOG、Google Play、App Store、Roblox、开发者官网及其他实际来源链接与公开发行资料。"],
+      ["第三方游戏媒体", "游戏封面、截图、视频、宣传图及公告媒体由相关发行渠道、开发者、发行商或权利人提供或公开发布。具体来源随作品和素材而异。"],
+      ["活动资料", "编辑依据活动官方页面和主办方发布的信息整理活动名称、时间、地点、安排、状态及相关链接。"],
+      ["[和风天气（QWeather）](https://www.qweather.com/)", "为起始页提供实况天气数据。天气结果保留供应商署名及其返回的其他版权声明。"],
+      ["[DB-IP IP to City Lite](https://db-ip.com/db/download/ip-to-city-lite?utm_source=chatgpt.com)", "IP 地理定位数据由 [DB-IP](https://db-ip.com/) 提供。GoFurry 在本地使用该数据估算城市级位置。数据适用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 许可。"],
+      ["[GeoNames](https://www.geonames.org/export/?utm_source=chatgpt.com)", "GoFurry 使用 GeoNames 的 cities5000 开放数据生成本地索引，用于城市搜索及最近城市匹配。数据适用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 许可。"],
+      ["用户提供的资料", "用户主动提交的个人资料、头像、资料纠错及其他获准提交的内容。相关权利归属及使用范围依照适用法律和服务条款确定。"],
+    ] },
+    { heading: "3.2 自动化采集与历史记录", id: "data-sources-2" },
+    "GoFurry 使用自动化系统获取、整理、更新和观测部分公开资料，并结合编辑工作维护相关内容。",
+    "自动化采集可能受到来源变化、访问条件、网络状况、采样频率及技术限制的影响。部分资料可能存在延迟、缺失、重复、识别偏差或其他错误。",
+    "历史记录反映特定时间取得的资料或观测结果，可能与当前情况不同。缺少网站观测记录不表示网站已经停止运行，缺少价格或玩家数量记录也不表示相应数值为零。",
+    "价格、折扣、发行状态、活动安排、在线人数、网站可用性及其他可能变化的信息，请同时参考相关提供方的最新资料。",
+    { heading: "3.3 内容分级与资料完整性", id: "data-sources-3" },
+    "为维护资料的完整性，GoFurry 官方整理、编辑或自动化采集的内容可能涉及不同年龄适宜程度的作品、网站、游戏、活动及相关文化资料，包括被标记为 NSFW 的内容。",
+    "GoFurry 根据内容特征、来源信息及编辑判断进行分类和展示管理，并提供相应的内容筛选及访问控制。",
+    "内容分级用于帮助用户了解和选择适合自己的内容，可能与第三方平台、发行商、评级机构或不同司法管辖区采用的分类标准有所不同。",
+    "用户提交的内容适用独立的社区内容规范。所有用户头像和显示名称均须符合 SFW 要求。官方资料的收录范围不会扩大用户获准发布的内容范围。",
+    "有关内容访问、年龄要求及用户内容的具体规则，请参阅《GoFurry 服务条款》。",
+    { heading: "3.4 来源标注与使用限制", id: "data-sources-4" },
+    "来源标注用于说明资料的出处、提供者及相关许可信息。",
+    "公开可访问、能够自动化获取或已被 GoFurry 收录的资料，仍可能受到著作权、商标权、数据库相关权利、许可协议、服务条件或其他法律规定的保护。",
+    "来源标注本身不会产生额外授权。复制、再发布、批量提取、商业使用或重新分发相关资料前，请核实适用的权利与许可条件。",
+    "依法不受专有权利保护的事实，以及适用法律允许的使用，不受上述说明限制。",
+  ] },
+  { id: "licenses", title: "开源软件与许可", blocks: [
+    "GoFurry 源码仓库采用 BSD 3-Clause 许可证。项目使用或包含的第三方代码、组件、图标、字体及其他资源，分别适用其相应的许可证和版权声明。",
+    "以下列出部分主要软件与资源及其相关许可信息。",
+    { heading: "软件与资源许可", id: "software-licenses" },
+    { notices: true, headers: ["软件或资源 / Software or resource", "许可证与版权声明 / Licenses and copyright notices"], rows: [
+      ["GoFurry", "[BSD 3-Clause](/License/gofurry.txt)"],
+      ["LibreCosta Website", "[BSD 3-Clause](/License/librecosta-website.txt)"],
+      ["Tool4Furry", "[BSD 3-Clause](/License/tool4furry-editorial-links.txt)"],
+      ["TuneShape — 轮播渲染 / Carousel renderer", "[MIT](/License/tuneshape-liquid-carousel.txt)"],
+      ["TuneShape — 阅读进度条 / Scroll gauge", "[MIT](/License/tuneshape-scroll-gauge.txt)"],
+      ["QWeather Icons", "[© QWeather](https://icons.qweather.com/en/about/?utm_source=chatgpt.com) · [代码 / Code — MIT](/weather/LICENSE.txt) · [图标设计 / Icon design — CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)"],
+      ["Phosphor Icons", "[MIT](/License/phosphor-icons.txt)"],
+      ["Inter", "[SIL Open Font License 1.1](/License/inter-OFL.txt)"],
+      ["Noto Sans SC", "[SIL Open Font License 1.1](/License/noto-sans-sc-OFL.txt)"],
+      ["Manrope", "[SIL Open Font License 1.1](/License/manrope-OFL.txt)"],
+      ["Nunito", "[SIL Open Font License 1.1](/brand/nunito-OFL.txt)"],
+    ] },
+    "完整的许可条件、版权归属、免责声明及其他要求，以相应许可证和随附文件为准。",
+    "开源许可适用于其覆盖的软件及文件。除非相关许可明确另有规定，GoFurry 的品牌与标识、运营数据、服务配置、用户资料、用户内容、第三方资料及媒体素材不因源代码开放而自动适用相同许可。",
+    "使用、修改或分发开源软件时，请遵守相应许可证，包括保留必要的版权声明、许可文本及署名信息。",
+    "《GoFurry 服务条款》保留相应开源许可证已经授予的权利。",
+    "[GoFurry 源码仓库](https://github.com/librecosta/gofurry)",
+  ] },
+  { id: "third-party-content", title: "第三方内容与独立性", blocks: [
+    { heading: "5.1 第三方资料与外部链接", id: "third-party-content-1" },
+    "GoFurry 收录和展示的网站、游戏、活动、品牌标识、作品名称、角色、图片、视频、公告及其他第三方资料，其相关权利仍归相应权利人所有。",
+    "除明确标注的合作关系外，内容收录、推荐、资料展示、技术观测或链接不代表 GoFurry 与相关第三方存在隶属、代理、赞助、授权、认可或其他商业关系。",
+    "GoFurry 提供内容查找、资料整理及相关功能。第三方产品与服务由相应提供者独立运营，其内容、可用性、安全性、交易条件及使用规则可能随时发生变化。",
+    "访问第三方网站、下载软件、购买产品、参与活动或使用其他外部服务时，请自行了解相关提供者的服务条件、隐私政策及适用要求。",
+    { heading: "5.2 第三方登录与技术服务", id: "third-party-content-2" },
+    "GoFurry 通过 LibreCosta 账号服务提供登录授权。用户可以根据 LibreCosta 账号服务提供的功能，选择使用 GitHub、Google 等第三方身份服务。",
+    "第三方登录、基础设施、数据服务、开源软件及其他技术服务的使用，不代表相关提供者对 GoFurry、其收录内容或用户行为作出认可、担保或推荐。",
+    "相关品牌、商标及服务名称归各自权利人所有。",
+    { heading: "5.3 用户身份与表达", id: "third-party-content-3" },
+    "用户自行设置的显示名称、头像及其他公开资料，由相应用户提供或选择。",
+    "除非 GoFurry 另有明确说明，用户账户及其公开资料不代表 GoFurry、LibreCosta 或其他组织的官方身份、立场或认可。",
+    "用户不得通过冒用他人身份、擅自使用受保护的作品或标识、伪造授权关系等方式误导其他人。",
+  ] },
+  { id: "commercial-disclosure", title: "广告与商业声明", blocks: [
+    "GoFurry 为商业运营的平台，可以依法通过广告、赞助、商业合作及其他产品与服务获得收入。",
+    "我们提供与 Furry 社群及相关文化、产品和服务有关的直接广告合作。",
+    "付费广告、赞助推荐及其他依法需要披露的商业推广内容将具有明确标识，并应符合 GoFurry 的内容规范及适用法律。",
+    "广告主及合作方应确保其提供的内容、素材、宣传主张及相关产品或服务具有必要的权利、资质及合法依据。",
+    "商业合作可以包含约定的展示位置、推广形式及展示期限。我们不会因商业合作而伪造或篡改实际观测所得的历史价格、在线人数、网站状态及其他客观记录。",
+    "商业合作不改变第三方内容的知识产权归属，也不当然构成 GoFurry 对相关产品或服务的质量、安全性或适用性的保证。",
+    "具体合作条件以有关各方依法确认的协议为准。",
+    "[广告合作](/zh/advertising)",
+  ] },
+  { id: "rights-notices", title: "权利通知与侵权处理", blocks: [
+    { heading: "7.1 适用范围", id: "rights-notices-1" },
+    "如果您认为 GoFurry 展示、收录、存储或链接的内容侵犯了您的合法权益，您可以向我们提交通知。",
+    "可以提交通知的事项包括：",
+    { items: [
+      "著作权及相关权利侵权；",
+      "商标、品牌标识及其他商业标识侵权；",
+      "原创角色、插画、委托作品或其他创作成果被未经授权使用；",
+      "用户头像、显示名称或其他资料涉及侵权、身份冒用或误导；",
+      "姓名、肖像、名誉、隐私及其他人格权益受到侵害；",
+      "其他依法需要处理的权利侵害。",
+    ] },
+    "如果您仅希望更正资料、更新链接或补充来源，也可以直接通过联系我们页面提交，无须按照正式侵权通知程序办理。",
+    { heading: "7.2 通知方式", id: "rights-notices-2" },
+    "权利人或其授权代理人可以通过以下官方邮箱提交通知。",
+    { headers: ["项目", "内容"], rows: [
+      ["联系邮箱", "[contact@librecosta.com](mailto:contact@librecosta.com)"],
+      ["建议邮件主题", "GoFurry 权利通知"],
+    ] },
+    "[发送邮件](mailto:contact@librecosta.com?subject=GoFurry%20%E6%9D%83%E5%88%A9%E9%80%9A%E7%9F%A5)",
+    { heading: "7.3 通知内容", id: "rights-notices-3" },
+    "请根据实际情况提供以下信息：",
+    { ordered: true, items: [
+      "权利人的真实身份、有效联系方式，以及授权代理人的身份与代理权限（如适用）。",
+      "涉及的 GoFurry 页面链接及相关内容所在位置。",
+      "涉及用户账户时，可提供相关 UID、显示名称、头像链接、截图及发现时间等有助于定位的信息。",
+      "所主张权利的说明，以及能够支持权利归属或授权关系的材料。",
+      "构成侵权的初步证据及相关情况说明。",
+      "希望采取的处理措施。",
+      "对通知内容真实性、准确性及合法性的声明。",
+    ] },
+    "可以用于核实的材料包括原始发布页面、创作记录、原始文件、授权协议、委托记录、商标注册资料及其他能够证明相关权利的资料。",
+    "请仅提供核实和处理请求所需的信息。普通资料纠错通常无须提供身份证件。",
+    "确需提供身份材料或其他敏感资料时，请先通过官方邮箱确认适当的提供方式。请勿公开发布身份证件、私人联系方式、账号密码、验证码或其他敏感凭据。",
+    { heading: "7.4 处理流程", id: "rights-notices-review" },
+    "**提交通知 → 核实资料 → 必要处置 → 处理反馈**",
+    "我们会根据通知内容、初步证据、所涉服务的性质及适用法律，及时核实并采取必要措施。",
+    "根据具体情况，处理措施可能包括：",
+    { items: [
+      "更正资料、补充来源或调整署名；",
+      "限制相关内容的展示或访问；",
+      "移除头像、图片、文字或其他相关内容；",
+      "断开相关链接；",
+      "限制相关账户功能或采取其他必要的账户管理措施；",
+      "依法采取的其他措施。",
+    ] },
+    "如果提交的资料不足以定位相关内容或判断请求，我们可能要求补充必要信息。",
+    "我们会在适用法律要求的范围内，将相关通知转送给涉及的用户或其他相关方，并采取合理措施减少不必要的个人信息披露。",
+    { heading: "7.5 异议与恢复", id: "rights-notices-5" },
+    "如果您认为相关内容未构成侵权，或有关措施存在错误，您可以通过官方邮箱提交异议声明。",
+    "异议声明应包括您的真实身份、有效联系方式、涉及的内容、异议理由及能够初步证明不存在侵权行为的材料。",
+    "我们会根据适用法律审查相关声明，并在依法需要时将其转送给通知人，告知其可以向有关部门投诉或向人民法院提起诉讼等依法可用的救济途径。",
+    "在适用法律规定的情形下，如果我们在异议声明转送到达权利人后的合理期限内，未收到权利人已经投诉或提起诉讼的通知，我们将及时终止基于该权利通知采取的相关措施。",
+    "内容仍应符合其他适用法律及 GoFurry 服务规则。具有其他独立合法依据的限制措施可以继续适用。",
+    { heading: "7.6 通知责任", id: "rights-notices-6" },
+    "请诚信行使权利，并确保所提交的通知、异议声明及相关材料真实、准确且具有合法依据。",
+    "错误通知、虚假声明、伪造材料或恶意滥用权利保护程序，可能导致他人受到损害。相关责任依适用法律确定。",
+    "GoFurry 对权利通知采取的临时措施或平台管理决定，不替代有权机关对权利归属及侵权责任作出的最终认定。",
+  ] },
+  { id: "legal-contact", title: "法律联系", blocks: [
+    "如您对本声明、知识产权、内容来源、开源许可、商业合作或其他法律事项有任何疑问，请通过以下方式联系我们。",
+    "**成都远岸开物科技有限公司**",
+    "LibreCosta · GoFurry",
+    "[contact@librecosta.com](mailto:contact@librecosta.com)",
+    "涉及个人信息处理、访问、更正、删除及其他隐私权利的请求，请同时参阅《GoFurry 隐私政策》。",
+    "涉及 LibreCosta 账号服务的请求，请参阅相应的账号服务条款与隐私政策。",
+    "相关页面：",
+    { items: [
+      "[联系我们](/zh/contact)",
+      "[GoFurry 服务条款](/zh/terms)",
+      "[GoFurry 隐私政策](/zh/privacy)",
+      "[LibreCosta 账号服务条款](https://accounts.librecosta.com/terms)",
+      "[LibreCosta 隐私政策](https://accounts.librecosta.com/privacy)",
+    ] },
+  ] },
+] satisfies LegalSection[]
 
-export const legalCopy = {
-  zh: {
-    operator: '运营主体',
-    operatorRows: { company: '运营主体', brand: '企业品牌', product: '产品名称', site: 'GoFurry 网站', corporate: '企业官网', email: '官方邮箱' },
-    intellectualProperty: '品牌与知识产权',
-    brand: [
-      'GoFurry 与 LibreCosta 的品牌名称、标识、原创设计、软件及其他依法受到保护的成果，其知识产权归相应权利人所有。',
-      '未经授权，不得冒用相关品牌及标识，虚构官方身份，或使他人误认为存在未经确认的合作、赞助或认可关系。正常的名称引用、链接分享、依法允许的使用及开源许可证授予的权利，不受上述限制。',
-    ],
-    sources: '内容与数据来源',
-    sourceIntro: 'GoFurry 通过公开资料、编辑整理、依法取得的数据及实际观测维护网站、游戏与活动等内容。',
-    sourceHeaders: ['来源', '用途与取得方式'],
-    sourceRows: [
-      ['community', '网站与社区', '资料来自网站、社区运营方的公开信息及编辑核对。通过 Harvest V2 观测已收录网址的 HTTP、DNS、TLS 和域名注册资料（RDAP），记录能够验证的技术事实及变化。'],
-      ['steam', 'Steam', 'Harvest V2 获取 Steam 商店资料、公开价格与折扣、发行信息及官方动态，并定时采集在线玩家数量。价格历史和玩家趋势基于实际采样，发行历史也参考官方资料。'],
-      ['stores', '其他游戏发行渠道', '编辑收录 itch.io、Epic Games Store、GOG、Google Play、App Store、Roblox 或开发者官网等实际来源链接与公开发行资料。'],
-      ['media', '第三方游戏媒体', '游戏封面、截图、视频和公告媒体由相关发行渠道、开发者或权利人提供或公开发布。具体来源随作品和素材而异。'],
-      ['events', '活动资料', '编辑依据活动官方页面和主办方发布的信息整理活动名称、安排、状态及相关链接。'],
-      ['weather', '和风天气（QWeather）', '为起始页提供实况天气数据。天气结果保留供应商署名及其返回的其他版权声明。'],
-      ['dbip', 'DB-IP IP to City Lite', 'IP 地理定位数据由 DB-IP 提供。GoFurry 在本地使用该数据估算城市级位置。'],
-      ['geonames', 'GeoNames', 'GoFurry 使用 GeoNames 的 cities5000 开放数据生成本地索引，用于城市搜索及最近城市匹配。'],
-    ],
-    sourceLimits: '历史资料与观测可能和当前情况不同。缺少网站观测不表示网站已经停止运行。此处标注来源仅用于说明资料出处。公开可访问的资料仍可能受知识产权、许可证或服务条件约束，复制或商业再分发前应核实相应的权利与许可。',
-    licenses: '开源软件与许可',
-    licenseIntro: 'GoFurry 源码仓库采用 BSD 3-Clause 许可证。随附的第三方代码、图标及字体适用各自的许可证和版权声明。',
-    repository: 'GoFurry 源码仓库',
-    licenseHeaders: ['软件或资源', '许可证与版权声明'],
-    licenseCopy: [
-      '开源许可适用于其覆盖的软件及文件。品牌、运营数据、第三方内容及媒体素材的使用仍须遵守各自的权利与许可。',
-      'GoFurry 服务条款保留相应开源许可证已经授予的权利。',
-    ],
-    independence: '第三方内容与独立性',
-    thirdParty: [
-      'GoFurry 收录和展示的网站、游戏、活动、品牌标识、媒体及其他第三方资料，其相关权利仍归相应权利人所有。',
-      '除明确标注的合作关系外，内容收录、推荐、资料展示或链接不代表 GoFurry 与相关第三方存在隶属、代理、赞助或其他商业关系。',
-      'GoFurry 提供内容查找和资料整理服务。第三方产品与服务仍由相应提供者运营，使用条件以相关权利人、运营者及适用法律为准。',
-    ],
-    advertising: '广告与商业声明',
-    commercial: [
-      'GoFurry 为商业运营的平台，可以依法通过广告、赞助、商业合作及其他产品与服务获得收入。我们提供与 Furry 社群及相关文化、产品和服务有关的直接广告合作。',
-      '付费广告及赞助推荐具有明确标识，并应符合GoFurry 的内容规范及适用法律。商业合作不改变第三方内容的知识产权归属，具体合作条件以双方依法确认的协议为准。',
-    ],
-    advertisingLink: '广告合作',
-    notices: '权利通知与侵权处理',
-    submission: '通知方式',
-    submissionText: '权利人或其授权代理人可以通过官方邮箱提交通知。',
-    subjectLabel: '邮件主题',
-    subject: 'GoFurry 权利通知',
-    send: '发送邮件',
-    information: '通知内容',
-    items: [
-      '权利人或授权代理人的真实身份及有效联系方式。',
-      '涉及的 GoFurry 页面链接及相关内容在页面中的位置。',
-      '权利归属说明、必要的授权材料及构成侵权的初步证据。',
-      '希望采取的处理措施。',
-      '对通知内容真实性与合法性的说明。',
-    ],
-    necessary: '请根据适用法律和实际情况提供核实所需的资料。普通资料纠错通常无须提供身份证件。确需提供身份材料时，请先通过官方邮箱确认适当的提供方式，避免在公开页面或社交媒体披露。',
-    review: '处理流程',
-    steps: ['提交通知', '核实资料', '必要处置', '处理反馈'],
-    procedure: [
-      '我们会根据实际情况及适用法律及时处理通知，并采取必要措施，如纠正资料、限制展示、断开链接或移除内容。',
-      '对于依法适用的通知转送、异议声明和恢复程序，我们将按照相应法律要求处理。错误通知及相关声明的责任依适用法律确定。',
-    ],
-    contact: '法律联系',
-    contactLink: '联系我们',
-    terms: '服务条款',
-    privacy: '隐私政策',
-  },
-  en: {
-    operator: 'Website Operator',
-    operatorRows: { company: 'Legal operator', brand: 'Company brand', product: 'Product', site: 'GoFurry website', corporate: 'Company website', email: 'Official email' },
-    intellectualProperty: 'Brands and Intellectual Property',
-    brand: [
-      'Intellectual property rights in GoFurry and LibreCosta names, marks, original designs, software, and other protected works belong to their respective rights holders.',
-      'Without authorization, you must not misuse those names or marks, impersonate us, or falsely imply an affiliation, sponsorship, or endorsement. Lawful references, sharing links, other uses permitted by law, and rights granted by open-source licenses remain permitted.',
-    ],
-    sources: 'Content and Data Sources',
-    sourceIntro: 'GoFurry maintains website, game, and event listings using public sources, editorial research, lawfully obtained data, and direct observations.',
-    sourceHeaders: ['Source', 'How we obtain and use it'],
-    sourceRows: [
-      ['community', 'Websites and communities', 'We use public information from website and community operators, with editorial review. Harvest V2 observes HTTP, DNS, TLS, and domain registration data (RDAP) for listed sites, recording verifiable technical facts and changes.'],
-      ['steam', 'Steam', 'Harvest V2 obtains Steam store information, public prices and discounts, release details, and official updates. It samples concurrent player counts on a schedule. Price histories and player trends use recorded samples, and release histories also draw on official information.'],
-      ['stores', 'Other game distribution channels', 'Editors record source links and public release details from channels such as itch.io, Epic Games Store, GOG, Google Play, the App Store, Roblox, and developer websites.'],
-      ['media', 'Third-party game media', 'Release channels, developers, or rights holders supply or publicly release covers, screenshots, videos, and announcement media. Sources vary by title and asset.'],
-      ['events', 'Event organizers', 'Our editors use official event pages and organizers’ announcements for names, schedules, status, and links.'],
-      ['weather', 'QWeather', 'Provides current conditions for Start. Weather results carry the provider credit and any additional copyright notices supplied with the data.'],
-      ['dbip', 'DB-IP IP to City Lite', 'IP geolocation by DB-IP. GoFurry uses this data locally for approximate city-level geolocation.'],
-      ['geonames', 'GeoNames', 'GoFurry builds a local index from the GeoNames cities5000 open dataset for city searches and nearest-city matching.'],
-    ],
-    sourceLimits: 'Historical records and observations can differ from current conditions. A gap in website observations does not establish that a site stopped operating. Source credits identify where material comes from. Publicly accessible material may still be subject to intellectual property rights, licenses, or service terms. Check the relevant rights and permissions before copying or redistributing it commercially.',
-    licenses: 'Open-source Software and Licenses',
-    licenseIntro: 'The GoFurry source repository uses the BSD 3-Clause License. Third-party code, icons, and fonts carry their own licenses and copyright notices.',
-    repository: 'GoFurry source repository',
-    licenseHeaders: ['Software or resource', 'Licenses and copyright notices'],
-    licenseCopy: [
-      'Open-source licenses apply to the software and files they cover. Brands, operational data, third-party content, and media remain subject to their respective rights and permissions.',
-      'The GoFurry Terms of Service preserve the rights granted by the applicable open-source licenses.',
-    ],
-    independence: 'Third-party Content and Independence',
-    thirdParty: [
-      'Rights in the websites, games, events, marks, media, and other third-party material listed or displayed by GoFurry remain with their respective rights holders.',
-      'Apart from expressly identified partnerships, a listing, recommendation, display, or link does not imply affiliation, agency, sponsorship, or another commercial relationship with GoFurry.',
-      'GoFurry helps users discover and find information. Third-party products and services continue to be operated by their respective providers under the conditions set by the relevant rights holders, operators, and applicable law.',
-    ],
-    advertising: 'Advertising and Commercial Disclosure',
-    commercial: [
-      'GoFurry is a commercial platform and may earn revenue from advertising, sponsorships, partnerships, and other lawfully offered products and services. We offer direct advertising partnerships relevant to the furry community, its culture, and related products and services.',
-      'Paid ads and sponsored recommendations are clearly identified and must meet GoFurry’s content requirements and applicable law. Commercial arrangements leave ownership of third-party intellectual property with the relevant rights holders. Specific conditions are governed by the agreement confirmed by both parties.',
-    ],
-    advertisingLink: 'Advertising',
-    notices: 'Rights Notices and Infringement',
-    submission: 'Submitting a Notice',
-    submissionText: 'Rights holders or their authorized representatives may send a notice to our official email address.',
-    subjectLabel: 'Email subject',
-    subject: 'GoFurry Rights Notice',
-    send: 'Send email',
-    information: 'Information to Provide',
-    items: [
-      'The real identity and valid contact details of the rights holder or authorized representative.',
-      'Links to the GoFurry pages at issue and the location of the material on those pages.',
-      'An explanation of ownership, any necessary authorization, and preliminary evidence of infringement.',
-      'The action you would like us to take.',
-      'A statement concerning the accuracy and legality of the notice.',
-    ],
-    necessary: 'Provide the information needed to verify your notice under applicable law and the circumstances. Routine listing corrections generally do not require identity documents. If identification materials are necessary, use our official email to arrange an appropriate way to provide them and avoid disclosing them publicly or on social media.',
-    review: 'Review and Response',
-    steps: ['Submit a Notice', 'Review the Information', 'Take Appropriate Action', 'Provide a Response'],
-    procedure: [
-      'We review notices promptly in light of the circumstances and applicable law, and take necessary action, such as correcting information, restricting display, disabling links, or removing material.',
-      'Where notice forwarding, objections, or restoration procedures apply, we follow the relevant legal requirements. Liability for incorrect notices and related statements is determined under applicable law.',
-    ],
-    contact: 'Legal Contact',
-    contactLink: 'Contact',
-    terms: 'Terms of Service',
-    privacy: 'Privacy Policy',
-  },
-} as const
+const en = [
+  { id: "website-operator", title: "Website Operator", blocks: [
+    "GoFurry is a platform for discovering furry culture and resources under the LibreCosta brand. It is operated by the following entity.",
+    { headers: ["Item", "Information"], rows: [
+      ["Legal operator", "成都远岸开物科技有限公司 (Chengdu Yuanan Kaiwu Technology Co., Ltd.)"],
+      ["Company brand", "LibreCosta"],
+      ["Product", "GoFurry"],
+      ["GoFurry website", "[gofurry.com](https://gofurry.com)"],
+      ["Company website", "[librecosta.com](https://librecosta.com)"],
+      ["Official email", "[contact@librecosta.com](mailto:contact@librecosta.com)"],
+    ] },
+    "GoFurry uses LibreCosta account services for authentication, sign-in authorization, and related account security features. LibreCosta accounts and GoFurry product accounts are governed by their respective terms of service and privacy policies.",
+    "This Legal Notice describes GoFurry’s operator, intellectual property, content and data sources, open-source licenses, commercial relationships, and procedures for handling rights notices.",
+  ] },
+  { id: "intellectual-property", title: "Brands and Intellectual Property", blocks: [
+    { heading: "2.1 Brands and Original Works", id: "intellectual-property-1" },
+    "Intellectual property rights in the GoFurry and LibreCosta names, marks, original designs, software, interfaces, text, graphics, and other protected works belong to their respective rights holders.",
+    "GoFurry holds rights, to the extent protected by applicable law, in its original writing, translations, classification, selection, organization, presentation, and visualization of information about websites, games, events, and other resources.",
+    "Without authorization, you must not misuse these names or marks, impersonate us, or falsely imply an affiliation, partnership, agency relationship, sponsorship, or endorsement.",
+    "Lawful references, sharing links, other uses permitted by law, and rights granted by open-source licenses remain permitted.",
+    { heading: "2.2 User Profiles and User Content", id: "intellectual-property-2" },
+    "Users retain their respective rights in avatars, display names, original characters, illustrations, text, and other submitted content in which they lawfully hold rights. Submitting content to GoFurry does not automatically transfer intellectual property rights to GoFurry.",
+    "Users must have the necessary rights or permissions for the content they submit or use and must respect the legitimate interests of creators, character rights holders, and other relevant parties.",
+    "For commissioned works, collaborative works, licensed works, or works incorporating third-party materials, ownership and permitted uses depend on applicable law, license conditions, and agreements between the relevant parties. Purchasing or commissioning a work, or possessing a copy of it, does not automatically confer all intellectual property rights in that work.",
+    "To provide, maintain, and improve the services used by users, GoFurry may store, reproduce, convert, crop, resize, cache, transmit, and display submitted content as necessary within the scope of the GoFurry Terms of Service.",
+    "Unless separately authorized or otherwise permitted by law, GoFurry does not acquire the right to use submitted content for standalone merchandise, commercial endorsements, resale, or artificial intelligence model training merely because a user submitted it.",
+    { heading: "2.3 Public Display and Use of Content", id: "intellectual-property-3" },
+    "User profiles, avatars, and other content may be publicly displayed according to product features and user settings.",
+    "The ability to access, search for, preview, or retrieve content through a direct link does not mean that its rights holder has waived any rights or that others may freely copy, modify, republish, commercially exploit, or otherwise use it.",
+    "An avatar, display name, UID, or other account identifier does not by itself establish verified identity, ownership of rights, or official endorsement.",
+  ] },
+  { id: "data-sources", title: "Content and Data Sources", blocks: [
+    { heading: "3.1 Sources of Information", id: "data-sources-1" },
+    "GoFurry maintains information about websites, games, events, historical records, and other resources through public sources, editorial research, automated collection, lawfully obtained data, and direct observations.",
+    "Sources, update methods, and availability may vary between different types of information.",
+    { headers: ["Source", "How we obtain and use it"], rows: [
+      ["Websites and communities", "We use public information from website and community operators, together with editorial review. Harvest V2 observes HTTP, DNS, TLS, and domain registration data (RDAP) for listed websites to record verifiable technical facts and changes."],
+      ["[Steam](https://store.steampowered.com/)", "Harvest V2 obtains Steam store information, public prices and discounts, release details, official updates, and related media. It samples concurrent player counts on a schedule. Price histories and player trends use recorded samples, and release histories also draw on official information."],
+      ["Other game distribution channels", "Editors record source links and public release details from itch.io, Epic Games Store, GOG, Google Play, the App Store, Roblox, developer websites, and other relevant sources."],
+      ["Third-party game media", "Distribution channels, developers, publishers, or rights holders supply or publicly release game covers, screenshots, videos, promotional artwork, and announcement media. Sources vary by title and asset."],
+      ["Event information", "Our editors use official event pages and organizers’ announcements to compile names, dates, locations, schedules, status, and related links."],
+      ["[QWeather](https://www.qweather.com/)", "Provides current weather conditions for Start. Weather results retain the provider credit and any additional copyright notices supplied with the data."],
+      ["[DB-IP IP to City Lite](https://db-ip.com/db/download/ip-to-city-lite?utm_source=chatgpt.com)", "[IP Geolocation by DB-IP](https://db-ip.com/). GoFurry uses this dataset locally for approximate city-level geolocation. The data is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)."],
+      ["[GeoNames](https://www.geonames.org/export/?utm_source=chatgpt.com)", "GoFurry builds a local index from the GeoNames cities5000 open dataset for city searches and nearest-city matching. The data is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)."],
+      ["User-provided information", "Profile information, avatars, listing corrections, and other permitted content voluntarily submitted by users. Ownership and permitted uses are determined by applicable law and the Terms of Service."],
+    ] },
+    { heading: "3.2 Automated Collection and Historical Records", id: "data-sources-2" },
+    "GoFurry uses automated systems to obtain, organize, update, and observe certain publicly available information, together with editorial review and maintenance.",
+    "Automated collection may be affected by changes at the source, access conditions, network availability, sampling frequency, and technical limitations. Information may be delayed, incomplete, duplicated, misidentified, or otherwise inaccurate.",
+    "Historical records reflect information obtained or observations made at particular times and may differ from current conditions. A gap in website observations does not establish that a website has stopped operating. Missing price or player-count records do not indicate a value of zero.",
+    "For prices, discounts, release status, event schedules, concurrent player counts, website availability, and other changing information, please also consult the latest information from the relevant provider.",
+    { heading: "3.3 Content Classification and Completeness", id: "data-sources-3" },
+    "To maintain comprehensive records, content curated, edited, or automatically collected by GoFurry may cover works, websites, games, events, and cultural materials with different levels of age suitability, including content marked as NSFW.",
+    "GoFurry classifies and manages the display of content using its characteristics, source information, and editorial judgment, with corresponding content filters and access controls.",
+    "Content classifications help users understand and choose what they wish to view. They may differ from classifications used by third-party platforms, publishers, rating organizations, or different jurisdictions.",
+    "User-submitted content is subject to separate community content rules. All user avatars and display names must meet SFW requirements. The scope of GoFurry’s official catalog does not expand what users are permitted to publish.",
+    "Please refer to the GoFurry Terms of Service for detailed rules concerning content access, age requirements, and user content.",
+    { heading: "3.4 Attribution and Conditions of Use", id: "data-sources-4" },
+    "Source credits identify where information comes from, who provides it, and relevant licensing information.",
+    "Material that is publicly accessible, available through automated means, or included in GoFurry may remain subject to copyright, trademark rights, database rights, license agreements, service terms, or other applicable legal protections.",
+    "Attribution alone does not grant additional permission. Please check the relevant rights and license conditions before copying, republishing, extracting in bulk, commercially using, or redistributing such material.",
+    "These statements do not restrict the use of facts that are not subject to exclusive rights or uses otherwise permitted by applicable law.",
+  ] },
+  { id: "licenses", title: "Open-source Software and Licenses", blocks: [
+    "The GoFurry source repository is licensed under the BSD 3-Clause License. Third-party code, components, icons, fonts, and other resources used or included in the project are subject to their respective licenses and copyright notices.",
+    "The following table identifies selected software and resources and their applicable licensing information.",
+    { heading: "Software and Resource Licenses", id: "software-licenses" },
+    { notices: true, headers: ["软件或资源 / Software or resource", "许可证与版权声明 / Licenses and copyright notices"], rows: [
+      ["GoFurry", "[BSD 3-Clause](/License/gofurry.txt)"],
+      ["LibreCosta Website", "[BSD 3-Clause](/License/librecosta-website.txt)"],
+      ["Tool4Furry", "[BSD 3-Clause](/License/tool4furry-editorial-links.txt)"],
+      ["TuneShape — 轮播渲染 / Carousel renderer", "[MIT](/License/tuneshape-liquid-carousel.txt)"],
+      ["TuneShape — 阅读进度条 / Scroll gauge", "[MIT](/License/tuneshape-scroll-gauge.txt)"],
+      ["QWeather Icons", "[© QWeather](https://icons.qweather.com/en/about/?utm_source=chatgpt.com) · [代码 / Code — MIT](/weather/LICENSE.txt) · [图标设计 / Icon design — CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)"],
+      ["Phosphor Icons", "[MIT](/License/phosphor-icons.txt)"],
+      ["Inter", "[SIL Open Font License 1.1](/License/inter-OFL.txt)"],
+      ["Noto Sans SC", "[SIL Open Font License 1.1](/License/noto-sans-sc-OFL.txt)"],
+      ["Manrope", "[SIL Open Font License 1.1](/License/manrope-OFL.txt)"],
+      ["Nunito", "[SIL Open Font License 1.1](/brand/nunito-OFL.txt)"],
+    ] },
+    "The applicable licenses and accompanying files contain the full licensing conditions, copyright notices, disclaimers, and other requirements.",
+    "Open-source licenses apply to the software and files they cover. Unless expressly provided by the relevant license, GoFurry’s brands and marks, operational data, service configurations, user profiles, user content, third-party information, and media assets do not automatically fall under the same license when source code is made available.",
+    "When using, modifying, or distributing open-source software, please comply with the applicable licenses, including requirements to retain copyright notices, license texts, and attribution.",
+    "The GoFurry Terms of Service preserve the rights granted by applicable open-source licenses.",
+    "[GoFurry source repository](https://github.com/librecosta/gofurry)",
+  ] },
+  { id: "third-party-content", title: "Third-party Content and Independence", blocks: [
+    { heading: "5.1 Third-party Material and External Links", id: "third-party-content-1" },
+    "Rights in the websites, games, events, marks, titles, characters, images, videos, announcements, and other third-party materials listed or displayed by GoFurry remain with their respective rights holders.",
+    "Except where a relationship is expressly identified, a listing, recommendation, display, technical observation, or link does not imply affiliation, agency, sponsorship, authorization, endorsement, or another commercial relationship with GoFurry.",
+    "GoFurry helps users discover and organize information and provides related features. Third-party products and services are independently operated by their respective providers. Their content, availability, security, transaction conditions, and rules may change at any time.",
+    "When visiting third-party websites, downloading software, purchasing products, attending events, or using other external services, please review the relevant provider’s terms, privacy policies, and applicable requirements.",
+    { heading: "5.2 Third-party Sign-in and Technology Services", id: "third-party-content-2" },
+    "GoFurry provides sign-in authorization through LibreCosta account services. Depending on the features available through LibreCosta, users may choose to use third-party identity providers such as GitHub and Google.",
+    "The use of third-party sign-in, infrastructure, data services, open-source software, or other technology services does not imply that their providers endorse, guarantee, or recommend GoFurry, its listings, or its users’ activities.",
+    "All relevant brands, trademarks, and service names belong to their respective rights holders.",
+    { heading: "5.3 User Identity and Expression", id: "third-party-content-3" },
+    "Display names, avatars, and other public profile information are provided or selected by the respective users.",
+    "Unless GoFurry expressly states otherwise, user accounts and their public profiles do not represent the official identity, views, or endorsement of GoFurry, LibreCosta, or any other organization.",
+    "Users must not mislead others by impersonating another person, using protected works or marks without the necessary permission, fabricating authorization, or engaging in similar conduct.",
+  ] },
+  { id: "commercial-disclosure", title: "Advertising and Commercial Disclosure", blocks: [
+    "GoFurry is a commercial platform and may earn revenue from advertising, sponsorships, business partnerships, and other lawfully offered products and services.",
+    "We offer direct advertising partnerships relevant to the furry community, its culture, and related products and services.",
+    "Paid advertisements, sponsored recommendations, and other commercial promotions requiring disclosure will be clearly identified and must comply with GoFurry’s content requirements and applicable law.",
+    "Advertisers and partners must have the necessary rights, qualifications, and lawful grounds for the content, assets, promotional claims, products, and services they provide.",
+    "Commercial arrangements may include agreed placements, promotional formats, and display periods. We will not fabricate or manipulate observed historical prices, concurrent player counts, website status, or other factual records in exchange for commercial consideration.",
+    "Commercial arrangements do not change ownership of third-party intellectual property or automatically constitute a guarantee by GoFurry of the quality, safety, or suitability of the relevant products or services.",
+    "Specific arrangements are governed by the agreements lawfully established between the relevant parties.",
+    "[Advertising](/advertising)",
+  ] },
+  { id: "rights-notices", title: "Rights Notices and Infringement", blocks: [
+    { heading: "7.1 Scope", id: "rights-notices-1" },
+    "If you believe that content displayed, listed, stored, or linked by GoFurry infringes your lawful rights or interests, you may submit a notice to us.",
+    "Matters that may be reported include:",
+    { items: [
+      "Copyright and related rights infringement.",
+      "Infringement involving trademarks, brand marks, or other commercial identifiers.",
+      "Unauthorized use of original characters, illustrations, commissioned works, or other creative works.",
+      "Infringement, impersonation, or misleading information involving avatars, display names, or other profile information.",
+      "Violations of rights relating to names, likenesses, reputation, privacy, or other personal interests.",
+      "Other violations of rights requiring action under applicable law.",
+    ] },
+    "If you simply wish to correct information, update a link, or provide an additional source, you may contact us directly without following the formal infringement notice procedure.",
+    { heading: "7.2 Submitting a Notice", id: "rights-notices-2" },
+    "Rights holders or their authorized representatives may submit a notice through our official email address.",
+    { headers: ["Item", "Details"], rows: [
+      ["Email", "[contact@librecosta.com](mailto:contact@librecosta.com)"],
+      ["Suggested subject", "GoFurry Rights Notice"],
+    ] },
+    "[Send email](mailto:contact@librecosta.com?subject=GoFurry%20Rights%20Notice)",
+    { heading: "7.3 Information to Provide", id: "rights-notices-3" },
+    "Please provide the following information as applicable:",
+    { ordered: true, items: [
+      "The rights holder’s real identity and valid contact details, together with the identity and authority of any authorized representative.",
+      "Links to the relevant GoFurry pages and the location of the material at issue.",
+      "For matters involving user accounts, identifying details such as the relevant UID, display name, avatar URL, screenshots, and the time the material was discovered.",
+      "A description of the rights claimed and supporting evidence of ownership or authorization.",
+      "Preliminary evidence of infringement and an explanation of the circumstances.",
+      "The action you would like us to take.",
+      "A statement concerning the truthfulness, accuracy, and legality of the notice.",
+    ] },
+    "Supporting materials may include original publication pages, creation records, source files, license agreements, commission records, trademark registrations, and other evidence of the relevant rights.",
+    "Please provide only the information necessary to verify and process your request. Routine information corrections generally do not require identity documents.",
+    "If identification documents or other sensitive information are necessary, please contact us through our official email address first to arrange an appropriate method of submission. Do not publicly disclose identification documents, private contact details, account passwords, verification codes, or other sensitive credentials.",
+    { heading: "7.4 Review and Response", id: "rights-notices-review" },
+    "**Submit a Notice → Review the Information → Take Necessary Action → Provide a Response**",
+    "We will promptly review the notice and take necessary measures in light of its contents, the preliminary evidence, the nature of the service involved, and applicable law.",
+    "Depending on the circumstances, measures may include:",
+    { items: [
+      "Correcting information, adding sources, or updating attribution.",
+      "Restricting display of or access to the relevant material.",
+      "Removing avatars, images, text, or other material.",
+      "Disabling relevant links.",
+      "Restricting account features or taking other necessary account management measures.",
+      "Taking other measures required or permitted by applicable law.",
+    ] },
+    "If the information provided is insufficient to locate the material or assess the request, we may ask for additional information.",
+    "Where required by applicable law, we will forward the relevant notice to the affected user or other relevant parties and take reasonable steps to minimize unnecessary disclosure of personal information.",
+    { heading: "7.5 Objections and Restoration", id: "rights-notices-5" },
+    "If you believe that the material does not infringe the claimed rights or that action was taken in error, you may submit a statement of objection through our official email address.",
+    "Your statement should include your real identity, valid contact details, the relevant material, the reasons for your objection, and preliminary evidence supporting your position that no infringement occurred.",
+    "We will review the statement under applicable law and, where required, forward it to the notifying party and inform them of available remedies, including filing a complaint with the competent authorities or bringing legal proceedings.",
+    "Where applicable law so requires, if we do not receive notice that the rights holder has filed a complaint or initiated legal proceedings within a reasonable period after the forwarded statement reaches them, we will promptly terminate the measures taken on the basis of that rights notice.",
+    "The material remains subject to other applicable laws and GoFurry service rules. Restrictions supported by separate lawful grounds may remain in effect.",
+    { heading: "7.6 Responsibility for Notices", id: "rights-notices-6" },
+    "Please exercise your rights in good faith and ensure that notices, statements of objection, and supporting materials are truthful, accurate, and lawfully grounded.",
+    "Incorrect notices, false statements, fabricated materials, or malicious misuse of rights protection procedures may cause harm to others. Responsibility is determined under applicable law.",
+    "Interim measures or platform management decisions taken by GoFurry in response to a rights notice do not replace a final determination of ownership or liability by a competent authority.",
+  ] },
+  { id: "legal-contact", title: "Legal Contact", blocks: [
+    "If you have any questions about this Legal Notice, intellectual property, content sources, open-source licenses, commercial partnerships, or other legal matters, please contact us.",
+    "**Chengdu Yuanan Kaiwu Technology Co., Ltd.**",
+    "LibreCosta · GoFurry",
+    "[contact@librecosta.com](mailto:contact@librecosta.com)",
+    "For requests concerning personal information processing, access, correction, deletion, or other privacy rights, please also refer to the GoFurry Privacy Policy.",
+    "For requests concerning LibreCosta account services, please refer to the applicable account terms and privacy policy.",
+    "Related pages:",
+    { items: [
+      "[Contact](/contact)",
+      "[GoFurry Terms of Service](/terms)",
+      "[GoFurry Privacy Policy](/privacy)",
+      "[LibreCosta Account Terms of Service](https://accounts.librecosta.com/terms)",
+      "[LibreCosta Privacy Policy](https://accounts.librecosta.com/privacy)",
+    ] },
+  ] },
+] satisfies LegalSection[]
 
-function LegalTable({ caption, headers, rows }: {
-  caption: string
-  headers?: readonly [string, string]
-  rows: readonly (readonly [string, ReactNode, ReactNode])[]
-}) {
-  return <div className={styles.table}>
-    <Table caption={caption} hideCaption size="compact">
-      {headers && <thead><tr><th scope="col">{headers[0]}</th><th scope="col">{headers[1]}</th></tr></thead>}
-      <tbody>{rows.map(([id, name, detail]) => <tr key={id}>
-        <th scope="row">{name}</th>
-        <td>{detail}</td>
-      </tr>)}</tbody>
-    </Table>
-  </div>
-}
+export const legalUpdatedOn = '2026-12-22'
 
 export function Legal({ locale }: { locale: Locale }) {
-  const text = legalCopy[locale]
-  const zh = locale === 'zh'
-  const email = <Link href={contactMailto()}>{contactEmail}</Link>
-  const operatorRows = [
-    ['company', text.operatorRows.company, <><span lang="zh-Hans">成都远岸开物科技有限公司</span>{!zh && ' (Chengdu Yuanan Kaiwu Technology Co., Ltd.)'}</>],
-    ['brand', text.operatorRows.brand, 'LibreCosta'],
-    ['product', text.operatorRows.product, 'GoFurry'],
-    ['site', text.operatorRows.site, <Link href={goFurryOrigin}>{new URL(goFurryOrigin).hostname}</Link>],
-    ['corporate', text.operatorRows.corporate, <Link href={libreCostaOrigin}>{new URL(libreCostaOrigin).hostname}</Link>],
-    ['email', text.operatorRows.email, email],
-  ] as const
-  const bsd = 'BSD 3-Clause'
-  const licenseRows = [
-    ['gofurry', 'GoFurry', <Link href={goFurryRepository + '/blob/develop/LICENSE'}>{bsd}</Link>],
-    ['website', 'LibreCosta Website', <Link href="/License/librecosta-website.txt">{bsd}</Link>],
-    ['tool4furry', 'Tool4Furry', <Link href="/License/tool4furry-editorial-links.txt">{bsd}</Link>],
-    ['tuneshape', 'TuneShape', <span className={styles.links}>
-      <Link href="/License/tuneshape-liquid-carousel.txt">{zh ? '轮播渲染（MIT）' : 'Carousel renderer (MIT)'}</Link>
-      <Link href={goFurryRepository + '/blob/develop/apps/web/src/main/ui/TuneShape.LICENSE.txt'}>{zh ? '阅读进度条（MIT）' : 'Scroll gauge (MIT)'}</Link>
-    </span>],
-    ['weather', 'QWeather Icons', <span className={styles.links}>
-      <Link href="https://icons.qweather.com/en/about/">© QWeather</Link>
-      <Link href="/weather/LICENSE.txt">{zh ? '代码（MIT）' : 'Code (MIT)'}</Link>
-      <Link href={ccBy}>{zh ? '图标设计（CC BY 4.0）' : 'Icon design (CC BY 4.0)'}</Link>
-    </span>],
-    ['phosphor', 'Phosphor Icons', <Link href="/License/phosphor-icons.txt">MIT</Link>],
-    ['fonts', zh ? '字体及字标' : 'Fonts and wordmark', <span className={styles.links}>
-      <Link href="/License/inter-OFL.txt">Inter</Link>
-      <Link href="/License/noto-sans-sc-OFL.txt">Noto Sans SC</Link>
-      <Link href="/License/manrope-OFL.txt">Manrope</Link>
-      <Link href="/brand/nunito-OFL.txt">Nunito</Link>
-      <span>SIL OFL 1.1</span>
-    </span>],
-  ] as const
-
-  const sourceLinks: Record<string, string> = {
-    steam: 'https://store.steampowered.com/',
-    weather: 'https://www.qweather.com/',
-    dbip: 'https://db-ip.com/db/download/ip-to-city-lite',
-    geonames: 'https://www.geonames.org/export/',
-  }
-  return <LegalReading locale={locale} updatedOn={legalUpdatedOn}
-    sections={[
-    { id: 'website-operator', title: text.operator, body: <LegalTable caption={text.operator} rows={operatorRows} /> },
-    { id: 'intellectual-property', title: text.intellectualProperty, body: text.brand.map(p => <p key={p}>{p}</p>) },
-    { id: 'data-sources', title: text.sources, body: <>
-      <p>{text.sourceIntro}</p>
-      <LegalTable caption={text.sources} headers={text.sourceHeaders} rows={text.sourceRows.map(([id, name, description]) => {
-        const href = sourceLinks[id]
-        return [id,
-          href ? <Link href={href}>{name}</Link> : name,
-          <>{description}{id === 'weather' && <> <Link href={zh ? 'https://dev.qweather.com/docs/terms/attribution/' : 'https://dev.qweather.com/en/docs/terms/attribution/'}>
-            {zh ? '和风天气署名规则' : 'QWeather attribution requirements'}
-          </Link></>}{(id === 'dbip' || id === 'geonames') && <> <Link href={ccBy}>CC BY 4.0</Link></>}</>,
-        ]
-      })} />
-      <p>{text.sourceLimits}</p>
-    </> },
-    { id: 'licenses', title: text.licenses, body: <>
-      <p>{text.licenseIntro} <Link href={goFurryRepository}>{text.repository}</Link></p>
-      <LegalTable caption={text.licenses} headers={text.licenseHeaders} rows={licenseRows} />
-      {text.licenseCopy.map(p => <p key={p}>{p}</p>)}
-    </> },
-    { id: 'third-party-content', title: text.independence, body: text.thirdParty.map(p => <p key={p}>{p}</p>) },
-    { id: 'commercial-disclosure', title: text.advertising, body: <>
-      {text.commercial.map(p => <p key={p}>{p}</p>)}
-      <p><InternalLink to={localizedPath('/advertising', locale)}>{text.advertisingLink}</InternalLink></p>
-    </> },
-    { id: 'rights-notices', title: text.notices, body: <>
-      <h3>{text.submission}</h3>
-      <p>{text.submissionText}</p>
-      <div className={styles.email}>
-        <Link href={contactMailto(text.subject)}>{contactEmail}</Link>
-        <CopyContactEmail locale={locale} />
-        <ButtonLink href={contactMailto(text.subject)} size="compact">{text.send}</ButtonLink>
-      </div>
-      <p>{text.subjectLabel} <strong>{text.subject}</strong></p>
-      <h3>{text.information}</h3>
-      <ul>{text.items.map(item => <li key={item}>{item}</li>)}</ul>
-      <p>{text.necessary}</p>
-      <h3 id="rights-notices-review">{text.review}</h3>
-      <div className={styles.timeline}>
-        <ol role="list" aria-labelledby="rights-notices-review">
-          {text.steps.map((label, index) => <li key={label}>
-            <span aria-hidden="true">0{index + 1}</span>
-            <strong>{label}</strong>
-          </li>)}
-        </ol>
-      </div>
-      {text.procedure.map(p => <p key={p}>{p}</p>)}
-    </> },
-    { id: 'legal-contact', title: text.contact, body: <ul>
-      <li>{email}</li>
-      <li><InternalLink to={localizedPath('/contact', locale)}>{text.contactLink}</InternalLink></li>
-      <li><InternalLink to={localizedPath('/terms', locale)}>{text.terms}</InternalLink></li>
-      <li><InternalLink to={localizedPath('/privacy', locale)}>{text.privacy}</InternalLink></li>
-    </ul> },
-  ]} />
+  return <LegalReading locale={locale} updatedOn={legalUpdatedOn} sections={locale === 'zh' ? zh : en} />
 }

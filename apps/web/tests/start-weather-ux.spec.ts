@@ -56,7 +56,7 @@ test('weather UX: device permission is gesture-only, rounded POST resolves ID, w
   await expect(popup(page)).not.toContainText('https://')
   await popup(page).getByRole('button', { name: 'Choose city', exact: true }).click()
   await expect(popup(page).getByRole('link', { name: 'GeoNames', exact: true })).toBeVisible()
-  await expect(popup(page).getByRole('link', { name: 'DB-IP', exact: true })).toHaveCount(0)
+  await expect(popup(page).getByRole('link', { name: 'IP Geolocation by DB-IP', exact: true })).toHaveCount(0)
   await popup(page).getByRole('button', { name: 'Use network location' }).click()
   expect(await page.evaluate(k => localStorage.getItem(k), key)).toBeNull()
   expect(new URL(calls.at(-1)!).searchParams.toString()).toBe('lang=en')
