@@ -4,7 +4,7 @@ import type { Locale } from '../../locale-path'
 import { Button } from '../../main/ui/actions'
 import { SegmentedControl } from '../../main/ui/choices'
 import { ColorPicker } from '../../main/ui/color-picker'
-import { Avatar, type AvatarImages } from '../../main/ui/avatar/avatar'
+import { Avatar, type AvatarImages } from '../../account/avatar'
 import { AvatarEditor } from '../../main/ui/avatar/editor'
 import { variants, type AvatarFiles } from '../../main/ui/avatar/image'
 import { sampleImage, type Sample } from './avatar-samples'
@@ -147,7 +147,7 @@ export function Avatars() {
   const [locale, setLocale] = useState<Locale>('en')
   const t = copy[locale]
   return <Specimen id="avatars" title={t.title} description={t.intro}
-    sources={[['Avatar', 'main/ui/avatar/avatar.tsx'], ['Editor', 'main/ui/avatar/editor.tsx'], ['Color picker', 'main/ui/color-picker.tsx']]}
+    sources={[['Avatar', 'account/avatar.tsx'], ['Editor', 'main/ui/avatar/editor.tsx'], ['Color picker', 'main/ui/color-picker.tsx']]}
     usage={'<Avatar avatar={profile.avatar} size={40} shape="circle" />\n<AvatarEditor locale={locale} file={file} onSave={save} onClose={() => setFile(null)} />'}>
     <div className={styles.gallery} lang={locale}>
       <nav className={styles.row}>

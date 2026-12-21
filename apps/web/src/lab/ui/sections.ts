@@ -4,6 +4,7 @@ export type GallerySearchInput = SearchSchemaInput & Record<string, unknown>
 
 export const startSections = [
   ['foundation', 'Foundation'],
+  ['account', 'Account'],
   ['controls', 'Controls'],
   ['choices', 'Choices'],
   ['overlays', 'Overlays'],
@@ -27,6 +28,7 @@ export const mainSections = [
   ['overlays', 'Overlays'],
   ['feedback', 'Feedback'],
   ['avatars', 'Avatars'],
+  ['account', 'Account'],
   ['editorial', 'Editorial'],
   ['game-cards', 'Game cards'],
   ['collection-cards', 'Collection cards'],

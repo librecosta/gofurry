@@ -3,6 +3,7 @@ import { useStartPreferences } from '../../start/preferences'
 import { startMaterials } from '../../start/start-materials'
 import { ColorThemePicker } from '../../start/ui/color-theme-picker'
 import { StartSegmentedControl } from '../../start/ui/choice'
+import { StartAccount } from './start-account'
 import { startSections } from './sections'
 import { materialLabels, startSectionViews } from './start-sections'
 import styles from './start.module.scss'
@@ -12,8 +13,9 @@ const materials = startMaterials.map(value => ({ value, label: materialLabels[va
 
 export function StartGallery() {
   const section = route.useSearch().section ?? startSections[0][0]
-  const Section = startSectionViews[section]
   const { theme, setTheme, startMaterial, setStartMaterial, colorTheme, setColorTheme } = useStartPreferences()
+  if (section === 'account') return <StartAccount />
+  const Section = startSectionViews[section]
   return <div className={styles.layout} data-start-gallery>
     <aside className={styles.sidebar}>
       <nav aria-label="Start components">

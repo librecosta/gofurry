@@ -1,5 +1,5 @@
-import { useLayoutEffect, useRef, useState } from 'react'
-import amber from './amber.svg?no-inline'
+import { type CSSProperties, useLayoutEffect, useRef, useState } from 'react'
+import amber from '../main/ui/avatar/amber.svg?no-inline'
 import styles from './avatar.module.scss'
 
 export type AvatarShape = 'square' | 'soft-square' | 'circle'
@@ -14,7 +14,7 @@ type Props = {
 
 export function Avatar({ avatar, size, shape = 'circle', alt = '' }: Props) {
   const images = avatar?.small?.trim() && avatar.medium?.trim() && avatar.large?.trim() ? avatar : null
-  return <span className={styles.avatar} data-shape={shape} style={{ width: size, height: size }}
+  return <span className={styles.avatar} data-shape={shape} style={{ '--avatar-size': size + 'px' } as CSSProperties}
     role={alt ? 'img' : undefined} aria-label={alt || undefined} aria-hidden={!alt || undefined}>
     {images ? <Photo key={JSON.stringify(images)} images={images} size={size} />
       : <img alt="" src={amber} data-default="" />}

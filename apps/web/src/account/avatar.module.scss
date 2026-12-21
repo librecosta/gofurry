@@ -1,9 +1,11 @@
 .avatar {
   display: inline-block;
   flex: none;
+  width: var(--avatar-display-size, var(--avatar-size));
+  aspect-ratio: 1;
   overflow: hidden;
   vertical-align: middle;
-  background: var(--selected);
+  background: var(--selected, var(--overlay-selected-surface));
 
   &[data-shape='circle'] { border-radius: 50%; }
   &[data-shape='soft-square'] { border-radius: 12%; }

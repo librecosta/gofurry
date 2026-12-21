@@ -215,7 +215,7 @@ test('start: explicit language URLs own SSR metadata and ignore conflicting cook
     expect(response!.headers()['x-robots-tag']).toBe('noindex')
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex')
     await expect(page).toHaveTitle(locale === 'en' ? 'GoFurry · Start' : 'GoFurry · 起始页')
-    await expect(page.locator('[data-start-actions] > *')).toHaveCount(4)
+    await expect(page.locator('[data-start-actions] > *')).toHaveCount(3)
     await expect(page.locator('[data-start-logo]')).toHaveCSS('background-color', 'rgb(215, 220, 226)')
     await expect(page.locator('[data-start-filing]')).toHaveCount(0)
     await expect(page.getByRole('search')).toHaveAttribute('action', 'https://www.bing.com/search')
@@ -454,12 +454,15 @@ test('start: all categories remain reachable at 320/375/390/768px with no docume
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
 })
 
-test('start: the user menu contains only an inert sign-in placeholder with full exit', async ({ page }) => {
+test('start: public chrome retains settings without a placeholder or preview account', async ({ page }) => {
   await english(page)
-  const trigger = page.getByRole('button', { name: 'User menu', exact: true }), menu = page.getByRole('menu')
-  await trigger.click(); await expect(menu).toHaveCSS('opacity', '1')
-  await expect(menu.getByRole('menuitem')).toHaveCount(1); await expect(menu.getByRole('menuitem')).toBeDisabled(); await expect(menu).toContainText('Sign in')
-  await page.keyboard.press('Escape'); await expect(menu).toHaveAttribute('data-ending-style'); await expect(menu).toHaveCount(0); await expect(trigger).toBeFocused()
+  await expect(page.getByRole('button', { name: /^(User menu|Sign in)$/ })).toHaveCount(0)
+  const settings = page.locator('[data-start-settings]')
+  await settings.click()
+  await expect(page.locator('[data-start-preferences]')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('[data-start-preferences]')).toHaveCount(0)
+  await expect(settings).toBeFocused()
 })
 
 test.describe('start: popup keyboard and pointer focus', () => {

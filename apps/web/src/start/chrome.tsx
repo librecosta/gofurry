@@ -6,14 +6,14 @@ import { useStartMotion } from './ui/motion'
 import { HouseIcon } from '@phosphor-icons/react/dist/ssr/House'
 import { CompassIcon } from '@phosphor-icons/react/dist/ssr/Compass'
 import { GameControllerIcon } from '@phosphor-icons/react/dist/ssr/GameController'
-import { UserCircleIcon } from '@phosphor-icons/react/dist/ssr/UserCircle'
 import { SignInIcon } from '@phosphor-icons/react/dist/ssr/SignIn'
-import { Menu } from '@base-ui/react/menu'
 import { Popover } from '@base-ui/react/popover'
 import styles from './chrome.module.scss'
 import overlay from './ui/overlays.module.scss'
 import { StartIconButton } from './ui/controls'
-import { StartMenuItem, StartMenuPopup } from './ui/overlays'
+import { AccountMenu } from '../account/menu'
+import { type AccountEntry, accountText } from '../account/profile'
+import { StartTooltip } from './ui/overlays'
 import { useStartPreferences } from './preferences'
 import controls from './ui/controls.module.scss'
 import { useStartMessages } from './messages'
@@ -22,14 +22,14 @@ import { StartSettings } from './settings'
 import { StartWeather } from './weather'
 import { HomepageGuide } from './homepage-guide'
 
-type HeaderPanel = 'homepage' | 'weather' | 'settings'
+type HeaderPanel = 'homepage' | 'weather' | 'settings' | 'account'
 
-export function StartHeader() {
+export function StartHeader({ account }: { account?: AccountEntry }) {
   const { locale, showHomepageEntry } = useStartPreferences()
   const m = useStartMessages()
   const home = localizedPath('/', locale)
   const [brandOpen, setBrandOpen] = useState(false)
-  const [userOpen, setUserOpen] = useState(false)
+  const avatar = useRef<HTMLButtonElement>(null)
   const [panel, setPanel] = useState<HeaderPanel | null>(null)
   const changePanel = (target: HeaderPanel, open: boolean) => setPanel(current => open ? target : current === target ? null : current)
   const brandPopup = useRef<HTMLDivElement>(null)
@@ -56,22 +56,23 @@ export function StartHeader() {
       </Popover.Portal>}</AnimatePresence>
     </Popover.Root>
     <div data-start-actions className={styles.actions}>
-      {showHomepageEntry && <HomepageGuide open={panel === 'homepage'} blocked={panel === 'weather' || panel === 'settings'}
+      {showHomepageEntry && <HomepageGuide open={panel === 'homepage'} blocked={panel !== null && panel !== 'homepage'}
         setOpen={value => changePanel('homepage', value)} />}
       <StartWeather open={panel === 'weather'} setOpen={value => changePanel('weather', value)} skipExit={panel === 'homepage'} />
-      <StartSettings open={panel === 'settings'} setOpen={value => changePanel('settings', value)} />
-      <Menu.Root open={userOpen} onOpenChange={setUserOpen} modal={false} highlightItemOnHover={false}>
-        <Menu.Trigger aria-label={m.user} className={styles.action} render={<StartIconButton tone="header" />}><UserCircleIcon size={21} aria-hidden="true" /></Menu.Trigger>
-        <AnimatePresence>{userOpen && <Menu.Portal keepMounted>
-          <Menu.Positioner positionMethod="fixed" align="end" sideOffset={8} className={styles.menuPositioner}>
-            <StartMenuPopup aria-label={m.user} data-start-user-menu>
-              <StartMenuItem disabled closeOnClick={false} aria-label={`${m.login} (${m.unavailable})`}>
-                <SignInIcon size={18} aria-hidden="true" />{m.login}
-              </StartMenuItem>
-            </StartMenuPopup>
-          </Menu.Positioner>
-        </Menu.Portal>}</AnimatePresence>
-      </Menu.Root>
+      <StartSettings open={panel === 'settings'} setOpen={value => changePanel('settings', value)}
+        anchor={account?.profile ? avatar : undefined} />
+      {account?.profile ? <AccountMenu locale={locale} profile={account.profile} trigger={avatar}
+        triggerClass={cx(styles.action, styles.avatar)} popupClass={cx(overlay.menu, styles.account)}
+        open={panel === 'account'} onOpenChange={value => {
+          if (value) setBrandOpen(false)
+          changePanel('account', value)
+        }}
+        onAccount={account.onAccount} onPreferences={() => setPanel('settings')} />
+        : account?.checking ? <span role="status" aria-label={accountText[locale].checking} className={styles.action} />
+        : account && <StartTooltip side="bottom" trigger={<StartIconButton tone="header" className={styles.action}
+          aria-label={accountText[locale].login} onClick={account.onSignIn}><SignInIcon size={21} aria-hidden="true" /></StartIconButton>}>
+          {accountText[locale].login}
+        </StartTooltip>}
     </div>
   </header>
 }

@@ -5,6 +5,7 @@ import { RadioGroup } from '@base-ui/react/radio-group'
 import { readTheme, type ThemePreference } from '../../appearance'
 import { mainSections } from './sections'
 import { mainSectionViews, useMainTokenValues } from './main-sections'
+import { MainAccount } from './main-account'
 import { Layouts } from './main-layouts'
 import styles from './main.module.scss'
 
@@ -22,6 +23,10 @@ export function MainGallery() {
     onValueChange={value => setAppearance(readTheme(value))}>
     {modes.map(([value, label]) => <Radio.Root key={value} value={value}>{label}</Radio.Root>)}
   </RadioGroup>
+
+  if (section === 'account') return <main ref={preview} data-main-preview-theme={appearance}>
+    <MainAccount appearancePicker={appearancePicker} appearance={appearance} onAppearanceChange={setAppearance} />
+  </main>
 
   if (section === 'layouts') {
     return <main ref={preview} data-main-preview-theme={appearance}>

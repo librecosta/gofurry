@@ -37,7 +37,7 @@ export const readStartPreferences = createServerFn({ method: 'GET' }).validator(
   }
 })
 
-type Context = StartPreferences & { theme: 'light' | 'dark' } & { setLocale: (locale: Locale) => void; setTheme: (theme: ThemePreference) => void; setContentPreference: (value: ContentPreference) => void; setQuickAccess: (value: boolean) => void; setShowFurrySearch: (value: boolean) => void; setShowHomepageEntry: (value: boolean) => void; setStartMaterial: (value: StartMaterial) => void; setColorTheme: (value: StartColorTheme) => void }
+type Context = StartPreferences & { preview: boolean; theme: 'light' | 'dark' } & { setLocale: (locale: Locale) => void; setTheme: (theme: ThemePreference) => void; setContentPreference: (value: ContentPreference) => void; setQuickAccess: (value: boolean) => void; setShowFurrySearch: (value: boolean) => void; setShowHomepageEntry: (value: boolean) => void; setStartMaterial: (value: StartMaterial) => void; setColorTheme: (value: StartColorTheme) => void }
 const PreferencesContext = createContext<Context | null>(null)
 
 export function StartPreferencesProvider({ initial, preview, children }: { initial: StartPreferences; preview: boolean; children: ReactNode }) {
@@ -55,6 +55,7 @@ export function StartPreferencesProvider({ initial, preview, children }: { initi
   const [colorTheme, changeColorTheme] = useState(initial.colorTheme)
   useEffect(() => { changeLocale(null) }, [pathname])
   return <PreferencesContext value={{
+    preview,
     locale: isStartPath(pathname) ? localeForPath(pathname) : legacyLocale ?? initial.locale, theme, themePreference, contentPreference, restrictedSearch: initial.restrictedSearch, quickAccess, showFurrySearch, showHomepageEntry, startMaterial, colorTheme,
     setColorTheme: value => {
       const next = readStartColorTheme(value)

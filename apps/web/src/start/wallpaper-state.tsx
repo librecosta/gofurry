@@ -16,13 +16,14 @@ export function parseWallpaperPreference(raw: string | null): WallpaperPreferenc
 }
 type Controller = { preference: WallpaperPreference | null; choose: (p: WallpaperPreference) => void; shuffle: () => void; restoreLocalPreference: () => void; resource: BackgroundResource | null; current: Wallpaper | null; error: string; setError: (s: string) => void; local: ReturnType<typeof useLocalFolder> }
 const Context = createContext<Controller | null>(null)
-export function WallpaperProvider({ children }: { children: ReactNode }) {
-  const local = useLocalFolder()
+export function WallpaperProvider({ children, preview = false }: { children: ReactNode; preview?: boolean }) {
+  const local = useLocalFolder(preview)
   const [preference, setPreference] = useState<WallpaperPreference | null>(null), [revision, refresh] = useState(0)
   const [resource, setResource] = useState<BackgroundResource | null>(null), [current, setCurrent] = useState<Wallpaper | null>(null), [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const localVersion = useRef(0)
   const restoreLocalPreference = () => {
+    if (preview) return
     let saved = preference
     try {
       const stored = localStorage.getItem('gf-wallpaper:INTL')
@@ -33,8 +34,18 @@ export function WallpaperProvider({ children }: { children: ReactNode }) {
       refresh(value => value + 1)
     }
   }
-  const choose = (p: WallpaperPreference) => { setNotice(''); setPreference(p); try { localStorage.setItem(`gf-wallpaper:INTL`, JSON.stringify(p)) } catch { /* Memory-only fallback. */ } }
-  useEffect(() => { let p = defaults; try { p = parseWallpaperPreference(localStorage.getItem(`gf-wallpaper:INTL`)) } catch { /* Storage unavailable. */ } setPreference(p) }, [])
+  const choose = (p: WallpaperPreference) => {
+    setNotice('')
+    setPreference(p)
+    if (preview) return
+    try { localStorage.setItem('gf-wallpaper:INTL', JSON.stringify(p)) } catch { /* Memory-only fallback. */ }
+  }
+  useEffect(() => {
+    if (preview) { setPreference({ ...defaults, mode: 'off' }); return }
+    let p = defaults
+    try { p = parseWallpaperPreference(localStorage.getItem('gf-wallpaper:INTL')) } catch { /* Storage unavailable. */ }
+    setPreference(p)
+  }, [preview])
   useEffect(() => {
     if (!preference) return
     const abort = new AbortController()

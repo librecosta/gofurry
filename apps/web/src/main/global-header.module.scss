@@ -157,3 +157,37 @@
   .start { padding: 0; }
   .startLabel { display: none; }
 }
+
+.avatar {
+  width: var(--control-default);
+  height: var(--control-default);
+  border-radius: var(--radius-medium);
+  color: var(--masthead-secondary);
+}
+.actions .signIn {
+  --primary: var(--masthead-text);
+  --primary-foreground: var(--masthead-background);
+  --focus-ring: var(--masthead-secondary);
+  white-space: nowrap;
+}
+.checking {
+  width: 60px;
+  height: var(--control-compact);
+  border-radius: var(--radius-medium);
+  background: var(--masthead-hover);
+}
+@media (width < 440px) {
+  .actions:has(.signIn, .checking) { gap: 2px; }
+  .actions .signIn { padding-inline: var(--space-8); margin-inline-start: var(--space-4); }
+}
+
+@media (768px <= width < 960px) {
+  .actions:has(.signIn, .checking) {
+    .start { padding-inline: 0; }
+    .startLabel { display: none; }
+  }
+  .row:has(.signIn, .checking) .navigation {
+    gap: var(--space-16);
+    margin-inline-start: var(--space-20);
+  }
+}

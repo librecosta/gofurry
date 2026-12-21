@@ -7,7 +7,9 @@ export const Route = createFileRoute('/lab/ui/main')({
     const { section } = validateGallerySearch(mainSections, search)
     const navigationPreview = section === 'feedback' && typeof search.navigationPreview === 'number' && Number.isSafeInteger(search.navigationPreview)
       ? search.navigationPreview : undefined
-    return { section, navigationPreview }
+    const sample = section === 'account' && (search.sample === 'long' || search.sample === 'custom' || search.sample === 'guest') ? search.sample : undefined
+    const lang = section === 'account' && search.lang === 'en' ? 'en' as const : undefined
+    return { section, navigationPreview, sample, lang }
   },
   loaderDeps: ({ search }) => ({
     content: search.section === 'editorial' || search.section === 'media' || search.section === 'game-profile',
