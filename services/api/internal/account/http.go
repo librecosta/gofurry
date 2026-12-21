@@ -120,7 +120,16 @@ func (s *Service) access(c fiber.Ctx, name, closure string, avatar *avatarAction
 		case errors.Is(err, identity.ErrUncertain):
 			return failure(c, 503, "refresh_pending")
 		case errors.Is(err, identity.ErrReauthenticate):
-			return failure(c, 401, "reauthentication_required")
+			// Refresh recovery ended. Block this generation and revoke the
+			// possibly rotated grant through the existing logout worker.
+			n, e := dbgen.New(s.pool).QueueSessionRevocation(ctx, dbgen.QueueSessionRevocationParams{Digest: key, Generation: row.Generation})
+			if e != nil {
+				return failure(c, 503, "authorization_unavailable")
+			}
+			if n == 0 {
+				return failure(c, 409, "session_changed")
+			}
+			return failure(c, 401, "session_inactive")
 		case errors.Is(err, identity.ErrInactive), errors.Is(err, pgx.ErrNoRows):
 			if errors.Is(err, identity.ErrInactive) {
 				_ = dbgen.New(s.pool).RemoveSession(ctx, dbgen.RemoveSessionParams{Digest: key, Generation: row.Generation})

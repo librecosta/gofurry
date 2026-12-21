@@ -3,6 +3,7 @@
 package account
 
 import (
+	"errors"
 	"io"
 	"net/http/httptest"
 	"strings"
@@ -11,7 +12,9 @@ import (
 	"uuid"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/jackc/pgx/v5"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
+	identity "github.com/librecosta/identity-go"
 )
 
 func TestPrivateRoutesDuringRedisLoss(t *testing.T) {
@@ -60,5 +63,49 @@ func TestPrivateRoutesDuringRedisLoss(t *testing.T) {
 	row.Vault[0] ^= 1
 	if _, e = s.decrypt(row); e == nil {
 		t.Fatal("corrupt vault accepted")
+	}
+}
+
+// Losing the rotation recovery window ends this login. Only active sessions
+// can request the step-up challenge for account closure.
+func TestExpiredRefreshRecoveryRequiresNewLogin(t *testing.T) {
+	s := fixture(t)
+	ctx := t.Context()
+	tokens := sample(uuid.NewV7())
+	handle, err := s.establish(ctx, tokens, time.Now().Add(time.Minute), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := dbgen.New(s.pool)
+	row, err := q.GetSession(ctx, digest(handle))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pending := vault{Tokens: tokens, Key: identity.NewRefreshKey(), Started: time.Now().Add(-time.Minute)}
+	if err := s.save(ctx, &row, pending, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := q.QueueSessionRevocation(ctx, dbgen.QueueSessionRevocationParams{Digest: row.Digest, Generation: row.Generation - 1}); err != nil || n != 0 {
+		t.Fatal("stale generation could revoke a newer session", err)
+	}
+	app := fiber.New()
+	app.Get("/me", s.Private, s.Me)
+	req := httptest.NewRequest("GET", s.origin+"/me", nil)
+	req.Header.Set("Cookie", "__Host-"+sessionCookie+"="+handle)
+	res, err := app.Test(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	body, err := io.ReadAll(res.Body)
+	if err != nil || res.StatusCode != 401 || !strings.Contains(string(body), "session_inactive") {
+		t.Fatalf("expected session_inactive, got %d %s", res.StatusCode, body)
+	}
+	if _, err := q.GetSession(ctx, row.Digest); !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatal("expired pending vault is still usable")
+	}
+	var queued bool
+	if err := s.pool.QueryRow(ctx, "SELECT revoke_at <= now() FROM user_sessions WHERE digest=$1", row.Digest).Scan(&queued); err != nil || !queued {
+		t.Fatal("missing revocation for uncertain grant", err)
 	}
 }

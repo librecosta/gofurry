@@ -76,6 +76,10 @@ DELETE FROM user_sessions WHERE user_id = $1;
 -- name: EndUserSessions :exec
 UPDATE user_sessions SET revoke_at = now() WHERE user_id = $1 AND revoke_at IS NULL;
 
+-- name: QueueSessionRevocation :execrows
+UPDATE user_sessions SET revoke_at = now()
+WHERE digest = $1 AND generation = $2 AND revoke_at IS NULL;
+
 -- name: SignOut :one
 UPDATE user_sessions SET revoke_at = clock_timestamp() + interval '60 seconds'
 WHERE digest = $1 AND revoke_at IS NULL RETURNING *;

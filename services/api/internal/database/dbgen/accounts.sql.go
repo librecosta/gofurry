@@ -255,6 +255,24 @@ func (q *Queries) PendingRevocations(ctx context.Context) ([]UserSession, error)
 	return items, nil
 }
 
+const queueSessionRevocation = `-- name: QueueSessionRevocation :execrows
+UPDATE user_sessions SET revoke_at = now()
+WHERE digest = $1 AND generation = $2 AND revoke_at IS NULL
+`
+
+type QueueSessionRevocationParams struct {
+	Digest     []byte `json:"digest"`
+	Generation int64  `json:"generation"`
+}
+
+func (q *Queries) QueueSessionRevocation(ctx context.Context, arg QueueSessionRevocationParams) (int64, error) {
+	result, err := q.db.Exec(ctx, queueSessionRevocation, arg.Digest, arg.Generation)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const releaseFences = `-- name: ReleaseFences :exec
 DELETE FROM account_lifecycle WHERE id IN (
  SELECT id FROM account_lifecycle WHERE retired_at < now() - interval '10 minutes'
