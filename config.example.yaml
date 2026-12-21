@@ -11,7 +11,7 @@ logging:
 # The callback is origin + /api/v1/auth/callback. See docs/accounts.md.
 # identity:
 #   origin: https://product.example.org
-#   issuer: https://identity.example.org
+#   issuer: https://accounts.librecosta.com
 #   application_id: <registered UUIDv7>
 #   application_secret: <backend credential>
 #   vault_key: <independent 32 random bytes as unpadded base64url>

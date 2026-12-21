@@ -14,6 +14,12 @@ For isolated tests point `-account-config` at a private YAML with a migrated dis
 go test -race -count=1 -tags=integration ./internal/account -args -account-config "$FIXTURE"
 ```
 
+## Production Identity transport
+
+Pin the public issuer to `https://accounts.librecosta.com`. Account navigation and the managed authorization endpoint stay on that origin. Register `https://gofurry.com/api/v1/auth/callback` and `https://gofurry.com/account` for the US site. The current SDK uses the public origin for backend calls too. Do not set `identity.api_base_url` with v0.1.0. The YAML reader rejects unknown settings.
+
+After the tagged SDK v0.2.0 is available, update the pinned module and checksums, change the exact dependency check in [CI](../.github/workflows/check.yml), and add the optional `api_base_url` field to [IdentityConfig](../services/api/internal/platform/config.go). Pass it to `identity.Config.APIBaseURL` in [account.New](../services/api/internal/account/account.go). Keep `identityAccountURL` derived from the issuer. Test the default and split origins, then enable `http://identity-api:8080` on the API only after confirming the same-host `librecosta-backend` network, service alias and Identity source policy. The GoFurry API already joins this network. Web must stay outside it.
+
 ## Browser contract
 
 Use same-origin requests. Keep these responses out of shared caches, HTML loaders, analytics, prefetch and service workers. Check `GET /api/v1/me` on actual foreground demand. Background tabs, timers and weather refreshes must never keep sessions alive.
