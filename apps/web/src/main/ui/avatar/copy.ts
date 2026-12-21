@@ -26,6 +26,7 @@ export const errors = {
 
 export const editorText = {
   en: {
+    visibility: 'Your avatar is accessible through a public URL.',
     title: 'Crop avatar', close: 'Close', save: 'Save avatar', background: 'Background',
     transparent: 'Transparent', white: 'White', dark: 'Dark', custom: 'Custom color',
     select: 'Crop selection. Use arrow keys to move and plus or minus to resize.',
@@ -33,6 +34,7 @@ export const editorText = {
     failed: 'Couldn’t save your avatar. Try again.',
   },
   zh: {
+    visibility: '头像可通过公开链接访问。',
     title: '裁剪头像', close: '关闭', save: '保存头像', background: '背景色',
     transparent: '透明', white: '白色', dark: '深色', custom: '自定义颜色',
     select: '裁剪选区。方向键移动，加减键调整大小。',

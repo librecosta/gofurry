@@ -315,3 +315,31 @@ func TestSingleUseCallback(t *testing.T) {
 	}
 	s.cache.Del(ctx, key)
 }
+
+func TestContinuationCallback(t *testing.T) {
+	s := fixture(t)
+	ctx := t.Context()
+	a := s.continuation.Begin()
+	if !strings.HasSuffix(a.Transaction.RedirectURI, CallbackPath+continuationQuery) {
+		t.Fatal("continuation callback")
+	}
+	key := s.cache.Key("login", string(a.Transaction.State))
+	raw := a.Transaction.RedirectURI + "&error=access_denied&state=" + string(a.Transaction.State)
+	store := func(previous string) {
+		data, err := platform.MarshalJSON(attempt{Transaction: a.Transaction, ReturnTo: "/account", ForSession: previous})
+		if err != nil || s.cache.Set(ctx, key, s.seal.Seal(nil, nil, data, []byte(key)), time.Minute).Err() != nil {
+			t.Fatal("attempt")
+		}
+	}
+	store("")
+	if _, _, err := s.consume(ctx, raw, string(a.Binding)); !errors.Is(err, identity.ErrTransaction) {
+		t.Fatal("normal login used continuation")
+	}
+	store("previous")
+	if _, _, err := s.consume(ctx, strings.Replace(raw, continuationQuery+"&", "?", 1), string(a.Binding)); err == nil || errors.Is(err, identity.ErrCancelled) {
+		t.Fatal("purpose removed")
+	}
+	if _, receipt, err := s.consume(ctx, raw, string(a.Binding)); !errors.Is(err, identity.ErrCancelled) || receipt.ForSession != "previous" {
+		t.Fatal("continuation cancellation", err)
+	}
+}

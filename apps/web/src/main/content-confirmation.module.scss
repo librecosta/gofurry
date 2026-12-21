@@ -14,19 +14,6 @@
   gap: var(--space-8);
 }
 
-.age {
-  padding: var(--space-4) var(--space-8);
-  border-radius: var(--radius-small);
-  background: var(--category-amber-surface);
-  color: var(--category-amber-text);
-  font-weight: var(--type-ui-weight-emphasis);
-}
-
-.draft {
-  margin-block: var(--space-8) var(--space-16);
-  color: var(--text-secondary);
-}
-
 .confirmation {
   display: grid;
   gap: var(--space-8);

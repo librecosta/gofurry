@@ -18,6 +18,10 @@ export const termsEn = {
     'GoFurry applies content ratings and access restrictions according to the nature of the content, the service region, and applicable law.',
     'A content rating does not constitute an endorsement of third-party content or a guarantee of its legality, suitability, or safety.',
     'All content must comply with applicable law and our publication requirements. We may restrict, withdraw, remove, or otherwise take appropriate action concerning content that does not meet these requirements.',
+    'GoFurry uses SFW content mode by default.',
+    { strong: 'Where permitted by applicable law and subject to the relevant access requirements, users who are at least eighteen years old and meet the legal age requirements in their jurisdiction may enable NSFW content mode after reading and accepting the applicable Terms.' },
+    'This mode may include information about works with adult or sensitive themes, as well as third-party links unsuitable for minors.',
+    'Users may return to SFW mode at any time. Self-declaration of age does not replace age verification required by law.',
   ],
   'acceptable-use': [
     'You must use GoFurry lawfully and reasonably, respecting the legitimate rights and interests of other users, creators, operators, and third parties.',
@@ -99,12 +103,12 @@ export const termsEn = {
     'Existing paid service commitments and commercial arrangements remain subject to the obligations established by the relevant agreements and applicable law.',
   ],
   liability: [
-    'Except as expressly agreed or otherwise required by law, we do not guarantee that freely provided information and services will always be complete, accurate, continuously available, or suitable for every particular requirement.',
+    { strong: 'Except as expressly agreed or otherwise required by law, we do not guarantee that freely provided information and services will always be complete, accurate, continuously available, or suitable for every particular requirement.' },
     'Network failures, maintenance, changes to third-party services, and other circumstances may temporarily interrupt services or delay information updates.',
     'For independently operated third-party products, services, and transactions, each party is responsible according to its conduct, contractual relationships, and applicable law.',
-    'Users are responsible under applicable law for losses caused by their own unlawful conduct, infringement, or breach of these Terms. We may seek lawful compensation for actual losses and reasonable expenses arising from such conduct.',
+    { strong: 'Users are responsible under applicable law for losses caused by their own unlawful conduct, infringement, or breach of these Terms. We may seek lawful compensation for actual losses and reasonable expenses arising from such conduct.' },
     "The scope of liability is determined according to the relevant circumstances, contractual arrangements, and applicable law. These Terms do not unreasonably exclude or restrict any party's legal rights.",
-    'Nothing in these Terms excludes liability that cannot lawfully be excluded, including applicable liability for personal injury or property loss caused by intentional misconduct or gross negligence, or restricts statutory consumer rights.',
+    { strong: 'Nothing in these Terms excludes liability that cannot lawfully be excluded, including applicable liability for personal injury or property loss caused by intentional misconduct or gross negligence, or restricts statutory consumer rights.' },
   ],
   disputes: [
     'GoFurry is operated by a company established in China and is subject to applicable laws in its relevant service regions.',
@@ -119,11 +123,4 @@ export const termsEn = {
     'If any provision of these Terms is found to be invalid or unenforceable, the remaining provisions continue to apply to the extent that they can operate independently.',
     'For questions about these Terms, service feedback, commercial inquiries, or rights-related matters, please contact us through our Contact page or official email address.',
   ],
-} satisfies Record<TermsSectionID, readonly (string | readonly string[])[]>
-
-export const contentModeTermsEn = [
-  'GoFurry uses SFW content mode by default.',
-  'Where permitted by applicable law and subject to the relevant access requirements, users who are at least eighteen years old and meet the legal age requirements in their jurisdiction may enable NSFW content mode after reading and accepting the applicable Terms.',
-  'This mode may include information about works with adult or sensitive themes, as well as third-party links unsuitable for minors.',
-  'Users may return to SFW mode at any time. Self-declaration of age does not replace age verification required by law.',
-]
+} satisfies Record<TermsSectionID, readonly (string | readonly string[] | { strong: string })[]>

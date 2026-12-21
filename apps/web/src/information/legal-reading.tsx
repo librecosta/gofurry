@@ -8,8 +8,6 @@ import styles from './legal-reading.module.scss'
 
 type LegalSection = { id: string; title: string; body: ReactNode }
 
-export const pendingReview = { en: 'Pending formal legal review.', zh: '待正式法律审阅。' }
-
 const copy = {
   zh: { updated: '最后更新于', contents: '目录', languageTag: 'zh-CN' },
   en: { updated: 'Last updated', contents: 'Contents', languageTag: 'en-US' },
@@ -29,7 +27,6 @@ export function LegalReading({ locale, updatedOn, sections }: {
 
   return <div className={styles.document}>
     <p className={styles.updated}>{text.updated} <time dateTime={updatedOn}>{updated}</time></p>
-    <p className={styles.notice}>{pendingReview[locale]}</p>
     <nav className={styles.contents} aria-labelledby="legal-contents-heading">
       <h2 id="legal-contents-heading">{text.contents}</h2>
       <ol role="list">
@@ -52,14 +49,12 @@ export function LegalReading({ locale, updatedOn, sections }: {
   </div>
 }
 
-export function LegalSections({ sections, idPrefix = '', headingLevel: Heading = 'h2' }: {
+function LegalSections({ sections }: {
   sections: readonly LegalSection[]
-  idPrefix?: string
-  headingLevel?: 'h2' | 'h3'
 }) {
   return <Prose>
-    {sections.map(({ id, title, body }, index) => <section key={id} aria-labelledby={idPrefix + id}>
-      <Heading className={styles.heading} id={idPrefix + id} tabIndex={-1}>{index + 1}. {title}</Heading>
+    {sections.map(({ id, title, body }, index) => <section key={id} aria-labelledby={id}>
+      <h2 className={styles.heading} id={id} tabIndex={-1}>{index + 1}. {title}</h2>
       {body}
     </section>)}
   </Prose>

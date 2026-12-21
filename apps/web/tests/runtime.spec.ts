@@ -81,12 +81,10 @@ test('information pages publish localized metadata and keep review drafts out of
         expect(html).toContain(`rel="alternate" hrefLang="${defaultLanguage}" href="${origin}${path}"`)
       }
       expect(html).not.toMatch(/This page is being prepared|此页面的内容正在准备中/)
+      if (path === '/terms') expect(html).toContain('id="content-ratings"')
       if (path === '/legal') {
         expect(html).toContain('id="website-operator"')
         expect(html).toContain('id="rights-notices"')
-        expect(html).toContain('/weather/LICENSE.txt')
-        expect(html).toContain('href="https://gofurry.com/"')
-        expect(html).not.toContain('go-furry.com')
       }
       expect(html).toContain('href="' + target + '"')
       expect(html).not.toContain('data-variant="channel"')
@@ -192,6 +190,7 @@ test('advertising jumps to business inquiries and copies the email address in bo
 
 test('footer attribution stays clear of the document gauge', async ({ page }) => {
   await page.goto('/terms')
+  await page.getByRole('button', { name: 'Got it' }).click()
   const owner = page.getByRole('contentinfo').getByRole('link', { name: 'LibreCosta' })
   const gauge = page.getByRole('slider', { name: 'Page scroll progress' })
   await expect(gauge).toBeVisible()

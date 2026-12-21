@@ -3,18 +3,16 @@ import type { ComponentType } from 'react'
 import { createFileRoute, notFound, redirect } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { websiteMetadata } from '../catalog/metadata'
-import { isLoopbackHostname, pageContext } from '../catalog/public-origin.server'
+import { pageContext } from '../catalog/public-origin.server'
 import { About, aboutDescription } from '../information/about'
 import { AdvertisingPage, advertisingDescription } from '../information/advertising'
 import { Contact, contactDescription } from '../information/contact'
 import { InformationLayout } from '../information/layout'
-import { pendingReview } from '../information/legal-reading'
-import { Legal } from '../information/legal'
-import { Privacy } from '../information/privacy'
-import { Terms } from '../information/terms'
+import { Legal } from '../information/legal-copy'
+import { Privacy } from '../information/privacy-copy'
+import { Terms } from '../information/terms-copy'
 import { localizedPath, type Locale } from '../locale-path'
 import { footerInformationGroups } from '../main/destinations'
-import { Prose } from '../main/ui/reading'
 
 const pages = footerInformationGroups.flatMap(group => group.pages.map(page => ({ ...page, indexable: group.indexable })))
 type InformationDocument = {
@@ -40,8 +38,7 @@ const documents: Record<(typeof pages)[number]['path'], InformationDocument> = {
 }
 
 const readInformationOrigin = createServerFn({ method: 'GET' }).handler(() => {
-  const context = pageContext()
-  return { ...context, loopback: isLoopbackHostname(new URL(context.origin).hostname) }
+  return pageContext()
 })
 
 function findPage(slug: string) {
@@ -62,8 +59,8 @@ export const Route = createFileRoute('/{-$language}/$informationPage')({
     const { locale } = context.preferences
     const path = localizedPath(page.path, locale)
     if (location.pathname !== path) throw redirect({ href: withCampaign(path, location.searchStr), statusCode: 301 })
-    const { origin, mode, loopback } = await readInformationOrigin({ signal: abortController.signal })
-    return { title: page.label[locale], path: page.path, locale, origin, mode, indexable: page.indexable, visible: page.indexable || loopback }
+    const { origin, mode } = await readInformationOrigin({ signal: abortController.signal })
+    return { title: page.label[locale], path: page.path, locale, origin, mode, indexable: page.indexable }
   },
   headers: ({ loaderData }) => loaderData?.indexable ? undefined : { 'X-Robots-Tag': 'noindex' },
   head: ({ loaderData: page }) => {
@@ -77,9 +74,9 @@ export const Route = createFileRoute('/{-$language}/$informationPage')({
 })
 
 function InformationPage() {
-  const { title, locale, path, visible } = Route.useLoaderData()
+  const { title, locale, path } = Route.useLoaderData()
   const { Content } = documents[path]
   return <InformationLayout title={title} locale={locale}>
-    {visible ? <Content locale={locale} /> : <Prose><p>{pendingReview[locale]}</p></Prose>}
+    <Content locale={locale} />
   </InformationLayout>
 }

@@ -1,6 +1,6 @@
 # Main content modes and acceptance
 
-Main defaults to SFW. Enabling NSFW for the first time requires separate confirmation of age eligibility and acceptance of the current Terms. Choosing SFW preserves valid acceptance. Start's external search options and the local preference for [external link warnings](catalog.md#external-visits) are independent.
+Main defaults to SFW. Enabling NSFW for the first time requires separate confirmation of age eligibility and acceptance of the content access rules. Choosing SFW preserves valid acceptance. Start's external search options and the local preference for [external link warnings](catalog.md#external-visits) are independent.
 
 ## Discovery and direct access
 
@@ -12,9 +12,15 @@ The essential cookie notice remembers dismissal in local storage. It grants no a
 
 ## Credential lifecycle
 
-Web checks the actual Host, same-origin POST and both declarations before signing `gf-nsfw-confirmation`. This host-only HttpOnly cookie records mode, age declaration, accepted Terms version and status, issuance and expiration. Its HMAC binds the payload to the public origin. Use path `/`, SameSite=Lax and Secure on HTTPS. Valid acceptance lasts 365 days. Visits and server rechecks in the last 30 days can renew it. Tabs signal changes and recheck with the server. A client preference alone never authorizes a restricted read.
+Web checks the actual Host, same-origin POST and both declarations before signing `gf-nsfw-confirmation`. This host-only HttpOnly cookie records mode, age declaration, accepted content access version and status, issuance and expiration. Its HMAC binds the payload to the public origin. Use path `/`, SameSite=Lax and Secure on HTTPS. Valid acceptance lasts 365 days. Visits and server rechecks in the last 30 days can renew it. Tabs signal changes and recheck with the server. A client preference alone never authorizes a restricted read.
 
-Missing, expired or invalid credentials default to SFW. A valid signature for an older acceptance version grants only SFW reads. A saved NSFW preference opens the updated Terms dialog automatically. Both declarations are required to resume. Declining or closing clears the outdated credential. A saved SFW preference stays quiet until the visitor opts in. Change `termsAcceptanceID` only when acceptance must be renewed. Keep the revision date separate. Terms and the confirmation dialog share [one version](../apps/web/src/information/terms-copy.ts) and localized text. Public Terms, Privacy and Legal pages retain a review notice and noindex. Age self-declaration cannot replace legally required age verification. Verify applicable regional access controls independently.
+Missing, expired or invalid credentials default to SFW. A valid signature for an older acceptance version grants only SFW reads. A saved NSFW preference opens the updated content access dialog outside legal pages. Both declarations are required to resume. Declining or closing clears the outdated credential. A saved SFW preference stays quiet until the visitor opts in. The independent [content version](../apps/web/src/content-preference.ts) is `nsfw-2`. The existing wire fields `termsID` and `termsAccepted` refer only to these rules. The browser credential is anonymous and independent of product sessions and Identity. Legal reading never requires this dialog. Official catalog ratings grant no community posting permission. Avatars and display names remain SFW. Ordinary non-sexual nudity alone does not establish a violation.
+
+## Editing the legal documents
+
+In `apps/web/src/information` edit `terms-copy.tsx` and `terms-{en,zh}.ts`, `privacy-copy.tsx` or `legal-copy.tsx`. These contain the document data including links, row IDs, titles, supplements and revision dates. Keep existing fragment IDs, especially `content-ratings` and `rights-notices`. Verify both language routes, tables and anchors in a production build, including noindex and sitemap checks. The current documents are development inputs only. Replace and approve all three before production, including old wording about Terms in the mode and storage sections. Register the matching terms and privacy revisions in Identity only after the final texts are available. Only material product changes increase product acceptance version. Ordinary revisions do not change the content cookie.
+
+Age self-declaration cannot replace legally required age verification. Verify applicable regional access controls independently.
 
 ## Deployment checks
 

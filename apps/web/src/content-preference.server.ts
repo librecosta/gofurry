@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { deleteCookie, getCookie, getRequestUrl, setCookie } from '@tanstack/react-start/server'
 import type { MainContentPreference } from './content-preference'
-import { termsAcceptanceID } from './information/terms-copy'
+import { contentAccessVersion } from './content-preference'
 import { isLoopbackHostname, webConfig } from './web-config.server'
 
 const confirmationCookie = 'gf-nsfw-confirmation'
@@ -51,7 +51,7 @@ function save(origin: string, mode: MainContentPreference, accepted?: Acceptance
   const { issuedAt, expiresAt } = accepted && accepted.expiresAt - now > renewWithin
     ? accepted : { issuedAt: now, expiresAt: now + maxAge }
   const payload = Buffer.from(JSON.stringify({
-    mode, ageConfirmed: true, termsAccepted: true, termsID: termsAcceptanceID, issuedAt, expiresAt,
+    mode, ageConfirmed: true, termsAccepted: true, termsID: contentAccessVersion, issuedAt, expiresAt,
   })).toString('base64url')
   setCookie(confirmationCookie, payload + '.' + sign(payload, origin), {
     path: '/', httpOnly: true, secure: origin.startsWith('https://'), sameSite: 'lax', maxAge: expiresAt - now,
@@ -66,7 +66,7 @@ export function readContentConfirmation(renew = false): Confirmation {
   if (!accepted) return { mode: 'SFW' }
   const { mode, expiresAt } = accepted
   // An authentic older preference can prompt renewal but grants no restricted access.
-  if (accepted.termsID !== termsAcceptanceID) {
+  if (accepted.termsID !== contentAccessVersion) {
     return mode === 'NSFW' ? { mode: 'SFW', renewalExpiresAt: expiresAt * 1000 } : { mode: 'SFW' }
   }
   const expiry = renew && expiresAt - nowSeconds() <= renewWithin ? save(origin, mode) : expiresAt
@@ -94,7 +94,7 @@ export async function changeContentPreference(request: Request) {
     return reply(400)
   }
   const credential = verify(origin)
-  const accepted = credential?.termsID === termsAcceptanceID ? credential : undefined
+  const accepted = credential?.termsID === contentAccessVersion ? credential : undefined
   if (body?.mode === 'SFW') {
     if (accepted) save(origin, 'SFW', accepted)
     else if (credential) deleteCookie(confirmationCookie, {
@@ -104,7 +104,7 @@ export async function changeContentPreference(request: Request) {
   }
   if (body?.mode !== 'NSFW') return reply(400)
   const resume = accepted && Object.keys(body).length === 1
-  if (!resume && (body.ageConfirmed !== true || body.termsAccepted !== true || body.termsID !== termsAcceptanceID)) {
+  if (!resume && (body.ageConfirmed !== true || body.termsAccepted !== true || body.termsID !== contentAccessVersion)) {
     return reply(400)
   }
   save(origin, 'NSFW', accepted)
