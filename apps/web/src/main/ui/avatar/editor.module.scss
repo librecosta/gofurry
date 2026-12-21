@@ -1,9 +1,10 @@
+.submit { width: 100%; p { margin: 0 0 var(--space-8); color: var(--text-secondary); } }
 .save { width: 100%; }
 .content {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-12);
-  --controls: 192px;
+  --controls: 236px;
   --colors: 0px;
   --message: 0px;
   &[data-alpha='true'] { --colors: 48px; }

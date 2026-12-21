@@ -14,6 +14,16 @@ function isCity(city: City | undefined): city is City {
   return !!city && /^[1-9]\d{0,11}$/.test(city.city_id) && typeof city.name === 'string' && typeof city.names?.zh === 'string' && typeof city.names?.en === 'string' && typeof city.admin === 'string' && /^[A-Z]{2}$/.test(city.country_code)
 }
 
+export function IPSource() {
+  return <ExternalLink className={styles.sourceLink} href="https://db-ip.com/" target="_blank" rel="noreferrer">IP Geolocation by DB-IP</ExternalLink>
+}
+
+export function CitySource() {
+  const m = useStartMessages().weather
+  return <>{m.citySource} <ExternalLink className={styles.sourceLink} href="https://www.geonames.org" target="_blank" rel="noreferrer">GeoNames</ExternalLink>
+    {' · '}<ExternalLink className={styles.sourceLink} href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</ExternalLink></>
+}
+
 export function WeatherCityPicker({ selected, active: enabled, locationSource, onSelect, onBack }: { selected: string | null; active: boolean; locationSource: 'ip' | 'manual'; onSelect: (id: string | null) => void; onBack: () => void }) {
   const { locale } = useStartPreferences()
   const m = useStartMessages().weather
@@ -116,6 +126,6 @@ export function WeatherCityPicker({ selected, active: enabled, locationSource, o
         inputProps={{ ref: input, maxLength: 80, onCompositionStart: () => setComposing(true), onCompositionEnd: () => setComposing(false) }} />
     </div>
     <button className={styles.cityAction} type="button" onClick={() => select(null)}><GlobeIcon size={16} aria-hidden="true" />{m.network}</button>
-    <p className={styles.note}>{m.citySource} <ExternalLink className={styles.sourceLink} href="https://www.geonames.org" target="_blank" rel="noreferrer">GeoNames</ExternalLink>{locationSource === 'ip' && <> · {m.locationSource} <ExternalLink className={styles.sourceLink} href="https://db-ip.com" target="_blank" rel="noreferrer">DB-IP</ExternalLink></>}</p>
+    <p className={styles.note}><CitySource />{locationSource === 'ip' && <> · <IPSource /></>}</p>
   </div>
 }

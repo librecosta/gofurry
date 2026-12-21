@@ -155,6 +155,7 @@ test('Account closure asks again after verification and permits recovery only af
   const dialog = page.getByRole('dialog')
   await button(page, close).click()
   await expect(dialog).toContainText('30 天')
+  await expect(dialog).toContainText('恢复期内，原头像仍可能通过已有链接访问。您可以在申请注销前删除头像。')
   await dialog.getByRole('button', { name: close }).click()
   await button(page, '前往 LibreCosta 验证').click()
   await expect(dialog).toHaveCount(0)

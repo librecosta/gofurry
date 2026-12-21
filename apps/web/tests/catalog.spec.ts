@@ -58,8 +58,9 @@ test('sitemap, canonical metadata and robots use the same anonymous public origi
       expect(draft.status()).toBe(200)
       expect(draft.headers()['x-robots-tag']).toBe('noindex')
       const html = await draft.text()
-      expect(html).toContain(prefix ? '待正式法律审阅。' : 'Pending formal legal review.')
-      expect(html).not.toMatch(/id="(?:website-operator|service-scope|retention)"|rel="canonical"/)
+      expect(html).toContain('id="legal-contents-heading"')
+      expect(html).toContain('name="robots" content="noindex"')
+      expect(html).not.toContain('rel="canonical"')
     }
   }
   for (const path of [sitePath, '/zh' + sitePath, '/games/calendar', '/zh/games/yearbook/' + year]) {
@@ -167,11 +168,12 @@ test('content mode changes refresh a published restricted game in an already ope
       let action = selector
       if (mode === 'NSFW') {
         await selector.click()
-        const dialog = current.getByRole('dialog', { name: 'Enable NSFW Content' })
-        await expect(dialog.getByRole('heading', { level: 3 })).toHaveCount(16)
+        const dialog = current.getByRole('dialog', { name: 'Enable NSFW mode' })
+        await expect(dialog.getByRole('link', { name: 'Content access rules', exact: true })).toHaveAttribute('href', '/terms#content-ratings')
+        await expect(dialog.getByRole('checkbox')).toHaveCount(2)
         await expect(dialog.getByRole('link', { name: 'Terms of Service', exact: true })).toHaveAttribute('href', '/terms')
         const boxes = dialog.getByRole('checkbox')
-        action = dialog.getByRole('button', { name: 'Accept and Continue' })
+        action = dialog.getByRole('button', { name: 'Enable NSFW' })
         await expect(action).toBeDisabled()
         await boxes.first().check()
         await expect(action).toBeDisabled()

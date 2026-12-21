@@ -101,7 +101,7 @@ export function AvatarEditor({ locale, file, onSave, onClose, finalFocus }: Prop
     {!image && alert}
     <Dialog control={{ open: !!ready, onOpenChange: open => { if (!open) close() } }}
       title={t.title} closeLabel={t.close} initialFocus={selection} finalFocus={finalFocus}
-      footer={<Button className={styles.save} loading={saving} onClick={save}>{t.save}</Button>}>
+      footer={<div className={styles.submit}><p>{t.visibility}</p><Button className={styles.save} loading={saving} onClick={save}>{t.save}</Button></div>}>
       {ready && <div className={styles.content} data-alpha={image.transparent} data-error={!!error}>
         <Selection source={image.bitmap} crop={crop} onChange={setCrop} selection={selection}
           background={background} label={t.select} disabled={saving} />

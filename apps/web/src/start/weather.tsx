@@ -10,7 +10,7 @@ import { failedWeatherRefresh, parseWeather, safeAttributionURL, unavailableWeat
 import styles from './weather.module.scss'
 import controls from './ui/controls.module.scss'
 import { cx } from '../styles/classes'
-import { WeatherCityPicker } from './weather-city-picker'
+import { CitySource, IPSource, WeatherCityPicker } from './weather-city-picker'
 import { WeatherIcon } from './weather-icon'
 
 function useWeather() {
@@ -89,11 +89,14 @@ export function StartWeather({ open, setOpen, skipExit }: {
   const attributionLinks = [...new Set(data.attributions.map(safeAttributionURL).filter((url): url is string => !!url && url !== 'https://www.qweather.com/' && url !== 'https://developer.qweather.com/attribution.html'))]
   const attributionText = data.attributions.filter(text => !safeAttributionURL(text) && !['qweather', '和风天气', '和风天气 / qweather'].includes(text.trim().toLowerCase()))
   return <Popover.Root open={open} onOpenChange={value => { setOpen(value); if (value) { setSelecting(false); setViewHeight(undefined); restoreCityFocus.current = false } }}>
-    <Popover.Trigger data-start-weather data-weather-state={data.state} aria-label={`${m.details}: ${label}`} className={cx(controls.header, styles.trigger)}>
-      <span className={temperature ? styles.city : undefined}>{temperature ? city : m.title}</span>
-      <WeatherIcon code={data.weather?.condition_code} />
-      {temperature && <span className={styles.temperature}>{temperature}</span>}
-    </Popover.Trigger>
+    <div className={styles.summary}>
+      <Popover.Trigger data-start-weather data-weather-state={data.state} aria-label={`${m.details}: ${label}`} className={cx(controls.header, styles.trigger)}>
+        <span className={temperature ? styles.city : undefined}>{temperature ? city : m.title}</span>
+        <WeatherIcon code={data.weather?.condition_code} />
+        {temperature && <span className={styles.temperature}>{temperature}</span>}
+      </Popover.Trigger>
+      {!open && data.locationSource === 'ip' && data.city && <small><IPSource /></small>}
+    </div>
     {!skipExit && <AnimatePresence>{open && <Popover.Portal keepMounted>
       <Popover.Positioner positionMethod="fixed" align="end" sideOffset={8} collisionPadding={16} className={styles.positioner}>
         <Popover.Popup data-start-weather-details className={styles.popup} render={<motion.div
@@ -114,6 +117,7 @@ export function StartWeather({ open, setOpen, skipExit }: {
           </> : <Popover.Description className={styles.description}>{m.unavailable}</Popover.Description>}
           <div className={styles.sources}>
             <p>{m.weatherSource} <ExternalLink href="https://www.qweather.com" target="_blank" rel="noreferrer">{m.provider}</ExternalLink>{attributionLinks.map(url => <span key={url}> · <ExternalLink href={url} target="_blank" rel="noreferrer">{new URL(url).hostname}</ExternalLink></span>)}</p>
+            <p>{data.locationSource === 'ip' ? <IPSource /> : <CitySource />}</p>
             {attributionText.length > 0 && <ul>{attributionText.map((text,index) => <li key={`${index}:${text}`}>{text}</li>)}</ul>}
           </div>
           <button ref={cityButton} type="button" className={styles.cityAction} onClick={() => setSelecting(true)}><MapPinIcon size={16} aria-hidden="true" />{m.selectCity}</button>

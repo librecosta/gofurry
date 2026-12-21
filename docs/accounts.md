@@ -4,7 +4,7 @@
 
 The API uses the private `github.com/librecosta/identity-go@v0.1.1` module. Configure Git read access through your credential manager. Task includes the module in `GOPRIVATE`. For direct Go commands or an existing environment override, append the module to the existing `GOPRIVATE` list and to any explicit `GONOPROXY` and `GONOSUMDB` lists. Do this before any dependency resolution. Use `GOWORK=off` for an independent build. CI needs the GoFurry Actions secret `LIBRECOSTA_DEPENDENCIES_READ` with read-only Contents access to the SDK repository. Only the module download step receives it. Package the host-built API without Git credentials.
 
-Keep catalog-only configurations valid by omitting `identity`. To enable product accounts, configure PostgreSQL and Redis and follow [the example](../config.example.yaml). Register a dedicated **managed** application, approve **persistent** sessions and enable exactly `<origin>/api/v1/auth/callback`. Use `<origin>/account` for account management. Never share a managed application between independent databases or test consumers. Set the issuer, origin, UUID, application credential and a separate stable 32-byte vault key. Protect the key and include it in recovery plans. Losing it makes existing Vaults unreadable. Never log callback queries, cookies, request bodies or credentials at any hop.
+Keep catalog-only configurations valid by omitting `identity`. To enable product accounts, configure PostgreSQL and Redis and follow [the example](../config.example.yaml). Register a dedicated **managed** application, approve **persistent** sessions and enable both `<origin>/api/v1/auth/callback` and `<origin>/api/v1/auth/callback?purpose=reauthenticate`. Use `<origin>/account` for account management. Never share a managed application between independent databases or test consumers. Set the issuer, origin, UUID, application credential and a separate stable 32-byte vault key. Protect the key and include it in recovery plans. Losing it makes existing Vaults unreadable. Never log callback queries, cookies, request bodies or credentials at any hop.
 
 Match Web `public_origin` and navigation `interaction_origin` to the API's product origin. Use HTTPS, preserve Host, overwrite forwarded protocol and trust only the terminating proxy. For local HTTP only, set `identity.loopback_http: true` with literal loopback IPs on separate hosts, explicit non-default ports and a loopback API listener. Vite uses the configured IPv4 loopback host and its existing port. Follow the [migration playbook](../.agents/playbook.md) and apply [runtime grants](../deploy/database/grants.sql). Start with `task dev:api` and `task dev:web`. Stop with `task stop`.
 
@@ -16,7 +16,7 @@ go test -race -count=1 -tags=integration ./internal/account -args -account-confi
 
 ## Production Identity transport
 
-Pin `identity.issuer` to `https://accounts.librecosta.com`. Token verification, browser authorization and the Identity account page always use this issuer. Register `https://gofurry.com/api/v1/auth/callback` and `https://gofurry.com/account` for the US site.
+Pin `identity.issuer` to `https://accounts.librecosta.com`. Token verification, browser authorization and the Identity account page always use this issuer. Register `https://gofurry.com/api/v1/auth/callback`, `https://gofurry.com/api/v1/auth/callback?purpose=reauthenticate` and `https://gofurry.com/account` for the US site.
 
 Omit `identity.api_base_url` or leave it empty to send server requests to the issuer. The optional override covers keys, code exchange, validation, refresh, revocation and account lifecycle calls. It still requires the registered application credentials.
 
@@ -47,3 +47,21 @@ For founder assignment, verify the exact active managed UUID through a trusted o
 Redis stores encrypted single-use attempts for five minutes. Redis outages interrupt new sign-ins and avatar upload requests. Existing sessions remain in PostgreSQL. A host-only HttpOnly cookie names one PostgreSQL session by a random handle. The Vault uses AES-GCM with a random nonce, bound to account, handle digest and generation. Keep the configured key stable. Identity authorizes every protected request. A successful foreground rotation advances the 30-day idle deadline without a calendar cap. Undetected active misuse can persist. A generation-checked lease persists the original material, key and start before network I/O. Uncertain attempts use lookup-only recovery within 30 seconds. Never replay a rotation or replace its key. An exhausted recovery requires a new login.
 
 The API scans on startup and about every minute. It serializes current targets by account UUID, commits before ACK and ignores older revisions. Identity deletion freezes access and clears sessions. Recovery preserves UID and profile without reviving sessions. Final disposition removes the profile, Vaults and any public avatars before ACK. A short fence outlives outstanding login attempts. The same loop drains expired sessions and retries outstanding closure and logout work. Monitor deferred sync and maintenance warnings. No external scheduler is required.
+
+## Agreement handoff
+
+Identity owns acceptance, version validation, authorization and cleanup for each managed application account. Keep both exact callbacks enabled. Only a reauthentication attempt tied to the original local session can use the callback with `purpose=reauthenticate`. The ordinary callback cannot substitute for it. Recheck the active account and authentication time, return to the previous page, and wait for a fresh confirmation of the sensitive action. Do not replay the original write or provision an account during this continuation.
+
+The approved English and Chinese V1 documents use revision `2026-12-22`. Register the terms and privacy revisions separately at acceptance version 1 during the coordinated maintenance window. The content entries are in `apps/web/src/information/`.
+
+| Document | Editing entry |
+| --- | --- |
+| Terms | `terms-en.ts` and `terms-zh.ts` for the complete sections. `terms-copy.tsx` for the date. |
+| Privacy | `privacy-copy.tsx` for sections, localized content, service rows, references and date. |
+| Legal notice | `legal-copy.tsx` for sections, sources, links, tables and date. |
+
+Preserve stable anchors, especially `content-ratings` and `rights-notices`. Use explicit section and table keys. Build the Web and run `runtime.spec.ts` in an isolated preview. Check both locales, noindex, direct loads, all table and document links, and the two deep links with JavaScript off and on. Send the reviewed terms and privacy revision identifiers and exact public paths to the Identity operator. The notice date stays local. A text-only change keeps the acceptance version. A material change increases the product version. Record the content commit with each release. Neither change rotates the independent [content permission](main-content-confirmation.md).
+
+### Distribution notices
+
+Install the frozen pnpm workspace. After changing dependencies, rebuild the Worker map locally with `pnpm --filter @gofurry/edge exec wrangler deploy --env development --dry-run --outdir dist`. Set `GOFURRY_UPDATE_NOTICES=1` only for `pnpm --filter @gofurry/web build`. Review and commit `apps/web/public/License/THIRD_PARTY_NOTICES.txt`. The generator uses browser chunks, imported fonts and the actual Worker source map, checks versions against the lockfile, and includes the WebP codec and liquid glass notices. Confirm any missing text before distribution. The Web build normally ships the reviewed public copy. Keep the two local mirrors identical to the repository and scroll gauge licenses.

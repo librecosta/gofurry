@@ -70,15 +70,18 @@ func (s *Service) establish(ctx context.Context, t identity.Tokens, deadline tim
 	if err != nil {
 		return "", err
 	}
-	err = s.locked(ctx, id, true, func(q *dbgen.Queries, a dbgen.AccountLifecycle) error {
+	reauth := previous != nil && previous.reauthenticate
+	err = s.locked(ctx, id, !reauth, func(q *dbgen.Queries, a dbgen.AccountLifecycle) error {
 		// Exchange already performed authoritative validation. Never accept a late
 		// result, even if a lifecycle notification won the local race.
 		now := time.Now()
 		if a.State != "active" || a.CloseAt.Valid && !now.Before(a.CloseAt.Time) || !now.Before(deadline) || !now.Before(t.AccessExpiresAt) {
 			return errBlocked
 		}
-		if _, err := provision(ctx, q, id, randomUID); err != nil {
-			return err
+		if !reauth {
+			if _, err := provision(ctx, q, id, randomUID); err != nil {
+				return err
+			}
 		}
 		if previous != nil {
 			old, err := q.SignOut(ctx, previous.digest)
@@ -91,6 +94,9 @@ func (s *Service) establish(ctx context.Context, t identity.Tokens, deadline tim
 		}
 		return q.AddSession(ctx, dbgen.AddSessionParams{Digest: row.Digest, UserID: id, Vault: sealed, ExpiresAt: timestamp(t.RefreshExpiresAt)})
 	})
+	if reauth && errors.Is(err, pgx.ErrNoRows) {
+		return "", errBlocked
+	}
 	if err != nil {
 		return "", err
 	}

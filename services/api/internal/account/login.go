@@ -76,7 +76,11 @@ func (s *Service) Login(c fiber.Ctx) error {
 	if !localPath(back) {
 		return failure(c, 400, "invalid_return_path")
 	}
-	a := s.client.Begin()
+	client := s.client
+	if c.Query("reauthenticate") == "1" {
+		client = s.continuation
+	}
+	a := client.Begin()
 	login := attempt{Transaction: a.Transaction, ReturnTo: back}
 	target := string(a.URL)
 	if c.Query("reauthenticate") == "1" {
@@ -110,7 +114,12 @@ return 0`
 
 func (s *Service) consume(ctx context.Context, raw, binding string) (identity.Grant, attempt, error) {
 	var grant identity.Grant
-	cb, err := s.client.ParseCallback(raw)
+	continuation := strings.HasPrefix(raw, s.origin+CallbackPath+continuationQuery+"&")
+	client := s.client
+	if continuation {
+		client = s.continuation
+	}
+	cb, err := client.ParseCallback(raw)
 	if err != nil {
 		return grant, attempt{}, err
 	}
@@ -124,10 +133,10 @@ func (s *Service) consume(ctx context.Context, raw, binding string) (identity.Gr
 	}
 	plain, err := s.seal.Open(nil, nil, data, []byte(key))
 	var a attempt
-	if err != nil || json.Unmarshal(plain, &a) != nil || !localPath(a.ReturnTo) {
+	if err != nil || json.Unmarshal(plain, &a) != nil || !localPath(a.ReturnTo) || (a.ForSession != "") != continuation {
 		return grant, attempt{}, identity.ErrTransaction
 	}
-	grant, err = s.client.ValidateCallback(cb, a.Transaction, identity.Secret(binding))
+	grant, err = client.ValidateCallback(cb, a.Transaction, identity.Secret(binding))
 	if err != nil && !errors.Is(err, identity.ErrCancelled) {
 		return grant, attempt{}, err
 	}
@@ -164,7 +173,11 @@ func (s *Service) Callback(c fiber.Ctx) error {
 	if a.ForSession != "" && (previous == nil || sessionTag(previous.digest) != a.ForSession) {
 		return redirect(c, "/?login_error=session_changed")
 	}
-	tokens, err := s.client.Exchange(ctx, grant)
+	client := s.client
+	if a.ForSession != "" {
+		client = s.continuation
+	}
+	tokens, err := client.Exchange(ctx, grant)
 	if err != nil {
 		return redirect(c, "/?login_error=exchange_failed")
 	}

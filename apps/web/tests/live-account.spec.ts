@@ -173,6 +173,8 @@ test('avatar failures preserve the crop, and a lost receipt response only retrie
   await page.locator('main input[type=file]').setInputFiles({ name: 'sample.png', mimeType: 'image/png', buffer: Buffer.from(image) })
   const selection = page.getByRole('group', { name: /Crop selection/ })
   await selection.press('Shift+-')
+  await expect(page.getByText('Your avatar is accessible through a public URL.')).toBeVisible()
+  expect(grants).toBe(0)
   const crop = await selection.getAttribute('style')
   for (let attempt = 1; attempt <= 4; attempt++) {
     await button(page, 'Save avatar').click()

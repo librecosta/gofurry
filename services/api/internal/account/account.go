@@ -35,16 +35,17 @@ var (
 )
 
 type Service struct {
-	identityAccountURL string
-	avatars            *avatars
-	pool               *pgxpool.Pool
-	cache              *platform.Redis
-	client             *identity.Client
-	seal               cipher.AEAD
-	origin, host       string
-	secure             bool
+	identityAccountURL   string
+	avatars              *avatars
+	pool                 *pgxpool.Pool
+	cache                *platform.Redis
+	client, continuation *identity.Client
+	seal                 cipher.AEAD
+	origin, host         string
+	secure               bool
 }
 
+const continuationQuery = "?purpose=reauthenticate"
 const CallbackPath = "/api/v1/auth/callback"
 
 func New(cfg platform.IdentityConfig, pool *pgxpool.Pool, cache *platform.Redis) (*Service, error) {
@@ -53,12 +54,18 @@ func New(cfg platform.IdentityConfig, pool *pgxpool.Pool, cache *platform.Redis)
 	if pool == nil || cache == nil || e != nil || u.Scheme+"://"+u.Host != cfg.Origin || u.User != nil || kerr != nil || len(key) != 32 || len(cfg.VaultKey) != 43 {
 		return nil, errConfig
 	}
-	client, e := identity.New(identity.Config{
+	config := identity.Config{
 		Issuer: cfg.Issuer, APIBaseURL: cfg.APIBaseURL, RedirectURI: cfg.Origin + CallbackPath,
 		ApplicationID:     cfg.ApplicationID,
 		ApplicationSecret: identity.Secret(cfg.Secret), ManagedAccount: true,
 		AllowPersistent: true, LoopbackHTTP: cfg.LoopbackHTTP,
-	})
+	}
+	client, e := identity.New(config)
+	if e != nil {
+		return nil, errConfig
+	}
+	config.RedirectURI += continuationQuery
+	continuation, e := identity.New(config)
 	if e != nil {
 		return nil, errConfig
 	}
@@ -74,7 +81,7 @@ func New(cfg platform.IdentityConfig, pool *pgxpool.Pool, cache *platform.Redis)
 	if e != nil {
 		return nil, e
 	}
-	return &Service{identityAccountURL: issuer.JoinPath("account").String(), pool: pool, cache: cache, client: client, seal: seal, origin: cfg.Origin, host: u.Host, secure: !cfg.LoopbackHTTP}, nil
+	return &Service{identityAccountURL: issuer.JoinPath("account").String(), pool: pool, cache: cache, client: client, continuation: continuation, seal: seal, origin: cfg.Origin, host: u.Host, secure: !cfg.LoopbackHTTP}, nil
 }
 
 func timestamp(t time.Time) pgtype.Timestamptz {

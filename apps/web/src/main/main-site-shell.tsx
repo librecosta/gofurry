@@ -31,6 +31,7 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
   const { locale, contentPreference, contentExpiresAt, renewalExpiresAt } = preferences
   const renewing = Boolean(renewalExpiresAt)
   const path = localizedPath(pathname, defaultLocale())
+  const legalPage = ['/terms', '/privacy', '/legal'].includes(path)
   const section = path.split('/')[1]
   const channel = path === '/' ? 'home' : section === 'sites' || section === 'games' ? section : undefined
   const location = useLocation()
@@ -191,7 +192,7 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
       <DocumentScrollGauge label={locale === 'zh' ? '页面滚动进度' : 'Page scroll progress'}
         compactEdge={path === '/games/directory' || path === '/games/collections'} />
     </div>
-    {(renewing || unlock) && <Suspense fallback={null}>
+    {((renewing && !legalPage) || unlock) && <Suspense fallback={null}>
       <ContentUnlockDialog locale={locale} acceptedBefore={Boolean(contentExpiresAt)} renewal={renewing}
         destination={renewing ? undefined : unlock?.destination} settings={unlock?.settings} finalFocus={trigger}
         onClose={() => renewing ? changeContent({ mode: 'SFW' }) : setUnlock(undefined)}
