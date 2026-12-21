@@ -12,6 +12,7 @@ logging:
 # identity:
 #   origin: https://product.example.org
 #   issuer: https://accounts.librecosta.com
+#   api_base_url: "" # Optional. Server requests use the issuer by default.
 #   application_id: <registered UUIDv7>
 #   application_secret: <backend credential>
 #   vault_key: <independent 32 random bytes as unpadded base64url>

@@ -2,7 +2,7 @@
 
 ## Build and run
 
-The API uses the private `github.com/librecosta/identity-go@v0.1.0` module. Configure Git read access through your credential manager. Task includes the module in `GOPRIVATE`. For direct Go commands or an existing environment override, append the module to the existing `GOPRIVATE` list and to any explicit `GONOPROXY` and `GONOSUMDB` lists. Do this before any dependency resolution. Use `GOWORK=off` for an independent build. CI needs the GoFurry Actions secret `LIBRECOSTA_DEPENDENCIES_READ` with read-only Contents access to the SDK repository. Only the module download step receives it. Package the host-built API without Git credentials.
+The API uses the private `github.com/librecosta/identity-go@v0.1.1` module. Configure Git read access through your credential manager. Task includes the module in `GOPRIVATE`. For direct Go commands or an existing environment override, append the module to the existing `GOPRIVATE` list and to any explicit `GONOPROXY` and `GONOSUMDB` lists. Do this before any dependency resolution. Use `GOWORK=off` for an independent build. CI needs the GoFurry Actions secret `LIBRECOSTA_DEPENDENCIES_READ` with read-only Contents access to the SDK repository. Only the module download step receives it. Package the host-built API without Git credentials.
 
 Keep catalog-only configurations valid by omitting `identity`. To enable product accounts, configure PostgreSQL and Redis and follow [the example](../config.example.yaml). Register a dedicated **managed** application, approve **persistent** sessions and enable exactly `<origin>/api/v1/auth/callback`. Use `<origin>/account` for account management. Never share a managed application between independent databases or test consumers. Set the issuer, origin, UUID, application credential and a separate stable 32-byte vault key. Protect the key and include it in recovery plans. Losing it makes existing Vaults unreadable. Never log callback queries, cookies, request bodies or credentials at any hop.
 
@@ -16,9 +16,11 @@ go test -race -count=1 -tags=integration ./internal/account -args -account-confi
 
 ## Production Identity transport
 
-Pin the public issuer to `https://accounts.librecosta.com`. Account navigation and the managed authorization endpoint stay on that origin. Register `https://gofurry.com/api/v1/auth/callback` and `https://gofurry.com/account` for the US site. The current SDK uses the public origin for backend calls too. Do not set `identity.api_base_url` with v0.1.0. The YAML reader rejects unknown settings.
+Pin `identity.issuer` to `https://accounts.librecosta.com`. Token verification, browser authorization and the Identity account page always use this issuer. Register `https://gofurry.com/api/v1/auth/callback` and `https://gofurry.com/account` for the US site.
 
-After the tagged SDK v0.2.0 is available, update the pinned module and checksums, change the exact dependency check in [CI](../.github/workflows/check.yml), and add the optional `api_base_url` field to [IdentityConfig](../services/api/internal/platform/config.go). Pass it to `identity.Config.APIBaseURL` in [account.New](../services/api/internal/account/account.go). Keep `identityAccountURL` derived from the issuer. Test the default and split origins, then enable `http://identity-api:8080` on the API only after confirming the same-host `librecosta-backend` network, service alias and Identity source policy. The GoFurry API already joins this network. Web must stay outside it.
+Omit `identity.api_base_url` or leave it empty to send server requests to the issuer. The optional override covers keys, code exchange, validation, refresh, revocation and account lifecycle calls. It still requires the registered application credentials.
+
+For the [same-host deployment](../deploy/compose/config.example.yaml), set `identity.api_base_url` to `http://identity-api:8080` only after verifying that both APIs share the isolated `librecosta-backend` network, the alias resolves to Identity and its `http.service_network` admits the GoFurry API. Keep Web off this network. Use verified HTTPS across hosts.
 
 ## Browser contract
 

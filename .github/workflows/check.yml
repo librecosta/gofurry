@@ -49,7 +49,7 @@ jobs:
           fi
           git ls-remote --exit-code https://github.com/librecosta/identity-go.git HEAD >/dev/null
           go -C services/api mod download -json github.com/librecosta/identity-go |
-            jq -er 'select(.Version and .Sum and (has("Replace") | not)) | "\(.Path)@\(.Version)"'
+            jq -er 'select(.Path == "github.com/librecosta/identity-go" and .Version == "v0.1.1" and .Sum and (has("Replace") | not)) | "\(.Path)@\(.Version)"'
           git diff --exit-code -- services/api/go.mod services/api/go.sum
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
         with:

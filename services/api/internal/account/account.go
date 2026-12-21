@@ -54,7 +54,8 @@ func New(cfg platform.IdentityConfig, pool *pgxpool.Pool, cache *platform.Redis)
 		return nil, errConfig
 	}
 	client, e := identity.New(identity.Config{
-		Issuer: cfg.Issuer, RedirectURI: cfg.Origin + CallbackPath, ApplicationID: cfg.ApplicationID,
+		Issuer: cfg.Issuer, APIBaseURL: cfg.APIBaseURL, RedirectURI: cfg.Origin + CallbackPath,
+		ApplicationID:     cfg.ApplicationID,
 		ApplicationSecret: identity.Secret(cfg.Secret), ManagedAccount: true,
 		AllowPersistent: true, LoopbackHTTP: cfg.LoopbackHTTP,
 	})

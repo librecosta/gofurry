@@ -18,6 +18,7 @@ import (
 
 type IdentityConfig struct {
 	Issuer        string `mapstructure:"issuer"`
+	APIBaseURL    string `mapstructure:"api_base_url" json:"-"`
 	Origin        string `mapstructure:"origin"`
 	ApplicationID string `mapstructure:"application_id"`
 	Secret        string `mapstructure:"application_secret" json:"-"`

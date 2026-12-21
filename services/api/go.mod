@@ -14,7 +14,7 @@ require (
 	github.com/gofiber/fiber/v3 v3.7.0
 	github.com/gofurry/steam-go v1.3.14
 	github.com/jackc/pgx/v5 v5.13.0
-	github.com/librecosta/identity-go v0.1.0
+	github.com/librecosta/identity-go v0.1.1
 	github.com/oschwald/maxminddb-golang/v2 v2.10.0
 	github.com/pressly/goose/v3 v3.30.2
 	github.com/redis/go-redis/v9 v9.24.1
