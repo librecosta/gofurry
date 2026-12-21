@@ -40,7 +40,7 @@ tasks:
       - sh: '{{if eq (default "" .CONFIRM) "gofurry-edge-production"}}true{{else}}false{{end}}'
         msg: Set CONFIRM=gofurry-edge-production to authorize production deployment.
     cmds:
-      - pnpm exec wrangler deploy --env production
+      - 'pnpm exec wrangler deploy --env production{{if eq (default "" .WITH_SECRETS) "true"}} --secrets-file .dev.vars.production{{end}}'
   dev:web:
     dir: apps/web
     vars:

@@ -3,7 +3,8 @@ server:
   address: 0.0.0.0:8080
   trusted_proxies: [172.29.96.1, 172.29.96.2]
   web_read_token: "<base64url-32-byte-web-token>"
-# Optional managed accounts. Supply the complete group only after registration.
+# Optional managed accounts. Register persistent sessions, https://gofurry.com/account
+# and the exact callback https://gofurry.com/api/v1/auth/callback before enabling.
 # Omit api_base_url unless both APIs share the trusted network in docs/accounts.md.
 # identity:
 #   issuer: https://accounts.librecosta.com
@@ -12,6 +13,18 @@ server:
 #   application_id: <registered UUIDv7>
 #   application_secret: <backend credential>
 #   vault_key: <independent 32 random bytes as unpadded base64url>
+#
+# Optional avatars require identity above. Enable after the production Edge rollout.
+# avatars:
+#   edge_base_url: https://edge.gofurry.com
+#   upload_signing_key: "<same as Edge UPLOAD_SIGNING_KEY, separate from vault_key>"
+#   storage:
+#     endpoint: https://<account-id>.r2.cloudflarestorage.com
+#     region: auto
+#     bucket: gofurry-user-public
+#     access_key_id: "<user-bucket-access-key>"
+#     secret_access_key: "<user-bucket-secret-key>"
+#     public_base_url: https://usercontent.gofurry.com
 logging:
   slow_request: 1s
 database:
@@ -33,13 +46,14 @@ redis:
   password: "<redis-acl-password>"
   key_prefix: "gofurry:v1:{gofurry}:"
   db: 0
+# Editorial assets use separate bucket-scoped credentials.
 storage:
-  endpoint: https://s3.example.invalid
+  endpoint: https://<account-id>.r2.cloudflarestorage.com
   region: auto
-  bucket: gofurry
+  bucket: gofurry-assets-prod
   access_key_id: "<bucket-access-key>"
   secret_access_key: "<bucket-secret-key>"
-  public_base_url: https://media.example.invalid
+  public_base_url: https://assets.gofurry.com
 management:
   address: 172.29.96.3:17324
   token: "<base64url-32-byte-admin-token>"
