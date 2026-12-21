@@ -29,12 +29,14 @@ export const editorText = {
     title: 'Crop avatar', close: 'Close', save: 'Save avatar', background: 'Background',
     transparent: 'Transparent', white: 'White', dark: 'Dark', custom: 'Custom color',
     select: 'Crop selection. Use arrow keys to move and plus or minus to resize.',
+    frequent: 'Too many uploads. Try again in a minute.', daily: 'You’ve reached today’s avatar limit. Try again after midnight UTC.',
     failed: 'Couldn’t save your avatar. Try again.',
   },
   zh: {
     title: '裁剪头像', close: '关闭', save: '保存头像', background: '背景色',
     transparent: '透明', white: '白色', dark: '深色', custom: '自定义颜色',
     select: '裁剪选区。方向键移动，加减键调整大小。',
+    frequent: '上传过于频繁，请稍等一分钟再试。', daily: '今天的头像修改次数已用完，请在 UTC 零点后再试。',
     failed: '头像保存失败，请重试。',
   },
 }

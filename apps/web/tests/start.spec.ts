@@ -215,7 +215,8 @@ test('start: explicit language URLs own SSR metadata and ignore conflicting cook
     expect(response!.headers()['x-robots-tag']).toBe('noindex')
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex')
     await expect(page).toHaveTitle(locale === 'en' ? 'GoFurry · Start' : 'GoFurry · 起始页')
-    await expect(page.locator('[data-start-actions] > *')).toHaveCount(3)
+    await expect(page.locator('[data-start-actions] > *')).toHaveCount(4)
+    await expect(page.locator('[data-start-actions] > [role=status]')).toHaveAccessibleName(locale === 'en' ? 'Checking sign-in' : '正在检查登录状态')
     await expect(page.locator('[data-start-logo]')).toHaveCSS('background-color', 'rgb(215, 220, 226)')
     await expect(page.locator('[data-start-filing]')).toHaveCount(0)
     await expect(page.getByRole('search')).toHaveAttribute('action', 'https://www.bing.com/search')
@@ -233,7 +234,8 @@ test('start: system theme is painted by SSR CSS before JS and stays synchronized
     await context.close()
   }
   // This suite starts the production Web without a Go API. Provide the neutral
-  // weather response and use the real local no-wallpaper preference.
+  // guest and weather responses and use the real local no-wallpaper preference.
+  await page.route('**/api/v1/me', route => route.fulfill({ json: { authenticated: false } }))
   await page.route('**/api/v1/start/weather?*', route => route.fulfill({
     headers: { 'X-GoFurry-Content-Mode': 'SFW' },
     json: { state: 'unavailable', location: null, weather: null },
@@ -454,9 +456,11 @@ test('start: all categories remain reachable at 320/375/390/768px with no docume
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
 })
 
-test('start: public chrome retains settings without a placeholder or preview account', async ({ page }) => {
+test('start: public chrome retains settings and a direct guest sign-in entry', async ({ page }) => {
+  await page.route('**/api/v1/me', route => route.fulfill({ json: { authenticated: false } }))
   await english(page)
-  await expect(page.getByRole('button', { name: /^(User menu|Sign in)$/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'User menu' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible()
   const settings = page.locator('[data-start-settings]')
   await settings.click()
   await expect(page.locator('[data-start-preferences]')).toBeVisible()

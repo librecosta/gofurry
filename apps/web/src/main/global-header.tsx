@@ -11,7 +11,7 @@ export type { MainContentPreference } from '../preferences'
 import { HomeMegaMenu } from './home-mega-menu'
 import { HeaderSearch } from './search/header-search'
 import { AccountMenu } from '../account/menu'
-import { accountText, type AccountEntry } from '../account/profile'
+import { accountText, entryLabel, type AccountEntry } from '../account/profile'
 import overlays from './ui/overlays.module.scss'
 import { Button, IconButton } from './ui/actions'
 import { useLinkPreference } from '../external-links'
@@ -212,7 +212,7 @@ export function GlobalHeader({ channel, account, ...preferences }: HeaderPrefere
           </Popover>
           {account && (account.checking
             ? <span className={styles.checking} role="status" aria-label={accountText[locale].checking} />
-            : <Button size="compact" className={styles.signIn} disabled={!hydrated} onClick={account.onSignIn}>{accountText[locale].login}</Button>)}
+            : <Button size="compact" className={styles.signIn} disabled={!hydrated} onClick={account.onSignIn}>{entryLabel(account, locale)}</Button>)}
         </>}
       </div>
     </PageContainer>

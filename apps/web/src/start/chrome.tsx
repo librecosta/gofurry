@@ -1,18 +1,18 @@
 import { cx } from '../styles/classes'
 import { Link } from '@tanstack/react-router'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useStartMotion } from './ui/motion'
 import { HouseIcon } from '@phosphor-icons/react/dist/ssr/House'
 import { CompassIcon } from '@phosphor-icons/react/dist/ssr/Compass'
 import { GameControllerIcon } from '@phosphor-icons/react/dist/ssr/GameController'
-import { SignInIcon } from '@phosphor-icons/react/dist/ssr/SignIn'
+import { UserCircleIcon } from '@phosphor-icons/react/dist/ssr/UserCircle'
 import { Popover } from '@base-ui/react/popover'
 import styles from './chrome.module.scss'
 import overlay from './ui/overlays.module.scss'
 import { StartIconButton } from './ui/controls'
 import { AccountMenu } from '../account/menu'
-import { type AccountEntry, accountText } from '../account/profile'
+import { type AccountEntry, accountText, entryLabel } from '../account/profile'
 import { StartTooltip } from './ui/overlays'
 import { useStartPreferences } from './preferences'
 import controls from './ui/controls.module.scss'
@@ -31,6 +31,9 @@ export function StartHeader({ account }: { account?: AccountEntry }) {
   const [brandOpen, setBrandOpen] = useState(false)
   const avatar = useRef<HTMLButtonElement>(null)
   const [panel, setPanel] = useState<HeaderPanel | null>(null)
+  useEffect(() => {
+    setPanel(current => current === 'account' || current === 'settings' ? null : current)
+  }, [account?.profile?.uid])
   const changePanel = (target: HeaderPanel, open: boolean) => setPanel(current => open ? target : current === target ? null : current)
   const brandPopup = useRef<HTMLDivElement>(null)
   const transition = useStartMotion()
@@ -70,8 +73,8 @@ export function StartHeader({ account }: { account?: AccountEntry }) {
         onAccount={account.onAccount} onPreferences={() => setPanel('settings')} />
         : account?.checking ? <span role="status" aria-label={accountText[locale].checking} className={styles.action} />
         : account && <StartTooltip side="bottom" trigger={<StartIconButton tone="header" className={styles.action}
-          aria-label={accountText[locale].login} onClick={account.onSignIn}><SignInIcon size={21} aria-hidden="true" /></StartIconButton>}>
-          {accountText[locale].login}
+          aria-label={entryLabel(account, locale)} onClick={account.onSignIn}><UserCircleIcon size={21} aria-hidden="true" /></StartIconButton>}>
+          {entryLabel(account, locale)}
         </StartTooltip>}
     </div>
   </header>

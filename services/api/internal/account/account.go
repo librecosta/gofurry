@@ -35,13 +35,14 @@ var (
 )
 
 type Service struct {
-	avatars      *avatars
-	pool         *pgxpool.Pool
-	cache        *platform.Redis
-	client       *identity.Client
-	seal         cipher.AEAD
-	origin, host string
-	secure       bool
+	identityAccountURL string
+	avatars            *avatars
+	pool               *pgxpool.Pool
+	cache              *platform.Redis
+	client             *identity.Client
+	seal               cipher.AEAD
+	origin, host       string
+	secure             bool
 }
 
 const CallbackPath = "/api/v1/auth/callback"
@@ -72,7 +73,7 @@ func New(cfg platform.IdentityConfig, pool *pgxpool.Pool, cache *platform.Redis)
 	if e != nil {
 		return nil, e
 	}
-	return &Service{pool: pool, cache: cache, client: client, seal: seal, origin: cfg.Origin, host: u.Host, secure: !cfg.LoopbackHTTP}, nil
+	return &Service{identityAccountURL: issuer.JoinPath("account").String(), pool: pool, cache: cache, client: client, seal: seal, origin: cfg.Origin, host: u.Host, secure: !cfg.LoopbackHTTP}, nil
 }
 
 func timestamp(t time.Time) pgtype.Timestamptz {

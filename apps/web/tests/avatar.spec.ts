@@ -344,8 +344,19 @@ test('ColorPicker supports neutral hues, draft HEX, keyboard and pointer input i
   await expect(dark).toHaveCSS('outline-style', 'none')
   await page.keyboard.press('Tab')
   await expect(button(page, 'Custom color')).toHaveCSS('outline-style', 'solid')
+  const scroll = await page.evaluateHandle(() => {
+    const positions = [window.scrollY]
+    const record = () => positions.push(window.scrollY)
+    window.addEventListener('scroll', record)
+    return { positions, record }
+  })
   await page.keyboard.press('Enter')
   await expect(hex).toBeInViewport({ ratio: 1 })
+  await expect(area).toBeFocused()
+  expect(await scroll.evaluate(({ record, positions }) => {
+    window.removeEventListener('scroll', record)
+    return new Set([...positions, window.scrollY]).size
+  })).toBe(1)
   await hex.fill('#4268cf')
   const image = dialog(page).locator('canvas').locator('..')
   await expect(image).toHaveCSS('background-color', 'rgb(66, 104, 207)')

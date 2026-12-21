@@ -1,5 +1,5 @@
 import { cx } from '../styles/classes'
-import { useEffect, useLayoutEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type KeyboardEventHandler, type ReactNode, type Ref } from 'react'
+import { useImperativeHandle, useEffect, useLayoutEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type KeyboardEventHandler, type ReactNode, type Ref } from 'react'
 import { AnimatePresence, motion, useIsPresent } from 'motion/react'
 import { useStartMotion } from './ui/motion'
 import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/ssr/MagnifyingGlass'
@@ -18,7 +18,9 @@ import { categories, availablePlatforms, resolveSelection, searchURL, type Categ
 type Panel = 'platforms' | 'suggestions' | null
 type Suggestions = { query: string; items: string[] }
 
-export function SearchBox() {
+const loginDraft = 'gf-start-login-draft'
+
+export function SearchBox({ rememberSearch }: { rememberSearch?: Ref<() => void> }) {
   const hoverTransition = useStartMotion(0.3)
   const validationTransition = useStartMotion(0.18)
   const { locale, quickAccess, contentPreference, restrictedSearch, showFurrySearch } = useStartPreferences()
@@ -50,6 +52,21 @@ export function SearchBox() {
   const categoryTrack = useRef<HTMLDivElement>(null)
   const skipFocusRequest = useRef(false)
   const [categoryEdges, setCategoryEdges] = useState({ left: false, right: false })
+  useImperativeHandle(rememberSearch, () => () => {
+    try { sessionStorage.setItem(loginDraft, JSON.stringify({ keyword, selection })) } catch { /* Optional draft. */ }
+  }, [keyword, selection])
+  useEffect(() => {
+    if (!rememberSearch) return
+    try {
+      const raw = sessionStorage.getItem(loginDraft)
+      sessionStorage.removeItem(loginDraft)
+      if (!raw) return
+      const draft = JSON.parse(raw)
+      if (typeof draft.keyword === 'string') setKeyword(draft.keyword)
+      const target = draft.selection
+      if (categories.includes(target?.category) && typeof target.id === 'string') setSelection(target)
+    } catch { /* Ignore unavailable storage or a corrupt draft. */ }
+  }, [rememberSearch])
   const panelId = useId()
   const validationId = useId()
   const catalog = useMemo(() => availablePlatforms(showFurrySearch, contentPreference === 'NSFW' ? restrictedSearch : undefined),

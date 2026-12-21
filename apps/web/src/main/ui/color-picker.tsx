@@ -54,7 +54,7 @@ export function ColorPicker({ locale, value, trigger, align, onChange }: Props) 
     update({ h: color.h, s: clamp((event.clientX - rect.left) / rect.width), v: clamp(1 - (event.clientY - rect.top) / rect.height) })
   }
 
-  return <Popover trigger={trigger} title={t.label} width={256} align={align} lang={locale}>
+  return <Popover positionMethod="fixed" trigger={trigger} title={t.label} width={256} align={align} lang={locale}>
     <div className={styles.picker}>
       <div className={styles.area} tabIndex={0} role="slider" aria-label={t.area}
         aria-valuenow={Math.round(color.s * 100)} aria-valuetext={Math.round(color.s * 100) + '%, ' + Math.round(color.v * 100) + '%'}

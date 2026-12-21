@@ -1,5 +1,6 @@
 export const centreText = {
   en: {
+    offline: 'You’re offline', issuer: 'LibreCosta sign-in is temporarily unavailable',
     identity: 'LibreCosta account', joined: 'Joined', change: 'Change avatar', upload: 'Upload avatar',
     restore: 'Restore default avatar', resetTitle: 'Restore the default avatar?', resetBody: 'Your current avatar will be removed.',
     name: 'Display name', edit: 'Edit display name', hint: 'You can change your name once every 30 days.',
@@ -14,6 +15,7 @@ export const centreText = {
     recoverBody: 'Keep your GoFurry profile, avatar and UID and regain access to your account.',
   },
   zh: {
+    offline: '当前网络已断开', issuer: '暂时无法通过 LibreCosta 验证登录状态',
     identity: 'LibreCosta 账号中心', joined: '加入于', change: '更换头像', upload: '上传头像',
     restore: '恢复默认头像', resetTitle: '恢复默认头像？', resetBody: '当前自定义头像将被移除。',
     name: '显示名称', edit: '编辑显示名称', hint: '修改后 30 天内无法再次修改。',

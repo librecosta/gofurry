@@ -214,6 +214,7 @@ func (s *Service) access(c fiber.Ctx, name, closure string, avatar *avatarAction
 			}
 		}
 		result = profile(u, time.Now())
+		result["identity_account_url"] = s.identityAccountURL
 		result["avatar"] = s.avatars.urls(u.AvatarPrefix)
 		result["session_tag"] = tag
 		return nil

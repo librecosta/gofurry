@@ -1,3 +1,4 @@
+import { CurrentAccount, useCurrentAccount } from '../account/current'
 import { ExternalLinks } from '../external-links'
 import { ExternalLinkDialog } from './ui/external-link-dialog'
 import { useLocation, useMatches, useNavigate } from '@tanstack/react-router'
@@ -35,9 +36,19 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
   const location = useLocation()
   const links = useMatches({ select: matches => matches.at(-1)?.links })
   const navigate = useNavigate()
+  const account = useCurrentAccount(() => { void navigate({ to: localizedPath('/account', locale) }) })
   const contentChannel = useRef<BroadcastChannel | null>(null)
   const toast = useToast()
   const changingContent = useRef(false)
+
+  useEffect(() => {
+    const query = new URLSearchParams(window.location.search)
+    if (!query.has('login_error')) return
+    toast({ title: locale === 'zh' ? '登录未完成，请重试。' : 'Sign-in failed. Please try again.', tone: 'danger' })
+    query.delete('login_error')
+    const search = query.size ? '?' + query : ''
+    window.history.replaceState(window.history.state, '', window.location.pathname + search + window.location.hash)
+  }, [])
 
   const trigger = useRef<HTMLButtonElement>(null)
   const [unlock, setUnlock] = useState<{ destination?: URL; settings?: boolean }>()
@@ -164,7 +175,7 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
   return <ExternalLinks locale={locale} dialog={ExternalLinkDialog} privateReferrer={contentPreference === 'NSFW'}>
     <div className={styles.shell}>
       <NavigationProgressBar />
-      <GlobalHeader channel={channel} locale={locale} appearance={preferences.themePreference}
+      <GlobalHeader account={account.entry} channel={channel} locale={locale} appearance={preferences.themePreference}
         contentPreference={contentPreference} onLocaleChange={changeLanguage}
         onAppearanceChange={preferences.setTheme}
         onContentPreferenceChange={next => { if (next !== contentPreference) void changeContent({ mode: next }) }}
@@ -174,7 +185,7 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
         }} />
       <ChannelNavigation pathname={pathname} locale={locale} />
       <main className={styles.content} data-channel={channel}>
-        <PageContainer><ContentAccess value={requestUnlock}>{children}</ContentAccess></PageContainer>
+        <PageContainer><ContentAccess value={requestUnlock}><CurrentAccount.Provider value={account}>{children}</CurrentAccount.Provider></ContentAccess></PageContainer>
       </main>
       <GlobalFooter locale={locale} />
       <DocumentScrollGauge label={locale === 'zh' ? '页面滚动进度' : 'Page scroll progress'}

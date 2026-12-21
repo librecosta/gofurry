@@ -4,7 +4,7 @@ import { PencilSimpleIcon } from '@phosphor-icons/react/dist/ssr/PencilSimple'
 import { CameraIcon } from '@phosphor-icons/react/dist/ssr/Camera'
 import { ImageIcon } from '@phosphor-icons/react/dist/ssr/Image'
 import { ArrowCounterClockwiseIcon } from '@phosphor-icons/react/dist/ssr/ArrowCounterClockwise'
-import { accountText, displayName, type Profile } from '../../account/profile'
+import { accountText, displayName, type AccountState, type Profile } from '../../account/profile'
 import { AccountUID } from '../../account/menu'
 import type { Locale } from '../../locale-path'
 import { Button, IconButton } from '../ui/actions'
@@ -20,12 +20,10 @@ import { centreText } from './text'
 import styles from './centre.module.scss'
 
 type Action = 'restore' | 'logout' | 'remove' | 'recover'
-export type AccountState = { kind: 'signed'; profile: Profile } | { kind: 'recover'; closureAt: string }
-  | { kind: 'guest' | 'expired' | 'checking' | 'error' }
-
 type Props = {
   locale: Locale
   state: AccountState
+  onLogin?: () => void
   onIdentity: () => void
   onRetry: () => void
   onRename: (name: string) => Promise<void>
@@ -81,8 +79,11 @@ export function PersonalCentre(props: Props) {
       </Button>}
     </div>
     {state.kind === 'checking' && <Skeleton className={styles.loading} />}
-    {state.kind === 'error' && <ErrorState title={m.readFailed} action={<Button variant="secondary" onClick={onRetry}>{m.retry}</Button>} />}
-    {(state.kind === 'guest' || state.kind === 'expired') && <p role="status">{m[state.kind]}</p>}
+    {state.kind === 'error' && <ErrorState title={state.reason ? m[state.reason] : m.readFailed} action={<Button variant="secondary" onClick={onRetry}>{m.retry}</Button>} />}
+    {(state.kind === 'guest' || state.kind === 'expired') && <div className={styles.guest}>
+      <p role="status">{m[state.kind]}</p>
+      {props.onLogin && <Button onClick={props.onLogin}>{account.login}</Button>}
+    </div>}
     {state.kind === 'recover' && <div className={styles.recover}>
       <p>{m.pending} <time dateTime={state.closureAt}>{date(state.closureAt, locale, true)}</time></p>
       <Button onClick={event => ask('recover', event.currentTarget)}>{m.recover}</Button>
@@ -120,7 +121,7 @@ function ProfileCard({ profile, locale, onRename, onAvatar, onRestore, avatar }:
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
   const composing = useRef(false)
-  const editing = draft !== undefined
+  const editing = draft !== undefined && profile.can_change_display_name
   const next = profile.next_display_name_change_at
   const normalized = editing ? normalizeName(draft) : null
   const changed = normalized && normalized !== name

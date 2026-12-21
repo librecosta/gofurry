@@ -27,7 +27,7 @@ export function AvatarEditor({ locale, file, onSave, onClose, finalFocus }: Prop
   const [image, setImage] = useState<OpenImage>()
   const [crop, setCrop] = useState<Crop>()
   const [background, setBackground] = useState('')
-  const [error, setError] = useState<ImageIssue | 'failed'>()
+  const [error, setError] = useState<ImageIssue | 'failed' | 'daily' | 'frequent'>()
   const [saving, setSaving] = useState(false)
   const lock = useRef(false)
   const queue = useRef(Promise.resolve())
@@ -83,7 +83,10 @@ export function AvatarEditor({ locale, file, onSave, onClose, finalFocus }: Prop
       if (!signal.aborted) close()
     } catch (err) {
       if (signal.aborted) return
-      setError(encoded ? 'failed' : issueOf(err, 'encode'))
+      if (!encoded) setError(issueOf(err, 'encode'))
+      else if (err instanceof Error && err.message === 'avatar_daily_limit') setError('daily')
+      else if (err instanceof Error && err.message === 'avatar_upload_limit') setError('frequent')
+      else setError('failed')
       setSaving(false)
       lock.current = false
     }
@@ -91,7 +94,7 @@ export function AvatarEditor({ locale, file, onSave, onClose, finalFocus }: Prop
 
   const ready = image && image.file === file && crop
   const alert = error && <Alert tone="danger" live="assertive">
-    {error === 'failed' ? t.failed : errors[locale][error]}
+    {error === 'failed' || error === 'daily' || error === 'frequent' ? t[error] : errors[locale][error]}
   </Alert>
 
   return <>

@@ -28,7 +28,7 @@
   padding: var(--space-32);
   background: var(--surface);
 }
-.recover { display: grid; justify-items: start; gap: var(--space-16); }
+.guest, .recover { display: grid; justify-items: start; gap: var(--space-16); }
 .centre .loading { height: 176px; border-radius: var(--radius-panel); }
 .card {
   display: grid;

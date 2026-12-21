@@ -66,6 +66,7 @@ type PopoverProps = TriggeredOverlay & {
   title: string
   description?: string
   width?: number
+  positionMethod?: BasePopover.Positioner.Props['positionMethod']
   align?: BasePopover.Positioner.Props['align']
   sideOffset?: BasePopover.Positioner.Props['sideOffset']
   lang?: string
@@ -83,10 +84,10 @@ export function Popover({ trigger, control, ...content }: PopoverProps & { contr
   </BasePopover.Root>
 }
 
-function PopoverSurface({ title, description, width, align = 'start', sideOffset = 6, lang, children }: Omit<PopoverProps, 'trigger'>) {
+function PopoverSurface({ title, description, width, positionMethod, align = 'start', sideOffset = 6, lang, children }: Omit<PopoverProps, 'trigger'>) {
   const present = useIsPresent()
   const animation = useOverlayMotion()
-  return <BasePopover.Positioner align={align} sideOffset={sideOffset} collisionPadding={8} inert={!present}
+  return <BasePopover.Positioner positionMethod={positionMethod} align={align} sideOffset={sideOffset} collisionPadding={8} inert={!present}
     className={cx(styles.positioner, styles.popoverPositioner)} style={width ? { '--popover-width': width + 'px' } as CSSProperties : undefined}>
     <BasePopover.Popup lang={lang} data-field-surface="floating" className={cx(styles.surface, styles.popover)} render={<motion.div {...animation} />}>
       <BasePopover.Title className={styles.popoverTitle}>{title}</BasePopover.Title>
