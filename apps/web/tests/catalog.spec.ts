@@ -169,7 +169,8 @@ test('content mode changes refresh a published restricted game in an already ope
       if (mode === 'NSFW') {
         await selector.click()
         const dialog = current.getByRole('dialog', { name: 'Enable NSFW mode' })
-        await expect(dialog.getByRole('heading', { level: 3 })).toHaveCount(16)
+        await expect(dialog.getByRole('link', { name: 'Content access rules', exact: true })).toHaveAttribute('href', '/terms#content-ratings')
+        await expect(dialog.getByRole('checkbox')).toHaveCount(2)
         await expect(dialog.getByRole('link', { name: 'Terms of Service', exact: true })).toHaveAttribute('href', '/terms')
         const boxes = dialog.getByRole('checkbox')
         action = dialog.getByRole('button', { name: 'Enable NSFW' })
