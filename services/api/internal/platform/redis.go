@@ -17,7 +17,7 @@ import (
 )
 
 // One YAML-configured client belongs to the server lifecycle. Redis failures are
-// bounded and optional; domain services retain their bounded local fallback.
+// bounded. Public caches may fall back locally. Login requires shared state.
 type Redis struct {
 	*redis.Client
 	keyPrefix string

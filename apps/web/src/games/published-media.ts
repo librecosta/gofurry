@@ -9,11 +9,14 @@ const encoder = new TextEncoder()
 const imageExtension = /\.(?:jpe?g|png|webp|avif|gif)$/i
 const streamExtension = /\.(?:m3u8|m4s|mp4|ts|aac|m4a|cmfv|cmfa)$/i
 
+// The local Worker also serves the simulated public R2 objects.
+const localEdge = import.meta.env.DEV ? ['http://127.0.0.1:8787'] : []
+
 // A document can navigate between catalog images and Steam video without a reload.
-export const mainDocumentMediaPolicy = [
-  ['img-src', "'self'", 'data:', 'https:'],
+export const mainDocumentMediaPolicy = (gallery: boolean) => [
+  ['img-src', "'self'", 'data:', 'https:', ...localEdge, ...(import.meta.env.DEV && gallery ? ['blob:'] : [])],
   ['media-src', "'self'", 'blob:', ...steamOrigins, 'https:'],
-  ['connect-src', "'self'", ...steamOrigins, 'https:'],
+  ['connect-src', "'self'", ...steamOrigins, 'https:', ...localEdge],
 ].map(directive => directive.join(' ')).join('; ')
 
 const sourceExtensions = {

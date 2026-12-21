@@ -13,7 +13,7 @@ type WebConfig = {
 let config: Readonly<WebConfig> | undefined
 
 export function isLoopbackHostname(hostname: string) {
-  return ['127.0.0.1', '[::1]', 'localhost'].includes(hostname)
+  return (isIP(hostname) === 4 && hostname.startsWith('127.')) || hostname === '[::1]' || hostname === 'localhost'
 }
 
 function key(value: unknown): string {

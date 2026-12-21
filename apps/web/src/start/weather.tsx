@@ -14,17 +14,18 @@ import { WeatherCityPicker } from './weather-city-picker'
 import { WeatherIcon } from './weather-icon'
 
 function useWeather() {
-  const { locale } = useStartPreferences()
+  const { locale, preview } = useStartPreferences()
   const [data, setData] = useState<WeatherData>(unavailableWeather)
   const [cityId, setCityId] = useState<string | null | undefined>(undefined)
   const generation = useRef(0)
   const key = `gf-weather-city:INTL`
   useEffect(() => {
+    if (preview) return
     let saved: string | null = null
     try { const value = localStorage.getItem(key); if (value && /^[1-9]\d{0,11}$/.test(value)) saved = value } catch { /* Storage can be disabled. */ }
     setCityId(saved)
     if (saved) setData({ ...unavailableWeather, locationSource: 'manual', cityId: saved })
-  }, [key])
+  }, [key, preview])
   useEffect(() => {
     if (cityId === undefined) return
     let controller: AbortController | undefined
@@ -61,7 +62,7 @@ function useWeather() {
   const selectCity = (id: string | null) => {
     if (id === cityId) return
     ++generation.current
-    try { if (id) localStorage.setItem(key, id); else localStorage.removeItem(key) } catch { /* In-memory selection still works. */ }
+    if (!preview) try { if (id) localStorage.setItem(key, id); else localStorage.removeItem(key) } catch { /* In-memory selection still works. */ }
     setData({ ...unavailableWeather, locationSource: id ? 'manual' : 'ip', cityId: id })
     setCityId(id)
   }

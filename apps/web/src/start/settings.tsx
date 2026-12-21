@@ -1,6 +1,6 @@
 import { ExternalLink, useLinkPreference } from '../external-links'
 import { cx } from '../styles/classes'
-import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { AnimatePresence, LayoutGroup, motion } from 'motion/react'
 import { useStartMotion } from './ui/motion'
 import { Dialog } from '@base-ui/react/dialog'
@@ -34,7 +34,9 @@ import { useRailMessages } from './rail-messages'
 import { useWidgetRails } from './widget-rails-state'
 import { startMaterials } from './start-materials'
 
-export function StartSettings({ open, setOpen }: { open: boolean; setOpen: (open: boolean) => void }) {
+export function StartSettings({ open, setOpen, anchor }: {
+  open: boolean; setOpen: (open: boolean) => void; anchor?: RefObject<HTMLButtonElement | null>
+}) {
   const { locale, themePreference, contentPreference, restrictedSearch, setLocale, setContentPreference, quickAccess, setQuickAccess, showFurrySearch, setShowFurrySearch, showHomepageEntry, setShowHomepageEntry, startMaterial, setStartMaterial, colorTheme, setColorTheme } = useStartPreferences()
   const links = useLinkPreference(locale)
   const m = useStartMessages()
@@ -44,7 +46,8 @@ export function StartSettings({ open, setOpen }: { open: boolean; setOpen: (open
   const themes = useRef<HTMLDivElement>(null)
   const reveal = useThemeReveal()
   const [library, setLibrary] = useState(false)
-  const pendingLibrary = useRef(false), trigger = useRef<HTMLButtonElement>(null)
+  const pendingLibrary = useRef(false), gear = useRef<HTMLButtonElement>(null)
+  const trigger = anchor ?? gear
   const closeButton = useRef<HTMLButtonElement>(null)
   const { preference } = useWallpaper()
   const [tab, setTab] = useState('basic')
@@ -52,8 +55,11 @@ export function StartSettings({ open, setOpen }: { open: boolean; setOpen: (open
   const transition = useStartMotion()
   const selectionTransition = useStartMotion(0.4)
   return <><Dialog.Root open={open} onOpenChange={(value) => { if (value) setTab('basic'); setOpen(value) }}>
-    <Dialog.Trigger ref={trigger} aria-label={m.settings} data-start-settings className={cx(controls.header, styles.trigger)}><GearSixIcon size={21} aria-hidden="true" /></Dialog.Trigger>
-    <AnimatePresence onExitComplete={() => { if (pendingLibrary.current) { pendingLibrary.current = false; setLibrary(true) } }}>{open && <Dialog.Portal keepMounted>
+    {!anchor && <Dialog.Trigger ref={gear} aria-label={m.settings} data-start-settings className={cx(controls.header, styles.trigger)}><GearSixIcon size={21} aria-hidden="true" /></Dialog.Trigger>}
+    <AnimatePresence onExitComplete={() => {
+      if (anchor) setTab('basic')
+      if (pendingLibrary.current) { pendingLibrary.current = false; setLibrary(true) }
+    }}>{open && <Dialog.Portal keepMounted>
       <Dialog.Backdrop className={overlay.backdrop} render={<motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={transition} />} />
       <Dialog.Popup data-start-preferences className={overlay.popup} initialFocus={closeButton} finalFocus={trigger} render={<motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 6 }} transition={transition} />}>
         <div className={overlay.heading}>

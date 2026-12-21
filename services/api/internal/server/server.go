@@ -12,6 +12,7 @@ import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/middleware/requestid"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/librecosta/gofurry/services/api/internal/account"
 	"github.com/librecosta/gofurry/services/api/internal/advertising"
 	"github.com/librecosta/gofurry/services/api/internal/catalog"
 	citycatalog "github.com/librecosta/gofurry/services/api/internal/cities"
@@ -175,6 +176,20 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 		}
 	}
 
+	var accounts *account.Service
+	var avatarStore *storage.Store
+	if cfg.Identity != nil {
+		var err error
+		accounts, err = account.New(*cfg.Identity, pool, shared)
+		if err == nil && cfg.Avatars != nil {
+			avatarStore = storage.New(cfg.Avatars.Storage)
+			accounts.ConfigureAvatars(*cfg.Avatars, avatarStore)
+		}
+		if err != nil {
+			s.initErr = err
+		}
+	}
+	routers.RegisterAccounts(s.App, accounts)
 	var runCollection sync.Once
 	var collectionWG sync.WaitGroup
 	if cfg.Management != nil {
@@ -200,6 +215,9 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 	}
 	s.App.Hooks().OnListen(func(data fiber.ListenData) error {
 		runCollection.Do(func() {
+			if accounts != nil {
+				collectionWG.Go(func() { accounts.Run(collectionCtx, logger) })
+			}
 			if collector != nil {
 				collectionWG.Go(func() {
 					directory.RunSteamChanges(collectionCtx, func(err error) {
@@ -285,6 +303,9 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 			}
 			if objects != nil {
 				objects.Close()
+			}
+			if avatarStore != nil {
+				avatarStore.Close()
 			}
 		})
 	}

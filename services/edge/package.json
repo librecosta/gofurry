@@ -1,0 +1,18 @@
+{
+  "name": "@gofurry/edge",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "tsc --noEmit && wrangler deploy --env development --dry-run --outdir dist && node --test tests/*.test.mjs",
+    "dev": "wrangler dev tests/local.ts --local --env development --ip 127.0.0.1 --port 8787 --inspector-port 0 --show-interactive-dev-session=false"
+  },
+  "dependencies": {
+    "@jsquash/webp": "1.5.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261217.1",
+    "miniflare": "5.20261216.0",
+    "typescript": "7.0.2",
+    "wrangler": "4.176.0"
+  }
+}

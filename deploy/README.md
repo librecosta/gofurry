@@ -9,6 +9,15 @@ Use [Compose](compose/compose.yaml) with the matching Linux amd64 images `ghcr.i
 - Keep Web and API on their declared application network with the existing gateway upstreams. Only API joins the database network. Preserve private Management access, the API service alias and the authenticated proxy boundary. Use separate Admin, inventory and results tokens. Never publish the Management listener.
 - PostgreSQL holds durable records. Redis uses a dedicated user, DB 0 and the [scoped ACL](database/redis.acl.example) for cache, limits and deduplication. Configure dedicated object storage access and an HTTPS media origin. Back up objects and database references together. Mount [weather data](../docs/weather.md) read-only.
 
+## Managed accounts and avatars
+
+Use the [production API example](compose/config.example.yaml) with the
+[managed registration](../docs/accounts.md#production-identity-transport).
+Preserve the existing Vault key. Only the API uses the internal Identity
+address. Enable the optional avatar block after the
+[manual Edge deployment](../docs/avatars.md#production-cutover). Keep both
+the upload key and user bucket credentials separate from editorial storage.
+
 ## Maintenance
 
 On an empty PostgreSQL 18 instance use [provision.sql](database/provision.sql) once as administrator and set independent passwords securely. Existing installations retain all roles and data. The current database is `gofurry`. Historical CN provisioning files are outside the deployment path.

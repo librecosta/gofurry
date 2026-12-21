@@ -5,6 +5,7 @@ import { categoricalPalettes } from '../../main/ui/categorical-colors'
 import { mainSections, type MainSection } from './sections'
 import { Specimen } from './main-specimen'
 import { Actions } from './main-actions'
+import { Avatars } from './main-avatars'
 import { Scrollbars } from './main-scrollbars'
 import { Inputs } from './main-inputs'
 import { Choices } from './main-choices'
@@ -86,6 +87,7 @@ export const mainSectionViews = {
   surfaces: Surfaces,
   scrollbars: Scrollbars,
   actions: Actions,
+  avatars: Avatars,
   inputs: Inputs,
   choices: Choices,
   navigation: Navigation,
@@ -105,7 +107,7 @@ export const mainSectionViews = {
   archives: Archives,
   reading: Reading,
   components: ComponentDirectory,
-} satisfies Record<Exclude<MainSection, 'layouts'>, (props: { values: TokenValues; content?: ContentSamples }) => ReactNode>
+} satisfies Record<Exclude<MainSection, 'layouts' | 'account'>, (props: { values: TokenValues; content?: ContentSamples }) => ReactNode>
 
 function Colors({ values }: { values: TokenValues }) {
   return <Specimen id="colors" title="Colors" description="Neutral surfaces and type, with blue links and orange brand ink."

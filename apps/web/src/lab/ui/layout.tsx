@@ -8,7 +8,8 @@ export function GalleryLayout() {
     const main = matches.find(match => match.routeId === '/lab/ui/main')
     return main ? ('section' in main.search && main.search.section || 'colors') : undefined
   } })
-  const fullWidth = section === 'layouts'
+  const account = useMatches({ select: matches => matches.some(match => 'section' in match.search && match.search.section === 'account') })
+  const fullWidth = section === 'layouts' || account
 
   return <div className={fullWidth ? undefined : styles.shell} lang="en">
     {section && <NavigationProgressBar />}

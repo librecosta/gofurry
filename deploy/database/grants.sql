@@ -18,7 +18,7 @@ GRANT EXECUTE ON ALL ROUTINES IN SCHEMA public TO gofurry_runtime;
 SELECT format('GRANT SELECT ON public.%I TO gofurry_runtime', relname),
        CASE
          WHEN relkind NOT IN ('r', 'p') THEN NULL
-         WHEN relname IN ('management_operations', 'catalog_publication_decisions',
+         WHEN relname IN ('allocated_uids', 'management_operations', 'catalog_publication_decisions',
                           'wallpaper_audit_logs', 'site_navigation_reviews')
            THEN format('GRANT INSERT ON public.%I TO gofurry_runtime', relname)
          ELSE format('GRANT INSERT, UPDATE, DELETE ON public.%I TO gofurry_runtime', relname)

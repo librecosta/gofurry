@@ -1,0 +1,69 @@
+.trigger {
+  display: grid;
+  place-items: center;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  &:hover { filter: brightness(1.07); }
+  &:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
+}
+
+.positioner { z-index: var(--layer-popup, 3); max-width: var(--available-width); }
+.popup {
+  width: min(252px, var(--available-width));
+  max-height: var(--available-height);
+  overflow: auto;
+  overscroll-behavior: contain;
+  outline: none;
+  padding: 6px;
+  &[data-preferences] { width: min(280px, var(--available-width)); padding: 16px; }
+}
+.title { font-size: 16px; line-height: 24px; margin: 0; }
+.hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.profile {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin: 0 6px 6px;
+  padding: 8px 4px 12px;
+  border-bottom: 1px solid var(--divider, color-mix(in srgb, currentColor 16%, transparent));
+  > div { min-width: 0; }
+  bdi { display: block; font-size: 15px; font-weight: 600; line-height: 22px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .uid { font-size: 13px; }
+}
+.uid {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-secondary, var(--overlay-muted-text));
+  white-space: nowrap;
+  button { width: 26px; height: 26px; }
+}
+.uid button, .item {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  border-radius: var(--radius-medium, 5px);
+  cursor: pointer;
+  &:hover { background: var(--surface-hover, var(--overlay-surface-hover)); }
+  &:active { background: var(--selected, var(--overlay-selected-surface)); }
+  &:focus-visible { outline: 2px solid var(--focus-ring, var(--overlay-focus)); outline-offset: -2px; }
+}
+.item {
+  width: 100%;
+  min-height: 38px;
+  justify-content: start;
+  gap: 10px;
+  padding: 6px 10px;
+  font-weight: 500;
+}
+@media (pointer: coarse) {
+  .uid button { width: 32px; height: 32px; }
+  .item { min-height: 44px; }
+}

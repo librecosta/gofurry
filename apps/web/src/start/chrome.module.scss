@@ -1,3 +1,5 @@
+@use './styles/popup-surface';
+
 .logo {
   display: block;
   flex-shrink: 0;
@@ -124,4 +126,11 @@
   &:active:not(:focus-visible) { background-color: var(--overlay-selected-surface); }
   &:focus-visible { background-color: var(--overlay-selected-surface); }
   &:focus-visible { outline-style: solid; }
+}
+
+.avatar { color: var(--logo-brand); border-radius: var(--radius-small); }
+.account.account {
+  @include popup-surface.surface($compact: true);
+  font-size: 13px;
+  line-height: 1.4;
 }

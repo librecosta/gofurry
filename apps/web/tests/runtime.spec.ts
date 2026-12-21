@@ -323,12 +323,17 @@ test('information navigation and About product destinations work in both languag
 })
 
 test('production excludes the Gallery and section deep links', async ({ request }) => {
+  for (const path of ['/about', '/start']) {
+    const page = await request.get(path)
+    expect(page.status()).toBe(200)
+    expect(await page.text()).not.toMatch(/Faolan Grey|data-gallery-section|aria-label="User menu"/)
+  }
   for (const path of [
-    '/lab/ui/', '/lab/ui/start?section=overlays', '/lab/ui/main?section=inputs',
+    '/lab/ui/', '/lab/ui/main?section=account', '/lab/ui/start?section=account', '/lab/ui/start?section=overlays', '/lab/ui/main?section=inputs',
     '/lab/ui/main?section=choices', '/lab/ui/main?section=navigation',
     '/lab/ui/main?section=overlays', '/lab/ui/main?section=feedback',
     '/lab/ui/main?section=editorial', '/lab/ui/main?section=media', '/lab/ui/main?section=data-display',
-    '/lab/ui/main?section=reading', '/lab/ui/main?section=layouts',
+    '/lab/ui/main?section=reading', '/lab/ui/main?section=layouts', '/lab/ui/main?section=avatars',
   ]) {
     expect((await request.get(path)).status()).toBe(404)
   }

@@ -1,0 +1,187 @@
+import { expect, test, type Page } from '@playwright/test'
+
+const me = '**/api/v1/me'
+const profile = {
+  authenticated: true, uid: 85730461, display_name: 'Cedar', avatar: null,
+  created_at: '2026-01-02T12:00:00Z', session_tag: 'current', can_change_display_name: true,
+  next_display_name_change_at: null, identity_account_url: 'https://identity.example.org/account',
+}
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
+
+test('account metadata is private and public HTML contains no profile', async ({ request }) => {
+  for (const path of ['/account', '/zh/account']) {
+    const response = await request.get(path)
+    expect(response.status()).toBe(200)
+    expect(response.headers()['cache-control']).toContain('private, no-store')
+    expect(response.headers()['x-robots-tag']).toContain('noindex')
+    const html = await response.text()
+    expect(html).toContain('name="robots" content="noindex"')
+    expect(html).not.toMatch(/session_tag|Faolan Grey|data-gallery-section/)
+  }
+  const home = await request.get('/')
+  expect(home.headers()['cache-control']).toContain('public')
+  expect(await home.text()).not.toMatch(/session_tag|identity_account_url/)
+})
+
+test('one foreground read serves the menu and account route, including retries and revocation', async ({ page }) => {
+  let reads = 0
+  await page.route(me, route => {
+    reads++
+    if (reads === 1 || reads === 3) return route.fulfill({ status: 503, json: { error: { message: 'authorization_unavailable' } } })
+    if (reads === 4) return route.fulfill({ status: 401, json: { error: { message: 'session_inactive' } } })
+    return route.fulfill({ json: profile })
+  })
+  await page.goto('/account')
+  await expect(page.getByText('LibreCosta sign-in is temporarily unavailable')).toBeVisible()
+  await button(page, 'Try again').click()
+  await button(page, 'User menu').hover()
+  await expect(button(page, 'My account')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await button(page, 'User menu').press('Enter')
+  await button(page, 'My account').click()
+  await expect(page.getByRole('main').getByText('Cedar', { exact: true })).toBeVisible()
+  expect(reads).toBe(2)
+  const resume = () => page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })))
+  await resume()
+  await expect.poll(() => reads).toBe(3)
+  await expect(button(page, 'Change avatar')).toBeVisible()
+  await resume()
+  await expect(page.getByText('Your session has expired.')).toBeVisible()
+  await expect(button(page, 'Change avatar')).toHaveCount(0)
+})
+
+test('stale edits refresh the profile and reauthentication never replays closure', async ({ page }) => {
+  let locked = false
+  let attempts = 0
+  await page.route(me, route => route.fulfill({ json: locked ? {
+    ...profile, display_name: 'Pine', can_change_display_name: false, next_display_name_change_at: '2027-03-01T00:00:00Z',
+  } : profile }))
+  await page.route(me + '/display-name', route => {
+    expect(route.request().headers()['x-gofurry-session']).toBe('current')
+    expect(route.request().postDataJSON()).toEqual({ display_name: 'Aspen' })
+    locked = true
+    return route.fulfill({ status: 409, json: { error: { message: 'display_name_cooldown' } } })
+  })
+  await page.route(me + '/closure', route => {
+    attempts++
+    expect(route.request().postDataJSON()).toEqual({ action: 'request', confirm: true })
+    return route.fulfill({ status: 401, json: { error: { message: 'reauthentication_required' } } })
+  })
+  const path = '/account?from=main#profile'
+  await page.route('**/api/v1/auth/login?*', route => {
+    const query = new URL(route.request().url()).searchParams
+    expect(query.get('return_to')).toBe(path)
+    expect(query.get('reauthenticate')).toBe('1')
+    return route.fulfill({ status: 303, headers: { location: path } })
+  })
+  await page.goto(path)
+  await button(page, 'Edit display name').click()
+  const field = page.getByRole('textbox', { name: 'Display name' })
+  await field.fill('Aspen')
+  await field.press('Enter')
+  await expect(page.getByText('Pine')).toBeVisible()
+  await button(page, 'Close GoFurry account').click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Close GoFurry account' }).click()
+  await Promise.all([page.waitForEvent('domcontentloaded'), button(page, 'Verify with LibreCosta').click()])
+  await expect(button(page, 'Change avatar')).toBeVisible()
+  expect(attempts).toBe(1)
+})
+
+test('Main invalidates Start on rename and logout without sharing a profile', async ({ page, context }) => {
+  let signed = true
+  let name = profile.display_name
+  await context.route(me, route => route.fulfill({ json: signed ? { ...profile, display_name: name } : { authenticated: false } }))
+  await context.route(me + '/display-name', route => {
+    name = route.request().postDataJSON().display_name
+    return route.fulfill({ json: { ...profile, display_name: name } })
+  })
+  await context.route('**/api/v1/auth/logout', route => {
+    signed = false
+    return route.fulfill({ status: 204 })
+  })
+  await page.goto('/account')
+  const start = await context.newPage()
+  await start.goto('/start')
+  await expect(button(start, 'User menu')).toBeVisible()
+  await start.evaluate(() => {
+    const channel = new BroadcastChannel('gf-account')
+    channel.onmessage = event => { document.body.dataset.signal = JSON.stringify(event.data) }
+  })
+  await page.bringToFront()
+  await button(page, 'Edit display name').click()
+  const field = page.getByRole('textbox', { name: 'Display name' })
+  await field.fill('Maple')
+  await field.press('Enter')
+  await expect(page.getByText('Maple')).toBeVisible()
+  await start.bringToFront()
+  await expect(start.locator('body')).toHaveAttribute('data-signal', 'null')
+  await button(start, 'User menu').press('Enter')
+  await expect(start.getByText('Maple')).toBeVisible()
+  await page.bringToFront()
+  await button(page, 'Sign out').click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Sign out' }).click()
+  await expect(page.getByRole('heading', { name: 'My account' })).toHaveCount(0)
+  await start.bringToFront()
+  await expect(button(start, 'Sign in')).toBeVisible()
+  await expect(start.getByText('Maple')).toHaveCount(0)
+})
+
+test('avatar failures preserve the crop, and a lost receipt response only retries confirmation', async ({ page }) => {
+  let grants = 0
+  let sends = 0
+  let confirmations = 0
+  const events: string[] = []
+  const uploads = me + '/avatar/uploads'
+  await page.route(me, route => {
+    events.push('read')
+    return route.fulfill({ json: profile })
+  })
+  await page.route(uploads, route => {
+    grants++
+    expect(route.request().postData()).toBeNull()
+    if (grants === 1) return route.fulfill({ status: 429, json: { error: { message: 'avatar_upload_limit' } } })
+    return route.fulfill({ json: {
+      upload_id: 'intent', upload_url: new URL('/test/upload', page.url()).href, upload_token: 'test-only',
+    } })
+  })
+  await page.route('**/test/upload', route => {
+    sends++
+    const req = route.request()
+    expect(req.headers()['authorization']).toBe('Bearer test-only')
+    expect(req.headers().cookie).toBeUndefined()
+    expect(req.headers()['content-type']).toContain('multipart/form-data')
+    if (sends === 1) return route.fulfill({ status: 401 })
+    if (sends === 2) return route.abort()
+    if (sends === 3) return route.fulfill({ status: 503 })
+    return route.fulfill({ json: { receipt: 'done' } })
+  })
+  await page.route(uploads + '/intent/complete', route => {
+    events.push('confirm')
+    expect(route.request().postDataJSON()).toEqual({ receipt: 'done' })
+    if (++confirmations === 1) return route.abort()
+    return route.fulfill({ json: { avatar: { small: '/64.webp', medium: '/256.webp', large: '/512.webp' } } })
+  })
+  await page.route(/\/(64|256|512)\.webp$/, route => route.abort())
+  await page.goto('/account')
+  await button(page, 'Change avatar').waitFor()
+  const image = await page.evaluate(async () => {
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 300
+    const blob = await new Promise<Blob>(resolve => canvas.toBlob(file => resolve(file!)))
+    return [...new Uint8Array(await blob.arrayBuffer())]
+  })
+  await page.locator('main input[type=file]').setInputFiles({ name: 'sample.png', mimeType: 'image/png', buffer: Buffer.from(image) })
+  const selection = page.getByRole('group', { name: /Crop selection/ })
+  await selection.press('Shift+-')
+  const crop = await selection.getAttribute('style')
+  for (let attempt = 1; attempt <= 4; attempt++) {
+    await button(page, 'Save avatar').click()
+    await expect.poll(() => grants).toBe(attempt)
+    await expect(page.getByText(attempt === 1 ? /Too many uploads/ : /save your avatar/)).toBeVisible()
+    await expect(selection).toHaveAttribute('style', crop!)
+  }
+  await button(page, 'Save avatar').click()
+  await expect(page.getByRole('dialog', { name: 'Crop avatar' })).toHaveCount(0)
+  expect(sends).toBe(4)
+  expect(events).toEqual(['read', 'confirm', 'read', 'confirm'])
+})

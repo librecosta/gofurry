@@ -8,11 +8,13 @@ require (
 	github.com/aws/aws-sdk-go-v2/credentials v1.21.11
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.118.1
 	github.com/aws/smithy-go v1.30.0
+	github.com/clipperhouse/uax29/v2 v2.7.0
 	github.com/gen2brain/gav1d v0.4.1
 	github.com/gofiber/contrib/v3/zerolog v1.1.15
 	github.com/gofiber/fiber/v3 v3.7.0
 	github.com/gofurry/steam-go v1.3.14
 	github.com/jackc/pgx/v5 v5.13.0
+	github.com/librecosta/identity-go v0.1.1
 	github.com/oschwald/maxminddb-golang/v2 v2.10.0
 	github.com/pressly/goose/v3 v3.30.2
 	github.com/redis/go-redis/v9 v9.24.1
@@ -42,6 +44,7 @@ require (
 	github.com/go-viper/mapstructure/v2 v2.5.0 // indirect
 	github.com/gofiber/schema v1.11.2 // indirect
 	github.com/gofiber/utils/v2 v2.6.6 // indirect
+	github.com/golang-jwt/jwt/v5 v5.3.1 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/gorilla/css v1.0.1 // indirect
 	github.com/inconshreveable/mousetrap v1.1.0 // indirect

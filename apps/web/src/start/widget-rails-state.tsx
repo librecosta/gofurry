@@ -27,12 +27,13 @@ type WidgetRailsContext = RailState & {
 }
 const WidgetRailsContext = createContext<WidgetRailsContext | null>(null)
 
-export function WidgetRailsProvider({ children }: { children: ReactNode }) {
+export function WidgetRailsProvider({ children, preview = false }: { children: ReactNode; preview?: boolean }) {
   const key = `gf-widget-rails:INTL`
   const [state, setState] = useState(defaults)
   const latest = useRef(state)
 
   useLayoutEffect(() => {
+    if (preview) return
     let storage: Storage
     try { storage = window.localStorage } catch { return }
     const restore = (raw: string | null) => {
@@ -45,12 +46,12 @@ export function WidgetRailsProvider({ children }: { children: ReactNode }) {
     }
     window.addEventListener('storage', sync)
     return () => window.removeEventListener('storage', sync)
-  }, [key])
+  }, [key, preview])
 
   const commit = (next: RailState) => {
     latest.current = next
     setState(next)
-    try { localStorage.setItem(key, JSON.stringify(next)) } catch { /* Memory-only fallback. */ }
+    if (!preview) try { localStorage.setItem(key, JSON.stringify(next)) } catch { /* Memory-only fallback. */ }
   }
 
   return <WidgetRailsContext value={{

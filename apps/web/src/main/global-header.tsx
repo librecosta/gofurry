@@ -10,7 +10,10 @@ import type { MainContentPreference } from '../preferences'
 export type { MainContentPreference } from '../preferences'
 import { HomeMegaMenu } from './home-mega-menu'
 import { HeaderSearch } from './search/header-search'
-import { IconButton } from './ui/actions'
+import { AccountMenu } from '../account/menu'
+import { accountText, entryLabel, type AccountEntry } from '../account/profile'
+import overlays from './ui/overlays.module.scss'
+import { Button, IconButton } from './ui/actions'
 import { useLinkPreference } from '../external-links'
 import { SegmentedControl, Switch } from './ui/choices'
 import { Popover } from './ui/overlays'
@@ -18,7 +21,7 @@ import { PageContainer } from './ui/page-container'
 import styles from './global-header.module.scss'
 
 export type MainChannel = 'home' | 'sites' | 'games'
-type HeaderPanel = 'search' | 'preferences' | 'ecosystem'
+type HeaderPanel = 'search' | 'account' | 'preferences' | 'ecosystem'
 
 const messages = {
   en: {
@@ -52,7 +55,7 @@ type HeaderPreferences = {
   onConfirmNSFW?: (trigger: HTMLButtonElement) => void
 }
 
-export function GlobalHeader({ channel, ...preferences }: HeaderPreferences & { channel?: MainChannel }) {
+export function GlobalHeader({ channel, account, ...preferences }: HeaderPreferences & { channel?: MainChannel; account?: AccountEntry }) {
   const { locale } = preferences
   const copy = messages[locale]
   const lang = locale === 'zh' ? 'zh-Hans' : 'en'
@@ -95,7 +98,7 @@ export function GlobalHeader({ channel, ...preferences }: HeaderPreferences & { 
     }, 140)
   }
 
-  useEffect(() => { setPanel(null); clearHover() }, [channel, location])
+  useEffect(() => { setPanel(null); clearHover() }, [channel, location, account?.profile?.uid])
   useEffect(() => clearHover, [])
 
   useEffect(() => {
@@ -141,6 +144,17 @@ export function GlobalHeader({ channel, ...preferences }: HeaderPreferences & { 
     }
   }, [ecosystemOpen])
 
+  const settings = <HeaderPreferencesPanel {...preferences} closePreferences={() => {
+    setPanel(null)
+    return preferencesButton.current
+  }} onContentPreferenceChange={next => {
+    if (next === 'NSFW' && preferences.onConfirmNSFW && preferences.contentPreference === 'SFW') {
+      setPanel(null)
+      if (preferencesButton.current) preferences.onConfirmNSFW(preferencesButton.current)
+    } else {
+      preferences.onContentPreferenceChange(next)
+    }
+  }} />
   return <header ref={masthead} className={styles.header} lang={lang}>
     <PageContainer className={styles.row}>
       <Link className={styles.brand} to={homePath} activeOptions={{ exact: true }}>
@@ -180,25 +194,26 @@ export function GlobalHeader({ channel, ...preferences }: HeaderPreferences & { 
         <a className={styles.start} href={localizedPath('/start', locale)} aria-label={copy.start}>
           <BrowsersIcon size={18} aria-hidden="true" /><span className={styles.startLabel}>{copy.start}</span>
         </a>
-        <Popover title={copy.preferences} width={280} align="end" sideOffset={headerPopoverOffset} lang={lang}
-          control={{ open: panel === 'preferences', onOpenChange: open => {
+        {account?.profile ? <AccountMenu locale={locale} profile={account.profile} trigger={preferencesButton}
+          triggerClass={styles.avatar} popupClass={overlays.surface} sideOffset={headerPopoverOffset}
+          open={panel === 'account' || panel === 'preferences'} onOpenChange={open => {
             clearHover()
-            setPanel(previous => open ? 'preferences' : previous === 'preferences' ? null : previous)
-          } }} trigger={
-          <IconButton ref={preferencesButton} disabled={!hydrated} className={styles.preferencesButton} aria-label={copy.preferences} size="default"><GearIcon /></IconButton>
-        }>
-          <HeaderPreferencesPanel {...preferences} closePreferences={() => {
-            setPanel(null)
-            return preferencesButton.current
-          }} onContentPreferenceChange={next => {
-            if (next === 'NSFW' && preferences.onConfirmNSFW && preferences.contentPreference === 'SFW') {
-              setPanel(null)
-              if (preferencesButton.current) preferences.onConfirmNSFW(preferencesButton.current)
-            } else {
-              preferences.onContentPreferenceChange(next)
-            }
-          }} />
-        </Popover>
+            setPanel(current => open ? 'account' : current === 'account' || current === 'preferences' ? null : current)
+          }} onAccount={account.onAccount} onPreferences={() => setPanel('preferences')}
+          preferences={panel === 'preferences' ? settings : undefined} /> : <>
+          <Popover title={copy.preferences} width={280} align="end" sideOffset={headerPopoverOffset} lang={lang}
+            control={{ open: panel === 'preferences', onOpenChange: open => {
+              clearHover()
+              setPanel(previous => open ? 'preferences' : previous === 'preferences' ? null : previous)
+            } }} trigger={
+              <IconButton ref={preferencesButton} disabled={!hydrated} className={styles.preferencesButton} aria-label={copy.preferences} size="default"><GearIcon /></IconButton>
+            }>
+            {settings}
+          </Popover>
+          {account && (account.checking
+            ? <span className={styles.checking} role="status" aria-label={accountText[locale].checking} />
+            : <Button size="compact" className={styles.signIn} disabled={!hydrated} onClick={account.onSignIn}>{entryLabel(account, locale)}</Button>)}
+        </>}
       </div>
     </PageContainer>
     <AnimatePresence>

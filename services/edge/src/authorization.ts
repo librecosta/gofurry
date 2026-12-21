@@ -1,0 +1,43 @@
+const encoder = new TextEncoder()
+const grant =
+  /^v1\.avatar-upload\.(development|production)\.([0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\.(1|[1-9][0-9]{7})\.([1-9][0-9]{9})\.([1-9][0-9]{9})$/
+
+function encode(bytes: ArrayBuffer) {
+  return btoa(String.fromCharCode(...new Uint8Array(bytes)))
+    .replaceAll('+', '-')
+    .replaceAll('/', '_')
+    .replace(/=+$/, '')
+}
+
+function decode(s: string) {
+  if (!/^[A-Za-z0-9_-]{43}$/.test(s)) return null
+  const bytes = Uint8Array.from(atob(s.replaceAll('-', '+').replaceAll('_', '/') + '='), c => c.charCodeAt(0))
+  return encode(bytes.buffer) === s ? bytes : null
+}
+
+export async function verify(header: string | null, environment: string, secret: string, now: number) {
+  if (!header?.startsWith('Bearer ') || header.length > 180) return null
+  const dot = header.lastIndexOf('.')
+  const payload = header.slice(7, dot)
+  const match = grant.exec(payload)
+  if (!match || match[1] !== environment) return null
+  const [, , id, uid, issued, expires] = match
+  if (+expires !== +issued + 300 || +issued > now || now >= +expires) return null
+  const signature = decode(header.slice(dot + 1))
+  if (!signature) return null
+  const bytes = decode(secret)
+  if (!bytes) throw new Error('invalid configuration')
+  const key = await crypto.subtle.importKey('raw', bytes, { name: 'HMAC', hash: 'SHA-256' }, false, [
+    'verify',
+    'sign',
+  ])
+  if (!(await crypto.subtle.verify('HMAC', key, signature, encoder.encode(payload)))) return null
+  const receipt = `v1.avatar-complete.${environment}.${id}.${uid}.${issued}.${+issued + 900}`
+  return {
+    prefix: `${uid}/avatar/${id}/`,
+    expires: +expires * 1000,
+    async complete() {
+      return receipt + '.' + encode(await crypto.subtle.sign('HMAC', key, encoder.encode(receipt)))
+    },
+  }
+}

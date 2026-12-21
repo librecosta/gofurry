@@ -3,7 +3,7 @@ import { useStartPreferences } from './preferences'
 const messages = {
   zh: {
     language: '切换为 English', themeLight: '切换为浅色主题', themeDark: '切换为深色主题',
-    github: '打开 GoFurry GitHub（新标签页）', brand: 'GoFurry 品牌入口', user: '用户菜单', login: '登录', settings: '设置', unavailable: '暂不可用',
+    github: '打开 GoFurry GitHub（新标签页）', brand: 'GoFurry 品牌入口', settings: '设置',
     categories: '搜索分类', platforms: '搜索平台', search: '搜索站点或内容…', submit: '搜索（新标签页）',
     emptySearch: '请输入搜索内容',
     suggestions: '搜索建议',
@@ -37,7 +37,7 @@ const messages = {
   },
   en: {
     language: 'Switch to 中文', themeLight: 'Switch to light theme', themeDark: 'Switch to dark theme',
-    github: 'Open GoFurry GitHub (new tab)', brand: 'GoFurry brand', user: 'User menu', login: 'Sign in', settings: 'Settings', unavailable: 'Not available yet',
+    github: 'Open GoFurry GitHub (new tab)', brand: 'GoFurry brand', settings: 'Settings',
     categories: 'Search categories', platforms: 'Search platform', search: 'Search sites or content…', submit: 'Search (new tab)',
     emptySearch: 'Enter a search term',
     suggestions: 'Search suggestions',

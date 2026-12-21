@@ -105,7 +105,7 @@ func PublicReadLimit(client *platform.Redis, scope, token string, logger zerolog
 		subject := publicReadClient(c, bearer)
 		if client != nil {
 			ctx, cancel := context.WithTimeout(c.Context(), 250*time.Millisecond)
-			result, err := admitRead.Run(ctx, client, []string{
+			result, err := admitRead.Eval(ctx, client, []string{
 				client.Key("rate:read:"+scope, subject.visitor), capacityKey,
 			}, readVisitor, readCapacity).Int()
 			cancel()

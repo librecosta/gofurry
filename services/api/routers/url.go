@@ -6,6 +6,7 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/middleware/limiter"
+	"github.com/librecosta/gofurry/services/api/internal/account"
 	"github.com/librecosta/gofurry/services/api/internal/catalog"
 	"github.com/librecosta/gofurry/services/api/internal/handlers"
 	"github.com/librecosta/gofurry/services/api/internal/middleware"
@@ -14,6 +15,19 @@ import (
 	"github.com/librecosta/gofurry/services/api/internal/yearbook"
 	"github.com/rs/zerolog"
 )
+
+func RegisterAccounts(app *fiber.App, s *account.Service) {
+	private := s.Private
+	app.Get("/api/v1/auth/login", private, s.Login)
+	app.Get(account.CallbackPath, private, s.Callback)
+	app.Post("/api/v1/auth/logout", private, s.Logout)
+	app.Get("/api/v1/me", private, s.Me)
+	app.Patch("/api/v1/me/display-name", private, s.Rename)
+	app.Post("/api/v1/me/closure", private, s.Closure)
+	app.Post("/api/v1/me/avatar/uploads", private, s.Avatar)
+	app.Post("/api/v1/me/avatar/uploads/:upload_id/complete", private, s.Avatar)
+	app.Delete("/api/v1/me/avatar", private, s.Avatar)
+}
 
 func registerURLs(v1 fiber.Router, visibility, backgrounds, suggestions, location, weather, cities, nearestCity fiber.Handler, shared *platform.Redis, directory *catalog.Service, yearbooks *yearbook.Service, discovery *navigation.Service, interactions fiber.Handler, interactionsEnabled bool, market catalog.ChannelMarket, showcase fiber.Handler, webReadToken string, logger zerolog.Logger) {
 	v1.Get("/status", handlers.Status)

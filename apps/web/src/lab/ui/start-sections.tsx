@@ -37,7 +37,7 @@ export const startSectionViews = {
   navigation: Navigation,
   compositions: Compositions,
   catalog: Catalog,
-} satisfies Record<StartSection, () => ReactNode>
+} satisfies Record<Exclude<StartSection, 'account'>, () => ReactNode>
 
 function Foundation() {
   return <Section id="foundation" heading="Foundation">

@@ -19,6 +19,7 @@ import { Route as LabUiRouteImport } from './routes/lab.ui'
 import { Route as SearchSuggestionsRouteImport } from './routes/search.suggestions'
 import { Route as Char123LanguageChar125IndexRouteImport } from './routes/{-$language}.index'
 import { Route as Char123LanguageChar125InformationPageRouteImport } from './routes/{-$language}.$informationPage'
+import { Route as Char123LanguageChar125AccountRouteImport } from './routes/{-$language}.account'
 import { Route as Char123LanguageChar125SearchRouteImport } from './routes/{-$language}.search'
 import { Route as StartLanguageStartRouteImport } from './routes/_start.$language.start'
 import { Route as ApiV1AdvertisingRouteImport } from './routes/api.v1.advertising'
@@ -102,6 +103,12 @@ const Char123LanguageChar125InformationPageRoute =
   Char123LanguageChar125InformationPageRouteImport.update({
     id: '/{-$language}/$informationPage',
     path: '/{-$language}/$informationPage',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const Char123LanguageChar125AccountRoute =
+  Char123LanguageChar125AccountRouteImport.update({
+    id: '/{-$language}/account',
+    path: '/{-$language}/account',
     getParentRoute: () => rootRouteImport,
   } as any)
 const Char123LanguageChar125SearchRoute =
@@ -298,6 +305,7 @@ export interface FileRoutesByFullPath {
   '/lab/ui': typeof LabUiRouteWithChildren
   '/search/suggestions': typeof SearchSuggestionsRoute
   '/{-$language}/$informationPage': typeof Char123LanguageChar125InformationPageRoute
+  '/{-$language}/account': typeof Char123LanguageChar125AccountRoute
   '/{-$language}/search': typeof Char123LanguageChar125SearchRoute
   '/{-$language}/': typeof Char123LanguageChar125IndexRoute
   '/$language/start': typeof StartLanguageStartRoute
@@ -342,6 +350,7 @@ export interface FileRoutesByTo {
   '/start': typeof StartStartRoute
   '/search/suggestions': typeof SearchSuggestionsRoute
   '/{-$language}/$informationPage': typeof Char123LanguageChar125InformationPageRoute
+  '/{-$language}/account': typeof Char123LanguageChar125AccountRoute
   '/{-$language}/search': typeof Char123LanguageChar125SearchRoute
   '/{-$language}': typeof Char123LanguageChar125IndexRoute
   '/$language/start': typeof StartLanguageStartRoute
@@ -388,6 +397,7 @@ export interface FileRoutesById {
   '/lab/ui': typeof LabUiRouteWithChildren
   '/search/suggestions': typeof SearchSuggestionsRoute
   '/{-$language}/$informationPage': typeof Char123LanguageChar125InformationPageRoute
+  '/{-$language}/account': typeof Char123LanguageChar125AccountRoute
   '/{-$language}/search': typeof Char123LanguageChar125SearchRoute
   '/{-$language}/': typeof Char123LanguageChar125IndexRoute
   '/_start/$language/start': typeof StartLanguageStartRoute
@@ -435,6 +445,7 @@ export interface FileRouteTypes {
     | '/lab/ui'
     | '/search/suggestions'
     | '/{-$language}/$informationPage'
+    | '/{-$language}/account'
     | '/{-$language}/search'
     | '/{-$language}/'
     | '/$language/start'
@@ -479,6 +490,7 @@ export interface FileRouteTypes {
     | '/start'
     | '/search/suggestions'
     | '/{-$language}/$informationPage'
+    | '/{-$language}/account'
     | '/{-$language}/search'
     | '/{-$language}'
     | '/$language/start'
@@ -524,6 +536,7 @@ export interface FileRouteTypes {
     | '/lab/ui'
     | '/search/suggestions'
     | '/{-$language}/$informationPage'
+    | '/{-$language}/account'
     | '/{-$language}/search'
     | '/{-$language}/'
     | '/_start/$language/start'
@@ -569,6 +582,7 @@ export interface RootRouteChildren {
   LabUiRoute: typeof LabUiRouteWithChildren
   SearchSuggestionsRoute: typeof SearchSuggestionsRoute
   Char123LanguageChar125InformationPageRoute: typeof Char123LanguageChar125InformationPageRoute
+  Char123LanguageChar125AccountRoute: typeof Char123LanguageChar125AccountRoute
   Char123LanguageChar125SearchRoute: typeof Char123LanguageChar125SearchRoute
   Char123LanguageChar125IndexRoute: typeof Char123LanguageChar125IndexRoute
   ApiV1AdvertisingRoute: typeof ApiV1AdvertisingRouteWithChildren
@@ -668,6 +682,13 @@ declare module '@tanstack/react-router' {
       path: '/{-$language}/$informationPage'
       fullPath: '/{-$language}/$informationPage'
       preLoaderRoute: typeof Char123LanguageChar125InformationPageRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/{-$language}/account': {
+      id: '/{-$language}/account'
+      path: '/{-$language}/account'
+      fullPath: '/{-$language}/account'
+      preLoaderRoute: typeof Char123LanguageChar125AccountRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/{-$language}/search': {
@@ -975,6 +996,7 @@ const rootRouteChildren: RootRouteChildren = {
   SearchSuggestionsRoute: SearchSuggestionsRoute,
   Char123LanguageChar125InformationPageRoute:
     Char123LanguageChar125InformationPageRoute,
+  Char123LanguageChar125AccountRoute: Char123LanguageChar125AccountRoute,
   Char123LanguageChar125SearchRoute: Char123LanguageChar125SearchRoute,
   Char123LanguageChar125IndexRoute: Char123LanguageChar125IndexRoute,
   ApiV1AdvertisingRoute: ApiV1AdvertisingRouteWithChildren,

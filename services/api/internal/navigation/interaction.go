@@ -196,7 +196,7 @@ func (c *Counter) reserve(ctx context.Context, ip netip.Addr, subject string, no
 		c.key("day", event+now.Format(time.DateOnly)),
 	}
 	gate, cancel := context.WithTimeout(ctx, 250*time.Millisecond)
-	accepted, err := reserve.Run(gate, c.redis, keys, now.Unix()).Int()
+	accepted, err := reserve.Eval(gate, c.redis, keys, now.Unix()).Int()
 	cancel()
 	if err != nil {
 		return false, interactionFailure(ErrReservation, err)

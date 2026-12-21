@@ -1,5 +1,8 @@
 packages:
   - apps/web
+  - services/edge
 
 allowBuilds:
   '@parcel/watcher': false
+  esbuild: false
+  workerd: false

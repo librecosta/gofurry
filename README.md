@@ -8,7 +8,7 @@ The site is available in [English](https://gofurry.com/) and [Simplified Chinese
 
 ## Quick start
 
-Use Go 1.27.5, Node.js 24.24.0, pnpm 12.29.0 and Task 3.55.0.
+Use Go 1.27.5, Node.js 24.24.0, pnpm 12.29.0 and Task 3.55.0. Configure [private SDK read access](docs/accounts.md) before installing.
 
 ```sh
 git clone --branch develop https://github.com/librecosta/gofurry.git

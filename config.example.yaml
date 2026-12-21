@@ -7,6 +7,29 @@ server:
 logging:
   slow_request: 1s
 
+# Enable accounts only with the matching managed, persistent registration.
+# The callback is origin + /api/v1/auth/callback. See docs/accounts.md.
+# identity:
+#   origin: https://product.example.org
+#   issuer: https://accounts.librecosta.com
+#   api_base_url: "" # Optional. Server requests use the issuer by default.
+#   application_id: <registered UUIDv7>
+#   application_secret: <backend credential>
+#   vault_key: <independent 32 random bytes as unpadded base64url>
+#   loopback_http: false
+#
+# Optional user media, independent of editorial storage. See docs/avatars.md.
+# avatars:
+#   edge_base_url: https://edge-dev.gofurry.com
+#   upload_signing_key: <independent 32 random bytes as unpadded base64url>
+#   storage:
+#     endpoint: https://<account-id>.r2.cloudflarestorage.com
+#     region: auto
+#     bucket: gofurry-user-public-dev
+#     access_key_id: <development public bucket key>
+#     secret_access_key: <development public bucket secret>
+#     public_base_url: https://usercontent-dev.gofurry.com
+#
 # Optional local DB-IP Lite City. Relative to this YAML file; blank disables.
 geoip:
   database_path: ""
