@@ -1,3 +1,4 @@
+import { publicHead } from './metadata'
 import { expect, test, type Page } from '@playwright/test'
 
 const me = '**/api/v1/me'
@@ -13,14 +14,28 @@ test('account metadata is private and public HTML contains no profile', async ({
     const response = await request.get(path)
     expect(response.status()).toBe(200)
     expect(response.headers()['cache-control']).toContain('private, no-store')
-    expect(response.headers()['x-robots-tag']).toContain('noindex')
+    expect(response.headers()['x-robots-tag']).toBeUndefined()
     const html = await response.text()
-    expect(html).toContain('name="robots" content="noindex"')
+    expect(html).toContain('name="robots" content="noindex, follow"')
     expect(html).not.toMatch(/session_tag|Faolan Grey|data-gallery-section/)
   }
   const home = await request.get('/')
   expect(home.headers()['cache-control']).toContain('public')
   expect(await home.text()).not.toMatch(/session_tag|identity_account_url/)
+})
+
+test('signed-in account navigation clears public metadata and restores it on Back', async ({ page }) => {
+  await page.route(me, route => route.fulfill({ json: profile }))
+  await page.goto('/')
+  const home = page.url()
+  const initial = await publicHead(page, home)
+  await button(page, 'User menu').click()
+  await button(page, 'My account').click()
+  await expect(page.getByRole('main').getByText('Cedar', { exact: true })).toBeVisible()
+  await expect(page.locator('head meta[name=robots]')).toHaveAttribute('content', 'noindex, follow')
+  await expect(page.locator('head link[rel=canonical], head link[hreflang], head meta[name=description], head meta[property^="og:"], head script[type="application/ld+json"]')).toHaveCount(0)
+  await page.goBack()
+  expect(await publicHead(page, home)).toEqual(initial)
 })
 
 test('one foreground read serves the menu and account route, including retries and revocation', async ({ page }) => {
@@ -127,6 +142,15 @@ test('Main invalidates Start on rename and logout without sharing a profile', as
 })
 
 test('avatar failures preserve the crop, and a lost receipt response only retries confirmation', async ({ page }) => {
+  await page.addInitScript(() => {
+    for (const key of ['any', 'timeout']) Reflect.deleteProperty(AbortSignal, key)
+    Reflect.deleteProperty(AbortSignal.prototype, 'throwIfAborted')
+    const decode = window.createImageBitmap.bind(window)
+    window.createImageBitmap = ((image: ImageBitmapSource, options?: ImageBitmapOptions) => {
+      if (options?.imageOrientation === 'from-image') throw new TypeError('Unknown image orientation')
+      return decode(image, options)
+    }) as typeof createImageBitmap
+  })
   let grants = 0
   let sends = 0
   let confirmations = 0

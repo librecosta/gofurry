@@ -113,7 +113,7 @@
     inset-block-start: var(--space-16);
     display: grid;
     gap: var(--space-8);
-    max-block-size: calc(100dvh - 2 * var(--space-16));
+    max-block-size: calc(var(--viewport-height) - 2 * var(--space-16));
     margin: var(--space-12) calc(-1 * var(--space-4)) 0;
     padding: var(--space-4);
     background: var(--page-background);

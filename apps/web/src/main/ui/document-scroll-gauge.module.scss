@@ -1,6 +1,7 @@
 // Adapted from TuneShape's vertical-scroll-gauge.css. See TuneShape.LICENSE.txt.
 .gauge {
-  --track-height: clamp(42px, 9svh, 75px);
+  --track-height: clamp(42px, 9vh, 75px);
+  @supports (height: 1svh) { --track-height: clamp(42px, 9svh, 75px); }
   position: fixed;
   z-index: var(--layer-gauge);
   inset-inline-end: max(clamp(8px, 1.5vw, 20px), env(safe-area-inset-right));
@@ -39,7 +40,7 @@
 .percent {
   position: absolute;
   right: calc(100% + 8px);
-  translate: 0 -50%;
+  transform: translateY(-50%);
   border-radius: var(--radius-small);
   padding: 2px 3px;
   background: var(--page-background);
@@ -56,7 +57,7 @@
 .gauge[data-compact-edge] {
   inset-inline-end: env(safe-area-inset-right);
   inline-size: 24px;
-  .percent { right: -6px; translate: 0 -130%; }
+  .percent { right: -6px; transform: translateY(-130%); }
 }
 
 @media (forced-colors: active) {

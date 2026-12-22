@@ -1,6 +1,6 @@
 import { text as messages } from './messages'
 import { businessQuery, withCampaign } from '../catalog/campaign'
-import { errorHead, websiteMetadata } from '../catalog/metadata'
+import { errorHead, pageTitle, publicSummary, websiteMetadata } from '../catalog/metadata'
 import { isPublicID } from '../catalog/public-path'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequest, setResponseStatus } from '@tanstack/react-start/server'
@@ -85,34 +85,32 @@ export function gameHead(page?: Page) {
   const label = collection && displayCopy(collection, locale)
   const zh = locale === 'zh'
   const copy = label ? {
-    title: label.name + (zh ? ' · 游戏合集 · GoFurry' : ' · Game Collection · GoFurry'),
-    description: label.summary?.trim() || (zh ? '浏览「' + label.name + '」收录的游戏与时间线。' : 'Explore the games in ' + label.name + ' and follow their release timeline.'),
+    title: pageTitle(label.name),
+    description: publicSummary(label.summary, zh ? '浏览「' + label.name + '」收录的游戏与时间线。' : 'Explore the games in ' + label.name + ' and follow their release timeline.'),
     keywords: [label.name, zh ? '游戏合集' : 'game collection'],
   } : kind === 'collections' ? {
-    title: zh ? '游戏合集 · GoFurry' : 'Game Collections · GoFurry',
+    title: zh ? '游戏合集 - GoFurry' : 'Game Collections - GoFurry',
     description: messages[locale].collectionsDescription,
     keywords: zh ? ['游戏合集', '兽圈游戏'] : ['game collections', 'furry games'],
   } : kind === 'directory' ? {
-    title: zh ? '兽圈游戏目录 · GoFurry' : 'Furry Game Directory · GoFurry',
+    title: zh ? '兽圈游戏目录 - GoFurry' : 'Furry Game Directory - GoFurry',
     description: messages[locale].directoryIntro,
     keywords: zh ? ['兽圈游戏', '游戏目录'] : ['furry games', 'game directory'],
   } : {
-    title: zh ? '发现兽圈游戏 · GoFurry' : 'Discover Furry Games · GoFurry',
+    title: zh ? '兽圈游戏 - GoFurry' : 'Furry Games - GoFurry',
     description: messages[locale].intro,
     keywords: zh ? ['兽圈游戏', '游戏动态'] : ['furry games', 'game updates'],
   }
   return websiteMetadata({
-    ...copy, locale, mode: page.contentMode, url: new URL(page.path, page.origin).href,
-    languages: collection?.localizations.map(item => item.locale), filtered: !!page.query, collection: true,
+    ...copy, locale, url: new URL(page.path, page.origin).href,
+    languages: collection?.localizations.map(item => item.locale), filtered: !!criteriaQuery({ ...page.criteria, sort: undefined, view: undefined }), collection: true,
   })
 }
 
 export function gameHeaders(page?: Page): Record<string,string> {
-  if (page?.state !== 'ready') return { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' }
-  const noIndex = !!page.query || page.contentMode === 'NSFW' || ('members' in page.data && !page.data.localizations.some(item => item.locale === page.locale))
+  if (page?.state !== 'ready') return { 'Cache-Control': 'no-store' }
   return {
     'Cache-Control': page.contentMode === 'NSFW' ? 'private, no-store' : 'public, max-age=0, must-revalidate',
     Vary: 'Cookie',
-    ...(noIndex ? { 'X-Robots-Tag': 'noindex, follow' } : {}),
   }
 }

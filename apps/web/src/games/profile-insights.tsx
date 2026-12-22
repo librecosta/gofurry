@@ -1,3 +1,4 @@
+import { OptionalPanel } from '../page-error'
 import { lazy, Suspense, useEffect, useState, type ComponentProps } from 'react'
 import { CalendarIcon } from '@phosphor-icons/react/dist/ssr/Calendar'
 import { NewspaperIcon } from '@phosphor-icons/react/dist/ssr/Newspaper'
@@ -41,7 +42,7 @@ function TimeSeriesChart(props: ComponentProps<typeof Chart>) {
     </ul>}
     <div className={chartStyles.plot}><div className={chartStyles.placeholder}>{props.placeholder}</div></div>
   </div>}>
-    <LazyChart {...props} />
+    <OptionalPanel><LazyChart {...props} /></OptionalPanel>
   </Suspense>
 }
 

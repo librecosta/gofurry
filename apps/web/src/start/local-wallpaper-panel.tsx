@@ -1,3 +1,4 @@
+import { throwIfAborted } from '../request-signal'
 import { AcrylicInput } from './ui/controls'
 import { StartEmptyState, StartNotice, StartSkeleton } from './ui/feedback'
 import { StartPagination } from './ui/pagination'
@@ -27,8 +28,8 @@ export async function readLocalPreview(file: LocalFile, signal: AbortSignal, cac
     cache.set(file, small)
   }
   try {
-    signal.throwIfAborted()
-    const image = new Image(); image.src = url; await image.decode(); signal.throwIfAborted()
+    throwIfAborted(signal)
+    const image = new Image(); image.src = url; await image.decode(); throwIfAborted(signal)
     return { url, width: small.width, height: small.height }
   } catch (error) { URL.revokeObjectURL(url); throw error }
 }
@@ -100,6 +101,6 @@ export function LocalDetail({ selection }: { selection: LocalSelection }) {
   return <>
     <div className={styles.preview}><LibraryImage key={url} src={url} instant /><WallpaperPin preview pinned={pinned} label={pinned ? zh ? '取消固定' : 'Unpin' : zh ? '固定壁纸' : 'Pin wallpaper'} onClick={() => choose({ version: 1, source: 'local', mode: pinned ? 'random' : 'fixed', ...(!pinned ? { fixedPath: file.path } : {}) })} /></div>
     <h3>{file.name}</h3>
-    <dl data-local-metadata><dt>{zh ? '相对路径' : 'Relative path'}</dt><dd>{file.path}</dd><dt>{zh ? '格式 / 大小' : 'Format / Size'}</dt><dd>{file.name.split('.').at(-1)?.toUpperCase()} · {formatBytes(file.size)}</dd><dt>{zh ? '分辨率' : 'Resolution'}</dt><dd>{width} × {height}</dd><dt>{zh ? '修改时间' : 'Modified'}</dt><dd>{formatDate(new Date(file.modified).toISOString(), locale)}</dd>{fields.map(([key, value]) => <div className={styles.metadataRow} key={key}><dt>{key}</dt><dd>{value}</dd></div>)}</dl>
+    <dl data-local-metadata><dt>{zh ? '相对路径' : 'Relative path'}</dt><dd>{file.path}</dd><dt>{zh ? '格式 / 大小' : 'Format / Size'}</dt><dd>{file.name.slice(file.name.lastIndexOf('.') + 1).toUpperCase()} · {formatBytes(file.size)}</dd><dt>{zh ? '分辨率' : 'Resolution'}</dt><dd>{width} × {height}</dd><dt>{zh ? '修改时间' : 'Modified'}</dt><dd>{formatDate(new Date(file.modified).toISOString(), locale)}</dd>{fields.map(([key, value]) => <div className={styles.metadataRow} key={key}><dt>{key}</dt><dd>{value}</dd></div>)}</dl>
   </>
 }

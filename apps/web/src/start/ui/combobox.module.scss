@@ -15,7 +15,10 @@
 }
 
 .list {
-  --thumb: color-mix(in srgb, currentColor var(--start-combobox-scrollbar-alpha), transparent);
+  --thumb: var(--overlay-muted-text);
+  @supports (color: color-mix(in srgb, black, white)) {
+    --thumb: color-mix(in srgb, currentColor var(--start-combobox-scrollbar-alpha), transparent);
+  }
   margin-top: 6px;
   max-height: 152px;
   overflow-y: auto;

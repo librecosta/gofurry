@@ -22,7 +22,6 @@ func PublicVisibility(webReadToken string, pool *pgxpool.Pool) fiber.Handler {
 		}
 		c.Set("X-GoFurry-Content-Mode", "NSFW")
 		c.Set("Cache-Control", "private, no-store")
-		c.Set("X-Robots-Tag", "noindex, follow")
 		if pool == nil {
 			return fiber.ErrServiceUnavailable
 		}

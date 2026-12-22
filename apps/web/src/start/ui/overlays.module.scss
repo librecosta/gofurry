@@ -75,7 +75,7 @@
   left: 50%;
   z-index: 11;
   width: min(420px, calc(100vw - 32px));
-  max-height: calc(100dvh - 32px);
+  max-height: calc(var(--viewport-height) - 32px);
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 20px;
@@ -87,6 +87,8 @@
   color: var(--overlay-text);
   backdrop-filter: var(--start-backdrop-filter, blur(18px) saturate(1.05));
   translate: -50% -50%;
+  // Keep the dialog centered even while Motion sets an inline transform.
+  @supports not (translate: -50% -50%) { transform: translate(-50%, -50%) !important; }
   &[data-closed] { pointer-events: none; }
 }
 

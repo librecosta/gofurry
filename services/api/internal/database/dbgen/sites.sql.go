@@ -209,7 +209,7 @@ SELECT s.id,s.public_id,s.slug,COALESCE((SELECT jsonb_agg(jsonb_build_object('lo
  'body',l.body) ORDER BY l.locale)
  FROM site_localizations l WHERE l.site_id=s.id),'[]'::jsonb)::jsonb AS localizations,
  n.primary_category,n.secondary_categories,n.navigation_tags,n.first_published_at,s.logo_asset_key,n.featured_cover_asset_key,s.operating_status,s.operating_effective_on,
- (NOT catalog_public_rating(n.content_rating))::boolean AS restricted,
+ n.content_rating,(NOT catalog_public_rating(n.content_rating))::boolean AS restricted,
  n.visit_allowed,n.discoverable,s.supported_languages,s.access_content,s.access_registration,s.official_links,
  COALESCE((SELECT jsonb_agg(jsonb_build_object('kind',x.kind,'url',x.url) ORDER BY x.kind DESC,x.url COLLATE "C")
  FROM site_addresses x WHERE x.site_id=s.id AND x.active),'[]'::jsonb)::jsonb AS addresses
@@ -230,6 +230,7 @@ type PublishedSiteRow struct {
 	FeaturedCoverAssetKey pgtype.Text        `json:"featured_cover_asset_key"`
 	OperatingStatus       string             `json:"operating_status"`
 	OperatingEffectiveOn  pgtype.Date        `json:"operating_effective_on"`
+	ContentRating         string             `json:"content_rating"`
 	Restricted            bool               `json:"restricted"`
 	VisitAllowed          pgtype.Bool        `json:"visit_allowed"`
 	Discoverable          bool               `json:"discoverable"`
@@ -256,6 +257,7 @@ func (q *Queries) PublishedSite(ctx context.Context, publicID string) (Published
 		&i.FeaturedCoverAssetKey,
 		&i.OperatingStatus,
 		&i.OperatingEffectiveOn,
+		&i.ContentRating,
 		&i.Restricted,
 		&i.VisitAllowed,
 		&i.Discoverable,

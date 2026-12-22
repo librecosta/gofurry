@@ -163,8 +163,8 @@ function PreviewCreative({ placement, locale }: Context & { placement: Placement
   const primary = placement.formats[0]
   const format: AdvertisementFormat = primary === 'content' ? 'wide' : primary
   const artwork = houseAdvertisement(format, locale)
-  const responsive = primary === 'portrait' ? { format: 'compact', media: '(width < 768px)' } as const
-    : placement.formats.includes('wide') ? { format: 'wide', media: '(768px <= width < 1024px)' } as const : undefined
+  const responsive = primary === 'portrait' ? { format: 'compact', media: '(max-width: 767.98px)' } as const
+    : placement.formats.includes('wide') ? { format: 'wide', media: '(min-width: 768px) and (max-width: 1023.98px)' } as const : undefined
 
   // Keep the illustration separate from linked-media delivery and interaction tracking.
   return <div className={styles.previewCreative}>

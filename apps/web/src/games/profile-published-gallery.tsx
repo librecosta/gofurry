@@ -102,7 +102,7 @@ export function GameMediaBrowser({ ordered, loadPage, locale, complete = false, 
   const reduce = useReducedMotion()
   const fade = { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 },
     transition: { duration: reduce ? 0 : .18 } }
-  const more = (pages.at(-1) ?? ordered).next
+  const more = (pages[pages.length - 1] ?? ordered).next
   const published = publishedEntries([ordered, ...pages], locale)
   const highlights = published.filter(item => item.movie || !item.role)
   const items = complete ? published : (highlights.length ? highlights : published).slice(0, 8)

@@ -1,0 +1,38 @@
+@use 'sass:map';
+@use './tokens';
+
+// The root error document can render before the application theme loads.
+.page-failure {
+  --failure-bg: #{map.get(tokens.$light, page-background)};
+  --failure-text: #{map.get(tokens.$light, primary)};
+  @media (prefers-color-scheme: dark) {
+    --failure-bg: #{map.get(tokens.$dark, page-background)};
+    --failure-text: #{map.get(tokens.$dark, primary)};
+  }
+
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  min-height: 65vh;
+  padding: 24px;
+  text-align: center;
+  font: 1rem/1.6 Inter, system-ui, sans-serif;
+  color: var(--primary, var(--failure-text));
+  background: var(--page-background, var(--failure-bg));
+
+  body > &:only-child { min-height: 100vh; }
+  h1 { font: 600 1.5rem/1.3 Inter, system-ui, sans-serif; }
+  p { max-width: 30rem; margin: 16px auto 24px; }
+  div > div { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+  a {
+    padding: 9px 16px;
+    border: 1px solid var(--primary, var(--failure-text));
+    border-radius: var(--radius-medium, 6px);
+    color: inherit;
+    text-decoration: none;
+    &:first-child {
+      color: var(--page-background, var(--failure-bg));
+      background: var(--primary, var(--failure-text));
+    }
+  }
+}

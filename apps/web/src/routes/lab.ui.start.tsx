@@ -3,6 +3,6 @@ import { startSections, validateGallerySearch, type GallerySearchInput } from '.
 
 export const Route = createFileRoute('/lab/ui/start')({
   validateSearch: (search: GallerySearchInput) => validateGallerySearch(startSections, search),
-  head: () => ({ meta: [{ title: 'Start UI Gallery · GoFurry' }] }),
+  head: () => ({ meta: [{ title: 'Start UI Gallery - GoFurry' }] }),
   component: import.meta.env.DEV ? lazyRouteComponent(() => import('../lab/ui/start'), 'StartGallery') : undefined,
 })

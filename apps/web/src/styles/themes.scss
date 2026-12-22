@@ -24,3 +24,11 @@ html[data-product='main']:is(
     color-scheme: dark;
   }
 }
+
+// The product already resolves its effective theme before paint.
+@supports not selector(:has(*)) {
+  html[data-product='main'][data-theme='dark'] {
+    @include tokens.emit(tokens.$dark);
+    color-scheme: dark;
+  }
+}

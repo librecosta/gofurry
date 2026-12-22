@@ -1,3 +1,4 @@
+import { metadata, publicHead } from './metadata'
 import { createHmac } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 import { mainContentEndpoint, contentAccessVersion } from '../src/content-preference'
@@ -42,11 +43,11 @@ test('confirmation opens without disclosing restricted data and resets on dismis
   await expect(terms.locator('a[href="/terms#content-ratings"]')).toHaveAttribute('target', '_blank')
   await expect(terms.locator('section')).toHaveCount(0)
   const privacy = terms.getByRole('link', { name: 'Privacy Policy' })
-  const [draft] = await Promise.all([page.waitForEvent('popup'), privacy.click()])
-  await expect(draft.getByRole('heading', { name: 'Privacy Policy', level: 1 })).toBeVisible()
-  await expect(draft.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex')
-  await expect(draft.locator('html')).toHaveAttribute('data-content-mode', 'SFW')
-  await draft.close()
+  const [privacyPage] = await Promise.all([page.waitForEvent('popup'), privacy.click()])
+  await expect(privacyPage.getByRole('heading', { name: 'Privacy Policy', level: 1 })).toBeVisible()
+  await expect(privacyPage.locator('meta[name="robots"]')).toHaveAttribute('content', 'index, follow, max-image-preview:large')
+  await expect(privacyPage.locator('html')).toHaveAttribute('data-content-mode', 'SFW')
+  await privacyPage.close()
   await expect(accept).toBeDisabled()
   expect((await context.cookies(preview)).some(cookie => cookie.name === 'gf-nsfw-confirmation')).toBe(false)
   await expect(accept).toBeInViewport()
@@ -74,7 +75,7 @@ test('confirmation opens without disclosing restricted data and resets on dismis
   expect(await page.evaluate(() => document.cookie)).not.toContain('gf-nsfw-confirmation')
   const response = await page.reload()
   expect(response?.headers()['cache-control']).toBe('private, no-store')
-  expect(response?.headers()['x-robots-tag']).toMatch(/noindex/i)
+  expect(response?.headers()['x-robots-tag']).toBeUndefined()
   await expect(mode).toHaveAttribute('data-content-mode', 'NSFW')
   await preferences.click()
   await Promise.all([page.waitForNavigation(), page.getByRole('radio', { name: 'SFW', exact: true }).click()])
@@ -182,7 +183,7 @@ test('legal reading never unlocks or prompts on old credentials in either locale
   for (const path of ['/terms#content-ratings', '/privacy', '/legal#rights-notices']) {
     for (const prefix of ['', '/zh']) {
       const result = await page.goto(preview + prefix + path)
-      expect(result?.headers()['x-robots-tag']).toMatch(/noindex/i)
+      expect(result?.headers()['x-robots-tag']).toBeUndefined()
       expect(await result!.text()).toContain('id="legal-contents-heading"')
       await expect(page.locator('html')).toHaveAttribute('data-content-mode', 'SFW')
       await expect(page.locator('#legal-contents-heading')).toBeVisible()
@@ -303,7 +304,7 @@ test('old, invalid, expired and older-version credentials retain SFW across read
   await setContentMode(request, preview, 'NSFW')
   const search = await request.get(preview + '/search/suggestions?locale=en&q=Restricted%20browser%20fixture')
   expect(search.headers()['cache-control']).toBe('private, no-store')
-  expect(search.headers()['x-robots-tag']).toMatch(/noindex/i)
+  expect(search.headers()['x-robots-tag']).toBe('noindex')
   expect(await search.text()).toContain('Restricted browser fixture')
 })
 
@@ -325,6 +326,64 @@ test('essential cookie notice persists across locales without granting content a
   await expect(page.locator('html')).toHaveAttribute('data-content-mode', 'SFW')
 })
 
+test('public SSR metadata is independent of confirmation, rating and campaign', async ({ page, context }) => {
+  const paths = ['/', '/zh', '/sites/000000000000000a/example-community', '/games/000000000000000b/orbit-game',
+    restricted, '/sites/000000000000000m/island-archive']
+  const baseline = new Map<string, Record<string, string>>()
+  const sitemap = await (await context.request.get(preview + '/sitemap.xml')).text()
+  for (const mode of ['anonymous', 'NSFW', 'SFW', 'expired', 'invalid'] as const) {
+    if (mode === 'NSFW' || mode === 'SFW') await setContentMode(context.request, preview, mode)
+    if (mode === 'expired' || mode === 'invalid') {
+      const expired = signed(Math.floor(Date.now() / 1000) - lifetime - day, contentAccessVersion)
+      await context.addCookies([{ url: preview, name: 'gf-nsfw-confirmation', value: mode === 'expired' ? expired : 'broken', httpOnly: true }])
+    }
+    expect(await (await context.request.get(preview + '/sitemap.xml')).text()).toBe(sitemap)
+    for (const path of paths) {
+      const url = preview + path
+      const response = await context.request.get(url + '?utm_source=fixture', { maxRedirects: 0 })
+      expect(response.status(), path).toBe(200)
+      expect(response.headers()['x-robots-tag']).toBeUndefined()
+      expect(response.headers().vary).toMatch(/cookie/i)
+      if (mode === 'SFW' || mode === 'NSFW') expect(response.headers()['cache-control']).toBe('private, no-store')
+      const html = await response.text()
+      expect(html).toContain(`data-content-mode="${mode === 'NSFW' ? 'NSFW' : 'SFW'}"`)
+      const fields = await metadata(page, html)
+      expect(fields).toMatchObject({ canonical: url, robots: 'index, follow, max-image-preview:large', 'og:url': url })
+      expect(fields.title).toContain(' - ')
+      expect(fields.description).toBeTruthy()
+      expect(fields.script).toBeTruthy()
+      if (path === restricted || path.endsWith('/island-archive')) {
+        expect(fields['og:image']).toBe(preview + '/brand/gofurry-og.png')
+        expect(JSON.stringify(fields)).not.toMatch(/guide\.example|island\.example|utm_source/)
+        expect(JSON.parse(fields.script)['@graph'].at(-1).mainEntity['@type']).toBe(path === restricted ? 'VideoGame' : 'WebSite')
+      }
+      if (mode === 'anonymous') baseline.set(path, fields)
+      else expect(fields, mode + ' ' + path).toEqual(baseline.get(path))
+    }
+  }
+})
+
+test('a signed-in client sees the same public head in both modes', async ({ page, context }) => {
+  await page.route('https://**/*', route => route.abort())
+  await page.route('**/api/v1/me', route => route.fulfill({ json: {
+    authenticated: true, uid: 85730461, display_name: 'Private Cedar', avatar: null,
+    created_at: '2026-01-02T12:00:00Z', session_tag: 'fixture-only', can_change_display_name: true,
+    next_display_name_change_at: null, identity_account_url: 'https://identity.example.org/account',
+  } }))
+  for (const path of ['/', '/sites/000000000000000a/example-community', restricted]) {
+    await context.clearCookies()
+    const url = preview + path
+    const anonymous = await metadata(page, await (await context.request.get(url)).text())
+    for (const mode of ['NSFW', 'SFW'] as const) {
+      await setContentMode(context.request, preview, mode)
+      await page.goto(url)
+      await expect(page.getByRole('button', { name: 'User menu', exact: true })).toBeVisible()
+      await expect(page.locator('html')).toHaveAttribute('data-content-mode', mode)
+      expect(await publicHead(page, url)).toEqual(anonymous)
+    }
+  }
+})
+
 test('direct details gate media and navigation, preserve acceptance and resume only on confirmation', async ({ page, context }) => {
   const site = '/sites/000000000000000m/island-archive'
   let visits = 0
@@ -338,6 +397,8 @@ test('direct details gate media and navigation, preserve acceptance and resume o
   const visit = page.getByRole('button', { name: 'Visit website' })
   const loaded = await page.goto(preview + restricted)
   expect(loaded?.status()).toBe(200)
+  const initialHead = await metadata(page, await loaded!.text())
+  expect(await publicHead(page, preview + restricted)).toEqual(initialHead)
   await page.getByRole('button', { name: 'Got it' }).click()
   await expect(page.getByText('Restricted artwork')).toBeVisible()
   await expect(page.getByText(/Explore the island/).first()).toBeVisible()
@@ -352,11 +413,13 @@ test('direct details gate media and navigation, preserve acceptance and resume o
   await Promise.all([page.waitForNavigation(), unlock.click()])
   await expect(mode).toHaveAttribute('data-content-mode', 'NSFW')
   await expect(page).toHaveURL(preview + restricted)
+  expect(await publicHead(page, preview + restricted)).toEqual(initialHead)
   await expect(page.getByText('Restricted artwork')).toHaveCount(0)
   await page.getByRole('button', { name: 'Preferences', exact: true }).click()
   await Promise.all([page.waitForNavigation(), page.getByRole('radio', { name: 'SFW', exact: true }).click()])
   await expect(mode).toHaveAttribute('data-content-mode', 'SFW')
   await expect(page.getByText('Restricted artwork')).toBeVisible()
+  expect(await publicHead(page, preview + restricted)).toEqual(initialHead)
   const safe = await page.goto(preview + site)
   const html = await safe!.text()
   expect(html).toContain('Explore an independent collection')

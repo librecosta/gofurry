@@ -133,7 +133,7 @@
   position: absolute;
   z-index: 2;
   inset-inline-start: clamp(8rem, var(--tooltip-x), calc(100% - 8rem));
-  translate: -50% 4px;
+  transform: translate(-50%, 4px);
   inline-size: max-content;
   max-inline-size: min(16rem, 100%);
   padding: var(--space-4) var(--space-8);
@@ -180,12 +180,12 @@
 }
 .rankLogo { inline-size: 2rem; block-size: 2rem; }
 
-@media (width < 1024px) {
+@media (max-width: 1023.98px) {
   .directory, .infrastructure { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .technicalFigures { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
-@media (width < 620px) {
+@media (max-width: 619.98px) {
   .directory, .landscape, .infrastructure { grid-template-columns: minmax(0, 1fr); }
   .technicalFigures, .capabilityFigures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

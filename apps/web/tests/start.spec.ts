@@ -212,9 +212,9 @@ test('start: explicit language URLs own SSR metadata and ignore conflicting cook
 
   expect(await page.locator('html').getAttribute('data-region')).toBeNull()
     await expect(page.locator('html')).toHaveAttribute('data-content-mode', 'SFW')
-    expect(response!.headers()['x-robots-tag']).toBe('noindex')
-    await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex')
-    await expect(page).toHaveTitle(locale === 'en' ? 'GoFurry · Start' : 'GoFurry · 起始页')
+    expect(response!.headers()['x-robots-tag']).toBeUndefined()
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'index, follow, max-image-preview:large')
+    await expect(page).toHaveTitle(locale === 'en' ? 'GoFurry Start - Furry Start Page & Search' : 'GoFurry Start - 兽圈浏览器起始页与搜索')
     await expect(page.locator('[data-start-actions] > *')).toHaveCount(4)
     await expect(page.locator('[data-start-actions] > [role=status]')).toHaveAccessibleName(locale === 'en' ? 'Checking sign-in' : '正在检查登录状态')
     await expect(page.locator('[data-start-logo]')).toHaveCSS('background-color', 'rgb(215, 220, 226)')

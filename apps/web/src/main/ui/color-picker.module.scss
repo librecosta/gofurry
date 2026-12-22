@@ -21,7 +21,7 @@
 }
 
 .area {
-  height: clamp(72px, 23dvh, 142px);
+  height: clamp(72px, calc(var(--viewport-height) * 0.23), 142px);
   border-radius: var(--radius-medium);
   background-image: linear-gradient(transparent, black), linear-gradient(to right, white, transparent);
   position: relative;

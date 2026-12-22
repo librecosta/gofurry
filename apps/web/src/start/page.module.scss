@@ -3,7 +3,7 @@
 .viewport {
   position: fixed;
   inset: 0;
-  height: 100dvh;
+  height: var(--viewport-height);
   isolation: isolate;
   overflow: clip;
 }
@@ -14,8 +14,8 @@
   height: 100%;
   min-width: 0;
   padding-inline: 24px;
-  padding-top: max(84px, calc(27dvh - 76px));
-  padding-bottom: clamp(36px, 12dvh, 130px);
+  padding-top: max(84px, calc(var(--viewport-height) * 0.27 - 76px));
+  padding-bottom: clamp(36px, calc(var(--viewport-height) * 0.12), 130px);
   @media (max-width: 767px) { padding-inline: 16px; }
   @media (max-height: 420px) { padding-top: 68px; }
 }
@@ -25,7 +25,7 @@
     display: flex;
     flex-direction: column;
     height: auto;
-    min-height: 100dvh;
+    min-height: var(--viewport-height);
     overflow: visible;
   }
 

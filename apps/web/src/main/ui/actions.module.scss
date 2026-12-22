@@ -42,8 +42,12 @@
   @include square-action;
   &[aria-pressed='true'] {
     --action-fill: var(--selected);
-    --action-hover: color-mix(in srgb, var(--selected) 92%, var(--text));
-    --action-pressed: color-mix(in srgb, var(--selected) 84%, var(--text));
+    --action-hover: var(--action-fill);
+    --action-pressed: var(--action-fill);
+    @supports (color: color-mix(in srgb, black, white)) {
+      --action-hover: color-mix(in srgb, var(--selected) 92%, var(--text));
+      --action-pressed: color-mix(in srgb, var(--selected) 84%, var(--text));
+    }
   }
 }
 
@@ -58,8 +62,12 @@
 .primary {
   --action-text: var(--primary-foreground);
   --action-fill: var(--primary);
-  --action-hover: color-mix(in srgb, var(--primary) 90%, var(--primary-foreground));
-  --action-pressed: color-mix(in srgb, var(--primary) 80%, var(--primary-foreground));
+  --action-hover: var(--action-fill);
+  --action-pressed: var(--action-fill);
+  @supports (color: color-mix(in srgb, black, white)) {
+    --action-hover: color-mix(in srgb, var(--primary) 90%, var(--primary-foreground));
+    --action-pressed: color-mix(in srgb, var(--primary) 80%, var(--primary-foreground));
+  }
 }
 .secondary {
   --action-fill: var(--surface);
@@ -69,8 +77,12 @@
 .danger {
   --action-text: var(--danger-text);
   --action-fill: var(--danger-surface);
-  --action-hover: color-mix(in srgb, var(--danger-surface) 92%, var(--danger-text));
-  --action-pressed: color-mix(in srgb, var(--danger-surface) 85%, var(--danger-text));
+  --action-hover: var(--action-fill);
+  --action-pressed: var(--action-fill);
+  @supports (color: color-mix(in srgb, black, white)) {
+    --action-hover: color-mix(in srgb, var(--danger-surface) 92%, var(--danger-text));
+    --action-pressed: color-mix(in srgb, var(--danger-surface) 85%, var(--danger-text));
+  }
 }
 
 .icon {

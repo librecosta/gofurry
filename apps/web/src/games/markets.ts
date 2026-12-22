@@ -33,5 +33,5 @@ export const marketOptions = (Object.keys(countries) as Country[]).map(value => 
 })
 
 export function isMarket(value: string | null): value is Country {
-  return value !== null && Object.hasOwn(countries, value)
+  return value !== null && Object.prototype.hasOwnProperty.call(countries, value)
 }

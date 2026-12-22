@@ -1,6 +1,5 @@
 export const yearbookCopy = {
   en: {
-    title: (name: string, year: number) => `${name} · ${year} Site Yearbook`,
     description: (name: string, year: number) => `Confirmed observations of ${name} in ${year}, with coverage, recorded changes and their evidence.`,
     yearbook: (year: number) => `${year} Site Yearbook`,
     cover: 'Yearbook', directory: 'Site directory', breadcrumb: 'Breadcrumb', back: 'Site details',
@@ -44,7 +43,6 @@ export const yearbookCopy = {
     addressHistory: 'Primary address history',
   },
   zh: {
-    title: (name: string, year: number) => `${name} · ${year} 年站点年鉴`,
     description: (name: string, year: number) => `${name} 在 ${year} 年的观测覆盖、变化记录与出处。`,
     yearbook: (year: number) => `${year} 年站点年鉴`,
     cover: '年鉴', directory: '网站目录', breadcrumb: '当前位置', back: '站点详情',

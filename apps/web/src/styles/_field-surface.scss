@@ -20,14 +20,20 @@
     color: var(--danger-text);
 
     &:where(:hover) {
-      --input-fill: color-mix(in srgb, var(--danger-surface) 96%, var(--danger-text));
+      @supports (color: color-mix(in srgb, black, white)) {
+        --input-fill: color-mix(in srgb, var(--danger-surface) 96%, var(--danger-text));
+      }
     }
     &:where(:focus, :has(> input:focus), [data-popup-open]) {
-      --input-fill: color-mix(in srgb, var(--danger-surface) 86%, var(--danger-text));
+      @supports (color: color-mix(in srgb, black, white)) {
+        --input-fill: color-mix(in srgb, var(--danger-surface) 86%, var(--danger-text));
+      }
     }
   }
   &:where(:disabled, [data-disabled]) {
-    --input-fill: color-mix(in srgb, var(--input-rest, var(--surface)) 75%, transparent);
+    @supports (color: color-mix(in srgb, black, white)) {
+      --input-fill: color-mix(in srgb, var(--input-rest, var(--surface)) 75%, transparent);
+    }
     color: var(--text-muted);
     cursor: default;
   }

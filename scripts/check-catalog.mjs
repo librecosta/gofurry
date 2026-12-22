@@ -323,13 +323,21 @@ navigation:
     if (workers() !== before) throw new Error('Yearbook maintenance did work between scheduled runs')
     console.log('Yearbook idle sample: one idle maintenance connection per fixture, no SQL activity over 1.5 seconds.')
   }
-  await runAsync(process.execPath, ['node_modules/@playwright/test/cli.js', 'test', '--config', 'playwright.catalog.config.ts'], webDir, {
+  // The full sitemap crawl and interactive browsing represent different visitors.
+  // Give the crawler its own test address without changing production rate limits.
+  const catalogEnv = {
     ...process.env, CATALOG_SFW_WEB: fixtures.SFW.web, CATALOG_PREVIEW_WEB: fixtures.PREVIEW.web,
     CATALOG_PREVIEW_CONFIRMATION_KEY: fixtures.PREVIEW.confirmationKey,
     CATALOG_SFW_API: fixtures.SFW.api, CATALOG_PREVIEW_API: fixtures.PREVIEW.api,
     CATALOG_SFW_EDGE: fixtures.SFW.edge,
     GAME_COLLECTION_SFW: fixtures.SFW.gameCollection, GAME_COLLECTION_PREVIEW: fixtures.PREVIEW.gameCollection,
-  })
+  }
+  const catalogArgs = ['node_modules/@playwright/test/cli.js', 'test', '--config', 'playwright.catalog.config.ts']
+  const crawl = 'sitemap, canonical metadata and robots'
+  fixtures.SFW.ssrClient = '192.0.2.46'
+  await runAsync(process.execPath, [...catalogArgs, '--grep', crawl, '--output', 'playwright-report/sitemap'], webDir, catalogEnv)
+  fixtures.SFW.ssrClient = undefined
+  await runAsync(process.execPath, [...catalogArgs, '--grep-invert', crawl], webDir, catalogEnv)
 
   const apiDetail = fixtures.SFW.api + '/api/v1/sites/000000000000000a'
   const webDetail = fixtures.SFW.web + '/sites/000000000000000a/example-community'
@@ -418,9 +426,9 @@ navigation:
     const english = ''
     const chinese = '/zh'
     const details = [
-      [site, 'sites', english, 'Example Community · Site Profile · GoFurry', 'A curated English summary.'],
-      [almanac, 'sites', chinese, '无类手册 · 网站资料 · GoFurry', '双语索引。'],
-      [presentation, 'games', english, 'Fixture Starlight · Game Details · GoFurry', 'Collected English synopsis.'],
+      [site, 'sites', english, 'Example Community - GoFurry', 'A curated English summary.'],
+      [almanac, 'sites', chinese, '无类手册 - GoFurry', '双语索引。'],
+      [presentation, 'games', english, 'Fixture Starlight - GoFurry', 'Collected English synopsis.'],
     ]
     for (const [row, kind, prefix, title, summary] of details) {
       const path = prefix + '/' + kind + '/' + row.public_id + '/' + row.slug
@@ -503,7 +511,7 @@ navigation:
     const response = await fetch(gofurry.web + gameBase + slug, { redirect: 'manual' })
     const html = await response.text()
     const canonical = 'https://sfw.catalog.example' + gameBase + slug
-    if (response.status !== 200 || !html.includes('<title>' + name + ' · Game Details · GoFurry</title>') ||
+    if (response.status !== 200 || !html.includes('<title>' + name + ' - GoFurry</title>') ||
         !html.includes('rel="canonical" href="' + canonical + '"') ||
         !html.match(/<link rel="alternate"[^>]+>/g)?.some(link => link.includes('href="' + canonical + '"'))) {
       throw new Error('Game SSR title, canonical or alternate URL is inconsistent')

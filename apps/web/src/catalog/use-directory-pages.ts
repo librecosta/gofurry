@@ -1,3 +1,4 @@
+import { withRequestSignal } from '../request-signal'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
 import { useRouterState } from '@tanstack/react-router'
 
@@ -21,7 +22,7 @@ export function useDirectoryRefresh<T extends object>(source: T, load: (signal: 
     request.current = controller
     setRefreshing(true)
     try {
-      const data = await load(AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]))
+      const data = await withRequestSignal([controller.signal], 5000, load)
       if (controller.signal.aborted) return
       setSnapshot({ source, data })
       return 'loaded'
@@ -81,7 +82,8 @@ export function useDirectoryPages<Item extends { public_id: string }>({ data, sc
       const targetDepth = position?.depth ?? depth + 1
       let next: string | undefined = cursor
       while (next && depth < targetDepth) {
-        const batch = await load(next, AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]))
+        const pageCursor: string = next
+        const batch = await withRequestSignal([controller.signal], 5000, signal => load(pageCursor, signal))
         if (!current()) return
         if (batch === 'stale') { setIssue('stale'); return }
         const additions = batch.items.filter(item => {

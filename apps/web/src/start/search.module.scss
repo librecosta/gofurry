@@ -308,7 +308,7 @@
   background-color: var(--start-popup-surface, var(--search-input-background));
   color: var(--search-input-text);
   backdrop-filter: var(--start-backdrop-filter, blur(18px) saturate(1.08));
-  max-height: max(48px, min(320px, calc(100dvh - 260px)));
+  max-height: max(48px, min(320px, calc(var(--viewport-height) - 260px)));
   overflow-y: auto;
   overscroll-behavior: contain;
   &:is([inert]) {

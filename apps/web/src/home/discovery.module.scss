@@ -115,11 +115,11 @@
   .gameList { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
-@media (width < 768px) {
+@media (max-width: 767.98px) {
   .interestRow { grid-template-columns: 1fr; gap: var(--space-4); }
 }
 
-@media (1024px <= width < 1280px) {
+@media (min-width: 1024px) and (max-width: 1279.98px) {
   .siteList { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 

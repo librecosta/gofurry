@@ -1,3 +1,4 @@
+import { cx } from '../styles/classes'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link, useHydrated, useLocation } from '@tanstack/react-router'
 import { BrowsersIcon } from '@phosphor-icons/react/dist/ssr/Browsers'
@@ -131,7 +132,7 @@ export function GlobalHeader({ channel, account, ...preferences }: HeaderPrefere
       if (event.key !== 'Escape' || event.defaultPrevented) return
       event.preventDefault()
       setPanel(null)
-      const trigger = window.matchMedia('(width < 768px)').matches ? toggle.current : homeLink.current
+      const trigger = window.matchMedia('(max-width: 767.98px)').matches ? toggle.current : homeLink.current
       trigger?.focus()
     }
     document.addEventListener('pointerdown', dismiss)
@@ -156,14 +157,14 @@ export function GlobalHeader({ channel, account, ...preferences }: HeaderPrefere
     }
   }} />
   return <header ref={masthead} className={styles.header} lang={lang}>
-    <PageContainer className={styles.row}>
+    <PageContainer className={cx(styles.row, account && !account.profile && styles.withSignIn)}>
       <Link className={styles.brand} to={homePath} activeOptions={{ exact: true }}>
         <img src="/brand/gofurry-horizontal.svg" alt="GoFurry" width={128} height={32} />
       </Link>
       <nav className={styles.navigation} aria-label={copy.navigation}>
         <div className={styles.navItem} ref={home} data-current={channel === 'home' || undefined}
           onPointerEnter={event => {
-            if (event.pointerType !== 'mouse' || window.matchMedia('(width < 768px)').matches) return
+            if (event.pointerType !== 'mouse' || window.matchMedia('(max-width: 767.98px)').matches) return
             clearHover()
             if (!ecosystemOpen) {
               focusMenu.current = false
@@ -225,7 +226,7 @@ export function GlobalHeader({ channel, account, ...preferences }: HeaderPrefere
 
 function headerPopoverOffset({ side }: { side: string }) {
   // Clear the rest of the 56px action row and the 40px navigation row on mobile.
-  return side === 'bottom' && window.matchMedia('(width < 768px)').matches ? 6 + 8 + 40 : 6
+  return side === 'bottom' && window.matchMedia('(max-width: 767.98px)').matches ? 6 + 8 + 40 : 6
 }
 
 function HeaderPreferencesPanel({

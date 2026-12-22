@@ -1,11 +1,19 @@
 @mixin colors {
   --solid-text: var(--transparent-glass-foreground);
-  --solid-muted: color-mix(in srgb, var(--solid-text) 76%, var(--solid-surface));
-  --solid-popup: color-mix(in srgb, var(--solid-surface) 94%, var(--solid-text));
-  --solid-field: color-mix(in srgb, var(--solid-surface) 88%, var(--solid-text));
-  --solid-hover: color-mix(in srgb, var(--solid-surface) 82%, var(--solid-text));
-  --solid-selected: color-mix(in srgb, var(--solid-surface) 76%, var(--solid-focus));
-  --solid-pressed: color-mix(in srgb, var(--solid-surface) 68%, var(--solid-focus));
+  --solid-muted: var(--solid-text);
+  --solid-popup: var(--solid-surface);
+  --solid-field: var(--overlay-selected-surface);
+  --solid-hover: var(--overlay-surface-hover);
+  --solid-selected: var(--overlay-selected-surface);
+  --solid-pressed: var(--overlay-pressed-surface);
+  @supports (color: color-mix(in srgb, black, white)) {
+    --solid-muted: color-mix(in srgb, var(--solid-text) 76%, var(--solid-surface));
+    --solid-popup: color-mix(in srgb, var(--solid-surface) 94%, var(--solid-text));
+    --solid-field: color-mix(in srgb, var(--solid-surface) 88%, var(--solid-text));
+    --solid-hover: color-mix(in srgb, var(--solid-surface) 82%, var(--solid-text));
+    --solid-selected: color-mix(in srgb, var(--solid-surface) 76%, var(--solid-focus));
+    --solid-pressed: color-mix(in srgb, var(--solid-surface) 68%, var(--solid-focus));
+  }
 }
 
 // Body inherits the selected palette and supplies one material scope for the

@@ -12,6 +12,7 @@ import (
 )
 
 type GamePresentation struct {
+	contentRating   string
 	restricted      bool
 	PreferredSource *uuid.UUID
 	GameInformation
@@ -119,7 +120,7 @@ func readGamePresentation(ctx context.Context, q *dbgen.Queries, publicID, egres
 		return GamePresentation{}, classify(err)
 	}
 	base, err := summary(row.PublicID, row.Slug, row.Localizations)
-	out := GamePresentation{restricted: row.Restricted, Summary: base, PreferredSource: row.PreferredSource}
+	out := GamePresentation{contentRating: row.ContentRating, restricted: row.Restricted, Summary: base, PreferredSource: row.PreferredSource}
 	if err != nil || json.Unmarshal(row.Information, &out.GameInformation) != nil || json.Unmarshal(row.Presentation, &out.Presentation) != nil || json.Unmarshal(row.Sources, &out.Sources) != nil {
 		return GamePresentation{}, ErrUnavailable
 	}

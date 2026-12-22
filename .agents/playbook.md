@@ -20,6 +20,21 @@ Keep the local Web origin and API loopback address aligned. The shell and Start 
 
 Pass `CONFIG=<path>` to select a different YAML for a task. Web also accepts `GOFURRY_WEB_CONFIG_FILE`. API configuration comes from a single explicit `--config` file. Runtime startup never applies migrations.
 
+## Web browser baseline
+
+| Tier | Chromium, Android WebView, Edge | Firefox | Safari, iOS Safari, WKWebView | Experience |
+| --- | --- | --- | --- | --- |
+| 1 | 120+ | 121+ | 17+ | Full design and features |
+| 2 | 90+ | 90+ | 15.4+ | Core functionality including navigation, account, confirmation, search and Start |
+| 3 | Chromium and WebView 80–89 | 78–89 | 14–15.3 | Best effort for public SSR, links, reading and basic search |
+
+Other old vendor engines receive best effort. IE, EdgeHTML, non-ESM browsers and engines missing essential security capabilities are outside support.
+
+- Vite targets Tier 2 for client JavaScript and extracted CSS. Keep SSR, Nitro and server functions on the existing Node runtime. Syntax transforms do not supply runtime APIs. Check new browser APIs and lazy dependencies against Tier 2.
+- Reuse `parseURL` with the appropriate URL policy, `withRequestSignal` through body decoding and `shortcutID` for local shortcuts. Fail closed for missing security capabilities and isolate optional enhancements. Keep dependency fixes limited to missing APIs in the browser entry before imports use them.
+- Provide readable base colors, scrollable controls and viewport fallbacks. Guard enhanced token definitions with `@supports`. Blur, animation, color mixing and advanced chart interactions may degrade.
+- Run `pnpm --filter @gofurry/web exec playwright test compatibility.spec.ts` after a production Web build. Report real engine coverage separately from missing-API simulations.
+
 ## Schema and verification
 
 - Check `task migrate ACTION=status` against the intended development database. For a migration change, verify the target and recoverable backup, quiesce writers, run `task migrate ACTION=up` with maintenance credentials and recheck status. Keep configured development databases in sync. Refresh [runtime grants](../deploy/database/grants.sql) in the appropriate deployment context. Never edit an applied migration.

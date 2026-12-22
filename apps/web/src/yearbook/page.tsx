@@ -2,7 +2,7 @@ import type { PageContext } from '../catalog/public-origin.server'
 import { withCampaign } from '../catalog/campaign'
 import { notFound, redirect } from '@tanstack/react-router'
 import { ArrowLeftIcon } from '@phosphor-icons/react/dist/ssr/ArrowLeft'
-import { errorHead, websiteMetadata } from '../catalog/metadata'
+import { errorHead, excludedHead, pageTitle, websiteMetadata } from '../catalog/metadata'
 import { isPublicID } from '../catalog/public-path'
 import { entityPath } from '../catalog/public-path'
 import { defaultLocale, localizedPath } from '../locale-path'
@@ -40,7 +40,7 @@ export async function loadYearbook(params: Params, pathname: string, search: str
 export function yearbookHeaders(data?: Page): Record<string, string> {
   return data?.state === 'available' && data.snapshot.document.names.some(item => item.locale === data.locale)
     ? { 'Cache-Control': 'public, max-age=0, must-revalidate' }
-    : { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' }
+    : { 'Cache-Control': 'no-store' }
 }
 
 function yearbookBreadcrumbs(snapshot: Snapshot, locale: Locale, name: string) {
@@ -54,14 +54,16 @@ function yearbookBreadcrumbs(snapshot: Snapshot, locale: Locale, name: string) {
 export function yearbookHead(data?: Page) {
   if (!data) return {}
   if (data.state !== 'available') return errorHead(data.locale, data.state)
-  const { snapshot, locale, mode, origin } = data
+  const { snapshot, locale, origin } = data
+  // Site archives, unlike the parent profiles, require anonymous discovery access.
+  if (snapshot.content_rating !== 'sfw') return excludedHead(pageTitle(copy[locale].yearbook(snapshot.year)))
   const { public_id, slug, year, document } = snapshot
   const name = (document.names.find(n => n.locale === locale) ?? document.names[0]).name
   const url = new URL(yearbookPath(public_id, slug, year, locale), origin).href
   const m = copy[locale]
   return websiteMetadata({
-    locale, mode, url, languages: document.names.map(n => n.locale),
-    title: m.title(name, year) + ' · GoFurry', description: m.description(name, year),
+    locale, url, languages: document.names.map(n => n.locale),
+    title: pageTitle(name + ' - ' + m.yearbook(year)), description: m.description(name, year),
     keywords: [name, String(year), locale === 'zh' ? '网站年鉴' : 'site yearbook'],
     breadcrumbs: [...yearbookBreadcrumbs(snapshot, locale, name), { label: m.yearbook(year), href: url }],
   })

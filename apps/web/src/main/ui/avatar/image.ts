@@ -1,3 +1,4 @@
+import { throwIfAborted } from '../../../request-signal'
 import { draw, type Crop } from './crop'
 
 export const variants = [
@@ -99,17 +100,18 @@ export function hasTransparency(source: ImageBitmap) {
 
 export async function openAvatar(file: Blob, signal: AbortSignal) {
   if (file.size > 20 * 1024 * 1024) throw new ImageError('bytes')
-  signal.throwIfAborted()
+  throwIfAborted(signal)
   const data = new DataView(await file.arrayBuffer())
   const [w, h] = dimensions(data)
   const jpeg = data.getUint16(0) === 0xffd8
   if (w * h > 32_000_000) throw new ImageError('pixels')
   if (Math.min(w, h) < 128) throw new ImageError('small')
-  signal.throwIfAborted()
-  const source = await createImageBitmap(file, { imageOrientation: 'from-image' })
+  throwIfAborted(signal)
+  // Use the default orientation. Chromium 90 rejects the explicit 'from-image' enum.
+  const source = await createImageBitmap(file)
   const matches = (source.width === w && source.height === h) || (source.width === h && source.height === w)
   try {
-    signal.throwIfAborted()
+    throwIfAborted(signal)
     if (!matches) throw new ImageError('corrupt')
     return { bitmap: source, transparent: !jpeg && hasTransparency(source) }
   } catch (error) {
@@ -132,12 +134,12 @@ export async function encodeAvatar(source: ImageBitmap, crop: Crop, background: 
   const result = {} as AvatarFiles
   try {
     for (const [key, size, kib, quality] of variants) {
-      signal.throwIfAborted()
+      throwIfAborted(signal)
       canvas.width = canvas.height = size
       draw(canvas, source, crop, background)
       for (const q of [quality, .84, .76, .66]) {
         const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/webp', q))
-        signal.throwIfAborted()
+        throwIfAborted(signal)
         if (!blob || blob.type !== 'image/webp') throw new ImageError('encode')
         if (blob.size > kib * 1024) continue
         if (!validOutput(await blob.arrayBuffer(), size)) throw new ImageError('encode')
@@ -146,7 +148,7 @@ export async function encodeAvatar(source: ImageBitmap, crop: Crop, background: 
       }
       if (!result[key]) throw new ImageError('limit')
     }
-    signal.throwIfAborted()
+    throwIfAborted(signal)
     return result
   } finally {
     canvas.width = canvas.height = 0

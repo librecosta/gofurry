@@ -40,11 +40,12 @@ test('health probes and direct SSR navigation', async ({ request }) => {
   expect((await request.get('/status')).status()).toBe(404)
   const missing = await request.get('/does-not-exist')
   expect(missing.status()).toBe(404)
-  expect(await missing.text()).toContain('<title>Page not found · GoFurry</title>')
+  expect(await missing.text()).toContain('<title>Page not found - GoFurry</title>')
+  expect(await missing.text()).not.toMatch(/rel="canonical"|application\/ld\+json|name="robots"/)
   expect(await missing.text()).toMatch(/aria-label="(?:GoFurry footer|GoFurry 页脚)"/)
 })
 
-test('information pages publish localized metadata and keep legal documents out of search', async ({ request }) => {
+test('information and legal pages publish localized metadata', async ({ request }) => {
   const alternate = 'zh'
   const prefix = '/' + alternate
   const defaultLanguage = 'en'
@@ -52,34 +53,24 @@ test('information pages publish localized metadata and keep legal documents out 
     '/about': { zh: '了解 GoFurry。我们为 Furry 社群提供内容发现与服务', en: 'Learn about GoFurry, a discovery and services platform' },
     '/advertising': { zh: 'GoFurry 面向 Furry 创作者、游戏开发者、社区及相关品牌提供广告与赞助合作', en: 'GoFurry offers display advertising and sponsorships for the furry community' },
     '/contact': { zh: '联系 GoFurry，咨询商务合作', en: 'Contact GoFurry about partnerships, listings and corrections' },
-    '/terms': null,
-    '/privacy': null,
-    '/legal': null,
+    '/terms': { en: 'These Terms of Service govern', zh: '本服务条款适用于' },
+    '/privacy': { en: 'We value your privacy', zh: '我们重视您的隐私' },
+    '/legal': { en: 'GoFurry website operator', zh: 'GoFurry 的网站运营主体' },
   } as const
   for (const [path, description] of Object.entries(descriptions)) {
     for (const target of [path, prefix + path]) {
       const response = await request.get(target)
       expect(response.status()).toBe(200)
       const html = await response.text()
-      const legalDocument = description === null
-      if (legalDocument) {
-        expect(response.headers()['x-robots-tag']).toBe('noindex')
-        expect(html).toContain('name="robots" content="noindex"')
-      } else {
-        expect(response.headers()['x-robots-tag']).toBeUndefined()
-        expect(html).not.toContain('name="robots" content="noindex"')
-      }
       const origin = new URL(response.url()).origin
       const language = target === path ? defaultLanguage : alternate
-      if (legalDocument) {
-        expect(html).not.toMatch(/name="description"|rel="(?:canonical|alternate)"|property="og:url"|application\/ld\+json/)
-      } else {
-        expect(html).toContain(`name="description" content="${description[language]}`)
-        expect(html).toContain(`rel="canonical" href="${origin}${target}"`)
-        expect(html).toContain(`property="og:url" content="${origin}${target}"`)
-        expect(html).toContain(`rel="alternate" hrefLang="${alternate}" href="${origin}${prefix}${path}"`)
-        expect(html).toContain(`rel="alternate" hrefLang="${defaultLanguage}" href="${origin}${path}"`)
-      }
+      expect(response.headers()['x-robots-tag']).toBeUndefined()
+      expect(html).toContain('name="robots" content="index, follow, max-image-preview:large"')
+      expect(html).toContain(`name="description" content="${description[language]}`)
+      expect(html).toContain(`rel="canonical" href="${origin}${target}"`)
+      expect(html).toContain(`property="og:url" content="${origin}${target}"`)
+      expect(html).toContain(`rel="alternate" hrefLang="${alternate}" href="${origin}${prefix}${path}"`)
+      expect(html).toContain(`rel="alternate" hrefLang="${defaultLanguage}" href="${origin}${path}"`)
       expect(html).not.toMatch(/This page is being prepared|此页面的内容正在准备中/)
       if (path === '/terms') expect(html).toContain('id="content-ratings"')
       if (path === '/legal') {
@@ -107,7 +98,7 @@ test('legal metadata and document navigation are available without JavaScript', 
       ['/legal', zh ? '法律声明' : 'Legal Notice', 8],
     ] as const) {
       const response = await page.goto(prefix + path)
-      expect(response?.headers()['x-robots-tag']).toBe('noindex')
+      expect(response?.headers()['x-robots-tag']).toBeUndefined()
       await expect(page.locator('#information-title')).toHaveText('GoFurry ' + title)
       await expect(page.locator('main time')).toHaveAttribute('datetime', '2026-12-22')
       await expect(page.locator('main section[aria-labelledby] > h2')).toHaveCount(count)
@@ -380,10 +371,11 @@ test('production excludes the Gallery and section deep links', async ({ request 
 })
 
 test('public search renders the requested language and only accepts a keyword and locale for suggestions', async ({ request }) => {
-  const page = await request.get('/search')
+  const page = await request.get('/search?q=Fox')
   expect(page.status()).toBe(200)
-  expect(await page.text()).toContain('<title>Search results · GoFurry</title>')
-  expect(page.headers()['x-robots-tag']).toBe('noindex, follow')
+  expect(await page.text()).toContain('<title>Search results - GoFurry</title>')
+  expect(page.headers()['x-robots-tag']).toBeUndefined()
+  expect(await page.text()).toContain('name="robots" content="noindex, follow"')
   expect((await request.get('/fr/search')).status()).toBe(404)
   expect((await request.get('/search/suggestions?locale=fr&q=fox')).status()).toBe(400)
   expect((await request.get('/search/suggestions?locale=en&q=fox&mode=NSFW')).status()).toBe(400)

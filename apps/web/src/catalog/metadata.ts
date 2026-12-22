@@ -1,10 +1,8 @@
 import { libreCostaOrigin } from '../external-url'
 import { localizedPath, type Locale } from '../locale-path'
-import type { MainContentPreference } from '../content-preference'
 
 type Page = {
   locale: Locale
-  mode: MainContentPreference
   url: string
   languages?: Locale[]
   filtered?: boolean
@@ -17,11 +15,25 @@ type Page = {
   breadcrumbs?: { label: string; href: string }[]
 }
 
+export function pageTitle(name: string) {
+  return name + ' - GoFurry'
+}
+
+export function excludedHead(title: string) {
+  return { meta: [{ title }, { name: 'robots', content: 'noindex, follow' }] }
+}
+
+// Only published summaries belong in the head. Never fall back to rich text or gallery data.
+export function publicSummary(summary: string | undefined, fallback: string) {
+  return summary?.replace(/<[^>]+>/g, ' ').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/(\*\*|__|`)(.+?)\1/g, '$2').replace(/\s+/g, ' ').trim() || fallback
+}
+
 export function errorHead(locale: Locale, state: 'invalid' | 'unavailable') {
   const title = state === 'invalid'
     ? (locale === 'zh' ? '请求无效' : 'Invalid request')
     : (locale === 'zh' ? '暂时无法访问' : 'Temporarily unavailable')
-  return { meta: [{ title: title + ' · GoFurry' }, { name: 'robots', content: 'noindex' }] }
+  return { meta: [{ title: pageTitle(title) }] }
 }
 
 function structuredData(page: Page, root: string) {
@@ -52,17 +64,15 @@ function structuredData(page: Page, root: string) {
 }
 
 export function websiteMetadata(page: Page) {
-  const { locale, mode, url, languages = ['en', 'zh'], filtered, title, description, keywords, cover, entity } = page
-  const exclude = { name: 'robots', content: 'noindex, follow' }
+  const { locale, url, languages = ['en', 'zh'], filtered, title, description, keywords, cover, entity } = page
+  if (filtered) return { ...excludedHead(title), links: [] }
 
   const { origin, pathname } = new URL(url)
-  const alternates = languages.map(hrefLang => ({
+  const alternates = [...new Set(languages)].map(hrefLang => ({
     rel: 'alternate', hrefLang, href: new URL(localizedPath(pathname, hrefLang), origin).href,
   }))
   const links = [{ rel: 'canonical', href: url }, ...alternates]
-  // Entity slugs and translations can themselves come from restricted data.
-  if (mode !== 'SFW') return { meta: [{ title: 'GoFurry' }, exclude], links: page.languages ? [] : links }
-  if (!languages.includes(locale)) return { meta: [{ title }, exclude], links: alternates }
+  if (!languages.includes(locale)) return { ...excludedHead(title), links: alternates }
 
   const image = cover || origin + '/brand/gofurry-og.png'
   const alt = cover && entity ? (locale === 'zh' ? entity.name + ' 封面' : entity.name + ' cover')
@@ -73,8 +83,9 @@ export function websiteMetadata(page: Page) {
       { name: 'description', content: description },
       { name: 'keywords', content: [...new Set(keywords)].join(', ') },
       { name: 'publisher', content: 'LibreCosta' },
-      filtered ? exclude : { name: 'robots', content: 'index, follow, max-image-preview:large' },
+      { name: 'robots', content: 'index, follow, max-image-preview:large' },
       { property: 'og:type', content: 'website' },
+      { property: 'og:locale', content: locale === 'zh' ? 'zh_CN' : 'en_US' },
       { property: 'og:site_name', content: 'GoFurry' },
       { property: 'og:title', content: title },
       { property: 'og:description', content: description },
@@ -92,7 +103,7 @@ export function websiteMetadata(page: Page) {
       { name: 'twitter:image', content: image },
       { name: 'twitter:image:alt', content: alt },
       // HeadContent serializes and escapes the object, including embedded script end tags.
-      ...(!filtered ? [{ 'script:ld+json': structuredData(page, origin + '/') }] : []),
+      { 'script:ld+json': structuredData(page, origin + '/') },
     ],
     links,
   }

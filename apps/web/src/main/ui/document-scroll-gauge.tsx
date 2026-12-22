@@ -22,7 +22,7 @@ function scrollTravel(viewport: Element) {
 function keyProgress(key: string, progress: number) {
   if (key === 'Home') return 0
   if (key === 'End') return 1
-  const step = Object.hasOwn(scrollSteps, key) ? scrollSteps[key] : undefined
+  const step = Object.prototype.hasOwnProperty.call(scrollSteps, key) ? scrollSteps[key] : undefined
   return step === undefined ? undefined : clampProgress(progress + step)
 }
 

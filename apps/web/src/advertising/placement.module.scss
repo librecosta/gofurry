@@ -1,5 +1,5 @@
 .tablet { display: none; }
-@media (768px <= width < 1024px) {
+@media (min-width: 768px) and (max-width: 1023.98px) {
   .tablet { display: block; }
   .phone { display: none; }
 }

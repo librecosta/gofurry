@@ -98,7 +98,7 @@ jobs:
       - run: pnpm --filter @gofurry/web build
       - run: task check:catalog
       - name: Core browser journeys
-        run: pnpm --filter @gofurry/web exec playwright test runtime.spec.ts governance.spec.ts start-search-catalog.spec.ts --grep 'metadata|health|production excludes|default and the URL|cannot expand public destinations'
+        run: pnpm --filter @gofurry/web exec playwright test compatibility.spec.ts runtime.spec.ts governance.spec.ts start-search-catalog.spec.ts --grep 'browser baseline|metadata|health|production excludes|default and the URL|cannot expand public destinations'
 
   collection:
     if: github.event_name == 'pull_request' && github.base_ref == 'master'

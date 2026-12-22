@@ -1,3 +1,4 @@
+import { excludedHead, pageTitle } from '../catalog/metadata'
 import { withCampaign } from '../catalog/campaign'
 import { createFileRoute, notFound, redirect } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
@@ -24,10 +25,8 @@ export const Route = createFileRoute('/{-$language}/search')({
     const results = q ? await readSearchPage({ data: { q, locale }, signal: abortController.signal }) : undefined
     return { q, locale, results }
   } },
-  headers: () => ({ 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex, follow' }),
-  head: ({ loaderData }) => ({ meta: [
-    { title: searchCopy[loaderData?.locale ?? 'en'].title + ' · GoFurry' }, { name: 'robots', content: 'noindex, follow' },
-  ] }),
+  headers: () => ({ 'Cache-Control': 'private, no-store' }),
+  head: ({ loaderData }) => excludedHead(pageTitle(searchCopy[loaderData?.locale ?? 'en'].title)),
   component: () => {
     const page = Route.useLoaderData()
     return <SearchPage key={page.locale + ':' + page.q} {...page} />

@@ -67,6 +67,7 @@ type Assessment struct {
 }
 
 type PublicDocument struct {
+	ContentRating   string   `json:"content_rating"`
 	PublicID        string   `json:"public_id"`
 	Slug            string   `json:"slug"`
 	Year            int32    `json:"year"`
@@ -388,7 +389,7 @@ func (s *Service) Public(ctx context.Context, id string, year int32) (PublicDocu
 	if err := json.Unmarshal(row.CurrentNames, &names); err != nil {
 		return PublicDocument{}, ErrUnavailable
 	}
-	result := PublicDocument{PublicID: row.PublicID, Slug: row.Slug, Year: row.Year, Edition: row.Edition, CurrentNames: editorialNames(names), Document: doc}
+	result := PublicDocument{PublicID: row.PublicID, ContentRating: row.ContentRating, Slug: row.Slug, Year: row.Year, Edition: row.Edition, CurrentNames: editorialNames(names), Document: doc}
 	if row.Edition == "current" {
 		if !row.UpdatedAt.Valid || !row.RecordedThrough.Valid || doc.Coverage.PeriodEnd != day(row.RecordedThrough.Time.AddDate(0, 0, 1)) {
 			return PublicDocument{}, ErrUnavailable

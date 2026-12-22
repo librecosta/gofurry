@@ -1,3 +1,5 @@
+import { parseURL } from '../../external-url'
+
 export const siteQueryInputLimit = 2048
 export const siteQueryEncodedLimit = 12288
 
@@ -7,7 +9,7 @@ export function normalizeSiteQuery(value: unknown) {
   const explicit = /^https?:\/\//i.test(text)
   const address = explicit || /^[^\s/?#]*[.\[]/.test(text) && !/\s/.test(text)
   if (address) {
-    const url = URL.parse(explicit ? text : `https://${text}`)
+    const url = parseURL(explicit ? text : `https://${text}`)
     if (url && !url.username && !url.password && !url.hash) {
       return new TextEncoder().encode(text).length <= siteQueryInputLimit ? text : ''
     }

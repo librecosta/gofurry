@@ -2,8 +2,8 @@ import { withCampaign } from '../catalog/campaign'
 import type { ComponentType } from 'react'
 import { createFileRoute, notFound, redirect } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
-import { websiteMetadata } from '../catalog/metadata'
-import { pageContext } from '../catalog/public-origin.server'
+import { pageTitle, websiteMetadata } from '../catalog/metadata'
+import { publicOrigin } from '../catalog/public-origin.server'
 import { About, aboutDescription } from '../information/about'
 import { AdvertisingPage, advertisingDescription } from '../information/advertising'
 import { Contact, contactDescription } from '../information/contact'
@@ -14,32 +14,41 @@ import { Terms } from '../information/terms-copy'
 import { localizedPath, type Locale } from '../locale-path'
 import { footerInformationGroups } from '../main/destinations'
 
-const pages = footerInformationGroups.flatMap(group => group.pages.map(page => ({ ...page, indexable: group.indexable })))
+const pages = footerInformationGroups.flatMap(group => [...group.pages])
 type InformationDocument = {
   Content: ComponentType<{ locale: Locale }>
-  metadata?: (locale: Locale) => { title: string; description: string; keywords: string[] }
+  description: Record<Locale, string>
+  keywords?: Record<Locale, string[]>
+  legal?: boolean
 }
 const documents: Record<(typeof pages)[number]['path'], InformationDocument> = {
-  '/about': { Content: About, metadata: locale => ({
-    title: locale === 'zh' ? '关于 GoFurry' : 'About GoFurry', description: aboutDescription[locale], keywords: ['GoFurry', 'LibreCosta'],
-  }) },
-  '/advertising': { Content: AdvertisingPage, metadata: locale => ({
-    title: locale === 'zh' ? '广告与赞助合作 · GoFurry' : 'Advertising and Sponsorships · GoFurry',
-    description: advertisingDescription[locale],
-    keywords: locale === 'zh' ? ['GoFurry', '广告合作', '赞助'] : ['GoFurry', 'advertising', 'sponsorships'],
-  }) },
-  '/contact': { Content: Contact, metadata: locale => ({
-    title: locale === 'zh' ? '联系 GoFurry' : 'Contact GoFurry', description: contactDescription[locale],
-    keywords: ['GoFurry', locale === 'zh' ? '官方联系' : 'contact'],
-  }) },
-  '/terms': { Content: Terms },
-  '/privacy': { Content: Privacy },
-  '/legal': { Content: Legal },
+  '/about': { Content: About, description: aboutDescription },
+  '/advertising': {
+    Content: AdvertisingPage, description: advertisingDescription,
+    keywords: { zh: ['广告合作', '赞助'], en: ['advertising', 'sponsorships'] },
+  },
+  '/contact': { Content: Contact, description: contactDescription, keywords: { zh: ['官方联系'], en: ['contact'] } },
+  '/terms': {
+    Content: Terms, legal: true, description: {
+      en: 'These Terms of Service govern your access to and use of GoFurry, including its website, content, features, and related services.',
+      zh: '本服务条款适用于您对 GoFurry 网站及其提供的内容、功能和相关服务的访问与使用。',
+    },
+  },
+  '/privacy': {
+    Content: Privacy, legal: true, description: {
+      en: 'We value your privacy and want you to understand how GoFurry processes your personal information and what choices are available to you.',
+      zh: '我们重视您的隐私，并希望您能够清楚地了解 GoFurry 如何处理您的个人信息，以及您可以作出的选择。',
+    },
+  },
+  '/legal': {
+    Content: Legal, legal: true, description: {
+      en: 'GoFurry website operator, intellectual property, third-party sources, open source licenses and rights notices.',
+      zh: 'GoFurry 的网站运营主体、知识产权、第三方数据来源、开源许可及权利通知。',
+    },
+  },
 }
 
-const readInformationOrigin = createServerFn({ method: 'GET' }).handler(() => {
-  return pageContext()
-})
+const readInformationOrigin = createServerFn({ method: 'GET' }).handler(() => publicOrigin())
 
 function findPage(slug: string) {
   return pages.find(page => page.path === '/' + slug)
@@ -59,24 +68,26 @@ export const Route = createFileRoute('/{-$language}/$informationPage')({
     const { locale } = context.preferences
     const path = localizedPath(page.path, locale)
     if (location.pathname !== path) throw redirect({ href: withCampaign(path, location.searchStr), statusCode: 301 })
-    const { origin, mode } = await readInformationOrigin({ signal: abortController.signal })
-    return { title: page.label[locale], path: page.path, locale, origin, mode, indexable: page.indexable }
+    const origin = await readInformationOrigin({ signal: abortController.signal })
+    return { title: page.label[locale], path: page.path, locale, origin }
   },
-  headers: ({ loaderData }) => loaderData?.indexable ? undefined : { 'X-Robots-Tag': 'noindex' },
   head: ({ loaderData: page }) => {
     if (!page) return {}
-    const { path, locale, mode, origin } = page
-    const metadata = documents[path].metadata?.(locale)
-    if (!page.indexable || !metadata) return { meta: [{ title: page.title + ' · GoFurry' }, { name: 'robots', content: 'noindex' }] }
-    return websiteMetadata({ ...metadata, locale, mode, url: new URL(localizedPath(path, locale), origin).href })
+    const { path, locale, origin, title } = page
+    const { description, keywords } = documents[path]
+    return websiteMetadata({
+      locale, url: new URL(localizedPath(path, locale), origin).href,
+      title: pageTitle(title), description: description[locale],
+      keywords: ['GoFurry', ...(keywords?.[locale] ?? ['LibreCosta', title])],
+    })
   },
   component: InformationPage,
 })
 
 function InformationPage() {
-  const { title, locale, path, indexable } = Route.useLoaderData()
-  const { Content } = documents[path]
-  return <InformationLayout title={indexable ? title : 'GoFurry ' + title} locale={locale}>
+  const { title, locale, path } = Route.useLoaderData()
+  const { Content, legal } = documents[path]
+  return <InformationLayout title={legal ? 'GoFurry ' + title : title} locale={locale}>
     <Content locale={locale} />
   </InformationLayout>
 }

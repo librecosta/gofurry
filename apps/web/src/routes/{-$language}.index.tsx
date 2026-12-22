@@ -21,7 +21,7 @@ export const Route = createFileRoute('/{-$language}/')({
   },
   headers: () => ({ 'Cache-Control': 'public, max-age=0, must-revalidate' }),
   head: ({ loaderData: page }) => page ? websiteMetadata({
-    locale: page.locale, mode: page.mode, url: page.canonical, title: homeTitle[page.locale], description: description[page.locale],
+    locale: page.locale, url: page.canonical, title: homeTitle[page.locale], description: description[page.locale],
     keywords: page.locale === 'zh'
       ? ['GoFurry', '兽人', '兽人控', '福瑞', '兽圈', '兽游', '兽人导航', '兽人社区', '创作资源']
       : ['GoFurry', 'furry', 'furries', 'furry websites', 'furry navigation', 'furry community', 'furry games', 'anthro', 'kemono', 'furry resources'],

@@ -1,3 +1,4 @@
+import { publicOrigin } from '../catalog/public-origin.server'
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
@@ -18,13 +19,14 @@ export type StartPreferences = {  locale: Locale; themePreference: ThemePreferen
 export const readStartPreferences = createServerFn({ method: 'GET' }).validator((pathname: string) => {
   if (typeof pathname !== 'string' || pathname.length > 2048) throw new Error('Invalid pathname')
   return pathname
-}).handler(({ data: pathname }): StartPreferences => {
+}).handler(({ data: pathname }): StartPreferences & { origin: string } => {
   setResponseHeader('Cache-Control', 'private, no-store')
   setResponseHeader('Vary', 'Cookie')
   const locale = getCookie('gf-locale')
   const themePreference = readTheme(getCookie('gf-theme'))
   const restrictedSearch = previewSearchPlatforms()
   return {
+    origin: publicOrigin(),
     locale: isStartPath(pathname) ? localeForPath(pathname) : locale === 'zh' || locale === 'en' ? locale : 'en',
     themePreference,
     quickAccess: getCookie(`gf-quick-access-INTL`) === '1',

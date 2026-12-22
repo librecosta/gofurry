@@ -1,3 +1,4 @@
+import { OptionalPanel } from '../page-error'
 import { cx } from '../styles/classes'
 import { Link } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
@@ -61,7 +62,7 @@ export function StartHeader({ account }: { account?: AccountEntry }) {
     <div data-start-actions className={styles.actions}>
       {showHomepageEntry && <HomepageGuide open={panel === 'homepage'} blocked={panel !== null && panel !== 'homepage'}
         setOpen={value => changePanel('homepage', value)} />}
-      <StartWeather open={panel === 'weather'} setOpen={value => changePanel('weather', value)} skipExit={panel === 'homepage'} />
+      <OptionalPanel><StartWeather open={panel === 'weather'} setOpen={value => changePanel('weather', value)} skipExit={panel === 'homepage'} /></OptionalPanel>
       <StartSettings open={panel === 'settings'} setOpen={value => changePanel('settings', value)}
         anchor={account?.profile ? avatar : undefined} />
       {account?.profile ? <AccountMenu locale={locale} profile={account.profile} trigger={avatar}

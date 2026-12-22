@@ -1,3 +1,4 @@
+import { withRequestSignal } from '../request-signal'
 import { cx } from '../styles/classes'
 import { useImperativeHandle, useEffect, useLayoutEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type KeyboardEventHandler, type ReactNode, type Ref } from 'react'
 import { AnimatePresence, motion, useIsPresent } from 'motion/react'
@@ -182,13 +183,15 @@ export function SearchBox({ rememberSearch }: { rememberSearch?: Ref<() => void>
       const controller = new AbortController()
       pending.current = controller
       try {
-        const response = await fetch(`/api/v1/start/search/suggestions?q=${encodeURIComponent(query)}`, {
-          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]), credentials: 'omit',
+        const body = await withRequestSignal([controller.signal], 5000, async signal => {
+          const response = await fetch(`/api/v1/start/search/suggestions?q=${encodeURIComponent(query)}`, {
+            signal, credentials: 'omit',
+          })
+          // Development's existing API proxy must enforce the same
+          // boundary as the production Web relay, before publishing any phrases.
+          if (!response.ok || response.headers.get('x-gofurry-content-mode') !== 'SFW') throw new Error('unavailable')
+          return response.json() as Promise<{ suggestions: string[] }>
         })
-        // Development's existing API proxy must enforce the same
-        // boundary as the production Web relay, before publishing any phrases.
-        if (!response.ok || response.headers.get('x-gofurry-content-mode') !== 'SFW') throw new Error('unavailable')
-        const body = await response.json() as { suggestions: string[] }
         if (id !== sequence.current || controller.signal.aborted || document.activeElement !== input.current || composing.current) return
         const items = Array.isArray(body.suggestions) ? body.suggestions.filter((item) => typeof item === 'string' && item.trim() && [...item].length <= 128).slice(0, 8) : []
         if (!items.length) { closePanel(); return }

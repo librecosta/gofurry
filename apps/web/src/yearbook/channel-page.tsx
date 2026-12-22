@@ -1,3 +1,4 @@
+import { OptionalPanel } from '../page-error'
 import { CaretLeftIcon } from '@phosphor-icons/react/dist/ssr/CaretLeft'
 import { CaretRightIcon } from '@phosphor-icons/react/dist/ssr/CaretRight'
 import { createLink, useNavigate, useRouter } from '@tanstack/react-router'
@@ -136,11 +137,13 @@ function MonthlyTrend({ months, year, games, locale, number }: {
   ]
   const formatDate = (instant: number) => date.format(instant)
   return <Suspense fallback={<Skeleton className={styles.chartSkeleton} />}>
-    <Trend title={m.trend} scope={`${games ? 'games' : 'sites'}/${year}`} dates={dates} tracks={tracks}
-      legendPosition="after" formatDate={formatDate} formatValue={number.format} countValues keyboardHint={m.chartHint} missing={m.noValue}
-      describe={instant => ({ date: formatDate(instant), rows: tracks.map(track => {
-        const value = track.values[dates.indexOf(instant)]
-        return { label: track.name, value: value == null ? m.noValue : number.format(value), color: track.color }
-      }) })} />
+    <OptionalPanel>
+      <Trend title={m.trend} scope={`${games ? 'games' : 'sites'}/${year}`} dates={dates} tracks={tracks}
+        legendPosition="after" formatDate={formatDate} formatValue={number.format} countValues keyboardHint={m.chartHint} missing={m.noValue}
+        describe={instant => ({ date: formatDate(instant), rows: tracks.map(track => {
+          const value = track.values[dates.indexOf(instant)]
+          return { label: track.name, value: value == null ? m.noValue : number.format(value), color: track.color }
+        }) })} />
+    </OptionalPanel>
   </Suspense>
 }

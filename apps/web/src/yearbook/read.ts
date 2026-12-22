@@ -24,7 +24,7 @@ export type Coverage = {
   sources: { host: string; capability: string; scopes: number; regions?: string[] }[]; sources_omitted: number
 }
 export type Snapshot = {
-  public_id: string; slug: string; year: number; current_names: Name[];
+  content_rating: 'sfw' | 'nsfw'; public_id: string; slug: string; year: number; current_names: Name[];
   document: { algorithm: number; names: Name[]; coverage: Coverage; timeline: Fact[]; year_end: ObservedFact[]; timeline_omitted: number; year_end_omitted: number }
 } & ( { edition: 'published'; revision: number; published_at: string }
   | { edition: 'current'; updated_at: string; recorded_through: string } )

@@ -1,5 +1,6 @@
+import { withRequestSignal } from '../request-signal'
 import { useNavigate } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ShuffleIcon } from '@phosphor-icons/react/dist/ssr/Shuffle'
 import { entityPath } from '../catalog/public-path'
 import { defaultLocale, localizedPath, type Locale } from '../locale-path'
@@ -40,19 +41,31 @@ function RandomGame({ locale, exclude }: { locale: Locale; exclude?: string }) {
   const navigate = useNavigate()
   const [busy, setBusy] = useState(false)
   const notify = useToast()
+  const pending = useRef<AbortController | null>(null)
+  useEffect(() => {
+    setBusy(false)
+    return () => { pending.current?.abort(); pending.current = null }
+  }, [locale, exclude])
   async function pick() {
+    if (pending.current) return
+    const controller = new AbortController()
+    pending.current = controller
     setBusy(true)
     try {
       const query = new URLSearchParams({ locale })
       if (exclude) query.set('exclude', exclude)
-      const response = await fetch('/api/v1/games/random?' + query, { signal: AbortSignal.timeout(3500) })
-      if (!response.ok) throw new Error()
-      const game = await response.json() as { public_id: string; slug: string }
+      const game = await withRequestSignal([controller.signal], 3500, async signal => {
+        const response = await fetch('/api/v1/games/random?' + query, { signal })
+        if (!response.ok) throw new Error()
+        return response.json() as Promise<{ public_id: string; slug: string }>
+      })
+      if (controller.signal.aborted) return
       await navigate({ href: entityPath('games', game.public_id, game.slug, locale) })
     } catch {
+      if (controller.signal.aborted) return
       notify({ title: locale === 'zh' ? '暂时无法随机发现游戏' : 'Could not find a random game', tone: 'danger' })
     } finally {
-      setBusy(false)
+      if (pending.current === controller) { pending.current = null; setBusy(false) }
     }
   }
   const label = locale === 'zh' ? '随机游戏' : 'Random Game'

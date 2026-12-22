@@ -1,3 +1,4 @@
+import { abortReason, throwIfAborted, withRequestSignal } from '../request-signal'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 export interface DirectoryHandle {
@@ -25,7 +26,6 @@ export function localWallpaperFailure(error: unknown): LocalFailure {
 }
 
 const supported = /\.(jpe?g|png|webp|avif)$/i
-const aborted = (signal: AbortSignal) => signal.throwIfAborted()
 async function handleStore(value?: DirectoryHandle) {
   const db = await new Promise<IDBDatabase>((resolve, reject) => { const r = indexedDB.open('gf-wallpaper-folders', 1); r.onupgradeneeded = () => r.result.createObjectStore('handles'); r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error); r.onblocked = () => reject(new Error('blocked')) })
   try { return await new Promise<DirectoryHandle | undefined>((resolve, reject) => { const tx = db.transaction('handles', value ? 'readwrite' : 'readonly'), store = tx.objectStore('handles'), r = value ? store.put(value, 'INTL') : store.get('INTL'); tx.oncomplete = () => resolve(value ?? r.result); tx.onerror = () => reject(tx.error); tx.onabort = () => reject(tx.error) }) } finally { db.close() }
@@ -57,37 +57,38 @@ export function useLocalFolder(preview = false) {
   }, [readRoot])
   const scan = useCallback(async (signal?: AbortSignal, provided?: DirectoryHandle) => {
     cancel(); const controller = new AbortController(); work.current = controller
-    const combined = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal
-    setStatus('scanning')
-    try {
-      const handle = provided ?? await getRoot(), out: LocalFile[] = []
-      let visited = 0, limited = false
-      async function walk(dir: DirectoryHandle, prefix: string, depth: number) {
-        if (depth > 16) { limited = true; return }
-        for await (const entry of dir.values()) {
-          aborted(combined)
-          if (++visited > 10000 || out.length >= 2000) { limited = true; return }
-          const path = prefix + entry.name
-          if (entry.kind === 'directory') await walk(entry, `${path}/`, depth + 1)
-          else if (supported.test(entry.name)) {
-            const file = await entry.getFile(); aborted(combined)
-            if (file.size <= 50 * 1024 * 1024) out.push({ path, name: entry.name, size: file.size, modified: file.lastModified, getFile: () => entry.getFile() })
+    return withRequestSignal([signal, controller.signal], undefined, async combined => {
+      setStatus('scanning')
+      try {
+        const handle = provided ?? await getRoot(), out: LocalFile[] = []
+        let visited = 0, limited = false
+        async function walk(dir: DirectoryHandle, prefix: string, depth: number) {
+          if (depth > 16) { limited = true; return }
+          for await (const entry of dir.values()) {
+            throwIfAborted(combined)
+            if (++visited > 10000 || out.length >= 2000) { limited = true; return }
+            const path = prefix + entry.name
+            if (entry.kind === 'directory') await walk(entry, `${path}/`, depth + 1)
+            else if (supported.test(entry.name)) {
+              const file = await entry.getFile(); throwIfAborted(combined)
+              if (file.size <= 50 * 1024 * 1024) out.push({ path, name: entry.name, size: file.size, modified: file.lastModified, getFile: () => entry.getFile() })
+            }
+            // Yield during metadata-only traversal; no bulk image decoding.
+            if (visited % 32 === 0) await new Promise(resolve => setTimeout(resolve, 0))
+            if (limited) return
           }
-          // Yield during metadata-only traversal; no bulk image decoding.
-          if (visited % 32 === 0) await new Promise(resolve => setTimeout(resolve, 0))
-          if (limited) return
         }
+        await walk(handle, '', 0); throwIfAborted(combined)
+        out.sort((a,b) => a.path.localeCompare(b.path)); index.current = out; setFiles(out); setStatus(limited ? 'limited' : '')
+        return out
+      } catch (error) {
+        if (!combined.aborted) {
+          const state = localWallpaperFailure(error)
+          setStatus(state === 'no-folder' || state === 'permission' ? state : 'scanfailed')
+        }
+        throw error
       }
-      await walk(handle, '', 0); aborted(combined)
-      out.sort((a,b) => a.path.localeCompare(b.path)); index.current = out; setFiles(out); setStatus(limited ? 'limited' : '')
-      return out
-    } catch (error) {
-      if (!combined.aborted) {
-        const state = localWallpaperFailure(error)
-        setStatus(state === 'no-folder' || state === 'permission' ? state : 'scanfailed')
-      }
-      throw error
-    }
+    })
   }, [cancel, getRoot])
   const browse = useCallback(async () => { if (!index.current.length) try { await scan() } catch { /* Local status explains the failure. */ } }, [scan])
   const restore = useCallback(async () => {
@@ -136,19 +137,19 @@ export function useLocalFolder(preview = false) {
     if (path) {
       const existing=index.current.find(f=>f.path===path)
       if (existing) file=await existing.getFile()
-      else { let dir=await getRoot(); const parts=path.split('/'); for (const part of parts.slice(0,-1)) dir=await dir.getDirectoryHandle(part); file=await (await dir.getFileHandle(parts.at(-1)!)).getFile() }
+      else { let dir=await getRoot(); const parts=path.split('/'); for (const part of parts.slice(0,-1)) dir=await dir.getDirectoryHandle(part); file=await (await dir.getFileHandle(parts[parts.length - 1]!)).getFile() }
     } else {
       const items=index.current.length?index.current:await scan(signal)
       if (!items.length) throw new LocalWallpaperError('localempty')
       const candidates=items.length>1?items.filter(f=>f.path!==lastRandom.current):items, selected=candidates[Math.floor(Math.random()*candidates.length)]
       file=await selected.getFile();lastRandom.current=selected.path
     }
-    aborted(signal); await validateLocal(file); aborted(signal)
+    throwIfAborted(signal); await validateLocal(file); throwIfAborted(signal)
     await withLocalBudget(signal, async () => {
       const bitmap = await decodeLocal(file)
       bitmap.close()
     })
-    aborted(signal); return file
+    throwIfAborted(signal); return file
   }, [getRoot, scan])
   return { files, status, persistent, restore, pick, fallback, browse, scan, cancel, resolve }
 }
@@ -163,14 +164,14 @@ export async function validateLocal(file: File) {
 let decoding=false
 const waiting: { start:()=>void; cancel:()=>void }[]=[]
 async function withLocalBudget<T>(signal:AbortSignal, run:()=>Promise<T>):Promise<T> {
-  aborted(signal)
+  throwIfAborted(signal)
   if (decoding) await new Promise<void>((resolve,reject)=>{
     if(waiting.length>=12){reject(new LocalWallpaperError('local-load'));return}
-    const entry={start:()=>{signal.removeEventListener('abort',entry.cancel);resolve()},cancel:()=>{const i=waiting.indexOf(entry);if(i>=0)waiting.splice(i,1);reject(signal.reason)}}
+    const entry={start:()=>{signal.removeEventListener('abort',entry.cancel);resolve()},cancel:()=>{const i=waiting.indexOf(entry);if(i>=0)waiting.splice(i,1);reject(abortReason(signal))}}
     waiting.push(entry);signal.addEventListener('abort',entry.cancel,{once:true})
   })
   decoding=true
-  try{aborted(signal);return await run()}finally{const next=waiting.shift();if(next)next.start();else decoding=false}
+  try{throwIfAborted(signal);return await run()}finally{const next=waiting.shift();if(next)next.start();else decoding=false}
 }
 async function decodeLocal(file: File) {
   let bitmap: ImageBitmap
@@ -189,22 +190,22 @@ async function decodeLocal(file: File) {
 
 export async function localThumbnail(entry: LocalFile, signal: AbortSignal) {
   return withLocalBudget(signal,async () => {
-    aborted(signal); const file=await entry.getFile(); await validateLocal(file); aborted(signal)
+    throwIfAborted(signal); const file=await entry.getFile(); await validateLocal(file); throwIfAborted(signal)
     const bitmap=await decodeLocal(file)
     try {
-      aborted(signal)
+      throwIfAborted(signal)
       const canvas=document.createElement('canvas'), ratio=Math.min(1,480/bitmap.width,270/bitmap.height)
       canvas.width=Math.max(1,Math.round(bitmap.width*ratio));canvas.height=Math.max(1,Math.round(bitmap.height*ratio));canvas.getContext('2d')!.drawImage(bitmap,0,0,canvas.width,canvas.height)
-      const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('decode')),'image/webp',.78)); aborted(signal)
+      const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('decode')),'image/webp',.78)); throwIfAborted(signal)
       return { url:URL.createObjectURL(blob),blob,width:bitmap.width,height:bitmap.height }
     } finally { bitmap.close() }
   })
 }
 export async function localMetadata(entry: LocalFile, signal: AbortSignal) {
-  const file=await entry.getFile();await validateLocal(file);aborted(signal)
+  const file=await entry.getFile();await validateLocal(file);throwIfAborted(signal)
   const { parse }=await import('exifr')
   const fields=['DateTimeOriginal','CreateDate','Make','Model','LensModel','FNumber','ISO','ExposureTime','Artist','Copyright']
   let exif: Record<string,unknown> = {}
   try { exif=await withLocalBudget(signal,async()=>await parse(file,{pick:fields,gps:false,icc:false,xmp:false,iptc:false}) ?? {}) } catch { /* Basic metadata remains available for unsupported formats. */ }
-  aborted(signal);return Object.entries(exif).filter(([key,value])=>fields.includes(key) && value!==undefined).map(([key,value])=>[key,value instanceof Date?value.toLocaleString():String(value).slice(0,500)])
+  throwIfAborted(signal);return Object.entries(exif).filter(([key,value])=>fields.includes(key) && value!==undefined).map(([key,value])=>[key,value instanceof Date?value.toLocaleString():String(value).slice(0,500)])
 }

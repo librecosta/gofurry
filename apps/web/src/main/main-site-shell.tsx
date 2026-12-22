@@ -35,7 +35,7 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
   const section = path.split('/')[1]
   const channel = path === '/' ? 'home' : section === 'sites' || section === 'games' ? section : undefined
   const location = useLocation()
-  const links = useMatches({ select: matches => matches.at(-1)?.links })
+  const links = useMatches({ select: matches => matches[matches.length - 1]?.links })
   const navigate = useNavigate()
   const account = useCurrentAccount(() => { void navigate({ to: localizedPath('/account', locale) }) })
   const contentChannel = useRef<BroadcastChannel | null>(null)
@@ -47,7 +47,7 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
     if (!query.has('login_error')) return
     toast({ title: locale === 'zh' ? '登录未完成，请重试。' : 'Sign-in failed. Please try again.', tone: 'danger' })
     query.delete('login_error')
-    const search = query.size ? '?' + query : ''
+    const search = query.toString() ? '?' + query : ''
     window.history.replaceState(window.history.state, '', window.location.pathname + search + window.location.hash)
   }, [])
 

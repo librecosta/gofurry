@@ -64,6 +64,7 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 	middleware.Register(s.App, logger, cfg.Logging.SlowRequest)
 	s.App.Use(func(c fiber.Ctx) error {
 		c.Set("X-GoFurry-Content-Mode", "SFW")
+		c.Set("X-Robots-Tag", "noindex")
 		return c.Next()
 	})
 	var objects *storage.Store

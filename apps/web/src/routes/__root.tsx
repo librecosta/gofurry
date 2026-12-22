@@ -1,3 +1,4 @@
+import { RootFailure } from '../page-error'
 import { CookieNotice } from '../cookie-notice'
 import { createRootRoute, HeadContent, Link, Outlet, Scripts } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
@@ -25,8 +26,8 @@ export const Route = createRootRoute({
     const path = location.pathname
     const preview = import.meta.env.DEV && isStartGalleryPath(path)
     if (isStartPath(path) || preview) {
-      const preferences = await readStartPreferences({ data: path })
-      return { product: 'start' as const, preview, preferences: preview ? { ...preferences, locale: 'en' as const, quickAccess: false, showFurrySearch: true } : preferences }
+      const { origin, ...preferences } = await readStartPreferences({ data: path })
+      return { product: 'start' as const, origin, preview, preferences: preview ? { ...preferences, locale: 'en' as const, quickAccess: false, showFurrySearch: true } : preferences }
     }
     return { product: 'main' as const, path, preferences: await readMainPreferences({ data: path }) }
   },
@@ -35,7 +36,7 @@ export const Route = createRootRoute({
       { charSet: 'utf-8' },
       { name: 'viewport', content: 'width=device-width, initial-scale=1' },
       { title: matches.some(item => item.status === 'notFound' || item._notFound)
-        ? (match.context.preferences.locale === 'zh' ? '未找到页面 · GoFurry' : 'Page not found · GoFurry')
+        ? (match.context.preferences.locale === 'zh' ? '未找到页面 - GoFurry' : 'Page not found - GoFurry')
         : 'GoFurry' },
     ],
     links: [
@@ -48,6 +49,7 @@ export const Route = createRootRoute({
     ],
   }),
   component: Root,
+  errorComponent: import.meta.env.PROD ? RootFailure : undefined,
   notFoundComponent: MainNotFound,
 })
 

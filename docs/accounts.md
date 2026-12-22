@@ -60,7 +60,7 @@ The approved English and Chinese V1 documents use revision `2026-12-22`. Registe
 | Privacy | `privacy-copy.tsx` for sections, localized content, service rows, references and date. |
 | Legal notice | `legal-copy.tsx` for sections, sources, links, tables and date. |
 
-Preserve stable anchors, especially `content-ratings` and `rights-notices`. Use explicit section and table keys. Build the Web and run `runtime.spec.ts` in an isolated preview. Check both locales, noindex, direct loads, all table and document links, and the two deep links with JavaScript off and on. Send the reviewed terms and privacy revision identifiers and exact public paths to the Identity operator. The notice date stays local. A text-only change keeps the acceptance version. A material change increases the product version. Record the content commit with each release. Neither change rotates the independent [content permission](main-content-confirmation.md).
+Preserve stable anchors, especially `content-ratings` and `rights-notices`. Use explicit section and table keys. Build the Web and run `runtime.spec.ts` in an isolated preview. Check both locales, public indexing, sitemap inclusion, direct loads, all table and document links, and the two deep links with JavaScript off and on. Send the reviewed terms and privacy revision identifiers and exact public paths to the Identity operator. The notice date stays local. A text-only change keeps the acceptance version. A material change increases the product version. Record the content commit with each release. Neither change rotates the independent [content permission](main-content-confirmation.md).
 
 ### Distribution notices
 

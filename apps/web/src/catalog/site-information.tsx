@@ -23,7 +23,7 @@ const tones = { public: 'success', open: 'success', account: 'warning', restrict
 export function SiteAccessConditions({ access, locale }: { access?: AccessConditions; locale: Locale }) {
   const labels = siteInformationCopy[locale]
   const terms = [access?.content, access?.registration]
-    .filter((code): code is keyof typeof tones => code !== undefined && Object.hasOwn(tones, code))
+    .filter((code): code is keyof typeof tones => code !== undefined && Object.prototype.hasOwnProperty.call(tones, code))
   if (!terms.length) return null
   return <div className={styles.taxonomy}>{terms.map(code => <Status key={code} tone={tones[code]}>{labels[code]}</Status>)}</div>
 }
@@ -34,7 +34,7 @@ export function SiteOfficialLinks({ links, locale, variant = 'external' }: {
   return <ul className={styles.officialLinks}>{links.map((link, index) => {
     const url = externalURL(link.url)
     if (!url) return null
-    const platform = Object.hasOwn(linkPlatforms, link.kind) ? linkPlatforms[link.kind] : undefined
+    const platform = Object.prototype.hasOwnProperty.call(linkPlatforms, link.kind) ? linkPlatforms[link.kind] : undefined
     const label = platform?.[locale] || platform?.en || link[locale] || link[locale === 'zh' ? 'en' : 'zh'] || url.hostname
     const Icon = platform?.icon ?? LinkSimpleIcon
     return <li key={`${link.url}-${index}`}>
