@@ -145,7 +145,8 @@ test('quick access: add/edit, pointer and keyboard reorder, validation and compl
   await expect(manager(page)).toHaveCount(0); await expect(launch).toBeFocused()
   await page.reload(); await expect(tiles(page).getByRole('link', { name: 'MDN Docs', exact: true })).toBeVisible()
   expect((await stored(page)).launcherOrder).toEqual(['site-0', id, 'site-1'])
-  expect((await stored(page)).desktopOrder).toEqual(['site-0', 'site-1', id])
+  await expect(tiles(page)).toHaveText(['GitHub', 'MDN Docs', 'Mozilla'])
+  expect((await stored(page)).desktopIds).toEqual(['site-0', 'site-1', id])
   await editSite(page, 'MDN Docs')
   await expect(manager(page).getByLabel('Name', { exact: true })).toHaveValue('MDN Docs')
   expect(await manager(page).evaluate(el => el.contains(document.activeElement))).toBe(true)
@@ -219,7 +220,7 @@ test('quick access: context actions support keyboard and pointer while leaving s
   await expect(menu.getByRole('menuitem', { name: 'Delete' })).toHaveCount(0)
   await menu.getByRole('menuitem', { name: 'Remove from desktop' }).click()
   await expect(tile).toHaveCount(0)
-  await expect.poll(async () => (await stored(page)).desktopOrder).toEqual([])
+  await expect.poll(async () => (await stored(page)).desktopIds).toEqual([])
   expect((await stored(page)).sites).toHaveLength(1)
 })
 
@@ -336,7 +337,7 @@ async function workspace(page: Page, prefs: object, count = 24, widgets: object 
 test('ordered v1 sites survive the new cap; management remains available and adds resume below 24', async ({ page }) => {
   await workspace(page, { showAdd: true }, 25)
   const order = sample(25).map(s => s.id)
-  const expected = { version: 3, launcherOrder: order, desktopOrder: order, folders: [], sites: sample(25).map(({ id, name, url }) => ({ id, name, url })) }
+  const expected = { version: 4, launcherOrder: order, desktopIds: order, folders: [], sites: sample(25).map(({ id, name, url }) => ({ id, name, url })) }
   await expect.poll(() => stored(page)).toEqual(expected)
   await page.reload()
   await expect(area(page)).toBeVisible()

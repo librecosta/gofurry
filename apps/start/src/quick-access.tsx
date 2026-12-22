@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { motion } from 'motion/react'
+import { CaretLeftIcon } from '@phosphor-icons/react/dist/csr/CaretLeft'
+import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight'
 import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus'
 import { useWidgets } from './widget-state'
 import { useStartPreferences } from './preferences'
@@ -18,7 +20,7 @@ export function QuickAccess({ bounds }: { bounds: WorkspaceBounds }) {
   const { data } = useQuickAccess()
   const { showAdd } = useStartPreferences()
   const add = data.sites.length < siteLimit && (!data.sites.length || showAdd)
-  if (!data.desktopOrder.length && !add) return null
+  if (!data.desktopIds.length && !add) return null
   return <DesktopSites bounds={bounds} add={add} />
 }
 
@@ -27,7 +29,7 @@ function DesktopSites({ bounds, add }: { bounds: WorkspaceBounds; add: boolean }
   const prefs = useStartPreferences(), bar = useWidgets()
   const m = useQuickMessages()
   const transition = useStartMotion(0.2)
-  const count = data.desktopOrder.length + Number(add)
+  const count = data.desktopIds.length + Number(add)
   const layout = quickLayout(bounds, prefs, bar, count)
   const { capacity, cols, rows, tileWidth, tileHeight, gap, rowGap, vertical } = layout
   const [anchor, setAnchor] = useState(0)
@@ -49,7 +51,9 @@ function DesktopSites({ bounds, add }: { bounds: WorkspaceBounds; add: boolean }
     if (container.current?.contains(document.activeElement)) container.current.focus({ preventScroll: true })
     setAnchor(next * capacity)
   }
-  const drag = useQuickDrag({ scope: { kind: 'desktop' }, paging: { page, pages, capacity, go } })
+  const drag = useQuickDrag({ scope: { kind: 'desktop' }, paging: { page, pages, layout, area: container, go } })
+  const edge = drag.preview?.edge
+  const Hint = edge === -1 ? CaretLeftIcon : CaretRightIcon
   useEffect(() => {
     if (pages < 2 || drag.preview) return
     const node = container.current!
@@ -127,7 +131,9 @@ function DesktopSites({ bounds, add }: { bounds: WorkspaceBounds; add: boolean }
       {pages > 1 && <div className={styles.dots}>
         {Array.from({ length: dotCount }, (_, i) => firstDot + i).map(i =>
           <button key={i} type="button" aria-label={m.page.replace('{n}', String(i + 1))}
-            aria-current={page === i ? 'page' : undefined} onClick={() => go(i)} />)}
+            data-turn={!!edge && page + edge === i || undefined} aria-current={page === i ? 'page' : undefined} onClick={() => go(i)}>
+            {!!edge && page + edge === i && <Hint data-quick-turn={edge} aria-hidden="true" size={15} weight="bold" />}
+          </button>)}
       </div>}
     </div>
     <DragPreview drag={drag} />

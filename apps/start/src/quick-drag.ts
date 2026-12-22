@@ -1,11 +1,18 @@
 import { useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type TouchEvent as ReactTouchEvent } from 'react'
 import { useMotionValue } from 'motion/react'
 import { useQuickAccess } from './quick-access-data'
-import { folderLimit, orderFor, reordered, siteLimit, type Order } from './quick-model'
+import type { quickLayout } from './quick-layout'
+import { desktopMove, folderLimit, orderFor, reordered, siteLimit, type Order } from './quick-model'
 import { canCreateShortcut } from './shortcut-id'
 
 type Point = { clientX: number; clientY: number }
-type Pages = { page: number; pages: number; capacity: number; go: (page: number) => void }
+type Pages = {
+  page: number
+  pages: number
+  area: React.RefObject<HTMLDivElement | null>
+  layout: ReturnType<typeof quickLayout>
+  go: (page: number) => void
+}
 type Options = {
   scope: Order
   paging?: Pages
@@ -13,7 +20,7 @@ type Options = {
   merge?: (source: string, target: string) => void
   leaveFolder?: () => void
 }
-type Preview = { id: string; index: number; merge?: string; out: boolean }
+type Preview = { id: string; index: number; merge?: string; out: boolean; edge: number }
 
 export function useQuickDrag(options: Options) {
   const { data, entries, commit } = useQuickAccess()
@@ -25,7 +32,7 @@ export function useQuickDrag(options: Options) {
   const x = useMotionValue(0), y = useMotionValue(0)
   useLayoutEffect(() => { latest.current = options })
   const folder = options.scope.kind === 'folder' ? options.scope.id : undefined
-  useLayoutEffect(() => () => cancel.current?.(), [data, folder, options.paging?.capacity])
+  useLayoutEffect(() => () => cancel.current?.(), [data, folder, options.paging?.layout.capacity])
 
   function begin(target: EventTarget, point: Point, touch: boolean) {
     if (!(target instanceof Element) || cancel.current || !grid.current?.contains(target)) return
@@ -35,7 +42,9 @@ export function useQuickDrag(options: Options) {
     const source = entries.get(id)!
     const origin = order.indexOf(id)
     const { scope } = options
-    const wasPage = options.paging?.page
+    const paging = options.paging
+    const bounds = paging?.area.current?.getBoundingClientRect()
+    let page = paging?.page ?? 0
     const startX = point.clientX, startY = point.clientY
     let active = false, held = false, finished = false
     let candidate: string | undefined, armed: string | undefined, edge = 0
@@ -47,8 +56,8 @@ export function useQuickDrag(options: Options) {
 
     let drawn: Preview | undefined
     function draw(index: number) {
-      if (drawn && drawn.index === index && drawn.merge === armed && drawn.out === out) return
-      const next = { id: source.id, index, merge: armed, out }
+      if (drawn && drawn.index === index && drawn.merge === armed && drawn.out === out && drawn.edge === edge) return
+      const next = { id: source.id, index, merge: armed, out, edge }
       drawn = next
       setPreview(next)
     }
@@ -63,15 +72,19 @@ export function useQuickDrag(options: Options) {
       }, 'siteIds' in entries.get(next)! ? 320 : 400)
     }
     function turn(direction: number) {
-      if (edge === direction) return
+      const repeat = direction === edge
+      if (repeat && pageTimer) return
       window.clearTimeout(pageTimer)
       edge = direction
-      if (edge) pageTimer = window.setTimeout(() => {
-        const paging = latest.current.paging!
-        paging.go(paging.page + edge)
-        dwell()
-        draw(origin)
-      }, 500)
+      if (!edge || finished) return
+      pageTimer = window.setTimeout(() => {
+        pageTimer = 0
+        page += edge
+        latest.current.paging!.go(page)
+        // Use the last point even without another pointermove. The new grid
+        // may still be mounting or sliding in.
+        hit(last)
+      }, repeat ? 700 : 400)
     }
     function scroll(step: number) {
       scrollStep = step
@@ -87,21 +100,36 @@ export function useQuickDrag(options: Options) {
     }
     function hit(point: Point) {
       last = point
-      const node = grid.current!
       const px = point.clientX, py = point.clientY
+      if (paging && bounds) {
+        const { capacity, cols, rows, tileWidth, tileHeight, gap, rowGap, vertical } = paging.layout
+        const x = px - bounds.left, y = py - bounds.top
+        const zone = Math.min(40, bounds.width * .3)
+        const side = x <= zone ? -1 : x >= bounds.width - zone ? 1 : 0
+        const inside = x >= 0 && x <= bounds.width && y >= 0 && y <= bounds.height
+        const inBand = paging.pages > 1 && side !== 0 && x >= -100 && x <= bounds.width + 100
+          && y >= -48 && y <= bounds.height + 48
+        const valid = inside || inBand
+        turn(valid && page + side >= 0 && page + side < paging.pages ? side : 0)
+        // Fixed row/column slots include empty cells and the optional add
+        // button. Both resolve to the end of the actual shortcuts.
+        const col = Math.max(0, Math.min(cols - 1, Math.floor((x + gap / 2) / (tileWidth + gap))))
+        const row = Math.max(0, Math.min(rows - 1, Math.floor((y + rowGap / 2) / (tileHeight + rowGap))))
+        const slot = vertical ? col * rows + row : row * cols + col
+        dest = valid ? Math.min(order.length - 1, page * capacity + slot) : -1
+        draw(dest < 0 ? origin : dest)
+        return
+      }
+      const node = grid.current!
       const rect = node.getBoundingClientRect()
-      const paging = latest.current.paging
       const inside = px >= rect.left && px < rect.right && py >= rect.top && py < rect.bottom
       out = scope.kind === 'folder' && !!document.elementFromPoint(px, py)?.closest('[data-quick-out]')
       dest = -1
       if (!inside) {
-        turn(0); scroll(0); dwell(); draw(origin)
+        scroll(0); dwell(); draw(origin)
         return
       }
-      if (paging) {
-        const zone = Math.min(22, rect.width * .2)
-        turn(px < rect.left + zone && paging.page ? -1 : px > rect.right - zone && paging.page + 1 < paging.pages ? 1 : 0)
-      } else if (node.scrollHeight > node.clientHeight) {
+      if (node.scrollHeight > node.clientHeight) {
         scroll(py < rect.top + 24 ? -7 : py > rect.bottom - 24 ? 7 : 0)
       }
 
@@ -117,13 +145,12 @@ export function useQuickDrag(options: Options) {
         const distance = horizontal ** 2 + vertical ** 2
         if (distance < nearest) {
           nearest = distance
-          dest = (paging ? paging.page * paging.capacity : 0) + index
+          dest = index
           radius = icon.offsetWidth * .275
           dx = horizontal
           dy = vertical
         }
       })
-      if (paging && !cells.length) dest = order.length - 1
       const item = entries.get(order[dest])
       const center = Math.abs(dx) <= radius && Math.abs(dy) <= radius
       const canMerge = scope.kind === 'root' && !('siteIds' in source) && item && item.id !== id &&
@@ -161,17 +188,22 @@ export function useQuickDrag(options: Options) {
         setPreview(undefined)
         if (!touch) {
           const block = (event: MouseEvent) => { event.preventDefault(); event.stopImmediatePropagation() }
-          document.addEventListener('click', block, { capture: true, once: true })
-          window.setTimeout(() => document.removeEventListener('click', block, true), 0)
+          // Swallow the release click before the dialog's document-level
+          // outside-press handler can mistake it for a dismissal.
+          window.addEventListener('click', block, { capture: true, once: true })
+          window.setTimeout(() => window.removeEventListener('click', block, true), 0)
         }
       }
       if (!drop || !active || (!out && dest < 0)) {
-        if (active && wasPage !== undefined) latest.current.paging?.go(wasPage)
+        if (active && paging) latest.current.paging?.go(paging.page)
         if (drop && held && !active) {
           if (scope.kind === 'desktop') tile!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: startX, clientY: startY }))
           else options.edit?.()
         }
         return
+      }
+      if (paging && page * paging.layout.capacity >= order.length) {
+        latest.current.paging?.go(Math.floor(dest / paging.layout.capacity))
       }
       if (out) {
         commit({ type: 'move', id: source.id })
@@ -198,19 +230,21 @@ export function useQuickDrag(options: Options) {
         event.preventDefault()
         event.stopPropagation()
       }, listen)
-      window.addEventListener('touchmove', event => {
+      // Touch events keep targeting the original tile even after a page
+      // change detaches it from the document.
+      tile.addEventListener('touchmove', event => {
         if (event.touches.length !== 1) { abort(); return }
         if (held && event.cancelable) event.preventDefault()
         move(event.touches[0])
       }, { ...listen, passive: false })
-      window.addEventListener('touchend', event => {
+      tile.addEventListener('touchend', event => {
         if (held) {
           if (event.cancelable) event.preventDefault()
           event.stopPropagation()
         }
         finish(true, event.changedTouches[0])
       }, { ...listen, passive: false })
-      window.addEventListener('touchcancel', abort, listen)
+      tile.addEventListener('touchcancel', abort, listen)
     } else {
       window.addEventListener('pointermove', move, listen)
       window.addEventListener('pointerup', event => finish(true, event), listen)
@@ -218,8 +252,11 @@ export function useQuickDrag(options: Options) {
     }
   }
 
+  const desktop = preview && options.scope.kind === 'desktop' ? desktopMove(data, preview.id, preview.index) : null
+  const projected = desktop ? orderFor(desktop.data, options.scope)
+    : preview ? reordered(order, preview.id, preview.index) : order
   return {
-    preview, x, y, order: preview ? reordered(order, preview.id, preview.index) : order,
+    preview: preview && { ...preview, group: desktop?.group }, x, y, order: projected,
     props: {
       ref: grid,
       onPointerDownCapture(event: ReactPointerEvent) {

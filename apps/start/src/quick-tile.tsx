@@ -64,10 +64,16 @@ export function DragPreview({ drag }: { drag: ReturnType<typeof useQuickDrag> })
   const timing = useStartMotion(.14)
   if (!item) return null
   const receiving = !!drag.preview?.merge
+  const group = drag.preview?.group
   return createPortal(<motion.div aria-hidden="true" className={styles.ghost} data-quick-drag
     style={{ x: drag.x, y: drag.y }} initial={{ scale: 1 }}
     animate={{ opacity: receiving ? 0 : 1, scale: timing.duration ? receiving ? .38 : 1.08 : 1 }} transition={timing}>
-    <QuickIcon entry={item} /><span className={styles.name}>{item.name}</span>
+    {group && <div className={styles.stack} data-quick-group={group.length}>
+      {group.filter(id => id !== item.id).slice(0, 2).map(id => <QuickIcon key={id} entry={entries.get(id)!} />)}
+    </div>}
+    <QuickIcon entry={item} />
+    {group && <span className={styles.groupCount}>{group.length}</span>}
+    <span className={styles.name}>{item.name}</span>
   </motion.div>, document.body)
 }
 
@@ -91,10 +97,15 @@ export function QuickTile({ id, scope, index, editing, showName = true, drag, on
     node.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: rect.left + rect.width / 2, clientY: rect.top + 24 }))
   }
   const action = (key: TileAction) => onAction(key, entry, trigger())
-  const pinned = data.desktopOrder.includes(id)
+  const pinned = data.desktopIds.includes(id)
   const pinLabel = pinned ? m.unpin : m.pin
   const toggle = () => commit({ type: 'pin', id })
   const order = orderFor(data, scope)
+  // The pinned folder always precedes its members. Step past that fixed
+  // boundary when moving the group by keyboard.
+  const before = desktop && data.folders.some(f => f.id === order[index - 1] && f.siteIds.includes(id))
+    ? index - 2 : index - 1
+  const after = index + 1 + (desktop && folder ? entry.siteIds.filter(site => data.desktopIds.includes(site)).length : 0)
   const contents = <>
     <QuickIcon entry={entry} desktop={desktop} incoming={drag?.merge === id ? drag.id : undefined} />
     {showName && <span className={styles.name}>{entry.name}</span>}
@@ -120,8 +131,8 @@ export function QuickTile({ id, scope, index, editing, showName = true, drag, on
       </>}
       {order.length > 1 && <>
         <StartMenuSeparator />
-        <StartMenuItem disabled={!index} onClick={() => commit({ type: 'sort', scope, id, index: index - 1 })}>{m.earlier}</StartMenuItem>
-        <StartMenuItem disabled={index === order.length - 1} onClick={() => commit({ type: 'sort', scope, id, index: index + 1 })}>{m.later}</StartMenuItem>
+        <StartMenuItem disabled={before < 0} onClick={() => commit({ type: 'sort', scope, id, index: before })}>{m.earlier}</StartMenuItem>
+        <StartMenuItem disabled={after >= order.length} onClick={() => commit({ type: 'sort', scope, id, index: after })}>{m.later}</StartMenuItem>
       </>}
       {!desktop && <>
         <StartMenuSeparator />
@@ -133,7 +144,7 @@ export function QuickTile({ id, scope, index, editing, showName = true, drag, on
   </div>
 
   return <motion.div ref={container} data-quick-id={id} data-quick-site={!folder || undefined} data-quick-folder={folder || undefined}
-    data-site-key={folder ? undefined : siteKey(entry.url)} data-source={drag?.id === id || undefined}
+    data-site-key={folder ? undefined : siteKey(entry.url)} data-source={drag?.id === id || drag?.group?.includes(id) || undefined}
     className={styles.entry} layout="position" transition={timing}>
     {!showName || entry.name.length > 10 ? <StartTooltip trigger={tile}>{entry.name}</StartTooltip> : tile}
     {editing && <>

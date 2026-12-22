@@ -11,21 +11,21 @@ const saved = (page: Page): Promise<QuickData> => page.evaluate(k => JSON.parse(
 const order = (root: Locator) => root.locator('[data-quick-id]').evaluateAll(nodes => nodes.map(el => el.getAttribute('data-quick-id')))
 const gallery = 'http://127.0.0.1:17323/start/lab/ui/?section=launcher'
 
-async function setup(page: Page, count = 12, layout = 'dock', side = 'right', enabled = true) {
+async function setup(page: Page, count = 12, layout = 'dock', side = 'right', enabled = true, prefs = {}) {
   await page.route('https://**/*', route => route.abort())
-  await page.addInitScript(({ key, count, layout, side, enabled }) => {
+  await page.addInitScript(({ key, count, layout, side, enabled, prefs }) => {
     localStorage.setItem('gofurry.cookieNotice', 'seen')
     localStorage.setItem('gf-wallpaper:INTL', JSON.stringify({ version: 1, mode: 'off', source: 'official' }))
-    localStorage.setItem('gofurry.start.preferences.v1', JSON.stringify({ quickAccess: enabled }))
+    localStorage.setItem('gofurry.start.preferences.v1', JSON.stringify({ quickAccess: enabled, ...prefs }))
     localStorage.setItem('gf-widget-rails:INTL', JSON.stringify({
       version: 2, widgets: ['tools', 'quick-access'], layout, sidebarPosition: side, floatingPosition: 'bottom-' + side,
     }))
     if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ version: 2,
-      sites: Array.from({ length: count }, (_, i) => ({ id: 'q' + i, name: 'Site ' + i, url: 'https://s' + i + '.example/' })),
+      sites: Array.from({ length: count }, (_, i) => ({ id: 'q' + i, name: count === 12 && i === 0 ? 'Bilibili' : 'Site ' + i, url: 'https://s' + i + '.example/' })),
     }))
-  }, { key, count, layout, side, enabled })
+  }, { key, count, layout, side, enabled, prefs })
   await page.goto('/start/')
-  await expect.poll(async () => (await saved(page)).version).toBe(3)
+  await expect.poll(async () => (await saved(page)).version).toBe(4)
 }
 
 async function center(el: Locator): Promise<[number, number]> {
@@ -76,7 +76,7 @@ test('mouse sorting, timed merge, existing folder, member reordering and draggin
   await m.up()
   await expect(root).not.toHaveAttribute('data-folder')
   expect((await saved(page)).launcherOrder.slice(0, 3)).toEqual(['q3', folder.id, 'q2'])
-  expect((await saved(page)).desktopOrder).toEqual(initial.desktopOrder)
+  expect((await saved(page)).desktopIds).toEqual(initial.desktopIds)
   expect(page.context().pages()).toHaveLength(1)
 })
 
@@ -99,20 +99,21 @@ test('leaving a merge, Esc, pointercancel and invalid release never save a trans
   expect(page.context().pages()).toHaveLength(1)
 })
 
-test('desktop drag stays independent and turns a single page at a held edge', async ({ page }) => {
+test('desktop drop on the next page updates the launcher and leaves visibility intact', async ({ page }) => {
   await page.setViewportSize({ width: 960, height: 720 })
   await setup(page, 24)
   const area = desktop(page), initial = await saved(page)
   const bounds = (await area.locator('[data-quick-page]').boundingBox())!
   await drag(page, icon(area, 0), [bounds.x + bounds.width - 4, bounds.y + 26])
   await expect(area.locator('[data-quick-page]')).toHaveAttribute('data-quick-page', '2')
-  await page.waitForTimeout(570)
-  await expect(area.locator('[data-quick-page]')).toHaveAttribute('data-quick-page', '2')
   await page.mouse.move(...await center(icon(area, 2)))
+  await page.waitForTimeout(760)
+  await expect(area.locator('[data-quick-page]')).toHaveAttribute('data-quick-page', '2')
   await page.mouse.up()
   const data = await saved(page)
-  expect(data.launcherOrder).toEqual(initial.launcherOrder)
-  expect(data.desktopOrder[8]).toBe('q0')
+  expect(data.desktopIds).toEqual(initial.desktopIds)
+  expect(data.launcherOrder[8]).toBe('q0')
+  expect((await order(area))[2]).toBe('q0')
   expect(data.folders).toEqual([])
   await page.reload()
   expect(await saved(page)).toEqual(data)
@@ -148,7 +149,9 @@ test('menus can group, pin folders alongside members and dissolve, settings swit
   const data = await saved(page)
   expect(data.folders).toEqual([])
   expect(data.launcherOrder).toEqual(['q1', 'q0', 'q2', 'q3'])
-  expect(data.desktopOrder).toEqual(['q0', 'q1', 'q2', 'q3'])
+  expect(data.desktopIds).toEqual(['q0', 'q1', 'q2', 'q3'])
+  await action(page, 'Close Quick Access').click()
+  await expect.poll(() => order(desktop(page))).toEqual(data.launcherOrder)
 })
 
 test('the same launcher opens from dock, sidebars and floating with desktop disabled', async ({ page }) => {
@@ -189,7 +192,7 @@ test('touch scrolling, long press edit, drag and pin are distinct gestures', asy
     await send('touchEnd')
     await expect(root).toHaveAttribute('data-editing', 'true')
     await action(page, 'Remove from desktop · Site 0').tap()
-    expect((await saved(page)).desktopOrder).not.toContain('q0')
+    expect((await saved(page)).desktopIds).not.toContain('q0')
     await send('touchStart', x, y)
     await page.waitForTimeout(450)
     await send('touchMove', ...await center(icon(root, 2)))
@@ -257,7 +260,8 @@ test('adding inside the launcher is opt-in for desktop and a folder edit updates
   await expect(desktop(page).getByRole('link', { name: 'Today' })).toHaveAttribute('href', news.url)
   const data = await saved(page)
   expect(data.folders[0].siteIds).toEqual(['q0', news.id, local.id])
-  expect(data.desktopOrder).toEqual(['q0', 'q1', news.id])
+  expect(data.desktopIds).toEqual(['q0', 'q1', news.id])
+  expect(await order(desktop(page))).toEqual(['q0', news.id, 'q1'])
   await page.reload()
   expect(await saved(page)).toEqual(data)
 })
@@ -278,4 +282,203 @@ test('short viewports restore scroll; a folder member can be moved directly to a
   await expect.poll(() => grid.evaluate(node => node.scrollTop)).toBe(offset)
   await action(page, 'AI').click()
   await expect(root.locator('[data-quick-site]')).toHaveCount(6)
+})
+
+const corner = { quickPosition: 'bottom-left', quickLines: 2, showAdd: true }
+const currentPage = (area: Locator, n: number) => expect(area.locator('[data-quick-page]')).toHaveAttribute('data-quick-page', String(n))
+
+test('two rows of four: Bilibili leaves the grid, drops into the last blank row and returns at the screen edge', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await setup(page, 12, 'dock', 'right', true, corner)
+  const area = desktop(page), before = await saved(page), b = (await area.boundingBox())!
+  const site = area.getByRole('link', { name: 'Bilibili' })
+  await expect(area.locator('[data-quick-id]')).toHaveCount(8)
+  await drag(page, site, [b.x + b.width + 75, b.y - 28])
+  await expect(area.locator('[data-quick-turn="1"]')).toBeVisible()
+  await currentPage(area, 2)
+  await expect(area.locator('[data-quick-manage]')).toBeVisible()
+  await expect(area.locator('[data-quick-turn]')).toHaveCount(0)
+  expect(await saved(page)).toEqual(before)
+  await page.mouse.move(b.x + b.width * .6, b.y + b.height - 46)
+  await page.mouse.up()
+  const moved = await saved(page)
+  expect(moved.launcherOrder).toEqual([...before.launcherOrder.slice(1), 'q0'])
+  await drag(page, site, [1, b.y + 28])
+  await currentPage(area, 1)
+  expect((await order(area))[0]).toBe('q0')
+  await page.mouse.up()
+  expect(await saved(page)).toEqual(before)
+  expect(page.context().pages()).toHaveLength(1)
+})
+
+test('a held edge repeats, reverses and cancels without writing or wrapping', async ({ page }) => {
+  await setup(page, 24, 'dock', 'right', true, corner)
+  const area = desktop(page), b = (await area.boundingBox())!, before = await saved(page)
+  const right: [number, number] = [b.x + b.width + 50, b.y + 26]
+  await page.evaluate(key => {
+    const set = Storage.prototype.setItem
+    Storage.prototype.setItem = function (k, v) {
+      if (k === key) document.body.dataset.writes = String(Number(document.body.dataset.writes ?? 0) + 1)
+      set.call(this, k, v)
+    }
+  }, key)
+  await drag(page, icon(area, 0), right)
+  await currentPage(area, 2)
+  await currentPage(area, 3)
+  await page.waitForTimeout(760)
+  await currentPage(area, 3)
+  expect((await order(area))[3]).toBe('q0')
+  await page.mouse.move(b.x + 8, b.y + 26)
+  await currentPage(area, 2)
+  await page.keyboard.press('Escape')
+  await page.mouse.up()
+  await currentPage(area, 1)
+  await expect(page.locator('[data-quick-turn], [data-quick-drag]')).toHaveCount(0)
+  expect(await saved(page)).toEqual(before)
+  await drag(page, icon(area, 0), right)
+  await currentPage(area, 3)
+  await page.mouse.up()
+  expect((await saved(page)).launcherOrder[19]).toBe('q0')
+  await expect(page.locator('body')).toHaveAttribute('data-writes', '1')
+})
+
+test('the add-only page accepts a drop at the end without replacing the add button', async ({ page }) => {
+  await setup(page, 8, 'dock', 'right', true, corner)
+  const area = desktop(page), b = (await area.boundingBox())!
+  await drag(page, icon(area, 0), [b.x + b.width + 28, b.y + 25])
+  await currentPage(area, 2)
+  await expect(area.locator('[data-quick-manage]')).toBeVisible()
+  await page.mouse.up()
+  await currentPage(area, 1)
+  expect((await order(area))[7]).toBe('q0')
+  expect((await saved(page)).launcherOrder).toEqual(await order(area))
+  await area.getByRole('button', { name: 'Quick access page 2' }).click()
+  await expect(area.locator('[data-quick-manage]')).toBeVisible()
+})
+
+test('desktop and launcher share visible slots, pinned folder groups and member order after v3 migration', async ({ page }) => {
+  await page.addInitScript(key => {
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({
+      version: 3, sites: [...'ABCDEFG'].map(id => ({ id, name: id, url: 'https://' + id + '.example/' })),
+      launcherOrder: ['A', 'B', 'C', 'D', 'E', 'F', 'G'], folders: [], desktopOrder: ['C', 'F', 'D', 'A'],
+    }))
+  }, key)
+  await setup(page)
+  const area = desktop(page), root = dialog(page), mouse = page.mouse
+  expect(await order(area)).toEqual(['A', 'C', 'D', 'F'])
+  await drag(page, icon(area, 2), icon(area, 0))
+  await mouse.up()
+  expect((await saved(page)).launcherOrder).toEqual(['D', 'B', 'A', 'C', 'E', 'F', 'G'])
+  await launch(page).click()
+  expect(await order(root)).toEqual(['D', 'B', 'A', 'C', 'E', 'F', 'G'])
+  await drag(page, icon(root, 2), icon(root, 0))
+  await mouse.up()
+  await action(page, 'Edit').click()
+  await action(page, 'Add to desktop · B').click()
+  expect(await order(area)).toEqual(['A', 'D', 'B', 'C', 'F'])
+  await action(page, 'Remove from desktop · B').click()
+  await action(page, 'Add to desktop · B').click()
+  expect(await order(area)).toEqual(['A', 'D', 'B', 'C', 'F'])
+  await drag(page, icon(root, 3), icon(root, 1))
+  await expect(root.locator('[data-receiving]')).toBeVisible()
+  await mouse.up()
+  await root.getByRole('textbox').press('Enter')
+  await action(page, 'Back to Quick Access').click()
+  await action(page, 'Add to desktop · Folder').click()
+  const id = (await saved(page)).folders[0].id
+  await action(page, 'Close Quick Access').click()
+  expect(await order(area)).toEqual(['A', id, 'D', 'C', 'B', 'F'])
+  await drag(page, icon(area, 3), icon(area, 2))
+  await mouse.up()
+  expect((await saved(page)).folders[0].siteIds).toEqual(['C', 'D'])
+  expect(await area.locator('[data-mini]').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-mini')))).toEqual(['C', 'D'])
+  await drag(page, icon(area, 2), icon(area, 5))
+  await expect(page.locator('[data-quick-group="3"]')).toBeVisible()
+  const final = ['A', 'B', 'F', id, 'C', 'D']
+  expect(await order(area)).toEqual(final)
+  await mouse.up()
+  expect((await saved(page)).launcherOrder).toEqual(['A', 'B', 'F', 'E', id, 'G'])
+  await page.reload()
+  await expect.poll(() => order(area)).toEqual(final)
+  await launch(page).click()
+  expect(await order(root)).toEqual(['A', 'B', 'F', 'E', id, 'G'])
+  await action(page, 'Folder').click()
+  expect(await order(root)).toEqual(['C', 'D'])
+})
+
+test('quick tiles keep their bounds on hover and press; folder and form shells stay at 16px', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await setup(page, 2, 'dock', 'right', true, { showAdd: true })
+  const root = dialog(page), area = desktop(page)
+  async function stable(tile: Locator) {
+    await page.mouse.move(10, 240)
+    await page.waitForTimeout(330)
+    const bounds = await tile.boundingBox()
+    const color = await tile.evaluate(node => getComputedStyle(node).backgroundColor)
+    await tile.hover()
+    await page.waitForTimeout(210)
+    expect(await tile.boundingBox()).toEqual(bounds)
+    expect(await tile.evaluate(node => getComputedStyle(node).backgroundColor)).not.toBe(color)
+    await page.mouse.down()
+    await page.waitForTimeout(180)
+    expect(await tile.boundingBox()).toEqual(bounds)
+    // Release away from the link. A cancelled drag must not dismiss the launcher.
+    await page.mouse.move(10, 240)
+    await page.mouse.up()
+  }
+  async function rounded() {
+    await expect(root).toHaveCSS('opacity', '1')
+    await expect(root).toHaveCSS('border-radius', '16px')
+    await expect(root.locator(':scope > [aria-hidden=true]').first()).toHaveCSS('border-radius', '16px')
+  }
+  await stable(icon(area, 0))
+  await stable(area.locator('[data-quick-manage] > span').first())
+  await launch(page).click()
+  await rounded()
+  await stable(icon(root, 0))
+  await drag(page, icon(root, 1), icon(root, 0))
+  await expect(root.locator('[data-receiving]')).toBeVisible()
+  await page.mouse.up()
+  await root.getByRole('textbox').press('Enter')
+  await rounded()
+  await stable(icon(root, 0))
+  await action(page, 'Back to Quick Access').click()
+  await expect(root).not.toHaveAttribute('data-folder')
+  await stable(icon(root, 0))
+  await action(page, 'Edit').click()
+  await action(page, 'Add to desktop · Folder').click()
+  await action(page, 'Close Quick Access').click()
+  await expect(root).toHaveCount(0)
+  await stable(area.locator('[data-quick-folder] [data-quick-icon]'))
+  for (const width of [1440, 360]) {
+    await page.setViewportSize({ width, height: 720 })
+    await area.locator('[data-quick-manage]').click()
+    await rounded()
+    await action(page, 'Cancel').click()
+    await expect(root).toHaveCount(0)
+    await area.getByRole('link').first().click({ button: 'right' })
+    await page.getByRole('menuitem', { name: 'Edit', exact: true }).click()
+    await rounded()
+    await action(page, 'Cancel').click()
+    await expect(root).toHaveCount(0)
+  }
+})
+
+test('touch tracking survives a page change after the source tile unmounts', async ({ browser, baseURL }) => {
+  const page = await browser.newPage({ baseURL, viewport: { width: 360, height: 640 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' })
+  try {
+    await setup(page, 12, 'dock', 'right', true, corner)
+    const area = desktop(page), bounds = (await area.boundingBox())!
+    const cdp = await page.context().newCDPSession(page)
+    const finger = (type: 'touchStart' | 'touchMove' | 'touchEnd', x = 0, y = 0) =>
+      cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] })
+    await finger('touchStart', ...await center(icon(area, 0)))
+    await page.waitForTimeout(450)
+    await finger('touchMove', bounds.x + bounds.width + 50, bounds.y + 30)
+    await currentPage(area, 2)
+    await finger('touchMove', ...await center(icon(area, 1)))
+    await finger('touchEnd')
+    await expect.poll(async () => (await saved(page)).launcherOrder[9]).toBe('q0')
+    await expect(page.locator('[data-quick-drag]')).toHaveCount(0)
+  } finally { await page.context().close() }
 })

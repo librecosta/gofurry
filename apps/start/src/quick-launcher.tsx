@@ -274,7 +274,7 @@ function SiteForm({ site, folder, desktop, done }: { site?: QuickSite; folder?: 
   const { data, commit } = useQuickAccess()
   const m = useQuickMessages()
   const [name, setName] = useState(site?.name ?? ''), [url, setURL] = useState(site?.url ?? '')
-  const [pin, setPin] = useState(site ? data.desktopOrder.includes(site.id) : desktop)
+  const [pin, setPin] = useState(site ? data.desktopIds.includes(site.id) : desktop)
   const available = !!site || canCreateShortcut()
   const valid = available && validSite(data, name, url, site?.id)
   return <form className={styles.form} aria-label={site ? m.edit : m.add} onSubmit={event => {

@@ -32,6 +32,8 @@
       content: ''; width: 5px; height: 5px; border-radius: 50%;
       background: currentColor; opacity: .45; box-shadow: 0 1px 2px var(--quick-label-shadow);
     }
+    &[data-turn]::before { display: none; }
+    &[data-turn] svg { filter: drop-shadow(0 1px 2px var(--quick-label-shadow)); }
     &:hover::before, &[aria-current]::before { opacity: 1; }
     &[aria-current]::before { width: 7px; height: 7px; }
   }
@@ -63,7 +65,6 @@
   border-radius: calc(var(--icon) * .227); background: var(--start-quick-icon-surface, color-mix(in srgb, var(--overlay-surface) 60%, transparent));
   color: var(--start-quick-icon-text, inherit);
   backdrop-filter: var(--start-backdrop-filter, blur(8px)); outline: 2px solid transparent; outline-offset: -2px;
-  transition: background-color 300ms var(--overlay-easing);
   svg { width: 72%; height: 72%; }
   img { width: 77%; height: 77%; position: absolute; inset: 11.5%; object-fit: contain; }
   &[data-start-transparent] {
@@ -155,13 +156,25 @@
   }
   .icon { background: var(--solid-surface); box-shadow: 0 10px 24px rgb(0 0 0 / 18%); }
 }
+.stack {
+  position: absolute;
+  top: -5px;
+  left: 29px;
+  .icon:nth-child(2) { position: absolute; left: 10px; top: -5px; z-index: -1; }
+}
+.groupCount {
+  position: absolute;
+  right: 6px;
+  top: -9px;
+  padding: 2px 6px;
+  border-radius: 10px;
+  font-size: 12px;
+  color: var(--solid-surface);
+  background: var(--overlay-text);
+}
 @media (prefers-reduced-motion: no-preference) {
-  .icon { transition: transform 160ms var(--overlay-easing), background-color 180ms; }
-  @media (hover: hover) {
-    :global([data-quick-grid]:not([data-dragging])) .tile:hover .icon,
-    .area [data-quick-folder] .tile:hover .icon { transform: translateY(-2px) scale(1.035); }
-  }
-  .tile:active .icon { transform: scale(.95); }
+  .icon { transition: background-color 160ms var(--overlay-easing); }
+  :global([data-dragging]) .icon { transition: transform 160ms var(--overlay-easing), background-color 160ms; }
   .tile .icon[data-receiving] { transform: scale(1.13); }
   .minis > span { animation: tuck 160ms ease-out; }
 }

@@ -17,11 +17,11 @@ function validName(value: unknown): value is string { return typeof value === 's
 export type QuickFolder = { id: string; name: string; siteIds: string[] }
 // Both kinds of entry share an ID namespace, so each order needs only IDs.
 export type QuickData = {
-  version: 3
+  version: 4
   sites: QuickSite[]
   folders: QuickFolder[]
   launcherOrder: string[]
-  desktopOrder: string[]
+  desktopIds: string[] // Membership only. Position always comes from the launcher.
 }
 export type QuickEntry = QuickSite | QuickFolder
 export const folderLimit = 6
@@ -40,7 +40,7 @@ export function validFolderName(value: unknown): value is string {
 
 export function initialData(sites: QuickSite[]): QuickData {
   const ids = sites.map(site => site.id)
-  return { version: 3, sites, folders: [], launcherOrder: ids, desktopOrder: [...ids] }
+  return { version: 4, sites, folders: [], launcherOrder: ids, desktopIds: [...ids] }
 }
 
 function isID(id: unknown): id is string {
@@ -56,7 +56,7 @@ export function readQuickData(raw: string | null): { data: QuickData; migrate?: 
   if (!raw || raw.length > 1024 * 1024) return empty
   try {
     const value = JSON.parse(raw)
-    const entries = value?.version === 1 ? value.pinned : [2, 3].includes(value?.version) ? value.sites : null
+    const entries = value?.version === 1 ? value.pinned : [2, 3, 4].includes(value?.version) ? value.sites : null
     if (!Array.isArray(entries)) return empty
     const sites: QuickSite[] = []
     const keys = new Set<string>(), taken = new Set<string>()
@@ -73,7 +73,7 @@ export function readQuickData(raw: string | null): { data: QuickData; migrate?: 
       sites.push({ id: site.id, name: site.name.trim(), url: url.href })
     }
     const data = initialData(sites)
-    if (value.version !== 3) return { data, migrate: true }
+    if (value.version < 3) return { data, migrate: true }
     const root = new Set(data.launcherOrder)
     for (const folder of Array.isArray(value.folders) ? value.folders.slice(0, 64) : []) {
       if (data.folders.length >= folderLimit) break
@@ -86,14 +86,15 @@ export function readQuickData(raw: string | null): { data: QuickData; migrate?: 
     }
     for (const folder of data.folders) root.add(folder.id)
     data.launcherOrder = [...ids(value.launcherOrder).filter(id => root.delete(id)), ...root]
-    data.desktopOrder = [...new Set(ids(value.desktopOrder).filter(id => taken.has(id)))]
-    return { data }
+    const visible = value.version === 3 ? value.desktopOrder : value.desktopIds
+    data.desktopIds = [...new Set(ids(visible).filter(id => taken.has(id)))]
+    return { data, migrate: value.version === 3 }
   } catch { return empty }
 }
 
 export type Order = { kind: 'desktop' } | { kind: 'root' } | { kind: 'folder'; id: string }
 export function orderFor(data: QuickData, scope: Order) {
-  if (scope.kind === 'desktop') return data.desktopOrder
+  if (scope.kind === 'desktop') return desktopGroups(data).flatMap(group => group.items)
   if (scope.kind === 'root') return data.launcherOrder
   return data.folders.find(folder => folder.id === scope.id)?.siteIds ?? []
 }
@@ -105,6 +106,41 @@ export function reordered(order: string[], id: string, index: number) {
   next.splice(from, 1)
   next.splice(index, 0, id)
   return next
+}
+
+// A folder keeps its root slot even when only its members are on the desktop.
+function desktopGroups(data: QuickData) {
+  const visible = new Set(data.desktopIds)
+  const folders = new Map(data.folders.map(f => [f.id, f.siteIds]))
+  return data.launcherOrder.map(root => ({
+    root, items: [root, ...(folders.get(root) ?? [])].filter(id => visible.has(id)),
+  })).filter(group => group.items.length)
+}
+
+function moveVisible(slots: string[], visible: string[], id: string, target: string) {
+  const moved = reordered(visible, id, visible.indexOf(target))
+  const occupied = new Set(visible)
+  let index = 0
+  return slots.map(item => occupied.has(item) ? moved[index++] : item)
+}
+
+// The preview and the drop use the same projected order. Crossing a folder
+// boundary moves the entire group, never a site into or out of a folder.
+export function desktopMove(data: QuickData, id: string, index: number): { data: QuickData; group?: string[] } {
+  const groups = desktopGroups(data)
+  const target = groups.flatMap(g => g.items)[index]
+  const from = groups.find(g => g.items.includes(id))
+  const to = groups.find(g => g.items.includes(target))
+  if (!from || !to || id === target) return { data }
+  if (from !== to) {
+    const launcherOrder = moveVisible(data.launcherOrder, groups.map(g => g.root), from.root, to.root)
+    return { data: { ...data, launcherOrder }, group: from.items.length > 1 ? from.items : undefined }
+  }
+  if (id === from.root || target === from.root) return { data }
+  const members = from.items.filter(item => item !== from.root)
+  const folders = data.folders.map(f => f.id === from.root
+    ? { ...f, siteIds: moveVisible(f.siteIds, members, id, target) } : f)
+  return { data: { ...data, folders } }
 }
 
 export type QuickAction =
@@ -133,19 +169,19 @@ function remove(data: QuickData, id: string, members: string[] = []): QuickData 
     ...data, sites: data.sites.filter(site => site.id !== id),
     folders: data.folders.filter(folder => folder.id !== id),
     launcherOrder: data.launcherOrder.flatMap(item => item === id ? members : [item]),
-    desktopOrder: pin(data.desktopOrder, id, false),
+    desktopIds: pin(data.desktopIds, id, false),
   }
 }
 
 export function applyQuickAction(data: QuickData, action: QuickAction): QuickData {
-  const { sites, folders, launcherOrder, desktopOrder } = data
+  const { sites, folders, launcherOrder, desktopIds } = data
   const exists = (id: string) => sites.some(site => site.id === id) || folders.some(folder => folder.id === id)
   if (action.type === 'save') {
     const { id, name, url } = action.site
     if (action.create ? !isID(id) || exists(id) : !sites.some(site => site.id === id)) return data
     if (!validSite(data, name, url, action.create ? undefined : id)) return data
     const site = { id, name: name.trim(), url: siteURL(url)!.href }
-    const next = { ...data, desktopOrder: pin(desktopOrder, id, action.desktop) }
+    const next = { ...data, desktopIds: pin(desktopIds, id, action.desktop) }
     if (!action.create) return { ...next, sites: sites.map(item => item.id === id ? site : item) }
     next.sites = [...sites, site]
     if (!action.folder) return { ...next, launcherOrder: [...launcherOrder, id] }
@@ -154,12 +190,13 @@ export function applyQuickAction(data: QuickData, action: QuickAction): QuickDat
   }
   const { id } = action
   if (!exists(id)) return data
-  if (action.type === 'pin') return { ...data, desktopOrder: pin(desktopOrder, id, !desktopOrder.includes(id)) }
+  if (action.type === 'pin') return { ...data, desktopIds: pin(desktopIds, id, !desktopIds.includes(id)) }
   if (action.type === 'sort') {
-    const { scope } = action, order = orderFor(data, scope)
+    const { scope } = action
+    if (scope.kind === 'desktop') return desktopMove(data, id, action.index).data
+    const order = orderFor(data, scope)
     const next = reordered(order, id, action.index)
     if (order === next) return data
-    if (scope.kind === 'desktop') return { ...data, desktopOrder: next }
     if (scope.kind === 'root') return { ...data, launcherOrder: next }
     return { ...data, folders: folders.map(f => f.id === scope.id ? { ...f, siteIds: next } : f) }
   }
