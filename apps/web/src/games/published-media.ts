@@ -42,7 +42,7 @@ export function publishedMediaURL(raw: unknown, format: 'image' | 'stream' | (ty
     const segments = path.slice(1).split('/').map(segment => decodeURIComponent(segment))
     if (segments.some(segment => !segment || segment === '.' || segment === '..' ||
       /[/%]/.test(segment) || unsafe.test(segment))) return undefined
-    const filename = segments.at(-1)!
+    const filename = segments[segments.length - 1]!
     const valid = format === 'image' ? imageExtension.test(filename) : format === 'stream' ? streamExtension.test(filename) :
       filename.toLowerCase().endsWith(format)
     if (!valid) return undefined
@@ -103,7 +103,7 @@ export function selectPublishedGallery(value?: PublicGameGallery): PublicGameGal
     const thumbnail_url = publishedMediaURL(item.thumbnail_url)
     const full_url = publishedMediaURL(item.full_url)
     const movie = selectMovie(item.movie)
-    const role = item.role && (item.role === 'screenshot' || Object.hasOwn(artworkFamilies, item.role)) ? item.role : undefined
+    const role = item.role && (item.role === 'screenshot' || Object.prototype.hasOwnProperty.call(artworkFamilies, item.role)) ? item.role : undefined
     return item.movie ? movie && { position: item.position, thumbnail_url, movie } :
       thumbnail_url || full_url ? { position: item.position, role, thumbnail_url, full_url } : undefined
   }

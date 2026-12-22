@@ -142,6 +142,15 @@ test('Main invalidates Start on rename and logout without sharing a profile', as
 })
 
 test('avatar failures preserve the crop, and a lost receipt response only retries confirmation', async ({ page }) => {
+  await page.addInitScript(() => {
+    for (const key of ['any', 'timeout']) Reflect.deleteProperty(AbortSignal, key)
+    Reflect.deleteProperty(AbortSignal.prototype, 'throwIfAborted')
+    const decode = window.createImageBitmap.bind(window)
+    window.createImageBitmap = ((image: ImageBitmapSource, options?: ImageBitmapOptions) => {
+      if (options?.imageOrientation === 'from-image') throw new TypeError('Unknown image orientation')
+      return decode(image, options)
+    }) as typeof createImageBitmap
+  })
   let grants = 0
   let sends = 0
   let confirmations = 0

@@ -90,7 +90,7 @@ export function TimeSeriesChart({ title, scope, dates, tracks, formatDate, descr
       chart?.dispatchAction({ type: 'hideTip' })
       return
     }
-    const domain = [scope, dates[0], dates.at(-1)].join('/')
+    const domain = [scope, dates[0], dates[dates.length - 1]].join('/')
     const changedDomain = lastDomain.current !== undefined && lastDomain.current !== domain
     lastDomain.current = domain
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -107,7 +107,7 @@ export function TimeSeriesChart({ title, scope, dates, tracks, formatDate, descr
       animationDurationUpdate: changedDomain ? 0 : 210, animationEasingUpdate: 'cubicOut',
       useUTC: true,
       grid: { top: 12, bottom: 6, left: 3, right: 12, outerBoundsMode: 'same', outerBoundsContain: 'axisLabel' },
-      xAxis: { type: 'time', min: dates[0], max: dates.at(-1),
+      xAxis: { type: 'time', min: dates[0], max: dates[dates.length - 1],
         axisLabel: { ...axisLabel, formatter: formatDate, customValues: dateLabels }, axisTick: { show: false },
         axisLine: { lineStyle: { color: grid } }, splitLine: { show: false } },
       yAxis: { type: 'value', min: 0, splitNumber: tickCount < 4 ? 4 : 5,

@@ -1,4 +1,4 @@
-import { externalURL } from '../external-url'
+import { externalURL, parseURL } from '../external-url'
 import { defaultStringifySearch } from '@tanstack/react-router'
 import { localizedPath } from '../locale-path'
 import type { Locale } from '../locale-path'
@@ -78,7 +78,7 @@ export function safeBusinessURL(raw?: string) {
 }
 export function safeImageURL(raw: string | undefined, role: 'logo' | 'cover') {
   if (!raw || raw.length > 2048) return
-  const url = URL.parse(raw)
+  const url = parseURL(raw)
   const suffix = role === 'logo' ? /\/sites\/logos\/[a-f0-9]{64}\.webp$/ : /\/sites\/covers\/[a-f0-9]{64}\.(?:webp|avif)$/
   if (url?.protocol === 'https:' && !url.username && !url.password && !url.search && !url.hash && suffix.test(url.pathname)) return url.href
 }

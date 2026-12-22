@@ -55,7 +55,7 @@ export function useAdExposure(delivery: Delivery | undefined, element: HTMLEleme
       }, 1000)
     }
     const observer = new IntersectionObserver(entries => {
-      eligible = entries.at(-1)!.intersectionRatio >= .5
+      eligible = entries[entries.length - 1]!.intersectionRatio >= .5
       evaluate()
     }, { threshold: [.5] })
     observer.observe(element)

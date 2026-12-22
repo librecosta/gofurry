@@ -7,6 +7,9 @@ import react from '@vitejs/plugin-react'
 import { distributionNotices } from './server/distribution-notices.ts'
 import { nitro } from 'nitro/vite'
 
+// Only the browser bundle targets the minimum engines. Keep Nitro and SSR on Node.
+const browsers = ['chrome90', 'edge90', 'firefox90', 'safari15.4', 'ios15.4']
+
 export default defineConfig(({ command }) => {
   if (command === 'serve') process.env.GOFURRY_WEB_CONFIG_FILE ??= fileURLToPath(new URL('./config.yaml', import.meta.url))
   const dev = command === 'serve' ? webConfig() : undefined
@@ -14,6 +17,9 @@ export default defineConfig(({ command }) => {
   const localAPI = dev?.api_origin.startsWith('http:') && isLoopbackHostname(new URL(dev.api_origin).hostname)
     ? dev.api_origin : undefined
   return {
+    // Vite finalizes extracted styles using the shared CSS build options.
+    build: { cssTarget: browsers },
+    environments: { client: { build: { target: browsers } } },
     server: {
       host: host && isLoopbackHostname(host) && host.startsWith('127.') ? host : '127.0.0.1', port: 17320, strictPort: true,
       // Vite replaces its defaults when deny is set. Keep them and exclude private configuration.

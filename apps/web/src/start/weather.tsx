@@ -1,3 +1,4 @@
+import { withRequestSignal } from '../request-signal'
 import { ExternalLink } from '../external-links'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Popover } from '@base-ui/react/popover'
@@ -37,11 +38,13 @@ function useWeather() {
       controller = new AbortController()
       const request = ++generation.current
       try {
-        const response = await fetch(`/api/v1/start/weather?lang=${locale}${cityId ? `&city_id=${cityId}` : ''}`, {
-          credentials: 'omit', redirect: 'error', signal: AbortSignal.any([controller.signal, AbortSignal.timeout(6000)]),
+        const next = await withRequestSignal([controller.signal], 6000, async signal => {
+          const response = await fetch(`/api/v1/start/weather?lang=${locale}${cityId ? `&city_id=${cityId}` : ''}`, {
+            credentials: 'omit', redirect: 'error', signal,
+          })
+          if (!response.ok || response.headers.get('x-gofurry-content-mode') !== 'SFW') throw new Error('Weather unavailable')
+          return parseWeather(await response.json())
         })
-        if (!response.ok || response.headers.get('x-gofurry-content-mode') !== 'SFW') throw new Error('Weather unavailable')
-        const next = parseWeather(await response.json())
         if (next.locationSource !== (cityId ? 'manual' : 'ip') || next.cityId !== cityId) throw new Error('Location mismatch')
         if (generation.current === request) { lastSuccess = Date.now(); setData(next) }
       } catch {

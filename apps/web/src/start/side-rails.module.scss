@@ -1,13 +1,13 @@
 @use './rail-layout';
 
 .rail {
-  --rail-size: clamp(32px, calc((100dvh - 148px) / 8), 44px);
+  --rail-size: clamp(32px, calc((var(--viewport-height) - 148px) / 8), 44px);
   position: absolute;
   inset-block: 76px 36px;
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: clamp(4px, 1dvh, 8px);
+  gap: clamp(4px, calc(var(--viewport-height) * 0.01), 8px);
   pointer-events: none;
 }
 
@@ -27,7 +27,7 @@
 .positioner { z-index: 4; }
 .popup {
   width: min(312px, var(--available-width, calc(100vw - 24px)));
-  max-height: var(--available-height, calc(100dvh - 24px));
+  max-height: var(--available-height, calc(var(--viewport-height) - 24px));
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 12px;
@@ -91,7 +91,7 @@
 
   .popup {
     width: min(100%, 380px);
-    max-height: 75dvh;
+    max-height: calc(var(--viewport-height) * 0.75);
     margin-inline: auto;
     pointer-events: auto;
     &[data-closed] { pointer-events: none; }

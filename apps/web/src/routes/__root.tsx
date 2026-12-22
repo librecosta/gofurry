@@ -1,3 +1,4 @@
+import { RootFailure } from '../page-error'
 import { CookieNotice } from '../cookie-notice'
 import { createRootRoute, HeadContent, Link, Outlet, Scripts } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
@@ -48,6 +49,7 @@ export const Route = createRootRoute({
     ],
   }),
   component: Root,
+  errorComponent: import.meta.env.PROD ? RootFailure : undefined,
   notFoundComponent: MainNotFound,
 })
 

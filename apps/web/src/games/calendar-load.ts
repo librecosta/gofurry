@@ -92,7 +92,7 @@ export async function loadCalendar(language: string | undefined, pathname: strin
   if (pathname !== path) {
     const query = apiCalendarSearch(search, locale)
     query.delete('locale')
-    throw redirect({ href: withCampaign(path + (query.size ? '?' + query : ''), rawQuery), statusCode: 301, headers: { 'Cache-Control': 'no-store' } })
+    throw redirect({ href: withCampaign(path + (query.toString() ? '?' + query : ''), rawQuery), statusCode: 301, headers: { 'Cache-Control': 'no-store' } })
   }
   const criteria = parseCalendarSearch(search)
   return { ...await readCalendarPage({ data: { locale, search: criteria }, signal }), locale, search: criteria, filtered: Object.keys(criteria).length > 0 }

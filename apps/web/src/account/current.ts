@@ -35,8 +35,7 @@ export function useCurrentAccount(onAccount: () => void) {
   const refresh = useCallback(() => {
     if (pending.current) return pending.current.promise
     const controller = new AbortController()
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(12_000)])
-    const promise = request<Self>('me', { signal }).then(value => {
+    const promise = request<Self>('me', { signal: controller.signal }).then(value => {
       if (controller.signal.aborted) return
       activeTag.current = value.session_tag
       setSnapshot(previous => typeof previous !== 'string' && previous.session_tag && !value.session_tag

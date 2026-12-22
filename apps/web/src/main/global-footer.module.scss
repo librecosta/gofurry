@@ -82,7 +82,7 @@
   --footer-link-color: var(--link);
 }
 
-@media (width < 640px) {
+@media (max-width: 639.98px) {
   .row { flex-direction: column; }
   .attribution {
     margin-inline-start: 0;

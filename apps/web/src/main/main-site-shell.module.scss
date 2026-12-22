@@ -1,6 +1,6 @@
 .shell {
   display: flex;
-  min-block-size: 100dvh;
+  min-block-size: var(--viewport-height);
   flex-direction: column;
 }
 

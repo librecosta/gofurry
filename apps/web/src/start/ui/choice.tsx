@@ -1,3 +1,4 @@
+import { choiceInput } from '../../choice-input'
 import type { ComponentProps, ReactNode, Ref } from 'react'
 import { Radio } from '@base-ui/react/radio'
 import { RadioGroup } from '@base-ui/react/radio-group'
@@ -26,14 +27,14 @@ export function StartSegmentedControl<Value extends string>({ label, choices, va
     }}>
     {selected >= 0 && <motion.span aria-hidden="true" data-settings-selection={indicator} className={styles.selection}
       style={{ width: 'calc((100% - 6px) / ' + choices.length + ')' }} initial={false} animate={{ x: selected * 100 + '%' }} transition={transition} />}
-    {choices.map(({ value: key, label: name, disabled }) => <Radio.Root key={key} value={key} disabled={disabled}
+    {choices.map(({ value: key, label: name, disabled }) => <Radio.Root inputRef={choiceInput} key={key} value={key} disabled={disabled}
       data-theme-choice={indicator === 'appearance' ? key : undefined} className={cx(styles.radio, styles.segment)}>{name}</Radio.Root>)}
   </RadioGroup>
 }
 
 export function StartRadio({ className, checked, children, ...props }: Omit<ComponentProps<typeof Radio.Root>, 'className'> & { className?: string; checked: boolean }) {
   const transition = useStartMotion(0.3)
-  return <Radio.Root {...props} className={cx(styles.radio, styles.language, className)}>
+  return <Radio.Root inputRef={choiceInput} {...props} className={cx(styles.radio, styles.language, className)}>
     <span aria-hidden="true" className={styles.radioMark}><Radio.Indicator keepMounted className={styles.radioDot}
       render={<motion.span initial={false} animate={{ opacity: checked ? 1 : 0 }} transition={transition} />} /></span>
     {children}
@@ -42,13 +43,13 @@ export function StartRadio({ className, checked, children, ...props }: Omit<Comp
 
 export function StartSwitch({ checked, ...props }: Pick<ComponentProps<typeof Switch.Root>, 'checked' | 'onCheckedChange' | 'disabled' | 'aria-label'>) {
   const transition = useStartMotion(0.4)
-  return <Switch.Root {...props} checked={checked} className={styles.switch}>
+  return <Switch.Root inputRef={choiceInput} {...props} checked={checked} className={styles.switch}>
     <Switch.Thumb className={styles.switchThumb} render={<motion.span initial={false} animate={{ x: checked ? 16 : 0 }} transition={transition} />} />
   </Switch.Root>
 }
 
 export function StartCheckbox(props: Omit<ComponentProps<typeof Checkbox.Root>, 'className' | 'children' | 'render'>) {
-  return <Checkbox.Root {...props} className={cx(controls.glass, styles.checkbox)}>
+  return <Checkbox.Root inputRef={choiceInput} {...props} className={cx(controls.glass, styles.checkbox)}>
     <Checkbox.Indicator><CheckIcon size={12} weight="bold" aria-hidden="true" /></Checkbox.Indicator>
   </Checkbox.Root>
 }

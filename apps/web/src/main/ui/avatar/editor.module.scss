@@ -18,7 +18,7 @@
 }
 
 .image {
-  --available: max(72px, 100dvh - var(--controls) - var(--colors) - var(--message));
+  --available: max(72px, var(--viewport-height) - var(--controls) - var(--colors) - var(--message));
   width: min(100%, var(--available) * var(--ratio));
   aspect-ratio: var(--ratio);
   justify-self: center;

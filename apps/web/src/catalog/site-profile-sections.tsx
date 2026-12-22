@@ -106,7 +106,7 @@ export function SiteTechnologyOverview({ facts, locale, heading = 'h2', initiall
   const m = copy[locale]
   const http = facts.find(fact => fact.kind === 'http')
   const tls = facts.find(fact => fact.kind === 'tls')
-  const detected = facts.filter((fact): fact is Fingerprint => fact.kind === 'fingerprint' && Object.hasOwn(technologyNames, fact.technology))
+  const detected = facts.filter((fact): fact is Fingerprint => fact.kind === 'fingerprint' && Object.prototype.hasOwnProperty.call(technologyNames, fact.technology))
   if (!http && !tls && !detected.length) return null
   return <section aria-labelledby={id}>
     <SectionHeader id={id} as={heading} title={m.technology} variant="compact" />

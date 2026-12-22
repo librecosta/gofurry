@@ -1,3 +1,4 @@
+import { canCreateShortcut, shortcutID } from './shortcut-id'
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useStartPreferences } from './preferences'
 
@@ -106,7 +107,7 @@ export function QuickAccessProvider({ children, previewData }: { children: React
   }, [quickAccess, ready, storageKey, previewData])
   const canSave: Context['canSave'] = (name, value, id) => {
     const url = siteURL(value)
-    if (!validName(name) || !url || (!id && current.current.pinned.length >= maxPinned)) return false
+    if (!validName(name) || !url || (!id && (!canCreateShortcut() || current.current.pinned.length >= maxPinned))) return false
     const key = siteKey(url.href)
     if (id && !current.current.pinned.some(p => p.id === id)) return false
     if (current.current.pinned.some(p => p.id !== id && siteKey(p.url) === key)) return false
@@ -115,7 +116,9 @@ export function QuickAccessProvider({ children, previewData }: { children: React
   const save: Context['save'] = (name, value, id) => {
     if (!canSave(name, value, id)) return false
     const url = siteURL(value)!
-    commit(old => ({ ...old, pinned: id ? old.pinned.map(p => p.id === id ? { ...p, name: name.trim(), url: url.href } : p) : [...old.pinned, { id: crypto.randomUUID(), name: name.trim(), url: url.href, order: old.pinned.length }] }))
+    const key = id ?? shortcutID()
+    if (!key) return false
+    commit(old => ({ ...old, pinned: id ? old.pinned.map(p => p.id === id ? { ...p, name: name.trim(), url: url.href } : p) : [...old.pinned, { id: key, name: name.trim(), url: url.href, order: old.pinned.length }] }))
     return true
   }
   return <QuickContext value={{ data, ready, preview: !!previewData, canSave, save,

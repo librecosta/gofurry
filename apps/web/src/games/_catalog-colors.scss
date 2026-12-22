@@ -1,6 +1,12 @@
 @mixin catalog-colors {
-  --game-muted: color-mix(in srgb, var(--text) 74%, var(--page-background));
-  --game-border: color-mix(in srgb, var(--text) 20%, transparent);
-  --game-panel: color-mix(in srgb, var(--surface) 83%, var(--page-background));
-  --game-accent: color-mix(in srgb, var(--text) 30%, #8864de);
+  --game-muted: var(--text-secondary);
+  --game-border: var(--divider);
+  --game-panel: var(--surface);
+  --game-accent: #8864de;
+  @supports (color: color-mix(in srgb, black, white)) {
+    --game-muted: color-mix(in srgb, var(--text) 74%, var(--page-background));
+    --game-border: color-mix(in srgb, var(--text) 20%, transparent);
+    --game-panel: color-mix(in srgb, var(--surface) 83%, var(--page-background));
+    --game-accent: color-mix(in srgb, var(--text) 30%, #8864de);
+  }
 }

@@ -1,5 +1,10 @@
 * { box-sizing: border-box; }
-html { isolation: isolate; }
+html {
+  isolation: isolate;
+  --viewport-height: 100vh;
+  @supports (height: 100dvh) { --viewport-height: 100dvh; }
+}
+[inert] { pointer-events: none; }
 button, select { font: inherit; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; }

@@ -24,7 +24,7 @@
   inset-block-start: calc(100% + var(--space-8));
   inset-inline-end: 0;
   inline-size: min(400px, 100vw - var(--space-32));
-  max-block-size: min(32rem, 56dvh, var(--masthead-panel-space, 56dvh));
+  max-block-size: min(32rem, calc(var(--viewport-height) * 0.56), var(--masthead-panel-space, calc(var(--viewport-height) * 0.56)));
   overflow: auto;
   overscroll-behavior: contain;
   padding: var(--space-4);
@@ -114,7 +114,7 @@
   .result { font-size: var(--type-ui-size); padding: var(--space-8); }
 }
 
-@media (width < 768px) {
+@media (max-width: 767.98px) {
   .search { position: static; inline-size: auto; }
   .search .mobileTrigger { display: inline-flex; }
   .headerForm {
@@ -142,7 +142,7 @@
   .suggestions {
     position: static;
     inline-size: 100%;
-    max-block-size: min(26rem, 50dvh, max(0px, var(--masthead-panel-space, 50dvh) - 64px));
+    max-block-size: min(26rem, calc(var(--viewport-height) * 0.5), max(0px, var(--masthead-panel-space, calc(var(--viewport-height) * 0.5)) - 64px));
     padding: 0;
     box-shadow: none;
   }

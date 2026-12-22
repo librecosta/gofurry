@@ -1,3 +1,4 @@
+import { canCreateShortcut } from './shortcut-id'
 import { ExternalLink } from '../external-links'
 import { AcrylicInput } from './ui/controls'
 import { useEffect, useId, useRef, useState, type RefObject } from 'react'
@@ -135,6 +136,7 @@ function ManagerContent() {
       <label>{m.url}<AcrylicInput name="site-url" value={url} onChange={e => setURL(e.target.value)} required maxLength={2048} inputMode="url" autoComplete="off" placeholder="https://example.com" /></label>
       <button type="submit" className={styles.formAction} aria-label={editing ? m.save : m.add} disabled={!canConfirm}>{editing ? <CheckIcon size={18} aria-hidden="true" /> : <PlusIcon size={18} aria-hidden="true" />}</button>
       <button type="button" className={styles.formAction} aria-label={m.cancel} disabled={!editing} onClick={reset}><XIcon size={18} aria-hidden="true" /></button>
+      {!editing && !canCreateShortcut() && <p role="status" className={styles.hint}>{m.unavailable}</p>}
       {error && <p role="alert" className={styles.hint}>{m.invalid}</p>}
     </form>
     <p id={`${descriptionId}-unpin`} className={styles.srOnly}>{m.unpinHint}</p>

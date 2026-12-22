@@ -2,7 +2,10 @@
 
 .sequence {
   --node-gap: var(--space-32);
-  --dash-color: color-mix(in srgb, var(--text-muted) 85%, transparent);
+  --dash-color: var(--text-muted);
+  @supports (color: color-mix(in srgb, black, white)) {
+    --dash-color: color-mix(in srgb, var(--text-muted) 85%, transparent);
+  }
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--node-gap);

@@ -13,8 +13,16 @@ export function isLocalPath(raw: string) {
   return raw.startsWith('/') && !raw.startsWith('//') && !/[\\\p{Cc}]/u.test(raw)
 }
 
+export function parseURL(value: string, base?: string | URL): URL | null {
+  try {
+    return base === undefined ? new URL(value) : new URL(value, base)
+  } catch {
+    return null
+  }
+}
+
 export function externalURL(raw: string) {
   if (!/^https?:\/\/[^/?#]/i.test(raw) || /[\\\s\p{Cc}\p{Cf}]/u.test(raw) || /^https?:\/\/[^/?#]*@/i.test(raw)) return null
-  const url = URL.parse(raw)
+  const url = parseURL(raw)
   return url && !url.username && !url.password ? url : null
 }

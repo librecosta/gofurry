@@ -52,15 +52,25 @@ export function HeaderSearch({ locale, open, onOpenChange }: {
         const response = await fetch(url, { signal: controller.signal })
         if (!response.ok || !response.body) throw new Error('Search unavailable')
         let buffer = ''
-        for await (const chunk of response.body.pipeThrough(new TextDecoderStream())) {
-          buffer += chunk
-          const lines = buffer.split('\n')
-          buffer = lines.pop() ?? ''
-          for (const line of lines) {
-            const { channel, result }: SearchUpdate = JSON.parse(line)
-            results[channel] = result
+        const reader = response.body.getReader()
+        const decoder = new TextDecoder()
+        try {
+          for (;;) {
+            const { value, done } = await reader.read()
+            buffer += decoder.decode(value, { stream: !done })
+            const lines = buffer.split('\n')
+            buffer = done ? '' : lines.pop() ?? ''
+            for (const line of lines) {
+              if (!line) continue
+              const { channel, result }: SearchUpdate = JSON.parse(line)
+              results[channel] = result
+            }
+            if (controller.signal.aborted || done) break
+            setResponse({ key, results: { ...results } })
           }
-          if (!controller.signal.aborted) setResponse({ key, results: { ...results } })
+        } finally {
+          await reader.cancel().catch(() => {})
+          reader.releaseLock()
         }
       } catch {
         // Keep any group delivered before the connection failed.
@@ -71,7 +81,7 @@ export function HeaderSearch({ locale, open, onOpenChange }: {
   }, [expanded, key, locale, q])
 
   useEffect(() => {
-    if (open && window.matchMedia('(width < 768px)').matches) input.current?.focus()
+    if (open && window.matchMedia('(max-width: 767.98px)').matches) input.current?.focus()
   }, [open])
 
   useEffect(() => {
@@ -131,7 +141,7 @@ export function HeaderSearch({ locale, open, onOpenChange }: {
             event.preventDefault()
             event.stopPropagation()
             close()
-            if (window.matchMedia('(width < 768px)').matches) trigger.current?.focus()
+            if (window.matchMedia('(max-width: 767.98px)').matches) trigger.current?.focus()
           }
           if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && q) {
             event.preventDefault()

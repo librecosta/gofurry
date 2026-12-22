@@ -76,7 +76,8 @@ export function criteriaQuery(c: Criteria) {
     const value = c[key]
     if (value && !(key === 'sort' && (value === 'added_desc' || value === 'published_desc'))) query.set(key, value)
   }
-  return query.size ? '?' + query.toString() : ''
+  const search = query.toString()
+  return search ? '?' + search : ''
 }
 
 export function parseCriteria(raw: string, kind: Kind): Criteria | null {
@@ -119,7 +120,7 @@ export function parseCriteria(raw: string, kind: Kind): Criteria | null {
     } else {
       const choices = { store: stores, system: systems, phase: phases, price: prices, market: Object.keys(countries),
         sort: kind === 'collections' ? collectionSorts : sorts, view: ['editorial', 'timeline'] } as const
-      if (!Object.hasOwn(choices, key)) return null
+      if (!Object.prototype.hasOwnProperty.call(choices, key)) return null
       const name = key as keyof typeof choices
       const canonical = name === 'system' && value === 'mac' ? 'macos' : value
       if (canonical && !choices[name].some(code => code === canonical)) return null

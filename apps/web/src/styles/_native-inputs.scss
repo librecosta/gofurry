@@ -14,14 +14,21 @@ html[data-product='main'] {
 
   [data-field-surface='soft'] {
     --input-rest: var(--field);
-    --input-hover: color-mix(in srgb, var(--field), var(--selected));
-    --input-edit: color-mix(in srgb, var(--selected) 91%, var(--text));
+    @supports (color: color-mix(in srgb, black, white)) {
+      --input-hover: color-mix(in srgb, var(--field), var(--selected));
+      --input-edit: color-mix(in srgb, var(--selected) 91%, var(--text));
+    }
   }
 
   [data-field-surface='floating'] {
-    --input-rest: color-mix(in srgb, var(--field), var(--selected));
+    --input-rest: var(--field);
+    @supports (color: color-mix(in srgb, black, white)) {
+      --input-rest: color-mix(in srgb, var(--field), var(--selected));
+    }
     --input-hover: var(--selected);
-    --input-edit: color-mix(in srgb, var(--selected) 86%, var(--text));
+    @supports (color: color-mix(in srgb, black, white)) {
+      --input-edit: color-mix(in srgb, var(--selected) 86%, var(--text));
+    }
   }
 
   @media (forced-colors: active) {

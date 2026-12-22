@@ -1,3 +1,4 @@
+import { choiceInput } from '../../choice-input'
 import { useId, type ReactNode } from 'react'
 import { Button as BaseButton } from '@base-ui/react/button'
 import { Checkbox as BaseCheckbox } from '@base-ui/react/checkbox'
@@ -16,7 +17,7 @@ export { RadioGroup }
 
 export function Checkbox({ label, ...props }: Omit<BaseCheckbox.Root.Props, 'className' | 'children' | 'render'> & { label: ReactNode }) {
   return <label className={styles.choice}>
-    <BaseCheckbox.Root {...props} className={styles.checkbox}>
+    <BaseCheckbox.Root inputRef={choiceInput} {...props} className={styles.checkbox}>
       <BaseCheckbox.Indicator className={styles.checkmark}>
         <CheckIcon size={13} weight="bold" aria-hidden="true" />
         <MinusIcon size={13} weight="bold" aria-hidden="true" />
@@ -28,7 +29,7 @@ export function Checkbox({ label, ...props }: Omit<BaseCheckbox.Root.Props, 'cla
 
 export function Radio<Value extends string>({ label, ...props }: Omit<BaseRadio.Root.Props<Value>, 'className' | 'children' | 'render'> & { label: ReactNode }) {
   return <label className={styles.choice}>
-    <BaseRadio.Root {...props} className={styles.radio}>
+    <BaseRadio.Root inputRef={choiceInput} {...props} className={styles.radio}>
       <BaseRadio.Indicator className={styles.dot} />
     </BaseRadio.Root>
     <span>{label}</span>
@@ -38,7 +39,7 @@ export function Radio<Value extends string>({ label, ...props }: Omit<BaseRadio.
 export function Switch({ label, ...props }: Omit<BaseSwitch.Root.Props, 'className' | 'children' | 'render'> & { label: ReactNode }) {
   return <label className={styles.switchRow}>
     <span>{label}</span>
-    <BaseSwitch.Root {...props} className={styles.switch}>
+    <BaseSwitch.Root inputRef={choiceInput} {...props} className={styles.switch}>
       <BaseSwitch.Thumb className={styles.switchThumb} />
     </BaseSwitch.Root>
   </label>
@@ -77,7 +78,7 @@ export function SegmentedControl<Value extends string>({ label, choices, value, 
   return <LayoutGroup id={id}>
     <RadioGroup<Value> aria-label={label} value={value} onValueChange={onChange} disabled={disabled}
       data-size={size} className={styles.segments}>
-      {choices.map(choice => <BaseRadio.Root key={choice.value} value={choice.value} disabled={choice.disabled} className={styles.segment}>
+      {choices.map(choice => <BaseRadio.Root inputRef={choiceInput} key={choice.value} value={choice.value} disabled={choice.disabled} className={styles.segment}>
         {value === choice.value && <motion.span aria-hidden="true" className={styles.segmentFill} layoutId="selection" transition={transition} />}
         <span className={styles.segmentLabel}>{choice.label}</span>
       </BaseRadio.Root>)}

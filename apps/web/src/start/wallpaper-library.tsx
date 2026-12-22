@@ -1,3 +1,4 @@
+import { throwIfAborted } from '../request-signal'
 import { ExternalLink } from '../external-links'
 import { AcrylicInput } from './ui/controls'
 import { useEffect, useId, useRef, useState, type RefObject } from 'react'
@@ -71,7 +72,7 @@ function LibraryContent() {
       const image = await readLocalPreview(file, abort.signal, previews.current)
       url = image.url
       const fields = await localMetadata(file, abort.signal)
-      abort.signal.throwIfAborted()
+      throwIfAborted(abort.signal)
       selectLocal({ file, ...image, fields }); url = ''; setPreviewing(false)
     } catch (error) {
       if (!abort.signal.aborted) { setPreviewing(false); setPreviewError(localWallpaperFailure(error)) }

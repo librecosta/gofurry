@@ -143,7 +143,7 @@
   color: var(--text-secondary);
 }
 
-@media (width < 768px) {
+@media (max-width: 767.98px) {
   .row {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-rows: var(--page-header-height) var(--control-default);
@@ -176,17 +176,17 @@
   border-radius: var(--radius-medium);
   background: var(--masthead-hover);
 }
-@media (width < 440px) {
-  .actions:has(.signIn, .checking) { gap: 2px; }
+@media (max-width: 439.98px) {
+  .withSignIn .actions { gap: 2px; }
   .actions .signIn { padding-inline: var(--space-8); margin-inline-start: var(--space-4); }
 }
 
-@media (768px <= width < 960px) {
-  .actions:has(.signIn, .checking) {
+@media (min-width: 768px) and (max-width: 959.98px) {
+  .withSignIn .actions {
     .start { padding-inline: 0; }
     .startLabel { display: none; }
   }
-  .row:has(.signIn, .checking) .navigation {
+  .row.withSignIn .navigation {
     gap: var(--space-16);
     margin-inline-start: var(--space-20);
   }

@@ -113,7 +113,7 @@
     display: block;
     position: sticky;
     inset-block-start: var(--space-16);
-    max-block-size: calc(100dvh - 2 * var(--space-16));
+    max-block-size: calc(var(--viewport-height) - 2 * var(--space-16));
     overflow: auto;
     padding: var(--space-4);
     margin: var(--space-12) calc(-1 * var(--space-4)) 0;

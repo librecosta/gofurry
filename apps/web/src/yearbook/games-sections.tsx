@@ -1,3 +1,4 @@
+import { OptionalPanel } from '../page-error'
 import { lazy, Suspense, useState, type ReactNode } from 'react'
 import { entityPath } from '../catalog/public-path'
 import { displayCopy, stores, systems } from '../games/data'
@@ -197,16 +198,18 @@ function PlayerTrend({ data, selection, average }: {
   const tracks = [{ id: 'players', name: m.monthlyPlayers, color: 'blue' as const, values: data.months.map(row => row.average), width: 2 }]
   return <div className={styles.playerTrend}>
     <Suspense fallback={<Skeleton className={base.chartSkeleton} />}>
-      <Trend title={m.monthlyPlayers} scope={'yearbook/' + year + '/players'} dates={dates} tracks={tracks}
-        formatDate={date.format} formatValue={average} keyboardHint={m.chartHint} missing={m.unknown}
-        describe={instant => {
-          const row = data.months[dates.indexOf(instant)]
-          return { date: date.format(instant), rows: [
-            { label: m.monthlyPlayers, value: row.average == null ? row.started ? m.unknown : m.notYet : average(row.average), color: 'blue' },
-            { label: m.playerGames, value: row.games == null ? row.started ? m.unknown : m.notYet : number(row.games), color: 'blue' },
-            { label: m.samples, value: row.samples == null ? row.started ? m.unknown : m.notYet : number(row.samples), color: 'blue' },
-          ] }
-        }} />
+      <OptionalPanel>
+        <Trend title={m.monthlyPlayers} scope={'yearbook/' + year + '/players'} dates={dates} tracks={tracks}
+          formatDate={date.format} formatValue={average} keyboardHint={m.chartHint} missing={m.unknown}
+          describe={instant => {
+            const row = data.months[dates.indexOf(instant)]
+            return { date: date.format(instant), rows: [
+              { label: m.monthlyPlayers, value: row.average == null ? row.started ? m.unknown : m.notYet : average(row.average), color: 'blue' },
+              { label: m.playerGames, value: row.games == null ? row.started ? m.unknown : m.notYet : number(row.games), color: 'blue' },
+              { label: m.samples, value: row.samples == null ? row.started ? m.unknown : m.notYet : number(row.samples), color: 'blue' },
+            ] }
+          }} />
+      </OptionalPanel>
     </Suspense>
     <YearbookDetails label={m.monthlyTable}>
       <table className={base.detailTable}>

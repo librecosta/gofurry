@@ -1,3 +1,4 @@
+import { withRequestSignal } from '../request-signal'
 import { ExternalLink } from '../external-links'
 import { StartCombobox } from './ui/combobox'
 import { useEffect, useId, useRef, useState } from 'react'
@@ -67,14 +68,16 @@ export function WeatherCityPicker({ selected, active: enabled, locationSource, o
         const controller = new AbortController(); device.current.controller = controller
         void (async () => {
           try {
-            const response = await fetch('/api/v1/start/cities/nearest', {
-              method: 'POST', credentials: 'omit', redirect: 'error', headers: { 'Content-Type': 'application/json' },
-              // City-level matching needs no precise device coordinates.
-              body: JSON.stringify({ latitude: Math.round(latitude * 100) / 100, longitude: Math.round(longitude * 100) / 100 }),
-              signal: AbortSignal.any([controller.signal, AbortSignal.timeout(3500)]),
+            const value = await withRequestSignal([controller.signal], 3500, async signal => {
+              const response = await fetch('/api/v1/start/cities/nearest', {
+                method: 'POST', credentials: 'omit', redirect: 'error', headers: { 'Content-Type': 'application/json' },
+                // City-level matching needs no precise device coordinates.
+                body: JSON.stringify({ latitude: Math.round(latitude * 100) / 100, longitude: Math.round(longitude * 100) / 100 }),
+                signal,
+              })
+              if (!response.ok || response.headers.get('x-gofurry-content-mode') !== 'SFW') throw new Error('Unavailable')
+              return response.json() as Promise<{ state?: string; city?: City }>
             })
-            if (!response.ok || response.headers.get('x-gofurry-content-mode') !== 'SFW') throw new Error('Unavailable')
-            const value = await response.json() as { state?: string; city?: City }
             if (version !== device.current.version) return
             if (value.state === 'unavailable') { finish(m.noNearbyCity); return }
             if (value.state !== 'ready' || !isCity(value.city)) throw new Error('Invalid city')
@@ -96,9 +99,11 @@ export function WeatherCityPicker({ selected, active: enabled, locationSource, o
     const timer = setTimeout(() => {
       void (async () => {
         try {
-          const response = await fetch(`/api/v1/start/cities?q=${encodeURIComponent(q)}`, { credentials: 'omit', signal: AbortSignal.any([controller.signal, AbortSignal.timeout(4000)]) })
-          if (!response.ok || response.headers.get('x-gofurry-content-mode') !== 'SFW') throw new Error('Unavailable')
-          const value = await response.json() as { state?: string; cities?: City[] }
+          const value = await withRequestSignal([controller.signal], 4000, async signal => {
+            const response = await fetch(`/api/v1/start/cities?q=${encodeURIComponent(q)}`, { credentials: 'omit', signal })
+            if (!response.ok || response.headers.get('x-gofurry-content-mode') !== 'SFW') throw new Error('Unavailable')
+            return response.json() as Promise<{ state?: string; cities?: City[] }>
+          })
           if (!Array.isArray(value.cities) || value.cities.length > 10 || !value.cities.every(isCity)) throw new Error('Invalid cities')
           if (version === sequence.current) {
             setResults(value.cities)
