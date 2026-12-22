@@ -1,3 +1,4 @@
+import { restoreFocus } from './desktop-input'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Dialog } from '@base-ui/react/dialog'
 import { AnimatePresence, motion } from 'motion/react'
@@ -102,7 +103,8 @@ function Launcher({ launch, back, close, openSettings }: {
   const [editing, setEditing] = useState(!!launch.editing)
   const [rename, setRename] = useState(!!launch.rename)
   const [task, setTask] = useState<Task | null>(launch.add ? { kind: 'add' } : launch.edit ? { kind: 'edit', id: launch.edit } : null)
-  const direct = useRef(launch.source === 'desktop')
+  // A desktop menu can also open the root. Only a direct entry skips it on Escape.
+  const direct = useRef(launch.source === 'desktop' && !!(launch.folder || launch.edit || launch.add))
   const surface = useStartSurface('launcher')
   const timing = useStartMotion(.27)
   const step = useStartMotion(.19)
@@ -196,7 +198,7 @@ function Launcher({ launch, back, close, openSettings }: {
 
   const exit = launch.trigger?.isConnected ? entry : { opacity: 0 }
   return <Dialog.Popup data-quick-launcher data-compact={compact || undefined} data-folder={folder?.id} data-editing={editing || undefined}
-    ref={popup} className={styles.launcher} finalFocus={() => launch.trigger?.isConnected ? launch.trigger : null}
+    ref={popup} className={styles.launcher} finalFocus={() => restoreFocus(launch.trigger?.isConnected ? launch.trigger : null)}
     initialFocus={() => name.current ?? popup.current?.querySelector<HTMLInputElement>('input') ?? popup.current}
     render={<motion.div layout={!!step.duration} initial={entry} animate={{ opacity: 1, scale: 1, x: 0, y: 0 }} exit={exit} transition={{ ...timing, layout: step }} />}>
     <div {...surface.props} className={cx(styles.surface, surface.className)} aria-hidden="true" />{surface.binding}
@@ -257,7 +259,7 @@ function Rename({ id, original, input, done }: {
   const m = useQuickMessages()
   const { commit } = useQuickAccess()
   const [value, set] = useState(original)
-  return <form className={styles.naming} data-invalid={!validFolderName(value) || undefined} onSubmit={event => {
+  return <form noValidate className={styles.naming} data-invalid={!validFolderName(value) || undefined} onSubmit={event => {
     event.preventDefault()
     if (commit({ type: 'rename', id, name: value })) done()
   }}>
@@ -274,19 +276,20 @@ function SiteForm({ site, folder, desktop, done }: { site?: QuickSite; folder?: 
   const { data, commit } = useQuickAccess()
   const m = useQuickMessages()
   const [name, setName] = useState(site?.name ?? ''), [url, setURL] = useState(site?.url ?? '')
+  const [touched, setTouched] = useState(false)
   const [pin, setPin] = useState(site ? data.desktopIds.includes(site.id) : desktop)
   const available = !!site || canCreateShortcut()
   const valid = available && validSite(data, name, url, site?.id)
-  return <form className={styles.form} aria-label={site ? m.edit : m.add} onSubmit={event => {
+  return <form noValidate className={styles.form} aria-label={site ? m.edit : m.add} onSubmit={event => {
     event.preventDefault()
-    if (!valid) return
+    if (!valid) { setTouched(true); return }
     const id = site?.id ?? shortcutID()
     if (id && commit({ type: 'save', site: { id, name, url }, create: !site, folder, desktop: pin })) done()
   }}>
-    <label>{m.name}<AcrylicInput required name="site-name" autoComplete="off" value={name} maxLength={80} onChange={event => setName(event.target.value)} /></label>
-    <label>{m.url}<AcrylicInput required name="site-url" autoComplete="off" inputMode="url" value={url} maxLength={2048} placeholder="https://example.com" onChange={event => setURL(event.target.value)} /></label>
+    <label>{m.name}<AcrylicInput aria-required="true" aria-invalid={touched && !name.trim() || undefined} name="site-name" autoComplete="off" value={name} maxLength={80} onChange={event => setName(event.target.value)} /></label>
+    <label>{m.url}<AcrylicInput aria-required="true" aria-invalid={!!name && !!url && !valid || undefined} name="site-url" onFocus={() => setTouched(true)} autoComplete="off" inputMode="url" value={url} maxLength={2048} placeholder="https://example.com" onChange={event => setURL(event.target.value)} /></label>
     <label>{m.also}<StartSwitch checked={pin} onCheckedChange={setPin} /></label>
-    {!available ? <span role="alert">{m.unavailable}</span> : name && url && !valid && <span role="alert">{m.invalid}</span>}
+    {!available ? <span role="alert">{m.unavailable}</span> : (touched && !name.trim() || name && url && !valid) && <span role="alert">{m.invalid}</span>}
     <div className={styles.buttons}><StartButton onClick={done}>{m.cancel}</StartButton>
       <StartButton type="submit" disabled={!valid}>{m.save}</StartButton></div>
   </form>

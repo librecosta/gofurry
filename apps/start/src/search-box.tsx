@@ -22,8 +22,7 @@ const loginDraft = 'gf-start-login-draft'
 
 export function SearchBox({ rememberSearch }: { rememberSearch?: Ref<() => void> }) {
   const hoverTransition = useStartMotion(0.3)
-  const validationTransition = useStartMotion(0.18)
-  const { locale, quickAccess, searchWidth, searchHeight, engineDisplay, suggestions: suggest } = useStartPreferences()
+  const { locale, quickAccess, searchShape, searchWidth, searchHeight, engineDisplay, suggestions: suggest } = useStartPreferences()
   const dropdown = engineDisplay === 'dropdown' || (engineDisplay === 'auto' && quickAccess)
   const m = useStartMessages()
   const [mobile, setMobile] = useState<boolean | null>(null)
@@ -33,11 +32,10 @@ export function SearchBox({ rememberSearch }: { rememberSearch?: Ref<() => void>
   const tailTransition = useStartMotion()
   const [target, setTarget] = useState(platforms[0])
   const [keyword, setKeyword] = useState('')
-  const [emptySearch, setEmptySearch] = useState(false)
   const [panel, setPanel] = useState<Panel>(null)
   const [suggestions, setSuggestions] = useState<Suggestions>({ query: '', items: [] })
   const [active, setActive] = useState(-1)
-  const [pointerFocus, setPointerFocus] = useState(false)
+  const [fieldFocused, setFieldFocused] = useState(false)
   const composing = useRef(false)
   const shell = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
@@ -65,7 +63,6 @@ export function SearchBox({ rememberSearch }: { rememberSearch?: Ref<() => void>
     } catch { /* Ignore unavailable storage or a corrupt draft. */ }
   }, [rememberSearch])
   const panelId = useId()
-  const validationId = useId()
   const selected = target.id
 
   useLayoutEffect(() => {
@@ -175,18 +172,12 @@ export function SearchBox({ rememberSearch }: { rememberSearch?: Ref<() => void>
       buttons[event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : (index + step + buttons.length) % buttons.length]?.focus({ preventScroll: true })
     }
   }
-  function reportEmptySearch() {
-    cancelRequest(); closePanel()
-    setEmptySearch(true)
-    input.current?.focus({ preventScroll: true })
-  }
   function submit(value: string) {
     if (composing.current) return
     if (!value.trim()) {
-      reportEmptySearch()
+      input.current?.focus({ preventScroll: true })
       return
     }
-    setEmptySearch(false)
     cancelRequest(); closePanel()
     const query = value.trim()
     // A suggestion is always a keyword. Only a typed address may navigate directly.
@@ -198,7 +189,7 @@ export function SearchBox({ rememberSearch }: { rememberSearch?: Ref<() => void>
       if (event.key === 'Enter') event.preventDefault()
       return
     }
-    if (event.key === 'Escape') { event.preventDefault(); setEmptySearch(false); cancelRequest(); closePanel() }
+    if (event.key === 'Escape') { event.preventDefault(); cancelRequest(); closePanel() }
     if (panel !== 'suggestions' || !suggestions.items.length) return
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault()
@@ -221,10 +212,10 @@ export function SearchBox({ rememberSearch }: { rememberSearch?: Ref<() => void>
       if (!event.currentTarget.contains(event.relatedTarget)) { cancelRequest(); closePanel() }
     }}>
     <div className={styles.anchor}>
-    <form role="search" aria-label={m.search} method="get" action={defaultAction} target="_blank" rel="noopener noreferrer" acceptCharset="UTF-8"
+    <form noValidate data-search-shape={searchShape} role="search" aria-label={m.search} method="get" action={defaultAction} target="_blank" rel="noopener noreferrer" acceptCharset="UTF-8"
       onSubmit={(event) => { event.preventDefault(); submit(panel === 'suggestions' && active >= 0 ? suggestions.items[active] : keyword) }}
       data-start-transparent={searchGlass.props['data-start-transparent']}
-      className={cx(styles.search, !pointerFocus && styles.keyboardFocus, searchGlass.ready && styles.liquidSearch, searchGlass.transparent && searchGlass.className)}>
+      className={cx(styles.search, fieldFocused && styles.keyboardFocus, searchGlass.ready && styles.liquidSearch, searchGlass.transparent && searchGlass.className)}>
       {searchGlass.enabled && <span aria-hidden="true" {...searchGlass.props} className={cx(styles.searchSurface, searchGlass.className)} />}
       {searchGlass.binding}
       <motion.button ref={trigger} type="button" data-mobile-platform-trigger initial={false}
@@ -240,38 +231,26 @@ export function SearchBox({ rememberSearch }: { rememberSearch?: Ref<() => void>
           }
         }}
         className={styles.mobileTrigger}><span className={styles.inlinePlatform}><span ref={platformName} className={styles.truncate}>{target.name[locale]}</span><CaretDownIcon size={12} aria-hidden="true" className={styles.caret} /></span></motion.button>
-      <input ref={input} type="search" name="q" role="combobox" aria-label={m.search} placeholder={m.search} required pattern={String.raw`.*\S.*`}
-        aria-invalid={emptySearch || undefined} aria-describedby={emptySearch ? validationId : undefined}
+      <input ref={input} type="search" name="q" role="combobox" aria-label={m.search} placeholder={m.search}
         aria-autocomplete="list" aria-expanded={panel === 'suggestions'}
         aria-controls={panel === 'suggestions' ? panelId : undefined} aria-activedescendant={panel === 'suggestions' && active >= 0 ? `${panelId}-${active}` : undefined}
         value={keyword} autoComplete="off" autoCapitalize="off" spellCheck={false} enterKeyHint="search"
-        onInvalid={(event) => {
-          // Cancel the native bubble only once this handler is attached.
-          event.preventDefault()
-          if (!composing.current) reportEmptySearch()
-        }}
-        onChange={(event) => { setEmptySearch(false); setKeyword(event.target.value); schedule(event.target.value) }} onKeyDown={inputKeys}
-        onCompositionStart={() => { composing.current = true; setEmptySearch(false); cancelRequest(); closePanel() }}
+        onChange={(event) => { setKeyword(event.target.value); schedule(event.target.value) }} onKeyDown={inputKeys}
+        onCompositionStart={() => { composing.current = true; cancelRequest(); closePanel() }}
         onCompositionEnd={(event) => { composing.current = false; setKeyword(event.currentTarget.value); schedule(event.currentTarget.value) }}
-        onFocus={() => { if (panelRef.current === 'platforms') closePanel(); if (!skipFocusRequest.current) schedule(keyword) }}
-        onPointerDown={() => setPointerFocus(true)} onBlur={(event) => {
-          setEmptySearch(false); setPointerFocus(false); cancelRequest()
+        onFocus={() => { setFieldFocused(true); if (panelRef.current === 'platforms') closePanel(); if (!skipFocusRequest.current) schedule(keyword) }}
+        onBlur={(event) => {
+          setFieldFocused(false); cancelRequest()
           if (panelRef.current === 'suggestions' && !popup.current?.contains(event.relatedTarget)) closePanel()
         }}
         className={cx(styles.input, !!keyword && styles.inputWithClear)} />
       {!!keyword && <motion.button type="button" aria-label={m.clear} data-search-clear initial={false} animate={{ opacity: 0.72 }} whileHover={{ opacity: 0.96 }} whileTap={{ opacity: 1 }} transition={hoverTransition}
         onPointerDown={(event) => event.preventDefault()} onClick={() => {
-          cancelRequest(); closePanel(); composing.current = false; setEmptySearch(false); setKeyword('')
+          cancelRequest(); closePanel(); composing.current = false; setKeyword('')
           skipFocusRequest.current = true; input.current?.focus({ preventScroll: true }); skipFocusRequest.current = false
         }} className={cx(styles.submit, styles.clear)}><XIcon size={18} aria-hidden="true" /></motion.button>}
       <motion.button type="submit" aria-label={m.submit} className={styles.submit} initial={false} animate={{ opacity: 0.72 }} whileHover={{ opacity: 0.96 }} whileTap={{ opacity: 1 }} transition={hoverTransition}><MagnifyingGlassIcon size={20} weight="bold" aria-hidden="true" /></motion.button>
     </form>
-      <div id={validationId} role="status" className={styles.validation}>
-        <AnimatePresence>{emptySearch && <motion.span className={styles.validationMessage}
-          initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={validationTransition}>
-          {m.emptySearch}
-        </motion.span>}</AnimatePresence>
-      </div>
       <AnimatePresence>{panel && <SearchPanel key="search-panel" ref={popup} id={panelId} label={panel === 'platforms' ? m.platforms : m.suggestions} kind={panel}
         onKeyDown={(event) => {
           if (event.key === 'Escape') { event.preventDefault(); cancelRequest(); closePanel(); (panel === 'platforms' ? trigger : input).current?.focus({ preventScroll: true }) }

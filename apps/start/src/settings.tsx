@@ -1,3 +1,4 @@
+import { restoreFocus } from './desktop-input'
 import { useQuickAccess } from './quick-access-data'
 import { SearchSettings, QuickSettings } from './layout-settings'
 import { cx } from './styles/classes'
@@ -39,7 +40,10 @@ import { startMaterials } from './start-materials'
 export function StartSettings({ open, setOpen, anchor }: {
   open: boolean; setOpen: (open: boolean) => void; anchor?: RefObject<HTMLButtonElement | null>
 }) {
-  const { locale, themePreference, language, setLanguage, showHomepageEntry, setShowHomepageEntry, startMaterial, setStartMaterial, colorTheme, setColorTheme } = useStartPreferences()
+  const {
+    locale, themePreference, language, setLanguage, showHomepageEntry, setShowHomepageEntry,
+    showWeather, setShowWeather, accountButton, setAccountButton, startMaterial, setStartMaterial, colorTheme, setColorTheme,
+  } = useStartPreferences()
   const m = useStartMessages()
   const q = useQuickMessages()
   const { widgets } = useWidgetMessages()
@@ -53,7 +57,14 @@ export function StartSettings({ open, setOpen, anchor }: {
   const [tab, setTab] = useState('basic')
   const pendingQuick = useRef(false)
   const { settings, openLauncher } = useQuickAccess()
-  useImperativeHandle(settings, () => () => { setTab('quick'); setOpen(true) })
+  useImperativeHandle(settings, () => (target = 'quick') => {
+    if (target === 'wallpaper') { setOpen(false); setLibrary(true); return }
+    setTab(target)
+    setOpen(true)
+  })
+  const colorPicker = <fieldset className={styles.field}><legend className={styles.label}>{m.colorTheme}</legend>
+    <ColorThemePicker label={m.colorTheme} value={colorTheme} onChange={setColorTheme} />
+  </fieldset>
   const layoutId = useId()
   const transition = useStartMotion()
   const selectionTransition = useStartMotion(0.4)
@@ -68,7 +79,7 @@ export function StartSettings({ open, setOpen, anchor }: {
       if (pendingLibrary.current) { pendingLibrary.current = false; setLibrary(true) }
     }}>{open && <Dialog.Portal keepMounted>
       <Dialog.Backdrop className={overlay.backdrop} render={<motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={transition} />} />
-      <Dialog.Popup data-start-preferences className={overlay.popup} initialFocus={closeButton} finalFocus={trigger} render={<motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 6 }} transition={transition} />}>
+      <Dialog.Popup data-start-preferences className={overlay.popup} initialFocus={closeButton} finalFocus={() => restoreFocus(trigger.current)} render={<motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 6 }} transition={transition} />}>
         <div className={overlay.heading}>
           <Dialog.Title className={overlay.title}>{m.settings}</Dialog.Title>
           <Dialog.Close ref={closeButton} aria-label={m.close} className={cx(controls.glass, overlay.close)}><XIcon size={18} aria-hidden="true" /></Dialog.Close>
@@ -99,12 +110,16 @@ export function StartSettings({ open, setOpen, anchor }: {
                   { value: 'dark', label: <><MoonIcon size={16} aria-hidden="true" />{m.dark}</> },
                 ]} />
               </fieldset>
-              <fieldset className={styles.field}><legend className={styles.label}>{m.colorTheme}</legend>
-                <ColorThemePicker label={m.colorTheme} value={colorTheme} onChange={setColorTheme} />
+              {tab === 'basic' && colorPicker}
+              <label className={styles.quickSetting}>{m.showWeather}<StartSwitch checked={showWeather} onCheckedChange={setShowWeather} /></label>
+              <fieldset className={styles.field}><legend className={styles.label}>{m.accountButton}</legend>
+                <StartSegmentedControl label={m.accountButton} value={accountButton} onChange={setAccountButton}
+                  choices={[{ value: 'avatar', label: m.avatar }, { value: 'settings', label: m.settingsIcon }]} />
               </fieldset>
               <button type="button" data-open-wallpapers className={styles.wallpaperSetting} onClick={() => { pendingLibrary.current = true; setOpen(false) }}><span>{locale === 'zh' ? '背景' : 'Background'}</span><span>{locale === 'zh' ? ({ random: '随机', fixed: '固定', off: '关闭' }[preference?.mode ?? 'random']) : preference?.mode ?? 'random'} <CaretRightIcon size={14} /></span></button>
             </Tabs.Panel>
             <Tabs.Panel value="advanced" keepMounted className={styles.panel}>
+              {tab === 'advanced' && colorPicker}
               <fieldset className={styles.field}><legend className={styles.label}>{m.material.label}</legend>
                 <StartSegmentedControl label={m.material.label} value={startMaterial} onChange={setStartMaterial} wrap
                   choices={startMaterials.map(value => ({ value, label: m.material[value] }))} />

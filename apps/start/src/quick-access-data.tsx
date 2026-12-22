@@ -14,6 +14,8 @@ export type Launch = {
   rename?: boolean
 }
 
+type ShowSettings = (target?: 'quick' | 'basic' | 'advanced' | 'wallpaper') => void
+
 type Context = {
   data: QuickData
   entries: Map<string, QuickEntry>
@@ -23,7 +25,7 @@ type Context = {
   commit: (action: QuickAction) => boolean
   openLauncher: (launch: Launch) => void
   launcher: Launch | null
-  settings: RefObject<(() => void) | null>
+  settings: RefObject<ShowSettings | null>
 }
 const QuickContext = createContext<Context | null>(null)
 
@@ -45,7 +47,7 @@ export function QuickAccessProvider({ children, previewData, previewIcons }: { c
   const current = useRef(data)
   const [launcher, openLauncher] = useState<Launch | null>(null)
   const iconAttempts = useRef(new Map<string, number>())
-  const settings = useRef<(() => void) | null>(null)
+  const settings = useRef<ShowSettings | null>(null)
   const entries = useMemo(() => new Map([...data.sites, ...data.folders].map(item => [item.id, item])), [data])
 
   function commit(action: QuickAction) {

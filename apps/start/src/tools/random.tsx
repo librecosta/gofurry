@@ -97,7 +97,7 @@ export default function RandomTools() {
         onChange={event => { update(event.target.value); setResult(null) }} />
     </label>
 
-  return <form className={styles.form} onSubmit={event => { event.preventDefault(); generate() }}>
+  return <form noValidate className={styles.form} onSubmit={event => { event.preventDefault(); generate() }}>
     <Tabs.Root value={mode} onValueChange={(value: Mode) => { setMode(value); setResult(null) }} className={styles.form}>
       <StartTabsList label={m.modes} value={mode} items={modes.map(value => ({ value, label: m[value] }))} />
       <Tabs.Panel value="password" className={styles.form}>

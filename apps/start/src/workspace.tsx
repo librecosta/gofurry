@@ -1,3 +1,4 @@
+import { canWake } from './desktop-input'
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react'
 import { flushSync } from 'react-dom'
 import { useStartPreferences } from './preferences'
@@ -40,8 +41,13 @@ export function Workspace({ rememberSearch, wake }: { rememberSearch?: Ref<() =>
   const origin = useRef<HTMLElement | null>(null)
 
   function open() {
-    if (!typing || awake) return
-    origin.current = document.activeElement as HTMLElement | null
+    if (searchMode === 'hidden') return
+    if (!typing || awake) {
+      slot.current?.querySelector('input')?.focus({ preventScroll: true })
+      return
+    }
+    const focused = document.activeElement
+    origin.current = focused instanceof HTMLElement && slot.current?.closest('[data-start-page]')?.contains(focused) ? focused : null
     // Focus the real field before the browser delivers text, IME or paste.
     flushSync(() => setShow(true))
     const input = slot.current?.querySelector('input')
@@ -57,12 +63,7 @@ export function Workspace({ rememberSearch, wake }: { rememberSearch?: Ref<() =>
     if (!typing) { setShow(false); return }
     if (awake || preview) return
     function start(event: Event) {
-      if (event.defaultPrevented || (event.target !== document.body && event.target !== document.documentElement)) return
-      if (document.body.isContentEditable || document.querySelector('[role="dialog"], [role="menu"], [aria-modal="true"], dialog[open]')) return
-      if (event instanceof KeyboardEvent) {
-        if (event.metaKey || (event.ctrlKey || event.altKey) && !event.getModifierState('AltGraph')) return
-        if (event.key !== 'Dead' && event.keyCode !== 229 && [...event.key].length !== 1) return
-      }
+      if (!canWake(event)) return
       open()
     }
     document.addEventListener('keydown', start)

@@ -4,8 +4,8 @@
   position: relative;
   isolation: isolate;
   min-height: var(--viewport-height);
-  display: flex;
-  flex-direction: column;
+  height: var(--viewport-height);
+  --search-top: max(100px, 27vh);
   &[data-bright] { --logo-brand: #19212c; }
 }
 .art {
@@ -17,9 +17,14 @@
   object-position: right center;
   pointer-events: none;
 }
+[data-clean-view] + .tools { display: none; }
 .tools {
   @include popup-surface.surface($compact: true);
-  position: relative;
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
   z-index: 1;
   margin: auto auto 20px;
   max-width: calc(100% - 24px);

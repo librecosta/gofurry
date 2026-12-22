@@ -28,6 +28,11 @@
   overscroll-behavior: contain;
 }
 
+.context[data-desktop-menu] {
+  min-width: 180px;
+  svg { width: 17px; height: 17px; }
+}
+
 .menuItem {
   display: flex;
   align-items: center;

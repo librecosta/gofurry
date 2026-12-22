@@ -8,6 +8,18 @@
   overflow: hidden;
 }
 
+.desktop, .controls { height: 100%; }
+.desktop { outline: none; }
+.desktop[data-clean-view] .controls {
+  opacity: 0;
+  visibility: hidden;
+  // Older browsers without inert can still hit explicitly enabled descendants.
+  &, * { pointer-events: none !important; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .controls { transition: opacity 210ms var(--overlay-easing), visibility 210ms; }
+}
+
 .page {
   position: relative;
   z-index: 1;

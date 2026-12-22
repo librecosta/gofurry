@@ -41,8 +41,27 @@
   p { margin: 0; }
 }
 .title { margin: 0 0 10px; font-size: 15px; font-weight: 500; overflow-wrap: anywhere; }
-.current { display: flex; align-items: center; gap: 10px; margin-bottom: 5px; font-size: 25px; font-variant-numeric: tabular-nums; line-height: 1.3; }
-.description { font-size: 13px; line-height: 1.6; }
+.srOnly { position: absolute; margin: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.details {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 48px;
+  align-items: center;
+  gap: 8px;
+  overflow-wrap: anywhere;
+  .switchCity {
+    max-width: 100%;
+    min-height: 26px;
+    margin: 0;
+    padding: 2px 4px 2px 0;
+    font-size: 15px;
+    font-weight: 500;
+    text-align: start;
+    svg { flex: none; }
+  }
+}
+.current { margin: 2px 0 4px; font-size: 32px; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.description { font-size: 12px; line-height: 1.5; color: var(--overlay-muted-text); }
+.description time { display: inline-block; max-width: 100%; font-variant-numeric: tabular-nums; }
 .popup .note { margin-top: 6px; font-size: 11px; line-height: 1.6; }
 .views { display: grid; overflow: clip; }
 .view { grid-area: 1 / 1; align-self: start; min-width: 0; }

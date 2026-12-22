@@ -31,7 +31,7 @@ export default function Calculator() {
     setResult(null)
   }
 
-  return <form className={styles.form} onSubmit={event => { event.preventDefault(); setResult(calculate(expression)) }}>
+  return <form noValidate className={styles.form} onSubmit={event => { event.preventDefault(); setResult(calculate(expression)) }}>
     <label className={styles.field}>{m.expression}
       <AcrylicInput className={styles.input} value={expression} maxLength={expressionLimit} autoComplete="off" spellCheck={false}
         onChange={event => { setExpression(event.target.value); setResult(null) }} />

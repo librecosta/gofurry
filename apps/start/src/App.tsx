@@ -1,4 +1,5 @@
 import { CookieNotice } from '@gofurry/browser/cookie-notice'
+import { Desktop } from './desktop'
 import { Workspace } from './workspace'
 import { QuickAccessProvider } from './quick-access-data'
 import { WallpaperProvider } from './wallpaper-state'
@@ -66,9 +67,11 @@ export function App() {
     <QuickAccessProvider><WallpaperProvider><WidgetProvider>
       <div data-start-page className={styles.viewport}>
         <StartBackground />
-        <StartHeader onSearch={searchMode === 'typing' ? () => wake.current?.() : undefined} account={{ ...account.entry, checking: account.entry.checking || retrying, onSignIn: signIn }} onLogout={logout} signingOut={pending} />
-        <Workspace rememberSearch={rememberSearch} wake={wake} />
-        <WidgetBar />
+        <Desktop wake={wake}>
+          <StartHeader onSearch={searchMode === 'typing' ? () => wake.current?.() : undefined} account={{ ...account.entry, checking: account.entry.checking || retrying, onSignIn: signIn }} onLogout={logout} signingOut={pending} />
+          <Workspace rememberSearch={rememberSearch} wake={wake} />
+          <WidgetBar />
+        </Desktop>
       </div>
     </WidgetProvider></WallpaperProvider></QuickAccessProvider>
     <CookieNotice locale={locale} product="start" privacyHref={mainLink('/privacy', locale)} />

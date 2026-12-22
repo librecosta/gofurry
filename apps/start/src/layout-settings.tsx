@@ -21,13 +21,15 @@ function Options<T extends number | string>({ label, value, values, names, chang
 
 export function SearchSettings() {
   const m = useQuickMessages()
-  const { searchMode, searchPosition, searchWidth, searchHeight, engineDisplay, suggestions, setLayout } = useStartPreferences()
+  const { searchMode, searchPosition, searchShape, searchWidth, searchHeight, engineDisplay, suggestions, setLayout } = useStartPreferences()
   return <>
     <Options label={m.mode} value={searchMode} values={['visible', 'typing', 'hidden'] as const}
       names={[m.visible, m.typing, m.hidden]} change={searchMode => setLayout({ searchMode })} />
     {searchMode !== 'hidden' && <>
       <Options label={m.position} value={searchPosition} values={['upper', 'center'] as const}
         names={[m.upper, m.center]} change={searchPosition => setLayout({ searchPosition })} />
+      <Options label={m.shape} value={searchShape} values={['rounded', 'pill'] as const}
+        names={[m.rounded, m.pill]} change={searchShape => setLayout({ searchShape })} />
       <Options label={m.width} value={searchWidth} values={[500, 600, 720] as const}
         names={[m.standard, 'L', 'XL']} change={searchWidth => setLayout({ searchWidth })} />
       <Options label={m.height} value={searchHeight} values={[48, 56, 64] as const}

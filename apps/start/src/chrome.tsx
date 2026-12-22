@@ -1,9 +1,12 @@
+import { DesktopMenuOpen, restoreFocus } from './desktop-input'
 import { OptionalPanel } from './optional-panel'
 import { cx } from './styles/classes'
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useStartMotion } from './ui/motion'
 import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGlass'
+import { GearSixIcon } from '@phosphor-icons/react/dist/csr/GearSix'
+import type { WeatherData } from './weather-data'
 import { HouseIcon } from '@phosphor-icons/react/dist/csr/House'
 import { CompassIcon } from '@phosphor-icons/react/dist/csr/Compass'
 import { GameControllerIcon } from '@phosphor-icons/react/dist/csr/GameController'
@@ -26,12 +29,20 @@ import { HomepageGuide } from './homepage-guide'
 
 type HeaderPanel = 'brand' | 'homepage' | 'weather' | 'settings' | 'account'
 
-export function StartHeader({ account, onLogout, signingOut, onSearch }: { onSearch?: () => void; account: AccountEntry; onLogout: () => void; signingOut?: boolean }) {
-  const { locale, showHomepageEntry } = useStartPreferences()
+export function StartHeader({ account, onLogout, signingOut, onSearch, weatherSample }: { weatherSample?: WeatherData; onSearch?: () => void; account: AccountEntry; onLogout: () => void; signingOut?: boolean }) {
+  const { locale, showHomepageEntry, showWeather, accountButton } = useStartPreferences()
+  const gear = accountButton === 'settings'
   const m = useStartMessages()
   const home = mainLink('/', locale)
   const avatar = useRef<HTMLButtonElement>(null)
   const [panel, setPanel] = useState<HeaderPanel | null>(null)
+  useEffect(() => {
+    if (!showWeather) setPanel(current => current === 'weather' ? null : current)
+  }, [showWeather])
+  const desktopMenu = useContext(DesktopMenuOpen)
+  useEffect(() => {
+    if (desktopMenu) setPanel(null)
+  }, [desktopMenu])
   const uid = account.profile?.uid
   const previous = useRef(uid)
   useEffect(() => {
@@ -50,7 +61,7 @@ export function StartHeader({ account, onLogout, signingOut, onSearch }: { onSea
       </Popover.Trigger>
       <AnimatePresence>{panel === 'brand' && <Popover.Portal keepMounted>
         <Popover.Positioner positionMethod="fixed" align="start" sideOffset={8} collisionPadding={16} className={styles.menuPositioner}>
-          <Popover.Popup ref={brandPopup} data-start-brand initialFocus={type => type === 'keyboard' ? true : brandPopup.current}
+          <Popover.Popup ref={brandPopup} data-start-brand finalFocus={() => restoreFocus()} initialFocus={type => type === 'keyboard' ? true : brandPopup.current}
             className={cx(overlay.menu, styles.brandPopup)} render={<motion.div {...animation} />}>
             <Popover.Title className={styles.srOnly}>{m.navigation}</Popover.Title>
             <nav aria-label={m.navigation}>
@@ -67,11 +78,13 @@ export function StartHeader({ account, onLogout, signingOut, onSearch }: { onSea
         onClick={() => { setPanel(null); onSearch() }}><MagnifyingGlassIcon size={21} /></StartIconButton>}
       {showHomepageEntry && <HomepageGuide open={panel === 'homepage'} blocked={panel !== null && panel !== 'homepage'}
         setOpen={value => changePanel('homepage', value)} />}
-      <OptionalPanel><StartWeather open={panel === 'weather'} setOpen={value => changePanel('weather', value)} skipExit={panel === 'homepage'} /></OptionalPanel>
+      {showWeather && <OptionalPanel><StartWeather sample={weatherSample} open={panel === 'weather'} setOpen={value => changePanel('weather', value)} skipExit={panel === 'homepage'} /></OptionalPanel>}
       <StartSettings open={panel === 'settings'} setOpen={value => changePanel('settings', value)}
         anchor={account.profile ? avatar : undefined} />
       {account.profile ? <AccountMenu locale={locale} profile={account.profile} trigger={avatar}
-        triggerClass={cx(styles.action, styles.avatar)} popupClass={cx(overlay.menu, styles.account)}
+        buttonIcon={gear ? <GearSixIcon size={21} aria-hidden="true" /> : undefined}
+        buttonLabel={gear ? m.accountMenu : undefined}
+        triggerClass={cx(styles.action, gear ? controls.header : styles.avatar)} popupClass={cx(overlay.menu, styles.account)}
         open={panel === 'account'} onOpenChange={value => changePanel('account', value)}
         signingOut={signingOut} onLogout={onLogout}
         onAccount={account.onAccount} onPreferences={() => setPanel('settings')} />

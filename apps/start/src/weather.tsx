@@ -1,12 +1,13 @@
+import { restoreFocus } from './desktop-input'
 import { withRequestSignal } from '@gofurry/account/request-signal'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Popover } from '@base-ui/react/popover'
 import { AnimatePresence, motion, useIsPresent } from 'motion/react'
-import { MapPinIcon } from '@phosphor-icons/react/dist/csr/MapPin'
+import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown'
 import { useStartPreferences } from './preferences'
 import { useStartMotion } from './ui/motion'
 import { useStartMessages } from './messages'
-import { failedWeatherRefresh, parseWeather, unavailableWeather, weatherRefreshAge, weatherTemperature, type WeatherData } from './weather-data'
+import { failedWeatherRefresh, parseWeather, unavailableWeather, weatherRefreshAge, weatherTemperature, weatherTime, type WeatherData } from './weather-data'
 import styles from './weather.module.scss'
 import controls from './ui/controls.module.scss'
 import { cx } from './styles/classes'
@@ -71,12 +72,14 @@ function useWeather() {
   return { data, cityId, selectCity, loading, retry: () => setAttempt(value => value + 1) }
 }
 
-export function StartWeather({ open, setOpen, skipExit }: {
-  open: boolean; setOpen: (open: boolean) => void; skipExit: boolean
+export function StartWeather({ open, setOpen, skipExit, sample }: {
+  open: boolean; setOpen: (open: boolean) => void; skipExit: boolean; sample?: WeatherData
 }) {
   const { locale, preview } = useStartPreferences()
   const { weather: m, retry: retryLabel } = useStartMessages()
-  const { data, cityId, selectCity, loading, retry } = useWeather()
+  const { data: live, cityId, selectCity, loading, retry } = useWeather()
+  const data = preview && sample ? sample : live
+  const updated = data.weather && weatherTime(data.weather.fetched_at, locale)
   const [selecting, setSelecting] = useState(false)
   const [viewHeight, setViewHeight] = useState<number>()
   const cityButton = useRef<HTMLButtonElement>(null)
@@ -98,15 +101,18 @@ export function StartWeather({ open, setOpen, skipExit }: {
     </div>
     {!skipExit && <AnimatePresence>{open && <Popover.Portal keepMounted>
       <Popover.Positioner positionMethod="fixed" align="end" sideOffset={8} collisionPadding={16} className={styles.positioner}>
-        <Popover.Popup data-start-weather-details ref={popup}
+        <Popover.Popup data-start-weather-details finalFocus={() => restoreFocus()} ref={popup}
           onPointerDownCapture={() => { keyboard.current = false }}
-          onKeyDownCapture={() => { keyboard.current = true }}
+          onKeyDownCapture={event => {
+            if (['Escape', 'Tab', 'Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(event.key)) keyboard.current = true
+          }}
           className={styles.popup} render={<motion.div
           initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={transition}
         />}>
-          <Popover.Title className={styles.title}>{selecting ? m.selectCity : city ?? m.title}</Popover.Title>
+          <Popover.Title className={styles.srOnly}>{selecting ? m.selectCity : city ?? m.title}</Popover.Title>
           <motion.div data-weather-views className={styles.views} initial={false} animate={{ height: viewHeight ?? 'auto' }} transition={transition}><AnimatePresence initial={false}>
           {selecting ? <WeatherView key="cities" onMeasure={setViewHeight}>
+            <h3 className={styles.title}>{m.selectCity}</h3>
             <WeatherCityPicker selected={cityId} active={open} onBack={back} onSelect={id => { selectCity(id); back() }} />
           </WeatherView> : <WeatherView key="details" onMeasure={setViewHeight} onEnter={() => {
             if (!open || !restoreCityFocus.current) return
@@ -115,16 +121,23 @@ export function StartWeather({ open, setOpen, skipExit }: {
             target.current?.focus({ preventScroll: true })
             restoreCityFocus.current = false
           }}>
-          {data.weather ? <>
-            <div className={styles.current}><WeatherIcon code={data.weather.condition_code} size={28} /><span>{temperature}</span></div>
-            <Popover.Description className={styles.description}>{data.weather.condition_text}</Popover.Description>
-            {data.state === 'stale' && <p className={styles.note}>{m.stale}</p>}
-            <p className={styles.note}>{m.fetched} <time dateTime={data.weather.fetched_at}>{new Intl.DateTimeFormat(locale === 'zh' ? 'zh-CN' : 'en', {
-              month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
-            }).format(new Date(data.weather.fetched_at))}</time></p>
-          </> : <Popover.Description className={styles.description} aria-live="polite">{loading ? m.loading : m.unavailable}</Popover.Description>}
-          {!preview && data.state !== 'ready' && !loading && <button type="button" className={styles.cityAction} onClick={retry}>{retryLabel}</button>}
-          <button ref={cityButton} type="button" className={styles.cityAction} onClick={() => setSelecting(true)}><MapPinIcon size={16} aria-hidden="true" />{m.selectCity}</button>
+            <div className={styles.details}>
+              <div>
+                <button ref={cityButton} type="button" aria-label={m.selectCity} className={cx(styles.cityAction, styles.switchCity)}
+                  onClick={() => setSelecting(true)}>
+                  <span>{city ?? m.selectCity}</span><CaretDownIcon size={13} aria-hidden="true" />
+                </button>
+                {data.weather && updated ? <>
+                  <div className={styles.current}>{temperature}</div>
+                  <Popover.Description className={styles.description}>
+                    {data.weather.condition_text} · <time dateTime={data.weather.fetched_at}>{updated.today && m.updated + ' '}{updated.text}</time>
+                  </Popover.Description>
+                  {data.state === 'stale' && <p className={styles.note}>{m.stale}</p>}
+                </> : <Popover.Description className={styles.description} aria-live="polite">{loading ? m.loading : m.unavailable}</Popover.Description>}
+                {!preview && data.state !== 'ready' && !loading && <button type="button" className={styles.cityAction} onClick={retry}>{retryLabel}</button>}
+              </div>
+              <WeatherIcon code={data.weather?.condition_code} size={48} />
+            </div>
           </WeatherView>}
           </AnimatePresence></motion.div>
         </Popover.Popup>

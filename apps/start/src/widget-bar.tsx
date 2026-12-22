@@ -1,5 +1,6 @@
 import { useQuickAccess } from './quick-access-data'
-import { useRef, useState, type CSSProperties } from 'react'
+import { DesktopMenuOpen } from './desktop-input'
+import { useContext, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { AnimatePresence, motion, type MotionStyle } from 'motion/react'
 import { Popover } from '@base-ui/react/popover'
 import { SquaresFourIcon } from '@phosphor-icons/react/dist/csr/SquaresFour'
@@ -38,6 +39,12 @@ function Bar({ items, side, smart }: { items: readonly Widget[]; side: Side; sma
   const { launcher, openLauncher } = useQuickAccess()
   const active = launcher?.source === 'widget' ? 'quick-access' : panel
   const { root, toggle, expanded, setExpanded, interaction } = useWidgetDisclosure(smart, floating, !!active)
+  const desktopMenu = useContext(DesktopMenuOpen)
+  useEffect(() => {
+    if (!desktopMenu) return
+    setActive(null)
+    if (smart || floating) setExpanded(false)
+  }, [desktopMenu, smart, floating, setExpanded])
   const glass = useStartSurface('widget')
   const timing = useStartMotion(0.22)
   const magnify = magnification && timing.duration > 0

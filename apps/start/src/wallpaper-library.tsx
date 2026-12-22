@@ -1,3 +1,4 @@
+import { restoreFocus } from './desktop-input'
 import { throwIfAborted } from '@gofurry/account/request-signal'
 import { AcrylicInput } from './ui/controls'
 import { useEffect, useId, useRef, useState, type RefObject } from 'react'
@@ -24,7 +25,7 @@ export function WallpaperLibrary({ open, close, finalFocus }: { open: boolean; c
   return <Dialog.Root open={open} onOpenChange={value => { if (!value) close() }}>
     <AnimatePresence>{open && <Dialog.Portal keepMounted>
       <Dialog.Backdrop className={settings.backdrop} render={<motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={timing} />} />
-      <Dialog.Popup data-wallpaper-library className={styles.dialog} finalFocus={finalFocus} render={<motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 6 }} transition={timing} />}>
+      <Dialog.Popup data-wallpaper-library className={styles.dialog} finalFocus={() => restoreFocus(finalFocus.current)} render={<motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 6 }} transition={timing} />}>
         <header className={styles.header}><Dialog.Title>{heading}</Dialog.Title><Dialog.Close className={styles.iconButton} aria-label={locale === 'zh' ? '关闭壁纸库' : 'Close wallpaper library'}><XIcon size={20} /></Dialog.Close></header>
         <Dialog.Description className={styles.srOnly}>{locale === 'zh' ? '浏览不会改变背景。固定图片或应用当前来源后生效。' : 'Browsing only previews. Pin an image or apply a source to change the background.'}</Dialog.Description>
         <LibraryContent />

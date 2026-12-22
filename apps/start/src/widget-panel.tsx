@@ -1,3 +1,4 @@
+import { restoreFocus } from './desktop-input'
 import { Component, Suspense, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { motion } from 'motion/react'
 import { Popover } from '@base-ui/react/popover'
@@ -47,7 +48,7 @@ export function WidgetPanel({ item, tool, select, side }: {
   }, [tool])
 
   return <Popover.Popup ref={popup} className={cx(overlay.menu, styles.popup)} data-widget-panel={current?.id ?? item.id}
-    initialFocus={type => type === 'keyboard' ? true : popup.current} finalFocus={type => type === 'keyboard'}
+    initialFocus={type => type === 'keyboard' ? true : popup.current} finalFocus={type => restoreFocus(type === 'keyboard')}
     render={<motion.div initial={closed} animate={{ opacity: 1, scale: 1, x: 0, y: 0 }} exit={closed} transition={timing} />}>
     <div className={overlay.heading}>
       {current && <button type="button" ref={back} className={cx(controls.glass, overlay.close)} aria-label={m.back}

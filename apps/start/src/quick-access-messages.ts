@@ -3,6 +3,7 @@ import { useStartPreferences } from './preferences'
 const messages = {
   zh: {
     search: '搜索', mode: '显示方式', visible: '始终显示', typing: '输入唤醒', hidden: '隐藏',
+    shape: '搜索框形状', rounded: '圆角矩形', pill: '胶囊',
     position: '搜索框位置', upper: '靠上', center: '居中', width: '搜索框宽度', height: '搜索框高度',
     engines: '搜索引擎', auto: '自动', list: '下方列表', dropdown: '框内下拉', suggestions: '显示搜索建议',
     quick: '快捷访问', toggle: '显示快捷访问', title: '管理快捷访问', close: '关闭快捷访问', launcher: '快捷访问',
@@ -22,6 +23,7 @@ const messages = {
   },
   en: {
     search: 'Search', mode: 'Display', visible: 'Always visible', typing: 'Show on typing', hidden: 'Hidden',
+    shape: 'Search box shape', rounded: 'Rounded', pill: 'Pill',
     position: 'Search position', upper: 'Upper', center: 'Center', width: 'Search width', height: 'Search height',
     engines: 'Search engines', auto: 'Auto', list: 'List below', dropdown: 'Dropdown', suggestions: 'Show search suggestions',
     quick: 'Quick access', toggle: 'Show quick access', title: 'Manage quick access', close: 'Close Quick Access', launcher: 'Quick Access',

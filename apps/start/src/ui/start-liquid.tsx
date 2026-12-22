@@ -10,15 +10,17 @@ export const liquidSupported = supported()
 type BindingProps = { node: HTMLElement; onReady: (node: HTMLElement | null) => void }
 
 export default function LiquidBinding(props: BindingProps) {
-  const { materials } = useStartPreferences()
+  const { materials, searchShape } = useStartPreferences()
   const strength = useSyncExternalStore(materials.subscribeStrength, materials.getStrength)
-  return liquidSupported ? <BackdropBinding {...props} strength={strength} /> : null
+  // Re-render the binding on shape changes so the hook refreshes inherited radii.
+  const shape = props.node.closest('[role="search"]') ? searchShape : undefined
+  return liquidSupported ? <BackdropBinding {...props} shape={shape} strength={strength} /> : null
 }
 
 // Stretch the widget refraction map during a sweep and rebuild once at rest.
 const dockGlass = { ...QUALITY_PRESETS.Fast, settle: 140 }
 
-const BackdropBinding = memo(function BackdropBinding({ node, onReady, strength }: BindingProps & { strength: number }) {
+const BackdropBinding = memo(function BackdropBinding({ node, onReady, strength }: BindingProps & { strength: number; shape?: string }) {
   const options = useMemo(() => ({
     ...(node.hasAttribute('data-widget-plate') ? dockGlass : QUALITY_PRESETS.Fast),
     thickness: DEFAULTS.thickness * refractionFactor(strength),

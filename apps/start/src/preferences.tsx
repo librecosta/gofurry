@@ -15,6 +15,7 @@ export type QuickPosition = typeof positions[number]
 export type LayoutPreferences = {
   searchMode: 'visible' | 'typing' | 'hidden'
   searchPosition: 'upper' | 'center'
+  searchShape: 'rounded' | 'pill'
   searchWidth: 500 | 600 | 720
   searchHeight: 48 | 56 | 64
   engineDisplay: 'auto' | 'list' | 'dropdown'
@@ -32,6 +33,8 @@ type Preferences = LayoutPreferences & {
   startMaterial: StartMaterial
   materialPreferences: MaterialPreferences
   colorTheme: StartColorTheme
+  showWeather: boolean
+  accountButton: 'avatar' | 'settings'
   showHomepageEntry: boolean
   cityId: string | null
   quickAccess: boolean
@@ -49,6 +52,8 @@ type Context = Omit<Preferences, 'materialPreferences'> & {
   setTheme: (theme: ThemePreference) => void
   setColorTheme: (value: StartColorTheme) => void
   setStartMaterial: (value: StartMaterial) => void
+  setShowWeather: (enabled: boolean) => void
+  setAccountButton: (value: Preferences['accountButton']) => void
   setShowHomepageEntry: (value: boolean) => void
   setCityId: (id: string | null) => void
 }
@@ -82,10 +87,13 @@ function initial(preview: boolean): Preferences {
     colorTheme: readStartColorTheme(value.colorTheme ?? saved('gf-start-color-theme-INTL')),
     materialPreferences: readMaterialPreferences(value.materialPreferences),
     startMaterial: readStartMaterial(value.startMaterial ?? saved('gf-start-material-INTL')),
+    showWeather: value.showWeather !== false,
+    accountButton: value.accountButton === 'settings' ? 'settings' : 'avatar',
     showHomepageEntry: typeof value.showHomepageEntry === 'boolean' ? value.showHomepageEntry : saved('gf-homepage-entry-INTL') !== '0',
     cityId: typeof cityId === 'string' && /^[1-9]\d{0,11}$/.test(cityId) ? cityId : null,
     searchMode: value.searchMode === 'typing' || value.searchMode === 'hidden' ? value.searchMode : 'visible',
     searchPosition: value.searchPosition === 'center' ? 'center' : 'upper',
+    searchShape: value.searchShape === 'pill' ? 'pill' : 'rounded',
     searchWidth: value.searchWidth === 600 || value.searchWidth === 720 ? value.searchWidth : 500,
     searchHeight: value.searchHeight === 56 || value.searchHeight === 64 ? value.searchHeight : 48,
     engineDisplay: value.engineDisplay === 'dropdown' || value.engineDisplay === 'list' ? value.engineDisplay : 'auto',
@@ -167,6 +175,8 @@ export function StartPreferencesProvider({ preview, children }: { preview: boole
     setQuickAccess: quickAccess => { save('gf-quick-access-INTL', quickAccess ? '1' : '0'); update({ quickAccess }) },
     setColorTheme: colorTheme => { save('gf-start-color-theme-INTL', colorTheme); update({ colorTheme }) },
     setStartMaterial: startMaterial => { commitMaterials(); save('gf-start-material-INTL', startMaterial); update({ startMaterial }) },
+    setShowWeather: showWeather => update({ showWeather }),
+    setAccountButton: accountButton => update({ accountButton }),
     setShowHomepageEntry: showHomepageEntry => { save('gf-homepage-entry-INTL', showHomepageEntry ? '1' : '0'); update({ showHomepageEntry }) },
     setCityId: cityId => {
       if (!preview) {

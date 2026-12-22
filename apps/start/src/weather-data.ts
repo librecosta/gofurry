@@ -36,6 +36,15 @@ export function parseWeather(value: unknown): WeatherData {
   } }
 }
 
+export function weatherTime(fetched: string, locale: Locale, now = new Date()) {
+  const date = new Date(fetched)
+  const today = date.toDateString() === now.toDateString()
+  const language = locale === 'zh' ? 'zh-CN' : 'en-US'
+  const time = new Intl.DateTimeFormat(language, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(date)
+  const day = today ? '' : new Intl.DateTimeFormat(language, { month: 'short', day: 'numeric' }).format(date)
+  return { today, text: day ? day + ' ' + time : time }
+}
+
 export function weatherTemperature(value: number, locale: Locale) {
   return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(value)}°C`
 }

@@ -94,11 +94,11 @@ test('start material: Solid restores saved preferences on mount and reaches floa
   await expect(page.locator('html')).not.toHaveAttribute('data-start-material')
 })
 
-for (const { locale, path, width, colorScheme, message, query } of [
-  { locale: 'zh', path: chinesePath, width: 1280, colorScheme: 'light', message: '请输入搜索内容', query: '狐狸 绘画' },
-  { locale: 'en', path: englishPath, width: 375, colorScheme: 'dark', message: 'Enter a search term', query: 'fox art' },
+for (const { locale, path, width, colorScheme, query } of [
+  { locale: 'zh', path: chinesePath, width: 1280, colorScheme: 'light', query: '狐狸 绘画' },
+  { locale: 'en', path: englishPath, width: 375, colorScheme: 'dark', query: 'fox art' },
 ] as const) {
-  test(`start: empty search feedback in ${locale} at ${width}px`, async ({ page, context }) => {
+  test(`start: silent empty search in ${locale} at ${width}px`, async ({ page, context }) => {
     await page.setViewportSize({ width, height: 720 })
     await page.emulateMedia({ colorScheme, reducedMotion: width === 375 ? 'reduce' : 'no-preference' })
     await context.route('https://www.bing.com/search?**', route => route.fulfill({ body: 'Search destination' }))
@@ -121,44 +121,23 @@ for (const { locale, path, width, colorScheme, message, query } of [
     const platforms = width === 375 ? page.locator('[data-mobile-platform-trigger]') : page.locator('[data-desktop-platforms]')
     const initialForm = await form.boundingBox()
     const initialPlatforms = await platforms.boundingBox()
+    await expect(form).toHaveAttribute('novalidate')
     await field.evaluate(element => {
-      element.addEventListener('invalid', event => {
-        // Check the final event state after React has handled it.
-        setTimeout(() => element.dataset.nativeValidationCanceled = String(event.defaultPrevented), 0)
-      })
+      element.addEventListener('invalid', () => { element.dataset.invalid = 'true' })
     })
-    const expectHint = async () => {
-      await expect(status).toHaveText(message)
-      await expect(field).toBeFocused()
-      await expect(field).toHaveAttribute('aria-invalid', 'true')
-      await expect(field).toHaveAccessibleDescription(message)
-      await expect(field).toHaveAttribute('data-native-validation-canceled', 'true')
-      await field.evaluate(element => { delete element.dataset.nativeValidationCanceled })
-    }
-
-    await expect(status).toBeEmpty()
     await field.press('Enter')
-    await expectHint()
-    const hintBox = (await status.boundingBox())!
-    expect(hintBox.y).toBeGreaterThanOrEqual(0)
-    expect(hintBox.y + hintBox.height).toBeLessThanOrEqual(initialPlatforms!.y)
-    expect(await form.boundingBox()).toEqual(initialForm)
-    expect(await platforms.boundingBox()).toEqual(initialPlatforms)
-    await field.press('Escape')
-    await expect(status).toBeEmpty()
-    await expect(field).not.toHaveAttribute('aria-invalid')
-
     await button.click()
-    await expectHint()
-    await page.locator('[data-start-settings]').focus()
-    await expect(status).toBeEmpty()
     await field.fill(' \u3000 ')
     await field.press('Enter')
-    await expectHint()
+    await expect(field).toBeFocused()
+    await expect(field).not.toHaveAttribute('data-invalid')
+    await expect(field).not.toHaveAttribute('aria-invalid')
+    await expect(status).toHaveCount(0)
+    expect(await form.boundingBox()).toEqual(initialForm)
+    expect(await platforms.boundingBox()).toEqual(initialPlatforms)
     expect(context.pages()).toHaveLength(1)
 
     await field.fill(`  ${query}  `)
-    await expect(status).toBeEmpty()
     const [destination] = await Promise.all([context.waitForEvent('page'), field.press('Enter')])
     await expect(destination).toHaveURL(/^https:\/\/www\.bing\.com\/search\?/)
     expect(new URL(destination.url()).searchParams.get('q')).toBe(query)

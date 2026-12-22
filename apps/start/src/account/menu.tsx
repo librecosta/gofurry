@@ -1,5 +1,6 @@
+import { restoreFocus } from '../desktop-input'
 import { SignOutIcon } from '@phosphor-icons/react/dist/csr/SignOut'
-import { useEffect, useRef, type PointerEvent, type RefObject } from 'react'
+import { useEffect, useRef, type ReactNode, type PointerEvent, type RefObject } from 'react'
 import { Popover } from '@base-ui/react/popover'
 import { AnimatePresence, motion } from 'motion/react'
 import { GearIcon } from '@phosphor-icons/react/dist/csr/Gear'
@@ -31,6 +32,8 @@ type Props = {
   locale: Locale
   profile: Profile
   trigger: RefObject<HTMLButtonElement | null>
+  buttonIcon?: ReactNode
+  buttonLabel?: string
   triggerClass: string
   popupClass: string
   open: boolean
@@ -42,7 +45,7 @@ type Props = {
   sideOffset?: Popover.Positioner.Props['sideOffset']
 }
 
-export function AccountMenu({ locale, profile, trigger, triggerClass, popupClass, open, onOpenChange,
+export function AccountMenu({ locale, profile, trigger, buttonIcon, buttonLabel, triggerClass, popupClass, open, onOpenChange,
   onAccount, onPreferences, onLogout, signingOut, sideOffset = 8 }: Props) {
   const m = accountText[locale]
   const name = displayName(profile, locale)
@@ -70,20 +73,20 @@ export function AccountMenu({ locale, profile, trigger, triggerClass, popupClass
     // Hover opens without a focus manager.
     if (!next && details.reason === 'escape-key') trigger.current?.focus()
   }}>
-    <Popover.Trigger ref={trigger} aria-label={m.menu} openOnHover delay={160} closeDelay={180}
-      onPointerEnter={clearLeave} onPointerLeave={leave} className={cx(styles.trigger, triggerClass)}>
-      <Avatar avatar={profile.avatar} size={32} shape="soft-square" />
+    <Popover.Trigger ref={trigger} aria-label={buttonLabel ?? m.menu} openOnHover delay={160} closeDelay={180}
+      onPointerEnter={clearLeave} onPointerLeave={leave} className={cx(!buttonIcon && styles.trigger, triggerClass)}>
+      {buttonIcon ?? <Avatar avatar={profile.avatar} size={32} shape="soft-square" />}
     </Popover.Trigger>
     <AnimatePresence>{open && <Popover.Portal keepMounted>
       <Popover.Positioner positionMethod="fixed" sideOffset={sideOffset} align="end" collisionPadding={8} className={styles.positioner}>
-        <Popover.Popup ref={popup} lang={locale} finalFocus={trigger} initialFocus={type => type === 'keyboard' ? account.current : popup.current}
+        <Popover.Popup ref={popup} lang={locale} finalFocus={() => restoreFocus(trigger.current)} initialFocus={type => type === 'keyboard' ? account.current : popup.current}
           onPointerEnter={clearLeave} onPointerLeave={leave}
           className={cx(styles.popup, popupClass)}
           render={<motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={transition} />}>
           <Popover.Title className={styles.hidden}>{m.menu}</Popover.Title>
           <div className={styles.profile}>
             <Avatar avatar={profile.avatar} shape="soft-square" size={44} />
-            <div><bdi title={name}>{name}</bdi><AccountUID key={profile.uid} uid={profile.uid} locale={locale} /></div>
+            <div><bdi>{name}</bdi><AccountUID key={profile.uid} uid={profile.uid} locale={locale} /></div>
           </div>
           <button className={styles.item} type="button" ref={account} onClick={() => { onOpenChange(false); onAccount() }}>
             <UserIcon size={17} aria-hidden="true" />{m.account}

@@ -1,3 +1,4 @@
+import { restoreFocus } from '../desktop-input'
 import { useId, useRef, useState, type ComponentProps, type ReactElement, type ReactNode } from 'react'
 import { Popover } from '@base-ui/react/popover'
 import { Menu } from '@base-ui/react/menu'
@@ -40,7 +41,7 @@ export function StartContextMenu({ trigger, label, children }: { trigger: ReactE
     }} />
     <AnimatePresence>{open && <ContextMenu.Portal keepMounted>
       <ContextMenu.Positioner className={styles.positioner} collisionPadding={8}>
-        <StartMenuPopup aria-label={label} className={styles.context} finalFocus={() => target.current}>
+        <StartMenuPopup aria-label={label} className={styles.context} finalFocus={() => restoreFocus(target.current)}>
           {children}
         </StartMenuPopup>
       </ContextMenu.Positioner>
