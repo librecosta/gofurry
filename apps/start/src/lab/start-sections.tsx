@@ -111,7 +111,7 @@ function Overlays() {
       code={'<StartContextMenu label="Shortcut actions" trigger={<StartButton>Pin</StartButton>}>\n  <StartMenuItem onClick={pin}>Pin</StartMenuItem>\n  <StartMenuSeparator />\n  <StartMenuItem tone="danger" onClick={remove}>Remove</StartMenuItem>\n</StartContextMenu>\n<KeyboardShortcut keys={["Shift", "F10"]} />'}>
       <ContextMenuSample />
     </Example>
-    <Example heading="Tooltip" source="ui/overlays.tsx" used="Widget bar, plus wallpaper pin controls. Try hover or keyboard focus."
+    <Example heading="Tooltip" source="ui/overlays.tsx" used="Wallpaper pin controls. Try hover or keyboard focus."
       code={'<StartTooltip trigger={<StartButton>Wallpaper pin</StartButton>}>\n  Keep this wallpaper in the pinned filter.\n</StartTooltip>'}>
       <TooltipSample />
     </Example>
@@ -182,8 +182,8 @@ function Compositions() {
 
 function Widgets() {
   return <Section id="widgets" heading="Widgets">
-    <Example heading="Widget bar" source={[['Bar', 'widget-bar.tsx'], ['Motion', 'dock-wave.ts'], ['Settings', 'widget-manager.tsx']]}
-      used="Try a sample size or edit the added widgets below. Changes stay in this preview."
+    <Example heading="Widget bar" source={[['Bar', 'widget-bar.tsx'], ['Motion', 'dock-wave.ts'], ['Settings', 'widget-manager.tsx'], ['Library', 'widget-library.tsx']]}
+      used="Choose 7 for the Original, Solid, Dark reference. Try smart collapse or change layouts below."
       code="<WidgetBar />" wide>
       <WidgetSample />
     </Example>

@@ -201,12 +201,13 @@
 }
 .searchScene { padding-block: 20px; }
 .quickScene { min-height: 112px; display: grid; place-items: center; }
-.widgetScene { position: relative; height: clamp(300px, 47vh, 540px); overflow: hidden; }
+.widgetScene { position: relative; height: clamp(380px, 68vh, 660px); overflow: hidden; }
+.widgetScene[data-reference] { background: #0a0a0a; }
 .widgetDemo {
   display: grid;
   min-width: 0;
   gap: 14px;
-  > [role='radiogroup'], > [data-widget-manager] { width: min(100%, 380px); margin-inline: auto; }
+  > [role='radiogroup'], > [data-widget-settings] { width: min(100%, 380px); margin-inline: auto; }
   ul { padding: 0; }
 }
 .wallpaperSample { display: grid; gap: 8px; width: min(100%, 250px); }

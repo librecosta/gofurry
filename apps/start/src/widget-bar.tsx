@@ -1,15 +1,14 @@
-import { useEffect, useRef, useState } from 'react'
-import { AnimatePresence, motion } from 'motion/react'
+import { useRef, useState, type CSSProperties } from 'react'
+import { AnimatePresence, motion, type MotionStyle } from 'motion/react'
 import { Popover } from '@base-ui/react/popover'
-import { Tooltip } from '@base-ui/react/tooltip'
 import { SquaresFourIcon } from '@phosphor-icons/react/dist/csr/SquaresFour'
 import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import { useStartPreferences } from './preferences'
 import { cx } from './styles/classes'
 import { useStartMotion } from './ui/motion'
-import { StartTooltip } from './ui/overlays'
 import { useStartSurface } from './ui/start-material'
-import { useDockIcon, useDockWave } from './dock-wave'
+import { restingLength, useDockSize, useDockWave } from './dock-wave'
+import { useWidgetDisclosure } from './widget-disclosure'
 import { getWidget, type Widget } from './widget-catalog'
 import { useWidgetMessages } from './widget-messages'
 import { useWidgets } from './widget-state'
@@ -17,103 +16,77 @@ import { WidgetPanel } from './widget-panel'
 import styles from './widget-bar.module.scss'
 
 export function WidgetBar({ items }: { items?: readonly Widget[] }) {
-  const { widgets, layout, floatingPosition, sidebarPosition } = useWidgets()
+  const { widgets, layout, floatingPosition, sidebarPosition, autoHide } = useWidgets()
   const entries = items ?? widgets.map(getWidget)
   if (layout === 'hidden' || !entries.length) return null
   const left = layout === 'sidebar' ? sidebarPosition === 'left' : floatingPosition === 'bottom-left'
   const side = layout === 'dock' ? 'top' : left ? 'right' : 'left'
-  return <Bar key={layout + side + entries.map(item => item.id).join('/')} items={entries} side={side} />
+  const smart = layout !== 'floating' && autoHide
+  return <Bar key={[layout, side, smart, ...entries.map(item => item.id)].join('/')} items={entries} side={side} smart={smart} />
 }
 
 type Side = 'left' | 'right' | 'top'
 
-function Bar({ items, side }: { items: readonly Widget[]; side: Side }) {
+function Bar({ items, side, smart }: { items: readonly Widget[]; side: Side; smart: boolean }) {
   const m = useWidgetMessages()
-  const { layout, autoHide, magnification } = useWidgets()
-  const { quickAccess } = useStartPreferences()
+  const { layout, magnification, appearance } = useWidgets()
+  const { quickAccess, theme, colorTheme } = useStartPreferences()
+  const scope = { 'data-widget-theme': appearance === 'follow' ? theme : appearance, 'data-start-color-theme': colorTheme }
   const floating = layout === 'floating'
   const [active, setActive] = useState<string | null>(null)
-  const [expanded, setExpanded] = useState(false)
-  const root = useRef<HTMLDivElement>(null)
-  const toggle = useRef<HTMLButtonElement>(null)
+  const { root, toggle, expanded, setExpanded, interaction } = useWidgetDisclosure(smart, floating, !!active)
   const glass = useStartSurface('widget')
-  const timing = useStartMotion(0.2)
-  const magnify = layout === 'dock' && magnification && timing.duration > 0
-  const wave = useDockWave(items.length, magnify && !active, root)
-
-  useEffect(() => {
-    if (!expanded || active) return
-    const outside = (event: PointerEvent) => {
-      if (!root.current?.contains(event.target as Node)) setExpanded(false)
-    }
-    const escape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented) return
-      // The restored trigger can have a keyboard tooltip that also handles Escape.
-      event.preventDefault()
-      setExpanded(false)
-      toggle.current?.focus({ preventScroll: true })
-    }
-    document.addEventListener('pointerdown', outside, true)
-    document.addEventListener('keydown', escape, true)
-    return () => {
-      document.removeEventListener('pointerdown', outside, true)
-      document.removeEventListener('keydown', escape, true)
-    }
-  }, [expanded, active])
+  const timing = useStartMotion(0.22)
+  const magnify = magnification && timing.duration > 0
+  const duration = timing.duration * 1000
+  const wave = useDockWave(items.length, layout, expanded && magnify && !active, root,
+    expanded && (smart || floating) ? duration : 0)
 
   function change(id: string, open: boolean, details: Popover.Root.ChangeEventDetails) {
-    if (expanded && details.reason === 'outside-press' && !root.current?.contains(details.event.target as Node)) setExpanded(false)
+    if ((floating || smart) && details.reason === 'outside-press' && !root.current?.contains(details.event.target as Node)) {
+      setExpanded(false)
+    }
     setActive(current => open ? id : current === id ? null : current)
   }
 
-  return <div ref={root} data-start-widgets={layout} data-still={!magnify || undefined}
+  return <div ref={root} {...scope} data-start-widgets={layout} data-still={!magnify || undefined}
     data-quick={quickAccess || undefined} data-edge={side === 'top' ? 'bottom' : side === 'right' ? 'left' : 'right'}
-    style={{ '--stack-height': items.length * 54 + 10 + 'px' } as React.CSSProperties}
+    data-smart={smart || undefined} data-folded={!expanded || undefined}
+    style={{ '--reveal-duration': duration + 'ms', '--stack-height': restingLength(items.length) + 'px' } as CSSProperties}
     className={styles.stage} role="group" aria-label={m.widgets}>
-    <div data-auto-hide={!floating && autoHide || undefined} data-open={!!active || undefined} className={styles.position}
-      onFocusCapture={event => event.currentTarget.toggleAttribute('data-key-focus', event.target.matches(':focus-visible'))}
-      onBlurCapture={event => event.currentTarget.removeAttribute('data-key-focus')}>
+    <div className={styles.tray} {...interaction}>
+      <div {...glass.props} aria-hidden="true" data-widget-plate className={cx(styles.plate, glass.className)} />
+      {smart && <button type="button" className={styles.handle} ref={toggle}
+        tabIndex={expanded ? -1 : 0} aria-label={m.expand} aria-expanded={expanded}
+        onClick={() => setExpanded(true)} />}
       {floating && <button type="button" className={styles.toggle} ref={toggle} aria-label={expanded ? m.collapse : m.expand}
         aria-expanded={expanded} onClick={() => { setActive(null); setExpanded(!expanded) }}>
-        <span {...glass.props} aria-hidden="true" className={cx(styles.plate, glass.className)} />
         <motion.span initial={false} animate={{ rotate: expanded && timing.duration ? 90 : 0 }} transition={timing}>
-          {expanded ? <XIcon size={23} /> : <SquaresFourIcon size={25} />}
+          {expanded ? <XIcon size={22} /> : <SquaresFourIcon size={24} />}
         </motion.span>
       </button>}
-      <Tooltip.Provider delay={290} closeDelay={0}>
-        <AnimatePresence initial={false}>{(!floating || expanded) && <div className={styles.tray} key="tray">
-          {!floating && <motion.div {...glass.props} aria-hidden="true" className={cx(styles.plate, glass.className)} style={{ scaleX: wave.scaleX }} />}
-          <div {...wave.events} className={styles.track}>
-            {items.map((item, index) => {
-              const button = <WidgetButton item={item} index={index} side={side} active={active}
-                change={change} magnify={magnify} frame={wave.frame} />
-              if (!floating) return <div key={item.id} className={styles.slot}>{button}</div>
-              const delay = timing.duration ? Math.min(0.03, 0.18 / items.length) : 0
-              const folded = { opacity: 0, y: timing.duration ? 26 : 0, scale: timing.duration ? 0.68 : 1 }
-              return <motion.div key={item.id} className={styles.slot} initial={folded}
-                animate={{ opacity: 1, y: 0, scale: 1, transition: { ...timing, delay: delay * (items.length - index - 1) } }}
-                exit={{ ...folded, pointerEvents: 'none', transition: { ...timing, delay: delay * index } }}>{button}</motion.div>
-            })}
-          </div>
-        </div>}</AnimatePresence>
-      </Tooltip.Provider>
+      <div className={styles.track} {...wave.events} inert={!expanded} aria-hidden={!expanded || undefined}>
+        {items.map((item, index) => <WidgetButton key={item.id} item={item} index={index} count={items.length}
+          scope={scope} side={side} active={active} change={change} frame={wave.frame} expanded={expanded} />)}
+      </div>
       {glass.binding}
     </div>
   </div>
 }
 
-function WidgetButton({ item, index, side, active, change, frame, magnify }: {
-  item: Widget; index: number; side: Side; active: string | null; magnify: boolean
+function WidgetButton({ item, index, count, side, active, change, frame, expanded, scope }: {
+  item: Widget; index: number; count: number; side: Side; active: string | null; expanded: boolean
   frame: ReturnType<typeof useDockWave>['frame']
+  scope: { 'data-widget-theme': string; 'data-start-color-theme': string }
   change: (id: string, open: boolean, details: Popover.Root.ChangeEventDetails) => void
 }) {
   const { locale } = useStartPreferences()
-  const { layout } = useWidgets()
   const { Icon, id, name } = item
   const open = id === active
   const [tool, setTool] = useState<number | null>(null)
-  const glass = useStartSurface('widget', layout === 'floating')
-  const icon = useDockIcon(frame, index)
+  const size = useDockSize(frame, index)
+  const anchor = useRef<HTMLSpanElement>(null)
+  const delay = Math.min(24, 90 / count) * (expanded ? count - index - 1 : index)
   return <Popover.Root open={open} onOpenChange={(value, details) => {
     if (details.reason === 'escape-key' && tool !== null) {
       details.cancel()
@@ -123,15 +96,16 @@ function WidgetButton({ item, index, side, active, change, frame, magnify }: {
     if (value) setTool(null)
     change(id, value, details)
   }}>
-    <StartTooltip side={side} disabled={!!active} sideOffset={magnify ? 16 : 9} trigger={
-      <Popover.Trigger data-widget-trigger={id} className={styles.trigger} aria-label={name[locale]}>
-        {layout === 'floating' && <span {...glass.props} aria-hidden="true" className={cx(styles.plate, glass.className)} />}
-        <motion.span className={styles.glyph} style={icon}><Icon size={28} aria-hidden="true" /></motion.span>
+    {/* Keep the panel on the resting slot while the real hit target springs back. */}
+    <span ref={anchor} aria-hidden="true" className={styles.anchor} style={{ '--index': index } as CSSProperties} />
+    <motion.div className={styles.slot} style={{ width: size, height: size, '--delay': delay + 'ms' } as MotionStyle}>
+      <Popover.Trigger data-widget-trigger={id} className={styles.trigger} aria-label={name[locale]} tabIndex={expanded ? 0 : -1}>
+        <span className={styles.glyph}><Icon aria-hidden="true" /></span>
+        {!active && <span className={styles.tip} role="tooltip">{name[locale]}</span>}
       </Popover.Trigger>
-    }>{name[locale]}</StartTooltip>
-    {glass.binding}
-    {(!active || open) && <AnimatePresence>{open && <Popover.Portal keepMounted>
-      <Popover.Positioner side={side} align="center" sideOffset={side === 'top' ? 18 : 12} collisionPadding={12}
+    </motion.div>
+    {(!active || open) && <AnimatePresence>{open && <Popover.Portal keepMounted {...scope}>
+      <Popover.Positioner anchor={anchor} side={side} align="center" sideOffset={side === 'top' ? 24 : 20} collisionPadding={12}
         collisionAvoidance={{ side: 'none', align: 'shift', fallbackAxisSide: 'none' }} positionMethod="fixed" className={styles.positioner}>
         <WidgetPanel item={item} tool={tool} select={setTool} side={side} />
       </Popover.Positioner>

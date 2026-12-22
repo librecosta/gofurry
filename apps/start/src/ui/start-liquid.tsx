@@ -9,8 +9,11 @@ export default function LiquidBinding(props: BindingProps) {
   return supported() ? <BackdropBinding {...props} /> : null
 }
 
+// Stretch the widget refraction map during a sweep and rebuild once at rest.
+const dockGlass = { ...QUALITY_PRESETS.Fast, settle: 140 }
+
 function BackdropBinding({ node, onReady }: BindingProps) {
-  const { ref } = useLiquidGlass<HTMLElement>({ options: QUALITY_PRESETS.Fast })
+  const { ref } = useLiquidGlass<HTMLElement>({ options: node.hasAttribute('data-widget-plate') ? dockGlass : QUALITY_PRESETS.Fast })
 
   useLayoutEffect(() => {
     // The hook attaches on its next commit. Cached maps also write the URL,

@@ -2,7 +2,6 @@
   display: grid;
   gap: 14px;
   font-size: 13px;
-  --sortable-row-height: 39px;
 }
 
 .layouts {
@@ -51,12 +50,11 @@
 
 .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .row > [role='radiogroup'] { width: 70%; }
-.group { min-width: 0; }
 .label { font-size: 13px; margin: 0 0 4px; font-weight: 600; }
-.available { padding-inline-start: 35px; }
-.empty { margin: 10px 0; opacity: 0.75; }
-.help { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-@media (max-width: 420px) {
-  .manager { --sortable-action-width: 27px; --sortable-gap: 2px; }
-  .available { padding-inline-start: 29px; }
+
+.dialog[data-widget-manager] {
+  width: min(880px, calc(100vw - 24px));
+  --sortable-row-height: 39px;
+  @media (max-width: 420px) { --sortable-action-width: 27px; --sortable-gap: 2px; }
 }
+:global([data-start-preferences][data-nested-dialog-open]) { visibility: hidden; }

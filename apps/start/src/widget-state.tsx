@@ -6,6 +6,7 @@ export const layouts = ['dock', 'floating', 'sidebar', 'hidden'] as const
 export type WidgetLayout = typeof layouts[number]
 type Preferences = {
   layout: WidgetLayout
+  appearance: 'follow' | 'light' | 'dark'
   floatingPosition: 'bottom-left' | 'bottom-right'
   sidebarPosition: 'left' | 'right'
   autoHide: boolean
@@ -14,7 +15,7 @@ type Preferences = {
 type State = Preferences & { version: 2; widgets: WidgetId[] }
 const key = 'gf-widget-rails:INTL'
 const defaults: State = {
-  version: 2, widgets: ['tools'], layout: 'dock',
+  version: 2, widgets: ['tools'], layout: 'dock', appearance: 'follow',
   floatingPosition: 'bottom-right', sidebarPosition: 'right', autoHide: false, magnification: true,
 }
 
@@ -37,6 +38,7 @@ function readState(raw: string | null): State {
       layout: layouts.find(layout => layout === value.layout) ?? 'dock',
       floatingPosition: value.floatingPosition === 'bottom-left' ? 'bottom-left' : 'bottom-right',
       sidebarPosition: value.sidebarPosition === 'left' ? 'left' : 'right',
+      appearance: value.appearance === 'dark' || value.appearance === 'light' ? value.appearance : 'follow',
       autoHide: value.autoHide === true,
       magnification: value.magnification !== false,
     }

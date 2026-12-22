@@ -1,75 +1,90 @@
 import { useMotionValue, useSpring, useTransform, type MotionValue } from 'motion/react'
 import { useLayoutEffect, useRef, type PointerEvent, type RefObject } from 'react'
+import type { WidgetLayout } from './widget-state'
 
-// Slots never move. Only the glyphs and the glass respond to the pointer.
-const pitch = 54
-const radius = 120
-const spread = 16
-const padding = 12
-const spring = { stiffness: 470, damping: 31, mass: 0.55 }
+const diameter = 40
+const gap = 16
+const radius = 150
+const spring = { mass: 0.1, stiffness: 150, damping: 12 }
 
-function wave(count: number, pointer: number) {
-  const weights = Array.from({ length: count }, (_, index) => {
-    const distance = Math.abs(pointer - (index - (count - 1) / 2) * pitch)
-    return distance < radius ? (1 + Math.cos(Math.PI * distance / radius)) / 2 : 0
-  })
-  const extra = weights.reduce((total, weight) => total + weight * spread, 0)
-  let offset = -extra / 2
-  const icons = weights.map(weight => {
-    const x = offset + weight * spread / 2
-    offset += weight * spread
-    return { x, scale: 1 + weight * 0.6 }
-  })
-  return { icons, width: 1 + extra / (count * pitch + padding) }
+// Solve against the enlarged centres rather than feeding the moving DOM back into
+// the springs. A stationary pointer has a single target, even after a fast sweep.
+function diameters(count: number, pointer: number, anchored = false) {
+  const sizes = Array<number>(count).fill(diameter)
+  if (!Number.isFinite(pointer)) return sizes
+  for (let pass = 0; pass < 7; pass++) {
+    let edge = -(sizes.reduce((sum, size) => sum + size, 0) + gap * (count - 1)) / (anchored ? 1 : 2)
+    let change = 0
+    for (let i = 0; i < count; i++) {
+      const previous = sizes[i]
+      const distance = Math.abs(pointer - (edge + previous / 2))
+      sizes[i] = diameter * (2 - Math.min(distance / radius, 1))
+      change = Math.max(change, Math.abs(previous - sizes[i]))
+      edge += previous + gap
+    }
+    if (change < 0.01) break
+  }
+  return sizes
 }
 
-export function useDockWave(count: number, enabled: boolean, stage: RefObject<HTMLDivElement | null>) {
-  const track = useRef<HTMLDivElement>(null)
+export function restingLength(count: number) {
+  return count * (diameter + gap) - gap + 32
+}
+
+export function useDockWave(count: number, layout: WidgetLayout, enabled: boolean,
+  stage: RefObject<HTMLDivElement | null>, openingDuration: number) {
+  const vertical = layout !== 'dock'
+  const anchored = layout === 'floating'
+  const readyAt = useRef(0)
   const center = useRef<number | null>(null)
-  const frame = useMotionValue(wave(count, Infinity))
-  const scaleX = useSpring(useTransform(frame, value => value.width), spring)
+  const frame = useMotionValue(diameters(count, Infinity))
 
   function reset() {
     if (center.current === null) return
     center.current = null
-    frame.set(wave(count, Infinity))
+    frame.set(diameters(count, Infinity))
   }
 
   useLayoutEffect(() => {
-    const node = track.current
-    if (!node || !stage.current) return
-    const observer = new ResizeObserver(() => {
+    const root = stage.current!
+    const observer = new ResizeObserver(([{ contentRect }]) => {
       reset()
-      node.toggleAttribute('data-scroll', count * pitch > node.clientWidth)
+      const available = vertical ? contentRect.height : contentRect.width
+      const length = restingLength(count) + (anchored ? 52 : 0)
+      root.toggleAttribute('data-scroll', available < length)
+      root.toggleAttribute('data-compact', available < length + Math.min(count * diameter, 92))
     })
-    observer.observe(node)
-    observer.observe(stage.current)
+    observer.observe(root)
     document.addEventListener('visibilitychange', reset)
     return () => {
       reset()
       observer.disconnect()
       document.removeEventListener('visibilitychange', reset)
     }
-  }, [enabled, count, stage])
+  }, [count, stage, vertical, anchored])
+
+  // Ignore the path from the handle across the unfolding buttons. Only a new
+  // pointer movement after opening can start a wave, never a timer or replay.
+  useLayoutEffect(() => {
+    readyAt.current = performance.now() + openingDuration
+  }, [openingDuration])
+  useLayoutEffect(() => { if (!enabled) reset() }, [enabled])
 
   function move(event: PointerEvent<HTMLDivElement>) {
-    if (!enabled || event.pointerType !== 'mouse') return
+    if (!enabled || event.pointerType !== 'mouse' || event.timeStamp < readyAt.current) return
     if (center.current === null) {
-      const node = event.currentTarget
-      // Transformed children can inflate scrollWidth during a quick re-entry.
-      if (!matchMedia('(hover: hover) and (pointer: fine)').matches || node.hasAttribute('data-scroll')) return
-      if (node.clientWidth + padding + Math.ceil(radius / pitch) * spread + 24 > stage.current!.clientWidth) return
-      const bounds = node.getBoundingClientRect()
-      center.current = bounds.left + bounds.width / 2
+      if (stage.current?.hasAttribute('data-compact')) return
+      if (!matchMedia('(hover: hover) and (pointer: fine)').matches) return
+      const bounds = event.currentTarget.getBoundingClientRect()
+      center.current = anchored ? bounds.bottom : vertical ? bounds.top + bounds.height / 2 : bounds.left + bounds.width / 2
     }
-    frame.set(wave(count, event.clientX - center.current))
+    const coordinate = vertical ? event.clientY : event.clientX
+    frame.set(diameters(count, coordinate - center.current, anchored))
   }
 
-  return { frame, scaleX, events: { ref: track, onPointerMove: move, onPointerLeave: reset, onPointerCancel: reset } }
+  return { frame, events: { onPointerMove: move, onPointerLeave: reset, onPointerCancel: reset } }
 }
 
-export function useDockIcon(frame: MotionValue<ReturnType<typeof wave>>, index: number) {
-  const scale = useSpring(useTransform(frame, value => value.icons[index].scale), spring)
-  const x = useSpring(useTransform(frame, value => value.icons[index].x), spring)
-  return { scale, x, originY: 1 }
+export function useDockSize(frame: MotionValue<number[]>, index: number) {
+  return useSpring(useTransform(frame, sizes => sizes[index]), spring)
 }

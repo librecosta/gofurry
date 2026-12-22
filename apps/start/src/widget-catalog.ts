@@ -20,27 +20,45 @@ export type Widget = {
   Icon: typeof ToolboxIcon
 } & ({ Panel: ComponentType; tools?: never } | { tools: typeof tools; Panel?: never })
 
+export const widgetCategories = {
+  utilities: { zh: '实用', en: 'Utilities' },
+  navigation: { zh: '导航', en: 'Navigation' },
+} as const
+
+type CatalogEntry = Widget & {
+  category: keyof typeof widgetCategories
+  description: Record<Locale, string>
+}
+
 export const widgetCatalog = [{
   id: 'tools',
-  name: { zh: '工具', en: 'Tools' },
+  name: { zh: '小工具', en: 'Tools' },
+  description: { zh: '计算器、随机工具和单位换算。', en: 'Calculator, random tools and unit converter.' },
+  category: 'utilities',
   Icon: ToolboxIcon,
   tools,
 }, {
   id: 'ai-hub',
   name: { zh: 'AI Hub', en: 'AI Hub' },
+  description: { zh: '打开常用 AI 平台的官方网页。', en: 'Open the official sites of popular AI platforms.' },
+  category: 'navigation',
   Icon: SparkleIcon,
   Panel: lazy(() => import('./tools/ai-hub')),
 }, {
   id: 'asset-hub',
   name: { zh: 'Asset Hub', en: 'Asset Hub' },
+  description: { zh: '常用创作素材与资源网站。', en: 'Creative assets and resource sites.' },
+  category: 'navigation',
   Icon: ImagesSquareIcon,
   Panel: lazy(() => import('./tools/asset-hub')),
 }, {
   id: 'game-data-hub',
   name: { zh: 'Game Data Hub', en: 'Game Data Hub' },
+  description: { zh: '游戏销量、玩家数据与技术资料。', en: 'Game sales, player analytics and technical references.' },
+  category: 'navigation',
   Icon: ChartBarIcon,
   Panel: lazy(() => import('./tools/game-data-hub')),
-}] as const satisfies readonly Widget[]
+}] as const satisfies readonly CatalogEntry[]
 
 export type WidgetId = typeof widgetCatalog[number]['id']
 export const registeredWidgets = widgetCatalog.map(widget => widget.id)

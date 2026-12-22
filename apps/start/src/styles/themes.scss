@@ -2,14 +2,15 @@
 @use './color-themes';
 @use './solid-material';
 
-html[data-product='start'] {
+html[data-product='start'], [data-widget-theme] {
   @include tokens.emit(tokens.$light);
   @include solid-material.colors;
   @include color-themes.emit(light);
   @include color-themes.swatches(light);
 }
-html[data-product='start'][data-start-material='solid'] > body { @include solid-material.apply; }
-html[data-product='start'][data-theme-preference='dark'] {
+html[data-product='start'][data-start-material='solid'] > body,
+html[data-start-material='solid'] [data-widget-theme] > * { @include solid-material.apply; }
+html[data-product='start'][data-theme-preference='dark'], [data-widget-theme='dark'] {
   @include tokens.emit(tokens.$dark);
   @include color-themes.emit(dark);
   @include color-themes.swatches(dark);
@@ -28,7 +29,7 @@ html[data-product='start'][data-theme-preference='dark'] {
 } }
 
 @supports not (color: color-mix(in srgb, black, white)) {
-  html[data-product='start'] {
+  html[data-product='start'], [data-widget-theme] {
     --overlay-muted-text: var(--overlay-text);
     --progress-track: var(--overlay-selected-surface);
     --start-field-surface: var(--overlay-selected-surface);
@@ -40,5 +41,5 @@ html[data-product='start'][data-theme-preference='dark'] {
 }
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  html[data-product='start'] > body { @include solid-material.apply; }
+  html[data-product='start'] > body, [data-widget-theme] > * { @include solid-material.apply; }
 }

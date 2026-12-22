@@ -166,13 +166,22 @@ test('widget gallery uses isolated layouts and sample sizes without persisting t
   await page.goto('http://127.0.0.1:17323/start/lab/ui/?section=widgets')
   const stage = page.locator('[data-start-widgets]')
   const items = stage.locator('[data-widget-trigger]')
-  for (const count of [1, 3, 6, 10]) {
+  for (const count of [1, 3, 6, 7, 10]) {
     await radio(page, String(count)).click()
     await expect(items).toHaveCount(count)
+    if (count === 7) {
+      const plate = stage.locator('[data-widget-plate]')
+      await expect(plate).toHaveCSS('width', '408px')
+      await expect(plate).toHaveCSS('height', '64px')
+      await expect(plate).toHaveCSS('border-radius', '16px')
+      await expect(plate).toHaveCSS('background-color', 'rgb(23, 23, 23)')
+      await expect(items.first()).toHaveCSS('background-color', 'rgb(38, 38, 38)')
+      await expect(items.first()).toHaveCSS('color', 'rgb(212, 212, 212)')
+    }
   }
   await items.first().hover()
   await expect(page.getByRole('tooltip')).toHaveText('Tools')
-  expect((await items.first().locator('svg').boundingBox())!.width).toBe(28)
+  expect((await items.first().locator('svg').boundingBox())!.width).toBe(20)
   await page.setViewportSize({ width: 360, height: 760 })
   await items.last().scrollIntoViewIfNeeded()
   await expect(items.last()).toBeInViewport({ ratio: 0.95 })
@@ -184,9 +193,11 @@ test('widget gallery uses isolated layouts and sample sizes without persisting t
   await button(page, 'Show widgets').click()
   await expect(items).toHaveCount(10)
   await button(page, 'Collapse widgets').click()
-  await expect(items).toHaveCount(0)
+  await expect(items.first()).toBeHidden()
   await radio(page, 'Dock').click()
+  await button(page, 'Manage widgets').click()
   await button(page, 'Add AI Hub').click()
+  await page.keyboard.press('Escape')
   await expect(items).toHaveCount(2)
   await button(page, 'Tools').click()
   await expect(page.locator('[data-tool]')).toHaveCount(3)

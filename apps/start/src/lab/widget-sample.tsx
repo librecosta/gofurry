@@ -5,6 +5,8 @@ import { CardsIcon } from '@phosphor-icons/react/dist/csr/Cards'
 import { SpinnerIcon } from '@phosphor-icons/react/dist/csr/Spinner'
 import { CursorClickIcon } from '@phosphor-icons/react/dist/csr/CursorClick'
 import { ImageIcon } from '@phosphor-icons/react/dist/csr/Image'
+import { HouseIcon } from '@phosphor-icons/react/dist/csr/House'
+import { useStartPreferences } from '../preferences'
 import { WidgetBar } from '../widget-bar'
 import { WidgetManager } from '../widget-manager'
 import { WidgetProvider, useWidgets } from '../widget-state'
@@ -21,19 +23,34 @@ const samples: Widget[] = [
   ] as const).map(([id, Icon, Panel]) => ({ id, Icon, Panel, name: { en: id, zh: id } })),
 ]
 
+const reference: Widget[] = [
+  { id: 'home', Icon: HouseIcon, name: { en: 'Home', zh: '首页' }, Panel: ButtonSample },
+  ...samples.slice(0, 6),
+]
+
 export function WidgetSample() {
   return <WidgetProvider preview><Preview /></WidgetProvider>
 }
 
 function Preview() {
-  const { widgets } = useWidgets()
+  const { widgets, configure } = useWidgets()
+  const { theme, startMaterial, colorTheme, setTheme, setStartMaterial, setColorTheme } = useStartPreferences()
   const [preset, setPreset] = useState({ count: '6', widgets })
   const value = widgets === preset.widgets ? preset.count : 'added'
+  const items = value === 'added' ? undefined : value === '7' ? reference : samples.slice(0, Number(value))
   return <div className={styles.widgetDemo}>
-    <StartSegmentedControl label="Widget count" value={value} onChange={count => setPreset({ count, widgets })}
-      choices={['1', '3', '6', '10', 'added'].map(key => ({ value: key, label: key === 'added' ? 'Added' : key }))} />
-    <div className={styles.widgetScene}>
-      <WidgetBar items={value === 'added' ? undefined : samples.slice(0, Number(value))} />
+    <StartSegmentedControl label="Widget count" value={value} wrap onChange={count => {
+      setPreset({ count, widgets })
+      if (count === '7') {
+        configure({ layout: 'dock', appearance: 'follow', magnification: true, autoHide: false })
+        setTheme('dark')
+        setStartMaterial('solid')
+        setColorTheme('original')
+      }
+    }}
+      choices={['1', '3', '6', '7', '10', 'added'].map(key => ({ value: key, label: key === 'added' ? 'Added' : key }))} />
+    <div className={styles.widgetScene} data-reference={value === '7' && theme === 'dark' && startMaterial === 'solid' && colorTheme === 'original' || undefined}>
+      <WidgetBar items={items} />
     </div>
     <WidgetManager />
   </div>
