@@ -22,12 +22,11 @@
   line-height: 18px;
   font-size: 12px;
   user-select: none;
-  @media (prefers-reduced-motion: no-preference) { transition: background-color 160ms, box-shadow 160ms; }
+  @media (prefers-reduced-motion: no-preference) { transition: background-color 160ms; }
   &:hover { background: var(--overlay-surface-hover); }
   &[data-checked] {
     background: var(--overlay-selected-surface);
     color: var(--overlay-selected-text);
-    box-shadow: inset 0 0 0 1.5px var(--overlay-focus);
     font-weight: 600;
   }
   &:focus-visible { outline: 2px solid var(--overlay-focus); outline-offset: 2px; }
