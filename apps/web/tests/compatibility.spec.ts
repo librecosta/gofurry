@@ -76,6 +76,25 @@ test.describe('browser baseline', () => {
     })
   }
 
+  test('an unfilled home ad displays its house artwork inside the reserved slot', async ({ page }) => {
+    await prepare(page)
+    await page.route('**/api/v1/advertising**', route => route.fulfill({ json: [], headers: { 'X-GoFurry-Content-Mode': 'SFW' } }))
+    await page.goto('/')
+    for (const width of [360, 390, 1440]) {
+      await page.setViewportSize({ width, height: 800 })
+      const slot = page.locator('[data-advertisement]:visible').first()
+      await expect(slot.locator('img')).toHaveAttribute('src', /^data:image\/svg/)
+      const visible = await slot.evaluate(ad => {
+        const box = ad.getBoundingClientRect()
+        const image = ad.querySelector('img')!.getBoundingClientRect()
+        const label = ad.querySelector('[data-position]')!.getBoundingClientRect()
+        return image.width >= box.width - 1 && image.height >= box.height - 1 &&
+          label.left > box.left + box.width / 2 && label.bottom <= box.bottom
+      })
+      expect(visible).toBe(true)
+    }
+  })
+
   test('narrow confirmation stays usable and defaults to safe mode', async ({ page, baseURL }) => {
     const errors = await prepare(page)
     await page.context().addCookies([{ url: baseURL!, name: 'gf-nsfw-confirmation', value: 'invalid' }])

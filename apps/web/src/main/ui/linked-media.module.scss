@@ -33,6 +33,15 @@
   }
 }
 
+// Without container units the absolutely positioned image cannot size its grid item.
+@supports not (width: 1cqw) {
+  .placement[data-advertisement]:not([data-responsive-ad]) .artwork {
+    inline-size: 100%;
+    block-size: 100%;
+    aspect-ratio: auto;
+  }
+}
+
 .placement[data-fit='cover'] .artwork {
   inline-size: 100%;
   block-size: 100%;
