@@ -7,6 +7,7 @@ import { cx } from './styles/classes'
 import overlays from './ui/overlays.module.scss'
 import controls from './ui/controls.module.scss'
 import styles from './homepage-guide.module.scss'
+import { toolbarPlacement, useStartPreferences } from './preferences'
 import { useStartMessages } from './messages'
 
 const mobileQuery = '(max-width: 767px), (hover: none) and (pointer: coarse)'
@@ -14,6 +15,7 @@ const mobileQuery = '(max-width: 767px), (hover: none) and (pointer: coarse)'
 export function HomepageGuide({ open, blocked, setOpen }: {
   open: boolean; blocked: boolean; setOpen: (open: boolean) => void
 }) {
+  const { toolbarPosition } = useStartPreferences()
   const m = useStartMessages().homepagePrompt
   const [isExtensionPage, setIsExtensionPage] = useState(false)
   const popup = useRef<HTMLDivElement>(null)
@@ -37,8 +39,8 @@ export function HomepageGuide({ open, blocked, setOpen }: {
   return <Popover.Root open={open} onOpenChange={setOpen}>
     <Popover.Trigger data-start-homepage className={cx(controls.header, styles.trigger)}>{m.entry}</Popover.Trigger>
     {!blocked && <AnimatePresence>{open && <Popover.Portal keepMounted>
-      <Popover.Positioner positionMethod="fixed" side="bottom" align="center"
-        sideOffset={6} collisionPadding={16} collisionAvoidance={{ side: 'none', align: 'shift', fallbackAxisSide: 'none' }} className={styles.positioner}>
+      <Popover.Positioner positionMethod="fixed" {...toolbarPlacement(toolbarPosition)}
+        sideOffset={6} collisionPadding={16} className={styles.positioner}>
         <Popover.Popup ref={popup} data-start-popover data-start-homepage-guide finalFocus={() => restoreFocus()} className={cx(overlays.menu, styles.popup)}
           initialFocus={type => type === 'keyboard' ? true : popup.current}
           render={<motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={transition} />}>

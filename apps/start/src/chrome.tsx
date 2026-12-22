@@ -1,7 +1,7 @@
 import { DesktopMenuOpen, restoreFocus } from './desktop-input'
 import { OptionalPanel } from './optional-panel'
 import { cx } from './styles/classes'
-import { useContext, useEffect, useRef, useState } from 'react'
+import { Fragment, useContext, useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useStartMotion } from './ui/motion'
 import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGlass'
@@ -19,7 +19,7 @@ import { AccountMenu } from './account/menu'
 import { type AccountEntry, accountText, entryLabel } from '@gofurry/account/profile'
 import { StartSpinner } from './ui/feedback'
 import { StartTooltip } from './ui/overlays'
-import { useStartPreferences } from './preferences'
+import { toolbarPlacement, useStartPreferences } from './preferences'
 import controls from './ui/controls.module.scss'
 import { useStartMessages } from './messages'
 import { mainLink } from './navigation'
@@ -30,15 +30,16 @@ import { HomepageGuide } from './homepage-guide'
 type HeaderPanel = 'brand' | 'homepage' | 'weather' | 'settings' | 'account'
 
 export function StartHeader({ account, onLogout, signingOut, onSearch, weatherSample }: { weatherSample?: WeatherData; onSearch?: () => void; account: AccountEntry; onLogout: () => void; signingOut?: boolean }) {
-  const { locale, showHomepageEntry, showWeather, accountButton } = useStartPreferences()
+  const { locale, showLogo, toolbarPosition, avatarSize, showHomepageEntry, showWeather, accountButton } = useStartPreferences()
+  const { side, align } = toolbarPlacement(toolbarPosition)
   const gear = accountButton === 'settings'
   const m = useStartMessages()
   const home = mainLink('/', locale)
   const avatar = useRef<HTMLButtonElement>(null)
   const [panel, setPanel] = useState<HeaderPanel | null>(null)
   useEffect(() => {
-    if (!showWeather) setPanel(current => current === 'weather' ? null : current)
-  }, [showWeather])
+    setPanel(current => (current === 'brand' && !showLogo || current === 'weather' && !showWeather) ? null : current)
+  }, [showLogo, showWeather])
   const desktopMenu = useContext(DesktopMenuOpen)
   useEffect(() => {
     if (desktopMenu) setPanel(null)
@@ -54,8 +55,30 @@ export function StartHeader({ account, onLogout, signingOut, onSearch, weatherSa
   const transition = useStartMotion()
   // Keep text on its final pixel grid throughout the fade, including scaled displays.
   const animation = { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 }, transition }
+  // Keyed controls retain state and keyboard order when switching edges.
+  const actions = [
+    onSearch && <StartIconButton key="search" tone="header" className={styles.action} aria-label={m.search} data-wake-search
+      onClick={() => { setPanel(null); onSearch() }}><MagnifyingGlassIcon size={21} /></StartIconButton>,
+    showHomepageEntry && <HomepageGuide key="home" open={panel === 'homepage'} blocked={panel !== null && panel !== 'homepage'}
+      setOpen={value => changePanel('homepage', value)} />,
+    showWeather && <OptionalPanel key="weather"><StartWeather sample={weatherSample} open={panel === 'weather'} setOpen={value => changePanel('weather', value)} skipExit={panel === 'homepage'} /></OptionalPanel>,
+    <StartSettings key="settings" open={panel === 'settings'} setOpen={value => changePanel('settings', value)}
+      anchor={account.profile ? avatar : undefined} />,
+    <Fragment key="account">{account.profile ? <AccountMenu locale={locale} profile={account.profile} trigger={avatar}
+      buttonIcon={gear ? <GearSixIcon size={21} aria-hidden="true" /> : undefined}
+      buttonLabel={gear ? m.accountMenu : undefined}
+      triggerClass={cx(styles.action, gear ? controls.header : styles.avatar, !gear && avatarSize === 'large' && styles.large)} popupClass={cx(overlay.menu, styles.account)}
+      open={panel === 'account'} onOpenChange={value => changePanel('account', value)}
+      signingOut={signingOut} onLogout={onLogout}
+      onAccount={account.onAccount} onPreferences={() => setPanel('settings')} />
+      : account.checking ? <span role="status" aria-label={accountText[locale].checking} className={styles.action}><StartSpinner /></span>
+      : <StartTooltip side={side} trigger={<StartIconButton tone="header" className={styles.action}
+        aria-label={entryLabel(account, locale)} onClick={account.onSignIn}><UserCircleIcon size={21} aria-hidden="true" /></StartIconButton>}>
+        {entryLabel(account, locale)}
+      </StartTooltip>}</Fragment>,
+  ]
   return <header className={styles.header}>
-    <Popover.Root open={panel === 'brand'} onOpenChange={open => changePanel('brand', open)}>
+    {showLogo && <Popover.Root open={panel === 'brand'} onOpenChange={open => changePanel('brand', open)}>
       <Popover.Trigger aria-label={m.brand} className={styles.brandTrigger}>
         <span role="img" aria-label="GoFurry" data-start-logo className={styles.logo} />
       </Popover.Trigger>
@@ -72,27 +95,9 @@ export function StartHeader({ account, onLogout, signingOut, onSearch, weatherSa
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>}</AnimatePresence>
-    </Popover.Root>
-    <div data-start-actions className={styles.actions}>
-      {onSearch && <StartIconButton tone="header" className={styles.action} aria-label={m.search} data-wake-search
-        onClick={() => { setPanel(null); onSearch() }}><MagnifyingGlassIcon size={21} /></StartIconButton>}
-      {showHomepageEntry && <HomepageGuide open={panel === 'homepage'} blocked={panel !== null && panel !== 'homepage'}
-        setOpen={value => changePanel('homepage', value)} />}
-      {showWeather && <OptionalPanel><StartWeather sample={weatherSample} open={panel === 'weather'} setOpen={value => changePanel('weather', value)} skipExit={panel === 'homepage'} /></OptionalPanel>}
-      <StartSettings open={panel === 'settings'} setOpen={value => changePanel('settings', value)}
-        anchor={account.profile ? avatar : undefined} />
-      {account.profile ? <AccountMenu locale={locale} profile={account.profile} trigger={avatar}
-        buttonIcon={gear ? <GearSixIcon size={21} aria-hidden="true" /> : undefined}
-        buttonLabel={gear ? m.accountMenu : undefined}
-        triggerClass={cx(styles.action, gear ? controls.header : styles.avatar)} popupClass={cx(overlay.menu, styles.account)}
-        open={panel === 'account'} onOpenChange={value => changePanel('account', value)}
-        signingOut={signingOut} onLogout={onLogout}
-        onAccount={account.onAccount} onPreferences={() => setPanel('settings')} />
-        : account.checking ? <span role="status" aria-label={accountText[locale].checking} className={styles.action}><StartSpinner /></span>
-        : <StartTooltip side="bottom" trigger={<StartIconButton tone="header" className={styles.action}
-          aria-label={entryLabel(account, locale)} onClick={account.onSignIn}><UserCircleIcon size={21} aria-hidden="true" /></StartIconButton>}>
-          {entryLabel(account, locale)}
-        </StartTooltip>}
+    </Popover.Root>}
+    <div data-start-actions={toolbarPosition} className={styles.actions}>
+      {align === 'start' ? actions.reverse() : actions}
     </div>
   </header>
 }

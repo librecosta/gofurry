@@ -133,10 +133,10 @@
 // Reserve only the permanent search footprint on narrow screens.
 :global([data-start-page]) .stage {
   &[data-start-widgets='sidebar'] {
-    padding-top: var(--rail-clearance, 76px);
-    padding-bottom: clamp(var(--bottom), calc(var(--viewport-height) - var(--rail-clearance, 76px) - var(--stack-height)), var(--rail-clearance, 76px));
+    padding-top: var(--rail-top, 76px);
+    padding-bottom: var(--rail-bottom, 76px);
   }
-  &[data-start-widgets='floating'] { padding-top: var(--rail-clearance, 76px); }
+  &[data-start-widgets='floating'] { padding-top: var(--rail-top, 76px); }
 }
 .stage[data-scroll] .track {
   overflow: auto;

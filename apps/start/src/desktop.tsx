@@ -11,6 +11,8 @@ import { EyeSlashIcon } from '@phosphor-icons/react/dist/csr/EyeSlash'
 import { EyeIcon } from '@phosphor-icons/react/dist/csr/Eye'
 import { DesktopMenuOpen, dragSelector } from './desktop-input'
 import { useStartPreferences } from './preferences'
+import { mainLink } from './navigation'
+import { HouseIcon } from '@phosphor-icons/react/dist/csr/House'
 import { useStartMessages } from './messages'
 import { useQuickMessages } from './quick-access-messages'
 import { useQuickAccess } from './quick-access-data'
@@ -27,7 +29,7 @@ export function Desktop({ children, wake }: { children: ReactNode; wake: RefObje
   const [point, setPoint] = useState<Point | null>(null)
   const [clean, setClean] = useState(false)
   const { data, openLauncher, settings } = useQuickAccess()
-  const { searchMode, preview } = useStartPreferences()
+  const { searchMode, preview, locale } = useStartPreferences()
   const m = useStartMessages(), q = useQuickMessages()
 
   useEffect(() => {
@@ -96,12 +98,13 @@ export function Desktop({ children, wake }: { children: ReactNode; wake: RefObje
           <StartMenuPopup data-desktop-menu aria-label={m.desktop.label} finalFocus={false} className={overlay.context}>
             {clean ? <StartMenuItem onClick={() => view(false)}><EyeIcon />{m.desktop.exit}</StartMenuItem> : <>
               {searchMode !== 'hidden' && <StartMenuItem onClick={() => queueMicrotask(() => wake.current?.())}><MagnifyingGlassIcon />{q.search}</StartMenuItem>}
+              <StartMenuItem onClick={() => window.location.assign(mainLink('/', locale))}><HouseIcon />{m.openHome}</StartMenuItem>
               <StartMenuItem onClick={() => openLauncher({ source: 'desktop' })}><SquaresFourIcon />{q.launcher}</StartMenuItem>
               <StartMenuItem disabled={data.sites.length >= siteLimit || !canCreateShortcut()}
                 onClick={() => openLauncher({ source: 'desktop', add: true })}><PlusIcon />{m.desktop.add}</StartMenuItem>
               <StartMenuSeparator />
               <StartMenuItem onClick={() => settings.current?.('wallpaper')}><ImageIcon />{m.desktop.wallpaper}</StartMenuItem>
-              <StartMenuItem onClick={() => settings.current?.('advanced')}><PaletteIcon />{m.desktop.appearance}</StartMenuItem>
+              <StartMenuItem onClick={() => settings.current?.('materials')}><PaletteIcon />{m.desktop.appearance}</StartMenuItem>
               <StartMenuItem onClick={() => settings.current?.('basic')}><GearSixIcon />{m.settings}</StartMenuItem>
               <StartMenuSeparator />
               <StartMenuItem onClick={() => view(true)}><EyeSlashIcon />{m.desktop.clean}</StartMenuItem>

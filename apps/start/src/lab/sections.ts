@@ -2,6 +2,7 @@ export const startSections = [
   ['foundation', 'Foundation'],
   ['materials', 'Materials'],
   ['account', 'Account'],
+  ['minimal', 'Minimal desktop'],
   ['controls', 'Controls'],
   ['choices', 'Choices'],
   ['overlays', 'Overlays'],

@@ -81,7 +81,7 @@ test('keyboard navigation keeps visible focus, activation and slider control', a
   await page.keyboard.press('Enter')
   await expect(button(page, 'Close settings')).toBeFocused()
   await page.keyboard.press('Tab')
-  await expect(page.getByRole('tab', { name: 'Basic' })).toBeFocused()
+  await expect(page.getByRole('tab', { name: 'General' })).toBeFocused()
   await page.keyboard.press('ArrowRight')
   const slider = page.getByRole('slider').first()
   await slider.press('ArrowRight')

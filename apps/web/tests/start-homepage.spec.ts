@@ -45,7 +45,7 @@ for (const variant of [
     await expect(panel).toHaveCSS('width', '300px')
     const position = (await panel.boundingBox())!
     expect(position.y - (trigger.y + trigger.height)).toBe(6)
-    expect(Math.abs(position.x + position.width / 2 - (trigger.x + trigger.width / 2))).toBeLessThan(1)
+    expect(Math.abs(position.x + position.width - (trigger.x + trigger.width))).toBeLessThan(1)
     expect(await panel.evaluate(element => element.scrollHeight)).toBe(await panel.evaluate(element => element.clientHeight))
 
     const download = panel.getByRole('button', { name: variant.download })
@@ -106,12 +106,11 @@ test('homepage preference is regional, persisted and applied on a fresh client',
   await context.addCookies([{ name: `gf-homepage-entry-${other}`, value: '0', url: baseURL! }])
   await page.goto(chinesePath, { waitUntil: 'networkidle' })
   const toggle = page.getByRole('switch', { name: '显示设为主页入口' })
-  const openAdvanced = async () => {
+  const openGeneral = async () => {
     await page.locator('[data-start-settings]').click()
-    await page.getByRole('tab', { name: '高级' }).click()
   }
   await expect(page.locator(entry)).toBeVisible()
-  await openAdvanced()
+  await openGeneral()
   await expect(toggle).toBeChecked()
   await toggle.click()
   await expect(toggle).not.toBeChecked()
@@ -130,7 +129,7 @@ test('homepage preference is regional, persisted and applied on a fresh client',
   } finally { await ssr.close() }
   await page.reload({ waitUntil: 'networkidle' })
   await expect(page.locator(entry)).toHaveCount(0)
-  await openAdvanced()
+  await openGeneral()
   await expect(toggle).not.toBeChecked()
   await toggle.click()
   await expect(toggle).toBeChecked()

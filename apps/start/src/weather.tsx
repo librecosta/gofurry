@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { Popover } from '@base-ui/react/popover'
 import { AnimatePresence, motion, useIsPresent } from 'motion/react'
 import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown'
-import { useStartPreferences } from './preferences'
+import { toolbarPlacement, useStartPreferences } from './preferences'
 import { useStartMotion } from './ui/motion'
 import { useStartMessages } from './messages'
 import { failedWeatherRefresh, parseWeather, unavailableWeather, weatherRefreshAge, weatherTemperature, weatherTime, type WeatherData } from './weather-data'
@@ -75,7 +75,9 @@ function useWeather() {
 export function StartWeather({ open, setOpen, skipExit, sample }: {
   open: boolean; setOpen: (open: boolean) => void; skipExit: boolean; sample?: WeatherData
 }) {
-  const { locale, preview } = useStartPreferences()
+  const { locale, preview, toolbarPosition } = useStartPreferences()
+  const placement = toolbarPlacement(toolbarPosition)
+  const offset = placement.side === 'top' ? 4 : -4
   const { weather: m, retry: retryLabel } = useStartMessages()
   const { data: live, cityId, selectCity, loading, retry } = useWeather()
   const data = preview && sample ? sample : live
@@ -100,14 +102,14 @@ export function StartWeather({ open, setOpen, skipExit, sample }: {
       </Popover.Trigger>
     </div>
     {!skipExit && <AnimatePresence>{open && <Popover.Portal keepMounted>
-      <Popover.Positioner positionMethod="fixed" align="end" sideOffset={8} collisionPadding={16} className={styles.positioner}>
+      <Popover.Positioner positionMethod="fixed" {...placement} sideOffset={8} collisionPadding={16} className={styles.positioner}>
         <Popover.Popup data-start-weather-details finalFocus={() => restoreFocus()} ref={popup}
           onPointerDownCapture={() => { keyboard.current = false }}
           onKeyDownCapture={event => {
             if (['Escape', 'Tab', 'Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(event.key)) keyboard.current = true
           }}
           className={styles.popup} render={<motion.div
-          initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={transition}
+          initial={{ opacity: 0, y: offset }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: offset }} transition={transition}
         />}>
           <Popover.Title className={styles.srOnly}>{selecting ? m.selectCity : city ?? m.title}</Popover.Title>
           <motion.div data-weather-views className={styles.views} initial={false} animate={{ height: viewHeight ?? 'auto' }} transition={transition}><AnimatePresence initial={false}>

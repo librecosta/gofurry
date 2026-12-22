@@ -2,6 +2,7 @@
 
 .stage {
   position: relative;
+  overflow: hidden;
   isolation: isolate;
   min-height: var(--viewport-height);
   height: var(--viewport-height);

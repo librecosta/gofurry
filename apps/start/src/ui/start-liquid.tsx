@@ -13,7 +13,7 @@ export default function LiquidBinding(props: BindingProps) {
   const { materials, searchShape } = useStartPreferences()
   const strength = useSyncExternalStore(materials.subscribeStrength, materials.getStrength)
   // Re-render the binding on shape changes so the hook refreshes inherited radii.
-  const shape = props.node.closest('[role="search"]') ? searchShape : undefined
+  const shape = props.node.closest('[role="search"], [data-search-clock]') ? searchShape : undefined
   return liquidSupported ? <BackdropBinding {...props} shape={shape} strength={strength} /> : null
 }
 

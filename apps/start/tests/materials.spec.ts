@@ -40,7 +40,7 @@ test('original tint, blur radii and Fast thickness anchor the midpoint', () => {
 
 async function settings(page: Page) {
   await page.locator('[data-start-settings]').click()
-  await page.getByRole('tab', { name: 'Advanced' }).click()
+  await page.getByRole('tab', { name: 'Materials' }).click()
 }
 
 async function open(page: Page, prefs = {}) {

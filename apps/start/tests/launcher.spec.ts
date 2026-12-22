@@ -482,3 +482,27 @@ test('touch tracking survives a page change after the source tile unmounts', asy
     await expect(page.locator('[data-quick-drag]')).toHaveCount(0)
   } finally { await page.context().close() }
 })
+
+test('right corners fill columns from the outside and track mirrored slots across pages', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 720 })
+  await setup(page, 12, 'hidden', 'right', true, { ...corner, quickPosition: 'top-right', searchMode: 'hidden' })
+  const area = desktop(page), before = await saved(page), b = (await area.boundingBox())!
+  const [x, y] = await center(icon(area, 0))
+  expect((await center(icon(area, 1)))[1]).toBeGreaterThan(y)
+  expect((await center(icon(area, 2)))[0]).toBeLessThan(x)
+  await drag(page, icon(area, 0), icon(area, 3))
+  await page.mouse.up()
+  expect((await saved(page)).launcherOrder[3]).toBe('q0')
+  await drag(page, icon(area, 3), [b.x + b.width + 8, b.y + 30])
+  await currentPage(area, 2)
+  const add = area.locator('[data-quick-manage]')
+  expect((await center(add))[0]).toBeLessThan((await center(icon(area, 3)))[0])
+  await page.mouse.move(...await center(add))
+  await page.mouse.up()
+  expect((await saved(page)).launcherOrder[11]).toBe('q0')
+  await drag(page, icon(area, 3), [b.x - 12, b.y + 30])
+  await currentPage(area, 1)
+  await page.mouse.move(x, y)
+  await page.mouse.up()
+  expect(await saved(page)).toEqual(before)
+})

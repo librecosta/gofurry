@@ -4,7 +4,7 @@ import styles from './start-material.module.scss'
 
 const loadBinding = () => import('./start-liquid')
 type Binding = Awaited<ReturnType<typeof loadBinding>>['default']
-type Surface = 'search' | 'quick-icon' | 'widget' | 'launcher'
+type Surface = 'search' | 'clock' | 'quick-icon' | 'widget' | 'launcher'
 
 export function useLiquidSupport(enabled: boolean) {
   const [available, setAvailable] = useState(false)

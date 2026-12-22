@@ -3,9 +3,9 @@ import { motion } from 'motion/react'
 import { CaretLeftIcon } from '@phosphor-icons/react/dist/csr/CaretLeft'
 import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight'
 import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus'
-import { useWidgets } from './widget-state'
 import { useStartPreferences } from './preferences'
-import { quickLayout, type WorkspaceBounds } from './quick-layout'
+import { quickCell, quickLayout } from './quick-layout'
+import type { WorkspaceBounds } from './desktop-layout'
 import { useStartMotion } from './ui/motion'
 import { cx } from './styles/classes'
 import { useQuickAccess } from './quick-access-data'
@@ -26,11 +26,11 @@ export function QuickAccess({ bounds }: { bounds: WorkspaceBounds }) {
 
 function DesktopSites({ bounds, add }: { bounds: WorkspaceBounds; add: boolean }) {
   const { data, openLauncher } = useQuickAccess()
-  const prefs = useStartPreferences(), bar = useWidgets()
+  const prefs = useStartPreferences()
   const m = useQuickMessages()
   const transition = useStartMotion(0.2)
   const count = data.desktopIds.length + Number(add)
-  const layout = quickLayout(bounds, prefs, bar, count)
+  const layout = quickLayout(bounds, prefs, count)
   const { capacity, cols, rows, tileWidth, tileHeight, gap, rowGap, vertical } = layout
   const [anchor, setAnchor] = useState(0)
   const pages = Math.ceil(count / capacity)
@@ -117,12 +117,12 @@ function DesktopSites({ bounds, add }: { bounds: WorkspaceBounds; add: boolean }
           gridTemplateColumns: 'repeat(' + cols + ', ' + tileWidth + 'px)',
           gridTemplateRows: 'repeat(' + rows + ', ' + tileHeight + 'px)' }}>
         {drag.order.slice(start, start + capacity).map((id, i) =>
-          <QuickTile key={id} id={id} scope={{ kind: 'desktop' }} index={start + i} drag={drag.preview} showName={prefs.showNames}
+          <QuickTile key={id} id={id} cell={quickCell(layout, i)} scope={{ kind: 'desktop' }} index={start + i} drag={drag.preview} showName={prefs.showNames}
             onAction={(action, item, trigger) => openLauncher({
               source: 'desktop', trigger, folder: 'siteIds' in item ? item.id : undefined,
               rename: action === 'rename', edit: action === 'edit' ? item.id : undefined,
             })} />)}
-        {add && page === pages - 1 && <button data-quick-manage type="button" aria-label={m.add}
+        {add && page === pages - 1 && <button data-quick-manage style={quickCell(layout, count - 1 - start)} type="button" aria-label={m.add}
           className={styles.tile} onClick={event => openLauncher({ source: 'desktop', trigger: event.currentTarget, add: true })}>
           <span {...glass.props} className={cx(styles.icon, glass.className)}><PlusIcon size={30} weight="light" aria-hidden="true" /></span>
           {glass.binding}

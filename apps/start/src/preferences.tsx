@@ -12,11 +12,18 @@ export const positions = [
   'bottom-left', 'bottom-center', 'bottom-right',
 ] as const
 export type QuickPosition = typeof positions[number]
+export const corners = ['top-left', 'top-right', 'bottom-left', 'bottom-right'] as const
 export type LayoutPreferences = {
+  showLogo: boolean
+  toolbarPosition: typeof corners[number]
+  avatarShape: 'soft-square' | 'circle'
+  avatarSize: 'standard' | 'large'
+  searchLayout: 'search' | 'search-clock'
+  clockFormat: '24h' | '12h'
   searchMode: 'visible' | 'typing' | 'hidden'
-  searchPosition: 'upper' | 'center'
+  searchPosition: 'upper' | 'center' | 'bottom'
   searchShape: 'rounded' | 'pill'
-  searchWidth: 500 | 600 | 720
+  searchWidth: 360 | 500 | 600 | 720
   searchHeight: 48 | 56 | 64
   engineDisplay: 'auto' | 'list' | 'dropdown'
   suggestions: boolean
@@ -58,6 +65,13 @@ type Context = Omit<Preferences, 'materialPreferences'> & {
   setCityId: (id: string | null) => void
 }
 
+export function toolbarPlacement(position: LayoutPreferences['toolbarPosition']) {
+  return {
+    side: position.startsWith('bottom') ? 'top' : 'bottom',
+    align: position.endsWith('left') ? 'start' : 'end',
+  } as const
+}
+
 const key = 'gofurry.start.preferences.v1'
 const PreferencesContext = createContext<Context | null>(null)
 
@@ -87,14 +101,20 @@ function initial(preview: boolean): Preferences {
     colorTheme: readStartColorTheme(value.colorTheme ?? saved('gf-start-color-theme-INTL')),
     materialPreferences: readMaterialPreferences(value.materialPreferences),
     startMaterial: readStartMaterial(value.startMaterial ?? saved('gf-start-material-INTL')),
+    showLogo: value.showLogo !== false,
+    toolbarPosition: corners.find(corner => corner === value.toolbarPosition) ?? 'top-right',
+    avatarShape: value.avatarShape === 'circle' ? 'circle' : 'soft-square',
+    avatarSize: value.avatarSize === 'large' ? 'large' : 'standard',
+    searchLayout: value.searchLayout === 'search-clock' ? 'search-clock' : 'search',
+    clockFormat: value.clockFormat === '12h' ? '12h' : '24h',
     showWeather: value.showWeather !== false,
     accountButton: value.accountButton === 'settings' ? 'settings' : 'avatar',
     showHomepageEntry: typeof value.showHomepageEntry === 'boolean' ? value.showHomepageEntry : saved('gf-homepage-entry-INTL') !== '0',
     cityId: typeof cityId === 'string' && /^[1-9]\d{0,11}$/.test(cityId) ? cityId : null,
     searchMode: value.searchMode === 'typing' || value.searchMode === 'hidden' ? value.searchMode : 'visible',
-    searchPosition: value.searchPosition === 'center' ? 'center' : 'upper',
+    searchPosition: value.searchPosition === 'center' || value.searchPosition === 'bottom' ? value.searchPosition : 'upper',
     searchShape: value.searchShape === 'pill' ? 'pill' : 'rounded',
-    searchWidth: value.searchWidth === 600 || value.searchWidth === 720 ? value.searchWidth : 500,
+    searchWidth: value.searchWidth === 360 || value.searchWidth === 600 || value.searchWidth === 720 ? value.searchWidth : 500,
     searchHeight: value.searchHeight === 56 || value.searchHeight === 64 ? value.searchHeight : 48,
     engineDisplay: value.engineDisplay === 'dropdown' || value.engineDisplay === 'list' ? value.engineDisplay : 'auto',
     suggestions: value.suggestions !== false,

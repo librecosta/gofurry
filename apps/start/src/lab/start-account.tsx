@@ -1,5 +1,5 @@
 import { mainLink } from '../navigation'
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { ArrowLeftIcon } from '@phosphor-icons/react/dist/csr/ArrowLeft'
 import { StartHeader } from '../chrome'
 import { useStartPreferences } from '../preferences'
@@ -9,7 +9,8 @@ import { Workspace } from '../workspace'
 import { StartBackground } from '../start-background'
 import { StartSegmentedControl } from '../ui/choice'
 import { WallpaperProvider, useWallpaper } from '../wallpaper-state'
-import { WidgetProvider } from '../widget-state'
+import { WidgetBar } from '../widget-bar'
+import { WidgetProvider, useWidgets } from '../widget-state'
 import tools from './assets/banner-tools.svg?raw'
 import editorial from './assets/banner-editorial.svg?raw'
 import { sample, useSampleURL, longName } from './account-samples'
@@ -31,25 +32,45 @@ const backgrounds = [
   { value: 'dark', label: 'Dark' }, { value: 'scenic', label: 'Scenic' },
 ]
 
-export function StartAccount() {
+export function StartAccount({ minimal }: { minimal: boolean }) {
   return <WallpaperProvider preview><WidgetProvider preview>
-    <QuickAccessProvider previewData={[]}><Preview /></QuickAccessProvider>
+    <QuickAccessProvider previewData={[]}><Preview minimal={minimal} /></QuickAccessProvider>
   </WidgetProvider></WallpaperProvider>
 }
 
-function Preview() {
+function Preview({ minimal }: { minimal: boolean }) {
   const wake = useRef<() => void>(null)
-  const { locale, setLanguage, theme, setTheme, accountButton, setAccountButton, searchMode } = useStartPreferences()
+  const {
+    locale, setLanguage, theme, setTheme, accountButton, setAccountButton,
+    searchMode, setLayout, setShowWeather, setShowHomepageEntry, setQuickAccess,
+  } = useStartPreferences()
+  const { configure } = useWidgets()
+  useLayoutEffect(() => {
+    if (!minimal) return
+    const params = new URLSearchParams(location.search)
+    setLayout({
+      showLogo: false, searchWidth: 360, searchHeight: 48, searchShape: 'pill', searchPosition: 'bottom',
+      searchLayout: 'search-clock', searchMode: params.has('wake') ? 'typing' : 'visible', engineDisplay: 'dropdown',
+      toolbarPosition: 'bottom-right', avatarShape: 'circle', avatarSize: 'large',
+      clockFormat: params.has('12h') ? '12h' : '24h',
+    })
+    setAccountButton('avatar')
+    setShowWeather(false)
+    setShowHomepageEntry(false)
+    setQuickAccess(false)
+    setLanguage(params.get('lang') === 'en' ? 'en' : 'zh-Hans')
+    configure({ layout: 'hidden' })
+  }, [])
   const [fetchedAt] = useState(() => new Date().toISOString())
-  const [mode, setMode] = useState('guest')
-  const [background, setBackground] = useState('theme')
+  const [mode, setMode] = useState(minimal ? 'default' : 'guest')
+  const [background, setBackground] = useState(minimal ? 'scenic' : 'theme')
   const scenery = useSampleURL(background === 'scenic')
   const custom = useSampleURL(mode === 'custom')
   const avatar = custom ? { small: custom, medium: custom, large: custom } : null
   const { resource, choose } = useWallpaper()
   const image = background === 'light' ? light : background === 'dark' ? dark : background === 'scenic' ? scenery : null
   const bright = !resource && (background === 'light' || background === 'scenic' || (background === 'theme' && theme === 'light'))
-  return <main data-gallery-section="account" data-start-gallery className={styles.stage} data-bright={bright || undefined}>
+  return <div data-start-page data-gallery-section={minimal ? 'minimal' : 'account'} data-start-gallery className={styles.stage} data-bright={bright || undefined}>
     {image && !resource && <img className={styles.art} src={image} alt="" />}
     <StartBackground />
     <Desktop wake={wake}>
@@ -60,8 +81,9 @@ function Preview() {
         onAccount: () => window.location.assign(mainLink('/lab/ui/main?section=account&sample=' + mode + '&lang=' + locale, 'en')),
       }} />
       <Workspace wake={wake} />
+      {minimal && <WidgetBar />}
     </Desktop>
-    <div className={styles.tools}>
+    {!minimal && <div className={styles.tools}>
       <a href="./"><ArrowLeftIcon size={15} /> Gallery</a>
       <StartSegmentedControl label="Account state" value={mode} onChange={setMode} choices={accounts} />
       <StartSegmentedControl label="Account button" value={accountButton} onChange={setAccountButton}
@@ -72,6 +94,6 @@ function Preview() {
       }} />
       <StartSegmentedControl label="Language" value={locale} onChange={value => setLanguage(value === 'zh' ? 'zh-Hans' : 'en')} choices={[{ value: 'zh', label: '中文' }, { value: 'en', label: 'EN' }]} />
       <StartSegmentedControl label="Preview theme" value={theme} onChange={setTheme} choices={[{ value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]} />
-    </div>
-  </main>
+    </div>}
+  </div>
 }

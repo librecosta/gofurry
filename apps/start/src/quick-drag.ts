@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type TouchEvent as ReactTouchEvent } from 'react'
 import { useMotionValue } from 'motion/react'
 import { useQuickAccess } from './quick-access-data'
-import type { quickLayout } from './quick-layout'
+import { quickSlot, type quickLayout } from './quick-layout'
 import { desktopMove, folderLimit, orderFor, reordered, siteLimit, type Order } from './quick-model'
 import { canCreateShortcut } from './shortcut-id'
 
@@ -102,7 +102,7 @@ export function useQuickDrag(options: Options) {
       last = point
       const px = point.clientX, py = point.clientY
       if (paging && bounds) {
-        const { capacity, cols, rows, tileWidth, tileHeight, gap, rowGap, vertical } = paging.layout
+        const { capacity, cols, rows, tileWidth, tileHeight, gap, rowGap } = paging.layout
         const x = px - bounds.left, y = py - bounds.top
         const zone = Math.min(40, bounds.width * .3)
         const side = x <= zone ? -1 : x >= bounds.width - zone ? 1 : 0
@@ -115,7 +115,7 @@ export function useQuickDrag(options: Options) {
         // button. Both resolve to the end of the actual shortcuts.
         const col = Math.max(0, Math.min(cols - 1, Math.floor((x + gap / 2) / (tileWidth + gap))))
         const row = Math.max(0, Math.min(rows - 1, Math.floor((y + rowGap / 2) / (tileHeight + rowGap))))
-        const slot = vertical ? col * rows + row : row * cols + col
+        const slot = quickSlot(paging.layout, col, row)
         dest = valid ? Math.min(order.length - 1, page * capacity + slot) : -1
         draw(dest < 0 ? origin : dest)
         return

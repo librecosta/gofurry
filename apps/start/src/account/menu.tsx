@@ -8,7 +8,7 @@ import { UserIcon } from '@phosphor-icons/react/dist/csr/User'
 import { CheckIcon } from '@phosphor-icons/react/dist/csr/Check'
 import { CopyIcon } from '@phosphor-icons/react/dist/csr/Copy'
 import { WarningCircleIcon } from '@phosphor-icons/react/dist/csr/WarningCircle'
-import type { Locale } from '../preferences'
+import { type Locale, useStartPreferences, toolbarPlacement } from '../preferences'
 import { Avatar } from './avatar'
 import { useCopy } from '../use-copy'
 import { useMotionTiming } from '../motion'
@@ -47,6 +47,7 @@ type Props = {
 
 export function AccountMenu({ locale, profile, trigger, buttonIcon, buttonLabel, triggerClass, popupClass, open, onOpenChange,
   onAccount, onPreferences, onLogout, signingOut, sideOffset = 8 }: Props) {
+  const { avatarSize, avatarShape, toolbarPosition } = useStartPreferences()
   const m = accountText[locale]
   const name = displayName(profile, locale)
   const popup = useRef<HTMLDivElement>(null)
@@ -75,10 +76,10 @@ export function AccountMenu({ locale, profile, trigger, buttonIcon, buttonLabel,
   }}>
     <Popover.Trigger ref={trigger} aria-label={buttonLabel ?? m.menu} openOnHover delay={160} closeDelay={180}
       onPointerEnter={clearLeave} onPointerLeave={leave} className={cx(!buttonIcon && styles.trigger, triggerClass)}>
-      {buttonIcon ?? <Avatar avatar={profile.avatar} size={32} shape="soft-square" />}
+      {buttonIcon ?? <Avatar avatar={profile.avatar} size={avatarSize === 'large' ? 40 : 32} shape={avatarShape} />}
     </Popover.Trigger>
     <AnimatePresence>{open && <Popover.Portal keepMounted>
-      <Popover.Positioner positionMethod="fixed" sideOffset={sideOffset} align="end" collisionPadding={8} className={styles.positioner}>
+      <Popover.Positioner positionMethod="fixed" sideOffset={sideOffset} {...toolbarPlacement(toolbarPosition)} collisionPadding={12} className={styles.positioner}>
         <Popover.Popup ref={popup} lang={locale} finalFocus={() => restoreFocus(trigger.current)} initialFocus={type => type === 'keyboard' ? account.current : popup.current}
           onPointerEnter={clearLeave} onPointerLeave={leave}
           className={cx(styles.popup, popupClass)}

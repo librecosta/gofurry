@@ -24,6 +24,7 @@ test('start color theme follows its own preference and restores saved preference
   const html = page.locator('html')
   await expect(html).toHaveAttribute('data-start-color-theme', 'original')
   await settings(page)
+  await page.getByRole('tab', { name: 'Materials' }).click()
   const colors = page.getByRole('radiogroup', { name: 'Color Theme' })
   await colors.getByRole('radio', { name: 'Original' }).focus()
   await page.keyboard.press('ArrowRight')
@@ -35,8 +36,10 @@ test('start color theme follows its own preference and restores saved preference
 
   const persisted = await context.storageState()
   expect(persisted.cookies.find(item => item.name === cookie)?.value).toBe('lagoon')
+  await page.getByRole('tab', { name: 'General' }).click()
   await page.getByRole('radio', { name: '简体中文' }).click()
   await expect(page).toHaveURL('/start/')
+  await page.getByRole('tab', { name: '材质' }).click()
   const localized = page.getByRole('radiogroup', { name: '配色主题' })
   await expect(localized.getByRole('radio')).toHaveText(['原色', '琥珀', '冰川', '暮色', '玫瑰', '海湾', '岩灰', '沙丘', '陶土', '靛蓝', '松林', '可可'])
   await expect(localized.getByRole('radio', { name: '海湾' })).toBeChecked()
@@ -71,7 +74,7 @@ test('start material: Solid restores saved preferences on mount and reaches floa
 
   await page.goto(englishPath)
   await settings(page)
-  await page.getByRole('tab', { name: 'Advanced' }).click()
+  await page.getByRole('tab', { name: 'Materials' }).click()
   await expect(page.getByRole('radio', { name: 'Solid', exact: true })).toBeChecked()
   await page.getByRole('radio', { name: 'Liquid Glass' }).click()
   await expect(page.locator('form [data-start-liquid="search"]')).toHaveCount(1)
@@ -317,7 +320,7 @@ test('start: settings feedback follows deployment and copies contact details in 
     await opened.close()
   }
 
-  await dialog.getByRole('tab', { name: 'Basic' }).click()
+  await dialog.getByRole('tab', { name: 'General' }).click()
   await dialog.getByRole('radio', { name: '简体中文', exact: true }).click()
   await expect(page).toHaveURL('/start/')
   await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' })

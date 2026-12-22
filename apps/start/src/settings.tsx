@@ -1,6 +1,6 @@
 import { restoreFocus } from './desktop-input'
 import { useQuickAccess } from './quick-access-data'
-import { SearchSettings, QuickSettings } from './layout-settings'
+import { SearchSettings, QuickSettings, ToolbarPlacement } from './layout-settings'
 import { cx } from './styles/classes'
 import { useImperativeHandle, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { AnimatePresence, LayoutGroup, motion } from 'motion/react'
@@ -42,7 +42,7 @@ export function StartSettings({ open, setOpen, anchor }: {
 }) {
   const {
     locale, themePreference, language, setLanguage, showHomepageEntry, setShowHomepageEntry,
-    showWeather, setShowWeather, accountButton, setAccountButton, startMaterial, setStartMaterial, colorTheme, setColorTheme,
+    showLogo, setLayout, avatarSize, avatarShape, showWeather, setShowWeather, accountButton, setAccountButton, startMaterial, setStartMaterial, colorTheme, setColorTheme,
   } = useStartPreferences()
   const m = useStartMessages()
   const q = useQuickMessages()
@@ -62,9 +62,6 @@ export function StartSettings({ open, setOpen, anchor }: {
     setTab(target)
     setOpen(true)
   })
-  const colorPicker = <fieldset className={styles.field}><legend className={styles.label}>{m.colorTheme}</legend>
-    <ColorThemePicker label={m.colorTheme} value={colorTheme} onChange={setColorTheme} />
-  </fieldset>
   const layoutId = useId()
   const transition = useStartMotion()
   const selectionTransition = useStartMotion(0.4)
@@ -86,7 +83,7 @@ export function StartSettings({ open, setOpen, anchor }: {
         </div>
         <LayoutGroup id={layoutId}><Tabs.Root value={tab} onValueChange={(value) => setTab(String(value))}>
           <Tabs.List aria-label={m.settings} activateOnFocus className={styles.tabs}>
-            {Object.entries({ basic: m.basic, advanced: m.advanced, search: q.search, quick: q.quick, widgets, feedback: m.feedback.tab }).map(([value, label]) =>
+            {Object.entries({ basic: m.basic, materials: m.materials, search: q.search, quick: q.quick, widgets, feedback: m.feedback.tab }).map(([value, label]) =>
               <Tabs.Tab key={value} value={value} className={styles.tab}>{label}
                 {tab === value && <motion.span layoutId="tab" data-settings-tab-indicator className={styles.tabIndicator} transition={selectionTransition} />}
               </Tabs.Tab>)}
@@ -110,22 +107,35 @@ export function StartSettings({ open, setOpen, anchor }: {
                   { value: 'dark', label: <><MoonIcon size={16} aria-hidden="true" />{m.dark}</> },
                 ]} />
               </fieldset>
-              {tab === 'basic' && colorPicker}
+              <label className={styles.quickSetting}>{m.showLogo}<StartSwitch checked={showLogo} onCheckedChange={showLogo => setLayout({ showLogo })} /></label>
+              <label className={styles.quickSetting}>{m.showHomepageEntry}<StartSwitch checked={showHomepageEntry} onCheckedChange={setShowHomepageEntry} /></label>
               <label className={styles.quickSetting}>{m.showWeather}<StartSwitch checked={showWeather} onCheckedChange={setShowWeather} /></label>
+              <ToolbarPlacement />
               <fieldset className={styles.field}><legend className={styles.label}>{m.accountButton}</legend>
                 <StartSegmentedControl label={m.accountButton} value={accountButton} onChange={setAccountButton}
                   choices={[{ value: 'avatar', label: m.avatar }, { value: 'settings', label: m.settingsIcon }]} />
               </fieldset>
+              {accountButton === 'avatar' && <>
+                <fieldset className={styles.field}><legend className={styles.label}>{m.avatarShape}</legend>
+                  <StartSegmentedControl label={m.avatarShape} value={avatarShape} onChange={avatarShape => setLayout({ avatarShape })}
+                    choices={[{ value: 'soft-square', label: m.square }, { value: 'circle', label: m.circle }]} />
+                </fieldset>
+                <fieldset className={styles.field}><legend className={styles.label}>{m.avatarSize}</legend>
+                  <StartSegmentedControl label={m.avatarSize} value={avatarSize} onChange={avatarSize => setLayout({ avatarSize })}
+                    choices={[{ value: 'standard', label: q.standard }, { value: 'large', label: q.large }]} />
+                </fieldset>
+              </>}
               <button type="button" data-open-wallpapers className={styles.wallpaperSetting} onClick={() => { pendingLibrary.current = true; setOpen(false) }}><span>{locale === 'zh' ? '背景' : 'Background'}</span><span>{locale === 'zh' ? ({ random: '随机', fixed: '固定', off: '关闭' }[preference?.mode ?? 'random']) : preference?.mode ?? 'random'} <CaretRightIcon size={14} /></span></button>
             </Tabs.Panel>
-            <Tabs.Panel value="advanced" keepMounted className={styles.panel}>
-              {tab === 'advanced' && colorPicker}
+            <Tabs.Panel value="materials" keepMounted className={styles.panel}>
+              <fieldset className={styles.field}><legend className={styles.label}>{m.colorTheme}</legend>
+                <ColorThemePicker label={m.colorTheme} value={colorTheme} onChange={setColorTheme} />
+              </fieldset>
               <fieldset className={styles.field}><legend className={styles.label}>{m.material.label}</legend>
                 <StartSegmentedControl label={m.material.label} value={startMaterial} onChange={setStartMaterial} wrap
                   choices={startMaterials.map(value => ({ value, label: m.material[value] }))} />
                 <MaterialControls />
               </fieldset>
-              <label className={styles.quickSetting}>{m.showHomepageEntry}<StartSwitch checked={showHomepageEntry} onCheckedChange={setShowHomepageEntry} /></label>
             </Tabs.Panel>
             <Tabs.Panel value="search" className={styles.panel}><SearchSettings /></Tabs.Panel>
             <Tabs.Panel value="quick" className={styles.panel}><QuickSettings manage={() => { pendingQuick.current = true; setOpen(false) }} /></Tabs.Panel>

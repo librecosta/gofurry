@@ -25,7 +25,7 @@ export default function StartGallery() {
     return () => window.removeEventListener('popstate', change)
   }, [])
   const { theme, setTheme, startMaterial, setStartMaterial, colorTheme, setColorTheme } = useStartPreferences()
-  if (section === 'account') return <StartAccount />
+  if (section === 'account' || section === 'minimal') return <StartAccount key={section} minimal={section === 'minimal'} />
   const Section = startSectionViews[section]
   return <div className={layout.shell} lang="en">
     <header className={layout.header}>

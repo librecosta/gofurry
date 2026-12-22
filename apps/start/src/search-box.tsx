@@ -7,6 +7,7 @@ import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGl
 import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown'
 import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import { useStartSurface } from './ui/start-material'
+import { SearchClock } from './search-clock'
 import { useStartPreferences } from './preferences'
 import styles from './search.module.scss'
 import { useStartMessages } from './messages'
@@ -20,9 +21,11 @@ const address = /^(?:https?:|[a-z][a-z\d+.-]*:\/\/|javascript:|data:|file:|vbscr
 const compactSearch = '(max-width: 767px), (max-height: 379px)'
 const loginDraft = 'gf-start-login-draft'
 
-export function SearchBox({ rememberSearch }: { rememberSearch?: Ref<() => void> }) {
+export function SearchBox({ rememberSearch, wakeClock, solo }: {
+  rememberSearch?: Ref<() => void>; wakeClock?: () => void; solo?: boolean
+}) {
   const hoverTransition = useStartMotion(0.3)
-  const { locale, quickAccess, searchShape, searchWidth, searchHeight, engineDisplay, suggestions: suggest } = useStartPreferences()
+  const { locale, quickAccess, searchLayout, searchShape, searchWidth, searchHeight, engineDisplay, suggestions: suggest } = useStartPreferences()
   const dropdown = engineDisplay === 'dropdown' || (engineDisplay === 'auto' && quickAccess)
   const m = useStartMessages()
   const [mobile, setMobile] = useState<boolean | null>(null)
@@ -204,6 +207,9 @@ export function SearchBox({ rememberSearch }: { rememberSearch?: Ref<() => void>
     const end = index + suggestions.query.length
     return <span>{phrase.slice(0, index)}<mark className={styles.highlight}>{phrase.slice(index, end)}</mark>{phrase.slice(end)}</span>
   }
+  useEffect(() => {
+    if (solo) { cancelRequest(); closePanel() }
+  }, [solo])
   const defaultAction = 'https://www.bing.com/search'
   const searchGlass = useStartSurface('search')
   return <div ref={shell} data-start-search data-quick-enabled={quickAccess} className={cx(styles.shell, dropdown && styles.dropdown)}
@@ -211,7 +217,7 @@ export function SearchBox({ rememberSearch }: { rememberSearch?: Ref<() => void>
     onBlur={(event) => {
       if (!event.currentTarget.contains(event.relatedTarget)) { cancelRequest(); closePanel() }
     }}>
-    <div className={styles.anchor}>
+    <div className={styles.anchor} inert={solo} aria-hidden={solo || undefined}>
     <form noValidate data-search-shape={searchShape} role="search" aria-label={m.search} method="get" action={defaultAction} target="_blank" rel="noopener noreferrer" acceptCharset="UTF-8"
       onSubmit={(event) => { event.preventDefault(); submit(panel === 'suggestions' && active >= 0 ? suggestions.items[active] : keyword) }}
       data-start-transparent={searchGlass.props['data-start-transparent']}
@@ -263,7 +269,8 @@ export function SearchBox({ rememberSearch }: { rememberSearch?: Ref<() => void>
             onClick={() => submit(phrase)} className={cx(styles.option, styles.optionBase, active === index && styles.selected)}>{highlighted(phrase)}</button>)}
       </SearchPanel>}</AnimatePresence>
     </div>
-    {!dropdown && <div role="group" aria-label={m.platforms} data-desktop-platforms onKeyDown={groupKeys} className={styles.desktopPlatforms}>
+    {searchLayout === 'search-clock' && <SearchClock wake={wakeClock} />}
+    {!dropdown && <div inert={solo} aria-hidden={solo || undefined} role="group" aria-label={m.platforms} data-desktop-platforms onKeyDown={groupKeys} className={styles.desktopPlatforms}>
       {platforms.map((item) => <button key={item.id} type="button" aria-pressed={selected === item.id}
         onClick={() => choosePlatform(item.id)} className={cx(styles.chip, styles.platform, selected === item.id && styles.selected)}>{item.name[locale]}</button>)}
     </div>}

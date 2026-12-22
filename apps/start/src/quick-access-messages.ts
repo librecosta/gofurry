@@ -3,9 +3,11 @@ import { useStartPreferences } from './preferences'
 const messages = {
   zh: {
     search: '搜索', mode: '显示方式', visible: '始终显示', typing: '输入唤醒', hidden: '隐藏',
+    searchLayout: '搜索区域布局', searchOnly: '仅搜索', withClock: '搜索与时间', bottom: '底部',
+    timeFormat: '时间格式', hour24: '24 小时制', hour12: '12 小时制',
     shape: '搜索框形状', rounded: '圆角矩形', pill: '胶囊',
     position: '搜索框位置', upper: '靠上', center: '居中', width: '搜索框宽度', height: '搜索框高度',
-    engines: '搜索引擎', auto: '自动', list: '下方列表', dropdown: '框内下拉', suggestions: '显示搜索建议',
+    engines: '搜索引擎', auto: '自动', above: '上方列表', list: '下方列表', dropdown: '框内下拉', suggestions: '显示搜索建议',
     quick: '快捷访问', toggle: '显示快捷访问', title: '管理快捷访问', close: '关闭快捷访问', launcher: '快捷访问',
     done: '完成', settings: '快捷访问设置', back: '返回快捷访问', open: '打开', more: '更多操作',
     pin: '添加到桌面', unpin: '从桌面移除', also: '同时显示在桌面', first: '添加你的第一个网站',
@@ -23,9 +25,11 @@ const messages = {
   },
   en: {
     search: 'Search', mode: 'Display', visible: 'Always visible', typing: 'Show on typing', hidden: 'Hidden',
+    searchLayout: 'Search layout', searchOnly: 'Search only', withClock: 'Search & clock', bottom: 'Bottom',
+    timeFormat: 'Time format', hour24: '24-hour', hour12: '12-hour',
     shape: 'Search box shape', rounded: 'Rounded', pill: 'Pill',
     position: 'Search position', upper: 'Upper', center: 'Center', width: 'Search width', height: 'Search height',
-    engines: 'Search engines', auto: 'Auto', list: 'List below', dropdown: 'Dropdown', suggestions: 'Show search suggestions',
+    engines: 'Search engines', auto: 'Auto', above: 'List above', list: 'List below', dropdown: 'Dropdown', suggestions: 'Show search suggestions',
     quick: 'Quick access', toggle: 'Show quick access', title: 'Manage quick access', close: 'Close Quick Access', launcher: 'Quick Access',
     done: 'Done', settings: 'Quick access settings', back: 'Back to Quick Access', open: 'Open', more: 'More actions',
     pin: 'Add to desktop', unpin: 'Remove from desktop', also: 'Also show on desktop', first: 'Add your first site',

@@ -14,17 +14,17 @@
 .header {
   position: absolute;
   top: max(24px, env(safe-area-inset-top));
-  inset-inline: 32px;
+  inset-inline: max(32px, env(safe-area-inset-left), env(safe-area-inset-right));
   z-index: 2;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  @media (max-width: 767px) { top: max(16px, env(safe-area-inset-top)); }
-  @media (max-width: 767px) { inset-inline: 16px; }
+  pointer-events: none;
+  @media (max-width: 767px) {
+    top: max(16px, env(safe-area-inset-top));
+    inset-inline: max(16px, env(safe-area-inset-left), env(safe-area-inset-right));
+  }
 }
 
 .brandTrigger {
+  pointer-events: auto;
   display: grid;
   place-items: center;
   flex-shrink: 0;
@@ -52,6 +52,13 @@
 }
 
 .actions {
+  pointer-events: auto;
+  position: absolute;
+  width: max-content;
+  left: var(--toolbar-x);
+  right: 0;
+  top: var(--toolbar-y, 0px);
+  align-items: center;
   display: flex;
   gap: 8px;
   @media (max-width: 767px) { gap: 6px; }
@@ -135,3 +142,5 @@
   font-size: 13px;
   line-height: 1.4;
 }
+
+.avatar.large { width: 40px; height: 40px; }

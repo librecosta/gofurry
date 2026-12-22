@@ -79,7 +79,8 @@ export function DragPreview({ drag }: { drag: ReturnType<typeof useQuickDrag> })
 
 export type TileAction = 'open' | 'edit' | 'rename' | 'delete' | 'dissolve' | 'combine' | 'move' | 'out'
 
-export function QuickTile({ id, scope, index, editing, showName = true, drag, onAction }: {
+export function QuickTile({ id, cell, scope, index, editing, showName = true, drag, onAction }: {
+  cell?: { gridColumn: number; gridRow: number }
   id: string; scope: Order; index: number; editing?: boolean; showName?: boolean
   drag?: ReturnType<typeof useQuickDrag>['preview']
   onAction: (action: TileAction, entry: QuickEntry, trigger: HTMLElement) => void
@@ -143,7 +144,7 @@ export function QuickTile({ id, scope, index, editing, showName = true, drag, on
     </StartContextMenu>
   </div>
 
-  return <motion.div ref={container} data-quick-id={id} data-quick-site={!folder || undefined} data-quick-folder={folder || undefined}
+  return <motion.div ref={container} style={cell} data-quick-id={id} data-quick-site={!folder || undefined} data-quick-folder={folder || undefined}
     data-site-key={folder ? undefined : siteKey(entry.url)} data-source={drag?.id === id || drag?.group?.includes(id) || undefined}
     className={styles.entry} layout="position" transition={timing}>
     {!showName || entry.name.length > 10 ? <StartTooltip trigger={tile}>{entry.name}</StartTooltip> : tile}

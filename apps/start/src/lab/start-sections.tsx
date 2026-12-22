@@ -42,7 +42,7 @@ export const startSectionViews = {
   launcher: Launcher,
   widgets: Widgets,
   catalog: Catalog,
-} satisfies Record<Exclude<StartSection, 'account'>, () => ReactNode>
+} satisfies Record<Exclude<StartSection, 'account' | 'minimal'>, () => ReactNode>
 
 function Materials() {
   const { startMaterial: kind, materials, commitMaterials } = useStartPreferences()

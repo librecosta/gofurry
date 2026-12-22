@@ -14,7 +14,7 @@ export type Launch = {
   rename?: boolean
 }
 
-type ShowSettings = (target?: 'quick' | 'basic' | 'advanced' | 'wallpaper') => void
+type ShowSettings = (target?: 'quick' | 'basic' | 'materials' | 'wallpaper') => void
 
 type Context = {
   data: QuickData
