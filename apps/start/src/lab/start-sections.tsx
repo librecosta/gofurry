@@ -20,7 +20,7 @@ import controls from '../ui/controls.module.scss'
 import overlays from '../ui/overlays.module.scss'
 import styles from './start.module.scss'
 import { ColorTokensSample } from './start-color-tokens'
-import { ButtonSample, ChipsSample, FieldsSample, LoadingSample, NativeSample, PaginationSample, QuickAccessSample, RangeSample, SearchSample, TabsSample, WallpaperSample, WidgetSample } from './start-samples'
+import { ButtonSample, FieldsSample, LoadingSample, NativeSample, PaginationSample, QuickAccessSample, RangeSample, SearchSample, TabsSample, WallpaperSample, WidgetSample } from './start-samples'
 import { ComboboxSample, ContextMenuSample, CopySample, SortableSample, ToastSample, TooltipSample } from './start-interaction-samples'
 import type { StartSection } from './sections'
 
@@ -155,10 +155,6 @@ function Navigation() {
       code={'<StartPagination variant="numbered" page={page} pages={total} onChange={setPage} />\n<StartPagination variant="compact" page={page} pages={total} onChange={setPage} />'}>
       <PaginationSample />
     </Example>
-    <Example heading="Category chips" source="ui/category-chip.tsx" used="Start search categories"
-      code={'<StartCategoryChip selected={active} onClick={choose}>Images</StartCategoryChip>'}>
-      <ChipsSample />
-    </Example>
   </Section>
 }
 
@@ -198,7 +194,7 @@ function Catalog() {
           <li><a href="?section=choices">Combobox, segmented control, radio, switch, checkbox and slider</a></li>
           <li><a href="?section=overlays">Context menu, keyboard shortcut, tooltip, popover, menu and dialog</a></li>
           <li><a href="?section=feedback">Toast, copy button, notice, progress, spinner, skeleton and empty state</a></li>
-          <li><a href="?section=navigation">Tabs, pagination and category chips</a></li>
+          <li><a href="?section=navigation">Tabs and pagination</a></li>
           <li><a href="?section=compositions">Sortable list, search, quick access, wallpaper cards and widget panels</a></li>
         </ul>
       </div>
@@ -229,7 +225,7 @@ function Example({ heading, source, used, code, children, wide }: {
     <p>{used}</p>
     <div className={styles.stage}>{children}</div>
     <div className={styles.meta}>
-      <span className={styles.sourceLinks}>{links.map(([label, path]) => <a key={path} href={repo + path} target="_blank" rel="noreferrer">{label} ↗</a>)}</span>
+      <span className={styles.sourceLinks}>{links.map(([label, path]) => <a key={path} href={repo + path} target="_blank" rel="noopener noreferrer">{label} ↗</a>)}</span>
       <details><summary>Usage</summary><pre><code>{code}</code></pre></details>
     </div>
   </article>

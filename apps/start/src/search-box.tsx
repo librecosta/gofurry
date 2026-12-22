@@ -1,30 +1,29 @@
 import { withRequestSignal } from '@gofurry/account/request-signal'
 import { cx } from './styles/classes'
-import { useImperativeHandle, useEffect, useLayoutEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type KeyboardEventHandler, type ReactNode, type Ref } from 'react'
+import { useImperativeHandle, useEffect, useLayoutEffect, useId, useRef, useState, type KeyboardEvent, type KeyboardEventHandler, type ReactNode, type Ref } from 'react'
 import { AnimatePresence, motion, useIsPresent } from 'motion/react'
 import { useStartMotion } from './ui/motion'
 import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGlass'
 import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown'
-import { CaretLeftIcon } from '@phosphor-icons/react/dist/csr/CaretLeft'
-import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight'
 import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import { QuickAccess } from './quick-access'
 import { useStartSurface } from './ui/start-material'
-import { StartCategoryChip } from './ui/category-chip'
 import { useStartPreferences } from './preferences'
 import styles from './search.module.scss'
 import { useStartMessages } from './messages'
-import { categories, availablePlatforms, resolveSelection, searchURL, type Category } from './search-platforms'
+import { externalURL } from '@gofurry/browser/external-url'
+import { platforms, resolvePlatform, searchURL } from './search-platforms'
 
 type Panel = 'platforms' | 'suggestions' | null
 type Suggestions = { query: string; items: string[] }
 
+const address = /^(?:https?:|[a-z][a-z\d+.-]*:\/\/|javascript:|data:|file:|vbscript:|blob:|\/\/)/i
 const loginDraft = 'gf-start-login-draft'
 
 export function SearchBox({ rememberSearch }: { rememberSearch?: Ref<() => void> }) {
   const hoverTransition = useStartMotion(0.3)
   const validationTransition = useStartMotion(0.18)
-  const { locale, quickAccess, contentPreference, restrictedSearch, showFurrySearch } = useStartPreferences()
+  const { locale, quickAccess } = useStartPreferences()
   const m = useStartMessages()
   const [mobile, setMobile] = useState<boolean | null>(null)
   const [platformWidth, setPlatformWidth] = useState<number>()
@@ -32,7 +31,7 @@ export function SearchBox({ rememberSearch }: { rememberSearch?: Ref<() => void>
   const platformMeasured = useRef(false)
   const [tailHeight, setTailHeight] = useState<number>()
   const tailTransition = useStartMotion()
-  const [selection, setSelection] = useState<{ category: Category; id: string }>({ category: 'search', id: 'bing' })
+  const [target, setTarget] = useState(platforms[0])
   const [keyword, setKeyword] = useState('')
   const [emptySearch, setEmptySearch] = useState(false)
   const [panel, setPanel] = useState<Panel>(null)
@@ -50,12 +49,10 @@ export function SearchBox({ rememberSearch }: { rememberSearch?: Ref<() => void>
   const panelRef = useRef<Panel>(null)
   const scheduled = useRef('')
   const focusPicker = useRef(false)
-  const categoryTrack = useRef<HTMLDivElement>(null)
   const skipFocusRequest = useRef(false)
-  const [categoryEdges, setCategoryEdges] = useState({ left: false, right: false })
   useImperativeHandle(rememberSearch, () => () => {
-    try { sessionStorage.setItem(loginDraft, JSON.stringify({ keyword, selection })) } catch { /* Optional draft. */ }
-  }, [keyword, selection])
+    try { sessionStorage.setItem(loginDraft, JSON.stringify({ keyword, selection: { id: target.id } })) } catch { /* Optional draft. */ }
+  }, [keyword, target])
   useEffect(() => {
     if (!rememberSearch) return
     try {
@@ -64,24 +61,12 @@ export function SearchBox({ rememberSearch }: { rememberSearch?: Ref<() => void>
       if (!raw) return
       const draft = JSON.parse(raw)
       if (typeof draft.keyword === 'string') setKeyword(draft.keyword)
-      const target = draft.selection
-      if (categories.includes(target?.category) && typeof target.id === 'string') setSelection(target)
+      setTarget(resolvePlatform(draft.selection?.id))
     } catch { /* Ignore unavailable storage or a corrupt draft. */ }
   }, [rememberSearch])
   const panelId = useId()
   const validationId = useId()
-  const catalog = useMemo(() => availablePlatforms(showFurrySearch, contentPreference === 'NSFW' ? restrictedSearch : undefined),
-    [contentPreference, restrictedSearch, showFurrySearch])
-  // Resolve synchronously: no render or submit can use a hidden/missing target.
-  const { category, target, choices: available } = resolveSelection(catalog, selection.category, selection.id)
   const selected = target.id
-  useEffect(() => {
-    setSelection(previous => {
-      const next = resolveSelection(catalog, previous.category, previous.id)
-      return previous.category === next.category && previous.id === next.target.id ? previous : { category: next.category, id: next.target.id }
-    })
-    cancelRequest(); closePanel()
-  }, [catalog])
 
   useLayoutEffect(() => {
     let active = true
@@ -91,8 +76,7 @@ export function SearchBox({ rememberSearch }: { rememberSearch?: Ref<() => void>
       const range = document.createRange(); range.selectNodeContents(name)
       const css = getComputedStyle(inner)
       const width = range.getBoundingClientRect().width + parseFloat(css.paddingLeft) + parseFloat(css.paddingRight) + parseFloat(css.columnGap) + inner.querySelector('svg')!.getBoundingClientRect().width
-      // Establish Motion's numeric starting size before the first hydrated paint.
-      // SSR still uses CSS for the remembered preference and mobile breakpoint.
+      // Establish Motion's numeric starting size before the first paint.
       if (!platformMeasured.current) {
         trigger.current?.style.setProperty('--platform-size', `${quickAccess || matchMedia('(max-width: 767px)').matches ? width : 0}px`)
         platformMeasured.current = true
@@ -102,21 +86,6 @@ export function SearchBox({ rememberSearch }: { rememberSearch?: Ref<() => void>
     measure(); void document.fonts.ready.then(measure)
     return () => { active = false }
   }, [target.name[locale]])
-
-  useEffect(() => {
-    const track = categoryTrack.current!
-    let active = true
-    const measure = () => {
-      if (!active) return
-      const focused = track.contains(document.activeElement) ? document.activeElement : track.querySelector('[aria-pressed="true"]')
-      if (focused instanceof HTMLButtonElement) revealCategory(focused)
-      updateCategoryEdges()
-    }
-    const observer = new ResizeObserver(measure)
-    observer.observe(track); observer.observe(track.firstElementChild!)
-    void document.fonts.ready.then(measure)
-    return () => { active = false; observer.disconnect() }
-  }, [showFurrySearch])
 
   useEffect(() => {
     const query = matchMedia('(max-width: 767px)')
@@ -150,19 +119,6 @@ export function SearchBox({ rememberSearch }: { rememberSearch?: Ref<() => void>
   }, [active, panel])
 
   function showPanel(next: Panel) { panelRef.current = next; setPanel(next) }
-  function updateCategoryEdges() {
-    const track = categoryTrack.current
-    if (!track) return
-    const next = { left: track.scrollLeft > 1, right: track.scrollLeft + track.clientWidth < track.scrollWidth - 1 }
-    setCategoryEdges((old) => old.left === next.left && old.right === next.right ? old : next)
-  }
-  function revealCategory(button: HTMLButtonElement) {
-    const track = categoryTrack.current!
-    const gutter = track.scrollWidth > track.clientWidth ? 20 : 0
-    const item = button.getBoundingClientRect(), bounds = track.getBoundingClientRect()
-    if (item.left < bounds.left + gutter) track.scrollLeft -= bounds.left + gutter - item.left
-    else if (item.right > bounds.right - gutter) track.scrollLeft += item.right - bounds.right + gutter
-  }
   function closePanel() { showPanel(null); setActive(-1) }
   function cancelRequest() {
     sequence.current++
@@ -176,7 +132,7 @@ export function SearchBox({ rememberSearch }: { rememberSearch?: Ref<() => void>
     // compositionend can be followed by an identical input event.
     if (scheduled.current === query && query) return
     cancelRequest(); closePanel()
-    if (category !== 'search' || composing.current || !query || [...query].length > 128) return
+    if (composing.current || !query || address.test(query) || [...query].length > 128) return
     scheduled.current = query
     const id = sequence.current
     timer.current = setTimeout(async () => {
@@ -203,15 +159,8 @@ export function SearchBox({ rememberSearch }: { rememberSearch?: Ref<() => void>
       finally { if (id === sequence.current) { pending.current = null; scheduled.current = ''; timer.current = null } }
     }, 600)
   }
-  function chooseCategory(next: Category, button: HTMLButtonElement) {
-    cancelRequest(); closePanel()
-    const resolved = resolveSelection(catalog, next, '')
-    setSelection({ category: resolved.category, id: resolved.target.id })
-    revealCategory(button)
-  }
   function choosePlatform(id: string, fromMobile = false) {
-    if (!available.some(item => item.id === id)) return
-    setSelection({ category, id })
+    setTarget(resolvePlatform(id))
     if (fromMobile) { cancelRequest(); closePanel(); trigger.current?.focus({ preventScroll: true }) }
   }
   function groupKeys(event: KeyboardEvent<HTMLElement>) {
@@ -237,7 +186,10 @@ export function SearchBox({ rememberSearch }: { rememberSearch?: Ref<() => void>
     }
     setEmptySearch(false)
     cancelRequest(); closePanel()
-    window.open(searchURL(target, value, locale), '_blank', 'noopener,noreferrer')
+    const query = value.trim()
+    // A suggestion is always a keyword. Only a typed address may navigate directly.
+    const url = value === keyword && address.test(query) ? externalURL(query)?.href : searchURL(target, query)
+    if (url) window.open(url, '_blank', 'noopener,noreferrer')
   }
   function inputKeys(event: KeyboardEvent<HTMLInputElement>) {
     if (composing.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) {
@@ -265,17 +217,6 @@ export function SearchBox({ rememberSearch }: { rememberSearch?: Ref<() => void>
     onBlur={(event) => {
       if (!event.currentTarget.contains(event.relatedTarget)) { cancelRequest(); closePanel() }
     }}>
-    <div className={styles.categoryViewport}>
-    <div ref={categoryTrack} data-category-track onScroll={updateCategoryEdges} className={cx(styles.categoryTrack, categoryEdges.left && styles.fadeLeft, categoryEdges.right && styles.fadeRight, categoryEdges.left && categoryEdges.right && styles.fadeBoth)}>
-      <div role="group" aria-label={m.categories} aria-description={categoryEdges.left || categoryEdges.right ? m.moreCategories : undefined} data-categories onKeyDown={groupKeys}
-        onFocusCapture={(event) => { if (event.target instanceof HTMLButtonElement) revealCategory(event.target) }} className={styles.categories}>
-        {categories.filter(id => catalog.some(item => item.category === id)).map(id => <StartCategoryChip key={id}
-          selected={category === id} onClick={event => chooseCategory(id, event.currentTarget)}>{m.category[id]}</StartCategoryChip>)}
-      </div>
-    </div>
-    {categoryEdges.left && <span aria-hidden="true" data-category-edge="left" className={cx(styles.edge, styles.edgeLeft)}><CaretLeftIcon size={12} /></span>}
-    {categoryEdges.right && <span aria-hidden="true" data-category-edge="right" className={cx(styles.edge, styles.edgeRight)}><CaretRightIcon size={12} /></span>}
-    </div>
     <div className={styles.anchor}>
     <form role="search" aria-label={m.search} method="get" action={defaultAction} target="_blank" rel="noopener noreferrer" acceptCharset="UTF-8"
       onSubmit={(event) => { event.preventDefault(); submit(panel === 'suggestions' && active >= 0 ? suggestions.items[active] : keyword) }}
@@ -285,7 +226,7 @@ export function SearchBox({ rememberSearch }: { rememberSearch?: Ref<() => void>
       {searchGlass.binding}
       <motion.button ref={trigger} type="button" data-mobile-platform-trigger initial={false}
         animate={mobile === null || platformWidth === undefined ? undefined : { '--platform-size': `${quickAccess || mobile ? platformWidth : 0}px`, opacity: quickAccess || mobile ? 1 : 0 }} transition={tailTransition} aria-label={`${m.platforms}: ${target.name[locale]}`}
-        aria-haspopup="listbox" aria-expanded={panel === 'platforms'} aria-controls={panel === 'platforms' ? panelId : undefined} disabled={available.length === 1}
+        aria-haspopup="listbox" aria-expanded={panel === 'platforms'} aria-controls={panel === 'platforms' ? panelId : undefined}
         onClick={(event) => { cancelRequest(); focusPicker.current = event.detail === 0; showPanel(panel === 'platforms' ? null : 'platforms') }}
         onKeyDown={(event) => {
           if (event.key === 'Escape') { event.preventDefault(); cancelRequest(); closePanel() }
@@ -296,9 +237,9 @@ export function SearchBox({ rememberSearch }: { rememberSearch?: Ref<() => void>
           }
         }}
         className={styles.mobileTrigger}><span className={styles.inlinePlatform}><span ref={platformName} className={styles.truncate}>{target.name[locale]}</span><CaretDownIcon size={12} aria-hidden="true" className={styles.caret} /></span></motion.button>
-      <input ref={input} type="search" name="q" role={category === 'search' ? 'combobox' : undefined} aria-label={m.search} placeholder={m.search} required pattern={String.raw`.*\S.*`}
+      <input ref={input} type="search" name="q" role="combobox" aria-label={m.search} placeholder={m.search} required pattern={String.raw`.*\S.*`}
         aria-invalid={emptySearch || undefined} aria-describedby={emptySearch ? validationId : undefined}
-        aria-autocomplete={category === 'search' ? 'list' : undefined} aria-expanded={category === 'search' ? panel === 'suggestions' : undefined}
+        aria-autocomplete="list" aria-expanded={panel === 'suggestions'}
         aria-controls={panel === 'suggestions' ? panelId : undefined} aria-activedescendant={panel === 'suggestions' && active >= 0 ? `${panelId}-${active}` : undefined}
         value={keyword} autoComplete="off" autoCapitalize="off" spellCheck={false} enterKeyHint="search"
         onInvalid={(event) => {
@@ -321,7 +262,6 @@ export function SearchBox({ rememberSearch }: { rememberSearch?: Ref<() => void>
           skipFocusRequest.current = true; input.current?.focus({ preventScroll: true }); skipFocusRequest.current = false
         }} className={cx(styles.submit, styles.clear)}><XIcon size={18} aria-hidden="true" /></motion.button>}
       <motion.button type="submit" aria-label={m.submit} className={styles.submit} initial={false} animate={{ opacity: 0.72 }} whileHover={{ opacity: 0.96 }} whileTap={{ opacity: 1 }} transition={hoverTransition}><MagnifyingGlassIcon size={20} weight="bold" aria-hidden="true" /></motion.button>
-      <input type="hidden" name="adlt" value="strict" />
     </form>
       <div id={validationId} role="status" className={styles.validation}>
         <AnimatePresence>{emptySearch && <motion.span className={styles.validationMessage}
@@ -334,7 +274,7 @@ export function SearchBox({ rememberSearch }: { rememberSearch?: Ref<() => void>
           if (event.key === 'Escape') { event.preventDefault(); cancelRequest(); closePanel(); (panel === 'platforms' ? trigger : input).current?.focus({ preventScroll: true }) }
           else if (panel === 'platforms') groupKeys(event)
         }}>
-        {panel === 'platforms' ? available.map((item) => <button key={item.id} type="button" role="option" aria-selected={selected === item.id}
+        {panel === 'platforms' ? platforms.map((item) => <button key={item.id} type="button" role="option" aria-selected={selected === item.id}
           onClick={() => choosePlatform(item.id, true)} className={cx(styles.option, styles.optionBase, selected === item.id && styles.selected)}>{item.name[locale]}</button>)
           : suggestions.items.map((phrase, index) => <button key={phrase} id={`${panelId}-${index}`} data-index={index} type="button" role="option" tabIndex={-1}
             aria-selected={active === index} onPointerMove={() => setActive(index)} onPointerDown={(event) => event.preventDefault()}
@@ -343,7 +283,7 @@ export function SearchBox({ rememberSearch }: { rememberSearch?: Ref<() => void>
     </div>
     <motion.div data-search-tail className={styles.tail} initial={false} animate={{ height: tailTransition.duration ? tailHeight ?? 'auto' : 'auto' }} transition={tailTransition}><AnimatePresence initial={false}>
     {quickAccess ? <SearchTailView key="quick" onMeasure={setTailHeight}><QuickAccess /></SearchTailView> : <SearchTailView key="platforms" onMeasure={setTailHeight}><div role="group" aria-label={m.platforms} data-desktop-platforms onKeyDown={groupKeys} className={styles.desktopPlatforms}>
-      {available.map((item) => <button key={item.id} type="button" aria-pressed={selected === item.id}
+      {platforms.map((item) => <button key={item.id} type="button" aria-pressed={selected === item.id}
         onClick={() => choosePlatform(item.id)} className={cx(styles.chip, styles.platform, selected === item.id && styles.selected)}>{item.name[locale]}</button>)}
     </div></SearchTailView>}
     </AnimatePresence></motion.div>

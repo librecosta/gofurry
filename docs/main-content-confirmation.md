@@ -1,6 +1,6 @@
 # Main content modes and acceptance
 
-Main defaults to SFW. Enabling NSFW for the first time requires separate confirmation of age eligibility and acceptance of the content access rules. Choosing SFW preserves valid acceptance. Start's external search options and the local preference for [external link warnings](catalog.md#external-visits) are independent.
+Main defaults to SFW. Enabling NSFW for the first time requires separate confirmation of age eligibility and acceptance of the content access rules. Choosing SFW preserves valid acceptance. The local preference for [external link warnings](catalog.md#external-visits) applies to Main. Start opens external links directly and uses the same seven search engines in every locale.
 
 ## Discovery and direct access
 

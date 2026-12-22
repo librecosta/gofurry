@@ -25,7 +25,7 @@ async function noOverflow(page: Page) {
   expect(await page.evaluate(() => [document.documentElement, document.body].map(el => [el.scrollWidth <= innerWidth, el.scrollHeight <= innerHeight]))).toEqual([[true, true], [true, true]])
 }
 
-test('weather: client-only localized request, ready/stale/unavailable and safe visible sources', async ({ page, browser }) => {
+test('weather: client-only localized request and source-free ready, stale and unavailable states', async ({ page, browser }) => {
   const ssrContext = await browser.newContext({ javaScriptEnabled: false })
   const ssr = await ssrContext.newPage(), ssrCalls: string[] = []
   ssr.on('request', req => { if (req.url().includes('/api/v1/start/weather')) ssrCalls.push(req.url()) })
@@ -52,19 +52,11 @@ test('weather: client-only localized request, ready/stale/unavailable and safe v
     await expect(popup(page)).toContainText(state === 'unavailable' ? 'Weather unavailable' : 'Cloudy')
     await expect(popup(page).locator('time')).toHaveCount(state === 'unavailable' ? 0 : 1)
     await expect(popup(page).getByText('Cached weather;', { exact: false })).toHaveCount(state === 'stale' ? 1 : 0)
-    await expect(popup(page).getByRole('link', { name: 'IP Geolocation by DB-IP', exact: true })).toHaveAttribute('href', 'https://db-ip.com/')
-    await expect(popup(page).getByRole('link', { name: 'QWeather', exact: true })).toHaveAttribute('href', 'https://www.qweather.com')
-    await expect(popup(page)).not.toContainText('Source details')
-    await expect(popup(page)).not.toContainText('developer.qweather.com')
-    await expect(popup(page).locator('a[href="https://developer.qweather.com/attribution.html"]')).toHaveCount(0)
-    await expect(popup(page).locator('a[href="https://example.com/license"]')).toHaveText('example.com')
-    await expect(popup(page).locator('a[href="https://example.com/license"]')).toHaveAttribute('rel', 'noopener noreferrer')
-    await expect(popup(page).locator('a[href^="javascript:"]')).toHaveCount(0)
-    await expect(popup(page).locator('img')).toHaveCount(0)
-    await expect(popup(page)).toContainText('<img src=x onerror=alert(1)>')
+    await expect(popup(page).locator('a, img')).toHaveCount(0)
+    await expect(popup(page)).not.toContainText(/QWeather|GeoNames|DB-IP|CC BY|javascript:|<img|example\.com/i)
     expect(calls).toHaveLength(1); expect(new URL(calls[0]).searchParams.toString()).toBe('lang=en')
     await popup(page).getByRole('button', { name: 'Choose city', exact: true }).click()
-    await expect(popup(page).getByRole('link', { name: 'IP Geolocation by DB-IP', exact: true })).toHaveAttribute('href', 'https://db-ip.com/')
+    await expect(popup(page).getByRole('link')).toHaveCount(0)
     await popup(page).getByRole('combobox').press('Escape')
     await expect(popup(page).getByRole('button', { name: 'Choose city', exact: true })).toBeFocused()
     await page.keyboard.press('Escape'); await expect(popup(page)).toHaveCount(0)
@@ -94,10 +86,7 @@ test('weather: first/repeated popup frames are stable with full exit and keyboar
   expect(Math.max(...frames.map(f => f.w)) - Math.min(...frames.map(f => f.w))).toBeLessThan(0.5)
   expect(Math.max(...frames.map(f => f.h)) - Math.min(...frames.map(f => f.h))).toBeLessThan(0.5)
   expect(frames.every(f => f.background !== 'rgba(0, 0, 0, 0)')).toBe(true)
-  await expect(popup(page).getByRole('link').first()).toBeFocused()
-  await page.keyboard.press('Tab')
-  await expect(popup(page).getByRole('link', { name: 'IP Geolocation by DB-IP' })).toBeFocused()
-  await page.keyboard.press('Tab')
+  await expect(popup(page).getByRole('link')).toHaveCount(0)
   await expect(popup(page).getByRole('button', { name: 'Choose city', exact: true })).toBeFocused()
   await page.keyboard.press('Escape')
   const exit = await sampleMotion(popup(page))

@@ -7,7 +7,6 @@ import { SearchBox } from '../search-box'
 import { RailPanel } from '../side-rails'
 import Calculator from '../tools/calculator'
 import { WallpaperCard } from '../wallpaper-card'
-import { StartCategoryChip } from '../ui/category-chip'
 import { StartCheckbox } from '../ui/choice'
 import { StartButton, StartTextarea } from '../ui/controls'
 import { StartEmptyState, StartNotice, StartProgress, StartSkeleton, StartSpinner } from '../ui/feedback'
@@ -83,14 +82,6 @@ export function PaginationSample() {
   return <div className={styles.paginationSamples}>
     <div><h4>Numbered</h4><StartPagination variant="numbered" label="Numbered pagination" page={numbered} pages={9} onChange={setNumbered} /></div>
     <div><h4>Compact</h4><StartPagination variant="compact" label="Compact pagination" page={compact} pages={4} onChange={setCompact} /></div>
-  </div>
-}
-
-export function ChipsSample() {
-  const [value, setValue] = useState('Web')
-  return <div className={styles.inline} role="group" aria-label="Search categories sample">
-    {['Web', 'Images', 'Games'].map(label => <StartCategoryChip key={label} selected={value === label} onClick={() => setValue(label)}>{label}</StartCategoryChip>)}
-    <StartCategoryChip selected={false} disabled>Unavailable</StartCategoryChip>
   </div>
 }
 

@@ -1,4 +1,3 @@
-import { ExternalLink } from '@gofurry/browser/external-links'
 import { withRequestSignal } from '@gofurry/account/request-signal'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Popover } from '@base-ui/react/popover'
@@ -7,11 +6,11 @@ import { MapPinIcon } from '@phosphor-icons/react/dist/csr/MapPin'
 import { useStartPreferences } from './preferences'
 import { useStartMotion } from './ui/motion'
 import { useStartMessages } from './messages'
-import { failedWeatherRefresh, parseWeather, safeAttributionURL, unavailableWeather, weatherRefreshAge, weatherTemperature, type WeatherData } from './weather-data'
+import { failedWeatherRefresh, parseWeather, unavailableWeather, weatherRefreshAge, weatherTemperature, type WeatherData } from './weather-data'
 import styles from './weather.module.scss'
 import controls from './ui/controls.module.scss'
 import { cx } from './styles/classes'
-import { CitySource, IPSource, WeatherCityPicker } from './weather-city-picker'
+import { WeatherCityPicker } from './weather-city-picker'
 import { WeatherIcon } from './weather-icon'
 
 function useWeather() {
@@ -89,10 +88,6 @@ export function StartWeather({ open, setOpen, skipExit }: {
   const temperature = data.weather ? weatherTemperature(data.weather.temperature_c, locale) : null
   const label = temperature ? `${city}, ${data.weather!.condition_text}, ${temperature}` : m.unavailable
   const back = () => { restoreCityFocus.current = true; setSelecting(false) }
-  // A provider name/URL already visible on the source line needs no duplicate
-  // row. Other actual targets remain inline, and required declarations stay intact.
-  const attributionLinks = [...new Set(data.attributions.map(safeAttributionURL).filter((url): url is string => !!url && url !== 'https://www.qweather.com/' && url !== 'https://developer.qweather.com/attribution.html'))]
-  const attributionText = data.attributions.filter(text => !safeAttributionURL(text) && !['qweather', '和风天气', '和风天气 / qweather'].includes(text.trim().toLowerCase()))
   return <Popover.Root open={open} onOpenChange={value => { setOpen(value); if (value) { setSelecting(false); setViewHeight(undefined); restoreCityFocus.current = false } }}>
     <div className={styles.summary}>
       <Popover.Trigger data-start-weather data-weather-state={data.state} aria-label={`${m.details}: ${label}`} className={cx(controls.header, styles.trigger)}>
@@ -100,7 +95,6 @@ export function StartWeather({ open, setOpen, skipExit }: {
         <WeatherIcon code={data.weather?.condition_code} />
         {temperature && <span className={styles.temperature}>{temperature}</span>}
       </Popover.Trigger>
-      {!open && data.locationSource === 'ip' && data.city && <small><IPSource /></small>}
     </div>
     {!skipExit && <AnimatePresence>{open && <Popover.Portal keepMounted>
       <Popover.Positioner positionMethod="fixed" align="end" sideOffset={8} collisionPadding={16} className={styles.positioner}>
@@ -113,7 +107,7 @@ export function StartWeather({ open, setOpen, skipExit }: {
           <Popover.Title className={styles.title}>{selecting ? m.selectCity : city ?? m.title}</Popover.Title>
           <motion.div data-weather-views className={styles.views} initial={false} animate={{ height: viewHeight ?? 'auto' }} transition={transition}><AnimatePresence initial={false}>
           {selecting ? <WeatherView key="cities" onMeasure={setViewHeight}>
-            <WeatherCityPicker selected={cityId} active={open} locationSource={data.locationSource} onBack={back} onSelect={id => { selectCity(id); back() }} />
+            <WeatherCityPicker selected={cityId} active={open} onBack={back} onSelect={id => { selectCity(id); back() }} />
           </WeatherView> : <WeatherView key="details" onMeasure={setViewHeight} onEnter={() => {
             if (!open || !restoreCityFocus.current) return
             // Leaving the text input can carry :focus-visible to a programmatically focused button.
@@ -129,11 +123,6 @@ export function StartWeather({ open, setOpen, skipExit }: {
               month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
             }).format(new Date(data.weather.fetched_at))}</time></p>
           </> : <Popover.Description className={styles.description} aria-live="polite">{loading ? m.loading : m.unavailable}</Popover.Description>}
-          <div className={styles.sources}>
-            <p>{m.weatherSource} <ExternalLink href="https://www.qweather.com" target="_blank" rel="noreferrer">{m.provider}</ExternalLink>{attributionLinks.map(url => <span key={url}> · <ExternalLink href={url} target="_blank" rel="noreferrer">{new URL(url).hostname}</ExternalLink></span>)}</p>
-            <p>{data.locationSource === 'ip' ? <IPSource /> : <CitySource />}</p>
-            {attributionText.length > 0 && <ul>{attributionText.map((text,index) => <li key={`${index}:${text}`}>{text}</li>)}</ul>}
-          </div>
           {!preview && data.state !== 'ready' && !loading && <button type="button" className={styles.cityAction} onClick={retry}>{retryLabel}</button>}
           <button ref={cityButton} type="button" className={styles.cityAction} onClick={() => setSelecting(true)}><MapPinIcon size={16} aria-hidden="true" />{m.selectCity}</button>
           </WeatherView>}

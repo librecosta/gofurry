@@ -14,10 +14,14 @@
   height: 100%;
   min-width: 0;
   padding-inline: 24px;
-  padding-top: max(84px, calc(var(--viewport-height) * 0.27 - 76px));
+  // Anchor the form itself, independently of the platform row and shortcuts.
+  --search-top: max(148px, calc(var(--viewport-height) * 0.27 - 12px));
+  padding-top: var(--search-top);
   padding-bottom: clamp(36px, calc(var(--viewport-height) * 0.12), 130px);
   @media (max-width: 767px) { padding-inline: 16px; }
-  @media (max-height: 420px) { padding-top: 68px; }
+  @media (max-height: 420px) { --search-top: 132px; }
+  @media (max-width: 639px) { padding-top: calc(var(--search-top) - 4px); }
+  @media (max-width: 400px) { padding-top: calc(var(--search-top) - 7px); }
 }
 @include rail-layout.stacked {
   .viewport {
@@ -35,7 +39,8 @@
     padding-bottom: 20px;
     > [data-start-search] { z-index: 1; }
     @media (max-height: 399px) {
-      padding-top: 64px;
+      padding-top: 116px;
+      @media (max-width: 400px) { padding-top: 113px; }
       padding-bottom: 4px;
     }
   }

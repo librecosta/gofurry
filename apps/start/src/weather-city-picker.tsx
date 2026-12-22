@@ -1,4 +1,3 @@
-import { ExternalLink } from '@gofurry/browser/external-links'
 import { withRequestSignal } from '@gofurry/account/request-signal'
 import { StartCombobox } from './ui/combobox'
 import { useEffect, useId, useRef, useState } from 'react'
@@ -15,17 +14,7 @@ function isCity(city: City | undefined): city is City {
   return !!city && /^[1-9]\d{0,11}$/.test(city.city_id) && typeof city.name === 'string' && typeof city.names?.zh === 'string' && typeof city.names?.en === 'string' && typeof city.admin === 'string' && /^[A-Z]{2}$/.test(city.country_code)
 }
 
-export function IPSource() {
-  return <ExternalLink className={styles.sourceLink} href="https://db-ip.com/" target="_blank" rel="noreferrer">IP Geolocation by DB-IP</ExternalLink>
-}
-
-export function CitySource() {
-  const m = useStartMessages().weather
-  return <>{m.citySource} <ExternalLink className={styles.sourceLink} href="https://www.geonames.org" target="_blank" rel="noreferrer">GeoNames</ExternalLink>
-    {' · '}<ExternalLink className={styles.sourceLink} href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</ExternalLink></>
-}
-
-export function WeatherCityPicker({ selected, active: enabled, locationSource, onSelect, onBack }: { selected: string | null; active: boolean; locationSource: 'ip' | 'manual'; onSelect: (id: string | null) => void; onBack: () => void }) {
+export function WeatherCityPicker({ selected, active: enabled, onSelect, onBack }: { selected: string | null; active: boolean; onSelect: (id: string | null) => void; onBack: () => void }) {
   const { locale } = useStartPreferences()
   const m = useStartMessages().weather
   const [query, setQuery] = useState(''), [composing, setComposing] = useState(false)
@@ -137,6 +126,5 @@ export function WeatherCityPicker({ selected, active: enabled, locationSource, o
         inputProps={{ ref: input, maxLength: 80, onCompositionStart: () => setComposing(true), onCompositionEnd: () => setComposing(false) }} />
     </div>
     <button className={styles.cityAction} type="button" onClick={() => select(null)}><GlobeIcon size={16} aria-hidden="true" />{m.network}</button>
-    <p className={styles.note}><CitySource />{locationSource === 'ip' && <> · <IPSource /></>}</p>
   </div>
 }

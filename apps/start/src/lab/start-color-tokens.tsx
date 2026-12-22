@@ -18,11 +18,6 @@ const groups = [
     ['Focus indicator', '--overlay-focus'],
   ] },
   { name: 'Search', tokens: [
-    ['Category fill', '--search-category-background'],
-    ['Category hover', '--search-category-hover'],
-    ['Category selected', '--search-category-selected'],
-    ['Category selected text', '--search-category-selected-text'],
-    ['Category selected in Transparent', '--search-category-transparent-selected'],
     ['Search field', '--search-input-background'],
     ['Search field focus', '--search-input-focus-background'],
     ['Search text', '--search-input-text'],

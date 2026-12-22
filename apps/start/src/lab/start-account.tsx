@@ -1,9 +1,7 @@
 import { mainLink } from '../navigation'
 import { useState } from 'react'
 import { ArrowLeftIcon } from '@phosphor-icons/react/dist/csr/ArrowLeft'
-import { ExternalLinks } from '@gofurry/browser/external-links'
 import { StartHeader } from '../chrome'
-import { StartLinkDialog } from '../link-dialog'
 import { useStartPreferences } from '../preferences'
 import { QuickAccessProvider } from '../quick-access-data'
 import { SearchBox } from '../search-box'
@@ -34,12 +32,9 @@ const backgrounds = [
 ]
 
 export function StartAccount() {
-  const { locale } = useStartPreferences()
-  return <ExternalLinks locale={locale} dialog={StartLinkDialog} preview>
-    <WallpaperProvider preview><WidgetRailsProvider preview>
-      <QuickAccessProvider previewData={{ version: 1, pinned: [], recent: [] }}><Preview /></QuickAccessProvider>
-    </WidgetRailsProvider></WallpaperProvider>
-  </ExternalLinks>
+  return <WallpaperProvider preview><WidgetRailsProvider preview>
+    <QuickAccessProvider previewData={{ version: 1, pinned: [], recent: [] }}><Preview /></QuickAccessProvider>
+  </WidgetRailsProvider></WallpaperProvider>
 }
 
 function Preview() {

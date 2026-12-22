@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 
 // Opt-in development YAML/API integration. No suggestions or backgrounds are
 // mocked; only outbound search navigation is intercepted.
-test('live: identical regional suggestions, selected targets and compact weather sources', async ({ page, request }, testInfo) => {
+test('live: identical regional suggestions, selected targets and weather panel', async ({ page, request }, testInfo) => {
   test.setTimeout(90000)
   const storageSuffix = 'INTL'
   const api = process.env.START_API_URL ?? 'http://127.0.0.1:17321'
@@ -57,11 +57,8 @@ test('live: identical regional suggestions, selected targets and compact weather
   await page.locator('[data-start-weather]').click()
   const weather = page.locator('[data-start-weather-details]')
   await expect(weather).toHaveCSS('opacity', '1')
-  await expect(weather.getByRole('link', { name: 'QWeather', exact: true })).toHaveAttribute('href', 'https://www.qweather.com')
-  await expect(weather).not.toContainText('developer.qweather.com')
-  await expect(weather).not.toContainText('来源说明')
-  await expect(weather).not.toContainText('Source details')
-  await page.screenshot({ path: testInfo.outputPath(`${storageSuffix}-desktop-weather-sources.png`) })
+  await expect(weather.getByRole('link')).toHaveCount(0)
+  await expect(weather).not.toContainText(/QWeather|GeoNames|DB-IP|CC BY/i)
   await page.keyboard.press('Escape'); await expect(weather).toHaveCount(0)
   for (const width of [390, 375]) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 667 })

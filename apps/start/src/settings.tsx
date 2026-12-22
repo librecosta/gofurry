@@ -1,4 +1,3 @@
-import { ExternalLink, useLinkPreference } from '@gofurry/browser/external-links'
 import { cx } from './styles/classes'
 import { useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { AnimatePresence, LayoutGroup, motion } from 'motion/react'
@@ -21,7 +20,7 @@ import { EnvelopeSimpleIcon } from '@phosphor-icons/react/dist/csr/EnvelopeSimpl
 import { PaperPlaneTiltIcon } from '@phosphor-icons/react/dist/csr/PaperPlaneTilt'
 import { goFurryRepository, goFurryTelegram, libreCostaX } from '@gofurry/browser/community'
 import styles from './settings.module.scss'
-import { useStartPreferences, type ContentPreference, type Language, type ThemePreference } from './preferences'
+import { useStartPreferences, type Language, type ThemePreference } from './preferences'
 import { CopyButton } from './ui/copy-button'
 import overlay from './ui/overlays.module.scss'
 import controls from './ui/controls.module.scss'
@@ -37,8 +36,7 @@ import { startMaterials } from './start-materials'
 export function StartSettings({ open, setOpen, anchor }: {
   open: boolean; setOpen: (open: boolean) => void; anchor?: RefObject<HTMLButtonElement | null>
 }) {
-  const { locale, themePreference, contentPreference, restrictedSearch, language, setLanguage, setContentPreference, quickAccess, setQuickAccess, showFurrySearch, setShowFurrySearch, showHomepageEntry, setShowHomepageEntry, startMaterial, setStartMaterial, colorTheme, setColorTheme } = useStartPreferences()
-  const links = useLinkPreference(locale)
+  const { locale, themePreference, language, setLanguage, quickAccess, setQuickAccess, showHomepageEntry, setShowHomepageEntry, startMaterial, setStartMaterial, colorTheme, setColorTheme } = useStartPreferences()
   const m = useStartMessages()
   const q = useQuickMessages()
   const rail = useRailMessages()
@@ -94,16 +92,8 @@ export function StartSettings({ open, setOpen, anchor }: {
               <fieldset className={styles.field}><legend className={styles.label}>{m.colorTheme}</legend>
                 <ColorThemePicker label={m.colorTheme} value={colorTheme} onChange={setColorTheme} />
               </fieldset>
-              {links && <label className={styles.quickSetting}>{links.label}
-                <StartSwitch checked={links.checked} onCheckedChange={value => links.change(value)} />
-              </label>}
               <label className={styles.quickSetting}>{q.toggle}<StartSwitch checked={quickAccess} onCheckedChange={setQuickAccess} /></label>
-              <label className={styles.quickSetting}>{m.showFurrySearch}<StartSwitch checked={showFurrySearch} onCheckedChange={setShowFurrySearch} /></label>
               <button type="button" data-open-wallpapers className={styles.wallpaperSetting} onClick={() => { pendingLibrary.current = true; setOpen(false) }}><span>{locale === 'zh' ? '背景' : 'Background'}</span><span>{locale === 'zh' ? ({ random: '随机', fixed: '固定', off: '关闭' }[preference?.mode ?? 'random']) : preference?.mode ?? 'random'} <CaretRightIcon size={14} /></span></button>
-              {restrictedSearch.length > 0 && <fieldset className={styles.field}><legend className={styles.label}>{m.contentPreference}</legend>
-                <StartSegmentedControl label={m.contentPreference} value={contentPreference} indicator="content" onChange={(value: ContentPreference) => setContentPreference(value)}
-                  choices={[{ value: 'SFW', label: 'SFW' }, { value: 'NSFW', label: 'NSFW' }]} />
-              </fieldset>}
             </Tabs.Panel>
             <Tabs.Panel value="advanced" keepMounted className={styles.panel}>
               <fieldset className={styles.field}><legend className={styles.label}>{m.material.label}</legend>
@@ -118,7 +108,7 @@ export function StartSettings({ open, setOpen, anchor }: {
             <Tabs.Panel value="feedback" className={styles.panel}><SettingsFeedback /></Tabs.Panel>
           </SettingsPanels>
         </Tabs.Root></LayoutGroup>
-        <footer className={styles.footer}><GithubLogoIcon size={17} aria-hidden="true" className={styles.githubIcon} /><p className={styles.caption}>{m.githubLead}<ExternalLink href={goFurryRepository} target="_blank" rel="noreferrer" aria-label={m.github} className={styles.github}>GitHub</ExternalLink>{m.githubStop}</p></footer>
+        <footer className={styles.footer}><GithubLogoIcon size={17} aria-hidden="true" className={styles.githubIcon} /><p className={styles.caption}>{m.githubLead}<a href={goFurryRepository} target="_blank" rel="noopener noreferrer" aria-label={m.github} className={styles.github}>GitHub</a>{m.githubStop}</p></footer>
       </Dialog.Popup>
     </Dialog.Portal>}</AnimatePresence>
   </Dialog.Root><WallpaperLibrary open={library} close={() => setLibrary(false)} finalFocus={trigger} /></>
@@ -156,14 +146,14 @@ function SettingsFeedback() {
         <span className={styles.contactAction} aria-hidden="true">{status || icon}</span>
       </>}
     </CopyButton>
-      <ExternalLink className={cx(controls.glass, styles.contact)} href={goFurryTelegram} target="_blank" rel="noreferrer" data-quick-ignore>
+      <a className={cx(controls.glass, styles.contact)} href={goFurryTelegram} target="_blank" rel="noopener noreferrer" data-quick-ignore>
         <PaperPlaneTiltIcon size={18} aria-hidden="true" />
         <span className={styles.contactDetails}>{m.telegram}<span>{goFurryTelegram.slice('https://'.length)}</span></span>
-      </ExternalLink>
-      <ExternalLink className={cx(controls.glass, styles.contact)} href={libreCostaX} target="_blank" rel="noreferrer" data-quick-ignore>
+      </a>
+      <a className={cx(controls.glass, styles.contact)} href={libreCostaX} target="_blank" rel="noopener noreferrer" data-quick-ignore>
         <XLogoIcon size={18} aria-hidden="true" />
         <span className={styles.contactDetails}>X<span>@LibreCostaHQ</span></span>
-      </ExternalLink>
+      </a>
     <CopyButton className={styles.contact} value={email} label={`${m.copyEmail} ${email}`}>
       {(icon, status) => <>
         <EnvelopeSimpleIcon size={18} aria-hidden="true" />

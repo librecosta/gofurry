@@ -2,9 +2,7 @@ import { createContext, useContext, useEffect, useLayoutEffect, useState, type R
 import { readStartColorTheme, type StartColorTheme } from './color-theme'
 import { readStartMaterial, type StartMaterial } from './start-materials'
 import { browserLocale, type Language, type Locale } from './i18n'
-import type { Platform } from './search-platforms'
 
-export type ContentPreference = 'SFW' | 'NSFW'
 export type { Language, Locale } from './i18n'
 export type ThemePreference = 'system' | 'light' | 'dark'
 
@@ -16,16 +14,11 @@ type Preferences = {
   showHomepageEntry: boolean
   cityId: string | null
   quickAccess: boolean
-  showFurrySearch: boolean
 }
 
 type Context = Preferences & {
   preview: boolean
-  restrictedSearch: readonly Platform[]
-  contentPreference: ContentPreference
-  setContentPreference: (value: ContentPreference) => void
   setQuickAccess: (enabled: boolean) => void
-  setShowFurrySearch: (enabled: boolean) => void
   theme: 'light' | 'dark'
   locale: Locale
   setLanguage: (language: Language) => void
@@ -67,21 +60,13 @@ function initial(preview: boolean): Preferences {
     showHomepageEntry: typeof value.showHomepageEntry === 'boolean' ? value.showHomepageEntry : saved('gf-homepage-entry-INTL') !== '0',
     cityId: typeof cityId === 'string' && /^[1-9]\d{0,11}$/.test(cityId) ? cityId : null,
     quickAccess: typeof value.quickAccess === 'boolean' ? value.quickAccess : saved('gf-quick-access-INTL') === '1',
-    showFurrySearch: typeof value.showFurrySearch === 'boolean' ? value.showFurrySearch : saved('gf-furry-search-INTL') !== '0',
   }
 }
-
-// Only Web's loopback preview includes these destinations. This is separate
-// from the product's signed content confirmation.
-const previewCatalog: Platform[] = JSON.parse(document.getElementById('start-preview')?.textContent ?? '[]')
 
 const dark = matchMedia('(prefers-color-scheme: dark)')
 
 export function StartPreferencesProvider({ preview, children }: { preview: boolean; children: ReactNode }) {
   const [prefs, set] = useState(() => initial(preview))
-  const restrictedSearch = preview ? [] : previewCatalog
-  const [contentPreference, setContent] = useState<ContentPreference>(() =>
-    restrictedSearch.length && cookie('gf-content-preference') === 'NSFW' ? 'NSFW' : 'SFW')
   const [systemDark, setSystemDark] = useState(dark.matches)
   const [browser, setBrowser] = useState(() => !preview && cookie('gf-start-zh') === '1' ? 'zh' : browserLocale())
   const { themePreference, language, colorTheme, startMaterial } = prefs
@@ -125,14 +110,7 @@ export function StartPreferencesProvider({ preview, children }: { preview: boole
       update({ language })
     },
     setTheme: themePreference => update({ themePreference }),
-    restrictedSearch, contentPreference,
-    setContentPreference: value => {
-      if (!restrictedSearch.length) return
-      save('gf-content-preference', value)
-      setContent(value)
-    },
     setQuickAccess: quickAccess => { save('gf-quick-access-INTL', quickAccess ? '1' : '0'); update({ quickAccess }) },
-    setShowFurrySearch: showFurrySearch => { save('gf-furry-search-INTL', showFurrySearch ? '1' : '0'); update({ showFurrySearch }) },
     setColorTheme: colorTheme => { save('gf-start-color-theme-INTL', colorTheme); update({ colorTheme }) },
     setStartMaterial: startMaterial => { save('gf-start-material-INTL', startMaterial); update({ startMaterial }) },
     setShowHomepageEntry: showHomepageEntry => { save('gf-homepage-entry-INTL', showHomepageEntry ? '1' : '0'); update({ showHomepageEntry }) },

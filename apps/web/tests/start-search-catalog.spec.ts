@@ -1,11 +1,8 @@
 import { test, expect, type Page } from '@playwright/test'
 
-const storageSuffix = 'INTL', other = 'CN'
-const english = '/start', chinese = '/zh/start'
-const cookie = `gf-furry-search-${storageSuffix}`
+const english = '/start/'
 const field = (page: Page) => page.locator('input[name=q]')
 const row = (page: Page) => page.locator('[data-desktop-platforms]')
-const category = (page: Page, name: string) => page.locator('[data-categories]').getByRole('button', { name, exact: true, includeHidden: true })
 const dialog = (page: Page) => page.locator('[data-start-preferences]')
 async function settings(page: Page) { await page.locator('[data-start-settings]').click(); await expect(dialog(page)).toHaveCSS('opacity', '1') }
 async function close(page: Page) { await page.keyboard.press('Escape'); await expect(dialog(page)).toHaveCount(0) }
@@ -22,50 +19,57 @@ test.beforeEach(async ({ page }) => {
   })
 })
 
-test('catalog UI: furry preference resets the target safely and survives locale changes and reload', async ({ page }, info) => {
-  const errors: string[] = []; page.on('pageerror', error => errors.push(error.message))
-  page.on('console', message => { if (/hydrat|did not match/i.test(message.text())) errors.push(message.text()) })
-  await page.goto(english)
-  await category(page, 'Furry').click()
-  await expect(row(page).getByRole('button')).toHaveCount(5)
-  await row(page).getByRole('button', { name: 'Linpx', exact: true }).click()
-  await field(page).fill('保留 furry'); await settings(page)
-  const toggle = page.getByRole('switch', { name: 'Show furry search options', exact: true })
-  await expect(toggle).toBeChecked(); await toggle.click()
-  await expect(category(page, 'Furry')).toHaveCount(0)
-  await expect(field(page)).toHaveValue('保留 furry')
-  await expect(row(page).locator('[aria-pressed=true]')).toHaveText('Bing')
-  expect(await page.context().cookies().then(c => c.find(c => c.name === cookie)?.value)).toBe('0')
-  await page.screenshot({ path: info.outputPath(`${storageSuffix}-settings.png`) })
-  await close(page); await field(page).press('Enter')
+test('catalog UI: old content cookies cannot expand public destinations or enable prompts', async ({ page, baseURL }) => {
+  const cookies = ['gf-content-preference', 'gf-main-content', 'gf-nsfw-confirmation'].map(name => ({ name, value: 'NSFW', url: baseURL! }))
+  await page.context().addCookies(cookies)
+  const response = await page.goto(english)
+  expect(await response!.text()).not.toContain('start-preview')
+  await expect(page.locator('[data-categories], [data-content-mode]')).toHaveCount(0)
+  const labels = ['Bing', 'Google', 'DuckDuckGo', 'YouTube', 'X', 'Bluesky', 'Reddit']
+  const buttons = row(page).getByRole('button')
+  await expect(buttons).toHaveText(labels)
+  const query = ' 熊 + 100% & # '
+  for (const label of labels) {
+    await row(page).getByRole('button', { name: label, exact: true }).click()
+    await field(page).fill(query)
+    await field(page).press('Enter')
+  }
   const opened = await page.evaluate(() => (window as unknown as { opened: { url: string; target: string; features: string }[] }).opened)
-  expect(opened).toHaveLength(1); expect(new URL(opened[0].url).hostname).toBe('www.bing.com')
-  expect(new URL(opened[0].url).searchParams.get('q')).toBe('保留 furry')
-  expect(opened[0].target).toBe('_blank'); expect(opened[0].features).toBe('noopener,noreferrer')
-  await settings(page); await page.getByRole('radio', { name: '简体中文', exact: true }).click()
-  await expect(page).toHaveURL('/start/'); await expect(field(page)).toHaveValue('保留 furry')
-  await expect(page.locator('[data-categories]')).not.toContainText('兽圈')
-  await expect(page.getByRole('switch', { name: '显示兽圈相关搜索选项' })).not.toBeChecked()
-  await close(page); await page.reload(); await expect(page.locator('[data-categories]')).not.toContainText('兽圈')
-  await settings(page); await page.getByRole('switch', { name: '显示兽圈相关搜索选项' }).click(); await close(page)
-  await expect(category(page, '兽圈')).toBeVisible(); expect(await page.locator('html').getAttribute('data-region')).toBeNull()
-  expect(errors).toEqual([])
+  expect(opened.map(o => new URL(o.url).hostname)).toEqual(['www.bing.com', 'www.google.com', 'duckduckgo.com', 'www.youtube.com', 'x.com', 'bsky.app', 'www.reddit.com'])
+  for (const { url, target, features } of opened) {
+    expect([...new URL(url).searchParams.values()]).toEqual([query.trim()])
+    expect([target, features]).toEqual(['_blank', 'noopener,noreferrer'])
+  }
+  await settings(page)
+  await expect(dialog(page)).not.toContainText(/NSFW|External link warnings|Show furry search options/)
+  await page.getByRole('radio', { name: '简体中文', exact: true }).click()
+  await close(page)
+  await expect(buttons).toHaveText(['必应', ...labels.slice(1)])
+  const after = await page.context().cookies()
+  for (const cookie of cookies) expect(after.find(c => c.name === cookie.name)?.value).toBe(cookie.value)
 })
 
-test('catalog UI: a saved NSFW preference cannot expand public destinations', async ({ page, baseURL }) => {
-  await page.context().addCookies([{ name: 'gf-content-preference', value: 'NSFW', url: baseURL! }])
-  for (const [path, label] of [[english, 'Furry'], [chinese, '兽圈']]) {
-    const response = await page.goto(path)
-    expect(await response!.text()).not.toMatch(/e621\\.net|yiff-party\\.com/)
-    await category(page, label).click()
-    await expect(row(page).getByRole('button')).toHaveCount(5)
-    await expect(row(page).getByRole('button', { name: /e621|YiffParty/ })).toHaveCount(0)
-    await settings(page)
-    await expect(dialog(page).getByRole('radio', { name: 'NSFW', exact: true })).toHaveCount(0)
-    await expect(page.locator('html')).toHaveAttribute('data-content-mode', 'SFW')
-    await close(page)
+test('catalog UI: typed HTTP addresses open directly, unsafe and ambiguous addresses do not', async ({ page }) => {
+  await page.goto(english)
+  for (const value of ['https://例子.测试/路径', 'http://example.org/a?q=ok', 'javascript:alert(1)', 'data:text/html,x',
+    'file:///tmp', 'https://user:pass@example.org', 'https://bad\\host.org', '//example.org']) {
+    await field(page).fill(value)
+    await field(page).press('Enter')
   }
-  expect((await page.context().cookies()).find(item => item.name === 'gf-content-preference')?.value).toBe('NSFW')
+  expect(await page.evaluate(() => (window as unknown as { opened: { url: string }[] }).opened.map(o => o.url)))
+    .toEqual([new URL('https://例子.测试/路径').href, 'http://example.org/a?q=ok'])
+})
+
+test('catalog UI: a retired sign-in draft target falls back to Bing without losing the draft or preferences', async ({ page }) => {
+  await page.addInitScript(() => {
+    sessionStorage.setItem('gf-start-login-draft', JSON.stringify({ keyword: 'fox', selection: { id: 'removed' } }))
+    localStorage.setItem('gofurry.start.preferences.v1', JSON.stringify({ colorTheme: 'pine', language: 'en' }))
+  })
+  await page.goto(english)
+  await expect(field(page)).toHaveValue('fox')
+  await expect(row(page).locator('[aria-pressed=true]')).toHaveText('Bing')
+  await expect(page.locator('html')).toHaveAttribute('data-start-color-theme', 'pine')
+  expect(await page.evaluate(() => sessionStorage.getItem('gf-start-login-draft'))).toBeNull()
 })
 
 test('catalog UI: locale retains valid selection, suggestions stay destination-independent and IME never submits', async ({ page }) => {
@@ -86,24 +90,11 @@ test('catalog UI: locale retains valid selection, suggestions stay destination-i
   expect(new URL(urls[0]).searchParams.get(parameter)).toBe('furry games'); expect(new URL(urls[1]).searchParams.get(parameter)).toBe('兽人')
 })
 
-test('catalog UI: the client reads only its preference, default and corrupt values stay enabled', async ({ browser, baseURL }) => {
-  for (const saved of [undefined, '0', 'invalid']) {
-    const context = await browser.newContext({ baseURL })
-    await context.addCookies([{ name: `gf-furry-search-${other}`, value: '0', url: baseURL! }, ...(saved ? [{ name: cookie, value: saved, url: baseURL! }] : [])])
-    const ssr = await context.newPage(); await ssr.goto(english)
-    await expect(category(ssr, 'Furry')).toHaveCount(saved === '0' ? 0 : 1)
-    await expect(row(ssr).getByRole('button')).toHaveCount(7)
-    await expect(row(ssr).getByRole('button', { name: 'Bing', exact: true })).toHaveAttribute('aria-pressed', 'true')
-    await context.close()
-  }
-})
-
-test('catalog UI: mobile/compact keyboard selection, desktop keyboard row, responsive categories and no document overflow', async ({ page }, info) => {
+test('catalog UI: mobile/compact keyboard selection, desktop keyboard row, no document overflow', async ({ page }, info) => {
   await page.goto(english)
-  await category(page, 'Games').click()
-  const steam = row(page).getByRole('button', { name: 'Steam', exact: true }); await steam.focus(); await steam.press('End')
-  await expect(row(page).getByRole('button', { name: 'Game Jolt', exact: true })).toBeFocused()
-  await page.keyboard.press('Enter'); await expect(row(page).locator('[aria-pressed=true]')).toHaveText('Game Jolt')
+  const first = row(page).getByRole('button', { name: 'Bing', exact: true }); await first.focus(); await first.press('End')
+  await expect(row(page).getByRole('button', { name: 'Reddit', exact: true })).toBeFocused()
+  await page.keyboard.press('Enter'); await expect(row(page).locator('[aria-pressed=true]')).toHaveText('Reddit')
   await settings(page); await page.getByRole('switch', { name: 'Show quick access' }).click(); await close(page)
   for (const width of [1280, 768, 390, 375, 320]) {
     await page.setViewportSize({ width, height: width < 768 ? 667 : 720 })
@@ -111,12 +102,9 @@ test('catalog UI: mobile/compact keyboard selection, desktop keyboard row, respo
     const trigger = page.locator('[data-mobile-platform-trigger]'); await trigger.focus(); await trigger.press('ArrowDown')
     const picker = page.locator('[data-search-panel=platforms][data-open=true]'); await expect(picker).toHaveCSS('opacity', '1')
     await expect(picker.locator('[aria-selected=true]')).toBeFocused(); await page.keyboard.press('Home'); await page.keyboard.press('Enter')
-    await expect(trigger).toHaveText('Steam'); await expect(trigger).toBeFocused()
+    await expect(trigger).toHaveText('Bing'); await expect(trigger).toBeFocused()
     await trigger.press('ArrowDown'); await page.keyboard.press('Escape'); await expect(picker).toHaveCount(0); await expect(trigger).toBeFocused()
-    const last = category(page, 'Novel'); await last.focus(); await last.press('Enter')
-    const bounds = (await last.boundingBox())!; expect(bounds.x).toBeGreaterThanOrEqual(0); expect(bounds.x + bounds.width).toBeLessThanOrEqual(width)
-    if (width === 375) { await trigger.click(); await expect(picker).toHaveCSS('opacity', '1'); await page.screenshot({ path: info.outputPath(`${storageSuffix}-mobile-platforms.png`) }); await page.keyboard.press('Escape') }
+    if (width === 375) { await trigger.click(); await expect(picker).toHaveCSS('opacity', '1'); await page.screenshot({ path: info.outputPath('mobile-platforms.png') }); await page.keyboard.press('Escape') }
     expect(await page.evaluate(() => [document.documentElement, document.body].map(e => [e.scrollWidth, e.scrollHeight]))).toEqual([[width, width < 768 ? 667 : 720], [width, width < 768 ? 667 : 720]])
-    await category(page, 'Games').click()
   }
 })

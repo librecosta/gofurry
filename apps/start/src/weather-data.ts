@@ -5,12 +5,11 @@ export type WeatherData = {
   state: 'ready' | 'stale' | 'unavailable'
   city: { zh: string; en: string } | null
   weather: { temperature_c: number; condition_code: string; condition_text: string; fetched_at: string } | null
-  attributions: string[]
   locationSource: 'ip' | 'manual'
   cityId: string | null
 }
 
-export const unavailableWeather: WeatherData = { state: 'unavailable', city: null, weather: null, attributions: [], locationSource: 'ip', cityId: null }
+export const unavailableWeather: WeatherData = { state: 'unavailable', city: null, weather: null, locationSource: 'ip', cityId: null }
 export const weatherRefreshAge = 20 * 60 * 1000
 
 function record(value: unknown): value is Record<string, unknown> { return !!value && typeof value === 'object' && !Array.isArray(value) }
@@ -26,7 +25,7 @@ export function parseWeather(value: unknown): WeatherData {
   const cityId = locationSource === 'manual' && typeof value.city_id === 'string' && /^[1-9]\d{0,11}$/.test(value.city_id) ? value.city_id : null
   if (locationSource === 'manual' && !cityId) throw new Error('Invalid city')
   const names = record(city) && text(city.zh) && text(city.en) ? { zh: city.zh, en: city.en } : null
-  if (value.state === 'unavailable' && value.weather === null) return { ...unavailableWeather, city: names, attributions, locationSource, cityId }
+  if (value.state === 'unavailable' && value.weather === null) return { ...unavailableWeather, city: names, locationSource, cityId }
   if (!record(w) || !record(city) || !text(city.zh) || !text(city.en)
     || typeof w.temperature_c !== 'number' || !Number.isFinite(w.temperature_c) || Math.abs(w.temperature_c) > 100
     || !text(w.condition_code, 3) || !/^[1-9]\d{2}$/.test(w.condition_code) || !text(w.condition_text)
@@ -34,14 +33,7 @@ export function parseWeather(value: unknown): WeatherData {
     || (value.state !== 'ready' && value.state !== 'stale')) throw new Error('Invalid weather')
   return { state: value.state, city: { zh: city.zh, en: city.en }, locationSource, cityId, weather: {
     temperature_c: w.temperature_c, condition_code: w.condition_code, condition_text: w.condition_text, fetched_at: w.fetched_at,
-  }, attributions }
-}
-
-export function safeAttributionURL(value: string): string | undefined {
-  try {
-    const url = new URL(value)
-    if ((url.protocol === 'https:' || url.protocol === 'http:') && !url.username && !url.password) return url.href
-  } catch { /* Provider text is rendered as text, never as HTML. */ }
+  } }
 }
 
 export function weatherTemperature(value: number, locale: Locale) {

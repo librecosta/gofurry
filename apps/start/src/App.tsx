@@ -1,6 +1,4 @@
 import { CookieNotice } from '@gofurry/browser/cookie-notice'
-import { ExternalLinks } from '@gofurry/browser/external-links'
-import { StartLinkDialog } from './link-dialog'
 import { SearchBox } from './search-box'
 import { QuickAccessProvider } from './quick-access-data'
 import { WallpaperProvider } from './wallpaper-state'
@@ -62,7 +60,7 @@ export function App() {
     }
   }
 
-  return <ExternalLinks locale={locale} dialog={StartLinkDialog}>
+  return <>
     <div aria-hidden="true" data-page-dots className={documentStyles.dots} />
     <QuickAccessProvider><WallpaperProvider><WidgetRailsProvider>
       <div data-start-page className={styles.viewport}>
@@ -72,5 +70,5 @@ export function App() {
       </div>
     </WidgetRailsProvider></WallpaperProvider></QuickAccessProvider>
     <CookieNotice locale={locale} product="start" privacyHref={mainLink('/privacy', locale)} />
-  </ExternalLinks>
+  </>
 }

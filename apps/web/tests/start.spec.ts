@@ -118,7 +118,6 @@ for (const { locale, path, width, colorScheme, message, query } of [
     const form = page.getByRole('search'), field = input(page)
     const status = page.locator('[data-start-search]').getByRole('status')
     const button = form.locator('button[type="submit"]')
-    const categories = page.locator('[data-categories]')
     const platforms = width === 375 ? page.locator('[data-mobile-platform-trigger]') : page.locator('[data-desktop-platforms]')
     const initialForm = await form.boundingBox()
     const initialPlatforms = await platforms.boundingBox()
@@ -141,8 +140,7 @@ for (const { locale, path, width, colorScheme, message, query } of [
     await field.press('Enter')
     await expectHint()
     const hintBox = (await status.boundingBox())!
-    const categoryBox = (await categories.boundingBox())!
-    expect(hintBox.y).toBeGreaterThanOrEqual(categoryBox.y + categoryBox.height)
+    expect(hintBox.y).toBeGreaterThanOrEqual(0)
     expect(hintBox.y + hintBox.height).toBeLessThanOrEqual(initialPlatforms!.y)
     expect(await form.boundingBox()).toEqual(initialForm)
     expect(await platforms.boundingBox()).toEqual(initialPlatforms)
@@ -152,7 +150,7 @@ for (const { locale, path, width, colorScheme, message, query } of [
 
     await button.click()
     await expectHint()
-    await categories.getByRole('button').first().focus()
+    await page.locator('[data-start-settings]').focus()
     await expect(status).toBeEmpty()
     await field.fill(' \u3000 ')
     await field.press('Enter')
@@ -194,7 +192,7 @@ test('start: search without JavaScript rejects blanks and submits the native GET
     await field.fill('fox art')
     const [destination] = await Promise.all([context.waitForEvent('page'), field.press('Enter')])
     await expect(destination).toHaveURL(/^https:\/\/www\.bing\.com\/search\?/)
-    expect(new URL(destination.url()).searchParams.get('q')).toBe('fox art')
+    expect([...new URL(destination.url()).searchParams]).toEqual([['q', 'fox art']])
     expect(requests).toEqual(['GET'])
   } finally {
     await context.close()
@@ -214,7 +212,7 @@ test('start: one public document, old links preserve the query and explicit lang
   expect(response!.headers()['x-robots-tag']).toBeUndefined()
   await expect(page).toHaveURL('/start/?x=1#top')
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh-Hans')
-  await expect(page.locator('html')).toHaveAttribute('data-content-mode', 'SFW')
+  await expect(page.locator('html')).not.toHaveAttribute('data-content-mode')
   await expect(page.locator('link[rel=canonical]')).toHaveAttribute('href', origin + '/start/')
   await expect(page.locator('[hreflang]')).toHaveCount(0)
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'index, follow, max-image-preview:large')
@@ -283,7 +281,7 @@ test('start: settings trap focus, retain their shell across language changes and
   }
   await expect(dialog.getByRole('link', { name: /GitHub/ })).toHaveAttribute('href', 'https://github.com/librecosta/gofurry')
   await expect(dialog.getByRole('radiogroup', { name: 'External search preview' })).toHaveCount(0)
-  await expect(page.locator('html')).toHaveAttribute('data-content-mode', 'SFW')
+  await expect(dialog.getByRole('switch', { name: 'External link warnings' })).toHaveCount(0)
   await dialog.getByRole('radio', { name: '简体中文', exact: true }).click()
   await expect(page).toHaveURL('/start/')
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh-Hans')
@@ -335,8 +333,7 @@ test('start: settings feedback follows deployment and copies contact details in 
   {
     await expect(telegram).toHaveAttribute('href', 'https://t.me/GoFurryOfficial')
     await expect(telegram).toHaveAttribute('rel', 'noopener noreferrer')
-    await telegram.click()
-    const [opened] = await Promise.all([page.waitForEvent('popup'), page.getByRole('link', { name: 'Continue', exact: true }).click()])
+    const [opened] = await Promise.all([page.waitForEvent('popup'), telegram.click()])
     await expect(opened).toHaveURL('https://t.me/GoFurryOfficial')
     await opened.close()
   }
@@ -381,7 +378,7 @@ test('start: settings segments slide, retain flat theme-aware surfaces and prese
   const progress = await sampleMotion(selection)
   expect(progress.some(frame => frame.x > selectionStart + 0.1 && frame.x < progress.at(-1)!.x - 0.1)).toBe(true)
   await expect(page.locator('html')).not.toHaveAttribute('data-gf-theme-reveal'); expect(await track.evaluate(el => getComputedStyle(el).backgroundColor)).not.toBe(lightSurface)
-  await expect(page.locator('html')).toHaveAttribute('data-content-mode', 'SFW')
+  await expect(page.locator('html')).not.toHaveAttribute('data-content-mode')
   await page.reload(); await settings(page); await expect(track.getByRole('radio', { name: 'Dark', exact: true })).toBeChecked()
   await expect(dialog.getByRole('radio', { name: 'NSFW', exact: true })).toHaveCount(0)
   await page.emulateMedia({ reducedMotion: 'reduce' }); await expect(selection).toHaveCSS('transition-duration', '0s')
@@ -436,30 +433,24 @@ test('start: custom clear cancels suggestions, preserves focus and never submits
   await input(page).fill('next'); await clear.click(); await expect(input(page)).toBeFocused(); await expect(input(page)).toHaveValue('')
 })
 
-test('start: all categories remain reachable at 320/375/390/768px with no document overflow', async ({ page }) => {
+test('start: the form keeps its vertical anchor and the platform row stays below it', async ({ page }) => {
   await english(page)
   for (const path of [englishPath, chinesePath]) {
     await page.goto(path); await page.waitForLoadState('networkidle')
-    for (const width of [320, 375, 390, 768]) {
-      await page.setViewportSize({ width, height: 667 })
-      const track = page.locator('[data-category-track]'), group = page.locator('[data-categories]')
-      const first = group.getByRole('button').first(), last = group.getByRole('button').last()
-      await first.focus(); await first.press('End'); await expect(last).toBeFocused()
-      const r = (await last.boundingBox())!, t = (await track.boundingBox())!
-      expect(r.x).toBeGreaterThanOrEqual(t.x - 1); expect(r.x + r.width).toBeLessThanOrEqual(t.x + t.width + 1)
-      await last.press('Home'); await expect(first).toBeFocused()
+    for (const [width, height, expectedTop] of [[320, 667, 161], [375, 667, 161], [390, 844, 209], [768, 667, 168], [960, 960, 247], [1440, 900, 231]]) {
+      await page.setViewportSize({ width, height })
+      const form = (await page.getByRole('search').boundingBox())!
+      expect(Math.abs(form.y - expectedTop)).toBeLessThan(1)
+      expect(form.width).toBe(Math.min(500, width - 32))
+      expect(form.height).toBe(48)
+      const row = page.locator('[data-desktop-platforms]')
+      if (width >= 768) expect((await row.boundingBox())!.y).toBeGreaterThanOrEqual(form.y + form.height)
+      else await expect(page.locator('[data-mobile-platform-trigger]')).toBeVisible()
       const dimensions = await page.evaluate(() => ({ viewport: [innerWidth, innerHeight], root: [document.documentElement.scrollWidth, document.documentElement.scrollHeight], body: [document.body.scrollWidth, document.body.scrollHeight] }))
       expect(dimensions.root).toEqual(dimensions.viewport); expect(dimensions.body).toEqual(dimensions.viewport)
       for (const element of await page.locator('[data-start-actions] > :not([data-start-homepage])').all()) await expect(element).toBeVisible()
     }
   }
-  // Stress the documented scroll fallback, rather than only fitting default text.
-  await page.setViewportSize({ width: 320, height: 667 })
-  await page.locator('[data-categories] button').evaluateAll(elements => elements.forEach(el => { (el as HTMLElement).style.fontSize = '24px' }))
-  await page.locator('[data-categories] button').first().focus()
-  await expect(page.locator('[data-category-edge="right"]')).toBeVisible()
-  await page.keyboard.press('End'); await expect(page.locator('[data-category-edge="left"]')).toBeVisible()
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
 })
 
 test('start: public chrome retains settings and a direct guest sign-in entry', async ({ page }) => {

@@ -15,7 +15,7 @@ type Choice<Value> = { value: Value; label: ReactNode; disabled?: boolean }
 
 export function StartSegmentedControl<Value extends string>({ label, choices, value, onChange, wrap, indicator, groupRef }: {
   label: string; choices: readonly Choice<Value>[]; value: Value; onChange: (value: Value) => void
-  wrap?: boolean; indicator?: 'appearance' | 'content'; groupRef?: Ref<HTMLDivElement>
+  wrap?: boolean; indicator?: 'appearance'; groupRef?: Ref<HTMLDivElement>
 }) {
   const transition = useStartMotion(0.4)
   const selected = choices.findIndex(choice => choice.value === value)

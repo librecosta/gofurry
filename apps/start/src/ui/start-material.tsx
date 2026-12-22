@@ -4,7 +4,7 @@ import styles from './start-material.module.scss'
 
 const loadBinding = () => import('./start-liquid')
 type Binding = Awaited<ReturnType<typeof loadBinding>>['default']
-type Surface = 'category' | 'search' | 'quick-icon' | 'tool' | 'widget' | 'widget-manager'
+type Surface = 'search' | 'quick-icon' | 'tool' | 'widget' | 'widget-manager'
 
 const visibilityListeners = new Map<Element, (visible: boolean) => void>()
 let visibilityObserver: IntersectionObserver | undefined

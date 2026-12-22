@@ -1,5 +1,4 @@
 import { canCreateShortcut } from './shortcut-id'
-import { ExternalLink } from '@gofurry/browser/external-links'
 import { AcrylicInput } from './ui/controls'
 import { useEffect, useId, useRef, useState, type RefObject } from 'react'
 import { AnimatePresence, motion, Reorder, useDragControls, useIsPresent, type PanInfo } from 'motion/react'
@@ -90,9 +89,9 @@ function SiteEntry({ site }: { site: QuickSite }) {
   const toast = useStartToast()
   const pinnedSite = site.pin
   return <motion.div data-quick-site data-site-key={site.key} data-pinned={!!site.pin} className={styles.entry} inert={!present} layout="position" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={transition}>
-    <StartContextMenu label={site.name} trigger={<ExternalLink href={site.url} target="_blank" rel="noreferrer" data-quick-name={site.name} className={styles.tile}>
+    <StartContextMenu label={site.name} trigger={<a href={site.url} target="_blank" rel="noopener noreferrer" data-quick-name={site.name} className={styles.tile}>
       <SiteIcon key={site.url} url={site.url} present={present} /><span className={styles.name}>{site.name}</span>
-    </ExternalLink>}>
+    </a>}>
       {pinnedSite
         ? <StartMenuItem onClick={() => { unpin(pinnedSite.id); toast(m.unpinned, 'success') }}><PushPinSlashIcon size={15} aria-hidden="true" />{m.unpin}</StartMenuItem>
         : <StartMenuItem disabled={!canSave(site.name, site.url)} onClick={() => { pin(site); toast(m.pinAdded, 'success') }}><PushPinIcon size={15} aria-hidden="true" />{m.pin}</StartMenuItem>}
