@@ -6,7 +6,7 @@
 .actions { display: flex; flex: none; align-items: center; gap: var(--space-4); }
 .random { white-space: nowrap; }
 
-@container (inline-size < 400px) {
+@mixin compact-channel-nav {
   .container > nav {
     --channel-nav-gap: var(--space-8);
     min-inline-size: 0;
@@ -14,5 +14,15 @@
     scrollbar-width: none;
 
     a:focus-visible { outline-offset: -2px; }
+  }
+}
+
+@container (inline-size < 400px) {
+  @include compact-channel-nav;
+}
+
+@supports not (container-type: inline-size) {
+  @media (max-width: 480px) {
+    @include compact-channel-nav;
   }
 }

@@ -181,3 +181,43 @@ test('touch, dark, reduced motion, cover fallback and Start menu at 390px', asyn
     await context.close()
   }
 })
+
+test('market rankings share the four-page limit and reset cursors with each region and band', async ({ page }) => {
+  const requests: URLSearchParams[] = []
+  await page.route('**/api/v1/games/rankings/market?*', route => {
+    const query = new URL(route.request().url()).searchParams
+    requests.push(query)
+    const offset = Number(query.get('after') ?? 0)
+    const items = Array.from({ length: 15 }, (_, index) => ({
+      public_id: String(offset + index + 1).padStart(16, '0'), slug: 'fixture',
+      localizations: [{ locale: 'en', name: 'Rank ' + (offset + index + 1) }],
+      quote: { amounts: { currency: query.get('market') === 'jp' ? 'JPY' : 'CNY', initial: 2000, final: 1000, discount_percent: 50 } },
+    }))
+    return route.fulfill({ json: { items, after: String(offset + 15) } })
+  })
+  await page.goto(sfw + '/zh/games')
+  const panel = page.locator('section[aria-label="市场"]')
+  await panel.scrollIntoViewIfNeeded()
+  const next = panel.getByLabel('下一页')
+  const rows = panel.locator('ol')
+  await expect(rows.locator('li')).toHaveCount(15)
+  expect(requests[0].get('market')).toBe('cn')
+  expect(requests[0].get('limit')).toBe('15')
+  for (const start of [16, 31, 46]) {
+    await next.click()
+    await expect(rows).toHaveAttribute('start', String(start))
+  }
+  await expect(next).toBeDisabled()
+  await panel.getByText('低价', { exact: true }).click()
+  await expect(rows).toHaveAttribute('start', '1')
+  await next.click()
+  await expect(rows).toHaveAttribute('start', '16')
+  await panel.getByRole('combobox', { name: '价格区间' }).click()
+  await page.getByRole('option', { name: /10.*15/ }).click()
+  await expect(rows).toHaveAttribute('start', '1')
+  expect(requests.at(-1)?.get('budget')).toBe('1500')
+  await panel.getByRole('combobox', { name: '商店市场' }).click()
+  await page.getByRole('option', { name: 'JP / JPY' }).click()
+  await expect(rows).toHaveAttribute('start', '1')
+  expect(Object.fromEntries(requests.at(-1)!)).toEqual({ locale: 'zh', limit: '15', sort: 'budget', budget: '50000', market: 'jp' })
+})

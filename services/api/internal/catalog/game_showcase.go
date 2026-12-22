@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/librecosta/gofurry/services/api/internal/database"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
 )
 
@@ -65,9 +66,18 @@ func (s *Service) ShowcaseCandidates(ctx context.Context, market ChannelMarket, 
 		return ShowcasePage[ShowcaseCandidate]{}, ErrUnavailable
 	}
 	country, _, egress := market.scope()
-	q := dbgen.New(s.pool)
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
+	tx, q, err := s.channelRead(ctx)
+	if err != nil {
+		return ShowcasePage[ShowcaseCandidate]{}, err
+	}
+	defer tx.Rollback(context.Background())
+	// Private operator diagnostics cover both ratings, including published artwork.
+	ctx, err = database.WithNSFWVisibility(ctx, tx)
+	if err != nil {
+		return ShowcasePage[ShowcaseCandidate]{}, classify(err)
+	}
 	rows, err := q.ShowcaseCandidates(ctx, dbgen.ShowcaseCandidatesParams{Pool: pool, Locale: locale, Keyword: strings.ToLower(keyword), Status: status,
 		Country: country, Egress: egress, TakeRows: ShowcasePageSize + 1, SkipRows: (page - 1) * ShowcasePageSize})
 	if err != nil {
@@ -83,7 +93,7 @@ func (s *Service) ShowcaseCandidates(ctx context.Context, market ChannelMarket, 
 		item.Image = s.validPublicCover(item.Image)
 		out.Items = append(out.Items, item)
 	}
-	return out, nil
+	return out, classify(tx.Commit(ctx))
 }
 
 func (s *Service) ShowcaseRecommendations(ctx context.Context, locale string, page int32) (ShowcasePage[ShowcaseRecommendation], error) {

@@ -14,8 +14,9 @@ import { Tabs } from '../main/ui/navigation'
 import { InteractionDwell } from '../navigation/site-interactions'
 import { gamePath } from './data'
 import { profileCopy } from './profile-copy'
-import type { Country } from './markets'
-import { newsArticleID, profileMediaURL, profileTab, profileTabs, storyURL, utcDate, validApp, type NewsArticle, type Profile, type ProfileTab, type PublicGameGallery, type Story } from './profile-data'
+import { useStoreRegion } from '../preferences'
+import { priceMarkets, type Country } from './markets'
+import { marketOffer, newsArticleID, profileMediaURL, profileTab, profileTabs, storyURL, utcDate, validApp, type NewsArticle, type Profile, type ProfileTab, type PublicGameGallery, type Story } from './profile-data'
 import Insights, { type InsightsCache, type InsightsSample } from './profile-insights'
 import { readGameArticle, readGameExtra, readGameGallery, type ProfilePage } from './profile-load'
 import { NewsArticleView } from './profile-news-article'
@@ -124,7 +125,9 @@ export function GameProfileComposition({ page, tab, onTabChange, ads = [], loadM
   const steam = profile.sources.filter(source => source.platform_code === 'steam' && source.active && source.details?.type !== 'demo' && validApp(source.external_key))
   const labels = { overview: m.about, media: m.media, information: m.details, insights: m.insights, news: m.news }
   const context = { profile, locale }
-  const [market, setMarket] = useState<Country>('us')
+  const stores = priceMarkets(locale, useStoreRegion())
+  const [selectedMarket, setMarket] = useState<Country>()
+  const market = selectedMarket ?? stores.find(country => steam.some(source => marketOffer(source, country).quote)) ?? stores[0]
   const insightsCache = useRef<InsightsCache>(new Map())
   const viewMedia = zh ? '查看全部媒体' : 'View all media'
   const mediaLink = mediaPath ? <InternalLink variant="section" {...mediaPath} resetScroll={false}>{viewMedia}</InternalLink>

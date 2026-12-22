@@ -8,9 +8,10 @@ import (
 	"github.com/librecosta/gofurry/services/api/internal/catalog"
 )
 
-func GameChannel(service *catalog.Service, market catalog.ChannelMarket, view string) fiber.Handler {
+func GameChannel(service *catalog.Service, defaultMarket catalog.ChannelMarket, view string) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		var filters catalog.ChannelCriteria
+		market := defaultMarket
 		filters.Locale = "en"
 		seen := map[string]bool{}
 		invalid, homepage := false, false
@@ -22,6 +23,10 @@ func GameChannel(service *catalog.Service, market catalog.ChannelMarket, view st
 			}
 			seen[key] = true
 			switch {
+			case key == "regions" && view != "collections":
+				var ok bool
+				market, ok = market.WithRegions(value)
+				invalid = invalid || !ok
 			case key == "locale":
 				filters.Locale = value
 			case key == "view" && view == "home" && value == "homepage":
@@ -105,7 +110,9 @@ func GameChannel(service *catalog.Service, market catalog.ChannelMarket, view st
 
 func RandomGame(service *catalog.Service, market catalog.ChannelMarket) fiber.Handler {
 	return func(c fiber.Ctx) error {
-		args, ok := gameProfileParams(c, "locale", "exclude")
+		args, ok := gameProfileParams(c, "locale", "exclude", "regions")
+		market, valid := market.WithRegions(args["regions"])
+		ok = ok && valid
 		if !ok {
 			return catalogResponse(c, nil, catalog.ErrInvalid)
 		}

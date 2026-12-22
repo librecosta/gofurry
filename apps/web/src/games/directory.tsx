@@ -30,7 +30,7 @@ export function GamesDirectory({ page, data: initial }: { page: Page; data: Dire
   const { locale, path, criteria } = page
   const content = text[locale]
   const m = directoryLabels[locale]
-  const { contentPreference } = usePreferences()
+  const { contentPreference, store = 'auto' } = usePreferences()
   const navigate = useNavigate()
   const notify = useToast()
   const changing = useRouterState({ select: state => state.isLoading })
@@ -62,7 +62,7 @@ export function GamesDirectory({ page, data: initial }: { page: Page; data: Dire
     return { items: batch.items, next: batch.after }
   }, [requestPage])
   const canAppend = !changing && !refreshing && !composing && query.trim() === (criteria.q ?? '')
-  const listing = useDirectoryPages({ data: first, scope: contentPreference + ':' + path + key, canAppend, detailLink: '[data-game-id] a', load })
+  const listing = useDirectoryPages({ data: first, scope: contentPreference + ':' + store + ':' + path + key, canAppend, detailLink: '[data-game-id] a', load })
 
   useLayoutEffect(() => {
     if (submitted.current?.query === key) {
@@ -108,7 +108,7 @@ export function GamesDirectory({ page, data: initial }: { page: Page; data: Dire
   }
 
   const filters = pending ?? criteria
-  const chips = activeDirectoryFilters(filters, data.taxonomy, locale)
+  const chips = activeDirectoryFilters(filters, data.taxonomy, locale, store)
   const reset = () => commit(clearDirectoryFilters())
   const ads = useAdDelivery(locale, 'games.directory')
   const sortOptions = sorts.map(value => ({ value, label: value === 'updated_desc' || value === 'discount_desc' ? m[value] : content[value] }))

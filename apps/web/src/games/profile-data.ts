@@ -137,5 +137,10 @@ export function utcDate(raw: string, locale: Locale, clock = false) {
 }
 
 export function money(amount: number, currency: string, locale: Locale, currencyDisplay: 'code' | 'symbol' = 'code') {
-  return new Intl.NumberFormat(locale === 'zh' ? 'zh-CN' : 'en', { style: 'currency', currency, currencyDisplay, minimumFractionDigits: currency === 'TWD' ? 0 : undefined }).format(amount / 100)
+  // Steam encodes hundredths even for yen. Intl determines display precision.
+  const formatted = new Intl.NumberFormat(locale === 'zh' ? 'zh-CN' : 'en', {
+    style: 'currency', currency, currencyDisplay, minimumFractionDigits: currency === 'TWD' ? 0 : undefined,
+  }).format(amount / 100)
+  if (currencyDisplay === 'symbol' && currency === 'JPY') return formatted.replace(/^¥/, 'JP¥')
+  return formatted
 }

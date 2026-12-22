@@ -1,5 +1,7 @@
 import { readMainContentPreference } from '../../preferences'
 import { entityPath } from '../../catalog/public-path'
+import { money } from '../../games/profile-data'
+import { text } from '../../games/messages'
 import { displayCopy, mediaURL } from '../../games/data'
 import { readGames } from '../../games/read.server'
 import type { Locale } from '../../locale-path'
@@ -64,8 +66,10 @@ function queryCatalog(q: string, locale: Locale, limit: 4 | 12, signal: AbortSig
     return result.data.items.map(item => {
       const copy = displayCopy(item, locale)
       const game = 'editorial_tags' in item ? item : undefined
+      const amount = game?.price_summary?.amounts
       return {
         href: entityPath('games', item.public_id, item.slug, locale), name: copy.name, locale: copy.locale,
+        price: game?.free_distribution ? text[locale].free : amount ? money(amount.final, amount.currency, locale, 'symbol') : undefined,
         detail: game?.editorial_tags.slice(0, 2).map(tag => tag.name).join(' · '),
         image: mediaURL(game?.cover?.thumbnail_url ?? game?.cover?.full_url),
       }

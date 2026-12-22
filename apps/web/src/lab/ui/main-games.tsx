@@ -15,7 +15,7 @@ import { Tag } from '../../main/ui/data-display'
 import { SectionHeader } from '../../main/ui/editorial'
 import { Specimen } from './main-specimen'
 import artworks from './games-artwork.json'
-import { countries, isMarket } from '../../games/markets'
+import { budgets, countries, isMarket } from '../../games/markets'
 import styles from './main-games.module.scss'
 
 const variants = ['standard', 'offer', 'free', 'upcoming', 'released', 'added'] as const
@@ -28,7 +28,7 @@ const genreLabels = {
   rpg: ['RPG', '角色扮演'], adventure: ['Adventure', '冒险探索'], survival: ['Survival', '生存'],
   action: ['Action', '动作'], shooter: ['Shooter', '射击'], fighting: ['Fighting', '格斗'],
   platformer: ['Platformer', '平台跳跃'], racing: ['Racing', '竞速'], sports: ['Sports', '体育'],
-  simulation: ['Simulation', '模拟'], management: ['Management', '经营'], sandbox: ['Sandbox', '沙盒建造'],
+  simulation: ['Simulation', '模拟'], 'flight-simulation': ['Flight Simulation', '飞行模拟'], management: ['Management', '经营'], sandbox: ['Sandbox', '沙盒建造'],
   strategy: ['Strategy', '策略'], puzzle: ['Puzzle', '解谜'], 'card-game': ['Card Game', '卡牌'],
   'board-game': ['Board Game', '桌游'], party: ['Party', '派对'], idle: ['Idle', '放置'],
   casual: ['Casual', '休闲'], rhythm: ['Rhythm', '音乐节奏'],
@@ -243,21 +243,23 @@ const fixtureRankings: RankingRead = async (kind, query) => {
   const store = query.get('market')
   const market = isMarket(store) ? store : 'us'
   const currency = countries[market]
-  const budget = Number(query.get('budget')) || 500
+  const caps = budgets[currency]
+  const budget = Number(query.get('budget')) || caps[0] * 100
+  const floor = (caps[caps.indexOf(budget / 100) - 1] ?? 0) * 100
   return {
     items: Array.from({ length: 15 }, (_, row) => {
       const index = after + row
       const game = sample(kind === 'market' ? (index + 5) % artworks.length : index, locale)
       const latest = 18642 - index * 286
-      const final = sort === 'budget' ? Math.floor(budget * (row + 5) / 20)
+      const final = sort === 'budget' ? floor + Math.floor((budget - floor) * (row + 1) / 15)
         : (sort === 'price' ? 2600 - row * 90 : 600 + row * 50) * (market === 'us' ? 1 : 5)
       const initial = sort === 'discount' ? final * (row < 4 ? 4 : row < 8 ? 3 : 2) : final
-      return { ...game, latest, observed_peak_30d: latest + 4000 - index * 12, observed_average_30d: latest * .81,
+      return { ...game, latest, observed_peak_24h: latest + 4000 - index * 12, observed_average_30d: latest * .81,
         quote: { ...game.price_summary!, store_country: market, amounts: {
           currency, initial, final, discount_percent: Math.round(100 * (initial - final) / initial),
         } } }
     }),
-    after: kind === 'players' && after < 45 ? String(after + 15) : undefined,
+    after: after < 45 ? String(after + 15) : undefined,
   }
 }
 

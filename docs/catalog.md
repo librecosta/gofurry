@@ -10,6 +10,14 @@ A published site can stop operating. Keep eligible profiles and historical yearb
 
 Game profiles combine reviewed localizations and channels with [source facts](collection.md) and [published media](game-unified-asset-library.md). Collections resolve eligible members from rules and editorial choices. Timeline and editorial order use the same visible members. Preserve date precision, the UTC snapshot and stable tie breakers. Keep release claims, observed availability and first publication distinct.
 
+## Store prices and ordering
+
+The Main `gf-main-store` cookie holds `auto` or a supported Steam store code. SSR and the Web relays derive the same ordered `regions` query from [markets](../apps/web/src/games/markets.ts). Chinese uses CN → HK → US and English uses US → DE → JP. A pinned store or a directory `market` selects only that store. A page selection takes precedence. Omitted `regions` preserves the API's configured store. Only Web preferences use the cookie. Do not add it to canonical links.
+
+Reference prices use the first qualifying observed quote from the last 48 hours. Filters, offers, rankings and explicitly selected stores use one market. Steam amounts use hundredths, including JPY. Currency formatting follows the store currency. Budget rankings apply adjacent (lower, upper] bands to positive sale prices, breaking ties by discount descending and Public ID. Directory price caps remain cumulative. Both ranking columns show up to four cursor pages of 15 results. The rolling `peak_24h` query is independent of `peak_30d`.
+
+Release sorting compares the window end for ascending lists and the start for descending lists. Finer precision comes first on a shared boundary, followed by Public ID. Unknown dates come last within their phase. This ordering never changes public dates or calendar evidence.
+
 ## Discovery and evidence
 
 Directories use incremental loading. Keep search and filter criteria, locale, market, visibility and applicable revisions bound to their cursors. Restart a stale sequence. Never add signed cursors to the sitemap. Yearbook links point to adjacent available years, even across gaps. A missing observation is unknown. Yearbooks use stored observations, changes and coverage in GoFurry, independent of live acquisition. Use the API's `yearbook` commands to preview, reconcile, publish, hide and audit. Preserve evidence for published years. See [calendar rules](game-calendar.md) for releases and events.

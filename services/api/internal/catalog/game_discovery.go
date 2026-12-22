@@ -42,7 +42,11 @@ func (s *Service) RandomGame(ctx context.Context, market ChannelMarket, locale, 
 	if err != nil {
 		return GameCard{}, classify(err)
 	}
-	return s.decodeGameCard(raw)
+	game, err := s.decodeGameCard(raw)
+	if err == nil {
+		err = s.ReferencePrices(ctx, market, locale, []*GameCard{&game})
+	}
+	return game, err
 }
 
 type GameRankingFilter struct {
@@ -80,6 +84,7 @@ type PlayerRank struct {
 	AppID      string    `json:"app_id"`
 	Latest     *int64    `json:"latest,omitempty"`
 	ObservedAt time.Time `json:"latest_observed_at"`
+	PeakDay    *int64    `json:"observed_peak_24h,omitempty"`
 	Peak       int64     `json:"observed_peak_30d"`
 	Average    float64   `json:"observed_average_30d"`
 	Samples    int32     `json:"samples_30d"`
@@ -89,7 +94,7 @@ func (s *Service) PlayerRankings(ctx context.Context, market ChannelMarket, f Ga
 	if f.Sort == "" {
 		f.Sort = "latest"
 	}
-	if err := f.normalize(); err != nil || !slices.Contains([]string{"latest", "peak_30d", "average_30d"}, f.Sort) {
+	if err := f.normalize(); err != nil || !slices.Contains([]string{"latest", "peak_24h", "peak_30d", "average_30d"}, f.Sort) {
 		return PlayerRanking{}, ErrInvalid
 	}
 	if s.pool == nil {
@@ -129,6 +134,9 @@ func (s *Service) PlayerRankings(ctx context.Context, market ChannelMarket, f Ga
 		}
 		item := PlayerRank{RelatedGame: game, Platform: "steam", AppID: row.ExternalKey, ObservedAt: row.ObservedAt.Time,
 			Peak: row.Peak, Average: float64(row.AverageCents) / 100, Samples: row.SampleCount}
+		if row.PeakDay >= 0 {
+			item.PeakDay = &row.PeakDay
+		}
 		if at.Time.Sub(row.ObservedAt.Time) <= 48*time.Hour {
 			item.Latest = &row.Players
 		}
@@ -195,6 +203,10 @@ func (s *Service) MarketRankings(ctx context.Context, market ChannelMarket, f Ga
 	if s.pool == nil {
 		return MarketRanking{}, ErrUnavailable
 	}
+	var lower int64
+	if index := slices.Index(budgets, f.Budget); index > 0 {
+		lower = budgets[index-1]
+	}
 	f.Market = country
 	pos, err := f.cursor(ctx, market, "market_rankings")
 	if err != nil {
@@ -209,7 +221,7 @@ func (s *Service) MarketRankings(ctx context.Context, market ChannelMarket, f Ga
 	defer tx.Rollback(ctx)
 	rows, err := q.GameMarketRankings(ctx, dbgen.GameMarketRankingsParams{
 		Locale: f.Locale, Language: steamLocale(f.Locale), RankBy: f.Sort, Country: country, Currency: currency, Egress: egress,
-		AsOf: channelTime(pos.AsOf), MaxPrice: f.Budget, AfterID: pos.ID, AfterOrdering: pos.Ordering, TakeRows: f.Limit + 1,
+		AsOf: channelTime(pos.AsOf), MinPrice: lower, MaxPrice: f.Budget, AfterID: pos.ID, AfterOrdering: pos.Ordering, TakeRows: f.Limit + 1,
 	})
 	if err != nil {
 		return MarketRanking{}, classify(err)

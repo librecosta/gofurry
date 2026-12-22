@@ -48,7 +48,7 @@ export function CollectionDetailPending() {
 export function CollectionDetailPage({ page }: { page: Page }) {
   const { locale, criteria, path } = page
   const copy = labels[locale]
-  const { contentPreference } = usePreferences()
+  const { contentPreference, store = 'auto' } = usePreferences()
   const router = useRouter()
   const navigate = useNavigate()
   const changing = useRouterState({ select: state => state.isLoading })
@@ -66,7 +66,7 @@ export function CollectionDetailPage({ page }: { page: Page }) {
     return { items: result.data.members.items, next: result.data.members.after }
   }, [asOfDate, contentPreference, id, locale, view])
   const listing = useDirectoryPages({
-    data: first, scope: contentPreference + ':' + path + page.query,
+    data: first, scope: contentPreference + ':' + store + ':' + path + page.query,
     canAppend: !!collection && !changing, detailLink: 'a[data-shape]', load,
   })
   const heading = collection && displayCopy(collection, locale)

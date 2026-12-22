@@ -9,13 +9,13 @@ import (
 )
 
 type HomepageEditorial struct {
-	FeaturedSites []Card                    `json:"featured_sites"`
-	FeaturedGames []catalog.GameCardSummary `json:"featured_games"`
-	ExploreSites  []catalog.EditorialLabel  `json:"explore_sites"`
-	ExploreGames  []catalog.EditorialLabel  `json:"explore_games"`
+	FeaturedSites []Card                   `json:"featured_sites"`
+	FeaturedGames []catalog.GameCard       `json:"featured_games"`
+	ExploreSites  []catalog.EditorialLabel `json:"explore_sites"`
+	ExploreGames  []catalog.EditorialLabel `json:"explore_games"`
 }
 
-func (s *Service) HomepageEditorial(ctx context.Context, locale string) (HomepageEditorial, error) {
+func (s *Service) HomepageEditorial(ctx context.Context, locale string, market catalog.ChannelMarket) (HomepageEditorial, error) {
 	if locale != "en" && locale != "zh" {
 		return HomepageEditorial{}, catalog.ErrInvalid
 	}
@@ -36,7 +36,7 @@ func (s *Service) HomepageEditorial(ctx context.Context, locale string) (Homepag
 			}
 			out.FeaturedSites = append(out.FeaturedSites, s.project(site))
 		}
-		out.FeaturedGames, err = catalog.New(s.pool).WithAssets(s.assets).ReadHomepageGames(ctx, q, layout.FeaturedGames, locale)
+		out.FeaturedGames, err = catalog.New(s.pool).WithAssets(s.assets).ReadHomepageGames(ctx, q, layout.FeaturedGames, locale, market)
 		if err != nil {
 			return out, err
 		}

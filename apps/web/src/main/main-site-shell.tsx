@@ -1,4 +1,5 @@
 import { CurrentAccount, useCurrentAccount } from '../account/current'
+import { regionCookie, storeRegion } from '../games/markets'
 import { ExternalLinks } from '../external-links'
 import { ExternalLinkDialog } from './ui/external-link-dialog'
 import { useLocation, useMatches, useNavigate } from '@tanstack/react-router'
@@ -28,7 +29,7 @@ function refreshContent() {
 
 export function MainSiteShell({ pathname, children }: { pathname: string; children: ReactNode }) {
   const preferences = usePreferences()
-  const { locale, contentPreference, contentExpiresAt, renewalExpiresAt } = preferences
+  const { locale, store = 'auto', contentPreference, contentExpiresAt, renewalExpiresAt } = preferences
   const renewing = Boolean(renewalExpiresAt)
   const path = localizedPath(pathname, defaultLocale())
   const legalPage = ['/terms', '/privacy', '/legal'].includes(path)
@@ -127,6 +128,11 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
     }
     async function syncContent() {
       if (refreshing || changingContent.current) return
+      const region = document.cookie.split(/;\s*/).find(pair => pair.startsWith(regionCookie + '='))
+      if (storeRegion(region?.slice(regionCookie.length + 1)) !== store) {
+        refreshContent()
+        return
+      }
       verification?.abort()
       const request = new AbortController()
       verification = request
@@ -171,7 +177,7 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
       window.removeEventListener('pageshow', onPageShow)
       window.removeEventListener('pagehide', hide)
     }
-  }, [contentExpiresAt, contentPreference, renewalExpiresAt, renewing])
+  }, [contentExpiresAt, contentPreference, renewalExpiresAt, renewing, store])
 
   return <ExternalLinks locale={locale} dialog={ExternalLinkDialog} privateReferrer={contentPreference === 'NSFW'}>
     <div className={styles.shell}>

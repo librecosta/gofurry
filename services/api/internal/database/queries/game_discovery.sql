@@ -55,20 +55,21 @@ WITH settings AS (
  ORDER BY d.game_source_id,sample_slot,observed_at DESC,d.egress_region
 ), samples AS (
  SELECT game_source_id,count(*)::integer AS sample_count,max(players)::bigint AS peak,
+  coalesce(max(players) FILTER (WHERE observed_at>sqlc.arg(as_of)::timestamptz-interval '24 hours'),-1)::bigint AS peak_day,
   round(avg(players)*100)::bigint AS average_cents
  FROM hourly GROUP BY game_source_id
 ), latest AS (
  SELECT DISTINCT ON (game_source_id) game_source_id,players,observed_at
  FROM hourly ORDER BY game_source_id,observed_at DESC,utc_day DESC,sample_slot DESC
 ), ranked_source AS (
- SELECT DISTINCT ON (s.work) s.work,s.public_id,s.external_key,a.sample_count,a.peak,a.average_cents,
+ SELECT DISTINCT ON (s.work) s.work,s.public_id,s.external_key,a.sample_count,a.peak,a.peak_day,a.average_cents,
   l.players,l.observed_at
  FROM sources s JOIN samples a ON a.game_source_id=s.id JOIN latest l ON l.game_source_id=s.id
  CROSS JOIN settings f
- WHERE f.mode<>'latest' OR l.observed_at>=f.at-interval '48 hours'
+ WHERE (f.mode<>'latest' OR l.observed_at>=f.at-interval '48 hours') AND (f.mode<>'peak_24h' OR a.peak_day>=0)
  ORDER BY s.work,(s.id=s.intake_display_source) DESC NULLS LAST,s.external_key
 ), ranked AS (
- SELECT r.*,-(CASE f.mode WHEN 'latest' THEN r.players WHEN 'peak_30d' THEN r.peak ELSE r.average_cents END)::bigint AS ordering
+ SELECT r.*,-(CASE f.mode WHEN 'latest' THEN r.players WHEN 'peak_24h' THEN r.peak_day WHEN 'peak_30d' THEN r.peak ELSE r.average_cents END)::bigint AS ordering
  FROM ranked_source r CROSS JOIN settings f
 ), picked AS MATERIALIZED (
  SELECT * FROM ranked WHERE sqlc.arg(after_id)::text='' OR (ordering,public_id)>(sqlc.arg(after_ordering)::bigint,sqlc.arg(after_id)::text)
@@ -76,7 +77,7 @@ WITH settings AS (
 )
 SELECT g.public_id,g.slug,p.ordering::bigint AS ordering,game_published_text(g.id)::jsonb AS localizations,
  game_public_cover(g.id,sqlc.arg(locale)::text)::jsonb AS cover,
- p.external_key,p.sample_count,p.peak,p.average_cents,p.players,p.observed_at
+ p.external_key,p.sample_count,p.peak,p.peak_day,p.average_cents,p.players,p.observed_at
 FROM picked p JOIN game_channel_public g ON g.id=p.work ORDER BY p.ordering,g.public_id;
 
 -- name: GameMarketRankings :many
@@ -88,17 +89,21 @@ WITH settings AS (
  CROSS JOIN LATERAL game_market_quotes(f.country,f.currency,f.egress,sqlc.arg(language)::text,f.at)
  q(game_id,game_source_id,confirmed_at,price,final,discount)
 ), chosen AS (
- SELECT DISTINCT ON (g.id) g.id,g.public_id,q.game_source_id,q.price,
-  (CASE f.mode WHEN 'discount' THEN -q.discount::bigint WHEN 'budget' THEN q.final ELSE -q.final END)::bigint AS ordering
+ -- Each price has 101 possible discount values. Keep the compound sort
+ -- in the existing integer cursor, with public_id as the final tie-breaker.
+ SELECT DISTINCT ON (g.id) g.id,g.public_id,q.game_source_id,q.price,q.final,
+  (CASE f.mode WHEN 'discount' THEN -q.discount::bigint WHEN 'budget' THEN q.final*101 - CASE WHEN game_quote_discounted(q.price) THEN q.discount ELSE 0 END ELSE -q.final END)::bigint AS ordering
  FROM quotes q JOIN game_channel_public g ON g.id=q.game_id CROSS JOIN settings f
  WHERE g.first_published_at<=f.at AND CASE f.mode
   WHEN 'discount' THEN game_quote_discounted(q.price)
-  WHEN 'budget' THEN q.final BETWEEN 1 AND sqlc.arg(max_price)::bigint AND NOT game_free_distribution(g.id)
+  WHEN 'budget' THEN q.final>0 AND q.final<=sqlc.arg(max_price)::bigint AND NOT game_free_distribution(g.id)
    AND NOT EXISTS (SELECT 1 FROM quotes free WHERE free.game_id=g.id AND free.price->>'state'='free')
   ELSE q.final>0 END
  ORDER BY g.id,ordering,q.confirmed_at DESC,q.game_source_id
 ), picked AS MATERIALIZED (
- SELECT * FROM chosen WHERE sqlc.arg(after_id)::text='' OR (ordering,public_id)>(sqlc.arg(after_ordering)::bigint,sqlc.arg(after_id)::text)
+ SELECT * FROM chosen
+ WHERE (sqlc.arg(rank_by)::text<>'budget' OR final>sqlc.arg(min_price)::bigint)
+  AND (sqlc.arg(after_id)::text='' OR (ordering,public_id)>(sqlc.arg(after_ordering)::bigint,sqlc.arg(after_id)::text))
  ORDER BY ordering,public_id LIMIT sqlc.arg(take_rows)::integer
 )
 SELECT g.public_id,g.slug,p.ordering::bigint AS ordering,game_published_text(g.id)::jsonb AS localizations,

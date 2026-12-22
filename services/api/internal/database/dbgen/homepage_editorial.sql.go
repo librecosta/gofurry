@@ -147,10 +147,11 @@ func (q *Queries) PublicHomepageGameInterests(ctx context.Context, arg PublicHom
 }
 
 const publicHomepageGames = `-- name: PublicHomepageGames :many
-SELECT game_public_card_summary(g.id,g.public_id,g.slug,g.first_published_at,$1::text)::jsonb AS card
+SELECT (game_public_card_summary(g.id,g.public_id,g.slug,g.first_published_at,$1::text)
+ || jsonb_build_object('genres',game_taxonomy_genres(g.published_information),'free_distribution',game_free_distribution(g.id)))::jsonb AS card
 FROM unnest($2::text[]) WITH ORDINALITY wanted(public_id,position)
 JOIN game_channel_public g ON g.public_id=wanted.public_id
-ORDER BY wanted.position
+ORDER BY wanted.position LIMIT 6
 `
 
 type PublicHomepageGamesParams struct {
@@ -188,7 +189,7 @@ FROM unnest($1::text[]) WITH ORDINALITY wanted(public_id,position)
 JOIN site_public_navigation visible ON visible.public_id=wanted.public_id AND visible.discoverable
 JOIN sites s ON s.id=visible.id
 LEFT JOIN site_addresses a ON a.site_id=s.id AND a.active AND a.kind='primary'
-ORDER BY wanted.position
+ORDER BY wanted.position LIMIT 6
 `
 
 func (q *Queries) PublicHomepageSites(ctx context.Context, publicIds []string) ([][]byte, error) {

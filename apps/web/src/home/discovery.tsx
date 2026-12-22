@@ -3,6 +3,7 @@ import { GameControllerIcon } from '@phosphor-icons/react/dist/ssr/GameControlle
 import { GlobeIcon } from '@phosphor-icons/react/dist/ssr/Globe'
 import { motion, useReducedMotion, type Variants } from 'motion/react'
 import { entityPath } from '../catalog/public-path'
+import { GameCardValue, GameGenres } from '../games/game-card'
 import { displayCopy, gamePath, mediaURL, type EditorialLabel, type GameCardSummary } from '../games/data'
 import { text as gamesCopy } from '../games/messages'
 import { localizedPath, type Locale } from '../locale-path'
@@ -34,7 +35,7 @@ const coverMotion = {
 
 type DiscoveryContext = { locale: Locale }
 
-export function FeaturedDiscovery({ locale, sites, games }: DiscoveryContext & { sites: Card[]; games: GameCardSummary[] }) {
+export function FeaturedDiscovery({ locale, sites, games }: DiscoveryContext & { sites: Card[]; games: (GameCardSummary & { genres?: string[] })[] }) {
   const labels = copy[locale]
   const reducedMotion = useReducedMotion()
   if (!sites.length && !games.length) return null
@@ -73,7 +74,9 @@ export function FeaturedDiscovery({ locale, sites, games }: DiscoveryContext & {
                 emptyLabel={labels.noCover} errorLabel={labels.coverUnavailable} imageVariants={coverMotion} />
               <div className={styles.gameCopy}>
                 <h3 lang={language}>{name}</h3>
-                <Metadata items={game.editorial_tags.map(tag => ({ text: tag.name }))} />
+                {game.genres?.length ? <GameGenres game={game} />
+                  : <Metadata items={game.editorial_tags.map(tag => ({ text: tag.name }))} />}
+                <GameCardValue game={game} locale={locale} />
               </div>
             </Link>
           </motion.li>

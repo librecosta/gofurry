@@ -19,13 +19,17 @@ Use the authenticated private Management listener at `/internal/v1/ops/homepage/
 }
 ```
 
-Supply at most six Public IDs per featured list. Send an empty array to clear a list. Choose Site categories from the existing Site taxonomy and Game interests from the existing editorial tag definitions. The save response has the form `{"target":"homepage","revision":2}`.
+Supply at most 12 Public IDs per homepage featured list. Each list shows up to six entries. The separate Sites channel takes up to eight candidates and shows four. Resolve the full ordered list through public visibility and discoverability before taking the first eligible entries. Leave short lists short. Fixed collection slots, genre navigation and external resources keep their own limits.
+
+`GET /internal/v1/ops/homepage/editorial/preview?kind=games&ids=…` accepts `sites`, `games` or `channel-sites` and ordered, comma-separated Public IDs. It returns only `sfw` and `nsfw` ID arrays from the same snapshot using the public read queries. It never changes a revision or an operator's preferences.
+
+Send an empty array to clear a list. Choose Site categories from the existing Site taxonomy and Game interests from the existing editorial tag definitions. The save response has the form `{"target":"homepage","revision":2}`.
 
 ## Public reads
 
 `GET /api/v1/homepage/editorial?locale=en` returns `featured_sites`, `featured_games`, `explore_sites` and `explore_games`. Supported locales are `en` and `zh`, with English when omitted. Featured Sites use the public navigation card. Featured Games use the shared public Game card summary with the published cover, localizations and editorial tags. Explore entries have `code` and localized `name`. All four arrays follow the saved order and omit currently ineligible entries. Site and Game visibility follows the publication and content-mode policy. Restoring visibility makes a retained selection eligible again.
 
-Shared Game cards expose `editorial_tags` as an array of up to three `{code,name}` entries. The primary tag comes first, the secondary tag follows, and a server-side random selection of ordinary tags fills available positions. Active definitions use the requested locale, then an available localization, then the code. A game with zero eligible tags returns an empty array. Steam genres remain available as storefront facts and directory filters.
+Shared Game cards use the published classification and localized labels. The primary and secondary genres keep their order and palette. Taxonomy terms describe a game independently of publication status and content rating.
 
 `GET /api/v1/games/directory?tag=<code>` filters by a single active editorial tag across all assignment roles. The Web route accepts the same `tag` parameter. The filter combines with existing criteria and is part of the opaque cursor. Valid codes with zero eligible games return an empty page.
 

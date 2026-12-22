@@ -54,15 +54,12 @@ func NavigationRandom(service *navigation.Service) fiber.Handler {
 
 func HomepageEditorial(service *navigation.Service) fiber.Handler {
 	return func(c fiber.Ctx) error {
-		locale := "en"
-		args := c.Request().URI().QueryArgs()
-		if args.Len() != 0 {
-			if args.Len() != 1 || !args.Has("locale") {
-				return catalogResponse(c, nil, catalog.ErrInvalid)
-			}
-			locale = c.Query("locale")
+		params, ok := gameProfileParams(c, "locale", "regions")
+		market, valid := (catalog.ChannelMarket{}).WithRegions(params["regions"])
+		if !ok || !valid {
+			return catalogResponse(c, nil, catalog.ErrInvalid)
 		}
-		result, err := service.HomepageEditorial(c.Context(), locale)
+		result, err := service.HomepageEditorial(c.Context(), profileLocale(params["locale"]), market)
 		return catalogResponse(c, result, err)
 	}
 }

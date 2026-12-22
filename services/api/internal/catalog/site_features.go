@@ -40,7 +40,7 @@ func (s *Service) ManagementSiteFeatures(ctx context.Context) (ManagedSiteFeatur
 }
 
 func (s *Service) SaveSiteFeatures(ctx context.Context, in SiteFeaturesEdit) (ManagementResult, error) {
-	_, valid := navigationCodes(in.FeaturedSites, 4, ValidPublicID)
+	_, valid := navigationCodes(in.FeaturedSites, 8, ValidPublicID)
 	if !valid || in.FeaturedSites == nil || in.Revision < 1 {
 		return ManagementResult{}, ErrInvalid
 	}

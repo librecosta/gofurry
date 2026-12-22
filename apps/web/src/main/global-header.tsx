@@ -5,7 +5,10 @@ import { BrowsersIcon } from '@phosphor-icons/react/dist/ssr/Browsers'
 import { CaretDownIcon } from '@phosphor-icons/react/dist/ssr/CaretDown'
 import { GearIcon } from '@phosphor-icons/react/dist/ssr/Gear'
 import { AnimatePresence } from 'motion/react'
-import type { ThemePreference } from '../appearance'
+import { useStoreRegion } from '../preferences'
+import { regionCookie, storeRegion, marketOptions } from '../games/markets'
+import { SelectField } from './ui/picker-fields'
+import { remember, type ThemePreference } from '../appearance'
 import { localizedPath, type Locale } from '../locale-path'
 import type { MainContentPreference } from '../preferences'
 export type { MainContentPreference } from '../preferences'
@@ -234,6 +237,7 @@ function HeaderPreferencesPanel({
   closePreferences,
 }: HeaderPreferences & { closePreferences: () => HTMLElement | null }) {
   const links = useLinkPreference(locale)
+  const region = useStoreRegion()
   const copy = messages[locale]
   return <div className={styles.panel}>
     <div className={styles.preference}>
@@ -249,6 +253,16 @@ function HeaderPreferencesPanel({
       <span>{copy.content}</span>
       <SegmentedControl label={copy.content} choices={contentModes} value={contentPreference} onChange={onContentPreferenceChange} />
     </div>
+    <SelectField label={locale === 'zh' ? '商店区域' : 'Store region'} value={region}
+      options={[{ value: 'auto', label: locale === 'zh' ? '自动（根据语言）' : 'Automatic (Based on language)' },
+        ...marketOptions.map(({ value, currency, name }) => ({ value, label: name[locale] + ' · ' + currency }))]}
+      onValueChange={value => {
+        if (!value || storeRegion(value) === region) return
+        remember(regionCookie, storeRegion(value))
+        const url = new URL(window.location.href)
+        if (/^\/(?:zh\/)?games\//.test(url.pathname)) url.searchParams.delete('after')
+        window.location.replace(url)
+      }} />
     {links && <Switch label={links.label} checked={links.checked}
       onCheckedChange={enabled => links.change(enabled, enabled ? null : closePreferences())} />}
   </div>

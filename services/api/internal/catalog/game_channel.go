@@ -23,7 +23,76 @@ import (
 // ChannelMarket selects store prices and observation evidence independently of locale.
 // The zero value uses the US store and the historical international evidence cohort.
 // Harvest-bound evidence remains eligible through the corresponding source bindings.
-type ChannelMarket struct{ Country, Egress string }
+type ChannelMarket struct {
+	Country, Egress string
+	Regions         []string `json:",omitempty"`
+}
+
+// WithRegions accepts a single explicit store or an ordered display preference.
+// Currency is always derived from the store. Release evidence keeps its configured country.
+func (m ChannelMarket) WithRegions(raw string) (ChannelMarket, bool) {
+	if raw == "" {
+		return m, true
+	}
+	codes := strings.Split(raw, ",")
+	if len(codes) > 3 {
+		return m, false
+	}
+	for i, code := range codes {
+		if SteamCurrency(code) == "" || slices.Contains(codes[:i], code) {
+			return m, false
+		}
+	}
+	m.Regions = codes
+	return m, true
+}
+
+func (m ChannelMarket) stores() []string {
+	if len(m.Regions) > 0 {
+		return m.Regions
+	}
+	country, _, _ := m.scope()
+	return []string{country}
+}
+
+// referencePrices resolves one quote per visible game in one batch, including repeated cards.
+func (m ChannelMarket) referencePrices(ctx context.Context, q *dbgen.Queries, locale string, at time.Time, cards []*GameCard) error {
+	if len(cards) == 0 {
+		return nil
+	}
+	_, _, egress := m.scope()
+	ids := make([]string, len(cards))
+	for i, g := range cards {
+		ids[i] = g.PublicID
+	}
+	rows, err := q.ReferenceGamePrices(ctx, dbgen.ReferenceGamePricesParams{
+		Countries: m.stores(), PublicIds: ids, Language: steamLocale(locale), Egress: egress, AsOf: channelTime(at.UnixMicro()),
+	})
+	if err != nil {
+		return classify(err)
+	}
+	prices := make(map[string]*GameQuote, len(rows))
+	for _, row := range rows {
+		var quote GameQuote
+		if json.Unmarshal(row.Price, &quote) != nil {
+			return ErrUnavailable
+		}
+		prices[row.PublicID] = &quote
+	}
+	for _, g := range cards {
+		g.Price = prices[g.PublicID]
+		if g.Price != nil && g.Price.State == "free" {
+			g.FreeDistribution = true
+		}
+	}
+	return nil
+}
+
+func (s *Service) ReferencePrices(ctx context.Context, m ChannelMarket, locale string, cards []*GameCard) error {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	return m.referencePrices(ctx, database.PublicQueries(ctx, s.pool), locale, time.Now(), cards)
+}
 
 const HistoricalSteamEgress = "intl"
 
@@ -418,10 +487,15 @@ func (s *Service) channelCards(ctx context.Context, q *dbgen.Queries, market Cha
 	if err != nil {
 		return ChannelPage[GameCard]{}, err
 	}
-	country, currency, egress := market.scope()
+	country, _, egress := market.scope()
 	if c.Market != "" {
-		country, currency = c.Market, SteamCurrency(c.Market)
+		market.Regions = []string{c.Market}
 	}
+	comparison := c.Price != "" || c.MinPrice != nil || c.MaxPrice != nil || slices.Contains([]string{"price_asc", "price_desc", "discount_desc"}, c.Sort)
+	if comparison {
+		country = market.stores()[0]
+	}
+	currency := SteamCurrency(country)
 	rows, err := readChannelRows(ctx, q, c, kind, id, pos, country, currency, egress)
 	if err != nil {
 		return ChannelPage[GameCard]{}, classify(err)
@@ -454,6 +528,15 @@ func (s *Service) channelCards(ctx context.Context, q *dbgen.Queries, market Cha
 		}
 		result.Items = append(result.Items, card)
 	}
+	if !comparison {
+		cards := make([]*GameCard, len(result.Items))
+		for i := range result.Items {
+			cards[i] = &result.Items[i]
+		}
+		if err := market.referencePrices(ctx, q, c.Locale, channelTime(pos.AsOf).Time, cards); err != nil {
+			return ChannelPage[GameCard]{}, err
+		}
+	}
 	return result, nil
 }
 
@@ -464,7 +547,7 @@ func readChannelRows(ctx context.Context, q *dbgen.Queries, c ChannelCriteria, k
 			language = "zh-cn"
 		}
 		stream, err := q.RecentGameChannelCards(ctx, dbgen.RecentGameChannelCardsParams{
-			Language: language, Country: country, Currency: currency, Egress: egress,
+			Language: language, Country: country, Egress: egress,
 			AsOf: channelTime(pos.AsOf), HasAfter: pos.ID != "", AfterBucket: pos.Bucket, AfterTime: channelTime(-pos.Ordering),
 			AfterID: pos.ID, TakeRows: c.Limit + 1,
 		})
@@ -549,8 +632,9 @@ func (s *Service) gameDiscovery(ctx context.Context, market ChannelMarket, local
 		return GameChannel{}, ErrUnavailable
 	}
 	defer tx.Rollback(context.Background())
-	country, currency, egress := market.scope()
-	rows, err := q.GameChannelHome(ctx, dbgen.GameChannelHomeParams{Locale: locale, Country: country, Currency: currency, Egress: egress, Homepage: homepage})
+	country, _, egress := market.scope()
+	store := market.stores()[0]
+	rows, err := q.GameChannelHome(ctx, dbgen.GameChannelHomeParams{Locale: locale, Country: country, Store: store, Currency: SteamCurrency(store), Egress: egress, Homepage: homepage})
 	if err != nil {
 		return GameChannel{}, classify(err)
 	}
@@ -565,6 +649,15 @@ func (s *Service) gameDiscovery(ctx context.Context, market ChannelMarket, local
 		if lane := lanes[r.Kind]; lane != nil {
 			*lane = append(*lane, card)
 		}
+	}
+	var cards []*GameCard
+	for _, lane := range [][]GameCard{result.Recent, result.Upcoming, result.Released, result.Trending} {
+		for i := range lane {
+			cards = append(cards, &lane[i])
+		}
+	}
+	if err := market.referencePrices(ctx, q, locale, time.Now(), cards); err != nil {
+		return GameChannel{}, err
 	}
 	if !homepage {
 		result.Genres, result.Resources, err = readPublicGameOverviewEditorial(ctx, q, locale)

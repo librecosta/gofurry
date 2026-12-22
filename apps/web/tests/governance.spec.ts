@@ -1,3 +1,4 @@
+import { priceMarkets, regionCookie, storeRegion } from '../src/games/markets'
 import { safeImageURL } from '../src/navigation/data'
 import { publicSummary, websiteMetadata } from '../src/catalog/metadata'
 import { test, expect } from '@playwright/test'
@@ -182,4 +183,23 @@ test('public summaries strip formatting without transforming third-party names',
   expect(page.meta).toContainEqual({ title: name + ' - GoFurry' })
   expect(page.meta).toContainEqual({ property: 'og:image', content: 'https://gofurry.com/brand/gofurry-og.png' })
   expect(page.links.map(link => link.rel)).toEqual(['canonical', 'alternate'])
+})
+
+test('store defaults follow language until pinned and page filters override the preference', async ({ page, context }) => {
+  expect(priceMarkets('zh', storeRegion('__proto__'))).toEqual(['cn', 'hk', 'us'])
+  expect(priceMarkets('en', storeRegion('USD'))).toEqual(['us', 'de', 'jp'])
+  expect(priceMarkets('zh', 'jp')).toEqual(['jp'])
+  expect(priceMarkets('en', 'jp', 'ar')).toEqual(['ar'])
+  await page.goto('/')
+  const preferences = page.getByRole('button', { name: 'Preferences' })
+  await preferences.click()
+  await page.getByRole('combobox', { name: 'Store region' }).click()
+  await Promise.all([
+    page.waitForEvent('domcontentloaded'),
+    page.getByRole('option', { name: 'Japan · JPY' }).click(),
+  ])
+  expect((await context.cookies()).find(item => item.name === regionCookie)?.value).toBe('jp')
+  await page.goto('/zh')
+  await page.getByRole('button', { name: '偏好设置' }).click()
+  await expect(page.getByRole('combobox', { name: '商店区域' })).toHaveText(/日本 · JPY/)
 })

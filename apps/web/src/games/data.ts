@@ -94,7 +94,7 @@ export function parseCriteria(raw: string, kind: Kind): Criteria | null {
       out.q = value.trim()
     } else if (key === 'genre' || key === 'tags') {
       const values = value.split(',')
-      if (values.length > (key === 'genre' ? 22 : 92) || values.some(item => !editorialCode(item)) || new Set(values).size !== values.length) return null
+      if (values.length > (key === 'genre' ? 23 : 92) || values.some(item => !editorialCode(item)) || new Set(values).size !== values.length) return null
       out[key] = values.sort().join(',')
     } else if (key === 'tag') {
       if (!editorialCode(value)) return null

@@ -21,6 +21,7 @@ export function SearchResultLink({ channel, item, locale = item.locale, classNam
       <span className={styles.resultName} lang={item.locale}>{item.name}</span>
       <span className={styles.resultMetadata}>
         {item.detail && <span className={styles.resultDetail}>{item.detail}</span>}
+        {item.price && <strong>{item.price}</strong>}
         <SiteOperatingBadge status={item.operatingStatus} locale={locale} />
       </span>
     </span>
