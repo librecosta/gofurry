@@ -16,7 +16,7 @@ export function GalleryLayout() {
     {!fullWidth && <header className={styles.header}>
       <Link reloadDocument to="/lab/ui" className={styles.brand}>GoFurry UI Gallery</Link>
       <nav aria-label="Products" className={styles.products}>
-        <Link reloadDocument to="/lab/ui/start">Start</Link>
+        <a href="/start/lab/ui/">Start</a>
         <Link reloadDocument to="/lab/ui/main">Main site</Link>
       </nav>
     </header>}
@@ -28,11 +28,11 @@ export function GalleryIndex() {
   return <main className={styles.landing}>
     <h1>UI Gallery</h1>
     <div className={styles.entries}>
-      <Link reloadDocument to="/lab/ui/start" className={styles.entry}>
+      <a href="/start/lab/ui/" className={styles.entry}>
         <h2>GoFurry Start</h2>
         <p>Wallpaper materials, interactive controls and component examples.</p>
         <ArrowRightIcon size={20} aria-hidden="true" />
-      </Link>
+      </a>
       <Link to="/lab/ui/main" className={styles.entry}>
         <h2>GoFurry main site</h2>
         <p>Editorial color, typography, spacing and surface foundations.</p>

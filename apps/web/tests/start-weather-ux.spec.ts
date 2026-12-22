@@ -46,7 +46,7 @@ test('weather UX: device permission is gesture-only, rounded POST resolves ID, w
   const backBox = await popup(page).getByRole('button', { name: 'Back to weather' }).boundingBox(), locateBox = await locate(page).boundingBox()
   expect(Math.abs(backBox!.y - locateBox!.y)).toBeLessThan(1); expect(backBox!.x + backBox!.width).toBeLessThan(locateBox!.x)
   await locate(page).click()
-  await expect(popup(page).getByRole('button', { name: 'Choose city', exact: true })).toBeFocused()
+  await expect(popup(page)).toBeFocused()
   expect(positions).toEqual([{ latitude: 30.67, longitude: 104.07 }])
   expect(new URL(calls.at(-1)!).searchParams.toString()).toBe('lang=en&city_id=1815286')
   expect(await page.evaluate(k => localStorage.getItem(k), key)).toBe(city.city_id)
@@ -125,12 +125,12 @@ test('weather UX: local official day/night icons and neutral fallback follow cur
   for (const code of codes) {
     await page.goto(path); await expect(trigger(page).locator('svg')).toHaveAttribute('data-weather-icon', code)
     const resolved = code === '998' ? '999' : code
-    await expect(trigger(page).locator('use')).toHaveAttribute('href', `/weather/qweather-icons.svg#weather-${resolved}`)
+    await expect(trigger(page).locator('use')).toHaveAttribute('href', `/start/weather/qweather-icons.svg#weather-${resolved}`)
     await expect(trigger(page).locator('svg')).toHaveCSS('fill', 'rgb(215, 220, 226)')
     const size = await trigger(page).locator('use').evaluate(el => { const r = (el as SVGGraphicsElement).getBBox(); return [r.width, r.height] })
     expect(size[0]).toBeGreaterThan(0); expect(size[1]).toBeGreaterThan(0)
   }
-  const response = await page.request.get('/weather/qweather-icons.svg'), source = await response.text()
+  const response = await page.request.get('/start/weather/qweather-icons.svg'), source = await response.text()
   expect(response.ok()).toBe(true); expect(source.match(/<symbol /g)).toHaveLength(62)
   expect(source).not.toMatch(/<script|<image|(?:href|src)=["']https?:/)
 })
@@ -249,7 +249,7 @@ test('weather UX: returning from city selection resizes continuously without an 
         expect(frames[i].opacity).toBe(1)
       }
       expect(Math.abs(frames.at(-1)!.h - detailHeight)).toBeLessThan(0.1)
-      await expect(choose).toBeFocused()
+      await expect(popup(page)).toBeFocused()
       await expect(popup(page).locator('[data-weather-view]')).toHaveCount(1)
       expect(await popup(page).evaluate(el => el.scrollTop)).toBe(0)
       expect(await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.scrollHeight])).toEqual([width, height])

@@ -4,6 +4,9 @@ import type { Locale } from './i18n'
 // pages already share the main site's origin.
 export function mainLink(path: string, locale: Locale) {
   const url = new URL((locale === 'zh' ? '/zh' + (path === '/' ? '' : path) : path), location.origin)
-  if (url.hostname === '127.0.0.1' && ['17323', '17325'].includes(url.port)) url.port = '17320'
-  return url.href
+  if (url.hostname === '127.0.0.1' && ['17323', '17325'].includes(url.port)) {
+    url.port = '17320'
+    return url.href
+  }
+  return url.pathname + url.search + url.hash
 }

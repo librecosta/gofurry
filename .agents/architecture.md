@@ -4,11 +4,11 @@ GoFurry runs one catalog and one database. English uses the root paths and Simpl
 
 ## Web
 
-[TanStack routes](../apps/web/src/routes/) select the shell, server loaders and document head. Main owns the catalog, editorial pages, navigation and information pages. Start owns personal search, shortcuts, widgets and backgrounds. The document selects the product stylesheet and preferences before paint. Portals inherit that product's theme. The development Gallery uses isolated examples.
+[TanStack routes](../apps/web/src/routes/) select the shell, server loaders and document head. Main owns the catalog, editorial pages, navigation and information pages. The development Gallery uses isolated examples.
 
 SSR reads the public API over the configured service origin. Browser catalog reads and interactions use explicit same-origin Web relays. The edge forwards visitor location and weather to the API with the verified client address. Preserve the direct peer and forwarding contract. Only trusted proxies can supply a visitor address. The read credential and interaction key stay server-side.
 
-The parallel [Start client](../apps/start/) uses React and Vite without SSR or the Web router. Both shells use [the same account client](../packages/account/) for foreground session reads, sign-in and guarded writes. The original Start remains the production entry.
+The [Start client](../apps/start/) owns `/start/`, including search, shortcuts, widgets, wallpapers and its own locale. Vite builds a standalone React application. Web serves its document and assets on the same origin, outside the TanStack router and SSR. Both shells use [the same account client](../packages/account/) for foreground session reads, sign-in and guarded writes.
 
 ## API and data
 

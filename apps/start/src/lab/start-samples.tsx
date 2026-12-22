@@ -1,5 +1,12 @@
 import { useState } from 'react'
 import { Tabs } from '@base-ui/react/tabs'
+import { CalculatorIcon } from '@phosphor-icons/react/dist/csr/Calculator'
+import { QuickAccess } from '../quick-access'
+import { QuickAccessProvider, type QuickData } from '../quick-access-data'
+import { SearchBox } from '../search-box'
+import { RailPanel } from '../side-rails'
+import Calculator from '../tools/calculator'
+import { WallpaperCard } from '../wallpaper-card'
 import { StartCategoryChip } from '../ui/category-chip'
 import { StartCheckbox } from '../ui/choice'
 import { StartButton, StartTextarea } from '../ui/controls'
@@ -97,5 +104,46 @@ export function NativeSample() {
       <p>Scroll to inspect the wallpaper details.</p>
       <dl><dt>Resolution</dt><dd>2560 × 1440</dd><dt>Format</dt><dd>WebP</dd><dt>Collection</dt><dd>Sample scenery</dd></dl>
     </div>
+  </div>
+}
+
+const quickSample: QuickData = {
+  version: 1,
+  recent: [],
+  pinned: [
+    { id: 'archive', name: 'Archive', url: 'https://archive.example/', order: 0 },
+    { id: 'atlas', name: 'Atlas', url: 'https://atlas.example/', order: 1 },
+  ],
+}
+
+export function SearchSample() {
+  return <div className={styles.searchScene}><SearchBox /></div>
+}
+
+export function QuickAccessSample() {
+  return <QuickAccessProvider previewData={quickSample}>
+    <div className={styles.quickScene}><QuickAccess /></div>
+  </QuickAccessProvider>
+}
+
+export function WallpaperSample() {
+  const [selected, setSelected] = useState(false)
+  const [pinned, setPinned] = useState(false)
+  return <div className={styles.wallpaperSample}>
+    <WallpaperCard name="After the rain" media={<span className={styles.wallpaperPreview} />}
+      selected={selected} pinned={pinned} previewLabel="Preview After the rain"
+      pinLabel={pinned ? 'Unpin After the rain' : 'Pin After the rain'}
+      onSelect={() => setSelected(true)} onPin={() => setPinned(value => !value)} />
+    <StartNotice>{pinned ? 'Pinned for this preview' : selected ? 'Selected for preview' : 'Choose the image to preview it'}</StartNotice>
+  </div>
+}
+
+export function WidgetSample() {
+  const [active, setActive] = useState<string | null>(null)
+  return <div className={styles.widgetScene}>
+    <RailPanel id="calculator" label="Calculator" icon={<CalculatorIcon size={21} aria-hidden="true" />} side="right"
+      active={active} change={(id, open) => setActive(open ? id : null)}>
+      <Calculator />
+    </RailPanel>
   </div>
 }

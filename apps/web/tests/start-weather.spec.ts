@@ -25,12 +25,12 @@ async function noOverflow(page: Page) {
   expect(await page.evaluate(() => [document.documentElement, document.body].map(el => [el.scrollWidth <= innerWidth, el.scrollHeight <= innerHeight]))).toEqual([[true, true], [true, true]])
 }
 
-test('weather: hydration-only localized request, ready/stale/unavailable and safe visible sources', async ({ page, browser }) => {
+test('weather: client-only localized request, ready/stale/unavailable and safe visible sources', async ({ page, browser }) => {
   const ssrContext = await browser.newContext({ javaScriptEnabled: false })
   const ssr = await ssrContext.newPage(), ssrCalls: string[] = []
   ssr.on('request', req => { if (req.url().includes('/api/v1/start/weather')) ssrCalls.push(req.url()) })
   await ssr.goto(english); await expect(ssr.getByRole('search')).toBeVisible()
-  await expect(trigger(ssr)).toHaveAttribute('data-weather-state', 'unavailable'); expect(ssrCalls).toEqual([])
+  await expect(trigger(ssr)).toHaveCount(0); expect(ssrCalls).toEqual([])
   await ssrContext.close()
 
   for (const state of ['ready', 'stale', 'unavailable']) {
@@ -95,7 +95,10 @@ test('weather: first/repeated popup frames are stable with full exit and keyboar
   expect(Math.max(...frames.map(f => f.h)) - Math.min(...frames.map(f => f.h))).toBeLessThan(0.5)
   expect(frames.every(f => f.background !== 'rgba(0, 0, 0, 0)')).toBe(true)
   await expect(popup(page).getByRole('link').first()).toBeFocused()
-  await page.keyboard.press('Tab'); await expect(popup(page).getByRole('button', { name: 'Choose city', exact: true })).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(popup(page).getByRole('link', { name: 'IP Geolocation by DB-IP' })).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(popup(page).getByRole('button', { name: 'Choose city', exact: true })).toBeFocused()
   await page.keyboard.press('Escape')
   const exit = await sampleMotion(popup(page))
   expect(exit.some(f => f.opacity > 0 && f.opacity < 1)).toBe(true)
@@ -109,7 +112,7 @@ test('weather: first/repeated popup frames are stable with full exit and keyboar
   await page.keyboard.press('Escape'); await expect(popup(page)).toHaveCount(0)
 })
 
-test('weather: URL language replaces/aborts old work and ordinary renders never refetch', async ({ page }) => {
+test('weather: changing language replaces/aborts old work and ordinary renders never refetch', async ({ page }) => {
   let release!: () => void
   const held = new Promise<void>(resolve => { release = resolve })
   const calls: string[] = [], aborted: string[] = []
@@ -123,7 +126,7 @@ test('weather: URL language replaces/aborts old work and ordinary renders never 
   await page.goto(chinese); await expect.poll(() => calls).toEqual(['zh'])
   await page.locator('[data-start-settings]').click()
   await page.getByRole('radio', { name: 'English', exact: true }).click()
-  await expect(page).toHaveURL(english); await expect(trigger(page)).toContainText('Chengdu')
+  await expect(page).toHaveURL('/start/'); await expect(trigger(page)).toContainText('Chengdu')
   release(); await expect.poll(() => aborted.length).toBe(1)
   await page.keyboard.press('Escape'); await open(page); await expect(popup(page)).toContainText('Cloudy')
   await page.keyboard.press('Escape'); await page.locator('[data-start-settings]').click()

@@ -1,0 +1,17 @@
+{
+  "name": "@gofurry/browser",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./external-links": "./external-links.tsx",
+    "./external-url": "./external-url.ts",
+    "./cookie-notice": "./cookie-notice.tsx",
+    "./community": "./community.ts"
+  },
+  "peerDependencies": {
+    "react": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.3"
+  }
+}

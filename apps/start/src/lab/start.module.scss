@@ -193,6 +193,18 @@
   dd { margin: 0 0 4px; }
 }
 
+.searchScene, .quickScene, .widgetScene {
+  @include wallpaper;
+  min-width: 0;
+  border-radius: var(--radius-small);
+  padding: 12px;
+}
+.searchScene { padding-block: 20px; }
+.quickScene, .widgetScene { min-height: 112px; display: grid; place-items: center; }
+.widgetScene { --rail-size: 44px; }
+.wallpaperSample { display: grid; gap: 8px; width: min(100%, 250px); }
+.wallpaperPreview { @include wallpaper(transparent); position: absolute; inset: 0; }
+
 @media (max-width: 800px) {
   .layout { display: block; }
   .sidebar {
@@ -206,6 +218,7 @@
   .grid { grid-template-columns: minmax(0, 1fr); }
   .previewControls { grid-template-columns: minmax(0, 1fr); }
   .card { padding: 14px; }
+  .searchScene, .quickScene, .widgetScene { padding-inline: 8px; }
 }
 @media (max-width: 380px) {
   .tokenGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }

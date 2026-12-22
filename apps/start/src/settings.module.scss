@@ -27,7 +27,6 @@
   font-size: 13px;
   line-height: 1.5;
   font-weight: 400;
-  color: var(--overlay-text);
   color: color-mix(in srgb, var(--overlay-text) 78%, transparent);
   cursor: pointer;
   opacity: 1;
@@ -74,6 +73,40 @@
   &:focus-visible { outline-style: solid; }
 }
 
+.feedback {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 14px;
+}
+
+.contact {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 8px;
+  background-color: transparent;
+  backdrop-filter: none;
+  text-align: start;
+  text-decoration: none;
+  font-size: 13px;
+  > svg { flex: none; }
+}
+
+.contactDetails {
+  display: grid;
+  min-width: 0;
+  span { font-size: 12px; opacity: 0.78; overflow-wrap: anywhere; }
+}
+
+.contactAction {
+  display: grid;
+  place-items: center;
+  min-width: 16px;
+  margin-inline-start: auto;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
 .field {
   min-width: 0;
   border-width: 0;
@@ -92,8 +125,7 @@
 
 .languages {
   display: flex;
-  flex-wrap: wrap;
-  gap: 10px 20px;
+  gap: 24px;
 }
 
 .footer {
@@ -104,7 +136,6 @@
   border-top-width: 2px;
   border-top-style: dashed;
   border-top-color: color-mix(in srgb, var(--overlay-text) 20%, transparent);
-  color: var(--overlay-text);
   color: color-mix(in srgb, var(--overlay-text) 80%, transparent);
 }
 
@@ -138,3 +169,4 @@
 }
 
 .quickSetting { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; font-size: 13px; cursor: pointer; }
+.wallpaperSetting { display:flex; align-items:center; justify-content:space-between; width:100%; min-height:40px; margin:4px 0 16px; border:0; border-radius:6px; padding:10px 12px; background:transparent; color:inherit; font-family:inherit; font-size:13px; line-height:1.5; font-weight:400; cursor:pointer; outline:2px solid transparent; outline-offset:2px; transition:background-color 340ms var(--overlay-easing),color 340ms var(--overlay-easing); span:last-child { display:flex; align-items:center; gap:6px; opacity:.7; } &:hover { background:var(--overlay-surface-hover); } &:active { background:var(--overlay-selected-surface); } &:focus-visible { outline-color:var(--overlay-focus); } @media(prefers-reduced-motion:reduce) { transition:none; } }

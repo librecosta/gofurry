@@ -79,7 +79,7 @@
 .view { grid-area: 1 / 1; align-self: start; min-width: 0; }
 .cityToolbar {
   display: flex;
-  align-items: center;
+  align-items: stretch;
   justify-content: space-between;
   gap: 4px;
   .cityAction { gap: 4px; padding-inline: 3px; margin-top: 0; font-size: 11px; }

@@ -11,7 +11,7 @@ async function settings(page: Page) { await page.locator('[data-start-settings]'
 
 test.use({ viewport: { width: 1440, height: 900 } })
 
-test('start color theme follows its own preference and paints before hydration', async ({ page, browser, context, baseURL }) => {
+test('start color theme follows its own preference and restores saved preferences on mount', async ({ page, browser, context, baseURL }) => {
   const cookie = `gf-start-color-theme-${storageSuffix}`
   const other = 'CN'
   await context.addCookies([
@@ -36,29 +36,29 @@ test('start color theme follows its own preference and paints before hydration',
   const persisted = await context.storageState()
   expect(persisted.cookies.find(item => item.name === cookie)?.value).toBe('lagoon')
   await page.getByRole('radio', { name: '简体中文' }).click()
-  await expect(page).toHaveURL(new RegExp(chinesePath + '$'))
+  await expect(page).toHaveURL('/start/')
   const localized = page.getByRole('radiogroup', { name: '配色主题' })
   await expect(localized.getByRole('radio')).toHaveText(['原色', '琥珀', '冰川', '暮色', '玫瑰', '海湾', '岩灰', '沙丘', '陶土', '靛蓝', '松林', '可可'])
   await expect(localized.getByRole('radio', { name: '海湾' })).toBeChecked()
-  const withoutJavaScript = await browser.newContext({ javaScriptEnabled: false, storageState: persisted, baseURL })
+  const restored = await browser.newContext({ storageState: persisted, baseURL })
   try {
-    const ssr = await withoutJavaScript.newPage()
+    const ssr = await restored.newPage()
     await ssr.goto(englishPath)
     await expect(ssr.locator('html')).toHaveCSS('background-color', 'rgb(23, 41, 39)')
     await ssr.goto('/sites')
     await expect(ssr.locator('html')).not.toHaveAttribute('data-start-color-theme')
   } finally {
-    await withoutJavaScript.close()
+    await restored.close()
   }
 })
 
-test('start material: Solid paints before hydration and reaches floating panels', async ({ page, browser, context, baseURL }) => {
+test('start material: Solid restores saved preferences on mount and reaches floating panels', async ({ page, browser, context, baseURL }) => {
   const cookie = 'gf-start-material-' + storageSuffix
   await context.addCookies([
     { name: cookie, value: 'solid', url: baseURL! },
     { name: 'gf-start-color-theme-' + storageSuffix, value: 'pine', url: baseURL! },
   ])
-  const ssr = await browser.newContext({ javaScriptEnabled: false, colorScheme: 'dark', storageState: await context.storageState(), baseURL })
+  const ssr = await browser.newContext({ colorScheme: 'dark', storageState: await context.storageState(), baseURL })
   try {
     const start = await ssr.newPage()
     await start.goto(englishPath)
@@ -201,32 +201,38 @@ test('start: search without JavaScript rejects blanks and submits the native GET
   }
 })
 
-test('start: explicit language URLs own SSR metadata and ignore conflicting cookies', async ({ browser }) => {
-  for (const [path, locale] of [[englishPath, 'en'], [chinesePath, 'zh']]) {
-    const context = await browser.newContext({ javaScriptEnabled: false, locale: locale === 'en' ? 'zh-CN' : 'en-US' })
-    await context.addCookies([{ name: 'gf-locale', value: locale === 'en' ? 'zh' : 'en', url: origin }, { name: 'gf-region', value: 'CN', url: origin }])
-    const page = await context.newPage(), response = await page.goto(path)
-    expect(response!.status()).toBe(200)
-    expect(new URL(page.url()).pathname).toBe(path)
-    await expect(page.locator('html')).toHaveAttribute('lang', locale)
-
-  expect(await page.locator('html').getAttribute('data-region')).toBeNull()
-    await expect(page.locator('html')).toHaveAttribute('data-content-mode', 'SFW')
-    expect(response!.headers()['x-robots-tag']).toBeUndefined()
-    await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'index, follow, max-image-preview:large')
-    await expect(page).toHaveTitle(locale === 'en' ? 'GoFurry Start - Furry Start Page & Search' : 'GoFurry Start - 兽圈浏览器起始页与搜索')
-    await expect(page.locator('[data-start-actions] > *')).toHaveCount(4)
-    await expect(page.locator('[data-start-actions] > [role=status]')).toHaveAccessibleName(locale === 'en' ? 'Checking sign-in' : '正在检查登录状态')
-    await expect(page.locator('[data-start-logo]')).toHaveCSS('background-color', 'rgb(215, 220, 226)')
-    await expect(page.locator('[data-start-filing]')).toHaveCount(0)
-    await expect(page.getByRole('search')).toHaveAttribute('action', 'https://www.bing.com/search')
-    await context.close()
+test('start: one public document, old links preserve the query and explicit language wins', async ({ page, request }) => {
+  for (const path of ['/start', '/zh/start', '/zh/start/', '/en/start', '/start/index.html']) {
+    const result = await request.get(path + '?mode=a%20b&mode=c', { maxRedirects: 0 })
+    expect(result.status()).toBe(308)
+    expect(result.headers().location).toBe('/start/?mode=a%20b&mode=c')
   }
+  await page.context().addCookies([{ name: 'gf-locale', value: 'en', url: origin }])
+  await page.route('**/api/v1/me', route => route.fulfill({ json: { authenticated: false } }))
+  const response = await page.goto('/zh/start?x=1#top')
+  expect(response!.status()).toBe(200)
+  expect(response!.headers()['x-robots-tag']).toBeUndefined()
+  await expect(page).toHaveURL('/start/?x=1#top')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'zh-Hans')
+  await expect(page.locator('html')).toHaveAttribute('data-content-mode', 'SFW')
+  await expect(page.locator('link[rel=canonical]')).toHaveAttribute('href', origin + '/start/')
+  await expect(page.locator('[hreflang]')).toHaveCount(0)
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'index, follow, max-image-preview:large')
+  await expect(page).toHaveTitle('GoFurry Start - 兽圈浏览器起始页与搜索')
+  await expect(page.locator('[data-start-actions] > *')).toHaveCount(4)
+  await expect(page.locator('[data-start-logo]')).toHaveCSS('background-color', 'rgb(215, 220, 226)')
+  await expect(page.locator('[data-start-filing]')).toHaveCount(0)
+  await expect(page.getByRole('search')).toHaveAttribute('action', 'https://www.bing.com/search')
+  await settings(page)
+  await page.getByRole('radio', { name: 'English' }).click()
+  await page.goto(chinesePath)
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+  await expect(page).toHaveTitle('GoFurry Start - Furry Start Page & Search')
 })
 
-test('start: system theme is painted by SSR CSS before JS and stays synchronized', async ({ browser, page }) => {
+test('start: system theme follows the browser on load and stays synchronized', async ({ browser, page }) => {
   for (const colorScheme of ['light', 'dark'] as const) {
-    const context = await browser.newContext({ javaScriptEnabled: false, colorScheme })
+    const context = await browser.newContext({ colorScheme })
     const ssr = await context.newPage(); await ssr.goto('/start')
     await expect(ssr.locator('html')).toHaveAttribute('data-theme-preference', 'system')
     await expect(ssr.locator('html')).toHaveCSS('background-color', colorScheme === 'dark' ? 'rgb(29, 31, 34)' : 'rgb(242, 227, 208)')
@@ -259,7 +265,7 @@ test('start: system theme is painted by SSR CSS before JS and stays synchronized
   expect(errors).toEqual([])
 })
 
-test('start: settings trap focus, retain their shell across language URLs and fully animate out', async ({ page }) => {
+test('start: settings trap focus, retain their shell across language changes and fully animate out', async ({ page }) => {
   await english(page); const shell = await page.locator('[data-start-page]').elementHandle()
   await settings(page)
   const dialog = page.locator('[data-start-preferences]')
@@ -279,12 +285,12 @@ test('start: settings trap focus, retain their shell across language URLs and fu
   await expect(dialog.getByRole('radiogroup', { name: 'External search preview' })).toHaveCount(0)
   await expect(page.locator('html')).toHaveAttribute('data-content-mode', 'SFW')
   await dialog.getByRole('radio', { name: '简体中文', exact: true }).click()
-  await expect(page).toHaveURL(chinesePath)
-  await expect(page.locator('html')).toHaveAttribute('lang', 'zh')
+  await expect(page).toHaveURL('/start/')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'zh-Hans')
   await expect(dialog).toBeVisible()
   await expect(dialog.getByRole('radiogroup', { name: '外部搜索预览' })).toHaveCount(0)
   expect(await page.locator('[data-start-page]').evaluate((el, first) => el === first, shell)).toBe(true)
-  await dialog.getByRole('radio', { name: 'English', exact: true }).click(); await expect(page).toHaveURL(englishPath)
+  await dialog.getByRole('radio', { name: 'English', exact: true }).click(); await expect(page).toHaveURL('/start/')
   await page.keyboard.press('Escape'); await expect(dialog).toHaveAttribute('data-ending-style')
   const exit = await sampleMotion(dialog)
   expect(exit.some(frame => frame.opacity > 0 && frame.opacity < 1)).toBe(true)
@@ -318,7 +324,7 @@ test('start: settings feedback follows deployment and copies contact details in 
   await email.click()
   await expect(statuses).toHaveText(['Copied', 'Copied'])
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(address)
-  await expect(page).toHaveURL(englishPath)
+  await expect(page).toHaveURL('/start/')
   await page.evaluate(() => {
     navigator.clipboard.writeText = async () => { throw new Error('Permission denied') }
   })
@@ -337,7 +343,7 @@ test('start: settings feedback follows deployment and copies contact details in 
 
   await dialog.getByRole('tab', { name: 'Basic' }).click()
   await dialog.getByRole('radio', { name: '简体中文', exact: true }).click()
-  await expect(page).toHaveURL(chinesePath)
+  await expect(page).toHaveURL('/start/')
   await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' })
   await page.setViewportSize({ width: 375, height: 260 })
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')

@@ -1,5 +1,4 @@
-import { useCopy } from './use-copy'
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Popover } from '@base-ui/react/popover'
 import { AnimatePresence, motion } from 'motion/react'
 import { useStartMotion } from './ui/motion'
@@ -14,11 +13,14 @@ const mobileQuery = '(max-width: 767px), (hover: none) and (pointer: coarse)'
 export function HomepageGuide({ open, blocked, setOpen }: {
   open: boolean; blocked: boolean; setOpen: (open: boolean) => void
 }) {
-  const { homepagePrompt: m, copy } = useStartMessages()
-  const address = new URL(import.meta.env.BASE_URL, location.origin).href
-  const clipboard = useCopy(address)
+  const m = useStartMessages().homepagePrompt
+  const [isExtensionPage, setIsExtensionPage] = useState(false)
   const popup = useRef<HTMLDivElement>(null)
   const transition = useStartMotion(0.18)
+
+  useLayoutEffect(() => {
+    if (['chrome-extension:', 'moz-extension:', 'safari-web-extension:'].includes(window.location.protocol)) setIsExtensionPage(true)
+  }, [])
 
   useEffect(() => {
     if (!open) return
@@ -28,6 +30,8 @@ export function HomepageGuide({ open, blocked, setOpen }: {
     mobile.addEventListener('change', closeOnMobile)
     return () => mobile.removeEventListener('change', closeOnMobile)
   }, [open, setOpen])
+
+  if (isExtensionPage) return null
 
   return <Popover.Root open={open} onOpenChange={setOpen}>
     <Popover.Trigger data-start-homepage className={cx(controls.header, styles.trigger)}>{m.entry}</Popover.Trigger>
@@ -39,10 +43,9 @@ export function HomepageGuide({ open, blocked, setOpen }: {
           render={<motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={transition} />}>
           <Popover.Title className={styles.title}>{m.title}</Popover.Title>
           <Popover.Description className={styles.description}>{m.description}</Popover.Description>
-          <input className={styles.address} aria-label={m.copy} readOnly value={address} onFocus={e => e.target.select()} />
-          <span className={styles.notice} role="status">{clipboard.status === 'failed' ? m.manual : clipboard.status && copy.copied}</span>
+          <p className={styles.notice}>{m.unreleased}</p>
           <div className={styles.actions}>
-            <button type="button" disabled={clipboard.busy} onClick={clipboard.copy} className={cx(controls.glass, styles.button)}>{m.copy}</button>
+            <button type="button" disabled className={cx(controls.glass, styles.button)}>{m.download}</button>
             <Popover.Close className={cx(controls.glass, styles.button)}>{m.close}</Popover.Close>
           </div>
         </Popover.Popup>

@@ -96,7 +96,6 @@ jobs:
       - run: pnpm --filter @gofurry/web exec playwright install --with-deps chromium
       - run: task sql:check
       - run: pnpm --filter @gofurry/web build
-      - run: task build:start
       - run: task check:catalog
       - name: Core browser journeys
         run: pnpm --filter @gofurry/web exec playwright test compatibility.spec.ts runtime.spec.ts governance.spec.ts start-search-catalog.spec.ts --grep 'browser baseline|metadata|health|production excludes|default and the URL|cannot expand public destinations'

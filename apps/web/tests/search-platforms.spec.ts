@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { platforms, availablePlatforms, resolveSelection, searchURL, categories } from '../src/start/search-platforms'
+import { platforms, availablePlatforms, resolveSelection, searchURL, categories } from '../../start/src/search-platforms'
 
 test('catalog: exact membership and order, unique IDs and no removed entries', () => {
   const shared = { games: ['steam', 'itchio', 'epic', 'roblox', 'gog', 'gamejolt'], art: ['pixiv', 'deviantart', 'artstation', 'pinterest', 'zcool', 'booth', 'sketchfab'] }

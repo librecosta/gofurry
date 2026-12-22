@@ -53,8 +53,11 @@ test('sitemap, canonical metadata and robots use the same anonymous public origi
   expect(robots.headers()['content-type']).toMatch(/^text\/plain\b/)
   expect(await robots.text()).toContain('Sitemap: ' + origin + '/sitemap.xml')
   expect(await robots.text()).not.toMatch(/Disallow:.*(?:terms|privacy|legal|start|search)/)
+  expect(locations).toContain(origin + '/start/')
+  expect(locations).not.toContain(origin + '/zh/start')
+  expect(locations).not.toContain(origin + '/start')
   for (const prefix of ['', '/zh']) {
-    for (const path of ['/terms', '/privacy', '/legal', '/start']) expect(locations).toContain(origin + prefix + path)
+    for (const path of ['/terms', '/privacy', '/legal']) expect(locations).toContain(origin + prefix + path)
   }
   // Resolve only the small loopback fixture, never the production sitemap.
   expect(new URL(sfw).hostname).toBe('127.0.0.1')
@@ -71,7 +74,7 @@ test('sitemap, canonical metadata and robots use the same anonymous public origi
     expect(head, path).toContain('name="robots" content="index, follow, max-image-preview:large"')
     expect(head, path).toContain(`property="og:url" content="${location}"`)
     expect(head, path).toMatch(/name="description" content="[^"]+"/)
-    if (path.endsWith('/start')) expect(html).toContain('type="search"')
+    if (path === '/start/') expect(html).toContain('type="search"')
     if (/\/(terms|privacy|legal)$/.test(path)) expect(html).toContain('id="legal-contents-heading"')
   }
 })

@@ -41,9 +41,9 @@ test('interaction contract: rendered controls do not use native title tooltips',
   await expect(nativeTooltips).toHaveCount(0)
 })
 
-test('quick access: default and remembered SSR layout, smooth toggle and search retain one implementation', async ({ page, browser }) => {
+test('quick access: default and remembered client layout, smooth toggle and search retain one implementation', async ({ page, browser }) => {
   for (const enabled of [false, true]) {
-    const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 1280, height: 720 } })
+    const context = await browser.newContext({ viewport: { width: 1280, height: 720 } })
     if (enabled) await context.addCookies([{ name: cookie, value: '1', url: origin }])
     const ssr = await context.newPage(); await ssr.goto(path)
     await expect(ssr.locator('[data-start-search]')).toHaveAttribute('data-quick-enabled', String(enabled))
@@ -146,11 +146,11 @@ test('quick access: recent visits are local and sanitized; delete, unpin and act
   await (await opened).close()
   await expect.poll(async () => (await stored(page)).recent.length).toBe(1)
   expect((await stored(page)).recent[0].url).toBe('https://github.com/')
-  await page.evaluate(() => document.addEventListener('contextmenu', event => { (window as unknown as { contextPrevented: boolean }).contextPrevented = event.defaultPrevented }, { once: true }))
+  await page.evaluate(() => document.addEventListener('contextmenu', event => { (window as unknown as { contextEvent: Event }).contextEvent = event }, { once: true, capture: true }))
   const tile = tiles(page).getByRole('link', { name: 'GitHub', exact: true })
   const menu = page.getByRole('menu', { name: 'GitHub' })
   await tile.click({ button: 'right' })
-  expect(await page.evaluate(() => (window as unknown as { contextPrevented: boolean }).contextPrevented)).toBe(true)
+  expect(await page.evaluate(() => (window as unknown as { contextEvent: Event }).contextEvent.defaultPrevented)).toBe(true)
   await expect(menu.getByRole('menuitem', { name: 'Unpin' })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(menu).toHaveCount(0)
@@ -191,10 +191,14 @@ test('quick access: responsive 12/10/8/4 slots preserve data, deduplicate, theme
     expect((await stored(page)).pinned).toHaveLength(14)
     expect(await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.scrollHeight])).toEqual([width, height])
     await expect(page.getByRole('search')).toHaveCSS('width', width < 548 ? `${width - 32}px` : '500px')
+    // Sample both boxes on the same animation frame during responsive changes.
+    await expect.poll(() => page.locator('[data-mobile-platform-trigger]').evaluate(el => {
+      const field = document.querySelector('input[name=q]')!
+      return field.getBoundingClientRect().left - el.getBoundingClientRect().right
+    })).toBeGreaterThanOrEqual(0)
     const picker = (await page.locator('[data-mobile-platform-trigger]').boundingBox())!, form = (await page.getByRole('search').boundingBox())!
     expect(picker.x - form.x).toBe(4)
-    const input = (await page.locator('input[name=q]').boundingBox())!, submit = (await page.getByRole('button', { name: 'Search (new tab)', exact: true }).boundingBox())!
-    expect(input.x).toBeGreaterThanOrEqual(picker.x + picker.width)
+    const submit = (await page.getByRole('button', { name: 'Search (new tab)', exact: true }).boundingBox())!
     expect(submit.x + submit.width).toBeLessThanOrEqual(form.x + form.width)
   }
   await page.setViewportSize({ width: 1280, height: 720 }); await page.emulateMedia({ colorScheme: 'dark' })

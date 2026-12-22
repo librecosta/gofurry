@@ -1,3 +1,4 @@
+import { ExternalLink } from '@gofurry/browser/external-links'
 import { withRequestSignal } from '@gofurry/account/request-signal'
 import { StartCombobox } from './ui/combobox'
 import { useEffect, useId, useRef, useState } from 'react'
@@ -15,13 +16,13 @@ function isCity(city: City | undefined): city is City {
 }
 
 export function IPSource() {
-  return <a className={styles.sourceLink} href="https://db-ip.com/" target="_blank" rel="noreferrer">IP Geolocation by DB-IP</a>
+  return <ExternalLink className={styles.sourceLink} href="https://db-ip.com/" target="_blank" rel="noreferrer">IP Geolocation by DB-IP</ExternalLink>
 }
 
 export function CitySource() {
   const m = useStartMessages().weather
-  return <>{m.citySource} <a className={styles.sourceLink} href="https://www.geonames.org" target="_blank" rel="noreferrer">GeoNames</a>
-    {' · '}<a className={styles.sourceLink} href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a></>
+  return <>{m.citySource} <ExternalLink className={styles.sourceLink} href="https://www.geonames.org" target="_blank" rel="noreferrer">GeoNames</ExternalLink>
+    {' · '}<ExternalLink className={styles.sourceLink} href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</ExternalLink></>
 }
 
 export function WeatherCityPicker({ selected, active: enabled, locationSource, onSelect, onBack }: { selected: string | null; active: boolean; locationSource: 'ip' | 'manual'; onSelect: (id: string | null) => void; onBack: () => void }) {
@@ -74,7 +75,10 @@ export function WeatherCityPicker({ selected, active: enabled, locationSource, o
                 body: JSON.stringify({ latitude: Math.round(latitude * 100) / 100, longitude: Math.round(longitude * 100) / 100 }),
                 signal,
               })
-              if (!response.ok || response.headers.get('x-gofurry-content-mode') !== 'SFW') throw new Error('Unavailable')
+              if (!response.ok || response.headers.get('x-gofurry-content-mode') !== 'SFW') {
+                await response.body?.cancel()
+                throw new Error('Unavailable')
+              }
               return response.json() as Promise<{ state?: string; city?: City }>
             })
             if (version !== device.current.version) return
@@ -100,7 +104,10 @@ export function WeatherCityPicker({ selected, active: enabled, locationSource, o
         try {
           const value = await withRequestSignal([controller.signal], 4000, async signal => {
             const response = await fetch(`/api/v1/start/cities?q=${encodeURIComponent(q)}`, { credentials: 'omit', signal })
-            if (!response.ok || response.headers.get('x-gofurry-content-mode') !== 'SFW') throw new Error('Unavailable')
+            if (!response.ok || response.headers.get('x-gofurry-content-mode') !== 'SFW') {
+              await response.body?.cancel()
+              throw new Error('Unavailable')
+            }
             return response.json() as Promise<{ state?: string; cities?: City[] }>
           })
           if (!Array.isArray(value.cities) || value.cities.length > 10 || !value.cities.every(isCity)) throw new Error('Invalid cities')

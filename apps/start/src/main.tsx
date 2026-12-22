@@ -1,5 +1,6 @@
 import './browser-platform'
 import { StrictMode, lazy, Suspense } from 'react'
+import { Tooltip } from '@base-ui/react/tooltip'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
 import { StartPreferencesProvider } from './preferences'
@@ -13,9 +14,9 @@ if (Gallery) document.documentElement.dataset.gallery = ''
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <StartPreferencesProvider preview={!!Gallery}>
-      <StartToastProvider>
+      <Tooltip.Provider delay={450} closeDelay={100}><StartToastProvider>
         {Gallery ? <Suspense fallback={null}><Gallery /></Suspense> : <App />}
-      </StartToastProvider>
+      </StartToastProvider></Tooltip.Provider>
     </StartPreferencesProvider>
   </StrictMode>,
 )

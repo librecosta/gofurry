@@ -13,6 +13,7 @@ import overlay from './ui/overlays.module.scss'
 import { StartIconButton } from './ui/controls'
 import { AccountMenu } from './account/menu'
 import { type AccountEntry, accountText, entryLabel } from '@gofurry/account/profile'
+import { StartSpinner } from './ui/feedback'
 import { StartTooltip } from './ui/overlays'
 import { useStartPreferences } from './preferences'
 import controls from './ui/controls.module.scss'
@@ -71,7 +72,7 @@ export function StartHeader({ account, onLogout, signingOut }: { account: Accoun
         open={panel === 'account'} onOpenChange={value => changePanel('account', value)}
         signingOut={signingOut} onLogout={onLogout}
         onAccount={account.onAccount} onPreferences={() => setPanel('settings')} />
-        : account.checking ? <span role="status" aria-label={accountText[locale].checking} className={styles.action} />
+        : account.checking ? <span role="status" aria-label={accountText[locale].checking} className={styles.action}><StartSpinner /></span>
         : <StartTooltip side="bottom" trigger={<StartIconButton tone="header" className={styles.action}
           aria-label={entryLabel(account, locale)} onClick={account.onSignIn}><UserCircleIcon size={21} aria-hidden="true" /></StartIconButton>}>
           {entryLabel(account, locale)}

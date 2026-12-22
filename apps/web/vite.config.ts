@@ -1,13 +1,16 @@
+import { readFileSync } from 'node:fs'
+import { startDocument, startRedirect } from './server/start-document.ts'
 import { request } from 'node:http'
 import { fileURLToPath } from 'node:url'
 import { catalogVisitor, devReadClientHeader, isLoopbackHostname, webConfig } from './src/web-config.server.ts'
-import { defineConfig } from 'vite'
+import { createServer, defineConfig } from 'vite'
 import { tanstackStart } from '@tanstack/react-start/plugin/vite'
 import react from '@vitejs/plugin-react'
 import { distributionNotices } from './server/distribution-notices.ts'
 import { nitro } from 'nitro/vite'
 
 // Only the browser bundle targets the minimum engines. Keep Nitro and SSR on Node.
+const startRoot = fileURLToPath(new URL('../start/', import.meta.url))
 const browsers = ['chrome90', 'edge90', 'firefox90', 'safari15.4', 'ios15.4']
 
 export default defineConfig(({ command }) => {
@@ -30,28 +33,32 @@ export default defineConfig(({ command }) => {
         name: 'gofurry-catalog-dev-ingress',
         apply: 'serve',
         enforce: 'pre',
-        configureServer(server) {
+        async configureServer(server) {
+          const start = await createServer({
+            root: startRoot, cacheDir: 'node_modules/.vite-web', appType: 'mpa',
+            server: { middlewareMode: true, ws: { server: server.httpServer! } },
+          })
+          server.httpServer?.once('close', () => { void start.close() })
+          server.middlewares.use(async (req, res, next) => {
+            if (!req.url || (req.method !== 'GET' && req.method !== 'HEAD')) return next()
+            try {
+              const url = new URL(req.url, 'http://' + req.headers.host)
+              const redirect = startRedirect(url)
+              if (redirect) { res.writeHead(308, redirect); res.end(); return }
+              if (!url.pathname.startsWith('/start/')) return next()
+              if (url.pathname === '/start/') {
+                const html = await start.transformIndexHtml('/start/', readFileSync(startRoot + 'index.html', 'utf8'))
+                res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' })
+                res.end(startDocument(html, url))
+                return
+              }
+              start.middlewares(req, res, next)
+            } catch (error) { next(error) }
+          })
+
           // The Nitro dev worker receives requests over an internal proxy.
           // Capture the visitor at the public dev listener before that hop.
           server.middlewares.use((req, res, next) => {
-            // Serve the parallel Start client before Nitro normalizes trailing slashes.
-            // Never relay account cookies to the asset server.
-            if (localAPI && req.url?.startsWith('/lab/start-next/') && (req.method === 'GET' || req.method === 'HEAD')) {
-              const assets = request('http://127.0.0.1:17326', {
-                method: req.method, path: req.url, timeout: 10_000,
-                headers: { accept: req.headers.accept ?? '*/*' },
-              }, response => {
-                res.writeHead(response.statusCode ?? 502, response.headers)
-                response.pipe(res)
-              })
-              assets.on('timeout', () => assets.destroy())
-              assets.on('error', () => {
-                if (!res.headersSent) res.writeHead(503, { 'Cache-Control': 'no-store' })
-                res.end('Run task dev:start:integrated')
-              })
-              assets.end()
-              return
-            }
             // Nitro rewrites the authority. Forward these loopback routes before
             // that hop so the API sees the original Host and callback bytes.
             if (localAPI && /^\/api\/v1\/(?:auth\/|me(?:[/?]|$))/.test(req.url ?? '')) {
@@ -89,6 +96,11 @@ export default defineConfig(({ command }) => {
       process.env.GOFURRY_UPDATE_NOTICES === '1' && distributionNotices(),
       tanstackStart(),
       nitro({ preset: 'node-server', plugins: ['./server/plugins/log.ts'],
+        ...command === 'build' && {
+          publicAssets: [{ dir: startRoot + 'dist', baseURL: '/start', fallthrough: true, ignore: ['**/index.html'] }],
+          virtual: { 'virtual:start-html': () => 'export default ' + JSON.stringify(readFileSync(startRoot + 'dist/index.html', 'utf8')) },
+          handlers: [{ route: '', middleware: true, handler: fileURLToPath(new URL('./server/start-handler.ts', import.meta.url)) }],
+        },
         routeRules: command === 'serve' ? {
           '/api/**': { proxy: webConfig().api_origin + '/api/**' },
           '/api/v1/preferences/content': { proxy: false },

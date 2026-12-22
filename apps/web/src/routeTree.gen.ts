@@ -9,23 +9,19 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as StartRouteImport } from './routes/_start'
 import { Route as LivezRouteImport } from './routes/livez'
 import { Route as ReadyzRouteImport } from './routes/readyz'
 import { Route as RobotsDottxtRouteImport } from './routes/robots[.]txt'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
-import { Route as StartStartRouteImport } from './routes/_start.start'
 import { Route as LabUiRouteImport } from './routes/lab.ui'
 import { Route as SearchSuggestionsRouteImport } from './routes/search.suggestions'
 import { Route as Char123LanguageChar125IndexRouteImport } from './routes/{-$language}.index'
 import { Route as Char123LanguageChar125InformationPageRouteImport } from './routes/{-$language}.$informationPage'
 import { Route as Char123LanguageChar125AccountRouteImport } from './routes/{-$language}.account'
 import { Route as Char123LanguageChar125SearchRouteImport } from './routes/{-$language}.search'
-import { Route as StartLanguageStartRouteImport } from './routes/_start.$language.start'
 import { Route as ApiV1AdvertisingRouteImport } from './routes/api.v1.advertising'
 import { Route as LabUiIndexRouteImport } from './routes/lab.ui.index'
 import { Route as LabUiMainRouteImport } from './routes/lab.ui.main'
-import { Route as LabUiStartRouteImport } from './routes/lab.ui.start'
 import { Route as Char123LanguageChar125GamesIndexRouteImport } from './routes/{-$language}.games.index'
 import { Route as Char123LanguageChar125GamesCalendarRouteImport } from './routes/{-$language}.games.calendar'
 import { Route as Char123LanguageChar125GamesDirectoryRouteImport } from './routes/{-$language}.games.directory'
@@ -54,10 +50,6 @@ import { Route as ApiV1StartSearchSuggestionsRouteImport } from './routes/api.v1
 import { Route as Char123LanguageChar125GamesCollectionsPublicIdChar123SlugChar125RouteImport } from './routes/{-$language}.games.collections.$publicId.{-$slug}'
 import { Route as Char123LanguageChar125SitesPublicIdSlugYearbookYearRouteImport } from './routes/{-$language}.sites.$publicId.$slug.yearbook.$year'
 
-const StartRoute = StartRouteImport.update({
-  id: '/_start',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const LivezRoute = LivezRouteImport.update({
   id: '/livez',
   path: '/livez',
@@ -77,11 +69,6 @@ const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
   id: '/sitemap.xml',
   path: '/sitemap.xml',
   getParentRoute: () => rootRouteImport,
-} as any)
-const StartStartRoute = StartStartRouteImport.update({
-  id: '/start',
-  path: '/start',
-  getParentRoute: () => StartRoute,
 } as any)
 const LabUiRoute = LabUiRouteImport.update({
   id: '/lab/ui',
@@ -117,11 +104,6 @@ const Char123LanguageChar125SearchRoute =
     path: '/{-$language}/search',
     getParentRoute: () => rootRouteImport,
   } as any)
-const StartLanguageStartRoute = StartLanguageStartRouteImport.update({
-  id: '/$language/start',
-  path: '/$language/start',
-  getParentRoute: () => StartRoute,
-} as any)
 const ApiV1AdvertisingRoute = ApiV1AdvertisingRouteImport.update({
   id: '/api/v1/advertising',
   path: '/api/v1/advertising',
@@ -135,11 +117,6 @@ const LabUiIndexRoute = LabUiIndexRouteImport.update({
 const LabUiMainRoute = LabUiMainRouteImport.update({
   id: '/main',
   path: '/main',
-  getParentRoute: () => LabUiRoute,
-} as any)
-const LabUiStartRoute = LabUiStartRouteImport.update({
-  id: '/start',
-  path: '/start',
   getParentRoute: () => LabUiRoute,
 } as any)
 const Char123LanguageChar125GamesIndexRoute =
@@ -296,22 +273,18 @@ const Char123LanguageChar125SitesPublicIdSlugYearbookYearRoute =
   } as any)
 
 export interface FileRoutesByFullPath {
-  '/': typeof StartRouteWithChildren
   '/livez': typeof LivezRoute
   '/readyz': typeof ReadyzRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
-  '/start': typeof StartStartRoute
   '/lab/ui': typeof LabUiRouteWithChildren
   '/search/suggestions': typeof SearchSuggestionsRoute
   '/{-$language}/$informationPage': typeof Char123LanguageChar125InformationPageRoute
   '/{-$language}/account': typeof Char123LanguageChar125AccountRoute
   '/{-$language}/search': typeof Char123LanguageChar125SearchRoute
   '/{-$language}/': typeof Char123LanguageChar125IndexRoute
-  '/$language/start': typeof StartLanguageStartRoute
   '/api/v1/advertising': typeof ApiV1AdvertisingRouteWithChildren
   '/lab/ui/main': typeof LabUiMainRoute
-  '/lab/ui/start': typeof LabUiStartRoute
   '/{-$language}/games/calendar': typeof Char123LanguageChar125GamesCalendarRoute
   '/{-$language}/games/directory': typeof Char123LanguageChar125GamesDirectoryRoute
   '/{-$language}/sites/directory': typeof Char123LanguageChar125SitesDirectoryRoute
@@ -342,21 +315,17 @@ export interface FileRoutesByFullPath {
   '/{-$language}/sites/$publicId/$slug/yearbook/$year': typeof Char123LanguageChar125SitesPublicIdSlugYearbookYearRoute
 }
 export interface FileRoutesByTo {
-  '/': typeof StartRouteWithChildren
   '/livez': typeof LivezRoute
   '/readyz': typeof ReadyzRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
-  '/start': typeof StartStartRoute
   '/search/suggestions': typeof SearchSuggestionsRoute
   '/{-$language}/$informationPage': typeof Char123LanguageChar125InformationPageRoute
   '/{-$language}/account': typeof Char123LanguageChar125AccountRoute
   '/{-$language}/search': typeof Char123LanguageChar125SearchRoute
   '/{-$language}': typeof Char123LanguageChar125IndexRoute
-  '/$language/start': typeof StartLanguageStartRoute
   '/api/v1/advertising': typeof ApiV1AdvertisingRouteWithChildren
   '/lab/ui/main': typeof LabUiMainRoute
-  '/lab/ui/start': typeof LabUiStartRoute
   '/{-$language}/games/calendar': typeof Char123LanguageChar125GamesCalendarRoute
   '/{-$language}/games/directory': typeof Char123LanguageChar125GamesDirectoryRoute
   '/{-$language}/sites/directory': typeof Char123LanguageChar125SitesDirectoryRoute
@@ -388,22 +357,18 @@ export interface FileRoutesByTo {
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
-  '/_start': typeof StartRouteWithChildren
   '/livez': typeof LivezRoute
   '/readyz': typeof ReadyzRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
-  '/_start/start': typeof StartStartRoute
   '/lab/ui': typeof LabUiRouteWithChildren
   '/search/suggestions': typeof SearchSuggestionsRoute
   '/{-$language}/$informationPage': typeof Char123LanguageChar125InformationPageRoute
   '/{-$language}/account': typeof Char123LanguageChar125AccountRoute
   '/{-$language}/search': typeof Char123LanguageChar125SearchRoute
   '/{-$language}/': typeof Char123LanguageChar125IndexRoute
-  '/_start/$language/start': typeof StartLanguageStartRoute
   '/api/v1/advertising': typeof ApiV1AdvertisingRouteWithChildren
   '/lab/ui/main': typeof LabUiMainRoute
-  '/lab/ui/start': typeof LabUiStartRoute
   '/{-$language}/games/calendar': typeof Char123LanguageChar125GamesCalendarRoute
   '/{-$language}/games/directory': typeof Char123LanguageChar125GamesDirectoryRoute
   '/{-$language}/sites/directory': typeof Char123LanguageChar125SitesDirectoryRoute
@@ -436,22 +401,18 @@ export interface FileRoutesById {
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    | '/'
     | '/livez'
     | '/readyz'
     | '/robots.txt'
     | '/sitemap.xml'
-    | '/start'
     | '/lab/ui'
     | '/search/suggestions'
     | '/{-$language}/$informationPage'
     | '/{-$language}/account'
     | '/{-$language}/search'
     | '/{-$language}/'
-    | '/$language/start'
     | '/api/v1/advertising'
     | '/lab/ui/main'
-    | '/lab/ui/start'
     | '/{-$language}/games/calendar'
     | '/{-$language}/games/directory'
     | '/{-$language}/sites/directory'
@@ -482,21 +443,17 @@ export interface FileRouteTypes {
     | '/{-$language}/sites/$publicId/$slug/yearbook/$year'
   fileRoutesByTo: FileRoutesByTo
   to:
-    | '/'
     | '/livez'
     | '/readyz'
     | '/robots.txt'
     | '/sitemap.xml'
-    | '/start'
     | '/search/suggestions'
     | '/{-$language}/$informationPage'
     | '/{-$language}/account'
     | '/{-$language}/search'
     | '/{-$language}'
-    | '/$language/start'
     | '/api/v1/advertising'
     | '/lab/ui/main'
-    | '/lab/ui/start'
     | '/{-$language}/games/calendar'
     | '/{-$language}/games/directory'
     | '/{-$language}/sites/directory'
@@ -527,22 +484,18 @@ export interface FileRouteTypes {
     | '/{-$language}/sites/$publicId/$slug/yearbook/$year'
   id:
     | '__root__'
-    | '/_start'
     | '/livez'
     | '/readyz'
     | '/robots.txt'
     | '/sitemap.xml'
-    | '/_start/start'
     | '/lab/ui'
     | '/search/suggestions'
     | '/{-$language}/$informationPage'
     | '/{-$language}/account'
     | '/{-$language}/search'
     | '/{-$language}/'
-    | '/_start/$language/start'
     | '/api/v1/advertising'
     | '/lab/ui/main'
-    | '/lab/ui/start'
     | '/{-$language}/games/calendar'
     | '/{-$language}/games/directory'
     | '/{-$language}/sites/directory'
@@ -574,7 +527,6 @@ export interface FileRouteTypes {
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
-  StartRoute: typeof StartRouteWithChildren
   LivezRoute: typeof LivezRoute
   ReadyzRoute: typeof ReadyzRoute
   RobotsDottxtRoute: typeof RobotsDottxtRoute
@@ -614,13 +566,6 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/_start': {
-      id: '/_start'
-      path: ''
-      fullPath: '/'
-      preLoaderRoute: typeof StartRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/livez': {
       id: '/livez'
       path: '/livez'
@@ -648,13 +593,6 @@ declare module '@tanstack/react-router' {
       fullPath: '/sitemap.xml'
       preLoaderRoute: typeof SitemapDotxmlRouteImport
       parentRoute: typeof rootRouteImport
-    }
-    '/_start/start': {
-      id: '/_start/start'
-      path: '/start'
-      fullPath: '/start'
-      preLoaderRoute: typeof StartStartRouteImport
-      parentRoute: typeof StartRoute
     }
     '/lab/ui': {
       id: '/lab/ui'
@@ -698,13 +636,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof Char123LanguageChar125SearchRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_start/$language/start': {
-      id: '/_start/$language/start'
-      path: '/$language/start'
-      fullPath: '/$language/start'
-      preLoaderRoute: typeof StartLanguageStartRouteImport
-      parentRoute: typeof StartRoute
-    }
     '/api/v1/advertising': {
       id: '/api/v1/advertising'
       path: '/api/v1/advertising'
@@ -724,13 +655,6 @@ declare module '@tanstack/react-router' {
       path: '/main'
       fullPath: '/lab/ui/main'
       preLoaderRoute: typeof LabUiMainRouteImport
-      parentRoute: typeof LabUiRoute
-    }
-    '/lab/ui/start': {
-      id: '/lab/ui/start'
-      path: '/start'
-      fullPath: '/lab/ui/start'
-      preLoaderRoute: typeof LabUiStartRouteImport
       parentRoute: typeof LabUiRoute
     }
     '/{-$language}/games/': {
@@ -925,27 +849,13 @@ declare module '@tanstack/react-router' {
   }
 }
 
-interface StartRouteChildren {
-  StartStartRoute: typeof StartStartRoute
-  StartLanguageStartRoute: typeof StartLanguageStartRoute
-}
-
-const StartRouteChildren: StartRouteChildren = {
-  StartStartRoute: StartStartRoute,
-  StartLanguageStartRoute: StartLanguageStartRoute,
-}
-
-const StartRouteWithChildren = StartRoute._addFileChildren(StartRouteChildren)
-
 interface LabUiRouteChildren {
   LabUiMainRoute: typeof LabUiMainRoute
-  LabUiStartRoute: typeof LabUiStartRoute
   LabUiIndexRoute: typeof LabUiIndexRoute
 }
 
 const LabUiRouteChildren: LabUiRouteChildren = {
   LabUiMainRoute: LabUiMainRoute,
-  LabUiStartRoute: LabUiStartRoute,
   LabUiIndexRoute: LabUiIndexRoute,
 }
 
@@ -987,7 +897,6 @@ const ApiV1StartCitiesRouteWithChildren =
   ApiV1StartCitiesRoute._addFileChildren(ApiV1StartCitiesRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
-  StartRoute: StartRouteWithChildren,
   LivezRoute: LivezRoute,
   ReadyzRoute: ReadyzRoute,
   RobotsDottxtRoute: RobotsDottxtRoute,

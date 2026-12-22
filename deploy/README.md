@@ -4,6 +4,8 @@ Use [Compose](compose/compose.yaml) with the matching Linux amd64 images `ghcr.i
 
 ## Runtime
 
+The Web build (`pnpm --filter @gofurry/web build`) first builds `apps/start/dist/`. The Web image serves the Start document and assets through Nitro at `/start/` without rendering Start on the server. Keep this path and the existing API routes on one origin.
+
 - Set `GOFURRY_API_IMAGE` and `GOFURRY_WEB_IMAGE` together. Use the existing private `API_CONFIG_FILE`, `WEB_CONFIG_FILE` and `API_DATA_DIR` mounts. Keep migration credentials separate. API and migration use UID 65532. Web uses the Node image's unprivileged user.
 - Configure [API](compose/config.example.yaml), [Web](compose/web.example.yaml) and [maintenance](compose/migrate.example.yaml) from separate files. Follow the [content-mode rollout checks](../docs/main-content-confirmation.md), including removal of the obsolete API preview key. Keep the interaction HMAC key separate from the read credential. Match the public HTTPS origin on the interaction and Web sides.
 - Keep Web and API on their declared application network with the existing gateway upstreams. Only API joins the database network. Preserve private Management access, the API service alias and the authenticated proxy boundary. Use separate Admin, inventory and results tokens. Never publish the Management listener.

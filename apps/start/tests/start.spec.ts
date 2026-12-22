@@ -10,6 +10,7 @@ const radio = (page: Page, name: string) => page.getByRole('radio', { name, exac
 
 test.beforeEach(async ({ page }) => {
   await page.route('**/api/v1/me', route => route.fulfill({ json: guest }))
+  await page.route('**/api/v1/start/backgrounds/**', route => route.fulfill({ status: 503 }))
   await page.route('**/api/v1/start/weather?*', route => route.fulfill({ status: 503 }))
 })
 
@@ -26,13 +27,13 @@ test('corrupt preferences, browser language and in-place changes', async ({ page
   await expect(root).toHaveAttribute('data-theme', 'dark')
   await button(page, '设置').click()
   await radio(page, 'English').click()
-  await expect(page.getByRole('dialog')).toBeVisible()
+  await expect(page.locator('[data-start-preferences]')).toBeVisible()
   await expect(root).toHaveAttribute('lang', 'en')
   await radio(page, 'Light').click()
   await radio(page, 'Glacier').click()
   await page.getByRole('tab', { name: 'Advanced' }).click()
   await radio(page, 'Solid').click()
-  await page.getByRole('switch').click()
+  await page.getByRole('switch', { name: 'Show Set as homepage shortcut' }).click()
   await expect(page).toHaveURL(/\/start\/$/)
   await page.reload()
   await expect(root).toHaveAttribute('data-start-material', 'solid')
@@ -40,7 +41,9 @@ test('corrupt preferences, browser language and in-place changes', async ({ page
   await expect(root).toHaveAttribute('data-theme', 'light')
   await expect(root).toHaveAttribute('lang', 'en')
   await expect(page.locator('[data-start-homepage]')).toHaveCount(0)
-  expect(await page.context().cookies()).toEqual([])
+  expect((await page.context().cookies()).map(c => c.name).sort()).toEqual([
+    'gf-homepage-entry-INTL', 'gf-start-color-theme-INTL', 'gf-start-material-INTL',
+  ])
 })
 
 test('weather and session failures stay local without modern helpers', async ({ page }) => {
@@ -51,8 +54,10 @@ test('weather and session failures stay local without modern helpers', async ({ 
     ] as const) for (const name of names) Reflect.deleteProperty(target, name)
   })
   let reads = 0
-  await page.route('**/api/v1/me', route => ++reads === 1 ? route.fulfill({ status: 503 }) : route.fulfill({ json: guest }))
+  await page.route('**/api/v1/me', route => ++reads <= 2 ? route.fulfill({ status: 503 }) : route.fulfill({ json: guest }))
   await page.goto('./')
+  await button(page, 'Retry').click()
+  await expect(page.getByText('Account service unavailable. Please try again.')).toBeVisible()
   await button(page, 'Retry').click()
   await expect(button(page, 'Sign in')).toBeVisible()
   await page.locator('[data-start-weather]').click()
@@ -62,8 +67,8 @@ test('weather and session failures stay local without modern helpers', async ({ 
   await expect(page.getByRole('link', { name: 'Games' })).toHaveAttribute('href', 'http://127.0.0.1:17320/games')
   await page.keyboard.press('Escape')
   await button(page, 'Settings').click()
-  await expect(page.getByRole('dialog')).toBeVisible()
-  expect(reads).toBe(2)
+  await expect(page.locator('[data-start-preferences]')).toBeVisible()
+  expect(reads).toBe(3)
 })
 
 for (const input of ['mouse', 'keyboard', 'touch']) {
@@ -88,7 +93,7 @@ for (const input of ['mouse', 'keyboard', 'touch']) {
       await weather.click()
       const choose = button(page, 'Choose city')
       await choose.click()
-      const search = page.getByRole('combobox')
+      const search = page.locator('[data-weather-city-picker]').getByRole('combobox')
       await expect(search).toBeFocused()
       const picker = page.locator('[data-weather-city-picker]')
       await expect.poll(() => picker.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)

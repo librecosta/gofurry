@@ -25,8 +25,8 @@ for (const variant of [
     await page.goto(variant.path, { waitUntil: 'networkidle' })
     const shortcut = page.getByRole('button', { name: variant.entry, exact: true })
     const weather = page.locator('[data-start-weather]')
-    await expect(page.locator('[data-start-actions] > button').nth(0)).toHaveText(variant.entry)
-    await expect(page.locator('[data-start-actions] > button').nth(1)).toHaveAttribute('data-start-weather')
+    await expect(page.locator('[data-start-actions] button').nth(0)).toHaveText(variant.entry)
+    await expect(page.locator('[data-start-actions] button').nth(1)).toHaveAttribute('data-start-weather')
     await expect(shortcut.locator('svg')).toHaveCount(0)
     await expect(shortcut).toHaveCSS('height', '40px')
     await expect(shortcut).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
@@ -56,7 +56,7 @@ for (const variant of [
     await expect(download).toBeInViewport({ ratio: 1 })
     await expect(close).toBeInViewport({ ratio: 1 })
     await download.dispatchEvent('click')
-    await expect(page).toHaveURL(variant.path)
+    await expect(page).toHaveURL('/start/')
     expect(context.pages()).toHaveLength(1)
     await close.click()
     await expect(shortcut).toHaveAttribute('aria-expanded', 'false')
@@ -96,7 +96,7 @@ test('homepage prompt restores keyboard focus and dismisses on outside search an
   await expect(panel).toHaveCount(0)
 })
 
-test('homepage preference is regional, persisted and already applied on the SSR page', async ({ page, browser, context, baseURL }) => {
+test('homepage preference is regional, persisted and applied on a fresh client', async ({ page, browser, context, baseURL }) => {
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
   page.on('console', message => {
@@ -120,11 +120,12 @@ test('homepage preference is regional, persisted and already applied on the SSR 
   const saved = (await context.cookies()).find(item => item.name === cookie)!
   expect(saved.value).toBe('0')
   expect(saved.expires).toBeGreaterThan(Date.now() / 1000)
-  const ssr = await browser.newContext({ javaScriptEnabled: false })
+  const ssr = await browser.newContext()
   try {
     await ssr.addCookies([saved])
     const document = await ssr.newPage()
     await document.goto(baseURL + englishPath)
+    await expect(document.locator('[data-start-settings]')).toBeVisible()
     await expect(document.locator(entry)).toHaveCount(0)
   } finally { await ssr.close() }
   await page.reload({ waitUntil: 'networkidle' })

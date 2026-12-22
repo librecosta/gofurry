@@ -4,7 +4,7 @@
 
 ![GoFurry](apps/web/public/brand/gofurry-og.png)
 
-The site is available in [English](https://gofurry.com/) and [Simplified Chinese](https://gofurry.com/zh). [Start](https://gofurry.com/start) is a personal start page with search, wallpapers, weather and shortcuts.
+The site is available in [English](https://gofurry.com/) and [Simplified Chinese](https://gofurry.com/zh). [Start](https://gofurry.com/start/) is a personal start page with search, wallpapers, weather and shortcuts.
 
 ## Quick start
 
@@ -17,11 +17,11 @@ task install
 task tools
 ```
 
-Prepare the [two private configuration files](.agents/playbook.md#local-setup). Run `task dev:api` and `task dev:web` in separate terminals. Open [the site](http://127.0.0.1:17320/) or [Start](http://127.0.0.1:17320/start). Stop both with `task stop`.
+Prepare the [two private configuration files](.agents/playbook.md#local-setup). Run `task dev`. Open [the site](http://127.0.0.1:17320/), [Start](http://127.0.0.1:17320/start/) or its [UI Gallery](http://127.0.0.1:17320/start/lab/ui/) on your configured Web origin. Stop both with `task stop`.
 
 ## Contributing
 
-The Web app uses React, TanStack Start and SCSS Modules. The API uses Go, Fiber and PostgreSQL. Read the [documentation index](docs/README.md) and [playbook](.agents/playbook.md), run `task check:fast` and target `develop`. See [agent guidance](AGENTS.md) and the [changelog](CHANGELOG.md).
+The Web app uses React, TanStack Start and SCSS Modules. The independent [Start app](apps/start/) uses React and Vite. The API uses Go, Fiber and PostgreSQL. Read the [documentation index](docs/README.md) and [playbook](.agents/playbook.md), run `task check:fast` and target `develop`. See [agent guidance](AGENTS.md) and the [changelog](CHANGELOG.md).
 
 ## License
 

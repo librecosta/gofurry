@@ -43,7 +43,7 @@ test('catalog UI: furry preference resets the target safely and survives locale 
   expect(new URL(opened[0].url).searchParams.get('q')).toBe('保留 furry')
   expect(opened[0].target).toBe('_blank'); expect(opened[0].features).toBe('noopener,noreferrer')
   await settings(page); await page.getByRole('radio', { name: '简体中文', exact: true }).click()
-  await expect(page).toHaveURL(new RegExp(chinese + '$')); await expect(field(page)).toHaveValue('保留 furry')
+  await expect(page).toHaveURL('/start/'); await expect(field(page)).toHaveValue('保留 furry')
   await expect(page.locator('[data-categories]')).not.toContainText('兽圈')
   await expect(page.getByRole('switch', { name: '显示兽圈相关搜索选项' })).not.toBeChecked()
   await close(page); await page.reload(); await expect(page.locator('[data-categories]')).not.toContainText('兽圈')
@@ -86,9 +86,9 @@ test('catalog UI: locale retains valid selection, suggestions stay destination-i
   expect(new URL(urls[0]).searchParams.get(parameter)).toBe('furry games'); expect(new URL(urls[1]).searchParams.get(parameter)).toBe('兽人')
 })
 
-test('catalog UI: SSR reads only its preference, default and corrupt values stay enabled', async ({ browser, baseURL }) => {
+test('catalog UI: the client reads only its preference, default and corrupt values stay enabled', async ({ browser, baseURL }) => {
   for (const saved of [undefined, '0', 'invalid']) {
-    const context = await browser.newContext({ baseURL, javaScriptEnabled: false })
+    const context = await browser.newContext({ baseURL })
     await context.addCookies([{ name: `gf-furry-search-${other}`, value: '0', url: baseURL! }, ...(saved ? [{ name: cookie, value: saved, url: baseURL! }] : [])])
     const ssr = await context.newPage(); await ssr.goto(english)
     await expect(category(ssr, 'Furry')).toHaveCount(saved === '0' ? 0 : 1)

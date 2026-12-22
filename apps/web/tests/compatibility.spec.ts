@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { externalURL, isLocalPath, parseURL } from '../src/external-url'
 import { normalizeSiteQuery } from '../src/main/search/query'
 import { withRequestSignal } from '../src/request-signal'
-import { shortcutID } from '../src/start/shortcut-id'
+import { shortcutID } from '../../start/src/shortcut-id'
 
 test.describe('browser baseline', () => {
   test('URL parsing retains the caller’s protocol and path boundaries', () => {

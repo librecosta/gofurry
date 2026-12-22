@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { normalizeName } from '../src/main/account/name'
 
 const main = '/lab/ui/main?section=account'
-const start = '/lab/ui/start?section=account'
+const start = '/start/lab/ui/?section=account'
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const choice = (page: Page, name: string) => page.getByRole('radio', { name, exact: true })
 async function select(page: Page, name: string, label = 'Account state') {

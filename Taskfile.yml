@@ -41,6 +41,9 @@ tasks:
         msg: Set CONFIRM=gofurry-edge-production to authorize production deployment.
     cmds:
       - 'pnpm exec wrangler deploy --env production{{if eq (default "" .WITH_SECRETS) "true"}} --secrets-file .dev.vars.production{{end}}'
+  dev:
+    desc: Run the API and Web including Start on the configured origin
+    deps: [dev:api, dev:web]
   dev:web:
     dir: apps/web
     vars:
@@ -51,10 +54,6 @@ tasks:
     desc: Run standalone Start on port 17323
     cmds:
       - pnpm --filter @gofurry/start dev
-  dev:start:integrated:
-    desc: Serve Start under the local Web origin at /lab/start-next/
-    cmds:
-      - pnpm --filter @gofurry/start dev --mode integrated
   stop:start:
     desc: Stop this checkout's standalone Start dev and preview servers
     cmds:
@@ -168,7 +167,6 @@ tasks:
       - task: check:fast
       - go -C services/api build -o ../../bin/api{{exeExt}} ./cmd/api
       - pnpm --filter @gofurry/web build
-      - task: build:start
   check:web:
     cmds:
       - pnpm --filter @gofurry/web test:e2e

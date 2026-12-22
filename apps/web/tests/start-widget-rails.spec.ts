@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test'
-import { calculate, displayNumber } from '../src/start/tools/calculate'
-import { parseCandidates, parseInteger, randomDecimalRange, randomInteger } from '../src/start/tools/random-values'
-import { convertUnit, parseQuantity } from '../src/start/tools/unit-values'
-import { readWidgetOrder, sameWidgetSet, toggleWidgetInOrder } from '../src/start/widget-order'
-import { moveSortableItem } from '../src/start/ui/sort-order'
+import { calculate, displayNumber } from '../../start/src/tools/calculate'
+import { parseCandidates, parseInteger, randomDecimalRange, randomInteger } from '../../start/src/tools/random-values'
+import { convertUnit, parseQuantity } from '../../start/src/tools/unit-values'
+import { readWidgetOrder, sameWidgetSet, toggleWidgetInOrder } from '../../start/src/widget-order'
+import { moveSortableItem } from '../../start/src/ui/sort-order'
 import { sampleMotion } from './motion'
 
 const storageSuffix = 'INTL'
@@ -606,7 +606,7 @@ test('new navigation hubs preserve legacy installs, load local icons on demand a
   page.on('request', request => { requested.push(request.url()) })
   const localIcons = () => requested.filter(request => {
     const url = new URL(request)
-    return url.origin === baseURL && url.pathname.startsWith('/assets/') && url.pathname.endsWith('.webp')
+    return url.origin === baseURL && url.pathname.startsWith('/start/assets/') && url.pathname.endsWith('.webp')
   })
   await page.addInitScript(storageKey => {
     if (!localStorage.getItem(storageKey)) localStorage.setItem(storageKey, JSON.stringify({

@@ -2,7 +2,7 @@
 
 ## Visitor choices
 
-One [controller](../apps/web/src/start/wallpaper-state.tsx) and one fullscreen renderer own the active wallpaper. Previewing a library item leaves the active choice alone. Close Settings before opening the library. Release decoded images and object URLs after use, including transitions.
+One [controller](../apps/start/src/wallpaper-state.tsx) and one fullscreen renderer own the active wallpaper. Previewing a library item leaves the active choice alone. Close Settings before opening the library. Release decoded images and object URLs after use, including transitions.
 
 The local library uses a user-selected read-only directory in supporting secure browsers. Store the handle in IndexedDB and request permission again on explicit action. Keep scans and decoding bounded and cancellable. Never upload file bytes, paths or EXIF. Without persistent handles, selection lasts for the session.
 

@@ -1,16 +1,39 @@
 <!doctype html>
-<html lang="en" data-product="start" data-theme-preference="system">
+<html lang="en" data-product="start" data-content-mode="SFW" data-theme-preference="system">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
-    <title>GoFurry Start</title>
+    <title>GoFurry Start - Furry Start Page &amp; Search</title>
+    <meta name="description" content="A customizable furry start page with web search, quick links, wallpapers, weather and everyday tools." />
+    <meta name="keywords" content="GoFurry Start, furry start page, web search" />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <link rel="canonical" href="https://gofurry.com/start/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="GoFurry" />
+    <meta property="og:title" content="GoFurry Start - Furry Start Page &amp; Search" />
+    <meta property="og:description" content="A customizable furry start page with web search, quick links, wallpapers, weather and everyday tools." />
+    <meta property="og:url" content="https://gofurry.com/start/" />
+    <meta property="og:image" content="https://gofurry.com/brand/gofurry-og.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="GoFurry Start - Furry Start Page &amp; Search" />
+    <meta name="twitter:description" content="A customizable furry start page with web search, quick links, wallpapers, weather and everyday tools." />
+    <meta name="twitter:image" content="https://gofurry.com/brand/gofurry-og.png" />
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","url":"https://gofurry.com/start/","name":"GoFurry Start","inLanguage":["en","zh-Hans"],"isPartOf":{"@id":"https://gofurry.com/#website"}}</script>
     <link rel="icon" type="image/png" sizes="96x96" href="/gofurry-favicon.png" />
     <link rel="stylesheet" href="/src/styles/appearance.scss" />
     <link rel="stylesheet" href="/src/styles/global.scss" />
   </head>
   <body>
     <div id="root"></div>
+    <noscript>
+      <form data-start-search role="search" method="get" action="https://www.bing.com/search" target="_blank" rel="noopener noreferrer">
+        <input type="search" aria-label="Search" name="q" required pattern=".*\S.*" />
+        <input type="hidden" name="adlt" value="strict" />
+        <button type="submit">Search</button>
+        <span role="status"></span>
+      </form>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

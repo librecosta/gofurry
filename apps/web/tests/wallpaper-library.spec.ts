@@ -42,7 +42,22 @@ test('library: real regional PostgreSQL/CDN, independent preview, preview pin an
 test('library: local directory fallback, selected metadata, fixed/random/source changes and URL cleanup', async ({ page }) => {
   await page.addInitScript(()=>{const live=new Set<string>(),create=URL.createObjectURL.bind(URL),revoke=URL.revokeObjectURL.bind(URL);(window as unknown as {wallpaperURLs:Set<string>}).wallpaperURLs=live;URL.createObjectURL=b=>{const u=create(b);live.add(u);return u};URL.revokeObjectURL=u=>{live.delete(u);revoke(u)}})
   const requests: string[]=[];page.on('request',r=>{if(r.method()!=='GET')requests.push(r.url())})
-  // Exercise the genuine File input fallback, not a fake image response.
+  // Use the checked-in image pair for the return to Featured. The local
+  // directory itself goes through the browser's real file input.
+  const folder = resolve('../../services/api/internal/wallpaper/testdata')
+  const asset = (name: string) => ({ url: 'https://images.example.org/' + name, width: 960, height: 540 })
+  const item = {
+    id: '99221024-1111-4222-8333-222211110000', title: 'Sample', sfw: true,
+    preview: asset('preview.webp'), image: asset('image.avif'),
+  }
+  for (const name of ['preview.webp', 'image.avif']) {
+    await page.route(asset(name).url, route => route.fulfill({ path: resolve(folder, name) }))
+  }
+  await page.route('**/api/v1/start/backgrounds**', route => route.fulfill({
+    headers: { 'X-GoFurry-Content-Mode': 'SFW' },
+    json: new URL(route.request().url()).pathname.endsWith('/random')
+      ? item : { backgrounds: [item], page: 1, page_size: 9, total: 1 },
+  }))
   await page.addInitScript(()=>Object.defineProperty(window,'showDirectoryPicker',{value:undefined,configurable:true}))
   await page.goto(path);await open(page);await page.getByRole('tab',{name:'Local',exact:true}).click()
   await page.locator('[data-local-folder]').setInputFiles(resolve('../../services/api/internal/wallpaper/testdata'))
@@ -177,6 +192,8 @@ test('library: restore requests read permission on the saved handle and replays 
     const background = page.locator('[data-start-background]')
     const image = background.locator('[data-start-preview][src^="blob:"]')
     await expect(background).toHaveAttribute('data-stage', 'image')
+    // The previous blob remains mounted while its exit animation runs.
+    await expect(image).toHaveCount(1)
     await expect(image).toHaveCSS('opacity', '1')
     expect(await image.evaluate(async element => {
       const bitmap = element as HTMLImageElement

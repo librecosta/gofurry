@@ -322,7 +322,7 @@ test('information navigation and About product destinations work in both languag
   await expect(main.getByRole('img', { name: 'GoFurry' })).toBeVisible()
   await expect(main.getByRole('heading', { name: 'Explore the Furry World.' })).toBeVisible()
   for (const [name, path] of [
-    [/^Sites Discover/, '/sites'], [/^Games Explore/, '/games'], [/^Start Make your/, '/start'],
+    [/^Sites Discover/, '/sites'], [/^Games Explore/, '/games'], [/^Start Make your/, '/start/'],
     ['Sites Yearbook', '/sites/yearbook'], ['Games Yearbook', '/games/yearbook'],
   ] as const) {
     await expect(main.getByRole('link', { name })).toHaveAttribute('href', englishPrefix + path)
@@ -360,7 +360,7 @@ test('production excludes the Gallery and section deep links', async ({ request 
     expect(await page.text()).not.toMatch(/Faolan Grey|data-gallery-section|aria-label="User menu"/)
   }
   for (const path of [
-    '/lab/ui/', '/lab/ui/main?section=account', '/lab/ui/start?section=account', '/lab/ui/start?section=overlays', '/lab/ui/main?section=inputs',
+    '/start/lab/ui/?section=account', '/lab/ui/', '/lab/ui/main?section=account', '/lab/ui/start?section=account', '/lab/ui/start?section=overlays', '/lab/ui/main?section=inputs',
     '/lab/ui/main?section=choices', '/lab/ui/main?section=navigation',
     '/lab/ui/main?section=overlays', '/lab/ui/main?section=feedback',
     '/lab/ui/main?section=editorial', '/lab/ui/main?section=media', '/lab/ui/main?section=data-display',

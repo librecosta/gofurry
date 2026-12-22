@@ -1,3 +1,4 @@
+import { ExternalLink } from '@gofurry/browser/external-links'
 import { withRequestSignal } from '@gofurry/account/request-signal'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Popover } from '@base-ui/react/popover'
@@ -35,7 +36,10 @@ function useWeather() {
           const response = await fetch(`/api/v1/start/weather?lang=${locale}${cityId ? `&city_id=${cityId}` : ''}`, {
             credentials: 'omit', redirect: 'error', signal,
           })
-          if (!response.ok || response.headers.get('x-gofurry-content-mode') !== 'SFW') throw new Error('Weather unavailable')
+          if (!response.ok || response.headers.get('x-gofurry-content-mode') !== 'SFW') {
+            await response.body?.cancel()
+            throw new Error('Weather unavailable')
+          }
           return parseWeather(await response.json())
         })
         if (next.locationSource !== (cityId ? 'manual' : 'ip') || next.cityId !== cityId) throw new Error('Location mismatch')
@@ -126,7 +130,7 @@ export function StartWeather({ open, setOpen, skipExit }: {
             }).format(new Date(data.weather.fetched_at))}</time></p>
           </> : <Popover.Description className={styles.description} aria-live="polite">{loading ? m.loading : m.unavailable}</Popover.Description>}
           <div className={styles.sources}>
-            <p>{m.weatherSource} <a href="https://www.qweather.com" target="_blank" rel="noreferrer">{m.provider}</a>{attributionLinks.map(url => <span key={url}> · <a href={url} target="_blank" rel="noreferrer">{new URL(url).hostname}</a></span>)}</p>
+            <p>{m.weatherSource} <ExternalLink href="https://www.qweather.com" target="_blank" rel="noreferrer">{m.provider}</ExternalLink>{attributionLinks.map(url => <span key={url}> · <ExternalLink href={url} target="_blank" rel="noreferrer">{new URL(url).hostname}</ExternalLink></span>)}</p>
             <p>{data.locationSource === 'ip' ? <IPSource /> : <CitySource />}</p>
             {attributionText.length > 0 && <ul>{attributionText.map((text,index) => <li key={`${index}:${text}`}>{text}</li>)}</ul>}
           </div>

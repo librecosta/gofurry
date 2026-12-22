@@ -48,8 +48,12 @@ export function distributionNotices(): Plugin {
       for (const chunk of Object.values(bundle)) {
         if (chunk.type === 'chunk') for (const id of chunk.moduleIds) include(id)
       }
+      for (const id of JSON.parse(read('../../.local/start-notice-inputs.json'))) include(id)
+      // The Web client entry re-exports the TanStack runtime and may be inlined.
+      include(realpathSync('node_modules/@tanstack/react-start/package.json'))
       // Sass embeds the font assets without necessarily producing JS modules.
-      for (const family of ['inter', 'manrope', 'noto-sans-sc']) {
+      include(realpathSync('../start/node_modules/@fontsource-variable/manrope/index.css'))
+      for (const family of ['inter', 'noto-sans-sc']) {
         include(realpathSync('node_modules/@fontsource-variable/' + family + '/index.css'))
       }
       const edge = resolve('../../services/edge/dist')
