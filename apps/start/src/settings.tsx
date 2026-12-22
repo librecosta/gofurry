@@ -6,6 +6,7 @@ import { useImperativeHandle, useId, useLayoutEffect, useRef, useState, type Rea
 import { AnimatePresence, LayoutGroup, motion } from 'motion/react'
 import { useStartMotion } from './ui/motion'
 import { Dialog } from '@base-ui/react/dialog'
+import { ScrollArea } from '@base-ui/react/scroll-area'
 import { Tabs } from '@base-ui/react/tabs'
 import { StartRadio, StartSegmentedControl, StartSwitch } from './ui/choice'
 import { ColorThemePicker } from './ui/color-theme-picker'
@@ -76,7 +77,7 @@ export function StartSettings({ open, setOpen, anchor }: {
       if (pendingLibrary.current) { pendingLibrary.current = false; setLibrary(true) }
     }}>{open && <Dialog.Portal keepMounted>
       <Dialog.Backdrop className={overlay.backdrop} render={<motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={transition} />} />
-      <Dialog.Popup data-start-preferences className={overlay.popup} initialFocus={closeButton} finalFocus={() => restoreFocus(trigger.current)} render={<motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 6 }} transition={transition} />}>
+      <Dialog.Popup data-start-preferences className={cx(overlay.popup, styles.dialog)} initialFocus={closeButton} finalFocus={() => restoreFocus(trigger.current)} render={<motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 6 }} transition={transition} />}><SettingsScroll>
         <div className={overlay.heading}>
           <Dialog.Title className={overlay.title}>{m.settings}</Dialog.Title>
           <Dialog.Close ref={closeButton} aria-label={m.close} className={cx(controls.glass, overlay.close)}><XIcon size={18} aria-hidden="true" /></Dialog.Close>
@@ -144,9 +145,20 @@ export function StartSettings({ open, setOpen, anchor }: {
           </SettingsPanels>
         </Tabs.Root></LayoutGroup>
         <footer className={styles.footer}><GithubLogoIcon size={17} aria-hidden="true" className={styles.githubIcon} /><p className={styles.caption}>{m.githubLead}<a href={goFurryRepository} target="_blank" rel="noopener noreferrer" aria-label={m.github} className={styles.github}>GitHub</a>{m.githubStop}</p></footer>
-      </Dialog.Popup>
+      </SettingsScroll></Dialog.Popup>
     </Dialog.Portal>}</AnimatePresence>
   </Dialog.Root><WallpaperLibrary open={library} close={() => setLibrary(false)} finalFocus={trigger} /></>
+}
+
+function SettingsScroll({ children }: { children: ReactNode }) {
+  return <ScrollArea.Root className={styles.scroll}>
+    <ScrollArea.Viewport data-settings-viewport className={styles.viewport}>
+      <ScrollArea.Content className={styles.content} style={{ minWidth: 0 }}>{children}</ScrollArea.Content>
+    </ScrollArea.Viewport>
+    <ScrollArea.Scrollbar data-settings-scrollbar className={styles.scrollbar}>
+      <ScrollArea.Thumb className={styles.thumb} />
+    </ScrollArea.Scrollbar>
+  </ScrollArea.Root>
 }
 
 function SettingsPanels({ children }: { children: ReactNode }) {

@@ -8,6 +8,39 @@
   @media (max-width: 767px) { height: 36px; }
 }
 
+.dialog[data-start-preferences] {
+  overflow: hidden;
+  padding: 0;
+}
+
+.scroll, .viewport {
+  max-height: inherit;
+  border-radius: inherit;
+}
+.viewport {
+  overscroll-behavior: contain;
+  &:focus-visible { outline: 2px solid var(--overlay-focus); outline-offset: -2px; }
+}
+.content { padding: 20px; }
+
+.scrollbar {
+  width: 16px;
+  margin-block: 12px;
+  color: var(--overlay-text);
+  opacity: .24;
+  transition: opacity 150ms var(--overlay-easing);
+  &[data-scrolling] { opacity: .4; }
+  &:hover, &:active { opacity: .55; }
+}
+.thumb {
+  position: relative;
+  width: 4px;
+  margin-inline: auto;
+  border-radius: 2px;
+  background: currentColor;
+  &::before { content: ''; position: absolute; inset: 0 -6px; }
+}
+
 .tabs {
   position: relative;
   display: grid;
