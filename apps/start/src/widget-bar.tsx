@@ -30,7 +30,7 @@ type Side = 'left' | 'right' | 'top'
 function Bar({ items, side, smart }: { items: readonly Widget[]; side: Side; smart: boolean }) {
   const m = useWidgetMessages()
   const { layout, magnification, appearance } = useWidgets()
-  const { quickAccess, theme, colorTheme } = useStartPreferences()
+  const { theme, colorTheme } = useStartPreferences()
   const scope = { 'data-widget-theme': appearance === 'follow' ? theme : appearance, 'data-start-color-theme': colorTheme }
   const floating = layout === 'floating'
   const [active, setActive] = useState<string | null>(null)
@@ -50,7 +50,7 @@ function Bar({ items, side, smart }: { items: readonly Widget[]; side: Side; sma
   }
 
   return <div ref={root} {...scope} data-start-widgets={layout} data-still={!magnify || undefined}
-    data-quick={quickAccess || undefined} data-edge={side === 'top' ? 'bottom' : side === 'right' ? 'left' : 'right'}
+    data-edge={side === 'top' ? 'bottom' : side === 'right' ? 'left' : 'right'}
     data-smart={smart || undefined} data-folded={!expanded || undefined}
     style={{ '--reveal-duration': duration + 'ms', '--stack-height': restingLength(items.length) + 'px' } as CSSProperties}
     className={styles.stage} role="group" aria-label={m.widgets}>

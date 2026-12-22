@@ -1,5 +1,5 @@
 import { CookieNotice } from '@gofurry/browser/cookie-notice'
-import { SearchBox } from './search-box'
+import { Workspace } from './workspace'
 import { QuickAccessProvider } from './quick-access-data'
 import { WallpaperProvider } from './wallpaper-state'
 import { StartBackground } from './start-background'
@@ -16,8 +16,9 @@ import documentStyles from './styles/document.module.scss'
 import styles from './page.module.scss'
 
 export function App() {
-  const { locale } = useStartPreferences()
+  const { locale, searchMode } = useStartPreferences()
   const account = useCurrentAccount(() => window.open(mainLink('/account', locale), '_blank', 'noopener,noreferrer'))
+  const wake = useRef<() => void>(null)
   const rememberSearch = useRef<() => void>(null)
   const busy = useRef(false)
   const [pending, setPending] = useState(false)
@@ -65,8 +66,8 @@ export function App() {
     <QuickAccessProvider><WallpaperProvider><WidgetProvider>
       <div data-start-page className={styles.viewport}>
         <StartBackground />
-        <StartHeader account={{ ...account.entry, checking: account.entry.checking || retrying, onSignIn: signIn }} onLogout={logout} signingOut={pending} />
-        <main className={styles.page}><SearchBox rememberSearch={rememberSearch} /></main>
+        <StartHeader onSearch={searchMode === 'typing' ? () => wake.current?.() : undefined} account={{ ...account.entry, checking: account.entry.checking || retrying, onSignIn: signIn }} onLogout={logout} signingOut={pending} />
+        <Workspace rememberSearch={rememberSearch} wake={wake} />
         <WidgetBar />
       </div>
     </WidgetProvider></WallpaperProvider></QuickAccessProvider>

@@ -3,6 +3,7 @@ import { cx } from './styles/classes'
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useStartMotion } from './ui/motion'
+import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGlass'
 import { HouseIcon } from '@phosphor-icons/react/dist/csr/House'
 import { CompassIcon } from '@phosphor-icons/react/dist/csr/Compass'
 import { GameControllerIcon } from '@phosphor-icons/react/dist/csr/GameController'
@@ -25,7 +26,7 @@ import { HomepageGuide } from './homepage-guide'
 
 type HeaderPanel = 'brand' | 'homepage' | 'weather' | 'settings' | 'account'
 
-export function StartHeader({ account, onLogout, signingOut }: { account: AccountEntry; onLogout: () => void; signingOut?: boolean }) {
+export function StartHeader({ account, onLogout, signingOut, onSearch }: { onSearch?: () => void; account: AccountEntry; onLogout: () => void; signingOut?: boolean }) {
   const { locale, showHomepageEntry } = useStartPreferences()
   const m = useStartMessages()
   const home = mainLink('/', locale)
@@ -62,6 +63,8 @@ export function StartHeader({ account, onLogout, signingOut }: { account: Accoun
       </Popover.Portal>}</AnimatePresence>
     </Popover.Root>
     <div data-start-actions className={styles.actions}>
+      {onSearch && <StartIconButton tone="header" className={styles.action} aria-label={m.search} data-wake-search
+        onClick={() => { setPanel(null); onSearch() }}><MagnifyingGlassIcon size={21} /></StartIconButton>}
       {showHomepageEntry && <HomepageGuide open={panel === 'homepage'} blocked={panel !== null && panel !== 'homepage'}
         setOpen={value => changePanel('homepage', value)} />}
       <OptionalPanel><StartWeather open={panel === 'weather'} setOpen={value => changePanel('weather', value)} skipExit={panel === 'homepage'} /></OptionalPanel>

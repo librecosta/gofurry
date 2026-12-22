@@ -33,7 +33,7 @@ const backgrounds = [
 
 export function StartAccount() {
   return <WallpaperProvider preview><WidgetProvider preview>
-    <QuickAccessProvider previewData={{ version: 1, pinned: [], recent: [] }}><Preview /></QuickAccessProvider>
+    <QuickAccessProvider previewData={[]}><Preview /></QuickAccessProvider>
   </WidgetProvider></WallpaperProvider>
 }
 

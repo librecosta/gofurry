@@ -6,7 +6,6 @@ import { useStartMotion } from './ui/motion'
 import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGlass'
 import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown'
 import { XIcon } from '@phosphor-icons/react/dist/csr/X'
-import { QuickAccess } from './quick-access'
 import { useStartSurface } from './ui/start-material'
 import { useStartPreferences } from './preferences'
 import styles from './search.module.scss'
@@ -18,18 +17,19 @@ type Panel = 'platforms' | 'suggestions' | null
 type Suggestions = { query: string; items: string[] }
 
 const address = /^(?:https?:|[a-z][a-z\d+.-]*:\/\/|javascript:|data:|file:|vbscript:|blob:|\/\/)/i
+const compactSearch = '(max-width: 767px), (max-height: 379px)'
 const loginDraft = 'gf-start-login-draft'
 
 export function SearchBox({ rememberSearch }: { rememberSearch?: Ref<() => void> }) {
   const hoverTransition = useStartMotion(0.3)
   const validationTransition = useStartMotion(0.18)
-  const { locale, quickAccess } = useStartPreferences()
+  const { locale, quickAccess, searchWidth, searchHeight, engineDisplay, suggestions: suggest } = useStartPreferences()
+  const dropdown = engineDisplay === 'dropdown' || (engineDisplay === 'auto' && quickAccess)
   const m = useStartMessages()
   const [mobile, setMobile] = useState<boolean | null>(null)
   const [platformWidth, setPlatformWidth] = useState<number>()
   const platformName = useRef<HTMLSpanElement>(null)
   const platformMeasured = useRef(false)
-  const [tailHeight, setTailHeight] = useState<number>()
   const tailTransition = useStartMotion()
   const [target, setTarget] = useState(platforms[0])
   const [keyword, setKeyword] = useState('')
@@ -78,20 +78,22 @@ export function SearchBox({ rememberSearch }: { rememberSearch?: Ref<() => void>
       const width = range.getBoundingClientRect().width + parseFloat(css.paddingLeft) + parseFloat(css.paddingRight) + parseFloat(css.columnGap) + inner.querySelector('svg')!.getBoundingClientRect().width
       // Establish Motion's numeric starting size before the first paint.
       if (!platformMeasured.current) {
-        trigger.current?.style.setProperty('--platform-size', `${quickAccess || matchMedia('(max-width: 767px)').matches ? width : 0}px`)
+        trigger.current?.style.setProperty('--platform-size', `${dropdown || matchMedia(compactSearch).matches ? width : 0}px`)
         platformMeasured.current = true
       }
       setPlatformWidth(width)
     }
     measure(); void document.fonts.ready.then(measure)
-    return () => { active = false }
-  }, [target.name[locale]])
+    const observer = new ResizeObserver(measure)
+    observer.observe(platformName.current!)
+    return () => { active = false; observer.disconnect() }
+  }, [target.name[locale], searchHeight])
 
   useEffect(() => {
-    const query = matchMedia('(max-width: 767px)')
+    const query = matchMedia(compactSearch)
     const breakpoint = () => {
       setMobile(query.matches)
-      if (!query.matches && !quickAccess && panelRef.current === 'platforms') {
+      if (!query.matches && !dropdown && panelRef.current === 'platforms') {
         closePanel()
         input.current?.focus({ preventScroll: true })
       }
@@ -103,7 +105,7 @@ export function SearchBox({ rememberSearch }: { rememberSearch?: Ref<() => void>
     query.addEventListener('change', breakpoint)
     document.addEventListener('pointerdown', outside)
     return () => { query.removeEventListener('change', breakpoint); document.removeEventListener('pointerdown', outside); cancelRequest() }
-  }, [quickAccess])
+  }, [dropdown])
   useEffect(() => {
     if (panel === 'platforms' && focusPicker.current) {
       popup.current?.querySelector<HTMLButtonElement>('[aria-selected="true"]')?.focus({ preventScroll: true })
@@ -132,7 +134,7 @@ export function SearchBox({ rememberSearch }: { rememberSearch?: Ref<() => void>
     // compositionend can be followed by an identical input event.
     if (scheduled.current === query && query) return
     cancelRequest(); closePanel()
-    if (composing.current || !query || address.test(query) || [...query].length > 128) return
+    if (!suggest || composing.current || !query || address.test(query) || [...query].length > 128) return
     scheduled.current = query
     const id = sequence.current
     timer.current = setTimeout(async () => {
@@ -213,7 +215,8 @@ export function SearchBox({ rememberSearch }: { rememberSearch?: Ref<() => void>
   }
   const defaultAction = 'https://www.bing.com/search'
   const searchGlass = useStartSurface('search')
-  return <div ref={shell} data-start-search data-quick-enabled={quickAccess} className={cx(styles.shell, quickAccess && styles.quickEnabled)}
+  return <div ref={shell} data-start-search data-quick-enabled={quickAccess} className={cx(styles.shell, dropdown && styles.dropdown)}
+    data-search-height={searchHeight} style={{ '--search-width': searchWidth + 'px' } as React.CSSProperties}
     onBlur={(event) => {
       if (!event.currentTarget.contains(event.relatedTarget)) { cancelRequest(); closePanel() }
     }}>
@@ -225,7 +228,7 @@ export function SearchBox({ rememberSearch }: { rememberSearch?: Ref<() => void>
       {searchGlass.enabled && <span aria-hidden="true" {...searchGlass.props} className={cx(styles.searchSurface, searchGlass.className)} />}
       {searchGlass.binding}
       <motion.button ref={trigger} type="button" data-mobile-platform-trigger initial={false}
-        animate={mobile === null || platformWidth === undefined ? undefined : { '--platform-size': `${quickAccess || mobile ? platformWidth : 0}px`, opacity: quickAccess || mobile ? 1 : 0 }} transition={tailTransition} aria-label={`${m.platforms}: ${target.name[locale]}`}
+        animate={mobile === null || platformWidth === undefined ? undefined : { '--platform-size': `${dropdown || mobile ? platformWidth : 0}px`, opacity: dropdown || mobile ? 1 : 0 }} transition={tailTransition} aria-label={`${m.platforms}: ${target.name[locale]}`}
         aria-haspopup="listbox" aria-expanded={panel === 'platforms'} aria-controls={panel === 'platforms' ? panelId : undefined}
         onClick={(event) => { cancelRequest(); focusPicker.current = event.detail === 0; showPanel(panel === 'platforms' ? null : 'platforms') }}
         onKeyDown={(event) => {
@@ -281,27 +284,11 @@ export function SearchBox({ rememberSearch }: { rememberSearch?: Ref<() => void>
             onClick={() => submit(phrase)} className={cx(styles.option, styles.optionBase, active === index && styles.selected)}>{highlighted(phrase)}</button>)}
       </SearchPanel>}</AnimatePresence>
     </div>
-    <motion.div data-search-tail className={styles.tail} initial={false} animate={{ height: tailTransition.duration ? tailHeight ?? 'auto' : 'auto' }} transition={tailTransition}><AnimatePresence initial={false}>
-    {quickAccess ? <SearchTailView key="quick" onMeasure={setTailHeight}><QuickAccess /></SearchTailView> : <SearchTailView key="platforms" onMeasure={setTailHeight}><div role="group" aria-label={m.platforms} data-desktop-platforms onKeyDown={groupKeys} className={styles.desktopPlatforms}>
+    {!dropdown && <div role="group" aria-label={m.platforms} data-desktop-platforms onKeyDown={groupKeys} className={styles.desktopPlatforms}>
       {platforms.map((item) => <button key={item.id} type="button" aria-pressed={selected === item.id}
         onClick={() => choosePlatform(item.id)} className={cx(styles.chip, styles.platform, selected === item.id && styles.selected)}>{item.name[locale]}</button>)}
-    </div></SearchTailView>}
-    </AnimatePresence></motion.div>
+    </div>}
   </div>
-}
-
-function SearchTailView({ children, onMeasure }: { children: ReactNode; onMeasure: (height: number) => void }) {
-  const present = useIsPresent(), transition = useStartMotion()
-  const ref = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
-    if (!present) return
-    const element = ref.current!, measure = () => onMeasure(element.getBoundingClientRect().height)
-    measure()
-    const observer = new ResizeObserver(measure); observer.observe(element)
-    return () => observer.disconnect()
-  }, [present, onMeasure])
-  return <motion.div ref={ref} className={styles.tailView} inert={!present} aria-hidden={!present || undefined}
-    initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={transition}>{children}</motion.div>
 }
 
 function SearchPanel({ ref, id, label, kind, onKeyDown, children }: { ref: Ref<HTMLDivElement>; id: string; label: string; kind: Exclude<Panel, null>; onKeyDown: KeyboardEventHandler<HTMLDivElement>; children: ReactNode }) {

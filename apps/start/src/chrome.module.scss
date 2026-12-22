@@ -13,14 +13,14 @@
 
 .header {
   position: absolute;
-  top: 24px;
+  top: max(24px, env(safe-area-inset-top));
   inset-inline: 32px;
   z-index: 2;
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-  @media (max-width: 767px) { top: 16px; }
+  @media (max-width: 767px) { top: max(16px, env(safe-area-inset-top)); }
   @media (max-width: 767px) { inset-inline: 16px; }
 }
 

@@ -6,7 +6,26 @@ import { browserLocale, type Language, type Locale } from './i18n'
 export type { Language, Locale } from './i18n'
 export type ThemePreference = 'system' | 'light' | 'dark'
 
-type Preferences = {
+export const positions = [
+  'follow', 'top-left', 'top-center', 'top-right', 'middle-left', 'center', 'middle-right',
+  'bottom-left', 'bottom-center', 'bottom-right',
+] as const
+export type QuickPosition = typeof positions[number]
+export type LayoutPreferences = {
+  searchMode: 'visible' | 'typing' | 'hidden'
+  searchPosition: 'upper' | 'center'
+  searchWidth: 500 | 600 | 720
+  searchHeight: 48 | 56 | 64
+  engineDisplay: 'auto' | 'list' | 'dropdown'
+  suggestions: boolean
+  quickPosition: QuickPosition
+  quickLines: 1 | 2 | 3
+  quickSize: 36 | 44 | 56
+  showNames: boolean
+  showAdd: boolean
+}
+
+type Preferences = LayoutPreferences & {
   language: Language
   themePreference: ThemePreference
   startMaterial: StartMaterial
@@ -18,6 +37,7 @@ type Preferences = {
 
 type Context = Preferences & {
   preview: boolean
+  setLayout: (changes: Partial<LayoutPreferences>) => void
   setQuickAccess: (enabled: boolean) => void
   theme: 'light' | 'dark'
   locale: Locale
@@ -59,6 +79,17 @@ function initial(preview: boolean): Preferences {
     startMaterial: readStartMaterial(value.startMaterial ?? saved('gf-start-material-INTL')),
     showHomepageEntry: typeof value.showHomepageEntry === 'boolean' ? value.showHomepageEntry : saved('gf-homepage-entry-INTL') !== '0',
     cityId: typeof cityId === 'string' && /^[1-9]\d{0,11}$/.test(cityId) ? cityId : null,
+    searchMode: value.searchMode === 'typing' || value.searchMode === 'hidden' ? value.searchMode : 'visible',
+    searchPosition: value.searchPosition === 'center' ? 'center' : 'upper',
+    searchWidth: value.searchWidth === 600 || value.searchWidth === 720 ? value.searchWidth : 500,
+    searchHeight: value.searchHeight === 56 || value.searchHeight === 64 ? value.searchHeight : 48,
+    engineDisplay: value.engineDisplay === 'dropdown' || value.engineDisplay === 'list' ? value.engineDisplay : 'auto',
+    suggestions: value.suggestions !== false,
+    quickPosition: positions.find(position => position === value.quickPosition) ?? 'follow',
+    quickLines: value.quickLines === 2 || value.quickLines === 3 ? value.quickLines : 1,
+    quickSize: value.quickSize === 36 || value.quickSize === 56 ? value.quickSize : 44,
+    showNames: value.showNames !== false,
+    showAdd: value.showAdd === true,
     quickAccess: typeof value.quickAccess === 'boolean' ? value.quickAccess : saved('gf-quick-access-INTL') === '1',
   }
 }
@@ -110,6 +141,7 @@ export function StartPreferencesProvider({ preview, children }: { preview: boole
       update({ language })
     },
     setTheme: themePreference => update({ themePreference }),
+    setLayout: update,
     setQuickAccess: quickAccess => { save('gf-quick-access-INTL', quickAccess ? '1' : '0'); update({ quickAccess }) },
     setColorTheme: colorTheme => { save('gf-start-color-theme-INTL', colorTheme); update({ colorTheme }) },
     setStartMaterial: startMaterial => { save('gf-start-material-INTL', startMaterial); update({ startMaterial }) },

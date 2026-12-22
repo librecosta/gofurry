@@ -95,7 +95,7 @@ test('catalog UI: mobile/compact keyboard selection, desktop keyboard row, no do
   const first = row(page).getByRole('button', { name: 'Bing', exact: true }); await first.focus(); await first.press('End')
   await expect(row(page).getByRole('button', { name: 'Reddit', exact: true })).toBeFocused()
   await page.keyboard.press('Enter'); await expect(row(page).locator('[aria-pressed=true]')).toHaveText('Reddit')
-  await settings(page); await page.getByRole('switch', { name: 'Show quick access' }).click(); await close(page)
+  await settings(page); await page.getByRole('tab', { name: 'Quick access' }).click(); await page.getByRole('switch', { name: 'Show quick access' }).click(); await close(page)
   for (const width of [1280, 768, 390, 375, 320]) {
     await page.setViewportSize({ width, height: width < 768 ? 667 : 720 })
     await expect(page.locator('[data-desktop-platforms]')).toHaveCount(0)
@@ -107,4 +107,84 @@ test('catalog UI: mobile/compact keyboard selection, desktop keyboard row, no do
     if (width === 375) { await trigger.click(); await expect(picker).toHaveCSS('opacity', '1'); await page.screenshot({ path: info.outputPath('mobile-platforms.png') }); await page.keyboard.press('Escape') }
     expect(await page.evaluate(() => [document.documentElement, document.body].map(e => [e.scrollWidth, e.scrollHeight]))).toEqual([[width, width < 768 ? 667 : 720], [width, width < 768 ? 667 : 720]])
   }
+})
+
+test('typing wakes the native field once, leaves sites still and respects editing, shortcuts and IME', async ({ page, context }) => {
+  await page.addInitScript(() => localStorage.setItem('gofurry.start.preferences.v1', JSON.stringify({
+    searchMode: 'typing', quickAccess: true, quickPosition: 'center',
+  })))
+  await page.goto(english)
+  const sites = page.locator('[data-quick-access]')
+  await expect(sites).toBeVisible()
+  const before = await sites.boundingBox()
+  await page.keyboard.press('Control+a')
+  await expect(field(page)).toBeHidden()
+  await page.keyboard.type('fast')
+  await expect(field(page)).toHaveValue('fast')
+  await expect(field(page)).toBeFocused()
+  await expect(page.locator('[data-search-panel=suggestions]')).toBeVisible()
+  expect(await sites.boundingBox()).toEqual(before)
+  await page.locator('[data-search-clear]').click()
+  await expect(field(page)).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(field(page)).toBeHidden()
+
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await page.evaluate(() => navigator.clipboard.writeText('粘贴 + paste'))
+  await page.keyboard.press('Control+v')
+  await expect(field(page)).toHaveValue('粘贴 + paste')
+  await page.mouse.click(10, 300)
+  await expect(field(page)).toBeHidden()
+  await page.locator('[data-quick-manage]').click()
+  await page.locator('[name=site-name]').pressSequentially('hello')
+  await expect(field(page)).toBeHidden()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('[data-quick-manager]')).toHaveCount(0)
+  await page.mouse.click(12, 300)
+  const ime = await context.newCDPSession(page)
+  await ime.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Process', code: 'KeyC', windowsVirtualKeyCode: 229 })
+  await expect(field(page)).toBeFocused()
+  for (const text of ['c', 'cheng', 'chengdu']) {
+    await ime.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length })
+  }
+  await expect(page.locator('[data-search-panel]')).toHaveCount(0)
+  await ime.send('Input.insertText', { text: '成都' })
+  await expect(field(page)).toHaveValue('成都')
+  await expect(page.locator('[data-search-panel=suggestions]')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(field(page)).toBeHidden()
+})
+
+test('nine independent sizes keep the search center; hidden mode disables both wake paths', async ({ page }) => {
+  await page.goto(english)
+  await settings(page)
+  await page.getByRole('tab', { name: 'Search', exact: true }).click()
+  const pick = async (name: string, option: string) =>
+    dialog(page).getByRole('radiogroup', { name, exact: true }).getByRole('radio', { name: option, exact: true }).click()
+  await pick('Search position', 'Center')
+  const form = page.locator('form[role=search]')
+  for (const [label, width] of Object.entries({ Standard: 500, L: 600, XL: 720 })) {
+    await pick('Search width', label)
+    for (const [name, height] of Object.entries({ Standard: 48, L: 56, XL: 64 })) {
+      await pick('Search height', name)
+      await expect(form).toHaveCSS('height', height + 'px')
+      expect(await form.boundingBox()).toEqual({ x: (1280 - width) / 2, y: (720 - height) / 2, width, height })
+    }
+  }
+  await pick('Search engines', 'Dropdown')
+  await close(page)
+  await page.reload()
+  await expect(form).toHaveCSS('width', '720px')
+  await expect(row(page)).toHaveCount(0)
+  await page.setViewportSize({ width: 360, height: 640 })
+  await expect(form).toHaveCSS('width', '328px')
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await expect(form).toHaveCSS('width', '720px')
+  await settings(page)
+  await page.getByRole('tab', { name: 'Search', exact: true }).click()
+  await pick('Display', 'Hidden')
+  await close(page)
+  await page.mouse.click(8, 320)
+  await page.keyboard.type('input')
+  await expect(page.locator('[data-wake-search], [data-start-search]')).toHaveCount(0)
 })

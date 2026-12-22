@@ -10,9 +10,11 @@
 
 .tabs {
   position: relative;
-  display: flex;
-  gap: clamp(8px, 4vw, 20px);
-  @media (max-width: 370px) { gap: 9px; .tab { font-size: 12px; } }
+  display: grid;
+  grid-template-columns: repeat(6, auto);
+  gap: 4px 10px;
+  :global(html[lang="en"]) &, :global(html[lang="en-US"]) & { grid-template-columns: repeat(3, 1fr); }
+  @media (max-width: 405px) { grid-template-columns: repeat(3, 1fr); }
   margin-bottom: 20px;
 }
 
@@ -171,3 +173,40 @@
 
 .quickSetting { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; font-size: 13px; cursor: pointer; }
 .wallpaperSetting { display:flex; align-items:center; justify-content:space-between; width:100%; min-height:40px; margin:4px 0 16px; border:0; border-radius:6px; padding:10px 12px; background:transparent; color:inherit; font-family:inherit; font-size:13px; line-height:1.5; font-weight:400; cursor:pointer; outline:2px solid transparent; outline-offset:2px; transition:background-color 340ms var(--overlay-easing),color 340ms var(--overlay-easing); span:last-child { display:flex; align-items:center; gap:6px; opacity:.7; } &:hover { background:var(--overlay-surface-hover); } &:active { background:var(--overlay-selected-surface); } &:focus-visible { outline-color:var(--overlay-focus); } @media(prefers-reduced-motion:reduce) { transition:none; } }
+
+.placement {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+.matrix {
+  display: grid;
+  grid-template-columns: repeat(3, 34px);
+  padding: 3px;
+  background: var(--overlay-surface);
+  border-radius: 10px;
+}
+.point {
+  display: grid;
+  place-items: center;
+  height: 26px;
+  cursor: pointer;
+  border-radius: 7px;
+  &::before {
+    content: '';
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+    opacity: .45;
+  }
+  &:hover { background: var(--overlay-surface-hover); }
+  &[data-checked] {
+    color: var(--overlay-selected-text);
+    background: var(--overlay-selected-surface);
+    &::before { width: 10px; height: 10px; opacity: 1; }
+  }
+  &:focus-visible { outline: 2px solid var(--overlay-focus); outline-offset: -2px; }
+}

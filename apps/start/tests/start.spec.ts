@@ -203,3 +203,20 @@ test('widget gallery uses isolated layouts and sample sizes without persisting t
   await expect(page.locator('[data-tool]')).toHaveCount(3)
   expect(await page.evaluate(() => localStorage.getItem('gf-widget-rails:INTL'))).toBeNull()
 })
+
+test('workspace gallery previews use the real manager and keep samples out of saved sites', async ({ page }) => {
+  const saved = 'gf-quick-access:INTL'
+  await page.addInitScript(saved => localStorage.setItem(saved, JSON.stringify({ version: 2, sites: [] })), saved)
+  await page.goto('http://127.0.0.1:17323/start/lab/ui/?section=compositions')
+  for (const count of [0, 1, 4, 12, 24]) {
+    await page.getByRole('radiogroup', { name: 'Sample sites' }).getByRole('radio', { name: String(count), exact: true }).click()
+    await button(page, 'Manage quick access').last().click()
+    await expect(page.locator('[data-quick-manager]')).toContainText(count + ' / 24')
+    await expect(page.locator('[data-quick-id]')).toHaveCount(count)
+    if (count) await button(page, 'Delete: Site 1').click()
+    await page.keyboard.press('Escape')
+    await expect(page.locator('[data-quick-manager]')).toHaveCount(0)
+  }
+  expect(await page.evaluate(saved => JSON.parse(localStorage.getItem(saved)!), saved)).toEqual({ version: 2, sites: [] })
+  expect(await page.evaluate(key => localStorage.getItem(key), key)).toBeNull()
+})

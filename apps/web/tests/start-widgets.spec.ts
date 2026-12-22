@@ -746,8 +746,8 @@ test('new navigation hubs preserve legacy installs, load local icons on demand a
     const nav = page.getByRole('navigation', { name: title })
     await expect(nav.getByRole('link')).toHaveText(destinations.map(([name]) => name))
     expect(await nav.getByRole('link').evaluateAll(links => links.map(link =>
-      [link.getAttribute('href'), link.getAttribute('target'), link.getAttribute('rel'), link.hasAttribute('data-quick-ignore')])))
-      .toEqual(destinations.map(([, href]) => [href, '_blank', 'noopener noreferrer', true]))
+      [link.getAttribute('href'), link.getAttribute('target'), link.getAttribute('rel')])))
+      .toEqual(destinations.map(([, href]) => [href, '_blank', 'noopener noreferrer']))
     await expect.poll(() => nav.locator('img').evaluateAll(images => images.filter(element => {
       const image = element as HTMLImageElement
       return image.complete && image.naturalWidth > 0 && new URL(image.src).origin === location.origin

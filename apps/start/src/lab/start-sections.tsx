@@ -20,7 +20,7 @@ import controls from '../ui/controls.module.scss'
 import overlays from '../ui/overlays.module.scss'
 import styles from './start.module.scss'
 import { ColorTokensSample } from './start-color-tokens'
-import { ButtonSample, FieldsSample, LoadingSample, NativeSample, PaginationSample, QuickAccessSample, RangeSample, SearchSample, TabsSample, WallpaperSample } from './start-samples'
+import { ButtonSample, FieldsSample, LoadingSample, NativeSample, PaginationSample, RangeSample, WorkspaceSample, TabsSample, WallpaperSample } from './start-samples'
 import { ComboboxSample, ContextMenuSample, CopySample, SortableSample, ToastSample, TooltipSample } from './start-interaction-samples'
 import { WidgetSample } from './widget-sample'
 import type { StartSection } from './sections'
@@ -163,15 +163,13 @@ function Navigation() {
 function Compositions() {
   return <Section id="compositions" heading="Compositions">
     <Example heading="Sortable list" source={[['Controls', 'ui/sortable-list.tsx'], ['Order', 'ui/sort-order.ts']]}
-      used="Pinned shortcuts and added widgets. Move an item with its handle or buttons."
+      used="Saved shortcuts and added widgets. Move an item with its handle or buttons."
       code={'<SortableHandle drag={drag} move={move} label="Reorder widget" />\n<SortableMoves first={first} last={last} up="Move up" down="Move down" move={move} />'}>
       <SortableSample />
     </Example>
-    <Example heading="Search box" source="search-box.tsx" used="Start workspace" code="<SearchBox />" wide>
-      <SearchSample />
-    </Example>
-    <Example heading="Quick access" source="quick-access.tsx" used="Search area and shortcut manager" code="<QuickAccess />">
-      <QuickAccessSample />
+    <Example heading="Search box & quick access" source={[['Workspace', 'workspace.tsx'], ['Search', 'search-box.tsx'], ['Sites', 'quick-access.tsx']]}
+      used="Start workspace and shortcut manager" code="<Workspace />" wide>
+      <WorkspaceSample />
     </Example>
     <Example heading="Wallpaper card" source="wallpaper-card.tsx" used="Featured and local wallpaper lists"
       code={'<WallpaperCard name={name} media={image} selected={selected} pinned={pinned} previewLabel={previewLabel} pinLabel={pinLabel} onSelect={preview} onPin={pin} />'}>

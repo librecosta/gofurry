@@ -1,10 +1,12 @@
-import { useState } from 'react'
 import { Tabs } from '@base-ui/react/tabs'
-import { QuickAccess } from '../quick-access'
-import { QuickAccessProvider, type QuickData } from '../quick-access-data'
-import { SearchBox } from '../search-box'
+import { useState, useRef, useLayoutEffect } from 'react'
+import { QuickAccessProvider } from '../quick-access-data'
+import { Workspace } from '../workspace'
+import { WidgetProvider } from '../widget-state'
+import { useStartPreferences } from '../preferences'
+import { QuickSettings, SearchSettings } from '../layout-settings'
+import { StartCheckbox, StartSegmentedControl } from '../ui/choice'
 import { WallpaperCard } from '../wallpaper-card'
-import { StartCheckbox } from '../ui/choice'
 import { StartButton, StartTextarea } from '../ui/controls'
 import { StartEmptyState, StartNotice, StartProgress, StartSkeleton, StartSpinner } from '../ui/feedback'
 import { StartNumberStepper } from '../ui/number-stepper'
@@ -95,23 +97,26 @@ export function NativeSample() {
   </div>
 }
 
-const quickSample: QuickData = {
-  version: 1,
-  recent: [],
-  pinned: [
-    { id: 'archive', name: 'Archive', url: 'https://archive.example/', order: 0 },
-    { id: 'atlas', name: 'Atlas', url: 'https://atlas.example/', order: 1 },
-  ],
-}
-
-export function SearchSample() {
-  return <div className={styles.searchScene}><SearchBox /></div>
-}
-
-export function QuickAccessSample() {
-  return <QuickAccessProvider previewData={quickSample}>
-    <div className={styles.quickScene}><QuickAccess /></div>
-  </QuickAccessProvider>
+export function WorkspaceSample() {
+  const [count, setCount] = useState('12')
+  const { setQuickAccess, searchMode } = useStartPreferences()
+  const wake = useRef<() => void>(null)
+  useLayoutEffect(() => setQuickAccess(true), [])
+  const sites = Array.from({ length: Number(count) }, (_, i) => ({
+    id: 'demo-' + i, name: 'Site ' + (i + 1), url: 'https://site' + i + '.example/',
+  }))
+  return <WidgetProvider preview><QuickAccessProvider key={count} previewData={sites}>
+    <div className={styles.workspaceControls}>
+      <div><SearchSettings /></div>
+      <div><StartSegmentedControl label="Sample sites" value={count} onChange={setCount}
+        choices={['0', '1', '4', '12', '24'].map(value => ({ value, label: value }))} />
+        <QuickSettings /></div>
+    </div>
+    <div className={styles.searchScene}>
+      {searchMode === 'typing' && <StartButton className={styles.action} onClick={() => wake.current?.()}>Show search</StartButton>}
+      <Workspace wake={wake} />
+    </div>
+  </QuickAccessProvider></WidgetProvider>
 }
 
 export function WallpaperSample() {

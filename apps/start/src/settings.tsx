@@ -1,3 +1,4 @@
+import { SearchSettings, QuickSettings } from './layout-settings'
 import { cx } from './styles/classes'
 import { useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { AnimatePresence, LayoutGroup, motion } from 'motion/react'
@@ -36,7 +37,7 @@ import { startMaterials } from './start-materials'
 export function StartSettings({ open, setOpen, anchor }: {
   open: boolean; setOpen: (open: boolean) => void; anchor?: RefObject<HTMLButtonElement | null>
 }) {
-  const { locale, themePreference, language, setLanguage, quickAccess, setQuickAccess, showHomepageEntry, setShowHomepageEntry, startMaterial, setStartMaterial, colorTheme, setColorTheme } = useStartPreferences()
+  const { locale, themePreference, language, setLanguage, showHomepageEntry, setShowHomepageEntry, startMaterial, setStartMaterial, colorTheme, setColorTheme } = useStartPreferences()
   const m = useStartMessages()
   const q = useQuickMessages()
   const { widgets } = useWidgetMessages()
@@ -65,10 +66,10 @@ export function StartSettings({ open, setOpen, anchor }: {
         </div>
         <LayoutGroup id={layoutId}><Tabs.Root value={tab} onValueChange={(value) => setTab(String(value))}>
           <Tabs.List aria-label={m.settings} activateOnFocus className={styles.tabs}>
-            <Tabs.Tab value="basic" className={styles.tab}>{m.basic}{tab === 'basic' && <motion.span layoutId="tab" data-settings-tab-indicator className={styles.tabIndicator} transition={selectionTransition} />}</Tabs.Tab>
-            <Tabs.Tab value="advanced" className={styles.tab}>{m.advanced}{tab === 'advanced' && <motion.span layoutId="tab" data-settings-tab-indicator className={styles.tabIndicator} transition={selectionTransition} />}</Tabs.Tab>
-            <Tabs.Tab value="widgets" className={styles.tab}>{widgets}{tab === 'widgets' && <motion.span layoutId="tab" data-settings-tab-indicator className={styles.tabIndicator} transition={selectionTransition} />}</Tabs.Tab>
-            <Tabs.Tab value="feedback" className={styles.tab}>{m.feedback.tab}{tab === 'feedback' && <motion.span layoutId="tab" data-settings-tab-indicator className={styles.tabIndicator} transition={selectionTransition} />}</Tabs.Tab>
+            {Object.entries({ basic: m.basic, advanced: m.advanced, search: q.search, quick: q.quick, widgets, feedback: m.feedback.tab }).map(([value, label]) =>
+              <Tabs.Tab key={value} value={value} className={styles.tab}>{label}
+                {tab === value && <motion.span layoutId="tab" data-settings-tab-indicator className={styles.tabIndicator} transition={selectionTransition} />}
+              </Tabs.Tab>)}
           </Tabs.List>
           <SettingsPanels>
             <Tabs.Panel value="basic" keepMounted className={styles.panel}>
@@ -92,7 +93,6 @@ export function StartSettings({ open, setOpen, anchor }: {
               <fieldset className={styles.field}><legend className={styles.label}>{m.colorTheme}</legend>
                 <ColorThemePicker label={m.colorTheme} value={colorTheme} onChange={setColorTheme} />
               </fieldset>
-              <label className={styles.quickSetting}>{q.toggle}<StartSwitch checked={quickAccess} onCheckedChange={setQuickAccess} /></label>
               <button type="button" data-open-wallpapers className={styles.wallpaperSetting} onClick={() => { pendingLibrary.current = true; setOpen(false) }}><span>{locale === 'zh' ? '背景' : 'Background'}</span><span>{locale === 'zh' ? ({ random: '随机', fixed: '固定', off: '关闭' }[preference?.mode ?? 'random']) : preference?.mode ?? 'random'} <CaretRightIcon size={14} /></span></button>
             </Tabs.Panel>
             <Tabs.Panel value="advanced" keepMounted className={styles.panel}>
@@ -102,6 +102,8 @@ export function StartSettings({ open, setOpen, anchor }: {
               </fieldset>
               <label className={styles.quickSetting}>{m.showHomepageEntry}<StartSwitch checked={showHomepageEntry} onCheckedChange={setShowHomepageEntry} /></label>
             </Tabs.Panel>
+            <Tabs.Panel value="search" className={styles.panel}><SearchSettings /></Tabs.Panel>
+            <Tabs.Panel value="quick" className={styles.panel}><QuickSettings /></Tabs.Panel>
             <Tabs.Panel value="widgets" className={styles.panel}><WidgetManager /></Tabs.Panel>
             <Tabs.Panel value="feedback" className={styles.panel}><SettingsFeedback /></Tabs.Panel>
           </SettingsPanels>
@@ -144,11 +146,11 @@ function SettingsFeedback() {
         <span className={styles.contactAction} aria-hidden="true">{status || icon}</span>
       </>}
     </CopyButton>
-      <a className={cx(controls.glass, styles.contact)} href={goFurryTelegram} target="_blank" rel="noopener noreferrer" data-quick-ignore>
+      <a className={cx(controls.glass, styles.contact)} href={goFurryTelegram} target="_blank" rel="noopener noreferrer">
         <PaperPlaneTiltIcon size={18} aria-hidden="true" />
         <span className={styles.contactDetails}>{m.telegram}<span>{goFurryTelegram.slice('https://'.length)}</span></span>
       </a>
-      <a className={cx(controls.glass, styles.contact)} href={libreCostaX} target="_blank" rel="noopener noreferrer" data-quick-ignore>
+      <a className={cx(controls.glass, styles.contact)} href={libreCostaX} target="_blank" rel="noopener noreferrer">
         <XLogoIcon size={18} aria-hidden="true" />
         <span className={styles.contactDetails}>X<span>@LibreCostaHQ</span></span>
       </a>

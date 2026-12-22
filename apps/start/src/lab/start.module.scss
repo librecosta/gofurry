@@ -193,14 +193,28 @@
   dd { margin: 0 0 4px; }
 }
 
-.searchScene, .quickScene, .widgetScene {
+.widgetScene {
   @include wallpaper;
   min-width: 0;
   border-radius: var(--radius-small);
   padding: 12px;
 }
-.searchScene { padding-block: 20px; }
-.quickScene { min-height: 112px; display: grid; place-items: center; }
+.workspaceControls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 24px;
+  > div > [role='radiogroup']:first-child { margin-bottom: 18px; }
+}
+.searchScene {
+  @include wallpaper;
+  --viewport-height: 520px;
+  --search-top: 152px;
+  height: 520px;
+  position: relative;
+  isolation: isolate;
+  border-radius: var(--radius-small);
+  > button { position: absolute; top: 8px; right: 12px; z-index: 2; }
+}
 .widgetScene { position: relative; height: clamp(380px, 68vh, 660px); overflow: hidden; }
 .widgetScene[data-reference] { background: #0a0a0a; }
 .widgetDemo {
@@ -226,7 +240,7 @@
   .grid { grid-template-columns: minmax(0, 1fr); }
   .previewControls { grid-template-columns: minmax(0, 1fr); }
   .card { padding: 14px; }
-  .searchScene, .quickScene, .widgetScene { padding-inline: 8px; }
+  .widgetScene { padding-inline: 8px; }
 }
 @media (max-width: 380px) {
   .tokenGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
