@@ -88,6 +88,7 @@
   color: var(--text-secondary);
 
   > span { min-inline-size: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  > span:first-child { flex-shrink: 0; max-inline-size: 100%; }
   > span > span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 }
 
@@ -108,6 +109,21 @@
 .discount, .free { color: var(--success-text); }
 .discount { background: var(--success-surface); border-radius: var(--radius-small); padding: 0 4px; }
 
+@mixin stacked-price {
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-items: end;
+
+  strong { grid-column: 1 / -1; }
+}
+
+@supports not (container-type: inline-size) {
+  @media (max-width: 420px) {
+    .card .details { flex-wrap: nowrap; align-items: flex-end; }
+    .card .details .price { @include stacked-price; }
+  }
+}
+
 @container (max-width: 185px) {
   .card .details:has(.discount) {
     display: grid;
@@ -115,13 +131,7 @@
     align-items: end;
   }
 
-  .card .details .price:has(.discount) {
-    display: grid;
-    grid-template-columns: auto auto;
-    justify-items: end;
-
-    strong { grid-column: 1 / -1; }
-  }
+  .card .details .price:has(.discount) { @include stacked-price; }
 }
 
 .row {

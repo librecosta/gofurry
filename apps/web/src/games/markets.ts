@@ -10,8 +10,8 @@ export type Currency = typeof countries[Country]
 const names: Record<Country, Record<Locale, string>> = {
   cn: { en: 'Mainland China', zh: '中国大陆' },
   us: { en: 'United States', zh: '美国' },
-  hk: { en: 'Hong Kong', zh: '香港' },
-  tw: { en: 'Taiwan', zh: '台湾' },
+  hk: { en: 'Hong Kong', zh: '中国香港' },
+  tw: { en: 'Taiwan', zh: '中国台湾' },
   jp: { en: 'Japan', zh: '日本' },
   de: { en: 'Germany', zh: '德国' },
   br: { en: 'Brazil', zh: '巴西' },
@@ -34,4 +34,14 @@ export const marketOptions = (Object.keys(countries) as Country[]).map(value => 
 
 export function isMarket(value: string | null): value is Country {
   return value !== null && Object.prototype.hasOwnProperty.call(countries, value)
+}
+
+export type StoreRegion = 'auto' | Country
+export const regionCookie = 'gf-main-store'
+export const storeRegion = (value?: string): StoreRegion => value && isMarket(value) ? value : 'auto'
+
+export function priceMarkets(locale: Locale, region: StoreRegion, selected?: string): Country[] {
+  if (selected && isMarket(selected)) return [selected]
+  if (region !== 'auto') return [region]
+  return locale === 'zh' ? ['cn', 'hk', 'us'] : ['us', 'de', 'jp']
 }

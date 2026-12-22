@@ -154,6 +154,7 @@ WITH featured AS (
  FROM site_navigation_editorial e
  CROSS JOIN LATERAL unnest(e.featured_sites) WITH ORDINALITY AS chosen(public_id,position)
  JOIN site_public_navigation s ON s.public_id=chosen.public_id AND s.discoverable
+ ORDER BY chosen.position LIMIT 4
 ), trending AS (
  SELECT s.id,row_number() OVER (ORDER BY h.score DESC,s.public_id)::integer AS rank,
   round(h.score::numeric / 64000000)::bigint AS heat_score

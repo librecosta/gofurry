@@ -60,7 +60,7 @@ SELECT g.public_id,g.slug,g.content_rating,(NOT catalog_public_rating(g.content_
    WHERE s.active AND s.platform_code='steam' AND NOT game_steam_demo(s.id) AND r.source_key=s.external_key
     AND r.locale IN ('en','zh-cn')
     AND r.observed_at BETWEEN statement_timestamp()-interval '48 hours' AND statement_timestamp()
-    AND ((r.data->>'state'='free' AND r.store_country IN ('cn','us','hk'))
+    AND ((r.data->>'state'='free' AND steam_store_currency(r.store_country) IS NOT NULL)
      OR r.data#>>'{amounts,currency}'=steam_store_currency(r.store_country))
    ORDER BY r.locale,r.store_country,r.observed_at DESC,r.id
   ) p),

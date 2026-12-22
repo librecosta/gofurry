@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
-import { setResponseHeader } from '@tanstack/react-start/server'
+import { regionCookie, storeRegion, type StoreRegion } from './games/markets'
+import { getCookie, setResponseHeader } from '@tanstack/react-start/server'
 import { isPublicMainPath, localeForPath, type Locale } from './locale-path'
 import { readTheme, remember, useSystemTheme, type Theme, type ThemePreference } from './appearance'
 import { mainDocumentMediaPolicy } from './games/published-media'
@@ -10,6 +11,7 @@ import type { MainContentPreference } from './content-preference'
 export type { MainContentPreference } from './content-preference'
 type MainPreferences = {
   locale: Locale
+  store?: StoreRegion
   initialContent?: MainContentPreference
   contentExpiresAt?: number
   renewalExpiresAt?: number
@@ -36,7 +38,7 @@ export const readMainPreferences = createServerFn({ method: 'GET' }).validator((
   const locale = localeForPath(pathname)
   if (!isPublicMainPath(pathname)) return { locale }
   const { mode, expiresAt, renewalExpiresAt } = readContentConfirmation(true)
-  return { locale, initialContent: mode, contentExpiresAt: expiresAt, renewalExpiresAt }
+  return { locale, store: storeRegion(getCookie(regionCookie)), initialContent: mode, contentExpiresAt: expiresAt, renewalExpiresAt }
 })
 
 type Context = MainPreferences & {
@@ -66,4 +68,8 @@ export function usePreferences() {
   const value = useContext(PreferencesContext)
   if (!value) throw new Error('MainPreferencesProvider is required')
   return value
+}
+
+export function useStoreRegion(): StoreRegion {
+  return useContext(PreferencesContext)?.store ?? 'auto'
 }

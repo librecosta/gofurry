@@ -135,7 +135,7 @@ func TestGameEditorialAuthorityPostgreSQL(t *testing.T) {
 	q := dbgen.New(pool)
 	taxonomy, err := GameTaxonomy(ctx, q)
 	ok(t, err)
-	wantSizes := []int{22, 2, 17, 6, 44, 11, 6, 3, 5, 7}
+	wantSizes := []int{23, 2, 20, 6, 49, 12, 7, 3, 5, 8}
 	if len(taxonomy) != len(wantSizes) {
 		t.Fatalf("taxonomy domains %d", len(taxonomy))
 	}
@@ -153,12 +153,24 @@ func TestGameEditorialAuthorityPostgreSQL(t *testing.T) {
 		}
 	}
 	for code, want := range map[string]label{
-		"feral":         {"character", "纯兽", "Feral"},
-		"transfur":      {"themes", "兽化", "Transformation"},
-		"investigation": {"gameplay", "调查推理", "Investigation"},
-		"detective":     {"themes", "侦探", "Detective"},
-		"rts":           {"gameplay", "即时战略", "Real-Time Strategy"},
-		"vr":            {"play-mode", "虚拟现实", "VR"},
+		"flight-simulation": {"genre", "飞行模拟", "Flight Simulation"},
+		"mustelids":         {"species", "鼬科", "Mustelids"},
+		"bovids":            {"species", "牛科", "Bovids"},
+		"other-species":     {"species", "其他物种", "Other Species"},
+		"level-based":       {"gameplay", "关卡制", "Level-Based"},
+		"collectathon":      {"gameplay", "收集马拉松", "Collectathon"},
+		"real-time":         {"gameplay", "即时制", "Real-Time"},
+		"parkour":           {"gameplay", "跑酷", "Parkour"},
+		"hardcore":          {"gameplay", "硬核", "Hardcore"},
+		"corruption":        {"themes", "腐化", "Corruption"},
+		"brutal":            {"moods", "残酷", "Brutal"},
+		"retro":             {"art-style", "复古", "Retro"},
+		"feral":             {"character", "纯兽", "Feral"},
+		"transfur":          {"themes", "兽化", "Transformation"},
+		"investigation":     {"gameplay", "调查推理", "Investigation"},
+		"detective":         {"themes", "侦探", "Detective"},
+		"rts":               {"gameplay", "即时战略", "Real-Time Strategy"},
+		"vr":                {"play-mode", "虚拟现实", "VR"},
 	} {
 		if got := seen[code]; got != want {
 			t.Fatalf("taxonomy %s = %+v, want %+v", code, got, want)
@@ -287,4 +299,102 @@ func TestGameEditorialAuthorityPostgreSQL(t *testing.T) {
 	if !slices.ContainsFunc(page.Items, func(card GameCard) bool { return card.PublicID == game.PublicID }) {
 		t.Fatal("published non-Steam game missing from directory")
 	}
+}
+
+func TestEditorialCandidatesPostgreSQL(t *testing.T) {
+	if *steamFactsYAML == "" {
+		t.Skip("explicit isolated PostgreSQL YAML required")
+	}
+	cfg, err := platform.LoadConfig(*steamFactsYAML)
+	ok(t, err)
+	if cfg.Database == nil || cfg.Database.Host != "127.0.0.1" || !strings.HasSuffix(cfg.Database.Name, "_test") {
+		t.Fatal("isolated loopback fixture required")
+	}
+	ctx := t.Context()
+	pool, err := database.Open(ctx, *cfg.Database)
+	ok(t, err)
+	defer pool.Close()
+	service := New(pool)
+	saved, err := service.ManagementHomepageEditorial(ctx)
+	ok(t, err)
+	var ids []string
+	for i := range 12 {
+		g, err := service.CreateGame(ctx, GameInput{Editorial: Editorial{Slug: "pick-" + uuid.NewV7().String(), Localizations: []Localization{{Locale: "en", Name: fmt.Sprintf("Candidate %d", i)}}}})
+		ok(t, err)
+		if i != 9 {
+			g, err = publishCatalogGame(t, ctx, service, g)
+			ok(t, err)
+			if i == 1 || i == 3 || i == 5 {
+				_, err = pool.Exec(ctx, "UPDATE games SET content_rating='nsfw' WHERE id=$1", g.ID)
+				ok(t, err)
+			}
+		}
+		ids = append(ids, g.PublicID)
+	}
+
+	sites := make([]string, 12)
+	for i := range sites {
+		slug := "site-" + uuid.NewV7().String()
+		id := newPublicID()
+		sites[i] = id
+		rating := "sfw"
+		if i == 1 || i == 3 {
+			rating = "nsfw"
+		}
+		_, err = pool.Exec(ctx, `INSERT INTO sites(id,public_id,slug,status,published_at,first_published_at,content_rating,primary_category)
+ VALUES(uuidv7(),$1,$2,'published',now(),now(),$3,'community')`, id, slug, rating)
+		ok(t, err)
+	}
+	channel, err := service.ManagementSiteFeatures(ctx)
+	ok(t, err)
+	_, err = service.SaveSiteFeatures(ctx, SiteFeaturesEdit{Revision: channel.Revision, FeaturedSites: sites[:8]})
+	ok(t, err)
+	sitePreview, err := service.PreviewEditorial(ctx, "channel-sites", sites[:8])
+	ok(t, err)
+	if !slices.Equal(sitePreview.SFW, []string{sites[0], sites[2], sites[4], sites[5]}) || !slices.Equal(sitePreview.NSFW, sites[:4]) {
+		t.Fatal(sitePreview)
+	}
+	edit := HomepageEditorialEdit{Revision: saved.Revision, FeaturedGames: ids[:6], FeaturedSites: sites, SiteInterests: []string{}, GameInterests: []string{}}
+	result, err := service.SaveHomepageEditorial(ctx, edit)
+	ok(t, err)
+	if _, err = service.SaveHomepageEditorial(ctx, edit); err != ErrConflict {
+		t.Fatal("stale revision")
+	}
+	edit.Revision = result.Revision
+	for _, invalid := range [][]string{append(slices.Clone(ids), "0000000000000001"), {ids[0], ids[0]}} {
+		edit.FeaturedGames = invalid
+		if _, err = service.SaveHomepageEditorial(ctx, edit); err != ErrInvalid {
+			t.Fatal("invalid list accepted")
+		}
+	}
+	preview, err := service.PreviewEditorial(ctx, "games", ids)
+	ok(t, err)
+	if !slices.Equal(preview.SFW, []string{ids[0], ids[2], ids[4], ids[6], ids[7], ids[8]}) || !slices.Equal(preview.NSFW, ids[:6]) {
+		t.Fatal(preview)
+	}
+	short, err := service.PreviewEditorial(ctx, "games", ids[9:])
+	ok(t, err)
+	if !slices.Equal(short.NSFW, ids[10:]) || !slices.Equal(short.SFW, ids[10:]) {
+		t.Fatal(short)
+	}
+	edit.FeaturedGames = ids
+	result, err = service.SaveHomepageEditorial(ctx, edit)
+	ok(t, err)
+	for _, locale := range []string{"en", "zh"} {
+		cards, e := service.ReadHomepageGames(ctx, dbgen.New(pool), ids, locale, ChannelMarket{})
+		ok(t, e)
+		if len(cards) != 6 {
+			t.Fatal(len(cards))
+		}
+		for i, card := range cards {
+			if card.PublicID != preview.SFW[i] {
+				t.Fatal("preview mismatch")
+			}
+		}
+	}
+	edit.Revision = result.Revision
+	edit.FeaturedGames = []string{}
+	edit.FeaturedSites = []string{}
+	_, err = service.SaveHomepageEditorial(ctx, edit)
+	ok(t, err)
 }

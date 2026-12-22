@@ -211,7 +211,7 @@ func TestGameDiscoveryPostgreSQL(t *testing.T) {
 	for _, group := range dir.Taxonomy {
 		terms += len(group.Terms)
 	}
-	if len(dir.Taxonomy) != 10 || terms != 123 || len(dir.GenreOptions) != 22 {
+	if len(dir.Taxonomy) != 10 || terms != 135 || len(dir.GenreOptions) != 23 {
 		t.Fatalf("directory registry has %d groups, %d terms and %d genres", len(dir.Taxonomy), terms, len(dir.GenreOptions))
 	}
 	for _, check := range []struct {
@@ -308,6 +308,105 @@ func TestGameDiscoveryPostgreSQL(t *testing.T) {
 		}
 	}
 
+	t.Run("reference markets", func(t *testing.T) {
+		// Mark unselected current results stale without touching source history.
+		for _, tc := range []struct{ active, zh, en string }{
+			{"cn,hk,us,de,jp", "cn", "us"}, {"hk,us,de,jp", "hk", "us"}, {"us", "us", "us"},
+			{"cn,hk,de,jp", "cn", "de"}, {"jp", "", "jp"}, {"tr,ar", "", ""}, {"hk,jp", "hk", "jp"},
+		} {
+			exec(`UPDATE harvest_v2_result_current SET observed_at=now()-CASE WHEN condition_key::jsonb->>'market'=ANY($2::text[]) THEN interval '1 hour' ELSE interval '49 hours' END WHERE source_key=$1 AND section='price'`, stale, strings.Split(tc.active, ","))
+			japan := ""
+			if strings.Contains(tc.active, "jp") {
+				japan = "jp"
+			}
+			for _, check := range []struct{ locale, order, want string }{{"zh", "cn,hk,us", tc.zh}, {"en", "us,de,jp", tc.en}, {"zh", "jp", japan}} {
+				scoped, valid := market.WithRegions(check.order)
+				if !valid {
+					t.Fatal(check.order)
+				}
+				page, err := s.GameDirectory(ctx, scoped, ChannelCriteria{Locale: check.locale, Keyword: key + " priced"})
+				ok(t, err)
+				if len(page.Items) != 1 {
+					t.Fatal(len(page.Items))
+				}
+				item := page.Items[0]
+				got := ""
+				if item.Price != nil {
+					got = item.Price.StoreCountry
+					if item.Price.Amounts.Currency != SteamCurrency(got) {
+						t.Fatal(item.Price)
+					}
+				}
+				if got != check.want || item.FreeDistribution {
+					t.Fatalf("active %s preference %s got %q want %q", tc.active, check.order, got, check.want)
+				}
+			}
+		}
+	})
+	t.Run("budget boundaries and cursors", func(t *testing.T) {
+		byID := map[string]int{}
+		for i, amount := range []int{0, 1, 999, 1000, 1001, 1500, 1501, 2000, 2001, 2500, 2501, 999} {
+			app := fmt.Sprint(seed + 100 + int64(i))
+			game := makeGame(fmt.Sprintf("boundary-%d", i), []Source{{PlatformCode: "steam", ExternalKey: app}}, nil, true)
+			byID[game.PublicID] = amount
+			if amount == 0 {
+				quote(app, "cn", "CNY", "free", 0, 0, 0, 1)
+			} else if i == 11 {
+				quote(app, "cn", "CNY", "priced", 1998, amount, 50, 1)
+			} else {
+				quote(app, "cn", "CNY", "priced", amount, amount, 0, 1)
+			}
+		}
+		seen := map[string]bool{}
+		lower := 0
+		for _, upper := range []int{1000, 1500, 2000, 2500} {
+			f := GameRankingFilter{Locale: "zh", Market: "cn", Sort: "budget", Budget: int64(upper), Limit: 2}
+			last, discount := 0, 101
+			for {
+				page, e := s.MarketRankings(ctx, market, f)
+				ok(t, e)
+				for _, item := range page.Items {
+					amount, ours := byID[item.PublicID]
+					if !ours {
+						continue
+					}
+					d := int(*item.Quote.Amounts.Discount)
+					if amount <= lower || amount > upper || amount < last || amount == last && d > discount || seen[item.PublicID] {
+						t.Fatalf("incorrect budget %d: %+v", upper, item)
+					}
+					seen[item.PublicID] = true
+					last, discount = amount, d
+				}
+				if page.After == "" {
+					break
+				}
+				f.After = page.After
+				other := f
+				other.Market = "us"
+				if _, e = s.MarketRankings(ctx, market, other); e != ErrInvalid {
+					t.Fatal("cross-market cursor accepted")
+				}
+				other = f
+				other.Budget = 2500
+				if upper == 2500 {
+					other.Budget = 1000
+				}
+				if _, e = s.MarketRankings(ctx, market, other); e != ErrInvalid {
+					t.Fatal("cross-band cursor accepted")
+				}
+			}
+			lower = upper
+		}
+		if len(seen) != 10 {
+			t.Fatalf("budget count %d", len(seen))
+		}
+		cap := int64(1500)
+		cumulative, e := s.GameDirectory(ctx, market, ChannelCriteria{Locale: "zh", Keyword: key + " boundary", Market: "cn", MaxPrice: &cap})
+		ok(t, e)
+		if len(cumulative.Items) != 7 {
+			t.Fatalf("cumulative results %d", len(cumulative.Items))
+		}
+	})
 	latest, err := s.PlayerRankings(ctx, market, GameRankingFilter{Locale: "en"})
 	ok(t, err)
 	zero := slices.IndexFunc(latest.Items, func(item PlayerRank) bool { return item.PublicID == mixed.PublicID })
@@ -324,6 +423,58 @@ func TestGameDiscoveryPostgreSQL(t *testing.T) {
 		short.Players.Latest.Count != 0 || short.Players.Peak != 100 || short.Players.Mean != latest.Items[zero].Average ||
 		len(short.PlayerDays) >= len(long.PlayerDays) {
 		t.Fatalf("player overview changed with range or market: short %+v, long %+v", short.Players, long.Players)
+	}
+
+	t.Run("nested release precision", func(t *testing.T) {
+		ranges := []struct{ precision, from, to string }{
+			{"day", "2026-01-01", ""}, {"day", "2026-01-15", ""}, {"month", "2026-01-01", "2026-01-31"},
+			{"day", "2026-03-31", ""}, {"quarter", "2026-01-01", "2026-03-31"}, {"day", "2026-12-31", ""},
+			{"year", "2026-01-01", "2026-12-31"}, {"day", "2027-01-01", ""}, {"unknown", "", ""}, {"day", "2026-01-15", ""},
+		}
+		for pass, sortKey := range []string{"upcoming_asc", "release_desc"} {
+			state := "upcoming"
+			order := []int{0, 1, 9, 2, 3, 4, 5, 6, 7, 8}
+			if pass == 1 {
+				state = "available"
+				order = []int{7, 5, 3, 1, 9, 0, 2, 4, 6, 8}
+			}
+			ids := make([]string, len(ranges))
+			for i, r := range ranges {
+				app := fmt.Sprint(seed + 300 + int64(pass*20+i))
+				game := makeGame(fmt.Sprintf("dates-%d-%d", pass, i), []Source{{PlatformCode: "steam", ExternalKey: app}}, nil, true)
+				ids[i] = game.PublicID
+				extra := ""
+				if r.precision == "day" {
+					extra = fmt.Sprintf(`,"exact_date":%q`, r.from)
+				} else if r.to != "" {
+					extra = fmt.Sprintf(`,"window_start":%q,"window_end":%q`, r.from, r.to)
+				}
+				release(app, fmt.Sprintf(`{"state":%q,"precision":%q%s}`, state, r.precision, extra), pass == 1)
+			}
+			if ids[1] > ids[9] {
+				ids[1], ids[9] = ids[9], ids[1]
+			}
+			criteria := ChannelCriteria{Locale: "en", Sort: sortKey, Keyword: fmt.Sprintf("%s dates-%d-", key, pass), Limit: 2}
+			for start := 0; start < len(order); start += 2 {
+				page, e := s.GameDirectory(ctx, market, criteria)
+				ok(t, e)
+				if len(page.Items) != 2 || (page.After == "") != (start == 8) {
+					t.Fatalf("unexpected page %d size %d", start, len(page.Items))
+				}
+				for n, item := range page.Items {
+					i := order[start+n]
+					if item.PublicID != ids[i] || item.Release.Precision != ranges[i].precision || item.Release.Day != nil && ranges[i].precision != "day" {
+						t.Fatalf("%s rank %d: %+v", sortKey, start+n, item.Release)
+					}
+				}
+				criteria.After = page.After
+			}
+		}
+	})
+	dayPeak, err := s.PlayerRankings(ctx, market, GameRankingFilter{Locale: "en", Sort: "peak_24h"})
+	ok(t, err)
+	if !slices.ContainsFunc(dayPeak.Items, func(row PlayerRank) bool { return row.PublicID == mixed.PublicID && row.PeakDay != nil }) || slices.ContainsFunc(dayPeak.Items, func(row PlayerRank) bool { return row.PublicID == normal.PublicID }) {
+		t.Fatalf("24-hour peak %+v", dayPeak)
 	}
 	peak, err := s.PlayerRankings(ctx, market, GameRankingFilter{Locale: "en", Sort: "peak_30d"})
 	ok(t, err)

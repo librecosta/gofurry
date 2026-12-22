@@ -8,7 +8,7 @@ import (
 )
 
 const gameFeatureTagLimit = 20
-const gameGenreLimit = 22
+const gameGenreLimit = 23
 
 type GameClassification struct {
 	Primary   string   `json:"primary,omitempty"`

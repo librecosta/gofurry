@@ -14,7 +14,8 @@ import { dateFilters, stores, systems, type Criteria, type TaxonomyGroup } from 
 import { genrePalette } from './genre-palette'
 import { text } from './messages'
 import { money } from './profile-data'
-import { marketOptions as markets } from './markets'
+import { useStoreRegion } from '../preferences'
+import { priceMarkets, type StoreRegion, marketOptions as markets } from './markets'
 import styles from './directory.module.scss'
 
 export const directoryLabels = {
@@ -39,7 +40,10 @@ export const clearDirectoryFilters = () => resetPatch
 const codes = (value?: string) => value?.split(',').filter(Boolean) ?? []
 const selectedTerms = (criteria: Criteria) => new Set([...codes(criteria.genre), ...codes(criteria.tag), ...codes(criteria.tags)])
 const toggleCode = (selection: readonly string[], code: string) => (selection.includes(code) ? selection.filter(item => item !== code) : [...selection, code]).sort().join(',') || undefined
-const marketFor = (value: string | undefined) => markets.find(option => option.value === value) ?? markets[1]
+const marketFor = (locale: Locale, store: StoreRegion, selected?: string) => {
+  const [code] = priceMarkets(locale, store, selected)
+  return markets.find(option => option.value === code)!
+}
 
 function taxonomyPatch(terms: Set<string>, code: string): Partial<Criteria> {
   return { genre: undefined, tag: undefined, tags: toggleCode([...terms], code) }
@@ -100,7 +104,7 @@ export function GameDirectoryFilters({ value, taxonomy, locale, onChange }: Filt
 function PriceFilter({ value, locale, onChange }: Pick<FilterProps, 'value' | 'locale' | 'onChange'>) {
   const m = directoryLabels[locale]
   const copy = text[locale]
-  const market = marketFor(value.market)
+  const market = marketFor(locale, useStoreRegion(), value.market)
   const amount = (minor?: string) => minor === undefined ? '' : String(Number(minor) / 100)
   return <FilterGroup label={copy.price}>
     <div className={styles.price}>
@@ -130,14 +134,18 @@ function RangeFields({ lower, upper, locale, date, label, onCommit }: {
   function commit() {
     const [low, high] = range
     const valid = (raw: string) => !raw || (date ? /^\d{4}-\d{2}-\d{2}$/.test(raw) : /^\d{1,8}(?:\.\d{1,2})?$/.test(raw) && Number(raw) <= 10_000_000)
-    const comparable = (raw: string) => date ? raw.replaceAll('-', '') : raw
-    if (!valid(low) || !valid(high) || low && high && Number(comparable(low)) > Number(comparable(high))) {
+    const comparable = (raw: string) => {
+      if (date) return Number(raw.replaceAll('-', ''))
+      const [whole, fraction = ''] = raw.split('.')
+      return Number(whole) * 100 + Number(fraction.padEnd(2, '0'))
+    }
+    if (!valid(low) || !valid(high) || low && high && comparable(low) > comparable(high)) {
       setError(true)
       return
     }
     setError(false)
     if (low === lower && high === upper) return
-    const encode = (raw: string) => !raw ? undefined : date ? raw : String(Math.round(Number(raw) * 100))
+    const encode = (raw: string) => !raw ? undefined : date ? raw : String(comparable(raw))
     onCommit(encode(low), encode(high))
   }
   return <div className={styles.range} onBlur={event => {
@@ -152,11 +160,11 @@ function RangeFields({ lower, upper, locale, date, label, onCommit }: {
   </div>
 }
 
-export function activeDirectoryFilters(value: Criteria, taxonomy: TaxonomyGroup[], locale: Locale) {
+export function activeDirectoryFilters(value: Criteria, taxonomy: TaxonomyGroup[], locale: Locale, store: StoreRegion = 'auto') {
   const m = directoryLabels[locale]
   const copy = text[locale]
   const terms = selectedTerms(value)
-  const market = marketFor(value.market)
+  const market = marketFor(locale, store, value.market)
   const chips = taxonomy.flatMap(group => group.terms.filter(term => terms.has(term.code)).map(term => ({
     key: term.code, label: term.name, palette: group.code === 'genre' ? genrePalette(term.code) : undefined, remove: taxonomyPatch(terms, term.code),
   })))

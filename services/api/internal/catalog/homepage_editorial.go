@@ -4,7 +4,9 @@ import (
 	"context"
 	json "encoding/json/v2"
 	"slices"
+	"time"
 
+	"github.com/librecosta/gofurry/services/api/internal/database"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
 )
 
@@ -79,8 +81,8 @@ func (s *Service) ManagementHomepageEditorial(ctx context.Context) (ManagedHomep
 }
 
 func (s *Service) SaveHomepageEditorial(ctx context.Context, in HomepageEditorialEdit) (ManagementResult, error) {
-	_, sitesOK := navigationCodes(in.FeaturedSites, 6, ValidPublicID)
-	_, gamesOK := navigationCodes(in.FeaturedGames, 6, ValidPublicID)
+	_, sitesOK := navigationCodes(in.FeaturedSites, 12, ValidPublicID)
+	_, gamesOK := navigationCodes(in.FeaturedGames, 12, ValidPublicID)
 	_, categoriesOK := navigationCodes(in.SiteInterests, len(categories), NavigationCategory)
 	_, tagsOK := navigationCodes(in.GameInterests, len(in.GameInterests), ValidEditorialCode)
 	if !sitesOK || !gamesOK || !categoriesOK || !tagsOK || in.Revision < 1 ||
@@ -127,18 +129,90 @@ func HomepageSiteInterests(codes []string) []NavigationTerm {
 }
 
 // ReadHomepageGames uses the caller's snapshot so all four homepage lists share a revision.
-func (s *Service) ReadHomepageGames(ctx context.Context, q *dbgen.Queries, ids []string, locale string) ([]GameCardSummary, error) {
+func (s *Service) ReadHomepageGames(ctx context.Context, q *dbgen.Queries, ids []string, locale string, market ChannelMarket) ([]GameCard, error) {
 	rows, err := q.PublicHomepageGames(ctx, dbgen.PublicHomepageGamesParams{PublicIds: ids, Locale: locale})
 	if err != nil {
 		return nil, err
 	}
-	out := make([]GameCardSummary, 0, len(rows))
+	out := make([]GameCard, 0, len(rows))
 	for _, row := range rows {
-		var card GameCardSummary
-		if json.Unmarshal(row, &card) != nil || !s.validGameCard(&card) {
-			return nil, ErrUnavailable
+		card, err := s.decodeGameCard(row)
+		if err != nil {
+			return nil, err
 		}
 		out = append(out, card)
 	}
+	cards := make([]*GameCard, len(out))
+	for i := range out {
+		cards[i] = &out[i]
+	}
+	if err := market.referencePrices(ctx, q, locale, time.Now(), cards); err != nil {
+		return nil, err
+	}
 	return out, nil
+}
+
+type EditorialPreview struct {
+	SFW  []string `json:"sfw"`
+	NSFW []string `json:"nsfw"`
+}
+
+// PreviewEditorial resolves an unsaved candidate order against one snapshot.
+// Only the management listener exposes both modes, and only as Public IDs.
+func (s *Service) PreviewEditorial(ctx context.Context, kind string, ids []string) (EditorialPreview, error) {
+	limit := 6
+	switch kind {
+	case "channel-sites":
+		limit = 4
+	case "sites", "games":
+	default:
+		return EditorialPreview{}, ErrInvalid
+	}
+	if _, valid := navigationCodes(ids, 2*limit, ValidPublicID); !valid {
+		return EditorialPreview{}, ErrInvalid
+	}
+	if s.pool == nil {
+		return EditorialPreview{}, ErrUnavailable
+	}
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	tx, q, err := s.channelRead(ctx)
+	if err != nil {
+		return EditorialPreview{}, err
+	}
+	defer tx.Rollback(context.Background())
+	read := func() ([]string, error) {
+		var rows [][]byte
+		var err error
+		if kind == "games" {
+			rows, err = q.PublicHomepageGames(ctx, dbgen.PublicHomepageGamesParams{PublicIds: ids, Locale: "en"})
+		} else {
+			rows, err = q.PublicHomepageSites(ctx, ids)
+		}
+		if err != nil {
+			return nil, classify(err)
+		}
+		selected := make([]string, 0, limit)
+		for _, row := range rows[:min(limit, len(rows))] {
+			var item struct {
+				PublicID string `json:"public_id"`
+			}
+			if json.Unmarshal(row, &item) != nil || !ValidPublicID(item.PublicID) {
+				return nil, ErrUnavailable
+			}
+			selected = append(selected, item.PublicID)
+		}
+		return selected, nil
+	}
+	var out EditorialPreview
+	if out.SFW, err = read(); err != nil {
+		return EditorialPreview{}, err
+	}
+	if ctx, err = database.WithNSFWVisibility(ctx, tx); err != nil {
+		return EditorialPreview{}, classify(err)
+	}
+	if out.NSFW, err = read(); err != nil {
+		return EditorialPreview{}, err
+	}
+	return out, classify(tx.Commit(ctx))
 }

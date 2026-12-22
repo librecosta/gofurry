@@ -228,8 +228,8 @@ func projectGameSource(item GameSourceSnapshot, preferred bool, locale, country 
 				!validStoreQuote(quote, currency) {
 				continue
 			}
-			if picked == nil || (quote.Locale == locale && picked.Locale != locale) ||
-				(quote.Locale == locale) == (picked.Locale == locale) && quote.ConfirmedAt.After(picked.ConfirmedAt) {
+			if picked == nil || quote.ConfirmedAt.After(picked.ConfirmedAt) ||
+				quote.ConfirmedAt.Equal(picked.ConfirmedAt) && quote.Locale == locale && picked.Locale != locale {
 				picked = quote
 			}
 		}

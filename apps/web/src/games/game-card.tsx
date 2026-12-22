@@ -50,8 +50,8 @@ export function GamePlatforms({ systems, locale }: { systems?: Game['systems']; 
 export function GameGenres({ game, plain = false }: { game: CardGame; plain?: boolean }) {
   const genres = (game.genres ?? []).flatMap(code => game.editorial_tags?.find(tag => tag.code === code) ?? [])
   if (!genres.length) return null
-  return <span className={styles.genres}>{genres.map((genre, i) => <span key={genre.code}>
-    {i === 0 && !plain ? <Tag palette={genrePalette(genre.code)}>{genre.name}</Tag> : genre.name}
+  return <span className={styles.genres}>{genres.map(genre => <span key={genre.code}>
+    {plain ? genre.name : <Tag palette={genrePalette(genre.code)}>{genre.name}</Tag>}
   </span>)}</span>
 }
 

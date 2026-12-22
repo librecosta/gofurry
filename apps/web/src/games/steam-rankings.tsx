@@ -8,26 +8,28 @@ import { SelectField } from '../main/ui/picker-fields'
 import { GameCard, GamePrice } from './game-card'
 import type { GameCardSummary, Game } from './data'
 import { money } from './profile-data'
-import { budgets, countries, marketOptions, type Country } from './markets'
+import { useStoreRegion } from '../preferences'
+import { priceMarkets, budgets, countries, marketOptions, type Country } from './markets'
 import styles from './steam-rankings.module.scss'
 
 export type SteamRank = Omit<GameCardSummary, 'editorial_tags'> & {
-  latest?: number; observed_peak_30d?: number; observed_average_30d?: number
+  latest?: number; observed_peak_24h?: number; observed_average_30d?: number
   quote?: Game['price_summary']
 }
 type Results = { items: SteamRank[]; after?: string }
 export type RankingRead = (kind: 'players' | 'market', query: URLSearchParams, signal: AbortSignal) => Promise<Results>
 
 const pageSize = 15
-const playerModes = ['latest', 'peak_30d', 'average_30d'] as const
+const maxPages = 4
+const playerModes = ['latest', 'peak_24h', 'average_30d'] as const
 const marketModes = ['discount', 'price', 'budget'] as const
 const copy = {
-  en: { title: 'Steam Rankings', players: 'Players', market: 'Market', latest: 'Latest sample', peak_30d: '30-day peak',
+  en: { title: 'Steam Rankings', players: 'Players', market: 'Market', latest: 'Latest sample', peak_24h: '24-hour peak',
     average_30d: '30-day average', discount: 'Discounts', price: 'Highest price', budget: 'Budget', empty: 'No qualifying Steam data.',
-    loading: 'Loading…', retry: 'Retry', previous: 'Previous page', next: 'Next page', max: 'Maximum price', currency: 'Store market' },
-  zh: { title: 'Steam 排行', players: '玩家人数', market: '市场', latest: '最新采样', peak_30d: '近 30 日峰值',
+    loading: 'Loading…', retry: 'Retry', previous: 'Previous page', next: 'Next page', max: 'Price range', currency: 'Store market' },
+  zh: { title: 'Steam 排行', players: '玩家人数', market: '市场', latest: '最新采样', peak_24h: '24 小时峰值',
     average_30d: '近 30 日平均', discount: '折扣', price: '高价', budget: '低价', empty: '暂无符合条件的 Steam 数据。',
-    loading: '加载中…', retry: '重试', previous: '上一页', next: '下一页', max: '价格上限', currency: '商店市场' },
+    loading: '加载中…', retry: '重试', previous: '上一页', next: '下一页', max: '价格区间', currency: '商店市场' },
 }
 
 const readRankings: RankingRead = async (kind, query, signal) => {
@@ -38,6 +40,7 @@ const readRankings: RankingRead = async (kind, query, signal) => {
 
 export function SteamRankings({ locale, read = readRankings }: { locale: Locale; read?: RankingRead }) {
   const id = useId()
+  const region = useStoreRegion()
   const ref = useRef<HTMLElement>(null)
   const [visible, setVisible] = useState(false)
   useEffect(() => {
@@ -52,8 +55,8 @@ export function SteamRankings({ locale, read = readRankings }: { locale: Locale;
   return <section aria-labelledby={id} ref={ref} className={styles.rankings}>
     <SectionHeader id={id} title={copy[locale].title} />
     <div className={styles.pair}>
-      <Ranking locale={locale} visible={visible} kind="players" read={read} />
-      <Ranking locale={locale} visible={visible} kind="market" read={read} />
+      <Ranking key={'players-' + locale} locale={locale} visible={visible} kind="players" read={read} />
+      <Ranking key={locale + region} locale={locale} visible={visible} kind="market" read={read} />
     </div>
   </section>
 }
@@ -64,7 +67,8 @@ function Ranking({ locale, visible, kind, read }: {
   const t = copy[locale]
   const modes = kind === 'players' ? playerModes : marketModes
   const [mode, setMode] = useState<typeof modes[number]>(modes[0])
-  const [market, setMarket] = useState<Country>('us')
+  const region = useStoreRegion()
+  const [market, setMarket] = useState<Country>(() => priceMarkets(locale, region)[0])
   const thresholds = budgets[countries[market]]
   const [budget, setBudget] = useState(thresholds[0])
   const [cursors, setCursors] = useState([''])
@@ -87,7 +91,7 @@ function Ranking({ locale, visible, kind, read }: {
     return () => controller.abort()
   }, [visible, key, kind, params, page, mode, read])
 
-  function first() { setPage(0); setCursors(['']) }
+  function first() { setResult(undefined); setPage(0); setCursors(['']) }
   const current = result?.key === key ? result : undefined
   const pending = visible && !current
   const displayed = result?.list?.items.length ? result : undefined
@@ -96,7 +100,7 @@ function Ranking({ locale, visible, kind, read }: {
   function changePage(next: number) {
     const cursor = current?.list?.after
     const index = next - 1
-    if (index > page && !cursor) return
+    if (index < 0 || index >= maxPages || (index > page && !cursor)) return
     if (index > page && cursor) setCursors(old => [...old.slice(0, page + 1), cursor])
     setPage(index)
   }
@@ -109,7 +113,6 @@ function Ranking({ locale, visible, kind, read }: {
         onValueChange={value => {
           const next = marketOptions.find(option => option.value === value)
           if (!next || next.value === market) return
-          setResult(undefined)
           setMarket(next.value)
           setBudget(next.caps[0])
           first()
@@ -117,17 +120,22 @@ function Ranking({ locale, visible, kind, read }: {
     </div>
     <div className={styles.controls}>
       <SegmentedControl label={t[kind]} choices={modes.map(value => ({ value, label: t[value] }))} value={mode}
-        onChange={value => { setMode(value); first() }} />
+        onChange={value => { if (value !== mode) { setMode(value); first() } }} />
       {mode === 'budget' && <SelectField label={t.max} hideLabel size="compact" value={String(budget)}
-        options={thresholds.map(price => ({ value: String(price), label: money(price * 100, countries[market], locale) }))}
-        onValueChange={value => { if (value) { setBudget(Number(value)); first() } }} />}
+        options={thresholds.map((price, i) => {
+          const display = (value: number) => money(value * 100, countries[market], locale, 'symbol').replace(/\.00$/, '')
+          const label = i ? display(thresholds[i - 1]) + ' – ' + display(price)
+            : display(price) + (locale === 'zh' ? ' 及以下' : ' or less')
+          return { value: String(price), label }
+        })}
+        onValueChange={value => { if (value && Number(value) !== budget) { setBudget(Number(value)); first() } }} />}
     </div>
     <div aria-busy={pending}>
       {displayed?.list ? <ol className={styles.rows} start={displayed.page * pageSize + 1} inert={pending}>
         {displayed.list.items.map((row, index) => {
           const amount = row.quote?.amounts
           const score = displayed.mode === 'latest' ? row.latest
-            : displayed.mode === 'peak_30d' ? row.observed_peak_30d : row.observed_average_30d
+            : displayed.mode === 'peak_24h' ? row.observed_peak_24h : row.observed_average_30d
           return <li key={row.public_id}><GameCard game={{ ...row, editorial_tags: [] }} rank={displayed.page * pageSize + index + 1}
             shape="row" rowMedia="flush" locale={locale}
             value={kind === 'players' && score !== undefined ? number.format(score)
@@ -139,8 +147,8 @@ function Ranking({ locale, visible, kind, read }: {
           : t.loading}
       </div>}
     </div>
-    {kind === 'players' && result && (result.page > 0 || result.list?.after) && <Pagination variant="compact" page={result.page + 1}
-      pageCount={result.list && !result.list.after ? result.page + 1 : 4} label={t.players} previousLabel={t.previous}
+    {result && (result.page > 0 || result.list?.after) && <Pagination variant="compact" page={result.page + 1}
+      pageCount={result.list && !result.list.after ? result.page + 1 : maxPages} label={t[kind]} previousLabel={t.previous}
       nextLabel={t.next} disabled={!current?.list} onPageChange={changePage} />}
   </section>
 }
