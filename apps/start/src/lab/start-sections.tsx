@@ -20,8 +20,9 @@ import controls from '../ui/controls.module.scss'
 import overlays from '../ui/overlays.module.scss'
 import styles from './start.module.scss'
 import { ColorTokensSample } from './start-color-tokens'
-import { ButtonSample, FieldsSample, LoadingSample, NativeSample, PaginationSample, QuickAccessSample, RangeSample, SearchSample, TabsSample, WallpaperSample, WidgetSample } from './start-samples'
+import { ButtonSample, FieldsSample, LoadingSample, NativeSample, PaginationSample, QuickAccessSample, RangeSample, SearchSample, TabsSample, WallpaperSample } from './start-samples'
 import { ComboboxSample, ContextMenuSample, CopySample, SortableSample, ToastSample, TooltipSample } from './start-interaction-samples'
+import { WidgetSample } from './widget-sample'
 import type { StartSection } from './sections'
 
 const repo = 'https://github.com/librecosta/gofurry/blob/develop/apps/start/src/'
@@ -35,14 +36,15 @@ export const startSectionViews = {
   feedback: Feedback,
   navigation: Navigation,
   compositions: Compositions,
+  widgets: Widgets,
   catalog: Catalog,
 } satisfies Record<Exclude<StartSection, 'account'>, () => ReactNode>
 
 function Foundation() {
   return <Section id="foundation" heading="Foundation">
     <Example heading="Wallpaper materials" source={[['Surface binding', 'ui/start-material.tsx'], ['Solid colors', 'styles/_solid-material.scss']]}
-      used="Search, quick access, tool rails and floating panels"
-      code="const surface = useStartSurface('tool')" wide>
+      used="Search, quick access, the widget bar and floating panels"
+      code="const surface = useStartSurface('widget')" wide>
       <MaterialExample />
     </Example>
     <Example heading="Color tokens" source={[['Original', 'styles/_tokens.scss'], ['Palettes', 'styles/_color-themes.scss'], ['Picker', 'ui/color-theme-picker.tsx']]}
@@ -60,7 +62,7 @@ function Controls() {
         <IconExample />
       </div>
     </Example>
-    <Example heading="Text field" source="ui/controls.tsx" used="Wallpaper, city, widget and quick-access forms"
+    <Example heading="Text field" source="ui/controls.tsx" used="Wallpaper, city and quick-access forms"
       code={'<AcrylicInput aria-label="Filter items" />'}>
       <div className={styles.stack}>
         <AcrylicInput className={styles.input} aria-label="Filter items" placeholder="Filter items" />
@@ -109,15 +111,15 @@ function Overlays() {
       code={'<StartContextMenu label="Shortcut actions" trigger={<StartButton>Pin</StartButton>}>\n  <StartMenuItem onClick={pin}>Pin</StartMenuItem>\n  <StartMenuSeparator />\n  <StartMenuItem tone="danger" onClick={remove}>Remove</StartMenuItem>\n</StartContextMenu>\n<KeyboardShortcut keys={["Shift", "F10"]} />'}>
       <ContextMenuSample />
     </Example>
-    <Example heading="Tooltip" source="ui/overlays.tsx" used="Tool and widget rails, plus wallpaper pin controls. Try hover or keyboard focus."
+    <Example heading="Tooltip" source="ui/overlays.tsx" used="Widget bar, plus wallpaper pin controls. Try hover or keyboard focus."
       code={'<StartTooltip trigger={<StartButton>Wallpaper pin</StartButton>}>\n  Keep this wallpaper in the pinned filter.\n</StartTooltip>'}>
       <TooltipSample />
     </Example>
-    <Example heading="Popover and menu" source="ui/overlays.tsx" used="Tool rails and the account menu"
+    <Example heading="Popover and menu" source="ui/overlays.tsx" used="Widget panels and the account menu"
       code="&lt;Popover.Positioner&gt;&lt;StartPopoverPopup&gt;…&lt;/StartPopoverPopup&gt;&lt;/Popover.Positioner&gt;">
       <div className={styles.inline}><PopoverExample /><MenuExample /></div>
     </Example>
-    <Example heading="Dialog surface" source="ui/overlays.module.scss" used="Settings, widget manager and quick access"
+    <Example heading="Dialog surface" source="ui/overlays.module.scss" used="Settings, widgets and quick access"
       code="&lt;Dialog.Popup className={overlays.popup}&gt;…&lt;/Dialog.Popup&gt;">
       <DialogExample />
     </Example>
@@ -151,7 +153,7 @@ function Navigation() {
     <Example heading="Tabs" source="ui/tabs.tsx" used="Random Tools modes" code={'<StartTabsList label="Views" value={view} items={views} />'}>
       <TabsSample />
     </Example>
-    <Example heading="Pagination" source="ui/pagination.tsx" used="Featured wallpapers, local wallpapers and the widget library"
+    <Example heading="Pagination" source="ui/pagination.tsx" used="Featured and local wallpapers"
       code={'<StartPagination variant="numbered" page={page} pages={total} onChange={setPage} />\n<StartPagination variant="compact" page={page} pages={total} onChange={setPage} />'}>
       <PaginationSample />
     </Example>
@@ -175,8 +177,14 @@ function Compositions() {
       code={'<WallpaperCard name={name} media={image} selected={selected} pinned={pinned} previewLabel={previewLabel} pinLabel={pinLabel} onSelect={preview} onPin={pin} />'}>
       <WallpaperSample />
     </Example>
-    <Example heading="Widget panel" source="side-rails.tsx" used="Start tool and widget rails"
-      code={'<RailPanel id="calculator" label="Calculator" icon={icon} side="right" active={active} change={change}><Calculator /></RailPanel>'}>
+  </Section>
+}
+
+function Widgets() {
+  return <Section id="widgets" heading="Widgets">
+    <Example heading="Widget bar" source={[['Bar', 'widget-bar.tsx'], ['Motion', 'dock-wave.ts'], ['Settings', 'widget-manager.tsx']]}
+      used="Try a sample size or edit the added widgets below. Changes stay in this preview."
+      code="<WidgetBar />" wide>
       <WidgetSample />
     </Example>
   </Section>
@@ -195,7 +203,8 @@ function Catalog() {
           <li><a href="?section=overlays">Context menu, keyboard shortcut, tooltip, popover, menu and dialog</a></li>
           <li><a href="?section=feedback">Toast, copy button, notice, progress, spinner, skeleton and empty state</a></li>
           <li><a href="?section=navigation">Tabs and pagination</a></li>
-          <li><a href="?section=compositions">Sortable list, search, quick access, wallpaper cards and widget panels</a></li>
+          <li><a href="?section=compositions">Sortable list, search, quick access and wallpaper cards</a></li>
+          <li><a href="?section=widgets">Dock, sidebar, floating button and widget settings</a></li>
         </ul>
       </div>
       <div className={styles.card}>
@@ -233,7 +242,7 @@ function Example({ heading, source, used, code, children, wide }: {
 
 function MaterialExample() {
   const { startMaterial } = useStartPreferences()
-  const surface = useStartSurface('tool')
+  const surface = useStartSurface('widget')
   const [pressed, setPressed] = useState(false)
   return <div className={styles.material} data-gallery-material={startMaterial}>
     <StartButton {...surface.props} className={cx(styles.materialAction, surface.className)} aria-label="Material sample"

@@ -1,21 +1,18 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { calculate, displayNumber } from '../../start/src/tools/calculate'
 import { parseCandidates, parseInteger, randomDecimalRange, randomInteger } from '../../start/src/tools/random-values'
 import { convertUnit, parseQuantity } from '../../start/src/tools/unit-values'
 import { readWidgetOrder, sameWidgetSet, toggleWidgetInOrder } from '../../start/src/widget-order'
 import { moveSortableItem } from '../../start/src/ui/sort-order'
-import { sampleMotion } from './motion'
 
 const storageSuffix = 'INTL'
 const english = '/start'
 const chinese = '/zh/start'
 const key = `gf-widget-rails:${storageSuffix}`
-const tools = '[data-start-tools]'
 const widgets = '[data-start-widgets]'
 const manager = '[data-widget-manager]'
-const managerTrigger = '[data-widget-manager-trigger]'
-const panel = '[data-rail-panel]'
-const trigger = (id: string) => `[data-rail-trigger="${id}"]`
+const panel = '[data-widget-panel]'
+const trigger = (id: string) => `[data-widget-trigger="${id}"]`
 
 test('widget order rejects unregistered and duplicate IDs, enforces capacity and keeps a stable reorder', () => {
   const registered = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']
@@ -32,7 +29,7 @@ test('widget order rejects unregistered and duplicate IDs, enforces capacity and
   expect(sameWidgetSet(order, [...order.slice(0, -1), 'h'])).toBe(false)
 })
 
-test('official tool arithmetic, range and unit boundaries', () => {
+test('tool arithmetic, range and unit boundaries', () => {
   for (const [expression, expected] of [['3 + 2 × (4.5 − 1)', 10], ['-.5 * -4 + 12 / 3 / 2', 4], ['0.1 + 0.2', 0.3]] as const) {
     const result = calculate(expression)
     expect('value' in result && displayNumber(result.value)).toBe(String(expected))
@@ -73,199 +70,178 @@ test('official tool arithmetic, range and unit boundaries', () => {
   expect(parseQuantity('0x10')).toBeNull()
 })
 
-test('desktop rails and manager keep search in place, manage AI Hub and synchronize browser preferences', async ({ page, context, baseURL }, info) => {
-  test.setTimeout(60_000)
-  await page.setViewportSize({ width: 1440, height: 900 })
-  const errors: string[] = []
-  page.on('pageerror', error => errors.push(error.message))
-  page.on('console', message => {
-    if (message.type() === 'error' && /hydrat|react error #(418|423)/i.test(message.text())) errors.push(message.text())
-  })
-  await page.goto(english)
-  await expect(page.locator('html')).toHaveCSS('scrollbar-width', 'none')
-  const search = page.getByRole('search')
-  const initial = await search.boundingBox()
-  await expect(page.locator(tools).getByRole('button')).toHaveCount(3)
-  expect(await page.locator(tools).getByRole('button').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label'))))
-    .toEqual(['Calculator', 'Random tools', 'Unit converter'])
-  await expect(page.locator(widgets).getByRole('button')).toHaveCount(1)
-  const left = (await page.locator(trigger('calculator')).boundingBox())!
-  const right = (await page.locator(managerTrigger).boundingBox())!
-  expect(left.x).toBeLessThan(30)
-  expect(right.x + right.width).toBeGreaterThan(1410)
-  expect(await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.scrollHeight])).toEqual([1440, 900])
-
-  const tab = await context.newPage()
-  await tab.goto(english)
-  await expect(tab.locator(managerTrigger)).toBeVisible()
-  await page.locator(managerTrigger).click()
-  const dialog = page.locator(manager)
-  await expect(dialog.getByRole('tab', { name: 'Library' })).toHaveAttribute('aria-selected', 'true')
-  const input = dialog.getByRole('searchbox', { name: 'Search widgets' })
-  const card = dialog.locator('[data-widget-card="ai-hub"]')
-  expect((await input.boundingBox())!.x).toBeLessThan((await card.boundingBox())!.x)
-  await expect(dialog.locator('[data-widget-card]')).toHaveCount(3)
-  const categoryRail = dialog.getByRole('group', { name: 'Widget categories' })
-  const all = categoryRail.getByRole('button', { name: 'All widgets' })
-  const navigation = categoryRail.getByRole('button', { name: 'Navigation', exact: true })
-  const activeHook = categoryRail.locator('[data-widget-category-active]')
-  const previewHook = categoryRail.locator('[data-widget-category-preview]')
-  await expect(categoryRail.getByRole('button')).toHaveCount(2)
-  await expect(categoryRail.locator('line')).toHaveCSS('stroke-dasharray', '2px, 2px')
-  const initialHook = await activeHook.getAttribute('d')
-  await navigation.hover()
-  await expect(previewHook).toHaveCSS('opacity', '1')
-  expect(await activeHook.getAttribute('d')).toBe(initialHook)
-  await input.hover()
-  await expect(previewHook).toHaveCSS('opacity', '0')
-  await all.press('ArrowDown')
-  await expect(navigation).toBeFocused()
-  await expect(navigation).toHaveCSS('outline-style', 'solid')
-  await expect(previewHook).toHaveCSS('opacity', '1')
-  await expect(all).toHaveAttribute('aria-pressed', 'true')
-  await input.fill('unmatched')
-  await expect(dialog.getByText('No matching widgets.')).toBeVisible()
-  await input.fill('aI hUb')
-  await dialog.getByRole('tab', { name: 'Added' }).click()
-  await expect(dialog.getByText('No widgets added yet.')).toBeVisible()
-  await navigation.click()
-  await expect(navigation).toHaveAttribute('aria-pressed', 'true')
-  await expect.poll(() => activeHook.getAttribute('d')).not.toBe(initialHook)
-  await expect(dialog.getByRole('tab', { name: 'Library' })).toHaveAttribute('aria-selected', 'true')
-  const add = card.getByRole('button', { name: 'Add AI Hub' })
-  const [cardBox, addBox] = await Promise.all([card.boundingBox(), add.boundingBox()])
-  expect(addBox!.x - cardBox!.x).toBeCloseTo(cardBox!.x + cardBox!.width - addBox!.x - addBox!.width, 0)
-  expect(addBox!.width).toBeGreaterThan(cardBox!.width * 0.8)
-  expect((await dialog.boundingBox())!.height).toBeLessThan(320)
-  await add.click()
-  await expect(card.getByRole('img', { name: 'Added' })).toBeVisible()
-  await expect(tab.locator(trigger('ai-hub'))).toBeVisible()
-  await page.screenshot({ path: info.outputPath('desktop-widget-manager.png') })
-  await dialog.getByRole('tab', { name: 'Added' }).click()
-  await expect(dialog.getByRole('tabpanel')).toHaveCount(1)
-  const addedPanel = dialog.getByRole('tabpanel')
-  await expect(addedPanel.getByRole('button')).toHaveCount(1)
-  const remove = addedPanel.getByRole('button', { name: 'Remove AI Hub' })
-  await expect(remove).toBeVisible()
-  await expect(remove).toHaveText('')
-  await page.keyboard.press('Escape')
-  await expect(dialog).toHaveCount(0)
-  await expect(page.locator(managerTrigger)).toBeFocused()
-  await expect(page.locator(widgets).getByRole('button').nth(0)).toHaveAccessibleName('AI Hub')
-  await expect(page.locator(widgets).getByRole('button').nth(1)).toHaveAccessibleName('Manage widgets')
-  expect(await search.boundingBox()).toEqual(initial)
-  await page.screenshot({ path: info.outputPath('desktop-rails.png') })
-
+async function manage(page: Page, label = 'Widgets') {
   await page.locator('[data-start-settings]').click()
-  await page.getByRole('tab', { name: 'Advanced' }).click()
-  const leftSwitch = page.getByRole('switch', { name: 'Show official tools' })
-  const rightSwitch = page.getByRole('switch', { name: 'Show widget rail' })
-  await expect(page.getByRole('switch', { name: 'Show Set as homepage shortcut' })).toBeChecked()
-  await leftSwitch.click()
-  await expect(tab.locator(tools)).toHaveCount(0)
-  await expect(tab.locator(trigger('ai-hub'))).toBeVisible()
-  await rightSwitch.click()
-  await expect(tab.locator(widgets)).toHaveCount(0)
-  await leftSwitch.click()
-  await expect(tab.locator(tools)).toBeVisible()
-  await rightSwitch.click()
-  await expect(tab.locator(trigger('ai-hub'))).toBeVisible()
-  await page.keyboard.press('Escape')
-  await page.reload()
-  await expect(page.locator(trigger('ai-hub'))).toBeVisible()
-  const other = 'CN'
-  expect(await page.evaluate(storageKey => localStorage.getItem(storageKey), `gf-widget-rails:${other}`)).toBeNull()
-  await page.locator(managerTrigger).click()
-  await dialog.getByRole('tab', { name: 'Added' }).click()
-  await dialog.getByRole('tabpanel').getByRole('button', { name: 'Remove AI Hub' }).click()
-  await expect(tab.locator(trigger('ai-hub'))).toHaveCount(0)
-  expect(errors).toEqual([])
-  await tab.close()
-  expect(baseURL).toBeTruthy()
-})
+  await page.getByRole('tab', { name: label, exact: true }).click()
+  await expect(page.locator(manager)).toBeVisible()
+}
 
-test('mobile rails stack below quick access and grow the whole page on short screens', async ({ page, context, baseURL }, info) => {
-  await context.addCookies([{ name: `gf-quick-access-${storageSuffix}`, value: '1', url: baseURL! }])
-  await page.addInitScript(storageKey => localStorage.setItem(storageKey, JSON.stringify({
-    version: 1, leftEnabled: true, rightEnabled: true, widgets: ['fake', 'ai-hub', 'ai-hub'],
-  })), key)
-  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' })
-  await page.goto(chinese, { waitUntil: 'networkidle' })
-  for (const [width, height] of [[320, 280], [375, 667], [390, 620], [768, 640], [937, 380]]) {
-    await page.setViewportSize({ width, height })
-    const official = (await page.locator(tools).boundingBox())!
-    const self = (await page.locator(widgets).boundingBox())!
-    const search = (await page.locator('[data-start-search]').boundingBox())!
-    expect(official.y).toBeGreaterThanOrEqual(search.y + search.height)
-    expect(self.y).toBeGreaterThan(official.y + official.height)
-    await expect(page.locator(widgets).getByRole('button')).toHaveCount(2)
-    // A viewport resize can reflow and adjust scroll between browser calls.
-    // Compare the row and button geometry from the same layout frame.
-    const row = await page.locator(widgets).evaluate(rail => ({
-      y: rail.getBoundingClientRect().y,
-      buttons: Array.from(rail.querySelectorAll('button'), button => {
-        const { x, y, width } = button.getBoundingClientRect()
-        return { x, y, width }
-      }),
-    }))
-    for (const bounds of row.buttons) {
-      expect(bounds.x).toBeGreaterThanOrEqual(0)
-      expect(bounds.x + bounds.width).toBeLessThanOrEqual(width)
-      expect(bounds.y).toBe(row.y)
-    }
-    await expect(page.locator('html')).toHaveCSS('scrollbar-width', 'none')
-    expect(await page.evaluate(() => [document.documentElement.clientWidth, document.documentElement.scrollWidth, window.scrollX])).toEqual([width, width, 0])
-
-    if (height === 280) {
-      expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeGreaterThan(height)
-      await page.mouse.move(width / 2, height - 10)
-      await page.mouse.wheel(0, height)
-      await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0)
-      await page.locator(managerTrigger).scrollIntoViewIfNeeded()
-      expect(await page.locator('[data-start-background]').evaluate(element => {
-        const { x, y, width, height } = element.getBoundingClientRect()
-        return [x, y, width, height]
-      })).toEqual([0, 0, width, height])
-    }
-  }
-  await page.setViewportSize({ width: 375, height: 667 })
-  await page.locator(trigger('ai-hub')).click()
-  const hub = page.locator(panel)
-  await expect(hub.getByRole('link')).toHaveCount(10)
-  const bounds = (await hub.boundingBox())!
-  expect(bounds.x).toBeGreaterThanOrEqual(0)
-  expect(bounds.x + bounds.width).toBeLessThanOrEqual(375)
-  expect(bounds.y + bounds.height).toBeCloseTo(659, 0)
-  await page.screenshot({ path: info.outputPath('mobile-ai-hub.png') })
-  await page.keyboard.press('Escape')
-  await expect(page.locator(trigger('ai-hub'))).toBeFocused()
-  await page.locator(managerTrigger).click()
+test('one ordered widget list survives layout changes, clearing and later restoration across tabs', async ({ page, context, baseURL }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(english)
+  const search = page.getByRole('search')
+  await expect(search).toBeVisible()
+  const initial = await search.boundingBox()
+  const tab = await context.newPage()
+  await tab.goto(baseURL + english)
+  const stage = tab.locator(widgets)
+  const order = () => stage.locator('[data-widget-trigger]').evaluateAll(buttons => buttons.map(el => el.getAttribute('data-widget-trigger')))
+  await expect.poll(order).toEqual(['tools'])
+  await expect(stage).toHaveAttribute('data-start-widgets', 'dock')
+  await expect(tab.locator('[data-widget-manager-trigger], [data-start-tools]')).toHaveCount(0)
+  await manage(page)
   const dialog = page.locator(manager)
-  const search = (await dialog.getByRole('searchbox', { name: '搜索组件' }).boundingBox())!
-  const tab = (await dialog.getByRole('tab', { name: '组件库' }).boundingBox())!
-  expect(tab.y).toBeGreaterThan(search.y + search.height)
-  const bounds375 = (await dialog.boundingBox())!
-  expect(bounds375.x).toBeGreaterThanOrEqual(0)
-  expect(bounds375.x + bounds375.width).toBeLessThanOrEqual(375)
-  const activeHook = dialog.locator('[data-widget-category-active]')
-  const initialHook = await activeHook.getAttribute('d')
-  await dialog.getByRole('button', { name: '导航', exact: true }).click()
-  expect(await activeHook.getAttribute('d')).not.toBe(initialHook)
-  await page.screenshot({ path: info.outputPath('mobile-widget-manager.png') })
+  const choose = (name: string) => dialog.getByRole('radio', { name, exact: true }).click()
+  const action = (name: string) => dialog.getByRole('button', { name, exact: true })
+  await expect(dialog.getByRole('switch', { name: 'Magnify on hover' })).toBeChecked()
+  await expect(dialog.getByRole('switch', { name: 'Auto-hide' })).not.toBeChecked()
+  await action('Add AI Hub').click()
+  await expect(action('Add AI Hub')).toHaveCount(0)
+  await action('Reorder AI Hub').press('ArrowUp')
+  await expect.poll(order).toEqual(['ai-hub', 'tools'])
+  await expect(action('Reorder AI Hub')).toBeFocused()
+  await choose('Sidebar')
+  await expect(stage).toHaveAttribute('data-edge', 'right')
+  await choose('Left')
+  await expect(stage).toHaveAttribute('data-edge', 'left')
+  await expect(dialog.getByRole('switch')).toHaveCount(1)
+  await choose('Floating button')
+  await expect(stage).toHaveAttribute('data-edge', 'right')
+  await choose('Bottom left')
+  await expect(stage).toHaveAttribute('data-edge', 'left')
+  await expect(dialog.getByRole('switch')).toHaveCount(0)
+  await choose('Hidden')
+  await expect(stage).toHaveCount(0)
+  await expect(dialog.getByRole('radio')).toHaveCount(4)
+  await action('Remove Tools').click()
+  await page.reload()
+  await expect(page.locator(widgets)).toHaveCount(0)
+  await manage(page)
+  await choose('Dock')
+  await expect.poll(order).toEqual(['ai-hub'])
+  await action('Remove AI Hub').click()
+  await expect(dialog).toContainText('No widgets added yet.')
+  await expect(stage).toHaveCount(0)
+  await choose('Floating button')
+  await expect(stage).toHaveCount(0)
+  await action('Add Tools').click()
+  await expect(stage).toHaveAttribute('data-edge', 'left')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('[data-start-settings]')).toBeFocused()
+  expect(await search.boundingBox()).toEqual(initial)
+  expect(await page.evaluate(() => localStorage.getItem('gf-widget-rails:CN'))).toBeNull()
+  await tab.close()
 })
 
-test('official tools: calculator accepts typed multiplication and keeps its result and copy feedback stable', async ({ page, context }, info) => {
+test('dock magnifies neighboring icons continuously and keeps the open anchor still', async ({ page }) => {
+  await page.addInitScript(key => localStorage.setItem(key, JSON.stringify({
+    version: 1, widgets: ['ai-hub', 'asset-hub', 'ai-hub', 'unknown', 'game-data-hub'],
+  })), key)
+  await page.goto(english)
+  const icons = page.locator('[data-widget-trigger] svg')
+  await expect(icons).toHaveCount(4)
+  const geometry = () => icons.evaluateAll(els => els.map(el => {
+    const { width, left, bottom, right } = el.getBoundingClientRect()
+    return { width, left, bottom, right }
+  }))
+  const before = await geometry()
+  const { x, y, width, height } = (await page.locator(trigger('ai-hub')).boundingBox())!
+  await page.mouse.move(x + width, y + height / 2)
+  await expect.poll(async () => (await geometry())[1].width).toBeGreaterThan(42)
+  await expect(page.getByRole('tooltip')).toBeVisible()
+  const result = await geometry()
+  expect(result[1].width).toBeCloseTo(result[2].width, 1)
+  expect(result[0].left).toBeLessThan(before[0].left)
+  expect(result[3].right).toBeGreaterThan(before[3].right)
+  for (const [i, icon] of result.entries()) {
+    expect(icon.bottom).toBeCloseTo(before[i].bottom, 1)
+    if (i) expect(icon.left).toBeGreaterThan(result[i - 1].right)
+  }
+  const tools = page.locator(trigger('tools'))
+  await tools.click()
+  await expect(page.getByRole('tooltip')).toHaveCount(0)
+  const popup = page.locator(panel)
+  await expect(popup).toHaveCSS('opacity', '1')
+  const bounds = await popup.boundingBox()
+  await popup.hover()
+  await expect.poll(geometry).toEqual(before)
+  expect(await popup.boundingBox()).toEqual(bounds)
+  await page.locator(trigger('ai-hub')).click()
+  await expect(popup).toHaveCount(1)
+  await expect(popup).toHaveAttribute('data-widget-panel', 'ai-hub')
+  await page.locator(trigger('ai-hub')).click()
+  await expect(popup).toHaveCount(0)
+  await manage(page)
+  await page.getByRole('switch', { name: 'Magnify on hover' }).click()
+  await page.getByRole('switch', { name: 'Auto-hide' }).click()
+  await page.keyboard.press('Escape')
+  await page.mouse.move(2, 2)
+  const viewport = page.viewportSize()!
+  await expect(tools).not.toBeInViewport()
+  await page.mouse.move(viewport.width / 2, viewport.height - 2)
+  await expect(tools).toBeInViewport({ ratio: 1 })
+  await tools.hover()
+  await expect(page.getByRole('tooltip')).toHaveText('Tools')
+  expect(await geometry()).toEqual(before)
+  await tools.click()
+  await page.mouse.move(2, 2)
+  await page.waitForTimeout(900)
+  await expect(tools).toBeInViewport({ ratio: 1 })
+  await page.mouse.click(2, 2)
+  await expect(tools).not.toBeInViewport()
+})
+
+test('touch layouts keep every widget accessible, even with desktop auto-hide and reduced motion', async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ hasTouch: true, viewport: { width: 360, height: 680 }, reducedMotion: 'reduce' })
+  try {
+    const page = await context.newPage()
+    await page.addInitScript(key => {
+      localStorage.setItem('gofurry.cookieNotice', 'seen')
+      localStorage.setItem(key, JSON.stringify({ version: 2, autoHide: true, widgets: ['tools', 'ai-hub', 'asset-hub', 'game-data-hub'] }))
+    }, key)
+    await page.goto(baseURL + english)
+    const items = page.locator('[data-widget-trigger]')
+    await expect(items).toHaveCount(4)
+    await expect(items.last()).toBeInViewport({ ratio: 1 })
+    await manage(page)
+    await page.getByRole('radio', { name: 'Floating button' }).tap()
+    await page.keyboard.press('Escape')
+    const ball = page.locator(widgets).getByRole('button', { name: /widgets/ })
+    const initial = await ball.boundingBox()
+    await ball.tap()
+    await expect(items).toHaveCount(4)
+    expect(await ball.boundingBox()).toEqual(initial)
+    await items.last().tap()
+    await expect(page.locator(panel)).toBeVisible()
+    const bounds = (await page.locator(panel).boundingBox())!
+    expect(bounds.x).toBeGreaterThanOrEqual(0)
+    expect(bounds.x + bounds.width).toBeLessThan(initial!.x)
+    await page.keyboard.press('Escape')
+    await expect(items.last()).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(items).toHaveCount(0)
+    await expect(ball).toBeFocused()
+    await ball.tap()
+    await page.touchscreen.tap(12, 106)
+    await expect(items).toHaveCount(0)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360)
+  } finally { await context.close() }
+})
+
+test('tools: calculator accepts typed multiplication and keeps its result and copy feedback stable', async ({ page, context }, info) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await page.setViewportSize({ width: 1280, height: 720 })
   await page.goto(english, { waitUntil: 'networkidle' })
-  const calculator = page.locator(trigger('calculator'))
+  const calculator = page.locator('[data-tool="calculator"]')
+  await page.locator(trigger('tools')).press('Enter')
   await calculator.press('Enter')
-  const calc = page.locator('[data-rail-panel="calculator"]')
+  const calc = page.locator('[data-widget-panel="calculator"]')
   const expression = calc.getByLabel('Expression')
   const result = calc.locator('output')
   const row = result.locator('..')
   const copy = calc.getByRole('button', { name: 'Copy result' })
-  expect((await calc.boundingBox())!.x).toBeGreaterThan((await calculator.boundingBox())!.x + (await calculator.boundingBox())!.width)
+  await expect(expression).toBeVisible()
+  await expect.poll(async () => (await calc.boundingBox())!.y + (await calc.boundingBox())!.height).toBeLessThan((await page.locator(trigger('tools')).boundingBox())!.y)
   await expect(result).toHaveText('—')
   await expect(copy).toBeDisabled()
   await expect(row).toHaveCSS('border-top', /2px dashed/)
@@ -302,9 +278,11 @@ test('official tools: calculator accepts typed multiplication and keeps its resu
   await page.keyboard.press('Escape')
   await expect(calc).toHaveCount(0)
   await expect(calculator).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(page.locator(trigger('tools'))).toBeFocused()
 })
 
-test('official tools: four random modes retain inputs and only generate on demand', async ({ page, context }, info) => {
+test('tools: four random modes retain inputs and only generate on demand', async ({ page, context }, info) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await page.setViewportSize({ width: 320, height: 560 })
   await page.emulateMedia({ colorScheme: 'dark' })
@@ -316,11 +294,14 @@ test('official tools: four random modes retain inputs and only generate on deman
       return original(input)
     }
   })
-  await page.locator(trigger('calculator')).click()
-  await expect(page.locator('[data-rail-panel="calculator"]')).toBeVisible()
-  await page.locator(trigger('random')).click()
+  await page.getByRole('button', { name: 'Got it' }).click()
+  await page.locator(trigger('tools')).click()
+  await page.locator('[data-tool="calculator"]').click()
+  await expect(page.locator('[data-widget-panel="calculator"]')).toBeVisible()
+  await page.getByRole('button', { name: 'Back to tools' }).click()
+  await page.locator('[data-tool="random"]').click()
   await expect(page.locator(panel)).toHaveCount(1)
-  const random = page.locator('[data-rail-panel="random"]')
+  const random = page.locator('[data-widget-panel="random"]')
   const result = random.locator('output')
   const generate = random.getByRole('button', { name: 'Generate', exact: true })
   const reroll = random.getByRole('button', { name: 'Regenerate' })
@@ -376,6 +357,11 @@ test('official tools: four random modes retain inputs and only generate on deman
   const first = await result.innerText()
   await copy.click()
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(first)
+  for (const action of [copy, reroll]) {
+    await expect(action).toHaveCSS('width', '34px')
+    await expect(action).toHaveCSS('height', '34px')
+    await expect(action.locator('svg')).toHaveAttribute('width', '17')
+  }
   await reroll.click()
   await expect(result).toHaveText(pattern)
   await expect(result).not.toHaveText(first)
@@ -450,14 +436,15 @@ test('official tools: four random modes retain inputs and only generate on deman
   await page.screenshot({ path: info.outputPath('mobile-password.png') })
 })
 
-test('official tools: unit selectors layer above the tool and have independent keyboard dismissal', async ({ page, context }, info) => {
+test('tools: unit selectors layer above the tool and have independent keyboard dismissal', async ({ page, context }, info) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await page.setViewportSize({ width: 937, height: 380 })
   await page.emulateMedia({ colorScheme: 'light' })
   await page.goto(english, { waitUntil: 'networkidle' })
-  const unitTrigger = page.locator(trigger('units'))
+  await page.locator(trigger('tools')).click()
+  const unitTrigger = page.locator('[data-tool="units"]')
   await unitTrigger.click()
-  const units = page.locator('[data-rail-panel="units"]')
+  const units = page.locator('[data-widget-panel="units"]')
   await expect(units.locator('select')).toHaveCount(0)
   await expect(units.getByRole('combobox')).toHaveCount(3)
   const select = (name: string) => units.getByRole('combobox', { name })
@@ -498,13 +485,15 @@ test('official tools: unit selectors layer above the tool and have independent k
   await expect(unitTrigger).toBeFocused()
 })
 
-test('official tools: Chinese tabs and nested selectors fit a touch viewport', async ({ browser, baseURL }, info) => {
+test('tools: Chinese tabs and nested selectors fit a touch viewport', async ({ browser, baseURL }, info) => {
   const context = await browser.newContext({ hasTouch: true, viewport: { width: 375, height: 667 }, colorScheme: 'dark', reducedMotion: 'reduce' })
   try {
     const page = await context.newPage()
     await page.goto(baseURL + chinese)
-    await page.locator(trigger('random')).tap()
-    const random = page.locator('[data-rail-panel="random"]')
+    await page.getByRole('button', { name: '知道了' }).tap()
+    await page.locator(trigger('tools')).tap()
+    await page.locator('[data-tool="random"]').tap()
+    const random = page.locator('[data-widget-panel="random"]')
     await expect(random.getByRole('tab')).toHaveText(['随机密码', '随机数', '掷骰子', '随机抽取'])
     const length = random.getByRole('slider', { name: '密码长度' })
     await length.locator('../..').tap({ position: { x: 1, y: 1 } })
@@ -512,8 +501,8 @@ test('official tools: Chinese tabs and nested selectors fit a touch viewport', a
     await random.getByRole('tab', { name: '随机抽取' }).tap()
     await expect(random.getByLabel('候选项（每行一项）')).toBeVisible()
     await page.keyboard.press('Escape')
-    await page.locator(trigger('units')).tap()
-    const units = page.locator('[data-rail-panel="units"]')
+    await page.locator('[data-tool="units"]').tap()
+    const units = page.locator('[data-widget-panel="units"]')
     const from = units.getByRole('combobox', { name: '来源单位' })
     await from.tap()
     const list = page.getByRole('listbox')
@@ -556,7 +545,7 @@ test('AI Hub loads on demand and uses ten direct official links without feeding 
   expect(assets.filter(url => /\/(calculator|units|random|ai-hub)-/.test(url))).toEqual([])
   const hubTrigger = page.locator(trigger('ai-hub'))
   await hubTrigger.click()
-  const hub = page.locator('[data-rail-panel="ai-hub"]')
+  const hub = page.locator('[data-widget-panel="ai-hub"]')
   await expect(hub.getByRole('link')).toHaveCount(10)
   const icons = hub.locator('img')
   await expect(icons).toHaveCount(10)
@@ -567,7 +556,7 @@ test('AI Hub loads on demand and uses ten direct official links without feeding 
   }))).toBe(true)
   expect(assets.some(url => /\/ai-hub-/.test(url))).toBe(true)
   const bounds = (await hub.boundingBox())!
-  expect(bounds.x + bounds.width).toBeLessThan((await hubTrigger.boundingBox())!.x)
+  expect(bounds.y + bounds.height).toBeLessThan((await hubTrigger.boundingBox())!.y)
   expect(outbound).toEqual([])
   expect(await hub.getByRole('link').evaluateAll(links => links.map(link => [link.getAttribute('href'), link.getAttribute('target'), link.getAttribute('rel')])))
     .toEqual(hosts.map(host => [`https://${host}/`, '_blank', 'noopener noreferrer']))
@@ -613,25 +602,25 @@ test('new navigation hubs preserve legacy installs, load local icons on demand a
     }))
   }, key)
   await page.goto(english)
-  const order = () => page.locator(widgets).locator('[data-rail-trigger]').evaluateAll(buttons =>
-    buttons.map(button => button.getAttribute('data-rail-trigger')))
-  await expect.poll(order).toEqual(['ai-hub'])
-  await page.locator(managerTrigger).click()
+  const order = () => page.locator(widgets).locator('[data-widget-trigger]').evaluateAll(buttons =>
+    buttons.map(button => button.getAttribute('data-widget-trigger')))
+  await expect.poll(order).toEqual(['tools', 'ai-hub'])
+  await manage(page)
   const dialog = page.locator(manager)
-  await expect(dialog.locator('[data-widget-card] h3')).toHaveText(['AI Hub', ...hubs.map(([, title]) => title)])
+  await expect(dialog.getByRole('button', { name: /^Add / })).toHaveCount(2)
   for (const [, title] of hubs) await dialog.getByRole('button', { name: `Add ${title}` }).click()
-  const added = ['ai-hub', ...hubs.map(([id]) => id)]
+  const added = ['tools', 'ai-hub', ...hubs.map(([id]) => id)]
   await expect.poll(order).toEqual(added)
   expect(requested.some(url => /\/(asset-hub|game-data-hub)-[^/]+\.js$/.test(url))).toBe(false)
   expect(localIcons()).toEqual([])
-  await dialog.getByRole('tab', { name: 'Added' }).click()
+  await expect(dialog.getByRole('button', { name: /^Add / })).toHaveCount(0)
   const first = (await dialog.getByRole('button', { name: 'Reorder AI Hub' }).boundingBox())!
   const last = (await dialog.getByRole('button', { name: 'Reorder Game Data Hub' }).boundingBox())!
   await page.mouse.move(last.x + last.width / 2, last.y + last.height / 2)
   await page.mouse.down()
   await page.mouse.move(first.x + first.width / 2, first.y + first.height / 2 - 8, { steps: 18 })
   await page.mouse.up()
-  const reordered = ['game-data-hub', 'ai-hub', 'asset-hub']
+  const reordered = ['tools', 'game-data-hub', 'ai-hub', 'asset-hub']
   await expect.poll(order).toEqual(reordered)
   await page.reload()
   await expect.poll(order).toEqual(reordered)
@@ -659,16 +648,16 @@ test('new navigation hubs preserve legacy installs, load local icons on demand a
   await page.emulateMedia({ colorScheme: 'dark' })
   await page.setViewportSize({ width: 375, height: 667 })
   await page.goto(chinese)
+  await page.getByRole('button', { name: '知道了' }).click()
   await expect.poll(order).toEqual(reordered)
   await page.locator(trigger('game-data-hub')).click()
   await expect(page.getByRole('navigation', { name: 'Game Data Hub' }).getByRole('link')).toHaveCount(5)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375)
   await page.screenshot({ path: info.outputPath('mobile-game-data-hub.png') })
   await page.keyboard.press('Escape')
-  await page.locator(managerTrigger).click()
-  await dialog.getByRole('tab', { name: '已添加' }).click()
+  await manage(page, '组件')
   for (const id of reordered) {
-    const name = id === 'ai-hub' ? 'AI Hub' : hubs.find(([hub]) => hub === id)![1]
+    const name = id === 'tools' ? '工具' : id === 'ai-hub' ? 'AI Hub' : hubs.find(([hub]) => hub === id)![1]
     await dialog.getByRole('button', { name: `移除 ${name}` }).click()
     await expect(page.locator(trigger(id))).toHaveCount(0)
   }
@@ -683,14 +672,16 @@ test('a rejected tool module shows a recovery action and can load after refresh'
     return route.abort()
   })
   await page.goto(english, { waitUntil: 'networkidle' })
-  const calculator = page.locator(trigger('calculator'))
-  const surface = page.locator('[data-rail-panel="calculator"]')
+  const calculator = page.locator('[data-tool="calculator"]')
+  const surface = page.locator('[data-widget-panel="calculator"]')
+  await page.locator(trigger('tools')).click()
   await calculator.click()
   await expect(surface.getByRole('alert')).toContainText('Could not load')
   await expect(surface.getByRole('status')).toHaveCount(0)
   expect(failures).toBeGreaterThan(0)
   blocked = false
   await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle' }), surface.getByRole('button', { name: 'Refresh page' }).click()])
+  await page.locator(trigger('tools')).click()
   await calculator.click()
   await expect(surface.getByRole('textbox', { name: 'Expression' })).toBeVisible()
 })
@@ -698,7 +689,7 @@ test('a rejected tool module shows a recovery action and can load after refresh'
 test('invalid storage restores defaults and denied storage still supports widgets in memory', async ({ page, browser, baseURL }) => {
   await page.addInitScript(storageKey => localStorage.setItem(storageKey, '{bad'), key)
   await page.goto(english, { waitUntil: 'networkidle' })
-  await expect(page.locator(tools).getByRole('button')).toHaveCount(3)
+  await expect(page.locator(trigger('tools'))).toBeVisible()
   await expect(page.locator(widgets).getByRole('button')).toHaveCount(1)
 
   const context = await browser.newContext()
@@ -708,7 +699,7 @@ test('invalid storage restores defaults and denied storage still supports widget
       get() { throw new DOMException('Storage denied', 'SecurityError') },
     }))
     await blocked.goto(baseURL + english, { waitUntil: 'networkidle' })
-    await blocked.locator(managerTrigger).click()
+    await manage(blocked)
     await blocked.getByRole('button', { name: 'Add AI Hub' }).click()
     await blocked.keyboard.press('Escape')
     await expect(blocked.locator(trigger('ai-hub'))).toBeVisible()

@@ -1,9 +1,10 @@
-@use './rail-layout';
-
 .viewport {
   position: fixed;
   inset: 0;
   height: var(--viewport-height);
+  // Anchor the form itself, independently of the platform row and shortcuts.
+  --search-top: max(148px, calc(var(--viewport-height) * 0.27 - 12px));
+  @media (max-height: 420px) { --search-top: 132px; }
   isolation: isolate;
   overflow: clip;
 }
@@ -14,16 +15,13 @@
   height: 100%;
   min-width: 0;
   padding-inline: 24px;
-  // Anchor the form itself, independently of the platform row and shortcuts.
-  --search-top: max(148px, calc(var(--viewport-height) * 0.27 - 12px));
   padding-top: var(--search-top);
   padding-bottom: clamp(36px, calc(var(--viewport-height) * 0.12), 130px);
   @media (max-width: 767px) { padding-inline: 16px; }
-  @media (max-height: 420px) { --search-top: 132px; }
   @media (max-width: 639px) { padding-top: calc(var(--search-top) - 4px); }
   @media (max-width: 400px) { padding-top: calc(var(--search-top) - 7px); }
 }
-@include rail-layout.stacked {
+@media (max-width: 800px), (max-height: 399px) {
   .viewport {
     position: relative;
     display: flex;

@@ -1,11 +1,8 @@
 import { useState } from 'react'
 import { Tabs } from '@base-ui/react/tabs'
-import { CalculatorIcon } from '@phosphor-icons/react/dist/csr/Calculator'
 import { QuickAccess } from '../quick-access'
 import { QuickAccessProvider, type QuickData } from '../quick-access-data'
 import { SearchBox } from '../search-box'
-import { RailPanel } from '../side-rails'
-import Calculator from '../tools/calculator'
 import { WallpaperCard } from '../wallpaper-card'
 import { StartCheckbox } from '../ui/choice'
 import { StartButton, StartTextarea } from '../ui/controls'
@@ -126,15 +123,5 @@ export function WallpaperSample() {
       pinLabel={pinned ? 'Unpin After the rain' : 'Pin After the rain'}
       onSelect={() => setSelected(true)} onPin={() => setPinned(value => !value)} />
     <StartNotice>{pinned ? 'Pinned for this preview' : selected ? 'Selected for preview' : 'Choose the image to preview it'}</StartNotice>
-  </div>
-}
-
-export function WidgetSample() {
-  const [active, setActive] = useState<string | null>(null)
-  return <div className={styles.widgetScene}>
-    <RailPanel id="calculator" label="Calculator" icon={<CalculatorIcon size={21} aria-hidden="true" />} side="right"
-      active={active} change={(id, open) => setActive(open ? id : null)}>
-      <Calculator />
-    </RailPanel>
   </div>
 }

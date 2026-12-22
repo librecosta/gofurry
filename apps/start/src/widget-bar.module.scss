@@ -1,0 +1,212 @@
+.stage {
+  --edge: 24px;
+  --bottom: max(24px, env(safe-area-inset-bottom));
+  position: fixed;
+  inset: 0;
+  display: flex;
+  z-index: 2;
+  pointer-events: none;
+  color: var(--overlay-text);
+  :global(html[data-gallery]) & { position: absolute; }
+  :global(html[data-start-material="transparent"]) & { color: var(--transparent-glass-foreground); }
+  @media (max-width: 640px), (max-height: 520px) {
+    --edge: 12px;
+    --bottom: max(12px, env(safe-area-inset-bottom));
+  }
+}
+
+.position {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  min-height: 0;
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.tray {
+  position: relative;
+  display: flex;
+  min-height: 0;
+  max-width: 100%;
+  padding: 8px;
+  border-radius: 24px;
+  pointer-events: auto;
+}
+
+.plate {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  background: var(--overlay-surface);
+  backdrop-filter: var(--start-backdrop-filter, blur(20px) saturate(1.18));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 28%), inset 0 0 0 1px rgb(255 255 255 / 14%),
+    0 6px 22px rgb(12 17 24 / 10%), 0 1px 3px rgb(12 17 24 / 6%);
+  &[data-start-transparent] { background: var(--transparent-glass-background); }
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    background: var(--start-popup-surface, var(--transparent-glass-background));
+  }
+}
+
+.track {
+  display: flex;
+  position: relative;
+  flex-direction: column;
+  gap: 6px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  &::-webkit-scrollbar { display: none; }
+}
+
+.slot { display: grid; flex: none; }
+
+.trigger, .toggle {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  background: transparent;
+  border-radius: 16px;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  outline: 2px solid transparent;
+  outline-offset: -2px;
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
+  &:focus-visible { outline-color: var(--overlay-focus); }
+  &:active svg { opacity: 0.72; }
+  @media (hover: hover) {
+    &:hover svg { transform: translateY(-1px); }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    svg { transition: transform 160ms var(--overlay-easing), opacity 120ms; }
+  }
+}
+
+.trigger[aria-expanded='true']::after {
+  content: '';
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  bottom: 1px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.glyph, .toggle > span:last-child { display: flex; position: relative; pointer-events: none; }
+
+.stage[data-start-widgets='dock'] {
+  align-items: flex-end;
+  justify-content: center;
+  padding-inline: max(12px, env(safe-area-inset-left), env(safe-area-inset-right));
+  .position { padding-bottom: var(--bottom); --away: translateY(100%); }
+  .tray { padding-inline: 6px; }
+  .track { flex-direction: row; gap: 0; overflow: visible; }
+  .trigger {
+    width: 54px;
+    // Keep the magnified top edge clickable without moving the popover anchor.
+    &::before { content: ''; position: absolute; inset: -8px 0 0; }
+  }
+  .trigger:hover svg { transform: none; }
+  .trigger:hover { color: var(--overlay-hover-text); }
+  &[data-still] .trigger:hover { background: var(--overlay-surface-hover); }
+  .trigger[aria-expanded='true']::after { bottom: 0; }
+  .track[data-scroll] { overflow-x: auto; .trigger::before { display: none; } }
+}
+
+.stage[data-edge='left'] {
+  justify-content: flex-start;
+  .position { padding-left: max(var(--edge), env(safe-area-inset-left)); --away: translateX(-100%); }
+}
+.stage[data-edge='right'] {
+  justify-content: flex-end;
+  .position { padding-right: max(var(--edge), env(safe-area-inset-right)); --away: translateX(100%); }
+}
+
+.stage[data-start-widgets='sidebar'] {
+  align-items: center;
+  padding-block: min(76px, 22vh);
+}
+
+.stage[data-start-widgets='floating'] {
+  align-items: flex-end;
+  padding-block: 76px var(--bottom);
+  .tray { margin: 0 0 10px; padding: 0; }
+  .track { gap: 8px; border-radius: 24px; }
+  .trigger, .toggle { border-radius: 50%; }
+  .toggle { order: 1; width: 50px; height: 50px; flex: none; }
+  .trigger[aria-expanded='true']::after { bottom: 4px; }
+  .slot { border-radius: 50%; }
+  .plate { box-shadow: inset 0 1px 1px rgb(255 255 255 / 24%); }
+}
+
+// Keep the bar centered until it would cover the search field or the add-site button.
+@media (max-width: 680px) {
+  :global([data-start-page]) .stage {
+    --clearance: calc(var(--search-top) + 56px);
+    &[data-quick] { --clearance: calc(var(--search-top) + 144px); }
+    &[data-start-widgets='sidebar'] {
+      padding-top: var(--clearance);
+      padding-bottom: clamp(var(--bottom), calc(var(--viewport-height) - var(--clearance) - var(--stack-height)), var(--clearance));
+    }
+    &[data-start-widgets='floating'] { padding-top: var(--clearance); }
+  }
+}
+
+// Only the edge strip is hit-testable while parked. Keyboard focus can also wake the bar.
+@media (hover: hover) and (pointer: fine) {
+  .position[data-auto-hide] {
+    pointer-events: auto;
+    &::before { content: ''; position: absolute; inset: -8px; pointer-events: auto; }
+    transition: transform 210ms var(--overlay-easing);
+    &:not(:hover):not([data-key-focus]):not([data-open]) {
+      transform: var(--away);
+      transition-delay: 620ms;
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .position[data-auto-hide] { transition-duration: 0s; }
+  .trigger:hover svg { transform: none; }
+}
+
+.positioner { z-index: 4; }
+
+// Give glyphs and small labels enough contrast over high-contrast photographs.
+:global(html[data-start-material='frosted']) .plate,
+:global(html[data-start-material='liquid']) .plate,
+.popup {
+  background-image: linear-gradient(var(--overlay-surface), var(--overlay-surface));
+}
+.popup {
+  width: min(312px, var(--available-width, calc(100vw - 24px)));
+  max-height: var(--available-height, calc(var(--viewport-height) - 24px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px;
+  border-radius: var(--radius-medium);
+  transform-origin: var(--transform-origin);
+  scrollbar-width: none;
+  &::-webkit-scrollbar { display: none; }
+}
+.title { flex: 1; margin: 0; font-size: 16px; font-weight: 600; }
+.body { overflow: hidden; overflow: clip; overflow-clip-margin: 3px; }
+.tool {
+  width: 100%;
+  font-family: inherit;
+  font-size: 14px;
+  min-height: 44px;
+  cursor: pointer;
+  svg:last-child { margin-left: auto; }
+}
+.loading, .loadError { display: flex; align-items: center; gap: 7px; min-height: 36px; font-size: 13px; }
+.loading { justify-content: center; }
+.loadError { justify-content: space-between; flex-wrap: wrap; p { margin: 0; } }
+.reload { padding: 5px 8px; }

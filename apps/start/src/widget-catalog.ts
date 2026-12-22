@@ -1,38 +1,46 @@
-import { lazy } from 'react'
+import { lazy, type ComponentType } from 'react'
 import { ChartBarIcon } from '@phosphor-icons/react/dist/csr/ChartBar'
 import { ImagesSquareIcon } from '@phosphor-icons/react/dist/csr/ImagesSquare'
 import { SparkleIcon } from '@phosphor-icons/react/dist/csr/Sparkle'
+import { ToolboxIcon } from '@phosphor-icons/react/dist/csr/Toolbox'
+import { CalculatorIcon } from '@phosphor-icons/react/dist/csr/Calculator'
+import { DiceFiveIcon } from '@phosphor-icons/react/dist/csr/DiceFive'
+import { RulerIcon } from '@phosphor-icons/react/dist/csr/Ruler'
 import type { Locale } from './i18n'
 
-type CategoryLabels = Record<Locale, string>
-type WidgetCategory = { label: CategoryLabels; children?: Record<string, CategoryLabels> }
+export const tools = [
+  { id: 'calculator', Icon: CalculatorIcon, Panel: lazy(() => import('./tools/calculator')) },
+  { id: 'random', Icon: DiceFiveIcon, Panel: lazy(() => import('./tools/random')) },
+  { id: 'units', Icon: RulerIcon, Panel: lazy(() => import('./tools/units')) },
+] as const
 
-export const widgetCategories = {
-  navigation: { label: { zh: '导航', en: 'Navigation' } },
-} satisfies Record<string, WidgetCategory>
+export type Widget = {
+  id: string
+  name: Record<Locale, string>
+  Icon: typeof ToolboxIcon
+} & ({ Panel: ComponentType; tools?: never } | { tools: typeof tools; Panel?: never })
 
 export const widgetCatalog = [{
+  id: 'tools',
+  name: { zh: '工具', en: 'Tools' },
+  Icon: ToolboxIcon,
+  tools,
+}, {
   id: 'ai-hub',
   name: { zh: 'AI Hub', en: 'AI Hub' },
-  description: { zh: '打开常用 AI 平台的官方网页。', en: 'Open the official sites of popular AI platforms.' },
-  category: 'navigation' as keyof typeof widgetCategories,
   Icon: SparkleIcon,
   Panel: lazy(() => import('./tools/ai-hub')),
 }, {
   id: 'asset-hub',
   name: { zh: 'Asset Hub', en: 'Asset Hub' },
-  description: { zh: '常用创作素材与资源网站。', en: 'Creative assets and resource sites.' },
-  category: 'navigation',
   Icon: ImagesSquareIcon,
   Panel: lazy(() => import('./tools/asset-hub')),
 }, {
   id: 'game-data-hub',
   name: { zh: 'Game Data Hub', en: 'Game Data Hub' },
-  description: { zh: '游戏销量、玩家数据与技术资料。', en: 'Game sales, player analytics and technical references.' },
-  category: 'navigation',
   Icon: ChartBarIcon,
   Panel: lazy(() => import('./tools/game-data-hub')),
-}] as const
+}] as const satisfies readonly Widget[]
 
 export type WidgetId = typeof widgetCatalog[number]['id']
 export const registeredWidgets = widgetCatalog.map(widget => widget.id)

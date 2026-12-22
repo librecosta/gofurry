@@ -48,17 +48,18 @@ export function StartContextMenu({ trigger, label, children }: { trigger: ReactE
   </ContextMenu.Root>
 }
 
-export function StartTooltip({ trigger, children, side = 'top' }: {
+export function StartTooltip({ trigger, children, side = 'top', sideOffset = 6, disabled = false }: {
+  sideOffset?: number; disabled?: boolean
   trigger: ReactElement<{ 'aria-describedby'?: string }>; children: ReactNode; side?: ComponentProps<typeof Tooltip.Positioner>['side']
 }) {
   const [open, setOpen] = useState(false)
   const id = useId()
   const transition = useStartMotion(0.16)
   const description = trigger.props['aria-describedby']
-  return <Tooltip.Root open={open} onOpenChange={setOpen}>
+  return <Tooltip.Root disabled={disabled} open={open && !disabled} onOpenChange={setOpen}>
     <Tooltip.Trigger render={trigger} aria-describedby={open ? [description, id].filter(Boolean).join(' ') : description} />
-    <AnimatePresence>{open && <Tooltip.Portal keepMounted>
-      <Tooltip.Positioner side={side} sideOffset={6} collisionPadding={8} className={styles.tooltipPositioner}>
+    <AnimatePresence>{open && !disabled && <Tooltip.Portal keepMounted>
+      <Tooltip.Positioner side={side} sideOffset={sideOffset} collisionPadding={8} className={styles.tooltipPositioner}>
         <Tooltip.Popup id={id} role="tooltip" className={styles.tooltip} render={<motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={transition} />}>
           {children}
         </Tooltip.Popup>

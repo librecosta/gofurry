@@ -29,8 +29,8 @@ import { useThemeReveal } from './theme-reveal'
 import { WallpaperLibrary } from './wallpaper-library'
 import { useWallpaper } from './wallpaper-state'
 import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight'
-import { useRailMessages } from './rail-messages'
-import { useWidgetRails } from './widget-rails-state'
+import { useWidgetMessages } from './widget-messages'
+import { WidgetManager } from './widget-manager'
 import { startMaterials } from './start-materials'
 
 export function StartSettings({ open, setOpen, anchor }: {
@@ -39,8 +39,7 @@ export function StartSettings({ open, setOpen, anchor }: {
   const { locale, themePreference, language, setLanguage, quickAccess, setQuickAccess, showHomepageEntry, setShowHomepageEntry, startMaterial, setStartMaterial, colorTheme, setColorTheme } = useStartPreferences()
   const m = useStartMessages()
   const q = useQuickMessages()
-  const rail = useRailMessages()
-  const { leftEnabled, rightEnabled, setEnabled } = useWidgetRails()
+  const { widgets } = useWidgetMessages()
   const themes = useRef<HTMLDivElement>(null)
   const reveal = useThemeReveal()
   const [library, setLibrary] = useState(false)
@@ -68,6 +67,7 @@ export function StartSettings({ open, setOpen, anchor }: {
           <Tabs.List aria-label={m.settings} activateOnFocus className={styles.tabs}>
             <Tabs.Tab value="basic" className={styles.tab}>{m.basic}{tab === 'basic' && <motion.span layoutId="tab" data-settings-tab-indicator className={styles.tabIndicator} transition={selectionTransition} />}</Tabs.Tab>
             <Tabs.Tab value="advanced" className={styles.tab}>{m.advanced}{tab === 'advanced' && <motion.span layoutId="tab" data-settings-tab-indicator className={styles.tabIndicator} transition={selectionTransition} />}</Tabs.Tab>
+            <Tabs.Tab value="widgets" className={styles.tab}>{widgets}{tab === 'widgets' && <motion.span layoutId="tab" data-settings-tab-indicator className={styles.tabIndicator} transition={selectionTransition} />}</Tabs.Tab>
             <Tabs.Tab value="feedback" className={styles.tab}>{m.feedback.tab}{tab === 'feedback' && <motion.span layoutId="tab" data-settings-tab-indicator className={styles.tabIndicator} transition={selectionTransition} />}</Tabs.Tab>
           </Tabs.List>
           <SettingsPanels>
@@ -101,10 +101,8 @@ export function StartSettings({ open, setOpen, anchor }: {
                   choices={startMaterials.map(value => ({ value, label: m.material[value] }))} />
               </fieldset>
               <label className={styles.quickSetting}>{m.showHomepageEntry}<StartSwitch checked={showHomepageEntry} onCheckedChange={setShowHomepageEntry} /></label>
-              {([['leftEnabled', rail.showOfficial, leftEnabled], ['rightEnabled', rail.showWidgets, rightEnabled]] as const).map(([key, label, checked]) =>
-                <label key={key} className={styles.quickSetting}>{label}<StartSwitch checked={checked} onCheckedChange={value => setEnabled(key, value)} /></label>
-              )}
             </Tabs.Panel>
+            <Tabs.Panel value="widgets" className={styles.panel}><WidgetManager /></Tabs.Panel>
             <Tabs.Panel value="feedback" className={styles.panel}><SettingsFeedback /></Tabs.Panel>
           </SettingsPanels>
         </Tabs.Root></LayoutGroup>

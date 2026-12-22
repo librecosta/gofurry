@@ -3,8 +3,8 @@ import { SearchBox } from './search-box'
 import { QuickAccessProvider } from './quick-access-data'
 import { WallpaperProvider } from './wallpaper-state'
 import { StartBackground } from './start-background'
-import { WidgetRailsProvider } from './widget-rails-state'
-import { SideRails } from './side-rails'
+import { WidgetProvider } from './widget-state'
+import { WidgetBar } from './widget-bar'
 import { useRef, useState } from 'react'
 import { useCurrentAccount } from '@gofurry/account'
 import { write } from '@gofurry/account/client'
@@ -62,13 +62,14 @@ export function App() {
 
   return <>
     <div aria-hidden="true" data-page-dots className={documentStyles.dots} />
-    <QuickAccessProvider><WallpaperProvider><WidgetRailsProvider>
+    <QuickAccessProvider><WallpaperProvider><WidgetProvider>
       <div data-start-page className={styles.viewport}>
         <StartBackground />
         <StartHeader account={{ ...account.entry, checking: account.entry.checking || retrying, onSignIn: signIn }} onLogout={logout} signingOut={pending} />
-        <main className={styles.page}><SearchBox rememberSearch={rememberSearch} /><SideRails /></main>
+        <main className={styles.page}><SearchBox rememberSearch={rememberSearch} /></main>
+        <WidgetBar />
       </div>
-    </WidgetRailsProvider></WallpaperProvider></QuickAccessProvider>
+    </WidgetProvider></WallpaperProvider></QuickAccessProvider>
     <CookieNotice locale={locale} product="start" privacyHref={mainLink('/privacy', locale)} />
   </>
 }

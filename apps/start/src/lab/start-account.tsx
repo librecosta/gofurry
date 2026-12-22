@@ -8,7 +8,7 @@ import { SearchBox } from '../search-box'
 import { StartBackground } from '../start-background'
 import { StartSegmentedControl } from '../ui/choice'
 import { WallpaperProvider, useWallpaper } from '../wallpaper-state'
-import { WidgetRailsProvider } from '../widget-rails-state'
+import { WidgetProvider } from '../widget-state'
 import page from '../page.module.scss'
 import tools from './assets/banner-tools.svg?raw'
 import editorial from './assets/banner-editorial.svg?raw'
@@ -32,9 +32,9 @@ const backgrounds = [
 ]
 
 export function StartAccount() {
-  return <WallpaperProvider preview><WidgetRailsProvider preview>
+  return <WallpaperProvider preview><WidgetProvider preview>
     <QuickAccessProvider previewData={{ version: 1, pinned: [], recent: [] }}><Preview /></QuickAccessProvider>
-  </WidgetRailsProvider></WallpaperProvider>
+  </WidgetProvider></WallpaperProvider>
 }
 
 function Preview() {

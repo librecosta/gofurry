@@ -11,7 +11,8 @@
 .tabs {
   position: relative;
   display: flex;
-  gap: 24px;
+  gap: clamp(8px, 4vw, 20px);
+  @media (max-width: 370px) { gap: 9px; .tab { font-size: 12px; } }
   margin-bottom: 20px;
 }
 
