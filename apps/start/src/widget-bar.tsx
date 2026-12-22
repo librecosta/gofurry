@@ -1,3 +1,4 @@
+import { useQuickAccess } from './quick-access-data'
 import { useRef, useState, type CSSProperties } from 'react'
 import { AnimatePresence, motion, type MotionStyle } from 'motion/react'
 import { Popover } from '@base-ui/react/popover'
@@ -33,7 +34,9 @@ function Bar({ items, side, smart }: { items: readonly Widget[]; side: Side; sma
   const { theme, colorTheme } = useStartPreferences()
   const scope = { 'data-widget-theme': appearance === 'follow' ? theme : appearance, 'data-start-color-theme': colorTheme }
   const floating = layout === 'floating'
-  const [active, setActive] = useState<string | null>(null)
+  const [panel, setActive] = useState<string | null>(null)
+  const { launcher, openLauncher } = useQuickAccess()
+  const active = launcher?.source === 'widget' ? 'quick-access' : panel
   const { root, toggle, expanded, setExpanded, interaction } = useWidgetDisclosure(smart, floating, !!active)
   const glass = useStartSurface('widget')
   const timing = useStartMotion(0.22)
@@ -67,15 +70,16 @@ function Bar({ items, side, smart }: { items: readonly Widget[]; side: Side; sma
       </button>}
       <div className={styles.track} {...wave.events} inert={!expanded} aria-hidden={!expanded || undefined}>
         {items.map((item, index) => <WidgetButton key={item.id} item={item} index={index} count={items.length}
-          scope={scope} side={side} active={active} change={change} frame={wave.frame} expanded={expanded} />)}
+          scope={scope} side={side} active={active} launch={trigger => { setActive(null); openLauncher({ source: 'widget', trigger }) }} change={change} frame={wave.frame} expanded={expanded} />)}
       </div>
       {glass.binding}
     </div>
   </div>
 }
 
-function WidgetButton({ item, index, count, side, active, change, frame, expanded, scope }: {
+function WidgetButton({ launch, item, index, count, side, active, change, frame, expanded, scope }: {
   item: Widget; index: number; count: number; side: Side; active: string | null; expanded: boolean
+  launch: (trigger: HTMLButtonElement) => void
   frame: ReturnType<typeof useDockWave>['frame']
   scope: { 'data-widget-theme': string; 'data-start-color-theme': string }
   change: (id: string, open: boolean, details: Popover.Root.ChangeEventDetails) => void
@@ -87,6 +91,15 @@ function WidgetButton({ item, index, count, side, active, change, frame, expande
   const size = useDockSize(frame, index)
   const anchor = useRef<HTMLSpanElement>(null)
   const delay = Math.min(24, 90 / count) * (expanded ? count - index - 1 : index)
+  const slotStyle = { width: size, height: size, '--delay': delay + 'ms' } as MotionStyle
+  const glyph = <>
+    <span className={styles.glyph}><Icon aria-hidden="true" /></span>
+    {!active && <span className={styles.tip} role="tooltip">{name[locale]}</span>}
+  </>
+  if ('launcher' in item) return <motion.div className={styles.slot} style={slotStyle}>
+    <button type="button" data-widget-trigger={id} className={styles.trigger} aria-label={name[locale]} tabIndex={expanded ? 0 : -1}
+      aria-haspopup="dialog" aria-expanded={open} onClick={event => launch(event.currentTarget)}>{glyph}</button>
+  </motion.div>
   return <Popover.Root open={open} onOpenChange={(value, details) => {
     if (details.reason === 'escape-key' && tool !== null) {
       details.cancel()
@@ -98,10 +111,9 @@ function WidgetButton({ item, index, count, side, active, change, frame, expande
   }}>
     {/* Keep the panel on the resting slot while the real hit target springs back. */}
     <span ref={anchor} aria-hidden="true" className={styles.anchor} style={{ '--index': index } as CSSProperties} />
-    <motion.div className={styles.slot} style={{ width: size, height: size, '--delay': delay + 'ms' } as MotionStyle}>
+    <motion.div className={styles.slot} style={slotStyle}>
       <Popover.Trigger data-widget-trigger={id} className={styles.trigger} aria-label={name[locale]} tabIndex={expanded ? 0 : -1}>
-        <span className={styles.glyph}><Icon aria-hidden="true" /></span>
-        {!active && <span className={styles.tip} role="tooltip">{name[locale]}</span>}
+        {glyph}
       </Popover.Trigger>
     </motion.div>
     {(!active || open) && <AnimatePresence>{open && <Popover.Portal keepMounted {...scope}>

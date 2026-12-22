@@ -15,7 +15,7 @@ type Preferences = {
 type State = Preferences & { version: 2; widgets: WidgetId[] }
 const key = 'gf-widget-rails:INTL'
 const defaults: State = {
-  version: 2, widgets: ['tools'], layout: 'dock', appearance: 'follow',
+  version: 2, widgets: ['tools', 'quick-access'], layout: 'dock', appearance: 'follow',
   floatingPosition: 'bottom-right', sidebarPosition: 'right', autoHide: false, magnification: true,
 }
 

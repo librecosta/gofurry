@@ -7,6 +7,7 @@ export const startSections = [
   ['feedback', 'Feedback'],
   ['navigation', 'Navigation'],
   ['compositions', 'Compositions'],
+  ['launcher', 'Quick Access'],
   ['widgets', 'Widgets'],
   ['catalog', 'Catalog'],
 ] as const

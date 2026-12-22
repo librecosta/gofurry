@@ -139,7 +139,7 @@ test('typing wakes the native field once, leaves sites still and respects editin
   await page.locator('[name=site-name]').pressSequentially('hello')
   await expect(field(page)).toBeHidden()
   await page.keyboard.press('Escape')
-  await expect(page.locator('[data-quick-manager]')).toHaveCount(0)
+  await expect(page.locator('[data-quick-launcher]')).toHaveCount(0)
   await page.mouse.click(12, 300)
   const ime = await context.newCDPSession(page)
   await ime.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Process', code: 'KeyC', windowsVirtualKeyCode: 229 })

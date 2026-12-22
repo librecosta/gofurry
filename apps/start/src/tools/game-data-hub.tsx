@@ -5,7 +5,7 @@ import gamalytic from '../assets/game-data-hub/gamalytic.webp?no-inline'
 import pcGamingWiki from '../assets/game-data-hub/pc-gaming-wiki.webp?no-inline'
 import { NavigationHub, type HubLink } from './navigation-hub'
 
-const links = [
+export const links = [
   { name: { zh: 'Video Game Insights', en: 'Video Game Insights' }, icon: videoGameInsights, href: 'https://app.sensortower.com/vgi' },
   { name: { zh: 'SteamDB', en: 'SteamDB' }, icon: steamdb, href: 'https://steamdb.info/' },
   { name: { zh: 'PlayTracker', en: 'PlayTracker' }, icon: playtracker, href: 'https://playtracker.net/insight/' },

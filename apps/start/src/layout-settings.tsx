@@ -1,10 +1,9 @@
-import { useRef, useState } from 'react'
 import { Radio } from '@base-ui/react/radio'
 import { RadioGroup } from '@base-ui/react/radio-group'
 import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight'
 import { choiceInput } from './choice-input'
 import { positions, useStartPreferences } from './preferences'
-import { QuickDialog } from './quick-access'
+import { useQuickAccess } from './quick-access-data'
 import { useQuickMessages } from './quick-access-messages'
 import { StartRadio, StartSegmentedControl, StartSwitch } from './ui/choice'
 import styles from './settings.module.scss'
@@ -40,11 +39,10 @@ export function SearchSettings() {
   </>
 }
 
-export function QuickSettings() {
+export function QuickSettings({ manage }: { manage?: () => void }) {
   const m = useQuickMessages()
   const { quickAccess, setQuickAccess, quickPosition, quickLines, quickSize, showNames, showAdd, setLayout } = useStartPreferences()
-  const trigger = useRef<HTMLButtonElement>(null)
-  const [open, setOpen] = useState(false)
+  const { openLauncher } = useQuickAccess()
   return <>
     <label className={styles.quickSetting}>{m.toggle}<StartSwitch checked={quickAccess} onCheckedChange={setQuickAccess} /></label>
     {quickAccess && <>
@@ -68,9 +66,8 @@ export function QuickSettings() {
       <label className={styles.quickSetting}>{m.names}<StartSwitch checked={showNames} onCheckedChange={showNames => setLayout({ showNames })} /></label>
       <label className={styles.quickSetting}>{m.showAdd}<StartSwitch checked={showAdd} onCheckedChange={showAdd => setLayout({ showAdd })} /></label>
     </>}
-    <button ref={trigger} type="button" className={styles.wallpaperSetting} aria-haspopup="dialog" onClick={() => setOpen(true)}>
+    <button type="button" className={styles.wallpaperSetting} aria-haspopup="dialog" onClick={event => manage ? manage() : openLauncher({ source: 'settings', editing: true, trigger: event.currentTarget })}>
       {m.title}<CaretRightIcon size={16} aria-hidden="true" />
     </button>
-    <QuickDialog open={open} close={() => setOpen(false)} trigger={trigger} />
   </>
 }

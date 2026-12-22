@@ -10,7 +10,7 @@ import qwen from '../assets/ai-hub/qwen.webp'
 import yuanbao from '../assets/ai-hub/yuanbao.webp'
 import { NavigationHub, type HubLink } from './navigation-hub'
 
-const links = [
+export const links = [
   { name: { zh: 'ChatGPT', en: 'ChatGPT' }, icon: chatgpt, href: 'https://chatgpt.com/' },
   { name: { zh: 'Claude', en: 'Claude' }, icon: claude, href: 'https://claude.ai/' },
   { name: { zh: 'Gemini', en: 'Gemini' }, icon: gemini, href: 'https://gemini.google.com/' },

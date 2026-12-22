@@ -1,0 +1,281 @@
+import { expect, test, type Locator, type Page } from '@playwright/test'
+import { type QuickData } from '../src/quick-model'
+
+const key = 'gf-quick-access:INTL'
+const dialog = (page: Page) => page.locator('[data-quick-launcher]')
+const launch = (page: Page) => page.locator('[data-widget-trigger="quick-access"]')
+const action = (page: Page, name: string) => dialog(page).getByRole('button', { name, exact: true })
+const desktop = (page: Page) => page.locator('[data-quick-access]')
+const icon = (root: Locator, i: number) => root.locator('[data-quick-icon]').nth(i)
+const saved = (page: Page): Promise<QuickData> => page.evaluate(k => JSON.parse(localStorage.getItem(k)!), key)
+const order = (root: Locator) => root.locator('[data-quick-id]').evaluateAll(nodes => nodes.map(el => el.getAttribute('data-quick-id')))
+const gallery = 'http://127.0.0.1:17323/start/lab/ui/?section=launcher'
+
+async function setup(page: Page, count = 12, layout = 'dock', side = 'right', enabled = true) {
+  await page.route('https://**/*', route => route.abort())
+  await page.addInitScript(({ key, count, layout, side, enabled }) => {
+    localStorage.setItem('gofurry.cookieNotice', 'seen')
+    localStorage.setItem('gf-wallpaper:INTL', JSON.stringify({ version: 1, mode: 'off', source: 'official' }))
+    localStorage.setItem('gofurry.start.preferences.v1', JSON.stringify({ quickAccess: enabled }))
+    localStorage.setItem('gf-widget-rails:INTL', JSON.stringify({
+      version: 2, widgets: ['tools', 'quick-access'], layout, sidebarPosition: side, floatingPosition: 'bottom-' + side,
+    }))
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ version: 2,
+      sites: Array.from({ length: count }, (_, i) => ({ id: 'q' + i, name: 'Site ' + i, url: 'https://s' + i + '.example/' })),
+    }))
+  }, { key, count, layout, side, enabled })
+  await page.goto('/start/')
+  await expect.poll(async () => (await saved(page)).version).toBe(3)
+}
+
+async function center(el: Locator): Promise<[number, number]> {
+  const b = (await el.boundingBox())!
+  return [b.x + b.width / 2, b.y + b.height / 2]
+}
+
+async function drag(page: Page, from: Locator, to: Locator | [number, number]) {
+  const target = Array.isArray(to) ? to : await center(to)
+  await page.mouse.move(...await center(from))
+  await page.mouse.down()
+  await page.mouse.move(...target, { steps: 7 })
+  await expect(page.locator('[data-quick-drag]')).toHaveCount(1)
+}
+
+test('mouse sorting, timed merge, existing folder, member reordering and dragging back to root', async ({ page }) => {
+  await setup(page)
+  const root = dialog(page), m = page.mouse
+  const initial = await saved(page)
+  await launch(page).click()
+  await drag(page, icon(root, 0), icon(root, 2))
+  await m.up()
+  expect((await saved(page)).launcherOrder.slice(0, 3)).toEqual(['q1', 'q2', 'q0'])
+  await drag(page, icon(root, 2), icon(root, 1))
+  await expect(root.locator('[data-receiving]')).toHaveCount(1)
+  await m.up()
+  const rename = root.getByRole('textbox', { name: 'Rename' })
+  await rename.fill(' AI ')
+  await rename.press('Enter')
+  const folder = (await saved(page)).folders[0]
+  expect(folder).toMatchObject({ name: 'AI', siteIds: ['q2', 'q0'] })
+  await action(page, 'Back to Quick Access').click()
+  await drag(page, icon(root, 0), icon(root, 1))
+  await expect(root.locator('[data-receiving]')).toHaveCount(1)
+  await m.up()
+  await expect.poll(() => order(root)).toEqual([folder.id, ...initial.launcherOrder.slice(3)])
+  await drag(page, icon(root, 0), icon(root, 1))
+  await page.waitForTimeout(450)
+  await expect(root.locator('[data-receiving]')).toHaveCount(0)
+  await m.up()
+  expect((await saved(page)).launcherOrder[1]).toBe(folder.id)
+  await action(page, 'AI').click()
+  await drag(page, icon(root, 2), icon(root, 0))
+  await m.up()
+  expect((await saved(page)).folders[0].siteIds).toEqual(['q1', 'q2', 'q0'])
+  await drag(page, icon(root, 1), root.locator('[data-quick-out]'))
+  await expect(root.locator('[data-quick-out]')).toHaveAttribute('data-target', 'true')
+  await m.up()
+  await expect(root).not.toHaveAttribute('data-folder')
+  expect((await saved(page)).launcherOrder.slice(0, 3)).toEqual(['q3', folder.id, 'q2'])
+  expect((await saved(page)).desktopOrder).toEqual(initial.desktopOrder)
+  expect(page.context().pages()).toHaveLength(1)
+})
+
+test('leaving a merge, Esc, pointercancel and invalid release never save a transient order', async ({ page }) => {
+  await setup(page, 4)
+  await launch(page).click()
+  const root = dialog(page), before = await saved(page)
+  for (const cancel of ['escape', 'outside', 'pointercancel', 'blur']) {
+    await drag(page, icon(root, 0), icon(root, 3))
+    if (cancel === 'escape') {
+      await expect(root.locator('[data-receiving]')).toHaveCount(1)
+      await page.keyboard.press('Escape')
+    } else if (cancel === 'outside') await page.mouse.move(10, 50)
+    else await page.evaluate(type => window.dispatchEvent(new Event(type)), cancel)
+    await page.mouse.up()
+    await expect(page.locator('[data-quick-drag]')).toHaveCount(0)
+    await expect(root).toBeVisible()
+    expect(await saved(page)).toEqual(before)
+  }
+  expect(page.context().pages()).toHaveLength(1)
+})
+
+test('desktop drag stays independent and turns a single page at a held edge', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 720 })
+  await setup(page, 24)
+  const area = desktop(page), initial = await saved(page)
+  const bounds = (await area.locator('[data-quick-page]').boundingBox())!
+  await drag(page, icon(area, 0), [bounds.x + bounds.width - 4, bounds.y + 26])
+  await expect(area.locator('[data-quick-page]')).toHaveAttribute('data-quick-page', '2')
+  await page.waitForTimeout(570)
+  await expect(area.locator('[data-quick-page]')).toHaveAttribute('data-quick-page', '2')
+  await page.mouse.move(...await center(icon(area, 2)))
+  await page.mouse.up()
+  const data = await saved(page)
+  expect(data.launcherOrder).toEqual(initial.launcherOrder)
+  expect(data.desktopOrder[8]).toBe('q0')
+  expect(data.folders).toEqual([])
+  await page.reload()
+  expect(await saved(page)).toEqual(data)
+  expect(page.context().pages()).toHaveLength(1)
+})
+
+test('menus can group, pin folders alongside members and dissolve, settings switch without nesting', async ({ page }) => {
+  await setup(page, 4)
+  const root = dialog(page)
+  await launch(page).click()
+  await icon(root, 0).click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Create folder with another site' }).click()
+  await action(page, 'Site 1').click()
+  await root.getByRole('textbox').press('Enter')
+  await action(page, 'Back to Quick Access').click()
+  await action(page, 'Edit').click()
+  await action(page, 'Add to desktop · Folder').click()
+  await action(page, 'Close Quick Access').click()
+  await expect(desktop(page).locator('[data-mini]')).toHaveCount(2)
+  await desktop(page).getByRole('button', { name: 'Folder', exact: true }).click()
+  await expect(root).toHaveAttribute('data-folder')
+  await page.keyboard.press('Escape')
+  await expect(root).toHaveCount(0)
+  await launch(page).click()
+  await action(page, 'Quick access settings').click()
+  await expect(page.getByRole('tab', { name: 'Quick access' })).toHaveAttribute('aria-selected', 'true')
+  await expect(root).toHaveCount(0)
+  await page.getByRole('button', { name: 'Manage quick access' }).click()
+  await expect(root).toHaveAttribute('data-editing', 'true')
+  await expect(page.locator('[data-start-preferences]')).toHaveCount(0)
+  await action(page, 'More actions · Folder').click()
+  await page.getByRole('menuitem', { name: 'Dissolve folder' }).click()
+  const data = await saved(page)
+  expect(data.folders).toEqual([])
+  expect(data.launcherOrder).toEqual(['q1', 'q0', 'q2', 'q3'])
+  expect(data.desktopOrder).toEqual(['q0', 'q1', 'q2', 'q3'])
+})
+
+test('the same launcher opens from dock, sidebars and floating with desktop disabled', async ({ page }) => {
+  for (const [layout, side, width, height] of [
+    ['dock', 'left', 1920, 1080], ['sidebar', 'left', 1440, 900], ['sidebar', 'right', 960, 720],
+    ['floating', 'left', 390, 800], ['floating', 'right', 360, 740], ['dock', 'right', 740, 340],
+  ] as const) {
+    await page.setViewportSize({ width, height })
+    await setup(page, 24, layout, side, false)
+    if (layout === 'floating') await page.getByRole('button', { name: 'Show widgets' }).click()
+    await expect(page.locator('[data-start-widgets]')).toHaveAttribute('data-start-widgets', layout)
+    await launch(page).press('Enter')
+    const root = dialog(page)
+    await expect(root.locator('[data-quick-id]')).toHaveCount(24)
+    await expect(root).toBeInViewport({ ratio: .99 })
+    await icon(root, 23).scrollIntoViewIfNeeded()
+    await expect(icon(root, 23)).toBeInViewport({ ratio: .98 })
+    await expect(desktop(page)).toHaveCount(0)
+    await expect(page.locator('[data-widget-panel]')).toHaveCount(0)
+    await action(page, 'Close Quick Access').click()
+    await expect(launch(page)).toBeFocused()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+  }
+})
+
+test('touch scrolling, long press edit, drag and pin are distinct gestures', async ({ browser, baseURL }) => {
+  const page = await browser.newPage({ baseURL, viewport: { width: 360, height: 560 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' })
+  try {
+    await setup(page, 24)
+    await launch(page).tap()
+    const root = dialog(page)
+    const cdp = await page.context().newCDPSession(page)
+    const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', x = 0, y = 0) =>
+      cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] })
+    const [x, y] = await center(icon(root, 0))
+    await send('touchStart', x, y)
+    await page.waitForTimeout(450)
+    await send('touchEnd')
+    await expect(root).toHaveAttribute('data-editing', 'true')
+    await action(page, 'Remove from desktop · Site 0').tap()
+    expect((await saved(page)).desktopOrder).not.toContain('q0')
+    await send('touchStart', x, y)
+    await page.waitForTimeout(450)
+    await send('touchMove', ...await center(icon(root, 2)))
+    await send('touchEnd')
+    await expect.poll(async () => (await saved(page)).launcherOrder[2]).toBe('q0')
+    await action(page, 'Done').tap()
+    const [a, b] = await center(icon(root, 9))
+    await send('touchStart', a, b)
+    await send('touchMove', a, b - 45)
+    await send('touchMove', a, b - 130)
+    await send('touchEnd')
+    await expect.poll(() => root.locator('[data-quick-grid]').evaluate(node => node.scrollTop)).toBeGreaterThan(0)
+    await expect(root).not.toHaveAttribute('data-editing')
+    expect(page.context().pages()).toHaveLength(1)
+  } finally { await page.context().close() }
+})
+
+test('gallery samples isolate real settings and support interactive folder previews', async ({ page }) => {
+  await page.goto(gallery)
+  const root = dialog(page)
+  await page.getByRole('button', { name: 'Edit folder' }).click()
+  await action(page, 'Remove from desktop · ChatGPT').click()
+  await action(page, 'Back to Quick Access').click()
+  await expect(root.locator('[data-quick-folder]')).toHaveCount(3)
+  await action(page, 'Close Quick Access').click()
+  await expect(desktop(page).locator('[data-quick-site]')).toHaveCount(1)
+  await page.getByRole('radio', { name: '4', exact: true }).click()
+  await page.getByRole('button', { name: 'Open launcher' }).click()
+  await drag(page, icon(root, 1), icon(root, 0))
+  await expect(root.locator('[data-receiving]')).toHaveCount(1)
+  await page.mouse.up()
+  await expect(root.getByRole('textbox')).toHaveValue('Folder')
+  expect(await page.evaluate(k => localStorage.getItem(k), key)).toBeNull()
+})
+
+test('adding inside the launcher is opt-in for desktop and a folder edit updates the same site everywhere', async ({ page }) => {
+  await setup(page, 2)
+  await launch(page).click()
+  const root = dialog(page)
+  await action(page, 'Add site').click()
+  await expect(root.getByRole('switch')).not.toBeChecked()
+  await root.getByLabel('Name', { exact: true }).fill('News')
+  await root.getByLabel('URL', { exact: true }).fill('news.example')
+  await action(page, 'Save').click()
+  const news = (await saved(page)).sites[2]
+  await drag(page, icon(root, 2), icon(root, 0))
+  await expect(root.locator('[data-receiving]')).toHaveCount(1)
+  await page.mouse.up()
+  await root.getByRole('textbox').press('Escape')
+  await action(page, 'Add site').click()
+  await expect(root.getByRole('switch')).not.toBeChecked()
+  await root.getByLabel('Name', { exact: true }).fill('Local')
+  await root.getByLabel('URL', { exact: true }).fill('local.example')
+  await action(page, 'Save').click()
+  const local = (await saved(page)).sites[3]
+  await icon(root, 1).click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Edit' }).click()
+  await root.getByLabel('Name', { exact: true }).fill('Today')
+  await root.getByRole('switch').click()
+  await action(page, 'Save').click()
+  await page.goBack()
+  await expect(root).not.toHaveAttribute('data-folder')
+  await page.goBack()
+  await expect(root).toHaveCount(0)
+  await expect(desktop(page).getByRole('link', { name: 'Today' })).toHaveAttribute('href', news.url)
+  const data = await saved(page)
+  expect(data.folders[0].siteIds).toEqual(['q0', news.id, local.id])
+  expect(data.desktopOrder).toEqual(['q0', 'q1', news.id])
+  await page.reload()
+  expect(await saved(page)).toEqual(data)
+})
+
+test('short viewports restore scroll; a folder member can be moved directly to another folder', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 298 })
+  await page.goto(gallery)
+  const root = dialog(page), grid = root.locator('[data-quick-grid]')
+  await page.getByRole('button', { name: 'Open launcher' }).click()
+  const offset = await grid.evaluate(node => { node.scrollTop = node.scrollHeight; return node.scrollTop })
+  expect(offset).toBeGreaterThan(0)
+  await action(page, 'Games').click()
+  await icon(root, 0).click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Move to folder' }).click()
+  await action(page, 'AI').click()
+  await expect(root.locator('[data-quick-site]')).toHaveCount(3)
+  await action(page, 'Back to Quick Access').click()
+  await expect.poll(() => grid.evaluate(node => node.scrollTop)).toBe(offset)
+  await action(page, 'AI').click()
+  await expect(root.locator('[data-quick-site]')).toHaveCount(6)
+})

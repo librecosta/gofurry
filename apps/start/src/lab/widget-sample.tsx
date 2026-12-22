@@ -1,3 +1,4 @@
+import { QuickAccessProvider } from '../quick-access-data'
 import { useState } from 'react'
 import { SlidersIcon } from '@phosphor-icons/react/dist/csr/Sliders'
 import { RowsIcon } from '@phosphor-icons/react/dist/csr/Rows'
@@ -29,7 +30,7 @@ const reference: Widget[] = [
 ]
 
 export function WidgetSample() {
-  return <WidgetProvider preview><Preview /></WidgetProvider>
+  return <WidgetProvider preview><QuickAccessProvider previewData={[]}><Preview /></QuickAccessProvider></WidgetProvider>
 }
 
 function Preview() {

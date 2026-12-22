@@ -22,6 +22,7 @@ import styles from './start.module.scss'
 import { ColorTokensSample } from './start-color-tokens'
 import { ButtonSample, FieldsSample, LoadingSample, NativeSample, PaginationSample, RangeSample, WorkspaceSample, TabsSample, WallpaperSample } from './start-samples'
 import { ComboboxSample, ContextMenuSample, CopySample, SortableSample, ToastSample, TooltipSample } from './start-interaction-samples'
+import { LauncherSample } from './launcher-sample'
 import { WidgetSample } from './widget-sample'
 import type { StartSection } from './sections'
 
@@ -36,6 +37,7 @@ export const startSectionViews = {
   feedback: Feedback,
   navigation: Navigation,
   compositions: Compositions,
+  launcher: Launcher,
   widgets: Widgets,
   catalog: Catalog,
 } satisfies Record<Exclude<StartSection, 'account'>, () => ReactNode>
@@ -174,6 +176,15 @@ function Compositions() {
     <Example heading="Wallpaper card" source="wallpaper-card.tsx" used="Featured and local wallpaper lists"
       code={'<WallpaperCard name={name} media={image} selected={selected} pinned={pinned} previewLabel={previewLabel} pinLabel={pinLabel} onSelect={preview} onPin={pin} />'}>
       <WallpaperSample />
+    </Example>
+  </Section>
+}
+
+function Launcher() {
+  return <Section id="launcher" heading="Quick Access">
+    <Example heading="Launcher and folders" source={[['Launcher', 'quick-launcher.tsx'], ['Desktop', 'quick-access.tsx'], ['Drag', 'quick-drag.ts']]}
+      used="Start desktop, widget bar and quick access settings" code="<QuickAccessProvider>…</QuickAccessProvider>" wide>
+      <LauncherSample />
     </Example>
   </Section>
 }

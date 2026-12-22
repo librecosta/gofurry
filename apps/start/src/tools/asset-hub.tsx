@@ -8,7 +8,7 @@ import openGameArt from '../assets/asset-hub/open-game-art.webp?no-inline'
 import freesound from '../assets/asset-hub/freesound.webp?no-inline'
 import { NavigationHub, type HubLink } from './navigation-hub'
 
-const links = [
+export const links = [
   { name: { zh: 'Pixabay', en: 'Pixabay' }, icon: pixabay, href: 'https://pixabay.com/' },
   { name: { zh: 'Pexels', en: 'Pexels' }, icon: pexels, href: 'https://www.pexels.com/' },
   { name: { zh: 'Poly Haven', en: 'Poly Haven' }, icon: polyHaven, href: 'https://polyhaven.com/' },

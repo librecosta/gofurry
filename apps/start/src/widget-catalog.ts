@@ -1,3 +1,4 @@
+import { SquaresFourIcon } from '@phosphor-icons/react/dist/csr/SquaresFour'
 import { lazy, type ComponentType } from 'react'
 import { ChartBarIcon } from '@phosphor-icons/react/dist/csr/ChartBar'
 import { ImagesSquareIcon } from '@phosphor-icons/react/dist/csr/ImagesSquare'
@@ -18,7 +19,7 @@ export type Widget = {
   id: string
   name: Record<Locale, string>
   Icon: typeof ToolboxIcon
-} & ({ Panel: ComponentType; tools?: never } | { tools: typeof tools; Panel?: never })
+} & ({ launcher: true; Panel?: never; tools?: never } | { Panel: ComponentType; tools?: never } | { tools: typeof tools; Panel?: never })
 
 export const widgetCategories = {
   utilities: { zh: '实用', en: 'Utilities' },
@@ -37,6 +38,13 @@ export const widgetCatalog = [{
   category: 'utilities',
   Icon: ToolboxIcon,
   tools,
+}, {
+  id: 'quick-access',
+  name: { zh: '快捷访问', en: 'Quick Access' },
+  description: { zh: '打开常用网站，整理文件夹和桌面入口。', en: 'Launch sites and organize folders and desktop shortcuts.' },
+  category: 'utilities',
+  Icon: SquaresFourIcon,
+  launcher: true,
 }, {
   id: 'ai-hub',
   name: { zh: 'AI Hub', en: 'AI Hub' },

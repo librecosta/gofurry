@@ -1,6 +1,7 @@
+import { useQuickAccess } from './quick-access-data'
 import { SearchSettings, QuickSettings } from './layout-settings'
 import { cx } from './styles/classes'
-import { useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useImperativeHandle, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { AnimatePresence, LayoutGroup, motion } from 'motion/react'
 import { useStartMotion } from './ui/motion'
 import { Dialog } from '@base-ui/react/dialog'
@@ -49,6 +50,9 @@ export function StartSettings({ open, setOpen, anchor }: {
   const closeButton = useRef<HTMLButtonElement>(null)
   const { preference } = useWallpaper()
   const [tab, setTab] = useState('basic')
+  const pendingQuick = useRef(false)
+  const { settings, openLauncher } = useQuickAccess()
+  useImperativeHandle(settings, () => () => { setTab('quick'); setOpen(true) })
   const layoutId = useId()
   const transition = useStartMotion()
   const selectionTransition = useStartMotion(0.4)
@@ -56,6 +60,10 @@ export function StartSettings({ open, setOpen, anchor }: {
     {!anchor && <Dialog.Trigger ref={gear} aria-label={m.settings} data-start-settings className={cx(controls.header, styles.trigger)}><GearSixIcon size={21} aria-hidden="true" /></Dialog.Trigger>}
     <AnimatePresence onExitComplete={() => {
       if (anchor) setTab('basic')
+      if (pendingQuick.current) {
+        pendingQuick.current = false
+        openLauncher({ source: 'settings', editing: true, trigger: trigger.current })
+      }
       if (pendingLibrary.current) { pendingLibrary.current = false; setLibrary(true) }
     }}>{open && <Dialog.Portal keepMounted>
       <Dialog.Backdrop className={overlay.backdrop} render={<motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={transition} />} />
@@ -103,7 +111,7 @@ export function StartSettings({ open, setOpen, anchor }: {
               <label className={styles.quickSetting}>{m.showHomepageEntry}<StartSwitch checked={showHomepageEntry} onCheckedChange={setShowHomepageEntry} /></label>
             </Tabs.Panel>
             <Tabs.Panel value="search" className={styles.panel}><SearchSettings /></Tabs.Panel>
-            <Tabs.Panel value="quick" className={styles.panel}><QuickSettings /></Tabs.Panel>
+            <Tabs.Panel value="quick" className={styles.panel}><QuickSettings manage={() => { pendingQuick.current = true; setOpen(false) }} /></Tabs.Panel>
             <Tabs.Panel value="widgets" className={styles.panel}><WidgetManager /></Tabs.Panel>
             <Tabs.Panel value="feedback" className={styles.panel}><SettingsFeedback /></Tabs.Panel>
           </SettingsPanels>

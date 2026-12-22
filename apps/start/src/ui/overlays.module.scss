@@ -16,7 +16,12 @@
   outline-style: none;
 }
 
-.context { @include popup-surface.surface($compact: true); }
+.context {
+  @include popup-surface.surface($compact: true);
+  max-height: calc(var(--viewport-height) - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
 
 .menuItem {
   display: flex;

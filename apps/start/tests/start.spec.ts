@@ -198,7 +198,7 @@ test('widget gallery uses isolated layouts and sample sizes without persisting t
   await button(page, 'Manage widgets').click()
   await button(page, 'Add AI Hub').click()
   await page.keyboard.press('Escape')
-  await expect(items).toHaveCount(2)
+  await expect(items).toHaveCount(3)
   await button(page, 'Tools').click()
   await expect(page.locator('[data-tool]')).toHaveCount(3)
   expect(await page.evaluate(() => localStorage.getItem('gf-widget-rails:INTL'))).toBeNull()
@@ -211,11 +211,17 @@ test('workspace gallery previews use the real manager and keep samples out of sa
   for (const count of [0, 1, 4, 12, 24]) {
     await page.getByRole('radiogroup', { name: 'Sample sites' }).getByRole('radio', { name: String(count), exact: true }).click()
     await button(page, 'Manage quick access').last().click()
-    await expect(page.locator('[data-quick-manager]')).toContainText(count + ' / 24')
-    await expect(page.locator('[data-quick-id]')).toHaveCount(count)
-    if (count) await button(page, 'Delete: Site 1').click()
+    await expect(page.locator('[data-quick-launcher]')).toContainText(count + ' / 24')
+    const dialog = page.locator('[data-quick-launcher]')
+    await expect(dialog.locator('[data-quick-id]')).toHaveCount(count)
+    if (count) {
+      await button(page, 'Site 1').click()
+      await page.getByRole('menuitem', { name: 'Delete' }).click()
+      await button(page, 'Delete').click()
+      await expect(dialog.locator('[data-quick-id]')).toHaveCount(count - 1)
+    }
     await page.keyboard.press('Escape')
-    await expect(page.locator('[data-quick-manager]')).toHaveCount(0)
+    await expect(page.locator('[data-quick-launcher]')).toHaveCount(0)
   }
   expect(await page.evaluate(saved => JSON.parse(localStorage.getItem(saved)!), saved)).toEqual({ version: 2, sites: [] })
   expect(await page.evaluate(key => localStorage.getItem(key), key)).toBeNull()

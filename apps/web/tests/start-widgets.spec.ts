@@ -86,7 +86,7 @@ test('one ordered widget list survives layout changes, clearing and later restor
   await tab.goto(baseURL + english)
   const stage = tab.locator(widgets)
   const order = () => stage.locator('[data-widget-trigger]').evaluateAll(buttons => buttons.map(el => el.getAttribute('data-widget-trigger')))
-  await expect.poll(order).toEqual(['tools'])
+  await expect.poll(order).toEqual(['tools', 'quick-access'])
   await expect(stage).toHaveAttribute('data-start-widgets', 'dock')
   await expect(tab.locator('[data-widget-manager-trigger], [data-start-tools]')).toHaveCount(0)
   await manage(page)
@@ -101,7 +101,9 @@ test('one ordered widget list survives layout changes, clearing and later restor
   await entry.click()
   await expect(library.getByRole('tab', { name: 'Library' })).toHaveAttribute('aria-selected', 'true')
   const cards = library.locator('[data-widget-card]')
-  await expect(cards).toHaveCount(4)
+  await expect(cards).toHaveCount(5)
+  await action('Remove Quick Access').click()
+  await expect.poll(order).toEqual(['tools'])
   await action('Navigation').hover()
   const hook = library.locator('[data-widget-category-preview]')
   await expect(hook).toHaveCSS('opacity', '1')
@@ -807,7 +809,7 @@ test('invalid storage restores defaults and denied storage still supports widget
   await page.addInitScript(storageKey => localStorage.setItem(storageKey, '{bad'), key)
   await page.goto(english, { waitUntil: 'networkidle' })
   await expect(page.locator(trigger('tools'))).toBeVisible()
-  await expect(page.locator(widgets).getByRole('button')).toHaveCount(1)
+  await expect(page.locator(widgets).getByRole('button')).toHaveCount(2)
 
   const context = await browser.newContext()
   try {
