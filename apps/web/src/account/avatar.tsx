@@ -1,9 +1,10 @@
 import { type CSSProperties, useLayoutEffect, useRef, useState } from 'react'
+import type { AvatarImages } from './profile'
 import amber from '../main/ui/avatar/amber.svg?no-inline'
 import styles from './avatar.module.scss'
 
 export type AvatarShape = 'square' | 'soft-square' | 'circle'
-export type AvatarImages = { small: string; medium: string; large: string }
+export type { AvatarImages } from './profile'
 
 type Props = {
   avatar?: AvatarImages | null

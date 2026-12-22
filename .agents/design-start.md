@@ -2,6 +2,8 @@
 
 Start is a wallpaper-first workspace. Search is the primary control. Keep shortcuts and widgets compact and legible over plain backgrounds, bright images and dark images.
 
+During migration, keep the original workspace as the reference. The [standalone client](../apps/start/src/) uses its own [styles](../apps/start/src/styles/) and [controls](../apps/start/src/ui/). Store only local appearance, language, homepage visibility and city preferences in `gofurry.start.preferences.v1`. Keep the center and sides empty until their features move.
+
 ## Appearance
 
 [Start styles](../apps/web/src/start/styles/) own the document, semantic tokens, palettes and surfaces. SSR selects the style sheet and restores the palette and material before hydration. Portals inherit the active document. System, Light and Dark are independent of the palette and wallpaper. Preserve the existing preference keys, including historical suffixes.
@@ -16,4 +18,4 @@ Use the shared combobox for filtered options. Weather owns city queries, composi
 
 ## Review
 
-Open `/lab/ui/start` on the development server. Use shareable sections such as `?section=overlays`. Show working components, source and actual consumers in the existing gallery. Check light and dark appearances, each material, keyboard navigation, constrained widths and heights, and a real wallpaper. Keep Gallery preferences isolated.
+Compare `/lab/ui/start` on Web with `/start/lab/ui/` on standalone Start. Both galleries are development-only. Use shareable sections such as `?section=overlays`. Show working components, source and actual consumers in the existing gallery. Check light and dark appearances, each material, keyboard navigation, constrained widths and heights, and a real wallpaper. Keep Gallery preferences isolated.

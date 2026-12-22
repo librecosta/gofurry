@@ -1,0 +1,15 @@
+.avatar {
+  display: inline-block;
+  flex: none;
+  width: var(--avatar-display-size, var(--avatar-size));
+  aspect-ratio: 1;
+  overflow: hidden;
+  vertical-align: middle;
+  background: var(--selected, var(--overlay-selected-surface));
+
+  &[data-shape='circle'] { border-radius: 50%; }
+  &[data-shape='soft-square'] { border-radius: 12%; }
+  img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  [data-default] { background: color-mix(in srgb, #f0b564 42%, var(--page-background)); }
+  [data-state='loading'] { opacity: 0; }
+}

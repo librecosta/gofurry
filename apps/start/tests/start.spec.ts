@@ -1,0 +1,158 @@
+import { expect, test, type Page } from '@playwright/test'
+
+const key = 'gofurry.start.preferences.v1'
+const guest = { authenticated: false }
+const signed = { authenticated: true, uid: 85730461, display_name: 'Cedar', session_tag: 'fixture', avatar: null }
+const headers = { 'X-GoFurry-Content-Mode': 'SFW' }
+const city = { city_id: '1815286', name: 'Chengdu', names: { en: 'Chengdu', zh: '成都' }, admin: 'Sichuan', country_code: 'CN' }
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
+const radio = (page: Page, name: string) => page.getByRole('radio', { name, exact: true })
+
+test.beforeEach(async ({ page }) => {
+  await page.route('**/api/v1/me', route => route.fulfill({ json: guest }))
+  await page.route('**/api/v1/start/weather?*', route => route.fulfill({ status: 503 }))
+})
+
+test('corrupt preferences, browser language and in-place changes', async ({ page }) => {
+  await page.addInitScript(key => {
+    Object.defineProperty(navigator, 'languages', { value: ['zh-SG'] })
+    if (!localStorage.getItem(key)) localStorage.setItem(key, '{')
+  }, key)
+  await page.goto('./')
+  const root = page.locator('html')
+  await expect(root).toHaveAttribute('lang', 'zh-Hans')
+  await expect(root).toHaveAttribute('data-start-material', 'frosted')
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await expect(root).toHaveAttribute('data-theme', 'dark')
+  await button(page, '设置').click()
+  await radio(page, 'English').click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await expect(root).toHaveAttribute('lang', 'en')
+  await radio(page, 'Light').click()
+  await radio(page, 'Glacier').click()
+  await page.getByRole('tab', { name: 'Advanced' }).click()
+  await radio(page, 'Solid').click()
+  await page.getByRole('switch').click()
+  await expect(page).toHaveURL(/\/start\/$/)
+  await page.reload()
+  await expect(root).toHaveAttribute('data-start-material', 'solid')
+  await expect(root).toHaveAttribute('data-start-color-theme', 'glacier')
+  await expect(root).toHaveAttribute('data-theme', 'light')
+  await expect(root).toHaveAttribute('lang', 'en')
+  await expect(page.locator('[data-start-homepage]')).toHaveCount(0)
+  expect(await page.context().cookies()).toEqual([])
+})
+
+test('weather and session failures stay local without modern helpers', async ({ page }) => {
+  await page.addInitScript(() => {
+    for (const [target, names] of [
+      [Object, ['hasOwn']], [Array.prototype, ['at']], [URL, ['parse']],
+      [AbortSignal, ['any', 'timeout']], [AbortSignal.prototype, ['reason', 'throwIfAborted']],
+    ] as const) for (const name of names) Reflect.deleteProperty(target, name)
+  })
+  let reads = 0
+  await page.route('**/api/v1/me', route => ++reads === 1 ? route.fulfill({ status: 503 }) : route.fulfill({ json: guest }))
+  await page.goto('./')
+  await button(page, 'Retry').click()
+  await expect(button(page, 'Sign in')).toBeVisible()
+  await page.locator('[data-start-weather]').click()
+  await expect(page.getByText('Weather unavailable', { exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await button(page, 'GoFurry brand').click()
+  await expect(page.getByRole('link', { name: 'Games' })).toHaveAttribute('href', 'http://127.0.0.1:17320/games')
+  await page.keyboard.press('Escape')
+  await button(page, 'Settings').click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  expect(reads).toBe(2)
+})
+
+for (const input of ['mouse', 'keyboard', 'touch']) {
+  test.describe(input, () => {
+    test.use({ hasTouch: input === 'touch', viewport: { width: input === 'touch' ? 360 : 1440, height: 800 } })
+    test('city selection restores appropriate focus', async ({ page }) => {
+      const cities: string[] = []
+      await page.route('**/api/v1/start/weather?*', route => {
+        const id = new URL(route.request().url()).searchParams.get('city_id')
+        cities.push(id ?? 'auto')
+        return route.fulfill({ headers, json: {
+          state: 'ready', location_source: id ? 'manual' : 'ip', city_id: id,
+          location: { city: id ? city.names : { en: 'Shanghai', zh: '上海' } },
+          attribution: { weather_attributions: [] },
+          weather: { temperature_c: 22, condition_code: '101', condition_text: 'Cloudy', fetched_at: new Date().toISOString() },
+        } })
+      })
+      await page.route('**/api/v1/start/cities?*', route => route.fulfill({ headers, json: { state: 'ready', cities: [city] } }))
+      await page.goto('./')
+      const weather = page.locator('[data-start-weather]')
+      await expect(weather).toHaveAttribute('aria-label', /Shanghai/)
+      await weather.click()
+      const choose = button(page, 'Choose city')
+      await choose.click()
+      const search = page.getByRole('combobox')
+      await expect(search).toBeFocused()
+      const picker = page.locator('[data-weather-city-picker]')
+      await expect.poll(() => picker.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+      await search.fill('Cheng')
+      const option = page.getByRole('option')
+      await expect(option).toBeVisible()
+      if (input === 'keyboard') await search.press('Enter')
+      else if (input === 'mouse') await option.click()
+      else await option.tap()
+      await expect(weather).toHaveAttribute('aria-label', /Chengdu/)
+      await expect(choose).toBeVisible()
+      if (input === 'keyboard') await expect(choose).toBeFocused()
+      else await expect(page.locator('[data-start-weather-details]')).toBeFocused()
+      expect(await choose.evaluate(element => element.matches(':focus-visible'))).toBe(input === 'keyboard')
+      expect(cities).toEqual(['auto', city.city_id])
+      await page.keyboard.press('Escape')
+      await expect(weather).toBeFocused()
+    })
+  })
+}
+
+test('sign-in return, avatar, settings and logout use the product session', async ({ page }) => {
+  let active = false
+  await page.route('**/api/v1/me', route => route.fulfill({ json: active ? signed : guest }))
+  await page.route('**/api/v1/auth/login?*', route => {
+    expect(new URL(route.request().url()).searchParams.get('return_to')).toBe('/start/')
+    active = true
+    return route.fulfill({ status: 303, headers: { location: '/start/' } })
+  })
+  await page.route('**/api/v1/auth/logout', route => {
+    expect(route.request().method()).toBe('POST')
+    expect(route.request().headers()['x-gofurry-session']).toBe(signed.session_tag)
+    active = false
+    return route.fulfill({ status: 204 })
+  })
+  await page.goto('./')
+  await button(page, 'Sign in').click()
+  const menu = button(page, 'User menu')
+  await expect(menu.locator('img[data-default]')).toBeVisible()
+  await menu.press('Enter')
+  await expect(page.getByText('Cedar')).toBeVisible()
+  await button(page, 'Preferences').click()
+  await expect(page.locator('[data-start-preferences]')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(menu).toBeFocused()
+  await menu.press('Enter')
+  await button(page, 'Sign out').click()
+  await expect(button(page, 'Sign in')).toBeVisible()
+  expect(await page.evaluate(key => localStorage.getItem(key), key)).not.toContain(signed.session_tag)
+})
+
+test('Gallery supports deep links without changing Start preferences or shipping previews', async ({ page, request }) => {
+  const url = 'http://127.0.0.1:17323/start/lab/ui/'
+  await page.goto(url)
+  for (const name of ['Liquid', 'Transparent', 'Solid', 'Frosted']) {
+    await radio(page, name).click()
+    await expect(page.locator('[data-gallery-material]')).toHaveAttribute('data-gallery-material', name.toLowerCase())
+  }
+  await page.getByRole('link', { name: 'Overlays', exact: true }).click()
+  await expect(page).toHaveURL(url + '?section=overlays')
+  await page.reload()
+  await button(page, 'Open dialog').click()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  expect(await page.evaluate(key => localStorage.getItem(key), key)).toBeNull()
+  expect((await request.get('lab/ui/')).status()).toBe(404)
+})

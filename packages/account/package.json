@@ -1,0 +1,13 @@
+{
+  "name": "@gofurry/account",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./current.ts",
+    "./client": "./client.ts",
+    "./profile": "./profile.ts",
+    "./request-signal": "./request-signal.ts"
+  },
+  "peerDependencies": { "react": "19.3.1" },
+  "devDependencies": { "@types/react": "19.3.3" }
+}

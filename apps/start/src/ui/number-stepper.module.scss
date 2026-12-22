@@ -1,0 +1,11 @@
+.group { display: grid; grid-template-columns: 32px minmax(0, 56px) 32px; gap: 3px; }
+.action { padding: 0; display: grid; place-items: center; }
+.input {
+  width: 100%;
+  min-height: 32px;
+  border-radius: var(--radius-small);
+  text-align: center;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  &:disabled { opacity: 0.55; }
+}

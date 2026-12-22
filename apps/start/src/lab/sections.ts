@@ -1,0 +1,13 @@
+export const startSections = [
+  ['foundation', 'Foundation'],
+  ['account', 'Account'],
+  ['controls', 'Controls'],
+  ['choices', 'Choices'],
+  ['overlays', 'Overlays'],
+  ['feedback', 'Feedback'],
+  ['navigation', 'Navigation'],
+  ['compositions', 'Compositions'],
+  ['catalog', 'Catalog'],
+] as const
+
+export type StartSection = (typeof startSections)[number][0]

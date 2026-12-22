@@ -1,4 +1,7 @@
 .canvas {
-  min-height: 100vh;
-  min-height: 100dvh;
+  position: fixed;
+  inset: 0;
+  height: var(--viewport-height);
+  isolation: isolate;
+  overflow: hidden;
 }

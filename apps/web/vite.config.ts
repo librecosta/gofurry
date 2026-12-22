@@ -34,6 +34,24 @@ export default defineConfig(({ command }) => {
           // The Nitro dev worker receives requests over an internal proxy.
           // Capture the visitor at the public dev listener before that hop.
           server.middlewares.use((req, res, next) => {
+            // Serve the parallel Start client before Nitro normalizes trailing slashes.
+            // Never relay account cookies to the asset server.
+            if (localAPI && req.url?.startsWith('/lab/start-next/') && (req.method === 'GET' || req.method === 'HEAD')) {
+              const assets = request('http://127.0.0.1:17326', {
+                method: req.method, path: req.url, timeout: 10_000,
+                headers: { accept: req.headers.accept ?? '*/*' },
+              }, response => {
+                res.writeHead(response.statusCode ?? 502, response.headers)
+                response.pipe(res)
+              })
+              assets.on('timeout', () => assets.destroy())
+              assets.on('error', () => {
+                if (!res.headersSent) res.writeHead(503, { 'Cache-Control': 'no-store' })
+                res.end('Run task dev:start:integrated')
+              })
+              assets.end()
+              return
+            }
             // Nitro rewrites the authority. Forward these loopback routes before
             // that hop so the API sees the original Host and callback bytes.
             if (localAPI && /^\/api\/v1\/(?:auth\/|me(?:[/?]|$))/.test(req.url ?? '')) {

@@ -3,6 +3,9 @@
 !pnpm-lock.yaml
 !pnpm-workspace.yaml
 !.npmrc
+!packages/
+!packages/account/
+!packages/account/**
 !apps/
 !apps/web/
 !apps/web/package.json

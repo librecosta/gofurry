@@ -1,0 +1,122 @@
+@use 'sass:color';
+@use 'sass:list';
+@use 'sass:map';
+
+// Each mode defines a canvas, glass tint, selected tint, ink, and accent.
+$palettes: (
+  'amber': (
+    light: (#faecd4, #fff1d6, #fbd18d, #39230f, #85501b),
+    dark: (#2a211b, #372719, #604422, #fff0d7, #f5c178),
+  ),
+  'glacier': (
+    light: (#e3eff8, #edf8ff, #bfdef6, #172e47, #2b608c),
+    dark: (#182432, #192d41, #274b68, #e5f3ff, #a8d5fc),
+  ),
+  'dusk': (
+    light: (#efe9f8, #f9f0ff, #e1cef3, #35234a, #69488d),
+    dark: (#241c32, #32243f, #513965, #f6ebff, #dcc0fa),
+  ),
+  'rose': (
+    light: (#fae9eb, #fff1f3, #f6cbd6, #482331, #91445c),
+    dark: (#2d202a, #3b2633, #633746, #ffeaf0, #f8b8ca),
+  ),
+  'lagoon': (
+    light: (#e1f1eb, #ebfcf5, #b9e7da, #183630, #286e61),
+    dark: (#172927, #193633, #26564d, #e2f8f0, #9ee2cc),
+  ),
+  'slate': (
+    light: (#e8ebee, #f0f3f6, #d4dce5, #29323d, #4d6278),
+    dark: (#20262d, #262f38, #404d5d, #ebf1f7, #bbcbdc),
+  ),
+  'sand': (
+    light: (#f3ebdd, #faf3e7, #e7dac3, #3d3528, #766244),
+    dark: (#2b2721, #353026, #524735, #f6eedf, #d9c29e),
+  ),
+  'clay': (
+    light: (#f3e7e0, #fcf0e8, #eccabb, #452e28, #8b5143),
+    dark: (#2c2222, #3c2926, #5d3c34, #f8e9e2, #eeb7a8),
+  ),
+  'indigo': (
+    light: (#e7eaf7, #eef0ff, #ced5f4, #282e52, #4d5e9d),
+    dark: (#1e2238, #262c47, #404b75, #ebefff, #bac7ff),
+  ),
+  'pine': (
+    light: (#e8efe5, #f0f6e9, #d4e4ce, #263b2d, #466b4e),
+    dark: (#202a23, #28372d, #3e5545, #ebf6e9, #bad6b7),
+  ),
+  'cocoa': (
+    light: (#f0e6e0, #f7ede6, #e4cfc2, #3f2e2a, #785745),
+    dark: (#2a2223, #362b29, #55413c, #f7ebe4, #dec0ae),
+  ),
+);
+
+@mixin palette($canvas, $glass, $selected, $ink, $accent, $dark: false) {
+  $surface-alpha: if(sass($dark): 0.72; else: 0.64);
+  --page-background: #{$canvas};
+  --dot-color: #{color.change($accent, $alpha: 0.24)};
+  --text: #{$ink};
+  --accent: #{$accent};
+  --solid-surface: #{$glass};
+  --solid-focus: #{$accent};
+  --glass-surface: #{color.change($glass, $alpha: $surface-alpha)};
+  --overlay-surface-hover: #{color.change($glass, $alpha: 0.80)};
+  --glass-foreground: #{$ink};
+  --overlay-hover-text: #{$ink};
+  --overlay-selected-surface: #{color.change($selected, $alpha: 0.78)};
+  --overlay-selected-text: #{$ink};
+  --overlay-focus: #{$accent};
+  --transparent-glass-background: #{color.change($glass, $alpha: 0.76)};
+  --transparent-glass-hover: #{color.change($glass, $alpha: 0.84)};
+  --transparent-glass-selected: #{color.change($selected, $alpha: 0.90)};
+  --transparent-glass-selected-hover: #{color.change($selected, $alpha: 0.96)};
+  --transparent-glass-foreground: #{$ink};
+  --transparent-glass-muted: #{color.mix($canvas, $ink, $weight: 17%)};
+  --search-chip-background: var(--overlay-surface);
+  --search-chip-hover-background: var(--overlay-surface-hover);
+  --search-chip-text: #{$ink};
+  --search-chip-hover-text: #{$ink};
+  --search-selected-background: var(--overlay-selected-surface);
+  --search-selected-hover-background: var(--transparent-glass-selected);
+  --search-selected-text: #{$ink};
+  --search-selected-hover-text: #{$ink};
+  --search-category-background: var(--search-chip-background);
+  --search-category-hover: var(--search-chip-hover-background);
+  --search-category-selected: var(--search-selected-background);
+  --search-category-selected-hover: var(--search-selected-hover-background);
+  --search-category-selected-text: var(--search-selected-text);
+  --search-category-transparent-selected: var(--transparent-glass-selected);
+  --search-category-transparent-selected-hover: var(--transparent-glass-selected-hover);
+  --search-category-transparent-selected-text: var(--transparent-glass-foreground);
+  --search-input-background: #{color.change($glass, $alpha: 0.76)};
+  --search-input-focus-background: var(--overlay-surface-hover);
+  --search-input-text: #{$ink};
+  --search-input-placeholder: var(--transparent-glass-muted);
+  --search-focus-ring: #{$accent};
+
+  @if $dark {
+    --transparent-glass-brand-background: #{color.change($selected, $alpha: 0.76)};
+  }
+}
+
+@mixin emit($mode) {
+  @each $name, $modes in $palettes {
+    &[data-start-color-theme='#{$name}'] {
+      @include palette($dark: $mode == dark, map.get($modes, $mode)...);
+    }
+  }
+}
+
+// Stable swatches show each palette's canvas and accent in the current mode.
+@mixin swatches($mode) {
+  [data-color-swatch='original'] {
+    --swatch-base: #{if(sass($mode == dark): #1d1f22; else: #f2e3d0)};
+    --swatch-accent: #{if(sass($mode == dark): #cbd5e1; else: #7c2d12)};
+  }
+  @each $name, $modes in $palettes {
+    $values: map.get($modes, $mode);
+    [data-color-swatch='#{$name}'] {
+      --swatch-base: #{list.nth($values, 1)};
+      --swatch-accent: #{list.nth($values, 5)};
+    }
+  }
+}

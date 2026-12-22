@@ -8,6 +8,8 @@ GoFurry runs one catalog and one database. English uses the root paths and Simpl
 
 SSR reads the public API over the configured service origin. Browser catalog reads and interactions use explicit same-origin Web relays. The edge forwards visitor location and weather to the API with the verified client address. Preserve the direct peer and forwarding contract. Only trusted proxies can supply a visitor address. The read credential and interaction key stay server-side.
 
+The parallel [Start client](../apps/start/) uses React and Vite without SSR or the Web router. Both shells use [the same account client](../packages/account/) for foreground session reads, sign-in and guarded writes. The original Start remains the production entry.
+
 ## API and data
 
 The [Go API](../services/api/internal/) is a Fiber modular monolith. Keep [route groups, URL mapping and health](../services/api/routers/) separate from handlers and domain packages. Preserve Go JSON v2 and jsontext wire behavior. Use route templates, request IDs and bounded error classes in logs. Exclude credentials, bodies, cookies, query strings and raw errors.

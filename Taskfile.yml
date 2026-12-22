@@ -51,6 +51,10 @@ tasks:
     desc: Run standalone Start on port 17323
     cmds:
       - pnpm --filter @gofurry/start dev
+  dev:start:integrated:
+    desc: Serve Start under the local Web origin at /lab/start-next/
+    cmds:
+      - pnpm --filter @gofurry/start dev --mode integrated
   stop:start:
     desc: Stop this checkout's standalone Start dev and preview servers
     cmds:
@@ -157,12 +161,14 @@ tasks:
       - task: check:api
       - task: check:edge
       - pnpm --filter @gofurry/web typecheck
+      - task: check:start
   check:build:
     desc: Verify the API and SSR build with the native toolchain
     cmds:
       - task: check:fast
       - go -C services/api build -o ../../bin/api{{exeExt}} ./cmd/api
       - pnpm --filter @gofurry/web build
+      - task: build:start
   check:web:
     cmds:
       - pnpm --filter @gofurry/web test:e2e

@@ -9,7 +9,7 @@ const checkout = normalize(root).replace(/\/$/, '') + '/'
 const ports = { web: 17320, api: 17321 }
 const target = process.argv[2]
 if (target && target !== 'start' && !Object.hasOwn(ports, target)) throw new Error('Use stop-dev.mjs [web|api|start]')
-const selected = target === 'start' ? [['start', 17323], ['start-preview', 17325]]
+const selected = target === 'start' ? [['start', 17323], ['start-preview', 17325], ['start-integrated', 17326]]
   : target ? [[target, ports[target]]] : Object.entries(ports)
 const run = (file, args) => execFileSync(file, args, { encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }).trim()
 

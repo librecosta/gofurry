@@ -1,6 +1,7 @@
 packages:
   - apps/start
   - apps/web
+  - packages/account
   - services/edge
 
 allowBuilds:
