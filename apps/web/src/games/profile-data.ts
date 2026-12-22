@@ -58,6 +58,7 @@ export type GameRequirements = {
 }
 type Requirements = { minimum?: string; recommended?: string }
 export type Profile = Related & {
+  content_rating?: 'sfw' | 'nsfw'
   restricted?: boolean
   first_published_at?: string
   interactions?: boolean

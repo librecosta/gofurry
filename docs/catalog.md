@@ -20,9 +20,10 @@ Detail views and outbound clicks pass through a same-origin Web relay. Keep Orig
 
 English uses unprefixed paths. Simplified Chinese uses `/zh`. Direct requests retain their language. Missing translations follow the actual fallback language and index rules. Generate title, description, canonical URL, real alternate languages, sharing fields and JSON-LD from the same eligible SSR data. Check client navigation for stale head entries.
 
-- Public indexing and the sitemap include safe detail pages for both reviewed ratings. Discovery remains SFW by default. The homepage graph links LibreCosta to the GoFurry website. Third-party games and sites keep their own identities. Use a shareable cover or the [brand image](../apps/web/public/brand/gofurry-og.png).
-- Keep Start, filtered and search states, legal pages under review and private responses out of the index. Announcements resolve within their parent game. Calendar drawers do not create separate indexed pages.
-- Preserve accepted campaign parameters in the browser, outside business filters and canonical URLs. Continue rejecting invalid business arguments. Follow [signed content mode](main-content-confirmation.md) for private responses.
+- Index the localized home, Start, information and legal pages, channel overviews, default directories, game calendar and collections, published profiles and publicly readable yearbooks. The sitemap uses the same routes and actual published translations. The yearless channel shortcuts redirect to the current year. Rankings, calendar drawers and game announcements have no separate document URL.
+- Use the same public head for signed-in and anonymous visits. Keep SFW discovery as the default. Both reviewed ratings have public detail pages. The API returns the stored `content_rating` alongside the access-dependent `restricted` flag. Share only eligible SFW covers, logos and website destinations. Use the brand preview for restricted resources even after unlocking. A site archive behind the confirmation boundary has no public head or sitemap entry. Never infer explicit page content from the preference or broad rating.
+- Keep campaigns in the browser. Canonicalize equivalent sorts and views to the clean URL. Keep search, filters, cursor states, missing translations, accounts and development pages out of the index. Serve actual HTTP errors without structured data. HTML uses a single robots meta tag. API and server function responses use `X-Robots-Tag`.
+- The homepage links LibreCosta to the GoFurry website. Third-party entities retain their own identities. Use [the metadata helper](../apps/web/src/catalog/metadata.ts) and [signed content mode](main-content-confirmation.md) without changing private cache boundaries.
 
 ## External visits
 

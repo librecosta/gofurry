@@ -6,7 +6,7 @@ import { notFound, redirect } from '@tanstack/react-router'
 import { defaultLocale } from '../locale-path'
 import type { Locale } from '../locale-path'
 import { readSiteDetail, type SiteDetail } from './detail-server'
-import { errorHead, websiteMetadata } from './metadata'
+import { errorHead, pageTitle, publicSummary, websiteMetadata } from './metadata'
 import { entityPath, isPublicID } from './public-path'
 import styles from './detail.module.scss'
 
@@ -32,25 +32,27 @@ export async function loadSiteDetail(params: CatalogParams, pathname: string, se
 export function detailHeaders(data: DetailPageData | undefined): Record<string, string> {
   return data?.state === 'published' && data.detail.localizations.some(item => item.locale === data.locale)
     ? { 'Cache-Control': 'public, max-age=0, must-revalidate' }
-    : { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' }
+    : { 'Cache-Control': 'no-store' }
 }
 
 export function detailHead(data: DetailPageData | undefined) {
   if (!data) return {}
   if (data.state !== 'published') return errorHead(data.locale, data.state)
-  const { detail, locale, mode, origin } = data
+  const { detail, locale, origin } = data
   const zh = locale === 'zh'
   const display = detail.localizations.find(entry => entry.locale === locale) ?? detail.localizations[0]
   const name = display.name
   const category = detail.primaryCategory
   const url = new URL(entityPath('sites', detail.public_id, detail.slug, locale), origin).href
-  const official = detail.visitAllowed && !detail.restricted ? detail.addresses.find(a => a.kind === 'primary')?.url : undefined
+  // Unlocking a visit must never make its destination or artwork a public preview.
+  const shareable = detail.contentRating === 'sfw' && detail.visitAllowed && !detail.restricted
+  const official = shareable ? detail.addresses.find(a => a.kind === 'primary')?.url : undefined
   return websiteMetadata({
-    locale, mode, url, languages: detail.localizations.map(item => item.locale),
-    title: name + (zh ? ' · 网站资料 · GoFurry' : ' · Site Profile · GoFurry'),
-    description: display.summary?.trim() || (zh ? `查看 GoFurry 收录的${name}资料与运营状态。` : `View the GoFurry profile and operating status of ${name}.`),
+    locale, url, languages: detail.localizations.map(item => item.locale),
+    title: pageTitle(name),
+    description: publicSummary(display.summary, zh ? `查看${name}的网站资料与运营状态。` : `Explore the website profile and operating status of ${name}.`),
     keywords: [name, ...(category ? [categories[category][locale]] : []), zh ? '兽圈网站' : 'furry websites'],
-    cover: detail.visitAllowed && !detail.restricted ? detail.cover : undefined,
+    cover: shareable ? detail.cover ?? detail.logo : undefined,
     entity: { '@type': 'WebSite', name, url: official },
     breadcrumbs: [...siteBreadcrumbs(locale, category), { label: name, href: url }],
   })

@@ -31,7 +31,7 @@ test('channel yearbook uses a temporary current-year redirect, localized reports
       if (base === preview) {
         expect(report.headers()['cache-control']).toBe('private, no-store')
         expect(report.headers().vary).toMatch(/cookie/i)
-        expect(report.headers()['x-robots-tag']).toMatch(/noindex/i)
+        expect(report.headers()['x-robots-tag']).toBeUndefined()
 
         await setContentMode(reader, preview, 'SFW')
         const accepted = await reader.get(entry, { maxRedirects: 0 })
@@ -163,10 +163,10 @@ test('Games Yearbook loads bounded releases, discoveries, players and official a
 
 test('published yearbook is indexed in its own locale and linked from the Site', async ({ request, browser }) => {
   for (const [base, origin, prefix, locale, title] of [
-    [sfw, 'https://sfw.catalog.example', '/zh', 'zh', '示例社区 · 2025 年站点年鉴'],
-    [sfw, 'https://sfw.catalog.example', '', 'en', 'Example Community · 2025 Site Yearbook'],
-    [preview, preview, '', 'en', 'Example Community · 2025 Site Yearbook'],
-    [preview, preview, '/zh', 'zh', '示例社区 · 2025 年站点年鉴'],
+    [sfw, 'https://sfw.catalog.example', '/zh', 'zh', '示例社区 - 2025 年站点年鉴'],
+    [sfw, 'https://sfw.catalog.example', '', 'en', 'Example Community - 2025 Site Yearbook'],
+    [preview, preview, '', 'en', 'Example Community - 2025 Site Yearbook'],
+    [preview, preview, '/zh', 'zh', '示例社区 - 2025 年站点年鉴'],
   ]) {
     const response = await request.get(base + prefix + yearbook, {
       headers: { Cookie: 'gf-locale=en; gf-theme=dark', 'Accept-Language': 'fr', 'X-Forwarded-Host': 'untrusted.example' },
@@ -176,7 +176,7 @@ test('published yearbook is indexed in its own locale and linked from the Site',
     expect(response.headers()['vary']).toMatch(/cookie/i)
     const html = await response.text()
     expect(html).toContain(`<html lang="${locale}"`)
-    expect(html).toContain(`<title>${title} · GoFurry</title>`)
+    expect(html).toContain(`<title>${title} - GoFurry</title>`)
     expect(html).toContain(`rel="canonical" href="${origin}${prefix}${yearbook}"`)
     expect(html).not.toContain('untrusted.example')
     expect(html).not.toContain('PRIVATE-FIXTURE')

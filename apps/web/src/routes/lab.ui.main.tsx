@@ -22,7 +22,7 @@ export const Route = createFileRoute('/lab/ui/main')({
     const { readContentSamples } = await import('../lab/ui/content-samples')
     return readContentSamples({ data: deps.profile, signal: abortController.signal })
   } : undefined,
-  head: () => ({ meta: [{ title: 'Main Site UI Gallery · GoFurry' }] }),
+  head: () => ({ meta: [{ title: 'Main Site UI Gallery - GoFurry' }] }),
   component: import.meta.env.DEV ? lazy(async () => ({ default: (await import('../lab/ui/main')).MainGallery })) : undefined,
   errorComponent: import.meta.env.DEV ? ErrorComponent : undefined,
 })

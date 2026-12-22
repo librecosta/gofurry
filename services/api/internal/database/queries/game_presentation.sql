@@ -6,7 +6,7 @@ WITH work AS MATERIALIZED (
  SELECT s.* FROM game_sources s JOIN work g ON s.game_id=g.id
  ORDER BY s.active DESC,s.platform_code,s.external_key LIMIT 16
 )
-SELECT g.public_id,g.slug,(NOT catalog_public_rating(g.content_rating))::boolean AS restricted,preferred.id AS preferred_source,game_published_text(g.id)::jsonb AS localizations,
+SELECT g.public_id,g.slug,g.content_rating,(NOT catalog_public_rating(g.content_rating))::boolean AS restricted,preferred.id AS preferred_source,game_published_text(g.id)::jsonb AS localizations,
  (SELECT published_information FROM games WHERE id=g.id)::jsonb AS information,
  coalesce((SELECT jsonb_agg(jsonb_build_object('locale',p.locale,'description',p.description) ORDER BY p.locale)
   FROM game_published_localizations p WHERE p.game_id=g.id),'[]')::jsonb AS presentation,

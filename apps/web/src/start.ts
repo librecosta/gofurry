@@ -10,12 +10,14 @@ const catalogVisibility = createMiddleware().server(async ({ request, next }) =>
   const result = await next()
   const headers = result.response.headers
   if (result.response.status === 404) headers.set('Cache-Control', 'no-store')
+  // HTML indexing is owned by the route head. Relays and server functions have no document head.
+  if (path.startsWith('/api/') || path.startsWith('/_serverFn/') || path === '/search/suggestions') {
+    headers.set('X-Robots-Tag', 'noindex')
+  }
+  if (headers.has('Set-Cookie')) headers.set('Cache-Control', 'private, no-store')
   if (!varies) return result
   if (!headers.get('Vary')?.split(',').some(name => name.trim().toLowerCase() === 'cookie')) headers.append('Vary', 'Cookie')
   if (confirmation?.expiresAt || confirmation?.renewalExpiresAt) headers.set('Cache-Control', 'private, no-store')
-  if (confirmation?.mode === 'NSFW') {
-    headers.set('X-Robots-Tag', 'noindex, follow')
-  }
   return result
 })
 

@@ -69,25 +69,23 @@ export async function loadChannelYearbook(channel: YearbookChannel, params: { la
 export function channelYearbookHead(page?: ChannelYearbookPage) {
   if (!page) return {}
   if (page.state !== 'ready') return errorHead(page.locale, page.state)
-  const { channel, locale, year, origin, mode } = page
+  const { channel, locale, year, origin } = page
   const zh = locale === 'zh'
+  const title = zh ? `${year} 兽圈年鉴 - GoFurry` : `${year} Furry Yearbook - GoFurry`
   const copy = channel === 'games' ? {
-    title: zh ? `${year} 兽圈游戏年鉴 · GoFurry` : `${year} Furry Games Yearbook · GoFurry`,
     description: zh ? `回顾 ${year} 年的游戏作品、月度趋势与游戏分布。` : `Explore games recorded for ${year}, monthly trends and the makeup of the GoFurry game catalog.`,
     keywords: [String(year), zh ? '游戏年鉴' : 'games yearbook'],
   } : {
-    title: zh ? `${year} 兽圈网站年鉴 · GoFurry` : `${year} Furry Sites Yearbook · GoFurry`,
     description: zh ? `回顾 ${year} 年 GoFurry 收录的网站、月度趋势与网站分布。` : `Explore sites in the GoFurry catalog for ${year}, with monthly trends and a breakdown of the directory.`,
     keywords: [String(year), zh ? '网站年鉴' : 'sites yearbook'],
   }
-  return websiteMetadata({ ...copy, locale, mode, url: new URL(channelYearbookPath(channel, year, locale), origin).href, collection: true })
+  return websiteMetadata({ ...copy, title, locale, url: new URL(channelYearbookPath(channel, year, locale), origin).href, collection: true })
 }
 
 export function channelYearbookHeaders(page?: ChannelYearbookPage): Record<string, string> {
-  if (page?.state !== 'ready') return { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' }
+  if (page?.state !== 'ready') return { 'Cache-Control': 'no-store' }
   return {
     'Cache-Control': page.mode === 'NSFW' ? 'private, no-store' : 'public, max-age=0, must-revalidate',
     Vary: 'Cookie',
-    ...(page.mode === 'NSFW' ? { 'X-Robots-Tag': 'noindex, follow' } : {}),
   }
 }

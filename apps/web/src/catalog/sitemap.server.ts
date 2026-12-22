@@ -10,10 +10,10 @@ import { validYear, yearbookPath } from '../yearbook/path'
 const sitemapPath = '/sitemap.xml'
 const locales = ['en', 'zh'] as const
 const pagePaths = [
-  '/',
+  '/', '/start',
   ...Object.values(channelDestinations).flatMap(channel => channel.items.map(item => item.path)
     .filter(path => !path.endsWith('/yearbook'))),
-  ...footerInformationGroups.filter(group => group.indexable).flatMap(group => group.pages.map(page => page.path)),
+  ...footerInformationGroups.flatMap(group => group.pages.map(page => page.path)),
 ]
 const cache = 'public, max-age=0, must-revalidate'
 const unavailable = () => new Response('Service unavailable\n', { status: 503, headers: { 'Cache-Control': 'no-store' } })

@@ -25,7 +25,7 @@ import styles from './homepage.module.scss'
 
 export const homeTitle = {
   en: 'GoFurry - Discover Furry Websites, Communities & Games',
-  zh: 'GoFurry — 兽人网站导航、社区发现与游戏资讯',
+  zh: 'GoFurry - 兽人网站导航、社区发现与游戏资讯',
 }
 
 const copy = {

@@ -14,7 +14,8 @@ import (
 )
 
 type GameProfile struct {
-	Restricted bool `json:"restricted,omitzero"`
+	ContentRating string `json:"content_rating"`
+	Restricted    bool   `json:"restricted,omitzero"`
 	Summary
 	GameInformation
 	Taxonomy           []GameTaxonomyLabel      `json:"taxonomy,omitempty"`
@@ -282,6 +283,7 @@ func (s *Service) PublicGameProfile(ctx context.Context, market ChannelMarket, i
 		Summary: p.Summary, GameInformation: p.GameInformation,
 		Sources: []GameProfileSource{}, Related: []RelatedGame{}, NewsStatus: "available",
 	}
+	out.ContentRating = p.contentRating
 	out.Restricted = p.restricted
 	out.Interactions = s.gameInteractions && !p.restricted
 	out.PublishedDetails, out.SystemRequirements, err = readGameSourceRichDetails(ctx, q, p, s.assets, locale, country, egress)

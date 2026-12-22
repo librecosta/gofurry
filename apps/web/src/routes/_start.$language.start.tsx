@@ -1,12 +1,10 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { defaultLocale } from '../locale-path'
-import { startFontPreloads } from '../start/font-preloads'
+import { startHead } from '../start/metadata'
 
 export const Route = createFileRoute('/_start/$language/start')({
   beforeLoad: ({ params, context }) => {
     if ((params.language !== 'en' && params.language !== 'zh') || params.language === defaultLocale()) throw notFound()
   },
-  loader: ({ context }) => context.preferences.locale,
-  head: ({ loaderData: locale }) => ({ links: startFontPreloads(locale), meta: [{ title: locale === 'zh' ? 'GoFurry · 起始页' : 'GoFurry · Start' }, { name: 'robots', content: 'noindex' }] }),
-  headers: () => ({ 'X-Robots-Tag': 'noindex' }),
+  head: ({ match: { context } }) => context.product === 'start' ? startHead(context.preferences.locale, context.origin) : {},
 })

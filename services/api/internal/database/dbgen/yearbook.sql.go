@@ -242,7 +242,7 @@ func (q *Queries) ManagementSiteYearbooks(ctx context.Context, publicID string) 
 }
 
 const publicYearbook = `-- name: PublicYearbook :one
-SELECT e.public_id,s.slug,e.year,e.edition,coalesce(e.revision,0)::integer AS revision,e.document,e.digest,e.published_at,e.updated_at,e.recorded_through,
+SELECT e.public_id,s.slug,s.content_rating,e.year,e.edition,coalesce(e.revision,0)::integer AS revision,e.document,e.digest,e.published_at,e.updated_at,e.recorded_through,
  coalesce((SELECT jsonb_agg(jsonb_build_object('locale',l.locale,'name',l.name) ORDER BY l.locale)
   FROM site_localizations l WHERE l.site_id=s.id),'[]'::jsonb)::jsonb AS current_names
 FROM site_yearbook_editions e JOIN site_public_navigation s ON s.id=e.site_id AND s.public_id=e.public_id
@@ -259,6 +259,7 @@ type PublicYearbookParams struct {
 type PublicYearbookRow struct {
 	PublicID        string             `json:"public_id"`
 	Slug            string             `json:"slug"`
+	ContentRating   string             `json:"content_rating"`
 	Year            int32              `json:"year"`
 	Edition         string             `json:"edition"`
 	Revision        int32              `json:"revision"`
@@ -276,6 +277,7 @@ func (q *Queries) PublicYearbook(ctx context.Context, arg PublicYearbookParams) 
 	err := row.Scan(
 		&i.PublicID,
 		&i.Slug,
+		&i.ContentRating,
 		&i.Year,
 		&i.Edition,
 		&i.Revision,

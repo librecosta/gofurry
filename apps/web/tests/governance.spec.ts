@@ -1,3 +1,5 @@
+import { safeImageURL } from '../src/navigation/data'
+import { publicSummary, websiteMetadata } from '../src/catalog/metadata'
 import { test, expect } from '@playwright/test'
 import { externalURL, isProductURL } from '../src/external-url'
 
@@ -15,7 +17,7 @@ test('English is the default and the URL selects the language', async ({ page })
   await page.getByRole('radio', { name: '简体中文' }).click()
   await expect(page).toHaveURL(new RegExp('/' + alternate + '$'))
   await expect(page.locator('html')).toHaveAttribute('lang', alternate)
-  await expect(page).toHaveTitle('GoFurry — 兽人网站导航、社区发现与游戏资讯')
+  await expect(page).toHaveTitle('GoFurry - 兽人网站导航、社区发现与游戏资讯')
   await expect(page.locator('#homepage-title')).toHaveText(await page.title())
   await expect(graph).toHaveCount(1)
   const entities = await graph.evaluate(element => JSON.parse(element.textContent!)['@graph'])
@@ -156,4 +158,28 @@ test('sponsored clicks follow the confirmed destination even when tracking fails
   await visit.click()
   await expect(page).toHaveURL(target)
   expect(clicks).toEqual([{ placement: 'home.lead', campaign_id: 'campaign', creative_id: 'creative', type: 'click' }])
+})
+
+test('published covers accept current and legacy assets but never signed previews', () => {
+  const base = 'https://assets.example/sites/covers/' + 'a'.repeat(64)
+  for (const extension of ['webp', 'avif']) {
+    const image = base + '.' + extension
+    expect(safeImageURL(image, 'cover')).toBe(image)
+    expect(safeImageURL(image + '?signature=private', 'cover')).toBeUndefined()
+    expect(safeImageURL(image + '#private', 'cover')).toBeUndefined()
+  }
+})
+
+test('public summaries strip formatting without transforming third-party names', () => {
+  const name = 'Studio · “Fox” — A & B | </script>'
+  const description = publicSummary('  **Story** of [狼🐺](https://example.org) <br> and friends.  ', name)
+  expect(description).toBe('Story of 狼🐺 and friends.')
+  expect(publicSummary('<br>', name)).toBe(name)
+  const page = websiteMetadata({
+    title: name + ' - GoFurry', description, keywords: [name], locale: 'en', languages: ['en'],
+    url: 'https://gofurry.com/games/000000000000000b/orbit-game', entity: { '@type': 'VideoGame', name },
+  })
+  expect(page.meta).toContainEqual({ title: name + ' - GoFurry' })
+  expect(page.meta).toContainEqual({ property: 'og:image', content: 'https://gofurry.com/brand/gofurry-og.png' })
+  expect(page.links.map(link => link.rel)).toEqual(['canonical', 'alternate'])
 })

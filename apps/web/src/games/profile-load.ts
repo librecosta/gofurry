@@ -6,7 +6,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { getRequest, setResponseStatus } from '@tanstack/react-start/server'
 import { notFound, redirect } from '@tanstack/react-router'
 import { entityPath, isPublicID } from '../catalog/public-path'
-import { errorHead, websiteMetadata } from '../catalog/metadata'
+import { errorHead, pageTitle, publicSummary, websiteMetadata } from '../catalog/metadata'
 import { pageContext, type PageContext } from '../catalog/public-origin.server'
 import type { CatalogParams } from '../catalog/detail'
 import { defaultLocale } from '../locale-path'
@@ -151,18 +151,18 @@ export async function loadGameProfile(params: CatalogParams, pathname: string, s
 export function profileHead(page?: ProfilePage) {
   if (!page) return {}
   if (page.state !== 'ready') return errorHead(page.locale, page.state)
-  const { profile, origin, id, locale, mode } = page
+  const { profile, origin, id, locale } = page
   const display = profile.localizations.find(c => c.locale === locale) ?? profile.localizations[0]
   const name = display?.name ?? id
   const zh = locale === 'zh'
-  const cover = profile.restricted ? undefined : profile.gallery_presentation?.cover ?? profile.cover
+  const cover = profile.content_rating !== 'sfw' || profile.restricted ? undefined : profile.gallery_presentation?.cover ?? profile.cover
   const platforms = profile.runtime_platforms?.map(system => text[locale][system]) ?? []
   const genres = profile.taxonomy?.filter(term => term.role !== 'tag').map(term => term.name) ?? []
   return websiteMetadata({
-    locale, mode, url: new URL(entityPath('games', id, profile.slug, locale), origin).href,
+    locale, url: new URL(entityPath('games', id, profile.slug, locale), origin).href,
     languages: profile.localizations.map(item => item.locale),
-    title: name + (zh ? ' · 游戏资料 · GoFurry' : ' · Game Details · GoFurry'),
-    description: display?.summary?.trim() || (zh ? `查看 GoFurry 收录的《${name}》及其发行信息。` : `Explore the GoFurry profile and release information for ${name}.`),
+    title: pageTitle(name),
+    description: publicSummary(display?.summary, zh ? `查看游戏《${name}》的发行信息与支持平台。` : `Explore release information and supported platforms for ${name}.`),
     keywords: [name, ...genres.slice(0, 2), ...platforms, zh ? '兽圈游戏' : 'furry games'],
     cover: profileMediaURL(cover?.full_url) ?? profileMediaURL(cover?.thumbnail_url),
     entity: { '@type': 'VideoGame', name, gamePlatform: platforms.length ? platforms : undefined },
@@ -171,7 +171,7 @@ export function profileHead(page?: ProfilePage) {
 
 export function profileHeaders(page?: ProfilePage): Record<string, string> {
   if (page?.state !== 'ready' || !page.profile.localizations.some(c => c.locale === page.locale)) {
-    return { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' }
+    return { 'Cache-Control': 'no-store' }
   }
   return { 'Cache-Control': 'public, max-age=0, must-revalidate' }
 }

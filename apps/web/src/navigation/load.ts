@@ -57,22 +57,21 @@ export function sitesHead(data?: Page) {
   if (data.state !== 'ready') return errorHead(locale, data.state)
   const zh = locale === 'zh'
   const copy = data.page === 'home' ? {
-    title: zh ? '发现兽圈网站 · GoFurry' : 'Discover Furry Websites · GoFurry',
+    title: zh ? '兽圈网站 - GoFurry' : 'Furry Websites - GoFurry',
     description: messages[locale].intro,
     keywords: zh ? ['兽圈网站', '兽人社区', '创作工具'] : ['furry websites', 'furry communities', 'creative tools'],
   } : {
-    title: zh ? '兽圈网站目录 · GoFurry' : 'Furry Website Directory · GoFurry',
+    title: zh ? '兽圈网站目录 - GoFurry' : 'Furry Website Directory - GoFurry',
     description: messages[locale].directoryDescription,
     keywords: zh ? ['兽圈网站', '网站目录'] : ['furry websites', 'furry directory'],
   }
   return websiteMetadata({
-    ...copy, locale, mode: data.mode, url: new URL(path, data.origin).href,
-    collection: true, filtered: !!criteria && !!criteriaQuery(criteria),
+    ...copy, locale, url: new URL(path, data.origin).href,
+    collection: true, filtered: !!criteria && !!criteriaQuery({ ...criteria, sort: undefined }),
   })
 }
 
 export function sitesHeaders(data?: Page): Record<string, string> {
-  if (data?.state !== 'ready') return { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' }
-  return { 'Cache-Control': 'public, max-age=0, must-revalidate',
-    ...(data.criteria && criteriaQuery(data.criteria) ? { 'X-Robots-Tag': 'noindex, follow' } : {}) }
+  if (data?.state !== 'ready') return { 'Cache-Control': 'no-store' }
+  return { 'Cache-Control': 'public, max-age=0, must-revalidate' }
 }

@@ -22,8 +22,8 @@ async function assets(context: BrowserContext, failed = false) {
 
 test('bilingual SSR, canonical URLs, ordered editorial layout and projected data', async ({ request }) => {
   const routes = [
-    [sfw, '/zh/sites', 'zh', '发现兽圈网站', 'https://sfw.catalog.example'], [sfw, '/sites', 'en', 'Discover Furry Websites', 'https://sfw.catalog.example'],
-    [preview, '/sites', 'en', 'Discover Furry Websites', preview], [preview, '/zh/sites', 'zh', '发现兽圈网站', preview],
+    [sfw, '/zh/sites', 'zh', '兽圈网站', 'https://sfw.catalog.example'], [sfw, '/sites', 'en', 'Furry Websites', 'https://sfw.catalog.example'],
+    [preview, '/sites', 'en', 'Furry Websites', preview], [preview, '/zh/sites', 'zh', '兽圈网站', preview],
     [sfw, '/zh/sites/directory', 'zh', '兽圈网站目录', 'https://sfw.catalog.example'], [sfw, '/sites/directory', 'en', 'Furry Website Directory', 'https://sfw.catalog.example'],
     [preview, '/sites/directory', 'en', 'Furry Website Directory', preview], [preview, '/zh/sites/directory', 'zh', '兽圈网站目录', preview],
   ] as const
@@ -34,7 +34,7 @@ test('bilingual SSR, canonical URLs, ordered editorial layout and projected data
     expect(response.headers()['x-robots-tag']).toBeUndefined()
     const html = await response.text()
     expect(html).toContain('<html lang="' + lang + '"')
-    expect(html).toContain('<title>' + title + ' · GoFurry</title>')
+    expect(html).toContain('<title>' + title + ' - GoFurry</title>')
     expect(html).toContain('href="' + origin + path + '"')
     expect(html).toMatch(/hrefLang="(?:en|zh)"/i)
     expect(html).toContain('data-site-id=')
@@ -48,7 +48,8 @@ test('bilingual SSR, canonical URLs, ordered editorial layout and projected data
   expect((await request.get(sfw + '/sites/not-a-public-id', { maxRedirects: 0 })).status()).toBe(404)
   const filtered = await request.get(sfw + '/sites/directory?q=absent%25_')
   expect(filtered.status()).toBe(200)
-  expect(filtered.headers()['x-robots-tag']).toBe('noindex, follow')
+  expect(filtered.headers()['x-robots-tag']).toBeUndefined()
+  expect(await filtered.text()).toContain('name="robots" content="noindex, follow"')
   expect(await filtered.text()).toContain('No sites match these filters.')
   const start = performance.now()
   const homeResponse = await request.get(api + '/api/v1/sites/discovery')

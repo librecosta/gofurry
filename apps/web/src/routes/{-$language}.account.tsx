@@ -1,3 +1,4 @@
+import { excludedHead, pageTitle } from '../catalog/metadata'
 import { createFileRoute, notFound, redirect } from '@tanstack/react-router'
 import { defaultLocale } from '../locale-path'
 import { accountText } from '../account/profile'
@@ -10,10 +11,7 @@ export const Route = createFileRoute('/{-$language}/account')({
     if (language === defaultLocale()) throw redirect({ href: '/account' + location.searchStr, statusCode: 301 })
     return language ?? defaultLocale()
   },
-  headers: () => ({ 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex' }),
-  head: ({ loaderData }) => ({ meta: [
-    { title: accountText[loaderData ?? 'en'].account + ' · GoFurry' },
-    { name: 'robots', content: 'noindex' },
-  ] }),
+  headers: () => ({ 'Cache-Control': 'private, no-store' }),
+  head: ({ loaderData }) => excludedHead(pageTitle(accountText[loaderData ?? 'en'].account)),
   component: AccountPage,
 })

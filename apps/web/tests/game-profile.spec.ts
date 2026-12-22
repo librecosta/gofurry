@@ -60,7 +60,7 @@ test('game profile SSR is bilingual and initial navigation requires no JavaScrip
     const response = await request.get(origin + localizedPath)
     expect(response.status()).toBe(200)
     const html = await response.text()
-    expect(html).toContain('<title>' + label + ' · ' + (lang === 'zh' ? '游戏资料' : 'Game Details') + ' · GoFurry</title>')
+    expect(html).toContain('<title>' + label + ' - GoFurry</title>')
     expect(html).toContain('<html lang="' + lang + '"')
     expect(html).toContain('rel="canonical"')
     expect(html).not.toContain('<video')

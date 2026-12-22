@@ -73,7 +73,7 @@ export function readContentConfirmation(renew = false): Confirmation {
   return { mode, expiresAt: expiry * 1000 }
 }
 
-const privateHeaders = { 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex', Vary: 'Cookie' }
+const privateHeaders = { 'Cache-Control': 'private, no-store', Vary: 'Cookie' }
 
 export function contentPreferenceResponse() {
   return Response.json(readContentConfirmation(true), { headers: privateHeaders })

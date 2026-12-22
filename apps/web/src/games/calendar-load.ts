@@ -1,5 +1,5 @@
 import { calendarCopy as messages } from './calendar-messages'
-import { businessQuery, withCampaign } from '../catalog/campaign'
+import { withCampaign } from '../catalog/campaign'
 import { notFound, redirect } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequest, setResponseHeader, setResponseStatus } from '@tanstack/react-start/server'
@@ -95,7 +95,7 @@ export async function loadCalendar(language: string | undefined, pathname: strin
     throw redirect({ href: withCampaign(path + (query.size ? '?' + query : ''), rawQuery), statusCode: 301, headers: { 'Cache-Control': 'no-store' } })
   }
   const criteria = parseCalendarSearch(search)
-  return { ...await readCalendarPage({ data: { locale, search: criteria }, signal }), locale, search: criteria, filtered: !!businessQuery(rawQuery) }
+  return { ...await readCalendarPage({ data: { locale, search: criteria }, signal }), locale, search: criteria, filtered: Object.keys(criteria).length > 0 }
 }
 
 export function calendarHead(page?: CalendarPageData) {
@@ -104,19 +104,18 @@ export function calendarHead(page?: CalendarPageData) {
   if (page.state !== 'ready') return errorHead(locale, page.state)
   const zh = locale === 'zh'
   return websiteMetadata({
-    locale, mode: page.mode, url: new URL(calendarPath(locale), page.origin).href,
+    locale, url: new URL(calendarPath(locale), page.origin).href,
     filtered: page.filtered, collection: true,
-    title: zh ? '游戏发行与活动日历 · GoFurry' : 'Game Releases and Events · GoFurry',
+    title: zh ? '游戏发行日历 - GoFurry' : 'Game Release Calendar - GoFurry',
     description: messages[locale].description,
     keywords: zh ? ['游戏日历', '游戏发行', '游戏活动'] : ['game calendar', 'game releases', 'events'],
   })
 }
 
 export function calendarHeaders(page?: CalendarPageData): Record<string, string> {
-  if (page?.state !== 'ready') return { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' }
+  if (page?.state !== 'ready') return { 'Cache-Control': 'no-store' }
   return {
     'Cache-Control': page.mode === 'NSFW' ? 'private, no-store' : 'public, max-age=0, must-revalidate',
     Vary: 'Cookie',
-    ...(page.mode === 'NSFW' || page.filtered ? { 'X-Robots-Tag': 'noindex, follow' } : {}),
   }
 }

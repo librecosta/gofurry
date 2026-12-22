@@ -66,9 +66,16 @@ test('campaign parameters preserve destinations without becoming filters', async
     expect(head).toContain('rel="canonical" href="https://sfw.catalog.example' + path + '"')
     expect(head).not.toMatch(/(?:href|content)="[^"]*utm_/)
   }
+  for (const [path, sort] of [['/games/directory', 'name_asc'], ['/sites/directory', 'published_desc']]) {
+    const sorted = await request.get(sfw + path + '?sort=' + sort)
+    expect(sorted.status()).toBe(200)
+    const head = (await sorted.text()).split('</head>')[0]
+    expect(head).toContain('name="robots" content="index, follow, max-image-preview:large"')
+    expect(head).toContain('rel="canonical" href="https://sfw.catalog.example' + path + '"')
+  }
   const filtered = await request.get(sfw + '/games/directory?' + campaign + '&q=Fox', { maxRedirects: 0 })
   expect(filtered.status()).toBe(200)
-  expect(filtered.headers()['x-robots-tag']).toBe('noindex, follow')
+  expect(filtered.headers()['x-robots-tag']).toBeUndefined()
   for (const invalid of ['utm_unknown=foo', 'genre=bad', 'q=Fox&q=Cat', 'after=invalid', 'q=%FF', 'q=%ZZ']) {
     const response = await request.get(sfw + '/games/directory?' + invalid + '&' + campaign)
     expect(response.status(), invalid).toBe(400)
@@ -76,12 +83,12 @@ test('campaign parameters preserve destinations without becoming filters', async
 })
 
 test('SFW and preview SSR, canonical redirects, fallback, and errors', async ({ request }) => {
-  for (const [base, language, prefix, title] of [[sfw, 'zh', '/zh', '发现兽圈游戏'], [preview, 'en', '', 'Discover Furry Games']]) {
+  for (const [base, language, prefix, title] of [[sfw, 'zh', '/zh', '兽圈游戏'], [preview, 'en', '', 'Furry Games']]) {
     const root = await request.get(base + prefix + '/games')
     expect(root.status()).toBe(200)
     const html = await root.text()
     expect(html).toContain('<html lang="' + language + '"')
-    expect(html).toContain('<title>' + title + ' · GoFurry</title>')
+    expect(html).toContain('<title>' + title + ' - GoFurry</title>')
     expect(html).toContain('rel="canonical" href="' + (base === sfw ? 'https://sfw.catalog.example' : preview) + prefix + '/games"')
     expect(html).toContain('property="og:url"')
     expect(html).toContain(base === sfw ? '狐狸图册' : 'Fox Atlas International')
@@ -93,11 +100,12 @@ test('SFW and preview SSR, canonical redirects, fallback, and errors', async ({ 
     expect((await request.get(base + '/games/collections/0000000000000000/stale')).status()).toBe(404)
     const invalid = await request.get(base + '/games/directory?after=invalid')
     expect(invalid.status()).toBe(400)
-    expect(invalid.headers()['x-robots-tag']).toBe('noindex')
+    expect(invalid.headers()['x-robots-tag']).toBeUndefined()
     const filtered = await request.get(base + prefix + '/games/directory?q=Fox')
     expect(filtered.status()).toBe(200)
-    expect(filtered.headers()['x-robots-tag']).toBe('noindex, follow')
-    expect(await filtered.text()).toContain('rel="canonical" href="' + (base === sfw ? 'https://sfw.catalog.example' : preview) + prefix + '/games/directory"')
+    expect(filtered.headers()['x-robots-tag']).toBeUndefined()
+    expect(await filtered.text()).toContain('name="robots" content="noindex, follow"')
+    expect(await filtered.text()).not.toContain('rel="canonical"')
   }
   const path = '/games/collections/' + sfwCollection
   const moved = await request.get(sfw + path + '/old-slug', { maxRedirects: 0 })
@@ -105,7 +113,8 @@ test('SFW and preview SSR, canonical redirects, fallback, and errors', async ({ 
   expect(moved.headers().location).toBe(path + '/fox-volumes')
   const fallback = await request.get(preview + '/zh/games/collections/' + previewCollection + '/fox-volumes')
   expect(fallback.status()).toBe(200)
-  expect(fallback.headers()['x-robots-tag']).toBe('noindex, follow')
+  expect(fallback.headers()['x-robots-tag']).toBeUndefined()
+  expect(await fallback.text()).toContain('name="robots" content="noindex, follow"')
   expect(await fallback.text()).not.toMatch(/rel="canonical"|property="og:url"|hrefLang="zh"/)
   expect(await fallback.text()).toContain('rel="alternate" hrefLang="en" href="' + preview + '/games/collections/' + previewCollection + '/fox-volumes"')
 })

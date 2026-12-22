@@ -1,3 +1,4 @@
+import { metadata, publicHead } from './metadata'
 import { expect, test } from '@playwright/test'
 import { setContentMode } from './content-confirmation'
 
@@ -43,7 +44,7 @@ test('sitemap, canonical metadata and robots use the same anonymous public origi
     expect(locations).toContain(origin + path)
   }
   expect(entries.find(entry => entry.location === origin + sitePath + '/yearbook/2025')?.modified).toMatch(/^\d{4}-\d{2}-\d{2}T/)
-  expect(xml).not.toMatch(/untrusted\.example|000000000000000[fc]|(?:\/zh)?\/(?:terms|privacy|legal|start|search|lab|api)(?:[/<]|$)/)
+  expect(xml).not.toMatch(/untrusted\.example|000000000000000[fc]|(?:\/zh)?\/(?:account|search|lab|api|_serverFn)(?:[/<]|$)/)
   expect(locations).not.toContain(origin + '/zh' + gamePath)
   expect(locations).not.toContain(origin + '/sites/yearbook')
   expect(locations).not.toContain(origin + '/games/yearbook')
@@ -53,22 +54,25 @@ test('sitemap, canonical metadata and robots use the same anonymous public origi
   expect(await robots.text()).toContain('Sitemap: ' + origin + '/sitemap.xml')
   expect(await robots.text()).not.toMatch(/Disallow:.*(?:terms|privacy|legal|start|search)/)
   for (const prefix of ['', '/zh']) {
-    for (const path of ['/terms', '/privacy', '/legal']) {
-      const draft = await request.get(sfw + prefix + path)
-      expect(draft.status()).toBe(200)
-      expect(draft.headers()['x-robots-tag']).toBe('noindex')
-      const html = await draft.text()
-      expect(html).toContain('id="legal-contents-heading"')
-      expect(html).toContain('name="robots" content="noindex"')
-      expect(html).not.toContain('rel="canonical"')
-    }
+    for (const path of ['/terms', '/privacy', '/legal', '/start']) expect(locations).toContain(origin + prefix + path)
   }
-  for (const path of [sitePath, '/zh' + sitePath, '/games/calendar', '/zh/games/yearbook/' + year]) {
-    const ssr = await request.get(sfw + path)
-    expect(ssr.status()).toBe(200)
+  // Resolve only the small loopback fixture, never the production sitemap.
+  expect(new URL(sfw).hostname).toBe('127.0.0.1')
+  for (const location of locations) {
+    const path = new URL(location).pathname
+    const ssr = await request.get(sfw + path, { maxRedirects: 0 })
+    expect(ssr.status(), path).toBe(200)
+    expect(ssr.headers()['x-robots-tag'], path).toBeUndefined()
     const html = await ssr.text()
-    expect(html).toContain(`rel="canonical" href="${origin}${path}"`)
-    expect(html).toContain(`property="og:url" content="${origin}${path}"`)
+    const head = html.split('</head>')[0]
+    expect(head.match(/<link rel="canonical"[^>]*>/g), path).toHaveLength(1)
+    expect(head, path).toContain(`rel="canonical" href="${location}"`)
+    expect(head.match(/<meta name="robots"[^>]*>/g), path).toHaveLength(1)
+    expect(head, path).toContain('name="robots" content="index, follow, max-image-preview:large"')
+    expect(head, path).toContain(`property="og:url" content="${location}"`)
+    expect(head, path).toMatch(/name="description" content="[^"]+"/)
+    if (path.endsWith('/start')) expect(html).toContain('type="search"')
+    if (/\/(terms|privacy|legal)$/.test(path)) expect(html).toContain('id="legal-contents-heading"')
   }
 })
 
@@ -104,13 +108,38 @@ test('Start search preference is independent of the public sitemap and content m
   await setContentMode(context.request, preview, 'NSFW')
   const restricted = await context.request.get(url)
   expect(restricted.status()).toBe(200)
-  expect(restricted.headers()['x-robots-tag']).toMatch(/^noindex/)
+  expect(restricted.headers()['x-robots-tag']).toBeUndefined()
   const privateHead = (await restricted.text()).split('</head>')[0]
-  expect(privateHead).not.toMatch(/name="(?:description|keywords|twitter:image)"|property="og:image"|application\/ld\+json/)
+  expect(privateHead).toContain('gofurry-og.png')
+  expect(privateHead).toContain('application/ld+json')
+  expect(privateHead).not.toContain('guide.example.org')
   const sitemap = await context.request.get(preview + '/sitemap.xml')
   expect(sitemap.status()).toBe(200)
   expect(await sitemap.text()).toBe(await baseline.text())
   expect(await sitemap.text()).toContain('000000000000000k')
+})
+
+test('client navigation replaces the entire public head across details, directory and locale', async ({ page }) => {
+  await page.route('https://**/*', route => route.abort())
+  const home = await page.goto(preview + '/')
+  expect(await publicHead(page, preview + '/')).toEqual(await metadata(page, await home!.text()))
+  await page.getByRole('button', { name: 'Got it' }).click()
+  const link = page.locator('main a[href^="/sites/"]:not([href*="directory"]):not([href*="yearbook"])').filter({ visible: true }).first()
+  const href = await link.getAttribute('href')
+  expect(href).toMatch(/^\/sites\/[a-z0-9]{16}\//)
+  await link.click()
+  const detail = await publicHead(page, preview + href)
+  expect(JSON.parse(detail.script)['@graph'].at(-1).mainEntity['@type']).toBe('WebSite')
+  const refresh = await page.reload()
+  expect(await metadata(page, await refresh!.text())).toEqual(detail)
+  await page.locator('main a[href="/sites/directory"]').first().click()
+  const directory = await publicHead(page, preview + '/sites/directory')
+  expect(directory.title).toBe('Furry Website Directory - GoFurry')
+  await page.getByRole('button', { name: 'Preferences', exact: true }).click()
+  await page.getByRole('radio', { name: '简体中文' }).click()
+  const chinese = await publicHead(page, preview + '/zh/sites/directory')
+  expect(chinese).toMatchObject({ title: '兽圈网站目录 - GoFurry', en: directory.canonical, zh: directory.zh, 'og:locale': 'zh_CN' })
+  expect(chinese).toEqual(await metadata(page, await (await page.request.get(chinese.canonical)).text()))
 })
 
 test('bilingual SSR, published metadata and content preference cache isolation', async ({ request, browser }) => {
@@ -128,7 +157,7 @@ test('bilingual SSR, published metadata and content preference cache isolation',
     expect(vary).toMatch(/(?:^|,\s*)cookie(?:,|$)/i)
     const html = await response.text()
     expect(html).toContain(`<html lang="${locale}"`)
-    expect(html).toContain(`<title>${name} · ${locale === 'zh' ? '网站资料' : 'Site Profile'} · GoFurry</title>`)
+    expect(html).toContain(`<title>${name} - GoFurry</title>`)
     expect(html).toContain(`content="${summary}"`)
     expect(html).toContain(`rel="canonical" href="${origin}${path}"`)
     expect(html).not.toContain('Runtime skeleton')
@@ -236,7 +265,8 @@ test('missing translation keeps the source name and suppresses translated SEO', 
   const response = await request.get(sfw + '/zh' + gamePath)
   expect(response.status()).toBe(200)
   expect(response.headers()['cache-control']).toContain('no-store')
-  expect(response.headers()['x-robots-tag']).toBe('noindex')
+  expect(response.headers()['x-robots-tag']).toBeUndefined()
+  expect(await response.text()).toContain('name="robots" content="noindex, follow"')
   await page.goto(sfw + '/zh' + gamePath)
   await expect(page.getByRole('heading', { name: 'Orbit Game' })).toHaveAttribute('lang', 'en')
   await expect(page.getByText('此页面暂无中文译文。')).toBeVisible()
@@ -256,11 +286,11 @@ test('approved automatic Game profiles render locally and revoked work is absent
     expect(translated.status()).toBe(200)
     expect(translated.headers()['cache-control']).toBe('public, max-age=0, must-revalidate')
     const html = await translated.text()
-    expect(html).toContain('<title>Fixture Starlight · Game Details · GoFurry</title>')
+    expect(html).toContain('<title>Fixture Starlight - GoFurry</title>')
     expect(html).toContain('content="Collected English synopsis."')
     const fallback = await request.get(web + chinese + path)
     expect(fallback.status()).toBe(200)
-    expect(fallback.headers()['x-robots-tag']).toBe('noindex')
+    expect(fallback.headers()['x-robots-tag']).toBeUndefined()
     expect(await fallback.text()).toContain('Fixture Starlight')
     expect((await request.get(web + english + '/games/' + hidden + '/fixture-hidden')).status()).toBe(404)
     expect((await request.get(api + '/api/v1/games/' + hidden)).status()).toBe(404)
@@ -332,7 +362,7 @@ test('real API exposes bounded published DTOs and preserves Start and read bound
   expect(start.status()).toBe(200)
   expect(start.headers()['cache-control']).toBe('private, no-store')
   expect(start.headers().vary).toMatch(/cookie/i)
-  expect(start.headers()['x-robots-tag']).toBe('noindex')
+  expect(start.headers()['x-robots-tag']).toBeUndefined()
 })
 
 test('drafts, archive, malformed IDs, numeric routes and reserved yearbook return real 404', async ({ request }) => {
