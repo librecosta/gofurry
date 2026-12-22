@@ -24,7 +24,7 @@ const messages = {
     browser: '跟随浏览器', retry: '重试', basic: '基础', advanced: '高级', githubLead: '用心打造，开源于 ', githubStop: '。',
     feedback: { tab: '反馈', qq: 'QQ 交流群', telegram: 'Telegram 频道', email: '官方邮箱', copyGroup: '复制 QQ 交流群群号', copyEmail: '复制邮箱地址' },
     copy: { result: '复制结果', copied: '已复制', failed: '复制失败' },
-    material: { label: '视觉材质', frosted: '磨砂玻璃', liquid: '液态玻璃', transparent: '清透玻璃', solid: '纯色卡片' },
+    material: { label: '视觉材质', transparency: '透明度', blur: '模糊强度', refraction: '折射强度', reset: '恢复默认', frosted: '磨砂玻璃', liquid: '液态玻璃', transparent: '清透玻璃', solid: '纯色卡片' },
     showHomepageEntry: '显示设为主页入口',
     homepagePrompt: {
       entry: '设为主页', title: '使用 GoFurry 浏览器扩展',
@@ -55,7 +55,7 @@ const messages = {
     browser: 'Browser default', retry: 'Retry', basic: 'Basic', advanced: 'Advanced', githubLead: 'Made with care. Open source on ', githubStop: '.',
     feedback: { tab: 'Feedback', qq: 'QQ Group', telegram: 'Telegram Channel', email: 'Email', copyGroup: 'Copy QQ Group number', copyEmail: 'Copy email address' },
     copy: { result: 'Copy result', copied: 'Copied', failed: 'Could not copy' },
-    material: { label: 'Visual material', frosted: 'Frosted Glass', liquid: 'Liquid Glass', transparent: 'Transparent Glass', solid: 'Solid' },
+    material: { label: 'Visual material', transparency: 'Transparency', blur: 'Blur strength', refraction: 'Refraction strength', reset: 'Reset to defaults', frosted: 'Frosted Glass', liquid: 'Liquid Glass', transparent: 'Transparent Glass', solid: 'Solid' },
     showHomepageEntry: 'Show Set as homepage shortcut',
     homepagePrompt: {
       entry: 'Set as homepage', title: 'Use the GoFurry browser extension',

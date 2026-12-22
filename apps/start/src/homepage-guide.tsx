@@ -38,7 +38,7 @@ export function HomepageGuide({ open, blocked, setOpen }: {
     {!blocked && <AnimatePresence>{open && <Popover.Portal keepMounted>
       <Popover.Positioner positionMethod="fixed" side="bottom" align="center"
         sideOffset={6} collisionPadding={16} collisionAvoidance={{ side: 'none', align: 'shift', fallbackAxisSide: 'none' }} className={styles.positioner}>
-        <Popover.Popup ref={popup} data-start-homepage-guide className={cx(overlays.menu, styles.popup)}
+        <Popover.Popup ref={popup} data-start-popover data-start-homepage-guide className={cx(overlays.menu, styles.popup)}
           initialFocus={type => type === 'keyboard' ? true : popup.current}
           render={<motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={transition} />}>
           <Popover.Title className={styles.title}>{m.title}</Popover.Title>

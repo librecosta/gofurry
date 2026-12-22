@@ -1,5 +1,6 @@
 export const startSections = [
   ['foundation', 'Foundation'],
+  ['materials', 'Materials'],
   ['account', 'Account'],
   ['controls', 'Controls'],
   ['choices', 'Choices'],

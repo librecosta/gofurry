@@ -22,6 +22,10 @@ html[data-product='start'][data-theme-preference='dark'], [data-widget-theme='da
     @include color-themes.swatches(dark);
   }
 }
+html[data-start-faded], html[data-start-faded] [data-widget-theme] {
+  --start-halo: rgba(var(--transparent-glass-background-rgb), var(--start-ink-halo));
+}
+
 @media (max-width: 767px) { html[data-product='start'] {
   --dot-spacing: 28px;
   --dot-radius: 0.8px;

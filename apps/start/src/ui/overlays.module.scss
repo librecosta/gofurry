@@ -1,3 +1,4 @@
+@use '../styles/material';
 @use '../styles/popup-surface';
 
 .positioner, .tooltipPositioner { z-index: 20; }
@@ -8,6 +9,10 @@
 
 .menu {
   @include popup-surface.surface;
+  &[data-start-popover] {
+    background-color: var(--start-popup-surface, material.panel(glass-surface));
+    backdrop-filter: var(--start-backdrop-filter, material.panel-blur(14px) saturate(1.05));
+  }
   &[data-closed] { pointer-events: none; }
   min-width: 136px;
   padding: 4px;
@@ -88,9 +93,9 @@
   border-radius: var(--radius-medium);
   outline-style: none;
   box-shadow: var(--start-popup-shadow, none);
-  background-color: var(--start-popup-surface, var(--overlay-surface));
+  background-color: var(--start-popup-surface, material.panel(glass-surface));
   color: var(--overlay-text);
-  backdrop-filter: var(--start-backdrop-filter, blur(18px) saturate(1.05));
+  backdrop-filter: var(--start-backdrop-filter, material.panel-blur(18px) saturate(1.05));
   translate: -50% -50%;
   // Keep the dialog centered even while Motion sets an inline transform.
   @supports not (translate: -50% -50%) { transform: translate(-50%, -50%) !important; }

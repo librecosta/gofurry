@@ -33,6 +33,7 @@ import { useWallpaper } from './wallpaper-state'
 import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight'
 import { useWidgetMessages } from './widget-messages'
 import { WidgetManager } from './widget-manager'
+import { MaterialControls } from './material-controls'
 import { startMaterials } from './start-materials'
 
 export function StartSettings({ open, setOpen, anchor }: {
@@ -107,6 +108,7 @@ export function StartSettings({ open, setOpen, anchor }: {
               <fieldset className={styles.field}><legend className={styles.label}>{m.material.label}</legend>
                 <StartSegmentedControl label={m.material.label} value={startMaterial} onChange={setStartMaterial} wrap
                   choices={startMaterials.map(value => ({ value, label: m.material[value] }))} />
+                <MaterialControls />
               </fieldset>
               <label className={styles.quickSetting}>{m.showHomepageEntry}<StartSwitch checked={showHomepageEntry} onCheckedChange={setShowHomepageEntry} /></label>
             </Tabs.Panel>

@@ -35,26 +35,26 @@ function sample(preset: string): QuickData {
   }
 }
 
-export function LauncherSample() {
+export function LauncherSample({ materials = false }: { materials?: boolean }) {
   const [preset, set] = useState('Mixed')
   const { setQuickAccess } = useStartPreferences()
   useLayoutEffect(() => setQuickAccess(true), [])
   return <div className={styles.widgetDemo}>
-    <StartSegmentedControl label="Sample sites" value={preset} onChange={set}
-      choices={['0', '4', '12', '24', 'Mixed'].map(value => ({ value, label: value }))} />
+    {!materials && <StartSegmentedControl label="Sample sites" value={preset} onChange={set}
+      choices={['0', '4', '12', '24', 'Mixed'].map(value => ({ value, label: value }))} />}
     <WallpaperProvider preview><WidgetProvider preview>
       <QuickAccessProvider key={preset} previewData={sample(preset)} previewIcons={icons}>
-        <Preview />
+        <Preview materials={materials} />
       </QuickAccessProvider>
     </WidgetProvider></WallpaperProvider>
   </div>
 }
 
-function Preview() {
+function Preview({ materials }: { materials: boolean }) {
   const { data, openLauncher } = useQuickAccess()
   const [open, setOpen] = useState(false)
   return <>
-    <div className={styles.inline}>
+    {!materials && <div className={styles.inline}>
       {[
         { label: 'Open launcher', editing: false }, { label: 'Edit launcher', editing: true },
         ...(data.folders.length ? [
@@ -65,7 +65,7 @@ function Preview() {
         <StartButton key={label} className={styles.action} onClick={event => openLauncher({
           source: 'gallery', trigger: event.currentTarget, ...options,
         })}>{label}</StartButton>)}
-    </div>
+    </div>}
     <div className={styles.searchScene}>
       <StartSettings open={open} setOpen={setOpen} />
       <Workspace />

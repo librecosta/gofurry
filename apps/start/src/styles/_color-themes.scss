@@ -1,6 +1,7 @@
 @use 'sass:color';
 @use 'sass:list';
 @use 'sass:map';
+@use './material';
 
 // Each mode defines a canvas, glass tint, selected tint, ink, and accent.
 $palettes: (
@@ -58,35 +59,39 @@ $palettes: (
   --accent: #{$accent};
   --solid-surface: #{$glass};
   --solid-focus: #{$accent};
-  --glass-surface: #{color.change($glass, $alpha: $surface-alpha)};
+  @include material.source(glass-surface, color.change($glass, $alpha: $surface-alpha));
   --overlay-surface-hover: #{color.change($glass, $alpha: 0.80)};
   --glass-foreground: #{$ink};
   --overlay-hover-text: #{$ink};
-  --overlay-selected-surface: #{color.change($selected, $alpha: 0.78)};
+  @include material.source(overlay-selected-surface, color.change($selected, $alpha: 0.78));
   --overlay-selected-text: #{$ink};
   --overlay-focus: #{$accent};
-  --transparent-glass-background: #{color.change($glass, $alpha: 0.76)};
+  @include material.source(transparent-glass-background, color.change($glass, $alpha: 0.76));
   --transparent-glass-hover: #{color.change($glass, $alpha: 0.84)};
   --transparent-glass-selected: #{color.change($selected, $alpha: 0.90)};
   --transparent-glass-selected-hover: #{color.change($selected, $alpha: 0.96)};
   --transparent-glass-foreground: #{$ink};
   --transparent-glass-muted: #{color.mix($canvas, $ink, $weight: 17%)};
+  --search-chip-background-rgb: var(--glass-surface-rgb);
+  --search-chip-background-alpha: var(--glass-surface-alpha);
   --search-chip-background: var(--overlay-surface);
   --search-chip-hover-background: var(--overlay-surface-hover);
   --search-chip-text: #{$ink};
   --search-chip-hover-text: #{$ink};
+  --search-selected-background-rgb: var(--overlay-selected-surface-rgb);
+  --search-selected-background-alpha: var(--overlay-selected-surface-alpha);
   --search-selected-background: var(--overlay-selected-surface);
   --search-selected-hover-background: var(--transparent-glass-selected);
   --search-selected-text: #{$ink};
   --search-selected-hover-text: #{$ink};
-  --search-input-background: #{color.change($glass, $alpha: 0.76)};
+  @include material.source(search-input-background, color.change($glass, $alpha: 0.76));
   --search-input-focus-background: var(--overlay-surface-hover);
   --search-input-text: #{$ink};
   --search-input-placeholder: var(--transparent-glass-muted);
   --search-focus-ring: #{$accent};
 
   @if $dark {
-    --transparent-glass-brand-background: #{color.change($selected, $alpha: 0.76)};
+    @include material.source(transparent-glass-brand-background, color.change($selected, $alpha: 0.76));
   }
 }
 

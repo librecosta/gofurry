@@ -1,22 +1,24 @@
+@use './styles/material';
 @use 'sass:color';
 @use 'sass:list';
 @use './styles/color-themes';
 
 @mixin surfaces($plate, $item, $ink, $tip, $label) {
-  --widget-plate: #{$plate};
-  --widget-item: #{$item};
   --widget-ink: #{$ink};
   --widget-tip: #{$tip};
   --widget-label: #{$label};
   --widget-hover: #{color.mix($ink, $item, 12%)};
-  --widget-glass: #{color.change($item, $alpha: 0.86)};
-  --widget-control: #{color.change($plate, $alpha: 0.74)};
-  --widget-clear: #{color.change($plate, $alpha: 0.29)};
-  --widget-liquid: #{color.change($plate, $alpha: 0.18)};
-  --widget-liquid-item: #{color.change($item, $alpha: 0.72)};
+  @include material.source(widget-plate, $plate);
+  @include material.source(widget-item, $item);
 }
 
 .stage {
+  --widget-glass: #{material.tint(widget-item, 0.86)};
+  --widget-control: #{material.tint(widget-plate, 0.74)};
+  --widget-clear: #{material.tint(widget-plate, 0.29)};
+  --widget-liquid: #{material.tint(widget-plate, 0.18)};
+  --widget-liquid-item: #{material.tint(widget-item, 0.72)};
+
   &[data-widget-theme='dark'] { @include surfaces(#171717, #262626, #d4d4d4, #262626, white); }
   &[data-widget-theme='light'] { @include surfaces(#f9fafb, #e5e7eb, #404040, #f3f4f6, #404040); }
   @each $name, $modes in color-themes.$palettes {
@@ -173,6 +175,10 @@
   &:focus-visible { outline-color: currentColor; }
   &:active .glyph { opacity: 0.7; }
 }
+:global(html[data-start-faded]) .stage {
+  .glyph, .toggle svg { @include material.icon-shadow; }
+  .plate::after { box-shadow: 0 0 2px var(--start-halo); }
+}
 .trigger[aria-expanded='true']::after {
   content: '';
   position: absolute;
@@ -328,11 +334,12 @@
 @media (prefers-reduced-motion: reduce) { .tip { transition: none; } }
 
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  :global(html[data-start-clear]) .stage .tray .plate { box-shadow: none; }
   :global(html:not([data-start-material='solid'])) .stage {
     .plate {
-      background: var(--overlay-surface);
-      backdrop-filter: blur(20px) saturate(1.18);
-      box-shadow: 0 4px 16px rgb(12 17 24 / 7%);
+      background: material.tint(glass-surface);
+      backdrop-filter: var(--start-desktop-filter, material.blur-radius(20px) saturate(1.18));
+      box-shadow: 0 4px 16px rgba(12, 17, 24, calc(.07 * var(--start-shadow-factor, 1)));
     }
     .trigger { background: var(--widget-glass); }
     .plate[data-start-transparent] { background: var(--widget-clear); backdrop-filter: none; }
@@ -350,8 +357,9 @@
 }
 
 .positioner { z-index: 4; }
-.popup {
-  background-color: var(--start-popup-surface, var(--transparent-glass-background));
+.popup[data-widget-panel] {
+  background-color: var(--start-popup-surface, material.panel(transparent-glass-background));
+  backdrop-filter: var(--start-backdrop-filter, material.panel-blur(14px) saturate(1.05));
   width: min(312px, var(--available-width, calc(100vw - 24px)));
   max-height: var(--available-height, calc(var(--viewport-height) - 24px));
   overflow-y: auto;

@@ -10,7 +10,7 @@ import styles from './overlays.module.scss'
 
 export function StartPopoverPopup({ className, ...props }: Omit<ComponentProps<typeof Popover.Popup>, 'className' | 'render'> & { className?: string }) {
   const transition = useStartMotion()
-  return <Popover.Popup {...props} className={cx(styles.menu, className)}
+  return <Popover.Popup data-start-popover {...props} className={cx(styles.menu, className)}
     render={<motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={transition} />} />
 }
 

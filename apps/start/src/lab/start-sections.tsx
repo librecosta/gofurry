@@ -22,6 +22,7 @@ import styles from './start.module.scss'
 import { ColorTokensSample } from './start-color-tokens'
 import { ButtonSample, FieldsSample, LoadingSample, NativeSample, PaginationSample, RangeSample, WorkspaceSample, TabsSample, WallpaperSample } from './start-samples'
 import { ComboboxSample, ContextMenuSample, CopySample, SortableSample, ToastSample, TooltipSample } from './start-interaction-samples'
+import { MaterialControls } from '../material-controls'
 import { LauncherSample } from './launcher-sample'
 import { WidgetSample } from './widget-sample'
 import type { StartSection } from './sections'
@@ -31,6 +32,7 @@ export const materialLabels = { frosted: 'Frosted', liquid: 'Liquid', transparen
 
 export const startSectionViews = {
   foundation: Foundation,
+  materials: Materials,
   controls: Controls,
   choices: Choices,
   overlays: Overlays,
@@ -41,6 +43,28 @@ export const startSectionViews = {
   widgets: Widgets,
   catalog: Catalog,
 } satisfies Record<Exclude<StartSection, 'account'>, () => ReactNode>
+
+function Materials() {
+  const { startMaterial: kind, materials, commitMaterials } = useStartPreferences()
+  return <Section id="materials" heading="Materials">
+    <Example heading="Live preview" source={[['Controls', 'material-controls.tsx'], ['Surfaces', 'styles/_material.scss']]}
+      used="Desktop, settings, launcher and widgets" code="&lt;MaterialControls /&gt;" wide>
+      <div className={styles.widgetDemo}>
+        <div className={styles.inline}>
+          <PopoverExample />
+          {kind !== 'solid' && [0, 50, 100].map(transparency => <StartButton key={transparency} className={styles.action}
+            onClick={() => {
+              const values = materials.getValues()
+              materials.change({ ...values, [kind]: { ...values[kind], transparency } })
+              commitMaterials()
+            }}>Transparency {transparency}</StartButton>)}
+        </div>
+        <MaterialControls />
+        <LauncherSample materials />
+      </div>
+    </Example>
+  </Section>
+}
 
 function Foundation() {
   return <Section id="foundation" heading="Foundation">

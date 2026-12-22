@@ -1,6 +1,7 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useState, type ReactNode } from 'react'
 import { readStartColorTheme, type StartColorTheme } from './color-theme'
-import { readStartMaterial, type StartMaterial } from './start-materials'
+import { createMaterialPreview } from './material-preview'
+import { readMaterialPreferences, readStartMaterial, type MaterialPreferences, type StartMaterial } from './start-materials'
 import { browserLocale, type Language, type Locale } from './i18n'
 
 export type { Language, Locale } from './i18n'
@@ -29,13 +30,16 @@ type Preferences = LayoutPreferences & {
   language: Language
   themePreference: ThemePreference
   startMaterial: StartMaterial
+  materialPreferences: MaterialPreferences
   colorTheme: StartColorTheme
   showHomepageEntry: boolean
   cityId: string | null
   quickAccess: boolean
 }
 
-type Context = Preferences & {
+type Context = Omit<Preferences, 'materialPreferences'> & {
+  materials: ReturnType<typeof createMaterialPreview>
+  commitMaterials: () => void
   preview: boolean
   setLayout: (changes: Partial<LayoutPreferences>) => void
   setQuickAccess: (enabled: boolean) => void
@@ -76,6 +80,7 @@ function initial(preview: boolean): Preferences {
       : 'browser',
     themePreference: theme === 'dark' || theme === 'light' ? theme : 'system',
     colorTheme: readStartColorTheme(value.colorTheme ?? saved('gf-start-color-theme-INTL')),
+    materialPreferences: readMaterialPreferences(value.materialPreferences),
     startMaterial: readStartMaterial(value.startMaterial ?? saved('gf-start-material-INTL')),
     showHomepageEntry: typeof value.showHomepageEntry === 'boolean' ? value.showHomepageEntry : saved('gf-homepage-entry-INTL') !== '0',
     cityId: typeof cityId === 'string' && /^[1-9]\d{0,11}$/.test(cityId) ? cityId : null,
@@ -98,6 +103,7 @@ const dark = matchMedia('(prefers-color-scheme: dark)')
 
 export function StartPreferencesProvider({ preview, children }: { preview: boolean; children: ReactNode }) {
   const [prefs, set] = useState(() => initial(preview))
+  const [materials] = useState(() => createMaterialPreview(prefs.materialPreferences))
   const [systemDark, setSystemDark] = useState(dark.matches)
   const [browser, setBrowser] = useState(() => !preview && cookie('gf-start-zh') === '1' ? 'zh' : browserLocale())
   const { themePreference, language, colorTheme, startMaterial } = prefs
@@ -121,11 +127,27 @@ export function StartPreferencesProvider({ preview, children }: { preview: boole
       ? 'GoFurry Start - 兽圈浏览器起始页与搜索' : 'GoFurry Start - Furry Start Page & Search'
     Object.assign(root.dataset, { themePreference, theme, startColorTheme: colorTheme, startMaterial })
   }, [locale, theme, themePreference, colorTheme, startMaterial])
-  useEffect(() => {
-    if (!preview) {
-      try { localStorage.setItem(key, JSON.stringify(prefs)) } catch { /* In-memory changes still work. */ }
+  useLayoutEffect(() => materials.dispose, [materials])
+  useLayoutEffect(() => materials.activate(startMaterial, colorTheme), [materials, startMaterial, colorTheme])
+
+  function persist(value: Preferences) {
+    if (preview) return
+    try { localStorage.setItem(key, JSON.stringify(value)) } catch { /* In-memory changes still work. */ }
+  }
+  useLayoutEffect(() => {
+    persist(prefs)
+    const leave = () => {
+      const materialPreferences = materials.getValues()
+      if (prefs.materialPreferences !== materialPreferences) persist({ ...prefs, materialPreferences })
     }
-  }, [prefs, preview])
+    window.addEventListener('pagehide', leave)
+    return () => window.removeEventListener('pagehide', leave)
+  }, [prefs, preview, materials])
+
+  const commitMaterials = useCallback(() => {
+    const materialPreferences = materials.commit()
+    if (materialPreferences) set(current => ({ ...current, materialPreferences }))
+  }, [materials])
 
   function save(name: string, value: string) {
     if (preview) return
@@ -135,7 +157,7 @@ export function StartPreferencesProvider({ preview, children }: { preview: boole
   }
   const update = (patch: Partial<Preferences>) => set(current => ({ ...current, ...patch }))
   return <PreferencesContext.Provider value={{
-    ...prefs, preview, theme, locale,
+    ...prefs, preview, theme, locale, materials, commitMaterials,
     setLanguage: language => {
       if (language === 'browser') setBrowser(browserLocale())
       update({ language })
@@ -144,7 +166,7 @@ export function StartPreferencesProvider({ preview, children }: { preview: boole
     setLayout: update,
     setQuickAccess: quickAccess => { save('gf-quick-access-INTL', quickAccess ? '1' : '0'); update({ quickAccess }) },
     setColorTheme: colorTheme => { save('gf-start-color-theme-INTL', colorTheme); update({ colorTheme }) },
-    setStartMaterial: startMaterial => { save('gf-start-material-INTL', startMaterial); update({ startMaterial }) },
+    setStartMaterial: startMaterial => { commitMaterials(); save('gf-start-material-INTL', startMaterial); update({ startMaterial }) },
     setShowHomepageEntry: showHomepageEntry => { save('gf-homepage-entry-INTL', showHomepageEntry ? '1' : '0'); update({ showHomepageEntry }) },
     setCityId: cityId => {
       if (!preview) {

@@ -1,4 +1,12 @@
+@use './styles/material';
+
 .area {
+  @include material.tuned {
+    --start-quick-icon-surface: #{material.tint(glass-surface)};
+    @supports (color: color-mix(in srgb, black, white)) {
+      --start-quick-icon-surface: #{material.tint(glass-surface, .6)};
+    }
+  }
   position: absolute;
   outline-offset: 3px;
   &[data-paged] { touch-action: pan-y pinch-zoom; }
@@ -17,6 +25,11 @@
   scrollbar-width: none;
   &::-webkit-scrollbar { display: none; }
   &:focus-visible { outline: 2px solid var(--quick-icon-focus, var(--logo-brand)); }
+}
+:global(html[data-start-faded]) .area .icon {
+  // Keep favicon pixels untouched. Only the generic glyphs need a contour.
+  &:not([data-start-transparent]) { --start-halo: rgba(12, 17, 24, var(--start-ink-halo)); }
+  svg { @include material.icon-shadow; }
 }
 .grid { display: grid; position: relative; }
 .entry { min-width: 0; }
@@ -64,11 +77,12 @@
   position: relative; display: grid; place-items: center; width: var(--icon); height: var(--icon); flex-shrink: 0;
   border-radius: calc(var(--icon) * .227); background: var(--start-quick-icon-surface, color-mix(in srgb, var(--overlay-surface) 60%, transparent));
   color: var(--start-quick-icon-text, inherit);
-  backdrop-filter: var(--start-backdrop-filter, blur(8px)); outline: 2px solid transparent; outline-offset: -2px;
+  backdrop-filter: var(--start-backdrop-filter, var(--start-desktop-filter, material.blur-radius(8px))); outline: 2px solid transparent; outline-offset: -2px;
   svg { width: 72%; height: 72%; }
   img { width: 77%; height: 77%; position: absolute; inset: 11.5%; object-fit: contain; }
   &[data-start-transparent] {
     background-color: var(--transparent-glass-background);
+    @include material.tuned { background-color: material.tint(transparent-glass-background); }
     color: var(--transparent-glass-foreground);
     --quick-icon-hover: var(--transparent-glass-hover);
     --quick-icon-active: var(--transparent-glass-selected);
@@ -76,6 +90,10 @@
   }
   &[data-start-transparent][data-quick-brand] {
     background-color: var(--transparent-glass-brand-background, var(--transparent-glass-background));
+    @include material.tuned {
+      background-color: rgba(var(--transparent-glass-brand-background-rgb, var(--transparent-glass-background-rgb)),
+        calc(var(--transparent-glass-brand-background-alpha, var(--transparent-glass-background-alpha)) * var(--start-weight) + var(--start-cover)));
+    }
     @supports (color: color-mix(in srgb, black, white)) {
       --quick-icon-hover: color-mix(in srgb, var(--transparent-glass-brand-background, var(--transparent-glass-background)) 88%, var(--transparent-glass-muted));
     }
@@ -173,6 +191,7 @@
   background: var(--overlay-text);
 }
 @media (prefers-reduced-motion: no-preference) {
+  :global(html[data-start-adjusting]) .area .icon { transition-duration: 0s; }
   .icon { transition: background-color 160ms var(--overlay-easing); }
   :global([data-dragging]) .icon { transition: transform 160ms var(--overlay-easing), background-color 160ms; }
   .tile .icon[data-receiving] { transform: scale(1.13); }

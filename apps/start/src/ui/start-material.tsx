@@ -6,6 +6,19 @@ const loadBinding = () => import('./start-liquid')
 type Binding = Awaited<ReturnType<typeof loadBinding>>['default']
 type Surface = 'search' | 'quick-icon' | 'widget' | 'launcher'
 
+export function useLiquidSupport(enabled: boolean) {
+  const [available, setAvailable] = useState(false)
+  useEffect(() => {
+    if (!enabled || typeof IntersectionObserver === 'undefined') return
+    let mounted = true
+    void loadBinding().then(module => {
+      if (mounted) setAvailable(module.liquidSupported)
+    }, () => { /* Leave refraction unavailable on a chunk failure. */ })
+    return () => { mounted = false }
+  }, [enabled])
+  return available
+}
+
 const visibilityListeners = new Map<Element, (visible: boolean) => void>()
 let visibilityObserver: IntersectionObserver | undefined
 

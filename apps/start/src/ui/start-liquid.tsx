@@ -1,25 +1,36 @@
-import { useLayoutEffect } from 'react'
-import { QUALITY_PRESETS, supported } from '@librecosta/liquid-glass'
+import { memo, useLayoutEffect, useMemo, useSyncExternalStore } from 'react'
+import { DEFAULTS, QUALITY_PRESETS, supported } from '@librecosta/liquid-glass'
 import { useLiquidGlass } from '@librecosta/liquid-glass/react'
+import { useStartPreferences } from '../preferences'
+import { refractionFactor } from '../start-materials'
 import './start-liquid.scss'
+
+export const liquidSupported = supported()
 
 type BindingProps = { node: HTMLElement; onReady: (node: HTMLElement | null) => void }
 
 export default function LiquidBinding(props: BindingProps) {
-  return supported() ? <BackdropBinding {...props} /> : null
+  const { materials } = useStartPreferences()
+  const strength = useSyncExternalStore(materials.subscribeStrength, materials.getStrength)
+  return liquidSupported ? <BackdropBinding {...props} strength={strength} /> : null
 }
 
 // Stretch the widget refraction map during a sweep and rebuild once at rest.
 const dockGlass = { ...QUALITY_PRESETS.Fast, settle: 140 }
 
-function BackdropBinding({ node, onReady }: BindingProps) {
-  const { ref } = useLiquidGlass<HTMLElement>({ options: node.hasAttribute('data-widget-plate') ? dockGlass : QUALITY_PRESETS.Fast })
+const BackdropBinding = memo(function BackdropBinding({ node, onReady, strength }: BindingProps & { strength: number }) {
+  const options = useMemo(() => ({
+    ...(node.hasAttribute('data-widget-plate') ? dockGlass : QUALITY_PRESETS.Fast),
+    thickness: DEFAULTS.thickness * refractionFactor(strength),
+  }), [node, strength])
+  const { ref } = useLiquidGlass<HTMLElement>({ options, enabled: strength > 0 })
 
   useLayoutEffect(() => {
     // The hook attaches on its next commit. Cached maps also write the URL,
     // so readiness must not depend on the library's cache-miss callback.
     const observer = new MutationObserver(() => {
-      if (!node.style.getPropertyValue('--hyalite').startsWith('url(')) return
+      const filter = node.style.getPropertyValue('--hyalite')
+      if (filter !== 'none' && !filter.startsWith('url(')) return
       observer.disconnect()
       onReady(node)
     })
@@ -33,4 +44,4 @@ function BackdropBinding({ node, onReady }: BindingProps) {
   }, [node, onReady, ref])
 
   return null
-}
+})

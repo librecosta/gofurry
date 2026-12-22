@@ -126,6 +126,29 @@
   margin-bottom: 8px;
 }
 
+.sliders {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  margin-top: 12px;
+  padding-right: 34px;
+  color: var(--overlay-text);
+  .reset {
+    position: absolute;
+    top: -4px;
+    right: 0;
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    color: inherit;
+    &:enabled:hover { background: var(--overlay-surface-hover); }
+    &:focus-visible { outline-color: var(--overlay-focus); }
+    &:disabled { opacity: .35; }
+  }
+}
+
 .languages {
   display: flex;
   gap: 24px;

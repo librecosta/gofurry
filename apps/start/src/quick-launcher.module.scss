@@ -1,3 +1,4 @@
+@use './styles/material';
 .shade {
   position: fixed;
   inset: 0;
@@ -49,19 +50,19 @@
   inset: 0;
   border-radius: inherit;
   z-index: -1;
-  background: var(--start-popup-surface, var(--overlay-selected-surface));
-  backdrop-filter: var(--start-backdrop-filter, blur(26px) saturate(1.12));
+  background: var(--start-popup-surface, material.panel(overlay-selected-surface));
+  backdrop-filter: var(--start-backdrop-filter, material.panel-blur(26px) saturate(1.12));
   // Soften underlying desktop labels once, on the shared surface.
   &[data-start-transparent='launcher'] {
     backdrop-filter: blur(5px);
-    background: var(--transparent-glass-background);
+    background: material.panel(transparent-glass-background);
     @supports (color: color-mix(in srgb, black, white)) {
-      background: color-mix(in srgb, var(--transparent-glass-background) 55%, var(--solid-surface));
+      background: color-mix(in srgb, material.panel(transparent-glass-background) 55%, var(--solid-surface));
     }
   }
   &[data-start-liquid='launcher'] {
-    background: var(--overlay-surface);
-    --start-backdrop-filter: blur(5px) var(--hyalite, blur(12px));
+    background: material.panel(glass-surface);
+    --start-backdrop-filter: var(--start-launcher-filter, blur(5px) var(--hyalite, blur(12px))) var(--start-panel-guard, );
   }
 }
 .bar, .actions, .back, .naming, .buttons, .choices button, .empty button {
