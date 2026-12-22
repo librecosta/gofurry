@@ -47,6 +47,26 @@ tasks:
       DEV_WEB_CONFIG: '{{if not .CONFIG}}{{default (print .ROOT_DIR "/apps/web/config.yaml") .GOFURRY_WEB_CONFIG_FILE}}{{else if osIsAbs .CONFIG}}{{.CONFIG}}{{else}}{{.USER_WORKING_DIR}}/{{.CONFIG}}{{end}}'
     cmds:
       - GOFURRY_WEB_CONFIG_FILE="{{.DEV_WEB_CONFIG}}" pnpm dev
+  dev:start:
+    desc: Run standalone Start on port 17323
+    cmds:
+      - pnpm --filter @gofurry/start dev
+  stop:start:
+    desc: Stop this checkout's standalone Start dev and preview servers
+    cmds:
+      - pnpm exec node scripts/stop-dev.mjs start
+  check:start:
+    desc: Typecheck standalone Start and its Vite configuration
+    cmds:
+      - pnpm --filter @gofurry/start typecheck
+  build:start:
+    desc: Build standalone Start into apps/start/dist
+    cmds:
+      - pnpm --filter @gofurry/start build
+  preview:start:
+    desc: Preview the standalone Start build on port 17325
+    cmds:
+      - pnpm --filter @gofurry/start preview
   dev:api:
     dir: services/api
     vars:

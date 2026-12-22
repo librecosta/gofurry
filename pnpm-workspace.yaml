@@ -1,4 +1,5 @@
 packages:
+  - apps/start
   - apps/web
   - services/edge
 

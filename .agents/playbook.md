@@ -17,6 +17,13 @@ Keep the local Web origin and API loopback address aligned. The shell and Start 
 | `task dev:api` | Run the API on port 17321. Check `/livez`, `/readyz` and `/api/v1/status`. |
 | `task dev:web` | Run Vite on port 17320. Use a separate terminal. |
 | `task stop` | Stop both local services. Use `task stop:web` or `task stop:api` for one. |
+| `task dev:start` | Run [standalone Start](../apps/start/) at http://127.0.0.1:17323/start/ without an API or database. |
+| `task check:start` | Typecheck the client and its Vite config. |
+| `task build:start` | Build the static client into `apps/start/dist/` with base `/start/`. |
+| `task preview:start` | Serve the build at http://127.0.0.1:17325/start/. |
+| `task stop:start` | Stop this checkout's standalone Start dev and preview servers only. |
+
+During migration, keep the original Start running alongside the standalone client for comparison. `task dev:web` serves http://127.0.0.1:17320/start by default. If your Web YAML sets another loopback origin, use that origin with `/start`. The standalone canvas follows the browser language and system theme.
 
 Pass `CONFIG=<path>` to select a different YAML for a task. Web also accepts `GOFURRY_WEB_CONFIG_FILE`. API configuration comes from a single explicit `--config` file. Runtime startup never applies migrations.
 
