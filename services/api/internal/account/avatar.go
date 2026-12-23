@@ -72,25 +72,12 @@ func (s *Service) Avatar(c fiber.Ctx) error {
 	return s.access(c, "", "", action)
 }
 
-// A Redis-time rolling minute, using the existing bounded script ACL.
 func (s *Service) admitAvatar(ctx context.Context, owner uuid.UUID) error {
-	if s.cache == nil {
-		return errAvatarUnavailable
-	}
-	ctx, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
-	defer cancel()
-	n, err := s.cache.Eval(ctx, `
-local t=redis.call('TIME')
-local now=t[1]*1000000+t[2]
-redis.call('ZREMRANGEBYSCORE',KEYS[1],'-inf',now-60000000)
-if redis.call('ZCARD',KEYS[1])>=3 then return 0 end
-redis.call('ZADD',KEYS[1],now,ARGV[1])
-redis.call('EXPIRE',KEYS[1],61)
-return 1`, []string{s.cache.Key("avatar", owner.String())}, uuid.NewV7().String()).Int()
+	ok, err := s.admitUpload(ctx, "avatar", owner, 3)
 	if err != nil {
 		return errAvatarUnavailable
 	}
-	if n != 1 {
+	if !ok {
 		return errAvatarLimit
 	}
 	return nil

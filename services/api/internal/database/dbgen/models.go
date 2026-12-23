@@ -147,6 +147,16 @@ type CurrentGameAssetMigration struct {
 	Highlight     pgtype.Bool        `json:"highlight"`
 }
 
+type GalleryCleanup struct {
+	ImageID      uuid.UUID          `json:"image_id"`
+	UserID       uuid.UUID          `json:"user_id"`
+	Environment  string             `json:"environment"`
+	OriginalMime string             `json:"original_mime"`
+	NextAttempt  pgtype.Timestamptz `json:"next_attempt"`
+	Swept        bool               `json:"swept"`
+	Attempts     int32              `json:"attempts"`
+}
+
 type GalleryFolder struct {
 	ID        uuid.UUID          `json:"id"`
 	UserID    uuid.UUID          `json:"user_id"`

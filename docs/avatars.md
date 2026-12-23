@@ -31,7 +31,7 @@ Apply migrations and runtime grants first. Omit `avatars` to run without uploads
 
 - For local simulation enable loopback development, use `http://127.0.0.1:8787` as both endpoint and Edge base, append `/gofurry-user-public-dev` for the public base and use `local` for both dummy S3 fields. Put the matching `UPLOAD_SIGNING_KEY` and `ALLOWED_ORIGINS` (comma-separated exact Web origins, no paths) in the ignored `services/edge/.dev.vars.development`. Run `task dev:edge` alongside the API and Web. Stop with Ctrl+C. Only the local entry adds GET and path-style DELETE for simulated R2. Keep it on loopback.
 - `task check:edge` runs type checking, a Wrangler dry build and workerd tests with local R2. CI includes it in `task check:fast` and needs no Cloudflare credentials.
-- From the root, run `pnpm --filter @gofurry/edge exec wrangler login` and verify `pnpm --filter @gofurry/edge exec wrangler whoami`. Inspect [environment bindings](../services/edge/wrangler.jsonc). Avoid process overrides for either development secret. `task deploy:edge:dev` explicitly sends the two development values with the deployment of `gofurry-edge-dev`, including the custom domain `edge-dev.gofurry.com` and dev bucket. Use the HTTPS settings in the API example after checking preflight and the binding.
+- From the root, run `pnpm --filter @gofurry/edge exec wrangler login` and verify `pnpm --filter @gofurry/edge exec wrangler whoami`. Inspect [environment bindings](../services/edge/wrangler.jsonc). Keep the separate [Gallery secret](gallery-storage.md#configuration-and-checks) in the same ignored file. Avoid process overrides. `task deploy:edge:dev` explicitly sends the development values with the deployment of `gofurry-edge-dev`, including the custom domain `edge-dev.gofurry.com` and dev bucket. Use the HTTPS settings in the API example after checking preflight and the binding.
 
 ### Production cutover
 
@@ -47,12 +47,12 @@ Apply migrations and runtime grants first. Omit `avatars` to run without uploads
    read/write credentials scoped to the user bucket for verification and cleanup.
 3. First deployment requires the secret in the upload. On the authorized
    operator machine prepare the ignored `services/edge/.dev.vars.production`
-   with only `UPLOAD_SIGNING_KEY=<value>`, restrict file access and run
+   with `UPLOAD_SIGNING_KEY` and a separate `GALLERY_SIGNING_KEY`, restrict file access and run
    `task deploy:edge:production CONFIRM=gofurry-edge-production WITH_SECRETS=true`
    from the root. Keep the value in protected storage and remove the transfer
    file after use. The production target and confirmation remain fixed.
 4. For subsequent releases use `task deploy:edge:production CONFIRM=gofurry-edge-production`
-   to inherit the existing Worker secret. CI never deploys Edge. Coordinate
+   to inherit the existing Worker secrets. CI never deploys Edge. Coordinate
    any key change with the API and drain outstanding grants first.
 5. Verify preflight from the exact Web origin, then enable the API block
    alongside managed accounts. Check upload, completion, public reads and

@@ -48,6 +48,24 @@ func (q *Queries) CancelGalleryUpload(ctx context.Context, arg CancelGalleryUplo
 	return err
 }
 
+const confirmGalleryUpload = `-- name: ConfirmGalleryUpload :execrows
+UPDATE gallery_uploads SET state = 'confirmed', updated_at = clock_timestamp()
+WHERE user_id = $1 AND id = $2 AND state = 'pending' AND confirm_before > clock_timestamp()
+`
+
+type ConfirmGalleryUploadParams struct {
+	UserID uuid.UUID `json:"user_id"`
+	ID     uuid.UUID `json:"id"`
+}
+
+func (q *Queries) ConfirmGalleryUpload(ctx context.Context, arg ConfirmGalleryUploadParams) (int64, error) {
+	result, err := q.db.Exec(ctx, confirmGalleryUpload, arg.UserID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const expireGalleryUploads = `-- name: ExpireGalleryUploads :exec
 UPDATE gallery_uploads SET state = 'expired', updated_at = clock_timestamp()
 WHERE user_id = $1 AND state = 'pending' AND confirm_before <= statement_timestamp()
@@ -56,6 +74,23 @@ WHERE user_id = $1 AND state = 'pending' AND confirm_before <= statement_timesta
 func (q *Queries) ExpireGalleryUploads(ctx context.Context, userID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, expireGalleryUploads, userID)
 	return err
+}
+
+const galleryActivity = `-- name: GalleryActivity :one
+SELECT (SELECT count(*) FROM gallery_uploads g WHERE g.user_id = $1 AND state = 'pending') AS active,
+    (SELECT count(*) FROM gallery_uploads g WHERE g.user_id = $1 AND issued_at >= now() - interval '63 seconds') AS recent
+`
+
+type GalleryActivityRow struct {
+	Active int64 `json:"active"`
+	Recent int64 `json:"recent"`
+}
+
+func (q *Queries) GalleryActivity(ctx context.Context, userID uuid.UUID) (GalleryActivityRow, error) {
+	row := q.db.QueryRow(ctx, galleryActivity, userID)
+	var i GalleryActivityRow
+	err := row.Scan(&i.Active, &i.Recent)
+	return i, err
 }
 
 const galleryExpiryOwners = `-- name: GalleryExpiryOwners :many
@@ -157,7 +192,7 @@ func (q *Queries) GalleryUploadPending(ctx context.Context, arg GalleryUploadPen
 
 const getGalleryUpload = `-- name: GetGalleryUpload :one
 SELECT id, image_id, folder_id, state, original_filename, source_url, resources,
-    issued_at, expires_at, confirm_before
+    environment, issued_at, expires_at, confirm_before
 FROM gallery_uploads WHERE user_id = $1 AND id = $2
 `
 
@@ -174,6 +209,7 @@ type GetGalleryUploadRow struct {
 	OriginalFilename string             `json:"original_filename"`
 	SourceUrl        pgtype.Text        `json:"source_url"`
 	Resources        []byte             `json:"resources"`
+	Environment      string             `json:"environment"`
 	IssuedAt         pgtype.Timestamptz `json:"issued_at"`
 	ExpiresAt        pgtype.Timestamptz `json:"expires_at"`
 	ConfirmBefore    pgtype.Timestamptz `json:"confirm_before"`
@@ -190,11 +226,32 @@ func (q *Queries) GetGalleryUpload(ctx context.Context, arg GetGalleryUploadPara
 		&i.OriginalFilename,
 		&i.SourceUrl,
 		&i.Resources,
+		&i.Environment,
 		&i.IssuedAt,
 		&i.ExpiresAt,
 		&i.ConfirmBefore,
 	)
 	return i, err
+}
+
+const publishGalleryImage = `-- name: PublishGalleryImage :execrows
+INSERT INTO gallery_images(id,user_id,folder_id,original_filename,source_url,resources)
+SELECT image_id,user_id,folder_id,original_filename,source_url,resources FROM gallery_uploads u
+WHERE u.user_id = $1 AND u.id = $2 AND state = 'pending' AND confirm_before > clock_timestamp()
+AND (folder_id IS NULL OR EXISTS (SELECT FROM gallery_folders f WHERE f.user_id = u.user_id AND f.id = u.folder_id))
+`
+
+type PublishGalleryImageParams struct {
+	UserID uuid.UUID `json:"user_id"`
+	ID     uuid.UUID `json:"id"`
+}
+
+func (q *Queries) PublishGalleryImage(ctx context.Context, arg PublishGalleryImageParams) (int64, error) {
+	result, err := q.db.Exec(ctx, publishGalleryImage, arg.UserID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const removeGalleryImages = `-- name: RemoveGalleryImages :exec

@@ -4,11 +4,13 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
+	"regexp"
 )
 
 type GalleryConfig struct {
-	Environment string `mapstructure:"environment"`
-	SigningKey  string `mapstructure:"upload_signing_key" json:"-"`
+	Storage     *StorageConfig `mapstructure:"storage" json:"-"`
+	Environment string         `mapstructure:"environment"`
+	SigningKey  string         `mapstructure:"upload_signing_key" json:"-"`
 }
 
 // UploadKey returns nil for disabled or malformed Gallery authorization.
@@ -24,6 +26,16 @@ func (g *GalleryConfig) UploadKey() []byte {
 }
 
 func (g GalleryConfig) valid(identity *IdentityConfig, avatar *AvatarConfig) bool {
+	if s := g.Storage; s != nil {
+		bucket := "gofurry-user-private"
+		if g.Environment == "development" {
+			bucket += "-dev"
+		}
+		if s.Bucket != bucket || s.PublicBaseURL != "" || s.CAFile != "" || s.Region != "auto" || s.AccessKeyID == "" || s.SecretAccessKey == "" ||
+			!regexp.MustCompile(`^https://[a-f0-9]{32}\.r2\.cloudflarestorage\.com$`).MatchString(s.Endpoint) {
+			return false
+		}
+	}
 	return identity != nil && g.UploadKey() != nil && g.SigningKey != identity.VaultKey &&
 		(avatar == nil || (g.SigningKey != avatar.SigningKey && g.Environment == avatar.Environment())) &&
 		(g.Environment != "production" || !identity.LoopbackHTTP)

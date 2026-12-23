@@ -33,8 +33,12 @@ type grant struct {
 }
 
 func (u *Uploader) sign(g grant, variant string, r resource) string {
-	payload := fmt.Sprintf("v1.gallery-upload.%s.%s.%s.%s.%s.%s.%s.%d.%d.%d.%s.%d.%d",
-		u.environment, g.UploadID, g.ImageID, g.Owner, variant, base64.RawURLEncoding.EncodeToString([]byte(r.Key)),
-		r.MIME, r.Bytes, r.Width, r.Height, r.SHA256, g.Issued.Unix(), g.Issued.Add(uploadWindow).Unix())
+	return u.token(g, variant, r, "gallery-upload", uploadWindow)
+}
+
+func (u *Uploader) token(g grant, variant string, r resource, purpose string, window time.Duration) string {
+	payload := fmt.Sprintf("v1.%s.%s.%s.%s.%s.%s.%s.%s.%d.%d.%d.%s.%d.%d",
+		purpose, u.environment, g.UploadID, g.ImageID, g.Owner, variant, base64.RawURLEncoding.EncodeToString([]byte(r.Key)),
+		r.MIME, r.Bytes, r.Width, r.Height, r.SHA256, g.Issued.Unix(), g.Issued.Add(window).Unix())
 	return platform.SignUpload(u.key, payload)
 }

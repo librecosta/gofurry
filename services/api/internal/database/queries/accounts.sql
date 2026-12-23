@@ -31,6 +31,7 @@ WHERE id = $1 AND close_at <= clock_timestamp() AND (retry_at IS NULL OR retry_a
 DELETE FROM account_lifecycle WHERE id IN (
  SELECT id FROM account_lifecycle WHERE retired_at < now() - interval '10 minutes'
  AND NOT EXISTS (SELECT FROM avatar_uploads WHERE user_id = account_lifecycle.id)
+ AND NOT EXISTS (SELECT FROM gallery_cleanup WHERE user_id = account_lifecycle.id)
  ORDER BY retired_at LIMIT 500 FOR UPDATE SKIP LOCKED
 );
 

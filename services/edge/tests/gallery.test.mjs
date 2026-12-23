@@ -20,6 +20,8 @@ test('gallery grants match the three private PUT targets', () => {
     const mac = createHmac('sha256', Buffer.from(vector.key, 'base64url')).update(payload).digest('base64url')
     const expected = payload + '.' + mac
     assert.equal(tokens[variant], expected)
+    const receipt = payload.replace('gallery-upload','gallery-complete').replace(/\.\d+$/, '.'+vector.confirm_before)
+    assert.equal(vector.receipts[variant],receipt+'.'+createHmac('sha256',Buffer.from(vector.key,'base64url')).update(receipt).digest('base64url'))
     assert.notEqual(avatar.upload, expected)
     assert.notEqual(avatar.receipt, expected)
   }

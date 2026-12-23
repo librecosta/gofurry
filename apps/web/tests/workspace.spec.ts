@@ -11,6 +11,7 @@ const me = '**/api/v1/me'
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 
 test.beforeEach(async ({ page }) => {
+  await page.route('**/api/v1/gallery/storage', route => route.fulfill({json:{used_bytes:0,reserved_bytes:0,available_bytes:100000000,limit_bytes:100000000}}))
   await page.route('**/api/v1/gallery/folders', route => route.fulfill({ json: { folders: [] } }))
 })
 
@@ -76,7 +77,8 @@ test('guest sign-in preserves the full return path and logout uses the current s
   await button(page, 'Sign in').click()
   await expect(page.getByText('Your gallery is empty')).toBeVisible()
   await expect(page).toHaveURL(target)
-  await expect(page.getByText(/plus|upload/i)).toHaveCount(0)
+  await expect(page.getByText(/plus|subscribe/i)).toHaveCount(0)
+  await expect(button(page, 'Upload images')).toBeVisible()
   await button(page, 'User menu').press('Enter')
   await expect(page.getByText('UID 85730461')).toBeVisible()
   await expect(page.getByRole('menuitem', { name: 'My account' })).toHaveAttribute('href', '/account')

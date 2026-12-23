@@ -6,6 +6,7 @@
     "./external-links": "./external-links.tsx",
     "./external-url": "./external-url.ts",
     "./cookie-notice": "./cookie-notice.tsx",
+    "./gallery-image": "./gallery-image.ts",
     "./community": "./community.ts"
   },
   "peerDependencies": {

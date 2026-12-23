@@ -35,6 +35,8 @@ var (
 )
 
 type Service struct {
+	galleryStore         galleryStore
+	galleryEnvironment   string
 	identityAccountURL   string
 	avatars              *avatars
 	pool                 *pgxpool.Pool

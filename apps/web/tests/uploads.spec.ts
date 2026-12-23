@@ -1,0 +1,253 @@
+import { expect, test, type Page } from '@playwright/test'
+import { readFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+const sample = (name: string) => readFileSync('../../services/edge/tests/images/' + name)
+const file = (name: string) => ({ name, mimeType: 'application/octet-stream', buffer: sample(name) })
+const edge = 'https://edge-dev.gofurry.com/v1/uploads/gallery'
+const profile = {
+  authenticated: true,
+  session_tag: 'first',
+  uid: 85730461,
+  display_name: 'Cedar',
+  avatar: null,
+  membership: { product_tier: 'free', ecosystem_tier: 'none', effective_tier: 'free' },
+}
+const variants = ['original', 'thumbnail', 'preview'] as const
+const digest = (b: Buffer) => createHash('sha256').update(b).digest('hex')
+const select = (page: Page) => page.locator('input[type=file]')
+
+async function fixture(page: Page) {
+  const requests: any[] = []
+  const transfers: string[] = []
+  const bodies = new Map<string, Buffer>()
+  let fail = false,
+    used = 0,
+    cancelled = 0,
+    tag = 'first'
+  await page.addInitScript(() => localStorage.setItem('gofurry.cookieNotice', 'seen'))
+  await page.route('**/api/v1/me', (r) => r.fulfill({ json: { ...profile, session_tag: tag } }))
+  await page.route('**/api/v1/gallery/folders', (r) =>
+    r.fulfill({ json: { folders: [{ id: 'album', parent_id: null, name: 'Winter' }] } }),
+  )
+  await page.route('**/api/v1/gallery/storage', (r) =>
+    r.fulfill({
+      json: {
+        used_bytes: used,
+        limit_bytes: 100000000,
+        reserved_bytes: 0,
+        available_bytes: 100000000 - used,
+      },
+    }),
+  )
+  await page.route('**/api/v1/gallery/uploads**', (r) => {
+    const req = r.request()
+    expect(req.headers()['x-gofurry-session']).toBe('first')
+    if (req.method() === 'DELETE') {
+      cancelled++
+      return r.fulfill({ status: 204 })
+    }
+    if (req.method() === 'GET') return r.fulfill({ json: { status: 'pending' } })
+    const data = req.postDataJSON()
+    if (req.url().endsWith('/complete')) {
+      expect(Object.keys(data.receipts).sort()).toEqual([...variants].sort())
+      used += 1000000
+      return r.fulfill({ json: { status: 'confirmed' } })
+    }
+    const id = requests.push(data)
+    if (data.original_filename === 'duplicate')
+      return r.fulfill({ json: { status: 'duplicate', folder_id: 'album' } })
+    if (data.original_filename === 'full')
+      return r.fulfill({ status: 409, json: { error: { message: 'storage_limit' } } })
+    return r.fulfill({
+      json: {
+        status: 'pending',
+        upload_url: edge,
+        upload_id: String(id),
+        expires_at: new Date(Date.now() + 900000),
+        confirm_before: new Date(Date.now() + 1800000),
+        upload_tokens: Object.fromEntries(variants.map((v) => [v, id + '-' + v])),
+      },
+    })
+  })
+  await page.route(edge, async (r) => {
+    const req = r.request()
+    const key = req.headers().authorization.slice(7)
+    const [id, variant] = key.split('-')
+    const bytes = req.postDataBuffer()!
+    expect(req.headers().cookie).toBeUndefined()
+    expect(req.method()).toBe('PUT')
+    expect(digest(bytes)).toBe(requests[+id - 1][variant].sha256)
+    transfers.push(variant)
+    bodies.set(key, bytes)
+    if (fail && variant === 'preview') return r.fulfill({ status: 503 })
+    await r.fulfill({ json: { variant, receipt: key } })
+  })
+  await page.goto('/workspace/?folder=album')
+  await expect(page.getByRole('button', { name: 'Upload images' })).toBeEnabled()
+  return {
+    requests,
+    transfers,
+    bodies,
+    fault: (v: boolean) => (fail = v),
+    cancelled: () => cancelled,
+    change: async () => {
+      tag = 'second'
+      await page.evaluate(() => {
+        const bus = new BroadcastChannel('gf-account')
+        bus.postMessage('session')
+        bus.close()
+      })
+    },
+  }
+}
+test('process real stills, keep original bytes and destination across navigation', async ({ page }) => {
+  const f = await fixture(page)
+  const names = [
+    'still.png',
+    'still.webp',
+    'still.avif',
+    'exif6.jpg',
+    'exif2.jpg',
+    'rotated.avif',
+    'square.png',
+    'thin.png',
+  ]
+  const files = names.map(file)
+  files[0].name = 'incorrect.jpg'
+  const picker = page.waitForEvent('filechooser')
+  await page.getByRole('button', { name: 'Upload images' }).click()
+  await (await picker).setFiles(files)
+  await page.getByRole('link', { name: 'All images' }).click()
+  await expect(page.getByText('Uploaded', { exact: true })).toHaveCount(names.length)
+  for (const [index, name] of names.entries()) {
+    const meta = f.requests[index]
+    expect(meta.folder_id).toBe('album')
+    expect(f.bodies.get(index + 1 + '-original')).toEqual(sample(name))
+    const [w, h] =
+      name === 'thin.png'
+        ? [16384, 1]
+        : name === 'square.png'
+          ? [80, 80]
+          : ['rotated.avif', 'exif6.jpg'].includes(name)
+            ? [32, 64]
+            : [64, 32]
+    expect([meta.original.width, meta.original.height]).toEqual([w, h])
+    for (const kind of ['thumbnail', 'preview']) {
+      expect(meta[kind].mime).toBe('image/webp')
+      expect([meta[kind].width, meta[kind].height]).toEqual([
+        Math.min(w, kind === 'thumbnail' ? 480 : 1920),
+        h,
+      ])
+    }
+  }
+  expect(f.requests[0].original.mime).toBe('image/png')
+  await expect(page.getByText(/92 MB available/)).toBeVisible()
+})
+test('independent retry, cancel, duplicates, quota and session reset', async ({ page }) => {
+  const f = await fixture(page)
+  f.fault(true)
+  await select(page).setInputFiles(file('still.png'))
+  await expect(page.getByText('Upload failed')).toBeVisible()
+  f.fault(false)
+  await page.getByRole('button', { name: 'Retry' }).click()
+  await expect(page.getByText('Uploaded', { exact: true })).toBeVisible()
+  expect(f.transfers).toEqual([...variants, 'preview'])
+  expect(f.requests).toHaveLength(1)
+  await select(page).setInputFiles(['duplicate', 'full'].map((name) => ({ ...file('still.png'), name })))
+  await expect(page.getByText(/Already in/)).toContainText('Winter')
+  await expect(page.getByText('Not enough storage')).toBeVisible()
+  f.fault(true)
+  await select(page).setInputFiles(file('still.webp'))
+  await expect(page.getByText('Upload failed')).toBeVisible()
+  await page.locator('li').filter({ hasText: 'still.webp' }).getByText('Cancel').click()
+  await expect.poll(f.cancelled).toBe(1)
+  await f.change()
+  await expect(page.locator('.uploads li')).toHaveCount(0)
+})
+test('mobile drop, canvas fallback, animation and corrupt files', async ({ page }) => {
+  await page.setViewportSize({ width: 340, height: 730 })
+  await page.addInitScript(() => Object.defineProperty(window, 'OffscreenCanvas', { value: undefined }))
+  await fixture(page)
+  await page.locator('.drop').evaluate(
+    (el, bytes) => {
+      const dataTransfer = new DataTransfer()
+      dataTransfer.items.add(new File([new Uint8Array(bytes)], 'drag.png'))
+      el.dispatchEvent(new DragEvent('drop', { dataTransfer, bubbles: true, cancelable: true }))
+    },
+    [...sample('still.png')],
+  )
+  await expect(page.getByText('Uploaded', { exact: true })).toBeVisible()
+  await page.evaluate(() => {
+    const original = HTMLCanvasElement.prototype.toBlob
+    HTMLCanvasElement.prototype.toBlob = function (cb) {
+      original.call(this, cb, 'image/png')
+    }
+  })
+  await select(page).setInputFiles([
+    ...['motion.gif', 'motion.png', 'motion.webp', 'motion.avif', 'still.png'].map(file),
+    { ...file('still.png'), buffer: Buffer.of(1, 2, 3) },
+  ])
+  await expect(page.getByText(/Unsupported, damaged/)).toHaveCount(6)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(340)
+})
+
+test('limits, queue cancellation and in-flight session changes', async ({ page }) => {
+  const f = await fixture(page)
+  let puts = 0
+  let release!: () => void
+  const wait = new Promise<void>((resolve) => (release = resolve))
+  await page.route(edge, async (route) => {
+    puts++
+    await wait
+    await route.abort().catch(() => {})
+  })
+  await select(page).setInputFiles(['still.webp', 'still.png', 'exif6.jpg', 'still.avif'].map(file))
+  await expect.poll(() => puts).toBe(2)
+  await expect(page.getByText('Queued', { exact: true })).toHaveCount(2)
+  await page.locator('.uploads li').filter({ hasText: 'exif6.jpg' }).getByText('Cancel').click()
+  await page.locator('.uploads li').filter({ hasText: 'still.webp' }).getByText('Cancel').click()
+  await expect.poll(f.cancelled).toBe(1)
+  await expect.poll(() => puts).toBe(3)
+  await f.change()
+  await expect(page.locator('.uploads li')).toHaveCount(0)
+  release()
+  expect(f.cancelled()).toBe(1)
+})
+test('reject over-limit files before decode and preserve transparency and orientation', async ({ page }) => {
+  const f = await fixture(page)
+  const huge = sample('still.png')
+  huge.writeUInt32BE(6001, 16)
+  huge.writeUInt32BE(6000, 20)
+  await select(page).setInputFiles([{ ...file('still.png'), buffer: huge }])
+  await expect(page.getByText(/Unsupported, damaged/)).toHaveCount(1)
+  await select(page).evaluate((el) => {
+    const dt = new DataTransfer()
+    dt.items.add(new File([new ArrayBuffer(50 * 1024 * 1024 + 1)], 'too-large.png'))
+    const input = el as HTMLInputElement
+    input.files = dt.files
+    input.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  await expect(page.getByText(/Unsupported, damaged/)).toHaveCount(2)
+  expect(f.requests).toHaveLength(0)
+  await select(page).setInputFiles(['still.png', 'still.webp', 'exif2.jpg', 'exif6.jpg'].map(file))
+  await expect(page.getByText('Uploaded', { exact: true })).toHaveCount(4)
+  for (const [i, x, y] of [
+    [1, 40, 20],
+    [2, 40, 20],
+    [3, 60, 5],
+    [4, 26, 5],
+  ]) {
+    const [red, , blue, alpha] = await page.evaluate(
+      async ({ data, x, y }) => {
+        const bitmap = await createImageBitmap(new Blob([Uint8Array.from(data)]))
+        const c = document.createElement('canvas').getContext('2d')!
+        c.drawImage(bitmap, 0, 0)
+        bitmap.close()
+        return Array.from(c.getImageData(x, y, 1, 1).data)
+      },
+      { data: [...f.bodies.get(i + '-thumbnail')!], x, y },
+    )
+    if (i <= 2) expect(alpha).toBeLessThan(150)
+    else expect(red).toBeGreaterThan(blue)
+  }
+})

@@ -1,6 +1,6 @@
 # GoFurry Workspace
 
-[Workspace](../apps/workspace/) is a client-rendered React application for personal resources. Its [entry](../apps/workspace/src/main.tsx) owns the header, navigation drawer and gallery. The gallery manages private folders. Image uploads are not available yet.
+[Workspace](../apps/workspace/) is a client-rendered React application for personal resources. Its [entry](../apps/workspace/src/main.tsx) owns the header, navigation drawer and gallery. The gallery manages private folders and [private image uploads](gallery-storage.md). Selecting or dropping images captures the current folder. All images and Root both upload to the virtual root. Upload progress and retry state live only in the signed-in tab.
 
 ## Run and verify
 
@@ -34,7 +34,7 @@ Invalid input returns 400 (`invalid_request`, `invalid_folder_name`). Unknown an
 
 [gallery_folders](../services/api/migrations/202612230002_gallery_folders.sql) uses UUIDv7 IDs and references `users.id` (ApplicationAccountID). A composite foreign key keeps parent and child in the same account. The account lifecycle lock serializes validation and writes across sessions. A move checks the proposed ancestors and the height of the entire subtree. Closure blocks access while preserving folders for recovery. Final profile removal cascades to every folder. Refresh the existing [runtime grants](../deploy/database/grants.sql) after migration.
 
-[Gallery storage](gallery-storage.md) defines image metadata, owner-scoped deduplication, quota reservations and upload grants. Folder moves and renames leave keys unchanged. Deleting a subtree cancels its pending uploads and releases reservations. Existing images block deletion with 409 `folder_not_empty` pending physical cleanup support.
+[Gallery storage](gallery-storage.md) defines image metadata, owner-scoped deduplication, quota reservations and upload grants. Folder moves and renames leave keys unchanged. Deleting a subtree cancels its pending uploads and releases reservations. Existing images block deletion with 409 `folder_not_empty` until image deletion is available.
 
 ## Account and preferences
 

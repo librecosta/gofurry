@@ -162,5 +162,5 @@ export function useGallery(tag: string | undefined, refresh: () => Promise<unkno
       return next
     })
   }
-  return { tree, folder, crumbs, current, navigate, expanded, toggle, loaded: !!rows, failed, missing, load, action, saving, open, save, error }
+  return { tag, sessionChanged, tree, folder, crumbs, current, navigate, expanded, toggle, loaded: !!rows, failed, missing, load, action, saving, open, save, error }
 }

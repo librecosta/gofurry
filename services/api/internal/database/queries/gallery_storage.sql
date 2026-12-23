@@ -19,7 +19,7 @@ VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11);
 
 -- name: GetGalleryUpload :one
 SELECT id, image_id, folder_id, state, original_filename, source_url, resources,
-    issued_at, expires_at, confirm_before
+    environment, issued_at, expires_at, confirm_before
 FROM gallery_uploads WHERE user_id = $1 AND id = $2;
 
 -- name: CancelGalleryUpload :exec
@@ -49,3 +49,17 @@ DELETE FROM gallery_uploads WHERE user_id = $1;
 
 -- name: RemoveGalleryImages :exec
 DELETE FROM gallery_images WHERE user_id = $1;
+
+-- name: GalleryActivity :one
+SELECT (SELECT count(*) FROM gallery_uploads g WHERE g.user_id = $1 AND state = 'pending') AS active,
+    (SELECT count(*) FROM gallery_uploads g WHERE g.user_id = $1 AND issued_at >= now() - interval '63 seconds') AS recent;
+
+-- name: PublishGalleryImage :execrows
+INSERT INTO gallery_images(id,user_id,folder_id,original_filename,source_url,resources)
+SELECT image_id,user_id,folder_id,original_filename,source_url,resources FROM gallery_uploads u
+WHERE u.user_id = $1 AND u.id = $2 AND state = 'pending' AND confirm_before > clock_timestamp()
+AND (folder_id IS NULL OR EXISTS (SELECT FROM gallery_folders f WHERE f.user_id = u.user_id AND f.id = u.folder_id));
+
+-- name: ConfirmGalleryUpload :execrows
+UPDATE gallery_uploads SET state = 'confirmed', updated_at = clock_timestamp()
+WHERE user_id = $1 AND id = $2 AND state = 'pending' AND confirm_before > clock_timestamp();

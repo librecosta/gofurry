@@ -110,7 +110,7 @@ func (s *Service) Closure(c fiber.Ctx) error {
 }
 
 func (s *Service) access(c fiber.Ctx, name, closure string, avatar *avatarAction) error {
-	return s.withSession(c, avatar, closure == "request", func(ctx context.Context, q *dbgen.Queries, a dbgen.AccountLifecycle, decision identity.Identity, tag string) (any, error) {
+	return s.withSession(c, avatar, false, closure == "request", func(ctx context.Context, q *dbgen.Queries, a dbgen.AccountLifecycle, decision identity.Identity, tag string) (any, error) {
 		id := a.ID
 		now := time.Now()
 		if closure != "" {
@@ -169,14 +169,23 @@ func (s *Service) access(c fiber.Ctx, name, closure string, avatar *avatarAction
 	})
 }
 
+type userHandler func(fiber.Ctx, context.Context, *dbgen.Queries, uuid.UUID) (any, error)
+
 // WithUser runs private resource work after authoritative validation, under the
 // lifecycle and session locks. Send the response only after a successful commit.
-func (s *Service) WithUser(handler func(fiber.Ctx, context.Context, *dbgen.Queries, uuid.UUID) (any, error)) fiber.Handler {
+func (s *Service) WithUser(handler userHandler) fiber.Handler { return s.withUser(handler, false) }
+
+// WithGalleryStart rate limits attempts before taking the account lock.
+func (s *Service) WithGalleryStart(handler userHandler) fiber.Handler {
+	return s.withUser(handler, true)
+}
+
+func (s *Service) withUser(handler userHandler, galleryStart bool) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		if !sameOriginFetch(c) {
 			return failure(c, 403, "invalid_origin")
 		}
-		return s.withSession(c, nil, false, func(ctx context.Context, q *dbgen.Queries, a dbgen.AccountLifecycle, _ identity.Identity, tag string) (any, error) {
+		return s.withSession(c, nil, galleryStart, false, func(ctx context.Context, q *dbgen.Queries, a dbgen.AccountLifecycle, _ identity.Identity, tag string) (any, error) {
 			if a.CloseAt.Valid {
 				return nil, errBlocked
 			}
@@ -189,7 +198,7 @@ func (s *Service) WithUser(handler func(fiber.Ctx, context.Context, *dbgen.Queri
 	}
 }
 
-func (s *Service) withSession(c fiber.Ctx, avatar *avatarAction, closing bool, apply func(context.Context, *dbgen.Queries, dbgen.AccountLifecycle, identity.Identity, string) (any, error)) error {
+func (s *Service) withSession(c fiber.Ctx, avatar *avatarAction, galleryStart, closing bool, apply func(context.Context, *dbgen.Queries, dbgen.AccountLifecycle, identity.Identity, string) (any, error)) error {
 	handle := s.read(c, sessionCookie)
 	if handle == "" {
 		return failure(c, 401, "sign_in_required")
@@ -230,6 +239,15 @@ func (s *Service) withSession(c fiber.Ctx, avatar *avatarAction, closing bool, a
 			return failure(c, 409, "refresh_pending")
 		default:
 			return failure(c, 503, "authorization_unavailable")
+		}
+	}
+	if galleryStart {
+		ok, err := s.admitUpload(ctx, "gallery", row.UserID, galleryRequestsPerMinute)
+		if err != nil {
+			return failure(c, 503, "gallery_upload_unavailable")
+		}
+		if !ok {
+			return failure(c, 429, "upload_rate_limit")
 		}
 	}
 	if avatar != nil {

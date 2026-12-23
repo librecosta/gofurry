@@ -1,6 +1,12 @@
 # Private gallery storage
 
-WS1-C1 accepts **declared metadata only**. The API cannot ingest, fetch or serve image bytes. No Gallery PUT or confirmation endpoint exists. The [shared vector](../services/edge/tests/gallery-vector.json) contains synthetic metadata, a public test key and all three grants.
+Workspace sends image bytes directly to the existing Edge Worker. The API authorizes, accounts for and confirms uploads. It never proxies image data. Private display, downloads, listing and ordinary image deletion are not available yet.
+
+## Browser processing
+
+Selection captures a folder ID. [Workspace](../apps/workspace/src/upload-queue.ts) runs one image processor and at most two active image jobs, with sequential PUTs per image. A dedicated Worker inspects the file before decoding, hashes the unchanged original, decodes once with native orientation and draws complete, proportional sRGB canvases with alpha. A bounded main-thread Canvas path covers missing background APIs. WebP starts at 0.82 for thumbnails and 0.88 for previews, with two smaller quality settings if needed. The browser checks the encoded bytes and dimensions. Bitmaps, canvases, workers and fallback URLs are released after use.
+
+The [shared streaming parser](../packages/browser/gallery-image.ts) checks container structure and oriented dimensions. It rejects GIF, APNG, animated WebP and AVIF sequences. AVIF supports directly coded primary AV1 items in one extent, with associated dimensions, rotation and mirror properties. Unsupported grids, clean apertures, extended box lengths and ambiguous metadata fail closed. Metadata reads are capped at 1 MiB each. The browser requires a successful decode. Edge does not decode pixels or compare the visual content of derivatives.
 
 ## Private API
 
@@ -9,18 +15,19 @@ Use the [account contract](accounts.md#browser-contract) under `/api/v1/gallery`
 | Method | Relative path | Response |
 | --- | --- | --- |
 | GET | `/storage` | `limit_bytes`, `used_bytes`, `reserved_bytes`, `available_bytes` as integers |
-| POST | `/uploads` | 200 with `status: pending`, `upload_id`, `image_id`, `expires_at`, `confirm_before`, `upload_tokens` keyed by variant and the updated `storage` |
+| POST | `/uploads` | 200 with `status: pending`, `upload_id`, `image_id`, `expires_at`, `confirm_before`, `upload_url`, `upload_tokens` keyed by variant and the updated `storage` |
 | GET | `/uploads/{id}` | IDs, status, original destination, filename, source, resource manifest and deadlines including `issued_at`. No tokens or deadline extension. |
+| POST | `/uploads/{id}/complete` | Send `{"receipts":{"original":"…","thumbnail":"…","preview":"…"}}`. Returns `status: confirmed`, upload, image and folder IDs. |
 | DELETE | `/uploads/{id}` | Empty body. 204 for pending, cancelled or expired. A confirmed upload returns 409 `upload_confirmed`. |
 
 POST the vector's `request` object as JSON. Supply `original_filename` (a basename of up to 1,024 UTF-8 bytes), optional `folder_id` (null or omitted for root), optional `source_url` (HTTP/S without credentials, up to 4,096 bytes, never fetched), and exactly three resource descriptions. Each has `mime`, `bytes`, `width`, `height` and a 64-character lowercase hex `sha256`. Dimensions refer to the correctly oriented display. No owner or storage key is accepted.
 
 - A confirmed original with the same SHA-256 in this account returns 200 with `status: duplicate`, `image_id` and `folder_id`. Its metadata and location are unchanged. A pending match returns 409 `upload_in_progress`. Neither reserves again. Other accounts are independent.
-- Invalid JSON or fields return 400 `invalid_request` or `invalid_image_metadata`. Missing and foreign destinations or intents give the same 404 `folder_not_found` or `upload_not_found`. Insufficient capacity gives 409 `storage_limit`. Without signing configuration POST returns 503 `gallery_upload_unavailable`. Queries and cancellation remain available.
+- Invalid JSON or fields return 400 `invalid_request` or `invalid_image_metadata`. Missing and foreign destinations or intents give the same 404 `folder_not_found` or `upload_not_found`. Insufficient capacity gives 409 `storage_limit`. Without signing or private storage configuration POST returns 503 `gallery_upload_unavailable`. Queries and cancellation remain available.
 
 ## Resources and accounting
 
-The [migration](../services/api/migrations/202612230003_gallery_storage.sql) stores a server-built JSONB manifest on each intent and future image. Original SHA-256 and billing bytes are generated from the manifest. UUIDv7 image IDs and keys remain stable across folder moves. The composite owner and folder constraint forbids foreign destinations. Keys use `gallery/{account_id}/{image_id}/` plus the filename below.
+The [migration](../services/api/migrations/202612230003_gallery_storage.sql) stores a server-built JSONB manifest on each intent and confirmed image. Original SHA-256 and billing bytes are generated from the manifest. UUIDv7 image IDs and keys remain stable across folder moves. The composite owner and folder constraint forbids foreign destinations. Keys use `gallery/{account_id}/{image_id}/` plus the filename below.
 
 | Variant | Filename | [Limits](../services/api/internal/gallery/resources.go) |
 | --- | --- | --- |
@@ -32,11 +39,11 @@ Scale both axes proportionally without enlargement. The short edge permits floor
 
 The account lifecycle lock serializes expiry, same-owner hash checks, quota checks and writes. Available bytes are clamped to zero after subtracting used and reserved bytes. A downgrade preserves images and existing grants. It never blocks future reads, downloads or deletion. The first pending insert creates `user_storage` lazily. A database trigger charges the reservation and releases it on a single terminal transition. A confirmed transition also adds the same amount to usage. An accounting failure rolls back the transaction.
 
-## Edge handoff for WS1-C2
+The account limiter permits 120 starts per rolling minute including rejected requests. Under the account lock, issuance also requires fewer than eight pending grants and fewer than 60 issuances in the preceding 63 seconds (including cancellations and the issuance clock allowance). Excess requests return 429 `upload_rate_limit`.
 
-Use the optional [Gallery configuration](../config.example.yaml) with a fresh, environment-specific 32-byte key encoded as unpadded base64url, separate from the Identity Vault and Avatar keys. Development targets `gofurry-user-private-dev`, production `gofurry-user-private`. The API needs no bucket credentials for C1.
+## Edge upload and confirmation
 
-Each future raw binary PUT sends one `Authorization: Bearer <token>` without cookies. The [API signer](../services/api/internal/gallery/authorization.go) and [independent JavaScript test](../services/edge/tests/gallery.test.mjs) use this exact ASCII payload.
+Send three binary PUTs to the API-provided `/v1/uploads/gallery` URL on the configured Edge origin. Each uses the exact resource Content-Type and one `Authorization: Bearer <token>` without cookies. The [API signer](../services/api/internal/gallery/authorization.go) and [independent JavaScript test](../services/edge/tests/gallery.test.mjs) use this exact ASCII payload.
 
 ```text
 v1.gallery-upload.{environment}.{upload_id}.{image_id}.{account_id}.{variant}.{base64url(key)}.{mime}.{bytes}.{width}.{height}.{sha256}.{issued}.{expires}
@@ -44,10 +51,22 @@ v1.gallery-upload.{environment}.{upload_id}.{image_id}.{account_id}.{variant}.{b
 
 Append a dot and the unpadded base64url HMAC-SHA256 of the payload. IDs are canonical lowercase UUIDv7. Integers are unsigned decimal without leading zeros. The key field encodes the UTF-8 object path. Validate purpose, environment, exact variant and regenerated key, MAC and every claim. Never accept Avatar grants, receipts or a client-selected destination. Unix seconds use `issued <= now < expires`. Issuance starts two seconds before the API's current whole second, as for avatars. Upload expires at issuance plus 900 seconds. Confirmation must finish before issuance plus 1,800 seconds. API timestamps are UTC RFC 3339.
 
-Before enabling writes, Edge must validate actual bytes, type, static format, dimensions and hashes, use create-only writes and return independently signed completion evidence bound to the exact resources and original deadlines. The API must verify all three proofs against the locked pending manifest and owner, recheck the destination and deadline, insert the matching image and transition to confirmed atomically. Never accept upload grants as completion evidence. The database accounting guard alone cannot authenticate a Worker.
+[Edge](../services/edge/src/gallery.ts) uses an exact origin allowlist. Originals have at most ten minutes and derivatives two minutes each, always bounded by the original grant expiry. It counts bytes, checks the container, recomputes SHA-256 and withholds the last chunk until exact EOF and validation. Originals use a backpressured fixed-length stream. Derivatives additionally use the bounded static WebP checker. R2 requires the SHA-256 checksum and a create-only conditional write with private, no-store metadata. A lost response can be retried with the same grant. An existing object must match the intent, size, MIME and native checksum, and the incoming bytes must pass all checks again.
+
+A successful PUT returns `{variant, receipt}`. Replace the payload purpose with `gallery-complete` and its last field with the original confirmation deadline, then sign again. The [shared vector](../services/edge/tests/gallery-vector.json) uses a public test key. Under the account and session locks, the API reconstructs all three receipts from the stored manifest, checks owner, status, deadline and folder, inserts the image and confirms in one transaction. Invalid proofs return 400 `invalid_receipt`. Cancelled and expired intents return 409 `upload_inactive`. Repeating an already committed confirmation returns its IDs without charging again.
+
+Retry checks the intent first. Successful receipts stay in memory while the failed resource is retried. Reprocessing must reproduce the same hashes. After grant expiry, complete proofs may still be submitted until the confirmation deadline. Otherwise cancel and reapply. Changing sessions stops work and drops secrets without using the next session for cleanup.
 
 ## Expiry and disposal
 
 Pending intents expire at the confirmation deadline. Storage reads, upload requests and intent operations reclaim due reservations under the owner lock. The existing minute maintenance loop also visits up to 50 due owners per pass. Deleting a subtree cancels pending uploads in it, keeping their original folder IDs. An image anywhere in the subtree blocks the transaction with 409 `folder_not_empty`.
 
-Cancellation does not revoke an issued bearer token. Terminal rows retain keys, environment and grant times for late-write cleanup. Recovery blocks gallery access and retains data while expiry continues. Final account disposition explicitly removes both sets of manifests before deleting the profile and counters. **Before enabling physical uploads**, persist deletion work at this point and coordinate completion with account disposition. C2 must cover partial uploads, late writes after cancellation, retries and retention of cleanup evidence. C1 performs no physical cleanup.
+Cancellation releases capacity but cannot revoke issued bearers. The [cleanup queue](../services/api/migrations/202612230004_gallery_cleanup.sql) persists immutable IDs, MIME, environment and due time for every expired or cancelled grant. Confirmed intents stay with their images as storage provenance. The maintenance loop leases up to 50 groups per pass with four workers and a 15-second budget. It excludes live images and active grants. The first deletion is due two minutes after grant expiry. A second successful sweep at least five minutes later closes the job. Failures retry with backoff up to one hour. Up to 500 cancelled or expired intents older than a day are pruned per pass after cleanup.
+
+Recovery blocks access and preserves images. Final disposition queues all remaining pending and confirmed keys before deleting the manifests and profile. The lifecycle fence, Identity deletion ACK and product closure wait for both Gallery and Avatar cleanup. Keep the matching storage credentials available until all references and work have drained.
+
+## Configuration and checks
+
+Apply migrations and refresh runtime grants. Use the [API example](../config.example.yaml) with a private bucket credential limited to the correct environment and no public URL. The Worker uses only its `GALLERY` binding, pointing to `gofurry-user-private-dev` in development and `gofurry-user-private` in production. Keep buckets private. Use an independent random 32-byte unpadded base64url value for `gallery.upload_signing_key` and the matching Worker secret `GALLERY_SIGNING_KEY`. Keep the existing Avatar key and exact comma-separated `ALLOWED_ORIGINS` in ignored `services/edge/.dev.vars.development`. Verify the Wrangler account and bindings before an authorized `task deploy:edge:dev`.
+
+Run `task check:edge` for workerd with simulated R2, then build Web and run `pnpm --filter @gofurry/web exec playwright test uploads.spec.ts folders.spec.ts workspace.spec.ts`. From `services/api`, run `go test -race -count=1 -tags=integration ./internal/account -args -account-config <absolute-test-yaml>` against migrated, disposable loopback PostgreSQL and Redis. For cloud verification use an isolated development account, check hashes and usage after confirmation, then verify disposition of only the generated test keys.

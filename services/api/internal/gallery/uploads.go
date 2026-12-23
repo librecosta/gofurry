@@ -37,6 +37,11 @@ func Storage(_ fiber.Ctx, ctx context.Context, q *dbgen.Queries, user uuid.UUID)
 	return quota(row), err
 }
 
+const (
+	maxActive = 8
+	maxRecent = 60
+)
+
 // Start runs under WithUser's account lock. Grants are never sent before
 // the intent and its reservation have committed together.
 func (u *Uploader) Start(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, user uuid.UUID) (any, error) {
@@ -88,6 +93,17 @@ func (u *Uploader) Start(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, use
 		return nil, fiber.NewError(409, "storage_limit")
 	}
 
+	activity, err := q.GalleryActivity(ctx, user)
+	if err != nil {
+		return nil, err
+	}
+	if activity.Active >= maxActive || activity.Recent >= maxRecent {
+		return nil, fiber.NewError(429, "upload_rate_limit")
+	}
+	edge := "https://edge-dev.gofurry.com"
+	if u.environment == "production" {
+		edge = "https://edge.gofurry.com"
+	}
 	// Use the same two-second clock allowance inside the windows as avatars.
 	g := grant{uuid.NewV7(), uuid.NewV7(), user, time.Now().UTC().Truncate(time.Second).Add(-2 * time.Second)}
 	manifest := req.manifest(user, g.ImageID)
@@ -115,12 +131,12 @@ func (u *Uploader) Start(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, use
 	space.Reserved += req.Original.Bytes
 	space.Available -= req.Original.Bytes
 	return fiber.Map{"status": "pending", "upload_id": g.UploadID, "image_id": g.ImageID,
-		"expires_at": expires, "confirm_before": before, "upload_tokens": tokens, "storage": space}, nil
+		"expires_at": expires, "confirm_before": before, "upload_url": edge + "/v1/uploads/gallery", "upload_tokens": tokens, "storage": space}, nil
 }
 
 func findUpload(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, user uuid.UUID) (dbgen.GetGalleryUploadRow, error) {
 	id, err := uuid.Parse(c.Params("id"))
-	if err != nil || len(c.Body()) != 0 {
+	if err != nil || (c.Method() != fiber.MethodPost && len(c.Body()) != 0) {
 		return dbgen.GetGalleryUploadRow{}, invalid
 	}
 	if err = q.ExpireGalleryUploads(ctx, user); err != nil {

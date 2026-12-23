@@ -46,7 +46,7 @@ func (s *Service) apply(ctx context.Context, item identity.AccountChange) error 
 		return err
 	}
 	// A repeated revision must still wait for physical disposition before ACK.
-	pending, err := dbgen.New(s.pool).AvatarWorkExists(ctx, id)
+	pending, err := dbgen.New(s.pool).MediaWorkExists(ctx, id)
 	if err != nil {
 		return err
 	}
@@ -56,14 +56,15 @@ func (s *Service) apply(ctx context.Context, item identity.AccountChange) error 
 	return nil
 }
 
-var errDisposing = errors.New("avatar disposition pending")
+var errDisposing = errors.New("media disposition pending")
 
 func disposeProfile(ctx context.Context, q *dbgen.Queries, id uuid.UUID) error {
 	if err := retireAvatar(ctx, q, id); err != nil {
 		return err
 	}
-	// C1 cannot write objects. Before enabling PUT, persist cleanup work from
-	// both manifests here, before removing the only records of authorized keys.
+	if err := q.RetireGallery(ctx, id); err != nil {
+		return err
+	}
 	if err := q.RemoveGalleryUploads(ctx, id); err != nil {
 		return err
 	}
@@ -129,7 +130,7 @@ func (s *Service) closeDue(ctx context.Context, id uuid.UUID, closeAccount func(
 		if err := disposeProfile(ctx, q, id); err != nil {
 			return err
 		}
-		pending, err := q.AvatarWorkExists(ctx, id)
+		pending, err := q.MediaWorkExists(ctx, id)
 		claimed = !pending
 		return err
 	})
@@ -199,6 +200,13 @@ func (s *Service) Run(ctx context.Context, log zerolog.Logger) {
 			sweep, done := context.WithTimeout(ctx, 10*time.Second)
 			if err := s.cleanAvatars(sweep, log); err != nil && ctx.Err() == nil {
 				log.Warn().Msg("avatar cleanup deferred")
+			}
+			done()
+		}
+		if s.galleryStore != nil && ctx.Err() == nil {
+			sweep, done := context.WithTimeout(ctx, 15*time.Second)
+			if err := s.cleanGallery(sweep, log); err != nil && ctx.Err() == nil {
+				log.Warn().Msg("gallery cleanup deferred")
 			}
 			done()
 		}

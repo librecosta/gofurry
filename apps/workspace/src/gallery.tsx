@@ -11,6 +11,7 @@ import { copy, type Locale } from './preferences'
 import { galleryText } from './gallery-text'
 import { path, root, type Folder, type GalleryState } from './folders'
 import { Prints } from './prints'
+import { Uploads, useUploads } from './uploads'
 import './gallery.scss'
 
 type Props = { gallery: GalleryState; locale: Locale; close?: () => void }
@@ -144,6 +145,7 @@ function Editor({ gallery, locale }: Props) {
 
 export function Gallery(props: Props) {
   const { gallery, locale } = props
+  const queue = useUploads(gallery)
   const { current, folder, crumbs, loaded, failed, tree } = gallery
   const text = galleryText[locale]
   const labels = copy[locale]
@@ -162,10 +164,11 @@ export function Gallery(props: Props) {
         {folder ? <Actions {...props} folder={folder} /> : <span><LockSimpleIcon />{labels.private}</span>}
         <NewFolder {...props} />
       </div>
+      {queue && <Uploads queue={queue} gallery={gallery} locale={locale} />}
       {gallery.missing && loaded && <p role="status">{text.folder_not_found}</p>}
       {failed ? <div className="message" role="status"><p>{text.failed}</p><button onClick={gallery.load}>{text.retry}</button></div>
         : !loaded ? <p className="message" role="status">{text.loading}</p>
-        : current === null ? <div className="message">
+        : current === null ? queue?.storage?.used_bytes || queue?.jobs.length ? null : <div className="message">
           <Prints /><h2>{labels.empty}</h2><p>{labels.hint}</p>
         </div>
         : children?.length ? <ul className="cards">{children.map(child =>
@@ -173,7 +176,7 @@ export function Gallery(props: Props) {
             <a {...link(props, child.id)} title={child.name}><FolderIcon weight="duotone" /><bdi>{child.name}</bdi></a>
             <Actions {...props} folder={child} />
           </li>)}</ul>
-        : <div className="message"><FolderIcon weight="duotone" /><h2>{folder ? text.empty : text.emptyRoot}</h2></div>}
+        : queue?.jobs.length || queue?.storage?.used_bytes ? null : <div className="message"><FolderIcon weight="duotone" /><h2>{folder ? text.empty : text.emptyRoot}</h2></div>}
     </main>
     <Editor {...props} />
   </div>

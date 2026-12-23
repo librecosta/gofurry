@@ -23,7 +23,21 @@ func TestGallerySigningConfig(t *testing.T) {
 	if err := read(config); err != nil {
 		t.Fatal(err)
 	}
+	private := config + `  storage:
+    endpoint: https://00000000000000000000000000000000.r2.cloudflarestorage.com
+    region: auto
+    bucket: gofurry-user-private-dev
+    access_key_id: example
+    secret_access_key: example
+`
+	if err := read(private); err != nil {
+		t.Fatal(err)
+	}
 	for _, bad := range []string{
+		strings.Replace(private, "private-dev", "private", 1),
+		strings.Replace(private, "private-dev", "public-dev", 1),
+		strings.Replace(private, "region: auto", "region: invalid", 1),
+		private + "    public_base_url: https://example.org\n",
 		strings.Replace(config, "development", "production", 1),
 		strings.Replace(config, "development", "unknown", 1),
 		strings.Replace(config, key, vault, 1),

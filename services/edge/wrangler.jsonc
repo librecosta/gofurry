@@ -11,15 +11,15 @@
       "name": "gofurry-edge-dev",
       "routes": [{ "pattern": "edge-dev.gofurry.com", "custom_domain": true }],
       "vars": { "ENVIRONMENT": "development" },
-      "secrets": { "required": ["UPLOAD_SIGNING_KEY", "ALLOWED_ORIGINS"] },
-      "r2_buckets": [{ "binding": "AVATARS", "bucket_name": "gofurry-user-public-dev" }]
+      "secrets": { "required": ["GALLERY_SIGNING_KEY", "UPLOAD_SIGNING_KEY", "ALLOWED_ORIGINS"] },
+      "r2_buckets": [{ "binding": "AVATARS", "bucket_name": "gofurry-user-public-dev" }, { "binding": "GALLERY", "bucket_name": "gofurry-user-private-dev" }]
     },
     "production": {
       "name": "gofurry-edge",
       "routes": [{ "pattern": "edge.gofurry.com", "custom_domain": true }],
       "vars": { "ENVIRONMENT": "production", "ALLOWED_ORIGINS": "https://gofurry.com" },
-      "secrets": { "required": ["UPLOAD_SIGNING_KEY"] },
-      "r2_buckets": [{ "binding": "AVATARS", "bucket_name": "gofurry-user-public" }]
+      "secrets": { "required": ["GALLERY_SIGNING_KEY", "UPLOAD_SIGNING_KEY"] },
+      "r2_buckets": [{ "binding": "AVATARS", "bucket_name": "gofurry-user-public" }, { "binding": "GALLERY", "bucket_name": "gofurry-user-private" }]
     }
   }
 }

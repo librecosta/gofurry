@@ -15,6 +15,7 @@ import (
 )
 
 type vector struct {
+	Receipts    map[string]string `json:"receipts"`
 	Key         string            `json:"key"`
 	Environment string            `json:"environment"`
 	Owner       uuid.UUID         `json:"account_id"`
@@ -50,6 +51,9 @@ func TestGalleryGrants(t *testing.T) {
 	}
 	for variant, r := range manifest {
 		token := v.Tokens[variant]
+		if v.Receipts[variant] != u.token(g, variant, r, "gallery-complete", confirmationWindow) {
+			t.Fatal("receipt mismatch")
+		}
 		if token != u.sign(g, variant, r) {
 			t.Fatalf("shared %s grant mismatch", variant)
 		}

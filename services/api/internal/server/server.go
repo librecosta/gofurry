@@ -178,10 +178,14 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 	}
 
 	var accounts *account.Service
-	var avatarStore *storage.Store
+	var avatarStore, galleryStore *storage.Store
 	if cfg.Identity != nil {
 		var err error
 		accounts, err = account.New(*cfg.Identity, pool, shared)
+		if err == nil && cfg.Gallery != nil && cfg.Gallery.Storage != nil {
+			galleryStore = storage.New(*cfg.Gallery.Storage)
+			accounts.ConfigureGallery(cfg.Gallery.Environment, galleryStore)
+		}
 		if err == nil && cfg.Avatars != nil {
 			avatarStore = storage.New(cfg.Avatars.Storage)
 			accounts.ConfigureAvatars(*cfg.Avatars, avatarStore)
@@ -304,6 +308,9 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 			}
 			if objects != nil {
 				objects.Close()
+			}
+			if galleryStore != nil {
+				galleryStore.Close()
 			}
 			if avatarStore != nil {
 				avatarStore.Close()

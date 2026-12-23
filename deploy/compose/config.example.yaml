@@ -14,10 +14,16 @@ server:
 #   application_secret: <backend credential>
 #   vault_key: <independent 32 random bytes as unpadded base64url>
 #
-# Optional private gallery grants. No bucket credentials. See docs/gallery-storage.md.
+# Optional private gallery uploads. Use an independent cleanup credential. See docs/gallery-storage.md.
 # gallery:
 #   environment: production
-#   upload_signing_key: "<independent 32 random bytes as unpadded base64url>"
+#   upload_signing_key: "<same as Edge GALLERY_SIGNING_KEY, independent of Avatar and Identity>"
+#   storage:
+#     endpoint: https://<account-id>.r2.cloudflarestorage.com
+#     region: auto
+#     bucket: gofurry-user-private
+#     access_key_id: "<private-bucket-access-key>"
+#     secret_access_key: "<private-bucket-secret-key>"
 
 # Optional avatars require identity above. Enable after the production Edge rollout.
 # avatars:

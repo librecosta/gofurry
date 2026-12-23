@@ -34,7 +34,8 @@ func newStorageTest(t *testing.T) storageTest {
 	s, app := galleryFixture(t)
 	u := gallery.NewUploader(&platform.GalleryConfig{Environment: "development", SigningKey: strings.Repeat("A", 43)})
 	app.Get("/api/v1/gallery/storage", s.Private, s.WithUser(gallery.Storage))
-	app.Post("/api/v1/gallery/uploads", s.Private, s.WithUser(u.Start))
+	app.Post("/api/v1/gallery/uploads", s.Private, s.WithGalleryStart(u.Start))
+	app.Post("/api/v1/gallery/uploads/:id/complete", s.Private, s.WithUser(u.Complete))
 	app.Get("/api/v1/gallery/uploads/:id", s.Private, s.WithUser(gallery.Intent))
 	app.Delete("/api/v1/gallery/uploads/:id", s.Private, s.WithUser(gallery.Cancel))
 	id := uuid.NewV7()
@@ -327,12 +328,12 @@ func TestGalleryFolderDisposition(t *testing.T) {
 	if got.State != "cancelled" || got.Folder == nil || *got.Folder != child || got.Resources["original"].Key != key {
 		t.Fatal("subtree destination or manifest lost")
 	}
+	a.call(t, "POST", path+"/complete", receiptBody(nested, nil), 409, "upload_inactive")
 	a.call(t, "DELETE", path, "", 204, "")
 	a.space(t, 100000000, 0, 560)
 }
 
-// Isolated fixture only. There is no application query or HTTP endpoint for
-// inserting a final image. Exercise the DB contract expected after verified PUTs.
+// Exercise the database trigger independently of the receipt verifier.
 func (a storageTest) seedImage(t *testing.T, r intentResult) {
 	t.Helper()
 	ctx := t.Context()
@@ -409,11 +410,12 @@ func TestGalleryImageOwnershipAndDowngrade(t *testing.T) {
 	}
 	a.call(t, "GET", "/storage", "", 403, "account_unavailable")
 	a.call(t, "DELETE", "/uploads/"+pending.Upload, "", 403, "account_unavailable")
+	a.call(t, "POST", "/uploads/"+pending.Upload+"/complete", receiptBody(pending, nil), 403, "account_unavailable")
 	if _, err := q.SetClosure(ctx, dbgen.SetClosureParams{ID: a.id, Requested: false}); err != nil {
 		t.Fatal(err)
 	}
 	a.space(t, 10000000000, 100000001, 1)
-	if err := a.apply(ctx, identity.AccountChange{ApplicationAccountID: a.id.String(), Revision: 1, State: identity.AccountDeleted}); err != nil {
+	if err := a.apply(ctx, identity.AccountChange{ApplicationAccountID: a.id.String(), Revision: 1, State: identity.AccountDeleted}); !errors.Is(err, errDisposing) {
 		t.Fatal(err)
 	}
 	for _, table := range []string{"user_storage", "gallery_images", "gallery_uploads", "gallery_folders"} {

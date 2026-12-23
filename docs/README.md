@@ -10,7 +10,7 @@
 | Integrate acquisition and editorial data | [Harvest and Steam facts](collection.md) · [Game media](game-unified-asset-library.md) |
 | Integrate product users, sessions and lifecycle | [Product accounts](accounts.md) |
 | Develop and verify the private workspace | [Workspace](workspace.md) |
-| Manage private image metadata, quota and grants | [Gallery storage](gallery-storage.md) |
+| Upload private images and manage quota and cleanup | [Gallery storage](gallery-storage.md) |
 | Configure GoFurry Edge and upload static avatars | [Avatars](avatars.md) |
 | Review rating, consent and caching | [Content modes](main-content-confirmation.md) |
 | Maintain Start resources | [Location and weather](weather.md) · [Wallpapers](wallpapers.md) |

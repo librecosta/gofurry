@@ -17,7 +17,7 @@ export default defineMiddleware(event => {
   return new Response(template, {
     headers: {
       ...workspaceHeaders,
-      'Content-Security-Policy': `default-src 'self'; script-src 'self' 'sha256-${digest}'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`,
+      'Content-Security-Policy': `default-src 'self'; script-src 'self' 'sha256-${digest}'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; worker-src 'self'; connect-src 'self' https://edge-dev.gofurry.com https://edge.gofurry.com; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`,
     },
   })
 })
