@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en" data-product="start" data-theme-preference="system">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <title>GoFurry Start</title>
+    <script>/* start-bootstrap */</script>
+    <!-- Typing can start while both the stylesheet and the entry module are in transit. -->
+    <style>
+      [data-start-draft] {
+        box-sizing: border-box;
+        position: fixed;
+        z-index: 7;
+        top: max(148px, calc(var(--viewport-height, 100vh) * 0.27 - 12px));
+        left: 50%;
+        transform: translateX(-50%);
+        padding: 0 16px;
+        border: 0;
+        border-radius: var(--radius-medium, 12px);
+        background: var(--search-input-background, Canvas);
+        font-family: inherit;
+        color: var(--search-input-text, CanvasText);
+        outline: 0;
+      }
+      @media (max-height: 420px) { [data-start-draft] { top: 132px; } }
+      @media (max-height: 399px) { [data-start-draft] { top: 116px; } }
+      [data-start-draft="center"] { top: 50%; transform: translate(-50%, -50%); }
+      [data-start-draft="bottom"] { top: auto; bottom: calc(max(var(--edge), env(safe-area-inset-bottom)) + var(--clearance)); }
+    </style>
+    <meta name="description" content="A customizable furry start page with web search, quick links, wallpapers, weather and everyday tools." />
+    <meta name="keywords" content="GoFurry Start, furry start page, web search" />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <link rel="canonical" href="https://gofurry.com/start/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="GoFurry" />
+    <meta property="og:title" content="GoFurry Start - Furry Start Page &amp; Search" />
+    <meta property="og:description" content="A customizable furry start page with web search, quick links, wallpapers, weather and everyday tools." />
+    <meta property="og:url" content="https://gofurry.com/start/" />
+    <meta property="og:image" content="https://gofurry.com/brand/gofurry-og.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="GoFurry Start - Furry Start Page &amp; Search" />
+    <meta name="twitter:description" content="A customizable furry start page with web search, quick links, wallpapers, weather and everyday tools." />
+    <meta name="twitter:image" content="https://gofurry.com/brand/gofurry-og.png" />
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","url":"https://gofurry.com/start/","name":"GoFurry Start","inLanguage":["en","zh-Hans"],"isPartOf":{"@id":"https://gofurry.com/#website"}}</script>
+    <link rel="icon" type="image/png" sizes="96x96" href="/gofurry-favicon.png" />
+    <link rel="stylesheet" href="/src/styles/appearance.scss" />
+    <link rel="stylesheet" href="/src/styles/global.scss" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <noscript>
+      <form data-start-search role="search" method="get" action="https://www.bing.com/search" target="_blank" rel="noopener noreferrer">
+        <input type="search" aria-label="Search" name="q" required pattern=".*\S.*" />
+        <button type="submit">Search</button>
+        <span role="status"></span>
+      </form>
+    </noscript>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

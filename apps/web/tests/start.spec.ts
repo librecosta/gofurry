@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { sampleMotion } from './motion'
 
-const storageSuffix = 'INTL'
+const preferences = 'gofurry.start.preferences.v1'
 const origin = 'http://127.0.0.1:17320'
 const englishPath = '/start'
 const chinesePath = '/zh/start'
@@ -11,19 +11,17 @@ async function settings(page: Page) { await page.locator('[data-start-settings]'
 
 test.use({ viewport: { width: 1440, height: 900 } })
 
-test('start color theme follows its own preference and paints before hydration', async ({ page, browser, context, baseURL }) => {
-  const cookie = `gf-start-color-theme-${storageSuffix}`
-  const other = 'CN'
-  await context.addCookies([
-    { name: cookie, value: 'retired-palette', url: baseURL! },
-    { name: `gf-start-color-theme-${other}`, value: 'amber', url: baseURL! },
-    { name: `gf-start-material-${storageSuffix}`, value: 'transparent', url: baseURL! },
-    { name: 'gf-theme', value: 'dark', url: baseURL! },
-  ])
+test('start color theme follows its own preference and restores saved preferences on mount', async ({ page, browser, context, baseURL }) => {
+  await page.addInitScript(key => {
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({
+      colorTheme: 'invalid', startMaterial: 'transparent', themePreference: 'dark',
+    }))
+  }, preferences)
   await page.goto(englishPath)
   const html = page.locator('html')
   await expect(html).toHaveAttribute('data-start-color-theme', 'original')
   await settings(page)
+  await page.getByRole('tab', { name: 'Materials' }).click()
   const colors = page.getByRole('radiogroup', { name: 'Color Theme' })
   await colors.getByRole('radio', { name: 'Original' }).focus()
   await page.keyboard.press('ArrowRight')
@@ -34,31 +32,30 @@ test('start color theme follows its own preference and paints before hydration',
   await expect(html).toHaveAttribute('data-start-material', 'transparent')
 
   const persisted = await context.storageState()
-  expect(persisted.cookies.find(item => item.name === cookie)?.value).toBe('lagoon')
+  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)!).colorTheme, preferences)).toBe('lagoon')
+  await page.getByRole('tab', { name: 'General' }).click()
   await page.getByRole('radio', { name: '简体中文' }).click()
-  await expect(page).toHaveURL(new RegExp(chinesePath + '$'))
+  await expect(page).toHaveURL('/start/')
+  await page.getByRole('tab', { name: '材质' }).click()
   const localized = page.getByRole('radiogroup', { name: '配色主题' })
   await expect(localized.getByRole('radio')).toHaveText(['原色', '琥珀', '冰川', '暮色', '玫瑰', '海湾', '岩灰', '沙丘', '陶土', '靛蓝', '松林', '可可'])
   await expect(localized.getByRole('radio', { name: '海湾' })).toBeChecked()
-  const withoutJavaScript = await browser.newContext({ javaScriptEnabled: false, storageState: persisted, baseURL })
+  const restored = await browser.newContext({ storageState: persisted, baseURL })
   try {
-    const ssr = await withoutJavaScript.newPage()
+    const ssr = await restored.newPage()
     await ssr.goto(englishPath)
     await expect(ssr.locator('html')).toHaveCSS('background-color', 'rgb(23, 41, 39)')
     await ssr.goto('/sites')
     await expect(ssr.locator('html')).not.toHaveAttribute('data-start-color-theme')
   } finally {
-    await withoutJavaScript.close()
+    await restored.close()
   }
 })
 
-test('start material: Solid paints before hydration and reaches floating panels', async ({ page, browser, context, baseURL }) => {
-  const cookie = 'gf-start-material-' + storageSuffix
-  await context.addCookies([
-    { name: cookie, value: 'solid', url: baseURL! },
-    { name: 'gf-start-color-theme-' + storageSuffix, value: 'pine', url: baseURL! },
-  ])
-  const ssr = await browser.newContext({ javaScriptEnabled: false, colorScheme: 'dark', storageState: await context.storageState(), baseURL })
+test('start material: Solid restores saved preferences on mount and reaches floating panels', async ({ page, browser, context, baseURL }) => {
+  await page.goto(englishPath)
+  await page.evaluate(key => localStorage.setItem(key, JSON.stringify({ startMaterial: 'solid', colorTheme: 'pine' })), preferences)
+  const ssr = await browser.newContext({ colorScheme: 'dark', storageState: await context.storageState(), baseURL })
   try {
     const start = await ssr.newPage()
     await start.goto(englishPath)
@@ -71,7 +68,7 @@ test('start material: Solid paints before hydration and reaches floating panels'
 
   await page.goto(englishPath)
   await settings(page)
-  await page.getByRole('tab', { name: 'Advanced' }).click()
+  await page.getByRole('tab', { name: 'Materials' }).click()
   await expect(page.getByRole('radio', { name: 'Solid', exact: true })).toBeChecked()
   await page.getByRole('radio', { name: 'Liquid Glass' }).click()
   await expect(page.locator('form [data-start-liquid="search"]')).toHaveCount(1)
@@ -87,18 +84,18 @@ test('start material: Solid paints before hydration and reaches floating panels'
     paint.fillRect(0, 0, 1, 1)
     return { alpha: paint.getImageData(0, 0, 1, 1).data[3], material: style.getPropertyValue('--start-backdrop-filter').trim() }
   })).toEqual({ alpha: 255, material: 'none' })
-  expect((await context.cookies()).find(item => item.name === cookie)?.value).toBe('solid')
+  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)!).startMaterial, preferences)).toBe('solid')
   await page.reload()
   await expect(page.locator('html')).toHaveAttribute('data-start-material', 'solid')
   await page.goto('/sites')
   await expect(page.locator('html')).not.toHaveAttribute('data-start-material')
 })
 
-for (const { locale, path, width, colorScheme, message, query } of [
-  { locale: 'zh', path: chinesePath, width: 1280, colorScheme: 'light', message: '请输入搜索内容', query: '狐狸 绘画' },
-  { locale: 'en', path: englishPath, width: 375, colorScheme: 'dark', message: 'Enter a search term', query: 'fox art' },
+for (const { locale, path, width, colorScheme, query } of [
+  { locale: 'zh', path: chinesePath, width: 1280, colorScheme: 'light', query: '狐狸 绘画' },
+  { locale: 'en', path: englishPath, width: 375, colorScheme: 'dark', query: 'fox art' },
 ] as const) {
-  test(`start: empty search feedback in ${locale} at ${width}px`, async ({ page, context }) => {
+  test(`start: silent empty search in ${locale} at ${width}px`, async ({ page, context }) => {
     await page.setViewportSize({ width, height: 720 })
     await page.emulateMedia({ colorScheme, reducedMotion: width === 375 ? 'reduce' : 'no-preference' })
     await context.route('https://www.bing.com/search?**', route => route.fulfill({ body: 'Search destination' }))
@@ -118,49 +115,26 @@ for (const { locale, path, width, colorScheme, message, query } of [
     const form = page.getByRole('search'), field = input(page)
     const status = page.locator('[data-start-search]').getByRole('status')
     const button = form.locator('button[type="submit"]')
-    const categories = page.locator('[data-categories]')
     const platforms = width === 375 ? page.locator('[data-mobile-platform-trigger]') : page.locator('[data-desktop-platforms]')
     const initialForm = await form.boundingBox()
     const initialPlatforms = await platforms.boundingBox()
+    await expect(form).toHaveAttribute('novalidate')
     await field.evaluate(element => {
-      element.addEventListener('invalid', event => {
-        // Check the final event state after React has handled it.
-        setTimeout(() => element.dataset.nativeValidationCanceled = String(event.defaultPrevented), 0)
-      })
+      element.addEventListener('invalid', () => { element.dataset.invalid = 'true' })
     })
-    const expectHint = async () => {
-      await expect(status).toHaveText(message)
-      await expect(field).toBeFocused()
-      await expect(field).toHaveAttribute('aria-invalid', 'true')
-      await expect(field).toHaveAccessibleDescription(message)
-      await expect(field).toHaveAttribute('data-native-validation-canceled', 'true')
-      await field.evaluate(element => { delete element.dataset.nativeValidationCanceled })
-    }
-
-    await expect(status).toBeEmpty()
     await field.press('Enter')
-    await expectHint()
-    const hintBox = (await status.boundingBox())!
-    const categoryBox = (await categories.boundingBox())!
-    expect(hintBox.y).toBeGreaterThanOrEqual(categoryBox.y + categoryBox.height)
-    expect(hintBox.y + hintBox.height).toBeLessThanOrEqual(initialPlatforms!.y)
-    expect(await form.boundingBox()).toEqual(initialForm)
-    expect(await platforms.boundingBox()).toEqual(initialPlatforms)
-    await field.press('Escape')
-    await expect(status).toBeEmpty()
-    await expect(field).not.toHaveAttribute('aria-invalid')
-
     await button.click()
-    await expectHint()
-    await categories.getByRole('button').first().focus()
-    await expect(status).toBeEmpty()
     await field.fill(' \u3000 ')
     await field.press('Enter')
-    await expectHint()
+    await expect(field).toBeFocused()
+    await expect(field).not.toHaveAttribute('data-invalid')
+    await expect(field).not.toHaveAttribute('aria-invalid')
+    await expect(status).toHaveCount(0)
+    expect(await form.boundingBox()).toEqual(initialForm)
+    expect(await platforms.boundingBox()).toEqual(initialPlatforms)
     expect(context.pages()).toHaveLength(1)
 
     await field.fill(`  ${query}  `)
-    await expect(status).toBeEmpty()
     const [destination] = await Promise.all([context.waitForEvent('page'), field.press('Enter')])
     await expect(destination).toHaveURL(/^https:\/\/www\.bing\.com\/search\?/)
     expect(new URL(destination.url()).searchParams.get('q')).toBe(query)
@@ -194,39 +168,45 @@ test('start: search without JavaScript rejects blanks and submits the native GET
     await field.fill('fox art')
     const [destination] = await Promise.all([context.waitForEvent('page'), field.press('Enter')])
     await expect(destination).toHaveURL(/^https:\/\/www\.bing\.com\/search\?/)
-    expect(new URL(destination.url()).searchParams.get('q')).toBe('fox art')
+    expect([...new URL(destination.url()).searchParams]).toEqual([['q', 'fox art']])
     expect(requests).toEqual(['GET'])
   } finally {
     await context.close()
   }
 })
 
-test('start: explicit language URLs own SSR metadata and ignore conflicting cookies', async ({ browser }) => {
-  for (const [path, locale] of [[englishPath, 'en'], [chinesePath, 'zh']]) {
-    const context = await browser.newContext({ javaScriptEnabled: false, locale: locale === 'en' ? 'zh-CN' : 'en-US' })
-    await context.addCookies([{ name: 'gf-locale', value: locale === 'en' ? 'zh' : 'en', url: origin }, { name: 'gf-region', value: 'CN', url: origin }])
-    const page = await context.newPage(), response = await page.goto(path)
-    expect(response!.status()).toBe(200)
-    expect(new URL(page.url()).pathname).toBe(path)
-    await expect(page.locator('html')).toHaveAttribute('lang', locale)
-
-  expect(await page.locator('html').getAttribute('data-region')).toBeNull()
-    await expect(page.locator('html')).toHaveAttribute('data-content-mode', 'SFW')
-    expect(response!.headers()['x-robots-tag']).toBeUndefined()
-    await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'index, follow, max-image-preview:large')
-    await expect(page).toHaveTitle(locale === 'en' ? 'GoFurry Start - Furry Start Page & Search' : 'GoFurry Start - 兽圈浏览器起始页与搜索')
-    await expect(page.locator('[data-start-actions] > *')).toHaveCount(4)
-    await expect(page.locator('[data-start-actions] > [role=status]')).toHaveAccessibleName(locale === 'en' ? 'Checking sign-in' : '正在检查登录状态')
-    await expect(page.locator('[data-start-logo]')).toHaveCSS('background-color', 'rgb(215, 220, 226)')
-    await expect(page.locator('[data-start-filing]')).toHaveCount(0)
-    await expect(page.getByRole('search')).toHaveAttribute('action', 'https://www.bing.com/search')
-    await context.close()
+test('start: one public document, old links preserve the query and explicit language wins', async ({ page, request }) => {
+  for (const path of ['/start', '/zh/start', '/zh/start/', '/en/start', '/start/index.html']) {
+    const result = await request.get(path + '?mode=a%20b&mode=c', { maxRedirects: 0 })
+    expect(result.status()).toBe(308)
+    expect(result.headers().location).toBe('/start/?mode=a%20b&mode=c')
   }
+  await page.context().addCookies([{ name: 'gf-locale', value: 'en', url: origin }])
+  await page.route('**/api/v1/me', route => route.fulfill({ json: { authenticated: false } }))
+  const response = await page.goto('/zh/start?x=1#top')
+  expect(response!.status()).toBe(200)
+  expect(response!.headers()['x-robots-tag']).toBeUndefined()
+  await expect(page).toHaveURL('/start/?x=1#top')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'zh-Hans')
+  await expect(page.locator('html')).not.toHaveAttribute('data-content-mode')
+  await expect(page.locator('link[rel=canonical]')).toHaveAttribute('href', origin + '/start/')
+  await expect(page.locator('[hreflang]')).toHaveCount(0)
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'index, follow, max-image-preview:large')
+  await expect(page).toHaveTitle('GoFurry Start')
+  await expect(page.locator('[data-start-actions] > *')).toHaveCount(4)
+  await expect(page.locator('[data-start-logo]')).toHaveCSS('background-color', 'rgb(215, 220, 226)')
+  await expect(page.locator('[data-start-filing]')).toHaveCount(0)
+  await expect(page.getByRole('search')).toHaveAttribute('action', 'https://www.bing.com/search')
+  await settings(page)
+  await page.getByRole('radio', { name: 'English' }).click()
+  await page.goto(chinesePath)
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+  await expect(page).toHaveTitle('GoFurry Start')
 })
 
-test('start: system theme is painted by SSR CSS before JS and stays synchronized', async ({ browser, page }) => {
+test('start: system theme follows the browser on load and stays synchronized', async ({ browser, page }) => {
   for (const colorScheme of ['light', 'dark'] as const) {
-    const context = await browser.newContext({ javaScriptEnabled: false, colorScheme })
+    const context = await browser.newContext({ colorScheme })
     const ssr = await context.newPage(); await ssr.goto('/start')
     await expect(ssr.locator('html')).toHaveAttribute('data-theme-preference', 'system')
     await expect(ssr.locator('html')).toHaveCSS('background-color', colorScheme === 'dark' ? 'rgb(29, 31, 34)' : 'rgb(242, 227, 208)')
@@ -240,9 +220,9 @@ test('start: system theme is painted by SSR CSS before JS and stays synchronized
     headers: { 'X-GoFurry-Content-Mode': 'SFW' },
     json: { state: 'unavailable', location: null, weather: null },
   }))
-  await page.addInitScript(storageSuffix => {
-    localStorage.setItem(`gf-wallpaper:${storageSuffix}`, JSON.stringify({ version: 1, source: 'official', mode: 'off' }))
-  }, storageSuffix)
+  await page.addInitScript(() => {
+    localStorage.setItem('gofurry.start.wallpaper.v1', JSON.stringify({ version: 1, source: 'official', mode: 'off' }))
+  })
   const errors: string[] = []
   page.on('pageerror', e => errors.push(e.message)); page.on('console', e => { if (e.type() === 'error') errors.push(e.text()) })
   await page.emulateMedia({ colorScheme: 'dark' }); await english(page)
@@ -259,7 +239,7 @@ test('start: system theme is painted by SSR CSS before JS and stays synchronized
   expect(errors).toEqual([])
 })
 
-test('start: settings trap focus, retain their shell across language URLs and fully animate out', async ({ page }) => {
+test('start: settings trap focus, retain their shell across language changes and fully animate out', async ({ page }) => {
   await english(page); const shell = await page.locator('[data-start-page]').elementHandle()
   await settings(page)
   const dialog = page.locator('[data-start-preferences]')
@@ -277,14 +257,14 @@ test('start: settings trap focus, retain their shell across language URLs and fu
   }
   await expect(dialog.getByRole('link', { name: /GitHub/ })).toHaveAttribute('href', 'https://github.com/librecosta/gofurry')
   await expect(dialog.getByRole('radiogroup', { name: 'External search preview' })).toHaveCount(0)
-  await expect(page.locator('html')).toHaveAttribute('data-content-mode', 'SFW')
+  await expect(dialog.getByRole('switch', { name: 'External link warnings' })).toHaveCount(0)
   await dialog.getByRole('radio', { name: '简体中文', exact: true }).click()
-  await expect(page).toHaveURL(chinesePath)
-  await expect(page.locator('html')).toHaveAttribute('lang', 'zh')
+  await expect(page).toHaveURL('/start/')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'zh-Hans')
   await expect(dialog).toBeVisible()
   await expect(dialog.getByRole('radiogroup', { name: '外部搜索预览' })).toHaveCount(0)
   expect(await page.locator('[data-start-page]').evaluate((el, first) => el === first, shell)).toBe(true)
-  await dialog.getByRole('radio', { name: 'English', exact: true }).click(); await expect(page).toHaveURL(englishPath)
+  await dialog.getByRole('radio', { name: 'English', exact: true }).click(); await expect(page).toHaveURL('/start/')
   await page.keyboard.press('Escape'); await expect(dialog).toHaveAttribute('data-ending-style')
   const exit = await sampleMotion(dialog)
   expect(exit.some(frame => frame.opacity > 0 && frame.opacity < 1)).toBe(true)
@@ -318,7 +298,7 @@ test('start: settings feedback follows deployment and copies contact details in 
   await email.click()
   await expect(statuses).toHaveText(['Copied', 'Copied'])
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(address)
-  await expect(page).toHaveURL(englishPath)
+  await expect(page).toHaveURL('/start/')
   await page.evaluate(() => {
     navigator.clipboard.writeText = async () => { throw new Error('Permission denied') }
   })
@@ -329,15 +309,14 @@ test('start: settings feedback follows deployment and copies contact details in 
   {
     await expect(telegram).toHaveAttribute('href', 'https://t.me/GoFurryOfficial')
     await expect(telegram).toHaveAttribute('rel', 'noopener noreferrer')
-    await telegram.click()
-    const [opened] = await Promise.all([page.waitForEvent('popup'), page.getByRole('link', { name: 'Continue', exact: true }).click()])
+    const [opened] = await Promise.all([page.waitForEvent('popup'), telegram.click()])
     await expect(opened).toHaveURL('https://t.me/GoFurryOfficial')
     await opened.close()
   }
 
-  await dialog.getByRole('tab', { name: 'Basic' }).click()
+  await dialog.getByRole('tab', { name: 'General' }).click()
   await dialog.getByRole('radio', { name: '简体中文', exact: true }).click()
-  await expect(page).toHaveURL(chinesePath)
+  await expect(page).toHaveURL('/start/')
   await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' })
   await page.setViewportSize({ width: 375, height: 260 })
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
@@ -346,7 +325,10 @@ test('start: settings feedback follows deployment and copies contact details in 
   expect(basicBounds.y + basicBounds.height).toBeLessThanOrEqual(245)
   const footer = dialog.locator('footer')
   await footer.getByRole('link').focus()
-  await expect.poll(() => dialog.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
+  const viewport = dialog.locator('[data-settings-viewport]')
+  await expect.poll(() => viewport.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
+  expect(await viewport.evaluate(el => el.getBoundingClientRect().width - el.clientWidth)).toBe(0)
+  await expect(dialog.locator('[data-settings-scrollbar]')).toBeVisible()
   await dialog.getByRole('tab', { name: '反馈' }).click()
   await expect(panel.getByRole('button', { name: /复制 QQ 交流群群号/ })).toContainText('QQ 交流群')
   await expect(panel.getByRole('link', { name: /Telegram 频道/ })).toHaveCount(1)
@@ -375,7 +357,7 @@ test('start: settings segments slide, retain flat theme-aware surfaces and prese
   const progress = await sampleMotion(selection)
   expect(progress.some(frame => frame.x > selectionStart + 0.1 && frame.x < progress.at(-1)!.x - 0.1)).toBe(true)
   await expect(page.locator('html')).not.toHaveAttribute('data-gf-theme-reveal'); expect(await track.evaluate(el => getComputedStyle(el).backgroundColor)).not.toBe(lightSurface)
-  await expect(page.locator('html')).toHaveAttribute('data-content-mode', 'SFW')
+  await expect(page.locator('html')).not.toHaveAttribute('data-content-mode')
   await page.reload(); await settings(page); await expect(track.getByRole('radio', { name: 'Dark', exact: true })).toBeChecked()
   await expect(dialog.getByRole('radio', { name: 'NSFW', exact: true })).toHaveCount(0)
   await page.emulateMedia({ reducedMotion: 'reduce' }); await expect(selection).toHaveCSS('transition-duration', '0s')
@@ -430,30 +412,24 @@ test('start: custom clear cancels suggestions, preserves focus and never submits
   await input(page).fill('next'); await clear.click(); await expect(input(page)).toBeFocused(); await expect(input(page)).toHaveValue('')
 })
 
-test('start: all categories remain reachable at 320/375/390/768px with no document overflow', async ({ page }) => {
+test('start: the form keeps its vertical anchor and the platform row stays below it', async ({ page }) => {
   await english(page)
   for (const path of [englishPath, chinesePath]) {
     await page.goto(path); await page.waitForLoadState('networkidle')
-    for (const width of [320, 375, 390, 768]) {
-      await page.setViewportSize({ width, height: 667 })
-      const track = page.locator('[data-category-track]'), group = page.locator('[data-categories]')
-      const first = group.getByRole('button').first(), last = group.getByRole('button').last()
-      await first.focus(); await first.press('End'); await expect(last).toBeFocused()
-      const r = (await last.boundingBox())!, t = (await track.boundingBox())!
-      expect(r.x).toBeGreaterThanOrEqual(t.x - 1); expect(r.x + r.width).toBeLessThanOrEqual(t.x + t.width + 1)
-      await last.press('Home'); await expect(first).toBeFocused()
+    for (const [width, height, expectedTop] of [[320, 667, 161], [375, 667, 161], [390, 844, 209], [768, 667, 168], [960, 960, 247], [1440, 900, 231]]) {
+      await page.setViewportSize({ width, height })
+      const form = (await page.getByRole('search').boundingBox())!
+      expect(Math.abs(form.y - expectedTop)).toBeLessThan(1)
+      expect(form.width).toBe(Math.min(500, width - 32))
+      expect(form.height).toBe(48)
+      const row = page.locator('[data-desktop-platforms]')
+      if (width >= 768) expect((await row.boundingBox())!.y).toBeGreaterThanOrEqual(form.y + form.height)
+      else await expect(page.locator('[data-mobile-platform-trigger]')).toBeVisible()
       const dimensions = await page.evaluate(() => ({ viewport: [innerWidth, innerHeight], root: [document.documentElement.scrollWidth, document.documentElement.scrollHeight], body: [document.body.scrollWidth, document.body.scrollHeight] }))
       expect(dimensions.root).toEqual(dimensions.viewport); expect(dimensions.body).toEqual(dimensions.viewport)
       for (const element of await page.locator('[data-start-actions] > :not([data-start-homepage])').all()) await expect(element).toBeVisible()
     }
   }
-  // Stress the documented scroll fallback, rather than only fitting default text.
-  await page.setViewportSize({ width: 320, height: 667 })
-  await page.locator('[data-categories] button').evaluateAll(elements => elements.forEach(el => { (el as HTMLElement).style.fontSize = '24px' }))
-  await page.locator('[data-categories] button').first().focus()
-  await expect(page.locator('[data-category-edge="right"]')).toBeVisible()
-  await page.keyboard.press('End'); await expect(page.locator('[data-category-edge="left"]')).toBeVisible()
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
 })
 
 test('start: public chrome retains settings and a direct guest sign-in entry', async ({ page }) => {
@@ -495,4 +471,39 @@ test.describe('start: popup keyboard and pointer focus', () => {
     }
   })
 
+})
+
+test('production Start authorizes its bootstrap and caches only hashed resources long-term', async ({ page, request }) => {
+  await page.addInitScript(key => localStorage.setItem(key, JSON.stringify({ searchMode: 'typing' })), preferences)
+  let resume!: () => void
+  const gate = new Promise<void>(resolve => { resume = resolve })
+  await page.route('**/start/assets/index-*.js', async route => { await gate; await route.continue() })
+  const document = (await page.goto('/start/', { waitUntil: 'commit' }))!
+  expect(document.headers()['cache-control']).toBe('private, no-store')
+  expect(document.headers().vary).toMatch(/cookie/i)
+  expect(document.headers()['content-security-policy']).toMatch(/^script-src 'self' 'sha256-/)
+  await page.locator('#root').waitFor({ state: 'attached' })
+  await page.keyboard.type('ready')
+  await expect(page.locator('[data-start-draft]')).toHaveValue('ready')
+  resume()
+  await expect(input(page)).toHaveValue('ready')
+  const assets = await page.locator('script[src], link[rel=stylesheet]').evaluateAll(nodes =>
+    nodes.map(n => n.getAttribute('src') ?? n.getAttribute('href')!).filter(href => href.startsWith('/start/assets/')))
+  expect(assets.length).toBeGreaterThanOrEqual(2)
+  for (const path of assets) {
+    const resource = await request.get(path)
+    expect(resource.status()).toBe(200)
+    expect(resource.headers()['content-type']).toContain(path.endsWith('.js') ? 'javascript' : 'text/css')
+    expect(resource.headers()['cache-control']).toContain('max-age=31536000, immutable')
+    const tag = resource.headers().etag
+    expect(tag).toBeTruthy()
+    expect((await request.get(path, { headers: { 'If-None-Match': tag } })).status()).toBe(304)
+  }
+  const sprite = await request.get('/start/weather/qweather-icons.svg')
+  expect(sprite.status()).toBe(200)
+  expect(sprite.headers()['cache-control'] ?? '').not.toContain('immutable')
+  const missing = await request.get('/start/assets/removed.js')
+  expect(missing.status()).toBe(404)
+  expect(missing.headers()['cache-control']).toBe('no-store')
+  expect((await request.get('/start/lab/ui/')).status()).toBe(404)
 })

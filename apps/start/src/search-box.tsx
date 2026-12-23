@@ -1,0 +1,280 @@
+import { withRequestSignal } from '@gofurry/account/request-signal'
+import { cx } from './styles/classes'
+import { useImperativeHandle, useEffect, useLayoutEffect, useId, useRef, useState, type KeyboardEvent, type KeyboardEventHandler, type ReactNode, type Ref } from 'react'
+import { AnimatePresence, motion, useIsPresent } from 'motion/react'
+import { useStartMotion } from './ui/motion'
+import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGlass'
+import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown'
+import { XIcon } from '@phosphor-icons/react/dist/csr/X'
+import { useStartSurface } from './ui/start-material'
+import { SearchClock } from './search-clock'
+import { useStartPreferences } from './preferences'
+import styles from './search.module.scss'
+import { useStartMessages } from './messages'
+import { address, loginDraft, platforms, resolvePlatform, submitSearch } from './search-platforms'
+
+type Panel = 'platforms' | 'suggestions' | null
+type Suggestions = { query: string; items: string[] }
+
+const compactSearch = '(max-width: 767px), (max-height: 379px)'
+
+export function SearchBox({ rememberSearch, wakeClock, solo }: {
+  rememberSearch?: Ref<() => void>; wakeClock?: () => void; solo?: boolean
+}) {
+  const hoverTransition = useStartMotion(0.3)
+  const { locale, quickAccess, searchLayout, searchShape, searchWidth, searchHeight, engineDisplay, suggestions: suggest } = useStartPreferences()
+  const dropdown = engineDisplay === 'dropdown' || (engineDisplay === 'auto' && quickAccess)
+  const m = useStartMessages()
+  const [mobile, setMobile] = useState<boolean | null>(null)
+  const [platformWidth, setPlatformWidth] = useState<number>()
+  const platformName = useRef<HTMLSpanElement>(null)
+  const platformMeasured = useRef(false)
+  const tailTransition = useStartMotion()
+  const [target, setTarget] = useState(platforms[0])
+  const [keyword, setKeyword] = useState('')
+  const [panel, setPanel] = useState<Panel>(null)
+  const [suggestions, setSuggestions] = useState<Suggestions>({ query: '', items: [] })
+  const [active, setActive] = useState(-1)
+  const [fieldFocused, setFieldFocused] = useState(false)
+  const composing = useRef(false)
+  const shell = useRef<HTMLDivElement>(null)
+  const input = useRef<HTMLInputElement>(null)
+  const popup = useRef<HTMLDivElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const pending = useRef<AbortController | null>(null)
+  const sequence = useRef(0)
+  const panelRef = useRef<Panel>(null)
+  const scheduled = useRef('')
+  const focusPicker = useRef(false)
+  const skipFocusRequest = useRef(false)
+  useImperativeHandle(rememberSearch, () => () => {
+    try { sessionStorage.setItem(loginDraft, JSON.stringify({ keyword, selection: { id: target.id } })) } catch { /* Optional draft. */ }
+  }, [keyword, target])
+  useEffect(() => {
+    if (!rememberSearch) return
+    try {
+      const raw = sessionStorage.getItem(loginDraft)
+      sessionStorage.removeItem(loginDraft)
+      if (!raw) return
+      const draft = JSON.parse(raw)
+      if (typeof draft.keyword === 'string' && !input.current?.value && !document.querySelector('[data-start-draft]')) setKeyword(draft.keyword)
+      setTarget(resolvePlatform(draft.selection?.id))
+    } catch { /* Ignore unavailable storage or a corrupt draft. */ }
+  }, [rememberSearch])
+  const panelId = useId()
+  const selected = target.id
+
+  useLayoutEffect(() => {
+    let active = true
+    const measure = () => {
+      if (!active || !platformName.current) return
+      const name = platformName.current, inner = name.parentElement!
+      const range = document.createRange(); range.selectNodeContents(name)
+      const css = getComputedStyle(inner)
+      const width = range.getBoundingClientRect().width + parseFloat(css.paddingLeft) + parseFloat(css.paddingRight) + parseFloat(css.columnGap) + inner.querySelector('svg')!.getBoundingClientRect().width
+      // Establish Motion's numeric starting size before the first paint.
+      if (!platformMeasured.current) {
+        trigger.current?.style.setProperty('--platform-size', `${dropdown || matchMedia(compactSearch).matches ? width : 0}px`)
+        platformMeasured.current = true
+      }
+      setPlatformWidth(width)
+    }
+    measure(); void document.fonts.ready.then(measure)
+    const observer = new ResizeObserver(measure)
+    observer.observe(platformName.current!)
+    return () => { active = false; observer.disconnect() }
+  }, [target.name[locale], searchHeight])
+
+  useEffect(() => {
+    const query = matchMedia(compactSearch)
+    const breakpoint = () => {
+      setMobile(query.matches)
+      if (!query.matches && !dropdown && panelRef.current === 'platforms') {
+        closePanel()
+        input.current?.focus({ preventScroll: true })
+      }
+    }
+    const outside = (event: PointerEvent) => {
+      if (!shell.current?.contains(event.target as Node)) { cancelRequest(); closePanel() }
+    }
+    breakpoint()
+    query.addEventListener('change', breakpoint)
+    document.addEventListener('pointerdown', outside)
+    return () => { query.removeEventListener('change', breakpoint); document.removeEventListener('pointerdown', outside); cancelRequest() }
+  }, [dropdown])
+  useEffect(() => {
+    if (panel === 'platforms' && focusPicker.current) {
+      popup.current?.querySelector<HTMLButtonElement>('[aria-selected="true"]')?.focus({ preventScroll: true })
+    }
+  }, [panel])
+  useEffect(() => {
+    if (panel !== 'suggestions') return
+    const list = popup.current, row = list?.querySelector<HTMLElement>(`[data-index="${active}"]`)
+    if (list && row) {
+      if (row.offsetTop < list.scrollTop) list.scrollTop = row.offsetTop
+      else if (row.offsetTop + row.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = row.offsetTop + row.offsetHeight - list.clientHeight
+    }
+  }, [active, panel])
+
+  function showPanel(next: Panel) { panelRef.current = next; setPanel(next) }
+  function closePanel() { showPanel(null); setActive(-1) }
+  function cancelRequest() {
+    sequence.current++
+    if (timer.current) clearTimeout(timer.current)
+    timer.current = null
+    pending.current?.abort(); pending.current = null
+    scheduled.current = ''
+  }
+  function schedule(value: string) {
+    const query = value.trim()
+    // compositionend can be followed by an identical input event.
+    if (scheduled.current === query && query) return
+    cancelRequest(); closePanel()
+    if (!suggest || composing.current || !query || address.test(query) || [...query].length > 128) return
+    scheduled.current = query
+    const id = sequence.current
+    timer.current = setTimeout(async () => {
+      const controller = new AbortController()
+      pending.current = controller
+      try {
+        const body = await withRequestSignal([controller.signal], 5000, async signal => {
+          const response = await fetch(`/api/v1/start/search/suggestions?q=${encodeURIComponent(query)}`, {
+            signal, credentials: 'omit',
+          })
+          // Development's existing API proxy must enforce the same
+          // boundary as the production Web relay, before publishing any phrases.
+          if (!response.ok || response.headers.get('x-gofurry-content-mode') !== 'SFW') {
+            await response.body?.cancel()
+            throw new Error('unavailable')
+          }
+          return response.json() as Promise<{ suggestions: string[] }>
+        })
+        if (id !== sequence.current || controller.signal.aborted || document.activeElement !== input.current || composing.current) return
+        const items = Array.isArray(body.suggestions) ? body.suggestions.filter((item) => typeof item === 'string' && item.trim() && [...item].length <= 128).slice(0, 8) : []
+        if (!items.length) { closePanel(); return }
+        setSuggestions({ query, items }); setActive(0); showPanel('suggestions')
+      } catch { if (id === sequence.current) closePanel() }
+      finally { if (id === sequence.current) { pending.current = null; scheduled.current = ''; timer.current = null } }
+    }, 600)
+  }
+  function choosePlatform(id: string, fromMobile = false) {
+    setTarget(resolvePlatform(id))
+    if (fromMobile) { cancelRequest(); closePanel(); trigger.current?.focus({ preventScroll: true }) }
+  }
+  function groupKeys(event: KeyboardEvent<HTMLElement>) {
+    if (event.nativeEvent.isComposing) return
+    const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')]
+    const index = buttons.indexOf(document.activeElement as HTMLButtonElement)
+    const step = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 0
+    if (step || event.key === 'Home' || event.key === 'End') {
+      event.preventDefault()
+      buttons[event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : (index + step + buttons.length) % buttons.length]?.focus({ preventScroll: true })
+    }
+  }
+  function submit(value: string) {
+    if (composing.current) return
+    if (!value.trim()) {
+      input.current?.focus({ preventScroll: true })
+      return
+    }
+    cancelRequest(); closePanel()
+    submitSearch(target, value, value === keyword)
+  }
+  function inputKeys(event: KeyboardEvent<HTMLInputElement>) {
+    if (composing.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) {
+      if (event.key === 'Enter') event.preventDefault()
+      return
+    }
+    if (event.key === 'Escape') { event.preventDefault(); cancelRequest(); closePanel() }
+    if (panel !== 'suggestions' || !suggestions.items.length) return
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault()
+      setActive((current) => (current + (event.key === 'ArrowDown' ? 1 : -1) + suggestions.items.length) % suggestions.items.length)
+    } else if (event.key === 'Enter' && active >= 0) {
+      event.preventDefault(); submit(suggestions.items[active])
+    }
+  }
+  function highlighted(phrase: string) {
+    const index = phrase.toLocaleLowerCase().indexOf(suggestions.query.toLocaleLowerCase())
+    if (index < 0) return phrase
+    const end = index + suggestions.query.length
+    return <span>{phrase.slice(0, index)}<mark className={styles.highlight}>{phrase.slice(index, end)}</mark>{phrase.slice(end)}</span>
+  }
+  useEffect(() => {
+    if (solo) { cancelRequest(); closePanel() }
+  }, [solo])
+  const defaultAction = 'https://www.bing.com/search'
+  const searchGlass = useStartSurface('search')
+  return <div ref={shell} data-start-search data-quick-enabled={quickAccess} className={cx(styles.shell, dropdown && styles.dropdown)}
+    data-search-height={searchHeight} style={{ '--search-width': searchWidth + 'px' } as React.CSSProperties}
+    onBlur={(event) => {
+      if (!event.currentTarget.contains(event.relatedTarget)) { cancelRequest(); closePanel() }
+    }}>
+    <div className={styles.anchor} inert={solo} aria-hidden={solo || undefined}>
+    <form noValidate data-search-shape={searchShape} role="search" aria-label={m.search} method="get" action={defaultAction} target="_blank" rel="noopener noreferrer" acceptCharset="UTF-8"
+      onSubmit={(event) => { event.preventDefault(); submit(panel === 'suggestions' && active >= 0 ? suggestions.items[active] : keyword) }}
+      data-start-transparent={searchGlass.props['data-start-transparent']}
+      className={cx(styles.search, fieldFocused && styles.keyboardFocus, searchGlass.ready && styles.liquidSearch, searchGlass.transparent && searchGlass.className)}>
+      {searchGlass.enabled && <span aria-hidden="true" {...searchGlass.props} className={cx(styles.searchSurface, searchGlass.className)} />}
+      {searchGlass.binding}
+      <motion.button ref={trigger} type="button" data-mobile-platform-trigger initial={false}
+        animate={mobile === null || platformWidth === undefined ? undefined : { '--platform-size': `${dropdown || mobile ? platformWidth : 0}px`, opacity: dropdown || mobile ? 1 : 0 }} transition={tailTransition} aria-label={`${m.platforms}: ${target.name[locale]}`}
+        aria-haspopup="listbox" aria-expanded={panel === 'platforms'} aria-controls={panel === 'platforms' ? panelId : undefined}
+        onClick={(event) => { cancelRequest(); focusPicker.current = event.detail === 0; showPanel(panel === 'platforms' ? null : 'platforms') }}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') { event.preventDefault(); cancelRequest(); closePanel() }
+          if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault(); cancelRequest(); focusPicker.current = true
+            if (panel === 'platforms') popup.current?.querySelector<HTMLButtonElement>('[aria-selected="true"]')?.focus({ preventScroll: true })
+            else showPanel('platforms')
+          }
+        }}
+        className={styles.mobileTrigger}><span className={styles.inlinePlatform}><span ref={platformName} className={styles.truncate}>{target.name[locale]}</span><CaretDownIcon size={12} aria-hidden="true" className={styles.caret} /></span></motion.button>
+      <input ref={input} type="search" name="q" role="combobox" aria-label={m.search} placeholder={m.search}
+        aria-autocomplete="list" aria-expanded={panel === 'suggestions'}
+        aria-controls={panel === 'suggestions' ? panelId : undefined} aria-activedescendant={panel === 'suggestions' && active >= 0 ? `${panelId}-${active}` : undefined}
+        value={keyword} autoComplete="off" autoCapitalize="off" spellCheck={false} enterKeyHint="search"
+        onChange={(event) => { setKeyword(event.target.value); schedule(event.target.value) }} onKeyDown={inputKeys}
+        onCompositionStart={() => { composing.current = true; cancelRequest(); closePanel() }}
+        onCompositionEnd={(event) => { composing.current = false; setKeyword(event.currentTarget.value); schedule(event.currentTarget.value) }}
+        onFocus={() => { setFieldFocused(true); if (panelRef.current === 'platforms') closePanel(); if (!skipFocusRequest.current) schedule(keyword) }}
+        onBlur={(event) => {
+          setFieldFocused(false); cancelRequest()
+          if (panelRef.current === 'suggestions' && !popup.current?.contains(event.relatedTarget)) closePanel()
+        }}
+        className={cx(styles.input, !!keyword && styles.inputWithClear)} />
+      {!!keyword && <motion.button type="button" aria-label={m.clear} data-search-clear initial={false} animate={{ opacity: 0.72 }} whileHover={{ opacity: 0.96 }} whileTap={{ opacity: 1 }} transition={hoverTransition}
+        onPointerDown={(event) => event.preventDefault()} onClick={() => {
+          cancelRequest(); closePanel(); composing.current = false; setKeyword('')
+          skipFocusRequest.current = true; input.current?.focus({ preventScroll: true }); skipFocusRequest.current = false
+        }} className={cx(styles.submit, styles.clear)}><XIcon size={18} aria-hidden="true" /></motion.button>}
+      <motion.button type="submit" aria-label={m.submit} className={styles.submit} initial={false} animate={{ opacity: 0.72 }} whileHover={{ opacity: 0.96 }} whileTap={{ opacity: 1 }} transition={hoverTransition}><MagnifyingGlassIcon size={20} weight="bold" aria-hidden="true" /></motion.button>
+    </form>
+      <AnimatePresence>{panel && <SearchPanel key="search-panel" ref={popup} id={panelId} label={panel === 'platforms' ? m.platforms : m.suggestions} kind={panel}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') { event.preventDefault(); cancelRequest(); closePanel(); (panel === 'platforms' ? trigger : input).current?.focus({ preventScroll: true }) }
+          else if (panel === 'platforms') groupKeys(event)
+        }}>
+        {panel === 'platforms' ? platforms.map((item) => <button key={item.id} type="button" role="option" aria-selected={selected === item.id}
+          onClick={() => choosePlatform(item.id, true)} className={cx(styles.option, styles.optionBase, selected === item.id && styles.selected)}>{item.name[locale]}</button>)
+          : suggestions.items.map((phrase, index) => <button key={phrase} id={`${panelId}-${index}`} data-index={index} type="button" role="option" tabIndex={-1}
+            aria-selected={active === index} onPointerMove={() => setActive(index)} onPointerDown={(event) => event.preventDefault()}
+            onClick={() => submit(phrase)} className={cx(styles.option, styles.optionBase, active === index && styles.selected)}>{highlighted(phrase)}</button>)}
+      </SearchPanel>}</AnimatePresence>
+    </div>
+    {searchLayout === 'search-clock' && <SearchClock wake={wakeClock} />}
+    {!dropdown && <div inert={solo} aria-hidden={solo || undefined} role="group" aria-label={m.platforms} data-desktop-platforms onKeyDown={groupKeys} className={styles.desktopPlatforms}>
+      {platforms.map((item) => <button key={item.id} type="button" aria-pressed={selected === item.id}
+        onClick={() => choosePlatform(item.id)} className={cx(styles.chip, styles.platform, selected === item.id && styles.selected)}>{item.name[locale]}</button>)}
+    </div>}
+  </div>
+}
+
+function SearchPanel({ ref, id, label, kind, onKeyDown, children }: { ref: Ref<HTMLDivElement>; id: string; label: string; kind: Exclude<Panel, null>; onKeyDown: KeyboardEventHandler<HTMLDivElement>; children: ReactNode }) {
+  const present = useIsPresent()
+  const transition = useStartMotion()
+  // Both lists fade without moving glyphs across fractional device pixels.
+  return <motion.div ref={ref} id={id} role="listbox" aria-label={label} data-search-panel={kind} data-open={present} aria-hidden={!present} inert={!present}
+    onKeyDown={onKeyDown} className={styles.panel} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={transition}>{children}</motion.div>
+}

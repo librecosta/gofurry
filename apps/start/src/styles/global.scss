@@ -1,0 +1,22 @@
+* { box-sizing: border-box; }
+html {
+  isolation: isolate;
+  --viewport-height: 100vh;
+  @supports (height: 100dvh) { --viewport-height: 100dvh; }
+}
+[inert] { pointer-events: none; }
+button, select { font: inherit; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; }
+}
+
+html { font-family: var(--font-sans); color: var(--text); background: var(--page-background); }
+body { margin: 0; min-height: var(--viewport-height); }
+
+// Native :focus-visible may switch on after a pointer click when the user
+// types. Limit that carry-over to actions, leaving fields and Tab rings alone.
+html[data-product='start']:is([data-start-input='pointer'], [data-start-input='text']) {
+  :is(button, a, [role='tab'], [role='switch'], [role='radio']):focus-visible {
+    outline-color: transparent;
+  }
+}

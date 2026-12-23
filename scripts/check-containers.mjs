@@ -26,6 +26,19 @@ try {
     const res = await fetch(base + (service === 'api' ? '/api/v1/status' : '/'))
     assert.equal(res.status, 200)
     assert.ok(res.headers.get('x-request-id'))
+    if (service === 'web') {
+      const start = await fetch(base + '/start/')
+      assert.equal(start.status, 200)
+      const html = await start.text()
+      assert.match(html, /<title>GoFurry Start<\/title>/)
+      const entry = html.match(/src="(\/start\/assets\/index-[\w-]+\.js)"/)
+      assert.ok(entry)
+      const script = await fetch(base + entry[1], { method: 'HEAD' })
+      assert.equal(script.status, 200)
+      assert.match(script.headers.get('content-type'), /javascript/)
+      assert.match(script.headers.get('cache-control'), /immutable/)
+      assert.equal((await fetch(base + '/start/lab/ui/')).status, 404)
+    }
     if (service === 'api') {
       assert.equal(res.headers.get('x-gofurry-region'), null)
       assert.equal(res.headers.get('x-gofurry-content-mode'), 'SFW')

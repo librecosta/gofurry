@@ -1,0 +1,43 @@
+.trigger {
+  width: auto;
+  height: 40px;
+  padding-inline: 10px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.trigger, .positioner {
+  @media (max-width: 767px), (hover: none) and (pointer: coarse) { display: none; }
+}
+
+.positioner { z-index: 3; }
+
+.popup {
+  display: grid;
+  gap: 6px;
+  width: 300px;
+  max-height: var(--available-height);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  padding: 12px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.title, .description, .notice { margin: 0; }
+.title { font-size: 15px; font-weight: 600; }
+.notice { font-size: 12px; }
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.button {
+  padding: 5px 9px;
+  font: inherit;
+  backdrop-filter: none;
+}

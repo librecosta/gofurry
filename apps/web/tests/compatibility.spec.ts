@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { externalURL, isLocalPath, parseURL } from '../src/external-url'
 import { normalizeSiteQuery } from '../src/main/search/query'
 import { withRequestSignal } from '../src/request-signal'
-import { shortcutID } from '../src/start/shortcut-id'
+import { shortcutID } from '../../start/src/shortcut-id'
 
 test.describe('browser baseline', () => {
   test('URL parsing retains the caller’s protocol and path boundaries', () => {
@@ -127,17 +127,17 @@ test.describe('browser baseline', () => {
     expect(errors).toEqual([])
   })
 
-  test('Start creates and restores a local v4 shortcut without randomUUID', async ({ page, baseURL }) => {
+  test('Start creates and restores a local shortcut without randomUUID', async ({ page, baseURL }) => {
     const errors = await prepare(page)
-    await page.context().addCookies([{ url: baseURL!, name: 'gf-quick-access-INTL', value: '1' }])
+    await page.addInitScript(() => localStorage.setItem('gofurry.start.preferences.v1', JSON.stringify({ quickAccess: true })))
     await page.goto('/start')
     await page.locator('[data-quick-manage]').click()
-    const manager = page.locator('[data-quick-manager]')
+    const manager = page.locator('[data-quick-launcher]')
     await manager.getByLabel('Name', { exact: true }).fill('Example')
     await manager.getByLabel('URL', { exact: true }).fill('https://example.org/')
-    await manager.getByRole('button', { name: 'Add site', exact: true }).click()
-    await expect(manager.locator('[data-quick-pin]')).toHaveCount(1)
-    const id = await page.evaluate(() => JSON.parse(localStorage.getItem('gf-quick-access:INTL')!).pinned[0].id)
+    await manager.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(page.locator('[data-quick-access] [data-quick-id]')).toHaveCount(1)
+    const id = await page.evaluate(() => JSON.parse(localStorage.getItem('gofurry.start.quick-access.v1')!).sites[0].id)
     expect(id).toMatch(/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/)
     await page.reload()
     await expect(page.locator('[data-quick-site]').getByRole('link', { name: 'Example' })).toBeVisible()

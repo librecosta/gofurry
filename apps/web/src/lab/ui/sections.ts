@@ -2,18 +2,6 @@ import type { SearchSchemaInput } from '@tanstack/react-router'
 
 export type GallerySearchInput = SearchSchemaInput & Record<string, unknown>
 
-export const startSections = [
-  ['foundation', 'Foundation'],
-  ['account', 'Account'],
-  ['controls', 'Controls'],
-  ['choices', 'Choices'],
-  ['overlays', 'Overlays'],
-  ['feedback', 'Feedback'],
-  ['navigation', 'Navigation'],
-  ['compositions', 'Compositions'],
-  ['catalog', 'Catalog'],
-] as const
-
 export const mainSections = [
   ['colors', 'Colors'],
   ['typography', 'Typography'],
@@ -46,7 +34,6 @@ export const mainSections = [
   ['components', 'Component directory'],
 ] as const
 
-export type StartSection = (typeof startSections)[number][0]
 export type MainSection = (typeof mainSections)[number][0]
 
 export function validateGallerySearch<Section extends string>(

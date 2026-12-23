@@ -1,0 +1,386 @@
+@use './styles/material';
+@use 'sass:color';
+@use 'sass:list';
+@use './styles/color-themes';
+
+@mixin surfaces($plate, $item, $ink, $tip, $label) {
+  --widget-ink: #{$ink};
+  --widget-tip: #{$tip};
+  --widget-label: #{$label};
+  --widget-hover: #{color.mix($ink, $item, 12%)};
+  @include material.source(widget-plate, $plate);
+  @include material.source(widget-item, $item);
+}
+
+.stage {
+  --widget-glass: #{material.tint(widget-item, 0.86)};
+  --widget-control: #{material.tint(widget-plate, 0.74)};
+  --widget-clear: #{material.tint(widget-plate, 0.29)};
+  --widget-liquid: #{material.tint(widget-plate, 0.18)};
+  --widget-liquid-item: #{material.tint(widget-item, 0.72)};
+
+  &[data-widget-theme='dark'] { @include surfaces(#171717, #262626, #d4d4d4, #262626, white); }
+  &[data-widget-theme='light'] { @include surfaces(#f9fafb, #e5e7eb, #404040, #f3f4f6, #404040); }
+  @each $name, $modes in color-themes.$palettes {
+    @each $mode, $values in $modes {
+      &[data-widget-theme='#{$mode}'][data-start-color-theme='#{$name}'] {
+        $plate: list.nth($values, 2);
+        $ink: list.nth($values, 4);
+        $item: color.mix($ink, $plate, 9%);
+        @include surfaces($plate, $item, color.mix($plate, $ink, 13%), $item, $ink);
+      }
+    }
+  }
+
+  --edge: 24px;
+  --bottom: max(var(--edge), env(safe-area-inset-bottom));
+  --lip: max(10px, env(safe-area-inset-bottom));
+  position: fixed;
+  inset: 0;
+  display: flex;
+  z-index: 2;
+  pointer-events: none;
+  :global(html[data-gallery]) & {
+    position: absolute;
+    &[data-start-widgets='sidebar'] { padding-block: 24px; }
+    &[data-start-widgets='floating'] { padding-top: 24px; }
+  }
+  @media (max-width: 640px), (max-height: 520px) { --edge: 12px; }
+}
+
+.tray {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  max-width: 100%;
+  max-height: 100%;
+  pointer-events: auto;
+}
+.plate {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: 16px;
+  background: var(--widget-plate);
+}
+.track {
+  position: relative;
+  display: flex;
+  gap: 16px;
+  min-width: 0;
+  min-height: 0;
+}
+.anchor {
+  position: absolute;
+  pointer-events: none;
+  width: 40px;
+  height: 40px;
+  --offset: calc(max(0px, (100% - var(--stack-height)) / 2) + 16px + var(--index) * 56px);
+}
+.stage[data-start-widgets='dock'] {
+  justify-content: center;
+  align-items: flex-end;
+  padding-inline: max(12px, env(safe-area-inset-left), env(safe-area-inset-right));
+  .tray { margin-bottom: var(--bottom); }
+  .track { align-items: flex-end; height: 64px; padding: 0 16px 12px; }
+  .anchor { left: var(--offset); bottom: 12px; }
+  .tip { bottom: calc(100% + 10px); }
+}
+.stage:not([data-start-widgets='dock']) {
+  .track { flex-direction: column; width: 64px; padding-block: 16px; }
+  .anchor { top: var(--offset); }
+}
+.stage[data-edge='left'] {
+  justify-content: flex-start;
+  --side: max(var(--edge), env(safe-area-inset-left));
+  --lip: max(10px, env(safe-area-inset-left));
+  .tray { margin-left: var(--side); }
+  .track { align-items: flex-start; padding-left: 12px; }
+  .anchor { left: 12px; }
+  .tip { left: calc(100% + 10px); }
+  .trigger[aria-expanded='true']::after { left: -8px; bottom: auto; }
+}
+.stage[data-edge='right'] {
+  justify-content: flex-end;
+  --side: max(var(--edge), env(safe-area-inset-right));
+  --lip: max(10px, env(safe-area-inset-right));
+  .tray { margin-right: var(--side); }
+  .track { align-items: flex-end; padding-right: 12px; }
+  .anchor { right: 12px; }
+  .tip { right: calc(100% + 10px); }
+  .trigger[aria-expanded='true']::after { right: -8px; bottom: auto; }
+}
+.stage[data-start-widgets='sidebar'] {
+  align-items: center;
+  padding-block: min(76px, 22vh);
+}
+.stage[data-start-widgets='floating'] {
+  align-items: flex-end;
+  padding-block: 76px calc(var(--bottom) - 7px);
+  &[data-edge='left'] .tray { margin-left: calc(var(--side) - 7px); }
+  &[data-edge='right'] .tray { margin-right: calc(var(--side) - 7px); }
+  .track { padding-bottom: 0; }
+  .anchor { top: calc(100% - var(--stack-height) + 32px + var(--index) * 56px); }
+  &[data-scroll] .anchor { top: var(--offset); }
+  &[data-folded] .plate {
+    inset: calc(100% - 57px) 7px 7px;
+    border-radius: 25px;
+  }
+}
+
+// Reserve only the permanent search footprint on narrow screens.
+:global([data-start-page]) .stage {
+  &[data-start-widgets='sidebar'] {
+    padding-top: var(--rail-top, 76px);
+    padding-bottom: var(--rail-bottom, 76px);
+  }
+  &[data-start-widgets='floating'] { padding-top: var(--rail-top, 76px); }
+}
+.stage[data-scroll] .track {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  &::-webkit-scrollbar { display: none; }
+}
+
+.stage[data-scroll] {
+  // Reserve paint room for the label beyond the scrollport, not a larger hit target.
+  .track { pointer-events: none; }
+  &:not([data-folded]) .slot { pointer-events: auto; }
+  &[data-edge='bottom'] .track { margin-top: -32px; height: 96px; padding-top: 32px; }
+  &:not([data-edge='bottom']) .track { width: 204px; }
+  &[data-edge='left'] .track { margin-right: -140px; }
+  &[data-edge='right'] .track { margin-left: -140px; }
+}
+
+.slot { flex: none; position: relative; }
+.trigger, .toggle {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  border: none;
+  padding: 0;
+  border-radius: 50%;
+  color: var(--widget-ink);
+  background: var(--widget-item);
+  cursor: pointer;
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  -webkit-tap-highlight-color: transparent;
+  &:focus-visible { outline-color: currentColor; }
+  &:active .glyph { opacity: 0.7; }
+}
+:global(html[data-start-faded]) .stage {
+  .glyph, .toggle svg { @include material.icon-shadow; }
+  .plate::after { box-shadow: 0 0 2px var(--start-halo); }
+}
+.trigger[aria-expanded='true']::after {
+  content: '';
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  bottom: -8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.glyph {
+  display: flex;
+  pointer-events: none;
+  width: 50%;
+  height: 50%;
+  > * { width: 100%; height: 100%; }
+}
+.tip {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  white-space: nowrap;
+  background: var(--widget-tip);
+  color: var(--widget-label);
+  border-radius: 6px;
+  padding: 3px 9px;
+  font: 500 12px/16px var(--font-sans);
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(3px);
+  transition: opacity 100ms, transform 100ms, visibility 100ms;
+}
+.trigger:focus-visible .tip {
+  visibility: visible;
+  opacity: 1;
+  transform: none;
+}
+@media (hover: hover) {
+  .trigger:hover .tip { visibility: visible; opacity: 1; transform: none; }
+}
+
+.toggle {
+  background: transparent;
+  width: 50px;
+  height: 50px;
+  align-self: center;
+  flex: none;
+  order: 1;
+  margin: 11px 0 7px;
+  pointer-events: auto;
+  > span {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: var(--widget-item);
+  }
+  &[aria-expanded='false'] > span { background: transparent; }
+}
+.stage[data-folded] {
+  .tray, .track { pointer-events: none; }
+  .track { visibility: hidden; }
+  .slot { opacity: 0; transform: scale(0.91); }
+  &[data-start-widgets='floating'] .slot { transform: translateY(12px) scale(0.91); }
+}
+@media (hover: hover) {
+  .stage:is([data-still], [data-compact]) .trigger:hover { background-color: var(--widget-hover); }
+  .track:hover .trigger:not(:hover) .tip { visibility: hidden; transition: none; }
+}
+
+// Keep the handle hit area in place through the whole transition. The same
+// plate shrinks around its centre, so a stationary pointer never loses it.
+.handle {
+  position: absolute;
+  background: transparent;
+  padding: 0;
+  border: none;
+  border-radius: 16px;
+  cursor: pointer;
+  pointer-events: auto;
+  color: var(--widget-ink);
+  &:focus-visible { outline: 2px solid currentColor; }
+}
+.stage[data-smart] {
+  &[data-folded] .plate { pointer-events: auto; }
+  .plate::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    border-radius: 2px;
+    background: var(--widget-ink);
+    opacity: 0;
+  }
+  &[data-folded] .plate::after { opacity: 0.82; }
+  &[data-edge='bottom'] {
+    .plate { top: auto; height: 64px; }
+    .plate::after { width: 32px; height: 3px; }
+    .handle {
+      width: 92px;
+      height: 36px;
+      bottom: calc(var(--lip) - var(--bottom) - 10px);
+      left: calc(50% - 46px);
+    }
+    &[data-folded] .plate {
+      left: calc(50% - 36px);
+      right: calc(50% - 36px);
+      bottom: calc(var(--lip) - var(--bottom));
+      height: 12px;
+    }
+  }
+  &:not([data-edge='bottom']) {
+    .plate { width: 64px; }
+    .plate::after { height: 32px; width: 3px; }
+    .handle { height: 92px; width: 36px; top: calc(50% - 46px); }
+    &[data-folded] .plate {
+      top: calc(50% - 36px);
+      bottom: calc(50% - 36px);
+      width: 12px;
+    }
+  }
+  &[data-edge='left'] {
+    .plate { right: auto; }
+    .handle { left: calc(var(--lip) - var(--side) - 10px); }
+    &[data-folded] .plate { left: calc(var(--lip) - var(--side)); }
+  }
+  &[data-edge='right'] {
+    .plate { left: auto; }
+    .handle { right: calc(var(--lip) - var(--side) - 10px); }
+    &[data-folded] .plate { right: calc(var(--lip) - var(--side)); }
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .stage:is([data-smart], [data-start-widgets='floating']) {
+    .plate {
+      transition-property: top, right, bottom, left, height, width, border-radius, background-color;
+      transition-duration: var(--reveal-duration);
+      transition-timing-function: cubic-bezier(0.32, 0, 0.2, 1);
+    }
+    .plate::after { transition: opacity 100ms; }
+    .slot { transition: opacity 140ms 65ms, transform 140ms 65ms; }
+    &[data-folded] {
+      .track { transition: visibility 0s 190ms; }
+      .slot { transition-delay: 0s; }
+      .plate::after { transition-delay: 110ms; }
+    }
+  }
+  .stage[data-start-widgets='floating'] {
+    .track .slot { transition-delay: calc(55ms + var(--delay)); }
+    &[data-folded] .track .slot { transition-delay: var(--delay); }
+  }
+}
+@media (prefers-reduced-motion: reduce) { .tip { transition: none; } }
+
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  :global(html[data-start-clear]) .stage .tray .plate { box-shadow: none; }
+  :global(html:not([data-start-material='solid'])) .stage {
+    .plate {
+      background: material.tint(glass-surface);
+      backdrop-filter: var(--start-desktop-filter, material.blur-radius(20px) saturate(1.18));
+      box-shadow: 0 4px 16px rgba(12, 17, 24, calc(.07 * var(--start-shadow-factor, 1)));
+    }
+    .trigger { background: var(--widget-glass); }
+    .plate[data-start-transparent] { background: var(--widget-clear); backdrop-filter: none; }
+    .plate[data-start-liquid] {
+      background: var(--widget-liquid);
+      backdrop-filter: var(--hyalite);
+      box-shadow: none;
+    }
+    .plate[data-start-liquid] ~ .track .trigger { background: var(--widget-liquid-item); }
+    // The handle and launcher have no circle behind their glyph.
+    &[data-folded] .tray .plate { background-color: var(--widget-control); }
+    &[data-start-widgets='floating']:not([data-folded]) .toggle > span { background: var(--widget-glass); }
+    &:is([data-still], [data-compact]) .track .trigger:hover { background: var(--widget-hover); }
+  }
+}
+
+.positioner { z-index: 4; }
+.popup[data-widget-panel] {
+  background-color: var(--start-popup-surface, material.panel(transparent-glass-background));
+  backdrop-filter: var(--start-backdrop-filter, material.panel-blur(14px) saturate(1.05));
+  width: min(312px, var(--available-width, calc(100vw - 24px)));
+  max-height: var(--available-height, calc(var(--viewport-height) - 24px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px;
+  border-radius: var(--radius-medium);
+  transform-origin: var(--transform-origin);
+  scrollbar-width: none;
+  &::-webkit-scrollbar { display: none; }
+}
+.title { flex: 1; margin: 0; font-size: 16px; font-weight: 600; }
+.body { overflow: hidden; overflow: clip; overflow-clip-margin: 3px; }
+.tool {
+  width: 100%;
+  font-family: inherit;
+  font-size: 14px;
+  min-height: 44px;
+  cursor: pointer;
+  svg:last-child { margin-left: auto; }
+}
+.loading, .loadError { display: flex; align-items: center; gap: 7px; min-height: 36px; font-size: 13px; }
+.loading { justify-content: center; }
+.loadError { justify-content: space-between; flex-wrap: wrap; p { margin: 0; } }
+.reload { padding: 5px 8px; }

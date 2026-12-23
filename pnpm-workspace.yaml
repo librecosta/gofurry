@@ -1,5 +1,8 @@
 packages:
+  - apps/start
   - apps/web
+  - packages/account
+  - packages/browser
   - services/edge
 
 allowBuilds:

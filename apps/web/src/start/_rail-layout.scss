@@ -1,3 +1,0 @@
-@mixin stacked {
-  @media (max-width: 800px), (max-height: 399px) { @content; }
-}

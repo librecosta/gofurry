@@ -5,9 +5,9 @@ test('Dev Web never serves private YAML from the project root', async ({ request
   expect((await request.get('/config.example.yaml')).status()).toBe(403)
 })
 
-test('Dev SSR links complete SCSS Modules before JavaScript in both system themes', async ({ browser }) => {
+test('Dev Web and Start load their own SCSS Modules in both system themes', async ({ browser }) => {
   for (const colorScheme of ['light', 'dark'] as const) {
-    const context = await browser.newContext({ javaScriptEnabled: false, colorScheme })
+    const context = await browser.newContext({ colorScheme })
     const page = await context.newPage()
     await page.goto('/start')
     await expect(page.locator('html')).toHaveCSS('background-color', colorScheme === 'dark' ? 'rgb(29, 31, 34)' : 'rgb(242, 227, 208)')
@@ -21,12 +21,12 @@ test('Dev SSR links complete SCSS Modules before JavaScript in both system theme
 })
 
 test('Dev Galleries render one section on direct requests and fall back for invalid search', async ({ browser }) => {
-  const context = await browser.newContext({ javaScriptEnabled: false })
+  const context = await browser.newContext()
   try {
     const page = await context.newPage()
     for (const [path, section, expected] of [
-      ['/lab/ui/start?section=overlays', 'overlays', 'Overlays'],
-      ['/lab/ui/start?section=invalid', 'foundation', 'Foundation'],
+      ['/start/lab/ui/?section=overlays', 'overlays', 'Overlays'],
+      ['/start/lab/ui/?section=invalid', 'foundation', 'Foundation'],
       ['/lab/ui/main?section=typography', 'typography', 'Typography'],
       ['/lab/ui/main?section=inputs', 'inputs', 'Inputs'],
       ['/lab/ui/main?section=choices', 'choices', 'Choices'],

@@ -8,8 +8,9 @@ const normalize = value => process.platform === 'win32' ? value.replaceAll('\\',
 const checkout = normalize(root).replace(/\/$/, '') + '/'
 const ports = { web: 17320, api: 17321 }
 const target = process.argv[2]
-if (target && !Object.hasOwn(ports, target)) throw new Error('Use stop-dev.mjs [web|api]')
-const selected = target ? [[target, ports[target]]] : Object.entries(ports)
+if (target && target !== 'start' && !Object.hasOwn(ports, target)) throw new Error('Use stop-dev.mjs [web|api|start]')
+const selected = target === 'start' ? [['start', 17323], ['start-preview', 17325]]
+  : target ? [[target, ports[target]]] : Object.entries(ports)
 const run = (file, args) => execFileSync(file, args, { encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }).trim()
 
 function listeners(port) {
@@ -42,7 +43,12 @@ for (const [name, port] of selected) {
   const stopped = new Set()
   if (!processes.length) { console.log(`${name}: port ${port} is already free.`); continue }
   for (const item of processes) {
-    const owned = [item.command, item.executable].some(value => typeof value === 'string' && normalize(value).includes(checkout)) || normalize(item.cwd ?? '') + '/' === checkout
+    const command = normalize(item.command ?? '')
+    const cwd = normalize(item.cwd ?? '') + '/'
+    const app = checkout + 'apps/start/'
+    const owned = target === 'start'
+      ? command.includes('/vite/bin/vite.js') && (command.includes(app + 'node_modules/') || cwd === app)
+      : command.includes(checkout) || normalize(item.executable ?? '').includes(checkout) || cwd === checkout
     if (!owned || item.pid === process.pid) {
       console.error(`${name}: refusing to stop PID ${item.pid} on port ${port}; current checkout ownership is unverified.`)
       process.exitCode = 1

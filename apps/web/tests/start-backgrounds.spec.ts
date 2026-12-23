@@ -1,7 +1,10 @@
 import { test, expect } from '@playwright/test'
 
 const api = process.env.START_API_URL ?? 'http://127.0.0.1:17321'
-const storageSuffix = 'INTL'
+// Production routes /api/v1/me to Go. This fixture runs Nitro alone.
+test.beforeEach(async ({ page }) => {
+  await page.route('**/api/v1/me', route => route.fulfill({ json: { authenticated: false } }))
+})
 type Asset = { key: string; url: string; sha256: string; bytes: number; content_type: string; width: number; height: number }
 type Background = { id: string; sfw: boolean; preview: Asset; image: Asset }
 
@@ -125,7 +128,7 @@ test('live: real Go/R2 metadata and CDN WebP decode precede the AVIF handoff', a
   await expect(page.locator('[data-start-background]')).toHaveAttribute('data-stage', 'preview', { timeout: 20000 })
   await expect(page.locator('[data-start-preview]')).toHaveCSS('opacity', '1')
   expect(await page.locator('[data-start-preview]').evaluate((img) => (img as HTMLImageElement).naturalWidth)).toBe(item.preview.width)
-  await page.screenshot({ path: testInfo.outputPath(`start-${storageSuffix}-preview-desktop.png`) })
+  await page.screenshot({ path: testInfo.outputPath(`start-preview-desktop.png`) })
   release()
   await expect(page.locator('[data-start-background]')).toHaveAttribute('data-stage', 'image', { timeout: 20000 })
   await expect(page.locator('[data-start-hd]')).toHaveCSS('opacity', '1')
@@ -133,22 +136,25 @@ test('live: real Go/R2 metadata and CDN WebP decode precede the AVIF handoff', a
   await expect(page.locator('[data-start-preview]')).toHaveCSS('opacity', '1')
   expect(await page.locator('[data-start-hd]').evaluate((img) => (img as HTMLImageElement).naturalWidth)).toBe(item.image.width)
   await expect(page.locator('[data-start-hd]')).toHaveCSS('object-fit', 'cover')
-  await expect(page.locator('[data-start-actions] > *')).toHaveCount(3)
+  const toolbar = page.locator('[data-start-actions]')
+  await expect(toolbar.getByRole('button')).toHaveCount(4)
+  await expect(toolbar.locator('[data-start-homepage], [data-start-weather], [data-start-settings]')).toHaveCount(3)
+  await expect(toolbar.getByRole('button', { name: 'Sign in' })).toBeVisible()
   for (const theme of ['light', 'dark']) {
-    await page.context().addCookies([{ name: 'gf-theme', value: theme, url: 'http://127.0.0.1:17322' }])
+    await page.evaluate(themePreference => localStorage.setItem('gofurry.start.preferences.v1', JSON.stringify({ themePreference })), theme)
     await page.reload()
     await expect(page.locator('[data-start-hd]')).toHaveCSS('opacity', '1', { timeout: 20000 })
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
-    await page.screenshot({ path: testInfo.outputPath(`start-${storageSuffix}-${theme}-desktop.png`) })
+    await page.screenshot({ path: testInfo.outputPath(`start-${theme}-desktop.png`) })
   }
   await page.setViewportSize({ width: 390, height: 844 })
   const form = (await page.getByRole('search').boundingBox())!
   expect(Math.abs(form.x + form.width / 2 - 195)).toBeLessThanOrEqual(1)
   expect(form.y + form.height / 2).toBeLessThan(844 * 0.35)
-  await page.screenshot({ path: testInfo.outputPath(`start-${storageSuffix}-dark-mobile.png`) })
+  await page.screenshot({ path: testInfo.outputPath(`start-dark-mobile.png`) })
   await page.locator('[data-mobile-platform-trigger]').click()
   await expect(page.locator('[data-search-panel="platforms"]')).toHaveCSS('opacity', '1')
-  await page.screenshot({ path: testInfo.outputPath(`start-${storageSuffix}-mobile-platforms.png`) })
+  await page.screenshot({ path: testInfo.outputPath(`start-mobile-platforms.png`) })
   expect(errors).toEqual([])
 })
 

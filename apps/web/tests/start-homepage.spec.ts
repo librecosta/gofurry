@@ -1,11 +1,9 @@
 import { expect, test } from '@playwright/test'
 
-const storageSuffix = 'INTL'
 const englishPath = '/start'
 const chinesePath = '/zh/start'
 const guide = '[data-start-homepage-guide]'
 const entry = '[data-start-homepage]'
-const cookie = `gf-homepage-entry-${storageSuffix}`
 
 for (const variant of [
   {
@@ -25,8 +23,8 @@ for (const variant of [
     await page.goto(variant.path, { waitUntil: 'networkidle' })
     const shortcut = page.getByRole('button', { name: variant.entry, exact: true })
     const weather = page.locator('[data-start-weather]')
-    await expect(page.locator('[data-start-actions] > button').nth(0)).toHaveText(variant.entry)
-    await expect(page.locator('[data-start-actions] > button').nth(1)).toHaveAttribute('data-start-weather')
+    await expect(page.locator('[data-start-actions] button').nth(0)).toHaveText(variant.entry)
+    await expect(page.locator('[data-start-actions] button').nth(1)).toHaveAttribute('data-start-weather')
     await expect(shortcut.locator('svg')).toHaveCount(0)
     await expect(shortcut).toHaveCSS('height', '40px')
     await expect(shortcut).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
@@ -45,7 +43,7 @@ for (const variant of [
     await expect(panel).toHaveCSS('width', '300px')
     const position = (await panel.boundingBox())!
     expect(position.y - (trigger.y + trigger.height)).toBe(6)
-    expect(Math.abs(position.x + position.width / 2 - (trigger.x + trigger.width / 2))).toBeLessThan(1)
+    expect(Math.abs(position.x + position.width - (trigger.x + trigger.width))).toBeLessThan(1)
     expect(await panel.evaluate(element => element.scrollHeight)).toBe(await panel.evaluate(element => element.clientHeight))
 
     const download = panel.getByRole('button', { name: variant.download })
@@ -56,7 +54,7 @@ for (const variant of [
     await expect(download).toBeInViewport({ ratio: 1 })
     await expect(close).toBeInViewport({ ratio: 1 })
     await download.dispatchEvent('click')
-    await expect(page).toHaveURL(variant.path)
+    await expect(page).toHaveURL('/start/')
     expect(context.pages()).toHaveLength(1)
     await close.click()
     await expect(shortcut).toHaveAttribute('aria-expanded', 'false')
@@ -96,40 +94,36 @@ test('homepage prompt restores keyboard focus and dismisses on outside search an
   await expect(panel).toHaveCount(0)
 })
 
-test('homepage preference is regional, persisted and already applied on the SSR page', async ({ page, browser, context, baseURL }) => {
+test('homepage preference is local, persisted and applied on a fresh client', async ({ page, browser, context, baseURL }) => {
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
   page.on('console', message => {
     if (message.type() === 'error' && /hydrat|react error #(418|423)/i.test(message.text())) errors.push(message.text())
   })
-  const other = 'CN'
-  await context.addCookies([{ name: `gf-homepage-entry-${other}`, value: '0', url: baseURL! }])
   await page.goto(chinesePath, { waitUntil: 'networkidle' })
   const toggle = page.getByRole('switch', { name: '显示设为主页入口' })
-  const openAdvanced = async () => {
+  const openGeneral = async () => {
     await page.locator('[data-start-settings]').click()
-    await page.getByRole('tab', { name: '高级' }).click()
   }
   await expect(page.locator(entry)).toBeVisible()
-  await openAdvanced()
+  await openGeneral()
   await expect(toggle).toBeChecked()
   await toggle.click()
   await expect(toggle).not.toBeChecked()
   await page.keyboard.press('Escape')
   await expect(page.locator(entry)).toHaveCount(0)
-  const saved = (await context.cookies()).find(item => item.name === cookie)!
-  expect(saved.value).toBe('0')
-  expect(saved.expires).toBeGreaterThan(Date.now() / 1000)
-  const ssr = await browser.newContext({ javaScriptEnabled: false })
+  const saved = await context.storageState()
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('gofurry.start.preferences.v1')!).showHomepageEntry)).toBe(false)
+  const ssr = await browser.newContext({ storageState: saved })
   try {
-    await ssr.addCookies([saved])
     const document = await ssr.newPage()
     await document.goto(baseURL + englishPath)
+    await expect(document.locator('[data-start-settings]')).toBeVisible()
     await expect(document.locator(entry)).toHaveCount(0)
   } finally { await ssr.close() }
   await page.reload({ waitUntil: 'networkidle' })
   await expect(page.locator(entry)).toHaveCount(0)
-  await openAdvanced()
+  await openGeneral()
   await expect(toggle).not.toBeChecked()
   await toggle.click()
   await expect(toggle).toBeChecked()

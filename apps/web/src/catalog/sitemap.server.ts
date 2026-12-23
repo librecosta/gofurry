@@ -10,7 +10,7 @@ import { validYear, yearbookPath } from '../yearbook/path'
 const sitemapPath = '/sitemap.xml'
 const locales = ['en', 'zh'] as const
 const pagePaths = [
-  '/', '/start',
+  '/',
   ...Object.values(channelDestinations).flatMap(channel => channel.items.map(item => item.path)
     .filter(path => !path.endsWith('/yearbook'))),
   ...footerInformationGroups.flatMap(group => group.pages.map(page => page.path)),
@@ -55,6 +55,7 @@ export async function sitemapResponse(request: Request) {
     }
     const data: Catalog = await upstream.json()
     const entries = new Map<string, string | undefined>()
+    entries.set('/start/', undefined)
     for (const path of pagePaths) for (const locale of locales) entries.set(localizedPath(path, locale), undefined)
     const currentYear = new Date().getUTCFullYear()
     for (const [channel, years] of [['sites', data.sites_years], ['games', data.games_years]] as const) {

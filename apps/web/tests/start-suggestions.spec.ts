@@ -49,7 +49,7 @@ test('suggestions: 600ms debounce, IME, keyboard highlight and selected destinat
   expect(urls).toHaveLength(1)
 })
 
-test('suggestions: stale responses, blur, non-search categories, empty and 429 stay quiet', async ({ page }) => {
+test('suggestions: stale responses, blur, typed addresses, empty and 429 stay quiet', async ({ page }) => {
   const calls: string[] = []
   await page.route(endpoint, async (route) => {
     const q = new URL(route.request().url()).searchParams.get('q')!
@@ -64,9 +64,8 @@ test('suggestions: stale responses, blur, non-search categories, empty and 429 s
   await page.locator('[data-start-settings]').focus()
   await expect(panel(page)).toHaveCount(0)
   for (const q of ['empty', 'limited']) { await input(page).fill(q); await expect.poll(() => calls.includes(q)).toBe(true); await page.waitForTimeout(200); await expect(panel(page)).toHaveCount(0) }
-  await page.getByRole('group', { name: 'Search categories' }).getByRole('button', { name: 'Games' }).click()
   const count = calls.length
-  await input(page).fill('no suggestions'); await page.waitForTimeout(700)
+  await input(page).fill('https://example.org/path'); await page.waitForTimeout(700)
   expect(calls).toHaveLength(count)
   await expect(page.getByRole('alert')).toHaveCount(0)
 })

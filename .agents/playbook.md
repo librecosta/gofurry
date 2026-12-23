@@ -14,9 +14,17 @@ Keep the local Web origin and API loopback address aligned. The shell and Start 
 
 | Command | Purpose |
 | --- | --- |
+| `task dev` | Run the API and Web together, including Start and its Gallery. |
 | `task dev:api` | Run the API on port 17321. Check `/livez`, `/readyz` and `/api/v1/status`. |
-| `task dev:web` | Run Vite on port 17320. Use a separate terminal. |
+| `task dev:web` | Run Web and Start with HMR on port 17320. |
 | `task stop` | Stop both local services. Use `task stop:web` or `task stop:api` for one. |
+| `task dev:start` | Optional UI-only development at http://127.0.0.1:17323/start/. |
+| `task check:start` | Typecheck the client, Vite config and browser tests. |
+| `task build:start` | Build the static client into `apps/start/dist/` with base `/start/`. |
+| `task preview:start` | Serve the build at http://127.0.0.1:17325/start/. |
+| `task stop:start` | Stop this checkout's optional standalone and preview servers. |
+
+Open `/start/` and the development Gallery at `/start/lab/ui/` on the configured Web origin (default http://127.0.0.1:17320). Keep the same origin for existing browser data, account and weather requests. Sign-in uses the existing local Identity service and registered Web callback. After `task build:start`, run `pnpm --filter @gofurry/start exec playwright test` for isolated browser checks.
 
 Pass `CONFIG=<path>` to select a different YAML for a task. Web also accepts `GOFURRY_WEB_CONFIG_FILE`. API configuration comes from a single explicit `--config` file. Runtime startup never applies migrations.
 

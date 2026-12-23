@@ -1,0 +1,59 @@
+.manager {
+  display: grid;
+  gap: 14px;
+  font-size: 13px;
+}
+
+.layouts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.choice {
+  color: inherit;
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  border-radius: var(--radius-medium);
+  background: var(--overlay-surface);
+  padding: 9px 4px 7px;
+  cursor: pointer;
+  line-height: 18px;
+  font-size: 12px;
+  user-select: none;
+  @media (prefers-reduced-motion: no-preference) { transition: background-color 160ms; }
+  &:hover { background: var(--overlay-surface-hover); }
+  &[data-checked] {
+    background: var(--overlay-selected-surface);
+    color: var(--overlay-selected-text);
+    font-weight: 600;
+  }
+  &:focus-visible { outline: 2px solid var(--overlay-focus); outline-offset: 2px; }
+}
+
+.frame {
+  position: relative;
+  width: 74px;
+  height: 42px;
+  border: 1px solid;
+  border-color: color-mix(in srgb, currentColor 42%, transparent);
+  border-radius: 6px;
+  &::before, &::after { content: ''; position: absolute; border-radius: 4px; background-color: currentColor; }
+  &::before { width: 32px; height: 5px; top: 11px; left: 20px; opacity: 0.32; }
+  &[data-layout='dock']::after { height: 5px; width: 22px; bottom: 4px; left: 25px; }
+  &[data-layout='sidebar']::after { width: 5px; height: 20px; top: 10px; right: 4px; }
+  &[data-layout='floating']::after { width: 8px; height: 8px; bottom: 4px; right: 4px; }
+  &[data-position='left']::after, &[data-position='bottom-left']::after { left: 4px; right: auto; }
+}
+
+.row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.row > [role='radiogroup'] { width: 70%; }
+.label { font-size: 13px; margin: 0 0 4px; font-weight: 600; }
+
+.dialog[data-widget-manager] {
+  width: min(880px, calc(100vw - 24px));
+  --sortable-row-height: 39px;
+  @media (max-width: 420px) { --sortable-action-width: 27px; --sortable-gap: 2px; }
+}
+:global([data-start-preferences][data-nested-dialog-open]) { visibility: hidden; }

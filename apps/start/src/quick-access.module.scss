@@ -1,0 +1,204 @@
+@use './styles/material';
+
+.area {
+  @include material.tuned {
+    --start-quick-icon-surface: #{material.tint(glass-surface)};
+    @supports (color: color-mix(in srgb, black, white)) {
+      --start-quick-icon-surface: #{material.tint(glass-surface, .6)};
+    }
+  }
+  position: absolute;
+  outline-offset: 3px;
+  &[data-paged] { touch-action: pan-y pinch-zoom; }
+  overflow-x: hidden;
+  overflow-y: auto;
+  &[data-compact] {
+    .tile { flex-direction: row; justify-content: center; padding: 4px; }
+    .icon { width: 36px; height: 36px; }
+    .name { text-align: left; font-size: 11px; }
+    .dots { height: 16px; }
+  }
+  &[data-inline-pager] {
+    display: flex; align-items: center;
+    .dots { width: 56px; height: 44px; }
+  }
+  scrollbar-width: none;
+  &::-webkit-scrollbar { display: none; }
+  &:focus-visible { outline: 2px solid var(--quick-icon-focus, var(--logo-brand)); }
+}
+:global(html[data-start-faded]) .area .icon {
+  // Keep favicon pixels untouched. Only the generic glyphs need a contour.
+  &:not([data-start-transparent]) { --start-halo: rgba(12, 17, 24, var(--start-ink-halo)); }
+  svg { @include material.icon-shadow; }
+}
+.grid { display: grid; position: relative; }
+.entry { min-width: 0; }
+.dots {
+  display: flex;
+  justify-content: center;
+  height: 20px;
+  button {
+    display: grid; place-items: center;
+    width: 18px; min-width: 0; padding: 0; border: 0;
+    background: none; color: var(--quick-label-text); cursor: pointer;
+    &::before {
+      content: ''; width: 5px; height: 5px; border-radius: 50%;
+      background: currentColor; opacity: .45; box-shadow: 0 1px 2px var(--quick-label-shadow);
+    }
+    &[data-turn]::before { display: none; }
+    &[data-turn] svg { filter: drop-shadow(0 1px 2px var(--quick-label-shadow)); }
+    &:hover::before, &[aria-current]::before { opacity: 1; }
+    &[aria-current]::before { width: 7px; height: 7px; }
+  }
+}
+.tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 5px;
+  width: 100%;
+  height: 100%;
+  padding: 4px 2px;
+  border: 0;
+  border-radius: 8px;
+  color: var(--logo-brand);
+  background: transparent;
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  outline: none;
+  &:hover:not(:disabled) .icon { background: var(--quick-icon-hover, var(--start-quick-icon-hover, color-mix(in srgb, var(--overlay-surface-hover) 75%, transparent))); }
+  &:active:not(:disabled) .icon { background: var(--quick-icon-active, var(--overlay-selected-surface)); }
+  &:focus-visible .icon { outline-color: var(--quick-icon-focus, var(--start-quick-icon-focus, var(--logo-brand))); }
+  &:disabled { cursor: default; }
+}
+.icon {
+  position: relative; display: grid; place-items: center; width: var(--icon); height: var(--icon); flex-shrink: 0;
+  border-radius: calc(var(--icon) * .227); background: var(--start-quick-icon-surface, color-mix(in srgb, var(--overlay-surface) 60%, transparent));
+  color: var(--start-quick-icon-text, inherit);
+  backdrop-filter: var(--start-backdrop-filter, var(--start-desktop-filter, material.blur-radius(8px))); outline: 2px solid transparent; outline-offset: -2px;
+  svg { width: 72%; height: 72%; }
+  img { width: 77%; height: 77%; position: absolute; inset: 11.5%; object-fit: contain; }
+  &[data-start-transparent] {
+    background-color: var(--transparent-glass-background);
+    @include material.tuned { background-color: material.tint(transparent-glass-background); }
+    color: var(--transparent-glass-foreground);
+    --quick-icon-hover: var(--transparent-glass-hover);
+    --quick-icon-active: var(--transparent-glass-selected);
+    --quick-icon-focus: var(--transparent-glass-foreground);
+  }
+  &[data-start-transparent][data-quick-brand] {
+    background-color: var(--transparent-glass-brand-background, var(--transparent-glass-background));
+    @include material.tuned {
+      background-color: rgba(var(--transparent-glass-brand-background-rgb, var(--transparent-glass-background-rgb)),
+        calc(var(--transparent-glass-brand-background-alpha, var(--transparent-glass-background-alpha)) * var(--start-weight) + var(--start-cover)));
+    }
+    @supports (color: color-mix(in srgb, black, white)) {
+      --quick-icon-hover: color-mix(in srgb, var(--transparent-glass-brand-background, var(--transparent-glass-background)) 88%, var(--transparent-glass-muted));
+    }
+  }
+}
+.name { display: block; width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--label); font-weight: 600; line-height: 1.4; text-align: center; color: var(--quick-label-text); text-shadow: 0 0 2px var(--quick-label-shadow), 0 1px 2px var(--quick-label-shadow); }
+
+.target { height: 100%; }
+.entry {
+  position: relative;
+  user-select: none;
+  -webkit-touch-callout: none;
+  &[data-source] { opacity: .23; }
+}
+.minis {
+  width: 78%;
+  height: 78%;
+  display: grid;
+  grid-template: repeat(2, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr));
+  gap: calc(var(--icon) * .054);
+  > span { display: grid; position: relative; place-items: center; }
+  > span img { border-radius: 20%; width: 100%; height: 100%; inset: 0; }
+  svg { width: 95%; height: 95%; }
+}
+:global([data-quick-launcher]) .icon, .ghost .icon {
+  backdrop-filter: none;
+  background: var(--start-quick-icon-surface, var(--overlay-surface));
+  color: var(--overlay-text);
+  box-shadow: 0 3px 8px rgb(0 0 0 / 5%);
+}
+:global([data-quick-launcher]) .icon > img, .ghost .icon > img { border-radius: 20%; }
+:global([data-quick-launcher]) .tile { gap: 8px; }
+:global([data-quick-launcher]) .name { font-weight: 500; }
+:global([data-dragging]) .tile { cursor: grabbing; }
+.pin, .more {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  right: max(0px, calc(50% - var(--icon) / 2 - 10px));
+  top: -5px;
+  @media (pointer: coarse) {
+    &::before { content: ''; position: absolute; inset: -4px; }
+  }
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 50%;
+  padding: 0;
+  background: var(--solid-surface);
+  color: var(--overlay-text);
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 10%);
+  &:hover { color: var(--overlay-hover-text); }
+  &:focus-visible { outline: 2px solid var(--overlay-focus); }
+}
+.more { top: calc(var(--icon) - 14px); }
+.ghost {
+  --icon: 60px;
+  --label: 13px;
+  position: fixed;
+  left: -48px;
+  top: -30px;
+  width: 96px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  z-index: 60;
+  pointer-events: none;
+  .name {
+    width: auto;
+    max-width: 100%;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: var(--solid-surface);
+    color: var(--overlay-text);
+    text-shadow: none;
+  }
+  .icon { background: var(--solid-surface); box-shadow: 0 10px 24px rgb(0 0 0 / 18%); }
+}
+.stack {
+  position: absolute;
+  top: -5px;
+  left: 29px;
+  .icon:nth-child(2) { position: absolute; left: 10px; top: -5px; z-index: -1; }
+}
+.groupCount {
+  position: absolute;
+  right: 6px;
+  top: -9px;
+  padding: 2px 6px;
+  border-radius: 10px;
+  font-size: 12px;
+  color: var(--solid-surface);
+  background: var(--overlay-text);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :global(html[data-start-adjusting]) .area .icon { transition-duration: 0s; }
+  .icon { transition: background-color 160ms var(--overlay-easing); }
+  :global([data-dragging]) .icon { transition: transform 160ms var(--overlay-easing), background-color 160ms; }
+  .tile .icon[data-receiving] { transform: scale(1.13); }
+  .minis > span { animation: tuck 160ms ease-out; }
+}
+.tile .icon[data-receiving] {
+  background: var(--solid-surface);
+  box-shadow: 0 5px 16px rgb(0 0 0 / 18%);
+}
+@keyframes tuck { from { transform: scale(.74); opacity: .5; } }

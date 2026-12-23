@@ -1,6 +1,9 @@
 import { test, expect } from '@playwright/test'
 const api = process.env.START_API_URL ?? 'http://127.0.0.1:17321'
-const storageSuffix = 'INTL'
+// Production routes /api/v1/me to Go. This fixture runs Nitro alone.
+test.beforeEach(async ({ page }) => {
+  await page.route('**/api/v1/me', route => route.fulfill({ json: { authenticated: false } }))
+})
 const unavailable = process.env.START_EXPECT_UNAVAILABLE === '1'
 test('live: database catalog, WebP high-resolution compatibility and outage fallback preserve Start', async ({ page, request }) => {
   const errors: string[] = []

@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { normalizeName } from '../src/main/account/name'
 
 const main = '/lab/ui/main?section=account'
-const start = '/lab/ui/start?section=account'
+const start = '/start/lab/ui/?section=account'
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const choice = (page: Page, name: string) => page.getByRole('radio', { name, exact: true })
 async function select(page: Page, name: string, label = 'Account state') {
@@ -188,11 +188,13 @@ test('Account Start entry opens original settings, preserves preferences and ope
   await button(page, 'Preferences').click()
   const settings = page.locator('[data-start-preferences]')
   await expect(settings).toBeVisible()
+  await settings.getByRole('tab', { name: 'Quick access' }).click()
   await settings.getByRole('switch', { name: 'Show quick access' }).click()
   await page.keyboard.press('Escape')
   await expect(trigger).toBeFocused()
   await choice(page, 'Guest').click()
   await gear.click()
+  await settings.getByRole('tab', { name: 'Quick access' }).click()
   await expect(settings.getByRole('switch', { name: 'Show quick access' })).toBeChecked()
   await page.keyboard.press('Escape')
   await expect(gear).toBeFocused()

@@ -1,0 +1,77 @@
+.viewport {
+  position: fixed;
+  inset: 0;
+  height: var(--viewport-height);
+  --search-top: max(148px, calc(var(--viewport-height) * 0.27 - 12px));
+  @media (max-height: 420px) { --search-top: 132px; }
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.desktop, .controls { height: 100%; }
+.desktop { outline: none; }
+.desktop[data-clean-view] .controls {
+  opacity: 0;
+  visibility: hidden;
+  // Older browsers without inert can still hit explicitly enabled descendants.
+  &, * { pointer-events: none !important; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .controls { transition: opacity 210ms var(--overlay-easing), visibility 210ms; }
+}
+
+.page {
+  position: relative;
+  z-index: 1;
+  height: 100%;
+  min-width: 0;
+  --top: var(--search-top, 27vh);
+  --safe-top: max(72px, calc(env(safe-area-inset-top) + 48px));
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  padding-inline: max(24px, env(safe-area-inset-left), env(safe-area-inset-right));
+  padding-bottom: var(--safe-bottom);
+  scroll-padding-top: var(--safe-top);
+  padding-top: max(var(--safe-top), var(--top));
+  @media (max-width: 767px) {
+    padding-inline: max(16px, env(safe-area-inset-left), env(safe-area-inset-right));
+    --safe-top: max(60px, calc(env(safe-area-inset-top) + 44px));
+  }
+  @media (max-width: 639px) { --top: calc(var(--search-top, 27vh) - 4px); }
+  @media (max-width: 400px) { --top: calc(var(--search-top, 27vh) - 7px); }
+  @media (max-height: 399px) {
+    --top: 116px;
+    @media (max-width: 400px) { --top: 113px; }
+  }
+  &[data-position='center'] {
+    --top: calc((var(--viewport-height) - var(--form-height) + env(safe-area-inset-top) - var(--safe-bottom)) / 2);
+  }
+  &[data-awake] { z-index: 6; }
+}
+
+.slot {
+  // Only the actual search controls own hit targets, including on wide side layouts.
+  pointer-events: none;
+  form, [data-search-panel][data-open=true], [data-desktop-platforms] { pointer-events: auto; }
+  position: absolute;
+  inset-inline: max(24px, env(safe-area-inset-left), env(safe-area-inset-right));
+  @media (max-width: 767px) { inset-inline: max(16px, env(safe-area-inset-left), env(safe-area-inset-right)); }
+  z-index: 1;
+  [data-search-clock] { pointer-events: auto; }
+  &[data-solo] :is(form, [data-search-panel], [data-desktop-platforms]) { pointer-events: none; }
+}
+.layer {
+  position: relative;
+  top: calc(0px - var(--keyboard-offset, 0px));
+}
+.shade {
+  position: absolute;
+  inset: 0;
+  background: rgb(0 0 0 / 34%);
+  z-index: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .shade { animation: dim 180ms ease-out; }
+  [data-awake] .slot:not([data-clock]) .layer { animation: wake 200ms var(--overlay-easing); }
+}
+@keyframes dim { from { opacity: 0; } }
+@keyframes wake { from { opacity: 0; transform: translateY(7px); } }

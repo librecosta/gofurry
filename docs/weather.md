@@ -6,7 +6,9 @@ Start uses a local DB-IP lookup and a local GeoNames city index. QWeather suppli
 | --- | --- |
 | [DB-IP City Lite](https://db-ip.com/db/download/ip-to-city-lite) | Review monthly. Verify type, build time, integrity and sample lookups. Prefer `data/geoip/dbip-city-lite.mmdb`. Preserve source attribution and the CC BY 4.0 license. |
 | [GeoNames](https://www.geonames.org/) | Review quarterly. Use [init-geonames.py](../scripts/init-geonames.py) via `task cities:init` or its explicit directory, refresh and proxy options. Validate source, generation time, loader limits and real searches in `data/cities/cities.json`. Preserve GeoNames attribution and license. |
-| QWeather | Configure the assigned API host and identifiers with a readable PKCS#8 Ed25519 private key only when enabled. Keep the key server-side. Preserve provider attribution and the [icon license](../apps/web/public/weather/README.md). |
+| QWeather | Configure the assigned API host and identifiers with a readable PKCS#8 Ed25519 private key only when enabled. Keep the key server-side. Preserve provider attribution and the [icon license](../apps/start/public/weather/README.md). |
+
+The [legal notice](../apps/web/src/information/legal-copy.tsx) lists the data providers and licenses. Start validates attribution metadata but does not display it in weather or city panels. Keep these panels free of source notices per [repository policy](../.agents/forbidden.md). Before enabling this build on the server, verify written permission for centralized attribution. [QWeather's public requirements](https://dev.qweather.com/en/docs/terms/attribution/) include a visible link on the weather page and applicable additional attribution. [DB-IP Lite](https://db-ip.com/db/download/ip-to-city-lite) asks for a link on pages using its results. A legal page alone does not establish permission for this placement.
 
 ## Request boundary
 

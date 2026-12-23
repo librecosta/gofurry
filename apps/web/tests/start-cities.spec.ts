@@ -1,11 +1,10 @@
 import { test, expect, type Page } from '@playwright/test'
 import { sampleMotion } from './motion'
 
-const storageSuffix = 'INTL'
 const path = '/start'
 const headers = { 'X-GoFurry-Content-Mode': 'SFW' }
 const weatherURL = '**/api/v1/start/weather?*', citiesURL = '**/api/v1/start/cities?*'
-const storageKey = `gf-weather-city:${storageSuffix}`
+const storageKey = 'gofurry.start.preferences.v1'
 const popup = (page: Page) => page.locator('[data-start-weather-details]')
 const trigger = (page: Page) => page.locator('[data-start-weather]')
 const chengdu = { city_id: '1815286', name: 'Chengdu', names: { zh: '成都', en: 'Chengdu' }, admin: 'Sichuan', country_code: 'CN' }
@@ -69,21 +68,18 @@ test('cities: debounce, IME, keyboard selection, ID-only persistence, new tab an
   expect(queries).toEqual(['成都']); await expect(popup(page).getByRole('option')).toContainText('Sichuan · CN')
   await input.press('Enter'); await expect(trigger(page)).toContainText('22.5°C')
   await expect(popup(page).getByRole('button', { name: 'Choose city', exact: true })).toBeFocused()
-  await expect(popup(page).getByRole('link', { name: 'GeoNames', exact: true })).toBeVisible()
-  await expect(popup(page).getByText('City index generated locally from GeoNames · CC BY 4.0', { exact: true })).toBeVisible()
-  await expect(popup(page).getByRole('link', { name: 'CC BY 4.0' })).toHaveAttribute('href', 'https://creativecommons.org/licenses/by/4.0/')
-  expect(await page.evaluate(key => localStorage.getItem(key), storageKey)).toBe('1815286')
+  await expect(popup(page).getByRole('link')).toHaveCount(0)
+  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)!).cityId, storageKey)).toBe('1815286')
   const before = calls.length
   await page.reload(); await expect(trigger(page)).toContainText('22.5°C'); expect(calls.slice(before)).toEqual(['1815286'])
   const another = await context.newPage(), tabCalls: (string | null)[] = []
   await fixtures(another, tabCalls); await another.goto(path); await expect(trigger(another)).toContainText('22.5°C'); expect(tabCalls).toEqual(['1815286']); await another.close()
   await open(page); await picker(page)
-  await expect(popup(page).getByRole('link', { name: 'GeoNames', exact: true })).toHaveAttribute('href', 'https://www.geonames.org')
-  await expect(popup(page).getByRole('link', { name: 'IP Geolocation by DB-IP', exact: true })).toHaveCount(0)
+  await expect(popup(page)).not.toContainText(/GeoNames|DB-IP|CC BY|local index/i)
   await popup(page).getByRole('button', { name: 'Use network location' }).click()
   await expect(trigger(page)).toHaveText('Weather'); await expect(popup(page)).toContainText('Weather unavailable')
-  expect(await page.evaluate(key => localStorage.getItem(key), storageKey)).toBeNull(); expect(calls.at(-1)).toBeNull()
-  await expect(popup(page).getByRole('button', { name: 'Choose city', exact: true })).toBeFocused()
+  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)!).cityId, storageKey)).toBeNull(); expect(calls.at(-1)).toBeNull()
+  await expect(popup(page)).toBeFocused()
   await page.keyboard.press('Escape'); await expect(popup(page)).toHaveCount(0); await expect(trigger(page)).toBeFocused()
 })
 
@@ -100,7 +96,7 @@ test('cities: disambiguation, cancellation, Escape, empty and failed searches ke
   await input.fill('Springfield'); await expect(popup(page).getByRole('option')).toHaveCount(2)
   await expect(popup(page)).toContainText('Missouri · US'); await expect(popup(page)).toContainText('Illinois · US')
   await input.press('ArrowDown'); await input.press('Enter'); await expect(trigger(page)).toContainText('22.5°C')
-  expect(await page.evaluate(key => localStorage.getItem(key), storageKey)).toBe('4250542')
+  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)!).cityId, storageKey)).toBe('4250542')
   const again = await picker(page)
   for (const q of ['empty', 'failed']) { await again.fill(q); await expect(popup(page).getByRole('status')).toHaveText(q === 'empty' ? 'No matching cities' : 'City search unavailable'); await expect(popup(page).getByRole('option')).toHaveCount(0) }
   await again.press('Escape'); await expect(popup(page)).toBeVisible(); await expect(popup(page).getByRole('button', { name: 'Choose city', exact: true })).toBeFocused()

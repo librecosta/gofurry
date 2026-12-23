@@ -1,0 +1,102 @@
+@use './styles/material';
+.summary {
+  flex-shrink: 0;
+}
+
+.trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  gap: 7px;
+  height: 40px;
+  min-width: 132px;
+  padding: 0 9px;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1;
+  svg { flex-shrink: 0; }
+  @media (max-width: 767px) { height: 36px; padding-inline: 7px; gap: 5px; min-width: 86px; }
+}
+
+.city { max-width: 110px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.temperature { min-width: 42px; text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (max-width: 480px) { .city { display: none; } }
+
+.positioner { z-index: 3; }
+.popup {
+  width: min(272px, calc(100vw - 32px));
+  max-height: var(--available-height);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px;
+  border: 0;
+  border-radius: var(--radius-small);
+  background: var(--start-popup-surface, material.panel(glass-surface));
+  color: var(--overlay-text);
+  backdrop-filter: var(--start-backdrop-filter, material.panel-blur(14px) saturate(1.05));
+  box-shadow: var(--start-popup-shadow, none);
+  outline: none;
+  &[data-closed] { pointer-events: none; }
+  p { margin: 0; }
+}
+.title { margin: 0 0 10px; font-size: 15px; font-weight: 500; overflow-wrap: anywhere; }
+.srOnly { position: absolute; margin: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.details {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 48px;
+  align-items: center;
+  gap: 8px;
+  overflow-wrap: anywhere;
+  // Keep the city aligned with the temperature while leaving room for hover.
+  .switchCity {
+    max-width: calc(100% + 7px);
+    min-height: 26px;
+    margin: 0;
+    margin-inline-start: -7px;
+    padding: 2px 7px;
+    font-size: 15px;
+    font-weight: 500;
+    text-align: start;
+    svg { flex: none; }
+  }
+}
+.current { margin: 2px 0 4px; font-size: 32px; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.description { font-size: 12px; line-height: 1.5; color: var(--overlay-muted-text); }
+.description time { display: inline-block; max-width: 100%; font-variant-numeric: tabular-nums; }
+.popup .note { margin-top: 6px; font-size: 11px; line-height: 1.6; }
+.views { display: grid; overflow: clip; margin-inline-start: -7px; padding-inline-start: 7px; }
+.view { grid-area: 1 / 1; align-self: start; min-width: 0; }
+.cityToolbar {
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 4px;
+  .cityAction { gap: 4px; padding-inline: 3px; margin-top: 0; font-size: 11px; }
+  .cityAction:first-child { white-space: nowrap; }
+  svg { flex-shrink: 0; }
+}
+.cityAction {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 5px 6px;
+  margin-top: 6px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  outline: 2px solid transparent;
+  outline-offset: -2px;
+  transition: background-color 300ms var(--overlay-easing);
+  &:hover:not(:disabled) { background: var(--overlay-surface-hover); }
+  &:active:not(:disabled) { background: var(--overlay-selected-surface); }
+  &:focus-visible { outline-color: var(--overlay-focus); }
+  &:disabled { opacity: 0.55; cursor: not-allowed; }
+}
+.citySearch { margin-top: 8px; }
+@media (prefers-reduced-motion: reduce) { .cityAction { transition-duration: 0s; } }

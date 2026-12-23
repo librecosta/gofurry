@@ -1,0 +1,37 @@
+@use 'sass:color';
+
+// Expose the original channels in each palette scope, including widget portals.
+// Comma-separated rgba works even on engines without color-mix or relative RGB.
+@mixin source($key, $color) {
+  --#{$key}: #{$color};
+  --#{$key}-rgb: #{color.channel($color, 'red')}, #{color.channel($color, 'green')}, #{color.channel($color, 'blue')};
+  --#{$key}-alpha: #{color.channel($color, 'alpha')};
+}
+
+@function tint($key, $factor: 1) {
+  @return rgba(var(--#{$key}-rgb), calc(var(--#{$key}-alpha) * $factor * var(--start-weight, 1) + var(--start-cover, 0)));
+}
+
+@function panel($key) {
+  @return rgba(var(--#{$key}-rgb), calc(var(--#{$key}-alpha) * var(--start-panel-weight, 1) + var(--start-panel-cover, 0)));
+}
+
+@function blur-radius($radius) {
+  @return blur(calc($radius * var(--start-blur-factor, 1)));
+}
+
+// Floating sheets sit over text as well as wallpaper. Avoid ghost lettering
+// when desktop blur is off, without filtering the rest of the canvas.
+@function panel-blur($radius) {
+  @return blur(calc($radius * max(.5, var(--start-blur-factor, 1)))) var(--start-panel-guard, );
+}
+
+@mixin icon-shadow {
+  filter: drop-shadow(0 1px 1px var(--start-halo)) drop-shadow(0 0 1px var(--start-halo));
+}
+
+@mixin tuned {
+  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+    :global(:where(html[data-start-tint])) & { @content; }
+  }
+}

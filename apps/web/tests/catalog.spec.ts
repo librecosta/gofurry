@@ -53,8 +53,11 @@ test('sitemap, canonical metadata and robots use the same anonymous public origi
   expect(robots.headers()['content-type']).toMatch(/^text\/plain\b/)
   expect(await robots.text()).toContain('Sitemap: ' + origin + '/sitemap.xml')
   expect(await robots.text()).not.toMatch(/Disallow:.*(?:terms|privacy|legal|start|search)/)
+  expect(locations).toContain(origin + '/start/')
+  expect(locations).not.toContain(origin + '/zh/start')
+  expect(locations).not.toContain(origin + '/start')
   for (const prefix of ['', '/zh']) {
-    for (const path of ['/terms', '/privacy', '/legal', '/start']) expect(locations).toContain(origin + prefix + path)
+    for (const path of ['/terms', '/privacy', '/legal']) expect(locations).toContain(origin + prefix + path)
   }
   // Resolve only the small loopback fixture, never the production sitemap.
   expect(new URL(sfw).hostname).toBe('127.0.0.1')
@@ -71,29 +74,12 @@ test('sitemap, canonical metadata and robots use the same anonymous public origi
     expect(head, path).toContain('name="robots" content="index, follow, max-image-preview:large"')
     expect(head, path).toContain(`property="og:url" content="${location}"`)
     expect(head, path).toMatch(/name="description" content="[^"]+"/)
-    if (path.endsWith('/start')) expect(html).toContain('type="search"')
+    if (path === '/start/') expect(html).toContain('type="search"')
     if (/\/(terms|privacy|legal)$/.test(path)) expect(html).toContain('id="legal-contents-heading"')
   }
 })
 
-test('Start search preference is independent of the public sitemap and content mode', async ({ page, context }) => {
-  await page.setViewportSize({ width: 1280, height: 800 })
-  await context.addCookies([{ url: preview, name: 'gf-content-preference', value: 'NSFW' }])
-  await page.goto(preview + '/start')
-  await page.locator('[data-categories]').getByRole('button', { name: 'Furry', exact: true }).click()
-  const platforms = page.locator('[data-desktop-platforms]')
-  await expect(platforms.getByRole('button', { name: 'e621', exact: true })).toBeVisible()
-  await expect(platforms.getByRole('button', { name: 'YiffParty', exact: true })).toBeVisible()
-  await expect(page.locator('html')).toHaveAttribute('data-content-mode', 'SFW')
-  await platforms.getByRole('button', { name: 'e621', exact: true }).click()
-  await page.locator('input[name=q]').fill('fox')
-  await page.locator('[data-start-settings]').click()
-  await page.getByRole('radiogroup', { name: 'External search preview' }).getByRole('radio', { name: 'SFW', exact: true }).click()
-  await page.keyboard.press('Escape')
-  await expect(platforms.getByRole('button', { name: 'e621', exact: true })).toHaveCount(0)
-  await expect(platforms.locator('[aria-pressed=true]')).toHaveText('WikiFur')
-  await expect(page.locator('input[name=q]')).toHaveValue('fox')
-
+test('the public sitemap and restricted detail metadata stay independent of content mode', async ({ context }) => {
   const baseline = await context.request.get(preview + '/sitemap.xml')
   expect(baseline.status()).toBe(200)
   const url = preview + '/games/000000000000000k/restricted-fixture'

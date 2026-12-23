@@ -1,0 +1,41 @@
+@use '../styles/popup-surface';
+
+.stage {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  min-height: var(--viewport-height);
+  height: var(--viewport-height);
+  --search-top: max(100px, 27vh);
+  &[data-bright] { --logo-brand: #19212c; }
+}
+.art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: right center;
+  pointer-events: none;
+}
+[data-clean-view] + .tools { display: none; }
+.tools {
+  @include popup-surface.surface($compact: true);
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  z-index: 1;
+  margin: auto auto 20px;
+  max-width: calc(100% - 24px);
+  padding: 10px;
+  border-radius: var(--radius-small);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  font-size: 13px;
+  > a { display: flex; align-items: center; gap: 6px; text-decoration: none; color: inherit; }
+}

@@ -139,15 +139,19 @@ export function About({ locale }: { locale: Locale }) {
     <section className={styles.section} aria-labelledby="about-explore">
       <h2 id="about-explore">{text.explore}</h2>
       <div className={styles.products}>
-        {products.map(({ path, palette, icon: Icon, label, description }) =>
-          <InternalLink className={cx(styles.card, actionStyles.revealUnderline)} data-palette={palette} key={path} to={localizedPath(path, locale)}
-            reloadDocument={path === '/start'}>
+        {products.map(({ path, palette, icon: Icon, label, description }) => {
+          const href = localizedPath(path, locale)
+          const props = { className: cx(styles.card, actionStyles.revealUnderline), 'data-palette': palette }
+          const content = <>
             <Icon className={styles.productIcon} aria-hidden="true" />
             <ArrowUpRightIcon className={styles.cardArrow} aria-hidden="true" />
             <h3 className={actionStyles.linkLabel}>{label[locale]}</h3>
             <p>{description[locale]}</p>
-          </InternalLink>,
-        )}
+          </>
+          return path === '/start'
+            ? <Link key={path} {...props} href={href}>{content}</Link>
+            : <InternalLink key={path} {...props} to={href}>{content}</InternalLink>
+        })}
         <div className={styles.card} data-palette="amber">
           <BookOpenIcon className={styles.productIcon} aria-hidden="true" />
           <ArrowUpRightIcon className={styles.cardArrow} aria-hidden="true" />

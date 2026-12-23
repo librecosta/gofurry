@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">
+  <path fill="#364D5B" d="M0 0h1280v720H0z"/>
+  <circle cx="1021" cy="253" r="129" fill="#E8C29C"/>
+  <path fill="#557283" d="M0 679l290-194 211 111 277-219 223 183 279-174v334H0z"/>
+  <path fill="#283C49" d="M0 720l293-149 275 99 190-104 191 46 203-112 128 86v134z"/>
+  <g fill="#F3F3EE" font-family="system-ui,sans-serif">
+    <text x="96" y="153" font-size="34" letter-spacing="6">GOFURRY</text>
+    <text x="90" y="258" font-size="92" font-weight="700">Explore the</text>
+    <text x="90" y="357" font-size="92" font-weight="700">Furry World.</text>
+  </g>
+</svg>

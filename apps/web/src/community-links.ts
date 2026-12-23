@@ -3,10 +3,8 @@ import { GithubLogoIcon } from '@phosphor-icons/react/dist/ssr/GithubLogo'
 import { PaperPlaneTiltIcon } from '@phosphor-icons/react/dist/ssr/PaperPlaneTilt'
 import { XLogoIcon } from '@phosphor-icons/react/dist/ssr/XLogo'
 
-export const goFurryTelegram = 'https://t.me/GoFurryOfficial'
-export const libreCostaX = 'https://x.com/LibreCostaHQ'
-
-export const goFurryRepository = 'https://github.com/librecosta/gofurry'
+import { goFurryRepository, goFurryTelegram, libreCostaX } from '@gofurry/browser/community'
+export { goFurryRepository, goFurryTelegram, libreCostaX }
 
 export const communityLinks = [
   { label: 'GitHub', icon: GithubLogoIcon, href: goFurryRepository },
