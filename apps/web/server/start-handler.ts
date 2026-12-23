@@ -18,6 +18,9 @@ export default defineMiddleware((event) => {
   if (redirect) return new Response(null, { status: 308, headers: redirect })
   if (url.pathname !== '/start/') return
   return new Response(startDocument(template, url), {
-    headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'private, no-store', 'Content-Security-Policy': scriptPolicy },
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'private, no-store', Vary: 'Cookie',
+      'Content-Security-Policy': scriptPolicy,
+    },
   })
 })

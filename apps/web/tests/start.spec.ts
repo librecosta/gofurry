@@ -480,6 +480,7 @@ test('production Start authorizes its bootstrap and caches only hashed resources
   await page.route('**/start/assets/index-*.js', async route => { await gate; await route.continue() })
   const document = (await page.goto('/start/', { waitUntil: 'commit' }))!
   expect(document.headers()['cache-control']).toBe('private, no-store')
+  expect(document.headers().vary).toMatch(/cookie/i)
   expect(document.headers()['content-security-policy']).toMatch(/^script-src 'self' 'sha256-/)
   await page.locator('#root').waitFor({ state: 'attached' })
   await page.keyboard.type('ready')
