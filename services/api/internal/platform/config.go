@@ -27,6 +27,7 @@ type IdentityConfig struct {
 }
 
 type Config struct {
+	Gallery  *GalleryConfig  `mapstructure:"gallery" json:"-"`
 	Avatars  *AvatarConfig   `mapstructure:"avatars" json:"-"`
 	Identity *IdentityConfig `mapstructure:"identity" json:"-"`
 	Server   struct {
@@ -214,6 +215,9 @@ func LoadConfig(path string) (Config, error) {
 		if err != nil {
 			return cfg, fmt.Errorf("resolve cities.index_path")
 		}
+	}
+	if cfg.Gallery != nil && !cfg.Gallery.valid(cfg.Identity, cfg.Avatars) {
+		return cfg, fmt.Errorf("invalid gallery upload signing configuration")
 	}
 	if cfg.Avatars != nil && !cfg.Avatars.valid(cfg.Identity) {
 		return cfg, fmt.Errorf("invalid avatar storage or signing configuration")

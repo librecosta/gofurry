@@ -18,6 +18,11 @@ logging:
 #   vault_key: <independent 32 random bytes as unpadded base64url>
 #   loopback_http: false
 #
+# Optional private gallery grants. No bucket credentials. See docs/gallery-storage.md.
+# gallery:
+#   environment: development
+#   upload_signing_key: "<independent 32 random bytes as unpadded base64url>"
+
 # Optional user media, independent of editorial storage. See docs/avatars.md.
 # avatars:
 #   edge_base_url: https://edge-dev.gofurry.com

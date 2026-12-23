@@ -16,6 +16,7 @@ import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/librecosta/gofurry/services/api/internal/account/membership"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
 	identity "github.com/librecosta/identity-go"
 )
@@ -36,7 +37,7 @@ func TestMembershipProfile(t *testing.T) {
 		}
 	}
 	q := dbgen.New(s.pool)
-	for _, tier := range []ProductTier{ProductFree, ProductGo, ProductPlus, ProductPro} {
+	for _, tier := range []membership.ProductTier{membership.ProductFree, membership.ProductGo, membership.ProductPlus, membership.ProductPro} {
 		if _, err := s.pool.Exec(ctx, update, id, tier); err != nil {
 			t.Fatal(err)
 		}

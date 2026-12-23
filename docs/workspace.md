@@ -34,7 +34,7 @@ Invalid input returns 400 (`invalid_request`, `invalid_folder_name`). Unknown an
 
 [gallery_folders](../services/api/migrations/202612230002_gallery_folders.sql) uses UUIDv7 IDs and references `users.id` (ApplicationAccountID). A composite foreign key keeps parent and child in the same account. The account lifecycle lock serializes validation and writes across sessions. A move checks the proposed ancestors and the height of the entire subtree. Closure blocks access while preserving folders for recovery. Final profile removal cascades to every folder. Refresh the existing [runtime grants](../deploy/database/grants.sql) after migration.
 
-Future images will have their own stable ID, an owning product account and a nullable folder reference. Object keys are independent of folder names and paths. Moves and renames involve no storage operations. Define image cleanup alongside asset storage before allowing deletion of folders containing images. No image or upload tables exist in this module yet.
+[Gallery storage](gallery-storage.md) defines image metadata, owner-scoped deduplication, quota reservations and upload grants. Folder moves and renames leave keys unchanged. Deleting a subtree cancels its pending uploads and releases reservations. Existing images block deletion with 409 `folder_not_empty` pending physical cleanup support.
 
 ## Account and preferences
 

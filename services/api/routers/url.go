@@ -17,7 +17,7 @@ import (
 	"github.com/rs/zerolog"
 )
 
-func RegisterAccounts(app *fiber.App, s *account.Service) {
+func RegisterAccounts(app *fiber.App, s *account.Service, config *platform.GalleryConfig) {
 	private := s.Private
 	app.Get("/api/v1/auth/login", private, s.Login)
 	app.Get(account.CallbackPath, private, s.Callback)
@@ -34,6 +34,12 @@ func RegisterAccounts(app *fiber.App, s *account.Service) {
 	app.Post(folders, private, s.WithUser(gallery.Save))
 	app.Patch(folders+"/:id", private, s.WithUser(gallery.Save))
 	app.Delete(folders+"/:id", private, s.WithUser(gallery.Delete))
+
+	const uploads = "/api/v1/gallery/uploads"
+	app.Get("/api/v1/gallery/storage", private, s.WithUser(gallery.Storage))
+	app.Post(uploads, private, s.WithUser(gallery.NewUploader(config).Start))
+	app.Get(uploads+"/:id", private, s.WithUser(gallery.Intent))
+	app.Delete(uploads+"/:id", private, s.WithUser(gallery.Cancel))
 }
 
 func registerURLs(v1 fiber.Router, visibility, backgrounds, suggestions, location, weather, cities, nearestCity fiber.Handler, shared *platform.Redis, directory *catalog.Service, yearbooks *yearbook.Service, discovery *navigation.Service, interactions fiber.Handler, interactionsEnabled bool, market catalog.ChannelMarket, showcase fiber.Handler, webReadToken string, logger zerolog.Logger) {

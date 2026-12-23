@@ -62,6 +62,14 @@ func disposeProfile(ctx context.Context, q *dbgen.Queries, id uuid.UUID) error {
 	if err := retireAvatar(ctx, q, id); err != nil {
 		return err
 	}
+	// C1 cannot write objects. Before enabling PUT, persist cleanup work from
+	// both manifests here, before removing the only records of authorized keys.
+	if err := q.RemoveGalleryUploads(ctx, id); err != nil {
+		return err
+	}
+	if err := q.RemoveGalleryImages(ctx, id); err != nil {
+		return err
+	}
 	return q.RemoveUser(ctx, id)
 }
 
@@ -155,6 +163,22 @@ func (s *Service) maintain(ctx context.Context) error {
 	return result
 }
 
+func (s *Service) expireGallery(ctx context.Context) error {
+	ids, err := dbgen.New(s.pool).GalleryExpiryOwners(ctx)
+	if err != nil {
+		return err
+	}
+	var result error
+	for _, id := range ids {
+		if e := s.locked(ctx, id, false, func(q *dbgen.Queries, _ dbgen.AccountLifecycle) error {
+			return q.ExpireGalleryUploads(ctx, id)
+		}); e != nil {
+			result = e
+		}
+	}
+	return result
+}
+
 func (s *Service) Run(ctx context.Context, log zerolog.Logger) {
 	timer := time.NewTicker(time.Minute)
 	defer timer.Stop()
@@ -167,7 +191,7 @@ func (s *Service) Run(ctx context.Context, log zerolog.Logger) {
 		}
 		cancel()
 		work, stop := context.WithTimeout(ctx, 20*time.Second)
-		if err := errors.Join(q.ExpireSessions(work), q.ReleaseFences(work), s.maintain(work)); err != nil && ctx.Err() == nil {
+		if err := errors.Join(q.ExpireSessions(work), q.ReleaseFences(work), s.maintain(work), s.expireGallery(work)); err != nil && ctx.Err() == nil {
 			log.Warn().Msg("account maintenance deferred")
 		}
 		stop()

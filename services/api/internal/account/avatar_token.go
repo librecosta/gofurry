@@ -2,13 +2,13 @@ package account
 
 import (
 	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/base64"
 	"fmt"
 	"strconv"
 	"strings"
 	"time"
 	"uuid"
+
+	"github.com/librecosta/gofurry/services/api/internal/platform"
 )
 
 type avatarSigner struct {
@@ -27,9 +27,7 @@ func (s avatarSigner) upload(id uuid.UUID, uid int32, now time.Time) (string, ti
 
 func (s avatarSigner) sign(purpose string, id uuid.UUID, uid int32, issued, expires int64) string {
 	payload := fmt.Sprintf("v1.%s.%s.%s.%d.%d.%d", purpose, s.environment, id, uid, issued, expires)
-	mac := hmac.New(sha256.New, s.key)
-	mac.Write([]byte(payload))
-	return payload + "." + base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+	return platform.SignUpload(s.key, payload)
 }
 
 // Reconstruct the complete canonical proof using the locked user's UID.

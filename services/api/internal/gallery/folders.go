@@ -1,4 +1,4 @@
-// Package gallery manages private folders under the product account lifecycle lock.
+// Package gallery manages private images and folders under the product account lifecycle lock.
 package gallery
 
 import (
@@ -38,7 +38,14 @@ func Delete(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, user uuid.UUID) 
 	if err != nil || len(c.Body()) != 0 {
 		return nil, invalid
 	}
+	if err := q.CancelGallerySubtree(ctx, dbgen.CancelGallerySubtreeParams{UserID: user, ID: id}); err != nil {
+		return nil, err
+	}
 	n, err := q.DeleteGalleryFolder(ctx, dbgen.DeleteGalleryFolderParams{UserID: user, ID: id})
+	var pg *pgconn.PgError
+	if errors.As(err, &pg) && pg.Code == "23503" && pg.TableName == "gallery_images" {
+		return nil, fiber.NewError(409, "folder_not_empty")
+	}
 	if err == nil && n == 0 {
 		return nil, missing
 	}

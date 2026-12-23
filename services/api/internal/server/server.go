@@ -190,7 +190,7 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 			s.initErr = err
 		}
 	}
-	routers.RegisterAccounts(s.App, accounts)
+	routers.RegisterAccounts(s.App, accounts, cfg.Gallery)
 	var runCollection sync.Once
 	var collectionWG sync.WaitGroup
 	if cfg.Management != nil {

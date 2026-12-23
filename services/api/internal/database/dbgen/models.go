@@ -156,6 +156,38 @@ type GalleryFolder struct {
 	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
 }
 
+type GalleryImage struct {
+	ID               uuid.UUID          `json:"id"`
+	UserID           uuid.UUID          `json:"user_id"`
+	FolderID         *uuid.UUID         `json:"folder_id"`
+	OriginalFilename string             `json:"original_filename"`
+	SourceUrl        pgtype.Text        `json:"source_url"`
+	Resources        []byte             `json:"resources"`
+	OriginalSha256   string             `json:"original_sha256"`
+	OriginalBytes    int64              `json:"original_bytes"`
+	CreatedAt        pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
+}
+
+type GalleryUpload struct {
+	ID               uuid.UUID          `json:"id"`
+	ImageID          uuid.UUID          `json:"image_id"`
+	UserID           uuid.UUID          `json:"user_id"`
+	FolderID         *uuid.UUID         `json:"folder_id"`
+	State            string             `json:"state"`
+	PendingFolderID  *uuid.UUID         `json:"pending_folder_id"`
+	OriginalFilename string             `json:"original_filename"`
+	SourceUrl        pgtype.Text        `json:"source_url"`
+	Resources        []byte             `json:"resources"`
+	OriginalSha256   string             `json:"original_sha256"`
+	OriginalBytes    int64              `json:"original_bytes"`
+	Environment      string             `json:"environment"`
+	IssuedAt         pgtype.Timestamptz `json:"issued_at"`
+	ExpiresAt        pgtype.Timestamptz `json:"expires_at"`
+	ConfirmBefore    pgtype.Timestamptz `json:"confirm_before"`
+	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
+}
+
 type Game struct {
 	ID                   uuid.UUID          `json:"id"`
 	PublicID             string             `json:"public_id"`
@@ -1192,6 +1224,13 @@ type UserSession struct {
 	ExpiresAt  pgtype.Timestamptz `json:"expires_at"`
 	LeaseUntil pgtype.Timestamptz `json:"lease_until"`
 	RevokeAt   pgtype.Timestamptz `json:"revoke_at"`
+}
+
+type UserStorage struct {
+	UserID        uuid.UUID          `json:"user_id"`
+	UsedBytes     int64              `json:"used_bytes"`
+	ReservedBytes int64              `json:"reserved_bytes"`
+	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
 }
 
 type WallpaperAuditLog struct {

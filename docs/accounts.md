@@ -46,7 +46,7 @@ Every signed-in profile, including `GET /api/v1/me` and display name updates, in
 
 - GoFurry owns `product_tier` on the product account. `users.membership_tier` defaults to `free` for existing and new accounts and also accepts `go`, `plus` and `pro`. It survives session changes, profile edits and recovery, and is removed with the profile at final disposition. UID and Identity roles have no effect.
 - `ecosystem_tier` is always `none`. A future LibreCosta membership could independently link product accounts by global Identity user UUID. The contract reserves `go`, `plus` and `pro` without storing or fetching ecosystem data.
-- Use `effective_tier` for future product decisions. It currently equals `product_tier`. No tier mapping, entitlement checks, membership writes, billing or membership UI are provided.
+- Use `effective_tier` for future product decisions. It currently equals `product_tier`. [Gallery storage limits](gallery-storage.md) use this value. No ecosystem mapping, membership writes, billing or membership UI are provided.
 
 ## Ownership and persistence
 

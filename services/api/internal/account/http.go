@@ -12,6 +12,7 @@ import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/middleware/requestid"
 	"github.com/jackc/pgx/v5"
+	"github.com/librecosta/gofurry/services/api/internal/account/membership"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
 	identity "github.com/librecosta/identity-go"
 )
@@ -42,27 +43,6 @@ func sessionTag(key []byte) string {
 	return base64.RawURLEncoding.EncodeToString(tag[:])
 }
 
-type ProductTier string
-type EcosystemTier string
-
-const (
-	ProductFree ProductTier = "free"
-	ProductGo   ProductTier = "go"
-	ProductPlus ProductTier = "plus"
-	ProductPro  ProductTier = "pro"
-
-	EcosystemNone EcosystemTier = "none"
-	EcosystemGo   EcosystemTier = "go"
-	EcosystemPlus EcosystemTier = "plus"
-	EcosystemPro  EcosystemTier = "pro"
-)
-
-type Membership struct {
-	ProductTier   ProductTier   `json:"product_tier"`
-	EcosystemTier EcosystemTier `json:"ecosystem_tier"`
-	EffectiveTier ProductTier   `json:"effective_tier"`
-}
-
 func profile(user dbgen.User, now time.Time) fiber.Map {
 	var name *string
 	var next *time.Time
@@ -73,11 +53,10 @@ func profile(user dbgen.User, now time.Time) fiber.Map {
 			next = &until
 		}
 	}
-	tier := ProductTier(user.MembershipTier)
 	return fiber.Map{
 		"authenticated": true, "uid": user.Uid, "display_name": name, "created_at": user.CreatedAt.Time.UTC(),
 		"can_change_display_name": next == nil, "next_display_name_change_at": next,
-		"membership": Membership{ProductTier: tier, EcosystemTier: EcosystemNone, EffectiveTier: tier},
+		"membership": membership.Resolve(user.MembershipTier),
 	}
 }
 

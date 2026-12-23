@@ -4,6 +4,7 @@ import { createHmac } from 'node:crypto'
 import { readdirSync, readFileSync } from 'node:fs'
 import { Miniflare } from 'miniflare'
 import vector from './vector.json' with { type: 'json' }
+import gallery from './gallery-vector.json' with { type: 'json' }
 import samples from './samples.json' with { type: 'json' }
 
 const origin = 'https://web.example.org',
@@ -137,6 +138,7 @@ test('unsupported origins, preflight, methods and paths', async () => {
 test('reject altered, foreign, future, expired and malformed grants', async () => {
   for (const auth of [
     vector.receipt,
+    ...Object.values(gallery.tokens),
     vector.upload.slice(0, -2) + 'ZZ',
     token({ id: 'bad' }),
     token({ uid: 2 }),

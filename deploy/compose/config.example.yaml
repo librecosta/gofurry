@@ -14,6 +14,11 @@ server:
 #   application_secret: <backend credential>
 #   vault_key: <independent 32 random bytes as unpadded base64url>
 #
+# Optional private gallery grants. No bucket credentials. See docs/gallery-storage.md.
+# gallery:
+#   environment: production
+#   upload_signing_key: "<independent 32 random bytes as unpadded base64url>"
+
 # Optional avatars require identity above. Enable after the production Edge rollout.
 # avatars:
 #   edge_base_url: https://edge.gofurry.com
