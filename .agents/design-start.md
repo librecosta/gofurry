@@ -6,7 +6,7 @@ The [client](../apps/start/src/) owns `/start/`. Keep language and appearance lo
 
 ## Appearance
 
-[Start styles](../apps/start/src/styles/) own the document, semantic tokens, palettes and surfaces. Restore the device preferences on mount. Portals inherit the active document. System, Light and Dark are independent of the palette and wallpaper. Preserve the existing preference keys, including historical suffixes.
+[Start styles](../apps/start/src/styles/) own the document, semantic tokens, palettes and surfaces. The [HTML entry](../apps/start/index.html) restores the base appearance before paint. Keep its storage keys and system fallback consistent with the [preferences provider](../apps/start/src/preferences.tsx). Only typing mode may focus a native field before mount. Transfer the text and selection after composition ends and remove the early listeners when the workspace takes over. Portals inherit the active document. System, Light and Dark are independent of the palette and wallpaper. Preserve the existing preference keys, including historical suffixes.
 
 Frosted is the default material. Liquid uses SVG refraction on eligible visible surfaces with a Frosted fallback. Transparent avoids blur. Solid uses opaque surfaces. Keep contrast and focus visible in each material. Never import Main's visual controls or theme.
 
@@ -23,6 +23,8 @@ Right-edge shortcut grids fill each column from top to bottom, starting at the r
 Use [Start UI](../apps/start/src/ui/) for buttons, acrylic fields, selection controls, pagers and overlays. Use SCSS Modules, Base UI for focus and interaction, Phosphor icons and Motion for transitions and selection. Preserve exit lifetimes, viewport collision handling and reduced motion. Keep the theme reveal in `apps/start/src/theme-reveal.ts`.
 
 Use the shared combobox for filtered options. Weather owns city queries, composition and cancellation. The main search box owns provider suggestions. Reuse sortable handles and keyboard actions. Keep the [wallpaper library](../docs/wallpapers.md) separate from the fullscreen renderer. Close Settings before opening the library and restore focus on return.
+
+Load settings, the launcher, wallpaper management and city selection through [DeferredPanel](../apps/start/src/ui/deferred-panel.tsx) on first use. Keep the opening state and trigger outside the chunk so cancellation and retry work without remounting search. Queue visible Liquid bindings by surface across frames and preserve the original optics and widget settling delay.
 
 ## Review
 

@@ -198,7 +198,7 @@ test('start: one public document, old links preserve the query and explicit lang
   await expect(page.locator('link[rel=canonical]')).toHaveAttribute('href', origin + '/start/')
   await expect(page.locator('[hreflang]')).toHaveCount(0)
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'index, follow, max-image-preview:large')
-  await expect(page).toHaveTitle('GoFurry Start - 兽圈浏览器起始页与搜索')
+  await expect(page).toHaveTitle('GoFurry Start')
   await expect(page.locator('[data-start-actions] > *')).toHaveCount(4)
   await expect(page.locator('[data-start-logo]')).toHaveCSS('background-color', 'rgb(215, 220, 226)')
   await expect(page.locator('[data-start-filing]')).toHaveCount(0)
@@ -207,7 +207,7 @@ test('start: one public document, old links preserve the query and explicit lang
   await page.getByRole('radio', { name: 'English' }).click()
   await page.goto(chinesePath)
   await expect(page.locator('html')).toHaveAttribute('lang', 'en')
-  await expect(page).toHaveTitle('GoFurry Start - Furry Start Page & Search')
+  await expect(page).toHaveTitle('GoFurry Start')
 })
 
 test('start: system theme follows the browser on load and stays synchronized', async ({ browser, page }) => {

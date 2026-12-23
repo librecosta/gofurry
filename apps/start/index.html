@@ -4,7 +4,60 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
-    <title>GoFurry Start - Furry Start Page &amp; Search</title>
+    <title>GoFurry Start</title>
+    <script>
+      // Run before the first stylesheet, including when the module is still in transit.
+      (() => {
+        if (location.pathname.includes('/lab/')) return
+        const root = document.documentElement
+        let prefs = {}, cookies = []
+        try { prefs = JSON.parse(localStorage.getItem('gofurry.start.preferences.v1')) || {} } catch {}
+        try { cookies = document.cookie.split('; ') } catch {}
+        const saved = name => cookies.find(pair => pair.startsWith(name + '='))?.slice(name.length + 1)
+        const theme = prefs.themePreference ?? saved('gf-theme')
+        const color = prefs.colorTheme ?? saved('gf-start-color-theme-INTL')
+        const material = prefs.startMaterial ?? saved('gf-start-material-INTL')
+        if (theme === 'dark' || theme === 'light') {
+          root.dataset.themePreference = theme
+          document.querySelector('meta[name="color-scheme"]').content = theme
+        }
+        if (typeof color === 'string') root.dataset.startColorTheme = color
+        if (typeof material === 'string') root.dataset.startMaterial = material
+
+        if (prefs.searchMode !== 'typing') return
+        const events = ['keydown', 'compositionstart', 'paste']
+        function stop() {
+          for (const type of events) document.removeEventListener(type, wake)
+        }
+        function wake(event) {
+          if (!document.body || event.defaultPrevented || !document.hasFocus() ||
+              event.target !== document.body && event.target !== root || event.target.isContentEditable) return
+          if (event.type === 'keydown' && (event.metaKey ||
+              (event.ctrlKey || event.altKey) && !event.getModifierState('AltGraph') ||
+              event.keyCode !== 229 && event.key !== 'Dead' && [...event.key].length !== 1)) return
+          // Let the browser edit and compose. Never reconstruct text from keys.
+          const field = document.createElement('input')
+          field.type = 'search'
+          field.autocomplete = 'off'
+          field.tabIndex = -1
+          field.setAttribute('aria-label', 'GoFurry Start')
+          field.dataset.startDraft = prefs.searchPosition || 'upper'
+          if (prefs.searchShape === 'pill') field.style.borderRadius = '99px'
+          if ([360, 600, 720].includes(prefs.searchWidth)) field.style.width = prefs.searchWidth + 'px'
+          if ([56, 64].includes(prefs.searchHeight)) field.style.height = prefs.searchHeight + 'px'
+          field.addEventListener('compositionstart', () => { field.dataset.composing = '' })
+          field.addEventListener('compositionend', () => { delete field.dataset.composing })
+          field.addEventListener('keydown', e => {
+            if (e.key === 'Escape' && !e.isComposing) field.blur()
+          })
+          field.onblur = () => field.remove()
+          document.body.append(field)
+          field.focus({ preventScroll: true })
+        }
+        for (const type of events) document.addEventListener(type, wake)
+        document.addEventListener('start:mounted', stop, { once: true })
+      })()
+    </script>
     <meta name="description" content="A customizable furry start page with web search, quick links, wallpapers, weather and everyday tools." />
     <meta name="keywords" content="GoFurry Start, furry start page, web search" />
     <meta name="robots" content="index, follow, max-image-preview:large" />

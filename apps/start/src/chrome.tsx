@@ -23,7 +23,7 @@ import { toolbarPlacement, useStartPreferences } from './preferences'
 import controls from './ui/controls.module.scss'
 import { useStartMessages } from './messages'
 import { mainLink } from './navigation'
-import { StartSettings } from './settings'
+import { StartSettings } from './settings-entry'
 import { StartWeather } from './weather'
 import { HomepageGuide } from './homepage-guide'
 

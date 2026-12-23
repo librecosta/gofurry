@@ -20,3 +20,23 @@ html[data-product='start']:is([data-start-input='pointer'], [data-start-input='t
     outline-color: transparent;
   }
 }
+
+// Only created for typing before the desktop bundle mounts.
+[data-start-draft] {
+  position: fixed;
+  top: 25%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 500px;
+  max-width: calc(100% - 32px);
+  &[data-start-draft='center'] { top: 50%; transform: translate(-50%, -50%); }
+  &[data-start-draft='bottom'] { top: auto; bottom: max(24px, env(safe-area-inset-bottom)); }
+  height: 48px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--radius-medium);
+  background: var(--search-input-background);
+  font: inherit;
+  color: var(--search-input-text);
+  outline: 0;
+}

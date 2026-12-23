@@ -11,8 +11,10 @@ import { failedWeatherRefresh, parseWeather, unavailableWeather, weatherRefreshA
 import styles from './weather.module.scss'
 import controls from './ui/controls.module.scss'
 import { cx } from './styles/classes'
-import { WeatherCityPicker } from './weather-city-picker'
+import { DeferredPanel } from './ui/deferred-panel'
 import { WeatherIcon } from './weather-icon'
+
+const loadCities = () => import('./weather-city-picker')
 
 function useWeather() {
   const { locale, preview, cityId, setCityId } = useStartPreferences()
@@ -115,7 +117,9 @@ export function StartWeather({ open, setOpen, skipExit, sample }: {
           <motion.div data-weather-views className={styles.views} initial={false} animate={{ height: viewHeight ?? 'auto' }} transition={transition}><AnimatePresence initial={false}>
           {selecting ? <WeatherView key="cities" onMeasure={setViewHeight}>
             <h3 className={styles.title}>{m.selectCity}</h3>
-            <WeatherCityPicker selected={cityId} active={open} onBack={back} onSelect={id => { selectCity(id); back() }} />
+            <DeferredPanel open={open} load={loadCities} inline close={back}>
+              {({ WeatherCityPicker }) => <WeatherCityPicker selected={cityId} active={open} onBack={back} onSelect={id => { selectCity(id); back() }} />}
+            </DeferredPanel>
           </WeatherView> : <WeatherView key="details" onMeasure={setViewHeight} onEnter={() => {
             if (!open || !restoreCityFocus.current) return
             // Leaving the text input can carry :focus-visible to a programmatically focused button.

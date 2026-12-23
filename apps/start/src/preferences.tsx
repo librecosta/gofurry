@@ -151,8 +151,7 @@ export function StartPreferencesProvider({ preview, children }: { preview: boole
   useLayoutEffect(() => {
     const root = document.documentElement
     root.lang = locale === 'zh' ? 'zh-Hans' : 'en'
-    document.title = import.meta.env.DEV && preview ? 'Start UI Gallery - GoFurry' : locale === 'zh'
-      ? 'GoFurry Start - 兽圈浏览器起始页与搜索' : 'GoFurry Start - Furry Start Page & Search'
+    if (import.meta.env.DEV && preview) document.title = 'Start UI Gallery - GoFurry'
     Object.assign(root.dataset, { themePreference, theme, startColorTheme: colorTheme, startMaterial })
   }, [locale, theme, themePreference, colorTheme, startMaterial])
   useLayoutEffect(() => materials.dispose, [materials])

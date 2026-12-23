@@ -45,16 +45,49 @@ function observeSurface(node: HTMLElement, onVisibility: (visible: boolean) => v
   }
 }
 
-const LiquidSurface = memo(function LiquidSurface(props: ComponentProps<Binding>) {
+// One surface type per frame. Identical tiles can share the library's cached map.
+// Do the synchronous canvas work after paint, not in the first layout commit.
+const pending = new Map<Surface, Set<() => void>>()
+let scheduled = false
+
+function scheduleBinding() {
+  if (scheduled || !pending.size) return
+  scheduled = true
+  requestAnimationFrame(() => {
+    window.setTimeout(() => {
+      scheduled = false
+      const surface = pending.keys().next().value
+      if (!surface) return
+      const batch = pending.get(surface)!
+      pending.delete(surface)
+      batch.forEach(bind => bind())
+      scheduleBinding()
+    }, 0)
+  })
+}
+
+function queueBinding(surface: Surface, bind: () => void) {
+  const batch = pending.get(surface) ?? new Set<() => void>()
+  pending.set(surface, batch)
+  batch.add(bind)
+  scheduleBinding()
+  return () => {
+    batch.delete(bind)
+    if (!batch.size && pending.get(surface) === batch) pending.delete(surface)
+  }
+}
+
+const LiquidSurface = memo(function LiquidSurface({ surface, ...props }: ComponentProps<Binding> & { surface: Surface }) {
   const [Binding, setBinding] = useState<Binding>()
   useEffect(() => {
     let mounted = true
+    let cancel: (() => void) | undefined
     // Frosted is already painted, so there is no Suspense fallback to reveal.
     void loadBinding().then(({ default: component }) => {
-      if (mounted) setBinding(() => component)
+      if (mounted) cancel = queueBinding(surface, () => setBinding(() => component))
     }, () => { /* Keep the original Frosted surface on a chunk failure. */ })
-    return () => { mounted = false }
-  }, [])
+    return () => { mounted = false; cancel?.() }
+  }, [surface])
   return Binding ? <Binding {...props} /> : null
 })
 
@@ -88,6 +121,6 @@ export function useStartSurface(surface: Surface, eligible = true) {
       'data-start-transparent': transparent ? surface : undefined,
     },
     className: ready ? `liquid-glass ${styles.surface}` : transparent ? styles.transparent : undefined,
-    binding: visible && <LiquidSurface node={node} onReady={setReadyNode} />,
+    binding: visible && <LiquidSurface surface={surface} node={node} onReady={setReadyNode} />,
   }
 }

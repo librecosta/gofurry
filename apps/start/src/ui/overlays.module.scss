@@ -129,3 +129,11 @@
   height: 28px;
   padding: 0;
 }
+
+.pending {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  &.popup { width: max-content; max-width: calc(100vw - 32px); }
+}

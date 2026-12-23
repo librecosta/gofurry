@@ -1,6 +1,8 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { applyQuickAction, readQuickData, initialData, type QuickData, type QuickAction, type QuickEntry, type QuickSite } from './quick-model'
-import { QuickLauncher } from './quick-launcher'
+import { DeferredPanel } from './ui/deferred-panel'
+
+const loadLauncher = () => import('./quick-launcher')
 
 const storageKey = 'gf-quick-access:INTL'
 
@@ -72,7 +74,9 @@ export function QuickAccessProvider({ children, previewData, previewIcons }: { c
   }, [preview])
   return <QuickContext value={{ data, entries, iconAttempts, preview, previewIcons, commit, launcher, openLauncher, settings }}>
     {children}
-    <QuickLauncher close={() => openLauncher(null)} />
+    <DeferredPanel open={!!launcher} load={loadLauncher} close={() => openLauncher(null)}>
+      {({ QuickLauncher }) => <QuickLauncher close={() => openLauncher(null)} />}
+    </DeferredPanel>
   </QuickContext>
 }
 

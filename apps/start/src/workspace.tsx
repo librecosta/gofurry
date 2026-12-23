@@ -1,5 +1,5 @@
 import { canWake } from './desktop-input'
-import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react'
+import { useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react'
 import { flushSync } from 'react-dom'
 import { useStartPreferences } from './preferences'
 import { SearchBox } from './search-box'
@@ -74,7 +74,29 @@ export function Workspace({ rememberSearch, wake }: { rememberSearch?: Ref<() =>
     else if (document.activeElement instanceof HTMLElement && slot.current?.contains(document.activeElement)) document.activeElement.blur()
   }
   useImperativeHandle(wake, () => open)
-  useEffect(() => {
+  useLayoutEffect(() => {
+    if (preview) return
+    document.dispatchEvent(new Event('start:mounted'))
+    const draft = document.querySelector<HTMLInputElement>('[data-start-draft]')
+    if (!draft) return
+    if (!typing) { draft.remove(); return }
+    const handoff = () => queueMicrotask(() => {
+      if (document.activeElement !== draft || !slot.current) return
+      const { value, selectionStart, selectionEnd } = draft
+      open()
+      const field = slot.current?.querySelector('input')
+      if (!field || field !== document.activeElement) return
+      field.setRangeText(value, 0, field.value.length, 'end')
+      field.setSelectionRange(selectionStart, selectionEnd)
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    if (draft.hasAttribute('data-composing')) {
+      draft.addEventListener('compositionend', handoff, { once: true })
+      return () => draft.removeEventListener('compositionend', handoff)
+    }
+    handoff()
+  }, [preview, typing])
+  useLayoutEffect(() => {
     if (!typing) { setShow(false); return }
     if (awake || preview && !slot.current?.closest('[data-start-page]')) return
     function start(event: Event) {

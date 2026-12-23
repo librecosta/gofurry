@@ -48,11 +48,13 @@
   align-items: center;
   gap: 8px;
   overflow-wrap: anywhere;
+  // Keep the city aligned with the temperature while leaving room for hover.
   .switchCity {
-    max-width: 100%;
+    max-width: calc(100% + 7px);
     min-height: 26px;
     margin: 0;
-    padding: 2px 4px 2px 0;
+    margin-inline-start: -7px;
+    padding: 2px 7px;
     font-size: 15px;
     font-weight: 500;
     text-align: start;
@@ -63,7 +65,7 @@
 .description { font-size: 12px; line-height: 1.5; color: var(--overlay-muted-text); }
 .description time { display: inline-block; max-width: 100%; font-variant-numeric: tabular-nums; }
 .popup .note { margin-top: 6px; font-size: 11px; line-height: 1.6; }
-.views { display: grid; overflow: clip; }
+.views { display: grid; overflow: clip; margin-inline-start: -7px; padding-inline-start: 7px; }
 .view { grid-area: 1 / 1; align-self: start; min-width: 0; }
 .cityToolbar {
   display: flex;

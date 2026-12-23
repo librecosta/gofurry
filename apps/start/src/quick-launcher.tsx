@@ -54,13 +54,17 @@ export function QuickLauncher({ close }: { close: () => void }) {
     const mark = () => {
       try { history.pushState({ quickLauncher: true }, '') } catch { /* Embedded browsers may restrict history. */ }
     }
-    mark()
+    // A lazy first open mounts with launcher already set. Only register history
+    // for the surviving effect when StrictMode replays that mount.
+    let active = true
+    queueMicrotask(() => { if (active) mark() })
     function pop() {
       if (back.current()) mark()
       else close()
     }
     window.addEventListener('popstate', pop)
     return () => {
+      active = false
       window.removeEventListener('popstate', pop)
       if (history.state?.quickLauncher) history.back()
     }
