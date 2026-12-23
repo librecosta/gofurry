@@ -4,7 +4,7 @@ Use [Compose](compose/compose.yaml) with the matching Linux amd64 images `ghcr.i
 
 ## Runtime
 
-The Web build (`pnpm --filter @gofurry/web build`) first builds `apps/start/dist/`. The Web image serves the Start document and assets through Nitro at `/start/` without rendering Start on the server. Keep this path and the existing API routes on one origin.
+The Web build (`pnpm --filter @gofurry/web build`) first builds `apps/start/dist/` and `apps/workspace/dist/`. Nitro serves the standalone clients at `/start/` and `/workspace/` without SSR. Keep both paths and the existing API routes on one origin.
 
 - Set `GOFURRY_API_IMAGE` and `GOFURRY_WEB_IMAGE` together. Use the existing private `API_CONFIG_FILE`, `WEB_CONFIG_FILE` and `API_DATA_DIR` mounts. Keep migration credentials separate. API and migration use UID 65532. Web uses the Node image's unprivileged user.
 - Configure [API](compose/config.example.yaml), [Web](compose/web.example.yaml) and [maintenance](compose/migrate.example.yaml) from separate files. Follow the [content-mode rollout checks](../docs/main-content-confirmation.md), including removal of the obsolete API preview key. Keep the interaction HMAC key separate from the read credential. Match the public HTTPS origin on the interaction and Web sides.
@@ -13,7 +13,7 @@ The Web build (`pnpm --filter @gofurry/web build`) first builds `apps/start/dist
 
 ## Start delivery
 
-The Web build includes the Start client. Serve `/start/` through Web and retain the existing API routing. Only Vite's hashed `/start/assets/` files have a one-year immutable lifetime. Honor the document's `private, no-store` and script hash. Do not rewrite inline scripts or cache errors. Check the [weather license prerequisites](../docs/weather.md) before rollout.
+Serve `/start/` and `/workspace/` through Web and retain the existing API routing. Only hashed files under `/start/assets/` and `/workspace/assets/` have a one-year immutable lifetime for these clients. Honor each document's `private, no-store` and script hash. Do not rewrite inline scripts or cache errors. Check the [weather license prerequisites](../docs/weather.md) before rollout.
 
 At the gateway verify Brotli or gzip on a hashed script and stylesheet with `curl -sSI -H 'Accept-Encoding: br, gzip' "$url"`. Verify `Vary: Accept-Encoding` for negotiated responses, the correct MIME type and that the identity variant works. Keep prior SHA image references for compatible recovery.
 

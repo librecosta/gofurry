@@ -8,7 +8,7 @@ GoFurry runs one catalog and one database. English uses the root paths and Simpl
 
 SSR reads the public API over the configured service origin. Browser catalog reads and interactions use explicit same-origin Web relays. The edge forwards visitor location and weather to the API with the verified client address. Preserve the direct peer and forwarding contract. Only trusted proxies can supply a visitor address. The read credential and interaction key stay server-side.
 
-The [Start client](../apps/start/) owns `/start/`, including search, shortcuts, widgets, wallpapers and its own locale. Vite builds a standalone React application. Web serves its document and assets on the same origin, outside the TanStack router and SSR. Both shells use [the same account client](../packages/account/) for foreground session reads, sign-in and guarded writes.
+The [Start client](../apps/start/) owns `/start/`, including search, shortcuts, widgets, wallpapers and its own locale. The [Workspace client](../docs/workspace.md) owns the private gallery at `/workspace/`. Vite builds them as separate React applications with independent appearance and language preferences. Web serves both documents and their assets on the same origin, outside the TanStack router and SSR. All three shells use [the same account client](../packages/account/) for foreground session reads, sign-in and guarded writes.
 
 ## API and data
 

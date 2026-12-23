@@ -8,8 +8,9 @@ export function localeForPath(pathname: string): Locale {
 export function localizedPath(pathname: string, locale: Locale) {
   const path = pathname.replace(/^\/(?:en|zh)(?=\/|$)/, '') || '/'
   if (path === '/start/' || path === '/start') return '/start/'
+  if (path === '/workspace/' || path === '/workspace') return '/workspace/'
   return locale === defaultLocale() ? path : path === '/' ? `/${locale}` : `/${locale}${path}`
 }
 export function isPublicMainPath(pathname: string) {
-  return !/^\/(?:start|lab|status|livez|readyz|api|_serverFn|sitemap\.xml|robots\.txt)(?:\/|$)/.test(pathname)
+  return !/^\/(?:start|workspace|lab|status|livez|readyz|api|_serverFn|sitemap\.xml|robots\.txt)(?:\/|$)/.test(pathname)
 }

@@ -42,7 +42,7 @@ tasks:
     cmds:
       - 'pnpm exec wrangler deploy --env production{{if eq (default "" .WITH_SECRETS) "true"}} --secrets-file .dev.vars.production{{end}}'
   dev:
-    desc: Run the API and Web including Start on the configured origin
+    desc: Run the API and Web including Start and Workspace on the configured origin
     deps: [dev:api, dev:web]
   dev:web:
     dir: apps/web
@@ -70,6 +70,20 @@ tasks:
     desc: Preview the standalone Start build on port 17325
     cmds:
       - pnpm --filter @gofurry/start preview
+  dev:workspace:
+    desc: Run standalone Workspace on port 17326
+    cmds:
+      - pnpm --filter @gofurry/workspace dev
+  stop:workspace:
+    desc: Stop this checkout's standalone Workspace server
+    cmds:
+      - pnpm exec node scripts/stop-dev.mjs workspace
+  check:workspace:
+    cmds:
+      - pnpm --filter @gofurry/workspace typecheck
+  build:workspace:
+    cmds:
+      - pnpm --filter @gofurry/workspace build
   dev:api:
     dir: services/api
     vars:
@@ -161,6 +175,7 @@ tasks:
       - task: check:edge
       - pnpm --filter @gofurry/web typecheck
       - task: check:start
+      - task: check:workspace
   check:build:
     desc: Verify the API and SSR build with the native toolchain
     cmds:

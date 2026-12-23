@@ -18,6 +18,13 @@
 !apps/start/public/**
 !apps/start/src/
 !apps/start/src/**
+!apps/workspace/
+!apps/workspace/package.json
+!apps/workspace/index.html
+!apps/workspace/tsconfig.json
+!apps/workspace/vite.config.ts
+!apps/workspace/src/
+!apps/workspace/src/**
 !apps/web/
 !apps/web/package.json
 !apps/web/tsconfig.json

@@ -4,6 +4,7 @@ import { useEffect, useRef, type ReactNode, type PointerEvent, type RefObject } 
 import { Popover } from '@base-ui/react/popover'
 import { AnimatePresence, motion } from 'motion/react'
 import { GearIcon } from '@phosphor-icons/react/dist/csr/Gear'
+import { SquaresFourIcon } from '@phosphor-icons/react/dist/csr/SquaresFour'
 import { UserIcon } from '@phosphor-icons/react/dist/csr/User'
 import { CheckIcon } from '@phosphor-icons/react/dist/csr/Check'
 import { CopyIcon } from '@phosphor-icons/react/dist/csr/Copy'
@@ -92,6 +93,9 @@ export function AccountMenu({ locale, profile, trigger, buttonIcon, buttonLabel,
           <button className={styles.item} type="button" ref={account} onClick={() => { onOpenChange(false); onAccount() }}>
             <UserIcon size={17} aria-hidden="true" />{m.account}
           </button>
+          <a className={styles.item} href="/workspace/">
+            <SquaresFourIcon size={17} aria-hidden="true" />{m.workspace}
+          </a>
           <button className={styles.item} type="button" onClick={() => { popup.current?.focus(); onPreferences() }}>
             <GearIcon size={17} aria-hidden="true" />{m.preferences}
           </button>

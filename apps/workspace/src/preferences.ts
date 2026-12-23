@@ -1,0 +1,59 @@
+import { useLayoutEffect, useState } from 'react'
+
+export const languages = { en: 'English', zh: '简体中文' }
+export type Locale = keyof typeof languages
+export type Theme = 'system' | 'light' | 'dark'
+
+export const copy = {
+  en: {
+    product: 'GoFurry', workspace: 'Workspace', brand: 'GoFurry Workspace', main: 'Main', start: 'Start', products: 'GoFurry apps',
+    navigation: 'Navigation', close: 'Close', appearance: 'Appearance', language: 'Language',
+    system: 'System', light: 'Light', dark: 'Dark', gallery: 'Gallery', private: 'Private',
+    empty: 'Your gallery is empty', hint: 'Images you save will appear here.',
+    checking: 'Checking your account…', guest: 'Sign in to Workspace', guestHint: 'Use your GoFurry account to open your private gallery.',
+    expired: 'Your session has expired', recover: 'Your account is pending closure',
+    recoveryHint: 'Go to your account to cancel closure and regain access.',
+    error: 'Account service unavailable', issuer: 'Sign-in is temporarily unavailable', offline: 'You’re offline',
+    uid: 'UID', logout: 'Sign out', uncertain: 'Could not confirm sign-out. Check your account and try again.',
+  },
+  zh: {
+    product: 'GoFurry', workspace: 'Workspace', brand: 'GoFurry Workspace', main: '主站', start: '起始页', products: 'GoFurry 应用',
+    navigation: '导航', close: '关闭', appearance: '外观', language: '语言',
+    system: '跟随系统', light: '亮色', dark: '暗色', gallery: '图库', private: '仅自己可见',
+    empty: '图库还是空的', hint: '你收藏的图片会显示在这里。',
+    checking: '正在检查账户…', guest: '登录工作空间', guestHint: '使用 GoFurry 账户登录，访问你的私人图库。',
+    expired: '会话已过期，请重新登录', recover: '账户正在注销中',
+    recoveryHint: '前往个人中心取消注销后，即可重新访问工作空间。',
+    error: '账户服务暂时不可用', issuer: '登录服务暂时不可用', offline: '网络连接已断开',
+    uid: 'UID', logout: '退出登录', uncertain: '暂时无法确认退出状态，请检查账户后重试。',
+  },
+}
+
+function initialLocale(): Locale {
+  try {
+    const saved = localStorage.getItem('gofurry.workspace.locale')
+    if (saved === 'en' || saved === 'zh') return saved
+  } catch { /* Use the browser language. */ }
+  return navigator.language.toLowerCase().startsWith('zh') ? 'zh' : 'en'
+}
+
+function save(key: string, value: string) {
+  try { localStorage.setItem('gofurry.workspace.' + key, value) } catch { /* Keep the in-memory choice. */ }
+}
+
+export function usePreferences() {
+  const [locale, setLocale] = useState(initialLocale)
+  const [theme, setTheme] = useState<Theme>(() => {
+    const current = document.documentElement.dataset.theme
+    return current === 'light' || current === 'dark' ? current : 'system'
+  })
+  useLayoutEffect(() => {
+    document.documentElement.lang = locale === 'zh' ? 'zh-CN' : 'en'
+    document.documentElement.dataset.theme = theme
+  }, [locale, theme])
+  return {
+    locale, theme,
+    changeLocale(next: Locale) { setLocale(next); save('locale', next) },
+    changeTheme(next: Theme) { setTheme(next); save('theme', next) },
+  }
+}

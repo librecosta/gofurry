@@ -1,0 +1,189 @@
+import { expect, test, type Page } from '@playwright/test'
+import type { Signed } from '@gofurry/account/client'
+
+const profile: Signed = {
+  authenticated: true, uid: 85730461, display_name: 'Cedar', avatar: null,
+  membership: { product_tier: 'plus', ecosystem_tier: 'none', effective_tier: 'plus' },
+  created_at: '2026-01-02T12:00:00Z', session_tag: 'current', can_change_display_name: true,
+  next_display_name_change_at: null, identity_account_url: 'https://identity.example.org/account',
+}
+const me = '**/api/v1/me'
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
+
+test('first visit keeps the account action clear of the notice on short screens', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  await page.route(me, route => route.fulfill({ json: { authenticated: false } }))
+  await page.goto('/workspace/')
+  await expect(button(page, 'Got it')).toBeVisible()
+  await button(page, 'Sign in').click({ trial: true })
+})
+
+test('private Workspace shell, canonical path and immutable assets', async ({ request }) => {
+  for (const path of ['/workspace', '/workspace/index.html']) {
+    const redirect = await request.get(path + '?a=1&b=2', { maxRedirects: 0 })
+    expect(redirect.status()).toBe(308)
+    expect(redirect.headers().location).toBe('/workspace/?a=1&b=2')
+  }
+  const response = await request.get('/workspace/')
+  expect(response.status()).toBe(200)
+  expect(response.headers()['cache-control']).toBe('private, no-store')
+  expect(response.headers()['content-security-policy']).toContain("script-src 'self' 'sha256-")
+  expect(response.headers()['x-robots-tag']).toContain('noindex')
+  const html = await response.text()
+  expect(html).toContain('name="robots" content="noindex, nofollow"')
+  expect(html).not.toMatch(/session_tag|membership|display_name|identity_account_url/)
+  const assets = [...html.matchAll(/(?:href|src)="(\/workspace\/assets\/[^"]+)"/g)]
+  expect(assets.length).toBeGreaterThanOrEqual(2)
+  for (const [, path] of assets) {
+    const asset = await request.get(path)
+    expect(asset.status()).toBe(200)
+    expect(asset.headers()['cache-control']).toContain('max-age=31536000, immutable')
+  }
+  for (const path of ['/workspace/assets/missing.js', '/workspace/foo.css', '/workspace/missing/']) {
+    const missing = await request.get(path, { maxRedirects: 0 })
+    expect(missing.status()).toBe(404)
+    expect(missing.headers()['cache-control']).toBe('no-store')
+    expect(await missing.text()).not.toContain('<title>GoFurry Workspace</title>')
+  }
+})
+
+test('guest sign-in preserves the full return path and logout uses the current session', async ({ page }) => {
+  let signed = false
+  let reads = 0
+  await page.route(me, route => {
+    reads++
+    return route.fulfill({ json: signed ? profile : { authenticated: false } })
+  })
+  const target = '/workspace/?from=Main#gallery'
+  await page.route('**/api/v1/auth/login?*', route => {
+    const url = new URL(route.request().url())
+    expect(url.searchParams.get('return_to')).toBe(target)
+    signed = true
+    return route.fulfill({ status: 302, headers: { Location: target } })
+  })
+  await page.route('**/api/v1/auth/logout', route => {
+    expect(route.request().method()).toBe('POST')
+    expect(route.request().headers()['x-gofurry-session']).toBe(profile.session_tag)
+    signed = false
+    return route.fulfill({ status: 204 })
+  })
+  await page.goto(target)
+  await expect(page.getByRole('heading', { name: 'Gallery', exact: true })).toHaveCount(0)
+  await button(page, 'Sign in').click()
+  await expect(page.getByText('Your gallery is empty')).toBeVisible()
+  await expect(page).toHaveURL(target)
+  await expect(page.getByText(/plus|upload/i)).toHaveCount(0)
+  await button(page, 'User menu').press('Enter')
+  await expect(page.getByText('UID 85730461')).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: 'My account' })).toHaveAttribute('href', '/account')
+  await page.getByRole('menuitem', { name: 'Sign out' }).click()
+  await expect(button(page, 'Sign in')).toBeVisible()
+  await expect(page.getByText('Cedar')).toHaveCount(0)
+  expect(reads).toBe(2)
+})
+
+test('account checks, retry, replacement, expiry and recovery keep gallery private', async ({ page }) => {
+  let ready!: () => void
+  const gate = new Promise<void>(resolve => { ready = resolve })
+  const responses = [
+    [503, { error: { message: 'authorization_unavailable' } }],
+    [200, profile],
+    [200, { ...profile, session_tag: 'new', uid: 12345678, display_name: null }],
+    [401, { error: { message: 'session_inactive' } }],
+    [200, { authenticated: false, closure_at: '2027-01-20T00:00:00Z', session_tag: 'recovery' }],
+  ] as const
+  let index = 0
+  await page.route(me, async route => {
+    if (index === responses.length) return route.fulfill({ json: { authenticated: false } })
+    await gate
+    const [status, json] = responses[index++]
+    await route.fulfill({ status, json })
+  })
+  const switchSession = () => page.evaluate(() => {
+    const bus = new BroadcastChannel('gf-account')
+    bus.postMessage('session')
+    bus.close()
+  })
+  await page.goto('/workspace/')
+  await expect(page.getByText('Checking your account…')).toBeVisible()
+  ready()
+  await expect(page.getByText('Sign-in is temporarily unavailable')).toBeVisible()
+  await button(page, 'Retry').click()
+  await expect(page.getByText('Cedar')).toBeVisible()
+  await switchSession()
+  await expect(page.getByText('User 12345678')).toBeVisible()
+  await switchSession()
+  await expect(page.getByText('Your session has expired')).toBeVisible()
+  await switchSession()
+  await expect(page.getByText('Your account is pending closure')).toBeVisible()
+  await expect(page.getByText('Your gallery is empty')).toHaveCount(0)
+  await expect(button(page, 'User menu')).toHaveCount(0)
+  await button(page, 'My account').click()
+  await expect(page).toHaveURL('/account')
+})
+
+test('network error retries the foreground read and renders the returned avatar', async ({ page }) => {
+  const image = '/brand/gofurry-favicon.png'
+  let attempts = 0
+  await page.route(me, route => {
+    if (++attempts === 1) return route.abort('connectionfailed')
+    return route.fulfill({ json: { ...profile, avatar: { small: image, medium: image, large: image } } })
+  })
+  await page.goto('/workspace/')
+  await expect(page.getByText('Account service unavailable')).toBeVisible()
+  await button(page, 'Retry').click()
+  const avatar = button(page, 'User menu').locator('img')
+  await expect(avatar).toHaveAttribute('src', image)
+  await expect.poll(() => avatar.evaluate(node => (node as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
+  await button(page, 'User menu').click()
+  await page.getByRole('menuitem', { name: 'My account' }).click()
+  await expect(page).toHaveURL('/account')
+})
+
+test('mobile keyboard navigation, independent appearance and language', async ({ page }) => {
+  await page.route(me, route => route.fulfill({ json: profile }))
+  await page.addInitScript(() => localStorage.setItem('gofurry.cookieNotice', 'seen'))
+  const violations: string[] = []
+  page.on('console', message => {
+    if (/content security policy/i.test(message.text())) violations.push(message.text())
+  })
+  await page.emulateMedia({ colorScheme: 'light' })
+  await page.setViewportSize({ width: 360, height: 720 })
+  await page.goto('/workspace/')
+  await expect(page.getByText('Your gallery is empty')).toBeVisible()
+  const nav = button(page, 'Navigation')
+  await expect(page.locator('html')).toHaveCSS('color-scheme', 'light')
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark')
+  await page.emulateMedia({ colorScheme: 'light' })
+  await nav.press('Enter')
+  await expect(page.getByRole('dialog').getByRole('link', { name: 'Gallery' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(nav).toBeFocused()
+  await button(page, 'Appearance').click()
+  await page.getByRole('menuitemradio', { name: 'Dark' }).click()
+  await button(page, 'Language').click()
+  await page.getByRole('menuitemradio', { name: '简体中文' }).click()
+  await page.reload()
+  await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
+  await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark')
+  await button(page, '用户菜单').click()
+  await expect(page.getByRole('menuitem', { name: '个人中心' })).toHaveAttribute('href', '/zh/account')
+  await page.keyboard.press('Escape')
+  expect(await page.evaluate(() => Object.keys(localStorage).filter(k => !k.startsWith('gofurry.workspace.')))).toEqual(['gofurry.cookieNotice'])
+  expect(violations).toEqual([])
+  for (const width of [320, 390, 768, 1024, 1920]) {
+    await page.setViewportSize({ width, height: 800 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+  }
+})
+
+for (const path of ['/', '/start/']) test('signed menu opens Workspace from ' + path, async ({ page }) => {
+  await page.route(me, route => route.fulfill({ json: profile }))
+  await page.addInitScript(() => localStorage.setItem('gofurry.cookieNotice', 'seen'))
+  await page.goto(path)
+  await button(page, 'User menu').press('Enter')
+  await page.getByRole('link', { name: 'Workspace', exact: true }).click()
+  await expect(page).toHaveURL('/workspace/')
+  await expect(page.getByText('Your gallery is empty')).toBeVisible()
+})

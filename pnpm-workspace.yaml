@@ -1,6 +1,7 @@
 packages:
   - apps/start
   - apps/web
+  - apps/workspace
   - packages/account
   - packages/browser
   - services/edge

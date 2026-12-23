@@ -48,7 +48,9 @@ export function distributionNotices(): Plugin {
       for (const chunk of Object.values(bundle)) {
         if (chunk.type === 'chunk') for (const id of chunk.moduleIds) include(id)
       }
-      for (const id of JSON.parse(read('../../.local/start-notice-inputs.json'))) include(id)
+      for (const app of ['start', 'workspace']) {
+        for (const id of JSON.parse(read(`../../.local/${app}-notice-inputs.json`))) include(id)
+      }
       // The Web client entry re-exports the TanStack runtime and may be inlined.
       include(realpathSync('node_modules/@tanstack/react-start/package.json'))
       // Sass embeds the font assets without necessarily producing JS modules.

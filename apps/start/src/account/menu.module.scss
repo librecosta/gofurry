@@ -54,6 +54,7 @@
   &:focus-visible { outline: 2px solid var(--focus-ring, var(--overlay-focus)); outline-offset: -2px; }
 }
 .item {
+  text-decoration: none;
   width: 100%;
   min-height: 38px;
   justify-content: start;
