@@ -180,6 +180,10 @@ for (const width of [360, 1280]) {
     await page.keyboard.press('Enter')
     const result = await opened
     await expect(result).toHaveTitle('Result')
+    // Firefox sends a blur on switching tabs even though the original field
+    // remains the active element in this document.
+    await draft.dispatchEvent('blur')
+    await expect(draft).toHaveValue(' first & second')
     await result.close()
     resume()
     await expect(page.locator(field)).toHaveValue(' first & second')

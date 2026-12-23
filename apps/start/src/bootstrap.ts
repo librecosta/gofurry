@@ -64,7 +64,11 @@ function boot() {
       try { id = JSON.parse(sessionStorage.getItem(loginDraft) ?? 'null')?.selection?.id } catch { /* Default engine. */ }
       submitSearch(resolvePlatform(id), field.value, true)
     }
-    field.onblur = () => field.remove()
+    // Firefox also emits blur when the result tab opens. The field still owns
+    // document focus in that case and its text must survive until handoff.
+    field.onblur = () => {
+      if (document.activeElement !== field) field.remove()
+    }
     document.body.append(field)
     field.focus({ preventScroll: true })
   }
