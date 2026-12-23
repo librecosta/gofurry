@@ -1172,6 +1172,7 @@ type User struct {
 	AvatarPrefix         pgtype.Text        `json:"avatar_prefix"`
 	AvatarDay            pgtype.Date        `json:"avatar_day"`
 	AvatarChanges        int16              `json:"avatar_changes"`
+	MembershipTier       string             `json:"membership_tier"`
 }
 
 type UserSession struct {

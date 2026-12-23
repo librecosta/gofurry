@@ -17,6 +17,7 @@ const clock = (page: Page) => page.locator('[data-search-clock]')
 async function start(page: Page, overrides = {}) {
   await page.route('**/api/v1/me', r => r.fulfill({ json: {
     authenticated: true, uid: 85730461, display_name: 'Cedar', session_tag: 'fixture', avatar: null,
+    membership: { product_tier: 'free', ecosystem_tier: 'none', effective_tier: 'free' },
   } }))
   await page.route('**/api/v1/start/weather?*', r => r.fulfill({ status: 503 }))
   await page.route('**/api/v1/start/search/suggestions?*', r => r.fulfill({

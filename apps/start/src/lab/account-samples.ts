@@ -4,6 +4,7 @@ import { sampleImage } from './avatar-samples'
 
 export const sample: Profile = {
   uid: 83619274, display_name: 'Faolan Grey', avatar: null,
+  membership: { product_tier: 'free', ecosystem_tier: 'none', effective_tier: 'free' },
   created_at: '2026-12-21T08:00:00Z', can_change_display_name: true, next_display_name_change_at: null,
 }
 export const longName = 'Northwind 雪原的旅人 🐾 Grey'

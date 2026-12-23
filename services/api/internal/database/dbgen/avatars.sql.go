@@ -79,7 +79,7 @@ WITH today AS (SELECT (clock_timestamp() AT TIME ZONE 'UTC')::date AS day)
 UPDATE users u SET avatar_prefix = $2, updated_at = clock_timestamp(), avatar_day = today.day,
     avatar_changes = CASE WHEN avatar_day = today.day THEN avatar_changes + 1 ELSE 1 END
 FROM today WHERE u.id = $1 AND (avatar_day IS DISTINCT FROM today.day OR avatar_changes < 20)
-RETURNING u.id, u.uid, u.display_name, u.display_name_changed_at, u.created_at, u.updated_at, u.avatar_prefix, u.avatar_day, u.avatar_changes
+RETURNING u.id, u.uid, u.display_name, u.display_name_changed_at, u.created_at, u.updated_at, u.avatar_prefix, u.avatar_day, u.avatar_changes, u.membership_tier
 `
 
 type ConfirmAvatarParams struct {
@@ -100,6 +100,7 @@ func (q *Queries) ConfirmAvatar(ctx context.Context, arg ConfirmAvatarParams) (U
 		&i.AvatarPrefix,
 		&i.AvatarDay,
 		&i.AvatarChanges,
+		&i.MembershipTier,
 	)
 	return i, err
 }
@@ -155,7 +156,7 @@ func (q *Queries) InvalidateAvatarUploads(ctx context.Context, userID uuid.UUID)
 }
 
 const lockAvatarUser = `-- name: LockAvatarUser :one
-SELECT id, uid, display_name, display_name_changed_at, created_at, updated_at, avatar_prefix, avatar_day, avatar_changes FROM users WHERE id = $1 FOR UPDATE
+SELECT id, uid, display_name, display_name_changed_at, created_at, updated_at, avatar_prefix, avatar_day, avatar_changes, membership_tier FROM users WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockAvatarUser(ctx context.Context, id uuid.UUID) (User, error) {
@@ -171,6 +172,7 @@ func (q *Queries) LockAvatarUser(ctx context.Context, id uuid.UUID) (User, error
 		&i.AvatarPrefix,
 		&i.AvatarDay,
 		&i.AvatarChanges,
+		&i.MembershipTier,
 	)
 	return i, err
 }

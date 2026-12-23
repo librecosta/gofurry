@@ -3,8 +3,10 @@
 package account
 
 import (
+	json "encoding/json/v2"
 	"errors"
 	"io"
+	"maps"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -13,9 +15,43 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
 	identity "github.com/librecosta/identity-go"
 )
+
+func TestMembershipProfile(t *testing.T) {
+	s := fixture(t)
+	ctx := t.Context()
+	id := uuid.NewV7()
+	if _, err := s.establish(ctx, sample(id), time.Now().Add(time.Minute), nil); err != nil {
+		t.Fatal(err)
+	}
+	const update = "UPDATE users SET membership_tier=$2 WHERE id=$1"
+	for invalid, code := range map[any]string{"none": "23514", "gold": "23514", nil: "23502"} {
+		_, err := s.pool.Exec(ctx, update, id, invalid)
+		var pgErr *pgconn.PgError
+		if !errors.As(err, &pgErr) || pgErr.Code != code {
+			t.Fatalf("tier %v: expected SQLSTATE %s, got %v", invalid, code, err)
+		}
+	}
+	q := dbgen.New(s.pool)
+	for _, tier := range []ProductTier{ProductFree, ProductGo, ProductPlus, ProductPro} {
+		if _, err := s.pool.Exec(ctx, update, id, tier); err != nil {
+			t.Fatal(err)
+		}
+		user, err := q.GetUser(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := json.Marshal(profile(user, time.Now())["membership"])
+		want := map[string]string{"product_tier": string(tier), "ecosystem_tier": "none", "effective_tier": string(tier)}
+		var got map[string]string
+		if err != nil || json.Unmarshal(data, &got) != nil || !maps.Equal(got, want) {
+			t.Fatalf("%s membership: %s, %v", tier, data, err)
+		}
+	}
+}
 
 func TestPrivateRoutesDuringRedisLoss(t *testing.T) {
 	s := fixture(t)
@@ -41,6 +77,9 @@ func TestPrivateRoutesDuringRedisLoss(t *testing.T) {
 		}
 		defer r.Body.Close()
 		data, _ := io.ReadAll(r.Body)
+		if path == "/me" && string(data) != `{"authenticated":false}` {
+			t.Fatalf("unexpected guest response: %s", data)
+		}
 		if r.StatusCode != want || !strings.Contains(r.Header.Get("Cache-Control"), "no-store") || strings.Contains(string(data), handle) {
 			t.Fatalf("%s: expected %d, got %d", path, want, r.StatusCode)
 		}
@@ -51,6 +90,7 @@ func TestPrivateRoutesDuringRedisLoss(t *testing.T) {
 	check("GET", "/login?reauthenticate=1", "", "", 401)
 	check("PATCH", "/name", "https://elsewhere.example.org", `{"display_name":"test"}`, 403)
 	check("PATCH", "/name", s.origin, `{"display_name":"test","uid":1}`, 400)
+	check("PATCH", "/name", s.origin, `{"display_name":"test","membership_tier":"pro"}`, 400)
 	check("PATCH", "/name", s.origin, `{"display_name":"test"}`, 401)
 	check("POST", "/close", s.origin, `{"action":"request","confirm":false}`, 400)
 	row, e := dbgen.New(s.pool).GetSession(ctx, digest(handle))

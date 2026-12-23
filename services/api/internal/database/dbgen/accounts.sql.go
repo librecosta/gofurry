@@ -91,7 +91,7 @@ func (q *Queries) ClosuresDue(ctx context.Context) ([]uuid.UUID, error) {
 }
 
 const createUser = `-- name: CreateUser :one
-INSERT INTO users (id, uid) VALUES ($1,$2) RETURNING id, uid, display_name, display_name_changed_at, created_at, updated_at, avatar_prefix, avatar_day, avatar_changes
+INSERT INTO users (id, uid) VALUES ($1,$2) RETURNING id, uid, display_name, display_name_changed_at, created_at, updated_at, avatar_prefix, avatar_day, avatar_changes, membership_tier
 `
 
 type CreateUserParams struct {
@@ -112,6 +112,7 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.AvatarPrefix,
 		&i.AvatarDay,
 		&i.AvatarChanges,
+		&i.MembershipTier,
 	)
 	return i, err
 }
@@ -166,7 +167,7 @@ func (q *Queries) GetSession(ctx context.Context, digest []byte) (UserSession, e
 }
 
 const getUser = `-- name: GetUser :one
-SELECT id, uid, display_name, display_name_changed_at, created_at, updated_at, avatar_prefix, avatar_day, avatar_changes FROM users WHERE id = $1
+SELECT id, uid, display_name, display_name_changed_at, created_at, updated_at, avatar_prefix, avatar_day, avatar_changes, membership_tier FROM users WHERE id = $1
 `
 
 func (q *Queries) GetUser(ctx context.Context, id uuid.UUID) (User, error) {
@@ -182,6 +183,7 @@ func (q *Queries) GetUser(ctx context.Context, id uuid.UUID) (User, error) {
 		&i.AvatarPrefix,
 		&i.AvatarDay,
 		&i.AvatarChanges,
+		&i.MembershipTier,
 	)
 	return i, err
 }
@@ -326,7 +328,7 @@ func (q *Queries) RemoveUser(ctx context.Context, id uuid.UUID) error {
 const renameUser = `-- name: RenameUser :one
 UPDATE users SET display_name = $2, display_name_changed_at = clock_timestamp(), updated_at = clock_timestamp()
 WHERE id = $1 AND (display_name_changed_at IS NULL OR display_name_changed_at <= clock_timestamp() - interval '720 hours')
-RETURNING id, uid, display_name, display_name_changed_at, created_at, updated_at, avatar_prefix, avatar_day, avatar_changes
+RETURNING id, uid, display_name, display_name_changed_at, created_at, updated_at, avatar_prefix, avatar_day, avatar_changes, membership_tier
 `
 
 type RenameUserParams struct {
@@ -347,6 +349,7 @@ func (q *Queries) RenameUser(ctx context.Context, arg RenameUserParams) (User, e
 		&i.AvatarPrefix,
 		&i.AvatarDay,
 		&i.AvatarChanges,
+		&i.MembershipTier,
 	)
 	return i, err
 }

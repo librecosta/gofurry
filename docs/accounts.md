@@ -27,7 +27,7 @@ For the [same-host deployment](../deploy/compose/config.example.yaml), set `iden
 Use same-origin requests. Keep these responses out of shared caches, HTML loaders, analytics, prefetch and service workers. Check `GET /api/v1/me` on actual foreground demand. Background tabs, timers and weather refreshes must never keep sessions alive.
 
 - Navigate to `GET /api/v1/auth/login?return_to=...` with one encoded local path including any query and fragment. The backend owns the callback. A validated cancellation returns without replacing the session. A failed callback redirects to `/?login_error=...`. Start a new attempt after failure.
-- A guest gets `{"authenticated":false}`. A signed-in response includes `authenticated`, numeric `uid`, nullable `display_name`, nullable [`avatar`](avatars.md), `created_at`, `can_change_display_name`, nullable `next_display_name_change_at`, `identity_account_url` (the `/account` page at the configured issuer) and `session_tag`. Localize a null name as “User {uid}” or “用户 {uid}”. Never use these values as account credentials.
+- A guest gets `{"authenticated":false}`. A signed-in response includes `authenticated`, numeric `uid`, nullable `display_name`, nullable [`avatar`](avatars.md), [`membership`](#membership), `created_at`, `can_change_display_name`, nullable `next_display_name_change_at`, `identity_account_url` (the `/account` page at the configured issuer) and `session_tag`. Localize a null name as “User {uid}” or “用户 {uid}”. Never use these values as account credentials.
 - Writes require the exact Origin and the latest `X-GoFurry-Session` precondition from `session_tag`. The same header on a failed authority read permits logout during an outage. Send JSON for edits and closure. Discard stale forms on a session change.
 - `PATCH /api/v1/me/display-name` takes `{"display_name":"…"}` and returns the updated profile. Names are trimmed, NFC-normalized, 1–24 grapheme clusters, at most 1024 UTF-8 bytes, with no line breaks or controls. Names may repeat. First assignment starts a 720-hour cooldown. An identical normalized value is a no-op. Clearing is unsupported.
 - `POST /api/v1/auth/logout` returns 204 after local sign-out. Only that grant is revoked. An unavailable issuer leaves a blocked row for bounded retries.
@@ -37,6 +37,14 @@ Use same-origin requests. Keep these responses out of shared caches, HTML loader
 - Use the stable `error.message` code. A 401 may require sign-in or recent authentication. A 403 can indicate a blocked account or invalid origin. A 409 distinguishes `display_name_cooldown`, `session_changed` and `refresh_pending`. Re-read before retrying. A 503 denies access temporarily. Preserve the local session.
 
 Main reads the profile after hydration. Start uses the same account client on mount. The localized `/account` shell is private and excluded from indexing. No user data is included in server-rendered HTML. Foreground tabs recheck after an account change or a return to the page. The `gf-account` channel only signals invalidation. Start keeps its search draft in the current tab across sign-in and consumes it on return. The UI Gallery uses isolated examples.
+
+## Membership
+
+Every signed-in profile, including `GET /api/v1/me` and display name updates, includes `"membership":{"product_tier":"free","ecosystem_tier":"none","effective_tier":"free"}`. Guests and accounts awaiting recovery have no membership in the response.
+
+- GoFurry owns `product_tier` on the product account. `users.membership_tier` defaults to `free` for existing and new accounts and also accepts `go`, `plus` and `pro`. It survives session changes, profile edits and recovery, and is removed with the profile at final disposition. UID and Identity roles have no effect.
+- `ecosystem_tier` is always `none`. A future LibreCosta membership could independently link product accounts by global Identity user UUID. The contract reserves `go`, `plus` and `pro` without storing or fetching ecosystem data.
+- Use `effective_tier` for future product decisions. It currently equals `product_tier`. No tier mapping, entitlement checks, membership writes, billing or membership UI are provided.
 
 ## Ownership and persistence
 

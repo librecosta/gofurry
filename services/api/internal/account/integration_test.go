@@ -63,8 +63,11 @@ func TestProvisionAndDispose(t *testing.T) {
 		return
 	}
 	first, err := makeUser(id, randomUID)
-	if err != nil || first.Uid < 10000000 || first.Uid > 99999999 || first.DisplayName.Valid {
+	if err != nil || first.Uid < 10000000 || first.Uid > 99999999 || first.DisplayName.Valid || first.MembershipTier != "free" {
 		t.Fatal("first login", err)
+	}
+	if _, err := s.pool.Exec(ctx, "UPDATE users SET membership_tier='plus' WHERE id=$1", id); err != nil {
+		t.Fatal(err)
 	}
 	calls := 0
 	other, err := makeUser(uuid.NewV7(), func() (int32, error) {
@@ -153,7 +156,7 @@ func TestProvisionAndDispose(t *testing.T) {
 		t.Fatal("restore or stale update")
 	}
 	restored, err := q.GetUser(ctx, id)
-	if err != nil || restored.Uid != first.Uid || !restored.DisplayName.Valid {
+	if err != nil || restored.Uid != first.Uid || !restored.DisplayName.Valid || restored.MembershipTier != "plus" {
 		t.Fatal("restore lost profile")
 	}
 	if change(identity.AccountDeleted, 4) != nil || change(identity.AccountDeleted, 4) != nil || !errors.Is(login(), errBlocked) {
@@ -209,6 +212,9 @@ func TestRotationRecoveryAndLogoutFence(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
+	if _, err := s.pool.Exec(ctx, "UPDATE users SET membership_tier='go' WHERE id=$1", row.UserID); err != nil {
+		t.Fatal(err)
+	}
 	stale := row
 	r := &uncertainRotation{}
 	if _, e := s.rotate(ctx, r, &row, v); !errors.Is(e, identity.ErrUncertain) {
@@ -231,6 +237,9 @@ func TestRotationRecoveryAndLogoutFence(t *testing.T) {
 	rotated, e := restarted.rotate(ctx, r, &pending, saved)
 	if e != nil || rotated.RefreshToken == original.RefreshToken || r.calls != 1 {
 		t.Fatal("recovery", e)
+	}
+	if u, err := q.GetUser(ctx, row.UserID); err != nil || u.MembershipTier != "go" {
+		t.Fatal("rotation lost membership", err)
 	}
 	if _, e = q.SignOut(ctx, row.Digest); e != nil {
 		t.Fatal(e)

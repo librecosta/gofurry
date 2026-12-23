@@ -1,7 +1,16 @@
 type Locale = 'en' | 'zh'
 export type AvatarImages = { small: string; medium: string; large: string }
 
+export type ProductTier = 'free' | 'go' | 'plus' | 'pro'
+export type EcosystemTier = 'none' | 'go' | 'plus' | 'pro'
+export type Membership = {
+  product_tier: ProductTier
+  ecosystem_tier: EcosystemTier
+  effective_tier: ProductTier
+}
+
 export type Profile = {
+  membership: Membership
   uid: number
   display_name: string | null
   avatar: AvatarImages | null

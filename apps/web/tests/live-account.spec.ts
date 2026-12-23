@@ -4,6 +4,7 @@ import { expect, test, type Page } from '@playwright/test'
 const me = '**/api/v1/me'
 const profile = {
   authenticated: true, uid: 85730461, display_name: 'Cedar', avatar: null,
+  membership: { product_tier: 'free', ecosystem_tier: 'none', effective_tier: 'free' },
   created_at: '2026-01-02T12:00:00Z', session_tag: 'current', can_change_display_name: true,
   next_display_name_change_at: null, identity_account_url: 'https://identity.example.org/account',
 }
