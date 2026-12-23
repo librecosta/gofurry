@@ -11,15 +11,12 @@ import { SearchClock } from './search-clock'
 import { useStartPreferences } from './preferences'
 import styles from './search.module.scss'
 import { useStartMessages } from './messages'
-import { externalURL } from '@gofurry/browser/external-url'
-import { platforms, resolvePlatform, searchURL } from './search-platforms'
+import { address, loginDraft, platforms, resolvePlatform, submitSearch } from './search-platforms'
 
 type Panel = 'platforms' | 'suggestions' | null
 type Suggestions = { query: string; items: string[] }
 
-const address = /^(?:https?:|[a-z][a-z\d+.-]*:\/\/|javascript:|data:|file:|vbscript:|blob:|\/\/)/i
 const compactSearch = '(max-width: 767px), (max-height: 379px)'
-const loginDraft = 'gf-start-login-draft'
 
 export function SearchBox({ rememberSearch, wakeClock, solo }: {
   rememberSearch?: Ref<() => void>; wakeClock?: () => void; solo?: boolean
@@ -61,7 +58,7 @@ export function SearchBox({ rememberSearch, wakeClock, solo }: {
       sessionStorage.removeItem(loginDraft)
       if (!raw) return
       const draft = JSON.parse(raw)
-      if (typeof draft.keyword === 'string') setKeyword(draft.keyword)
+      if (typeof draft.keyword === 'string' && !input.current?.value && !document.querySelector('[data-start-draft]')) setKeyword(draft.keyword)
       setTarget(resolvePlatform(draft.selection?.id))
     } catch { /* Ignore unavailable storage or a corrupt draft. */ }
   }, [rememberSearch])
@@ -182,10 +179,7 @@ export function SearchBox({ rememberSearch, wakeClock, solo }: {
       return
     }
     cancelRequest(); closePanel()
-    const query = value.trim()
-    // A suggestion is always a keyword. Only a typed address may navigate directly.
-    const url = value === keyword && address.test(query) ? externalURL(query)?.href : searchURL(target, query)
-    if (url) window.open(url, '_blank', 'noopener,noreferrer')
+    submitSearch(target, value, value === keyword)
   }
   function inputKeys(event: KeyboardEvent<HTMLInputElement>) {
     if (composing.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) {

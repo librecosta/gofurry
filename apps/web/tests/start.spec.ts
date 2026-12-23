@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { sampleMotion } from './motion'
 
-const storageSuffix = 'INTL'
+const preferences = 'gofurry.start.preferences.v1'
 const origin = 'http://127.0.0.1:17320'
 const englishPath = '/start'
 const chinesePath = '/zh/start'
@@ -12,14 +12,11 @@ async function settings(page: Page) { await page.locator('[data-start-settings]'
 test.use({ viewport: { width: 1440, height: 900 } })
 
 test('start color theme follows its own preference and restores saved preferences on mount', async ({ page, browser, context, baseURL }) => {
-  const cookie = `gf-start-color-theme-${storageSuffix}`
-  const other = 'CN'
-  await context.addCookies([
-    { name: cookie, value: 'retired-palette', url: baseURL! },
-    { name: `gf-start-color-theme-${other}`, value: 'amber', url: baseURL! },
-    { name: `gf-start-material-${storageSuffix}`, value: 'transparent', url: baseURL! },
-    { name: 'gf-theme', value: 'dark', url: baseURL! },
-  ])
+  await page.addInitScript(key => {
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({
+      colorTheme: 'invalid', startMaterial: 'transparent', themePreference: 'dark',
+    }))
+  }, preferences)
   await page.goto(englishPath)
   const html = page.locator('html')
   await expect(html).toHaveAttribute('data-start-color-theme', 'original')
@@ -35,7 +32,7 @@ test('start color theme follows its own preference and restores saved preference
   await expect(html).toHaveAttribute('data-start-material', 'transparent')
 
   const persisted = await context.storageState()
-  expect(persisted.cookies.find(item => item.name === cookie)?.value).toBe('lagoon')
+  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)!).colorTheme, preferences)).toBe('lagoon')
   await page.getByRole('tab', { name: 'General' }).click()
   await page.getByRole('radio', { name: '简体中文' }).click()
   await expect(page).toHaveURL('/start/')
@@ -56,11 +53,8 @@ test('start color theme follows its own preference and restores saved preference
 })
 
 test('start material: Solid restores saved preferences on mount and reaches floating panels', async ({ page, browser, context, baseURL }) => {
-  const cookie = 'gf-start-material-' + storageSuffix
-  await context.addCookies([
-    { name: cookie, value: 'solid', url: baseURL! },
-    { name: 'gf-start-color-theme-' + storageSuffix, value: 'pine', url: baseURL! },
-  ])
+  await page.goto(englishPath)
+  await page.evaluate(key => localStorage.setItem(key, JSON.stringify({ startMaterial: 'solid', colorTheme: 'pine' })), preferences)
   const ssr = await browser.newContext({ colorScheme: 'dark', storageState: await context.storageState(), baseURL })
   try {
     const start = await ssr.newPage()
@@ -90,7 +84,7 @@ test('start material: Solid restores saved preferences on mount and reaches floa
     paint.fillRect(0, 0, 1, 1)
     return { alpha: paint.getImageData(0, 0, 1, 1).data[3], material: style.getPropertyValue('--start-backdrop-filter').trim() }
   })).toEqual({ alpha: 255, material: 'none' })
-  expect((await context.cookies()).find(item => item.name === cookie)?.value).toBe('solid')
+  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)!).startMaterial, preferences)).toBe('solid')
   await page.reload()
   await expect(page.locator('html')).toHaveAttribute('data-start-material', 'solid')
   await page.goto('/sites')
@@ -226,9 +220,9 @@ test('start: system theme follows the browser on load and stays synchronized', a
     headers: { 'X-GoFurry-Content-Mode': 'SFW' },
     json: { state: 'unavailable', location: null, weather: null },
   }))
-  await page.addInitScript(storageSuffix => {
-    localStorage.setItem(`gf-wallpaper:${storageSuffix}`, JSON.stringify({ version: 1, source: 'official', mode: 'off' }))
-  }, storageSuffix)
+  await page.addInitScript(() => {
+    localStorage.setItem('gofurry.start.wallpaper.v1', JSON.stringify({ version: 1, source: 'official', mode: 'off' }))
+  })
   const errors: string[] = []
   page.on('pageerror', e => errors.push(e.message)); page.on('console', e => { if (e.type() === 'error') errors.push(e.text()) })
   await page.emulateMedia({ colorScheme: 'dark' }); await english(page)
@@ -477,4 +471,38 @@ test.describe('start: popup keyboard and pointer focus', () => {
     }
   })
 
+})
+
+test('production Start authorizes its bootstrap and caches only hashed resources long-term', async ({ page, request }) => {
+  await page.addInitScript(key => localStorage.setItem(key, JSON.stringify({ searchMode: 'typing' })), preferences)
+  let resume!: () => void
+  const gate = new Promise<void>(resolve => { resume = resolve })
+  await page.route('**/start/assets/index-*.js', async route => { await gate; await route.continue() })
+  const document = (await page.goto('/start/', { waitUntil: 'commit' }))!
+  expect(document.headers()['cache-control']).toBe('private, no-store')
+  expect(document.headers()['content-security-policy']).toMatch(/^script-src 'self' 'sha256-/)
+  await page.locator('#root').waitFor({ state: 'attached' })
+  await page.keyboard.type('ready')
+  await expect(page.locator('[data-start-draft]')).toHaveValue('ready')
+  resume()
+  await expect(input(page)).toHaveValue('ready')
+  const assets = await page.locator('script[src], link[rel=stylesheet]').evaluateAll(nodes =>
+    nodes.map(n => n.getAttribute('src') ?? n.getAttribute('href')!).filter(href => href.startsWith('/start/assets/')))
+  expect(assets.length).toBeGreaterThanOrEqual(2)
+  for (const path of assets) {
+    const resource = await request.get(path)
+    expect(resource.status()).toBe(200)
+    expect(resource.headers()['content-type']).toContain(path.endsWith('.js') ? 'javascript' : 'text/css')
+    expect(resource.headers()['cache-control']).toContain('max-age=31536000, immutable')
+    const tag = resource.headers().etag
+    expect(tag).toBeTruthy()
+    expect((await request.get(path, { headers: { 'If-None-Match': tag } })).status()).toBe(304)
+  }
+  const sprite = await request.get('/start/weather/qweather-icons.svg')
+  expect(sprite.status()).toBe(200)
+  expect(sprite.headers()['cache-control'] ?? '').not.toContain('immutable')
+  const missing = await request.get('/start/assets/removed.js')
+  expect(missing.status()).toBe(404)
+  expect(missing.headers()['cache-control']).toBe('no-store')
+  expect((await request.get('/start/lab/ui/')).status()).toBe(404)
 })

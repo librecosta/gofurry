@@ -2,25 +2,23 @@ import { test, expect, type Page } from '@playwright/test'
 import { sampleMotion } from './motion'
 import { readFileSync } from 'node:fs'
 
-const storageSuffix = 'INTL'
 const searchDestination = { name: 'DuckDuckGo', host: 'duckduckgo.com' }
 const path = '/start'
 const chinese = '/zh/start'
 const origin = 'http://127.0.0.1:17320'
-const key = `gf-quick-access:${storageSuffix}`
-const cookie = `gf-quick-access-${storageSuffix}`
-const pin = (name: string, order: number, host = `${name.toLowerCase()}.example`) => ({ id: `site-${order}`, name, url: `https://${host}/`, order })
+const key = 'gofurry.start.quick-access.v1'
+const pin = (name: string, order: number, host = `${name.toLowerCase()}.example`) => ({ id: `site-${order}`, name, url: `https://${host}/` })
 const stored = (page: Page) => page.evaluate(k => JSON.parse(localStorage.getItem(k)!), key)
 const manager = (page: Page) => page.locator('[data-quick-launcher]')
 const tiles = (page: Page) => page.locator('[data-quick-access] [data-quick-site]')
-async function seed(page: Page, pinned = [pin('GitHub', 0, 'github.com')], recent: object[] = []) {
-  await page.context().addCookies([{ name: cookie, value: '1', url: origin }])
+async function seed(page: Page, pinned = [pin('GitHub', 0, 'github.com')]) {
+  const ids = pinned.map(site => site.id)
   await page.addInitScript(({ key, data }) => {
     if (!localStorage.getItem(key)) {
       localStorage.setItem(key, JSON.stringify(data))
-      localStorage.setItem('gofurry.start.preferences.v1', JSON.stringify({ showAdd: true }))
+      localStorage.setItem('gofurry.start.preferences.v1', JSON.stringify({ quickAccess: true, showAdd: true }))
     }
-  }, { key, data: { version: 1, pinned, recent } })
+  }, { key, data: { sites: pinned, folders: [], launcherOrder: ids, desktopIds: ids } })
 }
 async function load(page: Page) {
   await page.route('https://a.favicon.im/**', route => route.fulfill({ status: 404, body: '' }))
@@ -54,7 +52,7 @@ test('interaction contract: rendered controls do not use native title tooltips',
 test('quick access: default and remembered client layout, smooth toggle and search retain one implementation', async ({ page, browser }) => {
   for (const enabled of [false, true]) {
     const context = await browser.newContext({ viewport: { width: 1280, height: 720 } })
-    if (enabled) await context.addCookies([{ name: cookie, value: '1', url: origin }])
+    if (enabled) await context.addInitScript(() => localStorage.setItem('gofurry.start.preferences.v1', JSON.stringify({ quickAccess: true })))
     const ssr = await context.newPage(); await ssr.goto(path)
     await expect(ssr.locator('[data-start-search]')).toHaveAttribute('data-quick-enabled', String(enabled))
     await expect(ssr.locator('[data-mobile-platform-trigger]')).toBeVisible({ visible: enabled })
@@ -155,7 +153,7 @@ test('quick access: add/edit, pointer and keyboard reorder, validation and compl
 
 test('quick access: responsive pages preserve data, deduplicate, theme and narrow viewport boundaries', async ({ page }, testInfo) => {
   const pinned = Array.from({ length: 14 }, (_, i) => pin(`Site${i}`, i))
-  await seed(page, pinned, [{ url: pinned[0].url, name: 'Duplicate', count: 1, lastVisited: Date.now() }]); await load(page)
+  await seed(page, [...pinned, { ...pinned[0], id: 'duplicate' }]); await load(page)
   for (const [width, height, count] of [[1920, 1080, 10], [1600, 900, 10], [1599, 900, 8], [1280, 720, 8], [1200, 720, 8], [1199, 720, 6], [768, 360, 6], [767, 600, 4], [390, 844, 4], [375, 667, 4], [320, 480, 4]]) {
     await page.setViewportSize({ width, height })
     await expect(tiles(page).filter({ visible: true })).toHaveCount(count)
@@ -166,7 +164,7 @@ test('quick access: responsive pages preserve data, deduplicate, theme and narro
     }).toBe(width / 2)
     const bounds = await area(page).boundingBox()
     expect(bounds!.x).toBeGreaterThanOrEqual(16); expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width - 16)
-    expect((await stored(page)).sites).toHaveLength(14)
+    expect((await stored(page)).sites).toHaveLength(15) // Reading a duplicate must not rewrite storage.
     expect(await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.scrollHeight])).toEqual([width, height])
     await expect(page.getByRole('search')).toHaveCSS('width', width < 548 ? `${width - 32}px` : '500px')
     // Sample both boxes on the same animation frame during responsive changes.
@@ -212,7 +210,10 @@ test('quick access: context actions support keyboard and pointer while leaving s
   await expect(menu).toHaveCount(0)
   await expect(tile).toBeFocused()
 
-  const native = await page.getByRole('search').evaluate(node =>
+  const shellMenu = await page.getByRole('search').evaluate(node =>
+    node.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })))
+  expect(shellMenu).toBe(false)
+  const native = await page.locator('input[name=q]').evaluate(node =>
     node.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })))
   expect(native).toBe(true)
 
@@ -249,27 +250,37 @@ test('quick access: touch editing and permanent deletion inside the launcher', a
 })
 
 test('quick access: blocked storage degrades to memory', async ({ page }) => {
-  await page.context().addCookies([{ name: cookie, value: '1', url: origin }])
   await page.addInitScript(() => { Object.defineProperty(Storage.prototype, 'getItem', { value() { throw new Error('blocked') } }); Object.defineProperty(Storage.prototype, 'setItem', { value() { throw new Error('blocked') } }) })
-  await load(page); await manage(page)
+  await page.goto(path)
+  await page.locator('[data-start-settings]').click()
+  await page.getByRole('tab', { name: 'Quick access' }).click()
+  await page.getByRole('switch', { name: 'Show quick access' }).click()
+  await page.keyboard.press('Escape')
+  await manage(page)
   await manager(page).getByLabel('Name', { exact: true }).fill('Memory'); await manager(page).getByLabel('URL', { exact: true }).fill('https://memory.example/')
   await manager(page).getByRole('button', { name: 'Save', exact: true }).click(); await expect(manager(page)).toHaveCount(0)
   await expect(tiles(page).getByRole('link', { name: 'Memory', exact: true })).toBeVisible()
 })
 
-test('quick access: migrates saved sites only and preserves regional isolation', async ({ page }) => {
-  const now = Date.now(), otherKey = `gf-quick-access:${'CN'}`
-  await seed(page, [pin('GitHub', 0, 'github.com'), pin('Docs', 1, 'docs.example')], [
-    { url: 'http://www.github.com/private?q=secret#fragment', name: 'Duplicate', lastVisited: now, count: 3 },
-    { url: 'https://older.example/path', name: 'Older', lastVisited: now - 1000, count: 1 },
-    { url: 'https://newer.example/path', name: 'Newer', lastVisited: now - 100, count: 1 },
-    { url: 'javascript:alert(1)', name: 'Invalid', lastVisited: now, count: 1 },
-  ])
-  await page.addInitScript(otherKey => localStorage.setItem(otherKey, JSON.stringify({ version: 1, pinned: [{ id: 'foreign', name: 'Foreign', url: 'https://foreign.example/', order: 0 }], recent: [] })), otherKey)
+test('quick access: old pages cannot populate or overwrite current sites', async ({ page, context }) => {
+  const old = 'gf-quick-access:INTL'
+  const tab = await context.newPage()
+  await tab.goto(path)
+  await tab.evaluate(key => localStorage.setItem(key, JSON.stringify({ version: 1, pinned: [
+    { id: 'old', name: 'Old', order: 0, url: 'https://old.example/' },
+  ] })), old)
+  await page.goto(path)
+  expect(await stored(page)).toBeNull()
+  await page.locator('[data-widget-trigger="quick-access"]').click()
+  await expect(manager(page)).toContainText('Add your first site')
+  await expect(manager(page).locator('[data-quick-id]')).toHaveCount(0)
+  await close(page)
+  await seed(page)
   await load(page)
-  await expect(tiles(page).getByRole('link')).toHaveText(['GitHub', 'Docs'])
-  expect(await page.evaluate(otherKey => JSON.parse(localStorage.getItem(otherKey)!).pinned[0].name, otherKey)).toBe('Foreign')
-  await expect(page.getByRole('link', { name: 'Foreign', exact: true })).toHaveCount(0)
+  await tab.evaluate(key => localStorage.setItem(key, '{broken'), old)
+  await page.reload()
+  await expect(tiles(page).getByRole('link')).toHaveText(['GitHub'])
+  expect(await page.evaluate(key => localStorage.getItem(key), old)).toBe('{broken')
 })
 
 test('quick access: favicon fallback is bounded, private hostnames stay local and URL changes reset the icon', async ({ page, context }) => {
@@ -328,44 +339,43 @@ async function workspace(page: Page, prefs: object, count = 24, widgets: object 
     if (localStorage.getItem(key)) return
     localStorage.setItem('gofurry.cookieNotice', 'seen')
     localStorage.setItem(prefsKey, JSON.stringify({ quickAccess: true, ...prefs }))
-    localStorage.setItem('gf-widget-rails:INTL', JSON.stringify({ version: 2, widgets: ['tools', 'ai-hub'], layout: 'dock', ...widgets }))
-    localStorage.setItem(key, JSON.stringify({ version: 1, pinned: sites.reverse(), recent: [{ name: 'Ignore', url: 'https://ignore.example/', lastVisited: Date.now(), count: 2 }] }))
+    localStorage.setItem('gofurry.start.widgets.v1', JSON.stringify({ widgets: ['tools', 'ai-hub'], layout: 'dock', ...widgets }))
+    const ids = sites.map(site => site.id)
+    localStorage.setItem(key, JSON.stringify({ sites, folders: [], launcherOrder: ids, desktopIds: ids }))
   }, { prefsKey, key, prefs, sites: sample(count), widgets })
   await load(page)
 }
 
-test('ordered v1 sites survive the new cap; management remains available and adds resume below 24', async ({ page }) => {
-  await workspace(page, { showAdd: true }, 25)
-  const order = sample(25).map(s => s.id)
-  const expected = { version: 4, launcherOrder: order, desktopIds: order, folders: [], sites: sample(25).map(({ id, name, url }) => ({ id, name, url })) }
+test('at the site cap management remains available and adds resume below 24', async ({ page }) => {
+  await workspace(page, { showAdd: true }, 24)
+  const order = sample(24).map(s => s.id)
+  const expected = { launcherOrder: order, desktopIds: order, folders: [], sites: sample(24).map(({ id, name, url }) => ({ id, name, url })) }
   await expect.poll(() => stored(page)).toEqual(expected)
   await page.reload()
   await expect(area(page)).toBeVisible()
   expect(await stored(page)).toEqual(expected)
   await tiles(page).first().getByRole('link').press('End')
-  await expect(tiles(page).last()).toHaveText('Site24')
+  await expect(tiles(page).last()).toHaveText('Site23')
   await expect(page.locator('[data-quick-manage]')).toHaveCount(0)
   await page.locator('[data-start-settings]').click()
   await page.getByRole('tab', { name: 'Quick access' }).click()
   await page.getByRole('button', { name: 'Manage quick access' }).click()
   const list = manager(page)
-  await expect(list).toContainText('25 / 24')
-  await expect(list.locator('[data-quick-id]')).toHaveCount(25)
+  await expect(list).toContainText('24 / 24')
+  await expect(list.locator('[data-quick-id]')).toHaveCount(24)
   const action = (name: string) => list.getByRole('button', { name, exact: true })
   const menu = async (site: string, name: string) => {
     await action(site).click()
     await page.getByRole('menuitem', { name, exact: true }).click()
   }
-  await menu('Site24', 'Move earlier')
-  expect((await stored(page)).launcherOrder[23]).toBe('site-24')
-  await menu('Site24', 'Edit')
+  await menu('Site23', 'Move earlier')
+  expect((await stored(page)).launcherOrder[22]).toBe('site-23')
+  await menu('Site23', 'Edit')
   await list.locator('[name=site-name]').fill('Updated')
   await action('Save').click()
-  await menu('Updated', 'Delete')
-  await action('Delete').click()
   await expect(list).toContainText('24 / 24')
   await expect(action('Site limit reached (24)')).toBeDisabled()
-  await menu('Site23', 'Delete')
+  await menu('Updated', 'Delete')
   await action('Delete').click()
   await action('Add site').click()
   await list.locator('[name=site-name]').fill('Extra')

@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 import { resolve } from 'node:path'
 import { copyFile, mkdir, readFile } from 'node:fs/promises'
 import { sampleMotion } from './motion'
-const storageSuffix = 'INTL'
+const storageKey = 'gofurry.start.wallpaper.v1'
 const path = '/start'
 async function open(page: import('@playwright/test').Page) {
   await page.locator('[data-start-settings]').click()
@@ -11,7 +11,7 @@ async function open(page: import('@playwright/test').Page) {
   await expect(page.locator('[data-wallpaper-library]')).toHaveCSS('opacity', '1')
   await expect(page.getByRole('dialog')).toHaveCount(1)
 }
-test('library: real regional PostgreSQL/CDN, independent preview, preview pin and remembered Off', async ({ page }, info) => {
+test('library: real PostgreSQL/CDN, independent preview, preview pin and remembered Off', async ({ page }, info) => {
   const errors: string[] = [], requests: string[] = []
   page.on('pageerror', e => errors.push(e.message)); page.on('request', r => requests.push(r.url()))
   await page.goto(path); await expect(page.locator('[data-start-hd]')).toHaveCSS('opacity', '1')
@@ -23,7 +23,7 @@ test('library: real regional PostgreSQL/CDN, independent preview, preview pin an
   const before = await page.locator('[data-start-hd]').getAttribute('src')
   await cards.first().click(); expect(await page.locator('[data-start-hd]').getAttribute('src')).toBe(before)
   await page.getByRole('button', { name: 'Pin wallpaper', exact: true }).click()
-  await expect.poll(() => page.evaluate(r => JSON.parse(localStorage.getItem(`gf-wallpaper:${r}`)!).mode, storageSuffix)).toBe('fixed')
+  await expect.poll(() => page.evaluate(r => JSON.parse(localStorage.getItem(r)!).mode, storageKey)).toBe('fixed')
   await expect(page.getByRole('button', { name: 'Unpin', exact: false }).first()).toBeVisible()
   await page.screenshot({ path: info.outputPath('desktop.png') })
   for (const [width,height] of [[375,667],[1280,720]]) {
@@ -32,7 +32,7 @@ test('library: real regional PostgreSQL/CDN, independent preview, preview pin an
   }
   await page.setViewportSize({ width:375,height:667 }); await page.screenshot({ path:info.outputPath('mobile.png') })
   await expect(page.getByRole('button', { name:/^(View HD|Turn off wallpaper|Use Featured random)$/ })).toHaveCount(0)
-  await page.evaluate(r=>localStorage.setItem(`gf-wallpaper:${r}`,JSON.stringify({version:1,source:'official',mode:'off'})),storageSuffix)
+  await page.evaluate(r=>localStorage.setItem(r,JSON.stringify({version:1,source:'official',mode:'off'})),storageKey)
   await page.keyboard.press('Escape'); await expect(page.getByRole('dialog')).toHaveCount(0); await expect(page.locator('[data-start-settings]')).toBeFocused()
   requests.length=0; await page.reload(); await expect(page.locator('[data-start-settings]')).toBeVisible(); await page.waitForTimeout(800)
   expect(requests.filter(url=>/backgrounds|\.(avif|webp)(\?|$)/.test(url))).toEqual([])
@@ -69,9 +69,9 @@ test('library: local directory fallback, selected metadata, fixed/random/source 
   await expect(page.locator('[data-start-preview]').last()).toHaveAttribute('src',/^blob:/)
   await expect(page.locator('[data-start-preview]').last()).toHaveCSS('opacity','1')
   await expect(page.locator('[data-start-preview]')).toHaveCount(1)
-  await expect.poll(()=>page.evaluate(r=>JSON.parse(localStorage.getItem(`gf-wallpaper:${r}`)!).fixedPath,storageSuffix)).toBe('image.avif')
+  await expect.poll(()=>page.evaluate(r=>JSON.parse(localStorage.getItem(r)!).fixedPath,storageKey)).toBe('image.avif')
   await page.getByRole('button',{name:'Unpin',exact:true}).click()
-  await expect.poll(()=>page.evaluate(r=>JSON.parse(localStorage.getItem(`gf-wallpaper:${r}`)!).mode,storageSuffix)).toBe('random')
+  await expect.poll(()=>page.evaluate(r=>JSON.parse(localStorage.getItem(r)!).mode,storageKey)).toBe('random')
   await page.getByRole('tab',{name:'Featured',exact:true}).click()
   await page.getByRole('button',{name:'Use Featured wallpapers',exact:true}).click()
   await expect(page.locator('[data-start-hd]')).toHaveCSS('opacity','1')
@@ -121,29 +121,29 @@ test('library: fixed 503 is retained, only 404 resets, Local denial never falls 
   const base=(await (await request.get(`${process.env.START_API_URL ?? 'http://127.0.0.1:17321'}/api/v1/start/backgrounds`)).json()).backgrounds[0],headers={'X-GoFurry-Content-Mode':'SFW'}
   for(const status of [503,404]){
     const context=await browser.newContext(),page=await context.newPage();let random=0
-    await page.addInitScript(({storageSuffix,id})=>localStorage.setItem(`gf-wallpaper:${storageSuffix}`,JSON.stringify({version:1,source:'official',mode:'fixed',fixedId:id})),{storageSuffix,id:base.id})
+    await page.addInitScript(({storageKey,id})=>localStorage.setItem(storageKey,JSON.stringify({version:1,source:'official',mode:'fixed',fixedId:id})),{storageKey,id:base.id})
     await page.route(`**/api/v1/start/backgrounds/${base.id}`,r=>r.fulfill({status,headers,json:{error:{code:status}}}))
     await page.route('**/api/v1/start/backgrounds/random**',r=>{random++;return r.fulfill({headers,json:base})})
     await page.goto(`http://127.0.0.1:17322${path}`)
     if(status===404){await expect(page.locator('[data-start-hd]')).toHaveCSS('opacity','1');expect(random).toBe(1)}
     else{await expect(page.getByRole('search')).toBeVisible();await open(page);await expect(page.getByText('Wallpaper service unavailable. Try again later.')).toBeVisible();expect(random).toBe(0)}
-    expect(await page.evaluate(r=>JSON.parse(localStorage.getItem(`gf-wallpaper:${r}`)!).mode,storageSuffix)).toBe(status===404?'random':'fixed')
+    expect(await page.evaluate(r=>JSON.parse(localStorage.getItem(r)!).mode,storageKey)).toBe(status===404?'random':'fixed')
     await context.close()
   }
   const context=await browser.newContext(),page=await context.newPage(),calls:string[]=[]
-  await page.addInitScript(r=>localStorage.setItem(`gf-wallpaper:${r}`,JSON.stringify({version:1,source:'local',mode:'fixed',fixedPath:'gone.jpg'})),storageSuffix)
+  await page.addInitScript(r=>localStorage.setItem(r,JSON.stringify({version:1,source:'local',mode:'fixed',fixedPath:'gone.jpg'})),storageKey)
   page.on('request',r=>{if(/backgrounds|\.(avif|webp)(\?|$)/.test(r.url()))calls.push(r.url())})
   await page.goto(`http://127.0.0.1:17322${path}`);await page.waitForLoadState('networkidle');await open(page)
   await expect(page.getByText('Choose a folder in Local.')).toBeVisible()
-  expect(calls).toEqual([]);expect(await page.evaluate(r=>JSON.parse(localStorage.getItem(`gf-wallpaper:${r}`)!).fixedPath,storageSuffix)).toBe('gone.jpg')
+  expect(calls).toEqual([]);expect(await page.evaluate(r=>JSON.parse(localStorage.getItem(r)!).fixedPath,storageKey)).toBe('gone.jpg')
   await context.close()
 })
 
-test('library: corrupt preferences recover and never inherit the other deployment',async({browser,request})=>{
+test('library: corrupt preferences safely fall back to the official catalog',async({browser,request})=>{
   const base=(await(await request.get(`${process.env.START_API_URL??'http://127.0.0.1:17321'}/api/v1/start/backgrounds`)).json()).backgrounds[0]
   for(const raw of ['{broken',JSON.stringify({version:2,source:'official',mode:'off'}),JSON.stringify({version:1,source:'official',mode:'fixed',fixedId:'-'.repeat(36)}),JSON.stringify({version:1,source:'local',mode:'fixed',fixedPath:'../private.jpg'})]){
     const context=await browser.newContext(),page=await context.newPage();let count=0
-    await page.addInitScript(({storageSuffix,raw})=>{localStorage.setItem(`gf-wallpaper:${storageSuffix}`,raw);localStorage.setItem(`gf-wallpaper:${'CN'}`,JSON.stringify({version:1,source:'official',mode:'off'}))},{storageSuffix,raw})
+    await page.addInitScript(({storageKey,raw})=>{localStorage.setItem(storageKey,raw)},{storageKey,raw})
     await page.route('**/api/v1/start/backgrounds/random**',route=>{count++;return route.fulfill({json:base,headers:{'X-GoFurry-Content-Mode':'SFW'}})})
     await page.goto(`http://127.0.0.1:17322${path}`);await expect(page.locator('[data-start-hd]')).toHaveCSS('opacity','1');expect(count).toBe(1)
     await context.close()
@@ -152,7 +152,7 @@ test('library: corrupt preferences recover and never inherit the other deploymen
 
 test('library: reselecting an inaccessible Local folder resumes its fixed path; cancel keeps the image',async({page})=>{
   const calls:string[]=[]
-  await page.addInitScript(r=>{localStorage.setItem(`gf-wallpaper:${r}`,JSON.stringify({version:1,source:'local',mode:'fixed',fixedPath:'image.avif'}));Object.defineProperty(window,'showDirectoryPicker',{value:undefined,configurable:true})},storageSuffix)
+  await page.addInitScript(r=>{localStorage.setItem(r,JSON.stringify({version:1,source:'local',mode:'fixed',fixedPath:'image.avif'}));Object.defineProperty(window,'showDirectoryPicker',{value:undefined,configurable:true})},storageKey)
   page.on('request',r=>{if(/backgrounds|https:.*\.(avif|webp)(\?|$)/.test(r.url()))calls.push(r.url())})
   await page.goto(path);await open(page)
   await expect(page.getByText('Choose a folder in Local.')).toBeVisible()
@@ -202,7 +202,7 @@ test('library: restore requests read permission on the saved handle and replays 
     })).toBe(true)
   }
   await page.goto(path)
-  await page.evaluate(async ({ data, storageSuffix }) => {
+  await page.evaluate(async ({ data, storageKey }) => {
     const root = await navigator.storage.getDirectory()
     const directory = await root.getDirectoryHandle('wallpaper-fixture', { create: true })
     const output = await (await directory.getFileHandle('restored.avif', { create: true })).createWritable()
@@ -212,20 +212,20 @@ test('library: restore requests read permission on the saved handle and replays 
     await invalid.write('Not an AVIF image')
     await invalid.close()
     const database = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open('gf-wallpaper-folders', 1)
+      const request = indexedDB.open('gofurry.start.wallpapers', 1)
       request.onupgradeneeded = () => request.result.createObjectStore('handles')
       request.onsuccess = () => resolve(request.result)
       request.onerror = () => reject(request.error)
     })
     await new Promise<void>((resolve, reject) => {
       const transaction = database.transaction('handles', 'readwrite')
-      transaction.objectStore('handles').put(directory, storageSuffix)
+      transaction.objectStore('handles').put(directory, 'local')
       transaction.oncomplete = () => resolve()
       transaction.onerror = () => reject(transaction.error)
     })
     database.close()
-    localStorage.setItem('gf-wallpaper:' + storageSuffix, JSON.stringify({ version: 1, source: 'local', mode: 'fixed', fixedPath: 'restored.avif' }))
-  }, { data: file.toString('base64'), storageSuffix })
+    localStorage.setItem(storageKey, JSON.stringify({ version: 1, source: 'local', mode: 'fixed', fixedPath: 'restored.avif' }))
+  }, { data: file.toString('base64'), storageKey })
   await page.reload({ waitUntil: 'networkidle' })
   await open(page)
   await page.getByRole('tab', { name: 'Local', exact: true }).click()

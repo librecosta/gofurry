@@ -14,7 +14,7 @@ export function Workspace({ rememberSearch, wake }: { rememberSearch?: Ref<() =>
   const bar = useWidgets()
   const clock = searchLayout === 'search-clock'
 
-  const [show, setShow] = useState(false)
+  const [show, setShow] = useState(() => !preview && !!document.querySelector('[data-start-draft]:focus'))
   const typing = searchMode === 'typing'
   const awake = typing && show
   const slot = useRef<HTMLDivElement>(null)
@@ -90,9 +90,14 @@ export function Workspace({ rememberSearch, wake }: { rememberSearch?: Ref<() =>
       field.setSelectionRange(selectionStart, selectionEnd)
       field.dispatchEvent(new Event('input', { bubbles: true }))
     })
+    const cancel = (event: FocusEvent) => { if (event.relatedTarget !== slot.current?.querySelector('input')) setShow(false) }
     if (draft.hasAttribute('data-composing')) {
       draft.addEventListener('compositionend', handoff, { once: true })
-      return () => draft.removeEventListener('compositionend', handoff)
+      draft.addEventListener('blur', cancel)
+      return () => {
+        draft.removeEventListener('compositionend', handoff)
+        draft.removeEventListener('blur', cancel)
+      }
     }
     handoff()
   }, [preview, typing])

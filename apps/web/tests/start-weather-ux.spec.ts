@@ -1,10 +1,9 @@
 import { test, expect, type Page } from '@playwright/test'
 
-const storageSuffix = 'INTL'
 const path = '/start'
 const chinese = '/zh/start'
 const headers = { 'X-GoFurry-Content-Mode': 'SFW' }
-const key = `gf-weather-city:${storageSuffix}`
+const key = 'gofurry.start.preferences.v1'
 const city = { city_id: '1815286', name: 'Chengdu', names: { zh: '成都', en: 'Chengdu' }, admin: 'Sichuan', country_code: 'CN' }
 const trigger = (page: Page) => page.locator('[data-start-weather]')
 const popup = (page: Page) => page.locator('[data-start-weather-details]')
@@ -49,7 +48,7 @@ test('weather UX: device permission is gesture-only, rounded POST resolves ID, w
   await expect(popup(page)).toBeFocused()
   expect(positions).toEqual([{ latitude: 30.67, longitude: 104.07 }])
   expect(new URL(calls.at(-1)!).searchParams.toString()).toBe('lang=en&city_id=1815286')
-  expect(await page.evaluate(k => localStorage.getItem(k), key)).toBe(city.city_id)
+  expect(await page.evaluate(k => JSON.parse(localStorage.getItem(k)!).cityId, key)).toBe(city.city_id)
   await expect(popup(page)).toContainText('Clear')
   await expect(popup(page).getByRole('link')).toHaveCount(0)
   await expect(popup(page)).not.toContainText('Required attribution statement.')
@@ -57,14 +56,14 @@ test('weather UX: device permission is gesture-only, rounded POST resolves ID, w
   await popup(page).getByRole('button', { name: 'Choose city', exact: true }).click()
   await expect(popup(page).getByRole('link')).toHaveCount(0)
   await popup(page).getByRole('button', { name: 'Use network location' }).click()
-  expect(await page.evaluate(k => localStorage.getItem(k), key)).toBeNull()
+  expect(await page.evaluate(k => JSON.parse(localStorage.getItem(k)!).cityId, key)).toBeNull()
   expect(new URL(calls.at(-1)!).searchParams.toString()).toBe('lang=en')
 })
 
 test('weather UX: denied, timeout, unsupported and failed matches preserve selected city and weather', async ({ page }) => {
   test.setTimeout(60000)
   await page.addInitScript(k => {
-    localStorage.setItem(k, '1815286')
+    localStorage.setItem(k, JSON.stringify({ cityId: '1815286' }))
     Object.defineProperty(navigator, 'geolocation', { configurable: true, value: { getCurrentPosition(success: PositionCallback, error: PositionErrorCallback) {
       const mode = (window as unknown as { geoMode: string }).geoMode
       if (mode === 'denied' || mode === 'timeout') error({ code: mode === 'denied' ? 1 : 3 } as GeolocationPositionError)
@@ -85,7 +84,7 @@ test('weather UX: denied, timeout, unsupported and failed matches preserve selec
     }, value)
     await locate(page).click(); await expect(popup(page).getByRole('status')).toContainText(message)
     await expect(locate(page)).toBeEnabled(); await expect(trigger(page)).toContainText('22.5°C')
-    expect(await page.evaluate(k => localStorage.getItem(k), key)).toBe(city.city_id)
+    expect(await page.evaluate(k => JSON.parse(localStorage.getItem(k)!).cityId, key)).toBe(city.city_id)
   }
   expect(calls).toHaveLength(1)
   await popup(page).getByRole('combobox').press('Escape')
@@ -110,7 +109,7 @@ test('weather UX: late permission callbacks, unanswered prompts and closing cann
   await expect(popup(page)).toHaveCount(0)
   await page.evaluate(() => (window as unknown as { lateLocation: () => void }).lateLocation())
   expect(positions).toBe(0); expect(calls).toHaveLength(2)
-  expect(await page.evaluate(k => localStorage.getItem(k), key)).toBe(city.city_id)
+  expect(await page.evaluate(k => JSON.parse(localStorage.getItem(k)!).cityId, key)).toBe(city.city_id)
   await picker(page)
   // Advance only the permission deadline; Motion exits are checked on real time.
   await page.clock.install(); await locate(page).click(); await page.clock.fastForward(12001)
@@ -284,7 +283,8 @@ test('weather UX: real catalog/device-match/weather flow and screenshots', async
   test.skip(process.env.START_WEATHER_PROVIDER_LIVE !== '1', 'Opt-in check requiring a configured local weather provider.')
   test.setTimeout(60000)
   // Only the browser's device fix is simulated. Catalog, weather and wallpaper
-  // are real local development services, with no route fixtures.
+  // are real local development services. The gateway's guest endpoint is separate.
+  await page.route('**/api/v1/me', route => route.fulfill({ json: { authenticated: false } }))
   await context.grantPermissions(['geolocation']); await context.setGeolocation({ latitude: 30.67, longitude: 104.07, accuracy: 500 })
   const errors: string[] = [], images: string[] = []
   page.on('pageerror', error => errors.push(error.message))
@@ -298,7 +298,7 @@ test('weather UX: real catalog/device-match/weather flow and screenshots', async
   await expect(popup(page).getByRole('button', { name: '选择城市', exact: true })).toBeVisible()
   await expect(page.locator('[data-weather-city-picker]')).toHaveCount(0)
   await expect(popup(page)).toContainText('成都')
-  expect(await page.evaluate(k => localStorage.getItem(k), key)).toBe(city.city_id)
+  expect(await page.evaluate(k => JSON.parse(localStorage.getItem(k)!).cityId, key)).toBe(city.city_id)
   const first = await page.request.get('/api/v1/start/weather?lang=zh&city_id=1815286')
   const second = await page.request.get('/api/v1/start/weather?lang=zh&city_id=1815286')
   const a = await first.json(), b = await second.json()

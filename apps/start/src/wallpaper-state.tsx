@@ -1,9 +1,11 @@
+import { useStartPreferences } from './preferences'
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { WallpaperError, wallpaperRequest, type Wallpaper } from './wallpaper-api'
 import { localWallpaperFailure, useLocalFolder } from './local-wallpapers'
 
 export type WallpaperPreference = { version: 1; source: 'official' | 'local'; mode: 'random' | 'fixed' | 'off'; fixedId?: string; fixedPath?: string }
 export type BackgroundResource = { key: string } & ({ preview: string; image: string } | { file: File })
+const wallpaperKey = 'gofurry.start.wallpaper.v1'
 const defaults: WallpaperPreference = { version: 1, source: 'official', mode: 'random' }
 export function parseWallpaperPreference(raw: string | null): WallpaperPreference {
   try {
@@ -17,6 +19,7 @@ export function parseWallpaperPreference(raw: string | null): WallpaperPreferenc
 type Controller = { preference: WallpaperPreference | null; choose: (p: WallpaperPreference) => void; shuffle: () => void; restoreLocalPreference: () => void; resource: BackgroundResource | null; current: Wallpaper | null; error: string; setError: (s: string) => void; local: ReturnType<typeof useLocalFolder> }
 const Context = createContext<Controller | null>(null)
 export function WallpaperProvider({ children, preview = false }: { children: ReactNode; preview?: boolean }) {
+  const { storageWarning } = useStartPreferences()
   const local = useLocalFolder(preview)
   const [preference, setPreference] = useState<WallpaperPreference | null>(null), [revision, refresh] = useState(0)
   const [resource, setResource] = useState<BackgroundResource | null>(null), [current, setCurrent] = useState<Wallpaper | null>(null), [error, setError] = useState('')
@@ -26,7 +29,7 @@ export function WallpaperProvider({ children, preview = false }: { children: Rea
     if (preview) return
     let saved = preference
     try {
-      const stored = localStorage.getItem('gf-wallpaper:INTL')
+      const stored = localStorage.getItem(wallpaperKey)
       if (stored !== null) saved = parseWallpaperPreference(stored)
     } catch { /* Keep the in-memory preference when storage is unavailable. */ }
     if (saved?.source === 'local' && saved.mode !== 'off') {
@@ -38,12 +41,12 @@ export function WallpaperProvider({ children, preview = false }: { children: Rea
     setNotice('')
     setPreference(p)
     if (preview) return
-    try { localStorage.setItem('gf-wallpaper:INTL', JSON.stringify(p)) } catch { /* Memory-only fallback. */ }
+    try { localStorage.setItem(wallpaperKey, JSON.stringify(p)) } catch { storageWarning() }
   }
   useEffect(() => {
     if (preview) { setPreference({ ...defaults, mode: 'off' }); return }
     let p = defaults
-    try { p = parseWallpaperPreference(localStorage.getItem('gf-wallpaper:INTL')) } catch { /* Storage unavailable. */ }
+    try { p = parseWallpaperPreference(localStorage.getItem(wallpaperKey)) } catch { /* Storage unavailable. */ }
     setPreference(p)
   }, [preview])
   useEffect(() => {

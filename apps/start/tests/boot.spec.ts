@@ -11,15 +11,16 @@ async function prepare(page: Page, values: Record<string, unknown> = {}) {
   await page.route('**/api/v1/start/**', route => route.fulfill({ status: 503 }))
   await page.addInitScript(({ key, values }) => {
     localStorage.setItem(key, JSON.stringify({ showWeather: false, suggestions: false, ...values }))
-    localStorage.setItem('gf-wallpaper:INTL', JSON.stringify({ version: 1, mode: 'off', source: 'official' }))
+    localStorage.setItem('gofurry.start.wallpaper.v1', JSON.stringify({ version: 1, mode: 'off', source: 'official' }))
     localStorage.setItem('gofurry.cookieNotice', 'seen')
   }, { key, values })
 }
 
 // Hold the actual production entry, without assumptions about CPU or network speed.
-async function pauseEntry(page: Page) {
+async function pauseEntry(page: Page, holdStyles = false) {
   let resume!: () => void
   const gate = new Promise<void>(resolve => { resume = resolve })
+  if (holdStyles) await page.route('**/assets/index-*.css', async route => { await gate; await route.continue() })
   await page.route('**/assets/index-*.js', async route => { await gate; await route.continue() })
   await page.goto('./', { waitUntil: 'commit' })
   await page.locator('#root').waitFor({ state: 'attached' })
@@ -126,6 +127,7 @@ for (const resource of ['js', 'css']) test(`a failed panel ${resource} import is
   await page.locator(settings).click()
   const retry = page.getByRole('button', { name: 'Retry', exact: true })
   await expect(retry).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Refresh page' })).toBeVisible()
   offline = false
   await retry.click()
   await expect(page.locator(preferences)).toBeVisible()
@@ -152,3 +154,116 @@ test('closing a pending launcher cannot reopen it when the module arrives', asyn
   await button.click()
   await expect(page.locator('[data-quick-launcher]')).toBeVisible()
 })
+
+for (const width of [360, 1280]) {
+  test('early Enter opens one real result and preserves bottom clock geometry at ' + width, async ({ page, context }) => {
+    await page.setViewportSize({ width, height: 800 })
+    await prepare(page, { searchMode: 'typing', searchPosition: 'bottom', searchLayout: 'search-clock',
+      searchShape: 'pill', searchWidth: width === 360 ? 720 : 360 })
+    const targets: string[] = []
+    await context.route('https://www.bing.com/**', route => {
+      targets.push(route.request().url())
+      return route.fulfill({ contentType: 'text/html', body: '<title>Result</title>' })
+    })
+    const resume = await pauseEntry(page, true)
+    await page.keyboard.press('Space')
+    await page.keyboard.press('Enter')
+    const draft = page.locator('[data-start-draft]')
+    await draft.dispatchEvent('compositionstart')
+    await page.keyboard.type('first')
+    await page.keyboard.press('Enter')
+    await draft.dispatchEvent('compositionend')
+    await page.keyboard.type(' & second')
+    expect(targets).toEqual([])
+    const before = (await draft.boundingBox())!
+    const opened = page.waitForEvent('popup')
+    await page.keyboard.press('Enter')
+    const result = await opened
+    await expect(result).toHaveTitle('Result')
+    await result.close()
+    resume()
+    await expect(page.locator(field)).toHaveValue(' first & second')
+    const after = (await page.getByRole('search').boundingBox())!
+    expect(after).toEqual(before)
+    expect(targets).toEqual(['https://www.bing.com/search?q=first%20%26%20second'])
+  })
+}
+
+test('different tabs save their edits without undoing each other', async ({ page, context }) => {
+  await page.goto('./')
+  const other = await context.newPage()
+  await other.goto('./')
+  await page.locator(settings).click()
+  await other.locator(settings).click()
+  await page.getByRole('switch', { name: 'Show weather' }).click()
+  await other.getByRole('switch', { name: 'Show GoFurry logo' }).click()
+  await page.reload()
+  await page.locator(settings).click()
+  await expect(page.getByRole('switch', { name: 'Show weather' })).not.toBeChecked()
+  await expect(page.getByRole('switch', { name: 'Show GoFurry logo' })).not.toBeChecked()
+})
+
+for (const failure of ['read', 'write']) {
+  test(failure + ' failure keeps saved preferences and warns once on edit', async ({ page }) => {
+    await prepare(page)
+    await page.addInitScript(({ key, failure }) => {
+      const method = failure === 'read' ? 'getItem' : 'setItem'
+      const original = Storage.prototype[method]
+      Object.defineProperty(Storage.prototype, method, { value(this: Storage, name: string, value: string) {
+        if (name === key && (failure === 'read' || this.getItem(name))) throw new DOMException('Unavailable', 'QuotaExceededError')
+        return Reflect.apply(original, this, [name, value])
+      }, configurable: true })
+    }, { key, failure })
+    await page.goto('./')
+    await page.locator(settings).click()
+    await page.getByRole('switch', { name: 'Show GoFurry logo' }).click()
+    await page.getByRole('switch', { name: 'Show weather' }).click()
+    await expect(page.getByText(/Could not save locally/)).toHaveCount(1)
+    const snapshot = (await page.context().storageState()).origins[0].localStorage.find(row => row.name === key)!
+    expect(JSON.parse(snapshot.value)).toEqual({ showWeather: false, suggestions: false })
+  })
+}
+
+for (const chunk of ['calculator', 'quick-launcher', 'weather-city-picker', 'wallpaper-library', 'ai-hub']) {
+  test(chunk + ' can retry a missing chunk in place without losing the query', async ({ page }) => {
+    await prepare(page, { showWeather: true })
+    await page.addInitScript(() => localStorage.setItem('gofurry.start.widgets.v1', JSON.stringify({
+      widgets: ['tools', 'quick-access', 'ai-hub'], layout: 'dock',
+    })))
+    let missing = true, requests = 0
+    await page.route('**/assets/' + chunk + '-*.js', route => {
+      requests++
+      return missing ? route.fulfill({ status: 404, body: '' }) : route.continue()
+    })
+    await page.goto('./')
+    await page.locator(field).fill('unchanged')
+    let content
+    if (chunk === 'weather-city-picker') {
+      await page.locator('[data-start-weather]').click()
+      await page.getByRole('button', { name: 'Choose city' }).click()
+      content = page.locator('[data-weather-city-picker]')
+    } else if (chunk === 'wallpaper-library') {
+      await page.mouse.click(80, 300, { button: 'right' })
+      await page.getByRole('menuitem', { name: 'Change wallpaper' }).click()
+      content = page.locator('[data-wallpaper-library]')
+    } else if (chunk === 'quick-launcher') {
+      await page.locator('[data-widget-trigger="quick-access"]').click()
+      content = page.locator('[data-quick-launcher]')
+    } else if (chunk === 'calculator') {
+      await page.locator('[data-widget-trigger="tools"]').click()
+      await page.locator('[data-tool="calculator"]').click()
+      content = page.getByRole('textbox', { name: 'Expression' })
+    } else {
+      await page.locator('[data-widget-trigger="ai-hub"]').click()
+      content = page.getByRole('link', { name: 'ChatGPT' })
+    }
+    await expect(page.getByRole('button', { name: 'Refresh page' })).toBeVisible()
+    const failures = requests
+    expect(failures).toBeGreaterThan(0)
+    missing = false
+    await page.getByRole('button', { name: 'Retry', exact: true }).click()
+    await expect(content).toBeVisible()
+    expect(requests).toBeGreaterThan(failures)
+    await expect(page.locator(field)).toHaveValue('unchanged')
+  })
+}

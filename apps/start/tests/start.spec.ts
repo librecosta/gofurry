@@ -41,9 +41,7 @@ test('corrupt preferences, browser language and in-place changes', async ({ page
   await expect(root).toHaveAttribute('data-theme', 'light')
   await expect(root).toHaveAttribute('lang', 'en')
   await expect(page.locator('[data-start-homepage]')).toHaveCount(0)
-  expect((await page.context().cookies()).map(c => c.name).sort()).toEqual([
-    'gf-homepage-entry-INTL', 'gf-start-color-theme-INTL', 'gf-start-material-INTL',
-  ])
+  expect((await page.context().cookies()).map(c => c.name).sort()).toEqual([])
 })
 
 test('weather and session failures stay local without modern helpers', async ({ page }) => {
@@ -227,12 +225,12 @@ test('widget gallery uses isolated layouts and sample sizes without persisting t
   await expect(items).toHaveCount(3)
   await button(page, 'Tools').click()
   await expect(page.locator('[data-tool]')).toHaveCount(3)
-  expect(await page.evaluate(() => localStorage.getItem('gf-widget-rails:INTL'))).toBeNull()
+  expect(await page.evaluate(() => localStorage.getItem('gofurry.start.widgets.v1'))).toBeNull()
 })
 
 test('workspace gallery previews use the real manager and keep samples out of saved sites', async ({ page }) => {
-  const saved = 'gf-quick-access:INTL'
-  await page.addInitScript(saved => localStorage.setItem(saved, JSON.stringify({ version: 2, sites: [] })), saved)
+  const saved = 'gofurry.start.quick-access.v1'
+  await page.addInitScript(saved => localStorage.setItem(saved, JSON.stringify({ sites: [], launcherOrder: [], desktopIds: [], folders: [] })), saved)
   await page.goto('http://127.0.0.1:17323/start/lab/ui/?section=compositions')
   for (const count of [0, 1, 4, 12, 24]) {
     await page.getByRole('radiogroup', { name: 'Sample sites' }).getByRole('radio', { name: String(count), exact: true }).click()
@@ -249,6 +247,6 @@ test('workspace gallery previews use the real manager and keep samples out of sa
     await page.keyboard.press('Escape')
     await expect(page.locator('[data-quick-launcher]')).toHaveCount(0)
   }
-  expect(await page.evaluate(saved => JSON.parse(localStorage.getItem(saved)!), saved)).toEqual({ version: 2, sites: [] })
+  expect(await page.evaluate(saved => JSON.parse(localStorage.getItem(saved)!), saved)).toEqual({ sites: [], launcherOrder: [], desktopIds: [], folders: [] })
   expect(await page.evaluate(key => localStorage.getItem(key), key)).toBeNull()
 })

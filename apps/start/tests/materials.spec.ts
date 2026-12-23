@@ -7,7 +7,7 @@ const slider = (page: Page, name: string) => page.getByRole('slider', { name, ex
 const radio = (page: Page, name: string) => page.getByRole('radio', { name, exact: true })
 const reset = (page: Page) => page.getByRole('button', { name: 'Reset to defaults' })
 
-test('legacy, malformed and out-of-step fields fall back individually', () => {
+test('missing, malformed and out-of-step fields fall back individually', () => {
   for (const invalid of [NaN, Infinity, -5, 105, 32, '65', null, false, [], {}]) {
     expect(readMaterialPreferences({
       frosted: { blur: invalid, transparency: 25 }, liquid: { refraction: 0 }, transparent: { transparency: 100 },
@@ -48,9 +48,9 @@ async function open(page: Page, prefs = {}) {
   await page.addInitScript(({ key, prefs }) => {
     if (localStorage.getItem(key)) return
     localStorage.setItem(key, JSON.stringify({ themePreference: 'light', quickAccess: true, showAdd: true, engineDisplay: 'list', ...prefs }))
-    localStorage.setItem('gf-wallpaper:INTL', JSON.stringify({ version: 1, mode: 'off', source: 'official' }))
-    localStorage.setItem('gf-widget-rails:INTL', JSON.stringify({ version: 2, widgets: ['tools', 'quick-access'], layout: 'dock', appearance: 'dark' }))
-    localStorage.setItem('gf-quick-access:INTL', JSON.stringify({ version: 2, sites: [{ id: 's', name: 'Site', url: 'https://s.example/' }] }))
+    localStorage.setItem('gofurry.start.wallpaper.v1', JSON.stringify({ version: 1, mode: 'off', source: 'official' }))
+    localStorage.setItem('gofurry.start.widgets.v1', JSON.stringify({ widgets: ['tools', 'quick-access'], layout: 'dock', appearance: 'dark' }))
+    localStorage.setItem('gofurry.start.quick-access.v1', JSON.stringify({ folders: [], launcherOrder: ['s'], desktopIds: ['s'], sites: [{ id: 's', name: 'Site', url: 'https://s.example/' }] }))
   }, { key, prefs })
   await page.goto('./')
   await settings(page)
@@ -71,7 +71,7 @@ test('live preview commits once on release, restores independently and resets ju
   await page.mouse.move(thumb.x + 250, y, { steps: 12 })
   await expect(input).toHaveValue('100')
   await expect(search).toHaveCSS('background-color', /, 0\)$/)
-  expect((await saved(page)).materialPreferences.frosted.transparency).toBe(50)
+  expect(await saved(page)).not.toHaveProperty('materialPreferences')
   await page.mouse.up()
   await slider(page, 'Blur strength').press('Home')
   await expect(plate).toHaveCSS('backdrop-filter', 'none')

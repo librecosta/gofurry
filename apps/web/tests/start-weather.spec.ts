@@ -2,7 +2,6 @@ import { test, expect, type Page } from '@playwright/test'
 import { sampleMotion } from './motion'
 import { writeFile } from 'node:fs/promises'
 
-const storageSuffix = 'INTL'
 const live = process.env.START_WEATHER_LIVE === '1'
 const english = '/start'
 const chinese = '/zh/start'
@@ -183,11 +182,8 @@ test('weather: compact layouts, themes and real wallpaper remain stable', async 
   await expect(trigger(page)).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   await trigger(page).hover(); await expect(trigger(page)).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   await expect(trigger(page)).toHaveCSS('box-shadow', 'none'); await expect(trigger(page)).toHaveCSS('border-top-width', '0px')
-  // The live local Go deployment is CN. INTL must reject its metadata instead
-  // of bypassing the region boundary to obtain a test wallpaper.
-  if (live && false) await expect(page.locator('[data-start-hd]')).toHaveCSS('opacity', '1', { timeout: 20000 })
+  if (live) await expect(page.locator('[data-start-hd]')).toHaveCSS('opacity', '1', { timeout: 20000 })
   else await page.waitForLoadState('networkidle')
-  if (live && true) await expect(page.locator('[data-start-background]')).toHaveAttribute('data-stage', 'theme')
   const image = await page.locator('[data-start-hd]').count() ? await page.locator('[data-start-hd]').elementHandle() : null, count = requests.length
   for (const [width, height] of [[1280, 720], [960, 600], [390, 844], [375, 667], [320, 480], [768, 360]]) {
     await page.setViewportSize({ width, height }); await open(page)

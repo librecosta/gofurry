@@ -14,5 +14,6 @@ export function startRedirect(url: URL) {
 export function startDocument(template: string, request: URL) {
   const { public_origin } = webConfig()
   const origin = public_origin ?? (isLoopbackHostname(request.hostname) ? request.origin : 'https://gofurry.com')
-  return template.replaceAll('https://gofurry.com/', origin + '/')
+  // Rewrite SEO destinations only. The inline script must retain its build-time CSP hash.
+  return template.replace(/https:\/\/gofurry\.com\/(?=start\/|brand\/|#website)/g, origin + '/')
 }

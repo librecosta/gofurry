@@ -11,6 +11,12 @@ The Web build (`pnpm --filter @gofurry/web build`) first builds `apps/start/dist
 - Keep Web and API on their declared application network with the existing gateway upstreams. Only API joins the database network. Preserve private Management access, the API service alias and the authenticated proxy boundary. Use separate Admin, inventory and results tokens. Never publish the Management listener.
 - PostgreSQL holds durable records. Redis uses a dedicated user, DB 0 and the [scoped ACL](database/redis.acl.example) for cache, limits and deduplication. Configure dedicated object storage access and an HTTPS media origin. Back up objects and database references together. Mount [weather data](../docs/weather.md) read-only.
 
+## Start delivery
+
+The Web build includes the Start client. Serve `/start/` through Web and retain the existing API routing. Only Vite's hashed `/start/assets/` files have a one-year immutable lifetime. Honor the document's `private, no-store` and script hash. Do not rewrite inline scripts or cache errors. Check the [weather license prerequisites](../docs/weather.md) before rollout.
+
+At the gateway verify Brotli or gzip on a hashed script and stylesheet with `curl -sSI -H 'Accept-Encoding: br, gzip' "$url"`. Verify `Vary: Accept-Encoding` for negotiated responses, the correct MIME type and that the identity variant works. Keep prior SHA image references for compatible recovery.
+
 ## Managed accounts and avatars
 
 Use the [production API example](compose/config.example.yaml) with the

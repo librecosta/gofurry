@@ -1,3 +1,4 @@
+import { externalURL } from '@gofurry/browser/external-url'
 import type { Locale } from './i18n'
 
 type Platform = {
@@ -24,4 +25,15 @@ export function resolvePlatform(id: unknown) {
 
 export function searchURL(target: Platform, keyword: string) {
   return target.template.replace('{kw}', encodeURIComponent(keyword.trim()))
+}
+
+export const address = /^(?:https?:|[a-z][a-z\d+.-]*:\/\/|javascript:|data:|file:|vbscript:|blob:|\/\/)/i
+export const loginDraft = 'gofurry.start.login-draft.v1'
+
+export function submitSearch(target: Platform, keyword: string, typed: boolean) {
+  const query = keyword.trim()
+  if (!query) return
+  // Suggestions are always keywords. Only an explicit address navigates directly.
+  const url = typed && address.test(query) ? externalURL(query)?.href : searchURL(target, query)
+  if (url) window.open(url, '_blank', 'noopener,noreferrer')
 }

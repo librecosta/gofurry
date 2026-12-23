@@ -1,11 +1,9 @@
 import { expect, test } from '@playwright/test'
 
-const storageSuffix = 'INTL'
 const englishPath = '/start'
 const chinesePath = '/zh/start'
 const guide = '[data-start-homepage-guide]'
 const entry = '[data-start-homepage]'
-const cookie = `gf-homepage-entry-${storageSuffix}`
 
 for (const variant of [
   {
@@ -96,14 +94,12 @@ test('homepage prompt restores keyboard focus and dismisses on outside search an
   await expect(panel).toHaveCount(0)
 })
 
-test('homepage preference is regional, persisted and applied on a fresh client', async ({ page, browser, context, baseURL }) => {
+test('homepage preference is local, persisted and applied on a fresh client', async ({ page, browser, context, baseURL }) => {
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
   page.on('console', message => {
     if (message.type() === 'error' && /hydrat|react error #(418|423)/i.test(message.text())) errors.push(message.text())
   })
-  const other = 'CN'
-  await context.addCookies([{ name: `gf-homepage-entry-${other}`, value: '0', url: baseURL! }])
   await page.goto(chinesePath, { waitUntil: 'networkidle' })
   const toggle = page.getByRole('switch', { name: '显示设为主页入口' })
   const openGeneral = async () => {
@@ -116,12 +112,10 @@ test('homepage preference is regional, persisted and applied on a fresh client',
   await expect(toggle).not.toBeChecked()
   await page.keyboard.press('Escape')
   await expect(page.locator(entry)).toHaveCount(0)
-  const saved = (await context.cookies()).find(item => item.name === cookie)!
-  expect(saved.value).toBe('0')
-  expect(saved.expires).toBeGreaterThan(Date.now() / 1000)
-  const ssr = await browser.newContext()
+  const saved = await context.storageState()
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('gofurry.start.preferences.v1')!).showHomepageEntry)).toBe(false)
+  const ssr = await browser.newContext({ storageState: saved })
   try {
-    await ssr.addCookies([saved])
     const document = await ssr.newPage()
     await document.goto(baseURL + englishPath)
     await expect(document.locator('[data-start-settings]')).toBeVisible()

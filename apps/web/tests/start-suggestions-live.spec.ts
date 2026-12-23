@@ -2,12 +2,11 @@ import { test, expect } from '@playwright/test'
 
 // Opt-in development YAML/API integration. No suggestions or backgrounds are
 // mocked; only outbound search navigation is intercepted.
-test('live: identical regional suggestions, selected targets and weather panel', async ({ page, request }, testInfo) => {
+test('live: identical suggestions, selected targets and weather panel', async ({ page, request }, testInfo) => {
   test.setTimeout(90000)
-  const storageSuffix = 'INTL'
   const api = process.env.START_API_URL ?? 'http://127.0.0.1:17321'
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.addInitScript(storageSuffix => localStorage.setItem(`gf-weather-city:${storageSuffix}`, '1815286'), storageSuffix)
+  await page.addInitScript(() => localStorage.setItem('gofurry.start.preferences.v1', JSON.stringify({ cityId: '1815286' })))
   await page.goto('/start')
   await expect(page.locator('[data-start-hd]')).toHaveCSS('opacity', '1', { timeout: 20000 })
   const image = await page.locator('[data-start-hd]').elementHandle()
@@ -25,7 +24,7 @@ test('live: identical regional suggestions, selected targets and weather panel',
     await field.fill(query)
     await expect(panel).toHaveCSS('opacity', '1', { timeout: 8000 })
     await expect(panel.getByRole('option')).toHaveText(suggestions)
-    await page.screenshot({ path: testInfo.outputPath(`${storageSuffix}-desktop-${query}-suggestions.png`) })
+    await page.screenshot({ path: testInfo.outputPath(`desktop-${query}-suggestions.png`) })
     await field.press('Escape'); await expect(panel).toHaveCount(0)
   }
   await page.context().route('https://**/*', route => route.request().isNavigationRequest() ? route.fulfill({ contentType: 'text/html', body: '<title>Search target</title>' }) : route.continue())
@@ -50,7 +49,7 @@ test('live: identical regional suggestions, selected targets and weather panel',
     await expect(page.locator('html')).not.toHaveAttribute('data-gf-theme-reveal')
     await page.keyboard.press('Escape'); await expect(dialog).toHaveCount(0)
     await field.fill('furry'); await expect(panel).toHaveCSS('opacity', '1')
-    await page.screenshot({ path: testInfo.outputPath(`${storageSuffix}-desktop-${theme}-suggestions.png`) })
+    await page.screenshot({ path: testInfo.outputPath(`desktop-${theme}-suggestions.png`) })
     await field.press('Escape'); await expect(panel).toHaveCount(0)
   }
   await expect(page.locator('[data-start-weather]')).toHaveAttribute('data-weather-state', /ready|stale/, { timeout: 10000 })
@@ -63,11 +62,11 @@ test('live: identical regional suggestions, selected targets and weather panel',
   for (const width of [390, 375]) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 667 })
     await field.fill('GoFurry'); await expect(panel).toHaveCSS('opacity', '1')
-    await page.screenshot({ path: testInfo.outputPath(`${storageSuffix}-mobile-${width}-suggestions.png`) })
+    await page.screenshot({ path: testInfo.outputPath(`mobile-${width}-suggestions.png`) })
     await page.locator('[data-mobile-platform-trigger]').click()
     await expect(page.locator('[data-search-panel]')).toHaveCount(1)
     const picker = page.locator('[data-search-panel="platforms"]'); await expect(picker).toHaveCSS('opacity', '1')
-    await page.screenshot({ path: testInfo.outputPath(`${storageSuffix}-mobile-${width}-platforms.png`) })
+    await page.screenshot({ path: testInfo.outputPath(`mobile-${width}-platforms.png`) })
     await page.keyboard.press('Escape'); await expect(picker).toHaveCount(0)
     expect(await page.evaluate(() => [document.documentElement, document.body].map(el => [el.scrollWidth, el.scrollHeight]))).toEqual([[width, width === 390 ? 844 : 667], [width, width === 390 ? 844 : 667]])
   }

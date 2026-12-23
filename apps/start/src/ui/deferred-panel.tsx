@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { restoreFocus } from '../desktop-input'
 import { useStartPreferences } from '../preferences'
+import { useWidgetMessages } from '../widget-messages'
 import { useStartMessages } from '../messages'
 import { StartButton } from './controls'
 import { StartSpinner } from './feedback'
@@ -39,6 +40,7 @@ function PanelStatus({ close, failed, retry, inline }: {
 }) {
   const { locale } = useStartPreferences()
   const m = useStartMessages()
+  const { reload } = useWidgetMessages()
   // A local cache hit should go straight to the real portal.
   const dismissed = useRef(false)
   function dismiss() {
@@ -64,7 +66,8 @@ function PanelStatus({ close, failed, retry, inline }: {
       className={styles.backdrop} style={{ background: 'transparent' }} onClick={close} />, document.body,
   )
   const content = <>
-    {failed ? <><span role="alert">{label}</span><StartButton onClick={retry}>{m.retry}</StartButton></>
+    {failed ? <><span role="alert">{label}</span><StartButton onClick={retry}>{m.retry}</StartButton>
+      <StartButton onClick={() => window.location.reload()}>{reload}</StartButton></>
       : <span role="status" aria-label={label}><StartSpinner /></span>}
     <StartButton onClick={dismiss}>{m.close}</StartButton>
   </>

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { applyQuickAction as apply, initialData, orderFor, readQuickData, validFolderName, type QuickData } from '../src/quick-model'
+import { applyQuickAction as apply, initialData, orderFor, readQuickData, siteURL, validFolderName, type QuickData } from '../src/quick-model'
 
 const sites = (n: number) => Array.from({ length: n }, (_, i) => ({
   id: 's' + i, name: 'Portal ' + i, url: 'https://s' + i + '.example/hello?query=1',
@@ -10,26 +10,40 @@ const merge = (data: QuickData, i: number) => apply(data, {
 function invariant(data: QuickData) {
   const root = data.launcherOrder.filter(id => !data.folders.some(f => f.id === id))
   expect([...root, ...data.folders.flatMap(f => f.siteIds)].sort()).toEqual(data.sites.map(s => s.id).sort())
-  expect(readQuickData(JSON.stringify(data)).data).toEqual(data)
+  expect(readQuickData(JSON.stringify(data))).toEqual(data)
 }
 
-test('v2 migration keeps site order and oversized collections, without re-pinning on reload', () => {
-  const old = sites(128).reverse()
-  const { data, migrate } = readQuickData(JSON.stringify({ version: 2, sites: old }))
-  expect(migrate).toBe(true)
-  expect(data).toEqual(initialData(old))
-  expect(apply(data, { type: 'save', create: true, site: sites(129)[128], desktop: false })).toBe(data)
-  const next = apply(data, { type: 'pin', id: 's1' })
-  expect(next.desktopIds).not.toContain('s1')
-  invariant(next)
+test('only current records can populate the 24 site slots', () => {
+  for (const version of [1, 2, 3, 4]) {
+    expect(readQuickData(JSON.stringify({ version, ...initialData(sites(2)) }))).toEqual(initialData([]))
+  }
+  const data = readQuickData(JSON.stringify({ ...initialData(sites(24)), sites: sites(32) }))
+  expect(data).toEqual(initialData(sites(24)))
+  invariant(data)
+})
+
+test('one URL contract for storage, creation and edits', () => {
+  for (const url of ['bad domain.com', 'https://bad%20host/', 'https://a..b/', '-bad.org', 'x-.org',
+    'ftp://example.com', 'https://me@example.org', 'https://test.org/a b', 'javascript:alert(1)']) {
+    expect(siteURL(url)).toBeNull()
+    const data = initialData(sites(1))
+    for (const create of [true, false]) {
+      const site = { ...sites(2)[Number(create)], url }
+      expect(apply(data, { type: 'save', create, site, desktop: true })).toBe(data)
+      expect(readQuickData(JSON.stringify(initialData([site]))).sites).toHaveLength(0)
+    }
+  }
+  for (const url of ['https://例子.测试/接口?搜索=一', 'example.org/a%20b?q=1', 'http://[::1]:8080/']) {
+    expect(siteURL(url)?.href).toBeTruthy()
+  }
 })
 
 test('invalid references and duplicate memberships recover valid sites in order', () => {
-  const { data } = readQuickData(JSON.stringify({
-    version: 3, sites: [...sites(5), { ...sites(1)[0], id: 'duplicate' }, null],
+  const data = readQuickData(JSON.stringify({
+    sites: [...sites(5), { ...sites(1)[0], id: 'duplicate' }, null],
     folders: [{ id: 'f', name: 'F', siteIds: ['s1', 's1', 's0'] },
       { id: 'g', name: 'G', siteIds: ['f', 's0', 's3'] }, { id: 's3', name: 'A', siteIds: [] }],
-    launcherOrder: ['f', 's1', 's2', 'invalid', 's2'], desktopOrder: ['f', 's0', 's0', 'invalid'],
+    launcherOrder: ['f', 's1', 's2', 'invalid', 's2'], desktopIds: ['f', 's0', 's0', 'invalid'],
   }))
   expect(data.launcherOrder).toEqual(['f', 's2', 's4', 'g'])
   expect(data.desktopIds).toEqual(['f', 's0'])
@@ -58,20 +72,18 @@ test('24th site and 6th folder fit, edits and moves stay available at the limits
 const visible = (data: QuickData) => orderFor(data, { kind: 'desktop' })
 const move = (data: QuickData, id: string, index: number) => apply(data, { type: 'sort', scope: { kind: 'desktop' }, id, index })
 
-test('v3 uses the launcher for position and migrates desktop membership, including folder members', () => {
-  const { data, migrate } = readQuickData(JSON.stringify({
-    version: 3, sites: sites(5), launcherOrder: ['s0', 'f', 's4'],
+test('launcher order determines desktop order, including folder members', () => {
+  const data = readQuickData(JSON.stringify({
+    sites: sites(5), launcherOrder: ['s0', 'f', 's4'],
     folders: [{ id: 'f', name: 'AI', siteIds: ['s1', 's2', 's3'] }],
-    desktopOrder: ['s4', 's2', 's0', 'f'],
+    desktopIds: ['s4', 's2', 's0', 'f'],
   }))
-  expect(migrate).toBe(true)
   expect(data).not.toHaveProperty('desktopOrder')
   expect(visible(data)).toEqual(['s0', 'f', 's2', 's4'])
   const unpinned = apply(data, { type: 'pin', id: 'f' })
   expect(visible(unpinned)).toEqual(['s0', 's2', 's4'])
   expect(move(unpinned, 's2', 0).launcherOrder).toEqual(['f', 's0', 's4'])
   expect(visible(apply(unpinned, { type: 'pin', id: 'f' }))).toEqual(visible(data))
-  expect(readQuickData(JSON.stringify(data)).migrate).toBeFalsy()
   invariant(data)
 })
 

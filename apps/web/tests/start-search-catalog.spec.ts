@@ -60,16 +60,16 @@ test('catalog UI: typed HTTP addresses open directly, unsafe and ambiguous addre
     .toEqual([new URL('https://例子.测试/路径').href, 'http://example.org/a?q=ok'])
 })
 
-test('catalog UI: a retired sign-in draft target falls back to Bing without losing the draft or preferences', async ({ page }) => {
+test('catalog UI: an unknown sign-in draft target falls back to Bing without losing the draft or preferences', async ({ page }) => {
   await page.addInitScript(() => {
-    sessionStorage.setItem('gf-start-login-draft', JSON.stringify({ keyword: 'fox', selection: { id: 'removed' } }))
+    sessionStorage.setItem('gofurry.start.login-draft.v1', JSON.stringify({ keyword: 'fox', selection: { id: 'removed' } }))
     localStorage.setItem('gofurry.start.preferences.v1', JSON.stringify({ colorTheme: 'pine', language: 'en' }))
   })
   await page.goto(english)
   await expect(field(page)).toHaveValue('fox')
   await expect(row(page).locator('[aria-pressed=true]')).toHaveText('Bing')
   await expect(page.locator('html')).toHaveAttribute('data-start-color-theme', 'pine')
-  expect(await page.evaluate(() => sessionStorage.getItem('gf-start-login-draft'))).toBeNull()
+  expect(await page.evaluate(() => sessionStorage.getItem('gofurry.start.login-draft.v1'))).toBeNull()
 })
 
 test('catalog UI: locale retains valid selection, suggestions stay destination-independent and IME never submits', async ({ page }) => {

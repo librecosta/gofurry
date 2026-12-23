@@ -1,10 +1,11 @@
+import { useStartPreferences } from './preferences'
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { applyQuickAction, readQuickData, initialData, type QuickData, type QuickAction, type QuickEntry, type QuickSite } from './quick-model'
 import { DeferredPanel } from './ui/deferred-panel'
 
 const loadLauncher = () => import('./quick-launcher')
 
-const storageKey = 'gf-quick-access:INTL'
+const storageKey = 'gofurry.start.quick-access.v1'
 
 export type Launch = {
   source: 'widget' | 'desktop' | 'settings' | 'gallery'
@@ -33,19 +34,18 @@ const QuickContext = createContext<Context | null>(null)
 
 function load() {
   try { return readQuickData(localStorage.getItem(storageKey)) }
-  catch { return { data: initialData([]), migrate: false } }
-}
-
-function persist(data: QuickData) {
-  try { localStorage.setItem(storageKey, JSON.stringify(data)) } catch { /* Memory-only fallback. */ }
+  catch { return undefined }
 }
 
 export function QuickAccessProvider({ children, previewData, previewIcons }: { children: ReactNode; previewData?: QuickSite[] | QuickData; previewIcons?: Record<string, string> }) {
   const preview = !!previewData
-  const [data, setData] = useState(() => {
-    if (!previewData) return load().data
+  const { storageWarning } = useStartPreferences()
+  const [snapshot, setData] = useState(() => {
+    if (!previewData) return load()
     return Array.isArray(previewData) ? initialData(previewData) : previewData
   })
+  const readable = useRef(snapshot !== undefined)
+  const data = useMemo(() => snapshot ?? initialData([]), [snapshot])
   const current = useRef(data)
   const [launcher, openLauncher] = useState<Launch | null>(null)
   const iconAttempts = useRef(new Map<string, number>())
@@ -57,16 +57,20 @@ export function QuickAccessProvider({ children, previewData, previewIcons }: { c
     if (next === current.current) return false
     current.current = next
     setData(next)
-    if (!preview) persist(next)
+    if (!preview) {
+      if (!readable.current) storageWarning()
+      else try { localStorage.setItem(storageKey, JSON.stringify(next)) } catch { storageWarning() }
+    }
     return true
   }
   useEffect(() => {
     if (preview) return
-    const saved = load()
-    if (saved.migrate) persist(saved.data)
     const sync = (event: StorageEvent) => {
       if (event.key !== storageKey && event.key !== null) return
-      current.current = load().data
+      const saved = load()
+      if (!saved) return
+      readable.current = true
+      current.current = saved
       setData(current.current)
     }
     window.addEventListener('storage', sync)

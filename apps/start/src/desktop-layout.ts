@@ -1,3 +1,4 @@
+import { clockLayout, dockClearance, searchSpace } from './search-layout'
 import type { LayoutPreferences } from './preferences'
 import type { useWidgets } from './widget-state'
 import { restingLength } from './dock-wave'
@@ -10,21 +11,6 @@ export type Measurements = Size & {
   logo: Rect; actions: Size; platforms: Size
 }
 
-export function clockLayout(available: number, prefs: LayoutPreferences, zh: boolean) {
-  const { searchWidth, searchHeight, clockFormat, searchLayout } = prefs
-  const grow = (searchHeight - 48) / 8
-  const time = 88 + grow * 10 + (clockFormat === '12h' ? 32 : 0)
-  const full = time + (zh ? 150 : 140) + grow * 8
-  const compact = full - (zh ? 36 : 32)
-  const room = available - searchWidth - 10
-  const mode = searchLayout === 'search' ? 'off' : room >= full ? 'full' : room >= compact ? 'short' : 'time'
-  const clock = mode === 'off' ? 0 : mode === 'full' ? full : mode === 'short' ? compact : time
-  const stack = !!clock && available < 264 + clock + 10
-  const extra = !clock || stack ? 0 : clock + 10
-  const field = Math.min(searchWidth, available - extra)
-  return { mode, clock, stack, field, width: field + extra }
-}
-
 const end = (r: Rect) => r.y + r.height
 const centerSpace = (r: Rect, width: number) => 2 * (Math.max(r.x, width - r.x - r.width) - width / 2 - 12)
 
@@ -33,11 +19,11 @@ const centerSpace = (r: Rect, width: number) => 2 * (Math.max(r.x, width - r.x -
 export function desktopLayout(view: Measurements, prefs: LayoutPreferences, bar: Bar, zh: boolean) {
   const { width, height, logo, actions, margin, safeBottom, platforms } = view
   const { toolbarPosition, searchHeight, searchPosition, searchMode, searchLayout } = prefs
-  const edge = width <= 640 || height <= 520 ? 12 : 24
-  const base = Math.max(edge, safeBottom)
   const layout = bar.widgets.length ? bar.layout : 'hidden'
   const dock = layout === 'dock', ball = layout === 'floating'
   const rail = layout === 'sidebar' ? bar.sidebarPosition : null
+  const { edge, maxWidth, railWidth } = searchSpace(width, height, margin, !!rail)
+  const base = Math.max(edge, safeBottom)
   const length = restingLength(bar.widgets.length)
   const dockWidth = Math.min(width - 2 * Math.max(12, margin - 12), length)
   const bottom = toolbarPosition.startsWith('bottom')
@@ -59,7 +45,7 @@ export function desktopLayout(view: Measurements, prefs: LayoutPreferences, bar:
 
   const toolbar = { ...actions, x: left ? side : width - side - actions.width, y: top }
   const head = Math.max(logo.height ? end(logo) + 8 : 12, !bottom && actions.height ? end(toolbar) + 8 : 0)
-  const floor = height - (dock ? base + 64 + 12 : Math.max(24, safeBottom))
+  const floor = height - (dock ? base + dockClearance : Math.max(24, safeBottom))
   const obstacles: Rect[] = []
   if (logo.width) obstacles.push(logo)
   if (actions.width) obstacles.push(toolbar)
@@ -70,10 +56,6 @@ export function desktopLayout(view: Measurements, prefs: LayoutPreferences, bar:
   const always = searchMode === 'visible'
   const solo = searchMode === 'typing' && searchLayout === 'search-clock'
   const visible = always || solo
-  const rowWidth = width - margin * 2
-  const railWidth = width - 2 * (edge + 64 + 10)
-  const besideRail = rail && railWidth >= 264
-  const maxWidth = besideRail ? Math.min(rowWidth, railWidth) : rowWidth
   let available = maxWidth
   let y = nearBottom ? floor - searchHeight : Math.max(head, Math.min(view.preferredTop, floor - searchHeight))
   // A small corner button need not cost an entire row. Prefer a shorter

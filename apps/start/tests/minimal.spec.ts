@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { clockText } from '../src/clock-time'
-import { clockLayout, desktopLayout } from '../src/desktop-layout'
+import { clockLayout } from '../src/search-layout'
+import { desktopLayout } from '../src/desktop-layout'
 import { quickCell, quickLayout, quickSlot } from '../src/quick-layout'
 import type { LayoutPreferences } from '../src/preferences'
 
@@ -24,8 +25,8 @@ async function start(page: Page, overrides = {}) {
   await page.addInitScript(({ key, values }) => {
     if (localStorage.getItem(key)) return
     localStorage.setItem('gofurry.cookieNotice', 'seen')
-    localStorage.setItem('gf-wallpaper:INTL', JSON.stringify({ version: 1, mode: 'off', source: 'official' }))
-    localStorage.setItem('gf-widget-rails:INTL', JSON.stringify({ version: 2, widgets: ['tools'], layout: 'hidden' }))
+    localStorage.setItem('gofurry.start.wallpaper.v1', JSON.stringify({ version: 1, mode: 'off', source: 'official' }))
+    localStorage.setItem('gofurry.start.widgets.v1', JSON.stringify({ widgets: ['tools'], layout: 'hidden' }))
     localStorage.setItem(key, JSON.stringify(values))
   }, { key: prefs, values: { ...layout, showWeather: false, showHomepageEntry: false, ...overrides } })
   await page.goto('./')

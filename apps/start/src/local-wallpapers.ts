@@ -1,3 +1,4 @@
+import { useStartPreferences } from './preferences'
 import { abortReason, throwIfAborted, withRequestSignal } from '@gofurry/account/request-signal'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
@@ -27,10 +28,11 @@ export function localWallpaperFailure(error: unknown): LocalFailure {
 
 const supported = /\.(jpe?g|png|webp|avif)$/i
 async function handleStore(value?: DirectoryHandle) {
-  const db = await new Promise<IDBDatabase>((resolve, reject) => { const r = indexedDB.open('gf-wallpaper-folders', 1); r.onupgradeneeded = () => r.result.createObjectStore('handles'); r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error); r.onblocked = () => reject(new Error('blocked')) })
-  try { return await new Promise<DirectoryHandle | undefined>((resolve, reject) => { const tx = db.transaction('handles', value ? 'readwrite' : 'readonly'), store = tx.objectStore('handles'), r = value ? store.put(value, 'INTL') : store.get('INTL'); tx.oncomplete = () => resolve(value ?? r.result); tx.onerror = () => reject(tx.error); tx.onabort = () => reject(tx.error) }) } finally { db.close() }
+  const db = await new Promise<IDBDatabase>((resolve, reject) => { const r = indexedDB.open('gofurry.start.wallpapers', 1); r.onupgradeneeded = () => r.result.createObjectStore('handles'); r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error); r.onblocked = () => reject(new Error('blocked')) })
+  try { return await new Promise<DirectoryHandle | undefined>((resolve, reject) => { const tx = db.transaction('handles', value ? 'readwrite' : 'readonly'), store = tx.objectStore('handles'), r = value ? store.put(value, 'local') : store.get('local'); tx.oncomplete = () => resolve(value ?? r.result); tx.onerror = () => reject(tx.error); tx.onabort = () => reject(tx.error) }) } finally { db.close() }
 }
 export function useLocalFolder(preview = false) {
+  const { storageWarning } = useStartPreferences()
   const root = useRef<DirectoryHandle | null | undefined>(undefined), index = useRef<LocalFile[]>([]), work = useRef<AbortController | null>(null)
   const loading = useRef<Promise<DirectoryHandle | undefined> | undefined>(undefined)
   const lastRandom = useRef('')
@@ -113,14 +115,14 @@ export function useLocalFolder(preview = false) {
     try {
       const picker = (window as Window & { showDirectoryPicker?: (options: { mode: 'read'; id: string }) => Promise<DirectoryHandle> }).showDirectoryPicker
       if (!picker) return false
-      const handle = await picker({ mode: 'read', id: `gofurry-wallpaper-INTL` })
+      const handle = await picker({ mode: 'read', id: 'gofurry-start-wallpaper' })
       if (await handle.queryPermission({ mode: 'read' }) !== 'granted') { setStatus('scanfailed'); return }
       root.current = handle; setPersistent(true)
       index.current = []; setFiles([])
-      if (!preview) try { await handleStore(handle) } catch { setPersistent(false) }
+      if (!preview) try { await handleStore(handle) } catch { setPersistent(false); storageWarning() }
       await scan(undefined, handle); return true
     } catch (e) { if (!(e instanceof DOMException && e.name === 'AbortError')) setStatus('scanfailed') }
-  }, [scan, preview])
+  }, [scan, preview, storageWarning])
   const fallback = useCallback((selected: FileList) => {
     cancel(); root.current=null; setPersistent(false)
     const out:LocalFile[]=[];let visited=0,limited=false
@@ -203,9 +205,11 @@ export async function localThumbnail(entry: LocalFile, signal: AbortSignal) {
 }
 export async function localMetadata(entry: LocalFile, signal: AbortSignal) {
   const file=await entry.getFile();await validateLocal(file);throwIfAborted(signal)
-  const { parse }=await import('exifr')
   const fields=['DateTimeOriginal','CreateDate','Make','Model','LensModel','FNumber','ISO','ExposureTime','Artist','Copyright']
   let exif: Record<string,unknown> = {}
-  try { exif=await withLocalBudget(signal,async()=>await parse(file,{pick:fields,gps:false,icc:false,xmp:false,iptc:false}) ?? {}) } catch { /* Basic metadata remains available for unsupported formats. */ }
+  try {
+    const { parse } = await import('exifr')
+    exif = await withLocalBudget(signal, async () => await parse(file, { pick: fields, gps: false, icc: false, xmp: false, iptc: false }) ?? {})
+  } catch { /* Basic metadata remains available if the parser or format is unavailable. */ }
   throwIfAborted(signal);return Object.entries(exif).filter(([key,value])=>fields.includes(key) && value!==undefined).map(([key,value])=>[key,value instanceof Date?value.toLocaleString():String(value).slice(0,500)])
 }

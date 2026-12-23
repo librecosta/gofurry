@@ -21,11 +21,11 @@ const samples: Widget[] = [
   ...([
     ['Sliders', SlidersIcon, RangeSample], ['Tabs', RowsIcon, TabsSample], ['Wallpaper', ImageIcon, WallpaperSample],
     ['Pagination', CardsIcon, PaginationSample], ['Buttons', CursorClickIcon, ButtonSample], ['Loading', SpinnerIcon, LoadingSample],
-  ] as const).map(([id, Icon, Panel]) => ({ id, Icon, Panel, name: { en: id, zh: id } })),
+  ] as const).map(([id, Icon, Panel]) => ({ id, Icon, load: async () => ({ default: Panel }), name: { en: id, zh: id } })),
 ]
 
 const reference: Widget[] = [
-  { id: 'home', Icon: HouseIcon, name: { en: 'Home', zh: '首页' }, Panel: ButtonSample },
+  { id: 'home', Icon: HouseIcon, name: { en: 'Home', zh: '首页' }, load: async () => ({ default: ButtonSample }) },
   ...samples.slice(0, 6),
 ]
 

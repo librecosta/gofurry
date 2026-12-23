@@ -29,7 +29,7 @@ function sample(preset: string): QuickData {
   const mixed = sites.filter((_, index) => ![7, 9, 15, 16].includes(index))
   const root = mixed.filter(s => !members.has(s.id)).map(s => s.id)
   return {
-    version: 4, sites: mixed, folders,
+    sites: mixed, folders,
     launcherOrder: [root[0], 'ai', ...root.slice(1, 4), 'art', ...root.slice(4, 6), 'games', ...root.slice(6)],
     desktopIds: ['ai', 'sample-1', 'games', 'sample-0', 'art'],
   }

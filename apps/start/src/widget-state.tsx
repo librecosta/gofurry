@@ -1,3 +1,4 @@
+import { useStartPreferences } from './preferences'
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { registeredWidgets, type WidgetId } from './widget-catalog'
 import { readWidgetOrder, sameWidgetSet, toggleWidgetInOrder } from './widget-order'
@@ -12,10 +13,10 @@ type Preferences = {
   autoHide: boolean
   magnification: boolean
 }
-type State = Preferences & { version: 2; widgets: WidgetId[] }
-const key = 'gf-widget-rails:INTL'
+type State = Preferences & { widgets: WidgetId[] }
+const key = 'gofurry.start.widgets.v1'
 const defaults: State = {
-  version: 2, widgets: ['tools', 'quick-access'], layout: 'dock', appearance: 'follow',
+  widgets: ['tools', 'quick-access'], layout: 'dock', appearance: 'follow',
   floatingPosition: 'bottom-right', sidebarPosition: 'right', autoHide: false, magnification: true,
 }
 
@@ -24,16 +25,8 @@ function readState(raw: string | null): State {
   try {
     const value = JSON.parse(raw)
     if (!Array.isArray(value?.widgets)) return defaults
-    if (value.version === 1) {
-      // Only old installations get Tools automatically. An empty v2 order is intentional.
-      return {
-        ...defaults, widgets: readWidgetOrder(['tools', ...value.widgets], registeredWidgets),
-        layout: value.leftEnabled === false && value.rightEnabled === false ? 'hidden' : 'dock',
-      }
-    }
-    if (value.version !== 2) return defaults
+    if (value.version !== undefined) return defaults
     return {
-      version: 2,
       widgets: readWidgetOrder(value.widgets, registeredWidgets),
       layout: layouts.find(layout => layout === value.layout) ?? 'dock',
       floatingPosition: value.floatingPosition === 'bottom-left' ? 'bottom-left' : 'bottom-right',
@@ -46,7 +39,7 @@ function readState(raw: string | null): State {
 }
 
 function load() {
-  try { return readState(localStorage.getItem(key)) } catch { return defaults }
+  try { return readState(localStorage.getItem(key)) } catch { return undefined }
 }
 
 type WidgetContext = State & {
@@ -57,13 +50,16 @@ type WidgetContext = State & {
 const Widgets = createContext<WidgetContext | null>(null)
 
 export function WidgetProvider({ children, preview = false }: { children: ReactNode; preview?: boolean }) {
-  const [state, setState] = useState(() => preview ? defaults : load())
+  const { storageWarning } = useStartPreferences()
+  const [state, setState] = useState(() => preview ? defaults : load() ?? defaults)
   const latest = useRef(state)
   useEffect(() => {
     if (preview) return
     const sync = (event: StorageEvent) => {
       if (event.key !== key && event.key !== null) return
-      latest.current = load()
+      const snapshot = load()
+      if (!snapshot) return
+      latest.current = snapshot
       setState(latest.current)
     }
     window.addEventListener('storage', sync)
@@ -74,7 +70,10 @@ export function WidgetProvider({ children, preview = false }: { children: ReactN
     const next = { ...latest.current, ...changes }
     latest.current = next
     setState(next)
-    if (!preview) try { localStorage.setItem(key, JSON.stringify(next)) } catch { /* Memory-only fallback. */ }
+    if (preview) return
+    const saved = load()
+    if (!saved) return storageWarning()
+    try { localStorage.setItem(key, JSON.stringify({ ...saved, ...changes })) } catch { storageWarning() }
   }
 
   return <Widgets value={{

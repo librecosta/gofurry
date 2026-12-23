@@ -19,10 +19,12 @@ function Start() {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <StartPreferencesProvider preview={!!Gallery}>
-      <Tooltip.Provider delay={450} closeDelay={100}><StartToastProvider>
-        <Start />
-      </StartToastProvider></Tooltip.Provider>
-    </StartPreferencesProvider>
+    <StartToastProvider>
+      <Tooltip.Provider delay={450} closeDelay={100}>
+        <StartPreferencesProvider preview={!!Gallery}>
+          <Start />
+        </StartPreferencesProvider>
+      </Tooltip.Provider>
+    </StartToastProvider>
   </StrictMode>,
 )

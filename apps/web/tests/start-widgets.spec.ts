@@ -5,10 +5,9 @@ import { convertUnit, parseQuantity } from '../../start/src/tools/unit-values'
 import { readWidgetOrder, sameWidgetSet, toggleWidgetInOrder } from '../../start/src/widget-order'
 import { moveSortableItem } from '../../start/src/ui/sort-order'
 
-const storageSuffix = 'INTL'
 const english = '/start'
 const chinese = '/zh/start'
-const key = `gf-widget-rails:${storageSuffix}`
+const key = 'gofurry.start.widgets.v1'
 const widgets = '[data-start-widgets]'
 const manager = '[data-widget-manager]'
 const panel = '[data-widget-panel]'
@@ -108,11 +107,12 @@ test('one ordered widget list survives layout changes, clearing and later restor
   const hook = library.locator('[data-widget-category-preview]')
   await expect(hook).toHaveCSS('opacity', '1')
   await expect(hook).toHaveAttribute('d', /^M2 0 V/)
-  const row = (await action('Navigation').boundingBox())!
-  await expect.poll(async () => {
-    const bounds = (await hook.boundingBox())!
-    return bounds.y + bounds.height
-  }).toBeCloseTo(row.y + row.height / 2, 0)
+  // Both elements move with the dialog. Compare them in the same layout frame.
+  await expect.poll(() => action('Navigation').evaluate(button => {
+    const row = button.getBoundingClientRect()
+    const path = button.closest('[role=group]')!.querySelector('[data-widget-category-preview]')!
+    return path.getBoundingClientRect().bottom - (row.top + row.height / 2)
+  })).toBeCloseTo(0, 0)
   await action('Navigation').click()
   await expect(cards).toHaveCount(3)
   await action('All widgets').click()
@@ -173,13 +173,12 @@ test('one ordered widget list survives layout changes, clearing and later restor
   await page.keyboard.press('Escape')
   await expect(page.locator('[data-start-settings]')).toBeFocused()
   expect(await search.boundingBox()).toEqual(initial)
-  expect(await page.evaluate(() => localStorage.getItem('gf-widget-rails:CN'))).toBeNull()
   await tab.close()
 })
 
 test('dock magnifies neighboring icons continuously and keeps the open anchor still', async ({ page }) => {
   await page.addInitScript(key => localStorage.setItem(key, JSON.stringify({
-    version: 1, widgets: ['ai-hub', 'asset-hub', 'ai-hub', 'unknown', 'game-data-hub'],
+    widgets: ['tools', 'ai-hub', 'asset-hub', 'ai-hub', 'unknown', 'game-data-hub'],
   })), key)
   await page.goto(english)
   const items = page.locator('[data-widget-trigger]')
@@ -260,7 +259,7 @@ test('vertical dock reverses smart collapse and scopes the palette to the bar an
       themePreference: 'light', colorTheme: 'glacier', startMaterial: 'solid',
     }))
     localStorage.setItem(key, JSON.stringify({
-      version: 2, widgets: ['tools', 'ai-hub', 'asset-hub'], layout: 'sidebar', appearance: 'dark', autoHide: true,
+      widgets: ['tools', 'ai-hub', 'asset-hub'], layout: 'sidebar', appearance: 'dark', autoHide: true,
     }))
   }, key)
   await page.goto(english)
@@ -303,7 +302,7 @@ test('touch layouts keep every widget accessible, even with smart collapse and r
     const page = await context.newPage()
     await page.addInitScript(key => {
       localStorage.setItem('gofurry.cookieNotice', 'seen')
-      localStorage.setItem(key, JSON.stringify({ version: 2, autoHide: true, widgets: ['tools', 'ai-hub', 'asset-hub', 'game-data-hub'] }))
+      localStorage.setItem(key, JSON.stringify({ autoHide: true, widgets: ['tools', 'ai-hub', 'asset-hub', 'game-data-hub'] }))
     }, key)
     await page.goto(baseURL + english)
     const items = page.locator('[data-widget-trigger]')
@@ -651,9 +650,9 @@ test('AI Hub loads on demand and uses ten direct official links without feeding 
     if (hosts.includes(url.hostname)) outbound.push(url.hostname)
     if (url.pathname.endsWith('.js')) assets.push(url.pathname)
   })
-  await context.addCookies([{ name: `gf-quick-access-${storageSuffix}`, value: '1', url: baseURL! }])
+  await page.addInitScript(() => localStorage.setItem('gofurry.start.preferences.v1', JSON.stringify({ quickAccess: true })))
   await page.addInitScript(storageKey => localStorage.setItem(storageKey, JSON.stringify({
-    version: 1, leftEnabled: true, rightEnabled: true, widgets: ['ai-hub'],
+    widgets: ['tools', 'ai-hub'],
   })), key)
   await page.setViewportSize({ width: 1280, height: 720 })
   await page.goto(english, { waitUntil: 'networkidle' })
@@ -680,11 +679,11 @@ test('AI Hub loads on demand and uses ten direct official links without feeding 
   await opened.waitForLoadState()
   expect(opened.url()).toBe('https://chatgpt.com/')
   expect(await opened.evaluate(() => [document.referrer, window.opener])).toEqual(['', null])
-  expect(await page.evaluate(storageKey => localStorage.getItem(storageKey), `gf-quick-access:${storageSuffix}`)).toBeNull()
+  expect(await page.evaluate(storageKey => localStorage.getItem(storageKey), 'gofurry.start.quick-access.v1')).toBeNull()
   await opened.close()
 })
 
-test('new navigation hubs preserve legacy installs, load local icons on demand and persist drag order', async ({ page, baseURL }, info) => {
+test('new navigation hubs respect saved selection, load local icons on demand and persist drag order', async ({ page, baseURL }, info) => {
   test.setTimeout(60_000)
   const hubs = [
     ['asset-hub', 'Asset Hub', [
@@ -713,7 +712,7 @@ test('new navigation hubs preserve legacy installs, load local icons on demand a
   })
   await page.addInitScript(storageKey => {
     if (!localStorage.getItem(storageKey)) localStorage.setItem(storageKey, JSON.stringify({
-      version: 1, leftEnabled: true, rightEnabled: true, widgets: ['ai-hub'],
+      widgets: ['tools', 'ai-hub'],
     }))
   }, key)
   await page.goto(english)
@@ -723,13 +722,13 @@ test('new navigation hubs preserve legacy installs, load local icons on demand a
   await manage(page)
   await page.getByRole('button', { name: 'Manage widgets' }).click()
   const dialog = page.locator(manager)
-  await expect(dialog.getByRole('button', { name: /^Add / })).toHaveCount(2)
+  await expect(dialog.getByRole('button', { name: /^Add / })).toHaveCount(3)
   for (const [, title] of hubs) await dialog.getByRole('button', { name: `Add ${title}` }).click()
   const added = ['tools', 'ai-hub', ...hubs.map(([id]) => id)]
   await expect.poll(order).toEqual(added)
   expect(requested.some(url => /\/(asset-hub|game-data-hub)-[^/]+\.js$/.test(url))).toBe(false)
   expect(localIcons()).toEqual([])
-  await expect(dialog.getByRole('button', { name: /^Add / })).toHaveCount(0)
+  await expect(dialog.getByRole('button', { name: /^Add / })).toHaveAccessibleName('Add Quick Access')
   await dialog.getByRole('tab', { name: 'Added' }).click()
   const handle = dialog.getByRole('button', { name: 'Reorder Game Data Hub' })
   await handle.hover()

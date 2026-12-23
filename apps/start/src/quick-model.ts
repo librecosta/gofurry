@@ -2,10 +2,17 @@ export type QuickSite = { id: string; name: string; url: string }
 export const siteLimit = 24
 
 export function siteURL(value: string): URL | null {
-  if (value.length > 2048 || /[\p{Cc}\p{Cf}]/u.test(value)) return null
+  if (value.length > 2048 || /[\s\\]/u.test(value.trim()) || /[\p{Cc}\p{Cf}]/u.test(value)) return null
+  const raw = value.trim()
+  if (/^[a-z][a-z\d+.-]*:/i.test(raw) && !/^https?:\/\/[^/?#]/i.test(raw)) return null
   try {
-    const url = new URL(/^[a-z][a-z\d+.-]*:/i.test(value.trim()) ? value.trim() : `https://${value.trim()}`)
-    return ['http:', 'https:'].includes(url.protocol) && url.hostname && !url.username && !url.password ? url : null
+    const url = new URL(/^https?:/i.test(raw) ? raw : 'https://' + raw)
+    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.href.length > 2048) return null
+    // Validate ASCII labels after URL has canonicalized IDNs and IP literals.
+    const host = url.hostname.replace(/\.$/, '')
+    if (!host.startsWith('[') && (host.length > 253 || !host.split('.').every(label =>
+      /^[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?$/i.test(label)))) return null
+    return url
   } catch { return null }
 }
 export function siteKey(value: string) {
@@ -17,7 +24,6 @@ function validName(value: unknown): value is string { return typeof value === 's
 export type QuickFolder = { id: string; name: string; siteIds: string[] }
 // Both kinds of entry share an ID namespace, so each order needs only IDs.
 export type QuickData = {
-  version: 4
   sites: QuickSite[]
   folders: QuickFolder[]
   launcherOrder: string[]
@@ -39,8 +45,9 @@ export function validFolderName(value: unknown): value is string {
 }
 
 export function initialData(sites: QuickSite[]): QuickData {
+  if (sites.length > siteLimit) sites = sites.slice(0, siteLimit)
   const ids = sites.map(site => site.id)
-  return { version: 4, sites, folders: [], launcherOrder: ids, desktopIds: [...ids] }
+  return { sites, folders: [], launcherOrder: ids, desktopIds: [...ids] }
 }
 
 function isID(id: unknown): id is string {
@@ -48,23 +55,20 @@ function isID(id: unknown): id is string {
 }
 
 function ids(value: unknown) {
-  return Array.isArray(value) ? value.slice(0, 512).filter((id): id is string => typeof id === 'string') : []
+  return Array.isArray(value) ? value.slice(0, siteLimit + folderLimit).filter((id): id is string => typeof id === 'string') : []
 }
 
-export function readQuickData(raw: string | null): { data: QuickData; migrate?: boolean } {
-  const empty = { data: initialData([]) }
-  if (!raw || raw.length > 1024 * 1024) return empty
+export function readQuickData(raw: string | null): QuickData {
+  const empty = initialData([])
+  if (!raw || raw.length > 256 * 1024) return empty
   try {
     const value = JSON.parse(raw)
-    const entries = value?.version === 1 ? value.pinned : [2, 3, 4].includes(value?.version) ? value.sites : null
-    if (!Array.isArray(entries)) return empty
+    if (value?.version !== undefined || !Array.isArray(value?.sites)) return empty
     const sites: QuickSite[] = []
     const keys = new Set<string>(), taken = new Set<string>()
     const validId = (id: unknown): id is string => isID(id) && !taken.has(id)
-    const candidates = entries.slice(0, 512)
-    if (value.version === 1) candidates.sort((a, b) => a?.order - b?.order)
-    for (const site of candidates) {
-      if (value.version === 1 && (!Number.isSafeInteger(site?.order) || site.order < 0)) continue
+    for (const site of value.sites) {
+      if (sites.length === siteLimit) break
       if (!validId(site?.id) || !validName(site.name) || typeof site.url !== 'string') continue
       const url = siteURL(site.url), key = siteKey(site.url)
       if (!url || keys.has(key)) continue
@@ -73,9 +77,8 @@ export function readQuickData(raw: string | null): { data: QuickData; migrate?: 
       sites.push({ id: site.id, name: site.name.trim(), url: url.href })
     }
     const data = initialData(sites)
-    if (value.version < 3) return { data, migrate: true }
     const root = new Set(data.launcherOrder)
-    for (const folder of Array.isArray(value.folders) ? value.folders.slice(0, 64) : []) {
+    for (const folder of Array.isArray(value.folders) ? value.folders : []) {
       if (data.folders.length >= folderLimit) break
       if (!validId(folder?.id) || !validFolderName(folder.name)) continue
       const siteIds = [...new Set(ids(folder.siteIds))].filter(id => root.has(id)).slice(0, siteLimit)
@@ -86,9 +89,8 @@ export function readQuickData(raw: string | null): { data: QuickData; migrate?: 
     }
     for (const folder of data.folders) root.add(folder.id)
     data.launcherOrder = [...ids(value.launcherOrder).filter(id => root.delete(id)), ...root]
-    const visible = value.version === 3 ? value.desktopOrder : value.desktopIds
-    data.desktopIds = [...new Set(ids(visible).filter(id => taken.has(id)))]
-    return { data, migrate: value.version === 3 }
+    data.desktopIds = [...new Set(ids(value.desktopIds).filter(id => taken.has(id)))]
+    return data
   } catch { return empty }
 }
 

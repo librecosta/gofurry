@@ -1,5 +1,5 @@
 import { restoreFocus } from './desktop-input'
-import { Component, Suspense, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Component, lazy, Suspense, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import { motion } from 'motion/react'
 import { Popover } from '@base-ui/react/popover'
 import { ArrowLeftIcon } from '@phosphor-icons/react/dist/csr/ArrowLeft'
@@ -11,6 +11,7 @@ import { cx } from './styles/classes'
 import controls from './ui/controls.module.scss'
 import overlay from './ui/overlays.module.scss'
 import { StartSpinner } from './ui/feedback'
+import { useStartMessages } from './messages'
 import { useWidgetMessages } from './widget-messages'
 import type { Widget } from './widget-catalog'
 import styles from './widget-bar.module.scss'
@@ -21,7 +22,9 @@ export function WidgetPanel({ item, tool, select, side }: {
   const m = useWidgetMessages()
   const { locale } = useStartPreferences()
   const current = tool === null ? undefined : item.tools?.[tool]
-  const Panel = current?.Panel ?? item.Panel
+  const load = current?.load ?? item.load
+  const [attempt, setAttempt] = useState(0)
+  const Panel = useMemo(() => load && lazy<ComponentType>(load), [load, attempt])
   const popup = useRef<HTMLDivElement>(null)
   const body = useRef<HTMLDivElement>(null)
   const back = useRef<HTMLButtonElement>(null)
@@ -58,7 +61,7 @@ export function WidgetPanel({ item, tool, select, side }: {
     </div>
     <motion.div className={styles.body} initial={false} animate={{ height: height ?? 'auto' }} transition={timing}>
       <div ref={body}>
-        <LoadBoundary key={current?.id ?? item.id}>
+        <LoadBoundary key={(current?.id ?? item.id) + attempt} retry={() => setAttempt(value => value + 1)}>
           <Suspense fallback={<div role="status" className={styles.loading}><StartSpinner />{m.loading}</div>}>
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={timing}>
               {Panel ? <Panel /> : item.tools?.map(({ id, Icon }, index) =>
@@ -73,16 +76,18 @@ export function WidgetPanel({ item, tool, select, side }: {
   </Popover.Popup>
 }
 
-class LoadBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+class LoadBoundary extends Component<{ children: ReactNode; retry: () => void }, { failed: boolean }> {
   state = { failed: false }
   static getDerivedStateFromError() { return { failed: true } }
-  render() { return this.state.failed ? <LoadError /> : this.props.children }
+  render() { return this.state.failed ? <LoadError retry={this.props.retry} /> : this.props.children }
 }
 
-function LoadError() {
+function LoadError({ retry }: { retry: () => void }) {
+  const m = useStartMessages()
   const { loadError, reload } = useWidgetMessages()
   return <div className={styles.loadError}>
     <p role="alert">{loadError}</p>
+    <button type="button" className={cx(controls.glass, styles.reload)} onClick={retry}>{m.retry}</button>
     <button type="button" className={cx(controls.glass, styles.reload)} onClick={() => window.location.reload()}>{reload}</button>
   </div>
 }

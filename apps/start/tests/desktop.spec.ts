@@ -16,9 +16,9 @@ async function start(page: Page, searchMode = 'typing') {
     if (localStorage.getItem(prefs)) return
     localStorage.setItem('gofurry.cookieNotice', 'seen')
     localStorage.setItem(prefs, JSON.stringify({ searchMode, quickAccess: true, suggestions: false }))
-    localStorage.setItem('gf-wallpaper:INTL', JSON.stringify({ version: 1, mode: 'off', source: 'official' }))
-    localStorage.setItem('gf-quick-access:INTL', JSON.stringify({
-      version: 4, sites: [{ id: 'a', name: 'Example', url: 'https://example.org/' }],
+    localStorage.setItem('gofurry.start.wallpaper.v1', JSON.stringify({ version: 1, mode: 'off', source: 'official' }))
+    localStorage.setItem('gofurry.start.quick-access.v1', JSON.stringify({
+      sites: [{ id: 'a', name: 'Example', url: 'https://example.org/' }],
       folders: [{ id: 'f', name: 'Folder', siteIds: ['a'] }], launcherOrder: ['f'], desktopIds: ['a', 'f'],
     }))
   }, { prefs, searchMode })

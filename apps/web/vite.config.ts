@@ -97,7 +97,11 @@ export default defineConfig(({ command }) => {
       tanstackStart(),
       nitro({ preset: 'node-server', plugins: ['./server/plugins/log.ts'],
         ...command === 'build' && {
-          publicAssets: [{ dir: startRoot + 'dist', baseURL: '/start', fallthrough: true, ignore: ['**/index.html'] }],
+          publicAssets: [
+            // Only Vite's content-addressed output is immutable. Keep public/ and the HTML updatable.
+            { dir: startRoot + 'dist/assets', baseURL: '/start/assets', maxAge: 31536000, fallthrough: false },
+            { dir: startRoot + 'dist', baseURL: '/start', fallthrough: true, ignore: ['**/index.html', 'assets/**'] },
+          ],
           virtual: { 'virtual:start-html': () => 'export default ' + JSON.stringify(readFileSync(startRoot + 'dist/index.html', 'utf8')) },
           handlers: [{ route: '', middleware: true, handler: fileURLToPath(new URL('./server/start-handler.ts', import.meta.url)) }],
         },

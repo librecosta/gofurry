@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { type QuickData } from '../src/quick-model'
 
-const key = 'gf-quick-access:INTL'
+const key = 'gofurry.start.quick-access.v1'
 const dialog = (page: Page) => page.locator('[data-quick-launcher]')
 const launch = (page: Page) => page.locator('[data-widget-trigger="quick-access"]')
 const action = (page: Page, name: string) => dialog(page).getByRole('button', { name, exact: true })
@@ -15,17 +15,18 @@ async function setup(page: Page, count = 12, layout = 'dock', side = 'right', en
   await page.route('https://**/*', route => route.abort())
   await page.addInitScript(({ key, count, layout, side, enabled, prefs }) => {
     localStorage.setItem('gofurry.cookieNotice', 'seen')
-    localStorage.setItem('gf-wallpaper:INTL', JSON.stringify({ version: 1, mode: 'off', source: 'official' }))
+    localStorage.setItem('gofurry.start.wallpaper.v1', JSON.stringify({ version: 1, mode: 'off', source: 'official' }))
     localStorage.setItem('gofurry.start.preferences.v1', JSON.stringify({ quickAccess: enabled, ...prefs }))
-    localStorage.setItem('gf-widget-rails:INTL', JSON.stringify({
-      version: 2, widgets: ['tools', 'quick-access'], layout, sidebarPosition: side, floatingPosition: 'bottom-' + side,
+    localStorage.setItem('gofurry.start.widgets.v1', JSON.stringify({
+      widgets: ['tools', 'quick-access'], layout, sidebarPosition: side, floatingPosition: 'bottom-' + side,
     }))
-    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ version: 2,
+    const ids = Array.from({ length: count }, (_, i) => 'q' + i)
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ folders: [], launcherOrder: ids, desktopIds: ids,
       sites: Array.from({ length: count }, (_, i) => ({ id: 'q' + i, name: count === 12 && i === 0 ? 'Bilibili' : 'Site ' + i, url: 'https://s' + i + '.example/' })),
     }))
   }, { key, count, layout, side, enabled, prefs })
   await page.goto('/start/')
-  await expect.poll(async () => (await saved(page)).version).toBe(4)
+  await expect(page.locator('[data-start-page]')).toBeVisible()
 }
 
 async function center(el: Locator): Promise<[number, number]> {
@@ -356,11 +357,11 @@ test('the add-only page accepts a drop at the end without replacing the add butt
   await expect(area.locator('[data-quick-manage]')).toBeVisible()
 })
 
-test('desktop and launcher share visible slots, pinned folder groups and member order after v3 migration', async ({ page }) => {
+test('desktop and launcher share visible slots, pinned folder groups and member order', async ({ page }) => {
   await page.addInitScript(key => {
     if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({
-      version: 3, sites: [...'ABCDEFG'].map(id => ({ id, name: id, url: 'https://' + id + '.example/' })),
-      launcherOrder: ['A', 'B', 'C', 'D', 'E', 'F', 'G'], folders: [], desktopOrder: ['C', 'F', 'D', 'A'],
+      sites: [...'ABCDEFG'].map(id => ({ id, name: id, url: 'https://' + id + '.example/' })),
+      launcherOrder: ['A', 'B', 'C', 'D', 'E', 'F', 'G'], folders: [], desktopIds: ['C', 'F', 'D', 'A'],
     }))
   }, key)
   await setup(page)

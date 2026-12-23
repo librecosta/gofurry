@@ -1,5 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { readStartColorTheme, type StartColorTheme } from './color-theme'
+import { useStartToast } from './ui/toast'
 import { createMaterialPreview } from './material-preview'
 import { readMaterialPreferences, readStartMaterial, type MaterialPreferences, type StartMaterial } from './start-materials'
 import { browserLocale, type Language, type Locale } from './i18n'
@@ -50,6 +51,7 @@ type Preferences = LayoutPreferences & {
 type Context = Omit<Preferences, 'materialPreferences'> & {
   materials: ReturnType<typeof createMaterialPreview>
   commitMaterials: () => void
+  storageWarning: () => void
   preview: boolean
   setLayout: (changes: Partial<LayoutPreferences>) => void
   setQuickAccess: (enabled: boolean) => void
@@ -75,32 +77,28 @@ export function toolbarPlacement(position: LayoutPreferences['toolbarPosition'])
 const key = 'gofurry.start.preferences.v1'
 const PreferencesContext = createContext<Context | null>(null)
 
-const cityKey = 'gf-weather-city:INTL'
-
 function cookie(name: string) {
   try { return document.cookie.split('; ').find(pair => pair.startsWith(name + '='))?.slice(name.length + 1) }
   catch { return undefined }
 }
 
-function initial(preview: boolean): Preferences {
-  let value: Partial<Preferences> = {}
-  let city: string | null = null
-  if (!preview) {
-    try {
-      city = localStorage.getItem(cityKey)
-      value = JSON.parse(localStorage.getItem(key) ?? '{}') ?? {}
-    } catch { /* Use defaults. */ }
-  }
-  const saved = (name: string) => preview ? undefined : cookie(name)
-  const theme = value.themePreference ?? saved('gf-theme')
-  const cityId = value.cityId === undefined ? city : value.cityId
+function readPreferences(): Partial<Preferences> | undefined {
+  // Missing or invalid data can be replaced. An inaccessible snapshot cannot.
+  let raw
+  try { raw = localStorage.getItem(key) } catch { return undefined }
+  if (!raw) return {}
+  try { return JSON.parse(raw) ?? {} } catch { return {} }
+}
+
+function initial(value: Partial<Preferences>, preview: boolean): Preferences {
+  const { themePreference: theme, cityId } = value
   return {
     language: preview ? 'en' : value.language === 'zh-Hans' || value.language === 'en' ? value.language
       : 'browser',
     themePreference: theme === 'dark' || theme === 'light' ? theme : 'system',
-    colorTheme: readStartColorTheme(value.colorTheme ?? saved('gf-start-color-theme-INTL')),
+    colorTheme: readStartColorTheme(value.colorTheme),
     materialPreferences: readMaterialPreferences(value.materialPreferences),
-    startMaterial: readStartMaterial(value.startMaterial ?? saved('gf-start-material-INTL')),
+    startMaterial: readStartMaterial(value.startMaterial),
     showLogo: value.showLogo !== false,
     toolbarPosition: corners.find(corner => corner === value.toolbarPosition) ?? 'top-right',
     avatarShape: value.avatarShape === 'circle' ? 'circle' : 'soft-square',
@@ -109,7 +107,7 @@ function initial(preview: boolean): Preferences {
     clockFormat: value.clockFormat === '12h' ? '12h' : '24h',
     showWeather: value.showWeather !== false,
     accountButton: value.accountButton === 'settings' ? 'settings' : 'avatar',
-    showHomepageEntry: typeof value.showHomepageEntry === 'boolean' ? value.showHomepageEntry : saved('gf-homepage-entry-INTL') !== '0',
+    showHomepageEntry: value.showHomepageEntry !== false,
     cityId: typeof cityId === 'string' && /^[1-9]\d{0,11}$/.test(cityId) ? cityId : null,
     searchMode: value.searchMode === 'typing' || value.searchMode === 'hidden' ? value.searchMode : 'visible',
     searchPosition: value.searchPosition === 'center' || value.searchPosition === 'bottom' ? value.searchPosition : 'upper',
@@ -123,14 +121,14 @@ function initial(preview: boolean): Preferences {
     quickSize: value.quickSize === 36 || value.quickSize === 56 ? value.quickSize : 44,
     showNames: value.showNames !== false,
     showAdd: value.showAdd === true,
-    quickAccess: typeof value.quickAccess === 'boolean' ? value.quickAccess : saved('gf-quick-access-INTL') === '1',
+    quickAccess: value.quickAccess === true,
   }
 }
 
 const dark = matchMedia('(prefers-color-scheme: dark)')
 
 export function StartPreferencesProvider({ preview, children }: { preview: boolean; children: ReactNode }) {
-  const [prefs, set] = useState(() => initial(preview))
+  const [prefs, set] = useState(() => initial(preview ? {} : readPreferences() ?? {}, preview))
   const [materials] = useState(() => createMaterialPreview(prefs.materialPreferences))
   const [systemDark, setSystemDark] = useState(dark.matches)
   const [browser, setBrowser] = useState(() => !preview && cookie('gf-start-zh') === '1' ? 'zh' : browserLocale())
@@ -157,52 +155,60 @@ export function StartPreferencesProvider({ preview, children }: { preview: boole
   useLayoutEffect(() => materials.dispose, [materials])
   useLayoutEffect(() => materials.activate(startMaterial, colorTheme), [materials, startMaterial, colorTheme])
 
-  function persist(value: Preferences) {
-    if (preview) return
-    try { localStorage.setItem(key, JSON.stringify(value)) } catch { /* In-memory changes still work. */ }
+  const toast = useStartToast()
+  const warned = useRef(false)
+  const storageWarning = () => {
+    if (warned.current || preview) return
+    warned.current = true
+    toast(locale === 'zh' ? '无法保存到本机，更改仅在本次使用中有效' : 'Could not save locally. Changes only apply to this session.', 'error')
   }
-  useLayoutEffect(() => {
-    persist(prefs)
-    const leave = () => {
-      const materialPreferences = materials.getValues()
-      if (prefs.materialPreferences !== materialPreferences) persist({ ...prefs, materialPreferences })
+  const previousMaterials = useRef(prefs.materialPreferences)
+  const update = (patch: Partial<Preferences>) => {
+    set(current => ({ ...current, ...patch }))
+    if (preview) return
+    const saved = readPreferences()
+    if (!saved) return storageWarning()
+    const latest = initial(saved, false)
+    const next = { ...latest, ...patch }
+    if (patch.materialPreferences) {
+      // A drag changes individual controls, not all five values across tabs.
+      const before = previousMaterials.current
+      const after = patch.materialPreferences
+      const merged = latest.materialPreferences
+      for (const glass of ['frosted', 'liquid', 'transparent'] as const) {
+        if (after[glass].transparency !== before[glass].transparency) merged[glass].transparency = after[glass].transparency
+      }
+      if (after.frosted.blur !== before.frosted.blur) merged.frosted.blur = after.frosted.blur
+      if (after.liquid.refraction !== before.liquid.refraction) merged.liquid.refraction = after.liquid.refraction
+      next.materialPreferences = merged
+      previousMaterials.current = after
     }
-    window.addEventListener('pagehide', leave)
-    return () => window.removeEventListener('pagehide', leave)
-  }, [prefs, preview, materials])
-
+    try { localStorage.setItem(key, JSON.stringify(next)) } catch { storageWarning() }
+  }
   const commitMaterials = useCallback(() => {
     const materialPreferences = materials.commit()
-    if (materialPreferences) set(current => ({ ...current, materialPreferences }))
-  }, [materials])
+    if (materialPreferences) update({ materialPreferences })
+  }, [materials, locale])
+  useLayoutEffect(() => {
+    window.addEventListener('pagehide', commitMaterials)
+    return () => window.removeEventListener('pagehide', commitMaterials)
+  }, [commitMaterials])
 
-  function save(name: string, value: string) {
-    if (preview) return
-    try {
-      document.cookie = name + '=' + value + '; Path=/; Max-Age=31536000; SameSite=Lax' + (location.protocol === 'https:' ? '; Secure' : '')
-    } catch { /* In-memory preferences still work. */ }
-  }
-  const update = (patch: Partial<Preferences>) => set(current => ({ ...current, ...patch }))
   return <PreferencesContext.Provider value={{
-    ...prefs, preview, theme, locale, materials, commitMaterials,
+    ...prefs, preview, storageWarning, theme, locale, materials, commitMaterials,
     setLanguage: language => {
       if (language === 'browser') setBrowser(browserLocale())
       update({ language })
     },
     setTheme: themePreference => update({ themePreference }),
     setLayout: update,
-    setQuickAccess: quickAccess => { save('gf-quick-access-INTL', quickAccess ? '1' : '0'); update({ quickAccess }) },
-    setColorTheme: colorTheme => { save('gf-start-color-theme-INTL', colorTheme); update({ colorTheme }) },
-    setStartMaterial: startMaterial => { commitMaterials(); save('gf-start-material-INTL', startMaterial); update({ startMaterial }) },
+    setQuickAccess: quickAccess => update({ quickAccess }),
+    setColorTheme: colorTheme => update({ colorTheme }),
+    setStartMaterial: startMaterial => { commitMaterials(); update({ startMaterial }) },
     setShowWeather: showWeather => update({ showWeather }),
     setAccountButton: accountButton => update({ accountButton }),
-    setShowHomepageEntry: showHomepageEntry => { save('gf-homepage-entry-INTL', showHomepageEntry ? '1' : '0'); update({ showHomepageEntry }) },
-    setCityId: cityId => {
-      if (!preview) {
-        try { if (cityId) localStorage.setItem(cityKey, cityId); else localStorage.removeItem(cityKey) } catch { /* Optional. */ }
-      }
-      update({ cityId })
-    },
+    setShowHomepageEntry: showHomepageEntry => update({ showHomepageEntry }),
+    setCityId: cityId => update({ cityId }),
   }}>{children}</PreferencesContext.Provider>
 }
 
