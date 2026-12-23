@@ -113,7 +113,7 @@ header .products { margin-left: 32px; }
 }
 bdi { max-width: 12em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .positioner { z-index: 12; }
-.popup, [role=alert] {
+.popup, .account [role=alert] {
   background: var(--surface);
   border: 1px solid var(--divider);
   border-radius: 12px;
@@ -125,7 +125,7 @@ bdi { max-width: 12em; overflow: hidden; text-overflow: ellipsis; white-space: n
   overflow: auto;
 }
 .popup { outline: 0; }
-[role=alert] { position: absolute; top: 66px; right: 12px; padding: 14px; }
+.account [role=alert] { position: absolute; top: 66px; right: 12px; padding: 14px; }
 .item {
   display: flex;
   justify-content: flex-start;
@@ -146,15 +146,14 @@ bdi { max-width: 12em; overflow: hidden; text-overflow: ellipsis; white-space: n
 
 .layout { display: grid; grid-template-columns: clamp(214px, 18vw, 264px) minmax(0, 1fr); flex: 1; }
 aside { background: var(--rail); border-right: 1px solid var(--divider); padding: 20px 14px; }
-.library a {
+.library > a {
   width: 100%;
   min-height: 42px;
   padding: 0 14px;
   justify-content: flex-start;
   gap: 11px;
   font-weight: 600;
-  color: var(--accent);
-  background: var(--selected);
+  &[aria-current] { color: var(--accent); background: var(--selected); }
 }
 main { flex: 1; display: flex; flex-direction: column; padding: 23px 32px; }
 .heading {

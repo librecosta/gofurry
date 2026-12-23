@@ -1,15 +1,40 @@
 # GoFurry Workspace
 
-[Workspace](../apps/workspace/) is a client-rendered React application for personal resources. Its [entry](../apps/workspace/src/main.tsx) owns the header, navigation drawer and gallery. The gallery is an empty state. It makes no resource requests and offers no uploads or folder operations.
+[Workspace](../apps/workspace/) is a client-rendered React application for personal resources. Its [entry](../apps/workspace/src/main.tsx) owns the header, navigation drawer and gallery. The gallery manages private folders. Image uploads are not available yet.
 
 ## Run and verify
 
 - Run `task dev` for same-origin account work. Open `/workspace/` on the configured Web origin. Stop with `task stop`.
 - `task dev:workspace` serves the isolated UI at http://127.0.0.1:17326/workspace/. This listener has no account backend. Use browser fixtures for signed states or use the integrated origin for sign-in. Stop with `task stop:workspace`.
 - `task check:workspace` checks the client and Vite configuration. It also runs in `task check:fast`. `task build:workspace` writes `apps/workspace/dist/`.
-- Run `pnpm --filter @gofurry/web build`, then `pnpm --filter @gofurry/web exec playwright test workspace.spec.ts` for production routing and browser checks with isolated account responses.
+- Run `pnpm --filter @gofurry/web build`, then `pnpm --filter @gofurry/web exec playwright test workspace.spec.ts folders.spec.ts` for production routing and browser checks with isolated account responses.
 
 Web mounts Workspace's Vite middleware during development. In production the [Nitro handler](../apps/web/server/workspace-handler.ts) serves the built shell without SSR or a separate process. Both normalize `/workspace` and `/workspace/index.html` to `/workspace/` with the query intact. Missing assets return 404. Only hashed assets under `/workspace/assets/` are immutable. Keep the shell private, unindexed and uncached. The script policy hashes the exact inline theme initializer.
+
+## Gallery and folders
+
+`/workspace/` shows all images across folders. It has an empty state until image assets exist. `?folder=root` selects the virtual root and `?folder=<uuid>` opens a folder. The root has no database row. Creating from All images places the folder at the root. One in-memory snapshot drives the tree, breadcrumbs and direct children. On a successful write the client reloads it. Deleting the current branch returns to its surviving parent. A missing bookmark falls back to root. A session change discards the snapshot, pending requests and drafts.
+
+### Private API
+
+The [folder handlers](../services/api/internal/gallery/folders.go) run under the [account session contract](accounts.md#browser-contract). Responses are `private, no-store`. Writes require the exact Origin and `X-GoFurry-Session`. Workspace sends the same tag on reads to reject a snapshot from a different login. Callers never supply an owner. A folder is `{"id":"<uuid>","parent_id":null,"name":"Sketches"}`.
+
+| Method | Path | Request and response |
+| --- | --- | --- |
+| GET | `/api/v1/gallery/folders` | Returns `{"folders":[…]}` for the current product account. |
+| POST | `/api/v1/gallery/folders` | Send `name` and optional `parent_id` (UUID or null). Returns the saved folder. |
+| PATCH | `/api/v1/gallery/folders/{id}` | Send at least one of `name` and `parent_id`. Omission keeps the parent. Null moves to root. Returns the saved folder. |
+| DELETE | `/api/v1/gallery/folders/{id}` | No body. Deletes the entire subtree atomically and returns 204. Confirm the affected descendants before sending. |
+
+Names are trimmed, NFC-normalized and limited to 1–64 Unicode code points and 256 UTF-8 bytes. Control characters and line separators are rejected. PostgreSQL 18 uses Unicode case folding for sibling uniqueness, including root siblings. All tiers allow 1,000 folders per account and 16 levels (top-level folders are level 1).
+
+Invalid input returns 400 (`invalid_request`, `invalid_folder_name`). Unknown and foreign folders or parents share 404 `folder_not_found`. Conflicts return 409 with `folder_name_taken`, `folder_cycle`, `folder_depth` or `folder_limit`. Session errors keep the existing account codes.
+
+### Ownership and lifecycle
+
+[gallery_folders](../services/api/migrations/202612230002_gallery_folders.sql) uses UUIDv7 IDs and references `users.id` (ApplicationAccountID). A composite foreign key keeps parent and child in the same account. The account lifecycle lock serializes validation and writes across sessions. A move checks the proposed ancestors and the height of the entire subtree. Closure blocks access while preserving folders for recovery. Final profile removal cascades to every folder. Refresh the existing [runtime grants](../deploy/database/grants.sql) after migration.
+
+Future images will have their own stable ID, an owning product account and a nullable folder reference. Object keys are independent of folder names and paths. Moves and renames involve no storage operations. Define image cleanup alongside asset storage before allowing deletion of folders containing images. No image or upload tables exist in this module yet.
 
 ## Account and preferences
 

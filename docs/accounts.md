@@ -38,6 +38,8 @@ Use same-origin requests. Keep these responses out of shared caches, HTML loader
 
 Main reads the profile after hydration. Start and [Workspace](workspace.md) use the same account client on mount. The localized `/account` shell is private and excluded from indexing. No user data is included in server-rendered HTML. Foreground tabs recheck after an account change or a return to the page. The `gf-account` channel only signals invalidation. Start keeps its search draft in the current tab across sign-in and consumes it on return. The UI Gallery uses isolated examples.
 
+[Workspace folders](workspace.md#gallery-and-folders) use the same session and lifecycle checks. They require an active product account outside the closure grace period.
+
 ## Membership
 
 Every signed-in profile, including `GET /api/v1/me` and display name updates, includes `"membership":{"product_tier":"free","ecosystem_tier":"none","effective_tier":"free"}`. Guests and accounts awaiting recovery have no membership in the response.

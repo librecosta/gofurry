@@ -80,7 +80,7 @@ export default defineConfig(({ command }) => {
           server.middlewares.use((req, res, next) => {
             // Nitro rewrites the authority. Forward these loopback routes before
             // that hop so the API sees the original Host and callback bytes.
-            if (localAPI && /^\/api\/v1\/(?:auth\/|me(?:[/?]|$))/.test(req.url ?? '')) {
+            if (localAPI && /^\/api\/v1\/(?:auth\/|gallery\/|me(?:[/?]|$))/.test(req.url ?? '')) {
               const upstream = request(localAPI, {
                 method: req.method, path: req.url, timeout: 10_000,
                 headers: Object.fromEntries(Object.entries(req.headers).filter(([key]) =>

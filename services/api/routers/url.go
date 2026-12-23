@@ -8,6 +8,7 @@ import (
 	"github.com/gofiber/fiber/v3/middleware/limiter"
 	"github.com/librecosta/gofurry/services/api/internal/account"
 	"github.com/librecosta/gofurry/services/api/internal/catalog"
+	"github.com/librecosta/gofurry/services/api/internal/gallery"
 	"github.com/librecosta/gofurry/services/api/internal/handlers"
 	"github.com/librecosta/gofurry/services/api/internal/middleware"
 	"github.com/librecosta/gofurry/services/api/internal/navigation"
@@ -27,6 +28,12 @@ func RegisterAccounts(app *fiber.App, s *account.Service) {
 	app.Post("/api/v1/me/avatar/uploads", private, s.Avatar)
 	app.Post("/api/v1/me/avatar/uploads/:upload_id/complete", private, s.Avatar)
 	app.Delete("/api/v1/me/avatar", private, s.Avatar)
+
+	const folders = "/api/v1/gallery/folders"
+	app.Get(folders, private, s.WithUser(gallery.List))
+	app.Post(folders, private, s.WithUser(gallery.Save))
+	app.Patch(folders+"/:id", private, s.WithUser(gallery.Save))
+	app.Delete(folders+"/:id", private, s.WithUser(gallery.Delete))
 }
 
 func registerURLs(v1 fiber.Router, visibility, backgrounds, suggestions, location, weather, cities, nearestCity fiber.Handler, shared *platform.Redis, directory *catalog.Service, yearbooks *yearbook.Service, discovery *navigation.Service, interactions fiber.Handler, interactionsEnabled bool, market catalog.ChannelMarket, showcase fiber.Handler, webReadToken string, logger zerolog.Logger) {

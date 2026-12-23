@@ -10,6 +10,10 @@ const profile: Signed = {
 const me = '**/api/v1/me'
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 
+test.beforeEach(async ({ page }) => {
+  await page.route('**/api/v1/gallery/folders', route => route.fulfill({ json: { folders: [] } }))
+})
+
 test('first visit keeps the account action clear of the notice on short screens', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 })
   await page.route(me, route => route.fulfill({ json: { authenticated: false } }))
@@ -157,7 +161,7 @@ test('mobile keyboard navigation, independent appearance and language', async ({
   await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark')
   await page.emulateMedia({ colorScheme: 'light' })
   await nav.press('Enter')
-  await expect(page.getByRole('dialog').getByRole('link', { name: 'Gallery' })).toBeVisible()
+  await expect(page.getByRole('dialog').getByRole('link', { name: 'All images' })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(nav).toBeFocused()
   await button(page, 'Appearance').click()

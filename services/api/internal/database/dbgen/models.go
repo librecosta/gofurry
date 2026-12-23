@@ -147,6 +147,15 @@ type CurrentGameAssetMigration struct {
 	Highlight     pgtype.Bool        `json:"highlight"`
 }
 
+type GalleryFolder struct {
+	ID        uuid.UUID          `json:"id"`
+	UserID    uuid.UUID          `json:"user_id"`
+	ParentID  *uuid.UUID         `json:"parent_id"`
+	Name      string             `json:"name"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
+}
+
 type Game struct {
 	ID                   uuid.UUID          `json:"id"`
 	PublicID             string             `json:"public_id"`

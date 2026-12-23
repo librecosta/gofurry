@@ -40,6 +40,7 @@ type Service struct {
 	pool                 *pgxpool.Pool
 	cache                *platform.Redis
 	client, continuation *identity.Client
+	validate             func(context.Context, identity.Secret, identity.Mode) (identity.Identity, error)
 	seal                 cipher.AEAD
 	origin, host         string
 	secure               bool
@@ -81,7 +82,7 @@ func New(cfg platform.IdentityConfig, pool *pgxpool.Pool, cache *platform.Redis)
 	if e != nil {
 		return nil, e
 	}
-	return &Service{identityAccountURL: issuer.JoinPath("account").String(), pool: pool, cache: cache, client: client, continuation: continuation, seal: seal, origin: cfg.Origin, host: u.Host, secure: !cfg.LoopbackHTTP}, nil
+	return &Service{identityAccountURL: issuer.JoinPath("account").String(), pool: pool, cache: cache, client: client, validate: client.Validate, continuation: continuation, seal: seal, origin: cfg.Origin, host: u.Host, secure: !cfg.LoopbackHTTP}, nil
 }
 
 func timestamp(t time.Time) pgtype.Timestamptz {

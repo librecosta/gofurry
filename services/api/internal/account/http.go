@@ -7,6 +7,7 @@ import (
 	json "encoding/json/v2"
 	"errors"
 	"time"
+	"uuid"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/middleware/requestid"
@@ -80,11 +81,16 @@ func profile(user dbgen.User, now time.Time) fiber.Map {
 	}
 }
 
+func sameOriginFetch(c fiber.Ctx) bool {
+	site := c.Get("Sec-Fetch-Site")
+	return site == "" || site == "same-origin" || site == "none"
+}
+
 func (s *Service) Me(c fiber.Ctx) error {
 	if s.read(c, sessionCookie) == "" {
 		return c.JSON(fiber.Map{"authenticated": false})
 	}
-	if site := c.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" && site != "none" {
+	if !sameOriginFetch(c) {
 		return failure(c, 403, "invalid_origin")
 	}
 	return s.access(c, "", "", nil)
@@ -125,6 +131,86 @@ func (s *Service) Closure(c fiber.Ctx) error {
 }
 
 func (s *Service) access(c fiber.Ctx, name, closure string, avatar *avatarAction) error {
+	return s.withSession(c, avatar, closure == "request", func(ctx context.Context, q *dbgen.Queries, a dbgen.AccountLifecycle, decision identity.Identity, tag string) (any, error) {
+		id := a.ID
+		now := time.Now()
+		if closure != "" {
+			// Check both issuer time and local time after waiting for the locks.
+			if !recent(decision.AuthenticatedAt, decision.CheckedAt) || !recent(decision.AuthenticatedAt, now) {
+				return nil, identity.ErrReauthenticate
+			}
+			until, err := q.SetClosure(ctx, dbgen.SetClosureParams{ID: id, Requested: closure == "request"})
+			if errors.Is(err, pgx.ErrNoRows) {
+				return nil, errBusy
+			}
+			if err != nil {
+				return nil, err
+			}
+			if until.Valid {
+				if err := q.InvalidateAvatarUploads(ctx, id); err != nil {
+					return nil, err
+				}
+				if err := q.EndUserSessions(ctx, id); err != nil {
+					return nil, err
+				}
+				return fiber.Map{"authenticated": false, "closure_at": until.Time.UTC()}, nil
+			}
+		} else if a.CloseAt.Valid {
+			if name != "" || avatar != nil {
+				return nil, errBlocked
+			}
+			return fiber.Map{"authenticated": false, "closure_at": a.CloseAt.Time.UTC(), "session_tag": tag}, nil
+		}
+		if avatar != nil {
+			u, err := q.LockAvatarUser(ctx, id)
+			if err != nil {
+				return nil, err
+			}
+			now = time.Now()
+			if !now.Before(decision.ValidUntil) {
+				return nil, errBusy
+			}
+			return s.avatars.change(ctx, q, u, *avatar, now)
+		}
+		u, err := q.GetUser(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		if name != "" {
+			u, err = rename(ctx, q, u, name)
+			if err != nil {
+				return nil, err
+			}
+		}
+		result := profile(u, time.Now())
+		result["identity_account_url"] = s.identityAccountURL
+		result["avatar"] = s.avatars.urls(u.AvatarPrefix)
+		result["session_tag"] = tag
+		return result, nil
+	})
+}
+
+// WithUser runs private resource work after authoritative validation, under the
+// lifecycle and session locks. Send the response only after a successful commit.
+func (s *Service) WithUser(handler func(fiber.Ctx, context.Context, *dbgen.Queries, uuid.UUID) (any, error)) fiber.Handler {
+	return func(c fiber.Ctx) error {
+		if !sameOriginFetch(c) {
+			return failure(c, 403, "invalid_origin")
+		}
+		return s.withSession(c, nil, false, func(ctx context.Context, q *dbgen.Queries, a dbgen.AccountLifecycle, _ identity.Identity, tag string) (any, error) {
+			if a.CloseAt.Valid {
+				return nil, errBlocked
+			}
+			// A foreground read may have been dispatched by a tab from a previous login.
+			if supplied := c.Get("X-GoFurry-Session"); c.Method() == "GET" && supplied != "" && supplied != tag {
+				return nil, errBusy
+			}
+			return handler(c, ctx, q, a.ID)
+		})
+	}
+}
+
+func (s *Service) withSession(c fiber.Ctx, avatar *avatarAction, closing bool, apply func(context.Context, *dbgen.Queries, dbgen.AccountLifecycle, identity.Identity, string) (any, error)) error {
 	handle := s.read(c, sessionCookie)
 	if handle == "" {
 		return failure(c, 401, "sign_in_required")
@@ -179,7 +265,7 @@ func (s *Service) access(c fiber.Ctx, name, closure string, avatar *avatarAction
 			}
 		}
 	}
-	var result fiber.Map
+	var result any
 	err = s.locked(ctx, row.UserID, false, func(q *dbgen.Queries, a dbgen.AccountLifecycle) error {
 		if a.State != "active" || a.CloseAt.Valid && !time.Now().Before(a.CloseAt.Time) {
 			return errBlocked
@@ -197,64 +283,13 @@ func (s *Service) access(c fiber.Ctx, name, closure string, avatar *avatarAction
 		if id != row.UserID || !now.Before(decision.ValidUntil) {
 			return errBusy
 		}
-		if closure != "" {
-			// Check both issuer time and local time after waiting for the locks.
-			if !recent(decision.AuthenticatedAt, decision.CheckedAt) || !recent(decision.AuthenticatedAt, now) {
-				return identity.ErrReauthenticate
-			}
-			until, err := q.SetClosure(ctx, dbgen.SetClosureParams{ID: id, Requested: closure == "request"})
-			if errors.Is(err, pgx.ErrNoRows) {
-				return errBusy
-			}
-			if err != nil {
-				return err
-			}
-			if until.Valid {
-				if err := q.InvalidateAvatarUploads(ctx, id); err != nil {
-					return err
-				}
-				if err := q.EndUserSessions(ctx, id); err != nil {
-					return err
-				}
-				result = fiber.Map{"authenticated": false, "closure_at": until.Time.UTC()}
-				return nil
-			}
-		} else if a.CloseAt.Valid {
-			if name != "" || avatar != nil {
-				return errBlocked
-			}
-			result = fiber.Map{"authenticated": false, "closure_at": a.CloseAt.Time.UTC(), "session_tag": tag}
-			return nil
-		}
-		if avatar != nil {
-			u, err := q.LockAvatarUser(ctx, id)
-			if err != nil {
-				return err
-			}
-			now = time.Now()
-			if !now.Before(decision.ValidUntil) {
-				return errBusy
-			}
-			result, err = s.avatars.change(ctx, q, u, *avatar, now)
-			return err
-		}
-		u, err := q.GetUser(ctx, id)
-		if err != nil {
-			return err
-		}
-		if name != "" {
-			u, err = rename(ctx, q, u, name)
-			if err != nil {
-				return err
-			}
-		}
-		result = profile(u, time.Now())
-		result["identity_account_url"] = s.identityAccountURL
-		result["avatar"] = s.avatars.urls(u.AvatarPrefix)
-		result["session_tag"] = tag
-		return nil
+		result, err = apply(ctx, q, a, decision, tag)
+		return err
 	})
+	var problem *fiber.Error
 	switch {
+	case errors.As(err, &problem):
+		return failure(c, problem.Code, problem.Message)
 	case errors.Is(err, identity.ErrReauthenticate):
 		return failure(c, 401, "reauthentication_required")
 	case errors.Is(err, errAvatarProof):
@@ -274,10 +309,13 @@ func (s *Service) access(c fiber.Ctx, name, closure string, avatar *avatarAction
 	case err != nil:
 		return failure(c, 503, "account_unavailable")
 	}
-	if closure == "request" {
+	if closing {
 		s.cookie(c, sessionCookie, "", time.Unix(1, 0))
 	} else {
 		s.cookie(c, sessionCookie, handle, row.ExpiresAt.Time)
+	}
+	if result == nil {
+		return c.SendStatus(204)
 	}
 	return c.JSON(result)
 }
