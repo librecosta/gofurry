@@ -384,7 +384,8 @@ navigation:
   await waitFor(() => status(fixtures.SFW.web + '/games/collections/' + fixtures.SFW.gameCollection + '/fox-volumes', 503), 'Collection SSR database-outage status')
   const sitemap = await fetch(fixtures.SFW.web + '/sitemap.xml')
   if (sitemap.status !== 503 || (await sitemap.text()).includes('<urlset')) throw new Error('Incomplete sitemap during database outage')
-  if (!(await status(fixtures.SFW.web + '/start', 200))) throw new Error('Database outage affected Start SSR')
+  if (!(await status(fixtures.SFW.web + '/start', 308))) throw new Error('Database outage affected the Start redirect')
+  if (!(await status(fixtures.SFW.web + '/start/', 200))) throw new Error('Database outage affected the Start document')
   run('docker', ['unpause', container])
   paused = false
   await waitFor(() => status(apiDetail, 200), 'API database recovery')
