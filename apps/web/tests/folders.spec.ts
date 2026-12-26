@@ -40,12 +40,13 @@ test('one folder tree follows create, history, rename, move and recursive deleti
   const main = page.getByRole('main')
   const side = page.getByRole('complementary')
   const modal = page.getByRole('dialog')
+  const field = main.getByRole('textbox', { name: 'Folder name' })
   const heading = (name: string) => main.getByRole('heading', { level: 1, name, exact: true })
   const card = (name: string) => main.locator('.cards').getByRole('link', { name, exact: true })
   async function create(name: string) {
     await main.getByRole('button', { name: 'New folder' }).click()
-    await modal.getByRole('textbox').fill(name)
-    await modal.getByRole('button', { name: 'Create' }).click()
+    await field.fill(name)
+    await field.press('Enter')
     await expect(card(name)).toBeVisible()
   }
   async function action(name: string, kind: string) {
@@ -54,9 +55,11 @@ test('one folder tree follows create, history, rename, move and recursive deleti
   }
   await page.goto('/workspace/gallery/')
   await main.getByRole('button', { name: 'New folder' }).press('Enter')
-  await expect(modal.getByRole('textbox')).toBeFocused()
+  await expect(field).toBeFocused()
   await page.keyboard.press('Escape')
+  await expect(field).toHaveCount(0)
   await expect(heading('Gallery')).toBeFocused()
+  expect(folders).toHaveLength(0)
   await create('Foxes')
   await expect(page).toHaveURL('/workspace/gallery/?folder=root')
   await create('Sketches')
@@ -74,11 +77,13 @@ test('one folder tree follows create, history, rename, move and recursive deleti
   await page.goForward()
   await expect(page).toHaveURL(url)
   await action('Winter', 'Rename')
-  await modal.getByRole('textbox').fill('Snow')
-  await modal.getByRole('button', { name: 'Save' }).click()
+  await expect(field).toBeFocused()
+  await expect(field).toHaveValue('Winter')
+  await field.fill('Snow')
+  await field.press('Enter')
   await expect(heading('Snow')).toBeVisible()
   await action('Snow', 'Move')
-  await modal.getByRole('combobox').selectOption({ label: 'Sketches' })
+  await modal.getByRole('button', { name: 'Sketches', exact: true }).click()
   await modal.getByRole('button', { name: 'Move', exact: true }).click()
   const crumbs = page.getByRole('navigation', { name: 'Folder path' })
   await expect(crumbs.getByRole('link')).toHaveText(['Root', 'Sketches', 'Snow'])
@@ -163,4 +168,185 @@ test('collapsing a long library preserves the branch, selection and scroll offse
   expect(await list.evaluate(node => node.scrollTop)).toBe(offset)
   await expect(page).toHaveURL('/workspace/gallery/?folder=art')
   expect(reads).toBe(1)
+})
+
+test('inline names handle composition, blur, cancellation and edits after server errors', async ({
+  page,
+}) => {
+  const rows = [{ id: 'a', name: 'Studio', parent_id: null }]
+  const calls: string[] = []
+  await page.route(endpoint, r => {
+    const req = r.request()
+    if (req.method() === 'GET') return r.fulfill({ json: { folders: rows } })
+    const { name } = req.postDataJSON()
+    calls.push(name)
+    if (name === 'Error') return r.fulfill({ status: 503, json: {} })
+    if (name === 'Studio')
+      return r.fulfill({ status: 409, json: { error: { message: 'folder_name_taken' } } })
+    const folder = { id: 'b', name, parent_id: null }
+    rows.push(folder)
+    return r.fulfill({ json: folder })
+  })
+  await page.goto('/workspace/gallery/?folder=root')
+  const side = page.getByRole('complementary')
+  const field = side.getByRole('textbox', { name: 'Folder name' })
+  const create = side.getByRole('button', { name: 'New folder' })
+  await create.click()
+  await field.blur()
+  await expect(field).toHaveCount(0)
+  await create.click()
+  await field.fill('白狼')
+  await field.dispatchEvent('compositionstart')
+  await field.press('Enter')
+  await expect(field).toBeFocused()
+  await field.dispatchEvent('compositionend')
+  await field.press('Escape')
+  expect(calls).toHaveLength(0)
+  await create.click()
+  await field.fill('Studio')
+  await field.press('Enter')
+  await expect(side.getByRole('alert')).toContainText('already')
+  await expect(field).toHaveValue('Studio')
+  await field.fill('Error')
+  await field.blur()
+  await expect(side.getByRole('alert')).toContainText('Could not')
+  await expect(field).toHaveValue('Error')
+  await field.fill('白狼')
+  await field.blur()
+  await expect(side.getByRole('link', { name: '白狼' })).toBeVisible()
+  await side.getByRole('button', { name: 'Folder actions Studio' }).click()
+  await page.getByRole('menuitem', { name: 'Rename' }).click()
+  await expect(field).toBeFocused()
+  expect(await field.evaluate((el: HTMLInputElement) => el.selectionEnd! - el.selectionStart!)).toBe(6)
+  await field.press('Enter')
+  await expect(field).toHaveCount(0)
+  expect(calls).toEqual(['Studio', 'Error', '白狼'])
+})
+
+test('folder drops guard cycles, depth and same parents, expand on dwell and support root', async ({
+  page,
+}) => {
+  const folders = [
+    { id: 'a', name: 'Art', parent_id: null },
+    { id: 'b', name: 'Beach', parent_id: null },
+    { id: 'c', name: 'Coast', parent_id: 'a' },
+    ...Array.from({ length: 15 }, (_, i) => ({
+      id: 'd' + i,
+      name: 'D' + i,
+      parent_id: i ? 'd' + (i - 1) : null,
+    })),
+  ]
+  const writes: string[] = []
+  await page.route(endpoint, r => {
+    const req = r.request()
+    if (req.method() === 'GET') return r.fulfill({ json: { folders } })
+    const id = req.url().split('/').pop()!
+    const row = folders.find(f => f.id === id)!
+    row.parent_id = req.postDataJSON().parent_id
+    writes.push(id + '->' + row.parent_id)
+    return r.fulfill({ json: row })
+  })
+  await page.goto('/workspace/gallery/?folder=root')
+  const side = page.getByRole('complementary'),
+    main = page.getByRole('main')
+  const link = (name: string) => side.getByRole('link', { name, exact: true })
+  const card = (name: string) => main.locator('.cards').getByRole('link', { name, exact: true })
+  await side.getByRole('button', { name: 'Folder actions Art' }).click()
+  await page.getByRole('menuitem', { name: 'Move' }).click()
+  const modal = page.getByRole('dialog')
+  const dest = (name: string) => modal.getByRole('button', { name, exact: true })
+  await expect(dest('Art')).toBeDisabled()
+  await expect(dest('Root')).toBeDisabled()
+  await dest('Expand Art').press('Enter')
+  await expect(dest('Coast')).toBeDisabled()
+  await dest('Expand D0').press('Enter')
+  for (let i = 1; i <= 13; i++) await dest('Expand D' + i).click()
+  await expect(dest('D14')).toBeDisabled()
+  await dest('Cancel').click()
+  await card('Art').dragTo(link('Art'))
+  await card('Art').dragTo(link('Root'))
+  await link('Beach').hover()
+  await page.mouse.down()
+  await link('Art').hover()
+  await expect(link('Coast')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.mouse.up()
+  await link('Art').dragTo(link('Coast'))
+  expect(writes).toHaveLength(0)
+  await card('Beach').dragTo(link('Art'))
+  await expect(card('Beach')).toHaveCount(0)
+  await link('Beach').dragTo(link('Root'))
+  await expect(card('Beach')).toBeVisible()
+  await card('Beach').dragTo(card('Art'))
+  await expect(card('Beach')).toHaveCount(0)
+  expect(writes).toEqual(['b->a', 'b->null', 'b->a'])
+  await card('Art').click()
+  await expect(page.getByRole('heading', { name: 'Art' })).toBeVisible()
+})
+
+test('a folder drag near the sidebar edge scrolls without navigation or a write', async ({ page }) => {
+  const folders = Array.from({ length: 60 }, (_, i) => ({
+    id: String(i),
+    name: 'Album ' + i,
+    parent_id: null,
+  }))
+  let writes = 0
+  await page.route(endpoint, r => {
+    if (r.request().method() !== 'GET') writes++
+    return r.fulfill({ json: { folders } })
+  })
+  await page.goto('/workspace/gallery/?folder=root')
+  const source = page.locator('.cards a').first()
+  await source.hover()
+  const scroller = page.locator('[data-sidebar-scroll]')
+  const rect = (await scroller.boundingBox())!
+  await page.mouse.down()
+  await page.mouse.move(114, rect.y + rect.height - 10)
+  await expect.poll(() => scroller.evaluate(e => e.scrollTop)).toBeGreaterThan(50)
+  await page.keyboard.press('Escape')
+  await page.mouse.up()
+  await expect(page.locator('[data-drop]')).toHaveCount(0)
+  await expect(page).toHaveURL('/workspace/gallery/?folder=root')
+  expect(writes).toBe(0)
+})
+
+test.describe('touch folder management', () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test('tap to rename and choose a nested destination without dragging', async ({ page }) => {
+    const long = '海边与山野'.repeat(12)
+    const folder = { id: 'source', name: 'Forest', parent_id: null }
+    const folders = [folder, { id: 'p', name: 'Art', parent_id: null }, { id: 'q', name: long, parent_id: 'p' }]
+    const changes: object[] = []
+    await page.route(endpoint, route => {
+      const request = route.request()
+      if (request.method() === 'GET') return route.fulfill({ json: { folders } })
+      changes.push(request.postDataJSON())
+      Object.assign(folder, request.postDataJSON())
+      return route.fulfill({ json: folder })
+    })
+    await page.goto('/workspace/gallery/?folder=root')
+    const main = page.getByRole('main')
+    const dialog = page.getByRole('dialog')
+    await main.getByRole('button', { name: 'Folder actions Forest' }).tap()
+    await page.getByRole('menuitem', { name: 'Rename' }).tap()
+    await main.getByRole('textbox', { name: 'Folder name' }).fill('Ocean')
+    await main.getByRole('button', { name: 'Save', exact: true }).tap()
+    const move = async () => {
+      await main.getByRole('button', { name: 'Folder actions Ocean' }).tap()
+      await page.getByRole('menuitem', { name: 'Move' }).tap()
+      await dialog.getByRole('button', { name: 'Expand Art' }).tap()
+      const destination = dialog.getByRole('button', { name: long })
+      await destination.tap()
+      await expect(destination).toHaveAttribute('aria-pressed', 'true')
+      expect(await dialog.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
+    }
+    await move()
+    await dialog.getByRole('button', { name: 'Cancel' }).tap()
+    expect(changes).toEqual([{ name: 'Ocean' }])
+    await move()
+    await dialog.getByRole('button', { name: 'Move', exact: true }).tap()
+    await expect(main.getByRole('link', { name: 'Ocean' })).toHaveCount(0)
+    expect(changes).toEqual([{ name: 'Ocean' }, { parent_id: 'q' }])
+  })
 })

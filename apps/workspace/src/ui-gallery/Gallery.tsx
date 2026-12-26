@@ -3,6 +3,7 @@ import { Preferences } from '../app/shell/menus'
 import { usePreferences } from '../i18n/preferences'
 import { PageHeader } from '../ui/components/Layout'
 import symbol from '../assets/symbol.svg'
+import { Controls, FolderSamples, UploadSamples } from './GalleryControls'
 import { Foundations } from './Foundations'
 import { Actions, Feedback, PreferenceSamples, Identity, Layout, Navigation, SampleShell } from './Samples'
 import styles from './Gallery.module.scss'
@@ -71,6 +72,27 @@ const sections = [
     '反馈提示',
     'Hover or use Tab to show a tooltip. Press Escape to dismiss it.',
     '悬停或按 Tab 显示提示，按 Escape 关闭。',
+  ],
+  [
+    'controls',
+    'Inputs & menus',
+    '输入与菜单',
+    'Try hover, click, Tab and arrow keys.',
+    '悬停、点击或使用 Tab 和方向键对照控件状态。',
+  ],
+  [
+    'folders',
+    'Folders & drag',
+    '文件夹与拖拽',
+    'Try editing or picking a destination for Forest. Only local examples change.',
+    '试用原位编辑或为 Forest 选择目标。操作只更改本地示例。',
+  ],
+  [
+    'uploads',
+    'Upload review',
+    '上传确认',
+    'Add or drop local files. Confirming closes the example without uploading.',
+    '可以继续选择或拖入文件。确认仅关闭示例，不会上传。',
   ],
   [
     'layout',
@@ -143,6 +165,12 @@ export default function Gallery() {
             <PreferenceSamples preferences={preferences} />
           ) : key === 'feedback' ? (
             <Feedback locale={locale} />
+          ) : key === 'controls' ? (
+            <Controls locale={locale} />
+          ) : key === 'folders' ? (
+            <FolderSamples locale={locale} />
+          ) : key === 'uploads' ? (
+            <UploadSamples locale={locale} />
           ) : key === 'layout' ? (
             <Layout preferences={preferences} />
           ) : (

@@ -166,6 +166,24 @@
     min-width: 0;
   }
 }
+.inputs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  gap: var(--space-4);
+  input {
+    margin-top: var(--space-2);
+  }
+}
+.example {
+  max-width: 380px;
+}
+.target {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--menu-radius);
+}
 .frame {
   max-width: 100%;
   height: 440px;

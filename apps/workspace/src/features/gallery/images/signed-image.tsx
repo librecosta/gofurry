@@ -57,6 +57,7 @@ export function SignedImage({ collection, image, locale, use }: { use: Exclude<U
         </span>
       ) : url ? (
         <img
+          draggable={false}
           alt={image.original_filename}
           referrerPolicy="no-referrer"
           decoding="async"

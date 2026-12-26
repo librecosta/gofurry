@@ -163,23 +163,13 @@
     justify-content: flex-start;
     margin: 2px 0;
   }
-  select {
-    width: 100%;
-    border: 1px solid var(--divider);
-    border-radius: 6px;
-    padding: 8px;
-    font: inherit;
-    color: inherit;
-    background: var(--surface);
-    margin-block: 10px;
-  }
-  form:not(.metadata) div {
+  form:not(.metadata) > div {
     display: flex;
     gap: 10px;
     justify-content: flex-end;
     margin-top: 12px;
   }
-  form:not(.metadata) div button:last-child {
+  form:not(.metadata) > div button:last-child {
     background: var(--rail);
   }
 }

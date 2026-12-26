@@ -17,12 +17,13 @@ import type { Collection, Picture } from './images'
 import { SignedImage } from './signed-image'
 import { galleryText } from '../folders/gallery-text'
 import { imageText } from './image-text'
+import { FolderPicker } from '../folders/FolderPicker'
 import { root } from '../folders/folders'
 import { Metadata, Failure } from '../organize/tags'
 import { problem } from '../organize/organize'
 import { organizeText } from '../organize/organize-text'
 import { PencilSimpleIcon } from '@phosphor-icons/react/dist/csr/PencilSimple'
-import { bytes } from '../uploads/uploads'
+import { bytes } from '../uploads/bytes'
 
 type Props = { collection: Collection; image: Picture; locale: Locale }
 
@@ -33,6 +34,7 @@ function Details({ collection, image, locale }: Props) {
   const [action, setAction] = useState<'move' | 'delete' | 'edit'>()
   const tools = organizeText[locale]
   const tags = collection.library.tags.filter(row => image.tag_ids?.includes(row.id))
+  const [destination, setDestination] = useState(image.folder_id ?? root)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const controller = useRef<AbortController | null>(null)
@@ -121,23 +123,21 @@ function Details({ collection, image, locale }: Props) {
             <form
               onSubmit={e => {
                 e.preventDefault()
-                void submit(action, String(new FormData(e.currentTarget).get('target')))
+                if (action !== 'move' || destination !== (image.folder_id ?? root))
+                  void submit(action, destination)
               }}
             >
               {action === 'delete' ? (
                 <p>{text.remove}</p>
               ) : (
-                <label>
-                  {labels.destination}
-                  <select name="target" defaultValue={image.folder_id ?? root} disabled={busy}>
-                    <option value={root}>{labels.root}</option>
-                    {gallery.tree.descendants(root).map(item => (
-                      <option key={item.id} value={item.id}>
-                        {folderName(item.id)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <FolderPicker
+                  locale={locale}
+                  tree={gallery.tree}
+                  value={destination}
+                  onChange={setDestination}
+                  disabled={busy}
+                  allowed={id => id !== (image.folder_id ?? root)}
+                />
               )}
               <div>
                 <button
@@ -150,7 +150,11 @@ function Details({ collection, image, locale }: Props) {
                 >
                   {labels.cancel}
                 </button>
-                <button type="submit" disabled={busy} data-danger={action === 'delete'}>
+                <button
+                  type="submit"
+                  disabled={busy || (action === 'move' && destination === (image.folder_id ?? root))}
+                  data-danger={action === 'delete'}
+                >
                   {labels[action]}
                 </button>
               </div>
@@ -165,7 +169,13 @@ function Details({ collection, image, locale }: Props) {
                 <DownloadSimpleIcon />
                 {text.download}
               </button>
-              <button disabled={busy} onClick={() => setAction('move')}>
+              <button
+                disabled={busy}
+                onClick={() => {
+                  setDestination(image.folder_id ?? root)
+                  setAction('move')
+                }}
+              >
                 <FolderSimpleIcon />
                 {labels.move}
               </button>
@@ -238,7 +248,12 @@ export function Viewer(props: Props) {
           className="viewer"
           data-full={full}
           onKeyDown={e => {
-            if (e.target instanceof HTMLSelectElement || e.target instanceof HTMLInputElement) return
+            if (
+              e.target instanceof HTMLSelectElement ||
+              e.target instanceof HTMLInputElement ||
+              (e.target as Element).closest('form')
+            )
+              return
             if (e.key === 'ArrowLeft') prev()
             else if (e.key === 'ArrowRight') next()
             else if (e.key === '+' || e.key === '=') scale(0.5)

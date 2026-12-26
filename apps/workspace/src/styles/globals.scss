@@ -45,6 +45,23 @@ p {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
+// Text controls use one border. Actions keep a separate keyboard indicator.
+:where(.editor, .metadata, .search-tools, .viewer) :is(input:not([type='checkbox']), textarea, select):focus {
+  outline: 0;
+}
+@media (forced-colors: active) {
+  :root {
+    --focus: Highlight;
+    --control-focus-border: Highlight;
+  }
+  :focus-visible {
+    outline-color: Highlight;
+  }
+  .popup .item[data-highlighted] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
 svg {
   width: var(--icon-default);
   height: var(--icon-default);
@@ -80,20 +97,44 @@ bdi {
   border: 1px solid var(--divider);
   border-radius: 12px;
   box-shadow: var(--shadow-floating);
-  padding: 5px;
+  padding: var(--menu-padding);
+  display: flex;
+  flex-direction: column;
+  gap: var(--menu-gap);
   min-width: 170px;
   max-width: min(250px, var(--available-width, 90vw));
   max-height: var(--available-height);
   overflow: auto;
-}
-.popup {
-  outline: 0;
+  .item {
+    border-radius: var(--menu-radius);
+    &:focus-visible {
+      outline: 1px solid var(--focus);
+      outline-offset: -1px;
+    }
+    &[data-danger='true'] {
+      color: var(--danger);
+    }
+    &[data-highlighted][data-danger='true'] {
+      background: var(--drop-invalid);
+    }
+    &[aria-current] {
+      background: var(--selected);
+      color: var(--accent);
+    }
+  }
+  hr {
+    margin: calc(var(--menu-padding) - var(--menu-gap)) 0;
+  }
+  &:focus {
+    outline: 0;
+  }
 }
 .item {
   display: flex;
+  flex: none;
   justify-content: flex-start;
   min-height: 40px;
-  padding: 6px 12px;
+  padding: var(--menu-padding) var(--space-4);
   outline: none;
   svg {
     width: 18px;

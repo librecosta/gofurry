@@ -20,6 +20,7 @@ const semantics = [
   'canvas surface sidebar elevated overlay',
   'text text-secondary text-muted text-disabled text-inverse link',
   'border border-subtle divider focus',
+  'control-border control-hover-border control-focus-border drop-target drop-invalid',
   'hover active selected disabled accent accent-foreground',
   'danger warning success info',
 ]
@@ -47,8 +48,8 @@ const sizes = [
   'sidebar-footer',
   'shell-rule',
 ]
-const radii = ['radius-small', 'radius-control', 'radius-overlay', 'radius-round']
-const spaces = Array.from({ length: 8 }, (_, i) => 'space-' + (i + 1))
+const radii = ['radius-small', 'radius-control', 'radius-overlay', 'radius-round', 'menu-radius']
+const spaces = [...Array.from({ length: 8 }, (_, i) => 'space-' + (i + 1)), 'menu-padding', 'menu-gap']
 
 export function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -112,8 +113,8 @@ export function Foundations({ section, locale, theme }: { section: string; local
         ? ['中性色', '品牌强调色', '反馈色']
         : ['Neutrals', 'Brand accent', 'Feedback']
       : zh
-        ? ['背景与表面', '文字', '边界与焦点', '交互状态', '反馈']
-        : ['Surfaces', 'Text', 'Borders & focus', 'Interaction', 'Feedback']
+        ? ['背景与表面', '文字', '边界与焦点', '控件与拖放', '交互状态', '反馈']
+        : ['Surfaces', 'Text', 'Borders & focus', 'Controls & drop targets', 'Interaction', 'Feedback']
     return (base ? palette : semantics).map((line, i) => (
       <Group key={line} title={titles[i]}>
         <div className={styles.swatches}>

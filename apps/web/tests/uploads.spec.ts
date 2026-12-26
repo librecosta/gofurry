@@ -14,7 +14,9 @@ const profile = {
 }
 const variants = ['original', 'thumbnail', 'preview'] as const
 const digest = (b: Buffer) => createHash('sha256').update(b).digest('hex')
-const select = (page: Page) => page.locator('input[type=file]')
+const select = (page: Page) => page.locator('.drop input[type=file]')
+const confirmUpload = (page: Page, count: number) =>
+  page.getByRole('dialog').getByRole('button', { name: 'Upload (' + count + ')', exact: true }).click()
 
 async function fixture(page: Page) {
   const requests: any[] = []
@@ -119,6 +121,7 @@ test('process real stills, keep original bytes and destination across navigation
   const picker = page.waitForEvent('filechooser')
   await page.getByRole('button', { name: 'Upload images' }).click()
   await (await picker).setFiles(files)
+  await confirmUpload(page, names.length)
   await page.getByRole('link', { name: 'All images' }).click()
   await expect(page.getByText('Uploaded', { exact: true })).toHaveCount(names.length)
   for (const [index, name] of names.entries()) {
@@ -149,6 +152,7 @@ test('independent retry, cancel, duplicates, quota and session reset', async ({ 
   const f = await fixture(page)
   f.fault(true)
   await select(page).setInputFiles(file('still.png'))
+  await confirmUpload(page, 1)
   await expect(page.getByText('Upload failed')).toBeVisible()
   f.fault(false)
   await page.getByRole('button', { name: 'Retry' }).click()
@@ -156,10 +160,12 @@ test('independent retry, cancel, duplicates, quota and session reset', async ({ 
   expect(f.transfers).toEqual([...variants, 'preview'])
   expect(f.requests).toHaveLength(1)
   await select(page).setInputFiles(['duplicate', 'full'].map((name) => ({ ...file('still.png'), name })))
+  await confirmUpload(page, 2)
   await expect(page.getByText(/Already in/)).toContainText('Winter')
   await expect(page.getByText('Not enough storage')).toBeVisible()
   f.fault(true)
   await select(page).setInputFiles(file('still.webp'))
+  await confirmUpload(page, 1)
   await expect(page.getByText('Upload failed')).toBeVisible()
   await page.locator('li').filter({ hasText: 'still.webp' }).getByText('Cancel').click()
   await expect.poll(f.cancelled).toBe(1)
@@ -178,6 +184,7 @@ test('mobile drop, canvas fallback, animation and corrupt files', async ({ page 
     },
     [...sample('still.png')],
   )
+  await confirmUpload(page, 1)
   await expect(page.getByText('Uploaded', { exact: true })).toBeVisible()
   await page.evaluate(() => {
     const original = HTMLCanvasElement.prototype.toBlob
@@ -189,7 +196,9 @@ test('mobile drop, canvas fallback, animation and corrupt files', async ({ page 
     ...['motion.gif', 'motion.png', 'motion.webp', 'motion.avif', 'still.png'].map(file),
     { ...file('still.png'), buffer: Buffer.of(1, 2, 3) },
   ])
-  await expect(page.getByText(/Unsupported, damaged/)).toHaveCount(6)
+  await expect(page.getByText(/Unsupported, damaged/)).toHaveCount(5)
+  await confirmUpload(page, 1)
+  await expect(page.locator('.uploads').getByText(/Unsupported, damaged/)).toHaveCount(1)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(340)
 })
 
@@ -204,6 +213,7 @@ test('limits, queue cancellation and in-flight session changes', async ({ page }
     await route.abort().catch(() => {})
   })
   await select(page).setInputFiles(['still.webp', 'still.png', 'exif6.jpg', 'still.avif'].map(file))
+  await confirmUpload(page, 4)
   await expect.poll(() => puts).toBe(2)
   await expect(page.getByText('Queued', { exact: true })).toHaveCount(2)
   await page.locator('.uploads li').filter({ hasText: 'exif6.jpg' }).getByText('Cancel').click()
@@ -222,16 +232,19 @@ test('reject over-limit files before decode and preserve transparency and orient
   huge.writeUInt32BE(6000, 20)
   await select(page).setInputFiles([{ ...file('still.png'), buffer: huge }])
   await expect(page.getByText(/Unsupported, damaged/)).toHaveCount(1)
-  await select(page).evaluate((el) => {
+  await page.getByRole('dialog').locator('input[type=file]').evaluate((el) => {
     const dt = new DataTransfer()
     dt.items.add(new File([new ArrayBuffer(50 * 1024 * 1024 + 1)], 'too-large.png'))
     const input = el as HTMLInputElement
     input.files = dt.files
     input.dispatchEvent(new Event('change', { bubbles: true }))
   })
-  await expect(page.getByText(/Unsupported, damaged/)).toHaveCount(2)
+  await expect(page.getByText('File exceeds 50 MiB')).toHaveCount(1)
+  await expect(page.getByRole('button', { name: 'Upload (0)' })).toBeDisabled()
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click()
   expect(f.requests).toHaveLength(0)
   await select(page).setInputFiles(['still.png', 'still.webp', 'exif2.jpg', 'exif6.jpg'].map(file))
+  await confirmUpload(page, 4)
   await expect(page.getByText('Uploaded', { exact: true })).toHaveCount(4)
   for (const [i, x, y] of [
     [1, 40, 20],
@@ -263,6 +276,7 @@ test('an active upload outlives the gallery view but never the login', async ({ 
     await route.fallback()
   }, { times: 1 })
   await select(page).setInputFiles(file('still.png'))
+  await confirmUpload(page, 1)
   await expect(page.getByRole('progressbar')).toBeVisible()
   for (const name of ['Collapse sidebar', 'Expand sidebar']) {
     await page.getByRole('button', { name }).click()
@@ -284,4 +298,80 @@ test('an active upload outlives the gallery view but never the login', async ({ 
   await page.getByRole('link', { name: 'Gallery', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Upload images' })).toBeEnabled()
   await expect(page.locator('.uploads li')).toHaveCount(0)
+})
+
+test('review stays local through drop, append, removal, cancellation and destination changes', async ({
+  page,
+}) => {
+  const f = await fixture(page)
+  const dialog = page.getByRole('dialog')
+  const drop = async (inDialog: boolean, names: string[]) => {
+    await (inDialog ? dialog : page.locator('.drop')).evaluate(
+      (el, { bytes, names }) => {
+        const dataTransfer = new DataTransfer()
+        for (const name of names) dataTransfer.items.add(new File([new Uint8Array(bytes)], name))
+        el.dispatchEvent(new DragEvent('drop', { dataTransfer, bubbles: true, cancelable: true }))
+      },
+      { bytes: [...sample('still.png')], names },
+    )
+  }
+  // A link drag can also advertise file data. Never import a private URL as a new image.
+  await page.locator('.drop').evaluate(el => {
+    const dataTransfer = new DataTransfer()
+    dataTransfer.items.add(new File(['image'], 'private.jpg'))
+    dataTransfer.setData('text/uri-list', 'https://example.invalid/image')
+    el.dispatchEvent(new DragEvent('drop', { dataTransfer, bubbles: true, cancelable: true }))
+  })
+  await expect(dialog).toHaveCount(0)
+  await drop(false, ['one.png', 'two.png'])
+  await expect(dialog.locator('img')).toHaveCount(2)
+  await drop(true, ['three.png', 'two.png'])
+  await expect(dialog.getByText(/Already in this list/)).toBeVisible()
+  const choose = page.waitForEvent('filechooser')
+  await dialog.getByRole('button', { name: 'Add images' }).click()
+  await (
+    await choose
+  ).setFiles([
+    { ...file('still.webp'), name: 'one.png' },
+    { name: 'empty', mimeType: 'image/png', buffer: Buffer.alloc(0) },
+  ])
+  await expect(dialog.getByText(/Empty file/)).toBeVisible()
+  await expect(dialog.locator('img')).toHaveCount(4)
+  await dialog.getByRole('button', { name: 'Remove three.png' }).click()
+  await expect(dialog.getByRole('button', { name: 'Upload (3)' })).toBeEnabled()
+  await dialog.getByRole('button', { name: 'Remove all' }).click()
+  await expect(dialog.getByRole('button', { name: 'Upload (0)' })).toBeDisabled()
+  await drop(true, ['repeat.png'])
+  await expect(dialog.locator('img')).toHaveCount(1)
+  const url = await dialog.locator('img').getAttribute('src')
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  expect(
+    await page.evaluate(async url => {
+      try {
+        await fetch(url!)
+        return true
+      } catch {
+        return false
+      }
+    }, url),
+  ).toBe(false)
+  await select(page).setInputFiles(file('still.avif'))
+  await dialog.getByRole('button', { name: /Destination/ }).click()
+  await dialog.getByRole('button', { name: 'Root', exact: true }).click()
+  await expect(dialog.getByRole('button', { name: /Destination/ })).toContainText('Root')
+  expect(f.requests).toHaveLength(0)
+  expect(f.transfers).toHaveLength(0)
+  await expect(page.locator('.uploads li')).toHaveCount(0)
+  await expect(page.locator('.space')).toContainText('100 MB available')
+  await dialog.getByRole('button', { name: 'Upload (1)' }).dblclick()
+  await expect(page.getByText('Uploaded', { exact: true })).toBeVisible()
+  expect(f.requests).toHaveLength(1)
+  expect(f.requests[0].folder_id).toBeNull()
+  expect(f.transfers).toEqual(variants)
+  await select(page).setInputFiles(file('still.webp'))
+  await expect(dialog.locator('img')).toHaveCount(1)
+  await f.change()
+  await expect(dialog).toHaveCount(0)
+  expect(f.requests).toHaveLength(1)
 })

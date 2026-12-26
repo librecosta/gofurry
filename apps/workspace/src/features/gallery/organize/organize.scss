@@ -35,7 +35,14 @@
 .search-tools select,
 .search-field,
 .metadata input:not([type='checkbox']) {
-  border: 1px solid var(--divider);
+  border: 1px solid var(--control-border);
+  &:hover {
+    border-color: var(--control-hover-border);
+  }
+  &:focus,
+  &:focus-within {
+    border-color: var(--control-focus-border);
+  }
   padding: 0 10px;
   background: var(--surface);
   color: inherit;
@@ -51,9 +58,6 @@
   align-items: center;
   gap: 8px;
   min-width: 0;
-  &:focus-within {
-    border-color: var(--accent);
-  }
   input {
     background: transparent;
     color: inherit;

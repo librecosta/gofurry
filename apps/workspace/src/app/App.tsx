@@ -67,8 +67,12 @@ function Session({
   const { locale } = preferences
   const { gallery, visited } = useRoute()
   const menu = <SignedAccount account={account} preferences={preferences} href={href} />
-  const page = (navigation: Navigation, content: ReactNode) => (
-    <Shell preferences={preferences} account={menu} navigation={navigation}>
+  const page = (navigation: Navigation, content: ReactNode, showTree = false) => (
+    <Shell
+      preferences={showTree ? { ...preferences, collapsed: false } : preferences}
+      account={menu}
+      navigation={navigation}
+    >
       {content}
     </Shell>
   )

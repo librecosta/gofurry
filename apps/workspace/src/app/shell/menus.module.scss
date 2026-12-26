@@ -1,9 +1,7 @@
 .identity {
   display: grid;
   gap: var(--space-1);
-  padding: var(--space-3) var(--space-4) var(--space-4);
-  border-bottom: 1px solid var(--divider);
-  margin-bottom: var(--space-2);
+  padding: var(--space-3) var(--space-4) 0;
   font-weight: var(--type-ui-weight-emphasis);
   small {
     color: var(--text-secondary);

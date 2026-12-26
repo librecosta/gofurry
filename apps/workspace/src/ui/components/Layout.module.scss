@@ -25,6 +25,9 @@
   }
 }
 
+.item + .item {
+  margin-top: var(--menu-gap);
+}
 .compact {
   width: var(--control-default);
   min-height: var(--control-default);

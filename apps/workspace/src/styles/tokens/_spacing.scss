@@ -8,6 +8,9 @@
   --space-7: 24px;
   --space-8: 32px;
   --page-inline: var(--space-8);
+  --menu-padding: 6px;
+  --menu-gap: var(--space-2);
+  --menu-radius: 6px;
 }
 @media (max-width: 840px) {
   :root {

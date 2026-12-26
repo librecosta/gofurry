@@ -3,13 +3,18 @@ import { galleryPath } from '../../../app/routes/paths'
 import { AccountError, request, write } from '@gofurry/account/client'
 
 export type Folder = { id: string; parent_id: string | null; name: string }
-export type Action = { kind: 'create' } | { kind: 'rename' | 'move' | 'delete'; folder: Folder }
+export type Place = 'heading' | 'cards' | 'tree' | 'drawer'
+export type Action =
+  | { kind: 'create'; place: Place; parent: string | null }
+  | { kind: 'rename'; place: Place; folder: Folder }
+  | { kind: 'move' | 'delete'; folder: Folder }
+
 const endpoint = 'gallery/folders'
 export const root = 'root'
 const selection = () => new URLSearchParams(location.search).get('folder')
 export const path = (id: string | null) => id === null ? galleryPath : galleryPath + '?folder=' + encodeURIComponent(id)
 
-function indexFolders(rows: Folder[]) {
+export function indexFolders(rows: Folder[]) {
   const byId = new Map(rows.map(row => [row.id, row]))
   const children = new Map<string, Folder[]>()
   for (const row of rows) {
@@ -30,9 +35,22 @@ function indexFolders(rows: Folder[]) {
   function descendants(id: string): Folder[] {
     return (children.get(id) ?? []).flatMap(child => [child, ...descendants(child.id)])
   }
-  return { byId, children, ancestors, descendants }
+  // Moving a branch consumes its entire height at the new destination.
+  function destinations(folder: Folder) {
+    const branch = [folder, ...descendants(folder.id)]
+    const excluded = new Set(branch.map(row => row.id))
+    const height = Math.max(...branch.map(row => ancestors(row.id).length)) - ancestors(folder.id).length + 1
+    return (id: string) => {
+      if (id === (folder.parent_id ?? root) || excluded.has(id)) return false
+      if (id !== root && !byId.has(id)) return false
+      if (ancestors(id).length + height > 16) return false
+      return !children.get(id)?.some(row => row.name.toLowerCase() === folder.name.toLowerCase())
+    }
+  }
+  return { byId, children, ancestors, descendants, destinations }
 }
 
+export type FolderTree = ReturnType<typeof indexFolders>
 export type GalleryState = ReturnType<typeof useGallery>
 
 export function sessionError(reason: unknown) {
@@ -116,30 +134,35 @@ export function useGallery(tag: string | undefined, refresh: () => Promise<unkno
 
   function open(next?: Action) {
     if (saving) return
+    if (next?.kind === 'create' && next.parent) {
+      const path = tree.ancestors(next.parent)
+      setExpanded(previous => new Set([...previous, ...path.map(row => row.id)]))
+    }
     setMissing(false)
     setError('')
     setAction(next)
   }
 
-  async function save(value: string) {
-    if (!tag || !action || saving) return
+  async function save(value: string, move?: Folder) {
+    const operation = move ? { kind: 'move' as const, folder: move } : action
+    if (!tag || !operation || saving) return
     setSaving(true)
     setError('')
     const controller = new AbortController()
     pending.current = controller
     try {
-      if (action.kind === 'create') {
-        await write(tag, endpoint, 'POST', { name: value, parent_id: folder?.id ?? null }, controller.signal)
+      if (operation.kind === 'create') {
+        await write(tag, endpoint, 'POST', { name: value, parent_id: operation.parent }, controller.signal)
         if (!controller.signal.aborted && current === null && selection() === null) navigate(root)
       } else {
-        const target = endpoint + '/' + action.folder.id
-        if (action.kind === 'delete') {
+        const target = endpoint + '/' + operation.folder.id
+        if (operation.kind === 'delete') {
           await write(tag, target, 'DELETE', undefined, controller.signal)
-          if (!controller.signal.aborted && tree.ancestors(selection()).some(row => row.id === action.folder.id)) {
-            navigate(action.folder.parent_id ?? root, true)
+          if (!controller.signal.aborted && tree.ancestors(selection()).some(row => row.id === operation.folder.id)) {
+            navigate(operation.folder.parent_id ?? root, true)
           }
         } else {
-          const data = action.kind === 'rename' ? { name: value } : { parent_id: value === root ? null : value }
+          const data = operation.kind === 'rename' ? { name: value } : { parent_id: value === root ? null : value }
           await write(tag, target, 'PATCH', data, controller.signal)
         }
       }
@@ -153,7 +176,8 @@ export function useGallery(tag: string | undefined, refresh: () => Promise<unkno
         setMissing(true)
         setAction(undefined)
         await load()
-      } else setError(reason instanceof AccountError ? reason.message : 'unavailable')
+      } else if (move) throw reason
+      else setError(reason instanceof AccountError ? reason.message : 'unavailable')
     } finally {
       setSaving(false)
     }

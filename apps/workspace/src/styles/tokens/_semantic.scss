@@ -16,7 +16,12 @@
   --border: var(--neutral-300);
   --border-subtle: var(--neutral-150);
   --divider: var(--border-subtle);
-  --focus: var(--link);
+  --control-border: var(--divider);
+  --control-hover-border: var(--border);
+  --control-focus-border: var(--text-secondary);
+  --focus: var(--accent);
+  --drop-target: var(--selected);
+  --drop-invalid: #fbe9ed;
   --hover: var(--neutral-100);
   --active: var(--neutral-150);
   --selected: var(--coral-50);
@@ -54,6 +59,7 @@
   --accent: var(--coral-300);
   --accent-foreground: var(--neutral-950);
   --danger: var(--red-300);
+  --drop-invalid: #421f2a;
   --warning: var(--amber-300);
   --success: var(--green-300);
   --paper: #f5ede7;

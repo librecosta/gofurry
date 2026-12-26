@@ -173,6 +173,17 @@ export function useImages(gallery: GalleryState, links: ImageLinks, revision: nu
       writing.current = null
     }
   }
+  async function moveImages(rows: Picture[], folder_id: string | null, batch = false) {
+    if (!rows.length || rows.length > 100 || rows.every(row => row.folder_id === folder_id)) return
+    if (rows.length === 1 && !batch) return change(rows[0], folder_id)
+    await update('batch', 'POST', {
+      action: 'move',
+      folder_id,
+      image_ids: rows.map(row => row.id),
+      expected_updated_at: Object.fromEntries(rows.map(row => [row.id, row.updated_at])),
+    })
+    setNotice('moved')
+  }
   function next() {
     if (index + 1 < page.images.length) select(page.images[index + 1].id)
     else if (page.next_cursor && !loading) void load(page.next_cursor, true)
@@ -211,6 +222,7 @@ export function useImages(gallery: GalleryState, links: ImageLinks, revision: nu
     select,
     next,
     change,
+    moveImages,
     load,
     links,
     gallery,

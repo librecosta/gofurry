@@ -26,6 +26,7 @@ export function GalleryRail({
       </NavigationItem>
       <Tooltip label={text.folders} side="right">
         <IconButton
+          data-folder-rail=""
           aria-label={text.folders}
           aria-current={inFolder ? 'page' : undefined}
           aria-expanded={false}

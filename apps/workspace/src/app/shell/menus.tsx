@@ -9,6 +9,8 @@ import { SignOutIcon } from '@phosphor-icons/react/dist/csr/SignOut'
 import { UserIcon } from '@phosphor-icons/react/dist/csr/User'
 import { AccountTrigger } from '../../ui/components/Identity'
 import { IconButton } from '../../ui/components/Button'
+import { Divider } from '../../ui/components/Layout'
+import { MenuPopup, MenuItem } from '../../ui/components/Menu'
 import { Tooltip } from '../../ui/components/Tooltip'
 import { copy, languages, type Locale, type usePreferences } from '../../i18n/preferences'
 import styles from './menus.module.scss'
@@ -121,35 +123,31 @@ export function AccountMenu({ preferences, name, avatar, uid, href, pending, onL
         }}
       >
         <AccountTrigger ref={trigger} label={text.menu} name={name} avatar={avatar} />
-        <Menu.Portal>
-          <Menu.Positioner align="end" sideOffset={8} collisionPadding={10} className="positioner">
-            <Menu.Popup aria-label={text.menu} className="popup">
-              <div className={styles.identity}>
-                <bdi>{name}</bdi>
-                <small>
-                  {copy[locale].uid} {uid}
-                </small>
-              </div>
-              <Menu.LinkItem href={href} className="item">
-                <UserIcon />
-                {text.account}
-              </Menu.LinkItem>
-              <Menu.Item
-                className="item"
-                onClick={() => {
-                  handoff.current = true
-                }}
-              >
-                <GearIcon />
-                {text.preferences}
-              </Menu.Item>
-              <Menu.Item disabled={pending} onClick={onLogout} className="item">
-                <SignOutIcon />
-                {copy[locale].logout}
-              </Menu.Item>
-            </Menu.Popup>
-          </Menu.Positioner>
-        </Menu.Portal>
+        <MenuPopup label={text.menu} align="end">
+          <div className={styles.identity}>
+            <bdi>{name}</bdi>
+            <small>
+              {copy[locale].uid} {uid}
+            </small>
+          </div>
+          <Divider />
+          <Menu.LinkItem href={href} className="item">
+            <UserIcon />
+            {text.account}
+          </Menu.LinkItem>
+          <MenuItem
+            onClick={() => {
+              handoff.current = true
+            }}
+          >
+            <GearIcon />
+            {text.preferences}
+          </MenuItem>
+          <MenuItem disabled={pending} onClick={onLogout}>
+            <SignOutIcon />
+            {copy[locale].logout}
+          </MenuItem>
+        </MenuPopup>
       </Menu.Root>
       <Popover.Root open={settings} onOpenChange={setSettings}>
         <PreferencePanel preferences={preferences} anchor={trigger} />

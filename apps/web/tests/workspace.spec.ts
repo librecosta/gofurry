@@ -39,6 +39,12 @@ test('private Workspace shell, canonical path and immutable assets', async ({ re
   const html = await response.text()
   expect(html).toContain('name="robots" content="noindex, nofollow"')
   expect(html).not.toMatch(/session_tag|membership|display_name|identity_account_url/)
+  const icon = html.match(/rel="icon"[^>]*href="([^"]+)"/)?.[1]
+  expect(icon).toMatch(/^\/workspace\/assets\/gofurry-favicon-.+\.png$/)
+  const brand = await request.get('/brand/gofurry-favicon.png')
+  expect(brand.ok()).toBe(true)
+  expect(await (await request.get(icon!)).body()).toEqual(await brand.body())
+  expect(await (await request.get('/workspace/gallery/?folder=root')).text()).toContain(icon)
   const assets = [...html.matchAll(/(?:href|src)="(\/workspace\/assets\/[^"]+)"/g)]
   expect(assets.length).toBeGreaterThanOrEqual(2)
   for (const [, path] of assets) {

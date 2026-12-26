@@ -118,6 +118,7 @@ export function Sidebar({ preferences, navigation }: { preferences: Settings; na
       <div
         id={id}
         ref={list}
+        data-sidebar-scroll=""
         className={styles.scroll}
         onScroll={event => {
           if (!collapsed) offset.current = event.currentTarget.scrollTop

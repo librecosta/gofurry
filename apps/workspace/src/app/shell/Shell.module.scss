@@ -97,10 +97,10 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--space-1);
+  gap: var(--menu-gap);
   > nav {
     display: grid;
-    gap: var(--space-1);
+    gap: var(--menu-gap);
   }
   button[aria-current] {
     color: var(--accent);

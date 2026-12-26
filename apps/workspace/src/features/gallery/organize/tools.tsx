@@ -5,13 +5,14 @@ import { TagIcon } from '@phosphor-icons/react/dist/csr/Tag'
 import { CheckSquareIcon } from '@phosphor-icons/react/dist/csr/CheckSquare'
 import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGlass'
 import { request } from '@gofurry/account/client'
+import { FolderPicker } from '../folders/FolderPicker'
 import { root } from '../folders/folders'
 import { galleryText } from '../folders/gallery-text'
 import { imageText } from '../images/image-text'
 import { organizeText } from './organize-text'
 import { initialFilters, sorts, problem } from './organize'
 import { TagPicker, Failure, type ToolProps } from './tags'
-import { bytes } from '../uploads/uploads'
+import { bytes } from '../uploads/bytes'
 import type { Picture } from '../images/images'
 
 const orientations = ['landscape', 'portrait', 'square'] as const
@@ -150,30 +151,29 @@ function Batch(
   const { gallery } = collection
   const text = organizeText[locale],
     labels = galleryText[locale]
-  const [folder, setFolder] = useState(root)
+  const [folder, setFolder] = useState(rows[0].folder_id ?? root)
+  const allowed = (id: string) => rows.some(row => (row.folder_id ?? root) !== id)
   const [tags, setTags] = useState<string[]>([])
   const [error, setError] = useState('')
   const tagging = kind === 'add_tags' || kind === 'remove_tags'
   async function submit() {
-    if (busy) return
+    if (busy || (kind === 'move' && !allowed(folder))) return
     lock(true)
     const ids = rows.map(row => row.id)
     try {
-      await collection.update(
-        'batch',
-        'POST',
-        {
-          action: kind,
-          image_ids: ids,
-          expected_updated_at: Object.fromEntries(rows.map(row => [row.id, row.updated_at])),
-          ...(kind === 'move'
-            ? { folder_id: folder === root ? null : folder }
-            : tagging
-              ? { tag_ids: tags }
-              : {}),
-        },
-        kind === 'delete' ? ids : [],
-      )
+      if (kind === 'move') await collection.moveImages(rows, folder === root ? null : folder, true)
+      else
+        await collection.update(
+          'batch',
+          'POST',
+          {
+            action: kind,
+            image_ids: ids,
+            expected_updated_at: Object.fromEntries(rows.map(row => [row.id, row.updated_at])),
+            ...(tagging ? { tag_ids: tags } : {}),
+          },
+          kind === 'delete' ? ids : [],
+        )
       close()
     } catch (reason) {
       if (!gallery.sessionChanged(reason)) setError(problem(reason, locale))
@@ -199,26 +199,24 @@ function Batch(
           : text.count(rows.length)}
       </Dialog.Description>
       {kind === 'move' && (
-        <label>
-          {labels.destination}
-          <select value={folder} onChange={e => setFolder(e.target.value)}>
-            <option value={root}>{labels.root}</option>
-            {gallery.tree.descendants(root).map(row => (
-              <option key={row.id} value={row.id}>
-                {gallery.tree
-                  .ancestors(row.id)
-                  .map(item => item.name)
-                  .join(' / ')}
-              </option>
-            ))}
-          </select>
-        </label>
+        <FolderPicker
+          locale={locale}
+          tree={gallery.tree}
+          value={folder}
+          onChange={setFolder}
+          allowed={allowed}
+          disabled={busy}
+        />
       )}
       {tagging && <TagPicker {...props} ids={tags} change={setTags} create={kind === 'add_tags'} />}
       <Failure {...props} error={error} />
       <footer>
         <Dialog.Close disabled={busy}>{labels.cancel}</Dialog.Close>
-        <button type="submit" disabled={busy || (tagging && !tags.length)} data-danger={kind === 'delete'}>
+        <button
+          type="submit"
+          disabled={busy || (kind === 'move' && !allowed(folder)) || (tagging && !tags.length)}
+          data-danger={kind === 'delete'}
+        >
           {tagging ? text[kind] : labels[kind]}
         </button>
       </footer>

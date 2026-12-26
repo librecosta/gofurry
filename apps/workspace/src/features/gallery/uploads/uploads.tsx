@@ -4,6 +4,8 @@ import type { GalleryState } from '../folders/folders'
 import { galleryText } from '../folders/gallery-text'
 import type { Locale } from '../../../i18n/preferences'
 import { UploadQueue } from './upload-queue'
+import { bytes } from './bytes'
+import { accepts, externalFiles, UploadReviewDialog } from './UploadReviewDialog'
 import './uploads.scss'
 
 const messages = {
@@ -59,12 +61,6 @@ const messages = {
   },
 }
 
-export function bytes(n: number, locale: Locale) {
-  const unit = n >= 1e9 ? 'gigabyte' : n >= 1e6 ? 'megabyte' : n >= 1e3 ? 'kilobyte' : 'byte'
-  const divisor = n >= 1e9 ? 1e9 : n >= 1e6 ? 1e6 : n >= 1e3 ? 1e3 : 1
-  return new Intl.NumberFormat(locale, { style: 'unit', unit, maximumFractionDigits: 2 }).format(n / divisor)
-}
-
 export function useUploads({ tag, sessionChanged }: Pick<GalleryState, 'tag' | 'sessionChanged'>) {
   const [queue, setQueue] = useState<UploadQueue>()
   const [, render] = useState(0)
@@ -73,7 +69,9 @@ export function useUploads({ tag, sessionChanged }: Pick<GalleryState, 'tag' | '
     const q = new UploadQueue(tag, () => render((v) => v + 1), sessionChanged)
     setQueue(q)
     let mounted = true
-    queueMicrotask(() => { if (mounted) void q.refresh() })
+    queueMicrotask(() => {
+      if (mounted) void q.refresh()
+    })
     return () => {
       mounted = false
       q.stop()
@@ -95,6 +93,7 @@ export function Uploads({
     labels = galleryText[locale]
   const input = useRef<HTMLInputElement>(null)
   const target = useRef<string | null | undefined>(undefined)
+  const [review, setReview] = useState<{ files: File[]; folder: string | null }>()
   const [over, setOver] = useState(false)
   const storage = queue.storage
   const destination = gallery.folder?.id ?? null
@@ -106,13 +105,14 @@ export function Uploads({
         data-over={over}
         onDragOver={(e) => {
           e.preventDefault()
-          setOver(true)
+          setOver(externalFiles(e))
         }}
         onDragLeave={() => setOver(false)}
         onDrop={(e) => {
           e.preventDefault()
           setOver(false)
-          if (!disabled) queue.add(Array.from(e.dataTransfer.files), destination)
+          if (!disabled && externalFiles(e) && e.dataTransfer.files.length)
+            setReview({ files: Array.from(e.dataTransfer.files), folder: destination })
         }}
       >
         <input
@@ -120,12 +120,11 @@ export function Uploads({
           ref={input}
           type="file"
           multiple
-          accept="image/jpeg,image/png,image/webp,image/avif"
+          accept={accepts}
           onChange={(e) => {
-            queue.add(
-              Array.from(e.target.files ?? []),
-              target.current === undefined ? destination : target.current,
-            )
+            const files = Array.from(e.target.files ?? [])
+            if (files.length)
+              setReview({ files, folder: target.current === undefined ? destination : target.current })
             target.current = undefined
             e.target.value = ''
           }}
@@ -159,6 +158,17 @@ export function Uploads({
           )}
         </div>
       </div>
+      {review && (
+        <UploadReviewDialog
+          locale={locale}
+          tree={gallery.tree}
+          initialFiles={review.files}
+          initialFolder={review.folder}
+          available={storage?.available_bytes}
+          onUpload={(files, folder) => queue.add(files, folder)}
+          onClose={() => setReview(undefined)}
+        />
+      )}
       {queue.jobs.length > 0 && (
         <ul>
           {queue.jobs.map((job) => {

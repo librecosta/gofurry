@@ -1,4 +1,5 @@
-import { type ReactNode } from 'react'
+import { useContext, type ReactNode } from 'react'
+import { DragContext } from '../Drag'
 import type { Locale } from '../../../i18n/preferences'
 import { galleryText } from '../folders/gallery-text'
 import { imageText } from './image-text'
@@ -26,6 +27,7 @@ export function Images({
   locale: Locale
   children: ReactNode
 }) {
+  const start = useContext(DragContext)
   const collection = useImages(gallery, links, revision, refresh)
   const { page, loading, failed, notice, index, select, load, selection } = collection
   const text = imageText[locale]
@@ -51,6 +53,8 @@ export function Images({
               <button
                 type="button"
                 key={image.id}
+                onDragStart={event => event.preventDefault()}
+                onPointerDown={event => start(event, { collection, image })}
                 title={image.original_filename}
                 aria-label={image.original_filename}
                 style={{
