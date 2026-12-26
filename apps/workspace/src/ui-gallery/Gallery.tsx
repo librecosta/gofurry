@@ -40,6 +40,8 @@ import { CheckSquareIcon } from '@phosphor-icons/react/dist/csr/CheckSquare'
 import { RadioButtonIcon } from '@phosphor-icons/react/dist/csr/RadioButton'
 import { ToggleRightIcon } from '@phosphor-icons/react/dist/csr/ToggleRight'
 import { ColumnsIcon } from '@phosphor-icons/react/dist/csr/Columns'
+import { FunnelIcon } from '@phosphor-icons/react/dist/csr/Funnel'
+import { SliderSamples, FilterChipSamples } from './FilterSamples'
 import { SwitchSamples, SegmentSamples } from './SelectionSamples'
 import { CheckboxSamples, RadioSamples } from './ChoiceSamples'
 import { TextareaSamples } from './TextareaSamples'
@@ -93,6 +95,8 @@ const groups = [
       ['radio', 'Radio', '单选框', RadioButtonIcon],
       ['switch', 'Switch', '开关', ToggleRightIcon],
       ['segmented-control', 'SegmentedControl', '分段选择', ColumnsIcon],
+      ['slider', 'Slider', '滑动条', SlidersHorizontalIcon],
+      ['filter-chip', 'FilterChip', '筛选条件', FunnelIcon],
     ],
   },
   {
@@ -218,6 +222,10 @@ export default function Gallery() {
     <SwitchSamples zh={zh} />
   ) : key === 'segmented-control' ? (
     <SegmentSamples zh={zh} />
+  ) : key === 'slider' ? (
+    <SliderSamples zh={zh} />
+  ) : key === 'filter-chip' ? (
+    <FilterChipSamples zh={zh} />
   ) : key === 'text-field' ? (
     <TextFieldSamples zh={zh} />
   ) : key === 'surface' ? (

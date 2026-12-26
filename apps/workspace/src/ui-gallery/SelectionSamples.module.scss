@@ -17,13 +17,8 @@
   gap: var(--gap-32);
   margin-block-start: var(--gap-20);
 }
-.brand {
-  --switch-on: var(--brand);
-  --switch-on-hover: var(--brand-hover);
-  --switch-on-active: var(--brand);
-  @supports (color: color-mix(in srgb, black, white)) {
-    --switch-on-active: color-mix(in srgb, var(--brand) 90%, var(--primary));
-  }
+.preferences {
+  max-inline-size: 580px;
 }
 .setting[role='switch'] {
   display: flex;

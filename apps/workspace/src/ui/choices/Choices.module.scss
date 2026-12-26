@@ -217,8 +217,8 @@
   --diameter: 12px;
 }
 .choice[data-checked] .track {
-  --switch-track: var(--switch-on, var(--primary));
-  --switch-hover: var(--switch-on-hover, var(--primary-hover));
+  --switch-track: var(--brand);
+  --switch-hover: var(--brand-hover);
   --switch-thumb: var(--primary-foreground);
   .thumb {
     transform: translateX(100%);
@@ -245,7 +245,10 @@
     background: var(--switch-thumb-hover);
   }
   &[data-checked]:active .track::before {
-    background: var(--switch-on-active, var(--primary-active));
+    background: var(--brand);
+    @supports (color: color-mix(in srgb, black, white)) {
+      background: color-mix(in srgb, var(--brand) 90%, var(--primary));
+    }
   }
 }
 .choice[data-disabled] .track {

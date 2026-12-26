@@ -1535,34 +1535,41 @@ test('Workspace UI Gallery choices keep actual touch targets separate on a narro
   }
 })
 
-test('Workspace UI Gallery Switch handles labels, external updates and keyboard focus', async ({ page }) => {
+test('Workspace UI Gallery Switch uses brand on every surface and preserves keyboard and reset behavior', async ({
+  page,
+}) => {
   await page.goto('/workspace/lab/ui/?appearance=light#switch')
-  const a = page
-    .getByRole('region', { name: /Neutral/ })
-    .getByRole('switch')
-    .first()
-  const b = page.getByRole('region', { name: /Brand/ }).getByRole('switch').first()
-  await expect(a).toHaveAccessibleName('Rotate wallpapers')
-  await expect(a).toHaveAccessibleDescription(/regular interval/)
-  const track = a.locator('> span').first()
-  await expect(track).toHaveCSS('background-color', 'rgb(41, 43, 48)')
-  await expect(b.locator('> span').first()).toHaveCSS('background-color', 'rgb(166, 78, 29)')
-  await a.getByText('Rotate wallpapers').click()
-  await expect(b).not.toBeChecked()
+  const item = page.getByRole('switch', { name: 'Rotate wallpapers' })
+  await expect(item).toHaveAccessibleName('Rotate wallpapers')
+  await expect(item).toHaveAccessibleDescription(/regular interval/)
+  await expect(page.locator('article section')).toHaveCount(1)
+  const track = item.locator('> span').first()
+  await expect(track).toHaveCSS('background-color', 'rgb(166, 78, 29)')
+  await item.getByText('Rotate wallpapers').click()
+  await expect(item).not.toBeChecked()
   await expect(track).toHaveCSS('background-color', 'rgb(133, 138, 147)')
-  await b.press('Space')
-  await expect(a).toBeChecked()
-  await expect(b.locator('> span').first()).toHaveCSS('outline-width', '2px')
-  await page.getByRole('button', { name: 'All off' }).click()
-  await expect(page.locator('section [role=switch][data-checked]')).toHaveCount(0)
-  await page.getByRole('button', { name: 'All on' }).click()
-  await expect(page.locator('section [role=switch][data-checked]')).toHaveCount(8)
+  await item.press('Space')
+  await expect(item).toBeChecked()
+  await expect(track).toHaveCSS('outline-width', '2px')
+  await item.press('Space')
+  await page.getByRole('button', { name: 'Reset' }).click()
+  await expect(item).toBeChecked()
   const locked = page.getByRole('switch', { name: 'Show author' })
   await locked.click()
   await locked.press('Space')
   await expect(locked).toBeChecked()
   await expect(locked).toHaveAttribute('aria-readonly', 'true')
   await expect(page.getByRole('switch', { name: 'Show date' })).toBeDisabled()
+  await page.goto('/workspace/lab/ui/?appearance=dark#switch')
+  await expect(track).toHaveCSS('background-color', 'rgb(232, 163, 111)')
+  const previews = page.getByRole('switch', { name: 'Previews', exact: true })
+  await expect(previews).toHaveCount(5)
+  for (const preview of await previews.all()) {
+    await expect(preview.locator('> span').first()).toHaveCSS('background-color', 'rgb(232, 163, 111)')
+  }
+  await previews.first().press('Space')
+  await expect(previews.first()).not.toBeChecked()
+  await expect(previews.last()).toBeChecked()
 })
 
 test('Workspace UI Gallery Switch has symmetric insets and immediate reduced motion', async ({ page }) => {
@@ -1665,4 +1672,209 @@ test('Workspace UI Gallery segmented groups navigate independently and share nat
   await expect(form.getByRole('radio', { name: 'Fit' })).toBeChecked()
   await expect(form.getByRole('switch').first()).toBeChecked()
   expect(await data()).toEqual(defaults)
+})
+
+test('Workspace UI Gallery Slider keeps both palettes in step and aligns the thumb at each limit', async ({
+  page,
+}) => {
+  await page.goto('/workspace/lab/ui/?appearance=light#slider')
+  const pair = page.getByRole('slider', { name: 'Thumbnail size' })
+  await expect(pair).toHaveCount(2)
+  const a = pair.first()
+  await expect(a).toHaveAttribute('aria-valuetext', '160 px')
+  await expect(a).toHaveAttribute('min', '64')
+  await expect(a).toHaveAttribute('max', '320')
+  await expect(a).toHaveAttribute('step', '8')
+  await a.press('ArrowRight')
+  await expect(pair.last()).toHaveValue('168')
+  await expect(a.locator('..')).toHaveCSS('outline-width', '2px')
+  await pair.last().press('End')
+  await expect(a).toHaveAttribute('aria-valuenow', '320')
+  await page.getByRole('slider', { name: 'Blur', exact: true }).first().press('Home')
+  const measure = () =>
+    page.locator('article input[type=range]').evaluateAll(inputs =>
+      inputs.every(el => {
+        const input = el as HTMLInputElement
+        const thumb = input.parentElement!
+        const box = thumb.getBoundingClientRect()
+        const track = thumb.parentElement!.getBoundingClientRect()
+        const fill = thumb.previousElementSibling!.getBoundingClientRect()
+        const control = thumb.parentElement!.parentElement!.getBoundingClientRect()
+        const ratio = (input.valueAsNumber - Number(input.min)) / (Number(input.max) - Number(input.min))
+        const sm = input.closest('[data-size]')!.getAttribute('data-size') === 'sm'
+        return (
+          track.height === (sm ? 3 : 4) &&
+          box.width === (sm ? 12 : 14) &&
+          box.height === box.width &&
+          control.height === (sm ? 28 : 32) &&
+          Math.abs(box.x + box.width / 2 - fill.right) < 0.05 &&
+          Math.abs(fill.width - track.width * ratio) < 0.05 &&
+          Math.abs(box.y + box.height / 2 - track.y - track.height / 2) < 0.05 &&
+          box.x >= control.x - 0.05 &&
+          box.right <= control.right + 0.05
+        )
+      }),
+    )
+  await expect.poll(measure).toBe(true)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect.poll(measure).toBe(true)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await a.press('Home')
+  await expect(pair.last()).toHaveValue('64')
+  await pair.last().press('ArrowUp')
+  await expect(a).toHaveValue('72')
+})
+
+test('Workspace UI Gallery Slider tracks the pointer before committing and respects native form state', async ({
+  page,
+}) => {
+  await page.goto('/workspace/lab/ui/?appearance=dark#slider')
+  const input = page.getByRole('slider', { name: 'Preview zoom' })
+  const rail = input.locator('../..')
+  await rail.scrollIntoViewIfNeeded()
+  const box = (await rail.boundingBox())!
+  const y = box.y + box.height / 2
+  await page.mouse.click(box.x + box.width * 0.6, y - 9)
+  await expect(input).toHaveValue('2')
+  const feedback = page.getByText(/Last committed/)
+  await expect(feedback).toContainText('2.00×')
+  await page.mouse.move(box.x + box.width * 0.6, y)
+  await page.mouse.down()
+  for (const [part, expected] of [
+    [0.4, 1.5],
+    [0.2, 1],
+    [0.8, 2.5],
+  ]) {
+    await page.mouse.move(box.x + box.width * part, y, { steps: 4 })
+    await expect(input).toHaveValue(String(expected))
+    await expect(input).toHaveAttribute('aria-valuetext', expected.toFixed(2) + '×')
+    const thumb = (await input.locator('..').boundingBox())!
+    expect(Math.abs(thumb.x + thumb.width / 2 - (box.x + box.width * part))).toBeLessThan(0.1)
+    await expect(feedback).toContainText('2.00×')
+  }
+  await page.mouse.up()
+  await expect(feedback).toContainText('2.50×')
+  const form = page.locator('article form')
+  const data = () => form.evaluate((el: HTMLFormElement) => Object.fromEntries(new FormData(el)))
+  const initial = { low: '0', high: '100', locked: '68' }
+  expect(await data()).toEqual(initial)
+  const locked = form.getByRole('slider', { name: 'Read-only' })
+  await expect(locked).toHaveAttribute('aria-readonly', 'true')
+  await locked.press('End')
+  await locked.locator('../../..').click({ force: true })
+  await expect(locked).toHaveValue('68')
+  await expect(form.getByRole('slider', { name: 'Disabled' })).toBeDisabled()
+  await form.getByRole('slider', { name: 'Minimum' }).press('ArrowUp')
+  expect((await data()).low).toBe('1')
+  await form.getByRole('button', { name: 'Restore values' }).click()
+  await expect.poll(data).toEqual(initial)
+})
+
+test('Workspace UI Gallery Slider distinguishes touch scrubbing from vertical scrolling', async ({
+  browser,
+  browserName,
+}) => {
+  test.skip(browserName !== 'chromium', 'Touch coordinates use Chromium CDP')
+  const context = await browser.newContext({
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 390, height: 844 },
+  })
+  try {
+    const page = await context.newPage()
+    const cdp = await context.newCDPSession(page)
+    await page.goto('/workspace/lab/ui/#slider')
+    const input = page.getByRole('slider', { name: 'Brightness', exact: true }).first()
+    const rail = input.locator('../..')
+    await rail.waitFor()
+    await page.evaluate(() => document.fonts.ready)
+    const box = (await rail.boundingBox())!
+    const y = box.y + box.height / 2
+    const swipe = async (from: number, to: number, dy: number) => {
+      for (let i = 0; i <= 10; i++) {
+        const point = { x: box.x + box.width * (from + ((to - from) * i) / 10), y: y + (dy * i) / 10 }
+        await cdp.send('Input.dispatchTouchEvent', {
+          type: i ? 'touchMove' : 'touchStart',
+          touchPoints: [point],
+        })
+      }
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    }
+    await page.touchscreen.tap(box.x + box.width * 0.6, y)
+    await expect(input).toHaveValue('60')
+    await swipe(0.6, 0.3, 0)
+    await expect(input).toHaveValue('30')
+    await swipe(0.75, 0.75, -160)
+    await expect.poll(async () => (await rail.boundingBox())!.y).toBeLessThan(box.y - 50)
+    await expect(input).toHaveValue('30')
+  } finally {
+    await context.close()
+  }
+})
+
+test('Workspace UI Gallery FilterChip toggles once without moving adjacent filters and only removes via the close button', async ({
+  page,
+}) => {
+  await page.goto('/workspace/lab/ui/?appearance=dark#filter-chip')
+  const a = page.getByRole('region', { name: /Neutral/ })
+  const b = page.getByRole('region', { name: /Brand Soft/ })
+  const item = a.getByRole('button', { name: 'Portrait', exact: true })
+  const peer = b.getByRole('button', { name: 'Portrait', exact: true })
+  await expect(item).toHaveAttribute('aria-pressed', 'false')
+  await page.evaluate(() => document.fonts.ready)
+  const row = a.locator('button[aria-pressed]')
+  const boxes = async () => row.evaluateAll(nodes => nodes.map(n => n.getBoundingClientRect().toJSON()))
+  const initial = await boxes()
+  await item.press('Enter')
+  await expect(peer).toHaveAttribute('aria-pressed', 'true')
+  await expect(item).toHaveCSS('outline-width', '2px')
+  expect(await boxes()).toEqual(initial)
+  await peer.press('Space')
+  await expect(item).toHaveAttribute('aria-pressed', 'false')
+  await item.click()
+  await expect(peer).toHaveAttribute('aria-pressed', 'true')
+  const remove = b.getByRole('button', { name: 'Remove filter Portrait' })
+  await remove.locator('..').getByText('Portrait', { exact: true }).click()
+  await expect(remove).toBeVisible()
+  await remove.press('Space')
+  await expect(item).toHaveAttribute('aria-pressed', 'false')
+  await expect(page.getByRole('button', { name: 'Remove filter Portrait' })).toHaveCount(0)
+  await expect(a.getByRole('button', { name: 'Local' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Remove filter RAW' })).toBeDisabled()
+  await expect(page.locator('article button :is(button,a,input)')).toHaveCount(0)
+  await a.getByRole('button', { name: 'Remove filter Wolf' }).click()
+  await expect(b.getByRole('button', { name: 'Remove filter Wolf' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Restore example' }).click()
+  await expect(b.getByRole('button', { name: 'Remove filter Wolf' })).toBeVisible()
+})
+
+test('Workspace UI Gallery FilterChip preserves full labels and touch targets when wrapping', async ({
+  browser,
+}) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true })
+  try {
+    const page = await context.newPage()
+    await page.goto('/workspace/lab/ui/#filter-chip')
+    const close = page.getByRole('button', { name: /Remove filter Winter landscapes.*2026/ })
+    await expect(close).toBeEnabled()
+    const label = close.locator('..').locator('span').first()
+    expect(await label.evaluate(e => e.scrollWidth > e.clientWidth)).toBe(true)
+    const chips = page.getByRole('region', { name: /Neutral/ }).locator('[data-removable]')
+    expect(
+      await chips.evaluateAll(els => new Set(els.map(el => el.getBoundingClientRect().y)).size),
+    ).toBeGreaterThan(1)
+    expect(
+      await page.locator('article :is([aria-pressed], [data-removable] button)').evaluateAll(nodes =>
+        nodes.every(n => {
+          const r = n.getBoundingClientRect()
+          return r.width >= 40 && r.height >= 40 && r.x >= 0 && r.right <= innerWidth
+        }),
+      ),
+    ).toBe(true)
+    await close.tap()
+    await expect(close).toHaveCount(0)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  } finally {
+    await context.close()
+  }
 })

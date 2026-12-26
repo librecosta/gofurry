@@ -1,0 +1,140 @@
+.chip,
+.remove {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--motion-fast) var(--ease-out),
+    color var(--motion-fast) var(--ease-out);
+}
+button.chip,
+.remove {
+  cursor: pointer;
+  &:focus-visible {
+    outline: 2px solid var(--focus-indicator);
+    outline-offset: 2px;
+  }
+  &:disabled {
+    cursor: default;
+  }
+}
+.chip {
+  --chip-height: var(--control-sm);
+  --chip-padding: var(--gap-10);
+  --chip-icon: var(--icon-16);
+  --chip-gap: var(--gap-4);
+  --chip-active: var(--selected);
+  @supports (color: color-mix(in srgb, black, white)) {
+    --chip-active: color-mix(in srgb, var(--selected) 92%, var(--text-primary));
+  }
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: var(--chip-height);
+  padding-inline: var(--chip-padding);
+  gap: var(--chip-gap);
+  border-radius: var(--radius-md);
+  font: var(--font-control);
+  font-weight: var(--weight-regular);
+  color: var(--text-primary);
+  background-color: var(--action-secondary-bg);
+  &[data-size='sm'] {
+    --chip-height: var(--control-xs);
+    --chip-padding: var(--gap-8);
+    --chip-icon: var(--icon-14);
+    border-radius: var(--radius-sm);
+    font: var(--font-caption);
+  }
+  @media (pointer: coarse) {
+    &[data-size] {
+      --chip-height: var(--control-xl);
+    }
+  }
+  &[aria-pressed='false'] {
+    // Split the check's space between the two sides until it is visible.
+    .text:only-child {
+      padding-inline: calc((var(--chip-icon) + var(--chip-gap)) / 2);
+    }
+    @media (hover: hover) {
+      &:hover:not(:disabled) {
+        background-color: var(--action-secondary-hover);
+      }
+    }
+    &:active:not(:disabled) {
+      background-color: var(--action-secondary-active);
+    }
+  }
+  &[data-removable],
+  &[aria-pressed='true'] {
+    background-color: var(--filter-surface, var(--chip-active));
+    color: var(--filter-ink, var(--text-strong));
+  }
+  &[data-removable] {
+    padding-inline-end: 0;
+  }
+  &[aria-pressed='true']:not(:disabled) {
+    @media (hover: hover) {
+      &:hover {
+        background-color: var(--active);
+        background-color: color-mix(in srgb, var(--filter-surface, var(--chip-active)) 94%, currentColor);
+      }
+    }
+    &:active {
+      background-color: var(--divider);
+      background-color: color-mix(in srgb, var(--filter-surface, var(--chip-active)) 88%, currentColor);
+    }
+  }
+  &[data-disabled] {
+    background-color: var(--divider-subtle);
+    color: var(--text-disabled);
+  }
+}
+.text {
+  min-inline-size: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.icon {
+  display: inline-flex;
+  flex: none;
+}
+.icon svg,
+.remove svg {
+  inline-size: var(--chip-icon);
+  block-size: var(--chip-icon);
+}
+.remove {
+  inline-size: var(--chip-height);
+  align-self: stretch;
+  border-radius: inherit;
+  &:focus-visible {
+    outline-offset: -2px;
+  }
+  @media (hover: hover) {
+    &:hover:not(:disabled) {
+      background-color: var(--action-ghost-hover);
+      background-color: color-mix(in srgb, currentColor 10%, transparent);
+    }
+  }
+  &:active:not(:disabled) {
+    background-color: var(--action-ghost-active);
+    background-color: color-mix(in srgb, currentColor 17%, transparent);
+  }
+}
+@media (forced-colors: active) {
+  .chip {
+    outline: 1px solid ButtonText;
+    outline-offset: -1px;
+    &[data-disabled] {
+      color: GrayText;
+    }
+  }
+}

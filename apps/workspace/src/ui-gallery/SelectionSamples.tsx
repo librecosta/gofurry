@@ -77,46 +77,26 @@ export function SwitchSamples({ zh }: Sample) {
   return (
     <article className={layout.page}>
       <h1>Switch</h1>
-      <div className={styles.bar}>
-        <h2 className={styles.heading}>{zh ? '开启颜色对照' : 'On colors'}</h2>
-        <ActionRow>
-          <Button size="sm" onClick={() => setValues(initial.map(() => true))}>
-            {zh ? '全部开启' : 'All on'}
-          </Button>
-          <Button size="sm" onClick={() => setValues(initial.map(() => false))}>
-            {zh ? '全部关闭' : 'All off'}
-          </Button>
+      <section className={styles.preferences}>
+        <div className={styles.bar}>
+          <h2 className={styles.heading}>{zh ? '显示设置示例' : 'Display settings example'}</h2>
           <Button size="sm" variant="ghost" onClick={() => setValues(initial)}>
             {zh ? '重置' : 'Reset'}
           </Button>
-        </ActionRow>
-      </div>
-      <p className={choice.note}>
-        {zh
-          ? '两侧同步切换，仅用于本页预览，不保存设置。'
-          : 'Both columns switch together. These examples stay on this page.'}
-      </p>
-      <div className={styles.two}>
-        {['A · Neutral', 'B · Brand'].map((title, i) => (
-          <section aria-label={title} className={i ? styles.brand : undefined} key={title}>
-            <h3 className={styles.heading}>{title}</h3>
-            {settings(zh).map(([label, description], index) => (
-              <Fragment key={index}>
-                {index > 0 && <Divider decorative subtle />}
-                <Switch
-                  className={styles.setting}
-                  label={label}
-                  description={description}
-                  checked={values[index]}
-                  onCheckedChange={checked =>
-                    setValues(prev => prev.map((v, j) => (j === index ? checked : v)))
-                  }
-                />
-              </Fragment>
-            ))}
-          </section>
+        </div>
+        {settings(zh).map(([label, description], index) => (
+          <Fragment key={index}>
+            {index > 0 && <Divider decorative subtle />}
+            <Switch
+              className={styles.setting}
+              label={label}
+              description={description}
+              checked={values[index]}
+              onCheckedChange={checked => setValues(prev => prev.map((v, j) => (j === index ? checked : v)))}
+            />
+          </Fragment>
         ))}
-      </div>
+      </section>
       <h2>{zh ? '尺寸与状态' : 'Sizes and states'}</h2>
       <div className={styles.states}>
         {(['sm', 'md'] as const).map(size => (
