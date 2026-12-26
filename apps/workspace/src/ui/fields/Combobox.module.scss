@@ -62,3 +62,27 @@
     block-size: var(--icon-16);
   }
 }
+
+.persistent:has(.list) {
+  inline-size: 100%;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  max-block-size: clamp(96px, 29dvh, 208px);
+  gap: 0;
+}
+.list > [data-action]:not(:first-child) {
+  margin-top: var(--gap-8);
+  &::before {
+    inset-inline: var(--gap-8);
+    inset-block-end: calc(100% + var(--gap-4));
+    background: var(--divider-subtle);
+  }
+}
+
+.actionIcon,
+.actionIcon svg {
+  display: flex;
+  flex: none;
+  inline-size: var(--icon-16);
+  block-size: var(--icon-16);
+}

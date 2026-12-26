@@ -36,6 +36,7 @@ import { Behaviors } from './Behaviors'
 import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGlass'
 import { TextAlignLeftIcon } from '@phosphor-icons/react/dist/csr/TextAlignLeft'
 import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown'
+import { MultiSelectSamples } from './MultiSelectSamples'
 import { ComboboxSamples } from './ComboboxSamples'
 import { SelectSamples } from './SelectSamples'
 import { SearchFieldSamples } from './SearchFieldSamples'
@@ -103,6 +104,7 @@ const groups = [
       ['textarea', 'Textarea', '多行输入', TextAlignLeftIcon],
       ['select', 'Select', '下拉选择', CaretDownIcon],
       ['combobox', 'Combobox', '搜索选择', MagnifyingGlassIcon],
+      ['multi-select', 'MultiSelect', '多选', ListBulletsIcon],
       ['checkbox', 'Checkbox', '复选框', CheckSquareIcon],
       ['radio', 'Radio', '单选框', RadioButtonIcon],
       ['switch', 'Switch', '开关', ToggleRightIcon],
@@ -242,6 +244,8 @@ export default function Gallery() {
     <TextareaSamples zh={zh} />
   ) : key === 'select' ? (
     <SelectSamples zh={zh} />
+  ) : key === 'multi-select' ? (
+    <MultiSelectSamples zh={zh} />
   ) : key === 'combobox' ? (
     <ComboboxSamples zh={zh} />
   ) : key === 'checkbox' ? (

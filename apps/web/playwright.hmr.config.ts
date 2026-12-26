@@ -9,6 +9,7 @@ export default defineConfig({
     'popover.hmr.spec.ts',
     'select.hmr.spec.ts',
     'combobox.hmr.spec.ts',
+    'multi-select.hmr.spec.ts',
     'avatar.spec.ts',
     'account.spec.ts',
   ],

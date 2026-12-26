@@ -22,6 +22,7 @@ type Control = Pick<FieldProps, 'aria-label' | 'aria-labelledby' | 'aria-describ
 export type FieldFrameProps = FieldProps & {
   required?: boolean
   counter?: ReactNode
+  counterAtLabel?: boolean
   children: (control: Control) => ReactNode
 }
 
@@ -35,6 +36,7 @@ export function FieldFrame({
   className,
   children,
   counter,
+  counterAtLabel,
   required,
   'aria-label': ariaLabel,
   'aria-labelledby': labelledBy,
@@ -51,17 +53,26 @@ export function FieldFrame({
   if (counter) ids.add(controlId + '-count')
   if (hint) ids.add(controlId + '-hint')
   if (error) ids.add(controlId + '-error')
+  const heading = label && (
+    <label htmlFor={controlId} className={hideLabel ? styles.hidden : styles.label}>
+      {label}
+      {required && (
+        <span className={styles.error} aria-hidden="true">
+          {' *'}
+        </span>
+      )}
+    </label>
+  )
+  const count = counter && <span id={controlId + '-count'}>{counter}</span>
   return (
     <div className={[styles.frame, className].filter(Boolean).join(' ')}>
-      {label && (
-        <label htmlFor={controlId} className={hideLabel ? styles.hidden : styles.label}>
-          {label}
-          {required && (
-            <span className={styles.error} aria-hidden="true">
-              {' *'}
-            </span>
-          )}
-        </label>
+      {counterAtLabel && counter ? (
+        <div className={styles.messages}>
+          {heading}
+          {count}
+        </div>
+      ) : (
+        heading
       )}
       {children({
         id: controlId,
@@ -70,7 +81,7 @@ export function FieldFrame({
         'aria-describedby': [...ids].join(' ') || undefined,
         'aria-invalid': error ? true : invalid,
       })}
-      {(hint || error || counter) && (
+      {(hint || error || (!counterAtLabel && counter)) && (
         <div className={styles.messages}>
           <div>
             {hint && (
@@ -84,7 +95,7 @@ export function FieldFrame({
               </span>
             )}
           </div>
-          {counter && <span id={controlId + '-count'}>{counter}</span>}
+          {!counterAtLabel && count}
         </div>
       )}
     </div>

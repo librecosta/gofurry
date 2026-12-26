@@ -1,45 +1,23 @@
 import { Autocomplete as Suggest } from '@base-ui/react/autocomplete'
 import { Combobox as Base } from '@base-ui/react/combobox'
 import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown'
-import { CheckIcon } from '@phosphor-icons/react/dist/csr/Check'
-import { CircleNotchIcon } from '@phosphor-icons/react/dist/csr/CircleNotch'
 import { XIcon } from '@phosphor-icons/react/dist/csr/X'
-import { useLayoutEffect, useRef, useState, type ReactElement, type Ref, type RefObject } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactElement } from 'react'
 import { IconButton } from '../actions/Actions'
-import actions from '../actions/Actions.module.scss'
 import { useFormValue } from '../choices/useChoiceInput'
-import { FloatingSurface, floatingPosition } from '../floating/FloatingSurface'
-import compact from '../floating/Menu.module.scss'
-import { FieldFrame, type FieldProps } from './FieldFrame'
+import { type CandidateProps, CandidateList, guardEditorKey, useCandidates } from './Candidates'
+import { FieldFrame } from './FieldFrame'
 import type { SelectOption } from './Select'
-import picker from './Select.module.scss'
 import fields from './TextField.module.scss'
 import styles from './Combobox.module.scss'
 
-type CandidateProps = FieldProps & {
-  name?: string
-  form?: string
-  required?: boolean
-  disabled?: boolean
-  readOnly?: boolean
-  ref?: Ref<HTMLInputElement>
-  placeholder?: string
-  size?: 'sm' | 'md'
-  variant?: 'filled' | 'outline'
+type SingleInputProps = CandidateProps & {
   leading?: ReactElement
   clearable?: boolean
   clearLabel?: string
-  filter?: 'local' | 'external'
-  loading?: boolean
-  loadingText?: string
-  emptyText?: string
-  suggestionError?: string
-  open?: boolean
-  defaultOpen?: boolean
-  onOpenChange?: (open: boolean) => void
 }
 
-export type ComboboxProps = CandidateProps & {
+export type ComboboxProps = SingleInputProps & {
   options: readonly SelectOption[]
   value?: string | null
   defaultValue?: string | null
@@ -51,51 +29,12 @@ export type ComboboxProps = CandidateProps & {
   openLabel?: string
 }
 
-export type AutocompleteProps = CandidateProps & {
+export type AutocompleteProps = SingleInputProps & {
   options: readonly (string | SelectOption)[]
   value?: string
   defaultValue?: string
   onValueChange?: (value: string) => void
   openOnFocus?: boolean
-}
-
-function useCandidates(
-  props: CandidateProps,
-  items: readonly SelectOption[],
-  input: RefObject<HTMLInputElement | null>,
-) {
-  const actionsRef = useRef<Base.Root.Actions>(null)
-  const [local, setLocal] = useState(!!props.defaultOpen)
-  const locked = props.disabled || props.readOnly
-  const open = !locked && (props.open ?? local)
-  // A fully clipped anchor hides the portal but would leave the list
-  // owning virtual focus, including when a parent popover scrolls away.
-  useLayoutEffect(() => {
-    if (!open || !input.current) return
-    const observer = new IntersectionObserver(([entry]) => {
-      if (!entry.isIntersecting) actionsRef.current?.close()
-    })
-    observer.observe(input.current)
-    return () => observer.disconnect()
-  }, [open, input])
-
-  function onOpenChange(next: boolean) {
-    if (locked || next === open) return
-    // Finish an interrupted exit before Base reuses the previous active row.
-    if (next) actionsRef.current?.unmount()
-    if (props.open === undefined) setLocal(next)
-    props.onOpenChange?.(next)
-  }
-  return {
-    open,
-    onOpenChange,
-    actionsRef,
-    modal: false,
-    disabled: props.disabled,
-    readOnly: props.readOnly,
-    items: props.loading || props.suggestionError ? [] : items,
-    filter: props.filter === 'external' ? null : undefined,
-  }
 }
 
 const labelOf = (item: SelectOption) => item.label
@@ -225,49 +164,6 @@ export function Autocomplete({
   )
 }
 
-function matchLabel(label: string, query: string) {
-  if (!query) return label
-  const start = label.toLowerCase().indexOf(query.toLowerCase())
-  if (start < 0) return label
-  const end = start + query.length
-  return (
-    <>
-      {label.slice(0, start)}
-      <strong>{label.slice(start, end)}</strong>
-      {label.slice(end)}
-    </>
-  )
-}
-
-function Feedback({
-  loading,
-  loadingText = 'Loading…',
-  suggestionError,
-  emptyText = 'No matches',
-}: CandidateProps) {
-  const [show, setShow] = useState(false)
-  useLayoutEffect(() => {
-    if (!loading) {
-      setShow(false)
-      return
-    }
-    const timer = window.setTimeout(() => setShow(true), 150)
-    return () => window.clearTimeout(timer)
-  }, [loading])
-  return (
-    <div className={styles.feedback}>
-      {loading
-        ? show && (
-            <>
-              <CircleNotchIcon className={actions.spinner} aria-hidden="true" />
-              {loadingText}
-            </>
-          )
-        : suggestionError || emptyText}
-    </div>
-  )
-}
-
 // Autocomplete shares Base UI's combobox parts. Only its root owns free text.
 function Candidates({
   text,
@@ -293,7 +189,7 @@ function Candidates({
   open,
   form,
   ...frame
-}: CandidateProps & {
+}: SingleInputProps & {
   text: string
   match: string
   selected?: boolean
@@ -367,14 +263,7 @@ function Candidates({
                 )
                   input.select()
                 replace.current = false
-                if (composing.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) {
-                  event.preventBaseUIHandler()
-                  if (event.key === 'Enter') event.preventDefault()
-                  if (event.key === 'Escape' || event.key === 'Enter') event.stopPropagation()
-                } else if ((!open && event.key === 'Escape') || event.key === 'Home' || event.key === 'End') {
-                  // Escape on a closed field belongs to its parent, Home/End to the editor.
-                  event.preventBaseUIHandler()
-                }
+                guardEditorKey(event, composing.current, open)
               }}
             />
             {clearable && editable && (text !== '' || selected) && (
@@ -394,47 +283,12 @@ function Candidates({
               </Base.Trigger>
             )}
           </Base.InputGroup>
-          <Base.Portal data-workspace-design="">
-            <Base.Positioner {...floatingPosition} align="start">
-              <Base.Popup
-                render={<FloatingSurface />}
-                className={compact.panel + ' ' + picker.popup + ' ' + styles.popup}
-              >
-                <Base.Empty>
-                  <Feedback {...{ loading, loadingText, emptyText, suggestionError }} />
-                </Base.Empty>
-                <Base.List
-                  aria-label={control['aria-label'] ?? frame.label}
-                  aria-labelledby={control['aria-labelledby']}
-                  className={styles.list}
-                >
-                  {(item: SelectOption) => (
-                    <Base.Item
-                      key={item.value}
-                      value={item}
-                      aria-label={item.label}
-                      disabled={item.disabled}
-                      className={compact.item}
-                    >
-                      {item.icon && (
-                        <span className={compact.icon} aria-hidden="true">
-                          {item.icon}
-                        </span>
-                      )}
-                      <span className={compact.text}>
-                        {matchLabel(item.label, filter === 'external' ? '' : match.trim())}
-                      </span>
-                      {openLabel && (
-                        <span className={compact.check} aria-hidden="true">
-                          <CheckIcon />
-                        </span>
-                      )}
-                    </Base.Item>
-                  )}
-                </Base.List>
-              </Base.Popup>
-            </Base.Positioner>
-          </Base.Portal>
+          <CandidateList
+            {...{ loading, loadingText, emptyText, suggestionError, filter, match }}
+            label={control['aria-label'] ?? frame.label}
+            labelledBy={control['aria-labelledby']}
+            check={!!openLabel}
+          />
         </div>
       )}
     </FieldFrame>
