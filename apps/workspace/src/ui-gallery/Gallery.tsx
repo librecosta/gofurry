@@ -59,6 +59,8 @@ import { FloatingSamples } from './FloatingSamples'
 import { MenuSamples, ContextMenuSamples } from './MenuSamples'
 import { BellIcon } from '@phosphor-icons/react/dist/csr/Bell'
 import { InfoIcon } from '@phosphor-icons/react/dist/csr/Info'
+import { TabsIcon } from '@phosphor-icons/react/dist/csr/Tabs'
+import { TabsSamples, BreadcrumbSamples } from './NavigationSamples'
 import { ToastSamples } from './ToastSamples'
 import { InlineNoticeSamples } from './InlineNoticeSamples'
 import { TooltipSamples } from './TooltipSamples'
@@ -135,6 +137,14 @@ const groups = [
     ],
   },
   {
+    en: 'Navigation',
+    zh: '导航',
+    pages: [
+      ['tabs', 'Tabs', '选项卡', TabsIcon],
+      ['breadcrumb', 'Breadcrumb', '面包屑', PathIcon],
+    ],
+  },
+  {
     en: 'Feedback',
     zh: '反馈',
     pages: [
@@ -198,6 +208,8 @@ export default function Gallery() {
       'dialog',
       'confirm-dialog',
       'drawer',
+      'tabs',
+      'breadcrumb',
       'toast',
       'inline-notice',
       'tooltip',
@@ -296,6 +308,10 @@ export default function Gallery() {
     <ConfirmDialogSamples zh={zh} />
   ) : key === 'popover' ? (
     <PopoverSamples zh={zh} />
+  ) : key === 'tabs' ? (
+    <TabsSamples zh={zh} />
+  ) : key === 'breadcrumb' ? (
+    <BreadcrumbSamples zh={zh} />
   ) : key === 'toast' ? (
     <ToastSamples zh={zh} />
   ) : key === 'inline-notice' ? (

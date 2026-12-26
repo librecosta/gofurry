@@ -104,6 +104,11 @@
     outline-offset: 2px;
     border-radius: var(--radius-md);
   }
+  @media (min-width: 601px) and (pointer: fine) {
+    margin-inline: 0;
+    left: auto;
+    right: max(var(--gap-24), env(safe-area-inset-right));
+  }
   @media (max-width: 600px) {
     --width: 380px;
   }

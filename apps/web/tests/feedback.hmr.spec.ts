@@ -465,7 +465,7 @@ test.describe('Workspace UI Gallery Feedback', () => {
     await expect(all(p)).toHaveCount(0)
   })
 
-  test('positions use viewport coordinates, equal geometry, evaluated opacity timing and gap to the edge', async ({
+  test('desktop uses the bottom right corner with a safe gap and opacity transitions', async ({
     page: p,
   }) => {
     for (const width of [1440, 960]) {
@@ -484,8 +484,7 @@ test.describe('Workspace UI Gallery Feedback', () => {
           'background-color',
           theme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(44, 46, 50)',
         )
-        expect(await box(toast)).toEqual({ x: (width - 320) / 2, y: 772, width: 320, height: 44 })
-        await p.getByRole('radio', { name: 'B · Bottom Right' }).click()
+        await expect(p.locator('article').getByRole('radiogroup')).toHaveCount(0)
         expect(await box(toast)).toEqual({ x: width - 344, y: 772, width: 320, height: 44 })
         await expect(toast).toHaveText('Image link copied')
         expect(await toast.evaluate(el => !!el.closest('[data-workspace-design]'))).toBe(true)
@@ -578,7 +577,7 @@ test.describe('Workspace UI Gallery Feedback', () => {
 
   test.describe('touch', () => {
     test.use({ hasTouch: true, isMobile: true })
-    test('both positions converge, touch undo, close, long text, landscape and narrow notice', async ({
+    test('touch centers notifications, supports undo, close, long text, landscape and narrow notice', async ({
       page: p,
     }) => {
       for (const [width, height] of [
@@ -588,18 +587,15 @@ test.describe('Workspace UI Gallery Feedback', () => {
       ]) {
         await p.setViewportSize({ width, height })
         await open(p, 'toast', 'dark')
-        for (const position of ['A · Bottom Center', 'B · Bottom Right']) {
-          await p.getByRole('radio', { name: position }).tap()
-          await btn(p, 'Move to Winter').tap()
-          const b = await box(card(p))
-          expect(b.x).toBeGreaterThanOrEqual(16)
-          expect(2 * b.x + b.width).toBeCloseTo(width)
-          expect(b.y + b.height).toBeLessThanOrEqual(height - 16)
-          await btn(p, 'Undo').tap()
-          await expect(card(p)).toHaveText('Move undone')
-          await btn(p, 'Dismiss all').tap()
-          await expect(all(p)).toHaveCount(0)
-        }
+        await btn(p, 'Move to Winter').tap()
+        const b = await box(card(p))
+        expect(b.x).toBeGreaterThanOrEqual(16)
+        expect(2 * b.x + b.width).toBeCloseTo(width)
+        expect(b.y + b.height).toBeLessThanOrEqual(height - 16)
+        await btn(p, 'Undo').tap()
+        await expect(card(p)).toHaveText('Move undone')
+        await btn(p, 'Dismiss all').tap()
+        await expect(all(p)).toHaveCount(0)
         await btn(p, 'Show 5').tap()
         await expect(all(p)).toHaveCount(3)
         const top = await box(card(p).last())

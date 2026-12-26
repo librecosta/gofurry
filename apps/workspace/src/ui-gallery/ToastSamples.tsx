@@ -6,7 +6,6 @@ import { ArrowRightIcon } from '@phosphor-icons/react/dist/csr/ArrowRight'
 import { Button } from '../ui/actions/Actions'
 import { ActionRow } from '../ui/actions/ActionRow'
 import { Switch } from '../ui/choices/Choices'
-import { SegmentedControl } from '../ui/choices/SegmentedControl'
 import { TextField } from '../ui/fields/TextField'
 import { Dialog, DialogClose } from '../ui/floating/Dialog'
 import { Drawer } from '../ui/floating/Drawer'
@@ -17,14 +16,12 @@ import layout from './Containers.module.scss'
 import styles from './FeedbackSamples.module.scss'
 
 type Sample = { zh: boolean }
-type Position = 'center' | 'right'
 
-function Notifications({ zh, position, children }: Sample & { position: Position; children: ReactNode }) {
+function Notifications({ zh, children }: Sample & { children: ReactNode }) {
   return (
     <ToastProvider
       label={zh ? '操作通知' : 'Notifications'}
       closeLabel={zh ? '关闭通知' : 'Dismiss notification'}
-      className={position === 'right' ? styles.right : undefined}
     >
       {children}
     </ToastProvider>
@@ -227,7 +224,7 @@ function Settings({ zh }: Sample) {
   )
 }
 
-function Modals({ zh, position }: Sample & { position: Position }) {
+function Modals({ zh }: Sample) {
   const toast = useToast()
   const [open, show] = useState(false)
   const committed = useRef(false)
@@ -271,12 +268,12 @@ function Modals({ zh, position }: Sample & { position: Position }) {
             </>
           }
         >
-          <Notifications zh={zh} position={position}>
+          <Notifications zh={zh}>
             <EditImage zh={zh} name={draft} change={change} />
           </Notifications>
         </Dialog>
         <Drawer title={settings} trigger={<Button>{settings}</Button>} closeLabel={close}>
-          <Notifications zh={zh} position={position}>
+          <Notifications zh={zh}>
             <Settings zh={zh} />
           </Notifications>
         </Drawer>
@@ -286,30 +283,17 @@ function Modals({ zh, position }: Sample & { position: Position }) {
 }
 
 export function ToastSamples({ zh }: Sample) {
-  const [position, setPosition] = useState<Position>('center')
   return (
     <article className={layout.page}>
-      <div className={layout.inline}>
-        <h1>Toast</h1>
-        <SegmentedControl
-          label={zh ? '通知位置' : 'Toast position'}
-          size="sm"
-          value={position}
-          onValueChange={setPosition}
-          options={[
-            { value: 'center', label: 'A · Bottom Center' },
-            { value: 'right', label: 'B · Bottom Right' },
-          ]}
-        />
-      </div>
+      <h1>Toast</h1>
       <p className={styles.hint}>
         {zh
           ? '本地模拟操作。按 F6 进入通知区域，使用 Tab 选择操作。'
           : 'Local examples. Press F6 to reach notifications, then Tab to an action.'}
       </p>
-      <Notifications zh={zh} position={position}>
+      <Notifications zh={zh}>
         <Examples zh={zh} />
-        <Modals zh={zh} position={position} />
+        <Modals zh={zh} />
       </Notifications>
     </article>
   )

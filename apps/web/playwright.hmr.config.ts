@@ -13,6 +13,7 @@ export default defineConfig({
     'dialog.hmr.spec.ts',
     'drawer.hmr.spec.ts',
     'feedback.hmr.spec.ts',
+    'navigation.hmr.spec.ts',
     'avatar.spec.ts',
     'account.spec.ts',
   ],

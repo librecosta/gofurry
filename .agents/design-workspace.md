@@ -129,7 +129,15 @@ Use [Button and IconButton](../apps/workspace/src/ui/actions/Actions.tsx) for op
 - Success and info last 3 s, warning 5 s, error and actionable messages 6 s by default. Loading and explicit duration 0 persist until updated or dismissed. Pause the affected item on hover, touch or focus. Pause the region while focused, hidden or blocked by a modal. Resume the remaining time. Keep actions and dismissal named and reachable via F6 and Tab.
 - Stack up to three Elevated surfaces with 8 px gaps, newest at the bottom. Replace the oldest unfocused transient first. If all slots are protected, show returns null. Keep gaps click-through. Fade in over 150 ms and out over 120 ms, respecting reduced motion.
 - Keep feedback inside the active modal portal. Suspend background notifications during Dialog or Drawer use. Show submission errors inline and announce success after close. Preserve editing focus, focus containment and layered Escape.
-- Review #toast and #inline-notice in the development gallery. Desktop Bottom Center and Bottom Right are pending owner selection. Center both on phones with at least 16 px side clearance and room for the safe area.
+- Review #toast and #inline-notice in the development gallery. Toast uses Bottom Right on desktop with 24 px clearance. Center it at the bottom on narrow or touch screens. Leave at least 16 px on both sides and respect the safe area.
+
+## Navigation
+
+- Use [Tabs](../apps/workspace/src/ui/navigation/Tabs.tsx) for related panels in one task. Use stable values and a named list. Arrow keys and Home/End move focus. Activate on focus for lightweight panels or require Enter/Space for manual activation. Keep keyboard focus distinct from selection. Preserve mounted content only when needed. Use SegmentedControl for a setting.
+- NavTabs uses a named nav and real links. Supply one current ID for aria-current. Handle only ordinary same-origin clicks in client navigation. Preserve modified clicks, downloads and native link actions.
+- Underline uses 36 px items, 8 px gaps and one 2 px brand line per strip. Measure the active item in track coordinates. Ease position and width over 150 ms on selection changes. Place immediately on mount, reflow and reduced motion. **Content Width (A) and Full Width (B) await owner review in #tabs.** Soft uses separate neutral surfaces, 32 px items and 4 px gaps.
+- Keep 13 px medium labels on one line with optional 16 px icons and 12 px tabular counts, including zero. Reveal the active or focused item within its own horizontal viewport. Offer desktop arrows only on overflow and preserve touch scrolling.
+- [Breadcrumb](../apps/workspace/src/ui/navigation/Breadcrumb.tsx) uses a named nav, an ordered path of stable IDs and a non-interactive current page. Measure intrinsic labels against available width. Keep the current name readable, retain the root and nearby parents where possible, and fold one contiguous range into a keyboard-accessible Compact menu in path order. Include the root there if necessary. Truncate visually while preserving full accessible text. Review #breadcrumb on resize and with long multilingual names.
 
 ## Interaction and review
 

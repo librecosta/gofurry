@@ -125,6 +125,17 @@ export function MenuItem({ label, icon, shortcut, tone, ...props }: MenuItemProp
   )
 }
 
+export function MenuLinkItem({
+  label,
+  ...props
+}: Pick<Base.LinkItem.Props, 'href' | 'target' | 'download' | 'onClick'> & { label: string }) {
+  return (
+    <Base.LinkItem {...props} className={styles.item} label={label} closeOnClick>
+      <span className={styles.text}>{label}</span>
+    </Base.LinkItem>
+  )
+}
+
 export const MenuGroup = Base.Group
 export const MenuRadioGroup = Base.RadioGroup
 

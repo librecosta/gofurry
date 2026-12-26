@@ -54,7 +54,6 @@ export type ToastProviderProps = {
   children: ReactNode
   label?: string
   closeLabel?: string
-  className?: string
 }
 
 export function ToastProvider(props: ToastProviderProps) {
@@ -70,7 +69,6 @@ function Outlet({
   children,
   label = 'Notifications',
   closeLabel = 'Dismiss notification',
-  className,
 }: ToastProviderProps) {
   const { add, update, close, toasts } = Base.useToastManager<ToastData>()
   const [host, setHost] = useState<HTMLDivElement | null>(null)
@@ -143,7 +141,7 @@ function Outlet({
       {children}
       <Base.Portal ref={setHost} data-workspace-design="" hidden={blocked} inert={blocked}>
         <Base.Viewport
-          className={[styles.viewport, className].filter(Boolean).join(' ')}
+          className={styles.viewport}
           ref={viewport}
           aria-label={label}
           onFocus={event => {
