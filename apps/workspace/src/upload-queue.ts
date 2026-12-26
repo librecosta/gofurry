@@ -83,6 +83,7 @@ function put(
 
 // Scoped to one signed shell. Only the running jobs can hold decoded derivatives.
 export class UploadQueue {
+  completed = 0
   jobs: Job[] = []
   storage?: Storage
   private serial = 0
@@ -138,6 +139,10 @@ export class UploadQueue {
       })
     this.pump()
   }
+  private finish(job: Job) {
+    job.state = 'completed'
+    this.completed++
+  }
   private release(job: Job) {
     job.file = undefined
     job.intent = undefined
@@ -150,7 +155,7 @@ export class UploadQueue {
     } catch (e) {
       if (this.session.signal.aborted) return
       if (this.changedSession(e)) this.stop()
-      if (e instanceof AccountError && e.message === 'upload_confirmed') job.state = 'completed'
+      if (e instanceof AccountError && e.message === 'upload_confirmed') this.finish(job)
     }
     job.intent = undefined
     job.receipts = {}
@@ -193,7 +198,7 @@ export class UploadQueue {
         })
         signal.throwIfAborted()
         if (prior.status === 'confirmed') {
-          job.state = 'completed'
+          this.finish(job)
           this.release(job)
           return
         }
@@ -273,7 +278,7 @@ export class UploadQueue {
         { receipts: job.receipts },
         signal,
       )
-      job.state = 'completed'
+      this.finish(job)
       this.release(job)
     } catch (e) {
       if (signal.aborted) return

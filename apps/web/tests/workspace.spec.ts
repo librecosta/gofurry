@@ -11,6 +11,7 @@ const me = '**/api/v1/me'
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 
 test.beforeEach(async ({ page }) => {
+  await page.route('**/api/v1/gallery/images**', route => route.fulfill({ json: { images: [], next_cursor: null } }))
   await page.route('**/api/v1/gallery/storage', route => route.fulfill({json:{used_bytes:0,reserved_bytes:0,available_bytes:100000000,limit_bytes:100000000}}))
   await page.route('**/api/v1/gallery/folders', route => route.fulfill({ json: { folders: [] } }))
 })

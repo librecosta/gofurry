@@ -12,6 +12,9 @@ import { galleryText } from './gallery-text'
 import { path, root, type Folder, type GalleryState } from './folders'
 import { Prints } from './prints'
 import { Uploads, useUploads } from './uploads'
+import { ImageLinks } from './images'
+import { Images } from './images-grid'
+import { imageText } from './image-text'
 import './gallery.scss'
 
 type Props = { gallery: GalleryState; locale: Locale; close?: () => void }
@@ -103,7 +106,7 @@ function Editor({ gallery, locale }: Props) {
   const affected = target ? tree.descendants(target.id) : []
   const excluded = new Set([target, ...affected])
   const confirm = kind === 'create' ? text.confirm : kind === 'rename' ? text.save : text[kind]
-  const message = Object.prototype.hasOwnProperty.call(text, error) ? text[error as keyof typeof text] : text.unavailable
+  const message = error === 'folder_not_empty' ? imageText[locale].notEmpty : Object.prototype.hasOwnProperty.call(text, error) ? text[error as keyof typeof text] : text.unavailable
   return <Dialog.Root open onOpenChange={open => { if (!open) gallery.open() }}>
     <Dialog.Portal>
       <Dialog.Backdrop className="backdrop" />
@@ -146,6 +149,8 @@ function Editor({ gallery, locale }: Props) {
 export function Gallery(props: Props) {
   const { gallery, locale } = props
   const queue = useUploads(gallery)
+  const links = useRef<ImageLinks | null>(null)
+  links.current ??= new ImageLinks()
   const { current, folder, crumbs, loaded, failed, tree } = gallery
   const text = galleryText[locale]
   const labels = copy[locale]
@@ -168,15 +173,20 @@ export function Gallery(props: Props) {
       {gallery.missing && loaded && <p role="status">{text.folder_not_found}</p>}
       {failed ? <div className="message" role="status"><p>{text.failed}</p><button onClick={gallery.load}>{text.retry}</button></div>
         : !loaded ? <p className="message" role="status">{text.loading}</p>
-        : current === null ? queue?.storage?.used_bytes || queue?.jobs.length ? null : <div className="message">
-          <Prints /><h2>{labels.empty}</h2><p>{labels.hint}</p>
-        </div>
-        : children?.length ? <ul className="cards">{children.map(child =>
+        : <>
+        {children?.length ? <ul className="cards">{children.map(child =>
           <li key={child.id}>
             <a {...link(props, child.id)} title={child.name}><FolderIcon weight="duotone" /><bdi>{child.name}</bdi></a>
             <Actions {...props} folder={child} />
           </li>)}</ul>
-        : queue?.jobs.length || queue?.storage?.used_bytes ? null : <div className="message"><FolderIcon weight="duotone" /><h2>{folder ? text.empty : text.emptyRoot}</h2></div>}
+        : null}
+        <Images key={current ?? 'all'} gallery={gallery} locale={locale} links={links.current}
+          revision={queue?.completed ?? 0} refresh={() => void queue?.refresh()}>
+          {children?.length ? null : current === null ?
+            <div className="message"><Prints /><h2>{labels.empty}</h2><p>{labels.hint}</p></div> :
+            <div className="message"><FolderIcon weight="duotone" /><h2>{folder ? text.empty : text.emptyRoot}</h2></div>}
+        </Images>
+        </>}
     </main>
     <Editor {...props} />
   </div>

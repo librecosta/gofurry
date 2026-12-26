@@ -38,6 +38,10 @@ func newStorageTest(t *testing.T) storageTest {
 	app.Post("/api/v1/gallery/uploads/:id/complete", s.Private, s.WithUser(u.Complete))
 	app.Get("/api/v1/gallery/uploads/:id", s.Private, s.WithUser(gallery.Intent))
 	app.Delete("/api/v1/gallery/uploads/:id", s.Private, s.WithUser(gallery.Cancel))
+	app.Get("/api/v1/gallery/images", s.Private, s.WithUser(u.Images))
+	app.Get("/api/v1/gallery/images/:id/access", s.Private, s.WithUser(u.Image))
+	app.Patch("/api/v1/gallery/images/:id", s.Private, s.WithUser(u.Image))
+	app.Delete("/api/v1/gallery/images/:id", s.Private, s.WithUser(u.Image))
 	id := uuid.NewV7()
 	return storageTest{s, app, id, galleryLogin(t, s, id)}
 }
@@ -50,6 +54,9 @@ type spaceResult struct {
 }
 
 type intentResult struct {
+	Images []imageResult `json:"images"`
+	Next   string        `json:"next_cursor"`
+	URL    string        `json:"url"`
 	spaceResult
 	Code      int               `json:"-"`
 	ID        string            `json:"id"`
@@ -73,7 +80,7 @@ type intentResult struct {
 
 func (a storageTest) send(t *testing.T, method, path, body string) intentResult {
 	t.Helper()
-	if path == "/storage" || strings.HasPrefix(path, "/uploads") {
+	if strings.HasPrefix(path, "/images") || path == "/storage" || strings.HasPrefix(path, "/uploads") {
 		path = "/api/v1/gallery" + path
 	}
 	req := httptest.NewRequest(method, a.origin+path, strings.NewReader(body))

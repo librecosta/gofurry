@@ -1,3 +1,4 @@
+import { readGallery } from './read'
 import { gallery, type GalleryEnv } from './gallery'
 import { verify } from './authorization'
 import { validWebP } from './webp'
@@ -64,6 +65,7 @@ export default {
       return Response.json({ error }, { status, headers })
     }
     const url = new URL(request.url)
+    if (url.pathname.startsWith('/v1/gallery/')) return readGallery(request, url, env)
     const isGallery = url.pathname === '/v1/uploads/gallery'
     const method = isGallery ? 'PUT' : 'POST'
     if ((!isGallery && url.pathname !== '/v1/uploads/avatar') || url.search) return fail(404, 'not_found')

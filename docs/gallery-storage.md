@@ -1,6 +1,6 @@
 # Private gallery storage
 
-Workspace sends image bytes directly to the existing Edge Worker. The API authorizes, accounts for and confirms uploads. It never proxies image data. Private display, downloads, listing and ordinary image deletion are not available yet.
+Workspace transfers image bytes directly through the existing Edge Worker. The API manages metadata, storage accounting and access grants. It never proxies image data.
 
 ## Browser processing
 
@@ -10,15 +10,23 @@ The [shared streaming parser](../packages/browser/gallery-image.ts) checks conta
 
 ## Private API
 
-Use the [account contract](accounts.md#browser-contract) under `/api/v1/gallery`. The active product session supplies `users.id` (ApplicationAccountID). Responses are `private, no-store`. Send Origin and `X-GoFurry-Session` for writes and discard grants on session changes. Never put grants or receipts in logs, URLs or persistent browser storage.
+Use the [account contract](accounts.md#browser-contract) under `/api/v1/gallery`. The active product session supplies `users.id` (ApplicationAccountID). Responses are `private, no-store`. Send Origin and `X-GoFurry-Session` for writes and discard grants on session changes. Keep upload tokens and receipts out of URLs. Never log or persist any grant, receipt or signed URL in application storage or analytics.
 
 | Method | Relative path | Response |
 | --- | --- | --- |
+| GET | `/images` | `{images, next_cursor}` with one signed thumbnail per image. |
+| GET | `/images/{id}/access?variant=preview` | `{url, expires_at}` for thumbnail, preview or original. Add `&disposition=download` only for original. |
+| PATCH | `/images/{id}` | Send `{"folder_id":"<uuid>"}` or `{"folder_id":null}` for root. Returns 204. |
+| DELETE | `/images/{id}` | Empty body. Returns 204 after logical deletion. Repeated deletion returns 404. |
 | GET | `/storage` | `limit_bytes`, `used_bytes`, `reserved_bytes`, `available_bytes` as integers |
 | POST | `/uploads` | 200 with `status: pending`, `upload_id`, `image_id`, `expires_at`, `confirm_before`, `upload_url`, `upload_tokens` keyed by variant and the updated `storage` |
 | GET | `/uploads/{id}` | IDs, status, original destination, filename, source, resource manifest and deadlines including `issued_at`. No tokens or deadline extension. |
 | POST | `/uploads/{id}/complete` | Send `{"receipts":{"original":"…","thumbnail":"…","preview":"…"}}`. Returns `status: confirmed`, upload, image and folder IDs. |
 | DELETE | `/uploads/{id}` | Empty body. 204 for pending, cancelled or expired. A confirmed upload returns 409 `upload_confirmed`. |
+
+Omit `folder` for all images, use `folder=root` for unfiled images or `folder=<uuid>` for direct children. Each page contains up to `limit` (default 60, range 1–100) confirmed images in descending creation time and ID order. Pass the opaque `next_cursor` as `cursor` in the same scope until null. [Paging indexes](../services/api/migrations/202612230005_gallery_pages.sql) cover both account and folder views. Rows include ID, folder, original filename, MIME, bytes, display dimensions, optional source, timestamps and a thumbnail link. Foreign or missing images share 404 `image_not_found`.
+
+## Upload requests
 
 POST the vector's `request` object as JSON. Supply `original_filename` (a basename of up to 1,024 UTF-8 bytes), optional `folder_id` (null or omitted for root), optional `source_url` (HTTP/S without credentials, up to 4,096 bytes, never fetched), and exactly three resource descriptions. Each has `mime`, `bytes`, `width`, `height` and a 64-character lowercase hex `sha256`. Dimensions refer to the correctly oriented display. No owner or storage key is accepted.
 
@@ -57,7 +65,22 @@ A successful PUT returns `{variant, receipt}`. Replace the payload purpose with 
 
 Retry checks the intent first. Successful receipts stay in memory while the failed resource is retried. Reprocessing must reproduce the same hashes. After grant expiry, complete proofs may still be submitted until the confirmation deadline. Otherwise cancel and reapply. Changing sessions stops work and drops secrets without using the next session for cleanup.
 
-## Expiry and disposal
+## Private reads
+
+[The API](../services/api/internal/gallery/images.go) checks the active session, owner and confirmed storage provenance. [Edge](../services/edge/src/read.ts) accepts GET or HEAD at `/v1/gallery/{image_id}/{variant}?token=…`. The bearer token uses the environment's Gallery key and the same MAC encoding as uploads over this ASCII payload.
+
+```text
+v1.gallery-read.{environment}.{account_id}.{image_id}.{variant}.{mode}.{base64url(key)}.{mime}.{bytes}.{sha256}.{filename}.{issued}.{expires}.{nonce}
+```
+
+Mode is `inline` with filename `-`, or `download` for originals with a base64url UTF-8 filename. A random nonce separates independent issuances. Edge verifies the MAC and route, regenerates the key, checks R2 metadata and streams the object. Original downloads use attachment disposition with an encoded Unicode filename. Original GET supports one byte range including suffixes (206 with Content-Range). Unsatisfiable or multiple ranges return 416. If-Range falls back to the full representation. Invalid or expired tokens return 403, missing objects 404 and storage failures 5xx.
+
+Thumbnail and preview grants last ten minutes, originals five. Only the former allow private browser caching, capped at five minutes and the remaining grant lifetime. Originals use private, no-store. Never enable shared caching or URL logging on this route. Signed URLs remain usable until expiry or physical removal, including after logout or logical deletion. There is no immediate revocation. Workspace keeps a bounded in-memory cache for one login, renews on demand through the same authenticated API and never prefetches originals.
+
+## Moves, deletion and disposal
+
+Moving changes only the folder and modification time. Deletion under the lifecycle lock first records a [cleanup job](../services/api/internal/database/queries/gallery_images.sql) with the original grant deadline. Removing both the image and confirmed intent makes the job claimable. The same transaction debits only the original size from used bytes. Missing provenance, accounting underflow or any other failure rolls everything back. A later upload of identical bytes gets a new immutable image ID.
+
 
 Pending intents expire at the confirmation deadline. Storage reads, upload requests and intent operations reclaim due reservations under the owner lock. The existing minute maintenance loop also visits up to 50 due owners per pass. Deleting a subtree cancels pending uploads in it, keeping their original folder IDs. An image anywhere in the subtree blocks the transaction with 409 `folder_not_empty`.
 
@@ -69,4 +92,4 @@ Recovery blocks access and preserves images. Final disposition queues all remain
 
 Apply migrations and refresh runtime grants. Use the [API example](../config.example.yaml) with a private bucket credential limited to the correct environment and no public URL. The Worker uses only its `GALLERY` binding, pointing to `gofurry-user-private-dev` in development and `gofurry-user-private` in production. Keep buckets private. Use an independent random 32-byte unpadded base64url value for `gallery.upload_signing_key` and the matching Worker secret `GALLERY_SIGNING_KEY`. Keep the existing Avatar key and exact comma-separated `ALLOWED_ORIGINS` in ignored `services/edge/.dev.vars.development`. Verify the Wrangler account and bindings before an authorized `task deploy:edge:dev`.
 
-Run `task check:edge` for workerd with simulated R2, then build Web and run `pnpm --filter @gofurry/web exec playwright test uploads.spec.ts folders.spec.ts workspace.spec.ts`. From `services/api`, run `go test -race -count=1 -tags=integration ./internal/account -args -account-config <absolute-test-yaml>` against migrated, disposable loopback PostgreSQL and Redis. For cloud verification use an isolated development account, check hashes and usage after confirmation, then verify disposition of only the generated test keys.
+Run `task check:edge` for workerd with simulated R2, then build Web and run `pnpm --filter @gofurry/web exec playwright test images.spec.ts uploads.spec.ts folders.spec.ts workspace.spec.ts`. From `services/api`, run `go test -race -count=1 -tags=integration ./internal/account -args -account-config <absolute-test-yaml>` against migrated, disposable loopback PostgreSQL and Redis. For cloud verification use an isolated development account, check hashes and usage after confirmation, then verify disposition of only the generated test keys.

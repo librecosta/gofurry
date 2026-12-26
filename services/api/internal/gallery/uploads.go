@@ -5,7 +5,6 @@ import (
 	"encoding/json/jsontext"
 	json "encoding/json/v2"
 	"errors"
-	"time"
 	"uuid"
 
 	"github.com/gofiber/fiber/v3"
@@ -100,12 +99,8 @@ func (u *Uploader) Start(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, use
 	if activity.Active >= maxActive || activity.Recent >= maxRecent {
 		return nil, fiber.NewError(429, "upload_rate_limit")
 	}
-	edge := "https://edge-dev.gofurry.com"
-	if u.environment == "production" {
-		edge = "https://edge.gofurry.com"
-	}
 	// Use the same two-second clock allowance inside the windows as avatars.
-	g := grant{uuid.NewV7(), uuid.NewV7(), user, time.Now().UTC().Truncate(time.Second).Add(-2 * time.Second)}
+	g := grant{uuid.NewV7(), uuid.NewV7(), user, issueTime()}
 	manifest := req.manifest(user, g.ImageID)
 	raw, err := json.Marshal(manifest)
 	if err != nil {
@@ -131,7 +126,7 @@ func (u *Uploader) Start(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, use
 	space.Reserved += req.Original.Bytes
 	space.Available -= req.Original.Bytes
 	return fiber.Map{"status": "pending", "upload_id": g.UploadID, "image_id": g.ImageID,
-		"expires_at": expires, "confirm_before": before, "upload_url": edge + "/v1/uploads/gallery", "upload_tokens": tokens, "storage": space}, nil
+		"expires_at": expires, "confirm_before": before, "upload_url": u.edge() + "/v1/uploads/gallery", "upload_tokens": tokens, "storage": space}, nil
 }
 
 func findUpload(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, user uuid.UUID) (dbgen.GetGalleryUploadRow, error) {

@@ -12,9 +12,9 @@ import { encode, verifyMAC } from './authorization'
 import { staticWebP } from './webp'
 
 export type GalleryEnv = { GALLERY: R2Bucket; ENVIRONMENT: string; GALLERY_SIGNING_KEY: string }
-const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/
+export const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/
 const encoder = new TextEncoder()
-const hex = (buf: ArrayBuffer) =>
+export const hex = (buf: ArrayBuffer) =>
   Array.from(new Uint8Array(buf), (v) => v.toString(16).padStart(2, '0')).join('')
 
 async function authorize(header: string | null, env: GalleryEnv) {

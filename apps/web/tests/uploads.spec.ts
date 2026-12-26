@@ -26,6 +26,7 @@ async function fixture(page: Page) {
     tag = 'first'
   await page.addInitScript(() => localStorage.setItem('gofurry.cookieNotice', 'seen'))
   await page.route('**/api/v1/me', (r) => r.fulfill({ json: { ...profile, session_tag: tag } }))
+  await page.route('**/api/v1/gallery/images**', route => route.fulfill({ json: { images: [], next_cursor: null } }))
   await page.route('**/api/v1/gallery/folders', (r) =>
     r.fulfill({ json: { folders: [{ id: 'album', parent_id: null, name: 'Winter' }] } }),
   )

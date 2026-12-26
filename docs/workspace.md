@@ -7,13 +7,15 @@
 - Run `task dev` for same-origin account work. Open `/workspace/` on the configured Web origin. Stop with `task stop`.
 - `task dev:workspace` serves the isolated UI at http://127.0.0.1:17326/workspace/. This listener has no account backend. Use browser fixtures for signed states or use the integrated origin for sign-in. Stop with `task stop:workspace`.
 - `task check:workspace` checks the client and Vite configuration. It also runs in `task check:fast`. `task build:workspace` writes `apps/workspace/dist/`.
-- Run `pnpm --filter @gofurry/web build`, then `pnpm --filter @gofurry/web exec playwright test workspace.spec.ts folders.spec.ts` for production routing and browser checks with isolated account responses.
+- Run `pnpm --filter @gofurry/web build`, then `pnpm --filter @gofurry/web exec playwright test workspace.spec.ts folders.spec.ts uploads.spec.ts images.spec.ts` for production routing and browser checks with isolated account responses.
 
 Web mounts Workspace's Vite middleware during development. In production the [Nitro handler](../apps/web/server/workspace-handler.ts) serves the built shell without SSR or a separate process. Both normalize `/workspace` and `/workspace/index.html` to `/workspace/` with the query intact. Missing assets return 404. Only hashed assets under `/workspace/assets/` are immutable. Keep the shell private, unindexed and uncached. The script policy hashes the exact inline theme initializer.
 
 ## Gallery and folders
 
 `/workspace/` shows all images across folders. It has an empty state until image assets exist. `?folder=root` selects the virtual root and `?folder=<uuid>` opens a folder. The root has no database row. Creating from All images places the folder at the root. One in-memory snapshot drives the tree, breadcrumbs and direct children. On a successful write the client reloads it. Deleting the current branch returns to its surviving parent. A missing bookmark falls back to root. A session change discards the snapshot, pending requests and drafts.
+
+The grid reserves space from display dimensions and loads thumbnails near the viewport. Load more appends the next cursor page. Open a picture to request its preview. Use the arrow keys to navigate, +/− to zoom and Escape to close. The information panel includes the folder, optional external source, download, move and permanent delete actions. On narrow screens open it with the information button. Only an explicit original view or download requests original access. See [private reads](gallery-storage.md#private-reads) for expiry and caching.
 
 ### Private API
 
@@ -34,7 +36,7 @@ Invalid input returns 400 (`invalid_request`, `invalid_folder_name`). Unknown an
 
 [gallery_folders](../services/api/migrations/202612230002_gallery_folders.sql) uses UUIDv7 IDs and references `users.id` (ApplicationAccountID). A composite foreign key keeps parent and child in the same account. The account lifecycle lock serializes validation and writes across sessions. A move checks the proposed ancestors and the height of the entire subtree. Closure blocks access while preserving folders for recovery. Final profile removal cascades to every folder. Refresh the existing [runtime grants](../deploy/database/grants.sql) after migration.
 
-[Gallery storage](gallery-storage.md) defines image metadata, owner-scoped deduplication, quota reservations and upload grants. Folder moves and renames leave keys unchanged. Deleting a subtree cancels its pending uploads and releases reservations. Existing images block deletion with 409 `folder_not_empty` until image deletion is available.
+[Gallery storage](gallery-storage.md) defines image metadata, owner-scoped deduplication, quota reservations and upload grants. Folder moves and renames leave keys unchanged. Deleting a subtree cancels its pending uploads and releases reservations. Existing images block deletion with 409 `folder_not_empty` until they are moved or individually deleted.
 
 ## Account and preferences
 

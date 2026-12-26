@@ -9,7 +9,7 @@ import avatar from './vector.json' with { type: 'json' }
 
 const origin = 'https://web.example.org',
   url = 'https://edge.example.org/v1/uploads/gallery'
-const wasm = readdirSync('dist').find((f) => f.endsWith('.wasm'))
+const wasm = readdirSync('dist').find(f => f.endsWith('.wasm'))
 const runtime = new Miniflare({
   cf: false,
   workers: [
@@ -29,6 +29,9 @@ export default {fetch(request,env){
  Date.now=()=>now
  const fault=request.headers.get('Test-Fault')
  if(!fault)return worker.fetch(request,env)
+ if(fault==='read-down')return worker.fetch(request,{...env,GALLERY:{get(){throw Error()}}})
+ if(fault==='expiry'){now+=300000;return worker.fetch(request,env)}
+ if(fault==='near'){now+=599000;return worker.fetch(request,env)}
  const store=env.GALLERY
  const GALLERY={head:key=>store.head(key),async put(...args){
  if(fault==='down')throw Error()
@@ -60,8 +63,8 @@ export default {fetch(request,env){
   ],
 })
 after(() => runtime.dispose())
-const file = (name) => readFileSync('tests/images/' + name)
-const sign = (parts) => {
+const file = name => readFileSync('tests/images/' + name)
+const sign = parts => {
   const payload = parts.join('.')
   return (
     payload +
@@ -218,7 +221,7 @@ test('concurrent attempts cannot overwrite and late checksum failure cannot publ
   const bytes = file('still.webp')
   const g = grant(bytes, 'webp', 64, 32, 'thumbnail')
   const results = await Promise.all([g.send(), g.send()])
-  assert.ok(results.some((r) => r.status === 200))
+  assert.ok(results.some(r => r.status === 200))
   const bucket = await runtime.getR2Bucket('GALLERY')
   const obj = await bucket.get(g.key)
   assert.deepEqual(Buffer.from(await obj.arrayBuffer()), bytes)
@@ -233,4 +236,116 @@ test('concurrent attempts cannot overwrite and late checksum failure cannot publ
   attempt.fields[12] = '0'.repeat(64)
   assert.equal((await attempt.send()).status, 422)
   assert.equal(await bucket.head(attempt.key), null)
+})
+
+function reader(g, download = false) {
+  const f = g.fields
+  const fields = [
+    'v1',
+    'gallery-read',
+    f[2],
+    f[5],
+    f[4],
+    f[6],
+    download ? 'download' : 'inline',
+    f[7],
+    f[8],
+    f[9],
+    f[12],
+    download ? Buffer.from('海岸 (写生).png').toString('base64url') : '-',
+    vector.issued,
+    vector.issued + (f[6] === 'original' ? 300 : 600),
+    'A'.repeat(26),
+  ]
+  const path = 'https://edge.example.org/v1/gallery/' + f[4] + '/' + f[6]
+  return {
+    fields,
+    path,
+    get: (headers = {}, token = sign(fields), base = path, method = 'GET') =>
+      runtime.dispatchFetch(base + '?token=' + token, { headers, method }),
+  }
+}
+test('private read, download, ranges and missing objects', async () => {
+  const d = file('still.png'),
+    g = grant(d, 'png'),
+    r = reader(g)
+  assert.equal((await r.get()).status, 404)
+  assert.equal((await g.send()).status, 200)
+  const res = await r.get()
+  assert.equal(res.status, 200)
+  for (const [h, v] of Object.entries({
+    'Content-Type': 'image/png',
+    'Content-Disposition': 'inline',
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer',
+    'Cache-Control': 'private, no-store',
+    'Accept-Ranges': 'bytes',
+  }))
+    assert.equal(res.headers.get(h), v)
+  assert.deepEqual(Buffer.from(await res.arrayBuffer()), d)
+  const download = await reader(g, true).get()
+  assert.ok(
+    download.headers
+      .get('Content-Disposition')
+      .includes("filename*=UTF-8''%E6%B5%B7%E5%B2%B8%20%28%E5%86%99%E7%94%9F%29.png"),
+  )
+  assert.deepEqual(Buffer.from(await download.arrayBuffer()), d)
+  for (const [value, start, end] of [
+    ['0-3', 0, 3],
+    ['-7', d.length - 7, d.length - 1],
+    ['23-', 23, d.length - 1],
+    ['0-9999', 0, d.length - 1],
+  ]) {
+    const part = await r.get({ Range: 'bytes=' + value })
+    assert.equal(part.status, 206)
+    assert.equal(part.headers.get('Content-Range'), 'bytes ' + start + '-' + end + '/' + d.length)
+    assert.deepEqual(Buffer.from(await part.arrayBuffer()), d.subarray(start, end + 1))
+  }
+  for (const bad of ['bytes=3-1', 'bytes=0-1,3-4', 'bytes=-0', 'bytes=999-']) {
+    const part = await r.get({ Range: bad })
+    assert.equal(part.status, 416)
+    assert.equal(part.headers.get('Content-Range'), 'bytes */' + d.length)
+  }
+  assert.equal((await r.get({ 'Test-Fault': 'read-down' })).status, 503)
+  assert.equal((await r.get({ 'Test-Fault': 'expiry' })).status, 403)
+})
+test('read grants are path, environment, purpose and variant specific', async () => {
+  const g = grant(file('still.webp'), 'webp', 64, 32, 'thumbnail'),
+    r = reader(g)
+  assert.equal((await g.send()).status, 200)
+  const fresh = await r.get({ Origin: origin })
+  assert.equal(fresh.headers.get('Cache-Control'), 'private, max-age=300, must-revalidate')
+  assert.equal(fresh.headers.get('Access-Control-Allow-Origin'), origin)
+  assert.match(fresh.headers.get('Access-Control-Expose-Headers'), /Content-Range/)
+  assert.equal(
+    (await r.get({ 'Test-Fault': 'near' })).headers.get('Cache-Control'),
+    'private, max-age=1, must-revalidate',
+  )
+  for (const token of [
+    sign(g.fields),
+    vector.receipts.thumbnail,
+    avatar.upload,
+    avatar.receipt,
+    sign(r.fields) + 'a',
+    '',
+  ]) {
+    assert.equal((await r.get({}, token)).status, 403)
+  }
+  for (const [index, v] of [
+    [2, 'production'],
+    [3, vector.account_id.replace(/.$/, '9')],
+    [6, 'download'],
+    [7, 'other'],
+    [8, 'image/png'],
+    [12, vector.issued + 1],
+    [13, vector.issued + 601],
+  ]) {
+    const parts = [...r.fields]
+    parts[index] = v
+    assert.equal((await r.get({}, sign(parts))).status, 403)
+  }
+  assert.equal((await r.get({}, undefined, r.path.replace('thumbnail', 'preview'))).status, 403)
+  assert.equal((await r.get({}, undefined, r.path.replace(g.fields[4], vector.image_id))).status, 403)
+  assert.equal((await r.get({ Origin: 'https://other.example.org' })).status, 403)
+  assert.equal((await g.send('', undefined, sign(r.fields))).status, 401)
 })

@@ -45,6 +45,12 @@ func RegisterAccounts(app *fiber.App, s *account.Service, config *platform.Galle
 	app.Post(uploads+"/:id/complete", private, s.WithUser(uploader.Complete))
 	app.Get(uploads+"/:id", private, s.WithUser(gallery.Intent))
 	app.Delete(uploads+"/:id", private, s.WithUser(gallery.Cancel))
+
+	const images = "/api/v1/gallery/images"
+	app.Get(images, private, s.WithUser(uploader.Images))
+	app.Get(images+"/:id/access", private, s.WithUser(uploader.Image))
+	app.Patch(images+"/:id", private, s.WithUser(uploader.Image))
+	app.Delete(images+"/:id", private, s.WithUser(uploader.Image))
 }
 
 func registerURLs(v1 fiber.Router, visibility, backgrounds, suggestions, location, weather, cities, nearestCity fiber.Handler, shared *platform.Redis, directory *catalog.Service, yearbooks *yearbook.Service, discovery *navigation.Service, interactions fiber.Handler, interactionsEnabled bool, market catalog.ChannelMarket, showcase fiber.Handler, webReadToken string, logger zerolog.Logger) {
