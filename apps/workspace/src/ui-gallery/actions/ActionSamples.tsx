@@ -13,6 +13,7 @@ import { GearIcon } from '@phosphor-icons/react/dist/csr/Gear'
 import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown'
 import { Button, IconButton } from '../../ui/actions/Actions'
 import { Tooltip } from '../../ui/components/Tooltip'
+import { GroupSamples } from './GroupSamples'
 import { ActionPatterns, LiveActions } from './Examples'
 import { Matrix, Surfaces, variants } from './Matrix'
 import styles from './Samples.module.scss'
@@ -203,8 +204,10 @@ export function ActionSamples({ page, zh }: { page: string; zh: boolean }) {
           <h2>{zh ? '状态对照' : 'State reference'}</h2>
           <Matrix zh={zh} />
         </>
-      ) : (
+      ) : page === 'action-patterns' ? (
         <ActionPatterns zh={zh} />
+      ) : (
+        <GroupSamples page={page} zh={zh} />
       )}
     </article>
   )

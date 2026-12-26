@@ -59,6 +59,11 @@ const groups = [
     pages: [
       ['button', 'Button', '按钮', CursorClickIcon],
       ['icon-button', 'IconButton', '图标按钮', SquaresFourIcon],
+      ['button-group', 'ButtonGroup', '连体按钮组', SquaresFourIcon],
+      ['split-button', 'SplitButton', '分裂按钮', CursorClickIcon],
+      ['action-row', 'ActionRow', '独立操作排列', RowsIcon],
+      ['group-surfaces', 'Group surfaces', '组合表面对照', StackIcon],
+      ['group-patterns', 'Group patterns', '组合场景', SlidersHorizontalIcon],
       ['states', 'Interaction states', '交互状态', SlidersHorizontalIcon],
       ['surfaces', 'Surface matrix', '表面对照', StackIcon],
       ['action-patterns', 'Action patterns', '操作组合', RowsIcon],

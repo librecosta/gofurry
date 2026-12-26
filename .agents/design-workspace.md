@@ -20,6 +20,14 @@ Use [Button and IconButton](../apps/workspace/src/ui/actions/Actions.tsx) for op
 - The design scope defaults to canvas. Mark containers with data-action-surface="surface", "elevated" or "canvas" to reset [action colors](../apps/workspace/src/styles/foundations/_actions.scss) in nested regions. Mark portalled overlays too. Do not pass theme or background to buttons.
 - Review /workspace/lab/ui/ with #button, #icon-button, #states, #surfaces and #action-patterns before integration. Product screens still import ui/components/Button.tsx until their migration.
 
+### Related actions
+
+- [ButtonGroup](../apps/workspace/src/ui/actions/ButtonGroup.tsx) joins related, independent commands such as zoom or undo and redo. Name the group with aria-label or aria-labelledby. It preserves normal Tab order and does not own a mutually exclusive selection. Use direct Button or IconButton children, optionally with a Tooltip. The group sets neutral tone, outline (default) or secondary, and SM–XL size (MD by default). Group disabled overrides individual availability. Loading only blocks that action.
+- Keep the group horizontal, unbroken and gapless. Only the outer corners have a 6 px radius. Paint one 1 px seam, full for outline and inset 6 px for solid actions. Keep keyboard focus above siblings. On coarse pointers use actual targets of at least 40 px with no overlapping hit extensions.
+- [SplitButton](../apps/workspace/src/ui/actions/SplitButton.tsx) pairs a stable default command with a separately named menu trigger. Use secondary (default), primary or outline. At MD the control is 32 px high with a 28 px trigger and 14 px caret. The main action owns the ref and form behavior. The trigger never submits. Primary-only disabling leaves the menu available. Loading or disabling the whole control closes it.
+- [ActionRow](../apps/workspace/src/ui/actions/ActionRow.tsx) places distinct actions, including cancel and confirm, 6 px apart. Wrap between controls, never inside a joined group. Use the containing action surface and the elevated scope for portalled menus.
+- Review #button-group, #split-button, #action-row, #group-surfaces and #group-patterns in the development gallery.
+
 ## Interaction and review
 
 Reuse [Workspace controls](../apps/workspace/src/ui/components/) and Base UI before adding primitives. Keep folder, upload and image behavior in the feature. Preserve native keyboard, touch and forced-color behavior. Check pointer focus, visible keyboard focus, Escape, long bilingual content, zoom and narrow widths.

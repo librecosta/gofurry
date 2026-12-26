@@ -1,6 +1,7 @@
 import { Button as BaseButton } from '@base-ui/react/button'
 import { CircleNotchIcon } from '@phosphor-icons/react/dist/csr/CircleNotch'
-import type { ComponentPropsWithRef, ReactElement } from 'react'
+import { useContext, type ComponentPropsWithRef, type ReactElement } from 'react'
+import { ButtonGroupContext } from './ButtonGroup'
 import styles from './Actions.module.scss'
 
 type ActionProps = ComponentPropsWithRef<'button'> & {
@@ -16,7 +17,7 @@ export type ButtonProps = Omit<ActionProps, 'size'> & {
 }
 export type IconButtonProps = ActionProps & { 'aria-label': string; children: ReactElement }
 
-function actionProps(
+function useActionProps(
   {
     variant = 'secondary',
     tone = 'neutral',
@@ -29,15 +30,17 @@ function actionProps(
   }: ActionProps,
   square = false,
 ) {
+  const group = useContext(ButtonGroupContext)
+  const inactive = disabled || group?.disabled
   return {
     ...props,
     type,
-    disabled: disabled || loading,
-    focusableWhenDisabled: loading && !disabled,
+    disabled: inactive || loading,
+    focusableWhenDisabled: loading && !inactive,
     'aria-busy': loading || props['aria-busy'],
-    'data-variant': variant,
-    'data-tone': tone,
-    'data-size': size,
+    'data-variant': group?.variant ?? variant,
+    'data-tone': group ? 'neutral' : tone,
+    'data-size': group?.size ?? size,
     className: [styles.action, square && styles.square, className].filter(Boolean).join(' '),
   }
 }
@@ -45,10 +48,11 @@ function actionProps(
 const spinner = <CircleNotchIcon className={styles.spinner} aria-hidden="true" />
 
 export function Button({ icon, trailingIcon, children, ...props }: ButtonProps) {
+  const button = useActionProps(props)
   const busy = props.loading
   const overlay = busy && !icon && !trailingIcon
   return (
-    <BaseButton {...actionProps(props)}>
+    <BaseButton {...button}>
       {icon && (
         <span className={styles.icon} aria-hidden="true">
           {busy ? spinner : icon}
@@ -66,9 +70,10 @@ export function Button({ icon, trailingIcon, children, ...props }: ButtonProps) 
 }
 
 export function IconButton({ variant = 'ghost', children, ...props }: IconButtonProps) {
+  const button = useActionProps({ ...props, variant }, true)
   if (!props['aria-label']?.trim()) throw new Error('IconButton requires a non-empty aria-label')
   return (
-    <BaseButton {...actionProps({ ...props, variant }, true)}>
+    <BaseButton {...button}>
       <span className={styles.icon} aria-hidden="true">
         {props.loading ? spinner : children}
       </span>

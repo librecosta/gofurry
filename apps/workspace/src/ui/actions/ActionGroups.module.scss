@@ -1,0 +1,164 @@
+@use 'states';
+
+.row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--action-gap);
+}
+
+.joined {
+  display: inline-flex;
+  vertical-align: middle;
+  flex: none;
+  max-inline-size: 100%;
+  border-radius: var(--radius-sm);
+  isolation: isolate;
+
+  &:focus-visible {
+    @include states.focus;
+  }
+  > button[data-variant] {
+    block-size: auto;
+    &:not(:first-of-type) {
+      border-start-start-radius: 0;
+      border-end-start-radius: 0;
+    }
+    &:not(:last-of-type) {
+      border-start-end-radius: 0;
+      border-end-end-radius: 0;
+    }
+    &:focus-visible {
+      z-index: 1;
+    }
+  }
+
+  // Keep both border slots in the box. Only the following button paints the seam.
+  &[data-joined='outline'] > button[data-variant] {
+    --over-line: var(--control-border);
+    border-color: var(--control-border);
+    &:not(:last-of-type) {
+      border-inline-end-color: transparent;
+    }
+  }
+
+  &:not([data-joined='outline']) > button:not(:first-of-type)::before {
+    content: '';
+    position: absolute;
+    pointer-events: none;
+    inset-inline-start: -1px;
+    inset-block: calc(var(--gap-6) - 1px);
+    width: 1px;
+    background: var(--text-primary);
+    opacity: 0.16;
+  }
+  &[data-joined='primary'] > button:not(:first-of-type):enabled::before {
+    background: var(--primary-foreground);
+    opacity: 0.22;
+  }
+  > .trigger[data-size] {
+    inline-size: var(--trigger-width);
+    &[data-size='sm'] {
+      --trigger-width: 26px;
+    }
+    &[data-size='md'] {
+      --trigger-width: var(--control-sm);
+    }
+    &[data-size='lg'] {
+      --trigger-width: var(--control-md);
+    }
+    &[data-size='xl'] {
+      --trigger-width: var(--control-lg);
+    }
+    svg {
+      width: var(--icon-14);
+      height: var(--icon-14);
+    }
+    &[data-size='sm'] svg {
+      width: 12px;
+      height: 12px;
+    }
+    &[data-size='xl'] svg {
+      width: var(--icon-16);
+      height: var(--icon-16);
+    }
+    &[aria-expanded='true'] {
+      --fill: var(--action-ghost-active);
+      --over: var(--fill);
+      --down: var(--fill);
+      &[data-variant='primary'] {
+        --fill: var(--primary-active);
+        --ink: var(--primary-foreground);
+      }
+      &[data-variant='secondary'] {
+        --fill: var(--action-secondary-active);
+      }
+    }
+  }
+  @media (pointer: coarse) {
+    > button[data-size] {
+      --height: var(--control-xl);
+      min-inline-size: var(--control-xl);
+      margin: 0;
+      &::after {
+        content: none;
+      }
+    }
+  }
+  @media (forced-colors: active) {
+    --control-border: ButtonText;
+    > button[data-variant]:not(:last-of-type) {
+      border-inline-end-color: transparent;
+    }
+    > button::before {
+      display: none;
+    }
+  }
+}
+
+.positioner {
+  z-index: var(--z-menu);
+  &[data-anchor-hidden] {
+    visibility: hidden;
+  }
+}
+.menu {
+  background: var(--elevated);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-md);
+  padding: var(--gap-6);
+  box-shadow: var(--shadow-md);
+  min-inline-size: min(176px, var(--available-width));
+  max-inline-size: var(--available-width);
+  max-block-size: var(--available-height);
+  overflow: auto;
+  display: grid;
+  gap: var(--gap-4);
+  &:focus {
+    outline: none;
+  }
+  [role='menuitem'] {
+    display: flex;
+    align-items: center;
+    gap: var(--icon-gap);
+    border-radius: var(--radius-sm);
+    min-height: var(--menu-item-height);
+    padding-inline: var(--control-padding);
+    overflow-wrap: anywhere;
+    cursor: pointer;
+    &[data-highlighted] {
+      background: var(--hover);
+    }
+    &[data-disabled] {
+      color: var(--text-disabled);
+      cursor: default;
+    }
+    &:focus-visible {
+      outline: 1px solid var(--focus-indicator);
+      outline-offset: -1px;
+    }
+    @media (pointer: coarse) {
+      min-height: var(--control-xl);
+    }
+  }
+}

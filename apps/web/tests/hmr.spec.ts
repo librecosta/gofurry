@@ -622,3 +622,183 @@ test('Workspace UI Gallery action colors follow nested surfaces, system and port
     expect(await page.locator('article').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
   }
 })
+
+test('Workspace UI Gallery joins actions without merging their focus or loading states', async ({ page }) => {
+  await page.goto('/workspace/lab/ui/#button-group')
+  const history = page.getByRole('group', { name: 'Edit history' })
+  const undo = history.getByRole('button', { name: 'Undo' })
+  const redo = history.getByRole('button', { name: 'Redo' })
+  await expect(history.getByRole('button').first()).toBeDisabled()
+  await expect(page.getByRole('group', { name: 'One action' }).locator('button')).toHaveCSS(
+    'border-radius',
+    '6px',
+  )
+  await page.evaluate(() => document.fonts.ready)
+  await redo.focus()
+  await page.keyboard.press('Shift+Tab')
+  await expect(undo).toBeFocused()
+  await expect(undo).toHaveCSS('outline-style', 'solid')
+  await expect(undo).toHaveCSS('z-index', '1')
+  await expect(history).toHaveCSS('overflow', 'visible')
+  await page.keyboard.press('Enter')
+  await expect(page.locator('article output')).toContainText('Undo (1)')
+  const before = await history.boundingBox()
+  await page.getByLabel('Undo loading').check()
+  await expect(undo).toHaveAttribute('aria-busy', 'true')
+  await expect(undo).toBeDisabled()
+  expect(await history.boundingBox()).toEqual(before)
+  await undo.focus()
+  await page.keyboard.press('Tab')
+  await expect(redo).toBeFocused()
+  await page.keyboard.press('Space')
+  await expect(page.locator('article output')).toContainText('Redo (2)')
+  await page.getByLabel('Disable group').check()
+  await expect(history.locator('button:disabled')).toHaveCount(4)
+  await page.getByLabel('Disable group').uncheck()
+  await expect(redo).toBeEnabled()
+  await expect(undo).toBeDisabled()
+  for (const [i, row] of (await page.locator('[data-sample-size]').all()).entries()) {
+    const height = 28 + i * 4
+    const zoom = row.getByRole('group', { name: 'Image zoom' })
+    await expect(zoom).toHaveCount(2)
+    for (const group of await zoom.all()) {
+      await expect(group).toHaveCSS('height', height + 'px')
+      await expect(group).toHaveCSS('width', 2 * height + 'px')
+      const [a, b] = await group.locator('button').all()
+      await expect(a).toHaveCSS('border-top-right-radius', '0px')
+      await expect(b).toHaveCSS('border-bottom-left-radius', '0px')
+      await expect(b).toHaveCSS('border-top-right-radius', '6px')
+      await expect(a).toHaveCSS('border-right-color', 'rgba(0, 0, 0, 0)')
+    }
+    await expect(zoom.first().locator('button').last()).toHaveCSS('border-left-color', 'rgb(213, 216, 221)')
+    const line = await zoom
+      .last()
+      .locator('button')
+      .last()
+      .evaluate(el => {
+        const css = getComputedStyle(el, '::before')
+        return [css.width, css.height]
+      })
+    expect(line).toEqual(['1px', height - 12 + 'px'])
+  }
+})
+
+test('Workspace UI Gallery split buttons keep submissions, popup focus and disabling independent', async ({
+  page,
+}) => {
+  await page.goto('/workspace/lab/ui/?appearance=dark#split-button')
+  const form = page.locator('article form')
+  const group = form.getByRole('group')
+  const save = form.getByRole('button', { name: 'Save', exact: true })
+  const trigger = form.getByRole('button', { name: 'More save options' })
+  const menu = page.getByRole('menu')
+  await expect(trigger).toHaveAttribute('type', 'button')
+  await expect(save).toHaveAttribute('type', 'submit')
+  await save.click()
+  await expect(menu).toHaveCount(0)
+  await expect(form).toContainText('Form submissions · 1')
+  const before = await group.boundingBox()
+  await trigger.click()
+  await expect(menu).toHaveCSS('background-color', 'rgb(44, 46, 50)')
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true')
+  expect(await group.boundingBox()).toEqual(before)
+  const popup = (await menu.boundingBox())!
+  expect(Math.abs(popup.x + popup.width - before!.x - before!.width)).toBeLessThan(1)
+  await trigger.click()
+  await expect(menu).toHaveCount(0)
+  await trigger.press('ArrowDown')
+  await expect(page.getByRole('menuitem').first()).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Enter')
+  await expect(page.locator('article output')).toContainText('Save a copy')
+  await expect(trigger).toBeFocused()
+  await expect(form).toContainText('Form submissions · 1')
+  await save.click()
+  await expect(form).toContainText('Form submissions · 2')
+  await form.getByLabel('Disable main action').check()
+  await expect(save).toBeDisabled()
+  await trigger.click()
+  await expect(menu).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(trigger).toBeFocused()
+  await form.getByLabel('Disable main action').uncheck()
+  for (const state of ['loading', 'disabled']) {
+    await form.locator('select').selectOption(state)
+    await trigger.press('ArrowDown')
+    await expect(menu).toBeVisible()
+    await expect(menu).toHaveCount(0)
+    await expect(trigger).toBeDisabled()
+    await expect(save).toBeDisabled()
+    expect(await group.boundingBox()).toEqual(before)
+    await expect(state === 'loading' ? save : group).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(form.getByLabel('Disable main action')).toBeFocused()
+    await form.locator('input:checked').uncheck()
+    await expect(trigger).toBeEnabled()
+  }
+  for (const [i, row] of (await page.locator('[data-sample-size]').all()).entries()) {
+    const triggers = row.getByRole('button', { name: 'More save options' })
+    await expect(triggers).toHaveCount(3)
+    for (const b of await triggers.all()) {
+      await expect(b).toHaveCSS('height', 28 + i * 4 + 'px')
+      await expect(b).toHaveCSS('width', [26, 28, 32, 36][i] + 'px')
+      await expect(b.locator('svg')).toHaveCSS('width', [12, 14, 14, 16][i] + 'px')
+    }
+  }
+})
+
+test('Workspace UI Gallery group surfaces and action rows stay local and usable by touch', async ({
+  browser,
+}) => {
+  const page = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    locale: 'en-US',
+  })
+  try {
+    const calls: string[] = []
+    page.on('request', request => {
+      if (request.method() !== 'GET' || /^\/(api|v1)\//.test(new URL(request.url()).pathname))
+        calls.push(request.method())
+    })
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await page.goto('/workspace/lab/ui/#group-surfaces')
+    const panels = page.locator('article section')
+    await expect(panels).toHaveCount(3)
+    for (const [i, panel] of (await panels.all()).entries()) {
+      const group = panel.locator('[data-joined=secondary]').first()
+      await expect(group.locator('button').first()).toHaveCSS(
+        'background-color',
+        ['rgb(38, 39, 43)', 'rgb(51, 53, 58)', 'rgb(57, 60, 66)'][i],
+      )
+    }
+    const zoom = panels.first().getByRole('group', { name: 'Image zoom' }).first()
+    await expect(zoom).toHaveCSS('width', '80px')
+    const box = (await zoom.boundingBox())!
+    const output = page.locator('article output')
+    await page.touchscreen.tap(box.x + 39, box.y + 20)
+    await expect(output).toContainText('Zoom out (1)')
+    await page.touchscreen.tap(box.x + 41, box.y + 20)
+    await expect(output).toContainText('Zoom in (2)')
+    await page.goto('/workspace/lab/ui/#action-row')
+    const row = page.locator('article').getByRole('group', { name: 'Image zoom' }).first().locator('..')
+    await expect(row).toHaveCSS('gap', '6px')
+    await expect(row).toHaveCSS('flex-wrap', 'wrap')
+    await expect(row).toHaveCSS('align-items', 'center')
+    await page.goto('/workspace/lab/ui/#group-patterns')
+    const prev = page.getByRole('button', { name: 'Previous', exact: true })
+    const next = page.getByRole('button', { name: 'Next', exact: true })
+    await expect(prev).toBeDisabled()
+    await next.tap()
+    await next.tap()
+    await expect(next).toBeDisabled()
+    await expect(prev).toBeEnabled()
+    await page.getByRole('button', { name: 'More download options' }).tap()
+    await page.getByRole('menuitem', { name: 'Download preview' }).tap()
+    await expect(output.first()).toContainText('Download preview')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
+    expect(calls).toEqual([])
+  } finally {
+    await page.close()
+  }
+})
