@@ -6,16 +6,27 @@ import { NavigationItem, PageHeader } from '../../ui/components/Layout'
 
 export function Directory({ locale, close }: { locale: Locale; close?: () => void }) {
   const text = copy[locale]
-  return <nav aria-label={text.navigation}>
-    <NavigationItem href={overviewPath} selected onClick={event => follow(event, close)} icon={<SquaresFourIcon />}>
-      {text.overview}
-    </NavigationItem>
-    <NavigationItem href={galleryPath} onClick={event => follow(event, close)} icon={<ImagesSquareIcon />}>
-      {text.gallery}
-    </NavigationItem>
-  </nav>
+  return (
+    <nav aria-label={text.navigation}>
+      <NavigationItem
+        href={overviewPath}
+        selected
+        onClick={event => follow(event, close)}
+        icon={<SquaresFourIcon />}
+      >
+        {text.overview}
+      </NavigationItem>
+      <NavigationItem href={galleryPath} onClick={event => follow(event, close)} icon={<ImagesSquareIcon />}>
+        {text.gallery}
+      </NavigationItem>
+    </nav>
+  )
 }
 
 export function Overview({ locale }: { locale: Locale }) {
-  return <main><PageHeader>{copy[locale].overview}</PageHeader></main>
+  return (
+    <main>
+      <PageHeader>{copy[locale].overview}</PageHeader>
+    </main>
+  )
 }

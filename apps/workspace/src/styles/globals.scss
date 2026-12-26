@@ -1,102 +1,95 @@
 @use '@fontsource-variable/inter/index.css' as inter;
 @use '@fontsource-variable/noto-sans-sc/index.css' as noto;
 
-@mixin dark {
-  color-scheme: dark;
-  --surface: #1c1d20;
-  --rail: #17181b;
-  --text: #f4f4f5;
-  --text-secondary: #b1b2ba;
-  --divider: #323339;
-  --hover: #303136;
-  --accent: #ff997e;
-  --selected: #422924;
-  --paper: #f5ede7;
-  --edge: #e4dad2;
-  --link: #91bbff;
-}
+@use 'tokens';
 
 :root {
-  color-scheme: light;
-  --surface: #fff;
-  --rail: #f7f8fa;
-  --text: #22242a;
-  --text-secondary: #686c76;
-  --divider: #e6e7eb;
-  --hover: #edeef1;
-  --accent: #b63920;
-  --selected: #ffebe5;
-  --paper: #fff;
-  --edge: #e3e2e0;
-  --link: #265dc1;
-  --radius-medium: 9px;
-  --shadow-floating: 0 8px 32px #1015221a, 0 2px 5px #10152208;
-  --primary: var(--text);
-  --primary-foreground: var(--surface);
-  --type-ui-size: 14px;
-  --type-ui-weight-emphasis: 600;
-  font: 14px/1.5 'Inter Variable', 'Noto Sans SC Variable', sans-serif;
+  font: var(--weight-body) var(--type-ui-size) / var(--leading-body) var(--font-ui);
   color: var(--text);
-  background: var(--surface);
+  background: var(--canvas);
 }
 
-:root[data-theme=dark] { @include dark; }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme=light]) { @include dark; }
-}
+// Preserve the original gallery control defaults, including portalled surfaces.
+// Shared components and new pages opt into their own styles.
+$existing-controls: '[data-workspace-header], [data-workspace-drawer], .gallery, .library, .editor, .viewer, .message, .popup';
 
-* { box-sizing: border-box; }
-body, h1, h2, p { margin: 0; }
-:where([data-workspace-header], [data-workspace-drawer], .gallery, .library, .editor, .viewer, .message, .popup) {
-button, a, .item {
-  color: inherit;
-  background: none;
-  font: inherit;
-  font-weight: 500;
-  text-decoration: none;
-  border: 0;
-  cursor: pointer;
-  padding: 0;
-  border-radius: 8px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 9px;
+* {
+  box-sizing: border-box;
 }
+body,
+h1,
+h2,
+p {
+  margin: 0;
 }
-:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
-svg { width: 20px; height: 20px; flex: none; }
-:where([data-workspace-header], [data-workspace-drawer], .gallery, .library, .editor, .viewer, .message, .popup) button { min-width: 40px; min-height: 40px; }
-:where([data-workspace-header], [data-workspace-drawer], .gallery, .library, .editor, .viewer, .message, .popup) :is(button:hover, button[data-popup-open]), .item[data-highlighted] {
+:where(#{$existing-controls}) {
+  button,
+  a,
+  .item {
+    color: inherit;
+    background: none;
+    font: inherit;
+    font-weight: 500;
+    text-decoration: none;
+    border: 0;
+    cursor: pointer;
+    padding: 0;
+    border-radius: 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+  }
+}
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+svg {
+  width: var(--icon-default);
+  height: var(--icon-default);
+  flex: none;
+}
+:where(#{$existing-controls}) button {
+  min-width: var(--control-default);
+  min-height: var(--control-default);
+}
+:where(#{$existing-controls}) :is(button:hover, button[data-popup-open]),
+.item[data-highlighted] {
   background: var(--hover);
   color: var(--text);
 }
-#root { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
+#root {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
 
-
-.account, .heading, .heading span { display: flex; align-items: center; }
 .account {
+  display: flex;
+  align-items: center;
   gap: 16px;
   margin-left: 12px;
   color: var(--text);
-  &::before { content: ''; width: 1px; height: 24px; background: var(--divider); }
-  button { padding: 0 7px; }
-  bdi { max-width: min(12em, 15vw); }
-  button > svg { width: 14px; color: var(--text-secondary); }
+  &::before {
+    content: '';
+    width: 1px;
+    height: 24px;
+    background: var(--divider);
+  }
 }
-.avatar {
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  background: var(--selected);
-  color: var(--accent);
-  img { width: 100%; height: 100%; border-radius: inherit; }
+bdi {
+  max-width: 12em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-bdi { max-width: 12em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.positioner { z-index: 12; }
-.popup, .account [role=alert] {
+.positioner {
+  z-index: var(--z-menu);
+}
+.popup,
+.account [role='alert'] {
   background: var(--surface);
   border: 1px solid var(--divider);
   border-radius: 12px;
@@ -107,16 +100,30 @@ bdi { max-width: 12em; overflow: hidden; text-overflow: ellipsis; white-space: n
   max-height: var(--available-height);
   overflow: auto;
 }
-.popup { outline: 0; }
-.account [role=alert] { position: absolute; top: 66px; right: 12px; padding: 14px; }
+.popup {
+  outline: 0;
+}
+.account [role='alert'] {
+  position: absolute;
+  top: 66px;
+  right: 12px;
+  padding: 14px;
+}
 .item {
   display: flex;
   justify-content: flex-start;
   min-height: 40px;
   padding: 6px 12px;
   outline: none;
-  svg { width: 18px; height: 18px; }
-  span { display: flex; margin-left: auto; color: var(--accent); }
+  svg {
+    width: 18px;
+    height: 18px;
+  }
+  span {
+    display: flex;
+    margin-left: auto;
+    color: var(--accent);
+  }
 }
 .identity {
   display: grid;
@@ -124,37 +131,43 @@ bdi { max-width: 12em; overflow: hidden; text-overflow: ellipsis; white-space: n
   padding: 10px 12px;
   border-bottom: 1px solid var(--divider);
   font-weight: 600;
-  small { color: var(--text-secondary); font-weight: 400; }
+  small {
+    color: var(--text-secondary);
+    font-weight: 400;
+  }
 }
 
-.library > a {
-  width: 100%;
-  min-height: 42px;
-  padding: 0 14px;
-  justify-content: flex-start;
-  gap: 11px;
-  font-weight: 600;
-  &[aria-current] { color: var(--accent); background: var(--selected); }
-}
-main { flex: 1; display: flex; flex-direction: column; padding: 23px 32px; }
-.heading {
-  gap: 16px;
-  h1 { font-size: 26px; font-weight: 670; letter-spacing: -.8px; }
-  span { gap: 5px; color: var(--text-secondary); font-size: 13px; }
-  svg { width: 15px; height: 15px; }
+main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 23px var(--page-inline);
 }
 .message {
   text-align: center;
   margin: auto;
   padding: 32px 0 max(52px, 13vh);
-  h1, h2 { font-size: 20px; font-weight: 640; line-height: 1.4; letter-spacing: -.45px; }
-  p { margin: 7px auto 0; color: var(--text-secondary); max-width: 38ch; line-height: 1.6; }
+  h1,
+  h2 {
+    font-size: 20px;
+    font-weight: 640;
+    line-height: 1.4;
+    letter-spacing: -0.45px;
+  }
+  p {
+    margin: 7px auto 0;
+    color: var(--text-secondary);
+    max-width: 38ch;
+    line-height: 1.6;
+  }
   button {
     margin-top: 22px;
     padding: 0 26px;
     color: var(--surface);
     background: var(--text);
-    &:hover { opacity: .85; }
+    &:hover {
+      opacity: 0.85;
+    }
   }
 }
 .prints {
@@ -164,28 +177,49 @@ main { flex: 1; display: flex; flex-direction: column; padding: 23px 32px; }
   margin: 0 auto 20px;
   filter: drop-shadow(0 8px 9px rgb(25 18 15 / 9%)) drop-shadow(0 2px 2px rgb(25 18 15 / 7%));
 }
-.backdrop { position: fixed; inset: 0; z-index: 10; background: #10131a66; }
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-overlay);
+  background: var(--overlay);
+}
 // On short or narrow screens the fixed notice would cover the sign-in action.
 @media (max-width: 840px), (max-height: 660px) {
-  #root > [data-surface=workspace] {
+  #root > [data-surface='workspace'] {
     position: static;
     margin: 0 auto max(14px, env(safe-area-inset-bottom));
   }
 }
 @media (max-height: 640px) {
-  .message { padding-block: 16px; }
-  .prints { display: none; }
+  .message {
+    padding-block: 16px;
+  }
+  .prints {
+    display: none;
+  }
 }
 
 @media (max-width: 840px) {
-  main { padding: 20px; }
+  main {
+    padding-block: var(--space-6);
+  }
 }
 @media (max-width: 600px) {
-  .account bdi, .account button > svg, .account::before { display: none; }
-  .account { margin-left: 3px; }
-  .account button { padding: 0; }
-  .heading { gap: 12px; h1 { font-size: 23px; } }
-  @media (min-height: 641px) { .message { padding-bottom: max(40px, 10vh); } }
-  .prints { width: 164px; }
-  .item { min-height: 44px; }
+  .account::before {
+    display: none;
+  }
+  .account {
+    margin-left: 3px;
+  }
+  @media (min-height: 641px) {
+    .message {
+      padding-bottom: max(40px, 10vh);
+    }
+  }
+  .prints {
+    width: 164px;
+  }
+  .item {
+    min-height: 44px;
+  }
 }

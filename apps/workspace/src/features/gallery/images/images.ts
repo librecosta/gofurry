@@ -14,7 +14,7 @@ export type Picture = {
   height: number
   author_name: string | null
   source_host: string | null
-  tag_ids: string[]
+  tag_ids: string[] | null
   source_url: string | null
   created_at: string
   updated_at: string

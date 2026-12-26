@@ -1,0 +1,70 @@
+:root {
+  color-scheme: light;
+  --canvas: var(--neutral-0);
+  --surface: var(--neutral-0);
+  --sidebar: var(--neutral-25);
+  --elevated: var(--neutral-0);
+  --overlay: #10131a66;
+  --shade-hover: rgb(0 0 0 / 8%);
+  --shade-active: rgb(0 0 0 / 15%);
+  --text: var(--neutral-800);
+  --text-secondary: var(--neutral-500);
+  --text-muted: var(--text-secondary);
+  --text-disabled: var(--neutral-300);
+  --text-inverse: var(--surface);
+  --link: var(--blue-700);
+  --border: var(--neutral-300);
+  --border-subtle: var(--neutral-150);
+  --divider: var(--border-subtle);
+  --focus: var(--link);
+  --hover: var(--neutral-100);
+  --active: var(--neutral-150);
+  --selected: var(--coral-50);
+  --disabled: var(--sidebar);
+  --accent: var(--coral-700);
+  --accent-foreground: var(--neutral-0);
+  --danger: var(--red-700);
+  --warning: var(--amber-700);
+  --success: var(--green-700);
+  --info: var(--link);
+
+  // Existing gallery, account gate and shared cookie notice.
+  --rail: var(--sidebar);
+  --paper: #fff;
+  --edge: #e3e2e0;
+  --primary: var(--text);
+  --primary-foreground: var(--surface);
+}
+
+@mixin dark {
+  color-scheme: dark;
+  --canvas: var(--neutral-900);
+  --surface: var(--neutral-900);
+  --sidebar: var(--neutral-950);
+  --elevated: var(--neutral-800);
+  --text: var(--neutral-50);
+  --text-secondary: var(--neutral-300);
+  --text-disabled: var(--neutral-500);
+  --link: var(--blue-300);
+  --border: var(--neutral-500);
+  --border-subtle: var(--neutral-700);
+  --hover: var(--neutral-750);
+  --active: var(--neutral-700);
+  --selected: var(--coral-950);
+  --accent: var(--coral-300);
+  --accent-foreground: var(--neutral-950);
+  --danger: var(--red-300);
+  --warning: var(--amber-300);
+  --success: var(--green-300);
+  --paper: #f5ede7;
+  --edge: #e4dad2;
+}
+
+:root[data-theme='dark'] {
+  @include dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    @include dark;
+  }
+}

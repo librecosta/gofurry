@@ -1,5 +1,5 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
-import { isWorkspacePage, workspaceRedirect } from './src/app/routes/paths'
+import { isWorkspacePage, workspaceRedirect } from './src/app/routes/paths.ts'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 

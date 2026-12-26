@@ -11,6 +11,12 @@
 
 Web mounts Workspace's Vite middleware during development. In production the [Nitro handler](../apps/web/server/workspace-handler.ts) serves the built shell without SSR or a separate process. Both normalize `/workspace` and `/workspace/index.html` to `/workspace/` with the query intact. Missing assets return 404. Only hashed assets under `/workspace/assets/` are immutable. Keep the shell private, unindexed and uncached. The script policy hashes the exact inline theme initializer.
 
+## Development UI Gallery
+
+Open Workspace UI Gallery at `/workspace/lab/ui/` on the integrated Web origin or at http://127.0.0.1:17326/workspace/lab/ui/. Vite serves the same entry on refresh. The development-only import has no account reader. Its independent `gofurry.workspace.lab.*` settings control English, Simplified Chinese and system, light or dark appearance. The production handler returns 404.
+
+Use the [token partials](../apps/workspace/src/styles/tokens/) and [shared components](../apps/workspace/src/ui/components/) for the shell and new screens. [Examples](../apps/workspace/src/ui-gallery/) import the working components, with local sample props and a responsive shell frame. Keep folder, upload, grid and viewer styles in the gallery feature. Check examples with `task check:hmr` while the main Vite listener is stopped.
+
 ## Gallery and folders
 
 Legacy `/workspace/?folder=…` links redirect to the gallery with their query intact. `/workspace/gallery/` shows all images across folders. It has an empty state until image assets exist. `?folder=root` selects the virtual root and `?folder=<uuid>` opens a folder. The root has no database row. Creating from All images places the folder at the root. One in-memory snapshot drives the tree, breadcrumbs and direct children. On a successful write the client reloads it. Deleting the current branch returns to its surviving parent. A missing bookmark falls back to root. A session change discards the snapshot, pending requests and drafts.

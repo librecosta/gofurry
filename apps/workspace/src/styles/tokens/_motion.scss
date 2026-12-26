@@ -1,0 +1,11 @@
+:root {
+  --motion-fast: 100ms;
+  --motion-panel: 160ms;
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-fast: 0ms;
+    --motion-panel: 0ms;
+  }
+}

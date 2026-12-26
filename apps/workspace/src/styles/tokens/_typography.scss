@@ -1,0 +1,20 @@
+:root {
+  --font-ui: 'Inter Variable', 'Noto Sans SC Variable', sans-serif;
+  --type-caption: 13px;
+  --type-ui-size: 14px;
+  --type-navigation: var(--type-ui-size);
+  --type-control: var(--type-ui-size);
+  --type-section: 17px;
+  --type-title: 26px;
+  --weight-body: 400;
+  --weight-control: 500;
+  --type-ui-weight-emphasis: 600;
+  --weight-title: 670;
+  --leading-title: 1.4;
+  --leading-body: 1.5;
+}
+@media (max-width: 600px) {
+  :root {
+    --type-title: 23px;
+  }
+}

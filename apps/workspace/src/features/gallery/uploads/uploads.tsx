@@ -72,8 +72,12 @@ export function useUploads({ tag, sessionChanged }: Pick<GalleryState, 'tag' | '
     if (!tag) return
     const q = new UploadQueue(tag, () => render((v) => v + 1), sessionChanged)
     setQueue(q)
-    void q.refresh()
-    return () => q.stop()
+    let mounted = true
+    queueMicrotask(() => { if (mounted) void q.refresh() })
+    return () => {
+      mounted = false
+      q.stop()
+    }
   }, [tag])
   return queue
 }

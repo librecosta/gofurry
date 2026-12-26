@@ -27,13 +27,24 @@ export default function GallerySession({ active, ...props }: Props & { active: b
   return active ? <GalleryPage {...props} queue={queue} /> : null
 }
 
-function GalleryPage({ tag, refresh, locale, page, queue }: Props & { queue: ReturnType<typeof useUploads> }) {
+function GalleryPage({
+  tag,
+  refresh,
+  locale,
+  page,
+  queue,
+}: Props & { queue: ReturnType<typeof useUploads> }) {
   const gallery = useGallery(tag, refresh)
-  return page(close => <>
-    <NavigationItem href={overviewPath} icon={<ArrowLeftIcon />} onClick={event => follow(event, close)}>
-      {copy[locale].back}
-    </NavigationItem>
-    <Divider />
-    <Library gallery={gallery} locale={locale} close={close} />
-  </>, <Gallery gallery={gallery} locale={locale} queue={queue} />)
+  return page(
+    close => (
+      <>
+        <NavigationItem href={overviewPath} icon={<ArrowLeftIcon />} onClick={event => follow(event, close)}>
+          {copy[locale].back}
+        </NavigationItem>
+        <Divider />
+        <Library gallery={gallery} locale={locale} close={close} />
+      </>
+    ),
+    <Gallery gallery={gallery} locale={locale} queue={queue} />,
+  )
 }

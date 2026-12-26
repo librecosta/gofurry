@@ -36,8 +36,13 @@ export function useLibrary(gallery: GalleryState) {
     }
   }
   useEffect(() => {
-    void load()
-    return () => controller.current?.abort()
+    // Match the folder loader: Strict Mode immediately disposes the first mount.
+    let mounted = true
+    queueMicrotask(() => { if (mounted) void load() })
+    return () => {
+      mounted = false
+      controller.current?.abort()
+    }
   }, [tag])
   async function save(name: string | null, id?: string) {
     if (!tag || !controller.current) return

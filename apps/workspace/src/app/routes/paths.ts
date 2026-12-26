@@ -13,5 +13,6 @@ export function workspaceRedirect(url: URL) {
   } else if (path === '/workspace/gallery' || path === '/workspace/gallery/index.html') {
     target = galleryPath
   }
-  if (target && target !== path) return { Location: target + url.search, 'Cache-Control': 'private, no-store' }
+  if (target && target !== path)
+    return { Location: target + url.search, 'Cache-Control': 'private, no-store' }
 }

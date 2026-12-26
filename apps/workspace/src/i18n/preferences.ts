@@ -29,22 +29,23 @@ export const copy = {
   },
 }
 
-function initialLocale(): Locale {
-  try {
-    const saved = localStorage.getItem('gofurry.workspace.locale')
-    if (saved === 'en' || saved === 'zh') return saved
-  } catch { /* Use the browser language. */ }
-  return navigator.language.toLowerCase().startsWith('zh') ? 'zh' : 'en'
+function read(key: string) {
+  try { return localStorage.getItem(key) } catch { return null }
 }
 
 function save(key: string, value: string) {
-  try { localStorage.setItem('gofurry.workspace.' + key, value) } catch { /* Keep the in-memory choice. */ }
+  try { localStorage.setItem(key, value) } catch { /* Keep the in-memory choice. */ }
 }
 
-export function usePreferences() {
-  const [locale, setLocale] = useState(initialLocale)
+export function usePreferences(scope: 'app' | 'lab' = 'app') {
+  const prefix = scope === 'lab' ? 'gofurry.workspace.lab.' : 'gofurry.workspace.'
+  const [locale, setLocale] = useState<Locale>(() => {
+    const saved = read(prefix + 'locale')
+    if (saved === 'en' || saved === 'zh') return saved
+    return navigator.language.toLowerCase().startsWith('zh') ? 'zh' : 'en'
+  })
   const [theme, setTheme] = useState<Theme>(() => {
-    const current = document.documentElement.dataset.theme
+    const current = read(prefix + 'theme')
     return current === 'light' || current === 'dark' ? current : 'system'
   })
   useLayoutEffect(() => {
@@ -53,7 +54,7 @@ export function usePreferences() {
   }, [locale, theme])
   return {
     locale, theme,
-    changeLocale(next: Locale) { setLocale(next); save('locale', next) },
-    changeTheme(next: Theme) { setTheme(next); save('theme', next) },
+    changeLocale(next: Locale) { setLocale(next); save(prefix + 'locale', next) },
+    changeTheme(next: Theme) { setTheme(next); save(prefix + 'theme', next) },
   }
 }

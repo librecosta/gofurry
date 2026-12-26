@@ -1,0 +1,137 @@
+import { useEffect, useRef, useState } from 'react'
+import { Preferences } from '../app/shell/menus'
+import { usePreferences } from '../i18n/preferences'
+import { PageHeader } from '../ui/components/Layout'
+import symbol from '../assets/symbol.svg'
+import { Foundations } from './Foundations'
+import { Actions, Identity, Layout, Navigation, SampleShell } from './Samples'
+import styles from './Gallery.module.scss'
+
+const sections = [
+  ['palette', 'Colors', '基础色阶', 'Neutral, brand and feedback values.', '中性、品牌与反馈色值。'],
+  [
+    'semantic',
+    'Semantic colors',
+    '语义颜色',
+    'Values resolve against the current theme.',
+    '用途与色值随当前主题呈现。',
+  ],
+  [
+    'typography',
+    'Typography',
+    '文字排版',
+    'Type roles, weights and multilingual fallback.',
+    '文字层级、字重与多语言回退。',
+  ],
+  [
+    'metrics',
+    'Spacing & sizing',
+    '间距与尺寸',
+    'Spacing, corner radii and control dimensions.',
+    '间距、圆角和控件尺寸对照。',
+  ],
+  [
+    'motion',
+    'Elevation, motion & icons',
+    '层级、动效与图标',
+    'Hover or focus to try the motion settings.',
+    '悬停或聚焦，体验当前系统下的过渡效果。',
+  ],
+  [
+    'actions',
+    'Actions',
+    '操作按钮',
+    'Hover, press or use Tab and Enter. Actions only update the counter.',
+    '可悬停、按下或使用 Tab 和 Enter。操作只更新计数。',
+  ],
+  [
+    'navigation',
+    'Navigation',
+    '导航',
+    'Switch items and check truncation. The sidebar collapses below 841 px.',
+    '切换选项，检查长文本。宽度低于 841 像素时侧栏收起。',
+  ],
+  [
+    'identity',
+    'Identity',
+    '账户入口',
+    'Image, default and failed-image fallback. Open either sample menu.',
+    '正常、默认与加载失败的头像。点击示例账户打开菜单。',
+  ],
+  [
+    'layout',
+    'Layout',
+    '页面布局',
+    'Compare the two navigation contexts at full or mobile width.',
+    '在自适应和移动宽度下对照两种上下文导航。',
+  ],
+]
+
+export default function Gallery() {
+  const preferences = usePreferences('lab')
+  const { locale, theme } = preferences
+  const zh = locale === 'zh'
+  const [hash, setHash] = useState(location.hash)
+  useEffect(() => {
+    document.title = 'Workspace UI Gallery · GoFurry'
+    const change = () => {
+      setHash(location.hash)
+      window.scrollTo(0, 0)
+    }
+    window.addEventListener('hashchange', change)
+    return () => window.removeEventListener('hashchange', change)
+  }, [])
+  const selected = useRef<HTMLAnchorElement>(null)
+  useEffect(() => {
+    selected.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [hash, locale])
+  const sample = new URLSearchParams(location.search).get('sample')
+  if (sample) return <SampleShell gallery={sample === 'gallery'} preferences={preferences} />
+  const current = sections.find(row => '#' + row[0] === hash) ?? sections[0]
+  const key = current[0]
+  return (
+    <>
+      <header className={styles.top} data-workspace-header="">
+        <a href="#palette">
+          <img src={symbol} alt="" />
+          <strong>Workspace</strong> UI Gallery
+        </a>
+        <Preferences {...preferences} />
+      </header>
+      <div className={styles.layout}>
+        <nav className={styles.index} aria-label="UI Gallery">
+          {[sections.slice(0, 5), sections.slice(5)].map((group, i) => (
+            <div key={i}>
+              <h2>{i ? (zh ? '组件' : 'Components') : zh ? '设计基础' : 'Foundations'}</h2>
+              {group.map(([id, en, cn]) => (
+                <a
+                  ref={key === id ? selected : undefined}
+                  key={id}
+                  href={'#' + id}
+                  aria-current={key === id ? 'page' : undefined}
+                >
+                  {zh ? cn : en}
+                </a>
+              ))}
+            </div>
+          ))}
+        </nav>
+        <main className={styles.content}>
+          <PageHeader>{current[zh ? 2 : 1]}</PageHeader>
+          <p>{current[zh ? 4 : 3]}</p>
+          {key === 'actions' ? (
+            <Actions locale={locale} />
+          ) : key === 'navigation' ? (
+            <Navigation key={locale} preferences={preferences} />
+          ) : key === 'identity' ? (
+            <Identity locale={locale} />
+          ) : key === 'layout' ? (
+            <Layout preferences={preferences} />
+          ) : (
+            <Foundations section={key} locale={locale} theme={theme} />
+          )}
+        </main>
+      </div>
+    </>
+  )
+}

@@ -1,0 +1,16 @@
+:root {
+  --control-small: 32px;
+  --control-default: 40px;
+  --control-large: 44px;
+  --icon-small: 16px;
+  --icon-default: 20px;
+  --nav-height: 42px;
+  --header-height: 66px;
+  --sidebar-width: clamp(214px, 18vw, 264px);
+}
+@media (max-width: 840px) {
+  :root {
+    --header-height: 60px;
+    --nav-height: 44px;
+  }
+}

@@ -1,0 +1,94 @@
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  min-height: var(--height);
+  max-width: 100%;
+  padding: var(--space-2) var(--space-5);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  font: var(--weight-control) var(--type-control) / var(--leading-body) var(--font-ui);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast) var(--ease-out),
+    box-shadow var(--motion-fast) var(--ease-out);
+
+  &.small {
+    --height: var(--control-small);
+    font-size: var(--type-caption);
+    padding-inline: var(--space-4);
+    svg {
+      width: var(--icon-small);
+      height: var(--icon-small);
+    }
+  }
+  &.default {
+    --height: var(--control-default);
+  }
+  &.large {
+    --height: var(--control-large);
+    padding-inline: var(--space-6);
+  }
+  &.icon {
+    width: var(--height);
+    min-width: var(--height);
+    padding: 0;
+  }
+  &:disabled {
+    cursor: not-allowed;
+    color: var(--text-disabled);
+    background: var(--disabled);
+    border-color: var(--border-subtle);
+  }
+  &[aria-busy] {
+    cursor: progress;
+    color: var(--text-secondary);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+}
+
+.primary,
+.danger {
+  background: var(--accent);
+  color: var(--accent-foreground);
+  &:enabled:hover {
+    box-shadow: inset 0 0 0 100px var(--shade-hover);
+  }
+  &:enabled:active {
+    box-shadow: inset 0 0 0 100px var(--shade-active);
+  }
+}
+.danger {
+  background: var(--danger);
+}
+.secondary,
+.ghost {
+  color: var(--text);
+  background: transparent;
+  &:enabled:hover,
+  &[data-popup-open] {
+    background: var(--hover);
+  }
+  &:enabled:active {
+    background: var(--active);
+  }
+}
+.secondary {
+  border-color: var(--border);
+  background: var(--surface);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .spinner {
+    animation: spin 900ms linear infinite;
+  }
+}
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}

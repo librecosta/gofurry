@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react'
 import type { useCurrentAccount } from '@gofurry/account'
 import { write } from '@gofurry/account/client'
 import { accountText, displayName } from '@gofurry/account/profile'
-import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown'
+import { AccountTrigger } from '../../ui/components/Identity'
 import { CheckIcon } from '@phosphor-icons/react/dist/csr/Check'
 import { MonitorIcon } from '@phosphor-icons/react/dist/csr/Monitor'
 import { MoonIcon } from '@phosphor-icons/react/dist/csr/Moon'
@@ -59,7 +59,6 @@ type Account = ReturnType<typeof useCurrentAccount>
 export function AccountMenu({ account, locale, href }: { account: Account; locale: Locale; href: string }) {
   const [pending, setPending] = useState(false)
   const [failed, setFailed] = useState(false)
-  const [broken, setBroken] = useState<string>()
   const profile = account.self
   if (!profile?.authenticated) return null
   const name = displayName(profile, locale)
@@ -81,12 +80,7 @@ export function AccountMenu({ account, locale, href }: { account: Account; local
   }
   return <div className="account">
     <Menu.Root>
-      <Menu.Trigger aria-label={text.menu}>
-        <span className="avatar">{avatar && avatar !== broken
-          ? <img src={avatar} alt="" referrerPolicy="no-referrer" onError={() => setBroken(avatar)} />
-          : <UserIcon weight="fill" />}</span>
-        <bdi>{name}</bdi><CaretDownIcon size={14} />
-      </Menu.Trigger>
+      <AccountTrigger label={text.menu} name={name} avatar={avatar} />
       <Popup label={text.menu}>
         <div className="identity"><bdi>{name}</bdi><small>{copy[locale].uid} {profile.uid}</small></div>
         <Menu.LinkItem href={href} className="item"><UserIcon />{text.account}</Menu.LinkItem>

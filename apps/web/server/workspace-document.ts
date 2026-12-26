@@ -1,4 +1,4 @@
-export { workspaceRedirect, isWorkspacePage } from '../../workspace/src/app/routes/paths'
+export { workspaceRedirect, isWorkspacePage } from '../../workspace/src/app/routes/paths.ts'
 
 export const workspaceHeaders = {
   'Content-Type': 'text/html; charset=utf-8',
