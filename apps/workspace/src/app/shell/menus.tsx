@@ -1,69 +1,179 @@
 import { Menu } from '@base-ui/react/menu'
-import { useState, type ReactNode } from 'react'
+import { Popover } from '@base-ui/react/popover'
+import { useId, useRef, useState, type RefObject } from 'react'
 import type { useCurrentAccount } from '@gofurry/account'
 import { write } from '@gofurry/account/client'
 import { accountText, displayName } from '@gofurry/account/profile'
-import { AccountTrigger } from '../../ui/components/Identity'
-import { CheckIcon } from '@phosphor-icons/react/dist/csr/Check'
-import { MonitorIcon } from '@phosphor-icons/react/dist/csr/Monitor'
-import { MoonIcon } from '@phosphor-icons/react/dist/csr/Moon'
+import { GearIcon } from '@phosphor-icons/react/dist/csr/Gear'
 import { SignOutIcon } from '@phosphor-icons/react/dist/csr/SignOut'
-import { SunIcon } from '@phosphor-icons/react/dist/csr/Sun'
-import { TranslateIcon } from '@phosphor-icons/react/dist/csr/Translate'
 import { UserIcon } from '@phosphor-icons/react/dist/csr/User'
+import { AccountTrigger } from '../../ui/components/Identity'
+import { IconButton } from '../../ui/components/Button'
+import { Tooltip } from '../../ui/components/Tooltip'
 import { copy, languages, type Locale, type usePreferences } from '../../i18n/preferences'
+import styles from './menus.module.scss'
 
-function Popup({ label, children }: { label: string; children: ReactNode }) {
-  return <Menu.Portal>
-    <Menu.Positioner align="end" sideOffset={8} collisionPadding={10} className="positioner">
-      <Menu.Popup aria-label={label} className="popup">{children}</Menu.Popup>
-    </Menu.Positioner>
-  </Menu.Portal>
+type Settings = ReturnType<typeof usePreferences>
+
+function PreferencePanel({
+  preferences,
+  anchor,
+}: {
+  preferences: Settings
+  anchor?: RefObject<HTMLButtonElement | null>
+}) {
+  const { locale, changeLocale, theme, changeTheme } = preferences
+  const text = copy[locale]
+  const group = useId()
+  return (
+    <Popover.Portal>
+      <Popover.Positioner
+        anchor={anchor}
+        positionMethod="fixed"
+        align="end"
+        sideOffset={8}
+        collisionPadding={8}
+        className="positioner"
+      >
+        <Popover.Popup finalFocus={anchor} className={styles.panel}>
+          <Popover.Title>{accountText[locale].preferences}</Popover.Title>
+          <fieldset role="radiogroup">
+            <legend>{text.appearance}</legend>
+            <div>
+              {(['light', 'dark', 'system'] as const).map(value => (
+                <label key={value}>
+                  <input
+                    type="radio"
+                    name={group + 'theme'}
+                    checked={theme === value}
+                    onChange={() => changeTheme(value)}
+                  />
+                  <span>{text[value]}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <fieldset role="radiogroup">
+            <legend>{text.language}</legend>
+            <div>
+              {(Object.keys(languages) as Locale[]).map(value => (
+                <label key={value} lang={value}>
+                  <input
+                    type="radio"
+                    name={group + 'locale'}
+                    checked={locale === value}
+                    onChange={() => changeLocale(value)}
+                  />
+                  <span>{languages[value]}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        </Popover.Popup>
+      </Popover.Positioner>
+    </Popover.Portal>
+  )
 }
 
-const themes = { system: MonitorIcon, light: SunIcon, dark: MoonIcon }
+export function Preferences(preferences: Settings) {
+  const label = accountText[preferences.locale].preferences
+  return (
+    <Popover.Root>
+      <Tooltip label={label}>
+        <Popover.Trigger
+          render={
+            <IconButton aria-label={label}>
+              <GearIcon />
+            </IconButton>
+          }
+        />
+      </Tooltip>
+      <PreferencePanel preferences={preferences} />
+    </Popover.Root>
+  )
+}
 
-export function Preferences({ locale, changeLocale, theme, changeTheme }: ReturnType<typeof usePreferences>) {
-  const text = copy[locale]
-  const Appearance = themes[theme]
-  return <>
-    <Menu.Root>
-      <Menu.Trigger aria-label={text.language} title={text.language}><TranslateIcon /></Menu.Trigger>
-      <Popup label={text.language}>
-        <Menu.RadioGroup value={locale} onValueChange={changeLocale}>
-          {Object.entries(languages).map(([value, name]) =>
-            <Menu.RadioItem key={value} value={value} lang={value} className="item" closeOnClick>
-              {name}<Menu.RadioItemIndicator><CheckIcon /></Menu.RadioItemIndicator>
-            </Menu.RadioItem>)}
-        </Menu.RadioGroup>
-      </Popup>
-    </Menu.Root>
-    <Menu.Root>
-      <Menu.Trigger aria-label={text.appearance} title={text.appearance}><Appearance /></Menu.Trigger>
-      <Popup label={text.appearance}>
-        <Menu.RadioGroup value={theme} onValueChange={changeTheme}>
-          {(Object.keys(themes) as (keyof typeof themes)[]).map(value => {
-            const Icon = themes[value]
-            return <Menu.RadioItem key={value} value={value} className="item" closeOnClick>
-              <Icon />{text[value]}<Menu.RadioItemIndicator><CheckIcon /></Menu.RadioItemIndicator>
-            </Menu.RadioItem>
-          })}
-        </Menu.RadioGroup>
-      </Popup>
-    </Menu.Root>
-  </>
+type MenuProps = {
+  preferences: Settings
+  name: string
+  avatar?: string
+  uid: number
+  href: string
+  pending?: boolean
+  onLogout: () => void
+}
+
+export function AccountMenu({ preferences, name, avatar, uid, href, pending, onLogout }: MenuProps) {
+  const { locale } = preferences
+  const text = accountText[locale]
+  const trigger = useRef<HTMLButtonElement>(null)
+  const handoff = useRef(false)
+  const [settings, setSettings] = useState(false)
+  return (
+    <>
+      <Menu.Root
+        onOpenChangeComplete={open => {
+          // Finish dismissing the menu before the preferences panel takes focus.
+          if (!open && handoff.current) {
+            handoff.current = false
+            setSettings(true)
+          }
+        }}
+      >
+        <AccountTrigger ref={trigger} label={text.menu} name={name} avatar={avatar} />
+        <Menu.Portal>
+          <Menu.Positioner align="end" sideOffset={8} collisionPadding={10} className="positioner">
+            <Menu.Popup aria-label={text.menu} className="popup">
+              <div className={styles.identity}>
+                <bdi>{name}</bdi>
+                <small>
+                  {copy[locale].uid} {uid}
+                </small>
+              </div>
+              <Menu.LinkItem href={href} className="item">
+                <UserIcon />
+                {text.account}
+              </Menu.LinkItem>
+              <Menu.Item
+                className="item"
+                onClick={() => {
+                  handoff.current = true
+                }}
+              >
+                <GearIcon />
+                {text.preferences}
+              </Menu.Item>
+              <Menu.Item disabled={pending} onClick={onLogout} className="item">
+                <SignOutIcon />
+                {copy[locale].logout}
+              </Menu.Item>
+            </Menu.Popup>
+          </Menu.Positioner>
+        </Menu.Portal>
+      </Menu.Root>
+      <Popover.Root open={settings} onOpenChange={setSettings}>
+        <PreferencePanel preferences={preferences} anchor={trigger} />
+      </Popover.Root>
+    </>
+  )
 }
 
 type Account = ReturnType<typeof useCurrentAccount>
 
-export function AccountMenu({ account, locale, href }: { account: Account; locale: Locale; href: string }) {
+export function SignedAccount({
+  account,
+  preferences,
+  href,
+}: {
+  account: Account
+  preferences: Settings
+  href: string
+}) {
+  const { locale } = preferences
   const [pending, setPending] = useState(false)
   const [failed, setFailed] = useState(false)
   const profile = account.self
   if (!profile?.authenticated) return null
-  const name = displayName(profile, locale)
-  const avatar = profile.avatar?.small
-  const text = accountText[locale]
   async function logout() {
     if (pending || !profile?.authenticated) return
     setPending(true)
@@ -78,15 +188,22 @@ export function AccountMenu({ account, locale, href }: { account: Account; local
       setPending(false)
     }
   }
-  return <div className="account">
-    <Menu.Root>
-      <AccountTrigger label={text.menu} name={name} avatar={avatar} />
-      <Popup label={text.menu}>
-        <div className="identity"><bdi>{name}</bdi><small>{copy[locale].uid} {profile.uid}</small></div>
-        <Menu.LinkItem href={href} className="item"><UserIcon />{text.account}</Menu.LinkItem>
-        <Menu.Item disabled={pending} onClick={logout} className="item"><SignOutIcon />{copy[locale].logout}</Menu.Item>
-      </Popup>
-    </Menu.Root>
-    {failed && <div role="alert">{copy[locale].uncertain}</div>}
-  </div>
+  return (
+    <div>
+      <AccountMenu
+        preferences={preferences}
+        name={displayName(profile, locale)}
+        uid={profile.uid}
+        avatar={profile.avatar?.small}
+        href={href}
+        pending={pending}
+        onLogout={logout}
+      />
+      {failed && (
+        <div role="alert" className={styles.alert}>
+          {copy[locale].uncertain}
+        </div>
+      )}
+    </div>
+  )
 }

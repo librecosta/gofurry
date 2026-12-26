@@ -4,11 +4,20 @@ import { overviewPath, galleryPath, follow } from '../../app/routes/navigation'
 import { copy, type Locale } from '../../i18n/preferences'
 import { NavigationItem, PageHeader } from '../../ui/components/Layout'
 
-export function Directory({ locale, close }: { locale: Locale; close?: () => void }) {
+export function Directory({
+  locale,
+  close,
+  compact,
+}: {
+  locale: Locale
+  close?: () => void
+  compact: boolean
+}) {
   const text = copy[locale]
   return (
     <nav aria-label={text.navigation}>
       <NavigationItem
+        compact={compact}
         href={overviewPath}
         selected
         onClick={event => follow(event, close)}
@@ -16,7 +25,12 @@ export function Directory({ locale, close }: { locale: Locale; close?: () => voi
       >
         {text.overview}
       </NavigationItem>
-      <NavigationItem href={galleryPath} onClick={event => follow(event, close)} icon={<ImagesSquareIcon />}>
+      <NavigationItem
+        compact={compact}
+        href={galleryPath}
+        onClick={event => follow(event, close)}
+        icon={<ImagesSquareIcon />}
+      >
         {text.gallery}
       </NavigationItem>
     </nav>

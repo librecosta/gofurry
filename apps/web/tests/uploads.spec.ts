@@ -264,6 +264,11 @@ test('an active upload outlives the gallery view but never the login', async ({ 
   }, { times: 1 })
   await select(page).setInputFiles(file('still.png'))
   await expect(page.getByRole('progressbar')).toBeVisible()
+  for (const name of ['Collapse sidebar', 'Expand sidebar']) {
+    await page.getByRole('button', { name }).click()
+    await expect(page.getByRole('progressbar')).toBeVisible()
+    expect(f.requests).toHaveLength(1)
+  }
   await page.getByRole('link', { name: 'Back to overview' }).click()
   await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible()
   resume()

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { ArrowLeftIcon } from '@phosphor-icons/react/dist/csr/ArrowLeft'
+import type { Navigation } from '../../app/shell/Shell'
 import { follow, overviewPath } from '../../app/routes/navigation'
 import { copy, type Locale } from '../../i18n/preferences'
 import { NavigationItem, Divider } from '../../ui/components/Layout'
@@ -11,7 +12,7 @@ type Props = {
   locale: Locale
   tag: string
   refresh: () => Promise<unknown>
-  page: (navigation: (close?: () => void) => ReactNode, content: ReactNode) => ReactNode
+  page: (navigation: Navigation, content: ReactNode) => ReactNode
 }
 
 // Only the queue survives an in-app visit to Overview. Changing sessions unmounts it.
@@ -36,13 +37,18 @@ function GalleryPage({
 }: Props & { queue: ReturnType<typeof useUploads> }) {
   const gallery = useGallery(tag, refresh)
   return page(
-    close => (
+    ({ close, compact, expand }) => (
       <>
-        <NavigationItem href={overviewPath} icon={<ArrowLeftIcon />} onClick={event => follow(event, close)}>
+        <NavigationItem
+          compact={compact}
+          href={overviewPath}
+          icon={<ArrowLeftIcon />}
+          onClick={event => follow(event, close)}
+        >
           {copy[locale].back}
         </NavigationItem>
         <Divider />
-        <Library gallery={gallery} locale={locale} close={close} />
+        <Library compact={compact} expand={expand} gallery={gallery} locale={locale} close={close} />
       </>
     ),
     <Gallery gallery={gallery} locale={locale} queue={queue} />,

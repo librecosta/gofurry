@@ -1,5 +1,9 @@
 import { useState } from 'react'
-import { Menu } from '@base-ui/react/menu'
+import { XIcon } from '@phosphor-icons/react/dist/csr/X'
+import { AccountMenu, Preferences } from '../app/shell/menus'
+import { Tooltip } from '../ui/components/Tooltip'
+import { GalleryRail } from '../features/gallery/GalleryRail'
+import { galleryText } from '../features/gallery/folders/gallery-text'
 import { ArrowLeftIcon } from '@phosphor-icons/react/dist/csr/ArrowLeft'
 import { FolderIcon } from '@phosphor-icons/react/dist/csr/Folder'
 import { ImagesSquareIcon } from '@phosphor-icons/react/dist/csr/ImagesSquare'
@@ -11,7 +15,7 @@ import { Overview } from '../features/overview/Overview'
 import { copy, type Locale, type usePreferences } from '../i18n/preferences'
 import { Button, IconButton } from '../ui/components/Button'
 import { NavigationItem, Divider, PageHeader } from '../ui/components/Layout'
-import { AccountTrigger, Avatar } from '../ui/components/Identity'
+import { Avatar } from '../ui/components/Identity'
 import symbol from '../assets/symbol.svg'
 import { Group } from './Foundations'
 import styles from './Gallery.module.scss'
@@ -84,25 +88,22 @@ export function Actions({ locale }: { locale: Locale }) {
   )
 }
 
-function SampleAccount({ name, avatar }: { name: string; avatar?: string }) {
+function SampleAccount({ preferences, long = false }: { preferences: Settings; long?: boolean }) {
+  const longName =
+    preferences.locale === 'zh' ? '海边与山野的插画素材收藏工作室' : 'Coastal landscape illustration studio'
   return (
-    <Menu.Root>
-      <AccountTrigger label={name} name={name} avatar={avatar} />
-      <Menu.Portal>
-        <Menu.Positioner className="positioner" sideOffset={8} align="end">
-          <Menu.Popup className="popup" aria-label={name}>
-            <Menu.Item className="item">
-              <Avatar src={avatar} />
-              <bdi>{name}</bdi>
-            </Menu.Item>
-          </Menu.Popup>
-        </Menu.Positioner>
-      </Menu.Portal>
-    </Menu.Root>
+    <AccountMenu
+      preferences={preferences}
+      name={long ? longName : 'River'}
+      uid={100001}
+      avatar={long ? undefined : symbol}
+      href="#identity"
+      onLogout={() => {}}
+    />
   )
 }
 
-export function Identity({ locale }: { locale: Locale }) {
+export function Identity({ preferences }: { preferences: Settings }) {
   return (
     <>
       <Group title="Avatar">
@@ -112,24 +113,52 @@ export function Identity({ locale }: { locale: Locale }) {
           <Avatar src="data:image/png,invalid" />
         </div>
       </Group>
-      <Group title="AccountTrigger">
+      <Group title="AccountTrigger · AccountMenu">
         <div className={styles.row}>
-          <SampleAccount name="River" avatar={symbol} />
-          <SampleAccount
-            name={
-              locale === 'zh' ? '海边与山野的插画素材收藏工作室' : 'Coastal landscape illustration studio'
-            }
-          />
+          <SampleAccount preferences={preferences} />
+          <SampleAccount preferences={preferences} long />
         </div>
       </Group>
     </>
   )
 }
 
+export function PreferenceSamples({ preferences }: { preferences: Settings }) {
+  return (
+    <Group title="Preferences">
+      <div className={styles.row}>
+        <Preferences {...preferences} />
+        <SampleAccount preferences={preferences} />
+      </div>
+    </Group>
+  )
+}
+
+export function Feedback({ locale }: { locale: Locale }) {
+  const text = copy[locale]
+  return (
+    <Group title="Tooltip">
+      <div className={styles.row}>
+        <Tooltip label={text.close}>
+          <IconButton aria-label={text.close}>
+            <XIcon />
+          </IconButton>
+        </Tooltip>
+        <NavigationItem compact href="#layout" icon={<SquaresFourIcon />} selected>
+          {text.overview}
+        </NavigationItem>
+        <NavigationItem compact href="#navigation" icon={<ImagesSquareIcon />}>
+          {text.gallery}
+        </NavigationItem>
+      </div>
+    </Group>
+  )
+}
+
 export function Navigation({ preferences }: { preferences: Settings }) {
   const { locale } = preferences
   const text = copy[locale]
-  const [selected, setSelected] = useState(text.overview)
+  const [selected, setSelected] = useState(0)
   const items = [
     text.overview,
     text.gallery,
@@ -137,33 +166,50 @@ export function Navigation({ preferences }: { preferences: Settings }) {
       ? '较长的中文目录名称与图像参考资料'
       : 'A very long navigation item for the photo library',
   ]
-  const links = (
-    <nav>
-      {items.map((item, i) => (
-        <NavigationItem
-          key={item}
-          href="#navigation"
-          selected={item === selected}
-          onClick={event => {
-            event.preventDefault()
-            setSelected(item)
-          }}
-          icon={[<SquaresFourIcon />, <ImagesSquareIcon />, <FolderIcon />][i]}
-        >
-          {item}
-        </NavigationItem>
-      ))}
-    </nav>
-  )
+  function links(compact: boolean, close?: () => void, scrollable = false) {
+    const labels =
+      scrollable && !compact
+        ? [
+            ...items,
+            ...Array.from({ length: 10 }, (_, i) => (locale === 'zh' ? '示例 ' : 'Sample ') + (i + 1)),
+          ]
+        : items
+    return (
+      <nav>
+        {labels.map((item, i) => (
+          <NavigationItem
+            key={item}
+            compact={compact}
+            href="#navigation"
+            selected={i === selected}
+            onClick={event => {
+              event.preventDefault()
+              setSelected(i)
+              close?.()
+            }}
+            icon={i === 0 ? <SquaresFourIcon /> : i === 1 ? <ImagesSquareIcon /> : <FolderIcon />}
+          >
+            {item}
+          </NavigationItem>
+        ))}
+      </nav>
+    )
+  }
   return (
     <>
       <Group title="Header">
-        <Header preferences={preferences} navigation={() => links} account={<SampleAccount name="River" />} />
+        <Header preferences={preferences} />
+        <Header
+          preferences={preferences}
+          navigation={({ compact, close }) => links(compact, close)}
+          account={<SampleAccount preferences={preferences} long />}
+        />
       </Group>
       <Group title="NavigationItem · Sidebar">
         <div className={styles.navSample}>
-          {links}
-          <Sidebar>{links}</Sidebar>
+          {links(false)}
+          {links(true)}
+          <Sidebar preferences={preferences} navigation={({ compact }) => links(compact, undefined, true)} />
         </div>
       </Group>
     </>
@@ -171,31 +217,46 @@ export function Navigation({ preferences }: { preferences: Settings }) {
 }
 
 export function SampleShell({ gallery, preferences }: { gallery: boolean; preferences: Settings }) {
-  const text = copy[preferences.locale]
+  const { locale } = preferences
+  const text = copy[locale]
   return (
     <Shell
       preferences={preferences}
-      account={<SampleAccount name="River" avatar={symbol} />}
-      navigation={() =>
+      account={<SampleAccount preferences={preferences} />}
+      navigation={({ compact, expand }) =>
         gallery ? (
           <>
-            <NavigationItem href="?sample=overview" icon={<ArrowLeftIcon />}>
+            <NavigationItem compact={compact} href="?sample=overview" icon={<ArrowLeftIcon />}>
               {text.back}
             </NavigationItem>
             <Divider />
-            <NavigationItem href="?sample=gallery" icon={<ImagesSquareIcon />} selected>
-              {text.gallery}
-            </NavigationItem>
+            {compact ? (
+              <GalleryRail
+                locale={locale}
+                inFolder={false}
+                all={{ href: '?sample=gallery' }}
+                expand={expand}
+              />
+            ) : (
+              <nav>
+                <NavigationItem href="?sample=gallery" icon={<ImagesSquareIcon />} selected>
+                  {galleryText[locale].all}
+                </NavigationItem>
+                <NavigationItem href="?sample=gallery" icon={<FolderIcon />}>
+                  {galleryText[locale].root}
+                </NavigationItem>
+              </nav>
+            )}
           </>
         ) : (
-          <>
-            <NavigationItem href="?sample=overview" icon={<SquaresFourIcon />} selected>
+          <nav>
+            <NavigationItem compact={compact} href="?sample=overview" icon={<SquaresFourIcon />} selected>
               {text.overview}
             </NavigationItem>
-            <NavigationItem href="?sample=gallery" icon={<ImagesSquareIcon />}>
+            <NavigationItem compact={compact} href="?sample=gallery" icon={<ImagesSquareIcon />}>
               {text.gallery}
             </NavigationItem>
-          </>
+          </nav>
         )
       }
     >
@@ -204,7 +265,7 @@ export function SampleShell({ gallery, preferences }: { gallery: boolean; prefer
           <PageHeader>{text.gallery}</PageHeader>
         </main>
       ) : (
-        <Overview locale={preferences.locale} />
+        <Overview locale={locale} />
       )}
     </Shell>
   )

@@ -6,7 +6,7 @@ import { copy, usePreferences, type Locale } from '../i18n/preferences'
 import { Button } from '../ui/components/Button'
 import { Prints } from '../ui/prints'
 import { Overview, Directory } from '../features/overview/Overview'
-import { AccountMenu } from './shell/menus'
+import { SignedAccount } from './shell/menus'
 import { Shell, type Navigation } from './shell/Shell'
 import { useRoute } from './routes/navigation'
 
@@ -66,7 +66,7 @@ function Session({
 }) {
   const { locale } = preferences
   const { gallery, visited } = useRoute()
-  const menu = <AccountMenu account={account} locale={locale} href={href} />
+  const menu = <SignedAccount account={account} preferences={preferences} href={href} />
   const page = (navigation: Navigation, content: ReactNode) => (
     <Shell preferences={preferences} account={menu} navigation={navigation}>
       {content}
@@ -76,18 +76,21 @@ function Session({
   return (
     <>
       {account.state.kind !== 'signed' ? (
-        <Shell preferences={preferences}>
+        <Shell preferences={preferences} loading={account.state.kind === 'checking'}>
           <Gate state={account.state} entry={account.entry} locale={locale} />
         </Shell>
       ) : (
         <>
           {!gallery &&
-            page(close => <Directory locale={locale} close={close} />, <Overview locale={locale} />)}
+            page(
+              ({ close, compact }) => <Directory locale={locale} close={close} compact={compact} />,
+              <Overview locale={locale} />,
+            )}
           {visited && account.self?.authenticated && (
             <Suspense
               fallback={
                 gallery ? (
-                  <Shell preferences={preferences} account={menu}>
+                  <Shell preferences={preferences} account={menu} loading>
                     <main aria-busy="true" />
                   </Shell>
                 ) : null

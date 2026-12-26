@@ -1,0 +1,90 @@
+.identity {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  border-bottom: 1px solid var(--divider);
+  margin-bottom: var(--space-2);
+  font-weight: var(--type-ui-weight-emphasis);
+  small {
+    color: var(--text-secondary);
+    font-weight: var(--weight-body);
+  }
+}
+
+.panel {
+  display: grid;
+  gap: var(--space-5);
+  background: var(--surface);
+  width: min(280px, var(--available-width));
+  max-height: var(--available-height);
+  padding: var(--space-5);
+  overflow: auto;
+  border-radius: var(--radius-overlay);
+  border: 1px solid var(--divider);
+  box-shadow: var(--shadow-floating);
+  h2 {
+    font-size: var(--type-section);
+  }
+  fieldset {
+    min-width: 0;
+    border: 0;
+    margin: 0;
+    padding: 0;
+    div {
+      display: flex;
+      padding: var(--space-1);
+      border-radius: var(--radius-control);
+      background: var(--hover);
+    }
+  }
+  legend {
+    padding: 0;
+    margin-bottom: var(--space-2);
+    font-weight: var(--weight-control);
+  }
+  label {
+    flex: 1;
+    position: relative;
+    color: var(--text-secondary);
+    text-align: center;
+    font-size: var(--type-caption);
+  }
+  span {
+    display: grid;
+    place-items: center;
+    min-height: var(--control-small);
+    border-radius: var(--radius-small);
+  }
+  input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    margin: 0;
+    cursor: pointer;
+    &:hover + span {
+      color: var(--text);
+    }
+    &:checked + span {
+      background: var(--surface);
+      color: var(--text);
+      font-weight: var(--type-ui-weight-emphasis);
+    }
+    &:focus-visible + span {
+      outline: 2px solid var(--focus);
+    }
+  }
+}
+.alert {
+  position: absolute;
+  top: calc(var(--header-height) + var(--space-3));
+  right: var(--space-4);
+  max-width: min(250px, 90vw);
+  z-index: var(--z-menu);
+  background: var(--surface);
+  border: 1px solid var(--divider);
+  padding: var(--space-4);
+  border-radius: var(--radius-overlay);
+  box-shadow: var(--shadow-floating);
+}

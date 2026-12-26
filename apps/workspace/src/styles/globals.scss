@@ -66,19 +66,6 @@ svg {
   min-height: 100dvh;
 }
 
-.account {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  margin-left: 12px;
-  color: var(--text);
-  &::before {
-    content: '';
-    width: 1px;
-    height: 24px;
-    background: var(--divider);
-  }
-}
 bdi {
   max-width: 12em;
   overflow: hidden;
@@ -88,8 +75,7 @@ bdi {
 .positioner {
   z-index: var(--z-menu);
 }
-.popup,
-.account [role='alert'] {
+.popup {
   background: var(--surface);
   border: 1px solid var(--divider);
   border-radius: 12px;
@@ -102,12 +88,6 @@ bdi {
 }
 .popup {
   outline: 0;
-}
-.account [role='alert'] {
-  position: absolute;
-  top: 66px;
-  right: 12px;
-  padding: 14px;
 }
 .item {
   display: flex;
@@ -125,18 +105,6 @@ bdi {
     color: var(--accent);
   }
 }
-.identity {
-  display: grid;
-  margin: 0 0 4px;
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--divider);
-  font-weight: 600;
-  small {
-    color: var(--text-secondary);
-    font-weight: 400;
-  }
-}
-
 main {
   flex: 1;
   display: flex;
@@ -205,12 +173,6 @@ main {
   }
 }
 @media (max-width: 600px) {
-  .account::before {
-    display: none;
-  }
-  .account {
-    margin-left: 3px;
-  }
   @media (min-height: 641px) {
     .message {
       padding-bottom: max(40px, 10vh);

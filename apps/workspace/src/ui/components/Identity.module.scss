@@ -1,5 +1,6 @@
 .avatar {
   display: grid;
+  flex: none;
   place-items: center;
   width: var(--control-small);
   height: var(--control-small);
@@ -19,6 +20,7 @@
   justify-content: center;
   gap: 9px;
   min-width: var(--control-default);
+  max-width: 100%;
   min-height: var(--control-default);
   color: var(--text);
   background: none;

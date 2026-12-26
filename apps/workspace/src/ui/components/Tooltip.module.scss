@@ -1,0 +1,17 @@
+.layer {
+  z-index: var(--z-menu);
+}
+.tip {
+  max-width: min(26ch, var(--available-width));
+  padding: var(--space-2) var(--space-3);
+  color: var(--text-inverse);
+  background: var(--text);
+  border-radius: var(--radius-small);
+  font-size: var(--type-caption);
+  overflow-wrap: anywhere;
+  transition: opacity var(--motion-fast) var(--ease-out);
+  &[data-starting-style],
+  &[data-ending-style] {
+    opacity: 0;
+  }
+}

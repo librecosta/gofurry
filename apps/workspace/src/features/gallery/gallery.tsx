@@ -15,6 +15,7 @@ import { Uploads, type useUploads } from './uploads/uploads'
 import { ImageLinks } from './images/images'
 import { Images } from './images/images-grid'
 import { imageText } from './images/image-text'
+import { GalleryRail } from './GalleryRail'
 import './gallery.scss'
 
 type Props = { gallery: GalleryState; locale: Locale; close?: () => void }
@@ -80,8 +81,9 @@ function NewFolder({ gallery, locale, close, compact }: Props & { compact?: bool
   </button>
 }
 
-export function Library(props: Props) {
-  const { gallery, locale } = props
+export function Library(props: Props & { compact: boolean; expand?: () => void }) {
+  const { gallery, locale, compact, expand } = props
+  if (compact) return <GalleryRail locale={locale} inFolder={gallery.current !== null} all={link(props, null)} expand={expand} />
   const text = galleryText[locale]
   return <nav aria-label={copy[locale].gallery} className="library">
     <a {...link(props, null)} aria-current={gallery.current === null ? 'page' : undefined}>

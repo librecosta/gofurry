@@ -1,30 +1,55 @@
+.header,
+.layout,
+.sidebar {
+  --column: var(--sidebar-width);
+  &[data-compact='true'] {
+    --column: var(--sidebar-collapsed);
+  }
+}
+
+.header,
+.sidebar {
+  background: var(--sidebar);
+}
+
 .header {
   display: flex;
   align-items: center;
-  min-height: var(--header-height);
-  padding: 0 var(--space-7);
-  border-bottom: 1px solid var(--divider);
+  flex: none;
+  height: var(--header-height);
+  padding-inline-end: var(--space-5);
+  border-bottom: var(--shell-rule) solid var(--divider);
   color: var(--text-secondary);
 }
+
 .brand {
+  flex: none;
+  width: var(--column);
+  height: 100%;
+  border-right: var(--shell-rule) solid var(--divider);
+  border-radius: 0;
+  padding-inline: var(--space-6);
+  justify-content: flex-start;
+  gap: var(--space-3);
+  color: var(--text);
   font-size: var(--type-section);
-  letter-spacing: -0.5px;
-  gap: 5px;
+  letter-spacing: -0.4px;
   strong {
-    color: var(--text);
-    font-weight: 740;
+    font-weight: var(--weight-title);
   }
   img {
-    width: 34px;
-    margin-right: 5px;
+    width: 30px;
+  }
+  &:focus-visible {
+    outline-offset: -4px;
   }
 }
 .products {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-2);
   a {
-    padding: 9px 12px;
+    padding: var(--space-3) var(--space-4);
     gap: 7px;
     &:hover {
       background: var(--hover);
@@ -37,24 +62,68 @@
   }
 }
 .header .products {
-  margin-left: var(--space-8);
+  margin-left: var(--space-3);
 }
 .tools {
   display: flex;
   align-items: center;
+  min-width: 0;
   margin-left: auto;
-  gap: 4px;
+  > div {
+    min-width: 0;
+  }
 }
+
 .layout {
   display: grid;
-  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  grid-template-columns: var(--column) minmax(0, 1fr);
   flex: 1;
 }
 .sidebar {
-  background: var(--rail);
-  border-right: 1px solid var(--divider);
+  width: var(--column);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) var(--sidebar-footer);
+  border-right: var(--shell-rule) solid var(--divider);
+  min-height: 0;
+}
+.scroll {
+  overflow: auto;
+  overscroll-behavior: contain;
   padding: var(--space-6) 14px;
 }
+.sidebar[data-compact='true'] .scroll {
+  padding: var(--space-6) 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  > nav {
+    display: grid;
+    gap: var(--space-1);
+  }
+  button[aria-current] {
+    color: var(--accent);
+    background: var(--selected);
+  }
+  > hr {
+    width: var(--control-small);
+    margin: var(--space-3) 0;
+  }
+}
+.footer {
+  display: grid;
+  grid-template-columns: var(--sidebar-collapsed);
+  place-items: center;
+  border-top: var(--shell-rule) solid var(--divider);
+  button {
+    color: var(--text-secondary);
+  }
+  button:hover {
+    color: var(--text);
+  }
+}
+
 .drawer {
   position: fixed;
   inset: 0 auto 0 0;
@@ -62,7 +131,7 @@
   padding: 12px 14px;
   z-index: var(--z-drawer);
   overflow: auto;
-  background: var(--rail);
+  background: var(--sidebar);
   > div {
     display: flex;
     align-items: center;
@@ -88,20 +157,42 @@
   display: none;
 }
 @media (min-width: 841px) {
-  .sidebar {
-    position: sticky;
-    top: 0;
-    max-height: 100vh;
-    overflow: auto;
+  .header[data-compact='true'] .brand {
+    justify-content: center;
+    padding: 0;
+    strong {
+      display: none;
+    }
+  }
+  .layout {
+    // Resolve against the root's minimum viewport height, not the gallery's intrinsic height.
+    flex-basis: 0px;
+    min-height: 0;
+    grid-template-rows: minmax(0, 1fr);
+    > main {
+      min-height: 0;
+      min-width: 0;
+      overflow: auto;
+      background: var(--canvas);
+    }
   }
 }
 @media (max-width: 840px) {
   .header {
-    padding: 0 var(--space-4);
+    padding-inline: var(--space-3);
   }
   .header .trigger {
     display: inline-flex;
     margin-right: 6px;
+  }
+  .brand {
+    width: auto;
+    padding: 0;
+    border: none;
+    font-size: 16px;
+    img {
+      width: 28px;
+    }
   }
   .header .products,
   .sidebar {
@@ -109,34 +200,5 @@
   }
   .layout {
     grid-template-columns: minmax(0, 1fr);
-  }
-}
-@media (max-width: 600px) {
-  .header {
-    padding: 0 8px;
-  }
-  .brand {
-    font-size: 16px;
-    color: var(--text);
-    font-weight: 650;
-  }
-  .brand img {
-    width: 28px;
-    margin-right: 2px;
-  }
-  .brand strong {
-    display: none;
-  }
-  .tools {
-    gap: 0;
-  }
-}
-@media (max-width: 340px) {
-  .header .trigger {
-    margin-right: 0;
-  }
-  .brand img {
-    width: 22px;
-    margin-right: 0;
   }
 }

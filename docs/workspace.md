@@ -2,6 +2,8 @@
 
 [Workspace](../apps/workspace/) is a client-rendered React application for personal resources. The [app](../apps/workspace/src/app/App.tsx) opens Overview without gallery requests. The [shell](../apps/workspace/src/app/shell/Shell.tsx) pairs the header with one contextual sidebar or drawer. The [gallery](../apps/workspace/src/features/gallery/GallerySession.tsx) loads on first visit. Its in-memory upload queue survives navigation to Overview. A new session or a document reload discards it. The gallery manages private folders and [private image uploads](gallery-storage.md). Selecting or dropping images captures the current folder. All images and Root both upload to the virtual root. Upload progress and retry state live only in the signed-in tab.
 
+On desktop the header and sidebar stay in place while the main pane and navigation scroll independently. The footer toggles the icon rail. Open Folders on the rail to return to the tree. Below 841 px the drawer always shows full navigation. The desktop choice stays on this device under `gofurry.workspace.sidebar`. Open Preferences from the account menu or the guest gear to change language and appearance.
+
 ## Run and verify
 
 - Run `task dev` for same-origin account work. Open `/workspace/` on the configured Web origin. Stop with `task stop`.

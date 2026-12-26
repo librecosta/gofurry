@@ -43,6 +43,9 @@ const sizes = [
   'nav-height',
   'header-height',
   'sidebar-width',
+  'sidebar-collapsed',
+  'sidebar-footer',
+  'shell-rule',
 ]
 const radii = ['radius-small', 'radius-control', 'radius-overlay', 'radius-round']
 const spaces = Array.from({ length: 8 }, (_, i) => 'space-' + (i + 1))
@@ -190,8 +193,8 @@ export function Foundations({ section, locale, theme }: { section: string; local
                 <div
                   className={styles.size}
                   style={
-                    name === 'sidebar-width'
-                      ? { width: 'var(--sidebar-width)' }
+                    name === 'sidebar-width' || name === 'sidebar-collapsed'
+                      ? { width: 'var(--' + name + ')' }
                       : { height: 'var(--' + name + ')' }
                   }
                 />

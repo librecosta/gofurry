@@ -157,7 +157,11 @@
 .navSample {
   display: flex;
   gap: var(--space-7);
-  > * {
+  flex-wrap: wrap;
+  > aside {
+    height: 300px;
+  }
+  > nav:first-child {
     width: min(100%, var(--sidebar-width));
     min-width: 0;
   }

@@ -4,7 +4,7 @@ import { usePreferences } from '../i18n/preferences'
 import { PageHeader } from '../ui/components/Layout'
 import symbol from '../assets/symbol.svg'
 import { Foundations } from './Foundations'
-import { Actions, Identity, Layout, Navigation, SampleShell } from './Samples'
+import { Actions, Feedback, PreferenceSamples, Identity, Layout, Navigation, SampleShell } from './Samples'
 import styles from './Gallery.module.scss'
 
 const sections = [
@@ -48,8 +48,8 @@ const sections = [
     'navigation',
     'Navigation',
     '导航',
-    'Switch items and check truncation. The sidebar collapses below 841 px.',
-    '切换选项，检查长文本。宽度低于 841 像素时侧栏收起。',
+    'Scroll and toggle the sidebar below. Below 841 px, open the drawer in the header.',
+    '滚动或折叠下方侧栏。宽度低于 841 像素时，从顶部打开导航抽屉。',
   ],
   [
     'identity',
@@ -57,6 +57,20 @@ const sections = [
     '账户入口',
     'Image, default and failed-image fallback. Open either sample menu.',
     '正常、默认与加载失败的头像。点击示例账户打开菜单。',
+  ],
+  [
+    'preferences',
+    'Preferences',
+    '偏好设置',
+    'Use the gear or the account menu. Changes only affect UI Gallery.',
+    '从齿轮或账户菜单打开设置。更改仅在 UI Gallery 内生效。',
+  ],
+  [
+    'feedback',
+    'Feedback',
+    '反馈提示',
+    'Hover or use Tab to show a tooltip. Press Escape to dismiss it.',
+    '悬停或按 Tab 显示提示，按 Escape 关闭。',
   ],
   [
     'layout',
@@ -122,9 +136,13 @@ export default function Gallery() {
           {key === 'actions' ? (
             <Actions locale={locale} />
           ) : key === 'navigation' ? (
-            <Navigation key={locale} preferences={preferences} />
+            <Navigation preferences={preferences} />
           ) : key === 'identity' ? (
-            <Identity locale={locale} />
+            <Identity preferences={preferences} />
+          ) : key === 'preferences' ? (
+            <PreferenceSamples preferences={preferences} />
+          ) : key === 'feedback' ? (
+            <Feedback locale={locale} />
           ) : key === 'layout' ? (
             <Layout preferences={preferences} />
           ) : (

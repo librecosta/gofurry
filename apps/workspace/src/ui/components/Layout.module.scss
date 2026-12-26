@@ -1,4 +1,5 @@
-.item {
+.item,
+.compact {
   display: flex;
   align-items: center;
   min-height: var(--nav-height);
@@ -22,6 +23,13 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+}
+
+.compact {
+  width: var(--control-default);
+  min-height: var(--control-default);
+  justify-content: center;
+  padding: 0;
 }
 
 .title {
