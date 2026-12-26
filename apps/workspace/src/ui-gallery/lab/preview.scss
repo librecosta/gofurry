@@ -1,0 +1,106 @@
+// Demo-only typography and controls. No values are attached to the application root.
+[data-density] {
+  --control-default: var(--d-control);
+  --nav-height: var(--d-nav);
+  --icon-default: var(--d-icon);
+  --menu-gap: var(--d-nav-gap);
+  --radius-control: var(--r-sm);
+  --radius-round: var(--r-full);
+  font: var(--font-body);
+
+  .lab-select {
+    display: grid;
+    align-items: center;
+    grid-template-columns: minmax(0, 1fr);
+    position: relative;
+    select {
+      appearance: none;
+      padding-inline-end: calc(var(--d-inset) + var(--d-icon) + var(--d-icon-gap));
+      text-overflow: ellipsis;
+    }
+    svg {
+      position: absolute;
+      right: var(--d-inset);
+      pointer-events: none;
+    }
+  }
+  h1,
+  h2,
+  h3 {
+    color: var(--text-strong);
+    margin: 0;
+  }
+  h1 {
+    font: var(--font-title-lg);
+  }
+  h2 {
+    font: var(--font-title-md);
+  }
+  h3 {
+    font: var(--font-title-sm);
+  }
+  code {
+    font: var(--font-code);
+  }
+  small {
+    font: var(--font-caption);
+  }
+  svg {
+    width: var(--d-icon);
+    height: var(--d-icon);
+  }
+}
+:where([data-density]) {
+  button,
+  input,
+  select {
+    font: var(--font-control);
+    color: var(--text-primary);
+    border-radius: var(--r-sm);
+    padding: 0 var(--d-inset);
+    height: var(--d-control);
+    min-width: 0;
+    max-width: 100%;
+  }
+  button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--d-icon-gap);
+    background: var(--surface);
+    border: 0;
+    cursor: pointer;
+    &:hover,
+    &[data-hover='true'] {
+      background: var(--hover);
+    }
+    &:active {
+      background: var(--active);
+    }
+    &.lab-primary {
+      background: var(--primary);
+      color: var(--primary-foreground);
+      &:hover {
+        background: var(--primary-hover);
+      }
+      &:active {
+        background: var(--primary-active);
+      }
+    }
+  }
+  input,
+  select {
+    border: 1px solid var(--control-border-strong);
+    background: var(--field);
+    &:focus {
+      border-color: var(--focus-indicator);
+    }
+  }
+  input {
+    font: var(--font-body);
+  }
+  input::placeholder {
+    color: var(--text-muted);
+    opacity: 1;
+  }
+}

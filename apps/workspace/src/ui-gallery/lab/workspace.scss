@@ -1,0 +1,288 @@
+@use 'sass:meta';
+
+[data-density] .lab-workspace {
+  // Preserve the gallery flex layout and the original image aspect ratios.
+  @include meta.load-css('../../features/gallery/images/images');
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  > div[data-compact] {
+    min-height: 0;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .lab-brand {
+    letter-spacing: normal;
+    font: var(--font-title-sm);
+    strong {
+      font-weight: 600;
+    }
+  }
+  .lab-products a,
+  .lab-account {
+    font: var(--font-control);
+    height: var(--d-control);
+    padding: 0 var(--d-inset);
+    gap: var(--d-icon-gap);
+    border-radius: var(--r-sm);
+  }
+  .lab-account:not(:hover) {
+    background: transparent;
+  }
+  .lab-products a:hover {
+    background: var(--hover);
+  }
+  .lab-nav {
+    padding-block: 16px;
+  }
+  .lab-nav a,
+  .library-title {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: var(--d-icon-gap);
+    height: var(--d-nav);
+    padding: 0 var(--d-inset);
+    border-radius: var(--r-sm);
+    font: var(--font-navigation);
+    min-width: 0;
+  }
+  .lab-nav a:hover,
+  .lab-nav a[data-hover='true'] {
+    background: var(--hover);
+  }
+  .library,
+  .library ul {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--d-nav-gap);
+    margin: 0;
+    list-style: none;
+    padding: 0;
+  }
+  .library button,
+  .lab-footer button {
+    padding: 0;
+    width: var(--d-nav);
+    min-width: 0;
+    height: var(--d-nav);
+    &:not(:hover) {
+      background: transparent;
+    }
+  }
+  .lab-nav .library [aria-current] {
+    font-weight: 500;
+    background: var(--selected);
+    color: var(--text-primary);
+  }
+  .library-title {
+    justify-content: space-between;
+    padding-right: 0;
+    color: var(--text-secondary);
+    font: var(--font-body-sm);
+  }
+  .branch {
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr) 26px;
+    align-items: center;
+    button {
+      width: 100%;
+      color: var(--text-secondary);
+    }
+    a {
+      padding: 0 4px;
+    }
+  }
+  .gallery {
+    min-width: 0;
+    overflow: auto;
+    padding: var(--d-page);
+    gap: var(--d-section);
+    background: var(--canvas);
+    > * {
+      flex: none;
+    }
+  }
+  .heading,
+  .heading span,
+  .drop,
+  .tool-row,
+  .search-field {
+    display: flex;
+    align-items: center;
+    gap: var(--d-action-gap);
+    flex-wrap: wrap;
+  }
+  .heading span,
+  .drop span,
+  .space {
+    font: var(--font-body-sm);
+    color: var(--text-secondary);
+  }
+  .heading span,
+  .search-field {
+    gap: var(--d-icon-gap);
+  }
+  .heading button,
+  .space {
+    margin-inline-start: auto;
+  }
+  .drop {
+    background: var(--surface);
+    border: 1px dashed var(--divider);
+    border-radius: var(--r-md);
+    padding: 12px;
+    button:not(:hover) {
+      background: var(--canvas);
+    }
+  }
+  .space {
+    font-variant-numeric: tabular-nums;
+  }
+  .tool-row {
+    button {
+      font: var(--font-control);
+      padding-inline: var(--d-inset);
+      gap: var(--d-icon-gap);
+      border-radius: var(--r-sm);
+    }
+    button:not(:hover) {
+      background: var(--surface);
+    }
+  }
+  .search-field {
+    flex: 1 1 180px;
+    min-width: 0;
+    flex-wrap: nowrap;
+    position: relative;
+    svg {
+      position: absolute;
+      left: var(--d-inset);
+      color: var(--text-secondary);
+    }
+    input {
+      width: 100%;
+      padding-left: calc(var(--d-icon) + var(--d-icon-gap) + var(--d-inset));
+    }
+  }
+  .photos {
+    margin: 0;
+    > button {
+      height: auto;
+      min-height: 0;
+      padding: 0;
+      border-radius: var(--r-md);
+      .asset {
+        background: var(--shell);
+      }
+      &[aria-pressed='true'] {
+        outline: 2px solid var(--focus-indicator);
+      }
+      &:focus-visible {
+        outline: 2px solid var(--focus-indicator);
+        outline-offset: 2px;
+      }
+    }
+    .pick {
+      display: grid;
+      place-items: center;
+      position: absolute;
+      inset: 8px 8px auto auto;
+      width: 22px;
+      height: 22px;
+      border-radius: var(--r-sm);
+      color: var(--primary-foreground);
+      background: var(--primary);
+      svg {
+        width: 16px;
+        height: 16px;
+      }
+    }
+  }
+  .file-list {
+    container-type: inline-size;
+    font-variant-numeric: tabular-nums;
+  }
+  .file-row {
+    height: var(--d-row);
+    display: grid;
+    align-items: center;
+    grid-template-columns: minmax(0, 1fr) 68px 124px 84px 150px var(--d-control);
+    gap: var(--d-action-gap);
+    padding-inline: 8px;
+    border-bottom: 1px solid var(--divider-subtle);
+    > span {
+      color: var(--text-secondary);
+      font: var(--font-body-sm);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    > span:nth-child(n + 3) {
+      text-align: right;
+    }
+    &[data-hover='true'],
+    &[data-file-row]:hover {
+      background: var(--hover);
+    }
+    &[data-selected='true'] {
+      background: var(--selected);
+    }
+    button {
+      font: var(--font-body);
+      padding: 0;
+      min-width: 0;
+      gap: 0;
+      background: none;
+      &:focus-visible {
+        outline-offset: -2px;
+      }
+    }
+    .file-name {
+      justify-content: flex-start;
+      img,
+      svg {
+        flex: none;
+        margin-right: var(--d-icon-gap);
+      }
+      img {
+        width: 24px;
+        height: 24px;
+        object-fit: contain;
+        border-radius: var(--r-xs);
+      }
+      bdi {
+        max-width: none;
+      }
+    }
+    @container (max-width:820px) {
+      grid-template-columns: minmax(0, 1fr) 124px 84px 150px var(--d-control);
+      > :nth-child(2) {
+        display: none;
+      }
+    }
+    @container (max-width:660px) {
+      grid-template-columns: minmax(0, 1fr) 84px 150px var(--d-control);
+      > :nth-child(3) {
+        display: none;
+      }
+    }
+    @container (max-width:490px) {
+      grid-template-columns: minmax(0, 1fr) 76px var(--d-control);
+      > :nth-child(5) {
+        display: none;
+      }
+    }
+  }
+  @media (max-width: 600px) {
+    .heading span {
+      order: 1;
+      width: 100%;
+    }
+    .space {
+      margin-left: 0;
+    }
+    .lab-account {
+      padding: 0;
+    }
+  }
+}

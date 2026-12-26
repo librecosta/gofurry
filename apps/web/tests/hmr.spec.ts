@@ -365,3 +365,95 @@ test('Workspace UI Gallery uses real controls with local file review only', asyn
   await expect(page.getByRole('dialog')).toHaveCount(0)
   expect(writes).toEqual([])
 })
+
+test('Workspace UI Gallery keeps the confirmed colors local and shows restricted pairs', async ({ page }) => {
+  await page.goto('/workspace/lab/ui/#color-lab?palette=b&compare=c')
+  const pane = page.locator('[data-density]')
+  await expect(pane).toHaveCount(1)
+  await expect(page.getByRole('heading', { name: 'Neutral Graphite' })).toBeVisible()
+  await expect(pane).toHaveCSS('background-color', 'rgb(32, 33, 36)')
+  await page.getByRole('button', { name: 'Light' }).click()
+  await expect(pane).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+  await page.getByRole('button', { name: '语义颜色与对比度' }).click()
+  await expect(page.locator('[data-pass=false]')).toContainText(['text-muted / surface'])
+  await expect(page.locator('[data-pass=true]')).toContainText([
+    'text-secondary / selected',
+    'control-border-strong / field',
+    'focus-indicator / canvas',
+  ])
+  await page.keyboard.press('1')
+  await expect(page).toHaveURL(/#colors\?theme=light&scene=inspector$/)
+  await expect(page.getByRole('button', { name: '#FFFFFF' }).first()).toBeVisible()
+  expect(
+    await page.evaluate(() =>
+      getComputedStyle(document.documentElement).getPropertyValue('--focus-indicator'),
+    ),
+  ).toBe('')
+})
+
+test('Workspace UI Gallery compares the same samples at different densities without account requests', async ({
+  page,
+}) => {
+  const requests: string[] = []
+  page.on('request', r => {
+    const path = new URL(r.url()).pathname
+    if (path.startsWith('/api/') || path.startsWith('/v1/') || r.method() !== 'GET') requests.push(path)
+  })
+  await page.setViewportSize({ width: 1920, height: 1080 })
+  await page.goto('/workspace/lab/ui/#density')
+  const panes = page.locator('[data-density]')
+  const left = panes.first()
+  const right = panes.last()
+  await expect(left).toHaveAttribute('data-density', 'standard')
+  await expect(left).toHaveCSS('color-scheme', 'dark')
+  await expect(left.getByRole('heading', { name: '私人图库' })).toBeVisible()
+  await expect(left.locator('.branch a').first()).toHaveCSS('font-weight', '450')
+  await expect(left.locator('[data-directory-row]')).toHaveCount(33)
+  await page.keyboard.press('1')
+  await page.getByRole('button', { name: 'Compare', exact: true }).click()
+  await expect(panes).toHaveCount(2)
+  await expect(left.locator('.new-folder')).toHaveCSS('height', '32px')
+  await expect(right.locator('.new-folder')).toHaveCSS('height', '36px')
+  expect((await left.boundingBox())?.width).toBe((await right.boundingBox())?.width)
+  const images = () =>
+    panes.evaluateAll(els =>
+      els.map(el => Array.from(el.querySelectorAll('.photos img'), img => img.getAttribute('src'))),
+    )
+  const [a, b] = await images()
+  expect(a).toHaveLength(16)
+  expect(a).toEqual(b)
+  await left.getByRole('searchbox').pressSequentially('123')
+  await expect(right.getByRole('searchbox')).toHaveValue('123')
+  await expect(left).toHaveAttribute('data-density', 'compact')
+  await right.getByRole('button', { name: '收起侧栏' }).click()
+  await expect(left.locator('aside')).toHaveCSS('width', '56px')
+  await page.getByLabel('对照密度').selectOption('comfortable')
+  await page.getByRole('button', { name: 'English' }).click()
+  await page.reload()
+  await expect(right.locator('.new-folder')).toHaveCSS('height', '40px')
+  await expect(right.locator('aside')).toHaveCSS('width', '56px')
+  await page.getByRole('button', { name: 'File list' }).click()
+  await expect(left.locator('[data-file-row]').first()).toHaveCSS('height', '36px')
+  await expect(right.locator('[data-file-row]').first()).toHaveCSS('height', '44px')
+  await left.locator('main').evaluate(el => el.scrollTo(0, el.scrollHeight))
+  await expect
+    .poll(() => right.locator('main').evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop))
+    .toBeLessThanOrEqual(1)
+  await page.getByRole('button', { name: 'Menus & folders' }).click()
+  await expect(left.locator('[data-sample-menu] button').first()).toHaveCSS('height', '30px')
+  await right.getByRole('button', { name: 'Rename', exact: true }).first().click()
+  await expect(left.getByRole('dialog')).toHaveCSS('padding', '16px')
+  await expect(right.getByRole('dialog')).toHaveCSS('padding', '24px')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Typography' }).click()
+  await expect(left.locator('[data-role=body]')).toHaveCSS('font-size', '13px')
+  await expect(right.locator('[data-role=body]')).toHaveCSS('font-size', '14px')
+  await expect(left.locator('[data-role]')).toHaveCount(11)
+  await page.setViewportSize({ width: 390, height: 844 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
+  expect(
+    await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('gofurry.workspace.'))),
+  ).toEqual([])
+  expect(requests).toEqual([])
+})

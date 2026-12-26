@@ -8,11 +8,22 @@ import { Foundations } from './Foundations'
 import { Actions, Feedback, PreferenceSamples, Identity, Layout, Navigation, SampleShell } from './Samples'
 import styles from './Gallery.module.scss'
 
-const ColorLab = lazy(() => import('./color-lab/ColorLab'))
+const Lab = lazy(() => import('./lab/Lab'))
+const experiments = [
+  ['colors', 'Colors', '色彩 · Neutral Graphite'],
+  ['density', 'Density Lab', 'Density Lab'],
+  ['density?scene=type', 'Typography', '文字排版'],
+  ['density?scene=scale', 'Spacing, radius & icons', '间距、圆角与图标'],
+]
 
 const sections = [
-  ['palette', 'Colors', '基础色阶', 'Neutral, brand and feedback values.', '中性、品牌与反馈色值。'],
-  ['color-lab', 'Color Lab', 'Color Lab', '', ''],
+  [
+    'palette',
+    'Production palette',
+    '正式版色阶',
+    'Live Workspace tokens. Neutral Graphite is only in the design lab.',
+    '正式工作台仍使用以下色阶。Neutral Graphite 仅用于设计实验。',
+  ],
   [
     'semantic',
     'Semantic colors',
@@ -22,8 +33,8 @@ const sections = [
   ],
   [
     'typography',
-    'Typography',
-    '文字排版',
+    'Production typography',
+    '正式版文字',
     'Type roles, weights and multilingual fallback.',
     '文字层级、字重与多语言回退。',
   ],
@@ -126,7 +137,8 @@ export default function Gallery() {
   }, [hash, locale])
   const sample = new URLSearchParams(location.search).get('sample')
   if (sample) return <SampleShell gallery={sample === 'gallery'} preferences={preferences} />
-  if (hash.split('?')[0] === '#color-lab') return <ColorLab hash={hash} locale={locale} />
+  const route = hash.split('?')[0]
+  if (route === '#colors' || route === '#density' || route === '#color-lab') return <Lab hash={hash} />
   const current = sections.find(row => '#' + row[0] === hash) ?? sections[0]
   const key = current[0]
   return (
@@ -140,9 +152,17 @@ export default function Gallery() {
       </header>
       <div className={styles.layout}>
         <nav className={styles.index} aria-label="UI Gallery">
-          {[sections.slice(0, 6), sections.slice(6)].map((group, i) => (
+          <div>
+            <h2>{zh ? '设计实验' : 'Design lab'}</h2>
+            {experiments.map(([id, en, cn]) => (
+              <a href={'#' + id} key={id}>
+                {zh ? cn : en}
+              </a>
+            ))}
+          </div>
+          {[sections.slice(0, 5), sections.slice(5)].map((group, i) => (
             <div key={i}>
-              <h2>{i ? (zh ? '组件' : 'Components') : zh ? '设计基础' : 'Foundations'}</h2>
+              <h2>{i ? (zh ? '组件' : 'Components') : zh ? '正式版基础' : 'Production foundations'}</h2>
               {group.map(([id, en, cn]) => (
                 <a
                   ref={key === id ? selected : undefined}

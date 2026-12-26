@@ -1,0 +1,138 @@
+.page {
+  margin: auto;
+  max-width: 1080px;
+  padding: var(--d-page);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 32px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  container-type: inline-size;
+  p,
+  small,
+  code {
+    color: var(--text-secondary);
+  }
+  p {
+    margin-top: 4px;
+  }
+  h2 {
+    margin-bottom: 12px;
+  }
+  section {
+    scroll-margin-top: var(--d-page);
+  }
+}
+.header,
+.row,
+.line,
+.glyphs {
+  display: grid;
+  align-items: center;
+  gap: 16px;
+  min-height: 44px;
+  grid-template-columns: 120px 156px minmax(0, 1fr);
+  padding-block: 6px;
+  border-bottom: 1px solid var(--divider);
+}
+.header,
+.row > span:nth-child(2) {
+  color: var(--text-secondary);
+  font: var(--font-body-sm);
+  font-variant-numeric: tabular-nums;
+}
+.line {
+  grid-template-columns: 164px 1fr;
+  > div {
+    display: grid;
+    grid-template-columns: 2fr 3fr;
+    align-items: baseline;
+    line-height: 24px;
+    gap: 8px;
+  }
+}
+.mixed {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+  > div {
+    background: var(--surface);
+    display: grid;
+    align-content: start;
+    gap: 6px;
+    padding: 16px;
+  }
+  > div + div {
+    background: var(--shell);
+  }
+}
+.stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  font-variant-numeric: tabular-nums;
+}
+.filename {
+  margin-top: 12px;
+}
+.spacing,
+.radius {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  > div {
+    display: grid;
+    place-items: center;
+    gap: 6px;
+    min-width: 52px;
+  }
+  span {
+    height: 24px;
+    background: var(--text-secondary);
+  }
+}
+.radius {
+  gap: 32px;
+  span {
+    background: var(--surface);
+    border: 1px solid var(--control-border-strong);
+    width: 52px;
+    height: 52px;
+  }
+}
+.glyphs {
+  grid-template-columns: 60px minmax(0, 1fr) 140px;
+  div,
+  span {
+    display: flex;
+    align-items: center;
+    gap: var(--d-icon-gap);
+    flex-wrap: wrap;
+  }
+  div {
+    justify-content: space-between;
+    max-width: 580px;
+  }
+}
+@container (max-width:640px) {
+  .header,
+  .row {
+    grid-template-columns: 1fr 1.4fr;
+    gap: 4px;
+    > span:last-child {
+      grid-column: 1/-1;
+    }
+  }
+  .header span:last-child {
+    display: none;
+  }
+  .line,
+  .glyphs {
+    grid-template-columns: 1fr;
+    gap: 4px;
+    padding-block: 12px;
+  }
+  .line > div {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+}

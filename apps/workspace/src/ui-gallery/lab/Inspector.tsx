@@ -45,8 +45,8 @@ const usage: Record<Token, [string, string]> = {
   'brand-hover': ['Accent hover', '强调悬停'],
   'brand-soft': ['Accent surface', '强调背景'],
   link: ['Text link', '文本链接'],
-  focus: ['Keyboard ring', '键盘焦点'],
-  'control-focus-border': ['Editing border', '编辑边界'],
+  'focus-indicator': ['Keyboard focus', '键盘焦点'],
+  'control-border-strong': ['Essential edge', '必要控件边界'],
   success: ['Success', '成功文字'],
   'success-surface': ['Success fill', '成功背景'],
   warning: ['Warning', '警告文字'],
@@ -58,9 +58,9 @@ const usage: Record<Token, [string, string]> = {
 }
 const checks: [Token, Token[], number | null][] = [
   ['text-primary', ['canvas', 'shell', 'surface', 'field', 'elevated', 'hover', 'active', 'selected'], 4.5],
-  ['text-secondary', ['canvas', 'surface', 'shell', 'elevated'], 4.5],
+  ['text-secondary', ['canvas', 'shell', 'surface', 'field', 'elevated', 'hover', 'active', 'selected'], 4.5],
   ['text-muted', ['canvas', 'surface', 'elevated', 'field', 'hover', 'active', 'selected'], 4.5],
-  ['text-strong', ['canvas'], 3],
+  ['text-strong', ['canvas', 'elevated'], 4.5],
   ['brand', ['canvas', 'brand-soft', 'selected'], 4.5],
   ['brand-hover', ['brand-soft'], 4.5],
   ['link', ['canvas'], 4.5],
@@ -68,8 +68,8 @@ const checks: [Token, Token[], number | null][] = [
   ['text-inverse', ['text-primary'], 4.5],
   ['control-border', ['field', 'canvas'], 3],
   ['control-hover-border', ['field'], 3],
-  ['control-focus-border', ['field', 'canvas'], 3],
-  ['focus', ['canvas', 'shell', 'surface', 'elevated', 'field', 'selected'], 3],
+  ['control-border-strong', ['field', 'canvas', 'surface', 'elevated'], 3],
+  ['focus-indicator', ['canvas', 'shell', 'surface', 'elevated', 'field', 'selected'], 3],
   ['success', ['success-surface'], 4.5],
   ['warning', ['warning-surface'], 4.5],
   ['danger', ['danger-surface'], 4.5],
@@ -113,8 +113,8 @@ export function Inspector({ values, zh }: { values: Palette; zh: boolean }) {
         <h2>{zh ? '对比度' : 'Contrast'} · WCAG AA</h2>
         <p>
           {zh
-            ? '普通文字 4.5，大号文字与必要控件 3。禁用和装饰仅供参考。'
-            : 'Body 4.5, large type and essential controls 3. Disabled and decorative samples are informational.'}
+            ? '文字按 4.5，必要控件按 3 检查。↓ 标记受限组合，禁用与装饰仅供参考。'
+            : 'Text 4.5, essential controls 3. ↓ Restricted pairs. Disabled and decorative samples are informational.'}
         </p>
         {checks.flatMap(([fg, backgrounds, min]) =>
           backgrounds.map(bg => {
