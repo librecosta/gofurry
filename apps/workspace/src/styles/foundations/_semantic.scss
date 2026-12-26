@@ -32,3 +32,23 @@
     --focus-indicator: Highlight;
   }
 }
+
+// The nearest surface supplies its own background and resets inherited text.
+// Hover, selected and border roles come from the same design scope.
+$surfaces: (
+  canvas: canvas,
+  shell: shell,
+  surface: surface,
+  field: field,
+  elevated: elevated,
+  subtle: surface-subtle,
+);
+[data-workspace-design] {
+  @each $name, $color in $surfaces {
+    &[data-surface='#{$name}'],
+    & [data-surface='#{$name}'] {
+      background-color: var(--#{$color});
+      color: var(--text-primary);
+    }
+  }
+}

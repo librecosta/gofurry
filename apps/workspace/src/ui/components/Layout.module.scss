@@ -45,4 +45,17 @@
   border: 0;
   border-top: 1px solid var(--divider);
   margin: var(--space-4) 0;
+  &[aria-hidden] {
+    margin: 0;
+  }
+  &[aria-orientation='vertical'] {
+    align-self: stretch;
+    flex: none;
+    margin: 0;
+    border: 0;
+    border-inline-start: 1px solid var(--divider);
+  }
+  &[data-subtle] {
+    border-color: var(--divider-subtle);
+  }
 }

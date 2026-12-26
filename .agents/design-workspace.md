@@ -17,7 +17,7 @@ Use [Button and IconButton](../apps/workspace/src/ui/actions/Actions.tsx) for op
 
 - Button uses SM–XL heights of 28/32/36/40 px and icons of 14/16/16/18 px. IconButton uses square XS–XL controls of 24/28/32/36/40 px and icons of 14/14/16/18/20 px. Require a descriptive aria-label. Keep touch targets apart.
 - Supply icon and trailingIcon as needed. Loading retains the accessible name, geometry and keyboard focus while blocking activation. Disabled controls stay inactive. Preserve visible keyboard focus, distinguish aria-pressed toggles from aria-expanded triggers and keep clearance around the outline.
-- The design scope defaults to canvas. Mark containers with data-action-surface="surface", "elevated" or "canvas" to reset [action colors](../apps/workspace/src/styles/foundations/_actions.scss) in nested regions. Mark portalled overlays too. Do not pass theme or background to buttons.
+- Inherit [action colors](../apps/workspace/src/styles/foundations/_actions.scss) from the enclosing surface. Use ghost for quiet resource actions. Reserve outline for controls that need a distinct edge.
 - Review /workspace/lab/ui/ with #button, #icon-button, #states, #surfaces and #action-patterns before integration. Product screens still import ui/components/Button.tsx until their migration.
 
 ### Related actions
@@ -27,6 +27,14 @@ Use [Button and IconButton](../apps/workspace/src/ui/actions/Actions.tsx) for op
 - [SplitButton](../apps/workspace/src/ui/actions/SplitButton.tsx) pairs a stable default command with a separately named menu trigger. Use secondary (default), primary or outline. At MD the control is 32 px high with a 28 px trigger and 14 px caret. The main action owns the ref and form behavior. The trigger never submits. Primary-only disabling leaves the menu available. Loading or disabling the whole control closes it.
 - [ActionRow](../apps/workspace/src/ui/actions/ActionRow.tsx) places distinct actions, including cancel and confirm, 6 px apart. Wrap between controls, never inside a joined group. Use the containing action surface and the elevated scope for portalled menus.
 - Review #button-group, #split-button, #action-row, #group-surfaces and #group-patterns in the development gallery.
+
+## Surfaces and cards
+
+- Inside the design scope, mark an existing container with `data-surface` to set its background, reset text and adapt child actions. Use canvas (default), shell, surface, field or elevated according to [role](../apps/workspace/src/styles/foundations/_semantic.scss). Mark the portal host with `data-workspace-design` and the popup with `data-surface="elevated"`.
+- Lead with images, names and spacing. Prefer a small background change or a local [Divider](../apps/workspace/src/ui/components/Layout.tsx) between adjacent information. Use a 1 px regular or subtle line, horizontal or vertical. Hide decorative separators from assistive technology.
+- Use [Card](../apps/workspace/src/ui/components/Card.tsx) only for a distinct unit. Keep continuous rows and ordinary sections open. Avoid nested cards, default outlines and shadows. SM, MD (default) and LG use padding/radius pairs of 8/6, 12/8 and 16/12 px. Use padding="none" for edge-to-edge media and clip only the image. Add CardHeader and CardFooter as needed, with a heading level that fits the page and an optional footer divider.
+- Static cards have no click or hover behavior. Use a real link or button for a resource and a separate sibling for auxiliary commands. Preserve keyboard focus and add a visible marker to persistent selection.
+- Review #surface and #card in the gallery. Subtle and Surface backgrounds await visual approval. The hairline comparison stays local to the gallery. Keep representative uses together and cover edge cases in tests without adding navigation entries.
 
 ## Interaction and review
 

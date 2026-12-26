@@ -22,6 +22,7 @@ const usage = {
   canvas: ['Work area', '工作区'],
   shell: ['Header and sidebar', '顶栏与侧栏'],
   surface: ['Secondary surface', '普通表面'],
+  'surface-subtle': ['Subtle candidate', '弱背景候选'],
   field: ['Input', '输入区域'],
   elevated: ['Raised surface', '浮层表面'],
   hover: ['Hover', '悬停'],
@@ -61,10 +62,22 @@ const usage = {
 }
 type Token = keyof typeof usage
 const checks: [Token, Token[], number | null][] = [
-  ['text-primary', ['canvas', 'shell', 'surface', 'field', 'elevated', 'hover', 'active', 'selected'], 4.5],
-  ['text-secondary', ['canvas', 'shell', 'surface', 'field', 'elevated', 'hover', 'active', 'selected'], 4.5],
-  ['text-muted', ['canvas', 'surface', 'elevated', 'field', 'hover', 'active', 'selected'], 4.5],
-  ['text-strong', ['canvas', 'elevated'], 4.5],
+  [
+    'text-primary',
+    ['canvas', 'surface-subtle', 'shell', 'surface', 'field', 'elevated', 'hover', 'active', 'selected'],
+    4.5,
+  ],
+  [
+    'text-secondary',
+    ['canvas', 'surface-subtle', 'shell', 'surface', 'field', 'elevated', 'hover', 'active', 'selected'],
+    4.5,
+  ],
+  [
+    'text-muted',
+    ['canvas', 'surface-subtle', 'surface', 'elevated', 'field', 'hover', 'active', 'selected'],
+    4.5,
+  ],
+  ['text-strong', ['canvas', 'surface-subtle', 'elevated'], 4.5],
   ['brand', ['canvas', 'brand-soft', 'selected'], 4.5],
   ['brand-hover', ['brand-soft'], 4.5],
   ['link', ['canvas'], 4.5],
@@ -73,7 +86,7 @@ const checks: [Token, Token[], number | null][] = [
   ['control-border', ['field', 'canvas'], 3],
   ['control-hover-border', ['field'], 3],
   ['control-border-strong', ['field', 'canvas', 'surface', 'elevated'], 3],
-  ['focus-indicator', ['canvas', 'shell', 'surface', 'elevated', 'field', 'selected'], 3],
+  ['focus-indicator', ['canvas', 'surface-subtle', 'shell', 'surface', 'elevated', 'field', 'selected'], 3],
   ['success', ['success-surface'], 4.5],
   ['warning', ['warning-surface'], 4.5],
   ['danger', ['danger-surface'], 4.5],

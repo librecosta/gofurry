@@ -51,7 +51,7 @@ function Toggles({ zh }: Props) {
         />
         <Menu.Portal data-workspace-design="">
           <Menu.Positioner align="start" sideOffset={6} className={overlay.positioner}>
-            <Menu.Popup data-action-surface="elevated" className={overlay.menu}>
+            <Menu.Popup data-surface="elevated" className={overlay.menu}>
               {(zh ? ['添加时间', '名称', '文件大小'] : ['Date added', 'Name', 'File size']).map(v => (
                 <Menu.Item className={overlay.item} key={v}>
                   {v}
@@ -187,7 +187,7 @@ export function ActionPatterns({ zh }: Props) {
         {more}
       </div>
       <div className={styles.examples}>
-        <section className={styles.outlined} data-action-surface="canvas">
+        <section className={styles.outlined} data-surface="canvas">
           <h3>{zh ? '自然风景与旅行摄影' : 'Nature and travel photography'}</h3>
           <p>{zh ? '12 张图片 · 2026 冬季旅行' : '12 images · Winter 2026'}</p>
           <div className={styles.row}>
@@ -195,7 +195,7 @@ export function ActionPatterns({ zh }: Props) {
             {more}
           </div>
         </section>
-        <section data-action-surface="surface">
+        <section data-surface="surface">
           <h3>{zh ? '存储容量' : 'Storage'}</h3>
           <p>36.18 MB / 100 MB</p>
           <div className={styles.row}>
@@ -206,7 +206,7 @@ export function ActionPatterns({ zh }: Props) {
             </IconButton>
           </div>
         </section>
-        <section data-action-surface="elevated" className={styles.outlined}>
+        <section data-surface="elevated" className={styles.outlined}>
           <h3>{zh ? '弹窗操作' : 'Dialog actions'}</h3>
           <Footer zh={zh} />
         </section>
@@ -226,7 +226,7 @@ export function ActionPatterns({ zh }: Props) {
               />
               <Dialog.Portal data-workspace-design="">
                 <Dialog.Backdrop className={overlay.backdrop} />
-                <Dialog.Popup data-action-surface="elevated" className={overlay.dialog}>
+                <Dialog.Popup data-surface="elevated" className={overlay.dialog}>
                   <Dialog.Title>{zh ? '确认永久删除？' : 'Delete permanently?'}</Dialog.Title>
                   <Dialog.Description>
                     {zh ? '本地示例，不会删除任何文件。' : 'Local example. No files will be deleted.'}

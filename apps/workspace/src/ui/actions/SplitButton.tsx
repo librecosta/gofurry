@@ -75,7 +75,7 @@ export function SplitButton({
         >
           <Menu.Popup
             aria-label={menuLabel}
-            data-action-surface="elevated"
+            data-surface="elevated"
             className={styles.menu}
             finalFocus={blocked ? anchor : undefined}
           >

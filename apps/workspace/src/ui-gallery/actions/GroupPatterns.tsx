@@ -190,9 +190,9 @@ export function Rows({ zh, run }: Demo) {
 export function GroupSurfaces(props: Demo) {
   const token = useTokens()
   return (
-    <div className={styles.bands} data-action-surface="surface">
+    <div className={styles.bands} data-surface="surface">
       {(['canvas', 'surface', 'elevated'] as const).map(surface => (
-        <section key={surface} data-action-surface={surface}>
+        <section key={surface} data-surface={surface}>
           <header>
             <h3>{surface}</h3>
             <code>{token(surface).toUpperCase()}</code>
@@ -288,7 +288,7 @@ export function Patterns({ zh, run }: Demo) {
             <Transfer zh={zh} run={run} variant="primary" />
           </ActionRow>
         </section>
-        <section data-action-surface="surface">
+        <section data-surface="surface">
           <h3>{zh ? '原图与预览图' : 'Originals and previews'}</h3>
           <ActionRow>
             <Transfer zh={zh} run={run} download />
@@ -299,7 +299,7 @@ export function Patterns({ zh, run }: Demo) {
         </section>
       </div>
       <h2>{zh ? '弹窗操作' : 'Dialog actions'}</h2>
-      <div className={styles.footer} data-action-surface="elevated">
+      <div className={styles.footer} data-surface="elevated">
         <Confirm zh={zh} run={run} />
       </div>
       <h2>{zh ? '窄屏操作' : 'Narrow actions'}</h2>

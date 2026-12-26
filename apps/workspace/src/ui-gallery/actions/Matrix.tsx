@@ -158,7 +158,7 @@ function Surface({
   const scope = useRef<HTMLElement>(null)
   const value = useTokens(scope)
   return (
-    <section ref={scope} data-action-surface={surface} className={styles.band}>
+    <section ref={scope} data-surface={surface} className={styles.band}>
       <header>
         <h3>{surface}</h3>
         <code>{value(surface).toUpperCase()}</code>
@@ -202,7 +202,7 @@ export function Surfaces({ zh }: { zh: boolean }) {
         </Button>
         <span>{zh ? '三种背景使用相同的 MD 按钮。' : 'Identical MD buttons on three backgrounds.'}</span>
       </div>
-      <div className={styles.bands} data-action-surface="surface">
+      <div className={styles.bands} data-surface="surface">
         {surfaces.map(v => (
           <Surface key={v} zh={zh} surface={v} danger={danger} extra={extra} />
         ))}

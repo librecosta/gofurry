@@ -192,15 +192,6 @@
     margin-top: var(--gap-4);
   }
 }
-.page [data-action-surface='canvas'] {
-  background: var(--canvas);
-}
-.page [data-action-surface='surface'] {
-  background: var(--surface);
-}
-.page [data-action-surface='elevated'] {
-  background: var(--elevated);
-}
 .values {
   display: grid;
   gap: var(--gap-4) var(--gap-24);

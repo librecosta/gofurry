@@ -33,6 +33,8 @@ import { SquaresFourIcon } from '@phosphor-icons/react/dist/csr/SquaresFour'
 import { RowsIcon } from '@phosphor-icons/react/dist/csr/Rows'
 import { Patterns } from './previews/Patterns'
 import { Behaviors } from './Behaviors'
+import { CardSamples } from './CardSamples'
+import { SurfaceSamples } from './SurfaceSamples'
 import { ScrollExamples } from './ScrollExamples'
 import { NavigationDemo } from './NavigationDemo'
 import '../styles/foundations/_index.scss'
@@ -73,6 +75,8 @@ const groups = [
     en: 'Layout',
     zh: '布局',
     pages: [
+      ['surface', 'Surface', '表面', StackIcon],
+      ['card', 'Card', '轻卡片', SquaresFourIcon],
       ['scroll-area', 'ScrollArea', '滚动区域', ListBulletsIcon],
       ['shell', 'Workspace Shell', '工作台外壳', SidebarSimpleIcon],
     ],
@@ -178,6 +182,10 @@ export default function Gallery() {
 
   const preview = actions ? (
     <ActionSamples zh={zh} page={key} />
+  ) : key === 'surface' ? (
+    <SurfaceSamples zh={zh} />
+  ) : key === 'card' ? (
+    <CardSamples zh={zh} />
   ) : key === 'colors' ? (
     <Surfaces zh={zh} />
   ) : key === 'inspector' ? (
@@ -287,7 +295,7 @@ export default function Gallery() {
         <div
           className={styles.stage}
           data-workspace-design=""
-          data-gallery-preview={actions ? undefined : ''}
+          data-gallery-preview={actions || key === 'surface' || key === 'card' ? undefined : ''}
           key={key}
         >
           {full && (

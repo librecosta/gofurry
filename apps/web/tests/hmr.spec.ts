@@ -589,7 +589,7 @@ test('Workspace UI Gallery action colors follow nested surfaces, system and port
   await page.setViewportSize({ width: 960, height: 960 })
   await page.emulateMedia({ colorScheme: 'dark' })
   await page.goto('/workspace/lab/ui/#surfaces')
-  const surfaces = page.locator('section[data-action-surface]')
+  const surfaces = page.locator('section[data-surface]')
   const colors = ['rgb(38, 39, 43)', 'rgb(51, 53, 58)', 'rgb(57, 60, 66)']
   for (const [i, color] of colors.entries()) {
     const sample = surfaces.nth(i)
@@ -801,4 +801,149 @@ test('Workspace UI Gallery group surfaces and action rows stay local and usable 
   } finally {
     await page.close()
   }
+})
+
+test('Workspace UI Gallery scopes six surfaces and resets nested and portalled actions', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.goto('/workspace/lab/ui/#surface')
+  const bands = page.locator('article section[data-surface]')
+  await expect(bands).toHaveCount(6)
+  for (const [i, band] of (await bands.all()).entries()) {
+    const backgrounds = ['32, 33, 36', '28, 29, 32', '38, 39, 43', '36, 37, 41', '44, 46, 50', '36, 37, 40']
+    await expect(band).toHaveCSS('background-color', 'rgb(' + backgrounds[i] + ')')
+    await expect(band.locator('hr')).toHaveCSS('border-left-width', '1px')
+  }
+  const nested = page.locator('article div[data-surface="elevated"]')
+  const save = nested.getByRole('button', { name: 'Actual size' })
+  const zoom = nested.getByRole('button', { name: 'Zoom in' })
+  await expect(save).toHaveCSS('background-color', 'rgb(57, 60, 66)')
+  await expect(zoom).toHaveCSS('background-color', 'rgb(51, 53, 58)')
+  await zoom.click()
+  await expect(nested.locator('output')).toHaveText('125%')
+  await nested.getByRole('button', { name: 'More sizes' }).click()
+  const menu = page.getByRole('menu')
+  await expect(menu).toHaveCSS('background-color', 'rgb(44, 46, 50)')
+  await page.emulateMedia({ colorScheme: 'light' })
+  await expect(menu).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+  await menu.getByText('50%', { exact: true }).click()
+  await expect(nested.locator('output')).toHaveText('50%')
+  await expect(bands.last()).toHaveCSS('background-color', 'rgb(248, 248, 249)')
+  await expect(zoom).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+  await expect(save).toHaveCSS('background-color', 'rgb(245, 245, 246)')
+  await page.getByRole('button', { name: 'Select all' }).click()
+  await expect(bands.locator('[aria-pressed="true"]')).toHaveCount(6)
+  await page.getByRole('button', { name: 'Clear selection' }).click()
+  await expect(bands.locator('[aria-pressed="true"]')).toHaveCount(0)
+})
+
+test('Workspace UI Gallery compares identical cards without clipping content or changing action geometry', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/workspace/lab/ui/?appearance=light#card')
+  const comparison = page
+    .locator('article section')
+    .filter({ has: page.getByRole('heading', { name: 'Coasts and islands' }) })
+  await expect(comparison).toHaveCount(3)
+  await page.evaluate(async () => {
+    await document.fonts.ready
+    await Promise.all(Array.from(document.images, image => image.decode()))
+  })
+  const geometry = []
+  for (const [i, region] of (await comparison.all()).entries()) {
+    const card = region.locator('div[data-surface]')
+    await expect(card).toHaveCSS('box-shadow', 'none')
+    await expect(card).toHaveCSS('border-top-width', '0px')
+    await expect(card).toHaveCSS('outline-style', i === 2 ? 'solid' : 'none')
+    if (i === 2) await expect(card).toHaveCSS('outline-width', '1px')
+    await expect(card).toHaveCSS('overflow', 'visible')
+    const color = ['rgb(248, 248, 249)', 'rgb(245, 245, 246)', 'rgb(255, 255, 255)'][i]
+    await expect(card).toHaveCSS('background-color', color)
+    await card.getByRole('button', { name: 'Manage' }).hover()
+    await expect(card).toHaveCSS('background-color', color)
+    geometry.push(
+      await card.evaluate(el => {
+        const { width, height, top } = el.getBoundingClientRect()
+        return {
+          width,
+          height,
+          top,
+          text: el.textContent,
+          images: Array.from(el.querySelectorAll('img'), img => img.src),
+        }
+      }),
+    )
+  }
+  // A fractional grid track can differ by one layout unit (1/64 CSS px).
+  for (const sample of geometry.slice(1)) {
+    expect(sample.top).toEqual(geometry[0].top)
+    expect(Math.abs(sample.width - geometry[0].width)).toBeLessThanOrEqual(1 / 64)
+    expect(Math.abs(sample.height - geometry[0].height)).toBeLessThanOrEqual(1 / 64)
+    expect(sample.text).toBe(geometry[0].text)
+    expect(sample.images).toEqual(geometry[0].images)
+  }
+  const sizes = page
+    .locator('article section')
+    .filter({ has: page.getByRole('heading', { name: 'Landscapes' }) })
+  await expect(sizes).toHaveCount(3)
+  for (const [i, region] of (await sizes.all()).entries()) {
+    const card = region.locator('div[data-surface]')
+    await expect(card).toHaveCSS('padding', [8, 12, 16][i] + 'px')
+    await expect(card).toHaveCSS('border-radius', [6, 8, 12][i] + 'px')
+  }
+  await expect(page.locator('article [data-padding=none] > img')).toHaveCount(2)
+  await expect(page.locator('article [data-padding=none]').last()).toHaveCSS('padding', '0px')
+  await expect(page.locator('article button button, article a button, article button a')).toHaveCount(0)
+  await page.getByRole('button', { name: 'View', exact: true }).first().click()
+  await expect(page.getByRole('heading', { name: /Travel photography .*Hokkaido/ })).toHaveCount(3)
+  for (const width of [960, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 })
+    expect(await page.locator('article').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  }
+})
+
+test('Workspace UI Gallery card commands, folder navigation and persistent selection work independently', async ({
+  page,
+}) => {
+  const calls: string[] = []
+  page.on('request', req => {
+    if (req.method() !== 'GET' || new URL(req.url()).pathname.startsWith('/api/')) calls.push(req.method())
+  })
+  await page.goto('/workspace/lab/ui/?appearance=dark#card')
+  const folder = page.getByRole('button', { name: /^Nature and travel photography/ })
+  const more = page.getByRole('button', { name: /^More actions for Nature/ })
+  const file = page.getByRole('button', { name: /Select image.*Summit/ })
+  await folder.focus()
+  await page.keyboard.press('Tab')
+  await expect(more).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('menu')).toHaveAttribute('data-surface', 'elevated')
+  await expect(folder).toHaveAttribute('aria-expanded', 'false')
+  await page.keyboard.press('Escape')
+  await expect(more).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+  await expect(folder).toBeFocused()
+  await expect(folder).toHaveCSS('outline-width', '2px')
+  await page.keyboard.press('Space')
+  await expect(page.getByRole('group', { name: 'Folder contents' }).locator('img')).toHaveCount(3)
+  await more.click()
+  await page.getByRole('menuitem', { name: 'Show properties' }).click()
+  await expect(folder).toHaveAttribute('aria-expanded', 'true')
+  await expect(page.locator('article output')).toContainText('Show properties')
+  await folder.click()
+  await expect(folder).toHaveAttribute('aria-expanded', 'false')
+  await file.hover()
+  await expect(file).toHaveCSS('background-color', 'rgb(48, 50, 55)')
+  await file.press('Enter')
+  await expect(file).toHaveAttribute('aria-pressed', 'true')
+  await expect(file).toContainText('Selected')
+  await more.hover()
+  await expect(file).toHaveCSS('background-color', 'rgb(56, 59, 65)')
+  await file.press('Space')
+  await expect(file).toHaveAttribute('aria-pressed', 'false')
+  await page.getByRole('button', { name: 'Next', exact: true }).click()
+  await expect(
+    page.locator('div[data-surface]').filter({ has: page.getByRole('heading', { name: 'Image info' }) }),
+  ).toContainText('fjord.webp')
+  expect(calls).toEqual([])
 })

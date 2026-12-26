@@ -29,7 +29,7 @@
   }
 
   &,
-  & [data-action-surface] {
+  & [data-surface] {
     @include canvas;
     @if $theme == dark {
       --action-secondary-hover: var(--hover);
@@ -38,8 +38,13 @@
     }
   }
 
-  &[data-action-surface='surface'],
-  & [data-action-surface='surface'] {
+  // Dark fields need the same contrast as Surface and Subtle.
+  $raised: "[data-surface='surface'], [data-surface='subtle']";
+  @if $theme == dark {
+    $raised: "#{$raised}, [data-surface='field']";
+  }
+  &:is(#{$raised}),
+  & :is(#{$raised}) {
     @if $theme == dark {
       --action-secondary-bg: #33353a;
       --action-secondary-hover: #3b3e44;
@@ -54,8 +59,8 @@
     --action-outline-hover: var(--action-ghost-hover);
   }
   @if $theme == dark {
-    &[data-action-surface='elevated'],
-    & [data-action-surface='elevated'] {
+    &[data-surface='elevated'],
+    & [data-surface='elevated'] {
       --action-secondary-bg: #393c42;
       --action-secondary-hover: #42464e;
       --action-secondary-active: #4b5059;
