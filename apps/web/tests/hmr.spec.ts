@@ -2161,22 +2161,22 @@ test('Workspace UI Gallery Tooltip keeps touch actions available without sticky 
   }
 })
 
-test('Workspace UI Gallery Menu compares real density, hit areas and portal styling', async ({ page }) => {
+test('Workspace UI Gallery Menu uses Compact density, hit areas and portal styling', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
-  for (const [name, height, gap, padding, background] of [
-    ['A', 30, 2, 4, 'rgb(255, 255, 255)'],
-    ['B', 32, 4, 6, 'rgb(44, 46, 50)'],
-  ] as const) {
-    await page.goto('/workspace/lab/ui/?appearance=' + (name === 'A' ? 'light' : 'dark') + '#menu')
-    const samples = page.locator('article [inert][data-surface=elevated]')
-    await expect(samples).toHaveCount(2)
-    const trigger = page.getByRole('button', { name: 'Open menu ' + name })
+  for (const theme of ['light', 'dark']) {
+    await page.goto('/workspace/lab/ui/?appearance=' + theme + '#menu')
+    await expect(page.locator('article')).not.toContainText('Relaxed')
+    await expect(page.locator('article [inert][data-surface=elevated]')).toHaveCount(0)
+    const trigger = page.getByRole('button', { name: 'More actions' })
     await trigger.click()
     const menu = page.getByRole('menu')
-    await expect(menu).toHaveAccessibleName(name === 'A' ? 'A · Compact' : 'B · Relaxed')
-    await expect(menu).toHaveCSS('background-color', background)
+    await expect(menu).toHaveAccessibleName('More actions')
+    await expect(menu).toHaveCSS(
+      'background-color',
+      theme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(44, 46, 50)',
+    )
     await expect(menu).toHaveCSS('box-shadow', /inset/)
-    await expect(menu).toHaveCSS('padding', padding + 'px')
+    await expect(menu).toHaveCSS('padding', '4px')
     await expect(menu).toHaveCSS('transition-property', 'opacity')
     expect(await menu.evaluate(el => !!el.closest('[data-workspace-design]') && !el.closest('article'))).toBe(
       true,
@@ -2189,14 +2189,13 @@ test('Workspace UI Gallery Menu compares real density, hit areas and portal styl
     await expect(first).toHaveCSS('font-size', '13px')
     await expect(first).toHaveCSS('border-radius', '6px')
     const box = (await first.boundingBox())!
-    expect(box.height).toBe(height)
-    expect((await second.boundingBox())!.y - box.y - height).toBe(gap)
-    const sample = (await samples.nth(name === 'A' ? 0 : 1).boundingBox())!
-    expect((await menu.boundingBox())!.height).toBe(sample.height)
+    expect(box.height).toBe(30)
+    expect((await second.boundingBox())!.y - box.y - 30).toBe(2)
+    expect((await menu.boundingBox())!.height).toBe(276)
     await first.hover()
     await expect(first).toHaveAttribute('data-highlighted', '')
     expect(await first.boundingBox()).toEqual(box)
-    await page.mouse.move(box.x + 20, box.y + height + gap * 0.75)
+    await page.mouse.move(box.x + 20, box.y + 31.5)
     await expect(second).toHaveAttribute('data-highlighted', '')
     await expect(menu.locator('[data-highlighted]')).toHaveCount(1)
     await page.keyboard.press('Escape')
@@ -2302,7 +2301,7 @@ test('Workspace UI Gallery Menu typeahead and arrows traverse a submenu and Esca
 }) => {
   await page.emulateMedia({ reducedMotion: 'reduce', forcedColors: 'active' })
   await page.goto('/workspace/lab/ui/#menu')
-  const trigger = page.getByRole('button', { name: 'Open menu B' })
+  const trigger = page.getByRole('button', { name: 'More actions' })
   await trigger.press('Space')
   const parent = page.getByRole('menuitem', { name: 'Add to wallpaper' })
   await expect(page.getByRole('menu')).toHaveCSS('transition-duration', '0s')
@@ -2315,7 +2314,9 @@ test('Workspace UI Gallery Menu typeahead and arrows traverse a submenu and Esca
     await page.keyboard.press('ArrowRight')
     const child = page.getByRole('menu', { name: 'Add to wallpaper' })
     await expect(child.getByRole('menuitem').first()).toBeFocused()
-    await expect(child).toHaveCSS('padding', '6px')
+    await expect(child).toHaveCSS('padding', '4px')
+    await expect(child).toHaveCSS('row-gap', '2px')
+    await expect(child.getByRole('menuitem').first()).toHaveCSS('height', '30px')
     await expect(parent).toHaveAttribute('aria-expanded', 'true')
     await page.keyboard.press(key)
     await expect(child).toHaveCount(0)
@@ -2331,7 +2332,7 @@ test('Workspace UI Gallery Menu protects diagonal travel to both sides and dismi
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/workspace/lab/ui/?appearance=dark#menu')
   for (const [name, side] of [
-    ['Open menu A', 'inline-end'],
+    ['More actions', 'inline-end'],
     ['Image actions', 'inline-start'],
   ]) {
     await page.getByRole('button', { name }).click()
@@ -2370,6 +2371,9 @@ test('Workspace UI Gallery ContextMenu reanchors, restores focus and shares imag
   for (const offset of [35, 160]) {
     await page.mouse.click(photo.x + offset, photo.y + 70, { button: 'right' })
     await expect(menu).toHaveAccessibleName('Image actions')
+    await expect(menu).toHaveCSS('padding', '4px')
+    await expect(menu).toHaveCSS('row-gap', '2px')
+    await expect(menu.getByRole('menuitem').first()).toHaveCSS('height', '30px')
     await expect.poll(async () => Math.abs((await menu.boundingBox())!.x - photo.x - offset)).toBeLessThan(5)
   }
   await page.mouse.click(other.x + 38, other.y + 30, { button: 'right' })
@@ -2427,7 +2431,7 @@ test('Workspace UI Gallery ContextMenu leaves editors and unrelated content nati
     location.hash = 'menu'
   })
   await expect(page.getByRole('menu')).toHaveCount(0)
-  await page.getByRole('button', { name: 'Open menu A' }).click()
+  await page.getByRole('button', { name: 'More actions' }).click()
   await expect(page.getByRole('menu')).toBeVisible()
 })
 
@@ -2460,7 +2464,7 @@ test('Workspace UI Gallery ContextMenu and Menu expose visible touch alternative
   try {
     for (const section of ['menu', 'context-menu']) {
       await page.goto('/workspace/lab/ui/#' + section)
-      await page.getByRole('button', { name: section === 'menu' ? 'Open menu A' : 'Image actions' }).tap()
+      await page.getByRole('button', { name: section === 'menu' ? 'More actions' : 'Image actions' }).tap()
       const menu = page.getByRole('menu')
       await expect(menu).toBeInViewport({ ratio: 0.99 })
       const branch = menu.getByRole('menuitem', { name: 'Add to wallpaper' })

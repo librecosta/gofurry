@@ -1,26 +1,20 @@
+@use 'scroll';
+
 // Keep the underlying targets available for a second right click.
 .contextPortal > [data-base-ui-inert]:not([data-side]) {
   pointer-events: none;
 }
 
 .panel {
-  --item-gap: var(--gap-2);
-  --panel-padding: var(--gap-4);
   box-sizing: border-box;
   inline-size: max-content;
   min-inline-size: min(192px, var(--available-width, 100%));
   max-inline-size: min(320px, var(--available-width, 100%));
   max-block-size: var(--available-height);
-  padding: var(--panel-padding);
-  overflow: auto;
-  overscroll-behavior: contain;
-  scroll-padding-block: var(--panel-padding);
+  padding: var(--gap-4);
+  @include scroll.viewport;
   font: var(--font-body);
   font-variant-numeric: tabular-nums;
-  @media (pointer: fine) and (forced-colors: none) {
-    scrollbar-width: thin;
-    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
-  }
   &:has(.shortcut, .arrow) {
     min-inline-size: min(216px, var(--available-width, 100%));
   }
@@ -31,7 +25,7 @@
   [role='group'] {
     display: flex;
     flex-direction: column;
-    gap: var(--item-gap);
+    gap: var(--gap-2);
     > * {
       flex: none;
     }
@@ -61,7 +55,7 @@
     content: '';
     position: absolute;
     inset-inline: 0;
-    block-size: calc(var(--item-gap) / 2);
+    block-size: calc(var(--gap-2) / 2);
   }
   &::before {
     inset-block-end: 100%;
@@ -90,9 +84,7 @@
     outline-offset: -1px;
   }
   @media (pointer: coarse) {
-    &[role] {
-      min-block-size: var(--control-xl);
-    }
+    min-block-size: var(--control-xl);
   }
 }
 
@@ -139,7 +131,7 @@
 }
 .separator {
   height: 1px;
-  margin-block: calc(var(--gap-4) - var(--item-gap));
+  margin-block: calc(var(--gap-4) - var(--gap-2));
   margin-inline: var(--gap-4);
   background: var(--divider-subtle);
 }

@@ -22,10 +22,6 @@ export type MenuProps = PanelProps &
     align?: Base.Positioner.Props['align']
   }
 
-export function MenuPanel({ className, ...props }: ComponentPropsWithRef<'div'>) {
-  return <FloatingSurface {...props} className={[styles.panel, className].filter(Boolean).join(' ')} />
-}
-
 // ContextMenu shares Menu's portal, positioner and popup, with its own pointer anchor.
 export function MenuPopup({
   anchor,
@@ -56,13 +52,13 @@ export function MenuPopup({
         align={align}
         anchor={anchor}
         collisionAvoidance={context ? { side: 'flip', align: 'flip' } : undefined}
-        sideOffset={nested ? 9 : context ? 2 : floatingPosition.sideOffset}
+        sideOffset={nested ? 8 : context ? 2 : floatingPosition.sideOffset}
       >
         <Base.Popup
           finalFocus={finalFocus}
           aria-label={label}
           aria-labelledby={undefined}
-          render={<MenuPanel className={className} />}
+          render={<FloatingSurface className={[styles.panel, className].filter(Boolean).join(' ')} />}
         >
           {children}
         </Base.Popup>
@@ -87,7 +83,7 @@ export type MenuItemProps = Row &
     ref?: Ref<HTMLDivElement>
   }
 
-export function MenuRow({
+function MenuRow({
   label,
   icon,
   shortcut,

@@ -1,0 +1,9 @@
+@mixin viewport {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: var(--gap-4);
+  @media (pointer: fine) and (forced-colors: none) {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  }
+}

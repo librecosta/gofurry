@@ -48,6 +48,7 @@ import { TextareaSamples } from './TextareaSamples'
 import { TextFieldSamples } from './TextFieldSamples'
 import { CardSamples } from './CardSamples'
 import { ChatTextIcon } from '@phosphor-icons/react/dist/csr/ChatText'
+import { PopoverSamples } from './PopoverSamples'
 import { FloatingSamples } from './FloatingSamples'
 import { MenuSamples, ContextMenuSamples } from './MenuSamples'
 import { TooltipSamples } from './TooltipSamples'
@@ -112,6 +113,7 @@ const groups = [
       ['surface', 'Surface', '表面', StackIcon],
       ['card', 'Card', '轻卡片', SquaresFourIcon],
       ['floating-surface', 'Floating Surface', '浮层表面', StackIcon],
+      ['popover', 'Popover', '交互浮层', StackIcon],
       ['scroll-area', 'ScrollArea', '滚动区域', ListBulletsIcon],
       ['shell', 'Workspace Shell', '工作台外壳', SidebarSimpleIcon],
     ],
@@ -168,7 +170,9 @@ export default function Gallery() {
   const legacy = 'legacy' in group
   const actions = group.en === 'Actions'
   const componentPage =
-    actions || group.en === 'Forms' || ['surface', 'card', 'floating-surface', 'tooltip'].includes(key)
+    actions ||
+    group.en === 'Forms' ||
+    ['surface', 'card', 'floating-surface', 'popover', 'tooltip'].includes(key)
   useLayoutEffect(() => {
     const url = new URL(location.href)
     const initial = url.searchParams.get('appearance')
@@ -249,6 +253,8 @@ export default function Gallery() {
     <SurfaceSamples zh={zh} />
   ) : key === 'floating-surface' ? (
     <FloatingSamples zh={zh} />
+  ) : key === 'popover' ? (
+    <PopoverSamples zh={zh} />
   ) : key === 'tooltip' ? (
     <TooltipSamples zh={zh} />
   ) : key === 'card' ? (

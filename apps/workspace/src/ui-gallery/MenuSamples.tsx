@@ -29,8 +29,6 @@ import {
   MenuRadioGroup,
   MenuRadioItem,
   Submenu,
-  MenuPanel,
-  MenuRow,
   type MenuItemProps,
 } from '../ui/floating/Menu'
 import fox from './previews/images/tundra.jpg'
@@ -57,9 +55,10 @@ function useFeedback(zh: boolean) {
   return { feedback, run }
 }
 
-function ImageActions({ zh, run, className }: Sample & { run?: Demo['run']; className?: string }) {
-  const command = (props: Pick<MenuItemProps, 'label' | 'icon' | 'shortcut' | 'tone'>) =>
-    run ? <MenuItem {...props} onClick={() => run(props.label)} /> : <MenuRow {...props} />
+function ImageActions({ zh, run }: Demo) {
+  const command = (props: Pick<MenuItemProps, 'label' | 'icon' | 'shortcut' | 'tone'>) => (
+    <MenuItem {...props} onClick={() => run(props.label)} />
+  )
   const wallpaper = zh ? '添加到壁纸' : 'Add to wallpaper'
   return (
     <>
@@ -67,15 +66,11 @@ function ImageActions({ zh, run, className }: Sample & { run?: Demo['run']; clas
       {command({ label: zh ? '下载' : 'Download', icon: <DownloadSimpleIcon /> })}
       {command({ label: zh ? '复制来源链接' : 'Copy source link', icon: <LinkSimpleIcon /> })}
       <MenuSeparator />
-      {run ? (
-        <Submenu label={wallpaper} icon={<MonitorIcon />} className={className}>
-          {(zh ? ['桌面壁纸', '移动设备', '工作环境'] : ['Desktop', 'Mobile', 'Work']).map(label => (
-            <MenuItem key={label} label={label} onClick={() => run(wallpaper + ' / ' + label)} />
-          ))}
-        </Submenu>
-      ) : (
-        <MenuRow label={wallpaper} icon={<MonitorIcon />} branch />
-      )}
+      <Submenu label={wallpaper} icon={<MonitorIcon />}>
+        {(zh ? ['桌面壁纸', '移动设备', '工作环境'] : ['Desktop', 'Mobile', 'Work']).map(label => (
+          <MenuItem key={label} label={label} onClick={() => run(wallpaper + ' / ' + label)} />
+        ))}
+      </Submenu>
       {command({ label: zh ? '重命名' : 'Rename', icon: <PencilSimpleIcon />, shortcut: 'F2' })}
       {command({ label: zh ? '移动到' : 'Move to', icon: <ArrowBendUpRightIcon /> })}
       {command({ label: zh ? '管理标签' : 'Manage tags', icon: <TagIcon /> })}
@@ -247,30 +242,6 @@ export function MenuSamples({ zh }: Sample) {
       <div className={layout.inline}>
         <h1>Menu</h1>
         {feedback}
-      </div>
-      <div className={styles.compare}>
-        {['A · Compact', 'B · Relaxed'].map((title, i) => {
-          const className = i ? styles.relaxed : undefined
-          return (
-            <section key={title}>
-              <h2>{title}</h2>
-              <MenuPanel aria-hidden="true" inert className={className}>
-                <ImageActions zh={zh} />
-              </MenuPanel>
-              <Menu
-                label={title}
-                className={className}
-                trigger={
-                  <Button size="sm" trailingIcon={<CaretDownIcon />}>
-                    {(zh ? '打开菜单 ' : 'Open menu ') + (i ? 'B' : 'A')}
-                  </Button>
-                }
-              >
-                <ImageActions zh={zh} run={run} className={className} />
-              </Menu>
-            </section>
-          )
-        })}
       </div>
       <CommonMenus zh={zh} run={run} />
     </article>

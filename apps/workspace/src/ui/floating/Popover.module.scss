@@ -1,0 +1,93 @@
+@use 'scroll';
+
+.panel {
+  @include scroll.viewport;
+  display: flex;
+  flex-direction: column;
+  padding: var(--gap-16);
+  gap: var(--gap-16);
+  inline-size: 288px;
+  &[data-size='sm'] {
+    inline-size: 240px;
+  }
+  &[data-size='lg'] {
+    inline-size: 360px;
+  }
+  &:focus {
+    outline: none;
+  }
+  &:focus-visible {
+    outline: 2px solid var(--focus-indicator);
+    outline-offset: -2px;
+  }
+  @media (forced-colors: active) {
+    &:focus:not(:focus-visible) {
+      outline: 1px solid CanvasText;
+    }
+  }
+}
+
+.header,
+.footer {
+  flex: none;
+  min-inline-size: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap-8);
+}
+.header {
+  align-items: flex-start;
+  flex-wrap: nowrap;
+  > button {
+    margin-inline-start: auto;
+  }
+}
+.heading {
+  min-inline-size: 0;
+  display: grid;
+  gap: var(--gap-4);
+}
+.title {
+  margin: 0;
+  font: var(--font-label);
+  font-weight: var(--weight-semibold);
+  line-height: var(--control-xs);
+}
+.description {
+  margin: 0;
+  font: var(--font-caption);
+  color: var(--text-secondary);
+}
+.footer {
+  justify-content: flex-end;
+  > div:only-child {
+    inline-size: 100%;
+  }
+}
+.body {
+  @include scroll.viewport;
+  // Leave room for focus outlines and the field marker 8px outside the control.
+  margin: calc(-1 * var(--gap-4)) calc(-1 * var(--gap-8));
+  padding: var(--gap-4) var(--gap-8);
+  min-block-size: 0;
+  .header + &:has(+ .footer) {
+    min-block-size: var(--control-md);
+  }
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-16);
+  > * {
+    flex: none;
+    min-inline-size: 0;
+  }
+  &:focus-visible {
+    outline: 1px solid var(--focus-indicator);
+    outline-offset: -1px;
+  }
+  // At keyboard-sized heights scroll the whole panel so both ends stay reachable.
+  @media (max-height: 320px) {
+    flex-shrink: 0;
+    overflow: visible;
+  }
+}

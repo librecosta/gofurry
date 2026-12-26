@@ -72,10 +72,18 @@ Use [Button and IconButton](../apps/workspace/src/ui/actions/Actions.tsx) for op
 ## Menus
 
 - Use [Menu and ContextMenu](../apps/workspace/src/ui/floating/Menu.tsx) for short lists of commands. Share the same items across a named button and a scoped context target. Preserve native editing menus, support the context key and Shift + F10, and provide a visible button for touch. Never intercept right clicks globally.
-- Use the same floating surface, positioning and opacity timing for both. Let the panel grow from 192 px within the viewport and scroll internally. Compare Compact and Relaxed in #menu only. Density awaits product review. See #context-menu for shared actions.
+- Use the same floating surface, positioning and opacity timing for both. Let the panel grow from 192 px within the viewport and scroll internally. Menu, ContextMenu and submenus use Compact. Keep 4 px of panel padding, 30 px minimum rows, 2 px gaps, 8 px horizontal insets and 6 px item radii. Extend hit areas across gaps, keep touch targets at least 40 px and leave about 4 px between panels. Review #menu and #context-menu.
 - Align 16 px regular icons, 13 px wrapping labels, optional 12 px shortcut text and a trailing check or caret. Reserve the leading column only in panels with icons. Shortcuts are hints only. Label meaningful groups and use subtle separators sparingly.
 - Highlight the current pointer or keyboard row with neutral fill. Keep the brand check on selected options, without moving text. Put destructive commands last, with danger text and a soft danger hover. Keep geometry stable during interaction.
 - Radio items choose one value and dismiss by default. Checkboxes stay open for repeated changes. Control shared values in the caller or keep an uncontrolled panel mounted across dismissals. Use one submenu for a related branch. Rely on Base UI for directional keys, pointer travel and layered Escape handling.
+
+## Popovers
+
+- Use [Popover](../apps/workspace/src/ui/floating/Popover.tsx) for non-modal settings, filters and small edits anchored to a named button. Reserve Tooltip for hints, Menu for commands and simple choices, Dialog for focused tasks and Drawer for longer workflows.
+- Reuse FloatingSurface with 16 px padding. Choose SM (240 px), MD (288 px default), LG (360 px) or a content-specific width. Prefer bottom/start and let Base UI flip, shift and constrain the panel to available space.
+- Use an optional 14 px semibold title, caption description and named close action. Supply aria-label without a title. Group related controls in the body and use ActionRow in an optional footer. Keep 16 px between sections and 8 px within a group. Scroll the body independently, keeping the header and footer accessible. Allow the whole panel to scroll if height is extremely limited.
+- The caller owns immediate settings or a draft copied on open and committed only on Apply. Use aria-expanded for the neutral open state. Keep any applied count separate from expansion.
+- Open without a text caret on pointer input. Give keyboard users a clear starting control, allow Tab to leave and restore the trigger on dismissal unless another target took focus. Portal nested menus and hints in design scope. Let Escape dismiss the inner layer first. Review #popover in the development gallery.
 
 ## Interaction and review
 
