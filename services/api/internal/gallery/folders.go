@@ -53,10 +53,13 @@ func Delete(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, user uuid.UUID) 
 }
 
 func normalize(raw string) (string, error) {
+	return normalizedName(raw, 64, "invalid_folder_name")
+}
+func normalizedName(raw string, limit int, code string) (string, error) {
 	name := norm.NFC.String(strings.TrimSpace(raw))
-	if name == "" || len(name) > 256 || utf8.RuneCountInString(name) > 64 ||
+	if name == "" || len(name) > limit*4 || utf8.RuneCountInString(name) > limit ||
 		strings.IndexFunc(name, func(r rune) bool { return unicode.IsControl(r) || unicode.In(r, unicode.Zl, unicode.Zp) }) >= 0 {
-		return "", fiber.NewError(400, "invalid_folder_name")
+		return "", fiber.NewError(400, code)
 	}
 	return name, nil
 }

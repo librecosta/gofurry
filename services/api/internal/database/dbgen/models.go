@@ -177,6 +177,22 @@ type GalleryImage struct {
 	OriginalBytes    int64              `json:"original_bytes"`
 	CreatedAt        pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
+	AuthorName       pgtype.Text        `json:"author_name"`
+	SourceHost       pgtype.Text        `json:"source_host"`
+}
+
+type GalleryImageTag struct {
+	UserID  uuid.UUID `json:"user_id"`
+	ImageID uuid.UUID `json:"image_id"`
+	TagID   uuid.UUID `json:"tag_id"`
+}
+
+type GalleryTag struct {
+	ID        uuid.UUID          `json:"id"`
+	UserID    uuid.UUID          `json:"user_id"`
+	Name      string             `json:"name"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
 }
 
 type GalleryUpload struct {

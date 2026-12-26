@@ -18,6 +18,10 @@ import { SignedImage } from './signed-image'
 import { galleryText } from './gallery-text'
 import { imageText } from './image-text'
 import { root } from './folders'
+import { Metadata, Failure } from './tags'
+import { problem } from './organize'
+import { organizeText } from './organize-text'
+import { PencilSimpleIcon } from '@phosphor-icons/react/dist/csr/PencilSimple'
 import { bytes } from './uploads'
 
 type Props = { collection: Collection; image: Picture; locale: Locale }
@@ -26,7 +30,9 @@ function Details({ collection, image, locale }: Props) {
   const { gallery, change, links } = collection
   const text = imageText[locale],
     labels = galleryText[locale]
-  const [action, setAction] = useState<'move' | 'delete'>()
+  const [action, setAction] = useState<'move' | 'delete' | 'edit'>()
+  const tools = organizeText[locale]
+  const tags = collection.library.tags.filter(row => image.tag_ids?.includes(row.id))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const controller = useRef<AbortController | null>(null)
@@ -62,7 +68,7 @@ function Details({ collection, image, locale }: Props) {
         setError(
           e instanceof AccountError && e.message === 'folder_not_found'
             ? labels.folder_not_found
-            : text.error,
+            : problem(e, locale),
         )
     } finally {
       if (!op.signal.aborted) setBusy(false)
@@ -71,85 +77,107 @@ function Details({ collection, image, locale }: Props) {
   return (
     <section className="details" aria-label={text.info}>
       <h3>{text.info}</h3>
-      <dl>
-        <dt>{text.resolution}</dt>
-        <dd>
-          {image.width} × {image.height}
-        </dd>
-        <dt>{text.format}</dt>
-        <dd>{image.mime.slice(6).toUpperCase()}</dd>
-        <dt>{text.size}</dt>
-        <dd>{bytes(image.bytes, locale)}</dd>
-        <dt>{text.created}</dt>
-        <dd>{new Date(image.created_at).toLocaleString(locale)}</dd>
-        <dt>{text.folder}</dt>
-        <dd>{image.folder_id ? folderName(image.folder_id) || labels.folder_not_found : labels.root}</dd>
-        {image.source_url && /^https?:\/\//i.test(image.source_url) && (
-          <>
-            <dt>{text.source}</dt>
-            <dd>
-              <a href={image.source_url} target="_blank" rel="noreferrer noopener">
-                {image.source_url}
-              </a>
-            </dd>
-          </>
-        )}
-      </dl>
-      {action ? (
-        <form
-          onSubmit={e => {
-            e.preventDefault()
-            void submit(action, String(new FormData(e.currentTarget).get('target')))
-          }}
-        >
-          {action === 'delete' ? (
-            <p>{text.remove}</p>
-          ) : (
-            <label>
-              {labels.destination}
-              <select name="target" defaultValue={image.folder_id ?? root} disabled={busy}>
-                <option value={root}>{labels.root}</option>
-                {gallery.tree.descendants(root).map(item => (
-                  <option key={item.id} value={item.id}>
-                    {folderName(item.id)}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          <div>
-            <button
-              disabled={busy}
-              type="button"
-              onClick={() => {
-                setAction(undefined)
-                setError('')
-              }}
-            >
-              {labels.cancel}
-            </button>
-            <button type="submit" disabled={busy} data-danger={action === 'delete'}>
-              {labels[action]}
-            </button>
-          </div>
-        </form>
+      {action === 'edit' ? (
+        <Metadata collection={collection} image={image} locale={locale} close={() => setAction(undefined)} />
       ) : (
         <>
-          <button disabled={busy} onClick={() => submit('download')}>
-            <DownloadSimpleIcon />
-            {text.download}
-          </button>
-          <button disabled={busy} onClick={() => setAction('move')}>
-            <FolderSimpleIcon />
-            {labels.move}
-          </button>
-          <button disabled={busy} data-danger onClick={() => setAction('delete')}>
-            <TrashIcon />
-            {labels.delete}
-          </button>
+          <dl>
+            {image.author_name && (
+              <>
+                <dt>{tools.author}</dt>
+                <dd>{image.author_name}</dd>
+              </>
+            )}
+            {!!tags.length && (
+              <>
+                <dt>{tools.tags}</dt>
+                <dd>{tags.map(row => row.name).join(' · ')}</dd>
+              </>
+            )}
+            <dt>{text.resolution}</dt>
+            <dd>
+              {image.width} × {image.height}
+            </dd>
+            <dt>{text.format}</dt>
+            <dd>{image.mime.slice(6).toUpperCase()}</dd>
+            <dt>{text.size}</dt>
+            <dd>{bytes(image.bytes, locale)}</dd>
+            <dt>{text.created}</dt>
+            <dd>{new Date(image.created_at).toLocaleString(locale)}</dd>
+            <dt>{text.folder}</dt>
+            <dd>{image.folder_id ? folderName(image.folder_id) || labels.folder_not_found : labels.root}</dd>
+            {image.source_url && /^https?:\/\//i.test(image.source_url) && (
+              <>
+                <dt>{text.source}</dt>
+                <dd>
+                  <a href={image.source_url} target="_blank" rel="noreferrer noopener">
+                    {image.source_url}
+                  </a>
+                </dd>
+              </>
+            )}
+          </dl>
+          {action ? (
+            <form
+              onSubmit={e => {
+                e.preventDefault()
+                void submit(action, String(new FormData(e.currentTarget).get('target')))
+              }}
+            >
+              {action === 'delete' ? (
+                <p>{text.remove}</p>
+              ) : (
+                <label>
+                  {labels.destination}
+                  <select name="target" defaultValue={image.folder_id ?? root} disabled={busy}>
+                    <option value={root}>{labels.root}</option>
+                    {gallery.tree.descendants(root).map(item => (
+                      <option key={item.id} value={item.id}>
+                        {folderName(item.id)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              <div>
+                <button
+                  disabled={busy}
+                  type="button"
+                  onClick={() => {
+                    setAction(undefined)
+                    setError('')
+                  }}
+                >
+                  {labels.cancel}
+                </button>
+                <button type="submit" disabled={busy} data-danger={action === 'delete'}>
+                  {labels[action]}
+                </button>
+              </div>
+            </form>
+          ) : (
+            <>
+              <button disabled={busy} onClick={() => setAction('edit')}>
+                <PencilSimpleIcon />
+                {tools.edit}
+              </button>
+              <button disabled={busy} onClick={() => submit('download')}>
+                <DownloadSimpleIcon />
+                {text.download}
+              </button>
+              <button disabled={busy} onClick={() => setAction('move')}>
+                <FolderSimpleIcon />
+                {labels.move}
+              </button>
+              <button disabled={busy} data-danger onClick={() => setAction('delete')}>
+                <TrashIcon />
+                {labels.delete}
+              </button>
+            </>
+          )}
         </>
       )}
-      {error && <p role="alert">{error}</p>}
+      <Failure collection={collection} locale={locale} error={error} />
     </section>
   )
 }
@@ -210,7 +238,7 @@ export function Viewer(props: Props) {
           className="viewer"
           data-full={full}
           onKeyDown={e => {
-            if (e.target instanceof HTMLSelectElement) return
+            if (e.target instanceof HTMLSelectElement || e.target instanceof HTMLInputElement) return
             if (e.key === 'ArrowLeft') prev()
             else if (e.key === 'ArrowRight') next()
             else if (e.key === '+' || e.key === '=') scale(0.5)

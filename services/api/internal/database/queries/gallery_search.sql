@@ -1,0 +1,48 @@
+-- name: GalleryImages :many
+SELECT i.* FROM gallery_images i
+JOIN gallery_uploads u ON u.image_id=i.id AND u.user_id=i.user_id AND u.state='confirmed'
+WHERE i.user_id=sqlc.arg(owner) AND u.environment=sqlc.arg(environment)
+    AND (sqlc.arg(scope)::text='all' OR (sqlc.arg(scope)='root' AND i.folder_id IS NULL)
+         OR (sqlc.arg(scope)='folder' AND i.folder_id=sqlc.arg(folder)::uuid))
+    AND (sqlc.arg(author)::text='' OR gallery_fold(i.author_name)=gallery_fold(sqlc.arg(author)))
+    AND (sqlc.arg(host)::text='' OR i.source_host=sqlc.arg(host))
+    AND (sqlc.arg(mime)::text='' OR i.resources->'original'->>'mime'=sqlc.arg(mime))
+    AND (sqlc.arg(direction)::text='' OR sqlc.arg(direction)=CASE
+        WHEN (i.resources->'original'->>'width')::int > (i.resources->'original'->>'height')::int THEN 'landscape'
+        WHEN (i.resources->'original'->>'width')::int < (i.resources->'original'->>'height')::int THEN 'portrait'
+        ELSE 'square' END)
+    AND (sqlc.arg(term)::text=''
+        OR strpos(gallery_fold(i.original_filename),gallery_fold(sqlc.arg(term)))>0
+        OR strpos(gallery_fold(i.author_name),gallery_fold(sqlc.arg(term)))>0
+        OR strpos(gallery_fold(i.source_url),gallery_fold(sqlc.arg(term)))>0
+        OR strpos(gallery_fold(i.source_host),gallery_fold(sqlc.arg(term)))>0
+        OR EXISTS (SELECT FROM gallery_image_tags x JOIN gallery_tags t ON t.user_id=x.user_id AND t.id=x.tag_id
+            WHERE x.user_id=i.user_id AND x.image_id=i.id AND strpos(gallery_fold(t.name),gallery_fold(sqlc.arg(term)))>0))
+    AND (cardinality(sqlc.arg(tags)::uuid[])=0 OR
+        (SELECT count(*) FROM gallery_image_tags g WHERE g.user_id=i.user_id AND g.image_id=i.id
+            AND g.tag_id=ANY(sqlc.arg(tags)::uuid[]))=cardinality(sqlc.arg(tags)::uuid[]))
+    AND (NOT sqlc.arg(paged)::boolean
+        OR (sqlc.arg(ordering)::text='newest' AND (i.created_at,i.id)<(sqlc.arg(stamp)::timestamptz,sqlc.arg(marker)::uuid))
+        OR (sqlc.arg(ordering)='oldest' AND (i.created_at,i.id)>(sqlc.arg(stamp),sqlc.arg(marker)))
+        OR (sqlc.arg(ordering)='name_asc' AND (gallery_fold(i.original_filename),i.id)>(gallery_fold(sqlc.arg(filename)::text),sqlc.arg(marker)))
+        OR (sqlc.arg(ordering)='name_desc' AND (gallery_fold(i.original_filename),i.id)<(gallery_fold(sqlc.arg(filename)),sqlc.arg(marker)))
+        OR (sqlc.arg(ordering)='size_asc' AND (i.original_bytes,i.id)>(sqlc.arg(bytes)::bigint,sqlc.arg(marker)))
+        OR (sqlc.arg(ordering)='size_desc' AND (i.original_bytes,i.id)<(sqlc.arg(bytes),sqlc.arg(marker))))
+ORDER BY
+    CASE WHEN sqlc.arg(ordering)='newest' THEN i.created_at END DESC,
+    CASE WHEN sqlc.arg(ordering)='oldest' THEN i.created_at END,
+    CASE WHEN sqlc.arg(ordering)='name_asc' THEN gallery_fold(i.original_filename) END,
+    CASE WHEN sqlc.arg(ordering)='name_desc' THEN gallery_fold(i.original_filename) END DESC,
+    CASE WHEN sqlc.arg(ordering)='size_asc' THEN i.original_bytes END,
+    CASE WHEN sqlc.arg(ordering)='size_desc' THEN i.original_bytes END DESC,
+    CASE WHEN sqlc.arg(ordering) IN ('newest','name_desc','size_desc') THEN i.id END DESC,
+    CASE WHEN sqlc.arg(ordering) IN ('oldest','name_asc','size_asc') THEN i.id END
+LIMIT sqlc.arg(page_size);
+
+-- name: GalleryOptions :many
+SELECT DISTINCT (CASE WHEN sqlc.arg(field)::text='author' THEN i.author_name ELSE i.source_host END)::text AS choice
+FROM gallery_images i JOIN gallery_uploads u ON u.image_id=i.id AND u.user_id=i.user_id AND u.state='confirmed'
+WHERE i.user_id=sqlc.arg(owner) AND u.environment=sqlc.arg(environment)
+AND strpos(gallery_fold(CASE WHEN sqlc.arg(field)='author' THEN i.author_name ELSE i.source_host END),
+    gallery_fold(sqlc.arg(term)::text))>0
+ORDER BY choice LIMIT 50;

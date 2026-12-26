@@ -6,7 +6,10 @@ import type { GalleryState } from './folders'
 import { ImageLinks, useImages } from './images'
 import { Viewer } from './viewer'
 import { SignedImage } from './signed-image'
+import { Tools } from './tools'
+import { organizeText } from './organize-text'
 import './images.scss'
+import './organize.scss'
 
 export function Images({
   gallery,
@@ -24,12 +27,22 @@ export function Images({
   children: ReactNode
 }) {
   const collection = useImages(gallery, links, revision, refresh)
-  const { page, loading, failed, notice, index, select, load } = collection
+  const { page, loading, failed, notice, index, select, load, selection } = collection
   const text = imageText[locale]
   return (
     <>
+      <Tools collection={collection} locale={locale} />
       {notice && <p role="status">{text[notice]}</p>}
-      {!loading && !failed && !page.images.length && children}
+      {!loading &&
+        !failed &&
+        !page.images.length &&
+        (collection.filtered ? (
+          <p className="message" role="status">
+            {organizeText[locale].none}
+          </p>
+        ) : (
+          children
+        ))}
       {page.images.length > 0 && (
         <div className="photos">
           {page.images.map(image => {
@@ -46,9 +59,15 @@ export function Images({
                   maxWidth: 'min(100%, ' + ratio * 266 + 'px)',
                   aspectRatio: String(ratio),
                 }}
-                onClick={() => select(image.id)}
+                aria-pressed={selection.active ? selection.picked.has(image.id) : undefined}
+                onClick={e => selection.click(e, image.id, select)}
               >
                 <SignedImage collection={collection} image={image} locale={locale} use="thumbnail" />
+                {selection.active && (
+                  <span className="pick" aria-hidden>
+                    {selection.picked.has(image.id) ? '✓' : ''}
+                  </span>
+                )}
               </button>
             )
           })}

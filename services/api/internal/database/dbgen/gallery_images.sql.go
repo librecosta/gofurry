@@ -12,52 +12,62 @@ import (
 	"uuid"
 )
 
-const galleryFolderImages = `-- name: GalleryFolderImages :many
-SELECT i.id, i.user_id, i.folder_id, i.original_filename, i.source_url, i.resources, i.original_sha256, i.original_bytes, i.created_at, i.updated_at FROM gallery_images i
-JOIN gallery_uploads u ON u.image_id = i.id AND u.user_id = i.user_id AND u.state = 'confirmed'
-WHERE i.user_id = $1 AND u.environment = $2
-    AND i.folder_id = $3::uuid
-    AND (i.created_at, i.id) < ($4::timestamptz, $5::uuid)
-ORDER BY i.created_at DESC, i.id DESC LIMIT $6
+const deleteGalleryImages = `-- name: DeleteGalleryImages :many
+DELETE FROM gallery_images WHERE user_id = $1 AND id=ANY($2::uuid[]) RETURNING original_bytes
 `
 
-type GalleryFolderImagesParams struct {
-	Owner       uuid.UUID          `json:"owner"`
-	Environment string             `json:"environment"`
-	Folder      uuid.UUID          `json:"folder"`
-	BeforeTime  pgtype.Timestamptz `json:"before_time"`
-	BeforeID    uuid.UUID          `json:"before_id"`
-	PageSize    int32              `json:"page_size"`
+type DeleteGalleryImagesParams struct {
+	UserID uuid.UUID   `json:"user_id"`
+	Images []uuid.UUID `json:"images"`
 }
 
-func (q *Queries) GalleryFolderImages(ctx context.Context, arg GalleryFolderImagesParams) ([]GalleryImage, error) {
-	rows, err := q.db.Query(ctx, galleryFolderImages,
-		arg.Owner,
-		arg.Environment,
-		arg.Folder,
-		arg.BeforeTime,
-		arg.BeforeID,
-		arg.PageSize,
-	)
+func (q *Queries) DeleteGalleryImages(ctx context.Context, arg DeleteGalleryImagesParams) ([]int64, error) {
+	rows, err := q.db.Query(ctx, deleteGalleryImages, arg.UserID, arg.Images)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []GalleryImage{}
+	items := []int64{}
 	for rows.Next() {
-		var i GalleryImage
-		if err := rows.Scan(
-			&i.ID,
-			&i.UserID,
-			&i.FolderID,
-			&i.OriginalFilename,
-			&i.SourceUrl,
-			&i.Resources,
-			&i.OriginalSha256,
-			&i.OriginalBytes,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-		); err != nil {
+		var original_bytes int64
+		if err := rows.Scan(&original_bytes); err != nil {
+			return nil, err
+		}
+		items = append(items, original_bytes)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const galleryTargets = `-- name: GalleryTargets :many
+SELECT i.id,i.updated_at FROM gallery_images i
+JOIN gallery_uploads u ON u.image_id=i.id AND u.user_id=i.user_id AND u.state='confirmed'
+WHERE i.user_id=$1 AND u.environment=$2 AND i.id=ANY($3::uuid[])
+`
+
+type GalleryTargetsParams struct {
+	UserID      uuid.UUID   `json:"user_id"`
+	Environment string      `json:"environment"`
+	Images      []uuid.UUID `json:"images"`
+}
+
+type GalleryTargetsRow struct {
+	ID        uuid.UUID          `json:"id"`
+	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
+}
+
+func (q *Queries) GalleryTargets(ctx context.Context, arg GalleryTargetsParams) ([]GalleryTargetsRow, error) {
+	rows, err := q.db.Query(ctx, galleryTargets, arg.UserID, arg.Environment, arg.Images)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GalleryTargetsRow{}
+	for rows.Next() {
+		var i GalleryTargetsRow
+		if err := rows.Scan(&i.ID, &i.UpdatedAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -68,126 +78,19 @@ func (q *Queries) GalleryFolderImages(ctx context.Context, arg GalleryFolderImag
 	return items, nil
 }
 
-const galleryImages = `-- name: GalleryImages :many
-SELECT i.id, i.user_id, i.folder_id, i.original_filename, i.source_url, i.resources, i.original_sha256, i.original_bytes, i.created_at, i.updated_at FROM gallery_images i
-JOIN gallery_uploads u ON u.image_id = i.id AND u.user_id = i.user_id AND u.state = 'confirmed'
-WHERE i.user_id = $1 AND u.environment = $2
-    AND (i.created_at, i.id) < ($3::timestamptz, $4::uuid)
-ORDER BY i.created_at DESC, i.id DESC LIMIT $5
+const moveGalleryImages = `-- name: MoveGalleryImages :execrows
+UPDATE gallery_images SET folder_id = $2, updated_at = clock_timestamp()
+WHERE user_id = $1 AND id=ANY($3::uuid[])
 `
 
-type GalleryImagesParams struct {
-	Owner       uuid.UUID          `json:"owner"`
-	Environment string             `json:"environment"`
-	BeforeTime  pgtype.Timestamptz `json:"before_time"`
-	BeforeID    uuid.UUID          `json:"before_id"`
-	PageSize    int32              `json:"page_size"`
+type MoveGalleryImagesParams struct {
+	UserID   uuid.UUID   `json:"user_id"`
+	FolderID *uuid.UUID  `json:"folder_id"`
+	Images   []uuid.UUID `json:"images"`
 }
 
-func (q *Queries) GalleryImages(ctx context.Context, arg GalleryImagesParams) ([]GalleryImage, error) {
-	rows, err := q.db.Query(ctx, galleryImages,
-		arg.Owner,
-		arg.Environment,
-		arg.BeforeTime,
-		arg.BeforeID,
-		arg.PageSize,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []GalleryImage{}
-	for rows.Next() {
-		var i GalleryImage
-		if err := rows.Scan(
-			&i.ID,
-			&i.UserID,
-			&i.FolderID,
-			&i.OriginalFilename,
-			&i.SourceUrl,
-			&i.Resources,
-			&i.OriginalSha256,
-			&i.OriginalBytes,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const galleryRootImages = `-- name: GalleryRootImages :many
-SELECT i.id, i.user_id, i.folder_id, i.original_filename, i.source_url, i.resources, i.original_sha256, i.original_bytes, i.created_at, i.updated_at FROM gallery_images i
-JOIN gallery_uploads u ON u.image_id = i.id AND u.user_id = i.user_id AND u.state = 'confirmed'
-WHERE i.user_id = $1 AND u.environment = $2
-    AND i.folder_id IS NULL
-    AND (i.created_at, i.id) < ($3::timestamptz, $4::uuid)
-ORDER BY i.created_at DESC, i.id DESC LIMIT $5
-`
-
-type GalleryRootImagesParams struct {
-	Owner       uuid.UUID          `json:"owner"`
-	Environment string             `json:"environment"`
-	BeforeTime  pgtype.Timestamptz `json:"before_time"`
-	BeforeID    uuid.UUID          `json:"before_id"`
-	PageSize    int32              `json:"page_size"`
-}
-
-func (q *Queries) GalleryRootImages(ctx context.Context, arg GalleryRootImagesParams) ([]GalleryImage, error) {
-	rows, err := q.db.Query(ctx, galleryRootImages,
-		arg.Owner,
-		arg.Environment,
-		arg.BeforeTime,
-		arg.BeforeID,
-		arg.PageSize,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []GalleryImage{}
-	for rows.Next() {
-		var i GalleryImage
-		if err := rows.Scan(
-			&i.ID,
-			&i.UserID,
-			&i.FolderID,
-			&i.OriginalFilename,
-			&i.SourceUrl,
-			&i.Resources,
-			&i.OriginalSha256,
-			&i.OriginalBytes,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const moveGalleryImage = `-- name: MoveGalleryImage :execrows
-UPDATE gallery_images SET folder_id = $3, updated_at = clock_timestamp()
-WHERE user_id = $1 AND id = $2
-`
-
-type MoveGalleryImageParams struct {
-	UserID   uuid.UUID  `json:"user_id"`
-	ID       uuid.UUID  `json:"id"`
-	FolderID *uuid.UUID `json:"folder_id"`
-}
-
-func (q *Queries) MoveGalleryImage(ctx context.Context, arg MoveGalleryImageParams) (int64, error) {
-	result, err := q.db.Exec(ctx, moveGalleryImage, arg.UserID, arg.ID, arg.FolderID)
+func (q *Queries) MoveGalleryImages(ctx context.Context, arg MoveGalleryImagesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, moveGalleryImages, arg.UserID, arg.FolderID, arg.Images)
 	if err != nil {
 		return 0, err
 	}
@@ -195,7 +98,7 @@ func (q *Queries) MoveGalleryImage(ctx context.Context, arg MoveGalleryImagePara
 }
 
 const ownedGalleryImage = `-- name: OwnedGalleryImage :one
-SELECT i.id, i.user_id, i.folder_id, i.original_filename, i.source_url, i.resources, i.original_sha256, i.original_bytes, i.created_at, i.updated_at FROM gallery_images i
+SELECT i.id, i.user_id, i.folder_id, i.original_filename, i.source_url, i.resources, i.original_sha256, i.original_bytes, i.created_at, i.updated_at, i.author_name, i.source_host FROM gallery_images i
 JOIN gallery_uploads u ON u.image_id = i.id AND u.user_id = i.user_id AND u.state = 'confirmed'
 WHERE i.user_id = $1 AND i.id = $2 AND u.environment = $3
 `
@@ -220,23 +123,25 @@ func (q *Queries) OwnedGalleryImage(ctx context.Context, arg OwnedGalleryImagePa
 		&i.OriginalBytes,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AuthorName,
+		&i.SourceHost,
 	)
 	return i, err
 }
 
-const queueGalleryImage = `-- name: QueueGalleryImage :execrows
+const queueGalleryImages = `-- name: QueueGalleryImages :execrows
 INSERT INTO gallery_cleanup (image_id,user_id,environment,original_mime,next_attempt)
 SELECT image_id,user_id,environment,resources->'original'->>'mime',expires_at + interval '2 minutes'
-FROM gallery_uploads u WHERE u.user_id = $1 AND u.image_id = $2 AND u.state = 'confirmed'
+FROM gallery_uploads u WHERE u.user_id = $1 AND u.image_id=ANY($2::uuid[]) AND u.state = 'confirmed'
 `
 
-type QueueGalleryImageParams struct {
-	UserID  uuid.UUID `json:"user_id"`
-	ImageID uuid.UUID `json:"image_id"`
+type QueueGalleryImagesParams struct {
+	UserID uuid.UUID   `json:"user_id"`
+	Images []uuid.UUID `json:"images"`
 }
 
-func (q *Queries) QueueGalleryImage(ctx context.Context, arg QueueGalleryImageParams) (int64, error) {
-	result, err := q.db.Exec(ctx, queueGalleryImage, arg.UserID, arg.ImageID)
+func (q *Queries) QueueGalleryImages(ctx context.Context, arg QueueGalleryImagesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, queueGalleryImages, arg.UserID, arg.Images)
 	if err != nil {
 		return 0, err
 	}
@@ -261,35 +166,63 @@ func (q *Queries) ReleaseGalleryBytes(ctx context.Context, arg ReleaseGalleryByt
 	return result.RowsAffected(), nil
 }
 
-const removeGalleryImage = `-- name: RemoveGalleryImage :one
-DELETE FROM gallery_images WHERE user_id = $1 AND id = $2 RETURNING original_bytes
-`
-
-type RemoveGalleryImageParams struct {
-	UserID uuid.UUID `json:"user_id"`
-	ID     uuid.UUID `json:"id"`
-}
-
-func (q *Queries) RemoveGalleryImage(ctx context.Context, arg RemoveGalleryImageParams) (int64, error) {
-	row := q.db.QueryRow(ctx, removeGalleryImage, arg.UserID, arg.ID)
-	var original_bytes int64
-	err := row.Scan(&original_bytes)
-	return original_bytes, err
-}
-
 const removeGalleryProvenance = `-- name: RemoveGalleryProvenance :execrows
-DELETE FROM gallery_uploads WHERE user_id = $1 AND image_id = $2 AND state = 'confirmed'
+DELETE FROM gallery_uploads WHERE user_id = $1 AND image_id=ANY($2::uuid[]) AND state = 'confirmed'
 `
 
 type RemoveGalleryProvenanceParams struct {
-	UserID  uuid.UUID `json:"user_id"`
-	ImageID uuid.UUID `json:"image_id"`
+	UserID uuid.UUID   `json:"user_id"`
+	Images []uuid.UUID `json:"images"`
 }
 
 func (q *Queries) RemoveGalleryProvenance(ctx context.Context, arg RemoveGalleryProvenanceParams) (int64, error) {
-	result, err := q.db.Exec(ctx, removeGalleryProvenance, arg.UserID, arg.ImageID)
+	result, err := q.db.Exec(ctx, removeGalleryProvenance, arg.UserID, arg.Images)
 	if err != nil {
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const updateGalleryMetadata = `-- name: UpdateGalleryMetadata :one
+UPDATE gallery_images SET author_name=$3,source_url=$4,updated_at=clock_timestamp()
+WHERE gallery_images.user_id=$1 AND gallery_images.id=$2
+RETURNING gallery_images.id,folder_id,author_name,source_url,source_host,updated_at,
+    ARRAY(SELECT t.tag_id FROM gallery_image_tags t WHERE t.user_id=$1 AND t.image_id=$2 ORDER BY t.tag_id)::uuid[] AS tag_ids
+`
+
+type UpdateGalleryMetadataParams struct {
+	UserID     uuid.UUID   `json:"user_id"`
+	ID         uuid.UUID   `json:"id"`
+	AuthorName pgtype.Text `json:"author_name"`
+	SourceUrl  pgtype.Text `json:"source_url"`
+}
+
+type UpdateGalleryMetadataRow struct {
+	ID         uuid.UUID          `json:"id"`
+	FolderID   *uuid.UUID         `json:"folder_id"`
+	AuthorName pgtype.Text        `json:"author_name"`
+	SourceUrl  pgtype.Text        `json:"source_url"`
+	SourceHost pgtype.Text        `json:"source_host"`
+	UpdatedAt  pgtype.Timestamptz `json:"updated_at"`
+	TagIds     []uuid.UUID        `json:"tag_ids"`
+}
+
+func (q *Queries) UpdateGalleryMetadata(ctx context.Context, arg UpdateGalleryMetadataParams) (UpdateGalleryMetadataRow, error) {
+	row := q.db.QueryRow(ctx, updateGalleryMetadata,
+		arg.UserID,
+		arg.ID,
+		arg.AuthorName,
+		arg.SourceUrl,
+	)
+	var i UpdateGalleryMetadataRow
+	err := row.Scan(
+		&i.ID,
+		&i.FolderID,
+		&i.AuthorName,
+		&i.SourceUrl,
+		&i.SourceHost,
+		&i.UpdatedAt,
+		&i.TagIds,
+	)
+	return i, err
 }

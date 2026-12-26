@@ -7,6 +7,7 @@ const profile = {
 const endpoint = '**/api/v1/gallery/folders**'
 
 test.beforeEach(async ({ page }) => {
+  await page.route('**/api/v1/gallery/tags', route => route.fulfill({ json: { tags: [] } }))
   await page.route('**/api/v1/gallery/images**', route => route.fulfill({ json: { images: [], next_cursor: null } }))
   await page.route('**/api/v1/gallery/storage', route => route.fulfill({json:{used_bytes:0,reserved_bytes:0,available_bytes:100000000,limit_bytes:100000000}}))
   await page.addInitScript(() => localStorage.setItem('gofurry.cookieNotice', 'seen'))

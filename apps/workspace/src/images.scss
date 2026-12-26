@@ -173,13 +173,13 @@
     background: var(--surface);
     margin-block: 10px;
   }
-  form div {
+  form:not(.metadata) div {
     display: flex;
     gap: 10px;
     justify-content: flex-end;
     margin-top: 12px;
   }
-  form div button:last-child {
+  form:not(.metadata) div button:last-child {
     background: var(--rail);
   }
 }

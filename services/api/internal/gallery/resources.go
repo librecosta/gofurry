@@ -74,12 +74,8 @@ func (r uploadRequest) valid() bool {
 		strings.ContainsAny(r.Filename, "/\\") || strings.IndexFunc(r.Filename, unicode.IsControl) >= 0 {
 		return false
 	}
-	if r.Source != nil {
-		u, err := url.Parse(*r.Source)
-		if len(*r.Source) > 4096 || err != nil || u.User != nil || u.Hostname() == "" || (u.Scheme != "https" && u.Scheme != "http") ||
-			strings.IndexFunc(*r.Source, unicode.IsSpace) >= 0 || strings.Contains(*r.Source, "\\") {
-			return false
-		}
+	if r.Source != nil && !validSource(*r.Source) {
+		return false
 	}
 	return extensions[r.Original.MIME] != "" && r.Original.valid(originalLimit) &&
 		r.Thumbnail.derived(r.Original, thumbnailSide, thumbnailLimit) && r.Preview.derived(r.Original, previewSide, previewLimit)
@@ -92,4 +88,10 @@ func (r uploadRequest) manifest(owner, image uuid.UUID) map[string]resource {
 		"thumbnail": {r.Thumbnail, prefix + "thumbnail.webp"},
 		"preview":   {r.Preview, prefix + "preview.webp"},
 	}
+}
+
+func validSource(source string) bool {
+	u, err := url.Parse(source)
+	return validText(source, 4096) && err == nil && u.User == nil && u.Hostname() != "" && (u.Scheme == "https" || u.Scheme == "http") &&
+		strings.IndexFunc(source, unicode.IsSpace) < 0 && !strings.Contains(source, "\\")
 }

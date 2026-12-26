@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { AccountError, request, write } from '@gofurry/account/client'
 import type { GalleryState } from './folders'
+import { initialFilters, useLibrary, useSelection } from './organize'
 
 export type Link = { url: string; expires_at: string }
 export type Picture = {
@@ -11,11 +12,18 @@ export type Picture = {
   bytes: number
   width: number
   height: number
+  author_name: string | null
+  source_host: string | null
+  tag_ids: string[]
   source_url: string | null
   created_at: string
   updated_at: string
   thumbnail: Link
 }
+type SavedMetadata = Pick<
+  Picture,
+  'id' | 'author_name' | 'source_url' | 'source_host' | 'tag_ids' | 'updated_at'
+>
 type Page = { images: Picture[]; next_cursor: string | null }
 export type Use = 'thumbnail' | 'preview' | 'original' | 'download'
 const endpoint = 'gallery/images'
@@ -52,6 +60,17 @@ export class ImageLinks {
 
 export function useImages(gallery: GalleryState, links: ImageLinks, revision: number, refresh: () => void) {
   const [page, setPage] = useState(empty)
+  const library = useLibrary(gallery)
+  const selection = useSelection(page.images)
+  const [term, setTerm] = useState('')
+  const [filters, setFilters] = useState(initialFilters)
+  const [sort, setSort] = useState('newest')
+  const params = new URLSearchParams()
+  if (term.trim()) params.set('q', term.trim())
+  for (const [key, value] of Object.entries(filters)) if (value.length) params.set(key, String(value))
+  const filtered = params.size > 0
+  if (sort !== 'newest') params.set('sort', sort)
+  const queryKey = params.toString()
   const [selected, select] = useState<string>()
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
@@ -69,7 +88,7 @@ export function useImages(gallery: GalleryState, links: ImageLinks, revision: nu
     setLoading(true)
     setFailed(false)
     try {
-      const query = new URLSearchParams()
+      const query = new URLSearchParams(queryKey)
       if (current) query.set('folder', current)
       if (cursor) query.set('cursor', cursor)
       const data = await request<Page>(endpoint + '?' + query, {
@@ -81,6 +100,7 @@ export function useImages(gallery: GalleryState, links: ImageLinks, revision: nu
         cursor ? { images: [...previous.images, ...data.images], next_cursor: data.next_cursor } : data,
       )
       if (advance && data.images.length) select(data.images[0].id)
+      if (!cursor) select(id => (data.images.some(row => row.id === id) ? id : undefined))
     } catch (e) {
       if (controller.signal.aborted || gallery.sessionChanged(e)) return
       if (e instanceof AccountError && e.message === 'folder_not_found') {
@@ -92,10 +112,67 @@ export function useImages(gallery: GalleryState, links: ImageLinks, revision: nu
       if (!controller.signal.aborted) setLoading(false)
     }
   }
+  // Reload the current query even if a write finished after its viewer closed.
+  const [refreshID, invalidate] = useState(0)
+  const previousQuery = useRef<string | undefined>(undefined)
+  const previousTerm = useRef('')
   useEffect(() => {
-    void load()
-    return () => pending.current?.abort()
-  }, [revision, tag, current])
+    const delay = previousTerm.current !== term.trim() && !!term.trim()
+    previousTerm.current = term.trim()
+    if (previousQuery.current !== queryKey) {
+      previousQuery.current = queryKey
+      setPage(empty)
+      setNotice(undefined)
+      select(undefined)
+    }
+    setLoading(true)
+    selection.reset()
+    const timer = setTimeout(() => void load(), delay ? 300 : 0)
+    return () => {
+      clearTimeout(timer)
+      pending.current?.abort()
+    }
+  }, [queryKey, tag, current, revision, refreshID])
+  function reload() {
+    invalidate(n => n + 1)
+  }
+  async function update(
+    path: string,
+    method: 'PATCH' | 'POST' | 'DELETE',
+    data?: object,
+    deleted: string[] = [],
+  ) {
+    if (!tag || writing.current) throw new AccountError(409, 'gallery_changed')
+    const op = new AbortController()
+    writing.current = op
+    try {
+      const saved = await write<SavedMetadata | undefined>(
+        tag,
+        endpoint + '/' + path,
+        method,
+        data,
+        op.signal,
+      )
+      if (op.signal.aborted) return
+      if (saved) {
+        // Editable fields cannot change sort keys. Keep the viewer and loaded
+        // pages unless the server needs to re-evaluate a filter.
+        setPage(prev => ({
+          ...prev,
+          images: prev.images.map(row => (row.id === saved.id ? { ...row, ...saved } : row)),
+        }))
+        if (!filtered && previousQuery.current === queryKey) return
+      }
+      if (deleted.length) {
+        for (const id of deleted) links.forget(id)
+        setPage(prev => ({ ...prev, images: prev.images.filter(row => !deleted.includes(row.id)) }))
+        refresh()
+      }
+      reload()
+    } finally {
+      writing.current = null
+    }
+  }
   function next() {
     if (index + 1 < page.images.length) select(page.images[index + 1].id)
     else if (page.next_cursor && !loading) void load(page.next_cursor, true)
@@ -109,40 +186,34 @@ export function useImages(gallery: GalleryState, links: ImageLinks, revision: nu
       return
     }
     const remove = target === undefined
-    const controller = new AbortController()
-    writing.current = controller
-    try {
-      await write(
-        tag,
-        endpoint + '/' + image.id,
-        remove ? 'DELETE' : 'PATCH',
-        remove ? undefined : { folder_id: target },
-        controller.signal,
-      )
-    } finally {
-      writing.current = null
-    }
-    if (controller.signal.aborted) return
-    pending.current?.abort()
-    setLoading(false)
+    if (remove) await update(image.id, 'DELETE', undefined, [image.id])
+    else await update(image.id, 'PATCH', { folder_id: target, expected_updated_at: image.updated_at })
     select(active => (active === image.id ? undefined : active))
     setNotice(remove ? 'deleted' : 'moved')
-    if (remove) {
-      links.forget(image.id)
-      refresh()
-    }
-    if ((remove || current) && page.images.length === 1 && page.next_cursor) {
-      setPage(empty)
-      void load()
-    } else
-      setPage(previous => ({
-        ...previous,
-        images:
-          remove || current
-            ? previous.images.filter(item => item.id !== image.id)
-            : previous.images.map(row => (row.id === image.id ? { ...row, folder_id: target } : row)),
-      }))
   }
-  return { page, loading, failed, notice, index, select, next, change, load, links, gallery }
+  return {
+    term,
+    setTerm,
+    sort,
+    setSort,
+    filters,
+    setFilters,
+    filtered,
+    library,
+    selection,
+    update,
+    reload,
+    page,
+    loading,
+    failed,
+    notice,
+    index,
+    select,
+    next,
+    change,
+    load,
+    links,
+    gallery,
+  }
 }
 export type Collection = ReturnType<typeof useImages>

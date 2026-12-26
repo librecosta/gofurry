@@ -46,7 +46,15 @@ func RegisterAccounts(app *fiber.App, s *account.Service, config *platform.Galle
 	app.Get(uploads+"/:id", private, s.WithUser(gallery.Intent))
 	app.Delete(uploads+"/:id", private, s.WithUser(gallery.Cancel))
 
+	const tags = "/api/v1/gallery/tags"
+	app.Get(tags, private, s.WithUser(gallery.Tags))
+	app.Post(tags, private, s.WithUser(gallery.Tags))
+	app.Patch(tags+"/:id", private, s.WithUser(gallery.Tags))
+	app.Delete(tags+"/:id", private, s.WithUser(gallery.Tags))
+
 	const images = "/api/v1/gallery/images"
+	app.Get(images+"/options", private, s.WithUser(uploader.Options))
+	app.Post(images+"/batch", private, s.WithUser(uploader.Batch))
 	app.Get(images, private, s.WithUser(uploader.Images))
 	app.Get(images+"/:id/access", private, s.WithUser(uploader.Image))
 	app.Patch(images+"/:id", private, s.WithUser(uploader.Image))

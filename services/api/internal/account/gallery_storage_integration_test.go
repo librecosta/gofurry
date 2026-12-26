@@ -38,6 +38,12 @@ func newStorageTest(t *testing.T) storageTest {
 	app.Post("/api/v1/gallery/uploads/:id/complete", s.Private, s.WithUser(u.Complete))
 	app.Get("/api/v1/gallery/uploads/:id", s.Private, s.WithUser(gallery.Intent))
 	app.Delete("/api/v1/gallery/uploads/:id", s.Private, s.WithUser(gallery.Cancel))
+	app.Get("/api/v1/gallery/tags", s.Private, s.WithUser(gallery.Tags))
+	app.Post("/api/v1/gallery/tags", s.Private, s.WithUser(gallery.Tags))
+	app.Patch("/api/v1/gallery/tags/:id", s.Private, s.WithUser(gallery.Tags))
+	app.Delete("/api/v1/gallery/tags/:id", s.Private, s.WithUser(gallery.Tags))
+	app.Get("/api/v1/gallery/images/options", s.Private, s.WithUser(u.Options))
+	app.Post("/api/v1/gallery/images/batch", s.Private, s.WithUser(u.Batch))
 	app.Get("/api/v1/gallery/images", s.Private, s.WithUser(u.Images))
 	app.Get("/api/v1/gallery/images/:id/access", s.Private, s.WithUser(u.Image))
 	app.Patch("/api/v1/gallery/images/:id", s.Private, s.WithUser(u.Image))
@@ -54,6 +60,11 @@ type spaceResult struct {
 }
 
 type intentResult struct {
+	Name string `json:"name"`
+	Tags []struct {
+		ID string `json:"id"`
+	} `json:"tags"`
+	Values []string      `json:"values"`
 	Images []imageResult `json:"images"`
 	Next   string        `json:"next_cursor"`
 	URL    string        `json:"url"`
@@ -80,7 +91,7 @@ type intentResult struct {
 
 func (a storageTest) send(t *testing.T, method, path, body string) intentResult {
 	t.Helper()
-	if strings.HasPrefix(path, "/images") || path == "/storage" || strings.HasPrefix(path, "/uploads") {
+	if strings.HasPrefix(path, "/tags") || strings.HasPrefix(path, "/images") || path == "/storage" || strings.HasPrefix(path, "/uploads") {
 		path = "/api/v1/gallery" + path
 	}
 	req := httptest.NewRequest(method, a.origin+path, strings.NewReader(body))

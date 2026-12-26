@@ -16,7 +16,11 @@ Use the [account contract](accounts.md#browser-contract) under `/api/v1/gallery`
 | --- | --- | --- |
 | GET | `/images` | `{images, next_cursor}` with one signed thumbnail per image. |
 | GET | `/images/{id}/access?variant=preview` | `{url, expires_at}` for thumbnail, preview or original. Add `&disposition=download` only for original. |
-| PATCH | `/images/{id}` | Send `{"folder_id":"<uuid>"}` or `{"folder_id":null}` for root. Returns 204. |
+| GET | `/images/options?field=author&q=…` | Up to 50 distinct `values` from this account. Choose `author` or `host`. Omit `q` for the first suggestions. |
+| PATCH | `/images/{id}` | Change any of `folder_id` (null for root), `source_url`, `author_name` and `tag_ids`. Metadata edits return the saved fields and `updated_at`. A folder-only move returns 204. |
+| POST | `/images/batch` | Apply one action to 1–100 unique `image_ids` atomically. Returns 204. |
+| GET, POST | `/tags` | Read `{tags}` or create with `{name}`. Each tag has an ID, name and timestamps. |
+| PATCH, DELETE | `/tags/{id}` | Rename with `{name}` or delete with no body. Writes return the saved tag or 204 on deletion. |
 | DELETE | `/images/{id}` | Empty body. Returns 204 after logical deletion. Repeated deletion returns 404. |
 | GET | `/storage` | `limit_bytes`, `used_bytes`, `reserved_bytes`, `available_bytes` as integers |
 | POST | `/uploads` | 200 with `status: pending`, `upload_id`, `image_id`, `expires_at`, `confirm_before`, `upload_url`, `upload_tokens` keyed by variant and the updated `storage` |
@@ -24,7 +28,23 @@ Use the [account contract](accounts.md#browser-contract) under `/api/v1/gallery`
 | POST | `/uploads/{id}/complete` | Send `{"receipts":{"original":"…","thumbnail":"…","preview":"…"}}`. Returns `status: confirmed`, upload, image and folder IDs. |
 | DELETE | `/uploads/{id}` | Empty body. 204 for pending, cancelled or expired. A confirmed upload returns 409 `upload_confirmed`. |
 
-Omit `folder` for all images, use `folder=root` for unfiled images or `folder=<uuid>` for direct children. Each page contains up to `limit` (default 60, range 1–100) confirmed images in descending creation time and ID order. Pass the opaque `next_cursor` as `cursor` in the same scope until null. [Paging indexes](../services/api/migrations/202612230005_gallery_pages.sql) cover both account and folder views. Rows include ID, folder, original filename, MIME, bytes, display dimensions, optional source, timestamps and a thumbnail link. Foreign or missing images share 404 `image_not_found`.
+Omit `folder` for all images, use `folder=root` for unfiled images or `folder=<uuid>` for direct children. Each page contains up to `limit` (default 60, range 1–100) confirmed images, newest first by default. Pass the opaque `next_cursor` as `cursor` in the same scope until null. [Paging indexes](../services/api/migrations/202612230005_gallery_pages.sql) cover both account and folder views. Rows include ID, folder, original filename, MIME, bytes, display dimensions, optional source, derived `source_host`, optional `author_name`, `tag_ids`, timestamps and a thumbnail link. Foreign or missing images share 404 `image_not_found`.
+
+## Search and organization
+
+[Search](../services/api/internal/database/queries/gallery_search.sql) runs inside the requested folder scope. Use `q` for a literal, Unicode case-folded substring (up to 1,024 UTF-8 bytes) of filename, author, source URL, host or tag. Combine any of the following filters with AND.
+
+- `tags` takes up to 20 comma-separated, distinct tag UUIDs. Every tag must match.
+- `author` matches a full case-folded name. `host` matches the lowercased hostname including subdomains, without port or trailing dot. The [migration](../services/api/migrations/202612260001_gallery_organization.sql) generates this column for existing rows and every source change. No URL is fetched.
+- `mime` matches the original image MIME. `orientation` is `landscape`, `portrait` or `square` from display dimensions.
+
+Choose `sort=newest`, `oldest`, `name_asc`, `name_desc`, `size_asc` or `size_desc`. Each keyset uses creation time, folded filename or original bytes, then ID in the same direction. Keep the same account, scope, filters, order and page size for the signed cursor. An invalid cursor returns 400. The list fetches tag associations once per page.
+
+Omitted PATCH fields are unchanged. An empty string or null clears author or source. Author names accept up to 128 Unicode code points and 512 bytes. Sources follow the upload URL rules. `tag_ids` replaces the set, and `[]` clears it. These edits preserve filenames, hashes, keys, manifests and billing.
+
+Tags are private to a product account. Names are trimmed, normalized to NFC, unique under Unicode case folding and limited to 1–32 code points and 128 bytes without controls. All tiers allow 1,000 tags and 20 per image. Both association foreign keys include the owner. Removing a tag or image cascades only its associations. Recovery retains tags and final profile deletion removes them.
+
+Send `action` with `image_ids` in a batch. Use `move` with `folder_id`, `delete` alone, or `add_tags` / `remove_tags` with distinct `tag_ids`. Tag actions change only the requested associations. Optional `expected_updated_at` is the image timestamp on PATCH and an ID-to-timestamp map covering every target on a batch. Refresh on 409 `gallery_changed` or missing targets. The account lock covers all checks and writes. A missing or foreign target, tag limit or accounting failure aborts the entire operation.
 
 ## Upload requests
 
@@ -79,7 +99,7 @@ Thumbnail and preview grants last ten minutes, originals five. Only the former a
 
 ## Moves, deletion and disposal
 
-Moving changes only the folder and modification time. Deletion under the lifecycle lock first records a [cleanup job](../services/api/internal/database/queries/gallery_images.sql) with the original grant deadline. Removing both the image and confirmed intent makes the job claimable. The same transaction debits only the original size from used bytes. Missing provenance, accounting underflow or any other failure rolls everything back. A later upload of identical bytes gets a new immutable image ID.
+Moving changes only the folder and modification time. Deletion under the lifecycle lock first records a [cleanup job](../services/api/internal/database/queries/gallery_images.sql) with the original grant deadline. Removing both the image and confirmed intent makes the job claimable. Single and batch deletion use the same set operations. The transaction queues each image, removes the selected images, tag links and confirmed intents, then debits the sum of original bytes once. Missing provenance, accounting underflow or any other failure rolls everything back. A later upload of identical bytes gets a new immutable image ID.
 
 
 Pending intents expire at the confirmation deadline. Storage reads, upload requests and intent operations reclaim due reservations under the owner lock. The existing minute maintenance loop also visits up to 50 due owners per pass. Deleting a subtree cancels pending uploads in it, keeping their original folder IDs. An image anywhere in the subtree blocks the transaction with 409 `folder_not_empty`.

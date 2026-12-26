@@ -17,11 +17,15 @@ type readURL struct {
 	Expires time.Time `json:"expires_at"`
 }
 type imageResult struct {
-	ID        string  `json:"id"`
-	Folder    *string `json:"folder_id"`
-	Name      string  `json:"original_filename"`
-	Thumbnail readURL `json:"thumbnail"`
-	Source    string  `json:"source_url"`
+	Author    string    `json:"author_name"`
+	Host      string    `json:"source_host"`
+	Updated   time.Time `json:"updated_at"`
+	TagIDs    []string  `json:"tag_ids"`
+	ID        string    `json:"id"`
+	Folder    *string   `json:"folder_id"`
+	Name      string    `json:"original_filename"`
+	Thumbnail readURL   `json:"thumbnail"`
+	Source    string    `json:"source_url"`
 }
 
 func (a storageTest) publish(t *testing.T, hash, folder string) intentResult {

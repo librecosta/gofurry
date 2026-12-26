@@ -17,6 +17,12 @@ Web mounts Workspace's Vite middleware during development. In production the [Ni
 
 The grid reserves space from display dimensions and loads thumbnails near the viewport. Load more appends the next cursor page. Open a picture to request its preview. Use the arrow keys to navigate, +/− to zoom and Escape to close. The information panel includes the folder, optional external source, download, move and permanent delete actions. On narrow screens open it with the information button. Only an explicit original view or download requests original access. See [private reads](gallery-storage.md#private-reads) for expiry and caching.
 
+### Organizing images
+
+[Search and filters](gallery-storage.md#search-and-organization) apply to all images in the current scope, including unloaded pages. Search waits 300 ms after typing and cancels superseded queries. Filter by all selected tags, author, source host, format and orientation. Remove individual conditions or reset the filters. Sort by added time, filename or size in either direction. Use Manage tags for the account library and Edit details in the preview to change author, source and tags.
+
+Use Ctrl/Cmd-click to toggle selection or Shift-click for a range. On any device, Select images switches from preview to selection. Select loaded includes only the pages on screen or already loaded. Selection follows image IDs across appended pages and resets on a new query, folder or login. Move, delete or add/remove tags on at most 100 images at once. Reduce larger selections before submitting. Deletion requires confirmation and refreshes capacity. A conflicting edit requires a refresh before retrying.
+
 ### Private API
 
 The [folder handlers](../services/api/internal/gallery/folders.go) run under the [account session contract](accounts.md#browser-contract). Responses are `private, no-store`. Writes require the exact Origin and `X-GoFurry-Session`. Workspace sends the same tag on reads to reject a snapshot from a different login. Callers never supply an owner. A folder is `{"id":"<uuid>","parent_id":null,"name":"Sketches"}`.
@@ -36,7 +42,7 @@ Invalid input returns 400 (`invalid_request`, `invalid_folder_name`). Unknown an
 
 [gallery_folders](../services/api/migrations/202612230002_gallery_folders.sql) uses UUIDv7 IDs and references `users.id` (ApplicationAccountID). A composite foreign key keeps parent and child in the same account. The account lifecycle lock serializes validation and writes across sessions. A move checks the proposed ancestors and the height of the entire subtree. Closure blocks access while preserving folders for recovery. Final profile removal cascades to every folder. Refresh the existing [runtime grants](../deploy/database/grants.sql) after migration.
 
-[Gallery storage](gallery-storage.md) defines image metadata, owner-scoped deduplication, quota reservations and upload grants. Folder moves and renames leave keys unchanged. Deleting a subtree cancels its pending uploads and releases reservations. Existing images block deletion with 409 `folder_not_empty` until they are moved or individually deleted.
+[Gallery storage](gallery-storage.md) defines image metadata, owner-scoped deduplication, quota reservations and upload grants. Folder moves and renames leave keys unchanged. Deleting a subtree cancels its pending uploads and releases reservations. Existing images block deletion with 409 `folder_not_empty` until they are moved or deleted.
 
 ## Account and preferences
 
