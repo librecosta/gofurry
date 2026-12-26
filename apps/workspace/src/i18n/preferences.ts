@@ -8,7 +8,7 @@ export const copy = {
   en: {
     product: 'GoFurry', workspace: 'Workspace', brand: 'GoFurry Workspace', main: 'Main', start: 'Start', products: 'GoFurry apps',
     navigation: 'Navigation', close: 'Close', appearance: 'Appearance', language: 'Language',
-    system: 'System', light: 'Light', dark: 'Dark', gallery: 'Gallery', private: 'Private',
+    system: 'System', light: 'Light', dark: 'Dark', overview: 'Overview', back: 'Back to overview', gallery: 'Gallery', private: 'Private',
     empty: 'Your gallery is empty', hint: 'Images you save will appear here.',
     checking: 'Checking your account…', guest: 'Sign in to Workspace', guestHint: 'Use your GoFurry account to open your private gallery.',
     expired: 'Your session has expired', recover: 'Your account is pending closure',
@@ -19,7 +19,7 @@ export const copy = {
   zh: {
     product: 'GoFurry', workspace: 'Workspace', brand: 'GoFurry Workspace', main: '主站', start: '起始页', products: 'GoFurry 应用',
     navigation: '导航', close: '关闭', appearance: '外观', language: '语言',
-    system: '跟随系统', light: '亮色', dark: '暗色', gallery: '图库', private: '仅自己可见',
+    system: '跟随系统', light: '亮色', dark: '暗色', overview: '概览', back: '返回工作台概览', gallery: '图库', private: '仅自己可见',
     empty: '图库还是空的', hint: '你收藏的图片会显示在这里。',
     checking: '正在检查账户…', guest: '登录工作空间', guestHint: '使用 GoFurry 账户登录，访问你的私人图库。',
     expired: '会话已过期，请重新登录', recover: '账户正在注销中',

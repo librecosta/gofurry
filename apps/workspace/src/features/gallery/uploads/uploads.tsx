@@ -1,8 +1,8 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { UploadSimpleIcon } from '@phosphor-icons/react/dist/csr/UploadSimple'
-import type { GalleryState } from './folders'
-import { galleryText } from './gallery-text'
-import type { Locale } from './preferences'
+import type { GalleryState } from '../folders/folders'
+import { galleryText } from '../folders/gallery-text'
+import type { Locale } from '../../../i18n/preferences'
 import { UploadQueue } from './upload-queue'
 import './uploads.scss'
 
@@ -65,7 +65,7 @@ export function bytes(n: number, locale: Locale) {
   return new Intl.NumberFormat(locale, { style: 'unit', unit, maximumFractionDigits: 2 }).format(n / divisor)
 }
 
-export function useUploads({ tag, sessionChanged }: GalleryState) {
+export function useUploads({ tag, sessionChanged }: Pick<GalleryState, 'tag' | 'sessionChanged'>) {
   const [queue, setQueue] = useState<UploadQueue>()
   const [, render] = useState(0)
   useLayoutEffect(() => {

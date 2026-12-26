@@ -46,7 +46,7 @@ test('private Workspace shell, canonical path and immutable assets', async ({ re
     expect(asset.status()).toBe(200)
     expect(asset.headers()['cache-control']).toContain('max-age=31536000, immutable')
   }
-  for (const path of ['/workspace/assets/missing.js', '/workspace/foo.css', '/workspace/missing/']) {
+  for (const path of ['/workspace/assets/missing.js', '/workspace/foo.css', '/workspace/missing/', '/workspace/lab/ui/', '/workspace/gallery/missing.js']) {
     const missing = await request.get(path, { maxRedirects: 0 })
     expect(missing.status()).toBe(404)
     expect(missing.headers()['cache-control']).toBe('no-store')
@@ -61,7 +61,7 @@ test('guest sign-in preserves the full return path and logout uses the current s
     reads++
     return route.fulfill({ json: signed ? profile : { authenticated: false } })
   })
-  const target = '/workspace/?from=Main#gallery'
+  const target = '/workspace/gallery/?from=Main#gallery'
   await page.route('**/api/v1/auth/login?*', route => {
     const url = new URL(route.request().url())
     expect(url.searchParams.get('return_to')).toBe(target)
@@ -158,12 +158,15 @@ test('mobile keyboard navigation, independent appearance and language', async ({
   await page.emulateMedia({ colorScheme: 'light' })
   await page.setViewportSize({ width: 360, height: 720 })
   await page.goto('/workspace/')
-  await expect(page.getByText('Your gallery is empty')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible()
   const nav = button(page, 'Navigation')
   await expect(page.locator('html')).toHaveCSS('color-scheme', 'light')
   await page.emulateMedia({ colorScheme: 'dark' })
   await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark')
   await page.emulateMedia({ colorScheme: 'light' })
+  await nav.press('Enter')
+  await page.getByRole('dialog').getByRole('link', { name: 'Gallery' }).click()
+  await expect(page.getByText('Your gallery is empty')).toBeVisible()
   await nav.press('Enter')
   await expect(page.getByRole('dialog').getByRole('link', { name: 'All images' })).toBeVisible()
   await page.keyboard.press('Escape')
@@ -193,5 +196,38 @@ for (const path of ['/', '/start/']) test('signed menu opens Workspace from ' + 
   await button(page, 'User menu').press('Enter')
   await page.getByRole('link', { name: 'Workspace', exact: true }).click()
   await expect(page).toHaveURL('/workspace/')
+  await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible()
+})
+
+test('Overview is independent, gallery history and legacy folder bookmarks survive refresh', async ({ page }) => {
+  const reads: string[] = []
+  page.on('request', req => {
+    const path = new URL(req.url()).pathname
+    if (path.startsWith('/api/v1/gallery/')) reads.push(path)
+  })
+  await page.route(me, route => route.fulfill({ json: profile }))
+  await page.addInitScript(() => localStorage.setItem('gofurry.cookieNotice', 'seen'))
+  const overview = page.getByRole('heading', { name: 'Overview' })
+  await page.goto('/workspace/')
+  await expect(overview).toBeVisible()
+  expect(reads).toEqual([])
+  for (let i = 0; i < 3; i++) {
+    await page.getByRole('link', { name: 'Gallery', exact: true }).click()
+    await expect(page).toHaveURL('/workspace/gallery/')
+    await expect(page.getByText('Your gallery is empty')).toBeVisible()
+    await page.getByRole('link', { name: 'Back to overview' }).click()
+    await expect(overview).toBeVisible()
+  }
+  expect(reads.filter(path => path.endsWith('/images'))).toHaveLength(3)
+  expect(reads.filter(path => path.endsWith('/storage'))).toHaveLength(1)
+  await page.goBack()
   await expect(page.getByText('Your gallery is empty')).toBeVisible()
+  await page.goForward()
+  await expect(overview).toBeVisible()
+  await page.goto('/workspace/?folder=root&from=bookmark')
+  await expect(page).toHaveURL('/workspace/gallery/?folder=root&from=bookmark')
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Root', exact: true })).toBeVisible()
+  await page.goto('/workspace/gallery')
+  await expect(page).toHaveURL('/workspace/gallery/')
 })

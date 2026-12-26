@@ -1,0 +1,20 @@
+.item {
+  display: flex;
+  align-items: center;
+  min-height: 42px;
+  gap: 12px;
+  padding: 0 14px;
+  border-radius: 8px;
+  color: var(--text);
+  font-weight: 600;
+  text-decoration: none;
+  &:hover { background: var(--hover); }
+  &[aria-current] { color: var(--accent); background: var(--selected); }
+  span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+
+.title { font-size: 26px; font-weight: 670; letter-spacing: -.8px; overflow-wrap: anywhere; }
+.divider { border: 0; border-top: 1px solid var(--divider); margin: 12px 0; }
+@media (max-width: 600px) {
+  .title { font-size: 23px; }
+}

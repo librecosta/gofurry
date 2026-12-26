@@ -11,7 +11,7 @@ import { SignOutIcon } from '@phosphor-icons/react/dist/csr/SignOut'
 import { SunIcon } from '@phosphor-icons/react/dist/csr/Sun'
 import { TranslateIcon } from '@phosphor-icons/react/dist/csr/Translate'
 import { UserIcon } from '@phosphor-icons/react/dist/csr/User'
-import { copy, languages, type Locale, type usePreferences } from './preferences'
+import { copy, languages, type Locale, type usePreferences } from '../../i18n/preferences'
 
 function Popup({ label, children }: { label: string; children: ReactNode }) {
   return <Menu.Portal>

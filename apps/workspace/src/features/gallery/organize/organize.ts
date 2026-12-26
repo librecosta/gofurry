@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { AccountError, request, write } from '@gofurry/account/client'
-import type { GalleryState } from './folders'
-import type { Picture } from './images'
-import type { Locale } from './preferences'
-import { imageText } from './image-text'
+import type { GalleryState } from '../folders/folders'
+import type { Picture } from '../images/images'
+import type { Locale } from '../../../i18n/preferences'
+import { imageText } from '../images/image-text'
 import { organizeText } from './organize-text'
 
 export type Tag = { id: string; name: string }

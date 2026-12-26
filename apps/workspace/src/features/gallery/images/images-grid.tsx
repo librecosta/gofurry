@@ -1,15 +1,15 @@
 import { type ReactNode } from 'react'
-import type { Locale } from './preferences'
-import { galleryText } from './gallery-text'
+import type { Locale } from '../../../i18n/preferences'
+import { galleryText } from '../folders/gallery-text'
 import { imageText } from './image-text'
-import type { GalleryState } from './folders'
+import type { GalleryState } from '../folders/folders'
 import { ImageLinks, useImages } from './images'
 import { Viewer } from './viewer'
 import { SignedImage } from './signed-image'
-import { Tools } from './tools'
-import { organizeText } from './organize-text'
+import { Tools } from '../organize/tools'
+import { organizeText } from '../organize/organize-text'
 import './images.scss'
-import './organize.scss'
+import '../organize/organize.scss'
 
 export function Images({
   gallery,

@@ -1,6 +1,6 @@
 # GoFurry Workspace
 
-[Workspace](../apps/workspace/) is a client-rendered React application for personal resources. Its [entry](../apps/workspace/src/main.tsx) owns the header, navigation drawer and gallery. The gallery manages private folders and [private image uploads](gallery-storage.md). Selecting or dropping images captures the current folder. All images and Root both upload to the virtual root. Upload progress and retry state live only in the signed-in tab.
+[Workspace](../apps/workspace/) is a client-rendered React application for personal resources. The [app](../apps/workspace/src/app/App.tsx) opens Overview without gallery requests. The [shell](../apps/workspace/src/app/shell/Shell.tsx) pairs the header with one contextual sidebar or drawer. The [gallery](../apps/workspace/src/features/gallery/GallerySession.tsx) loads on first visit. Its in-memory upload queue survives navigation to Overview. A new session or a document reload discards it. The gallery manages private folders and [private image uploads](gallery-storage.md). Selecting or dropping images captures the current folder. All images and Root both upload to the virtual root. Upload progress and retry state live only in the signed-in tab.
 
 ## Run and verify
 
@@ -13,7 +13,7 @@ Web mounts Workspace's Vite middleware during development. In production the [Ni
 
 ## Gallery and folders
 
-`/workspace/` shows all images across folders. It has an empty state until image assets exist. `?folder=root` selects the virtual root and `?folder=<uuid>` opens a folder. The root has no database row. Creating from All images places the folder at the root. One in-memory snapshot drives the tree, breadcrumbs and direct children. On a successful write the client reloads it. Deleting the current branch returns to its surviving parent. A missing bookmark falls back to root. A session change discards the snapshot, pending requests and drafts.
+Legacy `/workspace/?folder=…` links redirect to the gallery with their query intact. `/workspace/gallery/` shows all images across folders. It has an empty state until image assets exist. `?folder=root` selects the virtual root and `?folder=<uuid>` opens a folder. The root has no database row. Creating from All images places the folder at the root. One in-memory snapshot drives the tree, breadcrumbs and direct children. On a successful write the client reloads it. Deleting the current branch returns to its surviving parent. A missing bookmark falls back to root. A session change discards the snapshot, pending requests and drafts.
 
 The grid reserves space from display dimensions and loads thumbnails near the viewport. Load more appends the next cursor page. Open a picture to request its preview. Use the arrow keys to navigate, +/− to zoom and Escape to close. The information panel includes the folder, optional external source, download, move and permanent delete actions. On narrow screens open it with the information button. Only an explicit original view or download requests original access. See [private reads](gallery-storage.md#private-reads) for expiry and caching.
 
@@ -48,4 +48,4 @@ Invalid input returns 400 (`invalid_request`, `invalid_folder_name`). Unknown an
 
 Main and Start link to Workspace from their signed-in menus. One [shared account reader](../packages/account/current.ts) checks the foreground session. Only a signed [profile](accounts.md#membership) opens the gallery. Sign-in preserves the path, query and fragment. The account menu links to the localized account page on Main. Recovery also goes there. Sign-out uses the current session tag and broadcasts invalidation through the shared client. No profile or tier is embedded in HTML or saved in local preferences.
 
-The independent [preferences](../apps/workspace/src/preferences.ts) use `gofurry.workspace.locale` and `gofurry.workspace.theme`. Defaults follow the browser language and system appearance. Keep the pre-paint theme key in sync with [index.html](../apps/workspace/index.html). The shared cookie notice uses the existing site-wide acknowledgement.
+The independent [preferences](../apps/workspace/src/i18n/preferences.ts) use `gofurry.workspace.locale` and `gofurry.workspace.theme`. Defaults follow the browser language and system appearance. Keep the pre-paint theme key in sync with [index.html](../apps/workspace/index.html). The shared cookie notice uses the existing site-wide acknowledgement.

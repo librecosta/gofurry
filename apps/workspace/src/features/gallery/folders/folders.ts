@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { galleryPath } from '../../../app/routes/paths'
 import { AccountError, request, write } from '@gofurry/account/client'
 
 export type Folder = { id: string; parent_id: string | null; name: string }
@@ -6,7 +7,7 @@ export type Action = { kind: 'create' } | { kind: 'rename' | 'move' | 'delete'; 
 const endpoint = 'gallery/folders'
 export const root = 'root'
 const selection = () => new URLSearchParams(location.search).get('folder')
-export const path = (id: string | null) => id === null ? '/workspace/' : '/workspace/?folder=' + encodeURIComponent(id)
+export const path = (id: string | null) => id === null ? galleryPath : galleryPath + '?folder=' + encodeURIComponent(id)
 
 function indexFolders(rows: Folder[]) {
   const byId = new Map(rows.map(row => [row.id, row]))
@@ -34,7 +35,11 @@ function indexFolders(rows: Folder[]) {
 
 export type GalleryState = ReturnType<typeof useGallery>
 
-// The shell is keyed by session tag. Never transfer a request or draft to another login.
+export function sessionError(reason: unknown) {
+  return reason instanceof AccountError &&
+    (reason.status === 401 || reason.status === 403 || reason.message === 'session_changed')
+}
+
 export function useGallery(tag: string | undefined, refresh: () => Promise<unknown>) {
   const [rows, setRows] = useState<Folder[]>()
   const [failed, setFailed] = useState(false)
@@ -67,7 +72,7 @@ export function useGallery(tag: string | undefined, refresh: () => Promise<unkno
   }, [rows, current, crumbs, folder])
 
   function sessionChanged(reason: unknown) {
-    if (!(reason instanceof AccountError) || !(reason.status === 401 || reason.status === 403 || reason.message === 'session_changed')) return false
+    if (!sessionError(reason)) return false
     setRows(undefined)
     setAction(undefined)
     setFailed(true)

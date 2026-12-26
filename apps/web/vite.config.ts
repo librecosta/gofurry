@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { startDocument, startRedirect } from './server/start-document.ts'
-import { workspaceHeaders, workspaceRedirect } from './server/workspace-document.ts'
+import { isWorkspacePage, workspaceHeaders, workspaceRedirect } from './server/workspace-document.ts'
 import { request } from 'node:http'
 import { fileURLToPath } from 'node:url'
 import { catalogVisitor, devReadClientHeader, isLoopbackHostname, webConfig } from './src/web-config.server.ts'
@@ -52,7 +52,7 @@ export default defineConfig(({ command }) => {
               const redirect = startRedirect(url) ?? workspaceRedirect(url)
               if (redirect) { res.writeHead(308, redirect); res.end(); return }
               if (url.pathname.startsWith('/workspace/')) {
-                if (url.pathname === '/workspace/') {
+                if (isWorkspacePage(url.pathname) || url.pathname === '/workspace/lab/ui/') {
                   const html = await workspace.transformIndexHtml('/workspace/', readFileSync(workspaceRoot + 'index.html', 'utf8'))
                   res.writeHead(200, workspaceHeaders)
                   res.end(html)

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Locale } from './preferences'
-import { galleryText } from './gallery-text'
+import type { Locale } from '../../../i18n/preferences'
+import { galleryText } from '../folders/gallery-text'
 import { imageText } from './image-text'
 import type { Collection, Picture, Use } from './images'
 

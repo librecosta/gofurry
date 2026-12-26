@@ -47,6 +47,7 @@
 
 * { box-sizing: border-box; }
 body, h1, h2, p { margin: 0; }
+:where([data-workspace-header], [data-workspace-drawer], .gallery, .library, .editor, .viewer, .message, .popup) {
 button, a, .item {
   color: inherit;
   background: none;
@@ -62,36 +63,18 @@ button, a, .item {
   justify-content: center;
   gap: 9px;
 }
+}
 :focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
 svg { width: 20px; height: 20px; flex: none; }
-button { min-width: 40px; min-height: 40px; }
-button:hover, button[data-popup-open], .products a:hover, .item[data-highlighted] {
+:where([data-workspace-header], [data-workspace-drawer], .gallery, .library, .editor, .viewer, .message, .popup) button { min-width: 40px; min-height: 40px; }
+:where([data-workspace-header], [data-workspace-drawer], .gallery, .library, .editor, .viewer, .message, .popup) :is(button:hover, button[data-popup-open]), .item[data-highlighted] {
   background: var(--hover);
   color: var(--text);
 }
 #root { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
 
-header, .products, .tools, .account, .heading, .heading span, .drawer > div { display: flex; align-items: center; }
-header {
-  min-height: 66px;
-  padding: 0 24px;
-  border-bottom: 1px solid var(--divider);
-  color: var(--text-secondary);
-}
-.brand {
-  font-size: 17px;
-  letter-spacing: -.5px;
-  gap: 5px;
-  strong { color: var(--text); font-weight: 740; }
-  img { width: 34px; margin-right: 5px; }
-}
-.products {
-  gap: 4px;
-  a { padding: 9px 12px; gap: 7px; }
-  svg { width: 18px; height: 18px; }
-}
-header .products { margin-left: 32px; }
-.tools { margin-left: auto; gap: 4px; }
+
+.account, .heading, .heading span { display: flex; align-items: center; }
 .account {
   gap: 16px;
   margin-left: 12px;
@@ -144,8 +127,6 @@ bdi { max-width: 12em; overflow: hidden; text-overflow: ellipsis; white-space: n
   small { color: var(--text-secondary); font-weight: 400; }
 }
 
-.layout { display: grid; grid-template-columns: clamp(214px, 18vw, 264px) minmax(0, 1fr); flex: 1; }
-aside { background: var(--rail); border-right: 1px solid var(--divider); padding: 20px 14px; }
 .library > a {
   width: 100%;
   min-height: 42px;
@@ -183,22 +164,7 @@ main { flex: 1; display: flex; flex-direction: column; padding: 23px 32px; }
   margin: 0 auto 20px;
   filter: drop-shadow(0 8px 9px rgb(25 18 15 / 9%)) drop-shadow(0 2px 2px rgb(25 18 15 / 7%));
 }
-.drawer-trigger { display: none; }
 .backdrop { position: fixed; inset: 0; z-index: 10; background: #10131a66; }
-.drawer {
-  position: fixed;
-  inset: 0 auto 0 0;
-  width: min(300px, 88vw);
-  padding: 12px 14px;
-  z-index: 11;
-  overflow: auto;
-  background: var(--rail);
-  > div { justify-content: space-between; margin: 0 0 18px 12px; }
-  h2 { font-size: 17px; }
-  .products { flex-direction: column; align-items: stretch; margin-top: 14px; }
-  a { justify-content: flex-start; min-height: 44px; }
-}
-
 // On short or narrow screens the fixed notice would cover the sign-in action.
 @media (max-width: 840px), (max-height: 660px) {
   #root > [data-surface=workspace] {
@@ -210,27 +176,16 @@ main { flex: 1; display: flex; flex-direction: column; padding: 23px 32px; }
   .message { padding-block: 16px; }
   .prints { display: none; }
 }
+
 @media (max-width: 840px) {
-  header { min-height: 60px; padding: 0 12px; }
-  .drawer-trigger { display: inline-flex; margin-right: 6px; }
-  header .products, aside { display: none; }
-  .layout { grid-template-columns: minmax(0, 1fr); }
   main { padding: 20px; }
 }
 @media (max-width: 600px) {
-  header { padding: 0 8px; }
-  .brand { font-size: 16px; color: var(--text); font-weight: 650; }
-  .brand img { width: 28px; margin-right: 2px; }
-  .brand strong, .account bdi, .account button > svg, .account::before { display: none; }
+  .account bdi, .account button > svg, .account::before { display: none; }
   .account { margin-left: 3px; }
   .account button { padding: 0; }
-  .tools { gap: 0; }
   .heading { gap: 12px; h1 { font-size: 23px; } }
   @media (min-height: 641px) { .message { padding-bottom: max(40px, 10vh); } }
   .prints { width: 164px; }
   .item { min-height: 44px; }
-}
-@media (max-width: 340px) {
-  .drawer-trigger { margin-right: 0; }
-  .brand img { width: 22px; margin-right: 0; }
 }

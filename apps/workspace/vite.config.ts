@@ -1,4 +1,5 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
+import { isWorkspacePage, workspaceRedirect } from './src/app/routes/paths'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
@@ -9,6 +10,26 @@ export default defineConfig({
   appType: 'mpa',
   plugins: [
     react(),
+    {
+      name: 'workspace-pages',
+      apply: 'serve',
+      configureServer(server) {
+        if (server.config.server.middlewareMode) return
+        server.middlewares.use((req, res, next) => {
+          const url = new URL(req.url ?? '/', 'http://localhost')
+          const redirect = workspaceRedirect(url)
+          if (redirect) {
+            res.writeHead(308, redirect)
+            res.end()
+            return
+          }
+          if (isWorkspacePage(url.pathname) || url.pathname === '/workspace/lab/ui/') {
+            req.url = '/workspace/index.html' + url.search
+          }
+          next()
+        })
+      },
+    },
     process.env.GOFURRY_UPDATE_NOTICES === '1' && {
       name: 'workspace-notice-inputs',
       apply: 'build',

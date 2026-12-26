@@ -84,7 +84,7 @@ async function setup(page: Page, count = 3) {
     expect(r.request().headers().referer).toBeUndefined()
     return r.fulfill({ body, contentType: 'image/png' })
   })
-  await page.goto('/workspace/')
+  await page.goto('/workspace/gallery/')
   await expect(page.locator('.photos img').first()).toBeVisible()
   return {
     access,

@@ -7,14 +7,14 @@ import { FolderIcon } from '@phosphor-icons/react/dist/csr/Folder'
 import { FolderPlusIcon } from '@phosphor-icons/react/dist/csr/FolderPlus'
 import { ImagesSquareIcon } from '@phosphor-icons/react/dist/csr/ImagesSquare'
 import { LockSimpleIcon } from '@phosphor-icons/react/dist/csr/LockSimple'
-import { copy, type Locale } from './preferences'
-import { galleryText } from './gallery-text'
-import { path, root, type Folder, type GalleryState } from './folders'
-import { Prints } from './prints'
-import { Uploads, useUploads } from './uploads'
-import { ImageLinks } from './images'
-import { Images } from './images-grid'
-import { imageText } from './image-text'
+import { copy, type Locale } from '../../i18n/preferences'
+import { galleryText } from './folders/gallery-text'
+import { path, root, type Folder, type GalleryState } from './folders/folders'
+import { Prints } from '../../ui/prints'
+import { Uploads, type useUploads } from './uploads/uploads'
+import { ImageLinks } from './images/images'
+import { Images } from './images/images-grid'
+import { imageText } from './images/image-text'
 import './gallery.scss'
 
 type Props = { gallery: GalleryState; locale: Locale; close?: () => void }
@@ -146,17 +146,16 @@ function Editor({ gallery, locale }: Props) {
   </Dialog.Root>
 }
 
-export function Gallery(props: Props) {
+export function Gallery(props: Props & { queue: ReturnType<typeof useUploads> }) {
   const { gallery, locale } = props
-  const queue = useUploads(gallery)
+  const { queue } = props
   const links = useRef<ImageLinks | null>(null)
   links.current ??= new ImageLinks()
   const { current, folder, crumbs, loaded, failed, tree } = gallery
   const text = galleryText[locale]
   const labels = copy[locale]
   const children = current ? tree.children.get(current) : undefined
-  return <div className="layout">
-    <aside><Library {...props} /></aside>
+  return <>
     <main className="gallery">
       {folder && <nav className="crumbs" aria-label={text.breadcrumbs}>
         <a {...link(props, root)}>{text.root}</a>
@@ -189,5 +188,5 @@ export function Gallery(props: Props) {
         </>}
     </main>
     <Editor {...props} />
-  </div>
+  </>
 }

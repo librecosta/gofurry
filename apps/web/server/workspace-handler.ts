@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { defineMiddleware } from 'nitro'
 import template from 'virtual:workspace-html'
-import { workspaceHeaders, workspaceRedirect } from './workspace-document'
+import { isWorkspacePage, workspaceHeaders, workspaceRedirect } from './workspace-document'
 
 const bootstrap = template.match(/<script>([\s\S]+?)<\/script>/)?.[1]
 if (!bootstrap) throw new Error('Workspace theme bootstrap missing')
@@ -13,7 +13,7 @@ export default defineMiddleware(event => {
   if (redirect) return new Response(null, { status: 308, headers: redirect })
   const { pathname } = event.url
   if (!pathname.startsWith('/workspace/') || pathname.startsWith('/workspace/assets/')) return
-  if (pathname !== '/workspace/') return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } })
+  if (!isWorkspacePage(pathname)) return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } })
   return new Response(template, {
     headers: {
       ...workspaceHeaders,

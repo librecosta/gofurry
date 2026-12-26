@@ -116,9 +116,6 @@
   [type=submit] { background: var(--text); color: var(--surface); }
   [data-danger=true] { background: #b63920; color: white; }
 }
-@media (min-width: 841px) {
-  aside { position: sticky; top: 0; max-height: 100vh; overflow: auto; }
-}
 @media (max-width: 840px) {
   .branch { grid-template-columns: 34px minmax(0, 1fr) 40px; }
   .branch button { min-height: 44px; }

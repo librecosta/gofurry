@@ -1,9 +1,9 @@
 import { useState } from 'react'
-import type { Collection, Picture } from './images'
+import type { Collection, Picture } from '../images/images'
 import { organizeText } from './organize-text'
-import { galleryText } from './gallery-text'
+import { galleryText } from '../folders/gallery-text'
 import { problem, type Tag } from './organize'
-import type { Locale } from './preferences'
+import type { Locale } from '../../../i18n/preferences'
 
 export type ToolProps = { collection: Collection; locale: Locale }
 export function Failure({ collection, locale, error }: { error: string } & ToolProps) {

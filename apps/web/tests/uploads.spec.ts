@@ -253,3 +253,30 @@ test('reject over-limit files before decode and preserve transparency and orient
     else expect(red).toBeGreaterThan(blue)
   }
 })
+
+test('an active upload outlives the gallery view but never the login', async ({ page }) => {
+  const f = await fixture(page)
+  let resume!: () => void
+  const blocked = new Promise<void>(resolve => { resume = resolve })
+  await page.route(edge, async route => {
+    await blocked
+    await route.fallback()
+  }, { times: 1 })
+  await select(page).setInputFiles(file('still.png'))
+  await expect(page.getByRole('progressbar')).toBeVisible()
+  await page.getByRole('link', { name: 'Back to overview' }).click()
+  await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible()
+  resume()
+  await expect.poll(() => f.transfers.length).toBe(3)
+  await page.getByRole('link', { name: 'Gallery', exact: true }).click()
+  await expect(page.getByText('Uploaded', { exact: true })).toBeVisible()
+  expect(f.requests).toHaveLength(1)
+  expect(f.requests[0].folder_id).toBe('album')
+  await page.getByRole('link', { name: 'Back to overview' }).click()
+  const changed = page.waitForResponse('**/api/v1/me')
+  await f.change()
+  await changed
+  await page.getByRole('link', { name: 'Gallery', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Upload images' })).toBeEnabled()
+  await expect(page.locator('.uploads li')).toHaveCount(0)
+})

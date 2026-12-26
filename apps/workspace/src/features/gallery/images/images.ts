@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { AccountError, request, write } from '@gofurry/account/client'
-import type { GalleryState } from './folders'
-import { initialFilters, useLibrary, useSelection } from './organize'
+import type { GalleryState } from '../folders/folders'
+import { initialFilters, useLibrary, useSelection } from '../organize/organize'
 
 export type Link = { url: string; expires_at: string }
 export type Picture = {
