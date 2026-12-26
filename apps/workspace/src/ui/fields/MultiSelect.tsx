@@ -29,7 +29,6 @@ export type MultiSelectProps = CandidateProps & {
   removeLabel?: (label: string) => string
   action?: CandidateAction
   persistent?: boolean
-  // Temporary comparison of selected-value placement in the gallery.
   layout?: 'inline' | 'detached'
 }
 
@@ -50,7 +49,7 @@ export function MultiSelect({
   removeLabel = label => 'Remove ' + label,
   action,
   persistent = false,
-  layout = 'inline',
+  layout = 'detached',
   ref,
   size = 'md',
   variant = 'filled',
@@ -62,7 +61,9 @@ export function MultiSelect({
   const full = maxSelected !== undefined && ids.length >= maxSelected
   const locked = props.disabled || props.readOnly
   const detached = layout === 'detached'
-  const anchor = useRef<HTMLDivElement>(null)
+  const group = useRef<HTMLDivElement>(null)
+  const editor = useRef<HTMLDivElement>(null)
+  const anchor = detached ? editor : group
   const tokens = useRef<HTMLDivElement>(null)
   const composing = useRef(false)
   const keyboardAction = useRef(false)
@@ -89,7 +90,6 @@ export function MultiSelect({
     full && !chosen.has(item.value) ? { ...item, disabled: true } : item,
   )
   if (action && !full && !locked) items.push(action)
-  // Anchor the floating list beyond the whole selection, including detached chips.
   const root = useCandidates(props, items, anchor)
   const { contains } = Base.useFilter({ multiple: true })
   const wasOpen = useRef(root.open)
@@ -193,7 +193,7 @@ export function MultiSelect({
         {control => (
           <div className={fields.field} data-size={size}>
             <Base.InputGroup
-              ref={anchor}
+              ref={group}
               {...(!detached && state)}
               className={detached ? styles.detached : fields.control + ' ' + styles.inline}
               onPointerDownCapture={() => setPending(undefined)}
@@ -236,7 +236,7 @@ export function MultiSelect({
                     </Base.Chip>
                   ))}
                 </div>
-                <div {...(detached ? state : { className: styles.editor })}>
+                <div ref={editor} {...(detached ? state : { className: styles.editor })}>
                   <Base.Input
                     {...control}
                     ref={selection.root}
@@ -287,6 +287,7 @@ export function MultiSelect({
             </Base.InputGroup>
             <CandidateList
               {...props}
+              anchor={anchor}
               label={control['aria-label'] ?? props.label}
               labelledBy={control['aria-labelledby']}
               persistent={persistent && !locked}

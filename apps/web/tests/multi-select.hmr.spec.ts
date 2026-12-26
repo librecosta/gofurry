@@ -6,8 +6,8 @@ const list = (p: Page) => p.getByRole('listbox')
 const panel = (p: Page) => list(p).locator('..')
 const option = (p: Page, name: string) => p.getByRole('option', { name, exact: true })
 const box = async (el: Locator) => (await el.boundingBox())!
-const a = (p: Page) => field(p, 'A · Inline')
-const b = (p: Page) => field(p, 'B · Detached')
+const inline = (p: Page) => field(p, 'Inline')
+const detached = (p: Page) => field(p, 'Detached')
 const group = (input: Locator) => input.locator('xpath=ancestor::*[@role="group"][1]')
 const chips = (input: Locator) => group(input).locator('[data-removable]')
 const remove = (input: Locator, label: string) =>
@@ -25,19 +25,19 @@ test.describe('Workspace UI Gallery MultiSelect', () => {
   test.beforeEach(async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto('/workspace/lab/ui/#multi-select')
-    await expect(a(page)).toBeVisible()
+    await expect(inline(page)).toBeVisible()
     await page.evaluate(() => document.fonts.ready)
   })
 
   test('shared ordered selection, independent query, continuous picks and toggles', async ({ page }) => {
-    const input = a(page),
-      other = b(page)
+    const input = inline(page),
+      other = detached(page)
     await preset(page, 0)
     await expect(chips(input)).toHaveCount(0)
     await expect(input).toHaveAccessibleDescription('0 / 20')
     await input.click()
     await expect(list(page)).toHaveAttribute('aria-multiselectable', 'true')
-    await expect(list(page)).toHaveAccessibleName('A · Inline')
+    await expect(list(page)).toHaveAccessibleName('Inline')
     await expect(input).toHaveAttribute('aria-controls', (await list(page).getAttribute('id'))!)
     await option(page, 'Wolf').click()
     await option(page, 'Fox').click()
@@ -53,13 +53,15 @@ test.describe('Workspace UI Gallery MultiSelect', () => {
     await expect(list(page)).toBeVisible()
     await expect(chips(input)).toHaveText(['Fox', 'Wolf'])
     await input.fill('Snow')
-    await page.locator('input[aria-label="B · Detached"]').click()
-    await expect(page.locator('input[aria-label="A · Inline"]')).toHaveValue('')
+    await page.locator('input[aria-label="Detached"]').click()
+    await expect(page.locator('input[aria-label="Inline"]')).toHaveValue('')
     await expect(other).toBeFocused()
     await expect(list(page)).toHaveCount(1)
     await expect(chips(other)).toHaveText(['Fox', 'Wolf'])
+    await other.press('Escape')
     await remove(other, 'Fox').click()
     await expect(other).toBeFocused()
+    await other.click()
     await expect(list(page)).toBeVisible()
     await option(page, 'Tiger').click()
     await other.press('Escape')
@@ -160,7 +162,7 @@ test.describe('Workspace UI Gallery MultiSelect', () => {
   })
 
   test('normal editing, two deliberate presses, key repeat, chip and option navigation', async ({ page }) => {
-    const input = a(page),
+    const input = inline(page),
       pending = page.locator('[data-pending]')
     await input.click()
     await page.keyboard.type('snow l')
@@ -206,17 +208,17 @@ test.describe('Workspace UI Gallery MultiSelect', () => {
     await expect(page.locator(':focus')).toBeVisible()
     await input.focus()
     await input.fill('abc')
-    await input.press('Tab')
-    await expect(b(page)).toBeFocused()
+    await input.press('Shift+Tab')
+    await expect(detached(page)).toBeFocused()
     await expect(input).toHaveValue('')
-    await b(page).press('Shift+Tab')
+    await detached(page).press('Tab')
     await expect(input).toBeFocused()
   })
 
   test('scrolling stays put on toggles, only the editor follows the last chip', async ({ page }) => {
     await page.setViewportSize({ width: 960, height: 820 })
     await preset(page, 20)
-    const input = a(page)
+    const input = inline(page)
     await input.click()
     await expect(panel(page)).toHaveCSS('opacity', '1')
     const row = option(page, '森林')
@@ -239,7 +241,7 @@ test.describe('Workspace UI Gallery MultiSelect', () => {
 
   test('19 to 20 blocks additions only and removal restores the current results', async ({ page }) => {
     await preset(page, 20)
-    const input = b(page)
+    const input = inline(page)
     await input.click()
     await expect(input).toHaveAccessibleDescription(/Choose up to 20 tags.*20 \/ 20/)
     await expect(input).not.toHaveAttribute('aria-invalid', 'true')
@@ -258,7 +260,7 @@ test.describe('Workspace UI Gallery MultiSelect', () => {
     await input.fill('Tiger')
     await expect(option(page, 'Tiger')).toHaveAttribute('aria-selected', 'true')
     await input.press('Escape')
-    await expect(chips(a(page))).toHaveCount(19)
+    await expect(chips(detached(page))).toHaveCount(19)
   })
 
   test('field states prevent editing and associate errors and descriptions', async ({ page }) => {
@@ -407,20 +409,23 @@ test.describe('Workspace UI Gallery MultiSelect', () => {
   test('responsive layout, editable targets, detached anchor, focus and motion', async ({ page }) => {
     for (const theme of ['light', 'dark']) {
       await page.goto('/workspace/lab/ui/?appearance=' + theme + '#multi-select')
-      const input = a(page),
-        other = b(page)
+      const input = inline(page),
+        other = detached(page)
       await page.setViewportSize({ width: 960, height: 850 })
       await preset(page, 0)
       expect((await box(group(input))).height).toBe(32)
       expect((await box(group(other))).height).toBe(32)
-      for (const count of [3, 8, 20]) {
+      let top: number | undefined
+      for (const count of [0, 3, 8, 20]) {
         await preset(page, count)
         await expect(chips(input)).toHaveCount(count)
         await expect(chips(other)).toHaveCount(count)
         expect((await box(other.locator('..'))).height).toBe(32)
         expect((await box(input)).width).toBeGreaterThanOrEqual(88)
-        expect((await box(chips(input).first())).height).toBe(24)
-        expect((await box(remove(other, 'Wolf'))).width).toBe(24)
+        if (count) {
+          expect((await box(chips(input).first())).height).toBe(24)
+          expect((await box(remove(other, 'Wolf'))).width).toBe(24)
+        }
         if (count > 3) expect((await box(group(input))).height).toBeGreaterThan(36)
         if (count === 20) {
           expect((await box(group(input))).height).toBeLessThanOrEqual(120)
@@ -430,12 +435,22 @@ test.describe('Workspace UI Gallery MultiSelect', () => {
         }
         await other.click()
         await expect(panel(page)).toHaveCSS('opacity', '1')
-        const anchor = await box(group(other)),
+        const anchor = await box(other.locator('..')),
           popup = await box(panel(page))
-        expect(popup.y >= anchor.y + anchor.height + 5 || popup.y + popup.height <= anchor.y - 5).toBe(true)
+        expect(popup.y - anchor.y - anchor.height).toBeCloseTo(6, 0)
+        expect(popup.x).toBeCloseTo(anchor.x, 0)
+        top ??= popup.y
+        expect(popup.y).toBe(top)
         expect(await panel(page).evaluate(el => !!el.closest('[data-workspace-design]'))).toBe(true)
         await expect(panel(page)).toHaveCSS('transform', 'none')
         await other.press('Escape')
+        await input.click()
+        await expect(panel(page)).toHaveCSS('opacity', '1')
+        const container = await box(group(input)),
+          inlineList = await box(panel(page))
+        expect(inlineList.y - container.y - container.height).toBeCloseTo(6, 0)
+        expect(inlineList.width).toBeCloseTo(container.width, 0)
+        await input.press('Escape')
       }
       const long = chips(field(page, 'Review tags')).first()
       expect(await long.locator('span').evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true)
@@ -443,14 +458,53 @@ test.describe('Workspace UI Gallery MultiSelect', () => {
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     }
     await page.emulateMedia({ forcedColors: 'active', reducedMotion: 'reduce' })
-    await b(page).click()
-    await b(page).press('Backspace')
+    await detached(page).click()
+    await detached(page).press('Backspace')
     await expect(page.locator('[data-pending]')).toHaveCSS('outline-style', 'solid')
     await expect(panel(page)).toHaveCSS('transition-duration', /^(0s|0\.001s)/)
-    await b(page).press('ArrowDown')
+    await detached(page).press('ArrowDown')
     await expect(list(page).locator('[data-highlighted]')).toHaveCSS('outline-style', 'solid')
   })
 
+  test('detached anchor tracks the visible field, flips and dismisses on clipping', async ({ page }) => {
+    const input = detached(page)
+    await preset(page, 0)
+    await input.click()
+    await expect(panel(page)).toHaveCSS('opacity', '1')
+    const { y } = await box(panel(page))
+    for (const name of [
+      'Wolf',
+      'Fox',
+      'Dragon',
+      'Tiger',
+      'Husky',
+      'Snow Leopard',
+      'Arctic Wolf',
+      'Landscape',
+    ]) {
+      await option(page, name).click()
+      expect((await box(panel(page))).y).toBe(y)
+    }
+    await expect(chips(input)).toHaveCount(8)
+    await page.setViewportSize({ width: 960, height: 355 })
+    await expect(panel(page)).toHaveAttribute('data-side', 'top')
+    const popup = await box(panel(page))
+    expect((await box(input.locator('..'))).y - popup.y - popup.height).toBeCloseTo(6, 0)
+    await input.press('Escape')
+    await expect(chips(input).first()).toBeVisible()
+    await page.setViewportSize({ width: 960, height: 800 })
+    const cleanup = await fixture(page)
+    const clipped = field(page, 'Clipped')
+    await clipped.click()
+    await expect(list(page)).toBeVisible()
+    await page.locator('#clip').evaluate(e => {
+      e.scrollTop = 60
+    })
+    await expect(clipped).not.toBeInViewport()
+    await expect(chips(clipped).first()).toBeInViewport()
+    await expect(list(page)).toHaveCount(0)
+    await cleanup.evaluate(unmount => unmount())
+  })
   test('in-panel list, search, continuous picks, discard and applied filters', async ({ page }) => {
     const filter = trigger(page),
       pop = dialog(page),
@@ -552,7 +606,7 @@ test.describe('Workspace UI Gallery MultiSelect', () => {
     test.use({ hasTouch: true, isMobile: true })
     test('390px taps, removal, touch scrolling and popover', async ({ page, context }) => {
       await page.setViewportSize({ width: 390, height: 844 })
-      const input = a(page)
+      const input = inline(page)
       await input.tap()
       await option(page, 'Tiger').tap()
       await option(page, 'Husky').tap()
@@ -571,10 +625,10 @@ test.describe('Workspace UI Gallery MultiSelect', () => {
       await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
       await expect.poll(() => panel(page).evaluate(el => el.scrollTop)).toBeGreaterThan(0)
       await input.press('Escape')
-      await b(page).tap()
+      await detached(page).tap()
       await option(page, 'Fox').tap()
-      await expect(chips(b(page))).toHaveCount(3)
-      await b(page).press('Escape')
+      await expect(chips(detached(page))).toHaveCount(3)
+      await detached(page).press('Escape')
       await trigger(page).tap()
       await option(page, 'Wolf').tap()
       await button(dialog(page), 'Apply').tap()

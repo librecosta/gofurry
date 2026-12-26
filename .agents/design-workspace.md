@@ -67,7 +67,7 @@ Use [Button and IconButton](../apps/workspace/src/ui/actions/Actions.tsx) for op
 - Use [MultiSelect](../apps/workspace/src/ui/fields/MultiSelect.tsx) for continuous search and selection of several entities. Combobox picks one. Preserve unique string IDs in selection order and submit one field per ID. An empty collection submits no values and fails required validation. Keep selected labels across result changes and supply selectedOptions for initial IDs outside the window. The caller owns request ordering and creation.
 - Adding clears the query and keeps the list open. Toggle a checked row or remove a chip without losing the query. Closing discards the search. Keep the Compact list in source order with trailing brand checks. Use Neutral Soft chips while editing and Brand Soft FilterChip for applied conditions. At maxSelected, show the count and block additions including creation. Preserve externally supplied values, search and removals.
 - Arrows navigate and Enter confirms. Left at the start reaches chips for keyboard removal. On empty input, Backspace marks the last chip before a second deliberate press removes it. Escape cancels that mark first. Give composition and ordinary editing priority. In a Popover, keep suggestions in flow or dismiss the floating list before the parent. Apply commits the draft, cancel or dismissal discards it.
-- Review #multi-select. Inline and Detached share selection, with independent search and focus. Both layouts await product review. TagPicker creation stays local to the Gallery and requires an explicit action.
+- Detached is the default. Anchor and observe the search field itself, 6 px from the list even when it covers chips below. Inline uses the entire editable container. Let floating lists flip and close when the anchor is clipped. Persistent results stay in flow. Review both layouts and the local TagPicker creation example at #multi-select.
 
 ## Selection controls
 
@@ -105,6 +105,14 @@ Use [Button and IconButton](../apps/workspace/src/ui/actions/Actions.tsx) for op
 - Use an optional 14 px semibold title, caption description and named close action. Supply aria-label without a title. Group related controls in the body and use ActionRow in an optional footer. Keep 16 px between sections and 8 px within a group. Scroll the body independently, keeping the header and footer accessible. Allow the whole panel to scroll if height is extremely limited.
 - The caller owns immediate settings or a draft copied on open and committed only on Apply. Use aria-expanded for the neutral open state. Keep any applied count separate from expansion.
 - Open without a text caret on pointer input. Give keyboard users a clear starting control, allow Tab to leave and restore the trigger on dismissal unless another target took focus. Portal nested menus and hints in design scope. Let Escape dismiss the inner layer first. Review #popover in the development gallery.
+
+## Dialogs
+
+- Use [Dialog](../apps/workspace/src/ui/floating/Dialog.tsx) for a focused modal task. Use SM (360 px) for confirmations, MD (440 px default) for short forms, LG (560 px) for several fields and XL (720 px) for batch review. Constrain even custom widths to the dynamic viewport with 24 px clearance, 16 px on small screens and room for safe areas.
+- Use opaque Elevated, a 12 px radius, inset divider, large shadow and 20 px padding. Pair a 16 px semibold title with an optional short description and named close action. Supply aria-label without a title. Space body groups 16 px apart and leave 20 px before the optional ActionRow. Scroll long bodies independently with header and footer visible. Allow whole-panel scrolling at very low heights.
+- Use Base UI for modal focus, background isolation and scroll lock. Focus the editable field for explicit edits and select the current name on rename. Return to the trigger or set finalFocus to a surviving target such as the menu button. Keep child portals in design scope and dismiss the top layer first on Escape. Keep native form submission, multiline editing and IME composition intact.
+- Use controlled ConfirmDialog for brief decisions. Name the action explicitly. For irreversible actions use alertdialog semantics, initial focus on Cancel, a danger button and no backdrop dismissal. The caller owns the draft, submission and recovery. Prevent repeated confirmation while pending, retain input on failure and offer an inline error and retry.
+- Fade the panel and backdrop together over 150 ms in and 100 ms out. Respect reduced motion. Review #dialog and #confirm-dialog. The Gallery comparison of Dim and Soft Blur awaits product selection.
 
 ## Interaction and review
 

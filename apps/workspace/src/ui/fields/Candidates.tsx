@@ -143,6 +143,7 @@ function Feedback({
 }
 
 export function CandidateList({
+  anchor,
   loading,
   loadingText,
   suggestionError,
@@ -157,6 +158,7 @@ export function CandidateList({
   labelledBy?: string
   check?: boolean
   match: string
+  anchor?: Base.Positioner.Props['anchor']
   persistent?: boolean
 }) {
   const content = (
@@ -195,7 +197,7 @@ export function CandidateList({
   if (persistent) return <div className={compact.panel + ' ' + styles.persistent}>{content}</div>
   return (
     <Base.Portal data-workspace-design="">
-      <Base.Positioner {...floatingPosition} align="start">
+      <Base.Positioner {...floatingPosition} anchor={anchor} align="start">
         <Base.Popup
           render={<FloatingSurface />}
           className={compact.panel + ' ' + picker.popup + ' ' + styles.popup}

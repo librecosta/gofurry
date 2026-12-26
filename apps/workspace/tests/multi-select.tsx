@@ -76,6 +76,7 @@ function Fixture() {
         />
         <MultiSelect label="Preset" name="preset" defaultValue={['b', 'c,d', 'b']} options={options} />
         <MultiSelect
+          layout="inline"
           label="External"
           name="external"
           defaultValue={['a']}
@@ -98,6 +99,7 @@ function Fixture() {
         <button type="reset">Revert</button>
       </form>
       <MultiSelect
+        layout="inline"
         label="Linked"
         name="linked"
         form="multi"
@@ -108,6 +110,10 @@ function Fixture() {
         selectedOptions={[extra]}
         action={action}
       />
+      <div id="clip" style={{ height: 90, overflow: 'auto' }}>
+        <MultiSelect label="Clipped" defaultValue={['a']} options={options} />
+        <div style={{ height: 100 }} />
+      </div>
       <button onClick={() => setIds(['z', 'a', 'b', 'z'])}>Replace</button>
       <button onClick={() => input.current?.focus()}>Focus</button>
       <output id="changes">{JSON.stringify(changes)}</output>

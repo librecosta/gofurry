@@ -14,11 +14,11 @@
   }
 }
 .pair h2,
-.comparison h2 {
+.layouts h2 {
   font: var(--font-title-sm);
   color: var(--text-strong);
 }
-.comparison {
+.layouts {
   margin-block: var(--gap-24) var(--gap-32);
   .pair {
     margin-top: var(--gap-12);

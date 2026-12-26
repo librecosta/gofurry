@@ -10,7 +10,7 @@ import { Popover, PopoverClose } from '../ui/floating/Popover'
 import layout from './Containers.module.scss'
 import styles from './MultiSelectSamples.module.scss'
 
-const tags = [
+export const tags = [
   ['w', 'Wolf'],
   ['f', 'Fox'],
   ['d', 'Dragon'],
@@ -41,10 +41,10 @@ const tags = [
   ['ar', 'Archive'],
 ].map(([value, label]) => ({ value, label, disabled: value === 'ar' }))
 const limit = 20
-const initial = (count: number) => tags.slice(0, count).map(item => item.value)
+export const initialTags = (count: number) => tags.slice(0, count).map(item => item.value)
 const normalize = (s: string) => s.trim().normalize().toLowerCase()
 
-function labels(zh: boolean) {
+export function tagLabels(zh: boolean) {
   return {
     placeholder: zh ? '搜索标签' : 'Search tags',
     emptyText: zh ? '没有匹配的标签' : 'No matching tags',
@@ -54,13 +54,13 @@ function labels(zh: boolean) {
   }
 }
 
-function Comparison({ zh }: { zh: boolean }) {
-  const [value, update] = useState(() => initial(3))
+function Layouts({ zh }: { zh: boolean }) {
+  const [value, update] = useState(() => initialTags(3))
   const sizes = ['0', '3', '8', '20']
   const preset = sizes.find(n => Number(n) === value.length && value.every((id, i) => tags[i].value === id))
-  const props = { ...labels(zh), options: tags, value, onValueChange: update }
+  const props = { ...tagLabels(zh), options: tags, value, onValueChange: update }
   return (
-    <section className={styles.comparison}>
+    <section className={styles.layouts}>
       <div className={layout.inline}>
         <h2>{zh ? '已选标签布局' : 'Selected tags'}</h2>
         <SegmentedControl
@@ -68,17 +68,17 @@ function Comparison({ zh }: { zh: boolean }) {
           size="sm"
           value={preset ?? ''}
           options={sizes.map(value => ({ value, label: zh ? value + ' 个' : value }))}
-          onValueChange={n => update(initial(Number(n)))}
+          onValueChange={n => update(initialTags(Number(n)))}
         />
       </div>
       <div className={styles.pair}>
-        <MultiSelect {...props} label="A · Inline" />
-        <MultiSelect {...props} label="B · Detached" layout="detached" />
+        <MultiSelect {...props} label="Detached" />
+        <MultiSelect {...props} label="Inline" layout="inline" />
       </div>
       <p>
         {zh
-          ? '两侧同步选择。输入为空时，按两次退格键可移除最后一个标签。'
-          : 'Both fields share the selection. Press Backspace twice in an empty input to remove the last tag.'}
+          ? '输入为空时，按两次退格键可移除最后一个标签。'
+          : 'Press Backspace twice in an empty input to remove the last tag.'}
       </p>
     </section>
   )
@@ -122,7 +122,8 @@ function TagPicker({ zh }: { zh: boolean }) {
   }
   return (
     <MultiSelect
-      {...labels(zh)}
+      {...tagLabels(zh)}
+      layout="inline"
       label={zh ? '编辑标签' : 'Edit tags'}
       options={options}
       value={selected}
@@ -159,7 +160,7 @@ function TagFilters({ zh }: { zh: boolean }) {
   const [open, setOpen] = useState(false)
   const [mode, setMode] = useState<'persistent' | 'floating'>('persistent')
   const title = zh ? '筛选标签' : 'Filter tags'
-  const copy = labels(zh)
+  const copy = tagLabels(zh)
   return (
     <div className={styles.filters}>
       <div className={layout.inline}>
@@ -200,7 +201,6 @@ function TagFilters({ zh }: { zh: boolean }) {
           <MultiSelect
             {...copy}
             label={zh ? '标签' : 'Tags'}
-            layout="detached"
             options={tags}
             value={draft}
             onValueChange={edit}
@@ -242,7 +242,7 @@ export function MultiSelectSamples({ zh }: { zh: boolean }) {
   return (
     <article className={layout.page}>
       <h1>MultiSelect</h1>
-      <Comparison zh={zh} />
+      <Layouts zh={zh} />
       <div className={styles.pair}>
         <section>
           <h2>TagPicker</h2>
@@ -258,7 +258,7 @@ export function MultiSelectSamples({ zh }: { zh: boolean }) {
         <MultiSelect options={tags} label={zh ? '禁用' : 'Disabled'} disabled defaultValue={['sl', 'sn']} />
         <MultiSelect options={tags} label={zh ? '只读' : 'Read only'} readOnly defaultValue={['jp', 'yu']} />
         <MultiSelect
-          {...labels(zh)}
+          {...tagLabels(zh)}
           options={tags}
           label={zh ? '审核标签' : 'Review tags'}
           variant="outline"
