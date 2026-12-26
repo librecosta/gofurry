@@ -181,6 +181,9 @@ test('mobile keyboard navigation, independent appearance and language', async ({
   await button(page, '用户菜单').click()
   await expect(page.getByRole('menuitem', { name: '个人中心' })).toHaveAttribute('href', '/zh/account')
   await page.keyboard.press('Escape')
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  await expect(page.locator('.positioner')).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: '图库', exact: true })).toBeVisible()
   expect(await page.evaluate(() => Object.keys(localStorage).filter(k => !k.startsWith('gofurry.workspace.')))).toEqual(['gofurry.cookieNotice'])
   expect(violations).toEqual([])
   for (const width of [320, 390, 768, 1024, 1920]) {

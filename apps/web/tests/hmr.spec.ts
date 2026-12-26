@@ -229,6 +229,8 @@ test('SCSS Modules HMR and Fast Refresh preserve open state', async ({ page, req
   try {
     const html = await (await request.get('/')).text()
     expect(html).toContain('/src/styles/global.scss')
+    // The fixture origin differs from the developer's registered account origin.
+    await page.route('**/api/v1/me', route => route.fulfill({ json: { authenticated: false } }))
     await page.route(url => url.pathname === '/api/v1/advertising' && url.searchParams.get('placements') === 'home.lead,home.banner',
       route => route.fulfill({ json: [] }))
     await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -244,7 +246,9 @@ test('SCSS Modules HMR and Fast Refresh preserve open state', async ({ page, req
     await page.evaluate(() => { (window as unknown as { hmrMarker: boolean }).hmrMarker = true })
     await writeFile(stylesheet, originalCSS.replace('padding-block-start: var(--space-20)', 'padding-block-start: 48px'))
     await expect(home).toHaveCSS('padding-top', '48px', { timeout: 20_000 })
-    await writeFile(source, original.replace('{text.home}</h1>', 'GoFurry HMR verified</h1>'))
+    const probe = original.replace('{homeTitle[locale]}</h1>', 'GoFurry HMR verified</h1>')
+    expect(probe).not.toBe(original)
+    await writeFile(source, probe)
     await expect(page.getByRole('heading', { name: 'GoFurry HMR verified' })).toBeVisible()
     await expect(page.getByRole('dialog')).toBeVisible()
     expect(await page.evaluate(() => (window as unknown as { hmrMarker: boolean }).hmrMarker)).toBe(true)
@@ -253,4 +257,42 @@ test('SCSS Modules HMR and Fast Refresh preserve open state', async ({ page, req
     await writeFile(source, original)
     await writeFile(stylesheet, originalCSS)
   }
+})
+
+test('Workspace UI Gallery works on its own and keeps example preferences separate', async ({ page }) => {
+  const reads: string[] = []
+  page.on('request', req => {
+    if (new URL(req.url()).pathname.startsWith('/api/')) reads.push(req.method())
+  })
+  await page.goto('/workspace/lab/ui/#actions')
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'IconButton' })).toBeVisible()
+  const buttons = page.getByRole('button', { name: 'Primary', exact: true })
+  await expect(buttons).toHaveCount(2)
+  await buttons.first().focus()
+  await page.keyboard.press('Enter')
+  await expect(buttons.first()).toBeFocused()
+  await expect(buttons.first()).toHaveCSS('outline-style', 'solid')
+  await buttons.last().click()
+  await expect(page.getByText('Activations · 2')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Loading' }).last()).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Disabled' }).first()).toBeDisabled()
+  await page.getByRole('button', { name: 'Appearance' }).click()
+  await page.getByRole('menuitemradio', { name: 'Dark' }).click()
+  await page.getByRole('button', { name: 'Language' }).click()
+  await page.getByRole('menuitemradio', { name: '简体中文' }).click()
+  await page.getByRole('link', { name: '页面布局' }).click()
+  await page.getByRole('button', { name: '390 px' }).click()
+  const sample = page.frameLocator('iframe')
+  await expect(sample.locator('html')).toHaveCSS('color-scheme', 'dark')
+  await sample.getByRole('button', { name: '导航' }).click()
+  await expect(sample.getByRole('dialog').getByRole('link', { name: '图库' })).toBeVisible()
+  await page.setViewportSize({ width: 360, height: 800 })
+  for (const name of ['语义颜色', '账户入口', '导航', '间距与尺寸', '操作按钮']) {
+    await page.getByRole('link', { name, exact: true }).click()
+    await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360)
+  }
+  expect(await page.evaluate(() => localStorage.getItem('gofurry.workspace.theme'))).toBeNull()
+  expect(reads).toEqual([])
 })
