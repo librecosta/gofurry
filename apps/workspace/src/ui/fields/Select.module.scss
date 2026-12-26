@@ -1,0 +1,97 @@
+@use '../actions/states';
+
+.fill {
+  inline-size: 100%;
+}
+.content {
+  inline-size: max-content;
+  max-inline-size: min(100%, 320px);
+}
+.trigger[data-variant] {
+  --space: var(--gap-8);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  inline-size: 100%;
+  padding-block: 0;
+  gap: var(--space);
+  text-align: start;
+  color: var(--text-primary);
+  outline: none;
+  &:enabled:not([data-readonly]) {
+    cursor: pointer;
+  }
+  &[data-readonly] {
+    cursor: default;
+  }
+  svg {
+    inline-size: var(--symbol);
+    block-size: var(--symbol);
+    display: block;
+  }
+  &:enabled[data-invalid]:not([data-variant='outline']) {
+    border-color: var(--danger-border);
+  }
+  &:enabled[data-placeholder] .value,
+  &:enabled .caret {
+    color: var(--text-secondary);
+  }
+  &[aria-expanded='true'] .caret {
+    color: var(--text-primary);
+  }
+}
+[data-size='sm'] .trigger[data-variant] {
+  --space: var(--gap-6);
+}
+.trigger[data-variant='ghost'] {
+  &:enabled {
+    background-color: transparent;
+    &[data-invalid] {
+      color: var(--danger);
+    }
+    &:not([data-readonly]) {
+      @media (hover: hover) {
+        &:hover {
+          background-color: var(--action-ghost-hover);
+        }
+      }
+      &[aria-expanded='true'] {
+        background-color: var(--action-ghost-active);
+      }
+    }
+  }
+  &:focus-visible {
+    @include states.focus;
+  }
+}
+.value,
+.measure {
+  grid-area: 1 / 1;
+  min-inline-size: 0;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.value {
+  display: flex;
+  align-items: center;
+  gap: var(--space);
+}
+.text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+// Intrinsic sizing follows the font and options without measuring the DOM.
+.measure {
+  display: grid;
+  visibility: hidden;
+  > span {
+    grid-area: 1 / 1;
+    &[data-icon] {
+      padding-inline-start: calc(var(--symbol) + var(--space));
+    }
+  }
+}
+.popup[data-surface] {
+  min-inline-size: min(var(--anchor-width), var(--available-width));
+  max-inline-size: min(max(360px, var(--anchor-width)), var(--available-width));
+  max-block-size: min(280px, var(--available-height));
+}

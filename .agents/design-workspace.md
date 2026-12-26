@@ -48,6 +48,13 @@ Use [Button and IconButton](../apps/workspace/src/ui/actions/Actions.tsx) for op
 - Register shortcuts only in the owning page or local scope. SearchField never registers global keys. Supply a shortcut hint only for a working binding. Use [Kbd](../apps/workspace/src/ui/components/Kbd.tsx) for keyboard hints. Review #search-field.
 - [Textarea](../apps/workspace/src/ui/fields/Textarea.tsx) uses native scrolling and four rows by default. Choose vertical for manual resizing, auto for content fitting between rows and maxRows (default eight), or none for fixed height. Never combine manual and automatic sizing. Use showCount with maxLength for UTF-16 code units, preserve external excess values and keep counters out of live regions. Review #textarea.
 
+## Select
+
+- Use [Select](../apps/workspace/src/ui/fields/Select.tsx) for one value from a fixed list. Keep short, visible choices in RadioGroup, frequent switches in SegmentedControl and command options in MenuRadioGroup. Reserve search or typed input for Combobox and hierarchy for a tree picker.
+- Use Filled by default, Outline for a stronger boundary and Ghost for toolbars. Match TextField SM/MD (28/32 px, 13 px type, 14/16 px icons). Use Fill in forms and Content for a stable toolbar width. Reserve space for the longest label or placeholder and optional icon, cap the width and truncate only the trigger.
+- Supply unique string values, text labels and optional icons or disabled states. Group related options under named, nonselectable headings. A null or unmatched value shows the placeholder, omits the form entry and fails an editable required field. An empty string is a valid explicit choice, satisfies required and submits unchanged. Read-only fields stay focusable and submit. Disabled fields do neither. Controlled callers own reset.
+- Name the trigger through FieldFrame. Keep Focus B for fields and visible keyboard focus for Ghost. Open a non-modal listbox below the trigger using floatingPosition, with a 280 px height cap. Use Compact menu geometry, aligned icon columns, wrapping text and a trailing brand check independent of the current highlight. Preserve typeahead and arrow navigation. Enter confirms, Escape cancels navigation and restores focus. Inside a Popover, dismiss the list first and commit filter drafts only on Apply. Review #select and #popover.
+
 ## Selection controls
 
 - Use [Checkbox, Radio and RadioGroup](../apps/workspace/src/ui/choices/Choices.tsx) for independent flags and mutually exclusive form values respectively. Reserve switches for immediate on/off settings and segmented controls for switching views. Keep choices on the surrounding surface without individual cards.

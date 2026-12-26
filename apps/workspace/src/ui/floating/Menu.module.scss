@@ -104,7 +104,8 @@
   [data-disabled] & {
     color: inherit;
   }
-  [aria-checked='false'] & {
+  [aria-checked='false'] &,
+  [aria-selected='false'] & {
     visibility: hidden;
   }
 }

@@ -11,6 +11,7 @@ import { Checkbox, Radio, RadioGroup, Switch } from '../ui/choices/Choices'
 import { FilterChip } from '../ui/choices/FilterChip'
 import { SegmentedControl } from '../ui/choices/SegmentedControl'
 import { Slider } from '../ui/choices/Slider'
+import { Select } from '../ui/fields/Select'
 import { TextField } from '../ui/fields/TextField'
 import { SearchField } from '../ui/fields/SearchField'
 import { Menu, MenuItem } from '../ui/floating/Menu'
@@ -23,22 +24,29 @@ import styles from './PopoverSamples.module.scss'
 type Sample = { zh: boolean }
 const preview = photos.slice(0, 3)
 
-function Filters({ zh }: Sample) {
-  const [open, setOpen] = useState(false)
-  const [applied, setApplied] = useState<string[]>([])
-  const [draft, setDraft] = useState<string[]>([])
-  const title = zh ? '筛选图片' : 'Filter images'
-  const groups = [
-    {
-      label: zh ? '图片方向' : 'Orientation',
-      options: zh ? ['横屏', '竖屏', '正方形'] : ['Landscape', 'Portrait', 'Square'],
-    },
-    {
-      label: zh ? '图片来源' : 'Source',
-      options: zh ? ['官方', '社区', '私人', '本地'] : ['Official', 'Community', 'Private', 'Local'],
-    },
-    { label: zh ? '文件类型' : 'File type', options: ['JPEG', 'PNG', 'WebP', 'AVIF'] },
+export function fileTypes(zh: boolean) {
+  return [
+    { value: '', label: zh ? '全部类型' : 'All types' },
+    ...['JPEG', 'PNG', 'WebP', 'AVIF'].map(label => ({ value: 'image/' + label.toLowerCase(), label })),
   ]
+}
+
+const emptyFilters = { mime: '', criteria: [] as string[] }
+
+export function Filters({ zh }: Sample) {
+  const [open, setOpen] = useState(false)
+  const [applied, setApplied] = useState(emptyFilters)
+  const [draft, setDraft] = useState(emptyFilters)
+  const title = zh ? '筛选图片' : 'Filter images'
+  const orientation = zh ? '图片方向' : 'Orientation'
+  const source = zh ? '图片来源' : 'Source'
+  const count = applied.criteria.length + Number(applied.mime !== '')
+  function toggle(key: string) {
+    const criteria = draft.criteria.includes(key)
+      ? draft.criteria.filter(value => value !== key)
+      : [...draft.criteria, key]
+    setDraft({ ...draft, criteria })
+  }
   return (
     <Popover
       title={title}
@@ -51,12 +59,12 @@ function Filters({ zh }: Sample) {
       trigger={
         <Button icon={<FunnelSimpleIcon />}>
           {title}
-          {applied.length > 0 && <span className={styles.count}>{applied.length}</span>}
+          {count > 0 && <span className={styles.count}>{count}</span>}
         </Button>
       }
       footer={
         <div className={layout.inline}>
-          <Button variant="ghost" onClick={() => setDraft([])}>
+          <Button variant="ghost" onClick={() => setDraft(emptyFilters)}>
             {zh ? '重置' : 'Reset'}
           </Button>
           <ActionRow>
@@ -74,23 +82,40 @@ function Filters({ zh }: Sample) {
         </div>
       }
     >
-      {groups.map(({ label, options }, index) => (
-        <div key={label} className={styles.group} role="group" aria-label={label}>
-          <span className={styles.label}>{label}</span>
-          <div className={index === 2 ? styles.checks : styles.chips}>
-            {options.map((option, i) => {
-              const id = index + '-' + i
-              const checked = draft.includes(id)
-              const toggle = () => setDraft(checked ? draft.filter(value => value !== id) : [...draft, id])
-              return index === 2 ? (
-                <Checkbox key={id} label={option} checked={checked} onCheckedChange={toggle} />
-              ) : (
-                <FilterChip key={id} label={option} selected={checked} onSelect={toggle} />
-              )
-            })}
-          </div>
+      <div className={styles.group} role="group" aria-label={orientation}>
+        <span className={styles.label}>{orientation}</span>
+        <div className={styles.chips}>
+          {['landscape', 'portrait', 'square'].map((key, i) => (
+            <FilterChip
+              key={key}
+              label={(zh ? ['横屏', '竖屏', '正方形'] : ['Landscape', 'Portrait', 'Square'])[i]}
+              selected={draft.criteria.includes(key)}
+              onSelect={() => toggle(key)}
+            />
+          ))}
         </div>
-      ))}
+      </div>
+      <Select
+        label={zh ? '文件类型' : 'File type'}
+        value={draft.mime}
+        options={fileTypes(zh)}
+        onValueChange={mime => setDraft({ ...draft, mime })}
+      />
+      <div className={styles.group} role="group" aria-label={source}>
+        <span className={styles.label}>{source}</span>
+        <div className={styles.checks}>
+          {['official', 'community', 'private', 'local'].map((key, i) => (
+            <Checkbox
+              key={key}
+              label={
+                (zh ? ['官方', '社区', '私人', '本地'] : ['Official', 'Community', 'Private', 'Local'])[i]
+              }
+              checked={draft.criteria.includes(key)}
+              onCheckedChange={() => toggle(key)}
+            />
+          ))}
+        </div>
+      </div>
     </Popover>
   )
 }

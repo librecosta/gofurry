@@ -20,6 +20,7 @@ type Control = Pick<FieldProps, 'aria-label' | 'aria-labelledby' | 'aria-describ
 }
 
 export type FieldFrameProps = FieldProps & {
+  required?: boolean
   counter?: ReactNode
   children: (control: Control) => ReactNode
 }
@@ -34,6 +35,7 @@ export function FieldFrame({
   className,
   children,
   counter,
+  required,
   'aria-label': ariaLabel,
   'aria-labelledby': labelledBy,
   'aria-describedby': external,
@@ -54,6 +56,11 @@ export function FieldFrame({
       {label && (
         <label htmlFor={controlId} className={hideLabel ? styles.hidden : styles.label}>
           {label}
+          {required && (
+            <span className={styles.error} aria-hidden="true">
+              {' *'}
+            </span>
+          )}
         </label>
       )}
       {children({

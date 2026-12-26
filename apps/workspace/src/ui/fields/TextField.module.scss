@@ -37,7 +37,7 @@
       --line: #{$line}px;
     }
   }
-  &[data-size='sm'] .control {
+  &[data-size='sm'] .control:where(:not(button)) {
     gap: var(--gap-4);
   }
   .action {
@@ -70,7 +70,7 @@
   &[data-action] {
     padding-inline-end: var(--control-md);
   }
-  > span {
+  &:where(:not(button)) > span {
     display: flex;
     pointer-events: none;
     white-space: nowrap;
@@ -162,7 +162,7 @@
       cursor: inherit;
     }
   }
-  &[data-variant]:focus-within {
+  &[data-variant]:where(:not([data-variant='ghost'])):is(:focus-within, [aria-expanded='true']) {
     color: var(--text-primary);
     background-color: var(--edit-fill);
     border-color: var(--edit-line);
@@ -201,7 +201,7 @@
       &[data-disabled] {
         border-color: GrayText;
       }
-      &:focus-within {
+      &:is(:focus-within, [aria-expanded='true']) {
         outline: 2px solid Highlight;
         outline-offset: 1px;
         &::before,

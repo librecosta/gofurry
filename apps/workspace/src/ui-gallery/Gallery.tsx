@@ -35,6 +35,8 @@ import { Patterns } from './previews/Patterns'
 import { Behaviors } from './Behaviors'
 import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGlass'
 import { TextAlignLeftIcon } from '@phosphor-icons/react/dist/csr/TextAlignLeft'
+import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown'
+import { SelectSamples } from './SelectSamples'
 import { SearchFieldSamples } from './SearchFieldSamples'
 import { CheckSquareIcon } from '@phosphor-icons/react/dist/csr/CheckSquare'
 import { RadioButtonIcon } from '@phosphor-icons/react/dist/csr/RadioButton'
@@ -98,6 +100,7 @@ const groups = [
       ['text-field', 'TextField', '单行输入', TextTIcon],
       ['search-field', 'SearchField', '搜索输入', MagnifyingGlassIcon],
       ['textarea', 'Textarea', '多行输入', TextAlignLeftIcon],
+      ['select', 'Select', '下拉选择', CaretDownIcon],
       ['checkbox', 'Checkbox', '复选框', CheckSquareIcon],
       ['radio', 'Radio', '单选框', RadioButtonIcon],
       ['switch', 'Switch', '开关', ToggleRightIcon],
@@ -235,6 +238,8 @@ export default function Gallery() {
     <SearchFieldSamples zh={zh} />
   ) : key === 'textarea' ? (
     <TextareaSamples zh={zh} />
+  ) : key === 'select' ? (
+    <SelectSamples zh={zh} />
   ) : key === 'checkbox' ? (
     <CheckboxSamples zh={zh} />
   ) : key === 'radio' ? (
