@@ -31,10 +31,6 @@ button.chip,
   --chip-padding: var(--gap-10);
   --chip-icon: var(--icon-16);
   --chip-gap: var(--gap-4);
-  --chip-active: var(--selected);
-  @supports (color: color-mix(in srgb, black, white)) {
-    --chip-active: color-mix(in srgb, var(--selected) 92%, var(--text-primary));
-  }
   max-inline-size: 100%;
   min-inline-size: 0;
   min-block-size: var(--chip-height);
@@ -73,8 +69,8 @@ button.chip,
   }
   &[data-removable],
   &[aria-pressed='true'] {
-    background-color: var(--filter-surface, var(--chip-active));
-    color: var(--filter-ink, var(--text-strong));
+    background-color: var(--brand-soft);
+    color: var(--brand);
   }
   &[data-removable] {
     padding-inline-end: 0;
@@ -82,13 +78,11 @@ button.chip,
   &[aria-pressed='true']:not(:disabled) {
     @media (hover: hover) {
       &:hover {
-        background-color: var(--active);
-        background-color: color-mix(in srgb, var(--filter-surface, var(--chip-active)) 94%, currentColor);
+        background-color: color-mix(in srgb, var(--brand-soft) 94%, currentColor);
       }
     }
     &:active {
-      background-color: var(--divider);
-      background-color: color-mix(in srgb, var(--filter-surface, var(--chip-active)) 88%, currentColor);
+      background-color: color-mix(in srgb, var(--brand-soft) 88%, currentColor);
     }
   }
   &[data-disabled] {

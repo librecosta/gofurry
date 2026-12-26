@@ -13,6 +13,7 @@
   @include fields.colors($mode);
 
   @if $mode == dark {
+    --tooltip-foreground: var(--primary-foreground);
     --switch-track: #73777e;
     --switch-thumb: var(--text-primary);
     --switch-hover: var(--choice-border);
@@ -20,6 +21,7 @@
     --switch-pressed: var(--choice-border);
     --segment-indicator: #3a3c42;
   } @else {
+    --tooltip-foreground: var(--surface);
     --switch-track: var(--choice-border);
     --switch-thumb: var(--primary-foreground);
     --switch-hover: var(--text-muted);
@@ -52,6 +54,7 @@
 
 [data-workspace-design] {
   @include theme(light, palette.$light);
+  --tooltip-background: var(--primary);
   --control-border-strong: var(--text-muted);
   --focus-indicator: var(--brand);
   --scrollbar-thumb-active: var(--text-muted);

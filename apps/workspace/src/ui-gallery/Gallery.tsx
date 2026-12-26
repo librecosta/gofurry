@@ -47,6 +47,9 @@ import { CheckboxSamples, RadioSamples } from './ChoiceSamples'
 import { TextareaSamples } from './TextareaSamples'
 import { TextFieldSamples } from './TextFieldSamples'
 import { CardSamples } from './CardSamples'
+import { ChatTextIcon } from '@phosphor-icons/react/dist/csr/ChatText'
+import { FloatingSamples } from './FloatingSamples'
+import { TooltipSamples } from './TooltipSamples'
 import { SurfaceSamples } from './SurfaceSamples'
 import { ScrollExamples } from './ScrollExamples'
 import { NavigationDemo } from './NavigationDemo'
@@ -105,6 +108,7 @@ const groups = [
     pages: [
       ['surface', 'Surface', '表面', StackIcon],
       ['card', 'Card', '轻卡片', SquaresFourIcon],
+      ['floating-surface', 'Floating Surface', '浮层表面', StackIcon],
       ['scroll-area', 'ScrollArea', '滚动区域', ListBulletsIcon],
       ['shell', 'Workspace Shell', '工作台外壳', SidebarSimpleIcon],
     ],
@@ -112,7 +116,10 @@ const groups = [
   {
     en: 'Feedback',
     zh: '反馈',
-    pages: [['navigation-progress', 'NavigationProgress', '导航加载条', PathIcon]],
+    pages: [
+      ['tooltip', 'Tooltip', '工具提示', ChatTextIcon],
+      ['navigation-progress', 'NavigationProgress', '导航加载条', PathIcon],
+    ],
   },
   {
     en: 'Patterns',
@@ -157,6 +164,8 @@ export default function Gallery() {
   const embedded = ['gallery', 'files', 'shell'].includes(key)
   const legacy = 'legacy' in group
   const actions = group.en === 'Actions'
+  const componentPage =
+    actions || group.en === 'Forms' || ['surface', 'card', 'floating-surface', 'tooltip'].includes(key)
   useLayoutEffect(() => {
     const url = new URL(location.href)
     const initial = url.searchParams.get('appearance')
@@ -230,6 +239,10 @@ export default function Gallery() {
     <TextFieldSamples zh={zh} />
   ) : key === 'surface' ? (
     <SurfaceSamples zh={zh} />
+  ) : key === 'floating-surface' ? (
+    <FloatingSamples zh={zh} />
+  ) : key === 'tooltip' ? (
+    <TooltipSamples zh={zh} />
   ) : key === 'card' ? (
     <CardSamples zh={zh} />
   ) : key === 'colors' ? (
@@ -341,9 +354,7 @@ export default function Gallery() {
         <div
           className={styles.stage}
           data-workspace-design=""
-          data-gallery-preview={
-            actions || group.en === 'Forms' || key === 'surface' || key === 'card' ? undefined : ''
-          }
+          data-gallery-preview={componentPage ? undefined : ''}
           key={key}
         >
           {full && (

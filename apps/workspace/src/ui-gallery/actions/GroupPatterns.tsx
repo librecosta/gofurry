@@ -16,7 +16,7 @@ import { Button, IconButton } from '../../ui/actions/Actions'
 import { ButtonGroup, type ButtonGroupProps } from '../../ui/actions/ButtonGroup'
 import { SplitButton, type SplitButtonProps } from '../../ui/actions/SplitButton'
 import { ActionRow } from '../../ui/actions/ActionRow'
-import { Tooltip } from '../../ui/components/Tooltip'
+import { Tooltip } from '../../ui/floating/Tooltip'
 import { photos } from '../previews/photos'
 import styles from './Groups.module.scss'
 

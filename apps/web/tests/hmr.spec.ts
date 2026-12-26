@@ -1674,23 +1674,26 @@ test('Workspace UI Gallery segmented groups navigate independently and share nat
   expect(await data()).toEqual(defaults)
 })
 
-test('Workspace UI Gallery Slider keeps both palettes in step and aligns the thumb at each limit', async ({
-  page,
-}) => {
+test('Workspace UI Gallery Slider uses neutral ink and aligns the thumb at each limit', async ({ page }) => {
   await page.goto('/workspace/lab/ui/?appearance=light#slider')
-  const pair = page.getByRole('slider', { name: 'Thumbnail size' })
-  await expect(pair).toHaveCount(2)
-  const a = pair.first()
-  await expect(a).toHaveAttribute('aria-valuetext', '160 px')
-  await expect(a).toHaveAttribute('min', '64')
-  await expect(a).toHaveAttribute('max', '320')
-  await expect(a).toHaveAttribute('step', '8')
-  await a.press('ArrowRight')
-  await expect(pair.last()).toHaveValue('168')
-  await expect(a.locator('..')).toHaveCSS('outline-width', '2px')
-  await pair.last().press('End')
-  await expect(a).toHaveAttribute('aria-valuenow', '320')
-  await page.getByRole('slider', { name: 'Blur', exact: true }).first().press('Home')
+  const thumbnail = page.getByRole('slider', { name: 'Thumbnail size' })
+  await expect(thumbnail).toHaveCount(1)
+  await expect(page.locator('article')).not.toContainText('Brand')
+  await expect(thumbnail.locator('..')).toHaveCSS('background-color', 'rgb(41, 43, 48)')
+  await expect(thumbnail.locator('../..').locator(':scope > *').first()).toHaveCSS(
+    'background-color',
+    'rgb(41, 43, 48)',
+  )
+  await expect(thumbnail).toHaveAttribute('aria-valuetext', '160 px')
+  await expect(thumbnail).toHaveAttribute('min', '64')
+  await expect(thumbnail).toHaveAttribute('max', '320')
+  await expect(thumbnail).toHaveAttribute('step', '8')
+  await thumbnail.press('ArrowRight')
+  await expect(thumbnail).toHaveValue('168')
+  await expect(thumbnail.locator('..')).toHaveCSS('outline-width', '2px')
+  await thumbnail.press('End')
+  await expect(thumbnail).toHaveAttribute('aria-valuenow', '320')
+  await page.getByRole('slider', { name: 'Blur', exact: true }).press('Home')
   const measure = () =>
     page.locator('article input[type=range]').evaluateAll(inputs =>
       inputs.every(el => {
@@ -1719,10 +1722,10 @@ test('Workspace UI Gallery Slider keeps both palettes in step and aligns the thu
   await page.setViewportSize({ width: 390, height: 844 })
   await expect.poll(measure).toBe(true)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-  await a.press('Home')
-  await expect(pair.last()).toHaveValue('64')
-  await pair.last().press('ArrowUp')
-  await expect(a).toHaveValue('72')
+  await thumbnail.press('Home')
+  await expect(thumbnail).toHaveValue('64')
+  await thumbnail.press('ArrowUp')
+  await expect(thumbnail).toHaveValue('72')
 })
 
 test('Workspace UI Gallery Slider tracks the pointer before committing and respects native form state', async ({
@@ -1738,8 +1741,31 @@ test('Workspace UI Gallery Slider tracks the pointer before committing and respe
   await expect(input).toHaveValue('2')
   const feedback = page.getByText(/Last committed/)
   await expect(feedback).toContainText('2.00×')
+  const visibleThumb = async () => {
+    const thumb = input.locator('..')
+    await expect(thumb).toHaveCSS('background-color', 'rgb(218, 220, 224)')
+    expect(
+      await thumb.evaluate(el => {
+        const box = el.getBoundingClientRect()
+        const style = getComputedStyle(el)
+        return [
+          box.width,
+          box.height,
+          style.scale,
+          style.transitionDuration,
+          getComputedStyle(el, '::before').content,
+          getComputedStyle(el, '::after').content,
+          el.parentElement!.getBoundingClientRect().height,
+        ]
+      }),
+    ).toEqual([14, 14, 'none', '0s', 'none', 'none', 4])
+  }
+  await page.mouse.move(0, 0)
+  await visibleThumb()
   await page.mouse.move(box.x + box.width * 0.6, y)
+  await visibleThumb()
   await page.mouse.down()
+  await visibleThumb()
   for (const [part, expected] of [
     [0.4, 1.5],
     [0.2, 1],
@@ -1748,11 +1774,13 @@ test('Workspace UI Gallery Slider tracks the pointer before committing and respe
     await page.mouse.move(box.x + box.width * part, y, { steps: 4 })
     await expect(input).toHaveValue(String(expected))
     await expect(input).toHaveAttribute('aria-valuetext', expected.toFixed(2) + '×')
+    await visibleThumb()
     const thumb = (await input.locator('..').boundingBox())!
     expect(Math.abs(thumb.x + thumb.width / 2 - (box.x + box.width * part))).toBeLessThan(0.1)
     await expect(feedback).toContainText('2.00×')
   }
   await page.mouse.up()
+  await visibleThumb()
   await expect(feedback).toContainText('2.50×')
   const form = page.locator('article form')
   const data = () => form.evaluate((el: HTMLFormElement) => Object.fromEntries(new FormData(el)))
@@ -1784,7 +1812,7 @@ test('Workspace UI Gallery Slider distinguishes touch scrubbing from vertical sc
     const page = await context.newPage()
     const cdp = await context.newCDPSession(page)
     await page.goto('/workspace/lab/ui/#slider')
-    const input = page.getByRole('slider', { name: 'Brightness', exact: true }).first()
+    const input = page.getByRole('slider', { name: 'Brightness', exact: true })
     const rail = input.locator('../..')
     await rail.waitFor()
     await page.evaluate(() => document.fonts.ready)
@@ -1816,36 +1844,44 @@ test('Workspace UI Gallery FilterChip toggles once without moving adjacent filte
   page,
 }) => {
   await page.goto('/workspace/lab/ui/?appearance=dark#filter-chip')
-  const a = page.getByRole('region', { name: /Neutral/ })
-  const b = page.getByRole('region', { name: /Brand Soft/ })
-  const item = a.getByRole('button', { name: 'Portrait', exact: true })
-  const peer = b.getByRole('button', { name: 'Portrait', exact: true })
+  const article = page.locator('article')
+  await expect(article).not.toContainText('Neutral')
+  await expect(article.getByRole('button', { name: 'Landscape', exact: true })).toHaveCSS(
+    'background-color',
+    'rgb(57, 47, 40)',
+  )
+  await expect(article.getByRole('button', { name: 'Remove filter Wolf' }).locator('..')).toHaveCSS(
+    'color',
+    'rgb(232, 163, 111)',
+  )
+  const item = article.getByRole('button', { name: 'Portrait', exact: true })
+  await expect(item).toHaveCount(1)
   await expect(item).toHaveAttribute('aria-pressed', 'false')
   await page.evaluate(() => document.fonts.ready)
-  const row = a.locator('button[aria-pressed]')
+  const row = article.locator('button[aria-pressed]')
   const boxes = async () => row.evaluateAll(nodes => nodes.map(n => n.getBoundingClientRect().toJSON()))
   const initial = await boxes()
   await item.press('Enter')
-  await expect(peer).toHaveAttribute('aria-pressed', 'true')
+  await expect(item).toHaveAttribute('aria-pressed', 'true')
   await expect(item).toHaveCSS('outline-width', '2px')
   expect(await boxes()).toEqual(initial)
-  await peer.press('Space')
+  await item.press('Space')
   await expect(item).toHaveAttribute('aria-pressed', 'false')
   await item.click()
-  await expect(peer).toHaveAttribute('aria-pressed', 'true')
-  const remove = b.getByRole('button', { name: 'Remove filter Portrait' })
+  await expect(item).toHaveAttribute('aria-pressed', 'true')
+  const remove = article.getByRole('button', { name: 'Remove filter Portrait' })
   await remove.locator('..').getByText('Portrait', { exact: true }).click()
   await expect(remove).toBeVisible()
   await remove.press('Space')
   await expect(item).toHaveAttribute('aria-pressed', 'false')
   await expect(page.getByRole('button', { name: 'Remove filter Portrait' })).toHaveCount(0)
-  await expect(a.getByRole('button', { name: 'Local' })).toBeDisabled()
+  await expect(article.getByRole('button', { name: 'Local' })).toBeDisabled()
   await expect(page.getByRole('button', { name: 'Remove filter RAW' })).toBeDisabled()
   await expect(page.locator('article button :is(button,a,input)')).toHaveCount(0)
-  await a.getByRole('button', { name: 'Remove filter Wolf' }).click()
-  await expect(b.getByRole('button', { name: 'Remove filter Wolf' })).toHaveCount(0)
+  await article.getByRole('button', { name: 'Remove filter Wolf' }).click()
+  await expect(article.getByRole('button', { name: 'Remove filter Wolf' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Restore example' }).click()
-  await expect(b.getByRole('button', { name: 'Remove filter Wolf' })).toBeVisible()
+  await expect(article.getByRole('button', { name: 'Remove filter Wolf' })).toBeVisible()
 })
 
 test('Workspace UI Gallery FilterChip preserves full labels and touch targets when wrapping', async ({
@@ -1854,12 +1890,19 @@ test('Workspace UI Gallery FilterChip preserves full labels and touch targets wh
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true })
   try {
     const page = await context.newPage()
-    await page.goto('/workspace/lab/ui/#filter-chip')
+    await page.goto('/workspace/lab/ui/?appearance=light#filter-chip')
+    await expect(page.getByRole('button', { name: 'Landscape', exact: true })).toHaveCSS(
+      'background-color',
+      'rgb(255, 243, 233)',
+    )
     const close = page.getByRole('button', { name: /Remove filter Winter landscapes.*2026/ })
     await expect(close).toBeEnabled()
     const label = close.locator('..').locator('span').first()
     expect(await label.evaluate(e => e.scrollWidth > e.clientWidth)).toBe(true)
-    const chips = page.getByRole('region', { name: /Neutral/ }).locator('[data-removable]')
+    const chips = page
+      .locator('article section')
+      .filter({ hasText: 'Applied filters' })
+      .locator('[data-removable]')
     expect(
       await chips.evaluateAll(els => new Set(els.map(el => el.getBoundingClientRect().y)).size),
     ).toBeGreaterThan(1)
@@ -1874,6 +1917,242 @@ test('Workspace UI Gallery FilterChip preserves full labels and touch targets wh
     await close.tap()
     await expect(close).toHaveCount(0)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  } finally {
+    await context.close()
+  }
+})
+
+test('Workspace UI Gallery Floating Surface shares geometry and positions a scoped panel outside the scrollport', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/workspace/lab/ui/?appearance=dark#floating-surface')
+  const scenes = page.locator('article [data-surface=elevated]')
+  await expect(scenes).toHaveCount(6)
+  await page.evaluate(() => document.fonts.ready)
+  const boxes = await scenes.evaluateAll(items =>
+    items.map(el => {
+      const { width, height } = el.getBoundingClientRect()
+      const style = getComputedStyle(el)
+      return {
+        width,
+        height,
+        shadow: style.boxShadow,
+        radius: style.borderRadius,
+        background: style.backgroundColor,
+      }
+    }),
+  )
+  for (const [i, box] of boxes.entries()) {
+    expect(box).toMatchObject({
+      width: 224,
+      height: boxes[0].height,
+      radius: '8px',
+      background: 'rgb(44, 46, 50)',
+    })
+    expect(box.shadow.includes('inset')).toBe(i >= 3)
+  }
+  const list = page.getByRole('region', { name: 'Image list', exact: true })
+  const trigger = list.getByRole('button', { name: 'Details for dusk' })
+  await trigger.click()
+  const popup = page.getByRole('dialog', { name: 'dusk' })
+  await expect(popup).toHaveAttribute('data-side', 'top')
+  await expect(popup).toHaveAttribute('data-surface', 'elevated')
+  await expect(popup).toHaveCSS('background-color', boxes[0].background)
+  await expect(popup).toHaveCSS('transition-property', 'opacity')
+  await expect(popup).toHaveCSS('transition-duration', '0.12s')
+  await expect(popup).toHaveCSS(
+    'font-family',
+    await scenes.first().evaluate(e => getComputedStyle(e).fontFamily),
+  )
+  expect(await popup.evaluate(e => !!e.closest('[data-workspace-design]') && !e.closest('article'))).toBe(
+    true,
+  )
+  const gap = async () => {
+    const anchor = (await trigger.boundingBox())!
+    const box = (await popup.boundingBox())!
+    return Math.abs(anchor.y - box.y - box.height - 6)
+  }
+  await expect.poll(gap).toBeLessThan(1)
+  await popup.getByRole('button', { name: 'All images' }).click()
+  const files = popup.getByRole('region', { name: 'All images' })
+  await expect(files).toBeVisible()
+  await expect.poll(gap).toBeLessThan(1)
+  const y = (await popup.boundingBox())!.y
+  await list.evaluate(el => el.scrollBy(0, 22))
+  await expect.poll(async () => (await popup.boundingBox())!.y).toBeLessThan(y - 20)
+  await expect.poll(gap).toBeLessThan(1)
+  await files.hover()
+  await page.mouse.wheel(0, 180)
+  await expect.poll(() => files.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
+  await page.setViewportSize({ width: 960, height: 900 })
+  await expect.poll(gap).toBeLessThan(1)
+  await expect
+    .poll(async () => {
+      const r = (await popup.boundingBox())!
+      return r.x + r.width
+    })
+    .toBeLessThanOrEqual(952)
+  await page.keyboard.press('Escape')
+  await expect(popup).toHaveCount(0)
+  await expect(trigger).toBeFocused()
+  await trigger.click()
+  await expect(popup).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(popup).toHaveCount(0)
+})
+
+test('Workspace UI Gallery Floating Surface adapts to system appearance and reduced motion', async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' })
+  await page.setViewportSize({ width: 1440, height: 1040 })
+  await page.goto('/workspace/lab/ui/?appearance=system#floating-surface')
+  await page.getByRole('button', { name: 'Details for summit' }).click()
+  const panel = page.getByRole('dialog')
+  await expect(panel).toHaveAttribute('data-side', 'bottom')
+  await expect(panel).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+  await expect(panel).toHaveCSS('transition-duration', '0s')
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' })
+  await expect(panel).toHaveCSS('background-color', 'rgb(44, 46, 50)')
+  await panel.getByRole('button', { name: 'All images' }).click()
+  await expect(panel).toHaveAttribute('data-side', 'top')
+  await page.setViewportSize({ width: 390, height: 270 })
+  await page.locator('article').evaluate(el => el.scrollIntoView({ block: 'end' }))
+  await expect
+    .poll(async () => {
+      const rect = (await panel.boundingBox())!
+      const list = (await panel.getByRole('region').boundingBox())!
+      return rect.y >= 8 && rect.y + rect.height <= 262 && list.y + list.height <= rect.y + rect.height - 12
+    })
+    .toBe(true)
+  await page.keyboard.press('Escape')
+  await expect(panel).toHaveCount(0)
+})
+
+test('Workspace UI Gallery Tooltip delays first hover, shares the toolbar delay, and preserves actions', async ({
+  page,
+}) => {
+  await page.goto('/workspace/lab/ui/?appearance=light#tooltip')
+  const group = page.getByRole('group', { name: 'Image actions' })
+  const upload = group.getByRole('button', { name: 'Upload images' })
+  const folder = group.getByRole('button', { name: 'New folder' })
+  const tip = page.getByRole('tooltip')
+  await expect(page.locator('article button button')).toHaveCount(0)
+  await expect(upload).toHaveAccessibleName('Upload images')
+  await upload.hover()
+  await page.waitForTimeout(180)
+  await expect(tip).toHaveCount(0)
+  await expect(tip).toHaveText('Upload images', { timeout: 1500 })
+  await expect(tip).toHaveCSS('background-color', 'rgb(41, 43, 48)')
+  await expect(tip).toHaveCSS('opacity', '1')
+  await expect(upload).toHaveAccessibleDescription('')
+  await folder.hover()
+  await expect(page.locator('[role=tooltip][data-open]')).toHaveText('New folder', { timeout: 400 })
+  await expect(tip).toHaveCount(1)
+  await tip.hover()
+  await page.waitForTimeout(260)
+  await expect(tip).toHaveText('New folder')
+  await page.mouse.move(0, 0)
+  await expect(tip).toHaveCount(0)
+  await folder.hover()
+  await expect(tip).toHaveText('New folder')
+  await folder.click()
+  await expect(page.locator('article output')).toHaveText('New folder · 1')
+  await page.waitForTimeout(650)
+  await expect(tip).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Export', exact: true })).toBeDisabled()
+})
+
+test('Workspace UI Gallery Tooltip links extra information, dismisses without stealing focus and unmounts', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/workspace/lab/ui/?appearance=dark#tooltip')
+  const select = page.getByRole('button', { name: 'Select all' })
+  const close = page.locator('article').getByRole('button', { name: 'Close', exact: true })
+  const tip = page.getByRole('tooltip')
+  await expect(tip).toHaveCount(0)
+  await select.focus()
+  await page.keyboard.press('Tab')
+  await expect(close).toBeFocused()
+  await expect(tip.locator('kbd')).toHaveText('Esc', { timeout: 400 })
+  await expect(tip).toHaveCSS('transition-duration', '0s')
+  await expect(close).toHaveAccessibleDescription('Esc')
+  await expect(tip).toHaveCSS('background-color', 'rgb(218, 220, 224)')
+  await expect(tip.locator('kbd')).toHaveCSS('color', 'rgb(32, 33, 36)')
+  await page.keyboard.press('Escape')
+  await expect(tip).toHaveCount(0)
+  await expect(close).toBeFocused()
+  await expect(close).toHaveAccessibleDescription('')
+  await page.keyboard.press('Shift+Tab')
+  await expect(tip.locator('kbd')).toHaveText('Ctrl A')
+  await expect(tip.locator('kbd')).toHaveCSS('height', '20px')
+  await select.press('Enter')
+  await expect(tip).toHaveCount(0)
+  const path = page.getByRole('button', { name: 'Show path' })
+  await path.hover()
+  await expect(path).toHaveAccessibleDescription(/Keep the full path.*webp/)
+  await expect(path).toHaveAttribute('aria-describedby', (await tip.getAttribute('id'))!)
+  await expect(tip).toHaveCSS('width', '280px')
+  await expect(tip).toHaveCSS('font-size', '12px')
+  await expect(tip).toHaveCSS('line-height', '18px')
+  expect((await tip.boundingBox())!.height).toBeGreaterThan(46)
+  await page.mouse.move(0, 0)
+  await expect(tip).toHaveCount(0)
+  const darkNeutral = page.locator('article section').filter({ hasText: 'Dark Neutral' }).getByRole('button')
+  await darkNeutral.hover()
+  await expect(tip).toHaveCSS('background-color', 'rgb(56, 59, 65)')
+  await expect(tip.locator('kbd')).toHaveCSS('color', 'rgb(229, 230, 232)')
+  expect(
+    await tip.evaluate(el => Boolean(el.closest('[data-workspace-design]')) && !el.closest('article')),
+  ).toBe(true)
+  await page.evaluate(() => {
+    location.hash = 'slider'
+  })
+  await expect(page.locator('article h1')).toHaveText('Slider')
+  await expect(tip).toHaveCount(0)
+})
+
+test('Workspace UI Gallery Tooltip follows all sides, flips near edges and leaves on blur', async ({
+  page,
+}) => {
+  await page.goto('/workspace/lab/ui/#tooltip')
+  const tip = page.getByRole('tooltip')
+  const group = page.getByRole('group', { name: 'Tooltip placement' })
+  for (const name of ['Left', 'Top', 'Bottom', 'Right']) {
+    const trigger = group.getByRole('button', { name })
+    await trigger.hover()
+    await expect(page.locator('[role=tooltip][data-open]')).toHaveAttribute('data-side', name.toLowerCase())
+  }
+  await page.mouse.move(0, 0)
+  await expect(tip).toHaveCount(0)
+  await page.setViewportSize({ width: 390, height: 844 })
+  const left = group.getByRole('button', { name: 'Left' })
+  await group.getByRole('button', { name: 'Top' }).focus()
+  await page.keyboard.press('Shift+Tab')
+  await expect(left).toBeFocused()
+  await expect(tip).toHaveAttribute('data-side', 'right')
+  const box = (await tip.boundingBox())!
+  expect(box.x).toBeGreaterThanOrEqual(8)
+  expect(box.x + box.width).toBeLessThanOrEqual(382)
+  await left.evaluate(el => el.blur())
+  await expect(tip).toHaveCount(0)
+  await expect(left).not.toHaveAttribute('aria-describedby', /.+/)
+})
+
+test('Workspace UI Gallery Tooltip keeps touch actions available without sticky hover', async ({
+  browser,
+}) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true })
+  try {
+    const page = await context.newPage()
+    await page.goto('/workspace/lab/ui/#tooltip')
+    await page.getByRole('button', { name: 'Upload images', exact: true }).tap()
+    await expect(page.locator('article output')).toHaveText('Upload images · 1')
+    await page.waitForTimeout(680)
+    await expect(page.getByRole('tooltip')).toHaveCount(0)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
   } finally {
     await context.close()
   }

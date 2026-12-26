@@ -105,25 +105,20 @@ export function SliderSamples({ zh }: Sample) {
     <article className={layout.page}>
       <h1>Slider</h1>
       <div className={styles.bar}>
-        <h2>{zh ? '同步调节' : 'Linked values'}</h2>
+        <h2>{zh ? '图片显示' : 'Image display'}</h2>
         <Button variant="ghost" size="sm" onClick={() => setValues(initial)}>
           {zh ? '重置' : 'Reset'}
         </Button>
       </div>
       <div className={styles.pair}>
-        {['A · Neutral', 'B · Brand'].map((title, i) => (
-          <section key={title} aria-label={title} className={i ? styles.brand : undefined}>
-            <h3>{title}</h3>
-            {params.map((item, j) => (
-              <Slider
-                key={j}
-                {...item}
-                size={j < 2 ? 'md' : 'sm'}
-                value={values[j]}
-                onValueChange={next => setValues(prev => prev.map((n, k) => (k === j ? next : n)))}
-              />
-            ))}
-          </section>
+        {params.map((item, j) => (
+          <Slider
+            key={j}
+            {...item}
+            size={j < 2 ? 'md' : 'sm'}
+            value={values[j]}
+            onValueChange={next => setValues(prev => prev.map((n, k) => (k === j ? next : n)))}
+          />
         ))}
       </div>
       <div className={styles.pair}>
@@ -227,7 +222,7 @@ export function FilterChipSamples({ zh }: Sample) {
     <article className={layout.page}>
       <h1>FilterChip</h1>
       <div className={styles.bar}>
-        <h2>{zh ? '同步筛选' : 'Linked filters'}</h2>
+        <h2>{zh ? '筛选条件' : 'Filters'}</h2>
         <Button
           variant="ghost"
           size="sm"
@@ -241,27 +236,28 @@ export function FilterChipSamples({ zh }: Sample) {
         </Button>
       </div>
       <div className={styles.pair}>
-        {['A · Neutral', 'B · Brand Soft'].map((title, i) => (
-          <section key={title} className={i ? styles.brand : undefined} aria-label={title}>
-            <h3>{title}</h3>
-            <h4>{zh ? '图片方向' : 'Orientation'} · MD</h4>
-            <ActionRow>{[0, 1, 2].map(chip)}</ActionRow>
-            <h4>{zh ? '来源' : 'Source'} · SM</h4>
-            <ActionRow>{[3, 4, 5, 6].map(chip)}</ActionRow>
-            <h4>{zh ? '已生效筛选' : 'Applied filters'}</h4>
-            <ActionRow>
-              {selected.map(n => (
-                <FilterChip
-                  key={n}
-                  label={labels[n]}
-                  removeLabel={removeLabel(labels[n])}
-                  onRemove={() => toggle(n)}
-                />
-              ))}
-              {!selected.length && <span className={layout.meta}>{zh ? '未设置条件' : 'No filters'}</span>}
-            </ActionRow>
-          </section>
-        ))}
+        <section>
+          <h3>{zh ? '图片方向' : 'Orientation'} · MD</h3>
+          <ActionRow>{[0, 1, 2].map(chip)}</ActionRow>
+        </section>
+        <section>
+          <h3>{zh ? '来源' : 'Source'} · SM</h3>
+          <ActionRow>{[3, 4, 5, 6].map(chip)}</ActionRow>
+        </section>
+        <section className={styles.applied}>
+          <h3>{zh ? '已生效筛选' : 'Applied filters'}</h3>
+          <ActionRow>
+            {selected.map(n => (
+              <FilterChip
+                key={n}
+                label={labels[n]}
+                removeLabel={removeLabel(labels[n])}
+                onRemove={() => toggle(n)}
+              />
+            ))}
+            {!selected.length && <span className={layout.meta}>{zh ? '未设置条件' : 'No filters'}</span>}
+          </ActionRow>
+        </section>
       </div>
       <div className={styles.pair}>
         <section>

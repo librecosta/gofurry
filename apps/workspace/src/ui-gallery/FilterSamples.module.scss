@@ -6,8 +6,7 @@
   margin: var(--gap-24) 0 var(--gap-12);
 }
 .bar h2,
-.pair h2,
-.pair h3 {
+.pair h2 {
   font: var(--font-title-sm);
   color: var(--text-strong);
   margin: 0;
@@ -23,8 +22,8 @@
     align-content: start;
     gap: var(--gap-8);
   }
-  h4 {
-    margin: var(--gap-8) 0 0;
+  h3 {
+    margin: 0;
     font: var(--font-navigation);
     color: var(--text-secondary);
   }
@@ -37,10 +36,8 @@
   padding-block-start: var(--gap-20);
   margin-block-start: var(--gap-24);
 }
-.brand {
-  --slider-ink: var(--brand);
-  --filter-surface: var(--brand-soft);
-  --filter-ink: var(--brand);
+.applied {
+  grid-column: 1 / -1;
 }
 .tools > [data-layout='inline'] {
   flex: 1 1 110px;

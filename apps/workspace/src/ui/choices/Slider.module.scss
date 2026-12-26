@@ -98,21 +98,14 @@
   background: var(--choice-border);
 }
 .fill {
-  background: var(--slider-ink, var(--primary));
+  background: var(--primary);
   border-radius: inherit;
 }
 .thumb {
   inline-size: var(--diameter);
   block-size: var(--diameter);
   border-radius: var(--radius-full);
-  &::before {
-    content: '';
-    display: block;
-    block-size: 100%;
-    border-radius: inherit;
-    background: var(--slider-ink, var(--primary));
-    transition: transform var(--motion-fast) var(--ease-out);
-  }
+  background: var(--primary);
   @supports not selector(:has(input:focus-visible)) {
     &:focus-within {
       outline: 2px solid var(--focus-indicator);
@@ -124,21 +117,14 @@
     outline-offset: 2px;
   }
 }
-.slider:not([data-disabled], [data-readonly]) {
-  @media (hover: hover) {
-    .control:hover .thumb::before {
-      transform: scale(1.08);
-    }
-  }
-  .control[data-dragging] .thumb::before {
-    transform: scale(1.14);
-  }
-}
 .slider[data-readonly] .control {
   pointer-events: none;
 }
 .slider[data-disabled] {
-  --slider-ink: var(--text-disabled);
+  .thumb,
+  .fill {
+    background: var(--text-disabled);
+  }
   .track {
     background: var(--divider);
   }
@@ -155,11 +141,17 @@
   .slider .track {
     forced-color-adjust: none;
     background: ButtonText;
-    --slider-ink: Highlight;
+    .thumb,
+    .fill {
+      background: Highlight;
+    }
   }
   .slider[data-disabled] .track {
     background: Canvas;
     outline: 1px solid GrayText;
-    --slider-ink: GrayText;
+    .thumb,
+    .fill {
+      background: GrayText;
+    }
   }
 }
