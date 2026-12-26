@@ -1351,3 +1351,187 @@ test('Workspace UI Gallery Textarea counts UTF-16 units, keeps excess text and r
   await text.focus()
   await expect(text).toHaveCSS('outline-width', '2px')
 })
+
+test('Workspace UI Gallery Checkbox toggles partial selection once and keeps read-only items intact', async ({
+  page,
+}) => {
+  await page.goto('/workspace/lab/ui/?appearance=light#checkbox')
+  const all = page.getByRole('checkbox', { name: 'Select all' })
+  const count = page.locator('article output')
+  await expect(all).toHaveAttribute('aria-checked', 'mixed')
+  await expect(all.locator('+ input')).toHaveJSProperty('indeterminate', true)
+  await all.getByText('Select all').click()
+  await expect(count).toHaveText('5 / 5')
+  await expect(all).toBeChecked()
+  await all.press('Space')
+  await expect(count).toHaveText('0 / 5')
+  await expect(all.locator('+ input')).toHaveJSProperty('indeterminate', false)
+  await page.keyboard.press('Tab')
+  const item = page.getByRole('checkbox', { name: 'Landscapes' })
+  await expect(item).toBeFocused()
+  await item.press('Space')
+  await expect(count).toHaveText('1 / 5')
+  await page.keyboard.press('Shift+Tab')
+  await expect(all).toBeFocused()
+  await expect(all).toHaveAttribute('aria-checked', 'mixed')
+  await expect(all.locator('> span').first()).toHaveCSS('outline-width', '2px')
+  const locked = page.getByRole('checkbox', { name: /Show capture/ })
+  await locked.click()
+  await locked.press('Space')
+  await expect(locked).toBeChecked()
+  await expect(locked).toHaveAttribute('aria-readonly', 'true')
+  await expect(page.getByRole('checkbox', { name: 'Keep originals' })).toHaveAccessibleDescription(
+    /full source file/,
+  )
+  const required = page.getByRole('checkbox', { name: 'Accept the terms' })
+  await expect(required).toHaveAccessibleDescription('Accept the terms to continue.')
+  await expect(required).toHaveAttribute('aria-invalid', 'true')
+  await required.press('Space')
+  await expect(required).not.toHaveAttribute('aria-invalid', 'true')
+  await expect(page.getByRole('checkbox', { name: 'Select image' })).toBeVisible()
+})
+
+test('Workspace UI Gallery choices keep Compact geometry, surface edges and forced-color focus', async ({
+  page,
+}) => {
+  for (const theme of ['dark', 'light']) {
+    await page.goto('/workspace/lab/ui/?appearance=' + theme + '#checkbox')
+    for (const [size, side, mark, height, gap] of [
+      ['sm', 14, 10, 28, 6],
+      ['md', 16, 12, 32, 8],
+    ] as const) {
+      const choice = page.locator('article [role="checkbox"][data-size="' + size + '"]').first()
+      const box = choice.locator('> span').first()
+      await expect(choice).toHaveCSS('height', height + 'px')
+      await expect(choice).toHaveCSS('column-gap', gap + 'px')
+      await expect(box).toHaveCSS(
+        'border-color',
+        theme === 'dark' ? 'rgb(119, 125, 135)' : 'rgb(133, 138, 147)',
+      )
+      await expect(box).toHaveCSS('width', side + 'px')
+      await choice.click()
+      await expect(choice).toBeChecked()
+      await expect(box).toHaveCSS('height', side + 'px')
+      await expect(box.locator('svg')).toHaveCSS('width', mark + 'px')
+    }
+  }
+  await page.emulateMedia({ forcedColors: 'active', reducedMotion: 'reduce' })
+  const all = page.getByRole('checkbox', { name: 'Select all' })
+  await all.press('Tab')
+  await page.keyboard.press('Shift+Tab')
+  const indicator = all.locator('> span').first()
+  await expect(indicator).toHaveCSS('forced-color-adjust', 'none')
+  await expect(indicator).toHaveCSS('outline-style', 'solid')
+  await expect(indicator).toHaveCSS('transition-duration', /^0s/)
+})
+
+test('Workspace UI Gallery Radio syncs the two samples and keeps one keyboard entry per enabled group', async ({
+  page,
+}) => {
+  await page.goto('/workspace/lab/ui/?appearance=dark#radio')
+  const groups = page.getByRole('radiogroup')
+  const sort = groups.nth(0).getByRole('radio')
+  const other = groups.nth(2).getByRole('radio')
+  await sort.first().press('ArrowDown')
+  await expect(sort.nth(1)).toBeChecked()
+  await expect(other.nth(1)).toBeChecked()
+  await expect(sort.first()).not.toBeChecked()
+  await page.keyboard.press('Tab')
+  await expect(groups.nth(1).getByRole('radio').first()).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(other.nth(1)).toBeFocused()
+  await page.keyboard.press('ArrowUp')
+  await expect(sort.first()).toBeChecked()
+  for (const [i, width, dot] of [
+    [0, 16, 6],
+    [1, 14, 5],
+    [2, 16, 6],
+    [3, 14, 5],
+  ]) {
+    const box = groups.nth(i).locator('[data-checked] > span').first()
+    await expect(box).toHaveCSS('width', width + 'px')
+    await expect(box).toHaveCSS('border-width', i < 2 ? '1px' : '2px')
+    await expect(box.locator('span')).toHaveCSS('height', dot + 'px')
+  }
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Tab')
+  const locked = page.getByRole('radiogroup', { name: /Orientation/ })
+  await expect(locked.getByRole('radio').first()).toBeFocused()
+  await locked.getByText('Portrait').click()
+  await page.keyboard.press('Space')
+  await expect(locked.getByRole('radio', { name: 'Landscape' })).toBeChecked()
+  const quality = page.getByRole('radiogroup', { name: 'Preview quality' })
+  await expect(quality).toHaveAccessibleDescription('Choose a preview quality.')
+  await expect(quality).toHaveAttribute('aria-invalid', 'true')
+  const required = quality.locator('input').first()
+  await expect.poll(() => required.evaluate((el: HTMLInputElement) => el.validity.valueMissing)).toBe(true)
+  await quality.getByRole('radio').first().press('Space')
+  await expect.poll(() => required.evaluate((el: HTMLInputElement) => el.validity.valueMissing)).toBe(false)
+  await expect(quality).not.toHaveAttribute('aria-invalid', 'true')
+})
+
+test('Workspace UI Gallery choices submit and reset native form values and skip disabled radios', async ({
+  page,
+}) => {
+  await page.goto('/workspace/lab/ui/#radio')
+  const form = page.locator('article form')
+  const radios = form.getByRole('radio')
+  const values = () => form.evaluate((form: HTMLFormElement) => Object.fromEntries(new FormData(form)))
+  await expect(radios.first()).toBeChecked()
+  expect(await values()).toEqual({ order: 'date', preview: 'preview' })
+  await radios.first().press('ArrowRight')
+  await expect(radios.last()).toBeFocused()
+  await page.keyboard.press('ArrowLeft')
+  await expect(radios.first()).toBeChecked()
+  await radios.last().getByText('Name').click()
+  await page.keyboard.press('Tab')
+  await expect(form.getByRole('checkbox')).toBeFocused()
+  await page.keyboard.press('Space')
+  expect(await values()).toEqual({ order: 'name' })
+  await form.getByRole('button', { name: 'Apply example' }).click()
+  await expect(form.locator('output')).toHaveText('Name · Hide previews')
+  await form.evaluate(el => el.addEventListener('reset', e => e.preventDefault(), { once: true }))
+  await form.getByRole('button', { name: 'Reset' }).click()
+  await expect(radios.last()).toBeChecked()
+  await form.getByRole('button', { name: 'Reset' }).click()
+  await expect(radios.first()).toBeChecked()
+  await expect(radios.first()).toHaveAttribute('tabindex', '0')
+  await expect(form.getByRole('checkbox')).toBeChecked()
+  expect(await values()).toEqual({ order: 'date', preview: 'preview' })
+})
+
+test('Workspace UI Gallery choices keep actual touch targets separate on a narrow screen', async ({
+  browser,
+}) => {
+  const context = await browser.newContext({ hasTouch: true, viewport: { width: 390, height: 844 } })
+  try {
+    const page = await context.newPage()
+    for (const key of ['checkbox', 'radio']) {
+      await page.goto('/workspace/lab/ui/#' + key)
+      const choices = page.locator('article [role="checkbox"], article [role="radio"]')
+      await choices.first().waitFor()
+      await page.evaluate(() => document.fonts.ready)
+      expect(
+        await choices.evaluateAll(nodes => {
+          const boxes = nodes.map(node => node.getBoundingClientRect())
+          return boxes.every(
+            (a, i) =>
+              a.width >= 40 &&
+              a.height >= 40 &&
+              a.x >= 0 &&
+              a.right <= innerWidth &&
+              boxes.every(
+                (b, j) =>
+                  i === j || a.bottom <= b.top || a.top >= b.bottom || a.left >= b.right || a.right <= b.left,
+              ),
+          )
+        }),
+      ).toBe(true)
+      const target = choices.nth(key === 'checkbox' ? 0 : 1)
+      await target.tap({ position: { x: 1, y: 2 } })
+      await expect(target).toBeChecked()
+    }
+  } finally {
+    await context.close()
+  }
+})

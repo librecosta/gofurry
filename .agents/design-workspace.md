@@ -47,6 +47,13 @@ Use [Button and IconButton](../apps/workspace/src/ui/actions/Actions.tsx) for op
 - Register shortcuts only in the owning page or local scope. SearchField never registers global keys. Supply a shortcut hint only for a working binding. Use [Kbd](../apps/workspace/src/ui/components/Kbd.tsx) for keyboard hints. Review #search-field.
 - [Textarea](../apps/workspace/src/ui/fields/Textarea.tsx) uses native scrolling and four rows by default. Choose vertical for manual resizing, auto for content fitting between rows and maxRows (default eight), or none for fixed height. Never combine manual and automatic sizing. Use showCount with maxLength for UTF-16 code units, preserve external excess values and keep counters out of live regions. Review #textarea.
 
+## Selection controls
+
+- Use [Checkbox, Radio and RadioGroup](../apps/workspace/src/ui/choices/Choices.tsx) for independent flags and mutually exclusive form values respectively. Reserve switches for immediate on/off settings and segmented controls for switching views. Keep choices on the surrounding surface without individual cards.
+- Use MD by default (16 px, 8 px label gap, 32 px target) or SM (14 px, 6 px gap, 28 px target). Keep the mark aligned to the first line of a regular 13/18 label. Use real, non-overlapping targets of at least 40 px on touch devices. Keep links and separate commands outside the label.
+- Use a neutral primary mark. The caller derives a mixed checkbox from partial selection and owns the boolean submitted value. Small checks and minus marks may use bold weight. Radio uses a centered dot. Review the selected treatment in #radio before finalizing its appearance.
+- Supply label, aria-label or aria-labelledby. Associate descriptions and nearby errors with their control, with one error for the whole radio group. Use a shared name on the group for native form validation and submission. Preserve Tab entry, Space, radio arrow navigation, disabled skipping and visible keyboard focus in forced colors. Review #checkbox and #radio in the development gallery.
+
 ## Interaction and review
 
 Reuse [Workspace controls](../apps/workspace/src/ui/components/) and Base UI before adding primitives. Keep folder, upload and image behavior in the feature. Preserve native keyboard, touch and forced-color behavior. Check pointer focus, visible keyboard focus, Escape, long bilingual content, zoom and narrow widths.

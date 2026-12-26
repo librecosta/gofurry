@@ -1,0 +1,108 @@
+.columns,
+.compare {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gap-32);
+  margin-top: var(--gap-32);
+  align-items: start;
+  > * {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    min-inline-size: 0;
+  }
+  [role='radiogroup'] + [role='radiogroup'],
+  form > :last-child {
+    margin-top: var(--gap-12);
+  }
+}
+.compare {
+  margin-top: var(--gap-20);
+  position: relative;
+  &::after {
+    content: '';
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: calc(50% - var(--gap-16));
+    inline-size: 1px;
+    background: var(--divider-subtle);
+  }
+}
+.ring {
+  --radio-width: 2px;
+  --radio-fill: transparent;
+  --radio-mark: currentColor;
+}
+.note {
+  color: var(--text-secondary);
+}
+.heading {
+  font: var(--font-title-sm);
+  color: var(--text-strong);
+  margin: 0 0 var(--gap-12);
+}
+.columns .heading {
+  margin: 0;
+}
+.columns > section > :first-child,
+.columns > form > :first-child {
+  margin-block-end: var(--gap-12);
+  width: 100%;
+}
+.size {
+  display: grid;
+  grid-template-columns: 100px repeat(3, minmax(0, 1fr));
+  justify-items: start;
+  align-items: center;
+  max-inline-size: 780px;
+  gap: 0 var(--gap-12);
+  strong {
+    color: var(--text-secondary);
+  }
+}
+.items {
+  padding-inline-start: var(--gap-24);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.standalone {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-4);
+}
+.surfaces {
+  display: grid;
+  gap: var(--gap-12);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 184px), 1fr));
+  > * > div {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+.panel {
+  padding: var(--gap-12);
+  border-radius: var(--radius-md);
+}
+.horizontal[role='radiogroup'] {
+  flex-flow: row wrap;
+}
+@container (max-width: 640px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .compare {
+    gap: var(--gap-12);
+  }
+  .compare::after {
+    inset-inline-start: 50%;
+  }
+  .size {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    strong {
+      grid-column: 1/-1;
+      margin-block-start: var(--gap-8);
+    }
+  }
+}

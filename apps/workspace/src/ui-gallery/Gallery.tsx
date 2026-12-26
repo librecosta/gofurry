@@ -36,6 +36,9 @@ import { Behaviors } from './Behaviors'
 import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGlass'
 import { TextAlignLeftIcon } from '@phosphor-icons/react/dist/csr/TextAlignLeft'
 import { SearchFieldSamples } from './SearchFieldSamples'
+import { CheckSquareIcon } from '@phosphor-icons/react/dist/csr/CheckSquare'
+import { RadioButtonIcon } from '@phosphor-icons/react/dist/csr/RadioButton'
+import { CheckboxSamples, RadioSamples } from './ChoiceSamples'
 import { TextareaSamples } from './TextareaSamples'
 import { TextFieldSamples } from './TextFieldSamples'
 import { CardSamples } from './CardSamples'
@@ -83,6 +86,8 @@ const groups = [
       ['text-field', 'TextField', '单行输入', TextTIcon],
       ['search-field', 'SearchField', '搜索输入', MagnifyingGlassIcon],
       ['textarea', 'Textarea', '多行输入', TextAlignLeftIcon],
+      ['checkbox', 'Checkbox', '复选框', CheckSquareIcon],
+      ['radio', 'Radio', '单选框', RadioButtonIcon],
     ],
   },
   {
@@ -200,6 +205,10 @@ export default function Gallery() {
     <SearchFieldSamples zh={zh} />
   ) : key === 'textarea' ? (
     <TextareaSamples zh={zh} />
+  ) : key === 'checkbox' ? (
+    <CheckboxSamples zh={zh} />
+  ) : key === 'radio' ? (
+    <RadioSamples zh={zh} />
   ) : key === 'text-field' ? (
     <TextFieldSamples zh={zh} />
   ) : key === 'surface' ? (

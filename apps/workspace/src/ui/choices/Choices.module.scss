@@ -1,0 +1,173 @@
+.group {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-inline-size: 0;
+  gap: 0 var(--gap-16);
+  > :is(.legend, .hint, .error) {
+    flex-basis: auto;
+    inline-size: 100%;
+    overflow-wrap: anywhere;
+  }
+  > .hint,
+  > .legend {
+    margin-block-end: var(--gap-4);
+  }
+}
+.legend {
+  font: var(--font-label);
+}
+.hint,
+.error {
+  font: var(--font-caption);
+  color: var(--text-secondary);
+}
+.error {
+  color: var(--danger);
+}
+.copy {
+  display: grid;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  gap: var(--gap-2);
+}
+.choice {
+  --choice-visual: var(--icon-16);
+  --choice-target: var(--control-md);
+  --choice-check: 12px;
+  --choice-dot: 6px;
+  --choice-corner: var(--radius-xs);
+  display: inline-flex;
+  position: relative;
+  box-sizing: border-box;
+  align-items: flex-start;
+  gap: var(--gap-8);
+  min-block-size: var(--choice-target);
+  min-inline-size: var(--choice-target);
+  max-inline-size: 100%;
+  padding-block: calc((var(--choice-target) - 18px) / 2);
+  font: var(--font-control);
+  font-weight: var(--weight-regular);
+  color: var(--text-primary);
+  cursor: pointer;
+  vertical-align: middle;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  &[data-size='sm'] {
+    --choice-visual: var(--icon-14);
+    --choice-target: var(--control-sm);
+    --choice-check: 10px;
+    --choice-dot: 5px;
+    --choice-corner: 3px;
+    gap: var(--gap-6);
+  }
+  @media (pointer: coarse) {
+    &[data-size] {
+      --choice-target: var(--control-xl);
+    }
+  }
+  &:focus-visible {
+    outline: 0;
+    .box {
+      outline: 2px solid var(--focus-indicator);
+      outline-offset: 2px;
+    }
+  }
+  &[data-disabled],
+  &[data-readonly] {
+    cursor: default;
+  }
+  &[data-disabled] {
+    color: var(--text-disabled);
+    .hint {
+      color: inherit;
+    }
+  }
+}
+.box {
+  display: grid;
+  flex: none;
+  place-items: center;
+  box-sizing: border-box;
+  inline-size: var(--choice-visual);
+  block-size: var(--choice-visual);
+  margin-block-start: calc((18px - var(--choice-visual)) / 2);
+  border: 1px solid var(--choice-edge, var(--choice-border));
+  border-radius: var(--choice-corner);
+  background-color: var(--choice-fill, transparent);
+  color: var(--primary-foreground);
+  transition:
+    background-color var(--motion-fast) var(--ease-standard),
+    border-color var(--motion-fast) var(--ease-standard);
+  &:only-child {
+    margin-inline: auto;
+  }
+  svg {
+    inline-size: var(--choice-check);
+    block-size: var(--choice-check);
+  }
+  > * {
+    visibility: hidden;
+  }
+}
+.dot {
+  inline-size: var(--choice-dot);
+  block-size: var(--choice-dot);
+  border-radius: inherit;
+  background-color: var(--radio-mark, var(--primary-foreground));
+}
+.choice[role='radio'] .box {
+  border-radius: var(--radius-full);
+}
+.choice:not([data-disabled], [data-readonly]) {
+  @media (hover: hover) {
+    &:hover {
+      --choice-fill: var(--hover);
+      --choice-edge: var(--choice-border-hover);
+      --choice-ink: var(--primary-hover);
+    }
+  }
+  &:active {
+    --choice-fill: var(--active);
+    --choice-edge: var(--text-secondary);
+    --choice-ink: var(--primary-active);
+  }
+}
+.choice[data-disabled] {
+  --choice-edge: var(--control-border);
+  --choice-fill: var(--divider-subtle);
+  --choice-ink: var(--text-disabled);
+}
+.choice:is([data-checked], [data-indeterminate]) .box {
+  background-color: var(--choice-ink, var(--primary));
+  border-color: var(--choice-ink, var(--primary));
+  > * {
+    visibility: visible;
+  }
+}
+.choice[role='radio'][data-checked] .box {
+  color: var(--choice-ink, var(--primary));
+  border-width: var(--radio-width, 1px);
+  background-color: var(--radio-fill, currentColor);
+}
+.choice[aria-invalid='true']:not([data-disabled]) .box,
+.group[aria-invalid='true'] .choice:not([data-disabled]) .box {
+  border-color: var(--danger);
+}
+@media (forced-colors: active) {
+  .choice {
+    .box {
+      forced-color-adjust: none;
+      --choice-edge: ButtonText;
+      --choice-ink: Highlight;
+      --choice-fill: Canvas;
+      --danger: ButtonText;
+      --primary-foreground: HighlightText;
+    }
+    &[data-disabled] .box {
+      --choice-edge: GrayText;
+      --choice-ink: GrayText;
+      --primary-foreground: Canvas;
+    }
+  }
+}
