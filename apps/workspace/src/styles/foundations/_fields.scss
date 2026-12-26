@@ -1,8 +1,10 @@
 @mixin colors($theme) {
   @if $theme == dark {
     --field-border-focus: #858b95;
+    --field-focus-edge: #666c76;
   } @else {
     --field-border-focus: #777d87;
+    --field-focus-edge: #a6acb5;
   }
 
   &,
@@ -11,10 +13,10 @@
     --field-readonly: var(--surface-subtle);
     @if $theme == dark {
       --field-hover: #2c2e33;
-      --field-focus: #34373d;
+      --field-focus: var(--hover);
     } @else {
       --field-hover: #eff0f2;
-      --field-focus: #e9ebee;
+      --field-focus: var(--field-hover);
     }
   }
 
@@ -25,7 +27,7 @@
     @if $theme == dark {
       --field-background: var(--action-secondary-bg);
       --field-hover: #36393f;
-      --field-focus: #42464e;
+      --field-focus: var(--action-secondary-hover);
     }
   }
 
@@ -34,13 +36,12 @@
     & [data-surface='subtle'] {
       --field-background: #303136;
       --field-hover: #35373d;
-      --field-focus: #40434b;
+      --field-focus: #393c42;
     }
     &[data-surface='elevated'],
     & [data-surface='elevated'] {
       --field-background: var(--field);
       --field-hover: #27292f;
-      --field-focus: var(--selected);
     }
   }
 }

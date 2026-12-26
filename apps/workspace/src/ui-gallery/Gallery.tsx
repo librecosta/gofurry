@@ -33,6 +33,10 @@ import { SquaresFourIcon } from '@phosphor-icons/react/dist/csr/SquaresFour'
 import { RowsIcon } from '@phosphor-icons/react/dist/csr/Rows'
 import { Patterns } from './previews/Patterns'
 import { Behaviors } from './Behaviors'
+import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGlass'
+import { TextAlignLeftIcon } from '@phosphor-icons/react/dist/csr/TextAlignLeft'
+import { SearchFieldSamples } from './SearchFieldSamples'
+import { TextareaSamples } from './TextareaSamples'
 import { TextFieldSamples } from './TextFieldSamples'
 import { CardSamples } from './CardSamples'
 import { SurfaceSamples } from './SurfaceSamples'
@@ -75,7 +79,11 @@ const groups = [
   {
     en: 'Forms',
     zh: '表单',
-    pages: [['text-field', 'TextField', '单行输入', TextTIcon]],
+    pages: [
+      ['text-field', 'TextField', '单行输入', TextTIcon],
+      ['search-field', 'SearchField', '搜索输入', MagnifyingGlassIcon],
+      ['textarea', 'Textarea', '多行输入', TextAlignLeftIcon],
+    ],
   },
   {
     en: 'Layout',
@@ -188,6 +196,10 @@ export default function Gallery() {
 
   const preview = actions ? (
     <ActionSamples zh={zh} page={key} />
+  ) : key === 'search-field' ? (
+    <SearchFieldSamples zh={zh} />
+  ) : key === 'textarea' ? (
+    <TextareaSamples zh={zh} />
   ) : key === 'text-field' ? (
     <TextFieldSamples zh={zh} />
   ) : key === 'surface' ? (
@@ -304,7 +316,7 @@ export default function Gallery() {
           className={styles.stage}
           data-workspace-design=""
           data-gallery-preview={
-            actions || key === 'surface' || key === 'card' || key === 'text-field' ? undefined : ''
+            actions || group.en === 'Forms' || key === 'surface' || key === 'card' ? undefined : ''
           }
           key={key}
         >

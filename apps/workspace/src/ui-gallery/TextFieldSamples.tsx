@@ -2,7 +2,6 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { Dialog } from '@base-ui/react/dialog'
 import { FolderIcon } from '@phosphor-icons/react/dist/csr/Folder'
 import { ImageIcon } from '@phosphor-icons/react/dist/csr/Image'
-import { LinkIcon } from '@phosphor-icons/react/dist/csr/Link'
 import { CopyIcon } from '@phosphor-icons/react/dist/csr/Copy'
 import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import { Button } from '../ui/actions/Actions'
@@ -11,134 +10,11 @@ import { Card } from '../ui/components/Card'
 import { TextField } from '../ui/fields/TextField'
 import layout from './Containers.module.scss'
 import overlay from './Behaviors.module.scss'
-import styles from './TextFieldSamples.module.scss'
+import { FieldSizes } from './FieldSizes'
+import styles from './FieldSamples.module.scss'
 
 type Sample = { zh: boolean }
 const source = 'https://example.org/photos/hokkaido'
-const surfaces = ['Canvas', 'Subtle', 'Surface', 'Elevated']
-
-function FocusPair({ zh }: Sample) {
-  const [surface, setSurface] = useState('Canvas')
-  const [folder, setFolder] = useState('冬季旅行 · Hokkaido')
-  const [image, setImage] = useState('Winter landscape')
-  const [url, setUrl] = useState(source)
-  const [author, setAuthor] = useState('')
-  const [note, setNote] = useState('')
-  const [auto, setAuto] = useState({ side: '', count: 0 })
-  return (
-    <>
-      <div className={layout.inline}>
-        <h1>TextField</h1>
-        <ActionRow>
-          {surfaces.map(name => (
-            <Button
-              key={name}
-              variant="ghost"
-              size="sm"
-              aria-pressed={surface === name}
-              onClick={() => setSurface(name)}
-            >
-              {name}
-            </Button>
-          ))}
-        </ActionRow>
-      </div>
-      <p className={styles.note}>
-        {zh
-          ? '两列内容同步。点击或按 Tab 切换字段，左侧圆点标出当前焦点。'
-          : 'Both columns share values. Click or tab through fields. A dot marks the focused input.'}
-      </p>
-      <div className={styles.pair} data-surface={surface.toLowerCase()}>
-        {['A', 'B'].map(side => {
-          const active = auto.side === side
-          return (
-            <section
-              key={side}
-              className={side === 'B' ? styles.edge : undefined}
-              aria-label={'Focus ' + side}
-            >
-              <div className={layout.inline}>
-                <h2>{side === 'A' ? 'A · Background Only' : 'B · Background + Subtle Edge'}</h2>
-                <Button variant="ghost" size="sm" onClick={() => setAuto({ side, count: auto.count + 1 })}>
-                  {zh ? '自动聚焦' : 'Autofocus'}
-                </Button>
-              </div>
-              <TextField
-                key={active ? auto.count : 0}
-                autoFocus={active}
-                label={zh ? '文件夹名称' : 'Folder name'}
-                value={folder}
-                onChange={e => setFolder(e.target.value)}
-                leading={<FolderIcon />}
-              />
-              <TextField
-                label={zh ? '图片名称' : 'Image name'}
-                value={image}
-                onChange={e => setImage(e.target.value)}
-                leading={<ImageIcon />}
-              />
-              <TextField
-                label={zh ? '来源地址' : 'Source URL'}
-                value={url}
-                onChange={e => setUrl(e.target.value)}
-                leading={<LinkIcon />}
-              />
-              <TextField
-                label={zh ? '作者' : 'Author'}
-                value={author}
-                onChange={e => setAuthor(e.target.value)}
-                placeholder={zh ? '输入作者姓名' : 'Enter a name'}
-              />
-              <TextField
-                label={zh ? '备注标题' : 'Note title'}
-                value={note}
-                onChange={e => setNote(e.target.value)}
-                placeholder={zh ? '添加标题' : 'Add a title'}
-              />
-              <div className={styles.static} inert>
-                <TextField
-                  label={zh ? '静态焦点样例' : 'Static focus sample'}
-                  leading={<FolderIcon />}
-                  value={folder}
-                  onChange={() => {}}
-                />
-              </div>
-            </section>
-          )
-        })}
-      </div>
-    </>
-  )
-}
-
-function Sizes({ zh }: Sample) {
-  return (
-    <section className={styles.sizes}>
-      <div className={styles.row}>
-        <span />
-        <strong>Filled</strong>
-        <strong>Outline</strong>
-      </div>
-      {(['sm', 'md', 'lg', 'xl'] as const).map(size => (
-        <div key={size} className={styles.row}>
-          <span>{size.toUpperCase()}</span>
-          {(['filled', 'outline'] as const).map(variant => (
-            <TextField
-              key={variant}
-              variant={variant}
-              size={size}
-              label={variant + ' ' + size}
-              hideLabel
-              defaultValue={zh ? '自然风景' : 'Landscapes'}
-              leading={<FolderIcon />}
-            />
-          ))}
-          <Button size={size}>{zh ? '保存' : 'Save'}</Button>
-        </div>
-      ))}
-    </section>
-  )
-}
 
 function States({ zh }: Sample) {
   const address = useRef<HTMLInputElement>(null)
@@ -328,9 +204,22 @@ function LocalForm({ zh }: Sample) {
 export function TextFieldSamples({ zh }: Sample) {
   return (
     <article className={layout.page}>
-      <FocusPair zh={zh} />
+      <h1>TextField</h1>
+      <div className={styles.intro}>
+        <TextField
+          label={zh ? '文件夹名称' : 'Folder name'}
+          leading={<FolderIcon />}
+          defaultValue="冬季旅行 · Hokkaido"
+        />
+        <TextField
+          label={zh ? '图片名称' : 'Image name'}
+          leading={<ImageIcon />}
+          variant="outline"
+          placeholder={zh ? '输入图片名称' : 'Enter an image name'}
+        />
+      </div>
       <h2>{zh ? '类型与尺寸' : 'Variants and sizes'}</h2>
-      <Sizes zh={zh} />
+      <FieldSizes zh={zh} />
       <h2>{zh ? '状态与组合' : 'States and composition'}</h2>
       <States zh={zh} />
       <h2>{zh ? '卡片与浮层' : 'Cards and overlays'}</h2>

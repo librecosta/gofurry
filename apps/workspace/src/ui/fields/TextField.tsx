@@ -7,7 +7,7 @@ export type TextFieldProps = FieldProps &
   Omit<ComponentPropsWithRef<'input'>, 'size' | 'type' | 'children'> & {
     size?: 'sm' | 'md' | 'lg' | 'xl'
     variant?: 'filled' | 'outline'
-    type?: 'text' | 'url' | 'email' | 'tel'
+    type?: 'text' | 'url' | 'email' | 'tel' | 'search'
     leading?: string | ReactElement
     trailing?: string | ReactElement
     action?: { label: string; icon: ReactElement; onClick: () => void; disabled?: boolean }
@@ -53,7 +53,7 @@ export function TextField({
       aria-labelledby={input['aria-labelledby']}
     >
       {control => (
-        <div className={styles.field} data-size={size}>
+        <div className={styles.field} data-size={size} data-search={type === 'search' || undefined}>
           <div
             className={styles.control}
             data-variant={variant}
@@ -90,6 +90,7 @@ export function TextField({
                   (composing.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229)
                 ) {
                   event.preventDefault()
+                  event.stopPropagation()
                   return
                 }
                 onKeyDown?.(event)

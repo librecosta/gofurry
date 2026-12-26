@@ -1,5 +1,3 @@
-@use 'states';
-
 .frame {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -55,7 +53,7 @@
 
 .control {
   --edit-fill: var(--field-focus);
-  --edit-line: var(--field-focus-edge, transparent);
+  --edit-line: var(--field-focus-edge);
   box-sizing: border-box;
   display: flex;
   align-items: center;
@@ -94,6 +92,13 @@
     border: 0;
     background: transparent;
     font: inherit;
+    &::-webkit-search-cancel-button,
+    &::-webkit-search-decoration {
+      appearance: none;
+    }
+  }
+  input,
+  &.area {
     color: var(--text-primary);
     &::placeholder {
       color: var(--text-secondary);
@@ -150,6 +155,7 @@
       border-color: var(--divider);
     }
     input,
+    &::placeholder,
     input::placeholder {
       opacity: 1;
       color: inherit;
@@ -157,9 +163,12 @@
     }
   }
   &[data-variant]:focus-within {
-    @include states.edit;
+    color: var(--text-primary);
+    background-color: var(--edit-fill);
+    border-color: var(--edit-line);
     // A separate cue stays visible even when the editing fill is close to rest.
-    &::before {
+    &::before,
+    &.area + .marker {
       content: '';
       position: absolute;
       inset-inline-start: -8px;
@@ -169,7 +178,8 @@
       border-radius: var(--radius-full);
       pointer-events: none;
     }
-    &[data-invalid]::before {
+    &[data-invalid]::before,
+    &.area[data-invalid] + .marker {
       background-color: var(--danger);
     }
   }
@@ -194,8 +204,105 @@
       &:focus-within {
         outline: 2px solid Highlight;
         outline-offset: 1px;
-        &::before {
+        &::before,
+        &.area + .marker {
           display: none;
+        }
+      }
+    }
+  }
+}
+
+.messages {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--gap-8);
+  font: var(--font-caption);
+  color: var(--text-secondary);
+  > div {
+    display: grid;
+    min-width: 0;
+    gap: var(--gap-4);
+  }
+}
+.count {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  &[data-level='near'] {
+    color: var(--warning);
+  }
+  &[data-level='over'] {
+    color: var(--danger);
+  }
+}
+
+.field[data-search] {
+  container-type: inline-size;
+  input {
+    appearance: none;
+  }
+}
+.shortcut {
+  display: none;
+}
+@media (pointer: fine) and (hover: hover) {
+  @container (min-width: 220px) {
+    .control:not(:focus-within) .shortcut {
+      display: inline-block;
+    }
+  }
+}
+
+.control.area {
+  display: block;
+  margin: 0;
+  inline-size: 100%;
+  min-inline-size: 0;
+  --line: 20px;
+  min-block-size: calc(2 * var(--line) + 18px);
+  padding: var(--gap-8) var(--gap-10);
+  font: var(--font-body);
+  line-height: var(--line);
+  resize: vertical;
+  overflow: auto;
+  &[data-resize='auto'],
+  &[data-resize='none'] {
+    resize: none;
+  }
+  & + .marker {
+    inset-block-start: var(--gap-16);
+  }
+  @media (pointer: coarse) {
+    font-size: 16px;
+    --line: 22px;
+  }
+  @media (pointer: fine) and (forced-colors: none) {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+    &:hover {
+      scrollbar-color: var(--scrollbar-thumb-hover) var(--scrollbar-track);
+    }
+    @supports selector(::-webkit-scrollbar) {
+      &,
+      &:hover {
+        scrollbar-width: auto;
+        scrollbar-color: auto;
+      }
+      &::-webkit-scrollbar {
+        width: 8px;
+        height: 8px;
+      }
+      &::-webkit-scrollbar-track,
+      &::-webkit-scrollbar-corner {
+        background: var(--scrollbar-track);
+      }
+      &::-webkit-scrollbar-thumb {
+        border: 1px solid transparent;
+        background: var(--scrollbar-thumb);
+        background-clip: padding-box;
+        border-radius: var(--radius-full);
+        &:hover {
+          background-color: var(--scrollbar-thumb-hover);
         }
       }
     }

@@ -20,6 +20,7 @@ type Control = Pick<FieldProps, 'aria-label' | 'aria-labelledby' | 'aria-describ
 }
 
 export type FieldFrameProps = FieldProps & {
+  counter?: ReactNode
   children: (control: Control) => ReactNode
 }
 
@@ -32,6 +33,7 @@ export function FieldFrame({
   keepDescription,
   className,
   children,
+  counter,
   'aria-label': ariaLabel,
   'aria-labelledby': labelledBy,
   'aria-describedby': external,
@@ -44,6 +46,7 @@ export function FieldFrame({
   const controlId = id || generated
   const hint = description && (!error || keepDescription)
   const ids = new Set(external?.split(/\s+/).filter(Boolean))
+  if (counter) ids.add(controlId + '-count')
   if (hint) ids.add(controlId + '-hint')
   if (error) ids.add(controlId + '-error')
   return (
@@ -60,15 +63,22 @@ export function FieldFrame({
         'aria-describedby': [...ids].join(' ') || undefined,
         'aria-invalid': error ? true : invalid,
       })}
-      {hint && (
-        <span className={styles.hint} id={controlId + '-hint'}>
-          {description}
-        </span>
-      )}
-      {error && (
-        <span className={styles.error} id={controlId + '-error'}>
-          {error}
-        </span>
+      {(hint || error || counter) && (
+        <div className={styles.messages}>
+          <div>
+            {hint && (
+              <span className={styles.hint} id={controlId + '-hint'}>
+                {description}
+              </span>
+            )}
+            {error && (
+              <span className={styles.error} id={controlId + '-error'}>
+                {error}
+              </span>
+            )}
+          </div>
+          {counter && <span id={controlId + '-count'}>{counter}</span>}
+        </div>
       )}
     </div>
   )

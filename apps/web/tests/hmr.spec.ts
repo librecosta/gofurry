@@ -991,41 +991,35 @@ test('Workspace UI Gallery TextField sizes align with actions without moving the
   }
 })
 
-test('Workspace UI Gallery compares real filled focus treatments and inherits surfaces through portals', async ({
+test('Workspace UI Gallery keeps input focus consistent across surfaces and portals', async ({
   page,
 }) => {
   for (const dark of [true, false]) {
     await page.goto('/workspace/lab/ui/?appearance=' + (dark ? 'dark' : 'light') + '#text-field')
-    const a = page.getByRole('region', { name: 'Focus A' })
-    const b = page.getByRole('region', { name: 'Focus B' })
-    const first = a.getByLabel('Folder name')
-    const other = b.getByLabel('Folder name')
+    const first = page.getByLabel('Folder name', { exact: true }).first()
     const rest = dark ? 'rgb(38, 39, 43)' : 'rgb(245, 245, 246)'
     await expect(first.locator('..')).toHaveCSS('background-color', rest)
-    await a.locator('label').first().click()
+    await page.locator('article label').first().click()
     await expect(first).toBeFocused()
     await expect(first.locator('..')).toHaveCSS(
       'background-color',
-      dark ? 'rgb(52, 55, 61)' : 'rgb(233, 235, 238)',
-    )
-    await expect(first.locator('..')).toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)')
-    await first.fill('Winter · 冬季')
-    await expect(other).toHaveValue('Winter · 冬季')
-    await page.keyboard.press('Tab')
-    await expect(a.getByLabel('Image name')).toBeFocused()
-    await expect(first.locator('..')).toHaveCSS('background-color', rest)
-    await page.keyboard.press('Shift+Tab')
-    await expect(first).toBeFocused()
-    await b.getByRole('button', { name: 'Autofocus' }).click()
-    await expect(other).toBeFocused()
-    await expect(other.locator('..')).toHaveCSS(
-      'background-color',
       dark ? 'rgb(48, 50, 55)' : 'rgb(239, 240, 242)',
     )
-    await expect(other.locator('..')).toHaveCSS(
+    await expect(first.locator('..')).toHaveCSS(
       'border-top-color',
       dark ? 'rgb(102, 108, 118)' : 'rgb(166, 172, 181)',
     )
+    await first.fill('Winter · 冬季')
+    await page.keyboard.press('Tab')
+    const outline = page.getByLabel('Image name', { exact: true })
+    await expect(outline).toBeFocused()
+    await expect(outline.locator('..')).toHaveCSS(
+      'border-top-color',
+      dark ? 'rgb(133, 139, 149)' : 'rgb(119, 125, 135)',
+    )
+    await expect(first.locator('..')).toHaveCSS('background-color', rest)
+    await page.keyboard.press('Shift+Tab')
+    await expect(first).toBeFocused()
     for (const [variant, fill] of [
       ['subtle', 'rgb(48, 49, 54)'],
       ['surface', 'rgb(51, 53, 58)'],
@@ -1121,4 +1115,239 @@ test('Workspace UI Gallery read-only, disabled and auxiliary focus stay distinct
   await error.focus()
   await page.emulateMedia({ forcedColors: 'active', reducedMotion: 'reduce' })
   await expect(error.locator('..')).toHaveCSS('outline-width', '2px')
+})
+
+test('Workspace UI Gallery SearchField keeps the shortcut local and Escape inside the right layer', async ({
+  page,
+}) => {
+  await page.goto('/workspace/lab/ui/?appearance=dark#search-field')
+  const field = page.getByLabel('Instant filter')
+  const key = page.locator('article kbd').first()
+  await expect(key).toBeVisible()
+  await page.keyboard.press('Control+/')
+  await expect(field).not.toBeFocused()
+  await page.keyboard.press('/')
+  await expect(field).toBeFocused()
+  await expect(key).toBeHidden()
+  await expect(field).toHaveValue('')
+  await expect(field.locator('..')).toHaveCSS('border-top-color', 'rgb(102, 108, 118)')
+  await field.fill(' Coast ')
+  await expect(field).toHaveValue(' Coast ')
+  await field.press('Tab')
+  const clear = page.getByRole('button', { name: 'Clear filter' })
+  await expect(clear).toBeFocused()
+  await clear.press('Space')
+  await expect(field).toBeFocused()
+  await expect(field).toHaveValue('')
+  await expect(clear).toHaveCount(0)
+  for (const name of ['Read-only', 'Disabled']) {
+    const control = page.getByLabel(name, { exact: true })
+    await expect(control.locator('../..').getByRole('button')).toHaveCount(0)
+  }
+  const form = page.getByRole('search')
+  const submit = form.getByRole('searchbox')
+  await submit.press('/')
+  await expect(submit).toHaveValue('/')
+  await submit.fill('Coasts')
+  await submit.press('Enter')
+  await expect(form.locator('output')).toContainText('1 matching')
+  await submit.press('Escape')
+  await expect(submit).toHaveValue('Coasts')
+  await submit.press('Escape')
+  await expect(submit).toHaveValue('')
+  const trigger = page.getByRole('button', { name: 'Search in overlay' })
+  await trigger.click()
+  const dialog = page.getByRole('dialog')
+  const nested = dialog.getByRole('searchbox')
+  await expect(nested).toBeFocused()
+  await nested.fill('sea')
+  await nested.press('Escape')
+  await expect(nested).toHaveValue('')
+  await expect(nested).toBeFocused()
+  await nested.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(trigger).toBeFocused()
+  await page.locator('nav a[href="#textarea"]').click()
+  await page.getByLabel('Auto', { exact: true }).press('/')
+  await expect(page.getByLabel('Auto', { exact: true })).toHaveValue('/')
+})
+
+test('Workspace UI Gallery SearchField waits for composition, including blur and Enter', async ({ page }) => {
+  await page.goto('/workspace/lab/ui/#search-field')
+  const input = page.getByLabel('Instant filter')
+  const live = page.locator('article output').first()
+  await input.focus()
+  await input.dispatchEvent('compositionstart')
+  await input.fill('海')
+  await input.press('Escape')
+  await expect(input).toHaveValue('海')
+  await expect(live).toContainText('Landscapes')
+  await input.dispatchEvent('compositionend')
+  await expect(live).not.toContainText('Landscapes')
+  await expect(live).toContainText('Coasts')
+  await input.dispatchEvent('compositionstart')
+  await input.fill('北海道')
+  await input.blur()
+  await expect(live).not.toContainText('Coasts')
+  const form = page.getByRole('search')
+  const query = form.getByRole('searchbox')
+  await query.focus()
+  await query.dispatchEvent('compositionstart')
+  await query.fill('海岸')
+  await query.press('Enter')
+  await expect(form.locator('output')).toContainText('on submit')
+  await query.dispatchEvent('compositionend')
+  await query.press('Enter')
+  await expect(form.locator('output')).toContainText('1 matching')
+})
+
+test('Workspace UI Gallery search delays the spinner, clears during work and drops stale responses', async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') })
+  await page.goto('/workspace/lab/ui/#search-field')
+  const query = page.getByLabel('Search resources')
+  const spinner = query.locator('..').locator('svg[class*="spinner"]')
+  const result = page.locator('article output').nth(2)
+  await page.getByRole('button', { name: /Slow/ }).click()
+  await page.clock.pauseAt(new Date('2026-01-01T00:01:00Z'))
+  await query.fill('first')
+  const rect = await query.boundingBox()
+  await page.clock.runFor(249)
+  await expect(query).not.toHaveAttribute('aria-busy', 'true')
+  await page.clock.runFor(1)
+  await expect(query).toHaveAttribute('aria-busy', 'true')
+  await page.clock.runFor(149)
+  await expect(spinner).toHaveCount(0)
+  await page.clock.runFor(1)
+  await expect(spinner).toHaveCount(1)
+  expect(await query.boundingBox()).toEqual(rect)
+  await query.fill('Coasts')
+  await page.getByRole('button', { name: /Fast/ }).click()
+  await page.clock.runFor(300)
+  await expect(query).toHaveAttribute('aria-busy', 'true')
+  await expect(spinner).toHaveCount(0)
+  await page.clock.runFor(3300)
+  await expect(result).toContainText('1 matching')
+  await expect(spinner).toHaveCount(0)
+  await page.getByRole('button', { name: /Normal/ }).click()
+  await page.clock.runFor(250)
+  await expect(query).toHaveAttribute('aria-busy', 'true')
+  await page.clock.runFor(150)
+  await expect(spinner).toHaveCount(1)
+  await page.getByRole('button', { name: 'Clear query' }).click()
+  await expect(query).toBeFocused()
+  await expect(spinner).toHaveCount(0)
+  await page.clock.runFor(1200)
+  await expect(result).toContainText('4 matching')
+})
+
+test('Workspace UI Gallery search sizes match buttons and inherit the approved edge', async ({ page }) => {
+  await page.goto('/workspace/lab/ui/?appearance=light#search-field')
+  await expect(page.locator('article h1')).toHaveText('SearchField')
+  await page.evaluate(() => document.fonts.ready)
+  for (const [size, height, icon] of [
+    ['sm', 28, 14],
+    ['md', 32, 16],
+    ['lg', 36, 16],
+    ['xl', 40, 18],
+  ] as const) {
+    for (const variant of ['filled', 'outline']) {
+      const input = page.getByRole('searchbox', { name: variant + ' ' + size, exact: true })
+      const control = input.locator('..')
+      await expect(control).toHaveCSS('height', height + 'px')
+      await expect(input).toHaveCSS('font-weight', '400')
+      await expect(control.locator('svg')).toHaveCSS('width', icon + 'px')
+      await input.scrollIntoViewIfNeeded()
+      const before = await control.boundingBox()
+      const button = await control.locator('../../..').getByRole('button').boundingBox()
+      expect([button?.height, button?.y]).toEqual([height, before?.y])
+      await input.fill('风景')
+      expect(await control.boundingBox()).toEqual(before)
+      await expect(control).toHaveCSS(
+        'border-top-color',
+        variant === 'filled' ? 'rgb(166, 172, 181)' : 'rgb(119, 125, 135)',
+      )
+      await input.press('Escape')
+      await expect(input).toHaveValue('')
+    }
+  }
+  await page.emulateMedia({ forcedColors: 'active', reducedMotion: 'reduce' })
+  const first = page.getByLabel('Instant filter')
+  await first.focus()
+  await expect(first.locator('..')).toHaveCSS('outline-width', '2px')
+})
+
+test('Workspace UI Gallery Textarea keeps manual sizing and caps automatic wrapping', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', error => errors.push(error.message))
+  await page.goto('/workspace/lab/ui/?appearance=light#textarea')
+  const manual = page.getByLabel('Manual · Vertical')
+  const auto = page.getByLabel('Auto', { exact: true })
+  const fixed = page.getByLabel('Fixed · None')
+  await expect(manual).toHaveCSS('height', '98px')
+  await expect(fixed).toHaveCSS('resize', 'none')
+  await page.evaluate(() => document.fonts.ready)
+  const box = (await manual.boundingBox())!
+  await page.mouse.move(box.x + box.width - 4, box.y + box.height - 4)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width + 20, box.y + box.height + 54, { steps: 8 })
+  await page.mouse.up()
+  const resized = (await manual.boundingBox())!
+  expect(resized.width).toBe(box.width)
+  expect(resized.height).toBeGreaterThan(box.height)
+  const long = 'A long line of text\n'.repeat(12)
+  await manual.fill(long)
+  await expect(manual).toHaveCSS('height', resized.height + 'px')
+  await fixed.fill(long)
+  await expect(fixed).toHaveCSS('height', '98px')
+  expect(await fixed.evaluate(n => n.scrollHeight > n.clientHeight)).toBe(true)
+  await expect(auto).toHaveCSS('height', '58px')
+  await page.getByRole('button', { name: 'Use long text' }).click()
+  await expect(auto).toHaveCSS('height', '178px')
+  await expect(auto).toHaveCSS('overflow-y', 'auto')
+  await auto.fill('中文\na\nb')
+  await expect(auto).toHaveCSS('height', '78px')
+  await auto.fill('风'.repeat(90))
+  await auto.evaluate((t: HTMLTextAreaElement) => t.setSelectionRange(3, 6))
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect.poll(async () => (await auto.boundingBox())!.height).toBeGreaterThan(58)
+  expect(await auto.evaluate((t: HTMLTextAreaElement) => [t.selectionStart, t.selectionEnd])).toEqual([3, 6])
+  await auto.fill('')
+  await expect(auto).toHaveCSS('height', '58px')
+  await expect(auto).toHaveCSS('overflow-y', 'hidden')
+  expect(errors).toEqual([])
+})
+
+test('Workspace UI Gallery Textarea counts UTF-16 units, keeps excess text and resets native forms', async ({
+  page,
+}) => {
+  await page.goto('/workspace/lab/ui/?appearance=dark#textarea')
+  const near = page.getByLabel('Near limit')
+  const at = page.getByLabel('At limit')
+  const over = page.getByLabel('Over limit')
+  await expect(near).toHaveAccessibleDescription('19 / 20')
+  await expect(at).not.toHaveAttribute('aria-invalid', 'true')
+  await at.press('End')
+  await at.press('Z')
+  await expect(at).toHaveValue('2026 冬季旅行')
+  await expect(over).toHaveValue('Winter landscape · Hokkaido')
+  await expect(over).toHaveAccessibleDescription(/27 \/ 20.*Original text.*Shorten/)
+  await expect(over).toHaveAttribute('aria-invalid', 'true')
+  await over.fill('花🌊\ne\u0301')
+  await expect(over).toHaveAccessibleDescription(/6 \/ 20.*Original text/)
+  await expect(over).not.toHaveAttribute('aria-invalid', 'true')
+  const form = page.locator('article form')
+  const text = form.getByLabel('Image description')
+  const initial = await text.inputValue()
+  await text.fill('abc\n'.repeat(16))
+  await expect(text).toHaveCSS('height', '178px')
+  await expect(text).toHaveAccessibleDescription(/64 \/ 500/)
+  await form.getByRole('button', { name: 'Cancel' }).click()
+  await expect(text).toHaveValue(initial)
+  await expect(text).toHaveCSS('height', '58px')
+  await expect(text).toHaveAccessibleDescription(new RegExp(initial.length + ' / 500'))
+  await page.emulateMedia({ forcedColors: 'active', reducedMotion: 'reduce' })
+  await text.focus()
+  await expect(text).toHaveCSS('outline-width', '2px')
 })
