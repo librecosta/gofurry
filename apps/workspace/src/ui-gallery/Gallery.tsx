@@ -38,6 +38,9 @@ import { TextAlignLeftIcon } from '@phosphor-icons/react/dist/csr/TextAlignLeft'
 import { SearchFieldSamples } from './SearchFieldSamples'
 import { CheckSquareIcon } from '@phosphor-icons/react/dist/csr/CheckSquare'
 import { RadioButtonIcon } from '@phosphor-icons/react/dist/csr/RadioButton'
+import { ToggleRightIcon } from '@phosphor-icons/react/dist/csr/ToggleRight'
+import { ColumnsIcon } from '@phosphor-icons/react/dist/csr/Columns'
+import { SwitchSamples, SegmentSamples } from './SelectionSamples'
 import { CheckboxSamples, RadioSamples } from './ChoiceSamples'
 import { TextareaSamples } from './TextareaSamples'
 import { TextFieldSamples } from './TextFieldSamples'
@@ -88,6 +91,8 @@ const groups = [
       ['textarea', 'Textarea', '多行输入', TextAlignLeftIcon],
       ['checkbox', 'Checkbox', '复选框', CheckSquareIcon],
       ['radio', 'Radio', '单选框', RadioButtonIcon],
+      ['switch', 'Switch', '开关', ToggleRightIcon],
+      ['segmented-control', 'SegmentedControl', '分段选择', ColumnsIcon],
     ],
   },
   {
@@ -209,6 +214,10 @@ export default function Gallery() {
     <CheckboxSamples zh={zh} />
   ) : key === 'radio' ? (
     <RadioSamples zh={zh} />
+  ) : key === 'switch' ? (
+    <SwitchSamples zh={zh} />
+  ) : key === 'segmented-control' ? (
+    <SegmentSamples zh={zh} />
   ) : key === 'text-field' ? (
     <TextFieldSamples zh={zh} />
   ) : key === 'surface' ? (

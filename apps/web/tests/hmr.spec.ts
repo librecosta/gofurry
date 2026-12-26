@@ -1425,35 +1425,34 @@ test('Workspace UI Gallery choices keep Compact geometry, surface edges and forc
   await expect(indicator).toHaveCSS('transition-duration', /^0s/)
 })
 
-test('Workspace UI Gallery Radio syncs the two samples and keeps one keyboard entry per enabled group', async ({
+test('Workspace UI Gallery Radio centers its ring and keeps one keyboard entry per enabled group', async ({
   page,
 }) => {
   await page.goto('/workspace/lab/ui/?appearance=dark#radio')
   const groups = page.getByRole('radiogroup')
   const sort = groups.nth(0).getByRole('radio')
-  const other = groups.nth(2).getByRole('radio')
   await sort.first().press('ArrowDown')
   await expect(sort.nth(1)).toBeChecked()
-  await expect(other.nth(1)).toBeChecked()
   await expect(sort.first()).not.toBeChecked()
-  await page.keyboard.press('Tab')
-  await expect(groups.nth(1).getByRole('radio').first()).toBeFocused()
-  await page.keyboard.press('Tab')
-  await expect(other.nth(1)).toBeFocused()
   await page.keyboard.press('ArrowUp')
   await expect(sort.first()).toBeChecked()
-  for (const [i, width, dot] of [
-    [0, 16, 6],
-    [1, 14, 5],
-    [2, 16, 6],
-    [3, 14, 5],
-  ]) {
-    const box = groups.nth(i).locator('[data-checked] > span').first()
-    await expect(box).toHaveCSS('width', width + 'px')
-    await expect(box).toHaveCSS('border-width', i < 2 ? '1px' : '2px')
-    await expect(box.locator('span')).toHaveCSS('height', dot + 'px')
-  }
   await page.keyboard.press('Tab')
+  await expect(groups.nth(1).getByRole('radio').first()).toBeFocused()
+  for (const [i, width] of [
+    [0, 16],
+    [1, 14],
+    [2, 16],
+  ]) {
+    const box = groups.nth(i).locator('[role=radio][data-checked] > span').first()
+    await expect(box).toHaveCSS('width', width + 'px')
+    await expect(box.locator('circle').first()).toHaveCSS('stroke-width', '2px')
+    const outer = (await box.boundingBox())!
+    const dot = (await box.locator('circle').last().boundingBox())!
+    expect(dot.width).toBeCloseTo(6)
+    expect(dot.height).toBeCloseTo(6)
+    expect(dot.x + 3).toBeCloseTo(outer.x + width / 2)
+    expect(dot.y + 3).toBeCloseTo(outer.y + width / 2)
+  }
   await page.keyboard.press('Tab')
   const locked = page.getByRole('radiogroup', { name: /Orientation/ })
   await expect(locked.getByRole('radio').first()).toBeFocused()
@@ -1506,9 +1505,9 @@ test('Workspace UI Gallery choices keep actual touch targets separate on a narro
   const context = await browser.newContext({ hasTouch: true, viewport: { width: 390, height: 844 } })
   try {
     const page = await context.newPage()
-    for (const key of ['checkbox', 'radio']) {
+    for (const key of ['checkbox', 'radio', 'switch', 'segmented-control']) {
       await page.goto('/workspace/lab/ui/#' + key)
-      const choices = page.locator('article [role="checkbox"], article [role="radio"]')
+      const choices = page.locator('article :is([role=checkbox], [role=radio], [role=switch])')
       await choices.first().waitFor()
       await page.evaluate(() => document.fonts.ready)
       expect(
@@ -1527,11 +1526,143 @@ test('Workspace UI Gallery choices keep actual touch targets separate on a narro
           )
         }),
       ).toBe(true)
-      const target = choices.nth(key === 'checkbox' ? 0 : 1)
+      const target = choices.nth(key === 'checkbox' || key === 'segmented-control' ? 0 : 1)
       await target.tap({ position: { x: 1, y: 2 } })
       await expect(target).toBeChecked()
     }
   } finally {
     await context.close()
   }
+})
+
+test('Workspace UI Gallery Switch handles labels, external updates and keyboard focus', async ({ page }) => {
+  await page.goto('/workspace/lab/ui/?appearance=light#switch')
+  const a = page
+    .getByRole('region', { name: /Neutral/ })
+    .getByRole('switch')
+    .first()
+  const b = page.getByRole('region', { name: /Brand/ }).getByRole('switch').first()
+  await expect(a).toHaveAccessibleName('Rotate wallpapers')
+  await expect(a).toHaveAccessibleDescription(/regular interval/)
+  const track = a.locator('> span').first()
+  await expect(track).toHaveCSS('background-color', 'rgb(41, 43, 48)')
+  await expect(b.locator('> span').first()).toHaveCSS('background-color', 'rgb(166, 78, 29)')
+  await a.getByText('Rotate wallpapers').click()
+  await expect(b).not.toBeChecked()
+  await expect(track).toHaveCSS('background-color', 'rgb(133, 138, 147)')
+  await b.press('Space')
+  await expect(a).toBeChecked()
+  await expect(b.locator('> span').first()).toHaveCSS('outline-width', '2px')
+  await page.getByRole('button', { name: 'All off' }).click()
+  await expect(page.locator('section [role=switch][data-checked]')).toHaveCount(0)
+  await page.getByRole('button', { name: 'All on' }).click()
+  await expect(page.locator('section [role=switch][data-checked]')).toHaveCount(8)
+  const locked = page.getByRole('switch', { name: 'Show author' })
+  await locked.click()
+  await locked.press('Space')
+  await expect(locked).toBeChecked()
+  await expect(locked).toHaveAttribute('aria-readonly', 'true')
+  await expect(page.getByRole('switch', { name: 'Show date' })).toBeDisabled()
+})
+
+test('Workspace UI Gallery Switch has symmetric insets and immediate reduced motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/workspace/lab/ui/#switch')
+  for (const [size, w, h, d] of [
+    ['sm', 28, 16, 12],
+    ['md', 32, 18, 14],
+  ] as const) {
+    const input = page.getByRole('switch', { name: size + ' offline cache', exact: true })
+    const track = input.locator('> span').first()
+    const thumb = track.locator('span')
+    await expect(thumb).toHaveCSS('transition-duration', /^0s/)
+    for (const on of [false, true, false, true]) {
+      await expect(input).toHaveAttribute('aria-checked', String(on))
+      const box = (await track.boundingBox())!,
+        circle = (await thumb.boundingBox())!
+      expect([box.width, box.height, circle.width, circle.height]).toEqual([w, h, d, d])
+      expect(circle.y - box.y).toBeCloseTo(2)
+      expect(circle.x - box.x).toBeCloseTo(on ? 2 + d : 2)
+      await thumb.click()
+    }
+  }
+  await page.emulateMedia({ forcedColors: 'active' })
+  await expect(page.locator('[role=switch] > span').first()).toHaveCSS('forced-color-adjust', 'none')
+})
+
+test('Workspace UI Gallery segmented controls align the indicator, labels and adjacent fields', async ({
+  page,
+}) => {
+  await page.goto('/workspace/lab/ui/?appearance=dark#segmented-control')
+  const samples = page.locator('article [data-layout]')
+  await samples.first().waitFor()
+  await page.evaluate(() => document.fonts.ready)
+  const widths = () => samples.evaluateAll(els => els.slice(0, 3).map(e => e.getBoundingClientRect().width))
+  const initial = await widths()
+  for (const [i, h] of [28, 32, 36].entries()) {
+    const track = samples.nth(i)
+    await expect(track).toHaveCSS('height', h + 'px')
+    await expect(track.locator('> span').first()).toHaveCSS('height', h - 4 + 'px')
+    const row = track.locator('..')
+    await expect(row.locator('button')).toHaveCSS('height', h + 'px')
+    await expect(row.locator('[data-variant="filled"]')).toHaveCSS('height', h + 'px')
+  }
+  const item = samples.first().getByRole('radio').last()
+  await item.click()
+  await item.click()
+  await expect(item).toBeChecked()
+  expect(await widths()).toEqual(initial)
+  const aligned = () =>
+    samples.evaluateAll(groups =>
+      groups.every(group => {
+        const slider = group.firstElementChild!.getBoundingClientRect()
+        const selected = group.querySelector('[role=radio][aria-checked=true]')!.getBoundingClientRect()
+        return Math.abs(slider.x - selected.x) < 0.1 && Math.abs(slider.width - selected.width) < 0.1
+      }),
+    )
+  await expect.poll(aligned).toBe(true)
+  const equal = page.getByRole('radiogroup', { name: 'Sort order' })
+  const parts = await equal
+    .getByRole('radio')
+    .evaluateAll(items => items.map(el => el.getBoundingClientRect().width))
+  expect(Math.max(...parts) - Math.min(...parts)).toBeLessThan(0.1)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect.poll(aligned).toBe(true)
+  await expect(equal.getByRole('radio').first()).toHaveAccessibleName('Recently added')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
+
+test('Workspace UI Gallery segmented groups navigate independently and share native reset with switches', async ({
+  page,
+}) => {
+  await page.goto('/workspace/lab/ui/#segmented-control')
+  const scope = page.getByRole('radiogroup', { name: 'Scope' })
+  await scope.getByRole('radio').first().press('ArrowRight')
+  await expect(scope.getByRole('radio', { name: 'Folders' })).toBeChecked()
+  const view = page.getByRole('radiogroup', { name: 'Gallery view' })
+  await expect(view.getByRole('radio', { name: 'Grid' })).toBeChecked()
+  await view.getByRole('radio', { name: 'List' }).press('Space')
+  await expect(view.getByRole('radio', { name: 'List' })).toBeChecked()
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Shift+Tab')
+  await expect(view.getByRole('radio', { name: 'List' })).toBeFocused()
+  await expect(
+    page.getByRole('radiogroup', { name: 'Disabled group' }).getByRole('radio', { name: 'Folders' }),
+  ).toBeChecked()
+  const form = page.locator('article form')
+  const data = () => form.evaluate((el: HTMLFormElement) => Array.from(new FormData(el)))
+  const defaults = await data()
+  expect(defaults).toEqual([
+    ['mode', '1'],
+    ['features', '0'],
+  ])
+  await form.getByRole('radio', { name: 'Original' }).click()
+  await form.getByRole('switch').first().press('Space')
+  expect(await data()).toEqual([['mode', '2']])
+  await form.getByRole('button', { name: 'Apply example' }).click()
+  await expect(form.locator('output')).toHaveText('Original · 0 enabled')
+  await form.getByRole('button', { name: 'Reset' }).click()
+  await expect(form.getByRole('radio', { name: 'Fit' })).toBeChecked()
+  await expect(form.getByRole('switch').first()).toBeChecked()
+  expect(await data()).toEqual(defaults)
 })

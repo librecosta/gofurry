@@ -1,5 +1,4 @@
-.columns,
-.compare {
+.columns {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--gap-32);
@@ -11,27 +10,10 @@
     align-items: flex-start;
     min-inline-size: 0;
   }
-  [role='radiogroup'] + [role='radiogroup'],
+  section [role='radiogroup'] + [role='radiogroup'],
   form > :last-child {
     margin-top: var(--gap-12);
   }
-}
-.compare {
-  margin-top: var(--gap-20);
-  position: relative;
-  &::after {
-    content: '';
-    position: absolute;
-    inset-block: 0;
-    inset-inline-start: calc(50% - var(--gap-16));
-    inline-size: 1px;
-    background: var(--divider-subtle);
-  }
-}
-.ring {
-  --radio-width: 2px;
-  --radio-fill: transparent;
-  --radio-mark: currentColor;
 }
 .note {
   color: var(--text-secondary);
@@ -91,12 +73,6 @@
 @container (max-width: 640px) {
   .columns {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .compare {
-    gap: var(--gap-12);
-  }
-  .compare::after {
-    inset-inline-start: 50%;
   }
   .size {
     grid-template-columns: repeat(3, minmax(0, 1fr));

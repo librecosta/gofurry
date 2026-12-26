@@ -177,44 +177,29 @@ export function CheckboxSamples({ zh }: Sample) {
   )
 }
 
-function Comparison({ zh }: Sample) {
+function Sizes({ zh }: Sample) {
   const [sort, setSort] = useState('recent')
   const [fit, setFit] = useState('fit')
   return (
     <>
-      <h2>{zh ? '选中效果对照' : 'Selected appearance'}</h2>
+      <h2>{zh ? '尺寸与选择' : 'Sizes and selection'}</h2>
       <p className={styles.note}>
         {zh
-          ? '两侧选项同步。点击标签或按方向键切换，按 Tab 移到下一组。'
-          : 'Both columns stay in sync. Click a label or use the arrow keys, then Tab to the next group.'}
+          ? '点击标签或用方向键选择，按 Tab 进入下一组。'
+          : 'Click a label or use the arrow keys. Tab moves to the next group.'}
       </p>
-      <div className={styles.compare}>
-        {['A · Solid', 'B · Ring'].map((name, i) => (
-          <section key={name} className={i ? styles.ring : undefined}>
-            <h3 className={styles.heading}>{name}</h3>
-            <RadioGroup
-              label={zh ? 'MD · 图片排序' : 'MD · Sort images'}
-              aria-label={name + (zh ? ' 图片排序' : ' Sort images')}
-              value={sort}
-              onValueChange={setSort}
-            >
-              <Radio value="recent" label={zh ? '最近添加' : 'Newest first'} />
-              <Radio value="old" label={zh ? '最早添加' : 'Oldest first'} />
-              <Radio value="name" label={zh ? '文件名称' : 'File name'} />
-              <Radio value="size" label={zh ? '文件大小' : 'File size'} />
-            </RadioGroup>
-            <RadioGroup
-              label={zh ? 'SM · 图片适配' : 'SM · Image sizing'}
-              aria-label={name + (zh ? ' 图片适配' : ' Image sizing')}
-              value={fit}
-              onValueChange={setFit}
-            >
-              <Radio size="sm" value="fit" label={zh ? '适应' : 'Fit'} />
-              <Radio size="sm" value="fill" label={zh ? '填充' : 'Fill'} />
-              <Radio size="sm" value="original" disabled label={zh ? '原始尺寸' : 'Original size'} />
-            </RadioGroup>
-          </section>
-        ))}
+      <div className={styles.columns}>
+        <RadioGroup label={zh ? 'MD · 图片排序' : 'MD · Sort images'} value={sort} onValueChange={setSort}>
+          <Radio value="recent" label={zh ? '最近添加' : 'Newest first'} />
+          <Radio value="old" label={zh ? '最早添加' : 'Oldest first'} />
+          <Radio value="name" label={zh ? '文件名称' : 'File name'} />
+          <Radio value="size" label={zh ? '文件大小' : 'File size'} />
+        </RadioGroup>
+        <RadioGroup label={zh ? 'SM · 图片适配' : 'SM · Image sizing'} value={fit} onValueChange={setFit}>
+          <Radio size="sm" value="fit" label={zh ? '适应' : 'Fit'} />
+          <Radio size="sm" value="fill" label={zh ? '填充' : 'Fill'} />
+          <Radio size="sm" value="original" disabled label={zh ? '原始尺寸' : 'Original size'} />
+        </RadioGroup>
       </div>
     </>
   )
@@ -274,7 +259,7 @@ export function RadioSamples({ zh }: Sample) {
   return (
     <article className={layout.page}>
       <h1>Radio</h1>
-      <Comparison zh={zh} />
+      <Sizes zh={zh} />
       <div className={styles.columns}>
         <section>
           <h2 className={styles.heading}>{zh ? '可用性与错误' : 'Availability and errors'}</h2>

@@ -1,10 +1,11 @@
 import { Checkbox as BaseCheckbox } from '@base-ui/react/checkbox'
 import { Radio as BaseRadio } from '@base-ui/react/radio'
 import { RadioGroup as BaseGroup } from '@base-ui/react/radio-group'
+import { Switch as BaseSwitch } from '@base-ui/react/switch'
 import { CheckIcon } from '@phosphor-icons/react/dist/csr/Check'
 import { MinusIcon } from '@phosphor-icons/react/dist/csr/Minus'
-import { useEffect, useLayoutEffect, useId, useImperativeHandle, useRef, useState, type Ref } from 'react'
-import { useChoiceInput } from './useChoiceInput'
+import { useLayoutEffect, useId } from 'react'
+import { useChoiceInput, useFormValue, useRadioGroup } from './useChoiceInput'
 import styles from './Choices.module.scss'
 
 type Caption = {
@@ -24,6 +25,7 @@ type Choice<T> = Omit<
     size?: 'sm' | 'md'
   }
 
+export type SwitchProps = Choice<BaseSwitch.Root.Props>
 export type CheckboxProps = Choice<BaseCheckbox.Root.Props> & { error?: string }
 export type RadioProps = Choice<BaseRadio.Root.Props<string>>
 export type RadioGroupProps<Value extends string = string> = Omit<
@@ -64,94 +66,101 @@ function useCaption(
   }
 }
 
-// Base UI owns activation and the native inputs, but doesn't reset its value
-// when a plain HTML form resets. Follow the form owner after a non-cancelled reset.
-function useFormValue<T, E extends HTMLElement>(
-  value: T | undefined,
-  initial: T,
-  form: string | undefined,
-  ref: Ref<E> | undefined,
-) {
-  const root = useRef<E>(null)
-  useImperativeHandle(ref, () => root.current!, [])
-  const [local, setLocal] = useState(initial)
-  const controlled = value !== undefined
-  useEffect(() => {
-    if (controlled) return
-    const owner = form ? root.current?.ownerDocument.getElementById(form) : root.current?.closest('form')
-    if (!owner) return
-    let frame = 0
-    const reset = (event: Event) => {
-      cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(() => {
-        if (!event.defaultPrevented) setLocal(initial)
-      })
-    }
-    owner.addEventListener('reset', reset)
-    return () => {
-      cancelAnimationFrame(frame)
-      owner.removeEventListener('reset', reset)
-    }
-  }, [form, initial, controlled])
-  return { root, current: controlled ? value : local, update: controlled ? undefined : setLocal }
-}
-
 function ChoiceContent({
   caption,
-  radio,
+  radioSize,
   mixed,
 }: {
   caption: ReturnType<typeof useCaption>
-  radio?: boolean
+  radioSize?: RadioProps['size']
   mixed?: boolean
 }) {
+  // Paint both circles in one coordinate system so they snap together.
+  const center = radioSize === 'sm' ? 7 : 8
   const Mark = mixed ? MinusIcon : CheckIcon
   return (
     <>
       <span className={styles.box} aria-hidden="true">
-        {radio ? <span className={styles.dot} /> : <Mark weight="bold" />}
+        {radioSize ? (
+          <svg viewBox={`0 0 ${center * 2} ${center * 2}`}>
+            <circle
+              cx={center}
+              cy={center}
+              r={center - 1}
+              stroke="currentColor"
+              strokeWidth={2}
+              fill="none"
+            />
+            <circle cx={center} cy={center} r={3} fill="currentColor" />
+          </svg>
+        ) : (
+          <Mark weight="bold" />
+        )}
       </span>
-      {(caption.title || caption.hint || caption.error) && (
-        <span className={styles.copy}>
-          {caption.title}
-          {caption.hint}
-          {caption.error}
-        </span>
-      )}
+      <ChoiceText caption={caption} />
     </>
   )
 }
 
-export function Checkbox(props: CheckboxProps) {
-  const caption = useCaption(props)
-  const {
-    label,
-    description,
-    error,
-    size = 'md',
-    className,
-    checked,
-    defaultChecked = false,
-    onCheckedChange,
-    ref,
-    ...rest
-  } = props
+function ChoiceText({ caption }: { caption: ReturnType<typeof useCaption> }) {
+  return (
+    (caption.title || caption.hint || caption.error) && (
+      <span className={styles.copy}>
+        {caption.title}
+        {caption.hint}
+        {caption.error}
+      </span>
+    )
+  )
+}
+
+function useToggle(props: CheckboxProps | SwitchProps) {
+  const { checked, defaultChecked = false, ref, onCheckedChange } = props
   const input = useChoiceInput(props.inputRef)
   const state = useFormValue(checked, defaultChecked, props.form, ref)
   useLayoutEffect(() => {
     if (checked !== undefined && input.current) input.current.defaultChecked = checked
   }, [checked, input])
+  return {
+    ref: state.root,
+    inputRef: input,
+    checked: state.current,
+    onCheckedChange(next: boolean, event: BaseSwitch.Root.ChangeEventDetails) {
+      onCheckedChange?.(next, event)
+      if (!event.isCanceled) state.update?.(next)
+    },
+  }
+}
+
+export function Switch(props: SwitchProps) {
+  const caption = useCaption(props)
+  const toggle = useToggle(props)
+  const { label, description, size = 'md', className, defaultChecked, ...rest } = props
+  return (
+    <BaseSwitch.Root
+      {...rest}
+      {...caption.aria}
+      {...toggle}
+      className={[styles.choice, className].filter(Boolean).join(' ')}
+      data-size={size}
+    >
+      <span className={styles.track} aria-hidden="true">
+        <BaseSwitch.Thumb className={styles.thumb} />
+      </span>
+      <ChoiceText caption={caption} />
+    </BaseSwitch.Root>
+  )
+}
+
+export function Checkbox(props: CheckboxProps) {
+  const caption = useCaption(props)
+  const toggle = useToggle(props)
+  const { label, description, error, size = 'md', className, defaultChecked, ...rest } = props
   return (
     <BaseCheckbox.Root
       {...rest}
       {...caption.aria}
-      ref={state.root}
-      inputRef={input}
-      checked={state.current}
-      onCheckedChange={(next, event) => {
-        onCheckedChange?.(next, event)
-        if (!event.isCanceled) state.update?.(next)
-      }}
+      {...toggle}
       className={[styles.choice, className].filter(Boolean).join(' ')}
       data-size={size}
     >
@@ -175,56 +184,19 @@ export function Radio(props: RadioProps) {
       className={[styles.choice, className].filter(Boolean).join(' ')}
       data-size={size}
     >
-      <ChoiceContent caption={caption} radio />
+      <ChoiceContent caption={caption} radioSize={size} />
     </BaseRadio.Root>
   )
 }
 
-// Base UI keeps the last focused item as the tab stop, even after an external
-// value change or reset. Only reconcile entry from outside the group.
-function syncTabStop(group: HTMLElement) {
-  const items = Array.from(group.querySelectorAll<HTMLElement>('[role="radio"]'))
-  const enabled = items.filter(item => !item.hasAttribute('data-disabled'))
-  const target = enabled.find(item => item.getAttribute('aria-checked') === 'true') ?? enabled[0]
-  for (const item of items) {
-    const index = item === target ? 0 : -1
-    if (item.tabIndex !== index) item.tabIndex = index
-  }
-}
-
 export function RadioGroup<Value extends string>(props: RadioGroupProps<Value>) {
   const caption = useCaption(props)
-  const { label, description, error, className, children, value, defaultValue, onValueChange, ref, ...rest } =
-    props
-  const groupId = useId()
-  const state = useFormValue(value, defaultValue ?? null, props.form, ref)
-  useLayoutEffect(() => {
-    const group = state.root.current!
-    if (!group.contains(group.ownerDocument.activeElement)) syncTabStop(group)
-    // Native reset must preserve a controlled selection even when Base UI
-    // reuses the same radio children and skips rendering their inputs.
-    if (value !== undefined) {
-      for (const input of group.querySelectorAll<HTMLInputElement>('input[type="radio"]')) {
-        if (input.defaultChecked !== input.checked) input.defaultChecked = input.checked
-      }
-    }
-  })
+  const { label, description, error, className, children, ...rest } = props
+  const group = useRadioGroup(rest)
   return (
     <BaseGroup<Value | null>
-      {...rest}
+      {...group}
       {...caption.aria}
-      ref={state.root}
-      name={props.name ?? (props.required ? groupId : undefined)}
-      value={state.current}
-      onBlur={event => {
-        props.onBlur?.(event)
-        if (!event.currentTarget.contains(event.relatedTarget)) syncTabStop(event.currentTarget)
-      }}
-      onValueChange={(next, event) => {
-        if (next === null) return
-        onValueChange?.(next, event)
-        if (!event.isCanceled) state.update?.(next)
-      }}
       className={[styles.group, className].filter(Boolean).join(' ')}
     >
       {caption.title && <div className={styles.legend}>{caption.title}</div>}

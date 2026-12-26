@@ -35,7 +35,6 @@
   --choice-visual: var(--icon-16);
   --choice-target: var(--control-md);
   --choice-check: 12px;
-  --choice-dot: 6px;
   --choice-corner: var(--radius-xs);
   display: inline-flex;
   position: relative;
@@ -57,7 +56,6 @@
     --choice-visual: var(--icon-14);
     --choice-target: var(--control-sm);
     --choice-check: 10px;
-    --choice-dot: 5px;
     --choice-corner: 3px;
     gap: var(--gap-6);
   }
@@ -68,7 +66,8 @@
   }
   &:focus-visible {
     outline: 0;
-    .box {
+    .box,
+    .track {
       outline: 2px solid var(--focus-indicator);
       outline-offset: 2px;
     }
@@ -110,12 +109,6 @@
     visibility: hidden;
   }
 }
-.dot {
-  inline-size: var(--choice-dot);
-  block-size: var(--choice-dot);
-  border-radius: inherit;
-  background-color: var(--radio-mark, var(--primary-foreground));
-}
 .choice[role='radio'] .box {
   border-radius: var(--radius-full);
 }
@@ -138,7 +131,7 @@
   --choice-fill: var(--divider-subtle);
   --choice-ink: var(--text-disabled);
 }
-.choice:is([data-checked], [data-indeterminate]) .box {
+.choice[role='checkbox']:is([data-checked], [data-indeterminate]) .box {
   background-color: var(--choice-ink, var(--primary));
   border-color: var(--choice-ink, var(--primary));
   > * {
@@ -147,12 +140,20 @@
 }
 .choice[role='radio'][data-checked] .box {
   color: var(--choice-ink, var(--primary));
-  border-width: var(--radio-width, 1px);
-  background-color: var(--radio-fill, currentColor);
+  border: 0;
+  background-color: transparent;
+  svg {
+    visibility: visible;
+    inline-size: var(--choice-visual);
+    block-size: var(--choice-visual);
+  }
 }
 .choice[aria-invalid='true']:not([data-disabled]) .box,
 .group[aria-invalid='true'] .choice:not([data-disabled]) .box {
   border-color: var(--danger);
+  circle:first-child {
+    stroke: var(--danger);
+  }
 }
 @media (forced-colors: active) {
   .choice {
@@ -169,5 +170,110 @@
       --choice-ink: GrayText;
       --primary-foreground: Canvas;
     }
+  }
+}
+
+.track {
+  --diameter: var(--icon-14);
+  margin-block-start: calc((18px - var(--diameter) - 4px) / 2);
+  display: flex;
+  position: relative;
+  flex: none;
+  align-items: center;
+  box-sizing: border-box;
+  padding: var(--gap-2);
+  inline-size: calc(2 * var(--diameter) + 4px);
+  block-size: calc(var(--diameter) + 4px);
+  border-radius: var(--radius-full);
+  background: var(--switch-track);
+  transition: background-color var(--motion-normal) var(--ease-out);
+  &:only-child {
+    margin-inline: auto;
+  }
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    opacity: 0;
+    background-color: var(--switch-hover);
+    transition:
+      opacity var(--motion-fast) var(--ease-out),
+      background-color var(--motion-normal) var(--ease-out);
+  }
+}
+.thumb {
+  position: relative;
+  flex: none;
+  inline-size: var(--diameter);
+  block-size: var(--diameter);
+  border-radius: inherit;
+  background: var(--switch-thumb);
+  transition:
+    transform var(--motion-normal) var(--ease-out),
+    background-color var(--motion-normal) var(--ease-out);
+}
+.choice[data-size='sm'] .track {
+  --diameter: 12px;
+}
+.choice[data-checked] .track {
+  --switch-track: var(--switch-on, var(--primary));
+  --switch-hover: var(--switch-on-hover, var(--primary-hover));
+  --switch-thumb: var(--primary-foreground);
+  .thumb {
+    transform: translateX(100%);
+    &:dir(rtl) {
+      transform: translateX(-100%);
+    }
+  }
+}
+.choice:not([data-disabled], [data-readonly]) {
+  @media (hover: hover) {
+    &:hover .track::before {
+      opacity: 1;
+    }
+    &[data-unchecked]:hover .thumb {
+      background: var(--switch-thumb-hover);
+    }
+  }
+  &:active .track::before {
+    opacity: 1;
+    background: var(--switch-pressed);
+    transition-duration: var(--motion-fast);
+  }
+  &[data-unchecked]:active .thumb {
+    background: var(--switch-thumb-hover);
+  }
+  &[data-checked]:active .track::before {
+    background: var(--switch-on-active, var(--primary-active));
+  }
+}
+.choice[data-disabled] .track {
+  --switch-track: var(--divider);
+  --switch-thumb: var(--text-disabled);
+}
+.choice[data-disabled][data-checked] .track {
+  --switch-track: var(--text-disabled);
+  --switch-thumb: var(--canvas);
+}
+@media (forced-colors: active) {
+  .choice[role='switch'] .track {
+    forced-color-adjust: none;
+    --switch-track: ButtonText;
+    --switch-thumb: ButtonFace;
+    &::before {
+      display: none;
+    }
+    .thumb {
+      background: var(--switch-thumb);
+    }
+  }
+  .choice[role='switch'][data-checked] .track {
+    --switch-track: Highlight;
+    --switch-thumb: HighlightText;
+  }
+  .choice[role='switch'][data-disabled] .track {
+    --switch-track: GrayText;
+    --switch-thumb: Canvas;
   }
 }
