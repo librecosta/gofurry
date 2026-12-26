@@ -249,13 +249,10 @@ test.describe('Workspace UI Gallery Popover', () => {
     const pos = await panel.boundingBox()
     await name.click()
     await expect(name).toBeFocused()
-    // The focus marker sits just outside the field, inside the scrollport.
     const body = panel.locator(':scope > div').filter({ has: page.getByRole('textbox') })
     const field = name.locator('..')
-    const markerX = await field.evaluate(
-      el => el.getBoundingClientRect().left + parseFloat(getComputedStyle(el, '::before').insetInlineStart),
-    )
-    expect(markerX).toBeGreaterThanOrEqual((await body.boundingBox())!.x)
+    expect(await field.evaluate(el => getComputedStyle(el, '::before').content)).toBe('none')
+    expect((await field.boundingBox())!.x).toBeGreaterThanOrEqual((await body.boundingBox())!.x)
     expect(await panel.boundingBox()).toEqual(pos)
     const radio = panel.getByRole('radio').first()
     await radio.press('ArrowDown')

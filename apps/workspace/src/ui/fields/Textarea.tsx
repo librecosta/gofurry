@@ -139,31 +139,28 @@ export function Textarea({
       aria-labelledby={props['aria-labelledby']}
     >
       {control => (
-        <div className={styles.field}>
-          <textarea
-            {...props}
-            {...control}
-            ref={input}
-            rows={min}
-            className={styles.control + ' ' + styles.area}
-            data-variant={variant}
-            data-resize={resize}
-            data-invalid={String(control['aria-invalid']) === 'true' || undefined}
-            data-disabled={props.disabled || undefined}
-            data-readonly={props.readOnly || undefined}
-            maxLength={maxLength}
-            value={value}
-            defaultValue={defaultValue}
-            onChange={e => {
-              if (value === undefined) {
-                if (counted) setLength(e.currentTarget.value.length)
-                if (auto) fit(e.currentTarget, limit)
-              }
-              onChange?.(e)
-            }}
-          />
-          <span className={styles.marker} aria-hidden="true" />
-        </div>
+        <textarea
+          {...props}
+          {...control}
+          ref={input}
+          rows={min}
+          className={styles.control + ' ' + styles.area}
+          data-variant={variant}
+          data-resize={resize}
+          data-invalid={String(control['aria-invalid']) === 'true' || undefined}
+          data-disabled={props.disabled || undefined}
+          data-readonly={props.readOnly || undefined}
+          maxLength={maxLength}
+          value={value}
+          defaultValue={defaultValue}
+          onChange={e => {
+            if (value === undefined) {
+              if (counted) setLength(e.currentTarget.value.length)
+              if (auto) fit(e.currentTarget, limit)
+            }
+            onChange?.(e)
+          }}
+        />
       )}
     </FieldFrame>
   )

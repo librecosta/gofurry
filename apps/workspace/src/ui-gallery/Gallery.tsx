@@ -57,6 +57,10 @@ import { DialogSamples, ConfirmDialogSamples } from './DialogSamples'
 import { PopoverSamples } from './PopoverSamples'
 import { FloatingSamples } from './FloatingSamples'
 import { MenuSamples, ContextMenuSamples } from './MenuSamples'
+import { BellIcon } from '@phosphor-icons/react/dist/csr/Bell'
+import { InfoIcon } from '@phosphor-icons/react/dist/csr/Info'
+import { ToastSamples } from './ToastSamples'
+import { InlineNoticeSamples } from './InlineNoticeSamples'
 import { TooltipSamples } from './TooltipSamples'
 import { SurfaceSamples } from './SurfaceSamples'
 import { ScrollExamples } from './ScrollExamples'
@@ -134,6 +138,8 @@ const groups = [
     en: 'Feedback',
     zh: '反馈',
     pages: [
+      ['toast', 'Toast', '操作通知', BellIcon],
+      ['inline-notice', 'InlineNotice', '局部提示', InfoIcon],
       ['tooltip', 'Tooltip', '工具提示', ChatTextIcon],
       ['navigation-progress', 'NavigationProgress', '导航加载条', PathIcon],
     ],
@@ -192,6 +198,8 @@ export default function Gallery() {
       'dialog',
       'confirm-dialog',
       'drawer',
+      'toast',
+      'inline-notice',
       'tooltip',
     ].includes(key)
   useLayoutEffect(() => {
@@ -288,6 +296,10 @@ export default function Gallery() {
     <ConfirmDialogSamples zh={zh} />
   ) : key === 'popover' ? (
     <PopoverSamples zh={zh} />
+  ) : key === 'toast' ? (
+    <ToastSamples zh={zh} />
+  ) : key === 'inline-notice' ? (
+    <InlineNoticeSamples zh={zh} />
   ) : key === 'tooltip' ? (
     <TooltipSamples zh={zh} />
   ) : key === 'card' ? (

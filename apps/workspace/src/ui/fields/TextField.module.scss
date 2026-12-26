@@ -139,7 +139,7 @@
     --edit-line: var(--danger);
     &[data-variant='filled'] {
       --edit-fill: var(--danger-soft-hover);
-      --edit-line: transparent;
+      --edit-line: var(--danger-border);
       background-color: var(--danger-surface);
     }
     &[data-variant='outline'] {
@@ -166,22 +166,6 @@
     color: var(--text-primary);
     background-color: var(--edit-fill);
     border-color: var(--edit-line);
-    // A separate cue stays visible even when the editing fill is close to rest.
-    &::before,
-    &.area + .marker {
-      content: '';
-      position: absolute;
-      inset-inline-start: -8px;
-      inline-size: 5px;
-      block-size: 5px;
-      background-color: var(--text-secondary);
-      border-radius: var(--radius-full);
-      pointer-events: none;
-    }
-    &[data-invalid]::before,
-    &.area[data-invalid] + .marker {
-      background-color: var(--danger);
-    }
   }
 
   @media (pointer: coarse) {
@@ -204,10 +188,6 @@
       &:is(:focus-within, [aria-expanded='true']) {
         outline: 2px solid Highlight;
         outline-offset: 1px;
-        &::before,
-        &.area + .marker {
-          display: none;
-        }
       }
     }
   }
@@ -255,6 +235,7 @@
 
 .control.area {
   display: block;
+  align-self: start;
   margin: 0;
   inline-size: 100%;
   min-inline-size: 0;
@@ -268,9 +249,6 @@
   &[data-resize='auto'],
   &[data-resize='none'] {
     resize: none;
-  }
-  & + .marker {
-    inset-block-start: var(--gap-16);
   }
   @media (pointer: coarse) {
     font-size: 16px;

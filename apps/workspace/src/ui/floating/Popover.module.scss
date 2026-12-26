@@ -67,9 +67,9 @@
 }
 .body {
   @include scroll.viewport;
-  // Leave room for focus outlines and the field marker 8px outside the control.
-  margin: calc(-1 * var(--gap-4)) calc(-1 * var(--gap-8));
-  padding: var(--gap-4) var(--gap-8);
+  // Leave room for keyboard outlines inside the scrollport.
+  margin: calc(-1 * var(--gap-4));
+  padding: var(--gap-4);
   min-block-size: 0;
   .header + &:has(+ .footer) {
     min-block-size: var(--control-md);
