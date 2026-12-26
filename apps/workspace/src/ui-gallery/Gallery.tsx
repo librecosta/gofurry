@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, useEffect, useRef, useState } from 'react'
 import { Preferences } from '../app/shell/menus'
 import { usePreferences } from '../i18n/preferences'
 import { PageHeader } from '../ui/components/Layout'
@@ -8,8 +8,11 @@ import { Foundations } from './Foundations'
 import { Actions, Feedback, PreferenceSamples, Identity, Layout, Navigation, SampleShell } from './Samples'
 import styles from './Gallery.module.scss'
 
+const ColorLab = lazy(() => import('./color-lab/ColorLab'))
+
 const sections = [
   ['palette', 'Colors', '基础色阶', 'Neutral, brand and feedback values.', '中性、品牌与反馈色值。'],
+  ['color-lab', 'Color Lab', 'Color Lab', '', ''],
   [
     'semantic',
     'Semantic colors',
@@ -123,6 +126,7 @@ export default function Gallery() {
   }, [hash, locale])
   const sample = new URLSearchParams(location.search).get('sample')
   if (sample) return <SampleShell gallery={sample === 'gallery'} preferences={preferences} />
+  if (hash.split('?')[0] === '#color-lab') return <ColorLab hash={hash} locale={locale} />
   const current = sections.find(row => '#' + row[0] === hash) ?? sections[0]
   const key = current[0]
   return (
@@ -136,7 +140,7 @@ export default function Gallery() {
       </header>
       <div className={styles.layout}>
         <nav className={styles.index} aria-label="UI Gallery">
-          {[sections.slice(0, 5), sections.slice(5)].map((group, i) => (
+          {[sections.slice(0, 6), sections.slice(6)].map((group, i) => (
             <div key={i}>
               <h2>{i ? (zh ? '组件' : 'Components') : zh ? '设计基础' : 'Foundations'}</h2>
               {group.map(([id, en, cn]) => (
