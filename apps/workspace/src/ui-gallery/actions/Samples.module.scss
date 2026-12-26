@@ -305,7 +305,7 @@
     padding-inline: var(--gap-12);
   }
 }
-@container (max-width: 584px) {
+@mixin narrow {
   .columns {
     grid-template-columns: 1fr 1fr;
     > div:not(.line) {
@@ -338,6 +338,14 @@
   }
   .file code {
     display: none;
+  }
+}
+@container (max-width: 584px) {
+  @include narrow;
+}
+@supports not (container-type: inline-size) {
+  @media (max-width: 632px) {
+    @include narrow;
   }
 }
 @media (max-width: 580px) {

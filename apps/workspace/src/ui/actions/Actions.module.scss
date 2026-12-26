@@ -116,8 +116,12 @@
     --fill: var(--selected);
     --ink: var(--text-primary);
     --over-ink: var(--ink);
-    --over: color-mix(in srgb, var(--selected) 94%, var(--ink));
-    --down: color-mix(in srgb, var(--selected) 88%, var(--ink));
+    --over: var(--hover);
+    --down: var(--active);
+    @supports (color: color-mix(in srgb, black, white)) {
+      --over: color-mix(in srgb, var(--selected) 94%, var(--ink));
+      --down: color-mix(in srgb, var(--selected) 88%, var(--ink));
+    }
     &[data-tone='danger'] {
       --ink: var(--danger);
       --fill: var(--danger-surface);
