@@ -52,6 +52,7 @@ import { TextareaSamples } from './TextareaSamples'
 import { TextFieldSamples } from './TextFieldSamples'
 import { CardSamples } from './CardSamples'
 import { ChatTextIcon } from '@phosphor-icons/react/dist/csr/ChatText'
+import { DrawerSamples } from './DrawerSamples'
 import { DialogSamples, ConfirmDialogSamples } from './DialogSamples'
 import { PopoverSamples } from './PopoverSamples'
 import { FloatingSamples } from './FloatingSamples'
@@ -124,6 +125,7 @@ const groups = [
       ['popover', 'Popover', '交互浮层', StackIcon],
       ['dialog', 'Dialog', '对话框', StackIcon],
       ['confirm-dialog', 'ConfirmDialog', '确认对话框', CheckSquareIcon],
+      ['drawer', 'Drawer', '抽屉', SidebarSimpleIcon],
       ['scroll-area', 'ScrollArea', '滚动区域', ListBulletsIcon],
       ['shell', 'Workspace Shell', '工作台外壳', SidebarSimpleIcon],
     ],
@@ -182,7 +184,16 @@ export default function Gallery() {
   const componentPage =
     actions ||
     group.en === 'Forms' ||
-    ['surface', 'card', 'floating-surface', 'popover', 'dialog', 'confirm-dialog', 'tooltip'].includes(key)
+    [
+      'surface',
+      'card',
+      'floating-surface',
+      'popover',
+      'dialog',
+      'confirm-dialog',
+      'drawer',
+      'tooltip',
+    ].includes(key)
   useLayoutEffect(() => {
     const url = new URL(location.href)
     const initial = url.searchParams.get('appearance')
@@ -269,6 +280,8 @@ export default function Gallery() {
     <SurfaceSamples zh={zh} />
   ) : key === 'floating-surface' ? (
     <FloatingSamples zh={zh} />
+  ) : key === 'drawer' ? (
+    <DrawerSamples zh={zh} />
   ) : key === 'dialog' ? (
     <DialogSamples zh={zh} />
   ) : key === 'confirm-dialog' ? (

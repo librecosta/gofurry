@@ -11,6 +11,7 @@ export default defineConfig({
     'combobox.hmr.spec.ts',
     'multi-select.hmr.spec.ts',
     'dialog.hmr.spec.ts',
+    'drawer.hmr.spec.ts',
     'avatar.spec.ts',
     'account.spec.ts',
   ],

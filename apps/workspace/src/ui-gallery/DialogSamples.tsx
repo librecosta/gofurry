@@ -19,13 +19,13 @@ import { photos } from './previews/photos'
 import layout from './Containers.module.scss'
 import styles from './DialogSamples.module.scss'
 
-type Sample = { zh: boolean; backdropClassName?: string; report: (message: string) => void }
+type Sample = { zh: boolean; report: (message: string) => void }
 
 function Cancel({ zh }: { zh: boolean }) {
   return <DialogClose render={<Button variant="ghost">{zh ? '取消' : 'Cancel'}</Button>} />
 }
 
-function Folders({ zh, backdropClassName, report }: Sample) {
+function Folders({ zh, report }: Sample) {
   const [folder, rename] = useState<string>()
   const current = folder ?? (zh ? '冬季收藏' : 'Winter collection')
   const [mode, edit] = useState<'create' | 'rename'>('create')
@@ -77,7 +77,6 @@ function Folders({ zh, backdropClassName, report }: Sample) {
       <Dialog
         open={open}
         onOpenChange={setOpen}
-        backdropClassName={backdropClassName}
         initialFocus={input}
         finalFocus={creating ? add : more}
         title={creating ? create : zh ? '重命名文件夹' : 'Rename folder'}
@@ -134,7 +133,7 @@ function Folders({ zh, backdropClassName, report }: Sample) {
   )
 }
 
-function TagEditor({ zh, backdropClassName, report }: Sample) {
+function TagEditor({ zh, report }: Sample) {
   const [saved, save] = useState(() => initialTags(3))
   const [draft, change] = useState(saved)
   const [open, setOpen] = useState(false)
@@ -158,7 +157,6 @@ function TagEditor({ zh, backdropClassName, report }: Sample) {
         trigger={<Button icon={<TagIcon />}>{title}</Button>}
         title={title}
         size="lg"
-        backdropClassName={backdropClassName}
         open={open}
         onOpenChange={next => {
           if (next) change(saved)
@@ -202,7 +200,7 @@ const files = photos.slice(0, 8).map((photo, i) => ({
   name: photo.name + (i === 2 ? '-winter-sketchbook-northern-lights-panorama-2026' : '') + '.jpg',
   tenths: [24, 18, 47, 32, 16, 29, 23, 12][i],
 }))
-function UploadPreview({ zh, backdropClassName, report }: Sample) {
+function UploadPreview({ zh, report }: Sample) {
   const [items, update] = useState(files)
   const [open, setOpen] = useState(false)
   const title = zh ? '上传图片' : 'Upload images'
@@ -219,7 +217,6 @@ function UploadPreview({ zh, backdropClassName, report }: Sample) {
         if (next) update(files)
         setOpen(next)
       }}
-      backdropClassName={backdropClassName}
       description={zh ? '确认要上传的图片及目标位置。' : 'Check the files and destination before uploading.'}
       closeLabel={zh ? '关闭' : 'Close'}
       footer={
@@ -268,24 +265,12 @@ function UploadPreview({ zh, backdropClassName, report }: Sample) {
 }
 
 export function DialogSamples({ zh }: { zh: boolean }) {
-  const [backdrop, choose] = useState<'dim' | 'soft'>('dim')
   const [preview, show] = useState(false)
   const [message, report] = useState('')
-  const props = { zh, report, backdropClassName: backdrop === 'soft' ? styles.soft : undefined }
+  const props = { zh, report }
   return (
     <article className={layout.page}>
-      <div className={layout.inline}>
-        <h1>Dialog</h1>
-        <SegmentedControl
-          label={zh ? '遮罩' : 'Backdrop'}
-          value={backdrop}
-          onValueChange={choose}
-          options={[
-            { value: 'dim', label: 'A · Dim' },
-            { value: 'soft', label: 'B · Soft Blur' },
-          ]}
-        />
-      </div>
+      <h1>Dialog</h1>
       <h2>{zh ? '文件夹' : 'Folders'}</h2>
       <Folders {...props} />
       <h2>{zh ? '图片操作' : 'Image actions'}</h2>

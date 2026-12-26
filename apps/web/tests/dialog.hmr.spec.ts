@@ -362,34 +362,30 @@ test.describe('Workspace UI Gallery Dialog', () => {
   test('light and dark backdrops share geometry, elevated surface and opacity timing', async ({
     page: p,
   }) => {
-    for (const [mode, dim, soft] of [
-      ['light', '0.28', '0.2'],
-      ['dark', '0.45', '0.36'],
+    for (const [mode, alpha] of [
+      ['light', '0.28'],
+      ['dark', '0.45'],
     ]) {
       await p.goto('/workspace/lab/ui/?appearance=' + mode + '#dialog')
-      for (const [name, alpha, blur] of [
-        ['A · Dim', dim, 'none'],
-        ['B · Soft Blur', soft, 'blur(2.5px)'],
-      ]) {
-        await p.getByRole('radio', { name }).click()
-        await create(p).click()
-        await expect(folder(p)).toBeFocused()
-        const panel = modal(p)
-        const backdrop = panel.locator('../..').locator('> [data-open][aria-hidden=true]')
-        await expect(backdrop).toHaveCSS('background-color', 'rgba(0, 0, 0, ' + alpha + ')')
-        await expect(backdrop).toHaveCSS('backdrop-filter', blur)
-        await expect(panel).toHaveCSS('border-radius', '12px')
-        await expect(panel).toHaveCSS('padding', '20px')
-        await expect(panel).toHaveCSS('backdrop-filter', 'none')
-        await expect(panel).toHaveCSS('transform', 'none')
-        await expect(panel).toHaveCSS('transition-property', 'opacity')
-        await expect(panel).toHaveCSS('transition-duration', '0.15s')
-        await expect(panel).toHaveAttribute('data-surface', 'elevated')
-        await expect(panel.getByRole('heading')).toHaveCSS('font-size', '16px')
-        await checkBounds(p, 440)
-        await escape(p)
-        await expect(panel).toHaveCount(0)
-      }
+      await expect(p.getByRole('radiogroup', { name: 'Backdrop' })).toHaveCount(0)
+      await create(p).click()
+      await expect(folder(p)).toBeFocused()
+      const panel = modal(p)
+      const backdrop = panel.locator('../..').locator('> [data-open][aria-hidden=true]')
+      await expect(backdrop).toHaveCSS('background-color', 'rgba(0, 0, 0, ' + alpha + ')')
+      await expect(backdrop).toHaveCSS('backdrop-filter', 'none')
+      await expect(backdrop).toHaveCSS('transition-duration', '0.15s')
+      await expect(panel).toHaveCSS('border-radius', '12px')
+      await expect(panel).toHaveCSS('padding', '20px')
+      await expect(panel).toHaveCSS('backdrop-filter', 'none')
+      await expect(panel).toHaveCSS('transform', 'none')
+      await expect(panel).toHaveCSS('transition-property', 'opacity')
+      await expect(panel).toHaveCSS('transition-duration', '0.15s')
+      await expect(panel).toHaveAttribute('data-surface', 'elevated')
+      await expect(panel.getByRole('heading')).toHaveCSS('font-size', '16px')
+      await checkBounds(p, 440)
+      await escape(p)
+      await expect(panel).toHaveCount(0)
     }
     await p.emulateMedia({ reducedMotion: 'reduce', forcedColors: 'active' })
     await create(p).press('Space')

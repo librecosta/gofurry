@@ -13,7 +13,7 @@
   @include fields.colors($mode);
 
   @if $mode == dark {
-    --dialog-backdrop: rgb(0 0 0 / 45%);
+    --modal-backdrop: rgb(0 0 0 / 45%);
     --tooltip-background: var(--selected);
     --tooltip-foreground: var(--text-strong);
     --switch-track: #73777e;
@@ -23,7 +23,7 @@
     --switch-pressed: var(--choice-border);
     --segment-indicator: #3a3c42;
   } @else {
-    --dialog-backdrop: rgb(0 0 0 / 28%);
+    --modal-backdrop: rgb(0 0 0 / 28%);
     --tooltip-background: var(--primary);
     --tooltip-foreground: var(--surface);
     --switch-track: var(--choice-border);

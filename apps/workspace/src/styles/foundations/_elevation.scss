@@ -2,10 +2,12 @@
   --shadow-none: none;
   --shadow-float: inset 0 0 0 1px var(--divider), var(--shadow-md);
   @if $theme == dark {
+    --drawer-shadow: rgb(0 0 0 / 24%);
     --shadow-sm: 0 2px 6px rgb(0 0 0 / 18%);
     --shadow-md: 0 4px 12px rgb(0 0 0 / 22%), 0 1px 3px rgb(0 0 0 / 12%);
     --shadow-lg: 0 12px 36px rgb(0 0 0 / 28%), 0 2px 8px rgb(0 0 0 / 14%);
   } @else {
+    --drawer-shadow: rgb(20 24 32 / 10%);
     --shadow-sm: 0 2px 6px rgb(20 24 32 / 8%);
     --shadow-md: 0 4px 12px rgb(20 24 32 / 8%), 0 1px 3px rgb(20 24 32 / 5%);
     --shadow-lg: 0 12px 36px rgb(20 24 32 / 12%), 0 2px 8px rgb(20 24 32 / 5%);

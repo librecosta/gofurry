@@ -112,7 +112,15 @@ Use [Button and IconButton](../apps/workspace/src/ui/actions/Actions.tsx) for op
 - Use opaque Elevated, a 12 px radius, inset divider, large shadow and 20 px padding. Pair a 16 px semibold title with an optional short description and named close action. Supply aria-label without a title. Space body groups 16 px apart and leave 20 px before the optional ActionRow. Scroll long bodies independently with header and footer visible. Allow whole-panel scrolling at very low heights.
 - Use Base UI for modal focus, background isolation and scroll lock. Focus the editable field for explicit edits and select the current name on rename. Return to the trigger or set finalFocus to a surviving target such as the menu button. Keep child portals in design scope and dismiss the top layer first on Escape. Keep native form submission, multiline editing and IME composition intact.
 - Use controlled ConfirmDialog for brief decisions. Name the action explicitly. For irreversible actions use alertdialog semantics, initial focus on Cancel, a danger button and no backdrop dismissal. The caller owns the draft, submission and recovery. Prevent repeated confirmation while pending, retain input on failure and offer an inline error and retry.
-- Fade the panel and backdrop together over 150 ms in and 100 ms out. Respect reduced motion. Review #dialog and #confirm-dialog. The Gallery comparison of Dim and Soft Blur awaits product selection.
+- Fade the panel and backdrop together over 150 ms in and 100 ms out. Respect reduced motion. Review #dialog and #confirm-dialog. Use the approved Dim backdrop for Dialog, ConfirmDialog and Drawer. Apply black at 28% in light mode and 45% in dark mode without blur.
+
+## Drawers
+
+- Use [Drawer](../apps/workspace/src/ui/floating/Drawer.tsx) for a temporary modal edit, management list or longer settings task. Keep short focused tasks in Dialog. Reserve a future non-modal Inspector for persistent work alongside the page.
+- Open from the right by default or from the left. Choose SM (320 px), MD (400 px default), LG (480 px) or XL (640 px). Use full dynamic viewport height, square corners and opaque Elevated. Put the hairline and soft shadow only on the edge facing the workspace. Keep the page stationary.
+- Use a 16 px title, optional description and named close button. Provide aria-label when omitting the title. Use 20 px insets, 16 px group gaps and subtle dividers. Scroll the body independently between the header and optional ActionRow footer. Allow whole-panel scrolling at very low heights. Use full width on phones, respect safe areas and keep actions reachable in landscape.
+- Share Dialog’s focus containment, background isolation and scroll lock. Start on Close or the panel unless an edit requests a field. Return to the opener or a surviving target. Keep nested controls in scoped portals. Dismiss the top layer first on Escape. When a child dialog takes focus, dim only the drawer in addition to the existing page backdrop. Preserve the underlying scroll position and draft.
+- Directional translation conveys the drawer’s origin. Enter over 200 ms with ease-out and exit over 160 ms with ease-in. Fade Dim in 150 ms and out 100 ms. Skip movement under reduced motion. Review #drawer.
 
 ## Interaction and review
 
