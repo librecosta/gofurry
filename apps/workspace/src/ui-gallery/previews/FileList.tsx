@@ -1,6 +1,6 @@
 import { DotsThreeIcon } from '@phosphor-icons/react/dist/csr/DotsThree'
 import { FolderIcon } from '@phosphor-icons/react/dist/csr/Folder'
-import type { Demo } from './Lab'
+import type { Demo } from './Patterns'
 import { photos } from './photos'
 
 export function directories(zh: boolean): [string, number][] {
@@ -77,7 +77,7 @@ export function FileList({ zh, selected, select, show }: Demo) {
     <>
       <div className="heading">
         <h1>{zh ? '文件列表' : 'File list'}</h1>
-        <span>{zh ? '仅用于密度比较' : 'Density preview only'}</span>
+        <span>{zh ? '文件与元数据示例' : 'Files and metadata sample'}</span>
       </div>
       <div className="file-list">
         <div className="file-row file-head">

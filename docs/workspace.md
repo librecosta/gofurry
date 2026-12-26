@@ -17,7 +17,7 @@ Web mounts Workspace's Vite middleware during development. In production the [Ni
 
 Open Workspace UI Gallery at `/workspace/lab/ui/` on the integrated Web origin or at http://127.0.0.1:17326/workspace/lab/ui/. Vite serves the same entry on refresh. The development-only import has no account reader. Its independent `gofurry.workspace.lab.*` settings control English, Simplified Chinese and system, light or dark appearance. The production handler returns 404.
 
-Use the [token partials](../apps/workspace/src/styles/tokens/) and [shared components](../apps/workspace/src/ui/components/) for the shell and new screens. [Examples](../apps/workspace/src/ui-gallery/) import the working components, with local sample props and a responsive shell frame. Keep folder, upload, grid and viewer styles in the gallery feature. Check examples with `task check:hmr` while the main Vite listener is stopped.
+Follow the [Workspace design guide](../.agents/design-workspace.md) for [foundations](../apps/workspace/src/styles/foundations/) and [shared components](../apps/workspace/src/ui/components/). Product screens still use their original tokens. Review the native scrolling and navigation samples at `#scroll-area`, `#navigation-progress` and `#shell`. [Examples](../apps/workspace/src/ui-gallery/) import the working components, with local sample props and a responsive shell frame. Keep folder, upload, grid and viewer styles in the gallery feature. Check examples with `task check:hmr` while the main Vite listener is stopped.
 
 ## Gallery and folders
 

@@ -1,0 +1,74 @@
+.root {
+  min-width: 0;
+  min-height: 0;
+  isolation: isolate;
+}
+.viewport {
+  height: 100%;
+  width: 100%;
+  &:focus-visible {
+    outline: 2px solid var(--focus-indicator);
+    outline-offset: -2px;
+  }
+}
+.track {
+  display: flex;
+  z-index: 1;
+  background: var(--scrollbar-track);
+  &[data-orientation='vertical'] {
+    width: 12px;
+    padding-block: 4px;
+    flex-direction: column;
+  }
+  &[data-orientation='horizontal'] {
+    height: 12px;
+    padding-inline: 4px;
+  }
+}
+.thumb {
+  flex: none;
+  position: relative;
+  --thickness: 6px;
+  --ink: var(--scrollbar-thumb);
+  &::before {
+    content: '';
+    position: absolute;
+    border-radius: var(--radius-full);
+    background: var(--ink);
+    transition: background-color var(--motion-fast) var(--ease-standard);
+  }
+  // Extend very short thumbs equally into the end padding without changing Base UI's drag math.
+  &[data-orientation='vertical']::before {
+    width: var(--thickness);
+    left: calc(50% - var(--thickness) / 2);
+    inset-block: min(0px, calc((var(--scroll-area-thumb-height) - 24px) / 2));
+  }
+  &[data-orientation='horizontal']::before {
+    height: var(--thickness);
+    top: calc(50% - var(--thickness) / 2);
+    inset-inline: min(0px, calc((var(--scroll-area-thumb-width) - 24px) / 2));
+  }
+}
+.root:is(:hover, :focus-within) > .track .thumb,
+.thumb[data-scrolling] {
+  --ink: var(--scrollbar-thumb-hover);
+}
+.track:hover .thumb,
+.thumb:active {
+  --thickness: 8px;
+}
+.root > .track:active .thumb {
+  --ink: var(--scrollbar-thumb-active);
+  --thickness: 8px;
+}
+@media (pointer: coarse), (forced-colors: active) {
+  .track {
+    display: none;
+  }
+  .root > .viewport {
+    scrollbar-width: auto;
+    &::-webkit-scrollbar {
+      display: revert;
+    }
+  }
+}

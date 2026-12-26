@@ -1,0 +1,22 @@
+[data-workspace-design] {
+  $icons: 14 16 18 20 24;
+  --icon-steps: #{$icons};
+  @each $size in $icons {
+    --icon-#{$size}: #{$size}px;
+  }
+  @each $name, $height, $font, $icon in (xs 24 12 14, sm 28 13 14, md 32 13 16, lg 36 14 16, xl 40 14 18) {
+    --control-#{$name}: #{$height}px;
+    --control-#{$name}-font: var(--type-#{$font});
+    --control-#{$name}-icon: var(--icon-#{$icon});
+  }
+  --control-default: var(--control-md);
+  --icon-default: var(--control-md-icon);
+  --nav-height: var(--control-default);
+  --list-row-height: 36px;
+  --menu-item-height: 30px;
+  --header-height: 56px;
+  --sidebar-width: 248px;
+  --sidebar-collapsed: 56px;
+  --sidebar-footer: 48px;
+  --shell-rule: 1px;
+}

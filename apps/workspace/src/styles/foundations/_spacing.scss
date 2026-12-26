@@ -1,0 +1,15 @@
+[data-workspace-design] {
+  $steps: 2 4 6 8 10 12 16 20 24 32 40 48 64;
+  --spacing-steps: #{$steps};
+  @each $step in $steps {
+    --gap-#{$step}: #{$step}px;
+  }
+  --control-padding: var(--gap-10);
+  --icon-gap: var(--gap-6);
+  --action-gap: var(--gap-6);
+  --nav-gap: var(--gap-2);
+  --section-gap: var(--gap-16);
+  --page-padding: var(--gap-20);
+  --dialog-padding: var(--gap-16);
+  --field-gap: var(--gap-12);
+}

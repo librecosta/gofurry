@@ -1,0 +1,15 @@
+.bar {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 20;
+  height: 2px;
+  background: var(--brand);
+  pointer-events: none;
+  transform-origin: left;
+  &[data-contained='true'] {
+    position: absolute;
+  }
+  @media (forced-colors: active) {
+    background: Highlight;
+  }
+}

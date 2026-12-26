@@ -1,7 +1,7 @@
 .sheet {
   display: grid;
-  gap: var(--d-section);
-  padding: var(--d-page);
+  gap: var(--section-gap);
+  padding: var(--page-padding);
   max-width: 1140px;
   grid-template-columns: minmax(0, 1fr);
   margin: auto;
@@ -17,7 +17,7 @@
 .columns {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
-  gap: var(--d-section);
+  gap: var(--section-gap);
 }
 .columns {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
@@ -28,14 +28,15 @@
   border: 1px solid var(--divider);
 }
 .menu {
+  box-shadow: var(--shadow-md);
   min-width: min(200px, 100%);
   padding: 6px;
-  border-radius: var(--r-md);
+  border-radius: var(--radius-md);
   button {
     font: var(--font-body);
     width: 100%;
     justify-content: flex-start;
-    height: var(--d-menu);
+    height: var(--menu-item-height);
     &[data-danger='true'] {
       color: var(--danger);
     }
@@ -62,10 +63,10 @@
 .surfaces > div {
   display: flex;
   align-items: center;
-  gap: var(--d-action-gap);
+  gap: var(--action-gap);
 }
 .account {
-  padding: 8px var(--d-inset);
+  padding: 8px var(--control-padding);
   code {
     display: block;
     color: var(--text-secondary);
@@ -73,14 +74,14 @@
 }
 .tree {
   display: grid;
-  gap: var(--d-nav-gap);
+  gap: var(--nav-gap);
   border: 1px solid var(--divider);
-  border-radius: var(--r-md);
+  border-radius: var(--radius-md);
   padding: 8px;
   grid-template-columns: minmax(0, 1fr);
   > div {
     gap: 0;
-    border-radius: var(--r-sm);
+    border-radius: var(--radius-sm);
     &:hover {
       background: var(--hover);
     }
@@ -94,7 +95,7 @@
   button {
     font: var(--font-navigation);
     background: none;
-    height: var(--d-nav);
+    height: var(--nav-height);
     padding: 0;
     &:last-child {
       flex: 1;
@@ -106,7 +107,7 @@
     }
   }
   > div > :first-child {
-    flex: 0 0 var(--d-nav);
+    flex: 0 0 var(--nav-height);
   }
 }
 .inline {
@@ -115,7 +116,7 @@
     flex: 1;
   }
   button {
-    flex: 0 0 var(--d-control);
+    flex: 0 0 var(--control-default);
     padding: 0;
   }
 }
@@ -142,11 +143,12 @@
   }
 }
 .form {
+  box-shadow: var(--shadow-lg);
   width: min(100%, 480px);
-  border-radius: var(--r-lg);
-  padding: var(--d-dialog);
+  border-radius: var(--radius-lg);
+  padding: var(--dialog-padding);
   display: grid;
-  gap: var(--d-field);
+  gap: var(--field-gap);
   grid-template-columns: minmax(0, 1fr);
   label {
     display: grid;
@@ -155,7 +157,7 @@
     font: var(--font-label);
   }
   p {
-    font: var(--font-body-sm);
+    font: var(--font-body);
     color: var(--text-secondary);
   }
   footer {
@@ -173,9 +175,9 @@
     flex-wrap: wrap;
   }
   span {
-    font: var(--font-body-sm);
+    font: var(--font-body);
     background: var(--selected);
-    border-radius: var(--r-xs);
+    border-radius: var(--radius-xs);
     padding: 2px 6px;
   }
 }
@@ -193,7 +195,7 @@
   > div:nth-child(6) span {
     background: var(--text-primary);
     padding: 4px 8px;
-    border-radius: var(--r-xs);
+    border-radius: var(--radius-xs);
     justify-self: start;
   }
   b {
@@ -211,8 +213,8 @@
     background: var(--brand-soft);
     color: var(--brand);
     padding: 4px 8px;
-    border-radius: var(--r-xs);
-    font: var(--font-body-sm);
+    border-radius: var(--radius-xs);
+    font: var(--font-body);
   }
 }
 .surfaces {
@@ -240,7 +242,7 @@
   code {
     text-align: center;
     border: 1px solid;
-    border-radius: var(--r-sm);
+    border-radius: var(--radius-sm);
     padding: 6px;
   }
 }

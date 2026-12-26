@@ -296,7 +296,7 @@ test('Workspace UI Gallery works on its own and keeps example preferences separa
   await page.setViewportSize({ width: 841, height: 800 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(841)
   await page.getByRole('button', { name: '收起侧栏' }).click()
-  await expect(page.getByRole('complementary')).toHaveCSS('width', '56px')
+  await expect(page.getByRole('main').getByRole('complementary')).toHaveCSS('width', '56px')
   expect(await page.evaluate(() => localStorage.getItem('gofurry.workspace.sidebar'))).toBeNull()
   await page.getByRole('link', { name: '页面布局' }).click()
   await page.getByRole('button', { name: '390 px' }).click()
@@ -347,7 +347,7 @@ test('Workspace UI Gallery uses real controls with local file review only', asyn
   await page.emulateMedia({ forcedColors: 'none' })
   await page.getByRole('link', { name: 'Semantic colors' }).click()
   await expect(page.getByRole('heading', { name: 'Controls & drop targets' })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Feedback', exact: true })).toBeVisible()
+  await expect(page.getByRole('main').getByRole('heading', { name: 'Feedback', exact: true })).toBeVisible()
   await page.getByRole('link', { name: 'Folders & drag' }).click()
   await page.getByRole('button', { name: 'Duplicate' }).click()
   await expect(page.getByRole('alert')).toContainText('already')
@@ -366,32 +366,7 @@ test('Workspace UI Gallery uses real controls with local file review only', asyn
   expect(writes).toEqual([])
 })
 
-test('Workspace UI Gallery keeps the confirmed colors local and shows restricted pairs', async ({ page }) => {
-  await page.goto('/workspace/lab/ui/#color-lab?palette=b&compare=c')
-  const pane = page.locator('[data-density]')
-  await expect(pane).toHaveCount(1)
-  await expect(page.getByRole('heading', { name: 'Neutral Graphite' })).toBeVisible()
-  await expect(pane).toHaveCSS('background-color', 'rgb(32, 33, 36)')
-  await page.getByRole('button', { name: 'Light' }).click()
-  await expect(pane).toHaveCSS('background-color', 'rgb(255, 255, 255)')
-  await page.getByRole('button', { name: '语义颜色与对比度' }).click()
-  await expect(page.locator('[data-pass=false]')).toContainText(['text-muted / surface'])
-  await expect(page.locator('[data-pass=true]')).toContainText([
-    'text-secondary / selected',
-    'control-border-strong / field',
-    'focus-indicator / canvas',
-  ])
-  await page.keyboard.press('1')
-  await expect(page).toHaveURL(/#colors\?theme=light&scene=inspector$/)
-  await expect(page.getByRole('button', { name: '#FFFFFF' }).first()).toBeVisible()
-  expect(
-    await page.evaluate(() =>
-      getComputedStyle(document.documentElement).getPropertyValue('--focus-indicator'),
-    ),
-  ).toBe('')
-})
-
-test('Workspace UI Gallery compares the same samples at different densities without account requests', async ({
+test('Workspace UI Gallery scopes Compact, follows system colors and keeps portals in theme', async ({
   page,
 }) => {
   const requests: string[] = []
@@ -399,61 +374,135 @@ test('Workspace UI Gallery compares the same samples at different densities with
     const path = new URL(r.url()).pathname
     if (path.startsWith('/api/') || path.startsWith('/v1/') || r.method() !== 'GET') requests.push(path)
   })
-  await page.setViewportSize({ width: 1920, height: 1080 })
-  await page.goto('/workspace/lab/ui/#density')
-  const panes = page.locator('[data-density]')
-  const left = panes.first()
-  const right = panes.last()
-  await expect(left).toHaveAttribute('data-density', 'standard')
-  await expect(left).toHaveCSS('color-scheme', 'dark')
-  await expect(left.getByRole('heading', { name: '私人图库' })).toBeVisible()
-  await expect(left.locator('.branch a').first()).toHaveCSS('font-weight', '450')
-  await expect(left.locator('[data-directory-row]')).toHaveCount(33)
-  await page.keyboard.press('1')
-  await page.getByRole('button', { name: 'Compare', exact: true }).click()
-  await expect(panes).toHaveCount(2)
-  await expect(left.locator('.new-folder')).toHaveCSS('height', '32px')
-  await expect(right.locator('.new-folder')).toHaveCSS('height', '36px')
-  expect((await left.boundingBox())?.width).toBe((await right.boundingBox())?.width)
-  const images = () =>
-    panes.evaluateAll(els =>
-      els.map(el => Array.from(el.querySelectorAll('.photos img'), img => img.getAttribute('src'))),
-    )
-  const [a, b] = await images()
-  expect(a).toHaveLength(16)
-  expect(a).toEqual(b)
-  await left.getByRole('searchbox').pressSequentially('123')
-  await expect(right.getByRole('searchbox')).toHaveValue('123')
-  await expect(left).toHaveAttribute('data-density', 'compact')
-  await right.getByRole('button', { name: '收起侧栏' }).click()
-  await expect(left.locator('aside')).toHaveCSS('width', '56px')
-  await page.getByLabel('对照密度').selectOption('comfortable')
-  await page.getByRole('button', { name: 'English' }).click()
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.goto('/workspace/lab/ui/#inspector')
+  const scope = page.locator('[data-gallery-preview]').first()
+  await expect(scope).toHaveCSS('background-color', 'rgb(32, 33, 36)')
+  await expect(page.getByRole('button', { name: '#202124' }).first()).toBeVisible()
+  await page.emulateMedia({ colorScheme: 'light' })
+  await expect(page.getByRole('button', { name: '#FFFFFF' }).first()).toBeVisible()
+  await expect(page.locator('[data-pass=false]')).toContainText(['text-muted / surface'])
+  await expect(page.locator('[data-pass=true]')).toContainText([
+    'text-secondary / selected',
+    'control-border-strong / field',
+    'focus-indicator / canvas',
+    'scrollbar-thumb / elevated',
+  ])
+  await page.getByRole('button', { name: 'Dark', exact: true }).click()
+  await page.getByRole('link', { name: 'Typography' }).click()
   await page.reload()
-  await expect(right.locator('.new-folder')).toHaveCSS('height', '40px')
-  await expect(right.locator('aside')).toHaveCSS('width', '56px')
-  await page.getByRole('button', { name: 'File list' }).click()
-  await expect(left.locator('[data-file-row]').first()).toHaveCSS('height', '36px')
-  await expect(right.locator('[data-file-row]').first()).toHaveCSS('height', '44px')
-  await left.locator('main').evaluate(el => el.scrollTo(0, el.scrollHeight))
-  await expect
-    .poll(() => right.locator('main').evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop))
-    .toBeLessThanOrEqual(1)
-  await page.getByRole('button', { name: 'Menus & folders' }).click()
-  await expect(left.locator('[data-sample-menu] button').first()).toHaveCSS('height', '30px')
-  await right.getByRole('button', { name: 'Rename', exact: true }).first().click()
-  await expect(left.getByRole('dialog')).toHaveCSS('padding', '16px')
-  await expect(right.getByRole('dialog')).toHaveCSS('padding', '24px')
+  await expect(page.locator('[data-role]')).toHaveCount(9)
+  await expect(scope).toHaveCSS('font-size', '13px')
+  await expect(page.locator('[data-role=navigation]')).toHaveCSS('font-weight', '450')
+  await page.getByRole('link', { name: 'Motion', exact: true }).click()
+  const trigger = page.getByRole('button', { name: 'Open dialog' })
+  await trigger.click()
+  await expect(page.getByRole('dialog')).toHaveCSS('background-color', 'rgb(44, 46, 50)')
   await page.keyboard.press('Escape')
-  await expect(page.getByRole('dialog')).toHaveCount(0)
-  await page.getByRole('button', { name: 'Typography' }).click()
-  await expect(left.locator('[data-role=body]')).toHaveCSS('font-size', '13px')
-  await expect(right.locator('[data-role=body]')).toHaveCSS('font-size', '14px')
-  await expect(left.locator('[data-role]')).toHaveCount(11)
+  await expect(trigger).toBeFocused()
+  await page.getByRole('button', { name: 'Simulate reduced motion' }).click()
+  await trigger.click()
+  await expect(page.getByRole('dialog')).toHaveCSS('transition-duration', '0s')
+  await page.keyboard.press('Escape')
+  await expect(trigger).toBeFocused()
+  await page.getByRole('link', { name: 'Gallery preview' }).click()
+  await expect(page.locator('.new-folder')).toHaveCSS('height', '32px')
+  await expect(page.locator('.photos img')).toHaveCount(16)
+  await page.getByRole('button', { name: 'Collapse sidebar' }).click()
+  await expect(page.locator('.lab-workspace aside')).toHaveCSS('width', '56px')
   await page.setViewportSize({ width: 390, height: 844 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
   expect(
-    await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('gofurry.workspace.'))),
+    await page.evaluate(() =>
+      getComputedStyle(document.documentElement).getPropertyValue('--focus-indicator'),
+    ),
+  ).toBe('')
+  expect(
+    await page.evaluate(() =>
+      Object.keys(localStorage).filter(
+        k => k.startsWith('gofurry.workspace.') && !k.startsWith('gofurry.workspace.lab.'),
+      ),
+    ),
   ).toEqual([])
   expect(requests).toEqual([])
+})
+
+test('Workspace UI Gallery ScrollArea preserves native scrolling and tracks overflow', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/workspace/lab/ui/#scroll-area')
+  const area = (name: string) => page.getByRole('region', { name, exact: true })
+  const tree = area('Sidebar & folder tree')
+  await expect(tree).toHaveAttribute('tabindex', '0')
+  const width = await tree.evaluate(el => el.clientWidth)
+  const thumb = tree.locator('..').locator('[data-orientation=vertical] [data-orientation]')
+  await expect(thumb).toHaveCSS('width', '12px')
+  const thickness = () => thumb.evaluate(el => getComputedStyle(el, '::before').width)
+  expect(await thickness()).toBe('6px')
+  await thumb.hover()
+  expect(await thickness()).toBe('8px')
+  const box = (await thumb.boundingBox())!
+  await page.mouse.down()
+  await page.mouse.move(box.x + 6, box.y + 115, { steps: 5 })
+  await page.mouse.up()
+  await expect.poll(() => tree.evaluate(el => el.scrollTop)).toBeGreaterThan(100)
+  expect(await tree.evaluate(el => el.clientWidth)).toBe(width)
+  await tree.focus()
+  await page.keyboard.press('Home')
+  await expect.poll(() => tree.evaluate(el => el.scrollTop)).toBe(0)
+  await page.keyboard.press('PageDown')
+  await expect.poll(() => tree.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
+  await area('Horizontal').hover()
+  await page.mouse.wheel(240, 0)
+  await expect.poll(() => area('Horizontal').evaluate(el => el.scrollLeft)).toBeGreaterThan(0)
+  const both = area('Both axes')
+  await both.hover()
+  await page.mouse.wheel(125, 145)
+  await expect.poll(() => both.evaluate(el => el.scrollLeft > 0 && el.scrollTop > 0)).toBe(true)
+  await expect(area('No overflow')).toHaveAttribute('tabindex', '-1')
+  await expect(area('No overflow').locator('..').locator('[data-orientation]')).toHaveCount(0)
+  const list = area('Dynamic list')
+  for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Remove' }).click()
+  await expect(list).toHaveAttribute('tabindex', '-1')
+  await page.getByRole('button', { name: 'Add', exact: true }).click()
+  await page.getByRole('button', { name: 'Last row' }).click()
+  await expect.poll(() => list.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
+  await page.emulateMedia({ forcedColors: 'active' })
+  await expect(thumb).toBeHidden()
+  await expect(tree).toHaveCSS('scrollbar-width', 'auto')
+})
+
+test('Workspace UI Gallery navigation feedback delays, supersedes and clears pending states', async ({
+  page,
+}) => {
+  await page.goto('/workspace/lab/ui/#shell')
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  const bar = page.locator('[data-contained=true]')
+  await expect(bar).toBeAttached()
+  await page.clock.install()
+  await page.clock.pauseAt(new Date(Date.now() + 3000))
+  await button('100 ms').click()
+  await page.clock.runFor(149)
+  await expect(bar).toBeHidden()
+  await button('Start').click()
+  await page.clock.runFor(149)
+  await expect(bar).toBeHidden()
+  await page.clock.runFor(1)
+  await expect(bar).toBeVisible()
+  await expect(bar).toHaveCSS('height', '2px')
+  await expect(bar).toHaveCSS('pointer-events', 'none')
+  await button('Rapid navigation').click()
+  await page.clock.runFor(700)
+  await expect(bar).toBeVisible()
+  await page.clock.resume()
+  await button('Fail').click()
+  await expect(bar).toBeHidden()
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await button('Start').click()
+  await expect(bar).toBeVisible()
+  expect(await bar.evaluate(el => el.getAnimations().length)).toBe(0)
+  await button('Cancel').click()
+  await expect(bar).toBeHidden()
+  await button('8 s').click()
+  await page.getByRole('link', { name: 'ScrollArea', exact: true }).click()
+  await expect(bar).toHaveCount(0)
 })

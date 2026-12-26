@@ -1,13 +1,21 @@
 // Demo-only typography and controls. No values are attached to the application root.
-[data-density] {
-  --control-default: var(--d-control);
-  --nav-height: var(--d-nav);
-  --icon-default: var(--d-icon);
-  --menu-gap: var(--d-nav-gap);
-  --radius-control: var(--r-sm);
-  --radius-round: var(--r-full);
-  font: var(--font-body);
-
+[data-gallery-preview] {
+  --text: var(--text-primary);
+  --accent: var(--brand);
+  --sidebar: var(--shell);
+  --rail: var(--shell);
+  --focus: var(--focus-indicator);
+  --menu-gap: var(--nav-gap);
+  --radius-control: var(--radius-sm);
+  --radius-round: var(--radius-full);
+  :focus-visible {
+    outline: 2px solid var(--focus-indicator);
+    outline-offset: 2px;
+  }
+  strong,
+  b {
+    font-weight: var(--weight-semibold);
+  }
   .lab-select {
     display: grid;
     align-items: center;
@@ -15,15 +23,17 @@
     position: relative;
     select {
       appearance: none;
-      padding-inline-end: calc(var(--d-inset) + var(--d-icon) + var(--d-icon-gap));
+      padding-inline-end: calc(var(--control-padding) + var(--icon-default) + var(--icon-gap));
       text-overflow: ellipsis;
     }
     svg {
       position: absolute;
-      right: var(--d-inset);
+      right: var(--control-padding);
       pointer-events: none;
     }
   }
+}
+:where([data-gallery-preview]) {
   h1,
   h2,
   h3 {
@@ -46,19 +56,17 @@
     font: var(--font-caption);
   }
   svg {
-    width: var(--d-icon);
-    height: var(--d-icon);
+    width: var(--icon-default);
+    height: var(--icon-default);
   }
-}
-:where([data-density]) {
   button,
   input,
   select {
     font: var(--font-control);
     color: var(--text-primary);
-    border-radius: var(--r-sm);
-    padding: 0 var(--d-inset);
-    height: var(--d-control);
+    border-radius: var(--radius-sm);
+    padding: 0 var(--control-padding);
+    height: var(--control-default);
     min-width: 0;
     max-width: 100%;
   }
@@ -66,7 +74,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: var(--d-icon-gap);
+    gap: var(--icon-gap);
     background: var(--surface);
     border: 0;
     cursor: pointer;

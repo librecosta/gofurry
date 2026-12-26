@@ -1,0 +1,32 @@
+@use 'palette';
+@use 'elevation';
+
+@mixin theme($mode, $colors) {
+  color-scheme: $mode;
+  @each $name, $color in $colors {
+    --#{$name}: #{$color};
+  }
+  @include elevation.shadows($mode);
+}
+
+[data-workspace-design] {
+  @include theme(light, palette.$light);
+  --control-border-strong: var(--text-muted);
+  --focus-indicator: var(--brand);
+  --scrollbar-thumb-active: var(--text-muted);
+  --scrollbar-track: transparent;
+  --overlay: rgb(16 19 26 / 40%);
+}
+:root[data-theme='dark'] [data-workspace-design] {
+  @include theme(dark, palette.$dark);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) [data-workspace-design] {
+    @include theme(dark, palette.$dark);
+  }
+}
+@media (forced-colors: active) {
+  [data-workspace-design] {
+    --focus-indicator: Highlight;
+  }
+}

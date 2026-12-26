@@ -1,0 +1,18 @@
+[data-workspace-design] {
+  --motion-instant: 0ms;
+  --motion-fast: 100ms;
+  --motion-normal: 150ms;
+  --motion-panel: 180ms;
+  --motion-dialog: 220ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0.3, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-workspace-design] {
+    --motion-fast: var(--motion-instant);
+    --motion-normal: var(--motion-instant);
+    --motion-panel: var(--motion-instant);
+    --motion-dialog: var(--motion-instant);
+  }
+}

@@ -1,0 +1,215 @@
+.page {
+  max-width: 1080px;
+  margin: auto;
+  padding: var(--page-padding);
+  p {
+    color: var(--text-secondary);
+    margin-top: var(--gap-4);
+  }
+  h2 {
+    margin-block: var(--gap-24) var(--gap-12);
+  }
+}
+.actions,
+.stage,
+.dialog footer,
+.destination,
+.item,
+.levels > div > div {
+  display: flex;
+  align-items: center;
+  gap: var(--action-gap);
+}
+.actions,
+.stage {
+  flex-wrap: wrap;
+}
+.actions {
+  margin-block: var(--section-gap);
+  button[aria-pressed='true'] {
+    background: var(--selected);
+    color: var(--text-strong);
+  }
+  span {
+    color: var(--text-secondary);
+  }
+}
+.levels,
+.stage {
+  border: 1px solid var(--divider);
+  padding: var(--gap-32);
+}
+.levels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+  gap: var(--gap-24);
+  > div {
+    display: grid;
+    gap: var(--gap-4);
+    color: var(--text-secondary);
+  }
+  > div > div {
+    padding: var(--gap-20) var(--gap-12);
+    margin-bottom: var(--gap-16);
+    border-radius: var(--radius-md);
+    border: 1px solid var(--divider);
+    background: var(--elevated);
+    color: var(--text-primary);
+    font: var(--font-label);
+  }
+}
+.times {
+  font-variant-numeric: tabular-nums;
+  > div {
+    display: grid;
+    grid-template-columns: minmax(130px, 1fr) 52px 3fr 64px;
+    align-items: center;
+    gap: var(--gap-6);
+    height: var(--list-row-height);
+    border-bottom: 1px solid var(--divider);
+  }
+  > div > div {
+    height: 4px;
+    background: var(--surface);
+  }
+  i {
+    display: block;
+    height: 100%;
+    background: var(--text-secondary);
+    transform-origin: left;
+    animation: run var(--ease-standard) both;
+  }
+}
+@keyframes run {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+.curves {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-12);
+  margin-top: var(--gap-16);
+  color: var(--text-secondary);
+}
+.stage button:not(:last-child) {
+  border: 1px solid var(--control-border-strong);
+  background: var(--field);
+  &:hover,
+  &[data-popup-open] {
+    background: var(--hover);
+  }
+}
+.hover {
+  transition: background-color var(--motion-fast) var(--ease-standard);
+}
+.positioner {
+  z-index: 10;
+}
+.menu,
+.dialog {
+  padding: var(--gap-6);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-md);
+  background: var(--elevated);
+  box-shadow: var(--shadow-md);
+  transition:
+    opacity var(--motion-panel) var(--ease-out),
+    translate var(--motion-panel) var(--ease-out);
+  &[data-starting-style],
+  &[data-ending-style] {
+    opacity: 0;
+    translate: 0 -4px;
+  }
+  &[data-ending-style] {
+    transition-timing-function: var(--ease-in);
+  }
+  &:focus {
+    outline: 0;
+  }
+}
+.menu {
+  min-width: 192px;
+  display: grid;
+  gap: var(--gap-4);
+}
+.item {
+  font: var(--font-body);
+  height: var(--menu-item-height);
+  padding-inline: var(--control-padding);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  &[data-highlighted] {
+    background: var(--hover);
+  }
+  &[data-danger='true'] {
+    color: var(--danger);
+  }
+}
+.line {
+  height: 1px;
+  background: var(--divider);
+  margin-block: var(--gap-2);
+}
+.backdrop,
+.dialog {
+  position: fixed;
+  z-index: 11;
+}
+.backdrop {
+  inset: 0;
+  background: var(--overlay);
+  transition: opacity var(--motion-dialog) var(--ease-standard);
+  &[data-starting-style],
+  &[data-ending-style] {
+    opacity: 0;
+  }
+}
+.dialog {
+  inset: 50% auto auto 50%;
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  transform: translate(-50%, -50%);
+  width: min(390px, calc(100% - 32px));
+  border-radius: var(--radius-lg);
+  padding: var(--dialog-padding);
+  box-shadow: var(--shadow-lg);
+  transition-duration: var(--motion-dialog);
+  p {
+    color: var(--text-secondary);
+    margin-block: var(--gap-8) var(--gap-16);
+  }
+  footer {
+    justify-content: flex-end;
+    margin-top: var(--gap-16);
+  }
+}
+.destination {
+  padding: var(--gap-10);
+  border-radius: var(--radius-sm);
+  background: var(--selected);
+  svg:last-child {
+    margin-left: auto;
+  }
+}
+:is(.page, [data-workspace-design])[data-reduced='true'] {
+  --motion-fast: 0ms;
+  --motion-normal: 0ms;
+  --motion-panel: 0ms;
+  --motion-dialog: 0ms;
+}
+@media (max-width: 520px) {
+  .levels,
+  .stage {
+    padding: var(--gap-12);
+  }
+  .times > div {
+    grid-template-columns: 1fr 56px 64px;
+    > div {
+      display: none;
+    }
+  }
+}

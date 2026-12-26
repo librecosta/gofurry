@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { CopyIcon } from '@phosphor-icons/react/dist/csr/Copy'
 import { CheckIcon } from '@phosphor-icons/react/dist/csr/Check'
-import type { Palette, Token } from './palette'
+import { useTokens } from '../Tokens'
 import styles from './Inspector.module.scss'
 
 function luminance(hex: string) {
@@ -18,7 +18,7 @@ function contrast(a: string, b: string) {
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)
 }
 
-const usage: Record<Token, [string, string]> = {
+const usage = {
   canvas: ['Work area', '工作区'],
   shell: ['Header and sidebar', '顶栏与侧栏'],
   surface: ['Secondary surface', '普通表面'],
@@ -55,7 +55,11 @@ const usage: Record<Token, [string, string]> = {
   'danger-surface': ['Danger fill', '危险背景'],
   info: ['Info', '信息文字'],
   'info-surface': ['Info fill', '信息背景'],
+  'scrollbar-thumb': ['Scrollbar', '滑块'],
+  'scrollbar-thumb-hover': ['Scrollbar hover', '滑块悬停'],
+  'scrollbar-thumb-active': ['Scrollbar drag', '滑块拖动'],
 }
+type Token = keyof typeof usage
 const checks: [Token, Token[], number | null][] = [
   ['text-primary', ['canvas', 'shell', 'surface', 'field', 'elevated', 'hover', 'active', 'selected'], 4.5],
   ['text-secondary', ['canvas', 'shell', 'surface', 'field', 'elevated', 'hover', 'active', 'selected'], 4.5],
@@ -74,13 +78,19 @@ const checks: [Token, Token[], number | null][] = [
   ['warning', ['warning-surface'], 4.5],
   ['danger', ['danger-surface'], 4.5],
   ['info', ['info-surface'], 4.5],
+  ['scrollbar-thumb', ['canvas', 'shell', 'surface', 'elevated'], 3],
+  ['scrollbar-thumb-hover', ['canvas', 'shell', 'surface', 'elevated'], 3],
+  ['scrollbar-thumb-active', ['canvas', 'shell', 'surface', 'elevated'], 3],
   ['divider', ['shell'], null],
   ['divider-subtle', ['canvas'], null],
   ['text-disabled', ['shell'], null],
 ]
 
-export function Inspector({ values, zh }: { values: Palette; zh: boolean }) {
+export function Inspector({ zh }: { zh: boolean }) {
+  const token = useTokens()
+  const values = Object.fromEntries(Object.keys(usage).map(k => [k, token(k).toUpperCase()]))
   const [copied, set] = useState('')
+  if (!values.canvas) return null
   async function copy(el: HTMLButtonElement, k: Token) {
     try {
       await navigator.clipboard.writeText(values[k])

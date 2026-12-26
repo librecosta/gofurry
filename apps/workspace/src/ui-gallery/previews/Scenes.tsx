@@ -12,7 +12,7 @@ import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight'
 import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import { WarningIcon } from '@phosphor-icons/react/dist/csr/Warning'
 import { InfoIcon } from '@phosphor-icons/react/dist/csr/Info'
-import type { Demo } from './Lab'
+import type { Demo } from './Patterns'
 import { Divider } from '../../ui/components/Layout'
 import { Avatar } from '../../ui/components/Identity'
 import { photos } from './photos'
@@ -333,7 +333,7 @@ export function Surfaces({ zh }: { zh: boolean }) {
       <h1>Neutral Graphite</h1>
       <p>
         {zh
-          ? '已确认的工作台配色。正式页面仍使用原有主题。'
+          ? '工作台设计标准 · 正式页面尚未迁移'
           : 'Confirmed design colors. The live workspace still uses the previous theme.'}
       </p>
       <div className={styles.columns}>
@@ -359,7 +359,7 @@ export function Surfaces({ zh }: { zh: boolean }) {
             ))}
             <div>
               <code>link</code>
-              <a href="#density">Density Lab</a>
+              <a href="#gallery">{zh ? '图库预览' : 'Gallery preview'}</a>
             </div>
             <div>
               <code>brand</code>
