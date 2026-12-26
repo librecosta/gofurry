@@ -1,0 +1,64 @@
+.control[data-variant] {
+  padding-inline-end: var(--gap-4);
+  .clear {
+    flex: none;
+    @media (pointer: coarse) {
+      margin-block: calc(var(--extra) - 1px);
+    }
+    &:focus-visible {
+      outline-offset: -2px;
+    }
+  }
+}
+.trigger {
+  display: grid;
+  place-items: center;
+  align-self: stretch;
+  flex: none;
+  inline-size: var(--control-xs);
+  padding: 0;
+  color: inherit;
+  border: 0;
+  background: none;
+  &:enabled {
+    cursor: pointer;
+  }
+  svg {
+    inline-size: var(--symbol);
+    block-size: var(--symbol);
+  }
+  @media (pointer: coarse) {
+    inline-size: var(--control-xl);
+  }
+}
+.popup[data-surface] {
+  gap: 0;
+  &:has(.feedback:empty) {
+    visibility: hidden;
+    pointer-events: none;
+  }
+}
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-2);
+  > * {
+    flex: none;
+  }
+  strong {
+    font-weight: var(--weight-semibold);
+  }
+}
+.feedback {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-8);
+  min-block-size: var(--menu-item-height);
+  padding-inline: var(--gap-8);
+  color: var(--text-secondary);
+  font: var(--font-body);
+  svg {
+    inline-size: var(--icon-16);
+    block-size: var(--icon-16);
+  }
+}

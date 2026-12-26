@@ -11,12 +11,14 @@ import { Checkbox, Radio, RadioGroup, Switch } from '../ui/choices/Choices'
 import { FilterChip } from '../ui/choices/FilterChip'
 import { SegmentedControl } from '../ui/choices/SegmentedControl'
 import { Slider } from '../ui/choices/Slider'
+import { Autocomplete, Combobox } from '../ui/fields/Combobox'
 import { Select } from '../ui/fields/Select'
 import { TextField } from '../ui/fields/TextField'
 import { SearchField } from '../ui/fields/SearchField'
 import { Menu, MenuItem } from '../ui/floating/Menu'
 import { Popover, PopoverClose } from '../ui/floating/Popover'
 import { Tooltip } from '../ui/floating/Tooltip'
+import { authors, hosts, tags, choiceLabels, suggestionLabels } from './suggestions'
 import { photos } from './previews/photos'
 import layout from './Containers.module.scss'
 import styles from './PopoverSamples.module.scss'
@@ -31,16 +33,21 @@ export function fileTypes(zh: boolean) {
   ]
 }
 
-const emptyFilters = { mime: '', criteria: [] as string[] }
+const emptyFilters = { tag: null as string | null, author: '', host: '', mime: '', criteria: [] as string[] }
 
-export function Filters({ zh }: Sample) {
+export function Filters({ zh, metadata }: Sample & { metadata?: boolean }) {
   const [open, setOpen] = useState(false)
   const [applied, setApplied] = useState(emptyFilters)
   const [draft, setDraft] = useState(emptyFilters)
   const title = zh ? '筛选图片' : 'Filter images'
   const orientation = zh ? '图片方向' : 'Orientation'
   const source = zh ? '图片来源' : 'Source'
-  const count = applied.criteria.length + Number(applied.mime !== '')
+  const count =
+    applied.criteria.length +
+    Number(applied.mime !== '') +
+    Number(applied.tag !== null) +
+    Number(!!applied.author) +
+    Number(!!applied.host)
   function toggle(key: string) {
     const criteria = draft.criteria.includes(key)
       ? draft.criteria.filter(value => value !== key)
@@ -50,6 +57,7 @@ export function Filters({ zh }: Sample) {
   return (
     <Popover
       title={title}
+      className={metadata ? styles.bounded : undefined}
       size="lg"
       open={open}
       onOpenChange={next => {
@@ -95,6 +103,33 @@ export function Filters({ zh }: Sample) {
           ))}
         </div>
       </div>
+      {metadata && (
+        <>
+          <Combobox
+            {...choiceLabels(zh)}
+            label={zh ? '标签' : 'Tag'}
+            options={tags}
+            value={draft.tag}
+            onValueChange={tag => setDraft({ ...draft, tag })}
+          />
+          <Autocomplete
+            {...suggestionLabels(zh)}
+            label={zh ? '作者' : 'Author'}
+            options={authors}
+            openOnFocus
+            value={draft.author}
+            onValueChange={author => setDraft({ ...draft, author })}
+          />
+          <Autocomplete
+            {...suggestionLabels(zh)}
+            label={zh ? '来源域名' : 'Source host'}
+            placeholder="example.com"
+            options={hosts}
+            value={draft.host}
+            onValueChange={host => setDraft({ ...draft, host })}
+          />
+        </>
+      )}
       <Select
         label={zh ? '文件类型' : 'File type'}
         value={draft.mime}
