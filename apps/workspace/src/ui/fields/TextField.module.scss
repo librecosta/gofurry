@@ -1,0 +1,203 @@
+@use 'states';
+
+.frame {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap-4);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.label {
+  font: var(--font-label);
+  color: var(--text-primary);
+  justify-self: start;
+}
+.hidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.hint,
+.error {
+  font: var(--font-caption);
+  color: var(--text-secondary);
+}
+.error {
+  color: var(--danger);
+}
+
+.field {
+  position: relative;
+  @each $size, $pad, $line in (sm 8 18, md 10 18, lg 12 20, xl 14 20) {
+    &[data-size='#{$size}'] {
+      --height: var(--control-#{$size});
+      --size: var(--control-#{$size}-font);
+      --symbol: var(--control-#{$size}-icon);
+      --pad: #{$pad}px;
+      --line: #{$line}px;
+    }
+  }
+  &[data-size='sm'] .control {
+    gap: var(--gap-4);
+  }
+  .action {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: var(--gap-4);
+    margin-block: auto;
+    &:focus-visible {
+      outline-offset: -2px;
+    }
+  }
+}
+
+.control {
+  --edit-fill: var(--field-focus);
+  --edit-line: var(--field-focus-edge, transparent);
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: var(--gap-6);
+  min-block-size: var(--height);
+  padding-inline: var(--pad);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background-color: var(--field-background);
+  color: var(--text-secondary);
+  font: var(--weight-regular) var(--size)/var(--line) var(--font-ui);
+  cursor: text;
+
+  &[data-action] {
+    padding-inline-end: var(--control-md);
+  }
+  > span {
+    display: flex;
+    pointer-events: none;
+    white-space: nowrap;
+    max-inline-size: 32%;
+    overflow: hidden;
+    svg {
+      flex: none;
+      inline-size: var(--symbol);
+      block-size: var(--symbol);
+    }
+  }
+  input {
+    flex: 1;
+    min-inline-size: 0;
+    inline-size: 100%;
+    align-self: stretch;
+    padding: 0;
+    margin: 0;
+    border: 0;
+    background: transparent;
+    font: inherit;
+    color: var(--text-primary);
+    &::placeholder {
+      color: var(--text-secondary);
+      opacity: 1;
+    }
+    &:focus {
+      outline: none;
+    }
+  }
+  &[data-variant='outline'] {
+    --edit-fill: var(--field);
+    --edit-line: var(--field-border-focus);
+    background-color: var(--field);
+    border-color: var(--control-border);
+  }
+  @media (hover: hover) {
+    &:hover:not(:focus-within, [data-readonly], [data-invalid], [data-disabled]) {
+      transition:
+        background-color var(--motion-fast),
+        border-color var(--motion-fast);
+      &[data-variant='filled'] {
+        background-color: var(--field-hover);
+      }
+      &[data-variant='outline'] {
+        border-color: var(--control-hover-border);
+      }
+    }
+  }
+  &[data-readonly] {
+    --edit-fill: var(--field-readonly);
+    --edit-line: var(--field-border-focus);
+    background-color: var(--field-readonly);
+    &[data-variant='outline'] {
+      border-color: var(--divider);
+    }
+  }
+  &[data-invalid] {
+    --edit-line: var(--danger);
+    &[data-variant='filled'] {
+      --edit-fill: var(--danger-soft-hover);
+      --edit-line: transparent;
+      background-color: var(--danger-surface);
+    }
+    &[data-variant='outline'] {
+      --edit-fill: var(--field);
+      border-color: var(--danger-border);
+    }
+  }
+  &[data-variant][data-disabled] {
+    color: var(--text-disabled);
+    background-color: var(--divider-subtle);
+    cursor: not-allowed;
+    &[data-variant='outline'] {
+      border-color: var(--divider);
+    }
+    input,
+    input::placeholder {
+      opacity: 1;
+      color: inherit;
+      cursor: inherit;
+    }
+  }
+  &[data-variant]:focus-within {
+    @include states.edit;
+    // A separate cue stays visible even when the editing fill is close to rest.
+    &::before {
+      content: '';
+      position: absolute;
+      inset-inline-start: -8px;
+      inline-size: 5px;
+      block-size: 5px;
+      background-color: var(--text-secondary);
+      border-radius: var(--radius-full);
+      pointer-events: none;
+    }
+    &[data-invalid]::before {
+      background-color: var(--danger);
+    }
+  }
+
+  @media (pointer: coarse) {
+    min-block-size: var(--control-xl);
+    font-size: 16px;
+    line-height: 22px;
+    &[data-action] {
+      padding-inline-end: 44px;
+    }
+    .field & + .action {
+      inset-inline-end: 0;
+    }
+  }
+  @media (forced-colors: active) {
+    &[data-variant] {
+      border-color: FieldText;
+      &[data-disabled] {
+        border-color: GrayText;
+      }
+      &:focus-within {
+        outline: 2px solid Highlight;
+        outline-offset: 1px;
+        &::before {
+          display: none;
+        }
+      }
+    }
+  }
+}

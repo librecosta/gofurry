@@ -8,6 +8,10 @@
   border-radius: var(--radius-md);
   overflow-wrap: anywhere;
 
+  &[data-variant='outline'] {
+    outline: 1px solid var(--divider-subtle);
+    outline-offset: -1px;
+  }
   &[data-size='sm'] {
     padding: var(--gap-8);
     border-radius: var(--radius-sm);

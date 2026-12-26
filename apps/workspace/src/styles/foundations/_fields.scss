@@ -1,0 +1,46 @@
+@mixin colors($theme) {
+  @if $theme == dark {
+    --field-border-focus: #858b95;
+  } @else {
+    --field-border-focus: #777d87;
+  }
+
+  &,
+  & [data-surface] {
+    --field-background: var(--surface);
+    --field-readonly: var(--surface-subtle);
+    @if $theme == dark {
+      --field-hover: #2c2e33;
+      --field-focus: #34373d;
+    } @else {
+      --field-hover: #eff0f2;
+      --field-focus: #e9ebee;
+    }
+  }
+
+  &:is([data-surface='surface'], [data-surface='subtle']),
+  & :is([data-surface='surface'], [data-surface='subtle']) {
+    --field-background: var(--canvas);
+    --field-readonly: var(--shell);
+    @if $theme == dark {
+      --field-background: var(--action-secondary-bg);
+      --field-hover: #36393f;
+      --field-focus: #42464e;
+    }
+  }
+
+  @if $theme == dark {
+    &[data-surface='subtle'],
+    & [data-surface='subtle'] {
+      --field-background: #303136;
+      --field-hover: #35373d;
+      --field-focus: #40434b;
+    }
+    &[data-surface='elevated'],
+    & [data-surface='elevated'] {
+      --field-background: var(--field);
+      --field-hover: #27292f;
+      --field-focus: var(--selected);
+    }
+  }
+}

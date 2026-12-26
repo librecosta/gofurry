@@ -1,0 +1,113 @@
+@use '../ui/fields/states';
+
+.note,
+.form p {
+  color: var(--text-secondary);
+}
+.note {
+  margin-block: var(--gap-8) var(--gap-16);
+}
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gap-32);
+  padding: var(--gap-16);
+  border-radius: var(--radius-md);
+  h2 {
+    font: var(--font-title-sm);
+  }
+  section {
+    display: grid;
+    gap: var(--field-gap);
+    @supports (grid-template-rows: subgrid) {
+      grid-template-rows: subgrid;
+      grid-row: span 7;
+    }
+    min-inline-size: 0;
+  }
+}
+.static {
+  border-top: 1px solid var(--divider);
+  padding-top: var(--gap-12);
+  margin-top: var(--gap-4);
+  label {
+    font: var(--font-caption);
+    color: var(--text-secondary);
+  }
+  [data-variant='filled'] {
+    @include states.edit;
+  }
+}
+
+// Only this comparison column overrides the edit treatment.
+.edge {
+  --field-focus: var(--field-hover);
+  --field-focus-edge: #a6acb5;
+}
+@mixin dark-edge {
+  .edge {
+    --field-focus: var(--hover);
+    --field-focus-edge: #666c76;
+  }
+  [data-surface='surface'] > .edge {
+    --field-focus: var(--action-secondary-hover);
+  }
+  [data-surface='subtle'] > .edge {
+    --field-focus: #393c42;
+  }
+}
+:global(:root[data-theme='dark']) {
+  @include dark-edge;
+}
+@media (prefers-color-scheme: dark) {
+  :global(:root:not([data-theme='light'])) {
+    @include dark-edge;
+  }
+}
+
+.grid,
+.sizes,
+.form {
+  display: grid;
+  gap: var(--field-gap) var(--gap-20);
+  align-items: start;
+}
+.grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+}
+.row {
+  display: grid;
+  grid-template-columns: 24px repeat(2, minmax(0, 1fr)) 82px;
+  align-items: center;
+  gap: var(--gap-12);
+  color: var(--text-secondary);
+}
+.title {
+  font: var(--font-title-md);
+}
+.portal {
+  margin-top: var(--gap-12);
+}
+.form {
+  grid-template-columns: minmax(0, 1fr);
+  max-inline-size: 500px;
+}
+
+@container (max-width: 740px) {
+  .pair h2 {
+    font: var(--font-control);
+  }
+}
+@container (max-width: 640px) {
+  .pair {
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--gap-12);
+    section {
+      grid-row: auto;
+      grid-template-rows: none;
+    }
+  }
+  .row {
+    grid-template-columns: 24px repeat(2, minmax(0, 1fr)) 70px;
+  }
+}

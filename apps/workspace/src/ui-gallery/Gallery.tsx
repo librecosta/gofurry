@@ -33,6 +33,7 @@ import { SquaresFourIcon } from '@phosphor-icons/react/dist/csr/SquaresFour'
 import { RowsIcon } from '@phosphor-icons/react/dist/csr/Rows'
 import { Patterns } from './previews/Patterns'
 import { Behaviors } from './Behaviors'
+import { TextFieldSamples } from './TextFieldSamples'
 import { CardSamples } from './CardSamples'
 import { SurfaceSamples } from './SurfaceSamples'
 import { ScrollExamples } from './ScrollExamples'
@@ -70,6 +71,11 @@ const groups = [
       ['surfaces', 'Surface matrix', '表面对照', StackIcon],
       ['action-patterns', 'Action patterns', '操作组合', RowsIcon],
     ],
+  },
+  {
+    en: 'Forms',
+    zh: '表单',
+    pages: [['text-field', 'TextField', '单行输入', TextTIcon]],
   },
   {
     en: 'Layout',
@@ -182,6 +188,8 @@ export default function Gallery() {
 
   const preview = actions ? (
     <ActionSamples zh={zh} page={key} />
+  ) : key === 'text-field' ? (
+    <TextFieldSamples zh={zh} />
   ) : key === 'surface' ? (
     <SurfaceSamples zh={zh} />
   ) : key === 'card' ? (
@@ -295,7 +303,9 @@ export default function Gallery() {
         <div
           className={styles.stage}
           data-workspace-design=""
-          data-gallery-preview={actions || key === 'surface' || key === 'card' ? undefined : ''}
+          data-gallery-preview={
+            actions || key === 'surface' || key === 'card' || key === 'text-field' ? undefined : ''
+          }
           key={key}
         >
           {full && (

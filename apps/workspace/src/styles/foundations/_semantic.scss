@@ -1,5 +1,6 @@
 @use 'palette';
 @use 'actions';
+@use 'fields';
 @use 'elevation';
 
 @mixin theme($mode, $colors) {
@@ -9,6 +10,7 @@
   }
   @include elevation.shadows($mode);
   @include actions.colors($mode);
+  @include fields.colors($mode);
 }
 
 [data-workspace-design] {

@@ -30,11 +30,18 @@ Use [Button and IconButton](../apps/workspace/src/ui/actions/Actions.tsx) for op
 
 ## Surfaces and cards
 
-- Inside the design scope, mark an existing container with `data-surface` to set its background, reset text and adapt child actions. Use canvas (default), shell, surface, field or elevated according to [role](../apps/workspace/src/styles/foundations/_semantic.scss). Mark the portal host with `data-workspace-design` and the popup with `data-surface="elevated"`.
+- Inside the design scope, mark an existing container with `data-surface` to set its background, reset text and adapt child actions and fields. Use canvas (default), shell, subtle, surface, field or elevated according to [role](../apps/workspace/src/styles/foundations/_semantic.scss). Mark the portal host with `data-workspace-design` and the popup with `data-surface="elevated"`.
 - Lead with images, names and spacing. Prefer a small background change or a local [Divider](../apps/workspace/src/ui/components/Layout.tsx) between adjacent information. Use a 1 px regular or subtle line, horizontal or vertical. Hide decorative separators from assistive technology.
 - Use [Card](../apps/workspace/src/ui/components/Card.tsx) only for a distinct unit. Keep continuous rows and ordinary sections open. Avoid nested cards, default outlines and shadows. SM, MD (default) and LG use padding/radius pairs of 8/6, 12/8 and 16/12 px. Use padding="none" for edge-to-edge media and clip only the image. Add CardHeader and CardFooter as needed, with a heading level that fits the page and an optional footer divider.
 - Static cards have no click or hover behavior. Use a real link or button for a resource and a separate sibling for auxiliary commands. Preserve keyboard focus and add a visible marker to persistent selection.
-- Review #surface and #card in the gallery. Subtle and Surface backgrounds await visual approval. The hairline comparison stays local to the gallery. Keep representative uses together and cover edge cases in tests without adding navigation entries.
+- Card sets its own surface through variant. Prefer subtle (default), use surface for stronger grouping and reserve outline for an independent contour on canvas. Keep its inset divider subtle. Review #surface and #card in the gallery. Keep representative uses together and cover edge cases in tests without adding navigation entries.
+
+## Text fields
+
+- [FieldFrame](../apps/workspace/src/ui/fields/FieldFrame.tsx) associates the label, description and local error with a control. Preserve external description IDs and keep a hint alongside an error only when needed for correction. Use a real label or an accessible name, even in compact layouts.
+- [TextField](../apps/workspace/src/ui/fields/TextField.tsx) keeps native selection, keyboard, IME, form and ref behavior. Use filled by default and outline for adjacent fields that need a distinct boundary. Inherit [field colors](../apps/workspace/src/styles/foundations/_fields.scss) from the nearest surface. Leave room for visible focus and give auxiliary actions independent focus.
+- SM, MD (default), LG and XL align with 28, 32, 36 and 40 px buttons. Use input weight 400 and action weight 500. Space fields 12 px apart in the form. Allow larger text and targets on touch devices.
+- Read-only values remain focusable, copyable and submitted. Disabled fields and their editing actions are unavailable. Let the caller validate and show nearby error text without changing the input text color or adding a glow. Review #text-field in the development gallery. The focus comparison is temporary.
 
 ## Interaction and review
 

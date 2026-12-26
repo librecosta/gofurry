@@ -50,10 +50,10 @@ function Comparison({ zh, report }: Demo) {
   const manage = zh ? '管理' : 'Manage'
   return (
     <div className={styles.trio}>
-      {(['subtle', 'surface', 'canvas'] as const).map((surface, i) => (
-        <section key={surface}>
-          <h2 className={styles.label}>{['A · Subtle', 'B · Surface', 'C · Hairline Outline'][i]}</h2>
-          <Card data-surface={surface} className={surface === 'canvas' ? styles.hairline : undefined}>
+      {(['subtle', 'surface', 'outline'] as const).map((variant, i) => (
+        <section key={variant}>
+          <h2 className={styles.label}>{['Subtle', 'Surface', 'Outline'][i]}</h2>
+          <Card variant={variant}>
             <CardHeader
               title={expanded ? path + title : title}
               description={zh ? '24 张图片' : '24 images'}
@@ -156,7 +156,7 @@ function Resources({ zh, report }: Demo) {
           {zh ? '剩余 63.82 MB' : '63.82 MB available'}
         </CardFooter>
       </Card>
-      <Card data-surface="surface">
+      <Card variant="surface">
         <CardHeader
           title={zh ? '图片信息' : 'Image info'}
           actions={
@@ -206,7 +206,7 @@ function Covers({ zh, report }: Demo) {
   const view = zh ? '查看分组' : 'View collection'
   return (
     <div className={styles.covers}>
-      <Card padding="none" data-surface="surface">
+      <Card padding="none" variant="surface">
         <img className={styles.cover} src={photos[15].src} alt={zh ? '日落时的松林' : 'Pines at sunset'} />
         <CardHeader
           title={zh ? '暮色山林' : 'Forest at dusk'}
@@ -242,7 +242,7 @@ function Covers({ zh, report }: Demo) {
 }
 
 function Lists({ zh }: { zh: boolean }) {
-  const labels = zh ? ['留白', '分隔线', 'Subtle', '极弱描边'] : ['Spacing', 'Divider', 'Subtle', 'Hairline']
+  const labels = zh ? ['留白', '分隔线', 'Subtle', 'Outline'] : ['Spacing', 'Divider', 'Subtle', 'Outline']
   return (
     <div className={styles.lists}>
       {labels.map((label, i) => (
@@ -268,11 +268,7 @@ function Lists({ zh }: { zh: boolean }) {
                   {i < 2 ? (
                     <div className={styles.plain}>{item}</div>
                   ) : (
-                    <Card
-                      size="sm"
-                      data-surface={i === 2 ? 'subtle' : 'canvas'}
-                      className={i === 3 ? styles.hairline : undefined}
-                    >
+                    <Card size="sm" variant={i === 2 ? 'subtle' : 'outline'}>
                       {item}
                     </Card>
                   )}

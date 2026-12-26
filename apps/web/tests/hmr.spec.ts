@@ -854,7 +854,9 @@ test('Workspace UI Gallery compares identical cards without clipping content or 
     const card = region.locator('div[data-surface]')
     await expect(card).toHaveCSS('box-shadow', 'none')
     await expect(card).toHaveCSS('border-top-width', '0px')
+    await expect(card).toHaveAttribute('data-variant', ['subtle', 'surface', 'outline'][i])
     await expect(card).toHaveCSS('outline-style', i === 2 ? 'solid' : 'none')
+    if (i === 2) await expect(card).toHaveCSS('outline-color', 'rgb(237, 238, 240)')
     if (i === 2) await expect(card).toHaveCSS('outline-width', '1px')
     await expect(card).toHaveCSS('overflow', 'visible')
     const color = ['rgb(248, 248, 249)', 'rgb(245, 245, 246)', 'rgb(255, 255, 255)'][i]
@@ -946,4 +948,177 @@ test('Workspace UI Gallery card commands, folder navigation and persistent selec
     page.locator('div[data-surface]').filter({ has: page.getByRole('heading', { name: 'Image info' }) }),
   ).toContainText('fjord.webp')
   expect(calls).toEqual([])
+})
+
+test('Workspace UI Gallery TextField sizes align with actions without moving the text on focus', async ({
+  page,
+}) => {
+  await page.goto('/workspace/lab/ui/#text-field')
+  await expect(page.locator('article h1')).toHaveText('TextField')
+  await page.evaluate(() => document.fonts.ready)
+  const ids = await page.locator('article input').evaluateAll(nodes => nodes.map(n => n.id))
+  expect(ids.every(Boolean)).toBe(true)
+  expect(new Set(ids).size).toBe(ids.length)
+  for (const [size, height, font, padding, icon] of [
+    ['sm', 28, 13, 8, 14],
+    ['md', 32, 13, 10, 16],
+    ['lg', 36, 14, 12, 16],
+    ['xl', 40, 14, 14, 18],
+  ] as const) {
+    for (const variant of ['filled', 'outline']) {
+      const name = variant + ' ' + size
+      const input = page.getByRole('textbox', { name, exact: true })
+      await expect(input).toHaveAccessibleName(name)
+      const control = input.locator('..')
+      await expect(control).toHaveCSS('height', height + 'px')
+      await expect(control).toHaveCSS('padding-left', padding + 'px')
+      await expect(input).toHaveCSS('font-weight', '400')
+      await expect(input).toHaveCSS('font-size', font + 'px')
+      await expect(control.locator('svg')).toHaveCSS('width', icon + 'px')
+      await control.scrollIntoViewIfNeeded()
+      const before = await input.boundingBox()
+      const row = await control.boundingBox()
+      const button = await control.locator('../../..').getByRole('button').boundingBox()
+      expect([button?.height, button?.y]).toEqual([height, row?.y])
+      await input.focus()
+      expect(await control.boundingBox()).toEqual(row)
+      expect(await input.boundingBox()).toEqual(before)
+    }
+  }
+  for (const width of [960, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 })
+    expect(await page.locator('article').evaluate(n => n.scrollWidth <= n.clientWidth)).toBe(true)
+  }
+})
+
+test('Workspace UI Gallery compares real filled focus treatments and inherits surfaces through portals', async ({
+  page,
+}) => {
+  for (const dark of [true, false]) {
+    await page.goto('/workspace/lab/ui/?appearance=' + (dark ? 'dark' : 'light') + '#text-field')
+    const a = page.getByRole('region', { name: 'Focus A' })
+    const b = page.getByRole('region', { name: 'Focus B' })
+    const first = a.getByLabel('Folder name')
+    const other = b.getByLabel('Folder name')
+    const rest = dark ? 'rgb(38, 39, 43)' : 'rgb(245, 245, 246)'
+    await expect(first.locator('..')).toHaveCSS('background-color', rest)
+    await a.locator('label').first().click()
+    await expect(first).toBeFocused()
+    await expect(first.locator('..')).toHaveCSS(
+      'background-color',
+      dark ? 'rgb(52, 55, 61)' : 'rgb(233, 235, 238)',
+    )
+    await expect(first.locator('..')).toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)')
+    await first.fill('Winter · 冬季')
+    await expect(other).toHaveValue('Winter · 冬季')
+    await page.keyboard.press('Tab')
+    await expect(a.getByLabel('Image name')).toBeFocused()
+    await expect(first.locator('..')).toHaveCSS('background-color', rest)
+    await page.keyboard.press('Shift+Tab')
+    await expect(first).toBeFocused()
+    await b.getByRole('button', { name: 'Autofocus' }).click()
+    await expect(other).toBeFocused()
+    await expect(other.locator('..')).toHaveCSS(
+      'background-color',
+      dark ? 'rgb(48, 50, 55)' : 'rgb(239, 240, 242)',
+    )
+    await expect(other.locator('..')).toHaveCSS(
+      'border-top-color',
+      dark ? 'rgb(102, 108, 118)' : 'rgb(166, 172, 181)',
+    )
+    for (const [variant, fill] of [
+      ['subtle', 'rgb(48, 49, 54)'],
+      ['surface', 'rgb(51, 53, 58)'],
+      ['outline', rest],
+    ]) {
+      const card = page.locator('article [data-surface][data-variant="' + variant + '"]')
+      await expect(card.locator('[data-variant=filled]')).toHaveCSS(
+        'background-color',
+        dark || variant === 'outline' ? fill : 'rgb(255, 255, 255)',
+      )
+    }
+    await page.getByRole('button', { name: 'Open overlay' }).click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog.getByRole('textbox')).toBeFocused()
+    await dialog.getByRole('button').focus()
+    await expect(dialog.locator('[data-variant=filled]')).toHaveCSS(
+      'background-color',
+      dark ? 'rgb(36, 37, 41)' : rest,
+    )
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+  }
+})
+
+test('Workspace UI Gallery fields preserve native editing, errors, reset and IME boundaries', async ({
+  page,
+}) => {
+  await page.goto('/workspace/lab/ui/#text-field')
+  const form = page.locator('article form')
+  const name = form.locator('input[name=folder]')
+  const author = form.getByLabel('Author')
+  const save = form.getByRole('button', { name: 'Save' })
+  await expect(name).toHaveJSProperty('required', true)
+  await save.click()
+  await expect(name).toBeFocused()
+  await expect(name).toHaveAttribute('aria-invalid', 'true')
+  await expect(name).toHaveAccessibleDescription(/Local validation.*48 characters.*Enter a folder name/)
+  await name.fill('x'.repeat(55))
+  await expect(name).toHaveValue('x'.repeat(48))
+  await expect(name).not.toHaveAttribute('aria-invalid', 'true')
+  await expect(name).toHaveAccessibleDescription(/Local validation.*48 characters.*example\.$/)
+  await name.fill('Winter')
+  await name.dispatchEvent('compositionstart')
+  await name.press('Enter')
+  await expect(save).not.toHaveAttribute('aria-busy', 'true')
+  await expect(name).toBeFocused()
+  await name.dispatchEvent('compositionend')
+  await name.press('Enter')
+  await expect(name).toHaveAccessibleDescription(/already in use/)
+  await expect(name).toHaveValue('Winter')
+  await form.getByRole('button', { name: 'Clear name' }).click()
+  await expect(name).toBeFocused()
+  await expect(name).toHaveValue('')
+  await author.fill('Grey')
+  await expect(name).toHaveAttribute('aria-invalid', 'true')
+  await name.fill('春')
+  await save.click()
+  await expect(form.locator('output')).toHaveText('Local validation passed')
+  expect(await form.evaluate(f => Object.fromEntries(new FormData(f as HTMLFormElement)))).toEqual({
+    folder: '春',
+    author: 'Grey',
+    resource: 'IMG-0428',
+  })
+  await form.getByRole('button', { name: 'Cancel' }).click()
+  await expect(name).toHaveValue('')
+  await expect(author).toHaveValue('Faolan Grey')
+})
+
+test('Workspace UI Gallery read-only, disabled and auxiliary focus stay distinct', async ({ page }) => {
+  await page.goto('/workspace/lab/ui/?appearance=dark#text-field')
+  const address = page.getByLabel('Read-only URL')
+  const trigger = page.getByRole('button', { name: 'Copy URL' })
+  await address.focus()
+  await address.selectText()
+  await page.keyboard.type('abcd')
+  await expect(address).toHaveValue('https://example.org/photos/hokkaido')
+  await expect(address.locator('..')).toHaveCSS('border-top-color', 'rgb(133, 139, 149)')
+  await page.keyboard.press('Tab')
+  await expect(trigger).toBeFocused()
+  await expect(trigger).toHaveCSS('outline-style', 'solid')
+  await expect(address.locator('..')).toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)')
+  await expect(page.getByRole('button', { name: 'Clear file name' })).toBeDisabled()
+  await page.keyboard.press('Tab')
+  const error = page.locator('article input[aria-invalid=true]').first()
+  await expect(error).toBeFocused()
+  await expect(error).toHaveAccessibleDescription('This folder name is already in use.')
+  await expect(error).toHaveCSS('color', 'rgb(214, 215, 218)')
+  await expect(error.locator('..')).toHaveCSS('background-color', 'rgb(75, 48, 52)')
+  const outline = page.locator('article [data-variant=outline] input[aria-invalid=true]')
+  await outline.focus()
+  await expect(outline.locator('..')).toHaveCSS('border-top-color', 'rgb(242, 160, 165)')
+  await expect(error.locator('..')).toHaveCSS('background-color', 'rgb(64, 42, 45)')
+  await error.focus()
+  await page.emulateMedia({ forcedColors: 'active', reducedMotion: 'reduce' })
+  await expect(error.locator('..')).toHaveCSS('outline-width', '2px')
 })

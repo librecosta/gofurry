@@ -22,7 +22,7 @@ const usage = {
   canvas: ['Work area', '工作区'],
   shell: ['Header and sidebar', '顶栏与侧栏'],
   surface: ['Secondary surface', '普通表面'],
-  'surface-subtle': ['Subtle candidate', '弱背景候选'],
+  'surface-subtle': ['Subtle surface', '弱背景'],
   field: ['Input', '输入区域'],
   elevated: ['Raised surface', '浮层表面'],
   hover: ['Hover', '悬停'],

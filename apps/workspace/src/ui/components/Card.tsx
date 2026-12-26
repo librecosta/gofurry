@@ -8,14 +8,16 @@ type Container = ComponentPropsWithRef<'div'>
 export type CardProps = Container & {
   size?: 'sm' | 'md' | 'lg'
   padding?: 'none'
-  'data-surface'?: 'subtle' | 'surface' | 'canvas'
+  variant?: 'subtle' | 'surface' | 'outline'
+  'data-surface'?: never
 }
 
-export function Card({ size = 'md', padding, className, ...props }: CardProps) {
+export function Card({ variant = 'subtle', size = 'md', padding, className, ...props }: CardProps) {
   return (
     <div
-      data-surface="subtle"
       {...props}
+      data-variant={variant}
+      data-surface={variant === 'outline' ? 'canvas' : variant}
       className={[styles.card, className].filter(Boolean).join(' ')}
       data-size={size}
       data-padding={padding}
