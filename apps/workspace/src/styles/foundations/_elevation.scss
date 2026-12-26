@@ -1,14 +1,13 @@
 @mixin shadows($theme) {
   --shadow-none: none;
+  --shadow-float: inset 0 0 0 1px var(--divider), var(--shadow-md);
   @if $theme == dark {
     --shadow-sm: 0 2px 6px rgb(0 0 0 / 18%);
     --shadow-md: 0 4px 12px rgb(0 0 0 / 22%), 0 1px 3px rgb(0 0 0 / 12%);
-    --shadow-float: 0 2px 6px rgb(0 0 0 / 14%), 0 8px 24px rgb(0 0 0 / 26%);
     --shadow-lg: 0 12px 36px rgb(0 0 0 / 28%), 0 2px 8px rgb(0 0 0 / 14%);
   } @else {
     --shadow-sm: 0 2px 6px rgb(20 24 32 / 8%);
     --shadow-md: 0 4px 12px rgb(20 24 32 / 8%), 0 1px 3px rgb(20 24 32 / 5%);
-    --shadow-float: 0 2px 6px rgb(20 24 32 / 5%), 0 8px 24px rgb(20 24 32 / 10%);
     --shadow-lg: 0 12px 36px rgb(20 24 32 / 12%), 0 2px 8px rgb(20 24 32 / 5%);
   }
 }

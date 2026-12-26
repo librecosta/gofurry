@@ -100,26 +100,21 @@ export function FloatingSamples({ zh }: Sample) {
   return (
     <article className={layout.page}>
       <h1>Floating Surface</h1>
-      <div className={styles.compare}>
-        {['A · Shadow', 'B · Hairline + Shadow'].map((title, i) => (
-          <section key={title} className={i ? styles.hairline : undefined}>
-            <h2>{title}</h2>
-            <div className={styles.scene} data-surface="canvas">
-              <span className={layout.meta}>Canvas</span>
-              <ImageTools zh={zh} />
-            </div>
-            <Card variant="surface" padding="none">
-              <div className={styles.scene}>
-                <span className={layout.meta}>Surface</span>
-                <ImageTools zh={zh} />
-              </div>
-            </Card>
-            <div className={styles.scene}>
-              <img src={coast} alt="" />
-              <ImageTools zh={zh} />
-            </div>
-          </section>
-        ))}
+      <div className={styles.scenes}>
+        <div className={styles.scene} data-surface="canvas">
+          <span className={layout.meta}>Canvas</span>
+          <ImageTools zh={zh} />
+        </div>
+        <Card variant="surface" padding="none">
+          <div className={styles.scene}>
+            <span className={layout.meta}>Surface</span>
+            <ImageTools zh={zh} />
+          </div>
+        </Card>
+        <div className={styles.scene}>
+          <img src={coast} alt="" />
+          <ImageTools zh={zh} />
+        </div>
       </div>
       <h2>{zh ? '滚动与定位' : 'Scrolling and positioning'}</h2>
       <p className={layout.meta}>

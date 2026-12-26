@@ -64,10 +64,18 @@ Use [Button and IconButton](../apps/workspace/src/ui/actions/Actions.tsx) for op
 
 ## Floating surfaces and hints
 
-- [FloatingSurface](../apps/workspace/src/ui/floating/FloatingSurface.tsx) supplies opaque Elevated, an 8 px radius and soft elevation. The content owns its padding and bounded [ScrollArea](../apps/workspace/src/ui/components/ScrollArea.tsx). Use the appropriate Base UI primitive for behavior.
+- [FloatingSurface](../apps/workspace/src/ui/floating/FloatingSurface.tsx) uses the approved Hairline + Shadow treatment with opaque Elevated, an 8 px radius, an inset 1 px divider and medium shadow. The content owns its padding and bounded [ScrollArea](../apps/workspace/src/ui/components/ScrollArea.tsx). Use the appropriate Base UI primitive for behavior.
 - Mount the Portal with data-workspace-design so typography and theme follow the document without exporting design tokens globally. Spread floatingPosition on the Positioner for fixed placement, 6 px anchor spacing, 8 px viewport clearance, collision handling and the shared menu layer. Keep placement transforms intact. Fade opacity in over 120 ms and out over 80 ms. Release pointer hit testing on exit.
-- [Tooltip](../apps/workspace/src/ui/floating/Tooltip.tsx) adds short, noninteractive information to an independently named trigger. Use optional Kbd text only for a shortcut the caller supplies. The hint never registers keys. Prefer top, allow hover into the hint, show promptly on keyboard focus and dismiss on Escape, blur or activation. Group adjacent controls with TooltipProvider for quick handoffs after the initial 500 ms hover.
-- Shadow versus hairline with shadow in #floating-surface and inverse versus dark neutral in #tooltip await product review. Keep comparisons local to the gallery.
+- [Tooltip](../apps/workspace/src/ui/floating/Tooltip.tsx) uses Dark Neutral in both themes. Add only short, noninteractive information to an independently named trigger. Use optional Kbd text only for a shortcut the caller supplies. The hint never registers keys. Prefer top, allow hover into the hint, show promptly on keyboard focus and dismiss on Escape, blur or activation. Group adjacent controls with TooltipProvider for quick handoffs after the initial 500 ms hover.
+- Review the final surfaces in #floating-surface and #tooltip.
+
+## Menus
+
+- Use [Menu and ContextMenu](../apps/workspace/src/ui/floating/Menu.tsx) for short lists of commands. Share the same items across a named button and a scoped context target. Preserve native editing menus, support the context key and Shift + F10, and provide a visible button for touch. Never intercept right clicks globally.
+- Use the same floating surface, positioning and opacity timing for both. Let the panel grow from 192 px within the viewport and scroll internally. Compare Compact and Relaxed in #menu only. Density awaits product review. See #context-menu for shared actions.
+- Align 16 px regular icons, 13 px wrapping labels, optional 12 px shortcut text and a trailing check or caret. Reserve the leading column only in panels with icons. Shortcuts are hints only. Label meaningful groups and use subtle separators sparingly.
+- Highlight the current pointer or keyboard row with neutral fill. Keep the brand check on selected options, without moving text. Put destructive commands last, with danger text and a soft danger hover. Keep geometry stable during interaction.
+- Radio items choose one value and dismiss by default. Checkboxes stay open for repeated changes. Control shared values in the caller or keep an uncontrolled panel mounted across dismissals. Use one submenu for a related branch. Rely on Base UI for directional keys, pointer travel and layered Escape handling.
 
 ## Interaction and review
 

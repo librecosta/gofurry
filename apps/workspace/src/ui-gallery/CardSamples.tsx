@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Menu } from '@base-ui/react/menu'
+import { Menu, MenuItem } from '../ui/floating/Menu'
 import { FolderIcon } from '@phosphor-icons/react/dist/csr/Folder'
 import { DotsThreeIcon } from '@phosphor-icons/react/dist/csr/DotsThree'
 import { ArrowLeftIcon } from '@phosphor-icons/react/dist/csr/ArrowLeft'
@@ -11,7 +11,6 @@ import { SplitButton } from '../ui/actions/SplitButton'
 import { Card, CardHeader, CardFooter } from '../ui/components/Card'
 import { Divider } from '../ui/components/Layout'
 import { photos } from './previews/photos'
-import overlay from './Behaviors.module.scss'
 import styles from './Containers.module.scss'
 
 type Demo = { zh: boolean; report: (name: string) => void }
@@ -19,26 +18,19 @@ type Demo = { zh: boolean; report: (name: string) => void }
 function More({ zh, report, name }: Demo & { name: string }) {
   const label = zh ? name + '的更多操作' : 'More actions for ' + name
   return (
-    <Menu.Root>
-      <Menu.Trigger
-        render={
-          <IconButton aria-label={label}>
-            <DotsThreeIcon />
-          </IconButton>
-        }
-      />
-      <Menu.Portal data-workspace-design="">
-        <Menu.Positioner align="end" sideOffset={6} className={overlay.positioner}>
-          <Menu.Popup aria-label={label} data-surface="elevated" className={overlay.menu}>
-            {(zh ? ['查看属性', '查看位置'] : ['Show properties', 'Show location']).map(item => (
-              <Menu.Item className={overlay.item} key={item} onClick={() => report(item + ' · ' + name)}>
-                {item}
-              </Menu.Item>
-            ))}
-          </Menu.Popup>
-        </Menu.Positioner>
-      </Menu.Portal>
-    </Menu.Root>
+    <Menu
+      label={label}
+      align="end"
+      trigger={
+        <IconButton aria-label={label}>
+          <DotsThreeIcon />
+        </IconButton>
+      }
+    >
+      {(zh ? ['查看属性', '查看位置'] : ['Show properties', 'Show location']).map(item => (
+        <MenuItem label={item} key={item} onClick={() => report(item + ' · ' + name)} />
+      ))}
+    </Menu>
   )
 }
 
@@ -216,9 +208,7 @@ function Covers({ zh, report }: Demo) {
               menuLabel={zh ? '更多查看方式' : 'More views'}
               onClick={() => report(view)}
               menu={(zh ? ['查看封面', '分组信息'] : ['View cover', 'Collection info']).map(name => (
-                <Menu.Item key={name} onClick={() => report(name)}>
-                  {name}
-                </Menu.Item>
+                <MenuItem key={name} label={name} onClick={() => report(name)} />
               ))}
             >
               {view}

@@ -3,11 +3,10 @@ import { UploadSimpleIcon } from '@phosphor-icons/react/dist/csr/UploadSimple'
 import { FolderPlusIcon } from '@phosphor-icons/react/dist/csr/FolderPlus'
 import { TagIcon } from '@phosphor-icons/react/dist/csr/Tag'
 import { DotsThreeIcon } from '@phosphor-icons/react/dist/csr/DotsThree'
-import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGlass'
 import { Button, IconButton } from '../ui/actions/Actions'
 import { ButtonGroup } from '../ui/actions/ButtonGroup'
 import { ActionRow } from '../ui/actions/ActionRow'
-import { Tooltip, TooltipProvider, TooltipSurface } from '../ui/floating/Tooltip'
+import { Tooltip, TooltipProvider } from '../ui/floating/Tooltip'
 import layout from './Containers.module.scss'
 import styles from './FloatingSamples.module.scss'
 
@@ -49,25 +48,6 @@ export function TooltipSamples({ zh }: { zh: boolean }) {
               ? '悬停或按 Tab，按 Esc 关闭'
               : 'Hover or Tab, Esc to dismiss'}
         </output>
-      </div>
-      <div className={styles.compare}>
-        {['A · Inverse', 'B · Dark Neutral'].map((title, i) => {
-          const tone = i ? styles.darkNeutral : undefined
-          return (
-            <section key={title}>
-              <h2>{title}</h2>
-              <div className={styles.swatch}>
-                <TooltipSurface className={tone} label={tools[1]} aria-hidden="true" />
-                <TooltipSurface className={tone} label={search} shortcut="Ctrl K" aria-hidden="true" />
-              </div>
-              <Tooltip className={tone} label={search} shortcut="Ctrl K" side="bottom">
-                <Button size="sm" icon={<MagnifyingGlassIcon />}>
-                  {search}
-                </Button>
-              </Tooltip>
-            </section>
-          )
-        })}
       </div>
       <h2>{zh ? '快捷键' : 'Shortcuts'}</h2>
       <TooltipProvider>

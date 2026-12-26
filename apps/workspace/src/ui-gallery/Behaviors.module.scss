@@ -16,7 +16,6 @@
 .stage,
 .dialog footer,
 .destination,
-.item,
 .levels > div > div {
   display: flex;
   align-items: center;
@@ -108,10 +107,6 @@
 .hover {
   transition: background-color var(--motion-fast) var(--ease-standard);
 }
-.positioner {
-  z-index: 10;
-}
-.menu,
 .dialog {
   padding: var(--gap-6);
   border: 1px solid var(--divider);
@@ -122,29 +117,6 @@
   &:focus {
     outline: 0;
   }
-}
-.menu {
-  min-width: 192px;
-  display: grid;
-  gap: var(--gap-4);
-}
-.item {
-  font: var(--font-body);
-  height: var(--menu-item-height);
-  padding-inline: var(--control-padding);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  &[data-highlighted] {
-    background: var(--hover);
-  }
-  &[data-danger='true'] {
-    color: var(--danger);
-  }
-}
-.line {
-  height: 1px;
-  background: var(--divider);
-  margin-block: var(--gap-2);
 }
 .backdrop,
 .dialog {
@@ -187,6 +159,7 @@
     margin-left: auto;
   }
 }
+.reduced,
 :is(.page, [data-workspace-design])[data-reduced='true'] {
   --motion-fast: 0ms;
   --motion-normal: 0ms;

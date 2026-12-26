@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Menu } from '@base-ui/react/menu'
+import { MenuItem } from '../../ui/floating/Menu'
 import { ArrowLeftIcon } from '@phosphor-icons/react/dist/csr/ArrowLeft'
 import { ArrowRightIcon } from '@phosphor-icons/react/dist/csr/ArrowRight'
 import { ArrowCounterClockwiseIcon } from '@phosphor-icons/react/dist/csr/ArrowCounterClockwise'
@@ -114,11 +114,7 @@ function SplitSamples({ zh, run }: Demo) {
   const [count, setCount] = useState(0)
   const label = zh ? '保存' : 'Save'
   const options = zh ? ['另存为', '保存副本'] : ['Save as', 'Save a copy']
-  const menu = options.map(name => (
-    <Menu.Item key={name} onClick={() => run(name)}>
-      {name}
-    </Menu.Item>
-  ))
+  const menu = options.map(name => <MenuItem key={name} label={name} onClick={() => run(name)} />)
   useEffect(() => {
     if (!open || during === 'none') return
     const timer = window.setTimeout(() => {

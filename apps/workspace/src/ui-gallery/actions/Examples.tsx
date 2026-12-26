@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Menu } from '@base-ui/react/menu'
+import { Menu, MenuItem } from '../../ui/floating/Menu'
 import { Dialog } from '@base-ui/react/dialog'
 import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus'
 import { FolderIcon } from '@phosphor-icons/react/dist/csr/Folder'
@@ -41,26 +41,18 @@ function Toggles({ zh }: Props) {
       >
         <FunnelSimpleIcon />
       </IconButton>
-      <Menu.Root>
-        <Menu.Trigger
-          render={
-            <Button variant="outline" trailingIcon={<CaretDownIcon />}>
-              {zh ? '排序' : 'Sort'}
-            </Button>
-          }
-        />
-        <Menu.Portal data-workspace-design="">
-          <Menu.Positioner align="start" sideOffset={6} className={overlay.positioner}>
-            <Menu.Popup data-surface="elevated" className={overlay.menu}>
-              {(zh ? ['添加时间', '名称', '文件大小'] : ['Date added', 'Name', 'File size']).map(v => (
-                <Menu.Item className={overlay.item} key={v}>
-                  {v}
-                </Menu.Item>
-              ))}
-            </Menu.Popup>
-          </Menu.Positioner>
-        </Menu.Portal>
-      </Menu.Root>
+      <Menu
+        label={zh ? '排序' : 'Sort'}
+        trigger={
+          <Button variant="outline" trailingIcon={<CaretDownIcon />}>
+            {zh ? '排序' : 'Sort'}
+          </Button>
+        }
+      >
+        {(zh ? ['添加时间', '名称', '文件大小'] : ['Date added', 'Name', 'File size']).map(v => (
+          <MenuItem key={v} label={v} />
+        ))}
+      </Menu>
     </>
   )
 }

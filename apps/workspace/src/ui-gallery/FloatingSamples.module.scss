@@ -1,30 +1,8 @@
-.compare {
+.scenes {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--gap-24);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 264px), 1fr));
+  gap: var(--gap-16);
   margin-top: var(--gap-24);
-  section {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    align-content: start;
-    gap: var(--gap-12);
-    > button {
-      justify-self: start;
-    }
-  }
-  h2 {
-    font: var(--font-title-sm);
-    color: var(--text-strong);
-    margin: 0;
-  }
-}
-@container (max-width: 600px) {
-  .compare {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-.hairline {
-  --shadow-float: inset 0 0 0 1px var(--divider), var(--shadow-md);
 }
 .scene {
   position: relative;
@@ -104,31 +82,13 @@
   block-size: 220px;
   max-block-size: 100%;
 }
-.toolbar,
-.swatch {
+.toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--gap-12);
-}
-.toolbar {
   padding-block-start: var(--gap-24);
 }
 .placement {
   margin-block-start: var(--gap-24);
-}
-.swatch {
-  padding-block: var(--gap-8);
-}
-@mixin dark-tip {
-  --tooltip-background: var(--selected);
-  --tooltip-foreground: var(--text-strong);
-}
-:global(:root[data-theme='dark']) .darkNeutral {
-  @include dark-tip;
-}
-@media (prefers-color-scheme: dark) {
-  :global(:root:not([data-theme='light'])) .darkNeutral {
-    @include dark-tip;
-  }
 }

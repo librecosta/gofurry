@@ -1,5 +1,5 @@
 import { Fragment, useState } from 'react'
-import { Menu } from '@base-ui/react/menu'
+import { MenuItem } from '../ui/floating/Menu'
 import { CheckIcon } from '@phosphor-icons/react/dist/csr/Check'
 import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus'
 import { MinusIcon } from '@phosphor-icons/react/dist/csr/Minus'
@@ -108,9 +108,7 @@ export function SurfaceSamples({ zh }: { zh: boolean }) {
             menuLabel={zh ? '更多比例' : 'More sizes'}
             onClick={() => resize(100)}
             menu={[50, 100, 150].map(value => (
-              <Menu.Item key={value} onClick={() => resize(value)}>
-                {value}%
-              </Menu.Item>
+              <MenuItem key={value} label={value + '%'} onClick={() => resize(value)} />
             ))}
           >
             {zh ? '原始尺寸' : 'Actual size'}

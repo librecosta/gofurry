@@ -49,6 +49,7 @@ import { TextFieldSamples } from './TextFieldSamples'
 import { CardSamples } from './CardSamples'
 import { ChatTextIcon } from '@phosphor-icons/react/dist/csr/ChatText'
 import { FloatingSamples } from './FloatingSamples'
+import { MenuSamples, ContextMenuSamples } from './MenuSamples'
 import { TooltipSamples } from './TooltipSamples'
 import { SurfaceSamples } from './SurfaceSamples'
 import { ScrollExamples } from './ScrollExamples'
@@ -79,6 +80,8 @@ const groups = [
       ['icon-button', 'IconButton', '图标按钮', SquaresFourIcon],
       ['button-group', 'ButtonGroup', '连体按钮组', SquaresFourIcon],
       ['split-button', 'SplitButton', '分裂按钮', CursorClickIcon],
+      ['menu', 'Menu', '菜单', ListBulletsIcon],
+      ['context-menu', 'ContextMenu', '右键菜单', CursorClickIcon],
       ['action-row', 'ActionRow', '独立操作排列', RowsIcon],
       ['group-surfaces', 'Group surfaces', '组合表面对照', StackIcon],
       ['group-patterns', 'Group patterns', '组合场景', SlidersHorizontalIcon],
@@ -217,8 +220,13 @@ export default function Gallery() {
     </nav>
   )
 
-  const preview = actions ? (
+  const actionPage = actions && key !== 'menu' && key !== 'context-menu'
+  const preview = actionPage ? (
     <ActionSamples zh={zh} page={key} />
+  ) : key === 'menu' ? (
+    <MenuSamples zh={zh} />
+  ) : key === 'context-menu' ? (
+    <ContextMenuSamples zh={zh} />
   ) : key === 'search-field' ? (
     <SearchFieldSamples zh={zh} />
   ) : key === 'textarea' ? (

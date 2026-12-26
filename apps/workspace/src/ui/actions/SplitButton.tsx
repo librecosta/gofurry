@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { Menu } from '@base-ui/react/menu'
 import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown'
 import { Button, IconButton, type ButtonProps } from './Actions'
+import { MenuPopup } from '../floating/Menu'
 import styles from './ActionGroups.module.scss'
 
 export type SplitButtonProps = Omit<ButtonProps, 'tone' | 'variant' | 'trailingIcon'> & {
@@ -65,24 +66,9 @@ export function SplitButton({
           }
         />
       </div>
-      <Menu.Portal data-workspace-design="">
-        <Menu.Positioner
-          anchor={anchor}
-          align="end"
-          sideOffset={6}
-          collisionPadding={8}
-          className={styles.positioner}
-        >
-          <Menu.Popup
-            aria-label={menuLabel}
-            data-surface="elevated"
-            className={styles.menu}
-            finalFocus={blocked ? anchor : undefined}
-          >
-            {!blocked && menu}
-          </Menu.Popup>
-        </Menu.Positioner>
-      </Menu.Portal>
+      <MenuPopup label={menuLabel} anchor={anchor} align="end" finalFocus={blocked ? anchor : undefined}>
+        {!blocked && menu}
+      </MenuPopup>
     </Menu.Root>
   )
 }

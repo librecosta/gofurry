@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Dialog } from '@base-ui/react/dialog'
-import { Menu } from '@base-ui/react/menu'
+import { Menu, MenuItem, MenuSeparator } from '../ui/floating/Menu'
 import { FolderIcon } from '@phosphor-icons/react/dist/csr/Folder'
 import { PencilSimpleIcon } from '@phosphor-icons/react/dist/csr/PencilSimple'
 import { TrashIcon } from '@phosphor-icons/react/dist/csr/Trash'
@@ -22,12 +22,7 @@ export function Behaviors({ motion, zh }: { motion: boolean; zh: boolean }) {
   const menu = zh ? ['重命名', '移动到…', '删除'] : ['Rename', 'Move to…', 'Delete']
   const items = menu.map((name, i) => {
     const Icon = [PencilSimpleIcon, ArrowBendUpRightIcon, TrashIcon][i]
-    return (
-      <Menu.Item className={styles.item} key={i} data-danger={i === 2}>
-        <Icon />
-        {name}
-      </Menu.Item>
-    )
+    return <MenuItem label={name} icon={<Icon />} key={name} tone={i === 2 ? 'danger' : undefined} />
   })
   return (
     <article className={styles.page} data-reduced={reduced}>
@@ -116,21 +111,20 @@ export function Behaviors({ motion, zh }: { motion: boolean; zh: boolean }) {
           <FolderIcon />
           {zh ? '悬停反馈' : 'Hover feedback'}
         </button>
-        <Menu.Root>
-          <Menu.Trigger>
-            {zh ? '文件菜单' : 'File menu'}
-            <CaretDownIcon />
-          </Menu.Trigger>
-          <Menu.Portal data-workspace-design="" data-gallery-preview="" data-reduced={reduced}>
-            <Menu.Positioner className={styles.positioner} align="start" sideOffset={6}>
-              <Menu.Popup className={styles.menu}>
-                {items.slice(0, 2)}
-                <Menu.Separator className={styles.line} />
-                {items[2]}
-              </Menu.Popup>
-            </Menu.Positioner>
-          </Menu.Portal>
-        </Menu.Root>
+        <Menu
+          label={zh ? '文件菜单' : 'File menu'}
+          className={reduced ? styles.reduced : undefined}
+          trigger={
+            <button type="button">
+              {zh ? '文件菜单' : 'File menu'}
+              <CaretDownIcon />
+            </button>
+          }
+        >
+          {items.slice(0, 2)}
+          <MenuSeparator />
+          {items[2]}
+        </Menu>
         <Dialog.Root>
           <Dialog.Trigger className="lab-primary">{zh ? '打开弹窗' : 'Open dialog'}</Dialog.Trigger>
           <Dialog.Portal data-workspace-design="" data-gallery-preview="" data-reduced={reduced}>

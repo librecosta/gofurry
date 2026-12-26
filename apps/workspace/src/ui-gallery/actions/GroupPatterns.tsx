@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Menu } from '@base-ui/react/menu'
+import { MenuItem } from '../../ui/floating/Menu'
 import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus'
 import { MinusIcon } from '@phosphor-icons/react/dist/csr/Minus'
 import { ArrowLeftIcon } from '@phosphor-icons/react/dist/csr/ArrowLeft'
@@ -88,9 +88,7 @@ export function Transfer({
       menuLabel={menuLabel}
       onClick={() => run(label)}
       menu={items.map(name => (
-        <Menu.Item key={name} onClick={() => run(name)}>
-          {name}
-        </Menu.Item>
+        <MenuItem key={name} label={name} onClick={() => run(name)} />
       ))}
     >
       {label}

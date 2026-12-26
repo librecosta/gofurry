@@ -1925,10 +1925,11 @@ test('Workspace UI Gallery FilterChip preserves full labels and touch targets wh
 test('Workspace UI Gallery Floating Surface shares geometry and positions a scoped panel outside the scrollport', async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.setViewportSize({ width: 1440, height: 540 })
   await page.goto('/workspace/lab/ui/?appearance=dark#floating-surface')
   const scenes = page.locator('article [data-surface=elevated]')
-  await expect(scenes).toHaveCount(6)
+  await expect(scenes).toHaveCount(3)
+  await expect(page.locator('article')).not.toContainText('Hairline + Shadow')
   await page.evaluate(() => document.fonts.ready)
   const boxes = await scenes.evaluateAll(items =>
     items.map(el => {
@@ -1943,14 +1944,14 @@ test('Workspace UI Gallery Floating Surface shares geometry and positions a scop
       }
     }),
   )
-  for (const [i, box] of boxes.entries()) {
+  for (const box of boxes) {
     expect(box).toMatchObject({
       width: 224,
       height: boxes[0].height,
       radius: '8px',
       background: 'rgb(44, 46, 50)',
     })
-    expect(box.shadow.includes('inset')).toBe(i >= 3)
+    expect(box.shadow).toContain('inset')
   }
   const list = page.getByRole('region', { name: 'Image list', exact: true })
   const trigger = list.getByRole('button', { name: 'Details for dusk' })
@@ -1958,6 +1959,7 @@ test('Workspace UI Gallery Floating Surface shares geometry and positions a scop
   const popup = page.getByRole('dialog', { name: 'dusk' })
   await expect(popup).toHaveAttribute('data-side', 'top')
   await expect(popup).toHaveAttribute('data-surface', 'elevated')
+  await expect(popup).toHaveCSS('box-shadow', boxes[0].shadow)
   await expect(popup).toHaveCSS('background-color', boxes[0].background)
   await expect(popup).toHaveCSS('transition-property', 'opacity')
   await expect(popup).toHaveCSS('transition-duration', '0.12s')
@@ -1985,7 +1987,7 @@ test('Workspace UI Gallery Floating Surface shares geometry and positions a scop
   await files.hover()
   await page.mouse.wheel(0, 180)
   await expect.poll(() => files.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
-  await page.setViewportSize({ width: 960, height: 900 })
+  await page.setViewportSize({ width: 960, height: 700 })
   await expect.poll(gap).toBeLessThan(1)
   await expect
     .poll(async () => {
@@ -2006,11 +2008,12 @@ test('Workspace UI Gallery Floating Surface adapts to system appearance and redu
   page,
 }) => {
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' })
-  await page.setViewportSize({ width: 1440, height: 1040 })
+  await page.setViewportSize({ width: 1440, height: 660 })
   await page.goto('/workspace/lab/ui/?appearance=system#floating-surface')
   await page.getByRole('button', { name: 'Details for summit' }).click()
   const panel = page.getByRole('dialog')
   await expect(panel).toHaveAttribute('data-side', 'bottom')
+  await expect(panel).toHaveCSS('box-shadow', /inset/)
   await expect(panel).toHaveCSS('background-color', 'rgb(255, 255, 255)')
   await expect(panel).toHaveCSS('transition-duration', '0s')
   await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' })
@@ -2079,8 +2082,9 @@ test('Workspace UI Gallery Tooltip links extra information, dismisses without st
   await expect(tip.locator('kbd')).toHaveText('Esc', { timeout: 400 })
   await expect(tip).toHaveCSS('transition-duration', '0s')
   await expect(close).toHaveAccessibleDescription('Esc')
-  await expect(tip).toHaveCSS('background-color', 'rgb(218, 220, 224)')
-  await expect(tip.locator('kbd')).toHaveCSS('color', 'rgb(32, 33, 36)')
+  await expect(tip).toHaveCSS('background-color', 'rgb(56, 59, 65)')
+  await expect(page.locator('article')).not.toContainText('Inverse')
+  await expect(tip.locator('kbd')).toHaveCSS('color', 'rgb(229, 230, 232)')
   await page.keyboard.press('Escape')
   await expect(tip).toHaveCount(0)
   await expect(close).toBeFocused()
@@ -2100,8 +2104,7 @@ test('Workspace UI Gallery Tooltip links extra information, dismisses without st
   expect((await tip.boundingBox())!.height).toBeGreaterThan(46)
   await page.mouse.move(0, 0)
   await expect(tip).toHaveCount(0)
-  const darkNeutral = page.locator('article section').filter({ hasText: 'Dark Neutral' }).getByRole('button')
-  await darkNeutral.hover()
+  await select.hover()
   await expect(tip).toHaveCSS('background-color', 'rgb(56, 59, 65)')
   await expect(tip.locator('kbd')).toHaveCSS('color', 'rgb(229, 230, 232)')
   expect(
@@ -2155,5 +2158,320 @@ test('Workspace UI Gallery Tooltip keeps touch actions available without sticky 
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
   } finally {
     await context.close()
+  }
+})
+
+test('Workspace UI Gallery Menu compares real density, hit areas and portal styling', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  for (const [name, height, gap, padding, background] of [
+    ['A', 30, 2, 4, 'rgb(255, 255, 255)'],
+    ['B', 32, 4, 6, 'rgb(44, 46, 50)'],
+  ] as const) {
+    await page.goto('/workspace/lab/ui/?appearance=' + (name === 'A' ? 'light' : 'dark') + '#menu')
+    const samples = page.locator('article [inert][data-surface=elevated]')
+    await expect(samples).toHaveCount(2)
+    const trigger = page.getByRole('button', { name: 'Open menu ' + name })
+    await trigger.click()
+    const menu = page.getByRole('menu')
+    await expect(menu).toHaveAccessibleName(name === 'A' ? 'A · Compact' : 'B · Relaxed')
+    await expect(menu).toHaveCSS('background-color', background)
+    await expect(menu).toHaveCSS('box-shadow', /inset/)
+    await expect(menu).toHaveCSS('padding', padding + 'px')
+    await expect(menu).toHaveCSS('transition-property', 'opacity')
+    expect(await menu.evaluate(el => !!el.closest('[data-workspace-design]') && !el.closest('article'))).toBe(
+      true,
+    )
+    await expect(menu.getByRole('separator')).toHaveCount(2)
+    const first = menu.getByRole('menuitem', { name: 'View original' })
+    const second = menu.getByRole('menuitem', { name: 'Download' })
+    await expect(first.getByText('Enter')).toHaveCSS('font-size', '12px')
+    await expect(first.locator('svg')).toHaveCSS('width', '16px')
+    await expect(first).toHaveCSS('font-size', '13px')
+    await expect(first).toHaveCSS('border-radius', '6px')
+    const box = (await first.boundingBox())!
+    expect(box.height).toBe(height)
+    expect((await second.boundingBox())!.y - box.y - height).toBe(gap)
+    const sample = (await samples.nth(name === 'A' ? 0 : 1).boundingBox())!
+    expect((await menu.boundingBox())!.height).toBe(sample.height)
+    await first.hover()
+    await expect(first).toHaveAttribute('data-highlighted', '')
+    expect(await first.boundingBox()).toEqual(box)
+    await page.mouse.move(box.x + 20, box.y + height + gap * 0.75)
+    await expect(second).toHaveAttribute('data-highlighted', '')
+    await expect(menu.locator('[data-highlighted]')).toHaveCount(1)
+    await page.keyboard.press('Escape')
+    await expect(trigger).toBeFocused()
+  }
+})
+
+test('Workspace UI Gallery Menu aligns mixed icons, disables actions and fires a command once', async ({
+  page,
+}) => {
+  await page.goto('/workspace/lab/ui/#menu')
+  const trigger = page.getByRole('button', { name: 'File actions' })
+  const menu = page.getByRole('menu', { name: 'File actions' })
+  const feedback = page.locator('article output')
+  await trigger.click()
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true')
+  await expect(menu.getByRole('group', { name: 'Manage images' })).toBeVisible()
+  const upload = menu.getByText('Upload images')
+  const create = menu.getByText('New folder')
+  expect((await upload.boundingBox())!.x).toBe((await create.boundingBox())!.x)
+  const paste = menu.getByRole('menuitem', { name: 'Paste image' })
+  await expect(paste).toBeDisabled()
+  await paste.click({ force: true })
+  await expect(menu).toBeVisible()
+  await expect(paste).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await create.click()
+  await expect(feedback).toHaveText('Preview · New folder · 1')
+  await expect(menu).toHaveCount(0)
+  const icon = page.getByRole('button', { name: 'More actions' })
+  await icon.click()
+  const danger = page.getByRole('menuitem', { name: 'Delete' })
+  await danger.hover()
+  await expect(danger).toHaveCSS('color', 'rgb(172, 52, 59)')
+  await expect(danger).toHaveCSS('background-color', 'rgb(252, 235, 236)')
+  await danger.click()
+  await expect(feedback).toHaveText('Preview · Delete · 2')
+  await expect(page.locator('article button button')).toHaveCount(0)
+  await trigger.click()
+  await page.locator('article h1').click()
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+})
+
+test('Workspace UI Gallery Menu keeps text-only commands in view and releases Tab', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 560 })
+  await page.goto('/workspace/lab/ui/#menu')
+  const trigger = page.getByRole('button', { name: 'Recent folders' })
+  await trigger.press('Enter')
+  const menu = page.getByRole('menu')
+  const first = menu.getByRole('menuitem').first()
+  await expect(first).toBeFocused()
+  expect((await first.boundingBox())!.height).toBeGreaterThan(30)
+  expect((await first.locator('span').boundingBox())!.x - (await first.boundingBox())!.x).toBe(8)
+  expect(
+    await menu.evaluate(el => el.scrollHeight > el.clientHeight && el.scrollWidth === el.clientWidth),
+  ).toBe(true)
+  await page.keyboard.press('End')
+  await expect(menu.getByRole('menuitem').last()).toBeInViewport({ ratio: 0.99 })
+  await page.keyboard.press('Home')
+  await expect(first).toBeInViewport({ ratio: 0.99 })
+  await page.keyboard.press('ArrowDown')
+  await expect(menu.getByRole('menuitem').nth(1)).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(menu).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'More actions' })).toBeFocused()
+})
+
+test('Workspace UI Gallery Menu preserves uncontrolled choices and separates checked from highlighted', async ({
+  page,
+}) => {
+  await page.goto('/workspace/lab/ui/#menu')
+  const trigger = page.getByRole('button', { name: 'Sort and display' })
+  await trigger.click()
+  const menu = page.getByRole('menu')
+  const sort = menu.getByRole('group', { name: 'Sort by' })
+  const recent = sort.getByRole('menuitemradio').first()
+  const byName = sort.getByRole('menuitemradio', { name: 'File name' })
+  await expect(recent).toBeChecked()
+  await byName.hover()
+  await expect(byName).toHaveAttribute('data-highlighted', '')
+  await expect(recent.locator('svg')).toBeVisible()
+  await expect(byName.locator('svg')).toBeHidden()
+  await byName.click()
+  await expect(menu).toHaveCount(0)
+  await trigger.click()
+  await expect(byName).toBeChecked()
+  await expect(recent).not.toBeChecked()
+  const toggles = menu.getByRole('group', { name: 'Display options' }).getByRole('menuitemcheckbox')
+  const x = (await toggles.nth(1).getByText('Show dimensions').boundingBox())!.x
+  await toggles.nth(1).click()
+  await expect(toggles.nth(1)).toBeChecked()
+  expect((await toggles.nth(1).getByText('Show dimensions').boundingBox())!.x).toBe(x)
+  await toggles.nth(2).press('Space')
+  await expect(toggles.nth(2)).toBeChecked()
+  await toggles.first().click()
+  await expect(toggles.first()).not.toBeChecked()
+  await expect(menu).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(trigger).toBeFocused()
+})
+
+test('Workspace UI Gallery Menu typeahead and arrows traverse a submenu and Escape returns one level', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce', forcedColors: 'active' })
+  await page.goto('/workspace/lab/ui/#menu')
+  const trigger = page.getByRole('button', { name: 'Open menu B' })
+  await trigger.press('Space')
+  const parent = page.getByRole('menuitem', { name: 'Add to wallpaper' })
+  await expect(page.getByRole('menu')).toHaveCSS('transition-duration', '0s')
+  await page.keyboard.press('r')
+  await expect(page.getByRole('menuitem', { name: 'Rename' })).toBeFocused()
+  await page.keyboard.press('ArrowUp')
+  await expect(parent).toBeFocused()
+  await expect(parent).toHaveCSS('outline-style', 'solid')
+  for (const key of ['ArrowLeft', 'Escape']) {
+    await page.keyboard.press('ArrowRight')
+    const child = page.getByRole('menu', { name: 'Add to wallpaper' })
+    await expect(child.getByRole('menuitem').first()).toBeFocused()
+    await expect(child).toHaveCSS('padding', '6px')
+    await expect(parent).toHaveAttribute('aria-expanded', 'true')
+    await page.keyboard.press(key)
+    await expect(child).toHaveCount(0)
+    await expect(parent).toBeFocused()
+  }
+  await page.keyboard.press('Escape')
+  await expect(trigger).toBeFocused()
+})
+
+test('Workspace UI Gallery Menu protects diagonal travel to both sides and dismisses the tree', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/workspace/lab/ui/?appearance=dark#menu')
+  for (const [name, side] of [
+    ['Open menu A', 'inline-end'],
+    ['Image actions', 'inline-start'],
+  ]) {
+    await page.getByRole('button', { name }).click()
+    const parent = page.getByRole('menuitem', { name: 'Add to wallpaper' })
+    if (side === 'inline-start') await parent.click()
+    else await parent.hover()
+    const child = page.getByRole('menu', { name: 'Add to wallpaper' })
+    await expect(child).toHaveAttribute('data-side', side)
+    await expect(child).toHaveCSS('background-color', 'rgb(44, 46, 50)')
+    await expect(child).toHaveCSS('opacity', '1')
+    const action = child.getByRole('menuitem', { name: 'Work' })
+    const b = (await action.boundingBox())!
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 16 })
+    await expect(action).toHaveAttribute('data-highlighted', '')
+    await expect(parent).toHaveAttribute('data-popup-open', '')
+    if (side === 'inline-end') {
+      await action.click()
+      await expect(page.locator('article output')).toHaveText('Preview · Add to wallpaper / Work · 1')
+    } else await page.mouse.click(280, 85)
+    await expect(page.getByRole('menu')).toHaveCount(0)
+  }
+})
+
+test('Workspace UI Gallery ContextMenu reanchors, restores focus and shares image commands', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/workspace/lab/ui/#context-menu')
+  const image = page.getByRole('group', { name: 'Image', exact: true })
+  const folder = page.getByRole('group', { name: 'Folder', exact: true })
+  await image.click()
+  const menu = page.getByRole('menu')
+  await expect(menu).toHaveCount(0)
+  const photo = (await image.boundingBox())!
+  const other = (await folder.boundingBox())!
+  for (const offset of [35, 160]) {
+    await page.mouse.click(photo.x + offset, photo.y + 70, { button: 'right' })
+    await expect(menu).toHaveAccessibleName('Image actions')
+    await expect.poll(async () => Math.abs((await menu.boundingBox())!.x - photo.x - offset)).toBeLessThan(5)
+  }
+  await page.mouse.click(other.x + 38, other.y + 30, { button: 'right' })
+  await expect(menu).toHaveAccessibleName('Folder actions')
+  await expect(menu.getByRole('menuitem', { name: 'New subfolder' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(folder).toBeFocused()
+  await image.press('Shift+F10')
+  await expect(menu).toBeFocused()
+  const labels = await menu.getByRole('menuitem').allTextContents()
+  await page.keyboard.press('ArrowDown')
+  await expect(menu.getByRole('menuitem', { name: 'View original' })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('article output')).toHaveText('Preview · View original · 1')
+  await expect(image).toBeFocused()
+  await page.getByRole('button', { name: 'Image actions' }).click()
+  await expect(menu.getByRole('menuitem')).toHaveText(labels)
+  await menu.getByRole('menuitem', { name: 'View original' }).click()
+  await expect(page.locator('article output')).toHaveText('Preview · View original · 2')
+  await image.press('ContextMenu')
+  await expect(menu).toBeVisible()
+  await page.mouse.click(290, 90)
+  await expect(menu).toHaveCount(0)
+})
+
+test('Workspace UI Gallery ContextMenu leaves editors and unrelated content native and cleans up on navigation', async ({
+  page,
+}) => {
+  await page.goto('/workspace/lab/ui/#context-menu')
+  const folder = page.getByRole('group', { name: 'Folder', exact: true })
+  await expect(folder).toBeVisible()
+  // Exercise additional native editing hosts without adding more gallery samples.
+  const prevented = await folder.evaluate(el => {
+    const targets = [el.querySelector('input')!, document.querySelector('h1')!]
+    const textarea = document.createElement('textarea')
+    const editor = document.createElement('div')
+    editor.contentEditable = 'true'
+    el.append(textarea, editor)
+    const intercepted = [...targets, textarea, editor].map(
+      node => !node.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })),
+    )
+    textarea.remove()
+    editor.remove()
+    return intercepted
+  })
+  expect(prevented).toEqual([false, false, false, false])
+  const note = page.getByRole('textbox', { name: 'Folder note' })
+  await note.fill('sample')
+  await note.click({ button: 'right' })
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  await expect(note).toHaveValue('sample')
+  await folder.click({ button: 'right', position: { x: 20, y: 25 } })
+  await expect(page.getByRole('menu')).toBeVisible()
+  await page.evaluate(() => {
+    location.hash = 'menu'
+  })
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Open menu A' }).click()
+  await expect(page.getByRole('menu')).toBeVisible()
+})
+
+test('Workspace UI Gallery ContextMenu fits the viewport and shares controlled state with the visible trigger', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 960, height: 680 })
+  await page.goto('/workspace/lab/ui/?appearance=dark#context-menu')
+  const area = page.getByRole('group', { name: 'Background', exact: true })
+  await area.evaluate(el => el.scrollIntoView({ block: 'end' }))
+  const b = (await area.boundingBox())!
+  await page.mouse.click(b.x + b.width - 12, b.y + b.height - 12, { button: 'right' })
+  const menu = page.getByRole('menu', { name: 'Background actions' })
+  await expect(menu).toHaveAttribute('data-side', 'top')
+  const rect = (await menu.boundingBox())!
+  expect(rect.x + rect.width).toBeLessThanOrEqual(952)
+  expect(rect.y + rect.height).toBeLessThanOrEqual(672)
+  await menu.getByRole('menuitem', { name: 'Sort by' }).hover()
+  await page.getByRole('menuitemradio', { name: 'File size' }).click()
+  await expect(menu).toHaveCount(0)
+  await page.getByRole('button', { name: 'Background actions' }).click()
+  await menu.getByRole('menuitem', { name: 'Sort by' }).click()
+  await expect(page.getByRole('menuitemradio', { name: 'File size' })).toBeChecked()
+})
+
+test('Workspace UI Gallery ContextMenu and Menu expose visible touch alternatives at 390 px', async ({
+  browser,
+}) => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true })
+  try {
+    for (const section of ['menu', 'context-menu']) {
+      await page.goto('/workspace/lab/ui/#' + section)
+      await page.getByRole('button', { name: section === 'menu' ? 'Open menu A' : 'Image actions' }).tap()
+      const menu = page.getByRole('menu')
+      await expect(menu).toBeInViewport({ ratio: 0.99 })
+      const branch = menu.getByRole('menuitem', { name: 'Add to wallpaper' })
+      expect((await branch.boundingBox())!.height).toBeGreaterThanOrEqual(40)
+      await branch.tap()
+      await page.getByRole('menuitem', { name: 'Mobile', exact: true }).tap()
+      await expect(menu).toHaveCount(0)
+      await expect(page.locator('article output')).toHaveText('Preview · Add to wallpaper / Mobile · 1')
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+    }
+  } finally {
+    await page.close()
   }
 })
