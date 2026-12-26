@@ -1,0 +1,16 @@
+@mixin hover {
+  color: var(--over-ink);
+  background-color: var(--over);
+  border-color: var(--over-line);
+}
+
+@mixin pressed {
+  color: var(--over-ink);
+  background-color: var(--down);
+  border-color: var(--over-line);
+}
+
+@mixin focus {
+  outline: 2px solid var(--focus-indicator);
+  outline-offset: 2px;
+}

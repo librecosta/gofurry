@@ -1,4 +1,5 @@
 @use 'palette';
+@use 'actions';
 @use 'elevation';
 
 @mixin theme($mode, $colors) {
@@ -7,6 +8,7 @@
     --#{$name}: #{$color};
   }
   @include elevation.shadows($mode);
+  @include actions.colors($mode);
 }
 
 [data-workspace-design] {

@@ -1,0 +1,215 @@
+@use 'states';
+
+.action {
+  --ink: var(--text-primary);
+  --over-ink: var(--ink);
+  --fill: transparent;
+  --line: transparent;
+  --over-line: var(--line);
+  --over: var(--action-ghost-hover);
+  --down: var(--action-ghost-active);
+  position: relative;
+  box-sizing: border-box;
+  display: inline-flex;
+  vertical-align: middle;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 0;
+  min-block-size: var(--height);
+  max-inline-size: 100%;
+  padding: var(--gap-2) var(--inset);
+  gap: var(--icon-gap);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background-color: var(--fill);
+  color: var(--ink);
+  font: var(--font-control);
+  font-size: var(--size);
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast) var(--ease-standard),
+    color var(--motion-fast) var(--ease-standard),
+    border-color var(--motion-fast) var(--ease-standard);
+
+  @each $name, $padding in (xs: 0, sm: 8, md: 10, lg: 12, xl: 16) {
+    &[data-size='#{$name}'] {
+      --height: var(--control-#{$name});
+      --size: var(--control-#{$name}-font);
+      --symbol: var(--control-#{$name}-icon);
+      @if $padding != 0 {
+        --inset: var(--gap-#{$padding});
+      }
+    }
+  }
+  &[data-size='xs'] {
+    border-radius: var(--radius-xs);
+  }
+  &[data-size='sm'] {
+    gap: var(--gap-4);
+  }
+  &:is([data-size='lg'], [data-size='xl']) {
+    line-height: 20px;
+  }
+  &[data-size='xl'] {
+    gap: var(--gap-8);
+  }
+
+  &.square {
+    flex: none;
+    inline-size: var(--height);
+    block-size: var(--height);
+    max-inline-size: none;
+    padding: 0;
+    &[data-size='lg'] {
+      --symbol: var(--icon-18);
+    }
+    &[data-size='xl'] {
+      --symbol: var(--icon-20);
+    }
+  }
+
+  &[data-variant='primary'] {
+    --fill: var(--primary);
+    --ink: var(--primary-foreground);
+    --over: var(--primary-hover);
+    --down: var(--primary-active);
+  }
+  &[data-variant='secondary'] {
+    --fill: var(--action-secondary-bg);
+    --over: var(--action-secondary-hover);
+    --down: var(--action-secondary-active);
+  }
+  &[data-variant='outline'] {
+    --line: var(--control-border);
+    --over-line: var(--control-hover-border);
+    --over: var(--action-outline-hover);
+  }
+  &[data-variant='ghost'] {
+    --ink: var(--text-secondary);
+    --over-ink: var(--text-primary);
+  }
+
+  &[data-tone='danger'] {
+    --ink: var(--danger);
+    --over-ink: var(--danger);
+    --over: var(--danger-surface);
+    --down: var(--danger-soft-hover);
+    &[data-variant='primary'] {
+      --fill: var(--danger-solid);
+      --ink: var(--danger-solid-foreground);
+      --over-ink: var(--ink);
+      --over: var(--danger-solid-hover);
+      --down: var(--danger-solid-active);
+    }
+    &[data-variant='secondary'] {
+      --fill: var(--danger-surface);
+      --over: var(--danger-soft-hover);
+      --down: var(--danger-soft-active);
+    }
+    &[data-variant='outline'] {
+      --line: var(--danger-border);
+      --over-line: var(--danger-hover-border);
+    }
+  }
+
+  &:is([aria-pressed='true'], [aria-expanded='true']) {
+    --fill: var(--selected);
+    --ink: var(--text-primary);
+    --over-ink: var(--ink);
+    --over: color-mix(in srgb, var(--selected) 94%, var(--ink));
+    --down: color-mix(in srgb, var(--selected) 88%, var(--ink));
+    &[data-tone='danger'] {
+      --ink: var(--danger);
+      --fill: var(--danger-surface);
+      --over: var(--danger-soft-hover);
+      --down: var(--danger-soft-active);
+    }
+  }
+
+  &:disabled {
+    background-color: var(--divider-subtle);
+    color: var(--text-disabled);
+    border-color: transparent;
+    cursor: not-allowed;
+    &[data-variant='outline'] {
+      background-color: transparent;
+      border-color: var(--divider);
+    }
+    &[data-variant='ghost'] {
+      background-color: transparent;
+    }
+  }
+  &[aria-busy='true'] {
+    cursor: progress;
+  }
+  &:enabled:not([aria-disabled='true']) {
+    @media (hover: hover) {
+      &:hover {
+        @include states.hover;
+      }
+    }
+    &:active {
+      @include states.pressed;
+    }
+  }
+  &:focus-visible {
+    @include states.focus;
+  }
+  @media (forced-colors: active) {
+    border-color: ButtonText;
+    &:disabled {
+      border-color: GrayText;
+      color: GrayText;
+    }
+    &:is([aria-pressed='true'], [aria-expanded='true']) {
+      border-color: Highlight;
+    }
+  }
+  // Reserve the extra space too, so touch targets cannot overlap adjacent buttons.
+  @media (pointer: coarse) {
+    --extra: calc((var(--control-xl) - var(--height)) / 2);
+    margin-block: var(--extra);
+    &.square {
+      margin-inline: var(--extra);
+    }
+    &::after {
+      content: '';
+      position: absolute;
+      inset: calc(-1px - var(--extra)) 0;
+    }
+    &.square::after {
+      inset-inline: calc(-1px - var(--extra));
+    }
+  }
+}
+.label,
+.hiddenLabel {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.hiddenLabel {
+  opacity: 0;
+}
+.icon,
+.overlay {
+  display: inline-flex;
+  flex: none;
+  svg {
+    inline-size: var(--symbol);
+    block-size: var(--symbol);
+    color: inherit;
+  }
+}
+.overlay {
+  position: absolute;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .spinner {
+    animation: spin 900ms linear infinite;
+  }
+}
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}

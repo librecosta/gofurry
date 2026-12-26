@@ -11,6 +11,15 @@ Workspace manages personal resources. Keep image color, readable names, predicta
 - Use Phosphor Regular at the matching token size, normally 16 px, inheriting text color. Reserve other weights for meaningful states. Name icon-only controls.
 - Prefer flat surfaces and fine dividers. Use small elevation for tooltips, medium for menus and popovers, large for dialogs. Never use shadow for focus. Use fast color feedback, normal state changes, panel transitions for small overlays and dialog transitions for large ones. Respect reduced motion. Avoid layout animation and bounce. Keep portals mounted through exit and restore focus on dismissal.
 
+## Actions
+
+Use [Button and IconButton](../apps/workspace/src/ui/actions/Actions.tsx) for operations and links for navigation. Button defaults to secondary, IconButton to ghost. Both default to neutral, MD (32 px), and native button type. Use primary for one leading action, secondary and outline as peers, ghost for quiet or inline actions. Combine any variant with danger for destructive intent. Reserve solid danger for final confirmation.
+
+- Button uses SM–XL heights of 28/32/36/40 px and icons of 14/16/16/18 px. IconButton uses square XS–XL controls of 24/28/32/36/40 px and icons of 14/14/16/18/20 px. Require a descriptive aria-label. Keep touch targets apart.
+- Supply icon and trailingIcon as needed. Loading retains the accessible name, geometry and keyboard focus while blocking activation. Disabled controls stay inactive. Preserve visible keyboard focus, distinguish aria-pressed toggles from aria-expanded triggers and keep clearance around the outline.
+- The design scope defaults to canvas. Mark containers with data-action-surface="surface", "elevated" or "canvas" to reset [action colors](../apps/workspace/src/styles/foundations/_actions.scss) in nested regions. Mark portalled overlays too. Do not pass theme or background to buttons.
+- Review /workspace/lab/ui/ with #button, #icon-button, #states, #surfaces and #action-patterns before integration. Product screens still import ui/components/Button.tsx until their migration.
+
 ## Interaction and review
 
 Reuse [Workspace controls](../apps/workspace/src/ui/components/) and Base UI before adding primitives. Keep folder, upload and image behavior in the feature. Preserve native keyboard, touch and forced-color behavior. Check pointer focus, visible keyboard focus, Escape, long bilingual content, zoom and narrow widths.

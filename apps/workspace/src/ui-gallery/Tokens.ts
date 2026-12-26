@@ -1,10 +1,10 @@
-import { useLayoutEffect, useState } from 'react'
+import { useLayoutEffect, useState, type RefObject } from 'react'
 
 // Read the actual scoped CSS, including System changes and hot updates.
-export function useTokens() {
+export function useTokens(scope?: RefObject<HTMLElement | null>) {
   const [values, setValues] = useState<CSSStyleDeclaration>()
   useLayoutEffect(() => {
-    const element = document.querySelector<HTMLElement>('[data-workspace-design]')!
+    const element = scope?.current ?? document.querySelector<HTMLElement>('[data-workspace-design]')!
     const media = matchMedia('(prefers-color-scheme: dark)')
     const motion = matchMedia('(prefers-reduced-motion: reduce)')
     const read = () => setValues(getComputedStyle(element))
@@ -20,6 +20,6 @@ export function useTokens() {
       motion.removeEventListener('change', read)
       import.meta.hot?.off('vite:afterUpdate', read)
     }
-  }, [])
+  }, [scope])
   return (key: string) => values?.getPropertyValue('--' + key).trim() ?? ''
 }

@@ -1,0 +1,67 @@
+// A surface owns its action colors. Reapply the full local set when nesting surfaces.
+@mixin canvas {
+  --action-secondary-bg: var(--surface);
+  --action-secondary-hover: var(--divider-subtle);
+  --action-secondary-active: #e4e6e9;
+  --action-ghost-hover: var(--hover);
+  --action-ghost-active: var(--active);
+  --action-outline-hover: var(--surface);
+}
+
+@mixin colors($theme) {
+  --danger-solid-foreground: #fff;
+  @if $theme == dark {
+    --danger-solid: #b8414b;
+    --danger-solid-hover: #c04751;
+    --danger-solid-active: #9c323b;
+    --danger-soft-hover: #4b3034;
+    --danger-soft-active: #56373c;
+    --danger-border: #80484e;
+    --danger-hover-border: #b16c72;
+  } @else {
+    --danger-solid: var(--danger);
+    --danger-solid-hover: #992d34;
+    --danger-solid-active: #84252c;
+    --danger-soft-hover: #f8dfe1;
+    --danger-soft-active: #f6d5d8;
+    --danger-border: #e6b4b8;
+    --danger-hover-border: #cf8187;
+  }
+
+  &,
+  & [data-action-surface] {
+    @include canvas;
+    @if $theme == dark {
+      --action-secondary-hover: var(--hover);
+      --action-secondary-active: var(--active);
+      --action-outline-hover: var(--hover);
+    }
+  }
+
+  &[data-action-surface='surface'],
+  & [data-action-surface='surface'] {
+    @if $theme == dark {
+      --action-secondary-bg: #33353a;
+      --action-secondary-hover: #3b3e44;
+      --action-secondary-active: #44474e;
+      --action-ghost-hover: #34363c;
+      --action-ghost-active: var(--action-secondary-hover);
+    } @else {
+      --action-secondary-bg: var(--canvas);
+      --action-ghost-hover: var(--selected);
+      --action-ghost-active: var(--divider);
+    }
+    --action-outline-hover: var(--action-ghost-hover);
+  }
+  @if $theme == dark {
+    &[data-action-surface='elevated'],
+    & [data-action-surface='elevated'] {
+      --action-secondary-bg: #393c42;
+      --action-secondary-hover: #42464e;
+      --action-secondary-active: #4b5059;
+      --action-ghost-hover: #3a3d43;
+      --action-ghost-active: var(--action-secondary-hover);
+      --action-outline-hover: var(--action-ghost-hover);
+    }
+  }
+}

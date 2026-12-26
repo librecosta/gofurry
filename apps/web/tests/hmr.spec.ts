@@ -506,3 +506,119 @@ test('Workspace UI Gallery navigation feedback delays, supersedes and clears pen
   await page.getByRole('link', { name: 'ScrollArea', exact: true }).click()
   await expect(bar).toHaveCount(0)
 })
+
+test('Workspace UI Gallery actions preserve Compact geometry, names and loading slots', async ({ page }) => {
+  for (const icons of [false, true]) {
+    await page.goto('/workspace/lab/ui/#' + (icons ? 'icon-button' : 'button'))
+    await page.locator('[data-sizes]').waitFor()
+    await page.evaluate(() => document.fonts.ready)
+    const samples = page.locator('[data-sizes] button')
+    const measure = () =>
+      samples.evaluateAll(items =>
+        items.map(el => {
+          const rect = el.getBoundingClientRect()
+          return [rect.x, rect.y, rect.width, rect.height]
+        }),
+      )
+    const before = await measure()
+    const rows = page.locator('[data-row]')
+    await expect(rows).toHaveCount(icons ? 5 : 4)
+    for (const [i, row] of (await rows.all()).entries()) {
+      const first = row.locator('button').first()
+      const size = (icons ? 24 : 28) + i * 4 + 'px'
+      await expect(first).toHaveCSS('height', size)
+      if (icons) await expect(first).toHaveCSS('width', size)
+      const glyph = row.locator('button svg').first()
+      const px = (icons ? [14, 14, 16, 18, 20] : [14, 16, 16, 18])[i] + 'px'
+      await expect(glyph).toHaveCSS('width', px)
+      await expect(glyph).toHaveCSS('height', px)
+    }
+    const toggle = page.getByRole('button', { name: 'Toggle loading' })
+    await toggle.click()
+    await expect(samples.first()).toHaveAttribute('aria-busy', 'true')
+    await expect(samples.first()).toHaveAccessibleName(icons ? 'Add' : 'Save')
+    expect(await measure()).toEqual(before)
+    await toggle.click()
+    expect(await measure()).toEqual(before)
+  }
+  await page.locator('[data-row=md]').getByRole('button', { name: 'Settings' }).hover()
+  await expect(page.getByRole('tooltip')).toHaveText('Settings')
+})
+
+test('Workspace UI Gallery form actions block repeat submission and preserve keyboard focus', async ({
+  page,
+}) => {
+  await page.goto('/workspace/lab/ui/#states')
+  const form = page.locator('article form')
+  const button = (name: string) => form.getByRole('button', { name, exact: true })
+  const select = button('Select images')
+  const save = button('Save')
+  await expect(select).toHaveAttribute('type', 'button')
+  await select.click()
+  await expect(select).toHaveAttribute('aria-pressed', 'true')
+  await expect(select).toHaveCSS('outline-style', 'none')
+  await expect(button('Unavailable')).toBeDisabled()
+  await button('Unavailable').evaluate((el: HTMLButtonElement) => el.click())
+  await expect(form.locator('output')).toContainText('· 0')
+  await form.getByRole('checkbox').check()
+  await save.focus()
+  await page.keyboard.press('Enter')
+  await expect(save).toBeFocused()
+  await expect(save).toHaveCSS('outline-style', 'solid')
+  await expect(save).toHaveAttribute('aria-disabled', 'true')
+  await page.keyboard.press('Space')
+  await save.evaluate((el: HTMLButtonElement) => el.click())
+  await expect(form.locator('output')).toContainText('· 1')
+  await expect(form.locator('output')).toContainText('Simulated failure')
+  await form.getByRole('checkbox').uncheck()
+  await save.press('Space')
+  await expect(form.locator('output')).toContainText('· 2')
+  await expect(form.locator('output')).toContainText('Complete')
+  await button('Reset').click()
+  await expect(save).toBeFocused()
+  await expect(form.locator('output')).toContainText('· 0')
+  await button('Sort').click()
+  await expect(button('Sort')).toHaveAttribute('aria-expanded', 'true')
+  await expect(page.getByRole('menu')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(button('Sort')).toBeFocused()
+  await expect(button('Sort')).toHaveAttribute('aria-expanded', 'false')
+})
+
+test('Workspace UI Gallery action colors follow nested surfaces, system and portals', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 960 })
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.goto('/workspace/lab/ui/#surfaces')
+  const surfaces = page.locator('section[data-action-surface]')
+  const colors = ['rgb(38, 39, 43)', 'rgb(51, 53, 58)', 'rgb(57, 60, 66)']
+  for (const [i, color] of colors.entries()) {
+    const sample = surfaces.nth(i)
+    const button = sample.locator('[data-state=default] [data-variant=secondary]').first()
+    await expect(button).toHaveCSS('background-color', color)
+    const before = await button.boundingBox()
+    await button.hover()
+    const state = (s: string) => sample.locator('[data-state=' + s + '] [data-variant=secondary]').first()
+    const background = (s: string) => state(s).evaluate(el => getComputedStyle(el).backgroundColor)
+    await expect(button).toHaveCSS('background-color', await background('hover'))
+    await page.mouse.down()
+    await expect(button).toHaveCSS('background-color', await background('pressed'))
+    expect(await button.boundingBox()).toEqual(before)
+    await page.mouse.up()
+  }
+  await page.mouse.move(0, 0)
+  await page.emulateMedia({ colorScheme: 'light' })
+  await expect(surfaces.nth(1).locator('header')).toContainText('#FFFFFF')
+  await page.goto('/workspace/lab/ui/?appearance=dark#action-patterns')
+  const trigger = page.getByRole('button', { name: 'Delete permanently' })
+  await trigger.click()
+  const cancel = page.getByRole('dialog').getByRole('button', { name: 'Cancel' })
+  await expect(cancel).toHaveCSS('background-color', colors[2])
+  await cancel.click()
+  await expect(trigger).toBeFocused()
+  for (const key of ['button', 'icon-button', 'states', 'surfaces', 'action-patterns']) {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto('/workspace/lab/ui/#' + key)
+    await expect(page.locator('nav a[aria-current=page]')).toHaveAttribute('href', '#' + key)
+    expect(await page.locator('article').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  }
+})

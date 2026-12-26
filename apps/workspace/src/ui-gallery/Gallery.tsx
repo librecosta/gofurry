@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { PaletteIcon } from '@phosphor-icons/react/dist/csr/Palette'
 import { TextTIcon } from '@phosphor-icons/react/dist/csr/TextT'
 import { RulerIcon } from '@phosphor-icons/react/dist/csr/Ruler'
@@ -27,6 +27,10 @@ import { Actions, Feedback, PreferenceSamples, Identity, Layout, Navigation, Sam
 import { Inspector } from './previews/Inspector'
 import { Surfaces } from './previews/Scenes'
 import { TypeSpecimen, Scale } from './previews/Specimens'
+import { ActionSamples } from './actions/ActionSamples'
+import { CursorClickIcon } from '@phosphor-icons/react/dist/csr/CursorClick'
+import { SquaresFourIcon } from '@phosphor-icons/react/dist/csr/SquaresFour'
+import { RowsIcon } from '@phosphor-icons/react/dist/csr/Rows'
 import { Patterns } from './previews/Patterns'
 import { Behaviors } from './Behaviors'
 import { ScrollExamples } from './ScrollExamples'
@@ -47,6 +51,17 @@ const groups = [
       ['icons', 'Icons', '图标', ShapesIcon],
       ['elevation', 'Elevation', '层级与阴影', StackIcon],
       ['motion', 'Motion', '动效', WaveformIcon],
+    ],
+  },
+  {
+    en: 'Actions',
+    zh: '操作组件',
+    pages: [
+      ['button', 'Button', '按钮', CursorClickIcon],
+      ['icon-button', 'IconButton', '图标按钮', SquaresFourIcon],
+      ['states', 'Interaction states', '交互状态', SlidersHorizontalIcon],
+      ['surfaces', 'Surface matrix', '表面对照', StackIcon],
+      ['action-patterns', 'Action patterns', '操作组合', RowsIcon],
     ],
   },
   {
@@ -104,6 +119,16 @@ export default function Gallery() {
   const title = zh ? cn : en
   const embedded = ['gallery', 'files', 'shell'].includes(key)
   const legacy = 'legacy' in group
+  const actions = group.en === 'Actions'
+  useLayoutEffect(() => {
+    const url = new URL(location.href)
+    const initial = url.searchParams.get('appearance')
+    if (initial === 'light' || initial === 'dark') {
+      changeTheme(initial)
+      url.searchParams.delete('appearance')
+      history.replaceState(history.state, '', url)
+    }
+  }, [])
   useEffect(() => {
     const change = () => {
       setHash(location.hash)
@@ -146,24 +171,25 @@ export default function Gallery() {
     </nav>
   )
 
-  const preview =
-    key === 'colors' ? (
-      <Surfaces zh={zh} />
-    ) : key === 'inspector' ? (
-      <Inspector zh={zh} />
-    ) : key === 'typography' ? (
-      <TypeSpecimen zh={zh} />
-    ) : key === 'metrics' || key === 'icons' ? (
-      <Scale zh={zh} iconsOnly={key === 'icons'} />
-    ) : key === 'motion' || key === 'elevation' ? (
-      <Behaviors zh={zh} motion={key === 'motion'} />
-    ) : key === 'scroll-area' ? (
-      <ScrollExamples zh={zh} />
-    ) : key === 'navigation-progress' ? (
-      <NavigationDemo zh={zh} />
-    ) : (
-      <Patterns zh={zh} scene={key} />
-    )
+  const preview = actions ? (
+    <ActionSamples zh={zh} page={key} />
+  ) : key === 'colors' ? (
+    <Surfaces zh={zh} />
+  ) : key === 'inspector' ? (
+    <Inspector zh={zh} />
+  ) : key === 'typography' ? (
+    <TypeSpecimen zh={zh} />
+  ) : key === 'metrics' || key === 'icons' ? (
+    <Scale zh={zh} iconsOnly={key === 'icons'} />
+  ) : key === 'motion' || key === 'elevation' ? (
+    <Behaviors zh={zh} motion={key === 'motion'} />
+  ) : key === 'scroll-area' ? (
+    <ScrollExamples zh={zh} />
+  ) : key === 'navigation-progress' ? (
+    <NavigationDemo zh={zh} />
+  ) : (
+    <Patterns zh={zh} scene={key} />
+  )
   return (
     <div className={styles.gallery} data-full={full}>
       {!full && (
@@ -253,7 +279,12 @@ export default function Gallery() {
           </main>
         </div>
       ) : (
-        <div className={styles.stage} data-workspace-design="" data-gallery-preview="" key={key}>
+        <div
+          className={styles.stage}
+          data-workspace-design=""
+          data-gallery-preview={actions ? undefined : ''}
+          key={key}
+        >
           {full && (
             <button
               className={styles.exit}
