@@ -4,6 +4,7 @@ async function open(page: Page, theme = 'light') {
   await page.goto('/workspace/lab/ui/?appearance=' + theme + '#table')
   await expect(page.locator('article h1')).toHaveText('Table')
   await page.evaluate(() => document.fonts.ready)
+  await choose(page, 'Sort icons')
 }
 const tables = (page: Page) => page.locator('article table')
 const first = (page: Page) => tables(page).first()
@@ -47,7 +48,15 @@ async function compare(page: Page) {
   const [a, b] = await Promise.all([0, 1].map(i => geometry(tables(page).nth(i))))
   expect(a).toEqual(b)
   const heads = page.locator('article thead')
-  await expect(heads.first()).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  expect(await heads.first().evaluate(e => getComputedStyle(e).backgroundColor)).toBe(
+    await heads.last().evaluate(e => getComputedStyle(e).backgroundColor),
+  )
+  for (const [index, visibility] of ['visible', 'hidden'].entries()) {
+    const head = heads.nth(index)
+    await expect(head.locator('th[aria-sort]')).toHaveCount(1)
+    await expect(head.locator('th[aria-sort] button svg')).toHaveCSS('visibility', 'visible')
+    await expect(head.locator('th:not([aria-sort]) button svg').first()).toHaveCSS('visibility', visibility)
+  }
   await expect(heads.last()).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
 }
 
@@ -123,9 +132,9 @@ async function fitColumns(table: Locator) {
 }
 
 for (const theme of ['light', 'dark']) {
-  test(theme + ' has matching header variants on every sample and surface', async ({ page }) => {
+  test(theme + ' has matching sort icon variants on every sample and surface', async ({ page }) => {
     await open(page, theme)
-    for (const scene of ['Files', 'Activity log', 'Storage', 'Details']) {
+    for (const scene of ['Files', 'Activity log', 'Storage']) {
       await choose(page, scene)
       await compare(page)
       await fitColumns(first(page))
@@ -183,7 +192,9 @@ test('read-only row tracking and tooltip only for clipped names', async ({ page 
   const before = await geometry(table)
   await short.getByText('Arctic Wolf — Winter Portrait.webp').hover()
   await expect(short).toHaveCSS('cursor', 'auto')
-  await expect(short).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  expect(await short.evaluate(el => getComputedStyle(el).backgroundColor)).not.toEqual(
+    await rows.last().evaluate(el => getComputedStyle(el).backgroundColor),
+  )
   expect(await geometry(table)).toEqual(before)
   await page.waitForTimeout(600)
   const hint = page.getByRole('tooltip')
@@ -253,7 +264,7 @@ test('details keep real links, avatars, long URLs and independent tag popovers',
   await expect(table.locator('tbody img').first()).toHaveCSS('width', '32px')
   const url = table.getByText(/^https:\/\/example\.org/)
   expect(await url.evaluate(el => el.clientHeight > 52 && el.scrollWidth <= el.clientWidth)).toBe(true)
-  const more = table.getByRole('button').first()
+  const more = table.locator('tbody button').first()
   await more.press('Enter')
   await expect(page.getByRole('dialog')).toContainText('Arctic Wolf')
   await page.keyboard.press('Escape')
@@ -312,7 +323,7 @@ test('the last column stays accessible at narrow widths, zoom and different dens
     const port = viewport(page)
     expect(await port.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(width < 1280)
     await port.evaluate(el => (el.scrollLeft = el.scrollWidth))
-    await expect(first(page).getByRole('button').first()).toBeInViewport({ ratio: 1 })
+    await expect(first(page).locator('tbody button').first()).toBeInViewport({ ratio: 1 })
     await fitColumns(first(page))
     await fits(page)
   }
@@ -320,7 +331,7 @@ test('the last column stays accessible at narrow widths, zoom and different dens
   await page.locator('article').evaluate(el => (el.style.zoom = '2'))
   await choose(page, 'LG')
   await viewport(page).evaluate(el => (el.scrollLeft = el.scrollWidth))
-  await expect(first(page).getByRole('button').first()).toBeInViewport({ ratio: 1 })
+  await expect(first(page).locator('tbody button').first()).toBeInViewport({ ratio: 1 })
   await fits(page)
 })
 
@@ -334,7 +345,7 @@ test.describe('touch', () => {
     expect(new Set(heights).size).toBe(1)
     expect(heights[0]).toBeGreaterThanOrEqual(40)
     await viewport(page).evaluate(el => (el.scrollLeft = el.scrollWidth))
-    const more = table.getByRole('button').first()
+    const more = table.locator('tbody button').first()
     await expect(more).toHaveCSS('opacity', '1')
     await more.tap()
     await expect(page.getByRole('menu')).toBeInViewport({ ratio: 1 })

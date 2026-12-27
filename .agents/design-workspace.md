@@ -190,10 +190,15 @@ Use [Button and IconButton](../apps/workspace/src/ui/actions/Actions.tsx) for op
 
 ### Tables
 
-- [Table](../apps/workspace/src/ui/display/Table.tsx) uses a required caption, optionally visually hidden, and one named horizontal ScrollArea. Keep native colgroup, thead, tbody, tfoot and tr. Use TableHeaderCell with scope col (default) or row, and TableCell for data. Supply widths, minimum inline size, values and totals at the call site.
+- [Table](../apps/workspace/src/ui/display/Table.tsx) uses a required caption, optionally visually hidden, and one named ScrollArea. Set maxBlockSize for two-axis scrolling and opt in to stickyHeader only there. Keep native colgroup, thead, tbody, tfoot and tr. Use TableHeaderCell with scope col (default) or row, and TableCell for data. Supply widths, minimum inline size, values and totals at the call site.
 - SM, MD (default) and LG target header/body heights of 32/32, 36/40 and 40/52 px. Let content grow. Use continuous horizontal dividers, a subtle line between body rows and one clearer rule at the header and summary. Hover tracks a row without making it a control. Keep links and menus independently focusable.
 - Align headers with their values. Start for text, center for actions and end for tabular numbers. Wrap by default, use nowrap for short units and truncate for bounded strings. Use TableText inside compound cells to preserve icons and controls. Show a tooltip only on clipping.
-- Compare Plain Header and Subtle Header in #table. Only the header background varies. Keep the choice open and the experiment in the Gallery.
+- Use Subtle Header on every surface. Blend 4% primary text into the opaque enclosing surface. Pinned cells inherit the header or row fill, including Brand Soft on selected TableRow and selected hover. Keep the header above body pins. Use ScrollArea edge attributes for one divider only where content passes behind a pin.
+- Set sticky to start or end on matching header and body cells. Supply --table-offset for adjacent pins and --table-start-clearance / --table-end-clearance for keyboard targets. Keep the first start column and the end action from 320 px, allow adjacent start pins from 600 px and release all below 320 px. Check actual container widths, independently of the window.
+- TableSortHeader owns a button and exposes aria-sort on the active column. The caller controls one direction and handles requests. Start text ascending and dates or numbers descending. Toggle direction on subsequent activations. Align the icon before end-aligned labels. Compare Persistent and Contextual only in #table. Reserve equal space and always show the active direction and touch affordance.
+- In the Gallery, sort a copy of the current page or loaded items by localized name, timestamp or bytes. Keep ties stable and missing values last. Keep selection by ID across local reorder and density changes, with ranges following the new order. Use persistent checkboxes, independent name and menu actions, and the same eligible range for the header and SelectionBar.
+- Reset selection and anchor on page, page size, source or query replacement. Future server sorting follows the gallery query reset. Use PaginationBar for known totals or LoadMore for a cursor. Append without selecting new rows. Keep both controls outside the scrollport.
+- Keep the header during initial skeletons. Put empty or recoverable failure feedback in a single spanning cell, centered within the visible width. Retain rows on refresh and append failure, guard stale commands and use local recovery.
 
 ### Avatars
 

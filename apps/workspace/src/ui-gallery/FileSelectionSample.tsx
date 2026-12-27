@@ -22,16 +22,18 @@ import { files } from './previews/files'
 import styles from './ListSamples.module.scss'
 
 const initial = files.slice(0, 10)
-type FileRow = (typeof files)[number]
+type FileRow = { id: string; disabled?: boolean }
 
-function BatchActions({
+export function BatchActions({
   zh,
   onAction,
   count,
   onClear,
   onDelete,
   fallbackRef,
+  disabled,
 }: Example & {
+  disabled?: boolean
   count: number
   onClear: () => void
   onDelete: () => void
@@ -54,7 +56,7 @@ function BatchActions({
           <Button
             size="sm"
             variant="ghost"
-            disabled={!count}
+            disabled={!count || disabled}
             className={styles.batch}
             icon={<FolderOpenIcon />}
           >
@@ -79,7 +81,13 @@ function BatchActions({
           if (open) setTag('')
         }}
         trigger={
-          <Button size="sm" variant="ghost" disabled={!count} className={styles.batch} icon={<TagIcon />}>
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={!count || disabled}
+            className={styles.batch}
+            icon={<TagIcon />}
+          >
             {tags}
           </Button>
         }
@@ -109,7 +117,7 @@ function BatchActions({
         label={more}
         align="end"
         trigger={
-          <IconButton ref={trigger} size="sm" disabled={!count} aria-label={more}>
+          <IconButton ref={trigger} size="sm" disabled={!count || disabled} aria-label={more}>
             <DotsThreeIcon weight="bold" />
           </IconButton>
         }
@@ -123,9 +131,7 @@ function BatchActions({
         open={confirm}
         onOpenChange={setConfirm}
         title={zh ? '删除这 ' + count + ' 个项目？' : 'Delete ' + summary + '?'}
-        description={
-          zh ? '仅从此示例中移除。重置后可恢复。' : 'Only the demo changes. Reset to restore these items.'
-        }
+        description={zh ? '仅用于本地演示。' : 'This action is simulated locally.'}
         cancelLabel={zh ? '取消' : 'Cancel'}
         confirmLabel={remove}
         finalFocus={() => (trigger.current?.disabled ? fallbackRef.current : trigger.current)}
@@ -138,36 +144,14 @@ function BatchActions({
   )
 }
 
-export function FileSelectionSample({ zh, onAction }: Example) {
-  const [loaded, setLoaded] = useState(initial)
-  const [appended, setAppended] = useState(false)
+export function useFileSelection(loaded: readonly FileRow[]) {
   const [selecting, setSelecting] = useState(false)
   const [picked, setPicked] = useState(new Set<string>())
   const anchor = useRef<string | undefined>(undefined)
-  const enter = useRef<HTMLButtonElement>(null)
-  const allRef = useRef<HTMLElement>(null)
-  const resetRef = useRef<HTMLButtonElement>(null)
-  const focusBar = useRef(false)
   const available = loaded.filter(file => !file.disabled)
   const selected = available.filter(file => picked.has(file.id))
-  const actions = [
-    [zh ? '查看详情' : 'View details', InfoIcon],
-    [zh ? '重命名' : 'Rename', PencilSimpleIcon],
-    [zh ? '移动到' : 'Move to', FolderOpenIcon],
-    [zh ? '下载' : 'Download', ArrowDownIcon],
-  ] as const
-  const remove = zh ? '删除' : 'Delete'
-  const reset = zh ? '重置示例' : 'Reset example'
-
-  useLayoutEffect(() => {
-    if (focusBar.current) {
-      focusBar.current = false
-      const target = selecting ? (available.length ? allRef.current : resetRef.current) : enter.current
-      target?.focus({ preventScroll: true })
-    }
-  }, [selecting, picked, available.length])
-
   function selectAll(next: boolean) {
+    if (next) setSelecting(true)
     anchor.current = undefined
     setPicked(new Set(next ? available.map(file => file.id) : []))
   }
@@ -189,6 +173,35 @@ export function FileSelectionSample({ zh, onAction }: Example) {
     }
     setPicked(next)
   }
+
+  return { selecting, setSelecting, available, selected, picked, selectAll, exit, choose }
+}
+
+export function FileSelectionSample({ zh, onAction }: Example) {
+  const [loaded, setLoaded] = useState(initial)
+  const [appended, setAppended] = useState(false)
+  const { selecting, setSelecting, available, selected, picked, selectAll, exit, choose } =
+    useFileSelection(loaded)
+  const enter = useRef<HTMLButtonElement>(null)
+  const allRef = useRef<HTMLElement>(null)
+  const resetRef = useRef<HTMLButtonElement>(null)
+  const focusBar = useRef(false)
+  const actions = [
+    [zh ? '查看详情' : 'View details', InfoIcon],
+    [zh ? '重命名' : 'Rename', PencilSimpleIcon],
+    [zh ? '移动到' : 'Move to', FolderOpenIcon],
+    [zh ? '下载' : 'Download', ArrowDownIcon],
+  ] as const
+  const remove = zh ? '删除' : 'Delete'
+  const reset = zh ? '重置示例' : 'Reset example'
+
+  useLayoutEffect(() => {
+    if (focusBar.current) {
+      focusBar.current = false
+      const target = selecting ? (available.length ? allRef.current : resetRef.current) : enter.current
+      target?.focus({ preventScroll: true })
+    }
+  }, [selecting, picked, available.length])
 
   function keys(event: KeyboardEvent<HTMLDivElement>) {
     const target = event.target
@@ -215,7 +228,6 @@ export function FileSelectionSample({ zh, onAction }: Example) {
     ) {
       event.preventDefault()
       focusBar.current = target === enter.current
-      setSelecting(true)
       selectAll(true)
     }
   }

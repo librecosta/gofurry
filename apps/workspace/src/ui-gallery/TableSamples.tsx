@@ -1,106 +1,34 @@
 import { useState } from 'react'
-import { DotsThreeIcon } from '@phosphor-icons/react/dist/csr/DotsThree'
-import { IconButton } from '../ui/actions/Actions'
 import { SegmentedControl } from '../ui/choices/SegmentedControl'
 import { Card } from '../ui/components/Card'
 import { Avatar } from '../ui/display/Avatar'
-import { Badge, StatusDot } from '../ui/display/Badge'
+import { StatusDot } from '../ui/display/Badge'
 import {
   Table,
   TableHeaderCell as Header,
   TableCell as Cell,
   TableText,
+  TableSortHeader as Sort,
   type TableProps,
 } from '../ui/display/Table'
 import { TagGroup } from '../ui/display/Tag'
 import { UsageBar } from '../ui/feedback/Progress'
-import { ToastProvider, useToast } from '../ui/feedback/Toast'
-import { Menu, MenuItem, MenuSeparator } from '../ui/floating/Menu'
+import { ToastProvider } from '../ui/feedback/Toast'
 import { bytes } from '../features/gallery/uploads/bytes'
-import { files } from './previews/files'
+import { Select } from '../ui/fields/Select'
+import { ResourceTableSample } from './ResourceTableSample'
+import { resources, sortedFiles, TableFiles } from './TableFiles'
+import { useSampleSort, type SampleSort } from './useSampleSort'
 import { members } from './previews/members'
 import layout from './Containers.module.scss'
 import styles from './TableSamples.module.scss'
 
-type Scene = 'files' | 'log' | 'storage' | 'details'
+type Scene = 'files' | 'log' | 'storage'
 type Density = NonNullable<TableProps['size']>
 type Sample = { zh: boolean; size: Density }
 type Surface = 'page' | 'card' | 'secondary' | 'narrow'
-const resources = files.slice(0, 9)
-
-function Files({ zh, size }: Sample) {
-  const toast = useToast()
-  const actions = zh ? ['查看详情', '复制名称', '移动到'] : ['View details', 'Copy name', 'Move to']
-  const remove = zh ? '删除' : 'Delete'
-  return (
-    <Table caption={zh ? '文件资源' : 'Files'} hideCaption size={size} minInlineSize={840}>
-      <colgroup>
-        <col />
-        <col style={{ width: 90 }} />
-        <col style={{ width: 136 }} />
-        <col style={{ width: 112 }} />
-        <col style={{ width: 156 }} />
-        <col style={{ width: 76 }} />
-      </colgroup>
-      <thead>
-        <tr>
-          <Header>{zh ? '名称' : 'Name'}</Header>
-          <Header>{zh ? '格式' : 'Format'}</Header>
-          <Header>{zh ? '图片尺寸' : 'Dimensions'}</Header>
-          <Header align="end">{zh ? '文件大小' : 'File size'}</Header>
-          <Header>{zh ? '添加时间' : 'Date added'}</Header>
-          <Header align="center">{zh ? '操作' : 'Actions'}</Header>
-        </tr>
-      </thead>
-      <tbody>
-        {resources.map(({ id, name, src, date, width, height, bytes }) => {
-          const more = (zh ? '更多操作 ' : 'More actions for ') + name
-          const report = (action: string) =>
-            toast.show({ id: 'table', message: (zh ? '演示 · ' : 'Demo · ') + action + ' · ' + name })
-          return (
-            <tr key={id}>
-              <Header scope="row">
-                <div className={styles.identity}>
-                  <img src={src} width={size === 'sm' ? 24 : size === 'lg' ? 32 : 28} alt="" />
-                  <TableText>{name}</TableText>
-                </div>
-              </Header>
-              <Cell>
-                <Badge size="sm">{name.slice(name.lastIndexOf('.') + 1).toUpperCase()}</Badge>
-              </Cell>
-              <Cell overflow="nowrap">
-                {width} × {height}
-              </Cell>
-              <Cell overflow="nowrap" align="end">
-                {bytes}
-              </Cell>
-              <Cell overflow="nowrap">
-                <time dateTime={date}>{date}</time>
-              </Cell>
-              <Cell align="center">
-                <Menu
-                  align="end"
-                  label={more}
-                  trigger={
-                    <IconButton size={size === 'sm' ? 'xs' : 'sm'} aria-label={more}>
-                      <DotsThreeIcon weight="bold" />
-                    </IconButton>
-                  }
-                >
-                  {actions.map(label => (
-                    <MenuItem key={label} label={label} onClick={() => report(label)} />
-                  ))}
-                  <MenuSeparator />
-                  <MenuItem label={remove} tone="danger" onClick={() => report(remove)} />
-                </Menu>
-              </Cell>
-            </tr>
-          )
-        })}
-      </tbody>
-    </Table>
-  )
-}
+type View = 'resources' | 'comparison' | 'details'
+type Comparison = Sample & { sort: SampleSort }
 
 const activity = [
   ['10:42:16', 0, '上传图片', 'Upload image', resources[0].name, 'done'],
@@ -117,7 +45,14 @@ const activity = [
   ['10:21:54', 5, '上传图片', 'Upload image', resources[2].name, 'done'],
 ] as const
 
-function Log({ zh, size }: Sample) {
+function Log({ zh, size, sort }: Comparison) {
+  const value = (row: (typeof activity)[number]) =>
+    sort.field === 'time'
+      ? Date.parse('2026-12-21T' + row[0] + 'Z')
+      : sort.field === 'actor'
+        ? members[row[1]].name
+        : row[4]
+  const rows = [...activity].sort((a, b) => sort.compare(value(a), value(b)))
   const states = {
     done: zh ? '已完成' : 'Completed',
     pending: zh ? '处理中' : 'Processing',
@@ -134,15 +69,15 @@ function Log({ zh, size }: Sample) {
       </colgroup>
       <thead>
         <tr>
-          <Header>{zh ? '时间' : 'Time'}</Header>
-          <Header>{zh ? '操作人' : 'Actor'}</Header>
+          <Sort {...sort.header('time', 'desc')}>{zh ? '时间' : 'Time'}</Sort>
+          <Sort {...sort.header('actor')}>{zh ? '操作人' : 'Actor'}</Sort>
           <Header>{zh ? '操作内容' : 'Action'}</Header>
-          <Header>{zh ? '目标资源' : 'Resource'}</Header>
+          <Sort {...sort.header('target')}>{zh ? '目标资源' : 'Resource'}</Sort>
           <Header>{zh ? '状态' : 'Status'}</Header>
         </tr>
       </thead>
       <tbody>
-        {activity.map(([time, member, cn, en, target, status]) => {
+        {rows.map(([time, member, cn, en, target, status]) => {
           const { name, avatar } = members[member]
           return (
             <tr key={time}>
@@ -182,7 +117,10 @@ const storage = [
 ] as const
 const fileCount = storage.reduce((sum, [, count]) => sum + count, 0)
 const volume = storage.reduce((sum, [, , amount]) => sum + amount, 0)
-function Storage({ zh, size }: Sample) {
+function Storage({ zh, size, sort }: Comparison) {
+  const value = (row: (typeof storage)[number]) =>
+    sort.field === 'type' ? row[0] : sort.field === 'count' ? row[1] : row[2]
+  const rows = [...storage].sort((a, b) => sort.compare(value(a), value(b)))
   const locale = zh ? 'zh' : 'en'
   const amount = (mb: number) => bytes(mb * 1e6, locale)
   const percent = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 }).format
@@ -201,15 +139,19 @@ function Storage({ zh, size }: Sample) {
       </colgroup>
       <thead>
         <tr>
-          <Header>{zh ? '资源类型' : 'File type'}</Header>
-          <Header align="end">{zh ? '文件数量' : 'Files'}</Header>
-          <Header align="end">{zh ? '已用空间' : 'Size'}</Header>
+          <Sort {...sort.header('type')}>{zh ? '资源类型' : 'File type'}</Sort>
+          <Sort align="end" {...sort.header('count', 'desc')}>
+            {zh ? '文件数量' : 'Files'}
+          </Sort>
+          <Sort align="end" {...sort.header('byteSize', 'desc')}>
+            {zh ? '已用空间' : 'Size'}
+          </Sort>
           <Header align="end">{zh ? '空间占比' : 'Share'}</Header>
           <Header>{zh ? '按体积分布' : 'By size'}</Header>
         </tr>
       </thead>
       <tbody>
-        {storage.map(([format, count, mb]) => {
+        {rows.map(([format, count, mb]) => {
           const share = percent(mb / volume)
           return (
             <tr key={format}>
@@ -317,15 +259,54 @@ function Details({ zh, size }: Sample) {
   )
 }
 
-const examples = { files: Files, log: Log, storage: Storage, details: Details }
-const densities: Record<Scene, Density> = { files: 'md', log: 'sm', storage: 'md', details: 'lg' }
+const densities: Record<Scene, Density> = { files: 'md', log: 'sm', storage: 'md' }
+function ComparisonTables({
+  zh,
+  size,
+  scene,
+  surface,
+  width,
+}: Sample & { scene: Scene; surface: Surface; width: string }) {
+  const sort = useSampleSort(zh, scene === 'log' ? 'time' : scene === 'storage' ? 'count' : 'date')
+  const props = { zh, size, sort }
+  const sample =
+    scene === 'log' ? (
+      <Log {...props} />
+    ) : scene === 'storage' ? (
+      <Storage {...props} />
+    ) : (
+      <TableFiles {...props} rows={sortedFiles(resources.slice(0, 9), sort)} />
+    )
+  return ['A · Persistent', 'B · Contextual'].map((label, index) => (
+    <section
+      key={label}
+      aria-label={label}
+      className={index ? styles.contextual : undefined}
+      style={{ maxInlineSize: width }}
+    >
+      <h2>{label}</h2>
+      <SurfaceSample surface={surface}>{sample}</SurfaceSample>
+    </section>
+  ))
+}
+
+function SurfaceSample({ surface, children }: { surface: Surface; children: React.ReactNode }) {
+  if (surface === 'card')
+    return (
+      <Card padding="none" className={styles.card}>
+        {children}
+      </Card>
+    )
+  return surface === 'secondary' ? <div data-surface="surface">{children}</div> : children
+}
 
 export function TableSamples({ zh }: { zh: boolean }) {
+  const [view, setView] = useState<View>('resources')
   const [scene, setScene] = useState<Scene>('files')
   const [size, setSize] = useState<Density>('md')
   const [surface, setSurface] = useState<Surface>('page')
-  const Example = examples[scene]
-  const sample = <Example zh={zh} size={size} />
+  const [narrow, setNarrow] = useState('640')
+  const width = surface === 'narrow' ? narrow + 'px' : '100%'
   return (
     <ToastProvider
       label={zh ? '操作通知' : 'Notifications'}
@@ -336,16 +317,15 @@ export function TableSamples({ zh }: { zh: boolean }) {
         <div className={styles.controls}>
           <SegmentedControl
             size="sm"
-            aria-label={zh ? '表格场景' : 'Table example'}
-            value={scene}
-            onValueChange={value => {
-              setScene(value)
-              setSize(densities[value])
+            aria-label={zh ? '表格示例' : 'Table examples'}
+            value={view}
+            onValueChange={v => {
+              setView(v)
+              setSize(v === 'details' ? 'lg' : v === 'comparison' ? densities[scene] : 'md')
             }}
             options={[
-              { value: 'files', label: zh ? '文件资源' : 'Files' },
-              { value: 'log', label: zh ? '操作记录' : 'Activity log' },
-              { value: 'storage', label: zh ? '存储统计' : 'Storage' },
+              { value: 'resources', label: zh ? '资源表' : 'Resources' },
+              { value: 'comparison', label: zh ? '排序图标' : 'Sort icons' },
               { value: 'details', label: zh ? '复合单元格' : 'Details' },
             ]}
           />
@@ -361,6 +341,17 @@ export function TableSamples({ zh }: { zh: boolean }) {
               { value: 'narrow', label: zh ? '窄容器' : 'Narrow' },
             ]}
           />
+          {surface === 'narrow' && (
+            <Select
+              label={zh ? '容器宽度' : 'Container width'}
+              hideLabel
+              size="sm"
+              width="content"
+              options={['280', '320', '480', '640'].map(value => ({ value, label: value + ' px' }))}
+              value={narrow}
+              onValueChange={setNarrow}
+            />
+          )}
           <SegmentedControl
             size="sm"
             aria-label={zh ? '表格密度' : 'Table density'}
@@ -373,25 +364,42 @@ export function TableSamples({ zh }: { zh: boolean }) {
             ]}
           />
         </div>
-        {['A · Plain Header', 'B · Subtle Header'].map((label, i) => (
+        {view === 'comparison' ? (
+          <>
+            <SegmentedControl
+              size="sm"
+              aria-label={zh ? '表格场景' : 'Table example'}
+              value={scene}
+              onValueChange={value => {
+                setScene(value)
+                setSize(densities[value])
+              }}
+              options={[
+                { value: 'files', label: zh ? '文件资源' : 'Files' },
+                { value: 'log', label: zh ? '操作记录' : 'Activity log' },
+                { value: 'storage', label: zh ? '存储统计' : 'Storage' },
+              ]}
+            />
+            <ComparisonTables key={scene} {...{ zh, size, scene, surface, width }} />
+          </>
+        ) : (
           <section
-            key={label}
-            aria-label={label}
-            className={i ? styles.tinted : undefined}
-            data-width={surface === 'narrow' ? 'narrow' : undefined}
+            aria-label={view === 'resources' ? (zh ? '资源表' : 'Resources') : zh ? '复合单元格' : 'Details'}
+            style={{ maxInlineSize: width }}
           >
-            <h2>{label}</h2>
-            {surface === 'card' ? (
-              <Card padding="none" className={styles.card}>
-                {sample}
-              </Card>
-            ) : surface === 'secondary' ? (
-              <div data-surface="surface">{sample}</div>
+            {view === 'resources' ? (
+              <ResourceTableSample
+                zh={zh}
+                size={size}
+                renderTable={table => <SurfaceSample surface={surface}>{table}</SurfaceSample>}
+              />
             ) : (
-              sample
+              <SurfaceSample surface={surface}>
+                <Details zh={zh} size={size} />
+              </SurfaceSample>
             )}
           </section>
-        ))}
+        )}
       </article>
     </ToastProvider>
   )

@@ -5,16 +5,14 @@
   h1 {
     margin: 0;
   }
-  h2 {
+  > section > h2 {
     margin: 0 0 var(--gap-10);
     font: var(--font-label);
     color: var(--text-strong);
   }
   > section {
     min-inline-size: 0;
-  }
-  > section[data-width='narrow'] {
-    inline-size: min(100%, 570px);
+    inline-size: 100%;
     margin-inline: auto;
   }
   time {
@@ -35,9 +33,6 @@
   caption:not([class]) {
     padding: var(--gap-10) var(--gap-12);
   }
-}
-.tinted thead {
-  background-color: color-mix(in srgb, var(--text-primary) 4%, transparent);
 }
 .identity {
   display: flex;
@@ -72,5 +67,86 @@
   > span {
     font: var(--font-caption);
     color: var(--text-secondary);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .contextual th:not([aria-sort]) button:not(:hover, :focus-visible) svg {
+    visibility: hidden;
+  }
+}
+.resources {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap-12);
+  .command {
+    position: static;
+    background: none;
+  }
+  [data-axis='both'] > [role='region'] {
+    --table-start-clearance: 44px;
+    --table-end-clearance: 80px;
+    @container table (min-width:600px) {
+      --table-start-clearance: 264px;
+    }
+  }
+}
+.tools {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-4);
+  flex-wrap: wrap;
+  > :first-child {
+    margin-inline-end: auto;
+  }
+}
+.resourceTable {
+  table-layout: fixed;
+  // At phone widths the flexible name fills the opening between the two pins.
+  // The format, dimensions, size, date and status columns remain scrollable.
+  @container table (320px <= width < 420px) {
+    --resource-width: calc(100cqi + 90px + 136px + 112px + 156px + 132px);
+  }
+  .name {
+    --table-offset: 40px;
+  }
+  tr > .check {
+    padding-inline: 0;
+    padding-block: 0;
+    > span {
+      margin-inline: auto;
+    }
+  }
+}
+button.identity {
+  inline-size: 100%;
+  cursor: pointer;
+  border: 0;
+  padding: 0;
+  text-align: start;
+  font: inherit;
+  background: none;
+  color: inherit;
+  border-radius: var(--radius-xs);
+  &:enabled:hover {
+    color: var(--link);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--focus-indicator);
+    outline-offset: 2px;
+  }
+  &:disabled {
+    cursor: default;
+  }
+}
+.state {
+  position: sticky;
+  inset-inline-start: var(--gap-12);
+  inline-size: min(100%, calc(100cqi - var(--gap-24)));
+  padding-block: var(--gap-40);
+}
+@container (max-width:400px) {
+  .controls {
+    gap: var(--gap-8);
   }
 }
