@@ -81,6 +81,7 @@ tasks:
   check:workspace:
     cmds:
       - pnpm --filter @gofurry/workspace typecheck
+      - pnpm --filter @gofurry/workspace test
   build:workspace:
     cmds:
       - pnpm --filter @gofurry/workspace build

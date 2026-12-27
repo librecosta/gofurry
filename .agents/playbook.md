@@ -24,7 +24,7 @@ Keep the local Web origin and API loopback address aligned. The shell and Start 
 | `task preview:start` | Serve the build at http://127.0.0.1:17325/start/. |
 | `task stop:start` | Stop this checkout's optional standalone and preview servers. |
 | `task dev:workspace` | Run the [Workspace UI](../docs/workspace.md) at http://127.0.0.1:17326/workspace/. |
-| `task check:workspace` | Typecheck Workspace and its Vite configuration. |
+| `task check:workspace` | Typecheck Workspace and Vite, run unit and dependency tests, and verify the production module graph in memory. |
 | `task build:workspace` | Build the standalone client into `apps/workspace/dist/`. |
 | `task stop:workspace` | Stop this checkout's standalone Workspace server. |
 
