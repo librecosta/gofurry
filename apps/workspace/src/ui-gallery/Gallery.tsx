@@ -13,7 +13,6 @@ import { DotsThreeOutlineIcon } from '@phosphor-icons/react/dist/csr/DotsThreeOu
 import { SunIcon } from '@phosphor-icons/react/dist/csr/Sun'
 import { MoonIcon } from '@phosphor-icons/react/dist/csr/Moon'
 import { MonitorIcon } from '@phosphor-icons/react/dist/csr/Monitor'
-import { TranslateIcon } from '@phosphor-icons/react/dist/csr/Translate'
 import { Preferences } from '../app/shell/menus'
 import { copy, usePreferences } from '../i18n/preferences'
 import { ScrollArea } from '../ui/components/ScrollArea'
@@ -436,13 +435,8 @@ export default function Gallery() {
               )
             })}
           </div>
-          <button
-            aria-label={zh ? 'English' : '简体中文'}
-            title={zh ? 'English' : '简体中文'}
-            onClick={() => changeLocale(zh ? 'en' : 'zh')}
-          >
-            <TranslateIcon />
-            <span>{zh ? 'English' : '简体中文'}</span>
+          <button type="button" onClick={() => changeLocale(zh ? 'en' : 'zh')}>
+            {zh ? 'English' : '简体中文'}
           </button>
           {legacy && <Preferences {...preferences} />}
         </div>
