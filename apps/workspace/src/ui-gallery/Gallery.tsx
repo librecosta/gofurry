@@ -68,6 +68,7 @@ import { UserCircleIcon } from '@phosphor-icons/react/dist/csr/UserCircle'
 import { ChartBarHorizontalIcon } from '@phosphor-icons/react/dist/csr/ChartBarHorizontal'
 import { TrayIcon } from '@phosphor-icons/react/dist/csr/Tray'
 import { CircleNotchIcon } from '@phosphor-icons/react/dist/csr/CircleNotch'
+import { PageHeaderSamples } from './PageHeaderSamples'
 import { InspectorSample } from './InspectorSample'
 import { TableSamples } from './TableSamples'
 import { ListSamples } from './ListSamples'
@@ -151,6 +152,7 @@ const groups = [
       ['dialog', 'Dialog', '对话框', StackIcon],
       ['confirm-dialog', 'ConfirmDialog', '确认对话框', CheckSquareIcon],
       ['drawer', 'Drawer', '抽屉', SidebarSimpleIcon],
+      ['page-header', 'PageHeader & Toolbar', '页面标题与工具栏', RowsIcon],
       ['inspector-panel', 'Inspector', '属性面板', SidebarSimpleIcon],
       ['scroll-area', 'ScrollArea', '滚动区域', ListBulletsIcon],
       ['shell', 'Workspace Shell', '工作台外壳', SidebarSimpleIcon],
@@ -259,6 +261,7 @@ export default function Gallery() {
       'dialog',
       'confirm-dialog',
       'drawer',
+      'page-header',
       'inspector-panel',
       'tabs',
       'breadcrumb',
@@ -371,6 +374,8 @@ export default function Gallery() {
     <SurfaceSamples zh={zh} />
   ) : key === 'floating-surface' ? (
     <FloatingSamples zh={zh} />
+  ) : key === 'page-header' ? (
+    <PageHeaderSamples zh={zh} />
   ) : workbench ? (
     <InspectorSample zh={zh} full={full} onFullChange={setFull} theme={theme} onThemeChange={changeTheme} />
   ) : key === 'drawer' ? (

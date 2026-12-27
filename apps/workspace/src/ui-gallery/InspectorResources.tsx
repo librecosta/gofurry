@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type MouseEvent } from 'react'
+import { useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
 import {
   ResourceMenu,
   ResourceCommands,
@@ -7,52 +7,38 @@ import {
   type ResourceTarget,
 } from './InspectorResourceMenu'
 import { FolderIcon } from '@phosphor-icons/react/dist/csr/Folder'
-import { DotsThreeIcon } from '@phosphor-icons/react/dist/csr/DotsThree'
-import { Button, IconButton } from '../ui/actions/Actions'
+import { ImageIcon } from '@phosphor-icons/react/dist/csr/Image'
+import { bytes } from '../features/gallery/uploads/bytes'
+import { ResourceToolbar, type ResourceHeaderProps } from './ResourceToolbar'
+import { List, ListItem } from '../ui/display/List'
 import { Checkbox } from '../ui/choices/Choices'
 import { ScrollArea } from '../ui/components/ScrollArea'
-import { SelectionBar } from '../ui/display/SelectionBar'
 import { EmptyState } from '../ui/feedback/States'
-import { useToast } from '../ui/feedback/Toast'
-import { SearchField } from '../ui/fields/SearchField'
-import { Menu, MenuItem, MenuSeparator } from '../ui/floating/Menu'
-import type { useFileSelection } from './FileSelectionSample'
+import { Submenu } from '../ui/floating/Menu'
 import type { Preview } from './InspectorDetails'
-import type { Resource } from './previews/inspectorResources'
+import { images, type Resource } from './previews/inspectorResources'
 import styles from './InspectorSample.module.scss'
 
-type Props = {
-  zh: boolean
-  title: string
-  query: string
-  onQuery: (text: string) => void
-  selection: ReturnType<typeof useFileSelection<Resource>>
-  feedback: 'dimmed' | 'inset'
+type Props = ResourceHeaderProps & {
   onDetails: (target: ResourceTarget) => void
   onRemove: (id: string) => void
   active?: string
   onActive: (id?: string) => void
   docked: boolean
   show: Preview
-  toggle: ReactNode
 }
 
 export function InspectorResources({
-  zh,
-  title,
-  query,
-  onQuery,
-  feedback,
   onDetails,
   onRemove,
-  selection,
   active,
   onActive,
   docked,
   show,
-  toggle,
+  ...header
 }: Props) {
-  const { selected, available, selecting, selectAll, picked, choose, setSelecting, exit } = selection
+  const { zh, selection } = header
+  const { available, selecting, selectAll, picked, choose, setSelecting, exit } = selection
   const viewport = useRef<HTMLDivElement>(null)
   const { onDelete, confirmation } = useResourceRemoval(zh, onRemove, viewport)
   const commands = { zh, selecting, show, onDetails, onDelete }
@@ -60,12 +46,12 @@ export function InspectorResources({
   const [shortcut, setShortcut] = useState<ResourceTarget>()
   const single = available.find(row => row.id === active)
   const more = zh ? '项目操作' : 'Item actions'
-  const search = zh ? '搜索图片或文件夹' : 'Search images or folders'
+  const [list, setList] = useState(false)
+  const [thumb, setThumb] = useState(2)
   const enter = useRef<HTMLButtonElement>(null)
   const all = useRef<HTMLElement>(null)
   const transfer = useRef(false)
-  const toast = useToast()
-  const actions = zh ? '批量操作' : 'Batch actions'
+  const showList = list && available.length > 0
   const folders = available.filter(row => row.kind === 'folder')
   const photos = available.filter(row => row.kind === 'image')
   useLayoutEffect(() => {
@@ -83,7 +69,20 @@ export function InspectorResources({
     onActive(item.id)
     if (item.kind === 'image' && !docked) show(item, event.currentTarget)
   }
-  function tile(item: Resource, events: ResourceEvents) {
+  function checkbox(item: Resource, media = false) {
+    return (
+      <Checkbox
+        className={media ? styles.pick : undefined}
+        size="sm"
+        aria-label={(zh ? '选择 ' : 'Select ') + item.name}
+        checked={picked.has(item.id)}
+        onCheckedChange={(_, details) =>
+          choose(item, details.event instanceof MouseEvent && details.event.shiftKey)
+        }
+      />
+    )
+  }
+  function tile(item: Resource, events: ResourceEvents, span?: number) {
     const checked = picked.has(item.id)
     const current = !selecting && active === item.id
     const image = item.kind === 'image'
@@ -93,17 +92,9 @@ export function InspectorResources({
         className={image ? styles.tile : styles.folder}
         data-current={current || undefined}
         data-selected={checked || undefined}
-        style={image ? ({ '--span': item.span } as CSSProperties) : undefined}
+        style={image ? ({ '--span': span } as CSSProperties) : undefined}
       >
-        <Checkbox
-          className={image ? styles.pick : undefined}
-          size="sm"
-          aria-label={(zh ? '选择 ' : 'Select ') + item.name}
-          checked={checked}
-          onCheckedChange={(_, details) =>
-            choose(item, details.event instanceof MouseEvent && details.event.shiftKey)
-          }
-        />
+        {checkbox(item, image)}
         <button
           {...events}
           type="button"
@@ -139,7 +130,6 @@ export function InspectorResources({
   return (
     <div
       className={styles.center}
-      data-feedback={feedback}
       data-selecting={selecting || undefined}
       data-surface="canvas"
       onKeyDown={event => {
@@ -162,122 +152,80 @@ export function InspectorResources({
         }
       }}
     >
-      <div className={styles.toolbar}>
-        {selecting ? (
-          <SelectionBar
-            locale={zh ? 'zh' : 'en'}
-            selectedCount={selected.length}
-            selectableCount={available.length}
-            onSelectAllChange={selectAll}
-            selectAllRef={all}
-            onExit={() => {
-              transfer.current = true
-              exit()
-            }}
-          >
-            <Menu
-              label={actions}
-              align="end"
-              trigger={
-                <IconButton size="sm" disabled={!selected.length} aria-label={actions}>
-                  <DotsThreeIcon weight="bold" />
-                </IconButton>
-              }
-            >
-              {[zh ? '移动' : 'Move', zh ? '标签' : 'Tags'].map(label => (
-                <MenuItem
-                  key={label}
-                  label={label}
-                  onClick={() =>
-                    toast.show({
-                      message: (zh ? '演示 · ' : 'Demo · ') + label + ' · ' + selected.length,
-                    })
-                  }
+      <ResourceToolbar
+        {...header}
+        enter={enter}
+        all={all}
+        list={list}
+        setList={setList}
+        thumb={thumb}
+        setThumb={setThumb}
+        onSelection={next => {
+          transfer.current = true
+          if (next) setSelecting(true)
+          else exit()
+        }}
+        moreRef={shortcutRef}
+        onMore={() =>
+          setShortcut(
+            single && shortcutRef.current ? { item: single, button: shortcutRef.current } : undefined,
+          )
+        }
+        resourceActions={
+          shortcut && (
+            <Submenu label={more + ' · ' + shortcut.item.name}>
+              <ResourceCommands {...commands} target={shortcut} />
+            </Submenu>
+          )
+        }
+      />
+      <ScrollArea ref={viewport} className={styles.content} label={zh ? '图片区域' : 'Images'}>
+        {showList && (
+          <div className={styles.resources} data-resources="">
+            <List aria-label={zh ? '资源列表' : 'Resources'}>
+              {available.map(item => (
+                <ListItem
+                  key={item.id}
+                  title={item.name}
+                  selection={checkbox(item)}
+                  selected={picked.has(item.id)}
+                  aria-pressed={selecting ? picked.has(item.id) : undefined}
+                  onClick={event => activate(item, event)}
+                  leading={item.kind === 'image' ? <ImageIcon /> : <FolderIcon />}
+                  description={item.kind === 'image' ? item.added : item.created}
+                  metadata={item.bytes !== undefined ? bytes(item.bytes, zh ? 'zh' : 'en') : undefined}
                 />
               ))}
-              <MenuSeparator />
-              <MenuItem
-                label={zh ? '清空选择' : 'Clear selection'}
-                onClick={() => {
-                  selectAll(false)
-                  all.current?.focus({ preventScroll: true })
-                }}
-              />
-            </Menu>
-          </SelectionBar>
-        ) : (
-          <>
-            <h2>{title}</h2>
-            <span>{photos.length}</span>
-            <SearchField
-              className={styles.search}
-              size="sm"
-              hideLabel
-              label={search}
-              placeholder={zh ? '搜索' : 'Search'}
-              value={query}
-              onValueChange={onQuery}
-              clearLabel={zh ? '清空搜索' : 'Clear search'}
-            />
-            <Button
-              ref={enter}
-              size="sm"
-              variant="ghost"
-              disabled={!available.length}
-              onClick={() => {
-                transfer.current = true
-                setSelecting(true)
-              }}
-            >
-              {zh ? '选择' : 'Select'}
-            </Button>
-          </>
+            </List>
+          </div>
         )}
-        {!selecting && (
-          <Menu
-            label={more}
-            align="end"
-            onOpenChange={open => {
-              if (open && single && shortcutRef.current)
-                setShortcut({ item: single, button: shortcutRef.current })
-            }}
-            trigger={
-              <IconButton
-                ref={shortcutRef}
-                aria-label={single ? more + ' · ' + single.name : more}
-                disabled={!single}
-                className={styles.touchMenu}
-              >
-                <DotsThreeIcon weight="bold" />
-              </IconButton>
-            }
-          >
-            {shortcut && <ResourceCommands {...commands} target={shortcut} />}
-          </Menu>
-        )}
-        {toggle}
-      </div>
-      <ScrollArea ref={viewport} className={styles.content} label={zh ? '图片区域' : 'Images'}>
-        <ResourceMenu
-          clear={clear}
-          items={available}
-          commands={commands}
-          renderRows={events => (
-            <>
-              {!!folders.length && (
-                <div className={styles.folders} onClick={clearGap}>
-                  {folders.map(item => tile(item, events))}
-                </div>
-              )}
-              {!!photos.length && (
-                <div className={styles.grid} onClick={clearGap}>
-                  {photos.map(item => tile(item, events))}
-                </div>
-              )}
-              {!available.length && <EmptyState title={zh ? '没有匹配的项目' : 'No matching items'} />}
-            </>
-          )}
-        />
+        {/* Keep local images mounted across view changes, outside the list's focus order. */}
+        <div hidden={showList}>
+          <ResourceMenu
+            clear={clear}
+            items={available}
+            commands={commands}
+            renderRows={events => (
+              <>
+                {!!folders.length && (
+                  <div className={styles.folders} onClick={clearGap}>
+                    {folders.map(item => tile(item, events))}
+                  </div>
+                )}
+                {!!photos.length && (
+                  <div
+                    className={styles.grid}
+                    style={{ '--thumb': [0.8, 1, 1.25][thumb - 1] } as CSSProperties}
+                    onClick={clearGap}
+                  >
+                    {photos.map((item, index) => tile(item, events, images[index].span))}
+                  </div>
+                )}
+                {!available.length && <EmptyState title={zh ? '没有匹配的项目' : 'No matching items'} />}
+              </>
+            )}
+          />
+        </div>
       </ScrollArea>
       {confirmation}
     </div>

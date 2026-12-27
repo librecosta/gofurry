@@ -33,7 +33,6 @@
 .top,
 .logo,
 .controls,
-.toolbar,
 .name,
 .author {
   display: flex;
@@ -101,41 +100,13 @@
   flex-direction: column;
   --inset: var(--gap-20);
 }
-.toolbar {
-  padding: var(--gap-8) var(--inset);
-  min-block-size: 64px;
-  box-sizing: border-box;
-  > [role='group'] {
-    flex: 1;
-    min-inline-size: 0;
+.toggle {
+  flex: none;
+  &:not([aria-haspopup]) svg {
+    transform: scaleX(-1);
   }
-  > button {
-    flex: none;
-  }
-  h2 {
-    font: var(--font-title-md);
-    margin: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  > span {
-    color: var(--text-secondary);
-    font-variant-numeric: tabular-nums;
-  }
-  .search {
-    inline-size: min(200px, 40%);
-    margin-inline-start: auto;
-    flex: none;
-  }
-  .toggle {
-    flex: none;
-    &:not([aria-haspopup]) svg {
-      transform: scaleX(-1);
-    }
-    &[aria-expanded='true'] {
-      background-color: var(--selected);
-    }
+  &[aria-expanded='true'] {
+    background-color: var(--selected);
   }
 }
 .content {
@@ -222,7 +193,7 @@
 .grid {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
-  grid-auto-rows: clamp(165px, 22cqi, 252px);
+  grid-auto-rows: calc(clamp(165px, 22cqi, 252px) * var(--thumb));
   gap: var(--gap-8);
 }
 .tile {
@@ -258,12 +229,15 @@
     inset-inline-start: 0;
     z-index: 1;
     opacity: 0;
+    transition: opacity var(--motion-normal) var(--ease-out);
     pointer-events: none;
     --choice-target: var(--control-lg);
     padding: 0;
     align-items: center;
     > [aria-hidden] {
       margin-block-start: 0;
+      box-sizing: border-box;
+      border-width: 2px;
     }
     --choice-corner: var(--radius-full);
     --choice-visual: var(--icon-20);
@@ -272,17 +246,18 @@
       --choice-target: var(--control-xl);
     }
     @media (forced-colors: none) {
-      > [aria-hidden] {
+      &[data-size] > [aria-hidden] {
         // Keep white ink on the same high-contrast brand fill over light and dark photos.
         --choice-ink: #{map.get(palette.$light, brand)};
-        --choice-fill: rgb(0 0 0 / 44%);
-        --choice-edge: rgb(255 255 255 / 88%);
+        --choice-fill: rgb(0 0 0 / 40%);
+        --choice-edge: rgb(255 255 255 / 95%);
         color: white;
         border-color: var(--choice-edge);
       }
     }
     &:focus-visible,
     &[data-checked] {
+      transition-duration: 0ms;
       opacity: 1;
       pointer-events: auto;
     }
@@ -292,34 +267,20 @@
       opacity: 0.06;
     }
     &:hover .pick {
+      transition-duration: var(--motion-float-in);
       opacity: 1;
       pointer-events: auto;
     }
   }
   &:has(.resource:focus-visible) .pick,
   [data-selecting] & .pick {
+    transition-duration: 0ms;
     opacity: 1;
     pointer-events: auto;
   }
 }
-[data-feedback='dimmed'] .tile[data-selected] .resource::after {
+.tile[data-selected] .resource::after {
   opacity: 0.14;
-}
-[data-feedback='inset'] .tile[data-selected] .resource {
-  padding: 5px;
-  background-color: var(--brand-soft);
-  img {
-    border-radius: var(--radius-xs);
-  }
-  &::after {
-    opacity: 0;
-  }
-}
-.toolbar .touchMenu {
-  display: none;
-  @media (pointer: coarse), (hover: none) {
-    display: inline-flex;
-  }
 }
 .media {
   inline-size: 100%;
@@ -449,27 +410,14 @@
   }
 }
 
-@container preview (width < 340px) {
+@container preview (width < 420px) {
   .controls [role='radiogroup'][data-size] {
     --segment-padding: var(--gap-4);
   }
 }
 @container images (width < 520px) {
-  .toolbar,
   .resources {
     --inset: var(--gap-12);
-  }
-  .toolbar {
-    gap: var(--gap-4);
-    > span {
-      display: none;
-    }
-    h2 {
-      font: var(--font-title-sm);
-    }
-    .search {
-      inline-size: clamp(76px, 100cqi - 248px, 38%);
-    }
   }
   .folders {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -479,7 +427,7 @@
   }
   .grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-auto-rows: 38cqi;
+    grid-auto-rows: calc(38cqi * var(--thumb));
   }
   .tile {
     grid-column: span 1;

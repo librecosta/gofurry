@@ -164,10 +164,10 @@ function Picture({ zh, photo, read, show }: { zh: boolean; photo: Photo; read: R
         ) : (
           <DataList className={styles.properties} stackOnNarrow={false}>
             <DataRow label={zh ? '来源' : 'Source'}>
-              {photo.id === 'tundra' ? 'USFWS' : zh ? '私人上传' : 'Private upload'}
+              {photo.source === 'USFWS' ? 'USFWS' : zh ? '私人上传' : 'Private upload'}
             </DataRow>
             <DataRow label={zh ? '作者' : 'Author'}>
-              {photo.id === 'tundra' ? (
+              {photo.source === 'USFWS' ? (
                 'Peter Pearsall'
               ) : (
                 <span className={styles.author}>

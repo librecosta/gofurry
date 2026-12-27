@@ -56,6 +56,7 @@ function photo(
   en: string,
 ) {
   const image = photos[index]
+  const addedAt = Date.UTC(2026, 11, 27 - index, 10, 30)
   const author = members[index]
   const scale = index === 0 ? 8 : 4
   return {
@@ -66,11 +67,13 @@ function photo(
     location,
     tags,
     src: image.src,
+    source: index === 3 ? 'USFWS' : 'private',
     format: name.split('.').pop()!,
     width: image.width * scale,
     height: image.height * scale,
     bytes: mb === undefined ? undefined : Math.round(mb * 1e6),
-    added: '2026-12-' + String(27 - index).padStart(2, '0') + ' 10:30',
+    addedAt,
+    added: new Date(addedAt).toISOString().slice(0, 16).replace('T', ' '),
     description: { zh, en },
     author: index === 0 ? { ...author, name: 'Faolan' } : author,
     contributors: index === 3 ? [] : members.slice(index % 6, (index % 6) + 6),

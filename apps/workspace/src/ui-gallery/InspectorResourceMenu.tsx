@@ -198,7 +198,9 @@ export function useResourceRemoval(
         onConfirm={() => {
           const region = viewport.current
           if (region) {
-            const buttons = Array.from(region.querySelectorAll<HTMLButtonElement>('button[data-resource]'))
+            const buttons = Array.from(
+              region.querySelectorAll<HTMLButtonElement>('button[data-resource]:not([hidden] *)'),
+            )
             const index = buttons.findIndex(button => button.dataset.resource === target.item.id)
             next.current = buttons[index + 1] ?? buttons[index - 1] ?? region
           }

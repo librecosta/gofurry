@@ -33,6 +33,7 @@ import { useFileSelection } from './FileSelectionSample'
 import { InspectorDetails, scenarios, useDetailRead, type Scenario } from './InspectorDetails'
 import { InspectorResources } from './InspectorResources'
 import { images, resources, type Photo } from './previews/inspectorResources'
+import { useResourceQuery } from './previews/useResourceQuery'
 import { directories, directoryModel, initialBranches } from './treeDirectories'
 import styles from './InspectorSample.module.scss'
 
@@ -45,9 +46,9 @@ type SampleProps = {
 }
 type Sheet = { side: 'left' | 'right'; open: boolean; origin?: HTMLButtonElement }
 const minimumCanvas = 560
-const selectionStyles = [
-  { value: 'dimmed', label: 'A · Dimmed' },
-  { value: 'inset', label: 'B · Inset' },
+const layouts = [
+  { value: 'single', label: 'A · Single Row' },
+  { value: 'double', label: 'B · Two Rows' },
 ] as const
 
 // Only this subtree updates during a drag. Keep the preference even while undocked.
@@ -124,12 +125,12 @@ function Workbench({
   const panel = useId()
   const [scenario, setScenario] = useState<Scenario>('ready')
   const [showFooter, setShowFooter] = useState(false)
-  const [query, setQuery] = useState('')
+  const folderId = useRef(0)
   const [collection, setCollection] = useState(resources)
-  const [feedback, setFeedback] = useState<'dimmed' | 'inset'>('dimmed')
+  const [layout, setLayout] = useState<'single' | 'double'>('single')
   const [active, setActive] = useState<string | undefined>(images[0].id)
-  const filter = query.trim().toLowerCase()
-  const rows = collection.filter(item => item.name.toLowerCase().includes(filter))
+  const query = useResourceQuery(collection, zh)
+  const { rows } = query
   const selection = useFileSelection(rows)
   const items = selection.selecting ? selection.selected : rows.filter(item => item.id === active)
   const item = items.length === 1 ? items[0] : undefined
@@ -319,10 +320,10 @@ function Workbench({
             <div className={styles.controls}>
               <SegmentedControl
                 size="sm"
-                aria-label={zh ? '图片选中效果' : 'Image selection style'}
-                value={feedback}
-                options={selectionStyles}
-                onValueChange={setFeedback}
+                aria-label={zh ? '顶部布局' : 'Header layout'}
+                value={layout}
+                options={layouts}
+                onValueChange={setLayout}
               />
               <Menu
                 label={settings}
@@ -370,7 +371,7 @@ function Workbench({
             </SidebarNavigation>
             <div ref={work} className={styles.work}>
               <InspectorResources
-                feedback={feedback}
+                layout={layout}
                 onDetails={({ item, button }) => {
                   setActive(item.id)
                   if (canDock) setPreferredOpen(true)
@@ -385,7 +386,24 @@ function Workbench({
                 zh={zh}
                 title={title}
                 query={query}
-                onQuery={setQuery}
+                createFolder={name => {
+                  const now = new Date()
+                  const created = now.toISOString().slice(0, 16).replace('T', ' ')
+                  const id = 'local-' + ++folderId.current
+                  setCollection(items => [
+                    {
+                      id,
+                      name,
+                      kind: 'folder',
+                      location: zh ? '根目录' : 'Root',
+                      created,
+                      updated: created,
+                      childCount: 0,
+                      imageCount: 0,
+                    },
+                    ...items,
+                  ])
+                }}
                 active={active}
                 onActive={setActive}
                 selection={selection}

@@ -371,8 +371,13 @@ test('browsing, double click, keyboard, folders and genuine blank space have dis
   await full(page)
   const region = images(page)
   const first = tile(page, 0)
-  await tile(page, 3).press('Enter')
-  await expect(tile(page, 3)).toHaveAttribute('aria-current', 'true')
+  await images(page)
+    .getByRole('button', { name: /Sail at Dawn/ })
+    .press('Enter')
+  await expect(images(page).getByRole('button', { name: /Sail at Dawn/ })).toHaveAttribute(
+    'aria-current',
+    'true',
+  )
   await expect(panel(page)).toContainText('Sail at Dawn')
   await expect(panel(page)).toContainText('1312 × 1920')
   await expect(modal(page)).toHaveCount(0)
@@ -417,12 +422,14 @@ test('batch selection keeps a separate active image, summary counts and true tag
   await full(page)
   const canvas = images(page)
   const bar = selectMode(page)
-  await tile(page, 3).click()
+  await images(page)
+    .getByRole('button', { name: /Sail at Dawn/ })
+    .click()
   await tile(page, 0).hover()
   await pick(page, 3).click()
   await expect(bar).toContainText('1 selected')
   await expect(panel(page)).toContainText('Red Fox')
-  await expect(tile(page, 3)).not.toHaveAttribute('aria-current')
+  await expect(images(page).getByRole('button', { name: /Sail at Dawn/ })).not.toHaveAttribute('aria-current')
   await tile(page, 1).click({ modifiers: ['Control'] })
   await expect(dock(page)).toHaveAccessibleName('2 selected')
   await expect(dock(page)).toContainText('6.2 MB')
@@ -459,10 +466,15 @@ test('batch selection keeps a separate active image, summary counts and true tag
   await button(page, 'Open inspector').click()
   await pick(page, 1).press('Escape')
   await expect(bar).toHaveCount(0)
-  await expect(tile(page, 3)).toHaveAttribute('aria-current', 'true')
+  await expect(images(page).getByRole('button', { name: /Sail at Dawn/ })).toHaveAttribute(
+    'aria-current',
+    'true',
+  )
   await expect(panel(page)).toContainText('Sail at Dawn')
   await expect(canvas.getByRole('checkbox', { checked: true })).toHaveCount(0)
-  await tile(page, 3).press('Escape')
+  await images(page)
+    .getByRole('button', { name: /Sail at Dawn/ })
+    .press('Escape')
   await expect(dock(page)).toContainText('Nothing selected')
   await expect(button(page, 'Exit preview')).toBeVisible()
   await tile(page, 0).click()
@@ -510,12 +522,17 @@ test('delays never mix objects, failed regions recover independently and unmount
   await expect(info).toContainText('Red Fox')
   await tile(page, 1).click()
   await tile(page, 2).click()
-  await tile(page, 3).click()
+  await images(page)
+    .getByRole('button', { name: /Sail at Dawn/ })
+    .click()
   await expect(info).toContainText('Sail at Dawn')
   await expect(info).not.toContainText('Moonrise')
   await expect(preview).toHaveAccessibleName(/Sail at Dawn/)
   expect(await preview.locator('img').getAttribute('src')).toBe(
-    await tile(page, 3).locator('img').getAttribute('src'),
+    await images(page)
+      .getByRole('button', { name: /Sail at Dawn/ })
+      .locator('img')
+      .getAttribute('src'),
   )
   await setting(page, 'Delayed properties')
   await expect(info.locator('[aria-busy=true]')).toHaveCount(1)
@@ -574,6 +591,7 @@ test('touch access to either drawer and the image preview never changes desktop 
     viewport: { width: 390, height: 844 },
     locale: 'en',
     hasTouch: true,
+    deviceScaleFactor: 2,
     isMobile: true,
     reducedMotion: 'reduce',
   })
@@ -584,6 +602,9 @@ test('touch access to either drawer and the image preview never changes desktop 
     await modal(touch).getByRole('button', { name: 'Close', exact: true }).tap()
     await unlocked(touch)
     await expect(pick(touch, 4)).toHaveCSS('pointer-events', 'none')
+    await expect(pick(touch, 4)).toHaveCSS('transition-duration', '0s')
+    await expect(pick(touch, 4).locator('>span')).toHaveCSS('width', '20px')
+    await expect(pick(touch, 4).locator('>span')).toHaveCSS('border-top-width', '2px')
     const client = await touch.context().newCDPSession(touch)
     const point = (await tile(touch, 2).boundingBox())!
     await client.send('Input.dispatchTouchEvent', {
@@ -600,8 +621,11 @@ test('touch access to either drawer and the image preview never changes desktop 
     await expect(modal(touch)).toHaveAccessibleName(/Dusk/)
     await modal(touch).getByRole('button', { name: 'Close image' }).tap()
     await unlocked(touch)
-    await touch.getByRole('button', { name: /Item actions · Dusk/ }).tap()
+    await button(touch, 'More actions').tap()
+    await touch.getByRole('menuitem', { name: /Item actions · Dusk/ }).tap()
     await expect(touch.getByRole('menuitem', { name: 'Preview' })).toBeVisible()
+    await touch.keyboard.press('Escape')
+    await expect(touch.getByRole('menu')).toHaveCount(1)
     await touch.keyboard.press('Escape')
     await expect(touch.getByRole('menu')).toHaveCount(0)
     await button(touch, 'Select').tap()
@@ -609,6 +633,7 @@ test('touch access to either drawer and the image preview never changes desktop 
     await expect(pick(touch, 4)).toHaveCSS('width', '40px')
     await pick(touch, 3).tap()
     await pick(touch, 4).tap()
+    await expect(pick(touch, 4).locator('>span')).toHaveCSS('border-width', '2px')
     await button(touch, 'View details').tap()
     await expect(modal(touch)).toHaveAccessibleName('2 selected')
     await expect(modal(touch)).toContainText('6.2 MB')
@@ -655,11 +680,30 @@ test('media hover stays inside the image, pointer viewing leaves only the detail
   await expect(pick(page, 4)).toHaveCSS('opacity', '0')
   await marker.hover()
   expect(await mask(first)).toBe('0.06')
+  await expect(marker).toHaveCSS('transition-duration', '0.12s')
+  await expect(mark).toHaveCSS('border-top-width', '2px')
+  await expect(mark).toHaveCSS('border-top-color', 'rgba(255, 255, 255, 0.95)')
+  await expect(mark).toHaveCSS('background-color', 'rgba(0, 0, 0, 0.4)')
+  await page.mouse.move(2, 2)
+  await expect(marker).toHaveCSS('pointer-events', 'none')
+  await expect(marker).toHaveCSS('transition-duration', '0.15s')
   await expect(mark).toHaveCSS('width', '20px')
   await expect(mark).toHaveCSS('height', '20px')
   const b = (await mark.boundingBox())!
   const icon = (await mark.locator('svg').boundingBox())!
   expect([icon.x - b.x, icon.y - b.y, icon.width, icon.height]).toEqual([3, 3, 14, 14])
+  await first.hover()
+  await marker.click()
+  await expect(marker).toBeChecked()
+  await expect(mark).toHaveCSS('border-width', '2px')
+  await expect(mark).toHaveCSS('border-color', 'rgba(255, 255, 255, 0.95)')
+  await expect(mark.locator('svg')).toBeVisible()
+  expect(await mark.boundingBox()).toEqual(b)
+  expect(await mark.locator('svg').boundingBox()).toEqual(icon)
+  await marker.click()
+  await expect(marker).not.toBeChecked()
+  await expect(mark).toHaveCSS('border-width', '2px')
+  await marker.press('Escape')
   expect(await first.boundingBox()).toEqual(origin)
   await tile(page, 1).click()
   await page.mouse.move(2, 2)
@@ -686,7 +730,7 @@ test('media hover stays inside the image, pointer viewing leaves only the detail
   await expect(selectMode(page)).toHaveCount(0)
 })
 
-test('switching feedback retains the same grid, selection, scroller and folder surfaces', async ({
+test('switching header layouts retains the same grid, selection, scroller and folder surfaces', async ({
   page,
 }) => {
   await full(page)
@@ -724,22 +768,19 @@ test('switching feedback retains the same grid, selection, scroller and folder s
   await expect.poll(() => mask(tile(page, 0))).toBe('0.14')
   expect(await geometry()).toEqual(before)
   await viewport.evaluate(el => (el.scrollTop = 31))
-  await page.getByRole('radio', { name: 'B · Inset' }).click()
+  const after = await geometry()
+  await page.getByRole('radio', { name: 'B · Two Rows' }).click()
   expect(await top(viewport)).toBe(31)
   await expect(selectMode(page)).toContainText('5 selected')
   await expect(dock(page)).toHaveAccessibleName('5 selected')
   for (let i = 0; i < 3; i++) {
     const tileBox = (await tile(page, i).boundingBox())!
     const img = (await photos.nth(i).boundingBox())!
-    expect(img.x - tileBox.x).toBeCloseTo(5)
-    expect(img.y - tileBox.y).toBeCloseTo(5)
-    expect(img.width).toBeCloseTo(tileBox.width - 10)
-    expect(img.height).toBeCloseTo(tileBox.height - 10)
+    expect(img).toEqual(tileBox)
     await expect(photos.nth(i)).toHaveCSS('object-fit', 'cover')
-    await expect.poll(() => mask(tile(page, i))).toBe('0')
+    await expect.poll(() => mask(tile(page, i))).toBe('0.14')
   }
-  const after = await geometry()
-  await page.getByRole('radio', { name: 'A · Dimmed' }).click()
+  await page.getByRole('radio', { name: 'A · Single Row' }).click()
   expect(await geometry()).toEqual(after)
   expect(await Promise.all(original.map(img => img.evaluate(el => el.isConnected)))).not.toContain(false)
   await tile(page, 0).dblclick()

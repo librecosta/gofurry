@@ -138,9 +138,17 @@ Use [Button and IconButton](../apps/workspace/src/ui/actions/Actions.tsx) for op
 
 - Keep the image grid in the Gallery. Use aria-current for the active resource and show its details in the Inspector. Leave the image undecorated after the pointer leaves. Only keyboard focus receives an outline. Keep the main button and Checkbox separate.
 - Reveal the 20 px round image mark on pointer hover, keyboard focus or selection. Use a 6% internal neutral hover tint. Hide the idle hit area from the pointer, keep it keyboard reachable and show every mark throughout selection mode, even at zero. Retain the explicit Select action on touch. Lists and tables still use persistent checks.
-- Compare Dimmed (14% internal tint, replacing hover) and Inset (5 px inside Brand Soft with the original image colors) on the same selection. Keep marks, tracks, gaps, context and scroll positions stable. The image selection treatment remains open for review.
+- Selected images use Dimmed. Replace the hover tint with a single 14% internal black layer. Keep image size, corners and position unchanged. Keep the 20 px border box and 2 px white edge at 95% in both states. Change only the 40% black fill to solid brand and reveal the centered 14 px white check when selected.
+- Fade the mark in over 120 ms and out over 150 ms. Drop pointer hit testing immediately on leave. Show marks immediately for keyboard focus and selection mode. Honor reduced motion.
 - Folders keep the standard checkbox. Use a subtle neutral surface and neutral hover, then Brand Soft for current or selected folders. Do not outline pointer states, add preview badges or change the resource geometry.
 - A resource context menu targets one item. Opening the menu and previewing that item preserve the active resource and batch selection. Leave the details command unavailable during selection to protect the summary. Confirm removal by name and update only the local sample. Restore focus to the latest target or its surviving neighbor.
+
+## Page headers and content tools
+
+- Use [PageHeader](../apps/workspace/src/ui/components/PageHeader.tsx) for the current title, a plain tabular count and page actions. Choose a heading level for the parent and show the complete title on actual truncation. Keep navigation in the global header. Use an 18 px semibold heading, an 8 px count gap, a 48 px minimum and shared 20 px page insets.
+- Use Toolbar and ToolbarGroup for named groups in normal Tab order. Give 32 px controls a 44 px minimum row and 4 px gaps. Collapse secondary actions by available canvas width. Retain search, primary action, selection entry and an independent end-aligned Inspector toggle. Keep each command reachable once, directly or in More.
+- AppliedFilters shows only committed criteria. Keep drafts in the caller until Apply. Allow removing a single condition, including in overflow. Clearing conditions preserves search. Render no row when empty. In selection mode retain the row and disable query changes. Replace ordinary tools in place with SelectionBar and preserve the current view, sorting, context and scroll position.
+- Review #page-header and the shared ?preview=full#inspector-panel workbench. Single Row combines title and tools when space permits. Two Rows separates page actions from content controls. This layout choice remains open in the Gallery. Keep all resource data, query state and simulated actions local to the preview.
 
 ## Feedback
 
