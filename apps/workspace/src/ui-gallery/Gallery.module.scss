@@ -6,6 +6,10 @@
   grid-template-rows: auto minmax(0, 1fr);
   &[data-full='true'] {
     display: flex;
+    > .top,
+    > .sidebar {
+      display: none;
+    }
     .stage {
       flex: 1;
     }

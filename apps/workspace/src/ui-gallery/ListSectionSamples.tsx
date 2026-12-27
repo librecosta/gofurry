@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight'
-import { CopyIcon } from '@phosphor-icons/react/dist/csr/Copy'
-import { Button, IconButton } from '../ui/actions/Actions'
+import { CopyValue } from './CopyValue'
+import { Button } from '../ui/actions/Actions'
 import { Switch } from '../ui/choices/Choices'
 import { SegmentedControl } from '../ui/choices/SegmentedControl'
 import { Avatar } from '../ui/display/Avatar'
@@ -11,7 +11,6 @@ import { DataList, DataRow } from '../ui/display/DataRow'
 import { List, ListItem } from '../ui/display/List'
 import { ListSection } from '../ui/display/ListSection'
 import { TagGroup } from '../ui/display/Tag'
-import { Tooltip } from '../ui/floating/Tooltip'
 import type { Example } from './ListSamples'
 import { members } from './previews/members'
 import styles from './ListSamples.module.scss'
@@ -27,25 +26,6 @@ const tags = ['Wolf', 'Winter', 'Portrait', 'Arctic Wolf', 'Snow', '北境', '�
 function Metadata({ zh, onAction }: Example) {
   const locale = zh ? 'zh' : 'en'
   const contributors = zh ? '贡献者' : 'Contributors'
-  const copy = (value: string, label: string) => {
-    async function write() {
-      try {
-        await navigator.clipboard.writeText(value)
-        onAction(zh ? '已复制' : 'Copied')
-      } catch {
-        onAction(
-          zh ? '复制失败，请选择文字后手动复制。' : 'Could not copy. Select the text and copy it manually.',
-        )
-      }
-    }
-    return (
-      <Tooltip label={label}>
-        <IconButton size="sm" aria-label={label} onClick={write}>
-          <CopyIcon />
-        </IconButton>
-      </Tooltip>
-    )
-  }
   return (
     <div className={styles.details}>
       <div>
@@ -60,7 +40,14 @@ function Metadata({ zh, onAction }: Example) {
           <DataList>
             <DataRow
               label={zh ? '文件名' : 'File name'}
-              action={copy(filename, zh ? '复制文件名' : 'Copy file name')}
+              action={
+                <CopyValue
+                  zh={zh}
+                  onAction={onAction}
+                  value={filename}
+                  label={zh ? '复制文件名' : 'Copy file name'}
+                />
+              }
             >
               {filename}
             </DataRow>
@@ -92,7 +79,14 @@ function Metadata({ zh, onAction }: Example) {
             <DataRow
               layout="stacked"
               label={zh ? '来源链接' : 'Source URL'}
-              action={copy(source, zh ? '复制来源链接' : 'Copy source URL')}
+              action={
+                <CopyValue
+                  zh={zh}
+                  onAction={onAction}
+                  value={source}
+                  label={zh ? '复制来源链接' : 'Copy source URL'}
+                />
+              }
             >
               <a className={styles.source} href={source} target="_blank" rel="noreferrer">
                 {source}

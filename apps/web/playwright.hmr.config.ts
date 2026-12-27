@@ -27,6 +27,7 @@ export default defineConfig({
     'list-selection.hmr.spec.ts',
     'table.hmr.spec.ts',
     'table-interaction.hmr.spec.ts',
+    'inspector.hmr.spec.ts',
     'avatar.spec.ts',
     'account.spec.ts',
   ],

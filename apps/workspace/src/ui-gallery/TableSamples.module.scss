@@ -5,11 +5,6 @@
   h1 {
     margin: 0;
   }
-  > section > h2 {
-    margin: 0 0 var(--gap-10);
-    font: var(--font-label);
-    color: var(--text-strong);
-  }
   > section {
     min-inline-size: 0;
     inline-size: 100%;
@@ -70,11 +65,6 @@
   }
 }
 
-@media (hover: hover) and (pointer: fine) {
-  .contextual th:not([aria-sort]) button:not(:hover, :focus-visible) svg {
-    visibility: hidden;
-  }
-}
 .resources {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

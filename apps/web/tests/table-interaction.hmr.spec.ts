@@ -28,37 +28,37 @@ test.beforeEach(async ({ page }) => {
   await page.evaluate(() => document.fonts.ready)
 })
 
-test('controlled sort directions, numeric sizes, timestamps, keyboard and shared comparison', async ({
+test('controlled sort directions, numeric sizes, timestamps, keyboard and persistent icons', async ({
   page,
 }) => {
-  await mode(page, 'Sort icons')
-  const heads = page.locator('article thead')
-  const b = heads.last().locator('button')
-  const unsorted = b.first()
+  await mode(page, 'Examples')
+  const heads = header(page)
+  const triggers = heads.locator('button')
+  const unsorted = triggers.first()
   const widths = () => header(page).evaluate(el => Array.from(el.querySelectorAll('th'), c => c.offsetWidth))
   const before = await widths()
-  await expect(unsorted.locator('svg')).toBeHidden()
+  await expect(unsorted.locator('svg')).toBeVisible()
   await unsorted.hover()
   await expect(unsorted.locator('svg')).toBeVisible()
   await page.mouse.move(0, 0)
-  await b.nth(1).focus()
+  await triggers.nth(1).focus()
   await page.keyboard.press('Shift+Tab')
   await expect(unsorted.locator('svg')).toBeVisible()
   const initial = await names(page)
   await page.keyboard.press('Enter')
   await expect(unsorted).toBeFocused()
   expect(await names(page)).toEqual([...initial].sort(new Intl.Collator('en', { numeric: true }).compare))
-  await expect(heads.locator('[aria-sort=ascending]')).toHaveText(['Name', 'Name'])
-  await expect(heads.locator('[aria-sort]')).toHaveCount(2)
+  await expect(heads.locator('[aria-sort=ascending]')).toHaveText('Name')
+  await expect(heads.locator('[aria-sort]')).toHaveCount(1)
   await expect(unsorted).toHaveAccessibleName('Name · Sort descending')
   await unsorted.press('Space')
-  await expect(heads.locator('[aria-sort=descending]')).toHaveText(['Name', 'Name'])
-  await b.nth(1).click()
+  await expect(heads.locator('[aria-sort=descending]')).toHaveText('Name')
+  await triggers.nth(1).click()
   await expect(rows(page).first()).toContainText('122.6 MB')
   await expect(rows(page).last()).toContainText(/824 kB/i)
-  await b.last().click()
+  await triggers.last().click()
   expect(await names(page)).toEqual(initial)
-  await b.last().click()
+  await triggers.last().click()
   expect(await names(page)).toEqual(initial.reverse())
   expect(await widths()).toEqual(before)
   await mode(page, 'Storage')
@@ -322,10 +322,10 @@ test('container queries release pins and keep real keyboard targets exposed', as
 
 test.describe('touch', () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
-  test('coarse input exposes both sort hints, selection, horizontal scrolling and row menus', async ({
+  test('coarse input exposes persistent sort hints, selection, horizontal scrolling and row menus', async ({
     page,
   }) => {
-    await mode(page, 'Sort icons')
+    await mode(page, 'Examples')
     await expect(page.locator('article thead').last().locator('button svg').first()).toBeVisible()
     await mode(page, 'Resources')
     const cells = await pinned(page)

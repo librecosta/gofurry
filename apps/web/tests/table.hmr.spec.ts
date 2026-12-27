@@ -4,7 +4,7 @@ async function open(page: Page, theme = 'light') {
   await page.goto('/workspace/lab/ui/?appearance=' + theme + '#table')
   await expect(page.locator('article h1')).toHaveText('Table')
   await page.evaluate(() => document.fonts.ready)
-  await choose(page, 'Sort icons')
+  await choose(page, 'Examples')
 }
 const tables = (page: Page) => page.locator('article table')
 const first = (page: Page) => tables(page).first()
@@ -44,20 +44,13 @@ const geometry = (table: Locator) =>
       ]
     })
   })
-async function compare(page: Page) {
-  const [a, b] = await Promise.all([0, 1].map(i => geometry(tables(page).nth(i))))
-  expect(a).toEqual(b)
-  const heads = page.locator('article thead')
-  expect(await heads.first().evaluate(e => getComputedStyle(e).backgroundColor)).toBe(
-    await heads.last().evaluate(e => getComputedStyle(e).backgroundColor),
-  )
-  for (const [index, visibility] of ['visible', 'hidden'].entries()) {
-    const head = heads.nth(index)
-    await expect(head.locator('th[aria-sort]')).toHaveCount(1)
-    await expect(head.locator('th[aria-sort] button svg')).toHaveCSS('visibility', 'visible')
-    await expect(head.locator('th:not([aria-sort]) button svg').first()).toHaveCSS('visibility', visibility)
-  }
-  await expect(heads.last()).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+async function checkSortHints(page: Page) {
+  await expect(tables(page)).toHaveCount(1)
+  const head = first(page).locator('thead')
+  await expect(head).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await expect(head.locator('th[aria-sort]')).toHaveCount(1)
+  await expect(head.locator('th:not(:has(button)) svg')).toHaveCount(0)
+  for (const icon of await head.locator('button svg').all()) await expect(icon).toBeVisible()
 }
 
 test.use({ viewport: { width: 1440, height: 1120 } })
@@ -94,7 +87,7 @@ test('native structure, captions, scope, column widths and density', async ({ pa
     await choose(page, name)
     await expect(header).toHaveCSS('height', h + 'px')
     expect(await body.evaluateAll(rows => rows.map(row => row.clientHeight))).toEqual(Array(9).fill(r))
-    await compare(page)
+    await checkSortHints(page)
   }
   await expect(header.locator('th').first()).toHaveCSS('border-bottom-width', '1px')
   await expect(body.first().locator('td').first()).toHaveCSS('border-top-width', '0px')
@@ -132,11 +125,11 @@ async function fitColumns(table: Locator) {
 }
 
 for (const theme of ['light', 'dark']) {
-  test(theme + ' has matching sort icon variants on every sample and surface', async ({ page }) => {
+  test(theme + ' has persistent sorting hints on every sample and surface', async ({ page }) => {
     await open(page, theme)
     for (const scene of ['Files', 'Activity log', 'Storage']) {
       await choose(page, scene)
-      await compare(page)
+      await checkSortHints(page)
       await fitColumns(first(page))
       if (scene === 'Activity log') {
         await expect(first(page).locator('tbody tr')).toHaveCount(12)
@@ -148,13 +141,13 @@ for (const theme of ['light', 'dark']) {
     await choose(page, 'Files')
     for (const surface of ['Card', 'Secondary', 'Narrow']) {
       await choose(page, surface)
-      await compare(page)
+      await checkSortHints(page)
       await fitColumns(first(page))
       await fits(page)
       if (surface === 'Card')
-        await expect(page.locator('article [data-surface=subtle][data-padding=none] table')).toHaveCount(2)
+        await expect(page.locator('article [data-surface=subtle][data-padding=none] table')).toHaveCount(1)
       if (surface === 'Secondary')
-        await expect(page.locator('article [data-surface=surface] table')).toHaveCount(2)
+        await expect(page.locator('article [data-surface=surface] table')).toHaveCount(1)
     }
   })
 }

@@ -1,0 +1,85 @@
+.panel {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-block-size: 0;
+  flex: none;
+  align-self: stretch;
+  box-sizing: border-box;
+  border-inline-start: 1px solid var(--divider);
+  overflow-wrap: anywhere;
+}
+.header {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-4);
+  min-block-size: 48px;
+  box-sizing: border-box;
+  padding-inline: var(--gap-16);
+  h2 {
+    flex: 1;
+    min-inline-size: 0;
+    margin: 0;
+    font: var(--font-label);
+    color: var(--text-strong);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  > button {
+    flex: none;
+  }
+}
+.info {
+  color: var(--text-secondary);
+  font: var(--font-caption);
+  font-variant-numeric: tabular-nums;
+  margin-inline-end: var(--gap-4);
+}
+.scroll > [role='region'] {
+  overscroll-behavior-block: contain;
+}
+.body {
+  padding: var(--gap-12) var(--gap-16) var(--gap-20);
+}
+.footer {
+  border-block-start: 1px solid var(--divider);
+  padding: var(--gap-12) var(--gap-16);
+  > div {
+    justify-content: flex-end;
+  }
+}
+.handle {
+  position: absolute;
+  z-index: 1;
+  inset-block: 0;
+  inset-inline-start: -2px;
+  inline-size: var(--gap-8);
+  touch-action: none;
+  user-select: none;
+  cursor: col-resize;
+  &:before {
+    content: '';
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 1px;
+    inline-size: 1px;
+  }
+  @media (hover: hover) {
+    &:hover::before {
+      background: var(--control-hover-border);
+    }
+  }
+  &:focus-visible {
+    outline: none;
+  }
+  &:focus-visible::before,
+  &[data-dragging]::before {
+    inline-size: 2px;
+    background: var(--focus-indicator);
+    @media (forced-colors: active) {
+      background: Highlight;
+    }
+  }
+}

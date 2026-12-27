@@ -27,8 +27,8 @@ type Scene = 'files' | 'log' | 'storage'
 type Density = NonNullable<TableProps['size']>
 type Sample = { zh: boolean; size: Density }
 type Surface = 'page' | 'card' | 'secondary' | 'narrow'
-type View = 'resources' | 'comparison' | 'details'
-type Comparison = Sample & { sort: SampleSort }
+type View = 'resources' | 'basic' | 'details'
+type SortableSample = Sample & { sort: SampleSort }
 
 const activity = [
   ['10:42:16', 0, '上传图片', 'Upload image', resources[0].name, 'done'],
@@ -45,7 +45,7 @@ const activity = [
   ['10:21:54', 5, '上传图片', 'Upload image', resources[2].name, 'done'],
 ] as const
 
-function Log({ zh, size, sort }: Comparison) {
+function Log({ zh, size, sort }: SortableSample) {
   const value = (row: (typeof activity)[number]) =>
     sort.field === 'time'
       ? Date.parse('2026-12-21T' + row[0] + 'Z')
@@ -117,7 +117,7 @@ const storage = [
 ] as const
 const fileCount = storage.reduce((sum, [, count]) => sum + count, 0)
 const volume = storage.reduce((sum, [, , amount]) => sum + amount, 0)
-function Storage({ zh, size, sort }: Comparison) {
+function Storage({ zh, size, sort }: SortableSample) {
   const value = (row: (typeof storage)[number]) =>
     sort.field === 'type' ? row[0] : sort.field === 'count' ? row[1] : row[2]
   const rows = [...storage].sort((a, b) => sort.compare(value(a), value(b)))
@@ -260,7 +260,7 @@ function Details({ zh, size }: Sample) {
 }
 
 const densities: Record<Scene, Density> = { files: 'md', log: 'sm', storage: 'md' }
-function ComparisonTables({
+function BasicTable({
   zh,
   size,
   scene,
@@ -277,17 +277,11 @@ function ComparisonTables({
     ) : (
       <TableFiles {...props} rows={sortedFiles(resources.slice(0, 9), sort)} />
     )
-  return ['A · Persistent', 'B · Contextual'].map((label, index) => (
-    <section
-      key={label}
-      aria-label={label}
-      className={index ? styles.contextual : undefined}
-      style={{ maxInlineSize: width }}
-    >
-      <h2>{label}</h2>
+  return (
+    <section style={{ maxInlineSize: width }}>
       <SurfaceSample surface={surface}>{sample}</SurfaceSample>
     </section>
-  ))
+  )
 }
 
 function SurfaceSample({ surface, children }: { surface: Surface; children: React.ReactNode }) {
@@ -321,11 +315,11 @@ export function TableSamples({ zh }: { zh: boolean }) {
             value={view}
             onValueChange={v => {
               setView(v)
-              setSize(v === 'details' ? 'lg' : v === 'comparison' ? densities[scene] : 'md')
+              setSize(v === 'details' ? 'lg' : v === 'basic' ? densities[scene] : 'md')
             }}
             options={[
               { value: 'resources', label: zh ? '资源表' : 'Resources' },
-              { value: 'comparison', label: zh ? '排序图标' : 'Sort icons' },
+              { value: 'basic', label: zh ? '基础表格' : 'Examples' },
               { value: 'details', label: zh ? '复合单元格' : 'Details' },
             ]}
           />
@@ -364,7 +358,7 @@ export function TableSamples({ zh }: { zh: boolean }) {
             ]}
           />
         </div>
-        {view === 'comparison' ? (
+        {view === 'basic' ? (
           <>
             <SegmentedControl
               size="sm"
@@ -380,7 +374,7 @@ export function TableSamples({ zh }: { zh: boolean }) {
                 { value: 'storage', label: zh ? '存储统计' : 'Storage' },
               ]}
             />
-            <ComparisonTables key={scene} {...{ zh, size, scene, surface, width }} />
+            <BasicTable key={scene} {...{ zh, size, scene, surface, width }} />
           </>
         ) : (
           <section

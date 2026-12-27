@@ -82,10 +82,12 @@
   margin-block-start: var(--gap-12);
 }
 @container (max-width: 320px) {
-  .row {
-    @include stacked;
-  }
-  .row + .row {
-    margin-block-start: var(--gap-12);
+  .data:not([data-keep-columns]) {
+    > .row {
+      @include stacked;
+    }
+    > .row + .row {
+      margin-block-start: var(--gap-12);
+    }
   }
 }

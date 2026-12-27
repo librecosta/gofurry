@@ -68,6 +68,7 @@ import { UserCircleIcon } from '@phosphor-icons/react/dist/csr/UserCircle'
 import { ChartBarHorizontalIcon } from '@phosphor-icons/react/dist/csr/ChartBarHorizontal'
 import { TrayIcon } from '@phosphor-icons/react/dist/csr/Tray'
 import { CircleNotchIcon } from '@phosphor-icons/react/dist/csr/CircleNotch'
+import { InspectorSample } from './InspectorSample'
 import { TableSamples } from './TableSamples'
 import { ListSamples } from './ListSamples'
 import { StateSamples } from './StateSamples'
@@ -150,6 +151,7 @@ const groups = [
       ['dialog', 'Dialog', '对话框', StackIcon],
       ['confirm-dialog', 'ConfirmDialog', '确认对话框', CheckSquareIcon],
       ['drawer', 'Drawer', '抽屉', SidebarSimpleIcon],
+      ['inspector-panel', 'Inspector', '属性面板', SidebarSimpleIcon],
       ['scroll-area', 'ScrollArea', '滚动区域', ListBulletsIcon],
       ['shell', 'Workspace Shell', '工作台外壳', SidebarSimpleIcon],
     ],
@@ -229,6 +231,7 @@ export default function Gallery() {
   const page = group.pages.find(([id]) => '#' + id === hash) ?? group.pages[0]
   const [key, en, cn] = page
   const title = zh ? cn : en
+  const workbench = key === 'inspector-panel'
   const embedded = ['gallery', 'files', 'shell'].includes(key)
   const legacy = 'legacy' in group
   const actions = group.en === 'Actions'
@@ -243,6 +246,7 @@ export default function Gallery() {
       'dialog',
       'confirm-dialog',
       'drawer',
+      'inspector-panel',
       'tabs',
       'breadcrumb',
       'sidebar-navigation',
@@ -346,6 +350,8 @@ export default function Gallery() {
     <SurfaceSamples zh={zh} />
   ) : key === 'floating-surface' ? (
     <FloatingSamples zh={zh} />
+  ) : workbench ? (
+    <InspectorSample zh={zh} full={full} onFullChange={setFull} theme={theme} onThemeChange={changeTheme} />
   ) : key === 'drawer' ? (
     <DrawerSamples zh={zh} />
   ) : key === 'dialog' ? (
@@ -407,7 +413,7 @@ export default function Gallery() {
   )
   return (
     <div className={styles.gallery} data-full={full}>
-      {!full && (
+      {(!full || workbench) && (
         <>
           <header className={styles.top} data-workspace-design="">
             <a href="#colors" className={styles.brand}>
@@ -500,7 +506,7 @@ export default function Gallery() {
           data-gallery-preview={componentPage ? undefined : ''}
           key={key}
         >
-          {full && (
+          {full && !workbench && (
             <button
               className={styles.exit}
               aria-label={zh ? '退出沉浸' : 'Exit preview'}
@@ -509,7 +515,7 @@ export default function Gallery() {
               <ArrowsInSimpleIcon />
             </button>
           )}
-          {embedded ? (
+          {embedded || workbench ? (
             preview
           ) : (
             <ScrollArea label={title} className={styles.body}>

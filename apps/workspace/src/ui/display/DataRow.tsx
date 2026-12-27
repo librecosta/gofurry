@@ -1,8 +1,23 @@
 import type { ReactNode } from 'react'
 import styles from './DataRow.module.scss'
 
-export function DataList({ children, className }: { children: ReactNode; className?: string }) {
-  return <dl className={[styles.data, className].filter(Boolean).join(' ')}>{children}</dl>
+export function DataList({
+  children,
+  className,
+  stackOnNarrow = true,
+}: {
+  children: ReactNode
+  className?: string
+  stackOnNarrow?: boolean
+}) {
+  return (
+    <dl
+      data-keep-columns={!stackOnNarrow || undefined}
+      className={[styles.data, className].filter(Boolean).join(' ')}
+    >
+      {children}
+    </dl>
+  )
 }
 
 export type DataRowProps = {
