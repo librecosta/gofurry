@@ -1,6 +1,6 @@
 import { Popover as Base } from '@base-ui/react/popover'
 import { XIcon } from '@phosphor-icons/react/dist/csr/X'
-import { useId, useRef, type ReactElement, type ReactNode } from 'react'
+import { useId, useRef, type ReactElement, type ReactNode, type RefObject } from 'react'
 import { IconButton } from '../actions/Actions'
 import { FloatingSurface, floatingPosition } from './FloatingSurface'
 import styles from './Popover.module.scss'
@@ -12,8 +12,19 @@ export type PopoverProps = Pick<
   'open' | 'defaultOpen' | 'onOpenChange' | 'onOpenChangeComplete'
 > &
   Pick<Base.Positioner.Props, 'side' | 'align'> &
-  Pick<Base.Popup.Props, 'initialFocus' | 'onKeyDownCapture'> & {
-    trigger: ReactElement<{ id?: string; disabled?: boolean; loading?: boolean }>
+  Pick<Base.Popup.Props, 'initialFocus' | 'onKeyDownCapture'> &
+  (
+    | {
+        trigger: ReactElement<{ id?: string; disabled?: boolean; loading?: boolean }>
+        anchor?: never
+      }
+    | {
+        // A command can open a controlled panel anchored to its originating menu button.
+        anchor: RefObject<HTMLButtonElement | null>
+        trigger?: never
+        open: boolean
+      }
+  ) & {
     description?: string
     headerActions?: ReactNode
     closeLabel?: string
@@ -26,6 +37,7 @@ export type PopoverProps = Pick<
 
 export function Popover({
   trigger,
+  anchor: externalAnchor,
   open,
   defaultOpen,
   onOpenChange,
@@ -46,10 +58,11 @@ export function Popover({
   footer,
 }: PopoverProps) {
   const id = useId()
-  const triggerId = trigger.props.id ?? id
-  const anchor = useRef<HTMLButtonElement>(null)
+  const triggerId = trigger && (trigger.props.id ?? id)
+  const opener = useRef<HTMLButtonElement>(null)
+  const anchor = externalAnchor ?? opener
   const panel = useRef<HTMLDivElement>(null)
-  const disabled = trigger.props.disabled || trigger.props.loading
+  const disabled = trigger?.props.disabled || trigger?.props.loading
   if (!(title ?? name)?.trim()) throw new Error('Popover requires a title or accessible name')
   return (
     <Base.Root
@@ -71,9 +84,9 @@ export function Popover({
         onOpenChange?.(next, details)
       }}
     >
-      <Base.Trigger ref={anchor} id={triggerId} render={trigger} disabled={disabled} />
+      {trigger && <Base.Trigger ref={opener} id={triggerId} render={trigger} disabled={disabled} />}
       <Base.Portal data-workspace-design="">
-        <Base.Positioner {...floatingPosition} side={side} align={align}>
+        <Base.Positioner {...floatingPosition} anchor={externalAnchor} side={side} align={align}>
           <Base.Popup
             ref={panel}
             onKeyDownCapture={onKeyDownCapture}

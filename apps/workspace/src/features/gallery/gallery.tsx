@@ -73,12 +73,14 @@ function NameEditor({ gallery, locale }: Props) {
 
 function Actions({ gallery, locale, folder, close, place }: Props & { folder: Folder; place: Place }) {
   const text = galleryText[locale]
+  const trigger = useRef<HTMLButtonElement>(null)
   return (
     <Menu.Root>
-      <Menu.Trigger aria-label={text.actions + ' ' + folder.name} disabled={gallery.saving}>
+      <Menu.Trigger ref={trigger} aria-label={text.actions + ' ' + folder.name} disabled={gallery.saving}>
         <DotsThreeIcon weight="bold" />
       </Menu.Trigger>
-      <MenuPopup label={text.actions}>
+      {/* When an editor replaces this button, never restore focus to an older drawer trigger. */}
+      <MenuPopup label={text.actions} finalFocus={() => trigger.current ?? false}>
         {(['rename', 'move', 'delete'] as const).map(kind => (
           <MenuItem
             key={kind}

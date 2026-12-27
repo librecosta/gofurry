@@ -3,10 +3,14 @@ import { useCurrentAccount } from '@gofurry/account'
 import { accountText, entryLabel, type AccountEntry, type AccountState } from '@gofurry/account/profile'
 import { CookieNotice } from '@gofurry/browser/cookie-notice'
 import { copy, usePreferences, type Locale } from '../i18n/preferences'
-import { Button } from '../ui/components/Button'
+import { Button } from '../ui/actions/Actions'
+import { LoadingState } from '../ui/feedback/Loading'
+import { EmptyState, ErrorState } from '../ui/feedback/States'
+import { ScrollArea } from '../ui/components/ScrollArea'
+import styles from './App.module.scss'
 import { Prints } from '../ui/prints'
 import { Overview, Directory } from '../features/overview/Overview'
-import { SignedAccount } from './shell/menus'
+import { useAccountMenu } from './shell/menus'
 import { Shell, type Navigation } from './shell/Shell'
 import { useRoute } from './routes/navigation'
 
@@ -23,19 +27,41 @@ function Gate({
 }) {
   const text = copy[locale]
   const heading = state.kind === 'error' ? text[state.reason ?? 'error'] : text[state.kind]
+  const action = (
+    <Button variant="primary" onClick={entry.onSignIn}>
+      {state.kind === 'recover' ? accountText[locale].account : entryLabel(entry, locale)}
+    </Button>
+  )
   return (
-    <main className="gate">
-      <div className="message">
-        <Prints />
-        <h1 aria-live="polite">{heading}</h1>
-        {state.kind === 'guest' && <p>{text.guestHint}</p>}
-        {state.kind === 'recover' && <p>{text.recoveryHint}</p>}
-        {state.kind !== 'checking' && (
-          <Button variant="primary" onClick={entry.onSignIn}>
-            {state.kind === 'recover' ? accountText[locale].account : entryLabel(entry, locale)}
-          </Button>
+    <main
+      className={styles.gate}
+      data-workspace-design=""
+      data-surface="canvas"
+      aria-busy={state.kind === 'checking'}
+    >
+      <ScrollArea label={heading} className={styles.scroll}>
+        {state.kind === 'checking' ? (
+          <LoadingState centered label={heading} />
+        ) : state.kind === 'error' ? (
+          <ErrorState heading="h1" live="polite" title={heading} actions={action} />
+        ) : (
+          <EmptyState
+            variant="illustrated"
+            illustration={<Prints />}
+            heading="h1"
+            live="polite"
+            title={heading}
+            description={
+              state.kind === 'guest'
+                ? text.guestHint
+                : state.kind === 'recover'
+                  ? text.recoveryHint
+                  : undefined
+            }
+            actions={action}
+          />
         )}
-      </div>
+      </ScrollArea>
     </main>
   )
 }
@@ -66,7 +92,7 @@ function Session({
 }) {
   const { locale } = preferences
   const { gallery, visited } = useRoute()
-  const menu = <SignedAccount account={account} preferences={preferences} href={href} />
+  const menu = useAccountMenu({ account, preferences, href })
   const page = (navigation: Navigation, content: ReactNode, showTree = false) => (
     <Shell
       preferences={showTree ? { ...preferences, collapsed: false } : preferences}
@@ -80,22 +106,29 @@ function Session({
   return (
     <>
       {account.state.kind !== 'signed' ? (
-        <Shell preferences={preferences} loading={account.state.kind === 'checking'}>
+        <Shell preferences={preferences}>
           <Gate state={account.state} entry={account.entry} locale={locale} />
         </Shell>
       ) : (
         <>
           {!gallery &&
             page(
-              ({ close, compact }) => <Directory locale={locale} close={close} compact={compact} />,
-              <Overview locale={locale} />,
+              ({ close }) => <Directory locale={locale} close={close} />,
+              <Overview locale={locale} scrollBehavior={preferences.scrollBehavior} />,
             )}
           {visited && account.self?.authenticated && (
             <Suspense
               fallback={
                 gallery ? (
-                  <Shell preferences={preferences} account={menu} loading>
-                    <main aria-busy="true" />
+                  <Shell preferences={preferences} account={menu}>
+                    <main
+                      className={styles.pending}
+                      data-workspace-design=""
+                      data-surface="canvas"
+                      aria-busy="true"
+                    >
+                      <LoadingState centered label={copy[locale].privateGallery} />
+                    </main>
                   </Shell>
                 ) : null
               }

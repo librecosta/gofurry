@@ -18,7 +18,7 @@ Start in [src/ui](../apps/workspace/src/ui/). Import from the owning module. Use
 | Feedback | `feedback/` for Loading, States, InlineNotice, Progress and LoadMore. Toast exports ToastProvider and useToast |
 
 - Shared UI may use foundations, other generic controls and shared utilities. Keep the dependency graph one-way. Use the shared avatar image renderer and locale types without importing the account client or session state. Neither UI nor product modules may depend on `ui-gallery`, its fixtures or its state.
-- Existing screens still consume `components/Button`, `Identity`, `Menu`, `TextInput`, `Tooltip` and `Layout`. Freeze their variants. Use the sources above for new work. Import Divider directly. Layout retains its old export only for existing consumers. Preserve shared artwork and utility components when retiring legacy controls.
+- The private gallery and migration samples still consume legacy modules such as `components/Button`, `Menu` and `TextInput`. The old `Identity` avatar, `Tooltip` and `Layout` remain available to migration samples. Freeze their variants. Use the sources above for new work. Import Divider directly. Layout retains its old export only for existing consumers. Preserve shared artwork and utility components when retiring legacy controls.
 
 ## Foundations
 
@@ -194,13 +194,19 @@ Use [Button and IconButton](../apps/workspace/src/ui/actions/Actions.tsx) for op
 - Keep 13 px medium labels on one line with optional 16 px icons and 12 px tabular counts, including zero. Reveal the active or focused item within its own horizontal viewport. Offer desktop arrows only on overflow and preserve touch scrolling.
 - [Breadcrumb](../apps/workspace/src/ui/navigation/Breadcrumb.tsx) uses a named nav, an ordered path of stable IDs and a non-interactive current page. Measure intrinsic labels against available width. Keep the current name readable, retain the root and nearby parents where possible, and fold one contiguous range into a keyboard-accessible Compact menu in path order. Include the root there if necessary. Truncate visually while preserving full accessible text. Review #breadcrumb on resize and with long multilingual names.
 
+### Application shell
+
+- [Shell](../apps/workspace/src/app/shell/Shell.tsx) owns the fixed 56 px header, aligned brand column and independent scroll regions. Above 840 px use the desktop sidebar. At 840 px and below use the left Drawer for navigation and cross-product links. Keep the brand link named when only the symbol is visible.
+- Apply scoped foundations to the header, sidebar, migrated main regions and portals. Keep legacy gallery controls local, with its main scroll element and drag targets intact. Keep the session-keyed queue outside the active gallery view.
+- Open the same Preferences Popover from the guest gear or after the account Menu finishes closing. Apply [device preferences](../docs/workspace.md) immediately. Use the PageHeader alone on Overview. Read scroll behavior in the page layout and leave the Gallery demo independent.
+
 ### Sidebar navigation
 
 - [SidebarNavigation](../apps/workspace/src/ui/navigation/SidebarNavigation.tsx) provides a named, scrolling nav. The caller owns the current destination, collapsed state and preferences. Use 248 px expanded and 56 px collapsed. Keep SidebarToggle in a fixed 48 px footer with an accessible name, aria-expanded and aria-controls. Restore the expanded scroll offset locally. Clip a stable column during the 180 ms ease-out width change and switch immediately for reduced motion.
 - Use NavItem links with href and current for pages. Preserve native link gestures. Use buttons for actions. An active collapsed area can restore its section without claiming aria-current. Keep normal Tab order, visible focus and a reachable toggle when focused content disappears.
 - Use 36 px rows with a 2 px gap, 18 px icons, 13 px navigation labels and optional 12 px tabular counts. Truncate long labels without shrinking icons or counts. Center rail items in 36 px squares, increasing targets on touch. Supply right-side Dark Neutral hints for icon-only items and truncated labels.
 - Use NavGroup for static groups, NavSeparator between distinct responsibilities and NavSectionHeader for an optional disclosure and independent action. Replace detailed content with a single meaningful rail entry where appropriate. On mobile place expanded content in a left Drawer without a second footer. The caller dismisses after navigation.
-- Keep the current item distinct from hover. Use Brand Soft with brand text and icon in both the directory and the rail. Review #sidebar-navigation. Legacy NavigationItem remains in product screens until a later integration and cleanup.
+- Keep the current item distinct from hover. Use Brand Soft with brand text and icon in both the directory and the rail. Review #sidebar-navigation. Keep the legacy NavigationItem in the migration directory only.
 
 ### Tree navigation
 
@@ -292,7 +298,7 @@ Preserve keyboard, pointer, touch, IME, forced colors and reduced motion. Check 
 
 ## Gallery and product integration
 
-- The [development gallery](../apps/workspace/src/ui-gallery/) at `/workspace/lab/ui/` demonstrates final, interactive controls with local data. Keep stable hashes, localized navigation and meaningful titles. Review both themes, System changes, nested portals and ordinary and full preview. Keep the lazy entry development-only. Run `node --test apps/workspace/tests/*.test.ts` from the repository root to check import and build boundaries.
+- The [development gallery](../apps/workspace/src/ui-gallery/) at `/workspace/lab/ui/` demonstrates final, interactive controls with local data. Keep stable hashes, localized navigation and meaningful titles. Review both themes, System changes, nested portals and ordinary and full preview. Keep the lazy entry development-only. Run `task check:workspace` from the repository root to check types, unit behavior, import boundaries and the production build graph.
 - Show the default, distinct supported variants and useful interactions together. Keep large state matrices in automated tests. Remove retired alternatives, comparison switches and development history. Keep one shared workbench at `?preview=full#inspector-panel`. Its click model, sample actions and scroll settings do not define production behavior or stored preferences.
 - During E4, replace product surfaces in batches. Preserve real data contracts, behavior and permission checks. Validate each batch with real application state and its portals. Load the scoped foundations entry for migrated UI. Keep [legacy tokens](../apps/workspace/src/styles/tokens/) through globals.scss for unmigrated screens. Never copy demo state or mock requests into a feature.
 - Keep migration examples isolated at `/workspace/lab/ui/?legacy=1`. Check remaining imports, styles and tests after each batch. Retire a legacy implementation and its example once the last consumer has migrated. Avoid permanent adapters between the two generations.

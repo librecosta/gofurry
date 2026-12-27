@@ -3,7 +3,7 @@ import { ArrowLeftIcon } from '@phosphor-icons/react/dist/csr/ArrowLeft'
 import type { Navigation } from '../../app/shell/Shell'
 import { follow, overviewPath } from '../../app/routes/navigation'
 import { copy, type Locale } from '../../i18n/preferences'
-import { NavigationItem, Divider } from '../../ui/components/Layout'
+import { NavItem, NavSeparator } from '../../ui/navigation/SidebarNavigation'
 import { DragContext, useGalleryDrag } from './Drag'
 import { Gallery, Library } from './gallery'
 import { sessionError, useGallery } from './folders/folders'
@@ -43,15 +43,13 @@ function GalleryPage({
       {page(
         ({ close, compact, expand }) => (
           <>
-            <NavigationItem
-              compact={compact}
+            <NavItem
               href={overviewPath}
-              icon={<ArrowLeftIcon />}
+              icon={ArrowLeftIcon}
+              label={copy[locale].back}
               onClick={event => follow(event, close)}
-            >
-              {copy[locale].back}
-            </NavigationItem>
-            <Divider />
+            />
+            <NavSeparator />
             <Library compact={compact} expand={expand} gallery={gallery} locale={locale} close={close} />
           </>
         ),

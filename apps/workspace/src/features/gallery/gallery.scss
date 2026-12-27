@@ -18,6 +18,10 @@
   .heading { gap: 12px; h1 { font-size: 23px; } }
 }
 .library {
+  // The existing tree shares the shell's active navigation colors.
+  --selected: var(--brand-soft);
+  --accent: var(--brand);
+  --icon-default: var(--icon-18);
   ul { margin: 0; padding: 0; list-style: none; }
   > a + ul { margin-top: var(--menu-gap); }
   a:hover, button:hover { background: var(--hover); }

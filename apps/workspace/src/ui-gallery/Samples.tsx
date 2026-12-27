@@ -96,7 +96,7 @@ function SampleAccount({ preferences, long = false }: { preferences: Settings; l
       preferences={preferences}
       name={long ? longName : 'River'}
       uid={100001}
-      avatar={long ? undefined : symbol}
+      avatar={long ? undefined : { small: symbol, medium: symbol, large: symbol }}
       href="#identity"
       onLogout={() => {}}
     />
@@ -113,8 +113,8 @@ export function Identity({ preferences }: { preferences: Settings }) {
           <Avatar src="data:image/png,invalid" />
         </div>
       </Group>
-      <Group title="AccountTrigger · AccountMenu">
-        <div className={styles.row}>
+      <Group title="AccountMenu">
+        <div data-workspace-design="" className={styles.row}>
           <SampleAccount preferences={preferences} />
           <SampleAccount preferences={preferences} long />
         </div>
@@ -126,7 +126,7 @@ export function Identity({ preferences }: { preferences: Settings }) {
 export function PreferenceSamples({ preferences }: { preferences: Settings }) {
   return (
     <Group title="Preferences">
-      <div className={styles.row}>
+      <div data-workspace-design="" className={styles.row}>
         <Preferences {...preferences} />
         <SampleAccount preferences={preferences} />
       </div>
@@ -266,11 +266,15 @@ export function SampleShell({ gallery, preferences }: { gallery: boolean; prefer
       }
     >
       {gallery ? (
-        <main>
+        <main data-legacy-content="">
           <PageHeader>{text.gallery}</PageHeader>
         </main>
       ) : (
-        <Overview locale={locale} />
+        <Overview
+          locale={locale}
+          scrollBehavior={preferences.scrollBehavior}
+          galleryHref="?legacy=1&sample=gallery"
+        />
       )}
     </Shell>
   )

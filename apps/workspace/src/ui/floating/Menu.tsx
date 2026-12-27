@@ -15,7 +15,7 @@ import { FloatingSurface, floatingPosition } from './FloatingSurface'
 import styles from './Menu.module.scss'
 
 type PanelProps = { label: string; children: ReactNode; className?: string; keepMounted?: boolean }
-type OpenProps = Pick<Base.Root.Props, 'open' | 'defaultOpen' | 'onOpenChange'>
+type OpenProps = Pick<Base.Root.Props, 'open' | 'defaultOpen' | 'onOpenChange' | 'onOpenChangeComplete'>
 export type MenuProps = PanelProps &
   OpenProps & {
     trigger: ReactElement<{ disabled?: boolean }>
@@ -67,9 +67,22 @@ export function MenuPopup({
   )
 }
 
-export function Menu({ trigger, open, defaultOpen, onOpenChange, ...panel }: MenuProps) {
+export function Menu({
+  trigger,
+  open,
+  defaultOpen,
+  onOpenChange,
+  onOpenChangeComplete,
+  ...panel
+}: MenuProps) {
   return (
-    <Base.Root modal={false} open={open} defaultOpen={defaultOpen} onOpenChange={onOpenChange}>
+    <Base.Root
+      modal={false}
+      open={open}
+      defaultOpen={defaultOpen}
+      onOpenChange={onOpenChange}
+      onOpenChangeComplete={onOpenChangeComplete}
+    >
       <Base.Trigger disabled={trigger.props.disabled} render={trigger} />
       <MenuPopup {...panel} />
     </Base.Root>
@@ -127,10 +140,16 @@ export function MenuItem({ label, icon, shortcut, tone, ...props }: MenuItemProp
 
 export function MenuLinkItem({
   label,
+  icon,
   ...props
-}: Pick<Base.LinkItem.Props, 'href' | 'target' | 'download' | 'onClick'> & { label: string }) {
+}: Pick<Base.LinkItem.Props, 'href' | 'target' | 'download' | 'onClick'> & Pick<Row, 'label' | 'icon'>) {
   return (
     <Base.LinkItem {...props} className={styles.item} label={label} closeOnClick>
+      {icon && (
+        <span className={styles.icon} aria-hidden="true">
+          {icon}
+        </span>
+      )}
       <span className={styles.text}>{label}</span>
     </Base.LinkItem>
   )

@@ -39,5 +39,5 @@ export function PageHeader({ children }: { children: ReactNode }) {
   return <h1 className={styles.title}>{children}</h1>
 }
 
-// Existing shell imports remain valid until their migration.
+// Retained for the migration samples.
 export { Divider } from './Divider'

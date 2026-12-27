@@ -1,46 +1,63 @@
 import { SquaresFourIcon } from '@phosphor-icons/react/dist/csr/SquaresFour'
 import { ImagesSquareIcon } from '@phosphor-icons/react/dist/csr/ImagesSquare'
+import { ArrowRightIcon } from '@phosphor-icons/react/dist/csr/ArrowRight'
 import { overviewPath, galleryPath, follow } from '../../app/routes/navigation'
-import { copy, type Locale } from '../../i18n/preferences'
-import { NavigationItem, PageHeader } from '../../ui/components/Layout'
+import { copy, type Locale, type ScrollBehavior } from '../../i18n/preferences'
+import { NavGroup, NavItem } from '../../ui/navigation/SidebarNavigation'
+import { PageHeader } from '../../ui/components/PageHeader'
+import { ScrollArea } from '../../ui/components/ScrollArea'
+import styles from './Overview.module.scss'
 
-export function Directory({
-  locale,
-  close,
-  compact,
-}: {
-  locale: Locale
-  close?: () => void
-  compact: boolean
-}) {
+export function Directory({ locale, close }: { locale: Locale; close?: () => void }) {
   const text = copy[locale]
   return (
-    <nav aria-label={text.navigation}>
-      <NavigationItem
-        compact={compact}
+    <NavGroup>
+      <NavItem
+        current
         href={overviewPath}
-        selected
+        label={text.workspaceOverview}
+        icon={SquaresFourIcon}
         onClick={event => follow(event, close)}
-        icon={<SquaresFourIcon />}
-      >
-        {text.overview}
-      </NavigationItem>
-      <NavigationItem
-        compact={compact}
+      />
+      <NavItem
         href={galleryPath}
+        label={text.privateGallery}
+        icon={ImagesSquareIcon}
         onClick={event => follow(event, close)}
-        icon={<ImagesSquareIcon />}
-      >
-        {text.gallery}
-      </NavigationItem>
-    </nav>
+      />
+    </NavGroup>
   )
 }
 
-export function Overview({ locale }: { locale: Locale }) {
+export function Overview({
+  locale,
+  scrollBehavior,
+  galleryHref = galleryPath,
+}: {
+  locale: Locale
+  scrollBehavior: ScrollBehavior
+  galleryHref?: string
+}) {
+  const text = copy[locale]
   return (
-    <main>
-      <PageHeader>{copy[locale].overview}</PageHeader>
+    <main className={styles.overview} data-workspace-design="" data-surface="canvas">
+      <ScrollArea label={text.workspaceOverview} className={styles.scroll}>
+        <PageHeader
+          as="h1"
+          title={text.workspaceOverview}
+          className={scrollBehavior === 'pinned' ? styles.pinned : undefined}
+        />
+        <div className={styles.products}>
+          <a className={styles.product} data-surface="subtle" href={galleryHref} onClick={follow}>
+            <ImagesSquareIcon aria-hidden="true" />
+            <span>
+              <strong>{text.privateGallery}</strong>
+              {text.galleryHint}
+            </span>
+            <ArrowRightIcon aria-hidden="true" />
+          </a>
+        </div>
+      </ScrollArea>
     </main>
   )
 }

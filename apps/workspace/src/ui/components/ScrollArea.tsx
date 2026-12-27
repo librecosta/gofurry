@@ -16,7 +16,7 @@ export function ScrollArea({ children, label, axis = 'vertical', className, ref,
       <Base.Viewport
         ref={as === 'nav' ? undefined : ref}
         aria-label={label}
-        render={as === 'nav' ? <nav ref={ref} /> : undefined}
+        render={as === 'nav' ? <nav ref={ref} data-sidebar-scroll="" /> : undefined}
         role={as === 'nav' ? undefined : as === 'tree' ? 'tree' : 'region'}
         {...(as === 'tree' && { tabIndex: -1 })}
         className={styles.viewport}

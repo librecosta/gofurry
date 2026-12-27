@@ -171,7 +171,7 @@ test('mobile keyboard navigation, independent appearance and language', async ({
   await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark')
   await page.emulateMedia({ colorScheme: 'light' })
   await nav.press('Enter')
-  await page.getByRole('dialog').getByRole('link', { name: 'Gallery' }).click()
+  await page.getByRole('dialog').getByRole('link', { name: 'Private gallery' }).click()
   await expect(page.getByText('Your gallery is empty')).toBeVisible()
   await nav.press('Enter')
   await expect(page.getByRole('dialog').getByRole('link', { name: 'All images' })).toBeVisible()
@@ -215,16 +215,21 @@ test('Overview is independent, gallery history and legacy folder bookmarks survi
   const reads: string[] = []
   page.on('request', req => {
     const path = new URL(req.url()).pathname
-    if (path.startsWith('/api/v1/gallery/')) reads.push(path)
+    if (path.startsWith('/api/v1/gallery/') || path.includes('/assets/GallerySession-')) reads.push(path)
   })
   await page.route(me, route => route.fulfill({ json: profile }))
   await page.addInitScript(() => localStorage.setItem('gofurry.cookieNotice', 'seen'))
   const overview = page.getByRole('heading', { name: 'Overview' })
   await page.goto('/workspace/')
   await expect(overview).toBeVisible()
+  const product = page.getByRole('main').getByRole('link', { name: /Private gallery/ })
+  await expect(product).toHaveAttribute('href', '/workspace/gallery/')
+  await expect(product).toContainText('Manage images, folders and tags.')
+  await expect(product).toHaveCSS('width', '384px')
   expect(reads).toEqual([])
   for (let i = 0; i < 3; i++) {
-    await page.getByRole('link', { name: 'Gallery', exact: true }).click()
+    if (i === 0) await product.press('Enter')
+    else await page.getByRole('link', { name: 'Private gallery', exact: true }).click()
     await expect(page).toHaveURL('/workspace/gallery/')
     await expect(page.getByText('Your gallery is empty')).toBeVisible()
     await page.getByRole('link', { name: 'Back to overview' }).click()
@@ -272,7 +277,7 @@ test('desktop rail keeps its geometry and preference across routes, refresh and 
   const sidebar = page.getByRole('complementary')
   const collapse = button(page, 'Collapse sidebar')
   const expand = button(page, 'Expand sidebar')
-  const gallery = sidebar.getByRole('link', { name: 'Gallery' })
+  const gallery = sidebar.getByRole('link', { name: 'Private gallery' })
   const geometry = async (width: number) => {
     await expect(brand).toHaveCSS('width', width + 'px')
     await expect(sidebar).toHaveCSS('width', width + 'px')
@@ -294,7 +299,7 @@ test('desktop rail keeps its geometry and preference across routes, refresh and 
   await expect(brand.locator('strong')).toBeHidden()
   await page.keyboard.press('Shift+Tab')
   await expect(gallery).toBeFocused()
-  await expect(page.getByRole('tooltip')).toHaveText('Gallery')
+  await expect(page.getByRole('tooltip')).toHaveText('Private gallery')
   await page.keyboard.press('Escape')
   await expect(page.getByRole('tooltip')).toHaveCount(0)
   await expect(gallery).toBeFocused()
@@ -320,4 +325,177 @@ test('desktop rail keeps its geometry and preference across routes, refresh and 
   await expand.click()
   await geometry(248)
   await expect(collapse).toHaveAttribute('aria-expanded', 'true')
+})
+
+test('preferences stay anchored, follow the system and persist independently of the lab', async ({
+  page,
+}) => {
+  const path = '/workspace/gallery/?folder=root'
+  const key = 'gofurry.workspace.scrollBehavior'
+  await page.addInitScript(key => {
+    if (!localStorage.getItem(key)) localStorage.setItem(key, 'unknown')
+    localStorage.setItem('gofurry.workspace.lab.scrollBehavior', 'pinned')
+    localStorage.setItem('gofurry.cookieNotice', 'seen')
+  }, key)
+  await page.emulateMedia({ colorScheme: 'light' })
+  await page.route(me, route => route.fulfill({ json: { authenticated: false } }))
+  await page.goto(path)
+  await expect(page.getByRole('heading', { name: 'Sign in to Workspace' })).toBeVisible()
+  await expect(page.getByText('Use your GoFurry account to access your workspace.')).toBeVisible()
+  await button(page, 'Preferences').click()
+  const panel = page.getByRole('dialog')
+  const choice = (name: string) => panel.getByRole('radio', { name, exact: true })
+  await expect(choice('Pinned')).toBeChecked()
+  await expect(panel).toHaveCSS('color-scheme', 'light')
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await expect(panel).toHaveCSS('color-scheme', 'dark')
+  await choice('Light').click()
+  await expect(panel).toHaveCSS('color-scheme', 'light')
+  await choice('Pinned').press('ArrowRight')
+  await expect(choice('Compact')).toBeChecked()
+  await choice('简体中文').click()
+  await expect(panel).toHaveAccessibleName('偏好设置')
+  await expect(panel).toContainText('向下滚动时收起标题，保留工具栏。')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
+  await expect(page).toHaveURL(path)
+  await button(page, '关闭').click()
+  await expect(button(page, '偏好设置')).toBeFocused()
+  expect(await page.evaluate(key => localStorage.getItem(key), key)).toBe('compact')
+  expect(await page.evaluate(() => localStorage.getItem('gofurry.workspace.lab.scrollBehavior'))).toBe(
+    'pinned',
+  )
+  await page.reload()
+  await expect(page.getByRole('heading', { name: '登录工作台' })).toBeVisible()
+  await button(page, '偏好设置').click()
+  await expect(choice('滚动收起')).toBeChecked()
+  await expect(choice('浅色')).toBeChecked()
+  await page.getByRole('main').click({ position: { x: 12, y: 12 } })
+  await expect(panel).toHaveCount(0)
+})
+
+test('storage denial keeps settings usable in memory and a failed offline check can recover', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', {
+      get() {
+        throw new DOMException('denied', 'SecurityError')
+      },
+    })
+    Object.defineProperty(navigator, 'onLine', { value: false })
+  })
+  await page.route(me, route => route.fulfill({ json: { authenticated: false } }))
+  await page.route(me, route => route.abort(), { times: 1 })
+  await page.goto('/workspace/')
+  await expect(page.getByRole('heading', { name: 'You’re offline' })).toBeVisible()
+  await button(page, 'Retry').click()
+  await expect(button(page, 'Sign in')).toBeVisible()
+  const gear = button(page, 'Preferences')
+  await gear.click()
+  const compact = page.getByRole('radio', { name: 'Compact' })
+  await compact.click()
+  await page.keyboard.press('Escape')
+  await expect(gear).toBeFocused()
+  await gear.press('Enter')
+  await expect(compact).toBeChecked()
+})
+
+test('a pending logout cannot repeat and a failed write rechecks the current session', async ({ page }) => {
+  let reads = 0,
+    writes = 0
+  let resume!: () => void
+  const pending = new Promise<void>(resolve => {
+    resume = resolve
+  })
+  await page.route(me, route => {
+    reads++
+    return route.fulfill({ json: profile })
+  })
+  await page.route('**/api/v1/auth/logout', async route => {
+    writes++
+    expect(route.request().headers()['x-gofurry-session']).toBe(profile.session_tag)
+    await pending
+    return writes === 1 ? route.abort() : route.fulfill({ status: 204 })
+  })
+  await page.goto('/workspace/')
+  const open = button(page, 'User menu')
+  const signOut = page.getByRole('menuitem', { name: 'Sign out' })
+  await open.click()
+  await signOut.click()
+  await expect(signOut).toHaveCount(0)
+  await page.getByRole('main').getByRole('link', { name: /Private gallery/ }).click()
+  await expect(button(page, 'Upload images')).toBeVisible()
+  await open.click()
+  await expect(signOut).toBeDisabled()
+  await page.keyboard.press('Escape')
+  resume()
+  await expect(page.getByRole('alert')).toContainText('Could not confirm sign-out')
+  expect([reads, writes]).toEqual([2, 1])
+  await open.click()
+  await signOut.click()
+  await expect(button(page, 'Sign in')).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  expect(writes).toBe(2)
+})
+
+test.describe('touch shell', () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 720 } })
+  test('guest navigation, drawer teardown and long signed names across the breakpoint', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('gofurry.cookieNotice', 'seen'))
+    const name = 'Coastal海边绘画工作室'.repeat(8)
+    await page.route(me, route => route.fulfill({ json: { ...profile, display_name: name } }))
+    await page.route(me, route => route.fulfill({ json: { authenticated: false } }), { times: 1 })
+    await page.goto('/workspace/')
+    await expect(button(page, 'Sign in')).toBeVisible()
+    const drawer = page.getByRole('dialog', { name: 'Navigation' })
+    const nav = button(page, 'Navigation')
+    await nav.tap()
+    await expect(drawer.getByRole('link', { name: 'Main' })).toHaveAttribute('href', '/')
+    await expect(drawer.getByRole('link', { name: 'Start' })).toHaveAttribute('href', '/start/')
+    await button(page, 'Close').tap()
+    await expect(nav).toBeFocused()
+    await page.reload()
+    const user = button(page, 'User menu')
+    const header = page.locator('main header')
+    await expect(header).toHaveCSS('position', 'sticky')
+    await user.tap()
+    const menu = page.getByRole('menu')
+    await expect(menu.getByText(name)).toBeVisible()
+    expect(await menu.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    await menu.getByRole('menuitem', { name: 'Preferences' }).tap()
+    await expect(menu).toHaveCount(0)
+    await page.getByRole('radio', { name: 'Dark' }).tap()
+    await page.getByRole('radio', { name: 'Compact' }).tap()
+    await expect(page.getByRole('dialog')).toHaveCSS('color-scheme', 'dark')
+    await button(page, 'Close').tap()
+    await expect(user).toBeFocused()
+    await expect(header).toHaveCSS('position', 'static')
+    for (const width of [390, 840, 841, 960, 1440]) {
+      await page.setViewportSize({ width, height: 400 })
+      await expect(page.getByRole('complementary')).toHaveCount(width > 840 ? 1 : 0)
+      await expect(page.getByRole('main').getByRole('link')).toBeVisible()
+      expect(
+        await page.evaluate(() => [
+          document.documentElement.scrollWidth,
+          document.documentElement.scrollHeight,
+        ]),
+      ).toEqual([width, 400])
+      if (width === 840) {
+        await nav.tap()
+        await expect(drawer).toBeVisible()
+        await page.touchscreen.tap(700, 200)
+        await expect(drawer).toHaveCount(0)
+        await nav.tap()
+        await expect(drawer).toBeVisible()
+      }
+      if (width === 841) {
+        await expect(drawer).toHaveCount(0)
+        await expect(page.locator('[data-base-ui-inert]')).toHaveCount(0)
+        await expect(page.locator('body')).not.toHaveCSS('overflow', 'hidden')
+        await user.tap()
+        await expect(menu).toBeVisible()
+        await page.keyboard.press('Escape')
+      }
+    }
+  })
 })

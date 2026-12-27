@@ -5,10 +5,12 @@ export function MenuPopup({
   label,
   children,
   align = 'start',
+  finalFocus,
 }: {
   label: string
   children: ReactNode
   align?: 'start' | 'end'
+  finalFocus?: Menu.Popup.Props['finalFocus']
 }) {
   return (
     <Menu.Portal>
@@ -18,7 +20,7 @@ export function MenuPopup({
         collisionPadding={8}
         className="positioner"
       >
-        <Menu.Popup aria-label={label} className="popup">
+        <Menu.Popup finalFocus={finalFocus} aria-label={label} className="popup">
           {children}
         </Menu.Popup>
       </Menu.Positioner>

@@ -82,7 +82,6 @@ import { TooltipSamples } from './TooltipSamples'
 import { SurfaceSamples } from './SurfaceSamples'
 import { ScrollExamples } from './ScrollExamples'
 import { NavigationDemo } from './NavigationDemo'
-import '../styles/foundations/_index.scss'
 import './previews/preview.scss'
 import styles from './Gallery.module.scss'
 
@@ -451,12 +450,12 @@ export default function Gallery() {
       </aside>
       {legacy ? (
         <div className={styles.legacy} key={key}>
-          <main className={styles.content}>
+          <main data-legacy-content="" className={styles.content}>
             <h1>{title}</h1>
             <p>
               {zh
-                ? '现有业务组件，尚未迁移到 Neutral Graphite 与 Compact。'
-                : 'Existing product sample. Migration to Neutral Graphite and Compact is pending.'}
+                ? '迁移期间用于核对旧组件与当前工作台的组合。'
+                : 'Check existing components alongside the current Workspace shell during migration.'}
             </p>
             {key === 'actions' ? (
               <Actions locale={locale} />

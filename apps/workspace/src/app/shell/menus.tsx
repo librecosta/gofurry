@@ -1,5 +1,3 @@
-import { Menu } from '@base-ui/react/menu'
-import { Popover } from '@base-ui/react/popover'
 import { useId, useRef, useState, type RefObject } from 'react'
 import type { useCurrentAccount } from '@gofurry/account'
 import { write } from '@gofurry/account/client'
@@ -7,98 +5,107 @@ import { accountText, displayName } from '@gofurry/account/profile'
 import { GearIcon } from '@phosphor-icons/react/dist/csr/Gear'
 import { SignOutIcon } from '@phosphor-icons/react/dist/csr/SignOut'
 import { UserIcon } from '@phosphor-icons/react/dist/csr/User'
-import { AccountTrigger } from '../../ui/components/Identity'
-import { IconButton } from '../../ui/components/Button'
-import { Divider } from '../../ui/components/Layout'
-import { MenuPopup, MenuItem } from '../../ui/components/Menu'
-import { Tooltip } from '../../ui/components/Tooltip'
-import { copy, languages, type Locale, type usePreferences } from '../../i18n/preferences'
+import { SunIcon } from '@phosphor-icons/react/dist/csr/Sun'
+import { MoonIcon } from '@phosphor-icons/react/dist/csr/Moon'
+import { MonitorIcon } from '@phosphor-icons/react/dist/csr/Monitor'
+import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown'
+import { Avatar, type AvatarProps } from '../../ui/display/Avatar'
+import { Button, IconButton, type IconButtonProps } from '../../ui/actions/Actions'
+import { SegmentedControl } from '../../ui/choices/SegmentedControl'
+import { Menu, MenuItem, MenuLinkItem, MenuSeparator } from '../../ui/floating/Menu'
+import { Popover } from '../../ui/floating/Popover'
+import { Tooltip } from '../../ui/floating/Tooltip'
+import { InlineNotice } from '../../ui/feedback/InlineNotice'
+import { copy, languages, type usePreferences } from '../../i18n/preferences'
 import styles from './menus.module.scss'
 
 type Settings = ReturnType<typeof usePreferences>
 
-function PreferencePanel({
-  preferences,
-  anchor,
-}: {
-  preferences: Settings
-  anchor?: RefObject<HTMLButtonElement | null>
-}) {
-  const { locale, changeLocale, theme, changeTheme } = preferences
-  const text = copy[locale]
-  const group = useId()
+function Gear(props: Omit<IconButtonProps, 'children'>) {
   return (
-    <Popover.Portal>
-      <Popover.Positioner
-        anchor={anchor}
-        positionMethod="fixed"
-        align="end"
-        sideOffset={8}
-        collisionPadding={8}
-        className="positioner"
-      >
-        <Popover.Popup finalFocus={anchor} className={styles.panel}>
-          <Popover.Title>{accountText[locale].preferences}</Popover.Title>
-          <fieldset role="radiogroup">
-            <legend>{text.appearance}</legend>
-            <div>
-              {(['light', 'dark', 'system'] as const).map(value => (
-                <label key={value}>
-                  <input
-                    type="radio"
-                    name={group + 'theme'}
-                    checked={theme === value}
-                    onChange={() => changeTheme(value)}
-                  />
-                  <span>{text[value]}</span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
-          <fieldset role="radiogroup">
-            <legend>{text.language}</legend>
-            <div>
-              {(Object.keys(languages) as Locale[]).map(value => (
-                <label key={value} lang={value}>
-                  <input
-                    type="radio"
-                    name={group + 'locale'}
-                    checked={locale === value}
-                    onChange={() => changeLocale(value)}
-                  />
-                  <span>{languages[value]}</span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
-        </Popover.Popup>
-      </Popover.Positioner>
-    </Popover.Portal>
+    <Tooltip
+      label={props['aria-label']}
+      disabled={props['aria-expanded'] === true || props['aria-expanded'] === 'true'}
+    >
+      <IconButton {...props}>
+        <GearIcon />
+      </IconButton>
+    </Tooltip>
   )
 }
 
-export function Preferences(preferences: Settings) {
-  const label = accountText[preferences.locale].preferences
+type Handoff = {
+  anchor: RefObject<HTMLButtonElement | null>
+  open: boolean
+  onOpenChange: (next: boolean) => void
+}
+
+export function Preferences({ handoff, ...preferences }: Settings & { handoff?: Handoff }) {
+  const { locale, theme, scrollBehavior, changeLocale, changeTheme, changeScrollBehavior } = preferences
+  const text = copy[locale]
+  const title = accountText[locale].preferences
+  const hint = useId()
   return (
-    <Popover.Root>
-      <Tooltip label={label}>
-        <Popover.Trigger
-          render={
-            <IconButton aria-label={label}>
-              <GearIcon />
-            </IconButton>
-          }
-        />
-      </Tooltip>
-      <PreferencePanel preferences={preferences} />
-    </Popover.Root>
+    <Popover
+      {...(handoff ?? { trigger: <Gear aria-label={title} /> })}
+      align="end"
+      width={320}
+      title={title}
+      closeLabel={text.close}
+    >
+      <div className={styles.settings}>
+        <div>
+          {text.appearance}
+          <SegmentedControl
+            layout="equal"
+            className={styles.appearance}
+            label={text.appearance}
+            value={theme}
+            onValueChange={value => value && changeTheme(value)}
+            options={[
+              { value: 'light', icon: <SunIcon />, label: text.light },
+              { value: 'dark', icon: <MoonIcon />, label: text.dark },
+              { value: 'system', icon: <MonitorIcon />, label: text.system },
+            ]}
+          />
+        </div>
+        <div>
+          {text.language}
+          <SegmentedControl
+            layout="equal"
+            label={text.language}
+            value={locale}
+            onValueChange={value => value && changeLocale(value)}
+            options={[
+              { value: 'zh', label: languages.zh },
+              { value: 'en', label: languages.en },
+            ]}
+          />
+        </div>
+        <div>
+          {text.scrollBehavior}
+          <SegmentedControl
+            layout="equal"
+            label={text.scrollBehavior}
+            aria-describedby={hint}
+            value={scrollBehavior}
+            onValueChange={value => value && changeScrollBehavior(value)}
+            options={[
+              { value: 'pinned', label: text.pinned },
+              { value: 'compact', label: text.compact },
+            ]}
+          />
+          <p id={hint}>{scrollBehavior === 'pinned' ? text.pinnedHint : text.compactHint}</p>
+        </div>
+      </div>
+    </Popover>
   )
 }
 
 type MenuProps = {
   preferences: Settings
   name: string
-  avatar?: string
+  avatar?: AvatarProps['avatar']
   uid: number
   href: string
   pending?: boolean
@@ -113,52 +120,60 @@ export function AccountMenu({ preferences, name, avatar, uid, href, pending, onL
   const [settings, setSettings] = useState(false)
   return (
     <>
-      <Menu.Root
+      <Menu
+        label={text.menu}
+        align="end"
+        className={styles.menu}
+        trigger={
+          <Button ref={trigger} variant="ghost" aria-label={text.menu} className={styles.account}>
+            <span className={styles.profile}>
+              <Avatar avatar={avatar} />
+              <bdi>{name}</bdi>
+              <CaretDownIcon aria-hidden="true" />
+            </span>
+          </Button>
+        }
         onOpenChangeComplete={open => {
-          // Finish dismissing the menu before the preferences panel takes focus.
+          // Let the menu finish restoring focus before opening the panel.
           if (!open && handoff.current) {
             handoff.current = false
             setSettings(true)
           }
         }}
       >
-        <AccountTrigger ref={trigger} label={text.menu} name={name} avatar={avatar} />
-        <MenuPopup label={text.menu} align="end">
-          <div className={styles.identity}>
+        <div className={styles.identity}>
+          <Avatar size="lg" avatar={avatar} />
+          <div>
             <bdi>{name}</bdi>
             <small>
               {copy[locale].uid} {uid}
             </small>
           </div>
-          <Divider />
-          <Menu.LinkItem href={href} className="item">
-            <UserIcon />
-            {text.account}
-          </Menu.LinkItem>
-          <MenuItem
-            onClick={() => {
-              handoff.current = true
-            }}
-          >
-            <GearIcon />
-            {text.preferences}
-          </MenuItem>
-          <MenuItem disabled={pending} onClick={onLogout}>
-            <SignOutIcon />
-            {copy[locale].logout}
-          </MenuItem>
-        </MenuPopup>
-      </Menu.Root>
-      <Popover.Root open={settings} onOpenChange={setSettings}>
-        <PreferencePanel preferences={preferences} anchor={trigger} />
-      </Popover.Root>
+        </div>
+        <MenuSeparator />
+        <MenuLinkItem label={text.account} icon={<UserIcon />} href={href} />
+        <MenuItem
+          icon={<GearIcon />}
+          label={text.preferences}
+          onClick={() => {
+            handoff.current = true
+          }}
+        />
+        <MenuSeparator />
+        <MenuItem disabled={pending} icon={<SignOutIcon />} label={copy[locale].logout} onClick={onLogout} />
+      </Menu>
+      <Preferences
+        {...preferences}
+        handoff={{ anchor: trigger, open: settings, onOpenChange: setSettings }}
+      />
     </>
   )
 }
 
 type Account = ReturnType<typeof useCurrentAccount>
 
-export function SignedAccount({
+// Keep an in-flight sign-out with the session, even when a route replaces its header.
+export function useAccountMenu({
   account,
   preferences,
   href,
@@ -192,14 +207,20 @@ export function SignedAccount({
         preferences={preferences}
         name={displayName(profile, locale)}
         uid={profile.uid}
-        avatar={profile.avatar?.small}
+        avatar={profile.avatar}
         href={href}
         pending={pending}
         onLogout={logout}
       />
       {failed && (
-        <div role="alert" className={styles.alert}>
-          {copy[locale].uncertain}
+        <div className={styles.alert} data-surface="elevated">
+          <InlineNotice
+            tone="error"
+            live="assertive"
+            close={{ label: copy[locale].close, onClick: () => setFailed(false) }}
+          >
+            {copy[locale].uncertain}
+          </InlineNotice>
         </div>
       )}
     </div>

@@ -287,7 +287,7 @@ test('an active upload outlives the gallery view but never the login', async ({ 
   await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible()
   resume()
   await expect.poll(() => f.transfers.length).toBe(3)
-  await page.getByRole('link', { name: 'Gallery', exact: true }).click()
+  await page.getByRole('link', { name: 'Private gallery', exact: true }).click()
   await expect(page.getByText('Uploaded', { exact: true })).toBeVisible()
   expect(f.requests).toHaveLength(1)
   expect(f.requests[0].folder_id).toBe('album')
@@ -295,7 +295,7 @@ test('an active upload outlives the gallery view but never the login', async ({ 
   const changed = page.waitForResponse('**/api/v1/me')
   await f.change()
   await changed
-  await page.getByRole('link', { name: 'Gallery', exact: true }).click()
+  await page.getByRole('link', { name: 'Private gallery', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Upload images' })).toBeEnabled()
   await expect(page.locator('.uploads li')).toHaveCount(0)
 })

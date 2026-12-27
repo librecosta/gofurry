@@ -2,9 +2,10 @@ import type { ComponentProps } from 'react'
 import { FolderIcon } from '@phosphor-icons/react/dist/csr/Folder'
 import { ImagesSquareIcon } from '@phosphor-icons/react/dist/csr/ImagesSquare'
 import { copy, type Locale } from '../../i18n/preferences'
-import { IconButton } from '../../ui/components/Button'
-import { NavigationItem } from '../../ui/components/Layout'
-import { Tooltip } from '../../ui/components/Tooltip'
+import { IconButton } from '../../ui/actions/Actions'
+import { NavItem } from '../../ui/navigation/SidebarNavigation'
+import { Tooltip } from '../../ui/floating/Tooltip'
+import styles from './GalleryRail.module.scss'
 import { galleryText } from './folders/gallery-text'
 
 export function GalleryRail({
@@ -15,17 +16,16 @@ export function GalleryRail({
 }: {
   locale: Locale
   inFolder: boolean
-  all: Pick<ComponentProps<'a'>, 'href' | 'onClick'>
+  all: Pick<ComponentProps<'a'>, 'onClick'> & { href: string }
   expand?: () => void
 }) {
   const text = galleryText[locale]
   return (
-    <nav aria-label={copy[locale].gallery}>
-      <NavigationItem compact {...all} selected={!inFolder} icon={<ImagesSquareIcon weight="duotone" />}>
-        {text.all}
-      </NavigationItem>
+    <nav className={styles.rail} aria-label={copy[locale].gallery}>
+      <NavItem {...all} current={!inFolder} label={text.all} icon={ImagesSquareIcon} />
       <Tooltip label={text.folders} side="right">
         <IconButton
+          size="lg"
           data-folder-rail=""
           aria-label={text.folders}
           aria-current={inFolder ? 'page' : undefined}

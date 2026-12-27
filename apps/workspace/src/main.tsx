@@ -1,6 +1,7 @@
 import { lazy, StrictMode, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import './styles/globals.scss'
+import './styles/foundations/_index.scss'
 import { App } from './app/App'
 
 const Lab =

@@ -1,0 +1,13 @@
+.rail {
+  display: grid;
+  gap: var(--nav-gap);
+  justify-items: center;
+  button[data-folder-rail] {
+    --symbol: var(--icon-18);
+    &[aria-current] {
+      --fill: var(--brand-soft);
+      --ink: var(--brand);
+      --over: var(--brand-soft);
+    }
+  }
+}
