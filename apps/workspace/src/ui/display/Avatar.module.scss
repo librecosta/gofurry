@@ -1,0 +1,142 @@
+@use '../actions/states';
+
+.avatar {
+  --page-background: var(--canvas);
+  block-size: var(--avatar-size);
+  color: var(--text-secondary);
+  > svg {
+    display: block;
+    width: 60%;
+    height: 60%;
+    margin: 20%;
+  }
+}
+
+.group {
+  --overlap: calc(var(--diameter) * var(--avatar-overlap, 0));
+  display: inline-flex;
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  align-items: center;
+  flex-wrap: wrap;
+  vertical-align: middle;
+  gap: var(--gap-4) var(--avatar-gap, var(--gap-4));
+  padding-inline-start: var(--overlap);
+  &:focus-visible {
+    @include states.focus;
+  }
+}
+
+.face {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  inline-size: var(--diameter);
+  block-size: var(--diameter);
+  margin-inline-start: calc(-1 * var(--overlap));
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: var(--surface-background);
+  outline: var(--avatar-separator, 0px) solid var(--surface-background);
+}
+
+button.face,
+button.row {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  &:focus-visible {
+    z-index: 1;
+    @include states.focus;
+  }
+}
+
+.more {
+  inline-size: auto;
+  min-inline-size: var(--diameter);
+  padding-inline: var(--gap-4);
+  font: var(--font-caption);
+  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+  background-color: var(--selected);
+  transition: background-color var(--motion-fast) var(--ease-out);
+  @media (hover: hover) {
+    &:hover {
+      background-color: var(--divider);
+    }
+  }
+  &[aria-expanded='true'],
+  &:active {
+    background-color: var(--active);
+  }
+}
+@media (pointer: coarse) {
+  button.face {
+    // Reserve the extra space without enlarging the image.
+    --extra: max(0px, (var(--control-xl) - var(--diameter)) / 2);
+    margin-block: var(--extra);
+    --extra-inline: max(0px, var(--control-xs) - var(--diameter));
+    margin-inline-end: max(0px, var(--control-xs) - var(--diameter) + var(--overlap));
+    &::after {
+      content: '';
+      position: absolute;
+      inset: calc(-1 * var(--extra)) 0;
+      inset-inline-end: calc(-1 * var(--extra-inline));
+    }
+  }
+}
+
+.scroll > [role='region'] {
+  height: auto;
+  max-block-size: min(260px, max(80px, var(--available-height) - 88px));
+  overscroll-behavior: contain;
+}
+.members {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap-2);
+  padding-inline-end: var(--gap-12);
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-10);
+  padding: var(--gap-6);
+  color: var(--text-primary);
+  font: var(--font-control);
+  text-align: start;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+}
+button.row {
+  transition: background-color var(--motion-fast) var(--ease-out);
+  @media (hover: hover) {
+    &:hover {
+      background-color: var(--action-ghost-hover);
+    }
+  }
+  &:active {
+    background-color: var(--action-ghost-active);
+  }
+  &:focus-visible {
+    outline-offset: -2px;
+  }
+}
+.identity {
+  display: grid;
+  min-inline-size: 0;
+}
+.name,
+.subtitle {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.subtitle {
+  font: var(--font-caption);
+  color: var(--text-secondary);
+}

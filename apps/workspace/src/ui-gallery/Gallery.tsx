@@ -63,6 +63,8 @@ import { TabsIcon } from '@phosphor-icons/react/dist/csr/Tabs'
 import { TabsSamples, BreadcrumbSamples } from './NavigationSamples'
 import { TreeStructureIcon } from '@phosphor-icons/react/dist/csr/TreeStructure'
 import { TagIcon } from '@phosphor-icons/react/dist/csr/Tag'
+import { UserCircleIcon } from '@phosphor-icons/react/dist/csr/UserCircle'
+import { AvatarSamples } from './AvatarSamples'
 import { DataDisplaySamples } from './DataDisplaySamples'
 import { PaginationSamples } from './PaginationSamples'
 import { TreePickerSamples } from './TreePickerSamples'
@@ -158,7 +160,10 @@ const groups = [
   {
     en: 'Data display',
     zh: '数据展示',
-    pages: [['data-display', 'Badge, Status & Tag', '徽标、状态与标签', TagIcon]],
+    pages: [
+      ['data-display', 'Badge, Status & Tag', '徽标、状态与标签', TagIcon],
+      ['avatar', 'Avatar', '头像', UserCircleIcon],
+    ],
   },
   {
     en: 'Feedback',
@@ -231,6 +236,7 @@ export default function Gallery() {
       'tree-picker',
       'pagination',
       'data-display',
+      'avatar',
       'toast',
       'inline-notice',
       'tooltip',
@@ -335,6 +341,8 @@ export default function Gallery() {
     <BreadcrumbSamples zh={zh} />
   ) : key === 'sidebar-navigation' ? (
     <SidebarSamples zh={zh} />
+  ) : key === 'avatar' ? (
+    <AvatarSamples locale={locale} />
   ) : key === 'data-display' ? (
     <DataDisplaySamples locale={locale} />
   ) : key === 'pagination' ? (

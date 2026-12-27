@@ -120,51 +120,27 @@ test.describe('Workspace UI Gallery Data display', () => {
       },
     )
     test(
-      theme + ' both tag treatments match across canvas, cards and dense rows at all widths',
+      theme + ' tags stay Neutral Soft on canvas, cards and dense rows at all widths',
       async ({ page: p }) => {
         await open(p, theme)
-        const a = group(p, 'A · Neutral Soft'),
-          b = group(p, 'B · Subtle Outline')
-        const geometry = (root: Locator) =>
-          root.getByRole('group').evaluateAll(groups =>
-            groups.map(g => {
-              const frame = g.getBoundingClientRect()
-              return [
-                frame.width,
-                getComputedStyle(g).gap,
-                ...Array.from(g.children, tag => {
-                  const rect = tag.getBoundingClientRect(),
-                    style = getComputedStyle(tag)
-                  return [
-                    tag.textContent,
-                    rect.x - frame.x,
-                    rect.y - frame.y,
-                    rect.width,
-                    rect.height,
-                    style.font,
-                    style.color,
-                    style.padding,
-                    style.borderRadius,
-                  ]
-                }),
-              ]
-            }),
-          )
-        await expect(a.locator('button,a,[tabindex="0"]')).toHaveCount(0)
-        await expect(a.getByRole('group')).toHaveCount(4)
-        const plain = a.locator('span[data-size]').first()
-        const outlined = b.locator('span[data-size]').first()
-        await expect(plain).toHaveCSS('border-color', 'rgba(0, 0, 0, 0)')
-        await expect(outlined).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
-        await expect(outlined).not.toHaveCSS('border-color', 'rgba(0, 0, 0, 0)')
-        await expect(plain).toHaveCSS('height', '26px')
-        await expect(a.locator('span[data-size=sm]').first()).toHaveCSS('height', '22px')
+        const samples = p.locator('article section').nth(2)
+        await expect(samples.locator('button, a, [tabindex="0"], h3')).toHaveCount(0)
+        await expect(samples.getByRole('group')).toHaveCount(4)
+        const categories = group(p, 'Categories')
+        await expect(categories.locator('span[data-size]')).toHaveCount(12)
+        const tags = samples.locator('span[data-size]')
+        const colors = await tags.evaluateAll(els =>
+          Array.from(new Set(els.map(el => getComputedStyle(el).backgroundColor))),
+        )
+        expect(colors).toEqual([theme === 'light' ? 'rgb(232, 234, 237)' : 'rgb(56, 59, 65)'])
+        await expect(tags.first()).toHaveCSS('border-width', '0px')
+        await expect(tags.first()).toHaveCSS('height', '26px')
+        await expect(tags.last()).toHaveCSS('height', '22px')
         for (const width of [1440, 1280, 960, 390]) {
           await p.setViewportSize({ width, height: 860 })
-          expect(await geometry(a)).toEqual(await geometry(b))
           await fits(p)
         }
-        expect((await box(a.getByRole('group').first())).height).toBeGreaterThan(52)
+        expect((await box(categories)).height).toBeGreaterThan(52)
       },
     )
   }

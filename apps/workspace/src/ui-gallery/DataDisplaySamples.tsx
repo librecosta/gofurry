@@ -134,28 +134,26 @@ const files = [
   { name: 'Fuji.jpg', items: tags(['Landscape', 'Photography', '富士山']) },
 ]
 
-function Comparison({ locale }: Sample) {
+function Tags({ locale }: Sample) {
+  const zh = locale === 'zh'
   return (
     <section>
       <h2>Tag</h2>
       <div className={styles.pair}>
-        {['A · Neutral Soft', 'B · Subtle Outline'].map((name, i) => (
-          <div key={name} className={i === 1 ? styles.outline : undefined} role="group" aria-label={name}>
-            <h3 className={layout.label}>{name}</h3>
-            <TagGroup items={subjects} locale={locale} />
-            <Card className={styles.card} variant="surface">
-              <TagGroup items={collection} locale={locale} />
-            </Card>
-            <div className={styles.files}>
-              {files.map(file => (
-                <div key={file.name}>
-                  <span>{file.name}</span>
-                  <TagGroup size="sm" items={file.items} locale={locale} />
-                </div>
-              ))}
+        <div className={layout.stack}>
+          <TagGroup label={zh ? '内容分类' : 'Categories'} items={subjects} locale={locale} />
+          <Card variant="surface">
+            <TagGroup label={zh ? '合集' : 'Collection'} items={collection} locale={locale} />
+          </Card>
+        </div>
+        <div className={styles.files}>
+          {files.map(file => (
+            <div key={file.name}>
+              <span>{file.name}</span>
+              <TagGroup size="sm" label={file.name} items={file.items} locale={locale} />
             </div>
-          </div>
-        ))}
+          ))}
+        </div>
       </div>
     </section>
   )
@@ -294,7 +292,7 @@ export function DataDisplaySamples(props: Sample) {
     <article className={layout.page + ' ' + styles.samples}>
       <h1>Badge, Status &amp; Tag</h1>
       <Marks {...props} />
-      <Comparison {...props} />
+      <Tags {...props} />
       <Groups {...props} />
       <Divider decorative subtle />
       <Metadata {...props} />

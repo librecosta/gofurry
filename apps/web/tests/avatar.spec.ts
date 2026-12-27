@@ -30,7 +30,7 @@ async function rect(node: Locator) {
 }
 
 test('Avatar uses the approved Amber Wolf original for missing and broken images in all shapes', async ({ page }) => {
-  const svg = await readFile(new URL('../src/main/ui/avatar/amber.svg', import.meta.url))
+  const svg = await readFile(new URL('./amber.svg', import.meta.resolve('@gofurry/account/avatar')))
   expect(createHash('sha256').update(svg).digest('hex')).toBe('90de3d8b3c6c043cc7e7686aa7635cc94840c511866c9ff183c8635fe9a68671')
   await visit(page)
   for (const [shape, radius] of [['square', '0px'], ['soft-square', '12%'], ['circle', '50%']]) {

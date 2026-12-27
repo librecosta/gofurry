@@ -11,10 +11,10 @@
   max-inline-size: min(100%, 240px);
   box-sizing: border-box;
   block-size: var(--chip-height);
-  padding: 0 calc(var(--pad) - 1px);
-  border: 1px solid var(--tag-edge, transparent);
+  padding: 0 var(--pad);
+  border: 0;
   border-radius: var(--radius-sm);
-  background-color: var(--tag-fill, var(--selected));
+  background-color: var(--selected);
   color: var(--text-primary);
   font: var(--font-body);
 
@@ -40,7 +40,8 @@
     }
   }
   @media (forced-colors: active) {
-    border-color: CanvasText;
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
   }
 }
 

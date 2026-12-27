@@ -19,6 +19,7 @@ export default defineConfig({
     'tree-picker.hmr.spec.ts',
     'pagination.hmr.spec.ts',
     'data-display.hmr.spec.ts',
+    'workspace-avatar.hmr.spec.ts',
     'avatar.spec.ts',
     'account.spec.ts',
   ],

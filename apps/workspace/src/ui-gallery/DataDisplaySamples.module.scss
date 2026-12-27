@@ -54,15 +54,9 @@
 .marks section:first-child .line > div {
   column-gap: var(--gap-8);
 }
-.outline {
-  --tag-fill: transparent;
-  --tag-edge: var(--divider);
-}
-.card {
-  margin-block: var(--gap-12);
-}
 .files {
   display: grid;
+  align-content: start;
   gap: var(--gap-6);
   > div {
     grid-template-columns: 84px minmax(0, 1fr);

@@ -175,7 +175,13 @@ Use [Button and IconButton](../apps/workspace/src/ui/actions/Actions.tsx) for op
 - Use [Badge](../apps/workspace/src/ui/display/Badge.tsx) for short, noninteractive attributes. Prefer Neutral Soft. Reserve Solid for emphasis and Subtle for compact text. Use brand sparingly and info, success, warning or danger only for their meaning. SM and MD are 18 and 22 px high. Only counts use a full radius. Hide zero unless showZero is set and expose the full count above max.
 - StatusDot pairs a static 6 or 8 px mark with ordinary text. Give an isolated dot an accessible name. Do not use it for focus or automatic announcements.
 - Use [Tag](../apps/workspace/src/ui/display/Tag.tsx) for content metadata. Use plain text, an action button or a separate named removal control. Preserve the full label and show a Tooltip only on truncation. Keep editing chips in MultiSelect and applied filters in FilterChip.
-- TagGroup wraps stable IDs in source order. Use maxVisible for a count limit and a +N Popover with a bounded ScrollArea. On removal, move focus to a surviving action or the group. Compare Neutral Soft and Subtle Outline in #data-display. **Tag appearance awaits owner review.**
+- TagGroup wraps stable IDs in source order. Use maxVisible for a count limit and a +N Popover with a bounded ScrollArea. On removal, move focus to a surviving action or the group. Use Neutral Soft for all content tags, including dense rows and cards. Review #data-display.
+
+### Avatars
+
+- [Avatar](../apps/workspace/src/ui/display/Avatar.tsx) uses the shared [account renderer](../packages/account/avatar.tsx), its original Amber artwork and AvatarImages candidates at 64, 256 and 512 px. XS through 2XL use 20, 24, 32, 40, 56 and 80 px. Default to MD Circle. Soft Square uses 12% corners. Square shows the full square.
+- Reserve a neutral frame while loading. Use Amber for missing or failed images and the User icon only for explicit anonymous identities. Supply alt for an independent identity and omit it beside the same name. Put actions and focus on a named button or link.
+- [AvatarGroup](../apps/workspace/src/ui/display/AvatarGroup.tsx) preserves member order. maxVisible counts people only. The separate +N opens remaining members in a scrollable Popover. Rows are read-only unless the caller provides a member action. Compare Stacked with the nearest surface color between faces and Separated with a 4 px gap in #avatar. The arrangement remains undecided.
 
 ## Interaction and review
 
