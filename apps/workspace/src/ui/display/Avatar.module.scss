@@ -13,14 +13,18 @@
 }
 
 .group {
-  --overlap: calc(var(--diameter) * var(--avatar-overlap, 0));
+  --overlap: calc(var(--diameter) * 0.2);
+  --separator: 2px;
+  &:is([data-size='xs'], [data-size='sm']) {
+    --separator: 1px;
+  }
   display: inline-flex;
   max-inline-size: 100%;
   min-inline-size: 0;
   align-items: center;
   flex-wrap: wrap;
   vertical-align: middle;
-  gap: var(--gap-4) var(--avatar-gap, var(--gap-4));
+  row-gap: var(--gap-4);
   padding-inline-start: var(--overlap);
   &:focus-visible {
     @include states.focus;
@@ -40,7 +44,7 @@
   border: 0;
   border-radius: var(--radius-full);
   background: var(--surface-background);
-  outline: var(--avatar-separator, 0px) solid var(--surface-background);
+  outline: var(--separator) solid var(--surface-background);
 }
 
 button.face,

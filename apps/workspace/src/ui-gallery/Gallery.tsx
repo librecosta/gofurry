@@ -64,6 +64,8 @@ import { TabsSamples, BreadcrumbSamples } from './NavigationSamples'
 import { TreeStructureIcon } from '@phosphor-icons/react/dist/csr/TreeStructure'
 import { TagIcon } from '@phosphor-icons/react/dist/csr/Tag'
 import { UserCircleIcon } from '@phosphor-icons/react/dist/csr/UserCircle'
+import { ChartBarHorizontalIcon } from '@phosphor-icons/react/dist/csr/ChartBarHorizontal'
+import { ProgressSamples } from './ProgressSamples'
 import { AvatarSamples } from './AvatarSamples'
 import { DataDisplaySamples } from './DataDisplaySamples'
 import { PaginationSamples } from './PaginationSamples'
@@ -163,6 +165,7 @@ const groups = [
     pages: [
       ['data-display', 'Badge, Status & Tag', '徽标、状态与标签', TagIcon],
       ['avatar', 'Avatar', '头像', UserCircleIcon],
+      ['progress', 'Progress', '进度与容量', ChartBarHorizontalIcon],
     ],
   },
   {
@@ -237,6 +240,7 @@ export default function Gallery() {
       'pagination',
       'data-display',
       'avatar',
+      'progress',
       'toast',
       'inline-notice',
       'tooltip',
@@ -341,6 +345,8 @@ export default function Gallery() {
     <BreadcrumbSamples zh={zh} />
   ) : key === 'sidebar-navigation' ? (
     <SidebarSamples zh={zh} />
+  ) : key === 'progress' ? (
+    <ProgressSamples locale={locale} />
   ) : key === 'avatar' ? (
     <AvatarSamples locale={locale} />
   ) : key === 'data-display' ? (

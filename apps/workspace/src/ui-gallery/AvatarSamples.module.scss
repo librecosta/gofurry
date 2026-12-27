@@ -4,16 +4,12 @@
   gap: var(--gap-20);
   h1,
   h2,
-  h3,
   figure {
     margin: 0;
   }
   h2 {
     font: var(--font-title-sm);
     color: var(--text-strong);
-  }
-  h3 {
-    font: var(--font-label);
   }
   section {
     display: grid;
@@ -62,14 +58,6 @@
   > span {
     flex: none;
     inline-size: 92px;
-  }
-}
-.stacked {
-  --avatar-overlap: 0.2;
-  --avatar-gap: 0px;
-  --avatar-separator: 2px;
-  &[data-size='sm'] {
-    --avatar-separator: 1px;
   }
 }
 .details {

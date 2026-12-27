@@ -1,0 +1,77 @@
+.track {
+  display: flex;
+  inline-size: 100%;
+  min-inline-size: 0;
+  block-size: 5px;
+  border-radius: var(--radius-full);
+  overflow: hidden;
+  background-color: var(--divider);
+  color: var(--progress-fill, var(--text-primary));
+
+  &[data-size='sm'] {
+    block-size: 3px;
+  }
+  &[data-size='lg'] {
+    block-size: 8px;
+  }
+  &[data-status='paused'] {
+    color: var(--text-muted);
+  }
+  &[data-status='disabled'] {
+    color: var(--text-disabled);
+  }
+  &[data-status='success'] {
+    color: var(--success);
+  }
+  &[data-tone='warning'] {
+    color: var(--warning);
+  }
+  &:is([data-tone='critical'], [data-tone='full'], [data-status='error']) {
+    color: var(--danger);
+  }
+
+  > span {
+    flex: none;
+    background-color: currentColor;
+  }
+  @media (forced-colors: active) {
+    forced-color-adjust: none;
+    background-color: Canvas;
+    outline: 1px solid CanvasText;
+    &[data-tone],
+    &[data-status] {
+      color: Highlight;
+    }
+  }
+}
+.fill,
+.pending {
+  border-radius: inherit;
+}
+.fill {
+  width: 100%;
+  &[data-smooth] {
+    transition: transform var(--motion-normal) linear;
+  }
+}
+.pending {
+  width: 30%;
+  // 30% segment, 70% travel. Center it when motion is off.
+  transform: translateX(calc(350% / 3));
+  @media (prefers-reduced-motion: no-preference) {
+    [data-status='running'] > & {
+      animation: travel 1500ms ease-in-out infinite alternate;
+    }
+  }
+}
+@keyframes travel {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(calc(700% / 3));
+  }
+}
+.reserved {
+  opacity: 0.5;
+}

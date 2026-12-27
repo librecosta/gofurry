@@ -181,7 +181,14 @@ Use [Button and IconButton](../apps/workspace/src/ui/actions/Actions.tsx) for op
 
 - [Avatar](../apps/workspace/src/ui/display/Avatar.tsx) uses the shared [account renderer](../packages/account/avatar.tsx), its original Amber artwork and AvatarImages candidates at 64, 256 and 512 px. XS through 2XL use 20, 24, 32, 40, 56 and 80 px. Default to MD Circle. Soft Square uses 12% corners. Square shows the full square.
 - Reserve a neutral frame while loading. Use Amber for missing or failed images and the User icon only for explicit anonymous identities. Supply alt for an independent identity and omit it beside the same name. Put actions and focus on a named button or link.
-- [AvatarGroup](../apps/workspace/src/ui/display/AvatarGroup.tsx) preserves member order. maxVisible counts people only. The separate +N opens remaining members in a scrollable Popover. Rows are read-only unless the caller provides a member action. Compare Stacked with the nearest surface color between faces and Separated with a 4 px gap in #avatar. The arrangement remains undecided.
+- [AvatarGroup](../apps/workspace/src/ui/display/AvatarGroup.tsx) preserves member order. maxVisible counts people only. The separate +N opens remaining members in a scrollable Popover. Rows are read-only unless the caller provides a member action. Use Stacked with 20% overlap and a 2 px separator in the enclosing surface color (1 px at XS and SM). Keep focused members above their neighbors. Review #avatar.
+
+### Tasks and capacity
+
+- [ProgressBar](../apps/workspace/src/ui/feedback/Progress.tsx) describes one task with a name and external status text. Use 3, 5 (default) or 8 px. Keep percentages outside the rail. Clamp finite values to the scale. Treat invalid readings as empty. Update over 150 ms and snap at reset or completion. Key a new task by its identity.
+- Indeterminate work has no numeric value. Use a single 30% segment, stationary for reduced motion. Keep the measured amount on failure. A completed transfer can still await confirmation. Reserve NavigationProgress for navigation.
+- UsageBar is one meter. Show used then reserved, capped at the limit. Name actual amounts and available space separately. Leave unknown or invalid capacity to the caller. Combined occupancy gives warning at 80%, critical at 95% and full at 100%. A tone override is visual only. Use Compact in small summaries and Detailed where the reservation breakdown matters.
+- Compare Neutral and Brand running fills at #progress. The choice remains open. Simulation, pause, retry and cancellation belong to the Gallery.
 
 ## Interaction and review
 

@@ -109,38 +109,30 @@ function Groups({ locale, select }: { locale: Locale; select: (member: AvatarMem
     <section>
       <h2>AvatarGroup</h2>
       <div className={styles.pair}>
-        {['A · Stacked', 'B · Separated'].map((title, index) => {
-          const shared = { locale, className: index === 0 ? styles.stacked : undefined }
-          return (
-            <div key={title} className={layout.stack}>
-              <h3>{title}</h3>
-              <div className={styles.line}>
-                <span>MD · {zh ? '页面' : 'Canvas'}</span>
-                <AvatarGroup
-                  {...shared}
-                  label={title + ' MD'}
-                  members={members.slice(0, 8)}
-                  maxVisible={4}
-                  onMemberClick={select}
-                />
-              </div>
-              <Card size="sm" variant="surface" padding="none">
-                <div className={styles.line}>
-                  <span>LG · {zh ? '卡片' : 'Card'}</span>
-                  <AvatarGroup {...shared} label={title + ' LG'} size="lg" members={members.slice(0, 5)} />
-                </div>
-              </Card>
-              <div className={styles.line} data-surface="subtle">
-                <span>SM · {zh ? '次级' : 'Subtle'}</span>
-                <AvatarGroup {...shared} label={title + ' SM'} size="sm" members={members.slice(0, 3)} />
-              </div>
-              <FloatingSurface className={styles.line}>
-                <span>MD · {zh ? '浮层' : 'Floating'}</span>
-                <AvatarGroup {...shared} label={title + ' Floating'} members={members.slice(0, 4)} />
-              </FloatingSurface>
-            </div>
-          )
-        })}
+        <div className={styles.line}>
+          <span>MD · {zh ? '页面' : 'Canvas'}</span>
+          <AvatarGroup
+            locale={locale}
+            label="AvatarGroup MD"
+            members={members.slice(0, 8)}
+            maxVisible={4}
+            onMemberClick={select}
+          />
+        </div>
+        <Card size="sm" variant="surface" padding="none">
+          <div className={styles.line}>
+            <span>LG · {zh ? '卡片' : 'Card'}</span>
+            <AvatarGroup locale={locale} label="AvatarGroup LG" size="lg" members={members.slice(0, 5)} />
+          </div>
+        </Card>
+        <div className={styles.line} data-surface="subtle">
+          <span>SM · {zh ? '次级' : 'Subtle'}</span>
+          <AvatarGroup locale={locale} label="AvatarGroup SM" size="sm" members={members.slice(0, 3)} />
+        </div>
+        <FloatingSurface className={styles.line}>
+          <span>MD · {zh ? '浮层' : 'Floating'}</span>
+          <AvatarGroup locale={locale} label="AvatarGroup Floating" members={members.slice(0, 4)} />
+        </FloatingSurface>
       </div>
     </section>
   )

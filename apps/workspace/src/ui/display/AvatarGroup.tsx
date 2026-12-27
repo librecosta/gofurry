@@ -21,7 +21,6 @@ export type AvatarGroupProps = {
   maxVisible?: number
   locale?: Locale
   onMemberClick?: (member: AvatarMember) => void
-  className?: string
 }
 
 function MemberRow({
@@ -72,7 +71,6 @@ export function AvatarGroup({
   maxVisible = members.length,
   locale = 'en',
   onMemberClick,
-  className,
 }: AvatarGroupProps) {
   const group = useRef<HTMLDivElement>(null)
   const focused = useRef<HTMLElement | null>(null)
@@ -101,7 +99,7 @@ export function AvatarGroup({
         role="group"
         aria-label={label}
         ref={group}
-        className={[styles.group, className].filter(Boolean).join(' ')}
+        className={styles.group}
         data-size={size}
         style={{ '--diameter': avatarSizes[size] + 'px' } as CSSProperties}
         tabIndex={-1}

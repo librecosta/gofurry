@@ -129,9 +129,10 @@ test.describe('Workspace UI Gallery Avatar', () => {
   })
   for (const theme of ['light', 'dark']) {
     test(
-      theme + ' pairs keep identical content, alignment and surface-specific separators',
+      theme + ' stacked avatars keep their diameter, overlap and surface separators',
       async ({ page: p }) => {
         await open(p, theme)
+        await expect(p.locator('article section').nth(3).getByRole('group')).toHaveCount(4)
         for (const width of [1440, 1280, 960, 390]) {
           await p.setViewportSize({ width, height: 900 })
           const surfaces = new Set<string>()
@@ -141,45 +142,28 @@ test.describe('Workspace UI Gallery Avatar', () => {
             ['SM', 24, 3],
             ['Floating', 32, 4],
           ] as const) {
-            const pair = [group(p, 'A · Stacked ' + label), group(p, 'B · Separated ' + label)]
-            const [a, b] = await Promise.all(
-              pair.map(g =>
-                g.evaluate(el => {
-                  const faces = Array.from(el.querySelectorAll<HTMLElement>(':scope > [aria-label]'))
-                  const surface = el.closest('[data-surface]') ?? el.closest('[data-workspace-design]')!
-                  const { width, height } = el.parentElement!.getBoundingClientRect()
-                  const style = getComputedStyle(faces[0])
-                  return {
-                    width,
-                    height,
-                    surface: surface.getAttribute('data-surface') ?? 'canvas',
-                    bg: getComputedStyle(surface).backgroundColor,
-                    separator: style.outlineColor,
-                    line: style.outlineWidth,
-                    offset: faces[1].getBoundingClientRect().left - faces[0].getBoundingClientRect().left,
-                    items: faces.map(f => [
-                      f.ariaLabel,
-                      f.querySelector('img')?.src,
-                      f.offsetWidth,
-                      f.offsetHeight,
-                    ]),
-                  }
-                }),
-              ),
-            )
+            const a = await group(p, 'AvatarGroup ' + label).evaluate(el => {
+              const faces = Array.from(el.querySelectorAll<HTMLElement>(':scope > [aria-label]'))
+              const surface = el.closest('[data-surface]') ?? el.closest('[data-workspace-design]')!
+              const style = getComputedStyle(faces[0])
+              return {
+                surface: surface.getAttribute('data-surface') ?? 'canvas',
+                bg: getComputedStyle(surface).backgroundColor,
+                separator: style.outlineColor,
+                line: style.outlineWidth,
+                offset: faces[1].getBoundingClientRect().left - faces[0].getBoundingClientRect().left,
+                items: faces.map(f => [
+                  f.ariaLabel,
+                  f.querySelector('img')?.src,
+                  f.offsetWidth,
+                  f.offsetHeight,
+                ]),
+              }
+            })
             expect(a.items).toHaveLength(count + Number(label === 'MD'))
             expect(a.items.every(([, , w, h]) => w === diameter && h === diameter)).toBe(true)
             expect(new Set(a.items.slice(0, count).map(row => row[1])).size).toBe(count)
-            expect(b).toMatchObject({
-              width: a.width,
-              height: a.height,
-              items: a.items,
-              bg: a.bg,
-              surface: a.surface,
-              line: '0px',
-            })
             expect(a.offset).toBeCloseTo(diameter * 0.8, 1)
-            expect(b.offset).toBe(diameter + 4)
             expect(a.line).toBe(diameter === 24 ? '1px' : '2px')
             expect(a.separator).toBe(a.bg)
             surfaces.add(a.surface)
@@ -237,7 +221,7 @@ test.describe('Workspace UI Gallery Avatar', () => {
   })
   test('pointer, keyboard focus and tooltips work across overlapping members', async ({ page: p }) => {
     await open(p)
-    const faces = group(p, 'A · Stacked MD')
+    const faces = group(p, 'AvatarGroup MD')
     const first = button(faces, '北辰')
     const second = button(faces, 'Haru')
     const author = p.locator('article strong')
@@ -256,7 +240,7 @@ test.describe('Workspace UI Gallery Avatar', () => {
     await expect(second).toHaveCSS('z-index', '1')
     await p.keyboard.press('Enter')
     await expect(author).toHaveText('Haru')
-    const passive = group(p, 'A · Stacked LG')
+    const passive = group(p, 'AvatarGroup LG')
     await expect(passive.locator('button,a,[tabindex="0"]')).toHaveCount(0)
     await passive.getByRole('img', { name: 'Lumi' }).hover()
     await expect(p.getByRole('tooltip')).toHaveText('Lumi')
@@ -268,7 +252,7 @@ test.describe('Workspace UI Gallery Avatar', () => {
   test('overflow preserves order, scrolls, explains long names and restores focus', async ({ page: p }) => {
     await p.emulateMedia({ reducedMotion: 'reduce' })
     await open(p, 'dark')
-    const trigger = button(group(p, 'A · Stacked MD'), 'Show 4 more members')
+    const trigger = button(group(p, 'AvatarGroup MD'), 'Show 4 more members')
     const digit = await box(trigger.locator('span')),
       b = await box(trigger)
     expect(digit.x + digit.width / 2).toBeCloseTo(b.x + b.width / 2, 1)
@@ -282,7 +266,7 @@ test.describe('Workspace UI Gallery Avatar', () => {
     await p.keyboard.press('Escape')
     await expect(trigger).toBeFocused()
     await trigger.click()
-    const outside = button(group(p, 'B · Separated MD'), 'Lumi')
+    const outside = button(group(p, 'AvatarGroup MD'), 'Haru')
     await outside.click()
     await expect(outside).toBeFocused()
     await expect(dialog(p)).toHaveCount(0)
@@ -314,7 +298,7 @@ test.describe('Workspace UI Gallery Avatar', () => {
       isMobile: true,
     })
     await open(p, 'dark')
-    const faces = group(p, 'A · Stacked MD')
+    const faces = group(p, 'AvatarGroup MD')
     await button(faces, '小森').tap()
     await expect(p.locator('article strong')).toHaveText('小森')
     await button(faces, 'Show 4 more members').tap()

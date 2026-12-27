@@ -20,6 +20,7 @@ export default defineConfig({
     'pagination.hmr.spec.ts',
     'data-display.hmr.spec.ts',
     'workspace-avatar.hmr.spec.ts',
+    'progress.hmr.spec.ts',
     'avatar.spec.ts',
     'account.spec.ts',
   ],
