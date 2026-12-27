@@ -18,35 +18,9 @@ import { Menu, MenuItem, MenuSeparator } from '../ui/floating/Menu'
 import { Popover, PopoverClose } from '../ui/floating/Popover'
 import { Tooltip } from '../ui/floating/Tooltip'
 import type { Example } from './ListSamples'
-import { photos } from './previews/photos'
+import { files } from './previews/files'
 import styles from './ListSamples.module.scss'
 
-const files = (
-  [
-    ['Arctic Wolf — Winter Portrait.webp', '2.8 MB', '2026-12-21', 0],
-    ['Husky Reference 2026.png', '18.4 MB', '2026-12-20', 1],
-    ['Character Design Collection.jpg', '5.1 MB', '2026-12-18', 12, true],
-    ['北境雪原与灰狼.webp', '3.6 MB', '2026-12-15', 9],
-    ['表情设定参考资料与冬季服饰配色方案最终修订版.png', '122.6 MB', '2026-12-12', 6],
-    ['WinterLandscapeExpeditionNorthernLightsPanorama2026.webp', '4.2 MB', '2026-12-09', 7],
-    ['雪の森 · 冬の記憶.jpg', '6.8 MB', '2026-12-08', 10],
-    ['Midnight.png', '824 KB', '2026-12-07', 8],
-    ['Tundra.jpg', '1.2 MB', '2026-12-02', 3],
-    ['海岸线.webp', '3.1 MB', '2026-11-30', 5],
-    ['Hills.webp', '2.3 MB', '2026-11-27', 14],
-    ['冬日落霞.png', '8.5 MB', '2026-11-26', 11],
-    ['Sailing.jpg', '486 KB', '2026-11-25', 4],
-    ['松林.webp', '4.9 MB', '2026-11-24', 15],
-    ['달빛.png', '8.1 MB', '2026-11-23', 2],
-  ] as const
-).map(([name, bytes, date, image, disabled]) => ({
-  name,
-  bytes,
-  date,
-  disabled,
-  id: photos[image].name,
-  src: photos[image].src,
-}))
 const initial = files.slice(0, 10)
 type FileRow = (typeof files)[number]
 
@@ -297,80 +271,62 @@ export function FileSelectionSample({ zh, onAction }: Example) {
           </div>
         )}
       </div>
-      <div className={styles.pair}>
-        {['A · Persistent', 'B · Contextual'].map((label, index) => (
-          <div
-            key={label}
-            role="group"
-            aria-label={label}
-            className={index && !selecting ? styles.contextual : undefined}
-          >
-            <h3>{label}</h3>
-            <List aria-label={zh ? '图片文件' : 'Image files'}>
-              {loaded.map(file => {
-                const { name, bytes, date, src, disabled } = file
-                const report = (action: string) => onAction(action + ' · ' + name)
-                const checked = picked.has(file.id)
-                return (
-                  <ListItem
-                    key={file.id}
-                    title={name}
-                    disabled={disabled}
-                    selection={
-                      <Checkbox
-                        className={styles.pick}
-                        size="sm"
-                        aria-label={(zh ? '选择 ' : 'Select ') + name}
-                        disabled={disabled}
-                        checked={checked}
-                        onCheckedChange={(_, details) =>
-                          choose(file, details.event instanceof MouseEvent && details.event.shiftKey)
-                        }
-                      />
-                    }
-                    selected={checked}
-                    aria-pressed={selecting ? checked : undefined}
-                    leading={<img className={styles.thumb} width={28} height={28} src={src} alt="" />}
-                    onClick={event => {
-                      if (selecting || event.ctrlKey || event.metaKey || event.shiftKey)
-                        choose(file, event.shiftKey)
-                      else report(zh ? '已打开' : 'Opened')
-                    }}
-                    metadata={
-                      <span className={styles.fileInfo}>
-                        <span>{bytes}</span>
-                        <time dateTime={date}>{date}</time>
-                      </span>
-                    }
-                    menu={{
-                      label: (zh ? '更多操作 ' : 'More actions for ') + name,
-                      children: (
-                        <>
-                          {actions.map(([label, Icon]) => (
-                            <MenuItem
-                              key={label}
-                              icon={<Icon />}
-                              label={label}
-                              onClick={() => report(label)}
-                            />
-                          ))}
-                          <MenuSeparator />
-                          <MenuItem
-                            tone="danger"
-                            icon={<TrashIcon />}
-                            label={remove}
-                            onClick={() => report(remove)}
-                          />
-                        </>
-                      ),
-                    }}
-                  />
-                )
-              })}
-            </List>
-          </div>
-        ))}
-      </div>
+      <List aria-label={zh ? '图片文件' : 'Image files'}>
+        {loaded.map(file => {
+          const { name, bytes, date, src, disabled } = file
+          const report = (action: string) => onAction(action + ' · ' + name)
+          const checked = picked.has(file.id)
+          return (
+            <ListItem
+              key={file.id}
+              title={name}
+              disabled={disabled}
+              selection={
+                <Checkbox
+                  size="sm"
+                  aria-label={(zh ? '选择 ' : 'Select ') + name}
+                  disabled={disabled}
+                  checked={checked}
+                  onCheckedChange={(_, details) =>
+                    choose(file, details.event instanceof MouseEvent && details.event.shiftKey)
+                  }
+                />
+              }
+              selected={checked}
+              aria-pressed={selecting ? checked : undefined}
+              leading={<img className={styles.thumb} width={28} height={28} src={src} alt="" />}
+              onClick={event => {
+                if (selecting || event.ctrlKey || event.metaKey || event.shiftKey)
+                  choose(file, event.shiftKey)
+                else report(zh ? '已打开' : 'Opened')
+              }}
+              metadata={
+                <span className={styles.fileInfo}>
+                  <span>{bytes}</span>
+                  <time dateTime={date}>{date}</time>
+                </span>
+              }
+              menu={{
+                label: (zh ? '更多操作 ' : 'More actions for ') + name,
+                children: (
+                  <>
+                    {actions.map(([label, Icon]) => (
+                      <MenuItem key={label} icon={<Icon />} label={label} onClick={() => report(label)} />
+                    ))}
+                    <MenuSeparator />
+                    <MenuItem
+                      tone="danger"
+                      icon={<TrashIcon />}
+                      label={remove}
+                      onClick={() => report(remove)}
+                    />
+                  </>
+                ),
+              }}
+            />
+          )
+        })}
+      </List>
       <div className={styles.footer}>
         <LoadMore
           shown={appended ? loaded.length : undefined}

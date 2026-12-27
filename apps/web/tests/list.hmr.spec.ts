@@ -7,8 +7,8 @@ async function open(page: Page, theme = 'light') {
 }
 // ContextMenu hides the background from assistive technology while we inspect its visual state.
 const resources = (page: Page) => page.locator('article > section:has([aria-label="List scenario"])')
-const group = (page: Page, i = 0) => resources(page).locator('ul').nth(i)
-const row = (page: Page, index: number, side = 0) => group(page, side).locator('li').nth(index)
+const group = (page: Page) => resources(page).locator('ul')
+const row = (page: Page, index: number) => group(page).locator('li').nth(index)
 const pick = (page: Page, name: string) => page.getByRole('radio', { name, exact: true }).click()
 const toast = (page: Page) => page.locator('[data-toast]')
 const size = (loc: Locator) =>
@@ -77,83 +77,50 @@ test.describe('Workspace List', () => {
   })
 
   for (const theme of ['light', 'dark']) {
-    test(
-      theme + ' keeps inset dividers and row density on every surface, including both selection samples',
-      async ({ page }) => {
-        await open(page, theme)
-        await expect(page.locator('article')).not.toContainText('A · Clean')
-        await expect(page.locator('article')).not.toContainText('B · Subtle Divider')
-        const read = (panel: Locator) =>
-          panel.locator('li').evaluateAll(nodes =>
-            nodes.map(li => {
-              const origin = li.parentElement!.getBoundingClientRect()
-              const bounds = li.getBoundingClientRect()
-              const parts = [
-                li,
-                ...li.querySelectorAll(
-                  'img,time,button,[role=checkbox],[role=progressbar],[class*="_title_"]',
-                ),
-              ]
-              return {
-                text: li.textContent,
-                selected: li.hasAttribute('data-selected'),
-                fill: getComputedStyle(li).backgroundColor,
-                layout: parts.map(el => {
-                  const box = el.getBoundingClientRect(),
-                    css = getComputedStyle(el)
-                  return [
-                    box.width ? box.x - origin.x : null,
-                    box.height ? box.y - origin.y : null,
-                    box.width,
-                    box.height,
-                    css.font,
-                    css.padding,
-                    el.getAttribute('src'),
-                  ]
-                }),
-                height: bounds.height,
-                step: bounds.y - origin.y,
-              }
-            }),
-          )
-        for (const [scene, count, height] of [
-          ['Files', 10, 40],
-          ['People', 6, 52],
-          ['Tasks', 7, 32],
-          ['Card', 5, 40],
-        ] as const) {
-          await pick(page, scene)
-          await page.mouse.move(1, 1)
-          for (const width of [1440, 1280, 960, 390]) {
-            await page.setViewportSize({ width, height: 980 })
-            const a = await read(group(page))
-            expect(a).toHaveLength(count)
-            expect(a.every((r, i) => r.height === height && r.step === i * (height + 2))).toBe(true)
-            if (scene === 'Files') {
-              expect(a).toEqual(await read(group(page, 1)))
-              const positions = await page
-                .locator('article [role=group]:has(ul)')
-                .evaluateAll(els => els.map(el => el.getBoundingClientRect().y))
-              expect(positions[0] === positions[1]).toBe(width >= 1280)
+    test(theme + ' keeps inset dividers and row density on every surface', async ({ page }) => {
+      await open(page, theme)
+      await expect(page.locator('article')).not.toContainText('A · Clean')
+      await expect(page.locator('article')).not.toContainText('B · Subtle Divider')
+      const read = (panel: Locator) =>
+        panel.locator('li').evaluateAll(nodes =>
+          nodes.map(li => {
+            const origin = li.parentElement!.getBoundingClientRect()
+            const bounds = li.getBoundingClientRect()
+            return {
+              height: bounds.height,
+              step: bounds.y - origin.y,
             }
-            await fits(page)
-          }
-          const rule = (item: Locator) =>
-            item.evaluate(el => {
-              const line = getComputedStyle(el, '::before')
-              return [line.content, line.height, line.top, line.backgroundColor]
-            })
-          expect((await rule(row(page, 0)))[0]).toBe('none')
-          const divider = await rule(row(page, 3))
-          expect(divider.slice(1, 3)).toEqual(['1px', '-2px'])
-          expect(divider[3]).toBe(theme === 'light' ? 'rgb(237, 238, 240)' : 'rgb(46, 48, 53)')
-          await expect(resources(page).locator(':scope > [data-surface]')).toHaveCount(
-            scene === 'Card' ? 1 : 0,
-          )
-          await page.setViewportSize({ width: 1440, height: 960 })
+          }),
+        )
+      for (const [scene, count, height] of [
+        ['Files', 10, 40],
+        ['People', 6, 52],
+        ['Tasks', 7, 32],
+        ['Card', 5, 40],
+      ] as const) {
+        await pick(page, scene)
+        await page.mouse.move(1, 1)
+        for (const width of [1440, 1280, 960, 390]) {
+          await page.setViewportSize({ width, height: 980 })
+          const rows = await read(group(page))
+          expect(rows).toHaveLength(count)
+          expect(rows.every((r, i) => r.height === height && r.step === i * (height + 2))).toBe(true)
+          if (scene !== 'Files') await expect(group(page).getByRole('checkbox')).toHaveCount(0)
+          await fits(page)
         }
-      },
-    )
+        const rule = (item: Locator) =>
+          item.evaluate(el => {
+            const line = getComputedStyle(el, '::before')
+            return [line.content, line.height, line.top, line.backgroundColor]
+          })
+        expect((await rule(row(page, 0)))[0]).toBe('none')
+        const divider = await rule(row(page, 3))
+        expect(divider.slice(1, 3)).toEqual(['1px', '-2px'])
+        expect(divider[3]).toBe(theme === 'light' ? 'rgb(237, 238, 240)' : 'rgb(46, 48, 53)')
+        await expect(resources(page).locator(':scope > [data-surface]')).toHaveCount(scene === 'Card' ? 1 : 0)
+        await page.setViewportSize({ width: 1440, height: 960 })
+      }
+    })
   }
 
   test('hover, press, selection, toolbar reveal and checkboxes leave geometry and primary action independent', async ({
@@ -182,7 +149,6 @@ test.describe('Workspace List', () => {
     await page.mouse.up()
     await check.click()
     await expect(check).toBeChecked()
-    await expect(row(page, 0, 1).getByRole('checkbox')).toBeChecked()
     await main.hover()
     await expect(entry).toHaveCSS('background-color', 'rgb(255, 243, 233)')
     await expect(entry).not.toHaveAttribute('aria-selected')
@@ -257,17 +223,17 @@ test.describe('Workspace List', () => {
   }) => {
     await open(page)
     const tip = page.getByRole('tooltip')
-    const name = 'WinterLandscapeExpeditionNorthernLightsPanorama2026.webp'
+    const name = 'WinterLandscapeExpeditionNorthernLightsPanorama2026ArcticCirclePhotographyCollection.webp'
     const long = row(page, 5)
     await row(page, 3).getByText('北境雪原与灰狼.webp').hover()
     await page.waitForTimeout(600)
     await expect(tip).toHaveCount(0)
+    await page.setViewportSize({ width: 390, height: 980 })
     await expect(button(long, name)).toHaveAccessibleName(name)
     await long.getByText(name).hover()
     await expect(tip).toHaveText(name)
     await page.keyboard.press('Escape')
     await expect(tip).toHaveCount(0)
-    await page.setViewportSize({ width: 390, height: 980 })
     await pick(page, 'People')
     const user = row(page, 4)
     const title = user.locator('[class*="_title_"]')
@@ -382,7 +348,7 @@ test.describe('Workspace List', () => {
       await expect(item.locator('time')).toBeHidden()
       expect((await size(item)).height).toBeGreaterThanOrEqual(40)
       await item.getByRole('checkbox').tap()
-      await expect(row(page, 0, 1).getByRole('checkbox')).toBeChecked()
+      await expect(row(page, 0).getByRole('checkbox')).toBeChecked()
       await more.tap()
       await expect(page.getByRole('menu')).toBeInViewport({ ratio: 0.99 })
       await page.getByRole('menuitem', { name: 'Rename' }).tap()

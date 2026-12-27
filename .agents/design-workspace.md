@@ -186,7 +186,14 @@ Use [Button and IconButton](../apps/workspace/src/ui/actions/Actions.tsx) for op
 - Group properties in [DataList and DataRow](../apps/workspace/src/ui/display/DataRow.tsx) using native description list semantics. Use 32 px minimum rows, a shared 96 px label column (adjust with --data-label-width), a 12 px gap and no rules. Stack long values explicitly or automatically at 320 px and below. Keep actions separate and let values wrap.
 - [ListSection](../apps/workspace/src/ui/display/ListSection.tsx) names a section with a heading at the surrounding document level. Keep 8 px before content and 20 px between groups. The caller supplies any surface.
 - Replace the browse toolbar in place with [SelectionBar](../apps/workspace/src/ui/display/SelectionBar.tsx). The caller owns mode, selected IDs and range anchor. Compute both counts over loaded, eligible items. Appending keeps the selection and can change all to mixed. Clearing keeps selection mode active. Exiting clears the anchor and selection.
-- In #list, resource buttons open until selection mode and expose aria-pressed while toggling. Ctrl/Cmd-click toggles, Shift-click adds an anchored range and Ctrl/Cmd+A selects the loaded range. Scope keys to the resource sample. Respect editors, overlays and native links. Compare Persistent and Contextual checkboxes in the same reserved space. Keep keyboard and explicit touch entry available in both. The choice remains open.
+- In #list, resource buttons open until selection mode and expose aria-pressed while toggling. Ctrl/Cmd-click toggles, Shift-click adds an anchored range and Ctrl/Cmd+A selects the loaded range. Scope keys to the resource sample. Respect editors, overlays and native links. Use persistent checkboxes only for resources with batch selection. Reserve no slot in ordinary lists. Keep keyboard and explicit touch entry available. The more button keeps its separate reveal behavior.
+
+### Tables
+
+- [Table](../apps/workspace/src/ui/display/Table.tsx) uses a required caption, optionally visually hidden, and one named horizontal ScrollArea. Keep native colgroup, thead, tbody, tfoot and tr. Use TableHeaderCell with scope col (default) or row, and TableCell for data. Supply widths, minimum inline size, values and totals at the call site.
+- SM, MD (default) and LG target header/body heights of 32/32, 36/40 and 40/52 px. Let content grow. Use continuous horizontal dividers, a subtle line between body rows and one clearer rule at the header and summary. Hover tracks a row without making it a control. Keep links and menus independently focusable.
+- Align headers with their values. Start for text, center for actions and end for tabular numbers. Wrap by default, use nowrap for short units and truncate for bounded strings. Use TableText inside compound cells to preserve icons and controls. Show a tooltip only on clipping.
+- Compare Plain Header and Subtle Header in #table. Only the header background varies. Keep the choice open and the experiment in the Gallery.
 
 ### Avatars
 

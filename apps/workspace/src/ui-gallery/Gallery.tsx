@@ -29,6 +29,7 @@ import { Surfaces } from './previews/Scenes'
 import { TypeSpecimen, Scale } from './previews/Specimens'
 import { ActionSamples } from './actions/ActionSamples'
 import { CursorClickIcon } from '@phosphor-icons/react/dist/csr/CursorClick'
+import { TableIcon } from '@phosphor-icons/react/dist/csr/Table'
 import { SquaresFourIcon } from '@phosphor-icons/react/dist/csr/SquaresFour'
 import { RowsIcon } from '@phosphor-icons/react/dist/csr/Rows'
 import { Patterns } from './previews/Patterns'
@@ -67,6 +68,7 @@ import { UserCircleIcon } from '@phosphor-icons/react/dist/csr/UserCircle'
 import { ChartBarHorizontalIcon } from '@phosphor-icons/react/dist/csr/ChartBarHorizontal'
 import { TrayIcon } from '@phosphor-icons/react/dist/csr/Tray'
 import { CircleNotchIcon } from '@phosphor-icons/react/dist/csr/CircleNotch'
+import { TableSamples } from './TableSamples'
 import { ListSamples } from './ListSamples'
 import { StateSamples } from './StateSamples'
 import { LoadingSamples } from './LoadingSamples'
@@ -172,6 +174,7 @@ const groups = [
       ['avatar', 'Avatar', '头像', UserCircleIcon],
       ['progress', 'Progress', '进度与容量', ChartBarHorizontalIcon],
       ['list', 'List', '列表', ListBulletsIcon],
+      ['table', 'Table', '表格', TableIcon],
     ],
   },
   {
@@ -250,6 +253,7 @@ export default function Gallery() {
       'avatar',
       'progress',
       'list',
+      'table',
       'loading',
       'content-states',
       'toast',
@@ -360,6 +364,8 @@ export default function Gallery() {
     <StateSamples zh={zh} />
   ) : key === 'loading' ? (
     <LoadingSamples zh={zh} />
+  ) : key === 'table' ? (
+    <TableSamples zh={zh} />
   ) : key === 'list' ? (
     <ListSamples zh={zh} />
   ) : key === 'progress' ? (

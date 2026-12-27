@@ -1,0 +1,109 @@
+.viewport {
+  max-inline-size: 100%;
+  @media (pointer: fine) and (forced-colors: none) {
+    &[data-has-overflow-x] .table {
+      margin-block-end: var(--gap-12);
+    }
+  }
+}
+
+.table {
+  --table-row: var(--control-xl);
+  --table-head: var(--control-lg);
+  --cell-block: var(--gap-4);
+  --cell-inline: var(--gap-12);
+  inline-size: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  color: var(--text-primary);
+  font: var(--font-body);
+  font-variant-numeric: tabular-nums;
+  &[data-size='sm'] {
+    --table-head: var(--control-md);
+    --table-row: var(--control-md);
+    --cell-block: var(--gap-2);
+    --cell-inline: var(--gap-10);
+  }
+  &[data-size='lg'] {
+    --table-head: var(--control-xl);
+    --table-row: 52px;
+  }
+  > caption {
+    text-align: start;
+    font: var(--font-control);
+    color: var(--text-secondary);
+    padding-block-end: var(--gap-8);
+    &.hidden {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      clip-path: inset(50%);
+      overflow: hidden;
+      padding: 0;
+    }
+  }
+
+  // Native table layout treats the row height as a lower bound.
+  > :is(thead, tbody, tfoot) > tr {
+    block-size: var(--table-row);
+    > :is(th, td) {
+      padding: var(--cell-block) var(--cell-inline);
+      text-align: start;
+      vertical-align: middle;
+      font-weight: inherit;
+      overflow-wrap: anywhere;
+      &[data-align='end'] {
+        text-align: end;
+      }
+      &[data-align='center'] {
+        text-align: center;
+      }
+      &[data-vertical='top'] {
+        vertical-align: top;
+      }
+      &[data-overflow='nowrap'] {
+        white-space: nowrap;
+      }
+    }
+  }
+  > thead {
+    color: var(--text-secondary);
+    font: var(--font-caption);
+    font-weight: var(--weight-medium);
+    > tr {
+      block-size: var(--table-head);
+      > :is(th, td) {
+        border-block-end: 1px solid var(--divider);
+      }
+    }
+  }
+  > tbody > tr + tr,
+  > tbody + tbody > tr:first-child {
+    > :is(th, td) {
+      // Keep the divider inside the padding even when touch controls set the row height.
+      padding-block-start: calc(var(--cell-block) - 1px);
+      border-block-start: 1px solid var(--divider-subtle);
+    }
+  }
+  @media (hover: hover) {
+    > tbody > tr:hover {
+      background-color: var(--hover);
+    }
+  }
+  > tfoot {
+    font-weight: var(--weight-medium);
+    > tr:first-child > :is(th, td) {
+      border-block-start: 1px solid var(--divider);
+    }
+  }
+}
+
+.text {
+  display: block;
+  // Keep the full string out of the intrinsic column width calculation.
+  contain: inline-size;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
