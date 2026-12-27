@@ -152,7 +152,15 @@ Use [Button and IconButton](../apps/workspace/src/ui/actions/Actions.tsx) for op
 - Use [Tree](../apps/workspace/src/ui/navigation/Tree.tsx) for a single current location in a hierarchy. Supply stable node IDs, labels, optional icons, disabled state and children. The caller owns the current ID, expanded set, commands and move policy. Keep folder models, routing and writes outside the tree.
 - TreeItem uses a 32 px row (40 px on touch), 14 px disclosure, 16 px icon and 13 px regular label. Reserve action space, truncate long names and show the full name in a Tooltip. Indent 14 px up to five steps while retaining the real accessible level. Use Brand Soft only on the current item, neutral hover and separate keyboard focus.
 - Use one roving tree item. Up/Down and Home/End traverse visible rows. Right opens or enters a branch, Left closes it or goes to the parent. Enter activates. Clicking the caret changes only expansion. Double-click toggles a branch without duplicating activation. F2 requests rename and Shift+F10 opens the same actions as the trailing menu. Keep touch actions visible.
-- Accept moves only after caller validation. Expand eligible targets after 550 ms, scroll within the viewport near its edges and clear pending feedback on cancellation. Offer a menu alternative to dragging. **Clean and Subtle Guides await owner review in #tree.** Keep guide styling in the development gallery until confirmed.
+- Accept moves only after caller validation. Expand eligible targets after 550 ms, scroll within the viewport near its edges and clear pending feedback on cancellation. Offer a menu alternative to dragging. Use Clean indentation with no hierarchy lines in both navigation and pickers.
+
+### Tree and folder pickers
+
+- [TreePicker](../apps/workspace/src/ui/fields/TreePicker.tsx) controls a single value by ID. Give it a label, localized empty text and optional search labels. Use a reserved trailing check and Brand Soft for selection, independent of focus. Enter and Space select. Carets only expand or collapse.
+- An unselectable node can receive focus and reveal children. Supply a localized reason for assistive technology and Tooltip. Disabled nodes cannot be activated or expanded. Keep commands and dragging in browsing trees.
+- Reveal the selected path on entry within ScrollArea. Local search retains matching ancestors and the selected value. Clear it to restore the earlier expansion set. Down from SearchField enters the tree.
+- Use [FolderPicker](../apps/workspace/src/ui/fields/FolderPicker.tsx) with a localized root. Embed it for moves, with the target path outside the scrollport. Use a FieldFrame and Popover for forms. A valid choice closes the popover and returns focus to the field.
+- Keep destination checks and operations with the caller. In #tree-picker, inline creation clears search, opens the parent and focuses the editor. Escape cancels editing first. Creating a directory selects it and survives cancelling a later move. Only the Move button commits the move.
 
 ## Interaction and review
 

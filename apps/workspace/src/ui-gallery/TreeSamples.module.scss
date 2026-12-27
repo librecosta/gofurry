@@ -10,28 +10,11 @@
     margin: 0 0 var(--gap-12);
   }
 }
-.pair {
-  display: grid;
-  gap: var(--gap-32);
-  grid-template-columns: repeat(2, minmax(0, var(--sidebar-width)));
-  width: min(100%, calc(2 * var(--sidebar-width) + var(--gap-32)));
-  @container (max-width:540px) {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--gap-20);
-  }
+.folders {
+  width: min(100%, var(--sidebar-width));
 }
 .frame {
   height: clamp(336px, 72dvh, 624px);
-}
-.guides [role='group']::before {
-  content: '';
-  position: absolute;
-  inset-inline-start: calc(var(--inset) + var(--gap-2) + var(--caret-width) / 2);
-  inset-block-start: 0;
-  inline-size: 1px;
-  block-size: calc(100% * clamp(0, var(--step-limit) - var(--depth), 1));
-  pointer-events: none;
-  background: var(--divider);
 }
 .activity {
   flex: 1 1 234px;

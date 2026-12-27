@@ -130,23 +130,17 @@ function DirectoryExample({ zh }: { zh: boolean }) {
   }
   return (
     <>
-      <div
-        className={styles.pair}
+      <section
+        className={styles.folders}
         onFocusCapture={event => {
-          const target = event.target
-          const view = target.closest('[role=tree]')
-          if (view) opener.current = target
+          if (event.target.closest('[role=tree]')) opener.current = event.target
         }}
       >
-        {['A · Clean', 'B · Subtle Guides'].map((label, i) => (
-          <section key={label}>
-            <h2>{label}</h2>
-            <div className={styles.frame} data-surface="shell">
-              <Tree {...props} label={label} className={i === 1 ? styles.guides : undefined} />
-            </div>
-          </section>
-        ))}
-      </div>
+        <h2>{zh ? '文件夹' : 'Folders'}</h2>
+        <div className={styles.frame} data-surface="shell">
+          <Tree {...props} label={zh ? '文件夹' : 'Folders'} />
+        </div>
+      </section>
       <section className={styles.activity}>
         <h2>{zh ? '目录操作' : 'Directory actions'}</h2>
         <div className={styles.detail}>

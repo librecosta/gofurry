@@ -1,5 +1,6 @@
 import {
   useId,
+  useImperativeHandle,
   useMemo,
   useLayoutEffect,
   useRef,
@@ -13,6 +14,7 @@ import {
 import type { Icon } from '@phosphor-icons/react'
 import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown'
 import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight'
+import { CheckIcon } from '@phosphor-icons/react/dist/csr/Check'
 import { DotsThreeIcon } from '@phosphor-icons/react/dist/csr/DotsThree'
 import { IconButton } from '../actions/Actions'
 import { ScrollArea } from '../components/ScrollArea'
@@ -28,12 +30,19 @@ export type TreeNode = {
   icon?: Icon
   openIcon?: Icon
   disabled?: boolean
+  /** Keep the node navigable. A string explains why activation is unavailable. */
+  unselectable?: boolean | string
   children?: readonly TreeNode[]
 }
 
 type Actions = { label: string; children: ReactNode }
 
+export type TreeHandle = { focus: (id?: string) => void }
+
 export type TreeProps = {
+  ref?: Ref<TreeHandle>
+  selection?: boolean
+  inlineChild?: { parent: string; content: ReactNode }
   label: string
   items: readonly TreeNode[]
   current?: string
@@ -78,17 +87,26 @@ export function Tree(props: TreeProps) {
   const stop =
     anchor?.item.id ?? (current !== undefined && visible.has(current) ? current : visible.keys().next().value)
 
-  function focus(id?: string) {
+  function reveal(id?: string, moveFocus = false) {
     if (id === undefined) return
     const row = rows.current.get(id)
     if (!row) return
-    row.focus({ preventScroll: true })
+    if (moveFocus) row.focus({ preventScroll: true })
     const view = viewport.current!
     const bounds = view.getBoundingClientRect()
     const box = row.getBoundingClientRect()
     if (box.top < bounds.top) view.scrollTop += box.top - bounds.top
     else if (box.bottom > bounds.bottom) view.scrollTop += box.bottom - bounds.bottom
   }
+
+  function focus(id?: string) {
+    reveal(id, true)
+  }
+  useImperativeHandle(props.ref, () => ({ focus: id => focus(id ?? stop) }), [stop])
+  const selected = props.selection && current !== undefined && visible.has(current) ? current : undefined
+  useLayoutEffect(() => {
+    reveal(selected)
+  }, [selected])
 
   useLayoutEffect(() => {
     if (cursor !== resolved) setCursor(resolved)
@@ -133,7 +151,7 @@ export function Tree(props: TreeProps) {
         break
       case 'Enter':
       case ' ':
-        if (!event.repeat) onActivate(item.id)
+        if (!event.repeat && !item.unselectable) onActivate(item.id)
         break
       case 'F2':
         if (!onRename) return
@@ -145,18 +163,20 @@ export function Tree(props: TreeProps) {
     event.preventDefault()
   }
 
-  function renderItems(entries: Entry[]): ReactNode {
+  function renderItems(entries: Entry[], offset = 0): ReactNode {
     return entries.map((entry, index) => {
       const { item, children, level } = entry
       const id = item.id
+      const inline = !item.disabled && props.inlineChild?.parent === id ? props.inlineChild : undefined
       return (
         <TreeItem
           key={id}
           item={item}
           level={level}
-          position={index + 1}
-          total={entries.length}
+          position={index + 1 + offset}
+          total={entries.length + offset}
           current={current === id}
+          selection={props.selection}
           tabbable={stop === id}
           actions={item.disabled ? undefined : props.actions?.(item)}
           ref={row => {
@@ -175,7 +195,23 @@ export function Tree(props: TreeProps) {
           onToggle={() => toggle(id)}
           onPointerDown={event => startDrag(event, id)}
         >
-          {children && renderItems(children)}
+          {inline || children ? (
+            <>
+              {inline && (
+                <div
+                  role="treeitem"
+                  aria-level={level + 1}
+                  aria-posinset={1}
+                  aria-setsize={(children?.length ?? 0) + 1}
+                  className={styles.inline}
+                  style={{ '--depth': level } as CSSProperties}
+                >
+                  {inline.content}
+                </div>
+              )}
+              {children && renderItems(children, inline ? 1 : 0)}
+            </>
+          ) : null}
         </TreeItem>
       )
     })
@@ -210,6 +246,7 @@ export type TreeItemProps = {
   position: number
   total: number
   current: boolean
+  selection?: boolean
   tabbable: boolean
   actions?: Actions
   ref?: Ref<HTMLDivElement>
@@ -227,6 +264,7 @@ export function TreeItem({
   position,
   total,
   current,
+  selection,
   tabbable,
   actions: commands,
   ref,
@@ -240,20 +278,28 @@ export function TreeItem({
   const group = useId()
   const action = useId()
   const actions = item.disabled ? undefined : commands
-  const { label, id, disabled } = item
+  const { label, id, disabled, unselectable } = item
+  const reason = typeof unselectable === 'string' && !disabled ? unselectable : undefined
   const [caption, clipped] = useClippedLabel(label, disabled)
-  const branch = !!item.children?.length
   const open = !!children
+  const branch = open || !!item.children?.length
   const Icon = open && item.openIcon ? item.openIcon : item.icon
   const Caret = open ? CaretDownIcon : CaretRightIcon
+  const captionText = (
+    <span ref={caption} className={styles.caption}>
+      {label}
+    </span>
+  )
   const content = (
     <div
       role="treeitem"
       className={styles.item}
       ref={ref}
       aria-label={label}
-      aria-current={current || undefined}
-      aria-selected={current}
+      aria-current={(!selection && current) || undefined}
+      aria-selected={unselectable ? undefined : current}
+      aria-description={reason}
+      data-unselectable={!disabled && unselectable ? '' : undefined}
       aria-level={level}
       aria-posinset={position}
       aria-setsize={total}
@@ -266,7 +312,7 @@ export function TreeItem({
       onClick={event => {
         if (disabled || event.detail > 1) return
         if ((event.target as Element).closest('[data-disclosure]')) onToggle()
-        else onActivate()
+        else if (!unselectable) onActivate()
       }}
       onDoubleClick={event => {
         if (branch && !disabled && !(event.target as Element).closest('[data-disclosure]')) onToggle()
@@ -283,11 +329,18 @@ export function TreeItem({
         {branch && <Caret />}
       </span>
       {Icon && <Icon className={styles.icon} aria-hidden="true" />}
-      <Tooltip label={label} side="right" disabled={!clipped}>
-        <span ref={caption} className={styles.caption}>
-          {label}
+      {reason ? (
+        captionText
+      ) : (
+        <Tooltip label={label} side="right" disabled={!clipped}>
+          {captionText}
+        </Tooltip>
+      )}
+      {selection && (
+        <span className={styles.check} aria-hidden="true">
+          {current && <CheckIcon weight="bold" />}
         </span>
-      </Tooltip>
+      )}
     </div>
   )
 
@@ -324,12 +377,16 @@ export function TreeItem({
               {actions.children}
             </Menu>
           </>
+        ) : reason ? (
+          <Tooltip label={clipped ? label + ' · ' + reason : reason} side="right">
+            {content}
+          </Tooltip>
         ) : (
           content
         )}
       </div>
       {open && (
-        <div role="group" id={group} className={styles.group}>
+        <div role="group" id={group}>
           {children}
         </div>
       )}

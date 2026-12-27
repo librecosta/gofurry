@@ -1,0 +1,50 @@
+.picker,
+.embedded {
+  min-inline-size: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap-8);
+}
+.viewport {
+  min-inline-size: 0;
+  block-size: var(--tree-picker-height, 296px);
+  background: var(--surface-subtle);
+  border-radius: var(--radius-sm);
+}
+.picker[data-disabled] .viewport {
+  color: var(--text-disabled);
+  opacity: 0.65;
+}
+.empty {
+  display: grid;
+  height: 100%;
+  place-items: center;
+  color: var(--text-secondary);
+}
+.target {
+  display: grid;
+  align-items: center;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--gap-8);
+  color: var(--text-secondary);
+  font: var(--font-caption);
+}
+.path {
+  text-align: left;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.panel[data-surface] {
+  inline-size: max(260px, var(--anchor-width));
+  padding: var(--gap-8);
+  .viewport {
+    background: transparent;
+    // Leave whole rows at rest when the viewport allows it.
+    --rows-height: calc(8 * var(--nav-height) + var(--gap-8));
+    @media (pointer: coarse) {
+      --rows-height: calc(7 * var(--control-xl) + var(--gap-8));
+    }
+    block-size: clamp(80px, var(--available-height) - 72px, var(--rows-height));
+  }
+}

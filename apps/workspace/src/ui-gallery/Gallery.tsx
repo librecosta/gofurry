@@ -62,6 +62,7 @@ import { InfoIcon } from '@phosphor-icons/react/dist/csr/Info'
 import { TabsIcon } from '@phosphor-icons/react/dist/csr/Tabs'
 import { TabsSamples, BreadcrumbSamples } from './NavigationSamples'
 import { TreeStructureIcon } from '@phosphor-icons/react/dist/csr/TreeStructure'
+import { TreePickerSamples } from './TreePickerSamples'
 import { TreeSamples } from './TreeSamples'
 import { SidebarSamples } from './SidebarSamples'
 import { ToastSamples } from './ToastSamples'
@@ -147,6 +148,7 @@ const groups = [
       ['breadcrumb', 'Breadcrumb', '面包屑', PathIcon],
       ['sidebar-navigation', 'Sidebar Navigation', '侧边导航', SidebarSimpleIcon],
       ['tree', 'Tree', '树形目录', TreeStructureIcon],
+      ['tree-picker', 'TreePicker', '树形选择器', TreeStructureIcon],
     ],
   },
   {
@@ -217,6 +219,7 @@ export default function Gallery() {
       'breadcrumb',
       'sidebar-navigation',
       'tree',
+      'tree-picker',
       'toast',
       'inline-notice',
       'tooltip',
@@ -321,6 +324,8 @@ export default function Gallery() {
     <BreadcrumbSamples zh={zh} />
   ) : key === 'sidebar-navigation' ? (
     <SidebarSamples zh={zh} />
+  ) : key === 'tree-picker' ? (
+    <TreePickerSamples zh={zh} />
   ) : key === 'tree' ? (
     <TreeSamples zh={zh} />
   ) : key === 'toast' ? (

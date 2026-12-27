@@ -2,7 +2,7 @@ import { FolderIcon } from '@phosphor-icons/react/dist/csr/Folder'
 import { FolderOpenIcon } from '@phosphor-icons/react/dist/csr/FolderOpen'
 import type { TreeNode } from '../ui/navigation/Tree'
 
-type Directory = {
+export type Directory = {
   id: string
   parent?: string
   name: string
@@ -47,7 +47,7 @@ export const directories: Directory[] = [
 
 export const initialBranches = ['root', 'characters', 'faolan', 'ref', 'wallpapers', 'desktop', 'inbox']
 
-export function directoryModel(rows: Directory[], zh: boolean) {
+export function directoryModel(rows: Directory[], zh: boolean, reason?: (id: string) => string | undefined) {
   const byId = new Map(rows.map(row => [row.id, row]))
   function label(id: string) {
     const entry = byId.get(id)!
@@ -69,6 +69,7 @@ export function directoryModel(rows: Directory[], zh: boolean) {
         id: row.id,
         label: label(row.id),
         disabled: row.disabled,
+        unselectable: reason?.(row.id),
         icon: FolderIcon,
         openIcon: FolderOpenIcon,
         children: build(row.id),

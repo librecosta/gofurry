@@ -1,19 +1,19 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 
-const tree = (p: Page, i = 0) => p.getByRole('tree').nth(i)
-const row = (p: Page, id: string, i = 0) => tree(p, i).locator('[data-tree-id="' + id + '"]')
-const item = (p: Page, id: string, i = 0) => row(p, id, i).getByRole('treeitem')
-const caret = (p: Page, id: string, i = 0) => item(p, id, i).locator('[data-disclosure]')
-const action = (p: Page, id: string, i = 0) => row(p, id, i).getByRole('button')
+const tree = (p: Page) => p.getByRole('tree')
+const row = (p: Page, id: string) => tree(p).locator('[data-tree-id="' + id + '"]')
+const item = (p: Page, id: string) => row(p, id).getByRole('treeitem')
+const caret = (p: Page, id: string) => item(p, id).locator('[data-disclosure]')
+const action = (p: Page, id: string) => row(p, id).getByRole('button')
 const cmd = (p: Page, name: string) => p.getByRole('menuitem', { name, exact: true })
-const current = (p: Page, i = 0) => tree(p, i).locator('[aria-selected=true]')
-const offset = (p: Page, i = 0) => tree(p, i).evaluate(e => e.scrollTop)
+const current = (p: Page) => tree(p).locator('[aria-selected=true]')
+const offset = (p: Page) => tree(p).evaluate(e => e.scrollTop)
 const box = async (el: Locator) => (await el.boundingBox())!
 const dragging = (p: Page) => p.locator('article [data-dragging],article [data-drop]')
 
 async function open(p: Page, theme = 'light') {
   await p.goto('/workspace/lab/ui/?appearance=' + theme + '#tree')
-  await expect(p.getByRole('tree')).toHaveCount(2)
+  await expect(p.getByRole('tree')).toHaveCount(1)
   await p.evaluate(() => document.fonts.ready)
 }
 async function inside(p: Page, id: string) {
@@ -42,67 +42,39 @@ test.describe('Workspace UI Gallery Tree', () => {
     })
   })
   for (const theme of ['light', 'dark']) {
-    test(theme + ' keeps identical geometry and content with optional faint guides', async ({ page: p }) => {
+    test(theme + ' keeps Clean geometry, alignment and Brand Soft current state', async ({ page: p }) => {
       await open(p, theme)
-      const geometry = (i: number) =>
-        tree(p, i).evaluate(root => {
-          const origin = root.getBoundingClientRect()
-          return Array.from(root.querySelectorAll('[role=treeitem]'), el => {
-            const rect = el.getBoundingClientRect()
-            const icon = el.querySelector(':scope > svg')!
-            const svg = icon.getBoundingClientRect()
-            const style = getComputedStyle(el)
-            return [
-              el.textContent,
-              el.getAttribute('aria-expanded'),
-              el.getAttribute('aria-selected'),
-              rect.x - origin.x,
-              rect.y - origin.y,
-              rect.width,
-              rect.height,
-              svg.x - origin.x,
-              svg.y - rect.y,
-              svg.width,
-              icon.innerHTML,
-              style.font,
-              style.color,
-              getComputedStyle(el.parentElement!).backgroundColor,
-            ]
-          })
-        })
-      await expect(tree(p)).toHaveAccessibleName('A · Clean')
-      await expect(tree(p, 1)).toHaveAccessibleName('B · Subtle Guides')
-      for (const i of [0, 1]) {
-        await expect(tree(p, i)).toHaveCSS('width', '248px')
-        await expect(tree(p, i).locator('[role=treeitem][tabindex="0"]')).toHaveCount(1)
-        await expect(current(p, i)).toHaveAccessibleName('References')
-        await expect(current(p, i)).toHaveAttribute('aria-current', 'true')
-        await expect(current(p, i)).toHaveCSS('font-size', '13px')
-        await expect(current(p, i)).toHaveCSS('font-weight', '400')
-        await expect(row(p, 'ref', i)).toHaveCSS(
-          'background-color',
-          theme === 'light' ? 'rgb(255, 243, 233)' : 'rgb(57, 47, 40)',
-        )
-        await expect(row(p, 'faolan', i)).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
-        await expect(caret(p, 'faolan', i).locator('svg')).toHaveCSS('width', '14px')
-        await expect(caret(p, 'faces', i)).toHaveCount(0)
-        await expect(item(p, 'faces', i)).not.toHaveAttribute('aria-expanded')
-        const guide = await tree(p, i)
+      const geometry = await tree(p).evaluate(root =>
+        Array.from(root.querySelectorAll('[role=treeitem]'), el => {
+          const rect = el.getBoundingClientRect()
+          const svg = el.querySelector(':scope > svg')!.getBoundingClientRect()
+          return { height: rect.height, x: svg.x, y: svg.y - rect.y, size: svg.width }
+        }),
+      )
+      await expect(tree(p)).toHaveAccessibleName('Folders')
+      await expect(tree(p)).toHaveCSS('width', '248px')
+      await expect(tree(p).locator('[role=treeitem][tabindex="0"]')).toHaveCount(1)
+      await expect(current(p)).toHaveAccessibleName('References')
+      await expect(current(p)).toHaveAttribute('aria-current', 'true')
+      await expect(current(p)).toHaveCSS('font-size', '13px')
+      await expect(current(p)).toHaveCSS('font-weight', '400')
+      await expect(row(p, 'ref')).toHaveCSS(
+        'background-color',
+        theme === 'light' ? 'rgb(255, 243, 233)' : 'rgb(57, 47, 40)',
+      )
+      await expect(row(p, 'faolan')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+      await expect(caret(p, 'faolan').locator('svg')).toHaveCSS('width', '14px')
+      await expect(caret(p, 'faces')).toHaveCount(0)
+      await expect(item(p, 'faces')).not.toHaveAttribute('aria-expanded')
+      expect(
+        await tree(p)
           .getByRole('group')
           .first()
-          .evaluate(el => {
-            const style = getComputedStyle(el, '::before')
-            return [style.content, style.width, style.backgroundColor]
-          })
-        if (i)
-          expect(guide).toEqual(['""', '1px', theme === 'light' ? 'rgb(225, 227, 230)' : 'rgb(54, 56, 62)'])
-        else expect(guide[0]).toBe('none')
-      }
-      const a = await geometry(0)
-      expect(a).toEqual(await geometry(1))
-      for (const r of a) expect(r.slice(6, 10)).toEqual([32, expect.any(Number), 8, 16])
-      expect(Number(a[1][7]) - Number(a[0][7])).toBe(14)
-      expect(a[3][7]).toBe(a[5][7])
+          .evaluate(el => getComputedStyle(el, '::before').content),
+      ).toBe('none')
+      for (const r of geometry) expect(r).toMatchObject({ height: 32, y: 8, size: 16 })
+      expect(geometry[1].x - geometry[0].x).toBe(14)
+      expect(geometry[3].x).toBe(geometry[5].x)
       const icon = item(p, 'faces').locator(':scope > svg')
       const before = await box(icon)
       await icon.hover()
@@ -113,7 +85,7 @@ test.describe('Workspace UI Gallery Tree', () => {
       await expect(action(p, 'faces')).toHaveCSS('opacity', '1')
       expect(await box(icon)).toEqual(before)
       await icon.click()
-      for (const i of [0, 1]) await expect(current(p, i)).toHaveAccessibleName('Expressions')
+      await expect(current(p)).toHaveAccessibleName('Expressions')
       await expect(p.locator('article button button,article [role=treeitem] button')).toHaveCount(0)
       expect(
         await p.locator('article [id]').evaluateAll(els => new Set(els.map(e => e.id)).size === els.length),
@@ -124,25 +96,23 @@ test.describe('Workspace UI Gallery Tree', () => {
     page: p,
   }) => {
     await open(p)
-    await caret(p, 'desktop', 1).click()
-    for (const i of [0, 1]) {
-      await expect(current(p, i)).toHaveAccessibleName('References')
-      await expect(item(p, 'desktop', i)).toHaveAttribute('aria-expanded', 'false')
-      await expect(item(p, '4k', i)).toHaveCount(0)
-    }
+    await caret(p, 'desktop').click()
+    await expect(current(p)).toHaveAccessibleName('References')
+    await expect(item(p, 'desktop')).toHaveAttribute('aria-expanded', 'false')
+    await expect(item(p, '4k')).toHaveCount(0)
     await item(p, 'desktop').getByText('Desktop').click()
-    await expect(current(p, 1)).toHaveAccessibleName('Desktop')
-    await expect(item(p, '4k', 1)).toHaveCount(0)
+    await expect(current(p)).toHaveAccessibleName('Desktop')
+    await expect(item(p, '4k')).toHaveCount(0)
     await item(p, 'desktop').dblclick()
-    await expect(item(p, '4k', 1)).toBeVisible()
-    await item(p, '4k', 1).dblclick()
+    await expect(item(p, '4k')).toBeVisible()
+    await item(p, '4k').dblclick()
     await expect(current(p)).toHaveAccessibleName('4K')
     await expect(item(p, '4k')).not.toHaveAttribute('aria-expanded')
     await item(p, 'offline').click({ force: true })
     await expect(item(p, 'offline')).toBeDisabled()
     await expect(current(p)).toHaveAccessibleName('4K')
-    await caret(p, 'root', 1).click()
-    await expect(tree(p, 1).getByRole('group')).toHaveCount(0)
+    await caret(p, 'root').click()
+    await expect(tree(p).getByRole('group')).toHaveCount(0)
     await caret(p, 'root').click()
     await expect(current(p)).toHaveAccessibleName('4K')
   })
@@ -167,19 +137,18 @@ test.describe('Workspace UI Gallery Tree', () => {
     await key('ArrowUp', 'clothes')
     await expect(current(p)).toHaveAccessibleName('References')
     await expect(row(p, 'clothes')).toHaveCSS('outline-style', 'solid')
-    // Simulate a controlled collapse without redirecting browser focus to the other tree.
-    await caret(p, 'ref', 1).evaluate(el => (el as HTMLElement).click())
+    // Simulate a controlled collapse without redirecting browser focus.
+    await caret(p, 'ref').evaluate(el => (el as HTMLElement).click())
     await expect(item(p, 'ref')).toBeFocused()
     await key('ArrowDown', 'others')
     await key('End', 'jp')
     expect(await offset(p)).toBeGreaterThan(0)
-    expect(await offset(p, 1)).toBe(0)
     await key('ArrowLeft', 'inbox')
     await key('ArrowUp', 'archive')
     await key('Home', 'root')
     await key('ArrowDown', 'characters')
     await key('Enter', 'characters')
-    await expect(current(p, 1)).toHaveAccessibleName('Characters')
+    await expect(current(p)).toHaveAccessibleName('Characters')
     await p.keyboard.press('Tab')
     await expect(action(p, 'characters')).toBeFocused()
     await key('Shift+Tab', 'characters')
@@ -217,7 +186,7 @@ test.describe('Workspace UI Gallery Tree', () => {
     await expect(item(p, 'desktop')).toBeFocused()
     await expect(current(p)).toHaveAccessibleName('References')
   })
-  test('F2 and actions edit only the local example and reset restores both trees', async ({ page: p }) => {
+  test('F2 and actions edit only the local example and reset restores the tree', async ({ page: p }) => {
     await open(p)
     const name = p.getByRole('textbox', { name: 'Folder name' })
     const source = item(p, 'others')
@@ -230,7 +199,7 @@ test.describe('Workspace UI Gallery Tree', () => {
     await source.press('F2')
     await name.fill('Sketches')
     await name.press('Enter')
-    await expect(item(p, 'others', 1)).toHaveAccessibleName('Sketches')
+    await expect(item(p, 'others')).toHaveAccessibleName('Sketches')
     await source.click({ button: 'right' })
     await cmd(p, 'New subfolder').click()
     await name.fill('June')
@@ -242,7 +211,7 @@ test.describe('Workspace UI Gallery Tree', () => {
     await p.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click()
     await expect(child).toHaveCount(0)
     await p.getByRole('button', { name: 'Reset example' }).click()
-    await expect(item(p, 'others', 1)).toHaveAccessibleName('Other Characters')
+    await expect(item(p, 'others')).toHaveAccessibleName('Other Characters')
     await expect(current(p)).toHaveAccessibleName('References')
   })
 
@@ -259,13 +228,11 @@ test.describe('Workspace UI Gallery Tree', () => {
     await expect(row(p, 'favorites')).toHaveAttribute('data-drop', 'valid')
     await expect(tree(p)).toHaveCSS('cursor', 'move')
     await expect(item(p, 'favorites')).toHaveAttribute('aria-expanded', 'false')
-    await expect(item(p, 'favorites', 1)).toHaveAttribute('aria-expanded', 'true')
+    await expect(item(p, 'favorites')).toHaveAttribute('aria-expanded', 'true')
     await p.mouse.up()
     await expect(dragging(p)).toHaveCount(0)
-    for (const i of [0, 1]) {
-      await expect(item(p, 'faces', i)).toHaveAttribute('aria-level', '3')
-      await expect(current(p, i)).toHaveAccessibleName('References')
-    }
+    await expect(item(p, 'faces')).toHaveAttribute('aria-level', '3')
+    await expect(current(p)).toHaveAccessibleName('References')
     await expect(source).toBeFocused()
     await p.keyboard.press('ArrowLeft')
     await expect(item(p, 'favorites')).toBeFocused()
@@ -328,7 +295,6 @@ test.describe('Workspace UI Gallery Tree', () => {
     await start(p, 'sheet', 'palette')
     await p.mouse.move(bounds.x + 105, bounds.y + bounds.height - 3)
     await expect.poll(() => offset(p)).toBeGreaterThan(120)
-    expect(await offset(p, 1)).toBe(0)
     await p.mouse.move(bounds.x + 95, bounds.y + 3)
     await expect.poll(() => offset(p)).toBeLessThan(60)
     await p.mouse.move(bounds.x + 105, bounds.y + bounds.height - 3)
@@ -345,8 +311,8 @@ test.describe('Workspace UI Gallery Tree', () => {
     page: p,
   }) => {
     await open(p, 'dark')
-    for (const id of ['clothes', 'winter', 'outerwear']) await caret(p, id, 1).click()
-    const icon = (id: string) => item(p, id, 1).locator(':scope > svg')
+    for (const id of ['clothes', 'winter', 'outerwear']) await caret(p, id).click()
+    const icon = (id: string) => item(p, id).locator(':scope > svg')
     expect((await box(icon('winter'))).x - (await box(icon('root'))).x).toBe(70)
     expect((await box(icon('knit'))).x).toBe((await box(icon('winter'))).x)
     await expect(item(p, 'knit')).toHaveAttribute('aria-level', '8')
@@ -413,15 +379,9 @@ test.describe('Workspace UI Gallery Tree', () => {
 
   test.describe('touch', () => {
     test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
-    test('both stacked examples expose permanent actions and allow selection without dragging', async ({
-      page: p,
-    }) => {
+    test('touch actions stay visible and allow selection without dragging', async ({ page: p }) => {
       for (const theme of ['light', 'dark']) {
         await open(p, theme)
-        const a = await box(tree(p)),
-          b = await box(tree(p, 1))
-        expect(a.width).toEqual(b.width)
-        expect(b.y).toBeGreaterThan(a.y + a.height)
         await expect(action(p, 'sheet')).toHaveCSS('opacity', '1')
         await expect(row(p, 'sheet')).toHaveCSS('height', '40px')
         await action(p, 'sheet').tap()
@@ -429,8 +389,8 @@ test.describe('Workspace UI Gallery Tree', () => {
         await expect(current(p)).toHaveAccessibleName('References')
         await p.keyboard.press('Escape')
         await caret(p, 'desktop').tap()
-        await expect(item(p, '4k', 1)).toHaveCount(0)
-        await item(p, 'faces', 1).tap()
+        await expect(item(p, '4k')).toHaveCount(0)
+        await item(p, 'faces').tap()
         await expect(current(p)).toHaveAccessibleName('Expressions')
         await expect(dragging(p)).toHaveCount(0)
         expect(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0)
