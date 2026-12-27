@@ -24,6 +24,7 @@ export default defineConfig({
     'loading.hmr.spec.ts',
     'content-states.hmr.spec.ts',
     'list.hmr.spec.ts',
+    'list-selection.hmr.spec.ts',
     'avatar.spec.ts',
     'account.spec.ts',
   ],

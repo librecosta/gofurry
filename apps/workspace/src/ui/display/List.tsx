@@ -27,7 +27,9 @@ export function List({ size = 'md', children, ...labels }: ListProps) {
 }
 
 type Primary =
-  { href: string; onClick?: never } | { href?: never; onClick?: MouseEventHandler<HTMLButtonElement> }
+  | { href: string; onClick?: never; 'aria-pressed'?: never }
+  | { href?: never; onClick?: never; 'aria-pressed'?: never }
+  | { href?: never; onClick: MouseEventHandler<HTMLButtonElement>; 'aria-pressed'?: boolean }
 
 type End =
   { trailing?: ReactNode; menu?: never } | { menu: { label: string; children: ReactNode }; trailing?: never }
@@ -87,6 +89,7 @@ export function ListItem({
   loading,
   href,
   onClick,
+  'aria-pressed': pressed,
 }: ListItemProps) {
   const hint = useId()
   const interactive = href !== undefined || !!onClick
@@ -124,6 +127,7 @@ export function ListItem({
         {...main}
         type="button"
         onClick={onClick}
+        aria-pressed={pressed}
         disabled={blocked}
         focusableWhenDisabled={loading && !disabled}
       >

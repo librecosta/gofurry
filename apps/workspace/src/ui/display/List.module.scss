@@ -170,3 +170,25 @@
     pointer-events: none;
   }
 }
+
+// Draw inside the existing gap, without adding a second edge beside a highlighted row.
+.item + .item::before {
+  content: '';
+  position: absolute;
+  top: calc(-1 * var(--gap-2));
+  inset-inline: var(--row-inset);
+  height: 1px;
+  pointer-events: none;
+  background: var(--divider-subtle);
+}
+
+.item[data-selected]::before,
+.item[data-selected] + .item::before {
+  background: transparent;
+}
+@media (hover: hover) {
+  .item[data-interactive]:hover::before,
+  .item[data-interactive]:hover + .item::before {
+    background: transparent;
+  }
+}

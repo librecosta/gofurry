@@ -1,12 +1,7 @@
-import { useEffect, useState, type ReactNode } from 'react'
-import { ArrowDownIcon } from '@phosphor-icons/react/dist/csr/ArrowDown'
+import { useEffect, useState } from 'react'
 import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight'
 import { FolderIcon } from '@phosphor-icons/react/dist/csr/Folder'
-import { FolderOpenIcon } from '@phosphor-icons/react/dist/csr/FolderOpen'
 import { ImageIcon } from '@phosphor-icons/react/dist/csr/Image'
-import { InfoIcon } from '@phosphor-icons/react/dist/csr/Info'
-import { PencilSimpleIcon } from '@phosphor-icons/react/dist/csr/PencilSimple'
-import { TrashIcon } from '@phosphor-icons/react/dist/csr/Trash'
 import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import { Button, IconButton } from '../ui/actions/Actions'
 import { ActionRow } from '../ui/actions/ActionRow'
@@ -19,15 +14,16 @@ import { List, ListItem } from '../ui/display/List'
 import { ToastProvider, useToast } from '../ui/feedback/Toast'
 import { Spinner } from '../ui/feedback/Loading'
 import { ProgressBar } from '../ui/feedback/Progress'
-import { MenuItem, MenuSeparator } from '../ui/floating/Menu'
+import { MenuItem } from '../ui/floating/Menu'
+import { FileSelectionSample } from './FileSelectionSample'
+import { ListSectionSamples } from './ListSectionSamples'
 import { members } from './previews/members'
-import { photos } from './previews/photos'
 import { active, phases, useUploadSimulation } from './useUploadSimulation'
 import layout from './Containers.module.scss'
 import styles from './ListSamples.module.scss'
 
 type Sample = { zh: boolean }
-type Example = Sample & { onAction: (message: string) => void }
+export type Example = Sample & { onAction: (message: string) => void }
 type Scene = 'files' | 'people' | 'tasks' | 'card'
 
 function Density({ zh }: Sample) {
@@ -62,133 +58,48 @@ function Density({ zh }: Sample) {
   )
 }
 
-function Comparison({ children, card }: { children: ReactNode; card?: boolean }) {
-  return (
-    <div className={styles.pair}>
-      {['A · Clean', 'B · Subtle Divider'].map((label, index) => (
-        <div key={label} role="group" aria-label={label} className={index ? styles.divided : undefined}>
-          <h3>{label}</h3>
-          {card ? <Card size="sm">{children}</Card> : children}
-        </div>
-      ))}
-    </div>
-  )
-}
-
-const files = [
-  ['Arctic Wolf — Winter Portrait.webp', '2.8 MB', '2026-12-21', 0],
-  ['Husky Reference 2026.png', '18.4 MB', '2026-12-20', 1],
-  ['Character Design Collection.jpg', '5.1 MB', '2026-12-18', 12],
-  ['北境雪原与灰狼.webp', '3.6 MB', '2026-12-15', 9],
-  ['表情设定参考资料与冬季服饰配色方案最终修订版.png', '122.6 MB', '2026-12-12', 6],
-  ['WinterLandscapeExpeditionNorthernLightsPanorama2026.webp', '4.2 MB', '2026-12-09', 7],
-  ['雪の森 · 冬の記憶.jpg', '6.8 MB', '2026-12-08', 10],
-] as const
-
-function Files({ zh, onAction }: Example) {
-  const [checked, setChecked] = useState<Record<string, boolean>>({ [files[1][0]]: true })
-  const actions = [
-    [zh ? '查看详情' : 'View details', InfoIcon],
-    [zh ? '重命名' : 'Rename', PencilSimpleIcon],
-    [zh ? '移动到' : 'Move to', FolderOpenIcon],
-    [zh ? '下载' : 'Download', ArrowDownIcon],
-  ] as const
-  const remove = zh ? '删除' : 'Delete'
-  return (
-    <Comparison>
-      <List aria-label={zh ? '图片文件' : 'Image files'}>
-        {files.map(([name, bytes, date, image]) => {
-          const report = (action: string) => onAction(action + ' · ' + name)
-          return (
-            <ListItem
-              key={name}
-              title={name}
-              selection={
-                <Checkbox
-                  size="sm"
-                  aria-label={(zh ? '选择 ' : 'Select ') + name}
-                  checked={!!checked[name]}
-                  onCheckedChange={value => setChecked(old => ({ ...old, [name]: value }))}
-                />
-              }
-              selected={checked[name]}
-              leading={<img className={styles.thumb} width={28} height={28} src={photos[image].src} alt="" />}
-              onClick={() => report(zh ? '已打开' : 'Opened')}
-              metadata={
-                <span className={styles.fileInfo}>
-                  <span>{bytes}</span>
-                  <time dateTime={date}>{date}</time>
-                </span>
-              }
-              menu={{
-                label: (zh ? '更多操作 ' : 'More actions for ') + name,
-                children: (
-                  <>
-                    {actions.map(([label, Icon]) => (
-                      <MenuItem key={label} icon={<Icon />} label={label} onClick={() => report(label)} />
-                    ))}
-                    <MenuSeparator />
-                    <MenuItem
-                      tone="danger"
-                      icon={<TrashIcon />}
-                      label={remove}
-                      onClick={() => report(remove)}
-                    />
-                  </>
-                ),
-              }}
-            />
-          )
-        })}
-      </List>
-    </Comparison>
-  )
-}
-
 function People({ zh, onAction }: Example) {
   const view = zh ? '查看资料' : 'View profile'
   return (
-    <Comparison>
-      <List size="lg" aria-label={zh ? '贡献者' : 'Contributors'}>
-        {members.slice(0, 6).map(({ id, avatar, name, subtitle }, i) => {
-          const profile = () => onAction(view + ' · ' + name)
-          return (
-            <ListItem
-              key={id}
-              title={name}
-              description={subtitle}
-              leading={<Avatar avatar={avatar} />}
-              metadata={
-                i === 0 ? (
-                  <Badge size="sm">{zh ? '作者' : 'Author'}</Badge>
-                ) : i === 2 ? (
-                  <Badge size="sm">{zh ? '协作者' : 'Contributor'}</Badge>
-                ) : undefined
-              }
-              onClick={profile}
-              menu={{
-                label: (zh ? '更多操作 ' : 'More actions for ') + name,
-                children: (
-                  <>
-                    <MenuItem label={view} onClick={profile} />
-                    <MenuItem
-                      label={zh ? '查看作品' : 'View work'}
-                      onClick={() => onAction((zh ? '作品' : 'Work') + ' · ' + name)}
-                    />
-                  </>
-                ),
-              }}
-            />
-          )
-        })}
-      </List>
-    </Comparison>
+    <List size="lg" aria-label={zh ? '贡献者' : 'Contributors'}>
+      {members.slice(0, 6).map(({ id, avatar, name, subtitle }, i) => {
+        const profile = () => onAction(view + ' · ' + name)
+        return (
+          <ListItem
+            key={id}
+            title={name}
+            description={subtitle}
+            leading={<Avatar avatar={avatar} />}
+            metadata={
+              i === 0 ? (
+                <Badge size="sm">{zh ? '作者' : 'Author'}</Badge>
+              ) : i === 2 ? (
+                <Badge size="sm">{zh ? '协作者' : 'Contributor'}</Badge>
+              ) : undefined
+            }
+            onClick={profile}
+            menu={{
+              label: (zh ? '更多操作 ' : 'More actions for ') + name,
+              children: (
+                <>
+                  <MenuItem label={view} onClick={profile} />
+                  <MenuItem
+                    label={zh ? '查看作品' : 'View work'}
+                    onClick={() => onAction((zh ? '作品' : 'Work') + ' · ' + name)}
+                  />
+                </>
+              ),
+            }}
+          />
+        )
+      })}
+    </List>
   )
 }
 
 function Folders({ zh, onAction }: Example) {
   return (
-    <Comparison card>
+    <Card size="sm">
       <List aria-label={zh ? '常用文件夹' : 'Favorite folders'}>
         {[
           'Faolan',
@@ -211,7 +122,7 @@ function Folders({ zh, onAction }: Example) {
           />
         ))}
       </List>
-    </Comparison>
+    </Card>
   )
 }
 
@@ -219,67 +130,65 @@ function Tasks({ zh }: Sample) {
   const { jobs, change, mode, canAdvance, running, toggle, reset } = useUploadSimulation()
   return (
     <>
-      <Comparison>
-        <List size="sm" aria-label={zh ? '上传任务' : 'Upload tasks'}>
-          {jobs.map(({ name, progress, state }) => {
-            const paused = mode === 'paused' && active(state)
-            const failed = state === 'failed'
-            const transfer = state === 'uploading' || state === 'confirming' || failed
-            const busy = state === 'processing' || state === 'authorizing'
-            const label = paused ? (zh ? '已暂停' : 'Paused') : phases[state][zh ? 1 : 0]
-            const cancel = busy || state === 'uploading' || state === 'queued'
-            return (
-              <ListItem
-                key={name}
-                title={name}
-                metadata={
-                  <div className={styles.task}>
-                    <span>
-                      {transfer && (
-                        <ProgressBar
-                          size="sm"
-                          aria-label={name}
-                          value={progress}
-                          status={failed ? 'error' : paused ? 'paused' : 'running'}
-                        />
-                      )}
-                    </span>
-                    <span>{busy && !paused ? <Spinner size="sm" /> : transfer && progress + '%'}</span>
-                    <StatusDot
-                      size="sm"
-                      tone={failed ? 'danger' : state === 'completed' ? 'success' : 'neutral'}
-                    >
-                      {label}
-                    </StatusDot>
-                  </div>
-                }
-                trailing={
-                  <div className={styles.taskAction}>
-                    {failed ? (
-                      <Button
+      <List size="sm" aria-label={zh ? '上传任务' : 'Upload tasks'}>
+        {jobs.map(({ name, progress, state }) => {
+          const paused = mode === 'paused' && active(state)
+          const failed = state === 'failed'
+          const transfer = state === 'uploading' || state === 'confirming' || failed
+          const busy = state === 'processing' || state === 'authorizing'
+          const label = paused ? (zh ? '已暂停' : 'Paused') : phases[state][zh ? 1 : 0]
+          const cancel = busy || state === 'uploading' || state === 'queued'
+          return (
+            <ListItem
+              key={name}
+              title={name}
+              metadata={
+                <div className={styles.task}>
+                  <span>
+                    {transfer && (
+                      <ProgressBar
                         size="sm"
-                        variant="ghost"
-                        aria-label={(zh ? '重试 ' : 'Retry ') + name}
-                        onClick={() => change(name, 'retry')}
-                      >
-                        {zh ? '重试' : 'Retry'}
-                      </Button>
-                    ) : cancel ? (
-                      <IconButton
-                        size="xs"
-                        aria-label={(zh ? '取消 ' : 'Cancel ') + name}
-                        onClick={() => change(name, 'cancel')}
-                      >
-                        <XIcon />
-                      </IconButton>
-                    ) : null}
-                  </div>
-                }
-              />
-            )
-          })}
-        </List>
-      </Comparison>
+                        aria-label={name}
+                        value={progress}
+                        status={failed ? 'error' : paused ? 'paused' : 'running'}
+                      />
+                    )}
+                  </span>
+                  <span>{busy && !paused ? <Spinner size="sm" /> : transfer && progress + '%'}</span>
+                  <StatusDot
+                    size="sm"
+                    tone={failed ? 'danger' : state === 'completed' ? 'success' : 'neutral'}
+                  >
+                    {label}
+                  </StatusDot>
+                </div>
+              }
+              trailing={
+                <div className={styles.taskAction}>
+                  {failed ? (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      aria-label={(zh ? '重试 ' : 'Retry ') + name}
+                      onClick={() => change(name, 'retry')}
+                    >
+                      {zh ? '重试' : 'Retry'}
+                    </Button>
+                  ) : cancel ? (
+                    <IconButton
+                      size="xs"
+                      aria-label={(zh ? '取消 ' : 'Cancel ') + name}
+                      onClick={() => change(name, 'cancel')}
+                    >
+                      <XIcon />
+                    </IconButton>
+                  ) : null}
+                </div>
+              }
+            />
+          )
+        })}
+      </List>
       <ActionRow>
         <Button size="sm" onClick={toggle} disabled={!canAdvance}>
           {running
@@ -378,7 +287,7 @@ function Examples({ zh }: Sample) {
       <Density zh={zh} />
       <section>
         <div className={styles.toolbar}>
-          <h2>{zh ? '行分隔' : 'Row separators'}</h2>
+          <h2>{zh ? '资源列表' : 'Resources'}</h2>
           <SegmentedControl
             size="sm"
             aria-label={zh ? '列表场景' : 'List scenario'}
@@ -393,7 +302,7 @@ function Examples({ zh }: Sample) {
           />
         </div>
         {scene === 'files' ? (
-          <Files {...props} />
+          <FileSelectionSample {...props} />
         ) : scene === 'people' ? (
           <People {...props} />
         ) : scene === 'tasks' ? (
@@ -403,6 +312,7 @@ function Examples({ zh }: Sample) {
         )}
       </section>
       <Interactions {...props} />
+      <ListSectionSamples {...props} />
     </article>
   )
 }

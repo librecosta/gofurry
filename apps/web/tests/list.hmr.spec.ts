@@ -5,7 +5,9 @@ async function open(page: Page, theme = 'light') {
   await expect(page.locator('article h1')).toHaveText('List')
   await page.evaluate(() => document.fonts.ready)
 }
-const group = (page: Page, i = 0) => page.locator('article [role=group]').nth(i)
+// ContextMenu hides the background from assistive technology while we inspect its visual state.
+const resources = (page: Page) => page.locator('article > section:has([aria-label="List scenario"])')
+const group = (page: Page, i = 0) => resources(page).locator('ul').nth(i)
 const row = (page: Page, index: number, side = 0) => group(page, side).locator('li').nth(index)
 const pick = (page: Page, name: string) => page.getByRole('radio', { name, exact: true }).click()
 const toast = (page: Page) => page.locator('[data-toast]')
@@ -76,9 +78,11 @@ test.describe('Workspace List', () => {
 
   for (const theme of ['light', 'dark']) {
     test(
-      theme + ' compares identical content and geometry with only an inset divider in the gap',
+      theme + ' keeps inset dividers and row density on every surface, including both selection samples',
       async ({ page }) => {
         await open(page, theme)
+        await expect(page.locator('article')).not.toContainText('A · Clean')
+        await expect(page.locator('article')).not.toContainText('B · Subtle Divider')
         const read = (panel: Locator) =>
           panel.locator('li').evaluateAll(nodes =>
             nodes.map(li => {
@@ -113,23 +117,25 @@ test.describe('Workspace List', () => {
             }),
           )
         for (const [scene, count, height] of [
-          ['Files', 7, 40],
+          ['Files', 10, 40],
           ['People', 6, 52],
           ['Tasks', 7, 32],
           ['Card', 5, 40],
         ] as const) {
           await pick(page, scene)
+          await page.mouse.move(1, 1)
           for (const width of [1440, 1280, 960, 390]) {
             await page.setViewportSize({ width, height: 980 })
-            const a = await read(group(page)),
-              b = await read(group(page, 1))
+            const a = await read(group(page))
             expect(a).toHaveLength(count)
             expect(a.every((r, i) => r.height === height && r.step === i * (height + 2))).toBe(true)
-            expect(a).toEqual(b)
-            const positions = await page
-              .locator('article [role=group]')
-              .evaluateAll(els => els.map(el => el.getBoundingClientRect().y))
-            expect(positions[0] === positions[1]).toBe(width >= 1280)
+            if (scene === 'Files') {
+              expect(a).toEqual(await read(group(page, 1)))
+              const positions = await page
+                .locator('article [role=group]:has(ul)')
+                .evaluateAll(els => els.map(el => el.getBoundingClientRect().y))
+              expect(positions[0] === positions[1]).toBe(width >= 1280)
+            }
             await fits(page)
           }
           const rule = (item: Locator) =>
@@ -137,12 +143,13 @@ test.describe('Workspace List', () => {
               const line = getComputedStyle(el, '::before')
               return [line.content, line.height, line.top, line.backgroundColor]
             })
-          expect((await rule(row(page, 3)))[0]).toBe('none')
-          expect((await rule(row(page, 0, 1)))[0]).toBe('none')
-          const divider = await rule(row(page, 3, 1))
+          expect((await rule(row(page, 0)))[0]).toBe('none')
+          const divider = await rule(row(page, 3))
           expect(divider.slice(1, 3)).toEqual(['1px', '-2px'])
           expect(divider[3]).toBe(theme === 'light' ? 'rgb(237, 238, 240)' : 'rgb(46, 48, 53)')
-          await expect(group(page).locator('[data-surface]')).toHaveCount(scene === 'Card' ? 1 : 0)
+          await expect(resources(page).locator(':scope > [data-surface]')).toHaveCount(
+            scene === 'Card' ? 1 : 0,
+          )
           await page.setViewportSize({ width: 1440, height: 960 })
         }
       },
@@ -181,8 +188,12 @@ test.describe('Workspace List', () => {
     await expect(entry).not.toHaveAttribute('aria-selected')
     await expect(toast(page)).toHaveCount(0)
     await main.click()
+    await expect(check).not.toBeChecked()
+    await expect(toast(page)).toHaveCount(0)
+    await main.press('Escape')
+    await main.click()
     await expect(toast(page)).toHaveText('Demo · Opened · ' + first)
-    await expect(check).toBeChecked()
+    await expect(check).not.toBeChecked()
     expect(await geometry()).toEqual(baseline)
   })
 
@@ -284,7 +295,7 @@ test.describe('Workspace List', () => {
     await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') })
     await open(page)
     await page.clock.pauseAt(new Date('2026-01-01T00:01:00Z'))
-    const panel = page.locator('article section').last()
+    const panel = page.locator('article > section').nth(2)
     const toggle = panel.getByRole('switch')
     await toggle.press('Space')
     await expect(toggle).not.toBeChecked()
@@ -339,23 +350,24 @@ test.describe('Workspace List', () => {
     })
     await pick(page, 'Tasks')
     const heights = () =>
-      page.locator('article [role=group] li').evaluateAll(els => els.map(el => el.clientHeight))
+      group(page)
+        .locator('li')
+        .evaluateAll(els => els.map(el => el.clientHeight))
     const initial = await heights()
-    const retry = button(group(page, 1), 'Retry Tundra.webp')
+    const retry = button(group(page), 'Retry Tundra.webp')
     await retry.click()
     expect(await timers.evaluate(ids => ids.size)).toBe(1)
     await page.clock.runFor(2400)
-    for (const i of [0, 1]) {
-      await expect(row(page, 0, i)).toContainText('Confirming')
-      await expect(row(page, 0, i).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '100')
-      await expect(row(page, 5, i)).not.toContainText('Transfer failed')
-    }
+
+    await expect(row(page, 0)).toContainText('Confirming')
+    await expect(row(page, 0).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '100')
+    await expect(row(page, 5)).not.toContainText('Transfer failed')
     await button(group(page), 'Cancel Tundra.webp').click()
-    await expect(row(page, 5, 1)).toContainText('Cancelled')
+    await expect(row(page, 5)).toContainText('Cancelled')
     expect(await heights()).toEqual(initial)
     await pick(page, 'Card')
     expect(await timers.evaluate(ids => ids.size)).toBe(0)
-    await expect(group(page).locator('[data-surface=subtle]')).toBeVisible()
+    await expect(resources(page).locator('[data-surface=subtle]')).toBeVisible()
     await row(page, 0).getByRole('button').click()
     await expect(toast(page)).toHaveText('Demo · Opened · Faolan')
   })
@@ -387,6 +399,16 @@ test.describe('Workspace List', () => {
       await page.locator('article').evaluate(el => {
         el.style.zoom = '2'
       })
+      const scenario = page.getByRole('radiogroup', { name: 'List scenario' })
+      await expect
+        .poll(() =>
+          scenario.evaluate(el => {
+            const active = el.querySelector('[aria-checked=true]')!.getBoundingClientRect()
+            const indicator = el.firstElementChild!.getBoundingClientRect()
+            return Math.abs(active.left - indicator.left) + Math.abs(active.width - indicator.width)
+          }),
+        )
+        .toBeLessThan(0.1)
       await fits(page)
     })
   })

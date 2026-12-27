@@ -14,7 +14,7 @@
   h3 {
     font: var(--font-label);
   }
-  section {
+  > section {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--gap-12);
@@ -54,28 +54,6 @@
   }
   h3 {
     margin-bottom: var(--gap-12);
-  }
-}
-// Use the existing 2px gap so both samples keep the same rhythm.
-.divided li + li::before {
-  content: '';
-  position: absolute;
-  top: calc(-1 * var(--gap-2));
-  inset-inline: var(--row-inset);
-  height: 1px;
-  pointer-events: none;
-  background: var(--divider-subtle);
-}
-.divided {
-  li[data-selected]::before,
-  li[data-selected] + li::before {
-    background: transparent;
-  }
-  @media (hover: hover) {
-    li[data-interactive]:hover::before,
-    li[data-interactive]:hover + li::before {
-      background: transparent;
-    }
   }
 }
 .thumb {
@@ -159,5 +137,81 @@
     > span:nth-child(2) {
       display: none;
     }
+  }
+}
+
+.resources {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap-12);
+  li {
+    user-select: none;
+    scroll-margin-block-start: 60px;
+  }
+}
+.command {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--canvas);
+}
+.footer {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--gap-8);
+}
+.browse {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-radius: var(--radius-md);
+  padding: var(--gap-4) var(--gap-8) var(--gap-4) var(--gap-12);
+  min-block-size: 44px;
+  box-sizing: border-box;
+  font: var(--font-body);
+}
+@container (max-width:440px) {
+  .command .batch[data-size] {
+    padding-inline: var(--gap-2);
+    min-inline-size: var(--control-xl);
+    > [aria-hidden] {
+      display: none;
+    }
+  }
+}
+.contextual li:not(:hover, :focus-within, [data-selected]) .pick {
+  opacity: 0;
+  pointer-events: none;
+}
+.details {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 312px;
+  gap: var(--gap-24);
+  align-items: start;
+}
+.narrow {
+  padding: var(--gap-16);
+  border-radius: var(--radius-md);
+  max-inline-size: 312px;
+  box-sizing: border-box;
+}
+.author {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-8);
+}
+.source {
+  color: var(--link);
+  text-underline-offset: var(--gap-2);
+  &:focus-visible {
+    outline: 2px solid var(--focus-indicator);
+    outline-offset: 2px;
+  }
+}
+@container (max-width:740px) {
+  .details {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

@@ -58,8 +58,10 @@ function position(track: HTMLElement, indicator: HTMLElement, move: boolean) {
     return
   }
   const rect = active.getBoundingClientRect()
-  const width = rect.width + 'px'
-  const x = rect.left - track.getBoundingClientRect().left
+  // DOM rectangles include ancestor CSS zoom. The indicator uses local pixels.
+  const zoom = track.currentCSSZoom || 1
+  const width = rect.width / zoom + 'px'
+  const x = (rect.left - track.getBoundingClientRect().left) / zoom
   const transform = 'translateX(' + x + 'px)'
   if (
     !indicator.hidden &&
