@@ -87,7 +87,7 @@
 .viewport {
   --width: 320px;
   position: fixed;
-  z-index: var(--z-drawer);
+  z-index: var(--layer-toast);
   inset-inline: max(var(--gap-16), env(safe-area-inset-left), env(safe-area-inset-right));
   margin-inline: auto;
   bottom: max(var(--gap-24), env(safe-area-inset-bottom));
@@ -120,6 +120,7 @@
 .toast {
   @include scroll.viewport;
   pointer-events: auto;
+  max-block-size: 50vh;
   max-block-size: 50dvh;
   min-block-size: 44px;
   padding: var(--gap-12) 14px;
@@ -147,8 +148,10 @@
   }
 }
 .viewport:has(.toast ~ .toast) .toast {
+  max-block-size: max(68px, 30vh);
   max-block-size: max(68px, 30dvh);
 }
 .viewport:has(.toast ~ .toast ~ .toast) .toast {
+  max-block-size: max(68px, 20vh);
   max-block-size: max(68px, 20dvh);
 }

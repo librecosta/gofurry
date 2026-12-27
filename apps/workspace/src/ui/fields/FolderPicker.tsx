@@ -59,7 +59,7 @@ export function FolderPicker(props: FolderPickerProps) {
   const [open, setOpen] = useState(false)
   const items = useMemo(() => [folder(root)], [root])
   const path = treePath(items, value)
-  const selected = path.at(-1)
+  const selected = path[path.length - 1]
   const tree = (
     <TreePicker
       label={label}

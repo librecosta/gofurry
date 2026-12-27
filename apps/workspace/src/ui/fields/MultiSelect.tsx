@@ -70,7 +70,7 @@ export function MultiSelect({
   const [pending, setPending] = useState<string>()
   const [search, setSearch] = useState('')
   const query = inputValue ?? search
-  const last = ids.at(-1)
+  const last = ids[ids.length - 1]
   const marked = pending !== undefined && pending === last && !query && !locked
 
   // Retain only selected records between external result windows.
@@ -168,7 +168,7 @@ export function MultiSelect({
         // Keep the list open after filtered picks. The action never joins the form value.
         details.cancel()
         if (locked || details.reason === 'escape-key' || composing.current) return
-        const tail = next.at(-1)
+        const tail = next[next.length - 1]
         if (tail && !isOption(tail)) {
           if (!full && (details.event.type !== 'keydown' || keyboardAction.current)) tail.onActivate()
           return
@@ -202,9 +202,10 @@ export function MultiSelect({
                 aria-labelledby={props['aria-labelledby']}
                 aria-label={props['aria-label'] ?? props.label}
                 className={styles.chips}
+                data-filled={selected.length > 0 || undefined}
               >
                 <span className={fields.hidden} aria-live="polite">
-                  {marked && removeLabel(selected.at(-1)!.label)}
+                  {marked && removeLabel(selected[selected.length - 1]!.label)}
                 </span>
                 <div ref={tokens} className={styles.tokens}>
                   {selected.map(item => (

@@ -11,7 +11,7 @@ import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown'
 import { useTokens } from './Tokens'
 import styles from './Behaviors.module.scss'
 
-const durations = ['instant', 'fast', 'normal', 'panel', 'float-in', 'float-out', 'dialog']
+const durations = ['instant', 'fast', 'normal', 'panel', 'float-in', 'float-out', 'drawer-in', 'drawer-out']
 const levels = ['none', 'sm', 'md', 'lg']
 
 export function Behaviors({ motion, zh }: { motion: boolean; zh: boolean }) {
@@ -32,8 +32,8 @@ export function Behaviors({ motion, zh }: { motion: boolean; zh: boolean }) {
         <>
           <p>
             {zh
-              ? '颜色反馈使用 Fast，浮层只淡入淡出，较大的弹窗使用 Dialog。'
-              : 'Fast for color feedback, opacity for floating surfaces, Dialog for larger overlays.'}
+              ? '颜色反馈使用快速过渡，弹窗淡入淡出，抽屉从边缘滑入。'
+              : 'Colors change quickly. Dialogs fade and drawers slide in from the edge.'}
           </p>
           <div className={styles.actions}>
             <button onClick={() => play(n => n + 1)}>{zh ? '重新播放' : 'Replay'}</button>
@@ -57,8 +57,17 @@ export function Behaviors({ motion, zh }: { motion: boolean; zh: boolean }) {
                 <span>
                   {
                     (zh
-                      ? ['即时', '悬停', '状态切换', '指示器', '淡入', '淡出', '弹窗']
-                      : ['Instant', 'Hover', 'Toggle', 'Indicator', 'Fade in', 'Fade out', 'Dialog'])[i]
+                      ? ['即时', '悬停', '状态切换', '指示器', '淡入', '淡出', '抽屉进入', '抽屉退出']
+                      : [
+                          'Instant',
+                          'Hover',
+                          'Toggle',
+                          'Indicator',
+                          'Fade in',
+                          'Fade out',
+                          'Drawer in',
+                          'Drawer out',
+                        ])[i]
                   }
                 </span>
               </div>

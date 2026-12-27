@@ -24,8 +24,11 @@
     --table-head: var(--control-xl);
     --table-row: 52px;
   }
-  &[data-sticky-header] .viewport > [role='region']:not(:has(thead :focus)) {
+  &[data-sticky-header] .viewport > [role='region'] {
     scroll-padding-block-start: calc(var(--table-head) + var(--gap-8));
+    &:has(thead :focus) {
+      scroll-padding-block-start: auto;
+    }
   }
 }
 .viewport > [role='region'] {

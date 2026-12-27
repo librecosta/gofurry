@@ -300,10 +300,22 @@ test('Workspace UI Gallery works on its own and keeps example preferences separa
   expect(await page.evaluate(() => localStorage.getItem('gofurry.workspace.sidebar'))).toBeNull()
   await page.getByRole('link', { name: '页面布局' }).click()
   await page.getByRole('button', { name: '390 px' }).click()
+  await expect(page.locator('iframe')).toHaveAttribute('title', '概览')
   const sample = page.frameLocator('iframe')
+  await expect(sample.locator('head title')).toHaveJSProperty('textContent', '概览 · Workspace UI Gallery')
   await expect(sample.locator('html')).toHaveCSS('color-scheme', 'dark')
   await sample.getByRole('button', { name: '导航' }).click()
-  await expect(sample.getByRole('dialog').getByRole('link', { name: '图库' })).toBeVisible()
+  const galleryLink = sample.getByRole('dialog').getByRole('link', { name: '图库' })
+  await expect(galleryLink).toBeVisible()
+  await galleryLink.click()
+  await expect(page.locator('iframe')).toHaveAttribute('title', '图库')
+  await expect(page.getByRole('button', { name: '图库', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await expect(sample.getByRole('heading', { name: '图库', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '概览', exact: true }).click()
+  await expect(sample.locator('head title')).toHaveJSProperty('textContent', '概览 · Workspace UI Gallery')
   await page.setViewportSize({ width: 360, height: 800 })
   for (const name of ['语义颜色', '账户入口', '导航', '页面布局', '操作按钮']) {
     await page.getByRole('link', { name, exact: true }).click()
@@ -382,6 +394,14 @@ test('Workspace UI Gallery scopes Compact, follows system colors and keeps porta
   await page.emulateMedia({ colorScheme: 'light' })
   await expect(page.getByRole('button', { name: '#FFFFFF' }).first()).toBeVisible()
   await expect(page.locator('[data-pass=false]')).toContainText(['text-muted / surface'])
+  await expect(page.locator('[data-pass=na]')).toContainText(['control-border / field', 'divider / shell'])
+  await expect(page.locator('[data-pass]').filter({ hasText: 'choice-border / canvas' })).toContainText('3')
+  await page.emulateMedia({ forcedColors: 'active' })
+  await expect(page.locator('[data-pass=na]').filter({ hasText: 'focus-indicator / canvas' })).toContainText(
+    '—',
+  )
+  await expect(page.locator('[data-pass]')).not.toContainText(['NaN'])
+  await page.emulateMedia({ forcedColors: 'none' })
   await expect(page.locator('[data-pass=true]')).toContainText([
     'text-secondary / selected',
     'tooltip-foreground / tooltip-background',

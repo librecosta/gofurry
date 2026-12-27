@@ -13,6 +13,7 @@ function luminance(hex: string) {
 }
 
 function contrast(a: string, b: string) {
+  if (![a, b].every(value => /^#[0-9a-f]{6}$/i.test(value))) return null
   const x = luminance(a),
     y = luminance(b)
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)
@@ -38,6 +39,8 @@ const usage = {
   'tooltip-background': ['Tooltip fill', '工具提示背景'],
   'divider-subtle': ['Fine separation', '弱分隔'],
   divider: ['Separation', '分隔线'],
+  'choice-border': ['Checkbox and radio edge', '勾选与单选边界'],
+  'switch-track': ['Off track', '关闭时的开关轨道'],
   'control-border': ['Field edge', '控件边界'],
   'control-hover-border': ['Hover edge', '悬停边界'],
   primary: ['Primary fill', '主操作背景'],
@@ -84,10 +87,12 @@ const checks: [Token, Token[], number | null][] = [
   ['brand-hover', ['brand-soft'], 4.5],
   ['link', ['canvas'], 4.5],
   ['primary-foreground', ['primary', 'primary-hover', 'primary-active'], 4.5],
-  ['text-inverse', ['text-primary'], 4.5],
+  ['text-inverse', ['success', 'warning', 'danger', 'info', 'brand'], 4.5],
   ['tooltip-foreground', ['tooltip-background'], 4.5],
-  ['control-border', ['field', 'canvas'], 3],
-  ['control-hover-border', ['field'], 3],
+  ['control-border', ['field', 'canvas'], null],
+  ['control-hover-border', ['field'], null],
+  ['choice-border', ['canvas', 'shell', 'surface', 'elevated'], 3],
+  ['switch-track', ['canvas', 'shell', 'surface', 'elevated'], 3],
   ['control-border-strong', ['field', 'canvas', 'surface', 'elevated'], 3],
   ['focus-indicator', ['canvas', 'surface-subtle', 'shell', 'surface', 'elevated', 'field', 'selected'], 3],
   ['success', ['success-surface'], 4.5],
@@ -145,13 +150,14 @@ export function Inspector({ zh }: { zh: boolean }) {
         {checks.flatMap(([fg, backgrounds, min]) =>
           backgrounds.map(bg => {
             const ratio = contrast(values[fg], values[bg])
+            const pass = min === null || ratio === null ? 'na' : ratio >= min
             return (
-              <div key={fg + bg} className={styles.pair} data-pass={min === null ? 'na' : ratio >= min}>
+              <div key={fg + bg} className={styles.pair} data-pass={pass}>
                 <code>
                   {fg} / {bg}
                 </code>
-                <strong>{ratio.toFixed(2)}∶1</strong>
-                <small>{min === null ? '—' : (ratio >= min ? '✓ ' : '↓ ') + min}</small>
+                <strong>{ratio === null ? '—' : ratio.toFixed(2) + '∶1'}</strong>
+                <small>{pass === 'na' ? '—' : (pass ? '✓ ' : '↓ ') + min}</small>
               </div>
             )
           }),

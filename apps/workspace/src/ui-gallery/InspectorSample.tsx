@@ -293,7 +293,12 @@ function Workbench({
         }}
       >
         <h1>{zh ? '属性面板与工作台' : 'Inspector & Workspace'}</h1>
-        <div ref={workspace} className={styles.workspace} data-surface="canvas">
+        <div
+          ref={workspace}
+          className={styles.workspace}
+          data-mobile={mobile || undefined}
+          data-surface="canvas"
+        >
           <header className={styles.top} data-surface="shell">
             <IconButton
               className={styles.navToggle}

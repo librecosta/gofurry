@@ -20,7 +20,7 @@
       max-block-size: 136px;
     }
     padding-inline: var(--pad);
-    &:has(.token) {
+    &[data-filled] {
       padding: calc((var(--height) - var(--control-xs)) / 2 - 1px) var(--gap-4);
       @media (pointer: coarse) {
         padding-block: var(--gap-4);

@@ -59,10 +59,11 @@
   font: var(--font-body);
 }
 
-.persistent:has(.list) {
+.persistent:not([data-surface]) {
   inline-size: 100%;
   min-inline-size: 0;
   max-inline-size: 100%;
+  max-block-size: clamp(96px, 29vh, 208px);
   max-block-size: clamp(96px, 29dvh, 208px);
   gap: 0;
 }

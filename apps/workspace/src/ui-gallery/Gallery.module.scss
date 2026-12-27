@@ -176,12 +176,12 @@
     display: none;
   }
   .directory {
-    height: 56px;
+    height: var(--header-height);
   }
   .index {
     display: flex;
     gap: var(--gap-12);
-    padding: 4px 12px;
+    padding: var(--gap-4) var(--gap-12);
     div {
       display: flex;
       white-space: nowrap;
@@ -192,15 +192,15 @@
     div + div {
       margin-top: 0;
       border-left: 1px solid var(--divider);
-      padding-left: 12px;
+      padding-left: var(--gap-12);
     }
     a {
-      height: 40px;
+      height: var(--control-xl);
     }
   }
   .brand {
     width: auto;
-    padding: 0 12px;
+    padding: 0 var(--gap-12);
     border: none;
   }
   .content .swatches {
@@ -209,12 +209,12 @@
 }
 @media (max-width: 580px) {
   .top {
-    padding-right: 4px;
+    padding-right: var(--gap-4);
   }
   .brand {
     font-size: 0;
-    padding: 0 4px;
-    gap: 2px;
+    padding: 0 var(--gap-4);
+    gap: var(--gap-2);
     strong {
       font: var(--font-control);
     }
@@ -224,8 +224,8 @@
     gap: 0;
     padding: 0;
     button {
-      min-width: 32px;
-      height: 40px;
+      min-width: var(--control-md);
+      height: var(--control-xl);
     }
   }
 }

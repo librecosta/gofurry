@@ -39,21 +39,5 @@ export function PageHeader({ children }: { children: ReactNode }) {
   return <h1 className={styles.title}>{children}</h1>
 }
 
-export function Divider({
-  orientation = 'horizontal',
-  subtle,
-  decorative,
-}: {
-  orientation?: 'horizontal' | 'vertical'
-  subtle?: boolean
-  decorative?: boolean
-}) {
-  return (
-    <hr
-      className={styles.divider}
-      aria-hidden={decorative || undefined}
-      aria-orientation={orientation === 'vertical' ? orientation : undefined}
-      data-subtle={subtle || undefined}
-    />
-  )
-}
+// Existing shell imports remain valid until their migration.
+export { Divider } from './Divider'

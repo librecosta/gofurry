@@ -1,4 +1,6 @@
 import { Button as BaseButton } from '@base-ui/react/button'
+import { ArrowLeftIcon } from '@phosphor-icons/react/dist/csr/ArrowLeft'
+import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import {
   useLayoutEffect,
   useRef,
@@ -8,6 +10,7 @@ import {
   type ReactNode,
 } from 'react'
 import type { Locale } from '../../i18n/preferences'
+import { IconButton } from '../actions/Actions'
 import { ScrollArea } from '../components/ScrollArea'
 import { Popover, PopoverClose } from '../floating/Popover'
 import { Tooltip, TooltipProvider } from '../floating/Tooltip'
@@ -75,6 +78,7 @@ function MemberRow({
         <Row
           aria-label={member.name}
           aria-description={member.subtitle}
+          data-member={member.id}
           className={styles.row}
           onClick={event => {
             event.stopPropagation()
@@ -104,19 +108,7 @@ export function AvatarGroup({
   const focused = useRef<HTMLElement | null>(null)
   const limit = Math.max(1, Math.floor(maxVisible))
   const rest = members.slice(limit)
-  const [detailId, setDetailId] = useState<string>()
-  const detail = detailId && renderMemberDetails ? rest.find(member => member.id === detailId) : undefined
-  const details = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
-    if (detailId) details.current?.focus({ preventScroll: true })
-  }, [detailId])
   const zh = locale === 'zh'
-  const title = zh ? '其余成员' : 'More members'
-  const count = rest.length.toLocaleString(locale)
-  const more = zh
-    ? '查看其余 ' + count + ' 位成员'
-    : 'Show ' + count + (rest.length === 1 ? ' more member' : ' more members')
-
   // A changing member list can remove a focused member or retire the +N trigger.
   useLayoutEffect(() => {
     if (!focused.current || focused.current.isConnected) return
@@ -184,44 +176,145 @@ export function AvatarGroup({
           )
         })}
         {rest.length > 0 && (
-          <Popover
-            {...(detail ? { 'aria-label': detail.name } : { title })}
-            onOpenChange={open => {
-              if (open) setDetailId(undefined)
-            }}
-            closeLabel={zh ? '关闭' : 'Close'}
-            trigger={
-              <BaseButton
-                type="button"
-                aria-label={more}
-                className={styles.face + ' ' + styles.more}
-                onClick={event => event.stopPropagation()}
-              >
-                <span>{rest.length > 99 ? '99+' : '+' + rest.length}</span>
-              </BaseButton>
-            }
-          >
-            {detail && renderMemberDetails ? (
-              <div ref={details} tabIndex={-1}>
-                {renderMemberDetails(detail)}
-              </div>
-            ) : (
-              <ScrollArea label={title} className={styles.scroll}>
-                <div className={styles.members}>
-                  {rest.map(member => (
-                    <MemberRow
-                      key={member.id}
-                      member={member}
-                      onMemberClick={onMemberClick}
-                      showDetails={renderMemberDetails ? setDetailId : undefined}
-                    />
-                  ))}
-                </div>
-              </ScrollArea>
-            )}
-          </Popover>
+          <OtherMembers
+            members={rest}
+            zh={zh}
+            onMemberClick={onMemberClick}
+            renderMemberDetails={renderMemberDetails}
+          />
         )}
       </div>
     </TooltipProvider>
+  )
+}
+
+function OtherMembers({
+  members,
+  zh,
+  onMemberClick,
+  renderMemberDetails,
+}: Pick<AvatarGroupProps, 'members' | 'onMemberClick' | 'renderMemberDetails'> & { zh: boolean }) {
+  const title = zh ? '其余成员' : 'More members'
+  const close = zh ? '关闭' : 'Close'
+  const back = zh ? '返回' : 'Back'
+  const count = members.length.toLocaleString(zh ? 'zh' : 'en')
+  const more = zh
+    ? '查看其余 ' + count + ' 位成员'
+    : 'Show ' + count + (members.length === 1 ? ' more member' : ' more members')
+  const trigger = useRef<HTMLButtonElement>(null)
+  const [open, setOpen] = useState(false)
+  const [detailId, setDetailId] = useState<string>()
+  const detail =
+    renderMemberDetails && detailId !== undefined ? members.find(member => member.id === detailId) : undefined
+  const details = useRef<HTMLDivElement>(null)
+  const list = useRef<HTMLDivElement>(null)
+  const previous = useRef<{ id: string; top: number } | null>(null)
+
+  function inspect(id: string) {
+    previous.current = { id, top: list.current?.scrollTop ?? 0 }
+    setDetailId(id)
+  }
+  useLayoutEffect(() => {
+    if (detail) {
+      details.current?.focus({ preventScroll: true })
+      return
+    }
+    // The member may have disappeared while its details were open.
+    if (detailId !== undefined) setDetailId(undefined)
+    const saved = previous.current
+    const viewport = list.current
+    if (!saved || !viewport) return
+    previous.current = null
+    viewport.scrollTop = saved.top
+    const row = viewport.querySelector<HTMLButtonElement>('[data-member="' + CSS.escape(saved.id) + '"]')
+    const target = row ?? viewport.closest('[role=dialog]')?.querySelector('button')
+    target?.focus({ preventScroll: true })
+  }, [detail?.id, detailId])
+
+  return (
+    <Popover
+      open={open}
+      onKeyDownCapture={event => {
+        // Label hints belong to this view. Escape removes them with it, never both views.
+        if (
+          event.key !== 'Escape' ||
+          event.nativeEvent.isComposing ||
+          !(event.target instanceof Element) ||
+          !event.currentTarget.contains(event.target) ||
+          event.target.closest('[role=dialog]') !== event.currentTarget
+        )
+          return
+        event.stopPropagation()
+        event.preventDefault()
+        if (detail) setDetailId(undefined)
+        else setOpen(false)
+      }}
+      title={detail ? (zh ? '成员信息' : 'Member details') : title}
+      headerActions={
+        detail && (
+          <>
+            <Tooltip label={back}>
+              <IconButton size="xs" aria-label={back} onClick={() => setDetailId(undefined)}>
+                <ArrowLeftIcon />
+              </IconButton>
+            </Tooltip>
+            <Tooltip label={close}>
+              <PopoverClose
+                aria-label={close}
+                render={
+                  <IconButton size="xs" aria-label={close}>
+                    <XIcon />
+                  </IconButton>
+                }
+              />
+            </Tooltip>
+          </>
+        )
+      }
+      onOpenChange={next => {
+        if (next) {
+          previous.current = null
+          setDetailId(undefined)
+        }
+        setOpen(next)
+      }}
+      onOpenChangeComplete={visible => {
+        // Blank space in a ScrollArea can take focus on pointer-down. Respect other controls.
+        const active = document.activeElement
+        if (!visible && active?.matches('[role="region"][tabindex="-1"]') && active.contains(trigger.current))
+          trigger.current?.focus({ preventScroll: true })
+      }}
+      closeLabel={detail ? undefined : close}
+      trigger={
+        <BaseButton
+          type="button"
+          ref={trigger}
+          aria-label={more}
+          className={styles.face + ' ' + styles.more}
+          onClick={event => event.stopPropagation()}
+        >
+          <span>{members.length > 99 ? '99+' : '+' + members.length}</span>
+        </BaseButton>
+      }
+    >
+      {detail && renderMemberDetails ? (
+        <div ref={details} tabIndex={-1}>
+          {renderMemberDetails(detail)}
+        </div>
+      ) : (
+        <ScrollArea ref={list} label={title} className={styles.scroll}>
+          <div className={styles.members}>
+            {members.map(member => (
+              <MemberRow
+                key={member.id}
+                member={member}
+                onMemberClick={onMemberClick}
+                showDetails={renderMemberDetails ? inspect : undefined}
+              />
+            ))}
+          </div>
+        </ScrollArea>
+      )}
+    </Popover>
   )
 }

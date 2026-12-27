@@ -8,7 +8,7 @@ import { Button, IconButton } from '../ui/actions/Actions'
 import { ActionRow } from '../ui/actions/ActionRow'
 import { ButtonGroup } from '../ui/actions/ButtonGroup'
 import { SplitButton } from '../ui/actions/SplitButton'
-import { Divider } from '../ui/components/Layout'
+import { Divider } from '../ui/components/Divider'
 import { photos } from './previews/photos'
 import styles from './Containers.module.scss'
 

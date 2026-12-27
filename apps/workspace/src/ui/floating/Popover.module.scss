@@ -39,11 +39,12 @@
 .header {
   align-items: flex-start;
   flex-wrap: nowrap;
-  > button {
+  > button:only-child {
     margin-inline-start: auto;
   }
 }
 .heading {
+  flex: 1;
   min-inline-size: 0;
   display: grid;
   gap: var(--gap-4);

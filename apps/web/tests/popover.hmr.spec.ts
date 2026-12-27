@@ -10,6 +10,43 @@ test.describe('Workspace UI Gallery Popover', () => {
     await page.evaluate(() => document.fonts.ready)
   })
 
+  test('open portals follow the design scope, independent of legacy overlay levels', async ({ page }) => {
+    await page.setViewportSize({ width: 960, height: 720 })
+    await page.emulateMedia({ colorScheme: 'light' })
+    await page.evaluate(() => document.documentElement.style.setProperty('--z-menu', '-1'))
+    const trigger = page.getByRole('button', { name: 'Manage view' })
+    await trigger.click()
+    const panel = page.getByRole('dialog', { name: 'Manage view' })
+    const tip = page.getByRole('tooltip')
+    await panel.getByRole('button', { name: 'Restore default view' }).hover()
+    await expect(tip).toHaveCSS('background-color', 'rgb(41, 43, 48)')
+    await expect(tip).toHaveCSS('color', 'rgb(245, 245, 246)')
+    await expect(panel).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+    for (const node of [tip, panel]) {
+      const layers = await node.evaluate(el => {
+        const host = getComputedStyle(el.closest('[data-workspace-design]')!)
+        return ['toast', 'floating', 'modal']
+          .map(name => Number(host.getPropertyValue('--layer-' + name)))
+          .concat(Number(getComputedStyle(el.parentElement!).zIndex))
+      })
+      const [toast, floating, modal, actual] = layers
+      expect(toast).toBeGreaterThan(0)
+      expect(floating).toBeGreaterThan(toast)
+      expect(modal).toBeGreaterThan(floating)
+      expect(actual).toBe(floating)
+    }
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await expect(tip).toHaveCSS('background-color', 'rgb(56, 59, 65)')
+    await expect(tip).toHaveCSS('color', 'rgb(229, 230, 232)')
+    await expect(panel).toHaveCSS('background-color', 'rgb(44, 46, 50)')
+    await expect(panel).toHaveCSS('color', 'rgb(214, 215, 218)')
+    await page.keyboard.press('Escape')
+    await expect(tip).toHaveCount(0)
+    await expect(panel).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(trigger).toBeFocused()
+  })
+
   test('sizes named non-modal panels and activates only their trigger', async ({ page }) => {
     for (const [name, width] of [
       ['Quick settings', 240],

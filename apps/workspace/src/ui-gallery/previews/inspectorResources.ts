@@ -12,7 +12,7 @@ export type Folder = {
   imageCount?: number
   bytes?: number
 }
-export const folders: Folder[] = [
+const folders: Folder[] = [
   {
     kind: 'folder',
     id: 'desktop',

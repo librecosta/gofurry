@@ -1,3 +1,11 @@
+// Root portals stack above content. A modal owns the stacking context of its child portals.
+[data-workspace-design] {
+  --layer-toast: 11;
+  --layer-floating: 12;
+  --layer-modal: 13;
+  --layer-navigation-progress: 20;
+}
+
 @mixin shadows($theme) {
   --shadow-none: none;
   --shadow-float: inset 0 0 0 1px var(--divider), var(--shadow-md);

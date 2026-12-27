@@ -62,7 +62,6 @@
   --focus-indicator: var(--brand);
   --scrollbar-thumb-active: var(--text-muted);
   --scrollbar-track: transparent;
-  --overlay: rgb(16 19 26 / 40%);
 }
 :root[data-theme='dark'] [data-workspace-design] {
   @include theme(dark, palette.$dark);

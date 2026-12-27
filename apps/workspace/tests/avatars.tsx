@@ -11,6 +11,7 @@ function candidates(key: string) {
 }
 function Example() {
   const [key, change] = useState('cache')
+  const [interactive, setInteractive] = useState(false)
   const [count, setCount] = useState(0)
   const members = Array.from({ length: count }, (_, i) => ({
     id: String(i),
@@ -28,9 +29,25 @@ function Example() {
         </button>
       ))}
       <div style={{ width: 108 }}>
-        <AvatarGroup members={members} label="Members" maxVisible={3} />
+        <AvatarGroup
+          members={members}
+          label="Members"
+          maxVisible={3}
+          renderMemberDetails={interactive ? member => member.name : undefined}
+        />
       </div>
-      {[0, 1, 3, 5, 1248].map(n => (
+      <button onClick={() => setInteractive(!interactive)}>Interactive</button>
+      {interactive && (
+        <select
+          aria-label="Member count"
+          value={count}
+          onChange={event => setCount(Number(event.target.value))}
+        >
+          <option>4</option>
+          <option>5</option>
+        </select>
+      )}
+      {[0, 1, 3, 4, 5, 1248].map(n => (
         <button key={n} onClick={() => setCount(n)}>
           {n}
         </button>

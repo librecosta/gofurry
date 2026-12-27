@@ -77,7 +77,10 @@ function DirectoryExample({ zh }: { zh: boolean }) {
     if (!edit) return
     const kept = rows.filter(row => !model.path(row.id).includes(edit.id))
     setRows(kept)
-    if (model.path(current).includes(edit.id)) activate(model.path(edit.id).at(-2) ?? 'root')
+    if (model.path(current).includes(edit.id)) {
+      const path = model.path(edit.id)
+      activate(path[path.length - 2] ?? 'root')
+    }
     report((zh ? '已删除 ' : 'Deleted ') + model.label(edit.id))
     setEdit(undefined)
   }

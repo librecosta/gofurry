@@ -3,7 +3,7 @@
 .layer {
   position: relative;
   // Cover the launching menu during its exit. Child portals stack inside this layer.
-  z-index: calc(var(--z-menu) + 1);
+  z-index: var(--layer-modal);
 }
 .backdrop,
 .center,
@@ -29,6 +29,7 @@
 }
 .center,
 .edge {
+  block-size: 100vh;
   block-size: 100dvh;
   box-sizing: border-box;
   pointer-events: none;
@@ -130,7 +131,7 @@
     &[data-size='xl'] {
       inline-size: 720px;
     }
-    padding: var(--gap-20);
+    padding: var(--dialog-padding);
     border-radius: var(--radius-lg);
     box-shadow:
       inset 0 0 0 1px var(--divider),

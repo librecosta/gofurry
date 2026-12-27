@@ -120,7 +120,8 @@
   --motion-panel: 0ms;
   --motion-float-in: 0ms;
   --motion-float-out: 0ms;
-  --motion-dialog: 0ms;
+  --motion-drawer-in: 0ms;
+  --motion-drawer-out: 0ms;
 }
 @media (max-width: 520px) {
   .levels,

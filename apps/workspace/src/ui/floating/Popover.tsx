@@ -7,11 +7,15 @@ import styles from './Popover.module.scss'
 
 export const PopoverClose = Base.Close
 
-export type PopoverProps = Pick<Base.Root.Props, 'open' | 'defaultOpen' | 'onOpenChange'> &
+export type PopoverProps = Pick<
+  Base.Root.Props,
+  'open' | 'defaultOpen' | 'onOpenChange' | 'onOpenChangeComplete'
+> &
   Pick<Base.Positioner.Props, 'side' | 'align'> &
-  Pick<Base.Popup.Props, 'initialFocus'> & {
+  Pick<Base.Popup.Props, 'initialFocus' | 'onKeyDownCapture'> & {
     trigger: ReactElement<{ id?: string; disabled?: boolean; loading?: boolean }>
     description?: string
+    headerActions?: ReactNode
     closeLabel?: string
     size?: 'sm' | 'md' | 'lg'
     width?: number
@@ -25,12 +29,15 @@ export function Popover({
   open,
   defaultOpen,
   onOpenChange,
+  onOpenChangeComplete,
   side = 'bottom',
   align = 'start',
   initialFocus,
   title,
   'aria-label': name,
   description,
+  headerActions,
+  onKeyDownCapture,
   closeLabel,
   size = 'md',
   width,
@@ -49,6 +56,7 @@ export function Popover({
       modal={false}
       open={open}
       defaultOpen={defaultOpen}
+      onOpenChangeComplete={onOpenChangeComplete}
       defaultTriggerId={triggerId}
       onOpenChange={(next, details) => {
         // Hovered tooltips listen for Escape separately from the Base UI menu tree.
@@ -68,6 +76,7 @@ export function Popover({
         <Base.Positioner {...floatingPosition} side={side} align={align}>
           <Base.Popup
             ref={panel}
+            onKeyDownCapture={onKeyDownCapture}
             aria-label={name}
             initialFocus={initialFocus ?? (type => (type === 'keyboard' ? true : panel.current))}
             finalFocus={() => {
@@ -81,7 +90,7 @@ export function Popover({
             style={width === undefined ? undefined : { inlineSize: width }}
             render={<FloatingSurface />}
           >
-            {(title || description || closeLabel) && (
+            {(title || description || headerActions || closeLabel) && (
               <div className={styles.header}>
                 {(title || description) && (
                   <div className={styles.heading}>
@@ -91,6 +100,7 @@ export function Popover({
                     )}
                   </div>
                 )}
+                {headerActions}
                 {closeLabel && (
                   <Base.Close
                     render={

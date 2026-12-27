@@ -88,6 +88,7 @@ import styles from './Gallery.module.scss'
 
 const mainGroups = [
   {
+    section: 'foundations',
     en: 'Foundations',
     zh: '设计基础',
     pages: [
@@ -101,6 +102,7 @@ const mainGroups = [
     ],
   },
   {
+    section: 'actions',
     en: 'Actions',
     zh: '操作',
     pages: [
@@ -210,6 +212,8 @@ const migrationGroups = [
 
 const query = new URLSearchParams(location.search)
 const legacy = query.get('legacy') === '1'
+const sample = legacy ? query.get('sample') : null
+const samplePage = sample === 'gallery' || sample === 'overview' ? sample : null
 const groups = legacy ? migrationGroups : mainGroups
 const isFull = () =>
   !legacy &&
@@ -233,7 +237,7 @@ export default function Gallery() {
   const group = groups.find(g => g.pages.some(([id]) => '#' + id === hash)) ?? groups[0]
   const page = group.pages.find(([id]) => '#' + id === hash) ?? group.pages[0]
   const [key, en, cn] = page
-  const title = zh ? cn : en
+  const title = samplePage ? copy[locale][samplePage] : zh ? cn : en
   const workbench = key === 'inspector-panel'
   const [temporaryTheme, setTemporaryTheme] = useState<typeof preferences.theme>()
   const theme = workbench ? (temporaryTheme ?? preferences.theme) : preferences.theme
@@ -245,8 +249,9 @@ export default function Gallery() {
       document.documentElement.dataset.theme = preferences.theme
     }
   }, [workbench, theme, preferences.theme])
-  const actions = group.en === 'Actions'
-  const componentPage = group.en !== 'Foundations' && key !== 'scroll-area' && key !== 'navigation-progress'
+  const section = 'section' in group ? group.section : undefined
+  const actions = section === 'actions'
+  const componentPage = section !== 'foundations' && key !== 'scroll-area' && key !== 'navigation-progress'
   useLayoutEffect(() => {
     const url = new URL(location.href)
     const initial = url.searchParams.get('appearance')
@@ -283,9 +288,7 @@ export default function Gallery() {
     document.title = title + ' · Workspace UI Gallery'
     selected.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [title, full])
-  const sample = query.get('sample')
-  if (legacy && (sample === 'gallery' || sample === 'overview'))
-    return <SampleShell gallery={sample === 'gallery'} preferences={preferences} />
+  if (samplePage) return <SampleShell gallery={samplePage === 'gallery'} preferences={preferences} />
   const nav = (
     <nav className={styles.index} aria-label="UI Gallery">
       {groups.map(g => (

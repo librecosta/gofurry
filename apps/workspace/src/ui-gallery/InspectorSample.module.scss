@@ -231,7 +231,10 @@
 .grid {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
-  grid-auto-rows: calc(clamp(165px, 22cqi, 252px) * var(--thumb));
+  grid-auto-rows: calc(165px * var(--thumb));
+  @supports (width: 1cqi) {
+    grid-auto-rows: calc(clamp(165px, 22cqi, 252px) * var(--thumb));
+  }
   gap: var(--gap-8);
 }
 .tile {
@@ -310,11 +313,22 @@
       pointer-events: auto;
     }
   }
-  &:has(.resource:focus-visible) .pick,
-  [data-selecting] & .pick {
+  // Keep the selection-mode rule valid when the browser cannot parse :has().
+  @mixin visible-pick {
     transition-duration: 0ms;
     opacity: 1;
     pointer-events: auto;
+  }
+  &:has(.resource:focus-visible) .pick {
+    @include visible-pick;
+  }
+  @supports not selector(:has(*)) {
+    &:focus-within .pick {
+      @include visible-pick;
+    }
+  }
+  [data-selecting] & .pick {
+    @include visible-pick;
   }
 }
 .tile[data-selected] .resource::after {
@@ -351,6 +365,7 @@
 .large {
   display: block;
   width: 100%;
+  max-block-size: 70vh;
   max-block-size: 70dvh;
   object-fit: contain;
 }
@@ -406,6 +421,28 @@
   --data-label-width: 64px;
   &:lang(en) {
     --data-label-width: 78px;
+  }
+}
+// Reuse the navigation observer on engines without container queries.
+@supports not (container-type: inline-size) {
+  .workspace[data-mobile] {
+    .navigation,
+    .logo,
+    .crumbs {
+      display: none;
+    }
+    .navToggle {
+      display: inline-flex;
+    }
+    .columns {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  .grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+  }
+  .tile {
+    grid-column: auto;
   }
 }
 @container preview (width < 780px) {

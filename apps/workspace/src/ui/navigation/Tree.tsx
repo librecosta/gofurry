@@ -139,7 +139,7 @@ export function Tree(props: TreeProps) {
         focus(ids[0])
         break
       case 'End':
-        focus(ids.at(-1))
+        focus(ids[ids.length - 1])
         break
       case 'ArrowRight':
         if (children) focus(children.find(child => !child.item.disabled)?.item.id)

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import { AccountMenu, Preferences } from '../app/shell/menus'
 import { Tooltip } from '../ui/components/Tooltip'
@@ -279,8 +279,16 @@ export function SampleShell({ gallery, preferences }: { gallery: boolean; prefer
 export function Layout({ preferences }: { preferences: Settings }) {
   const { locale, theme } = preferences
   const text = copy[locale]
+  const frame = useRef<HTMLIFrameElement>(null)
   const [gallery, setGallery] = useState(false)
   const [narrow, setNarrow] = useState(false)
+  const sample = gallery ? 'gallery' : 'overview'
+  // Links in the frame also navigate. Do not reload a page the user already reached.
+  useLayoutEffect(() => {
+    const node = frame.current!
+    const search = '?legacy=1&sample=' + sample
+    if (node.contentDocument?.location.search !== search) node.src = search
+  }, [sample, locale, theme])
   return (
     <Group title="Workspace Shell · PageHeader · Divider">
       <div className={styles.row}>
@@ -305,9 +313,15 @@ export function Layout({ preferences }: { preferences: Settings }) {
       <iframe
         className={styles.frame}
         key={locale + theme}
-        title="Workspace Shell"
+        title={gallery ? text.gallery : text.overview}
         width={narrow ? '390' : '100%'}
-        src={'?legacy=1&sample=' + (gallery ? 'gallery' : 'overview')}
+        ref={frame}
+        onLoad={event => {
+          const current = new URLSearchParams(event.currentTarget.contentDocument?.location.search).get(
+            'sample',
+          )
+          if (current) setGallery(current === 'gallery')
+        }}
       />
     </Group>
   )
