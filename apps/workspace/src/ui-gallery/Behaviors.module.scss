@@ -1,5 +1,3 @@
-@use '../ui/floating/fade';
-
 .page {
   max-width: 1080px;
   margin: auto;
@@ -14,7 +12,6 @@
 }
 .actions,
 .stage,
-.dialog footer,
 .destination,
 .levels > div > div {
   display: flex;
@@ -107,50 +104,6 @@
 .hover {
   transition: background-color var(--motion-fast) var(--ease-standard);
 }
-.dialog {
-  padding: var(--gap-6);
-  border: 1px solid var(--divider);
-  border-radius: var(--radius-md);
-  background: var(--elevated);
-  box-shadow: var(--shadow-md);
-  @include fade.popup;
-  &:focus {
-    outline: 0;
-  }
-}
-.backdrop,
-.dialog {
-  position: fixed;
-  z-index: 11;
-}
-.backdrop {
-  inset: 0;
-  background: var(--overlay);
-  transition: opacity var(--motion-dialog) var(--ease-standard);
-  &[data-starting-style],
-  &[data-ending-style] {
-    opacity: 0;
-  }
-}
-.dialog {
-  inset: 50% auto auto 50%;
-  max-height: calc(100dvh - 32px);
-  overflow: auto;
-  transform: translate(-50%, -50%);
-  width: min(390px, calc(100% - 32px));
-  border-radius: var(--radius-lg);
-  padding: var(--dialog-padding);
-  box-shadow: var(--shadow-lg);
-  transition-duration: var(--motion-dialog);
-  p {
-    color: var(--text-secondary);
-    margin-block: var(--gap-8) var(--gap-16);
-  }
-  footer {
-    justify-content: flex-end;
-    margin-top: var(--gap-16);
-  }
-}
 .destination {
   padding: var(--gap-10);
   border-radius: var(--radius-sm);
@@ -160,7 +113,8 @@
   }
 }
 .reduced,
-:is(.page, [data-workspace-design])[data-reduced='true'] {
+.page[data-reduced='true'],
+[data-workspace-design]:has(.destination[data-reduced='true']) {
   --motion-fast: 0ms;
   --motion-normal: 0ms;
   --motion-panel: 0ms;

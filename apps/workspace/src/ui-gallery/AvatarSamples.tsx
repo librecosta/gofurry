@@ -10,6 +10,7 @@ import { FloatingSurface } from '../ui/floating/FloatingSurface'
 import { Menu, MenuItem } from '../ui/floating/Menu'
 import { Tooltip } from '../ui/floating/Tooltip'
 import { useClippedLabel } from '../ui/navigation/useClippedLabel'
+import { memberIdentity } from './MemberIdentity'
 import { members, sample } from './previews/members'
 import layout from './Containers.module.scss'
 import styles from './AvatarSamples.module.scss'
@@ -90,6 +91,7 @@ function Groups({ locale, select }: { locale: Locale; select: (member: AvatarMem
             members={members.slice(0, 8)}
             maxVisible={4}
             onMemberClick={select}
+            renderMemberDetails={memberIdentity}
           />
         </div>
         <Card size="sm" variant="surface" padding="none">
@@ -114,6 +116,12 @@ function Groups({ locale, select }: { locale: Locale; select: (member: AvatarMem
 export function AvatarSamples({ locale }: SampleProps) {
   const zh = locale === 'zh'
   const [author, select] = useState(members[0])
+  const contributorsList = [
+    ...members.slice(0, -3),
+    { ...members[13], avatar: invalid },
+    { id: 'guest', name: zh ? '匿名用户' : 'Anonymous', anonymous: true },
+    { ...members[15], avatar: undefined, subtitle: undefined },
+  ]
   const [caption, clipped] = useClippedLabel(author.name)
   const contributors = zh ? '贡献者' : 'Contributors'
   return (
@@ -126,7 +134,7 @@ export function AvatarSamples({ locale }: SampleProps) {
         <h2>{zh ? '作者与贡献者' : 'Author and contributors'}</h2>
         <div className={styles.details}>
           <div className={styles.byline}>
-            <Avatar avatar={author.avatar} />
+            <Avatar avatar={author.avatar} anonymous={author.anonymous} />
             <div className={styles.identity}>
               <Tooltip label={author.name} disabled={!clipped}>
                 <strong ref={caption} dir="auto">
@@ -134,20 +142,22 @@ export function AvatarSamples({ locale }: SampleProps) {
                 </strong>
               </Tooltip>
               <span className={layout.meta}>
-                {zh ? '作者' : 'Author'} · {author.subtitle}
+                {zh ? '作者' : 'Author'}
+                {author.subtitle && ' · ' + author.subtitle}
               </span>
             </div>
           </div>
           <div className={styles.byline}>
             <AvatarGroup
               locale={locale}
-              members={members}
+              members={contributorsList}
               maxVisible={3}
               label={contributors}
               onMemberClick={select}
+              renderMemberDetails={memberIdentity}
             />
             <span>
-              {members.length} {zh ? '位贡献者' : 'contributors'}
+              {contributorsList.length} {zh ? '位贡献者' : 'contributors'}
             </span>
           </div>
           <div className={styles.byline}>
@@ -156,7 +166,7 @@ export function AvatarSamples({ locale }: SampleProps) {
               trigger={
                 <Button
                   variant="ghost"
-                  icon={<Avatar avatar={author.avatar} size="sm" />}
+                  icon={<Avatar avatar={author.avatar} size="sm" anonymous={author.anonymous} />}
                   trailingIcon={<CaretDownIcon />}
                 >
                   <span className={styles.shortName}>{author.name}</span>

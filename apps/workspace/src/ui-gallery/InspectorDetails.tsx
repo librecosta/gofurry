@@ -3,7 +3,6 @@ import { FolderIcon } from '@phosphor-icons/react/dist/csr/Folder'
 import { InfoIcon } from '@phosphor-icons/react/dist/csr/Info'
 import { bytes } from '../features/gallery/uploads/bytes'
 import { Button } from '../ui/actions/Actions'
-import { Avatar } from '../ui/display/Avatar'
 import { AvatarGroup } from '../ui/display/AvatarGroup'
 import { Badge, StatusDot } from '../ui/display/Badge'
 import { DataList, DataRow } from '../ui/display/DataRow'
@@ -13,6 +12,7 @@ import { Skeleton } from '../ui/feedback/Loading'
 import { EmptyState, ErrorState } from '../ui/feedback/States'
 import { useToast } from '../ui/feedback/Toast'
 import { CopyValue } from './CopyValue'
+import { AuthorIdentity, memberIdentity } from './MemberIdentity'
 import { summarize, type Folder, type Photo, type Resource } from './previews/inspectorResources'
 import styles from './InspectorSample.module.scss'
 
@@ -167,18 +167,12 @@ function Picture({ zh, photo, read, show }: { zh: boolean; photo: Photo; read: R
               {photo.source === 'USFWS' ? 'USFWS' : zh ? '私人上传' : 'Private upload'}
             </DataRow>
             <DataRow label={zh ? '作者' : 'Author'}>
-              {photo.source === 'USFWS' ? (
-                'Peter Pearsall'
-              ) : (
-                <span className={styles.author}>
-                  <Avatar size="sm" avatar={author.avatar} />
-                  {author.name}
-                </span>
-              )}
+              <AuthorIdentity member={author} />
             </DataRow>
             {photo.contributors.length > 0 && (
               <DataRow label={contributors}>
                 <AvatarGroup
+                  renderMemberDetails={memberIdentity}
                   label={contributors}
                   locale={locale}
                   members={photo.contributors}

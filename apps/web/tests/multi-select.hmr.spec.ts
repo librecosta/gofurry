@@ -628,9 +628,22 @@ test.describe('Workspace UI Gallery MultiSelect', () => {
       await detached(page).tap()
       await option(page, 'Fox').tap()
       await expect(chips(detached(page))).toHaveCount(3)
+      const previousId = await detached(page).getAttribute('aria-controls')
+      expect(previousId).toBeTruthy()
+      const closingList = page.locator(`[id="${previousId}"]`)
       await detached(page).press('Escape')
+      await expect(detached(page)).toHaveAttribute('aria-expanded', 'false')
+      await expect
+        .poll(() =>
+          closingList.evaluateAll(nodes =>
+            nodes.every(node => getComputedStyle(node).pointerEvents === 'none'),
+          ),
+        )
+        .toBe(true)
       await trigger(page).tap()
-      await option(page, 'Wolf').tap()
+      const tags = page.getByRole('listbox', { name: 'Tags', exact: true })
+      await tags.getByRole('option', { name: 'Wolf', exact: true }).tap()
+      await expect(closingList).toHaveCount(0)
       await button(dialog(page), 'Apply').tap()
       await expect(trigger(page)).toHaveText(/Filter tags\s*1/)
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)

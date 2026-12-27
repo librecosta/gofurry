@@ -9,20 +9,25 @@ import styles from './ChoiceSamples.module.scss'
 type Sample = { zh: boolean }
 const sizes = ['md', 'sm'] as const
 
-function Surfaces({ zh }: Sample) {
+function Surfaces({ zh, radio = false }: Sample & { radio?: boolean }) {
   function sample(name: string) {
     return (
       <div>
         <h3 className={layout.label}>{name}</h3>
-        <Checkbox
-          label={zh ? '包含子文件夹' : 'Include subfolders'}
-          description={zh ? '按名称查找图片' : 'Find images by name'}
-        />
-        <Checkbox label={zh ? '显示预览' : 'Show previews'} defaultChecked />
-        <RadioGroup aria-label={name} defaultValue="fit" className={styles.horizontal}>
-          <Radio value="fit" label={zh ? '适应' : 'Fit'} />
-          <Radio value="fill" label={zh ? '填充' : 'Fill'} />
-        </RadioGroup>
+        {radio ? (
+          <RadioGroup aria-label={name} defaultValue="fit" className={styles.horizontal}>
+            <Radio value="fit" label={zh ? '适应' : 'Fit'} />
+            <Radio value="fill" label={zh ? '填充' : 'Fill'} />
+          </RadioGroup>
+        ) : (
+          <>
+            <Checkbox
+              label={zh ? '包含子文件夹' : 'Include subfolders'}
+              description={zh ? '按名称查找图片' : 'Find images by name'}
+            />
+            <Checkbox label={zh ? '显示预览' : 'Show previews'} defaultChecked />
+          </>
+        )}
       </div>
     )
   }
@@ -307,7 +312,7 @@ export function RadioSamples({ zh }: Sample) {
         </section>
         <Settings zh={zh} />
       </div>
-      <Surfaces zh={zh} />
+      <Surfaces zh={zh} radio />
     </article>
   )
 }

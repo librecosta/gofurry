@@ -264,7 +264,7 @@ test('Workspace UI Gallery works on its own and keeps example preferences separa
   page.on('request', req => {
     if (new URL(req.url()).pathname.startsWith('/api/')) reads.push(req.method())
   })
-  await page.goto('/workspace/lab/ui/#actions')
+  await page.goto('/workspace/lab/ui/?legacy=1#actions')
   await page.reload()
   await expect(page.getByRole('heading', { name: 'IconButton' })).toBeVisible()
   const icon = await page.locator('link[rel=icon]').evaluate((el: HTMLLinkElement) => el.href)
@@ -305,7 +305,7 @@ test('Workspace UI Gallery works on its own and keeps example preferences separa
   await sample.getByRole('button', { name: '导航' }).click()
   await expect(sample.getByRole('dialog').getByRole('link', { name: '图库' })).toBeVisible()
   await page.setViewportSize({ width: 360, height: 800 })
-  for (const name of ['语义颜色', '账户入口', '导航', '间距与尺寸', '操作按钮']) {
+  for (const name of ['语义颜色', '账户入口', '导航', '页面布局', '操作按钮']) {
     await page.getByRole('link', { name, exact: true }).click()
     await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360)
@@ -320,7 +320,7 @@ test('Workspace UI Gallery uses real controls with local file review only', asyn
     const url = new URL(r.url())
     if (url.pathname.startsWith('/api/') || url.pathname.includes('/v1/uploads/')) writes.push(r.method())
   })
-  await page.goto('/workspace/lab/ui/#controls')
+  await page.goto('/workspace/lab/ui/?legacy=1#controls')
   const input = page.getByLabel('Default', { exact: true })
   await expect(input).toBeVisible()
   await page.evaluate(() => document.fonts.ready)
@@ -384,6 +384,7 @@ test('Workspace UI Gallery scopes Compact, follows system colors and keeps porta
   await expect(page.locator('[data-pass=false]')).toContainText(['text-muted / surface'])
   await expect(page.locator('[data-pass=true]')).toContainText([
     'text-secondary / selected',
+    'tooltip-foreground / tooltip-background',
     'control-border-strong / field',
     'focus-indicator / canvas',
     'scrollbar-thumb / elevated',
@@ -405,11 +406,16 @@ test('Workspace UI Gallery scopes Compact, follows system colors and keeps porta
   await expect(page.getByRole('dialog')).toHaveCSS('transition-duration', '0s')
   await page.keyboard.press('Escape')
   await expect(trigger).toBeFocused()
-  await page.getByRole('link', { name: 'Gallery preview' }).click()
-  await expect(page.locator('.new-folder')).toHaveCSS('height', '32px')
-  await expect(page.locator('.photos img')).toHaveCount(16)
+  await page.getByRole('link', { name: 'Inspector & Workspace' }).click()
+  await page.getByRole('button', { name: 'Full preview' }).click()
+  await expect(page.getByRole('button', { name: 'New folder', exact: true })).toHaveCSS('height', '32px')
+  await expect(page.locator('[data-grid] img')).toHaveCount(45)
   await page.getByRole('button', { name: 'Collapse sidebar' }).click()
-  await expect(page.locator('.lab-workspace aside')).toHaveCSS('width', '56px')
+  await expect(
+    page
+      .locator('article [data-collapsed=true][data-surface=shell]')
+      .filter({ has: page.getByRole('button', { name: 'Expand sidebar' }) }),
+  ).toHaveCSS('width', '56px')
   await page.setViewportSize({ width: 390, height: 844 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
   expect(
@@ -474,7 +480,7 @@ test('Workspace UI Gallery ScrollArea preserves native scrolling and tracks over
 test('Workspace UI Gallery navigation feedback delays, supersedes and clears pending states', async ({
   page,
 }) => {
-  await page.goto('/workspace/lab/ui/#shell')
+  await page.goto('/workspace/lab/ui/#navigation-progress')
   const button = (name: string) => page.getByRole('button', { name, exact: true })
   const bar = page.locator('[data-contained=true]')
   await expect(bar).toBeAttached()
@@ -548,7 +554,7 @@ test('Workspace UI Gallery actions preserve Compact geometry, names and loading 
 test('Workspace UI Gallery form actions block repeat submission and preserve keyboard focus', async ({
   page,
 }) => {
-  await page.goto('/workspace/lab/ui/#states')
+  await page.goto('/workspace/lab/ui/#button')
   const form = page.locator('article form')
   const button = (name: string) => form.getByRole('button', { name, exact: true })
   const select = button('Select images')
@@ -588,34 +594,43 @@ test('Workspace UI Gallery form actions block repeat submission and preserve key
 test('Workspace UI Gallery action colors follow nested surfaces, system and portals', async ({ page }) => {
   await page.setViewportSize({ width: 960, height: 960 })
   await page.emulateMedia({ colorScheme: 'dark' })
-  await page.goto('/workspace/lab/ui/#surfaces')
+  await page.goto('/workspace/lab/ui/#button')
   const surfaces = page.locator('section[data-surface]')
   const colors = ['rgb(38, 39, 43)', 'rgb(51, 53, 58)', 'rgb(57, 60, 66)']
   for (const [i, color] of colors.entries()) {
     const sample = surfaces.nth(i)
-    const button = sample.locator('[data-state=default] [data-variant=secondary]').first()
+    const button = sample.getByRole('button', { name: 'Save', exact: true })
     await expect(button).toHaveCSS('background-color', color)
+    await button.scrollIntoViewIfNeeded()
     const before = await button.boundingBox()
     await button.hover()
-    const state = (s: string) => sample.locator('[data-state=' + s + '] [data-variant=secondary]').first()
-    const background = (s: string) => state(s).evaluate(el => getComputedStyle(el).backgroundColor)
-    await expect(button).toHaveCSS('background-color', await background('hover'))
+    await expect(button).toHaveCSS(
+      'background-color',
+      ['rgb(48, 50, 55)', 'rgb(59, 62, 68)', 'rgb(66, 70, 78)'][i],
+    )
     await page.mouse.down()
-    await expect(button).toHaveCSS('background-color', await background('pressed'))
+    await expect(button).toHaveCSS(
+      'background-color',
+      ['rgb(55, 57, 63)', 'rgb(68, 71, 78)', 'rgb(75, 80, 89)'][i],
+    )
     expect(await button.boundingBox()).toEqual(before)
     await page.mouse.up()
   }
   await page.mouse.move(0, 0)
   await page.emulateMedia({ colorScheme: 'light' })
-  await expect(surfaces.nth(1).locator('header')).toContainText('#FFFFFF')
-  await page.goto('/workspace/lab/ui/?appearance=dark#action-patterns')
-  const trigger = page.getByRole('button', { name: 'Delete permanently' })
+  await expect(surfaces.nth(1).locator('header')).toContainText('#F5F5F6')
+  await expect(surfaces.nth(1).getByRole('button', { name: 'Save', exact: true })).toHaveCSS(
+    'background-color',
+    'rgb(255, 255, 255)',
+  )
+  await page.goto('/workspace/lab/ui/?appearance=dark#motion')
+  const trigger = page.getByRole('button', { name: 'Open dialog' })
   await trigger.click()
   const cancel = page.getByRole('dialog').getByRole('button', { name: 'Cancel' })
   await expect(cancel).toHaveCSS('background-color', colors[2])
   await cancel.click()
   await expect(trigger).toBeFocused()
-  for (const key of ['button', 'icon-button', 'states', 'surfaces', 'action-patterns']) {
+  for (const key of ['button', 'icon-button', 'action-row', 'button-group', 'split-button']) {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto('/workspace/lab/ui/#' + key)
     await expect(page.locator('nav a[aria-current=page]')).toHaveAttribute('href', '#' + key)
@@ -762,7 +777,7 @@ test('Workspace UI Gallery group surfaces and action rows stay local and usable 
         calls.push(request.method())
     })
     await page.emulateMedia({ colorScheme: 'dark' })
-    await page.goto('/workspace/lab/ui/#group-surfaces')
+    await page.goto('/workspace/lab/ui/#button-group')
     const panels = page.locator('article section')
     await expect(panels).toHaveCount(3)
     for (const [i, panel] of (await panels.all()).entries()) {
@@ -774,6 +789,7 @@ test('Workspace UI Gallery group surfaces and action rows stay local and usable 
     }
     const zoom = panels.first().getByRole('group', { name: 'Image zoom' }).first()
     await expect(zoom).toHaveCSS('width', '80px')
+    await zoom.scrollIntoViewIfNeeded()
     const box = (await zoom.boundingBox())!
     const output = page.locator('article output')
     await page.touchscreen.tap(box.x + 39, box.y + 20)
@@ -785,15 +801,21 @@ test('Workspace UI Gallery group surfaces and action rows stay local and usable 
     await expect(row).toHaveCSS('gap', '6px')
     await expect(row).toHaveCSS('flex-wrap', 'wrap')
     await expect(row).toHaveCSS('align-items', 'center')
-    await page.goto('/workspace/lab/ui/#group-patterns')
-    const prev = page.getByRole('button', { name: 'Previous', exact: true })
-    const next = page.getByRole('button', { name: 'Next', exact: true })
+    await page.goto('/workspace/lab/ui/#button-group')
+    const current = page.getByRole('group', { name: 'Image commands' })
+    const prev = current.getByRole('button', { name: 'Previous', exact: true })
+    const next = current.getByRole('button', { name: 'Next', exact: true })
     await expect(prev).toBeDisabled()
     await next.tap()
     await next.tap()
     await expect(next).toBeDisabled()
     await expect(prev).toBeEnabled()
-    await page.getByRole('button', { name: 'More download options' }).tap()
+    await page.goto('/workspace/lab/ui/#split-button')
+    await expect(panels).toHaveCount(3)
+    await page
+      .locator('section[data-surface=elevated]')
+      .getByRole('button', { name: 'More download options' })
+      .tap()
     await page.getByRole('menuitem', { name: 'Download preview' }).tap()
     await expect(output.first()).toContainText('Download preview')
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
@@ -991,9 +1013,7 @@ test('Workspace UI Gallery TextField sizes align with actions without moving the
   }
 })
 
-test('Workspace UI Gallery keeps input focus consistent across surfaces and portals', async ({
-  page,
-}) => {
+test('Workspace UI Gallery keeps input focus consistent across surfaces and portals', async ({ page }) => {
   for (const dark of [true, false]) {
     await page.goto('/workspace/lab/ui/?appearance=' + (dark ? 'dark' : 'light') + '#text-field')
     const first = page.getByLabel('Folder name', { exact: true }).first()
@@ -1608,6 +1628,7 @@ test('Workspace UI Gallery segmented controls align the indicator, labels and ad
   const initial = await widths()
   for (const [i, h] of [28, 32, 36].entries()) {
     const track = samples.nth(i)
+    await expect(track.locator('> span').first()).toHaveCSS('box-shadow', 'none')
     await expect(track).toHaveCSS('height', h + 'px')
     await expect(track.locator('> span').first()).toHaveCSS('height', h - 4 + 'px')
     const row = track.locator('..')
@@ -2478,4 +2499,157 @@ test('Workspace UI Gallery ContextMenu and Menu expose visible touch alternative
   } finally {
     await page.close()
   }
+})
+
+for (const [key, width, height] of [
+  ['segmented-control', 960, 768],
+  ['search-field', 960, 768],
+  ['radio', 390, 844],
+  ['table', 390, 844],
+] as const) {
+  test(
+    'Workspace UI Gallery contains hidden form fields in the scrolling viewport · ' + key,
+    async ({ page }) => {
+      await page.setViewportSize({ width, height })
+      await page.goto('/workspace/lab/ui/#' + key)
+      const title = page.locator('nav[aria-label="UI Gallery"] [aria-current]')
+      await expect(title).toHaveAttribute('href', '#' + key)
+      await page.evaluate(() => document.fonts.ready)
+      const region = page.getByRole('region', { name: await title.innerText(), exact: true })
+      await expect(region).toBeVisible()
+      const doc = () => page.evaluate(() => document.documentElement.scrollHeight)
+      expect(await doc()).toBe(height)
+      const header = page.getByRole('banner')
+      const top = await header.boundingBox()
+      const index = await title.boundingBox()
+      const bottom = await region.evaluate(el => {
+        el.scrollTop = el.scrollHeight
+        return el.scrollHeight - el.clientHeight
+      })
+      expect(bottom).toBeGreaterThan(0)
+      await region.hover()
+      await page.mouse.wheel(0, 500)
+      await page.evaluate(
+        () =>
+          new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+      )
+      expect(await region.evaluate(el => el.scrollTop)).toBeCloseTo(bottom, 0)
+      expect(await doc()).toBe(height)
+      expect(await page.evaluate(() => window.scrollY)).toBe(0)
+      expect(await header.boundingBox()).toEqual(top)
+      expect(await title.boundingBox()).toEqual(index)
+    },
+  )
+}
+
+test('Workspace UI Gallery separates the final and migration directories across history and refresh', async ({
+  page,
+}) => {
+  const root = '/workspace/lab/ui/'
+  const nav = page.getByRole('navigation', { name: 'UI Gallery' })
+  const active = nav.locator('[aria-current=page]')
+  const links = nav.getByRole('link')
+  await page.goto(root + '#missing-page')
+  await expect(active).toHaveAttribute('href', '#colors')
+  await expect(nav.getByRole('heading')).toHaveText([
+    'Foundations',
+    'Actions',
+    'Forms & Selection',
+    'Surfaces & Workspace',
+    'Overlays',
+    'Navigation',
+    'Data Display',
+    'Feedback',
+  ])
+  const groups = await nav
+    .locator(':scope > div')
+    .evaluateAll(nodes => nodes.map(node => Array.from(node.querySelectorAll('a'), a => a.hash)))
+  expect(groups.map(group => group.length)).toEqual([7, 5, 12, 5, 8, 7, 5, 4])
+  expect(new Set(groups.flat()).size).toBe(53)
+  for (const key of [
+    'gallery',
+    'files',
+    'menus',
+    'form',
+    'shell',
+    'group-surfaces',
+    'group-patterns',
+    'states',
+    'surfaces',
+    'action-patterns',
+  ])
+    expect(groups.flat()).not.toContain('#' + key)
+  await nav.getByText('Avatar', { exact: true }).click()
+  await nav.getByText('Inspector & Workspace').click()
+  await page.goBack()
+  await expect(active).toHaveAttribute('href', '#avatar')
+  await page.goForward()
+  await expect(page).toHaveTitle('Inspector & Workspace · Workspace UI Gallery')
+  await expect(page.getByRole('banner').filter({ hasText: 'Surfaces & Workspace' })).toContainText(
+    'Inspector & Workspace',
+  )
+  await page.getByRole('button', { name: '简体中文' }).click()
+  await expect(active).toHaveText('属性面板与工作台')
+  await page.getByRole('button', { name: '沉浸预览' }).click()
+  await expect(page).toHaveURL(/preview=full#inspector-panel$/)
+  await page.reload()
+  await expect(page.locator('[data-scrolling-mode]')).toHaveAttribute('data-scrolling-mode', 'pinned')
+  await page.getByRole('button', { name: '退出沉浸' }).click()
+  await expect(page).toHaveURL(/ui[/]#inspector-panel$/)
+  await page.goto(root + '?legacy=1#controls')
+  await page.reload()
+  await expect(links).toHaveCount(10)
+  await expect(active).toHaveAttribute('href', '#controls')
+  for (const key of await links.evaluateAll(nodes => nodes.map(el => (el as HTMLAnchorElement).hash)))
+    expect(groups.flat()).not.toContain(key)
+  await page.goto(root + '#controls')
+  await expect(active).toHaveAttribute('href', '#colors')
+  await expect(links).toHaveCount(53)
+})
+
+test('Workspace UI Gallery neutral and danger actions keep their geometry through real pointer states', async ({
+  page,
+}) => {
+  for (const [route, neutral, danger] of [
+    ['button', 'Save changes', 'Delete image'],
+    ['icon-button', 'Add image', 'Remove image'],
+  ]) {
+    await page.goto('/workspace/lab/ui/#' + route)
+    await page.getByRole('button', { name: 'Toggle loading' }).waitFor()
+    await page.evaluate(() => document.fonts.ready)
+    for (const name of [neutral, danger]) {
+      const variants = page.getByRole('button', { name, exact: true })
+      await expect(variants).toHaveCount(4)
+      for (const variant of ['primary', 'secondary', 'outline', 'ghost']) {
+        const action = variants.and(page.locator('[data-variant=' + variant + ']'))
+        await expect(action).toHaveAttribute('data-tone', name === danger ? 'danger' : 'neutral')
+        await action.scrollIntoViewIfNeeded()
+        const bounds = await action.boundingBox()
+        const colors = await action.evaluate(node => {
+          const css = getComputedStyle(node)
+          const probe = document.createElement('span')
+          document.body.append(probe)
+          const expected = ['--over', '--down'].map(key => {
+            probe.style.color = css.getPropertyValue(key)
+            return getComputedStyle(probe).color
+          })
+          probe.remove()
+          return expected
+        })
+        await action.hover()
+        await expect(action).toHaveCSS('background-color', colors[0])
+        await page.mouse.down()
+        await expect(action).toHaveCSS('background-color', colors[1])
+        expect(await action.boundingBox()).toEqual(bounds)
+        await page.mouse.up()
+      }
+    }
+  }
+  const filter = page.locator('article button[aria-pressed][aria-label=Filter]')
+  await expect(filter).toHaveAttribute('aria-pressed', 'true')
+  await filter.press('Space')
+  await expect(filter).toHaveAttribute('aria-pressed', 'false')
+  await expect(filter).toHaveCSS('outline-style', 'solid')
+  await filter.press('Enter')
+  await expect(filter).toHaveAttribute('aria-pressed', 'true')
 })

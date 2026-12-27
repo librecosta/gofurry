@@ -7,12 +7,9 @@ import { StackIcon } from '@phosphor-icons/react/dist/csr/Stack'
 import { WaveformIcon } from '@phosphor-icons/react/dist/csr/Waveform'
 import { PathIcon } from '@phosphor-icons/react/dist/csr/Path'
 import { SidebarSimpleIcon } from '@phosphor-icons/react/dist/csr/SidebarSimple'
-import { ImagesSquareIcon } from '@phosphor-icons/react/dist/csr/ImagesSquare'
 import { ListBulletsIcon } from '@phosphor-icons/react/dist/csr/ListBullets'
 import { SlidersHorizontalIcon } from '@phosphor-icons/react/dist/csr/SlidersHorizontal'
 import { DotsThreeOutlineIcon } from '@phosphor-icons/react/dist/csr/DotsThreeOutline'
-import { ArrowsOutSimpleIcon } from '@phosphor-icons/react/dist/csr/ArrowsOutSimple'
-import { ArrowsInSimpleIcon } from '@phosphor-icons/react/dist/csr/ArrowsInSimple'
 import { SunIcon } from '@phosphor-icons/react/dist/csr/Sun'
 import { MoonIcon } from '@phosphor-icons/react/dist/csr/Moon'
 import { MonitorIcon } from '@phosphor-icons/react/dist/csr/Monitor'
@@ -25,14 +22,13 @@ import { Controls, FolderSamples, UploadSamples } from './GalleryControls'
 import { LegacyColors } from './Foundations'
 import { Actions, Feedback, PreferenceSamples, Identity, Layout, Navigation, SampleShell } from './Samples'
 import { Inspector } from './previews/Inspector'
-import { Surfaces } from './previews/Scenes'
+import { Surfaces } from './previews/ColorSamples'
 import { TypeSpecimen, Scale } from './previews/Specimens'
 import { ActionSamples } from './actions/ActionSamples'
 import { CursorClickIcon } from '@phosphor-icons/react/dist/csr/CursorClick'
 import { TableIcon } from '@phosphor-icons/react/dist/csr/Table'
 import { SquaresFourIcon } from '@phosphor-icons/react/dist/csr/SquaresFour'
 import { RowsIcon } from '@phosphor-icons/react/dist/csr/Rows'
-import { Patterns } from './previews/Patterns'
 import { Behaviors } from './Behaviors'
 import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGlass'
 import { TextAlignLeftIcon } from '@phosphor-icons/react/dist/csr/TextAlignLeft'
@@ -91,7 +87,7 @@ import '../styles/foundations/_index.scss'
 import './previews/preview.scss'
 import styles from './Gallery.module.scss'
 
-const groups = [
+const mainGroups = [
   {
     en: 'Foundations',
     zh: '设计基础',
@@ -107,25 +103,18 @@ const groups = [
   },
   {
     en: 'Actions',
-    zh: '操作组件',
+    zh: '操作',
     pages: [
       ['button', 'Button', '按钮', CursorClickIcon],
       ['icon-button', 'IconButton', '图标按钮', SquaresFourIcon],
       ['button-group', 'ButtonGroup', '连体按钮组', SquaresFourIcon],
       ['split-button', 'SplitButton', '分裂按钮', CursorClickIcon],
-      ['menu', 'Menu', '菜单', ListBulletsIcon],
-      ['context-menu', 'ContextMenu', '右键菜单', CursorClickIcon],
       ['action-row', 'ActionRow', '独立操作排列', RowsIcon],
-      ['group-surfaces', 'Group surfaces', '组合表面对照', StackIcon],
-      ['group-patterns', 'Group patterns', '组合场景', SlidersHorizontalIcon],
-      ['states', 'Interaction states', '交互状态', SlidersHorizontalIcon],
-      ['surfaces', 'Surface matrix', '表面对照', StackIcon],
-      ['action-patterns', 'Action patterns', '操作组合', RowsIcon],
     ],
   },
   {
-    en: 'Forms',
-    zh: '表单',
+    en: 'Forms & Selection',
+    zh: '表单与选择',
     pages: [
       ['text-field', 'TextField', '单行输入', TextTIcon],
       ['search-field', 'SearchField', '搜索输入', MagnifyingGlassIcon],
@@ -142,20 +131,28 @@ const groups = [
     ],
   },
   {
-    en: 'Layout',
-    zh: '布局',
+    en: 'Surfaces & Workspace',
+    zh: '表面与工作台',
     pages: [
       ['surface', 'Surface', '表面', StackIcon],
       ['card', 'Card', '轻卡片', SquaresFourIcon],
+      ['scroll-area', 'ScrollArea', '滚动区域', ListBulletsIcon],
+      ['page-header', 'PageHeader & Toolbar', '页面标题与工具栏', RowsIcon],
+      ['inspector-panel', 'Inspector & Workspace', '属性面板与工作台', SidebarSimpleIcon],
+    ],
+  },
+  {
+    en: 'Overlays',
+    zh: '浮层',
+    pages: [
       ['floating-surface', 'Floating Surface', '浮层表面', StackIcon],
+      ['tooltip', 'Tooltip', '工具提示', ChatTextIcon],
+      ['menu', 'Menu', '菜单', ListBulletsIcon],
+      ['context-menu', 'ContextMenu', '右键菜单', CursorClickIcon],
       ['popover', 'Popover', '交互浮层', StackIcon],
       ['dialog', 'Dialog', '对话框', StackIcon],
       ['confirm-dialog', 'ConfirmDialog', '确认对话框', CheckSquareIcon],
       ['drawer', 'Drawer', '抽屉', SidebarSimpleIcon],
-      ['page-header', 'PageHeader & Toolbar', '页面标题与工具栏', RowsIcon],
-      ['inspector-panel', 'Inspector', '属性面板', SidebarSimpleIcon],
-      ['scroll-area', 'ScrollArea', '滚动区域', ListBulletsIcon],
-      ['shell', 'Workspace Shell', '工作台外壳', SidebarSimpleIcon],
     ],
   },
   {
@@ -168,10 +165,11 @@ const groups = [
       ['tree', 'Tree', '树形目录', TreeStructureIcon],
       ['tree-picker', 'TreePicker', '树形选择器', TreeStructureIcon],
       ['pagination', 'Pagination', '分页', DotsThreeOutlineIcon],
+      ['navigation-progress', 'NavigationProgress', '导航加载条', PathIcon],
     ],
   },
   {
-    en: 'Data display',
+    en: 'Data Display',
     zh: '数据展示',
     pages: [
       ['data-display', 'Badge, Status & Tag', '徽标、状态与标签', TagIcon],
@@ -189,22 +187,11 @@ const groups = [
       ['content-states', 'States', '内容状态', TrayIcon],
       ['toast', 'Toast', '操作通知', BellIcon],
       ['inline-notice', 'InlineNotice', '局部提示', InfoIcon],
-      ['tooltip', 'Tooltip', '工具提示', ChatTextIcon],
-      ['navigation-progress', 'NavigationProgress', '导航加载条', PathIcon],
     ],
   },
+] as const
+const migrationGroups = [
   {
-    en: 'Patterns',
-    zh: '组合预览',
-    pages: [
-      ['gallery', 'Gallery preview', '图库预览', ImagesSquareIcon],
-      ['files', 'File list', '文件列表', ListBulletsIcon],
-      ['menus', 'Menus & folders', '菜单与文件夹', DotsThreeOutlineIcon],
-      ['form', 'Form & dialog', '表单与弹窗', SlidersHorizontalIcon],
-    ],
-  },
-  {
-    legacy: true,
     en: 'Existing · Pending migration',
     zh: '现有组件 · 待迁移',
     pages: [
@@ -222,15 +209,27 @@ const groups = [
   },
 ] as const
 
+const query = new URLSearchParams(location.search)
+const legacy = query.get('legacy') === '1'
+const groups = legacy ? migrationGroups : mainGroups
+const isFull = () =>
+  !legacy &&
+  location.hash === '#inspector-panel' &&
+  new URLSearchParams(location.search).get('preview') === 'full'
+
 export default function Gallery() {
   const preferences = usePreferences('lab')
   const { locale, changeLocale } = preferences
   const zh = locale === 'zh'
   const [hash, setHash] = useState(location.hash)
-  const [full, setFull] = useState(
-    () =>
-      location.hash === '#inspector-panel' && new URLSearchParams(location.search).get('preview') === 'full',
-  )
+  const [full, setFull] = useState(isFull)
+  function changeFull(next: boolean) {
+    const url = new URL(location.href)
+    if (next) url.searchParams.set('preview', 'full')
+    else url.searchParams.delete('preview')
+    history.replaceState(history.state, '', url)
+    setFull(next)
+  }
   const selected = useRef<HTMLAnchorElement>(null)
   const group = groups.find(g => g.pages.some(([id]) => '#' + id === hash)) ?? groups[0]
   const page = group.pages.find(([id]) => '#' + id === hash) ?? group.pages[0]
@@ -247,39 +246,8 @@ export default function Gallery() {
       document.documentElement.dataset.theme = preferences.theme
     }
   }, [workbench, theme, preferences.theme])
-  const embedded = ['gallery', 'files', 'shell'].includes(key)
-  const legacy = 'legacy' in group
   const actions = group.en === 'Actions'
-  const componentPage =
-    actions ||
-    group.en === 'Forms' ||
-    [
-      'surface',
-      'card',
-      'floating-surface',
-      'popover',
-      'dialog',
-      'confirm-dialog',
-      'drawer',
-      'page-header',
-      'inspector-panel',
-      'tabs',
-      'breadcrumb',
-      'sidebar-navigation',
-      'tree',
-      'tree-picker',
-      'pagination',
-      'data-display',
-      'avatar',
-      'progress',
-      'list',
-      'table',
-      'loading',
-      'content-states',
-      'toast',
-      'inline-notice',
-      'tooltip',
-    ].includes(key)
+  const componentPage = group.en !== 'Foundations' && key !== 'scroll-area' && key !== 'navigation-progress'
   useLayoutEffect(() => {
     const url = new URL(location.href)
     const initial = url.searchParams.get('appearance')
@@ -293,7 +261,7 @@ export default function Gallery() {
     const change = () => {
       setTemporaryTheme(undefined)
       setHash(location.hash)
-      setFull(false)
+      setFull(isFull())
     }
     const exit = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented) return
@@ -303,7 +271,7 @@ export default function Gallery() {
         e.target.closest('[role=dialog], [role=alertdialog], [role=menu]')
       )
         return
-      setFull(false)
+      if (isFull()) changeFull(false)
     }
     window.addEventListener('hashchange', change)
     window.addEventListener('keydown', exit)
@@ -316,8 +284,9 @@ export default function Gallery() {
     document.title = title + ' · Workspace UI Gallery'
     selected.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [title, full])
-  const sample = new URLSearchParams(location.search).get('sample')
-  if (sample) return <SampleShell gallery={sample === 'gallery'} preferences={preferences} />
+  const sample = query.get('sample')
+  if (legacy && (sample === 'gallery' || sample === 'overview'))
+    return <SampleShell gallery={sample === 'gallery'} preferences={preferences} />
   const nav = (
     <nav className={styles.index} aria-label="UI Gallery">
       {groups.map(g => (
@@ -339,8 +308,7 @@ export default function Gallery() {
     </nav>
   )
 
-  const actionPage = actions && key !== 'menu' && key !== 'context-menu'
-  const preview = actionPage ? (
+  const preview = actions ? (
     <ActionSamples zh={zh} page={key} />
   ) : key === 'menu' ? (
     <MenuSamples zh={zh} />
@@ -377,7 +345,13 @@ export default function Gallery() {
   ) : key === 'page-header' ? (
     <PageHeaderSamples zh={zh} />
   ) : workbench ? (
-    <InspectorSample zh={zh} full={full} onFullChange={setFull} theme={theme} onThemeChange={changeTheme} />
+    <InspectorSample
+      zh={zh}
+      full={full}
+      onFullChange={changeFull}
+      theme={theme}
+      onThemeChange={changeTheme}
+    />
   ) : key === 'drawer' ? (
     <DrawerSamples zh={zh} />
   ) : key === 'dialog' ? (
@@ -434,65 +408,50 @@ export default function Gallery() {
     <ScrollExamples zh={zh} />
   ) : key === 'navigation-progress' ? (
     <NavigationDemo zh={zh} />
-  ) : (
-    <Patterns zh={zh} scene={key} />
-  )
+  ) : null
   return (
     <div className={styles.gallery} data-full={full}>
-      {(!full || workbench) && (
-        <>
-          <header className={styles.top} data-workspace-design="">
-            <a href="#colors" className={styles.brand}>
-              <img src={symbol} alt="" />
-              <strong>Workspace</strong> UI Gallery
-            </a>
-            <div className={styles.trail}>
-              <span>{group[locale]}</span> / <strong>{title}</strong>
-            </div>
-            <div className={styles.tools}>
-              {embedded && (
+      <header className={styles.top} data-workspace-design="">
+        <a href={legacy ? '#semantic' : '#colors'} className={styles.brand}>
+          <img src={symbol} alt="" />
+          <strong>Workspace</strong> UI Gallery
+        </a>
+        <div className={styles.trail}>
+          <span>{group[locale]}</span> / <strong>{title}</strong>
+        </div>
+        <div className={styles.tools}>
+          <div className={styles.themes}>
+            {(['light', 'dark', 'system'] as const).map((t, i) => {
+              const Icon = [SunIcon, MoonIcon, MonitorIcon][i]
+              return (
                 <button
-                  title={zh ? '沉浸预览' : 'Full preview'}
-                  aria-label={zh ? '沉浸预览' : 'Full preview'}
-                  onClick={() => setFull(true)}
+                  key={t}
+                  aria-label={copy[locale][t]}
+                  title={copy[locale][t]}
+                  aria-pressed={theme === t}
+                  onClick={() => changeTheme(t)}
                 >
-                  <ArrowsOutSimpleIcon />
+                  <Icon />
                 </button>
-              )}
-              <div className={styles.themes}>
-                {(['light', 'dark', 'system'] as const).map((t, i) => {
-                  const Icon = [SunIcon, MoonIcon, MonitorIcon][i]
-                  return (
-                    <button
-                      key={t}
-                      aria-label={copy[locale][t]}
-                      title={copy[locale][t]}
-                      aria-pressed={theme === t}
-                      onClick={() => changeTheme(t)}
-                    >
-                      <Icon />
-                    </button>
-                  )
-                })}
-              </div>
-              <button
-                aria-label={zh ? 'English' : '简体中文'}
-                title={zh ? 'English' : '简体中文'}
-                onClick={() => changeLocale(zh ? 'en' : 'zh')}
-              >
-                <TranslateIcon />
-                <span>{zh ? 'English' : '简体中文'}</span>
-              </button>
-              <Preferences {...preferences} />
-            </div>
-          </header>
-          <aside data-workspace-design="" className={styles.sidebar}>
-            <ScrollArea axis="both" label={zh ? '设计目录' : 'Design index'} className={styles.directory}>
-              {nav}
-            </ScrollArea>
-          </aside>
-        </>
-      )}
+              )
+            })}
+          </div>
+          <button
+            aria-label={zh ? 'English' : '简体中文'}
+            title={zh ? 'English' : '简体中文'}
+            onClick={() => changeLocale(zh ? 'en' : 'zh')}
+          >
+            <TranslateIcon />
+            <span>{zh ? 'English' : '简体中文'}</span>
+          </button>
+          {legacy && <Preferences {...preferences} />}
+        </div>
+      </header>
+      <aside data-workspace-design="" className={styles.sidebar}>
+        <ScrollArea axis="both" label={zh ? '设计目录' : 'Design index'} className={styles.directory}>
+          {nav}
+        </ScrollArea>
+      </aside>
       {legacy ? (
         <div className={styles.legacy} key={key}>
           <main className={styles.content}>
@@ -532,16 +491,7 @@ export default function Gallery() {
           data-gallery-preview={componentPage ? undefined : ''}
           key={key}
         >
-          {full && !workbench && (
-            <button
-              className={styles.exit}
-              aria-label={zh ? '退出沉浸' : 'Exit preview'}
-              onClick={() => setFull(false)}
-            >
-              <ArrowsInSimpleIcon />
-            </button>
-          )}
-          {embedded || workbench ? (
+          {workbench ? (
             preview
           ) : (
             <ScrollArea label={title} className={styles.body}>

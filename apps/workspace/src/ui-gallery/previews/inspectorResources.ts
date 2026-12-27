@@ -75,7 +75,12 @@ function photo(
     addedAt,
     added: new Date(addedAt).toISOString().slice(0, 16).replace('T', ' '),
     description: { zh, en },
-    author: index === 0 ? { ...author, name: 'Faolan' } : author,
+    author:
+      index === 3
+        ? { id: 'pearsall', name: 'Peter Pearsall' }
+        : index === 0
+          ? { ...author, name: 'Faolan' }
+          : author,
     contributors: index === 3 ? [] : members.slice(index % 6, (index % 6) + 6),
     url:
       index === 3

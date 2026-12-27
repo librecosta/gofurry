@@ -14,9 +14,11 @@ import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown'
 import { Button, IconButton } from '../../ui/actions/Actions'
 import { Tooltip } from '../../ui/floating/Tooltip'
 import { GroupSamples } from './GroupSamples'
-import { ActionPatterns, LiveActions } from './Examples'
-import { Matrix, Surfaces, variants } from './Matrix'
+import { LiveActions } from './Examples'
+import { ActionSurfaces } from './GroupPatterns'
 import styles from './Samples.module.scss'
+
+const variants = ['primary', 'secondary', 'outline', 'ghost'] as const
 
 const sizes = ['sm', 'md', 'lg', 'xl'] as const
 const iconSizes = ['xs', ...sizes] as const
@@ -192,20 +194,17 @@ export function ActionSamples({ page, zh }: { page: string; zh: boolean }) {
   return (
     <article className={styles.page}>
       {page === 'button' ? (
-        <Buttons zh={zh} />
+        <>
+          <Buttons zh={zh} />
+          <h2>{zh ? '提交与恢复' : 'Submission and recovery'}</h2>
+          <LiveActions zh={zh} />
+          <ActionSurfaces zh={zh}>
+            <Button>{zh ? '保存' : 'Save'}</Button>
+            <Button tone="danger">{zh ? '移除' : 'Remove'}</Button>
+          </ActionSurfaces>
+        </>
       ) : page === 'icon-button' ? (
         <IconButtons zh={zh} />
-      ) : page === 'surfaces' ? (
-        <Surfaces zh={zh} />
-      ) : page === 'states' ? (
-        <>
-          <h1>{zh ? '交互状态' : 'Interaction states'}</h1>
-          <LiveActions zh={zh} />
-          <h2>{zh ? '状态对照' : 'State reference'}</h2>
-          <Matrix zh={zh} />
-        </>
-      ) : page === 'action-patterns' ? (
-        <ActionPatterns zh={zh} />
       ) : (
         <GroupSamples page={page} zh={zh} />
       )}

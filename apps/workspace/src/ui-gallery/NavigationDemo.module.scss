@@ -1,13 +1,3 @@
-.shell {
-  position: relative;
-  display: flex;
-  flex: 1;
-  min-height: 0;
-  .page {
-    margin: 0;
-    padding: 0;
-  }
-}
 .page {
   padding: var(--page-padding);
   max-width: 1080px;

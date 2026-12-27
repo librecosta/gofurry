@@ -1,5 +1,12 @@
 import { Button as BaseButton } from '@base-ui/react/button'
-import { useLayoutEffect, useRef, type CSSProperties } from 'react'
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentPropsWithRef,
+  type CSSProperties,
+  type ReactNode,
+} from 'react'
 import type { Locale } from '../../i18n/preferences'
 import { ScrollArea } from '../components/ScrollArea'
 import { Popover, PopoverClose } from '../floating/Popover'
@@ -21,15 +28,31 @@ export type AvatarGroupProps = {
   maxVisible?: number
   locale?: Locale
   onMemberClick?: (member: AvatarMember) => void
+  renderMemberDetails?: (member: AvatarMember) => ReactNode
+}
+
+// Pass the Popover trigger props and ref through to the same tooltip button.
+function NamedFace(props: ComponentPropsWithRef<'button'> & { 'aria-label': string }) {
+  return (
+    <Tooltip
+      label={props['aria-label']}
+      disabled={props['aria-expanded'] === true || props['aria-expanded'] === 'true'}
+    >
+      <BaseButton {...props} />
+    </Tooltip>
+  )
 }
 
 function MemberRow({
   member,
   onMemberClick,
+  showDetails,
 }: {
   member: AvatarMember
   onMemberClick?: AvatarGroupProps['onMemberClick']
+  showDetails?: (id: string) => void
 }) {
+  const Row = showDetails ? BaseButton : PopoverClose
   const [caption, clipped] = useClippedLabel(member.name)
   const content = (
     <>
@@ -48,15 +71,19 @@ function MemberRow({
   )
   return (
     <Tooltip label={member.name} disabled={!clipped}>
-      {onMemberClick ? (
-        <PopoverClose
+      {onMemberClick || showDetails ? (
+        <Row
           aria-label={member.name}
           aria-description={member.subtitle}
           className={styles.row}
-          onClick={() => onMemberClick(member)}
+          onClick={event => {
+            event.stopPropagation()
+            onMemberClick?.(member)
+            showDetails?.(member.id)
+          }}
         >
           {content}
-        </PopoverClose>
+        </Row>
       ) : (
         <div className={styles.row}>{content}</div>
       )}
@@ -71,11 +98,18 @@ export function AvatarGroup({
   maxVisible = members.length,
   locale = 'en',
   onMemberClick,
+  renderMemberDetails,
 }: AvatarGroupProps) {
   const group = useRef<HTMLDivElement>(null)
   const focused = useRef<HTMLElement | null>(null)
   const limit = Math.max(1, Math.floor(maxVisible))
   const rest = members.slice(limit)
+  const [detailId, setDetailId] = useState<string>()
+  const detail = detailId && renderMemberDetails ? rest.find(member => member.id === detailId) : undefined
+  const details = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (detailId) details.current?.focus({ preventScroll: true })
+  }, [detailId])
   const zh = locale === 'zh'
   const title = zh ? '其余成员' : 'More members'
   const count = rest.length.toLocaleString(locale)
@@ -112,42 +146,79 @@ export function AvatarGroup({
       >
         {members.slice(0, limit).map(member => {
           const image = <Avatar size={size} avatar={member.avatar} anonymous={member.anonymous} />
-          return (
-            <Tooltip label={member.name} key={member.id}>
-              {onMemberClick ? (
-                <BaseButton
-                  type="button"
-                  className={styles.face}
-                  aria-label={member.name}
-                  onClick={() => onMemberClick(member)}
-                >
-                  {image}
-                </BaseButton>
-              ) : (
+          if (!onMemberClick && !renderMemberDetails)
+            return (
+              <Tooltip label={member.name} key={member.id}>
                 <span role="img" className={styles.face} aria-label={member.name}>
                   {image}
                 </span>
-              )}
-            </Tooltip>
+              </Tooltip>
+            )
+          const face = (
+            <NamedFace
+              key={member.id}
+              type="button"
+              className={styles.face}
+              aria-label={member.name}
+              onClick={event => {
+                event.stopPropagation()
+                onMemberClick?.(member)
+              }}
+            >
+              {image}
+            </NamedFace>
+          )
+          return renderMemberDetails ? (
+            <Popover
+              key={member.id}
+              aria-label={member.name}
+              trigger={face}
+              size="sm"
+              align="center"
+              initialFocus={false}
+            >
+              {renderMemberDetails(member)}
+            </Popover>
+          ) : (
+            face
           )
         })}
         {rest.length > 0 && (
           <Popover
-            title={title}
+            {...(detail ? { 'aria-label': detail.name } : { title })}
+            onOpenChange={open => {
+              if (open) setDetailId(undefined)
+            }}
             closeLabel={zh ? '关闭' : 'Close'}
             trigger={
-              <BaseButton type="button" aria-label={more} className={styles.face + ' ' + styles.more}>
+              <BaseButton
+                type="button"
+                aria-label={more}
+                className={styles.face + ' ' + styles.more}
+                onClick={event => event.stopPropagation()}
+              >
                 <span>{rest.length > 99 ? '99+' : '+' + rest.length}</span>
               </BaseButton>
             }
           >
-            <ScrollArea label={title} className={styles.scroll}>
-              <div className={styles.members}>
-                {rest.map(member => (
-                  <MemberRow key={member.id} member={member} onMemberClick={onMemberClick} />
-                ))}
+            {detail && renderMemberDetails ? (
+              <div ref={details} tabIndex={-1}>
+                {renderMemberDetails(detail)}
               </div>
-            </ScrollArea>
+            ) : (
+              <ScrollArea label={title} className={styles.scroll}>
+                <div className={styles.members}>
+                  {rest.map(member => (
+                    <MemberRow
+                      key={member.id}
+                      member={member}
+                      onMemberClick={onMemberClick}
+                      showDetails={renderMemberDetails ? setDetailId : undefined}
+                    />
+                  ))}
+                </div>
+              </ScrollArea>
+            )}
           </Popover>
         )}
       </div>

@@ -7,7 +7,7 @@ import { MinusIcon } from '@phosphor-icons/react/dist/csr/Minus'
 import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import { ScrollArea } from '../ui/components/ScrollArea'
 import { photos } from './previews/photos'
-import { directories } from './previews/FileList'
+import { directories } from './previews/specimenData'
 import pop from './Behaviors.module.scss'
 import styles from './ScrollExamples.module.scss'
 

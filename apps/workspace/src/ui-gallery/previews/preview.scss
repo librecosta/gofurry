@@ -1,13 +1,5 @@
 // Demo-only typography and controls. No values are attached to the application root.
 [data-gallery-preview] {
-  --text: var(--text-primary);
-  --accent: var(--brand);
-  --sidebar: var(--shell);
-  --rail: var(--shell);
-  --focus: var(--focus-indicator);
-  --menu-gap: var(--nav-gap);
-  --radius-control: var(--radius-sm);
-  --radius-round: var(--radius-full);
   :focus-visible {
     outline: 2px solid var(--focus-indicator);
     outline-offset: 2px;
@@ -15,22 +7,6 @@
   strong,
   b {
     font-weight: var(--weight-semibold);
-  }
-  .lab-select {
-    display: grid;
-    align-items: center;
-    grid-template-columns: minmax(0, 1fr);
-    position: relative;
-    select {
-      appearance: none;
-      padding-inline-end: calc(var(--control-padding) + var(--icon-default) + var(--icon-gap));
-      text-overflow: ellipsis;
-    }
-    svg {
-      position: absolute;
-      right: var(--control-padding);
-      pointer-events: none;
-    }
   }
 }
 :where([data-gallery-preview]) {

@@ -5,7 +5,14 @@ const button = (page: Page, name: string) => page.getByRole('button', { name, ex
 const tools = (page: Page) => page.getByRole('group', { name: 'Resource tools' })
 const canvas = (page: Page) => page.getByRole('region', { name: 'Images', exact: true })
 const photos = (page: Page) => canvas(page).locator('[data-grid] button:has(img)')
-const layout = (page: Page, name: string) => page.getByRole('radio', { name }).click()
+async function layout(page: Page, name: string, zh = false) {
+  await button(page, zh ? '预览设置' : 'Preview settings').click()
+  await choice(page, name).click()
+  await expect(page.locator('[data-scrolling-mode]')).toHaveAttribute(
+    'data-scrolling-mode',
+    ['Fully pinned', '固定标题与工具栏'].includes(name) ? 'pinned' : 'compact',
+  )
+}
 const choice = (page: Page, name: string) => page.getByRole('menuitemradio', { name, exact: true })
 const bar = (page: Page) => page.getByRole('group', { name: 'Selection actions' })
 const item = (page: Page, name: string) => page.getByRole('menuitem', { name, exact: true })
@@ -60,7 +67,7 @@ test('draft filters, overflow, per-chip removal and clear all keep search indepe
   await expect(photos(page)).toHaveCount(1)
   await expect(photos(page)).toHaveAccessibleName(/Sunset Ridge/)
   await expect(button(page, 'Filter · 5')).toBeVisible()
-  await layout(page, 'B · Compact on Scroll')
+  await layout(page, 'Compact on scroll')
   await expect(field).toHaveValue('fox')
   await button(page, '2 more filters').click()
   await button(page, 'Remove Tag · Forest').click()
@@ -89,7 +96,7 @@ test('sorting, list checks, thumbnail sizing and batch operations share stable i
   page,
 }) => {
   await open(page)
-  await layout(page, 'B · Compact on Scroll')
+  await layout(page, 'Compact on scroll')
   const sort = tools(page).getByRole('button', { name: /Sort ·/ })
   const active = page.getByRole('complementary', { name: 'Image information' })
   await photos(page).nth(1).click()
@@ -213,9 +220,6 @@ for (const locale of ['zh-CN', 'en']) {
         const toggle = group.getByRole('button', {
           name: zh ? /关闭属性面板|查看属性/ : /Close inspector|View details/,
         })
-        const modes = page
-          .getByRole('radiogroup', { name: zh ? '顶部吸附' : 'Header pinning' })
-          .getByRole('radio')
         await page.getByRole('treeitem', { name: /Northern landscapes/ }).click()
         await button(page, zh ? '筛选' : 'Filter').click()
         for (const name of ['WebP', 'JPEG', 'Forest', 'Fox']) await button(page, name).click()
@@ -243,9 +247,10 @@ for (const locale of ['zh-CN', 'en']) {
         ]) {
           await page.setViewportSize({ width: windowWidth, height })
           await expect.poll(async () => (await view.boundingBox())!.width).toBe(available)
-          for (const i of [0, 1]) {
-            await modes.nth(i).click()
-            await expect(modes.nth(i)).toBeChecked()
+          for (const mode of zh
+            ? ['固定标题与工具栏', '滚动时收起标题']
+            : ['Fully pinned', 'Compact on scroll']) {
+            await layout(page, mode, zh)
             await expect(field).toHaveValue('fox')
             await expect(button(page, zh ? '上传图片' : 'Upload images')).toBeVisible()
 
@@ -305,7 +310,7 @@ test('two rows pin together or release the title alone, including with filters a
   expect(initial[0]).toBe(0)
   expect(initial[1]).toBe(56)
   expect(initial[2]).toBe(108)
-  await layout(page, 'B · Compact on Scroll')
+  await layout(page, 'Compact on scroll')
   expect(await Promise.all([global, header, band, filters, resources].map(y))).toEqual(initial)
   await view.evaluate(el => (el.scrollTop = 24))
   expect(await y(header)).toBe(32)
@@ -336,14 +341,14 @@ test('two rows pin together or release the title alone, including with filters a
   expect(await y(resources)).toBe(contentTop)
   await bar(page).getByRole('checkbox').click()
   await expect(bar(page)).toContainText('42 selected')
-  await layout(page, 'A · Fully Pinned')
+  await layout(page, 'Fully pinned')
   expect(await top()).toBe(at)
   expect(await y(header)).toBe(56)
   expect(await y(band)).toBe(108)
   expect(await y(filters)).toBe(initial[3])
   expect(await y(resources)).toBe(contentTop)
   await button(page, 'Exit selection').click()
-  await layout(page, 'B · Compact on Scroll')
+  await layout(page, 'Compact on scroll')
   await page.getByRole('searchbox').press('Shift+Tab')
   await expect(button(page, 'Upload images')).toBeFocused()
   await expect(button(page, 'Upload images')).toBeInViewport()
@@ -407,7 +412,7 @@ test('visible IDs survive shell resize, density, view, in-place selection and lo
         row => row.getBoundingClientRect().bottom > band.bottom,
       )?.dataset.resource
     })
-  await layout(page, 'B · Compact on Scroll')
+  await layout(page, 'Compact on scroll')
   await view.evaluate(node => (node.scrollTop = 1200))
   const id = await current()
   expect(id).toBeTruthy()
@@ -517,5 +522,93 @@ test('tablet navigation, phone landscape and compact sizing share one bounded vi
     expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(214)
   } finally {
     await page.close()
+  }
+})
+
+test('all list thumbnails stay inside their rows after decode, scrolling and reflow', async ({ page }) => {
+  await page.setViewportSize({ width: 950, height: 760 })
+  await open(page)
+  await button(page, 'List view').click()
+  const view = canvas(page)
+  const pictures = view.getByRole('list').locator('li img')
+  await expect(pictures).toHaveCount(45)
+  for (const suffix of ['05', '06', '15'])
+    await expect(
+      view
+        .getByRole('list')
+        .getByRole('button', { name: new RegExp('Northern studies ' + suffix) })
+        .locator('img'),
+    ).toHaveCount(1)
+  const geometry = () =>
+    pictures.evaluateAll(async nodes => {
+      if (nodes.length !== 45) throw Error('Expected all 45 list images')
+      const images = nodes as HTMLImageElement[]
+      await Promise.all(images.map(img => img.decode()))
+      if (
+        !images.some(img => img.naturalWidth === img.naturalHeight) ||
+        !images.some(img => img.naturalWidth < img.naturalHeight) ||
+        !images.some(img => img.naturalWidth > img.naturalHeight)
+      )
+        throw Error('Missing aspect ratio coverage')
+      return images.flatMap(img => {
+        const box = img.getBoundingClientRect()
+        const slot = img.parentElement!.getBoundingClientRect()
+        const row = img.closest('li')!.getBoundingClientRect()
+        const style = getComputedStyle(img)
+        const valid =
+          row.height === 52 &&
+          box.width === 36 &&
+          box.height === 36 &&
+          slot.width === 36 &&
+          slot.height === 36 &&
+          box.x === slot.x &&
+          box.y === slot.y &&
+          Math.abs(box.y - row.y - 8) < 0.1 &&
+          row.bottom - box.bottom >= 7.9 &&
+          style.objectFit === 'cover' &&
+          style.objectPosition === '50% 50%' &&
+          style.borderRadius === '4px'
+        return valid
+          ? []
+          : [
+              {
+                name: img.closest('button')!.ariaLabel,
+                height: box.height,
+                overflow: box.bottom - row.bottom,
+              },
+            ]
+      })
+    })
+  expect(await geometry()).toEqual([])
+  await view.evaluate(el => (el.scrollTop = el.scrollHeight))
+  expect(await geometry()).toEqual([])
+  // Stress both intrinsic axes without changing the fixture assets.
+  await pictures.evaluateAll(nodes => {
+    for (const [i, w, h] of [
+      [0, 10, 100],
+      [1, 100, 10],
+    ]) {
+      const canvas = document.createElement('canvas')
+      canvas.width = w
+      canvas.height = h
+      ;(nodes[i] as HTMLImageElement).src = canvas.toDataURL()
+    }
+  })
+  for (const mode of ['Fully pinned', 'Compact on scroll']) {
+    await layout(page, mode)
+    for (const width of [950, 1440, 390]) {
+      await page.setViewportSize({ width, height: 760 })
+      for (const end of [false, true]) {
+        await view.evaluate((el, end) => (el.scrollTop = end ? el.scrollHeight : 0), end)
+        expect(await geometry()).toEqual([])
+      }
+      if (width === 1440) {
+        for (const name of ['Close inspector', 'Open inspector']) {
+          await tools(page).getByRole('button', { name, exact: true }).click()
+          expect(await geometry()).toEqual([])
+        }
+      }
+    }
+    await page.setViewportSize({ width: 950, height: 760 })
   }
 })

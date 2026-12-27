@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Dialog } from '@base-ui/react/dialog'
+import { Dialog, DialogClose } from '../ui/floating/Dialog'
+import { Button } from '../ui/actions/Actions'
 import { Menu, MenuItem, MenuSeparator } from '../ui/floating/Menu'
 import { FolderIcon } from '@phosphor-icons/react/dist/csr/Folder'
 import { PencilSimpleIcon } from '@phosphor-icons/react/dist/csr/PencilSimple'
@@ -125,28 +126,23 @@ export function Behaviors({ motion, zh }: { motion: boolean; zh: boolean }) {
           <MenuSeparator />
           {items[2]}
         </Menu>
-        <Dialog.Root>
-          <Dialog.Trigger className="lab-primary">{zh ? '打开弹窗' : 'Open dialog'}</Dialog.Trigger>
-          <Dialog.Portal data-workspace-design="" data-gallery-preview="" data-reduced={reduced}>
-            <Dialog.Backdrop className={styles.backdrop} />
-            <Dialog.Popup className={styles.dialog}>
-              <Dialog.Title>{zh ? '移动图片' : 'Move images'}</Dialog.Title>
-              <Dialog.Description>
-                {zh
-                  ? '将 12 张图片移至示例文件夹。仅演示弹窗。'
-                  : 'Move 12 images into the sample folder. Preview only.'}
-              </Dialog.Description>
-              <div className={styles.destination}>
-                <FolderIcon />
-                Hokkaido <CheckIcon />
-              </div>
-              <footer>
-                <Dialog.Close>{zh ? '取消' : 'Cancel'}</Dialog.Close>
-                <Dialog.Close className="lab-primary">{zh ? '确认' : 'Confirm'}</Dialog.Close>
-              </footer>
-            </Dialog.Popup>
-          </Dialog.Portal>
-        </Dialog.Root>
+        <Dialog
+          title={zh ? '移动图片' : 'Move images'}
+          description={zh ? '将 12 张图片移至示例文件夹。' : 'Move 12 images into the sample folder.'}
+          trigger={<Button variant="primary">{zh ? '打开弹窗' : 'Open dialog'}</Button>}
+          footer={
+            <>
+              <DialogClose render={<Button>{zh ? '取消' : 'Cancel'}</Button>} />
+              <DialogClose render={<Button variant="primary">{zh ? '确认' : 'Confirm'}</Button>} />
+            </>
+          }
+        >
+          <div className={styles.destination} data-reduced={reduced}>
+            <FolderIcon />
+            Hokkaido
+            <CheckIcon />
+          </div>
+        </Dialog>
       </div>
     </article>
   )

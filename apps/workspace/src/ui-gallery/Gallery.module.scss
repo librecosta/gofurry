@@ -156,16 +156,11 @@
 }
 .body {
   flex: 1;
-}
-.stage .exit {
-  position: absolute;
-  z-index: 8;
-  right: 16px;
-  bottom: 12px;
-  border: 1px solid var(--divider);
-  background: var(--elevated);
-  height: 32px;
-  min-width: 32px;
+
+  // Keep absolutely positioned form proxies inside the scrolling example.
+  > [role='region'] {
+    position: relative;
+  }
 }
 @media (max-width: 840px) {
   .gallery {

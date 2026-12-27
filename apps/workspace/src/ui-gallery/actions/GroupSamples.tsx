@@ -11,7 +11,16 @@ import { Button, IconButton } from '../../ui/actions/Actions'
 import { ButtonGroup } from '../../ui/actions/ButtonGroup'
 import { SplitButton } from '../../ui/actions/SplitButton'
 import { ActionRow } from '../../ui/actions/ActionRow'
-import { Zoom, Browse, Transfer, Patterns, Rows, GroupSurfaces, variants, type Demo } from './GroupPatterns'
+import {
+  Zoom,
+  Browse,
+  Transfer,
+  ImageCommands,
+  Rows,
+  ActionSurfaces,
+  variants,
+  type Demo,
+} from './GroupPatterns'
 import styles from './Groups.module.scss'
 
 const sizes = ['sm', 'md', 'lg', 'xl'] as const
@@ -226,8 +235,6 @@ export function GroupSamples({ page, zh }: { page: string; zh: boolean }) {
     'button-group': ['ButtonGroup', Groups],
     'split-button': ['SplitButton', SplitSamples],
     'action-row': ['ActionRow', Rows],
-    'group-surfaces': [zh ? '组合表面对照' : 'Group surfaces', GroupSurfaces],
-    'group-patterns': [zh ? '组合场景' : 'Group patterns', Patterns],
   } as const
   const [title, Examples] = pages[page as keyof typeof pages]
   return (
@@ -243,6 +250,21 @@ export function GroupSamples({ page, zh }: { page: string; zh: boolean }) {
         </output>
       </div>
       <Examples {...demo} />
+      {page === 'button-group' && (
+        <>
+          <ImageCommands {...demo} />
+          <ActionSurfaces zh={zh}>
+            <Zoom {...demo} />
+            <Zoom {...demo} variant="secondary" />
+          </ActionSurfaces>
+        </>
+      )}
+      {page === 'split-button' && (
+        <ActionSurfaces zh={zh}>
+          <Transfer {...demo} variant="secondary" download />
+          <Transfer {...demo} variant="outline" />
+        </ActionSurfaces>
+      )}
     </div>
   )
 }

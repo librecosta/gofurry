@@ -226,7 +226,7 @@ export function SampleShell({ gallery, preferences }: { gallery: boolean; prefer
       navigation={({ compact, expand }) =>
         gallery ? (
           <>
-            <NavigationItem compact={compact} href="?sample=overview" icon={<ArrowLeftIcon />}>
+            <NavigationItem compact={compact} href="?legacy=1&sample=overview" icon={<ArrowLeftIcon />}>
               {text.back}
             </NavigationItem>
             <Divider />
@@ -234,15 +234,15 @@ export function SampleShell({ gallery, preferences }: { gallery: boolean; prefer
               <GalleryRail
                 locale={locale}
                 inFolder={false}
-                all={{ href: '?sample=gallery' }}
+                all={{ href: '?legacy=1&sample=gallery' }}
                 expand={expand}
               />
             ) : (
               <nav>
-                <NavigationItem href="?sample=gallery" icon={<ImagesSquareIcon />} selected>
+                <NavigationItem href="?legacy=1&sample=gallery" icon={<ImagesSquareIcon />} selected>
                   {galleryText[locale].all}
                 </NavigationItem>
-                <NavigationItem href="?sample=gallery" icon={<FolderIcon />}>
+                <NavigationItem href="?legacy=1&sample=gallery" icon={<FolderIcon />}>
                   {galleryText[locale].root}
                 </NavigationItem>
               </nav>
@@ -250,10 +250,15 @@ export function SampleShell({ gallery, preferences }: { gallery: boolean; prefer
           </>
         ) : (
           <nav>
-            <NavigationItem compact={compact} href="?sample=overview" icon={<SquaresFourIcon />} selected>
+            <NavigationItem
+              compact={compact}
+              href="?legacy=1&sample=overview"
+              icon={<SquaresFourIcon />}
+              selected
+            >
               {text.overview}
             </NavigationItem>
-            <NavigationItem compact={compact} href="?sample=gallery" icon={<ImagesSquareIcon />}>
+            <NavigationItem compact={compact} href="?legacy=1&sample=gallery" icon={<ImagesSquareIcon />}>
               {text.gallery}
             </NavigationItem>
           </nav>
@@ -302,7 +307,7 @@ export function Layout({ preferences }: { preferences: Settings }) {
         key={locale + theme}
         title="Workspace Shell"
         width={narrow ? '390' : '100%'}
-        src={'?sample=' + (gallery ? 'gallery' : 'overview')}
+        src={'?legacy=1&sample=' + (gallery ? 'gallery' : 'overview')}
       />
     </Group>
   )

@@ -12,7 +12,7 @@ import { MoonIcon } from '@phosphor-icons/react/dist/csr/Moon'
 import symbol from '../assets/symbol.svg'
 import type { Theme } from '../i18n/preferences'
 import { Button, IconButton } from '../ui/actions/Actions'
-import { SegmentedControl } from '../ui/choices/SegmentedControl'
+
 import { Inspector, inspectorWidths } from '../ui/components/Inspector'
 import { ToastProvider } from '../ui/feedback/Toast'
 import { Dialog } from '../ui/floating/Dialog'
@@ -46,15 +46,6 @@ type SampleProps = {
 }
 type Sheet = { side: 'left' | 'right'; open: boolean; origin?: HTMLButtonElement }
 const minimumCanvas = 560
-const scrolling = [
-  { value: 'pinned', label: 'A · Fully Pinned' },
-  { value: 'compact', label: 'B · Compact on Scroll' },
-] as const
-const shortScrolling = [
-  { value: 'pinned', label: 'A · Pinned', title: 'Fully Pinned' },
-  { value: 'compact', label: 'B · Compact', title: 'Compact on Scroll' },
-] as const
-
 // Only this subtree updates during a drag. Keep the preference even while undocked.
 function Dock({
   zh,
@@ -133,7 +124,7 @@ function Workbench({
   const [appended, setAppended] = useState(false)
   const [collection, setCollection] = useState(resources)
   const [scrollMode, setScrollMode] = useState<'pinned' | 'compact'>('pinned')
-  const [shortLabels, setShortLabels] = useState(false)
+
   const [active, setActive] = useState<string | undefined>(images[0].id)
   const query = useResourceQuery(collection, zh)
   const { rows } = query
@@ -176,10 +167,7 @@ function Workbench({
     const observer = new ResizeObserver(entries => {
       for (const entry of entries) {
         if (entry.target === container) setAvailable(Math.floor(entry.contentRect.width))
-        else {
-          setMobile(entry.contentRect.width < 840)
-          setShortLabels(entry.contentRect.width < 560)
-        }
+        else setMobile(entry.contentRect.width < 840)
       }
     })
     observer.observe(workspace.current!)
@@ -304,7 +292,7 @@ function Workbench({
           }
         }}
       >
-        <h1>Inspector</h1>
+        <h1>{zh ? '属性面板与工作台' : 'Inspector & Workspace'}</h1>
         <div ref={workspace} className={styles.workspace} data-surface="canvas">
           <header className={styles.top} data-surface="shell">
             <IconButton
@@ -327,13 +315,6 @@ function Workbench({
               items={[{ id: 'overview', label: overview }, ...path]}
             />
             <div className={styles.controls}>
-              <SegmentedControl
-                size="sm"
-                aria-label={zh ? '顶部吸附' : 'Header pinning'}
-                value={scrollMode}
-                options={shortLabels ? shortScrolling : scrolling}
-                onValueChange={setScrollMode}
-              />
               <Menu
                 label={settings}
                 align="end"
@@ -347,6 +328,15 @@ function Workbench({
                   {scenarios.map(([value, cn, en]) => (
                     <MenuRadioItem key={value} value={value} label={zh ? cn : en} />
                   ))}
+                </MenuRadioGroup>
+                <MenuSeparator />
+                <MenuRadioGroup
+                  aria-label={zh ? '滚动布局' : 'Scroll behavior'}
+                  value={scrollMode}
+                  onValueChange={value => setScrollMode(value === 'compact' ? 'compact' : 'pinned')}
+                >
+                  <MenuRadioItem value="pinned" label={zh ? '固定标题与工具栏' : 'Fully pinned'} />
+                  <MenuRadioItem value="compact" label={zh ? '滚动时收起标题' : 'Compact on scroll'} />
                 </MenuRadioGroup>
                 <MenuSeparator />
                 <MenuCheckboxItem

@@ -1,5 +1,6 @@
 import { bytes } from '../../features/gallery/uploads/bytes'
 import { photos } from './photos'
+import { longName } from './specimenData'
 
 export const files = (
   [
@@ -20,8 +21,8 @@ export const files = (
     ['海岸线.webp', 3.1e6, '2026-11-30', 5],
     ['Hills.webp', 2.3e6, '2026-11-27', 14],
     ['冬日落霞.png', 8.5e6, '2026-11-26', 11],
-    ['Sailing.jpg', 486e3, '2026-11-25', 4],
-    ['松林.webp', 4.9e6, '2026-11-24', 15],
+    ['Sailing.avif', 486e3, '2026-11-25', 4],
+    [longName, 4.9e6, '2026-11-24', 15],
     ['달빛.png', 8.1e6, '2026-11-23', 2],
   ] as const
 ).map(([name, byteSize, date, image, disabled]) => ({

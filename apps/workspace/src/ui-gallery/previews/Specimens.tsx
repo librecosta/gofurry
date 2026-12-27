@@ -9,7 +9,7 @@ import { DotsThreeIcon } from '@phosphor-icons/react/dist/csr/DotsThree'
 import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight'
 import { GearIcon } from '@phosphor-icons/react/dist/csr/Gear'
 import { useTokens } from '../Tokens'
-import { longName } from './FileList'
+import { longName } from './specimenData'
 import styles from './Specimens.module.scss'
 
 const samples = {

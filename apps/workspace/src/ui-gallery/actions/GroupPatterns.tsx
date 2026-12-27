@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { MenuItem } from '../../ui/floating/Menu'
 import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus'
 import { MinusIcon } from '@phosphor-icons/react/dist/csr/Minus'
@@ -185,36 +185,27 @@ export function Rows({ zh, run }: Demo) {
     </>
   )
 }
-export function GroupSurfaces(props: Demo) {
+export function ActionSurfaces({ zh, children }: { zh: boolean; children: ReactNode }) {
   const token = useTokens()
   return (
-    <div className={styles.bands} data-surface="surface">
-      {(['canvas', 'surface', 'elevated'] as const).map(surface => (
-        <section key={surface} data-surface={surface}>
-          <header>
-            <h3>{surface}</h3>
-            <code>{token(surface).toUpperCase()}</code>
-          </header>
-          <div className={styles.comparison}>
-            <ActionRow>
-              <Zoom {...props} />
-              <Browse {...props} />
-              <Zoom {...props} variant="secondary" />
-              <Browse {...props} variant="secondary" />
-            </ActionRow>
-            <ActionRow>
-              {variants.map(variant => (
-                <Transfer key={variant} {...props} variant={variant} />
-              ))}
-            </ActionRow>
-          </div>
-        </section>
-      ))}
-    </div>
+    <>
+      <h2>{zh ? '不同表面' : 'Surfaces'}</h2>
+      <div className={styles.bands} data-surface="surface">
+        {(['canvas', 'surface', 'elevated'] as const).map(surface => (
+          <section key={surface} data-surface={surface}>
+            <header>
+              <h3>{surface}</h3>
+              <code>{token(surface).toUpperCase()}</code>
+            </header>
+            <ActionRow>{children}</ActionRow>
+          </section>
+        ))}
+      </div>
+    </>
   )
 }
 
-export function Patterns({ zh, run }: Demo) {
+export function ImageCommands({ zh, run }: Demo) {
   const [photo, setPhoto] = useState(0)
   const [angle, rotate] = useState(0)
   const [zoom, scale] = useState(100)
@@ -229,6 +220,7 @@ export function Patterns({ zh, run }: Demo) {
     next = zh ? '下一张' : 'Next'
   return (
     <>
+      <h2>{zh ? '图片浏览' : 'Image browsing'}</h2>
       <div className={styles.picture}>
         <img
           src={preview.src}
@@ -236,7 +228,7 @@ export function Patterns({ zh, run }: Demo) {
           style={{ height: zoom + '%', transform: 'rotate(' + angle + 'deg)' }}
         />
       </div>
-      <div className={styles.pictureActions}>
+      <div className={styles.pictureActions} role="group" aria-label={zh ? '图片命令' : 'Image commands'}>
         <ButtonGroup aria-label={zh ? '图片浏览' : 'Image browsing'}>
           <Button disabled={photo === 0} onClick={() => change(photo - 1)} icon={<ArrowLeftIcon />}>
             {prev}
@@ -274,35 +266,9 @@ export function Patterns({ zh, run }: Demo) {
             </IconButton>
           </ButtonGroup>
         </ActionRow>
-        <output>
+        <span aria-live="polite">
           {photo + 1} / 3　{zoom}%　{angle % 360}°
-        </output>
-      </div>
-      <div className={styles.cards}>
-        <section className={styles.outlined}>
-          <h3>{zh ? '旅行摄影' : 'Travel photography'}</h3>
-          <ActionRow>
-            <Zoom zh={zh} run={run} />
-            <Transfer zh={zh} run={run} variant="primary" />
-          </ActionRow>
-        </section>
-        <section data-surface="surface">
-          <h3>{zh ? '原图与预览图' : 'Originals and previews'}</h3>
-          <ActionRow>
-            <Transfer zh={zh} run={run} download />
-            <Button variant="ghost" onClick={() => run('2,048 × 1,536')}>
-              {zh ? '详情' : 'Details'}
-            </Button>
-          </ActionRow>
-        </section>
-      </div>
-      <h2>{zh ? '弹窗操作' : 'Dialog actions'}</h2>
-      <div className={styles.footer} data-surface="elevated">
-        <Confirm zh={zh} run={run} />
-      </div>
-      <h2>{zh ? '窄屏操作' : 'Narrow actions'}</h2>
-      <div className={styles.narrow}>
-        <Tools zh={zh} run={run} />
+        </span>
       </div>
     </>
   )

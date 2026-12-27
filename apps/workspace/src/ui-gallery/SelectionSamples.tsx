@@ -33,22 +33,27 @@ function settings(zh: boolean) {
       ]
 }
 
-function Surfaces({ zh }: Sample) {
+function Surfaces({ zh, segmented = false }: Sample & { segmented?: boolean }) {
   function sample(name: string) {
     return (
       <div>
         <h3 className={layout.label}>{name}</h3>
-        <Switch size="sm" label={zh ? '显示名称' : 'Show names'} />
-        <Switch size="sm" label={zh ? '显示预览' : 'Previews'} defaultChecked />
-        <SegmentedControl
-          label={name}
-          layout="equal"
-          size="sm"
-          options={[
-            { value: 'fit', label: zh ? '适应' : 'Fit' },
-            { value: 'fill', label: zh ? '填充' : 'Fill' },
-          ]}
-        />
+        {segmented ? (
+          <SegmentedControl
+            label={name}
+            layout="equal"
+            size="sm"
+            options={[
+              { value: 'fit', label: zh ? '适应' : 'Fit' },
+              { value: 'fill', label: zh ? '填充' : 'Fill' },
+            ]}
+          />
+        ) : (
+          <>
+            <Switch size="sm" label={zh ? '显示名称' : 'Show names'} />
+            <Switch size="sm" label={zh ? '显示预览' : 'Previews'} defaultChecked />
+          </>
+        )}
       </div>
     )
   }
@@ -183,7 +188,7 @@ export function SegmentSamples({ zh }: Sample) {
     { value: 'folders', label: zh ? '文件夹' : 'Folders' },
   ] as const
   const [filter, setFilter] = useState<(typeof options)[number]['value']>('images')
-  const [contact, setContact] = useState<(typeof options)[number]['value']>('all')
+
   const appearance = [
     { value: 'system', label: zh ? '自动' : 'Auto', icon: <MonitorIcon /> },
     { value: 'light', label: zh ? '浅色' : 'Light', icon: <SunIcon /> },
@@ -264,18 +269,7 @@ export function SegmentSamples({ zh }: Sample) {
           />
         </section>
       </div>
-      <h2>{zh ? '选中滑块' : 'Selection indicator'}</h2>
-      <div className={styles.two}>
-        {[zh ? '无阴影' : 'No shadow', zh ? '轻微接触阴影 · 仅浅色' : 'Contact shadow · Light only'].map(
-          (label, i) => (
-            <div key={label} className={i ? styles.contact : undefined}>
-              <h3 className={layout.label}>{label}</h3>
-              <SegmentedControl label={label} options={options} value={contact} onValueChange={setContact} />
-            </div>
-          ),
-        )}
-      </div>
-      <Surfaces zh={zh} />
+      <Surfaces zh={zh} segmented />
       <h2>{zh ? '局部设置' : 'Local settings'}</h2>
       <DisplaySettings zh={zh} />
     </article>

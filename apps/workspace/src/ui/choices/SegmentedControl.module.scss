@@ -47,7 +47,6 @@
   left: 0;
   border-radius: var(--radius-sm);
   background: var(--segment-indicator);
-  box-shadow: var(--segment-shadow, none);
   width: var(--segment-width, 0px);
   transform: var(--segment-position);
   transition:

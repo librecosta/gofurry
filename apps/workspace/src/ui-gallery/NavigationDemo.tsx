@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { PlayIcon } from '@phosphor-icons/react/dist/csr/Play'
 import { CheckIcon } from '@phosphor-icons/react/dist/csr/Check'
 import { StopIcon } from '@phosphor-icons/react/dist/csr/Stop'
@@ -8,7 +8,7 @@ import { SidebarSimpleIcon } from '@phosphor-icons/react/dist/csr/SidebarSimple'
 import { NavigationProgress } from '../ui/components/NavigationProgress'
 import styles from './NavigationDemo.module.scss'
 
-export function NavigationDemo({ zh, shell }: { zh: boolean; shell?: (children: ReactNode) => ReactNode }) {
+export function NavigationDemo({ zh }: { zh: boolean }) {
   const [status, set] = useState<'idle' | 'pending' | 'complete' | 'cancel' | 'fail'>('idle')
   const [reduced, reduce] = useState(false)
   const timer = useRef<number>(undefined)
@@ -34,7 +34,7 @@ export function NavigationDemo({ zh, shell }: { zh: boolean; shell?: (children: 
     ? { idle: '就绪', pending: '导航中', complete: '已完成', cancel: '已取消', fail: '加载失败' }
     : { idle: 'Ready', pending: 'Navigating', complete: 'Complete', cancel: 'Cancelled', fail: 'Failed' }
   const bar = <NavigationProgress pending={pending} contained reducedMotion={reduced} />
-  const controls = (
+  return (
     <div className={styles.page}>
       <h1>{zh ? '导航加载条' : 'NavigationProgress'}</h1>
       <p>
@@ -42,19 +42,18 @@ export function NavigationDemo({ zh, shell }: { zh: boolean; shell?: (children: 
           ? '页面级导航等待 150 ms 后显示。缩略图、搜索和上传保留各自的局部反馈。'
           : 'Appears after 150 ms of page navigation. Thumbnails, search and uploads keep their own feedback.'}
       </p>
-      {!shell && (
-        <div className={styles.preview}>
-          {bar}
-          <div>
-            <SidebarSimpleIcon />
-            Workspace <a href="#shell">{zh ? '在完整工作台中试用' : 'Try in Workspace Shell'}</a>
-          </div>
-          <div>
-            <span>{zh ? '图库' : 'Gallery'}</span>
-            <span>{zh ? '全部图片' : 'All images'}</span>
-          </div>
+
+      <div className={styles.preview}>
+        {bar}
+        <div>
+          <SidebarSimpleIcon />
+          Workspace <a href="?preview=full#inspector-panel">{zh ? '完整工作台预览' : 'Workspace preview'}</a>
         </div>
-      )}
+        <div>
+          <span>{zh ? '图库' : 'Gallery'}</span>
+          <span>{zh ? '全部图片' : 'All images'}</span>
+        </div>
+      </div>
       <h3>{zh ? '模拟导航' : 'Simulate navigation'}</h3>
       <div className={styles.actions}>
         {[0, 100, 500, 2000, 8000].map(ms => (
@@ -93,12 +92,4 @@ export function NavigationDemo({ zh, shell }: { zh: boolean; shell?: (children: 
       </label>
     </div>
   )
-  if (shell)
-    return (
-      <div className={styles.shell}>
-        {bar}
-        {shell(controls)}
-      </div>
-    )
-  return controls
 }

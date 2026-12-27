@@ -37,8 +37,7 @@
 .top,
 .logo,
 .controls,
-.name,
-.author {
+.name {
   display: flex;
   align-items: center;
   gap: var(--gap-8);
@@ -162,6 +161,8 @@
   block-size: var(--control-lg);
   flex: none;
   img {
+    min-inline-size: 0;
+    min-block-size: 0;
     inline-size: 100%;
     block-size: 100%;
     object-fit: cover;
@@ -445,9 +446,6 @@
   .controls {
     min-inline-size: 0;
     gap: 0;
-  }
-  .controls [role='radiogroup'][data-size] {
-    --segment-padding: var(--gap-4);
   }
 }
 @container images (width < 520px) {
