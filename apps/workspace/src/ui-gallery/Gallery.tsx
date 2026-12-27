@@ -65,7 +65,9 @@ import { TreeStructureIcon } from '@phosphor-icons/react/dist/csr/TreeStructure'
 import { TagIcon } from '@phosphor-icons/react/dist/csr/Tag'
 import { UserCircleIcon } from '@phosphor-icons/react/dist/csr/UserCircle'
 import { ChartBarHorizontalIcon } from '@phosphor-icons/react/dist/csr/ChartBarHorizontal'
+import { TrayIcon } from '@phosphor-icons/react/dist/csr/Tray'
 import { CircleNotchIcon } from '@phosphor-icons/react/dist/csr/CircleNotch'
+import { StateSamples } from './StateSamples'
 import { LoadingSamples } from './LoadingSamples'
 import { ProgressSamples } from './ProgressSamples'
 import { AvatarSamples } from './AvatarSamples'
@@ -175,6 +177,7 @@ const groups = [
     zh: '反馈',
     pages: [
       ['loading', 'Loading', '加载反馈', CircleNotchIcon],
+      ['content-states', 'States', '内容状态', TrayIcon],
       ['toast', 'Toast', '操作通知', BellIcon],
       ['inline-notice', 'InlineNotice', '局部提示', InfoIcon],
       ['tooltip', 'Tooltip', '工具提示', ChatTextIcon],
@@ -245,6 +248,7 @@ export default function Gallery() {
       'avatar',
       'progress',
       'loading',
+      'content-states',
       'toast',
       'inline-notice',
       'tooltip',
@@ -349,6 +353,8 @@ export default function Gallery() {
     <BreadcrumbSamples zh={zh} />
   ) : key === 'sidebar-navigation' ? (
     <SidebarSamples zh={zh} />
+  ) : key === 'content-states' ? (
+    <StateSamples zh={zh} />
   ) : key === 'loading' ? (
     <LoadingSamples zh={zh} />
   ) : key === 'progress' ? (

@@ -195,7 +195,14 @@ Use [Button and IconButton](../apps/workspace/src/ui/actions/Actions.tsx) for op
 - Use [Spinner and LoadingState](../apps/workspace/src/ui/feedback/Loading.tsx) for short local waits. The decorative CircleNotch uses 12/14/16/20/24 px, secondary ink or the control's current color and an 800 ms linear rotation. Preserve existing icon slots. LoadingState presents one status with a localized label, inline or centered in its own region. Leave focus and other controls available.
 - [useDelayedLoading](../apps/workspace/src/ui/feedback/useDelayedLoading.ts) delays the visual cue 150 ms by default. Use zero for immediate feedback. Clear it on completion without a minimum duration. Apply aria-busy and guard submissions immediately. The caller owns cancellation, stale responses, errors and retries.
 - Reserve space immediately for known first-load layouts. Use Skeleton text within a line box, blocks with height or image ratio and circles at avatar size. Hide placeholders from assistive technology and mark the region busy. Show local images as soon as ready. Keep existing content during refresh and on failure, indicating work locally. Guard only actions that depend on fresh data.
-- Review Static and Soft Pulse at #loading. The Gallery comparison shares content and timing. Only B varies opacity over 2 s. The choice remains open. Respect reduced motion by stopping both pulse and spin. Keep navigation, measured tasks and appending distinct with NavigationProgress, ProgressBar and LoadMore.
+- Skeleton uses Soft Pulse by default, varying opacity gently over 2 s. For a grouped layout animate only the containing placeholder. Stop pulse and spin under reduced motion. Keep navigation, measured tasks and appending distinct with NavigationProgress, ProgressBar and LoadMore.
+
+### Content states
+
+- [EmptyState, ErrorState and ResultState](../apps/workspace/src/ui/feedback/States.tsx) share a centered layout without a surface or fixed height. Choose the heading level for the host. Hide decorative media from assistive technology. Pair one primary action with at most one secondary action. Allow wrapping.
+- Wait for a successful read before showing EmptyState. Use Illustrated for first use (pass the existing Prints for the gallery), Standard for empty folders or no matches and Compact for narrow areas. Offer to clear active filters when appropriate. Compare Regular and Duotone at #content-states. Only the Standard icon weight varies. The choice remains open.
+- Use ErrorState for an unavailable region, with a plain explanation and a secondary retry button. The caller owns pending state, recovery, focus and stale results. Use a single live announcement when needed. Keep usable content during refresh failures with InlineNotice and during append failures with LoadMore. Confine a broken image to its original frame and validation errors to the field.
+- Reserve ResultState for an independent outcome with a summary or next step. Use text alongside the success, info, warning, error or restricted icon. Give short actions local feedback or a Toast. Avoid duplicate notifications and internal diagnostics.
 
 ## Interaction and review
 

@@ -3,17 +3,12 @@
   grid-template-columns: minmax(0, 1fr);
   gap: var(--gap-24);
   h1,
-  h2,
-  h3 {
+  h2 {
     margin: 0;
   }
   h2 {
     font: var(--font-title-sm);
     color: var(--text-strong);
-  }
-  h3 {
-    font: var(--font-label);
-    margin-bottom: var(--gap-10);
   }
   section {
     display: grid;
@@ -64,7 +59,7 @@
 .result {
   min-block-size: 20px;
 }
-.pair {
+.preview {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--gap-24);
@@ -82,8 +77,8 @@
 }
 .images {
   display: grid;
+  align-content: center;
   gap: var(--gap-6);
-  margin-top: var(--gap-16);
   > div {
     display: flex;
     gap: var(--gap-6);
@@ -97,16 +92,6 @@
     border-radius: var(--radius-md);
   }
 }
-@media (prefers-reduced-motion: no-preference) {
-  .pulse {
-    animation: pulse 2s ease-in-out infinite;
-  }
-}
-@keyframes pulse {
-  50% {
-    opacity: 0.68;
-  }
-}
 .region {
   display: grid;
   place-items: center;
@@ -114,8 +99,9 @@
   border-radius: var(--radius-md);
 }
 @container (max-width: 580px) {
-  .pair {
+  .preview {
     grid-template-columns: minmax(0, 1fr);
+    gap: var(--gap-16);
   }
 }
 @container (max-width: 680px) {

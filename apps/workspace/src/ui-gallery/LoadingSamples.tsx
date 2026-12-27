@@ -7,6 +7,7 @@ import { SegmentedControl } from '../ui/choices/SegmentedControl'
 import { Card } from '../ui/components/Card'
 import { Avatar } from '../ui/display/Avatar'
 import { LoadingState, Skeleton, Spinner } from '../ui/feedback/Loading'
+import loading from '../ui/feedback/Loading.module.scss'
 import { useDelayedLoading } from '../ui/feedback/useDelayedLoading'
 import { SearchField } from '../ui/fields/SearchField'
 import { Popover } from '../ui/floating/Popover'
@@ -153,7 +154,7 @@ function Preview({ version }: { version: number | null }) {
   )
 }
 
-function Comparison({ zh }: Sample) {
+function LoadingPreview({ zh }: Sample) {
   const [version, setVersion] = useState<number | null>(null)
   const [phase, setPhase] = useState<'idle' | 'first' | 'refresh' | 'failed'>('idle')
   const refresh = useRef<HTMLButtonElement>(null)
@@ -227,18 +228,11 @@ function Comparison({ zh }: Sample) {
         {updating && <Spinner />}
         {message[phase]}
       </div>
-      <div className={styles.pair} aria-busy={busy}>
-        {['A · Static', 'B · Soft Pulse'].map((label, i) => (
-          <div role="group" aria-label={label} key={label}>
-            <h3>{label}</h3>
-            <Card>
-              <div className={i === 1 && waiting ? styles.pulse : undefined}>
-                <Preview version={waiting ? null : version} />
-              </div>
-            </Card>
-          </div>
-        ))}
-      </div>
+      <Card aria-busy={busy}>
+        <div className={[styles.preview, waiting && loading.skeletonGroup].filter(Boolean).join(' ')}>
+          <Preview version={waiting ? null : version} />
+        </div>
+      </Card>
     </section>
   )
 }
@@ -322,7 +316,7 @@ export function LoadingSamples({ zh }: Sample) {
       <h1>Loading</h1>
       <Spinners zh={zh} />
       <Shapes zh={zh} />
-      <Comparison zh={zh} />
+      <LoadingPreview zh={zh} />
       <DelaySample zh={zh} />
     </article>
   )

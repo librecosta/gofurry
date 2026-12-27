@@ -77,3 +77,19 @@
     border-radius: 50%;
   }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .skeleton,
+  .skeletonGroup {
+    animation: pulse 2s ease-in-out infinite;
+  }
+  // Animate a whole placeholder layout once, without multiplying opacity.
+  .skeletonGroup .skeleton {
+    animation: none;
+  }
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.68;
+  }
+}

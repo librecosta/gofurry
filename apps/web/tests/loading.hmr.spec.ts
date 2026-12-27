@@ -159,7 +159,7 @@ test.describe('Workspace UI Gallery Loading', () => {
   })
   for (const theme of ['light', 'dark']) {
     test(
-      theme + ' uses matching skeleton layouts, one synchronized pulse and static reduced motion',
+      theme + ' uses Soft Pulse for individual and grouped skeletons with a static reduced-motion fallback',
       async ({ page }) => {
         await open(page, theme)
         const shapes = section(page, 1)
@@ -182,51 +182,30 @@ test.describe('Workspace UI Gallery Loading', () => {
         await page.keyboard.press('Escape')
         await expect(popup).toHaveCount(0)
         const preview = section(page, 2)
-        const groups = preview.getByRole('group')
-        await expect(groups).toHaveCount(2)
-        await expect(preview.locator('[data-shape]')).toHaveCount(48)
+        await expect(preview.locator('h3')).toHaveCount(0)
+        const placeholders = preview.locator('[data-shape]')
+        await expect(placeholders).toHaveCount(24)
         await expect(
-          preview.locator('[data-shape]:not([aria-hidden=true]),[role=group] [tabindex]'),
+          preview.locator('[data-shape]:not([aria-hidden=true]),[data-shape][tabindex]'),
         ).toHaveCount(0)
+        for (const shape of [text, block, circle]) await expect(shape).toHaveCSS('animation-duration', '2s')
         for (const width of [1440, 1280, 960, 390]) {
           await page.setViewportSize({ width, height: 1080 })
-          const [a, b] = await groups.evaluateAll(nodes =>
-            nodes.map(node => {
-              const outer = node.getBoundingClientRect()
-              const card = node.querySelector('[data-surface]')!
-              return {
-                x: outer.x,
-                y: outer.y,
-                width: outer.width,
-                background: getComputedStyle(card).backgroundColor,
-                shapes: [...node.querySelectorAll('[data-shape]')].map(el => {
-                  const box = el.getBoundingClientRect()
-                  return [
-                    box.x - outer.x,
-                    box.y - outer.y,
-                    box.width,
-                    box.height,
-                    getComputedStyle(el).backgroundColor,
-                  ]
-                }),
-              }
-            }),
-          )
-          expect(a.width).toBe(b.width)
-          expect(a.background).toBe(b.background)
-          expect(a.shapes).toEqual(b.shapes)
-          expect(a.y === b.y).toBe(width !== 390)
           expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+          const bounds = await preview.locator('[aria-busy]').boundingBox()
+          for (const [x, , w] of await geometry(placeholders)) {
+            expect(x).toBeGreaterThanOrEqual(bounds!.x)
+            expect(x + w).toBeLessThanOrEqual(bounds!.x + bounds!.width)
+          }
         }
-        const images = groups.first().locator('[data-shape=block]')
+        const images = preview.locator('[data-shape=block]')
         const ratios = (await geometry(images)).map(b => b[2] / b[3])
         expect(ratios[0]).toBeCloseTo(16 / 9, 2)
         expect(ratios[1]).toBeLessThan(1)
         expect(ratios[2]).toBeCloseTo(1, 2)
-        const animations = () =>
-          groups.evaluateAll(nodes => nodes.map(node => node.getAnimations({ subtree: true }).length))
-        expect(await animations()).toEqual([0, 1])
-        const pulse = groups.last().locator('[data-surface] > div')
+        const animations = () => preview.evaluate(el => el.getAnimations({ subtree: true }).length)
+        expect(await animations()).toBe(1)
+        const pulse = preview.locator('[aria-busy] > div')
         await expect(pulse).toHaveCSS('animation-duration', '2s')
         const layout = await geometry(images)
         const opacity = () => pulse.evaluate(el => getComputedStyle(el).opacity)
@@ -234,7 +213,8 @@ test.describe('Workspace UI Gallery Loading', () => {
         expect(await geometry(images)).toEqual(layout)
         await page.emulateMedia({ reducedMotion: 'reduce' })
         await expect(pulse).toHaveCSS('opacity', '1')
-        expect(await animations()).toEqual([0, 0])
+        expect(await animations()).toBe(0)
+        for (const shape of [text, block, circle]) await expect(shape).toHaveCSS('animation-name', 'none')
         expect(await section(page, 0).evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(0)
         await expect(section(page, 0).getByRole('status')).toHaveText('Processing')
       },
@@ -245,32 +225,32 @@ test.describe('Workspace UI Gallery Loading', () => {
   }) => {
     await freeze(page)
     const panel = section(page, 2)
-    const pair = panel.locator('[aria-busy]')
+    const area = panel.locator('[aria-busy]')
     const first = button(panel, 'First load')
     const refresh = button(panel, 'Refresh')
     const feedback = panel.getByRole('status')
     const layout = () =>
-      geometry(pair.locator('[data-surface], [class*="row"], [class*="images"] > div > div'))
+      geometry(area.locator('[class*="preview"], [class*="row"], [class*="images"] > div > div'))
     const original = await layout()
-    expect(original).toHaveLength(26)
+    expect(original).toHaveLength(13)
     await first.press('Enter')
-    await expect(pair).toHaveAttribute('aria-busy', 'true')
-    await expect(pair.locator('[class*="skeleton"]')).toHaveCount(48)
+    await expect(area).toHaveAttribute('aria-busy', 'true')
+    await expect(area.locator('[data-shape][class*="skeleton"]')).toHaveCount(24)
     await page.clock.runFor(2400)
     await expect(first).toBeFocused()
-    await expect(pair).toHaveAttribute('aria-busy', 'false')
-    await expect(pair.locator('[class*="skeleton"]')).toHaveCount(0)
-    await expect(pair.locator('[data-shape=circle] img[data-state=loaded]')).toHaveCount(8)
-    const pictures = pair.locator('[class*="images"] img')
-    await expect(pictures).toHaveCount(16)
+    await expect(area).toHaveAttribute('aria-busy', 'false')
+    await expect(area.locator('[data-shape][class*="skeleton"]')).toHaveCount(0)
+    await expect(area.locator('[data-shape=circle] img[data-state=loaded]')).toHaveCount(4)
+    const pictures = area.locator('[class*="images"] img')
+    await expect(pictures).toHaveCount(8)
     await expect(pictures.first()).toHaveCSS('background-color', 'rgb(232, 234, 237)')
     await pictures.evaluateAll(imgs => Promise.all(imgs.map(el => (el as HTMLImageElement).decode())))
     expect(await layout()).toEqual(original)
     const data = () =>
-      pair.evaluate(el => [el.textContent, ...Array.from(el.querySelectorAll('img'), img => img.src)])
+      area.evaluate(el => [el.textContent, ...Array.from(el.querySelectorAll('img'), img => img.src)])
     const old = await data()
     await refresh.press('Space')
-    await expect(pair).toHaveAttribute('aria-busy', 'true')
+    await expect(area).toHaveAttribute('aria-busy', 'true')
     await page.clock.runFor(149)
     await expect(feedback.locator('svg')).toHaveCount(0)
     await page.clock.runFor(1)
@@ -283,14 +263,14 @@ test.describe('Workspace UI Gallery Loading', () => {
     expect(await data()).toEqual(old)
     await refresh.press('Enter')
     await page.clock.runFor(2400)
-    await expect(pair).toHaveAttribute('aria-busy', 'false')
+    await expect(area).toHaveAttribute('aria-busy', 'false')
     await expect(refresh).toBeFocused()
     expect(await data()).not.toEqual(old)
     expect(await layout()).toEqual(original)
     await first.click()
     await button(panel, 'Reset').click()
     await page.clock.runFor(3000)
-    await expect(pair.locator('[class*="skeleton"]')).toHaveCount(48)
+    await expect(area.locator('[data-shape][class*="skeleton"]')).toHaveCount(24)
   })
   test('reload delays only the cue, handles replacement, cancel, completion and reset', async ({ page }) => {
     await freeze(page)
