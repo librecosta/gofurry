@@ -297,7 +297,7 @@ export default function Gallery() {
       if (
         location.hash === '#inspector-panel' &&
         e.target instanceof Element &&
-        e.target.closest('[role=dialog], [role=menu]')
+        e.target.closest('[role=dialog], [role=alertdialog], [role=menu]')
       )
         return
       setFull(false)

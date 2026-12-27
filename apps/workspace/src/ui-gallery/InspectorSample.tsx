@@ -12,6 +12,7 @@ import { MoonIcon } from '@phosphor-icons/react/dist/csr/Moon'
 import symbol from '../assets/symbol.svg'
 import type { Theme } from '../i18n/preferences'
 import { Button, IconButton } from '../ui/actions/Actions'
+import { SegmentedControl } from '../ui/choices/SegmentedControl'
 import { Inspector, inspectorWidths } from '../ui/components/Inspector'
 import { ToastProvider } from '../ui/feedback/Toast'
 import { Dialog } from '../ui/floating/Dialog'
@@ -42,8 +43,12 @@ type SampleProps = {
   theme: Theme
   onThemeChange: (theme: Theme) => void
 }
-type Sheet = { side: 'left' | 'right'; open: boolean }
+type Sheet = { side: 'left' | 'right'; open: boolean; origin?: HTMLButtonElement }
 const minimumCanvas = 560
+const selectionStyles = [
+  { value: 'dimmed', label: 'A · Dimmed' },
+  { value: 'inset', label: 'B · Inset' },
+] as const
 
 // Only this subtree updates during a drag. Keep the preference even while undocked.
 function Dock({
@@ -120,9 +125,11 @@ function Workbench({
   const [scenario, setScenario] = useState<Scenario>('ready')
   const [showFooter, setShowFooter] = useState(false)
   const [query, setQuery] = useState('')
+  const [collection, setCollection] = useState(resources)
+  const [feedback, setFeedback] = useState<'dimmed' | 'inset'>('dimmed')
   const [active, setActive] = useState<string | undefined>(images[0].id)
   const filter = query.trim().toLowerCase()
-  const rows = resources.filter(item => item.name.toLowerCase().includes(filter))
+  const rows = collection.filter(item => item.name.toLowerCase().includes(filter))
   const selection = useFileSelection(rows)
   const items = selection.selecting ? selection.selected : rows.filter(item => item.id === active)
   const item = items.length === 1 ? items[0] : undefined
@@ -240,7 +247,7 @@ function Workbench({
             label={gallery}
             active={current === 'gallery'}
             onClick={() => navigate('gallery')}
-            count={images.length}
+            count={collection.filter(item => item.kind === 'image').length}
           />
         </NavGroup>
         {!compact && (
@@ -310,6 +317,13 @@ function Workbench({
               items={[{ id: 'overview', label: overview }, ...path]}
             />
             <div className={styles.controls}>
+              <SegmentedControl
+                size="sm"
+                aria-label={zh ? '图片选中效果' : 'Image selection style'}
+                value={feedback}
+                options={selectionStyles}
+                onValueChange={setFeedback}
+              />
               <Menu
                 label={settings}
                 align="end"
@@ -356,6 +370,17 @@ function Workbench({
             </SidebarNavigation>
             <div ref={work} className={styles.work}>
               <InspectorResources
+                feedback={feedback}
+                onDetails={({ item, button }) => {
+                  setActive(item.id)
+                  if (canDock) setPreferredOpen(true)
+                  else setSheet({ side: 'right', open: true, origin: button })
+                }}
+                onRemove={id => {
+                  setCollection(items => items.filter(item => item.id !== id))
+                  if (active === id) setActive(undefined)
+                  selection.forget(id)
+                }}
                 show={show}
                 zh={zh}
                 title={title}
@@ -406,7 +431,11 @@ function Workbench({
           open={!!sheet?.open}
           title={navigation ? nav : heading}
           closeLabel={zh ? '关闭' : 'Close'}
-          finalFocus={navigation && mobile ? navTrigger : trigger}
+          finalFocus={() => {
+            if (navigation && mobile) return navTrigger.current
+            if (sheet?.origin?.getClientRects().length) return sheet.origin
+            return trigger.current
+          }}
           onOpenChange={next => {
             if (!next) closeSheet()
           }}

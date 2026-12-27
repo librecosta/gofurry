@@ -247,6 +247,7 @@ function isEditor(target: EventTarget) {
 }
 
 export type ContextMenuProps = PanelProps &
+  Pick<Base.Popup.Props, 'finalFocus'> &
   Pick<Context.Root.Props, 'open' | 'defaultOpen' | 'onOpenChange'> & {
     trigger: ReactElement
   }

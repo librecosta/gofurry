@@ -1,3 +1,6 @@
+@use 'sass:map';
+@use '../styles/foundations/palette';
+
 .sample {
   flex: 1;
   display: flex;
@@ -163,19 +166,6 @@
   min-inline-size: 0;
   border-radius: var(--radius-sm);
   user-select: none;
-  &[data-current] {
-    outline: 1px solid var(--brand);
-    outline-offset: 2px;
-  }
-  &[data-selected] {
-    background-color: var(--brand-soft);
-    outline: 2px solid var(--brand);
-    outline-offset: 1px;
-  }
-  &:has(.resource:focus-visible) {
-    outline: 2px solid var(--focus-indicator);
-    outline-offset: 2px;
-  }
 }
 .resource {
   display: flex;
@@ -190,7 +180,8 @@
   cursor: pointer;
   min-inline-size: 0;
   &:focus-visible {
-    outline: none;
+    outline: 2px solid var(--focus-indicator);
+    outline-offset: 2px;
   }
 }
 .folder {
@@ -212,14 +203,19 @@
       text-overflow: ellipsis;
       overflow: hidden;
     }
-    .eye {
-      color: var(--brand);
-      margin-inline-start: auto;
+  }
+  transition: background-color var(--motion-fast) var(--ease-standard);
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      background-color: var(--hover);
     }
   }
-  @media (hover: hover) {
-    &:not([data-selected]):hover {
-      background: var(--hover);
+  &:is([data-current], [data-selected]) {
+    background-color: var(--brand-soft);
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        background-color: color-mix(in srgb, var(--brand) 5%, var(--brand-soft));
+      }
     }
   }
 }
@@ -234,47 +230,95 @@
   .resource,
   img {
     display: block;
+    box-sizing: border-box;
     inline-size: 100%;
     block-size: 100%;
-    object-fit: cover;
     border-radius: inherit;
   }
-  .pick,
-  .eye {
-    position: absolute;
-    inset-block-start: var(--gap-6);
-    box-sizing: border-box;
-    background: var(--canvas);
-    border-radius: var(--radius-xs);
+  img {
+    object-fit: cover;
   }
-  .pick {
-    inset-inline-start: var(--gap-6);
-    z-index: 1;
-    background: none;
-    &::before {
+  .resource {
+    position: relative;
+    -webkit-tap-highlight-color: transparent;
+    &::after {
       content: '';
       position: absolute;
-      inset: calc((var(--choice-target) - 20px) / 2);
-      background: var(--canvas);
-      border-radius: var(--radius-xs);
-      z-index: -1;
+      inset: 0;
+      background: black;
+      border-radius: inherit;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity var(--motion-fast) var(--ease-standard);
     }
   }
-  .eye {
-    inset-inline-end: var(--gap-6);
-    color: var(--brand);
-    padding: var(--gap-4);
-    inline-size: 24px;
-    block-size: 24px;
-  }
-  &[data-selected] .pick::before {
-    background: var(--brand-soft);
-  }
-  @media (hover: hover) {
-    &:not([data-current], [data-selected]):has(.resource:hover) {
-      outline: 1px solid var(--control-border-strong);
-      outline-offset: 1px;
+  .pick[role='checkbox'] {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    z-index: 1;
+    opacity: 0;
+    pointer-events: none;
+    --choice-target: var(--control-lg);
+    padding: 0;
+    align-items: center;
+    > [aria-hidden] {
+      margin-block-start: 0;
     }
+    --choice-corner: var(--radius-full);
+    --choice-visual: var(--icon-20);
+    --choice-check: var(--icon-14);
+    @media (pointer: coarse) {
+      --choice-target: var(--control-xl);
+    }
+    @media (forced-colors: none) {
+      > [aria-hidden] {
+        // Keep white ink on the same high-contrast brand fill over light and dark photos.
+        --choice-ink: #{map.get(palette.$light, brand)};
+        --choice-fill: rgb(0 0 0 / 44%);
+        --choice-edge: rgb(255 255 255 / 88%);
+        color: white;
+        border-color: var(--choice-edge);
+      }
+    }
+    &:focus-visible,
+    &[data-checked] {
+      opacity: 1;
+      pointer-events: auto;
+    }
+  }
+  @media (hover: hover) and (pointer: fine) {
+    &:hover .resource::after {
+      opacity: 0.06;
+    }
+    &:hover .pick {
+      opacity: 1;
+      pointer-events: auto;
+    }
+  }
+  &:has(.resource:focus-visible) .pick,
+  [data-selecting] & .pick {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+[data-feedback='dimmed'] .tile[data-selected] .resource::after {
+  opacity: 0.14;
+}
+[data-feedback='inset'] .tile[data-selected] .resource {
+  padding: 5px;
+  background-color: var(--brand-soft);
+  img {
+    border-radius: var(--radius-xs);
+  }
+  &::after {
+    opacity: 0;
+  }
+}
+.toolbar .touchMenu {
+  display: none;
+  @media (pointer: coarse), (hover: none) {
+    display: inline-flex;
   }
 }
 .media {
@@ -393,7 +437,7 @@
     }
   }
 }
-@container preview (width < 340px) {
+@container preview (width < 420px) {
   .top {
     padding-inline: var(--gap-4);
   }
@@ -405,6 +449,11 @@
   }
 }
 
+@container preview (width < 340px) {
+  .controls [role='radiogroup'][data-size] {
+    --segment-padding: var(--gap-4);
+  }
+}
 @container images (width < 520px) {
   .toolbar,
   .resources {
@@ -419,7 +468,7 @@
       font: var(--font-title-sm);
     }
     .search {
-      inline-size: 38%;
+      inline-size: clamp(76px, 100cqi - 248px, 38%);
     }
   }
   .folders {

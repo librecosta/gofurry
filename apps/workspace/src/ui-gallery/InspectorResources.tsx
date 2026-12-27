@@ -1,5 +1,11 @@
-import { useLayoutEffect, useRef, type CSSProperties, type ReactNode, type MouseEvent } from 'react'
-import { EyeIcon } from '@phosphor-icons/react/dist/csr/Eye'
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type MouseEvent } from 'react'
+import {
+  ResourceMenu,
+  ResourceCommands,
+  useResourceRemoval,
+  type ResourceEvents,
+  type ResourceTarget,
+} from './InspectorResourceMenu'
 import { FolderIcon } from '@phosphor-icons/react/dist/csr/Folder'
 import { DotsThreeIcon } from '@phosphor-icons/react/dist/csr/DotsThree'
 import { Button, IconButton } from '../ui/actions/Actions'
@@ -21,6 +27,9 @@ type Props = {
   query: string
   onQuery: (text: string) => void
   selection: ReturnType<typeof useFileSelection<Resource>>
+  feedback: 'dimmed' | 'inset'
+  onDetails: (target: ResourceTarget) => void
+  onRemove: (id: string) => void
   active?: string
   onActive: (id?: string) => void
   docked: boolean
@@ -33,6 +42,9 @@ export function InspectorResources({
   title,
   query,
   onQuery,
+  feedback,
+  onDetails,
+  onRemove,
   selection,
   active,
   onActive,
@@ -41,6 +53,13 @@ export function InspectorResources({
   toggle,
 }: Props) {
   const { selected, available, selecting, selectAll, picked, choose, setSelecting, exit } = selection
+  const viewport = useRef<HTMLDivElement>(null)
+  const { onDelete, confirmation } = useResourceRemoval(zh, onRemove, viewport)
+  const commands = { zh, selecting, show, onDetails, onDelete }
+  const shortcutRef = useRef<HTMLButtonElement>(null)
+  const [shortcut, setShortcut] = useState<ResourceTarget>()
+  const single = available.find(row => row.id === active)
+  const more = zh ? '项目操作' : 'Item actions'
   const search = zh ? '搜索图片或文件夹' : 'Search images or folders'
   const enter = useRef<HTMLButtonElement>(null)
   const all = useRef<HTMLElement>(null)
@@ -64,7 +83,7 @@ export function InspectorResources({
     onActive(item.id)
     if (item.kind === 'image' && !docked) show(item, event.currentTarget)
   }
-  function tile(item: Resource) {
+  function tile(item: Resource, events: ResourceEvents) {
     const checked = picked.has(item.id)
     const current = !selecting && active === item.id
     const image = item.kind === 'image'
@@ -77,7 +96,7 @@ export function InspectorResources({
         style={image ? ({ '--span': item.span } as CSSProperties) : undefined}
       >
         <Checkbox
-          className={styles.pick}
+          className={image ? styles.pick : undefined}
           size="sm"
           aria-label={(zh ? '选择 ' : 'Select ') + item.name}
           checked={checked}
@@ -86,7 +105,9 @@ export function InspectorResources({
           }
         />
         <button
+          {...events}
           type="button"
+          data-resource={item.id}
           className={styles.resource}
           aria-label={item.name}
           aria-current={current || undefined}
@@ -105,17 +126,21 @@ export function InspectorResources({
               <span>{item.name}</span>
             </>
           )}
-          {current && <EyeIcon className={styles.eye} aria-hidden="true" size={16} />}
         </button>
       </div>
     )
   }
-  function clear(event: MouseEvent<HTMLDivElement>) {
-    if (!selecting && event.target === event.currentTarget) onActive()
+  function clear() {
+    if (!selecting) onActive()
+  }
+  function clearGap(event: MouseEvent<HTMLDivElement>) {
+    if (event.target === event.currentTarget) clear()
   }
   return (
     <div
       className={styles.center}
+      data-feedback={feedback}
+      data-selecting={selecting || undefined}
       data-surface="canvas"
       onKeyDown={event => {
         if (event.defaultPrevented || !event.currentTarget.contains(event.target as Node)) return
@@ -164,7 +189,9 @@ export function InspectorResources({
                   key={label}
                   label={label}
                   onClick={() =>
-                    toast.show({ message: (zh ? '演示 · ' : 'Demo · ') + label + ' · ' + selected.length })
+                    toast.show({
+                      message: (zh ? '演示 · ' : 'Demo · ') + label + ' · ' + selected.length,
+                    })
                   }
                 />
               ))}
@@ -206,23 +233,53 @@ export function InspectorResources({
             </Button>
           </>
         )}
+        {!selecting && (
+          <Menu
+            label={more}
+            align="end"
+            onOpenChange={open => {
+              if (open && single && shortcutRef.current)
+                setShortcut({ item: single, button: shortcutRef.current })
+            }}
+            trigger={
+              <IconButton
+                ref={shortcutRef}
+                aria-label={single ? more + ' · ' + single.name : more}
+                disabled={!single}
+                className={styles.touchMenu}
+              >
+                <DotsThreeIcon weight="bold" />
+              </IconButton>
+            }
+          >
+            {shortcut && <ResourceCommands {...commands} target={shortcut} />}
+          </Menu>
+        )}
         {toggle}
       </div>
-      <ScrollArea className={styles.content} label={zh ? '图片区域' : 'Images'}>
-        <div data-resources="" className={styles.resources} onClick={clear}>
-          {!!folders.length && (
-            <div className={styles.folders} onClick={clear}>
-              {folders.map(tile)}
-            </div>
+      <ScrollArea ref={viewport} className={styles.content} label={zh ? '图片区域' : 'Images'}>
+        <ResourceMenu
+          clear={clear}
+          items={available}
+          commands={commands}
+          renderRows={events => (
+            <>
+              {!!folders.length && (
+                <div className={styles.folders} onClick={clearGap}>
+                  {folders.map(item => tile(item, events))}
+                </div>
+              )}
+              {!!photos.length && (
+                <div className={styles.grid} onClick={clearGap}>
+                  {photos.map(item => tile(item, events))}
+                </div>
+              )}
+              {!available.length && <EmptyState title={zh ? '没有匹配的项目' : 'No matching items'} />}
+            </>
           )}
-          {!!photos.length && (
-            <div className={styles.grid} onClick={clear}>
-              {photos.map(tile)}
-            </div>
-          )}
-          {!available.length && <EmptyState title={zh ? '没有匹配的项目' : 'No matching items'} />}
-        </div>
+        />
       </ScrollArea>
+      {confirmation}
     </div>
   )
 }

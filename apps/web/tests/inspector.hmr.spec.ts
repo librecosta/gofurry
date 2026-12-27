@@ -255,7 +255,7 @@ test('the shell follows the sidebar in both themes and narrow values fit without
     .getByRole('button', { name: /AutumnForest/ })
     .click()
   const color = (node: Locator) => node.evaluate(el => getComputedStyle(el).backgroundColor)
-  await expect(sample(page).getByRole('radio')).toHaveCount(0)
+  await expect(sample(page).getByRole('radio', { name: /canvas|shell/i })).toHaveCount(0)
   for (const theme of ['light', 'dark']) {
     if (theme === 'dark') await button(page, 'Switch to dark').click()
     await expect(panel(page)).toHaveCSS(
@@ -418,6 +418,7 @@ test('batch selection keeps a separate active image, summary counts and true tag
   const canvas = images(page)
   const bar = selectMode(page)
   await tile(page, 3).click()
+  await tile(page, 0).hover()
   await pick(page, 3).click()
   await expect(bar).toContainText('1 selected')
   await expect(panel(page)).toContainText('Red Fox')
@@ -493,6 +494,7 @@ test('resource changes reset only the properties scroller, retry and resize pres
   expect(await top(body(page))).toBe(previous)
   await button(page, 'Collapse sidebar').click()
   expect(await top(body(page))).toBe(previous)
+  await tile(page, 0).hover()
   await pick(page, 3).click()
   expect(await top(body(page))).toBe(0)
 })
@@ -581,10 +583,30 @@ test('touch access to either drawer and the image preview never changes desktop 
     await expect(modal(touch)).toHaveAccessibleName('Workspace navigation')
     await modal(touch).getByRole('button', { name: 'Close', exact: true }).tap()
     await unlocked(touch)
+    await expect(pick(touch, 4)).toHaveCSS('pointer-events', 'none')
+    const client = await touch.context().newCDPSession(touch)
+    const point = (await tile(touch, 2).boundingBox())!
+    await client.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [{ x: point.x + 60, y: point.y + 65 }],
+    })
+    await expect(touch.getByRole('menu')).toHaveAccessibleName(/Moonrise/)
+    await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await expect(touch.getByRole('menu')).toBeFocused()
+    await touch.keyboard.press('Escape')
+    await expect(touch.getByRole('menu')).toHaveCount(0)
+    await expect(modal(touch)).toHaveCount(0)
     await tile(touch, 1).tap()
     await expect(modal(touch)).toHaveAccessibleName(/Dusk/)
     await modal(touch).getByRole('button', { name: 'Close image' }).tap()
     await unlocked(touch)
+    await touch.getByRole('button', { name: /Item actions · Dusk/ }).tap()
+    await expect(touch.getByRole('menuitem', { name: 'Preview' })).toBeVisible()
+    await touch.keyboard.press('Escape')
+    await expect(touch.getByRole('menu')).toHaveCount(0)
+    await button(touch, 'Select').tap()
+    await expect(pick(touch, 4)).toHaveCSS('opacity', '1')
+    await expect(pick(touch, 4)).toHaveCSS('width', '40px')
     await pick(touch, 3).tap()
     await pick(touch, 4).tap()
     await button(touch, 'View details').tap()
@@ -607,4 +629,216 @@ test('touch access to either drawer and the image preview never changes desktop 
   } finally {
     await touch.close()
   }
+})
+
+const mask = (node: Locator) => node.evaluate(el => getComputedStyle(el, '::after').opacity)
+const contextAction = (page: Page, name: string) => page.getByRole('menuitem', { name, exact: true })
+
+test('media hover stays inside the image, pointer viewing leaves only the details and keyboard focus stays visible', async ({
+  page,
+}) => {
+  await full(page)
+  await page.mouse.move(2, 2)
+  const first = tile(page, 0)
+  const marker = pick(page, 3)
+  const mark = marker.locator('> span')
+  const origin = await first.boundingBox()
+  await expect(images(page).locator('[data-resource]')).toHaveCount(18)
+  await expect(first.locator('svg')).toHaveCount(0)
+  await expect(marker).toHaveAccessibleName(/Select Red Fox/)
+  await expect(marker).toHaveCSS('opacity', '0')
+  await expect(marker).toHaveCSS('pointer-events', 'none')
+  await expect.poll(() => mask(first)).toBe('0')
+  await first.hover()
+  await expect.poll(() => mask(first)).toBe('0.06')
+  await expect(marker).toHaveCSS('opacity', '1')
+  await expect(pick(page, 4)).toHaveCSS('opacity', '0')
+  await marker.hover()
+  expect(await mask(first)).toBe('0.06')
+  await expect(mark).toHaveCSS('width', '20px')
+  await expect(mark).toHaveCSS('height', '20px')
+  const b = (await mark.boundingBox())!
+  const icon = (await mark.locator('svg').boundingBox())!
+  expect([icon.x - b.x, icon.y - b.y, icon.width, icon.height]).toEqual([3, 3, 14, 14])
+  expect(await first.boundingBox()).toEqual(origin)
+  await tile(page, 1).click()
+  await page.mouse.move(2, 2)
+  await expect(panel(page)).toContainText('Dusk')
+  await expect(tile(page, 1)).toHaveAttribute('aria-current', 'true')
+  await expect.poll(() => mask(tile(page, 1))).toBe('0')
+  await expect(pick(page, 4)).toHaveCSS('opacity', '0')
+  await expect(tile(page, 1)).toHaveCSS('outline-style', 'none')
+  await expect(tile(page, 1).locator('..')).toHaveCSS('outline-style', 'none')
+  await page.keyboard.press('Shift+Tab')
+  await expect(pick(page, 4)).toBeFocused()
+  await expect(pick(page, 4)).toHaveCSS('opacity', '1')
+  await page.keyboard.press('Space')
+  await expect(selectMode(page)).toContainText('1 selected')
+  await page.keyboard.press('Tab')
+  await expect(tile(page, 1)).toBeFocused()
+  await expect(tile(page, 1)).toHaveCSS('outline-style', 'solid')
+  await expect(pick(page, 4).locator('> span')).toHaveCSS('outline-style', 'none')
+  await page.keyboard.press('Space')
+  await expect(selectMode(page)).toContainText('0 selected')
+  await expect(marker).toHaveCSS('opacity', '1')
+  await page.keyboard.press('Escape')
+  await expect(marker).toHaveCSS('opacity', '0')
+  await expect(selectMode(page)).toHaveCount(0)
+})
+
+test('switching feedback retains the same grid, selection, scroller and folder surfaces', async ({
+  page,
+}) => {
+  await full(page)
+  const viewport = images(page)
+  const desktop = viewport.getByRole('button', { name: 'Desktop', exact: true })
+  const surface = desktop.locator('..')
+  const photos = viewport.locator('button img')
+  const original = await photos.elementHandles()
+  const geometry = () =>
+    viewport
+      .locator('button[data-resource],[role=checkbox]')
+      .evaluateAll(nodes => nodes.map(el => el.getBoundingClientRect().toJSON()))
+  const before = await geometry()
+  await desktop.hover()
+  await expect(surface).toHaveCSS('outline-style', 'none')
+  await desktop.click()
+  await page.mouse.move(2, 2)
+  const soft = await surface.evaluate(el => getComputedStyle(el).getPropertyValue('--brand-soft').trim())
+  const hex = await page.evaluate(color => {
+    const node = document.createElement('div')
+    node.style.color = color
+    return node.style.color
+  }, soft)
+  await expect(surface).toHaveCSS('background-color', hex)
+  await pick(page, 0).click()
+  await pick(page, 1).click()
+  await tile(page, 0).click()
+  await tile(page, 2).click({ modifiers: ['Shift'] })
+  await expect(selectMode(page)).toContainText('5 selected')
+  await expect(dock(page)).toContainText('Images3')
+  await expect(dock(page)).toContainText('Folders2')
+  await expect(surface).toHaveCSS('background-color', hex)
+  await expect(surface).toHaveCSS('outline-style', 'none')
+  await tile(page, 0).hover()
+  await expect.poll(() => mask(tile(page, 0))).toBe('0.14')
+  expect(await geometry()).toEqual(before)
+  await viewport.evaluate(el => (el.scrollTop = 31))
+  await page.getByRole('radio', { name: 'B · Inset' }).click()
+  expect(await top(viewport)).toBe(31)
+  await expect(selectMode(page)).toContainText('5 selected')
+  await expect(dock(page)).toHaveAccessibleName('5 selected')
+  for (let i = 0; i < 3; i++) {
+    const tileBox = (await tile(page, i).boundingBox())!
+    const img = (await photos.nth(i).boundingBox())!
+    expect(img.x - tileBox.x).toBeCloseTo(5)
+    expect(img.y - tileBox.y).toBeCloseTo(5)
+    expect(img.width).toBeCloseTo(tileBox.width - 10)
+    expect(img.height).toBeCloseTo(tileBox.height - 10)
+    await expect(photos.nth(i)).toHaveCSS('object-fit', 'cover')
+    await expect.poll(() => mask(tile(page, i))).toBe('0')
+  }
+  const after = await geometry()
+  await page.getByRole('radio', { name: 'A · Dimmed' }).click()
+  expect(await geometry()).toEqual(after)
+  expect(await Promise.all(original.map(img => img.evaluate(el => el.isConnected)))).not.toContain(false)
+  await tile(page, 0).dblclick()
+  await expect(modal(page)).toHaveCount(0)
+  await button(page, 'Exit selection').click()
+  await expect(desktop).toHaveAttribute('aria-current', 'true')
+})
+
+test('a shared menu follows pointer and keyboard targets without replacing the active resource or the batch', async ({
+  page,
+}) => {
+  await full(page)
+  const menu = page.getByRole('menu')
+  const other = (await tile(page, 2).boundingBox())!
+  await tile(page, 0).click({ button: 'right' })
+  await expect(menu).toHaveAccessibleName(/Red Fox/)
+  await page.mouse.click(other.x + other.width / 2, other.y + 20, { button: 'right' })
+  await expect(menu).toHaveAccessibleName(/Moonrise/)
+  await page.keyboard.press('Escape')
+  await expect(tile(page, 2)).toBeFocused()
+  await expect(panel(page)).toContainText('Red Fox')
+  await tile(page, 1).press('Shift+F10')
+  await expect(menu).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(contextAction(page, 'Preview')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(modal(page)).toHaveAccessibleName(/Dusk/)
+  await page.keyboard.press('Escape')
+  await unlocked(page)
+  await expect(tile(page, 1)).toBeFocused()
+  await expect(panel(page)).toContainText('Red Fox')
+  await tile(page, 0).click({ modifiers: ['Control'] })
+  await tile(page, 1).click()
+  await tile(page, 2).click({ button: 'right' })
+  await expect(menu.getByRole('menuitem', { name: /exit selection first/ })).toHaveAttribute(
+    'aria-disabled',
+    'true',
+  )
+  await contextAction(page, 'Preview').click()
+  await expect(modal(page)).toHaveAccessibleName(/Moonrise/)
+  await page.keyboard.press('Escape')
+  await unlocked(page)
+  await expect(selectMode(page)).toContainText('2 selected')
+  await expect(dock(page)).toContainText('6.2 MB')
+  await tile(page, 1).press('ContextMenu')
+  await contextAction(page, 'Delete').click()
+  const confirm = page.getByRole('alertdialog')
+  await expect(confirm).toContainText('Dusk')
+  await expect(confirm).not.toContainText('Red Fox')
+  await page.keyboard.press('Escape')
+  await unlocked(page)
+  await expect(tile(page, 1)).toBeFocused()
+  await expect(selectMode(page)).toContainText('2 selected')
+  await tile(page, 1).click({ button: 'right' })
+  await contextAction(page, 'Delete').click()
+  await confirm.getByRole('button', { name: 'Delete' }).click()
+  await unlocked(page)
+  await expect(tile(page, 1)).toBeFocused()
+  await expect(tile(page, 1)).toHaveAccessibleName(/Moonrise/)
+  await expect(selectMode(page)).toContainText('1 selected')
+  await expect(panel(page)).toContainText('Red Fox')
+  await button(page, 'Preview settings').click()
+  await contextAction(page, 'Reset preview').click()
+  await expect(tile(page, 1)).toHaveAccessibleName(/Dusk/)
+})
+
+test('single-resource commands copy the target and open its details in the available host', async ({
+  page,
+}) => {
+  await full(page)
+  await page.evaluate(() =>
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        writeText: async (value: string) => {
+          document.body.dataset.copied = value
+        },
+      },
+    }),
+  )
+  await panel(page).getByRole('button', { name: 'Close inspector' }).click()
+  const item = tile(page, 1)
+  await item.click({ button: 'right' })
+  await contextAction(page, 'Copy filename').click()
+  await expect(page.locator('body')).toHaveAttribute('data-copied', (await item.getAttribute('aria-label'))!)
+  await expect(item).toBeFocused()
+  await expect(dock(page)).toHaveCount(0)
+  await item.press('Shift+F10')
+  await contextAction(page, 'View details').click()
+  await expect(panel(page)).toContainText('Dusk')
+  await resize(page, 960)
+  await expect(dock(page)).toHaveCount(0)
+  const folder = images(page).getByRole('button', { name: 'Desktop', exact: true })
+  await folder.click({ button: 'right' })
+  await expect(contextAction(page, 'Preview')).toHaveCount(0)
+  await contextAction(page, 'View details').click()
+  await expect(modal(page)).toHaveAccessibleName('Folder information')
+  await expect(modal(page)).toContainText('Desktop')
+  await page.keyboard.press('Escape')
+  await unlocked(page)
+  await expect(folder).toBeFocused()
 })

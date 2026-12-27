@@ -134,6 +134,14 @@ Use [Button and IconButton](../apps/workspace/src/ui/actions/Actions.tsx) for op
 - Reset the properties viewport on a new resource or context kind, preserving position within a summary or same-resource update. Cancel superseded reads. Isolate thumbnail and source failures and retain the heading for full failures. Let Escape dismiss inner layers before selection and the active object.
 - Review #inspector-panel or ?preview=full#inspector-panel. Gallery-only clicks update a docked preview or open a local image dialog when undocked. Double click opens the image from the docked state. Production gallery gestures and persistence remain independent. Reserve #inspector for the color inspector.
 
+### Resource interactions in the Inspector preview
+
+- Keep the image grid in the Gallery. Use aria-current for the active resource and show its details in the Inspector. Leave the image undecorated after the pointer leaves. Only keyboard focus receives an outline. Keep the main button and Checkbox separate.
+- Reveal the 20 px round image mark on pointer hover, keyboard focus or selection. Use a 6% internal neutral hover tint. Hide the idle hit area from the pointer, keep it keyboard reachable and show every mark throughout selection mode, even at zero. Retain the explicit Select action on touch. Lists and tables still use persistent checks.
+- Compare Dimmed (14% internal tint, replacing hover) and Inset (5 px inside Brand Soft with the original image colors) on the same selection. Keep marks, tracks, gaps, context and scroll positions stable. The image selection treatment remains open for review.
+- Folders keep the standard checkbox. Use a subtle neutral surface and neutral hover, then Brand Soft for current or selected folders. Do not outline pointer states, add preview badges or change the resource geometry.
+- A resource context menu targets one item. Opening the menu and previewing that item preserve the active resource and batch selection. Leave the details command unavailable during selection to protect the summary. Confirm removal by name and update only the local sample. Restore focus to the latest target or its surviving neighbor.
+
 ## Feedback
 
 - Let controls show their own state. Put invalid values and corrections in FieldFrame. Use [InlineNotice](../apps/workspace/src/ui/feedback/InlineNotice.tsx) for persistent local information, success, warnings and operation errors. Choose Plain for a short line and Subtle for a tinted section with an optional title and action. Keep static text quiet. Use status for changes and reserve alerts for urgent failures. Announce each result once.

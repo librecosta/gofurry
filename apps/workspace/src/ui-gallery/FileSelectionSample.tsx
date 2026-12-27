@@ -174,7 +174,24 @@ export function useFileSelection<T extends FileRow>(loaded: readonly T[]) {
     setPicked(next)
   }
 
-  return { selecting, setSelecting, available, selected, picked, selectAll, exit, choose }
+  function forget(id: string) {
+    if (anchor.current === id) anchor.current = undefined
+    if (!picked.has(id)) return
+    const next = new Set(picked)
+    next.delete(id)
+    setPicked(next)
+  }
+  return {
+    selecting,
+    setSelecting,
+    available,
+    selected,
+    picked,
+    selectAll,
+    exit,
+    choose,
+    forget,
+  }
 }
 
 export function FileSelectionSample({ zh, onAction }: Example) {
