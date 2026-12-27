@@ -99,14 +99,13 @@
 }
 
 .indicator {
-  --inset: var(--tab-inset, var(--control-padding));
   position: absolute;
   pointer-events: none;
   z-index: 1;
   bottom: 0;
-  left: var(--inset);
+  left: var(--control-padding);
   transform: translateX(var(--tab-left));
-  width: calc(var(--tab-width) - 2 * var(--inset));
+  width: calc(var(--tab-width) - 2 * var(--control-padding));
   height: 2px;
   background: var(--brand);
   transition:

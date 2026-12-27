@@ -9,6 +9,7 @@ export const TooltipProvider = Base.Provider
 type Content = { label: string; shortcut?: string; className?: string }
 
 export type TooltipProps = Content & {
+  disabled?: boolean
   side?: 'top' | 'bottom' | 'left' | 'right'
   children: ReactElement<{
     disabled?: boolean
@@ -18,7 +19,7 @@ export type TooltipProps = Content & {
   }>
 }
 
-export function Tooltip({ children, side = 'top', label, shortcut, className }: TooltipProps) {
+export function Tooltip({ children, disabled, side = 'top', label, shortcut, className }: TooltipProps) {
   const id = useId()
   const [open, setOpen] = useState(false)
   const trigger = children.props
@@ -26,7 +27,7 @@ export function Tooltip({ children, side = 'top', label, shortcut, className }: 
   const sameName = (trigger['aria-label'] ?? trigger.children) === label
   const description = sameName ? (shortcut ? id + '-key' : undefined) : id
   return (
-    <Base.Root onOpenChange={setOpen} disabled={trigger.disabled}>
+    <Base.Root onOpenChange={setOpen} disabled={disabled || trigger.disabled}>
       <Base.Trigger
         delay={500}
         closeDelay={100}

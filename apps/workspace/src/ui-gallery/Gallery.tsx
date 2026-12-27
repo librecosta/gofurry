@@ -61,6 +61,7 @@ import { BellIcon } from '@phosphor-icons/react/dist/csr/Bell'
 import { InfoIcon } from '@phosphor-icons/react/dist/csr/Info'
 import { TabsIcon } from '@phosphor-icons/react/dist/csr/Tabs'
 import { TabsSamples, BreadcrumbSamples } from './NavigationSamples'
+import { SidebarSamples } from './SidebarSamples'
 import { ToastSamples } from './ToastSamples'
 import { InlineNoticeSamples } from './InlineNoticeSamples'
 import { TooltipSamples } from './TooltipSamples'
@@ -142,6 +143,7 @@ const groups = [
     pages: [
       ['tabs', 'Tabs', '选项卡', TabsIcon],
       ['breadcrumb', 'Breadcrumb', '面包屑', PathIcon],
+      ['sidebar-navigation', 'Sidebar Navigation', '侧边导航', SidebarSimpleIcon],
     ],
   },
   {
@@ -210,6 +212,7 @@ export default function Gallery() {
       'drawer',
       'tabs',
       'breadcrumb',
+      'sidebar-navigation',
       'toast',
       'inline-notice',
       'tooltip',
@@ -312,6 +315,8 @@ export default function Gallery() {
     <TabsSamples zh={zh} />
   ) : key === 'breadcrumb' ? (
     <BreadcrumbSamples zh={zh} />
+  ) : key === 'sidebar-navigation' ? (
+    <SidebarSamples zh={zh} />
   ) : key === 'toast' ? (
     <ToastSamples zh={zh} />
   ) : key === 'inline-notice' ? (

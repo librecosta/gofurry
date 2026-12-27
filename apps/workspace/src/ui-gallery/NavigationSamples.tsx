@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
+import { useDestination } from './useDestination'
 import { ImagesSquareIcon } from '@phosphor-icons/react/dist/csr/ImagesSquare'
 import { ClockIcon } from '@phosphor-icons/react/dist/csr/Clock'
 import { FolderSimpleIcon } from '@phosphor-icons/react/dist/csr/FolderSimple'
 import { ArchiveIcon } from '@phosphor-icons/react/dist/csr/Archive'
 import { Button } from '../ui/actions/Actions'
-import { SegmentedControl } from '../ui/choices/SegmentedControl'
 import { Slider } from '../ui/choices/Slider'
 import { Tabs, NavTabs, type TabItem } from '../ui/navigation/Tabs'
 import { Breadcrumb } from '../ui/navigation/Breadcrumb'
@@ -13,29 +13,6 @@ import layout from './Containers.module.scss'
 import styles from './NavigationSamples.module.scss'
 
 type Sample = { zh: boolean }
-
-// Keep the Gallery hash intact, including on reload and native new-tab navigation.
-function useDestination(parameter: string) {
-  function read() {
-    return new URLSearchParams(location.search).get(parameter) ?? undefined
-  }
-  const [current, set] = useState(read)
-  useEffect(() => {
-    const sync = () => set(read())
-    window.addEventListener('popstate', sync)
-    return () => window.removeEventListener('popstate', sync)
-  }, [parameter])
-  function href(id: string) {
-    const url = new URL(location.href)
-    url.searchParams.set(parameter, id)
-    return url.href
-  }
-  function navigate(id: string, url: string) {
-    if (location.href !== url) history.pushState(history.state, '', url)
-    set(id)
-  }
-  return { current, href, navigate }
-}
 
 function Width({
   zh,
@@ -65,65 +42,50 @@ function directions(zh: boolean) {
 }
 
 function Underlines({ zh }: Sample) {
-  const [sample, setSample] = useState<'image' | 'icons' | 'short' | 'long'>('image')
-  const [value, set] = useState<string | null>('info')
   const [counts, update] = useState(false)
   const photo = photos[0]
   const info = zh ? '冬日山巅 · 480 × 270 px · WebP' : 'Winter summit · 480 × 270 px · WebP'
   const source = zh ? '本地导入 · 插画收藏' : 'Local import · Illustration collection'
   const tags = zh ? '狐狸、山景、日落' : 'Fox, mountains, sunset'
   const fit = zh ? '适应窗口 · 保留原始比例' : 'Fit to window · Original aspect ratio'
-  const sets: Record<string, TabItem[]> = {
-    image: [
-      { value: 'info', label: zh ? '基本信息' : 'Basic information', panel: info },
-      { value: 'source', label: zh ? '来源信息' : 'Source', panel: source },
-      { value: 'tags', label: zh ? '标签管理' : 'Manage tags', panel: tags },
-      { value: 'display', label: zh ? '显示设置' : 'Display settings', panel: fit },
-    ],
-    short: [
-      { value: 'info', label: zh ? '概览' : 'Overview', panel: info },
-      { value: 'source', label: zh ? '详情' : 'Details', panel: source },
-      { value: 'tags', label: zh ? '标签' : 'Tags', panel: tags },
-    ],
-    icons: [
-      {
-        value: 'info',
-        label: zh ? '全部图片' : 'All images',
-        count: counts ? 1024 : 128,
-        icon: <ImagesSquareIcon />,
-        panel: zh ? '当前图库中的所有图片' : 'All files in this gallery',
-      },
-      {
-        value: 'recent',
-        label: zh ? '最近添加' : 'Recently added',
-        count: counts ? 120 : 24,
-        icon: <ClockIcon />,
-        panel: zh ? '最近七天导入' : 'Imported in the last seven days',
-      },
-      {
-        value: 'unfiled',
-        label: zh ? '未分类' : 'Unfiled',
-        count: counts ? 0 : 8,
-        icon: <FolderSimpleIcon />,
-        panel: zh ? '尚未归入文件夹' : 'Images without a folder',
-      },
-      {
-        value: 'archive',
-        label: zh ? '归档' : 'Archive',
-        count: 0,
-        icon: <ArchiveIcon />,
-        disabled: true,
-        panel: null,
-      },
-    ],
-    long: [
-      { value: 'info', label: '图片详情与拍摄信息', panel: info },
-      { value: 'source', label: 'Source and attribution', panel: source },
-      { value: 'tags', label: 'タグとコレクション', panel: tags },
-      { value: 'display', label: '显示设置 · Layout', panel: fit },
-    ],
-  }
-  const items = sets[sample].map(item => ({
+  const details: TabItem[] = [
+    { value: 'info', label: zh ? '基本信息' : 'Basic information', panel: info },
+    { value: 'source', label: zh ? '来源信息' : 'Source', panel: source },
+    { value: 'tags', label: zh ? '标签管理' : 'Manage tags', panel: tags },
+    { value: 'display', label: zh ? '显示设置' : 'Display settings', panel: fit },
+  ]
+  const images: TabItem[] = [
+    {
+      value: 'info',
+      label: zh ? '全部图片' : 'All images',
+      count: counts ? 1024 : 128,
+      icon: <ImagesSquareIcon />,
+      panel: zh ? '当前图库中的所有图片' : 'All files in this gallery',
+    },
+    {
+      value: 'recent',
+      label: zh ? '最近添加' : 'Recently added',
+      count: counts ? 120 : 24,
+      icon: <ClockIcon />,
+      panel: zh ? '最近七天导入' : 'Imported in the last seven days',
+    },
+    {
+      value: 'unfiled',
+      label: zh ? '未分类' : 'Unfiled',
+      count: counts ? 0 : 8,
+      icon: <FolderSimpleIcon />,
+      panel: zh ? '尚未归入文件夹' : 'Images without a folder',
+    },
+    {
+      value: 'archive',
+      label: zh ? '归档' : 'Archive',
+      count: 0,
+      icon: <ArchiveIcon />,
+      disabled: true,
+      panel: null,
+    },
+  ]
+  const items = details.map(item => ({
     ...item,
     panel: (
       <div className={styles.preview}>
@@ -134,37 +96,18 @@ function Underlines({ zh }: Sample) {
   }))
   return (
     <>
-      <div className={layout.inline}>
-        <h1>Tabs</h1>
-        <SegmentedControl
-          size="sm"
-          label={zh ? '示例内容' : 'Example content'}
-          value={sample}
-          onValueChange={next => {
-            if (next) {
-              setSample(next)
-              set('info')
-            }
-          }}
-          options={[
-            { value: 'image', label: zh ? '图片信息' : 'Image' },
-            { value: 'short', label: zh ? '短文字' : 'Short' },
-            { value: 'icons', label: zh ? '图标与数量' : 'Icons & counts' },
-            { value: 'long', label: zh ? '多语言' : 'Languages' },
-          ]}
-        />
-      </div>
-      {['A · Content Width', 'B · Full Width'].map((name, i) => (
-        <section key={name} className={i === 1 ? styles.full : undefined}>
-          <h2>{name}</h2>
-          <Tabs items={items} value={value} label={name} onValueChange={set} scrollLabels={directions(zh)} />
-        </section>
-      ))}
-      {sample === 'icons' && (
+      <h1>Tabs</h1>
+      <section>
+        <h2>Underline</h2>
+        <Tabs label={zh ? '图片信息' : 'Image information'} items={items} scrollLabels={directions(zh)} />
+      </section>
+      <section>
+        <h2>{zh ? '图标与数量' : 'Icons and counts'}</h2>
+        <Tabs label={zh ? '图片分类' : 'Image categories'} items={images} scrollLabels={directions(zh)} />
         <Button size="sm" className={styles.refresh} onClick={() => update(v => !v)}>
           {zh ? '更新数量' : 'Update counts'}
         </Button>
-      )}
+      </section>
     </>
   )
 }

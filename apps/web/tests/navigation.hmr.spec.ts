@@ -7,8 +7,8 @@ const selected = (list: Locator) => list.locator('[aria-selected=true], [aria-cu
 const entry = (list: Locator, i: number) => list.getByRole('tab').nth(i)
 const line = (list: Locator) => list.locator('[data-indicator]')
 const press = (p: Page, key: string) => p.keyboard.press(key)
-const A = (p: Page) => tabs(p, 'A · Content Width')
-const B = (p: Page) => tabs(p, 'B · Full Width')
+const details = (p: Page) => tabs(p, 'Image information')
+const categories = (p: Page) => tabs(p, 'Image categories')
 const slider = (p: Page) => p.getByRole('slider', { name: 'Container width' })
 
 async function open(p: Page, id = 'tabs', mode = 'light') {
@@ -25,13 +25,13 @@ async function fixture(p: Page) {
   await expect(tabs(p, 'Dynamic')).toBeVisible()
   return cleanup
 }
-async function geometry(list: Locator, full = false) {
+async function geometry(list: Locator) {
   await expect(line(list)).toHaveCount(1)
   await expect
     .poll(() =>
-      list.evaluate((el, full) => {
+      list.evaluate(el => {
         const active = el.querySelector('[aria-selected=true], [aria-current=page]')!
-        const area = (full ? active : active.firstElementChild!).getBoundingClientRect()
+        const area = active.firstElementChild!.getBoundingClientRect()
         const mark = el.querySelector('[data-indicator]')!.getBoundingClientRect()
         return Math.max(
           Math.abs(area.left - mark.left),
@@ -39,7 +39,7 @@ async function geometry(list: Locator, full = false) {
           Math.abs(active.getBoundingClientRect().bottom - mark.bottom),
           Math.abs(mark.height - 2),
         )
-      }, full),
+      }),
     )
     .toBeLessThan(0.8)
 }
@@ -86,29 +86,32 @@ test.describe('Workspace UI Gallery Navigation', () => {
         )
     })
   })
-  test('connected panels, single keyboard stop and independent synchronized indicators', async ({
+  test('connected panels, single keyboard stop and independent content-width indicators', async ({
     page: p,
   }) => {
     await open(p)
-    for (const list of [A(p), B(p)]) {
-      await expect(selected(list)).toHaveText('Basic information')
+    await expect(p.locator('article').getByRole('tablist')).toHaveCount(4)
+    await expect(p.locator('article h2').first()).toHaveText('Underline')
+    await expect(selected(details(p))).toHaveText('Basic information')
+    await expect(selected(categories(p))).toHaveAccessibleName('All images 128')
+    for (const list of [details(p), categories(p)]) {
       await expect(list.locator('[role=tab][tabindex="0"]')).toHaveCount(1)
       await expect(entry(list, 0)).toHaveCSS('height', '36px')
       await expect(entry(list, 0)).toHaveCSS('font-size', '13px')
       await expect(list).toHaveCSS('gap', '8px')
-      await geometry(list, (await list.getAttribute('aria-label'))!.startsWith('B'))
+      await geometry(list)
     }
-    const a = A(p)
+    const a = details(p)
     await entry(a, 0).focus()
     await press(p, 'ArrowRight')
     await expect(entry(a, 1)).toBeFocused()
-    for (const list of [a, B(p)]) {
+    await expect(selected(a)).toHaveText('Source')
+    for (const list of [a, categories(p)]) {
       const tab = selected(list)
-      await expect(tab).toHaveText('Source')
       const panel = p.locator('[id="' + (await tab.getAttribute('aria-controls')) + '"]')
       await expect(panel).toHaveRole('tabpanel')
       await expect(panel).toHaveAttribute('aria-labelledby', (await tab.getAttribute('id'))!)
-      await expect(panel).toContainText('Local import')
+      await expect(panel).toContainText(list === a ? 'Local import' : 'All files')
     }
     await press(p, 'Tab')
     await expect(p.getByRole('tabpanel', { name: 'Source' }).first()).toBeFocused()
@@ -118,12 +121,12 @@ test.describe('Workspace UI Gallery Navigation', () => {
     await press(p, 'ArrowLeft')
     await press(p, 'Home')
     await expect(entry(a, 0)).toBeFocused()
-    await entry(B(p), 3).click()
+    await entry(details(p), 3).click()
     await expect(selected(a)).toHaveText('Display settings')
     await expect(selected(tabs(p, 'Collections'))).toHaveText('All')
     await entry(a, 2).hover()
     await geometry(a)
-    await geometry(B(p), true)
+    await geometry(categories(p))
     await expect(p.locator('article button button, article a button')).toHaveCount(0)
     expect(
       await p.locator('article [id]').evaluateAll(els => new Set(els.map(e => e.id)).size === els.length),
@@ -131,30 +134,29 @@ test.describe('Workspace UI Gallery Navigation', () => {
   })
   test('short, mixed scripts, icons, changing counts, disabled and rapid switching', async ({ page: p }) => {
     await open(p, 'tabs', 'dark')
-    for (const name of ['Short', 'Languages', 'Icons & counts']) {
-      await p.getByRole('radio', { name, exact: true }).click()
-      await entry(A(p), 0).focus()
+    for (const list of [details(p), categories(p)]) {
+      await entry(list, 0).focus()
       for (const key of ['ArrowRight', 'ArrowRight', 'Home', 'ArrowRight', 'ArrowRight']) await press(p, key)
-      await geometry(A(p))
-      await geometry(B(p), true)
-      await expect(line(A(p))).toHaveCSS('background-color', 'rgb(232, 163, 111)')
+      await geometry(details(p))
+      await geometry(categories(p))
+      await expect(line(details(p))).toHaveCSS('background-color', 'rgb(232, 163, 111)')
     }
-    const tab = selected(A(p))
+    const tab = selected(categories(p))
     await expect(tab).toHaveAccessibleName('Unfiled 8')
     await expect(tab.locator('svg')).toHaveCSS('width', '16px')
     await press(p, 'ArrowRight')
-    await expect(entry(A(p), 3)).toBeDisabled()
+    await expect(entry(categories(p), 3)).toBeDisabled()
     await press(p, 'Enter')
     await expect(tab).toHaveAccessibleName('Unfiled 8')
     await btn(p, 'Update counts').click()
     await expect(tab).toHaveAccessibleName('Unfiled 0')
-    await expect(entry(B(p), 0)).toHaveAccessibleName('All images 1024')
-    await geometry(A(p))
-    await geometry(B(p), true)
+    await expect(entry(categories(p), 0)).toHaveAccessibleName('All images 1024')
+    await geometry(details(p))
+    await geometry(categories(p))
     await btn(p, '简体中文').click()
-    await expect(tab).toHaveAccessibleName('未分类 0')
-    await geometry(A(p))
-    await geometry(B(p), true)
+    await expect(selected(tabs(p, '图片分类'))).toHaveAccessibleName('未分类 0')
+    await geometry(tabs(p, '图片信息'))
+    await geometry(tabs(p, '图片分类'))
   })
   test('controlled updates, repeated activation, focus fallback, reorder and retained panel state', async ({
     page: p,
@@ -259,6 +261,7 @@ test.describe('Workspace UI Gallery Navigation', () => {
     await expect(p).toHaveURL(/section=wallpaper#tabs$/)
     await expect(selected(links)).toHaveText('Wallpapers')
     await geometry(links)
+    await expect(line(links)).toHaveCSS('height', '2px')
     await press(p, 'Tab')
     await expect(links.getByRole('link', { name: 'Preferences' })).toBeFocused()
     await p.goBack()
@@ -352,19 +355,19 @@ test.describe('Workspace UI Gallery Navigation', () => {
   test('resizing, zoom-equivalent reflow, forced colors and reduced motion', async ({ page: p }) => {
     await p.emulateMedia({ reducedMotion: 'reduce', forcedColors: 'active' })
     await open(p)
-    await p.getByRole('radio', { name: 'Languages' }).click()
-    await entry(B(p), 3).click()
+    await entry(categories(p), 2).click()
+    await entry(details(p), 3).click()
     for (const width of [1440, 960, 720, 390, 1440]) {
       await p.setViewportSize({ width, height: 510 })
       await fits(p)
-      await inView(selected(A(p)))
-      await inView(selected(B(p)))
-      await geometry(A(p))
-      await geometry(B(p), true)
+      await inView(selected(details(p)))
+      await inView(selected(categories(p)))
+      await geometry(details(p))
+      await geometry(categories(p))
     }
-    await expect(line(A(p))).toHaveCSS('transition-duration', /^(0s|0.001s)(, (0s|0.001s))*$/)
-    await expect(selected(A(p))).toHaveCSS('text-decoration-line', 'underline')
-    await expect(line(A(p))).toHaveCSS('forced-color-adjust', 'none')
+    await expect(line(details(p))).toHaveCSS('transition-duration', /^(0s|0.001s)(, (0s|0.001s))*$/)
+    await expect(selected(details(p))).toHaveCSS('text-decoration-line', 'underline')
+    await expect(line(details(p))).toHaveCSS('forced-color-adjust', 'none')
     const soft = tabs(p, 'Collections')
     await expect(soft).toHaveCSS('gap', '4px')
     await entry(soft, 1).click()
@@ -385,16 +388,16 @@ test.describe('Workspace UI Gallery Navigation', () => {
     })
     try {
       await p.goto('/workspace/lab/ui/#tabs', { waitUntil: 'domcontentloaded' })
-      await A(p).waitFor()
+      await details(p).waitFor()
       await expect.poll(() => p.evaluate(() => document.fonts.status)).toBe('loading')
-      await geometry(A(p))
-      await geometry(B(p), true)
+      await geometry(details(p))
+      await geometry(categories(p))
     } finally {
       release()
     }
     await p.evaluate(() => document.fonts.ready)
-    await geometry(A(p))
-    await geometry(B(p), true)
+    await geometry(details(p))
+    await geometry(categories(p))
     const cleanup = await fixture(p)
     await btn(p, 'Show drawer').click()
     const list = tabs(p, 'Drawer tabs')
