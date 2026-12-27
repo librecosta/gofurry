@@ -22,7 +22,7 @@ export type InspectorProps = {
   defaultWidth?: number
   onWidthChange?: (width: number) => void
   locale?: Locale
-  surface?: 'canvas' | 'shell'
+  bodyRef?: RefObject<HTMLDivElement | null>
   info?: ReactNode
   actions?: ReactNode
   footer?: ReactNode
@@ -141,7 +141,7 @@ function Panel({
   onOpenChange,
   triggerRef,
   locale,
-  surface,
+  bodyRef,
   info,
   actions,
   footer,
@@ -168,7 +168,7 @@ function Panel({
       id={id}
       aria-labelledby={heading}
       className={styles.panel}
-      data-surface={surface}
+      data-surface="shell"
       style={{ inlineSize: actual }}
     >
       {onWidthChange && maxWidth > minWidth && (
@@ -192,7 +192,7 @@ function Panel({
           </IconButton>
         </Tooltip>
       </header>
-      <ScrollArea className={styles.scroll} label={zh ? title + '内容' : title + ' content'}>
+      <ScrollArea ref={bodyRef} className={styles.scroll} label={zh ? title + '内容' : title + ' content'}>
         <div className={styles.body}>{children}</div>
       </ScrollArea>
       {footer && (

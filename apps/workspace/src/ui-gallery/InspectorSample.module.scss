@@ -99,7 +99,16 @@
   --inset: var(--gap-20);
 }
 .toolbar {
-  padding: var(--gap-16) var(--inset);
+  padding: var(--gap-8) var(--inset);
+  min-block-size: 64px;
+  box-sizing: border-box;
+  > [role='group'] {
+    flex: 1;
+    min-inline-size: 0;
+  }
+  > button {
+    flex: none;
+  }
   h2 {
     font: var(--font-title-md);
     margin: 0;
@@ -118,7 +127,7 @@
   }
   .toggle {
     flex: none;
-    svg {
+    &:not([aria-haspopup]) svg {
       transform: scaleX(-1);
     }
     &[aria-expanded='true'] {
@@ -126,16 +135,92 @@
     }
   }
 }
-.hint {
-  margin: 0 var(--inset) var(--gap-12);
-  font: var(--font-caption);
-  color: var(--text-secondary);
-}
 .content {
   flex: 1;
   > [role='region'] {
     overscroll-behavior-block: contain;
     overflow-anchor: none;
+    > div {
+      display: grid;
+      min-block-size: 100%;
+    }
+  }
+}
+.resources {
+  padding: var(--gap-4) var(--inset) var(--inset);
+  min-block-size: 100%;
+  box-sizing: border-box;
+}
+.folders {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--gap-8);
+  margin-block-end: var(--gap-12);
+}
+.folder,
+.tile {
+  position: relative;
+  min-inline-size: 0;
+  border-radius: var(--radius-sm);
+  user-select: none;
+  &[data-current] {
+    outline: 1px solid var(--brand);
+    outline-offset: 2px;
+  }
+  &[data-selected] {
+    background-color: var(--brand-soft);
+    outline: 2px solid var(--brand);
+    outline-offset: 1px;
+  }
+  &:has(.resource:focus-visible) {
+    outline: 2px solid var(--focus-indicator);
+    outline-offset: 2px;
+  }
+}
+.resource {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  padding: 0;
+  border: none;
+  color: inherit;
+  font: inherit;
+  border-radius: inherit;
+  cursor: pointer;
+  min-inline-size: 0;
+  &:focus-visible {
+    outline: none;
+  }
+}
+.folder {
+  display: flex;
+  align-items: center;
+  padding-inline: var(--gap-4) var(--gap-10);
+  background: var(--surface-subtle);
+  .resource {
+    flex: 1;
+    gap: var(--gap-6);
+    justify-content: start;
+    min-block-size: var(--control-lg);
+    svg {
+      flex: none;
+      color: var(--text-secondary);
+    }
+    span {
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      overflow: hidden;
+    }
+    .eye {
+      color: var(--brand);
+      margin-inline-start: auto;
+    }
+  }
+  @media (hover: hover) {
+    &:not([data-selected]):hover {
+      background: var(--hover);
+    }
   }
 }
 .grid {
@@ -143,27 +228,125 @@
   grid-template-columns: repeat(12, minmax(0, 1fr));
   grid-auto-rows: clamp(165px, 22cqi, 252px);
   gap: var(--gap-8);
-  padding: var(--gap-4) var(--inset) var(--inset);
+}
+.tile {
+  grid-column: span var(--span);
+  .resource,
   img {
-    grid-column: span var(--span);
     display: block;
     inline-size: 100%;
     block-size: 100%;
     object-fit: cover;
-    border-radius: var(--radius-sm);
-    &[data-current] {
-      outline: 2px solid var(--brand);
-      outline-offset: 2px;
+    border-radius: inherit;
+  }
+  .pick,
+  .eye {
+    position: absolute;
+    inset-block-start: var(--gap-6);
+    box-sizing: border-box;
+    background: var(--canvas);
+    border-radius: var(--radius-xs);
+  }
+  .pick {
+    inset-inline-start: var(--gap-6);
+    z-index: 1;
+    background: none;
+    &::before {
+      content: '';
+      position: absolute;
+      inset: calc((var(--choice-target) - 20px) / 2);
+      background: var(--canvas);
+      border-radius: var(--radius-xs);
+      z-index: -1;
+    }
+  }
+  .eye {
+    inset-inline-end: var(--gap-6);
+    color: var(--brand);
+    padding: var(--gap-4);
+    inline-size: 24px;
+    block-size: 24px;
+  }
+  &[data-selected] .pick::before {
+    background: var(--brand-soft);
+  }
+  @media (hover: hover) {
+    &:not([data-current], [data-selected]):has(.resource:hover) {
+      outline: 1px solid var(--control-border-strong);
+      outline-offset: 1px;
     }
   }
 }
-.preview {
-  display: block;
+.media {
   inline-size: 100%;
-  block-size: auto;
   max-block-size: 210px;
-  object-fit: contain;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  place-items: center;
+}
+.preview {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+  width: 100%;
+  height: 100%;
   border-radius: var(--radius-sm);
+  &:focus-visible {
+    outline: 2px solid var(--focus-indicator);
+    outline-offset: 2px;
+  }
+  img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    border-radius: inherit;
+  }
+}
+.large {
+  display: block;
+  width: 100%;
+  max-block-size: 70dvh;
+  object-fit: contain;
+}
+.folderTitle,
+.issue {
+  display: flex;
+  gap: var(--gap-10);
+  align-items: center;
+  margin-block-end: var(--gap-20);
+  strong {
+    font: var(--font-label);
+  }
+  svg {
+    color: var(--text-secondary);
+    flex: none;
+  }
+}
+.message {
+  padding-block: var(--gap-24);
+}
+.pending {
+  display: grid;
+  gap: var(--gap-12);
+}
+.issue {
+  color: var(--text-secondary);
+  justify-content: space-between;
+}
+.drawerDetails {
+  overflow-wrap: anywhere;
+}
+.mobile {
+  --sidebar-padding: 0px;
+  .tree {
+    height: auto;
+  }
+}
+.top .navToggle {
+  display: none;
 }
 .name {
   justify-content: space-between;
@@ -188,6 +371,13 @@
   }
 }
 @container preview (width < 600px) {
+  .top {
+    padding-inline-start: var(--gap-8);
+    gap: 0;
+  }
+  .top .navToggle {
+    display: inline-flex;
+  }
   .columns {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -214,27 +404,47 @@
     gap: 0;
   }
 }
+
 @container images (width < 520px) {
   .toolbar,
-  .grid,
-  .hint {
+  .resources {
     --inset: var(--gap-12);
   }
-  .toolbar h2 {
-    font: var(--font-title-sm);
+  .toolbar {
+    gap: var(--gap-4);
+    > span {
+      display: none;
+    }
+    h2 {
+      font: var(--font-title-sm);
+    }
+    .search {
+      inline-size: 38%;
+    }
+  }
+  .folders {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .folder:last-child:nth-child(odd) {
+    grid-column: span 2;
   }
   .grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-auto-rows: 38cqi;
-    img {
-      grid-column: span 1;
-    }
-    &:has(img[data-current]) {
-      grid-template-rows: auto;
-    }
-    img[data-current] {
-      grid-column: span 2;
-      block-size: auto;
-    }
+  }
+  .tile {
+    grid-column: span 1;
+  }
+  .grid:has(.tile:first-child:last-child) {
+    grid-template-rows: auto;
+  }
+  .tile:only-child {
+    grid-column: span 2;
+    min-block-size: 160px;
+    max-block-size: 55cqi;
+  }
+  .tile:only-child img {
+    object-fit: contain;
+    max-block-size: 55cqi;
   }
 }

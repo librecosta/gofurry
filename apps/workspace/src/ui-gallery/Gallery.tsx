@@ -222,16 +222,29 @@ const groups = [
 
 export default function Gallery() {
   const preferences = usePreferences('lab')
-  const { locale, theme, changeLocale, changeTheme } = preferences
+  const { locale, changeLocale } = preferences
   const zh = locale === 'zh'
   const [hash, setHash] = useState(location.hash)
-  const [full, setFull] = useState(false)
+  const [full, setFull] = useState(
+    () =>
+      location.hash === '#inspector-panel' && new URLSearchParams(location.search).get('preview') === 'full',
+  )
   const selected = useRef<HTMLAnchorElement>(null)
   const group = groups.find(g => g.pages.some(([id]) => '#' + id === hash)) ?? groups[0]
   const page = group.pages.find(([id]) => '#' + id === hash) ?? group.pages[0]
   const [key, en, cn] = page
   const title = zh ? cn : en
   const workbench = key === 'inspector-panel'
+  const [temporaryTheme, setTemporaryTheme] = useState<typeof preferences.theme>()
+  const theme = workbench ? (temporaryTheme ?? preferences.theme) : preferences.theme
+  const changeTheme = workbench ? setTemporaryTheme : preferences.changeTheme
+  useLayoutEffect(() => {
+    if (!workbench) return
+    document.documentElement.dataset.theme = theme
+    return () => {
+      document.documentElement.dataset.theme = preferences.theme
+    }
+  }, [workbench, theme, preferences.theme])
   const embedded = ['gallery', 'files', 'shell'].includes(key)
   const legacy = 'legacy' in group
   const actions = group.en === 'Actions'
@@ -275,11 +288,19 @@ export default function Gallery() {
   }, [])
   useEffect(() => {
     const change = () => {
+      setTemporaryTheme(undefined)
       setHash(location.hash)
       setFull(false)
     }
     const exit = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !e.defaultPrevented) setFull(false)
+      if (e.key !== 'Escape' || e.defaultPrevented) return
+      if (
+        location.hash === '#inspector-panel' &&
+        e.target instanceof Element &&
+        e.target.closest('[role=dialog], [role=menu]')
+      )
+        return
+      setFull(false)
     }
     window.addEventListener('hashchange', change)
     window.addEventListener('keydown', exit)

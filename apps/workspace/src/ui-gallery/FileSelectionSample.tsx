@@ -144,7 +144,7 @@ export function BatchActions({
   )
 }
 
-export function useFileSelection(loaded: readonly FileRow[]) {
+export function useFileSelection<T extends FileRow>(loaded: readonly T[]) {
   const [selecting, setSelecting] = useState(false)
   const [picked, setPicked] = useState(new Set<string>())
   const anchor = useRef<string | undefined>(undefined)
@@ -165,7 +165,7 @@ export function useFileSelection(loaded: readonly FileRow[]) {
     const next = new Set(picked)
     const start = available.findIndex(row => row.id === anchor.current)
     if (range && start >= 0) {
-      const end = available.indexOf(file)
+      const end = available.findIndex(row => row.id === file.id)
       for (const row of available.slice(Math.min(start, end), Math.max(start, end) + 1)) next.add(row.id)
     } else {
       if (!next.delete(file.id)) next.add(file.id)

@@ -1,26 +1,37 @@
-import { type CSSProperties, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { ArrowsOutSimpleIcon } from '@phosphor-icons/react/dist/csr/ArrowsOutSimple'
 import { ArrowsInSimpleIcon } from '@phosphor-icons/react/dist/csr/ArrowsInSimple'
+import { InfoIcon } from '@phosphor-icons/react/dist/csr/Info'
 import { ImagesSquareIcon } from '@phosphor-icons/react/dist/csr/ImagesSquare'
 import { SquaresFourIcon } from '@phosphor-icons/react/dist/csr/SquaresFour'
 import { SidebarSimpleIcon } from '@phosphor-icons/react/dist/csr/SidebarSimple'
+import { SlidersHorizontalIcon } from '@phosphor-icons/react/dist/csr/SlidersHorizontal'
+import { ArrowCounterClockwiseIcon } from '@phosphor-icons/react/dist/csr/ArrowCounterClockwise'
 import { SunIcon } from '@phosphor-icons/react/dist/csr/Sun'
 import { MoonIcon } from '@phosphor-icons/react/dist/csr/Moon'
 import symbol from '../assets/symbol.svg'
 import type { Theme } from '../i18n/preferences'
-import { IconButton } from '../ui/actions/Actions'
-import { SegmentedControl } from '../ui/choices/SegmentedControl'
-import { inspectorWidths } from '../ui/components/Inspector'
-import { ScrollArea } from '../ui/components/ScrollArea'
-import { EmptyState } from '../ui/feedback/States'
+import { Button, IconButton } from '../ui/actions/Actions'
+import { Inspector, inspectorWidths } from '../ui/components/Inspector'
 import { ToastProvider } from '../ui/feedback/Toast'
-import { SearchField } from '../ui/fields/SearchField'
+import { Dialog } from '../ui/floating/Dialog'
+import { Drawer } from '../ui/floating/Drawer'
+import {
+  Menu,
+  MenuItem,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuSeparator,
+  MenuCheckboxItem,
+} from '../ui/floating/Menu'
 import { Tooltip } from '../ui/floating/Tooltip'
 import { Breadcrumb } from '../ui/navigation/Breadcrumb'
 import { NavGroup, NavItem, NavSeparator, SidebarNavigation } from '../ui/navigation/SidebarNavigation'
 import { Tree } from '../ui/navigation/Tree'
-import { filename, InspectorDetails } from './InspectorDetails'
-import { photos } from './previews/photos'
+import { useFileSelection } from './FileSelectionSample'
+import { InspectorDetails, scenarios, useDetailRead, type Scenario } from './InspectorDetails'
+import { InspectorResources } from './InspectorResources'
+import { images, resources, type Photo } from './previews/inspectorResources'
 import { directories, directoryModel, initialBranches } from './treeDirectories'
 import styles from './InspectorSample.module.scss'
 
@@ -31,134 +42,138 @@ type SampleProps = {
   theme: Theme
   onThemeChange: (theme: Theme) => void
 }
-
-const images = [
-  [0, 5],
-  [1, 3],
-  [2, 4],
-  [4, 2],
-  [12, 3],
-  [5, 4],
-  [7, 3],
-  [6, 5],
-  [13, 2],
-  [10, 5],
-  [8, 6],
-  [11, 6],
-  [3, 4],
-  [15, 4],
-  [14, 4],
-].map(([index, span]) => ({ ...photos[index], span, label: index === 0 ? filename : photos[index].name }))
-
-// Observe the space left by the sidebar. A temporary constraint never writes to the preferred width.
+type Sheet = { side: 'left' | 'right'; open: boolean }
 const minimumCanvas = 560
-function WorkArea({ zh, title, surface }: { zh: boolean; title: string; surface: 'canvas' | 'shell' }) {
-  const work = useRef<HTMLDivElement>(null)
-  const trigger = useRef<HTMLButtonElement>(null)
-  const panel = useId()
-  const [open, setOpen] = useState(true)
-  const [available, setAvailable] = useState<number>()
-  const [query, setQuery] = useState('')
+
+// Only this subtree updates during a drag. Keep the preference even while undocked.
+function Dock({
+  zh,
+  contextKey,
+  ...props
+}: {
+  zh: boolean
+  contextKey: string
+  id: string
+  open: boolean
+  maxWidth: number
+  title: string
+  onOpenChange: (next: boolean) => void
+  triggerRef: RefObject<HTMLButtonElement | null>
+  children: ReactNode
+  footer: ReactNode
+}) {
+  const [width, setWidth] = useState<number>(inspectorWidths.initial)
+  const body = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
-    const observer = new ResizeObserver(([entry]) => setAvailable(Math.floor(entry.contentRect.width)))
-    observer.observe(work.current!)
-    return () => observer.disconnect()
-  }, [])
-  const maxWidth = Math.min(inspectorWidths.max, (available ?? 0) - minimumCanvas)
-  const fits = maxWidth >= inspectorWidths.min
-  const visible = open && fits
-  const toggle =
-    !fits && open
-      ? zh
-        ? '取消自动恢复属性面板'
-        : 'Cancel restoring inspector'
-      : open
-        ? zh
-          ? '关闭属性面板'
-          : 'Close inspector'
-        : zh
-          ? '打开属性面板'
-          : 'Open inspector'
-  const search = zh ? '搜索图片' : 'Search images'
-  const filter = query.trim().toLowerCase()
-  const rows = images.filter(item => item.label.toLowerCase().includes(filter))
+    if (body.current) body.current.scrollTop = 0
+  }, [contextKey])
+  const reset = zh ? '恢复默认宽度' : 'Reset width'
   return (
-    <div ref={work} className={styles.work}>
-      <div className={styles.center} data-surface="canvas">
-        <div className={styles.toolbar}>
-          <h2>{title}</h2>
-          <span>{rows.length}</span>
-          <SearchField
-            className={styles.search}
-            size="sm"
-            hideLabel
-            label={search}
-            placeholder={search}
-            value={query}
-            onValueChange={setQuery}
-            clearLabel={zh ? '清空搜索' : 'Clear search'}
-          />
-          <Tooltip label={toggle}>
-            <IconButton
-              ref={trigger}
-              aria-label={toggle}
-              aria-expanded={visible}
-              aria-controls={visible ? panel : undefined}
-              onClick={() => setOpen(!open)}
-              className={styles.toggle}
-            >
-              <SidebarSimpleIcon weight={visible ? 'duotone' : 'regular'} />
+    <Inspector
+      {...props}
+      locale={zh ? 'zh' : 'en'}
+      bodyRef={body}
+      width={width}
+      onWidthChange={setWidth}
+      info={Math.min(width, props.maxWidth) + ' px'}
+      actions={
+        width !== inspectorWidths.initial && (
+          <Tooltip label={reset}>
+            <IconButton size="sm" aria-label={reset} onClick={() => setWidth(inspectorWidths.initial)}>
+              <ArrowCounterClockwiseIcon />
             </IconButton>
           </Tooltip>
-        </div>
-        {available !== undefined && open && !fits && (
-          <p className={styles.hint} role="status">
-            {zh
-              ? '空间不足，属性面板将在宽度足够时恢复。'
-              : 'The inspector will return when there is enough space.'}
-          </p>
-        )}
-        <ScrollArea className={styles.content} label={zh ? '图片区域' : 'Images'}>
-          {rows.length ? (
-            <div className={styles.grid}>
-              {rows.map(({ name, label, span, src, width, height }) => (
-                <img
-                  key={name}
-                  alt={label}
-                  width={width}
-                  height={height}
-                  src={src}
-                  draggable={false}
-                  style={{ '--span': span } as CSSProperties}
-                  data-current={name === 'summit' || undefined}
-                />
-              ))}
-            </div>
-          ) : (
-            <EmptyState title={zh ? '没有找到匹配的图片' : 'No matching images'} />
-          )}
-        </ScrollArea>
-      </div>
-      <InspectorDetails
-        zh={zh}
-        open={visible}
-        onOpenChange={setOpen}
-        triggerRef={trigger}
-        id={panel}
-        maxWidth={maxWidth}
-        surface={surface}
-      />
-    </div>
+        )
+      }
+    />
   )
 }
 
-export function InspectorSample({ zh, full, onFullChange, theme, onThemeChange }: SampleProps) {
-  const [surface, setSurface] = useState<'canvas' | 'shell'>('canvas')
+function Workbench({
+  zh,
+  full,
+  onFullChange,
+  theme,
+  onThemeChange,
+  reset,
+}: SampleProps & { reset: () => void }) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>()
   const [current, setCurrent] = useState('gallery')
   const [expanded, setExpanded] = useState(new Set(initialBranches))
   const model = useMemo(() => directoryModel(directories, zh), [zh])
   const collapsed = sidebarCollapsed ?? !full
+  const workspace = useRef<HTMLDivElement>(null)
+  const work = useRef<HTMLDivElement>(null)
+  const [available, setAvailable] = useState(0)
+  const [mobile, setMobile] = useState(false)
+  const [preferredOpen, setPreferredOpen] = useState(true)
+  const [sheet, setSheet] = useState<Sheet>()
+  const [preview, setPreview] = useState<{ photo: Photo; open: boolean }>()
+  const origin = useRef<HTMLButtonElement>(null)
+  function show(photo: Photo, button: HTMLButtonElement) {
+    origin.current = button
+    setPreview({ photo, open: true })
+  }
+  const navTrigger = useRef<HTMLButtonElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const panel = useId()
+  const [scenario, setScenario] = useState<Scenario>('ready')
+  const [showFooter, setShowFooter] = useState(false)
+  const [query, setQuery] = useState('')
+  const [active, setActive] = useState<string | undefined>(images[0].id)
+  const filter = query.trim().toLowerCase()
+  const rows = resources.filter(item => item.name.toLowerCase().includes(filter))
+  const selection = useFileSelection(rows)
+  const items = selection.selecting ? selection.selected : rows.filter(item => item.id === active)
+  const item = items.length === 1 ? items[0] : undefined
+  const contextKey = item?.id ?? (items.length ? 'summary' : 'empty')
+  const heading =
+    item?.kind === 'image'
+      ? zh
+        ? '图片信息'
+        : 'Image information'
+      : item?.kind === 'folder'
+        ? zh
+          ? '文件夹信息'
+          : 'Folder information'
+        : items.length
+          ? zh
+            ? '已选择 ' + items.length + ' 项'
+            : items.length + ' selected'
+          : zh
+            ? '详细信息'
+            : 'Details'
+  const maxWidth = Math.max(0, Math.min(inspectorWidths.max, available - minimumCanvas))
+  const canDock = maxWidth >= inspectorWidths.min
+  const navigation = sheet?.side === 'left'
+  const docked = canDock && preferredOpen && !sheet
+  const read = useDetailRead(
+    item?.kind === 'image' ? item.id : undefined,
+    scenario,
+    docked || sheet?.side === 'right',
+  )
+  function closeSheet() {
+    setPreview(undefined)
+    setSheet(prev => prev && { ...prev, open: false })
+  }
+
+  useLayoutEffect(() => {
+    const container = work.current!
+    const observer = new ResizeObserver(entries => {
+      for (const entry of entries) {
+        if (entry.target === container) setAvailable(Math.floor(entry.contentRect.width))
+        else setMobile(entry.contentRect.width < 600)
+      }
+    })
+    observer.observe(workspace.current!)
+    observer.observe(container)
+    return () => observer.disconnect()
+  }, [])
+  // Wait for the existing modal to finish restoring focus and scroll before docking.
+  useLayoutEffect(() => {
+    if (sheet?.open && (navigation ? !mobile : canDock)) closeSheet()
+  }, [sheet, navigation, canDock, mobile])
+
   const dark = theme === 'dark' || (theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
   const appearance = dark ? (zh ? '切换至亮色' : 'Switch to light') : zh ? '切换至暗色' : 'Switch to dark'
   const expand = full ? (zh ? '退出沉浸' : 'Exit preview') : zh ? '沉浸预览' : 'Full preview'
@@ -174,15 +189,116 @@ export function InspectorSample({ zh, full, onFullChange, theme, onThemeChange }
         : model.label(current)
   const path = current === 'overview' ? [] : [{ id: 'gallery', label: gallery }]
   if (current !== 'overview' && current !== 'gallery') path.push({ id: current, label: title })
-  return (
-    <ToastProvider
-      label={zh ? '操作通知' : 'Notifications'}
-      closeLabel={zh ? '关闭通知' : 'Dismiss notification'}
+  const settings = zh ? '预览设置' : 'Preview settings'
+  const nav = zh ? '工作台导航' : 'Workspace navigation'
+  const toggle = docked
+    ? zh
+      ? '关闭属性面板'
+      : 'Close inspector'
+    : canDock
+      ? zh
+        ? '打开属性面板'
+        : 'Open inspector'
+      : zh
+        ? '查看属性'
+        : 'View details'
+  const notifications = {
+    label: zh ? '操作通知' : 'Notifications',
+    closeLabel: zh ? '关闭通知' : 'Dismiss notification',
+  }
+  const details = <InspectorDetails items={items} zh={zh} read={read} show={show} />
+  const dialog = preview && (
+    <Dialog
+      title={preview.photo.name}
+      closeLabel={zh ? '关闭大图' : 'Close image'}
+      size="xl"
+      open={preview.open}
+      onOpenChange={open => setPreview({ ...preview, open })}
+      finalFocus={() => (origin.current?.isConnected ? origin.current : trigger.current)}
     >
-      <article className={styles.sample} data-full={full}>
+      <img className={styles.large} src={preview.photo.src} alt={preview.photo.name} />
+    </Dialog>
+  )
+  const footer = showFooter && <Button onClick={() => setShowFooter(false)}>{zh ? '完成' : 'Done'}</Button>
+
+  function directory(compact: boolean) {
+    function navigate(id: string) {
+      setCurrent(id)
+      if (navigation) closeSheet()
+    }
+    return (
+      <>
+        <NavGroup>
+          <NavItem
+            icon={SquaresFourIcon}
+            label={overview}
+            active={current === 'overview'}
+            onClick={() => navigate('overview')}
+          />
+          <NavItem
+            icon={ImagesSquareIcon}
+            label={gallery}
+            active={current === 'gallery'}
+            onClick={() => navigate('gallery')}
+            count={images.length}
+          />
+        </NavGroup>
+        {!compact && (
+          <>
+            <NavSeparator />
+            <NavGroup title={zh ? '文件夹' : 'Folders'}>
+              <Tree
+                className={styles.tree}
+                label={zh ? '文件夹' : 'Folders'}
+                items={model.items}
+                current={current}
+                onActivate={navigate}
+                expanded={expanded}
+                onExpandedChange={setExpanded}
+              />
+            </NavGroup>
+          </>
+        )}
+      </>
+    )
+  }
+  return (
+    <ToastProvider {...notifications}>
+      <article
+        className={styles.sample}
+        data-full={full}
+        onKeyDown={e => {
+          if (
+            e.key !== 'Escape' ||
+            e.defaultPrevented ||
+            sheet ||
+            preview?.open ||
+            !e.currentTarget.contains(e.target as Node)
+          )
+            return
+          if ((e.target as HTMLElement).closest('aside [role=region]'))
+            trigger.current?.focus({ preventScroll: true })
+          if (selection.selecting) {
+            e.preventDefault()
+            selection.exit()
+          } else if (active) {
+            e.preventDefault()
+            setActive(undefined)
+          }
+        }}
+      >
         <h1>Inspector</h1>
-        <div className={styles.workspace} data-surface="canvas">
+        <div ref={workspace} className={styles.workspace} data-surface="canvas">
           <header className={styles.top} data-surface="shell">
+            <IconButton
+              className={styles.navToggle}
+              ref={navTrigger}
+              aria-label={zh ? '打开导航' : 'Open navigation'}
+              aria-haspopup="dialog"
+              onClick={() => setSheet({ side: 'left', open: true })}
+            >
+              <SidebarSimpleIcon />
+            </IconButton>
             <div className={styles.logo} data-collapsed={collapsed}>
               <img src={symbol} alt="GoFurry" />
               <strong>Workspace</strong>
@@ -194,16 +310,28 @@ export function InspectorSample({ zh, full, onFullChange, theme, onThemeChange }
               items={[{ id: 'overview', label: overview }, ...path]}
             />
             <div className={styles.controls}>
-              <SegmentedControl
-                aria-label={zh ? '面板背景' : 'Inspector surface'}
-                size="sm"
-                value={surface}
-                onValueChange={setSurface}
-                options={[
-                  { value: 'canvas', label: 'A · Canvas' },
-                  { value: 'shell', label: 'B · Shell' },
-                ]}
-              />
+              <Menu
+                label={settings}
+                align="end"
+                trigger={
+                  <IconButton aria-label={settings}>
+                    <SlidersHorizontalIcon />
+                  </IconButton>
+                }
+              >
+                <MenuRadioGroup value={scenario} onValueChange={value => setScenario(value as Scenario)}>
+                  {scenarios.map(([value, cn, en]) => (
+                    <MenuRadioItem key={value} value={value} label={zh ? cn : en} />
+                  ))}
+                </MenuRadioGroup>
+                <MenuSeparator />
+                <MenuCheckboxItem
+                  label={zh ? '显示底部操作' : 'Show footer'}
+                  checked={showFooter}
+                  onCheckedChange={setShowFooter}
+                />
+                <MenuItem label={zh ? '重置预览' : 'Reset preview'} onClick={reset} />
+              </Menu>
               <Tooltip label={appearance}>
                 <IconButton aria-label={appearance} onClick={() => onThemeChange(dark ? 'light' : 'dark')}>
                   {dark ? <SunIcon /> : <MoonIcon />}
@@ -219,47 +347,92 @@ export function InspectorSample({ zh, full, onFullChange, theme, onThemeChange }
           <div className={styles.columns}>
             <SidebarNavigation
               className={styles.navigation}
-              label={zh ? '工作台导航' : 'Workspace navigation'}
+              label={nav}
               collapsed={collapsed}
               onCollapsedChange={setSidebarCollapsed}
               toggleLabels={zh ? { expand: '展开侧栏', collapse: '收起侧栏' } : undefined}
             >
-              <NavGroup>
-                <NavItem
-                  icon={SquaresFourIcon}
-                  label={overview}
-                  active={current === 'overview'}
-                  onClick={() => setCurrent('overview')}
-                />
-                <NavItem
-                  icon={ImagesSquareIcon}
-                  label={gallery}
-                  active={current === 'gallery'}
-                  onClick={() => setCurrent('gallery')}
-                  count={images.length}
-                />
-              </NavGroup>
-              {!collapsed && (
-                <>
-                  <NavSeparator />
-                  <NavGroup title={zh ? '文件夹' : 'Folders'}>
-                    <Tree
-                      className={styles.tree}
-                      label={zh ? '文件夹' : 'Folders'}
-                      items={model.items}
-                      current={current}
-                      onActivate={setCurrent}
-                      expanded={expanded}
-                      onExpandedChange={setExpanded}
-                    />
-                  </NavGroup>
-                </>
-              )}
+              {directory(collapsed)}
             </SidebarNavigation>
-            <WorkArea zh={zh} title={title} surface={surface} />
+            <div ref={work} className={styles.work}>
+              <InspectorResources
+                show={show}
+                zh={zh}
+                title={title}
+                query={query}
+                onQuery={setQuery}
+                active={active}
+                onActive={setActive}
+                selection={selection}
+                docked={docked}
+                toggle={
+                  <Tooltip label={toggle}>
+                    <IconButton
+                      ref={trigger}
+                      aria-label={toggle}
+                      aria-expanded={docked || (sheet?.side === 'right' && sheet.open)}
+                      aria-haspopup={canDock ? undefined : 'dialog'}
+                      aria-controls={docked ? panel : undefined}
+                      className={styles.toggle}
+                      onClick={() =>
+                        canDock ? setPreferredOpen(!preferredOpen) : setSheet({ side: 'right', open: true })
+                      }
+                    >
+                      {canDock ? <SidebarSimpleIcon weight={docked ? 'duotone' : 'regular'} /> : <InfoIcon />}
+                    </IconButton>
+                  </Tooltip>
+                }
+              />
+              <Dock
+                contextKey={contextKey}
+                zh={zh}
+                open={docked}
+                onOpenChange={setPreferredOpen}
+                triggerRef={trigger}
+                id={panel}
+                maxWidth={maxWidth}
+                title={heading}
+                footer={footer}
+              >
+                {docked && details}
+              </Dock>
+            </div>
           </div>
         </div>
+        {!sheet && dialog}
+        <Drawer
+          side={navigation ? 'left' : 'right'}
+          size={navigation ? 'sm' : 'md'}
+          open={!!sheet?.open}
+          title={navigation ? nav : heading}
+          closeLabel={zh ? '关闭' : 'Close'}
+          finalFocus={navigation && mobile ? navTrigger : trigger}
+          onOpenChange={next => {
+            if (!next) closeSheet()
+          }}
+          onOpenChangeComplete={next => {
+            if (!next) setSheet(undefined)
+          }}
+          footer={!navigation && footer}
+        >
+          {sheet &&
+            (navigation ? (
+              <SidebarNavigation className={styles.mobile} label={nav}>
+                {directory(false)}
+              </SidebarNavigation>
+            ) : (
+              <ToastProvider {...notifications}>
+                <div className={styles.drawerDetails}>{details}</div>
+                {dialog}
+              </ToastProvider>
+            ))}
+        </Drawer>
       </article>
     </ToastProvider>
   )
+}
+
+export function InspectorSample(props: SampleProps) {
+  const [version, setVersion] = useState(0)
+  return <Workbench {...props} key={version} reset={() => setVersion(v => v + 1)} />
 }
