@@ -160,7 +160,15 @@ Use [Button and IconButton](../apps/workspace/src/ui/actions/Actions.tsx) for op
 - An unselectable node can receive focus and reveal children. Supply a localized reason for assistive technology and Tooltip. Disabled nodes cannot be activated or expanded. Keep commands and dragging in browsing trees.
 - Reveal the selected path on entry within ScrollArea. Local search retains matching ancestors and the selected value. Clear it to restore the earlier expansion set. Down from SearchField enters the tree.
 - Use [FolderPicker](../apps/workspace/src/ui/fields/FolderPicker.tsx) with a localized root. Embed it for moves, with the target path outside the scrollport. Use a FieldFrame and Popover for forms. A valid choice closes the popover and returns focus to the field.
+- When the folder field is inside a confirmation Dialog, initialize a local draft on open. Only Done commits. Cancel, Escape and backdrop dismissal discard it. Dismiss the nested Popover first and return focus one layer at a time.
 - Keep destination checks and operations with the caller. In #tree-picker, inline creation clears search, opens the parent and focuses the editor. Escape cancels editing first. Creating a directory selects it and survives cancelling a later move. Only the Move button commits the move.
+
+### Pagination and append loading
+
+- Use [Pagination](../apps/workspace/src/ui/navigation/Pagination.tsx) for known, one-based page counts. The caller owns the page and corrects it after filtering. Clamp only for display, hide empty pagination and ignore repeated requests for the current page. Numbered keeps both ends and the current page in seven or five slots. Show a single skipped number directly. Compact keeps the arrows and read-only page count in narrow containers or when explicitly requested.
+- Use separate Ghost buttons with 4 px gaps, tabular digits and a visible keyboard outline. Mark the current page with aria-current. **Neutral Solid and Brand Soft await owner review in #pagination.** Keep the comparison in the development gallery.
+- [PaginationBar](../apps/workspace/src/ui/navigation/PaginationBar.tsx) derives the final inclusive range from total and page size. Show an optional localized count or range and an optional Ghost Select. The caller sets page sizes and the reset policy.
+- Use [LoadMore](../apps/workspace/src/ui/feedback/LoadMore.tsx) for cursor-based lists. Keep existing items during loading and retries, announce only the append status and retain a focus target on completion. Callers own requests, cursor progression and appending. Never infer page numbers from cursors.
 
 ## Interaction and review
 

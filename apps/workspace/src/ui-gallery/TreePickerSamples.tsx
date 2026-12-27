@@ -15,6 +15,7 @@ function Samples({ zh }: { zh: boolean }) {
   const [rows, setRows] = useState(pickerDirectories)
   const [choice, choose] = useState('faces')
   const [value, select] = useState<string | null>('desktop')
+  const [draft, setDraft] = useState<string | null>(null)
   const [parent, setParent] = useState<string | null>(null)
   const [destination, exportTo] = useState<string | null>(null)
   const model = useMemo(() => directoryModel(rows, zh), [rows, zh])
@@ -87,9 +88,25 @@ function Samples({ zh }: { zh: boolean }) {
         <Dialog
           title={zh ? '选择位置' : 'Choose location'}
           trigger={<Button>{zh ? '弹窗内选择' : 'Pick in dialog'}</Button>}
-          footer={<DialogClose render={<Button variant="primary">{zh ? '完成' : 'Done'}</Button>} />}
+          onOpenChange={open => {
+            if (open) setDraft(value)
+          }}
+          footer={
+            <>
+              <DialogClose render={<Button variant="ghost">{zh ? '取消' : 'Cancel'}</Button>} />
+              <DialogClose
+                onClick={() => select(draft)}
+                render={<Button variant="primary">{zh ? '完成' : 'Done'}</Button>}
+              />
+            </>
+          }
         >
-          <FolderPicker {...field} label={zh ? '目标目录' : 'Destination'} value={value} />
+          <FolderPicker
+            {...field}
+            label={zh ? '目标目录' : 'Destination'}
+            value={draft}
+            onValueChange={setDraft}
+          />
         </Dialog>
       </div>
     </>

@@ -1,0 +1,106 @@
+.pagination {
+  --button: var(--control-md);
+  --page-gap: var(--gap-4);
+  --slot: max(var(--button), calc(var(--digits) * 1ch + var(--gap-12)));
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--page-gap);
+  min-inline-size: 0;
+  font: var(--font-control);
+  font-size: var(--control-md-font);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  &[data-size='sm'] {
+    --button: var(--control-sm);
+    font-size: var(--control-sm-font);
+  }
+  @media (pointer: coarse) {
+    --button: var(--control-xl);
+    &[data-size='sm'] {
+      --button: var(--control-xl);
+    }
+  }
+  .number,
+  .measure,
+  .gap {
+    flex: none;
+    inline-size: var(--slot);
+    padding-inline: 0;
+    font-variant-numeric: tabular-nums;
+  }
+  .measure {
+    position: absolute;
+    visibility: hidden;
+    inset-inline-end: 0;
+  }
+  .gap {
+    text-align: center;
+    color: var(--text-secondary);
+  }
+  &[aria-disabled='true'] .counter {
+    &,
+    strong {
+      color: var(--text-disabled);
+    }
+  }
+  .number[aria-current] {
+    --fill: var(--page-current-bg, var(--primary));
+    --ink: var(--page-current-text, var(--primary-foreground));
+    --over-ink: var(--ink);
+    --over: var(--fill);
+    --down: var(--fill);
+    cursor: default;
+    &:disabled {
+      background-color: var(--selected);
+      color: var(--text-secondary);
+      cursor: not-allowed;
+    }
+    @media (forced-colors: active) {
+      forced-color-adjust: none;
+      background: Highlight;
+      color: HighlightText;
+      outline-color: Highlight;
+    }
+  }
+}
+.counter {
+  min-inline-size: 0;
+  display: flex;
+  gap: var(--gap-6);
+  align-items: baseline;
+  color: var(--text-secondary);
+  font-weight: var(--weight-regular);
+  padding-inline: var(--gap-4);
+  strong {
+    min-inline-size: calc(var(--digits) * 1ch);
+    text-align: end;
+    color: var(--text-primary);
+    font: inherit;
+    font-weight: var(--weight-semibold);
+  }
+  span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+.bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--gap-8) var(--gap-16);
+  font-variant-numeric: tabular-nums;
+  justify-content: flex-end;
+  > .pagination {
+    // Reserve the full numbered row before reducing it. Explicit compact controls size to content.
+    flex: 0 1 auto;
+    inline-size: calc(
+      2 * var(--button) + var(--columns) * var(--slot) + (var(--columns) + 1) * var(--page-gap)
+    );
+    justify-content: flex-end;
+  }
+}
+.summary {
+  color: var(--text-secondary);
+  margin-inline-end: auto;
+}
