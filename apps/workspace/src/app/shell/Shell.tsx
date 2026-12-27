@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { CompassIcon } from '@phosphor-icons/react/dist/csr/Compass'
 import { HouseIcon } from '@phosphor-icons/react/dist/csr/House'
 import { ListIcon } from '@phosphor-icons/react/dist/csr/List'
@@ -9,11 +9,17 @@ import { Preferences } from './menus'
 import { copy, type usePreferences, type Locale } from '../../i18n/preferences'
 import symbol from '../../assets/symbol.svg'
 import { follow, overviewPath } from '../routes/navigation'
+import { useMobile } from './useMobile'
 import styles from './Shell.module.scss'
 
 export type Navigation = (options: { compact: boolean; close?: () => void; expand?: () => void }) => ReactNode
 type Settings = ReturnType<typeof usePreferences>
-type HeaderProps = { preferences: Settings; account?: ReactNode; navigation?: Navigation }
+type HeaderProps = {
+  preferences: Settings
+  account?: ReactNode
+  navigation?: Navigation
+  navigationFooter?: ReactNode
+}
 
 function Products({ locale }: { locale: Locale }) {
   const text = copy[locale]
@@ -31,21 +37,21 @@ function Products({ locale }: { locale: Locale }) {
   )
 }
 
-const mobile = matchMedia('(max-width: 840px)')
-function subscribe(listener: () => void) {
-  mobile.addEventListener('change', listener)
-  return () => mobile.removeEventListener('change', listener)
-}
-function useMobile() {
-  return useSyncExternalStore(subscribe, () => mobile.matches)
-}
-
-function NavigationDrawer({ locale, navigation }: { locale: Locale; navigation?: Navigation }) {
+function NavigationDrawer({
+  locale,
+  navigation,
+  footer,
+}: {
+  locale: Locale
+  navigation?: Navigation
+  footer?: ReactNode
+}) {
   const [open, setOpen] = useState(false)
   const text = copy[locale]
   return (
     <Drawer
       side="left"
+      footer={footer}
       width={300}
       title={text.navigation}
       closeLabel={text.close}
@@ -71,7 +77,7 @@ function NavigationDrawer({ locale, navigation }: { locale: Locale; navigation?:
   )
 }
 
-export function Header({ preferences, account, navigation }: HeaderProps) {
+export function Header({ preferences, account, navigation, navigationFooter }: HeaderProps) {
   const isMobile = useMobile()
   const { locale, collapsed } = preferences
   const text = copy[locale]
@@ -82,7 +88,7 @@ export function Header({ preferences, account, navigation }: HeaderProps) {
       data-compact={!!account && collapsed}
       className={styles.header}
     >
-      {isMobile && <NavigationDrawer locale={locale} navigation={navigation} />}
+      {isMobile && <NavigationDrawer footer={navigationFooter} locale={locale} navigation={navigation} />}
       <a className={styles.brand} href={overviewPath} onClick={follow} aria-label={text.brand}>
         <img alt="" src={symbol} />
         <strong>{text.workspace}</strong>
@@ -93,7 +99,11 @@ export function Header({ preferences, account, navigation }: HeaderProps) {
   )
 }
 
-export function Sidebar({ preferences, navigation }: { preferences: Settings; navigation: Navigation }) {
+export function Sidebar({
+  preferences,
+  navigation,
+  navigationFooter,
+}: HeaderProps & { navigation: Navigation }) {
   const { locale, collapsed, changeSidebar } = preferences
   const text = copy[locale]
   if (useMobile()) return null
@@ -103,6 +113,7 @@ export function Sidebar({ preferences, navigation }: { preferences: Settings; na
         label={text.navigation}
         collapsed={collapsed}
         toggleLabels={text}
+        footer={navigationFooter}
         className={styles.column}
         onCollapsedChange={changeSidebar}
       >
@@ -118,7 +129,11 @@ export function Shell({ children, ...props }: HeaderProps & { children: ReactNod
       <Header {...props} />
       {props.navigation ? (
         <div className={styles.layout}>
-          <Sidebar preferences={props.preferences} navigation={props.navigation} />
+          <Sidebar
+            navigationFooter={props.navigationFooter}
+            preferences={props.preferences}
+            navigation={props.navigation}
+          />
           {children}
         </div>
       ) : (

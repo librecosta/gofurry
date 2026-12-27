@@ -63,7 +63,7 @@ export function useGallery(tag: string | undefined, refresh: () => Promise<unkno
   const [failed, setFailed] = useState(false)
   const [missing, setMissing] = useState(false)
   const [current, setCurrent] = useState(selection)
-  const [expanded, setExpanded] = useState(new Set<string>())
+  const [expanded, setExpanded] = useState(new Set([root]))
   const [action, setAction] = useState<Action>()
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -86,7 +86,7 @@ export function useGallery(tag: string | undefined, refresh: () => Promise<unkno
       navigate(root, true)
       return
     }
-    setExpanded(previous => new Set([...previous, ...crumbs.map(row => row.id)]))
+    setExpanded(previous => new Set([...previous, root, ...crumbs.map(row => row.id)]))
   }, [rows, current, crumbs, folder])
 
   function sessionChanged(reason: unknown) {
@@ -98,22 +98,27 @@ export function useGallery(tag: string | undefined, refresh: () => Promise<unkno
     return true
   }
 
-  async function load() {
+  async function fetchFolders(keepVisible = false) {
     if (!tag) return
     pending.current?.abort()
     const controller = new AbortController()
     pending.current = controller
     setFailed(false)
-    setRows(undefined)
+    if (!keepVisible) setRows(undefined)
     try {
       const data = await request<{ folders: Folder[] }>(endpoint, {
         headers: { 'X-GoFurry-Session': tag }, signal: controller.signal,
       })
       if (!controller.signal.aborted) setRows(data.folders)
     } catch (reason) {
-      if (!controller.signal.aborted && !sessionChanged(reason)) setFailed(true)
+      if (!controller.signal.aborted && !sessionChanged(reason)) {
+        setRows(undefined)
+        setFailed(true)
+      }
     }
   }
+
+  const load = () => fetchFolders()
 
   useEffect(() => {
     if (!tag) return
@@ -134,9 +139,9 @@ export function useGallery(tag: string | undefined, refresh: () => Promise<unkno
 
   function open(next?: Action) {
     if (saving) return
-    if (next?.kind === 'create' && next.parent) {
+    if (next?.kind === 'create') {
       const path = tree.ancestors(next.parent)
-      setExpanded(previous => new Set([...previous, ...path.map(row => row.id)]))
+      setExpanded(previous => new Set([...previous, root, ...path.map(row => row.id)]))
     }
     setMissing(false)
     setError('')
@@ -168,7 +173,8 @@ export function useGallery(tag: string | undefined, refresh: () => Promise<unkno
       }
       if (!controller.signal.aborted) {
         setAction(undefined)
-        await load()
+        // Keep the query, editor context and loaded pages mounted while updating the tree.
+        await fetchFolders(true)
       }
     } catch (reason) {
       if (controller.signal.aborted || sessionChanged(reason)) return
@@ -191,5 +197,5 @@ export function useGallery(tag: string | undefined, refresh: () => Promise<unkno
       return next
     })
   }
-  return { tag, sessionChanged, tree, folder, crumbs, current, navigate, expanded, toggle, loaded: !!rows, failed, missing, load, action, saving, open, save, error }
+  return { tag, sessionChanged, tree, folder, crumbs, current, navigate, expanded, setExpanded, toggle, loaded: !!rows, failed, missing, load, action, saving, open, save, error }
 }

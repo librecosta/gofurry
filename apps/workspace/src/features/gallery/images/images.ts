@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AccountError, request, write } from '@gofurry/account/client'
 import type { GalleryState } from '../folders/folders'
 import { initialFilters, useLibrary, useSelection } from '../organize/organize'
@@ -68,12 +68,13 @@ export function useImages(gallery: GalleryState, links: ImageLinks, revision: nu
   const params = new URLSearchParams()
   if (term.trim()) params.set('q', term.trim())
   for (const [key, value] of Object.entries(filters)) if (value.length) params.set(key, String(value))
-  const filtered = params.size > 0
+  const filtered = !!params.toString()
   if (sort !== 'newest') params.set('sort', sort)
   const queryKey = params.toString()
   const [selected, select] = useState<string>()
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
+  const retryCursor = useRef<string | null | undefined>(undefined)
   const [notice, setNotice] = useState<'deleted' | 'moved'>()
   const pending = useRef<AbortController | null>(null)
   const writing = useRef<AbortController | null>(null)
@@ -107,6 +108,7 @@ export function useImages(gallery: GalleryState, links: ImageLinks, revision: nu
         void gallery.load()
         return
       }
+      retryCursor.current = cursor
       setFailed(true)
     } finally {
       if (!controller.signal.aborted) setLoading(false)
@@ -116,7 +118,7 @@ export function useImages(gallery: GalleryState, links: ImageLinks, revision: nu
   const [refreshID, invalidate] = useState(0)
   const previousQuery = useRef<string | undefined>(undefined)
   const previousTerm = useRef('')
-  useEffect(() => {
+  useLayoutEffect(() => {
     const delay = previousTerm.current !== term.trim() && !!term.trim()
     previousTerm.current = term.trim()
     if (previousQuery.current !== queryKey) {
@@ -126,6 +128,7 @@ export function useImages(gallery: GalleryState, links: ImageLinks, revision: nu
       select(undefined)
     }
     setLoading(true)
+    setFailed(false)
     selection.reset()
     const timer = setTimeout(() => void load(), delay ? 300 : 0)
     return () => {
@@ -210,6 +213,7 @@ export function useImages(gallery: GalleryState, links: ImageLinks, revision: nu
     filters,
     setFilters,
     filtered,
+    queryKey,
     library,
     selection,
     update,
@@ -217,6 +221,7 @@ export function useImages(gallery: GalleryState, links: ImageLinks, revision: nu
     page,
     loading,
     failed,
+    loadMore: () => load(failed ? retryCursor.current : page.next_cursor),
     notice,
     index,
     select,

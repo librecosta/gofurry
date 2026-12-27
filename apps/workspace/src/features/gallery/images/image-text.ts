@@ -2,7 +2,6 @@ export const imageText = {
   en: {
     loading: 'Loading images…',
     failed: 'Could not load images.',
-    more: 'Load more',
     unavailable: 'Image unavailable',
     close: 'Close preview',
     previous: 'Previous image',
@@ -31,7 +30,6 @@ export const imageText = {
   zh: {
     loading: '正在加载图片…',
     failed: '无法加载图片。',
-    more: '加载更多',
     unavailable: '图片加载失败',
     close: '关闭预览',
     previous: '上一张',

@@ -86,6 +86,7 @@ export class UploadQueue {
   completed = 0
   jobs: Job[] = []
   storage?: Storage
+  storageFailed = false
   private serial = 0
   private revision = 0
   private processing = false
@@ -99,6 +100,10 @@ export class UploadQueue {
   ) {}
   async refresh() {
     const revision = ++this.revision
+    if (this.storageFailed) {
+      this.storageFailed = false
+      this.update()
+    }
     try {
       const data = await request<Storage>('gallery/storage', {
         headers: { 'X-GoFurry-Session': this.tag },
@@ -107,7 +112,10 @@ export class UploadQueue {
       if (revision === this.revision) this.storage = data
     } catch (e) {
       if (!this.session.signal.aborted && this.changedSession(e)) this.stop()
-      else if (revision === this.revision) this.storage = undefined
+      else if (revision === this.revision) {
+        this.storage = undefined
+        this.storageFailed = true
+      }
     }
     this.update()
   }

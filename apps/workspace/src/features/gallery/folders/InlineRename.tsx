@@ -3,8 +3,8 @@ import { FolderIcon } from '@phosphor-icons/react/dist/csr/Folder'
 import { CheckIcon } from '@phosphor-icons/react/dist/csr/Check'
 import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import type { Locale } from '../../../i18n/preferences'
-import { TextInput } from '../../../ui/components/TextInput'
-import { IconButton } from '../../../ui/components/Button'
+import { TextField } from '../../../ui/fields/TextField'
+import { IconButton } from '../../../ui/actions/Actions'
 import { galleryText } from './gallery-text'
 import styles from './Folders.module.scss'
 
@@ -57,6 +57,7 @@ export function InlineRename({ name = '', locale, saving, error, onCancel, onSav
   return (
     <form
       className={styles.edit}
+      data-workspace-design=""
       aria-busy={saving}
       onKeyDown={e => {
         if (e.key === 'Escape') {
@@ -74,10 +75,12 @@ export function InlineRename({ name = '', locale, saving, error, onCancel, onSav
         if (!e.currentTarget.contains(e.relatedTarget)) void commit(true)
       }}
     >
-      <FolderIcon weight="duotone" />
-      <TextInput
+      <FolderIcon aria-hidden="true" />
+      <TextField
+        size="sm"
         ref={field}
-        aria-label={text.newName}
+        label={text.newName}
+        hideLabel
         value={value}
         readOnly={saving}
         autoComplete="off"
@@ -102,7 +105,7 @@ export function InlineRename({ name = '', locale, saving, error, onCancel, onSav
         }}
       />
       <IconButton
-        size="small"
+        size="xs"
         disabled={saving}
         aria-label={name ? text.save : text.confirm}
         type="submit"
@@ -111,7 +114,7 @@ export function InlineRename({ name = '', locale, saving, error, onCancel, onSav
         <CheckIcon />
       </IconButton>
       <IconButton
-        size="small"
+        size="xs"
         disabled={saving}
         aria-label={text.cancel}
         onClick={() => cancel()}

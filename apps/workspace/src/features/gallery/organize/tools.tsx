@@ -1,136 +1,29 @@
-import { useEffect, useState } from 'react'
+import { useRef, useState } from 'react'
 import { Dialog } from '@base-ui/react/dialog'
-import { FunnelSimpleIcon } from '@phosphor-icons/react/dist/csr/FunnelSimple'
 import { TagIcon } from '@phosphor-icons/react/dist/csr/Tag'
 import { CheckSquareIcon } from '@phosphor-icons/react/dist/csr/CheckSquare'
-import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGlass'
-import { request } from '@gofurry/account/client'
+import { XIcon } from '@phosphor-icons/react/dist/csr/X'
+import { DotsThreeIcon } from '@phosphor-icons/react/dist/csr/DotsThree'
+import { SortAscendingIcon } from '@phosphor-icons/react/dist/csr/SortAscending'
+import { Button, IconButton, type IconButtonProps } from '../../../ui/actions/Actions'
+import { Toolbar, ToolbarGroup } from '../../../ui/components/PageHeader'
+import { SearchField } from '../../../ui/fields/SearchField'
+import { Menu, MenuItem, MenuRadioGroup, MenuRadioItem } from '../../../ui/floating/Menu'
+import { Tooltip } from '../../../ui/floating/Tooltip'
+import { activeFilters, FilterChips, FilterPanel } from './Filters'
+import styles from './Tools.module.scss'
 import { FolderPicker } from '../folders/FolderPicker'
 import { root } from '../folders/folders'
 import { galleryText } from '../folders/gallery-text'
-import { imageText } from '../images/image-text'
 import { organizeText } from './organize-text'
-import { initialFilters, sorts, problem } from './organize'
+import { sorts, problem } from './organize'
 import { TagPicker, Failure, type ToolProps } from './tags'
 import { bytes } from '../uploads/bytes'
 import type { Picture } from '../images/images'
 
-const orientations = ['landscape', 'portrait', 'square'] as const
-const formats = ['jpeg', 'png', 'webp', 'avif']
 const operations = ['add_tags', 'remove_tags', 'move', 'delete'] as const
 type Operation = (typeof operations)[number]
-type Panel = { kind: 'filters' } | { kind: 'manage' } | { kind: Operation; rows: Picture[] }
-
-function Suggest({
-  collection,
-  locale,
-  field,
-  value,
-  set,
-}: ToolProps & { field: 'author' | 'host'; value: string; set: (value: string) => void }) {
-  const text = organizeText[locale]
-  const [choices, show] = useState<string[]>([])
-  const [failed, fail] = useState(false)
-  const { tag, sessionChanged } = collection.gallery
-  useEffect(() => {
-    if (!tag) return
-    const op = new AbortController()
-    const timer = setTimeout(async () => {
-      try {
-        const result = await request<{ values: string[] }>(
-          'gallery/images/options?' + new URLSearchParams({ field, q: value }),
-          { signal: op.signal, headers: { 'X-GoFurry-Session': tag } },
-        )
-        if (!op.signal.aborted) {
-          show(result.values)
-          fail(false)
-        }
-      } catch (error) {
-        if (!op.signal.aborted && !sessionChanged(error)) fail(true)
-      }
-    }, 250)
-    return () => {
-      clearTimeout(timer)
-      op.abort()
-    }
-  }, [field, value, tag])
-  return (
-    <label>
-      {text[field]}
-      <input
-        type="search"
-        autoComplete="off"
-        list={field}
-        value={value}
-        placeholder={text.any}
-        onChange={e => set(e.target.value)}
-      />
-      <datalist id={field}>
-        {choices.map(v => (
-          <option key={v} value={v} />
-        ))}
-      </datalist>
-      {failed && <span role="alert">{text.optionError}</span>}
-    </label>
-  )
-}
-
-function Filters(props: ToolProps & { close: () => void }) {
-  const { collection, locale, close } = props
-  const text = organizeText[locale]
-  const [draft, set] = useState(collection.filters)
-  return (
-    <form
-      onSubmit={e => {
-        e.preventDefault()
-        collection.setFilters({ ...draft, author: draft.author.trim(), host: draft.host.trim() })
-        close()
-      }}
-    >
-      <div className="filter-grid">
-        {(['author', 'host'] as const).map(field => (
-          <Suggest
-            key={field}
-            {...props}
-            field={field}
-            value={draft[field]}
-            set={value => set({ ...draft, [field]: value })}
-          />
-        ))}
-        <label>
-          {imageText[locale].format}
-          <select value={draft.mime} onChange={e => set({ ...draft, mime: e.target.value })}>
-            <option value="">{text.any}</option>
-            {formats.map(type => (
-              <option key={type} value={'image/' + type}>
-                {type.toUpperCase()}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          {text.orientation}
-          <select value={draft.orientation} onChange={e => set({ ...draft, orientation: e.target.value })}>
-            <option value="">{text.any}</option>
-            {orientations.map(key => (
-              <option key={key} value={key}>
-                {text[key]}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-      <TagPicker {...props} ids={draft.tags} change={tags => set({ ...draft, tags })} />
-      <small>{text.match}</small>
-      <footer>
-        <button type="button" onClick={() => set(initialFilters)}>
-          {text.reset}
-        </button>
-        <button type="submit">{text.apply}</button>
-      </footer>
-    </form>
-  )
-}
+type Panel = { kind: 'manage' } | { kind: Operation; rows: Picture[] }
 
 function Batch(
   props: ToolProps & {
@@ -224,97 +117,135 @@ function Batch(
   )
 }
 
-export function Tools(props: ToolProps) {
+function ToolIcon(props: IconButtonProps) {
+  return (
+    <Tooltip label={props['aria-label']}>
+      <IconButton {...props} />
+    </Tooltip>
+  )
+}
+
+export function Tools({ width, ...props }: ToolProps & { width: number }) {
   const { collection, locale } = props
-  const { term, setTerm, filters, setFilters, sort, setSort, selection, library, page } = collection
+  const { term, setTerm, sort, setSort, selection, page } = collection
   const text = organizeText[locale],
     labels = galleryText[locale]
   const [panel, open] = useState<Panel>()
   const [busy, lock] = useState(false)
+  const button = useRef<HTMLButtonElement>(null)
   const close = () => open(undefined)
   const rows = page.images.filter(row => selection.picked.has(row.id))
   const count = rows.length
   const label = (kind: Panel['kind']) => (kind === 'move' || kind === 'delete' ? labels[kind] : text[kind])
-  const keys = (['author', 'host', 'orientation', 'mime'] as const).filter(key => filters[key])
-  const active = keys.length + filters.tags.length
+  const items = activeFilters(props)
+  const select = selection.active ? text.exit : text.select
+  const sortName = text.sort + ' · ' + text[sort as (typeof sorts)[number]]
+  const toggle = () => selection.reset(!selection.active)
+  const disabled = count === 0 || count > 100
+  const small = width < 520
   return (
     <>
-      <div className="tool-row search-tools">
-        <label className="search-field">
-          <MagnifyingGlassIcon />
-          <input
-            type="search"
+      <Toolbar label={text.toolbar} className={styles.tools}>
+        <ToolbarGroup className={styles.query}>
+          <SearchField
+            className={styles.search}
             aria-label={text.search}
             placeholder={text.search}
-            autoComplete="off"
+            clearLabel={text.clear}
             value={term}
-            onChange={e => setTerm(e.target.value)}
+            onValueChange={setTerm}
+            loading={collection.loading && !page.images.length}
+            autoComplete="off"
           />
-          {term && (
-            <button aria-label={text.clear} onClick={() => setTerm('')}>
-              ×
-            </button>
+          <FilterPanel {...props} button={button} compact={small} count={items.length} />
+          <Menu
+            label={text.sort}
+            trigger={
+              <ToolIcon aria-label={sortName}>
+                <SortAscendingIcon />
+              </ToolIcon>
+            }
+          >
+            <MenuRadioGroup value={sort} onValueChange={value => setSort(value)}>
+              {sorts.map(key => (
+                <MenuRadioItem key={key} value={key} label={text[key]} />
+              ))}
+            </MenuRadioGroup>
+          </Menu>
+        </ToolbarGroup>
+        <ToolbarGroup className={styles.commands}>
+          {small ? (
+            <ToolIcon aria-label={select} aria-pressed={selection.active} onClick={toggle}>
+              {selection.active ? <XIcon /> : <CheckSquareIcon />}
+            </ToolIcon>
+          ) : (
+            <Button
+              variant="ghost"
+              icon={selection.active ? <XIcon /> : <CheckSquareIcon />}
+              aria-pressed={selection.active}
+              onClick={toggle}
+            >
+              {select}
+            </Button>
           )}
-        </label>
-        <button onClick={() => open({ kind: 'filters' })}>
-          <FunnelSimpleIcon />
-          {text.filters}
-        </button>
-        <select aria-label={text.sort} value={sort} onChange={e => setSort(e.target.value)}>
-          {sorts.map(key => (
-            <option key={key} value={key}>
-              {text[key]}
-            </option>
-          ))}
-        </select>
-        <button onClick={() => open({ kind: 'manage' })}>
-          <TagIcon />
-          {text.manage}
-        </button>
-        <button aria-pressed={selection.active} onClick={() => selection.reset(!selection.active)}>
-          <CheckSquareIcon />
-          {selection.active ? text.exit : text.select}
-        </button>
-      </div>
-      {active > 0 && (
-        <div className="tool-row applied">
-          {keys.map(key => (
-            <button key={key} onClick={() => setFilters({ ...filters, [key]: '' })}>
-              {key === 'orientation'
-                ? text[filters.orientation as (typeof orientations)[number]]
-                : key === 'mime'
-                  ? filters.mime.slice(6).toUpperCase()
-                  : text[key] + ' · ' + filters[key]}{' '}
-              ×
-            </button>
-          ))}
-          {filters.tags.map(id => (
-            <button
-              key={id}
-              onClick={() => setFilters({ ...filters, tags: filters.tags.filter(item => item !== id) })}
-            >
-              {library.tags.find(row => row.id === id)?.name ?? text.tags} ×
-            </button>
-          ))}
-          <button onClick={() => setFilters(initialFilters)}>{text.reset}</button>
-        </div>
-      )}
+          <Menu
+            label={text.more}
+            align="end"
+            trigger={
+              <ToolIcon aria-label={text.more}>
+                <DotsThreeIcon />
+              </ToolIcon>
+            }
+          >
+            <MenuItem label={text.manage} icon={<TagIcon />} onClick={() => open({ kind: 'manage' })} />
+          </Menu>
+        </ToolbarGroup>
+      </Toolbar>
+      <FilterChips {...props} items={items} button={button} limit={small ? 1 : width < 680 ? 2 : 3} />
       {selection.active && (
-        <div className="tool-row selection-bar">
+        <div className={styles.batch} role="group" aria-label={text.batch}>
           <strong aria-live="polite">{text.count(count)}</strong>
-          <small role={count > 100 ? 'alert' : undefined}>{text.max}</small>
-          <button onClick={selection.all}>{text.all}</button>
-          <button onClick={() => selection.reset(true)}>{text.clearAll}</button>
-          {operations.map(kind => (
-            <button
-              key={kind}
-              disabled={count === 0 || count > 100}
-              data-danger={kind === 'delete'}
-              onClick={() => open({ kind, rows })}
+          {count > 100 && <span role="alert">{text.max}</span>}
+          <Button size="sm" variant="ghost" onClick={selection.all}>
+            {text.all}
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => selection.reset(true)}>
+            {text.clearAll}
+          </Button>
+          {width < 720 ? (
+            <Menu
+              label={text.batch}
+              align="end"
+              trigger={
+                <ToolIcon aria-label={text.batch}>
+                  <DotsThreeIcon />
+                </ToolIcon>
+              }
             >
-              {label(kind)}
-            </button>
-          ))}
+              {operations.map(kind => (
+                <MenuItem
+                  key={kind}
+                  disabled={disabled}
+                  tone={kind === 'delete' ? 'danger' : 'neutral'}
+                  label={label(kind)}
+                  onClick={() => open({ kind, rows })}
+                />
+              ))}
+            </Menu>
+          ) : (
+            operations.map(kind => (
+              <Button
+                key={kind}
+                size="sm"
+                variant="ghost"
+                disabled={disabled}
+                tone={kind === 'delete' ? 'danger' : 'neutral'}
+                onClick={() => open({ kind, rows })}
+              >
+                {label(kind)}
+              </Button>
+            ))
+          )}
         </div>
       )}
       {panel && (
@@ -333,9 +264,7 @@ export function Tools(props: ToolProps) {
                   ×
                 </Dialog.Close>
               </div>
-              {panel.kind === 'filters' ? (
-                <Filters {...props} close={close} />
-              ) : panel.kind === 'manage' ? (
+              {panel.kind === 'manage' ? (
                 <TagPicker {...props} manage create />
               ) : (
                 <Batch {...props} panel={panel} close={close} busy={busy} lock={lock} />

@@ -1,40 +1,12 @@
 .uploads {
-  margin: 20px 0 8px;
+  margin: 0 0 var(--gap-12);
   font-size: 13px;
   color: var(--text-secondary);
-  .drop,
   li {
     display: flex;
     align-items: center;
     gap: 10px;
     flex-wrap: wrap;
-  }
-  .drop {
-    padding: 12px 16px;
-    border: 1px dashed var(--divider);
-    background: var(--rail);
-    border-radius: var(--radius-medium);
-    &[data-over='true'] {
-      border-color: var(--accent);
-      background: var(--selected);
-    }
-    > button {
-      background: var(--selected);
-      color: var(--accent);
-      padding: 0 12px;
-      gap: 7px;
-    }
-    svg {
-      width: 18px;
-      height: 18px;
-    }
-    span {
-      overflow-wrap: anywhere;
-    }
-  }
-  .space {
-    margin-inline-start: auto;
-    font-variant-numeric: tabular-nums;
   }
   ul {
     list-style: none;
@@ -68,9 +40,6 @@
     accent-color: var(--accent);
   }
   @media (max-width: 640px) {
-    .space {
-      width: 100%;
-    }
     li > bdi {
       flex-basis: 100%;
     }

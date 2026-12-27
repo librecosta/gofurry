@@ -85,21 +85,27 @@ export function useGalleryDrag(gallery: GalleryState, locale: Locale) {
     let target: HTMLElement | null = null
     let opened = false
 
+    const destination = (el: HTMLElement | null) =>
+      el?.dataset.directory ?? el?.dataset.breadcrumbId ?? el?.dataset.treeId
+    const closedBranch = '[role=treeitem][aria-expanded=false]'
     function hit() {
       const under = document.elementFromPoint(px, py)
-      const next = under?.closest<HTMLElement>('[data-directory], [data-folder-rail]') ?? null
+      const next =
+        under?.closest<HTMLElement>(
+          '[data-directory], [data-breadcrumb-id], [data-tree-id], [data-folder-rail]',
+        ) ?? null
       if (next !== target) {
         target?.removeAttribute('data-drop')
         clearTimeout(timer)
         target = next
-        const id = next?.dataset.directory
+        const id = destination(next)
         const ok = !!id && allowed(id)
         setInvalid(!!id && !ok)
         if (next && id) {
           next.dataset.drop = ok ? 'valid' : 'invalid'
-          if (tree.children.has(id) && !gallery.expanded.has(id) && next.matches('.branch')) {
+          if (tree.children.has(id) && next.dataset.treeId && next.querySelector(closedBranch)) {
             timer = window.setTimeout(() => {
-              if (next.querySelector('[aria-expanded="false"]')) gallery.toggle(id)
+              if (next.querySelector(closedBranch)) gallery.toggle(id)
             }, 550)
           }
         } else if (next && !opened) {
@@ -121,7 +127,7 @@ export function useGalleryDrag(gallery: GalleryState, locale: Locale) {
           Math.max(0, py + 16 + el.offsetHeight > innerHeight ? py - el.offsetHeight - 16 : py + 16) + 'px'
       }
       const under = hit()
-      const scroller = under?.closest<HTMLElement>('[data-sidebar-scroll],main')
+      const scroller = under?.closest<HTMLElement>('[data-sidebar-scroll],main > [data-axis] > [role=region]')
       if (scroller) {
         const rect = scroller.getBoundingClientRect()
         if (py < rect.top + 36) scroller.scrollTop -= 9
@@ -173,7 +179,7 @@ export function useGalleryDrag(gallery: GalleryState, locale: Locale) {
       px = event.clientX
       py = event.clientY
       hit()
-      const id = target?.dataset.directory
+      const id = destination(target)
       cancel()
       if (!id || !allowed(id)) return
       const write =

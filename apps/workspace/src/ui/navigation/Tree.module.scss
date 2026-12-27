@@ -11,14 +11,14 @@
   --indent: 14px;
   --caret-width: var(--control-xs);
   --step-limit: 5;
-  padding: var(--gap-8) var(--gap-12);
+  padding: var(--tree-padding, var(--gap-8) var(--gap-12));
 }
 .branch,
 .inline {
   --inset: calc(min(var(--depth), var(--step-limit)) * var(--indent));
 }
 .inline {
-  padding-inline-start: calc(var(--inset) + var(--gap-2) + var(--caret-width));
+  padding-inline-start: min(35%, calc(var(--inset) + var(--gap-2) + var(--caret-width)));
   padding-block: var(--gap-2);
 }
 .check {
@@ -127,6 +127,14 @@
   width: var(--icon-16);
   height: var(--icon-16);
   margin-inline-end: var(--gap-6);
+}
+.editor {
+  inline-size: 100%;
+  padding-inline-start: min(35%, var(--inset));
+}
+.caption a {
+  color: inherit;
+  text-decoration: none;
 }
 .caption {
   white-space: nowrap;

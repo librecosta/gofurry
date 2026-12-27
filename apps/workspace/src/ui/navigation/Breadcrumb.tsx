@@ -11,6 +11,8 @@ export type BreadcrumbProps = {
   label: string
   items: readonly BreadcrumbItem[]
   current?: string
+  /** The current resource already has a heading outside the path. */
+  ancestorsOnly?: boolean
   overflowLabel?: string
   onNavigate?: Navigate
   className?: string
@@ -65,6 +67,7 @@ function PathNode({
     return (
       <a
         href={item.href}
+        data-breadcrumb-id={item.id}
         download={item.download}
         target={item.target}
         className={styles.node}
@@ -86,6 +89,7 @@ export function Breadcrumb({
   label,
   items,
   current,
+  ancestorsOnly = false,
   overflowLabel = 'Show ancestors',
   onNavigate,
   className,
@@ -119,7 +123,11 @@ export function Breadcrumb({
         <span className={styles.separator} />
         <span className={styles.more} />
         {path.map((item, i) => (
-          <span className={styles.node} key={i} data-current={i === path.length - 1 || undefined}>
+          <span
+            className={styles.node}
+            key={i}
+            data-current={(!ancestorsOnly && i === path.length - 1) || undefined}
+          >
             {item.icon && <span className={styles.icon} />}
             {item.label}
           </span>
@@ -162,7 +170,11 @@ export function Breadcrumb({
                   )}
                 </Menu>
               ) : (
-                <PathNode item={item} current={i === path.length - 1} onNavigate={onNavigate} />
+                <PathNode
+                  item={item}
+                  current={!ancestorsOnly && i === path.length - 1}
+                  onNavigate={onNavigate}
+                />
               )}
             </li>
           )

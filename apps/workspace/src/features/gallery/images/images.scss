@@ -2,7 +2,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin: 14px 0 22px;
+  margin: 0 0 var(--gap-12);
   align-items: flex-start;
   > button {
     position: relative;
@@ -15,8 +15,22 @@
       position: absolute;
       inset: 0;
     }
-    &:hover {
-      box-shadow: 0 0 0 2px var(--accent);
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: black;
+      opacity: 0;
+      transition: opacity var(--motion-fast) var(--ease-out);
+    }
+    @media (hover: hover) and (pointer: fine) {
+      &:hover::after {
+        opacity: 0.06;
+      }
+    }
+    &[aria-pressed='true']::after {
+      opacity: 0.14;
     }
   }
 }
@@ -42,16 +56,6 @@
     display: block;
     margin: auto;
     color: var(--link);
-  }
-}
-.page-actions {
-  text-align: center;
-  color: var(--text-secondary);
-  > button,
-  span button {
-    background: var(--rail);
-    padding-inline: 16px;
-    color: var(--text);
   }
 }
 .viewer {

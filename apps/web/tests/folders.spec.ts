@@ -42,7 +42,7 @@ test('one folder tree follows create, history, rename, move and recursive deleti
   const modal = page.getByRole('dialog')
   const field = main.getByRole('textbox', { name: 'Folder name' })
   const heading = (name: string) => main.getByRole('heading', { level: 1, name, exact: true })
-  const card = (name: string) => main.locator('.cards').getByRole('link', { name, exact: true })
+  const card = (name: string) => main.locator('[data-folders]').getByRole('link', { name, exact: true })
   async function create(name: string) {
     await main.getByRole('button', { name: 'New folder' }).click()
     await field.fill(name)
@@ -58,16 +58,20 @@ test('one folder tree follows create, history, rename, move and recursive deleti
   await expect(field).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(field).toHaveCount(0)
-  await expect(heading('Gallery')).toBeFocused()
+  await expect(heading('All images')).toBeFocused()
   expect(folders).toHaveLength(0)
   await create('Foxes')
   await expect(page).toHaveURL('/workspace/gallery/?folder=root')
   await create('Sketches')
   await card('Foxes').click()
   await create('Winter')
-  await side.getByRole('button', { name: 'Collapse Foxes' }).click()
+  const foxes = side.getByRole('treeitem', { name: 'Foxes', exact: true })
+  await expect(foxes).toHaveAttribute('aria-expanded', 'true')
+  await foxes.locator('[data-disclosure]').click()
+  await expect(foxes).toHaveAttribute('aria-expanded', 'false')
   await expect(side.getByText('Winter')).toHaveCount(0)
-  await side.getByRole('button', { name: 'Expand Foxes' }).click()
+  await foxes.press('ArrowRight')
+  await expect(foxes).toHaveAttribute('aria-expanded', 'true')
   await side.getByRole('link', { name: 'Winter' }).click()
   const url = page.url()
   await page.reload()
@@ -86,7 +90,8 @@ test('one folder tree follows create, history, rename, move and recursive deleti
   await modal.getByRole('button', { name: 'Sketches', exact: true }).click()
   await modal.getByRole('button', { name: 'Move', exact: true }).click()
   const crumbs = page.getByRole('navigation', { name: 'Folder path' })
-  await expect(crumbs.getByRole('link')).toHaveText(['Root', 'Sketches', 'Snow'])
+  await expect(crumbs.getByRole('link')).toHaveText(['Root', 'Sketches'])
+  await expect(heading('Snow')).toBeVisible()
   await expect(side.getByRole('link', { name: 'Snow' })).toHaveAttribute('aria-current', 'page')
   await crumbs.getByRole('link', { name: 'Sketches' }).click()
   await expect(card('Snow')).toBeVisible()
@@ -133,7 +138,7 @@ test('mobile folder errors and session replacement discard the old tree and draf
     channel.close()
   })
   await expect(page).toHaveURL('/workspace/gallery/?folder=root')
-  await expect(page.getByText('还没有文件夹')).toBeVisible()
+  await expect(page.getByRole('heading', { name: '文件夹为空' })).toBeVisible()
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await page.getByRole('button', { name: '导航' }).click()
   await expect(page.getByText('私有目录')).toHaveCount(0)
@@ -214,6 +219,7 @@ test('inline names handle composition, blur, cancellation and edits after server
   await field.fill('白狼')
   await field.blur()
   await expect(side.getByRole('link', { name: '白狼' })).toBeVisible()
+  await side.getByRole('treeitem', { name: 'Studio', exact: true }).hover()
   await side.getByRole('button', { name: 'Folder actions Studio' }).click()
   await page.getByRole('menuitem', { name: 'Rename' }).click()
   await expect(field).toBeFocused()
@@ -250,7 +256,8 @@ test('folder drops guard cycles, depth and same parents, expand on dwell and sup
   const side = page.getByRole('complementary'),
     main = page.getByRole('main')
   const link = (name: string) => side.getByRole('link', { name, exact: true })
-  const card = (name: string) => main.locator('.cards').getByRole('link', { name, exact: true })
+  const card = (name: string) => main.locator('[data-folders]').getByRole('link', { name, exact: true })
+  await side.getByRole('treeitem', { name: 'Art', exact: true }).hover()
   await side.getByRole('button', { name: 'Folder actions Art' }).click()
   await page.getByRole('menuitem', { name: 'Move' }).click()
   const modal = page.getByRole('dialog')
@@ -296,7 +303,7 @@ test('a folder drag near the sidebar edge scrolls without navigation or a write'
     return r.fulfill({ json: { folders } })
   })
   await page.goto('/workspace/gallery/?folder=root')
-  const source = page.locator('.cards a').first()
+  const source = page.locator('[data-folders] a').first()
   await source.hover()
   const scroller = page.locator('[data-sidebar-scroll]')
   const rect = (await scroller.boundingBox())!
@@ -360,4 +367,76 @@ test.describe('touch folder management', () => {
     await expect(main.getByRole('link', { name: 'Ocean' })).toHaveCount(0)
     expect(changes).toEqual([{ name: 'Ocean' }, { parent_id: 'q' }])
   })
+})
+
+test('deep links expose parent links, tree context commands and keyboard editing', async ({ page }) => {
+  const folders = [
+    { id: 'a', name: 'Autumn', parent_id: null },
+    { id: 'b', name: 'Evening', parent_id: 'a' },
+  ]
+  await page.route(endpoint, route => {
+    expect(route.request().method()).toBe('GET')
+    return route.fulfill({ json: { folders } })
+  })
+  await page.goto('/workspace/gallery/?folder=b')
+  const main = page.getByRole('main')
+  const tree = page.getByRole('tree')
+  const node = tree.getByRole('treeitem', { name: 'Evening', exact: true })
+  await expect(main.getByRole('heading', { name: 'Evening' })).toBeVisible()
+  await page.reload()
+  await expect(main.getByRole('link', { name: 'Autumn' })).toHaveAttribute(
+    'href',
+    '/workspace/gallery/?folder=a',
+  )
+  await expect(main.getByRole('link', { name: 'Root' })).toHaveAttribute(
+    'href',
+    '/workspace/gallery/?folder=root',
+  )
+  await expect(main.getByRole('link', { name: 'Evening' })).toHaveCount(0)
+  await node.click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'New subfolder' }).click()
+  const field = tree.getByRole('textbox', { name: 'Folder name' })
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  await expect(field).toBeFocused()
+  await field.press('Escape')
+  await node.press('Shift+F10')
+  await page.getByRole('menuitem', { name: 'Rename' }).press('Enter')
+  await expect(field).toBeFocused()
+  await expect(field).toHaveValue('Evening')
+  await field.press('Escape')
+  await expect(node).toBeFocused()
+  await node.press('ArrowLeft')
+  await expect(tree.getByRole('treeitem', { name: 'Autumn', exact: true })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(main.getByRole('heading', { name: 'Autumn' })).toBeVisible()
+  await expect(main.getByText('This folder is empty')).toHaveCount(0)
+  await page.goBack()
+  await expect(main.getByRole('heading', { name: 'Evening' })).toBeVisible()
+})
+
+test('long paths and active folders fit a narrow header without losing actions', async ({ page }) => {
+  const folders = Array.from({ length: 16 }, (_, i) => ({
+    id: 'f' + i,
+    parent_id: i ? 'f' + (i - 1) : null,
+    name: 'Seascapes and sunsets '.repeat(2) + i,
+  }))
+  await page.route(endpoint, r => r.fulfill({ json: { folders } }))
+  await page.goto('/workspace/gallery/?folder=f15')
+  const main = page.getByRole('main')
+  const title = main.getByRole('heading', { level: 1 })
+  await expect(title).toHaveText(folders[15].name)
+  for (const width of [1280, 960, 841, 390, 360]) {
+    await page.setViewportSize({ width, height: 680 })
+    await expect(main.getByRole('button', { name: 'Show ancestors' })).toBeVisible()
+    await expect(title).toBeInViewport()
+    await expect(main.locator('header').getByRole('button', { name: 'Upload images' })).toBeInViewport({
+      ratio: 1,
+    })
+    const region = main.getByRole('region')
+    await expect.poll(() => region.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
+    expect((await title.boundingBox())!.width).toBeGreaterThan(32)
+  }
+  await main.getByRole('button', { name: 'Show ancestors' }).click()
+  await page.getByRole('menuitem', { name: folders[8].name, exact: true }).click()
+  await expect(title).toHaveText(folders[8].name)
 })

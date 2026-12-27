@@ -27,6 +27,7 @@ import styles from './Tree.module.scss'
 export type TreeNode = {
   id: string
   label: string
+  href?: string
   icon?: Icon
   openIcon?: Icon
   disabled?: boolean
@@ -42,6 +43,10 @@ export type TreeHandle = { focus: (id?: string) => void }
 export type TreeProps = {
   ref?: Ref<TreeHandle>
   selection?: boolean
+  /** Use an enclosing scrollport, for example inside SidebarNavigation. */
+  embedded?: boolean
+  inlineEdit?: { id: string; content: ReactNode }
+  onItemPointerDown?: (event: PointerEvent<HTMLDivElement>, id: string) => void
   inlineChild?: { parent: string; content: ReactNode }
   label: string
   items: readonly TreeNode[]
@@ -92,6 +97,10 @@ export function Tree(props: TreeProps) {
     const row = rows.current.get(id)
     if (!row) return
     if (moveFocus) row.focus({ preventScroll: true })
+    if (props.embedded) {
+      row.scrollIntoView({ block: 'nearest' })
+      return
+    }
     const view = viewport.current!
     const bounds = view.getBoundingClientRect()
     const box = row.getBoundingClientRect()
@@ -172,6 +181,7 @@ export function Tree(props: TreeProps) {
         <TreeItem
           key={id}
           item={item}
+          editor={props.inlineEdit?.id === id ? props.inlineEdit.content : undefined}
           level={level}
           position={index + 1 + offset}
           total={entries.length + offset}
@@ -193,7 +203,7 @@ export function Tree(props: TreeProps) {
           onKeyDown={event => navigate(event, entry)}
           onActivate={() => onActivate(id)}
           onToggle={() => toggle(id)}
-          onPointerDown={event => startDrag(event, id)}
+          onPointerDown={event => (props.onItemPointerDown ?? startDrag)(event, id)}
         >
           {inline || children ? (
             <>
@@ -217,31 +227,41 @@ export function Tree(props: TreeProps) {
     })
   }
 
+  const content = (
+    <div
+      className={styles.items}
+      role="none"
+      onBlurCapture={event => {
+        // A menu command can reparent its trigger before Base UI returns focus.
+        if (event.relatedTarget && !event.relatedTarget.closest('[role=menu]')) focused.current = null
+      }}
+    >
+      {renderItems(roots)}
+    </div>
+  )
   return (
     <TooltipProvider>
-      <ScrollArea
-        as="tree"
-        ref={viewport}
-        label={label}
-        className={[styles.tree, className].filter(Boolean).join(' ')}
-      >
-        <div
-          className={styles.items}
-          role="none"
-          onBlurCapture={event => {
-            // A menu command can reparent its trigger before Base UI returns focus.
-            if (event.relatedTarget && !event.relatedTarget.closest('[role=menu]')) focused.current = null
-          }}
-        >
-          {renderItems(roots)}
+      {props.embedded ? (
+        <div ref={viewport} role="tree" aria-label={label} className={className}>
+          {content}
         </div>
-      </ScrollArea>
+      ) : (
+        <ScrollArea
+          as="tree"
+          ref={viewport}
+          label={label}
+          className={[styles.tree, className].filter(Boolean).join(' ')}
+        >
+          {content}
+        </ScrollArea>
+      )}
     </TooltipProvider>
   )
 }
 
 export type TreeItemProps = {
   item: TreeNode
+  editor?: ReactNode
   level: number
   position: number
   total: number
@@ -260,6 +280,7 @@ export type TreeItemProps = {
 
 export function TreeItem({
   item,
+  editor,
   level,
   position,
   total,
@@ -280,14 +301,29 @@ export function TreeItem({
   const actions = item.disabled ? undefined : commands
   const { label, id, disabled, unselectable } = item
   const reason = typeof unselectable === 'string' && !disabled ? unselectable : undefined
-  const [caption, clipped] = useClippedLabel(label, disabled)
+  const [caption, clipped] = useClippedLabel(label, disabled || !!editor)
   const open = !!children
   const branch = open || !!item.children?.length
   const Icon = open && item.openIcon ? item.openIcon : item.icon
   const Caret = open ? CaretDownIcon : CaretRightIcon
   const captionText = (
     <span ref={caption} className={styles.caption}>
-      {label}
+      {item.href && !disabled && !unselectable ? (
+        <a
+          href={item.href}
+          draggable={false}
+          tabIndex={-1}
+          aria-current={current ? 'page' : undefined}
+          onClick={event => {
+            if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) event.stopPropagation()
+            else event.preventDefault()
+          }}
+        >
+          {label}
+        </a>
+      ) : (
+        label
+      )}
     </span>
   )
   const content = (
@@ -354,7 +390,11 @@ export function TreeItem({
           if (event.currentTarget.contains(event.target)) onFocus(event.target)
         }}
       >
-        {actions ? (
+        {editor ? (
+          <div role="treeitem" aria-label={label} aria-level={level} className={styles.editor}>
+            {editor}
+          </div>
+        ) : actions ? (
           <>
             <ContextMenu label={actions.label} trigger={content}>
               {actions.children}

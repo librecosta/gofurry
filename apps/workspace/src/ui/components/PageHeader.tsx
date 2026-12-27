@@ -11,6 +11,7 @@ type Group = { children: ReactNode; className?: string; label?: string }
 export function PageHeader({
   title,
   as: Heading = 'h2',
+  headingTabIndex,
   count,
   extra,
   description,
@@ -19,6 +20,7 @@ export function PageHeader({
 }: {
   title: string
   as?: 'h1' | 'h2' | 'h3' | 'h4'
+  headingTabIndex?: -1
   count?: ReactNode
   extra?: ReactNode
   description?: ReactNode
@@ -30,7 +32,7 @@ export function PageHeader({
     <header className={[styles.header, className].filter(Boolean).join(' ')}>
       <div className={styles.copy}>
         <div className={styles.line}>
-          <Heading className={styles.heading}>
+          <Heading tabIndex={headingTabIndex} className={styles.heading}>
             <Tooltip label={title} disabled={!clipped}>
               <span ref={ref}>{title}</span>
             </Tooltip>

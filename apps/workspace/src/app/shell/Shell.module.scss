@@ -77,14 +77,6 @@
   grid-template-columns: auto minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   min-block-size: 0;
-  // Keep the gallery main as the native scroll and drag target.
-  > main:global(.gallery),
-  > main[data-legacy-content] {
-    min-inline-size: 0;
-    min-block-size: 0;
-    overflow: auto;
-    overscroll-behavior: contain;
-  }
 }
 .sidebar {
   inline-size: var(--column);

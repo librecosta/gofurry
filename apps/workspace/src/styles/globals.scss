@@ -11,7 +11,7 @@
 
 // Preserve the original gallery control defaults, including portalled surfaces.
 // Shared components and new pages opt into their own styles.
-$existing-controls: '.gallery, .library, .editor, .viewer, .popup';
+$existing-controls: '.photos, .uploads, .editor, .viewer, .popup';
 
 * {
   box-sizing: border-box;
@@ -46,7 +46,7 @@ p {
   outline-offset: 2px;
 }
 // Text controls use one border. Actions keep a separate keyboard indicator.
-:where(.editor, .metadata, .search-tools, .viewer) :is(input:not([type='checkbox']), textarea, select):focus {
+:where(.editor, .metadata, .viewer) :is(input:not([type='checkbox']), textarea, select):focus {
   outline: 0;
 }
 @media (forced-colors: active) {
@@ -146,39 +146,11 @@ bdi {
     color: var(--accent);
   }
 }
-main:where(.gallery),
 :where([data-legacy-content]) {
   flex: 1;
   display: flex;
   flex-direction: column;
   padding: 23px var(--page-inline);
-}
-:where(.gallery) .message {
-  text-align: center;
-  margin: auto;
-  padding: 32px 0 max(52px, 13vh);
-  h1,
-  h2 {
-    font-size: 20px;
-    font-weight: 640;
-    line-height: 1.4;
-    letter-spacing: -0.45px;
-  }
-  p {
-    margin: 7px auto 0;
-    color: var(--text-secondary);
-    max-width: 38ch;
-    line-height: 1.6;
-  }
-  button {
-    margin-top: 22px;
-    padding: 0 26px;
-    color: var(--surface);
-    background: var(--text);
-    &:hover {
-      opacity: 0.85;
-    }
-  }
 }
 .prints {
   display: block;
@@ -201,26 +173,17 @@ main:where(.gallery),
   }
 }
 @media (max-height: 640px) {
-  :where(.gallery) .message {
-    padding-block: 16px;
-  }
   .prints {
     display: none;
   }
 }
 
 @media (max-width: 840px) {
-  main:where(.gallery),
   :where([data-legacy-content]) {
     padding-block: var(--space-6);
   }
 }
 @media (max-width: 600px) {
-  @media (min-height: 641px) {
-    :where(.gallery) .message {
-      padding-bottom: max(40px, 10vh);
-    }
-  }
   .prints {
     width: 164px;
   }

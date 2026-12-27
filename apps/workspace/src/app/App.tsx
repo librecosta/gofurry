@@ -93,11 +93,12 @@ function Session({
   const { locale } = preferences
   const { gallery, visited } = useRoute()
   const menu = useAccountMenu({ account, preferences, href })
-  const page = (navigation: Navigation, content: ReactNode, showTree = false) => (
+  const page = (navigation: Navigation, content: ReactNode, showTree = false, footer?: ReactNode) => (
     <Shell
       preferences={showTree ? { ...preferences, collapsed: false } : preferences}
       account={menu}
       navigation={navigation}
+      navigationFooter={footer}
     >
       {content}
     </Shell>
@@ -138,6 +139,7 @@ function Session({
                 refresh={account.refresh}
                 locale={locale}
                 active={gallery}
+                scrollBehavior={preferences.scrollBehavior}
                 page={page}
               />
             </Suspense>

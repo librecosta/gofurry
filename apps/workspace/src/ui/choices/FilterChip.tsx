@@ -34,7 +34,13 @@ export function FilterChip(props: FilterChipProps) {
   if (props.onRemove) {
     if (!props.removeLabel.trim()) throw new Error('A removable filter requires a removal label')
     return (
-      <span className={classes} data-size={size} data-disabled={disabled || undefined} data-removable="">
+      <span
+        className={classes}
+        data-size={size}
+        data-disabled={disabled || undefined}
+        data-removable=""
+        title={label}
+      >
         {content}
         <BaseButton
           type="button"

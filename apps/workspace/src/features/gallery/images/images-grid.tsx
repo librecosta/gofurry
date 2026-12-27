@@ -1,49 +1,88 @@
-import { useContext, type ReactNode } from 'react'
+import { useContext, type ReactElement } from 'react'
 import { DragContext } from '../Drag'
-import type { Locale } from '../../../i18n/preferences'
+import { copy, type Locale } from '../../../i18n/preferences'
 import { galleryText } from '../folders/gallery-text'
 import { imageText } from './image-text'
-import type { GalleryState } from '../folders/folders'
-import { ImageLinks, useImages } from './images'
+import { Button } from '../../../ui/actions/Actions'
+import { EmptyState, ErrorState } from '../../../ui/feedback/States'
+import { LoadingState } from '../../../ui/feedback/Loading'
+import { LoadMore } from '../../../ui/feedback/LoadMore'
+import { FolderIcon } from '@phosphor-icons/react/dist/csr/Folder'
+import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGlass'
+import { Prints } from '../../../ui/prints'
+import { initialFilters } from '../organize/organize'
+import type { Collection } from './images'
 import { Viewer } from './viewer'
 import { SignedImage } from './signed-image'
-import { Tools } from '../organize/tools'
 import { organizeText } from '../organize/organize-text'
 import './images.scss'
 import '../organize/organize.scss'
 
-export function Images({
-  gallery,
-  links,
-  revision,
-  refresh,
-  locale,
-  children,
-}: {
-  gallery: GalleryState
-  links: ImageLinks
-  revision: number
-  refresh: () => void
-  locale: Locale
-  children: ReactNode
-}) {
+type Props = { collection: Collection; locale: Locale; upload: ReactElement }
+
+function Empty({ collection, locale, upload }: Props) {
+  const { gallery, filtered, term, filters } = collection
+  const text = organizeText[locale]
+  const labels = galleryText[locale]
+  if (filtered) {
+    const conditions = Object.values(filters).some(value => value.length)
+    return (
+      <EmptyState
+        heading="h2"
+        live="polite"
+        title={text.none}
+        icon={<MagnifyingGlassIcon />}
+        description={text.tryAgain}
+        actions={
+          <Button
+            onClick={() => {
+              collection.setTerm('')
+              collection.setFilters(initialFilters)
+            }}
+          >
+            {term.trim() ? (conditions ? text.clearBoth : text.clear) : text.clearFilters}
+          </Button>
+        }
+      />
+    )
+  }
+  if (gallery.action?.kind === 'create') return null
+  if (gallery.current)
+    return gallery.tree.children.has(gallery.current) ? null : (
+      <EmptyState heading="h2" title={labels.empty} description={labels.hint} icon={<FolderIcon />} />
+    )
+  return (
+    <EmptyState
+      heading="h2"
+      variant="illustrated"
+      title={copy[locale].empty}
+      illustration={<Prints />}
+      description={copy[locale].hint}
+      actions={upload}
+    />
+  )
+}
+
+export function Images(props: Props) {
+  const { collection, locale } = props
   const start = useContext(DragContext)
-  const collection = useImages(gallery, links, revision, refresh)
   const { page, loading, failed, notice, index, select, load, selection } = collection
   const text = imageText[locale]
   return (
     <>
-      <Tools collection={collection} locale={locale} />
       {notice && <p role="status">{text[notice]}</p>}
-      {!loading &&
-        !failed &&
-        !page.images.length &&
-        (collection.filtered ? (
-          <p className="message" role="status">
-            {organizeText[locale].none}
-          </p>
+      {!page.images.length &&
+        (loading ? (
+          <LoadingState centered label={text.loading} />
+        ) : failed ? (
+          <ErrorState
+            heading="h2"
+            live="assertive"
+            title={text.failed}
+            actions={<Button onClick={() => void load()}>{galleryText[locale].retry}</Button>}
+          />
         ) : (
-          children
+          <Empty {...props} />
         ))}
       {page.images.length > 0 && (
         <div className="photos">
@@ -77,17 +116,13 @@ export function Images({
           })}
         </div>
       )}
-      <div className="page-actions">
-        {loading ? (
-          <span role="status">{text.loading}</span>
-        ) : failed ? (
-          <span role="alert">
-            {text.failed} <button onClick={() => load(page.next_cursor)}>{galleryText[locale].retry}</button>
-          </span>
-        ) : (
-          page.next_cursor && <button onClick={() => load(page.next_cursor)}>{text.more}</button>
-        )}
-      </div>
+      {!!page.images.length && (page.next_cursor || failed || loading) && (
+        <LoadMore
+          state={loading ? 'loading' : failed ? 'error' : 'idle'}
+          onLoadMore={collection.loadMore}
+          locale={locale}
+        />
+      )}
       {index >= 0 && <Viewer collection={collection} image={page.images[index]} locale={locale} />}
     </>
   )

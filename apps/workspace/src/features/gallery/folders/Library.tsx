@@ -1,0 +1,97 @@
+import { useContext, useMemo, useRef } from 'react'
+import { FolderIcon } from '@phosphor-icons/react/dist/csr/Folder'
+import { FolderOpenIcon } from '@phosphor-icons/react/dist/csr/FolderOpen'
+import { FolderPlusIcon } from '@phosphor-icons/react/dist/csr/FolderPlus'
+import { ImagesSquareIcon } from '@phosphor-icons/react/dist/csr/ImagesSquare'
+import { IconButton } from '../../../ui/actions/Actions'
+import { Tooltip } from '../../../ui/floating/Tooltip'
+import { NavGroup, NavItem, NavSectionHeader } from '../../../ui/navigation/SidebarNavigation'
+import { Tree, type TreeHandle, type TreeNode } from '../../../ui/navigation/Tree'
+import { DragContext } from '../Drag'
+import { GalleryRail } from '../GalleryRail'
+import { commands, link, NameEditor, type FolderProps } from './FolderActions'
+import { path, root } from './folders'
+import { galleryText } from './gallery-text'
+import styles from './Folders.module.scss'
+
+export function Library(props: FolderProps & { compact: boolean; expand?: () => void }) {
+  const { gallery, locale, compact, expand, close } = props
+  const { action, current, tree } = gallery
+  const text = galleryText[locale]
+  const start = useContext(DragContext)
+  const place = close ? 'drawer' : 'tree'
+  const draft = action && 'place' in action && action.place === place ? action : undefined
+  const treeRef = useRef<TreeHandle>(null)
+  const editor = draft && (
+    <NameEditor
+      {...props}
+      restoreFocus={() =>
+        treeRef.current?.focus(draft.kind === 'rename' ? draft.folder.id : (draft.parent ?? root))
+      }
+    />
+  )
+  const items = useMemo(() => {
+    function branch(id: string, label: string): TreeNode {
+      return {
+        id,
+        label,
+        icon: FolderIcon,
+        openIcon: FolderOpenIcon,
+        href: path(id),
+        children: tree.children.get(id)?.map(row => branch(row.id, row.name)),
+      }
+    }
+    return [branch(root, text.root)]
+  }, [tree, text])
+  const all = link(props, null)
+  if (compact) return <GalleryRail locale={locale} inFolder={current !== null} all={all} expand={expand} />
+  return (
+    <NavGroup>
+      <NavItem {...all} label={text.all} icon={ImagesSquareIcon} current={current === null} />
+      <NavSectionHeader
+        title={text.folders}
+        action={
+          <Tooltip label={text.create}>
+            <IconButton
+              size="xs"
+              aria-label={text.create}
+              disabled={!gallery.loaded || gallery.saving}
+              onClick={() => gallery.open({ kind: 'create', parent: gallery.folder?.id ?? null, place })}
+            >
+              <FolderPlusIcon />
+            </IconButton>
+          </Tooltip>
+        }
+      />
+      {gallery.loaded && (
+        <Tree
+          ref={treeRef}
+          embedded
+          className={styles.navigation}
+          label={text.folders}
+          items={items}
+          current={current ?? undefined}
+          expanded={gallery.expanded}
+          onExpandedChange={gallery.setExpanded}
+          onActivate={id => {
+            gallery.navigate(id)
+            close?.()
+          }}
+          inlineChild={
+            draft?.kind === 'create' ? { parent: draft.parent ?? root, content: editor } : undefined
+          }
+          inlineEdit={draft?.kind === 'rename' ? { id: draft.folder.id, content: editor } : undefined}
+          onRename={id => {
+            const folder = tree.byId.get(id)
+            if (folder) gallery.open({ kind: 'rename', place, folder })
+          }}
+          onItemPointerDown={(event, id) => {
+            const folder = tree.byId.get(id)
+            if (folder) start(event, { folder })
+          }}
+          actions={({ id }) => commands(props, place, tree.byId.get(id))}
+        />
+      )}
+    </NavGroup>
+  )
+}

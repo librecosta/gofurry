@@ -197,7 +197,7 @@ Use [Button and IconButton](../apps/workspace/src/ui/actions/Actions.tsx) for op
 ### Application shell
 
 - [Shell](../apps/workspace/src/app/shell/Shell.tsx) owns the fixed 56 px header, aligned brand column and independent scroll regions. Above 840 px use the desktop sidebar. At 840 px and below use the left Drawer for navigation and cross-product links. Keep the brand link named when only the symbol is visible.
-- Apply scoped foundations to the header, sidebar, migrated main regions and portals. Keep legacy gallery controls local, with its main scroll element and drag targets intact. Keep the session-keyed queue outside the active gallery view.
+- Apply scoped foundations to the header, sidebar, migrated main regions and portals. Use one ScrollArea for private gallery content. Keep the title above the sticky Toolbar and AppliedFilters. Feed the embedded Tree, ancestor links and folder cards from the same directory snapshot and pointer drag controller. Restrict legacy styles to the remaining resource controls and dialogs. Keep the session-keyed queue outside the active gallery view.
 - Open the same Preferences Popover from the guest gear or after the account Menu finishes closing. Apply [device preferences](../docs/workspace.md) immediately. Use the PageHeader alone on Overview. Read scroll behavior in the page layout and leave the Gallery demo independent.
 
 ### Sidebar navigation

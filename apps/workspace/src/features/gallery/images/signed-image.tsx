@@ -25,8 +25,7 @@ export function SignedImage({ collection, image, locale, use }: { use: Exclude<U
           observer.disconnect()
         }
       },
-      // Desktop scrolls inside main, mobile in the document. Apply the preload margin only once.
-      'scrollMargin' in IntersectionObserver.prototype ? { scrollMargin: '160px' } : { rootMargin: '160px' },
+      { root: ref.current?.closest('main > [data-axis] > [role=region]'), rootMargin: '160px' },
     )
     observer.observe(ref.current!)
     return () => observer.disconnect()

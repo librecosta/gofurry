@@ -79,6 +79,7 @@ async function setup(page: Page, count = 3) {
       },
     })
   })
+  await page.route('**/images/options?*', r => r.fulfill({ json: { values: [] } }))
   await page.route(edge + '**', r => {
     reads.push(new URL(r.request().url()).pathname)
     expect(r.request().headers().referer).toBeUndefined()
@@ -163,7 +164,7 @@ test('move from all images, filter folder and delete with confirmation', async (
   await button(page, 'Delete').click()
   await expect(dialog).toHaveCount(0)
   await expect(page.getByText('This folder is empty')).toBeVisible()
-  await expect(page.locator('.space')).toContainText('304')
+  await expect(page.getByRole('complementary')).toContainText('304')
 })
 test('mobile grid defers distant thumbnails and exposes image details', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 680 })
@@ -219,8 +220,9 @@ test('debounced search, scoped filters, reset and fresh cursors', async ({ page 
   await button(page, 'Filters').click()
   const dialog = page.getByRole('dialog')
   await dialog.getByLabel('Author').fill('Sky')
-  await dialog.getByLabel('Format').selectOption('image/png')
-  await dialog.getByLabel('Orientation').selectOption('landscape')
+  await dialog.getByRole('combobox', { name: 'Format' }).click()
+  await page.getByRole('option', { name: 'PNG' }).click()
+  await dialog.getByRole('radio', { name: 'Landscape' }).click()
   await button(page, 'Apply filters').click()
   await expect(button(page, 'Lake 2.png')).toHaveCount(0)
   await expect
@@ -234,16 +236,17 @@ test('debounced search, scoped filters, reset and fresh cursors', async ({ page 
   await button(page, 'Expand sidebar').click()
   await expect(page.getByText('1 selected')).toBeVisible()
   await expect(search).toHaveValue('Lake')
-  await expect(page.locator('.applied')).toContainText('Sky')
+  await expect(page.getByRole('group', { name: 'Applied filters' })).toContainText('Sky')
   expect(queries).toHaveLength(count)
-  await page.getByLabel('Sort by').selectOption('name_desc')
-  await expect(page.locator('.selection-bar')).toHaveCount(0)
+  await page.getByRole('button', { name: /Sort by/ }).click()
+  await page.getByRole('menuitemradio', { name: 'Filename Z–A' }).click()
+  await expect(page.getByRole('group', { name: 'Batch actions' })).toHaveCount(0)
   await expect.poll(() => queries.at(-1)?.get('sort')).toBe('name_desc')
   expect(queries.at(-1)?.has('cursor')).toBe(false)
-  await button(page, 'Reset filters').click()
+  await button(page, 'Clear filters').click()
   await search.fill('nothing')
   await expect(page.getByText('No matching images')).toBeVisible()
-  await button(page, 'Clear search').click()
+  await page.getByRole('group', { name: 'Image tools' }).getByRole('button', { name: 'Clear search' }).click()
   await expect(button(page, 'Lake 0.png')).toBeVisible()
   await page.getByRole('complementary').getByRole('link', { name: 'Alpine' }).click()
   await search.fill('Lake')
@@ -282,25 +285,30 @@ test('add a private tag while editing metadata, filter by it and manage the libr
   await expect(modal.getByText('雲')).toBeVisible()
   await button(page, 'Close preview').click()
   await expect(page.locator('.photos button')).toHaveCount(3)
-  await button(page, 'Manage tags').click()
+  await button(page, 'More actions').click()
+  await page.getByRole('menuitem', { name: 'Manage tags' }).click()
   await button(page, 'Rename').click()
   await modal.getByLabel('Tag name').fill('Cloud')
   await button(page, 'Save').click()
   await expect(modal.getByText('Cloud')).toBeVisible()
   await button(page, 'Close').click()
   await button(page, 'Filters').click()
-  await modal.getByRole('checkbox', { name: 'Cloud' }).check()
+  await modal.getByRole('combobox', { name: 'Tags' }).click()
+  await page.getByRole('option', { name: 'Cloud' }).click()
+  await page.keyboard.press('Escape')
+  await expect(modal).toBeVisible()
   const query = page.waitForRequest(r => new URL(r.url()).searchParams.get('tags') === 'sky')
   await button(page, 'Apply filters').click()
   await query
-  await button(page, 'Manage tags').click()
+  await button(page, 'More actions').click()
+  await page.getByRole('menuitem', { name: 'Manage tags' }).click()
   await button(page, 'Delete').click()
   await expect(modal.getByText(/Remove this tag/)).toBeVisible()
   await button(page, 'Delete').click()
   await expect(modal.getByText('No matching tags')).toBeVisible()
   await button(page, 'Close').click()
   expect(library).toHaveLength(0)
-  await expect(page.locator('.applied')).toHaveCount(0)
+  await expect(page.getByRole('group', { name: 'Applied filters' })).toHaveCount(0)
 })
 
 test('range and touch selection send one atomic batch, preserve across pages, clear on switch', async ({
@@ -330,33 +338,34 @@ test('range and touch selection send one atomic batch, preserve across pages, cl
   expect(calls[0]).toMatchObject({ action: 'add_tags', image_ids: ['0', '2'], tag_ids: ['tag'] })
   await page.setViewportSize({ width: 360, height: 720 })
   for (const name of ['Remove tags', 'Move', 'Delete']) {
-    await button(page, 'Select images').click()
+    await button(page, 'Select').click()
     await button(page, 'Select loaded').click()
     await expect(page.getByText('2 selected')).toBeVisible()
-    await button(page, name).click()
+    await button(page, 'Batch actions').click()
+    await page.getByRole('menuitem', { name, exact: true }).click()
     if (name === 'Move') await modal.getByRole('button', { name: 'Alpine', exact: true }).click()
     if (name === 'Remove tags') await modal.getByRole('checkbox').check()
     if (name === 'Delete') await expect(modal.getByText(/delete 2 images/)).toBeVisible()
     await modal.getByRole('button', { name }).click()
     await expect(modal).toHaveCount(0)
-    await expect(page.locator('.selection-bar')).toHaveCount(0)
+    await expect(page.getByRole('group', { name: 'Batch actions' })).toHaveCount(0)
   }
   expect(calls).toHaveLength(4)
   expect(calls[1]).toMatchObject({ action: 'remove_tags', tag_ids: ['tag'] })
   expect(calls[2]).toMatchObject({ action: 'move', folder_id: 'album' })
   expect(calls[3]).toMatchObject({ action: 'delete', image_ids: ['0', '1'] })
-  await button(page, 'Select images').click()
+  await button(page, 'Select').click()
   await button(page, 'Lake 0.png').click()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360)
   await switchAccount()
-  await expect(page.locator('.selection-bar')).toHaveCount(0)
+  await expect(page.getByRole('group', { name: 'Batch actions' })).toHaveCount(0)
 })
 
 test('do not truncate more than 100 loaded selections', async ({ page }) => {
   await setup(page, 101)
   await button(page, 'Load more').click()
   await expect(page.locator('.photos button')).toHaveCount(101)
-  await button(page, 'Select images').click()
+  await button(page, 'Select').click()
   await button(page, 'Select loaded').click()
   await expect(page.getByText('101 selected')).toBeVisible()
   await expect(button(page, 'Delete')).toBeDisabled()
@@ -397,7 +406,7 @@ test('late searches cannot replace new results and a stale batch can refresh', a
   await button(page, 'Refresh gallery').click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.locator('.photos button')).toHaveCount(2)
-  await expect(page.locator('.selection-bar')).toHaveCount(0)
+  await expect(page.getByRole('group', { name: 'Batch actions' })).toHaveCount(0)
 })
 
 test('download requests an attachment grant only on explicit action', async ({ page }) => {
@@ -426,14 +435,16 @@ test('desktop gallery scroll loads distant images without moving the header or f
   expect(reads.length).toBeLessThan(30)
   const next = button(page, 'Lake 40.png')
   await next.evaluate(el => {
-    const viewport = el.closest('main')!
+    const viewport = el.closest('[role="region"]')!
     viewport.scrollTop += el.getBoundingClientRect().top - viewport.getBoundingClientRect().bottom - 100
   })
   await expect(next).not.toBeInViewport()
   await expect.poll(() => reads.some(v => v.includes('/40/thumbnail'))).toBe(true)
   await button(page, 'Lake 59.png').scrollIntoViewIfNeeded()
   await expect.poll(() => reads.some(v => v.includes('/59/thumbnail'))).toBe(true)
-  expect(await page.getByRole('main').evaluate(el => el.scrollTop)).toBeGreaterThan(0)
+  expect(
+    await page.getByRole('region', { name: 'Private gallery' }).evaluate(el => el.scrollTop),
+  ).toBeGreaterThan(0)
   expect(await page.evaluate(() => window.scrollY)).toBe(0)
   expect((await header.boundingBox())?.y).toBe(0)
   expect(await toggle.boundingBox()).toEqual(before)
@@ -459,17 +470,24 @@ test('internal image moves use only the dragged selection and never the external
   const side = page.getByRole('complementary')
   const alpine = side.getByRole('link', { name: 'Alpine' })
   const img = (i: number) => button(page, 'Lake ' + i + '.png')
-  await img(0).dragTo(page.locator('.drop'))
+  await img(0).dragTo(page.locator('main header'))
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await button(page, 'Load more').click()
   await img(0).click({ modifiers: ['Control'] })
   await img(1).click()
-  await img(2).dragTo(alpine)
+  await expect(page.getByText('2 selected')).toBeVisible()
+  await img(2).hover()
+  await page.mouse.down()
+  await alpine.hover()
+  await expect(page.getByText('Drop images here')).toHaveCount(0)
+  await page.mouse.up()
   await expect.poll(() => writes.length).toBe(1)
   expect(writes[0]).toMatchObject({ method: 'PATCH', body: { folder_id: 'album' } })
-  await expect(page.locator('.selection-bar')).toHaveCount(0)
-  await img(0).click({ modifiers: ['Control'] })
+  await expect(page.getByRole('group', { name: 'Batch actions' })).toHaveCount(0)
+  await expect(img(2)).toHaveCount(0)
+  await img(0).click({ modifiers: ['Meta'] })
   await img(1).click()
+  await expect(page.getByText('2 selected')).toBeVisible()
   await img(0).dragTo(alpine)
   await expect.poll(() => writes.length).toBe(2)
   expect(writes[1]).toMatchObject({
@@ -477,7 +495,7 @@ test('internal image moves use only the dragged selection and never the external
     body: { action: 'move', image_ids: ['0', '1'], folder_id: 'album' },
   })
   await side.getByRole('link', { name: 'Root' }).click()
-  await img(0).dragTo(page.locator('.cards a'))
+  await img(0).dragTo(page.locator('[data-folders] a'))
   await expect.poll(() => writes.length).toBe(3)
   await alpine.click()
   await button(page, 'Collapse sidebar').click()
@@ -517,4 +535,238 @@ test('a temporary rail tree restores its preference on Escape and a failed image
   await expect(page.getByRole('alert')).toBeVisible()
   await button(page, 'Lake 0.png').click()
   await expect(page.getByRole('dialog').locator('img')).toBeVisible()
+})
+
+test('the gallery fits the shell and switches sticky bands without repeating a query', async ({ page }) => {
+  const reads: string[] = []
+  page.on('request', req => {
+    if (new URL(req.url()).pathname.endsWith('/gallery/images')) reads.push(req.url())
+  })
+  await setup(page, 60)
+  const main = page.getByRole('main')
+  const title = main.getByRole('heading', { name: 'All images' })
+  const tools = main.getByRole('group', { name: 'Image tools' })
+  const viewport = main.getByRole('region', { name: 'Private gallery' })
+  for (const width of [1920, 1280, 841, 840, 390, 960]) {
+    await page.setViewportSize({ width, height: 650 })
+    await expect(button(page, width > 840 ? 'Collapse sidebar' : 'Navigation')).toBeVisible()
+    await expect(button(page, 'Select')).toBeInViewport()
+    await expect
+      .poll(() =>
+        tools.evaluate(el => {
+          const r = el.getBoundingClientRect()
+          return (
+            [...el.querySelectorAll('input,button')].every(item => {
+              const box = item.getBoundingClientRect()
+              return box.left >= r.left && box.right <= r.right && box.top >= r.top && box.bottom <= r.bottom
+            }) && r.height < 55
+          )
+        }),
+      )
+      .toBe(true)
+    expect(await viewport.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
+    expect(
+      await page.evaluate(() => [
+        document.documentElement.scrollWidth - innerWidth,
+        document.documentElement.scrollHeight - innerHeight,
+      ]),
+    ).toEqual([0, 0])
+  }
+  await expect(main).toHaveAttribute('data-scrolling-mode', 'pinned')
+  const firstY = await title.evaluate(el => el.getBoundingClientRect().top)
+  const toolsY = await tools.evaluate(el => el.getBoundingClientRect().top)
+  expect(toolsY).toBeGreaterThan(100)
+  expect(toolsY).toBeLessThan(140)
+  const inset = await page.locator('.photos').evaluate(el => el.getBoundingClientRect().top - 56)
+  expect(inset).toBeGreaterThanOrEqual(110)
+  expect(inset).toBeLessThanOrEqual(130)
+  await button(page, 'Select').click()
+  await button(page, 'Lake 0.png').click()
+  await viewport.evaluate(el => {
+    el.scrollTop = 700
+  })
+  await expect.poll(() => title.evaluate(el => el.getBoundingClientRect().top)).toBe(firstY)
+  expect(await tools.evaluate(el => el.getBoundingClientRect().top)).toBe(toolsY)
+  await button(page, 'User menu').press('Enter')
+  await page.getByRole('menuitem', { name: 'Preferences' }).press('Enter')
+  await page.getByRole('radio', { name: 'Compact' }).click()
+  await page.keyboard.press('Escape')
+  await expect(main).toHaveAttribute('data-scrolling-mode', 'compact')
+  await expect(title).not.toBeInViewport()
+  await expect.poll(() => tools.evaluate(el => el.getBoundingClientRect().top)).toBe(56)
+  expect(await viewport.evaluate(el => el.scrollTop)).toBe(700)
+  await expect(page.getByText('1 selected')).toBeVisible()
+  await viewport.evaluate(el => {
+    el.scrollTop = 0
+  })
+  await expect.poll(() => title.evaluate(el => el.getBoundingClientRect().top)).toBe(firstY)
+  await page.setViewportSize({ width: 960, height: 250 })
+  await button(page, 'Lake 59.png').scrollIntoViewIfNeeded()
+  await expect(button(page, 'Lake 59.png')).toBeInViewport()
+  expect(reads).toHaveLength(1)
+})
+
+test('filter edits are staged, tag chips are independent and every sort keeps the query', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 960, height: 720 })
+  await setup(page)
+  await page.route('**/api/v1/gallery/tags', route =>
+    route.fulfill({
+      json: {
+        tags: [
+          { id: 'a', name: 'Night' },
+          { id: 'b', name: 'Plants' },
+        ],
+      },
+    }),
+  )
+  await page.goto('/workspace/gallery/?folder=root')
+  await expect(button(page, 'Lake 0.png')).toBeVisible()
+  const queries: URLSearchParams[] = []
+  await page.route('**/gallery/images?*', route => {
+    queries.push(new URL(route.request().url()).searchParams)
+    return route.fallback()
+  })
+  const input = page.getByRole('searchbox')
+  await input.dispatchEvent('compositionstart')
+  await input.fill('山')
+  await expect(button(page, 'Lake 0.png')).toBeVisible()
+  await input.fill('山水')
+  await input.dispatchEvent('compositionend')
+  await expect.poll(() => queries.length).toBe(1)
+  expect(queries[0].get('q')).toBe('山水')
+  await button(page, 'Filters').click()
+  const dialog = page.getByRole('dialog', { name: 'Filter images' })
+  expect(await dialog.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
+  expect(
+    await dialog
+      .getByRole('radio')
+      .evaluateAll(options => options.every(el => el.scrollWidth === el.clientWidth)),
+  ).toBe(true)
+  await dialog.getByLabel('Author').fill('draft')
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(dialog).toHaveCount(0)
+  await button(page, 'Filters').click()
+  await expect(dialog.getByLabel('Author')).toHaveValue('')
+  await dialog.getByLabel('Source host').fill('x.com')
+  await dialog.getByRole('combobox', { name: 'Tags' }).click()
+  for (const name of ['Night', 'Plants']) await page.getByRole('option', { name }).click()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByText('Match all selected tags')).toBeVisible()
+  expect(queries).toHaveLength(1)
+  await button(page, 'Apply filters').click()
+  await expect.poll(() => queries.at(-1)?.get('tags')).toBe('a,b')
+  await button(page, 'Filters · 3').click()
+  await button(page, 'Reset').click()
+  await expect(dialog.getByLabel('Source host')).toHaveValue('')
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  expect(queries).toHaveLength(2)
+  await button(page, 'Remove Night').click()
+  await expect.poll(() => queries.at(-1)?.get('tags')).toBe('b')
+  for (const [name, sort] of [
+    ['Oldest first', 'oldest'],
+    ['Filename A–Z', 'name_asc'],
+    ['Filename Z–A', 'name_desc'],
+    ['Largest first', 'size_desc'],
+    ['Smallest first', 'size_asc'],
+    ['Newest first', ''],
+  ]) {
+    await page.getByRole('button', { name: /Sort by/ }).click()
+    await page.getByRole('menuitemradio', { name }).click()
+    await expect
+      .poll(() => Object.fromEntries(queries.at(-1)!))
+      .toEqual({ folder: 'root', q: '山水', host: 'x.com', tags: 'b', ...(sort ? { sort } : {}) })
+  }
+  await button(page, 'Clear filters').click()
+  await expect.poll(() => Object.fromEntries(queries.at(-1)!)).toEqual({ folder: 'root', q: '山水' })
+  await expect(input).toHaveValue('山水')
+})
+
+test.describe('mobile gallery controls', () => {
+  test.use({
+    hasTouch: true,
+    viewport: { width: 390, height: 760 },
+    locale: 'zh-CN',
+    colorScheme: 'dark',
+    reducedMotion: 'reduce',
+  })
+  test('the navigation and filter drawers remain usable with touch', async ({ page }) => {
+    await setup(page)
+    const drawer = page.getByRole('dialog')
+    await button(page, '导航').tap()
+    await expect(drawer.getByRole('meter', { name: '存储空间' })).toBeVisible()
+    await drawer.getByRole('link', { name: '根目录' }).tap()
+    await expect(drawer).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: '根目录' })).toBeVisible()
+    await button(page, '筛选').tap()
+    await expect(drawer).toBeVisible()
+    await drawer.getByRole('radio', { name: '竖图' }).tap()
+    await drawer.getByRole('combobox', { name: '格式' }).tap()
+    await page.getByRole('option', { name: 'WebP' }).tap()
+    await expect(drawer.getByRole('button', { name: '应用筛选' })).toBeInViewport()
+    expect(await drawer.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
+    await button(page, '应用筛选').tap()
+    await expect(drawer).toHaveCount(0)
+    await expect(button(page, '筛选 · 2')).toBeVisible()
+    await button(page, '另有 1 项筛选').tap()
+    await button(page, '移除WEBP').tap()
+    await expect(button(page, '筛选 · 1')).toBeVisible()
+    await button(page, '选择').tap()
+    await button(page, 'Lake 0.png').tap()
+    await button(page, '批量操作').tap()
+    await expect(page.getByRole('menuitem', { name: '移动' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0)
+  })
+})
+
+test('page and tag failures retry independently and an empty query can clear both conditions', async ({
+  page,
+}) => {
+  await setup(page)
+  const cursors: (string | null)[] = []
+  let tags = 0
+  await page.route('**/api/v1/gallery/tags', r => (++tags === 1 ? r.fulfill({ status: 503 }) : r.fallback()))
+  await page.route('**/api/v1/gallery/images**', r => {
+    const url = new URL(r.request().url())
+    if (!url.pathname.endsWith('/images')) return r.fallback()
+    cursors.push(url.searchParams.get('cursor'))
+    if ([1, 3].includes(cursors.length)) return r.fulfill({ status: 503 })
+    if (url.searchParams.has('author')) return r.fulfill({ json: { images: [], next_cursor: null } })
+    return r.fallback()
+  })
+  await page.reload()
+  const main = page.getByRole('main')
+  await expect(main.getByText('Could not load images.')).toBeVisible()
+  await expect(main.getByText('Your gallery is empty')).toHaveCount(0)
+  await button(page, 'Retry').click()
+  await expect(main.locator('header')).toContainText('2+')
+  await button(page, 'Load more').click()
+  await expect(main.getByText('Could not load more items')).toBeVisible()
+  await expect(button(page, 'Lake 1.png')).toBeVisible()
+  await button(page, 'Retry').click()
+  await expect(page.locator('.photos button')).toHaveCount(3)
+  expect(cursors).toEqual([null, null, '2', '2'])
+  await button(page, 'Filters').click()
+  const panel = page.getByRole('dialog', { name: 'Filter images' })
+  await panel.getByRole('button', { name: 'Retry' }).click()
+  await expect(panel.getByText('Could not load tags.')).toHaveCount(0)
+  await panel.getByRole('button', { name: 'Cancel' }).click()
+  await expect(page.locator('.photos button')).toHaveCount(3)
+  expect(cursors).toHaveLength(4)
+  expect(tags).toBe(2)
+  await page.getByRole('searchbox').fill('river')
+  await expect(button(page, 'Load more')).toBeVisible()
+  await button(page, 'Filters').click()
+  await panel.getByLabel('Author').fill('Cloud')
+  await button(page, 'Apply filters').click()
+  await expect(main.getByText('No matching images')).toBeVisible()
+  await expect(main.getByRole('button', { name: 'Upload images' })).toHaveCount(1)
+  await button(page, 'Clear search and filters').click()
+  await expect(page.getByRole('searchbox')).toHaveValue('')
+  await expect(button(page, 'Filters')).toBeVisible()
+  await expect(button(page, 'Lake 0.png')).toBeVisible()
 })

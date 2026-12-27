@@ -185,6 +185,7 @@ export type SidebarNavigationProps = {
   collapsed?: boolean
   onCollapsedChange?: (collapsed: boolean) => void
   toggleLabels?: ToggleLabels
+  footer?: ReactNode
   className?: string
 }
 
@@ -200,6 +201,7 @@ export function SidebarNavigation({
   collapsed = false,
   onCollapsedChange,
   toggleLabels,
+  footer,
   className,
 }: SidebarNavigationProps) {
   const id = useId()
@@ -258,6 +260,7 @@ export function SidebarNavigation({
               {children}
             </div>
           </ScrollArea>
+          {!collapsed && footer}
           {onCollapsedChange && (
             <div className={styles.footer}>
               <SidebarToggle

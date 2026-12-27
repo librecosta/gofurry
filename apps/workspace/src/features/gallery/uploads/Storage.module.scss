@@ -1,0 +1,27 @@
+.storage {
+  display: grid;
+  inline-size: 100%;
+  gap: var(--gap-4);
+  color: var(--text-secondary);
+  font: var(--font-caption);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  > div:first-child:not([role]) {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    column-gap: var(--gap-6);
+  }
+  strong {
+    color: var(--danger);
+  }
+  @media (min-width: 841px) {
+    padding: var(--gap-8) var(--gap-16);
+  }
+  @media (max-height: 380px) {
+    > span {
+      display: none;
+    }
+  }
+}

@@ -20,7 +20,8 @@
     color: var(--danger);
   }
 }
-:global([data-directory][data-drop]) {
+:global([data-directory][data-drop]),
+:global(a[data-breadcrumb-id][data-drop]) {
   &[data-drop='valid'] {
     background: var(--drop-target);
     color: var(--accent);

@@ -14,7 +14,7 @@ const profile = {
 }
 const variants = ['original', 'thumbnail', 'preview'] as const
 const digest = (b: Buffer) => createHash('sha256').update(b).digest('hex')
-const select = (page: Page) => page.locator('.drop input[type=file]')
+const select = (page: Page) => page.locator('main input[type=file]')
 const confirmUpload = (page: Page, count: number) =>
   page.getByRole('dialog').getByRole('button', { name: 'Upload (' + count + ')', exact: true }).click()
 
@@ -87,7 +87,7 @@ async function fixture(page: Page) {
     await r.fulfill({ json: { variant, receipt: key } })
   })
   await page.goto('/workspace/?folder=album')
-  await expect(page.getByRole('button', { name: 'Upload images' })).toBeEnabled()
+  await expect(page.locator('main header').getByRole('button', { name: 'Upload images' })).toBeEnabled()
   return {
     requests,
     transfers,
@@ -119,7 +119,7 @@ test('process real stills, keep original bytes and destination across navigation
   const files = names.map(file)
   files[0].name = 'incorrect.jpg'
   const picker = page.waitForEvent('filechooser')
-  await page.getByRole('button', { name: 'Upload images' }).click()
+  await page.locator('main header').getByRole('button', { name: 'Upload images' }).click()
   await (await picker).setFiles(files)
   await confirmUpload(page, names.length)
   await page.getByRole('link', { name: 'All images' }).click()
@@ -176,7 +176,7 @@ test('mobile drop, canvas fallback, animation and corrupt files', async ({ page 
   await page.setViewportSize({ width: 340, height: 730 })
   await page.addInitScript(() => Object.defineProperty(window, 'OffscreenCanvas', { value: undefined }))
   await fixture(page)
-  await page.locator('.drop').evaluate(
+  await page.getByRole('main').evaluate(
     (el, bytes) => {
       const dataTransfer = new DataTransfer()
       dataTransfer.items.add(new File([new Uint8Array(bytes)], 'drag.png'))
@@ -296,7 +296,7 @@ test('an active upload outlives the gallery view but never the login', async ({ 
   await f.change()
   await changed
   await page.getByRole('link', { name: 'Private gallery', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Upload images' })).toBeEnabled()
+  await expect(page.locator('main header').getByRole('button', { name: 'Upload images' })).toBeEnabled()
   await expect(page.locator('.uploads li')).toHaveCount(0)
 })
 
@@ -306,7 +306,7 @@ test('review stays local through drop, append, removal, cancellation and destina
   const f = await fixture(page)
   const dialog = page.getByRole('dialog')
   const drop = async (inDialog: boolean, names: string[]) => {
-    await (inDialog ? dialog : page.locator('.drop')).evaluate(
+    await (inDialog ? dialog : page.getByRole('main')).evaluate(
       (el, { bytes, names }) => {
         const dataTransfer = new DataTransfer()
         for (const name of names) dataTransfer.items.add(new File([new Uint8Array(bytes)], name))
@@ -316,7 +316,7 @@ test('review stays local through drop, append, removal, cancellation and destina
     )
   }
   // A link drag can also advertise file data. Never import a private URL as a new image.
-  await page.locator('.drop').evaluate(el => {
+  await page.getByRole('main').evaluate(el => {
     const dataTransfer = new DataTransfer()
     dataTransfer.items.add(new File(['image'], 'private.jpg'))
     dataTransfer.setData('text/uri-list', 'https://example.invalid/image')
@@ -363,7 +363,7 @@ test('review stays local through drop, append, removal, cancellation and destina
   expect(f.requests).toHaveLength(0)
   expect(f.transfers).toHaveLength(0)
   await expect(page.locator('.uploads li')).toHaveCount(0)
-  await expect(page.locator('.space')).toContainText('100 MB available')
+  await expect(page.getByRole('complementary', { includeHidden: true })).toContainText('100 MB available')
   await dialog.getByRole('button', { name: 'Upload (1)' }).dblclick()
   await expect(page.getByText('Uploaded', { exact: true })).toBeVisible()
   expect(f.requests).toHaveLength(1)
@@ -374,4 +374,73 @@ test('review stays local through drop, append, removal, cancellation and destina
   await f.change()
   await expect(dialog).toHaveCount(0)
   expect(f.requests).toHaveLength(1)
+})
+
+test('only external images show the drop target and all entry points wait for review', async ({ page }) => {
+  const fixtureData = await fixture(page)
+  const main = page.getByRole('main')
+  const drop = page.getByText('Drop images here')
+  const dialog = page.getByRole('dialog')
+  const enter = async (kind: string) =>
+    main.evaluate((el, kind) => {
+      const dataTransfer = new DataTransfer()
+      if (kind.startsWith('text/')) dataTransfer.setData(kind, 'https://example.invalid')
+      else dataTransfer.items.add(new File(['data'], 'file', { type: kind }))
+      el.dispatchEvent(new DragEvent('dragenter', { dataTransfer, bubbles: true, cancelable: true }))
+    }, kind)
+  for (const type of ['text/plain', 'text/uri-list', 'application/pdf']) {
+    await enter(type)
+    await expect(drop).toHaveCount(0)
+  }
+  await enter('image/jpeg')
+  await expect(drop).toBeVisible()
+  await expect(page.getByText('Upload to “Winter”')).toBeVisible()
+  await main.locator('header').evaluate(el => {
+    const dataTransfer = new DataTransfer()
+    dataTransfer.items.add(new File(['data'], 'image.png', { type: 'image/png' }))
+    el.dispatchEvent(new DragEvent('dragenter', { dataTransfer, bubbles: true }))
+    el.closest('main')!.dispatchEvent(new DragEvent('dragleave', { dataTransfer, bubbles: true }))
+  })
+  await expect(drop).toBeVisible()
+  await main.locator('header').dispatchEvent('dragleave')
+  await expect(drop).toHaveCount(0)
+  const choose = page.waitForEvent('filechooser')
+  await main.locator('header').getByRole('button', { name: 'Upload images' }).click()
+  const picker = await choose
+  expect(picker.isMultiple()).toBe(true)
+  await picker.setFiles([file('still.png')])
+  await expect(dialog.getByRole('button', { name: 'Upload (1)' })).toBeEnabled()
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(dialog).toHaveCount(0)
+  expect(fixtureData.requests).toEqual([])
+})
+
+test('retrying capacity keeps reserved space separate and uses the queue snapshot', async ({ page }) => {
+  await fixture(page)
+  let reads = 0
+  await page.route('**/api/v1/gallery/storage', r =>
+    ++reads === 1
+      ? r.fulfill({ status: 503 })
+      : r.fulfill({
+          json: {
+            used_bytes: 85000000,
+            reserved_bytes: 15000000,
+            limit_bytes: 100000000,
+            available_bytes: 0,
+          },
+        }),
+  )
+  await page.reload()
+  const side = page.getByRole('complementary')
+  await side.getByRole('button', { name: 'Retry storage' }).click()
+  await expect(side.getByRole('meter', { name: 'Storage' })).toHaveAttribute(
+    'aria-valuetext',
+    /85 MB .*100 MB used.*15 MB reserved/,
+  )
+  await expect(side.getByText('Storage full')).toBeVisible()
+  await page.getByRole('button', { name: 'Collapse sidebar' }).click()
+  await expect(side.getByRole('meter')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Expand sidebar' }).click()
+  await expect(side.getByRole('meter')).toBeVisible()
+  expect(reads).toBe(2)
 })

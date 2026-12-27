@@ -17,7 +17,8 @@ import styles from './Menu.module.scss'
 type PanelProps = { label: string; children: ReactNode; className?: string; keepMounted?: boolean }
 type OpenProps = Pick<Base.Root.Props, 'open' | 'defaultOpen' | 'onOpenChange' | 'onOpenChangeComplete'>
 export type MenuProps = PanelProps &
-  OpenProps & {
+  OpenProps &
+  Pick<Base.Popup.Props, 'finalFocus'> & {
     trigger: ReactElement<{ disabled?: boolean }>
     align?: Base.Positioner.Props['align']
   }
