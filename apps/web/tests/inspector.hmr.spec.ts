@@ -299,7 +299,7 @@ test('reduced motion and zoom keep the rail, reset action and resize handle usab
 
 const dock = (page: Page) => sample(page).locator('aside[data-surface=shell]')
 const tile = (page: Page, i: number) => images(page).locator('button:has(img)').nth(i)
-const pick = (page: Page, i: number) => images(page).getByRole('checkbox').nth(i)
+const pick = (page: Page, i: number) => images(page).locator('[data-resources]').getByRole('checkbox').nth(i)
 const selectMode = (page: Page) => page.getByRole('group', { name: 'Selection actions' })
 const modal = (page: Page) => page.getByRole('dialog')
 const resize = (page: Page, width: number) => page.setViewportSize({ width, height: 800 })
@@ -393,7 +393,7 @@ test('browsing, double click, keyboard, folders and genuine blank space have dis
   await expect(modal(page)).toHaveAccessibleName(/Red Fox/)
   await page.keyboard.press('Escape')
   await expect(first).toBeFocused()
-  await region.getByRole('button', { name: 'Desktop' }).click()
+  await region.getByRole('button', { name: 'Desktop', exact: true }).click()
   await expect(dock(page)).toHaveAccessibleName('Folder information')
   await expect(dock(page)).toContainText('Subfolders2')
   await region
@@ -447,9 +447,9 @@ test('batch selection keeps a separate active image, summary counts and true tag
   await page.keyboard.press('Escape')
   await expect(bar).toContainText('4 selected')
   await bar.getByRole('checkbox').click()
-  await expect(bar).toContainText('18 selected')
+  await expect(bar).toContainText('48 selected')
   await expect(dock(page)).toContainText('Known size')
-  await expect(dock(page)).toContainText('(14 of 15)')
+  await expect(dock(page)).toContainText('(44 of 45)')
   await expect(dock(page)).toContainText('No shared tags')
   await bar.getByRole('checkbox').click()
   await expect(bar).toContainText('0 selected')
@@ -668,7 +668,7 @@ test('media hover stays inside the image, pointer viewing leaves only the detail
   const marker = pick(page, 3)
   const mark = marker.locator('> span')
   const origin = await first.boundingBox()
-  await expect(images(page).locator('[data-resource]')).toHaveCount(18)
+  await expect(images(page).locator('[data-resource]')).toHaveCount(48)
   await expect(first.locator('svg')).toHaveCount(0)
   await expect(marker).toHaveAccessibleName(/Select Red Fox/)
   await expect(marker).toHaveCSS('opacity', '0')
@@ -730,7 +730,7 @@ test('media hover stays inside the image, pointer viewing leaves only the detail
   await expect(selectMode(page)).toHaveCount(0)
 })
 
-test('switching header layouts retains the same grid, selection, scroller and folder surfaces', async ({
+test('switching pinning modes retains the same grid, selection, scroller and folder surfaces', async ({
   page,
 }) => {
   await full(page)
@@ -741,7 +741,7 @@ test('switching header layouts retains the same grid, selection, scroller and fo
   const original = await photos.elementHandles()
   const geometry = () =>
     viewport
-      .locator('button[data-resource],[role=checkbox]')
+      .locator('[data-resources] :is(button[data-resource],[role=checkbox])')
       .evaluateAll(nodes => nodes.map(el => el.getBoundingClientRect().toJSON()))
   const before = await geometry()
   await desktop.hover()
@@ -769,7 +769,7 @@ test('switching header layouts retains the same grid, selection, scroller and fo
   expect(await geometry()).toEqual(before)
   await viewport.evaluate(el => (el.scrollTop = 31))
   const after = await geometry()
-  await page.getByRole('radio', { name: 'B · Two Rows' }).click()
+  await page.getByRole('radio', { name: 'B · Compact on Scroll' }).click()
   expect(await top(viewport)).toBe(31)
   await expect(selectMode(page)).toContainText('5 selected')
   await expect(dock(page)).toHaveAccessibleName('5 selected')
@@ -780,7 +780,7 @@ test('switching header layouts retains the same grid, selection, scroller and fo
     await expect(photos.nth(i)).toHaveCSS('object-fit', 'cover')
     await expect.poll(() => mask(tile(page, i))).toBe('0.14')
   }
-  await page.getByRole('radio', { name: 'A · Single Row' }).click()
+  await page.getByRole('radio', { name: 'A · Fully Pinned' }).click()
   expect(await geometry()).toEqual(after)
   expect(await Promise.all(original.map(img => img.evaluate(el => el.isConnected)))).not.toContain(false)
   await tile(page, 0).dblclick()

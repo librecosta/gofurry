@@ -9,6 +9,9 @@ import {
 import { FolderIcon } from '@phosphor-icons/react/dist/csr/Folder'
 import { ImageIcon } from '@phosphor-icons/react/dist/csr/Image'
 import { bytes } from '../features/gallery/uploads/bytes'
+import { Tooltip } from '../ui/floating/Tooltip'
+import { useClippedLabel } from '../ui/navigation/useClippedLabel'
+import { thumbScale, type ThumbSize } from './ResourceControls'
 import { ResourceToolbar, type ResourceHeaderProps } from './ResourceToolbar'
 import { List, ListItem } from '../ui/display/List'
 import { Checkbox } from '../ui/choices/Choices'
@@ -19,7 +22,33 @@ import type { Preview } from './InspectorDetails'
 import { images, type Resource } from './previews/inspectorResources'
 import styles from './InspectorSample.module.scss'
 
+function FolderName({ name }: { name: string }) {
+  const [label, clipped] = useClippedLabel(name)
+  return (
+    <Tooltip label={name} disabled={!clipped}>
+      <span ref={label}>{name}</span>
+    </Tooltip>
+  )
+}
+
+function Thumbnail({ item }: { item: Resource }) {
+  const [failed, setFailed] = useState(false)
+  return (
+    <span className={styles.thumb}>
+      {item.kind === 'folder' ? (
+        <FolderIcon size={20} />
+      ) : failed ? (
+        <ImageIcon size={20} />
+      ) : (
+        <img src={item.src} width={36} height={36} alt="" draggable={false} onError={() => setFailed(true)} />
+      )}
+    </span>
+  )
+}
+
 type Props = ResourceHeaderProps & {
+  scrollMode: 'pinned' | 'compact'
+  directory: string
   onDetails: (target: ResourceTarget) => void
   onRemove: (id: string) => void
   active?: string
@@ -29,6 +58,8 @@ type Props = ResourceHeaderProps & {
 }
 
 export function InspectorResources({
+  scrollMode,
+  directory,
   onDetails,
   onRemove,
   active,
@@ -47,7 +78,44 @@ export function InspectorResources({
   const single = available.find(row => row.id === active)
   const more = zh ? '项目操作' : 'Item actions'
   const [list, setList] = useState(false)
-  const [thumb, setThumb] = useState(2)
+  const [thumb, setThumb] = useState<ThumbSize>('medium')
+  const { search, filters, order } = header.query
+  useLayoutEffect(() => {
+    if (viewport.current) viewport.current.scrollTop = 0
+  }, [directory, search, filters, order])
+
+  // Discrete layout changes can move an item by many rows. Keep a visible resource
+  // near the same screen position, even when the new row has a different height.
+  const anchor = useRef<{ id: string; top: number; clipped: number } | null>(null)
+  function remember() {
+    const view = viewport.current
+    if (!view || !view.scrollTop) return
+    const start = view.querySelector('[data-resource-tools]')!.getBoundingClientRect().bottom
+    const rows = view.querySelectorAll<HTMLButtonElement>('button[data-resource]:not([hidden] *)')
+    for (const row of rows) {
+      const box = row.getBoundingClientRect()
+      if (box.bottom <= start) continue
+      anchor.current = {
+        id: row.dataset.resource!,
+        top: Math.max(start, box.top),
+        clipped: Math.max(0, start - box.top) / box.height,
+      }
+      break
+    }
+  }
+  useLayoutEffect(() => {
+    const view = viewport.current
+    const saved = anchor.current
+    anchor.current = null
+    if (!view || !saved) return
+    const row = view.querySelector<HTMLElement>(
+      'button[data-resource="' + CSS.escape(saved.id) + '"]:not([hidden] *)',
+    )
+    if (row) {
+      const box = row.getBoundingClientRect()
+      view.scrollTop += (box.top + saved.clipped * box.height - saved.top) / (view.currentCSSZoom || 1)
+    }
+  }, [list, thumb])
   const enter = useRef<HTMLButtonElement>(null)
   const all = useRef<HTMLElement>(null)
   const transfer = useRef(false)
@@ -82,6 +150,24 @@ export function InspectorResources({
       />
     )
   }
+  function primary(item: Resource, events: ResourceEvents) {
+    return {
+      ...events,
+      'data-resource': item.id,
+      'aria-current': (!selecting && active === item.id) || undefined,
+      onDoubleClick: (event: MouseEvent<HTMLButtonElement>) => {
+        if (
+          item.kind === 'image' &&
+          docked &&
+          !selecting &&
+          !event.ctrlKey &&
+          !event.metaKey &&
+          !event.shiftKey
+        )
+          show(item, event.currentTarget)
+      },
+    }
+  }
   function tile(item: Resource, events: ResourceEvents, span?: number) {
     const checked = picked.has(item.id)
     const current = !selecting && active === item.id
@@ -96,25 +182,19 @@ export function InspectorResources({
       >
         {checkbox(item, image)}
         <button
-          {...events}
+          {...primary(item, events)}
           type="button"
-          data-resource={item.id}
           className={styles.resource}
           aria-label={item.name}
-          aria-current={current || undefined}
           aria-pressed={selecting ? checked : undefined}
           onClick={event => activate(item, event)}
-          onDoubleClick={event => {
-            if (image && docked && !selecting && !event.ctrlKey && !event.metaKey && !event.shiftKey)
-              show(item, event.currentTarget)
-          }}
         >
           {image ? (
             <img src={item.src} alt="" width={item.width} height={item.height} draggable={false} />
           ) : (
             <>
               <FolderIcon size={18} aria-hidden="true" />
-              <span>{item.name}</span>
+              <FolderName name={item.name} />
             </>
           )}
         </button>
@@ -130,6 +210,7 @@ export function InspectorResources({
   return (
     <div
       className={styles.center}
+      data-scrolling-mode={scrollMode}
       data-selecting={selecting || undefined}
       data-surface="canvas"
       onKeyDown={event => {
@@ -152,61 +233,71 @@ export function InspectorResources({
         }
       }}
     >
-      <ResourceToolbar
-        {...header}
-        enter={enter}
-        all={all}
-        list={list}
-        setList={setList}
-        thumb={thumb}
-        setThumb={setThumb}
-        onSelection={next => {
-          transfer.current = true
-          if (next) setSelecting(true)
-          else exit()
-        }}
-        moreRef={shortcutRef}
-        onMore={() =>
-          setShortcut(
-            single && shortcutRef.current ? { item: single, button: shortcutRef.current } : undefined,
-          )
-        }
-        resourceActions={
-          shortcut && (
-            <Submenu label={more + ' · ' + shortcut.item.name}>
-              <ResourceCommands {...commands} target={shortcut} />
-            </Submenu>
-          )
-        }
-      />
       <ScrollArea ref={viewport} className={styles.content} label={zh ? '图片区域' : 'Images'}>
-        {showList && (
-          <div className={styles.resources} data-resources="">
-            <List aria-label={zh ? '资源列表' : 'Resources'}>
-              {available.map(item => (
-                <ListItem
-                  key={item.id}
-                  title={item.name}
-                  selection={checkbox(item)}
-                  selected={picked.has(item.id)}
-                  aria-pressed={selecting ? picked.has(item.id) : undefined}
-                  onClick={event => activate(item, event)}
-                  leading={item.kind === 'image' ? <ImageIcon /> : <FolderIcon />}
-                  description={item.kind === 'image' ? item.added : item.created}
-                  metadata={item.bytes !== undefined ? bytes(item.bytes, zh ? 'zh' : 'en') : undefined}
-                />
-              ))}
-            </List>
-          </div>
-        )}
-        {/* Keep local images mounted across view changes, outside the list's focus order. */}
-        <div hidden={showList}>
-          <ResourceMenu
-            clear={clear}
-            items={available}
-            commands={commands}
-            renderRows={events => (
-              <>
+        <ResourceToolbar
+          viewport={viewport}
+          {...header}
+          enter={enter}
+          all={all}
+          list={list}
+          setList={next => {
+            if (next !== list) {
+              remember()
+              setList(next)
+            }
+          }}
+          thumb={thumb}
+          setThumb={next => {
+            if (next !== thumb) {
+              remember()
+              setThumb(next)
+            }
+          }}
+          onSelection={next => {
+            transfer.current = true
+            if (next) setSelecting(true)
+            else exit()
+          }}
+          moreRef={shortcutRef}
+          onMore={() =>
+            setShortcut(
+              single && shortcutRef.current ? { item: single, button: shortcutRef.current } : undefined,
+            )
+          }
+          resourceActions={
+            shortcut && (
+              <Submenu label={more + ' · ' + shortcut.item.name}>
+                <ResourceCommands {...commands} target={shortcut} />
+              </Submenu>
+            )
+          }
+        />
+        <ResourceMenu
+          clear={clear}
+          items={available}
+          commands={commands}
+          renderRows={events => (
+            <>
+              {showList && (
+                <List size="lg" aria-label={zh ? '资源列表' : 'Resources'}>
+                  {available.map(item => (
+                    <ListItem
+                      key={item.id}
+                      title={item.name}
+                      selection={checkbox(item)}
+                      selected={picked.has(item.id)}
+                      aria-pressed={selecting ? picked.has(item.id) : undefined}
+                      onClick={event => activate(item, event)}
+                      leading={<Thumbnail item={item} />}
+                      buttonProps={primary(item, events)}
+                      description={item.kind === 'image' ? item.added : item.created}
+                      metadata={item.bytes !== undefined ? bytes(item.bytes, zh ? 'zh' : 'en') : undefined}
+                    />
+                  ))}
+                </List>
+              )}
+              {/* Keep the same image nodes out of the tab order while browsing the list. */}
+              <div hidden={showList} data-grid="" onClick={clearGap}>
                 {!!folders.length && (
                   <div className={styles.folders} onClick={clearGap}>
                     {folders.map(item => tile(item, events))}
@@ -215,17 +306,17 @@ export function InspectorResources({
                 {!!photos.length && (
                   <div
                     className={styles.grid}
-                    style={{ '--thumb': [0.8, 1, 1.25][thumb - 1] } as CSSProperties}
+                    style={{ '--thumb': thumbScale[thumb] } as CSSProperties}
                     onClick={clearGap}
                   >
-                    {photos.map((item, index) => tile(item, events, images[index].span))}
+                    {photos.map((item, index) => tile(item, events, images[index % images.length].span))}
                   </div>
                 )}
                 {!available.length && <EmptyState title={zh ? '没有匹配的项目' : 'No matching items'} />}
-              </>
-            )}
-          />
-        </div>
+              </div>
+            </>
+          )}
+        />
       </ScrollArea>
       {confirmation}
     </div>

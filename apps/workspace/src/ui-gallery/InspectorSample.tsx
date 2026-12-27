@@ -32,7 +32,7 @@ import { Tree } from '../ui/navigation/Tree'
 import { useFileSelection } from './FileSelectionSample'
 import { InspectorDetails, scenarios, useDetailRead, type Scenario } from './InspectorDetails'
 import { InspectorResources } from './InspectorResources'
-import { images, resources, type Photo } from './previews/inspectorResources'
+import { images, resources, additionalPhotos, type Photo } from './previews/inspectorResources'
 import { useResourceQuery } from './previews/useResourceQuery'
 import { directories, directoryModel, initialBranches } from './treeDirectories'
 import styles from './InspectorSample.module.scss'
@@ -46,9 +46,13 @@ type SampleProps = {
 }
 type Sheet = { side: 'left' | 'right'; open: boolean; origin?: HTMLButtonElement }
 const minimumCanvas = 560
-const layouts = [
-  { value: 'single', label: 'A · Single Row' },
-  { value: 'double', label: 'B · Two Rows' },
+const scrolling = [
+  { value: 'pinned', label: 'A · Fully Pinned' },
+  { value: 'compact', label: 'B · Compact on Scroll' },
+] as const
+const shortScrolling = [
+  { value: 'pinned', label: 'A · Pinned', title: 'Fully Pinned' },
+  { value: 'compact', label: 'B · Compact', title: 'Compact on Scroll' },
 ] as const
 
 // Only this subtree updates during a drag. Keep the preference even while undocked.
@@ -126,8 +130,10 @@ function Workbench({
   const [scenario, setScenario] = useState<Scenario>('ready')
   const [showFooter, setShowFooter] = useState(false)
   const folderId = useRef(0)
+  const [appended, setAppended] = useState(false)
   const [collection, setCollection] = useState(resources)
-  const [layout, setLayout] = useState<'single' | 'double'>('single')
+  const [scrollMode, setScrollMode] = useState<'pinned' | 'compact'>('pinned')
+  const [shortLabels, setShortLabels] = useState(false)
   const [active, setActive] = useState<string | undefined>(images[0].id)
   const query = useResourceQuery(collection, zh)
   const { rows } = query
@@ -170,7 +176,10 @@ function Workbench({
     const observer = new ResizeObserver(entries => {
       for (const entry of entries) {
         if (entry.target === container) setAvailable(Math.floor(entry.contentRect.width))
-        else setMobile(entry.contentRect.width < 600)
+        else {
+          setMobile(entry.contentRect.width < 840)
+          setShortLabels(entry.contentRect.width < 560)
+        }
       }
     })
     observer.observe(workspace.current!)
@@ -320,10 +329,10 @@ function Workbench({
             <div className={styles.controls}>
               <SegmentedControl
                 size="sm"
-                aria-label={zh ? '顶部布局' : 'Header layout'}
-                value={layout}
-                options={layouts}
-                onValueChange={setLayout}
+                aria-label={zh ? '顶部吸附' : 'Header pinning'}
+                value={scrollMode}
+                options={shortLabels ? shortScrolling : scrolling}
+                onValueChange={setScrollMode}
               />
               <Menu
                 label={settings}
@@ -345,6 +354,15 @@ function Workbench({
                   checked={showFooter}
                   onCheckedChange={setShowFooter}
                 />
+                {!appended && (
+                  <MenuItem
+                    label={zh ? '追加 15 张图片' : 'Append 15 images'}
+                    onClick={() => {
+                      setCollection(items => [...items, ...additionalPhotos])
+                      setAppended(true)
+                    }}
+                  />
+                )}
                 <MenuItem label={zh ? '重置预览' : 'Reset preview'} onClick={reset} />
               </Menu>
               <Tooltip label={appearance}>
@@ -371,7 +389,8 @@ function Workbench({
             </SidebarNavigation>
             <div ref={work} className={styles.work}>
               <InspectorResources
-                layout={layout}
+                scrollMode={scrollMode}
+                directory={current}
                 onDetails={({ item, button }) => {
                   setActive(item.id)
                   if (canDock) setPreferredOpen(true)

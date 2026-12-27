@@ -21,7 +21,8 @@ import {
   ResourceChips,
   ThumbnailSize,
   ToolIcon,
-  sizeLabels,
+  sizes,
+  type ThumbSize,
   type PageAction,
 } from './ResourceControls'
 import { orders, type Order, type ResourceQuery } from './previews/useResourceQuery'
@@ -37,7 +38,6 @@ export type ResourceHeaderProps = {
   title: string
   query: ResourceQuery
   zh: boolean
-  layout: 'single' | 'double'
   selection: ReturnType<typeof useFileSelection<Resource>>
   createFolder: (name: string) => void
   toggle: ReactNode
@@ -168,24 +168,28 @@ function BatchTools({
 
 // Bucket the canvas once for commands that move into portalled menus.
 // Resizing the inspector within a bucket only changes CSS layout.
-function useToolbarWidth() {
+function useToolbarLayout(viewport: RefObject<HTMLDivElement | null>) {
   const band = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
   useLayoutEffect(() => {
     const observer = new ResizeObserver(([entry]) => {
       const width = entry.contentRect.width
-      setWidth([1160, 1000, 860, 800, 700, 560, 480, 400].find(min => width >= min) ?? 0)
+      // Exclude the pinned controls when tabbing or paging through results.
+      const height = entry.borderBoxSize?.[0]?.blockSize ?? band.current!.offsetHeight
+      if (viewport.current?.style.getPropertyValue('--band-height') !== height + 'px')
+        viewport.current?.style.setProperty('--band-height', height + 'px')
+      setWidth([860, 800, 700, 560, 480, 400].find(min => width >= min) ?? 0)
     })
     observer.observe(band.current!)
     return () => observer.disconnect()
-  }, [])
+  }, [viewport])
   return { band, width }
 }
 
 export function ResourceToolbar({
   title,
   zh,
-  layout,
+  viewport,
   query,
   selection,
   toggle,
@@ -202,8 +206,9 @@ export function ResourceToolbar({
   resourceActions,
 }: ResourceHeaderProps &
   ViewProps & {
-    thumb: number
-    setThumb: (size: number) => void
+    viewport: RefObject<HTMLDivElement | null>
+    thumb: ThumbSize
+    setThumb: (size: ThumbSize) => void
     enter: RefObject<HTMLButtonElement | null>
     all: RefObject<HTMLElement | null>
     onSelection: (next: boolean) => void
@@ -211,14 +216,12 @@ export function ResourceToolbar({
     onMore: () => void
     resourceActions?: ReactNode
   }) {
-  const { width, band } = useToolbarWidth()
-  const inline = layout === 'single' && width >= 560
-  const showFolder = width >= (inline ? 1000 : 400)
-  const showView = width >= (inline ? 800 : 560)
-  const showSize = width >= (inline ? 860 : 560)
-  const showSort = width >= (inline ? 700 : 480)
-  const fullSort = width >= (inline ? 1160 : 860)
-  const fullLabels = width >= (inline ? 1000 : 800)
+  const { width, band } = useToolbarLayout(viewport)
+  const showFolder = width >= 400
+  const showView = width >= 560
+  const showSort = width >= 480
+  const fullSort = width >= 860
+  const fullLabels = width >= 800
   const { selecting, available } = selection
   const search = useRef<HTMLInputElement>(null)
   const origin = useRef<HTMLButtonElement>(null)
@@ -241,7 +244,7 @@ export function ResourceToolbar({
   const pageActions = !selecting && (
     <>
       {showFolder &&
-        (width >= (inline ? 1160 : 560) ? (
+        (width >= 560 ? (
           <Button icon={<FolderPlusIcon />} onClick={e => showDialog('folder', e.currentTarget)}>
             {folder}
           </Button>
@@ -250,19 +253,13 @@ export function ResourceToolbar({
             <FolderPlusIcon />
           </ToolIcon>
         ))}
-      {inline && width < 700 ? (
-        <ToolIcon variant="primary" aria-label={upload} onClick={e => showDialog('upload', e.currentTarget)}>
-          <UploadSimpleIcon />
-        </ToolIcon>
-      ) : (
-        <Button
-          variant="primary"
-          icon={<UploadSimpleIcon />}
-          onClick={e => showDialog('upload', e.currentTarget)}
-        >
-          {upload}
-        </Button>
-      )}
+      <Button
+        variant="primary"
+        icon={<UploadSimpleIcon />}
+        onClick={e => showDialog('upload', e.currentTarget)}
+      >
+        {upload}
+      </Button>
     </>
   )
   const sortMenu = (
@@ -273,16 +270,16 @@ export function ResourceToolbar({
   const viewMenu = <ViewOptions zh={zh} list={list} setList={setList} compact />
   const selectProps = { ref: enter, disabled: !available.length, onClick: () => onSelection(true) }
   return (
-    <div ref={band} className={styles.band}>
-      <div className={styles.rows} data-inline={inline || undefined}>
-        <PageHeader title={title} count={query.count} actions={!inline && pageActions} />
+    <>
+      <PageHeader className={styles.pageTitle} title={title} count={query.count} actions={pageActions} />
+      <div ref={band} className={styles.band} data-resource-tools="">
         <Toolbar className={styles.tools} label={zh ? '资源工具' : 'Resource tools'}>
           {selecting ? (
             <BatchTools
               zh={zh}
               selection={selection}
               all={all}
-              compact={width < (inline ? 700 : 480)}
+              compact={width < 480}
               exit={() => onSelection(false)}
             >
               {sortMenu}
@@ -301,7 +298,7 @@ export function ResourceToolbar({
                   onValueChange={query.setSearch}
                   clearLabel={zh ? '清空搜索' : 'Clear search'}
                 />
-                <ResourceFilter zh={zh} query={query} compact={width < (inline ? 860 : 700)} />
+                <ResourceFilter zh={zh} query={query} compact={width < 700} />
                 {showSort && (
                   <Menu
                     label={sort}
@@ -323,7 +320,7 @@ export function ResourceToolbar({
               </ToolbarGroup>
               <ToolbarGroup className={styles.toolsEnd}>
                 {showView && <ViewOptions zh={zh} list={list} setList={setList} compact={false} />}
-                {showSize && !list && <ThumbnailSize zh={zh} value={thumb} onChange={setThumb} />}
+                {showView && !list && <ThumbnailSize zh={zh} value={thumb} onChange={setThumb} />}
                 {fullLabels ? (
                   <Button variant="ghost" icon={<CheckSquareIcon />} {...selectProps}>
                     {select}
@@ -333,7 +330,6 @@ export function ResourceToolbar({
                     <CheckSquareIcon />
                   </ToolIcon>
                 )}
-                {inline && pageActions}
                 <Menu
                   align="end"
                   label={more}
@@ -348,11 +344,11 @@ export function ResourceToolbar({
                 >
                   {!showSort && sortMenu}
                   {!showView && viewMenu}
-                  {!showSize && !list && (
+                  {!showView && !list && (
                     <Submenu label={zh ? '缩略图尺寸' : 'Thumbnail size'}>
-                      <MenuRadioGroup value={String(thumb)} onValueChange={n => setThumb(Number(n))}>
-                        {sizeLabels(zh).map((name, i) => (
-                          <MenuRadioItem label={name} key={name} value={String(i + 1)} />
+                      <MenuRadioGroup value={thumb} onValueChange={n => setThumb(n as ThumbSize)}>
+                        {sizes(zh).map(({ label, value }) => (
+                          <MenuRadioItem label={label} key={value} value={value} />
                         ))}
                       </MenuRadioGroup>
                     </Submenu>
@@ -376,14 +372,14 @@ export function ResourceToolbar({
           )}
           {toggle}
         </Toolbar>
+        <ResourceChips
+          zh={zh}
+          query={query}
+          search={search}
+          disabled={selecting}
+          limit={width >= 800 ? 3 : width >= 560 ? 2 : 1}
+        />
       </div>
-      <ResourceChips
-        zh={zh}
-        query={query}
-        search={search}
-        disabled={selecting}
-        limit={width >= 800 ? 3 : width >= 560 ? 2 : 1}
-      />
       <ResourceDialog
         action={action}
         open={dialogOpen}
@@ -392,6 +388,6 @@ export function ResourceToolbar({
         origin={origin}
         createFolder={createFolder}
       />
-    </div>
+    </>
   )
 }

@@ -1,24 +1,22 @@
+.pageTitle,
 .band {
+  z-index: 1;
+  background: var(--canvas);
+  overflow-anchor: none;
   flex: none;
   min-inline-size: 0;
   --page-inset: var(--inset);
 }
-.rows {
-  --page-inset: 0px;
-  padding: var(--gap-4) var(--inset);
+header.pageTitle {
+  position: var(--title-position);
+  inset-block-start: 0;
+  padding-block-start: var(--gap-4);
+  min-block-size: var(--title-height);
 }
-.rows[data-inline] {
-  display: flex;
-  align-items: center;
-  gap: var(--gap-12);
-  padding-block: var(--gap-8);
-  > header {
-    flex: 0 1 auto;
-    max-inline-size: clamp(118px, 12cqi, 220px);
-  }
-  .tools {
-    flex: 1;
-  }
+.band {
+  position: sticky;
+  inset-block-start: var(--pinned-title);
+  padding-block-end: var(--gap-4);
 }
 .tools {
   gap: var(--gap-8);
@@ -59,9 +57,6 @@
   }
 }
 @container images (width < 520px) {
-  .band {
-    --inset: var(--gap-12);
-  }
   .tools {
     gap: var(--gap-4);
   }
@@ -74,4 +69,27 @@
   & + .example {
     max-inline-size: 400px;
   }
+}
+
+@container images (height < 180px) {
+  .band {
+    position: static;
+  }
+}
+.sizePanel[data-size] {
+  padding: var(--gap-12);
+}
+.sizeControls {
+  display: grid;
+  gap: var(--gap-8);
+  [role='radiogroup'][data-size] {
+    --segment-padding: var(--gap-6);
+    inline-size: 100%;
+  }
+}
+.sizeTitle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font: var(--font-label);
 }

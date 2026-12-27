@@ -232,7 +232,29 @@ export const images = [
 ]
 export type Photo = (typeof images)[number]
 export type Resource = Photo | Folder
-export const resources: Resource[] = [...folders, ...images]
+// The local studies reuse the same illustrations with distinct identities and dates.
+function studies(series: string, batch: number): Photo[] {
+  return images.map((_, index) => {
+    const original = images[(index + batch * 4) % images.length]
+    const addedAt = Date.UTC(2026, 11, 10 - index - batch * images.length, 9, 15)
+    return {
+      ...original,
+      id: series + '-' + index,
+      name:
+        series + ' ' + String(index + 1).padStart(2, '0') + ' — ' + original.location + '.' + original.format,
+      addedAt,
+      added: new Date(addedAt).toISOString().slice(0, 16).replace('T', ' '),
+      bytes: original.bytes ?? 2100000,
+    }
+  })
+}
+export const additionalPhotos = studies('Seasons', 2)
+export const resources: Resource[] = [
+  ...folders,
+  ...images,
+  ...studies('光影习作', 0),
+  ...studies('Northern studies', 1),
+]
 
 export function summarize(items: readonly Resource[]) {
   const pictures = items.filter(item => item.kind === 'image')

@@ -1,6 +1,6 @@
 import { Button as BaseButton } from '@base-ui/react/button'
 import { DotsThreeIcon } from '@phosphor-icons/react/dist/csr/DotsThree'
-import { useId, type MouseEventHandler, type ReactNode } from 'react'
+import { useId, type MouseEventHandler, type ReactNode, type HTMLAttributes } from 'react'
 import { IconButton } from '../actions/Actions'
 import { Spinner } from '../feedback/Loading'
 import { ContextMenu, Menu } from '../floating/Menu'
@@ -27,9 +27,17 @@ export function List({ size = 'md', children, ...labels }: ListProps) {
 }
 
 type Primary =
-  | { href: string; onClick?: never; 'aria-pressed'?: never }
-  | { href?: never; onClick?: never; 'aria-pressed'?: never }
-  | { href?: never; onClick: MouseEventHandler<HTMLButtonElement>; 'aria-pressed'?: boolean }
+  | { href: string; buttonProps?: never; onClick?: never; 'aria-pressed'?: never }
+  | { href?: never; buttonProps?: never; onClick?: never; 'aria-pressed'?: never }
+  | {
+      href?: never
+      buttonProps?: Omit<
+        HTMLAttributes<HTMLButtonElement>,
+        'onClick' | 'children' | 'className' | 'aria-pressed'
+      >
+      onClick: MouseEventHandler<HTMLButtonElement>
+      'aria-pressed'?: boolean
+    }
 
 type End =
   { trailing?: ReactNode; menu?: never } | { menu: { label: string; children: ReactNode }; trailing?: never }
@@ -76,6 +84,7 @@ function Caption({
 
 export function ListItem({
   title,
+  buttonProps,
   description,
   size,
   wrap,
@@ -124,6 +133,7 @@ export function ListItem({
       </a>
     ) : onClick ? (
       <BaseButton
+        {...buttonProps}
         {...main}
         type="button"
         onClick={onClick}
