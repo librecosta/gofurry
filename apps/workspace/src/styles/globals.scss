@@ -1,18 +1,37 @@
 @use '@fontsource-variable/inter/index.css' as inter;
 @use '@fontsource-variable/noto-sans-sc/index.css' as noto;
 
-@use 'tokens';
+@use 'foundations/palette';
+@use 'sass:map';
 
 :root {
-  font: var(--weight-body) var(--type-ui-size) / var(--leading-body) var(--font-ui);
-  color: var(--text);
-  background: var(--canvas);
+  color-scheme: light;
+  background: map.get(palette.$light, canvas);
+  --paper: #fff;
+  --edge: #e3e2e0;
 }
-
-// Preserve the original gallery control defaults, including portalled surfaces.
-// Shared components and new pages opt into their own styles.
-$existing-controls: '.photos, .uploads, .editor, .viewer, .popup';
-
+@mixin dark {
+  color-scheme: dark;
+  background: map.get(palette.$dark, canvas);
+  --paper: #f5ede7;
+  --edge: #e4dad2;
+}
+:root[data-theme='dark'] {
+  @include dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    @include dark;
+  }
+}
+// Shared browser notice consumes the cross-product appearance contract.
+#root > [data-surface='workspace'] {
+  --text: var(--text-primary);
+  --type-ui-size: var(--type-13);
+  --type-ui-weight-emphasis: var(--weight-medium);
+  --radius-medium: var(--radius-md);
+  --shadow-floating: var(--shadow-md);
+}
 * {
   box-sizing: border-box;
 }
@@ -22,59 +41,19 @@ h2,
 p {
   margin: 0;
 }
-:where(#{$existing-controls}) {
-  button,
-  a,
-  .item {
-    color: inherit;
-    background: none;
-    font: inherit;
-    font-weight: 500;
-    text-decoration: none;
-    border: 0;
-    cursor: pointer;
-    padding: 0;
-    border-radius: 8px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 9px;
-  }
-}
 :focus-visible {
-  outline: 2px solid var(--focus);
+  outline: 2px solid var(--focus-indicator);
   outline-offset: 2px;
 }
-// Text controls use one border. Actions keep a separate keyboard indicator.
-:where(.editor, .metadata, .viewer) :is(input:not([type='checkbox']), textarea, select):focus {
-  outline: 0;
-}
 @media (forced-colors: active) {
-  :root {
-    --focus: Highlight;
-    --control-focus-border: Highlight;
-  }
   :focus-visible {
     outline-color: Highlight;
-  }
-  .popup .item[data-highlighted] {
-    outline: 2px solid Highlight;
-    outline-offset: -2px;
   }
 }
 svg {
   width: var(--icon-default);
   height: var(--icon-default);
   flex: none;
-}
-:where(#{$existing-controls}) button {
-  min-width: var(--control-default);
-  min-height: var(--control-default);
-}
-:where(#{$existing-controls}) :is(button:hover, button[data-popup-open]),
-.item[data-highlighted] {
-  background: var(--hover);
-  color: var(--text);
 }
 #root {
   display: flex;
@@ -89,81 +68,12 @@ bdi {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.positioner {
-  z-index: var(--z-menu);
-}
-.popup {
-  background: var(--surface);
-  border: 1px solid var(--divider);
-  border-radius: 12px;
-  box-shadow: var(--shadow-floating);
-  padding: var(--menu-padding);
-  display: flex;
-  flex-direction: column;
-  gap: var(--menu-gap);
-  min-width: 170px;
-  max-width: min(250px, var(--available-width, 90vw));
-  max-height: var(--available-height);
-  overflow: auto;
-  .item {
-    border-radius: var(--menu-radius);
-    &:focus-visible {
-      outline: 1px solid var(--focus);
-      outline-offset: -1px;
-    }
-    &[data-danger='true'] {
-      color: var(--danger);
-    }
-    &[data-highlighted][data-danger='true'] {
-      background: var(--drop-invalid);
-    }
-    &[aria-current] {
-      background: var(--selected);
-      color: var(--accent);
-    }
-  }
-  hr {
-    margin: calc(var(--menu-padding) - var(--menu-gap)) 0;
-  }
-  &:focus {
-    outline: 0;
-  }
-}
-.item {
-  display: flex;
-  flex: none;
-  justify-content: flex-start;
-  min-height: 40px;
-  padding: var(--menu-padding) var(--space-4);
-  outline: none;
-  svg {
-    width: 18px;
-    height: 18px;
-  }
-  span {
-    display: flex;
-    margin-left: auto;
-    color: var(--accent);
-  }
-}
-:where([data-legacy-content]) {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  padding: 23px var(--page-inline);
-}
 .prints {
   display: block;
   width: 190px;
   height: auto;
   margin: 0 auto 20px;
   filter: drop-shadow(0 8px 9px rgb(25 18 15 / 9%)) drop-shadow(0 2px 2px rgb(25 18 15 / 7%));
-}
-.backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: var(--z-overlay);
-  background: var(--overlay);
 }
 // On short or narrow screens the fixed notice would cover the sign-in action.
 @media (max-width: 840px), (max-height: 660px) {
@@ -178,16 +88,8 @@ bdi {
   }
 }
 
-@media (max-width: 840px) {
-  :where([data-legacy-content]) {
-    padding-block: var(--space-6);
-  }
-}
 @media (max-width: 600px) {
   .prints {
     width: 164px;
-  }
-  .item {
-    min-height: 44px;
   }
 }

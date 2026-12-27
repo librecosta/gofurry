@@ -1,7 +1,7 @@
 .divider {
   border: 0;
   border-top: 1px solid var(--divider);
-  margin: var(--gap-12, var(--space-4)) 0;
+  margin: var(--gap-12) 0;
   &[aria-hidden] {
     margin: 0;
   }

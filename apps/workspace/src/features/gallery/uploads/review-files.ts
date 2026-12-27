@@ -1,10 +1,10 @@
-import { inspect, limits } from '@gofurry/browser/gallery-image'
+import { dimensions, inspect, limits } from '@gofurry/browser/gallery-image'
 
 export type Entry = {
   id: number
   file: File
   preview?: Blob
-  error?: 'failed' | 'zero' | 'invalid' | 'large' | 'duplicate'
+  error?: 'failed' | 'zero' | 'unsupported' | 'damaged' | 'dimensions' | 'large' | 'duplicate'
   duplicateOf?: number
 }
 
@@ -18,6 +18,33 @@ async function identical(a: File, b: File, signal: AbortSignal) {
     if (!left.every((v, index) => v === right[index])) return false
   }
   return true
+}
+
+// The shared validator deliberately returns one error. Refine the local hint
+// for a rejected file only, without decoding it or changing the admission rules.
+async function rejected(file: File): Promise<Entry['error']> {
+  const head = await file
+    .slice(0, 512)
+    .arrayBuffer()
+    .catch(() => null)
+  if (!head) return 'failed'
+  const sig = String.fromCharCode(...new Uint8Array(head))
+  if (sig.startsWith('\x89PNG') && head.byteLength >= 24) {
+    const header = new DataView(head)
+    const w = header.getUint32(16),
+      h = header.getUint32(20)
+    if (w && h && !dimensions(w, h)) return 'dimensions'
+    if (sig.includes('acTL')) return 'unsupported'
+  }
+  if (
+    (sig.startsWith('RIFF') && sig.includes('ANIM')) ||
+    (sig.slice(4, 8) === 'ftyp' && sig.includes('avis'))
+  )
+    return 'unsupported'
+  if (/^GIF8|^BM/.test(sig)) return 'unsupported'
+  if (/^\x89PNG|^\xff\xd8|^RIFF....WEBP|^....ftyp/s.test(sig) || /\.(png|webp|jpe?g|avif)$/i.test(file.name))
+    return 'damaged'
+  return 'unsupported'
 }
 
 // Only a small raster survives each local check. Leave hashing and WebP derivatives to the upload queue.
@@ -70,7 +97,13 @@ export async function check(entry: Entry, previous: Entry[], signal: AbortSignal
   } catch (error) {
     return {
       ...entry,
-      error: error instanceof Error && error.message === 'invalid_image' ? 'invalid' : 'failed',
+      error:
+        error instanceof Error &&
+        (error.message === 'invalid_image' ||
+          error.name === 'InvalidStateError' ||
+          error.name === 'EncodingError')
+          ? await rejected(file)
+          : 'failed',
     }
   }
 }

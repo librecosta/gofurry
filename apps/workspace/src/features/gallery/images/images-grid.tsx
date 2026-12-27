@@ -1,5 +1,11 @@
-import { useContext, type ReactElement } from 'react'
-import { DragContext } from '../Drag'
+import { type ReactElement, useMemo } from 'react'
+import { List } from '../../../ui/display/List'
+import { thumbScale } from '../../../ui/components/ThumbnailSize'
+import { justify } from './layout'
+import type { Display } from './useDisplay'
+import type { Operations } from '../organize/Operations'
+import { ImageItem } from './ImageItem'
+import styles from './Images.module.scss'
 import { copy, type Locale } from '../../../i18n/preferences'
 import { galleryText } from '../folders/gallery-text'
 import { imageText } from './image-text'
@@ -11,13 +17,8 @@ import { FolderIcon } from '@phosphor-icons/react/dist/csr/Folder'
 import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGlass'
 import { Prints } from '../../../ui/prints'
 import { initialFilters } from '../organize/organize'
-import type { Collection } from './images'
-import { Viewer } from './viewer'
-import { SignedImage } from './signed-image'
+import type { Collection, Picture } from './images'
 import { organizeText } from '../organize/organize-text'
-import './images.scss'
-import '../organize/organize.scss'
-
 type Props = { collection: Collection; locale: Locale; upload: ReactElement }
 
 function Empty({ collection, locale, upload }: Props) {
@@ -63,14 +64,39 @@ function Empty({ collection, locale, upload }: Props) {
   )
 }
 
-export function Images(props: Props) {
-  const { collection, locale } = props
-  const start = useContext(DragContext)
-  const { page, loading, failed, notice, index, select, load, selection } = collection
+export function Images(
+  props: Props & { display: Display; ops: Operations; inspect: (item: Picture) => void; width: number },
+) {
+  const { collection, locale, display, ops, inspect, width } = props
+  const { page, loading, failed, load, selection } = collection
   const text = imageText[locale]
+  const gap = width < 440 ? 6 : 8
+  const slots = useMemo(
+    () =>
+      display.view === 'grid'
+        ? justify(
+            page.images,
+            Math.max(1, Math.floor(width)),
+            Math.min(190, width * 0.36) * thumbScale[display.size],
+            gap,
+          )
+        : [],
+    [width, display.view, display.size, page.images, gap],
+  )
+  const items = page.images.map((image, n) => (
+    <ImageItem
+      key={image.id}
+      collection={collection}
+      locale={locale}
+      image={image}
+      slot={slots[n]}
+      docked={display.docked}
+      ops={ops}
+      inspect={inspect}
+    />
+  ))
   return (
     <>
-      {notice && <p role="status">{text[notice]}</p>}
       {!page.images.length &&
         (loading ? (
           <LoadingState centered label={text.loading} />
@@ -84,36 +110,17 @@ export function Images(props: Props) {
         ) : (
           <Empty {...props} />
         ))}
-      {page.images.length > 0 && (
-        <div className="photos">
-          {page.images.map(image => {
-            const ratio = Math.max(0.33, Math.min(4, image.width / image.height))
-            return (
-              <button
-                type="button"
-                key={image.id}
-                onDragStart={event => event.preventDefault()}
-                onPointerDown={event => start(event, { collection, image })}
-                title={image.original_filename}
-                aria-label={image.original_filename}
-                style={{
-                  flexGrow: ratio * 10,
-                  flexBasis: 'min(' + ratio * 190 + 'px, ' + ratio * 34 + 'vw)',
-                  maxWidth: 'min(100%, ' + ratio * 266 + 'px)',
-                  aspectRatio: String(ratio),
-                }}
-                aria-pressed={selection.active ? selection.picked.has(image.id) : undefined}
-                onClick={e => selection.click(e, image.id, select)}
-              >
-                <SignedImage collection={collection} image={image} locale={locale} use="thumbnail" />
-                {selection.active && (
-                  <span className="pick" aria-hidden>
-                    {selection.picked.has(image.id) ? '✓' : ''}
-                  </span>
-                )}
-              </button>
-            )
-          })}
+      {page.images.length > 0 && width > 0 && (
+        <div data-results="" data-selecting={selection.active || undefined}>
+          {display.view === 'grid' ? (
+            <div className={styles.photos} style={{ gap, width: Math.floor(width) }}>
+              {items}
+            </div>
+          ) : (
+            <List size="lg" aria-label={galleryText[locale].all}>
+              {items}
+            </List>
+          )}
         </div>
       )}
       {!!page.images.length && (page.next_cursor || failed || loading) && (
@@ -123,7 +130,6 @@ export function Images(props: Props) {
           locale={locale}
         />
       )}
-      {index >= 0 && <Viewer collection={collection} image={page.images[index]} locale={locale} />}
     </>
   )
 }

@@ -27,10 +27,17 @@ export function List({ size = 'md', children, ...labels }: ListProps) {
 }
 
 type Primary =
-  | { href: string; buttonProps?: never; onClick?: never; 'aria-pressed'?: never }
-  | { href?: never; buttonProps?: never; onClick?: never; 'aria-pressed'?: never }
+  | {
+      href: string
+      linkProps?: Omit<HTMLAttributes<HTMLAnchorElement>, 'children' | 'className' | 'role'>
+      buttonProps?: never
+      onClick?: never
+      'aria-pressed'?: never
+    }
+  | { href?: never; linkProps?: never; buttonProps?: never; onClick?: never; 'aria-pressed'?: never }
   | {
       href?: never
+      linkProps?: never
       buttonProps?: Omit<
         HTMLAttributes<HTMLButtonElement>,
         'onClick' | 'children' | 'className' | 'aria-pressed'
@@ -85,6 +92,7 @@ function Caption({
 export function ListItem({
   title,
   buttonProps,
+  linkProps,
   description,
   size,
   wrap,
@@ -124,6 +132,7 @@ export function ListItem({
   const body =
     href !== undefined ? (
       <a
+        {...(!blocked && linkProps)}
         {...main}
         href={blocked ? undefined : href}
         role={blocked ? 'link' : undefined}

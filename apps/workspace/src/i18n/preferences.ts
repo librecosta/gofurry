@@ -7,9 +7,9 @@ export type Theme = 'system' | 'light' | 'dark'
 
 export const copy = {
   en: {
-    product: 'GoFurry', workspace: 'Workspace', brand: 'GoFurry Workspace', main: 'Main', start: 'Start', products: 'GoFurry apps',
+    workspace: 'Workspace', brand: 'GoFurry Workspace', main: 'Main', start: 'Start', products: 'GoFurry apps',
     navigation: 'Navigation', collapse: 'Collapse sidebar', expand: 'Expand sidebar', close: 'Close', appearance: 'Appearance', language: 'Language',
-    system: 'System', light: 'Light', dark: 'Dark', overview: 'Overview', back: 'Back to overview', gallery: 'Gallery',
+    system: 'System', light: 'Light', dark: 'Dark', back: 'Back to overview', gallery: 'Gallery',
     workspaceOverview: 'Overview', privateGallery: 'Private gallery', galleryHint: 'Manage images, folders and tags.',
     scrollBehavior: 'Scroll behavior', pinned: 'Pinned', compact: 'Compact',
     pinnedHint: 'Keep the title and toolbar visible while scrolling.',
@@ -22,9 +22,9 @@ export const copy = {
     uid: 'UID', logout: 'Sign out', uncertain: 'Could not confirm sign-out. Check your account and try again.',
   },
   zh: {
-    product: 'GoFurry', workspace: 'Workspace', brand: 'GoFurry Workspace', main: '主站', start: '起始页', products: 'GoFurry 应用',
+    workspace: 'Workspace', brand: 'GoFurry Workspace', main: '主站', start: '起始页', products: 'GoFurry 应用',
     navigation: '导航', collapse: '收起侧栏', expand: '展开侧栏', close: '关闭', appearance: '外观', language: '语言',
-    system: '系统', light: '浅色', dark: '深色', overview: '概览', back: '返回工作台概览', gallery: '图库',
+    system: '系统', light: '浅色', dark: '深色', back: '返回工作台概览', gallery: '图库',
     privateGallery: '私人图库', galleryHint: '管理图片、文件夹和标签。', workspaceOverview: '工作台概览',
     scrollBehavior: '滚动布局', pinned: '固定标题', compact: '滚动收起',
     pinnedHint: '滚动时保留页面标题和工具栏。', compactHint: '向下滚动时收起标题，保留工具栏。',
@@ -37,11 +37,11 @@ export const copy = {
   },
 }
 
-function read(key: string) {
+export function read(key: string) {
   try { return localStorage.getItem(key) } catch { return null }
 }
 
-function save(key: string, value: string) {
+export function save(key: string, value: string) {
   try { localStorage.setItem(key, value) } catch { /* Keep the in-memory choice. */ }
 }
 

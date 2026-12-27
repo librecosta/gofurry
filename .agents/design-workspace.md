@@ -18,7 +18,7 @@ Start in [src/ui](../apps/workspace/src/ui/). Import from the owning module. Use
 | Feedback | `feedback/` for Loading, States, InlineNotice, Progress and LoadMore. Toast exports ToastProvider and useToast |
 
 - Shared UI may use foundations, other generic controls and shared utilities. Keep the dependency graph one-way. Use the shared avatar image renderer and locale types without importing the account client or session state. Neither UI nor product modules may depend on `ui-gallery`, its fixtures or its state.
-- The private gallery and migration samples still consume legacy modules such as `components/Button`, `Menu` and `TextInput`. The old `Identity` avatar, `Tooltip` and `Layout` remain available to migration samples. Freeze their variants. Use the sources above for new work. Import Divider directly. Layout retains its old export only for existing consumers. Preserve shared artwork and utility components when retiring legacy controls.
+- Workspace uses the same foundations on product surfaces, development examples and portals. Import Divider directly. Share [thumbnail sizing](../apps/workspace/src/ui/components/ThumbnailSize.tsx) and [media selection](../apps/workspace/src/ui/choices/_media-selection.scss) between the workbench example and production gallery. Keep image queries, signing, gestures and writes in the gallery feature.
 
 ## Foundations
 
@@ -154,14 +154,14 @@ Use [Button and IconButton](../apps/workspace/src/ui/actions/Actions.tsx) for op
 - Reset the properties viewport on a new resource or context kind, preserving position within a summary or same-resource update. Cancel superseded reads. Isolate thumbnail and source failures and retain the heading for full failures. Let Escape dismiss inner layers before selection and the active object.
 - Review #inspector-panel or ?preview=full#inspector-panel. Gallery-only clicks update a docked preview or open a local image dialog when undocked. Double click opens the image from the docked state. Production gallery gestures and persistence remain independent. Reserve #inspector for the color inspector.
 
-### Resource interactions in the Inspector preview
+### Resource interactions
 
-- Keep the image grid in the Gallery. Use aria-current for the active resource and show its details in the Inspector. Leave the image undecorated after the pointer leaves. Only keyboard focus receives an outline. Keep the main button and Checkbox separate.
+- Keep the sample and production queries independent. Use aria-current for the active resource and show its details in the Inspector. Leave the image undecorated after the pointer leaves. Only keyboard focus receives an outline. Keep the main button and Checkbox separate.
 - Reveal the 20 px round image mark on pointer hover, keyboard focus or selection. Use a 6% internal neutral hover tint. Hide the idle hit area from the pointer, keep it keyboard reachable and show every mark throughout selection mode, even at zero. Retain the explicit Select action on touch. Lists and tables still use persistent checks.
 - Selected images use Dimmed. Replace the hover tint with a single 14% internal black layer. Keep image size, corners and position unchanged. Keep the 20 px border box and 2 px white edge at 95% in both states. Change only the 40% black fill to solid brand and reveal the centered 14 px white check when selected.
 - Fade the mark in over 120 ms and out over 150 ms. Drop pointer hit testing immediately on leave. Show marks immediately for keyboard focus and selection mode. Honor reduced motion.
-- Folders keep the standard checkbox. Use a subtle neutral surface and neutral hover, then Brand Soft for current or selected folders. Do not outline pointer states, add preview badges or change the resource geometry.
-- A resource context menu targets one item. Opening the menu and previewing that item preserve the active resource and batch selection. Leave the details command unavailable during selection to protect the summary. Confirm removal by name and update only the local sample. Restore focus to the latest target or its surviving neighbor.
+- The workbench sample supports folder checkboxes. The private gallery selects images only and uses links for folders. Use a subtle neutral surface and neutral hover, then Brand Soft for current or selected folders. Do not outline pointer states, add preview badges or change the resource geometry.
+- A resource context menu targets one item. Opening the menu and previewing that item preserve the active resource and batch selection. During selection, show single-image details in a temporary Drawer in the private gallery. The local sample disables that command. Confirm removal by name and keep sample writes local. Restore focus to the latest target or its surviving neighbor.
 
 ## Page headers and content tools
 
@@ -197,7 +197,7 @@ Use [Button and IconButton](../apps/workspace/src/ui/actions/Actions.tsx) for op
 ### Application shell
 
 - [Shell](../apps/workspace/src/app/shell/Shell.tsx) owns the fixed 56 px header, aligned brand column and independent scroll regions. Above 840 px use the desktop sidebar. At 840 px and below use the left Drawer for navigation and cross-product links. Keep the brand link named when only the symbol is visible.
-- Apply scoped foundations to the header, sidebar, migrated main regions and portals. Use one ScrollArea for private gallery content. Keep the title above the sticky Toolbar and AppliedFilters. Feed the embedded Tree, ancestor links and folder cards from the same directory snapshot and pointer drag controller. Restrict legacy styles to the remaining resource controls and dialogs. Keep the session-keyed queue outside the active gallery view.
+- Apply scoped foundations to the header, sidebar, migrated main regions and portals. Use one ScrollArea for private gallery content. Keep the title above the sticky Toolbar and AppliedFilters. Feed the embedded Tree, ancestor links and folder cards from the same directory snapshot and pointer drag controller. Keep the session-keyed queue outside the active gallery view.
 - Open the same Preferences Popover from the guest gear or after the account Menu finishes closing. Apply [device preferences](../docs/workspace.md) immediately. Use the PageHeader alone on Overview. Read scroll behavior in the page layout and leave the Gallery demo independent.
 
 ### Sidebar navigation
@@ -206,7 +206,7 @@ Use [Button and IconButton](../apps/workspace/src/ui/actions/Actions.tsx) for op
 - Use NavItem links with href and current for pages. Preserve native link gestures. Use buttons for actions. An active collapsed area can restore its section without claiming aria-current. Keep normal Tab order, visible focus and a reachable toggle when focused content disappears.
 - Use 36 px rows with a 2 px gap, 18 px icons, 13 px navigation labels and optional 12 px tabular counts. Truncate long labels without shrinking icons or counts. Center rail items in 36 px squares, increasing targets on touch. Supply right-side Dark Neutral hints for icon-only items and truncated labels.
 - Use NavGroup for static groups, NavSeparator between distinct responsibilities and NavSectionHeader for an optional disclosure and independent action. Replace detailed content with a single meaningful rail entry where appropriate. On mobile place expanded content in a left Drawer without a second footer. The caller dismisses after navigation.
-- Keep the current item distinct from hover. Use Brand Soft with brand text and icon in both the directory and the rail. Review #sidebar-navigation. Keep the legacy NavigationItem in the migration directory only.
+- Keep the current item distinct from hover. Use Brand Soft with brand text and icon in both the directory and the rail. Review #sidebar-navigation.
 
 ### Tree navigation
 
@@ -300,5 +300,5 @@ Preserve keyboard, pointer, touch, IME, forced colors and reduced motion. Check 
 
 - The [development gallery](../apps/workspace/src/ui-gallery/) at `/workspace/lab/ui/` demonstrates final, interactive controls with local data. Keep stable hashes, localized navigation and meaningful titles. Review both themes, System changes, nested portals and ordinary and full preview. Keep the lazy entry development-only. Run `task check:workspace` from the repository root to check types, unit behavior, import boundaries and the production build graph.
 - Show the default, distinct supported variants and useful interactions together. Keep large state matrices in automated tests. Remove retired alternatives, comparison switches and development history. Keep one shared workbench at `?preview=full#inspector-panel`. Its click model, sample actions and scroll settings do not define production behavior or stored preferences.
-- During E4, replace product surfaces in batches. Preserve real data contracts, behavior and permission checks. Validate each batch with real application state and its portals. Load the scoped foundations entry for migrated UI. Keep [legacy tokens](../apps/workspace/src/styles/tokens/) through globals.scss for unmigrated screens. Never copy demo state or mock requests into a feature.
-- Keep migration examples isolated at `/workspace/lab/ui/?legacy=1`. Check remaining imports, styles and tests after each batch. Retire a legacy implementation and its example once the last consumer has migrated. Avoid permanent adapters between the two generations.
+- Keep production independent of all examples. Validate resource interactions on the actual private gallery with isolated fixtures, including account replacement, nested overlays and mobile drawers. Never copy demo state or mock requests into a feature.
+- Keep the directory limited to current components. Retire a superseded implementation, its standalone example and unused styles together once the last consumer migrates. Preserve interaction coverage in the corresponding product or component tests.

@@ -1,7 +1,7 @@
 import { AlertDialog } from '@base-ui/react/alert-dialog'
 import { Dialog as Base } from '@base-ui/react/dialog'
 import { XIcon } from '@phosphor-icons/react/dist/csr/X'
-import { useId, useRef, type ReactElement, type ReactNode, type RefObject } from 'react'
+import { useId, useRef, type HTMLAttributes, type ReactElement, type ReactNode, type RefObject } from 'react'
 import { IconButton } from '../actions/Actions'
 import { ActionRow } from '../actions/ActionRow'
 import styles from './Modal.module.scss'
@@ -13,6 +13,7 @@ export type ModalProps = Pick<
   'open' | 'defaultOpen' | 'onOpenChange' | 'onOpenChangeComplete' | 'disablePointerDismissal'
 > &
   Pick<Base.Popup.Props, 'initialFocus' | 'finalFocus'> & {
+    dropHandlers?: Pick<HTMLAttributes<HTMLDivElement>, 'onDragOver' | 'onDragLeave' | 'onDrop'>
     ref?: RefObject<HTMLDivElement | null>
     trigger?: ReactElement<{ id?: string; disabled?: boolean; loading?: boolean }>
     description?: string
@@ -26,6 +27,7 @@ export type ModalProps = Pick<
 // AlertDialog shares the portal, popup and close parts with Dialog.
 export function Modal({
   ref,
+  dropHandlers,
   alert,
   trigger,
   title,
@@ -83,6 +85,7 @@ export function Modal({
           style={side && width !== undefined ? { inlineSize: width } : undefined}
         >
           <Base.Popup
+            {...dropHandlers}
             ref={panel}
             className={styles.panel}
             aria-label={name}

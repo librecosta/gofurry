@@ -38,7 +38,9 @@ export function useLibrary(gallery: GalleryState) {
   useEffect(() => {
     // Match the folder loader: Strict Mode immediately disposes the first mount.
     let mounted = true
-    queueMicrotask(() => { if (mounted) void load() })
+    queueMicrotask(() => {
+      if (mounted) void load()
+    })
     return () => {
       mounted = false
       controller.current?.abort()
@@ -69,12 +71,21 @@ export function useSelection(images: Picture[]) {
   const [active, setActive] = useState(false)
   const [picked, setPicked] = useState(new Set<string>())
   const anchor = useRef<string | undefined>(undefined)
+  const rows = images.filter(row => picked.has(row.id))
+  useEffect(() => {
+    if (rows.length !== picked.size) setPicked(new Set(rows.map(row => row.id)))
+    if (!images.some(row => row.id === anchor.current)) anchor.current = undefined
+  }, [images])
   function reset(on = false) {
     setActive(on)
     setPicked(new Set())
     anchor.current = undefined
   }
-  function click(e: MouseEvent, id: string, open: (id: string) => void) {
+  function click(
+    e: Pick<MouseEvent, 'ctrlKey' | 'metaKey' | 'shiftKey'>,
+    id: string,
+    open: (id: string) => void,
+  ) {
     if (!active && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
       open(id)
       return
@@ -92,7 +103,17 @@ export function useSelection(images: Picture[]) {
     }
     setPicked(next)
   }
-  return { active, picked, click, reset, all: () => setPicked(new Set(images.map(row => row.id))) }
+  return {
+    active,
+    picked,
+    rows,
+    click,
+    reset,
+    all: () => {
+      setActive(true)
+      setPicked(new Set(images.map(row => row.id)))
+    },
+  }
 }
 
 export function problem(error: unknown, locale: Locale) {

@@ -7,7 +7,11 @@ import { UploadQueue } from './upload-queue'
 import { Button } from '../../../ui/actions/Actions'
 import styles from '../Gallery.module.scss'
 import { accepts, externalFiles, UploadReviewDialog } from './UploadReviewDialog'
-import './uploads.scss'
+import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown'
+import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight'
+import { List, ListItem } from '../../../ui/display/List'
+import { ProgressBar } from '../../../ui/feedback/Progress'
+import tasks from './UploadReview.module.scss'
 
 const messages = {
   en: {
@@ -218,46 +222,100 @@ export function Uploads({
 }) {
   const text = messages[locale],
     labels = galleryText[locale]
-  if (!queue.jobs.length) return null
+  const [collapsed, collapse] = useState(false)
+  const panel = useRef<HTMLElement>(null)
+  const lastJob = queue.jobs.at(-1)?.id
+  useLayoutEffect(() => {
+    if (lastJob === undefined) return
+    collapse(false)
+    panel.current?.scrollIntoView({ block: 'nearest' })
+  }, [lastJob])
+  const jobs = queue.jobs
+  if (!jobs.length) return null
+  const done = jobs.filter(job => job.state === 'completed').length
+  const failures = jobs.filter(job => job.state === 'failed').length
+  const zh = locale === 'zh'
+  const summary =
+    (zh ? '上传任务' : 'Uploads') +
+    ' · ' +
+    done +
+    '/' +
+    jobs.length +
+    (failures ? ' · ' + failures + (zh ? ' 失败' : ' failed') : '')
   return (
-    <section className="uploads" aria-label={text.upload}>
-      <ul>
-        {queue.jobs.map(job => {
-          const error =
-            job.error && Object.prototype.hasOwnProperty.call(text, job.error)
-              ? text[job.error as keyof typeof text]
-              : text.failed
-          return (
-            <li key={job.id}>
-              <bdi title={job.name}>{job.name}</bdi>
-              <span role="status" data-error={job.state === 'failed'}>
-                {job.state === 'failed' ? error : text[job.state]}
-                {job.state === 'duplicate' && (
-                  <bdi>
-                    {' '}
-                    {job.folder
-                      ? gallery.tree
-                          .ancestors(job.folder)
-                          .map(f => f.name)
-                          .join(' / ') || labels.folder_not_found
-                      : labels.root}
-                  </bdi>
-                )}
-                {job.state === 'uploading' && (
-                  <>
-                    {' '}
-                    {job.progress}% <progress aria-label={text.uploading} value={job.progress} max={100} />
-                  </>
-                )}
-              </span>
-              {job.state === 'failed' && <button onClick={() => queue.retry(job)}>{labels.retry}</button>}
-              {job.file && job.state !== 'confirming' && job.state !== 'cancelled' && (
-                <button onClick={() => queue.cancel(job)}>{labels.cancel}</button>
-              )}
-            </li>
-          )
-        })}
-      </ul>
+    <section ref={panel} data-upload-tasks="" className={tasks.tasks} aria-label={text.upload}>
+      <header>
+        <Button
+          size="sm"
+          variant="ghost"
+          aria-expanded={!collapsed}
+          icon={collapsed ? <CaretRightIcon /> : <CaretDownIcon />}
+          onClick={() => collapse(!collapsed)}
+        >
+          {summary}
+        </Button>
+        {jobs.some(job => !job.file) && (
+          <Button variant="ghost" size="sm" onClick={() => queue.clearFinished()}>
+            {zh ? '清除已结束' : 'Clear finished'}
+          </Button>
+        )}
+      </header>
+      {!collapsed && (
+        <div className={tasks.jobs}>
+          <List aria-label={summary}>
+            {jobs.map(job => {
+              const error =
+                job.error && Object.hasOwn(text, job.error)
+                  ? text[job.error as keyof typeof text]
+                  : text.failed
+              const duplicate = job.folder
+                ? gallery.tree
+                    .ancestors(job.folder)
+                    .map(f => f.name)
+                    .join(' / ') || labels.folder_not_found
+                : labels.root
+              const uploading = job.state === 'uploading'
+              const active = !!job.file && !['cancelled', 'failed'].includes(job.state)
+              return (
+                <ListItem
+                  key={job.id}
+                  title={job.name}
+                  metadata={
+                    <div className={tasks.status} data-failed={job.state === 'failed' || undefined}>
+                      <span role="status">
+                        {job.state === 'failed' ? error : text[job.state]}
+                        {job.state === 'duplicate' ? ' ' + duplicate : ''}
+                        {uploading ? ' ' + job.progress + '%' : ''}
+                      </span>
+                      {active && (
+                        <ProgressBar
+                          size="sm"
+                          aria-label={text[job.state] + ' ' + job.name}
+                          {...(uploading ? { value: job.progress } : { indeterminate: true as const })}
+                        />
+                      )}
+                    </div>
+                  }
+                  trailing={
+                    <>
+                      {job.state === 'failed' && (
+                        <Button size="sm" onClick={() => queue.retry(job)}>
+                          {labels.retry}
+                        </Button>
+                      )}
+                      {job.file && job.state !== 'confirming' && job.state !== 'cancelled' && (
+                        <Button size="sm" variant="ghost" onClick={() => queue.cancel(job)}>
+                          {labels.cancel}
+                        </Button>
+                      )}
+                    </>
+                  }
+                />
+              )
+            })}
+          </List>
+        </div>
+      )}
     </section>
   )
 }

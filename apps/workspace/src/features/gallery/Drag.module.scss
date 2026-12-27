@@ -3,19 +3,19 @@
   top: -100px;
   left: 0;
   pointer-events: none;
-  z-index: var(--z-menu);
+  z-index: var(--layer-floating);
 }
 .preview {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
-  font-size: var(--type-caption);
+  gap: var(--gap-8);
+  padding: var(--gap-8) var(--gap-12);
+  font: var(--font-caption);
   border: 1px solid var(--divider);
   background: var(--surface);
-  color: var(--text);
-  border-radius: var(--radius-control);
-  box-shadow: var(--shadow-floating);
+  color: var(--text-primary);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-sm);
   &[data-invalid='true'] {
     color: var(--danger);
   }
@@ -23,11 +23,11 @@
 :global([data-directory][data-drop]),
 :global(a[data-breadcrumb-id][data-drop]) {
   &[data-drop='valid'] {
-    background: var(--drop-target);
-    color: var(--accent);
+    background: var(--brand-soft);
+    color: var(--brand);
   }
   &[data-drop='invalid'] {
-    background: var(--drop-invalid);
+    background: var(--danger-surface);
     color: var(--danger);
     cursor: not-allowed;
   }
@@ -38,6 +38,6 @@
 }
 :global([data-directory] a),
 :global(a[data-directory]),
-:global(.photos button) {
+:global([data-photo]) {
   user-select: none;
 }

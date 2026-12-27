@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AccountError, request, write } from '@gofurry/account/client'
+import type { Locale } from '../../../i18n/preferences'
 import type { GalleryState } from '../folders/folders'
 import { initialFilters, useLibrary, useSelection } from '../organize/organize'
 
@@ -33,12 +34,17 @@ const empty: Page = { images: [], next_cursor: null }
 // One signed shell owns this cache. Keep only a bounded set of recent links.
 export class ImageLinks {
   private cache = new Map<string, Link>()
+  private pending = new Map<string, { op: AbortController; result: Promise<Link>; users: number }>()
   private remember(key: string, link: Link) {
     if (this.cache.size >= 300) this.cache.delete(this.cache.keys().next().value!)
     this.cache.set(key, link)
   }
   forget(id: string) {
-    for (const use of ['preview', 'original', 'download', 'thumbnail']) this.cache.delete(id + use)
+    for (const use of ['preview', 'original', 'download', 'thumbnail']) {
+      this.cache.delete(id + use)
+      this.pending.get(id + use)?.op.abort()
+      this.pending.delete(id + use)
+    }
   }
   async get(image: Picture, use: Use, tag: string, signal: AbortSignal, renew = false) {
     const key = image.id + use
@@ -48,13 +54,40 @@ export class ImageLinks {
       this.remember(key, image.thumbnail)
       return image.thumbnail.url
     }
-    const query = use === 'download' ? 'original&disposition=download' : use
-    const link = await request<Link>(endpoint + '/' + image.id + '/access?variant=' + query, {
-      headers: { 'X-GoFurry-Session': tag },
-      signal,
-    })
-    if (!signal.aborted) this.remember(key, link)
-    return link.url
+    // A visible thumbnail and Inspector can ask for the same expired link together.
+    let read = this.pending.get(key)
+    if (!read) {
+      const op = new AbortController()
+      const query = use === 'download' ? 'original&disposition=download' : use
+      const result = request<Link>(endpoint + '/' + image.id + '/access?variant=' + query, {
+        headers: { 'X-GoFurry-Session': tag },
+        signal: op.signal,
+      })
+        .then(link => {
+          if (!op.signal.aborted) this.remember(key, link)
+          return link
+        })
+        .finally(() => {
+          if (this.pending.get(key)?.op === op) this.pending.delete(key)
+        })
+      read = { op, result, users: 0 }
+      this.pending.set(key, read)
+    }
+    const active = read
+    active.users++
+    const release = () => {
+      if (--active.users === 0 && this.pending.get(key) === active) {
+        this.pending.delete(key)
+        active.op.abort()
+      }
+    }
+    signal.addEventListener('abort', release, { once: true })
+    try {
+      return (await active.result).url
+    } finally {
+      signal.removeEventListener('abort', release)
+      if (!signal.aborted) release()
+    }
   }
 }
 
@@ -72,10 +105,12 @@ export function useImages(gallery: GalleryState, links: ImageLinks, revision: nu
   if (sort !== 'newest') params.set('sort', sort)
   const queryKey = params.toString()
   const [selected, select] = useState<string>()
+  const [activeID, activate] = useState<string>()
+  const active = page.images.find(row => row.id === activeID)
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
   const retryCursor = useRef<string | null | undefined>(undefined)
-  const [notice, setNotice] = useState<'deleted' | 'moved'>()
+  const [notice, setNotice] = useState<'unavailable' | 'moved'>()
   const pending = useRef<AbortController | null>(null)
   const writing = useRef<AbortController | null>(null)
   useEffect(() => () => writing.current?.abort(), [])
@@ -100,7 +135,9 @@ export function useImages(gallery: GalleryState, links: ImageLinks, revision: nu
       setPage(previous =>
         cursor ? { images: [...previous.images, ...data.images], next_cursor: data.next_cursor } : data,
       )
-      if (advance && data.images.length) select(data.images[0].id)
+      if (!cursor) activate(id => (data.images.some(row => row.id === id) ? id : undefined))
+      // An outstanding page must not reopen a closed viewer or override a step back.
+      if (advance && data.images.length) select(id => (id === selected ? data.images[0].id : id))
       if (!cursor) select(id => (data.images.some(row => row.id === id) ? id : undefined))
     } catch (e) {
       if (controller.signal.aborted || gallery.sessionChanged(e)) return
@@ -126,10 +163,11 @@ export function useImages(gallery: GalleryState, links: ImageLinks, revision: nu
       setPage(empty)
       setNotice(undefined)
       select(undefined)
+      activate(undefined)
+      selection.reset()
     }
     setLoading(true)
     setFailed(false)
-    selection.reset()
     const timer = setTimeout(() => void load(), delay ? 300 : 0)
     return () => {
       clearTimeout(timer)
@@ -187,6 +225,14 @@ export function useImages(gallery: GalleryState, links: ImageLinks, revision: nu
     })
     setNotice('moved')
   }
+  function stale(error: unknown, image: Picture) {
+    if (!(error instanceof AccountError) || error.message !== 'image_not_found') return false
+    links.forget(image.id)
+    setPage(previous => ({ ...previous, images: previous.images.filter(row => row.id !== image.id) }))
+    setNotice('unavailable')
+    reload()
+    return true
+  }
   function next() {
     if (index + 1 < page.images.length) select(page.images[index + 1].id)
     else if (page.next_cursor && !loading) void load(page.next_cursor, true)
@@ -194,7 +240,6 @@ export function useImages(gallery: GalleryState, links: ImageLinks, revision: nu
   // Leaving the viewer does not cancel a committed mutation. Leaving the
   // account or folder cancels its local continuation.
   async function change(image: Picture, target: string | null | undefined) {
-    if (!tag || writing.current) return
     if (target === image.folder_id) {
       select(undefined)
       return
@@ -203,7 +248,7 @@ export function useImages(gallery: GalleryState, links: ImageLinks, revision: nu
     if (remove) await update(image.id, 'DELETE', undefined, [image.id])
     else await update(image.id, 'PATCH', { folder_id: target, expected_updated_at: image.updated_at })
     select(active => (active === image.id ? undefined : active))
-    setNotice(remove ? 'deleted' : 'moved')
+    if (!remove) setNotice('moved')
   }
   return {
     term,
@@ -221,9 +266,24 @@ export function useImages(gallery: GalleryState, links: ImageLinks, revision: nu
     page,
     loading,
     failed,
-    loadMore: () => load(failed ? retryCursor.current : page.next_cursor),
+    forgetTag: (id: string) =>
+      setPage(previous => ({
+        ...previous,
+        images: previous.images.map(row =>
+          row.tag_ids?.includes(id) ? { ...row, tag_ids: row.tag_ids.filter(x => x !== id) } : row,
+        ),
+      })),
+    stale,
+    clearNotice: () => setNotice(undefined),
+    loadMore: () =>
+      load(
+        failed ? retryCursor.current : page.next_cursor,
+        index >= 0 && index === page.images.length - 1 && !!retryCursor.current,
+      ),
     notice,
     index,
+    active,
+    activate,
     select,
     next,
     change,
@@ -234,3 +294,4 @@ export function useImages(gallery: GalleryState, links: ImageLinks, revision: nu
   }
 }
 export type Collection = ReturnType<typeof useImages>
+export type CollectionProps = { collection: Collection; locale: Locale }

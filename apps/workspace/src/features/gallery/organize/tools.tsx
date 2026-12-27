@@ -1,277 +1,261 @@
-import { useRef, useState } from 'react'
-import { Dialog } from '@base-ui/react/dialog'
+import { useRef, useLayoutEffect } from 'react'
 import { TagIcon } from '@phosphor-icons/react/dist/csr/Tag'
+import { FolderSimpleIcon } from '@phosphor-icons/react/dist/csr/FolderSimple'
 import { CheckSquareIcon } from '@phosphor-icons/react/dist/csr/CheckSquare'
-import { XIcon } from '@phosphor-icons/react/dist/csr/X'
+import { SidebarSimpleIcon } from '@phosphor-icons/react/dist/csr/SidebarSimple'
+import { ListIcon } from '@phosphor-icons/react/dist/csr/List'
+import { SquaresFourIcon } from '@phosphor-icons/react/dist/csr/SquaresFour'
 import { DotsThreeIcon } from '@phosphor-icons/react/dist/csr/DotsThree'
 import { SortAscendingIcon } from '@phosphor-icons/react/dist/csr/SortAscending'
-import { Button, IconButton, type IconButtonProps } from '../../../ui/actions/Actions'
+import { Button } from '../../../ui/actions/Actions'
+import { ToolIcon } from '../../../ui/actions/ToolIcon'
+import { ButtonGroup } from '../../../ui/actions/ButtonGroup'
+import { ThumbnailSize, sizes, type ThumbSize } from '../../../ui/components/ThumbnailSize'
 import { Toolbar, ToolbarGroup } from '../../../ui/components/PageHeader'
+import { SelectionBar } from '../../../ui/display/SelectionBar'
+import { InlineNotice } from '../../../ui/feedback/InlineNotice'
 import { SearchField } from '../../../ui/fields/SearchField'
-import { Menu, MenuItem, MenuRadioGroup, MenuRadioItem } from '../../../ui/floating/Menu'
-import { Tooltip } from '../../../ui/floating/Tooltip'
+import {
+  Menu,
+  MenuItem,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuSeparator,
+  Submenu,
+} from '../../../ui/floating/Menu'
 import { activeFilters, FilterChips, FilterPanel } from './Filters'
-import styles from './Tools.module.scss'
-import { FolderPicker } from '../folders/FolderPicker'
-import { root } from '../folders/folders'
 import { galleryText } from '../folders/gallery-text'
+import { imageText } from '../images/image-text'
 import { organizeText } from './organize-text'
-import { sorts, problem } from './organize'
-import { TagPicker, Failure, type ToolProps } from './tags'
-import { bytes } from '../uploads/bytes'
-import type { Picture } from '../images/images'
+import { sorts } from './organize'
+import type { CollectionProps } from '../images/images'
+import type { Operations } from './Operations'
+import type { Display } from '../images/useDisplay'
+import styles from './Tools.module.scss'
 
-const operations = ['add_tags', 'remove_tags', 'move', 'delete'] as const
-type Operation = (typeof operations)[number]
-type Panel = { kind: 'manage' } | { kind: Operation; rows: Picture[] }
-
-function Batch(
-  props: ToolProps & {
-    panel: { kind: Operation; rows: Picture[] }
-    close: () => void
-    lock: (v: boolean) => void
-    busy: boolean
-  },
-) {
-  const {
-    collection,
-    locale,
-    close,
-    busy,
-    lock,
-    panel: { kind, rows },
-  } = props
-  const { gallery } = collection
-  const text = organizeText[locale],
-    labels = galleryText[locale]
-  const [folder, setFolder] = useState(rows[0].folder_id ?? root)
-  const allowed = (id: string) => rows.some(row => (row.folder_id ?? root) !== id)
-  const [tags, setTags] = useState<string[]>([])
-  const [error, setError] = useState('')
-  const tagging = kind === 'add_tags' || kind === 'remove_tags'
-  async function submit() {
-    if (busy || (kind === 'move' && !allowed(folder))) return
-    lock(true)
-    const ids = rows.map(row => row.id)
-    try {
-      if (kind === 'move') await collection.moveImages(rows, folder === root ? null : folder, true)
-      else
-        await collection.update(
-          'batch',
-          'POST',
-          {
-            action: kind,
-            image_ids: ids,
-            expected_updated_at: Object.fromEntries(rows.map(row => [row.id, row.updated_at])),
-            ...(tagging ? { tag_ids: tags } : {}),
-          },
-          kind === 'delete' ? ids : [],
-        )
-      close()
-    } catch (reason) {
-      if (!gallery.sessionChanged(reason)) setError(problem(reason, locale))
-    } finally {
-      lock(false)
-    }
-  }
-  return (
-    <form
-      onSubmit={e => {
-        e.preventDefault()
-        void submit()
-      }}
-    >
-      <Dialog.Description>
-        {kind === 'delete'
-          ? text.deleteCount(rows.length) +
-            ' · ' +
-            bytes(
-              rows.reduce((sum, row) => sum + row.bytes, 0),
-              locale,
-            )
-          : text.count(rows.length)}
-      </Dialog.Description>
-      {kind === 'move' && (
-        <FolderPicker
-          locale={locale}
-          tree={gallery.tree}
-          value={folder}
-          onChange={setFolder}
-          allowed={allowed}
-          disabled={busy}
-        />
-      )}
-      {tagging && <TagPicker {...props} ids={tags} change={setTags} create={kind === 'add_tags'} />}
-      <Failure {...props} error={error} />
-      <footer>
-        <Dialog.Close disabled={busy}>{labels.cancel}</Dialog.Close>
-        <button
-          type="submit"
-          disabled={busy || (kind === 'move' && !allowed(folder)) || (tagging && !tags.length)}
-          data-danger={kind === 'delete'}
-        >
-          {tagging ? text[kind] : labels[kind]}
-        </button>
-      </footer>
-    </form>
-  )
-}
-
-function ToolIcon(props: IconButtonProps) {
-  return (
-    <Tooltip label={props['aria-label']}>
-      <IconButton {...props} />
-    </Tooltip>
-  )
-}
-
-export function Tools({ width, ...props }: ToolProps & { width: number }) {
+export function Tools({
+  width,
+  display: d,
+  ops,
+  ...props
+}: CollectionProps & { width: number; display: Display; ops: Operations }) {
   const { collection, locale } = props
-  const { term, setTerm, sort, setSort, selection, page } = collection
+  const { selection, page, term, sort } = collection
+  const zh = locale === 'zh'
   const text = organizeText[locale],
-    labels = galleryText[locale]
-  const [panel, open] = useState<Panel>()
-  const [busy, lock] = useState(false)
-  const button = useRef<HTMLButtonElement>(null)
-  const close = () => open(undefined)
-  const rows = page.images.filter(row => selection.picked.has(row.id))
-  const count = rows.length
-  const label = (kind: Panel['kind']) => (kind === 'move' || kind === 'delete' ? labels[kind] : text[kind])
+    labels = galleryText[locale],
+    i = imageText[locale]
+  const filter = useRef<HTMLButtonElement>(null),
+    enter = useRef<HTMLButtonElement>(null),
+    all = useRef<HTMLElement>(null)
+  const transfer = useRef(false)
+  const count = selection.rows.length
+  const blocked = !count || count > 100
+  const small = width < 590,
+    compact = width < 705
   const items = activeFilters(props)
-  const select = selection.active ? text.exit : text.select
-  const sortName = text.sort + ' · ' + text[sort as (typeof sorts)[number]]
-  const toggle = () => selection.reset(!selection.active)
-  const disabled = count === 0 || count > 100
-  const small = width < 520
+  useLayoutEffect(() => {
+    if (transfer.current) (selection.active ? all : enter).current?.focus({ preventScroll: true })
+    transfer.current = false
+  }, [selection.active])
+  const toggle = () => {
+    transfer.current = true
+    selection.reset(!selection.active)
+  }
+  const viewMenu = (
+    <Submenu label={i.view}>
+      <MenuRadioGroup value={d.view} onValueChange={v => d.change(v === 'list' ? 'list' : 'grid')}>
+        <MenuRadioItem label={i.grid} value="grid" />
+        <MenuRadioItem label={i.list} value="list" />
+      </MenuRadioGroup>
+    </Submenu>
+  )
+  const resizeMenu = d.view === 'grid' && (
+    <Submenu label={i.sizeTitle}>
+      <MenuRadioGroup value={d.size} onValueChange={v => d.resize(v as ThumbSize)}>
+        {sizes(zh).map(s => (
+          <MenuRadioItem key={s.value} {...s} />
+        ))}
+      </MenuRadioGroup>
+    </Submenu>
+  )
+  const move = <MenuItem disabled={blocked} label={labels.move} onClick={() => ops.command('move')} />
+  const tagItems = (
+    <>
+      {(['add_tags', 'remove_tags'] as const).map(kind => (
+        <MenuItem key={kind} disabled={blocked} label={text[kind]} onClick={() => ops.command(kind)} />
+      ))}
+    </>
+  )
   return (
     <>
       <Toolbar label={text.toolbar} className={styles.tools}>
-        <ToolbarGroup className={styles.query}>
-          <SearchField
-            className={styles.search}
-            aria-label={text.search}
-            placeholder={text.search}
-            clearLabel={text.clear}
-            value={term}
-            onValueChange={setTerm}
-            loading={collection.loading && !page.images.length}
-            autoComplete="off"
-          />
-          <FilterPanel {...props} button={button} compact={small} count={items.length} />
-          <Menu
-            label={text.sort}
-            trigger={
-              <ToolIcon aria-label={sortName}>
-                <SortAscendingIcon />
-              </ToolIcon>
-            }
-          >
-            <MenuRadioGroup value={sort} onValueChange={value => setSort(value)}>
-              {sorts.map(key => (
-                <MenuRadioItem key={key} value={key} label={text[key]} />
-              ))}
-            </MenuRadioGroup>
-          </Menu>
-        </ToolbarGroup>
-        <ToolbarGroup className={styles.commands}>
-          {small ? (
-            <ToolIcon aria-label={select} aria-pressed={selection.active} onClick={toggle}>
-              {selection.active ? <XIcon /> : <CheckSquareIcon />}
-            </ToolIcon>
-          ) : (
-            <Button
-              variant="ghost"
-              icon={selection.active ? <XIcon /> : <CheckSquareIcon />}
-              aria-pressed={selection.active}
-              onClick={toggle}
+        {selection.active ? (
+          <div className={styles.batch}>
+            <SelectionBar
+              aria-label={text.batch}
+              selectAllLabel={i.loaded}
+              selectAllRef={all}
+              selectedCount={count}
+              selectableCount={page.images.length}
+              locale={locale}
+              onSelectAllChange={on => (on ? selection.all() : selection.reset(true))}
+              onExit={toggle}
             >
-              {select}
-            </Button>
-          )}
-          <Menu
-            label={text.more}
-            align="end"
-            trigger={
-              <ToolIcon aria-label={text.more}>
-                <DotsThreeIcon />
-              </ToolIcon>
-            }
-          >
-            <MenuItem label={text.manage} icon={<TagIcon />} onClick={() => open({ kind: 'manage' })} />
-          </Menu>
-        </ToolbarGroup>
-      </Toolbar>
-      <FilterChips {...props} items={items} button={button} limit={small ? 1 : width < 680 ? 2 : 3} />
-      {selection.active && (
-        <div className={styles.batch} role="group" aria-label={text.batch}>
-          <strong aria-live="polite">{text.count(count)}</strong>
-          {count > 100 && <span role="alert">{text.max}</span>}
-          <Button size="sm" variant="ghost" onClick={selection.all}>
-            {text.all}
-          </Button>
-          <Button size="sm" variant="ghost" onClick={() => selection.reset(true)}>
-            {text.clearAll}
-          </Button>
-          {width < 720 ? (
-            <Menu
-              label={text.batch}
-              align="end"
-              trigger={
-                <ToolIcon aria-label={text.batch}>
-                  <DotsThreeIcon />
-                </ToolIcon>
-              }
-            >
-              {operations.map(kind => (
-                <MenuItem
-                  key={kind}
-                  disabled={disabled}
-                  tone={kind === 'delete' ? 'danger' : 'neutral'}
-                  label={label(kind)}
-                  onClick={() => open({ kind, rows })}
-                />
-              ))}
-            </Menu>
-          ) : (
-            operations.map(kind => (
-              <Button
-                key={kind}
-                size="sm"
-                variant="ghost"
-                disabled={disabled}
-                tone={kind === 'delete' ? 'danger' : 'neutral'}
-                onClick={() => open({ kind, rows })}
-              >
-                {label(kind)}
-              </Button>
-            ))
-          )}
-        </div>
-      )}
-      {panel && (
-        <Dialog.Root
-          open
-          onOpenChange={value => {
-            if (!value && !busy) close()
-          }}
-        >
-          <Dialog.Portal>
-            <Dialog.Backdrop className="backdrop" />
-            <Dialog.Popup className="editor organize">
-              <div className="tool-row">
-                <Dialog.Title>{label(panel.kind)}</Dialog.Title>
-                <Dialog.Close disabled={busy} aria-label={text.close}>
-                  ×
-                </Dialog.Close>
-              </div>
-              {panel.kind === 'manage' ? (
-                <TagPicker {...props} manage create />
-              ) : (
-                <Batch {...props} panel={panel} close={close} busy={busy} lock={lock} />
+              {!small && (
+                <>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={blocked}
+                    icon={<FolderSimpleIcon />}
+                    onClick={() => ops.command('move')}
+                  >
+                    {labels.move}
+                  </Button>
+                  <Menu
+                    label={text.tags}
+                    trigger={
+                      <Button size="sm" variant="ghost" disabled={blocked} icon={<TagIcon />}>
+                        {text.tags}
+                      </Button>
+                    }
+                  >
+                    {tagItems}
+                  </Menu>
+                </>
               )}
-            </Dialog.Popup>
-          </Dialog.Portal>
-        </Dialog.Root>
+              <Menu
+                align="end"
+                label={text.batch}
+                trigger={
+                  <ToolIcon size="sm" aria-label={text.batch}>
+                    <DotsThreeIcon />
+                  </ToolIcon>
+                }
+              >
+                {small && (
+                  <>
+                    {move}
+                    {tagItems}
+                  </>
+                )}
+                <MenuItem label={i.clear} disabled={!count} onClick={() => selection.reset(true)} />
+                <MenuSeparator />
+                {viewMenu}
+                {resizeMenu}
+                <MenuSeparator />
+                <MenuItem
+                  label={labels.delete}
+                  tone="danger"
+                  disabled={blocked}
+                  onClick={() => ops.command('delete')}
+                />
+              </Menu>
+            </SelectionBar>
+          </div>
+        ) : (
+          <>
+            <ToolbarGroup className={styles.query}>
+              <SearchField
+                className={styles.search}
+                aria-label={text.search}
+                placeholder={text.search}
+                clearLabel={text.clear}
+                value={term}
+                onValueChange={collection.setTerm}
+                loading={collection.loading && !page.images.length}
+                autoComplete="off"
+              />
+              <FilterPanel {...props} button={filter} compact={small} count={items.length} />
+              <Menu
+                label={text.sort}
+                trigger={
+                  <ToolIcon aria-label={text.sort + ' · ' + text[sort as (typeof sorts)[number]]}>
+                    <SortAscendingIcon />
+                  </ToolIcon>
+                }
+              >
+                <MenuRadioGroup value={sort} onValueChange={v => collection.setSort(v)}>
+                  {sorts.map(key => (
+                    <MenuRadioItem key={key} value={key} label={text[key]} />
+                  ))}
+                </MenuRadioGroup>
+              </Menu>
+            </ToolbarGroup>
+            <ToolbarGroup className={styles.commands}>
+              {!small && (
+                <>
+                  <ButtonGroup variant="secondary" aria-label={i.view}>
+                    <ToolIcon
+                      aria-label={i.grid}
+                      aria-pressed={d.view === 'grid'}
+                      onClick={() => d.change('grid')}
+                    >
+                      <SquaresFourIcon />
+                    </ToolIcon>
+                    <ToolIcon
+                      aria-label={i.list}
+                      aria-pressed={d.view === 'list'}
+                      onClick={() => d.change('list')}
+                    >
+                      <ListIcon />
+                    </ToolIcon>
+                  </ButtonGroup>
+                  {d.view === 'grid' && <ThumbnailSize value={d.size} zh={zh} onChange={d.resize} />}
+                </>
+              )}
+              {compact ? (
+                <ToolIcon data-select-images="" ref={enter} aria-label={text.select} onClick={toggle}>
+                  <CheckSquareIcon />
+                </ToolIcon>
+              ) : (
+                <Button
+                  data-select-images=""
+                  ref={enter}
+                  variant="ghost"
+                  icon={<CheckSquareIcon />}
+                  onClick={toggle}
+                >
+                  {text.select}
+                </Button>
+              )}
+              <Menu
+                label={text.more}
+                align="end"
+                trigger={
+                  <ToolIcon aria-label={text.more}>
+                    <DotsThreeIcon />
+                  </ToolIcon>
+                }
+              >
+                {small && (
+                  <>
+                    {viewMenu}
+                    {resizeMenu}
+                  </>
+                )}
+                <MenuItem label={text.manage} icon={<TagIcon />} onClick={ops.manage} />
+              </Menu>
+            </ToolbarGroup>
+          </>
+        )}
+        <ToolIcon
+          ref={d.trigger}
+          aria-label={d.open ? i.hidePanel : i.showPanel}
+          aria-expanded={d.open}
+          aria-controls={d.docked ? d.id : undefined}
+          variant={d.open ? 'secondary' : 'ghost'}
+          onClick={() => d.toggle(!d.open)}
+        >
+          <SidebarSimpleIcon style={{ transform: 'scaleX(-1)' }} />
+        </ToolIcon>
+      </Toolbar>
+      <FilterChips {...props} items={items} button={filter} limit={small ? 1 : width < 680 ? 2 : 3} />
+      {count > 100 && (
+        <InlineNotice live="assertive" tone="warning">
+          {text.max}
+        </InlineNotice>
       )}
     </>
   )

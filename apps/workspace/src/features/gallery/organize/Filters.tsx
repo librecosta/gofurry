@@ -14,7 +14,7 @@ import { galleryText } from '../folders/gallery-text'
 import { imageText } from '../images/image-text'
 import { organizeText } from './organize-text'
 import { initialFilters } from './organize'
-import type { ToolProps } from './tags'
+import type { CollectionProps } from '../images/images'
 import styles from './Tools.module.scss'
 
 const orientations = ['landscape', 'portrait', 'square'] as const
@@ -28,7 +28,7 @@ function Suggest({
   field,
   value,
   set,
-}: ToolProps & { field: 'author' | 'host'; value: string; set: (value: string) => void }) {
+}: CollectionProps & { field: 'author' | 'host'; value: string; set: (value: string) => void }) {
   const text = organizeText[locale]
   const [choices, show] = useState<string[]>([])
   const [failed, fail] = useState(false)
@@ -78,7 +78,7 @@ function Suggest({
   )
 }
 
-export function activeFilters({ collection, locale }: ToolProps) {
+export function activeFilters({ collection, locale }: CollectionProps) {
   const { filters, library } = collection
   const text = organizeText[locale]
   const items = (['author', 'host', 'orientation', 'mime'] as const)
@@ -109,12 +109,13 @@ export function FilterChips({
   items,
   button,
   limit,
-}: ToolProps & Trigger & { items: ReturnType<typeof activeFilters>; limit: number }) {
+}: CollectionProps & Trigger & { items: ReturnType<typeof activeFilters>; limit: number }) {
   const { filters, setFilters } = collection
   const text = organizeText[locale]
   return (
     <AppliedFilters
       items={items}
+      disabled={collection.selection.active}
       returnFocus={button}
       label={text.applied}
       clearLabel={text.clearFilters}
@@ -137,7 +138,7 @@ export function FilterPanel({
   count,
   compact,
   ...props
-}: ToolProps & Trigger & { count: number; compact: boolean }) {
+}: CollectionProps & Trigger & { count: number; compact: boolean }) {
   const { collection, locale } = props
   const { filters, library } = collection
   const [draft, set] = useState(filters)

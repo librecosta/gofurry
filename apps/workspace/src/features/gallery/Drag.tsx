@@ -213,7 +213,7 @@ export function useGalleryDrag(gallery: GalleryState, locale: Locale) {
     overlay:
       preview &&
       createPortal(
-        <div ref={layer} className={styles.layer}>
+        <div data-workspace-design="" ref={layer} className={styles.layer}>
           <DragPreview {...preview} invalid={invalid} />
         </div>,
         document.body,

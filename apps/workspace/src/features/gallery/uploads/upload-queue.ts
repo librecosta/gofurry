@@ -131,6 +131,10 @@ export class UploadQueue {
     this.jobs = []
     this.storage = undefined
   }
+  clearFinished() {
+    this.jobs = this.jobs.filter(job => job.file)
+    this.update()
+  }
   add(files: File[], folder: string | null) {
     if (this.session.signal.aborted) return
     this.jobs = this.jobs.filter((j) => j.file)

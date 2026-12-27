@@ -1,4 +1,5 @@
 .gallery {
+  display: flex;
   container: gallery / size;
   position: relative;
   min-inline-size: 0;
@@ -9,6 +10,8 @@
   }
 }
 .scroll {
+  flex: 1;
+  min-inline-size: 0;
   block-size: 100%;
   --fixed-title: var(--title-height, 56px);
   --title-position: sticky;
@@ -19,6 +22,7 @@
     --title-position: static;
   }
   > [role='region'] {
+    position: relative;
     overscroll-behavior-block: contain;
     > div {
       display: flex;
@@ -70,10 +74,11 @@
 }
 .content {
   isolation: isolate;
+  overflow-anchor: none;
   flex: 1 0 auto;
   min-inline-size: 0;
   padding: var(--gap-8) var(--page-inset) max(var(--page-inset), env(safe-area-inset-bottom));
-  :is(a, button, input, form) {
+  :is(a, button, input, form, [role='checkbox']) {
     scroll-margin-block-start: calc(var(--fixed-title) + var(--fixed-tools) + var(--gap-4));
   }
   > p {

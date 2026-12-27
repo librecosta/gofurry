@@ -1,0 +1,122 @@
+@use '../../../styles/foundations/palette';
+@use '../../../styles/foundations/actions';
+.layer {
+  position: relative;
+  z-index: var(--layer-modal);
+}
+.viewer {
+  color-scheme: dark;
+  @each $name, $value in palette.$dark {
+    --#{$name}: #{$value};
+  }
+  @include actions.colors(dark);
+  background: var(--canvas);
+  color: var(--text-primary);
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+  outline: none;
+  touch-action: manipulation;
+}
+.heading,
+.controls {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-4);
+  flex: none;
+  padding: var(--gap-8) var(--gap-12);
+  > button {
+    flex: none;
+  }
+}
+.heading h2 {
+  min-width: 0;
+  flex: 1;
+  font: var(--font-label);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.info {
+  width: 316px;
+  background: var(--shell);
+  padding: var(--gap-16);
+  [role='region'] {
+    overscroll-behavior: contain;
+  }
+}
+.media {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.frame {
+  position: relative;
+  min-height: 0;
+  flex: 1;
+  isolation: isolate;
+}
+.stage {
+  background: var(--canvas);
+  touch-action: none;
+  overflow: hidden;
+  position: absolute;
+  inset: 0;
+  user-select: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  &[data-pan] {
+    cursor: grab;
+    &:active {
+      cursor: grabbing;
+    }
+  }
+  > div {
+    flex: none;
+  }
+  [data-image-state]:not([data-image-state='failed']) {
+    pointer-events: none;
+  }
+  &:has([data-image-state='failed']) > div {
+    transform: none !important;
+    width: 80% !important;
+    height: auto !important;
+  }
+}
+.frame > button {
+  position: absolute;
+  top: calc(50% - var(--control-md) / 2);
+  background: var(--shell);
+}
+.prev {
+  left: var(--gap-8);
+}
+.next {
+  right: var(--gap-8);
+}
+.controls {
+  justify-content: center;
+  output {
+    font: var(--font-label);
+    min-inline-size: 6ch;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+}
+@media (max-height: 460px), (max-width: 480px) {
+  .controls,
+  .heading {
+    gap: 0;
+    padding: var(--gap-4);
+  }
+}

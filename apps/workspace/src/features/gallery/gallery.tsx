@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactElement, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactElement, type RefObject } from 'react'
 import { FolderPlusIcon } from '@phosphor-icons/react/dist/csr/FolderPlus'
 import { copy, type ScrollBehavior } from '../../i18n/preferences'
 import { Button, IconButton } from '../../ui/actions/Actions'
@@ -8,7 +8,8 @@ import { LoadingState } from '../../ui/feedback/Loading'
 import { ErrorState } from '../../ui/feedback/States'
 import { Tooltip } from '../../ui/floating/Tooltip'
 import { Breadcrumb } from '../../ui/navigation/Breadcrumb'
-import { commands, FolderDialog, FolderMenu, NameEditor, type FolderProps } from './folders/FolderActions'
+import { FolderDialog } from './folders/FolderDialog'
+import { commands, FolderMenu, NameEditor, type FolderProps } from './folders/FolderActions'
 import { FolderList } from './folders/FolderList'
 import { path, root } from './folders/folders'
 import { galleryText } from './folders/gallery-text'
@@ -17,7 +18,13 @@ import { Images } from './images/images-grid'
 import { Tools } from './organize/tools'
 import { Uploads, useUploadEntry, type useUploads } from './uploads/uploads'
 import styles from './Gallery.module.scss'
-import './gallery.scss'
+import { useAnchor, useDisplay, type Display } from './images/useDisplay'
+import { Properties } from './images/Details'
+import { Viewer } from './images/viewer'
+import { useOperations } from './organize/Operations'
+import { imageText } from './images/image-text'
+import { InlineNotice } from '../../ui/feedback/InlineNotice'
+import { ToastProvider, useToast } from '../../ui/feedback/Toast'
 
 type Props = FolderProps & { queue: ReturnType<typeof useUploads>; error: string }
 type Viewport = RefObject<HTMLDivElement | null>
@@ -97,21 +104,33 @@ function useBands(view: Viewport) {
   const [width, setWidth] = useState(0)
   const header = useRef<HTMLDivElement>(null)
   const tools = useRef<HTMLDivElement>(null)
+  const content = useRef<HTMLDivElement>(null)
+  const capture = useAnchor(view, tools)
+  const lastWidth = useRef(0)
+  const [area, setArea] = useState(0)
   useLayoutEffect(() => {
     const viewport = view.current!
     const observer = new ResizeObserver(entries => {
       for (const entry of entries) {
+        if (entry.target === content.current) {
+          if (lastWidth.current === entry.contentRect.width) continue
+          lastWidth.current = entry.contentRect.width
+          capture()
+          setArea(entry.contentRect.width)
+          continue
+        }
         const key = entry.target === header.current ? '--title-height' : '--tools-height'
         const height = entry.borderBoxSize?.[0]?.blockSize ?? entry.target.getBoundingClientRect().height
         viewport.parentElement!.style.setProperty(key, height + 'px')
         if (entry.target === tools.current) setWidth(entry.contentRect.width)
       }
     })
+    observer.observe(content.current!)
     observer.observe(header.current!)
     observer.observe(tools.current!)
     return () => observer.disconnect()
   }, [view])
-  return { header, tools, width }
+  return { header, tools, width, content, area, capture }
 }
 
 function Resources({
@@ -122,10 +141,68 @@ function Resources({
   error,
   upload,
   view,
-}: Props & { links: ImageLinks; upload: ReactElement; view: Viewport }) {
-  const { header, tools, width } = useBands(view)
+  display: d,
+}: Props & { display: Display; links: ImageLinks; upload: ReactElement; view: Viewport }) {
+  const { header, tools, width, content, area, capture } = useBands(view)
   const collection = useImages(gallery, links, queue?.completed ?? 0, () => void queue?.refresh())
   const { page, loading, failed, queryKey } = collection
+  const display = {
+    ...d,
+    change: (next: Display['view']) => {
+      capture()
+      d.change(next)
+    },
+    resize: (next: Display['size']) => {
+      capture()
+      d.resize(next)
+    },
+  }
+  const props = { collection, locale }
+  const ops = useOperations(props)
+  const [target, setTarget] = useState<string>()
+  const toast = useToast()
+  useEffect(() => {
+    if (collection.notice) {
+      toast.show({
+        message: imageText[locale][collection.notice],
+        tone: collection.notice === 'unavailable' ? 'error' : 'success',
+      })
+      collection.clearNotice()
+    }
+  }, [collection.notice])
+  useEffect(() => {
+    function key(e: KeyboardEvent) {
+      if (
+        e.defaultPrevented ||
+        e.isComposing ||
+        !(e.target instanceof HTMLElement) ||
+        !d.main.current?.contains(e.target) ||
+        e.target.closest('input,textarea,[contenteditable],form,[aria-haspopup=menu][aria-expanded=true]') ||
+        document.querySelector('[role=dialog],[role=alertdialog],[role=menu],[role=listbox]')
+      )
+        return
+      if (e.key === 'Escape') {
+        if (collection.selection.active) {
+          collection.selection.reset()
+          if (tools.current?.contains(e.target))
+            requestAnimationFrame(() =>
+              tools.current
+                ?.querySelector<HTMLElement>('[data-select-images]')
+                ?.focus({ preventScroll: true }),
+            )
+        } else if (d.docked) d.toggle(false)
+      } else if (
+        (e.ctrlKey || e.metaKey) &&
+        e.key.toLowerCase() === 'a' &&
+        e.target.closest('[data-results]')
+      ) {
+        e.preventDefault()
+        collection.selection.all()
+      }
+    }
+    document.addEventListener('keydown', key)
+    return () => document.removeEventListener('keydown', key)
+  })
   const count =
     !page.images.length && (loading || failed)
       ? undefined
@@ -135,19 +212,55 @@ function Resources({
   }, [view, queryKey])
   return (
     <>
-      <div className={styles.title} ref={header}>
-        <GalleryHeader gallery={gallery} locale={locale} count={count} upload={upload} />
-      </div>
-      <div className={styles.band} ref={tools}>
-        <Tools width={width} collection={collection} locale={locale} />
-      </div>
-      <div className={styles.content}>
-        {queue && <Uploads queue={queue} gallery={gallery} locale={locale} />}
-        {error && <p role="alert">{error}</p>}
-        {gallery.missing && <p role="status">{galleryText[locale].folder_not_found}</p>}
-        <FolderList gallery={gallery} locale={locale} />
-        <Images collection={collection} locale={locale} upload={upload} />
-      </div>
+      <ScrollArea label={copy[locale].privateGallery} ref={view} className={styles.scroll}>
+        <div className={styles.title} ref={header}>
+          <GalleryHeader gallery={gallery} locale={locale} count={count} upload={upload} />
+        </div>
+        <div className={styles.band} ref={tools}>
+          <Tools width={width} display={display} ops={ops} collection={collection} locale={locale} />
+        </div>
+        <div className={styles.content} ref={content}>
+          {queue && <Uploads queue={queue} gallery={gallery} locale={locale} />}
+          {error && (
+            <InlineNotice tone="error" live="assertive">
+              {error}
+            </InlineNotice>
+          )}
+          {ops.error && (
+            <InlineNotice
+              tone="error"
+              live="assertive"
+              close={{ label: locale === 'zh' ? '关闭' : 'Close', onClick: ops.dismiss }}
+            >
+              {ops.error}
+            </InlineNotice>
+          )}
+          {gallery.missing && <p role="status">{galleryText[locale].folder_not_found}</p>}
+          <FolderList gallery={gallery} locale={locale} list={d.view === 'list'} />
+          <Images
+            {...props}
+            display={display}
+            ops={ops}
+            width={area}
+            upload={upload}
+            inspect={image => {
+              if (collection.selection.active) setTarget(image.id)
+              else {
+                collection.activate(image.id)
+                d.toggle(true)
+              }
+            }}
+          />
+        </div>
+      </ScrollArea>
+      <Properties
+        {...props}
+        display={d}
+        target={page.images.find(row => row.id === target)}
+        clear={() => setTarget(undefined)}
+      />
+      {ops.dialogs}
+      {collection.index >= 0 && <Viewer {...props} image={page.images[collection.index]} />}
     </>
   )
 }
@@ -155,29 +268,35 @@ function Resources({
 export function Gallery({ scrollBehavior, ...props }: Props & { scrollBehavior: ScrollBehavior }) {
   const { gallery, locale, queue } = props
   const [links] = useState(() => new ImageLinks())
+  const display = useDisplay()
   const entry = useUploadEntry(gallery, locale, queue)
   const view = useRef<HTMLDivElement>(null)
   const text = galleryText[locale]
   const ready = gallery.loaded && (gallery.current === null || gallery.current === root || gallery.folder)
   return (
-    <>
+    <ToastProvider
+      label={locale === 'zh' ? '图库通知' : 'Gallery notifications'}
+      closeLabel={locale === 'zh' ? '关闭' : 'Close'}
+    >
       <main
+        ref={display.main}
         className={styles.gallery}
         data-workspace-design=""
         data-surface="canvas"
         data-scrolling-mode={scrollBehavior}
         {...entry.handlers}
       >
-        <ScrollArea label={copy[locale].privateGallery} ref={view} className={styles.scroll}>
-          {ready ? (
-            <Resources
-              key={gallery.current ?? 'all'}
-              {...props}
-              links={links}
-              upload={entry.button}
-              view={view}
-            />
-          ) : (
+        {ready ? (
+          <Resources
+            key={gallery.current ?? 'all'}
+            display={display}
+            {...props}
+            links={links}
+            upload={entry.button}
+            view={view}
+          />
+        ) : (
+          <ScrollArea label={copy[locale].privateGallery} className={styles.scroll}>
             <div className={styles.content}>
               {queue && <Uploads queue={queue} gallery={gallery} locale={locale} />}
               {gallery.failed ? (
@@ -190,11 +309,11 @@ export function Gallery({ scrollBehavior, ...props }: Props & { scrollBehavior: 
                 <LoadingState label={text.loading} centered />
               )}
             </div>
-          )}
-        </ScrollArea>
+          </ScrollArea>
+        )}
         {entry.portal}
       </main>
       {gallery.action && !('place' in gallery.action) && <FolderDialog gallery={gallery} locale={locale} />}
-    </>
+    </ToastProvider>
   )
 }

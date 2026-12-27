@@ -1,11 +1,9 @@
-import { useRef, useState, type MouseEvent, type ReactNode } from 'react'
-import { Dialog } from '@base-ui/react/dialog'
+import { useRef, type MouseEvent, type ReactNode } from 'react'
 import { DotsThreeIcon } from '@phosphor-icons/react/dist/csr/DotsThree'
 import { IconButton } from '../../../ui/actions/Actions'
 import { Menu, MenuItem, MenuLinkItem, MenuSeparator } from '../../../ui/floating/Menu'
 import type { Locale } from '../../../i18n/preferences'
 import { imageText } from '../images/image-text'
-import { FolderPicker } from './FolderPicker'
 import { InlineRename } from './InlineRename'
 import { path, root, type Folder, type GalleryState, type Place } from './folders'
 import { galleryText } from './gallery-text'
@@ -24,7 +22,7 @@ export function link({ gallery, close }: FolderProps, id: string | null) {
   }
 }
 
-function messageFor(error: string, locale: Locale) {
+export function messageFor(error: string, locale: Locale) {
   const text = galleryText[locale]
   if (!error) return ''
   return error === 'folder_not_empty'
@@ -129,82 +127,5 @@ export function FolderMenu({
     >
       {children}
     </Menu>
-  )
-}
-
-export function FolderDialog({ gallery, locale }: FolderProps) {
-  const { action, saving, tree, error } = gallery
-  const text = galleryText[locale]
-  const [value, setValue] = useState(action && 'folder' in action ? (action.folder.parent_id ?? root) : root)
-  if (!action || 'place' in action) return null
-  const { kind, folder: target } = action
-  const affected = tree.descendants(target.id)
-  const allowed = tree.destinations(target)
-  const message = messageFor(error, locale)
-  return (
-    <Dialog.Root
-      open
-      onOpenChange={open => {
-        if (!open) gallery.open()
-      }}
-    >
-      <Dialog.Portal>
-        <Dialog.Backdrop className="backdrop" />
-        <Dialog.Popup className="editor" finalFocus={() => document.querySelector<HTMLElement>('main h1')}>
-          <Dialog.Title>{text[kind]}</Dialog.Title>
-          <Dialog.Description>
-            <bdi>{target.name}</bdi>
-            {kind === 'delete' && (
-              <>
-                <br />
-                {text.remove}
-              </>
-            )}
-          </Dialog.Description>
-          <form
-            onSubmit={event => {
-              event.preventDefault()
-              if (kind === 'delete' || allowed(value)) void gallery.save(value)
-            }}
-          >
-            {kind === 'move' && (
-              <FolderPicker
-                locale={locale}
-                tree={tree}
-                value={value}
-                onChange={setValue}
-                allowed={allowed}
-                disabled={saving}
-              />
-            )}
-            {kind === 'delete' && affected.length > 0 && (
-              <>
-                <p>
-                  {text.children} ({affected.length})
-                </p>
-                <ul>
-                  {affected.map(row => (
-                    <li key={row.id}>
-                      <bdi>{row.name}</bdi>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-            {error && <p role="alert">{message}</p>}
-            <footer>
-              <Dialog.Close disabled={saving}>{text.cancel}</Dialog.Close>
-              <button
-                type="submit"
-                disabled={saving || (kind === 'move' && !allowed(value))}
-                data-danger={kind === 'delete'}
-              >
-                {text[kind]}
-              </button>
-            </footer>
-          </form>
-        </Dialog.Popup>
-      </Dialog.Portal>
-    </Dialog.Root>
   )
 }

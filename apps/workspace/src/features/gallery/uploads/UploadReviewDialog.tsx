@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type DragEvent } from 'react'
-import { Dialog } from '@base-ui/react/dialog'
-import { FolderIcon } from '@phosphor-icons/react/dist/csr/Folder'
+import { Dialog } from '../../../ui/floating/Dialog'
+import { List, ListItem } from '../../../ui/display/List'
+import { InlineNotice } from '../../../ui/feedback/InlineNotice'
 import { FileImageIcon } from '@phosphor-icons/react/dist/csr/FileImage'
 import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus'
 import { XIcon } from '@phosphor-icons/react/dist/csr/X'
-import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown'
 import { check, type Entry } from './review-files'
-import { Button, IconButton } from '../../../ui/components/Button'
+import { Button, IconButton } from '../../../ui/actions/Actions'
 import { FolderPicker } from '../folders/FolderPicker'
 import { root, type FolderTree } from '../folders/folders'
 import { copy as appText, type Locale } from '../../../i18n/preferences'
@@ -25,11 +25,12 @@ const copy = {
     total: 'Original size',
     available: 'Available',
     destination: 'Destination',
-    choose: 'Choose a folder',
     drop: 'Drop more images here',
     empty: 'No images selected',
     checking: 'Checking…',
-    invalid: 'Unsupported, damaged or oversized image',
+    unsupported: 'Unsupported format or animation',
+    damaged: 'Damaged or invalid image',
+    dimensions: 'Image dimensions exceed the limit',
     zero: 'Empty file',
     large: 'File exceeds 50 MiB',
     failed: 'Could not read this file',
@@ -46,11 +47,12 @@ const copy = {
     total: '原图合计',
     available: '可用容量',
     destination: '上传至',
-    choose: '选择文件夹',
     drop: '可继续拖入图片',
     empty: '尚未选择图片',
     checking: '正在检查…',
-    invalid: '图片格式不支持、文件损坏或超出限制',
+    unsupported: '不支持此格式或动态图',
+    damaged: '图片损坏或无效',
+    dimensions: '图片尺寸超出限制',
     zero: '文件为空',
     large: '文件超过 50 MiB',
     failed: '无法读取此文件',
@@ -83,39 +85,6 @@ function Thumbnail({ blob }: { blob: Blob }) {
   return <img ref={image} alt="" draggable={false} />
 }
 
-export function UploadFileList({
-  locale,
-  entries,
-  remove,
-}: {
-  locale: Locale
-  entries: Entry[]
-  remove: (id: number) => void
-}) {
-  const text = copy[locale]
-  return entries.length ? (
-    <ul className={styles.files}>
-      {entries.map(({ id, file, preview, error }) => (
-        <li key={id}>
-          <div className={styles.thumb}>{preview ? <Thumbnail blob={preview} /> : <FileImageIcon />}</div>
-          <div className={styles.info}>
-            <bdi title={file.name}>{file.name}</bdi>
-            <small>
-              {bytes(file.size, locale)}
-              {error ? <span> · {text[error]}</span> : !preview ? ' · ' + text.checking : null}
-            </small>
-          </div>
-          <IconButton aria-label={text.remove + ' ' + file.name} size="small" onClick={() => remove(id)}>
-            <XIcon />
-          </IconButton>
-        </li>
-      ))}
-    </ul>
-  ) : (
-    <p className={styles.empty}>{text.empty}</p>
-  )
-}
-
 export function UploadReviewDialog({
   locale,
   tree,
@@ -131,23 +100,13 @@ export function UploadReviewDialog({
   const [entries, setEntries] = useState<Entry[]>(() => initialFiles.map((file, id) => ({ file, id })))
   const [over, setOver] = useState(false)
   const [target, setTarget] = useState(initialFolder ?? root)
-  const [choosing, setChoosing] = useState(false)
   const input = useRef<HTMLInputElement>(null)
-  const title = useRef<HTMLHeadingElement>(null)
-  const destination = useRef<HTMLButtonElement>(null)
   const submitted = useRef(false)
   const pending = entries.find(row => !row.error && !row.preview)
   const ready = entries.filter(row => row.preview)
   const total = entries.reduce((n, row) => n + row.file.size, 0)
   const shortage = available !== undefined && ready.reduce((n, row) => n + row.file.size, 0) > available
   const valid = target === root || tree.byId.has(target)
-  const name =
-    target === root
-      ? labels.root
-      : tree
-          .ancestors(target)
-          .map(row => row.name)
-          .join(' / ')
   useEffect(() => {
     if (!pending) return
     const controller = new AbortController()
@@ -186,108 +145,108 @@ export function UploadReviewDialog({
     onClose()
   }
   return (
-    <Dialog.Root
+    <Dialog
       open
+      size="lg"
+      title={text.title + ' · ' + entries.length}
+      closeLabel={appText[locale].close}
+      disablePointerDismissal={entries.length > 0}
       onOpenChange={open => {
         if (!open) onClose()
       }}
+      dropHandlers={{
+        onDragOver(e) {
+          e.preventDefault()
+          e.stopPropagation()
+          setOver(externalFiles(e))
+        },
+        onDragLeave(e) {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false)
+        },
+        onDrop(e) {
+          e.preventDefault()
+          e.stopPropagation()
+          setOver(false)
+          if (externalFiles(e)) append(e.dataTransfer.files)
+        },
+      }}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            {labels.cancel}
+          </Button>
+          <Button variant="primary" disabled={!!pending || !ready.length || !valid} onClick={submit}>
+            {text.upload} ({ready.length})
+          </Button>
+        </>
+      }
     >
-      <Dialog.Portal>
-        <Dialog.Backdrop
-          className="backdrop"
-          onDragOver={e => e.preventDefault()}
-          onDrop={e => e.preventDefault()}
+      <div className={styles.review} data-over={over}>
+        <FolderPicker
+          label={text.destination}
+          tree={tree}
+          value={target}
+          locale={locale}
+          onChange={setTarget}
         />
-        <Dialog.Popup
-          initialFocus={title}
-          className={styles.review}
-          data-over={over}
-          onDragOver={e => {
-            e.preventDefault()
-            setOver(externalFiles(e))
-          }}
-          onDragLeave={e => {
-            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false)
-          }}
-          onDrop={e => {
-            e.preventDefault()
-            setOver(false)
-            if (externalFiles(e)) append(e.dataTransfer.files)
-          }}
-        >
-          <header>
-            <Dialog.Title ref={title} tabIndex={-1}>
-              {text.title}
-            </Dialog.Title>
-            <IconButton aria-label={appText[locale].close} onClick={onClose}>
-              <XIcon />
-            </IconButton>
-          </header>
-          <div className={styles.body}>
-            <button
-              ref={destination}
-              className={styles.destination}
-              type="button"
-              aria-expanded={choosing}
-              title={name}
-              onClick={() => setChoosing(!choosing)}
-            >
-              <FolderIcon weight="duotone" />
-              {text.destination}
-              <bdi>{valid ? name : labels.folder_not_found}</bdi>
-              <CaretDownIcon />
-            </button>
-            {choosing && (
-              <FolderPicker
-                label={text.choose}
-                tree={tree}
-                value={target}
-                locale={locale}
-                onChange={id => {
-                  setTarget(id)
-                  setChoosing(false)
-                  destination.current?.focus()
-                }}
+        {!valid && <InlineNotice tone="error">{labels.folder_not_found}</InlineNotice>}
+        <div className={styles.actions}>
+          <input
+            hidden
+            ref={input}
+            type="file"
+            accept={accepts}
+            multiple
+            onChange={e => {
+              append(e.target.files)
+              e.target.value = ''
+            }}
+          />
+          <Button size="sm" icon={<PlusIcon />} onClick={() => input.current?.click()}>
+            {text.add}
+          </Button>
+          <span>{text.drop}</span>
+          <Button size="sm" variant="ghost" disabled={!entries.length} onClick={() => setEntries([])}>
+            {text.clear}
+          </Button>
+        </div>
+        <div className={styles.summary}>
+          {text.total} {bytes(total, locale)} · {text.available}{' '}
+          {available === undefined ? '—' : bytes(available, locale)}
+        </div>
+        {shortage && (
+          <InlineNotice tone="warning" live="polite">
+            {text.quota}
+          </InlineNotice>
+        )}
+        {entries.length ? (
+          <List size="lg" aria-label={text.count}>
+            {entries.map(({ id, file, preview, error }) => (
+              <ListItem
+                key={id}
+                wrap={!!error}
+                title={file.name}
+                description={
+                  bytes(file.size, locale) +
+                  (error ? ' · ' + text[error] : !preview ? ' · ' + text.checking : '')
+                }
+                leading={
+                  <div className={styles.thumb}>
+                    {preview ? <Thumbnail blob={preview} /> : <FileImageIcon />}
+                  </div>
+                }
+                trailing={
+                  <IconButton size="sm" aria-label={text.remove + ' ' + file.name} onClick={() => remove(id)}>
+                    <XIcon />
+                  </IconButton>
+                }
               />
-            )}
-            <div className={styles.actions}>
-              <input
-                hidden
-                ref={input}
-                type="file"
-                accept={accepts}
-                multiple
-                onChange={e => {
-                  append(e.target.files)
-                  e.target.value = ''
-                }}
-              />
-              <Button onClick={() => input.current?.click()} size="small">
-                <PlusIcon />
-                {text.add}
-              </Button>
-              <span>{text.drop}</span>
-              <Button size="small" variant="ghost" disabled={!entries.length} onClick={() => setEntries([])}>
-                {text.clear}
-              </Button>
-            </div>
-            <UploadFileList locale={locale} entries={entries} remove={remove} />
-          </div>
-          <footer>
-            <Dialog.Description>
-              {text.count} {entries.length} · {text.total} {bytes(total, locale)} · {text.available}{' '}
-              {available === undefined ? '—' : bytes(available, locale)}
-            </Dialog.Description>
-            {shortage && <p role="status">{text.quota}</p>}
-            <div>
-              <Button onClick={onClose}>{labels.cancel}</Button>
-              <Button variant="primary" disabled={!!pending || !ready.length || !valid} onClick={submit}>
-                {text.upload} ({ready.length})
-              </Button>
-            </div>
-          </footer>
-        </Dialog.Popup>
-      </Dialog.Portal>
-    </Dialog.Root>
+            ))}
+          </List>
+        ) : (
+          <p>{text.empty}</p>
+        )}
+      </div>
+    </Dialog>
   )
 }

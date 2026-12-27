@@ -1,6 +1,6 @@
 import type { ComponentPropsWithRef, ReactElement, ReactNode } from 'react'
 import { ActionRow } from '../actions/ActionRow'
-import { Divider } from './Layout'
+import { Divider } from './Divider'
 import styles from './Card.module.scss'
 
 type Container = ComponentPropsWithRef<'div'>

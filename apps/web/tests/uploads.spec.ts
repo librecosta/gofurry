@@ -170,7 +170,7 @@ test('independent retry, cancel, duplicates, quota and session reset', async ({ 
   await page.locator('li').filter({ hasText: 'still.webp' }).getByText('Cancel').click()
   await expect.poll(f.cancelled).toBe(1)
   await f.change()
-  await expect(page.locator('.uploads li')).toHaveCount(0)
+  await expect(page.locator('[data-upload-tasks] li')).toHaveCount(0)
 })
 test('mobile drop, canvas fallback, animation and corrupt files', async ({ page }) => {
   await page.setViewportSize({ width: 340, height: 730 })
@@ -196,9 +196,10 @@ test('mobile drop, canvas fallback, animation and corrupt files', async ({ page 
     ...['motion.gif', 'motion.png', 'motion.webp', 'motion.avif', 'still.png'].map(file),
     { ...file('still.png'), buffer: Buffer.of(1, 2, 3) },
   ])
-  await expect(page.getByText(/Unsupported, damaged/)).toHaveCount(5)
+  await expect(page.getByText(/Unsupported format or animation/)).toHaveCount(4)
+  await expect(page.getByText(/Damaged or invalid/)).toHaveCount(1)
   await confirmUpload(page, 1)
-  await expect(page.locator('.uploads').getByText(/Unsupported, damaged/)).toHaveCount(1)
+  await expect(page.locator('[data-upload-tasks]').getByText(/Unsupported, damaged/)).toHaveCount(1)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(340)
 })
 
@@ -216,12 +217,12 @@ test('limits, queue cancellation and in-flight session changes', async ({ page }
   await confirmUpload(page, 4)
   await expect.poll(() => puts).toBe(2)
   await expect(page.getByText('Queued', { exact: true })).toHaveCount(2)
-  await page.locator('.uploads li').filter({ hasText: 'exif6.jpg' }).getByText('Cancel').click()
-  await page.locator('.uploads li').filter({ hasText: 'still.webp' }).getByText('Cancel').click()
+  await page.locator('[data-upload-tasks] li').filter({ hasText: 'exif6.jpg' }).getByText('Cancel').click()
+  await page.locator('[data-upload-tasks] li').filter({ hasText: 'still.webp' }).getByText('Cancel').click()
   await expect.poll(f.cancelled).toBe(1)
   await expect.poll(() => puts).toBe(3)
   await f.change()
-  await expect(page.locator('.uploads li')).toHaveCount(0)
+  await expect(page.locator('[data-upload-tasks] li')).toHaveCount(0)
   release()
   expect(f.cancelled()).toBe(1)
 })
@@ -231,7 +232,7 @@ test('reject over-limit files before decode and preserve transparency and orient
   huge.writeUInt32BE(6001, 16)
   huge.writeUInt32BE(6000, 20)
   await select(page).setInputFiles([{ ...file('still.png'), buffer: huge }])
-  await expect(page.getByText(/Unsupported, damaged/)).toHaveCount(1)
+  await expect(page.getByText(/Image dimensions exceed/)).toHaveCount(1)
   await page.getByRole('dialog').locator('input[type=file]').evaluate((el) => {
     const dt = new DataTransfer()
     dt.items.add(new File([new ArrayBuffer(50 * 1024 * 1024 + 1)], 'too-large.png'))
@@ -297,7 +298,7 @@ test('an active upload outlives the gallery view but never the login', async ({ 
   await changed
   await page.getByRole('link', { name: 'Private gallery', exact: true }).click()
   await expect(page.locator('main header').getByRole('button', { name: 'Upload images' })).toBeEnabled()
-  await expect(page.locator('.uploads li')).toHaveCount(0)
+  await expect(page.locator('[data-upload-tasks] li')).toHaveCount(0)
 })
 
 test('review stays local through drop, append, removal, cancellation and destination changes', async ({
@@ -358,11 +359,11 @@ test('review stays local through drop, append, removal, cancellation and destina
   ).toBe(false)
   await select(page).setInputFiles(file('still.avif'))
   await dialog.getByRole('button', { name: /Destination/ }).click()
-  await dialog.getByRole('button', { name: 'Root', exact: true }).click()
+  await page.getByRole('dialog').getByRole('treeitem', { name: 'Root', exact: true }).click()
   await expect(dialog.getByRole('button', { name: /Destination/ })).toContainText('Root')
   expect(f.requests).toHaveLength(0)
   expect(f.transfers).toHaveLength(0)
-  await expect(page.locator('.uploads li')).toHaveCount(0)
+  await expect(page.locator('[data-upload-tasks] li')).toHaveCount(0)
   await expect(page.getByRole('complementary', { includeHidden: true })).toContainText('100 MB available')
   await dialog.getByRole('button', { name: 'Upload (1)' }).dblclick()
   await expect(page.getByText('Uploaded', { exact: true })).toBeVisible()
@@ -443,4 +444,35 @@ test('retrying capacity keeps reserved space separate and uses the queue snapsho
   await page.getByRole('button', { name: 'Expand sidebar' }).click()
   await expect(side.getByRole('meter')).toBeVisible()
   expect(reads).toBe(2)
+})
+
+test('low capacity review and mixed jobs have independent progress, collapse and cleanup', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 960, height: 510 })
+  const f = await fixture(page)
+  await page.route('**/gallery/storage', r =>
+    r.fulfill({ json: { used_bytes: 49000, reserved_bytes: 1000, limit_bytes: 50000, available_bytes: 0 } }),
+  )
+  await page.reload()
+  await expect(page.getByText('Storage full')).toBeVisible()
+  await select(page).setInputFiles([file('still.png'), { ...file('still.webp'), name: 'full' }])
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText(/Originals exceed/)).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Upload (2)' })).toBeInViewport()
+  expect(f.requests).toHaveLength(0)
+  await confirmUpload(page, 2)
+  const panel = page.locator('[data-upload-tasks]')
+  await expect(panel.getByText('Not enough storage')).toBeVisible()
+  await expect(panel.getByText('Uploaded', { exact: true })).toBeVisible()
+  const toggle = panel.getByRole('button', { name: /Uploads · 1\/2 · 1 failed/ })
+  await toggle.click()
+  await expect(panel.getByRole('list')).toHaveCount(0)
+  await toggle.click()
+  await panel.getByRole('button', { name: 'Clear finished' }).click()
+  await expect(panel.getByRole('listitem')).toHaveCount(1)
+  await expect(panel.getByRole('button', { name: 'Retry' })).toBeEnabled()
+  await panel.getByRole('button', { name: 'Cancel' }).click()
+  await panel.getByRole('button', { name: 'Clear finished' }).click()
+  await expect(panel).toHaveCount(0)
 })

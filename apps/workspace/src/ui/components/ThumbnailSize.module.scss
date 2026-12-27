@@ -1,0 +1,17 @@
+.sizePanel[data-size] {
+  padding: var(--gap-12);
+}
+.sizeControls {
+  display: grid;
+  gap: var(--gap-8);
+  [role='radiogroup'][data-size] {
+    --segment-padding: var(--gap-6);
+    inline-size: 100%;
+  }
+}
+.sizeTitle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font: var(--font-label);
+}

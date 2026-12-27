@@ -13,13 +13,9 @@ import { DotsThreeOutlineIcon } from '@phosphor-icons/react/dist/csr/DotsThreeOu
 import { SunIcon } from '@phosphor-icons/react/dist/csr/Sun'
 import { MoonIcon } from '@phosphor-icons/react/dist/csr/Moon'
 import { MonitorIcon } from '@phosphor-icons/react/dist/csr/Monitor'
-import { Preferences } from '../app/shell/menus'
 import { copy, usePreferences } from '../i18n/preferences'
 import { ScrollArea } from '../ui/components/ScrollArea'
 import symbol from '../assets/symbol.svg'
-import { Controls, FolderSamples, UploadSamples } from './GalleryControls'
-import { LegacyColors } from './Foundations'
-import { Actions, Feedback, PreferenceSamples, Identity, Layout, Navigation, SampleShell } from './Samples'
 import { Inspector } from './previews/Inspector'
 import { Surfaces } from './previews/ColorSamples'
 import { TypeSpecimen, Scale } from './previews/Specimens'
@@ -85,7 +81,7 @@ import { NavigationDemo } from './NavigationDemo'
 import './previews/preview.scss'
 import styles from './Gallery.module.scss'
 
-const mainGroups = [
+const groups = [
   {
     section: 'foundations',
     en: 'Foundations',
@@ -190,34 +186,8 @@ const mainGroups = [
     ],
   },
 ] as const
-const migrationGroups = [
-  {
-    en: 'Existing · Pending migration',
-    zh: '现有组件 · 待迁移',
-    pages: [
-      ['semantic', 'Semantic colors', '语义颜色'],
-      ['actions', 'Actions', '操作按钮'],
-      ['controls', 'Inputs & menus', '输入与菜单'],
-      ['navigation', 'Navigation', '导航'],
-      ['feedback', 'Feedback', '反馈提示'],
-      ['identity', 'Identity', '账户入口'],
-      ['preferences', 'Preferences', '偏好设置'],
-      ['layout', 'Layout', '页面布局'],
-      ['folders', 'Folders & drag', '文件夹与拖拽'],
-      ['uploads', 'Upload review', '上传确认'],
-    ],
-  },
-] as const
-
-const query = new URLSearchParams(location.search)
-const legacy = query.get('legacy') === '1'
-const sample = legacy ? query.get('sample') : null
-const samplePage = sample === 'gallery' || sample === 'overview' ? sample : null
-const groups = legacy ? migrationGroups : mainGroups
 const isFull = () =>
-  !legacy &&
-  location.hash === '#inspector-panel' &&
-  new URLSearchParams(location.search).get('preview') === 'full'
+  location.hash === '#inspector-panel' && new URLSearchParams(location.search).get('preview') === 'full'
 
 export default function Gallery() {
   const preferences = usePreferences('lab')
@@ -236,7 +206,7 @@ export default function Gallery() {
   const group = groups.find(g => g.pages.some(([id]) => '#' + id === hash)) ?? groups[0]
   const page = group.pages.find(([id]) => '#' + id === hash) ?? group.pages[0]
   const [key, en, cn] = page
-  const title = samplePage ? copy[locale][samplePage] : zh ? cn : en
+  const title = zh ? cn : en
   const workbench = key === 'inspector-panel'
   const [temporaryTheme, setTemporaryTheme] = useState<typeof preferences.theme>()
   const theme = workbench ? (temporaryTheme ?? preferences.theme) : preferences.theme
@@ -287,7 +257,7 @@ export default function Gallery() {
     document.title = title + ' · Workspace UI Gallery'
     selected.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [title, full])
-  if (samplePage) return <SampleShell gallery={samplePage === 'gallery'} preferences={preferences} />
+
   const nav = (
     <nav className={styles.index} aria-label="UI Gallery">
       {groups.map(g => (
@@ -413,7 +383,7 @@ export default function Gallery() {
   return (
     <div className={styles.gallery} data-full={full}>
       <header className={styles.top} data-workspace-design="">
-        <a href={legacy ? '#semantic' : '#colors'} className={styles.brand}>
+        <a href="#colors" className={styles.brand}>
           <img src={symbol} alt="" />
           <strong>Workspace</strong> UI Gallery
         </a>
@@ -440,7 +410,6 @@ export default function Gallery() {
           <button type="button" onClick={() => changeLocale(zh ? 'en' : 'zh')}>
             {zh ? 'English' : '简体中文'}
           </button>
-          {legacy && <Preferences {...preferences} />}
         </div>
       </header>
       <aside data-workspace-design="" className={styles.sidebar}>
@@ -448,54 +417,20 @@ export default function Gallery() {
           {nav}
         </ScrollArea>
       </aside>
-      {legacy ? (
-        <div className={styles.legacy} key={key}>
-          <main data-legacy-content="" className={styles.content}>
-            <h1>{title}</h1>
-            <p>
-              {zh
-                ? '迁移期间用于核对旧组件与当前工作台的组合。'
-                : 'Check existing components alongside the current Workspace shell during migration.'}
-            </p>
-            {key === 'actions' ? (
-              <Actions locale={locale} />
-            ) : key === 'navigation' ? (
-              <Navigation preferences={preferences} />
-            ) : key === 'identity' ? (
-              <Identity preferences={preferences} />
-            ) : key === 'preferences' ? (
-              <PreferenceSamples preferences={preferences} />
-            ) : key === 'feedback' ? (
-              <Feedback locale={locale} />
-            ) : key === 'controls' ? (
-              <Controls locale={locale} />
-            ) : key === 'folders' ? (
-              <FolderSamples locale={locale} />
-            ) : key === 'uploads' ? (
-              <UploadSamples locale={locale} />
-            ) : key === 'layout' ? (
-              <Layout preferences={preferences} />
-            ) : (
-              <LegacyColors zh={zh} />
-            )}
-          </main>
-        </div>
-      ) : (
-        <div
-          className={styles.stage}
-          data-workspace-design=""
-          data-gallery-preview={componentPage ? undefined : ''}
-          key={key}
-        >
-          {workbench ? (
-            preview
-          ) : (
-            <ScrollArea label={title} className={styles.body}>
-              {preview}
-            </ScrollArea>
-          )}
-        </div>
-      )}
+      <div
+        className={styles.stage}
+        data-workspace-design=""
+        data-gallery-preview={componentPage ? undefined : ''}
+        key={key}
+      >
+        {workbench ? (
+          preview
+        ) : (
+          <ScrollArea label={title} className={styles.body}>
+            {preview}
+          </ScrollArea>
+        )}
+      </div>
     </div>
   )
 }

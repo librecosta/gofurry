@@ -1,3 +1,5 @@
+import { ToolIcon } from '../ui/actions/ToolIcon'
+import { ThumbnailSize, sizes, type ThumbSize } from '../ui/components/ThumbnailSize'
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { CheckSquareIcon } from '@phosphor-icons/react/dist/csr/CheckSquare'
 import { DotsThreeIcon } from '@phosphor-icons/react/dist/csr/DotsThree'
@@ -15,16 +17,7 @@ import { SelectionBar } from '../ui/display/SelectionBar'
 import { SearchField } from '../ui/fields/SearchField'
 import { Menu, MenuItem, MenuRadioGroup, MenuRadioItem, MenuSeparator, Submenu } from '../ui/floating/Menu'
 import { useToast } from '../ui/feedback/Toast'
-import {
-  ResourceDialog,
-  ResourceFilter,
-  ResourceChips,
-  ThumbnailSize,
-  ToolIcon,
-  sizes,
-  type ThumbSize,
-  type PageAction,
-} from './ResourceControls'
+import { ResourceDialog, ResourceFilter, ResourceChips, type PageAction } from './ResourceControls'
 import { orders, type Order, type ResourceQuery } from './previews/useResourceQuery'
 import type { useFileSelection } from './FileSelectionSample'
 import type { Resource } from './previews/inspectorResources'

@@ -1,0 +1,87 @@
+@use 'sass:map';
+@use '../../styles/foundations/palette';
+@mixin visible-pick {
+  transition-duration: 0ms;
+  opacity: 1;
+  pointer-events: auto;
+}
+@mixin tile {
+  .resource {
+    position: relative;
+    -webkit-tap-highlight-color: transparent;
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: black;
+      border-radius: inherit;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity var(--motion-fast) var(--ease-standard);
+    }
+  }
+  .pick[role='checkbox'] {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    z-index: 1;
+    opacity: 0;
+    transition: opacity var(--motion-normal) var(--ease-out);
+    pointer-events: none;
+    --choice-target: var(--control-lg);
+    padding: 0;
+    align-items: center;
+    > [aria-hidden] {
+      margin-block-start: 0;
+      box-sizing: border-box;
+      border-width: 2px;
+    }
+    --choice-corner: var(--radius-full);
+    --choice-visual: var(--icon-20);
+    --choice-check: var(--icon-14);
+    @media (pointer: coarse) {
+      --choice-target: var(--control-xl);
+    }
+    @media (forced-colors: none) {
+      &[data-size] > [aria-hidden] {
+        // Keep white ink on the same high-contrast brand fill over light and dark photos.
+        --choice-ink: #{map.get(palette.$light, brand)};
+        --choice-fill: rgb(0 0 0 / 40%);
+        --choice-edge: rgb(255 255 255 / 95%);
+        color: white;
+        border-color: var(--choice-edge);
+      }
+    }
+    &:focus-visible,
+    &[data-checked] {
+      transition-duration: 0ms;
+      opacity: 1;
+      pointer-events: auto;
+    }
+  }
+  @media (hover: hover) and (pointer: fine) {
+    &:hover .resource::after {
+      opacity: 0.06;
+    }
+    &:hover .pick {
+      transition-duration: var(--motion-float-in);
+      opacity: 1;
+      pointer-events: auto;
+    }
+  }
+  // Keep the selection-mode rule valid when the browser cannot parse :has().
+  &:has(.resource:focus-visible) .pick {
+    @include visible-pick;
+  }
+  @supports not selector(:has(*)) {
+    &:focus-within .pick {
+      @include visible-pick;
+    }
+  }
+  [data-selecting] & .pick {
+    @include visible-pick;
+  }
+  &[data-selected] .resource::after {
+    opacity: 0.14;
+  }
+}

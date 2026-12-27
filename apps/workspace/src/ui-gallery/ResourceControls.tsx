@@ -1,25 +1,14 @@
-import { useRef, useState, type RefObject } from 'react'
+import { ToolIcon } from '../ui/actions/ToolIcon'
+import { useState, type RefObject } from 'react'
 import { FunnelIcon } from '@phosphor-icons/react/dist/csr/Funnel'
-import { ResizeIcon } from '@phosphor-icons/react/dist/csr/Resize'
-import { Button, IconButton, type IconButtonProps } from '../ui/actions/Actions'
+import { Button } from '../ui/actions/Actions'
 import { FilterChip } from '../ui/choices/FilterChip'
-import { ArrowCounterClockwiseIcon } from '@phosphor-icons/react/dist/csr/ArrowCounterClockwise'
-import { SegmentedControl } from '../ui/choices/SegmentedControl'
 import { AppliedFilters } from '../ui/components/PageHeader'
 import { TextField } from '../ui/fields/TextField'
 import { Dialog, DialogClose } from '../ui/floating/Dialog'
 import { Popover, PopoverClose } from '../ui/floating/Popover'
-import { Tooltip } from '../ui/floating/Tooltip'
 import type { ResourceQuery } from './previews/useResourceQuery'
 import styles from './ResourceToolbar.module.scss'
-
-export function ToolIcon(props: IconButtonProps) {
-  return (
-    <Tooltip label={props['aria-label']}>
-      <IconButton {...props} />
-    </Tooltip>
-  )
-}
 
 export function ResourceFilter({
   zh,
@@ -119,69 +108,6 @@ export function ResourceChips({
     />
   )
 }
-export const thumbScale = { small: 0.8, medium: 1, large: 1.25 }
-export type ThumbSize = keyof typeof thumbScale
-export function sizes(zh: boolean) {
-  return [
-    { value: 'small', label: zh ? '小' : 'Small' },
-    { value: 'medium', label: zh ? '中' : 'Medium' },
-    { value: 'large', label: zh ? '大' : 'Large' },
-  ] as const
-}
-export function ThumbnailSize({
-  zh,
-  value,
-  onChange,
-}: {
-  zh: boolean
-  value: ThumbSize
-  onChange: (next: ThumbSize) => void
-}) {
-  const label = zh ? '缩略图尺寸' : 'Thumbnail size'
-  const reset = zh ? '恢复默认' : 'Reset size'
-  const control = useRef<HTMLDivElement>(null)
-  return (
-    <Popover
-      aria-label={label}
-      className={styles.sizePanel}
-      align="end"
-      width={224}
-      trigger={
-        <ToolIcon aria-label={label}>
-          <ResizeIcon />
-        </ToolIcon>
-      }
-    >
-      <div ref={control} className={styles.sizeControls}>
-        <div className={styles.sizeTitle}>
-          {label}
-          <ToolIcon
-            aria-label={reset}
-            size="xs"
-            disabled={value === 'medium'}
-            onClick={() => {
-              // The reset button will be disabled. Keep keyboard focus on Medium.
-              control.current
-                ?.querySelectorAll<HTMLElement>('[role="radio"]')[1]
-                ?.focus({ preventScroll: true })
-              onChange('medium')
-            }}
-          >
-            <ArrowCounterClockwiseIcon />
-          </ToolIcon>
-        </div>
-        <SegmentedControl
-          aria-label={label}
-          layout="equal"
-          value={value}
-          options={sizes(zh)}
-          onValueChange={onChange}
-        />
-      </div>
-    </Popover>
-  )
-}
-
 export type PageAction = 'upload' | 'folder'
 export function ResourceDialog({
   action,
