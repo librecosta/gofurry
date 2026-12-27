@@ -2,7 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { galleryPath } from '../../../app/routes/paths'
 import { AccountError, request, write } from '@gofurry/account/client'
 
-export type Folder = { id: string; parent_id: string | null; name: string }
+import { read, save as persist } from '../../../i18n/preferences'
+import { indexFolders, predictMove, root, type Folder, type FolderSort, type FolderMove } from './order'
+export { root, type Folder, type FolderTree } from './order'
+const sortKey = 'gofurry.workspace.gallery.folderSort'
 export type Place = 'heading' | 'cards' | 'tree' | 'drawer'
 export type Action =
   | { kind: 'create'; place: Place; parent: string | null }
@@ -10,52 +13,17 @@ export type Action =
   | { kind: 'move' | 'delete'; folder: Folder }
 
 const endpoint = 'gallery/folders'
-export const root = 'root'
 const selection = () => new URLSearchParams(location.search).get('folder')
-export const path = (id: string | null) => id === null ? galleryPath : galleryPath + '?folder=' + encodeURIComponent(id)
+export const path = (id: string | null) =>
+  id === null ? galleryPath : galleryPath + '?folder=' + encodeURIComponent(id)
 
-export function indexFolders(rows: Folder[]) {
-  const byId = new Map(rows.map(row => [row.id, row]))
-  const children = new Map<string, Folder[]>()
-  for (const row of rows) {
-    const key = row.parent_id ?? root
-    const list = children.get(key) ?? []
-    list.push(row)
-    children.set(key, list)
-  }
-  function ancestors(id: string | null) {
-    const result: Folder[] = []
-    let node = id && byId.get(id)
-    while (node) {
-      result.unshift(node)
-      node = node.parent_id && byId.get(node.parent_id)
-    }
-    return result
-  }
-  function descendants(id: string): Folder[] {
-    return (children.get(id) ?? []).flatMap(child => [child, ...descendants(child.id)])
-  }
-  // Moving a branch consumes its entire height at the new destination.
-  function destinations(folder: Folder) {
-    const branch = [folder, ...descendants(folder.id)]
-    const excluded = new Set(branch.map(row => row.id))
-    const height = Math.max(...branch.map(row => ancestors(row.id).length)) - ancestors(folder.id).length + 1
-    return (id: string) => {
-      if (id === (folder.parent_id ?? root) || excluded.has(id)) return false
-      if (id !== root && !byId.has(id)) return false
-      if (ancestors(id).length + height > 16) return false
-      return !children.get(id)?.some(row => row.name.toLowerCase() === folder.name.toLowerCase())
-    }
-  }
-  return { byId, children, ancestors, descendants, destinations }
-}
-
-export type FolderTree = ReturnType<typeof indexFolders>
 export type GalleryState = ReturnType<typeof useGallery>
 
 export function sessionError(reason: unknown) {
-  return reason instanceof AccountError &&
+  return (
+    reason instanceof AccountError &&
     (reason.status === 401 || reason.status === 403 || reason.message === 'session_changed')
+  )
 }
 
 export function useGallery(tag: string | undefined, refresh: () => Promise<unknown>) {
@@ -68,7 +36,16 @@ export function useGallery(tag: string | undefined, refresh: () => Promise<unkno
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const pending = useRef<AbortController | null>(null)
-  const tree = useMemo(() => indexFolders(rows ?? []), [rows])
+  const writer = useRef<AbortController | null>(null)
+  const [sort, setSort] = useState<FolderSort>(() => {
+    const v = read(sortKey)
+    return v === 'name_asc' || v === 'name_desc' ? v : 'custom'
+  })
+  function changeSort(value: FolderSort) {
+    setSort(value)
+    persist(sortKey, value)
+  }
+  const tree = useMemo(() => indexFolders(rows ?? [], sort), [rows, sort])
   const crumbs = useMemo(() => tree.ancestors(current), [tree, current])
   const folder = current ? tree.byId.get(current) : undefined
 
@@ -91,6 +68,8 @@ export function useGallery(tag: string | undefined, refresh: () => Promise<unkno
 
   function sessionChanged(reason: unknown) {
     if (!sessionError(reason)) return false
+    pending.current?.abort()
+    writer.current?.abort()
     setRows(undefined)
     setAction(undefined)
     setFailed(true)
@@ -107,18 +86,24 @@ export function useGallery(tag: string | undefined, refresh: () => Promise<unkno
     if (!keepVisible) setRows(undefined)
     try {
       const data = await request<{ folders: Folder[] }>(endpoint, {
-        headers: { 'X-GoFurry-Session': tag }, signal: controller.signal,
+        headers: { 'X-GoFurry-Session': tag },
+        signal: controller.signal,
       })
       if (!controller.signal.aborted) setRows(data.folders)
     } catch (reason) {
       if (!controller.signal.aborted && !sessionChanged(reason)) {
-        setRows(undefined)
-        setFailed(true)
+        if (keepVisible) setError('unavailable')
+        else {
+          setRows(undefined)
+          setFailed(true)
+        }
       }
     }
   }
 
-  const load = () => fetchFolders()
+  const load = async () => {
+    if (!writer.current) await fetchFolders()
+  }
 
   useEffect(() => {
     if (!tag) return
@@ -129,10 +114,13 @@ export function useGallery(tag: string | undefined, refresh: () => Promise<unkno
     }
     window.addEventListener('popstate', back)
     let mounted = true
-    queueMicrotask(() => { if (mounted) void load() })
+    queueMicrotask(() => {
+      if (mounted) void load()
+    })
     return () => {
       mounted = false
       pending.current?.abort()
+      writer.current?.abort()
       window.removeEventListener('popstate', back)
     }
   }, [tag])
@@ -148,13 +136,15 @@ export function useGallery(tag: string | undefined, refresh: () => Promise<unkno
     setAction(next)
   }
 
-  async function save(value: string, move?: Folder) {
-    const operation = move ? { kind: 'move' as const, folder: move } : action
-    if (!tag || !operation || saving) return
+  async function save(value: string, move?: { folder: Folder; placement: FolderMove }) {
+    const operation = move ? { kind: 'move' as const, folder: move.folder } : action
+    if (!tag || !operation || writer.current || !rows) return
     setSaving(true)
     setError('')
     const controller = new AbortController()
-    pending.current = controller
+    pending.current?.abort()
+    writer.current = controller
+    if (move) setRows(predictMove(rows, move.folder, move.placement))
     try {
       if (operation.kind === 'create') {
         await write(tag, endpoint, 'POST', { name: value, parent_id: operation.parent }, controller.signal)
@@ -163,39 +153,70 @@ export function useGallery(tag: string | undefined, refresh: () => Promise<unkno
         const target = endpoint + '/' + operation.folder.id
         if (operation.kind === 'delete') {
           await write(tag, target, 'DELETE', undefined, controller.signal)
-          if (!controller.signal.aborted && tree.ancestors(selection()).some(row => row.id === operation.folder.id)) {
+          if (
+            !controller.signal.aborted &&
+            tree.ancestors(selection()).some(row => row.id === operation.folder.id)
+          ) {
             navigate(operation.folder.parent_id ?? root, true)
           }
         } else {
-          const data = operation.kind === 'rename' ? { name: value } : { parent_id: value === root ? null : value }
+          const data =
+            operation.kind === 'rename'
+              ? { name: value }
+              : (move?.placement ?? { parent_id: value === root ? null : value })
           await write(tag, target, 'PATCH', data, controller.signal)
         }
       }
       if (!controller.signal.aborted) {
         setAction(undefined)
+        if (operation.kind === 'move' && operation.folder.parent_id !== (value === root ? null : value)) {
+          setExpanded(prev => new Set([...prev, root, ...tree.ancestors(value).map(row => row.id)]))
+        }
         // Keep the query, editor context and loaded pages mounted while updating the tree.
         await fetchFolders(true)
       }
     } catch (reason) {
       if (controller.signal.aborted || sessionChanged(reason)) return
+      if (move) setRows(rows)
       if (reason instanceof AccountError && reason.status === 404) {
         setMissing(true)
         setAction(undefined)
-        await load()
-      } else if (move) throw reason
-      else setError(reason instanceof AccountError ? reason.message : 'unavailable')
+        await fetchFolders(true)
+      } else if (move) {
+        await fetchFolders(true)
+        if (!controller.signal.aborted)
+          setError(reason instanceof AccountError ? reason.message : 'unavailable')
+      } else setError(reason instanceof AccountError ? reason.message : 'unavailable')
     } finally {
+      writer.current = null
       setSaving(false)
     }
   }
 
-  function toggle(id: string) {
-    setExpanded(previous => {
-      const next = new Set(previous)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
+  function moveFolder(folder: Folder, move: FolderMove) {
+    return save(move.parent_id ?? root, { folder, placement: move })
   }
-  return { tag, sessionChanged, tree, folder, crumbs, current, navigate, expanded, setExpanded, toggle, loaded: !!rows, failed, missing, load, action, saving, open, save, error }
+  return {
+    tag,
+    sort,
+    changeSort,
+    moveFolder,
+    sessionChanged,
+    tree,
+    folder,
+    crumbs,
+    current,
+    navigate,
+    expanded,
+    setExpanded,
+    loaded: !!rows,
+    failed,
+    missing,
+    load,
+    action,
+    saving,
+    open,
+    save,
+    error,
+  }
 }

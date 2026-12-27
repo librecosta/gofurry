@@ -13,7 +13,10 @@ export type ModalProps = Pick<
   'open' | 'defaultOpen' | 'onOpenChange' | 'onOpenChangeComplete' | 'disablePointerDismissal'
 > &
   Pick<Base.Popup.Props, 'initialFocus' | 'finalFocus'> & {
-    dropHandlers?: Pick<HTMLAttributes<HTMLDivElement>, 'onDragOver' | 'onDragLeave' | 'onDrop'>
+    dropHandlers?: Pick<
+      HTMLAttributes<HTMLDivElement>,
+      'onDragEnter' | 'onDragOver' | 'onDragLeave' | 'onDrop'
+    >
     ref?: RefObject<HTMLDivElement | null>
     trigger?: ReactElement<{ id?: string; disabled?: boolean; loading?: boolean }>
     description?: string

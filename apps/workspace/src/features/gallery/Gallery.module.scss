@@ -1,5 +1,7 @@
 .gallery {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr);
   container: gallery / size;
   position: relative;
   min-inline-size: 0;
@@ -10,7 +12,6 @@
   }
 }
 .scroll {
-  flex: 1;
   min-inline-size: 0;
   block-size: 100%;
   --fixed-title: var(--title-height, 56px);
@@ -93,21 +94,38 @@
   pointer-events: none;
   position: absolute;
   inset: 0;
-  z-index: 1;
+  grid-area: 1/1;
+  z-index: 2;
   display: grid;
-  place-content: center;
-  text-align: center;
-  justify-items: center;
-  gap: var(--gap-8);
-  padding: var(--gap-20);
-  overflow-wrap: anywhere;
-  background: var(--brand-soft);
-  background: color-mix(in srgb, var(--brand-soft) 94%, transparent);
-  color: var(--brand);
+  place-items: center;
+  background: rgb(128 128 128 / 12%);
+  background: color-mix(in srgb, var(--canvas) 48%, transparent);
+  opacity: 0;
+  transition: opacity var(--motion-fast) var(--ease-out);
+  &[data-active] {
+    opacity: 1;
+  }
+  > div {
+    max-inline-size: min(92%, 360px);
+    display: grid;
+    text-align: center;
+    justify-items: center;
+    gap: var(--gap-4);
+    padding: var(--gap-12) var(--gap-20);
+    background: var(--surface);
+    box-shadow: var(--shadow-sm);
+    border-radius: var(--radius-md);
+    color: var(--text-primary);
+    overflow-wrap: anywhere;
+  }
+  span {
+    color: var(--text-secondary);
+  }
   strong {
     font: var(--font-title-md);
   }
   svg {
+    color: var(--brand);
     width: var(--icon-24);
     height: var(--icon-24);
   }

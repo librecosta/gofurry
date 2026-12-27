@@ -40,7 +40,7 @@ type Props = CollectionProps & {
 export function ImageItem({ collection, locale, image, ops, slot, docked, inspect }: Props) {
   const { id, original_filename: name } = image
   const { selection, select, activate } = collection
-  const start = useContext(DragContext)
+  const { start } = useContext(DragContext)
   const [failed, fail] = useState(false),
     [retry, renew] = useState(0)
   const selected = selection.picked.has(id)

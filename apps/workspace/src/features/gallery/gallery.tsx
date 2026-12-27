@@ -9,7 +9,7 @@ import { ErrorState } from '../../ui/feedback/States'
 import { Tooltip } from '../../ui/floating/Tooltip'
 import { Breadcrumb } from '../../ui/navigation/Breadcrumb'
 import { FolderDialog } from './folders/FolderDialog'
-import { commands, FolderMenu, NameEditor, type FolderProps } from './folders/FolderActions'
+import { commands, FolderMenu, messageFor, NameEditor, type FolderProps } from './folders/FolderActions'
 import { FolderList } from './folders/FolderList'
 import { path, root } from './folders/folders'
 import { galleryText } from './folders/gallery-text'
@@ -224,6 +224,15 @@ function Resources({
           {error && (
             <InlineNotice tone="error" live="assertive">
               {error}
+            </InlineNotice>
+          )}
+          {!gallery.action && gallery.error && (
+            <InlineNotice
+              tone="error"
+              live="assertive"
+              close={{ label: locale === 'zh' ? '关闭' : 'Close', onClick: () => gallery.open() }}
+            >
+              {messageFor(gallery.error, locale)}
             </InlineNotice>
           )}
           {ops.error && (

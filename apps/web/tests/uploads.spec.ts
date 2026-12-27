@@ -316,10 +316,10 @@ test('review stays local through drop, append, removal, cancellation and destina
       { bytes: [...sample('still.png')], names },
     )
   }
-  // A link drag can also advertise file data. Never import a private URL as a new image.
+  // String flavors alone are never a file. File + URI is covered separately below.
   await page.getByRole('main').evaluate(el => {
     const dataTransfer = new DataTransfer()
-    dataTransfer.items.add(new File(['image'], 'private.jpg'))
+    dataTransfer.setData('text/html', '<img src="https://example.invalid/image">')
     dataTransfer.setData('text/uri-list', 'https://example.invalid/image')
     el.dispatchEvent(new DragEvent('drop', { dataTransfer, bubbles: true, cancelable: true }))
   })
@@ -475,4 +475,67 @@ test('low capacity review and mixed jobs have independent progress, collapse and
   await panel.getByRole('button', { name: 'Cancel' }).click()
   await panel.getByRole('button', { name: 'Clear finished' }).click()
   await expect(panel).toHaveCount(0)
+})
+
+test('mixed file and URI drags append once to the review list and preserve destination and order', async ({
+  page,
+}) => {
+  const f = await fixture(page)
+  const main = page.getByRole('main')
+  const modal = page.getByRole('dialog', { name: /^Upload images/ })
+  const outgoing: string[] = []
+  page.on('request', r => {
+    if (r.url().includes('example.invalid')) outgoing.push(r.url())
+  })
+  async function transfer(inDialog: boolean, names: string[], action: string) {
+    await (inDialog ? modal : main).evaluate(
+      (el, { names, action, bytes }) => {
+        const dt = new DataTransfer()
+        dt.setData('text/uri-list', 'https://example.invalid/image')
+        for (const name of names) dt.items.add(new File([new Uint8Array(bytes)], name, { type: 'image/png' }))
+        el.dispatchEvent(new DragEvent(action, { dataTransfer: dt, bubbles: true, cancelable: true }))
+      },
+      { names, action, bytes: [...sample('still.png')] },
+    )
+  }
+  await transfer(false, ['one.png'], 'dragenter')
+  await expect(main.getByText('Drop images here')).toBeVisible()
+  await transfer(false, ['one.png'], 'drop')
+  await expect(modal.locator('img')).toHaveCount(1)
+  const destination = modal.getByRole('button', { name: /Destination/ })
+  await destination.click()
+  await page.getByRole('treeitem', { name: 'Root', exact: true }).click()
+  await expect(destination).toContainText('Root')
+  const list = modal.getByRole('list', { name: 'Files' })
+  await transfer(true, ['two.png'], 'dragover')
+  await expect(modal.getByText('Release to add images')).toBeVisible()
+  await expect(modal.locator('[data-over]')).toHaveCount(1)
+  await expect(modal.locator('[data-over]').getByRole('list')).toBeVisible()
+  await expect(modal.locator('[data-over] button').filter({ hasText: 'Root' })).toHaveCount(0)
+  await expect(main.getByText('Drop images here')).toHaveCount(0)
+  await transfer(true, ['two.png'], 'dragleave')
+  await expect(modal.locator('[data-over]')).toHaveCount(0)
+  await transfer(true, [], 'drop')
+  await expect(list.getByRole('listitem')).toHaveCount(1)
+  await transfer(true, ['two.png', 'three.png'], 'drop')
+  await transfer(true, ['four.png'], 'drop')
+  await expect(modal.locator('img')).toHaveCount(4)
+  await expect(list.getByRole('listitem')).toContainText(['one.png', 'two.png', 'three.png', 'four.png'])
+  await expect(destination).toContainText('Root')
+  await expect(modal.getByRole('button', { name: 'Upload (4)' })).toBeEnabled()
+  await modal.getByRole('button', { name: 'Cancel' }).click()
+  await expect(modal).toHaveCount(0)
+  // A File accompanying a link is validated locally, even if its content is corrupt.
+  await main.evaluate(el => {
+    const dataTransfer = new DataTransfer()
+    dataTransfer.items.add(new File(['image'], 'private.jpg'))
+    dataTransfer.setData('text/uri-list', 'https://example.invalid/image')
+    el.dispatchEvent(new DragEvent('drop', { dataTransfer, bubbles: true, cancelable: true }))
+  })
+  await expect(modal.getByText(/Damaged or invalid image/)).toBeVisible()
+  await expect(modal.getByRole('button', { name: 'Upload (0)' })).toBeDisabled()
+  await modal.getByRole('button', { name: 'Cancel' }).click()
+  expect(outgoing).toEqual([])
+  expect(f.requests).toHaveLength(0)
+  expect(f.transfers).toHaveLength(0)
 })

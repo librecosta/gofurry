@@ -25,6 +25,10 @@ Follow the [Workspace design guide](../.agents/design-workspace.md) for [foundat
 
 Legacy `/workspace/?folder=…` links redirect to the gallery with their query intact. `/workspace/gallery/` shows all images across folders. It has an empty state until image assets exist. `?folder=root` selects the virtual root and `?folder=<uuid>` opens a folder. The root has no database row. Creating from All images places the folder at the root. One in-memory snapshot drives the tree, breadcrumbs and direct children. On a successful write the client reloads it. Deleting the current branch returns to its surviving parent. A missing bookmark falls back to root. A session change discards the snapshot, pending requests and drafts.
 
+Custom order is shared across sessions. Use the folder tree’s top or bottom edge to insert before or after a sibling, including across levels. The center moves into a folder. Root and the open space below the tree accept top-level drops. The folder menu also offers Move up, Move down and Move. Natural name sorting only changes the device presentation (`gofurry.workspace.gallery.folderSort` with `custom`, `name_asc` or `name_desc`). It disables manual placement while allowing moves into other folders.
+
+Internal image drags move only the dragged image or its selected set, using already decoded thumbnails for feedback. External drops read files only, including when a URI is also offered. Dropping again adds to the same review list without changing the destination or starting transfers.
+
 Grid and List share one cursor query. Choose a thumbnail size for Grid or use the fixed 36 px list thumbnails. Device preferences use `gofurry.workspace.gallery.view` (`grid`, `list`) and `gofurry.workspace.gallery.thumbnailSize` (`small`, `medium`, `large`). Grid and Medium are the defaults. Only thumbnails near the viewport load. The Inspector shares their signed links. A panel can dock when the canvas retains at least 560 px. On smaller screens use the right drawer.
 
 Click to preview or, with a docked Inspector, click to inspect and double-click to preview. The context menu acts on one image even during batch selection. In the viewer use arrow keys or swipe to navigate, +/−, wheel or pinch to zoom and Escape to return. Original size requests the original and maps one image pixel to one CSS pixel. View original and Download original are separate actions. See [private reads](gallery-storage.md#private-reads) for expiry and caching.
@@ -41,10 +45,14 @@ The [folder handlers](../services/api/internal/gallery/folders.go) run under the
 
 | Method | Path | Request and response |
 | --- | --- | --- |
-| GET | `/api/v1/gallery/folders` | Returns `{"folders":[…]}` for the current product account. |
-| POST | `/api/v1/gallery/folders` | Send `name` and optional `parent_id` (UUID or null). Returns the saved folder. |
-| PATCH | `/api/v1/gallery/folders/{id}` | Send at least one of `name` and `parent_id`. Omission keeps the parent. Null moves to root. Returns the saved folder. |
+| GET | `/api/v1/gallery/folders` | Returns `{"folders":[…]}` for the current product account in saved sibling order. |
+| POST | `/api/v1/gallery/folders` | Send `name` and optional `parent_id` (UUID or null). Appends after the last sibling and returns the saved folder. |
+| PATCH | `/api/v1/gallery/folders/{id}` | Send at least one of `name` and `parent_id`. Omission keeps the parent. Null moves to root. With an explicit parent, optionally include either `before_id` or `after_id` naming a sibling in that destination. Returns the saved folder. |
 | DELETE | `/api/v1/gallery/folders/{id}` | No body. Deletes the entire subtree atomically and returns 204. Confirm the affected descendants before sending. |
+
+A plain parent change appends. A rename or unchanged parent without a sibling retains position. The client projects a single move, then fetches the authoritative tree. On rejection it restores the old rows and reconciles the snapshot. A stale, missing or foreign sibling returns the same 404 as an unknown folder. Invalid placement fields and self anchors return 400.
+
+[Folder positions](../services/api/migrations/202612280001_gallery_folder_order.sql) are private positive bigint values. Backfill follows the previous name and ID order within each account and parent. The account lock protects midpoint allocation and 1024-step appends. Only an exhausted interval or overflow requires respacing the destination siblings. IDs break ties and the wire format excludes positions.
 
 Names are trimmed, NFC-normalized and limited to 1–64 Unicode code points and 256 UTF-8 bytes. Control characters and line separators are rejected. PostgreSQL 18 uses Unicode case folding for sibling uniqueness, including root siblings. All tiers allow 1,000 folders per account and 16 levels (top-level folders are level 1).
 

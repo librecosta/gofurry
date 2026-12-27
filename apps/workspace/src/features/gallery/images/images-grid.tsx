@@ -1,4 +1,5 @@
-import { type ReactElement, useMemo } from 'react'
+import { type ReactElement, useMemo, useLayoutEffect, useContext } from 'react'
+import { DragContext } from '../Drag'
 import { List } from '../../../ui/display/List'
 import { thumbScale } from '../../../ui/components/ThumbnailSize'
 import { justify } from './layout'
@@ -70,6 +71,10 @@ export function Images(
   const { collection, locale, display, ops, inspect, width } = props
   const { page, loading, failed, load, selection } = collection
   const text = imageText[locale]
+  // Discard the captured source when a query, write or selection change
+  // replaces the images being dragged.
+  const { cancel } = useContext(DragContext)
+  useLayoutEffect(() => cancel, [cancel, page.images, selection.picked, display.view])
   const gap = width < 440 ? 6 : 8
   const slots = useMemo(
     () =>

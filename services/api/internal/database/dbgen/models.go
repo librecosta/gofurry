@@ -164,6 +164,7 @@ type GalleryFolder struct {
 	Name      string             `json:"name"`
 	CreatedAt pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
+	SortOrder int64              `json:"sort_order"`
 }
 
 type GalleryImage struct {

@@ -43,7 +43,7 @@ function GalleryPage({
   const gallery = useGallery(tag, refresh)
   const drag = useGalleryDrag(gallery, locale)
   return (
-    <DragContext.Provider value={drag.start}>
+    <DragContext.Provider value={drag.context}>
       {page(
         ({ close, compact, expand }) => (
           <>

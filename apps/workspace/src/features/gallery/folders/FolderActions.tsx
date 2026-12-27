@@ -59,6 +59,21 @@ export function commands(props: FolderProps, place: Place, folder?: Folder) {
   const text = galleryText[locale]
   const tree = place === 'tree' || place === 'drawer'
   const disabled = gallery.saving
+  const step = (offset: number) => {
+    if (!folder || gallery.sort !== 'custom') return null
+    const anchor = gallery.tree.neighbor(folder, offset)
+    return (
+      <MenuItem
+        label={offset < 0 ? text.up : text.down}
+        disabled={disabled || !anchor}
+        onClick={() => {
+          if (!anchor) return
+          const move = gallery.tree.plan(folder)(anchor.id, offset < 0 ? 'before' : 'after')
+          if (move && move !== 'same') void gallery.moveFolder(folder, move)
+        }}
+      />
+    )
+  }
   return {
     label: text.actions + ' ' + (folder?.name ?? text.root),
     children: (
@@ -87,6 +102,8 @@ export function commands(props: FolderProps, place: Place, folder?: Folder) {
                 gallery.open({ kind: 'move', folder })
               }}
             />
+            {step(-1)}
+            {step(1)}
             <MenuSeparator />
             <MenuItem
               label={text.delete}

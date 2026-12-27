@@ -6,6 +6,7 @@ import (
 	"encoding/json/jsontext"
 	json "encoding/json/v2"
 	"errors"
+	"math"
 	"slices"
 	"strings"
 	"unicode"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
 	"golang.org/x/text/unicode/norm"
 )
@@ -101,10 +103,55 @@ func checkMove(rows []dbgen.ListGalleryFoldersRow, id uuid.UUID, parent *uuid.UU
 	return nil
 }
 
+const orderGap = 1024
+
+// A zero result leaves an existing row in place. The lock held by WithUser
+// protects even an empty sibling set (including children of the virtual root).
+func folderOrder(ctx context.Context, q *dbgen.Queries, user, id uuid.UUID, parent, sibling *uuid.UUID, after bool) (int64, error) {
+	rows, err := q.GallerySiblingOrder(ctx, dbgen.GallerySiblingOrderParams{UserID: user, ParentID: parent})
+	if err != nil {
+		return 0, err
+	}
+	old := slices.IndexFunc(rows, func(r dbgen.GallerySiblingOrderRow) bool { return r.ID == id })
+	if old >= 0 {
+		rows = slices.Delete(rows, old, old+1)
+	}
+	at := len(rows)
+	if sibling != nil {
+		at = slices.IndexFunc(rows, func(r dbgen.GallerySiblingOrderRow) bool { return r.ID == *sibling })
+		if at < 0 {
+			return 0, missing
+		}
+		if after {
+			at++
+		}
+	}
+	if at == old {
+		return 0, nil
+	}
+	var left int64
+	if at > 0 {
+		left = rows[at-1].SortOrder
+	}
+	if at == len(rows) {
+		if left <= math.MaxInt64-orderGap {
+			return left + orderGap, nil
+		}
+	} else if gap := rows[at].SortOrder - left; gap > 1 {
+		return left + gap/2, nil
+	}
+	// Only the destination siblings need fresh space. An ensuing name
+	// conflict rolls this update back along with the move.
+	err = q.SpaceGallerySiblings(ctx, dbgen.SpaceGallerySiblingsParams{Owner: user, ParentID: parent, Moving: id})
+	return int64(at)*orderGap + orderGap/2, err
+}
+
 func Save(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, user uuid.UUID) (any, error) {
 	var input struct {
 		Name   jsontext.Value `json:"name"`
 		Parent jsontext.Value `json:"parent_id"`
+		Before jsontext.Value `json:"before_id"`
+		After  jsontext.Value `json:"after_id"`
 	}
 	create := c.Method() == "POST"
 	if !c.Is("json") || len(c.Body()) > 4096 || json.Unmarshal(c.Body(), &input, json.RejectUnknownMembers(true)) != nil ||
@@ -112,6 +159,16 @@ func Save(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, user uuid.UUID) (a
 		return nil, invalid
 	}
 
+	var sibling *uuid.UUID
+	if input.Before != nil || input.After != nil {
+		anchor := input.Before
+		if anchor == nil {
+			anchor = input.After
+		}
+		if create || input.Parent == nil || (input.Before != nil && input.After != nil) || anchor.Kind() != '"' || json.Unmarshal(anchor, &sibling) != nil {
+			return nil, invalid
+		}
+	}
 	var name string
 	var err error
 	if input.Name != nil {
@@ -129,6 +186,7 @@ func Save(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, user uuid.UUID) (a
 	}
 	var id uuid.UUID
 	var parent *uuid.UUID
+	var current dbgen.ListGalleryFoldersRow
 	if create {
 		if len(rows) >= maxFolders {
 			return nil, fiber.NewError(409, "folder_limit")
@@ -141,6 +199,10 @@ func Save(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, user uuid.UUID) (a
 		i := slices.IndexFunc(rows, func(row dbgen.ListGalleryFoldersRow) bool { return row.ID == id })
 		if i < 0 {
 			return nil, missing
+		}
+		current = rows[i]
+		if sibling != nil && *sibling == id {
+			return nil, invalid
 		}
 		if input.Name == nil {
 			name = rows[i].Name
@@ -156,11 +218,22 @@ func Save(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, user uuid.UUID) (a
 	if err = checkMove(rows, id, parent); err != nil {
 		return nil, err
 	}
+	sameParent := parent == nil && current.ParentID == nil || parent != nil && current.ParentID != nil && *parent == *current.ParentID
+	var order int64
+	if create || !sameParent || sibling != nil {
+		order, err = folderOrder(ctx, q, user, id, parent, sibling, input.After != nil)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if !create && order == 0 && current.Name == name {
+		return current, nil
+	}
 	var saved any
 	if create {
-		saved, err = q.CreateGalleryFolder(ctx, dbgen.CreateGalleryFolderParams{UserID: user, ParentID: parent, Name: name})
+		saved, err = q.CreateGalleryFolder(ctx, dbgen.CreateGalleryFolderParams{UserID: user, ParentID: parent, Name: name, SortOrder: order})
 	} else {
-		saved, err = q.UpdateGalleryFolder(ctx, dbgen.UpdateGalleryFolderParams{UserID: user, ID: id, ParentID: parent, Name: name})
+		saved, err = q.UpdateGalleryFolder(ctx, dbgen.UpdateGalleryFolderParams{UserID: user, ID: id, ParentID: parent, Name: name, Placement: pgtype.Int8{Int64: order, Valid: order != 0}})
 	}
 	var pg *pgconn.PgError
 	if errors.As(err, &pg) && pg.Code == "23505" && pg.ConstraintName == "gallery_folder_siblings" {

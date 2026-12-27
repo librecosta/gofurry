@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 
 const profile = {
   authenticated: true, session_tag: 'first', display_name: 'Cedar', uid: 85730461, avatar: null,
@@ -51,7 +51,7 @@ test('one folder tree follows create, history, rename, move and recursive deleti
   }
   async function action(name: string, kind: string) {
     await main.getByRole('button', { name: 'Folder actions ' + name, exact: true }).click()
-    await page.getByRole('menuitem', { name: kind }).click()
+    await page.getByRole('menuitem', { name: kind, exact: true }).click()
   }
   await page.goto('/workspace/gallery/')
   await main.getByRole('button', { name: 'New folder' }).press('Enter')
@@ -259,7 +259,7 @@ test('folder drops guard cycles, depth and same parents, expand on dwell and sup
   const card = (name: string) => main.locator('[data-folders]').getByRole('link', { name, exact: true })
   await side.getByRole('treeitem', { name: 'Art', exact: true }).hover()
   await side.getByRole('button', { name: 'Folder actions Art' }).click()
-  await page.getByRole('menuitem', { name: 'Move' }).click()
+  await page.getByRole('menuitem', { name: 'Move', exact: true }).click()
   const modal = page.getByRole('dialog')
   const dest = (name:string)=>modal.getByRole('treeitem',{name,exact:true})
   for(const name of ['Root','Art'])await expect(dest(name)).toHaveAttribute('data-unselectable','')
@@ -277,6 +277,8 @@ test('folder drops guard cycles, depth and same parents, expand on dwell and sup
   await expect(link('Coast')).toBeVisible()
   await page.keyboard.press('Escape')
   await page.mouse.up()
+  await expect(link('Coast')).toHaveCount(0)
+  await side.getByRole('treeitem',{name:'Art',exact:true}).press('ArrowRight')
   await link('Art').dragTo(link('Coast'))
   expect(writes).toHaveLength(0)
   await card('Beach').dragTo(link('Art'))
@@ -309,6 +311,9 @@ test('a folder drag near the sidebar edge scrolls without navigation or a write'
   await page.mouse.down()
   await page.mouse.move(114, rect.y + rect.height - 10)
   await expect.poll(() => scroller.evaluate(e => e.scrollTop)).toBeGreaterThan(50)
+  const liveTarget = page.locator('[data-tree-id][data-drop], [data-insert] > [data-tree-id]')
+  const firstHit = await liveTarget.getAttribute('data-tree-id')
+  await expect.poll(() => liveTarget.getAttribute('data-tree-id')).not.toBe(firstHit)
   await page.keyboard.press('Escape')
   await page.mouse.up()
   await expect(page.locator('[data-drop]')).toHaveCount(0)
@@ -351,7 +356,7 @@ test.describe('touch folder management', () => {
     await main.getByRole('button', { name: 'Save', exact: true }).tap()
     const move = async () => {
       await main.getByRole('button', { name: 'Folder actions Ocean' }).tap()
-      await page.getByRole('menuitem', { name: 'Move' }).tap()
+      await page.getByRole('menuitem', { name: 'Move', exact: true }).tap()
       await dialog.getByRole('treeitem', { name: 'Art',exact:true }).locator('[data-disclosure]').tap()
       const destination = dialog.getByRole('treeitem', { name: long })
       await destination.tap()
@@ -454,7 +459,7 @@ test('list folder menu guards destinations and a rejected subtree deletion remai
   await page.getByRole('button', { name: 'List view' }).click()
   const folder = page.locator('[data-folders]').getByRole('link', { name: '唯一' })
   await folder.press('Shift+F10')
-  await page.getByRole('menuitem', { name: 'Move' }).click()
+  await page.getByRole('menuitem', { name: 'Move', exact: true }).click()
   const modal = page.getByRole('dialog')
   await expect(modal.getByText('No available destination.')).toBeVisible()
   await expect(modal.getByRole('button', { name: 'Move' })).toBeDisabled()
@@ -468,4 +473,269 @@ test('list folder menu guards destinations and a rejected subtree deletion remai
   await confirm.getByRole('button', { name: 'Cancel' }).click()
   await expect(folder).toBeVisible()
   expect(attempts).toBe(1)
+})
+
+async function orderFixture(page: Page, folder = 'root') {
+  const rows: { id: string; name: string; parent_id: string | null }[] = [
+    { id: 'art', name: 'Art', parent_id: null },
+    { id: 'fox', name: 'Faolan', parent_id: 'art' },
+    { id: 'other', name: 'Other', parent_id: 'art' },
+    { id: 'wall', name: 'Wall 10', parent_id: null },
+    { id: 'emoji', name: 'Wall 2', parent_id: null },
+  ]
+  const writes: unknown[] = []
+  let reject = false
+  await page.route(endpoint, async route => {
+    const req = route.request()
+    if (req.method() === 'GET') return route.fulfill({ json: { folders: rows } })
+    expect(req.method()).toBe('PATCH')
+    const id = req.url().split('/').pop()
+    const data = req.postDataJSON()
+    writes.push({ id, ...data })
+    if (reject) return route.fulfill({ status: 409, json: { error: { message: 'folder_name_taken' } } })
+    const [moved] = rows.splice(
+      rows.findIndex(row => row.id === id),
+      1,
+    )
+    moved.parent_id = data.parent_id
+    const target = data.before_id ?? data.after_id
+    const at = target ? rows.findIndex(r => r.id === target) + (data.after_id ? 1 : 0) : rows.length
+    rows.splice(at, 0, moved)
+    return route.fulfill({ json: moved })
+  })
+  await page.goto('/workspace/gallery/?folder=' + folder)
+  const row = (id: string) => page.locator('[data-tree-id="' + id + '"]')
+  const cards = page.locator('[data-folders] a')
+  const idle = () => expect(page.getByRole('button', { name: /^Sort folders/ })).toBeEnabled()
+  await expect(row('art')).toBeVisible()
+  async function point(id: string, offset = 16) {
+    const box = (await row(id).boundingBox())!
+    await page.mouse.move(box.x + 84, box.y + offset)
+  }
+  async function drag(from: string, to: string, offset: number) {
+    await idle()
+    await point(from)
+    await page.mouse.down()
+    await point(to, offset)
+    await expect(page.locator('[data-drag-preview]')).toHaveCount(1)
+  }
+  async function drop(n: number) {
+    await page.mouse.up()
+    await expect(page.locator('[data-drag-preview],[data-drop],[data-insert],[data-dragging]')).toHaveCount(0)
+    await expect.poll(() => writes.length).toBe(n)
+    await idle()
+  }
+  return {
+    row,
+    cards,
+    point,
+    drag,
+    drop,
+    writes,
+    idle,
+    fail: () => {
+      reject = true
+    },
+  }
+}
+
+test('folder seams move across levels, mark the entire branch and reconcile with the server', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 960, height: 720 })
+  const { row, cards, point, drag, drop, writes, fail } = await orderFixture(page)
+  await row('art').locator('[data-disclosure]').click()
+  await drag('fox', 'wall', 4)
+  const line = page.locator('[data-insert]')
+  await expect(line).toHaveAttribute('data-insert', 'before')
+  await expect(line).toHaveCSS('visibility', 'visible')
+  expect(await line.evaluate(el => getComputedStyle(el, '::before').visibility)).toBe('visible')
+  await expect(line.locator(':scope > [data-tree-id]')).toHaveAttribute('data-tree-id', 'wall')
+  await point('wall', 9)
+  await expect(line).toHaveAttribute('data-insert', 'before')
+  await drop(1)
+  expect(writes[0]).toEqual({ id: 'fox', parent_id: null, before_id: 'wall' })
+  await expect(cards).toHaveText(['Art', 'Faolan', 'Wall 10', 'Wall 2'])
+  await drag('emoji', 'art', 28)
+  await expect(line).toHaveAttribute('data-insert', 'after')
+  expect(await line.evaluate(el => getComputedStyle(el, '::after').visibility)).toBe('visible')
+  expect(
+    await line.evaluate(el => [el.getBoundingClientRect().bottom, getComputedStyle(el, '::after').height]),
+  ).toEqual([await row('other').evaluate(el => el.getBoundingClientRect().bottom), '2px'])
+  await drop(2)
+  await expect(cards).toHaveText(['Art', 'Wall 2', 'Faolan', 'Wall 10'])
+  await drag('emoji', 'art', 4)
+  await drop(3)
+  await expect(cards).toHaveText(['Wall 2', 'Art', 'Faolan', 'Wall 10'])
+  await drag('fox', 'wall', 16)
+  await expect(row('wall')).toHaveAttribute('data-drop', 'valid')
+  await expect(line).toHaveCount(0)
+  await drop(4)
+  await expect(row('fox').getByRole('treeitem')).toHaveAttribute('aria-level', '3')
+  await drag('fox', 'root', 15)
+  await drop(5)
+  await expect(cards).toHaveText(['Wall 2', 'Art', 'Wall 10', 'Faolan'])
+  await drag('art', 'wall', 4)
+  await expect(row('wall')).toHaveAttribute('data-drop', 'same')
+  await drop(5)
+  await drag('other', 'wall', 4)
+  const nav = (await page.locator('[data-sidebar-scroll]').boundingBox())!
+  await page.mouse.move(nav.x + 80, nav.y + nav.height - 60)
+  await expect(line).toHaveAttribute('data-insert', 'after')
+  await drop(6)
+  await expect(cards).toHaveText(['Wall 2', 'Art', 'Wall 10', 'Faolan', 'Other'])
+  await page.reload()
+  await expect(cards).toHaveText(['Wall 2', 'Art', 'Wall 10', 'Faolan', 'Other'])
+  fail()
+  await drag('art', 'fox', 27)
+  await drop(7)
+  await expect(page.getByRole('alert')).toContainText('already exists')
+  await expect(cards).toHaveText(['Wall 2', 'Art', 'Wall 10', 'Faolan', 'Other'])
+})
+
+test('folder sorting is a local projection and keyboard ordering preserves a deep link', async ({ page }) => {
+  const { row, drag, drop, writes, idle } = await orderFixture(page, 'fox')
+  const sort = page.getByRole('button', { name: /^Sort folders/ })
+  const change = async (name: string) => {
+    await sort.click()
+    await page.getByRole('menuitemradio', { name }).click()
+  }
+  const roots = page.locator('[role=treeitem][aria-level="2"] a')
+  await change('Name ascending')
+  await expect(roots).toHaveText(['Art', 'Wall 2', 'Wall 10'])
+  await page.reload()
+  await expect(sort).toHaveAccessibleName(/Name ascending/)
+  await change('Name descending')
+  await expect(roots).toHaveText(['Wall 10', 'Wall 2', 'Art'])
+  await row('art').getByRole('treeitem').press('Shift+F10')
+  await expect(page.getByRole('menuitem', { name: 'Move', exact: true })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: 'Move up' })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await drag('wall', 'art', 4)
+  await expect(page.locator('[data-insert]')).toHaveCount(0)
+  await expect(row('art')).toHaveAttribute('data-drop', 'valid')
+  await page.keyboard.press('Escape')
+  await drop(0)
+  await change('Custom order')
+  await expect(roots).toHaveText(['Art', 'Wall 10', 'Wall 2'])
+  await row('art').getByRole('treeitem').press('Shift+F10')
+  await expect(page.getByRole('menuitem', { name: 'Move up' })).toHaveAttribute('aria-disabled', 'true')
+  await page.getByRole('menuitem', { name: 'Move down' }).press('Enter')
+  await expect.poll(() => writes.length).toBe(1)
+  await idle()
+  await expect(roots).toHaveText(['Wall 10', 'Art', 'Wall 2'])
+  await drag('art', 'wall', 16)
+  await drop(2)
+  await expect(page).toHaveURL(/folder=fox$/)
+  await expect(page.getByRole('main').getByRole('navigation').getByRole('link')).toHaveText([
+    'Root',
+    'Wall 10',
+    'Art',
+  ])
+  await expect(row('fox').getByRole('treeitem')).toHaveAttribute('aria-current', 'true')
+})
+test.describe('mobile folder ordering', () => {
+  test.use({
+    hasTouch: true,
+    viewport: { width: 390, height: 805 },
+    colorScheme: 'dark',
+    reducedMotion: 'reduce',
+  })
+  test('touch actions move one sibling without entering the folder', async ({ page }) => {
+    await page.setViewportSize({ width: 841, height: 805 })
+    const { cards, writes } = await orderFixture(page)
+    await page.setViewportSize({ width: 390, height: 805 })
+    await page.getByRole('button', { name: 'Navigation', exact: true }).tap()
+    const drawer = page.getByRole('dialog')
+    await drawer.getByRole('button', { name: 'Folder actions Wall 2', exact: true }).tap()
+    await page.getByRole('menuitem', { name: 'Move up' }).tap()
+    await expect.poll(() => writes.length).toBe(1)
+    await page.keyboard.press('Escape')
+    await expect(cards).toHaveText(['Art', 'Wall 2', 'Wall 10'])
+    await expect(page).toHaveURL(/folder=root$/)
+  })
+})
+
+test('drag threshold, cancellation, stale anchors and name mode moves leave no transient state', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1920, height: 860 })
+  const { row, drag, point, drop, writes } = await orderFixture(page)
+  const ephemeral = page.locator(
+    '[data-insert],[data-drop],[data-drag-preview],[data-resource-drag],[data-dragging]',
+  )
+  await point('wall')
+  const box = (await row('wall').boundingBox())!
+  await page.mouse.down()
+  await page.mouse.move(box.x + 87, box.y + 16)
+  await expect(ephemeral).toHaveCount(0)
+  await point('art', 4)
+  await expect(page.locator('[data-insert]')).toHaveAttribute('data-insert', 'before')
+  await page.keyboard.press('Escape')
+  await page.mouse.up()
+  await expect(ephemeral).toHaveCount(0)
+  for (const cause of ['blur', 'pointercancel', 'lostcapture']) {
+    await drag('wall', 'art', 16)
+    await page.evaluate(cause => {
+      if (cause === 'blur') window.dispatchEvent(new Event('blur'))
+      else if (cause === 'lostcapture') document.body.releasePointerCapture(1)
+      else document.body.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true, pointerId: 1 }))
+    }, cause)
+    await page.mouse.move(96, box.y + 16)
+    await expect(ephemeral).toHaveCount(0)
+    await page.mouse.up()
+    await expect(row('art').getByRole('treeitem')).toHaveAttribute('aria-expanded', 'false')
+  }
+  expect(writes).toHaveLength(0)
+  await page.getByRole('button', { name: /^Sort folders/ }).click()
+  await page.getByRole('menuitemradio', { name: 'Name ascending' }).click()
+  await drag('wall', 'art', 4)
+  await expect(page.locator('[data-insert]')).toHaveCount(0)
+  await drop(1)
+  expect(writes).toEqual([{ id: 'wall', parent_id: 'art' }])
+  await expect(row('wall').getByRole('treeitem')).toHaveAttribute('aria-level', '3')
+  await page.route('**/gallery/folders/emoji', r =>
+    r.fulfill({ status: 404, json: { error: { message: 'folder_not_found' } } }),
+  )
+  await drag('emoji', 'other', 16)
+  await page.mouse.up()
+  await expect(page.getByRole('status').filter({ hasText: 'no longer exists' })).toBeVisible()
+  await expect(row('emoji').getByRole('treeitem')).toHaveAttribute('aria-level', '2')
+  await expect(ephemeral).toHaveCount(0)
+})
+
+test('dragging back across the source and cancelling never activates its link', async ({ page }) => {
+  const { row, drag, writes } = await orderFixture(page)
+  await drag('wall', 'art', 16)
+  await row('wall').getByRole('link').hover()
+  await page.keyboard.press('Escape')
+  await page.mouse.up()
+  await expect(page).toHaveURL(/folder=root$/)
+  await row('wall').getByRole('link').click()
+  await expect(page).toHaveURL(/folder=wall$/)
+  await expect(page.locator('[data-drag-preview]')).toHaveCount(0)
+  expect(writes).toHaveLength(0)
+})
+
+test('invalid folder preference falls back to custom and changing the Chinese sort menu never writes to the server', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('gofurry.workspace.locale', 'zh')
+    localStorage.setItem('gofurry.workspace.theme', 'dark')
+    localStorage.setItem('gofurry.workspace.gallery.folderSort', 'invalid')
+  })
+  await page.setViewportSize({ width: 1440, height: 820 })
+  const { cards, writes } = await orderFixture(page)
+  const sort = page.getByRole('button', { name: /^文件夹排序/ })
+  await expect(sort).toHaveAccessibleName(/自定义排序/)
+  await expect(cards).toHaveText(['Art', 'Wall 10', 'Wall 2'])
+  await sort.click()
+  await page.getByRole('menuitemradio', { name: '名称升序' }).click()
+  await expect(cards).toHaveText(['Art', 'Wall 2', 'Wall 10'])
+  await sort.click()
+  await expect(page.getByText('切换到自定义排序后可手动调整顺序。')).toBeVisible()
+  await page.getByRole('menuitemradio', { name: '自定义排序' }).click()
+  await expect(cards).toHaveText(['Art', 'Wall 10', 'Wall 2'])
+  expect(writes).toHaveLength(0)
 })

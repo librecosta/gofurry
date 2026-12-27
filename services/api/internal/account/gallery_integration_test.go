@@ -63,12 +63,9 @@ type folderResponse struct {
 	} `json:"error"`
 }
 
-func TestGalleryFolders(t *testing.T) {
-	s, app := galleryFixture(t)
-	ctx := t.Context()
-	id := uuid.NewV7()
-	first, second, other := galleryLogin(t, s, id), galleryLogin(t, s, id), galleryLogin(t, s, uuid.NewV7())
-	send := func(handle, method, target, body string) (int, folderResponse) {
+func folderClient(t *testing.T, s *Service, app *fiber.App) func(string, string, string, string) (int, folderResponse) {
+	t.Helper()
+	return func(handle, method, target, body string) (int, folderResponse) {
 		t.Helper()
 		path := folderPath
 		if target != "" {
@@ -94,6 +91,14 @@ func TestGalleryFolders(t *testing.T) {
 		}
 		return r.StatusCode, out
 	}
+}
+
+func TestGalleryFolders(t *testing.T) {
+	s, app := galleryFixture(t)
+	ctx := t.Context()
+	id := uuid.NewV7()
+	first, second, other := galleryLogin(t, s, id), galleryLogin(t, s, id), galleryLogin(t, s, uuid.NewV7())
+	send := folderClient(t, s, app)
 	call := func(handle, method, target, body string, want int, code string) folderResponse {
 		t.Helper()
 		status, out := send(handle, method, target, body)

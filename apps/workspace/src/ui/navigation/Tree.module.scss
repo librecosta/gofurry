@@ -17,6 +17,32 @@
 .inline {
   --inset: calc(min(var(--depth), var(--step-limit)) * var(--indent));
 }
+// Prepare both edges once on pickup. Crossing a seam changes paint only.
+:global([data-resource-drag='reorder']) .branch {
+  position: relative;
+  &::before,
+  &::after {
+    visibility: hidden;
+    content: '';
+    pointer-events: none;
+    position: absolute;
+    z-index: 1;
+    inset-inline: calc(var(--inset) + var(--gap-4)) var(--gap-4);
+    block-size: 2px;
+    background: var(--brand);
+    border-radius: var(--radius-xs);
+  }
+  &::before {
+    inset-block-start: 0;
+  }
+  &::after {
+    inset-block-end: 0;
+  }
+  &[data-insert='before']::before,
+  &[data-insert='after']::after {
+    visibility: visible;
+  }
+}
 .inline {
   padding-inline-start: min(35%, calc(var(--inset) + var(--gap-2) + var(--caret-width)));
   padding-block: var(--gap-2);
@@ -38,7 +64,9 @@
   align-items: center;
   border-radius: var(--radius-sm);
   color: var(--text-primary);
-  transition: background-color var(--motion-fast) var(--ease-out);
+  transition-property: background-color, opacity;
+  transition-duration: var(--motion-fast);
+  transition-timing-function: var(--ease-out);
   user-select: none;
 
   &:has([aria-disabled='true']) {
@@ -72,15 +100,14 @@
     opacity: 0.58;
   }
   &[data-drop='valid'] {
-    background-color: color-mix(in srgb, var(--brand) 10%, var(--brand-soft));
-    outline: 1px solid var(--brand);
-    outline-offset: -1px;
+    background-color: var(--brand-soft);
+    color: var(--brand);
+    .icon {
+      color: inherit;
+    }
   }
   &[data-drop='invalid'] {
     color: var(--text-secondary);
-    background-color: var(--selected);
-    outline: 1px dashed var(--control-border-strong);
-    outline-offset: -1px;
   }
 }
 .item {

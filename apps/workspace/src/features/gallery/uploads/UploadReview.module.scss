@@ -30,8 +30,14 @@
     object-fit: cover;
   }
 }
-.review[data-over='true'] {
-  background: var(--brand-soft);
+.files {
+  min-inline-size: 0;
+  border-radius: var(--radius-sm);
+  transition: background-color var(--motion-fast) var(--ease-out);
+  &[data-over] {
+    background: var(--surface-subtle);
+    background: color-mix(in srgb, var(--brand) 5%, transparent);
+  }
 }
 
 .tasks {

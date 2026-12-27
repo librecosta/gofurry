@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type DragEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { UploadSimpleIcon } from '@phosphor-icons/react/dist/csr/UploadSimple'
 import { root, type GalleryState } from '../folders/folders'
 import { galleryText } from '../folders/gallery-text'
@@ -6,7 +6,8 @@ import type { Locale } from '../../../i18n/preferences'
 import { UploadQueue } from './upload-queue'
 import { Button } from '../../../ui/actions/Actions'
 import styles from '../Gallery.module.scss'
-import { accepts, externalFiles, UploadReviewDialog } from './UploadReviewDialog'
+import { accepts, useFileDrop } from './fileDrop'
+import { UploadReviewDialog } from './UploadReviewDialog'
 import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown'
 import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight'
 import { List, ListItem } from '../../../ui/display/List'
@@ -79,60 +80,20 @@ export function useUploads({ tag, sessionChanged }: Pick<GalleryState, 'tag' | '
   return queue
 }
 
-// Internal moves stay on pointer events. The OS may hide MIME types until drop.
-function imageDrag(event: DragEvent) {
-  return (
-    externalFiles(event) &&
-    Array.from(event.dataTransfer.items).some(
-      item => item.kind === 'file' && (!item.type || accepts.split(',').includes(item.type)),
-    )
-  )
-}
-
 export function useUploadEntry(gallery: GalleryState, locale: Locale, queue?: UploadQueue) {
   const text = messages[locale],
     labels = galleryText[locale]
   const input = useRef<HTMLInputElement>(null)
   const target = useRef<string | null | undefined>(undefined)
   const [review, setReview] = useState<{ files: File[]; folder: string | null }>()
-  const [over, setOver] = useState(false)
-  const entered = useRef<EventTarget | null>(null)
   const destination = gallery.folder?.id ?? null
   const disabled =
     !queue || !gallery.loaded || !!(gallery.current && gallery.current !== root && !gallery.folder)
-  useEffect(() => {
-    const clear = () => {
-      entered.current = null
-      setOver(false)
-    }
-    const escape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') clear()
-    }
-    function outside(event: globalThis.DragEvent) {
-      if (event.dataTransfer?.types.includes('Files')) event.preventDefault()
-      if (event.type === 'drop') clear()
-    }
-    window.addEventListener('keydown', escape)
-    window.addEventListener('dragover', outside)
-    window.addEventListener('drop', outside)
-    window.addEventListener('dragend', clear)
-    window.addEventListener('blur', clear)
-    return () => {
-      window.removeEventListener('keydown', escape)
-      window.removeEventListener('dragover', outside)
-      window.removeEventListener('drop', outside)
-      window.removeEventListener('dragend', clear)
-      window.removeEventListener('blur', clear)
-    }
-  }, [])
-  function hover(e: DragEvent) {
-    if (!e.dataTransfer.types.includes('Files') && !e.dataTransfer.types.includes('text/uri-list')) return
-    e.preventDefault()
-    entered.current = e.target
-    const accepted = !disabled && !review && imageDrag(e)
-    e.dataTransfer.dropEffect = accepted ? 'copy' : 'none'
-    setOver(accepted)
-  }
+  const { over, handlers } = useFileDrop(
+    !review,
+    files => setReview({ files, folder: destination }),
+    disabled,
+  )
   return {
     button: (
       <Button
@@ -147,27 +108,7 @@ export function useUploadEntry(gallery: GalleryState, locale: Locale, queue?: Up
         {text.upload}
       </Button>
     ),
-    handlers: {
-      onDragEnter: hover,
-      onDragOver: hover,
-      onDragLeave(e: DragEvent) {
-        // Entering a child fires its dragenter before the previous target's dragleave.
-        if (
-          e.target !== entered.current ||
-          (e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))
-        )
-          return
-        entered.current = null
-        setOver(false)
-      },
-      onDrop(e: DragEvent) {
-        if (!e.dataTransfer.types.includes('Files') && !e.dataTransfer.types.includes('text/uri-list')) return
-        e.preventDefault()
-        setOver(false)
-        if (!disabled && !review && imageDrag(e) && e.dataTransfer.files.length)
-          setReview({ files: Array.from(e.dataTransfer.files), folder: destination })
-      },
-    },
+    handlers,
     portal: (
       <>
         <input
@@ -184,17 +125,19 @@ export function useUploadEntry(gallery: GalleryState, locale: Locale, queue?: Up
             e.target.value = ''
           }}
         />
-        {over && (
-          <div className={styles.drop} role="status">
-            <UploadSimpleIcon aria-hidden="true" />
-            <strong>{text.drop}</strong>
-            <span>
-              {text.to} {locale === 'zh' ? '「' : '“'}
-              {gallery.folder?.name ?? labels.root}
-              {locale === 'zh' ? '」' : '”'}
-            </span>
-          </div>
-        )}
+        <div className={styles.drop} data-active={over || undefined}>
+          {over && (
+            <div role="status">
+              <UploadSimpleIcon aria-hidden="true" />
+              <strong>{text.drop}</strong>
+              <span>
+                {text.to} {locale === 'zh' ? '「' : '“'}
+                {gallery.folder?.name ?? labels.root}
+                {locale === 'zh' ? '」' : '”'}
+              </span>
+            </div>
+          )}
+        </div>
         {review && queue && (
           <UploadReviewDialog
             locale={locale}
@@ -224,13 +167,13 @@ export function Uploads({
     labels = galleryText[locale]
   const [collapsed, collapse] = useState(false)
   const panel = useRef<HTMLElement>(null)
-  const lastJob = queue.jobs.at(-1)?.id
+  const jobs = queue.jobs
+  const lastJob = jobs[jobs.length - 1]?.id
   useLayoutEffect(() => {
     if (lastJob === undefined) return
     collapse(false)
     panel.current?.scrollIntoView({ block: 'nearest' })
   }, [lastJob])
-  const jobs = queue.jobs
   if (!jobs.length) return null
   const done = jobs.filter(job => job.state === 'completed').length
   const failures = jobs.filter(job => job.state === 'failed').length

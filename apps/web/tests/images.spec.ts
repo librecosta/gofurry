@@ -522,6 +522,8 @@ test('internal image moves use only the dragged selection and never the external
   await page.mouse.down()
   await alpine.hover()
   await expect(page.getByText('Drop images here')).toHaveCount(0)
+  await expect(page.locator('[data-drag-preview] canvas')).toHaveCount(1)
+  await expect(page.locator('[data-drag-preview] strong')).toHaveCount(0)
   await page.mouse.up()
   await expect.poll(() => writes.length).toBe(1)
   expect(writes[0]).toMatchObject({ method: 'PATCH', body: { folder_id: 'album' } })
@@ -531,7 +533,16 @@ test('internal image moves use only the dragged selection and never the external
   await img(0).click({ modifiers: ['Meta'] })
   await img(1).click()
   await expect(page.getByText('2 selected')).toBeVisible()
-  await img(0).dragTo(alpine)
+  await img(0).hover()
+  await page.mouse.down()
+  await alpine.hover()
+  const layer=page.locator('[data-drag-preview]')
+  await expect(layer.locator('canvas')).toHaveCount(2)
+  await expect(layer.locator('strong')).toHaveText('2')
+  await expect(page.locator('[data-insert]')).toHaveCount(0)
+  await expect(page.locator('[data-tree-id="album"]')).toHaveAttribute('data-drop','valid')
+  await page.mouse.up()
+  await expect(layer).toHaveCount(0)
   await expect.poll(() => writes.length).toBe(2)
   expect(writes[1]).toMatchObject({
     method: 'POST',
@@ -1213,4 +1224,40 @@ test('twenty assigned tags cannot silently overflow or replace the rest of the m
   expect(Object.keys(patch).sort()).toEqual(['expected_updated_at', 'tag_ids'])
   expect(patch.tag_ids).toEqual(tags.slice(0, 20).map(t => t.id))
   await expect(page.getByRole('dialog')).toHaveCount(0)
+})
+
+test('image drops use the whole tree row and breadcrumb without new image reads or a viewer', async ({
+  page,
+}) => {
+  const writes: unknown[] = []
+  page.on('request', r => {
+    if (r.method() === 'PATCH' && r.url().includes('/gallery/images/'))
+      writes.push(r.postDataJSON().folder_id)
+  })
+  const { reads, access } = await setup(page)
+  const image = button(page, 'Lake 0.png')
+  await expect(image.locator('img')).toBeVisible()
+  const row = page.locator('[data-tree-id="album"]')
+  const target = (await row.boundingBox())!
+  await image.hover()
+  await page.mouse.down()
+  const n = reads.length
+  for (const offset of [4, 16, 28]) {
+    await page.mouse.move(112, target.y + offset)
+    await expect(row).toHaveAttribute('data-drop', 'valid')
+    await expect(page.locator('[data-insert]')).toHaveCount(0)
+    await expect
+      .poll(() => page.locator('[data-drag-preview]').evaluate(el => el.getBoundingClientRect().x))
+      .toBe(128)
+  }
+  expect(reads).toHaveLength(n)
+  await page.mouse.up()
+  await expect.poll(() => writes).toEqual(['album'])
+  await row.getByRole('link').click()
+  await expect(image).toBeVisible()
+  await image.dragTo(page.locator('a[data-breadcrumb-id="root"]'))
+  await expect.poll(() => writes).toEqual(['album', null])
+  await expect(image).toHaveCount(0)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  expect(access.every(path => path.endsWith('/thumbnail'))).toBe(true)
 })

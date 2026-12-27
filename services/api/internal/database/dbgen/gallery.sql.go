@@ -8,18 +8,20 @@ package dbgen
 import (
 	"context"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"uuid"
 )
 
 const createGalleryFolder = `-- name: CreateGalleryFolder :one
-INSERT INTO gallery_folders (user_id, parent_id, name) VALUES ($1, $2, $3)
+INSERT INTO gallery_folders (user_id, parent_id, name, sort_order) VALUES ($1, $2, $3, $4)
 RETURNING id, parent_id, name
 `
 
 type CreateGalleryFolderParams struct {
-	UserID   uuid.UUID  `json:"user_id"`
-	ParentID *uuid.UUID `json:"parent_id"`
-	Name     string     `json:"name"`
+	UserID    uuid.UUID  `json:"user_id"`
+	ParentID  *uuid.UUID `json:"parent_id"`
+	Name      string     `json:"name"`
+	SortOrder int64      `json:"sort_order"`
 }
 
 type CreateGalleryFolderRow struct {
@@ -29,7 +31,12 @@ type CreateGalleryFolderRow struct {
 }
 
 func (q *Queries) CreateGalleryFolder(ctx context.Context, arg CreateGalleryFolderParams) (CreateGalleryFolderRow, error) {
-	row := q.db.QueryRow(ctx, createGalleryFolder, arg.UserID, arg.ParentID, arg.Name)
+	row := q.db.QueryRow(ctx, createGalleryFolder,
+		arg.UserID,
+		arg.ParentID,
+		arg.Name,
+		arg.SortOrder,
+	)
 	var i CreateGalleryFolderRow
 	err := row.Scan(&i.ID, &i.ParentID, &i.Name)
 	return i, err
@@ -52,8 +59,44 @@ func (q *Queries) DeleteGalleryFolder(ctx context.Context, arg DeleteGalleryFold
 	return result.RowsAffected(), nil
 }
 
+const gallerySiblingOrder = `-- name: GallerySiblingOrder :many
+SELECT id, sort_order FROM gallery_folders
+WHERE user_id = $1 AND parent_id IS NOT DISTINCT FROM $2::uuid
+ORDER BY sort_order, id
+`
+
+type GallerySiblingOrderParams struct {
+	UserID   uuid.UUID  `json:"user_id"`
+	ParentID *uuid.UUID `json:"parent_id"`
+}
+
+type GallerySiblingOrderRow struct {
+	ID        uuid.UUID `json:"id"`
+	SortOrder int64     `json:"sort_order"`
+}
+
+func (q *Queries) GallerySiblingOrder(ctx context.Context, arg GallerySiblingOrderParams) ([]GallerySiblingOrderRow, error) {
+	rows, err := q.db.Query(ctx, gallerySiblingOrder, arg.UserID, arg.ParentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GallerySiblingOrderRow{}
+	for rows.Next() {
+		var i GallerySiblingOrderRow
+		if err := rows.Scan(&i.ID, &i.SortOrder); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listGalleryFolders = `-- name: ListGalleryFolders :many
-SELECT id, parent_id, name FROM gallery_folders WHERE user_id = $1 ORDER BY name, id
+SELECT id, parent_id, name FROM gallery_folders WHERE user_id = $1 ORDER BY parent_id NULLS FIRST, sort_order, id
 `
 
 type ListGalleryFoldersRow struct {
@@ -82,17 +125,40 @@ func (q *Queries) ListGalleryFolders(ctx context.Context, userID uuid.UUID) ([]L
 	return items, nil
 }
 
+const spaceGallerySiblings = `-- name: SpaceGallerySiblings :exec
+WITH ranked AS (
+    SELECT s.id, row_number() OVER (ORDER BY s.sort_order, s.id) * 1024 AS position
+    FROM gallery_folders s
+    WHERE s.user_id = $1 AND s.parent_id IS NOT DISTINCT FROM $2::uuid
+      AND s.id <> $3
+)
+UPDATE gallery_folders AS f SET sort_order = ranked.position FROM ranked
+WHERE f.id = ranked.id AND f.sort_order <> ranked.position
+`
+
+type SpaceGallerySiblingsParams struct {
+	Owner    uuid.UUID  `json:"owner"`
+	ParentID *uuid.UUID `json:"parent_id"`
+	Moving   uuid.UUID  `json:"moving"`
+}
+
+func (q *Queries) SpaceGallerySiblings(ctx context.Context, arg SpaceGallerySiblingsParams) error {
+	_, err := q.db.Exec(ctx, spaceGallerySiblings, arg.Owner, arg.ParentID, arg.Moving)
+	return err
+}
+
 const updateGalleryFolder = `-- name: UpdateGalleryFolder :one
-UPDATE gallery_folders SET parent_id = $3, name = $4, updated_at = clock_timestamp()
+UPDATE gallery_folders SET parent_id = $3, name = $4, sort_order = COALESCE($5::bigint, sort_order), updated_at = clock_timestamp()
 WHERE user_id = $1 AND id = $2
 RETURNING id, parent_id, name
 `
 
 type UpdateGalleryFolderParams struct {
-	UserID   uuid.UUID  `json:"user_id"`
-	ID       uuid.UUID  `json:"id"`
-	ParentID *uuid.UUID `json:"parent_id"`
-	Name     string     `json:"name"`
+	UserID    uuid.UUID   `json:"user_id"`
+	ID        uuid.UUID   `json:"id"`
+	ParentID  *uuid.UUID  `json:"parent_id"`
+	Name      string      `json:"name"`
+	Placement pgtype.Int8 `json:"placement"`
 }
 
 type UpdateGalleryFolderRow struct {
@@ -107,6 +173,7 @@ func (q *Queries) UpdateGalleryFolder(ctx context.Context, arg UpdateGalleryFold
 		arg.ID,
 		arg.ParentID,
 		arg.Name,
+		arg.Placement,
 	)
 	var i UpdateGalleryFolderRow
 	err := row.Scan(&i.ID, &i.ParentID, &i.Name)

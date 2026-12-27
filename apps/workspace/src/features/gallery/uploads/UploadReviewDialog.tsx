@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState, type DragEvent } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Dialog } from '../../../ui/floating/Dialog'
 import { List, ListItem } from '../../../ui/display/List'
 import { InlineNotice } from '../../../ui/feedback/InlineNotice'
 import { FileImageIcon } from '@phosphor-icons/react/dist/csr/FileImage'
 import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus'
 import { XIcon } from '@phosphor-icons/react/dist/csr/X'
+import { accepts, useFileDrop } from './fileDrop'
 import { check, type Entry } from './review-files'
 import { Button, IconButton } from '../../../ui/actions/Actions'
 import { FolderPicker } from '../folders/FolderPicker'
@@ -26,6 +27,7 @@ const copy = {
     available: 'Available',
     destination: 'Destination',
     drop: 'Drop more images here',
+    release: 'Release to add images',
     empty: 'No images selected',
     checking: 'Checking…',
     unsupported: 'Unsupported format or animation',
@@ -48,6 +50,7 @@ const copy = {
     available: '可用容量',
     destination: '上传至',
     drop: '可继续拖入图片',
+    release: '松开以继续添加',
     empty: '尚未选择图片',
     checking: '正在检查…',
     unsupported: '不支持此格式或动态图',
@@ -60,10 +63,6 @@ const copy = {
     quota: '原图合计超过可用容量，实际去重与容量由服务器确认。',
   },
 }
-
-export const accepts = 'image/jpeg,image/png,image/webp,image/avif'
-export const externalFiles = (event: DragEvent) =>
-  event.dataTransfer.types.includes('Files') && !event.dataTransfer.types.includes('text/uri-list')
 
 type Props = {
   locale: Locale
@@ -98,7 +97,7 @@ export function UploadReviewDialog({
     labels = galleryText[locale]
   const next = useRef(initialFiles.length)
   const [entries, setEntries] = useState<Entry[]>(() => initialFiles.map((file, id) => ({ file, id })))
-  const [over, setOver] = useState(false)
+  const { over, handlers } = useFileDrop(true, append)
   const [target, setTarget] = useState(initialFolder ?? root)
   const input = useRef<HTMLInputElement>(null)
   const submitted = useRef(false)
@@ -124,7 +123,7 @@ export function UploadReviewDialog({
     return () => controller.abort()
   }, [pending])
 
-  function append(files: FileList | null) {
+  function append(files: File[] | FileList | null) {
     const more = Array.from(files ?? [], file => ({ file, id: next.current++ }))
     setEntries(rows => [...rows, ...more])
   }
@@ -154,22 +153,7 @@ export function UploadReviewDialog({
       onOpenChange={open => {
         if (!open) onClose()
       }}
-      dropHandlers={{
-        onDragOver(e) {
-          e.preventDefault()
-          e.stopPropagation()
-          setOver(externalFiles(e))
-        },
-        onDragLeave(e) {
-          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false)
-        },
-        onDrop(e) {
-          e.preventDefault()
-          e.stopPropagation()
-          setOver(false)
-          if (externalFiles(e)) append(e.dataTransfer.files)
-        },
-      }}
+      dropHandlers={handlers}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
@@ -181,7 +165,7 @@ export function UploadReviewDialog({
         </>
       }
     >
-      <div className={styles.review} data-over={over}>
+      <div className={styles.review}>
         <FolderPicker
           label={text.destination}
           tree={tree}
@@ -205,7 +189,7 @@ export function UploadReviewDialog({
           <Button size="sm" icon={<PlusIcon />} onClick={() => input.current?.click()}>
             {text.add}
           </Button>
-          <span>{text.drop}</span>
+          <span aria-live="polite">{over ? text.release : text.drop}</span>
           <Button size="sm" variant="ghost" disabled={!entries.length} onClick={() => setEntries([])}>
             {text.clear}
           </Button>
@@ -219,33 +203,39 @@ export function UploadReviewDialog({
             {text.quota}
           </InlineNotice>
         )}
-        {entries.length ? (
-          <List size="lg" aria-label={text.count}>
-            {entries.map(({ id, file, preview, error }) => (
-              <ListItem
-                key={id}
-                wrap={!!error}
-                title={file.name}
-                description={
-                  bytes(file.size, locale) +
-                  (error ? ' · ' + text[error] : !preview ? ' · ' + text.checking : '')
-                }
-                leading={
-                  <div className={styles.thumb}>
-                    {preview ? <Thumbnail blob={preview} /> : <FileImageIcon />}
-                  </div>
-                }
-                trailing={
-                  <IconButton size="sm" aria-label={text.remove + ' ' + file.name} onClick={() => remove(id)}>
-                    <XIcon />
-                  </IconButton>
-                }
-              />
-            ))}
-          </List>
-        ) : (
-          <p>{text.empty}</p>
-        )}
+        <div className={styles.files} data-over={over || undefined}>
+          {entries.length ? (
+            <List size="lg" aria-label={text.count}>
+              {entries.map(({ id, file, preview, error }) => (
+                <ListItem
+                  key={id}
+                  wrap={!!error}
+                  title={file.name}
+                  description={
+                    bytes(file.size, locale) +
+                    (error ? ' · ' + text[error] : !preview ? ' · ' + text.checking : '')
+                  }
+                  leading={
+                    <div className={styles.thumb}>
+                      {preview ? <Thumbnail blob={preview} /> : <FileImageIcon />}
+                    </div>
+                  }
+                  trailing={
+                    <IconButton
+                      size="sm"
+                      aria-label={text.remove + ' ' + file.name}
+                      onClick={() => remove(id)}
+                    >
+                      <XIcon />
+                    </IconButton>
+                  }
+                />
+              ))}
+            </List>
+          ) : (
+            <p>{text.empty}</p>
+          )}
+        </div>
       </div>
     </Dialog>
   )
