@@ -10,12 +10,11 @@ const numbers = (region: Locator) => region.getByRole('button', { name: /^Page \
 const append = (p: Page) =>
   p.locator('article section').filter({ has: p.getByRole('heading', { name: 'Load more' }) })
 const box = async (el: Locator) => (await el.boundingBox())!
-const a = (p: Page) => nav(p, 'A · Neutral Solid')
-const b = (p: Page) => nav(p, 'B · Brand Soft')
+const numbered = (p: Page) => nav(p, 'Numbered pages')
 
 async function open(p: Page, theme = 'light') {
   await p.goto('/workspace/lab/ui/?appearance=' + theme + '#pagination')
-  await expect(a(p)).toBeVisible()
+  await expect(numbered(p)).toBeVisible()
   await p.evaluate(() => document.fonts.ready)
 }
 
@@ -64,47 +63,28 @@ test.describe('Workspace UI Gallery Pagination', () => {
   })
   for (const theme of ['light', 'dark']) {
     test(
-      theme + ' keeps both treatments synchronized with identical slot geometry, focus and hover',
+      theme + ' uses Brand Soft for current pages with stable geometry, focus and hover',
       async ({ page: p }) => {
         await open(p, theme)
-        const first = a(p),
-          second = b(p)
-        const geometry = (root: Locator) =>
-          root.evaluate(el => {
-            const left = el.getBoundingClientRect().left
-            return [...el.children]
-              .filter(child => child.getBoundingClientRect().height > 0)
-              .map(child => {
-                const rect = child.getBoundingClientRect()
-                const style = getComputedStyle(child)
-                return [
-                  child.textContent,
-                  rect.left - left,
-                  rect.width,
-                  rect.height,
-                  style.font,
-                  style.borderRadius,
-                ]
-              })
-          })
-        expect(await geometry(first)).toEqual(await geometry(second))
-        await expect(current(first)).toHaveCSS(
-          'background-color',
-          theme === 'light' ? 'rgb(41, 43, 48)' : 'rgb(218, 220, 224)',
+        const region = numbered(p)
+        await expect(p.locator('article')).not.toContainText(/Neutral Solid|Brand Soft/)
+        await expect(current(region)).toHaveCSS(
+          'color',
+          theme === 'light' ? 'rgb(166, 78, 29)' : 'rgb(232, 163, 111)',
         )
-        await expect(current(second)).toHaveCSS(
+        await expect(current(region)).toHaveCSS(
           'background-color',
           theme === 'light' ? 'rgb(255, 243, 233)' : 'rgb(57, 47, 40)',
         )
-        await expect(numbers(first)).toHaveText(['1', '4', '5', '6', '20'])
-        await expect(first.getByText('…', { exact: true })).toHaveCount(2)
-        await expect(first.locator('span[aria-hidden=true]').filter({ hasText: '…' })).toHaveCount(2)
-        await expect(first.locator('button button')).toHaveCount(0)
-        const next = go(first, 6)
+        await expect(numbers(region)).toHaveText(['1', '4', '5', '6', '20'])
+        await expect(region.getByText('…', { exact: true })).toHaveCount(2)
+        await expect(region.locator('span[aria-hidden=true]').filter({ hasText: '…' })).toHaveCount(2)
+        await expect(region.locator('button button')).toHaveCount(0)
+        const next = go(region, 6)
         const bounds = await box(next)
         expect(bounds.height).toBe(32)
         expect(bounds.width).toBe(32)
-        expect(bounds.x - (await box(current(first))).x).toBe(36)
+        expect(bounds.x - (await box(current(region))).x).toBe(36)
         await next.hover()
         await expect(next).toHaveCSS(
           'background-color',
@@ -112,27 +92,30 @@ test.describe('Workspace UI Gallery Pagination', () => {
         )
         expect(await box(next)).toEqual(bounds)
         await next.click()
-        await expect(current(second)).toHaveText('6')
-        const edge = await box(forward(first))
-        await go(second, 20).press('Enter')
-        await expect(go(second, 20)).toBeFocused()
-        await expect(current(first)).toHaveText('20')
-        await expect(forward(first)).toBeDisabled()
-        expect(await box(forward(first))).toEqual(edge)
-        await back(first).press('Space')
-        await expect(current(second)).toHaveText('19')
-        await forward(first).press('Enter')
-        await expect(current(first)).toBeFocused()
-        await expect(current(first)).toHaveCSS('outline-style', 'solid')
+        await expect(current(region)).toHaveText('6')
+        const edge = await box(forward(region))
+        await go(region, 20).press('Enter')
+        await expect(go(region, 20)).toBeFocused()
+        await expect(current(region)).toHaveText('20')
+        await expect(forward(region)).toBeDisabled()
+        expect(await box(forward(region))).toEqual(edge)
+        await back(region).press('Space')
+        await expect(current(region)).toHaveText('19')
+        await forward(region).press('Enter')
+        await expect(current(region)).toBeFocused()
+        await expect(current(region)).toHaveCSS('outline-style', 'solid')
         await p.keyboard.press('Shift+Tab')
-        await expect(go(first, 19)).toBeFocused()
-        await go(first, 1).focus()
+        await expect(go(region, 19)).toBeFocused()
+        await go(region, 1).focus()
         await p.keyboard.press('Tab')
-        await expect(go(first, 16)).toBeFocused()
-        await go(first, 1).press('Space')
-        await expect(back(first)).toBeDisabled()
-        await expect(current(second)).toHaveText('1')
-        expect(await geometry(first)).toEqual(await geometry(second))
+        await expect(go(region, 16)).toBeFocused()
+        await go(region, 1).press('Space')
+        await expect(back(region)).toBeDisabled()
+        await expect(current(region)).toHaveText('1')
+        await expect(current(region)).toHaveCSS(
+          'background-color',
+          theme === 'light' ? 'rgb(255, 243, 233)' : 'rgb(57, 47, 40)',
+        )
         await noOverflow(p)
       },
     )
@@ -368,16 +351,16 @@ test.describe('Workspace UI Gallery Pagination', () => {
     test('fits touch buttons and larger labels without clipping at mobile widths', async ({ page: p }) => {
       for (const theme of ['light', 'dark']) {
         await open(p, theme)
-        await expect(numbers(a(p))).toHaveText(['1', '5', '20'])
-        await forward(b(p)).tap()
-        await expect(current(a(p))).toHaveText('6')
+        await expect(numbers(numbered(p))).toHaveText(['1', '5', '20'])
+        await forward(numbered(p)).tap()
+        await expect(current(numbered(p))).toHaveText('6')
         await expect(nav(p, 'Compact pages')).toHaveAttribute('data-variant', 'compact')
         await noOverflow(p)
         await p.getByRole('combobox', { name: 'Items per page' }).tap()
         await p.getByRole('option', { name: '50 per page' }).tap()
         await expect(current(nav(p, 'Pages with range'))).toHaveText('1')
         await p.setViewportSize({ width: 320, height: 690 })
-        await expect(a(p)).toHaveAttribute('data-variant', 'compact')
+        await expect(numbered(p)).toHaveAttribute('data-variant', 'compact')
         await noOverflow(p)
         await p.setViewportSize({ width: 390, height: 844 })
       }

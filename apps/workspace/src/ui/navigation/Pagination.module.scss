@@ -45,8 +45,8 @@
     }
   }
   .number[aria-current] {
-    --fill: var(--page-current-bg, var(--primary));
-    --ink: var(--page-current-text, var(--primary-foreground));
+    --fill: var(--brand-soft);
+    --ink: var(--brand);
     --over-ink: var(--ink);
     --over: var(--fill);
     --down: var(--fill);

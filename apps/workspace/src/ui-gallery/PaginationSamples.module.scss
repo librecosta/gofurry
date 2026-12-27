@@ -19,11 +19,6 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
-.soft {
-  --page-current-bg: var(--brand-soft);
-  --page-current-text: var(--brand);
-}
-.compact,
 .controls {
   display: flex;
   flex-wrap: wrap;

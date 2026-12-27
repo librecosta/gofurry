@@ -1,0 +1,94 @@
+.badge,
+.status {
+  --ink: var(--text-secondary);
+  --soft: var(--hover);
+  &[data-tone='brand'] {
+    --ink: var(--brand);
+    --soft: var(--brand-soft);
+  }
+  @each $tone in info, success, warning, danger {
+    &[data-tone='#{$tone}'] {
+      --ink: var(--#{$tone});
+      --soft: var(--#{$tone}-surface);
+    }
+  }
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  max-inline-size: 100%;
+  font: var(--font-caption);
+}
+
+.badge {
+  --height: 22px;
+  box-sizing: border-box;
+  justify-content: center;
+  gap: var(--gap-4);
+  block-size: var(--height);
+  padding-inline: var(--gap-6);
+  border-radius: var(--radius-xs);
+  white-space: nowrap;
+  font-weight: var(--weight-medium);
+  color: var(--ink);
+  background-color: var(--soft);
+  > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  svg {
+    flex: none;
+    inline-size: var(--icon-14);
+    block-size: var(--icon-14);
+  }
+  &[data-size='sm'] {
+    --height: 18px;
+    font-size: 11px;
+    gap: var(--gap-2);
+    svg {
+      inline-size: 12px;
+      block-size: 12px;
+    }
+  }
+  &[data-variant='solid'] {
+    background-color: var(--ink);
+    color: var(--text-inverse);
+    &[data-tone='neutral'] {
+      background-color: var(--primary);
+      color: var(--primary-foreground);
+    }
+  }
+  &[data-variant='subtle'] {
+    padding-inline: 0;
+    background-color: transparent;
+  }
+  &[data-count] {
+    min-inline-size: var(--height);
+    padding-inline: var(--gap-4);
+    font-variant-numeric: tabular-nums;
+    border-radius: var(--radius-full);
+  }
+}
+
+.status {
+  gap: var(--gap-6);
+  color: var(--text-primary);
+  font-size: var(--type-13);
+  &[data-size='sm'] {
+    font-size: var(--type-12);
+    .dot {
+      inline-size: var(--gap-6);
+      block-size: var(--gap-6);
+    }
+  }
+}
+.dot {
+  flex: none;
+  inline-size: var(--gap-8);
+  block-size: var(--gap-8);
+  border-radius: var(--radius-full);
+  background-color: var(--ink);
+  @media (forced-colors: active) {
+    forced-color-adjust: none;
+    background-color: CanvasText;
+  }
+}

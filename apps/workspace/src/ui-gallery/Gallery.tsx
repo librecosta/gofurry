@@ -62,6 +62,8 @@ import { InfoIcon } from '@phosphor-icons/react/dist/csr/Info'
 import { TabsIcon } from '@phosphor-icons/react/dist/csr/Tabs'
 import { TabsSamples, BreadcrumbSamples } from './NavigationSamples'
 import { TreeStructureIcon } from '@phosphor-icons/react/dist/csr/TreeStructure'
+import { TagIcon } from '@phosphor-icons/react/dist/csr/Tag'
+import { DataDisplaySamples } from './DataDisplaySamples'
 import { PaginationSamples } from './PaginationSamples'
 import { TreePickerSamples } from './TreePickerSamples'
 import { TreeSamples } from './TreeSamples'
@@ -154,6 +156,11 @@ const groups = [
     ],
   },
   {
+    en: 'Data display',
+    zh: '数据展示',
+    pages: [['data-display', 'Badge, Status & Tag', '徽标、状态与标签', TagIcon]],
+  },
+  {
     en: 'Feedback',
     zh: '反馈',
     pages: [
@@ -223,6 +230,7 @@ export default function Gallery() {
       'tree',
       'tree-picker',
       'pagination',
+      'data-display',
       'toast',
       'inline-notice',
       'tooltip',
@@ -327,6 +335,8 @@ export default function Gallery() {
     <BreadcrumbSamples zh={zh} />
   ) : key === 'sidebar-navigation' ? (
     <SidebarSamples zh={zh} />
+  ) : key === 'data-display' ? (
+    <DataDisplaySamples locale={locale} />
   ) : key === 'pagination' ? (
     <PaginationSamples locale={locale} />
   ) : key === 'tree-picker' ? (

@@ -166,9 +166,16 @@ Use [Button and IconButton](../apps/workspace/src/ui/actions/Actions.tsx) for op
 ### Pagination and append loading
 
 - Use [Pagination](../apps/workspace/src/ui/navigation/Pagination.tsx) for known, one-based page counts. The caller owns the page and corrects it after filtering. Clamp only for display, hide empty pagination and ignore repeated requests for the current page. Numbered keeps both ends and the current page in seven or five slots. Show a single skipped number directly. Compact keeps the arrows and read-only page count in narrow containers or when explicitly requested.
-- Use separate Ghost buttons with 4 px gaps, tabular digits and a visible keyboard outline. Mark the current page with aria-current. **Neutral Solid and Brand Soft await owner review in #pagination.** Keep the comparison in the development gallery.
+- Use separate Ghost buttons with 4 px gaps, tabular digits and a visible keyboard outline. Mark the current page with aria-current. Use Brand Soft with brand text for the current number, consistent with Sidebar and Tree. Review both layouts in #pagination.
 - [PaginationBar](../apps/workspace/src/ui/navigation/PaginationBar.tsx) derives the final inclusive range from total and page size. Show an optional localized count or range and an optional Ghost Select. The caller sets page sizes and the reset policy.
 - Use [LoadMore](../apps/workspace/src/ui/feedback/LoadMore.tsx) for cursor-based lists. Keep existing items during loading and retries, announce only the append status and retain a focus target on completion. Callers own requests, cursor progression and appending. Never infer page numbers from cursors.
+
+## Data display
+
+- Use [Badge](../apps/workspace/src/ui/display/Badge.tsx) for short, noninteractive attributes. Prefer Neutral Soft. Reserve Solid for emphasis and Subtle for compact text. Use brand sparingly and info, success, warning or danger only for their meaning. SM and MD are 18 and 22 px high. Only counts use a full radius. Hide zero unless showZero is set and expose the full count above max.
+- StatusDot pairs a static 6 or 8 px mark with ordinary text. Give an isolated dot an accessible name. Do not use it for focus or automatic announcements.
+- Use [Tag](../apps/workspace/src/ui/display/Tag.tsx) for content metadata. Use plain text, an action button or a separate named removal control. Preserve the full label and show a Tooltip only on truncation. Keep editing chips in MultiSelect and applied filters in FilterChip.
+- TagGroup wraps stable IDs in source order. Use maxVisible for a count limit and a +N Popover with a bounded ScrollArea. On removal, move focus to a surviving action or the group. Compare Neutral Soft and Subtle Outline in #data-display. **Tag appearance awaits owner review.**
 
 ## Interaction and review
 

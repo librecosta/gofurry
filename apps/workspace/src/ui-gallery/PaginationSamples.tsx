@@ -13,23 +13,10 @@ import styles from './PaginationSamples.module.scss'
 
 type Sample = { locale: Locale }
 
-function Comparison({ locale }: Sample) {
-  const [page, setPage] = useState(5)
-  return (
-    <div className={styles.pair}>
-      {['A · Neutral Solid', 'B · Brand Soft'].map((name, index) => (
-        <div key={name} className={index === 1 ? styles.soft : undefined}>
-          <h3 className={layout.label}>{name}</h3>
-          <Pagination page={page} pageCount={20} locale={locale} label={name} onPageChange={setPage} />
-        </div>
-      ))}
-    </div>
-  )
-}
-
 function Basics({ locale }: Sample) {
   const zh = locale === 'zh'
   const [first, setFirst] = useState(1)
+  const [page, setPage] = useState(5)
   const [large, setLarge] = useState(1024)
   const [last, setLast] = useState(5)
   const [compact, setCompact] = useState(5)
@@ -51,6 +38,14 @@ function Basics({ locale }: Sample) {
           pageCount={4096}
           onPageChange={setLarge}
         />
+        <Pagination
+          locale={locale}
+          label={zh ? '紧凑分页' : 'Compact pages'}
+          variant="compact"
+          page={compact}
+          pageCount={20}
+          onPageChange={setCompact}
+        />
       </div>
       <div className={layout.stack}>
         <Pagination
@@ -61,25 +56,22 @@ function Basics({ locale }: Sample) {
           pageCount={5}
           onPageChange={setLast}
         />
-        <div className={styles.compact}>
-          <Pagination
-            locale={locale}
-            label={zh ? '紧凑分页' : 'Compact pages'}
-            variant="compact"
-            page={compact}
-            pageCount={20}
-            onPageChange={setCompact}
-          />
-          <Pagination
-            locale={locale}
-            label={zh ? '禁用分页' : 'Disabled pages'}
-            variant="compact"
-            disabled
-            page={compact}
-            pageCount={20}
-            onPageChange={setCompact}
-          />
-        </div>
+        <Pagination
+          locale={locale}
+          label={zh ? '数字分页' : 'Numbered pages'}
+          page={page}
+          pageCount={20}
+          onPageChange={setPage}
+        />
+        <Pagination
+          locale={locale}
+          label={zh ? '禁用分页' : 'Disabled pages'}
+          variant="compact"
+          disabled
+          page={compact}
+          pageCount={20}
+          onPageChange={setCompact}
+        />
       </div>
     </div>
   )
@@ -196,10 +188,6 @@ export function PaginationSamples({ locale }: Sample) {
   return (
     <article className={layout.page + ' ' + styles.samples}>
       <h1>Pagination</h1>
-      <section>
-        <h2>{zh ? '当前页样式' : 'Current page'}</h2>
-        <Comparison locale={locale} />
-      </section>
       <section>
         <h2>{zh ? '基础分页' : 'Pagination controls'}</h2>
         <Basics locale={locale} />
