@@ -10,25 +10,12 @@
   grid-template-columns: minmax(0, 1fr);
   gap: var(--gap-32);
   margin-top: var(--gap-24);
-  @container (min-width:1024px) {
-    grid-template-columns: calc(2 * var(--sidebar-width) + var(--gap-32)) minmax(0, 1fr);
-  }
-}
-.comparison {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, var(--sidebar-width)));
-  gap: var(--gap-32);
-  @container (max-width:540px) {
-    grid-template-columns: minmax(0, var(--sidebar-width));
-    gap: var(--gap-20);
+  @container (min-width:810px) {
+    grid-template-columns: var(--sidebar-width) minmax(0, 544px);
   }
 }
 .frame {
   height: clamp(320px, 68dvh, 556px);
-}
-.brand {
-  --nav-current-fill: var(--brand-soft);
-  --nav-current-text: var(--brand);
 }
 .gallery {
   min-inline-size: 0;

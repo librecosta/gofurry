@@ -1,0 +1,338 @@
+import {
+  useId,
+  useMemo,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+  type ReactNode,
+  type Ref,
+  type PointerEvent,
+} from 'react'
+import type { Icon } from '@phosphor-icons/react'
+import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown'
+import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight'
+import { DotsThreeIcon } from '@phosphor-icons/react/dist/csr/DotsThree'
+import { IconButton } from '../actions/Actions'
+import { ScrollArea } from '../components/ScrollArea'
+import { ContextMenu, Menu } from '../floating/Menu'
+import { Tooltip, TooltipProvider } from '../floating/Tooltip'
+import { useClippedLabel } from './useClippedLabel'
+import { useTreeDrag, type TreeDrag } from './useTreeDrag'
+import styles from './Tree.module.scss'
+
+export type TreeNode = {
+  id: string
+  label: string
+  icon?: Icon
+  openIcon?: Icon
+  disabled?: boolean
+  children?: readonly TreeNode[]
+}
+
+type Actions = { label: string; children: ReactNode }
+
+export type TreeProps = {
+  label: string
+  items: readonly TreeNode[]
+  current?: string
+  onActivate: (id: string) => void
+  expanded: ReadonlySet<string>
+  onExpandedChange: (ids: Set<string>) => void
+  onRename?: (id: string) => void
+  actions?: (item: TreeNode) => Actions | undefined
+  drag?: TreeDrag
+  className?: string
+}
+
+type Entry = { item: TreeNode; parent?: Entry; level: number; children?: Entry[] }
+
+function visibleItems(items: TreeProps['items'], expanded: TreeProps['expanded']) {
+  const visible = new Map<string, Entry>()
+  function visit(nodes: readonly TreeNode[], parent?: Entry): Entry[] {
+    return nodes.map(item => {
+      const entry: Entry = { item, parent, level: (parent?.level ?? 0) + 1 }
+      if (!item.disabled) visible.set(item.id, entry)
+      if (item.children?.length && expanded.has(item.id) && !item.disabled) {
+        entry.children = visit(item.children, entry)
+      }
+      return entry
+    })
+  }
+  const roots = visit(items)
+  return { roots, visible }
+}
+
+export function Tree(props: TreeProps) {
+  const { label, items, expanded, onExpandedChange, current, onActivate, onRename, className } = props
+  const viewport = useRef<HTMLDivElement>(null)
+  const rows = useRef(new Map<string, HTMLDivElement>())
+  const focused = useRef<HTMLElement | null>(null)
+  const [cursor, setCursor] = useState<Entry>()
+  const { roots, visible } = useMemo(() => visibleItems(items, expanded), [items, expanded])
+  // A controlled collapse can hide the focused item, even from a different view.
+  let anchor = cursor
+  while (anchor && !visible.has(anchor.item.id)) anchor = anchor.parent
+  const resolved = anchor && visible.get(anchor.item.id)
+  const stop =
+    anchor?.item.id ?? (current !== undefined && visible.has(current) ? current : visible.keys().next().value)
+
+  function focus(id?: string) {
+    if (id === undefined) return
+    const row = rows.current.get(id)
+    if (!row) return
+    row.focus({ preventScroll: true })
+    const view = viewport.current!
+    const bounds = view.getBoundingClientRect()
+    const box = row.getBoundingClientRect()
+    if (box.top < bounds.top) view.scrollTop += box.top - bounds.top
+    else if (box.bottom > bounds.bottom) view.scrollTop += box.bottom - bounds.bottom
+  }
+
+  useLayoutEffect(() => {
+    if (cursor !== resolved) setCursor(resolved)
+    if (focused.current && !focused.current.isConnected) {
+      focused.current = null
+      if (document.activeElement === document.body) focus(stop)
+    }
+  })
+
+  function toggle(id: string) {
+    const next = new Set(expanded)
+    if (!next.delete(id)) next.add(id)
+    onExpandedChange(next)
+  }
+  const startDrag = useTreeDrag(viewport, props.drag, toggle)
+
+  function navigate(event: KeyboardEvent<HTMLDivElement>, entry: Entry) {
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+    const { item, children, parent } = entry
+    const ids = Array.from(visible.keys())
+    const index = ids.indexOf(item.id)
+    switch (event.key) {
+      case 'ArrowDown':
+        focus(ids[index + 1])
+        break
+      case 'ArrowUp':
+        focus(ids[index - 1])
+        break
+      case 'Home':
+        focus(ids[0])
+        break
+      case 'End':
+        focus(ids.at(-1))
+        break
+      case 'ArrowRight':
+        if (children) focus(children.find(child => !child.item.disabled)?.item.id)
+        else if (item.children?.length) toggle(item.id)
+        break
+      case 'ArrowLeft':
+        if (children) toggle(item.id)
+        else focus(parent?.item.id)
+        break
+      case 'Enter':
+      case ' ':
+        if (!event.repeat) onActivate(item.id)
+        break
+      case 'F2':
+        if (!onRename) return
+        if (!event.repeat) onRename(item.id)
+        break
+      default:
+        return
+    }
+    event.preventDefault()
+  }
+
+  function renderItems(entries: Entry[]): ReactNode {
+    return entries.map((entry, index) => {
+      const { item, children, level } = entry
+      const id = item.id
+      return (
+        <TreeItem
+          key={id}
+          item={item}
+          level={level}
+          position={index + 1}
+          total={entries.length}
+          current={current === id}
+          tabbable={stop === id}
+          actions={item.disabled ? undefined : props.actions?.(item)}
+          ref={row => {
+            if (!row) return
+            rows.current.set(id, row)
+            return () => {
+              rows.current.delete(id)
+            }
+          }}
+          onFocus={target => {
+            focused.current = target
+            setCursor(entry)
+          }}
+          onKeyDown={event => navigate(event, entry)}
+          onActivate={() => onActivate(id)}
+          onToggle={() => toggle(id)}
+          onPointerDown={event => startDrag(event, id)}
+        >
+          {children && renderItems(children)}
+        </TreeItem>
+      )
+    })
+  }
+
+  return (
+    <TooltipProvider>
+      <ScrollArea
+        as="tree"
+        ref={viewport}
+        label={label}
+        className={[styles.tree, className].filter(Boolean).join(' ')}
+      >
+        <div
+          className={styles.items}
+          role="none"
+          onBlurCapture={event => {
+            // A menu command can reparent its trigger before Base UI returns focus.
+            if (event.relatedTarget && !event.relatedTarget.closest('[role=menu]')) focused.current = null
+          }}
+        >
+          {renderItems(roots)}
+        </div>
+      </ScrollArea>
+    </TooltipProvider>
+  )
+}
+
+export type TreeItemProps = {
+  item: TreeNode
+  level: number
+  position: number
+  total: number
+  current: boolean
+  tabbable: boolean
+  actions?: Actions
+  ref?: Ref<HTMLDivElement>
+  onFocus: (target: HTMLElement) => void
+  onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void
+  onActivate: () => void
+  onToggle: () => void
+  onPointerDown?: (event: PointerEvent<HTMLDivElement>) => void
+  children?: ReactNode
+}
+
+export function TreeItem({
+  item,
+  level,
+  position,
+  total,
+  current,
+  tabbable,
+  actions: commands,
+  ref,
+  onFocus,
+  onKeyDown,
+  onActivate,
+  onToggle,
+  onPointerDown,
+  children,
+}: TreeItemProps) {
+  const group = useId()
+  const action = useId()
+  const actions = item.disabled ? undefined : commands
+  const { label, id, disabled } = item
+  const [caption, clipped] = useClippedLabel(label, disabled)
+  const branch = !!item.children?.length
+  const open = !!children
+  const Icon = open && item.openIcon ? item.openIcon : item.icon
+  const Caret = open ? CaretDownIcon : CaretRightIcon
+  const content = (
+    <div
+      role="treeitem"
+      className={styles.item}
+      ref={ref}
+      aria-label={label}
+      aria-current={current || undefined}
+      aria-selected={current}
+      aria-level={level}
+      aria-posinset={position}
+      aria-setsize={total}
+      aria-disabled={disabled || undefined}
+      aria-expanded={branch ? open : undefined}
+      // Sibling controls stay outside the click target but belong to this node in the accessibility tree.
+      aria-owns={[actions && action, open && group].filter(Boolean).join(' ') || undefined}
+      tabIndex={tabbable ? 0 : -1}
+      onKeyDown={disabled ? undefined : onKeyDown}
+      onClick={event => {
+        if (disabled || event.detail > 1) return
+        if ((event.target as Element).closest('[data-disclosure]')) onToggle()
+        else onActivate()
+      }}
+      onDoubleClick={event => {
+        if (branch && !disabled && !(event.target as Element).closest('[data-disclosure]')) onToggle()
+      }}
+      onPointerDown={event => {
+        if (disabled) {
+          event.preventDefault()
+          return
+        }
+        if (!(event.target as Element).closest('[data-disclosure]')) onPointerDown?.(event)
+      }}
+    >
+      <span className={styles.caret} data-disclosure={branch || undefined} aria-hidden="true">
+        {branch && <Caret />}
+      </span>
+      {Icon && <Icon className={styles.icon} aria-hidden="true" />}
+      <Tooltip label={label} side="right" disabled={!clipped}>
+        <span ref={caption} className={styles.caption}>
+          {label}
+        </span>
+      </Tooltip>
+    </div>
+  )
+
+  return (
+    <div role="none" className={styles.branch} style={{ '--depth': level - 1 } as CSSProperties}>
+      <div
+        role="none"
+        className={styles.row}
+        data-tree-id={id}
+        onFocus={event => {
+          if (event.currentTarget.contains(event.target)) onFocus(event.target)
+        }}
+      >
+        {actions ? (
+          <>
+            <ContextMenu label={actions.label} trigger={content}>
+              {actions.children}
+            </ContextMenu>
+            <Menu
+              align="end"
+              label={actions.label}
+              trigger={
+                <IconButton
+                  size="xs"
+                  className={styles.action}
+                  id={action}
+                  aria-label={actions.label}
+                  tabIndex={tabbable ? 0 : -1}
+                >
+                  <DotsThreeIcon />
+                </IconButton>
+              }
+            >
+              {actions.children}
+            </Menu>
+          </>
+        ) : (
+          content
+        )}
+      </div>
+      {open && (
+        <div role="group" id={group} className={styles.group}>
+          {children}
+        </div>
+      )}
+    </div>
+  )
+}

@@ -108,7 +108,8 @@ function Directory({ zh, page, close }: DirectoryProps) {
   )
 }
 
-function Example({ title, zh, page }: DirectoryProps & { title: string }) {
+function ProductNavigation({ zh, page }: DirectoryProps) {
+  const title = zh ? '产品目录' : 'Product directory'
   const [collapsed, set] = useState(false)
   return (
     <section>
@@ -306,12 +307,7 @@ export function SidebarSamples({ zh }: Sample) {
         <Mobile zh={zh} page={page} />
       </div>
       <div className={styles.examples}>
-        <div className={styles.comparison}>
-          <Example title="A · Neutral Surface" zh={zh} page={page} />
-          <div className={styles.brand}>
-            <Example title="B · Brand Soft" zh={zh} page={page} />
-          </div>
-        </div>
+        <ProductNavigation zh={zh} page={page} />
         <GalleryNavigation zh={zh} />
       </div>
     </article>

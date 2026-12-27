@@ -116,18 +116,18 @@
       background-color: var(--active);
     }
     &[data-active] {
-      color: var(--nav-current-text, var(--text-primary));
-      background-color: var(--nav-current-fill, var(--selected));
+      color: var(--brand);
+      background-color: var(--brand-soft);
       > svg {
-        color: var(--brand);
+        color: inherit;
       }
       @media (hover: hover) {
         &:hover {
-          background-color: color-mix(in srgb, var(--nav-current-fill, var(--selected)) 96%, currentColor);
+          background-color: color-mix(in srgb, var(--brand-soft) 96%, currentColor);
         }
       }
       &:active {
-        background-color: color-mix(in srgb, var(--nav-current-fill, var(--selected)) 92%, currentColor);
+        background-color: color-mix(in srgb, var(--brand-soft) 92%, currentColor);
       }
     }
   }

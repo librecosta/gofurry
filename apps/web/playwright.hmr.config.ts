@@ -15,6 +15,7 @@ export default defineConfig({
     'feedback.hmr.spec.ts',
     'navigation.hmr.spec.ts',
     'sidebar.hmr.spec.ts',
+    'tree.hmr.spec.ts',
     'avatar.spec.ts',
     'account.spec.ts',
   ],

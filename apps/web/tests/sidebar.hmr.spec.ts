@@ -77,79 +77,70 @@ test.describe('Workspace UI Gallery Sidebar', () => {
     })
   })
   for (const theme of ['light', 'dark']) {
-    test(
-      theme + ' shares content and geometry, isolates colors, hover, press and rail focus',
-      async ({ page: p }) => {
-        await open(p, theme)
-        const dark = theme === 'dark'
-        const brand = dark ? 'rgb(232, 163, 111)' : 'rgb(166, 78, 29)'
-        const neutral = dark ? 'rgb(56, 59, 65)' : 'rgb(232, 234, 237)'
-        const soft = dark ? 'rgb(57, 47, 40)' : 'rgb(255, 243, 233)'
-        await expect(nav(p)).toHaveAccessibleName('A · Neutral Surface')
-        await expect(nav(p, 1)).toHaveAccessibleName('B · Brand Soft')
-        expect((await box(nav(p))).y).toEqual((await box(nav(p, 1))).y)
-        for (const collapsed of [false, true]) {
-          const data = await rows(nav(p))
-          expect(data).toEqual(await rows(nav(p, 1)))
-          expect(data).toHaveLength(9)
-          for (const row of data)
-            expect(row).toMatchObject({
-              width: collapsed ? 36 : 224,
-              height: 36,
-              start: collapsed ? 10 : 12,
-              size: 18,
-              center: 18,
-            })
-          for (const i of [0, 1]) {
-            const n = nav(p, i)
-            await expect(n).toHaveCSS('width', collapsed ? '56px' : '248px')
-            const active = current(n)
-            await expect(active).toHaveAccessibleName('Private gallery')
-            await expect(active).toHaveCSS('background-color', i ? soft : neutral)
-            await expect(active).toHaveCSS(
-              'color',
-              i ? brand : dark ? 'rgb(214, 215, 218)' : 'rgb(48, 50, 56)',
-            )
-            await expect(active.locator('svg')).toHaveCSS('color', brand)
-            await expect(active).toHaveCSS('border-radius', '6px')
-            await expect(active).toHaveCSS('font-size', '13px')
-            await expect(active).toHaveCSS('font-weight', '450')
-            expect(
-              await active.evaluate(e => ['::before', '::after'].map(ps => getComputedStyle(e, ps).content)),
-            ).toEqual(['none', 'none'])
-            const other = link(n, 'Wallpaper pool')
-            const before = await box(other)
-            expect(before.y - (await box(active)).y).toBe(38)
-            await other.hover()
-            const hover = dark ? 'rgb(48, 50, 55)' : 'rgb(240, 241, 243)'
-            await expect(other).toHaveCSS('background-color', hover)
-            await expect(active).toHaveCSS('background-color', i ? soft : neutral)
-            await p.mouse.down()
-            await expect(other).toHaveCSS('background-color', dark ? 'rgb(55, 57, 63)' : 'rgb(231, 232, 235)')
-            expect(await box(other)).toEqual(before)
-            await expect(other).toHaveCSS('transform', 'none')
-            await p.mouse.move(2, 1)
-            await p.mouse.up()
-            await active.hover()
-            await expect(active).not.toHaveCSS('background-color', hover)
-            await expect(active.locator('svg')).toHaveCSS('color', brand)
-            await expect(active).toHaveCSS('box-shadow', 'none')
-            await p.mouse.move(2, 1)
-          }
-          if (!collapsed) {
-            await setRail(p, 0, true)
-            await expect(nav(p, 1)).toHaveCSS('width', '248px')
-            await setRail(p, 1, true)
-          }
+    test(theme + ' uses Brand Soft with stable icons, hover, press and rail focus', async ({ page: p }) => {
+      await open(p, theme)
+      const dark = theme === 'dark'
+      const brand = dark ? 'rgb(232, 163, 111)' : 'rgb(166, 78, 29)'
+      const soft = dark ? 'rgb(57, 47, 40)' : 'rgb(255, 243, 233)'
+      await expect(p.locator('article [data-collapsed]')).toHaveCount(2)
+      await expect(nav(p)).toHaveAccessibleName('Product directory')
+      await expect(nav(p, 1)).toHaveAccessibleName('Gallery directory')
+      const icons = (await rows(nav(p))).map(row => row.icon)
+      for (const collapsed of [false, true]) {
+        const data = await rows(nav(p))
+        expect(data.map(row => row.icon)).toEqual(icons)
+        expect(data).toHaveLength(9)
+        for (const row of data)
+          expect(row).toMatchObject({
+            width: collapsed ? 36 : 224,
+            height: 36,
+            start: collapsed ? 10 : 12,
+            size: 18,
+            center: 18,
+          })
+        const n = nav(p)
+        await expect(n).toHaveCSS('width', collapsed ? '56px' : '248px')
+        const active = current(n)
+        await expect(active).toHaveAccessibleName('Private gallery')
+        await expect(active).toHaveCSS('background-color', soft)
+        await expect(active).toHaveCSS('color', brand)
+        await expect(active.locator('svg')).toHaveCSS('color', brand)
+        await expect(active).toHaveCSS('border-radius', '6px')
+        await expect(active).toHaveCSS('font-size', '13px')
+        await expect(active).toHaveCSS('font-weight', '450')
+        expect(
+          await active.evaluate(e => ['::before', '::after'].map(ps => getComputedStyle(e, ps).content)),
+        ).toEqual(['none', 'none'])
+        const other = link(n, 'Wallpaper pool')
+        const before = await box(other)
+        expect(before.y - (await box(active)).y).toBe(38)
+        await other.hover()
+        const hover = dark ? 'rgb(48, 50, 55)' : 'rgb(240, 241, 243)'
+        await expect(other).toHaveCSS('background-color', hover)
+        await expect(active).toHaveCSS('background-color', soft)
+        await p.mouse.down()
+        await expect(other).toHaveCSS('background-color', dark ? 'rgb(55, 57, 63)' : 'rgb(231, 232, 235)')
+        expect(await box(other)).toEqual(before)
+        await expect(other).toHaveCSS('transform', 'none')
+        await p.mouse.move(2, 1)
+        await p.mouse.up()
+        await active.hover()
+        await expect(active).not.toHaveCSS('background-color', hover)
+        await expect(active.locator('svg')).toHaveCSS('color', brand)
+        await expect(active).toHaveCSS('box-shadow', 'none')
+        await p.mouse.move(2, 1)
+        if (!collapsed) {
+          await setRail(p, 0, true)
+          await expect(nav(p, 1)).toHaveCSS('width', '248px')
+          await expect(current(nav(p, 1))).toHaveCSS('background-color', soft)
         }
-        await link(nav(p, 1), 'My artwork').click()
-        for (const i of [0, 1]) {
-          await expect(current(nav(p, i))).toHaveAccessibleName('My artwork')
-          await expect(nav(p, i).locator('span')).toHaveCount(0)
-        }
-        await fits(p)
-      },
-    )
+      }
+      await link(nav(p), 'My artwork').click()
+      await expect(current(nav(p))).toHaveAccessibleName('My artwork')
+      await expect(nav(p).locator('span')).toHaveCount(0)
+      await expect(current(nav(p, 1))).toHaveAccessibleName('Illustrations')
+      await fits(p)
+    })
   }
   test('groups, counts, independent auxiliary actions, truncated names and disabled links', async ({
     page: p,
@@ -223,9 +214,9 @@ test.describe('Workspace UI Gallery Sidebar', () => {
     await expect(first).toBeFocused()
     await expect(first).toHaveCSS('outline-style', 'solid')
     await p.keyboard.press('Enter')
-    for (const i of [0, 1]) await expect(current(nav(p, i))).toHaveAccessibleName('Overview')
+    await expect(current(n)).toHaveAccessibleName('Overview')
     await other.click()
-    await expect(current(nav(p, 1))).toHaveAccessibleName('Wallpaper pool')
+    await expect(current(n)).toHaveAccessibleName('Wallpaper pool')
     await p.goBack()
     await expect(current(n)).toHaveAccessibleName('Overview')
     expect(
@@ -269,7 +260,7 @@ test.describe('Workspace UI Gallery Sidebar', () => {
     page: p,
   }) => {
     await open(p)
-    const n = nav(p, 2),
+    const n = nav(p, 1),
       disclosure = btn(n, 'Folders')
     const section = p.locator('[id="' + (await disclosure.getAttribute('aria-controls')) + '"]')
     await expect(disclosure).toHaveAttribute('aria-expanded', 'true')
@@ -288,19 +279,19 @@ test.describe('Workspace UI Gallery Sidebar', () => {
     await expect(n.locator('a button,button button,button a')).toHaveCount(0)
     await link(n, 'Winter collection').click()
     await expect(current(n)).toHaveAccessibleName('Winter collection')
-    await setRail(p, 2, true)
+    await setRail(p, 1, true)
     await expect(n.getByRole('link')).toHaveCount(2)
     await expect(n.getByRole('button')).toHaveCount(1)
     await expect(current(n)).toHaveCount(0)
     await expect(disclosure).toHaveAttribute('data-active', 'true')
     await expect(disclosure).toHaveAttribute('aria-expanded', 'false')
     await disclosure.press('Space')
-    await expect(root(p, 2)).toHaveCSS('width', '248px')
-    await expect(toggle(p, 2)).toBeFocused()
+    await expect(root(p, 1)).toHaveCSS('width', '248px')
+    await expect(toggle(p, 1)).toBeFocused()
     await expect(current(n)).toHaveAccessibleName('Winter collection')
     await within(current(n), n)
     await link(n, 'All images').click()
-    await setRail(p, 2, true)
+    await setRail(p, 1, true)
     await expect(disclosure).not.toHaveAttribute('data-active')
     await expect(current(n)).toHaveAccessibleName('All images')
   })
@@ -381,12 +372,12 @@ test.describe('Workspace UI Gallery Sidebar', () => {
     const path = p.getByRole('navigation', { name: 'Current location' })
     const tabs = p.getByRole('tablist', { name: 'Image details' })
     const details = tabs.locator('[aria-selected=true]')
-    const button = toggle(p, 2)
-    await expect(root(p, 2)).toHaveCSS('transition-duration', '0.18s')
-    await expect(root(p, 2)).toHaveCSS('transform', 'none')
+    const button = toggle(p, 1)
+    await expect(root(p, 1)).toHaveCSS('transition-duration', '0.18s')
+    await expect(root(p, 1)).toHaveCSS('transform', 'none')
     await expect(path.getByRole('button')).toHaveCount(1)
     await button.click()
-    await expect(root(p, 2)).toHaveCSS('width', '56px')
+    await expect(root(p, 1)).toHaveCSS('width', '56px')
     await expect(path.getByRole('button')).toHaveCount(0)
     await expect
       .poll(async () =>
@@ -397,10 +388,10 @@ test.describe('Workspace UI Gallery Sidebar', () => {
       )
       .toBeLessThan(0.8)
     await p.emulateMedia({ forcedColors: 'active', reducedMotion: 'reduce' })
-    await expect(root(p, 2)).toHaveCSS('transition-duration', '0s')
+    await expect(root(p, 1)).toHaveCSS('transition-duration', '0s')
     await button.press('Space')
-    await expect(root(p, 2)).toHaveCSS('width', '248px')
-    await expect(root(p, 2)).not.toHaveAttribute('data-resizing')
+    await expect(root(p, 1)).toHaveCSS('width', '248px')
+    await expect(root(p, 1)).not.toHaveAttribute('data-resizing')
     const active = current(nav(p, 1))
     await expect(active).toHaveCSS('forced-color-adjust', 'none')
     await active.focus()
@@ -451,7 +442,7 @@ test.describe('Workspace UI Gallery Sidebar', () => {
     await expect(drawer).toHaveCount(0)
     await expect(opener).toBeFocused()
     await expect(current(nav(p))).toHaveAccessibleName('Preferences')
-    await expect(current(nav(p, 1))).toHaveAccessibleName('Preferences')
+    await expect(current(nav(p, 1))).toHaveAccessibleName('Illustrations')
   })
   test.describe('touch', () => {
     test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })

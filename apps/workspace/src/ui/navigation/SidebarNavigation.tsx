@@ -4,7 +4,6 @@ import {
   useId,
   useLayoutEffect,
   useRef,
-  useState,
   type ComponentPropsWithRef,
   type ReactNode,
   type Ref,
@@ -18,6 +17,7 @@ import { IconButton } from '../actions/Actions'
 import { Divider } from '../components/Layout'
 import { ScrollArea } from '../components/ScrollArea'
 import { Tooltip, TooltipProvider } from '../floating/Tooltip'
+import { useClippedLabel } from './useClippedLabel'
 import styles from './SidebarNavigation.module.scss'
 
 const Collapsed = createContext(false)
@@ -40,17 +40,7 @@ export type NavItemProps = {
 export function NavItem({ label, icon: Icon, count, disabled, ...item }: NavItemProps) {
   const collapsed = useContext(Collapsed)
   const countId = useId()
-  const caption = useRef<HTMLSpanElement>(null)
-  const [clipped, setClipped] = useState(false)
-  useLayoutEffect(() => {
-    const node = caption.current
-    if (!node || disabled) return
-    const measure = () => setClipped(node.scrollWidth > node.clientWidth)
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(node)
-    return () => observer.disconnect()
-  }, [label, collapsed, disabled])
+  const [caption, clipped] = useClippedLabel(label, collapsed || disabled)
 
   const active = item.href !== undefined ? item.current : item.active
   const content = (

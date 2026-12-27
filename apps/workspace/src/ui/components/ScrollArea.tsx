@@ -7,7 +7,7 @@ type Props = {
   label: string
   axis?: 'vertical' | 'horizontal' | 'both'
   className?: string
-} & ({ as?: 'div'; ref?: Ref<HTMLDivElement> } | { as: 'nav'; ref?: Ref<HTMLElement> })
+} & ({ as?: 'div' | 'tree'; ref?: Ref<HTMLDivElement> } | { as: 'nav'; ref?: Ref<HTMLElement> })
 
 // The forwarded ref is the native scrolling element. Base UI measures overflow and owns pointer capture.
 export function ScrollArea({ children, label, axis = 'vertical', className, ref, as }: Props) {
@@ -17,7 +17,8 @@ export function ScrollArea({ children, label, axis = 'vertical', className, ref,
         ref={as === 'nav' ? undefined : ref}
         aria-label={label}
         render={as === 'nav' ? <nav ref={ref} /> : undefined}
-        role={as === 'nav' ? undefined : 'region'}
+        role={as === 'nav' ? undefined : as === 'tree' ? 'tree' : 'region'}
+        {...(as === 'tree' && { tabIndex: -1 })}
         className={styles.viewport}
         style={{
           overflowX: axis === 'vertical' ? 'hidden' : 'auto',

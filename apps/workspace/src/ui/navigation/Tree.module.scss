@@ -1,0 +1,170 @@
+.tree {
+  height: 100%;
+  min-inline-size: 0;
+  @media (pointer: fine) {
+    [role='tree'] {
+      overscroll-behavior: contain;
+    }
+  }
+}
+.items {
+  --indent: 14px;
+  --caret-width: var(--control-xs);
+  --step-limit: 5;
+  padding: var(--gap-8) var(--gap-12);
+}
+.branch {
+  --inset: calc(min(var(--depth), var(--step-limit)) * var(--indent));
+}
+.group {
+  position: relative;
+}
+.row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  transition: background-color var(--motion-fast) var(--ease-out);
+  user-select: none;
+
+  &:has([aria-disabled='true']) {
+    color: var(--text-disabled);
+  }
+  &:where(:not(:has([aria-disabled='true']))) {
+    @media (hover: hover) {
+      &:hover {
+        background-color: var(--hover);
+      }
+    }
+    &:has([data-popup-open]) {
+      background-color: var(--hover);
+    }
+    &:has(.item:active):not(:has([aria-selected='true']), [data-drop]) {
+      background-color: var(--active);
+    }
+  }
+  &:has([aria-selected='true']) {
+    background-color: var(--brand-soft);
+    color: var(--brand);
+  }
+  &:has(.item:focus-visible) {
+    outline: 2px solid var(--focus-indicator);
+    outline-offset: -2px;
+  }
+  &[data-dragging] {
+    .action {
+      visibility: hidden;
+    }
+    opacity: 0.58;
+  }
+  &[data-drop='valid'] {
+    background-color: color-mix(in srgb, var(--brand) 10%, var(--brand-soft));
+    outline: 1px solid var(--brand);
+    outline-offset: -1px;
+  }
+  &[data-drop='invalid'] {
+    color: var(--text-secondary);
+    background-color: var(--selected);
+    outline: 1px dashed var(--control-border-strong);
+    outline-offset: -1px;
+  }
+}
+.item {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-inline-size: 0;
+  min-block-size: var(--nav-height);
+  padding-inline: calc(var(--gap-2) + var(--inset)) var(--gap-4);
+  outline: none;
+  font: var(--font-body);
+  &:has(+ .action) {
+    padding-inline-end: var(--gap-32);
+  }
+  &:not([aria-disabled]) {
+    cursor: pointer;
+  }
+  &:not([aria-disabled], [aria-selected='true']) {
+    .icon,
+    .caret {
+      color: var(--text-secondary);
+    }
+  }
+}
+.caret {
+  display: grid;
+  place-items: center;
+  flex: 0 0 var(--caret-width);
+  align-self: stretch;
+  svg {
+    width: var(--icon-14);
+    height: var(--icon-14);
+  }
+}
+.icon {
+  flex: none;
+  width: var(--icon-16);
+  height: var(--icon-16);
+  margin-inline-end: var(--gap-6);
+}
+.caption {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.row .action {
+  position: absolute;
+  inset-inline-end: var(--gap-4);
+}
+@media (hover: hover) and (pointer: fine) {
+  .row:not(:hover, :has(:focus-visible, [data-popup-open])) .action {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+@media (pointer: coarse) {
+  .item {
+    min-block-size: var(--control-xl);
+  }
+  .items {
+    --caret-width: var(--control-md);
+  }
+  .item:has(+ .action) {
+    padding-inline-end: var(--gap-40);
+  }
+  .row .action {
+    inset-inline-end: 0;
+  }
+}
+.tree [role='tree']:has([data-dragging]) {
+  .row,
+  .item,
+  .action {
+    cursor: inherit;
+  }
+  .row {
+    transition: none;
+  }
+  cursor: grabbing;
+  &:has([data-drop='invalid']) {
+    cursor: not-allowed;
+  }
+  &:has([data-drop='valid']) {
+    cursor: move;
+  }
+}
+
+@media (forced-colors: active) {
+  .row:has([aria-selected='true']) {
+    forced-color-adjust: none;
+    background-color: Highlight;
+    color: HighlightText;
+    &:has(.item:focus-visible) {
+      outline-color: HighlightText;
+    }
+  }
+  .row:has([aria-disabled='true']) {
+    color: GrayText;
+  }
+}

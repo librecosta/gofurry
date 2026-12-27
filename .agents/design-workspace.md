@@ -145,7 +145,14 @@ Use [Button and IconButton](../apps/workspace/src/ui/actions/Actions.tsx) for op
 - Use NavItem links with href and current for pages. Preserve native link gestures. Use buttons for actions. An active collapsed area can restore its section without claiming aria-current. Keep normal Tab order, visible focus and a reachable toggle when focused content disappears.
 - Use 36 px rows with a 2 px gap, 18 px icons, 13 px navigation labels and optional 12 px tabular counts. Truncate long labels without shrinking icons or counts. Center rail items in 36 px squares, increasing targets on touch. Supply right-side Dark Neutral hints for icon-only items and truncated labels.
 - Use NavGroup for static groups, NavSeparator between distinct responsibilities and NavSectionHeader for an optional disclosure and independent action. Replace detailed content with a single meaningful rail entry where appropriate. On mobile place expanded content in a left Drawer without a second footer. The caller dismisses after navigation.
-- Keep the current item distinct from hover. **Active State A · Neutral Surface and B · Brand Soft await owner review in #sidebar-navigation.** Legacy NavigationItem remains in product screens until a later integration and cleanup.
+- Keep the current item distinct from hover. Use Brand Soft with brand text and icon in both the directory and the rail. Review #sidebar-navigation. Legacy NavigationItem remains in product screens until a later integration and cleanup.
+
+### Tree navigation
+
+- Use [Tree](../apps/workspace/src/ui/navigation/Tree.tsx) for a single current location in a hierarchy. Supply stable node IDs, labels, optional icons, disabled state and children. The caller owns the current ID, expanded set, commands and move policy. Keep folder models, routing and writes outside the tree.
+- TreeItem uses a 32 px row (40 px on touch), 14 px disclosure, 16 px icon and 13 px regular label. Reserve action space, truncate long names and show the full name in a Tooltip. Indent 14 px up to five steps while retaining the real accessible level. Use Brand Soft only on the current item, neutral hover and separate keyboard focus.
+- Use one roving tree item. Up/Down and Home/End traverse visible rows. Right opens or enters a branch, Left closes it or goes to the parent. Enter activates. Clicking the caret changes only expansion. Double-click toggles a branch without duplicating activation. F2 requests rename and Shift+F10 opens the same actions as the trailing menu. Keep touch actions visible.
+- Accept moves only after caller validation. Expand eligible targets after 550 ms, scroll within the viewport near its edges and clear pending feedback on cancellation. Offer a menu alternative to dragging. **Clean and Subtle Guides await owner review in #tree.** Keep guide styling in the development gallery until confirmed.
 
 ## Interaction and review
 

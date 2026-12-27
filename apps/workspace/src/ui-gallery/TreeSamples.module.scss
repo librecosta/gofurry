@@ -1,0 +1,62 @@
+.examples {
+  display: flex;
+  align-items: start;
+  gap: var(--gap-32);
+  margin-top: var(--gap-24);
+  flex-wrap: wrap;
+  h2 {
+    font: var(--font-title-sm);
+    color: var(--text-strong);
+    margin: 0 0 var(--gap-12);
+  }
+}
+.pair {
+  display: grid;
+  gap: var(--gap-32);
+  grid-template-columns: repeat(2, minmax(0, var(--sidebar-width)));
+  width: min(100%, calc(2 * var(--sidebar-width) + var(--gap-32)));
+  @container (max-width:540px) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--gap-20);
+  }
+}
+.frame {
+  height: clamp(336px, 72dvh, 624px);
+}
+.guides [role='group']::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: calc(var(--inset) + var(--gap-2) + var(--caret-width) / 2);
+  inset-block-start: 0;
+  inline-size: 1px;
+  block-size: calc(100% * clamp(0, var(--step-limit) - var(--depth), 1));
+  pointer-events: none;
+  background: var(--divider);
+}
+.activity {
+  flex: 1 1 234px;
+  max-width: 320px;
+  min-width: 0;
+  p {
+    margin: var(--gap-20) 0 var(--gap-12);
+    color: var(--text-secondary);
+  }
+}
+.detail {
+  display: grid;
+  gap: var(--gap-4);
+  strong {
+    color: var(--text-secondary);
+    font: var(--font-caption);
+  }
+}
+.key {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-8);
+  font: var(--font-caption);
+  color: var(--text-secondary);
+  & + & {
+    margin-top: var(--gap-8);
+  }
+}
