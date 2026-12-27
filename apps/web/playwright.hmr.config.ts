@@ -23,6 +23,7 @@ export default defineConfig({
     'progress.hmr.spec.ts',
     'loading.hmr.spec.ts',
     'content-states.hmr.spec.ts',
+    'list.hmr.spec.ts',
     'avatar.spec.ts',
     'account.spec.ts',
   ],

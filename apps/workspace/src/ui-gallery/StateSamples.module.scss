@@ -17,8 +17,7 @@
     gap: var(--gap-12);
   }
 }
-.columns,
-.compare {
+.columns {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--gap-24);
@@ -41,14 +40,10 @@
     border-radius: var(--radius-md);
   }
 }
-.compact > h3,
-.compare h3 {
+.compact > h3 {
   font: var(--font-label);
   text-align: center;
   margin: 0;
-}
-.compare h3 {
-  margin-bottom: var(--gap-12);
 }
 .examples,
 .stage,
@@ -58,7 +53,7 @@
 }
 .examples {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--gap-24) var(--gap-12);
   padding-block: var(--gap-24);
 }
@@ -105,15 +100,12 @@
 }
 @container (max-width:860px) {
   .examples {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 @container (max-width:680px) {
   .columns {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .compare {
-    gap: var(--gap-12);
   }
   .examples {
     padding-inline: var(--gap-8);

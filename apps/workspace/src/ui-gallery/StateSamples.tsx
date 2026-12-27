@@ -108,28 +108,17 @@ function StandardExamples({ zh }: Sample) {
   ]
   return (
     <section>
-      <h2>{zh ? '标准状态图标' : 'Standard icons'}</h2>
-      <div className={styles.compare}>
-        {(['regular', 'duotone'] as const).map(weight => {
-          const label = weight === 'regular' ? 'A · Regular' : 'B · Duotone'
-          return (
-            <div role="group" aria-label={label} key={weight}>
-              <h3>{label}</h3>
-              <div className={styles.examples} data-surface="subtle">
-                {examples.map(({ State, Icon, title, description, action, preview }) => (
-                  <State
-                    key={title}
-                    heading="h4"
-                    title={title}
-                    description={description}
-                    icon={<Icon weight={weight} />}
-                    actions={action && <PreviewAction zh={zh} label={action} title={preview} />}
-                  />
-                ))}
-              </div>
-            </div>
-          )
-        })}
+      <h2>Standard</h2>
+      <div className={styles.examples} data-surface="subtle">
+        {examples.map(({ State, Icon, title, description, action, preview }) => (
+          <State
+            key={title}
+            title={title}
+            description={description}
+            icon={<Icon weight="regular" />}
+            actions={action && <PreviewAction zh={zh} label={action} title={preview} />}
+          />
+        ))}
       </div>
     </section>
   )

@@ -1,0 +1,172 @@
+.list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap-2);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  min-inline-size: 0;
+}
+.list,
+.item {
+  &[data-size='sm'] {
+    --row-height: var(--control-md);
+    --row-inset: var(--gap-10);
+    --row-gap: var(--gap-8);
+    --row-icon: var(--icon-16);
+    --row-padding: var(--gap-2);
+  }
+  &[data-size='md'],
+  &[data-size='lg'] {
+    --row-height: var(--control-xl);
+    --row-inset: var(--gap-12);
+    --row-gap: var(--gap-10);
+    --row-icon: var(--icon-18);
+    --row-padding: var(--gap-4);
+  }
+  &[data-size='lg'] {
+    --row-height: 52px;
+    --row-padding: var(--gap-6);
+  }
+}
+.item {
+  display: flex;
+  position: relative;
+  align-items: center;
+  gap: var(--row-gap);
+  min-inline-size: 0;
+  min-block-size: var(--row-height);
+  box-sizing: border-box;
+  padding: var(--row-padding) var(--row-inset);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font: var(--font-body);
+  transition: background-color var(--motion-fast) var(--ease-out);
+
+  @media (pointer: coarse) {
+    min-block-size: max(var(--row-height), var(--control-xl));
+  }
+  &[data-interactive] .main {
+    cursor: pointer;
+  }
+  &[data-interactive]:where(:not([data-selected])) {
+    @media (hover: hover) {
+      &:hover {
+        background-color: var(--hover);
+      }
+    }
+    &:has([aria-haspopup='menu'][data-popup-open]) {
+      background-color: var(--hover);
+    }
+    &:has(.main:active) {
+      background-color: var(--active);
+    }
+  }
+  &[data-selected] {
+    background-color: var(--brand-soft);
+    .title {
+      color: var(--brand);
+    }
+    @media (forced-colors: active) {
+      outline: 1px solid Highlight;
+      outline-offset: -1px;
+    }
+  }
+  &[data-disabled] {
+    &,
+    .title,
+    .description,
+    .meta,
+    .leading {
+      color: var(--text-disabled);
+    }
+  }
+}
+.main,
+.control,
+.leading,
+.busy,
+.meta {
+  display: flex;
+  align-items: center;
+}
+.main {
+  flex: 1;
+  min-inline-size: 0;
+  gap: var(--row-gap);
+  color: inherit;
+  font: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  text-align: start;
+  text-decoration: none;
+  outline: none;
+  // Extend only the primary target. Independent controls sit above it.
+  &:is(button, a)::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: var(--radius-sm);
+  }
+  &:focus-visible::before {
+    outline: 2px solid var(--focus-indicator);
+    outline-offset: -2px;
+  }
+}
+.leading,
+.control,
+.busy,
+.item .more {
+  flex: none;
+}
+.leading,
+.description,
+.meta {
+  color: var(--text-secondary);
+}
+.leading > svg {
+  inline-size: var(--row-icon);
+  block-size: var(--row-icon);
+}
+.copy {
+  position: relative;
+  display: grid;
+  gap: var(--gap-2);
+  min-inline-size: 0;
+  flex: 1;
+}
+.title,
+.description {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  .item[data-wrap] & {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+.description,
+.meta {
+  font: var(--font-caption);
+}
+.meta {
+  min-inline-size: 0;
+  gap: var(--gap-8);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.control,
+.item .more {
+  position: relative;
+  z-index: 1;
+}
+.busy {
+  inline-size: var(--icon-16);
+}
+@media (hover: hover) and (pointer: fine) {
+  .item:not(:hover, :focus-within, :has([aria-haspopup='menu'][data-popup-open])) .more {
+    opacity: 0;
+    pointer-events: none;
+  }
+}

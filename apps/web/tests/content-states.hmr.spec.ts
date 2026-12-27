@@ -58,39 +58,28 @@ test.describe('Workspace content states', () => {
     await expect(upload).toBeFocused()
   })
 
-  test('only the four Phosphor glyphs differ between Regular and Duotone across themes and widths', async ({
-    page,
-  }) => {
+  test('standard states use regular icons and preserve optional content in both themes', async ({ page }) => {
     for (const theme of ['light', 'dark']) {
       await open(page, theme)
-      const comparison = section(page, 'Standard icons')
-      const groups = comparison.getByRole('group')
-      await expect(groups).toHaveCount(2)
-      const measure = (group: Locator) =>
-        group.locator('[data-variant=standard]').evaluateAll(nodes =>
-          nodes.map(node => {
-            const box = node.parentElement!.getBoundingClientRect()
-            const svg = node.querySelector('svg')!
-            const ink = getComputedStyle(svg)
-            return {
-              text: node.textContent,
-              background: getComputedStyle(node.parentElement!).backgroundColor,
-              size: ink.width,
-              color: ink.color,
-              hidden: svg.parentElement!.ariaHidden,
-              layout: [node, ...node.querySelectorAll('svg,h4,p,button')].map(child => {
-                const { x, y, width, height } = child.getBoundingClientRect()
-                return [x - box.x, y - box.y, width, height]
-              }),
-            }
-          }),
-        )
+      const samples = section(page, 'Standard')
+      const items = samples.locator('[data-variant=standard]')
+      await expect(items).toHaveCount(4)
+      await expect(samples.getByRole('heading', { level: 3 })).toHaveText([
+        'This folder is empty',
+        'No matching images',
+        'Unable to load images',
+        'No history yet',
+      ])
+      await expect(samples.getByRole('button')).toHaveCount(3)
+      await expect(items.last().locator('p,button')).toHaveCount(0)
+      await expect(samples.getByRole('group')).toHaveCount(0)
+      for (const icon of await items.locator('svg').all()) {
+        await expect(icon).toHaveCSS('width', '36px')
+        await expect(icon.locator('..')).toHaveAttribute('aria-hidden', 'true')
+      }
+      await expect(page.locator('article [data-variant] svg [opacity="0.2"]')).toHaveCount(0)
       for (const width of [1440, 1280, 960, 390]) {
         await page.setViewportSize({ width, height: 1100 })
-        const a = await measure(groups.first())
-        expect(a).toHaveLength(4)
-        expect(a.every(icon => icon.size === '36px' && icon.hidden === 'true')).toBe(true)
-        expect(await measure(groups.last())).toEqual(a)
         expect(
           await page
             .locator('article')
@@ -99,21 +88,6 @@ test.describe('Workspace content states', () => {
             ),
         ).toBe(true)
       }
-      for (const group of [groups.first(), groups.last()]) {
-        await expect(group.getByRole('heading', { level: 4 })).toHaveText([
-          'This folder is empty',
-          'No matching images',
-          'Unable to load images',
-          'No history yet',
-        ])
-        await expect(group.getByRole('button')).toHaveCount(3)
-        await expect(group.locator('[data-variant=standard]').last().locator('p,button')).toHaveCount(0)
-      }
-      const paths = (group: Locator) =>
-        group.locator('svg').evaluateAll(nodes => nodes.map(node => node.innerHTML))
-      const regular = await paths(groups.first()),
-        duotone = await paths(groups.last())
-      expect(regular.every((glyph, i) => glyph !== duotone[i])).toBe(true)
     }
   })
 

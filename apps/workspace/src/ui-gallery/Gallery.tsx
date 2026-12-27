@@ -67,6 +67,7 @@ import { UserCircleIcon } from '@phosphor-icons/react/dist/csr/UserCircle'
 import { ChartBarHorizontalIcon } from '@phosphor-icons/react/dist/csr/ChartBarHorizontal'
 import { TrayIcon } from '@phosphor-icons/react/dist/csr/Tray'
 import { CircleNotchIcon } from '@phosphor-icons/react/dist/csr/CircleNotch'
+import { ListSamples } from './ListSamples'
 import { StateSamples } from './StateSamples'
 import { LoadingSamples } from './LoadingSamples'
 import { ProgressSamples } from './ProgressSamples'
@@ -170,6 +171,7 @@ const groups = [
       ['data-display', 'Badge, Status & Tag', '徽标、状态与标签', TagIcon],
       ['avatar', 'Avatar', '头像', UserCircleIcon],
       ['progress', 'Progress', '进度与容量', ChartBarHorizontalIcon],
+      ['list', 'List', '列表', ListBulletsIcon],
     ],
   },
   {
@@ -247,6 +249,7 @@ export default function Gallery() {
       'data-display',
       'avatar',
       'progress',
+      'list',
       'loading',
       'content-states',
       'toast',
@@ -357,6 +360,8 @@ export default function Gallery() {
     <StateSamples zh={zh} />
   ) : key === 'loading' ? (
     <LoadingSamples zh={zh} />
+  ) : key === 'list' ? (
+    <ListSamples zh={zh} />
   ) : key === 'progress' ? (
     <ProgressSamples locale={locale} />
   ) : key === 'avatar' ? (

@@ -66,11 +66,11 @@ export function EmptyState(props: EmptyStateProps) {
   return <StateLayout {...props} media={props.variant === 'illustrated' ? props.illustration : props.icon} />
 }
 
-export function ErrorState({ icon = <WarningCircleIcon />, ...content }: ErrorStateProps) {
+export function ErrorState({ icon = <WarningCircleIcon weight="regular" />, ...content }: ErrorStateProps) {
   return <StateLayout {...content} media={icon} />
 }
 
 export function ResultState({ tone, ...content }: ResultStateProps) {
   const Icon = results[tone]
-  return <StateLayout {...content} variant="result" tone={tone} media={<Icon />} />
+  return <StateLayout {...content} variant="result" tone={tone} media={<Icon weight="regular" />} />
 }

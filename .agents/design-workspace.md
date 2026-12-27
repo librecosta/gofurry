@@ -177,6 +177,13 @@ Use [Button and IconButton](../apps/workspace/src/ui/actions/Actions.tsx) for op
 - Use [Tag](../apps/workspace/src/ui/display/Tag.tsx) for content metadata. Use plain text, an action button or a separate named removal control. Preserve the full label and show a Tooltip only on truncation. Keep editing chips in MultiSelect and applied filters in FilterChip.
 - TagGroup wraps stable IDs in source order. Use maxVisible for a count limit and a +N Popover with a bounded ScrollArea. On removal, move focus to a surviving action or the group. Use Neutral Soft for all content tags, including dense rows and cards. Review #data-display.
 
+### Lists
+
+- Use [List and ListItem](../apps/workspace/src/ui/display/List.tsx) for ordinary content. Keep native list semantics and Tab order. The parent supplies the surface and any bounded ScrollArea. SM, MD (default) and LG rows start at 32, 40 and 52 px. Allow taller content and touch targets. Use 13 px names, 12 px descriptions and tabular metadata. Truncate with a hint only when clipped, or allow wrapping.
+- Use a display row for read-only information, onClick for a button or href for a link. Keep the leading image decorative and metadata informational. Supply selection and trailing controls as siblings of the main target. The caller owns checked state, independent control availability and operations. Match selected Brand Soft to a real selection control. Keep the existing content while loading.
+- Name the more button for its item. Share its commands with the primary target’s context menu. Reserve space even when hidden. Reveal on hover, focus and open menus, and keep it visible on touch.
+- Compare Clean and Subtle Divider at #list across files, people, tasks and cards. Both use a 2 px gap. Only the Gallery adds an inset 1 px subtle line in that gap, omitting it beside selected and hovered actions. The choice remains open.
+
 ### Avatars
 
 - [Avatar](../apps/workspace/src/ui/display/Avatar.tsx) uses the shared [account renderer](../packages/account/avatar.tsx), its original Amber artwork and AvatarImages candidates at 64, 256 and 512 px. XS through 2XL use 20, 24, 32, 40, 56 and 80 px. Default to MD Circle. Soft Square uses 12% corners. Square shows the full square.
@@ -200,7 +207,7 @@ Use [Button and IconButton](../apps/workspace/src/ui/actions/Actions.tsx) for op
 ### Content states
 
 - [EmptyState, ErrorState and ResultState](../apps/workspace/src/ui/feedback/States.tsx) share a centered layout without a surface or fixed height. Choose the heading level for the host. Hide decorative media from assistive technology. Pair one primary action with at most one secondary action. Allow wrapping.
-- Wait for a successful read before showing EmptyState. Use Illustrated for first use (pass the existing Prints for the gallery), Standard for empty folders or no matches and Compact for narrow areas. Offer to clear active filters when appropriate. Compare Regular and Duotone at #content-states. Only the Standard icon weight varies. The choice remains open.
+- Wait for a successful read before showing EmptyState. Use Illustrated for first use (pass the existing Prints for the gallery), Standard for empty folders or no matches and Compact for narrow areas. Offer to clear active filters when appropriate. Use Phosphor Regular for standard empty, error and result icons. Review #content-states.
 - Use ErrorState for an unavailable region, with a plain explanation and a secondary retry button. The caller owns pending state, recovery, focus and stale results. Use a single live announcement when needed. Keep usable content during refresh failures with InlineNotice and during append failures with LoadMore. Confine a broken image to its original frame and validation errors to the field.
 - Reserve ResultState for an independent outcome with a summary or next step. Use text alongside the success, info, warning, error or restricted icon. Give short actions local feedback or a Toast. Avoid duplicate notifications and internal diagnostics.
 
