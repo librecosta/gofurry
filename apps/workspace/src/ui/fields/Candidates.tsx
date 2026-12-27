@@ -10,8 +10,8 @@ import {
 } from 'react'
 import { Combobox as Base } from '@base-ui/react/combobox'
 import { CheckIcon } from '@phosphor-icons/react/dist/csr/Check'
-import { CircleNotchIcon } from '@phosphor-icons/react/dist/csr/CircleNotch'
-import actions from '../actions/Actions.module.scss'
+import { Spinner } from '../feedback/Loading'
+import { useDelayedLoading } from '../feedback/useDelayedLoading'
 import { FloatingSurface, floatingPosition } from '../floating/FloatingSurface'
 import compact from '../floating/Menu.module.scss'
 import type { FieldProps } from './FieldFrame'
@@ -119,21 +119,13 @@ function Feedback({
   suggestionError,
   emptyText = 'No matches',
 }: CandidateProps) {
-  const [show, setShow] = useState(false)
-  useLayoutEffect(() => {
-    if (!loading) {
-      setShow(false)
-      return
-    }
-    const timer = window.setTimeout(() => setShow(true), 150)
-    return () => window.clearTimeout(timer)
-  }, [loading])
+  const show = useDelayedLoading(!!loading)
   return (
     <div className={styles.feedback}>
       {loading
         ? show && (
             <>
-              <CircleNotchIcon className={actions.spinner} aria-hidden="true" />
+              <Spinner />
               {loadingText}
             </>
           )

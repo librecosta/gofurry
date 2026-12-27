@@ -2,10 +2,8 @@ import { expect, test, type Page, type Locator } from '@playwright/test'
 
 const section = (p: Page, index: number) => p.locator('article section').nth(index)
 const button = (host: Page | Locator, name: string) => host.getByRole('button', { name, exact: true })
-const group = (p: Page, sectionIndex: number, name = 'A · Neutral') =>
-  section(p, sectionIndex).getByRole('group', { name })
 const bar = (host: Page | Locator, name: string) => host.getByRole('progressbar', { name, exact: true })
-const item = (p: Page, i: number) => group(p, 1).getByRole('listitem').nth(i)
+const item = (p: Page, i: number) => section(p, 1).getByRole('listitem').nth(i)
 const geometry = (l: Locator) =>
   l.evaluateAll(els =>
     els.map(el => {
@@ -38,7 +36,7 @@ test.describe('Workspace UI Gallery Progress', () => {
   })
   for (const theme of ['light', 'dark']) {
     test(
-      theme + ' compares only running color and keeps geometry in narrow containers',
+      theme + ' uses the final neutral fill and keeps geometry in narrow containers',
       async ({ page: p }) => {
         await open(p, theme)
         const article = p.locator('article')
@@ -47,65 +45,29 @@ test.describe('Workspace UI Gallery Progress', () => {
         ).toHaveCount(0)
         for (const width of [1440, 1280, 960, 390]) {
           await p.setViewportSize({ width, height: 1080 })
-          for (const index of [0, 1]) {
-            const pairs = await section(p, index)
-              .getByRole('group')
-              .evaluateAll(groups =>
-                groups.map(g => {
-                  const box = g.getBoundingClientRect()
-                  return {
-                    width: box.width,
-                    height: box.height,
-                    surface: getComputedStyle(g).backgroundColor,
-                    labels: Array.from(g.querySelectorAll('li'), li => li.textContent),
-                    bars: Array.from(g.querySelectorAll('[role=progressbar]'), el => {
-                      const b = el.getBoundingClientRect(),
-                        style = getComputedStyle(el)
-                      return [
-                        b.x - box.x,
-                        b.y - box.y,
-                        b.width,
-                        b.height,
-                        style.backgroundColor,
-                        el.ariaValueNow,
-                        el.getAttribute('data-status'),
-                        el.ariaLabel,
-                        getComputedStyle(el.firstElementChild!).animationName,
-                      ]
-                    }),
-                  }
-                }),
-              )
-            expect(pairs).toHaveLength(2)
-            expect(pairs[0]).toEqual(pairs[1])
-          }
+          await expect(article.getByText(/Neutral|Brand/)).toHaveCount(0)
+          await expect(section(p, 1).getByRole('listitem')).toHaveCount(7)
           expect(
             await article.evaluate(
               e => e.scrollWidth <= e.clientWidth && document.documentElement.scrollWidth <= innerWidth,
             ),
           ).toBe(true)
         }
-        const a = group(p, 0),
-          b = group(p, 0, 'B · Brand')
+        const neutral = theme === 'light' ? 'rgb(48, 50, 56)' : 'rgb(214, 215, 218)'
+        const normal = article.locator('[data-status=running] > span,[role=meter][data-tone=normal] > span')
+        expect(
+          await normal.evaluateAll(els => [...new Set(els.map(el => getComputedStyle(el).backgroundColor))]),
+        ).toEqual([neutral])
         for (const [size, h] of [
           ['SM', 3],
           ['MD', 5],
           ['LG', 8],
         ] as const) {
-          await expect(bar(a, size)).toHaveCSS('height', h + 'px')
-          await expect(bar(b, size)).toHaveCSS('height', h + 'px')
-          await expect(bar(a, size)).toHaveCSS(
-            'color',
-            theme === 'light' ? 'rgb(48, 50, 56)' : 'rgb(214, 215, 218)',
-          )
-          await expect(bar(b, size)).toHaveCSS(
-            'color',
-            theme === 'light' ? 'rgb(166, 78, 29)' : 'rgb(232, 163, 111)',
-          )
+          await expect(bar(p, size)).toHaveCSS('height', h + 'px')
         }
-        const errors = section(p, 1).locator('[data-status=error]')
-        expect(await errors.evaluateAll(els => new Set(els.map(el => getComputedStyle(el).color)).size)).toBe(
-          1,
+        await expect(section(p, 1).locator('[data-status=error]')).toHaveCSS(
+          'color',
+          theme === 'light' ? 'rgb(172, 52, 59)' : 'rgb(242, 160, 165)',
         )
         await expect(bar(p, 'Disabled')).toHaveAttribute('aria-disabled', 'true')
         await expect(bar(p, 'Completed')).toHaveAttribute('data-status', 'success')
@@ -114,13 +76,9 @@ test.describe('Workspace UI Gallery Progress', () => {
       },
     )
   }
-  test('both controls follow the same scale, with exact endpoints and no layout changes', async ({
-    page: p,
-  }) => {
+  test('controls follow the scale, with exact endpoints and no layout changes', async ({ page: p }) => {
     await open(p)
-    const first = group(p, 0),
-      second = group(p, 0, 'B · Brand')
-    const md = bar(first, 'MD')
+    const md = bar(p, 'MD')
     await expect(md).toHaveAttribute('aria-valuemin', '0')
     await expect(md).toHaveAttribute('aria-valuemax', '100')
     const layout = await geometry(section(p, 0).locator('button,[role=progressbar]'))
@@ -128,11 +86,11 @@ test.describe('Workspace UI Gallery Progress', () => {
       ['Decrease progress', [42, 15, 1, 0]],
       ['Increase progress', [1, 15, 42, 68, 99, 100]],
     ] as const) {
-      const change = button(name === 'Decrease progress' ? second : first, name)
+      const change = button(p, name)
       for (const value of steps) {
         await change.click()
-        for (const host of [first, second]) {
-          const track = bar(host, 'MD')
+        for (const size of ['SM', 'MD', 'LG']) {
+          const track = bar(p, size)
           await expect(track).toHaveAttribute('aria-valuenow', String(value))
           await expect.poll(() => ratio(track)).toBeCloseTo(value / 100, 3)
         }
@@ -179,7 +137,7 @@ test.describe('Workspace UI Gallery Progress', () => {
   })
   test('processing is one moving 30% block, stationary with reduced motion', async ({ page: p }) => {
     await open(p)
-    const work = bar(group(p, 0), 'Processing image')
+    const work = bar(section(p, 0), 'Processing image')
     const block = work.locator('span')
     await expect(work).not.toHaveAttribute('aria-valuenow')
     await expect(block).toHaveCSS('animation-duration', '1.5s')
@@ -188,7 +146,7 @@ test.describe('Workspace UI Gallery Progress', () => {
     await expect.poll(() => geometry(block)).not.toEqual(start)
     await p.emulateMedia({ reducedMotion: 'reduce' })
     await expect(block).toHaveCSS('animation-name', 'none')
-    await expect(bar(group(p, 0), 'MD').locator('span')).toHaveCSS('transition-duration', '0s')
+    await expect(bar(section(p, 0), 'MD').locator('span')).toHaveCSS('transition-duration', '0s')
     expect(await work.evaluate(e => e.getAnimations({ subtree: true }).length)).toBe(0)
     await expect(item(p, 1)).toContainText('Processing image')
     await expect(item(p, 1)).not.toContainText('%')
@@ -266,10 +224,6 @@ test.describe('Workspace UI Gallery Progress', () => {
     const count = () => timers.evaluate(ids => ids.size)
     const rows = section(p, 1).locator('li')
     const initial = await geometry(rows)
-    const phases = async () => {
-      const a = await rows.evaluateAll(els => els.map(el => [el.dataset.phase, el.textContent]))
-      expect(a.slice(0, 7)).toEqual(a.slice(7))
-    }
     await expect(item(p, 2)).not.toContainText('%')
     await expect(item(p, 3)).toContainText('Confirming100%')
     await expect(item(p, 3).getByRole('progressbar')).toHaveAttribute('data-status', 'running')
@@ -277,7 +231,6 @@ test.describe('Workspace UI Gallery Progress', () => {
     await expect.poll(count).toBe(1)
     await p.clock.runFor(1000)
     await expect(item(p, 0)).toContainText('83%')
-    await phases()
     await button(p, 'Pause simulation').click()
     await expect.poll(count).toBe(0)
     await p.clock.runFor(4000)
@@ -291,7 +244,6 @@ test.describe('Workspace UI Gallery Progress', () => {
     await expect(item(p, 0)).toContainText('Confirming100%')
     await expect(item(p, 1)).toContainText('Uploading')
     await expect(item(p, 3)).toContainText('Uploaded')
-    await phases()
     await p.clock.runFor(2400)
     await expect(item(p, 0)).toContainText('Uploaded')
     await expect(item(p, 0).getByRole('progressbar')).toHaveCount(0)
@@ -305,7 +257,7 @@ test.describe('Workspace UI Gallery Progress', () => {
     await expect(p.locator('article h1')).toHaveText('Avatar')
     await expect.poll(count).toBe(0)
   })
-  test('failed transfers retain their progress, keyboard retry and cancellation update both groups', async ({
+  test('failed transfers retain their progress, keyboard retry and cancellation stay independent', async ({
     page: p,
   }) => {
     await p.clock.install()
@@ -313,18 +265,15 @@ test.describe('Workspace UI Gallery Progress', () => {
     await p.clock.pauseAt(new Date(Date.now() + 1000))
     await button(p, 'Simulate failure').press('Enter')
     await expect(item(p, 0)).toContainText('Transfer failed68%')
-    const other = group(p, 1, 'B · Brand')
-    const failed = other.getByRole('listitem').first()
-    await expect(failed.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '68')
-    await button(other, 'Retry Winter portrait.webp').press('Space')
+    await expect(item(p, 0).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '68')
+    await button(p, 'Retry Winter portrait.webp').press('Space')
     await expect(item(p, 0)).toContainText('Queued')
-    await button(other, 'Cancel Moonrise.jpg').click()
+    await button(p, 'Cancel Moonrise.jpg').click()
     await expect(item(p, 2)).toContainText('Cancelled')
     await p.clock.runFor(1800)
     await expect(item(p, 0)).toContainText('Processing image')
     await p.clock.runFor(18000)
     await expect(item(p, 0)).toContainText('Uploaded')
-    await expect(failed).toContainText('Uploaded')
     await expect(item(p, 2).getByRole('progressbar')).toHaveCount(0)
     await expect(button(p, 'Start simulation')).toBeDisabled()
   })

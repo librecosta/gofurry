@@ -188,7 +188,14 @@ Use [Button and IconButton](../apps/workspace/src/ui/actions/Actions.tsx) for op
 - [ProgressBar](../apps/workspace/src/ui/feedback/Progress.tsx) describes one task with a name and external status text. Use 3, 5 (default) or 8 px. Keep percentages outside the rail. Clamp finite values to the scale. Treat invalid readings as empty. Update over 150 ms and snap at reset or completion. Key a new task by its identity.
 - Indeterminate work has no numeric value. Use a single 30% segment, stationary for reduced motion. Keep the measured amount on failure. A completed transfer can still await confirmation. Reserve NavigationProgress for navigation.
 - UsageBar is one meter. Show used then reserved, capped at the limit. Name actual amounts and available space separately. Leave unknown or invalid capacity to the caller. Combined occupancy gives warning at 80%, critical at 95% and full at 100%. A tone override is visual only. Use Compact in small summaries and Detailed where the reservation breakdown matters.
-- Compare Neutral and Brand running fills at #progress. The choice remains open. Simulation, pause, retry and cancellation belong to the Gallery.
+- Use Neutral for running tasks and normal usage. Preserve status colors independently. Review #progress for simulated uploads, confirmation, pause, retry and cancellation.
+
+### Loading feedback
+
+- Use [Spinner and LoadingState](../apps/workspace/src/ui/feedback/Loading.tsx) for short local waits. The decorative CircleNotch uses 12/14/16/20/24 px, secondary ink or the control's current color and an 800 ms linear rotation. Preserve existing icon slots. LoadingState presents one status with a localized label, inline or centered in its own region. Leave focus and other controls available.
+- [useDelayedLoading](../apps/workspace/src/ui/feedback/useDelayedLoading.ts) delays the visual cue 150 ms by default. Use zero for immediate feedback. Clear it on completion without a minimum duration. Apply aria-busy and guard submissions immediately. The caller owns cancellation, stale responses, errors and retries.
+- Reserve space immediately for known first-load layouts. Use Skeleton text within a line box, blocks with height or image ratio and circles at avatar size. Hide placeholders from assistive technology and mark the region busy. Show local images as soon as ready. Keep existing content during refresh and on failure, indicating work locally. Guard only actions that depend on fresh data.
+- Review Static and Soft Pulse at #loading. The Gallery comparison shares content and timing. Only B varies opacity over 2 s. The choice remains open. Respect reduced motion by stopping both pulse and spin. Keep navigation, measured tasks and appending distinct with NavigationProgress, ProgressBar and LoadMore.
 
 ## Interaction and review
 

@@ -1,0 +1,79 @@
+.spinner {
+  --diameter: var(--icon-16);
+  display: inline-block;
+  vertical-align: middle;
+  flex: none;
+  inline-size: var(--diameter);
+  block-size: var(--diameter);
+  transform-origin: center;
+
+  &[data-size='xs'] {
+    --diameter: 12px;
+  }
+  &[data-size='sm'] {
+    --diameter: var(--icon-14);
+  }
+  &[data-size='lg'] {
+    --diameter: var(--icon-20);
+  }
+  &[data-size='xl'] {
+    --diameter: var(--icon-24);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    animation: spin 800ms linear infinite;
+  }
+}
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+.state {
+  display: inline-flex;
+  vertical-align: middle;
+  align-items: center;
+  gap: var(--gap-8);
+  color: var(--text-secondary);
+  font: var(--font-body);
+  &[data-centered] {
+    display: flex;
+    justify-content: center;
+    block-size: 100%;
+  }
+}
+.hidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.skeleton {
+  display: block;
+  max-inline-size: 100%;
+  background-color: var(--selected);
+  border-radius: var(--radius-md);
+
+  &[data-shape='text'] {
+    display: grid;
+    align-items: center;
+    background-color: transparent;
+    block-size: 20px;
+    block-size: 1lh;
+    &::before {
+      content: '';
+      block-size: 0.8em;
+      background-color: var(--selected);
+      border-radius: var(--radius-xs);
+    }
+  }
+  &[data-shape='circle'] {
+    flex: none;
+    max-inline-size: none;
+    inline-size: var(--control-md);
+    block-size: var(--control-md);
+    border-radius: 50%;
+  }
+}

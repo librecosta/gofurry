@@ -1,8 +1,8 @@
 import { useLayoutEffect, useImperativeHandle, useRef, useState } from 'react'
 import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGlass'
 import { XIcon } from '@phosphor-icons/react/dist/csr/X'
-import { CircleNotchIcon } from '@phosphor-icons/react/dist/csr/CircleNotch'
-import actions from '../actions/Actions.module.scss'
+import { Spinner } from '../feedback/Loading'
+import { useDelayedLoading } from '../feedback/useDelayedLoading'
 import { Kbd } from '../components/Kbd'
 import { TextField, type TextFieldProps } from './TextField'
 import styles from './TextField.module.scss'
@@ -34,20 +34,11 @@ export function SearchField({
   const input = useRef<HTMLInputElement>(null)
   useImperativeHandle(ref, () => input.current!, [])
   const [draft, setDraft] = useState<string | null>(null)
-  const [spinning, setSpinning] = useState(false)
+  const spinning = useDelayedLoading(!!loading)
   const composing = useRef(false)
   const last = useRef(value)
   const displayed = draft ?? value
   const editable = !props.disabled && !props.readOnly
-
-  useLayoutEffect(() => {
-    if (!loading) {
-      setSpinning(false)
-      return
-    }
-    const timer = window.setTimeout(() => setSpinning(true), 150)
-    return () => window.clearTimeout(timer)
-  }, [loading])
 
   useLayoutEffect(() => {
     last.current = value
@@ -75,13 +66,7 @@ export function SearchField({
       type="search"
       value={displayed}
       aria-busy={loading || props['aria-busy']}
-      leading={
-        loading && spinning ? (
-          <CircleNotchIcon className={actions.spinner} color="var(--text-secondary)" />
-        ) : (
-          <MagnifyingGlassIcon />
-        )
-      }
+      leading={spinning ? <Spinner /> : <MagnifyingGlassIcon />}
       trailing={
         editable && !displayed && !loading && shortcut?.trim() ? (
           <Kbd className={styles.shortcut}>{shortcut}</Kbd>

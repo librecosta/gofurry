@@ -27,9 +27,6 @@
   gap: var(--gap-16) var(--gap-24);
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-.pair > :nth-child(2):is(.tasks, .queue) {
-  --progress-fill: var(--brand);
-}
 .grid {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
@@ -67,9 +64,6 @@
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: var(--gap-8);
-}
-.tasks .line {
-  margin-block-end: var(--gap-2);
 }
 .size,
 .pending,

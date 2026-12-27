@@ -11,7 +11,6 @@ import layout from './Containers.module.scss'
 import styles from './ProgressSamples.module.scss'
 
 type Sample = { locale: Locale }
-const treatments = ['A · Neutral', 'B · Brand'] as const
 function Tasks({ locale }: Sample) {
   const zh = locale === 'zh'
   const steps = [0, 1, 15, 42, 68, 99, 100]
@@ -26,44 +25,39 @@ function Tasks({ locale }: Sample) {
   ] as const
   return (
     <section>
-      <h2>ProgressBar</h2>
-      <div className={styles.pair}>
-        {treatments.map(title => (
-          <div key={title} role="group" aria-label={title} className={styles.tasks}>
-            <div className={styles.line}>
-              <h3>{title}</h3>
-              <div className={styles.adjust}>
-                <IconButton
-                  size="sm"
-                  aria-label={zh ? '减少进度' : 'Decrease progress'}
-                  disabled={value === 0}
-                  onClick={() => setStep(step - 1)}
-                >
-                  <MinusIcon />
-                </IconButton>
-                <span>{value}%</span>
-                <IconButton
-                  size="sm"
-                  aria-label={zh ? '增加进度' : 'Increase progress'}
-                  disabled={value === 100}
-                  onClick={() => setStep(step + 1)}
-                >
-                  <PlusIcon />
-                </IconButton>
-              </div>
-            </div>
-            {(['sm', 'md', 'lg'] as const).map(size => (
-              <div className={styles.size} key={size}>
-                <span>{size.toUpperCase()}</span>
-                <ProgressBar aria-label={size.toUpperCase()} size={size} value={value} />
-              </div>
-            ))}
-            <div className={styles.pending}>
-              <span>{pending}</span>
-              <ProgressBar indeterminate aria-label={pending} />
-            </div>
+      <div className={styles.line}>
+        <h2>ProgressBar</h2>
+        <div className={styles.adjust}>
+          <IconButton
+            size="sm"
+            aria-label={zh ? '减少进度' : 'Decrease progress'}
+            disabled={value === 0}
+            onClick={() => setStep(step - 1)}
+          >
+            <MinusIcon />
+          </IconButton>
+          <span>{value}%</span>
+          <IconButton
+            size="sm"
+            aria-label={zh ? '增加进度' : 'Increase progress'}
+            disabled={value === 100}
+            onClick={() => setStep(step + 1)}
+          >
+            <PlusIcon />
+          </IconButton>
+        </div>
+      </div>
+      <div className={styles.tasks}>
+        {(['sm', 'md', 'lg'] as const).map(size => (
+          <div className={styles.size} key={size}>
+            <span>{size.toUpperCase()}</span>
+            <ProgressBar aria-label={size.toUpperCase()} size={size} value={value} />
           </div>
         ))}
+        <div className={styles.pending}>
+          <span>{pending}</span>
+          <ProgressBar indeterminate aria-label={pending} />
+        </div>
       </div>
       <div className={styles.grid}>
         {states.map(([status, label, amount]) => (
@@ -169,7 +163,7 @@ export function ProgressSamples({ locale }: Sample) {
     <article className={layout.page + ' ' + styles.samples}>
       <h1>Progress</h1>
       <Tasks locale={locale} />
-      <UploadSimulation locale={locale} treatments={treatments} />
+      <UploadSimulation locale={locale} />
       <Storage locale={locale} />
     </article>
   )

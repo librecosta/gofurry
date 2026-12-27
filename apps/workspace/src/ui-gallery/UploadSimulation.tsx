@@ -120,7 +120,7 @@ const TaskRow = memo(function TaskRow({
   )
 })
 
-export function UploadSimulation({ locale, treatments }: { locale: Locale; treatments: readonly string[] }) {
+export function UploadSimulation({ locale }: { locale: Locale }) {
   const zh = locale === 'zh'
   const [jobs, setJobs] = useState(initial)
   const [mode, setMode] = useState<'ready' | 'running' | 'paused'>('ready')
@@ -187,26 +187,21 @@ export function UploadSimulation({ locale, treatments }: { locale: Locale; treat
           </Button>
         </ActionRow>
       </div>
-      <div className={styles.pair}>
-        {treatments.map(title => (
-          <Card key={title} variant="surface" role="group" aria-label={title} className={styles.queue}>
-            <h3>{title}</h3>
-            <ul>
-              {jobs.map(({ name, state, progress }) => (
-                <TaskRow
-                  key={name}
-                  name={name}
-                  state={state}
-                  progress={progress}
-                  paused={mode === 'paused' && active(state)}
-                  locale={locale}
-                  change={change}
-                />
-              ))}
-            </ul>
-          </Card>
-        ))}
-      </div>
+      <Card variant="surface" className={styles.queue}>
+        <ul>
+          {jobs.map(({ name, state, progress }) => (
+            <TaskRow
+              key={name}
+              name={name}
+              state={state}
+              progress={progress}
+              paused={mode === 'paused' && active(state)}
+              locale={locale}
+              change={change}
+            />
+          ))}
+        </ul>
+      </Card>
     </section>
   )
 }

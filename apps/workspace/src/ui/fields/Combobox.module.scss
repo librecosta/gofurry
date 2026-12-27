@@ -57,10 +57,6 @@
   padding-inline: var(--gap-8);
   color: var(--text-secondary);
   font: var(--font-body);
-  svg {
-    inline-size: var(--icon-16);
-    block-size: var(--icon-16);
-  }
 }
 
 .persistent:has(.list) {

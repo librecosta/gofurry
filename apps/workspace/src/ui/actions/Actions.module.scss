@@ -207,13 +207,3 @@
 .overlay {
   position: absolute;
 }
-@media (prefers-reduced-motion: no-preference) {
-  .spinner {
-    animation: spin 900ms linear infinite;
-  }
-}
-@keyframes spin {
-  to {
-    transform: rotate(1turn);
-  }
-}

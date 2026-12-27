@@ -1,6 +1,6 @@
 import { Button as BaseButton } from '@base-ui/react/button'
-import { CircleNotchIcon } from '@phosphor-icons/react/dist/csr/CircleNotch'
 import { useContext, type ComponentPropsWithRef, type ReactElement } from 'react'
+import { Spinner } from '../feedback/Loading'
 import { ButtonGroupContext } from './ButtonGroup'
 import styles from './Actions.module.scss'
 
@@ -45,7 +45,7 @@ function useActionProps(
   }
 }
 
-const spinner = <CircleNotchIcon className={styles.spinner} aria-hidden="true" />
+const spinner = <Spinner color="currentColor" />
 
 export function Button({ icon, trailingIcon, children, ...props }: ButtonProps) {
   const button = useActionProps(props)

@@ -1,0 +1,127 @@
+.samples {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap-24);
+  h1,
+  h2,
+  h3 {
+    margin: 0;
+  }
+  h2 {
+    font: var(--font-title-sm);
+    color: var(--text-strong);
+  }
+  h3 {
+    font: var(--font-label);
+    margin-bottom: var(--gap-10);
+  }
+  section {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--gap-12);
+  }
+}
+.strip,
+.sizes,
+.shapes,
+.sizes > span,
+.shapes > span,
+.toolbar,
+.result {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-8);
+}
+.strip,
+.sizes,
+.shapes,
+.toolbar {
+  flex-wrap: wrap;
+  column-gap: var(--gap-24);
+}
+.toolbar {
+  justify-content: space-between;
+  column-gap: var(--gap-12);
+}
+.strip {
+  gap: var(--gap-12) var(--gap-32);
+}
+.sizes,
+.shapes,
+.result,
+.region,
+.caption {
+  color: var(--text-secondary);
+  font: var(--font-caption);
+}
+.sizes {
+  column-gap: var(--gap-16);
+}
+.search {
+  width: 172px;
+  max-width: 100%;
+}
+.result {
+  min-block-size: 20px;
+}
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gap-24);
+}
+.list {
+  display: grid;
+  gap: var(--gap-10);
+}
+.row {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  gap: var(--gap-10);
+  align-items: center;
+  font: var(--font-body);
+}
+.images {
+  display: grid;
+  gap: var(--gap-6);
+  margin-top: var(--gap-16);
+  > div {
+    display: flex;
+    gap: var(--gap-6);
+    > div {
+      min-width: 0;
+    }
+  }
+  img {
+    width: 100%;
+    background-color: var(--selected);
+    border-radius: var(--radius-md);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pulse {
+    animation: pulse 2s ease-in-out infinite;
+  }
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.68;
+  }
+}
+.region {
+  display: grid;
+  place-items: center;
+  block-size: var(--gap-64);
+  border-radius: var(--radius-md);
+}
+@container (max-width: 580px) {
+  .pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container (max-width: 680px) {
+  .strip,
+  .shapes,
+  .sizes {
+    column-gap: var(--gap-12);
+  }
+}

@@ -21,6 +21,7 @@ export default defineConfig({
     'data-display.hmr.spec.ts',
     'workspace-avatar.hmr.spec.ts',
     'progress.hmr.spec.ts',
+    'loading.hmr.spec.ts',
     'avatar.spec.ts',
     'account.spec.ts',
   ],
