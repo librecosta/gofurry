@@ -798,6 +798,8 @@ type InboxEvent struct {
 	ExpiresAt   pgtype.Timestamptz `json:"expires_at"`
 	WithdrawnAt pgtype.Timestamptz `json:"withdrawn_at"`
 	ResolvedAt  pgtype.Timestamptz `json:"resolved_at"`
+	Ticket      pgtype.Text        `json:"ticket"`
+	TicketEvent *uuid.UUID         `json:"ticket_event"`
 }
 
 type InboxMembership struct {
@@ -1350,6 +1352,107 @@ type StorageReminder struct {
 	MailUsed        pgtype.Int8        `json:"mail_used"`
 	MailLimit       pgtype.Int8        `json:"mail_limit"`
 	MailReviewAt    pgtype.Timestamptz `json:"mail_review_at"`
+}
+
+type SupportAlert struct {
+	Event       uuid.UUID          `json:"event"`
+	Ticket      pgtype.Text        `json:"ticket"`
+	Kind        string             `json:"kind"`
+	GroupKey    string             `json:"group_key"`
+	DueAt       pgtype.Timestamptz `json:"due_at"`
+	Attempts    int16              `json:"attempts"`
+	Lease       *uuid.UUID         `json:"lease"`
+	CompletedAt pgtype.Timestamptz `json:"completed_at"`
+	ErrorCode   pgtype.Text        `json:"error_code"`
+}
+
+type SupportAlertConfig struct {
+	Singleton   bool               `json:"singleton"`
+	Enabled     bool               `json:"enabled"`
+	Revision    int64              `json:"revision"`
+	NextSend    pgtype.Timestamptz `json:"next_send"`
+	LastTest    pgtype.Timestamptz `json:"last_test"`
+	SuccessAt   pgtype.Timestamptz `json:"success_at"`
+	FailureAt   pgtype.Timestamptz `json:"failure_at"`
+	FailureCode pgtype.Text        `json:"failure_code"`
+}
+
+type SupportFile struct {
+	ID        uuid.UUID          `json:"id"`
+	Principal string             `json:"principal"`
+	BudgetKey string             `json:"budget_key"`
+	Network   string             `json:"network"`
+	Mime      string             `json:"mime"`
+	Bytes     int32              `json:"bytes"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+	Ready     bool               `json:"ready"`
+	Message   *uuid.UUID         `json:"message"`
+	ExpiresAt pgtype.Timestamptz `json:"expires_at"`
+	Removing  bool               `json:"removing"`
+	Removed   bool               `json:"removed"`
+}
+
+type SupportHistory struct {
+	ID         uuid.UUID          `json:"id"`
+	Ticket     string             `json:"ticket"`
+	Revision   int64              `json:"revision"`
+	Action     string             `json:"action"`
+	Actor      *uuid.UUID         `json:"actor"`
+	ActorName  pgtype.Text        `json:"actor_name"`
+	Internal   bool               `json:"internal"`
+	Body       pgtype.Text        `json:"body"`
+	Previous   pgtype.Text        `json:"previous"`
+	Status     string             `json:"status"`
+	Detail     []byte             `json:"detail"`
+	OccurredAt pgtype.Timestamptz `json:"occurred_at"`
+}
+
+type SupportLimit struct {
+	Owner   uuid.UUID          `json:"owner"`
+	Ticket  string             `json:"ticket"`
+	Actor   uuid.UUID          `json:"actor"`
+	Reason  string             `json:"reason"`
+	Since   pgtype.Timestamptz `json:"since"`
+	UntilAt pgtype.Timestamptz `json:"until_at"`
+}
+
+type SupportRequest struct {
+	Principal string             `json:"principal"`
+	Token     uuid.UUID          `json:"token"`
+	Intent    []byte             `json:"intent"`
+	Ticket    string             `json:"ticket"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}
+
+type SupportTicket struct {
+	ID             string             `json:"id"`
+	Number         pgtype.Int8        `json:"number"`
+	Kind           string             `json:"kind"`
+	Category       string             `json:"category"`
+	Title          string             `json:"title"`
+	Owner          *uuid.UUID         `json:"owner"`
+	Guest          pgtype.Text        `json:"guest"`
+	Principal      string             `json:"principal"`
+	Network        string             `json:"network"`
+	Source         string             `json:"source"`
+	Page           pgtype.Text        `json:"page"`
+	ObjectType     pgtype.Text        `json:"object_type"`
+	ObjectID       pgtype.Text        `json:"object_id"`
+	ContentVersion pgtype.Text        `json:"content_version"`
+	Status         string             `json:"status"`
+	Priority       int16              `json:"priority"`
+	Assigned       *uuid.UUID         `json:"assigned"`
+	Related        pgtype.Text        `json:"related"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
+	ActivityAt     pgtype.Timestamptz `json:"activity_at"`
+	LastReplyAt    pgtype.Timestamptz `json:"last_reply_at"`
+	ResolvedAt     pgtype.Timestamptz `json:"resolved_at"`
+	ClosedAt       pgtype.Timestamptz `json:"closed_at"`
+	Result         pgtype.Text        `json:"result"`
+	Revision       int64              `json:"revision"`
+	PublicRevision int64              `json:"public_revision"`
+	Unread         bool               `json:"unread"`
 }
 
 type TaxonomyConversion struct {

@@ -1,3 +1,4 @@
+import { QuestionIcon } from '@phosphor-icons/react/dist/csr/Question'
 import { useAccountShortcuts } from '@gofurry/account/notifications'
 import '@gofurry/account/notifications.css'
 import { useId, useState } from 'react'
@@ -190,6 +191,8 @@ export function AccountMenu({ session, preferences, name, avatar, uid, href, pen
         )}
       </div>
       <MenuSeparator />
+      <MenuLinkItem label={locale === 'zh' ? '帮助与反馈' : 'Help & feedback'} icon={<QuestionIcon />}
+        href={(locale === 'zh' ? '/zh' : '') + '/support?from=' + encodeURIComponent(location.pathname)} />
       <MenuLinkItem label={text.account} icon={<UserIcon />} href={href} />
       <MenuLinkItem
         icon={<GearIcon />}

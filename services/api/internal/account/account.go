@@ -22,6 +22,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
 	"github.com/librecosta/gofurry/services/api/internal/platform"
+	"github.com/librecosta/gofurry/services/api/internal/support"
 	identity "github.com/librecosta/identity-go"
 	"golang.org/x/text/unicode/norm"
 )
@@ -35,6 +36,8 @@ var (
 )
 
 type Service struct {
+	Support              *support.Service
+	supportSalt          []byte
 	galleryStore         galleryStore
 	galleryEnvironment   string
 	identityAccountURL   string
@@ -92,7 +95,7 @@ func New(cfg platform.IdentityConfig, pool *pgxpool.Pool, cache *platform.Redis)
 	if e != nil {
 		return nil, e
 	}
-	return &Service{identityAccountURL: issuer.JoinPath("account").String(), pool: pool, cache: cache, client: client, notifyStorage: mail.NotifyStorage, validate: client.Validate, continuation: continuation, seal: seal, origin: cfg.Origin, host: u.Host, secure: !cfg.LoopbackHTTP}, nil
+	return &Service{supportSalt: key, identityAccountURL: issuer.JoinPath("account").String(), pool: pool, cache: cache, client: client, notifyStorage: mail.NotifyStorage, validate: client.Validate, continuation: continuation, seal: seal, origin: cfg.Origin, host: u.Host, secure: !cfg.LoopbackHTTP}, nil
 }
 
 func timestamp(t time.Time) pgtype.Timestamptz {

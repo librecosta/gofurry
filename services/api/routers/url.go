@@ -23,6 +23,8 @@ func RegisterAccounts(app *fiber.App, s *account.Service, config *platform.Galle
 	app.Get(account.CallbackPath, private, s.Callback)
 	app.Post("/api/v1/auth/logout", private, s.Logout)
 	app.Get("/api/v1/me", private, s.Me)
+	app.Post("/api/v1/support", private, s.Ticket)
+	app.Post("/api/v1/support/files", private, s.TicketFile)
 	app.Get("/api/v1/me/notifications", private, s.WithUser(account.Notifications))
 	app.Post("/api/v1/me/notifications", private, s.WithUser(account.Notifications))
 	app.Patch("/api/v1/me/display-name", private, s.Rename)

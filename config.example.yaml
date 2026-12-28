@@ -132,3 +132,10 @@ harvest: null
 #   results_token: <private-harvest-product-credential>
 #   poll_interval: 60s
 #   page_size: 32
+
+# Optional operational alerts. Keep disabled locally. See docs/accounts.md.
+feishu:
+  enabled: false
+  webhook: ""
+  signing_secret: ""
+  admin_base_url: ""

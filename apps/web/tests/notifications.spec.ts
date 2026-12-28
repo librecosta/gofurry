@@ -98,6 +98,8 @@ for (const path of ['/account', '/workspace/', '/start/']) {
       expect(icon.width).toBeLessThanOrEqual(22)
       await expect(shortcut).toHaveCSS('flex-direction', 'column')
     }
+    const support = page.getByRole(link, { name: path === '/account' ? /My tickets|我的工单/ : /帮助与反馈|Help & feedback/ })
+    await expect(support).toHaveAttribute('href', path === '/account' ? /\/support\/tickets$/ : /\/support\?from=/)
     await expect(favorite).toBeDisabled()
     await expect(overview).toHaveAttribute('href', '/workspace/')
     await expect(

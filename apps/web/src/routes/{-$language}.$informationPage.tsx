@@ -14,7 +14,7 @@ import { Terms } from '../information/terms-copy'
 import { localizedPath, type Locale } from '../locale-path'
 import { footerInformationGroups } from '../main/destinations'
 
-const pages = footerInformationGroups.flatMap(group => [...group.pages]).filter(page => page.path !== '/announcements')
+const pages = footerInformationGroups.flatMap(group => [...group.pages]).filter(page => page.path !== '/announcements' && page.path !== '/support')
 type InformationDocument = {
   Content: ComponentType<{ locale: Locale }>
   description: Record<Locale, string>

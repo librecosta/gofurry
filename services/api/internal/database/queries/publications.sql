@@ -57,11 +57,11 @@ WITH visible AS NOT MATERIALIZED (
     SELECT * FROM visible e
     WHERE (sqlc.narg(detail)::uuid IS NULL OR e.id=sqlc.narg(detail))
         AND CASE sqlc.arg(filter_by)::text WHEN 'unread' THEN read_at IS NULL
-            WHEN 'official' THEN topic<>'storage' WHEN 'system' THEN topic='storage' ELSE true END
+            WHEN 'official' THEN topic IN ('announcement','update') WHEN 'system' THEN topic IN ('storage','ticket') ELSE true END
         AND (sqlc.arg(before_number)::bigint=0 OR e.number<sqlc.arg(before_number))
     ORDER BY number DESC LIMIT sqlc.arg(page_size)::int+1
 ), items AS (
-    SELECT e.number,jsonb_build_object('id',e.id,'number',e.number,'topic',e.topic,'priority',e.priority,'read',e.read_at IS NOT NULL,
+    SELECT e.number,jsonb_build_object('id',e.id,'number',e.number,'topic',e.topic,'ticket',e.ticket,'priority',e.priority,'read',e.read_at IS NOT NULL,
         'published_at',e.published_at,'day',e.day_number,'resolved',e.resolved_at IS NOT NULL,
         'texts',CASE WHEN sqlc.narg(detail)::uuid IS NOT NULL THEN e.texts ELSE
             coalesce((SELECT jsonb_object_agg(k,v-'html') FROM jsonb_each(e.texts) AS t(k,v)),'{}') END,

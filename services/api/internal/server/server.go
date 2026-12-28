@@ -27,11 +27,13 @@ import (
 	"github.com/librecosta/gofurry/services/api/internal/search"
 	"github.com/librecosta/gofurry/services/api/internal/showcase"
 	"github.com/librecosta/gofurry/services/api/internal/storage"
+	"github.com/librecosta/gofurry/services/api/internal/support"
 	"github.com/librecosta/gofurry/services/api/internal/wallpaper"
 	"github.com/librecosta/gofurry/services/api/internal/weather"
 	"github.com/librecosta/gofurry/services/api/internal/yearbook"
 	"github.com/librecosta/gofurry/services/api/routers"
 	"github.com/rs/zerolog"
+	"github.com/valyala/fasthttp"
 )
 
 type Server struct {
@@ -61,6 +63,13 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 		ProxyHeader:        fiber.HeaderXForwardedFor,
 		EnableIPValidation: true,
 	})
+	// Keep the normal request cap everywhere except the single binary attachment route.
+	s.App.Server().HeaderReceived = func(h *fasthttp.RequestHeader) fasthttp.RequestConfig {
+		if string(h.RequestURI()) == "/api/v1/support/files" && string(h.Method()) == "POST" && string(h.ContentType()) == "application/octet-stream" {
+			return fasthttp.RequestConfig{MaxRequestBodySize: storage.TicketFileLimit, ReadTimeout: 30 * time.Second, WriteTimeout: 30 * time.Second}
+		}
+		return fasthttp.RequestConfig{}
+	}
 	middleware.Register(s.App, logger, cfg.Logging.SlowRequest)
 	s.App.Use(func(c fiber.Ctx) error {
 		c.Set("X-GoFurry-Content-Mode", "SFW")
@@ -194,6 +203,10 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 			s.initErr = err
 		}
 	}
+	tickets := support.New(pool, galleryStore, cfg.Feishu)
+	if accounts != nil {
+		accounts.Support = tickets
+	}
 	routers.RegisterAccounts(s.App, accounts, cfg.Gallery)
 	var runCollection sync.Once
 	var collectionWG sync.WaitGroup
@@ -202,7 +215,7 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 			s.initErr = err
 		}
 		if s.initErr == nil {
-			ops := &management.Operations{Pool: pool, Catalog: directory, Assets: objects, Harvest: collector, Showcase: gameShowcase}
+			ops := &management.Operations{Tickets: tickets, Pool: pool, Catalog: directory, Assets: objects, Harvest: collector, Showcase: gameShowcase}
 			s.Management = management.New(logger, cfg, s.Wallpapers, ops)
 			s.managementAddress = cfg.Management.Address
 		}
@@ -222,6 +235,7 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 		runCollection.Do(func() {
 			if accounts != nil {
 				collectionWG.Go(func() { accounts.Run(collectionCtx, logger) })
+				collectionWG.Go(func() { tickets.Run(collectionCtx, logger) })
 			}
 			if collector != nil {
 				collectionWG.Go(func() {

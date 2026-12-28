@@ -13,7 +13,7 @@ func TestIndependentIdentifiers(t *testing.T) {
 	increasing := 0
 	previous := ""
 	for range count {
-		id, token := uuid.NewV7(), newPublicID()
+		id, token := uuid.NewV7(), NewPublicID()
 		if id.String()[14] != '7' || ids[id] || !ValidPublicID(token) || public[token] {
 			t.Fatal("unexpected UUIDv7 or Public ID")
 		}

@@ -13,7 +13,7 @@ const pagePaths = [
   '/',
   ...Object.values(channelDestinations).flatMap(channel => channel.items.map(item => item.path)
     .filter(path => !path.endsWith('/yearbook'))),
-  ...footerInformationGroups.flatMap(group => group.pages.map(page => page.path)),
+  ...footerInformationGroups.flatMap(group => group.pages.map(page => page.path).filter(path => path !== '/support')),
 ]
 const cache = 'public, max-age=0, must-revalidate'
 const unavailable = () => new Response('Service unavailable\n', { status: 503, headers: { 'Cache-Control': 'no-store' } })

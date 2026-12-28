@@ -24,6 +24,7 @@ export const footerInformationGroups = [
     { path: '/about', label: { en: 'About', zh: '关于我们' } },
     { path: '/announcements', label: { en: 'Announcements', zh: '官方公告' } },
     { path: '/advertising', label: { en: 'Advertising', zh: '广告合作' } },
+    { path: '/support', label: { en: 'Help & feedback', zh: '帮助与反馈' } },
     { path: '/contact', label: { en: 'Contact', zh: '联系我们' } },
   ] },
   { label: { en: 'Legal', zh: '法律' }, pages: [

@@ -87,17 +87,17 @@ func (q *Queries) DeliveryAdmin(ctx context.Context, skipRows int32) ([]byte, er
 
 const inboxPage = `-- name: InboxPage :one
 WITH visible AS NOT MATERIALIZED (
-    SELECT e.id, e.number, e.topic, e.priority, e.entry, e.version, e.episode, e.day_number, e.owner, e.tier, e.texts, e.published_at, e.expires_at, e.withdrawn_at, e.resolved_at,s.read_at FROM inbox_visible($1::uuid) e
+    SELECT e.id, e.number, e.topic, e.priority, e.entry, e.version, e.episode, e.day_number, e.owner, e.tier, e.texts, e.published_at, e.expires_at, e.withdrawn_at, e.resolved_at, e.ticket, e.ticket_event,s.read_at FROM inbox_visible($1::uuid) e
     LEFT JOIN inbox_state s ON s.owner=$1 AND s.event=e.id
 ), page AS (
-    SELECT id, number, topic, priority, entry, version, episode, day_number, owner, tier, texts, published_at, expires_at, withdrawn_at, resolved_at, read_at FROM visible e
+    SELECT id, number, topic, priority, entry, version, episode, day_number, owner, tier, texts, published_at, expires_at, withdrawn_at, resolved_at, ticket, ticket_event, read_at FROM visible e
     WHERE ($3::uuid IS NULL OR e.id=$3)
         AND CASE $4::text WHEN 'unread' THEN read_at IS NULL
-            WHEN 'official' THEN topic<>'storage' WHEN 'system' THEN topic='storage' ELSE true END
+            WHEN 'official' THEN topic IN ('announcement','update') WHEN 'system' THEN topic IN ('storage','ticket') ELSE true END
         AND ($5::bigint=0 OR e.number<$5)
     ORDER BY number DESC LIMIT $2::int+1
 ), items AS (
-    SELECT e.number,jsonb_build_object('id',e.id,'number',e.number,'topic',e.topic,'priority',e.priority,'read',e.read_at IS NOT NULL,
+    SELECT e.number,jsonb_build_object('id',e.id,'number',e.number,'topic',e.topic,'ticket',e.ticket,'priority',e.priority,'read',e.read_at IS NOT NULL,
         'published_at',e.published_at,'day',e.day_number,'resolved',e.resolved_at IS NOT NULL,
         'texts',CASE WHEN $3::uuid IS NOT NULL THEN e.texts ELSE
             coalesce((SELECT jsonb_object_agg(k,v-'html') FROM jsonb_each(e.texts) AS t(k,v)),'{}') END,
@@ -193,7 +193,7 @@ WITH selected AS (
         'events',(SELECT coalesce(jsonb_agg(jsonb_build_object('id',e.id,'version',e.version,'sent',e.published_at,
             'expires',e.expires_at,'withdrawn',e.withdrawn_at,'readers',coalesce(a.readers,0)+
             (SELECT count(*) FROM inbox_state s WHERE s.event=e.id AND s.read_at IS NOT NULL)) ORDER BY e.number DESC),'[]')
-            FROM (SELECT id, number, topic, priority, entry, version, episode, day_number, owner, tier, texts, published_at, expires_at, withdrawn_at, resolved_at FROM inbox_events t WHERE t.entry=p.id AND t.withdrawn_at IS NULL AND
+            FROM (SELECT id, number, topic, priority, entry, version, episode, day_number, owner, tier, texts, published_at, expires_at, withdrawn_at, resolved_at, ticket, ticket_event FROM inbox_events t WHERE t.entry=p.id AND t.withdrawn_at IS NULL AND
                 (t.expires_at IS NULL OR t.expires_at>now()) ORDER BY t.number DESC LIMIT 20) e
             LEFT JOIN inbox_archive_counts a ON a.event=e.id)
     ) AS value FROM selected p ORDER BY p.updated_at DESC,p.id LIMIT 20

@@ -27,6 +27,7 @@ type IdentityConfig struct {
 }
 
 type Config struct {
+	Feishu   FeishuConfig    `mapstructure:"feishu" json:"-"`
 	Gallery  *GalleryConfig  `mapstructure:"gallery" json:"-"`
 	Avatars  *AvatarConfig   `mapstructure:"avatars" json:"-"`
 	Identity *IdentityConfig `mapstructure:"identity" json:"-"`
@@ -118,7 +119,7 @@ func LoadConfig(path string) (Config, error) {
 	if err := validateWallpaperSource(v); err != nil {
 		return cfg, err
 	}
-	for _, key := range []string{"yearbook.enabled", "navigation.heat_enabled", "identity.loopback_http"} {
+	for _, key := range []string{"feishu.enabled", "yearbook.enabled", "navigation.heat_enabled", "identity.loopback_http"} {
 		if v.IsSet(key) {
 			if _, ok := v.Get(key).(bool); !ok {
 				return cfg, fmt.Errorf("%s must be a YAML boolean", key)
@@ -150,6 +151,9 @@ func LoadConfig(path string) (Config, error) {
 	}
 	if cfg.Identity != nil && cfg.Identity.LoopbackHTTP && !net.ParseIP(host).IsLoopback() {
 		return cfg, fmt.Errorf("identity.loopback_http requires a loopback API listener")
+	}
+	if err := cfg.Feishu.validate(); err != nil {
+		return cfg, err
 	}
 	if err := cfg.validateHarvest(); err != nil {
 		return cfg, err

@@ -1,3 +1,4 @@
+import { TicketIcon } from '@phosphor-icons/react/dist/ssr/Ticket'
 import { useEffect, useRef, type PointerEvent, type ReactNode, type RefObject } from 'react'
 import { Popover } from '@base-ui/react/popover'
 import { AnimatePresence, motion } from 'motion/react'
@@ -95,6 +96,9 @@ export function AccountMenu({ locale, session, onLogout, signingOut, profile, tr
             <button className={styles.item} type="button" ref={account} onClick={() => { onOpenChange(false); onAccount() }}>
               <UserIcon size={17} aria-hidden="true" />{m.account}
             </button>
+            <a className={styles.item} href={(locale === 'zh' ? '/zh' : '') + '/support/tickets'}>
+              <TicketIcon size={17} aria-hidden="true" />{locale === 'zh' ? '我的工单' : 'My tickets'}
+            </a>
             <button className={styles.item} type="button" onClick={() => { popup.current?.focus(); onPreferences() }}>
               <GearIcon size={17} aria-hidden="true" />{m.preferences}
             </button>

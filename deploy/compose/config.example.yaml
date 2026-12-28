@@ -94,3 +94,10 @@ qweather:
 search_suggestions:
   enabled: true
   proxy_url: ""
+
+# Optional operational alerts. Keep disabled locally. See docs/accounts.md.
+feishu:
+  enabled: false
+  webhook: ""
+  signing_secret: ""
+  admin_base_url: ""

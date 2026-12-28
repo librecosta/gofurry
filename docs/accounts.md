@@ -60,11 +60,82 @@ removal cascades to personal state, preferences and direct deliveries.
 
 `preferences` saves `announcements` and `updates` together. Disabling hides
 that topic, and enabling it starts after the current publication number.
-Storage obligations remain visible regardless of either switch. Deleting
+Storage obligations and ticket updates remain visible regardless of either switch. Deleting
 an inbox item has no effect on the underlying obligation or another reader.
 Ordinary and important system notice retention targets are 180 and 365
-days. The current producer is a critical storage event with its own
-resolution window. Official messages follow the operator's optional end time.
+days. Critical storage events have their own resolution window. Official messages follow the operator's optional end time.
+
+## Support tickets
+
+Main serves `/support`, `/support/tickets` and `/support/tickets/{id}` with the
+usual optional `/zh` prefix. Do not put private content into HTML, analytics,
+the sitemap or shared caches. Prefill only the local pathname. A display
+number is a search term, never a credential.
+
+Use same-origin `POST /api/v1/support` with a product session and
+`X-GoFurry-Session`. A guest instead supplies `X-GoFurry-Guest` containing
+32 fresh random bytes as unpadded base64url. The browser shows this code
+once on submission and keeps it for the tab. Save the link and code separately.
+Only the digest binds to a ticket. Never log the header or include the
+code in URLs. The independent HttpOnly `gf_feedback` cookie scopes the
+guest budget. Closing accounts cannot use the normal session. Final
+account removal detaches tickets and drops private inbox deliveries.
+Ticket records are retained, without giving future registrations access.
+
+| Action | Input and behavior |
+| --- | --- |
+| `create` | `category` (bug, suggestion, experience, correction, other), `title` (150 characters), `body`, optional `page` and `files`. Returns `id` and `number`. |
+| `view` | Without `id` returns the account queue. Optional `status`, `q` and one-based `index`. With `id` returns public history, newest first. Page one acknowledges the reply indicator. Both page sizes are 20. |
+| `reply` | `id`, public `revision`, `body` and optional `files`. A reply ends a waiting state. |
+| `cancel`, `close`, `reopen` | Use the same ID and revision. Reopening requires resolution within 168 hours and is limited to once per rolling day. |
+| `access` | `id`, `asset` and optional `download`. Rechecks message visibility and ownership before issuing a two-minute private object URL. |
+
+Use a UUID `token` per mutation. Retry unchanged requests with the same
+token. Receipts last seven days. Handle `409` by checking the current
+revision. Staff notes have no public revision. Reply and outcome events use
+the `ticket` system topic with a ticket ID, no private message body, and
+180-day inbox visibility. Reading or deleting them never mutates the ticket.
+
+Daily limits use UTC. Five feedback submissions and five simultaneous
+unresolved tickets per account, two submissions per guest and twelve
+guest submissions per network per day. Shared source ceilings and Redis
+minute limits supplement these checks. Messages allow 5,000 Unicode
+characters. Each ticket accepts five user replies in ten minutes, three
+for guests. These limits are independent of membership and image quotas.
+
+Send each image as `application/octet-stream` to `POST /api/v1/support/files`.
+Use the returned asset IDs in one message within one hour. Up to five
+static JPEG, PNG or WebP images, 10 MiB each, 25 MiB total, at most 24 MP
+and 16,384 pixels on either axis. Daily staging budgets are 30 files and
+100 MiB per account or eight files and 25 MiB per guest. Configure the
+existing private gallery bucket credential for write, read and delete on
+`support/`. Never expose this prefix via a public CDN. Abandoned objects
+are retried by maintenance. Committed attachments do not enter the gallery.
+
+### Operations and Feishu
+
+Use the authenticated Admin Gateway for `/internal/v1/ops/tickets`,
+`/tickets/{id}`, `/tickets/{id}/file` and `POST /tickets/{id}/{command}`
+under the same prefix. All writes require a current staff revision.
+See the Admin management contract for roles and actions. Associated
+public records use stable IDs. Future version-sensitive links must also
+record `content_version`. A linked case never shares its messages.
+
+Keep the GoFurry API's `feishu.enabled` off unless an operator has approved
+the destination. Set `feishu.webhook` to the signed custom bot endpoint on
+`open.feishu.cn` and `feishu.signing_secret` in private server YAML.
+Optional `feishu.admin_base_url` must be a trusted HTTPS origin without
+a path, query or credentials. Restart the API, then an Owner can enable
+delivery in Admin and request one test every five minutes. Never forward
+these settings or log the webhook. See the [custom bot contract](https://open.feishu.cn/document/client-docs/bot-v3/add-custom-bot).
+
+P0 wakes dispatch immediately. Related P1 alerts share a short window.
+Important follow-ups to assigned tickets coalesce for five minutes.
+Ordinary feedback and a single 48-hour unclaimed reminder use hourly
+batches. No empty digests. PostgreSQL leases last two minutes. At most five
+attempts, with one, five, fifteen and sixty minute delays. A lost response
+may lead to a repeated card. The worker sends only operational metadata.
+Disabling in Admin cancels queued alerts. No email or browser polling.
 
 ## Membership
 

@@ -22,7 +22,7 @@ function Preferences({ session }: { session: string }) {
       ) : (
         data && (
           <>
-            {(['announcements', 'updates'] as const).map(k => (
+            {(['announcements', 'updates'] as const).map((k) => (
               <Checkbox
                 key={k}
                 label={
@@ -36,7 +36,7 @@ function Preferences({ session }: { session: string }) {
                 }
                 checked={data[k]}
                 disabled={writing}
-                onCheckedChange={value =>
+                onCheckedChange={(value) =>
                   void update({
                     action: 'preferences',
                     announcements: data.announcements,
@@ -48,8 +48,8 @@ function Preferences({ session }: { session: string }) {
             ))}
             <small>
               {zh
-                ? '重新开启后仅接收新通知。必要的存储提醒始终开启。'
-                : 'Re-enabling shows new notifications only. Essential storage alerts stay on.'}
+                ? '重新开启后仅接收新通知。存储提醒和工单回复始终开启。'
+                : 'Re-enabling shows new notifications only. Storage alerts and ticket replies stay on.'}
             </small>
           </>
         )
@@ -127,7 +127,7 @@ function InboxView({ session, id }: { session: string; id?: string }) {
               size="compact"
               disabled={writing || !data?.unread}
               onClick={() =>
-                void update({ action: 'read_all', through: data?.through }).then(ok => {
+                void update({ action: 'read_all', through: data?.through }).then((ok) => {
                   if (ok) select([])
                 })
               }
@@ -177,7 +177,7 @@ function InboxView({ session, id }: { session: string; id?: string }) {
           <p>{copy.summary}</p>
           {copy.html && <div className={styles.body} dangerouslySetInnerHTML={{ __html: copy.html }} />}
           <div className={styles.line}>
-            {(current.slug || current.topic === 'storage') && (
+            {(current.ticket || current.slug || current.topic === 'storage') && (
               <a href={destination(current, locale)}>{zh ? '查看详情' : 'View details'} →</a>
             )}
             <Button variant="ghost" disabled={writing} onClick={() => void act('delete', [current.id])}>
@@ -186,16 +186,29 @@ function InboxView({ session, id }: { session: string; id?: string }) {
           </div>
         </article>
       ) : (
-        data.items.map(n => {
+        data.items.map((n) => {
           const text = noticeText(n, locale)
-          const link = <a href={home + '/' + n.id}>{text.title}</a>
+          const link = (
+            <a
+              href={n.ticket ? destination(n, locale) : home + '/' + n.id}
+              onClick={(event) => {
+                if (!n.ticket || n.read || event.ctrlKey || event.metaKey || event.shiftKey) return
+                event.preventDefault()
+                void update({ action: 'read', ids: [n.id] }).finally(() =>
+                  window.location.assign(destination(n, locale)),
+                )
+              }}
+            >
+              {text.title}
+            </a>
+          )
           return (
             <div key={n.id} className={styles.item}>
               <Checkbox
                 label=""
                 aria-label={(zh ? '选择 ' : 'Select ') + text.title}
                 checked={selected.includes(n.id)}
-                onCheckedChange={v => select(old => (v ? [...old, n.id] : old.filter(x => x !== n.id)))}
+                onCheckedChange={(v) => select((old) => (v ? [...old, n.id] : old.filter((x) => x !== n.id)))}
               />
               <div>
                 <div className={styles.line}>

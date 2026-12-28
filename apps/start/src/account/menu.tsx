@@ -1,3 +1,5 @@
+import { QuestionIcon } from '@phosphor-icons/react/dist/csr/Question'
+import { mainLink } from '../navigation'
 import { restoreFocus } from '../desktop-input'
 import { SignOutIcon } from '@phosphor-icons/react/dist/csr/SignOut'
 import { useEffect, useRef, type ReactNode, type PointerEvent, type RefObject } from 'react'
@@ -97,6 +99,9 @@ export function AccountMenu({ locale, session, profile, trigger, buttonIcon, but
           <button className={styles.item} type="button" ref={account} onClick={() => { onOpenChange(false); onAccount() }}>
             <UserIcon size={17} aria-hidden="true" />{m.account}
           </button>
+          <a className={styles.item} href={mainLink('/support?from=/start/', locale)} target="_blank" rel="noopener noreferrer">
+            <QuestionIcon size={17} aria-hidden="true" />{locale === 'zh' ? '帮助与反馈' : 'Help & feedback'}
+          </a>
           <button className={styles.item} type="button" onClick={() => { popup.current?.focus(); onPreferences() }}>
             <GearIcon size={17} aria-hidden="true" />{m.preferences}
           </button>

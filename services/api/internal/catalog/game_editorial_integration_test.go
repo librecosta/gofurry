@@ -335,7 +335,7 @@ func TestEditorialCandidatesPostgreSQL(t *testing.T) {
 	sites := make([]string, 12)
 	for i := range sites {
 		slug := "site-" + uuid.NewV7().String()
-		id := newPublicID()
+		id := NewPublicID()
 		sites[i] = id
 		rating := "sfw"
 		if i == 1 || i == 3 {
