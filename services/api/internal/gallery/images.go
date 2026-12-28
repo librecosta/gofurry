@@ -65,6 +65,17 @@ func (u *Uploader) Images(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, us
 	for i, row := range rows {
 		ids[i] = row.ID
 	}
+	if raw := c.Query("membership"); raw != "" {
+		album, e := uuid.Parse(raw)
+		if e != nil {
+			return nil, invalid
+		}
+		members, e := q.AlbumMembership(ctx, dbgen.AlbumMembershipParams{Owner: user, Album: album, Images: ids})
+		if e != nil {
+			return nil, e
+		}
+		result["members"] = members
+	}
 	tags, err := imageTags(ctx, q, user, ids)
 	if err != nil {
 		return nil, err

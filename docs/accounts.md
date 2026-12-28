@@ -103,14 +103,9 @@ minute limits supplement these checks. Messages allow 5,000 Unicode
 characters. Each ticket accepts five user replies in ten minutes, three
 for guests. These limits are independent of membership and image quotas.
 
-Send each image as `application/octet-stream` to `POST /api/v1/support/files`.
-Use the returned asset IDs in one message within one hour. Up to five
-static JPEG, PNG or WebP images, 10 MiB each, 25 MiB total, at most 24 MP
-and 16,384 pixels on either axis. Daily staging budgets are 30 files and
-100 MiB per account or eight files and 25 MiB per guest. Configure the
-existing private gallery bucket credential for write, read and delete on
-`support/`. Never expose this prefix via a public CDN. Abandoned objects
-are retried by maintenance. Committed attachments do not enter the gallery.
+Only a signed-in account can upload a screenshot. The browser downsizes a static JPEG, PNG or WebP locally (source up to 25 MiB and 24 MP). It submits one metadata-free WebP per attachment via `POST /api/v1/support/files` as `application/octet-stream`. The API decodes the WebP and rejects metadata, animation, extra chunks, either dimension above 2048 pixels or a file larger than 1 MiB. A message binds at most three ready IDs from the same account within one hour. Each account can stage 10 images and 10 MiB per UTC day with 30 MiB retained, including staging and pending physical removal. This is separate from gallery storage and weekly uploads.
+
+Grant the existing private bucket credential write, read and delete under `support/`. Maintenance retires abandoned uploads after one hour. Resolved tickets with attachments close after seven days without reopening. A closed or cancelled ticket retains its attachments for 30 days. Legacy attached objects get at least 30 days from migration. A reopen before expiry cancels eligibility. At expiry the ticket lock serializes logical removal, further grants stop and message history returns `expired: true`. Retry object deletion on a ten-minute lease and release retained capacity only after successful removal. Preserve text and history.
 
 ### Operations and Feishu
 

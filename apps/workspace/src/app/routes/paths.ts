@@ -2,6 +2,11 @@ export const overviewPath = '/workspace/'
 export const trashPath = '/workspace/trash/'
 export const galleryPath = '/workspace/gallery/'
 
+export const albumsPath = '/workspace/albums/'
+export const sharesPath = '/workspace/shares/'
+export function albumID(path = location.pathname) {
+  return /^\/workspace\/albums\/([a-f0-9-]{36})\/$/.exec(path)?.[1]
+}
 export const settingsPaths = {
   general: '/workspace/settings/',
   gallery: '/workspace/settings/gallery/',
@@ -15,13 +20,22 @@ export function settingsSection(path: string) {
 }
 
 export function isWorkspacePage(path: string) {
-  return path === overviewPath || path === trashPath || path === galleryPath || !!settingsSection(path)
+  return (
+    path === albumsPath ||
+    path === sharesPath ||
+    !!albumID(path) ||
+    path === overviewPath ||
+    path === trashPath ||
+    path === galleryPath ||
+    !!settingsSection(path)
+  )
 }
 
 export function workspaceRedirect(url: URL) {
   const path = url.pathname
   let target: string | undefined
-  if (path === '/workspace' || path === '/workspace/index.html' || path === overviewPath) {
+  if (/^\/workspace\/(albums(?:\/[a-f0-9-]{36})?|shares)$/.test(path)) target = path + '/'
+  else if (path === '/workspace' || path === '/workspace/index.html' || path === overviewPath) {
     target = url.searchParams.has('folder') ? galleryPath : overviewPath
   } else if (path === '/workspace/trash' || path === trashPath + 'index.html') {
     target = trashPath

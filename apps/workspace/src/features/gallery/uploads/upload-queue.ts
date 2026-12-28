@@ -14,6 +14,7 @@ const destinations = [
 ]
 type Intent = {
   status: 'pending'
+  image_id: string
   upload_id: string
   upload_url: string
   expires_at: string
@@ -51,7 +52,11 @@ type State =
   | 'failed'
   | 'cancelled'
   | 'duplicate'
+type ImportOptions = { receipt?: string; album?: string; author?: string; source?: string }
 type Job = {
+  destination?: ImportOptions
+  imageID?: string
+  albumFailed?: boolean
   id: number
   name: string
   privacy: Privacy
@@ -168,7 +173,14 @@ export class UploadQueue {
     this.jobs = this.jobs.filter(job => job.file || job.cleaning)
     this.update()
   }
-  add(files: File[], folder: string | null, privacy: Privacy = 'keep', base?: Picture, prepared?: Prepared) {
+  add(
+    files: File[],
+    folder: string | null,
+    privacy: Privacy = 'keep',
+    base?: Picture,
+    prepared?: Prepared,
+    destination?: ImportOptions,
+  ) {
     if (this.session.signal.aborted) return
     this.jobs = this.jobs.filter(j => j.file || j.cleaning)
     for (const file of files)
@@ -178,6 +190,7 @@ export class UploadQueue {
         privacy,
         base,
         prepared,
+        destination,
         name: file.name,
         folder,
         state: 'queued',
@@ -217,6 +230,21 @@ export class UploadQueue {
       job.folder = folder
       this.completed++
       this.update()
+    }
+  }
+  private async associate(job: Job, id: string) {
+    job.imageID = id
+    if (!job.destination?.album) return
+    try {
+      await write(
+        this.tag,
+        'gallery/albums',
+        'POST',
+        { action: 'add', id: job.destination.album, images: [id] },
+        this.session.signal,
+      )
+    } catch {
+      job.albumFailed = true
     }
   }
   private finish(job: Job) {
@@ -285,6 +313,7 @@ export class UploadQueue {
         })
         signal.throwIfAborted()
         if (prior.status === 'confirmed') {
+          await this.associate(job, job.intent.image_id)
           this.finish(job)
           this.release(job)
           return
@@ -350,6 +379,8 @@ export class UploadQueue {
             'POST',
             {
               original_filename: file.name,
+              import_receipt: job.destination?.receipt,
+              source_url: job.destination?.source || undefined,
               ...(job.base
                 ? { replace_image_id: job.base.id, expected_content_id: job.base.content_id }
                 : { folder_id: job.folder }),
@@ -373,6 +404,10 @@ export class UploadQueue {
             return
           }
           if (data.status === 'duplicate') {
+            if (!data.location || data.location === 'gallery') {
+              await this.associate(job, data.image_id)
+              if (job.destination?.album) this.completed++
+            }
             job.location = data.location
             job.existing = data.image_id
             job.state = 'duplicate'
@@ -409,6 +444,7 @@ export class UploadQueue {
         { receipts: job.receipts },
         signal,
       )
+      await this.associate(job, job.intent!.image_id)
       this.finish(job)
       this.release(job)
     } catch (e) {
@@ -461,4 +497,53 @@ export class UploadQueue {
       }
     }
   }
+}
+
+// One import uses the same local decoder, Edge receipts and atomic confirmation
+// as a device upload. Only the authorized file is passed to the queue.
+export function importPhoto(
+  tag: string,
+  file: File,
+  folder: string | null,
+  options: ImportOptions,
+  signal: AbortSignal,
+) {
+  return new Promise<'saved' | 'existing'>((resolve, reject) => {
+    const queue = new UploadQueue(tag, changed, () => false)
+    let ended = false
+    function cancel() {
+      const job = queue.jobs[0]
+      if (job) void queue.cancel(job)
+      reject(signal.reason)
+    }
+    function changed() {
+      const job = queue.jobs[0]
+      if (ended || !job || !['completed', 'failed', 'duplicate', 'cancelled'].includes(job.state)) return
+      ended = true
+      signal.removeEventListener('abort', cancel)
+      if (job.state === 'failed' || job.state === 'cancelled') {
+        void queue.cancel(job).finally(() => queue.stop())
+        reject(Error(job.error ?? 'failed'))
+        return
+      }
+      queue.stop()
+      if (job.location === 'trash' || job.location === 'pending' || job.albumFailed) {
+        reject(Error(job.albumFailed ? 'album_failed' : job.location))
+        return
+      }
+      if (job.state === 'duplicate') {
+        resolve('existing')
+        return
+      }
+      if (options.author && job.imageID) {
+        write(tag, 'gallery/images/' + job.imageID, 'PATCH', { author_name: options.author }).then(
+          () => resolve('saved'),
+          () => reject(Error('credit_failed')),
+        )
+      } else resolve('saved')
+    }
+    signal.throwIfAborted()
+    signal.addEventListener('abort', cancel, { once: true })
+    queue.add([file], folder, 'keep', undefined, undefined, options)
+  })
 }

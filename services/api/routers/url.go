@@ -2,6 +2,10 @@ package routers
 
 import (
 	"context"
+	"crypto/hmac"
+	json "encoding/json/v2"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
 	"time"
 
 	"github.com/gofiber/fiber/v3"
@@ -37,6 +41,8 @@ func RegisterAccounts(app *fiber.App, s *account.Service, config *platform.Galle
 	if config != nil && config.Storage != nil {
 		uploader = gallery.NewUploader(config)
 	}
+	app.Post("/api/v1/gallery/albums", private, s.WithUser(uploader.Collections))
+	app.Post("/api/v1/gallery/shares", private, s.WithUser(uploader.Collections))
 	const folders = "/api/v1/gallery/folders"
 	app.Get(folders, private, s.WithUser(uploader.List))
 	app.Post(folders, private, s.WithGalleryChange(gallery.Save))
@@ -143,4 +149,34 @@ func RegisterAdvertising(app *fiber.App, visibility fiber.Handler, shared *platf
 	app.Get("/api/v1/advertising", admit, visitor, capacity, visibility, deliver)
 	app.Post("/api/v1/advertising/interactions", limiter.New(limiter.Config{Max: 900, Expiration: time.Minute,
 		KeyGenerator: func(fiber.Ctx) string { return "advertising-interaction" }}), visibility, interaction)
+}
+func RegisterGuest(app *fiber.App, u *gallery.Uploader, pool *pgxpool.Pool, shared *platform.Redis, token string, logger zerolog.Logger) {
+	admit, visitor, capacity := middleware.PublicReadLimit(shared, "shares", token, logger)
+	passwords := limiter.New(limiter.Config{Max: 8, Expiration: time.Minute, KeyGenerator: func(c fiber.Ctx) string { return c.Get("X-GoFurry-Read-Client") }})
+	app.Post("/api/v1/shared", func(c fiber.Ctx) error {
+		c.Set("Cache-Control", "private, no-store")
+		if token == "" || !hmac.Equal([]byte(c.Get("Authorization")), []byte("Bearer "+token)) {
+			return fiber.ErrNotFound
+		}
+		return c.Next()
+	}, admit, visitor, capacity, func(c fiber.Ctx) error {
+		var r gallery.GuestRequest
+		if len(c.Body()) > 2048 || json.Unmarshal(c.Body(), &r, json.RejectUnknownMembers(true)) != nil || !r.Valid() {
+			return fiber.ErrBadRequest
+		}
+		fiber.Locals(c, "guest-request", r)
+		if r.Password != "" {
+			return passwords(c)
+		}
+		return c.Next()
+	}, func(c fiber.Ctx) error {
+		r := fiber.Locals[gallery.GuestRequest](c, "guest-request")
+		ctx, cancel := context.WithTimeout(c.Context(), 6*time.Second)
+		defer cancel()
+		v, e := u.Guest(ctx, dbgen.New(pool), r, c.Get("X-GoFurry-Content-Mode") == "NSFW")
+		if e != nil {
+			return fiber.ErrServiceUnavailable
+		}
+		return c.JSON(v)
+	})
 }

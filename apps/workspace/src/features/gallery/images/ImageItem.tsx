@@ -1,3 +1,5 @@
+import { PhotoTools } from '../../collections/Collections'
+import { albumID } from '../../../app/routes/paths'
 import { Motion, motionFormat } from './Motion'
 import { ShieldIcon } from '@phosphor-icons/react/dist/csr/Shield'
 import { retention } from '../protection'
@@ -25,6 +27,7 @@ export function ImageCommands({
   return (
     <>
       <MenuItem label={organizeText[locale].edit} onClick={() => ops.command('edit', image)} />
+      <PhotoTools ids={[image.id]} member={image.member} />
       <MenuItem label={i.editTags} onClick={() => ops.command('editTags', image)} />
       <MenuItem
         icon={<ShieldIcon />}
@@ -41,7 +44,11 @@ export function ImageCommands({
       />
       <MenuItem label={t.move} onClick={() => ops.command('move', image)} />
       <MenuSeparator />
-      <MenuItem label={t.delete} tone="danger" onClick={() => ops.command('delete', image)} />
+      <MenuItem
+        label={albumID() ? (locale === 'zh' ? '删除原图' : 'Delete original') : t.delete}
+        tone="danger"
+        onClick={() => ops.command('delete', image)}
+      />
     </>
   )
 }
@@ -167,6 +174,7 @@ export const ImageItem = memo(function ImageItem({
       <ListItem
         title={name}
         description={
+          (image.member ? (locale === 'zh' ? '已加入 · ' : 'In album · ') : '') +
           (image.animation ? motionFormat(image, locale) + ' · ' : '') +
           new Date(image.created_at).toLocaleString(locale)
         }
@@ -203,6 +211,7 @@ export const ImageItem = memo(function ImageItem({
         }
       />
       {motion}
+      {image.member && <span className={styles.inAlbum}>{locale === 'zh' ? '已加入' : 'In album'}</span>}
       {mark}
     </>
   )

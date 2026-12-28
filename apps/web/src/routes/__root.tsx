@@ -53,7 +53,7 @@ function MainDocument({ path }: { path: string }) {
   return <Document theme={theme} themePreference={themePreference} locale={locale} publicShell={publicShell}
     contentMode={publicShell ? contentPreference : undefined}>
     <ToastProvider closeLabel={locale === 'zh' ? '关闭通知' : undefined}>
-      {publicShell ? <MainSiteShell pathname={path}><Outlet /></MainSiteShell> : <Outlet />}
+      {publicShell && !path.startsWith('/s/') ? <MainSiteShell pathname={path}><Outlet /></MainSiteShell> : <Outlet />}
       {import.meta.env.DEV && /^\/lab\/ui\/main\/?$/.test(path) && <DocumentScrollGauge label="Page scroll progress" />}
     </ToastProvider>
   </Document>

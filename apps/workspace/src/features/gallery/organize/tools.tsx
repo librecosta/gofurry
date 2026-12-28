@@ -1,3 +1,5 @@
+import { PhotoTools } from '../../collections/Collections'
+import { albumID } from '../../../app/routes/paths'
 import { ShieldIcon } from '@phosphor-icons/react/dist/csr/Shield'
 import { retention } from '../protection'
 import { useRef, useLayoutEffect } from 'react'
@@ -156,6 +158,10 @@ export function Tools({
                   disabled={blocked}
                   onClick={() => ops.command('clean')}
                 />
+                <PhotoTools
+                  ids={selection.rows.map(x => x.id)}
+                  member={selection.rows.every(x => x.member)}
+                />
                 <MenuItem
                   label={locale === 'zh' ? '下载所选图片' : 'Download selected'}
                   disabled={blocked}
@@ -167,7 +173,7 @@ export function Tools({
                 {resizeMenu}
                 <MenuSeparator />
                 <MenuItem
-                  label={labels.delete}
+                  label={albumID() ? (zh ? '删除原图' : 'Delete originals') : labels.delete}
                   tone="danger"
                   disabled={blocked}
                   onClick={() => ops.command('delete')}
@@ -189,20 +195,22 @@ export function Tools({
                 autoComplete="off"
               />
               <FilterPanel {...props} button={filter} compact={small} count={items.length} />
-              <Menu
-                label={text.sort}
-                trigger={
-                  <ToolIcon aria-label={text.sort + ' · ' + text[sort as (typeof sorts)[number]]}>
-                    <SortAscendingIcon />
-                  </ToolIcon>
-                }
-              >
-                <MenuRadioGroup value={sort} onValueChange={v => collection.setSort(v)}>
-                  {sorts.map(key => (
-                    <MenuRadioItem key={key} value={key} label={text[key]} />
-                  ))}
-                </MenuRadioGroup>
-              </Menu>
+              {!albumID() && (
+                <Menu
+                  label={text.sort}
+                  trigger={
+                    <ToolIcon aria-label={text.sort + ' · ' + text[sort as (typeof sorts)[number]]}>
+                      <SortAscendingIcon />
+                    </ToolIcon>
+                  }
+                >
+                  <MenuRadioGroup value={sort} onValueChange={v => collection.setSort(v)}>
+                    {sorts.map(key => (
+                      <MenuRadioItem key={key} value={key} label={text[key]} />
+                    ))}
+                  </MenuRadioGroup>
+                </Menu>
+              )}
             </ToolbarGroup>
             <ToolbarGroup className={styles.commands}>
               {!small && (

@@ -1,3 +1,6 @@
+import { BookOpenIcon } from '@phosphor-icons/react/dist/csr/BookOpen'
+import { LinkIcon } from '@phosphor-icons/react/dist/csr/Link'
+import { albumsPath, sharesPath } from '../../app/routes/paths'
 import { TrashIcon } from '@phosphor-icons/react/dist/csr/Trash'
 import { trashPath } from '../../app/routes/paths'
 import { SquaresFourIcon } from '@phosphor-icons/react/dist/csr/SquaresFour'
@@ -27,6 +30,8 @@ export function Directory({ locale, close }: { locale: Locale; close?: () => voi
         icon={ImagesSquareIcon}
         onClick={event => follow(event, close)}
       />
+      <NavItem icon={BookOpenIcon} label={locale === 'zh' ? '相册' : 'Albums'} href={albumsPath} />
+      <NavItem icon={LinkIcon} label={locale === 'zh' ? '分享管理' : 'Shared links'} href={sharesPath} />
       <NavItem
         current={location.pathname === trashPath}
         href={trashPath}

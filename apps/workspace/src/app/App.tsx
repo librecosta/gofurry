@@ -175,6 +175,7 @@ function Session({
               }
             >
               <GallerySession
+                uid={account.self.uid}
                 tag={account.self.session_tag}
                 refresh={account.refresh}
                 locale={locale}

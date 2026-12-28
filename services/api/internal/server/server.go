@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"github.com/librecosta/gofurry/services/api/internal/gallery"
 	"net"
 	"net/http"
 	"sync"
@@ -208,6 +209,12 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 		accounts.Support = tickets
 	}
 	routers.RegisterAccounts(s.App, accounts, cfg.Gallery)
+	if cfg.Gallery != nil && galleryStore != nil && cfg.Server.WebReadToken != "" {
+		if u := gallery.NewUploader(cfg.Gallery); u != nil {
+			u.ShareDelivery(galleryStore, cfg.Server.WebReadToken)
+			routers.RegisterGuest(s.App, u, pool, shared, cfg.Server.WebReadToken, logger)
+		}
+	}
 	var runCollection sync.Once
 	var collectionWG sync.WaitGroup
 	if cfg.Management != nil {

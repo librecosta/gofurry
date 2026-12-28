@@ -1,0 +1,141 @@
+.page {
+  padding: 0 clamp(14px, 4vw, 64px) 48px;
+  margin: auto;
+  max-width: 1520px;
+  overflow-wrap: anywhere;
+}
+.page > header,
+.bar,
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.page > header {
+  justify-content: space-between;
+  padding: 16px 0;
+}
+.page h1 {
+  font-size: clamp(19px, 3vw, 26px);
+  line-height: 1.35;
+  margin: 0;
+}
+.page small,
+.form small {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--text-secondary);
+}
+.page p {
+  margin: 5px 0;
+  white-space: pre-wrap;
+}
+.bar {
+  padding: 12px 0;
+}
+.bar section {
+  flex: 1 1 200px;
+}
+.gate {
+  width: min(100%, 360px);
+  margin: 18vh auto 0;
+}
+.form,
+.gate {
+  display: grid;
+  gap: 16px;
+}
+.grid {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: start;
+}
+.grid:after {
+  content: '';
+  flex-grow: 10;
+}
+.grid article {
+  position: relative;
+  min-width: 0;
+  max-width: 100%;
+}
+.photo {
+  display: block;
+  padding: 0;
+  cursor: zoom-in;
+  border: none;
+  overflow: hidden;
+  border-radius: 8px;
+  background: color-mix(in srgb, currentColor 6%, transparent);
+  color: inherit;
+  width: 100%;
+  height: clamp(150px, 20vw, 240px);
+}
+.image {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+}
+.image img {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  object-fit: contain;
+}
+.photo img {
+  object-fit: cover;
+}
+.stage {
+  position: relative;
+  overflow: hidden;
+  height: clamp(280px, 68svh, 1000px);
+  background: color-mix(in srgb, currentColor 5%, transparent);
+  border-radius: 12px;
+}
+.stage:fullscreen {
+  background: #13161a;
+}
+.pan,
+.pan > div {
+  height: 100%;
+  width: 100%;
+  touch-action: none;
+  cursor: grab;
+}
+.controls,
+.pick {
+  position: absolute;
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+  bottom: 10px;
+  padding: 4px;
+  gap: 4px;
+  border-radius: 10px;
+  background: var(--surface, #fff);
+  width: max-content;
+  max-width: 100%;
+}
+.pick {
+  inset: 8px auto auto 8px;
+  transform: none;
+  padding: 4px 8px;
+}
+:global([data-theme='dark']) .controls,
+:global([data-theme='dark']) .pick {
+  background: #252832;
+}
+@media (max-width: 540px) {
+  .grid article {
+    flex-basis: 43% !important;
+  }
+  .stage {
+    height: 56svh;
+  }
+  .page > header {
+    padding-bottom: 0;
+  }
+}

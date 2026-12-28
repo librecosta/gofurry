@@ -1,7 +1,7 @@
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
 import { crc32 } from 'node:zlib'
-import { createHash, createHmac, randomUUID } from 'node:crypto'
+import {createCipheriv, randomBytes, createHash, createHmac, randomUUID } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import { Miniflare } from 'miniflare'
 import vector from './gallery-vector.json' with { type: 'json' }
@@ -388,4 +388,32 @@ test('read and download grants cannot follow a different content prefix', async 
   assert.equal((await oldRead.get()).status, 404)
   assert.equal((await nextRead.get()).status, 200)
   assert.equal((await reader(next, true).get()).status, 200)
+})
+test('encrypted share grants strip metadata, bind imports and reject token substitution or expiry',async()=>{
+ const key=createHash('sha256').update('gofurry-share-v1:').update(Buffer.from(vector.key,'base64url')).digest()
+ const path='gallery/'+randomUUID()+'/'+randomUUID()+'/original.jpg'
+ const photo=file('exif6.jpg')
+ const secret=Buffer.from('Copyright, Artist, GPS')
+ const jpeg=Buffer.concat([photo.subarray(0,2),Buffer.from([255,254,0,secret.length+2]),secret,photo.subarray(2)])
+ const bucket=await runtime.getR2Bucket('GALLERY')
+ await bucket.put(path,jpeg)
+ const issue=options=>{
+ const iv=randomBytes(12),cipher=createCipheriv('aes-256-gcm',key,iv)
+ const payload={action:'save',variant:'original',width:32,height:64,until:1760000090,key:path,strip:true,mime:'image/jpeg',bytes:jpeg.length,
+ hash:createHash('sha256').update(jpeg).digest('hex'),...options}
+ return Buffer.concat([iv,cipher.update(JSON.stringify(payload)),cipher.final(),cipher.getAuthTag()]).toString('base64url')
+ }
+ const read=token=>runtime.dispatchFetch('https://edge.example.org/v1/shared',{method:'POST',headers:{Origin:origin,Authorization:'Bearer '+token}})
+ for(const t of [issue({until:1760000000}),issue({})+'AA',vector.tokens.original])assert.equal((await read(t)).status,403)
+ const clean=await read(issue({}))
+ assert.equal(clean.status,200)
+ assert.match(clean.headers.get('Cache-Control'),/no-store/)
+ assert.ok(clean.headers.get('X-Import-Receipt'))
+ const cleaned=Buffer.from(await clean.arrayBuffer())
+ assert.ok(cleaned.length>0&&!cleaned.includes(secret))
+ assert.equal((await read(issue({variant:'preview'}))).status,422)
+ assert.equal((await read(issue({variant:'preview',strip:false}))).status,403)
+ const raw=await read(issue({action:'download',strip:false}))
+ assert.equal(raw.headers.get('X-Import-Receipt'),null)
+ assert.deepEqual(Buffer.from(await raw.arrayBuffer()),jpeg)
 })

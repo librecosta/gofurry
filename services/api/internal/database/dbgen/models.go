@@ -83,6 +83,13 @@ type AdvertisingLive struct {
 	GameEligible interface{} `json:"game_eligible"`
 }
 
+type AlbumMember struct {
+	Owner uuid.UUID `json:"owner"`
+	Album uuid.UUID `json:"album"`
+	Image uuid.UUID `json:"image"`
+	Rank  int64     `json:"rank"`
+}
+
 type AllocatedUid struct {
 	Uid int32 `json:"uid"`
 }
@@ -147,6 +154,18 @@ type CurrentGameAssetMigration struct {
 	Highlight     pgtype.Bool        `json:"highlight"`
 }
 
+type GalleryAlbum struct {
+	ID          uuid.UUID          `json:"id"`
+	Owner       uuid.UUID          `json:"owner"`
+	Name        string             `json:"name"`
+	Description string             `json:"description"`
+	Cover       *uuid.UUID         `json:"cover"`
+	Rank        int64              `json:"rank"`
+	Version     int64              `json:"version"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
+}
+
 type GalleryCleanup struct {
 	ContentID    uuid.UUID          `json:"content_id"`
 	UserID       uuid.UUID          `json:"user_id"`
@@ -198,6 +217,40 @@ type GalleryImageTag struct {
 	UserID  uuid.UUID `json:"user_id"`
 	ImageID uuid.UUID `json:"image_id"`
 	TagID   uuid.UUID `json:"tag_id"`
+}
+
+type GalleryRating struct {
+	Content uuid.UUID `json:"content"`
+	Nsfw    bool      `json:"nsfw"`
+}
+
+type GalleryShare struct {
+	ID              uuid.UUID          `json:"id"`
+	Owner           uuid.UUID          `json:"owner"`
+	Slug            string             `json:"slug"`
+	Version         int64              `json:"version"`
+	Phase           string             `json:"phase"`
+	Kind            string             `json:"kind"`
+	Target          *uuid.UUID         `json:"target"`
+	Sync            bool               `json:"sync"`
+	Title           string             `json:"title"`
+	Description     string             `json:"description"`
+	Nsfw            bool               `json:"nsfw"`
+	PasswordHash    pgtype.Text        `json:"password_hash"`
+	Expires         pgtype.Timestamptz `json:"expires"`
+	Download        string             `json:"download"`
+	Strip           bool               `json:"strip"`
+	AllowSave       bool               `json:"allow_save"`
+	Bulk            bool               `json:"bulk"`
+	IdentityVisible bool               `json:"identity_visible"`
+	Names           bool               `json:"names"`
+	Credits         bool               `json:"credits"`
+	Paths           bool               `json:"paths"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+	Visits          int64              `json:"visits"`
+	Downloads       int64              `json:"downloads"`
+	LastVisit       pgtype.Timestamptz `json:"last_visit"`
 }
 
 type GalleryTag struct {
@@ -908,6 +961,26 @@ type PublicationAction struct {
 	OccurredAt pgtype.Timestamptz `json:"occurred_at"`
 }
 
+type ShareImport struct {
+	Intent  uuid.UUID `json:"intent"`
+	Link    uuid.UUID `json:"link"`
+	Version int64     `json:"version"`
+	Item    uuid.UUID `json:"item"`
+	Pinned  uuid.UUID `json:"pinned"`
+}
+
+type ShareItem struct {
+	Owner   uuid.UUID `json:"owner"`
+	Link    uuid.UUID `json:"link"`
+	Image   uuid.UUID `json:"image"`
+	Pinned  uuid.UUID `json:"pinned"`
+	Alias   uuid.UUID `json:"alias"`
+	Rank    int64     `json:"rank"`
+	Path    []string  `json:"path"`
+	Blocked bool      `json:"blocked"`
+	Present bool      `json:"present"`
+}
+
 type Site struct {
 	ID                       uuid.UUID          `json:"id"`
 	PublicID                 string             `json:"public_id"`
@@ -1334,6 +1407,9 @@ type StoragePolicy struct {
 	LimitBytes  int64  `json:"limit_bytes"`
 	WeeklyBytes int64  `json:"weekly_bytes"`
 	WeeklyFiles int64  `json:"weekly_files"`
+	Links       int32  `json:"links"`
+	Items       int32  `json:"items"`
+	Albums      int32  `json:"albums"`
 }
 
 type StorageReminder struct {
@@ -1390,6 +1466,7 @@ type SupportFile struct {
 	ExpiresAt pgtype.Timestamptz `json:"expires_at"`
 	Removing  bool               `json:"removing"`
 	Removed   bool               `json:"removed"`
+	RetryAt   pgtype.Timestamptz `json:"retry_at"`
 }
 
 type SupportHistory struct {

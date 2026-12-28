@@ -12,8 +12,11 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as LivezRouteImport } from './routes/livez'
 import { Route as ReadyzRouteImport } from './routes/readyz'
 import { Route as RobotsDottxtRouteImport } from './routes/robots[.]txt'
+import { Route as SharedAccessRouteImport } from './routes/shared-access'
+import { Route as SharedMediaRouteImport } from './routes/shared-media'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as LabUiRouteImport } from './routes/lab.ui'
+import { Route as SSlugRouteImport } from './routes/s.$slug'
 import { Route as SearchSuggestionsRouteImport } from './routes/search.suggestions'
 import { Route as Char123LanguageChar125IndexRouteImport } from './routes/{-$language}.index'
 import { Route as Char123LanguageChar125InformationPageRouteImport } from './routes/{-$language}.$informationPage'
@@ -73,6 +76,16 @@ const RobotsDottxtRoute = RobotsDottxtRouteImport.update({
   path: '/robots.txt',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SharedAccessRoute = SharedAccessRouteImport.update({
+  id: '/shared-access',
+  path: '/shared-access',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SharedMediaRoute = SharedMediaRouteImport.update({
+  id: '/shared-media',
+  path: '/shared-media',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
   id: '/sitemap.xml',
   path: '/sitemap.xml',
@@ -81,6 +94,11 @@ const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
 const LabUiRoute = LabUiRouteImport.update({
   id: '/lab/ui',
   path: '/lab/ui',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SSlugRoute = SSlugRouteImport.update({
+  id: '/s/$slug',
+  path: '/s/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SearchSuggestionsRoute = SearchSuggestionsRouteImport.update({
@@ -332,8 +350,11 @@ export interface FileRoutesByFullPath {
   '/livez': typeof LivezRoute
   '/readyz': typeof ReadyzRoute
   '/robots.txt': typeof RobotsDottxtRoute
+  '/shared-access': typeof SharedAccessRoute
+  '/shared-media': typeof SharedMediaRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/lab/ui': typeof LabUiRouteWithChildren
+  '/s/$slug': typeof SSlugRoute
   '/search/suggestions': typeof SearchSuggestionsRoute
   '/{-$language}/$informationPage': typeof Char123LanguageChar125InformationPageRoute
   '/{-$language}/account': typeof Char123LanguageChar125AccountRoute
@@ -382,7 +403,10 @@ export interface FileRoutesByTo {
   '/livez': typeof LivezRoute
   '/readyz': typeof ReadyzRoute
   '/robots.txt': typeof RobotsDottxtRoute
+  '/shared-access': typeof SharedAccessRoute
+  '/shared-media': typeof SharedMediaRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/s/$slug': typeof SSlugRoute
   '/search/suggestions': typeof SearchSuggestionsRoute
   '/{-$language}/$informationPage': typeof Char123LanguageChar125InformationPageRoute
   '/{-$language}/account': typeof Char123LanguageChar125AccountRoute
@@ -432,8 +456,11 @@ export interface FileRoutesById {
   '/livez': typeof LivezRoute
   '/readyz': typeof ReadyzRoute
   '/robots.txt': typeof RobotsDottxtRoute
+  '/shared-access': typeof SharedAccessRoute
+  '/shared-media': typeof SharedMediaRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/lab/ui': typeof LabUiRouteWithChildren
+  '/s/$slug': typeof SSlugRoute
   '/search/suggestions': typeof SearchSuggestionsRoute
   '/{-$language}/$informationPage': typeof Char123LanguageChar125InformationPageRoute
   '/{-$language}/account': typeof Char123LanguageChar125AccountRoute
@@ -484,8 +511,11 @@ export interface FileRouteTypes {
     | '/livez'
     | '/readyz'
     | '/robots.txt'
+    | '/shared-access'
+    | '/shared-media'
     | '/sitemap.xml'
     | '/lab/ui'
+    | '/s/$slug'
     | '/search/suggestions'
     | '/{-$language}/$informationPage'
     | '/{-$language}/account'
@@ -534,7 +564,10 @@ export interface FileRouteTypes {
     | '/livez'
     | '/readyz'
     | '/robots.txt'
+    | '/shared-access'
+    | '/shared-media'
     | '/sitemap.xml'
+    | '/s/$slug'
     | '/search/suggestions'
     | '/{-$language}/$informationPage'
     | '/{-$language}/account'
@@ -583,8 +616,11 @@ export interface FileRouteTypes {
     | '/livez'
     | '/readyz'
     | '/robots.txt'
+    | '/shared-access'
+    | '/shared-media'
     | '/sitemap.xml'
     | '/lab/ui'
+    | '/s/$slug'
     | '/search/suggestions'
     | '/{-$language}/$informationPage'
     | '/{-$language}/account'
@@ -634,8 +670,11 @@ export interface RootRouteChildren {
   LivezRoute: typeof LivezRoute
   ReadyzRoute: typeof ReadyzRoute
   RobotsDottxtRoute: typeof RobotsDottxtRoute
+  SharedAccessRoute: typeof SharedAccessRoute
+  SharedMediaRoute: typeof SharedMediaRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   LabUiRoute: typeof LabUiRouteWithChildren
+  SSlugRoute: typeof SSlugRoute
   SearchSuggestionsRoute: typeof SearchSuggestionsRoute
   Char123LanguageChar125InformationPageRoute: typeof Char123LanguageChar125InformationPageRoute
   Char123LanguageChar125AccountRoute: typeof Char123LanguageChar125AccountRoute
@@ -699,6 +738,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RobotsDottxtRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/shared-access': {
+      id: '/shared-access'
+      path: '/shared-access'
+      fullPath: '/shared-access'
+      preLoaderRoute: typeof SharedAccessRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/shared-media': {
+      id: '/shared-media'
+      path: '/shared-media'
+      fullPath: '/shared-media'
+      preLoaderRoute: typeof SharedMediaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/sitemap.xml': {
       id: '/sitemap.xml'
       path: '/sitemap.xml'
@@ -711,6 +764,13 @@ declare module '@tanstack/react-router' {
       path: '/lab/ui'
       fullPath: '/lab/ui'
       preLoaderRoute: typeof LabUiRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/s/$slug': {
+      id: '/s/$slug'
+      path: '/s/$slug'
+      fullPath: '/s/$slug'
+      preLoaderRoute: typeof SSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/search/suggestions': {
@@ -1068,8 +1128,11 @@ const rootRouteChildren: RootRouteChildren = {
   LivezRoute: LivezRoute,
   ReadyzRoute: ReadyzRoute,
   RobotsDottxtRoute: RobotsDottxtRoute,
+  SharedAccessRoute: SharedAccessRoute,
+  SharedMediaRoute: SharedMediaRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   LabUiRoute: LabUiRouteWithChildren,
+  SSlugRoute: SSlugRoute,
   SearchSuggestionsRoute: SearchSuggestionsRoute,
   Char123LanguageChar125InformationPageRoute:
     Char123LanguageChar125InformationPageRoute,

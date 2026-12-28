@@ -59,7 +59,7 @@ test('private guest credential stays out of URLs and a retry reuses the original
     }
     const data = req.postDataJSON()
     if (data.action === 'view') return r.fulfill({ json: thread })
-    expect(data.files).toHaveLength(1)
+    expect(data.files).toHaveLength(0)
     expect(data.page).toBe('/workspace/gallery/')
     if (!tries++) {
       token = data.token
@@ -71,15 +71,13 @@ test('private guest credential stays out of URLs and a retry reuses the original
   await page.goto('/support?from=' + encodeURIComponent('/workspace/gallery/?token=secret#private'))
   await page.getByLabel('Title', { exact: true }).fill(item.title)
   await page.getByLabel('Description', { exact: true }).fill('Narrow window')
-  await page
-    .locator('form input[type=file]')
-    .setInputFiles({ name: 'example.png', mimeType: 'image/png', buffer: Buffer.from('fixture') })
+  await expect(page.locator('form input[type=file]')).toHaveCount(0)
   const submit = page.getByRole('button', { name: 'Submit feedback' })
   await submit.click()
   await expect(page.getByRole('alert').filter({ hasText: 'Try again' })).toBeVisible()
   await submit.click()
   await expect(page.getByText('Feedback sent #10428')).toBeVisible()
-  expect(uploads).toBe(1)
+  expect(uploads).toBe(0)
   await page.getByRole('link', { name: /View ticket/ }).click()
   await expect(page.getByText('Which browser?')).toBeVisible()
   expect(page.url()).toMatch(/\/support\/tickets\/0123456789abcdef$/)
@@ -100,13 +98,19 @@ test('personal queue and official reply use the signed session', async ({ page }
   )
   await page.route('**/api/v1/me/notifications**', (r) => r.fulfill({ json: { unread: false, items: [] } }))
   let reply = ''
+  await page.route('**/api/v1/support/files', r=>{
+  const data=r.request().postDataBuffer()!
+  expect(data.subarray(8,12).toString()).toBe('WEBP')
+  expect(data.length).toBeLessThanOrEqual(1048576)
+  return r.fulfill({json:{id:'018e8771-f56b-7000-8000-000000000001'}})
+  })
   await page.route('**' + base, (r) => {
     const req = r.request()
     expect(req.headers()['x-gofurry-session']).toEqual('active')
     expect(req.headers()['x-gofurry-guest']).toBeUndefined()
     const data = req.postDataJSON()
     if (data.action === 'reply') {
-      reply = data.body
+      expect(data.files).toHaveLength(1); reply = data.body
       expect(data.revision).toBe(2)
       return r.fulfill({ json: item })
     }
@@ -115,6 +119,8 @@ test('personal queue and official reply use the signed session', async ({ page }
   await page.goto('/zh/support/tickets')
   await page.getByRole('link', { name: /10428/ }).click()
   await expect(page.getByText('GoFurry 官方')).toBeVisible()
+  const png=await page.evaluate(()=>document.createElement('canvas').toDataURL().split(',')[1])
+  await page.locator('form input[type=file]').setInputFiles({name:'screen.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')})
   await page.getByLabel('补充信息', { exact: true }).fill('Chromium')
   await page.getByRole('button', { name: '发送回复' }).click()
   await expect.poll(() => reply).toBe('Chromium')

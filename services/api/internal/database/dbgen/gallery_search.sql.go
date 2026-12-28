@@ -56,45 +56,48 @@ func (q *Queries) GalleryFolderUsage(ctx context.Context, arg GalleryFolderUsage
 
 const galleryImages = `-- name: GalleryImages :one
 WITH matching AS NOT MATERIALIZED (
-SELECT i.id, i.created_at, coalesce(i.taken_at,i.created_at) AS taken, i.original_filename, i.original_bytes FROM gallery_images i
+SELECT am.rank AS ordinal, i.id, i.created_at, coalesce(i.taken_at,i.created_at) AS taken, i.original_filename, i.original_bytes FROM gallery_images i
 JOIN LATERAL (
     SELECT 1 FROM gallery_uploads g
     WHERE g.user_id=i.user_id AND g.image_id=i.id AND g.content_id=i.content_id
-        AND g.state='confirmed' AND g.environment=$10::text LIMIT 1
+        AND g.state='confirmed' AND g.environment=$11::text LIMIT 1
 ) published ON true
-WHERE i.trash_id IS NULL AND i.pending_since IS NULL AND i.user_id=$11
-    AND (NOT $12::boolean OR i.protected)
-    AND ($13::text='all' OR ($13='root' AND i.folder_id IS NULL)
-         OR ($13='folder' AND i.folder_id=$14::uuid))
-    AND ($15::text='' OR gallery_fold(i.author_name)=gallery_fold($15))
-    AND ($16::text='' OR i.source_host=$16)
-    AND ($17::text='' OR i.resources->'original'->>'mime'=$17)
-    AND ($18::text='' OR $18=CASE
+LEFT JOIN album_members am ON am.album=$3::uuid AND am.image=i.id
+WHERE ($3::uuid IS NULL OR am.image IS NOT NULL) AND i.trash_id IS NULL AND i.pending_since IS NULL AND i.user_id=$12
+    AND (NOT $13::boolean OR i.protected)
+    AND ($14::text='all' OR ($14='root' AND i.folder_id IS NULL)
+         OR ($14='folder' AND i.folder_id=$15::uuid))
+    AND ($16::text='' OR gallery_fold(i.author_name)=gallery_fold($16))
+    AND ($17::text='' OR i.source_host=$17)
+    AND ($18::text='' OR i.resources->'original'->>'mime'=$18)
+    AND ($19::text='' OR $19=CASE
         WHEN (i.resources->'original'->>'width')::int > (i.resources->'original'->>'height')::int THEN 'landscape'
         WHEN (i.resources->'original'->>'width')::int < (i.resources->'original'->>'height')::int THEN 'portrait'
         ELSE 'square' END)
-    AND ($19::text=''
-        OR strpos(gallery_fold(i.original_filename),gallery_fold($19))>0
-        OR strpos(gallery_fold(i.author_name),gallery_fold($19))>0
-        OR strpos(gallery_fold(i.source_url),gallery_fold($19))>0
-        OR strpos(gallery_fold(i.source_host),gallery_fold($19))>0
+    AND ($20::text=''
+        OR strpos(gallery_fold(i.original_filename),gallery_fold($20))>0
+        OR strpos(gallery_fold(i.author_name),gallery_fold($20))>0
+        OR strpos(gallery_fold(i.source_url),gallery_fold($20))>0
+        OR strpos(gallery_fold(i.source_host),gallery_fold($20))>0
         OR EXISTS (SELECT FROM gallery_image_tags x JOIN gallery_tags t ON t.user_id=x.user_id AND t.id=x.tag_id
-            WHERE x.user_id=i.user_id AND x.image_id=i.id AND strpos(gallery_fold(t.name),gallery_fold($19))>0))
-    AND (cardinality($20::uuid[])=0 OR
+            WHERE x.user_id=i.user_id AND x.image_id=i.id AND strpos(gallery_fold(t.name),gallery_fold($20))>0))
+    AND (cardinality($21::uuid[])=0 OR
         (SELECT count(*) FROM gallery_image_tags g WHERE g.user_id=i.user_id AND g.image_id=i.id
-            AND g.tag_id=ANY($20::uuid[]))=cardinality($20::uuid[]))
+            AND g.tag_id=ANY($21::uuid[]))=cardinality($21::uuid[]))
 )
 SELECT ARRAY(SELECT i.id FROM matching i
 WHERE (NOT $1::boolean
-        OR ($2::text='newest' AND (i.created_at,i.id)<($3::timestamptz,$4::uuid))
-        OR ($2='taken_desc' AND (i.taken,i.id)<($3,$4))
-        OR ($2='taken_asc' AND (i.taken,i.id)>($3,$4))
-        OR ($2='oldest' AND (i.created_at,i.id)>($3,$4))
-        OR ($2='name_asc' AND (gallery_fold(i.original_filename),i.id)>(gallery_fold($5::text),$4))
-        OR ($2='name_desc' AND (gallery_fold(i.original_filename),i.id)<(gallery_fold($5),$4))
-        OR ($2='size_asc' AND (i.original_bytes,i.id)>($6::bigint,$4))
-        OR ($2='size_desc' AND (i.original_bytes,i.id)<($6,$4)))
+        OR ($2::text='manual' AND i.ordinal>(SELECT cursor_member.rank FROM album_members cursor_member WHERE cursor_member.album=$3 AND cursor_member.image=$4::uuid))
+        OR ($2::text='newest' AND (i.created_at,i.id)<($5::timestamptz,$4::uuid))
+        OR ($2='taken_desc' AND (i.taken,i.id)<($5,$4))
+        OR ($2='taken_asc' AND (i.taken,i.id)>($5,$4))
+        OR ($2='oldest' AND (i.created_at,i.id)>($5,$4))
+        OR ($2='name_asc' AND (gallery_fold(i.original_filename),i.id)>(gallery_fold($6::text),$4))
+        OR ($2='name_desc' AND (gallery_fold(i.original_filename),i.id)<(gallery_fold($6),$4))
+        OR ($2='size_asc' AND (i.original_bytes,i.id)>($7::bigint,$4))
+        OR ($2='size_desc' AND (i.original_bytes,i.id)<($7,$4)))
 ORDER BY
+    CASE WHEN $2='manual' THEN i.ordinal END,
     CASE WHEN $2='taken_desc' THEN i.taken END DESC,
     CASE WHEN $2='taken_asc' THEN i.taken END,
     CASE WHEN $2='newest' THEN i.created_at END DESC,
@@ -105,16 +108,17 @@ ORDER BY
     CASE WHEN $2='size_desc' THEN i.original_bytes END DESC,
     CASE WHEN $2 IN ('taken_desc','newest','name_desc','size_desc') THEN i.id END DESC,
     CASE WHEN $2 IN ('taken_asc','oldest','name_asc','size_asc') THEN i.id END
-LIMIT $8 OFFSET $7::bigint)::uuid[] AS ids,
+LIMIT $9 OFFSET $8::bigint)::uuid[] AS ids,
     count(*) AS total_count, coalesce(sum(m.original_bytes), 0)::bigint AS total_bytes
-FROM matching m WHERE $9::boolean
+FROM matching m WHERE $10::boolean
 `
 
 type GalleryImagesParams struct {
 	Paged         bool               `json:"paged"`
 	Ordering      string             `json:"ordering"`
-	Stamp         pgtype.Timestamptz `json:"stamp"`
+	Album         *uuid.UUID         `json:"album"`
 	Marker        uuid.UUID          `json:"marker"`
+	Stamp         pgtype.Timestamptz `json:"stamp"`
 	Filename      string             `json:"filename"`
 	Bytes         int64              `json:"bytes"`
 	PageOffset    int64              `json:"page_offset"`
@@ -145,8 +149,9 @@ func (q *Queries) GalleryImages(ctx context.Context, arg GalleryImagesParams) (G
 	row := q.db.QueryRow(ctx, galleryImages,
 		arg.Paged,
 		arg.Ordering,
-		arg.Stamp,
+		arg.Album,
 		arg.Marker,
+		arg.Stamp,
 		arg.Filename,
 		arg.Bytes,
 		arg.PageOffset,

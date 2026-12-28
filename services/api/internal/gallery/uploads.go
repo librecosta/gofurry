@@ -215,6 +215,19 @@ func (u *Uploader) Start(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, use
 	if err = q.StartGalleryUpload(ctx, params); err != nil {
 		return nil, err
 	}
+	if req.Import != "" {
+		var t receipt
+		if req.Replace != nil || !u.open(req.Import, &t) || t.Deadline <= time.Now().Unix() || t.Digest != req.Original.SHA256 {
+			return nil, changed
+		}
+		n, err := q.AttachImport(ctx, dbgen.AttachImportParams{Intent: g.UploadID, Link: t.Link, Revision: t.Revision, Item: t.Item, Pinned: t.Pinned})
+		if err != nil {
+			return nil, err
+		}
+		if n != 1 {
+			return nil, changed
+		}
+	}
 	tokens := make(map[string]string, 3)
 	for variant, r := range manifest {
 		tokens[variant] = u.sign(g, variant, r)

@@ -1,3 +1,5 @@
+import { Collections, CollectionHome } from '../collections/Collections'
+import { albumsPath, sharesPath } from '../../app/routes/paths'
 import { ToastProvider } from '../../ui/feedback/Toast'
 import type { BrowseMemory } from './images/images'
 import { settingsSection, trashPath } from '../../app/routes/paths'
@@ -15,6 +17,7 @@ import { sessionError, useGallery } from './folders/folders'
 import { useUploads } from './uploads/uploads'
 
 type Props = {
+  uid: number
   locale: Locale
   scrollBehavior: ScrollBehavior
   tag: string
@@ -69,7 +72,15 @@ export default function GallerySession({
       label={props.locale === 'zh' ? '图库通知' : 'Gallery notifications'}
       closeLabel={props.locale === 'zh' ? '关闭' : 'Close'}
     >
-      <GalleryPage {...props} memory={memory} queue={queue} />
+      <Collections
+        key={location.pathname}
+        tag={props.tag}
+        uid={props.uid}
+        locale={props.locale}
+        revision={queue?.completed ?? 0}
+      >
+        <GalleryPage {...props} memory={memory} queue={queue} />
+      </Collections>
     </ToastProvider>
   ) : null
 }
@@ -100,14 +111,18 @@ function GalleryPage({
             <Library compact={compact} expand={expand} gallery={gallery} locale={locale} close={close} />
           </>
         ),
-        <Gallery
-          scrollBehavior={scrollBehavior}
-          gallery={gallery}
-          locale={locale}
-          queue={queue}
-          memory={memory}
-          error={drag.error}
-        />,
+        location.pathname === albumsPath || location.pathname === sharesPath ? (
+          <CollectionHome />
+        ) : (
+          <Gallery
+            scrollBehavior={scrollBehavior}
+            gallery={gallery}
+            locale={locale}
+            queue={queue}
+            memory={memory}
+            error={drag.error}
+          />
+        ),
         drag.peek,
         <Storage queue={queue} locale={locale} />,
       )}

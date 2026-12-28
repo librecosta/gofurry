@@ -157,3 +157,13 @@
   font: var(--font-body);
   padding-block: var(--gap-4);
 }
+.inAlbum {
+  position: absolute;
+  inset-inline-start: var(--gap-8);
+  inset-block-start: var(--gap-8);
+  background: var(--canvas);
+  padding: 2px 5px;
+  font-size: 12px;
+  border-radius: var(--radius-sm);
+  pointer-events: none;
+}

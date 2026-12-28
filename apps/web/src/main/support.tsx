@@ -12,6 +12,7 @@ import {
   categories,
   states,
   checkFiles,
+  screenshot,
   credential,
   explain,
   fromPage,
@@ -97,7 +98,7 @@ function Content({ session, mode, id }: { session?: string; mode: Mode; id: stri
     return (
       <form
         className={styles.form}
-        onSubmit={(e) => {
+        onSubmit={e => {
           e.preventDefault()
           setGuest(code.trim())
           prompt(false)
@@ -109,7 +110,7 @@ function Content({ session, mode, id }: { session?: string; mode: Mode; id: stri
           label={i ? 'Private ticket code' : '游客私密查询码'}
           value={code}
           required
-          onChange={(e) => setCode(e.target.value)}
+          onChange={e => setCode(e.target.value)}
         />
         <div className={styles.line}>
           <Button type="submit">{i ? 'View ticket' : '查看工单'}</Button>
@@ -147,15 +148,15 @@ function useView<T>(auth: Auth, criteria: object) {
   useEffect(() => {
     const controller = new AbortController()
     ask<T>({ session, guest }, { action: 'view', ...JSON.parse(query) }, controller.signal)
-      .then((data) => {
+      .then(data => {
         if (!controller.signal.aborted) setResult({ query, data })
       })
-      .catch((error) => {
+      .catch(error => {
         if (!controller.signal.aborted) setResult({ query, error })
       })
     return () => controller.abort()
   }, [query, session, guest, version])
-  return { ...(query === result?.query ? result : {}), reload: () => refresh((v) => v + 1) }
+  return { ...(query === result?.query ? result : {}), reload: () => refresh(v => v + 1) }
 }
 function Pager({ page, more, go }: { page: number; more: boolean; go: (n: number) => void }) {
   const { i } = useLabels()
@@ -198,7 +199,7 @@ function Tickets({ session }: { session: string }) {
     <>
       <form
         className={styles.pair}
-        onSubmit={(e) => {
+        onSubmit={e => {
           e.preventDefault()
           go(1)
           search(term)
@@ -215,7 +216,7 @@ function Tickets({ session }: { session: string }) {
             waiting: states.waiting,
             done: ['已解决、关闭或取消', 'Completed'],
           })}
-          onValueChange={(v) => {
+          onValueChange={v => {
             setStatus(v || 'all')
             go(1)
           }}
@@ -226,7 +227,7 @@ function Tickets({ session }: { session: string }) {
           placeholder={i ? 'Title or number, press Enter' : '按标题或编号搜索，回车确认'}
           value={term}
           clearLabel={i ? 'Clear' : '清空'}
-          onValueChange={(v) => {
+          onValueChange={v => {
             setTerm(v)
             if (!v) {
               search('')
@@ -242,7 +243,7 @@ function Tickets({ session }: { session: string }) {
           {!data.items.length && (
             <p className={styles.muted}>{i ? 'No matching tickets' : '暂无符合条件的工单'}</p>
           )}
-          {data.items.map((t) => (
+          {data.items.map(t => (
             <a key={t.id} href={list + '/' + t.id} className={styles.item}>
               <div className={styles.actions}>
                 <strong>
@@ -341,6 +342,7 @@ function Composer({ auth, ticket, done }: { auth: Auth; ticket?: Detail; done?: 
     return () => window.removeEventListener('beforeunload', protect)
   }, [receipt, body, files, title])
   function add(next: FileList) {
+    if (!auth.session) return
     if (busy) return
     try {
       const combined = files.concat(Array.from(next))
@@ -362,7 +364,7 @@ function Composer({ auth, ticket, done }: { auth: Auth; ticket?: Detail; done?: 
       for (const file of files) {
         let id = uploaded.current.get(file)
         if (!id) {
-          id = (await ask<{ id: string }>(auth, file, controller.signal)).id
+          id = (await ask<{ id: string }>(auth, await screenshot(file), controller.signal)).id
           uploaded.current.set(file, id)
         }
         ids.push(id)
@@ -398,14 +400,14 @@ function Composer({ auth, ticket, done }: { auth: Auth; ticket?: Detail; done?: 
   return (
     <form
       className={styles.form}
-      onSubmit={(e) => {
+      onSubmit={e => {
         e.preventDefault()
         void submit()
       }}
-      onDragOver={(e) => {
+      onDragOver={e => {
         if (e.dataTransfer.types.includes('Files')) e.preventDefault()
       }}
-      onDrop={(e) => {
+      onDrop={e => {
         e.preventDefault()
         add(e.dataTransfer.files)
       }}
@@ -418,14 +420,14 @@ function Composer({ auth, ticket, done }: { auth: Auth; ticket?: Detail; done?: 
               disabled={busy}
               options={options(categories)}
               value={type}
-              onValueChange={(v) => choose(v || 'bug')}
+              onValueChange={v => choose(v || 'bug')}
             />
             <TextField
               required
               label={i ? 'Title' : '标题'}
               value={title}
               disabled={busy}
-              onChange={(e) => setTitle(e.target.value)}
+              onChange={e => setTitle(e.target.value)}
               maxLength={150}
             />
           </div>
@@ -434,7 +436,7 @@ function Composer({ auth, ticket, done }: { auth: Auth; ticket?: Detail; done?: 
             placeholder="/workspace/gallery/"
             value={page}
             disabled={busy}
-            onChange={(e) => setPage(e.target.value)}
+            onChange={e => setPage(e.target.value)}
           />
         </>
       )}
@@ -445,54 +447,56 @@ function Composer({ auth, ticket, done }: { auth: Auth; ticket?: Detail; done?: 
         rows={ticket ? 4 : 7}
         disabled={busy}
         value={body}
-        onChange={(e) => setBody(e.target.value)}
+        onChange={e => setBody(e.target.value)}
       />
-      <div className={styles.attach}>
-        <input
-          type="file"
-          multiple
-          hidden
-          ref={picker}
-          accept="image/jpeg,image/png,image/webp"
-          onChange={(e) => {
-            if (e.target.files) add(e.target.files)
-            e.target.value = ''
-          }}
-        />
-        <div className={styles.line}>
-          <Button
-            variant="secondary"
-            size="compact"
-            disabled={busy || files.length >= 5}
-            onClick={() => picker.current?.click()}
-          >
-            {i ? 'Add images' : '添加图片'}
-          </Button>
-          <small>
-            {i
-              ? 'Or drop up to 5 JPEG, PNG or WebP images here. 10 MiB each, 25 MiB total.'
-              : '或拖入最多 5 张静态 JPEG、PNG、WebP。单张 10 MiB，合计 25 MiB。'}
-          </small>
-        </div>
-        {files.map((f, n) => (
-          <div key={n} className={styles.file}>
-            <span>
-              {f.name} · {(f.size / 1024 ** 2).toFixed(2)} MiB
-            </span>
+      {auth.session && (
+        <div className={styles.attach}>
+          <input
+            type="file"
+            multiple
+            hidden
+            ref={picker}
+            accept="image/jpeg,image/png,image/webp"
+            onChange={e => {
+              if (e.target.files) add(e.target.files)
+              e.target.value = ''
+            }}
+          />
+          <div className={styles.line}>
             <Button
+              variant="secondary"
               size="compact"
-              disabled={busy}
-              variant="ghost"
-              onClick={() => {
-                uploaded.current.delete(f)
-                setFiles(files.filter((_, j) => j !== n))
-              }}
+              disabled={busy || files.length >= 3}
+              onClick={() => picker.current?.click()}
             >
-              {i ? 'Remove' : '移除'}
+              {i ? 'Add images' : '添加图片'}
             </Button>
+            <small>
+              {i
+                ? 'Drop up to 3 screenshots. Compressed locally to WebP, up to 2048 px and 1 MiB each.'
+                : '或拖入最多 3 张截图。本地压缩为 WebP，最长边 2048 px，每张最多 1 MiB。'}
+            </small>
           </div>
-        ))}
-      </div>
+          {files.map((f, n) => (
+            <div key={n} className={styles.file}>
+              <span>
+                {f.name} · {(f.size / 1024 ** 2).toFixed(2)} MiB
+              </span>
+              <Button
+                size="compact"
+                disabled={busy}
+                variant="ghost"
+                onClick={() => {
+                  uploaded.current.delete(f)
+                  setFiles(files.filter((_, j) => j !== n))
+                }}
+              >
+                {i ? 'Remove' : '移除'}
+              </Button>
+            </div>
+          ))}
+        </div>
+      )}
       {error && <div role="alert">{error}</div>}
       <div className={styles.line}>
         <Button
@@ -639,7 +643,7 @@ function Thread({ auth, id, reset }: { auth: Auth; id: string; reset: () => void
       {data.history
         .slice()
         .reverse()
-        .map((h) => (
+        .map(h => (
           <article key={h.id} className={styles.item}>
             <div className={styles.line}>
               {h.official ? (
@@ -658,9 +662,13 @@ function Thread({ auth, id, reset }: { auth: Auth; id: string; reset: () => void
             {h.body && <p>{h.body}</p>}
             {h.files.length > 0 && (
               <div className={styles.files}>
-                {h.files.map((f) => (
-                  <Attachment key={f.id} auth={auth} asset={f.id} id={id} />
-                ))}
+                {h.files.map(f =>
+                  f.expired ? (
+                    <span key={f.id}>{i ? 'Attachment expired' : '附件已过期'}</span>
+                  ) : (
+                    <Attachment key={f.id} auth={auth} asset={f.id} id={id} />
+                  ),
+                )}
               </div>
             )}
           </article>

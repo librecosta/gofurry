@@ -1,3 +1,4 @@
+import { TextField } from '../../../ui/fields/TextField'
 import { PrivacyField } from './PrivacyField'
 import type { Privacy } from './privacy'
 import { useGalleryPreferences } from '../../../i18n/galleryPreferences'
@@ -72,6 +73,8 @@ const copy = {
 }
 
 type Props = {
+  album?: string
+  createFolder?: (name: string, parent: string | null) => Promise<string>
   locale: Locale
   tree: FolderTree
   initialFolder: string | null
@@ -92,6 +95,8 @@ function Thumbnail({ blob }: { blob: Blob }) {
 }
 
 export function UploadReviewDialog({
+  album,
+  createFolder,
   locale,
   tree,
   initialFolder,
@@ -106,6 +111,9 @@ export function UploadReviewDialog({
   const next = useRef(initialFiles.length)
   const [entries, setEntries] = useState<Entry[]>(() => initialFiles.map((file, id) => ({ file, id })))
   const { over, handlers } = useFileDrop(true, append)
+  const [newName, rename] = useState(''),
+    [creating, create] = useState(false),
+    [createError, problem] = useState(false)
   const [target, setTarget] = useState(initialFolder ?? root)
   const input = useRef<HTMLInputElement>(null)
   const submitted = useRef(false)
@@ -168,7 +176,11 @@ export function UploadReviewDialog({
           <Button variant="ghost" onClick={onClose}>
             {labels.cancel}
           </Button>
-          <Button variant="primary" disabled={!!pending || !ready.length || !valid} onClick={submit}>
+          <Button
+            variant="primary"
+            disabled={creating || !!pending || !ready.length || !valid}
+            onClick={submit}
+          >
             {text.upload} ({ready.length})
           </Button>
         </>
@@ -182,6 +194,42 @@ export function UploadReviewDialog({
           locale={locale}
           onChange={setTarget}
         />
+        {album && (
+          <>
+            <strong>
+              {locale === 'zh' ? '加入相册 · ' : 'Album · '}
+              {album}
+            </strong>
+            <div>
+              <TextField
+                label={locale === 'zh' ? '新建子文件夹' : 'New subfolder'}
+                value={newName}
+                onChange={e => rename(e.target.value)}
+              />
+              <Button
+                size="sm"
+                disabled={!newName.trim() || !valid || creating}
+                onClick={async () => {
+                  create(true)
+                  problem(false)
+                  try {
+                    setTarget(await createFolder!(newName.trim(), target === root ? null : target))
+                    rename('')
+                  } catch {
+                    problem(true)
+                  } finally {
+                    create(false)
+                  }
+                }}
+              >
+                {locale === 'zh' ? '新建' : 'Create'}
+              </Button>
+              {createError && (
+                <span role="alert">{locale === 'zh' ? '无法创建文件夹' : 'Could not create folder'}</span>
+              )}
+            </div>
+          </>
+        )}
         <PrivacyField locale={locale} value={privacy} onChange={setPrivacy} />
         {privacy !== 'keep' &&
           ready.some(row => ['image/avif', 'image/heic', 'image/bmp'].includes(row.mime ?? '')) && (

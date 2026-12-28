@@ -94,3 +94,9 @@ Use Download selected or Export folder for original files and JSON metadata. Sin
 - `/workspace/settings/data/` shows protected usage, exports and any active overage plan. The gallery still accepts `/workspace/gallery/?protected=true` and supports protection in the item menu, selection menu and Inspector. Folder menus act on current contents. The [account policy](gallery-storage.md#protection-and-overage) applies across devices.
 
 Only device preferences enter local storage. The active signed session can keep the last gallery query and position in memory during a settings visit. Changing accounts discards the snapshot.
+
+## Albums and links
+
+`/workspace/albums/` and `/workspace/albums/{id}/` use the gallery's browser, selection, preview and upload queue. The picker opens the existing gallery in membership mode. Album uploads remember a real folder per account, independently of visitor saves. If a file already exists, add the normal image without moving it. An unavailable duplicate stays in its existing lifecycle state.
+
+Use `/workspace/shares/` to inspect links, confirm changed content and adjust grants. QR codes encode only the URL locally. Passwords are available for copying only at creation or reset. The visitor page supports bounded ZIP volumes with an explicit next-volume action. Saving creates independent copies through the recipient browser. See [gallery storage](gallery-storage.md) for policy and grant lifetimes.

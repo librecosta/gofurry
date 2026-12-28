@@ -1,3 +1,4 @@
+import {shareMedia} from '../../../packages/browser/share-media'
 import { readGallery } from './read'
 import { gallery, type GalleryEnv } from './gallery'
 import { verify } from './authorization'
@@ -66,9 +67,10 @@ export default {
     }
     const url = new URL(request.url)
     if (url.pathname.startsWith('/v1/gallery/')) return readGallery(request, url, env)
+    const sharing=url.pathname==='/v1/shared'
     const isGallery = url.pathname === '/v1/uploads/gallery'
     const method = isGallery ? 'PUT' : 'POST'
-    if ((!isGallery && url.pathname !== '/v1/uploads/avatar') || url.search) return fail(404, 'not_found')
+    if ((!sharing && !isGallery && url.pathname !== '/v1/uploads/avatar') || url.search) return fail(404, 'not_found')
     const origin = request.headers.get('Origin')
     if (!origin || !env.ALLOWED_ORIGINS?.split(',').some(item => item.trim() === origin))
       return fail(403, 'invalid_origin')
@@ -91,6 +93,10 @@ export default {
       return fail(405, 'method_not_allowed')
     }
     try {
+      if(sharing)return await shareMedia(request,headers,env.GALLERY_SIGNING_KEY,false,async key=>{
+ const obj=await env.GALLERY.get(key)
+ return obj?new Response(obj.body,{headers:{'Content-Length':String(obj.size)}}):new Response(null,{status:404})
+ })
       if (isGallery) return await gallery(request, env, headers)
       const upload = await verify(
         request.headers.get('Authorization'),

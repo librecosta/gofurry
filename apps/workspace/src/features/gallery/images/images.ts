@@ -1,3 +1,4 @@
+import { albumID } from '../../../app/routes/paths'
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { AccountError, write } from '@gofurry/account/client'
 import type { ImageLinks } from './ImageLinks'
@@ -12,6 +13,7 @@ import { initialFilters, useLibrary, useSelection } from '../organize/organize'
 
 export type Link = { url: string; expires_at: string }
 export type Picture = {
+  member?: boolean
   animation?: import('@gofurry/browser/gallery-image').Motion | null
   taken_at?: string | null
   camera_local?: boolean
@@ -110,6 +112,10 @@ export function useImages(
   const scope = params.toString()
   const filtered = !!scope
   if (sort !== 'newest') params.set('sort', sort)
+  const album = albumID(),
+    collect = new URLSearchParams(location.search).get('collect')
+  if (album) params.set('album', album)
+  if (collect) params.set('membership', collect)
   const queryKey = params.toString()
   const [selected, show] = useState<string>()
   const [activeID, activate] = useState<string | undefined>(restored?.active)
@@ -249,7 +255,10 @@ export function useImages(
   }, [queryKey, tag, current, revision, refreshID, size, paged])
   useLayoutEffect(() => {
     function back() {
-      if (location.pathname !== galleryPath || new URLSearchParams(location.search).get('folder') !== current)
+      if (
+        (!albumID() && location.pathname !== galleryPath) ||
+        new URLSearchParams(location.search).get('folder') !== current
+      )
         return
       if (protectedOnly() !== !!filters.protected) {
         applyFilters({ ...filters, protected: protectedOnly() ? 'true' : '' })

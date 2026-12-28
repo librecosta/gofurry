@@ -39,6 +39,7 @@ type metadata struct {
 }
 
 type uploadRequest struct {
+	Import    string     `json:"import_receipt,omitempty"`
 	Replace   *uuid.UUID `json:"replace_image_id"`
 	Base      *uuid.UUID `json:"expected_content_id"`
 	Taken     *time.Time `json:"taken_at"`

@@ -1,5 +1,13 @@
 import { useEffect, useState, type MouseEvent } from 'react'
-import { trashPath, galleryPath, isWorkspacePage, settingsSection } from './paths'
+import {
+  albumsPath,
+  sharesPath,
+  albumID,
+  trashPath,
+  galleryPath,
+  isWorkspacePage,
+  settingsSection,
+} from './paths'
 export { overviewPath, galleryPath } from './paths'
 
 export function follow(event: MouseEvent<HTMLAnchorElement>, close?: () => void) {
@@ -27,10 +35,13 @@ function route(visited = false) {
     ? 'settings'
     : location.pathname === trashPath
       ? 'trash'
-      : location.pathname === galleryPath
+      : location.pathname === galleryPath ||
+          location.pathname === albumsPath ||
+          location.pathname === sharesPath ||
+          !!albumID()
         ? 'gallery'
         : 'overview'
-  return { page, section, visited: visited || page === 'gallery' } as const
+  return { path: location.pathname, page, section, visited: visited || page === 'gallery' } as const
 }
 export function useRoute() {
   const [current, setRoute] = useState(() => route())
@@ -38,7 +49,9 @@ export function useRoute() {
     function read() {
       setRoute(previous => {
         const next = route(previous.visited)
-        return next.page === previous.page && next.section === previous.section ? previous : next
+        return next.path === previous.path && next.page === previous.page && next.section === previous.section
+          ? previous
+          : next
       })
     }
     window.addEventListener('popstate', read)

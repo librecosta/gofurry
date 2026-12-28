@@ -1,8 +1,10 @@
 package gallery
 
 import (
+	"crypto/cipher"
 	"encoding/base64"
 	"fmt"
+	"github.com/librecosta/gofurry/services/api/internal/storage"
 	"time"
 	"uuid"
 
@@ -15,6 +17,8 @@ const (
 )
 
 type Uploader struct {
+	box         cipher.AEAD
+	dev         *storage.Store
 	environment string
 	key         []byte
 }

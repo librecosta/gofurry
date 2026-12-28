@@ -313,6 +313,10 @@ test('desktop rail keeps its geometry and preference across routes, refresh and 
   await page.keyboard.press('Shift+Tab')
   await expect(sidebar.getByRole('link',{name:'Trash'})).toBeFocused()
   await page.keyboard.press('Shift+Tab')
+  await expect(sidebar.getByRole('link',{name:'Shared links'})).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+  await expect(sidebar.getByRole('link',{name:'Albums'})).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
   await expect(gallery).toBeFocused()
   await expect(page.getByRole('tooltip')).toHaveText('Private gallery')
   await page.keyboard.press('Escape')
@@ -1106,4 +1110,59 @@ test('trash header sorts by deletion, preserves empty searches and fits the cont
     expect((await search.boundingBox())!.width).toBeGreaterThan(50)
     expect(await main.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
   }
+})
+
+test('albums and private links share a compact navigation and produce a local QR', async ({page})=>{
+ await page.route(me,r=>r.fulfill({json:profile}))
+ await page.addInitScript(()=>localStorage.setItem('gofurry.cookieNotice','seen'))
+ const id='018e8771-f56b-7000-8000-000000000002'
+ const album={id,version:1,name:'Winter trip',total:3,updated_at:new Date().toISOString()}
+ await page.route('**/api/v1/gallery/albums',r=>r.fulfill({json:{albums:[album],limit:20}}))
+ let creates=0
+ await page.route('**/api/v1/gallery/shares',r=>{
+ const body=r.request().postDataJSON()
+ if(body.action==='list')return r.fulfill({json:{links:[{...body,id,kind:'album',title:'Winter trip',total:3,status:'active',download:'view',visits:1,downloads:0,version:2}],used:1,limit:50,max:100}})
+ expect(body.target).toBe(id)
+ expect(body.sync).toBe(true)
+ expect(body.options).toMatchObject({download:'view',nsfw:false,allow_save:false,identity_visible:false,names:false,credits:false,strip:true})
+ creates++
+ return r.fulfill({json:{slug:'a'.repeat(52),expires:null}})
+ })
+ await page.goto('/workspace/albums/')
+ await page.getByRole('link',{name:'Winter trip'}).click()
+ await expect(page.getByRole('heading',{name:/Winter trip/})).toBeVisible()
+ await button(page,'Album actions').click()
+ await page.getByRole('menuitem',{name:'Share album'}).click()
+ const dialog=page.getByRole('dialog')
+ await expect(dialog.getByRole('button',{name:'Create link'})).toBeDisabled()
+ await dialog.getByRole('combobox',{name:'Highest content rating'}).click()
+ await page.getByRole('option',{name:'SFW',exact:true}).click()
+ await dialog.getByRole('button',{name:'Create link'}).click()
+ await expect(dialog.locator('canvas')).toBeVisible()
+ expect(creates).toBe(1)
+ await page.keyboard.press('Escape')
+ await page.getByRole('link',{name:'Shared links'}).click()
+ await expect(page.getByText('Winter trip')).toBeVisible()
+})
+
+test('private visitor SSR and password challenge never preload media',async({page})=>{
+ let count=0
+ await page.route('**/shared-access',r=>{
+ const {password}=r.request().postDataJSON()
+ return r.fulfill({json:password==='correct'?{items:[],total:0,download:'view',title:'Garden'}:{gate:password?'wrong':'password'}})
+ })
+ page.on('request',r=>{if(r.url().includes('shared-media'))count++})
+ const doc=await page.goto('/s/'+'a'.repeat(52))
+ expect(doc?.headers()['cache-control']).toContain('no-store')
+ expect(doc?.headers()['referrer-policy']).toBe('no-referrer')
+ expect(doc?.headers()['x-robots-tag']).toContain('noindex')
+ expect(await doc!.text()).not.toContain('Garden')
+ await page.getByLabel('Password',{exact:true}).fill('incorrect')
+ await button(page,'Continue').click()
+ await expect(page.getByText('Incorrect password.')).toBeVisible()
+ await page.getByLabel('Password',{exact:true}).fill('correct')
+ await button(page,'Continue').click()
+ await expect(page.getByText('Garden')).toBeVisible()
+ expect(count).toBe(0)
+ expect(page.url()).not.toContain('correct')
 })

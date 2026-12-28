@@ -1,3 +1,4 @@
+import { CollectionNav } from '../../collections/Collections'
 import { useContext, useMemo, useRef } from 'react'
 import { FolderIcon } from '@phosphor-icons/react/dist/csr/Folder'
 import { FolderOpenIcon } from '@phosphor-icons/react/dist/csr/FolderOpen'
@@ -61,8 +62,9 @@ export function Library(props: FolderProps & { compact: boolean; expand?: () => 
         label={text.all}
         count={gallery.usage?.total.total_count.toLocaleString(locale)}
         icon={ImagesSquareIcon}
-        current={current === null}
+        current={current === null && location.pathname.includes('/gallery/')}
       />
+      <CollectionNav locale={locale} />
       <NavSectionHeader
         title={text.folders}
         action={

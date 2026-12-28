@@ -43,6 +43,7 @@ func validText(s string, limit int) bool {
 // offsets are not cursor scope. Existing signed boundaries remain usable.
 func cursorScope(p dbgen.GalleryImagesParams) ([]byte, error) {
 	return json.Marshal(struct {
+		Album         *uuid.UUID         `json:"album,omitempty"`
 		ProtectedOnly bool               `json:"protected,omitempty"`
 		Owner         uuid.UUID          `json:"owner"`
 		Environment   string             `json:"environment"`
@@ -61,7 +62,7 @@ func cursorScope(p dbgen.GalleryImagesParams) ([]byte, error) {
 		Filename      string             `json:"filename"`
 		Bytes         int64              `json:"bytes"`
 		PageSize      int32              `json:"page_size"`
-	}{ProtectedOnly: p.ProtectedOnly, Owner: p.Owner, Environment: p.Environment, Scope: p.Scope, Folder: p.Folder, Author: p.Author, Host: p.Host, Mime: p.Mime, Direction: p.Direction, Term: p.Term, Tags: p.Tags, Ordering: p.Ordering, PageSize: p.PageSize})
+	}{Album: p.Album, ProtectedOnly: p.ProtectedOnly, Owner: p.Owner, Environment: p.Environment, Scope: p.Scope, Folder: p.Folder, Author: p.Author, Host: p.Host, Mime: p.Mime, Direction: p.Direction, Term: p.Term, Tags: p.Tags, Ordering: p.Ordering, PageSize: p.PageSize})
 }
 
 func positive(raw string) (int64, error) {
@@ -86,6 +87,14 @@ func (u *Uploader) search(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, us
 		!slices.Contains([]string{"newest", "oldest", "name_asc", "name_desc", "size_asc", "size_desc", "taken_desc", "taken_asc"}, p.Ordering) ||
 		!slices.Contains([]string{"", "landscape", "portrait", "square"}, p.Direction) || (p.Mime != "" && extensions[p.Mime] == "") {
 		return nil, nil, invalid
+	}
+	if album := c.Query("album"); album != "" {
+		id, e := uuid.Parse(album)
+		if e != nil {
+			return nil, nil, invalid
+		}
+		p.Album = &id
+		p.Ordering = "manual"
 	}
 	p.PageSize = int32(size + 1)
 	if args.Has("protected") {

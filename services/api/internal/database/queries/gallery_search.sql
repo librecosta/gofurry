@@ -2,13 +2,14 @@
 -- Share one predicate and snapshot. Inline the two scans so pages without
 -- statistics can still use the keyset indexes and stop at the limit.
 WITH matching AS NOT MATERIALIZED (
-SELECT i.id, i.created_at, coalesce(i.taken_at,i.created_at) AS taken, i.original_filename, i.original_bytes FROM gallery_images i
+SELECT am.rank AS ordinal, i.id, i.created_at, coalesce(i.taken_at,i.created_at) AS taken, i.original_filename, i.original_bytes FROM gallery_images i
 JOIN LATERAL (
     SELECT 1 FROM gallery_uploads g
     WHERE g.user_id=i.user_id AND g.image_id=i.id AND g.content_id=i.content_id
         AND g.state='confirmed' AND g.environment=sqlc.arg(environment)::text LIMIT 1
 ) published ON true
-WHERE i.trash_id IS NULL AND i.pending_since IS NULL AND i.user_id=sqlc.arg(owner)
+LEFT JOIN album_members am ON am.album=sqlc.narg(album)::uuid AND am.image=i.id
+WHERE (sqlc.narg(album)::uuid IS NULL OR am.image IS NOT NULL) AND i.trash_id IS NULL AND i.pending_since IS NULL AND i.user_id=sqlc.arg(owner)
     AND (NOT sqlc.arg(protected_only)::boolean OR i.protected)
     AND (sqlc.arg(scope)::text='all' OR (sqlc.arg(scope)='root' AND i.folder_id IS NULL)
          OR (sqlc.arg(scope)='folder' AND i.folder_id=sqlc.arg(folder)::uuid))
@@ -32,6 +33,7 @@ WHERE i.trash_id IS NULL AND i.pending_since IS NULL AND i.user_id=sqlc.arg(owne
 )
 SELECT ARRAY(SELECT i.id FROM matching i
 WHERE (NOT sqlc.arg(paged)::boolean
+        OR (sqlc.arg(ordering)::text='manual' AND i.ordinal>(SELECT cursor_member.rank FROM album_members cursor_member WHERE cursor_member.album=sqlc.narg(album) AND cursor_member.image=sqlc.arg(marker)::uuid))
         OR (sqlc.arg(ordering)::text='newest' AND (i.created_at,i.id)<(sqlc.arg(stamp)::timestamptz,sqlc.arg(marker)::uuid))
         OR (sqlc.arg(ordering)='taken_desc' AND (i.taken,i.id)<(sqlc.arg(stamp),sqlc.arg(marker)))
         OR (sqlc.arg(ordering)='taken_asc' AND (i.taken,i.id)>(sqlc.arg(stamp),sqlc.arg(marker)))
@@ -41,6 +43,7 @@ WHERE (NOT sqlc.arg(paged)::boolean
         OR (sqlc.arg(ordering)='size_asc' AND (i.original_bytes,i.id)>(sqlc.arg(bytes)::bigint,sqlc.arg(marker)))
         OR (sqlc.arg(ordering)='size_desc' AND (i.original_bytes,i.id)<(sqlc.arg(bytes),sqlc.arg(marker))))
 ORDER BY
+    CASE WHEN sqlc.arg(ordering)='manual' THEN i.ordinal END,
     CASE WHEN sqlc.arg(ordering)='taken_desc' THEN i.taken END DESC,
     CASE WHEN sqlc.arg(ordering)='taken_asc' THEN i.taken END,
     CASE WHEN sqlc.arg(ordering)='newest' THEN i.created_at END DESC,

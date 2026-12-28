@@ -1,3 +1,4 @@
+import { PhotoTools } from '../../collections/Collections'
 import { Photography } from './Photography'
 import { motionFormat } from './Motion'
 import { Menu, MenuItem } from '../../../ui/floating/Menu'
@@ -99,6 +100,7 @@ export function Details({
                   </ToolIcon>
                 }
               >
+                <PhotoTools ids={[image.id]} member={image.member} />
                 <MenuItem
                   label={locale === 'zh' ? '替换原图' : 'Replace original'}
                   onClick={() => ops.command('replace', image)}

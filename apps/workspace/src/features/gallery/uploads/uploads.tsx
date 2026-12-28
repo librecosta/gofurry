@@ -1,6 +1,8 @@
+import { albumID } from '../../../app/routes/paths'
+import { useAlbums } from '../../collections/Collections'
 import { trashPath, settingsPaths } from '../../../app/routes/paths'
 import { follow } from '../../../app/routes/navigation'
-import { request } from '@gofurry/account/client'
+import { request, write } from '@gofurry/account/client'
 import { Dialog } from '../../../ui/floating/Dialog'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { UploadSimpleIcon } from '@phosphor-icons/react/dist/csr/UploadSimple'
@@ -110,9 +112,22 @@ export function useUploadEntry(gallery: GalleryState, locale: Locale, queue?: Up
   const input = useRef<HTMLInputElement>(null)
   const target = useRef<string | null | undefined>(undefined)
   const [review, setReview] = useState<{ files: File[]; folder: string | null }>()
-  const destination = gallery.folder?.id ?? null
+  const { album, uid } = useAlbums()
+  const storageKey = 'gf.album-upload.' + uid
+  let last: string | null = null
+  try {
+    last = localStorage.getItem(storageKey)
+  } catch {}
+  const destination = album
+    ? last && gallery.tree.byId.has(last)
+      ? last
+      : null
+    : (gallery.folder?.id ?? null)
   const disabled =
-    !queue || !gallery.loaded || !!(gallery.current && gallery.current !== root && !gallery.folder)
+    (!!albumID() && !album) ||
+    !queue ||
+    !gallery.loaded ||
+    !!(gallery.current && gallery.current !== root && !gallery.folder)
   const { over, handlers } = useFileDrop(
     !review,
     files => setReview({ files, folder: destination }),
@@ -156,7 +171,7 @@ export function useUploadEntry(gallery: GalleryState, locale: Locale, queue?: Up
               <strong>{text.drop}</strong>
               <span>
                 {text.to} {locale === 'zh' ? '「' : '“'}
-                {gallery.folder?.name ?? labels.root}
+                {album?.name ?? gallery.folder?.name ?? labels.root}
                 {locale === 'zh' ? '」' : '”'}
               </span>
             </div>
@@ -167,9 +182,24 @@ export function useUploadEntry(gallery: GalleryState, locale: Locale, queue?: Up
             locale={locale}
             tree={gallery.tree}
             initialFiles={review.files}
+            album={album?.name}
+            createFolder={async (name, parent_id) => {
+              const f = await write<{ id: string }>(gallery.tag!, 'gallery/folders', 'POST', {
+                name,
+                parent_id,
+              })
+              await gallery.load()
+              return f.id
+            }}
             initialFolder={review.folder}
             available={queue.storage?.available_bytes}
-            onUpload={(files, folder, privacy) => queue.add(files, folder, privacy)}
+            onUpload={(files, folder, privacy) => {
+              if (album)
+                try {
+                  localStorage.setItem(storageKey, folder ?? '')
+                } catch {}
+              queue.add(files, folder, privacy, undefined, undefined, { album: album?.id })
+            }}
             onClose={() => setReview(undefined)}
           />
         )}
@@ -280,6 +310,8 @@ export function Uploads({
                     <div className={tasks.status} data-failed={job.state === 'failed' || undefined}>
                       <span role="status">
                         {job.state === 'failed' ? error : text[job.state]}
+                        {job.albumFailed &&
+                          (zh ? ' · 图片在图库中，加入相册失败' : ' · Saved in library, album unavailable')}
                         {job.error?.startsWith('weekly_') &&
                           queue.storage?.next_reset &&
                           (zh ? ' · 下次刷新 ' : ' · Resets ') +
@@ -337,7 +369,7 @@ export function Uploads({
                             >
                               {zh ? '打开所在文件夹' : 'Open folder'}
                             </Button>
-                            {job.folder !== (gallery.folder?.id ?? null) && (
+                            {!job.destination?.album && job.folder !== (gallery.folder?.id ?? null) && (
                               <Button
                                 size="sm"
                                 variant="ghost"

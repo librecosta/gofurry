@@ -3,7 +3,7 @@ import type { Totals } from '../folders/order'
 import type { Picture } from './images'
 
 export const endpoint = 'gallery/images'
-export type Page = { images: Picture[]; next_cursor: string | null }
+export type Page = { members?: string[]; images: Picture[]; next_cursor: string | null }
 type Query = {
   key: string
   folder: string | null
@@ -47,6 +47,10 @@ export async function imagePage({ key, folder, tag, size, cursor, page, includeS
       if (!signal.aborted && legal !== number && data.total_count > 0) data = await read(legal, false)
       number = legal
     }
+  }
+  if (data.members) {
+    const members = new Set(data.members)
+    for (const row of data.images) row.member = members.has(row.id)
   }
   return { data, number, totals }
 }

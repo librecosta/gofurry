@@ -73,6 +73,7 @@ async function fixture(page: Page) {
         status: 'pending',
         upload_url: edge,
         upload_id: String(id),
+        image_id: 'picture-'+id,
         expires_at: new Date(Date.now() + 900000),
         confirm_before: new Date(Date.now() + 1800000),
         upload_tokens: Object.fromEntries(variants.map((v) => [v, id + '-' + v])),
@@ -820,4 +821,43 @@ test('private animation cleaning strips structured coordinates and rights withou
       if (index === 1) expect(stored).toEqual(original)
     }
   }
+})
+test('share save publishes only the authorized bytes through the normal gallery queue',async({page})=>{
+ const f=await fixture(page)
+ const photo=file('still.webp')
+ await page.route('**/api/v1/gallery/albums',r=>r.fulfill({json:{albums:[],limit:20}}))
+ await page.route('**/shared-access',r=>{
+ const {action}=r.request().postDataJSON()
+ return r.fulfill({json:{download:'preview',total:1,kind:'image',endpoint:'/shared-media',save:true,items:[{name:'',path:null,mime:'image/webp',bytes:photo.buffer.length,id:'photo',grant:action}]}})
+ })
+ await page.route('**/shared-media',r=>r.fulfill({body:photo.buffer,contentType:'image/webp',headers:r.request().headers().authorization==='Bearer save'?{'X-Import-Receipt':'proof'}:{}}))
+ await page.goto('/s/'+'a'.repeat(52))
+ await page.getByRole('button',{name:/Save to my gallery/}).click()
+ const dialog=page.getByRole('dialog')
+ await dialog.getByRole('button',{name:'Save to my gallery',exact:true}).click()
+ await expect(dialog.getByText(/Saved 1 · Existing 0 · Failed 0/)).toBeVisible()
+ expect(f.requests[0].import_receipt).toBe('proof')
+ expect(f.requests[0].original.sha256).toBe(digest(photo.buffer))
+ expect(f.requests[0].folder_id).toBeNull()
+ expect(f.transfers).toEqual(variants)
+})
+
+test('album upload keeps the destination and associates existing files without a second PUT',async({page})=>{
+ const f=await fixture(page)
+ const id='018e8771-f56b-7000-8000-000000000002'
+ const added:string[]=[]
+ await page.route('**/api/v1/gallery/albums',r=>{
+ const body=r.request().postDataJSON()
+ if(body.action==='add'){expect(body.id).toBe(id);added.push(...body.images)}
+ return r.fulfill({json:{albums:[{id,name:'First album',total:0,version:1}],limit:20}})
+ })
+ await page.goto('/workspace/albums/'+id+'/')
+ await expect(page.getByRole('heading',{name:/First album/})).toBeVisible()
+ await select(page).setInputFiles([file('still.webp'),{...file('still.png'),name:'duplicate'}])
+ await expect(page.getByText('Album · First album')).toBeVisible()
+ await confirmUpload(page,2)
+ await expect.poll(()=>added.length).toBe(2)
+ expect(added).toContain('existing')
+ expect(f.requests.every(d=>d.folder_id===null)).toBe(true)
+ expect(f.transfers).toHaveLength(3)
 })

@@ -52,6 +52,9 @@ func (s *Service) sweep(ctx context.Context) error {
 	if err := s.q.SupportSweep(ctx); err != nil || s.Store == nil {
 		return err
 	}
+	if err := s.q.SupportRetireFiles(ctx); err != nil {
+		return err
+	}
 	files, err := s.q.SupportExpired(ctx)
 	if err != nil {
 		return err

@@ -1,3 +1,4 @@
+import { CollectionNav } from '../collections/Collections'
 import type { ComponentProps } from 'react'
 import { FolderIcon } from '@phosphor-icons/react/dist/csr/Folder'
 import { ImagesSquareIcon } from '@phosphor-icons/react/dist/csr/ImagesSquare'
@@ -22,7 +23,13 @@ export function GalleryRail({
   const text = galleryText[locale]
   return (
     <nav className={styles.rail} aria-label={copy[locale].gallery}>
-      <NavItem {...all} current={!inFolder} label={text.all} icon={ImagesSquareIcon} />
+      <NavItem
+        {...all}
+        current={!inFolder && location.pathname.includes('/gallery/')}
+        label={text.all}
+        icon={ImagesSquareIcon}
+      />
+      <CollectionNav locale={locale} />
       <Tooltip label={text.folders} side="right">
         <IconButton
           size="lg"

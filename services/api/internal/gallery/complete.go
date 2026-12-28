@@ -61,6 +61,11 @@ func (u *Uploader) Complete(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, 
 	}
 	growth := max(int64(0), row.OriginalBytes-row.PreviousBytes)
 	refusal := ""
+	if ok, e := q.ImportValid(ctx, row.ID); e != nil {
+		return nil, e
+	} else if !ok {
+		refusal = "gallery_changed"
+	}
 	if row.Replaces != nil {
 		image, e := q.OwnedGalleryImage(ctx, dbgen.OwnedGalleryImageParams{UserID: user, ID: row.ImageID, Environment: u.environment})
 		if e != nil && !errors.Is(e, pgx.ErrNoRows) {
@@ -115,6 +120,9 @@ func (u *Uploader) Complete(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, 
 			return nil, err
 		}
 		if n == 1 {
+			if err := q.DiscardImport(ctx, row.ID); err != nil {
+				return nil, err
+			}
 			return result, nil
 		}
 	}

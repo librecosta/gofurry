@@ -33,7 +33,7 @@ export const readMainPreferences = createServerFn({ method: 'GET' }).validator((
   if (typeof pathname !== 'string' || pathname.length > 2048) throw new Error('Invalid pathname')
   return pathname
 }).handler(({ data: pathname }): MainPreferences => {
-  setResponseHeader('Content-Security-Policy', mainDocumentMediaPolicy(/^\/lab\/ui(?:\/main)?\/?$/.test(pathname)))
+  setResponseHeader('Content-Security-Policy', mainDocumentMediaPolicy(/^\/lab\/ui(?:\/main)?\/?$/.test(pathname), pathname.startsWith('/s/')))
   setResponseHeader('Referrer-Policy', 'no-referrer')
   const locale = localeForPath(pathname)
   if (!isPublicMainPath(pathname)) return { locale }

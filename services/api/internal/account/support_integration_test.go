@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -200,7 +201,7 @@ func TestSupportLimitsAndOwnership(t *testing.T) {
 	var files []uuid.UUID
 	for range 6 {
 		asset := uuid.NewV7()
-		if err := q.SupportStage(ctx, dbgen.SupportStageParams{Person: owner, Principal: owner, Owner: &a.id, Network: owner, Asset: asset, Mime: "image/png", Bytes: 10 << 20}); err != nil {
+		if err := q.SupportStage(ctx, dbgen.SupportStageParams{Person: owner, Principal: owner, Owner: &a.id, Network: owner, Asset: asset, Mime: "image/webp", Bytes: 1 << 20}); err != nil {
 			t.Fatal(err)
 		}
 		if n, e := q.SupportReady(ctx, asset); e != nil || n != 1 {
@@ -213,7 +214,7 @@ func TestSupportLimitsAndOwnership(t *testing.T) {
 		_, e := q.SupportSubmit(ctx, dbgen.SupportSubmitParams{Owner: &a.id, Person: owner, Network: owner, Payload: data})
 		return e
 	}
-	for _, bad := range [][]uuid.UUID{files, files[:3], {files[0], files[0]}, {uuid.NewV7()}} {
+	for _, bad := range [][]uuid.UUID{files, files[:4], {files[0], files[0]}, {uuid.NewV7()}} {
 		if reply(1, bad) == nil {
 			t.Fatal("invalid attachments accepted")
 		}
@@ -249,6 +250,71 @@ func TestSupportLimitsAndOwnership(t *testing.T) {
 		if asset == files[0] {
 			t.Fatal("committed file claimed for removal")
 		}
+	}
+	stage := func(ownerID *uuid.UUID, size int32) error {
+		return q.SupportStage(ctx, dbgen.SupportStageParams{Person: owner, Principal: owner, Owner: ownerID, Network: owner, Asset: uuid.NewV7(), Mime: "image/webp", Bytes: size})
+	}
+	if stage(nil, 1) == nil || stage(&a.id, (1<<20)+1) == nil {
+		t.Fatal("guest or oversize accepted")
+	}
+	for range 4 {
+		if err := stage(&a.id, 1<<20); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if stage(&a.id, 1) == nil {
+		t.Fatal("daily limit")
+	}
+	for range 2 {
+		a.execStorage(t, "UPDATE support_files SET created_at=created_at-interval '1 day' WHERE principal=$1::uuid::text")
+		for range 10 {
+			if err := stage(&a.id, 1<<20); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	a.execStorage(t, "UPDATE support_files SET created_at=created_at-interval '1 day' WHERE principal=$1::uuid::text")
+	if stage(&a.id, 1) == nil {
+		t.Fatal("retained budget")
+	}
+	retire := func(status string, closed string, want bool) {
+		t.Helper()
+		a.execStorage(t, "UPDATE support_tickets SET status=$2,closed_at=now()-$3::interval WHERE owner=$1 AND id=$4", status, closed, id)
+		if err := q.SupportRetireFiles(ctx); err != nil {
+			t.Fatal(err)
+		}
+		var claimed bool
+		if e := a.pool.QueryRow(ctx, "select removing from support_files where id=$1", files[0]).Scan(&claimed); e != nil || claimed != want {
+			t.Fatal("expiry", status, closed, e, claimed)
+		}
+	}
+	retire("closed", "719 hours", false)
+	retire("in_progress", "721 hours", false)
+	retire("cancelled", "720 hours", true)
+	if _, e := q.SupportAccess(ctx, dbgen.SupportAccessParams{Asset: files[0], Entry: id, Staff: true}); e == nil {
+		t.Fatal("expired asset accessible")
+	}
+	if _, e = q.SupportExpired(ctx); e != nil {
+		t.Fatal(e)
+	}
+	if stage(&a.id, 1) == nil {
+		t.Fatal("unconfirmed removal refunded budget")
+	}
+	a.execStorage(t, "UPDATE support_files SET retry_at=now()-interval '1 hour' WHERE budget_key=$1::uuid::text AND message IS NOT NULL")
+	retried, e := q.SupportExpired(ctx)
+	if e != nil || !slices.Contains(retried, files[0]) {
+		t.Fatal("lost retry", e)
+	}
+	for range 2 {
+		if e = q.SupportRemoved(ctx, files[0]); e != nil {
+			t.Fatal(e)
+		}
+	}
+	if e = stage(&a.id, 1<<20); e != nil {
+		t.Fatal("removal failed to release", e)
+	}
+	if stage(&a.id, 1) == nil {
+		t.Fatal("double release")
 	}
 }
 

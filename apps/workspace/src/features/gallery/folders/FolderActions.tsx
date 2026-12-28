@@ -1,3 +1,4 @@
+import { FolderTools } from '../../collections/Collections'
 import { ShieldIcon } from '@phosphor-icons/react/dist/csr/Shield'
 import { retention } from '../protection'
 import { useRef, type MouseEvent, type ReactNode } from 'react'
@@ -103,6 +104,7 @@ export function commands(props: FolderProps, place: Place, folder?: Folder) {
             />
             {step(-1)}
             {step(1)}
+            <FolderTools id={folder.id} />
             <MenuItem
               label={locale === 'zh' ? '导出文件夹' : 'Export folder'}
               disabled={disabled}

@@ -175,7 +175,7 @@ func (s *Service) Ticket(c fiber.Ctx) error {
 	var in ticketInput
 	if !c.Is("json") || c.Get("Content-Encoding") != "" || len(c.BodyRaw()) > 64<<10 ||
 		json.Unmarshal(c.BodyRaw(), &in, json.RejectUnknownMembers(true)) != nil ||
-		in.Index < 0 || in.Index > 100000 || len(in.Q) > 512 || len(in.Files) > 5 || utf8.RuneCountInString(in.Body) > 5000 || utf8.RuneCountInString(in.Title) > 150 ||
+		in.Index < 0 || in.Index > 100000 || len(in.Q) > 512 || len(in.Files) > 3 || utf8.RuneCountInString(in.Body) > 5000 || utf8.RuneCountInString(in.Title) > 150 ||
 		(in.ID != "" && !catalog.ValidPublicID(in.ID)) || strings.ContainsRune(in.Body+in.Title+in.Q, 0) {
 		return failure(c, 400, "support_invalid")
 	}
@@ -218,6 +218,9 @@ func (s *Service) TicketFile(c fiber.Ctx) error {
 	if s.Support == nil || s.Support.Store == nil {
 		return failure(c, 503, "support_unavailable")
 	}
+	if c.Get("X-GoFurry-Guest") != "" {
+		return failure(c, 403, "support_attachment")
+	}
 	if c.Get("Content-Encoding") != "" || c.Get("Content-Type") != "application/octet-stream" {
 		return failure(c, 400, "support_attachment")
 	}
@@ -232,6 +235,9 @@ func (s *Service) TicketFile(c fiber.Ctx) error {
 	var mime string
 	err := s.withParticipant(c, "upload", func(ctx context.Context, q *dbgen.Queries, p participant) (any, error) {
 		var e error
+		if p.owner == nil {
+			return nil, fiber.NewError(403, "support_attachment")
+		}
 		mime, e = storage.TicketImage(data)
 		if e != nil {
 			return nil, fiber.NewError(400, "support_attachment")

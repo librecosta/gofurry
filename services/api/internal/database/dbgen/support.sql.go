@@ -14,7 +14,7 @@ import (
 
 const supportAccess = `-- name: SupportAccess :one
 SELECT f.mime FROM support_files f JOIN support_history h ON h.id=f.message JOIN support_tickets t ON t.id=h.ticket
- WHERE f.id=$1 AND t.id=$2 AND ($3::boolean OR
+ WHERE NOT f.removing AND f.id=$1 AND t.id=$2 AND ($3::boolean OR
  (NOT h.internal AND (t.owner=$4::uuid OR t.guest=$5::text)))
 `
 
@@ -78,8 +78,10 @@ func (q *Queries) SupportClaimAlert(ctx context.Context) ([]byte, error) {
 }
 
 const supportExpired = `-- name: SupportExpired :many
-UPDATE support_files SET removing=true,expires_at=now()+interval '10 minutes'
-WHERE id IN (SELECT id FROM support_files WHERE message IS NULL AND NOT removed AND expires_at<=now() ORDER BY expires_at LIMIT 16 FOR UPDATE SKIP LOCKED)
+UPDATE support_files SET removing=true,retry_at=now()+interval '10 minutes'
+WHERE id IN (SELECT id FROM support_files WHERE NOT removed AND
+ ((NOT removing AND message IS NULL AND expires_at<=now()) OR (removing AND coalesce(retry_at,expires_at)<=now()))
+ ORDER BY coalesce(retry_at,expires_at) LIMIT 16 FOR UPDATE SKIP LOCKED)
 RETURNING id
 `
 
@@ -155,11 +157,20 @@ func (q *Queries) SupportReady(ctx context.Context, id uuid.UUID) (int64, error)
 }
 
 const supportRemoved = `-- name: SupportRemoved :exec
-UPDATE support_files SET removed=true WHERE id=$1 AND removing AND message IS NULL
+UPDATE support_files SET removed=true WHERE id=$1 AND removing
 `
 
 func (q *Queries) SupportRemoved(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, supportRemoved, id)
+	return err
+}
+
+const supportRetireFiles = `-- name: SupportRetireFiles :exec
+SELECT support_retire_files()
+`
+
+func (q *Queries) SupportRetireFiles(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, supportRetireFiles)
 	return err
 }
 

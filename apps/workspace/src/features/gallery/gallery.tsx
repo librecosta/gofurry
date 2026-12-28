@@ -1,3 +1,5 @@
+import { AlbumHeader, useAlbums, picking } from '../collections/Collections'
+import { albumID } from '../../app/routes/paths'
 import {
   useEffect,
   useLayoutEffect,
@@ -52,6 +54,7 @@ function GalleryHeader({
 }: FolderProps & { count?: ReactNode; upload: ReactElement }) {
   const { folder, current, action, crumbs } = gallery
   const text = galleryText[locale]
+  if (albumID()) return <AlbumHeader upload={upload} />
   const title = current === null ? text.all : (folder?.name ?? text.root)
   const create = () => gallery.open({ kind: 'create', parent: folder?.id ?? null, place: 'cards' })
   return (
@@ -160,11 +163,18 @@ function Resources({
   display: d,
 }: Props & { display: Display; links: ImageLinks; upload: ReactElement; view: Viewport }) {
   const { header, tools, width, content, area, capture } = useBands(view)
-  const collection = useImages(gallery, links, queue?.completed ?? 0, () => void queue?.refresh(), {
-    memory,
-    viewport: view,
-    queue,
-  })
+  const { change } = useAlbums()
+  const collection = useImages(
+    gallery,
+    links,
+    (queue?.completed ?? 0) + change,
+    () => void queue?.refresh(),
+    {
+      memory,
+      viewport: view,
+      queue,
+    },
+  )
   const { page, loading, failed, queryKey } = collection
   const display = {
     ...d,
@@ -285,6 +295,7 @@ function Resources({
     <>
       <ScrollArea label={copy[locale].privateGallery} ref={view} className={styles.scroll}>
         <div className={styles.title} ref={header}>
+          {picking() && <AlbumHeader upload={null} />}
           <GalleryHeader gallery={gallery} locale={locale} count={count} upload={upload} />
         </div>
         <div className={styles.band} ref={tools} data-tools="">
@@ -316,7 +327,7 @@ function Resources({
             </InlineNotice>
           )}
           {gallery.missing && <p role="status">{galleryText[locale].folder_not_found}</p>}
-          <FolderList gallery={gallery} locale={locale} list={d.view === 'list'} />
+          {!albumID() && <FolderList gallery={gallery} locale={locale} list={d.view === 'list'} />}
           <Images
             {...props}
             display={display}
@@ -358,7 +369,25 @@ function Resources({
   )
 }
 
-export function Gallery({ scrollBehavior, ...props }: Props & { scrollBehavior: ScrollBehavior }) {
+export function Gallery(props: Props & { scrollBehavior: ScrollBehavior }) {
+  const text = galleryText[props.locale]
+  const { album, limit, zh } = useAlbums()
+  if (albumID() && !album)
+    return (
+      <main data-workspace-design="" data-surface="canvas">
+        {limit ? (
+          <a href="/workspace/albums/">
+            {zh ? '相册不可用，返回相册列表' : 'Album unavailable. Back to albums'}
+          </a>
+        ) : (
+          <LoadingState label={text.loading} centered />
+        )}
+      </main>
+    )
+  return <LibraryBrowser {...props} />
+}
+
+function LibraryBrowser({ scrollBehavior, ...props }: Props & { scrollBehavior: ScrollBehavior }) {
   const { gallery, locale, queue } = props
   const [links] = useState(() => new ImageLinks())
   const display = useDisplay()

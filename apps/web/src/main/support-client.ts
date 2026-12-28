@@ -1,3 +1,4 @@
+import { inspect } from '@gofurry/browser/gallery-image'
 import { AccountError, request } from '@gofurry/account/client'
 import type { Official } from '@gofurry/account/notifications'
 
@@ -40,7 +41,7 @@ export type Detail = Ticket & {
     at: string
     status: keyof typeof states
     previous: keyof typeof states | null
-    files: { id: string; bytes: number; mime: string }[]
+    files: { id: string; bytes: number; mime: string; expired?: boolean }[]
   }>
 }
 export type Page = { items: Ticket[]; more: boolean }
@@ -58,7 +59,10 @@ const failures: Record<string, string[]> = {
     'Five tickets are still active. Add details to an existing ticket.',
   ],
   support_daily: ['今天的反馈已达到上限，请在 UTC 零点后再试。', 'Daily limit reached. Try after 00:00 UTC.'],
-  support_upload_limit: ['今天的图片上传额度已用完。', 'Daily attachment limit reached.'],
+  support_upload_limit: [
+    '已达到每日 10 张或现存 30 MiB 的附件上限。',
+    'Attachment limit reached (10 daily or 30 MiB retained).',
+  ],
   support_conflict: ['工单已变更，请刷新后再试。', 'This ticket changed. Refresh before trying again.'],
   support_missing: [
     '未找到工单，请核对账户或私密查询码。',
@@ -69,8 +73,8 @@ const failures: Record<string, string[]> = {
     'Already submitted. Check your existing ticket.',
   ],
   support_attachment: [
-    '请重新选择静态 JPEG、PNG 或 WebP 图片。每条消息最多 5 张，单张不超过 10 MiB、2400 万像素，合计不超过 25 MiB。',
-    'Choose up to 5 static JPEG, PNG or WebP images. Maximum 10 MiB and 24 MP each, 25 MiB total.',
+    '每条最多 3 张静态 JPEG、PNG 或 WebP，源图不超过 25 MiB、24 MP，压缩后每张最多 1 MiB。',
+    'Choose up to 3 static JPEG, PNG or WebP screenshots up to 25 MiB and 24 MP each, 1 MiB after compression.',
   ],
   session_changed: ['登录状态已变化，请刷新页面。', 'Session changed. Refresh this page.'],
 }
@@ -110,9 +114,10 @@ export function ask<T>({ session, guest }: Auth, body: object, signal?: AbortSig
 }
 export function checkFiles(files: File[]) {
   if (
-    files.length > 5 ||
-    files.some((f) => !f.size || f.size > 10 * 1024 ** 2) ||
-    files.reduce((n, f) => n + f.size, 0) > 25 * 1024 ** 2
+    files.length > 3 ||
+    files.some(
+      f => !f.size || f.size > 25 * 1024 ** 2 || !['image/png', 'image/jpeg', 'image/webp'].includes(f.type),
+    )
   )
     throw new AccountError(400, 'support_attachment')
 }
@@ -126,4 +131,47 @@ export function fromPage() {
     /* Ignore invalid external entry points. */
   }
   return ''
+}
+export async function screenshot(file: File) {
+  let bitmap: ImageBitmap | undefined
+  const canvas = document.createElement('canvas')
+  try {
+    const info = await inspect(file.stream(), file.size)
+    if (
+      info.animation ||
+      !['image/jpeg', 'image/png', 'image/webp'].includes(info.mime) ||
+      info.width * info.height > 24000000
+    )
+      throw Error()
+    bitmap = await createImageBitmap(file, {
+      resizeWidth: Math.max(
+        1,
+        Math.round(info.width * Math.min(1, 2048 / Math.max(info.width, info.height))),
+      ),
+      resizeHeight: Math.max(
+        1,
+        Math.round(info.height * Math.min(1, 2048 / Math.max(info.width, info.height))),
+      ),
+      resizeQuality: 'high',
+    })
+    const scale = Math.min(1, 2048 / Math.max(bitmap.width, bitmap.height))
+    for (const factor of [1, 0.85, 0.7, 0.55]) {
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale * factor))
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale * factor))
+      const ctx = canvas.getContext('2d')!
+      ctx.imageSmoothingQuality = 'high'
+      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+      for (const quality of [0.92, 0.82, 0.72]) {
+        const out = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/webp', quality))
+        if (out?.type === 'image/webp' && out.size <= 1048576)
+          return new File([out], 'screenshot.webp', { type: out.type })
+      }
+    }
+  } catch {
+    /* Unsupported codec or device memory limit. */
+  } finally {
+    bitmap?.close()
+    canvas.width = canvas.height = 0
+  }
+  throw new AccountError(400, 'support_attachment')
 }

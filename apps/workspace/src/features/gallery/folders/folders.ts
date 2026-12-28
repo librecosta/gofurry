@@ -24,8 +24,13 @@ export type Action =
 
 const endpoint = 'gallery/folders'
 const selection = () => new URLSearchParams(location.search).get('folder')
-export const path = (id: string | null) =>
-  id === null ? galleryPath : galleryPath + '?folder=' + encodeURIComponent(id)
+export function path(id: string | null) {
+  const url = new URL(galleryPath, location.origin)
+  if (id) url.searchParams.set('folder', id)
+  const collecting = new URLSearchParams(location.search).get('collect')
+  if (collecting) url.searchParams.set('collect', collecting)
+  return url.pathname + url.search
+}
 
 export type GalleryState = ReturnType<typeof useGallery>
 
@@ -56,6 +61,10 @@ export function useGallery(tag: string | undefined, refresh: () => Promise<unkno
   const folder = current ? tree.byId.get(current) : undefined
 
   function navigate(id: string | null, replace = false) {
+    if (location.pathname !== galleryPath) {
+      location.assign(path(id))
+      return
+    }
     if (replace) history.replaceState(null, '', path(id))
     else if (id !== current) history.pushState(null, '', path(id))
     if (!replace) setMissing(false)

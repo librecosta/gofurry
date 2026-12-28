@@ -14,59 +14,48 @@ import (
 	_ "golang.org/x/image/webp"
 )
 
-const TicketFileLimit = 10 << 20
+const TicketFileLimit = 1 << 20
 
-// The original stays in the private bucket. Inspect the actual codec and
-// bound the decoded canvas before accepting any image bytes.
+// Only accept one bare WebP frame. Reject metadata, extra frames and trailing chunks.
 func TicketImage(data []byte) (string, error) {
-	if len(data) == 0 || len(data) > TicketFileLimit {
+	if len(data) < 20 || len(data) > TicketFileLimit || string(data[:4]) != "RIFF" || int(binary.LittleEndian.Uint32(data[4:]))+8 != len(data) || string(data[8:12]) != "WEBP" {
 		return "", ErrAsset
 	}
-	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil || cfg.Width < 1 || cfg.Height < 1 || cfg.Width > 16384 || cfg.Height > 16384 || cfg.Width*cfg.Height > 24000000 {
-		return "", ErrAsset
-	}
-	switch format {
-	case "jpeg":
-		if !bytes.HasSuffix(data, []byte{0xff, 0xd9}) {
+	frame, alpha := false, false
+	for i := 12; i < len(data); {
+		if frame || len(data)-i < 8 {
 			return "", ErrAsset
 		}
-	case "png", "webp":
-		start := 8
-		if format == "webp" {
-			start = 12
-			if len(data) < start || int(binary.LittleEndian.Uint32(data[4:]))+8 != len(data) {
-				return "", ErrAsset
-			}
+		n := int(binary.LittleEndian.Uint32(data[i+4:]))
+		if n < 1 || i+8+n+n%2 > len(data) {
+			return "", ErrAsset
 		}
-		for i := start; i < len(data); {
-			if len(data)-i < 8 {
+		switch string(data[i : i+4]) {
+		case "VP8X":
+			if i != 12 || n != 10 || data[i+8]&^byte(16) != 0 {
 				return "", ErrAsset
 			}
-			if format == "png" {
-				if string(data[i+4:i+8]) == "acTL" || string(data[i+4:i+8]) == "fcTL" || string(data[i+4:i+8]) == "fdAT" {
-					return "", ErrAsset
-				}
-				i += 12 + int(binary.BigEndian.Uint32(data[i:]))
-			} else {
-				switch string(data[i : i+4]) {
-				case "ANIM", "ANMF":
-					return "", ErrAsset
-				}
-				n := int(binary.LittleEndian.Uint32(data[i+4:]))
-				i += 8 + n + n%2
-			}
-			if i > len(data) {
+		case "ALPH":
+			if alpha {
 				return "", ErrAsset
 			}
+			alpha = true
+		case "VP8 ", "VP8L":
+			frame = true
+		default:
+			return "", ErrAsset
 		}
-	default:
+		i += 8 + n + n%2
+	}
+	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
+	if !frame || err != nil || format != "webp" || cfg.Width < 1 || cfg.Height < 1 || cfg.Width > 2048 || cfg.Height > 2048 {
 		return "", ErrAsset
 	}
-	if _, _, err := image.Decode(bytes.NewReader(data)); err != nil {
+	img, _, err := image.Decode(bytes.NewReader(data))
+	if err != nil || img.Bounds().Dx() != cfg.Width || img.Bounds().Dy() != cfg.Height {
 		return "", ErrAsset
 	}
-	return "image/" + format, nil
+	return "image/webp", nil
 }
 
 func (s *Store) ticketKey(id uuid.UUID) (string, error) {
