@@ -63,6 +63,9 @@ type spaceResult struct {
 }
 
 type intentResult struct {
+	Thumbnails map[string]struct {
+		URL string `json:"url"`
+	} `json:"thumbnails"`
 	Marker   string `json:"next"`
 	Snapshot string `json:"snapshot"`
 	Trash    string `json:"trash_id"`

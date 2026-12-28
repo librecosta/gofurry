@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { AccountError, write } from '@gofurry/account/client'
+import { SortAscendingIcon } from '@phosphor-icons/react/dist/csr/SortAscending'
+import { ToolIcon } from '../../ui/actions/ToolIcon'
+import { SelectionBar } from '../../ui/display/SelectionBar'
 import { FolderIcon } from '@phosphor-icons/react/dist/csr/Folder'
 import type { Locale } from '../../i18n/preferences'
 import { Button } from '../../ui/actions/Actions'
@@ -13,7 +16,7 @@ import { EmptyState, ErrorState } from '../../ui/feedback/States'
 import { LoadingState } from '../../ui/feedback/Loading'
 import { ToastProvider, useToast } from '../../ui/feedback/Toast'
 import { Dialog } from '../../ui/floating/Dialog'
-import { MenuItem } from '../../ui/floating/Menu'
+import { Menu, MenuItem, MenuRadioGroup, MenuRadioItem } from '../../ui/floating/Menu'
 import { trashPath } from '../../app/routes/paths'
 import { bytes } from '../gallery/uploads/bytes'
 import { retention } from '../gallery/protection'
@@ -23,13 +26,27 @@ import { Removal } from './Removal'
 import styles from './Resources.module.scss'
 
 type Props = { tag: string; locale: Locale }
-function Picture({ tag, item, large = false }: { tag: string; item: Entry; large?: boolean }) {
+function Picture({
+  tag,
+  item,
+  large = false,
+  initial,
+}: {
+  tag: string
+  item: Entry
+  large?: boolean
+  initial?: string
+}) {
   const ref = useRef<HTMLImageElement>(null)
   const [url, set] = useState(''),
     [retry, again] = useState(0)
   useEffect(() => {
     const op = new AbortController()
     const sign = () => {
+      if (initial && !retry) {
+        set(initial)
+        return
+      }
       void access(tag, item, large ? 'preview' : 'thumbnail', op.signal)
         .then(link => {
           if (!op.signal.aborted) set(link)
@@ -53,7 +70,7 @@ function Picture({ tag, item, large = false }: { tag: string; item: Entry; large
       observer?.disconnect()
       op.abort()
     }
-  }, [tag, item, large, retry])
+  }, [tag, item, large, retry, initial])
   return (
     <img
       ref={ref}
@@ -87,14 +104,15 @@ export function RetainedList({
   const [trail, path] = useState<Entry[]>([]),
     [search, find] = useState(''),
     [markers, turn] = useState<string[]>([])
-  const [page, set] = useState<Page>(),
+  const [page, set] = useState<Page & { emptyRoot: boolean }>(),
     [error, fail] = useState(false),
     [reload, again] = useState(0),
     [busy, lock] = useState(false)
   const [picked, pick] = useState<string[]>([]),
     [preview, view] = useState<Entry>(),
     [purge, confirm] = useState<Selection>()
-  const [direction, sort] = useState(false)
+  const [order, sort] = useState('recent')
+  const [total, setTotal] = useState<number>()
   const parent = trail.at(-1)?.id
   const running = useRef<AbortController | undefined>(undefined)
   useEffect(() => () => running.current?.abort(), [])
@@ -107,7 +125,13 @@ export function RetainedList({
       () =>
         void manifest(
           tag,
-          { scope: plan ? 'plan' : 'trash', parent_id: parent, search, descending: direction },
+          {
+            scope: plan ? 'plan' : 'trash',
+            parent_id: parent,
+            search,
+            descending: !plan && order === 'recent',
+            thumbnails: true,
+          },
           op.signal,
           markers.at(-1),
         )
@@ -117,7 +141,8 @@ export function RetainedList({
               turn(m => m.slice(0, -1))
               return
             }
-            set(res)
+            if (!markers.length) setTotal(res.count + res.folders)
+            set({ ...res, emptyRoot: !res.items.length && !search && !parent && !plan })
           })
           .catch(() => {
             if (!op.signal.aborted) fail(true)
@@ -128,9 +153,10 @@ export function RetainedList({
       clearTimeout(timer)
       op.abort()
     }
-  }, [tag, plan, parent, search, markers, reload, direction])
+  }, [tag, plan, parent, search, markers, reload, order])
   function reset() {
     view(undefined)
+    turn([])
     pick([])
     again(n => n + 1)
     refresh?.()
@@ -219,80 +245,103 @@ export function RetainedList({
     turn([])
     path(next)
   }
-  return (
+  const empty = page?.emptyRoot
+  const sortLabel = zh ? '排序' : 'Sort by'
+  const recent = zh ? '最近删除' : 'Most recently deleted'
+  const oldest = zh ? '最早删除' : 'Oldest deleted'
+  const selectLabel = zh ? '全选本页' : 'Select page'
+  const selectPage = (on: boolean) => pick(on ? rows.map(r => r.id) : [])
+  const tools = (
+    <div className={styles.tools}>
+      <SearchField
+        aria-label={zh ? '搜索回收站' : 'Search trash'}
+        placeholder={zh ? '搜索回收站' : 'Search trash'}
+        clearLabel={zh ? '清除搜索' : 'Clear search'}
+        value={search}
+        maxLength={100}
+        onValueChange={value => {
+          find(value)
+          turn([])
+          path([])
+        }}
+      />
+
+      <Menu
+        label={sortLabel}
+        trigger={
+          <ToolIcon aria-label={sortLabel + ' · ' + (order === 'recent' ? recent : oldest)}>
+            <SortAscendingIcon />
+          </ToolIcon>
+        }
+      >
+        <MenuRadioGroup
+          value={order}
+          onValueChange={value => {
+            sort(value)
+            turn([])
+          }}
+        >
+          <MenuRadioItem value="recent" label={recent} />
+          <MenuRadioItem value="oldest" label={oldest} />
+        </MenuRadioGroup>
+      </Menu>
+      {!parent && !search && (
+        <Button variant="ghost" tone="danger" disabled={busy || !rows.length} onClick={() => confirm({})}>
+          {zh ? '清空回收站' : 'Empty trash'}
+        </Button>
+      )}
+    </div>
+  )
+  const content = (
     <div className={styles.content}>
-      {!plan && (
-        <>
-          {!!trail.length && (
-            <Breadcrumb
-              label={title}
-              items={[
-                { id: 'root', label: title, href: trashPath },
-                ...trail.map(r => ({ label: r.name, id: r.id, href: trashPath })),
-              ]}
-              overflowLabel={zh ? '更多路径' : 'More folders'}
-              onNavigate={id => navigate(trail.slice(0, trail.findIndex(r => r.id === id) + 1))}
-            />
-          )}
-          <div className={styles.tools}>
-            <SearchField
-              aria-label={zh ? '搜索回收站' : 'Search trash'}
-              placeholder={zh ? '搜索回收站' : 'Search trash'}
-              clearLabel={zh ? '清除搜索' : 'Clear search'}
-              value={search}
-              maxLength={100}
-              onValueChange={value => {
-                find(value)
-                turn([])
-                path([])
-              }}
-            />
-            <Button
-              variant="ghost"
-              onClick={() => {
-                sort(v => !v)
-                turn([])
-              }}
-            >
-              {direction ? (zh ? '最新添加' : 'Newest added') : zh ? '最早添加' : 'Oldest added'}
-            </Button>
-            {!trail.length && !search && !!rows.length && (
-              <Button variant="ghost" tone="danger" disabled={busy} onClick={() => confirm({})}>
-                {zh ? '清空回收站' : 'Empty trash'}
+      {!!trail.length && (
+        <Breadcrumb
+          label={title}
+          items={[
+            { id: 'root', label: title, href: trashPath },
+            ...trail.map(r => ({ label: r.name, id: r.id, href: trashPath })),
+          ]}
+          overflowLabel={zh ? '更多路径' : 'More folders'}
+          onNavigate={id => navigate(trail.slice(0, trail.findIndex(r => r.id === id) + 1))}
+        />
+      )}
+
+      {!!rows.length &&
+        (selected.length ? (
+          <SelectionBar
+            locale={locale}
+            selectedCount={selected.length}
+            selectableCount={rows.length}
+            selectAllLabel={selectLabel}
+            onSelectAllChange={selectPage}
+            onExit={() => pick([])}
+          >
+            {plan ? (
+              <Button size="sm" disabled={busy} onClick={() => void perform('protect', selected)}>
+                {retention[locale].label}
               </Button>
+            ) : (
+              <>
+                <Button size="sm" disabled={busy} onClick={() => void perform('restore', selected)}>
+                  {restore}
+                </Button>
+                <Button
+                  size="sm"
+                  disabled={busy}
+                  tone="danger"
+                  variant="ghost"
+                  onClick={() => confirm(targets(selected))}
+                >
+                  {remove}
+                </Button>
+              </>
             )}
+          </SelectionBar>
+        ) : (
+          <div className={styles.actions}>
+            <Checkbox label={selectLabel} checked={false} onCheckedChange={selectPage} />
           </div>
-        </>
-      )}
-      {!!rows.length && (
-        <div className={styles.actions}>
-          <Checkbox
-            label={(zh ? '全选本页' : 'Select page') + (picked.length ? ' · ' + picked.length : '')}
-            checked={picked.length === rows.length}
-            indeterminate={picked.length > 0 && picked.length < rows.length}
-            onCheckedChange={on => pick(on ? rows.map(r => r.id) : [])}
-          />
-          {plan ? (
-            <Button disabled={busy || !picked.length} onClick={() => void perform('protect', selected)}>
-              {retention[locale].label}
-            </Button>
-          ) : (
-            <>
-              <Button disabled={busy || !picked.length} onClick={() => void perform('restore', selected)}>
-                {restore}
-              </Button>
-              <Button
-                disabled={busy || !picked.length}
-                tone="danger"
-                variant="ghost"
-                onClick={() => confirm(targets(selected))}
-              >
-                {remove}
-              </Button>
-            </>
-          )}
-        </div>
-      )}
+        ))}
       {error ? (
         <ErrorState
           title={zh ? '读取失败' : 'Unable to load'}
@@ -302,9 +351,7 @@ export function RetainedList({
         <LoadingState label={title} />
       ) : !rows.length ? (
         <EmptyState
-          title={
-            plan || search || parent ? (zh ? '没有资源' : 'No items') : zh ? '回收站为空' : 'Trash is empty'
-          }
+          title={search ? (zh ? '没有匹配的资源' : 'No matching items') : zh ? '没有资源' : 'No items'}
         />
       ) : (
         <List aria-label={title}>
@@ -324,7 +371,13 @@ export function RetainedList({
                   }
                 />
               }
-              leading={row.kind === 'folder' ? <FolderIcon size={24} /> : <Picture tag={tag} item={row} />}
+              leading={
+                row.kind === 'folder' ? (
+                  <FolderIcon size={24} />
+                ) : (
+                  <Picture tag={tag} item={row} initial={page.thumbnails?.[row.content_id!]?.url} />
+                )
+              }
               onClick={() => (row.kind === 'folder' ? navigate([...trail, row]) : view(row))}
               menu={{
                 label: (zh ? '操作 ' : 'Actions ') + row.name,
@@ -402,16 +455,34 @@ export function RetainedList({
       )}
     </div>
   )
+  if (plan) return content
+  return (
+    <>
+      <PageHeader
+        className={styles.heading}
+        as="h1"
+        title={title}
+        count={page && !empty && Number.isFinite(total) ? total?.toLocaleString(locale) : undefined}
+        actions={!empty && (page || search || parent || total !== undefined) ? tools : undefined}
+      />
+      {empty ? (
+        <div className={styles.empty}>
+          <EmptyState title={zh ? '回收站为空' : 'Trash is empty'} />
+        </div>
+      ) : (
+        <ScrollArea className={layout.scroll} label={title}>
+          {content}
+        </ScrollArea>
+      )}
+    </>
+  )
 }
 export default function Trash(props: Props) {
   const title = props.locale === 'zh' ? '回收站' : 'Trash'
   return (
     <ToastProvider label={title} closeLabel={props.locale === 'zh' ? '关闭' : 'Close'}>
-      <main className={layout.overview} data-workspace-design="" data-surface="canvas">
-        <ScrollArea className={layout.scroll} label={title}>
-          <PageHeader as="h1" title={title} />
-          <RetainedList {...props} />
-        </ScrollArea>
+      <main className={layout.overview + ' ' + styles.trash} data-workspace-design="" data-surface="canvas">
+        <RetainedList {...props} />
       </main>
     </ToastProvider>
   )

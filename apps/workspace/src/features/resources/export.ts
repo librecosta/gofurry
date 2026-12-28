@@ -9,13 +9,24 @@ export async function choose() {
   const root = await (window as Picker).showDirectoryPicker!({ mode: 'readwrite' })
   return root.getDirectoryHandle('GoFurry-' + crypto.randomUUID(), { create: true })
 }
-function save(blob: Blob, name: string) {
-  const url = URL.createObjectURL(blob)
+type Part = { url: string; name: string }
+export function download({ url, name }: Part) {
   const a = document.createElement('a')
   a.download = name
   a.href = url
   a.click()
-  setTimeout(() => URL.revokeObjectURL(url), 30000)
+}
+// Browsers do not acknowledge a download. Keep only the latest part
+// available for a user-initiated retry until the next part or dismissal.
+export function releasePart(task?: Checkpoint) {
+  if (task?.partFile) {
+    URL.revokeObjectURL(task.partFile.url)
+    task.partFile = undefined
+  }
+}
+function save(task: Checkpoint, blob: Blob, name: string) {
+  task.partFile = { url: URL.createObjectURL(blob), name }
+  download(task.partFile)
 }
 type Report = (count: number, bytes: number) => void
 
@@ -110,6 +121,7 @@ export type Checkpoint = {
   dir?: Destination
   written?: number
   completed?: boolean
+  partFile?: Part
 }
 export async function transfer(
   tag: string,
@@ -119,6 +131,7 @@ export async function transfer(
   report: Report,
   signal: AbortSignal,
 ) {
+  releasePart(state)
   const encoder = new TextEncoder()
   while (true) {
     throwIfAborted(signal)
@@ -171,18 +184,18 @@ export async function transfer(
       }
       if (row.kind === 'image') {
         count++
-        done += row.bytes!
+        if (!metadata) done += row.bytes!
       }
       report(count, done)
     }
     throwIfAborted(signal)
     const filename = 'manifest-' + part + '.json'
     if (state.dir) await writeFile(state.dir, filename, [data], signal)
-    else if (metadata) save(new Blob([data], { type: 'application/json' }), filename)
+    else if (metadata) save(state, new Blob([data], { type: 'application/json' }), filename)
     else {
       await volume.add(filename, [data])
       throwIfAborted(signal)
-      save(volume.finish(), 'GoFurry-' + part + '.zip')
+      save(state, volume.finish(), 'GoFurry-' + part + '.zip')
     }
     state.part++
     state.count = count

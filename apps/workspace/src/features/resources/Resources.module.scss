@@ -13,11 +13,35 @@
   gap: var(--gap-12);
   grid-template-columns: minmax(0, 1fr);
 }
+.trash {
+  container-type: inline-size;
+}
+.heading {
+  flex: none;
+}
 .tools {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
   align-items: center;
   gap: var(--gap-8);
+  inline-size: min(60cqi, 420px);
+}
+.empty {
+  flex: 1;
+  min-block-size: 0;
+  overflow: auto;
+  display: grid;
+  place-items: center;
+}
+@container (max-width: 520px) {
+  .heading {
+    flex-wrap: wrap;
+    padding-block: var(--gap-8);
+  }
+  .tools {
+    inline-size: calc(100cqi - 2 * var(--page-inset));
+  }
 }
 .thumb {
   inline-size: 36px;

@@ -2,6 +2,7 @@ package gallery
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json/jsontext"
 	json "encoding/json/v2"
 	"errors"
@@ -100,20 +101,23 @@ func (u *Uploader) trash(ctx context.Context, q *dbgen.Queries, user uuid.UUID, 
 	return err
 }
 
-// Manifest returns a keyset page of owner metadata, never signed URLs or keys.
+// Manifest returns owner metadata. Only interactive retained lists request
+// thumbnail grants. Keep them separate from the exportable records.
 func (u *Uploader) Manifest(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, user uuid.UUID) (any, error) {
 	if u == nil {
 		return nil, unavailable
 	}
-	var req struct {
+	type query struct {
 		selection
 		Scope        string     `json:"scope"`
 		Parent       *uuid.UUID `json:"parent_id,omitempty"`
-		After        *uuid.UUID `json:"after,omitempty"`
-		Descending   bool       `json:"descending"`
+		After        string     `json:"after,omitempty"`
+		Descending   *bool      `json:"descending,omitempty"`
 		Search       string     `json:"search"`
+		Thumbnails   bool       `json:"thumbnails,omitempty"`
 		IncludeTrash bool       `json:"include_trash"`
 	}
+	var req query
 	if !decodeBody(c, &req, 16384) || !req.valid() || len(req.Search) > 512 || strings.ContainsRune(req.Search, 0) {
 		return nil, invalid
 	}
@@ -126,10 +130,71 @@ func (u *Uploader) Manifest(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, 
 	default:
 		return nil, invalid
 	}
-	data, err := json.Marshal(req)
+	if req.Thumbnails && req.Scope != "trash" && req.Scope != "plan" {
+		return nil, invalid
+	}
+	// Preserve microseconds even when the boundary item has since been restored.
+	var deleted *time.Time
+	if req.After != "" {
+		if req.Scope == "trash" {
+			stamp, id, ok := strings.Cut(req.After, "@")
+			at, err := time.Parse("2006-01-02T15:04:05.000000Z", stamp)
+			if !ok || err != nil || at.Year() == 0 {
+				return nil, invalid
+			}
+			deleted, req.After = &at, id
+		}
+		id, err := uuid.Parse(req.After)
+		if err != nil {
+			return nil, invalid
+		}
+		req.After = id.String()
+	}
+	data, err := json.Marshal(struct {
+		query
+		Deleted *time.Time `json:"deleted,omitempty"`
+	}{req, deleted})
 	if err != nil {
 		return nil, err
 	}
 	result, err := q.GalleryManifest(ctx, dbgen.GalleryManifestParams{Owner: user, Environment: u.environment, Payload: data})
-	return jsontext.Value(result), err
+	if err != nil || !req.Thumbnails {
+		return jsontext.Value(result), err
+	}
+	var page map[string]jsontext.Value
+	if err := json.Unmarshal(result, &page); err != nil {
+		return nil, err
+	}
+	var items []struct {
+		Content *uuid.UUID `json:"content_id"`
+	}
+	if err := json.Unmarshal(page["items"], &items); err != nil {
+		return nil, err
+	}
+	var ids []uuid.UUID
+	for _, item := range items {
+		if item.Content != nil {
+			ids = append(ids, *item.Content)
+		}
+	}
+	if len(ids) == 0 {
+		return jsontext.Value(result), nil
+	}
+	rows, err := q.GalleryManifestThumbnails(ctx, dbgen.GalleryManifestThumbnailsParams{
+		Owner: user, Contents: ids, Trash: req.Scope == "trash", Environment: u.environment,
+	})
+	if err != nil {
+		return nil, err
+	}
+	grants := make(map[string]link, len(rows))
+	issued := issueTime()
+	for _, row := range rows {
+		var assets map[string]resource
+		if err := json.Unmarshal(row.Resources, &assets); err != nil {
+			return nil, err
+		}
+		grants[row.ContentID.String()] = u.readLink(row, "thumbnail", "inline", assets["thumbnail"], issued, rand.Text())
+	}
+	page["thumbnails"], err = json.Marshal(grants)
+	return page, err
 }

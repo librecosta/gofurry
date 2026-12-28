@@ -3,8 +3,12 @@
 -- statistics can still use the keyset indexes and stop at the limit.
 WITH matching AS NOT MATERIALIZED (
 SELECT i.id, i.created_at, coalesce(i.taken_at,i.created_at) AS taken, i.original_filename, i.original_bytes FROM gallery_images i
-JOIN gallery_uploads u ON u.content_id=i.content_id AND u.user_id=i.user_id AND u.state='confirmed'
-WHERE i.trash_id IS NULL AND i.pending_since IS NULL AND i.user_id=sqlc.arg(owner) AND u.environment=sqlc.arg(environment)
+JOIN LATERAL (
+    SELECT 1 FROM gallery_uploads g
+    WHERE g.user_id=i.user_id AND g.image_id=i.id AND g.content_id=i.content_id
+        AND g.state='confirmed' AND g.environment=sqlc.arg(environment)::text LIMIT 1
+) published ON true
+WHERE i.trash_id IS NULL AND i.pending_since IS NULL AND i.user_id=sqlc.arg(owner)
     AND (NOT sqlc.arg(protected_only)::boolean OR i.protected)
     AND (sqlc.arg(scope)::text='all' OR (sqlc.arg(scope)='root' AND i.folder_id IS NULL)
          OR (sqlc.arg(scope)='folder' AND i.folder_id=sqlc.arg(folder)::uuid))
@@ -58,21 +62,33 @@ ORDER BY page.position;
 
 -- name: GalleryFolderUsage :many
 SELECT i.folder_id, count(*) AS total_count, sum(i.original_bytes)::bigint AS total_bytes
-FROM gallery_images i JOIN gallery_uploads u ON u.user_id=i.user_id AND u.content_id=i.content_id
-WHERE i.trash_id IS NULL AND i.pending_since IS NULL AND i.user_id=sqlc.arg(owner) AND u.environment=sqlc.arg(environment) AND u.state='confirmed'
+FROM gallery_images i JOIN LATERAL (
+    SELECT 1 FROM gallery_uploads g
+    WHERE g.user_id=i.user_id AND g.image_id=i.id AND g.content_id=i.content_id
+        AND g.state='confirmed' AND g.environment=sqlc.arg(environment)::text LIMIT 1
+) published ON true
+WHERE i.trash_id IS NULL AND i.pending_since IS NULL AND i.user_id=sqlc.arg(owner)
 GROUP BY i.folder_id;
 
 -- name: GallerySummary :one
 SELECT count(*) AS total_count, coalesce(sum(i.original_bytes),0)::bigint AS total_bytes,
     (SELECT count(*) FROM gallery_folders f WHERE f.trash_id IS NULL AND f.user_id=sqlc.arg(owner))::bigint AS folder_count,
     (SELECT count(*) FROM gallery_tags t WHERE t.user_id=sqlc.arg(owner))::bigint AS tag_count
-FROM gallery_images i JOIN gallery_uploads u ON u.user_id=i.user_id AND u.content_id=i.content_id
-WHERE i.trash_id IS NULL AND i.pending_since IS NULL AND i.user_id=sqlc.arg(owner) AND u.environment=sqlc.arg(environment) AND u.state='confirmed';
+FROM gallery_images i JOIN LATERAL (
+    SELECT 1 FROM gallery_uploads g
+    WHERE g.user_id=i.user_id AND g.image_id=i.id AND g.content_id=i.content_id
+        AND g.state='confirmed' AND g.environment=sqlc.arg(environment)::text LIMIT 1
+) published ON true
+WHERE i.trash_id IS NULL AND i.pending_since IS NULL AND i.user_id=sqlc.arg(owner);
 
 -- name: GalleryOptions :many
 SELECT DISTINCT (CASE WHEN sqlc.arg(field)::text='author' THEN i.author_name ELSE i.source_host END)::text AS choice
-FROM gallery_images i JOIN gallery_uploads u ON u.content_id=i.content_id AND u.user_id=i.user_id AND u.state='confirmed'
-WHERE i.trash_id IS NULL AND i.pending_since IS NULL AND i.user_id=sqlc.arg(owner) AND u.environment=sqlc.arg(environment)
+FROM gallery_images i JOIN LATERAL (
+    SELECT 1 FROM gallery_uploads g
+    WHERE g.user_id=i.user_id AND g.image_id=i.id AND g.content_id=i.content_id
+        AND g.state='confirmed' AND g.environment=sqlc.arg(environment)::text LIMIT 1
+) published ON true
+WHERE i.trash_id IS NULL AND i.pending_since IS NULL AND i.user_id=sqlc.arg(owner)
 AND strpos(gallery_fold(CASE WHEN sqlc.arg(field)='author' THEN i.author_name ELSE i.source_host END),
     gallery_fold(sqlc.arg(term)::text))>0
 ORDER BY choice LIMIT 50;

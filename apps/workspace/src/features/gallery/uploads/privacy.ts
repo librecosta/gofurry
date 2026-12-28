@@ -92,7 +92,14 @@ function exif(raw: Block, all: boolean): Block {
   return w.getUint16(8, little) ? join(raw.subarray(0, prefix), out.slice(0, head)) : new Uint8Array()
 }
 const geo =
-  /gps|location|geotag|geolocation|latitude|longitude|altitude|country|province|state$|city|sublocation|placeName|address|postalCode|regionName/i
+  /gps|location|geotag|geolocation|latitude|longitude|altitude|country|province|state$|city|sublocation|placeName|address|postalCode|regionName|worldRegion|^geographicArea$/i
+function isPosition(field: Element | Attr) {
+  return (
+    geo.test(field.localName) ||
+    (field.namespaceURI === 'http://www.w3.org/2003/01/geo/wgs84_pos#' &&
+      /^(lat|long|alt|lat_long|point)$/i.test(field.localName))
+  )
+}
 function xmp(data: Block) {
   requireSafe(data.length <= 1048576)
   const xml = new TextDecoder('utf-8', { fatal: true }).decode(data)
@@ -101,13 +108,13 @@ function xmp(data: Block) {
   requireSafe(!doc.querySelector('parsererror'))
   let changed = false
   for (const node of Array.from(doc.getElementsByTagName('*'))) {
-    if (geo.test(node.localName)) {
+    if (isPosition(node)) {
       node.remove()
       changed = true
       continue
     }
     for (const a of Array.from(node.attributes))
-      if (!a.name.startsWith('xmlns') && geo.test(a.localName)) {
+      if (!a.name.startsWith('xmlns') && isPosition(a)) {
         node.removeAttributeNode(a)
         changed = true
       }

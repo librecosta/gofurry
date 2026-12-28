@@ -65,6 +65,11 @@ func TestRetentionTree(t *testing.T) {
 	if len(nested.Items) != 1 || len(nested.Items[0].Path) != 2 || nested.Items[0].Content != one.Content {
 		t.Fatal("missing path")
 	}
+	listPage := a.call(t, "POST", manifest, payload(map[string]any{"scope": "trash", "parent_id": child, "thumbnails": true}), 200, "")
+	if len(listPage.Thumbnails) != 1 || listPage.Thumbnails[one.Content].URL == "" || len(nested.Thumbnails) != 0 {
+		t.Fatal("thumbnail must be limited to the interactive page")
+	}
+	a.call(t, "POST", manifest, `{"scope":"all","thumbnails":true}`, 400, "invalid_request")
 	if a.call(t, "POST", manifest, `{"scope":"all"}`, 200, "").Count != 0 || a.call(t, "POST", manifest, `{"scope":"all","include_trash":true}`, 200, "").Count != 2 {
 		t.Fatal("export isolation")
 	}
@@ -296,5 +301,190 @@ func TestTrashCompetesWithPublication(t *testing.T) {
 			a.emptyTrash(t)
 			a.space(t, 2e9, 0, 0)
 		})
+	}
+}
+
+func TestTrashDeletionOrder(t *testing.T) {
+	a := newStorageTest(t)
+	one := a.publish(t, "a", "")
+	a.call(t, "DELETE", "/images/"+one.Image, "", 204, "")
+	// The oldest ID is deleted most recently. All 201 folders tie.
+	a.execStorage(t, `INSERT INTO gallery_folders(user_id,name,sort_order,deleted_at,trash_id)
+ SELECT $1,'旅行'||n,n,now()-interval '1 day',uuidv7() FROM generate_series(1,201)n`)
+	page := a.call(t, "POST", manifest, `{"scope":"trash"}`, 200, "")
+	if len(page.Items) != 100 || page.Items[0].ID != one.Image || page.Marker == "" {
+		t.Fatal("default order")
+	}
+	asc := a.call(t, "POST", manifest, `{"scope":"trash","descending":false}`, 200, "")
+	if len(asc.Items) != 100 || asc.Items[0].ID == one.Image || asc.Items[0].ID >= asc.Items[1].ID {
+		t.Fatal("oldest first")
+	}
+	a.call(t, "POST", manifest, `{"scope":"trash","after":"bad"}`, 400, "invalid_request")
+	boundary := page.Items[99].ID
+	a.call(t, "POST", lifecycle, payload(map[string]any{"action": "restore", "folder_ids": []string{boundary}}), 200, "")
+	var previous string
+	total := 0
+	for {
+		for _, item := range page.Items {
+			if total > 1 && previous <= item.ID {
+				t.Fatal("duplicate or unstable tie", total)
+			}
+			total++
+			previous = item.ID
+		}
+		if page.Marker == "" {
+			break
+		}
+		page = a.call(t, "POST", manifest, payload(map[string]any{"scope": "trash", "after": page.Marker}), 200, "")
+	}
+	if total != 202 {
+		t.Fatal("keyset lost items after boundary restore", total)
+	}
+}
+
+func TestLargeRetainedTree(t *testing.T) {
+	a := newStorageTest(t)
+	root := a.call(t, "POST", folderPath, `{"name":"root"}`, 200, "").ID
+	parent := root
+	for i := range 14 {
+		parent = a.call(t, "POST", folderPath, fmt.Sprintf(`{"name":"L%d","parent_id":%q}`, i, parent), 200, "").ID
+	}
+	a.execStorage(t, `INSERT INTO gallery_folders(user_id,parent_id,name,sort_order)
+ SELECT $1,$2::text::uuid,'leaf'||n,n FROM generate_series(1,200)n`, parent)
+	// Exercise the real accounting triggers and all manifest pages without
+	// storing any image bytes or relying on a running object store.
+	a.execStorage(t, `INSERT INTO gallery_uploads(id,image_id,content_id,user_id,folder_id,original_filename,resources,environment,issued_at,expires_at,confirm_before)
+ SELECT uuidv7(),img,content,user_id,id,'写真.webp', jsonb_object_agg(variant,jsonb_build_object('key','gallery/'||user_id||'/'||content||'/'||variant||'.webp',
+ 'mime','image/webp','bytes',1200,'width',1,'height',1,'sha256',repeat(md5(content::text),2))),
+ 'development',now(),now()+interval '15 minutes',now()+interval '30 minutes'
+ FROM (SELECT uuidv7() AS img,uuidv7() AS content,f.user_id,f.id FROM gallery_folders f CROSS JOIN generate_series(1,10)n
+ WHERE f.user_id=$1 AND f.name LIKE 'leaf%') t
+ CROSS JOIN unnest(ARRAY['original','thumbnail','preview'])variant GROUP BY img,content,user_id,id`)
+	a.execStorage(t, `INSERT INTO gallery_images(id,content_id,user_id,folder_id,original_filename,resources)
+ SELECT image_id,content_id,user_id,folder_id,original_filename,resources FROM gallery_uploads WHERE user_id=$1`)
+	a.execStorage(t, `UPDATE gallery_uploads SET state='confirmed' WHERE user_id=$1`)
+	x := a.call(t, "POST", "/tags", `{"name":"Sky"}`, 200, "").ID
+	y := a.call(t, "POST", "/tags", `{"name":"Moon"}`, 200, "").ID
+	a.execStorage(t, `INSERT INTO gallery_image_tags SELECT i.user_id,i.id,t.id FROM gallery_images i JOIN gallery_tags t USING(user_id) WHERE i.user_id=$1`)
+	query := "/images?limit=100&tags=" + x + "," + y
+	for _, suffix := range []string{"&page=20", "&include_stats=true"} {
+		page := a.call(t, "GET", query+suffix, "", 200, "")
+		if len(page.Images) != 100 {
+			t.Fatal("missing large page")
+		}
+		if page.Next != "" {
+			next := a.call(t, "GET", query+"&cursor="+page.Next, "", 200, "")
+			if len(next.Images) != 100 || next.Images[0].ID == page.Images[0].ID {
+				t.Fatal("continuation")
+			}
+		}
+	}
+	before := time.Now()
+	after, last := "", ""
+	total := 0
+	for {
+		page := a.call(t, "POST", manifest, payload(map[string]string{"scope": "all", "after": after}), 200, "")
+		for _, entry := range page.Items {
+			if entry.ID <= last || entry.Content != "" && len(entry.Path) != 16 {
+				t.Fatal("unstable manifest or lost folder")
+			}
+			last = entry.ID
+			total++
+		}
+		if page.Marker == "" {
+			break
+		}
+		after = page.Marker
+	}
+	if total != 2215 {
+		t.Fatal(total)
+	}
+	t.Log("23 manifest pages", time.Since(before))
+	before = time.Now()
+	ids := []string{root, parent}
+	a.call(t, "POST", "/images/protection", payload(map[string]any{"protected": true, "folder_ids": ids}), 200, "")
+	a.call(t, "POST", lifecycle, payload(map[string]any{"action": "trash", "folder_ids": ids}), 200, "")
+	if len(a.call(t, "GET", query, "", 200, "").Images) != 0 {
+		t.Fatal("trash leaked into tag filter")
+	}
+	sum := a.call(t, "GET", "/storage?summary=true", "", 200, "")
+	if sum.ProtectedFiles != 2000 || sum.TrashBytes != 2400000 || sum.Used != 2400000 || sum.FolderCount != 0 {
+		t.Fatal("trash accounting")
+	}
+	a.call(t, "POST", lifecycle, payload(map[string]any{"action": "restore", "folder_ids": []string{root}}), 200, "")
+	sum = a.call(t, "GET", "/storage?summary=true", "", 200, "")
+	if sum.UploadedFiles != 2000 || sum.Used != 2400000 || sum.TrashBytes != 0 || sum.FolderCount != 215 || *sum.TotalCount != 2000 {
+		t.Fatal("restore accounting")
+	}
+	t.Log("recursive protection, trash, restore and summary", time.Since(before))
+}
+
+func TestConfirmCancelRace(t *testing.T) {
+	a := newStorageTest(t)
+	b := a
+	b.handle = galleryLogin(t, a.Service, a.id)
+	pending := a.call(t, "POST", "/uploads", uploadBody("a", 1200, ""), 200, "")
+	path := "/uploads/" + pending.Upload
+	done := make(chan int, 1)
+	go func() { done <- b.send(t, "DELETE", path, "").Code }()
+	confirmed := a.send(t, "POST", path+"/complete", receiptBody(pending, nil)).Code
+	cancelled := <-done
+	var files int64
+	switch {
+	case confirmed == 200 && cancelled == 409:
+		files = 1
+	case confirmed == 409 && cancelled == 204:
+	default:
+		t.Fatal(confirmed, cancelled)
+	}
+	sum := a.call(t, "GET", "/storage", "", 200, "")
+	if sum.Reserved != 0 || sum.PendingFiles != 0 || sum.Used != files*1200 || sum.UploadedFiles != files || sum.UploadedBytes != files*1200 {
+		t.Fatal("inconsistent settlement")
+	}
+}
+
+func TestTrashRestoreAndExpiry(t *testing.T) {
+	a := newStorageTest(t)
+	a.ConfigureGallery("development", &recordedDeletes{})
+	folder := a.call(t, "POST", folderPath, `{"name":"before"}`, 200, "").ID
+	base := a.publish(t, "a", folder)
+	g := a.call(t, "POST", "/uploads", replacement(base, "b", 900), 200, "")
+	a.call(t, "POST", "/uploads/"+g.Upload+"/complete", receiptBody(g, nil), 200, "")
+	path := "/images/" + base.Image
+	restore := payload(map[string]any{"action": "restore", "image_ids": []string{base.Image}})
+	a.call(t, "DELETE", path, "", 204, "")
+	a.call(t, "PATCH", folderPath+"/"+folder, `{"name":"renamed"}`, 200, "")
+	a.call(t, "POST", lifecycle, restore, 200, "")
+	page := a.call(t, "POST", manifest, `{"scope":"all"}`, 200, "")
+	found := false
+	for _, item := range page.Items {
+		if item.ID == base.Image && item.Content == g.Content && len(item.Path) == 1 && item.Path[0].Name == "renamed" {
+			found = true
+		}
+	}
+	if len(page.Items) != 2 || !found {
+		t.Fatal("wrong content or ancestor after restore")
+	}
+	a.call(t, "DELETE", path, "", 204, "")
+	a.execStorage(t, `UPDATE gallery_images SET deleted_at=now()-interval '720 hours' WHERE user_id=$1`)
+	done := make(chan error, 1)
+	go func() { done <- a.maintainRetention(t.Context()) }()
+	restored := a.send(t, "POST", lifecycle, restore)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if err := a.maintainRetention(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	grant := path + "/access?variant=original&content_id=" + g.Content
+	switch restored.Code {
+	case 200:
+		a.call(t, "GET", grant, "", 200, "")
+		a.space(t, 2e9, 900, 0)
+	case 409:
+		a.call(t, "GET", grant, "", 404, "image_not_found")
+		a.space(t, 2e9, 0, 0)
+	default:
+		t.Fatal(restored.Code)
 	}
 }

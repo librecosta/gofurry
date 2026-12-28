@@ -32,3 +32,11 @@ SELECT i.* FROM gallery_images i JOIN gallery_uploads u ON u.content_id=i.conten
 WHERE i.user_id=$1 AND i.id=$2 AND u.environment=$3 AND u.state='confirmed'
     AND ((sqlc.arg(scope)::text='trash' AND i.trash_id IS NOT NULL)
       OR (sqlc.arg(scope)::text='pending' AND i.pending_since IS NOT NULL));
+
+-- name: GalleryManifestThumbnails :many
+-- Only receive immutable IDs projected by the manifest under the same lock.
+SELECT i.* FROM gallery_images i
+WHERE i.user_id=sqlc.arg(owner) AND i.content_id=ANY(sqlc.arg(contents)::uuid[])
+  AND (i.trash_id IS NOT NULL)=sqlc.arg(trash)::boolean
+  AND EXISTS (SELECT FROM gallery_uploads u WHERE u.user_id=i.user_id AND u.image_id=i.id
+    AND u.content_id=i.content_id AND u.environment=sqlc.arg(environment) AND u.state='confirmed');

@@ -783,14 +783,18 @@ test('trash keeps owner-only previews, folder navigation, restore and a guarded 
   }
   const operations: string[] = []
   let restored = false,
-    empty = false
+    empty = false,
+    renewed = 0
   await page.route('**/gallery/images/manifest', r => {
     const req = r.request().postDataJSON()
     expect(req.scope).toBe('trash')
+    expect(req.thumbnails).toBe(true)
     const items = empty ? [] : req.parent_id ? (restored ? [] : [photo]) : [folder]
-    return r.fulfill({ json: { items } })
+    const thumbnails = { new: { url: 'https://edge-dev.gofurry.com/v1/gallery/expired/thumbnail' } }
+    return r.fulfill({ json: { items, thumbnails } })
   })
   await page.route('**/gallery/images/two/access?*', r => {
+    renewed++
     const qp = new URL(r.request().url()).searchParams
     expect(qp.get('scope')).toBe('trash')
     expect(qp.get('content_id')).toBe('new')
@@ -799,6 +803,11 @@ test('trash keeps owner-only previews, folder navigation, restore and a guarded 
   await page.route('https://edge-dev.gofurry.com/**', r =>
     r.fulfill({ path: '../../services/edge/tests/images/still.png' }),
   )
+  let expired = 0
+  await page.route('**/v1/gallery/expired/thumbnail', r => {
+    expired++
+    return r.fulfill({ status: 403 })
+  })
   await page.route('**/gallery/images/lifecycle', r => {
     const req = r.request().postDataJSON()
     if (req.preview)
@@ -821,6 +830,7 @@ test('trash keeps owner-only previews, folder navigation, restore and a guarded 
   await expect
     .poll(() => main.locator('img').evaluate((el: HTMLImageElement) => el.naturalWidth))
     .toBeGreaterThan(0)
+  expect([expired, renewed]).toEqual([1, 1])
   await main.getByRole('checkbox', { name: '海边.png' }).check()
   await button(page, 'Restore').click()
   await expect(main.getByText('No items')).toBeVisible()
@@ -834,6 +844,10 @@ test('trash keeps owner-only previews, folder navigation, restore and a guarded 
   await button(page, 'Empty trash').click()
   await page.getByRole('alertdialog').getByRole('button', { name: 'Empty trash' }).click()
   await expect(main.getByText('Trash is empty')).toBeVisible()
+  await expect(main.getByRole('searchbox')).toHaveCount(0)
+  await expect(main.getByRole('button')).toHaveCount(0)
+  const blank = (await main.getByText('Trash is empty').boundingBox())!
+  expect(blank.y).toBeGreaterThan(300)
   expect(operations).toEqual(['restore', 'empty'])
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
@@ -898,6 +912,7 @@ test('weekly meters drain, protection fills and metadata export excludes trash b
   const { readFile } = await import('node:fs/promises')
   const json = JSON.parse(await readFile(await download.path(), 'utf8'))
   expect(json[0].export_path).toBe('山~one.jpg')
+  await expect(page.getByRole('dialog').getByRole('status')).not.toContainText('3 B')
 })
 
 test('directory export cancels, resumes the failed entry and stops on a changed manifest', async ({
@@ -1021,4 +1036,71 @@ test('overage view exposes the current plan without enabling removal', async ({ 
   await button(page, 'Protect').click()
   await expect(button(page, 'View affected images')).toHaveCount(0)
   await expect(page.getByRole('meter', { name: 'Protected storage' })).toHaveAttribute('aria-valuenow', '123')
+})
+
+test('trash header sorts by deletion, preserves empty searches and fits the content width', async ({
+  page,
+}) => {
+  await page.addInitScript(() => localStorage.setItem('gofurry.cookieNotice', 'seen'))
+  await page.route(me, r => r.fulfill({ json: profile }))
+  const requests: boolean[] = []
+  await page.route('**/gallery/images/manifest', r => {
+    const { descending, search } = r.request().postDataJSON()
+    requests.push(descending)
+    const items = search ? [] : [{ kind: 'folder', id: 'one', name: 'Travel', path: [] }]
+    return r.fulfill({ json: { items, folders: items.length, count: 0 } })
+  })
+  await page.goto('/workspace/trash/')
+  const main = page.getByRole('main')
+  const search = main.getByRole('searchbox')
+  const sort = main.getByRole('button', { name: /^Sort by/ })
+  const empty = button(page, 'Empty trash')
+  await expect(sort).toHaveAccessibleName('Sort by · Most recently deleted')
+  expect(requests.at(-1)).toBe(true)
+  const background = () => sort.evaluate(el => getComputedStyle(el).backgroundColor)
+  for (const width of [960, 1440]) {
+    await page.setViewportSize({ width, height: 720 })
+    await page.emulateMedia({ colorScheme: width === 960 ? 'light' : 'dark' })
+    for (const name of ['Collapse sidebar', 'Expand sidebar']) {
+      const title = (await main.getByRole('heading', { name: 'Trash' }).boundingBox())!
+      const input = (await search.boundingBox())!
+      expect(input.width).toBeGreaterThan(120)
+      for (const item of [search, sort, empty]) {
+        const box = (await item.boundingBox())!
+        expect(Math.abs(box.y + box.height / 2 - title.y - title.height / 2)).toBeLessThan(2)
+        expect(box.x + box.width).toBeLessThan(width)
+      }
+      await button(page, name).click()
+      await expect(page.getByRole('complementary')).toHaveCSS(
+        'width',
+        name.startsWith('Collapse') ? '56px' : '248px',
+      )
+    }
+    const normal = await background()
+    await sort.hover()
+    await expect.poll(background).not.toBe(normal)
+    await search.focus()
+    await page.keyboard.press('Tab')
+    await expect(sort).toBeFocused()
+    expect(await sort.evaluate(el => el.matches(':focus-visible'))).toBe(true)
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('menuitemradio', { name: 'Most recently deleted' })).toBeChecked()
+    await page.keyboard.press('Escape')
+    await expect(sort).toBeFocused()
+  }
+  await sort.click()
+  await page.getByRole('menuitemradio', { name: 'Oldest deleted' }).click()
+  await expect.poll(() => requests.at(-1)).toBe(false)
+  await expect(sort).toHaveAccessibleName('Sort by · Oldest deleted')
+  await search.fill('not found')
+  await expect(main.getByText('No matching items')).toBeVisible()
+  await expect(search).toBeFocused()
+  await button(page, 'Clear search').click()
+  await expect(search).toBeFocused()
+  await expect(main.getByText('Travel')).toBeVisible()
+  for (const width of [520, 390, 320]) {
+    await page.setViewportSize({ width, height: 720 })
+    expect((await search.boundingBox())!.width).toBeGreaterThan(50)
+    expect(await main.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  }
 })

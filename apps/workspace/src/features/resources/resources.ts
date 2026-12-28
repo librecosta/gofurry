@@ -6,6 +6,7 @@ export type Source = Selection & {
   parent_id?: string
   search?: string
   descending?: boolean
+  thumbnails?: boolean
 }
 export type Node = { id: string; name: string }
 export type Entry = Node & {
@@ -23,6 +24,7 @@ export type Entry = Node & {
 }
 export type Page = {
   revision: string
+  thumbnails?: Record<string, { url: string; expires_at: string }>
   items: Entry[]
   count: number
   bytes: number

@@ -50,7 +50,8 @@ export class Volume {
       size += chunk.length
       if (size + this.offset > volumeLimit + 16 * 1024 * 1024) throw new Error('ZIP size limit')
       for (let i = 0; i < chunk.length; i++) crc = (crc >>> 8) ^ table[(crc ^ chunk[i]) & 255]
-      this.parts.push(chunk.slice())
+      // Snapshot each stream chunk in Blob storage, outside the JS heap.
+      this.parts.push(new Blob([chunk as Uint8Array<ArrayBuffer>]))
     }
     for (const header of [local, central]) {
       const main = header === local

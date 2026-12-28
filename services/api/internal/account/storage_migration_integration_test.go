@@ -64,6 +64,8 @@ func TestStorageUpgrade(t *testing.T) {
 	up("202612280002_account_storage")
 	up("202612280003_gallery_content")
 	up("202612280004_gallery_lifecycle")
+	up("202612290001_trash_order")
+	up("202612290002_manifest_lookup")
 	var ok bool
 	err = tx.QueryRow(ctx, `SELECT (SELECT count(*)=4 AND bool_and(image_id=content_id) FROM gallery_uploads)
  AND (SELECT count(*)=3 FROM gallery_cleanup c JOIN before_cleanup b ON c.content_id=b.image_id AND c.swept=b.swept)

@@ -1964,4 +1964,8 @@ test('batch ZIP renews expired authorization and resumes an interrupted image wi
   expect(zip.includes(Buffer.from('Lake~1.png'))).toBe(true)
   expect(zip.indexOf(body)).toBeGreaterThan(0)
   expect(zip.lastIndexOf(body)).toBeGreaterThan(zip.indexOf(body))
+  const retry = page.waitForEvent('download')
+  await button(page, 'Download this part again').click()
+  expect(readFileSync(await (await retry).path())).toEqual(zip)
+  expect(calls).toBe(4)
 })

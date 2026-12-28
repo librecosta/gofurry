@@ -82,7 +82,7 @@ The independent [preferences](../apps/workspace/src/i18n/preferences.ts) use `go
 
 ### Trash and downloads
 
-Open `/workspace/trash/` from the overview navigation. Search across deleted resources, open folders, or select entries on the current page. Restore uses original ancestors when possible. Permanent removal and emptying trash both confirm the current selection. User trash retains originals and protection for 30 days unless purged sooner. The separate overage plan is managed under Data management.
+Open `/workspace/trash/` from the overview navigation. The header shows the current result count. Search across deleted resources, sort by deletion time, open folders, or select entries on the current page. An empty search keeps the controls available. An empty trash root hides them. Restore uses original ancestors when possible. Permanent removal and emptying trash both confirm the current selection. User trash retains originals and protection for 30 days unless purged sooner. The separate overage plan is managed under Data management.
 
 Use Download selected or Export folder for original files and JSON metadata. Single original download remains available. [Export scopes and file formats](gallery-storage.md#owner-exports) also apply to settings exports.
 

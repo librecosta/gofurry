@@ -36,8 +36,12 @@ WITH RECURSIVE roots AS (
     SELECT f.id FROM gallery_folders f JOIN branch b ON f.parent_id=b.id WHERE f.trash_id IS NULL AND f.user_id=$1
 ), targets AS (
     SELECT i.id, i.protected, i.original_bytes FROM gallery_images i
-    JOIN gallery_uploads u ON u.content_id=i.content_id AND u.user_id=i.user_id AND u.state='confirmed'
-    WHERE i.trash_id IS NULL AND i.user_id=$1 AND u.environment=$3
+    JOIN LATERAL (
+        SELECT 1 FROM gallery_uploads g
+        WHERE g.user_id=i.user_id AND g.image_id=i.id AND g.content_id=i.content_id
+            AND g.state='confirmed' AND g.environment=$3::text LIMIT 1
+    ) published ON true
+    WHERE i.trash_id IS NULL AND i.user_id=$1
       AND (i.id=ANY($4::uuid[]) OR (i.pending_since IS NULL AND i.folder_id IN (SELECT id FROM branch)))
 ), request AS (
     SELECT count(*) FILTER (WHERE t.id=ANY($4::uuid[])) AS direct_count,

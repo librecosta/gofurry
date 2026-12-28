@@ -5,7 +5,7 @@ import { Button } from '../../ui/actions/Actions'
 import { ProgressBar } from '../../ui/feedback/Progress'
 import { bytes } from '../gallery/uploads/bytes'
 import { manifest, type Source } from './resources'
-import { choose, directoryAvailable, transfer, type Checkpoint } from './export'
+import { choose, directoryAvailable, download, releasePart, transfer, type Checkpoint } from './export'
 import styles from './Resources.module.scss'
 
 export function ExportDialog({
@@ -45,6 +45,7 @@ export function ExportDialog({
     return () => {
       op.abort()
       running.current?.abort()
+      releasePart(state.current)
     }
   }, [tag, job, retry])
   async function start(folder: boolean) {
@@ -58,6 +59,8 @@ export function ExportDialog({
     running.current = op
     lock(true)
     fail(false)
+    let frame = 0
+    let latest = progress
     try {
       if (folder && !task.dir) task.dir = await choose()
       await transfer(
@@ -66,13 +69,21 @@ export function ExportDialog({
         task,
         job.metadata,
         (count, bytes) => {
-          if (!op.signal.aborted) report({ count, bytes })
+          latest = { count, bytes }
+          if (!frame && !op.signal.aborted) {
+            frame = requestAnimationFrame(() => {
+              frame = 0
+              if (!op.signal.aborted) report(latest)
+            })
+          }
         },
         op.signal,
       )
     } catch (e) {
       if (!op.signal.aborted && !(e instanceof DOMException && e.name === 'AbortError')) fail(true)
     } finally {
+      cancelAnimationFrame(frame)
+      report(latest)
       running.current = undefined
       lock(false)
     }
@@ -98,6 +109,11 @@ export function ExportDialog({
           <Button variant="ghost" onClick={cancel}>
             {done ? (zh ? '完成' : 'Done') : busy ? (zh ? '停止' : 'Stop') : zh ? '取消' : 'Cancel'}
           </Button>
+          {!busy && task?.partFile && (
+            <Button onClick={() => task.partFile && download(task.partFile)}>
+              {zh ? '重新下载本卷' : 'Download this part again'}
+            </Button>
+          )}
           {!busy &&
             !done &&
             (failed ? (
@@ -144,11 +160,12 @@ export function ExportDialog({
           <ProgressBar
             size="sm"
             aria-label={title}
-            value={done ? 1 : progress.bytes}
-            max={done ? 1 : Math.max(1, estimate.bytes)}
+            value={done ? 1 : metadata ? progress.count : progress.bytes}
+            max={done ? 1 : Math.max(1, metadata ? estimate.count : estimate.bytes)}
           />
           <p role="status">
-            {progress.count} / {estimate.count} · {bytes(progress.bytes, locale)}
+            {progress.count} / {estimate.count}
+            {!metadata && ' · ' + bytes(progress.bytes, locale)}
             {task?.part ? ' · ' + (zh ? '已生成 ' : 'Parts created ') + task.part : ''}
           </p>
           {!done && !task?.dir && (

@@ -46,6 +46,68 @@ func (q *Queries) GalleryManifest(ctx context.Context, arg GalleryManifestParams
 	return result, err
 }
 
+const galleryManifestThumbnails = `-- name: GalleryManifestThumbnails :many
+SELECT i.id, i.user_id, i.folder_id, i.original_filename, i.source_url, i.resources, i.original_sha256, i.original_bytes, i.created_at, i.updated_at, i.author_name, i.source_host, i.content_id, i.protected, i.taken_at, i.camera_local, i.trash_id, i.deleted_at, i.origin, i.pending_since FROM gallery_images i
+WHERE i.user_id=$1 AND i.content_id=ANY($2::uuid[])
+  AND (i.trash_id IS NOT NULL)=$3::boolean
+  AND EXISTS (SELECT FROM gallery_uploads u WHERE u.user_id=i.user_id AND u.image_id=i.id
+    AND u.content_id=i.content_id AND u.environment=$4 AND u.state='confirmed')
+`
+
+type GalleryManifestThumbnailsParams struct {
+	Owner       uuid.UUID   `json:"owner"`
+	Contents    []uuid.UUID `json:"contents"`
+	Trash       bool        `json:"trash"`
+	Environment string      `json:"environment"`
+}
+
+// Only receive immutable IDs projected by the manifest under the same lock.
+func (q *Queries) GalleryManifestThumbnails(ctx context.Context, arg GalleryManifestThumbnailsParams) ([]GalleryImage, error) {
+	rows, err := q.db.Query(ctx, galleryManifestThumbnails,
+		arg.Owner,
+		arg.Contents,
+		arg.Trash,
+		arg.Environment,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GalleryImage{}
+	for rows.Next() {
+		var i GalleryImage
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.FolderID,
+			&i.OriginalFilename,
+			&i.SourceUrl,
+			&i.Resources,
+			&i.OriginalSha256,
+			&i.OriginalBytes,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.AuthorName,
+			&i.SourceHost,
+			&i.ContentID,
+			&i.Protected,
+			&i.TakenAt,
+			&i.CameraLocal,
+			&i.TrashID,
+			&i.DeletedAt,
+			&i.Origin,
+			&i.PendingSince,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const retainedGalleryImage = `-- name: RetainedGalleryImage :one
 SELECT i.id, i.user_id, i.folder_id, i.original_filename, i.source_url, i.resources, i.original_sha256, i.original_bytes, i.created_at, i.updated_at, i.author_name, i.source_host, i.content_id, i.protected, i.taken_at, i.camera_local, i.trash_id, i.deleted_at, i.origin, i.pending_since FROM gallery_images i JOIN gallery_uploads u ON u.content_id=i.content_id AND u.user_id=i.user_id
 WHERE i.user_id=$1 AND i.id=$2 AND u.environment=$3 AND u.state='confirmed'

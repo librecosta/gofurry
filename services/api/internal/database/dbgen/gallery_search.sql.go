@@ -14,14 +14,18 @@ import (
 
 const galleryFolderUsage = `-- name: GalleryFolderUsage :many
 SELECT i.folder_id, count(*) AS total_count, sum(i.original_bytes)::bigint AS total_bytes
-FROM gallery_images i JOIN gallery_uploads u ON u.user_id=i.user_id AND u.content_id=i.content_id
-WHERE i.trash_id IS NULL AND i.pending_since IS NULL AND i.user_id=$1 AND u.environment=$2 AND u.state='confirmed'
+FROM gallery_images i JOIN LATERAL (
+    SELECT 1 FROM gallery_uploads g
+    WHERE g.user_id=i.user_id AND g.image_id=i.id AND g.content_id=i.content_id
+        AND g.state='confirmed' AND g.environment=$1::text LIMIT 1
+) published ON true
+WHERE i.trash_id IS NULL AND i.pending_since IS NULL AND i.user_id=$2
 GROUP BY i.folder_id
 `
 
 type GalleryFolderUsageParams struct {
-	Owner       uuid.UUID `json:"owner"`
 	Environment string    `json:"environment"`
+	Owner       uuid.UUID `json:"owner"`
 }
 
 type GalleryFolderUsageRow struct {
@@ -31,7 +35,7 @@ type GalleryFolderUsageRow struct {
 }
 
 func (q *Queries) GalleryFolderUsage(ctx context.Context, arg GalleryFolderUsageParams) ([]GalleryFolderUsageRow, error) {
-	rows, err := q.db.Query(ctx, galleryFolderUsage, arg.Owner, arg.Environment)
+	rows, err := q.db.Query(ctx, galleryFolderUsage, arg.Environment, arg.Owner)
 	if err != nil {
 		return nil, err
 	}
@@ -53,8 +57,12 @@ func (q *Queries) GalleryFolderUsage(ctx context.Context, arg GalleryFolderUsage
 const galleryImages = `-- name: GalleryImages :one
 WITH matching AS NOT MATERIALIZED (
 SELECT i.id, i.created_at, coalesce(i.taken_at,i.created_at) AS taken, i.original_filename, i.original_bytes FROM gallery_images i
-JOIN gallery_uploads u ON u.content_id=i.content_id AND u.user_id=i.user_id AND u.state='confirmed'
-WHERE i.trash_id IS NULL AND i.pending_since IS NULL AND i.user_id=$10 AND u.environment=$11
+JOIN LATERAL (
+    SELECT 1 FROM gallery_uploads g
+    WHERE g.user_id=i.user_id AND g.image_id=i.id AND g.content_id=i.content_id
+        AND g.state='confirmed' AND g.environment=$10::text LIMIT 1
+) published ON true
+WHERE i.trash_id IS NULL AND i.pending_since IS NULL AND i.user_id=$11
     AND (NOT $12::boolean OR i.protected)
     AND ($13::text='all' OR ($13='root' AND i.folder_id IS NULL)
          OR ($13='folder' AND i.folder_id=$14::uuid))
@@ -112,8 +120,8 @@ type GalleryImagesParams struct {
 	PageOffset    int64              `json:"page_offset"`
 	PageSize      int32              `json:"page_size"`
 	IncludeStats  bool               `json:"include_stats"`
-	Owner         uuid.UUID          `json:"owner"`
 	Environment   string             `json:"environment"`
+	Owner         uuid.UUID          `json:"owner"`
 	ProtectedOnly bool               `json:"protected_only"`
 	Scope         string             `json:"scope"`
 	Folder        uuid.UUID          `json:"folder"`
@@ -144,8 +152,8 @@ func (q *Queries) GalleryImages(ctx context.Context, arg GalleryImagesParams) (G
 		arg.PageOffset,
 		arg.PageSize,
 		arg.IncludeStats,
-		arg.Owner,
 		arg.Environment,
+		arg.Owner,
 		arg.ProtectedOnly,
 		arg.Scope,
 		arg.Folder,
@@ -163,8 +171,12 @@ func (q *Queries) GalleryImages(ctx context.Context, arg GalleryImagesParams) (G
 
 const galleryOptions = `-- name: GalleryOptions :many
 SELECT DISTINCT (CASE WHEN $1::text='author' THEN i.author_name ELSE i.source_host END)::text AS choice
-FROM gallery_images i JOIN gallery_uploads u ON u.content_id=i.content_id AND u.user_id=i.user_id AND u.state='confirmed'
-WHERE i.trash_id IS NULL AND i.pending_since IS NULL AND i.user_id=$2 AND u.environment=$3
+FROM gallery_images i JOIN LATERAL (
+    SELECT 1 FROM gallery_uploads g
+    WHERE g.user_id=i.user_id AND g.image_id=i.id AND g.content_id=i.content_id
+        AND g.state='confirmed' AND g.environment=$2::text LIMIT 1
+) published ON true
+WHERE i.trash_id IS NULL AND i.pending_since IS NULL AND i.user_id=$3
 AND strpos(gallery_fold(CASE WHEN $1='author' THEN i.author_name ELSE i.source_host END),
     gallery_fold($4::text))>0
 ORDER BY choice LIMIT 50
@@ -172,16 +184,16 @@ ORDER BY choice LIMIT 50
 
 type GalleryOptionsParams struct {
 	Field       string    `json:"field"`
-	Owner       uuid.UUID `json:"owner"`
 	Environment string    `json:"environment"`
+	Owner       uuid.UUID `json:"owner"`
 	Term        string    `json:"term"`
 }
 
 func (q *Queries) GalleryOptions(ctx context.Context, arg GalleryOptionsParams) ([]string, error) {
 	rows, err := q.db.Query(ctx, galleryOptions,
 		arg.Field,
-		arg.Owner,
 		arg.Environment,
+		arg.Owner,
 		arg.Term,
 	)
 	if err != nil {
@@ -258,8 +270,12 @@ const gallerySummary = `-- name: GallerySummary :one
 SELECT count(*) AS total_count, coalesce(sum(i.original_bytes),0)::bigint AS total_bytes,
     (SELECT count(*) FROM gallery_folders f WHERE f.trash_id IS NULL AND f.user_id=$1)::bigint AS folder_count,
     (SELECT count(*) FROM gallery_tags t WHERE t.user_id=$1)::bigint AS tag_count
-FROM gallery_images i JOIN gallery_uploads u ON u.user_id=i.user_id AND u.content_id=i.content_id
-WHERE i.trash_id IS NULL AND i.pending_since IS NULL AND i.user_id=$1 AND u.environment=$2 AND u.state='confirmed'
+FROM gallery_images i JOIN LATERAL (
+    SELECT 1 FROM gallery_uploads g
+    WHERE g.user_id=i.user_id AND g.image_id=i.id AND g.content_id=i.content_id
+        AND g.state='confirmed' AND g.environment=$2::text LIMIT 1
+) published ON true
+WHERE i.trash_id IS NULL AND i.pending_since IS NULL AND i.user_id=$1
 `
 
 type GallerySummaryParams struct {

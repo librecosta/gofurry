@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
+import { crc32 } from 'node:zlib'
 import { createHash } from 'node:crypto'
 const sample = (name: string) => readFileSync('../../services/edge/tests/images/' + name)
 const file = (name: string) => ({ name, mimeType: 'application/octet-stream', buffer: sample(name) })
@@ -781,4 +782,42 @@ test('private cleaning waits for identical local bytes to settle, then shows the
   await expect(page.getByText(/Already in Root/)).toBeVisible()
   await expect(page.getByRole('button', { name: 'Move here' })).toBeVisible()
   expect(f.transfers).toEqual([...variants])
+})
+
+test('private animation cleaning strips structured coordinates and rights without altering frames', async ({
+  page,
+}) => {
+  const f = await fixture(page)
+  const xml = Buffer.from(
+    '<meta xmlns:g="http://www.w3.org/2003/01/geo/wgs84_pos#" xmlns:d="urn:credits" g:lat="12.345678" d:Creator="KeptArtist"><g:long>33.333333</g:long><d:Rights>KeptRights</d:Rights></meta>',
+  )
+  const png = sample('motion.png')
+  const packet = Buffer.concat([Buffer.from('iTXtXML:com.adobe.xmp'), Buffer.alloc(5), xml])
+  const length = Buffer.alloc(4),
+    crc = Buffer.alloc(4)
+  length.writeUInt32BE(packet.length - 4)
+  crc.writeUInt32BE(crc32(packet))
+  const photo = {
+    ...file('motion.png'),
+    buffer: Buffer.concat([png.subarray(0, 33), length, packet, crc, png.subarray(33)]),
+  }
+  const webp = sample('motion.webp')
+  const riff = Buffer.concat([webp, Buffer.from('XMP '), Buffer.alloc(4), xml, Buffer.alloc(xml.length % 2)])
+  riff[20] |= 4
+  riff.writeUInt32LE(riff.length - 8, 4)
+  riff.writeUInt32LE(xml.length, webp.length + 4)
+  const files = [photo, { ...file('motion.webp'), buffer: riff }]
+  for (const [index, mode] of ['Remove location', 'Clear all metadata'].entries()) {
+    await select(page).setInputFiles(files)
+    await page.getByRole('combobox', { name: 'Upload metadata' }).click()
+    await page.getByRole('option', { name: mode }).click()
+    await confirmUpload(page, 2)
+    await expect.poll(() => f.bodies.has((index + 1) * 2 + '-preview')).toBeTruthy()
+    for (const [i, original] of [png, webp].entries()) {
+      const stored = f.bodies.get(index * 2 + i + 1 + '-original')!
+      for (const value of ['12.345678', '33.333333']) expect(stored.includes(value)).toBe(false)
+      for (const value of ['KeptArtist', 'KeptRights']) expect(stored.includes(value)).toBe(index === 0)
+      if (index === 1) expect(stored).toEqual(original)
+    }
+  }
 })
