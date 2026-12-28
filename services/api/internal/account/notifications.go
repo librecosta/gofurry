@@ -26,8 +26,6 @@ func Notifications(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, owner uui
 		switch c.Query("view", "list") {
 		case "summary":
 			p.PageSize = int32(0)
-		case "recent":
-			p.PageSize = int32(6)
 		case "detail":
 			id, err := uuid.Parse(c.Query("id"))
 			if err != nil {

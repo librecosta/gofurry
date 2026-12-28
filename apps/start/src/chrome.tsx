@@ -1,4 +1,3 @@
-import { NotificationBell } from '@gofurry/account/notifications'
 import '@gofurry/account/notifications.css'
 import { DesktopMenuOpen, restoreFocus } from './desktop-input'
 import { OptionalPanel } from './optional-panel'
@@ -66,8 +65,7 @@ export function StartHeader({ account, onLogout, signingOut, onSearch, weatherSa
     showWeather && <OptionalPanel key="weather"><StartWeather sample={weatherSample} open={panel === 'weather'} setOpen={value => changePanel('weather', value)} skipExit={panel === 'homepage'} /></OptionalPanel>,
     <StartSettings key="settings" open={panel === 'settings'} setOpen={value => changePanel('settings', value)}
       anchor={account.profile ? avatar : undefined} />,
-    account.session && <NotificationBell className={cx(styles.action, controls.header)} locale={locale} key={account.session} session={account.session} external />,
-    <Fragment key="account">{account.profile ? <AccountMenu locale={locale} profile={account.profile} trigger={avatar}
+    <Fragment key="account">{account.profile ? <AccountMenu key={account.session} session={account.session} locale={locale} profile={account.profile} trigger={avatar}
       buttonIcon={gear ? <GearSixIcon size={21} aria-hidden="true" /> : undefined}
       buttonLabel={gear ? m.accountMenu : undefined}
       triggerClass={cx(styles.action, gear ? controls.header : styles.avatar, !gear && avatarSize === 'large' && styles.large)} popupClass={cx(overlay.menu, styles.account)}

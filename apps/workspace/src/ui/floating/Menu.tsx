@@ -143,7 +143,7 @@ export function MenuLinkItem({
   label,
   icon,
   ...props
-}: Pick<Base.LinkItem.Props, 'href' | 'target' | 'download' | 'onClick'> & Pick<Row, 'label' | 'icon'>) {
+}: Pick<Base.LinkItem.Props, 'aria-label' | 'href' | 'target' | 'download' | 'onClick'> & Pick<Row, 'label' | 'icon'>) {
   return (
     <Base.LinkItem {...props} className={styles.item} label={label} closeOnClick>
       {icon && (

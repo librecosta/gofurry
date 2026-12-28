@@ -2,7 +2,8 @@ import { useEffect, useRef, type PointerEvent, type ReactNode, type RefObject } 
 import { Popover } from '@base-ui/react/popover'
 import { AnimatePresence, motion } from 'motion/react'
 import { GearIcon } from '@phosphor-icons/react/dist/ssr/Gear'
-import { SquaresFourIcon } from '@phosphor-icons/react/dist/ssr/SquaresFour'
+import { AccountShortcuts, useAccountShortcuts } from '@gofurry/account/notifications'
+import { SignOutIcon } from '@phosphor-icons/react/dist/ssr/SignOut'
 import { UserIcon } from '@phosphor-icons/react/dist/ssr/User'
 import { CheckIcon } from '@phosphor-icons/react/dist/ssr/Check'
 import { CopyIcon } from '@phosphor-icons/react/dist/ssr/Copy'
@@ -29,6 +30,9 @@ export function AccountUID({ uid, locale }: { uid: number; locale: Locale }) {
 
 type Props = {
   locale: Locale
+  session?: string
+  onLogout?: () => void
+  signingOut?: boolean
   profile: Profile
   trigger: RefObject<HTMLButtonElement | null>
   triggerClass: string
@@ -41,9 +45,10 @@ type Props = {
   sideOffset?: Popover.Positioner.Props['sideOffset']
 }
 
-export function AccountMenu({ locale, profile, trigger, triggerClass, popupClass, open, onOpenChange,
+export function AccountMenu({ locale, session, onLogout, signingOut, profile, trigger, triggerClass, popupClass, open, onOpenChange,
   onAccount, onPreferences, preferences, sideOffset = 8 }: Props) {
   const m = accountText[locale]
+  const shortcuts = useAccountShortcuts(locale, session)
   const name = displayName(profile, locale)
   const popup = useRef<HTMLDivElement>(null)
   const account = useRef<HTMLButtonElement>(null)
@@ -65,6 +70,7 @@ export function AccountMenu({ locale, profile, trigger, triggerClass, popupClass
 
   return <Popover.Root actionsRef={actions} open={open} onOpenChange={(next, details) => {
     pressed.current = next && details.reason === 'trigger-press' && details.event.type !== 'keydown'
+    if (next) shortcuts.refresh()
     onOpenChange(next)
     // Hover opens without a focus manager, including when switching into preferences.
     if (!next && details.reason === 'escape-key') trigger.current?.focus()
@@ -85,15 +91,16 @@ export function AccountMenu({ locale, profile, trigger, triggerClass, popupClass
               <Avatar avatar={profile.avatar} shape="soft-square" size={44} />
               <div><bdi title={name}>{name}</bdi><AccountUID key={profile.uid} uid={profile.uid} locale={locale} /></div>
             </div>
+            <AccountShortcuts className={styles.item} items={shortcuts.items} />
             <button className={styles.item} type="button" ref={account} onClick={() => { onOpenChange(false); onAccount() }}>
               <UserIcon size={17} aria-hidden="true" />{m.account}
             </button>
-            <a className={styles.item} href="/workspace/">
-              <SquaresFourIcon size={17} aria-hidden="true" />{m.workspace}
-            </a>
             <button className={styles.item} type="button" onClick={() => { popup.current?.focus(); onPreferences() }}>
               <GearIcon size={17} aria-hidden="true" />{m.preferences}
             </button>
+            {onLogout && <button className={styles.item} type="button" disabled={signingOut} onClick={onLogout}>
+              <SignOutIcon size={17} aria-hidden="true" />{locale === 'zh' ? '退出登录' : 'Sign out'}
+            </button>}
           </>}
         </Popover.Popup>
       </Popover.Positioner>

@@ -1,3 +1,4 @@
+import { write } from '../account/client'
 import { CurrentAccount, useCurrentAccount } from '../account/current'
 import { regionCookie, storeRegion } from '../games/markets'
 import { ExternalLinks } from '../external-links'
@@ -41,6 +42,22 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
   const account = useCurrentAccount(() => { void navigate({ to: localizedPath('/account', locale) }) })
   const contentChannel = useRef<BroadcastChannel | null>(null)
   const toast = useToast()
+  const [signingOut, setSigningOut] = useState(false)
+  async function logout() {
+    if (!account.entry.session || signingOut) return
+    setSigningOut(true)
+    try {
+      await write<void>(account.entry.session, 'auth/logout', 'POST')
+      account.commit({ authenticated: false })
+    } catch {
+      const current = await account.refresh()
+      if (!current || current.authenticated) {
+        toast({ title: locale === 'zh' ? '退出登录失败，请重试。' : 'Could not sign out. Try again.', tone: 'danger' })
+      }
+    } finally {
+      setSigningOut(false)
+    }
+  }
   const changingContent = useRef(false)
 
   useEffect(() => {
@@ -182,7 +199,7 @@ export function MainSiteShell({ pathname, children }: { pathname: string; childr
   return <ExternalLinks locale={locale} dialog={ExternalLinkDialog} privateReferrer={contentPreference === 'NSFW'}>
     <div className={styles.shell}>
       <NavigationProgressBar />
-      <GlobalHeader account={account.entry} channel={channel} locale={locale} appearance={preferences.themePreference}
+      <GlobalHeader account={account.entry} onLogout={logout} signingOut={signingOut} channel={channel} locale={locale} appearance={preferences.themePreference}
         contentPreference={contentPreference} onLocaleChange={changeLanguage}
         onAppearanceChange={preferences.setTheme}
         onContentPreferenceChange={next => { if (next !== contentPreference) void changeContent({ mode: next }) }}

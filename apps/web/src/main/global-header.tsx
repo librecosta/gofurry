@@ -1,4 +1,3 @@
-import { NotificationBell } from '@gofurry/account/notifications'
 import '@gofurry/account/notifications.css'
 import { cx } from '../styles/classes'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
@@ -61,7 +60,7 @@ type HeaderPreferences = {
   onConfirmNSFW?: (trigger: HTMLButtonElement) => void
 }
 
-export function GlobalHeader({ channel, account, ...preferences }: HeaderPreferences & { channel?: MainChannel; account?: AccountEntry }) {
+export function GlobalHeader({ channel, account, onLogout, signingOut, ...preferences }: HeaderPreferences & { channel?: MainChannel; account?: AccountEntry; onLogout?: () => void; signingOut?: boolean }) {
   const { locale } = preferences
   const copy = messages[locale]
   const lang = locale === 'zh' ? 'zh-Hans' : 'en'
@@ -200,8 +199,7 @@ export function GlobalHeader({ channel, account, ...preferences }: HeaderPrefere
         <a className={styles.start} href={localizedPath('/start', locale)} aria-label={copy.start}>
           <BrowsersIcon size={18} aria-hidden="true" /><span className={styles.startLabel}>{copy.start}</span>
         </a>
-        {account?.session && <NotificationBell locale={locale} key={account.session} session={account.session} />}
-        {account?.profile ? <AccountMenu locale={locale} profile={account.profile} trigger={preferencesButton}
+        {account?.profile ? <AccountMenu key={account.session} session={account.session} onLogout={onLogout} signingOut={signingOut} locale={locale} profile={account.profile} trigger={preferencesButton}
           triggerClass={styles.avatar} popupClass={overlays.surface} sideOffset={headerPopoverOffset}
           open={panel === 'account' || panel === 'preferences'} onOpenChange={open => {
             clearHover()

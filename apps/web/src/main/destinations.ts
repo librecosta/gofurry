@@ -22,6 +22,7 @@ export const channelDestinations = {
 export const footerInformationGroups = [
   { label: { en: 'Information', zh: '信息' }, pages: [
     { path: '/about', label: { en: 'About', zh: '关于我们' } },
+    { path: '/announcements', label: { en: 'Announcements', zh: '官方公告' } },
     { path: '/advertising', label: { en: 'Advertising', zh: '广告合作' } },
     { path: '/contact', label: { en: 'Contact', zh: '联系我们' } },
   ] },

@@ -35,7 +35,6 @@ export function GlobalFooter({ locale }: { locale: Locale }) {
           <div className={styles.identity}>
             <RouterLink className={styles.logo} to={localizedPath('/', locale)}><img src="/brand/gofurry-horizontal.svg" alt="GoFurry" width={128} height={32} /></RouterLink>
             <p>{text.intro}</p>
-            <InternalLink variant="footer" to={localizedPath('/announcements', locale)}>{locale==='zh'?'官方公告':'Announcements'}</InternalLink>
           </div>
           <nav className={styles.social} aria-label={text.community}>
             {communityLinks.map(({ label, href, icon: Icon }) =>

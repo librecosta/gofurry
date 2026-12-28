@@ -1,9 +1,12 @@
-import { NotificationBell } from '@gofurry/account/notifications'
+import { useAccountShortcuts } from '@gofurry/account/notifications'
 import '@gofurry/account/notifications.css'
 import { useId, useState } from 'react'
 import type { useCurrentAccount } from '@gofurry/account'
 import { write } from '@gofurry/account/client'
 import { accountText, displayName } from '@gofurry/account/profile'
+import { CopyIcon } from '@phosphor-icons/react/dist/csr/Copy'
+import { CheckIcon } from '@phosphor-icons/react/dist/csr/Check'
+import { WarningCircleIcon } from '@phosphor-icons/react/dist/csr/WarningCircle'
 import { GearIcon } from '@phosphor-icons/react/dist/csr/Gear'
 import { SignOutIcon } from '@phosphor-icons/react/dist/csr/SignOut'
 import { UserIcon } from '@phosphor-icons/react/dist/csr/User'
@@ -107,6 +110,7 @@ export function GeneralFields(preferences: Settings & { className?: string }) {
 }
 
 type MenuProps = {
+  session?: string
   preferences: Settings
   name: string
   avatar?: AvatarProps['avatar']
@@ -116,14 +120,23 @@ type MenuProps = {
   onLogout: () => void
 }
 
-export function AccountMenu({ preferences, name, avatar, uid, href, pending, onLogout }: MenuProps) {
+export function AccountMenu({ session, preferences, name, avatar, uid, href, pending, onLogout }: MenuProps) {
   const { locale } = preferences
   const text = accountText[locale]
+  const shortcuts = useAccountShortcuts(locale, session)
+  const [copied, setCopied] = useState<'copied' | 'failed'>()
+  const CopyStatus = copied === 'copied' ? CheckIcon : copied === 'failed' ? WarningCircleIcon : CopyIcon
   return (
     <Menu
       label={text.menu}
       align="end"
       className={styles.menu}
+      onOpenChange={open => {
+        if (open) {
+          setCopied(undefined)
+          shortcuts.refresh()
+        }
+      }}
       trigger={
         <Button variant="ghost" aria-label={text.menu} className={styles.account}>
           <span className={styles.profile}>
@@ -138,10 +151,43 @@ export function AccountMenu({ preferences, name, avatar, uid, href, pending, onL
         <Avatar size="lg" avatar={avatar} />
         <div>
           <bdi>{name}</bdi>
-          <small>
-            {copy[locale].uid} {uid}
-          </small>
+          <div className={styles.uid}>
+            <small>
+              {copy[locale].uid} {uid}
+            </small>
+            <MenuItem
+              label={text.copy}
+              icon={<CopyStatus />}
+              closeOnClick={false}
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(String(uid))
+                  setCopied('copied')
+                } catch {
+                  setCopied('failed')
+                }
+              }}
+            />
+            <span role="status">{copied && text[copied]}</span>
+          </div>
         </div>
+      </div>
+      <MenuSeparator />
+      <div className={styles.shortcuts}>
+        {shortcuts.items.map(({ label, icon, description, href }) =>
+          href ? (
+            <MenuLinkItem
+              key={label}
+              label={label}
+              icon={icon}
+              aria-label={description}
+              href={href}
+              onClick={href === '/workspace/' ? follow : undefined}
+            />
+          ) : (
+            <MenuItem key={label} label={label} icon={icon} disabled />
+          ),
+        )}
       </div>
       <MenuSeparator />
       <MenuLinkItem label={text.account} icon={<UserIcon />} href={href} />
@@ -189,9 +235,10 @@ export function useAccountMenu({
     }
   }
   return (
-    <div className={styles.userControls}>
-      <NotificationBell workspace key={profile.session_tag} locale={locale} session={profile.session_tag} />
+    <>
       <AccountMenu
+        key={profile.session_tag}
+        session={profile.session_tag}
         preferences={preferences}
         name={displayName(profile, locale)}
         uid={profile.uid}
@@ -211,6 +258,6 @@ export function useAccountMenu({
           </InlineNotice>
         </div>
       )}
-    </div>
+    </>
   )
 }

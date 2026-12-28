@@ -44,7 +44,8 @@ Main reads the profile after hydration. Start and [Workspace](workspace.md) use 
 
 Main, Start and Workspace use the product session for `GET /api/v1/me/notifications`.
 The summary returns an unread flag and the last committed publication number.
-The bell requests `view=recent` on open. The center uses `view=list` with
+The account menu refreshes `view=summary` on open and links to the full notification center.
+The center uses `view=list` with
 `filter=all|unread|system|official` and an exclusive `before` number, or
 `view=detail&id=…`. Responses are private and never cached. Main renders
 the signed-in list after hydration at `/notifications` and `/zh/notifications`.

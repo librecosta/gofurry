@@ -10,7 +10,6 @@ import { validYear, yearbookPath } from '../yearbook/path'
 const sitemapPath = '/sitemap.xml'
 const locales = ['en', 'zh'] as const
 const pagePaths = [
-  '/announcements',
   '/',
   ...Object.values(channelDestinations).flatMap(channel => channel.items.map(item => item.path)
     .filter(path => !path.endsWith('/yearbook'))),

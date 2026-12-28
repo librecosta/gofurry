@@ -80,7 +80,7 @@ func TestPublicationInbox(t *testing.T) {
 	change(tier, "create", draft(tier, `"tier","tier":"go"`, "go", 0), 1)
 	change(tier, "publish", `{"revision":1,"notify":true}`, 2)
 	a.execStorage(t, "UPDATE users SET membership_tier='free' WHERE id=$1")
-	a.call(t, "GET", path+"?view=recent", "", 200, "")
+	a.call(t, "GET", path+"?view=list&filter=all", "", 200, "")
 	a.call(t, "POST", path, fmt.Sprintf(`{"action":"read_all","through":%d}`, before.Through), 204, "")
 	after := page(a.id)
 	if len(after.Items) < 2 || after.Items[0].Slug != tier || after.Items[0].Read || !after.Items[1].Read || page(other).Items[0].Slug != id {

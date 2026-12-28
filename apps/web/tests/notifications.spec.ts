@@ -63,34 +63,82 @@ async function fixture(page: Page) {
 }
 
 for (const path of ['/account', '/workspace/', '/start/']) {
-  test('bell on demand ' + path, async ({ page }) => {
+  test('account shortcuts on demand ' + path, async ({ page }) => {
     const { requests, writes } = await fixture(page)
     await page.setViewportSize({ width: path === '/account' ? 390 : 960, height: 768 })
     await page.emulateMedia({ colorScheme: 'dark' })
     await page.goto(path)
-    const bell = page.getByRole('button', { name: /Notifications, unread|通知，有未读/ })
-    await expect(bell).toBeVisible()
+    const user = page.getByRole('button', { name: /^(User menu|用户菜单)$/ })
+    await expect(user).toBeVisible()
+    await expect(page.getByRole('button', { name: /Notifications|通知/ })).toHaveCount(0)
+    await expect.poll(() => requests).toEqual(['summary'])
     await page.evaluate(() => {
       window.dispatchEvent(new Event('focus'))
       document.dispatchEvent(new Event('visibilitychange'))
     })
-    await bell.focus()
-    await page.keyboard.press('Enter')
-    await expect(page.getByText('Hello there', { exact: true })).toBeVisible()
-    const area = await page.getByRole('dialog', { name: /Notifications|通知/ }).boundingBox()
-    expect(area && area.x >= 0 && area.x + area.width <= page.viewportSize()!.width).toBeTruthy()
-    expect(requests).toEqual(['summary', 'recent'])
+    await user.press('Enter')
+    const workspace = path === '/workspace/'
+    const link = workspace ? 'menuitem' : 'link'
+    const notices = page.getByRole(link, { name: /Notifications, unread|通知，有未读/ })
+    const favorite = page.getByRole(workspace ? 'menuitem' : 'button', { name: /^(Favorites|收藏)$/ })
+    const overview = page.getByRole(link, { name: /^(Workspace|工作空间)$/ })
+    await expect(notices).toBeVisible()
+    await expect(notices).toHaveAttribute('href', /^(\/zh)?\/notifications$/)
+    const dot = notices.locator('[data-unread]')
+    await expect(dot).toBeVisible()
+    const dotStyle = await dot.evaluate(el => {
+      const style = getComputedStyle(el, '::after')
+      return [style.width, style.height, style.backgroundColor]
+    })
+    expect(dotStyle.slice(0, 2)).toEqual(['6px', '6px'])
+    expect(dotStyle[2]).not.toBe('rgba(0, 0, 0, 0)')
+    for (const shortcut of [notices, favorite, overview]) {
+      const icon = (await shortcut.locator('svg').boundingBox())!
+      expect(icon.width).toBeGreaterThanOrEqual(20)
+      expect(icon.width).toBeLessThanOrEqual(22)
+      await expect(shortcut).toHaveCSS('flex-direction', 'column')
+    }
+    await expect(favorite).toBeDisabled()
+    await expect(overview).toHaveAttribute('href', '/workspace/')
+    await expect(
+      page
+        .getByRole(workspace ? 'menu' : 'dialog', { name: /^(User menu|用户菜单)$/ })
+        .getByRole(workspace ? 'menuitem' : 'button', { name: /^(Copy UID|复制 UID)$/ }),
+    ).toBeVisible()
+    const boxes = await Promise.all([notices, favorite, overview].map(item => item.boundingBox()))
+    const [a, b, c] = boxes.map(box => box!)
+    expect(a.x < b.x && b.x < c.x && a.x >= 0 && c.x + c.width <= page.viewportSize()!.width).toBeTruthy()
+    expect(a.y).toBeCloseTo(c.y, 0)
+    expect(a.width).toBeCloseTo(b.width, 0)
+    expect(c.width).toBeCloseTo(b.width, 0)
+    expect(requests).toEqual(['summary', 'summary'])
     expect(writes).toEqual([])
-    if (path === '/start/')
-      await expect(page.getByRole('link', { name: /Hello there/ })).toHaveAttribute('target', '_blank')
-    await page.getByRole('button', { name: /Mark all as read|全部已读/ }).click()
-    await expect(page.getByRole('button', { name: /Mark all as read|全部已读/ })).toBeDisabled()
-    expect(writes).toEqual([{ action: 'read_all', through: 7 }])
+    if (path === '/start/') await expect(notices).toHaveAttribute('target', '_blank')
     await page.keyboard.press('Escape')
-    await expect(page.getByRole('button', { name: /^(Notifications|通知)$/ })).toBeFocused()
+    await expect(user).toBeFocused()
+    await expect(notices).toHaveCount(0)
     await expect(page.getByText('Private preview')).toHaveCount(0)
   })
 }
+
+test('read all stays with the filters and updates the account shortcut', async ({ page }) => {
+  const { writes } = await fixture(page)
+  await page.goto('/notifications')
+  const all = page.getByRole('button', { name: 'All', exact: true })
+  const read = page.getByRole('button', { name: 'Mark all as read' })
+  await expect(read).toBeEnabled()
+  const tabs = (await all.boundingBox())!,
+    action = (await read.boundingBox())!
+  expect(action.y).toBeCloseTo(tabs.y, 0)
+  expect(action.x).toBeGreaterThan(tabs.x + tabs.width)
+  await read.click()
+  await expect(read).toBeDisabled()
+  expect(writes).toEqual([{ action: 'read_all', through: 7 }])
+  await page.getByRole('button', { name: 'User menu' }).press('Enter')
+  const link = page.getByRole('link', { name: 'Notifications', exact: true })
+  await expect(link).toBeVisible()
+  await expect(link.locator('[data-unread]')).toHaveCount(0)
+})
 
 test('account-only details and cloud preferences', async ({ page }) => {
   const { writes } = await fixture(page)
@@ -121,7 +169,7 @@ test('guest has no notification request', async ({ page }) => {
   expect(requests).toEqual([])
 })
 
-test('failed recent requests can be retried and a new session does not reuse private items', async ({
+test('failed list requests can be retried and a new session does not reuse private items', async ({
   page,
 }) => {
   let next = false,
@@ -131,8 +179,8 @@ test('failed recent requests can be retried and a new session does not reuse pri
   )
   await page.route('**/api/v1/me/notifications**', r => {
     const tag = r.request().headers()['x-gofurry-session']
-    const recent = new URL(r.request().url()).searchParams.get('view') === 'recent'
-    if (recent && ++attempts === 1) return r.fulfill({ status: 503, json: {} })
+    const list = new URL(r.request().url()).searchParams.get('view') === 'list'
+    if (list && ++attempts === 1) return r.fulfill({ status: 503, json: {} })
     return r.fulfill({
       json: {
         through: 1,
@@ -141,7 +189,7 @@ test('failed recent requests can be retried and a new session does not reuse pri
         updates: true,
         publisher: { id: 'gofurry', en: 'GoFurry Official', zh: 'GoFurry 官方' },
         items:
-          tag === 'current' && recent
+          tag === 'current' && list
             ? [
                 {
                   id,
@@ -157,12 +205,70 @@ test('failed recent requests can be retried and a new session does not reuse pri
     })
   })
   await page.goto('/notifications')
-  await page.getByRole('button', { name: /Notifications, unread/ }).click()
   await page.getByRole('button', { name: 'Unable to load. Retry' }).click()
   await expect(page.getByRole('link', { name: /First session only/ })).toBeVisible()
   next = true
   await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })))
   await expect(page.getByRole('link', { name: /First session only/ })).toHaveCount(0)
-  await page.getByRole('button', { name: 'Notifications', exact: true }).click()
-  await expect(page.getByText('No notifications', { exact: true })).toBeVisible()
+  await expect(page.getByText('No notifications available', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'User menu' }).press('Enter')
+  await expect(page.getByRole('link', { name: 'Notifications', exact: true })).toBeVisible()
+})
+
+for (const path of ['/zh/announcements', '/workspace/', '/start/']) {
+  test('Chinese shortcuts open the full center ' + path, async ({ page, context }) => {
+    await context.route('**/api/v1/me', r => r.fulfill({ json: profile }))
+    await context.route('**/api/v1/me/notifications**', r =>
+      r.fulfill({
+        json: { through: 0, unread: false, items: [], more: false, announcements: true, updates: true },
+      }),
+    )
+    await page.addInitScript(() => {
+      localStorage.setItem('gofurry.workspace.locale', 'zh')
+      localStorage.setItem('gofurry.start.preferences.v1', JSON.stringify({ language: 'zh-Hans' }))
+      localStorage.setItem('gofurry.cookieNotice', 'seen')
+    })
+    await page.setViewportSize({ width: 390, height: 780 })
+    await page.emulateMedia({ colorScheme: 'light' })
+    await page.goto(path)
+    await page.getByRole('button', { name: '用户菜单' }).click()
+    const role = path === '/workspace/' ? 'menuitem' : 'link'
+    const menu = page.getByRole(path === '/workspace/' ? 'menu' : 'dialog', { name: '用户菜单' })
+    await expect(menu.getByRole(role, { name: '工作空间', exact: true })).toBeVisible()
+    const link = menu.getByRole(role, { name: '通知', exact: true })
+    await expect(link).toHaveAttribute('href', '/zh/notifications')
+    const opened = path === '/start/' ? page.waitForEvent('popup') : page
+    await link.click()
+    const center = await opened
+    await expect(center).toHaveURL('/zh/notifications')
+    await expect(center.getByText('暂无可查看的通知')).toBeVisible()
+  })
+}
+
+test('Main signs out from the account menu', async ({ page }) => {
+  await fixture(page)
+  let logouts = 0
+  await page.route('**/api/v1/auth/logout', r => {
+    expect(r.request().method()).toBe('POST')
+    logouts++
+    return r.fulfill({ status: 204 })
+  })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'User menu' }).press('Enter')
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'User menu' })).toHaveCount(0)
+  expect(logouts).toBe(1)
+})
+
+test('announcements belong to the information links in the footer', async ({ page }) => {
+  await page.goto('/zh')
+  const information = page
+    .locator('footer section')
+    .filter({ has: page.getByRole('heading', { name: '信息', exact: true }) })
+  await expect(information.getByRole('link', { name: '官方公告' })).toHaveAttribute(
+    'href',
+    '/zh/announcements',
+  )
+  await expect(page.locator('footer a[href="/zh/announcements"]')).toHaveCount(1)
 })

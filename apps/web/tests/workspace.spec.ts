@@ -209,14 +209,16 @@ test('mobile keyboard navigation, independent appearance and language', async ({
   }
 })
 
-for (const path of ['/', '/start/']) test('signed menu opens Workspace from ' + path, async ({ page }) => {
-  await page.route(me, route => route.fulfill({ json: profile }))
+for (const path of ['/', '/start/']) test('signed menu opens Workspace from ' + path, async ({ page, context }) => {
+  await context.route(me, route => route.fulfill({ json: profile }))
   await page.addInitScript(() => localStorage.setItem('gofurry.cookieNotice', 'seen'))
   await page.goto(path)
   await button(page, 'User menu').press('Enter')
+  const opened = path === '/start/' ? page.waitForEvent('popup') : page
   await page.getByRole('link', { name: 'Workspace', exact: true }).click()
-  await expect(page).toHaveURL('/workspace/')
-  await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible()
+  const destination = await opened
+  await expect(destination).toHaveURL('/workspace/')
+  await expect(destination.getByRole('heading', { name: 'Overview' })).toBeVisible()
 })
 
 test('Overview is independent, gallery history and legacy folder bookmarks survive refresh', async ({ page }) => {
@@ -297,12 +299,8 @@ test('desktop rail keeps its geometry and preference across routes, refresh and 
     expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(960)
   }
   await expect(button(page, 'User menu')).toBeVisible()
-  const notices = header.getByRole('button', { name: 'Notifications', exact: true })
-  const user = header.getByRole('button', { name: 'User menu', exact: true })
-  await expect(header.getByRole('button')).toHaveCount(2)
-  await expect(notices).toBeVisible()
-  await expect(user).toBeVisible()
-  expect((await notices.boundingBox())!.x).toBeLessThan((await user.boundingBox())!.x)
+  await expect(header.getByRole('button')).toHaveCount(1)
+  await expect(header.getByRole('button', { name: 'User menu', exact: true })).toBeVisible()
   await geometry(248)
   const before = await collapse.boundingBox()
   await collapse.click()

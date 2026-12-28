@@ -121,9 +121,8 @@ function InboxView({ session, id }: { session: string; id?: string }) {
                 {filters[i]}
               </Button>
             ))}
-          </div>
-          <div className={styles.line}>
             <Button
+              className={styles.readAll}
               variant="ghost"
               size="compact"
               disabled={writing || !data?.unread}
@@ -135,27 +134,27 @@ function InboxView({ session, id }: { session: string; id?: string }) {
             >
               {zh ? '全部已读' : 'Mark all as read'}
             </Button>
-            {!!selected.length && (
-              <>
-                <Button
-                  size="compact"
-                  variant="secondary"
-                  disabled={writing}
-                  onClick={() => void act('read', selected)}
-                >
-                  {zh ? '标记已读' : 'Mark as read'}
-                </Button>
-                <Button
-                  size="compact"
-                  variant="danger"
-                  disabled={writing}
-                  onClick={() => void act('delete', selected)}
-                >
-                  {zh ? '删除' : 'Delete'} ({selected.length})
-                </Button>
-              </>
-            )}
           </div>
+          {!!selected.length && (
+            <div className={styles.line}>
+              <Button
+                size="compact"
+                variant="secondary"
+                disabled={writing}
+                onClick={() => void act('read', selected)}
+              >
+                {zh ? '标记已读' : 'Mark as read'}
+              </Button>
+              <Button
+                size="compact"
+                variant="danger"
+                disabled={writing}
+                onClick={() => void act('delete', selected)}
+              >
+                {zh ? '删除' : 'Delete'} ({selected.length})
+              </Button>
+            </div>
+          )}
         </>
       )}
       {failed ? (
