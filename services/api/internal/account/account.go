@@ -42,6 +42,7 @@ type Service struct {
 	pool                 *pgxpool.Pool
 	cache                *platform.Redis
 	client, continuation *identity.Client
+	notifyStorage        func(context.Context, identity.StorageNotice) (identity.Submission, error)
 	validate             func(context.Context, identity.Secret, identity.Mode) (identity.Identity, error)
 	seal                 cipher.AEAD
 	origin, host         string
@@ -67,6 +68,13 @@ func New(cfg platform.IdentityConfig, pool *pgxpool.Pool, cache *platform.Redis)
 	if e != nil {
 		return nil, errConfig
 	}
+	// The submission includes a bounded provider call. Keep the shorter login timeout.
+	mailConfig := config
+	mailConfig.Timeout = 15 * time.Second
+	mail, e := identity.New(mailConfig)
+	if e != nil {
+		return nil, errConfig
+	}
 	config.RedirectURI += continuationQuery
 	continuation, e := identity.New(config)
 	if e != nil {
@@ -84,7 +92,7 @@ func New(cfg platform.IdentityConfig, pool *pgxpool.Pool, cache *platform.Redis)
 	if e != nil {
 		return nil, e
 	}
-	return &Service{identityAccountURL: issuer.JoinPath("account").String(), pool: pool, cache: cache, client: client, validate: client.Validate, continuation: continuation, seal: seal, origin: cfg.Origin, host: u.Host, secure: !cfg.LoopbackHTTP}, nil
+	return &Service{identityAccountURL: issuer.JoinPath("account").String(), pool: pool, cache: cache, client: client, notifyStorage: mail.NotifyStorage, validate: client.Validate, continuation: continuation, seal: seal, origin: cfg.Origin, host: u.Host, secure: !cfg.LoopbackHTTP}, nil
 }
 
 func timestamp(t time.Time) pgtype.Timestamptz {

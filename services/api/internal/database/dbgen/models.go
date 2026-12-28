@@ -1335,15 +1335,21 @@ type StoragePolicy struct {
 }
 
 type StorageReminder struct {
-	EpisodeID     uuid.UUID          `json:"episode_id"`
-	DayNumber     int16              `json:"day_number"`
-	DueAt         pgtype.Timestamptz `json:"due_at"`
-	VisibleAt     pgtype.Timestamptz `json:"visible_at"`
-	CancelledAt   pgtype.Timestamptz `json:"cancelled_at"`
-	EmailSentAt   pgtype.Timestamptz `json:"email_sent_at"`
-	RetryAt       pgtype.Timestamptz `json:"retry_at"`
-	Attempts      int32              `json:"attempts"`
-	BlockedReason pgtype.Text        `json:"blocked_reason"`
+	EpisodeID       uuid.UUID          `json:"episode_id"`
+	DayNumber       int16              `json:"day_number"`
+	DueAt           pgtype.Timestamptz `json:"due_at"`
+	VisibleAt       pgtype.Timestamptz `json:"visible_at"`
+	CancelledAt     pgtype.Timestamptz `json:"cancelled_at"`
+	EmailAcceptedAt pgtype.Timestamptz `json:"email_accepted_at"`
+	RetryAt         pgtype.Timestamptz `json:"retry_at"`
+	Attempts        int32              `json:"attempts"`
+	BlockedReason   pgtype.Text        `json:"blocked_reason"`
+	MessageID       uuid.UUID          `json:"message_id"`
+	MailState       string             `json:"mail_state"`
+	MailAttempt     int16              `json:"mail_attempt"`
+	MailUsed        pgtype.Int8        `json:"mail_used"`
+	MailLimit       pgtype.Int8        `json:"mail_limit"`
+	MailReviewAt    pgtype.Timestamptz `json:"mail_review_at"`
 }
 
 type TaxonomyConversion struct {

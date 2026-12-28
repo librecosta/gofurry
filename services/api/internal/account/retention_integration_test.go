@@ -3,9 +3,12 @@
 package account
 
 import (
+	"context"
 	"fmt"
 	"testing"
 	"time"
+
+	identity "github.com/librecosta/identity-go"
 )
 
 const lifecycle = "/images/lifecycle"
@@ -195,13 +198,17 @@ func TestRetentionNotificationAndIndependentExpiry(t *testing.T) {
 	}
 	run()
 	a.execStorage(t, "UPDATE gallery_images SET pending_since=now()-interval '31 days' WHERE user_id=$1 AND pending_since IS NOT NULL")
-	a.execStorage(t, "UPDATE storage_reminders SET retry_at=now() WHERE episode_id IN (SELECT id FROM storage_overages WHERE user_id=$1)")
+	a.notifyStorage = func(context.Context, identity.StorageNotice) (identity.Submission, error) {
+		t.Fatal("stale mail replayed")
+		return identity.Submission{}, nil
+	}
+	checkStorageMail(t, a)
 	a.execStorage(t, "UPDATE storage_overages SET review_at=now() WHERE user_id=$1")
 	run()
 	run()
 	var total, blocked, sent int
-	if err := a.pool.QueryRow(t.Context(), `SELECT count(*),count(*) FILTER(WHERE attempts=2 AND visible_at IS NOT NULL AND blocked_reason='no_mail_provider'),
- count(email_sent_at) FROM storage_reminders r JOIN storage_overages o ON r.episode_id=o.id WHERE o.user_id=$1`, a.id).Scan(&total, &blocked, &sent); err != nil || total != 7 || blocked != 7 || sent != 0 {
+	if err := a.pool.QueryRow(t.Context(), `SELECT count(*),count(*) FILTER(WHERE attempts=0 AND visible_at IS NOT NULL AND mail_state='cancelled' AND blocked_reason='stale'),
+ count(email_accepted_at) FROM storage_reminders r JOIN storage_overages o ON r.episode_id=o.id WHERE o.user_id=$1`, a.id).Scan(&total, &blocked, &sent); err != nil || total != 7 || blocked != 7 || sent != 0 {
 		t.Fatal("notification gate", total, blocked, sent, err)
 	}
 	a.execStorage(t, "INSERT INTO inbox_preferences(owner,announcements,updates) VALUES($1,NULL,NULL)")

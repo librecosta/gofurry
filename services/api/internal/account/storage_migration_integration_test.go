@@ -83,4 +83,12 @@ func TestStorageUpgrade(t *testing.T) {
 	if err := tx.QueryRow(ctx, "SELECT used_bytes=30 AND reserved_bytes=0 AND uploaded_bytes=20 AND uploaded_files=1 FROM user_storage").Scan(&ok); err != nil || !ok {
 		t.Fatal("migrated pending settlement", err)
 	}
+	run(`UPDATE user_storage SET used_bytes=16000000000;
+ UPDATE storage_reminders SET visible_at=now(),attempts=10,blocked_reason='no_mail_provider',retry_at=now() WHERE day_number=0;`)
+	up("202612290004_storage_email")
+	if err := tx.QueryRow(ctx, `SELECT count(distinct message_id)=7 AND count(email_accepted_at)=0
+ AND count(*) FILTER (WHERE mail_state='cancelled' AND visible_at IS NOT NULL AND attempts=0 AND retry_at IS NULL)=1
+ AND count(*) FILTER (WHERE mail_state='pending' AND day_number>0)=6 FROM storage_reminders`).Scan(&ok); err != nil || !ok {
+		t.Fatal("pre-provider mail replay or missing obligations", err)
+	}
 }

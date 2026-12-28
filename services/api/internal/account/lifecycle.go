@@ -238,6 +238,11 @@ func (s *Service) Run(ctx context.Context, log zerolog.Logger) {
 			log.Warn().Msg("account maintenance deferred")
 		}
 		stop()
+		mail, finish := context.WithTimeout(ctx, 25*time.Second)
+		if err := s.deliverStorageMail(mail); err != nil && ctx.Err() == nil {
+			log.Warn().Msg("storage mail maintenance deferred")
+		}
+		finish()
 		if s.avatars != nil && ctx.Err() == nil {
 			sweep, done := context.WithTimeout(ctx, 10*time.Second)
 			if err := s.cleanAvatars(sweep, log); err != nil && ctx.Err() == nil {
