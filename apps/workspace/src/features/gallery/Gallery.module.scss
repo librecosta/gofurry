@@ -23,7 +23,6 @@
     --title-position: static;
   }
   > [role='region'] {
-    position: relative;
     overscroll-behavior-block: contain;
     > div {
       display: flex;

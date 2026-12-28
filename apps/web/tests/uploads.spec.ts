@@ -861,3 +861,53 @@ test('album upload keeps the destination and associates existing files without a
  expect(f.requests.every(d=>d.folder_id===null)).toBe(true)
  expect(f.transfers).toHaveLength(3)
 })
+
+test('share save checks the receipt and associates an existing photo without moving or uploading it', async ({ page }) => {
+  const f = await fixture(page)
+  const photo = file('still.webp')
+  const added: string[] = []
+  const album = '018e8771-f56b-7000-8000-000000000002'
+  let valid = false
+  await page.route('**/api/v1/gallery/albums', r => {
+    const input = r.request().postDataJSON()
+    if (input.action === 'add') {
+      expect(input.id).toBe(album)
+      added.push(...input.images)
+    }
+    return r.fulfill({ json: { albums: [{ id: album, name: 'Seasons' }] } })
+  })
+  await page.route('**/shared-access', r => r.fulfill({ json: {
+    download: 'preview', total: 1, kind: 'image', endpoint: '/shared-media', save: true,
+    items: [{ name: '', path: null, mime: 'image/webp', bytes: photo.buffer.length, id: 'photo',
+      grant: r.request().postDataJSON().action }],
+  } }))
+  await page.route('**/shared-media', r => r.fulfill({
+    body: photo.buffer, contentType: 'image/webp',
+    headers: valid && r.request().headers().authorization === 'Bearer save' ? { 'X-Import-Receipt': 'proof' } : {},
+  }))
+  let starts = 0
+  await page.route('**/api/v1/gallery/uploads', r => {
+    expect(r.request().postDataJSON()).toMatchObject({ folder_id: 'album', import_receipt: 'proof' })
+    starts++
+    return r.fulfill({ json: { status: 'duplicate', image_id: 'existing', folder_id: 'elsewhere', location: 'gallery' } })
+  })
+  await page.goto('/s/' + 'a'.repeat(52))
+  const dialog = page.getByRole('dialog')
+  for (const authorized of [false, true]) {
+    valid = authorized
+    await page.getByRole('button', { name: 'Save to my gallery' }).click()
+    const save = dialog.getByRole('button', { name: 'Save to my gallery' })
+    await expect(save).toBeEnabled()
+    for (const [i, name] of ['Winter', 'Seasons'].entries()) {
+      await dialog.getByRole('combobox').nth(i).click()
+      await page.getByRole('option', { name }).click()
+    }
+    await save.click()
+    await expect(dialog).toContainText(valid ? 'Saved 0 · Existing 1 · Failed 0' : 'No valid save authorization')
+    expect(starts).toBe(valid ? 1 : 0)
+    expect(added).toEqual(valid ? ['existing'] : [])
+    expect(f.transfers).toHaveLength(0)
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+  }
+})

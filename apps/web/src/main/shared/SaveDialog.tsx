@@ -37,10 +37,11 @@ export function CopyDialog({
     [busy, setBusy] = useState(false)
   const [path, setPath] = useState(''),
     [error, fail] = useState('')
-  const controller = useRef(new AbortController())
+  const controller = useRef<AbortController | null>(null)
   useEffect(() => {
     const c = new AbortController()
-    controller.current = c
+    fail('')
+    list(undefined)
     Promise.all([
       request<{ folders: Folder[] }>('gallery/folders', {
         headers: { 'X-GoFurry-Session': tag },
@@ -55,10 +56,13 @@ export function CopyDialog({
         const last = safeGet('localStorage', key)
         select(f.folders.find(x => x.id === last)?.id ?? '')
       })
-      .catch(() => fail(label(z, 'error')))
+      .catch(e => {
+        // Strict Mode can cancel the first load after its replacement has started.
+        if (!c.signal.aborted) fail(label(z, e.message, 'destinations'))
+      })
     return () => {
       c.abort()
-      controller.current.abort()
+      controller.current?.abort()
     }
   }, [tag, key, z])
   const root = z ? '根目录' : 'Root',
@@ -71,8 +75,11 @@ export function CopyDialog({
     const task = new AbortController()
     controller.current = task
     const { signal } = task
+    let stage = 'import_init'
     try {
       const { importPhoto } = await import('../../../../workspace/src/features/gallery/uploads/upload-queue')
+      signal.throwIfAborted()
+      stage = 'folder_create'
       const known = [...folders]
       async function make(parent: string, name: string, existing: boolean) {
         const previous = known.find(f => f.name === name && (f.parent_id ?? '') === parent)
@@ -109,10 +116,13 @@ export function CopyDialog({
       for (const p of photos) {
         if (signal.aborted) break
         try {
+          stage = 'folder_create'
           let parent = base
           if (structure) for (const name of p.path ?? []) parent = await make(parent, name, true)
+          stage = 'share_read'
           const { blob, receipt } = await fetchPicture(load, p, 'save', signal)
-          if (!receipt) throw Error('error')
+          if (!receipt) throw Error('import_receipt')
+          stage = 'import_failed'
           const outcome = await importPhoto(
             tag,
             new File([blob], p.name ? p.name.replace(/\.[^.]+$/, '') + '.' + extension(p) : filename(p), {
@@ -130,7 +140,7 @@ export function CopyDialog({
           if (['trash', 'pending'].includes(reason)) skipped++
           else if (reason === 'credit_failed') saved++
           else failed++
-          errors.add(label(z, reason))
+          errors.add(label(z, reason === 'error' ? stage : reason, stage))
         }
         tick(n => n + 1)
       }
@@ -146,8 +156,9 @@ export function CopyDialog({
       )
     } catch (e) {
       if (signal.aborted) finish(z ? '已取消' : 'Cancelled')
-      else fail(label(z, (e as Error).message))
+      else fail(label(z, (e as Error).message, stage))
     } finally {
+      controller.current = null
       setBusy(false)
     }
   }
@@ -170,14 +181,14 @@ export function CopyDialog({
         open: true,
         onOpenChange: v => {
           if (!v) {
-            if (busy) controller.current.abort()
+            if (busy) controller.current?.abort()
             else close()
           }
         },
       }}
       footer={
         <>
-          <Button variant="ghost" onClick={() => (busy ? controller.current.abort() : close())}>
+          <Button variant="ghost" onClick={() => (busy ? controller.current?.abort() : close())}>
             {busy ? (z ? '停止' : 'Stop') : cancel}
           </Button>
           {!result && (
@@ -190,7 +201,7 @@ export function CopyDialog({
     >
       {result ? (
         <p role="status" className={css.outcome}>
-          {result} <a href={path}>{z ? '打开目录' : 'Open folder'}</a>
+          {result} {path && <a href={path}>{z ? '打开目录' : 'Open folder'}</a>}
         </p>
       ) : (
         <div className={css.form}>

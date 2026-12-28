@@ -4,6 +4,9 @@
   isolation: isolate;
 }
 .viewport {
+  // Anchor out-of-flow descendants (including hidden form labels) to the
+  // scrolling viewport, not Base UI's non-scrolling scrollbar wrapper.
+  position: relative;
   height: 100%;
   width: 100%;
   &:focus-visible {

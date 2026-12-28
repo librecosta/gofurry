@@ -1272,3 +1272,103 @@ test('visitor selection covers later pages and single view never exposes private
   await expect(page.getByText('1 / 1')).toHaveCount(0)
   await expect(page.getByRole('button', { name: /download|save|select|inspector|delete/i })).toHaveCount(0)
 })
+
+test('long collections scroll inside the shell through overlays, navigation and sidebar changes', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 955 })
+  await page.addInitScript(() => localStorage.setItem('gofurry.cookieNotice', 'seen'))
+  await page.route(me, r => r.fulfill({ json: profile }))
+  const id = '018e8771-f56b-7000-8000-000000000002'
+  const album = { id, name: 'Forest', total: 41, version: 1, updated_at: new Date().toISOString() }
+  const links = Array.from({ length: 30 }, (_, i) => ({
+    id: String(i), title: 'Forest ' + i, kind: 'album', total: 41, status: 'active', download: 'view',
+    visits: 100, downloads: 0, version: 1, slug: String(i).padStart(52, '0'),
+  }))
+  const photos = Array.from({ length: album.total }, (_, i) => ({
+    id: String(i), content_id: 'item-' + i, original_filename: i + '.png', tag_ids: [], folder_id: null,
+    width: 64, height: 32, mime: 'image/png', bytes: 128, created_at: album.updated_at, updated_at: album.updated_at,
+    thumbnail: { url: 'https://edge-dev.gofurry.com/v1/gallery/' + i, expires_at: '2030-01-01T00:00:00Z' },
+  }))
+  await page.route('https://edge-dev.gofurry.com/v1/gallery/*', r =>
+    r.fulfill({ path: '../../services/edge/tests/images/still.png' }))
+  await page.route('**/api/v1/gallery/images**', r => r.fulfill({ json: { images: photos, next_cursor: null } }))
+  await page.route('**/api/v1/gallery/albums', r => r.fulfill({ json: { albums: [album], limit: 20 } }))
+  await page.route('**/api/v1/gallery/shares', r =>
+    r.fulfill({ json: { links, used: links.length, limit: 50 } }))
+  const main = page.getByRole('main')
+  const side = page.getByRole('complementary')
+  const check = async () => {
+    await expect.poll(() => page.evaluate(() => {
+      const doc = document.scrollingElement!
+      const header = document.querySelector('#root > header')!.getBoundingClientRect()
+      const sidebar = document.querySelector('aside')!.getBoundingClientRect()
+      const content = document.querySelector('main')!
+      return [doc.scrollHeight - doc.clientHeight, doc.scrollWidth - doc.clientWidth,
+        content.scrollWidth - content.clientWidth, window.scrollY, header.top, sidebar.top - header.bottom,
+        sidebar.bottom - innerHeight].map(Math.abs)
+    })).toEqual([0, 0, 0, 0, 0, 0, 0])
+  }
+  async function scrollList(view: typeof main) {
+    const box = (await view.boundingBox())!
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await page.mouse.wheel(0, -10000)
+    await expect.poll(() => view.evaluate(el => el.scrollTop)).toBe(0)
+    await check()
+    const remaining = () => view.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop)
+    const distance = await remaining()
+    expect(distance).toBeGreaterThan(box.height)
+    await page.mouse.wheel(0, Math.floor(distance / 2))
+    await expect.poll(remaining).toBeLessThan(distance)
+    expect(await remaining()).toBeGreaterThan(0)
+    await check()
+    await page.mouse.wheel(0, 10000)
+    await expect.poll(remaining).toBeLessThanOrEqual(1)
+    await page.mouse.wheel(0, 1500)
+    await page.evaluate(() => new Promise<void>(r => requestAnimationFrame(() => requestAnimationFrame(() => r()))))
+    await check()
+  }
+  await page.goto('/workspace/shares/')
+  await expect(main.getByRole('listitem')).toHaveCount(30)
+  await scrollList(main)
+  const menu = main.getByRole('button', { name: /^Link actions/ }).last()
+  await menu.click()
+  await page.getByRole('menuitem', { name: 'Link and QR code' }).click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await check()
+  await button(page, 'Collapse sidebar').click()
+  await expect(side).toHaveAttribute('data-compact', 'true')
+  await scrollList(main)
+  await button(page, 'Expand sidebar').click()
+  await expect(side).toHaveAttribute('data-compact', 'false')
+  await check()
+  await side.getByRole('link', { name: 'Albums', exact: true }).click()
+  await main.getByRole('link', { name: album.name }).click()
+  await expect(main.locator('[data-photo]').last()).toBeAttached()
+  await scrollList(main.getByRole('region').first())
+  await side.getByRole('link', { name: 'Shared links' }).click()
+  await expect(main.getByRole('listitem')).toHaveCount(30)
+  await check()
+})
+
+test('hidden gallery preference labels stay inside the settings scrollport', async ({ page }) => {
+  await page.route(me, r => r.fulfill({ json: profile }))
+  await page.addInitScript(() => localStorage.setItem('gofurry.cookieNotice', 'seen'))
+  await page.goto('/workspace/settings/gallery/')
+  const region = page.locator('main [role="region"]').first()
+  for (const [width, height] of [[960, 450], [360, 800]]) {
+    await page.setViewportSize({ width, height })
+    await expect(page.getByRole('combobox', { name: 'Image order' })).toBeAttached()
+    const remaining = () => region.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop)
+    await region.hover()
+    await page.mouse.wheel(0, -3000)
+    await expect.poll(remaining).toBeGreaterThan(10)
+    await page.mouse.wheel(0, 3000)
+    await expect.poll(remaining).toBeLessThanOrEqual(1)
+    await page.mouse.wheel(0, 800)
+    await expect.poll(() => page.evaluate(() => {
+      const doc = document.scrollingElement!
+      return [window.scrollY, doc.scrollHeight - doc.clientHeight, doc.scrollWidth - doc.clientWidth]
+    })).toEqual([0, 0, 0])
+  }
+})

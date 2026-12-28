@@ -1,5 +1,8 @@
 .page {
   container: collections / inline-size;
+  // Keep absolutely positioned labels inside this scrollport at compact widths.
+  position: relative;
+  overscroll-behavior-block: contain;
   min-inline-size: 0;
   min-block-size: 0;
   overflow: auto;

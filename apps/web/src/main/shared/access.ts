@@ -51,9 +51,43 @@ const messages: Record<string, string[]> = {
   weekly_bytes_limit: ['本周上传容量不足。', 'Weekly upload limit reached.'],
   weekly_files_limit: ['本周上传数量不足。', 'Weekly file limit reached.'],
   gallery_changed: ['图片或分享已变化。', 'Photo or link changed.'],
+  destinations: [
+    '无法读取保存目录或相册，请重新打开保存窗口。',
+    'Could not load folders or albums. Reopen the save dialog.',
+  ],
+  folder_not_found: [
+    '保存目录已不存在，请重新选择。',
+    'The destination folder no longer exists. Choose another.',
+  ],
+  folder_name_taken: ['已有同名文件夹，请更换名称。', 'A folder with that name already exists.'],
+  folder_create: [
+    '无法创建子目录，请检查目录名称和位置。',
+    'Could not create the subfolder. Check its name and location.',
+  ],
+  import_init: [
+    '无法启动图片导入，请刷新页面后重试。',
+    'Could not start the import. Reload the page and try again.',
+  ],
+  share_read: [
+    '无法读取分享图片，请重新打开分享后重试。',
+    'Could not read the shared photo. Reopen the link and try again.',
+  ],
+  import_receipt: ['未获得有效的保存授权，请重新打开分享。', 'No valid save authorization. Reopen the link.'],
+  import_failed: [
+    '图片未能导入图库，请稍后重试。',
+    'Could not import the photo into your gallery. Please try again later.',
+  ],
+  invalid_image: ['无法处理分享图片。', 'Could not process the shared photo.'],
+  upload_in_progress: ['相同图片正在上传，请稍后重试。', 'This photo is already uploading. Try again later.'],
+  upload_rate_limit: ['上传过于频繁，请稍后重试。', 'Too many uploads. Please try again later.'],
+  upload_inactive: ['上传授权已失效，请重新保存。', 'The upload expired. Save again.'],
+  upload_rejected: ['存储服务拒绝了图片上传。', 'Storage rejected the image upload.'],
+  invalid_receipt: ['上传回执校验失败，请重新保存。', 'Upload verification failed. Save again.'],
+  session_inactive: ['登录已失效，请重新登录。', 'Your session expired. Sign in again.'],
   session_changed: ['账户已变更，请刷新。', 'Account changed. Please reload.'],
 }
-export const label = (z: boolean, key: string) => (messages[key] ?? messages.error)[z ? 0 : 1]
+export const label = (z: boolean, key: string, fallback = 'error') =>
+  (messages[key] ?? messages[fallback])[z ? 0 : 1]
 export const stateKey = 'gf-share-return'
 export function extension(p: Photo) {
   return p.mime === 'image/jpeg' ? 'jpg' : p.mime.split('/')[1]

@@ -2616,3 +2616,21 @@ test('Workspace UI Gallery neutral and danger actions keep their geometry throug
   await filter.press('Enter')
   await expect(filter).toHaveAttribute('aria-pressed', 'true')
 })
+
+test('cancelled development effects do not report a failed share destination lookup', async ({ page }) => {
+  await page.route('**/api/v1/me', r => r.fulfill({ json: {
+    authenticated: true, uid: 85730461, display_name: 'Cedar', avatar: null, session_tag: 'current',
+  } }))
+  await page.route('**/shared-access', r => r.fulfill({ json: {
+    title: 'Forest', kind: 'image', total: 1, download: 'preview', save: true, endpoint: '/shared-media',
+    items: [{ id: 'photo', path: [], grant: 'preview', mime: 'image/png', width: 64, height: 32, bytes: 100 }],
+  } }))
+  await page.route('**/shared-media', r => r.fulfill({ path: '../../services/edge/tests/images/still.png' }))
+  await page.route('**/gallery/folders', r => r.fulfill({ json: { folders: [] } }))
+  await page.route('**/gallery/albums', r => r.fulfill({ json: { albums: [] } }))
+  await page.goto('/s/' + 'a'.repeat(52))
+  await page.getByRole('button', { name: 'Save to my gallery' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('button', { name: 'Save to my gallery' })).toBeEnabled()
+  await expect(dialog.getByRole('alert')).toHaveCount(0)
+})
