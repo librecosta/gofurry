@@ -28,12 +28,22 @@ func quota(row dbgen.GalleryStorageRow) capacity {
 	return capacity{limit, row.UsedBytes, row.ReservedBytes, max(0, free-row.ReservedBytes)}
 }
 
-func Storage(_ fiber.Ctx, ctx context.Context, q *dbgen.Queries, user uuid.UUID) (any, error) {
+func (u *Uploader) Storage(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, user uuid.UUID) (any, error) {
 	if err := q.ExpireGalleryUploads(ctx, user); err != nil {
 		return nil, err
 	}
 	row, err := q.GalleryStorage(ctx, user)
-	return quota(row), err
+	if err != nil || c.Query("summary") != "true" {
+		return quota(row), err
+	}
+	if u == nil {
+		return nil, unavailable
+	}
+	summary, err := q.GallerySummary(ctx, dbgen.GallerySummaryParams{Owner: user, Environment: u.environment})
+	return struct {
+		capacity
+		dbgen.GallerySummaryRow
+	}{quota(row), summary}, err
 }
 
 const (

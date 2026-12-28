@@ -14,7 +14,7 @@ Use the [account contract](accounts.md#browser-contract) under `/api/v1/gallery`
 
 | Method | Relative path | Response |
 | --- | --- | --- |
-| GET | `/images` | `{images, next_cursor}` with one signed thumbnail per image. |
+| GET | `/images` | `{images, next_cursor}` with one signed thumbnail per image and optional totals via `include_stats=true`. |
 | GET | `/images/{id}/access?variant=preview` | `{url, expires_at}` for thumbnail, preview or original. Add `&disposition=download` only for original. |
 | GET | `/images/options?field=author&q=…` | Up to 50 distinct `values` from this account. Choose `author` or `host`. Omit `q` for the first suggestions. |
 | PATCH | `/images/{id}` | Change any of `folder_id` (null for root), `source_url`, `author_name` and `tag_ids`. Metadata edits return the saved fields and `updated_at`. A folder-only move returns 204. |
@@ -22,13 +22,19 @@ Use the [account contract](accounts.md#browser-contract) under `/api/v1/gallery`
 | GET, POST | `/tags` | Read `{tags}` or create with `{name}`. Each tag has an ID, name and timestamps. |
 | PATCH, DELETE | `/tags/{id}` | Rename with `{name}` or delete with no body. Writes return the saved tag or 204 on deletion. |
 | DELETE | `/images/{id}` | Empty body. Returns 204 after logical deletion. Repeated deletion returns 404. |
-| GET | `/storage` | `limit_bytes`, `used_bytes`, `reserved_bytes`, `available_bytes` as integers |
+| GET | `/storage` | `limit_bytes`, `used_bytes`, `reserved_bytes`, `available_bytes` as integers. Add `summary=true` for resource totals. |
 | POST | `/uploads` | 200 with `status: pending`, `upload_id`, `image_id`, `expires_at`, `confirm_before`, `upload_url`, `upload_tokens` keyed by variant and the updated `storage` |
 | GET | `/uploads/{id}` | IDs, status, original destination, filename, source, resource manifest and deadlines including `issued_at`. No tokens or deadline extension. |
 | POST | `/uploads/{id}/complete` | Send `{"receipts":{"original":"…","thumbnail":"…","preview":"…"}}`. Returns `status: confirmed`, upload, image and folder IDs. |
 | DELETE | `/uploads/{id}` | Empty body. 204 for pending, cancelled or expired. A confirmed upload returns 409 `upload_confirmed`. |
 
-Omit `folder` for all images, use `folder=root` for unfiled images or `folder=<uuid>` for direct children. Each page contains up to `limit` (default 60, range 1–100) confirmed images, newest first by default. Pass the opaque `next_cursor` as `cursor` in the same scope until null. [Paging indexes](../services/api/migrations/202612230005_gallery_pages.sql) cover both account and folder views. Rows include ID, folder, original filename, MIME, bytes, display dimensions, optional source, derived `source_host`, optional `author_name`, `tag_ids`, timestamps and a thumbnail link. Foreign or missing images share 404 `image_not_found`.
+Omit `folder` for all images, use `folder=root` for unfiled images or `folder=<uuid>` for direct children. Each page contains up to `limit` (default 60, range 1–100) confirmed images, newest first by default. Pass the opaque `next_cursor` as `cursor` in the same scope until null. For direct page access send a one-based `page` (1–2147483647) and the same `limit` range. The offset uses 64-bit arithmetic. Numbered pages return `next_cursor: null`. Past the end, `images` is empty. Combining `page` and `cursor`, even an empty cursor, returns 400.
+
+`include_stats=true` adds integer `total_count` and `total_bytes` over the complete filtered set before the cursor or offset. Both are zero for an empty set. False or omission leaves both fields out. The [query](../services/api/internal/database/queries/gallery_search.sql) shares predicates and a snapshot between the page IDs and totals. Counts include only confirmed images in this account and environment. Byte sums use original bytes. Sort changes and subsequent pages can reuse totals until a relevant write or scope change.
+
+`GET /folders` groups the same unfiltered measures once per occupied folder in `usage`, keyed by `folder_id` (null for Root). Empty folders have no group. The client sums the requested subtree for Properties. `GET /storage?summary=true` adds all-image `total_count`, `total_bytes`, real `folder_count` and `tag_count` to the existing quota response. Always use the returned available bytes for upload capacity.
+
+[Paging indexes](../services/api/migrations/202612230005_gallery_pages.sql) cover both account and folder views. Rows include ID, folder, original filename, MIME, bytes, display dimensions, optional source, derived `source_host`, optional `author_name`, `tag_ids`, timestamps and a thumbnail link. Foreign or missing images share 404 `image_not_found`.
 
 ## Search and organization
 

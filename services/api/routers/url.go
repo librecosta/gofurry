@@ -29,18 +29,18 @@ func RegisterAccounts(app *fiber.App, s *account.Service, config *platform.Galle
 	app.Post("/api/v1/me/avatar/uploads/:upload_id/complete", private, s.Avatar)
 	app.Delete("/api/v1/me/avatar", private, s.Avatar)
 
+	var uploader *gallery.Uploader
+	if config != nil && config.Storage != nil {
+		uploader = gallery.NewUploader(config)
+	}
 	const folders = "/api/v1/gallery/folders"
-	app.Get(folders, private, s.WithUser(gallery.List))
+	app.Get(folders, private, s.WithUser(uploader.List))
 	app.Post(folders, private, s.WithUser(gallery.Save))
 	app.Patch(folders+"/:id", private, s.WithUser(gallery.Save))
 	app.Delete(folders+"/:id", private, s.WithUser(gallery.Delete))
 
 	const uploads = "/api/v1/gallery/uploads"
-	app.Get("/api/v1/gallery/storage", private, s.WithUser(gallery.Storage))
-	var uploader *gallery.Uploader
-	if config != nil && config.Storage != nil {
-		uploader = gallery.NewUploader(config)
-	}
+	app.Get("/api/v1/gallery/storage", private, s.WithUser(uploader.Storage))
 	app.Post(uploads, private, s.WithGalleryStart(uploader.Start))
 	app.Post(uploads+"/:id/complete", private, s.WithUser(uploader.Complete))
 	app.Get(uploads+"/:id", private, s.WithUser(gallery.Intent))

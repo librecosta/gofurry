@@ -39,8 +39,45 @@ func validText(s string, limit int) bool {
 	return len(s) <= limit && utf8.ValidString(s) && !strings.ContainsRune(s, 0)
 }
 
-func (u *Uploader) search(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, user uuid.UUID) ([]dbgen.GalleryImage, *string, error) {
-	size, err := strconv.Atoi(c.Query("limit", "60"))
+// Keep the v1 wire order independent of sqlc parameter numbering. Stats and
+// offsets are not cursor scope. Existing signed boundaries remain usable.
+func cursorScope(p dbgen.GalleryImagesParams) ([]byte, error) {
+	return json.Marshal(struct {
+		Owner       uuid.UUID          `json:"owner"`
+		Environment string             `json:"environment"`
+		Scope       string             `json:"scope"`
+		Folder      uuid.UUID          `json:"folder"`
+		Author      string             `json:"author"`
+		Host        string             `json:"host"`
+		Mime        string             `json:"mime"`
+		Direction   string             `json:"direction"`
+		Term        string             `json:"term"`
+		Tags        []uuid.UUID        `json:"tags"`
+		Paged       bool               `json:"paged"`
+		Ordering    string             `json:"ordering"`
+		Stamp       pgtype.Timestamptz `json:"stamp"`
+		Marker      uuid.UUID          `json:"marker"`
+		Filename    string             `json:"filename"`
+		Bytes       int64              `json:"bytes"`
+		PageSize    int32              `json:"page_size"`
+	}{Owner: p.Owner, Environment: p.Environment, Scope: p.Scope, Folder: p.Folder, Author: p.Author, Host: p.Host, Mime: p.Mime, Direction: p.Direction, Term: p.Term, Tags: p.Tags, Ordering: p.Ordering, PageSize: p.PageSize})
+}
+
+func positive(raw string) (int64, error) {
+	n, err := strconv.ParseUint(raw, 10, 31)
+	if err != nil || n == 0 {
+		return 0, invalid
+	}
+	return int64(n), nil
+}
+
+func (u *Uploader) search(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, user uuid.UUID, result fiber.Map) ([]dbgen.GalleryImage, *string, error) {
+	args := c.Request().URI().QueryArgs()
+	size := int64(60)
+	var err error
+	if args.Has("limit") {
+		size, err = positive(c.Query("limit"))
+	}
 	p := dbgen.GalleryImagesParams{Owner: user, Environment: u.environment, Scope: "all", Ordering: c.Query("sort", "newest"),
 		Author: strings.TrimSpace(c.Query("author")), Host: strings.ToLower(strings.TrimSpace(c.Query("host"))),
 		Mime: c.Query("mime"), Direction: c.Query("orientation"), Term: strings.TrimSpace(c.Query("q")), Tags: []uuid.UUID{}}
@@ -50,6 +87,23 @@ func (u *Uploader) search(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, us
 		return nil, nil, invalid
 	}
 	p.PageSize = int32(size + 1)
+	if args.Has("page") {
+		number, e := positive(c.Query("page"))
+		if e != nil || args.Has("cursor") {
+			return nil, nil, invalid
+		}
+		p.PageSize = int32(size)
+		p.PageOffset = (number - 1) * size
+	}
+	if args.Has("include_stats") {
+		switch c.Query("include_stats") {
+		case "true":
+			p.IncludeStats = true
+		case "false":
+		default:
+			return nil, nil, invalid
+		}
+	}
 	switch folder := c.Query("folder"); folder {
 	case "":
 	case "root":
@@ -77,7 +131,7 @@ func (u *Uploader) search(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, us
 		}
 		slices.SortFunc(p.Tags, func(a, b uuid.UUID) int { return strings.Compare(a.String(), b.String()) })
 	}
-	scope, err := json.Marshal(p)
+	scope, err := cursorScope(p)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -95,8 +149,24 @@ func (u *Uploader) search(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, us
 		p.Stamp = pgtype.Timestamptz{Time: last.Stamp, Valid: true}
 		p.Marker, p.Bytes, p.Filename = last.ID, last.Bytes, last.Name
 	}
-	rows, err := q.GalleryImages(ctx, p)
-	if err != nil || len(rows) <= size {
+	batch, err := q.GalleryImages(ctx, p)
+	if err != nil {
+		return nil, nil, err
+	}
+	if p.IncludeStats {
+		result["total_count"] = batch.TotalCount
+		result["total_bytes"] = batch.TotalBytes
+	}
+	if len(batch.Ids) == 0 {
+		return nil, nil, nil
+	}
+	// Fetch and sign at most one page. The account lock protects both reads.
+	more := int64(len(batch.Ids)) > size
+	if more {
+		batch.Ids = batch.Ids[:size]
+	}
+	rows, err := q.GalleryPageImages(ctx, dbgen.GalleryPageImagesParams{Owner: user, Images: batch.Ids})
+	if err != nil || !more || int64(len(rows)) < size {
 		return rows, nil, err
 	}
 	last := rows[size-1]

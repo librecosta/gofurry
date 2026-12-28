@@ -56,7 +56,8 @@ func (u *Uploader) Images(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, us
 	if u == nil {
 		return nil, unavailable
 	}
-	rows, next, err := u.search(c, ctx, q, user)
+	result := fiber.Map{}
+	rows, next, err := u.search(c, ctx, q, user, result)
 	if err != nil {
 		return nil, err
 	}
@@ -82,7 +83,8 @@ func (u *Uploader) Images(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, us
 			"created_at": row.CreatedAt.Time.UTC(), "updated_at": row.UpdatedAt.Time.UTC(),
 			"thumbnail": u.readLink(row, "thumbnail", "inline", resources["thumbnail"], issued, rand.Text())})
 	}
-	return fiber.Map{"images": images, "next_cursor": next}, nil
+	result["images"], result["next_cursor"] = images, next
+	return result, nil
 }
 
 func (u *Uploader) Image(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, user uuid.UUID) (any, error) {

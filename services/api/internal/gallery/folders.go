@@ -30,9 +30,20 @@ var (
 	invalid = fiber.NewError(400, "invalid_request")
 )
 
-func List(_ fiber.Ctx, ctx context.Context, q *dbgen.Queries, user uuid.UUID) (any, error) {
+func (u *Uploader) List(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, user uuid.UUID) (any, error) {
 	rows, err := q.ListGalleryFolders(ctx, user)
-	return fiber.Map{"folders": rows}, err
+	if err != nil {
+		return nil, err
+	}
+	result := fiber.Map{"folders": rows}
+	if u != nil && c.Query("structure_only") != "true" {
+		usage, err := q.GalleryFolderUsage(ctx, dbgen.GalleryFolderUsageParams{Owner: user, Environment: u.environment})
+		if err != nil {
+			return nil, err
+		}
+		result["usage"] = usage
+	}
+	return result, nil
 }
 
 func Delete(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, user uuid.UUID) (any, error) {

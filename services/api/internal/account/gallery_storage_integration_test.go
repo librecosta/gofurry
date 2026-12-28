@@ -33,7 +33,7 @@ func newStorageTest(t *testing.T) storageTest {
 	t.Helper()
 	s, app := galleryFixture(t)
 	u := gallery.NewUploader(&platform.GalleryConfig{Environment: "development", SigningKey: strings.Repeat("A", 43)})
-	app.Get("/api/v1/gallery/storage", s.Private, s.WithUser(gallery.Storage))
+	app.Get("/api/v1/gallery/storage", s.Private, s.WithUser(u.Storage))
 	app.Post("/api/v1/gallery/uploads", s.Private, s.WithGalleryStart(u.Start))
 	app.Post("/api/v1/gallery/uploads/:id/complete", s.Private, s.WithUser(u.Complete))
 	app.Get("/api/v1/gallery/uploads/:id", s.Private, s.WithUser(gallery.Intent))
@@ -60,8 +60,13 @@ type spaceResult struct {
 }
 
 type intentResult struct {
-	Name string `json:"name"`
-	Tags []struct {
+	TotalCount  *int64                        `json:"total_count"`
+	TotalBytes  *int64                        `json:"total_bytes"`
+	FolderCount int64                         `json:"folder_count"`
+	TagCount    int64                         `json:"tag_count"`
+	Usage       []dbgen.GalleryFolderUsageRow `json:"usage"`
+	Name        string                        `json:"name"`
+	Tags        []struct {
 		ID string `json:"id"`
 	} `json:"tags"`
 	Values []string      `json:"values"`
@@ -91,7 +96,7 @@ type intentResult struct {
 
 func (a storageTest) send(t *testing.T, method, path, body string) intentResult {
 	t.Helper()
-	if strings.HasPrefix(path, "/tags") || strings.HasPrefix(path, "/images") || path == "/storage" || strings.HasPrefix(path, "/uploads") {
+	if strings.HasPrefix(path, "/tags") || strings.HasPrefix(path, "/images") || strings.HasPrefix(path, "/storage") || strings.HasPrefix(path, "/uploads") {
 		path = "/api/v1/gallery" + path
 	}
 	req := httptest.NewRequest(method, a.origin+path, strings.NewReader(body))

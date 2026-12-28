@@ -12,70 +12,132 @@ import (
 	"uuid"
 )
 
-const galleryImages = `-- name: GalleryImages :many
-SELECT i.id, i.user_id, i.folder_id, i.original_filename, i.source_url, i.resources, i.original_sha256, i.original_bytes, i.created_at, i.updated_at, i.author_name, i.source_host FROM gallery_images i
+const galleryFolderUsage = `-- name: GalleryFolderUsage :many
+SELECT i.folder_id, count(*) AS total_count, sum(i.original_bytes)::bigint AS total_bytes
+FROM gallery_images i JOIN gallery_uploads u ON u.user_id=i.user_id AND u.image_id=i.id
+WHERE i.user_id=$1 AND u.environment=$2 AND u.state='confirmed'
+GROUP BY i.folder_id
+`
+
+type GalleryFolderUsageParams struct {
+	Owner       uuid.UUID `json:"owner"`
+	Environment string    `json:"environment"`
+}
+
+type GalleryFolderUsageRow struct {
+	FolderID   *uuid.UUID `json:"folder_id"`
+	TotalCount int64      `json:"total_count"`
+	TotalBytes int64      `json:"total_bytes"`
+}
+
+func (q *Queries) GalleryFolderUsage(ctx context.Context, arg GalleryFolderUsageParams) ([]GalleryFolderUsageRow, error) {
+	rows, err := q.db.Query(ctx, galleryFolderUsage, arg.Owner, arg.Environment)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GalleryFolderUsageRow{}
+	for rows.Next() {
+		var i GalleryFolderUsageRow
+		if err := rows.Scan(&i.FolderID, &i.TotalCount, &i.TotalBytes); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const galleryImages = `-- name: GalleryImages :one
+WITH matching AS NOT MATERIALIZED (
+SELECT i.id, i.created_at, i.original_filename, i.original_bytes FROM gallery_images i
 JOIN gallery_uploads u ON u.image_id=i.id AND u.user_id=i.user_id AND u.state='confirmed'
-WHERE i.user_id=$1 AND u.environment=$2
-    AND ($3::text='all' OR ($3='root' AND i.folder_id IS NULL)
-         OR ($3='folder' AND i.folder_id=$4::uuid))
-    AND ($5::text='' OR gallery_fold(i.author_name)=gallery_fold($5))
-    AND ($6::text='' OR i.source_host=$6)
-    AND ($7::text='' OR i.resources->'original'->>'mime'=$7)
-    AND ($8::text='' OR $8=CASE
+WHERE i.user_id=$10 AND u.environment=$11
+    AND ($12::text='all' OR ($12='root' AND i.folder_id IS NULL)
+         OR ($12='folder' AND i.folder_id=$13::uuid))
+    AND ($14::text='' OR gallery_fold(i.author_name)=gallery_fold($14))
+    AND ($15::text='' OR i.source_host=$15)
+    AND ($16::text='' OR i.resources->'original'->>'mime'=$16)
+    AND ($17::text='' OR $17=CASE
         WHEN (i.resources->'original'->>'width')::int > (i.resources->'original'->>'height')::int THEN 'landscape'
         WHEN (i.resources->'original'->>'width')::int < (i.resources->'original'->>'height')::int THEN 'portrait'
         ELSE 'square' END)
-    AND ($9::text=''
-        OR strpos(gallery_fold(i.original_filename),gallery_fold($9))>0
-        OR strpos(gallery_fold(i.author_name),gallery_fold($9))>0
-        OR strpos(gallery_fold(i.source_url),gallery_fold($9))>0
-        OR strpos(gallery_fold(i.source_host),gallery_fold($9))>0
+    AND ($18::text=''
+        OR strpos(gallery_fold(i.original_filename),gallery_fold($18))>0
+        OR strpos(gallery_fold(i.author_name),gallery_fold($18))>0
+        OR strpos(gallery_fold(i.source_url),gallery_fold($18))>0
+        OR strpos(gallery_fold(i.source_host),gallery_fold($18))>0
         OR EXISTS (SELECT FROM gallery_image_tags x JOIN gallery_tags t ON t.user_id=x.user_id AND t.id=x.tag_id
-            WHERE x.user_id=i.user_id AND x.image_id=i.id AND strpos(gallery_fold(t.name),gallery_fold($9))>0))
-    AND (cardinality($10::uuid[])=0 OR
+            WHERE x.user_id=i.user_id AND x.image_id=i.id AND strpos(gallery_fold(t.name),gallery_fold($18))>0))
+    AND (cardinality($19::uuid[])=0 OR
         (SELECT count(*) FROM gallery_image_tags g WHERE g.user_id=i.user_id AND g.image_id=i.id
-            AND g.tag_id=ANY($10::uuid[]))=cardinality($10::uuid[]))
-    AND (NOT $11::boolean
-        OR ($12::text='newest' AND (i.created_at,i.id)<($13::timestamptz,$14::uuid))
-        OR ($12='oldest' AND (i.created_at,i.id)>($13,$14))
-        OR ($12='name_asc' AND (gallery_fold(i.original_filename),i.id)>(gallery_fold($15::text),$14))
-        OR ($12='name_desc' AND (gallery_fold(i.original_filename),i.id)<(gallery_fold($15),$14))
-        OR ($12='size_asc' AND (i.original_bytes,i.id)>($16::bigint,$14))
-        OR ($12='size_desc' AND (i.original_bytes,i.id)<($16,$14)))
+            AND g.tag_id=ANY($19::uuid[]))=cardinality($19::uuid[]))
+)
+SELECT ARRAY(SELECT i.id FROM matching i
+WHERE (NOT $1::boolean
+        OR ($2::text='newest' AND (i.created_at,i.id)<($3::timestamptz,$4::uuid))
+        OR ($2='oldest' AND (i.created_at,i.id)>($3,$4))
+        OR ($2='name_asc' AND (gallery_fold(i.original_filename),i.id)>(gallery_fold($5::text),$4))
+        OR ($2='name_desc' AND (gallery_fold(i.original_filename),i.id)<(gallery_fold($5),$4))
+        OR ($2='size_asc' AND (i.original_bytes,i.id)>($6::bigint,$4))
+        OR ($2='size_desc' AND (i.original_bytes,i.id)<($6,$4)))
 ORDER BY
-    CASE WHEN $12='newest' THEN i.created_at END DESC,
-    CASE WHEN $12='oldest' THEN i.created_at END,
-    CASE WHEN $12='name_asc' THEN gallery_fold(i.original_filename) END,
-    CASE WHEN $12='name_desc' THEN gallery_fold(i.original_filename) END DESC,
-    CASE WHEN $12='size_asc' THEN i.original_bytes END,
-    CASE WHEN $12='size_desc' THEN i.original_bytes END DESC,
-    CASE WHEN $12 IN ('newest','name_desc','size_desc') THEN i.id END DESC,
-    CASE WHEN $12 IN ('oldest','name_asc','size_asc') THEN i.id END
-LIMIT $17
+    CASE WHEN $2='newest' THEN i.created_at END DESC,
+    CASE WHEN $2='oldest' THEN i.created_at END,
+    CASE WHEN $2='name_asc' THEN gallery_fold(i.original_filename) END,
+    CASE WHEN $2='name_desc' THEN gallery_fold(i.original_filename) END DESC,
+    CASE WHEN $2='size_asc' THEN i.original_bytes END,
+    CASE WHEN $2='size_desc' THEN i.original_bytes END DESC,
+    CASE WHEN $2 IN ('newest','name_desc','size_desc') THEN i.id END DESC,
+    CASE WHEN $2 IN ('oldest','name_asc','size_asc') THEN i.id END
+LIMIT $8 OFFSET $7::bigint)::uuid[] AS ids,
+    count(*) AS total_count, coalesce(sum(m.original_bytes), 0)::bigint AS total_bytes
+FROM matching m WHERE $9::boolean
 `
 
 type GalleryImagesParams struct {
-	Owner       uuid.UUID          `json:"owner"`
-	Environment string             `json:"environment"`
-	Scope       string             `json:"scope"`
-	Folder      uuid.UUID          `json:"folder"`
-	Author      string             `json:"author"`
-	Host        string             `json:"host"`
-	Mime        string             `json:"mime"`
-	Direction   string             `json:"direction"`
-	Term        string             `json:"term"`
-	Tags        []uuid.UUID        `json:"tags"`
-	Paged       bool               `json:"paged"`
-	Ordering    string             `json:"ordering"`
-	Stamp       pgtype.Timestamptz `json:"stamp"`
-	Marker      uuid.UUID          `json:"marker"`
-	Filename    string             `json:"filename"`
-	Bytes       int64              `json:"bytes"`
-	PageSize    int32              `json:"page_size"`
+	Paged        bool               `json:"paged"`
+	Ordering     string             `json:"ordering"`
+	Stamp        pgtype.Timestamptz `json:"stamp"`
+	Marker       uuid.UUID          `json:"marker"`
+	Filename     string             `json:"filename"`
+	Bytes        int64              `json:"bytes"`
+	PageOffset   int64              `json:"page_offset"`
+	PageSize     int32              `json:"page_size"`
+	IncludeStats bool               `json:"include_stats"`
+	Owner        uuid.UUID          `json:"owner"`
+	Environment  string             `json:"environment"`
+	Scope        string             `json:"scope"`
+	Folder       uuid.UUID          `json:"folder"`
+	Author       string             `json:"author"`
+	Host         string             `json:"host"`
+	Mime         string             `json:"mime"`
+	Direction    string             `json:"direction"`
+	Term         string             `json:"term"`
+	Tags         []uuid.UUID        `json:"tags"`
 }
 
-func (q *Queries) GalleryImages(ctx context.Context, arg GalleryImagesParams) ([]GalleryImage, error) {
-	rows, err := q.db.Query(ctx, galleryImages,
+type GalleryImagesRow struct {
+	Ids        []uuid.UUID `json:"ids"`
+	TotalCount int64       `json:"total_count"`
+	TotalBytes int64       `json:"total_bytes"`
+}
+
+// Share one predicate and snapshot. Inline the two scans so pages without
+// statistics can still use the keyset indexes and stop at the limit.
+func (q *Queries) GalleryImages(ctx context.Context, arg GalleryImagesParams) (GalleryImagesRow, error) {
+	row := q.db.QueryRow(ctx, galleryImages,
+		arg.Paged,
+		arg.Ordering,
+		arg.Stamp,
+		arg.Marker,
+		arg.Filename,
+		arg.Bytes,
+		arg.PageOffset,
+		arg.PageSize,
+		arg.IncludeStats,
 		arg.Owner,
 		arg.Environment,
 		arg.Scope,
@@ -86,43 +148,10 @@ func (q *Queries) GalleryImages(ctx context.Context, arg GalleryImagesParams) ([
 		arg.Direction,
 		arg.Term,
 		arg.Tags,
-		arg.Paged,
-		arg.Ordering,
-		arg.Stamp,
-		arg.Marker,
-		arg.Filename,
-		arg.Bytes,
-		arg.PageSize,
 	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []GalleryImage{}
-	for rows.Next() {
-		var i GalleryImage
-		if err := rows.Scan(
-			&i.ID,
-			&i.UserID,
-			&i.FolderID,
-			&i.OriginalFilename,
-			&i.SourceUrl,
-			&i.Resources,
-			&i.OriginalSha256,
-			&i.OriginalBytes,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.AuthorName,
-			&i.SourceHost,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
+	var i GalleryImagesRow
+	err := row.Scan(&i.Ids, &i.TotalCount, &i.TotalBytes)
+	return i, err
 }
 
 const galleryOptions = `-- name: GalleryOptions :many
@@ -164,4 +193,80 @@ func (q *Queries) GalleryOptions(ctx context.Context, arg GalleryOptionsParams) 
 		return nil, err
 	}
 	return items, nil
+}
+
+const galleryPageImages = `-- name: GalleryPageImages :many
+SELECT i.id, i.user_id, i.folder_id, i.original_filename, i.source_url, i.resources, i.original_sha256, i.original_bytes, i.created_at, i.updated_at, i.author_name, i.source_host FROM unnest($1::uuid[]) WITH ORDINALITY AS page(id, position)
+JOIN gallery_images i ON i.id=page.id AND i.user_id=$2
+ORDER BY page.position
+`
+
+type GalleryPageImagesParams struct {
+	Images []uuid.UUID `json:"images"`
+	Owner  uuid.UUID   `json:"owner"`
+}
+
+func (q *Queries) GalleryPageImages(ctx context.Context, arg GalleryPageImagesParams) ([]GalleryImage, error) {
+	rows, err := q.db.Query(ctx, galleryPageImages, arg.Images, arg.Owner)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GalleryImage{}
+	for rows.Next() {
+		var i GalleryImage
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.FolderID,
+			&i.OriginalFilename,
+			&i.SourceUrl,
+			&i.Resources,
+			&i.OriginalSha256,
+			&i.OriginalBytes,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.AuthorName,
+			&i.SourceHost,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const gallerySummary = `-- name: GallerySummary :one
+SELECT count(*) AS total_count, coalesce(sum(i.original_bytes),0)::bigint AS total_bytes,
+    (SELECT count(*) FROM gallery_folders f WHERE f.user_id=$1)::bigint AS folder_count,
+    (SELECT count(*) FROM gallery_tags t WHERE t.user_id=$1)::bigint AS tag_count
+FROM gallery_images i JOIN gallery_uploads u ON u.user_id=i.user_id AND u.image_id=i.id
+WHERE i.user_id=$1 AND u.environment=$2 AND u.state='confirmed'
+`
+
+type GallerySummaryParams struct {
+	Owner       uuid.UUID `json:"owner"`
+	Environment string    `json:"environment"`
+}
+
+type GallerySummaryRow struct {
+	TotalCount  int64 `json:"total_count"`
+	TotalBytes  int64 `json:"total_bytes"`
+	FolderCount int64 `json:"folder_count"`
+	TagCount    int64 `json:"tag_count"`
+}
+
+func (q *Queries) GallerySummary(ctx context.Context, arg GallerySummaryParams) (GallerySummaryRow, error) {
+	row := q.db.QueryRow(ctx, gallerySummary, arg.Owner, arg.Environment)
+	var i GallerySummaryRow
+	err := row.Scan(
+		&i.TotalCount,
+		&i.TotalBytes,
+		&i.FolderCount,
+		&i.TagCount,
+	)
+	return i, err
 }

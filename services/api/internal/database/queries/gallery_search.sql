@@ -1,5 +1,8 @@
--- name: GalleryImages :many
-SELECT i.* FROM gallery_images i
+-- name: GalleryImages :one
+-- Share one predicate and snapshot. Inline the two scans so pages without
+-- statistics can still use the keyset indexes and stop at the limit.
+WITH matching AS NOT MATERIALIZED (
+SELECT i.id, i.created_at, i.original_filename, i.original_bytes FROM gallery_images i
 JOIN gallery_uploads u ON u.image_id=i.id AND u.user_id=i.user_id AND u.state='confirmed'
 WHERE i.user_id=sqlc.arg(owner) AND u.environment=sqlc.arg(environment)
     AND (sqlc.arg(scope)::text='all' OR (sqlc.arg(scope)='root' AND i.folder_id IS NULL)
@@ -21,7 +24,9 @@ WHERE i.user_id=sqlc.arg(owner) AND u.environment=sqlc.arg(environment)
     AND (cardinality(sqlc.arg(tags)::uuid[])=0 OR
         (SELECT count(*) FROM gallery_image_tags g WHERE g.user_id=i.user_id AND g.image_id=i.id
             AND g.tag_id=ANY(sqlc.arg(tags)::uuid[]))=cardinality(sqlc.arg(tags)::uuid[]))
-    AND (NOT sqlc.arg(paged)::boolean
+)
+SELECT ARRAY(SELECT i.id FROM matching i
+WHERE (NOT sqlc.arg(paged)::boolean
         OR (sqlc.arg(ordering)::text='newest' AND (i.created_at,i.id)<(sqlc.arg(stamp)::timestamptz,sqlc.arg(marker)::uuid))
         OR (sqlc.arg(ordering)='oldest' AND (i.created_at,i.id)>(sqlc.arg(stamp),sqlc.arg(marker)))
         OR (sqlc.arg(ordering)='name_asc' AND (gallery_fold(i.original_filename),i.id)>(gallery_fold(sqlc.arg(filename)::text),sqlc.arg(marker)))
@@ -37,7 +42,27 @@ ORDER BY
     CASE WHEN sqlc.arg(ordering)='size_desc' THEN i.original_bytes END DESC,
     CASE WHEN sqlc.arg(ordering) IN ('newest','name_desc','size_desc') THEN i.id END DESC,
     CASE WHEN sqlc.arg(ordering) IN ('oldest','name_asc','size_asc') THEN i.id END
-LIMIT sqlc.arg(page_size);
+LIMIT sqlc.arg(page_size) OFFSET sqlc.arg(page_offset)::bigint)::uuid[] AS ids,
+    count(*) AS total_count, coalesce(sum(m.original_bytes), 0)::bigint AS total_bytes
+FROM matching m WHERE sqlc.arg(include_stats)::boolean;
+
+-- name: GalleryPageImages :many
+SELECT i.* FROM unnest(sqlc.arg(images)::uuid[]) WITH ORDINALITY AS page(id, position)
+JOIN gallery_images i ON i.id=page.id AND i.user_id=sqlc.arg(owner)
+ORDER BY page.position;
+
+-- name: GalleryFolderUsage :many
+SELECT i.folder_id, count(*) AS total_count, sum(i.original_bytes)::bigint AS total_bytes
+FROM gallery_images i JOIN gallery_uploads u ON u.user_id=i.user_id AND u.image_id=i.id
+WHERE i.user_id=sqlc.arg(owner) AND u.environment=sqlc.arg(environment) AND u.state='confirmed'
+GROUP BY i.folder_id;
+
+-- name: GallerySummary :one
+SELECT count(*) AS total_count, coalesce(sum(i.original_bytes),0)::bigint AS total_bytes,
+    (SELECT count(*) FROM gallery_folders f WHERE f.user_id=sqlc.arg(owner))::bigint AS folder_count,
+    (SELECT count(*) FROM gallery_tags t WHERE t.user_id=sqlc.arg(owner))::bigint AS tag_count
+FROM gallery_images i JOIN gallery_uploads u ON u.user_id=i.user_id AND u.image_id=i.id
+WHERE i.user_id=sqlc.arg(owner) AND u.environment=sqlc.arg(environment) AND u.state='confirmed';
 
 -- name: GalleryOptions :many
 SELECT DISTINCT (CASE WHEN sqlc.arg(field)::text='author' THEN i.author_name ELSE i.source_host END)::text AS choice
