@@ -81,3 +81,7 @@
   inline-size: 36px;
   block-size: 36px;
 }
+
+.properties {
+  --data-label-width: min(45%, 158px);
+}

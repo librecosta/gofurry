@@ -1,7 +1,7 @@
+import type { GalleryOptions } from '../../../i18n/galleryPreferences'
 export type Folder = { id: string; parent_id: string | null; name: string }
 export const root = 'root'
-export const sorts = ['custom', 'name_asc', 'name_desc'] as const
-export type FolderSort = (typeof sorts)[number]
+export type FolderSort = GalleryOptions['folderSort']
 export type Zone = 'inside' | 'before' | 'after'
 export type FolderMove = { parent_id: string | null; before_id?: string; after_id?: string }
 
@@ -87,3 +87,31 @@ export function indexFolders(rows: Folder[], sort: FolderSort = 'custom') {
 }
 
 export type FolderTree = ReturnType<typeof indexFolders>
+
+export type Totals = { total_count: number; total_bytes: number }
+export type Usage = Totals & { folder_id: string | null }
+export function folderUsage(rows: Usage[]) {
+  const direct = new Map<string, Totals>()
+  const total = { total_count: 0, total_bytes: 0 }
+  for (const row of rows) {
+    total.total_count += row.total_count
+    total.total_bytes += row.total_bytes
+    direct.set(row.folder_id ?? root, { total_count: row.total_count, total_bytes: row.total_bytes })
+  }
+  return { total, direct }
+}
+
+// Only walk the requested subtree when its properties are open.
+export function properties(tree: FolderTree, usage: ReturnType<typeof folderUsage>, id: string) {
+  const direct = usage.direct.get(id) ?? { total_count: 0, total_bytes: 0 }
+  const below = tree.descendants(id)
+  const total = { total_count: direct.total_count, total_bytes: direct.total_bytes }
+  for (const folder of below) {
+    const item = usage.direct.get(folder.id)
+    if (item) {
+      total.total_count += item.total_count
+      total.total_bytes += item.total_bytes
+    }
+  }
+  return { direct, total, children: tree.children.get(id)?.length ?? 0 }
+}

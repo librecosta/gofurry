@@ -33,7 +33,7 @@ export function Storage({ queue, locale }: { queue?: UploadQueue; locale: Locale
   const format = (value: number) => bytes(value, locale)
   if (!storage)
     return (
-      <div className={styles.storage}>
+      <div data-capacity="" className={styles.storage}>
         {queue?.storageFailed ? (
           <Button size="sm" variant="ghost" onClick={() => void queue.refresh()}>
             {text.retry}
@@ -57,7 +57,7 @@ export function Storage({ queue, locale }: { queue?: UploadQueue; locale: Locale
     .filter(Boolean)
     .join(' · ')
   return (
-    <div className={styles.storage}>
+    <div data-capacity="" className={styles.storage}>
       <div>
         <span>{text.label}</span>
         <span>{summary}</span>

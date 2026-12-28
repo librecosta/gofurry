@@ -72,7 +72,7 @@ export function useCandidates<Item>(
   // A fully clipped anchor hides the portal but would leave the list
   // owning virtual focus, including when a parent popover scrolls away.
   useLayoutEffect(() => {
-    if (!open || !anchor.current) return
+    if (!open || !anchor.current || typeof IntersectionObserver === 'undefined') return
     const observer = new IntersectionObserver(([entry]) => {
       if (!entry.isIntersecting) actionsRef.current?.close()
     })

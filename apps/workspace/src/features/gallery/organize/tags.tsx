@@ -156,6 +156,7 @@ export function ManageTags(props: CollectionProps & { close: () => void }) {
     lock(true)
     try {
       await library.save(remove ? null : name.trim().normalize(), tag?.id)
+      if (tag && collection.term.trim()) collection.reload()
       if (remove && tag) {
         collection.forgetTag(tag.id)
         if (collection.filters.tags.includes(tag.id))

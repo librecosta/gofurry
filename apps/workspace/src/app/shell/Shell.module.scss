@@ -104,3 +104,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.sidebar[data-compact='true'] [data-capacity] {
+  display: none;
+}

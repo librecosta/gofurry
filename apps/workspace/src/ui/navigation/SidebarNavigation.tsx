@@ -33,7 +33,7 @@ type Action = Pick<ComponentPropsWithRef<'button'>, 'ref' | 'onClick' | 'aria-co
 export type NavItemProps = {
   label: string
   icon: Icon
-  count?: number
+  count?: number | string
   disabled?: boolean
 } & (Link | Action)
 
@@ -260,7 +260,7 @@ export function SidebarNavigation({
               {children}
             </div>
           </ScrollArea>
-          {!collapsed && footer}
+          {footer}
           {onCollapsedChange && (
             <div className={styles.footer}>
               <SidebarToggle

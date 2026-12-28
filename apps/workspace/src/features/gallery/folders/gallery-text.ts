@@ -1,5 +1,6 @@
 export const galleryText = {
   en: {
+    properties:'Properties',location:'Location',direct:'Directly in this folder',recursive:'Including subfolders',subfolders:'Subfolders',
     sort: 'Sort folders', custom: 'Custom order', name_asc: 'Name ascending', name_desc: 'Name descending',
     sortHint: 'Choose Custom order to reorder folders manually.', up: 'Move up', down: 'Move down',
     all: 'All images', root: 'Root', folders: 'Folders', create: 'New folder', newName: 'Folder name',
@@ -18,6 +19,7 @@ export const galleryText = {
     folder_not_found: 'The folder no longer exists.',
   },
   zh: {
+    properties:'属性',location:'所在位置',direct:'直接包含',recursive:'包含子文件夹',subfolders:'子文件夹',
     sort: '文件夹排序', custom: '自定义排序', name_asc: '名称升序', name_desc: '名称降序',
     sortHint: '切换到自定义排序后可手动调整顺序。', up: '上移', down: '下移',
     all: '全部图片', root: '根目录', folders: '文件夹', create: '新建文件夹', newName: '文件夹名称',

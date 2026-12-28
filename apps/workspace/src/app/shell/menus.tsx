@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type RefObject } from 'react'
+import { useId, useState } from 'react'
 import type { useCurrentAccount } from '@gofurry/account'
 import { write } from '@gofurry/account/client'
 import { accountText, displayName } from '@gofurry/account/profile'
@@ -19,6 +19,9 @@ import { InlineNotice } from '../../ui/feedback/InlineNotice'
 import { copy, languages, type usePreferences } from '../../i18n/preferences'
 import styles from './menus.module.scss'
 
+import { settingsPaths } from '../routes/paths'
+import { follow } from '../routes/navigation'
+
 type Settings = ReturnType<typeof usePreferences>
 
 function Gear(props: Omit<IconButtonProps, 'children'>) {
@@ -34,71 +37,70 @@ function Gear(props: Omit<IconButtonProps, 'children'>) {
   )
 }
 
-type Handoff = {
-  anchor: RefObject<HTMLButtonElement | null>
-  open: boolean
-  onOpenChange: (next: boolean) => void
-}
-
-export function Preferences({ handoff, ...preferences }: Settings & { handoff?: Handoff }) {
-  const { locale, theme, scrollBehavior, changeLocale, changeTheme, changeScrollBehavior } = preferences
-  const text = copy[locale]
-  const title = accountText[locale].preferences
-  const hint = useId()
+export function Preferences(preferences: Settings) {
+  const title = accountText[preferences.locale].preferences
   return (
     <Popover
-      {...(handoff ?? { trigger: <Gear aria-label={title} /> })}
+      trigger={<Gear aria-label={title} />}
       align="end"
       width={320}
       title={title}
-      closeLabel={text.close}
+      closeLabel={copy[preferences.locale].close}
     >
-      <div className={styles.settings}>
-        <div>
-          {text.appearance}
-          <SegmentedControl
-            layout="equal"
-            className={styles.appearance}
-            label={text.appearance}
-            value={theme}
-            onValueChange={value => value && changeTheme(value)}
-            options={[
-              { value: 'light', icon: <SunIcon />, label: text.light },
-              { value: 'dark', icon: <MoonIcon />, label: text.dark },
-              { value: 'system', icon: <MonitorIcon />, label: text.system },
-            ]}
-          />
-        </div>
-        <div>
-          {text.language}
-          <SegmentedControl
-            layout="equal"
-            label={text.language}
-            value={locale}
-            onValueChange={value => value && changeLocale(value)}
-            options={[
-              { value: 'zh', label: languages.zh },
-              { value: 'en', label: languages.en },
-            ]}
-          />
-        </div>
-        <div>
-          {text.scrollBehavior}
-          <SegmentedControl
-            layout="equal"
-            label={text.scrollBehavior}
-            aria-describedby={hint}
-            value={scrollBehavior}
-            onValueChange={value => value && changeScrollBehavior(value)}
-            options={[
-              { value: 'pinned', label: text.pinned },
-              { value: 'compact', label: text.compact },
-            ]}
-          />
-          <p id={hint}>{scrollBehavior === 'pinned' ? text.pinnedHint : text.compactHint}</p>
-        </div>
-      </div>
+      <GeneralFields {...preferences} />
     </Popover>
+  )
+}
+export function GeneralFields(preferences: Settings & { className?: string }) {
+  const { locale, theme, scrollBehavior, changeLocale, changeTheme, changeScrollBehavior } = preferences
+  const text = copy[locale]
+  const hint = useId()
+  return (
+    <div className={preferences.className ?? styles.settings}>
+      <div>
+        <span>{text.appearance}</span>
+        <SegmentedControl
+          layout="equal"
+          className={styles.appearance}
+          label={text.appearance}
+          value={theme}
+          onValueChange={value => value && changeTheme(value)}
+          options={[
+            { value: 'light', icon: <SunIcon />, label: text.light },
+            { value: 'dark', icon: <MoonIcon />, label: text.dark },
+            { value: 'system', icon: <MonitorIcon />, label: text.system },
+          ]}
+        />
+      </div>
+      <div>
+        <span>{text.language}</span>
+        <SegmentedControl
+          layout="equal"
+          label={text.language}
+          value={locale}
+          onValueChange={value => value && changeLocale(value)}
+          options={[
+            { value: 'zh', label: languages.zh },
+            { value: 'en', label: languages.en },
+          ]}
+        />
+      </div>
+      <div>
+        <span>{text.scrollBehavior}</span>
+        <SegmentedControl
+          layout="equal"
+          label={text.scrollBehavior}
+          aria-describedby={hint}
+          value={scrollBehavior}
+          onValueChange={value => value && changeScrollBehavior(value)}
+          options={[
+            { value: 'pinned', label: text.pinned },
+            { value: 'compact', label: text.compact },
+          ]}
+        />
+        <p id={hint}>{scrollBehavior === 'pinned' ? text.pinnedHint : text.compactHint}</p>
+      </div>
+    </div>
   )
 }
 
@@ -115,58 +117,41 @@ type MenuProps = {
 export function AccountMenu({ preferences, name, avatar, uid, href, pending, onLogout }: MenuProps) {
   const { locale } = preferences
   const text = accountText[locale]
-  const trigger = useRef<HTMLButtonElement>(null)
-  const handoff = useRef(false)
-  const [settings, setSettings] = useState(false)
   return (
-    <>
-      <Menu
-        label={text.menu}
-        align="end"
-        className={styles.menu}
-        trigger={
-          <Button ref={trigger} variant="ghost" aria-label={text.menu} className={styles.account}>
-            <span className={styles.profile}>
-              <Avatar avatar={avatar} />
-              <bdi>{name}</bdi>
-              <CaretDownIcon aria-hidden="true" />
-            </span>
-          </Button>
-        }
-        onOpenChangeComplete={open => {
-          // Let the menu finish restoring focus before opening the panel.
-          if (!open && handoff.current) {
-            handoff.current = false
-            setSettings(true)
-          }
-        }}
-      >
-        <div className={styles.identity}>
-          <Avatar size="lg" avatar={avatar} />
-          <div>
+    <Menu
+      label={text.menu}
+      align="end"
+      className={styles.menu}
+      trigger={
+        <Button variant="ghost" aria-label={text.menu} className={styles.account}>
+          <span className={styles.profile}>
+            <Avatar avatar={avatar} />
             <bdi>{name}</bdi>
-            <small>
-              {copy[locale].uid} {uid}
-            </small>
-          </div>
+            <CaretDownIcon aria-hidden="true" />
+          </span>
+        </Button>
+      }
+    >
+      <div className={styles.identity}>
+        <Avatar size="lg" avatar={avatar} />
+        <div>
+          <bdi>{name}</bdi>
+          <small>
+            {copy[locale].uid} {uid}
+          </small>
         </div>
-        <MenuSeparator />
-        <MenuLinkItem label={text.account} icon={<UserIcon />} href={href} />
-        <MenuItem
-          icon={<GearIcon />}
-          label={text.preferences}
-          onClick={() => {
-            handoff.current = true
-          }}
-        />
-        <MenuSeparator />
-        <MenuItem disabled={pending} icon={<SignOutIcon />} label={copy[locale].logout} onClick={onLogout} />
-      </Menu>
-      <Preferences
-        {...preferences}
-        handoff={{ anchor: trigger, open: settings, onOpenChange: setSettings }}
+      </div>
+      <MenuSeparator />
+      <MenuLinkItem label={text.account} icon={<UserIcon />} href={href} />
+      <MenuLinkItem
+        icon={<GearIcon />}
+        label={copy[locale].settings}
+        href={settingsPaths.general}
+        onClick={follow}
       />
-    </>
+      <MenuSeparator />
+      <MenuItem disabled={pending} icon={<SignOutIcon />} label={copy[locale].logout} onClick={onLogout} />
+    </Menu>
   )
 }
 

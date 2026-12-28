@@ -1,5 +1,5 @@
 import { useEffect, useState, type MouseEvent } from 'react'
-import { galleryPath, isWorkspacePage } from './paths'
+import { galleryPath, isWorkspacePage, settingsSection } from './paths'
 export { overviewPath, galleryPath } from './paths'
 
 export function follow(event: MouseEvent<HTMLAnchorElement>, close?: () => void) {
@@ -21,18 +21,22 @@ export function follow(event: MouseEvent<HTMLAnchorElement>, close?: () => void)
   window.scrollTo(0, 0)
 }
 
+function route(visited = false) {
+  const section = settingsSection(location.pathname)
+  const page = section ? 'settings' : location.pathname === galleryPath ? 'gallery' : 'overview'
+  return { page, section, visited: visited || page === 'gallery' } as const
+}
 export function useRoute() {
-  const [route, setRoute] = useState(() => {
-    const gallery = location.pathname === galleryPath
-    return { gallery, visited: gallery }
-  })
+  const [current, setRoute] = useState(() => route())
   useEffect(() => {
     function read() {
-      const gallery = location.pathname === galleryPath
-      setRoute(previous => (previous.gallery === gallery ? previous : { gallery, visited: true }))
+      setRoute(previous => {
+        const next = route(previous.visited)
+        return next.page === previous.page && next.section === previous.section ? previous : next
+      })
     }
     window.addEventListener('popstate', read)
     return () => window.removeEventListener('popstate', read)
   }, [])
-  return route
+  return current
 }

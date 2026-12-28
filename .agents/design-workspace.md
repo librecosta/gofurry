@@ -198,7 +198,7 @@ Use [Button and IconButton](../apps/workspace/src/ui/actions/Actions.tsx) for op
 
 - [Shell](../apps/workspace/src/app/shell/Shell.tsx) owns the fixed 56 px header, aligned brand column and independent scroll regions. Above 840 px use the desktop sidebar. At 840 px and below use the left Drawer for navigation and cross-product links. Keep the brand link named when only the symbol is visible.
 - Apply scoped foundations to the header, sidebar, migrated main regions and portals. Use one ScrollArea for private gallery content. Keep the title above the sticky Toolbar and AppliedFilters. Feed the embedded Tree, ancestor links and folder cards from the same directory snapshot and pointer drag controller. Keep the session-keyed queue outside the active gallery view.
-- Open the same Preferences Popover from the guest gear or after the account Menu finishes closing. Apply [device preferences](../docs/workspace.md) immediately. Use the PageHeader alone on Overview. Read scroll behavior in the page layout and leave the Gallery demo independent.
+- Keep the guest Preferences Popover. Signed-in users open Workspace settings through the account Menu or Overview rail. Share General controls. Switch sidebar categories in place. Keep the settings column left-aligned, at most 800 px wide, with stacked rows on narrow screens and one local reset per editable category. Apply [device preferences](../docs/workspace.md) immediately. Use the PageHeader alone on Overview. Read scroll behavior in the page layout and leave the Gallery demo independent.
 
 ### Sidebar navigation
 
@@ -232,6 +232,8 @@ Use [Button and IconButton](../apps/workspace/src/ui/actions/Actions.tsx) for op
 - Use separate Ghost buttons with 4 px gaps, tabular digits and a visible keyboard outline. Mark the current page with aria-current. Use Brand Soft with brand text for the current number, consistent with Sidebar and Tree. Review both layouts in #pagination.
 - [PaginationBar](../apps/workspace/src/ui/navigation/PaginationBar.tsx) derives the final inclusive range from total and page size. Show an optional localized count or range and an optional Ghost Select. The caller sets page sizes and the reset policy.
 - Use [LoadMore](../apps/workspace/src/ui/feedback/LoadMore.tsx) for cursor-based lists. Keep existing items during loading and retries, announce only the append status and retain a focus target on completion. Callers own requests, cursor progression and appending. Never infer page numbers from cursors.
+- Gallery titles show matching totals with secondary text. Hide bytes before the count when space runs short and keep full statistics in a Tooltip. Tree counts show direct contents. Reserve recursive counts for Properties.
+- In the gallery viewport, observe the continuous list end one viewport ahead. Pause after failure until retry. For numbered browsing put the range, page size and jump field after the results. Scope selection to that page and return focus to the viewed resource after crossing pages.
 
 ## Data display
 

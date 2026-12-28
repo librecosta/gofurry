@@ -3,7 +3,12 @@ import { readFileSync } from 'node:fs'
 
 const edge = 'https://edge-dev.gofurry.com/v1/gallery/'
 const body = readFileSync('../../services/edge/tests/images/still.png')
-async function setup(page: Page, count = 3, varied = false) {
+type Browsing = { size?: number; url?: string; manual?: boolean }
+async function setup(page: Page, count = 3, varied = false, browse?: Browsing) {
+  const manual = browse?.manual
+  // These cases explicitly exercise the manual cursor fallback on engines
+  // without IntersectionObserver. Normal observer delivery is tested below.
+  if (manual) await page.addInitScript(() => Reflect.deleteProperty(window, 'IntersectionObserver'))
   let tag = 'first'
   const access: string[] = [],
     reads: string[] = []
@@ -11,6 +16,14 @@ async function setup(page: Page, count = 3, varied = false) {
     url: edge + id + '/' + variant + '?token=test',
     expires_at: new Date(Date.now() + (expired ? -1 : 300000)).toISOString(),
   })
+  const queries: URLSearchParams[] = []
+  if (browse?.size)
+    await page.addInitScript(size => {
+      if (!localStorage.getItem('gofurry.workspace.gallery.pageSize')) {
+        localStorage.setItem('gofurry.workspace.gallery.browseMode', 'pagination')
+        localStorage.setItem('gofurry.workspace.gallery.pageSize', String(size))
+      }
+    }, browse.size)
   let images = Array.from({ length: count }, (_, i) => ({
     id: String(i),
     original_filename: varied && i === 3 ? '夜・猫'.repeat(70) + '.final.png' : 'Lake ' + i + '.png',
@@ -34,7 +47,15 @@ async function setup(page: Page, count = 3, varied = false) {
   )
   await page.route('**/api/v1/gallery/tags', route => route.fulfill({ json: { tags: [] } }))
   await page.route('**/api/v1/gallery/folders', r =>
-    r.fulfill({ json: { folders: [{ id: 'album', parent_id: null, name: 'Alpine' }] } }),
+    r.fulfill({
+      json: {
+        folders: [{ id: 'album', parent_id: null, name: 'Alpine' }],
+        usage: [null, 'album'].map(folder_id => {
+          const total_count = images.filter(row => tag === 'first' && row.folder_id === folder_id).length
+          return { folder_id, total_count, total_bytes: total_count * body.length }
+        }),
+      },
+    }),
   )
   await page.route('**/api/v1/gallery/storage', r =>
     r.fulfill({
@@ -70,12 +91,19 @@ async function setup(page: Page, count = 3, varied = false) {
     }
     const folder = url.searchParams.get('folder')
     const all = images.filter(image => tag === 'first' && (!folder || (image.folder_id ?? 'root') === folder))
-    const offset = Number(url.searchParams.get('cursor')),
-      size = count > 3 ? 60 : 2
+    queries.push(url.searchParams)
+    const size = browse && !manual ? Number(url.searchParams.get('limit')) : count > 3 ? 60 : 2
+    const offset = url.searchParams.has('page')
+      ? (Number(url.searchParams.get('page')) - 1) * size
+      : Number(url.searchParams.get('cursor'))
     return r.fulfill({
       json: {
+        ...(url.searchParams.has('include_stats')
+          ? { total_count: all.length, total_bytes: all.length * body.length }
+          : {}),
         images: all.slice(offset, offset + size),
-        next_cursor: offset + size < all.length ? String(offset + size) : null,
+        next_cursor:
+          !url.searchParams.has('page') && offset + size < all.length ? String(offset + size) : null,
       },
     })
   })
@@ -99,9 +127,10 @@ async function setup(page: Page, count = 3, varied = false) {
       contentType: varied && name.endsWith('jpg') ? 'image/jpeg' : 'image/png',
     })
   })
-  await page.goto('/workspace/gallery/')
+  await page.goto(browse?.url ?? '/workspace/gallery/')
   await expect(page.locator('[data-results] img').first()).toBeVisible()
   return {
+    queries,
     access,
     reads,
     switchAccount: async () => {
@@ -123,7 +152,7 @@ const loaded = (page: Page) => page.getByRole('checkbox', { name: 'Select all lo
 test('renew a stale thumbnail, preview and reuse, original only on demand, reset on switch', async ({
   page,
 }) => {
-  const { access, switchAccount } = await setup(page)
+  const { access, switchAccount } = await setup(page, 3, false, { manual: true })
   await expect.poll(() => access).toEqual(['0/thumbnail'])
   await expect(page.locator('button[data-photo]')).toHaveCount(2)
   await button(page, 'Lake 0.png').click()
@@ -167,6 +196,10 @@ test('move from all images, filter folder and delete with confirmation', async (
   await dialog.getByRole('treeitem', { name: 'Alpine', exact: true }).click()
   await button(page, 'Move').click()
   await expect(dialog).toHaveCount(0)
+  const nav = page.getByRole('complementary')
+  await expect(nav.getByRole('treeitem', { name: 'Root', exact: true })).toHaveAccessibleDescription('2')
+  await expect(nav.getByRole('treeitem', { name: 'Alpine', exact: true })).toHaveAccessibleDescription('1')
+  await expect(nav.getByRole('link', { name: 'All images' })).toHaveAccessibleDescription('3')
   await page.getByRole('link', { name: 'Root', exact: true }).click()
   await expect(button(page, 'Lake 0.png')).toHaveCount(0)
   await page.getByRole('complementary').getByRole('link', { name: 'Alpine' }).click()
@@ -187,6 +220,8 @@ test('move from all images, filter folder and delete with confirmation', async (
   await expect(dialog).toHaveCount(0)
   await expect(page.getByText('This folder is empty')).toBeVisible()
   await expect(page.getByRole('complementary')).toContainText('304')
+  await expect(nav.getByRole('link', { name: 'All images' })).toHaveAccessibleDescription('2')
+  await expect(page.locator('main header')).toContainText('0 images')
 })
 test('mobile grid defers distant thumbnails and exposes image details', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 680 })
@@ -225,7 +260,7 @@ test('retry a failed resource and renew a previously cached preview on demand', 
 })
 
 test('debounced search, scoped filters, reset and fresh cursors', async ({ page }) => {
-  const { switchAccount } = await setup(page)
+  const { switchAccount } = await setup(page, 3, false, { manual: true })
   const queries: URLSearchParams[] = []
   await page.route('**/gallery/images?*', route => {
     const params = new URL(route.request().url()).searchParams
@@ -251,7 +286,14 @@ test('debounced search, scoped filters, reset and fresh cursors', async ({ page 
   await expect(button(page, 'Lake 2.png')).toHaveCount(0)
   await expect
     .poll(() => Object.fromEntries(queries.at(-1)!))
-    .toEqual({ q: 'Lake', author: 'Sky', mime: 'image/png', orientation: 'landscape' })
+    .toEqual({
+      limit: '48',
+      include_stats: 'true',
+      q: 'Lake',
+      author: 'Sky',
+      mime: 'image/png',
+      orientation: 'landscape',
+    })
   await button(page, 'Load more').click()
   await button(page, 'Lake 2.png').click({ modifiers: ['Meta'] })
   await expect(page.getByText('1 selected')).toBeVisible()
@@ -275,14 +317,16 @@ test('debounced search, scoped filters, reset and fresh cursors', async ({ page 
   await expect(button(page, 'Lake 0.png')).toBeVisible()
   await page.getByRole('complementary').getByRole('link', { name: 'Alpine' }).click()
   await search.fill('Lake')
-  await expect.poll(() => Object.fromEntries(queries.at(-1)!)).toEqual({ q: 'Lake', folder: 'album' })
+  await expect
+    .poll(() => Object.fromEntries(queries.at(-1)!))
+    .toEqual({ limit: '48', include_stats: 'true', q: 'Lake', folder: 'album', sort: 'name_desc' })
   await switchAccount()
   await expect(search).toHaveValue('')
   await expect(page.getByText('This folder is empty')).toBeVisible()
 })
 
 test('add a private tag while editing metadata, filter by it and manage the library', async ({ page }) => {
-  await setup(page)
+  await setup(page, 3, false, { manual: true })
   const modal = page.getByRole('dialog')
   const library: string[] = []
   await page.route('**/gallery/tags**', r => {
@@ -341,7 +385,7 @@ test('add a private tag while editing metadata, filter by it and manage the libr
 test('range and touch selection send one atomic batch, preserve across pages, clear on switch', async ({
   page,
 }) => {
-  const { switchAccount } = await setup(page)
+  const { switchAccount } = await setup(page, 3, false, { manual: true })
   const modal = page.getByRole('dialog')
   const calls: Array<{ action: string; image_ids: string[]; tag_ids?: string[]; folder_id?: string }> = []
   await page.route('**/gallery/images/batch', r => {
@@ -398,7 +442,7 @@ test('range and touch selection send one atomic batch, preserve across pages, cl
 })
 
 test('do not truncate more than 100 loaded selections', async ({ page }) => {
-  await setup(page, 101)
+  await setup(page, 101, false, { manual: true })
   await button(page, 'Load more').click()
   await expect(page.locator('button[data-photo]')).toHaveCount(101)
   await button(page, 'Select').click()
@@ -417,7 +461,7 @@ test('do not truncate more than 100 loaded selections', async ({ page }) => {
 })
 
 test('late searches cannot replace new results and a stale batch can refresh', async ({ page }) => {
-  await setup(page)
+  await setup(page, 3, false, { manual: true })
   let release!: () => void
   const wait = new Promise<void>(resolve => {
     release = resolve
@@ -507,7 +551,7 @@ test('internal image moves use only the dragged selection and never the external
     if (url.pathname.includes('/gallery/images/') && ['PATCH', 'POST'].includes(req.method()))
       writes.push({ method: req.method(), body: req.postDataJSON() })
   })
-  await setup(page)
+  await setup(page, 3, false, { manual: true })
   await page.route('**/gallery/images/batch', r => r.fulfill({ status: 204 }))
   const side = page.getByRole('complementary')
   const alpine = side.getByRole('link', { name: 'Alpine' })
@@ -536,11 +580,11 @@ test('internal image moves use only the dragged selection and never the external
   await img(0).hover()
   await page.mouse.down()
   await alpine.hover()
-  const layer=page.locator('[data-drag-preview]')
+  const layer = page.locator('[data-drag-preview]')
   await expect(layer.locator('canvas')).toHaveCount(2)
   await expect(layer.locator('strong')).toHaveText('2')
   await expect(page.locator('[data-insert]')).toHaveCount(0)
-  await expect(page.locator('[data-tree-id="album"]')).toHaveAttribute('data-drop','valid')
+  await expect(page.locator('[data-tree-id="album"]')).toHaveAttribute('data-drop', 'valid')
   await page.mouse.up()
   await expect(layer).toHaveCount(0)
   await expect.poll(() => writes.length).toBe(2)
@@ -642,9 +686,9 @@ test('the gallery fits the shell and switches sticky bands without repeating a q
   await expect.poll(() => title.evaluate(el => el.getBoundingClientRect().top)).toBe(firstY)
   expect(await tools.evaluate(el => el.getBoundingClientRect().top)).toBe(toolsY)
   await button(page, 'User menu').press('Enter')
-  await page.getByRole('menuitem', { name: 'Preferences' }).press('Enter')
+  await page.getByRole('menuitem', { name: 'Workspace settings' }).press('Enter')
   await page.getByRole('radio', { name: 'Compact' }).click()
-  await page.keyboard.press('Escape')
+  await page.goBack()
   await expect(main).toHaveAttribute('data-scrolling-mode', 'compact')
   await expect(title).not.toBeInViewport()
   await expect.poll(() => tools.evaluate(el => el.getBoundingClientRect().top)).toBe(56)
@@ -664,7 +708,7 @@ test('filter edits are staged, tag chips are independent and every sort keeps th
   page,
 }) => {
   await page.setViewportSize({ width: 960, height: 720 })
-  await setup(page)
+  await setup(page, 3, false, { manual: true })
   await page.route('**/api/v1/gallery/tags', route =>
     route.fulfill({
       json: {
@@ -732,10 +776,19 @@ test('filter edits are staged, tag chips are independent and every sort keeps th
     await page.getByRole('menuitemradio', { name }).click()
     await expect
       .poll(() => Object.fromEntries(queries.at(-1)!))
-      .toEqual({ folder: 'root', q: '山水', host: 'x.com', tags: 'b', ...(sort ? { sort } : {}) })
+      .toEqual({
+        limit: '48',
+        folder: 'root',
+        q: '山水',
+        host: 'x.com',
+        tags: 'b',
+        ...(sort ? { sort } : {}),
+      })
   }
   await button(page, 'Clear filters').click()
-  await expect.poll(() => Object.fromEntries(queries.at(-1)!)).toEqual({ folder: 'root', q: '山水' })
+  await expect
+    .poll(() => Object.fromEntries(queries.at(-1)!))
+    .toEqual({ limit: '48', include_stats: 'true', folder: 'root', q: '山水' })
   await expect(input).toHaveValue('山水')
 })
 
@@ -780,7 +833,7 @@ test.describe('mobile gallery controls', () => {
 test('page and tag failures retry independently and an empty query can clear both conditions', async ({
   page,
 }) => {
-  await setup(page)
+  await setup(page, 3, false, { manual: true })
   const cursors: (string | null)[] = []
   let tags = 0
   await page.route('**/api/v1/gallery/tags', r => (++tags === 1 ? r.fulfill({ status: 503 }) : r.fallback()))
@@ -797,7 +850,7 @@ test('page and tag failures retry independently and an empty query can clear bot
   await expect(main.getByText('Could not load images.')).toBeVisible()
   await expect(main.getByText('Your gallery is empty')).toHaveCount(0)
   await button(page, 'Retry').click()
-  await expect(main.locator('header')).toContainText('2+')
+  await expect(main.locator('header')).toContainText('3 images · ')
   await button(page, 'Load more').click()
   await expect(main.getByText('Could not load more items')).toBeVisible()
   await expect(button(page, 'Lake 1.png')).toBeVisible()
@@ -956,6 +1009,9 @@ test('inspector, range and context targets remain independent across layout chan
   await page.getByRole('menuitem', { name: 'View', exact: true }).press('ArrowRight')
   await page.getByRole('menuitemradio', { name: 'List view' }).click()
   await expect(page.locator('[data-results] li[data-selected]')).toHaveCount(2)
+  await loaded(page).click()
+  await expect(side).toContainText('3 selected')
+  await expect(loaded(page)).toBeChecked()
   await loaded(page).click()
   await expect(side).toContainText('Select an image')
   await expect(loaded(page)).not.toBeChecked()
@@ -1183,7 +1239,7 @@ test.describe('touch gallery resources', () => {
 test('late cursor completion cannot reopen the viewer after closing at the page boundary', async ({
   page,
 }) => {
-  await setup(page)
+  await setup(page, 3, false, { manual: true })
   let release!: () => void
   const gate = new Promise<void>(resolve => {
     release = resolve
@@ -1260,4 +1316,322 @@ test('image drops use the whole tree row and breadcrumb without new image reads 
   await expect(image).toHaveCount(0)
   await expect(page.getByRole('dialog')).toHaveCount(0)
   expect(access.every(path => path.endsWith('/thumbnail'))).toBe(true)
+})
+
+test('paged results keep real totals across jumps, history, selection and page size changes', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 960, height: 686 })
+  const { queries } = await setup(page, 121, false, {
+    size: 24,
+    url: '/workspace/gallery/?folder=root&from=bookmark&page=3',
+  })
+  const main = page.getByRole('main')
+  const first = () => page.locator('[data-photo="48"]')
+  await expect(first()).toBeVisible()
+  expect(queries).toHaveLength(1)
+  expect(Object.fromEntries(queries[0])).toEqual({
+    folder: 'root',
+    limit: '24',
+    page: '3',
+    include_stats: 'true',
+  })
+  await expect(main.locator('header')).toContainText('121 images')
+  await expect(main.getByText('49–72 of 121 items')).toBeVisible()
+  await button(page, 'Select').click()
+  await page.getByRole('checkbox', { name: 'Select this page' }).click()
+  await expect(page.getByText('24 selected')).toBeVisible()
+  await button(page, 'Next page').click()
+  await expect(button(page, 'Lake 72.png')).toBeVisible()
+  await expect(button(page, 'Select')).toBeVisible()
+  await page.goBack()
+  await expect(first()).toBeVisible()
+  await page.goForward()
+  await expect(button(page, 'Lake 72.png')).toBeVisible()
+  await button(page, 'Previous page').click()
+  await expect(first()).toBeVisible()
+  const jump = page.getByRole('textbox', { name: 'Go to page' })
+  await jump.fill('99')
+  await expect(button(page, 'Go')).toBeDisabled()
+  await jump.fill('6')
+  await jump.press('Enter')
+  await expect(button(page, 'Lake 120.png')).toBeVisible()
+  await expect(button(page, 'Next page')).toBeDisabled()
+  await expect(page).toHaveURL(/folder=root&from=bookmark&page=6$/)
+  await expect(page.locator('[data-photo]')).toHaveCount(1)
+  await button(page, 'List view').click()
+  await expect(page.locator('[data-results] li')).toHaveCount(1)
+  expect(queries.filter(q => q.has('include_stats'))).toHaveLength(1)
+  await page.reload()
+  await expect(button(page, 'Lake 120.png')).toBeVisible()
+  const size = page.getByRole('combobox', { name: 'Items per page' })
+  for (const [n, p] of [
+    [48, 3],
+    [96, 2],
+  ]) {
+    await size.click()
+    await page.getByRole('option', { name: n + ' per page' }).click()
+    await expect.poll(() => queries.at(-1)?.get('limit')).toBe(String(n))
+    await expect(page).toHaveURL(new RegExp('page=' + p + '$'))
+    await expect(button(page, 'Lake 120.png')).toBeVisible()
+    expect(queries.at(-1)?.has('include_stats')).toBe(false)
+  }
+  await page.getByRole('searchbox').fill('Lake')
+  await expect(page).toHaveURL(/folder=root&from=bookmark$/)
+  await expect(button(page, 'Lake 0.png')).toBeVisible()
+  expect(queries.at(-1)?.get('include_stats')).toBe('true')
+  expect(queries.every(q => !q.has('cursor'))).toBe(true)
+})
+
+test('page viewer steps both ways without remounting and deleting the last image corrects the URL', async ({
+  page,
+}) => {
+  await setup(page, 49, false, { size: 24, url: '/workspace/gallery/?page=999' })
+  await expect(page).toHaveURL(/page=3$/)
+  await button(page, 'Lake 48.png').click()
+  const viewer = page.locator('[data-viewer]')
+  await viewer.evaluate(el => el.setAttribute('data-instance', 'kept'))
+  await expect(button(page, 'Next image')).toBeDisabled()
+  await page.keyboard.press('ArrowLeft')
+  await expect(viewer).toHaveAccessibleName('Lake 47.png')
+  await expect(viewer).toHaveAttribute('data-instance', 'kept')
+  await expect(page).toHaveURL(/page=2$/)
+  await page.route('**/gallery/images?*', r => r.fulfill({ status: 503 }), { times: 1 })
+  await button(page, 'Next image').click()
+  await expect(viewer.getByText('Could not load images.')).toBeVisible()
+  await viewer.getByRole('button', { name: 'Retry' }).click()
+  await expect(viewer).toHaveAccessibleName('Lake 48.png')
+  await page.keyboard.press('ArrowLeft')
+  await expect(viewer).toHaveAccessibleName('Lake 47.png')
+  await page.keyboard.press('Escape')
+  await expect(button(page, 'Lake 47.png')).toBeFocused()
+  await expect(button(page, 'Lake 47.png')).toBeInViewport()
+  await button(page, 'Next page').click()
+  await button(page, 'Lake 48.png').click()
+  await command(page, 'Delete')
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click()
+  await expect(page).toHaveURL(/page=2$/)
+  await expect(button(page, 'Lake 47.png')).toBeVisible()
+  await expect(page.locator('main header')).toContainText('48 images')
+})
+
+test('automatic cursor append is local, recoverable and never adds to an existing selection', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 960, height: 600 })
+  const { queries, access } = await setup(page, 115, false, {})
+  const viewport = page.getByRole('region', { name: 'Private gallery' })
+  await expect(page.locator('[data-photo]')).toHaveCount(48)
+  await button(page, 'Select').click()
+  await loaded(page).click()
+  let attempt = 0
+  await page.route('**/gallery/images?*', r => {
+    if (new URL(r.request().url()).searchParams.get('cursor') === '48' && ++attempt === 1)
+      return r.fulfill({ status: 503 })
+    return r.fallback()
+  })
+  const bottom = () =>
+    viewport.evaluate(el => {
+      el.scrollTop = el.scrollHeight
+    })
+  await bottom()
+  await expect(page.getByText('Could not load more items')).toBeVisible()
+  await bottom()
+  await button(page, 'Retry').click()
+  await expect(page.locator('[data-photo]')).toHaveCount(96)
+  expect(attempt).toBe(2)
+  await expect(page.getByText('48 selected')).toBeVisible()
+  expect(await viewport.evaluate(el => el.scrollTop)).toBeGreaterThan(1000)
+  await bottom()
+  await expect(page.locator('[data-photo]')).toHaveCount(115)
+  await expect(page.locator('[data-load-edge]')).toHaveCount(0)
+  expect(queries.map(q => q.get('cursor'))).toEqual([null, '48', '96'])
+  expect(queries.every(q => q.get('limit') === '48' && !q.has('page'))).toBe(true)
+  expect(queries.filter(q => q.has('include_stats'))).toHaveLength(1)
+  expect(access.every(s => s.endsWith('/thumbnail'))).toBe(true)
+  await page.getByRole('button', { name: 'Exit selection' }).click()
+  await expect(page.locator('main header')).toContainText('115 images')
+})
+
+test('a settings round trip keeps the gallery scope and maps the visible image into pagination', async ({
+  page,
+}) => {
+  const { queries } = await setup(page, 168, false, { url: '/workspace/gallery/?folder=root' })
+  const input = page.getByRole('searchbox')
+  await input.fill('Lake')
+  await expect.poll(() => queries.at(-1)?.get('q')).toBe('Lake')
+  await expect(button(page, 'Lake 0.png')).toBeVisible()
+  const view = page.getByRole('region', { name: 'Private gallery' })
+  await view.evaluate(el => {
+    el.scrollTop = el.scrollHeight
+  })
+  await expect(button(page, 'Lake 70.png')).toBeVisible()
+  await button(page, 'Lake 70.png').scrollIntoViewIfNeeded()
+  await button(page, 'User menu').click()
+  await page.getByRole('menuitem', { name: 'Workspace settings' }).click()
+  await page.getByRole('link', { name: 'Private gallery' }).click()
+  await page.getByRole('radio', { name: 'Pagination' }).click()
+  await page.goBack()
+  await page.goBack()
+  await expect(input).toHaveValue('Lake')
+  await expect(button(page, 'Lake 70.png')).toBeVisible()
+  expect(queries.at(-1)?.get('page')).toBe('2')
+  expect(queries.at(-1)?.get('folder')).toBe('root')
+  expect(queries.at(-1)?.has('include_stats')).toBe(false)
+})
+
+test('directory properties aggregate direct counts on demand and a structural move reuses the groups', async ({
+  page,
+}) => {
+  await setup(page, 1, false, {})
+  const tree = [
+    { id: 'album', parent_id: null, name: 'Alpine' },
+    { id: 'child', parent_id: 'album', name: 'Snow' },
+    { id: 'deep', parent_id: 'child', name: 'Winter' },
+  ]
+  const calls: string[] = []
+  await page.route('**/gallery/folders**', r => {
+    const req = r.request(),
+      url = new URL(req.url())
+    if (req.method() === 'PATCH') {
+      tree[1].parent_id = null
+      return r.fulfill({ json: tree[1] })
+    }
+    calls.push(url.search)
+    return r.fulfill({
+      json: {
+        folders: tree,
+        ...(url.search
+          ? {}
+          : {
+              usage: [
+                { folder_id: null, total_count: 1, total_bytes: 10 },
+                { folder_id: 'album', total_count: 2, total_bytes: 20 },
+                { folder_id: 'child', total_count: 4, total_bytes: 40 },
+                { folder_id: 'deep', total_count: 5, total_bytes: 50 },
+              ],
+            }),
+      },
+    })
+  })
+  await page.reload()
+  const side = page.getByRole('complementary')
+  await expect(side.getByRole('link', { name: 'All images' })).toHaveAccessibleDescription('12')
+  const parent = side.getByRole('treeitem', { name: 'Alpine', exact: true })
+  await expect(parent).toHaveAccessibleDescription('2')
+  await parent.press('Shift+F10')
+  await page.getByRole('menuitem', { name: 'Properties' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('2 images · 20 byte')
+  await expect(dialog).toContainText('11 images · 110 byte')
+  await page.keyboard.press('Escape')
+  await parent.locator('[data-disclosure]').click()
+  await side.getByRole('link', { name: 'Snow' }).dragTo(side.getByRole('link', { name: 'Root', exact: true }))
+  await expect.poll(() => calls).toEqual(['', '?structure_only=true'])
+  await parent.click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Properties' }).click()
+  await expect(dialog).toContainText('2 images')
+  await expect(dialog.getByText('Including subfolders')).toHaveCount(0)
+})
+
+test('narrow numbered pages keep the header, jump and size controls within the gallery', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('gofurry.workspace.locale', 'zh'))
+  const { queries } = await setup(page, 241, false, {
+    size: 24,
+    url: '/workspace/gallery/?folder=root&page=-2',
+  })
+  await expect(page).toHaveURL('/workspace/gallery/?folder=root')
+  const heading = page.locator('main h1')
+  await expect(heading).toHaveText('根目录')
+  const header = page.locator('main header')
+  const jump = page.getByRole('textbox', { name: '跳到指定页' })
+  for (const width of [1920, 1440, 1280, 960, 841, 840, 390, 320, 812]) {
+    await page.setViewportSize({ width, height: width === 812 ? 375 : 680 })
+    await expect(page.getByRole('complementary')).toHaveCount(width > 840 ? 1 : 0)
+    await expect(header).toContainText('241 张')
+    await expect(heading).toBeVisible()
+    await expect(header.getByRole('button', { name: '上传图片' })).toBeVisible()
+    await jump.scrollIntoViewIfNeeded()
+    await expect(jump).toBeInViewport()
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            [document.documentElement, ...document.querySelectorAll('main [role=region], main header')].every(
+              el => el.scrollWidth <= el.clientWidth,
+            ) && document.documentElement.scrollHeight === innerHeight,
+        ),
+      )
+      .toBe(true)
+  }
+  expect(queries).toHaveLength(1)
+  await jump.fill('11')
+  await jump.press('Enter')
+  await expect(page.locator('[data-photo="240"]')).toBeVisible()
+  await expect(page).toHaveURL(/folder=root&page=11$/)
+  await page.getByRole('combobox', { name: '每页数量' }).click()
+  await page.getByRole('option', { name: '每页 48 项' }).click()
+  await expect(page).toHaveURL(/folder=root&page=6$/)
+})
+
+test('cursor work is cancelled on a new scope and a late response cannot replace the new totals', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 960, height: 610 })
+  const { queries } = await setup(page, 117, false, {})
+  let release!: () => void
+  const held = new Promise<void>(resolve => {
+    release = resolve
+  })
+  let calls = 0
+  await page.route('**/gallery/images?*', async r => {
+    const q = new URL(r.request().url()).searchParams
+    if (q.has('cursor')) {
+      calls++
+      await held
+      return r.fallback()
+    }
+    if (q.has('q'))
+      return r.fulfill({ json: { images: [], next_cursor: null, total_count: 0, total_bytes: 0 } })
+    return r.fallback()
+  })
+  const region = page.getByRole('region', { name: 'Private gallery' })
+  const cancelled = page.waitForEvent('requestfailed', req => req.url().includes('cursor=48'))
+  await region.evaluate(el => {
+    el.scrollTop = el.scrollHeight
+  })
+  await expect.poll(() => calls).toBe(1)
+  await page.setViewportSize({ width: 960, height: 500 })
+  await page.getByRole('searchbox').fill('Not present')
+  await cancelled
+  release()
+  await expect(page.locator('main header')).toContainText('0 images')
+  await expect(page.locator('[data-photo]')).toHaveCount(0)
+  expect(calls).toBe(1)
+  await page.getByRole('searchbox').clear()
+  await expect(page.locator('main header')).toContainText('117 images')
+  await expect(page.locator('[data-photo]')).toHaveCount(48)
+  expect(queries.at(-1)?.get('include_stats')).toBe('true')
+})
+
+test('continuous list releases distant thumbnails and renews expired access on return', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('gofurry.workspace.gallery.view', 'list'))
+  await page.setViewportSize({ width: 960, height: 650 })
+  const { queries, reads, access } = await setup(page, 144, false, {})
+  const item = (n: number) => page.locator('[data-results] li:has([data-photo="' + n + '"])')
+  const first = item(0)
+  await expect(first.locator('img')).toBeVisible()
+  for (let i = 10; i <= 140; i += 10) {
+    const row = item(i)
+    await row.scrollIntoViewIfNeeded()
+    await expect(row.locator('[data-image-state=ready]')).toBeVisible()
+  }
+  await expect(first.locator('img')).toHaveCount(0)
+  expect(queries.map(q => q.get('cursor'))).toEqual([null, '48', '96'])
+  await page.clock.setFixedTime(new Date(Date.now() + 600000))
+  await first.scrollIntoViewIfNeeded()
+  await expect(first.locator('[data-image-state=ready]')).toBeVisible()
+  expect(access.filter(key => key === '0/thumbnail')).toHaveLength(2)
+  expect(reads.every(key => key.endsWith('/thumbnail'))).toBe(true)
+  expect(queries).toHaveLength(3)
 })

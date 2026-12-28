@@ -1,17 +1,12 @@
 import { useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import { read, save } from '../../../i18n/preferences'
+import { useGalleryPreferences } from '../../../i18n/galleryPreferences'
 import { inspectorWidths } from '../../../ui/components/Inspector'
 import type { ThumbSize } from '../../../ui/components/ThumbnailSize'
 import { useMobile } from '../../../app/shell/useMobile'
 
-const key = 'gofurry.workspace.gallery.'
 type View = 'grid' | 'list'
 export function useDisplay() {
-  const [view, setView] = useState<View>(() => (read(key + 'view') === 'list' ? 'list' : 'grid'))
-  const [size, setSize] = useState<ThumbSize>(() => {
-    const v = read(key + 'thumbnailSize')
-    return v === 'small' || v === 'large' ? v : 'medium'
-  })
+  const { view, thumbnailSize: size, update } = useGalleryPreferences()
   const id = useId()
   const main = useRef<HTMLElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
@@ -47,14 +42,8 @@ export function useDisplay() {
     drawer: !canDock && drawer,
     open: docked || drawer,
     toggle: (open: boolean) => (canDock ? pin(open) : sheet(open)),
-    change: (next: View) => {
-      setView(next)
-      save(key + 'view', next)
-    },
-    resize: (next: ThumbSize) => {
-      setSize(next)
-      save(key + 'thumbnailSize', next)
-    },
+    change: (next: View) => update('view', next),
+    resize: (next: ThumbSize) => update('thumbnailSize', next),
   }
 }
 export type Display = ReturnType<typeof useDisplay>

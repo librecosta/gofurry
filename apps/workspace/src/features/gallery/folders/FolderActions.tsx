@@ -104,6 +104,21 @@ export function commands(props: FolderProps, place: Place, folder?: Folder) {
             />
             {step(-1)}
             {step(1)}
+          </>
+        )}
+        <MenuItem
+          label={text.properties}
+          disabled={disabled}
+          onClick={() => {
+            close?.()
+            gallery.open({
+              kind: 'properties',
+              folder: folder ?? { name: text.root, id: root, parent_id: null },
+            })
+          }}
+        />
+        {folder && (
+          <>
             <MenuSeparator />
             <MenuItem
               label={text.delete}

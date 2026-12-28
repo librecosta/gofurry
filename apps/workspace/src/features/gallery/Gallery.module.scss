@@ -171,3 +171,25 @@
 @media (max-height: 266px) {
   @include releaseTools;
 }
+
+.scroll {
+  container: results / inline-size;
+}
+@container results (width<=680px) {
+  .stats > span + span {
+    display: none;
+  }
+}
+@container results (width<=450px) {
+  .stats {
+    display: block;
+    max-width: 18cqi;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+@container results (width<365px) {
+  .stats {
+    max-width: 11cqi;
+  }
+}

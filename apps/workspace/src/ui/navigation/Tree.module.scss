@@ -168,6 +168,13 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.count {
+  margin-inline-start: auto;
+  padding-inline-start: var(--gap-4);
+  font: var(--font-caption);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
 .row .action {
   position: absolute;
   inset-inline-end: var(--gap-4);

@@ -1,7 +1,20 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { AccountError, request, write } from '@gofurry/account/client'
+import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { AccountError, write } from '@gofurry/account/client'
+import type { ImageLinks } from './ImageLinks'
+import { imagePage, endpoint, type Page } from './imagePage'
 import type { Locale } from '../../../i18n/preferences'
 import type { GalleryState } from '../folders/folders'
+import { settingsSection, galleryPath } from '../../../app/routes/paths'
+import { useGalleryPreferences, type GalleryOptions } from '../../../i18n/galleryPreferences'
+import type { Totals } from '../folders/order'
+import {
+  firstVisible,
+  initialPage,
+  requestedPage,
+  writePage,
+  temporaryOrder,
+  type Destination,
+} from './paging'
 import { initialFilters, useLibrary, useSelection } from '../organize/organize'
 
 export type Link = { url: string; expires_at: string }
@@ -25,157 +38,284 @@ type SavedMetadata = Pick<
   Picture,
   'id' | 'author_name' | 'source_url' | 'source_host' | 'tag_ids' | 'updated_at'
 >
-type Page = { images: Picture[]; next_cursor: string | null }
-export type Use = 'thumbnail' | 'preview' | 'original' | 'download'
-const endpoint = 'gallery/images'
-const valid = (link?: Link) => link && Date.parse(link.expires_at) > Date.now() + 5000
-const empty: Page = { images: [], next_cursor: null }
-
-// One signed shell owns this cache. Keep only a bounded set of recent links.
-export class ImageLinks {
-  private cache = new Map<string, Link>()
-  private pending = new Map<string, { op: AbortController; result: Promise<Link>; users: number }>()
-  private remember(key: string, link: Link) {
-    if (this.cache.size >= 300) this.cache.delete(this.cache.keys().next().value!)
-    this.cache.set(key, link)
-  }
-  forget(id: string) {
-    for (const use of ['preview', 'original', 'download', 'thumbnail']) {
-      this.cache.delete(id + use)
-      this.pending.get(id + use)?.op.abort()
-      this.pending.delete(id + use)
-    }
-  }
-  async get(image: Picture, use: Use, tag: string, signal: AbortSignal, renew = false) {
-    const key = image.id + use
-    const known = this.cache.get(key)
-    if (!renew && known && valid(known)) return known.url
-    if (!renew && use === 'thumbnail' && valid(image.thumbnail)) {
-      this.remember(key, image.thumbnail)
-      return image.thumbnail.url
-    }
-    // A visible thumbnail and Inspector can ask for the same expired link together.
-    let read = this.pending.get(key)
-    if (!read) {
-      const op = new AbortController()
-      const query = use === 'download' ? 'original&disposition=download' : use
-      const result = request<Link>(endpoint + '/' + image.id + '/access?variant=' + query, {
-        headers: { 'X-GoFurry-Session': tag },
-        signal: op.signal,
-      })
-        .then(link => {
-          if (!op.signal.aborted) this.remember(key, link)
-          return link
-        })
-        .finally(() => {
-          if (this.pending.get(key)?.op === op) this.pending.delete(key)
-        })
-      read = { op, result, users: 0 }
-      this.pending.set(key, read)
-    }
-    const active = read
-    active.users++
-    const release = () => {
-      if (--active.users === 0 && this.pending.get(key) === active) {
-        this.pending.delete(key)
-        active.op.abort()
-      }
-    }
-    signal.addEventListener('abort', release, { once: true })
-    try {
-      return (await active.result).url
-    } finally {
-      signal.removeEventListener('abort', release)
-      if (!signal.aborted) release()
-    }
-  }
+export type BrowseMemory = {
+  folder: string | null
+  term: string
+  filters: typeof initialFilters
+  sort: string
+  temporary?: string
+  number: number
+  size: number
+  offset: number
+  scroll: number
+  page?: Page
+  totals?: Totals
+  picked: Set<string>
+  selecting: boolean
+  active?: string
+  revision: number
+}
+export type BrowseContext = {
+  memory: RefObject<BrowseMemory | undefined>
+  viewport: RefObject<HTMLDivElement | null>
 }
 
-export function useImages(gallery: GalleryState, links: ImageLinks, revision: number, refresh: () => void) {
-  const [page, setPage] = useState(empty)
+export type Use = 'thumbnail' | 'preview' | 'original' | 'download'
+const empty: Page = { images: [], next_cursor: null }
+
+export function useImages(
+  gallery: GalleryState,
+  links: ImageLinks,
+  revision: number,
+  refresh: () => void,
+  { memory, viewport }: BrowseContext,
+) {
+  const prefs = useGalleryPreferences()
+  const paged = prefs.browseMode === 'pagination',
+    size = paged ? prefs.pageSize : 48
+  const { tag, current } = gallery
+  const [temporary, setTemporary] = useState(temporaryOrder)
+  const sort = temporary ?? prefs.imageSort
+  const [resume, release] = useState(() =>
+    memory.current?.folder === current && memory.current.temporary === temporary ? memory.current : undefined,
+  )
+  const [start] = useState(() => initialPage(paged, size, requestedPage(), resume, sort))
+  const restored =
+    resume?.revision === revision &&
+    resume.sort === sort &&
+    resume.number === start &&
+    resume.size === (paged ? size : 0)
+      ? resume
+      : undefined
+  const [number, setNumber] = useState(start)
+  const [page, setPage] = useState(restored?.page ?? empty)
   const library = useLibrary(gallery)
-  const selection = useSelection(page.images)
-  const [term, setTerm] = useState('')
-  const [filters, setFilters] = useState(initialFilters)
-  const [sort, setSort] = useState('newest')
+  const selection = useSelection(page.images, restored?.page ? restored : undefined)
+  const [term, setTerm] = useState(resume?.term ?? '')
+  const [filters, setFilters] = useState(resume?.filters ?? initialFilters)
   const params = new URLSearchParams()
   if (term.trim()) params.set('q', term.trim())
   for (const [key, value] of Object.entries(filters)) if (value.length) params.set(key, String(value))
-  const filtered = !!params.toString()
+  const scope = params.toString()
+  const filtered = !!scope
   if (sort !== 'newest') params.set('sort', sort)
   const queryKey = params.toString()
-  const [selected, select] = useState<string>()
-  const [activeID, activate] = useState<string>()
+  const [selected, show] = useState<string>()
+  const [activeID, activate] = useState<string | undefined>(restored?.active)
   const active = page.images.find(row => row.id === activeID)
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(!restored?.page)
   const [failed, setFailed] = useState(false)
-  const retryCursor = useRef<string | null | undefined>(undefined)
   const [notice, setNotice] = useState<'unavailable' | 'moved'>()
+  const [totals, setTotals] = useState<Totals | undefined>(
+    resume?.revision === revision ? resume.totals : undefined,
+  )
   const pending = useRef<AbortController | null>(null)
   const writing = useRef<AbortController | null>(null)
-  useEffect(() => () => writing.current?.abort(), [])
-  const { tag, current } = gallery
+  const last = useRef<Destination>({})
+  const needsStats = useRef(!totals)
+  const [refreshID, invalidate] = useState(0)
+  const previous = useRef({ queryKey, scope, term: term.trim(), revision, refreshID })
   const index = page.images.findIndex(image => image.id === selected)
-  async function load(cursor?: string | null, advance = false) {
-    if (!tag) return
-    pending.current?.abort()
-    const controller = new AbortController()
-    pending.current = controller
+  const pageCount = Math.ceil((totals?.total_count ?? 0) / size)
+  function select(id?: string) {
+    if (last.current.step) {
+      if (paged && pending.current) {
+        pending.current.abort()
+        pending.current = null
+        setLoading(false)
+      }
+      last.current.step = undefined
+      setFailed(false)
+    }
+    show(id)
+  }
+  function setSort(value: string) {
+    if (temporary) {
+      const url = new URL(location.href)
+      url.searchParams.delete('sort')
+      history.replaceState(history.state, '', url)
+      setTemporary(undefined)
+    }
+    prefs.update('imageSort', value as GalleryOptions['imageSort'])
+  }
+  function reload() {
+    invalidate(n => n + 1)
+  }
+  async function load(target: Destination = {}, withStats = needsStats.current) {
+    if (!tag || pending.current) return
+    const op = new AbortController()
+    pending.current = op
+    last.current = target
     setLoading(true)
     setFailed(false)
     try {
-      const query = new URLSearchParams(queryKey)
-      if (current) query.set('folder', current)
-      if (cursor) query.set('cursor', cursor)
-      const data = await request<Page>(endpoint + '?' + query, {
-        headers: { 'X-GoFurry-Session': tag },
-        signal: controller.signal,
+      const result = await imagePage({
+        key: queryKey,
+        folder: current,
+        tag,
+        size,
+        cursor: target.cursor,
+        page: paged ? (target.page ?? number) : undefined,
+        includeStats: withStats,
+        signal: op.signal,
       })
-      if (controller.signal.aborted) return
-      setPage(previous =>
-        cursor ? { images: [...previous.images, ...data.images], next_cursor: data.next_cursor } : data,
-      )
-      if (!cursor) activate(id => (data.images.some(row => row.id === id) ? id : undefined))
-      // An outstanding page must not reopen a closed viewer or override a step back.
-      if (advance && data.images.length) select(id => (id === selected ? data.images[0].id : id))
-      if (!cursor) select(id => (data.images.some(row => row.id === id) ? id : undefined))
+      if (op.signal.aborted) return
+      const { data, number: dest = 1 } = result
+      if (result.totals) {
+        needsStats.current = false
+        setTotals(result.totals)
+      }
+      if (target.cursor) {
+        const seen = new Set(page.images.map(image => image.id))
+        const added = data.images.filter(image => !seen.has(image.id))
+        const next = data.next_cursor !== target.cursor && added.length ? data.next_cursor : null
+        setPage({ images: [...page.images, ...added], next_cursor: next })
+        if (target.step && added.length) show(added[0].id)
+      } else {
+        if (paged) writePage(dest, !!target.push && dest !== number)
+        if (dest !== number) {
+          selection.reset()
+          setNumber(dest)
+        }
+        setPage(data)
+        const chosen = target.step
+          ? data.images[target.step === 1 ? 0 : data.images.length - 1]?.id
+          : undefined
+        activate(id => chosen ?? (data.images.some(row => row.id === id) ? id : undefined))
+        show(id => chosen ?? (data.images.some(row => row.id === id) ? id : undefined))
+      }
+      last.current = {}
     } catch (e) {
-      if (controller.signal.aborted || gallery.sessionChanged(e)) return
+      if (op.signal.aborted || gallery.sessionChanged(e)) return
       if (e instanceof AccountError && e.message === 'folder_not_found') {
         void gallery.load()
         return
       }
-      retryCursor.current = cursor
       setFailed(true)
     } finally {
-      if (!controller.signal.aborted) setLoading(false)
+      if (pending.current === op) {
+        pending.current = null
+        setLoading(false)
+      }
     }
   }
-  // Reload the current query even if a write finished after its viewer closed.
-  const [refreshID, invalidate] = useState(0)
-  const previousQuery = useRef<string | undefined>(undefined)
-  const previousTerm = useRef('')
+  const scheduled = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const stop = () => {
+    clearTimeout(scheduled.current)
+    pending.current?.abort()
+    pending.current = null
+    last.current = {}
+  }
+  const restoredScroll = useRef(restored?.page ? restored.scroll : 0)
   useLayoutEffect(() => {
-    const delay = previousTerm.current !== term.trim() && !!term.trim()
-    previousTerm.current = term.trim()
-    if (previousQuery.current !== queryKey) {
-      previousQuery.current = queryKey
+    const before = previous.current
+    previous.current = { queryKey, scope, term: term.trim(), revision, refreshID }
+    const changed = before.queryKey !== queryKey
+    const delay = before.term !== term.trim() && !!term.trim()
+    const uploaded = before.revision !== revision
+    if (before.scope !== scope || uploaded || refreshID !== before.refreshID) needsStats.current = true
+    if (before.scope !== scope) setTotals(undefined)
+    if (uploaded) gallery.refreshUsage()
+    if (changed) {
       setPage(empty)
+      setNumber(1)
       setNotice(undefined)
-      select(undefined)
+      show(undefined)
       activate(undefined)
       selection.reset()
     }
+    const dest = changed ? 1 : number
+    writePage(paged ? dest : 1, false)
+    release(undefined)
+    if (restored?.page && !changed && !uploaded && !refreshID) return stop
     setLoading(true)
     setFailed(false)
-    const timer = setTimeout(() => void load(), delay ? 300 : 0)
-    return () => {
-      clearTimeout(timer)
-      pending.current?.abort()
+    scheduled.current = setTimeout(
+      () => {
+        void load({ page: dest })
+      },
+      delay ? 300 : uploaded ? 180 : 0,
+    )
+    return stop
+  }, [queryKey, tag, current, revision, refreshID, size, paged])
+  useLayoutEffect(() => {
+    function back() {
+      if (location.pathname !== galleryPath || new URLSearchParams(location.search).get('folder') !== current)
+        return
+      const order = temporaryOrder()
+      setTemporary(order)
+      if (!paged || order !== temporary) return
+      if (requestedPage() === number && !pending.current) {
+        writePage(number, false)
+        return
+      }
+      const dest = requestedPage()
+      stop()
+      show(undefined)
+      if (dest !== number) void load({ page: dest })
+      else {
+        writePage(dest, false)
+        setFailed(false)
+        setLoading(false)
+      }
     }
-  }, [queryKey, tag, current, revision, refreshID])
-  function reload() {
-    invalidate(n => n + 1)
+    window.addEventListener('popstate', back)
+    return () => window.removeEventListener('popstate', back)
+  })
+  // Keep only this session's last view while visiting settings. Do not store
+  // filters, IDs or signed links in history or device preferences.
+  const snapshot = useRef<() => BrowseMemory>(undefined)
+  useLayoutEffect(() => {
+    const area = viewport.current
+    snapshot.current = () => ({
+      folder: current,
+      term,
+      filters,
+      sort,
+      temporary,
+      revision,
+      number,
+      size: paged ? size : 0,
+      offset: (number - 1) * size + firstVisible(area),
+      scroll: area?.scrollTop ?? 0,
+      page: !loading && !failed && !writing.current ? page : undefined,
+      totals: writing.current || needsStats.current ? undefined : totals,
+      picked: selection.picked,
+      selecting: selection.active,
+      active: activeID,
+    })
+  })
+  useLayoutEffect(() => {
+    memory.current = undefined
+    return () => {
+      if (settingsSection(location.pathname)) memory.current = snapshot.current?.()
+      writing.current?.abort()
+    }
+  }, [])
+  function jump(page: number) {
+    if (!loading && page !== number && page > 0 && page <= pageCount) void load({ page, push: true })
+  }
+  function resize(n: number) {
+    if (n === size || !paged) return
+    const offset = (number - 1) * size + firstVisible(viewport.current)
+    setNumber(Math.floor(offset / n) + 1)
+    selection.reset()
+    setPage(empty)
+    prefs.update('pageSize', n as GalleryOptions['pageSize'])
+  }
+  function step(direction: 1 | -1) {
+    const near = page.images[index + direction]
+    if (near) {
+      select(near.id)
+      return
+    }
+    if (paged) {
+      const dest = number + direction
+      if (!loading && dest > 0 && dest <= pageCount) void load({ page: dest, push: true, step: direction })
+    } else if (direction === 1 && page.next_cursor) {
+      if (pending.current && last.current.cursor === page.next_cursor) last.current.step = 1
+      else if (!loading) void load({ cursor: page.next_cursor, step: 1 })
+    }
   }
   async function update(
     path: string,
@@ -202,8 +342,10 @@ export function useImages(gallery: GalleryState, links: ImageLinks, revision: nu
           ...prev,
           images: prev.images.map(row => (row.id === saved.id ? { ...row, ...saved } : row)),
         }))
-        if (!filtered && previousQuery.current === queryKey) return
+        if (!filtered && previous.current.queryKey === queryKey) return
       }
+      if (deleted.length || (data && ('folder_id' in data || ('action' in data && data.action === 'move'))))
+        gallery.refreshUsage()
       if (deleted.length) {
         for (const id of deleted) links.forget(id)
         setPage(prev => ({ ...prev, images: prev.images.filter(row => !deleted.includes(row.id)) }))
@@ -230,12 +372,9 @@ export function useImages(gallery: GalleryState, links: ImageLinks, revision: nu
     links.forget(image.id)
     setPage(previous => ({ ...previous, images: previous.images.filter(row => row.id !== image.id) }))
     setNotice('unavailable')
+    gallery.refreshUsage()
     reload()
     return true
-  }
-  function next() {
-    if (index + 1 < page.images.length) select(page.images[index + 1].id)
-    else if (page.next_cursor && !loading) void load(page.next_cursor, true)
   }
   // Leaving the viewer does not cancel a committed mutation. Leaving the
   // account or folder cancels its local continuation.
@@ -247,7 +386,7 @@ export function useImages(gallery: GalleryState, links: ImageLinks, revision: nu
     const remove = target === undefined
     if (remove) await update(image.id, 'DELETE', undefined, [image.id])
     else await update(image.id, 'PATCH', { folder_id: target, expected_updated_at: image.updated_at })
-    select(active => (active === image.id ? undefined : active))
+    show(active => (active === image.id ? undefined : active))
     if (!remove) setNotice('moved')
   }
   return {
@@ -275,20 +414,29 @@ export function useImages(gallery: GalleryState, links: ImageLinks, revision: nu
       })),
     stale,
     clearNotice: () => setNotice(undefined),
+    paged,
+    number,
+    size,
+    pageCount,
+    totals,
+    jump,
+    resize,
+    restoreScroll: restoredScroll.current,
     loadMore: () =>
-      load(
-        failed ? retryCursor.current : page.next_cursor,
-        index >= 0 && index === page.images.length - 1 && !!retryCursor.current,
-      ),
+      failed
+        ? load(last.current, !last.current.cursor && needsStats.current)
+        : page.next_cursor
+          ? load({ cursor: page.next_cursor }, false)
+          : undefined,
     notice,
     index,
     active,
     activate,
     select,
-    next,
+    step,
     change,
     moveImages,
-    load,
+    load: () => load(last.current, true),
     links,
     gallery,
   }

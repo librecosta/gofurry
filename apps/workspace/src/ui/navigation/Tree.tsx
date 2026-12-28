@@ -28,6 +28,7 @@ export type TreeNode = {
   id: string
   label: string
   href?: string
+  count?: string
   icon?: Icon
   openIcon?: Icon
   disabled?: boolean
@@ -334,7 +335,7 @@ export function TreeItem({
       aria-label={label}
       aria-current={(!selection && current) || undefined}
       aria-selected={unselectable ? undefined : current}
-      aria-description={reason}
+      aria-description={reason ?? item.count}
       data-unselectable={!disabled && unselectable ? '' : undefined}
       aria-level={level}
       aria-posinset={position}
@@ -371,6 +372,11 @@ export function TreeItem({
         <Tooltip label={label} side="right" disabled={!clipped}>
           {captionText}
         </Tooltip>
+      )}
+      {item.count && (
+        <span className={styles.count} aria-hidden="true">
+          {item.count}
+        </span>
       )}
       {selection && (
         <span className={styles.check} aria-hidden="true">

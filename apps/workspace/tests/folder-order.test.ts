@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { indexFolders, predictMove, root, type Folder } from '../src/features/gallery/folders/order.ts'
+import { initialPage } from '../src/features/gallery/images/paging.ts'
+import { folderUsage, properties, indexFolders, predictMove, root, type Folder } from '../src/features/gallery/folders/order.ts'
 import { edgeSpeed, zoneAt } from '../src/features/gallery/dragGeometry.ts'
 
 const folder = (id: string, parent_id: string | null = null, name = id): Folder => ({ id, name, parent_id })
@@ -62,4 +63,30 @@ test('seams tolerate small pointer motion and the scroll ramp is symmetric and b
   assert.equal(edgeSpeed(201, 220), -edgeSpeed(19, 220))
   assert.ok(edgeSpeed(1, 220) < edgeSpeed(30, 220))
   assert.equal(edgeSpeed(-1, 220), 0)
+})
+
+test('direct usage stays local while properties follow the moved branch', () => {
+  const usage = folderUsage([
+    { folder_id: null, total_count: 2, total_bytes: 9 },
+    { folder_id: 'Art', total_count: 1, total_bytes: 10 },
+    { folder_id: 'Faolan', total_count: 4, total_bytes: 400 },
+  ])
+  const before = indexFolders(rows)
+  assert.equal(usage.direct.get(root)?.total_count, 2)
+  assert.deepEqual(usage.total, { total_count: 7, total_bytes: 419 })
+  assert.deepEqual(properties(before, usage, root).total, usage.total)
+  assert.deepEqual(properties(before, usage, 'Art').total, { total_count: 5, total_bytes: 410 })
+  assert.equal(properties(before, usage, 'Wolf').direct.total_count, 0)
+  const moved = indexFolders(predictMove(rows, rows[3], { parent_id: 'Z2' }))
+  assert.equal(properties(moved, usage, 'Art').children, 0)
+  assert.deepEqual(properties(moved, usage, 'Z2').total, { total_count: 4, total_bytes: 400 })
+})
+
+test('page restoration favors history within a mode and visible position across page sizes', () => {
+  const snapshot = { size: 48, offset: 131, sort: 'oldest' }
+  assert.equal(initialPage(true, 48, 3, snapshot, 'oldest'), 3)
+  assert.equal(initialPage(true, 24, 3, snapshot, 'oldest'), 6)
+  assert.equal(initialPage(true, 96, 1, { ...snapshot, size: 0 }, 'oldest'), 2)
+  assert.equal(initialPage(true, 48, 3, snapshot, 'newest'), 1)
+  assert.equal(initialPage(false, 48, 3, snapshot, 'oldest'), 1)
 })

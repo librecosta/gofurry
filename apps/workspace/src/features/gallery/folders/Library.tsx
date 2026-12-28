@@ -7,7 +7,8 @@ import { SortAscendingIcon } from '@phosphor-icons/react/dist/csr/SortAscending'
 import { Menu, MenuRadioGroup, MenuRadioItem } from '../../../ui/floating/Menu'
 import { ToolIcon } from '../../../ui/actions/ToolIcon'
 import { InlineNotice } from '../../../ui/feedback/InlineNotice'
-import { sorts, type FolderSort } from './order'
+import { folderSorts as sorts } from '../../../i18n/galleryPreferences'
+import type { FolderSort } from './order'
 import { IconButton } from '../../../ui/actions/Actions'
 import { Tooltip } from '../../../ui/floating/Tooltip'
 import { NavGroup, NavItem, NavSectionHeader } from '../../../ui/navigation/SidebarNavigation'
@@ -36,10 +37,13 @@ export function Library(props: FolderProps & { compact: boolean; expand?: () => 
     />
   )
   const items = useMemo(() => {
+    const number = new Intl.NumberFormat(locale)
     function branch(id: string, label: string): TreeNode {
+      const count = gallery.usage?.direct.get(id)?.total_count
       return {
         id,
         label,
+        count: count ? number.format(count) : undefined,
         icon: FolderIcon,
         openIcon: FolderOpenIcon,
         href: path(id),
@@ -47,12 +51,18 @@ export function Library(props: FolderProps & { compact: boolean; expand?: () => 
       }
     }
     return [branch(root, text.root)]
-  }, [tree, text])
+  }, [tree, text, gallery.usage, locale])
   const all = link(props, null)
   if (compact) return <GalleryRail locale={locale} inFolder={current !== null} all={all} expand={expand} />
   return (
     <NavGroup>
-      <NavItem {...all} label={text.all} icon={ImagesSquareIcon} current={current === null} />
+      <NavItem
+        {...all}
+        label={text.all}
+        count={gallery.usage?.total.total_count.toLocaleString(locale)}
+        icon={ImagesSquareIcon}
+        current={current === null}
+      />
       <NavSectionHeader
         title={text.folders}
         action={

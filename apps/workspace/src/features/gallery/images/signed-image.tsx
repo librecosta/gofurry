@@ -8,8 +8,12 @@ import { imageText } from './image-text'
 import type { Collection, Picture, Use } from './images'
 import styles from './Images.module.scss'
 
+export type ImageReader = {
+  links: Collection['links']
+  gallery: Pick<Collection['gallery'], 'tag' | 'sessionChanged'>
+}
 type Props = {
-  collection: Collection
+  collection: ImageReader
   image: Picture
   locale: Locale
   use: Exclude<Use, 'download'>
@@ -18,6 +22,48 @@ type Props = {
   retry?: number
   onFailure?: (failed: boolean) => void
 }
+// One observer per scrolling area. Keep two recent batches available for
+// small reversals, releasing older offscreen images and their decode surfaces.
+function thumbnails(root: Element) {
+  const watch = new Map<Element, (visible: boolean) => void>()
+  const recent = new Set<Element>()
+  const seen = new WeakSet<Element>()
+  const observer = new IntersectionObserver(
+    entries => {
+      for (const { target, isIntersecting } of entries) {
+        if (!watch.has(target)) continue
+        if (isIntersecting) {
+          seen.add(target)
+          recent.delete(target)
+          watch.get(target)!(true)
+        } else if (seen.has(target)) {
+          recent.add(target)
+        }
+      }
+      while (recent.size > 96) {
+        const old = recent.values().next().value!
+        recent.delete(old)
+        seen.delete(old)
+        watch.get(old)?.(false)
+      }
+    },
+    { root, rootMargin: '160px' },
+  )
+  return (node: Element, visible: (value: boolean) => void) => {
+    watch.set(node, visible)
+    observer.observe(node)
+    return () => {
+      observer.unobserve(node)
+      recent.delete(node)
+      watch.delete(node)
+      if (!watch.size) {
+        observer.disconnect()
+        areas.delete(root)
+      }
+    }
+  }
+}
+const areas = new WeakMap<Element, ReturnType<typeof thumbnails>>()
 export function SignedImage({
   collection,
   image,
@@ -34,36 +80,40 @@ export function SignedImage({
   const [failed, setFailed] = useState(false)
   const [loaded, ready] = useState(false)
   const [attempt, renew] = useState(0)
+  const renewed = useRef(0)
   const { links, gallery } = collection
   useEffect(() => {
-    if (visible) return
-    if (typeof IntersectionObserver === 'undefined') {
+    if (eager || use !== 'thumbnail') return
+    const node = ref.current!,
+      root = node.closest('[role=region]')
+    if (!root || typeof IntersectionObserver === 'undefined') {
       setVisible(true)
       return
     }
-    const observer = new IntersectionObserver(
-      entries => {
-        if (entries.some(e => e.isIntersecting)) {
-          setVisible(true)
-          observer.disconnect()
-        }
-      },
-      { root: ref.current?.closest('[role=region]'), rootMargin: '160px' },
-    )
-    observer.observe(ref.current!)
-    return () => observer.disconnect()
-  }, [visible])
+    const register = areas.get(root) ?? thumbnails(root)
+    areas.set(root, register)
+    return register(node, setVisible)
+  }, [eager, use])
   useEffect(() => {
-    if (!visible || !gallery.tag) return
+    if (!visible) {
+      setURL('')
+      ready(false)
+      return
+    }
+    if (!gallery.tag) return
     const op = new AbortController()
+    const force = attempt + retry > renewed.current
     setFailed(false)
     onFailure?.(false)
     setURL('')
     ready(false)
     links
-      .get(image, use, gallery.tag, op.signal, attempt + retry > 0)
+      .get(image, use, gallery.tag, op.signal, force)
       .then(value => {
-        if (!op.signal.aborted) setURL(value)
+        if (!op.signal.aborted) {
+          renewed.current = attempt + retry
+          setURL(value)
+        }
       })
       .catch(reason => {
         if (!op.signal.aborted && !gallery.sessionChanged(reason)) {
@@ -93,8 +143,8 @@ export function SignedImage({
         </span>
       ) : (
         <>
-          {!loaded && <Skeleton shape="block" width="100%" radius="sm" />}
-          {url && (
+          {visible && !loaded && <Skeleton shape="block" width="100%" radius="sm" />}
+          {visible && url && (
             <img
               draggable={false}
               alt={decorative ? '' : image.original_filename}

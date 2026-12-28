@@ -29,7 +29,12 @@ async function fixture(page: Page) {
   await page.addInitScript(() => localStorage.setItem('gofurry.cookieNotice', 'seen'))
   await page.route('**/api/v1/me', (r) => r.fulfill({ json: { ...profile, session_tag: tag } }))
   await page.route('**/api/v1/gallery/tags', route => route.fulfill({ json: { tags: [] } }))
-  await page.route('**/api/v1/gallery/images**', route => route.fulfill({ json: { images: [], next_cursor: null } }))
+  await page.route('**/api/v1/gallery/images**', route => route.fulfill({ json: {
+    images: [], next_cursor: null,
+    ...(new URL(route.request().url()).searchParams.has('include_stats') ? {
+      total_count: tag === 'first' ? used / 1000000 : 0, total_bytes: tag === 'first' ? used : 0,
+    } : {}),
+  } }))
   await page.route('**/api/v1/gallery/folders', (r) =>
     r.fulfill({ json: { folders: [{ id: 'album', parent_id: null, name: 'Winter' }] } }),
   )
@@ -124,6 +129,7 @@ test('process real stills, keep original bytes and destination across navigation
   await confirmUpload(page, names.length)
   await page.getByRole('link', { name: 'All images' }).click()
   await expect(page.getByText('Uploaded', { exact: true })).toHaveCount(names.length)
+  await expect(page.locator('main header:has(h1)')).toContainText('8 images · 8 MB')
   for (const [index, name] of names.entries()) {
     const meta = f.requests[index]
     expect(meta.folder_id).toBe('album')
@@ -284,6 +290,9 @@ test('an active upload outlives the gallery view but never the login', async ({ 
     await expect(page.getByRole('progressbar')).toBeVisible()
     expect(f.requests).toHaveLength(1)
   }
+  await page.getByRole('button', { name: 'User menu' }).click()
+  await page.getByRole('menuitem', { name: 'Workspace settings' }).click()
+  await expect(page.getByRole('heading', { name: 'General' })).toBeVisible()
   await page.getByRole('link', { name: 'Back to overview' }).click()
   await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible()
   resume()
@@ -292,6 +301,7 @@ test('an active upload outlives the gallery view but never the login', async ({ 
   await expect(page.getByText('Uploaded', { exact: true })).toBeVisible()
   expect(f.requests).toHaveLength(1)
   expect(f.requests[0].folder_id).toBe('album')
+  await expect(page.locator('main header:has(h1)')).toContainText('1 image · 1 MB')
   await page.getByRole('link', { name: 'Back to overview' }).click()
   const changed = page.waitForResponse('**/api/v1/me')
   await f.change()

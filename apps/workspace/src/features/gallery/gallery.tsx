@@ -1,4 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactElement, type RefObject } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type ReactElement,
+  type RefObject,
+} from 'react'
 import { FolderPlusIcon } from '@phosphor-icons/react/dist/csr/FolderPlus'
 import { copy, type ScrollBehavior } from '../../i18n/preferences'
 import { Button, IconButton } from '../../ui/actions/Actions'
@@ -13,7 +21,10 @@ import { commands, FolderMenu, messageFor, NameEditor, type FolderProps } from '
 import { FolderList } from './folders/FolderList'
 import { path, root } from './folders/folders'
 import { galleryText } from './folders/gallery-text'
-import { ImageLinks, useImages } from './images/images'
+import { summaryText, countText } from './statistics'
+import { bytes } from './uploads/bytes'
+import { ImageLinks } from './images/ImageLinks'
+import { useImages, type BrowseMemory } from './images/images'
 import { Images } from './images/images-grid'
 import { Tools } from './organize/tools'
 import { Uploads, useUploadEntry, type useUploads } from './uploads/uploads'
@@ -26,7 +37,11 @@ import { imageText } from './images/image-text'
 import { InlineNotice } from '../../ui/feedback/InlineNotice'
 import { ToastProvider, useToast } from '../../ui/feedback/Toast'
 
-type Props = FolderProps & { queue: ReturnType<typeof useUploads>; error: string }
+type Props = FolderProps & {
+  memory: RefObject<BrowseMemory | undefined>
+  queue: ReturnType<typeof useUploads>
+  error: string
+}
 type Viewport = RefObject<HTMLDivElement | null>
 
 function GalleryHeader({
@@ -34,7 +49,7 @@ function GalleryHeader({
   locale,
   count,
   upload,
-}: FolderProps & { count?: string; upload: ReactElement }) {
+}: FolderProps & { count?: ReactNode; upload: ReactElement }) {
   const { folder, current, action, crumbs } = gallery
   const text = galleryText[locale]
   const title = current === null ? text.all : (folder?.name ?? text.root)
@@ -137,6 +152,7 @@ function Resources({
   gallery,
   locale,
   links,
+  memory,
   queue,
   error,
   upload,
@@ -144,7 +160,10 @@ function Resources({
   display: d,
 }: Props & { display: Display; links: ImageLinks; upload: ReactElement; view: Viewport }) {
   const { header, tools, width, content, area, capture } = useBands(view)
-  const collection = useImages(gallery, links, queue?.completed ?? 0, () => void queue?.refresh())
+  const collection = useImages(gallery, links, queue?.completed ?? 0, () => void queue?.refresh(), {
+    memory,
+    viewport: view,
+  })
   const { page, loading, failed, queryKey } = collection
   const display = {
     ...d,
@@ -203,20 +222,35 @@ function Resources({
     document.addEventListener('keydown', key)
     return () => document.removeEventListener('keydown', key)
   })
-  const count =
-    !page.images.length && (loading || failed)
-      ? undefined
-      : new Intl.NumberFormat(locale).format(page.images.length) + (page.next_cursor ? '+' : '')
+  const totals = collection.totals
+  const count = totals ? (
+    <Tooltip label={summaryText(totals, locale)} disabled={width > 680}>
+      <span className={styles.stats} tabIndex={width <= 680 ? 0 : undefined}>
+        <span>{countText(totals.total_count, locale)}</span>
+        <span> · {bytes(totals.total_bytes, locale)}</span>
+      </span>
+    </Tooltip>
+  ) : null
+  const restored = useRef(false)
   useLayoutEffect(() => {
-    view.current?.scrollTo(0, 0)
-  }, [view, queryKey])
+    if (!area || restored.current) return
+    restored.current = true
+    if (view.current && collection.restoreScroll) view.current.scrollTop = collection.restoreScroll
+  }, [area])
+  useLayoutEffect(() => {
+    setTarget(undefined)
+    if (collection.index < 0 && d.drawer) d.toggle(false)
+  }, [queryKey, collection.number, collection.size])
+  useLayoutEffect(() => {
+    if (collection.index < 0) view.current?.scrollTo(0, 0)
+  }, [view, queryKey, collection.number, collection.size])
   return (
     <>
       <ScrollArea label={copy[locale].privateGallery} ref={view} className={styles.scroll}>
         <div className={styles.title} ref={header}>
           <GalleryHeader gallery={gallery} locale={locale} count={count} upload={upload} />
         </div>
-        <div className={styles.band} ref={tools}>
+        <div className={styles.band} ref={tools} data-tools="">
           <Tools width={width} display={display} ops={ops} collection={collection} locale={locale} />
         </div>
         <div className={styles.content} ref={content}>
@@ -250,6 +284,7 @@ function Resources({
             {...props}
             display={display}
             ops={ops}
+            viewport={view}
             width={area}
             upload={upload}
             inspect={image => {

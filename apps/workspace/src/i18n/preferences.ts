@@ -7,6 +7,7 @@ export type Theme = 'system' | 'light' | 'dark'
 
 export const copy = {
   en: {
+    settings: 'Workspace settings', general: 'General', storage: 'Storage', restore:'Restore defaults',
     workspace: 'Workspace', brand: 'GoFurry Workspace', main: 'Main', start: 'Start', products: 'GoFurry apps',
     navigation: 'Navigation', collapse: 'Collapse sidebar', expand: 'Expand sidebar', close: 'Close', appearance: 'Appearance', language: 'Language',
     system: 'System', light: 'Light', dark: 'Dark', back: 'Back to overview', gallery: 'Gallery',
@@ -22,6 +23,7 @@ export const copy = {
     uid: 'UID', logout: 'Sign out', uncertain: 'Could not confirm sign-out. Check your account and try again.',
   },
   zh: {
+    settings:'工作台设置',general:'通用',storage:'存储空间',restore:'恢复默认',
     workspace: 'Workspace', brand: 'GoFurry Workspace', main: '主站', start: '起始页', products: 'GoFurry 应用',
     navigation: '导航', collapse: '收起侧栏', expand: '展开侧栏', close: '关闭', appearance: '外观', language: '语言',
     system: '系统', light: '浅色', dark: '深色', back: '返回工作台概览', gallery: '图库',
@@ -45,12 +47,13 @@ export function save(key: string, value: string) {
   try { localStorage.setItem(key, value) } catch { /* Keep the in-memory choice. */ }
 }
 
+export const defaultLanguage = (): Locale => navigator.language.toLowerCase().startsWith('zh') ? 'zh' : 'en'
 export function usePreferences(scope: 'app' | 'lab' = 'app') {
   const prefix = scope === 'lab' ? 'gofurry.workspace.lab.' : 'gofurry.workspace.'
   const [locale, setLocale] = useState<Locale>(() => {
     const saved = read(prefix + 'locale')
     if (saved === 'en' || saved === 'zh') return saved
-    return navigator.language.toLowerCase().startsWith('zh') ? 'zh' : 'en'
+    return defaultLanguage()
   })
   const [theme, setTheme] = useState<Theme>(() => {
     const current = read(prefix + 'theme')

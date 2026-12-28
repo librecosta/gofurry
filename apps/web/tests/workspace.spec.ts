@@ -26,6 +26,12 @@ test('first visit keeps the account action clear of the notice on short screens'
 })
 
 test('private Workspace shell, canonical path and immutable assets', async ({ request }) => {
+  for (const section of ['settings', 'settings/gallery', 'settings/storage']) {
+    const redirect = await request.get('/workspace/' + section + '?keep=1', { maxRedirects: 0 })
+    expect(redirect.status()).toBe(308)
+    expect(redirect.headers().location).toBe('/workspace/' + section + '/?keep=1')
+    expect((await request.get('/workspace/' + section + '/')).status()).toBe(200)
+  }
   for (const path of ['/workspace', '/workspace/index.html']) {
     const redirect = await request.get(path + '?a=1&b=2', { maxRedirects: 0 })
     expect(redirect.status()).toBe(308)
@@ -178,12 +184,14 @@ test('mobile keyboard navigation, independent appearance and language', async ({
   await page.keyboard.press('Escape')
   await expect(nav).toBeFocused()
   await button(page, 'User menu').press('Enter')
-  await page.getByRole('menuitem', { name: 'Preferences' }).press('Enter')
+  await page.getByRole('menuitem', { name: 'Workspace settings' }).press('Enter')
   await expect(page.getByRole('menu')).toHaveCount(0)
   await page.getByRole('radio', { name: 'Dark' }).click()
   await page.getByRole('radio', { name: '简体中文' }).click()
-  await page.keyboard.press('Escape')
-  await expect(button(page, '用户菜单')).toBeFocused()
+  await expect(page).toHaveURL('/workspace/settings/')
+  await expect(page.getByRole('heading', { name: '通用' })).toBeVisible()
+  await page.goBack()
+  await expect(button(page, '用户菜单')).toBeVisible()
   await page.reload()
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
   await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark')
@@ -297,6 +305,8 @@ test('desktop rail keeps its geometry and preference across routes, refresh and 
   await expect(expand).toHaveAttribute('aria-expanded', 'false')
   expect(await expand.boundingBox()).toEqual(before)
   await expect(brand.locator('strong')).toBeHidden()
+  await page.keyboard.press('Shift+Tab')
+  await expect(page.getByRole('link', { name: 'Workspace settings' })).toBeFocused()
   await page.keyboard.press('Shift+Tab')
   await expect(gallery).toBeFocused()
   await expect(page.getByRole('tooltip')).toHaveText('Private gallery')
@@ -462,13 +472,14 @@ test.describe('touch shell', () => {
     const menu = page.getByRole('menu')
     await expect(menu.getByText(name)).toBeVisible()
     expect(await menu.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
-    await menu.getByRole('menuitem', { name: 'Preferences' }).tap()
+    await menu.getByRole('menuitem', { name: 'Workspace settings' }).tap()
     await expect(menu).toHaveCount(0)
     await page.getByRole('radio', { name: 'Dark' }).tap()
     await page.getByRole('radio', { name: 'Compact' }).tap()
-    await expect(page.getByRole('dialog')).toHaveCSS('color-scheme', 'dark')
-    await button(page, 'Close').tap()
-    await expect(user).toBeFocused()
+    await expect(page.getByRole('main')).toHaveCSS('color-scheme', 'dark')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await page.goBack()
+    await expect(user).toBeVisible()
     await expect(header).toHaveCSS('position', 'static')
     for (const width of [390, 840, 841, 960, 1440]) {
       await page.setViewportSize({ width, height: 400 })
@@ -497,5 +508,193 @@ test.describe('touch shell', () => {
         await page.keyboard.press('Escape')
       }
     }
+  })
+})
+
+test('settings share device preferences, validate stored values and reset only their category', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('gofurry.cookieNotice', 'seen')
+    localStorage.setItem('gofurry.workspace.lab.browseMode', 'untouched')
+    for (const name of ['view', 'thumbnailSize', 'folderSort', 'imageSort', 'pageSize', 'browseMode']) {
+      const key = 'gofurry.workspace.gallery.' + name
+      if (!localStorage.getItem(key)) localStorage.setItem(key, 'bad')
+    }
+  })
+  await page.route(me, r => r.fulfill({ json: profile }))
+  const traffic: string[] = []
+  page.on('request', req => {
+    if (req.url().includes('/api/v1/gallery/')) traffic.push(new URL(req.url()).pathname)
+  })
+  await page.goto('/workspace/')
+  const radio = (name: string) => page.getByRole('radio', { name, exact: true })
+  const link = (name: string) => page.getByRole('link', { name, exact: true })
+  await link('Workspace settings').press('Enter')
+  await expect(page.getByRole('heading', { name: 'General' })).toBeFocused()
+  await radio('Dark').click()
+  await radio('Compact').click()
+  await link('Private gallery').click()
+  await expect(page).toHaveURL('/workspace/settings/gallery/')
+  await expect(radio('Continuous scrolling')).toBeChecked()
+  await expect(radio('48')).toHaveCount(0)
+  await expect(button(page, 'Restore defaults')).toBeDisabled()
+  await radio('Pagination').click()
+  await expect(radio('48')).toBeChecked()
+  for (const name of ['96', 'List', 'Large']) await radio(name).click()
+  for (const [field, value] of [
+    ['Folder order', 'Name descending'],
+    ['Image order', 'Oldest first'],
+  ]) {
+    await page.getByRole('combobox', { name: field }).click()
+    await page.getByRole('option', { name: value }).click()
+  }
+  await page.reload()
+  await expect(radio('96')).toBeChecked()
+  for (const width of [1920, 1440, 1280, 960, 841, 840, 390, 320]) {
+    await page.setViewportSize({ width, height: 560 })
+    await expect(page.getByRole('complementary')).toHaveCount(width > 840 ? 1 : 0)
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          [
+            document.documentElement,
+            ...document.querySelectorAll('main [role=region],main [role=radiogroup]'),
+          ]
+            .filter(el => el.scrollWidth > el.clientWidth)
+            .map(el => [innerWidth, el.getAttribute('aria-label'), el.clientWidth, el.scrollWidth]),
+        ),
+      )
+      .toEqual([])
+  }
+  await page.setViewportSize({ width: 1280, height: 820 })
+  expect(traffic).toEqual([])
+  await link('Back to overview').click()
+  await page.getByRole('main').getByRole('link').click()
+  await expect(button(page, 'List view')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('button', { name: /Sort by.*Oldest first/ })).toBeVisible()
+  await button(page, 'Grid view').click()
+  await button(page, 'Thumbnail size').click()
+  await expect(radio('Large')).toBeChecked()
+  await page.keyboard.press('Escape')
+  await page.goBack()
+  await page.goBack()
+  await expect(radio('Grid')).toBeChecked()
+  await button(page, 'Restore defaults').click()
+  await expect(radio('Continuous scrolling')).toBeChecked()
+  await expect(radio('Medium')).toBeChecked()
+  await link('General').click()
+  await expect(radio('Compact')).toBeChecked()
+  await expect(radio('Dark')).toBeChecked()
+  await button(page, 'Restore defaults').click()
+  await expect(radio('System')).toBeChecked()
+  await expect(radio('Pinned')).toBeChecked()
+  expect(await page.evaluate(() => localStorage.getItem('gofurry.workspace.lab.browseMode'))).toBe(
+    'untouched',
+  )
+})
+
+test('storage sign-in, retry and account replacement never hydrate the gallery or save temporary ordering', async ({
+  page,
+}) => {
+  let signed = false,
+    account = profile,
+    attempts = 0
+  const target = '/workspace/settings/storage/'
+  const traffic: string[] = []
+  await page.addInitScript(() => {
+    localStorage.setItem('gofurry.cookieNotice', 'seen')
+    localStorage.setItem('gofurry.workspace.gallery.imageSort', 'oldest')
+  })
+  await page.route(me, r => r.fulfill({ json: signed ? account : { authenticated: false } }))
+  await page.route('**/api/v1/auth/login?*', route => {
+    expect(new URL(route.request().url()).searchParams.get('return_to')).toBe(target)
+    signed = true
+    return route.fulfill({ status: 302, headers: { Location: target } })
+  })
+  page.on('request', req => {
+    if (req.url().includes('/api/v1/gallery/')) traffic.push(new URL(req.url()).pathname.split('/').at(-1)!)
+  })
+  await page.route('**/gallery/storage?summary=true', r => {
+    expect(r.request().headers()['x-gofurry-session']).toBe(account.session_tag)
+    if (++attempts === 1) return r.fulfill({ status: 503 })
+    return r.fulfill({
+      json: {
+        limit_bytes: 100e6,
+        used_bytes: 102e6,
+        reserved_bytes: 1500000,
+        available_bytes: 0,
+        total_count: attempts === 2 ? 1234 : 2,
+        total_bytes: 50e6,
+        folder_count: 33,
+        tag_count: 75,
+      },
+    })
+  })
+  await page.goto(target)
+  await button(page, 'Sign in').click()
+  await expect(page).toHaveURL(target)
+  await button(page, 'Retry').click()
+  const main = page.getByRole('main')
+  for (const value of ['102 MB / 100 MB', '1.5 MB', '0 byte', '1,234', '50 MB', '33', '75', 'Over capacity'])
+    await expect(main).toContainText(value)
+  account = { ...profile, session_tag: 'second', uid: 12345678 }
+  await page.evaluate(() => {
+    const bus = new BroadcastChannel('gf-account')
+    bus.postMessage('session')
+    bus.close()
+  })
+  await expect.poll(() => attempts).toBe(3)
+  await expect(main).not.toContainText('1,234')
+  expect(traffic).toEqual(['storage', 'storage', 'storage'])
+  const images = page.waitForRequest(req => req.url().includes('/gallery/images?'))
+  await page.getByRole('link', { name: 'Manage images' }).click()
+  expect(new URL((await images).url()).searchParams.get('sort')).toBe('size_desc')
+  await expect(page).toHaveURL('/workspace/gallery/?sort=size_desc')
+  const saved = () => page.evaluate(() => localStorage.getItem('gofurry.workspace.gallery.imageSort'))
+  expect(await saved()).toBe('oldest')
+  await page.getByRole('button', { name: /Sort by/ }).click()
+  await page.getByRole('menuitemradio', { name: 'Filename A–Z' }).click()
+  expect(await saved()).toBe('name_asc')
+  await expect(page).toHaveURL('/workspace/gallery/')
+})
+
+test.describe('device settings on touch', () => {
+  test.use({
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 390, height: 768 },
+    colorScheme: 'dark',
+    reducedMotion: 'reduce',
+  })
+  test('mobile navigation and in-memory gallery settings survive denied local storage', async ({ page }) => {
+    await page.addInitScript(() =>
+      Object.defineProperty(window, 'localStorage', {
+        get() {
+          throw new DOMException('Blocked', 'SecurityError')
+        },
+      }),
+    )
+    await page.route(me, r => r.fulfill({ json: profile }))
+    await page.goto('/workspace/')
+    await button(page, 'Got it').tap()
+    const visit = async (name: string) => {
+      await button(page, 'Navigation').tap()
+      const dialog = page.getByRole('dialog', { name: 'Navigation' })
+      await dialog.getByRole('link', { name }).tap()
+      await expect(dialog).toHaveCount(0)
+    }
+    await visit('Workspace settings')
+    await visit('Private gallery')
+    await page.getByRole('radio', { name: 'Pagination' }).tap()
+    await page.getByRole('radio', { name: '24' }).tap()
+    await visit('General')
+    await page.getByRole('radio', { name: '简体中文' }).tap()
+    await page.goBack()
+    await expect(page.getByRole('radio', { name: '分页浏览' })).toBeChecked()
+    await expect(page.getByRole('radio', { name: '24' })).toBeChecked()
+    await page.setViewportSize({ width: 812, height: 375 })
+    await button(page, '恢复默认').tap()
+    await expect(page.getByRole('radio', { name: '连续滚动' })).toBeChecked()
   })
 })

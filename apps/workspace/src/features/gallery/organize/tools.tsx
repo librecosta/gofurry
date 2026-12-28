@@ -27,7 +27,7 @@ import { activeFilters, FilterChips, FilterPanel } from './Filters'
 import { galleryText } from '../folders/gallery-text'
 import { imageText } from '../images/image-text'
 import { organizeText } from './organize-text'
-import { sorts } from './organize'
+import { imageSorts as sorts } from '../../../i18n/galleryPreferences'
 import type { CollectionProps } from '../images/images'
 import type { Operations } from './Operations'
 import type { Display } from '../images/useDisplay'
@@ -94,7 +94,7 @@ export function Tools({
           <div className={styles.batch}>
             <SelectionBar
               aria-label={text.batch}
-              selectAllLabel={i.loaded}
+              selectAllLabel={collection.paged ? (zh ? '选择本页' : 'Select this page') : i.loaded}
               selectAllRef={all}
               selectedCount={count}
               selectableCount={page.images.length}

@@ -9,7 +9,6 @@ import { organizeText } from './organize-text'
 export type Tag = { id: string; name: string }
 export const initialFilters = { author: '', host: '', orientation: '', mime: '', tags: [] as string[] }
 export type Filters = typeof initialFilters
-export const sorts = ['newest', 'oldest', 'name_asc', 'name_desc', 'size_desc', 'size_asc'] as const
 
 export function useLibrary(gallery: GalleryState) {
   const [tags, setTags] = useState<Tag[]>([])
@@ -67,9 +66,9 @@ export function useLibrary(gallery: GalleryState) {
   return { tags, status, load, save }
 }
 
-export function useSelection(images: Picture[]) {
-  const [active, setActive] = useState(false)
-  const [picked, setPicked] = useState(new Set<string>())
+export function useSelection(images: Picture[], resume?: { selecting: boolean; picked: Set<string> }) {
+  const [active, setActive] = useState(resume?.selecting ?? false)
+  const [picked, setPicked] = useState(resume?.picked ?? new Set<string>())
   const anchor = useRef<string | undefined>(undefined)
   const rows = images.filter(row => picked.has(row.id))
   useEffect(() => {

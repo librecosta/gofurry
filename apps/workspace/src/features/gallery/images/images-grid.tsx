@@ -1,4 +1,4 @@
-import { type ReactElement, useMemo, useLayoutEffect, useContext } from 'react'
+import { type ReactElement, type RefObject, useRef, useMemo, useLayoutEffect, useContext } from 'react'
 import { DragContext } from '../Drag'
 import { List } from '../../../ui/display/List'
 import { thumbScale } from '../../../ui/components/ThumbnailSize'
@@ -13,7 +13,7 @@ import { imageText } from './image-text'
 import { Button } from '../../../ui/actions/Actions'
 import { EmptyState, ErrorState } from '../../../ui/feedback/States'
 import { LoadingState } from '../../../ui/feedback/Loading'
-import { LoadMore } from '../../../ui/feedback/LoadMore'
+import { BrowseFooter } from './BrowseFooter'
 import { FolderIcon } from '@phosphor-icons/react/dist/csr/Folder'
 import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGlass'
 import { Prints } from '../../../ui/prints'
@@ -66,15 +66,41 @@ function Empty({ collection, locale, upload }: Props) {
 }
 
 export function Images(
-  props: Props & { display: Display; ops: Operations; inspect: (item: Picture) => void; width: number },
+  props: Props & {
+    viewport: RefObject<HTMLDivElement | null>
+    display: Display
+    ops: Operations
+    inspect: (item: Picture) => void
+    width: number
+  },
 ) {
   const { collection, locale, display, ops, inspect, width } = props
   const { page, loading, failed, load, selection } = collection
   const text = imageText[locale]
   // Discard the captured source when a query, write or selection change
   // replaces the images being dragged.
-  const { cancel } = useContext(DragContext)
-  useLayoutEffect(() => cancel, [cancel, page.images, selection.picked, display.view])
+  const { start, cancel } = useContext(DragContext)
+  const handlers = { start, collection, ops, inspect, docked: display.docked }
+  const actions = useRef(handlers)
+  useLayoutEffect(() => {
+    actions.current = handlers
+  })
+  const {
+    links,
+    gallery: { tag },
+  } = collection
+  const reader = useMemo(
+    () => ({
+      links,
+      gallery: {
+        tag,
+        sessionChanged: (reason: unknown) => actions.current.collection.gallery.sessionChanged(reason),
+      },
+    }),
+    [links, tag],
+  )
+  // Appending at the end leaves the captured drag source intact.
+  useLayoutEffect(() => cancel, [cancel, page.images[0], selection.picked, display.view])
   const gap = width < 440 ? 6 : 8
   const slots = useMemo(
     () =>
@@ -88,18 +114,30 @@ export function Images(
         : [],
     [width, display.view, display.size, page.images, gap],
   )
-  const items = page.images.map((image, n) => (
-    <ImageItem
-      key={image.id}
-      collection={collection}
-      locale={locale}
-      image={image}
-      slot={slots[n]}
-      docked={display.docked}
-      ops={ops}
-      inspect={inspect}
-    />
-  ))
+  const items = page.images.map((image, n) => {
+    const selected = selection.picked.has(image.id)
+    const item = (
+      <ImageItem
+        key={image.id}
+        reader={reader}
+        locale={locale}
+        image={image}
+        actions={actions}
+        grid={!!slots[n]}
+        selected={selected}
+        selecting={selection.active}
+        current={collection.active?.id === image.id}
+        downloading={ops.downloading}
+      />
+    )
+    return slots[n] ? (
+      <div key={image.id} className={styles.tile} style={slots[n]} data-selected={selected || undefined}>
+        {item}
+      </div>
+    ) : (
+      item
+    )
+  })
   return (
     <>
       {!page.images.length &&
@@ -128,12 +166,8 @@ export function Images(
           )}
         </div>
       )}
-      {!!page.images.length && (page.next_cursor || failed || loading) && (
-        <LoadMore
-          state={loading ? 'loading' : failed ? 'error' : 'idle'}
-          onLoadMore={collection.loadMore}
-          locale={locale}
-        />
+      {!!page.images.length && width > 0 && (
+        <BrowseFooter collection={collection} locale={locale} viewport={props.viewport} />
       )}
     </>
   )

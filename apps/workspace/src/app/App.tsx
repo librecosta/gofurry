@@ -1,4 +1,4 @@
-import { lazy, Suspense, type ReactNode } from 'react'
+import { lazy, Suspense, useState, type ReactNode } from 'react'
 import { useCurrentAccount } from '@gofurry/account'
 import { accountText, entryLabel, type AccountEntry, type AccountState } from '@gofurry/account/profile'
 import { CookieNotice } from '@gofurry/browser/cookie-notice'
@@ -13,6 +13,9 @@ import { Overview, Directory } from '../features/overview/Overview'
 import { useAccountMenu } from './shell/menus'
 import { Shell, type Navigation } from './shell/Shell'
 import { useRoute } from './routes/navigation'
+
+import { SettingsPage, Categories, SettingsLink } from '../features/settings/Settings'
+import { GalleryPreferences, useDeviceGallery } from '../i18n/galleryPreferences'
 
 const GallerySession = lazy(() => import('../features/gallery/GallerySession'))
 
@@ -68,16 +71,19 @@ function Gate({
 
 export function App() {
   const preferences = usePreferences()
+  const device = useDeviceGallery()
   const { locale } = preferences
   const href = locale === 'zh' ? '/zh/account' : '/account'
   const account = useCurrentAccount(() => location.assign(href))
   return (
-    <Session
-      key={account.self?.authenticated ? account.self.session_tag : undefined}
-      account={account}
-      href={href}
-      preferences={preferences}
-    />
+    <GalleryPreferences.Provider value={device}>
+      <Session
+        key={account.self?.authenticated ? account.self.session_tag : undefined}
+        account={account}
+        href={href}
+        preferences={preferences}
+      />
+    </GalleryPreferences.Provider>
   )
 }
 
@@ -91,7 +97,9 @@ function Session({
   href: string
 }) {
   const { locale } = preferences
-  const { gallery, visited } = useRoute()
+  const { page: route, section, visited } = useRoute()
+  const gallery = route === 'gallery'
+  const [storageRevision, onStorageChange] = useState('')
   const menu = useAccountMenu({ account, preferences, href })
   const page = (navigation: Navigation, content: ReactNode, showTree = false, footer?: ReactNode) => (
     <Shell
@@ -112,10 +120,30 @@ function Session({
         </Shell>
       ) : (
         <>
-          {!gallery &&
+          {section &&
+            account.self?.authenticated &&
             page(
-              ({ close }) => <Directory locale={locale} close={close} />,
+              ({ close }) => <Categories locale={locale} section={section} close={close} />,
+              <SettingsPage
+                key={section}
+                section={section}
+                preferences={preferences}
+                tag={account.self.session_tag}
+                refresh={account.refresh}
+                revision={storageRevision}
+              />,
+            )}
+          {route === 'overview' &&
+            page(
+              ({ close }) => (
+                <>
+                  <Directory locale={locale} close={close} />
+                  {close && <SettingsLink locale={locale} close={close} />}
+                </>
+              ),
               <Overview locale={locale} scrollBehavior={preferences.scrollBehavior} />,
+              false,
+              <SettingsLink locale={locale} />,
             )}
           {visited && account.self?.authenticated && (
             <Suspense
@@ -139,6 +167,7 @@ function Session({
                 refresh={account.refresh}
                 locale={locale}
                 active={gallery}
+                onStorageChange={onStorageChange}
                 scrollBehavior={preferences.scrollBehavior}
                 page={page}
               />

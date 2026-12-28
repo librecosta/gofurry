@@ -39,6 +39,7 @@ export function Viewer(props: Props) {
   const [drawer, sheet] = useState(false)
   const [originalID, original] = useState<string>()
   const initial = useRef(image.id)
+  if (collection.paged) initial.current = image.id
   const keyboard = useRef<(key: string) => void>(undefined)
   const closeButton = useRef<HTMLButtonElement>(null)
   const info = useRef<HTMLButtonElement>(null)
@@ -49,12 +50,10 @@ export function Viewer(props: Props) {
   const i = imageText[locale],
     text = organizeText[locale]
   const close = () => select(undefined)
-  const canNext = index + 1 < page.images.length || (!!page.next_cursor && !collection.loading)
-  const navigate = (forward: boolean) => {
-    if (forward) {
-      if (canNext) collection.next()
-    } else if (index > 0) select(page.images[index - 1].id)
-  }
+  const canNext =
+    index + 1 < page.images.length ||
+    (collection.paged ? collection.number < collection.pageCount && !collection.loading : !!page.next_cursor)
+  const navigate = (forward: boolean) => collection.step(forward ? 1 : -1)
   const isOriginal = originalID === image.id
   useEffect(() => original(undefined), [image.id])
   useEffect(() => {
@@ -118,10 +117,13 @@ export function Viewer(props: Props) {
           data-viewer=""
           data-full={full}
           initialFocus={closeButton}
-          finalFocus={() =>
-            document.querySelector<HTMLElement>('[data-photo="' + CSS.escape(initial.current) + '"]') ??
-            document.querySelector<HTMLElement>('main h1')
-          }
+          finalFocus={() => {
+            const origin = document.querySelector<HTMLElement>(
+              '[data-photo="' + CSS.escape(initial.current) + '"]',
+            )
+            if (collection.paged) origin?.scrollIntoView({ block: 'nearest' })
+            return origin ?? document.querySelector<HTMLElement>('main h1')
+          }}
         >
           <header className={styles.heading}>
             <Dialog.Title title={image.original_filename}>{image.original_filename}</Dialog.Title>
@@ -249,7 +251,7 @@ function Media({
         <ToolIcon
           className={styles.prev}
           aria-label={text.previous}
-          disabled={!collection.index}
+          disabled={!collection.index && (!collection.paged || collection.number <= 1 || collection.loading)}
           onClick={() => navigate(false)}
         >
           <CaretLeftIcon />

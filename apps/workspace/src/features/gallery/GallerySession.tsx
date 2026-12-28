@@ -1,4 +1,6 @@
-import type { ReactNode } from 'react'
+import type { BrowseMemory } from './images/images'
+import { settingsSection } from '../../app/routes/paths'
+import { useEffect, useRef, type ReactNode, type RefObject } from 'react'
 import { ArrowLeftIcon } from '@phosphor-icons/react/dist/csr/ArrowLeft'
 import type { Navigation } from '../../app/shell/Shell'
 import { follow, overviewPath } from '../../app/routes/navigation'
@@ -19,8 +21,17 @@ type Props = {
   page: (navigation: Navigation, content: ReactNode, showTree?: boolean, footer?: ReactNode) => ReactNode
 }
 
-// Only the queue survives an in-app visit to Overview. Changing sessions unmounts it.
-export default function GallerySession({ active, ...props }: Props & { active: boolean }) {
+// Keep the queue alive off-route, but retain a browsing snapshot only for
+// the settings round trip. Changing sessions discards both.
+export default function GallerySession({
+  active,
+  onStorageChange,
+  ...props
+}: Props & { active: boolean; onStorageChange: (id: string) => void }) {
+  const memory = useRef<BrowseMemory>(undefined)
+  useEffect(() => {
+    if (!active && !settingsSection(location.pathname)) memory.current = undefined
+  })
   const queue = useUploads({
     tag: props.tag,
     sessionChanged(reason) {
@@ -29,7 +40,11 @@ export default function GallerySession({ active, ...props }: Props & { active: b
       return true
     },
   })
-  return active ? <GalleryPage {...props} queue={queue} /> : null
+  const usage = queue?.storage
+  useEffect(() => {
+    if (usage) onStorageChange([usage.used_bytes, usage.reserved_bytes, queue.completed].join('/'))
+  }, [usage, queue?.completed, onStorageChange])
+  return active ? <GalleryPage {...props} memory={memory} queue={queue} /> : null
 }
 
 function GalleryPage({
@@ -38,8 +53,9 @@ function GalleryPage({
   locale,
   page,
   queue,
+  memory,
   scrollBehavior,
-}: Props & { queue: ReturnType<typeof useUploads> }) {
+}: Props & { queue: ReturnType<typeof useUploads>; memory: RefObject<BrowseMemory | undefined> }) {
   const gallery = useGallery(tag, refresh)
   const drag = useGalleryDrag(gallery, locale)
   return (
@@ -62,6 +78,7 @@ function GalleryPage({
           gallery={gallery}
           locale={locale}
           queue={queue}
+          memory={memory}
           error={drag.error}
         />,
         drag.peek,

@@ -2,15 +2,23 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { galleryPath } from '../../../app/routes/paths'
 import { AccountError, request, write } from '@gofurry/account/client'
 
-import { read, save as persist } from '../../../i18n/preferences'
-import { indexFolders, predictMove, root, type Folder, type FolderSort, type FolderMove } from './order'
+import { useGalleryPreferences } from '../../../i18n/galleryPreferences'
+import {
+  folderUsage,
+  type Usage,
+  indexFolders,
+  predictMove,
+  root,
+  type Folder,
+  type FolderSort,
+  type FolderMove,
+} from './order'
 export { root, type Folder, type FolderTree } from './order'
-const sortKey = 'gofurry.workspace.gallery.folderSort'
 export type Place = 'heading' | 'cards' | 'tree' | 'drawer'
 export type Action =
   | { kind: 'create'; place: Place; parent: string | null }
   | { kind: 'rename'; place: Place; folder: Folder }
-  | { kind: 'move' | 'delete'; folder: Folder }
+  | { kind: 'move' | 'delete' | 'properties'; folder: Folder }
 
 const endpoint = 'gallery/folders'
 const selection = () => new URLSearchParams(location.search).get('folder')
@@ -28,6 +36,8 @@ export function sessionError(reason: unknown) {
 
 export function useGallery(tag: string | undefined, refresh: () => Promise<unknown>) {
   const [rows, setRows] = useState<Folder[]>()
+  const [usage, setUsage] = useState<ReturnType<typeof folderUsage>>()
+  const [dirty, markDirty] = useState(0)
   const [failed, setFailed] = useState(false)
   const [missing, setMissing] = useState(false)
   const [current, setCurrent] = useState(selection)
@@ -37,14 +47,8 @@ export function useGallery(tag: string | undefined, refresh: () => Promise<unkno
   const [error, setError] = useState('')
   const pending = useRef<AbortController | null>(null)
   const writer = useRef<AbortController | null>(null)
-  const [sort, setSort] = useState<FolderSort>(() => {
-    const v = read(sortKey)
-    return v === 'name_asc' || v === 'name_desc' ? v : 'custom'
-  })
-  function changeSort(value: FolderSort) {
-    setSort(value)
-    persist(sortKey, value)
-  }
+  const { folderSort: sort, update } = useGalleryPreferences()
+  const changeSort = (value: FolderSort) => update('folderSort', value)
   const tree = useMemo(() => indexFolders(rows ?? [], sort), [rows, sort])
   const crumbs = useMemo(() => tree.ancestors(current), [tree, current])
   const folder = current ? tree.byId.get(current) : undefined
@@ -77,7 +81,7 @@ export function useGallery(tag: string | undefined, refresh: () => Promise<unkno
     return true
   }
 
-  async function fetchFolders(keepVisible = false) {
+  async function fetchFolders(keepVisible = false, structureOnly = false) {
     if (!tag) return
     pending.current?.abort()
     const controller = new AbortController()
@@ -85,11 +89,30 @@ export function useGallery(tag: string | undefined, refresh: () => Promise<unkno
     setFailed(false)
     if (!keepVisible) setRows(undefined)
     try {
-      const data = await request<{ folders: Folder[] }>(endpoint, {
-        headers: { 'X-GoFurry-Session': tag },
-        signal: controller.signal,
-      })
-      if (!controller.signal.aborted) setRows(data.folders)
+      const data = await request<{ folders: Folder[]; usage?: Usage[] }>(
+        endpoint + (structureOnly ? '?structure_only=true' : ''),
+        {
+          headers: { 'X-GoFurry-Session': tag },
+          signal: controller.signal,
+        },
+      )
+      if (!controller.signal.aborted) {
+        // Count updates must not invalidate the tree under an active drag.
+        setRows(previous =>
+          previous &&
+          previous.length === data.folders.length &&
+          previous.every((r, i) => {
+            const next = data.folders[i]
+            return next.id === r.id && next.parent_id === r.parent_id && next.name === r.name
+          })
+            ? previous
+            : data.folders,
+        )
+        if (data.usage) {
+          setUsage(folderUsage(data.usage))
+          markDirty(n => (n === dirty ? 0 : n))
+        }
+      }
     } catch (reason) {
       if (!controller.signal.aborted && !sessionChanged(reason)) {
         if (keepVisible) setError('unavailable')
@@ -101,6 +124,15 @@ export function useGallery(tag: string | undefined, refresh: () => Promise<unkno
     }
   }
 
+  // A structural write re-reads sibling order only. Coalesce changes to the
+  // images separately, including writes that overlap a folder transaction.
+  useEffect(() => {
+    if (!dirty || saving || !rows) return
+    const timer = setTimeout(() => {
+      if (!writer.current) void fetchFolders(true)
+    }, 120)
+    return () => clearTimeout(timer)
+  }, [dirty, saving, !!rows])
   const load = async () => {
     if (!writer.current) await fetchFolders()
   }
@@ -138,7 +170,7 @@ export function useGallery(tag: string | undefined, refresh: () => Promise<unkno
 
   async function save(value: string, move?: { folder: Folder; placement: FolderMove }) {
     const operation = move ? { kind: 'move' as const, folder: move.folder } : action
-    if (!tag || !operation || writer.current || !rows) return
+    if (!tag || !operation || operation.kind === 'properties' || writer.current || !rows) return
     setSaving(true)
     setError('')
     const controller = new AbortController()
@@ -173,7 +205,7 @@ export function useGallery(tag: string | undefined, refresh: () => Promise<unkno
           setExpanded(prev => new Set([...prev, root, ...tree.ancestors(value).map(row => row.id)]))
         }
         // Keep the query, editor context and loaded pages mounted while updating the tree.
-        await fetchFolders(true)
+        await fetchFolders(true, operation.kind === 'move' || operation.kind === 'rename')
       }
     } catch (reason) {
       if (controller.signal.aborted || sessionChanged(reason)) return
@@ -198,6 +230,8 @@ export function useGallery(tag: string | undefined, refresh: () => Promise<unkno
   }
   return {
     tag,
+    usage,
+    refreshUsage: () => markDirty(n => n + 1),
     sort,
     changeSort,
     moveFolder,

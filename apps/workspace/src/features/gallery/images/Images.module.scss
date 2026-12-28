@@ -92,3 +92,29 @@
     outline: 2px solid var(--focus-indicator);
   }
 }
+
+.end {
+  min-block-size: 1px;
+}
+.paging {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--gap-8) var(--gap-16);
+  margin-block-start: var(--gap-16);
+  > div {
+    flex: 1 1 500px;
+    min-inline-size: 0;
+  }
+  form {
+    display: flex;
+    align-items: center;
+    gap: var(--gap-6);
+    color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
+  }
+  form > div {
+    inline-size: 64px;
+  }
+}

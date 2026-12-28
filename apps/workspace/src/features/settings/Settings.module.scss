@@ -1,0 +1,122 @@
+.link {
+  display: grid;
+  padding: var(--gap-8) var(--gap-12);
+}
+.main {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  min-block-size: 0;
+  container: settings / inline-size;
+  --gutter: var(--page-padding);
+  @media (max-width: 840px) {
+    --gutter: var(--gap-12);
+  }
+}
+.scroll {
+  flex: 1;
+  > [role='region'] {
+    scroll-padding-block: var(--gap-64) var(--gap-12);
+  }
+}
+.panel {
+  --page-inset: 0px;
+  --data-label-width: min(55%, 200px);
+  max-inline-size: 800px;
+  margin-inline: var(--gutter);
+  padding-block: var(--gap-8) var(--gap-24);
+  h2 {
+    font: var(--font-label);
+    color: var(--text-strong);
+    margin: var(--gap-20) 0 var(--gap-4);
+  }
+  header + h2 {
+    margin-block-start: var(--gap-8);
+  }
+}
+.fixed {
+  position: sticky;
+  inset-block-start: 0;
+  background: var(--canvas);
+  z-index: 1;
+  @media (max-height: 280px) {
+    position: static;
+  }
+}
+.rows > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 296px;
+  align-items: center;
+  gap: var(--gap-4) var(--gap-16);
+  font: var(--font-body);
+  padding-block: var(--gap-12);
+  & + div {
+    border-block-start: 1px solid var(--divider-subtle);
+  }
+  > :nth-child(2) {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    min-inline-size: 0;
+  }
+  &:not(:has(p)) {
+    row-gap: 0;
+  }
+  p {
+    grid-column: 1;
+    font: var(--font-caption);
+    color: var(--text-secondary);
+    margin: 0;
+  }
+  @container settings (width<580px) {
+    grid-template-columns: minmax(0, 1fr);
+    > :nth-child(2) {
+      grid-column: 1;
+      grid-row: 3;
+      margin-block-start: var(--gap-4);
+    }
+  }
+  @container settings (width<350px) {
+    [role='radiogroup'] {
+      --segment-padding: var(--gap-4);
+    }
+  }
+}
+.rows .mode {
+  --segment-padding: var(--gap-4);
+}
+.reset {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: var(--gap-16);
+}
+.usage {
+  padding-block: var(--gap-8);
+  display: grid;
+  gap: var(--gap-8);
+  > div:first-child {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--gap-8);
+    color: var(--text-secondary);
+  }
+  strong {
+    color: var(--text-primary);
+    font: var(--font-control);
+    font-variant-numeric: tabular-nums;
+  }
+}
+.full {
+  color: var(--danger);
+}
+.manage {
+  display: inline-block;
+  color: var(--link);
+  margin-block-start: var(--gap-12);
+  text-decoration: none;
+  &:hover {
+    text-decoration: underline;
+  }
+  &:focus-visible {
+    outline: 2px solid var(--focus-indicator);
+  }
+}
