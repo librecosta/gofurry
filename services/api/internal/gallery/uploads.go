@@ -78,13 +78,18 @@ func (u *Uploader) Storage(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, u
 	if err != nil {
 		return nil, err
 	}
+	retention, err := q.RetentionSummary(ctx, user)
+	if err != nil {
+		return nil, err
+	}
 	summary, err := q.GallerySummary(ctx, dbgen.GallerySummaryParams{Owner: user, Environment: u.environment})
 	return struct {
 		capacity
 		dbgen.GallerySummaryRow
 		dbgen.ProtectedUsageRow
+		dbgen.RetentionSummaryRow
 		ProtectedLimit int64 `json:"protected_limit"`
-	}{quota(row), summary, protected, protectedLimit}, err
+	}{quota(row), summary, protected, retention, protectedLimit}, err
 }
 
 const (
@@ -147,7 +152,7 @@ func (u *Uploader) Start(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, use
 	hash := req.Original.SHA256
 	existing, err := q.GalleryImageByHash(ctx, dbgen.GalleryImageByHashParams{UserID: user, OriginalSha256: hash})
 	if err == nil {
-		return fiber.Map{"status": "duplicate", "image_id": existing.ID, "folder_id": existing.FolderID}, nil
+		return fiber.Map{"status": "duplicate", "image_id": existing.ID, "folder_id": existing.FolderID, "location": existing.Location}, nil
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return nil, err

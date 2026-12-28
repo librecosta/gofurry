@@ -5,7 +5,6 @@ import { DotsThreeIcon } from '@phosphor-icons/react/dist/csr/DotsThree'
 import { IconButton } from '../../../ui/actions/Actions'
 import { Menu, MenuItem, MenuLinkItem, MenuSeparator } from '../../../ui/floating/Menu'
 import type { Locale } from '../../../i18n/preferences'
-import { imageText } from '../images/image-text'
 import { InlineRename } from './InlineRename'
 import { path, root, type Folder, type GalleryState, type Place } from './folders'
 import { galleryText } from './gallery-text'
@@ -27,11 +26,9 @@ export function link({ gallery, close }: FolderProps, id: string | null) {
 export function messageFor(error: string, locale: Locale) {
   const text = galleryText[locale]
   if (!error) return ''
-  return error === 'folder_not_empty'
-    ? imageText[locale].notEmpty
-    : Object.prototype.hasOwnProperty.call(text, error)
-      ? text[error as keyof typeof text]
-      : text.unavailable
+  return Object.prototype.hasOwnProperty.call(text, error)
+    ? text[error as keyof typeof text]
+    : text.unavailable
 }
 
 export function NameEditor({ gallery, locale, restoreFocus }: FolderProps & { restoreFocus?: () => void }) {
@@ -106,6 +103,14 @@ export function commands(props: FolderProps, place: Place, folder?: Folder) {
             />
             {step(-1)}
             {step(1)}
+            <MenuItem
+              label={locale === 'zh' ? '导出文件夹' : 'Export folder'}
+              disabled={disabled}
+              onClick={() => {
+                close?.()
+                gallery.open({ kind: 'export', folder })
+              }}
+            />
             <MenuSeparator />
             <MenuItem
               label={retention[locale].folder}

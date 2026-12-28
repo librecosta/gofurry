@@ -323,6 +323,7 @@ test('private read, download, ranges and missing objects', async () => {
   ]) {
     const part = await r.get({ Range: 'bytes=' + value })
     assert.equal(part.status, 206)
+    assert.equal(part.headers.get('X-Content-SHA256'), createHash('sha256').update(d).digest('hex'))
     assert.equal(part.headers.get('Content-Range'), 'bytes ' + start + '-' + end + '/' + d.length)
     assert.deepEqual(Buffer.from(await part.arrayBuffer()), d.subarray(start, end + 1))
   }

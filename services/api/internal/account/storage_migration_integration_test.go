@@ -63,12 +63,13 @@ func TestStorageUpgrade(t *testing.T) {
  CREATE TABLE before_cleanup AS SELECT image_id,swept FROM gallery_cleanup;`)
 	up("202612280002_account_storage")
 	up("202612280003_gallery_content")
+	up("202612280004_gallery_lifecycle")
 	var ok bool
 	err = tx.QueryRow(ctx, `SELECT (SELECT count(*)=4 AND bool_and(image_id=content_id) FROM gallery_uploads)
  AND (SELECT count(*)=3 FROM gallery_cleanup c JOIN before_cleanup b ON c.content_id=b.image_id AND c.swept=b.swept)
  AND (SELECT count(*)=1 FROM gallery_images i JOIN before_keys b USING(id,resources)
  JOIN gallery_folders f ON f.id=i.folder_id JOIN gallery_image_tags t ON t.image_id=i.id
- JOIN gallery_uploads g ON g.content_id=i.content_id AND g.state='confirmed' WHERE i.id=i.content_id)
+ JOIN gallery_uploads g ON g.content_id=i.content_id AND g.state='confirmed' WHERE i.id=i.content_id AND i.trash_id IS NULL AND i.pending_since IS NULL AND f.trash_id IS NULL)
  AND (SELECT used_bytes=10 AND reserved_bytes=20 AND uploaded_files=0 AND uploaded_bytes=0 AND membership_tier='go' FROM user_storage JOIN users ON users.id=user_id)
  AND NOT EXISTS (SELECT FROM storage_overages)`).Scan(&ok)
 	if err != nil || !ok {

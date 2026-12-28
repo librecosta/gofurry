@@ -95,7 +95,10 @@ export async function readGallery(request: Request, url: URL, env: ReadEnv) {
   if (origin) {
     if (!env.ALLOWED_ORIGINS?.split(',').some(item => item.trim() === origin)) return fail(403)
     headers.set('Access-Control-Allow-Origin', origin)
-    headers.set('Access-Control-Expose-Headers', 'Accept-Ranges, Content-Range, Content-Disposition')
+    headers.set(
+      'Access-Control-Expose-Headers',
+      'Accept-Ranges, Content-Range, Content-Disposition, X-Content-SHA256',
+    )
   }
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     headers.set('Allow', 'GET, HEAD')
@@ -140,6 +143,7 @@ export async function readGallery(request: Request, url: URL, env: ReadEnv) {
     }
     if (!original)
       headers.set('Cache-Control', 'private, max-age=' + Math.min(remaining, 300) + ', must-revalidate')
+    if (original && object.checksums.sha256) headers.set('X-Content-SHA256', grant.hash)
     headers.set('Content-Disposition', disposition)
     headers.set('Content-Type', mime)
     headers.set('Content-Length', String(range?.length ?? bytes))

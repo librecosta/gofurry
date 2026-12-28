@@ -1,6 +1,6 @@
 import { ToastProvider } from '../../ui/feedback/Toast'
 import type { BrowseMemory } from './images/images'
-import { settingsSection } from '../../app/routes/paths'
+import { settingsSection, trashPath } from '../../app/routes/paths'
 import { useEffect, useRef, type ReactNode, type RefObject } from 'react'
 import { ArrowLeftIcon } from '@phosphor-icons/react/dist/csr/ArrowLeft'
 import type { Navigation } from '../../app/shell/Shell'
@@ -31,7 +31,8 @@ export default function GallerySession({
 }: Props & { active: boolean; onStorageChange: (id: string) => void }) {
   const memory = useRef<BrowseMemory>(undefined)
   useEffect(() => {
-    if (!active && !settingsSection(location.pathname)) memory.current = undefined
+    if (!active && (!settingsSection(location.pathname) || settingsSection(location.pathname) === 'data'))
+      memory.current = undefined
   })
   const queue = useUploads({
     tag: props.tag,
@@ -41,9 +42,27 @@ export default function GallerySession({
       return true
     },
   })
+  const visitedTrash = useRef(false)
+  useEffect(() => {
+    if (location.pathname === trashPath) visitedTrash.current = true
+    if (active && visitedTrash.current && queue) {
+      visitedTrash.current = false
+      void queue.refresh()
+    }
+  })
   const usage = queue?.storage
   useEffect(() => {
-    if (usage) onStorageChange([usage.used_bytes, usage.reserved_bytes, queue.completed].join('/'))
+    if (usage)
+      onStorageChange(
+        [
+          usage.used_bytes,
+          usage.reserved_bytes,
+          usage.uploaded_files,
+          usage.pending_files,
+          usage.limit_bytes,
+          queue.completed,
+        ].join('/'),
+      )
   }, [usage, queue?.completed, onStorageChange])
   return active ? (
     <ToastProvider

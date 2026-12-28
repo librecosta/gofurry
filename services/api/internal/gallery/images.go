@@ -96,7 +96,15 @@ func (u *Uploader) Image(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, use
 	if err != nil || (c.Method() != fiber.MethodPatch && len(c.Body()) != 0) {
 		return nil, invalid
 	}
-	row, err := q.OwnedGalleryImage(ctx, dbgen.OwnedGalleryImageParams{UserID: user, ID: id, Environment: u.environment})
+	var row dbgen.GalleryImage
+	if scope := c.Query("scope"); scope != "" {
+		if c.Method() != fiber.MethodGet || c.Query("content_id") == "" || (scope != "trash" && scope != "pending") {
+			return nil, invalid
+		}
+		row, err = q.RetainedGalleryImage(ctx, dbgen.RetainedGalleryImageParams{UserID: user, ID: id, Environment: u.environment, Scope: scope})
+	} else {
+		row, err = q.OwnedGalleryImage(ctx, dbgen.OwnedGalleryImageParams{UserID: user, ID: id, Environment: u.environment})
+	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, fiber.NewError(404, "image_not_found")
 	}
@@ -117,7 +125,7 @@ func (u *Uploader) Image(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, use
 				return nil, changed
 			}
 		}
-		return nil, deleteImages(ctx, q, user, []uuid.UUID{id})
+		return nil, u.trash(ctx, q, user, selection{Images: []uuid.UUID{id}})
 	case fiber.MethodPatch:
 		return patchImage(c, ctx, q, row)
 	}

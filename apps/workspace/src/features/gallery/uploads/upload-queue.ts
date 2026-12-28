@@ -20,7 +20,12 @@ type Intent = {
   confirm_before: string
   upload_tokens: Record<Variant, string>
 }
-type Duplicate = { status: 'duplicate'; image_id: string; folder_id: string | null }
+type Duplicate = {
+  location?: 'gallery' | 'trash' | 'pending'
+  status: 'duplicate'
+  image_id: string
+  folder_id: string | null
+}
 export type Storage = {
   used_bytes: number
   reserved_bytes: number
@@ -55,6 +60,7 @@ type Job = {
   prepared?: Prepared
   cleaning?: boolean
   existing?: string
+  location?: Duplicate['location']
   folder: string | null
   state: State
   progress: number
@@ -367,6 +373,7 @@ export class UploadQueue {
             return
           }
           if (data.status === 'duplicate') {
+            job.location = data.location
             job.existing = data.image_id
             job.state = 'duplicate'
             job.folder = data.folder_id

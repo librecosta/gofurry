@@ -108,14 +108,22 @@
   font: var(--font-body);
   margin-block: var(--gap-8);
 }
-.manage {
-  display: inline-flex;
-  gap: var(--gap-8);
-  align-items: center;
+.trashLink {
   color: var(--link);
-  margin-block: var(--gap-12);
-  font: var(--font-control);
+}
+.usage strong.full {
+  color: var(--danger);
+}
+.usage strong.near {
+  color: var(--warning);
 }
 .near {
   color: var(--warning);
+}
+.export {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-8);
+  flex-wrap: wrap;
+  padding-block: var(--gap-8);
 }

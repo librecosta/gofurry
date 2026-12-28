@@ -12,27 +12,6 @@ import (
 	"uuid"
 )
 
-const cancelGallerySubtree = `-- name: CancelGallerySubtree :exec
-WITH RECURSIVE branch AS (
-    SELECT g.id FROM gallery_folders g WHERE g.user_id = $1 AND g.id = $2
-    UNION ALL
-    SELECT f.id FROM gallery_folders f JOIN branch b ON f.parent_id = b.id WHERE f.user_id = $1
-)
-UPDATE gallery_uploads SET updated_at = clock_timestamp(),
-    state = CASE WHEN confirm_before <= statement_timestamp() THEN 'expired' ELSE 'cancelled' END
-WHERE gallery_uploads.user_id = $1 AND state = 'pending' AND pending_folder_id IN (SELECT id FROM branch)
-`
-
-type CancelGallerySubtreeParams struct {
-	UserID uuid.UUID `json:"user_id"`
-	ID     uuid.UUID `json:"id"`
-}
-
-func (q *Queries) CancelGallerySubtree(ctx context.Context, arg CancelGallerySubtreeParams) error {
-	_, err := q.db.Exec(ctx, cancelGallerySubtree, arg.UserID, arg.ID)
-	return err
-}
-
 const cancelGalleryUpload = `-- name: CancelGalleryUpload :exec
 UPDATE gallery_uploads SET state = 'cancelled', updated_at = clock_timestamp()
 WHERE user_id = $1 AND id = $2 AND state = 'pending'
@@ -48,33 +27,18 @@ func (q *Queries) CancelGalleryUpload(ctx context.Context, arg CancelGalleryUplo
 	return err
 }
 
-const cancelReplacements = `-- name: CancelReplacements :exec
-UPDATE gallery_uploads SET state='cancelled',updated_at=clock_timestamp()
-WHERE user_id=$1 AND image_id=ANY($2::uuid[]) AND state='pending' AND replaces IS NOT NULL
-`
-
-type CancelReplacementsParams struct {
-	UserID uuid.UUID   `json:"user_id"`
-	Images []uuid.UUID `json:"images"`
-}
-
-func (q *Queries) CancelReplacements(ctx context.Context, arg CancelReplacementsParams) error {
-	_, err := q.db.Exec(ctx, cancelReplacements, arg.UserID, arg.Images)
-	return err
-}
-
 const changeProtection = `-- name: ChangeProtection :one
 WITH RECURSIVE roots AS (
-    SELECT r.id FROM gallery_folders r WHERE r.user_id=$1 AND r.id=ANY($2::uuid[])
+    SELECT r.id FROM gallery_folders r WHERE r.trash_id IS NULL AND r.user_id=$1 AND r.id=ANY($2::uuid[])
 ), branch AS (
     SELECT id FROM roots
     UNION
-    SELECT f.id FROM gallery_folders f JOIN branch b ON f.parent_id=b.id WHERE f.user_id=$1
+    SELECT f.id FROM gallery_folders f JOIN branch b ON f.parent_id=b.id WHERE f.trash_id IS NULL AND f.user_id=$1
 ), targets AS (
     SELECT i.id, i.protected, i.original_bytes FROM gallery_images i
     JOIN gallery_uploads u ON u.content_id=i.content_id AND u.user_id=i.user_id AND u.state='confirmed'
-    WHERE i.user_id=$1 AND u.environment=$3
-      AND (i.id=ANY($4::uuid[]) OR i.folder_id IN (SELECT id FROM branch))
+    WHERE i.trash_id IS NULL AND i.user_id=$1 AND u.environment=$3
+      AND (i.id=ANY($4::uuid[]) OR (i.pending_since IS NULL AND i.folder_id IN (SELECT id FROM branch)))
 ), request AS (
     SELECT count(*) FILTER (WHERE t.id=ANY($4::uuid[])) AS direct_count,
         coalesce(sum(t.original_bytes) FILTER (WHERE NOT t.protected),0)::bigint AS growth
@@ -137,7 +101,7 @@ WITH published AS (
     WHERE u.user_id = $1 AND u.id = $2 AND state = 'pending'
       AND confirm_before > statement_timestamp()
       AND date_trunc('week',statement_timestamp(),'UTC')=$3::timestamptz
-      AND replaces IS NULL AND (folder_id IS NULL OR EXISTS (SELECT FROM gallery_folders f WHERE f.user_id = u.user_id AND f.id = u.folder_id))
+      AND replaces IS NULL AND (folder_id IS NULL OR EXISTS (SELECT FROM gallery_folders f WHERE f.trash_id IS NULL AND f.user_id = u.user_id AND f.id = u.folder_id))
     RETURNING content_id
 )
 UPDATE gallery_uploads u SET state = 'confirmed', updated_at = clock_timestamp()
@@ -212,7 +176,7 @@ func (q *Queries) GalleryExpiryOwners(ctx context.Context) ([]uuid.UUID, error) 
 }
 
 const galleryFolderExists = `-- name: GalleryFolderExists :one
-SELECT EXISTS (SELECT FROM gallery_folders WHERE user_id = $1 AND id = $2)
+SELECT EXISTS (SELECT FROM gallery_folders WHERE trash_id IS NULL AND user_id = $1 AND id = $2)
 `
 
 type GalleryFolderExistsParams struct {
@@ -228,7 +192,7 @@ func (q *Queries) GalleryFolderExists(ctx context.Context, arg GalleryFolderExis
 }
 
 const galleryImageByHash = `-- name: GalleryImageByHash :one
-SELECT id, folder_id FROM gallery_images WHERE user_id = $1 AND original_sha256 = $2
+SELECT id, folder_id,CASE WHEN trash_id IS NOT NULL THEN 'trash' WHEN pending_since IS NOT NULL THEN 'pending' ELSE 'gallery' END::text AS location FROM gallery_images WHERE user_id = $1 AND original_sha256 = $2
 `
 
 type GalleryImageByHashParams struct {
@@ -239,12 +203,13 @@ type GalleryImageByHashParams struct {
 type GalleryImageByHashRow struct {
 	ID       uuid.UUID  `json:"id"`
 	FolderID *uuid.UUID `json:"folder_id"`
+	Location string     `json:"location"`
 }
 
 func (q *Queries) GalleryImageByHash(ctx context.Context, arg GalleryImageByHashParams) (GalleryImageByHashRow, error) {
 	row := q.db.QueryRow(ctx, galleryImageByHash, arg.UserID, arg.OriginalSha256)
 	var i GalleryImageByHashRow
-	err := row.Scan(&i.ID, &i.FolderID)
+	err := row.Scan(&i.ID, &i.FolderID, &i.Location)
 	return i, err
 }
 
@@ -437,7 +402,7 @@ WITH published AS (
     WHERE u.user_id=$1 AND u.id=$2 AND u.state='pending'
       AND u.confirm_before>statement_timestamp()
       AND date_trunc('week',statement_timestamp(),'UTC')=$3::timestamptz
-      AND i.user_id=u.user_id AND i.id=u.image_id AND i.content_id=u.replaces AND i.original_bytes=u.previous_bytes
+      AND i.trash_id IS NULL AND i.pending_since IS NULL AND i.user_id=u.user_id AND i.id=u.image_id AND i.content_id=u.replaces AND i.original_bytes=u.previous_bytes
     RETURNING i.content_id,u.replaces
 ), retired AS (
     INSERT INTO gallery_cleanup (content_id,user_id,environment,original_mime,next_attempt)

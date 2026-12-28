@@ -45,11 +45,8 @@ export const imageText = {
     created: 'Added',
     folder: 'Folder',
     source: 'Source',
-    remove: 'Permanently delete this image? This cannot be undone.',
-    deleted: 'Image deleted',
     moved: 'Image moved',
     error: 'Could not complete this action. Try again.',
-    notEmpty: 'Move or delete the images in this folder and its subfolders first.',
   },
   zh: {
     actual: '原始尺寸',
@@ -97,10 +94,7 @@ export const imageText = {
     created: '添加时间',
     folder: '所属文件夹',
     source: '来源',
-    remove: '确定永久删除这张图片吗？删除后无法恢复。',
-    deleted: '图片已删除',
     moved: '图片已移动',
     error: '操作失败，请重试。',
-    notEmpty: '请先移动或删除此文件夹及其子文件夹中的图片。',
   },
 }

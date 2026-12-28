@@ -1,5 +1,7 @@
+import { Removal } from '../../resources/Removal'
+import { ExportDialog } from '../../resources/ExportDialog'
 import { useId, useState } from 'react'
-import { Dialog, ConfirmDialog } from '../../../ui/floating/Dialog'
+import { Dialog } from '../../../ui/floating/Dialog'
 import { Button } from '../../../ui/actions/Actions'
 import { InlineNotice } from '../../../ui/feedback/InlineNotice'
 import { FolderPicker } from './FolderPicker'
@@ -11,13 +13,38 @@ import { properties } from './order'
 import { summaryText } from '../statistics'
 import styles from './Folders.module.scss'
 
-export function FolderDialog({ gallery, locale }: FolderProps) {
+export function FolderDialog({ gallery, locale, refresh }: FolderProps & { refresh: () => void }) {
   const { action, saving, tree, error } = gallery
   const text = galleryText[locale]
   const [value, setValue] = useState(action && 'folder' in action ? (action.folder.parent_id ?? root) : root)
   const id = useId()
   if (!action || 'place' in action) return null
   const { kind, folder } = action
+  if (kind === 'export')
+    return (
+      <ExportDialog
+        locale={locale}
+        tag={gallery.tag!}
+        source={{ scope: 'selected', folder_ids: [folder.id] }}
+        close={() => gallery.open()}
+      />
+    )
+  if (kind === 'delete' || kind === 'destroy')
+    return (
+      <Removal
+        tag={gallery.tag!}
+        locale={locale}
+        targets={{ folder_ids: [folder.id] }}
+        action={kind === 'delete' ? 'trash' : 'destroy'}
+        childrenNames={tree.descendants(folder.id).map(r => r.name)}
+        name={folder.name}
+        close={() => gallery.open()}
+        refresh={undo => {
+          gallery.afterRemoval(folder, undo)
+          refresh()
+        }}
+      />
+    )
   const message = messageFor(error, locale)
   const close = () => gallery.open()
   const common = {
@@ -54,35 +81,6 @@ export function FolderDialog({ gallery, locale }: FolderProps) {
           )}
         </DataList>
       </Dialog>
-    )
-  }
-  if (kind === 'delete') {
-    const descendants = tree.descendants(folder.id)
-    return (
-      <ConfirmDialog
-        {...common}
-        danger
-        disablePointerDismissal
-        description={text.remove}
-        cancelLabel={text.cancel}
-        confirmLabel={text.delete}
-        pending={saving}
-        error={message}
-        onConfirm={() => void gallery.save(value)}
-      >
-        {!!descendants.length && (
-          <>
-            <p>
-              {text.children} ({descendants.length})
-            </p>
-            <ul className={styles.affected}>
-              {descendants.map(row => (
-                <li key={row.id}>{row.name}</li>
-              ))}
-            </ul>
-          </>
-        )}
-      </ConfirmDialog>
     )
   }
   const allowed = tree.destinations(folder)

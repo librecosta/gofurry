@@ -156,6 +156,11 @@ export function Tools({
                   disabled={blocked}
                   onClick={() => ops.command('clean')}
                 />
+                <MenuItem
+                  label={locale === 'zh' ? '下载所选图片' : 'Download selected'}
+                  disabled={blocked}
+                  onClick={() => ops.command('export')}
+                />
                 <MenuItem label={i.clear} disabled={!count} onClick={() => selection.reset(true)} />
                 <MenuSeparator />
                 {viewMenu}

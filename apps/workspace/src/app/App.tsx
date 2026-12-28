@@ -17,6 +17,7 @@ import { useRoute } from './routes/navigation'
 import { SettingsPage, Categories, SettingsLink } from '../features/settings/Settings'
 import { GalleryPreferences, useDeviceGallery } from '../i18n/galleryPreferences'
 
+const Trash = lazy(() => import('../features/resources/Trash'))
 const GallerySession = lazy(() => import('../features/gallery/GallerySession'))
 
 function Gate({
@@ -130,10 +131,11 @@ function Session({
                 preferences={preferences}
                 tag={account.self.session_tag}
                 refresh={account.refresh}
-                revision={storageRevision}
+                revision={storageRevision + '-' + account.self.membership?.effective_tier}
               />,
             )}
-          {route === 'overview' &&
+          {(route === 'overview' || route === 'trash') &&
+            account.self?.authenticated &&
             page(
               ({ close }) => (
                 <>
@@ -141,7 +143,17 @@ function Session({
                   {close && <SettingsLink locale={locale} close={close} />}
                 </>
               ),
-              <Overview locale={locale} scrollBehavior={preferences.scrollBehavior} />,
+              route === 'trash' ? (
+                <Suspense
+                  fallback={
+                    <LoadingState centered label={locale === 'zh' ? '正在加载回收站' : 'Loading trash'} />
+                  }
+                >
+                  <Trash tag={account.self.session_tag} locale={locale} />
+                </Suspense>
+              ) : (
+                <Overview locale={locale} scrollBehavior={preferences.scrollBehavior} />
+              ),
               false,
               <SettingsLink locale={locale} />,
             )}

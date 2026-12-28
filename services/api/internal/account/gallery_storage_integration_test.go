@@ -35,20 +35,22 @@ func newStorageTest(t *testing.T) storageTest {
 	u := gallery.NewUploader(&platform.GalleryConfig{Environment: "development", SigningKey: strings.Repeat("A", 43)})
 	app.Get("/api/v1/gallery/storage", s.Private, s.WithUser(u.Storage))
 	app.Post("/api/v1/gallery/uploads", s.Private, s.WithGalleryStart(u.Start))
-	app.Post("/api/v1/gallery/uploads/:id/complete", s.Private, s.WithUser(u.Complete))
+	app.Post("/api/v1/gallery/uploads/:id/complete", s.Private, s.WithGalleryChange(u.Complete))
 	app.Get("/api/v1/gallery/uploads/:id", s.Private, s.WithUser(gallery.Intent))
 	app.Delete("/api/v1/gallery/uploads/:id", s.Private, s.WithUser(gallery.Cancel))
 	app.Get("/api/v1/gallery/tags", s.Private, s.WithUser(gallery.Tags))
-	app.Post("/api/v1/gallery/tags", s.Private, s.WithUser(gallery.Tags))
-	app.Patch("/api/v1/gallery/tags/:id", s.Private, s.WithUser(gallery.Tags))
-	app.Delete("/api/v1/gallery/tags/:id", s.Private, s.WithUser(gallery.Tags))
+	app.Post("/api/v1/gallery/tags", s.Private, s.WithGalleryChange(gallery.Tags))
+	app.Patch("/api/v1/gallery/tags/:id", s.Private, s.WithGalleryChange(gallery.Tags))
+	app.Delete("/api/v1/gallery/tags/:id", s.Private, s.WithGalleryChange(gallery.Tags))
 	app.Get("/api/v1/gallery/images/options", s.Private, s.WithUser(u.Options))
-	app.Post("/api/v1/gallery/images/protection", s.Private, s.WithUser(u.Protect))
-	app.Post("/api/v1/gallery/images/batch", s.Private, s.WithUser(u.Batch))
+	app.Post("/api/v1/gallery/images/protection", s.Private, s.WithGalleryChange(u.Protect))
+	app.Post("/api/v1/gallery/images/lifecycle", s.Private, s.WithUser(u.Lifecycle))
+	app.Post("/api/v1/gallery/images/manifest", s.Private, s.WithUser(u.Manifest))
+	app.Post("/api/v1/gallery/images/batch", s.Private, s.WithGalleryChange(u.Batch))
 	app.Get("/api/v1/gallery/images", s.Private, s.WithUser(u.Images))
 	app.Get("/api/v1/gallery/images/:id/access", s.Private, s.WithUser(u.Image))
-	app.Patch("/api/v1/gallery/images/:id", s.Private, s.WithUser(u.Image))
-	app.Delete("/api/v1/gallery/images/:id", s.Private, s.WithUser(u.Image))
+	app.Patch("/api/v1/gallery/images/:id", s.Private, s.WithGalleryChange(u.Image))
+	app.Delete("/api/v1/gallery/images/:id", s.Private, s.WithGalleryChange(u.Image))
 	id := uuid.NewV7()
 	return storageTest{s, app, id, galleryLogin(t, s, id)}
 }
@@ -61,6 +63,24 @@ type spaceResult struct {
 }
 
 type intentResult struct {
+	Marker   string `json:"next"`
+	Snapshot string `json:"snapshot"`
+	Trash    string `json:"trash_id"`
+	Location string `json:"location"`
+	Count    int    `json:"count"`
+	Items    []struct {
+		ID      string     `json:"id"`
+		Content string     `json:"content_id"`
+		Name    string     `json:"name"`
+		Pending *time.Time `json:"pending_since"`
+		Path    []struct {
+			Name string `json:"name"`
+		} `json:"path"`
+	} `json:"items"`
+	TrashBytes int64 `json:"trash_bytes"`
+	PlanCount  int64 `json:"plan_count"`
+	PlanBytes  int64 `json:"plan_bytes"`
+
 	Content        string                        `json:"content_id"`
 	ProtectedBytes int64                         `json:"protected_bytes"`
 	ProtectedFiles int64                         `json:"protected_files"`
@@ -417,7 +437,7 @@ func TestGalleryImageOwnershipAndDowngrade(t *testing.T) {
 		t.Fatal("foreign image parent accepted")
 	}
 	sameFolder := a.call(t, "POST", "/uploads", uploadBody("e", 10, folder), 200, "")
-	a.call(t, "DELETE", folderPath+"/"+folder, "", 409, "folder_not_empty")
+	a.call(t, "POST", lifecycle, payload(map[string]any{"action": "trash", "folder_ids": []string{folder}, "snapshot": "obsolete"}), 409, "gallery_changed")
 	// The failed folder delete must roll back the subtree cancellation as well.
 	if a.call(t, "GET", "/uploads/"+sameFolder.Upload, "", 200, "").State != "pending" {
 		t.Fatal("failed delete cancelled a pending upload")

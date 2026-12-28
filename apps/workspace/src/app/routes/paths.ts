@@ -1,4 +1,5 @@
 export const overviewPath = '/workspace/'
+export const trashPath = '/workspace/trash/'
 export const galleryPath = '/workspace/gallery/'
 
 export const settingsPaths = {
@@ -14,7 +15,7 @@ export function settingsSection(path: string) {
 }
 
 export function isWorkspacePage(path: string) {
-  return path === overviewPath || path === galleryPath || !!settingsSection(path)
+  return path === overviewPath || path === trashPath || path === galleryPath || !!settingsSection(path)
 }
 
 export function workspaceRedirect(url: URL) {
@@ -22,6 +23,8 @@ export function workspaceRedirect(url: URL) {
   let target: string | undefined
   if (path === '/workspace' || path === '/workspace/index.html' || path === overviewPath) {
     target = url.searchParams.has('folder') ? galleryPath : overviewPath
+  } else if (path === '/workspace/trash' || path === trashPath + 'index.html') {
+    target = trashPath
   } else if (path === '/workspace/gallery' || path === '/workspace/gallery/index.html') {
     target = galleryPath
   } else {

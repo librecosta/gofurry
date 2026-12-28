@@ -1,3 +1,5 @@
+import { TrashIcon } from '@phosphor-icons/react/dist/csr/Trash'
+import { trashPath } from '../../app/routes/paths'
 import { SquaresFourIcon } from '@phosphor-icons/react/dist/csr/SquaresFour'
 import { ImagesSquareIcon } from '@phosphor-icons/react/dist/csr/ImagesSquare'
 import { ArrowRightIcon } from '@phosphor-icons/react/dist/csr/ArrowRight'
@@ -13,7 +15,7 @@ export function Directory({ locale, close }: { locale: Locale; close?: () => voi
   return (
     <NavGroup>
       <NavItem
-        current
+        current={location.pathname === overviewPath}
         href={overviewPath}
         label={text.workspaceOverview}
         icon={SquaresFourIcon}
@@ -23,6 +25,13 @@ export function Directory({ locale, close }: { locale: Locale; close?: () => voi
         href={galleryPath}
         label={text.privateGallery}
         icon={ImagesSquareIcon}
+        onClick={event => follow(event, close)}
+      />
+      <NavItem
+        current={location.pathname === trashPath}
+        href={trashPath}
+        label={locale === 'zh' ? '回收站' : 'Trash'}
+        icon={TrashIcon}
         onClick={event => follow(event, close)}
       />
     </NavGroup>

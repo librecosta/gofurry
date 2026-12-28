@@ -57,7 +57,7 @@ func TestStorageEntitlements(t *testing.T) {
 		if usage := a.call(t, "GET", "/storage", "", 200, ""); usage.UploadedBytes != p.weekly || usage.UploadedFiles != p.files || usage.Reserved != 0 {
 			t.Fatal(p.tier, "week boundary")
 		}
-		a.call(t, "DELETE", "/images/"+g.Image, "", 204, "")
+		a.destroy(t, []string{g.Image}, 200)
 		a.week(t, 0, p.files+1)
 		a.call(t, "POST", "/uploads", uploadBody("a", 1, ""), 409, "weekly_files_limit")
 		a.week(t, p.weekly+1, 0)
@@ -93,7 +93,7 @@ func TestStorageEntitlements(t *testing.T) {
 		a.call(t, "POST", "/uploads/"+one.Upload+"/complete", receiptBody(one, nil), 200, "")
 	}
 	check(1, 2000, 0)
-	a.call(t, "DELETE", "/images/"+one.Image, "", 204, "")
+	a.destroy(t, []string{one.Image}, 200)
 	check(1, 2000, 0)
 	a.call(t, "POST", "/uploads", uploadBody("c", 1, ""), 409, "weekly_files_limit")
 	a.execStorage(t, "UPDATE users SET membership_tier='go' WHERE id=$1")
@@ -181,7 +181,7 @@ func TestStorageProtectionAndOverage(t *testing.T) {
 	}
 	a.call(t, "GET", "/images?limit=1&cursor="+r.Next, "", 400, "invalid_request")
 	a.call(t, "POST", protect, strings.Replace(payload, two.Image, uuid.NewV7().String(), 1), 409, "gallery_changed")
-	a.call(t, "DELETE", "/images/"+one.Image, "", 204, "")
+	a.destroy(t, []string{one.Image}, 200)
 	summary(1)
 	a.call(t, "POST", protect, strings.Replace(payload, "true", "false", 1), 200, "")
 	summary(0)
@@ -201,7 +201,7 @@ func TestStorageProtectionAndOverage(t *testing.T) {
 	a.call(t, "GET", "/images/"+two.Image+"/access?variant=original&disposition=download", "", 200, "")
 	a.call(t, "PATCH", "/images/"+two.Image, `{"author_name":"Sam"}`, 200, "")
 	a.call(t, "POST", protect, payload, 200, "")
-	a.call(t, "DELETE", "/images/"+two.Image, "", 204, "")
+	a.destroy(t, []string{two.Image}, 200)
 	if a.call(t, "GET", "/storage", "", 200, "").OverSince != nil {
 		t.Fatal("episode did not end")
 	}

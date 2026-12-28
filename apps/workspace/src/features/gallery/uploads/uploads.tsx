@@ -1,3 +1,5 @@
+import { trashPath, settingsPaths } from '../../../app/routes/paths'
+import { follow } from '../../../app/routes/navigation'
 import { request } from '@gofurry/account/client'
 import { Dialog } from '../../../ui/floating/Dialog'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -285,7 +287,17 @@ export function Uploads({
                               dateStyle: 'medium',
                               timeStyle: 'short',
                             })}
-                        {job.state === 'duplicate' ? ' ' + duplicate : ''}
+                        {job.state === 'duplicate'
+                          ? job.location === 'trash'
+                            ? zh
+                              ? '回收站'
+                              : ' trash'
+                            : job.location === 'pending'
+                              ? zh
+                                ? '待清理区'
+                                : ' pending removal'
+                              : ' ' + duplicate
+                          : ''}
                         {uploading ? ' ' + job.progress + '%' : ''}
                       </span>
                       {active && (
@@ -299,34 +311,48 @@ export function Uploads({
                   }
                   trailing={
                     <>
-                      {job.existing && (
-                        <>
-                          <Button size="sm" variant="ghost" onClick={() => view(job.existing)}>
-                            {zh ? '查看图片' : 'View image'}
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => gallery.navigate(job.folder ?? root)}
+                      {job.existing &&
+                        (job.location === 'trash' || job.location === 'pending' ? (
+                          <a
+                            href={job.location === 'trash' ? trashPath : settingsPaths.data}
+                            onClick={follow}
                           >
-                            {zh ? '打开所在文件夹' : 'Open folder'}
-                          </Button>
-                          {job.folder !== (gallery.folder?.id ?? null) && (
+                            {job.location === 'trash'
+                              ? zh
+                                ? '查看回收站'
+                                : 'Open trash'
+                              : zh
+                                ? '查看待清理资源'
+                                : 'View pending removal'}
+                          </a>
+                        ) : (
+                          <>
+                            <Button size="sm" variant="ghost" onClick={() => view(job.existing)}>
+                              {zh ? '查看图片' : 'View image'}
+                            </Button>
                             <Button
                               size="sm"
                               variant="ghost"
-                              onClick={() => {
-                                moveError(false)
-                                void queue
-                                  .moveDuplicate(job, gallery.folder?.id ?? null)
-                                  .catch(() => moveError(true))
-                              }}
+                              onClick={() => gallery.navigate(job.folder ?? root)}
                             >
-                              {zh ? '移到当前目录' : 'Move here'}
+                              {zh ? '打开所在文件夹' : 'Open folder'}
                             </Button>
-                          )}
-                        </>
-                      )}
+                            {job.folder !== (gallery.folder?.id ?? null) && (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => {
+                                  moveError(false)
+                                  void queue
+                                    .moveDuplicate(job, gallery.folder?.id ?? null)
+                                    .catch(() => moveError(true))
+                                }}
+                              >
+                                {zh ? '移到当前目录' : 'Move here'}
+                              </Button>
+                            )}
+                          </>
+                        ))}
                       {job.state === 'failed' && (
                         <Button size="sm" onClick={() => queue.retry(job)}>
                           {labels.retry}

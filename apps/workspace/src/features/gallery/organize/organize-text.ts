@@ -55,8 +55,6 @@ export const organizeText = {
     max: 'Up to 100 images per action',
     add_tags: 'Add tags',
     remove_tags: 'Remove tags',
-    deleteCount: (n: number) =>
-      'Permanently delete ' + n + (n === 1 ? ' image?' : ' images?') + ' This cannot be undone.',
     conflict: 'The gallery changed. Refresh before trying again.',
     tag_name_taken: 'This tag already exists.',
     invalid_tag_name: 'Use 1–32 characters without control characters.',
@@ -123,7 +121,6 @@ export const organizeText = {
     max: '每次最多操作 100 张图片',
     add_tags: '添加标签',
     remove_tags: '移除标签',
-    deleteCount: (n: number) => '确定永久删除 ' + n + ' 张图片吗？此操作无法撤销。',
     conflict: '图库内容已变更，请刷新后重试。',
     tag_name_taken: '此标签已存在。',
     invalid_tag_name: '请输入 1–32 个字符，不能包含控制字符。',

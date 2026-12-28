@@ -1,3 +1,5 @@
+import { settingsPaths } from '../../../app/routes/paths'
+import { follow } from '../../../app/routes/navigation'
 import type { Locale } from '../../../i18n/preferences'
 import { Button } from '../../../ui/actions/Actions'
 import { LoadingState } from '../../../ui/feedback/Loading'
@@ -71,7 +73,13 @@ export function Storage({ queue, locale }: { queue?: UploadQueue; locale: Locale
         limit={limit}
       />
       <span>{details}</span>
-      {available === 0 && <strong>{text.full}</strong>}
+      {storage.over_since && used > limit ? (
+        <a href={settingsPaths.data} onClick={follow}>
+          {locale === 'zh' ? '已超额 · 查看数据管理' : 'Over limit · Manage data'}
+        </a>
+      ) : (
+        available === 0 && <strong>{text.full}</strong>
+      )}
     </div>
   )
 }

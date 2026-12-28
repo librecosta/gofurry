@@ -30,16 +30,16 @@ FROM gallery_images WHERE user_id=$1 AND protected;
 
 -- name: ChangeProtection :one
 WITH RECURSIVE roots AS (
-    SELECT r.id FROM gallery_folders r WHERE r.user_id=sqlc.arg(owner) AND r.id=ANY(sqlc.arg(folders)::uuid[])
+    SELECT r.id FROM gallery_folders r WHERE r.trash_id IS NULL AND r.user_id=sqlc.arg(owner) AND r.id=ANY(sqlc.arg(folders)::uuid[])
 ), branch AS (
     SELECT id FROM roots
     UNION
-    SELECT f.id FROM gallery_folders f JOIN branch b ON f.parent_id=b.id WHERE f.user_id=sqlc.arg(owner)
+    SELECT f.id FROM gallery_folders f JOIN branch b ON f.parent_id=b.id WHERE f.trash_id IS NULL AND f.user_id=sqlc.arg(owner)
 ), targets AS (
     SELECT i.id, i.protected, i.original_bytes FROM gallery_images i
     JOIN gallery_uploads u ON u.content_id=i.content_id AND u.user_id=i.user_id AND u.state='confirmed'
-    WHERE i.user_id=sqlc.arg(owner) AND u.environment=sqlc.arg(environment)
-      AND (i.id=ANY(sqlc.arg(images)::uuid[]) OR i.folder_id IN (SELECT id FROM branch))
+    WHERE i.trash_id IS NULL AND i.user_id=sqlc.arg(owner) AND u.environment=sqlc.arg(environment)
+      AND (i.id=ANY(sqlc.arg(images)::uuid[]) OR (i.pending_since IS NULL AND i.folder_id IN (SELECT id FROM branch)))
 ), request AS (
     SELECT count(*) FILTER (WHERE t.id=ANY(sqlc.arg(images)::uuid[])) AS direct_count,
         coalesce(sum(t.original_bytes) FILTER (WHERE NOT t.protected),0)::bigint AS growth
@@ -58,10 +58,10 @@ SELECT v.found::boolean AS found, v.fits::boolean AS fits, v.growth, (SELECT cou
   statement_timestamp()::timestamptz AS stamp FROM valid v;
 
 -- name: GalleryFolderExists :one
-SELECT EXISTS (SELECT FROM gallery_folders WHERE user_id = $1 AND id = $2);
+SELECT EXISTS (SELECT FROM gallery_folders WHERE trash_id IS NULL AND user_id = $1 AND id = $2);
 
 -- name: GalleryImageByHash :one
-SELECT id, folder_id FROM gallery_images WHERE user_id = $1 AND original_sha256 = $2;
+SELECT id, folder_id,CASE WHEN trash_id IS NOT NULL THEN 'trash' WHEN pending_since IS NOT NULL THEN 'pending' ELSE 'gallery' END::text AS location FROM gallery_images WHERE user_id = $1 AND original_sha256 = $2;
 
 -- name: GalleryUploadPending :one
 SELECT EXISTS (SELECT FROM gallery_uploads WHERE user_id = $1 AND original_sha256 = $2 AND state = 'pending');
@@ -88,16 +88,6 @@ WHERE user_id = $1 AND state = 'pending' AND confirm_before <= statement_timesta
 SELECT user_id FROM gallery_uploads WHERE state = 'pending' AND confirm_before <= now()
 GROUP BY user_id ORDER BY min(confirm_before) LIMIT 50;
 
--- name: CancelGallerySubtree :exec
-WITH RECURSIVE branch AS (
-    SELECT g.id FROM gallery_folders g WHERE g.user_id = $1 AND g.id = $2
-    UNION ALL
-    SELECT f.id FROM gallery_folders f JOIN branch b ON f.parent_id = b.id WHERE f.user_id = $1
-)
-UPDATE gallery_uploads SET updated_at = clock_timestamp(),
-    state = CASE WHEN confirm_before <= statement_timestamp() THEN 'expired' ELSE 'cancelled' END
-WHERE gallery_uploads.user_id = $1 AND state = 'pending' AND pending_folder_id IN (SELECT id FROM branch);
-
 -- name: RemoveGalleryUploads :exec
 DELETE FROM gallery_uploads WHERE user_id = $1;
 
@@ -116,7 +106,7 @@ WITH published AS (
     WHERE u.user_id = sqlc.arg(owner) AND u.id = sqlc.arg(intent) AND state = 'pending'
       AND confirm_before > statement_timestamp()
       AND date_trunc('week',statement_timestamp(),'UTC')=sqlc.arg(approved_week)::timestamptz
-      AND replaces IS NULL AND (folder_id IS NULL OR EXISTS (SELECT FROM gallery_folders f WHERE f.user_id = u.user_id AND f.id = u.folder_id))
+      AND replaces IS NULL AND (folder_id IS NULL OR EXISTS (SELECT FROM gallery_folders f WHERE f.trash_id IS NULL AND f.user_id = u.user_id AND f.id = u.folder_id))
     RETURNING content_id
 )
 UPDATE gallery_uploads u SET state = 'confirmed', updated_at = clock_timestamp()
@@ -124,10 +114,6 @@ FROM published p WHERE u.content_id = p.content_id AND u.user_id=sqlc.arg(owner)
 
 -- name: PendingReplacement :one
 SELECT EXISTS(SELECT FROM gallery_uploads WHERE user_id=$1 AND image_id=$2 AND state='pending');
-
--- name: CancelReplacements :exec
-UPDATE gallery_uploads SET state='cancelled',updated_at=clock_timestamp()
-WHERE user_id=$1 AND image_id=ANY(sqlc.arg(images)::uuid[]) AND state='pending' AND replaces IS NOT NULL;
 
 -- name: ReplaceGalleryImage :execrows
 -- The current folder, user edits, protection and tag links stay on the logical row.
@@ -138,7 +124,7 @@ WITH published AS (
     WHERE u.user_id=sqlc.arg(owner) AND u.id=sqlc.arg(intent) AND u.state='pending'
       AND u.confirm_before>statement_timestamp()
       AND date_trunc('week',statement_timestamp(),'UTC')=sqlc.arg(approved_week)::timestamptz
-      AND i.user_id=u.user_id AND i.id=u.image_id AND i.content_id=u.replaces AND i.original_bytes=u.previous_bytes
+      AND i.trash_id IS NULL AND i.pending_since IS NULL AND i.user_id=u.user_id AND i.id=u.image_id AND i.content_id=u.replaces AND i.original_bytes=u.previous_bytes
     RETURNING i.content_id,u.replaces
 ), retired AS (
     INSERT INTO gallery_cleanup (content_id,user_id,environment,original_mime,next_attempt)

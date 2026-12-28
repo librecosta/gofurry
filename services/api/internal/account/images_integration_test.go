@@ -94,7 +94,7 @@ func TestGalleryImagePages(t *testing.T) {
 	if len(a.call(t, "GET", "/images?folder="+child, "", 200, "").Images) != 2 {
 		t.Fatal("move")
 	}
-	a.call(t, "DELETE", folderPath+"/"+folder, "", 409, "folder_not_empty")
+	a.call(t, "DELETE", folderPath+"/"+folder, "", 204, "")
 	a.space(t, 2_000_000_000, 4800, 1)
 }
 
@@ -117,14 +117,14 @@ func TestGalleryImageDelete(t *testing.T) {
 		}
 	}
 	set(0)
-	a.call(t, "DELETE", path, "", 503, "gallery_unavailable")
+	a.destroy(t, []string{r.Image}, 503)
 	count(0)
 	a.call(t, "GET", path+"/access?variant=preview", "", 200, "")
 	if a.call(t, "GET", "/uploads/"+r.Upload, "", 200, "").State != "confirmed" {
 		t.Fatal("lost provenance")
 	}
 	set(2400)
-	a.call(t, "DELETE", path, "", 204, "")
+	a.destroy(t, []string{r.Image}, 200)
 	count(1)
 	a.call(t, "DELETE", path, "", 404, "image_not_found")
 	a.call(t, "GET", path+"/access?variant=preview", "", 404, "image_not_found")

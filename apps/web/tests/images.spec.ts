@@ -63,8 +63,8 @@ async function setup(page: Page, count = 3, varied = false, browse?: Browsing) {
   await page.route('**/api/v1/gallery/storage', r =>
     r.fulfill({
       json: {
-        used_bytes: images.length * body.length,
-        available_bytes: 2_000_000_000 - images.length * body.length,
+        used_bytes: count * body.length,
+        available_bytes: 2_000_000_000 - count * body.length,
         limit_bytes: 2_000_000_000,
         reserved_bytes: 0,
       },
@@ -75,6 +75,14 @@ async function setup(page: Page, count = 3, varied = false, browse?: Browsing) {
       url = new URL(req.url())
     expect(req.headers()['x-gofurry-session']).toBe(tag)
     const id = url.pathname.split('/')[5]
+    if(id==='lifecycle'){
+      const data=req.postDataJSON()
+      const rows=images.filter(row=>data.image_ids.includes(row.id))
+      if(data.preview) return r.fulfill({json:{image_count:rows.length,folders:0,bytes:body.length*rows.length,protected:rows.filter(row=>row.protected).length,snapshot:'initial'}})
+      expect(data.snapshot).toBe('initial')
+      images=images.filter(row=>!rows.includes(row))
+      return r.fulfill({json:{trash_id:'first'}})
+    }
     if (id === 'protection') {
       const data = req.postDataJSON()
       const updated_at = new Date().toISOString()
@@ -234,14 +242,17 @@ test('move from all images, filter folder and delete with confirmation', async (
   await button(page, 'Close preview').click()
   await expect(dialog).toHaveCount(0)
   await button(page, 'Lake 0.png').click()
-  await command(page, 'Delete')
-  await expect(page.getByRole('alertdialog').getByText(/cannot be undone/)).toBeVisible()
+  await command(page, 'Protect')
+  await button(page,'Image actions').click()
+  await expect(page.getByRole('menuitem',{name:'Remove protection',exact:true})).toBeVisible()
+  await page.getByRole('menuitem',{name:'Delete',exact:true}).click()
+  await expect(page.getByRole('alertdialog').getByText(/Restore within 30 days/)).toBeVisible()
   await button(page, 'Cancel').click()
   await command(page, 'Delete')
   await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click()
   await expect(dialog).toHaveCount(0)
   await expect(page.getByText('This folder is empty')).toBeVisible()
-  await expect(page.getByRole('complementary')).toContainText('304')
+  await expect(page.getByRole('complementary')).toContainText('456')
   await expect(nav.getByRole('link', { name: 'All images' })).toHaveAccessibleDescription('2')
   await expect(page.locator('main header')).toContainText('0 images')
 })
@@ -408,8 +419,15 @@ test('range and touch selection send one atomic batch, preserve across pages, cl
   page,
 }) => {
   const { switchAccount } = await setup(page, 3, false, { manual: true })
-  const modal = page.getByRole('dialog')
+  const modal = page.getByRole('dialog',{name:/^(Add tags|Remove tags|Move)$/})
   const calls: Array<{ action: string; image_ids: string[]; tag_ids?: string[]; folder_id?: string }> = []
+  await page.route('**/gallery/images/lifecycle', r=>{
+    const data=r.request().postDataJSON()
+    if(data.preview)return r.fallback()
+    expect(Object.keys(data.expected_updated_at)).toEqual(data.image_ids)
+    calls.push(data)
+    return r.fulfill({json:{trash_id:'abc'}})
+  })
   await page.route('**/gallery/images/batch', r => {
     const data = r.request().postDataJSON()
     expect(Object.keys(data.expected_updated_at)).toEqual(data.image_ids)
@@ -446,8 +464,8 @@ test('range and touch selection send one atomic batch, preserve across pages, cl
       await page.getByRole('option', { name: 'Forest' }).click()
       await page.keyboard.press('Escape')
     }
-    const panel = name === 'Delete' ? page.getByRole('alertdialog') : modal
-    if (name === 'Delete') await expect(panel.getByText(/delete 2 images/)).toBeVisible()
+    const panel = name === 'Delete' ? page.getByRole('alertdialog') : page.getByRole('dialog', {name,exact:true})
+    if (name === 'Delete') await expect(panel.getByText(/2 images/)).toBeVisible()
     await panel.getByRole('button', { name, exact: true }).click()
     await expect(panel).toHaveCount(0)
     await expect(page.getByRole('group', { name: 'Batch actions' })).toHaveCount(0)
@@ -455,7 +473,7 @@ test('range and touch selection send one atomic batch, preserve across pages, cl
   expect(calls).toHaveLength(4)
   expect(calls[1]).toMatchObject({ action: 'remove_tags', tag_ids: ['tag'] })
   expect(calls[2]).toMatchObject({ action: 'move', folder_id: 'album' })
-  expect(calls[3]).toMatchObject({ action: 'delete', image_ids: ['0', '1'] })
+  expect(calls[3]).toMatchObject({ action: 'trash', image_ids: ['0', '1'] })
   await button(page, 'Select').click()
   await button(page, 'Lake 0.png').click()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360)
@@ -503,13 +521,12 @@ test('late searches cannot replace new results and a stale batch can refresh', a
   await input.fill('Lake')
   await expect(button(page, 'Lake 0.png')).toBeVisible()
   release()
-  await page.route('**/gallery/images/batch', r =>
-    r.fulfill({ status: 409, json: { error: { message: 'gallery_changed' } } }),
+  await page.route('**/gallery/images/lifecycle', r =>
+    r.request().postDataJSON().preview?r.fallback():r.fulfill({ status: 409, json: { error: { message: 'gallery_changed' } } }),
   )
   await button(page, 'Lake 0.png').click({ modifiers: ['Control'] })
   await button(page, 'Batch actions').click()
   await page.getByRole('menuitem', { name: 'Delete' }).click()
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click()
   await expect(page.getByRole('alert')).toContainText('gallery changed')
   await button(page, 'Refresh gallery').click()
   await expect(page.getByRole('alertdialog')).toHaveCount(0)
@@ -1133,9 +1150,7 @@ test('a context edit keeps the draft on rejection, and a single delete leaves th
   await page.keyboard.press('Escape')
   await img.press('Shift+F10')
   await page.getByRole('menuitem', { name: 'Delete' }).press('Enter')
-  const panel = page.getByRole('alertdialog')
-  await expect(panel).toContainText('Lake 1.png')
-  await panel.getByRole('button', { name: 'Delete' }).click()
+  await expect(page.getByText(/Moved to trash/)).toBeVisible()
   await expect(img).toHaveCount(0)
   await expect(page.getByRole('checkbox', { name: 'Select Lake 0.png' })).toBeChecked()
   await expect(page.getByText('1 selected')).toBeVisible()
@@ -1433,7 +1448,7 @@ test('page viewer steps both ways without remounting and deleting the last image
   await button(page, 'Next page').click()
   await button(page, 'Lake 48.png').click()
   await command(page, 'Delete')
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click()
+  await expect(page.getByText(/Moved to trash/)).toBeVisible()
   await expect(page).toHaveURL(/page=2$/)
   await expect(button(page, 'Lake 47.png')).toBeVisible()
   await expect(page.locator('main header')).toContainText('48 images')
@@ -1868,4 +1883,85 @@ test('private original cleanup retries the failed file and evicts the old conten
   expect(uploads[1].taken_at).toBeUndefined()
   await button(page, 'Lake 0.png').click()
   await expect(page.getByRole('dialog').locator('img')).toHaveAttribute('src', /new\/preview/)
+})
+
+test('Shift+Delete requires a bound confirmation and ignores typing, trash undo uses the batch identity', async ({
+  page,
+}) => {
+  await setup(page)
+  const actions: string[] = []
+  await page.route('**/gallery/images/lifecycle', r => {
+    const data = r.request().postDataJSON()
+    if (data.preview)
+      return r.fulfill({ json: { folders: 0, protected: 0, bytes: 10, image_count: 1, snapshot: 'v1' } })
+    actions.push(data.action)
+    if (data.action === 'restore') expect(data.trash_id).toBe('batch')
+    else expect(data.snapshot).toBe('v1')
+    return r.fulfill({ json: { trash_id: 'batch' } })
+  })
+  await button(page, 'Lake 0.png').press('Shift+Delete')
+  await expect(page.getByRole('alertdialog')).toContainText('cannot be undone')
+  await button(page, 'Cancel').click()
+  await page.getByRole('searchbox').press('Shift+Delete')
+  await expect(page.getByRole('alertdialog')).toHaveCount(0)
+  await button(page, 'Lake 0.png').click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Delete', exact: true }).click()
+  await button(page, 'Undo').click()
+  await expect.poll(() => actions).toEqual(['trash', 'restore'])
+})
+
+test('batch ZIP renews expired authorization and resumes an interrupted image without mixing content', async ({
+  page,
+}) => {
+  await setup(page, 2)
+  const images = ['0', '1']
+  await page.route('**/gallery/images/manifest', r => {
+    expect(r.request().postDataJSON().image_ids).toEqual(images)
+    return r.fulfill({
+      json: {
+        count: 2,
+        bytes: body.length * 2,
+        items: images.map(id => ({
+          kind: 'image',
+          id,
+          content_id: 'version-' + id,
+          name: '../Lake.png',
+          bytes: body.length,
+          path: [],
+        })),
+      },
+    })
+  })
+  let calls = 0
+  await page.route('**/images/*/access?*', r => {
+    const url = new URL(r.request().url())
+    expect(url.searchParams.get('content_id')).toBe('version-' + url.pathname.split('/')[5])
+    return r.fulfill({ json: { url: edge + 'download/' + ++calls } })
+  })
+  await page.route(edge + 'download/*', r => {
+    const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': 'Content-Range' }
+    if (calls === 1) return r.fulfill({ status: 403, headers })
+    if (calls === 2) return r.fulfill({ body: body.subarray(0, 7), headers })
+    if (calls === 3) {
+      expect(r.request().headers().range).toBe('bytes=7-')
+      return r.fulfill({
+        body: body.subarray(7),
+        status: 206,
+        headers: { ...headers, 'Content-Range': 'bytes 7-' + (body.length - 1) + '/' + body.length },
+      })
+    }
+    return r.fulfill({ body, headers })
+  })
+  await button(page, 'Select').click()
+  await loaded(page).click()
+  await button(page, 'Batch actions').click()
+  await page.getByRole('menuitem', { name: 'Download selected' }).click()
+  const downloaded = page.waitForEvent('download')
+  await button(page, 'Download ZIP').click()
+  const zip = readFileSync(await (await downloaded).path())
+  expect(calls).toBe(4)
+  expect(zip.includes(Buffer.from('Lake~0.png'))).toBe(true)
+  expect(zip.includes(Buffer.from('Lake~1.png'))).toBe(true)
+  expect(zip.indexOf(body)).toBeGreaterThan(0)
+  expect(zip.lastIndexOf(body)).toBeGreaterThan(zip.indexOf(body))
 })

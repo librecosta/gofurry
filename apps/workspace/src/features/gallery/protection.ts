@@ -10,7 +10,6 @@ export const retention = {
     only: '仅显示优先保留的图片',
     folder: '优先保留目录中的图片',
     unfolder: '取消目录中图片的优先保留',
-    warning: '包含优先保留的图片。删除后无法恢复。',
     limit: '优先保留空间不足，本次未更改任何图片。请在数据管理中查看已保护容量。',
     failed: '未能更改优先保留状态，请刷新后重试。',
     result: (count: number, on: boolean) =>
@@ -22,7 +21,6 @@ export const retention = {
     only: 'Show protected images only',
     folder: 'Protect images in this folder',
     unfolder: 'Unprotect images in this folder',
-    warning: 'Includes protected images. This deletion is permanent.',
     limit: 'Not enough protected storage. No images changed. Check Data management for protected usage.',
     failed: 'Could not update protection. Refresh and try again.',
     result: (count: number, on: boolean) =>

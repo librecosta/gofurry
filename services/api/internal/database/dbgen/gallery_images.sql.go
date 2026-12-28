@@ -12,44 +12,10 @@ import (
 	"uuid"
 )
 
-const deleteGalleryImages = `-- name: DeleteGalleryImages :many
-DELETE FROM gallery_images WHERE user_id = $1 AND id=ANY($2::uuid[]) RETURNING original_bytes,content_id
-`
-
-type DeleteGalleryImagesParams struct {
-	UserID uuid.UUID   `json:"user_id"`
-	Images []uuid.UUID `json:"images"`
-}
-
-type DeleteGalleryImagesRow struct {
-	OriginalBytes int64     `json:"original_bytes"`
-	ContentID     uuid.UUID `json:"content_id"`
-}
-
-func (q *Queries) DeleteGalleryImages(ctx context.Context, arg DeleteGalleryImagesParams) ([]DeleteGalleryImagesRow, error) {
-	rows, err := q.db.Query(ctx, deleteGalleryImages, arg.UserID, arg.Images)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []DeleteGalleryImagesRow{}
-	for rows.Next() {
-		var i DeleteGalleryImagesRow
-		if err := rows.Scan(&i.OriginalBytes, &i.ContentID); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const galleryTargets = `-- name: GalleryTargets :many
 SELECT i.id,i.updated_at FROM gallery_images i
 JOIN gallery_uploads u ON u.content_id=i.content_id AND u.user_id=i.user_id AND u.state='confirmed'
-WHERE i.user_id=$1 AND u.environment=$2 AND i.id=ANY($3::uuid[])
+WHERE i.trash_id IS NULL AND i.pending_since IS NULL AND i.user_id=$1 AND u.environment=$2 AND i.id=ANY($3::uuid[])
 `
 
 type GalleryTargetsParams struct {
@@ -85,7 +51,7 @@ func (q *Queries) GalleryTargets(ctx context.Context, arg GalleryTargetsParams) 
 
 const moveGalleryImages = `-- name: MoveGalleryImages :execrows
 UPDATE gallery_images SET folder_id = $2, updated_at = clock_timestamp()
-WHERE user_id = $1 AND id=ANY($3::uuid[])
+WHERE trash_id IS NULL AND pending_since IS NULL AND user_id = $1 AND id=ANY($3::uuid[])
 `
 
 type MoveGalleryImagesParams struct {
@@ -103,9 +69,9 @@ func (q *Queries) MoveGalleryImages(ctx context.Context, arg MoveGalleryImagesPa
 }
 
 const ownedGalleryImage = `-- name: OwnedGalleryImage :one
-SELECT i.id, i.user_id, i.folder_id, i.original_filename, i.source_url, i.resources, i.original_sha256, i.original_bytes, i.created_at, i.updated_at, i.author_name, i.source_host, i.content_id, i.protected, i.taken_at, i.camera_local FROM gallery_images i
+SELECT i.id, i.user_id, i.folder_id, i.original_filename, i.source_url, i.resources, i.original_sha256, i.original_bytes, i.created_at, i.updated_at, i.author_name, i.source_host, i.content_id, i.protected, i.taken_at, i.camera_local, i.trash_id, i.deleted_at, i.origin, i.pending_since FROM gallery_images i
 JOIN gallery_uploads u ON u.content_id=i.content_id AND u.user_id = i.user_id AND u.state = 'confirmed'
-WHERE i.user_id = $1 AND i.id = $2 AND u.environment = $3
+WHERE i.trash_id IS NULL AND i.pending_since IS NULL AND i.user_id = $1 AND i.id = $2 AND u.environment = $3
 `
 
 type OwnedGalleryImageParams struct {
@@ -134,45 +100,12 @@ func (q *Queries) OwnedGalleryImage(ctx context.Context, arg OwnedGalleryImagePa
 		&i.Protected,
 		&i.TakenAt,
 		&i.CameraLocal,
+		&i.TrashID,
+		&i.DeletedAt,
+		&i.Origin,
+		&i.PendingSince,
 	)
 	return i, err
-}
-
-const queueGalleryImages = `-- name: QueueGalleryImages :execrows
-INSERT INTO gallery_cleanup (content_id,user_id,environment,original_mime,next_attempt)
-SELECT u.content_id,u.user_id,u.environment,u.resources->'original'->>'mime',expires_at + interval '2 minutes'
-FROM gallery_uploads u JOIN gallery_images i ON i.content_id=u.content_id AND i.user_id=u.user_id WHERE u.user_id = $1 AND i.id=ANY($2::uuid[]) AND u.state = 'confirmed'
-`
-
-type QueueGalleryImagesParams struct {
-	UserID uuid.UUID   `json:"user_id"`
-	Images []uuid.UUID `json:"images"`
-}
-
-func (q *Queries) QueueGalleryImages(ctx context.Context, arg QueueGalleryImagesParams) (int64, error) {
-	result, err := q.db.Exec(ctx, queueGalleryImages, arg.UserID, arg.Images)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const releaseGalleryBytes = `-- name: ReleaseGalleryBytes :execrows
-UPDATE user_storage SET used_bytes = used_bytes - $1::bigint, updated_at = clock_timestamp()
-WHERE user_id = $2 AND used_bytes >= $1::bigint
-`
-
-type ReleaseGalleryBytesParams struct {
-	Amount int64     `json:"amount"`
-	Owner  uuid.UUID `json:"owner"`
-}
-
-func (q *Queries) ReleaseGalleryBytes(ctx context.Context, arg ReleaseGalleryBytesParams) (int64, error) {
-	result, err := q.db.Exec(ctx, releaseGalleryBytes, arg.Amount, arg.Owner)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
 }
 
 const removeGalleryProvenance = `-- name: RemoveGalleryProvenance :execrows
@@ -194,7 +127,7 @@ func (q *Queries) RemoveGalleryProvenance(ctx context.Context, arg RemoveGallery
 
 const updateGalleryMetadata = `-- name: UpdateGalleryMetadata :one
 UPDATE gallery_images SET author_name=$3,source_url=$4,updated_at=clock_timestamp()
-WHERE gallery_images.user_id=$1 AND gallery_images.id=$2
+WHERE trash_id IS NULL AND pending_since IS NULL AND gallery_images.user_id=$1 AND gallery_images.id=$2
 RETURNING gallery_images.id,folder_id,author_name,source_url,source_host,updated_at,
     ARRAY(SELECT t.tag_id FROM gallery_image_tags t WHERE t.user_id=$1 AND t.image_id=$2 ORDER BY t.tag_id)::uuid[] AS tag_ids
 `

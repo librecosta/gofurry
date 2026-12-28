@@ -175,6 +175,18 @@ type userHandler func(fiber.Ctx, context.Context, *dbgen.Queries, uuid.UUID) (an
 // lifecycle and session locks. Send the response only after a successful commit.
 func (s *Service) WithUser(handler userHandler) fiber.Handler { return s.withUser(handler, false) }
 
+// WithGalleryChange refreshes the plan and invalidates paginated manifests
+// in the same account transaction as a change to visible resources.
+func (s *Service) WithGalleryChange(handler userHandler) fiber.Handler {
+	return s.WithUser(func(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, id uuid.UUID) (any, error) {
+		result, err := handler(c, ctx, q, id)
+		if err == nil && c.Response().StatusCode() < 400 {
+			err = q.ReviewRetention(ctx, dbgen.ReviewRetentionParams{Owner: id, ForceReview: true})
+		}
+		return result, err
+	})
+}
+
 // WithGalleryStart rate limits attempts before taking the account lock.
 func (s *Service) WithGalleryStart(handler userHandler) fiber.Handler {
 	return s.withUser(handler, true)
@@ -192,6 +204,9 @@ func (s *Service) withUser(handler userHandler, galleryStart bool) fiber.Handler
 			// A foreground read may have been dispatched by a tab from a previous login.
 			if supplied := c.Get("X-GoFurry-Session"); c.Method() == "GET" && supplied != "" && supplied != tag {
 				return nil, errBusy
+			}
+			if err := q.ReviewRetention(ctx, dbgen.ReviewRetentionParams{Owner: a.ID}); err != nil {
+				return nil, err
 			}
 			return handler(c, ctx, q, a.ID)
 		})

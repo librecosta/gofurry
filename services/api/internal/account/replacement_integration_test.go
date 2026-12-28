@@ -97,6 +97,8 @@ func TestGalleryReplacement(t *testing.T) {
 	next := a.call(t, "POST", "/uploads", replacement(shrink, "f", 501), 200, "")
 	a.call(t, "DELETE", path, "", 204, "")
 	a.call(t, "POST", "/uploads/"+next.Upload+"/complete", receiptBody(next, nil), 409, "upload_inactive")
+	a.space(t, 2e9, 2e9-1000, 0)
+	a.emptyTrash(t)
 	a.space(t, 2e9, 2e9-1500, 0)
 }
 

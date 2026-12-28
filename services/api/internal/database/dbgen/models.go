@@ -158,13 +158,17 @@ type GalleryCleanup struct {
 }
 
 type GalleryFolder struct {
-	ID        uuid.UUID          `json:"id"`
-	UserID    uuid.UUID          `json:"user_id"`
-	ParentID  *uuid.UUID         `json:"parent_id"`
-	Name      string             `json:"name"`
-	CreatedAt pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
-	SortOrder int64              `json:"sort_order"`
+	ID          uuid.UUID          `json:"id"`
+	UserID      uuid.UUID          `json:"user_id"`
+	ParentID    *uuid.UUID         `json:"parent_id"`
+	Name        string             `json:"name"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
+	SortOrder   int64              `json:"sort_order"`
+	TrashID     *uuid.UUID         `json:"trash_id"`
+	DeletedAt   pgtype.Timestamptz `json:"deleted_at"`
+	Origin      []byte             `json:"origin"`
+	RebuiltFrom *uuid.UUID         `json:"rebuilt_from"`
 }
 
 type GalleryImage struct {
@@ -184,6 +188,10 @@ type GalleryImage struct {
 	Protected        bool               `json:"protected"`
 	TakenAt          pgtype.Timestamptz `json:"taken_at"`
 	CameraLocal      bool               `json:"camera_local"`
+	TrashID          *uuid.UUID         `json:"trash_id"`
+	DeletedAt        pgtype.Timestamptz `json:"deleted_at"`
+	Origin           []byte             `json:"origin"`
+	PendingSince     pgtype.Timestamptz `json:"pending_since"`
 }
 
 type GalleryImageTag struct {
@@ -1238,6 +1246,7 @@ type StorageOverage struct {
 	UserID    uuid.UUID          `json:"user_id"`
 	StartedAt pgtype.Timestamptz `json:"started_at"`
 	EndedAt   pgtype.Timestamptz `json:"ended_at"`
+	ReviewAt  pgtype.Timestamptz `json:"review_at"`
 }
 
 type StoragePolicy struct {
@@ -1248,9 +1257,15 @@ type StoragePolicy struct {
 }
 
 type StorageReminder struct {
-	EpisodeID uuid.UUID          `json:"episode_id"`
-	DayNumber int16              `json:"day_number"`
-	DueAt     pgtype.Timestamptz `json:"due_at"`
+	EpisodeID     uuid.UUID          `json:"episode_id"`
+	DayNumber     int16              `json:"day_number"`
+	DueAt         pgtype.Timestamptz `json:"due_at"`
+	VisibleAt     pgtype.Timestamptz `json:"visible_at"`
+	CancelledAt   pgtype.Timestamptz `json:"cancelled_at"`
+	EmailSentAt   pgtype.Timestamptz `json:"email_sent_at"`
+	RetryAt       pgtype.Timestamptz `json:"retry_at"`
+	Attempts      int32              `json:"attempts"`
+	BlockedReason pgtype.Text        `json:"blocked_reason"`
 }
 
 type TaxonomyConversion struct {
@@ -1284,13 +1299,14 @@ type UserSession struct {
 }
 
 type UserStorage struct {
-	UserID        uuid.UUID          `json:"user_id"`
-	UsedBytes     int64              `json:"used_bytes"`
-	ReservedBytes int64              `json:"reserved_bytes"`
-	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
-	UploadWeek    pgtype.Timestamptz `json:"upload_week"`
-	UploadedBytes int64              `json:"uploaded_bytes"`
-	UploadedFiles int64              `json:"uploaded_files"`
+	UserID         uuid.UUID          `json:"user_id"`
+	UsedBytes      int64              `json:"used_bytes"`
+	ReservedBytes  int64              `json:"reserved_bytes"`
+	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
+	UploadWeek     pgtype.Timestamptz `json:"upload_week"`
+	UploadedBytes  int64              `json:"uploaded_bytes"`
+	UploadedFiles  int64              `json:"uploaded_files"`
+	GalleryVersion int64              `json:"gallery_version"`
 }
 
 type WallpaperAuditLog struct {

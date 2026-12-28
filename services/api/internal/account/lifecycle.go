@@ -195,6 +195,33 @@ func (s *Service) reconcileStorage(ctx context.Context) error {
 	return nil
 }
 
+// The only automatic purge is user trash. Over-quota reviews never
+// authorize deletion, even after the last reminder becomes due.
+func (s *Service) maintainRetention(ctx context.Context) error {
+	ids, err := dbgen.New(s.pool).RetentionOwners(ctx)
+	if err != nil {
+		return err
+	}
+	var result error
+	for _, id := range ids {
+		if err := s.locked(ctx, id, false, func(q *dbgen.Queries, a dbgen.AccountLifecycle) error {
+			if a.CloseAt.Valid || a.State != "active" {
+				return nil
+			}
+			if s.galleryEnvironment != "" {
+				_, err := q.GalleryChange(ctx, dbgen.GalleryChangeParams{Owner: id, Environment: s.galleryEnvironment, Payload: []byte(`{"action":"expire"}`)})
+				if err != nil {
+					return err
+				}
+			}
+			return q.ReviewRetention(ctx, dbgen.ReviewRetentionParams{Owner: id, ForceReview: true})
+		}); err != nil {
+			result = errors.Join(result, err)
+		}
+	}
+	return result
+}
+
 func (s *Service) Run(ctx context.Context, log zerolog.Logger) {
 	timer := time.NewTicker(time.Minute)
 	defer timer.Stop()
@@ -207,7 +234,7 @@ func (s *Service) Run(ctx context.Context, log zerolog.Logger) {
 		}
 		cancel()
 		work, stop := context.WithTimeout(ctx, 20*time.Second)
-		if err := errors.Join(q.ExpireSessions(work), q.ReleaseFences(work), s.maintain(work), s.expireGallery(work), s.reconcileStorage(work)); err != nil && ctx.Err() == nil {
+		if err := errors.Join(q.ExpireSessions(work), q.ReleaseFences(work), s.maintain(work), s.expireGallery(work), s.reconcileStorage(work), s.maintainRetention(work)); err != nil && ctx.Err() == nil {
 			log.Warn().Msg("account maintenance deferred")
 		}
 		stop()

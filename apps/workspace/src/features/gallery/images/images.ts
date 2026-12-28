@@ -327,12 +327,7 @@ export function useImages(
       else if (!loading) void load({ cursor: page.next_cursor, step: 1 })
     }
   }
-  async function update(
-    path: string,
-    method: 'PATCH' | 'POST' | 'DELETE',
-    data?: object,
-    deleted: string[] = [],
-  ) {
+  async function update(path: string, method: 'PATCH' | 'POST', data?: object) {
     if (!tag || writing.current) throw new AccountError(409, 'gallery_changed')
     const op = new AbortController()
     writing.current = op
@@ -354,13 +349,8 @@ export function useImages(
         }))
         if (!filtered && previous.current.queryKey === queryKey) return
       }
-      if (deleted.length || (data && ('folder_id' in data || ('action' in data && data.action === 'move'))))
+      if (data && ('folder_id' in data || ('action' in data && data.action === 'move')))
         gallery.refreshUsage()
-      if (deleted.length) {
-        for (const id of deleted) links.forget(id)
-        setPage(prev => ({ ...prev, images: prev.images.filter(row => !deleted.includes(row.id)) }))
-        refresh()
-      }
       reload()
     } finally {
       writing.current = null
@@ -414,22 +404,14 @@ export function useImages(
   }
   // Leaving the viewer does not cancel a committed mutation. Leaving the
   // account or folder cancels its local continuation.
-  async function change(image: Picture, target: string | null | undefined) {
+  async function change(image: Picture, target: string | null) {
     if (target === image.folder_id) {
       select(undefined)
       return
     }
-    const remove = target === undefined
-    if (remove)
-      await update(
-        image.id + '?expected_updated_at=' + encodeURIComponent(image.updated_at),
-        'DELETE',
-        undefined,
-        [image.id],
-      )
-    else await update(image.id, 'PATCH', { folder_id: target, expected_updated_at: image.updated_at })
+    await update(image.id, 'PATCH', { folder_id: target, expected_updated_at: image.updated_at })
     show(active => (active === image.id ? undefined : active))
-    if (!remove) setNotice('moved')
+    setNotice('moved')
   }
   return {
     queue,
@@ -477,7 +459,18 @@ export function useImages(
     activate,
     select,
     step,
-    change,
+    removed(ids: string[]) {
+      for (const id of ids) links.forget(id)
+      if (ids.length) {
+        if (selection.rows.every(row => ids.includes(row.id))) selection.reset()
+        show(undefined)
+        activate(undefined)
+        setPage(prev => ({ ...prev, images: prev.images.filter(r => !ids.includes(r.id)) }))
+      }
+      gallery.refreshUsage()
+      refresh()
+      reload()
+    },
     protect,
     moveImages,
     load: () => load(last.current, true),

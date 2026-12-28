@@ -308,6 +308,8 @@ test('desktop rail keeps its geometry and preference across routes, refresh and 
   await page.keyboard.press('Shift+Tab')
   await expect(page.getByRole('link', { name: 'Workspace settings' })).toBeFocused()
   await page.keyboard.press('Shift+Tab')
+  await expect(sidebar.getByRole('link',{name:'Trash'})).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
   await expect(gallery).toBeFocused()
   await expect(page.getByRole('tooltip')).toHaveText('Private gallery')
   await page.keyboard.press('Escape')
@@ -653,8 +655,8 @@ test('storage sign-in, retry and account replacement only request the summary', 
   const main = page.getByRole('main')
   for (const value of [
     '2.02 GB / 2 GB',
-    '250 MB / 10 GB',
-    '25 / 2,000',
+    '9.75 GB / 10 GB',
+    '1,974 / 2,000',
     'Next reset',
     '50 MB / 2 GB',
     '1.5 MB',
@@ -675,6 +677,8 @@ test('storage sign-in, retry and account replacement only request the summary', 
   await expect.poll(() => attempts).toBe(3)
   await expect(main).not.toContainText('1,234')
   expect(traffic).toEqual(['storage', 'storage', 'storage'])
+  await expect(main.getByRole('meter',{name:'Remaining upload volume'})).toHaveAttribute('aria-valuenow','9748500000')
+  await expect(main.getByRole('meter',{name:'Remaining uploads'})).toHaveAttribute('aria-valuenow','1974')
   await expect(main.getByRole('link')).toHaveCount(0)
   await expect(main.getByRole('button', { name: 'Restore defaults' })).toHaveCount(0)
   expect(await page.evaluate(() => localStorage.getItem('gofurry.workspace.gallery.imageSort'))).toBe(
@@ -682,10 +686,8 @@ test('storage sign-in, retry and account replacement only request the summary', 
   )
   await page.getByRole('link', { name: 'Data management' }).click()
   await expect(main.getByText('Over storage limit')).toBeVisible()
-  await expect(main.getByRole('link', { name: 'Manage protected images' })).toHaveAttribute(
-    'href',
-    '/workspace/gallery/?protected=true',
-  )
+  await expect(main.getByRole('link',{name:'Manage protected images'})).toHaveCount(0)
+  await expect(main.getByRole('meter',{name:'Protected storage'})).toHaveAttribute('aria-valuenow','50000000')
   await expect(main.getByRole('button', { name: 'Restore defaults' })).toHaveCount(0)
 })
 
@@ -697,7 +699,7 @@ test.describe('device settings on touch', () => {
     colorScheme: 'dark',
     reducedMotion: 'reduce',
   })
-  test('data management opens the protected scope on touch in Chinese', async ({ page }) => {
+  test('protected meter and direct protected scope work on touch in Chinese', async ({ page }) => {
     await page.addInitScript(() => {
       localStorage.setItem('gofurry.cookieNotice', 'seen')
       localStorage.setItem('gofurry.workspace.locale', 'zh')
@@ -718,7 +720,9 @@ test.describe('device settings on touch', () => {
     await expect(page.getByRole('main')).toContainText('2 GB / 2 GB')
     await expect(page.getByRole('main')).not.toContainText('存储空间已超额')
     const images = page.waitForRequest(r => r.url().includes('/gallery/images?'))
-    await page.getByRole('link', { name: '管理优先保留的图片' }).tap()
+    await expect(page.getByRole('link',{name:'管理优先保留的图片'})).toHaveCount(0)
+    await expect(page.getByRole('meter',{name:'已保护容量'})).toHaveAttribute('aria-valuenow','2000000000')
+    await page.goto('/workspace/gallery/?protected=true')
     expect(new URL((await images).url()).searchParams.get('protected')).toBe('true')
     await expect(page.getByRole('main')).toContainText('仅显示优先保留的图片')
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
@@ -753,4 +757,268 @@ test.describe('device settings on touch', () => {
     await button(page, '恢复默认').tap()
     await expect(page.getByRole('radio', { name: '连续滚动' })).toBeChecked()
   })
+})
+
+test('trash keeps owner-only previews, folder navigation, restore and a guarded purge', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 820 })
+  await page.addInitScript(() => localStorage.setItem('gofurry.cookieNotice', 'seen'))
+  await page.route(me, r => r.fulfill({ json: profile }))
+  const folder = {
+    id: 'one',
+    name: '旅行',
+    kind: 'folder',
+    path: [],
+    trash_id: 'batch',
+    deleted_at: '2026-12-23T00:00:00Z',
+  }
+  const photo = {
+    ...folder,
+    kind: 'image',
+    id: 'two',
+    content_id: 'new',
+    name: '海边.png',
+    path: [folder],
+    protected: true,
+    bytes: 45,
+  }
+  const operations: string[] = []
+  let restored = false,
+    empty = false
+  await page.route('**/gallery/images/manifest', r => {
+    const req = r.request().postDataJSON()
+    expect(req.scope).toBe('trash')
+    const items = empty ? [] : req.parent_id ? (restored ? [] : [photo]) : [folder]
+    return r.fulfill({ json: { items } })
+  })
+  await page.route('**/gallery/images/two/access?*', r => {
+    const qp = new URL(r.request().url()).searchParams
+    expect(qp.get('scope')).toBe('trash')
+    expect(qp.get('content_id')).toBe('new')
+    return r.fulfill({ json: { url: 'https://edge-dev.gofurry.com/v1/gallery/new/thumbnail' } })
+  })
+  await page.route('https://edge-dev.gofurry.com/**', r =>
+    r.fulfill({ path: '../../services/edge/tests/images/still.png' }),
+  )
+  await page.route('**/gallery/images/lifecycle', r => {
+    const req = r.request().postDataJSON()
+    if (req.preview)
+      return r.fulfill({ json: { snapshot: 'bound', folders: 1, image_count: 0, protected: 0, bytes: 0 } })
+    operations.push(req.action)
+    if (req.action === 'restore') {
+      expect(req.image_ids).toEqual(['two'])
+      restored = true
+    }
+    if (req.action === 'empty') {
+      expect(req.snapshot).toBe('bound')
+      empty = true
+    }
+    return r.fulfill({ json: {} })
+  })
+  await page.goto('/workspace/trash/')
+  const main = page.getByRole('main')
+  await main.getByRole('button', { name: /^旅行/ }).click()
+  await expect(main.getByText('海边.png')).toBeVisible()
+  await expect
+    .poll(() => main.locator('img').evaluate((el: HTMLImageElement) => el.naturalWidth))
+    .toBeGreaterThan(0)
+  await main.getByRole('checkbox', { name: '海边.png' }).check()
+  await button(page, 'Restore').click()
+  await expect(main.getByText('No items')).toBeVisible()
+  await main.getByRole('link', { name: 'Trash' }).click()
+  await button(page, 'Empty trash').click()
+  await expect(page.getByRole('alertdialog')).toContainText('cannot be undone')
+  await expect(page.getByRole('alertdialog').getByRole('button', { name: 'Empty trash' })).toBeEnabled()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('alertdialog')).toHaveCount(0)
+  expect(operations).toEqual(['restore'])
+  await button(page, 'Empty trash').click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Empty trash' }).click()
+  await expect(main.getByText('Trash is empty')).toBeVisible()
+  expect(operations).toEqual(['restore', 'empty'])
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
+
+test('weekly meters drain, protection fills and metadata export excludes trash by default', async ({
+  page,
+}) => {
+  await page.route(me, r => r.fulfill({ json: profile }))
+  const summary = {
+    limit_bytes: 2e9,
+    used_bytes: 0,
+    reserved_bytes: 0,
+    available_bytes: 2e9,
+    trash_count: 0,
+    weekly_bytes: 1e10,
+    weekly_files: 2000,
+    uploaded_bytes: 0,
+    uploaded_files: 0,
+    pending_bytes: 0,
+    pending_files: 0,
+    protected_bytes: 0,
+    protected_limit: 2e9,
+    protected_files: 0,
+    next_reset: '2030-01-07T00:00:00Z',
+    total_count: 0,
+    folder_count: 0,
+    total_bytes: 0,
+    tag_count: 0,
+  }
+  await page.route('**/gallery/storage?summary=true', r => r.fulfill({ json: summary }))
+  await page.goto('/workspace/settings/storage/')
+  const meter = (name: string) => page.getByRole('meter', { name, exact: true })
+  await expect(meter('Remaining upload volume')).toHaveAttribute('aria-valuenow', '10000000000')
+  await expect(meter('Remaining uploads')).toHaveAttribute('data-tone', 'normal')
+  await expect(meter('Protected storage')).toHaveAttribute('aria-valuenow', '0')
+  Object.assign(summary, {
+    uploaded_bytes: 1e10 - 1,
+    pending_bytes: 1,
+    uploaded_files: 2001,
+    protected_bytes: 1e9,
+  })
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(meter('Remaining upload volume')).toHaveAttribute('aria-valuenow', '0')
+  await expect(meter('Remaining uploads')).toHaveAttribute('aria-valuenow', '0')
+  await expect(meter('Protected storage')).toHaveAttribute('aria-valuenow', '1000000000')
+  await page.route('**/gallery/images/manifest', r => {
+    expect(r.request().postDataJSON()).toEqual({ scope: 'all', include_trash: false })
+    return r.fulfill({
+      json: {
+        count: 1,
+        bytes: 3,
+        items: [{ kind: 'image', path: [], id: 'one', name: '山.jpg', bytes: 3, content_id: 'c' }],
+      },
+    })
+  })
+  await page.goto('/workspace/settings/data/')
+  await button(page, 'Export metadata only').click()
+  const file = page.waitForEvent('download')
+  await button(page, 'Download JSON').click()
+  const download = await file
+  expect(download.suggestedFilename()).toBe('manifest-0001.json')
+  const { readFile } = await import('node:fs/promises')
+  const json = JSON.parse(await readFile(await download.path(), 'utf8'))
+  expect(json[0].export_path).toBe('山~one.jpg')
+})
+
+test('directory export cancels, resumes the failed entry and stops on a changed manifest', async ({
+  page,
+}) => {
+  await page.route(me, r => r.fulfill({ json: profile }))
+  await page.route('**/gallery/storage?summary=true', r =>
+    r.fulfill({ json: { protected_bytes: 0, protected_files: 0, protected_limit: 2e9 } }),
+  )
+  await page.addInitScript(() => {
+    const saved: string[] = []
+    const directory = {
+      getDirectoryHandle: async () => directory,
+      getFileHandle: async (name: string) => ({
+        createWritable: async () => ({
+          write: async (data: Uint8Array) => {
+            if (!data.length) throw Error('empty chunk')
+          },
+          close: async () => saved.push(name),
+          abort: async () => {},
+        }),
+      }),
+    }
+    Object.assign(window, { showDirectoryPicker: async () => directory, saved })
+  })
+  const entry = (id: string) => ({
+    kind: 'image',
+    id,
+    name: id + '.jpg',
+    content_id: 'v-' + id,
+    bytes: 3,
+    path: [],
+  })
+  await page.route('**/gallery/images/manifest', r => {
+    const data = r.request().postDataJSON()
+    expect(data.include_trash).toBe(true)
+    return r.fulfill({
+      json: data.after
+        ? { revision: '2', items: [entry('c')] }
+        : { count: 3, bytes: 9, revision: '1', items: [entry('a'), entry('b')], next: 'b' },
+    })
+  })
+  const grants: string[] = []
+  await page.route('**/images/*/access?*', r => {
+    const id = new URL(r.request().url()).pathname.split('/')[5]
+    grants.push(id)
+    return r.fulfill({ json: { url: 'https://edge-dev.gofurry.com/v1/gallery/' + id + '/original' } })
+  })
+  let release!: () => void
+  const hold = new Promise<void>(resolve => (release = resolve))
+  await page.route('https://edge-dev.gofurry.com/**', async r => {
+    if (grants.length === 2) await hold
+    return r.fulfill({ body: Buffer.from([1, 2, 3]), headers: { 'Access-Control-Allow-Origin': '*' } })
+  })
+  await page.goto('/workspace/settings/data/')
+  await page.getByRole('checkbox', { name: 'Include trash' }).check()
+  await button(page, 'Export all data').click()
+  await button(page, 'Save to folder').click()
+  await expect.poll(() => grants).toEqual(['a', 'b'])
+  await button(page, 'Stop').click()
+  release()
+  await button(page, 'Resume').click()
+  await expect(page.getByRole('alert')).toContainText('Export interrupted')
+  expect(grants).toEqual(['a', 'b', 'b'])
+  expect(await page.evaluate(() => Reflect.get(window, 'saved'))).toEqual([
+    'a~a.jpg',
+    'b~b.jpg',
+    'manifest-0001.json',
+  ])
+})
+
+test('overage view exposes the current plan without enabling removal', async ({ page }) => {
+  await page.route(me, r => r.fulfill({ json: profile }))
+  await page.addInitScript(() => localStorage.setItem('gofurry.cookieNotice', 'seen'))
+  let protectedImage = false
+  await page.route('**/gallery/storage?summary=true', r =>
+    r.fulfill({
+      json: {
+        protected_bytes: protectedImage ? 123 : 0,
+        protected_files: protectedImage ? 1 : 0,
+        protected_limit: 2e9,
+        used_bytes: 2e9 + 1,
+        limit_bytes: 2e9,
+        over_since: '2026-01-01T00:00:00Z',
+        pending_phase: true,
+        notice_day: 203,
+        earliest_review: '2026-09-30T00:00:00Z',
+        plan_count: protectedImage ? 0 : 1,
+        plan_bytes: 123,
+      },
+    }),
+  )
+  await page.route('**/gallery/images/manifest', r =>
+    r.fulfill({
+      json: {
+        items: protectedImage
+          ? []
+          : [
+              {
+                id: 'original',
+                content_id: 'new',
+                kind: 'image',
+                path: [],
+                name: '冬.png',
+                bytes: 123,
+                pending_since: '2026-08-01T00:00:00Z',
+              },
+            ],
+      },
+    }),
+  )
+  await page.route('**/gallery/images/protection', r => {
+    expect(r.request().postDataJSON()).toMatchObject({ protected: true, image_ids: ['original'] })
+    protectedImage = true
+    return r.fulfill({ json: { changed: 1 } })
+  })
+  await page.goto('/workspace/settings/data/')
+  await expect(page.getByText(/Automatic removal is off/)).toBeVisible()
+  await button(page, 'View affected images').click()
+  await page.getByRole('checkbox', { name: '冬.png' }).check()
+  await button(page, 'Protect').click()
+  await expect(button(page, 'View affected images')).toHaveCount(0)
+  await expect(page.getByRole('meter', { name: 'Protected storage' })).toHaveAttribute('aria-valuenow', '123')
 })

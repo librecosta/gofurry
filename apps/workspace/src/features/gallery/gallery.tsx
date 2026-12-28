@@ -196,12 +196,48 @@ function Resources({
         e.defaultPrevented ||
         e.isComposing ||
         !(e.target instanceof HTMLElement) ||
-        !d.main.current?.contains(e.target) ||
-        e.target.closest('input,textarea,[contenteditable],form,[aria-haspopup=menu][aria-expanded=true]') ||
+        // Expanded tree branches can also own context menus.
+        e.target.closest(
+          'input,textarea,[contenteditable],form,[aria-haspopup=menu][aria-expanded=true]:not([role=treeitem])',
+        ) ||
         document.querySelector('[role=dialog],[role=alertdialog],[role=menu],[role=listbox]')
       )
         return
-      if (e.key === 'Escape') {
+      const inside = d.main.current?.contains(e.target)
+      if (!inside) {
+        if (
+          e.key === 'Delete' &&
+          e.shiftKey &&
+          !e.repeat &&
+          !e.altKey &&
+          !e.ctrlKey &&
+          !e.metaKey &&
+          e.target.matches('[role=treeitem]')
+        ) {
+          const id = e.target.closest<HTMLElement>('[data-tree-id]')?.dataset.treeId
+          const folder = id && gallery.tree.byId.get(id)
+          if (folder) {
+            e.preventDefault()
+            gallery.open({ kind: 'destroy', folder })
+          }
+        }
+        return
+      }
+      if (e.key === 'Delete' && e.shiftKey && !e.repeat && !e.altKey && !e.ctrlKey && !e.metaKey) {
+        const folder = gallery.tree.byId.get(
+          e.target.closest<HTMLElement>('[data-directory]')?.dataset.directory ?? '',
+        )
+        const image = page.images.find(
+          r => r.id === (e.target as HTMLElement).closest<HTMLElement>('[data-photo]')?.dataset.photo,
+        )
+        if (folder) gallery.open({ kind: 'destroy', folder })
+        else if (collection.selection.rows.length && collection.selection.rows.length <= 100)
+          ops.command('destroy')
+        else if (collection.selection.rows.length) return
+        else if (image) ops.command('destroy', image)
+        else return
+        e.preventDefault()
+      } else if (e.key === 'Escape') {
         if (collection.selection.active) {
           collection.selection.reset()
           if (tools.current?.contains(e.target))
@@ -304,6 +340,18 @@ function Resources({
         target={page.images.find(row => row.id === target)}
         clear={() => setTarget(undefined)}
       />
+      {gallery.action && !('place' in gallery.action) && (
+        <FolderDialog
+          refresh={() => {
+            collection.selection.reset()
+            collection.activate(undefined)
+            collection.reload()
+            void queue?.refresh()
+          }}
+          gallery={gallery}
+          locale={locale}
+        />
+      )}
       {ops.dialogs}
       {collection.index >= 0 && <Viewer {...props} image={page.images[collection.index]} />}
     </>
@@ -355,7 +403,6 @@ export function Gallery({ scrollBehavior, ...props }: Props & { scrollBehavior: 
         )}
         {entry.portal}
       </main>
-      {gallery.action && !('place' in gallery.action) && <FolderDialog gallery={gallery} locale={locale} />}
     </>
   )
 }

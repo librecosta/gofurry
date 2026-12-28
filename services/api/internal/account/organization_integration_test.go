@@ -188,7 +188,8 @@ func TestGalleryBatch(t *testing.T) {
 		}
 	}
 	check(folder)
-	a.call(t, "DELETE", folderPath+"/"+folder, "", 409, "folder_not_empty")
+	a.call(t, "DELETE", folderPath+"/"+folder, "", 204, "")
+	a.call(t, "POST", lifecycle, payload(map[string]any{"action": "restore", "folder_ids": []string{folder}}), 200, "")
 	send(move(nil), 204, "")
 	check("root")
 	a.space(t, 2_000_000_000, 2400, 0)
@@ -204,11 +205,11 @@ func TestGalleryBatch(t *testing.T) {
 		}
 	}
 	set(0)
-	send(batch("delete", ids), 503, "gallery_unavailable")
+	a.destroy(t, ids, 503)
 	check("root")
 	count(0)
 	set(2400)
-	send(batch("delete", ids), 204, "")
+	a.destroy(t, ids, 200)
 	send(batch("delete", ids), 404, "image_not_found")
 	count(2)
 	for _, r := range []intentResult{x, y} {
@@ -307,7 +308,8 @@ func TestGalleryBatchRaces(t *testing.T) {
 	folder := a.call(t, "POST", folderPath, `{"name":"one"}`, 200, "").ID
 	move := payload(map[string]any{"action": "move", "image_ids": ids, "folder_id": folder})
 	left, right = race(move, "DELETE", folderPath+"/"+folder, "")
-	check(left == 204 && right == 409 || left == 404 && right == 204, left, right)
+	check((left == 204 || left == 404) && right == 204, left, right)
+	a.call(t, "POST", lifecycle, payload(map[string]any{"action": "restore", "folder_ids": []string{folder}}), 200, "")
 	old := a.call(t, "GET", "/images", "", 200, "").Images
 	versions := map[string]any{}
 	for _, row := range old {
@@ -318,10 +320,14 @@ func TestGalleryBatchRaces(t *testing.T) {
 	a.call(t, "POST", path, batch("add_tags", ids, tag), 204, "")
 	left, right = race(batch("delete", ids), "DELETE", "/tags/"+tag, "")
 	check(left == 204 && right == 204, left, right)
+	a.space(t, 2e9, 2400, 0)
+	a.emptyTrash(t)
 	a.space(t, 2_000_000_000, 0, 0)
 	ids = []string{a.publish(t, "c", "").Image, a.publish(t, "d", "").Image}
 	left, right = race(batch("delete", ids), "DELETE", "/images/"+ids[1], "")
 	check(left == 204 && right == 404 || left == 404 && right == 204, left, right)
+	a.space(t, 2e9, 2400, 0)
+	a.emptyTrash(t)
 	if left == 404 {
 		a.space(t, 2_000_000_000, 1200, 0)
 	} else {

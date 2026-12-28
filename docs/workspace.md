@@ -47,7 +47,7 @@ Motion uses static grid and list covers. `gofurry.workspace.gallery.playback` de
 
 Open Photography in the image Inspector to read a bounded prefix of the original. Location is collapsed. View all metadata requests the original on demand for searchable fields. Replace original compares one candidate with current content before submission. Clean metadata accepts one image or the current batch. It irreversibly updates stored originals, with a full weekly charge per changed file. Failed jobs keep their current content and can be retried individually.
 
-Use Ctrl/Cmd-click to toggle selection or Shift-click for a range. On any device, Select switches from preview to selection. Select this page applies to the current numbered page and turning the page clears selection. In continuous mode, Select all loaded images excludes future batches. Selection follows image IDs across appended pages and resets on a new query, folder or login. Move, delete or add/remove tags on at most 100 images at once. Reduce larger selections before submitting. Deletion requires confirmation and refreshes capacity. A conflicting edit requires a refresh before retrying.
+Use Ctrl/Cmd-click to toggle selection or Shift-click for a range. On any device, Select switches from preview to selection. Select this page applies to the current numbered page and turning the page clears selection. In continuous mode, Select all loaded images excludes future batches. Selection follows image IDs across appended pages and resets on a new query, folder or login. Move, delete or add/remove tags on at most 100 images at once. Reduce larger selections before submitting. An ordinary single-image deletion offers Undo. Protected images, batches and folders show the impact before confirmation. Shift+Delete on a focused resource or selection requires explicit confirmation to bypass trash. A conflicting edit requires a refresh before retrying.
 
 ### Private API
 
@@ -58,7 +58,7 @@ The [folder handlers](../services/api/internal/gallery/folders.go) run under the
 | GET | `/api/v1/gallery/folders` | Returns `folders` in saved sibling order and, with storage enabled, `usage` grouped by folder. Pass `structure_only=true` to omit counts on structural refresh. |
 | POST | `/api/v1/gallery/folders` | Send `name` and optional `parent_id` (UUID or null). Appends after the last sibling and returns the saved folder. |
 | PATCH | `/api/v1/gallery/folders/{id}` | Send at least one of `name` and `parent_id`. Omission keeps the parent. Null moves to root. With an explicit parent, optionally include either `before_id` or `after_id` naming a sibling in that destination. Returns the saved folder. |
-| DELETE | `/api/v1/gallery/folders/{id}` | No body. Deletes the entire subtree atomically and returns 204. Confirm the affected descendants before sending. |
+| DELETE | `/api/v1/gallery/folders/{id}` | No body. Moves the entire active subtree to trash atomically and returns 204. Confirm the affected descendants before sending. |
 
 A plain parent change appends. A rename or unchanged parent without a sibling retains position. The client projects a single move, then fetches the authoritative tree. On rejection it restores the old rows and reconciles the snapshot. A stale, missing or foreign sibling returns the same 404 as an unknown folder. Invalid placement fields and self anchors return 400.
 
@@ -72,7 +72,7 @@ Invalid input returns 400 (`invalid_request`, `invalid_folder_name`). Unknown an
 
 [gallery_folders](../services/api/migrations/202612230002_gallery_folders.sql) uses UUIDv7 IDs and references `users.id` (ApplicationAccountID). A composite foreign key keeps parent and child in the same account. The account lifecycle lock serializes validation and writes across sessions. A move checks the proposed ancestors and the height of the entire subtree. Closure blocks access while preserving folders for recovery. Final profile removal cascades to every folder. Refresh the existing [runtime grants](../deploy/database/grants.sql) after migration.
 
-[Gallery storage](gallery-storage.md) defines image metadata, owner-scoped deduplication, quota reservations and upload grants. Folder moves and renames leave keys unchanged. Deleting a subtree cancels its pending uploads and releases reservations. Existing images block deletion with 409 `folder_not_empty` until they are moved or deleted.
+[Gallery storage](gallery-storage.md) defines image metadata, owner-scoped deduplication, quota reservations and upload grants. Folder moves and renames leave keys unchanged. Deleting a subtree cancels its pending uploads and releases reservations. Restoration retains content IDs, order and tag associations.
 
 ## Account and preferences
 
@@ -80,11 +80,17 @@ Main and Start link to Workspace from their signed-in menus. One [shared account
 
 The independent [preferences](../apps/workspace/src/i18n/preferences.ts) use `gofurry.workspace.locale` and `gofurry.workspace.theme`. Defaults follow the browser language and system appearance. Keep the pre-paint theme key in sync with [index.html](../apps/workspace/index.html). The shared cookie notice uses the existing site-wide acknowledgement.
 
+### Trash and downloads
+
+Open `/workspace/trash/` from the overview navigation. Search across deleted resources, open folders, or select entries on the current page. Restore uses original ancestors when possible. Permanent removal and emptying trash both confirm the current selection. User trash retains originals and protection for 30 days unless purged sooner. The separate overage plan is managed under Data management.
+
+Use Download selected or Export folder for original files and JSON metadata. Single original download remains available. [Export scopes and file formats](gallery-storage.md#owner-exports) also apply to settings exports.
+
 ### Workspace settings
 
 - `/workspace/settings/` shares appearance, language and scroll behavior with the guest controls.
 - `/workspace/settings/gallery/` and the gallery controls share [local values](../apps/workspace/src/i18n/galleryPreferences.ts). Under `gofurry.workspace.gallery.`, `browseMode` defaults to `continuous` with `pagination` optional. `pageSize` accepts 24, 48 (default) or 96 and applies only to pagination. `imageSort` accepts the [eight list orders](gallery-storage.md#search-and-organization) and defaults to `newest`. Restore defaults affects only the open category. It leaves saved folder positions and uploads intact.
-- `/workspace/settings/storage/` shows authoritative account capacity, reservations, protected storage, resource totals and the weekly upload budget. The next UTC reset appears in local time.
-- `/workspace/settings/data/` shows protected usage and any active overage. Its management link opens `/workspace/gallery/?protected=true` using the normal gallery query, paging and selection controls. Protect or unprotect images from the item menu, selection menu or Inspector. Folder menus act on the current subtree. The [account policy](gallery-storage.md#protection-and-overage) applies across devices. Deleting a protected image still removes it permanently after a warning.
+- `/workspace/settings/storage/` shows authoritative account capacity, reservations, protected storage, active resource totals, trash usage and remaining weekly bytes and files net of reservations. The next UTC reset appears in local time.
+- `/workspace/settings/data/` shows protected usage, exports and any active overage plan. The gallery still accepts `/workspace/gallery/?protected=true` and supports protection in the item menu, selection menu and Inspector. Folder menus act on current contents. The [account policy](gallery-storage.md#protection-and-overage) applies across devices.
 
 Only device preferences enter local storage. The active signed session can keep the last gallery query and position in memory during a settings visit. Changing accounts discards the snapshot.

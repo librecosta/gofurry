@@ -1,9 +1,10 @@
 import { ContentChange } from '../uploads/ContentChange'
-import { retention } from '../protection'
+import { Removal } from '../../resources/Removal'
+import { ExportDialog } from '../../resources/ExportDialog'
 import { useEffect, useId, useRef, useState } from 'react'
 import { AccountError } from '@gofurry/account/client'
 import { Button } from '../../../ui/actions/Actions'
-import { Dialog, ConfirmDialog } from '../../../ui/floating/Dialog'
+import { Dialog } from '../../../ui/floating/Dialog'
 import { TextField } from '../../../ui/fields/TextField'
 import { useToast } from '../../../ui/feedback/Toast'
 import { FolderPicker } from '../folders/FolderPicker'
@@ -11,13 +12,12 @@ import { root } from '../folders/folders'
 import { galleryText } from '../folders/gallery-text'
 import type { Picture, CollectionProps } from '../images/images'
 import { imageText } from '../images/image-text'
-import { bytes } from '../uploads/bytes'
 import { problem } from './organize'
 import { organizeText } from './organize-text'
 import { Failure, ManageTags, TagPicker } from './tags'
 import styles from './Tools.module.scss'
 
-type Kind = 'edit' | 'editTags' | 'move' | 'delete' | 'add_tags' | 'remove_tags'
+type Kind = 'edit' | 'editTags' | 'move' | 'add_tags' | 'remove_tags'
 type Action = { kind: Kind; rows: Picture[]; batch: boolean }
 export function safeSource(value: string) {
   if (/[\s\\]/u.test(value) || !/^https?:\/\//i.test(value)) return false
@@ -30,7 +30,9 @@ export function safeSource(value: string) {
 }
 
 export function useOperations({ collection, locale }: CollectionProps) {
-  const [panel, open] = useState<Action | 'manage' | { kind: 'replace' | 'clean'; rows: Picture[] }>()
+  const [panel, open] = useState<
+    Action | 'manage' | { kind: 'replace' | 'clean' | 'delete' | 'destroy' | 'export'; rows: Picture[] }
+  >()
   const [error, fail] = useState('')
   const [downloading, setDownloading] = useState(false)
   const pending = useRef<AbortController | null>(null)
@@ -68,16 +70,47 @@ export function useOperations({ collection, locale }: CollectionProps) {
     dismiss: () => fail(''),
     manage: () => open('manage'),
     protect: (image: Picture) => void collection.protect(!image.protected, [image]),
-    command: (kind: Kind | 'replace' | 'clean', row?: Picture) => {
+    command: (kind: Kind | 'replace' | 'clean' | 'delete' | 'destroy' | 'export', row?: Picture) => {
       const rows = row ? [row] : collection.selection.rows
-      if (kind === 'replace' || kind === 'clean') open({ kind, rows })
+      if (
+        kind === 'replace' ||
+        kind === 'clean' ||
+        kind === 'destroy' ||
+        kind === 'delete' ||
+        kind === 'export'
+      )
+        open({ kind, rows })
       else open({ kind, rows, batch: !row })
     },
     dialogs:
       panel === 'manage' ? (
         <ManageTags {...props} />
       ) : panel && !('batch' in panel) ? (
-        <ContentChange {...props} rows={panel.rows} clean={panel.kind === 'clean'} />
+        panel.kind === 'export' ? (
+          <ExportDialog
+            tag={collection.gallery.tag!}
+            locale={locale}
+            source={{ scope: 'selected', image_ids: panel.rows.map(r => r.id) }}
+            close={close}
+          />
+        ) : panel.kind === 'destroy' || panel.kind === 'delete' ? (
+          <Removal
+            tag={collection.gallery.tag!}
+            locale={locale}
+            action={panel.kind === 'destroy' ? 'destroy' : 'trash'}
+            targets={{ image_ids: panel.rows.map(r => r.id) }}
+            expected={Object.fromEntries(panel.rows.map(row => [row.id, row.updated_at]))}
+            onRefresh={() => {
+              close()
+              void collection.gallery.load()
+            }}
+            name={panel.rows.length === 1 ? panel.rows[0].original_filename : undefined}
+            close={close}
+            refresh={undo => collection.removed(undo ? [] : panel.rows.map(r => r.id))}
+          />
+        ) : (
+          <ContentChange {...props} rows={panel.rows} clean={panel.kind === 'clean'} />
+        )
       ) : panel ? (
         <Operation {...props} action={panel} />
       ) : null,
@@ -97,8 +130,7 @@ function Operation({
   const text = organizeText[locale],
     labels = galleryText[locale],
     info = imageText[locale]
-  const title =
-    kind === 'editTags' ? info.editTags : kind === 'move' || kind === 'delete' ? labels[kind] : text[kind]
+  const title = kind === 'editTags' ? info.editTags : kind === 'move' ? labels[kind] : text[kind]
   const [author, setAuthor] = useState(image.author_name ?? '')
   const [source, setSource] = useState(image.source_url ?? '')
   const [tags, setTags] = useState(edit ? (image.tag_ids ?? []) : [])
@@ -115,9 +147,7 @@ function Operation({
   const { gallery, selection } = collection
   const pending = busy || creating
   const invalid =
-    kind === 'move'
-      ? !allowed(folder)
-      : kind !== 'delete' && (collection.library.status !== 'ready' || (!edit && !tags.length))
+    kind === 'move' ? !allowed(folder) : collection.library.status !== 'ready' || (!edit && !tags.length)
   async function submit() {
     if (pending || invalid || !rows.length || rows.length > 100) return
     if (!current) return fail(text.conflict)
@@ -136,25 +166,19 @@ function Operation({
           expected_updated_at: image.updated_at,
         })
       } else if (kind === 'move') await collection.moveImages(rows, folder === root ? null : folder, batch)
-      else if (!batch) await collection.change(image, undefined)
       else {
         const ids = rows.map(r => r.id)
-        await collection.update(
-          'batch',
-          'POST',
-          {
-            action: kind,
-            image_ids: ids,
-            expected_updated_at: Object.fromEntries(rows.map(r => [r.id, r.updated_at])),
-            ...(kind === 'delete' ? {} : { tag_ids: tags }),
-          },
-          kind === 'delete' ? ids : [],
-        )
+        await collection.update('batch', 'POST', {
+          action: kind,
+          image_ids: ids,
+          expected_updated_at: Object.fromEntries(rows.map(r => [r.id, r.updated_at])),
+          tag_ids: tags,
+        })
       }
       if (batch) selection.reset()
       if (kind !== 'move')
         toast.show({
-          message: kind === 'delete' ? info.deleted : edit ? info.saved : info.tagged,
+          message: edit ? info.saved : info.tagged,
           tone: 'success',
         })
       close()
@@ -181,31 +205,6 @@ function Operation({
     title,
   }
   const details = batch ? text.count(rows.length) : image.original_filename
-  if (kind === 'delete')
-    return (
-      <ConfirmDialog
-        {...shared}
-        danger
-        disablePointerDismissal
-        cancelLabel={labels.cancel}
-        confirmLabel={labels.delete}
-        pending={busy}
-        onConfirm={submit}
-        description={
-          (rows.some(row => row.protected) ? retention[locale].warning + ' ' : '') +
-          (batch
-            ? text.deleteCount(rows.length) +
-              ' · ' +
-              bytes(
-                rows.reduce((n, r) => n + r.bytes, 0),
-                locale,
-              )
-            : image.original_filename + ' · ' + info.remove)
-        }
-      >
-        <Failure collection={collection} locale={locale} error={error} />
-      </ConfirmDialog>
-    )
   const fieldError = kind === 'edit' && (error === text.invalid_source || error === text.invalid_author)
   return (
     <Dialog

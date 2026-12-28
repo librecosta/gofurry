@@ -15,7 +15,7 @@ import (
 const galleryFolderUsage = `-- name: GalleryFolderUsage :many
 SELECT i.folder_id, count(*) AS total_count, sum(i.original_bytes)::bigint AS total_bytes
 FROM gallery_images i JOIN gallery_uploads u ON u.user_id=i.user_id AND u.content_id=i.content_id
-WHERE i.user_id=$1 AND u.environment=$2 AND u.state='confirmed'
+WHERE i.trash_id IS NULL AND i.pending_since IS NULL AND i.user_id=$1 AND u.environment=$2 AND u.state='confirmed'
 GROUP BY i.folder_id
 `
 
@@ -54,7 +54,7 @@ const galleryImages = `-- name: GalleryImages :one
 WITH matching AS NOT MATERIALIZED (
 SELECT i.id, i.created_at, coalesce(i.taken_at,i.created_at) AS taken, i.original_filename, i.original_bytes FROM gallery_images i
 JOIN gallery_uploads u ON u.content_id=i.content_id AND u.user_id=i.user_id AND u.state='confirmed'
-WHERE i.user_id=$10 AND u.environment=$11
+WHERE i.trash_id IS NULL AND i.pending_since IS NULL AND i.user_id=$10 AND u.environment=$11
     AND (NOT $12::boolean OR i.protected)
     AND ($13::text='all' OR ($13='root' AND i.folder_id IS NULL)
          OR ($13='folder' AND i.folder_id=$14::uuid))
@@ -164,7 +164,7 @@ func (q *Queries) GalleryImages(ctx context.Context, arg GalleryImagesParams) (G
 const galleryOptions = `-- name: GalleryOptions :many
 SELECT DISTINCT (CASE WHEN $1::text='author' THEN i.author_name ELSE i.source_host END)::text AS choice
 FROM gallery_images i JOIN gallery_uploads u ON u.content_id=i.content_id AND u.user_id=i.user_id AND u.state='confirmed'
-WHERE i.user_id=$2 AND u.environment=$3
+WHERE i.trash_id IS NULL AND i.pending_since IS NULL AND i.user_id=$2 AND u.environment=$3
 AND strpos(gallery_fold(CASE WHEN $1='author' THEN i.author_name ELSE i.source_host END),
     gallery_fold($4::text))>0
 ORDER BY choice LIMIT 50
@@ -203,8 +203,8 @@ func (q *Queries) GalleryOptions(ctx context.Context, arg GalleryOptionsParams) 
 }
 
 const galleryPageImages = `-- name: GalleryPageImages :many
-SELECT i.id, i.user_id, i.folder_id, i.original_filename, i.source_url, i.resources, i.original_sha256, i.original_bytes, i.created_at, i.updated_at, i.author_name, i.source_host, i.content_id, i.protected, i.taken_at, i.camera_local FROM unnest($1::uuid[]) WITH ORDINALITY AS page(id, position)
-JOIN gallery_images i ON i.id=page.id AND i.user_id=$2
+SELECT i.id, i.user_id, i.folder_id, i.original_filename, i.source_url, i.resources, i.original_sha256, i.original_bytes, i.created_at, i.updated_at, i.author_name, i.source_host, i.content_id, i.protected, i.taken_at, i.camera_local, i.trash_id, i.deleted_at, i.origin, i.pending_since FROM unnest($1::uuid[]) WITH ORDINALITY AS page(id, position)
+JOIN gallery_images i ON i.id=page.id AND i.trash_id IS NULL AND i.pending_since IS NULL AND i.user_id=$2
 ORDER BY page.position
 `
 
@@ -239,6 +239,10 @@ func (q *Queries) GalleryPageImages(ctx context.Context, arg GalleryPageImagesPa
 			&i.Protected,
 			&i.TakenAt,
 			&i.CameraLocal,
+			&i.TrashID,
+			&i.DeletedAt,
+			&i.Origin,
+			&i.PendingSince,
 		); err != nil {
 			return nil, err
 		}
@@ -252,10 +256,10 @@ func (q *Queries) GalleryPageImages(ctx context.Context, arg GalleryPageImagesPa
 
 const gallerySummary = `-- name: GallerySummary :one
 SELECT count(*) AS total_count, coalesce(sum(i.original_bytes),0)::bigint AS total_bytes,
-    (SELECT count(*) FROM gallery_folders f WHERE f.user_id=$1)::bigint AS folder_count,
+    (SELECT count(*) FROM gallery_folders f WHERE f.trash_id IS NULL AND f.user_id=$1)::bigint AS folder_count,
     (SELECT count(*) FROM gallery_tags t WHERE t.user_id=$1)::bigint AS tag_count
 FROM gallery_images i JOIN gallery_uploads u ON u.user_id=i.user_id AND u.content_id=i.content_id
-WHERE i.user_id=$1 AND u.environment=$2 AND u.state='confirmed'
+WHERE i.trash_id IS NULL AND i.pending_since IS NULL AND i.user_id=$1 AND u.environment=$2 AND u.state='confirmed'
 `
 
 type GallerySummaryParams struct {

@@ -1,5 +1,5 @@
 import { useEffect, useState, type MouseEvent } from 'react'
-import { galleryPath, isWorkspacePage, settingsSection } from './paths'
+import { trashPath, galleryPath, isWorkspacePage, settingsSection } from './paths'
 export { overviewPath, galleryPath } from './paths'
 
 export function follow(event: MouseEvent<HTMLAnchorElement>, close?: () => void) {
@@ -23,7 +23,13 @@ export function follow(event: MouseEvent<HTMLAnchorElement>, close?: () => void)
 
 function route(visited = false) {
   const section = settingsSection(location.pathname)
-  const page = section ? 'settings' : location.pathname === galleryPath ? 'gallery' : 'overview'
+  const page = section
+    ? 'settings'
+    : location.pathname === trashPath
+      ? 'trash'
+      : location.pathname === galleryPath
+        ? 'gallery'
+        : 'overview'
   return { page, section, visited: visited || page === 'gallery' } as const
 }
 export function useRoute() {

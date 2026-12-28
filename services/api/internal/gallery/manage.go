@@ -117,7 +117,7 @@ func (u *Uploader) Batch(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, use
 		if req.Tags != nil || req.Folder != nil {
 			return nil, invalid
 		}
-		return nil, deleteImages(ctx, q, user, req.Images)
+		return nil, u.trash(ctx, q, user, selection{Images: req.Images})
 	case "add_tags", "remove_tags":
 		if req.Folder != nil || len(req.Tags) == 0 {
 			return nil, invalid
@@ -170,50 +170,6 @@ func moveImages(ctx context.Context, q *dbgen.Queries, user uuid.UUID, ids []uui
 	n, err := q.MoveGalleryImages(ctx, dbgen.MoveGalleryImagesParams{UserID: user, Images: ids, FolderID: target})
 	if err == nil && int(n) != len(ids) {
 		return changed
-	}
-	return err
-}
-
-// Each statement covers the complete selection, under one WithUser lock.
-// ClaimGallery can lease paths only after both live references disappear.
-func deleteImages(ctx context.Context, q *dbgen.Queries, user uuid.UUID, ids []uuid.UUID) error {
-	if err := q.CancelReplacements(ctx, dbgen.CancelReplacementsParams{UserID: user, Images: ids}); err != nil {
-		return err
-	}
-	n, err := q.QueueGalleryImages(ctx, dbgen.QueueGalleryImagesParams{UserID: user, Images: ids})
-	if err != nil {
-		return err
-	}
-	if int(n) != len(ids) {
-		return unavailable
-	}
-	sizes, err := q.DeleteGalleryImages(ctx, dbgen.DeleteGalleryImagesParams{UserID: user, Images: ids})
-	if err != nil {
-		return err
-	}
-	if len(sizes) != len(ids) {
-		return unavailable
-	}
-	var total int64
-	contents := make([]uuid.UUID, 0, len(sizes))
-	for _, item := range sizes {
-		contents = append(contents, item.ContentID)
-		size := item.OriginalBytes
-		if size <= 0 || size > originalLimit {
-			return unavailable
-		}
-		total += size
-	}
-	n, err = q.RemoveGalleryProvenance(ctx, dbgen.RemoveGalleryProvenanceParams{UserID: user, Contents: contents})
-	if err != nil {
-		return err
-	}
-	if int(n) != len(ids) {
-		return unavailable
-	}
-	n, err = q.ReleaseGalleryBytes(ctx, dbgen.ReleaseGalleryBytesParams{Owner: user, Amount: total})
-	if err == nil && n != 1 {
-		return unavailable
 	}
 	return err
 }

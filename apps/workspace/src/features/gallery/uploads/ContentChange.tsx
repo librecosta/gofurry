@@ -4,7 +4,7 @@ import { Button } from '../../../ui/actions/Actions'
 import { SignedImage } from '../images/signed-image'
 import type { Picture, CollectionProps } from '../images/images'
 import { useGalleryPreferences } from '../../../i18n/galleryPreferences'
-import { bytes } from './bytes'
+import { bytes, remaining } from './bytes'
 import { type Privacy, cleanFile } from './privacy'
 import { PrivacyField } from './PrivacyField'
 import { processFile } from './process-file'
@@ -147,8 +147,8 @@ export function ContentChange({
             {space && Number.isFinite(space.weekly_bytes) && (
               <span>
                 {zh ? '本周剩余' : 'Remaining this week'} ·{' '}
-                {bytes(Math.max(0, space.weekly_bytes - space.uploaded_bytes - space.pending_bytes), locale)}{' '}
-                · {Math.max(0, space.weekly_files - space.uploaded_files - space.pending_files)}
+                {bytes(remaining(space.weekly_bytes, space.uploaded_bytes, space.pending_bytes), locale)} ·{' '}
+                {remaining(space.weekly_files, space.uploaded_files, space.pending_files)}
               </span>
             )}
           </div>

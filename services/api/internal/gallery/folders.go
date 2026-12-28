@@ -46,23 +46,19 @@ func (u *Uploader) List(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, user
 	return result, nil
 }
 
-func Delete(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, user uuid.UUID) (any, error) {
+func (u *Uploader) Delete(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, user uuid.UUID) (any, error) {
 	id, err := uuid.Parse(c.Params("id"))
 	if err != nil || len(c.Body()) != 0 {
 		return nil, invalid
 	}
-	if err := q.CancelGallerySubtree(ctx, dbgen.CancelGallerySubtreeParams{UserID: user, ID: id}); err != nil {
+	exists, err := q.GalleryFolderExists(ctx, dbgen.GalleryFolderExistsParams{UserID: user, ID: id})
+	if err != nil {
 		return nil, err
 	}
-	n, err := q.DeleteGalleryFolder(ctx, dbgen.DeleteGalleryFolderParams{UserID: user, ID: id})
-	var pg *pgconn.PgError
-	if errors.As(err, &pg) && pg.Code == "23503" && pg.TableName == "gallery_images" {
-		return nil, fiber.NewError(409, "folder_not_empty")
-	}
-	if err == nil && n == 0 {
+	if !exists {
 		return nil, missing
 	}
-	return nil, err
+	return nil, u.trash(ctx, q, user, selection{Folders: []uuid.UUID{id}})
 }
 
 func normalize(raw string) (string, error) {

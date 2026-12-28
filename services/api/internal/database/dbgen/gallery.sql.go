@@ -42,26 +42,9 @@ func (q *Queries) CreateGalleryFolder(ctx context.Context, arg CreateGalleryFold
 	return i, err
 }
 
-const deleteGalleryFolder = `-- name: DeleteGalleryFolder :execrows
-DELETE FROM gallery_folders WHERE user_id = $1 AND id = $2
-`
-
-type DeleteGalleryFolderParams struct {
-	UserID uuid.UUID `json:"user_id"`
-	ID     uuid.UUID `json:"id"`
-}
-
-func (q *Queries) DeleteGalleryFolder(ctx context.Context, arg DeleteGalleryFolderParams) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteGalleryFolder, arg.UserID, arg.ID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
 const gallerySiblingOrder = `-- name: GallerySiblingOrder :many
 SELECT id, sort_order FROM gallery_folders
-WHERE user_id = $1 AND parent_id IS NOT DISTINCT FROM $2::uuid
+WHERE trash_id IS NULL AND user_id = $1 AND parent_id IS NOT DISTINCT FROM $2::uuid
 ORDER BY sort_order, id
 `
 
@@ -96,7 +79,7 @@ func (q *Queries) GallerySiblingOrder(ctx context.Context, arg GallerySiblingOrd
 }
 
 const listGalleryFolders = `-- name: ListGalleryFolders :many
-SELECT id, parent_id, name FROM gallery_folders WHERE user_id = $1 ORDER BY parent_id NULLS FIRST, sort_order, id
+SELECT id, parent_id, name FROM gallery_folders WHERE trash_id IS NULL AND user_id = $1 ORDER BY parent_id NULLS FIRST, sort_order, id
 `
 
 type ListGalleryFoldersRow struct {
@@ -129,7 +112,7 @@ const spaceGallerySiblings = `-- name: SpaceGallerySiblings :exec
 WITH ranked AS (
     SELECT s.id, row_number() OVER (ORDER BY s.sort_order, s.id) * 1024 AS position
     FROM gallery_folders s
-    WHERE s.user_id = $1 AND s.parent_id IS NOT DISTINCT FROM $2::uuid
+    WHERE s.trash_id IS NULL AND s.user_id = $1 AND s.parent_id IS NOT DISTINCT FROM $2::uuid
       AND s.id <> $3
 )
 UPDATE gallery_folders AS f SET sort_order = ranked.position FROM ranked
@@ -149,7 +132,7 @@ func (q *Queries) SpaceGallerySiblings(ctx context.Context, arg SpaceGallerySibl
 
 const updateGalleryFolder = `-- name: UpdateGalleryFolder :one
 UPDATE gallery_folders SET parent_id = $3, name = $4, sort_order = COALESCE($5::bigint, sort_order), updated_at = clock_timestamp()
-WHERE user_id = $1 AND id = $2
+WHERE trash_id IS NULL AND user_id = $1 AND id = $2
 RETURNING id, parent_id, name
 `
 

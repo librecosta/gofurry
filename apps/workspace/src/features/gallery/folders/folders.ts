@@ -20,7 +20,7 @@ export type Place = 'heading' | 'cards' | 'tree' | 'drawer'
 export type Action =
   | { kind: 'create'; place: Place; parent: string | null }
   | { kind: 'rename'; place: Place; folder: Folder }
-  | { kind: 'move' | 'delete' | 'properties'; folder: Folder }
+  | { kind: 'move' | 'delete' | 'destroy' | 'export' | 'properties'; folder: Folder }
 
 const endpoint = 'gallery/folders'
 const selection = () => new URLSearchParams(location.search).get('folder')
@@ -172,7 +172,14 @@ export function useGallery(tag: string | undefined, refresh: () => Promise<unkno
 
   async function save(value: string, move?: { folder: Folder; placement: FolderMove }) {
     const operation = move ? { kind: 'move' as const, folder: move.folder } : action
-    if (!tag || !operation || operation.kind === 'properties' || writer.current || !rows) return
+    if (
+      !tag ||
+      !operation ||
+      !['move', 'rename', 'create'].includes(operation.kind) ||
+      writer.current ||
+      !rows
+    )
+      return
     setSaving(true)
     setError('')
     const controller = new AbortController()
@@ -185,21 +192,11 @@ export function useGallery(tag: string | undefined, refresh: () => Promise<unkno
         if (!controller.signal.aborted && current === null && selection() === null) navigate(root)
       } else {
         const target = endpoint + '/' + operation.folder.id
-        if (operation.kind === 'delete') {
-          await write(tag, target, 'DELETE', undefined, controller.signal)
-          if (
-            !controller.signal.aborted &&
-            tree.ancestors(selection()).some(row => row.id === operation.folder.id)
-          ) {
-            navigate(operation.folder.parent_id ?? root, true)
-          }
-        } else {
-          const data =
-            operation.kind === 'rename'
-              ? { name: value }
-              : (move?.placement ?? { parent_id: value === root ? null : value })
-          await write(tag, target, 'PATCH', data, controller.signal)
-        }
+        const data =
+          operation.kind === 'rename'
+            ? { name: value }
+            : (move?.placement ?? { parent_id: value === root ? null : value })
+        await write(tag, target, 'PATCH', data, controller.signal)
       }
       if (!controller.signal.aborted) {
         setAction(undefined)
@@ -235,6 +232,11 @@ export function useGallery(tag: string | undefined, refresh: () => Promise<unkno
     ...protection,
     tag,
     usage,
+    afterRemoval(folder: Folder, undo: boolean) {
+      if (!undo && tree.ancestors(selection()).some(row => row.id === folder.id))
+        navigate(folder.parent_id ?? root, true)
+      void fetchFolders(true)
+    },
     refreshUsage: () => markDirty(n => n + 1),
     sort,
     changeSort,
