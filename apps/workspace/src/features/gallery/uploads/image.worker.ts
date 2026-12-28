@@ -1,5 +1,6 @@
-import { prepare } from './image-processing'
-self.onmessage = async ({ data }: MessageEvent<File>) => {
+import type { ImageInfo } from '@gofurry/browser/gallery-image'
+import { prepare, review } from './image-processing'
+self.onmessage = async ({ data }: MessageEvent<{ file: File; info?: ImageInfo }>) => {
   if (
     typeof OffscreenCanvas === 'undefined' ||
     typeof createImageBitmap === 'undefined' ||
@@ -9,8 +10,11 @@ self.onmessage = async ({ data }: MessageEvent<File>) => {
     return
   }
   try {
-    self.postMessage({ result: await prepare(data) })
+    self.postMessage({ result: data.info ? await review(data.file, data.info) : await prepare(data.file) })
   } catch (e) {
-    self.postMessage({ fallback: e instanceof Error && e.message === 'canvas', failed: true })
+    self.postMessage({
+      fallback: e instanceof Error && e.message === 'canvas',
+      failed: e instanceof Error ? e.message : 'invalid_image',
+    })
   }
 }

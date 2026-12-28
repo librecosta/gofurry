@@ -1,3 +1,4 @@
+import { Motion, motionFormat } from './Motion'
 import { ShieldIcon } from '@phosphor-icons/react/dist/csr/Shield'
 import { retention } from '../protection'
 import { memo, useState, type MouseEvent, type PointerEvent, type RefObject, type ContextType } from 'react'
@@ -29,6 +30,14 @@ export function ImageCommands({
         icon={<ShieldIcon />}
         label={image.protected ? retention[locale].remove : retention[locale].label}
         onClick={() => ops.protect(image)}
+      />
+      <MenuItem
+        label={locale === 'zh' ? '替换原图' : 'Replace original'}
+        onClick={() => ops.command('replace', image)}
+      />
+      <MenuItem
+        label={locale === 'zh' ? '清理元数据' : 'Clean metadata'}
+        onClick={() => ops.command('clean', image)}
       />
       <MenuItem label={t.move} onClick={() => ops.command('move', image)} />
       <MenuSeparator />
@@ -71,6 +80,10 @@ export const ImageItem = memo(function ImageItem({
   const { id, original_filename: name } = image
   const [failed, fail] = useState(false),
     [retry, renew] = useState(0)
+  const [playing, play] = useState(false)
+  const motion = image.animation && (
+    <Motion image={image} locale={locale} grid={grid} active={playing} change={play} disabled={selecting} />
+  )
   const text = imageText[locale]
   const show = () => actions.current.collection.select(id)
   const ops: Pick<Operations, 'command' | 'protect'> = {
@@ -113,7 +126,8 @@ export const ImageItem = memo(function ImageItem({
       collection={reader}
       image={image}
       locale={locale}
-      use="thumbnail"
+      key={image.content_id + String(playing)}
+      use={playing && !selecting ? 'original' : 'thumbnail'}
       decorative
       retry={retry}
       onFailure={fail}
@@ -152,11 +166,19 @@ export const ImageItem = memo(function ImageItem({
     return (
       <ListItem
         title={name}
-        description={new Date(image.created_at).toLocaleString(locale)}
+        description={
+          (image.animation ? motionFormat(image, locale) + ' · ' : '') +
+          new Date(image.created_at).toLocaleString(locale)
+        }
         metadata={bytes(image.bytes, locale)}
         selected={selected}
         selection={mark}
-        leading={<span className={styles.thumb}>{picture}</span>}
+        leading={
+          <span className={styles.thumb}>
+            {motion}
+            {picture}
+          </span>
+        }
         buttonProps={props}
         onClick={click}
         aria-pressed={pressed}
@@ -180,6 +202,7 @@ export const ImageItem = memo(function ImageItem({
           </button>
         }
       />
+      {motion}
       {mark}
     </>
   )

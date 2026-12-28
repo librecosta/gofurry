@@ -60,6 +60,7 @@
   }
 }
 .thumb {
+  position: relative;
   display: block;
   inline-size: 36px;
   block-size: 36px;
@@ -117,4 +118,42 @@
   form > div {
     inline-size: 64px;
   }
+}
+.motion {
+  position: absolute;
+  inset-inline-start: var(--gap-4);
+  inset-block-end: var(--gap-4);
+  max-inline-size: calc(100% - var(--gap-8));
+  overflow: hidden;
+  color: var(--text-primary);
+  background: var(--surface);
+  font: var(--font-caption);
+  border-radius: var(--radius-xs);
+  button {
+    border: none;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: var(--gap-4);
+    padding: var(--gap-4);
+    white-space: nowrap;
+    &:focus-visible {
+      outline: 2px solid var(--focus-indicator);
+      outline-offset: -2px;
+    }
+  }
+}
+.watch {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
+.details summary {
+  cursor: pointer;
+  font: var(--font-body);
+  padding-block: var(--gap-4);
 }

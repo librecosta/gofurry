@@ -64,7 +64,7 @@ async function fixture(page: Page) {
     }
     const id = requests.push(data)
     if (data.original_filename === 'duplicate')
-      return r.fulfill({ json: { status: 'duplicate', folder_id: 'album' } })
+      return r.fulfill({ json: { status: 'duplicate', image_id: 'existing', folder_id: 'album' } })
     if (data.original_filename === 'full')
       return r.fulfill({ status: 409, json: { error: { message: 'storage_limit' } } })
     return r.fulfill({
@@ -169,6 +169,9 @@ test('independent retry, cancel, duplicates, quota and session reset', async ({ 
   await confirmUpload(page, 2)
   await expect(page.getByText(/Already in/)).toContainText('Winter')
   await expect(page.getByText('Not enough storage')).toBeVisible()
+  await expect(page.getByRole('button', {name: 'View image', exact:true})).toBeVisible()
+  await expect(page.getByRole('button', {name: 'Open folder'})).toBeVisible()
+  await expect(page.getByRole('button', {name: /1 duplicate · 1 failed/})).toBeVisible()
   f.fault(true)
   await select(page).setInputFiles(file('still.webp'))
   await confirmUpload(page, 1)
@@ -202,10 +205,10 @@ test('mobile drop, canvas fallback, animation and corrupt files', async ({ page 
     ...['motion.gif', 'motion.png', 'motion.webp', 'motion.avif', 'still.png'].map(file),
     { ...file('still.png'), buffer: Buffer.of(1, 2, 3) },
   ])
-  await expect(page.getByText(/Unsupported format or animation/)).toHaveCount(4)
+  await expect(page.getByText(/Unsupported format or animation/)).toHaveCount(1)
   await expect(page.getByText(/Damaged or invalid/)).toHaveCount(1)
-  await confirmUpload(page, 1)
-  await expect(page.locator('[data-upload-tasks]').getByText(/Unsupported, damaged/)).toHaveCount(1)
+  await confirmUpload(page, 4)
+  await expect(page.locator('[data-upload-tasks]').getByText(/Unsupported, damaged/)).toHaveCount(4)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(340)
 })
 
@@ -235,18 +238,18 @@ test('limits, queue cancellation and in-flight session changes', async ({ page }
 test('reject over-limit files before decode and preserve transparency and orientation', async ({ page }) => {
   const f = await fixture(page)
   const huge = sample('still.png')
-  huge.writeUInt32BE(6001, 16)
-  huge.writeUInt32BE(6000, 20)
+  huge.writeUInt32BE(10001, 16)
+  huge.writeUInt32BE(10000, 20)
   await select(page).setInputFiles([{ ...file('still.png'), buffer: huge }])
   await expect(page.getByText(/Image dimensions exceed/)).toHaveCount(1)
   await page.getByRole('dialog').locator('input[type=file]').evaluate((el) => {
     const dt = new DataTransfer()
-    dt.items.add(new File([new ArrayBuffer(50 * 1024 * 1024 + 1)], 'too-large.png'))
+    dt.items.add(new File([new ArrayBuffer(95 * 1024 * 1024 + 1)], 'too-large.png'))
     const input = el as HTMLInputElement
     input.files = dt.files
     input.dispatchEvent(new Event('change', { bubbles: true }))
   })
-  await expect(page.getByText('File exceeds 50 MiB')).toHaveCount(1)
+  await expect(page.getByText('File exceeds 95 MiB')).toHaveCount(1)
   await expect(page.getByRole('button', { name: 'Upload (0)' })).toBeDisabled()
   await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click()
   expect(f.requests).toHaveLength(0)
@@ -595,4 +598,187 @@ test('a rejected Edge grant releases the intent without ending the product sessi
   await expect(page.getByText('Uploaded', { exact: true })).toBeVisible()
   expect(f.requests).toHaveLength(2)
   expect(f.transfers).toEqual(variants)
+})
+
+test('private formats keep the real original and serve static covers with lazy HEVC', async ({ page }) => {
+  const modules: string[] = []
+  page.on('request', r => {
+    if (r.url().includes('libheif-bundle')) modules.push(r.url())
+  })
+  const f = await fixture(page)
+  const names = ['motion.gif', 'motion.png', 'motion.webp', 'still.gif', 'still.bmp', 'exif6.jpg']
+  await select(page).setInputFiles(
+    names.map(n => (n === 'exif6.jpg' ? { ...file(n), name: 'still.jfif' } : file(n))),
+  )
+  await confirmUpload(page, names.length)
+  await expect(page.getByText('Uploaded', { exact: true })).toHaveCount(names.length)
+  expect(modules).toHaveLength(0)
+  await select(page).setInputFiles({ ...file('still.heic'), name: 'photo.heif' })
+  await confirmUpload(page, 1)
+  await expect.poll(() => f.bodies.has('7-preview')).toBeTruthy()
+  expect(modules.length).toBeGreaterThan(0)
+  for (const [i, n] of [...names, 'still.heic'].entries()) {
+    const row = f.requests[i]
+    expect(f.bodies.get(i + 1 + '-original')).toEqual(sample(n))
+    expect(row.original.mime).toBe('image/' + ['gif', 'png', 'webp', 'gif', 'bmp', 'jpeg', 'heic'][i])
+    if (i < 3) expect(row.original.animation).toEqual({ frames: 2, duration_ms: 200, loops: i ? 0 : 1 })
+    else expect(row.original.animation).toBeUndefined()
+    for (const k of ['preview', 'thumbnail']) {
+      expect(row[k].animation).toBeUndefined()
+      expect(row[k].mime).toBe('image/webp')
+      expect(f.bodies.get(i + 1 + '-' + k)!.includes('ANIM')).toBeFalsy()
+    }
+  }
+})
+
+for (const mode of ['keep', 'location', 'clear']) {
+  test(
+    'private metadata ' + mode + ' handles orientation, GPS, nested rights, thumbnails and camera time',
+    async ({ page }) => {
+      await page.addInitScript(m => localStorage.setItem('gofurry.workspace.gallery.privacy', m), mode)
+      const f = await fixture(page)
+      await select(page).setInputFiles(file('privacy.jpg'))
+      await confirmUpload(page, 1)
+      await expect(page.getByText('Uploaded', { exact: true })).toBeVisible()
+      const original = f.bodies.get('1-original')!
+      expect(original.equals(sample('privacy.jpg'))).toBe(mode === 'keep')
+      expect(f.requests[0].original).toMatchObject({
+        width: 32,
+        height: 64,
+        bytes: original.length,
+        sha256: digest(original),
+      })
+      for (const field of [
+        'LocationMarker',
+        'PrivateCity',
+        'PrivateLocation',
+        'PrivateThumb',
+        'LatitudeMarker',
+      ])
+        expect(original.includes(field), field).toBe(mode === 'keep')
+      for (const field of [
+        'Secret Artist',
+        'Secret Rights',
+        'SecretCopyright',
+        'CustomRights',
+        'SecretCreator',
+        'SecretComment',
+        'Test Model',
+      ])
+        expect(original.includes(field), field).toBe(mode !== 'clear')
+      expect(f.requests[0].taken_at).toBe(mode === 'clear' ? undefined : '2023-01-02T03:04:05+08:00')
+      for (const k of ['preview', 'thumbnail'])
+        for (const t of ['EXIF', 'XMP ', 'Secret']) expect(f.bodies.get('1-' + k)!.includes(t)).toBe(false)
+    },
+  )
+}
+
+test('private cleaning refuses unsupported originals without blocking animation uploads', async ({
+  page,
+}) => {
+  const f = await fixture(page)
+  const b = sample('motion.gif')
+  const comment = Buffer.from([33, 254, 6, ...Buffer.from('Secret'), 0])
+  await select(page).setInputFiles([
+    file('still.avif'),
+    { ...file('motion.gif'), buffer: Buffer.concat([b.subarray(0, -1), comment, b.subarray(-1)]) },
+    file('motion.png'),
+    file('motion.webp'),
+  ])
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('combobox', { name: 'Upload metadata' }).click()
+  await page.getByRole('option', { name: 'Clear all metadata' }).click()
+  await confirmUpload(page, 4)
+  await expect(page.getByText(/cannot be cleaned safely/)).toBeVisible()
+  await expect(page.getByText('Uploaded', { exact: true })).toHaveCount(3)
+  expect(f.requests).toHaveLength(3)
+  expect(f.bodies.get('1-original')!.includes('Secret')).toBe(false)
+  for (const { original } of f.requests)
+    expect(original.animation).toMatchObject({ frames: 2, duration_ms: 200 })
+  expect(await page.evaluate(() => localStorage.getItem('gofurry.workspace.gallery.privacy'))).toBeNull()
+})
+
+test('private metadata in WebP preserves camera-local time or removes it and rejects invalid dates', async ({
+  page,
+}) => {
+  const f = await fixture(page)
+  const invalid = file('camera.webp')
+  invalid.name = 'broken-date.webp'
+  invalid.buffer.write('2023:02:29', invalid.buffer.indexOf('2023:01:02'))
+  await select(page).setInputFiles([file('camera.webp'), invalid])
+  await confirmUpload(page, 2)
+  await expect(page.getByText('Uploaded', { exact: true })).toHaveCount(2)
+  expect(f.requests[0]).toMatchObject({ taken_at: '2023-01-02T03:04:05Z', camera_local: true })
+  expect(f.requests[1].taken_at).toBeUndefined()
+  await select(page).setInputFiles(file('camera.webp'))
+  await page.getByRole('combobox', { name: 'Upload metadata' }).click()
+  await page.getByRole('option', { name: 'Clear all metadata' }).click()
+  await confirmUpload(page, 1)
+  await expect.poll(() => f.bodies.has('3-preview')).toBe(true)
+  expect(f.requests[2].taken_at).toBeUndefined()
+  expect(f.bodies.get('3-original')!.includes('WebP Artist')).toBe(false)
+  expect(f.bodies.get('3-original')!.includes('EXIF')).toBe(false)
+})
+
+test('private formats honor HEIC transforms and skip the transparent leading frame', async ({ page }) => {
+  const f = await fixture(page)
+  await select(page).setInputFiles(['heif2.heic', 'heif6.heic', 'transparent.gif'].map(file))
+  await confirmUpload(page, 3)
+  await expect(page.getByText('Uploaded', { exact: true })).toHaveCount(3)
+  expect(f.requests[1].original).toMatchObject({ width: 32, height: 64 })
+  for (const i of [1, 2, 3]) {
+    const [red, , blue, alpha] = await page.evaluate(
+      async bytes => {
+        const bmp = await createImageBitmap(new Blob([Uint8Array.from(bytes)]))
+        const ctx = document.createElement('canvas').getContext('2d')!
+        ctx.drawImage(bmp, 0, 0)
+        bmp.close()
+        return [...ctx.getImageData(2, 2, 1, 1).data]
+      },
+      Array.from(f.bodies.get(i + '-thumbnail')!),
+    )
+    if (i === 1) expect(blue).toBeGreaterThan(red)
+    if (i === 2) expect(red).toBeGreaterThan(blue)
+    expect(alpha).toBe(255)
+  }
+})
+
+test('private cleaning waits for identical local bytes to settle, then shows the duplicate', async ({
+  page,
+}) => {
+  const f = await fixture(page)
+  let finish!: () => void
+  const held = new Promise<void>(resolve => {
+    finish = resolve
+  })
+  let confirmed = false
+  await page.route(
+    edge,
+    async route => {
+      await held
+      await route.fallback()
+    },
+    { times: 1 },
+  )
+  await page.route('**/gallery/uploads**', async route => {
+    if (route.request().url().endsWith('/complete')) confirmed = true
+    if (route.request().postDataJSON().original_filename === 'other.jpg') {
+      expect(confirmed).toBe(true)
+      return route.fulfill({ json: { status: 'duplicate', image_id: 'one', folder_id: null } })
+    }
+    await route.fallback()
+  })
+  const other = file('privacy.jpg')
+  other.name = 'other.jpg'
+  other.buffer.write('Other Author!', other.buffer.indexOf('Secret Artist'))
+  await select(page).setInputFiles([file('privacy.jpg'), other])
+  await page.getByRole('combobox', { name: 'Upload metadata' }).click()
+  await page.getByRole('option', { name: 'Clear all metadata' }).click()
+  await confirmUpload(page, 2)
+  await expect(page.getByText('Processing image', { exact: true })).toHaveCount(1)
+  finish()
+  await expect(page.getByText('Uploaded', { exact: true })).toBeVisible()
+  await expect(page.getByText(/Already in Root/)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Move here' })).toBeVisible()
+  expect(f.transfers).toEqual([...variants])
 })

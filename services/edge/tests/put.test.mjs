@@ -112,6 +112,7 @@ function grant(data, ext = 'webp', width = 64, height = 32, variant = 'original'
 test('real static containers, dimensions, conditional storage and receipts', async () => {
   for (const [name, w, h] of [
     ['still.webp', 64, 32],
+    ['still.heic',64,32],['still.bmp',64,32],['still.gif',64,32],
     ['still.png', 64, 32],
     ['exif6.jpg', 32, 64],
     ['exif2.jpg', 64, 32],
@@ -131,6 +132,9 @@ test('real static containers, dimensions, conditional storage and receipts', asy
     const obj = await bucket.get(g.key)
     assert.equal(obj.httpMetadata.cacheControl, 'private, no-store')
     assert.deepEqual(Buffer.from(await obj.arrayBuffer()), data)
+    const original = await reader(g, true).get()
+    assert.equal(original.headers.get('Content-Type'), g.fields[8])
+    assert.deepEqual(Buffer.from(await original.arrayBuffer()), data)
     assert.equal((await g.send('missing')).status, 200)
     assert.equal((await bucket.head(g.key)).version, obj.version)
   }
@@ -178,7 +182,28 @@ test('bad signatures, purposes, variants, paths, expiry, claims and origin', asy
     )
   }
 })
-test('reject motion, wrong dimensions, bad checksum and short or oversized streams', async () => {
+test('animated originals bind measured frame budgets to the receipt', async () => {
+  for (const ext of ['gif', 'png', 'webp']) {
+    const g = grant(file('motion.' + ext), ext)
+    g.fields.push('2,200,' + (ext === 'gif' ? 1 : 0))
+    const wrong = [...g.fields]
+    wrong[15] = '1,100,0'
+    assert.equal((await g.send('', undefined, sign(wrong))).status, 422)
+    const result = await g.send()
+    assert.equal(result.status, 200, ext)
+    const parts = [...g.fields]
+    parts[1] = 'gallery-complete'
+    parts[14] = vector.confirm_before
+    assert.equal((await result.json()).receipt, sign(parts))
+    const download = await reader(g, true).get()
+    assert.deepEqual(Buffer.from(await download.arrayBuffer()), file('motion.' + ext))
+    const cut = file('motion.' + ext).subarray(0, -2)
+    const bad = grant(cut, ext)
+    bad.fields.push(g.fields[15])
+    assert.equal((await bad.send()).status, 422)
+  }
+})
+test('reject undeclared motion, wrong dimensions, bad checksum and short or oversized streams', async () => {
   const d = file('still.webp'),
     bucket = await runtime.getR2Bucket('GALLERY')
   for (const ext of ['avif', 'webp', 'png', 'gif']) {

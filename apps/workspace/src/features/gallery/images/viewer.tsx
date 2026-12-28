@@ -1,3 +1,7 @@
+import { PlayIcon } from '@phosphor-icons/react/dist/csr/Play'
+import { StopIcon } from '@phosphor-icons/react/dist/csr/Stop'
+import { useGalleryPreferences } from '../../../i18n/galleryPreferences'
+import { stopPlayback } from './Motion'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Dialog } from '@base-ui/react/dialog'
 import { XIcon } from '@phosphor-icons/react/dist/csr/X'
@@ -54,8 +58,16 @@ export function Viewer(props: Props) {
     index + 1 < page.images.length ||
     (collection.paged ? collection.number < collection.pageCount && !collection.loading : !!page.next_cursor)
   const navigate = (forward: boolean) => collection.step(forward ? 1 : -1)
+  const { playback } = useGalleryPreferences()
   const isOriginal = originalID === image.id
-  useEffect(() => original(undefined), [image.id])
+  useEffect(() => {
+    stopPlayback()
+    original(
+      image.animation && playback === 'hover' && !matchMedia('(prefers-reduced-motion: reduce)').matches
+        ? image.id
+        : undefined,
+    )
+  }, [image.id, image.content_id, playback])
   useEffect(() => {
     if (!over) sheet(false)
   }, [over])
@@ -84,7 +96,9 @@ export function Viewer(props: Props) {
     }
     setFull(!full)
   }
-  const details = <Details key={image.id} {...props} edit={() => ops.command('edit', image)} />
+  const details = (
+    <Details key={image.content_id} {...props} ops={ops} edit={() => ops.command('edit', image)} />
+  )
   return (
     <Dialog.Root
       open
@@ -134,6 +148,22 @@ export function Viewer(props: Props) {
             >
               <DownloadSimpleIcon />
             </ToolIcon>
+            {image.animation && (
+              <ToolIcon
+                aria-label={
+                  isOriginal
+                    ? locale === 'zh'
+                      ? '停止播放'
+                      : 'Stop animation'
+                    : locale === 'zh'
+                      ? '播放'
+                      : 'Play animation'
+                }
+                onClick={() => original(isOriginal ? undefined : image.id)}
+              >
+                {isOriginal ? <StopIcon /> : <PlayIcon />}
+              </ToolIcon>
+            )}
             <ToolIcon ref={info} aria-label={i.info} aria-expanded={open} onClick={() => toggle(!open)}>
               <InfoIcon />
             </ToolIcon>
@@ -149,11 +179,13 @@ export function Viewer(props: Props) {
                 </ToolIcon>
               }
             >
-              <MenuItem
-                label={isOriginal ? i.preview : i.original}
-                onClick={() => original(isOriginal ? undefined : image.id)}
-              />
-              <MenuSeparator />
+              {!image.animation && image.mime !== 'image/heic' && (
+                <MenuItem
+                  label={isOriginal ? i.preview : i.original}
+                  onClick={() => original(isOriginal ? undefined : image.id)}
+                />
+              )}
+              {!image.animation && image.mime !== 'image/heic' && <MenuSeparator />}
               <ImageCommands ops={ops} image={image} locale={locale} />
             </Menu>
             <ToolIcon ref={closeButton} aria-label={i.close} onClick={close}>
@@ -180,7 +212,9 @@ export function Viewer(props: Props) {
               navigate={navigate}
               canNext={canNext}
               isOriginal={isOriginal}
-              actual={() => original(image.id)}
+              actual={() => {
+                if (!image.animation && image.mime !== 'image/heic') original(image.id)
+              }}
               close={close}
             />
             {!over && side && (
@@ -242,7 +276,7 @@ function Media({
         >
           <div style={z.style}>
             <SignedImage
-              key={image.id + '-' + isOriginal}
+              key={image.content_id + '-' + isOriginal}
               {...props}
               use={isOriginal ? 'original' : 'preview'}
             />

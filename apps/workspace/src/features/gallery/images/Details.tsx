@@ -1,3 +1,7 @@
+import { Photography } from './Photography'
+import { motionFormat } from './Motion'
+import { Menu, MenuItem } from '../../../ui/floating/Menu'
+import { DotsThreeIcon } from '@phosphor-icons/react/dist/csr/DotsThree'
 import { retention } from '../protection'
 import { ShieldIcon } from '@phosphor-icons/react/dist/csr/Shield'
 import { useLayoutEffect, useRef, useState } from 'react'
@@ -25,9 +29,16 @@ export function Details({
   image,
   selection,
   edit,
+  ops,
   preview,
   ...props
-}: CollectionProps & { image?: Picture; selection?: Picture[]; edit: () => void; preview?: () => void }) {
+}: CollectionProps & {
+  image?: Picture
+  selection?: Picture[]
+  ops: ReturnType<typeof useOperations>
+  edit: () => void
+  preview?: () => void
+}) {
   const { collection, locale } = props
   const [notice, setNotice] = useState<boolean>()
   const labels = galleryText[locale],
@@ -75,9 +86,29 @@ export function Details({
         title={image ? i.properties : text.count(rows.length)}
         action={
           image && (
-            <Button size="sm" variant="ghost" icon={<PencilSimpleIcon />} onClick={edit}>
-              {text.edit}
-            </Button>
+            <>
+              <Button size="sm" variant="ghost" icon={<PencilSimpleIcon />} onClick={edit}>
+                {text.edit}
+              </Button>
+              <Menu
+                align="end"
+                label={i.actions}
+                trigger={
+                  <ToolIcon aria-label={i.actions + ' · ' + i.properties}>
+                    <DotsThreeIcon />
+                  </ToolIcon>
+                }
+              >
+                <MenuItem
+                  label={locale === 'zh' ? '替换原图' : 'Replace original'}
+                  onClick={() => ops.command('replace', image)}
+                />
+                <MenuItem
+                  label={locale === 'zh' ? '清理元数据' : 'Clean metadata'}
+                  onClick={() => ops.command('clean', image)}
+                />
+              </Menu>
+            </>
           )
         }
       >
@@ -116,7 +147,11 @@ export function Details({
             </>
           )}
           <DataRow label={i.format}>
-            {[...new Set(rows.map(r => r.mime.slice(6).toUpperCase()))].join(' · ')}
+            {[
+              ...new Set(
+                rows.map(r => (r.animation ? motionFormat(r, locale) : r.mime.slice(6).toUpperCase())),
+              ),
+            ].join(' · ')}
           </DataRow>
           <DataRow label={i.size}>
             {bytes(
@@ -124,6 +159,30 @@ export function Details({
               locale,
             )}
           </DataRow>
+          {image?.animation && (
+            <>
+              <DataRow label={locale === 'zh' ? '帧数' : 'Frames'}>{image.animation.frames}</DataRow>
+              <DataRow label={locale === 'zh' ? '单次时长' : 'Duration per play'}>
+                {image.animation.duration_ms / 1000} s
+              </DataRow>
+              <DataRow label={locale === 'zh' ? '播放次数' : 'Plays'}>
+                {image.animation.loops || (locale === 'zh' ? '无限循环' : 'Infinite')}
+              </DataRow>
+            </>
+          )}
+          {image?.taken_at && (
+            <DataRow label={locale === 'zh' ? '拍摄时间' : 'Captured'}>
+              {image.camera_local
+                ? image.taken_at.slice(0, 19).replace('T', ' ') +
+                  (locale === 'zh' ? '（相机时间）' : ' (camera time)')
+                : new Date(image.taken_at).toLocaleString(locale)}
+            </DataRow>
+          )}
+          {image && (
+            <DataRow label={locale === 'zh' ? '更新时间' : 'Updated'}>
+              {new Date(image.updated_at).toLocaleString(locale)}
+            </DataRow>
+          )}
           {image && <DataRow label={i.created}>{new Date(image.created_at).toLocaleString(locale)}</DataRow>}
           <DataRow label={image ? i.folder : i.locations} layout="stacked">
             {[...new Set(rows.map(r => folder(r.folder_id)))].join(' · ')}
@@ -143,6 +202,9 @@ export function Details({
           )}
         </DataList>
       </ListSection>
+      {image && collection.gallery.tag && (
+        <Photography key={image.content_id} image={image} tag={collection.gallery.tag} locale={locale} />
+      )}
     </div>
   )
 }
@@ -160,6 +222,7 @@ function PanelBody({
         image={image}
         selection={selection}
         preview={preview}
+        ops={ops}
         edit={() => ops.command('edit', image)}
       />
       {ops.dialogs}

@@ -20,7 +20,7 @@ import type { CollectionProps } from '../images/images'
 import styles from './Tools.module.scss'
 
 const orientations = ['landscape', 'portrait', 'square'] as const
-const formats = ['jpeg', 'png', 'webp', 'avif']
+const formats = ['jpeg', 'png', 'webp', 'avif', 'gif', 'heic', 'bmp']
 const tooLong = (key: 'author' | 'host', value: string) =>
   new TextEncoder().encode(value.trim()).length > (key === 'author' ? 512 : 4096)
 

@@ -177,6 +177,9 @@ func moveImages(ctx context.Context, q *dbgen.Queries, user uuid.UUID, ids []uui
 // Each statement covers the complete selection, under one WithUser lock.
 // ClaimGallery can lease paths only after both live references disappear.
 func deleteImages(ctx context.Context, q *dbgen.Queries, user uuid.UUID, ids []uuid.UUID) error {
+	if err := q.CancelReplacements(ctx, dbgen.CancelReplacementsParams{UserID: user, Images: ids}); err != nil {
+		return err
+	}
 	n, err := q.QueueGalleryImages(ctx, dbgen.QueueGalleryImagesParams{UserID: user, Images: ids})
 	if err != nil {
 		return err

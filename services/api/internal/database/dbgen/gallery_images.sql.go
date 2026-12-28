@@ -103,7 +103,7 @@ func (q *Queries) MoveGalleryImages(ctx context.Context, arg MoveGalleryImagesPa
 }
 
 const ownedGalleryImage = `-- name: OwnedGalleryImage :one
-SELECT i.id, i.user_id, i.folder_id, i.original_filename, i.source_url, i.resources, i.original_sha256, i.original_bytes, i.created_at, i.updated_at, i.author_name, i.source_host, i.content_id, i.protected FROM gallery_images i
+SELECT i.id, i.user_id, i.folder_id, i.original_filename, i.source_url, i.resources, i.original_sha256, i.original_bytes, i.created_at, i.updated_at, i.author_name, i.source_host, i.content_id, i.protected, i.taken_at, i.camera_local FROM gallery_images i
 JOIN gallery_uploads u ON u.content_id=i.content_id AND u.user_id = i.user_id AND u.state = 'confirmed'
 WHERE i.user_id = $1 AND i.id = $2 AND u.environment = $3
 `
@@ -132,6 +132,8 @@ func (q *Queries) OwnedGalleryImage(ctx context.Context, arg OwnedGalleryImagePa
 		&i.SourceHost,
 		&i.ContentID,
 		&i.Protected,
+		&i.TakenAt,
+		&i.CameraLocal,
 	)
 	return i, err
 }

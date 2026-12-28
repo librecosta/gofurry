@@ -40,5 +40,8 @@ func (u *Uploader) token(g grant, variant string, r resource, purpose string, wi
 	payload := fmt.Sprintf("v1.%s.%s.%s.%s.%s.%s.%s.%s.%d.%d.%d.%s.%d.%d",
 		purpose, u.environment, g.UploadID, g.ContentID, g.Owner, variant, base64.RawURLEncoding.EncodeToString([]byte(r.Key)),
 		r.MIME, r.Bytes, r.Width, r.Height, r.SHA256, g.Issued.Unix(), g.Issued.Add(window).Unix())
+	if a := r.Animation; a != nil {
+		payload += fmt.Sprintf(".%d,%d,%d", a.Frames, a.Duration, a.Loops)
+	}
 	return platform.SignUpload(u.key, payload)
 }

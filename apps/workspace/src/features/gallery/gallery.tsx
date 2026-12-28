@@ -163,6 +163,7 @@ function Resources({
   const collection = useImages(gallery, links, queue?.completed ?? 0, () => void queue?.refresh(), {
     memory,
     viewport: view,
+    queue,
   })
   const { page, loading, failed, queryKey } = collection
   const display = {

@@ -79,6 +79,7 @@ func (u *Uploader) Images(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, us
 		m := resources["original"]
 		images = append(images, fiber.Map{"id": row.ID, "content_id": row.ContentID, "protected": row.Protected, "folder_id": row.FolderID, "original_filename": row.OriginalFilename,
 			"author_name": row.AuthorName, "source_host": row.SourceHost, "tag_ids": tags[row.ID],
+			"animation": m.Animation, "taken_at": row.TakenAt, "camera_local": row.CameraLocal,
 			"mime": m.MIME, "bytes": row.OriginalBytes, "width": m.Width, "height": m.Height, "source_url": row.SourceUrl,
 			"created_at": row.CreatedAt.Time.UTC(), "updated_at": row.UpdatedAt.Time.UTC(),
 			"thumbnail": u.readLink(row, "thumbnail", "inline", resources["thumbnail"], issued, rand.Text())})
@@ -101,6 +102,9 @@ func (u *Uploader) Image(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, use
 	}
 	if err != nil {
 		return nil, err
+	}
+	if base := c.Query("content_id"); base != "" && row.ContentID.String() != base {
+		return nil, changed
 	}
 	switch c.Method() {
 	case fiber.MethodDelete:

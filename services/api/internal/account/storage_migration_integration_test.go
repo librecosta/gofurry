@@ -62,6 +62,7 @@ func TestStorageUpgrade(t *testing.T) {
  CREATE TABLE before_keys AS SELECT id,resources FROM gallery_images;
  CREATE TABLE before_cleanup AS SELECT image_id,swept FROM gallery_cleanup;`)
 	up("202612280002_account_storage")
+	up("202612280003_gallery_content")
 	var ok bool
 	err = tx.QueryRow(ctx, `SELECT (SELECT count(*)=4 AND bool_and(image_id=content_id) FROM gallery_uploads)
  AND (SELECT count(*)=3 FROM gallery_cleanup c JOIN before_cleanup b ON c.content_id=b.image_id AND c.swept=b.swept)

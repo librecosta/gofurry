@@ -542,8 +542,9 @@ test('settings share device preferences, validate stored values and reset only t
   await expect(restore).toBeDisabled()
   await radio('Pagination').click()
   await expect(radio('48')).toBeChecked()
-  for (const name of ['96', 'List', 'Large']) await radio(name).click()
+  for (const name of ['96', 'List', 'Large', 'On hover']) await radio(name).click()
   for (const [field, value] of [
+    ['Upload metadata', 'Clear all metadata'],
     ['Folder order', 'Name descending'],
     ['Image order', 'Oldest first'],
   ]) {
@@ -552,6 +553,8 @@ test('settings share device preferences, validate stored values and reset only t
   }
   await page.reload()
   await expect(radio('96')).toBeChecked()
+  await expect(radio('On hover')).toBeChecked()
+  await expect(page.getByRole('combobox', { name: 'Upload metadata' })).toContainText('Clear all metadata')
   for (const width of [1920, 1440, 1280, 960, 841, 840, 390, 320]) {
     await page.setViewportSize({ width, height: 560 })
     await expect(page.getByRole('complementary')).toHaveCount(width > 840 ? 1 : 0)
@@ -584,6 +587,8 @@ test('settings share device preferences, validate stored values and reset only t
   await restore.click()
   await expect(radio('Continuous scrolling')).toBeChecked()
   await expect(radio('Medium')).toBeChecked()
+  await expect(radio('Manual')).toBeChecked()
+  await expect(page.getByRole('combobox', { name: 'Upload metadata' })).toContainText('Keep original information')
   await link('General').click()
   await expect(radio('Compact')).toBeChecked()
   await expect(radio('Dark')).toBeChecked()

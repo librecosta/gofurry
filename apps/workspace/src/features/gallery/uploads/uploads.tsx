@@ -1,3 +1,5 @@
+import { request } from '@gofurry/account/client'
+import { Dialog } from '../../../ui/floating/Dialog'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { UploadSimpleIcon } from '@phosphor-icons/react/dist/csr/UploadSimple'
 import { root, type GalleryState } from '../folders/folders'
@@ -14,9 +16,16 @@ import { List, ListItem } from '../../../ui/display/List'
 import { ProgressBar } from '../../../ui/feedback/Progress'
 import tasks from './UploadReview.module.scss'
 
-const messages = {
+export const messages = {
   en: {
     upload: 'Upload images',
+    unchanged: 'No changes',
+    privacy_unsupported: 'This file cannot be cleaned safely in the selected mode. Nothing was uploaded.',
+    original_failed: 'Could not read the original',
+    gallery_changed: 'The original changed. Refresh before replacing it.',
+    protected_limit: 'Not enough protected storage. Protection was kept.',
+    image_memory: 'This device cannot safely process this image',
+    heic_unavailable: 'HEIC decoding is unavailable for this file',
     drop: 'Drop images here',
     to: 'Upload to',
     queued: 'Queued',
@@ -42,6 +51,13 @@ const messages = {
   },
   zh: {
     upload: '上传图片',
+    unchanged: '内容未变化',
+    privacy_unsupported: '此文件不支持所选清理方式，未上传原件。',
+    original_failed: '原图读取失败',
+    gallery_changed: '原图已更改，请刷新后重新选择。',
+    protected_limit: '优先保留额度不足，原有保护仍生效。',
+    image_memory: '当前设备无法安全处理此图',
+    heic_unavailable: '此文件不支持 HEIC 解码',
     drop: '拖放图片到此处',
     to: '上传至',
     queued: '排队中',
@@ -151,7 +167,7 @@ export function useUploadEntry(gallery: GalleryState, locale: Locale, queue?: Up
             initialFiles={review.files}
             initialFolder={review.folder}
             available={queue.storage?.available_bytes}
-            onUpload={(files, folder) => queue.add(files, folder)}
+            onUpload={(files, folder, privacy) => queue.add(files, folder, privacy)}
             onClose={() => setReview(undefined)}
           />
         )}
@@ -171,6 +187,8 @@ export function Uploads({
 }) {
   const text = messages[locale],
     labels = galleryText[locale]
+  const [existing, view] = useState<string>()
+  const [failedMove, moveError] = useState(false)
   const [collapsed, collapse] = useState(false)
   const panel = useRef<HTMLElement>(null)
   const jobs = queue.jobs
@@ -183,6 +201,7 @@ export function Uploads({
   if (!jobs.length) return null
   const done = jobs.filter(job => job.state === 'completed').length
   const duplicates = jobs.filter(job => job.state === 'duplicate').length
+  const skipped = jobs.filter(job => job.state === 'unchanged').length
   const failures = jobs.filter(job => job.state === 'failed').length
   const zh = locale === 'zh'
   const summary =
@@ -192,6 +211,7 @@ export function Uploads({
     '/' +
     jobs.length +
     (duplicates ? ' · ' + duplicates + (zh ? ' 重复' : ' duplicate') : '') +
+    (skipped ? ' · ' + skipped + (zh ? ' 未变化' : ' unchanged') : '') +
     (failures ? ' · ' + failures + (zh ? ' 失败' : ' failed') : '')
   return (
     <section ref={panel} data-upload-tasks="" className={tasks.tasks} aria-label={text.upload}>
@@ -205,12 +225,35 @@ export function Uploads({
         >
           {summary}
         </Button>
-        {jobs.some(job => !job.file) && (
+        {jobs.some(job => job.cleaning && job.state === 'queued') && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              for (const j of jobs) if (j.cleaning && j.state === 'queued') void queue.cancel(j)
+            }}
+          >
+            {zh ? '取消剩余清理' : 'Cancel remaining'}
+          </Button>
+        )}
+        {jobs.some(job => !job.file && !job.cleaning) && (
           <Button variant="ghost" size="sm" onClick={() => queue.clearFinished()}>
             {zh ? '清除已结束' : 'Clear finished'}
           </Button>
         )}
       </header>
+      {existing && gallery.tag && (
+        <DuplicatePreview
+          key={existing}
+          id={existing}
+          tag={gallery.tag}
+          zh={zh}
+          close={() => view(undefined)}
+        />
+      )}
+      {failedMove && (
+        <span role="alert">{zh ? '移动失败，请刷新后重试。' : 'Move failed. Refresh and try again.'}</span>
+      )}
       {!collapsed && (
         <div className={tasks.jobs}>
           <List aria-label={summary}>
@@ -226,7 +269,7 @@ export function Uploads({
                     .join(' / ') || labels.folder_not_found
                 : labels.root
               const uploading = job.state === 'uploading'
-              const active = !!job.file && !['cancelled', 'failed'].includes(job.state)
+              const active = (!!job.file || job.cleaning) && !['cancelled', 'failed'].includes(job.state)
               return (
                 <ListItem
                   key={job.id}
@@ -256,16 +299,46 @@ export function Uploads({
                   }
                   trailing={
                     <>
+                      {job.existing && (
+                        <>
+                          <Button size="sm" variant="ghost" onClick={() => view(job.existing)}>
+                            {zh ? '查看图片' : 'View image'}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => gallery.navigate(job.folder ?? root)}
+                          >
+                            {zh ? '打开所在文件夹' : 'Open folder'}
+                          </Button>
+                          {job.folder !== (gallery.folder?.id ?? null) && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => {
+                                moveError(false)
+                                void queue
+                                  .moveDuplicate(job, gallery.folder?.id ?? null)
+                                  .catch(() => moveError(true))
+                              }}
+                            >
+                              {zh ? '移到当前目录' : 'Move here'}
+                            </Button>
+                          )}
+                        </>
+                      )}
                       {job.state === 'failed' && (
                         <Button size="sm" onClick={() => queue.retry(job)}>
                           {labels.retry}
                         </Button>
                       )}
-                      {job.file && job.state !== 'confirming' && job.state !== 'cancelled' && (
-                        <Button size="sm" variant="ghost" onClick={() => queue.cancel(job)}>
-                          {labels.cancel}
-                        </Button>
-                      )}
+                      {(job.file || job.cleaning) &&
+                        job.state !== 'confirming' &&
+                        job.state !== 'cancelled' && (
+                          <Button size="sm" variant="ghost" onClick={() => queue.cancel(job)}>
+                            {labels.cancel}
+                          </Button>
+                        )}
                     </>
                   }
                 />
@@ -275,5 +348,56 @@ export function Uploads({
         </div>
       )}
     </section>
+  )
+}
+
+function DuplicatePreview({
+  id,
+  tag,
+  zh,
+  close,
+}: {
+  id: string
+  tag: string
+  zh: boolean
+  close: () => void
+}) {
+  const [src, set] = useState<string>()
+  useEffect(() => {
+    const op = new AbortController()
+    void request<{ url: string }>('gallery/images/' + id + '/access?variant=preview', {
+      headers: { 'X-GoFurry-Session': tag },
+      signal: op.signal,
+    })
+      .then(r => set(r.url))
+      .catch(() => set(''))
+    return () => op.abort()
+  }, [id, tag])
+  return (
+    <Dialog
+      open
+      title={zh ? '已有图片' : 'Existing image'}
+      closeLabel={zh ? '关闭' : 'Close'}
+      onOpenChange={next => {
+        if (!next) close()
+      }}
+    >
+      {src ? (
+        <img
+          src={src}
+          alt={zh ? '已有图片' : 'Existing image'}
+          style={{ width: '100%', maxHeight: '60vh', objectFit: 'contain' }}
+          onError={() => set('')}
+        />
+      ) : src === '' ? (
+        zh ? (
+          '无法预览'
+        ) : (
+          'Preview unavailable'
+        )
+      ) : (
+        '…'
+      )}
+    </Dialog>
   )
 }

@@ -49,6 +49,7 @@
     gap: var(--gap-4);
     align-items: center;
     justify-content: space-between;
+    flex-wrap: wrap;
   }
 }
 .jobs {
@@ -73,6 +74,10 @@
   .jobs li {
     flex-wrap: wrap;
   }
+  .jobs li > div:has(button) {
+    flex-wrap: wrap;
+    min-width: 0;
+  }
   .jobs li > div:has(.status) {
     flex-basis: 100%;
     order: 2;
@@ -80,5 +85,21 @@
   .status {
     inline-size: 100%;
     text-align: start;
+  }
+}
+.compare {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gap-12);
+  font: var(--font-caption);
+  overflow-wrap: anywhere;
+  > div > div {
+    height: 120px;
+    margin-bottom: var(--gap-8);
+  }
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
   }
 }

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 
 const edge = 'https://edge-dev.gofurry.com/v1/gallery/'
 const body = readFileSync('../../services/edge/tests/images/still.png')
-type Browsing = { size?: number; url?: string; manual?: boolean }
+type Browsing = { motion?: boolean; photo?: boolean; size?: number; url?: string; manual?: boolean }
 async function setup(page: Page, count = 3, varied = false, browse?: Browsing) {
   const manual = browse?.manual
   // These cases explicitly exercise the manual cursor fallback on engines
@@ -26,14 +26,15 @@ async function setup(page: Page, count = 3, varied = false, browse?: Browsing) {
     }, browse.size)
   let images = Array.from({ length: count }, (_, i) => ({
     id: String(i),
-    content_id: "content-"+i,
+    content_id: 'content-' + i,
     protected: false,
     original_filename: varied && i === 3 ? '夜・猫'.repeat(70) + '.final.png' : 'Lake ' + i + '.png',
     folder_id: null as null | string,
     width: varied ? [2560, 32, 80, 64, 64, 80, 16384, 1][i % 8] : 64,
     height: varied ? [1280, 64, 80, 32, 32, 80, 1, 16384][i % 8] : 32,
-    mime: 'image/png',
-    bytes: body.length,
+    ...(browse?.motion && i < 2 ? { animation: { frames: 2, duration_ms: 200, loops: 1 } } : {}),
+    mime: browse?.motion && i < 2 ? 'image/gif' : browse?.photo && i === 0 ? 'image/jpeg' : 'image/png',
+    bytes: browse?.photo && i === 0 ? readFileSync('../../services/edge/tests/images/privacy.jpg').length : body.length,
     source_url: 'https://example.org/sky',
     author_name: null,
     tag_ids: [],
@@ -124,6 +125,14 @@ async function setup(page: Page, count = 3, varied = false, browse?: Browsing) {
     reads.push(new URL(r.request().url()).pathname)
     expect(r.request().headers().referer).toBeUndefined()
     const index = Number(new URL(r.request().url()).pathname.split('/')[3])
+    if (r.request().url().includes('/original') && (browse?.motion || (browse?.photo && index === 0))) {
+      const name = browse.motion ? 'motion.gif' : 'privacy.jpg'
+      return r.fulfill({
+        body: readFileSync('../../services/edge/tests/images/' + name),
+        contentType: browse.motion ? 'image/gif' : 'image/jpeg',
+        headers: { 'Access-Control-Allow-Origin': '*' },
+      })
+    }
     const name = [
       'still.png',
       'exif6.jpg',
@@ -135,6 +144,7 @@ async function setup(page: Page, count = 3, varied = false, browse?: Browsing) {
       'thin.png',
     ][index % 8]
     return r.fulfill({
+      headers: { 'Access-Control-Allow-Origin': '*' },
       body: varied ? readFileSync('../../services/edge/tests/images/' + name) : body,
       contentType: varied && name.endsWith('jpg') ? 'image/jpeg' : 'image/png',
     })
@@ -782,6 +792,8 @@ test('filter edits are staged, tag chips are independent and every sort keeps th
     ['Filename Z–A', 'name_desc'],
     ['Largest first', 'size_desc'],
     ['Smallest first', 'size_asc'],
+    ['Newest captured', 'taken_desc'],
+    ['Oldest captured', 'taken_asc'],
     ['Newest first', ''],
   ]) {
     await page.getByRole('button', { name: /Sort by/ }).click()
@@ -1674,4 +1686,186 @@ test('protection follows the image through its menu, filter, inspector and bulk 
   await button(page, 'Batch actions').click()
   await page.getByRole('menuitem', { name: 'Protect', exact: true }).press('Enter')
   await expect(page.getByText('Protected 2 images', { exact: true })).toBeVisible()
+})
+
+test('private motion plays a single original on request and restores the cover', async ({ page }) => {
+  const { access } = await setup(page, 2, false, { motion: true })
+  const trigger = button(page, 'Play animation · GIF')
+  await expect(trigger).toHaveCount(2)
+  expect(access.some(x => x.includes('original'))).toBe(false)
+  await page
+    .locator('[data-photo="0"]')
+    .locator('..')
+    .getByRole('button', { name: 'Play animation · GIF' })
+    .press('Enter')
+  await expect.poll(() => access.filter(x => x.endsWith('original'))).toEqual(['0/original'])
+  await trigger.click()
+  await expect.poll(() => access.filter(x => x.endsWith('original'))).toEqual(['0/original', '1/original'])
+  await button(page, 'Stop animation · GIF').click()
+  await expect(trigger).toHaveCount(2)
+  await button(page, 'Lake 0.png').click()
+  await button(page, 'Play animation').click()
+  await expect(page.getByRole('dialog').locator('img')).toHaveAttribute('src', /0\/original/)
+  await button(page, 'Stop animation').click()
+  await expect(page.getByRole('dialog').locator('img')).toHaveAttribute('src', /0\/preview/)
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+})
+
+test('private motion ignores quick traversal and stops on selection', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('gofurry.workspace.gallery.playback', 'hover'))
+  const { access } = await setup(page, 2, false, { motion: true })
+  await button(page, 'Lake 0.png').hover()
+  await button(page, 'Lake 1.png').hover()
+  await expect.poll(() => access.filter(x => x.endsWith('original'))).toEqual(['1/original'])
+  await button(page, 'Lake 1.png').click({ modifiers: ['Control'] })
+  await expect(button(page, 'Stop animation · GIF')).toHaveCount(0)
+  await expect(page.getByText('1 selected')).toBeVisible()
+})
+
+test('private original change compares locally before submitting the current content version', async ({
+  page,
+}) => {
+  await setup(page)
+  const calls: any[] = []
+  await page.route('**/gallery/uploads', r => {
+    calls.push(r.request().postDataJSON())
+    return r.fulfill({ json: { status: 'unchanged' } })
+  })
+  await button(page, 'Lake 0.png').click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Replace original' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Replace original' })
+  await dialog
+    .locator('input[type=file]')
+    .setInputFiles({ name: 'chosen.png', mimeType: 'image/png', buffer: body })
+  await expect(dialog.getByText(/Storage change/)).toBeVisible()
+  expect(calls).toHaveLength(0)
+  await button(page, 'Replace').click()
+  await expect(page.getByText('No changes', { exact: true })).toBeVisible()
+  expect(calls).toHaveLength(1)
+  expect(calls[0]).toMatchObject({
+    replace_image_id: '0',
+    expected_content_id: 'content-0',
+    original_filename: 'chosen.png',
+  })
+  expect(calls[0]).not.toHaveProperty('folder_id')
+})
+
+test('private metadata is opt-in and batch cleaning skips unchanged originals', async ({ page }) => {
+  const { access } = await setup(page, 2, false, { photo: true })
+  const calls: any[] = []
+  await page.route('**/gallery/uploads', r => {
+    calls.push(r.request().postDataJSON())
+    return r.fulfill({ json: { status: 'unchanged' } })
+  })
+  await button(page, 'Lake 0.png').click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Show details' }).click()
+  expect(access.some(x => x.includes('original'))).toBe(false)
+  await page.getByText('Photography', { exact: true }).click()
+  await expect(page.getByText('Test Model', { exact: true })).toBeVisible()
+  await expect(button(page, 'Copy coordinates')).not.toBeVisible()
+  await page.getByText('Location', { exact: true }).click()
+  await expect(button(page, 'Copy coordinates')).toBeVisible()
+  await button(page, 'View all metadata').click()
+  const d = page.getByRole('dialog', { name: 'View all metadata' })
+  await d.getByPlaceholder('Search metadata').fill('Artist')
+  await expect(d.getByText('Secret Artist')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(d.getByPlaceholder('Search metadata')).toHaveValue('')
+  await page.keyboard.press('Escape')
+  await expect(d).toHaveCount(0)
+  await button(page, 'Lake 0.png').click({ modifiers: ['Control'] })
+  await button(page, 'Lake 1.png').click()
+  await button(page, 'Batch actions').click()
+  await page.getByRole('menuitem', { name: 'Clean metadata' }).click()
+  await expect(page.getByText(/Removed information cannot be recovered/)).toBeVisible()
+  await button(page, 'Clean').click()
+  await expect(page.getByText('No changes', { exact: true })).toHaveCount(2)
+  expect(calls).toHaveLength(1)
+  expect(calls[0]).toMatchObject({ replace_image_id: '0', expected_content_id: 'content-0' })
+})
+
+test('private original cleanup retries the failed file and evicts the old content link', async ({ page }) => {
+  const { access } = await setup(page, 1, false, { photo: true })
+  const uploads: any[] = []
+  const sent: Buffer[] = []
+  let published = false
+  await page.route('**/gallery/images**', async r => {
+    const url = new URL(r.request().url())
+    if (!published) return r.fallback()
+    if (url.pathname.endsWith('/access')) {
+      expect(url.searchParams.get('content_id')).toBe('new')
+      return r.fulfill({
+        json: {
+          url: edge + 'new/' + url.searchParams.get('variant'),
+          expires_at: new Date(Date.now() + 300000),
+        },
+      })
+    }
+    return r.fulfill({
+      json: {
+        images: [
+          {
+            id: '0',
+            content_id: 'new',
+            original_filename: 'Lake 0.png',
+            folder_id: null,
+            protected: false,
+            created_at: new Date(),
+            updated_at: new Date(),
+            tag_ids: [],
+            mime: 'image/jpeg',
+            width: 32,
+            height: 64,
+            bytes: sent[0].length,
+            thumbnail: { url: edge + 'new/thumbnail', expires_at: new Date(Date.now() + 300000) },
+          },
+        ],
+        total_count: 1,
+        total_bytes: sent[0].length,
+        next_cursor: null,
+      },
+    })
+  })
+  await page.route('**/gallery/uploads**', r => {
+    if (r.request().url().endsWith('/complete')) {
+      published = true
+      return r.fulfill({ json: { status: 'confirmed', content_id: 'new' } })
+    }
+    uploads.push(r.request().postDataJSON())
+    if (uploads.length === 1) return r.fulfill({ status: 503 })
+    return r.fulfill({
+      json: {
+        status: 'pending',
+        upload_id: 'candidate',
+        upload_url: 'https://edge-dev.gofurry.com/v1/uploads/gallery',
+        upload_tokens: { original: 'original', thumbnail: 'thumbnail', preview: 'preview' },
+        expires_at: new Date(Date.now() + 900000),
+        confirm_before: new Date(Date.now() + 1800000),
+      },
+    })
+  })
+  await page.route('**/v1/uploads/gallery', r => {
+    const variant = r.request().headers().authorization.split(' ')[1]
+    if (variant === 'original') sent.push(r.request().postDataBuffer()!)
+    return r.fulfill({ json: { variant, receipt: variant } })
+  })
+  await button(page, 'Lake 0.png').click()
+  await expect(page.getByRole('dialog').locator('img')).toHaveAttribute('src', /0\/preview/)
+  await page.keyboard.press('Escape')
+  await button(page, 'Lake 0.png').click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Clean metadata' }).click()
+  await page.getByRole('dialog').getByRole('combobox').click()
+  await page.getByRole('option', { name: 'Clear all metadata' }).click()
+  await button(page, 'Clean').click()
+  await page.locator('[data-upload-tasks]').getByRole('button', { name: 'Retry' }).click()
+  await expect(page.locator('[data-photo="0"] img')).toHaveAttribute('src', /new\/thumbnail/)
+  expect(sent).toHaveLength(1)
+  expect(sent[0].includes('Secret')).toBe(false)
+  expect(access.filter(x => x.endsWith('/original'))).toHaveLength(1)
+  expect(uploads).toHaveLength(2)
+  expect(uploads[0]).toEqual(uploads[1])
+  expect(uploads[1].taken_at).toBeUndefined()
+  await button(page, 'Lake 0.png').click()
+  await expect(page.getByRole('dialog').locator('img')).toHaveAttribute('src', /new\/preview/)
 })

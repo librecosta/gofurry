@@ -1,7 +1,16 @@
 import { createContext, useContext, useState } from 'react'
 import { read, save } from './preferences'
 
-export const imageSorts = ['newest', 'oldest', 'name_asc', 'name_desc', 'size_desc', 'size_asc'] as const
+export const imageSorts = [
+  'newest',
+  'oldest',
+  'taken_desc',
+  'taken_asc',
+  'name_asc',
+  'name_desc',
+  'size_desc',
+  'size_asc',
+] as const
 export const folderSorts = ['custom', 'name_asc', 'name_desc'] as const
 export const pageSizes = [24, 48, 96] as const
 const choices = {
@@ -11,6 +20,8 @@ const choices = {
   thumbnailSize: ['small', 'medium', 'large'],
   folderSort: folderSorts,
   imageSort: imageSorts,
+  privacy: ['keep', 'location', 'clear'],
+  playback: ['manual', 'hover'],
 } as const
 export type GalleryOptions = { [K in keyof typeof choices]: (typeof choices)[K][number] }
 const defaults: GalleryOptions = {
@@ -20,6 +31,8 @@ const defaults: GalleryOptions = {
   thumbnailSize: 'medium',
   folderSort: 'custom',
   imageSort: 'newest',
+  privacy: 'keep',
+  playback: 'manual',
 }
 const keys = Object.keys(defaults) as (keyof GalleryOptions)[]
 const prefix = 'gofurry.workspace.gallery.'

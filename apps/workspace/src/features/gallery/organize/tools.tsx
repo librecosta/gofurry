@@ -151,6 +151,11 @@ export function Tools({
                     onClick={() => void collection.protect(on, selection.rows)}
                   />
                 ))}
+                <MenuItem
+                  label={locale === 'zh' ? '清理元数据' : 'Clean metadata'}
+                  disabled={blocked}
+                  onClick={() => ops.command('clean')}
+                />
                 <MenuItem label={i.clear} disabled={!count} onClick={() => selection.reset(true)} />
                 <MenuSeparator />
                 {viewMenu}

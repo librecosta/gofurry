@@ -30,8 +30,14 @@ export function distributionNotices(): Plugin {
                 .map(file => file.name).sort()
               if (name === '@librecosta/liquid-glass') files.push('licenses/Hyalite-MIT.txt')
               if (name === '@jsquash/webp') files.push('codec/LICENSE.codec.md')
+              if (name === 'libheif-js') files.push('libheif-wasm/LICENSE')
               const sections = [id, typeof author === 'string' ? author : author?.name, license]
               if (name === '@jsquash/webp') sections.push('Copyright 2020 Google Inc. All Rights Reserved.')
+              if (name === 'libheif-js') sections.push(
+                'Unmodified, separately loaded LGPL decoder. Replace libheif-bundle.mjs with an interface-compatible build.',
+                'Source and build scripts: https://github.com/catdad-experiments/libheif-js/tree/58e826020e6d52021d9351427a4c037cbc554212',
+                'https://github.com/strukturag/libheif',
+              )
               if (!files.length) {
                 this.warn('Check the license text for ' + id)
                 sections.push('License text missing from the installed distribution.')
@@ -53,6 +59,8 @@ export function distributionNotices(): Plugin {
       }
       // The Web client entry re-exports the TanStack runtime and may be inlined.
       include(realpathSync('node_modules/@tanstack/react-start/package.json'))
+      // The dynamically imported decoder is emitted as a standalone worker asset.
+      include(realpathSync('../workspace/node_modules/libheif-js/package.json'))
       // Sass embeds the font assets without necessarily producing JS modules.
       include(realpathSync('../start/node_modules/@fontsource-variable/manrope/index.css'))
       for (const family of ['inter', 'noto-sans-sc']) {

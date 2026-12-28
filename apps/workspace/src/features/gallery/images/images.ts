@@ -12,6 +12,9 @@ import { initialFilters, useLibrary, useSelection } from '../organize/organize'
 
 export type Link = { url: string; expires_at: string }
 export type Picture = {
+  animation?: import('@gofurry/browser/gallery-image').Motion | null
+  taken_at?: string | null
+  camera_local?: boolean
   protected: boolean
   content_id: string
   id: string
@@ -50,6 +53,7 @@ export type BrowseMemory = {
   revision: number
 }
 export type BrowseContext = {
+  queue?: import('../uploads/upload-queue').UploadQueue
   memory: RefObject<BrowseMemory | undefined>
   viewport: RefObject<HTMLDivElement | null>
 }
@@ -62,7 +66,7 @@ export function useImages(
   links: ImageLinks,
   revision: number,
   refresh: () => void,
-  { memory, viewport }: BrowseContext,
+  { memory, viewport, queue }: BrowseContext,
 ) {
   const prefs = useGalleryPreferences()
   const paged = prefs.browseMode === 'pagination',
@@ -217,7 +221,10 @@ export function useImages(
     const uploaded = before.revision !== revision
     if (before.scope !== scope || uploaded || refreshID !== before.refreshID) needsStats.current = true
     if (before.scope !== scope) setTotals(undefined)
-    if (uploaded) gallery.refreshUsage()
+    if (uploaded) {
+      for (const id of queue?.takeReplaced() ?? []) links.forget(id)
+      gallery.refreshUsage()
+    }
     if (changed) {
       setPage(empty)
       setNumber(1)
@@ -425,6 +432,7 @@ export function useImages(
     if (!remove) setNotice('moved')
   }
   return {
+    queue,
     term,
     setTerm,
     sort,

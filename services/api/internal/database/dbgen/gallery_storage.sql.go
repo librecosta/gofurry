@@ -48,6 +48,21 @@ func (q *Queries) CancelGalleryUpload(ctx context.Context, arg CancelGalleryUplo
 	return err
 }
 
+const cancelReplacements = `-- name: CancelReplacements :exec
+UPDATE gallery_uploads SET state='cancelled',updated_at=clock_timestamp()
+WHERE user_id=$1 AND image_id=ANY($2::uuid[]) AND state='pending' AND replaces IS NOT NULL
+`
+
+type CancelReplacementsParams struct {
+	UserID uuid.UUID   `json:"user_id"`
+	Images []uuid.UUID `json:"images"`
+}
+
+func (q *Queries) CancelReplacements(ctx context.Context, arg CancelReplacementsParams) error {
+	_, err := q.db.Exec(ctx, cancelReplacements, arg.UserID, arg.Images)
+	return err
+}
+
 const changeProtection = `-- name: ChangeProtection :one
 WITH RECURSIVE roots AS (
     SELECT r.id FROM gallery_folders r WHERE r.user_id=$1 AND r.id=ANY($2::uuid[])
@@ -117,12 +132,12 @@ func (q *Queries) ChangeProtection(ctx context.Context, arg ChangeProtectionPara
 
 const confirmGalleryUpload = `-- name: ConfirmGalleryUpload :execrows
 WITH published AS (
-    INSERT INTO gallery_images(id,content_id,user_id,folder_id,original_filename,source_url,resources)
-    SELECT image_id,content_id,user_id,folder_id,original_filename,source_url,resources FROM gallery_uploads u
+    INSERT INTO gallery_images(id,content_id,user_id,folder_id,original_filename,source_url,resources,taken_at,camera_local)
+    SELECT image_id,content_id,user_id,folder_id,original_filename,source_url,resources,taken_at,camera_local FROM gallery_uploads u
     WHERE u.user_id = $1 AND u.id = $2 AND state = 'pending'
       AND confirm_before > statement_timestamp()
       AND date_trunc('week',statement_timestamp(),'UTC')=$3::timestamptz
-      AND (folder_id IS NULL OR EXISTS (SELECT FROM gallery_folders f WHERE f.user_id = u.user_id AND f.id = u.folder_id))
+      AND replaces IS NULL AND (folder_id IS NULL OR EXISTS (SELECT FROM gallery_folders f WHERE f.user_id = u.user_id AND f.id = u.folder_id))
     RETURNING content_id
 )
 UPDATE gallery_uploads u SET state = 'confirmed', updated_at = clock_timestamp()
@@ -301,7 +316,7 @@ func (q *Queries) GalleryUploadPending(ctx context.Context, arg GalleryUploadPen
 }
 
 const getGalleryUpload = `-- name: GetGalleryUpload :one
-SELECT id, image_id, content_id, reserved_week, original_bytes, folder_id, state, original_filename, source_url, resources,
+SELECT id, image_id, content_id, replaces, previous_bytes, reserved_week, original_bytes, folder_id, state, original_filename, source_url, resources,
     environment, issued_at, expires_at, confirm_before
 FROM gallery_uploads WHERE user_id = $1 AND id = $2
 `
@@ -315,6 +330,8 @@ type GetGalleryUploadRow struct {
 	ID               uuid.UUID          `json:"id"`
 	ImageID          uuid.UUID          `json:"image_id"`
 	ContentID        uuid.UUID          `json:"content_id"`
+	Replaces         *uuid.UUID         `json:"replaces"`
+	PreviousBytes    int64              `json:"previous_bytes"`
 	ReservedWeek     pgtype.Timestamptz `json:"reserved_week"`
 	OriginalBytes    int64              `json:"original_bytes"`
 	FolderID         *uuid.UUID         `json:"folder_id"`
@@ -335,6 +352,8 @@ func (q *Queries) GetGalleryUpload(ctx context.Context, arg GetGalleryUploadPara
 		&i.ID,
 		&i.ImageID,
 		&i.ContentID,
+		&i.Replaces,
+		&i.PreviousBytes,
 		&i.ReservedWeek,
 		&i.OriginalBytes,
 		&i.FolderID,
@@ -348,6 +367,22 @@ func (q *Queries) GetGalleryUpload(ctx context.Context, arg GetGalleryUploadPara
 		&i.ConfirmBefore,
 	)
 	return i, err
+}
+
+const pendingReplacement = `-- name: PendingReplacement :one
+SELECT EXISTS(SELECT FROM gallery_uploads WHERE user_id=$1 AND image_id=$2 AND state='pending')
+`
+
+type PendingReplacementParams struct {
+	UserID  uuid.UUID `json:"user_id"`
+	ImageID uuid.UUID `json:"image_id"`
+}
+
+func (q *Queries) PendingReplacement(ctx context.Context, arg PendingReplacementParams) (bool, error) {
+	row := q.db.QueryRow(ctx, pendingReplacement, arg.UserID, arg.ImageID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const protectedUsage = `-- name: ProtectedUsage :one
@@ -394,10 +429,47 @@ func (q *Queries) RemoveGalleryUploads(ctx context.Context, userID uuid.UUID) er
 	return err
 }
 
+const replaceGalleryImage = `-- name: ReplaceGalleryImage :execrows
+WITH published AS (
+    UPDATE gallery_images i SET content_id=u.content_id,resources=u.resources,
+        original_filename=u.original_filename,taken_at=u.taken_at,camera_local=u.camera_local,updated_at=clock_timestamp()
+    FROM gallery_uploads u
+    WHERE u.user_id=$1 AND u.id=$2 AND u.state='pending'
+      AND u.confirm_before>statement_timestamp()
+      AND date_trunc('week',statement_timestamp(),'UTC')=$3::timestamptz
+      AND i.user_id=u.user_id AND i.id=u.image_id AND i.content_id=u.replaces AND i.original_bytes=u.previous_bytes
+    RETURNING i.content_id,u.replaces
+), retired AS (
+    INSERT INTO gallery_cleanup (content_id,user_id,environment,original_mime,next_attempt)
+    SELECT old.content_id,old.user_id,old.environment,old.resources->'original'->>'mime',old.expires_at+interval '2 minutes'
+    FROM gallery_uploads old JOIN published p ON p.replaces=old.content_id
+    WHERE old.state='confirmed' AND old.user_id=$1
+    RETURNING content_id
+)
+UPDATE gallery_uploads u SET state='confirmed',updated_at=clock_timestamp()
+FROM published p JOIN retired r ON r.content_id=p.replaces
+WHERE u.content_id=p.content_id AND u.user_id=$1 AND u.id=$2
+`
+
+type ReplaceGalleryImageParams struct {
+	Owner        uuid.UUID          `json:"owner"`
+	Intent       uuid.UUID          `json:"intent"`
+	ApprovedWeek pgtype.Timestamptz `json:"approved_week"`
+}
+
+// The current folder, user edits, protection and tag links stay on the logical row.
+func (q *Queries) ReplaceGalleryImage(ctx context.Context, arg ReplaceGalleryImageParams) (int64, error) {
+	result, err := q.db.Exec(ctx, replaceGalleryImage, arg.Owner, arg.Intent, arg.ApprovedWeek)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const startGalleryUpload = `-- name: StartGalleryUpload :exec
 INSERT INTO gallery_uploads (id, image_id, user_id, folder_id, original_filename, source_url,
-    resources, environment, issued_at, expires_at, confirm_before, content_id)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+    resources, environment, issued_at, expires_at, confirm_before, content_id, replaces, previous_bytes, taken_at, camera_local)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
 `
 
 type StartGalleryUploadParams struct {
@@ -413,6 +485,10 @@ type StartGalleryUploadParams struct {
 	ExpiresAt        pgtype.Timestamptz `json:"expires_at"`
 	ConfirmBefore    pgtype.Timestamptz `json:"confirm_before"`
 	ContentID        uuid.UUID          `json:"content_id"`
+	Replaces         *uuid.UUID         `json:"replaces"`
+	PreviousBytes    int64              `json:"previous_bytes"`
+	TakenAt          pgtype.Timestamptz `json:"taken_at"`
+	CameraLocal      bool               `json:"camera_local"`
 }
 
 func (q *Queries) StartGalleryUpload(ctx context.Context, arg StartGalleryUploadParams) error {
@@ -429,6 +505,10 @@ func (q *Queries) StartGalleryUpload(ctx context.Context, arg StartGalleryUpload
 		arg.ExpiresAt,
 		arg.ConfirmBefore,
 		arg.ContentID,
+		arg.Replaces,
+		arg.PreviousBytes,
+		arg.TakenAt,
+		arg.CameraLocal,
 	)
 	return err
 }

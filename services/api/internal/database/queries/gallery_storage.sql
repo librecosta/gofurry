@@ -68,11 +68,11 @@ SELECT EXISTS (SELECT FROM gallery_uploads WHERE user_id = $1 AND original_sha25
 
 -- name: StartGalleryUpload :exec
 INSERT INTO gallery_uploads (id, image_id, user_id, folder_id, original_filename, source_url,
-    resources, environment, issued_at, expires_at, confirm_before, content_id)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12);
+    resources, environment, issued_at, expires_at, confirm_before, content_id, replaces, previous_bytes, taken_at, camera_local)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16);
 
 -- name: GetGalleryUpload :one
-SELECT id, image_id, content_id, reserved_week, original_bytes, folder_id, state, original_filename, source_url, resources,
+SELECT id, image_id, content_id, replaces, previous_bytes, reserved_week, original_bytes, folder_id, state, original_filename, source_url, resources,
     environment, issued_at, expires_at, confirm_before
 FROM gallery_uploads WHERE user_id = $1 AND id = $2;
 
@@ -111,13 +111,42 @@ SELECT (SELECT count(*) FROM gallery_uploads g WHERE g.user_id = $1 AND state = 
 -- name: ConfirmGalleryUpload :execrows
 -- Use one statement timestamp for the eligibility check, publication and settlement.
 WITH published AS (
-    INSERT INTO gallery_images(id,content_id,user_id,folder_id,original_filename,source_url,resources)
-    SELECT image_id,content_id,user_id,folder_id,original_filename,source_url,resources FROM gallery_uploads u
+    INSERT INTO gallery_images(id,content_id,user_id,folder_id,original_filename,source_url,resources,taken_at,camera_local)
+    SELECT image_id,content_id,user_id,folder_id,original_filename,source_url,resources,taken_at,camera_local FROM gallery_uploads u
     WHERE u.user_id = sqlc.arg(owner) AND u.id = sqlc.arg(intent) AND state = 'pending'
       AND confirm_before > statement_timestamp()
       AND date_trunc('week',statement_timestamp(),'UTC')=sqlc.arg(approved_week)::timestamptz
-      AND (folder_id IS NULL OR EXISTS (SELECT FROM gallery_folders f WHERE f.user_id = u.user_id AND f.id = u.folder_id))
+      AND replaces IS NULL AND (folder_id IS NULL OR EXISTS (SELECT FROM gallery_folders f WHERE f.user_id = u.user_id AND f.id = u.folder_id))
     RETURNING content_id
 )
 UPDATE gallery_uploads u SET state = 'confirmed', updated_at = clock_timestamp()
 FROM published p WHERE u.content_id = p.content_id AND u.user_id=sqlc.arg(owner) AND u.id=sqlc.arg(intent);
+
+-- name: PendingReplacement :one
+SELECT EXISTS(SELECT FROM gallery_uploads WHERE user_id=$1 AND image_id=$2 AND state='pending');
+
+-- name: CancelReplacements :exec
+UPDATE gallery_uploads SET state='cancelled',updated_at=clock_timestamp()
+WHERE user_id=$1 AND image_id=ANY(sqlc.arg(images)::uuid[]) AND state='pending' AND replaces IS NOT NULL;
+
+-- name: ReplaceGalleryImage :execrows
+-- The current folder, user edits, protection and tag links stay on the logical row.
+WITH published AS (
+    UPDATE gallery_images i SET content_id=u.content_id,resources=u.resources,
+        original_filename=u.original_filename,taken_at=u.taken_at,camera_local=u.camera_local,updated_at=clock_timestamp()
+    FROM gallery_uploads u
+    WHERE u.user_id=sqlc.arg(owner) AND u.id=sqlc.arg(intent) AND u.state='pending'
+      AND u.confirm_before>statement_timestamp()
+      AND date_trunc('week',statement_timestamp(),'UTC')=sqlc.arg(approved_week)::timestamptz
+      AND i.user_id=u.user_id AND i.id=u.image_id AND i.content_id=u.replaces AND i.original_bytes=u.previous_bytes
+    RETURNING i.content_id,u.replaces
+), retired AS (
+    INSERT INTO gallery_cleanup (content_id,user_id,environment,original_mime,next_attempt)
+    SELECT old.content_id,old.user_id,old.environment,old.resources->'original'->>'mime',old.expires_at+interval '2 minutes'
+    FROM gallery_uploads old JOIN published p ON p.replaces=old.content_id
+    WHERE old.state='confirmed' AND old.user_id=sqlc.arg(owner)
+    RETURNING content_id
+)
+UPDATE gallery_uploads u SET state='confirmed',updated_at=clock_timestamp()
+FROM published p JOIN retired r ON r.content_id=p.replaces
+WHERE u.content_id=p.content_id AND u.user_id=sqlc.arg(owner) AND u.id=sqlc.arg(intent);

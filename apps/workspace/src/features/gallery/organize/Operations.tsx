@@ -1,3 +1,4 @@
+import { ContentChange } from '../uploads/ContentChange'
 import { retention } from '../protection'
 import { useEffect, useId, useRef, useState } from 'react'
 import { AccountError } from '@gofurry/account/client'
@@ -29,7 +30,7 @@ export function safeSource(value: string) {
 }
 
 export function useOperations({ collection, locale }: CollectionProps) {
-  const [panel, open] = useState<Action | 'manage'>()
+  const [panel, open] = useState<Action | 'manage' | { kind: 'replace' | 'clean'; rows: Picture[] }>()
   const [error, fail] = useState('')
   const [downloading, setDownloading] = useState(false)
   const pending = useRef<AbortController | null>(null)
@@ -67,10 +68,19 @@ export function useOperations({ collection, locale }: CollectionProps) {
     dismiss: () => fail(''),
     manage: () => open('manage'),
     protect: (image: Picture) => void collection.protect(!image.protected, [image]),
-    command: (kind: Kind, row?: Picture) =>
-      open({ kind, rows: row ? [row] : collection.selection.rows, batch: !row }),
+    command: (kind: Kind | 'replace' | 'clean', row?: Picture) => {
+      const rows = row ? [row] : collection.selection.rows
+      if (kind === 'replace' || kind === 'clean') open({ kind, rows })
+      else open({ kind, rows, batch: !row })
+    },
     dialogs:
-      panel === 'manage' ? <ManageTags {...props} /> : panel ? <Operation {...props} action={panel} /> : null,
+      panel === 'manage' ? (
+        <ManageTags {...props} />
+      ) : panel && !('batch' in panel) ? (
+        <ContentChange {...props} rows={panel.rows} clean={panel.kind === 'clean'} />
+      ) : panel ? (
+        <Operation {...props} action={panel} />
+      ) : null,
   }
 }
 export type Operations = ReturnType<typeof useOperations>

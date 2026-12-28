@@ -96,7 +96,7 @@ func TestGalleryOrganization(t *testing.T) {
 	for _, q := range []string{"q=%25", "q=_", "q=.*", "tags=" + foreign, "folder=" + folder + "&tags=" + tags, "orientation=portrait", "orientation=square", "mime=image/png", "mime=image/webp", "mime=image/avif"} {
 		list(q, 0)
 	}
-	for _, q := range []string{"sort=foo", "tags=" + wolf.ID + "," + wolf.ID, "orientation=wide", "mime=image/gif"} {
+	for _, q := range []string{"sort=foo", "tags=" + wolf.ID + "," + wolf.ID, "orientation=wide", "mime=image/tiff"} {
 		a.call(t, "GET", "/images?"+q, "", 400, "invalid_request")
 	}
 	for field, want := range map[string]string{"author&q=str": "Straße 白", "host&q=media": "media.example.net"} {

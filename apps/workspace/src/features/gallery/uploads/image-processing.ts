@@ -1,14 +1,15 @@
-import { inspect, limits, sides, type Variant } from '@gofurry/browser/gallery-image'
+import { decode, checkMemory } from './decode'
+import { inspect, limits, sides, type Variant, type ImageInfo } from '@gofurry/browser/gallery-image'
 
 const quality = { thumbnail: 0.82, preview: 0.88 }
-type Metadata = { mime: string; width: number; height: number; bytes: number; sha256: string }
+type Metadata = ImageInfo & { bytes: number; sha256: string }
 export type Prepared = Record<Variant, { blob: Blob; meta: Metadata }>
 
 async function describe(blob: Blob, signal?: AbortSignal) {
   const info = await inspect(blob.stream(), blob.size, undefined, undefined, signal)
   signal?.throwIfAborted()
   const digest = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer())
-  const sha256 = Array.from(new Uint8Array(digest), (n) => n.toString(16).padStart(2, '0')).join('')
+  const sha256 = Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2, '0')).join('')
   return { ...info, bytes: blob.size, sha256 }
 }
 
@@ -34,7 +35,7 @@ async function derivative(
       signal?.throwIfAborted()
       const blob = await ('convertToBlob' in canvas
         ? canvas.convertToBlob({ type: 'image/webp', quality: q })
-        : new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', q)))
+        : new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/webp', q)))
       if (!blob || blob.type !== 'image/webp') throw Error('encoding')
       if (blob.size > limits[kind]) continue
       const meta = await describe(blob, signal)
@@ -57,19 +58,43 @@ export async function prepare(file: File, signal?: AbortSignal): Promise<Prepare
     url = ''
   try {
     if (typeof createImageBitmap === 'function') {
-      source = await createImageBitmap(blob, { imageOrientation: 'from-image' })
+      source = await decode(blob, original)
     } else {
+      checkMemory(original)
       source = new Image()
       source.src = url = URL.createObjectURL(blob)
       await source.decode()
     }
-    if (source.width !== original.width || source.height !== original.height) throw Error('dimensions')
+    if (!('close' in source) && (source.width !== original.width || source.height !== original.height))
+      throw Error('dimensions')
     signal?.throwIfAborted()
     const thumbnail = await derivative(source, original, 'thumbnail', signal)
     const preview = await derivative(source, original, 'preview', signal)
-    return { original: { blob: file, meta: original }, thumbnail, preview }
+    return { original: { blob, meta: original }, thumbnail, preview }
   } finally {
     if (source && 'close' in source) source.close()
     if (url) URL.revokeObjectURL(url)
+  }
+}
+
+// Pre-confirmation checks never hash the unredacted file or encode upload assets.
+export async function review(file: File, info: ImageInfo) {
+  checkMemory(info)
+  if (typeof OffscreenCanvas === 'undefined' || typeof createImageBitmap === 'undefined')
+    throw Error('heic_unavailable')
+  const bitmap = await decode(file.slice(0, file.size, info.mime), info)
+  const scale = Math.min(1, 104 / Math.max(info.width, info.height))
+  const canvas = new OffscreenCanvas(
+    Math.max(1, Math.round(info.width * scale)),
+    Math.max(1, Math.round(info.height * scale)),
+  )
+  try {
+    const ctx = canvas.getContext('2d')
+    if (!ctx) throw Error('canvas')
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+    return await canvas.convertToBlob()
+  } finally {
+    bitmap.close()
+    canvas.width = canvas.height = 0
   }
 }

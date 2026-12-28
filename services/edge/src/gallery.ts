@@ -15,12 +15,15 @@ export type GalleryEnv = { GALLERY: R2Bucket; ENVIRONMENT: string; GALLERY_SIGNI
 export const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/
 const encoder = new TextEncoder()
 export const hex = (buf: ArrayBuffer) =>
-  Array.from(new Uint8Array(buf), (v) => v.toString(16).padStart(2, '0')).join('')
+  Array.from(new Uint8Array(buf), v => v.toString(16).padStart(2, '0')).join('')
 
 async function authorize(header: string | null, env: GalleryEnv) {
   if (!header?.startsWith('Bearer ') || header.length > 768) return
   const fields = header.slice(7).split('.')
-  if (fields.length !== 16) return
+  if (fields.length !== 16 && fields.length !== 17) return
+  const motion = fields.length === 17 ? fields[15] : undefined
+  if (motion !== undefined && (!/^\d{1,4},\d{1,6},\d{1,10}$/.test(motion) || fields[6] !== 'original')) return
+  const signature = fields.pop()!
   const [
     version,
     purpose,
@@ -37,17 +40,16 @@ async function authorize(header: string | null, env: GalleryEnv) {
     sha256,
     issued,
     expires,
-    signature,
   ] = fields
   if (
     version !== 'v1' ||
     purpose !== 'gallery-upload' ||
     environment !== env.ENVIRONMENT ||
     !['production', 'development'].includes(environment) ||
-    ![id, content, account].every((s) => uuid.test(s)) ||
+    ![id, content, account].every(s => uuid.test(s)) ||
     !Object.hasOwn(limits, variant) ||
     !Object.hasOwn(extensions, mime) ||
-    ![size, w, h, issued, expires].every((s) => /^[1-9][0-9]{0,9}$/.test(s)) ||
+    ![size, w, h, issued, expires].every(s => /^[1-9][0-9]{0,9}$/.test(s)) ||
     !/^[a-f0-9]{64}$/.test(sha256) ||
     +expires !== +issued + 900 ||
     +issued > Date.now() / 1000 ||
@@ -66,11 +68,18 @@ async function authorize(header: string | null, env: GalleryEnv) {
     return
   const key = ['gallery', account, content, kind + '.' + extensions[mime as Format]].join('/')
   if (encode(encoder.encode(key).buffer) !== path) return
-  const signing = await verifyMAC(fields.slice(0, 15).join('.'), signature, env.GALLERY_SIGNING_KEY)
+  const signing = await verifyMAC(fields.join('.'), signature, env.GALLERY_SIGNING_KEY)
   if (!signing) return
-  const payload = ['v1', 'gallery-complete', ...fields.slice(2, 14), +issued + 1800].join('.')
+  const payload = [
+    'v1',
+    'gallery-complete',
+    ...fields.slice(2, 14),
+    +issued + 1800,
+    ...fields.slice(15),
+  ].join('.')
   return {
     id,
+    motion,
     key,
     mime,
     bytes,
@@ -116,7 +125,7 @@ async function upload(body: ReadableStream<Uint8Array>, store: R2Bucket, g: Gran
   const validate = inspect(
     body,
     g.bytes,
-    async (chunk) => {
+    async chunk => {
       signal.throwIfAborted()
       derived?.set(chunk, sent)
       await hash.write(chunk)

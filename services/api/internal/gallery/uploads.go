@@ -44,16 +44,16 @@ func quota(row dbgen.GalleryStorageRow) capacity {
 
 // A confirming intent already owns its long-term reservation. Only pending
 // grants issued in this UTC week participate in the weekly reservation.
-func (s capacity) rejection(n int64, confirming, reservedThisWeek bool) string {
+func (s capacity) rejection(n, growth int64, confirming, reservedThisWeek bool) string {
 	if confirming {
-		s.Reserved -= n
+		s.Reserved -= growth
 	}
 	if reservedThisWeek {
 		s.PendingBytes -= n
 		s.PendingFiles--
 	}
 	switch {
-	case s.Reserved < 0 || n > max(0, s.Limit-s.Used)-s.Reserved:
+	case s.Reserved < 0 || growth > 0 && growth > max(0, s.Limit-s.Used)-s.Reserved:
 		return "storage_limit"
 	case n > max(0, s.WeeklyBytes-s.UploadedBytes)-s.PendingBytes:
 		return "weekly_bytes_limit"
@@ -118,6 +118,32 @@ func (u *Uploader) Start(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, use
 	if err := q.ExpireGalleryUploads(ctx, user); err != nil {
 		return nil, err
 	}
+	imageID := uuid.NewV7()
+	var previous int64
+	var protected bool
+	if req.Replace != nil {
+		base, err := q.OwnedGalleryImage(ctx, dbgen.OwnedGalleryImageParams{UserID: user, ID: *req.Replace, Environment: u.environment})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, changed
+		}
+		if err != nil {
+			return nil, err
+		}
+		if base.ContentID != *req.Base {
+			return nil, changed
+		}
+		imageID, previous, protected = base.ID, base.OriginalBytes, base.Protected
+		if req.Original.SHA256 == base.OriginalSha256 {
+			return fiber.Map{"status": "unchanged", "image_id": imageID}, nil
+		}
+		busy, err := q.PendingReplacement(ctx, dbgen.PendingReplacementParams{UserID: user, ImageID: imageID})
+		if err != nil {
+			return nil, err
+		}
+		if busy {
+			return nil, fiber.NewError(409, "upload_in_progress")
+		}
+	}
 	hash := req.Original.SHA256
 	existing, err := q.GalleryImageByHash(ctx, dbgen.GalleryImageByHashParams{UserID: user, OriginalSha256: hash})
 	if err == nil {
@@ -139,7 +165,17 @@ func (u *Uploader) Start(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, use
 		return nil, err
 	}
 	space := quota(row)
-	if reason := space.rejection(req.Original.Bytes, false, false); reason != "" {
+	growth := max(int64(0), req.Original.Bytes-previous)
+	if protected && growth > 0 {
+		used, err := q.ProtectedUsage(ctx, user)
+		if err != nil {
+			return nil, err
+		}
+		if growth > protectedLimit-used.ProtectedBytes {
+			return nil, fiber.NewError(409, "protected_limit")
+		}
+	}
+	if reason := space.rejection(req.Original.Bytes, growth, false, false); reason != "" {
 		return quotaFailure(c, reason, space.NextReset), nil
 	}
 
@@ -152,7 +188,6 @@ func (u *Uploader) Start(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, use
 	}
 	// Use the same two-second clock allowance inside the windows as avatars.
 	g := grant{uuid.NewV7(), uuid.NewV7(), user, issueTime()}
-	imageID := uuid.NewV7()
 	manifest := req.manifest(user, g.ContentID)
 	raw, err := json.Marshal(manifest)
 	if err != nil {
@@ -160,10 +195,14 @@ func (u *Uploader) Start(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, use
 	}
 	expires, before := g.Issued.Add(uploadWindow), g.Issued.Add(confirmationWindow)
 	params := dbgen.StartGalleryUploadParams{
+		Replaces: req.Base, PreviousBytes: previous, CameraLocal: req.Local,
 		ID: g.UploadID, ImageID: imageID, ContentID: g.ContentID, UserID: user, FolderID: req.FolderID, OriginalFilename: req.Filename,
 		Resources: raw, Environment: u.environment,
 		IssuedAt: pgtype.Timestamptz{Time: g.Issued, Valid: true}, ExpiresAt: pgtype.Timestamptz{Time: expires, Valid: true},
 		ConfirmBefore: pgtype.Timestamptz{Time: before, Valid: true},
+	}
+	if req.Taken != nil {
+		params.TakenAt = pgtype.Timestamptz{Time: req.Taken.UTC(), Valid: true}
 	}
 	if req.Source != nil {
 		params.SourceUrl = pgtype.Text{String: *req.Source, Valid: true}
@@ -175,8 +214,8 @@ func (u *Uploader) Start(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, use
 	for variant, r := range manifest {
 		tokens[variant] = u.sign(g, variant, r)
 	}
-	space.Reserved += req.Original.Bytes
-	space.Available -= req.Original.Bytes
+	space.Reserved += growth
+	space.Available -= growth
 	space.PendingBytes += req.Original.Bytes
 	space.PendingFiles++
 	return fiber.Map{"status": "pending", "upload_id": g.UploadID, "image_id": imageID, "content_id": g.ContentID,

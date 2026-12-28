@@ -20,6 +20,7 @@ export class ImageLinks {
       this.pending.delete(key)
     }
   }
+  // A content change also invalidates any in-flight signed URL renewals.
   async get(image: Picture, use: Use, tag: string, signal: AbortSignal, renew = false) {
     const key = image.id + ':' + image.content_id + ':' + use
     const known = this.cache.get(key)
@@ -33,10 +34,18 @@ export class ImageLinks {
     if (!read) {
       const op = new AbortController()
       const query = use === 'download' ? 'original&disposition=download' : use
-      const result = request<Link>(endpoint + '/' + image.id + '/access?variant=' + query, {
-        headers: { 'X-GoFurry-Session': tag },
-        signal: op.signal,
-      })
+      const result = request<Link>(
+        endpoint +
+          '/' +
+          image.id +
+          '/access?variant=' +
+          query +
+          (image.content_id ? '&content_id=' + encodeURIComponent(image.content_id) : ''),
+        {
+          headers: { 'X-GoFurry-Session': tag },
+          signal: op.signal,
+        },
+      )
         .then(link => {
           if (!op.signal.aborted) this.remember(key, link)
           return link

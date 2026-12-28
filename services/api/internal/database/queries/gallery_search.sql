@@ -2,7 +2,7 @@
 -- Share one predicate and snapshot. Inline the two scans so pages without
 -- statistics can still use the keyset indexes and stop at the limit.
 WITH matching AS NOT MATERIALIZED (
-SELECT i.id, i.created_at, i.original_filename, i.original_bytes FROM gallery_images i
+SELECT i.id, i.created_at, coalesce(i.taken_at,i.created_at) AS taken, i.original_filename, i.original_bytes FROM gallery_images i
 JOIN gallery_uploads u ON u.content_id=i.content_id AND u.user_id=i.user_id AND u.state='confirmed'
 WHERE i.user_id=sqlc.arg(owner) AND u.environment=sqlc.arg(environment)
     AND (NOT sqlc.arg(protected_only)::boolean OR i.protected)
@@ -29,20 +29,24 @@ WHERE i.user_id=sqlc.arg(owner) AND u.environment=sqlc.arg(environment)
 SELECT ARRAY(SELECT i.id FROM matching i
 WHERE (NOT sqlc.arg(paged)::boolean
         OR (sqlc.arg(ordering)::text='newest' AND (i.created_at,i.id)<(sqlc.arg(stamp)::timestamptz,sqlc.arg(marker)::uuid))
+        OR (sqlc.arg(ordering)='taken_desc' AND (i.taken,i.id)<(sqlc.arg(stamp),sqlc.arg(marker)))
+        OR (sqlc.arg(ordering)='taken_asc' AND (i.taken,i.id)>(sqlc.arg(stamp),sqlc.arg(marker)))
         OR (sqlc.arg(ordering)='oldest' AND (i.created_at,i.id)>(sqlc.arg(stamp),sqlc.arg(marker)))
         OR (sqlc.arg(ordering)='name_asc' AND (gallery_fold(i.original_filename),i.id)>(gallery_fold(sqlc.arg(filename)::text),sqlc.arg(marker)))
         OR (sqlc.arg(ordering)='name_desc' AND (gallery_fold(i.original_filename),i.id)<(gallery_fold(sqlc.arg(filename)),sqlc.arg(marker)))
         OR (sqlc.arg(ordering)='size_asc' AND (i.original_bytes,i.id)>(sqlc.arg(bytes)::bigint,sqlc.arg(marker)))
         OR (sqlc.arg(ordering)='size_desc' AND (i.original_bytes,i.id)<(sqlc.arg(bytes),sqlc.arg(marker))))
 ORDER BY
+    CASE WHEN sqlc.arg(ordering)='taken_desc' THEN i.taken END DESC,
+    CASE WHEN sqlc.arg(ordering)='taken_asc' THEN i.taken END,
     CASE WHEN sqlc.arg(ordering)='newest' THEN i.created_at END DESC,
     CASE WHEN sqlc.arg(ordering)='oldest' THEN i.created_at END,
     CASE WHEN sqlc.arg(ordering)='name_asc' THEN gallery_fold(i.original_filename) END,
     CASE WHEN sqlc.arg(ordering)='name_desc' THEN gallery_fold(i.original_filename) END DESC,
     CASE WHEN sqlc.arg(ordering)='size_asc' THEN i.original_bytes END,
     CASE WHEN sqlc.arg(ordering)='size_desc' THEN i.original_bytes END DESC,
-    CASE WHEN sqlc.arg(ordering) IN ('newest','name_desc','size_desc') THEN i.id END DESC,
-    CASE WHEN sqlc.arg(ordering) IN ('oldest','name_asc','size_asc') THEN i.id END
+    CASE WHEN sqlc.arg(ordering) IN ('taken_desc','newest','name_desc','size_desc') THEN i.id END DESC,
+    CASE WHEN sqlc.arg(ordering) IN ('taken_asc','oldest','name_asc','size_asc') THEN i.id END
 LIMIT sqlc.arg(page_size) OFFSET sqlc.arg(page_offset)::bigint)::uuid[] AS ids,
     count(*) AS total_count, coalesce(sum(m.original_bytes), 0)::bigint AS total_bytes
 FROM matching m WHERE sqlc.arg(include_stats)::boolean;

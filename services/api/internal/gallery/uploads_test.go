@@ -95,10 +95,56 @@ func TestGalleryGrants(t *testing.T) {
 	}
 }
 
+func TestMotionLimits(t *testing.T) {
+	r := sampleVector(t).Request
+	r.Original.MIME = "image/gif"
+	r.Original.Bytes = 50 << 20
+	a := &animation{Frames: 1000, Duration: 120000}
+	r.Original.Animation = a
+	resize := func(w, h int) {
+		r.Original.Width, r.Original.Height = w, h
+		for side, d := range map[int]*metadata{480: &r.Thumbnail, 1920: &r.Preview} {
+			d.Width = min(side, w)
+			d.Height = max(1, h*d.Width/w)
+		}
+	}
+	resize(1000, 500)
+	if !r.valid() {
+		t.Fatal("valid at all limits")
+	}
+	for _, p := range []*int{&a.Frames, &a.Duration} {
+		*p++
+		if r.valid() {
+			t.Fatal("animation over limit")
+		}
+		*p--
+	}
+	r.Original.Bytes++
+	if r.valid() {
+		t.Fatal("animation byte limit")
+	}
+	r.Original.Bytes--
+	for _, x := range [][3]int{{1000, 501, 1000}, {8193, 1, 2}, {4001, 4000, 2}} {
+		resize(x[0], x[1])
+		a.Frames = x[2]
+		if r.valid() {
+			t.Fatal("accepted excessive animation", x)
+		}
+	}
+	resize(8192, 1)
+	if !r.valid() {
+		t.Fatal("valid thin image")
+	}
+	r.Original.MIME = "image/avif"
+	if r.valid() {
+		t.Fatal("accepted animated AVIF")
+	}
+}
+
 func TestGalleryMetadata(t *testing.T) {
 	v := sampleVector(t)
 	valid := v.Request
-	for mime, ext := range map[string]string{"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/avif": "avif"} {
+	for mime, ext := range map[string]string{"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/avif": "avif", "image/gif": "gif", "image/heic": "heic", "image/bmp": "bmp"} {
 		r := valid
 		r.Original.MIME = mime
 		m := r.manifest(v.Owner, v.Image)
@@ -108,19 +154,19 @@ func TestGalleryMetadata(t *testing.T) {
 		}
 	}
 	for name, mutate := range map[string]func(*uploadRequest){
-		"filename":        func(r *uploadRequest) { r.Filename = "../a.jpg" },
-		"url":             func(r *uploadRequest) { s := "file:///x"; r.Source = &s },
-		"animated format": func(r *uploadRequest) { r.Original.MIME = "image/gif" },
-		"bytes":           func(r *uploadRequest) { r.Original.Bytes = originalLimit + 1 },
-		"negative":        func(r *uploadRequest) { r.Original.Bytes = -1 },
-		"overflow":        func(r *uploadRequest) { r.Original.Width = math.MaxInt },
-		"hash":            func(r *uploadRequest) { r.Original.SHA256 = strings.Repeat("g", 64) },
-		"aspect":          func(r *uploadRequest) { r.Thumbnail.Height++ },
-		"preview":         func(r *uploadRequest) { r.Preview.Width = 1921 },
-		"preview size":    func(r *uploadRequest) { r.Preview.Bytes = previewLimit + 1 },
-		"thumbnail size":  func(r *uploadRequest) { r.Thumbnail.Bytes = thumbnailLimit + 1 },
-		"thumbnail type":  func(r *uploadRequest) { r.Thumbnail.MIME = "image/jpeg" },
-		"missing":         func(r *uploadRequest) { r.Preview = metadata{} },
+		"filename":           func(r *uploadRequest) { r.Filename = "../a.jpg" },
+		"url":                func(r *uploadRequest) { s := "file:///x"; r.Source = &s },
+		"unsupported format": func(r *uploadRequest) { r.Original.MIME = "image/tiff" },
+		"bytes":              func(r *uploadRequest) { r.Original.Bytes = originalLimit + 1 },
+		"negative":           func(r *uploadRequest) { r.Original.Bytes = -1 },
+		"overflow":           func(r *uploadRequest) { r.Original.Width = math.MaxInt },
+		"hash":               func(r *uploadRequest) { r.Original.SHA256 = strings.Repeat("g", 64) },
+		"aspect":             func(r *uploadRequest) { r.Thumbnail.Height++ },
+		"preview":            func(r *uploadRequest) { r.Preview.Width = 1921 },
+		"preview size":       func(r *uploadRequest) { r.Preview.Bytes = previewLimit + 1 },
+		"thumbnail size":     func(r *uploadRequest) { r.Thumbnail.Bytes = thumbnailLimit + 1 },
+		"thumbnail type":     func(r *uploadRequest) { r.Thumbnail.MIME = "image/jpeg" },
+		"missing":            func(r *uploadRequest) { r.Preview = metadata{} },
 	} {
 		r := valid
 		mutate(&r)
@@ -130,7 +176,7 @@ func TestGalleryMetadata(t *testing.T) {
 	}
 	m := valid.Original
 	m.Bytes = originalLimit
-	m.Width, m.Height = 6000, 6000
+	m.Width, m.Height = 10000, 10000
 	if !m.valid(originalLimit) {
 		t.Fatal("exact limits")
 	}
@@ -138,7 +184,7 @@ func TestGalleryMetadata(t *testing.T) {
 	if m.valid(originalLimit) {
 		t.Fatal("pixel limit")
 	}
-	m.Width, m.Height = 16385, 1
+	m.Width, m.Height = 32769, 1
 	if m.valid(originalLimit) {
 		t.Fatal("side")
 	}

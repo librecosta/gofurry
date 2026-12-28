@@ -1,3 +1,6 @@
+import { cleanFile, type Privacy } from './privacy'
+import type { Picture } from '../images/images'
+import { readOriginal, readTags, shootingTime } from './photography'
 import { AccountError, request, write } from '@gofurry/account/client'
 import { transferTimeout, type Variant } from '@gofurry/browser/gallery-image'
 import { processFile } from './process-file'
@@ -17,7 +20,7 @@ type Intent = {
   confirm_before: string
   upload_tokens: Record<Variant, string>
 }
-type Duplicate = { status: 'duplicate'; folder_id: string | null }
+type Duplicate = { status: 'duplicate'; image_id: string; folder_id: string | null }
 export type Storage = {
   used_bytes: number
   reserved_bytes: number
@@ -33,6 +36,7 @@ export type Storage = {
   over_since: string | null
 }
 type State =
+  | 'unchanged'
   | 'queued'
   | 'processing'
   | 'authorizing'
@@ -45,7 +49,12 @@ type State =
 type Job = {
   id: number
   name: string
+  privacy: Privacy
   file?: File
+  base?: Picture
+  prepared?: Prepared
+  cleaning?: boolean
+  existing?: string
   folder: string | null
   state: State
   progress: number
@@ -97,10 +106,17 @@ export class UploadQueue {
   jobs: Job[] = []
   storage?: Storage
   storageFailed = false
+  private replaced = new Set<string>()
+  takeReplaced() {
+    const ids = this.replaced
+    this.replaced = new Set()
+    return ids
+  }
   private serial = 0
   private revision = 0
   private processing = false
   private running = 0
+  private publishing = new Map<string, Promise<void>>()
   private session = new AbortController()
 
   constructor(
@@ -139,19 +155,23 @@ export class UploadQueue {
       this.release(job)
     }
     this.jobs = []
+    this.replaced.clear()
     this.storage = undefined
   }
   clearFinished() {
-    this.jobs = this.jobs.filter(job => job.file)
+    this.jobs = this.jobs.filter(job => job.file || job.cleaning)
     this.update()
   }
-  add(files: File[], folder: string | null) {
+  add(files: File[], folder: string | null, privacy: Privacy = 'keep', base?: Picture, prepared?: Prepared) {
     if (this.session.signal.aborted) return
-    this.jobs = this.jobs.filter(j => j.file)
+    this.jobs = this.jobs.filter(j => j.file || j.cleaning)
     for (const file of files)
       this.jobs.push({
         id: ++this.serial,
         file,
+        privacy,
+        base,
+        prepared,
         name: file.name,
         folder,
         state: 'queued',
@@ -161,11 +181,47 @@ export class UploadQueue {
       })
     this.pump()
   }
+  clean(rows: Picture[], privacy: Privacy) {
+    this.clearFinished()
+    for (const base of rows)
+      this.jobs.push({
+        id: ++this.serial,
+        base,
+        cleaning: true,
+        privacy,
+        name: base.original_filename,
+        folder: base.folder_id,
+        state: 'queued',
+        progress: 0,
+        controller: new AbortController(),
+        receipts: {},
+      })
+    this.pump()
+  }
+  async moveDuplicate(job: Job, folder: string | null) {
+    if (!job.existing) return
+    await write(
+      this.tag,
+      'gallery/images/' + job.existing,
+      'PATCH',
+      { folder_id: folder },
+      this.session.signal,
+    )
+    if (!this.session.signal.aborted) {
+      job.folder = folder
+      this.completed++
+      this.update()
+    }
+  }
   private finish(job: Job) {
+    if (job.base) this.replaced.add(job.base.id)
     job.state = 'completed'
     this.completed++
   }
   private release(job: Job) {
+    job.cleaning = false
+    job.base = undefined
+    job.prepared = undefined
     job.file = undefined
     job.intent = undefined
     job.receipts = {}
@@ -211,8 +267,8 @@ export class UploadQueue {
     this.running++
     this.processing = true
     let processing = true
+    let settled: (() => void) | undefined
     try {
-      const file = job.file!
       if (job.intent) {
         const prior = await request<{ status: string }>(endpoint + '/' + job.intent.upload_id, {
           headers: { 'X-GoFurry-Session': this.tag },
@@ -239,8 +295,40 @@ export class UploadQueue {
       if (!variants.every(v => job.receipts[v])) {
         job.state = 'processing'
         this.update()
-        const assets = await processFile(file, signal)
+        if (!job.file && job.cleaning) {
+          const original = await readOriginal(job.base!, this.tag, signal)
+          const clean = await cleanFile(original, job.privacy, signal)
+          signal.throwIfAborted()
+          if (clean === original) {
+            job.state = 'unchanged'
+            this.release(job)
+            return
+          }
+          job.file = clean
+          job.privacy = 'keep'
+        }
+        const file = await cleanFile(job.file!, job.privacy, signal)
         signal.throwIfAborted()
+        const assets = job.prepared ?? (await processFile(file, signal))
+        job.prepared = undefined
+        const capture = shootingTime(await readTags(file).catch(() => ({})))
+        signal.throwIfAborted()
+        // Distinct sources can become identical after privacy processing.
+        // Let the earlier local intent settle, then ask the server for its
+        // authoritative duplicate result instead of racing the reservation.
+        const key = assets.original.meta.sha256
+        const previous = this.publishing.get(key)
+        if (previous) await previous
+        signal.throwIfAborted()
+        this.publishing.set(
+          key,
+          new Promise<void>(resolve => {
+            settled = () => {
+              this.publishing.delete(key)
+              resolve()
+            }
+          }),
+        )
         processing = this.processing = false
         this.pump()
         const hashes = variants.map(v => assets[v].meta.sha256).join(':')
@@ -250,13 +338,16 @@ export class UploadQueue {
         if (!job.intent) {
           job.state = 'authorizing'
           this.update()
-          const data = await write<Intent | Duplicate>(
+          const data = await write<Intent | Duplicate | { status: 'unchanged' }>(
             this.tag,
             endpoint,
             'POST',
             {
               original_filename: file.name,
-              folder_id: job.folder,
+              ...(job.base
+                ? { replace_image_id: job.base.id, expected_content_id: job.base.content_id }
+                : { folder_id: job.folder }),
+              ...capture,
               original: assets.original.meta,
               thumbnail: assets.thumbnail.meta,
               preview: assets.preview.meta,
@@ -270,7 +361,13 @@ export class UploadQueue {
             await this.discard(job)
           }
           signal.throwIfAborted()
+          if (data.status === 'unchanged') {
+            job.state = 'unchanged'
+            this.release(job)
+            return
+          }
           if (data.status === 'duplicate') {
+            job.existing = data.image_id
             job.state = 'duplicate'
             job.folder = data.folder_id
             this.release(job)
@@ -326,15 +423,29 @@ export class UploadQueue {
       }
       if (
         e instanceof AccountError &&
-        ['storage_limit', 'weekly_bytes_limit', 'weekly_files_limit', 'upload_inactive'].includes(e.message)
+        [
+          'storage_limit',
+          'protected_limit',
+          'gallery_changed',
+          'weekly_bytes_limit',
+          'weekly_files_limit',
+          'upload_inactive',
+        ].includes(e.message)
       ) {
         job.intent = undefined
         job.receipts = {}
       }
       job.error =
-        e instanceof AccountError ? e.message : job.state === 'processing' ? 'invalid_image' : 'failed'
+        e instanceof AccountError ||
+        (e instanceof Error &&
+          ['privacy_unsupported', 'image_memory', 'heic_unavailable', 'original_failed'].includes(e.message))
+          ? e.message
+          : job.state === 'processing'
+            ? 'invalid_image'
+            : 'failed'
       job.state = 'failed'
     } finally {
+      settled?.()
       if (processing) this.processing = false
       this.running--
       if (!this.session.signal.aborted) {

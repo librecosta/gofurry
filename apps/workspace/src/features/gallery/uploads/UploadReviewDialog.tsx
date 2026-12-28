@@ -1,3 +1,6 @@
+import { PrivacyField } from './PrivacyField'
+import type { Privacy } from './privacy'
+import { useGalleryPreferences } from '../../../i18n/galleryPreferences'
 import { useEffect, useRef, useState } from 'react'
 import { Dialog } from '../../../ui/floating/Dialog'
 import { List, ListItem } from '../../../ui/display/List'
@@ -34,7 +37,9 @@ const copy = {
     damaged: 'Damaged or invalid image',
     dimensions: 'Image dimensions exceed the limit',
     zero: 'Empty file',
-    large: 'File exceeds 50 MiB',
+    large: 'File exceeds 95 MiB',
+    image_memory: 'This device cannot safely decode this image',
+    heic_unavailable: 'Unsupported HEIC encoding or dimensions',
     failed: 'Could not read this file',
     duplicate: 'Already in this list',
     quota: 'Originals exceed available storage. The server checks duplicates and remaining space.',
@@ -57,7 +62,9 @@ const copy = {
     damaged: '图片损坏或无效',
     dimensions: '图片尺寸超出限制',
     zero: '文件为空',
-    large: '文件超过 50 MiB',
+    large: '文件超过 95 MiB',
+    image_memory: '此设备无法安全解码这张大图',
+    heic_unavailable: '不支持此 HEIC 编码或尺寸',
     failed: '无法读取此文件',
     duplicate: '已在列表中',
     quota: '原图合计超过可用容量，实际去重与容量由服务器确认。',
@@ -71,7 +78,7 @@ type Props = {
   initialFiles: File[]
   available?: number
   onClose: () => void
-  onUpload: (files: File[], destination: string | null) => void
+  onUpload: (files: File[], destination: string | null, privacy: Privacy) => void
 }
 
 function Thumbnail({ blob }: { blob: Blob }) {
@@ -95,6 +102,7 @@ export function UploadReviewDialog({
 }: Props) {
   const text = copy[locale],
     labels = galleryText[locale]
+  const [privacy, setPrivacy] = useState<Privacy>(useGalleryPreferences().privacy)
   const next = useRef(initialFiles.length)
   const [entries, setEntries] = useState<Entry[]>(() => initialFiles.map((file, id) => ({ file, id })))
   const { over, handlers } = useFileDrop(true, append)
@@ -140,6 +148,7 @@ export function UploadReviewDialog({
     onUpload(
       ready.map(row => row.file),
       target === root ? null : target,
+      privacy,
     )
     onClose()
   }
@@ -173,6 +182,20 @@ export function UploadReviewDialog({
           locale={locale}
           onChange={setTarget}
         />
+        <PrivacyField locale={locale} value={privacy} onChange={setPrivacy} />
+        {privacy !== 'keep' &&
+          ready.some(row => ['image/avif', 'image/heic', 'image/bmp'].includes(row.mime ?? '')) && (
+            <InlineNotice tone="warning">
+              {locale === 'zh'
+                ? 'AVIF、HEIC 和 BMP 暂不支持清理。这些文件不会上传，其他文件继续处理。'
+                : 'AVIF, HEIC and BMP cannot be cleaned. These files will be skipped. Other files will continue.'}
+            </InlineNotice>
+          )}
+        {privacy === 'clear' && (
+          <span>
+            {locale === 'zh' ? '包括作者、署名和版权字段。' : 'Includes author, credit and copyright fields.'}
+          </span>
+        )}
         {!valid && <InlineNotice tone="error">{labels.folder_not_found}</InlineNotice>}
         <div className={styles.actions}>
           <input

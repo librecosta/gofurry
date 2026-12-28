@@ -25,7 +25,7 @@ func receiptBody(r intentResult, change func(map[string]string)) string {
 		parts := strings.Split(token, ".")
 		parts[1] = "gallery-complete"
 		parts[14] = fmt.Sprint(r.Before.Unix())
-		receipts[name] = platform.SignUpload(make([]byte, 32), strings.Join(parts[:15], "."))
+		receipts[name] = platform.SignUpload(make([]byte, 32), strings.Join(parts[:len(parts)-1], "."))
 	}
 	if change != nil {
 		change(receipts)

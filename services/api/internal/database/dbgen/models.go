@@ -182,6 +182,8 @@ type GalleryImage struct {
 	SourceHost       pgtype.Text        `json:"source_host"`
 	ContentID        uuid.UUID          `json:"content_id"`
 	Protected        bool               `json:"protected"`
+	TakenAt          pgtype.Timestamptz `json:"taken_at"`
+	CameraLocal      bool               `json:"camera_local"`
 }
 
 type GalleryImageTag struct {
@@ -217,6 +219,10 @@ type GalleryUpload struct {
 	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
 	ContentID        uuid.UUID          `json:"content_id"`
 	ReservedWeek     pgtype.Timestamptz `json:"reserved_week"`
+	Replaces         *uuid.UUID         `json:"replaces"`
+	PreviousBytes    int64              `json:"previous_bytes"`
+	TakenAt          pgtype.Timestamptz `json:"taken_at"`
+	CameraLocal      bool               `json:"camera_local"`
 }
 
 type Game struct {

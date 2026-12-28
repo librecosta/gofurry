@@ -83,7 +83,7 @@ func (u *Uploader) search(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, us
 		Author: strings.TrimSpace(c.Query("author")), Host: strings.ToLower(strings.TrimSpace(c.Query("host"))),
 		Mime: c.Query("mime"), Direction: c.Query("orientation"), Term: strings.TrimSpace(c.Query("q")), Tags: []uuid.UUID{}}
 	if err != nil || size < 1 || size > 100 || !validText(p.Term, 1024) || !validText(p.Author, 512) || !validText(p.Host, 4096) ||
-		!slices.Contains([]string{"newest", "oldest", "name_asc", "name_desc", "size_asc", "size_desc"}, p.Ordering) ||
+		!slices.Contains([]string{"newest", "oldest", "name_asc", "name_desc", "size_asc", "size_desc", "taken_desc", "taken_asc"}, p.Ordering) ||
 		!slices.Contains([]string{"", "landscape", "portrait", "square"}, p.Direction) || (p.Mime != "" && extensions[p.Mime] == "") {
 		return nil, nil, invalid
 	}
@@ -178,6 +178,9 @@ func (u *Uploader) search(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, us
 	}
 	last := rows[size-1]
 	b := boundary{ID: last.ID, Stamp: last.CreatedAt.Time.UTC(), Bytes: last.OriginalBytes}
+	if strings.HasPrefix(p.Ordering, "taken_") && last.TakenAt.Valid {
+		b.Stamp = last.TakenAt.Time.UTC()
+	}
 	if strings.HasPrefix(p.Ordering, "name_") {
 		b.Name = last.OriginalFilename
 	}

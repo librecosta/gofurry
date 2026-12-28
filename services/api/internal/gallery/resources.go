@@ -5,32 +5,44 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"time"
 	"unicode"
 	"uuid"
 )
 
 const (
-	originalLimit  = 50 << 20
-	maxPixels      = 36_000_000
-	maxSide        = 16384
+	originalLimit  = 95 << 20
+	maxPixels      = 100_000_000
+	maxSide        = 32768
 	thumbnailSide  = 480
 	thumbnailLimit = 1 << 20
 	previewSide    = 1920
 	previewLimit   = 8 << 20
 )
 
-var extensions = map[string]string{"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/avif": "avif"}
+var extensions = map[string]string{"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/avif": "avif", "image/gif": "gif", "image/heic": "heic", "image/bmp": "bmp"}
 var digestPattern = regexp.MustCompile("^[0-9a-f]{64}$")
 
+type animation struct {
+	Frames   int `json:"frames"`
+	Duration int `json:"duration_ms"`
+	Loops    int `json:"loops"`
+}
+
 type metadata struct {
-	MIME   string `json:"mime"`
-	Bytes  int64  `json:"bytes"`
-	Width  int    `json:"width"`
-	Height int    `json:"height"`
-	SHA256 string `json:"sha256"`
+	Animation *animation `json:"animation,omitempty"`
+	MIME      string     `json:"mime"`
+	Bytes     int64      `json:"bytes"`
+	Width     int        `json:"width"`
+	Height    int        `json:"height"`
+	SHA256    string     `json:"sha256"`
 }
 
 type uploadRequest struct {
+	Replace   *uuid.UUID `json:"replace_image_id"`
+	Base      *uuid.UUID `json:"expected_content_id"`
+	Taken     *time.Time `json:"taken_at"`
+	Local     bool       `json:"camera_local"`
 	FolderID  *uuid.UUID `json:"folder_id"`
 	Filename  string     `json:"original_filename"`
 	Source    *string    `json:"source_url"`
@@ -52,7 +64,7 @@ func (m metadata) valid(limit int64) bool {
 // Accept either adjacent integer for the short edge. For a small source
 // the scale is exactly one, so both dimensions must be unchanged.
 func (m metadata) derived(original metadata, side int, limit int64) bool {
-	if m.MIME != "image/webp" || !m.valid(limit) {
+	if m.Animation != nil || m.MIME != "image/webp" || !m.valid(limit) {
 		return false
 	}
 	longest := max(original.Width, original.Height)
@@ -76,6 +88,15 @@ func (r uploadRequest) valid() bool {
 	}
 	if r.Source != nil && !validSource(*r.Source) {
 		return false
+	}
+	if (r.Replace == nil) != (r.Base == nil) || (r.Replace != nil && (r.Source != nil || r.FolderID != nil)) || (r.Taken == nil && r.Local) || (r.Taken != nil && (r.Taken.Year() < 1 || r.Taken.Year() > 9999)) {
+		return false
+	}
+	m := r.Original
+	if a := m.Animation; a != nil {
+		if (m.MIME != "image/gif" && m.MIME != "image/png" && m.MIME != "image/webp") || !m.valid(50<<20) || max(m.Width, m.Height) > 8192 || m.Width*m.Height > 16_000_000 || a.Frames < 1 || a.Frames > 1000 || int64(m.Width*m.Height)*int64(a.Frames) > 500_000_000 || a.Duration < 0 || a.Duration > 120000 || a.Loops < 0 || a.Loops > 4294967295 {
+			return false
+		}
 	}
 	return extensions[r.Original.MIME] != "" && r.Original.valid(originalLimit) &&
 		r.Thumbnail.derived(r.Original, thumbnailSide, thumbnailLimit) && r.Preview.derived(r.Original, previewSide, previewLimit)

@@ -52,7 +52,7 @@ func (q *Queries) GalleryFolderUsage(ctx context.Context, arg GalleryFolderUsage
 
 const galleryImages = `-- name: GalleryImages :one
 WITH matching AS NOT MATERIALIZED (
-SELECT i.id, i.created_at, i.original_filename, i.original_bytes FROM gallery_images i
+SELECT i.id, i.created_at, coalesce(i.taken_at,i.created_at) AS taken, i.original_filename, i.original_bytes FROM gallery_images i
 JOIN gallery_uploads u ON u.content_id=i.content_id AND u.user_id=i.user_id AND u.state='confirmed'
 WHERE i.user_id=$10 AND u.environment=$11
     AND (NOT $12::boolean OR i.protected)
@@ -79,20 +79,24 @@ WHERE i.user_id=$10 AND u.environment=$11
 SELECT ARRAY(SELECT i.id FROM matching i
 WHERE (NOT $1::boolean
         OR ($2::text='newest' AND (i.created_at,i.id)<($3::timestamptz,$4::uuid))
+        OR ($2='taken_desc' AND (i.taken,i.id)<($3,$4))
+        OR ($2='taken_asc' AND (i.taken,i.id)>($3,$4))
         OR ($2='oldest' AND (i.created_at,i.id)>($3,$4))
         OR ($2='name_asc' AND (gallery_fold(i.original_filename),i.id)>(gallery_fold($5::text),$4))
         OR ($2='name_desc' AND (gallery_fold(i.original_filename),i.id)<(gallery_fold($5),$4))
         OR ($2='size_asc' AND (i.original_bytes,i.id)>($6::bigint,$4))
         OR ($2='size_desc' AND (i.original_bytes,i.id)<($6,$4)))
 ORDER BY
+    CASE WHEN $2='taken_desc' THEN i.taken END DESC,
+    CASE WHEN $2='taken_asc' THEN i.taken END,
     CASE WHEN $2='newest' THEN i.created_at END DESC,
     CASE WHEN $2='oldest' THEN i.created_at END,
     CASE WHEN $2='name_asc' THEN gallery_fold(i.original_filename) END,
     CASE WHEN $2='name_desc' THEN gallery_fold(i.original_filename) END DESC,
     CASE WHEN $2='size_asc' THEN i.original_bytes END,
     CASE WHEN $2='size_desc' THEN i.original_bytes END DESC,
-    CASE WHEN $2 IN ('newest','name_desc','size_desc') THEN i.id END DESC,
-    CASE WHEN $2 IN ('oldest','name_asc','size_asc') THEN i.id END
+    CASE WHEN $2 IN ('taken_desc','newest','name_desc','size_desc') THEN i.id END DESC,
+    CASE WHEN $2 IN ('taken_asc','oldest','name_asc','size_asc') THEN i.id END
 LIMIT $8 OFFSET $7::bigint)::uuid[] AS ids,
     count(*) AS total_count, coalesce(sum(m.original_bytes), 0)::bigint AS total_bytes
 FROM matching m WHERE $9::boolean
@@ -199,7 +203,7 @@ func (q *Queries) GalleryOptions(ctx context.Context, arg GalleryOptionsParams) 
 }
 
 const galleryPageImages = `-- name: GalleryPageImages :many
-SELECT i.id, i.user_id, i.folder_id, i.original_filename, i.source_url, i.resources, i.original_sha256, i.original_bytes, i.created_at, i.updated_at, i.author_name, i.source_host, i.content_id, i.protected FROM unnest($1::uuid[]) WITH ORDINALITY AS page(id, position)
+SELECT i.id, i.user_id, i.folder_id, i.original_filename, i.source_url, i.resources, i.original_sha256, i.original_bytes, i.created_at, i.updated_at, i.author_name, i.source_host, i.content_id, i.protected, i.taken_at, i.camera_local FROM unnest($1::uuid[]) WITH ORDINALITY AS page(id, position)
 JOIN gallery_images i ON i.id=page.id AND i.user_id=$2
 ORDER BY page.position
 `
@@ -233,6 +237,8 @@ func (q *Queries) GalleryPageImages(ctx context.Context, arg GalleryPageImagesPa
 			&i.SourceHost,
 			&i.ContentID,
 			&i.Protected,
+			&i.TakenAt,
+			&i.CameraLocal,
 		); err != nil {
 			return nil, err
 		}

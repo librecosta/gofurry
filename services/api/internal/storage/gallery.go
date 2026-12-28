@@ -9,7 +9,7 @@ import (
 )
 
 func (s *Store) DeleteGallery(ctx context.Context, user, content uuid.UUID, mime string) error {
-	ext := map[string]string{"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/avif": "avif"}[mime]
+	ext := map[string]string{"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/avif": "avif", "image/gif": "gif", "image/heic": "heic", "image/bmp": "bmp"}[mime]
 	if ext == "" || (s.bucket != "gofurry-user-private-dev" && s.bucket != "gofurry-user-private") {
 		return ErrAsset
 	}

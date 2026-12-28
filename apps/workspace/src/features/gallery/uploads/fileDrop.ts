@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type DragEvent } from 'react'
 
-export const accepts = 'image/jpeg,image/png,image/webp,image/avif'
+export const accepts =
+  'image/jpeg,image/png,image/webp,image/avif,image/gif,image/apng,image/heic,image/heif,image/bmp,.jfif,.heif,.heic,.apng'
 const imageType = (type: string) =>
   !type || type === 'application/octet-stream' || accepts.split(',').includes(type)
 

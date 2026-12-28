@@ -1,3 +1,4 @@
+import { PrivacyField } from '../gallery/uploads/PrivacyField'
 import { ShieldIcon } from '@phosphor-icons/react/dist/csr/Shield'
 import { useEffect, useRef, type MouseEvent, type ReactNode } from 'react'
 import { ArrowLeftIcon } from '@phosphor-icons/react/dist/csr/ArrowLeft'
@@ -145,6 +146,21 @@ function GalleryFields({ locale }: { locale: Locale }) {
       </div>
       <h2>{zh ? '显示' : 'Display'}</h2>
       <div className={styles.rows}>
+        <Row label={zh ? '动态图片' : 'Animated images'}>
+          <SegmentedControl
+            label={zh ? '动态图片' : 'Animated images'}
+            layout="equal"
+            value={p.playback}
+            onValueChange={v => v && p.update('playback', v)}
+            options={[
+              { value: 'manual', label: zh ? '手动播放' : 'Manual' },
+              { value: 'hover', label: zh ? '悬停播放' : 'On hover' },
+            ]}
+          />
+        </Row>
+        <Row label={zh ? '上传元数据' : 'Upload metadata'}>
+          <PrivacyField hideLabel locale={locale} value={p.privacy} onChange={v => p.update('privacy', v)} />
+        </Row>
         <Row label={images.view}>
           <SegmentedControl
             layout="equal"

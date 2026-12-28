@@ -122,7 +122,7 @@ export function SignedImage({
         }
       })
     return () => op.abort()
-  }, [visible, image.id, use, attempt, retry])
+  }, [visible, image.id, image.content_id, use, attempt, retry])
   return (
     <span
       className={styles.asset}

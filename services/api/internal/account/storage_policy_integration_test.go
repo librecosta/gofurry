@@ -236,7 +236,7 @@ func TestStorageCleanupIdentity(t *testing.T) {
 		t.Fatal("physical and logical IDs must be independent")
 	}
 	a.execStorage(t, `INSERT INTO gallery_cleanup(content_id,user_id,environment,original_mime,next_attempt)
- VALUES ($2,$1,'development','image/jpeg',now()),($3,$1,'development','image/jpeg',now())`, uuid.MustParse(p.Content), uuid.MustParse(p.Image))
+ VALUES ($2,$1,'development','image/jpeg',now()-interval '1 week'),($3,$1,'development','image/jpeg',now()-interval '1 week')`, uuid.MustParse(p.Content), uuid.MustParse(p.Image))
 	store := &recordedDeletes{}
 	a.ConfigureGallery("development", store)
 	if err := a.cleanGallery(t.Context(), zerolog.Nop()); err != nil {
@@ -263,7 +263,8 @@ func TestStorageProtectionLimitRace(t *testing.T) {
 		a.call(t, "POST", "/uploads/"+g.Upload+"/complete", receiptBody(g, nil), 200, "")
 		return g
 	}
-	for i := 1; i <= 39; i++ {
+	first := start(1, folder, 50e6)
+	for i := 2; i <= 39; i++ {
 		start(i, folder, 50e6)
 	}
 	x, y := start(40, "", 50e6), start(41, "", 50e6)
@@ -287,5 +288,19 @@ func TestStorageProtectionLimitRace(t *testing.T) {
 	}
 	if r := a.call(t, "GET", "/storage?summary=true", "", 200, ""); r.ProtectedFiles != 40 || r.ProtectedBytes != 2e9 {
 		t.Fatal("protection overflow")
+	}
+	// Protection can change after an intent is admitted.
+	body := replacement(first, "e", 50e6+1)
+	a.call(t, "POST", "/uploads", body, 409, "protected_limit")
+	set := func(enable bool) {
+		a.call(t, "POST", path, fmt.Sprintf(`{"image_ids":[%q],"protected":%t}`, first.Image, enable), 200, "")
+	}
+	set(false)
+	grow := a.call(t, "POST", "/uploads", body, 200, "")
+	set(true)
+	a.call(t, "POST", "/uploads/"+grow.Upload+"/complete", receiptBody(grow, nil), 409, "protected_limit")
+	a.space(t, 15e9, 2050000001, 0)
+	if r := a.call(t, "GET", "/storage?summary=true", "", 200, ""); r.ProtectedBytes != 2e9 || r.UploadedFiles != 42 {
+		t.Fatal("rejected replacement charged")
 	}
 }

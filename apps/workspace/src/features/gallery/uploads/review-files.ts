@@ -1,10 +1,21 @@
+import { processFile } from './process-file'
 import { dimensions, inspect, limits } from '@gofurry/browser/gallery-image'
 
 export type Entry = {
   id: number
   file: File
   preview?: Blob
-  error?: 'failed' | 'zero' | 'unsupported' | 'damaged' | 'dimensions' | 'large' | 'duplicate'
+  mime?: string
+  error?:
+    | 'failed'
+    | 'zero'
+    | 'unsupported'
+    | 'damaged'
+    | 'dimensions'
+    | 'large'
+    | 'image_memory'
+    | 'heic_unavailable'
+    | 'duplicate'
   duplicateOf?: number
 }
 
@@ -64,6 +75,9 @@ export async function check(entry: Entry, previous: Entry[], signal: AbortSignal
     }
     const info = await inspect(file.stream(), file.size, undefined, undefined, signal)
     signal.throwIfAborted()
+    if (info.mime === 'image/heic' || info.width * info.height > 36e6) {
+      return { ...entry, mime: info.mime, preview: await processFile(file, signal, info) }
+    }
     const scale = Math.min(1, 104 / Math.max(info.width, info.height))
     const canvas = document.createElement('canvas')
     canvas.width = Math.max(1, Math.round(info.width * scale))
@@ -88,13 +102,15 @@ export async function check(entry: Entry, previous: Entry[], signal: AbortSignal
       if (!context) throw Error('canvas')
       context.drawImage(source, 0, 0, canvas.width, canvas.height)
       const preview = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve))
-      return preview ? { ...entry, preview } : { ...entry, error: 'failed' }
+      return preview ? { ...entry, mime: info.mime, preview } : { ...entry, error: 'failed' }
     } finally {
       if (source && 'close' in source) source.close()
       if (url) URL.revokeObjectURL(url)
       canvas.width = canvas.height = 0
     }
   } catch (error) {
+    if (error instanceof Error && (error.message === 'image_memory' || error.message === 'heic_unavailable'))
+      return { ...entry, error: error.message }
     return {
       ...entry,
       error:

@@ -1,6 +1,6 @@
 import { avifPrimary } from './gallery-avif'
 
-export const limits = { original: 50 << 20, thumbnail: 1 << 20, preview: 8 << 20 }
+export const limits = { original: 95 << 20, thumbnail: 1 << 20, preview: 8 << 20 }
 // Leave room within the original 15-minute grant for the remaining PUTs.
 export const transferTimeout = (variant: Variant) => (variant === 'original' ? 600_000 : 120_000)
 export const sides = { thumbnail: 480, preview: 1920 }
@@ -9,6 +9,9 @@ export const extensions = {
   'image/png': 'png',
   'image/webp': 'webp',
   'image/avif': 'avif',
+  'image/gif': 'gif',
+  'image/heic': 'heic',
+  'image/bmp': 'bmp',
 }
 export type Format = keyof typeof extensions
 export type Variant = keyof typeof limits
@@ -16,7 +19,7 @@ type Bytes = Uint8Array
 type Sink = (part: Bytes) => Promise<void>
 
 export function dimensions(w: number, h: number) {
-  return w > 0 && h > 0 && w <= 16384 && h <= 16384 && w * h <= 36000000
+  return w > 0 && h > 0 && w <= 32768 && h <= 32768 && w * h <= 100000000
 }
 
 function check(ok: unknown): asserts ok {
@@ -99,6 +102,123 @@ function orientation(b: Bytes) {
   return false
 }
 
+export type Motion = { frames: number; duration_ms: number; loops: number }
+export type ImageInfo = { mime: Format; width: number; height: number; animation?: Motion }
+
+function animation(width: number, height: number, frames: number, ms: number, loops: number): Motion {
+  check(
+    frames >= 1 &&
+      frames <= 1000 &&
+      width <= 8192 &&
+      height <= 8192 &&
+      width * height <= 16_000_000 &&
+      width * height * frames <= 500_000_000 &&
+      ms <= 120_000,
+  )
+  return { frames, duration_ms: Math.round(ms), loops }
+}
+
+async function gif(s: Input, magic: Bytes) {
+  const h = await s.take(9)
+  check(magic[3] === 56 && (text(h, 0, 2) === '7a' || text(h, 0, 2) === '9a'))
+  const width = view(h).getUint16(2, true),
+    height = view(h).getUint16(4, true)
+  const table = async (flags: number) => {
+    if (flags & 128) await s.take(6 << (flags & 7), true)
+  }
+  await table(h[6])
+  let frames = 0,
+    ms = 0,
+    loops = 1,
+    blocks = 0
+  async function subblocks(required: boolean) {
+    let length = 0
+    for (;;) {
+      check(++blocks < 500000)
+      // A large GIF can have hundreds of thousands of LZW sub-blocks.
+      // Skip within this stream chunk without a Promise or array per block.
+      if (s.pos === s.chunk.length) await s.fill()
+      const size = s.chunk[s.pos++]
+      s.left--
+      if (!size) break
+      length += size
+      if (s.pos + size <= s.chunk.length) {
+        s.pos += size
+        s.left -= size
+      } else await s.take(size, true)
+    }
+    check(!required || length > 1)
+  }
+  for (;;) {
+    const code = (await s.header(1))[0]
+    if (code === 59) {
+      check(frames && !s.left)
+      break
+    }
+    if (code === 33) {
+      const label = (await s.take(1))[0]
+      if (label === 249) {
+        const b = await s.take(6)
+        check(b[0] === 4 && !b[5] && !(b[1] & 224))
+        ms += view(b).getUint16(2, true) * 10
+      } else if (label === 255) {
+        check((await s.take(1))[0] === 11)
+        const app = text(await s.take(11), 0, 11)
+        if (['NETSCAPE2.0', 'ANIMEXTS1.0'].includes(app)) {
+          const b = await s.take(5)
+          check(b[0] === 3 && b[1] === 1 && !b[4])
+          loops = view(b).getUint16(2, true)
+          if (loops) loops++
+        } else await subblocks(false)
+      } else {
+        check(label === 254 || label === 1)
+        await subblocks(false)
+      }
+      continue
+    }
+    check(code === 44 && ++frames <= 1000)
+    const frame = await s.take(9),
+      d = view(frame),
+      w = d.getUint16(4, true),
+      h2 = d.getUint16(6, true)
+    check(
+      w &&
+        h2 &&
+        w + d.getUint16(0, true) <= width &&
+        h2 + d.getUint16(2, true) <= height &&
+        (frame[8] | h[6]) & 128,
+    )
+    await table(frame[8])
+    const bits = (await s.take(1))[0]
+    check(bits >= 2 && bits <= 8)
+    await subblocks(true)
+  }
+  return {
+    width,
+    height,
+    swap: false,
+    animation: frames > 1 ? animation(width, height, frames, ms, loops) : undefined,
+  }
+}
+
+async function bmp(s: Input, start: Bytes, total: number) {
+  const b = await s.take(50),
+    v = view(b)
+  const width = v.getInt32(14, true),
+    height = Math.abs(v.getInt32(18, true))
+  check(
+    start[2] + 256 * start[3] + 65536 * v.getUint16(0, true) === total &&
+      v.getUint32(6, true) === 54 &&
+      v.getUint32(10, true) === 40 &&
+      v.getUint16(22, true) === 1 &&
+      v.getUint16(24, true) === 24 &&
+      !v.getUint32(26, true) &&
+      Math.ceil((width * 3) / 4) * 4 * height === s.left,
+  )
+  await s.take(s.left, true)
+  return { width, height, swap: false }
+}
+
 async function jpeg(s: Input, start: Bytes) {
   let width = 0,
     height = 0,
@@ -145,12 +265,19 @@ async function png(s: Input) {
     swap = false,
     data = 0,
     ended = false
+  let expected = 0,
+    frames = 0,
+    loops = 0,
+    ms = 0,
+    seq = 0,
+    frameData = false,
+    first = false
   const deflate: number[] = []
   for (;;) {
     const b = await s.header(8),
       n = view(b).getUint32(0),
       kind = text(b, 4)
-    check(/^[a-zA-Z]{4}$/.test(kind) && !['acTL', 'fcTL', 'fdAT'].includes(kind))
+    check(/^[a-zA-Z]{4}$/.test(kind))
     if (data && kind !== 'IDAT') ended = true
     if (kind[0] < 'a') check(['IHDR', 'PLTE', 'IDAT', 'IEND'].includes(kind))
     if (kind === 'IHDR') {
@@ -168,11 +295,40 @@ async function png(s: Input) {
       check(width && h.getUint8(10) === 0 && h.getUint8(11) === 0 && h.getUint8(12) <= 1)
     } else {
       check(width)
-      if (kind === 'eXIf') swap = orientation(await s.take(n))
+      if (kind === 'acTL') {
+        check(!data && !expected && n === 8)
+        const control = view(await s.take(8))
+        expected = control.getUint32(0)
+        loops = control.getUint32(4)
+        check(expected > 0 && expected <= 1000)
+      } else if (kind === 'fcTL') {
+        check(expected && n === 26 && (!frames || frameData) && ++frames <= expected)
+        const control = view(await s.take(26)),
+          w = control.getUint32(4),
+          h = control.getUint32(8)
+        check(
+          control.getUint32(0) === seq++ &&
+            w &&
+            h &&
+            w + control.getUint32(12) <= width &&
+            h + control.getUint32(16) <= height &&
+            control.getUint8(24) <= 2 &&
+            control.getUint8(25) <= 1,
+        )
+        first = !data
+        frameData = false
+        check(!first || (w === width && h === height))
+        ms += (1000 * control.getUint16(20)) / (control.getUint16(22) || 100)
+      } else if (kind === 'fdAT') {
+        check(data && frames && !first && n > 4 && view(await s.take(4)).getUint32(0) === seq++)
+        frameData = true
+        await s.take(n - 4, true)
+      } else if (kind === 'eXIf') swap = orientation(await s.take(n))
       else if (kind === 'IDAT') {
         check(!ended)
         const start = await s.take(Math.min(2 - deflate.length, n))
         deflate.push(...start)
+        if (first && n) frameData = true
         data += n
         await s.take(n - start.length, true)
       } else await s.take(n, true)
@@ -189,7 +345,29 @@ async function png(s: Input) {
       break
     }
   }
-  return { width, height, swap }
+  check(frames === expected && (!frames || frameData))
+  return { width, height, swap, animation: frames ? animation(width, height, frames, ms, loops) : undefined }
+}
+
+async function bitstream(s: Input, kind: string, n: number) {
+  const lossless = kind === 'VP8L'
+  check(lossless || kind === 'VP8 ')
+  const h = await s.take(lossless ? 5 : 10)
+  check(n > h.length)
+  let width, height
+  if (lossless) {
+    check(h[0] === 47 && !(h[4] & 224))
+    const bits = view(h).getUint32(1, true)
+    width = (bits & 16383) + 1
+    height = ((bits >>> 14) & 16383) + 1
+  } else {
+    check((h[0] & 17) === 16 && le24(h, 3) === 0x2a019d && le24(h, 0) >>> 5 < n - 10)
+    width = view(h).getUint16(6, true) & 16383
+    height = view(h).getUint16(8, true) & 16383
+  }
+  check(width && height)
+  await s.take(n - h.length, true)
+  return { width, height }
 }
 
 async function webp(s: Input) {
@@ -199,40 +377,65 @@ async function webp(s: Input) {
     height = 0,
     x = 0,
     y = 0,
-    swap = false
+    swap = false,
+    moving = false,
+    frames = 0,
+    loops = -1,
+    ms = 0
   while (s.left) {
     const b = await s.header(8),
       kind = text(b),
       n = view(b).getUint32(4, true)
-    check(kind !== 'ANIM' && kind !== 'ANMF')
-    if (!x && !width) check(kind === 'VP8X' || kind === 'VP8L' || kind === 'VP8 ')
+    if (!x && !width) check(['VP8X', 'VP8L', 'VP8 '].includes(kind))
     if (kind === 'VP8X') {
       check(n === 10 && !x && !width)
       const ext = await s.take(n)
-      check(!(ext[0] & 0xc3))
+      check(!(ext[0] & 0xc1))
+      moving = !!(ext[0] & 2)
       x = le24(ext, 4) + 1
       y = le24(ext, 7) + 1
-    } else if (kind === 'VP8 ' || kind === 'VP8L') {
-      check(!width)
-      const lossless = kind === 'VP8L'
-      const h = await s.take(lossless ? 5 : 10)
-      check(n > h.length)
-      if (lossless) {
-        check(h[0] === 47 && !(h[4] & 224))
-        const bits = view(h).getUint32(1, true)
-        width = (bits & 16383) + 1
-        height = ((bits >>> 14) & 16383) + 1
-      } else {
-        check((h[0] & 17) === 16 && le24(h, 3) === 0x2a019d && le24(h, 0) >>> 5 < n - 10)
-        width = view(h).getUint16(6, true) & 16383
-        height = view(h).getUint16(8, true) & 16383
+    } else if (kind === 'ANIM') {
+      check(moving && loops === -1 && n === 6)
+      loops = view(await s.take(n)).getUint16(4, true)
+    } else if (kind === 'ANMF') {
+      check(moving && loops >= 0 && n > 24 && ++frames <= 1000)
+      const end = s.left - n
+      const f = await s.take(16),
+        w = le24(f, 6) + 1,
+        h = le24(f, 9) + 1
+      check(w + 2 * le24(f, 0) <= x && h + 2 * le24(f, 3) <= y && !(f[15] & 252))
+      ms += le24(f, 12)
+      let alpha = false,
+        image = false
+      while (s.left > end) {
+        const b = await s.header(8),
+          type = text(b),
+          len = view(b).getUint32(4, true)
+        check(len <= s.left - end && !image)
+        if (type === 'ALPH') {
+          check(!alpha && len)
+          alpha = true
+          await s.take(len, true)
+        } else {
+          check(!alpha || type === 'VP8 ')
+          const frame = await bitstream(s, type, len)
+          check(frame.width === w && frame.height === h)
+          image = true
+        }
+        if (len % 2) check(!(await s.take(1))[0])
       }
-      check(width && (!x || (x === width && y === height)))
-      await s.take(n - h.length, true)
+      check(s.left === end && image)
+    } else if (kind === 'VP8 ' || kind === 'VP8L') {
+      check(!width && !moving)
+      const frame = await bitstream(s, kind, n)
+      width = frame.width
+      height = frame.height
+      check(!x || (width === x && height === y))
     } else if (kind === 'EXIF') swap = orientation(await s.take(n))
     else await s.take(n, true)
-    if (n & 1) check((await s.take(1))[0] === 0)
+    if (n % 2) check(!(await s.take(1))[0])
   }
+  if (moving) return { width: x, height: y, swap, animation: animation(x, y, frames, ms, loops) }
   return { width, height, swap }
 }
 
@@ -245,10 +448,16 @@ async function avif(s: Input, size: number) {
   check(kind === 'ftyp' && n >= 16 && n <= 4096 && !(n % 4))
   const f = await s.take(n - 8)
   const brands = Array.from({ length: f.length / 4 }, (_, i) => text(f, i * 4))
-  check(brands.includes('avif') && !brands.includes('avis') && !brands.includes('msf1'))
+  const heic = !brands.includes('avif') && brands.some(b => ['heic', 'heix', 'mif1'].includes(b))
+  check((heic || brands.includes('avif')) && !brands.some(b => ['avis', 'msf1', 'hevc', 'hevx'].includes(b)))
   while (s.left) {
     const h = await s.header(8)
     n = view(h).getUint32(0) || s.left + 8
+    if (n === 1) {
+      const long = view(await s.take(8))
+      check(long.getUint32(0) === 0 && long.getUint32(4) >= 16)
+      n = long.getUint32(4) - 8
+    }
     kind = text(h, 4)
     check(n >= 8 && kind !== 'moov' && kind !== 'moof' && kind !== 'ftyp')
     if (kind === 'meta') {
@@ -260,14 +469,14 @@ async function avif(s: Input, size: number) {
     }
   }
   check(meta && data.length)
-  return avifPrimary(meta, data)
+  return { ...avifPrimary(meta, data, heic), heic }
 }
 
 export async function inspect(
   stream: ReadableStream<Uint8Array>,
   bytes: number,
   sink?: Sink,
-  expected?: { mime: string; width: number; height: number },
+  expected?: { mime: string; width: number; height: number; motion?: string },
   signal?: AbortSignal,
 ) {
   check(bytes > 0 && bytes <= limits.original)
@@ -280,28 +489,44 @@ export async function inspect(
   try {
     const b = await s.take(4),
       magic = view(b).getUint32(0)
-    const mime: Format =
+    let mime: Format =
       magic >>> 16 === 0xffd8
         ? 'image/jpeg'
         : magic === 0x89504e47
           ? 'image/png'
-          : text(b) === 'RIFF'
-            ? 'image/webp'
-            : 'image/avif'
+          : text(b, 0, 3) === 'GIF'
+            ? 'image/gif'
+            : text(b, 0, 2) === 'BM'
+              ? 'image/bmp'
+              : text(b) === 'RIFF'
+                ? 'image/webp'
+                : 'image/avif'
     const info = await (mime === 'image/jpeg'
       ? jpeg(s, b)
       : mime === 'image/png'
         ? png(s)
         : mime === 'image/webp'
           ? webp(s)
-          : avif(s, magic))
+          : mime === 'image/gif'
+            ? gif(s, b)
+            : mime === 'image/bmp'
+              ? bmp(s, b, bytes)
+              : avif(s, magic))
+    if ('heic' in info && info.heic) mime = 'image/heic'
+    const motion = 'animation' in info ? (info.animation as Motion | undefined) : undefined
+    if (motion) check(bytes <= 50 << 20)
+    check(
+      !expected ||
+        expected.motion ===
+          (motion ? [motion.frames, motion.duration_ms, motion.loops].join(',') : undefined),
+    )
     const { width: w, height: h, swap } = info
     const width = swap ? h : w,
       height = swap ? w : h
     check(dimensions(width, height) && !s.left && (await s.reader.read()).done)
     check(!expected || (mime === expected.mime && width === expected.width && height === expected.height))
     await sink?.(s.chunk)
-    return { mime, width, height }
+    return { mime, width, height, ...(motion ? { animation: motion } : {}) } as ImageInfo
   } finally {
     signal?.removeEventListener('abort', abort)
     await s.reader.cancel().catch(() => {})
