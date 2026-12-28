@@ -7,14 +7,7 @@ import type { GalleryState } from '../folders/folders'
 import { settingsSection, galleryPath } from '../../../app/routes/paths'
 import { useGalleryPreferences, type GalleryOptions } from '../../../i18n/galleryPreferences'
 import type { Totals } from '../folders/order'
-import {
-  firstVisible,
-  initialPage,
-  requestedPage,
-  writePage,
-  temporaryOrder,
-  type Destination,
-} from './paging'
+import { firstVisible, initialPage, requestedPage, writePage, type Destination } from './paging'
 import { initialFilters, useLibrary, useSelection } from '../organize/organize'
 
 export type Link = { url: string; expires_at: string }
@@ -43,7 +36,6 @@ export type BrowseMemory = {
   term: string
   filters: typeof initialFilters
   sort: string
-  temporary?: string
   number: number
   size: number
   offset: number
@@ -74,11 +66,8 @@ export function useImages(
   const paged = prefs.browseMode === 'pagination',
     size = paged ? prefs.pageSize : 48
   const { tag, current } = gallery
-  const [temporary, setTemporary] = useState(temporaryOrder)
-  const sort = temporary ?? prefs.imageSort
-  const [resume, release] = useState(() =>
-    memory.current?.folder === current && memory.current.temporary === temporary ? memory.current : undefined,
-  )
+  const sort = prefs.imageSort
+  const [resume, release] = useState(() => (memory.current?.folder === current ? memory.current : undefined))
   const [start] = useState(() => initialPage(paged, size, requestedPage(), resume, sort))
   const restored =
     resume?.revision === revision &&
@@ -130,12 +119,6 @@ export function useImages(
     show(id)
   }
   function setSort(value: string) {
-    if (temporary) {
-      const url = new URL(location.href)
-      url.searchParams.delete('sort')
-      history.replaceState(history.state, '', url)
-      setTemporary(undefined)
-    }
     prefs.update('imageSort', value as GalleryOptions['imageSort'])
   }
   function reload() {
@@ -242,9 +225,7 @@ export function useImages(
     function back() {
       if (location.pathname !== galleryPath || new URLSearchParams(location.search).get('folder') !== current)
         return
-      const order = temporaryOrder()
-      setTemporary(order)
-      if (!paged || order !== temporary) return
+      if (!paged) return
       if (requestedPage() === number && !pending.current) {
         writePage(number, false)
         return
@@ -272,7 +253,6 @@ export function useImages(
       term,
       filters,
       sort,
-      temporary,
       revision,
       number,
       size: paged ? size : 0,

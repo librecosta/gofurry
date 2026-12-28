@@ -215,6 +215,13 @@ export function SettingsPage({
             as="h1"
             headingTabIndex={-1}
             title={title}
+            actions={
+              section !== 'storage' && (
+                <Button variant="ghost" disabled={unchanged} onClick={reset}>
+                  {text.restore}
+                </Button>
+              )
+            }
             className={scrollBehavior === 'pinned' ? styles.fixed : undefined}
           />
           {general ? (
@@ -223,13 +230,6 @@ export function SettingsPage({
             <GalleryFields locale={locale} />
           ) : (
             <StorageDetails {...storage} locale={locale} />
-          )}
-          {section !== 'storage' && (
-            <div className={styles.reset}>
-              <Button variant="ghost" disabled={unchanged} onClick={reset}>
-                {text.restore}
-              </Button>
-            </div>
           )}
         </div>
       </ScrollArea>

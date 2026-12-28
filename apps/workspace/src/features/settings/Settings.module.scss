@@ -84,11 +84,6 @@
 .rows .mode {
   --segment-padding: var(--gap-4);
 }
-.reset {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: var(--gap-16);
-}
 .usage {
   padding-block: var(--gap-8);
   display: grid;
@@ -107,16 +102,4 @@
 }
 .full {
   color: var(--danger);
-}
-.manage {
-  display: inline-block;
-  color: var(--link);
-  margin-block-start: var(--gap-12);
-  text-decoration: none;
-  &:hover {
-    text-decoration: underline;
-  }
-  &:focus-visible {
-    outline: 2px solid var(--focus-indicator);
-  }
 }

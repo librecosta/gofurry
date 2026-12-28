@@ -4,8 +4,6 @@ export function requestedPage() {
   const n = Number(raw)
   return /^\d+$/.test(raw) && n > 0 && n <= 2147483647 ? n : 1
 }
-export const temporaryOrder = () =>
-  new URLSearchParams(location.search).get('sort') === 'size_desc' ? ('size_desc' as const) : undefined
 export function writePage(page: number, push: boolean) {
   const url = new URL(location.href)
   if (page > 1) url.searchParams.set('page', String(page))

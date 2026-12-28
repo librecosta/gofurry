@@ -538,7 +538,8 @@ test('settings share device preferences, validate stored values and reset only t
   await expect(page).toHaveURL('/workspace/settings/gallery/')
   await expect(radio('Continuous scrolling')).toBeChecked()
   await expect(radio('48')).toHaveCount(0)
-  await expect(button(page, 'Restore defaults')).toBeDisabled()
+  const restore = page.locator('main header').getByRole('button', { name: 'Restore defaults' })
+  await expect(restore).toBeDisabled()
   await radio('Pagination').click()
   await expect(radio('48')).toBeChecked()
   for (const name of ['96', 'List', 'Large']) await radio(name).click()
@@ -580,13 +581,13 @@ test('settings share device preferences, validate stored values and reset only t
   await page.goBack()
   await page.goBack()
   await expect(radio('Grid')).toBeChecked()
-  await button(page, 'Restore defaults').click()
+  await restore.click()
   await expect(radio('Continuous scrolling')).toBeChecked()
   await expect(radio('Medium')).toBeChecked()
   await link('General').click()
   await expect(radio('Compact')).toBeChecked()
   await expect(radio('Dark')).toBeChecked()
-  await button(page, 'Restore defaults').click()
+  await restore.click()
   await expect(radio('System')).toBeChecked()
   await expect(radio('Pinned')).toBeChecked()
   expect(await page.evaluate(() => localStorage.getItem('gofurry.workspace.lab.browseMode'))).toBe(
@@ -594,7 +595,7 @@ test('settings share device preferences, validate stored values and reset only t
   )
 })
 
-test('storage sign-in, retry and account replacement never hydrate the gallery or save temporary ordering', async ({
+test('storage sign-in, retry and account replacement only request the summary', async ({
   page,
 }) => {
   let signed = false,
@@ -647,16 +648,9 @@ test('storage sign-in, retry and account replacement never hydrate the gallery o
   await expect.poll(() => attempts).toBe(3)
   await expect(main).not.toContainText('1,234')
   expect(traffic).toEqual(['storage', 'storage', 'storage'])
-  const images = page.waitForRequest(req => req.url().includes('/gallery/images?'))
-  await page.getByRole('link', { name: 'Manage images' }).click()
-  expect(new URL((await images).url()).searchParams.get('sort')).toBe('size_desc')
-  await expect(page).toHaveURL('/workspace/gallery/?sort=size_desc')
-  const saved = () => page.evaluate(() => localStorage.getItem('gofurry.workspace.gallery.imageSort'))
-  expect(await saved()).toBe('oldest')
-  await page.getByRole('button', { name: /Sort by/ }).click()
-  await page.getByRole('menuitemradio', { name: 'Filename A–Z' }).click()
-  expect(await saved()).toBe('name_asc')
-  await expect(page).toHaveURL('/workspace/gallery/')
+  await expect(main.getByRole('link')).toHaveCount(0)
+  await expect(main.getByRole('button', { name: 'Restore defaults' })).toHaveCount(0)
+  expect(await page.evaluate(() => localStorage.getItem('gofurry.workspace.gallery.imageSort'))).toBe('oldest')
 })
 
 test.describe('device settings on touch', () => {

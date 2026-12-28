@@ -78,6 +78,6 @@ The independent [preferences](../apps/workspace/src/i18n/preferences.ts) use `go
 
 - `/workspace/settings/` shares appearance, language and scroll behavior with the guest controls.
 - `/workspace/settings/gallery/` and the gallery controls share [local values](../apps/workspace/src/i18n/galleryPreferences.ts). Under `gofurry.workspace.gallery.`, `browseMode` defaults to `continuous` with `pagination` optional. `pageSize` accepts 24, 48 (default) or 96 and applies only to pagination. `imageSort` accepts the [six list orders](gallery-storage.md#search-and-organization) and defaults to `newest`. Restore defaults affects only the open category. It leaves saved folder positions and uploads intact.
-- `/workspace/settings/storage/` shows authoritative capacity, reservations and resource totals. Manage images opens `/workspace/gallery/?sort=size_desc` temporarily. Choosing another sort in the toolbar removes the override and saves that choice.
+- `/workspace/settings/storage/` shows authoritative capacity, reservations and resource totals.
 
 Only device preferences enter local storage. The active signed session can keep the last gallery query and position in memory during a settings visit. Changing accounts discards the snapshot.

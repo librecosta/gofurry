@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { request, AccountError } from '@gofurry/account/client'
-import { follow, galleryPath } from '../../app/routes/navigation'
 import type { Locale } from '../../i18n/preferences'
 import { DataList, DataRow } from '../../ui/display/DataRow'
 import { UsageBar } from '../../ui/feedback/Progress'
@@ -108,9 +107,6 @@ export function StorageDetails({ locale, tag, refresh, revision }: StorageProps)
           {bytes(data.total_bytes, locale)}
         </DataRow>
       </DataList>
-      <a className={styles.manage} href={galleryPath + '?sort=size_desc'} onClick={follow}>
-        {zh ? '管理图片' : 'Manage images'}
-      </a>
     </>
   )
 }
