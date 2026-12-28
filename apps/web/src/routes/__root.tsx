@@ -16,7 +16,7 @@ import interLatin from '@fontsource-variable/inter/files/inter-latin-wght-normal
 export const Route = createRootRoute({
   beforeLoad: async ({ location }) => {
     const path = location.pathname
-    return { path, preferences: await readMainPreferences({ data: path }) }
+    return { path, preferences: await readMainPreferences({ data: path.startsWith('/s/') ? '/s/' : path }) }
   },
   head: ({ match, matches }) => ({
     meta: [

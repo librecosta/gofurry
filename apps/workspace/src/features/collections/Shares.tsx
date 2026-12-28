@@ -48,6 +48,7 @@ type Options = {
   paths: boolean
   expires: string | null
 }
+import { Decisions, type Notice } from './Decisions'
 type Result = { slug: string; expires: string | null }
 export type LinkRecord = Source &
   Options &
@@ -56,6 +57,9 @@ export type LinkRecord = Source &
     version: number
     total: number
     blocked: number
+    notices?: Notice[]
+    limited?: number
+    effective?: boolean
     cover?: string
     sync: boolean
     status: string
@@ -66,6 +70,10 @@ export type LinkRecord = Source &
     last_visit?: string
   }
 const names = {
+  share_restricted: [
+    '平台限制生效中，请在分享管理查看详情。',
+    'Sharing is restricted. Check Shared links for details.',
+  ],
   image: ['单图', 'Image'],
   selection: ['多图', 'Selection'],
   album: ['相册', 'Album'],
@@ -359,7 +367,14 @@ export function Sharing({
               value={rating}
               disabled={p?.nsfw}
               onValueChange={rate}
-              options={list(['', 'SFW', 'NSFW'], [z ? '请选择' : 'Choose', 'SFW', 'NSFW'])}
+              options={list(
+                ['', 'SFW', 'NSFW'],
+                [
+                  z ? '请选择' : 'Choose',
+                  z ? '普通内容 · SFW' : 'General · SFW',
+                  z ? '成人内容 · NSFW' : 'Adult · NSFW',
+                ],
+              )}
             />
             <Select
               label={z ? '有效期' : 'Expires'}
@@ -487,11 +502,12 @@ export function Sharing({
 }
 
 type Member = { image: string; alias: string; content_id: string; name: string; blocked: boolean }
-type List = { links: LinkRecord[]; limit: number; used: number; max: number }
+type List = { notices?: Notice[]; links: LinkRecord[]; limit: number; used: number; max: number }
 export function Shares() {
   const { zh: z, tag, change, refresh, share } = useAlbums()
   const copyToClipboard = useCopyText(z)
   const [loading, loadingNow] = useState(true)
+  const [decisions, inspect] = useState<Notice[]>()
   const [rows, set] = useState<List>()
   const [page, go] = useState(0)
   const [filter, scope] = useState('')
@@ -597,6 +613,22 @@ export function Shares() {
           </>
         }
       />
+      {decisions && (
+        <Decisions
+          notices={decisions}
+          tag={tag}
+          z={z}
+          close={() => {
+            inspect(undefined)
+            refresh()
+          }}
+        />
+      )}
+      {!!rows?.notices?.length && (
+        <Button variant="ghost" size="sm" onClick={() => inspect(rows.notices)}>
+          {z ? '账号分享受限 · 查看详情' : 'Account sharing restricted · Details'}
+        </Button>
+      )}
       {target && <a href={sharesPath}>{z ? '全部分享' : 'All links'}</a>}
       {error && !modal && (
         <ErrorState title={error} actions={<Button onClick={refresh}>{z ? '重试' : 'Retry'}</Button>} />
@@ -618,7 +650,12 @@ export function Shares() {
       )}
       <div role="list" aria-label={title} aria-busy={loading}>
         {rows?.links.slice(0, 30).map(l => {
-          const active = l.status === 'active',
+          const locked = !!rows.notices?.length || l.notices?.some(n => n.scope === 'share'),
+            unavailable =
+              rows.notices?.some(n => n.scope === 'suspend') ||
+              l.notices?.some(n => n.scope === 'share') ||
+              (!!l.limited && l.total - l.blocked <= l.limited),
+            active = l.status === 'active' && !unavailable,
             paused = l.status === 'paused',
             name = l.title || text(z, l.kind)
           const copyLink = z ? '复制链接' : 'Copy link',
@@ -635,8 +672,24 @@ export function Shares() {
                 <strong title={name}>{name}</strong>
                 <small>
                   {text(z, l.kind)} · {count}
+                  {l.effective ? ' · NSFW' : ''}
                   {l.blocked > 0 && ' · ' + l.blocked + (z ? ' 待确认' : ' pending')}
                 </small>
+                {!!l.notices?.length && (
+                  <Button size="sm" variant="ghost" onClick={() => inspect(l.notices)}>
+                    {unavailable
+                      ? z
+                        ? '平台限制'
+                        : 'Restricted'
+                      : l.limited
+                        ? z
+                          ? '部分受限'
+                          : 'Partial limit'
+                        : z
+                          ? '分级纠正'
+                          : 'Rating updated'}
+                  </Button>
+                )}
               </div>
               <div className={css.access}>
                 <span>{text(z, l.download)}</span>
@@ -650,7 +703,7 @@ export function Shares() {
               </div>
               <div className={css.phase}>
                 <Badge size="sm" tone={active ? 'success' : paused ? 'warning' : 'neutral'}>
-                  {text(z, l.status)}
+                  {unavailable && l.status === 'active' ? text(z, 'restricted') : text(z, l.status)}
                 </Badge>
                 <small title={expiry(z, l)}>{date}</small>
               </div>
@@ -706,11 +759,13 @@ export function Shares() {
                       />
                     )}
                     <MenuItem label={items} onClick={() => void act(l, 'items')} />
-                    <MenuItem
-                      icon={<PencilSimpleIcon />}
-                      label={z ? '编辑分享' : 'Edit link'}
-                      onClick={() => share(l, l)}
-                    />
+                    {!locked && (
+                      <MenuItem
+                        icon={<PencilSimpleIcon />}
+                        label={z ? '编辑分享' : 'Edit link'}
+                        onClick={() => share(l, l)}
+                      />
+                    )}
                     {l.download !== 'view' && (
                       <MenuItem
                         label={z ? '收回下载与信息展示权限' : 'Restrict to private display'}
@@ -724,7 +779,7 @@ export function Shares() {
                         onClick={() => show({ link: l, action: 'pause' })}
                       />
                     )}
-                    {paused && (
+                    {paused && !locked && (
                       <MenuItem
                         icon={<PlayIcon />}
                         label={text(z, 'resume')}
@@ -732,7 +787,7 @@ export function Shares() {
                       />
                     )}
                     <MenuSeparator />
-                    {active && (
+                    {active && !locked && (
                       <MenuItem
                         label={text(z, 'rotate')}
                         onClick={() => show({ link: l, action: 'rotate' })}
@@ -792,7 +847,9 @@ export function Shares() {
                 <div key={m.alias} className={css.line}>
                   <Cover tag={tag} id={m.image} />
                   <section>{m.name}</section>
-                  {m.blocked &&
+                  {!rows?.notices?.length &&
+                    !modal.link.notices?.some(n => n.scope === 'share') &&
+                    m.blocked &&
                     [false, true].map(adult => (
                       <Button
                         size="sm"

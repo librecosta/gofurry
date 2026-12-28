@@ -177,7 +177,7 @@ function InboxView({ session, id }: { session: string; id?: string }) {
           <p>{copy.summary}</p>
           {copy.html && <div className={styles.body} dangerouslySetInnerHTML={{ __html: copy.html }} />}
           <div className={styles.line}>
-            {(current.ticket || current.slug || current.topic === 'storage') && (
+            {(current.ticket || current.slug || current.topic === 'storage' || current.topic === 'governance') && (
               <a href={destination(current, locale)}>{zh ? '查看详情' : 'View details'} →</a>
             )}
             <Button variant="ghost" disabled={writing} onClick={() => void act('delete', [current.id])}>

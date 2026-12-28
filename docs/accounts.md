@@ -107,6 +107,43 @@ Only a signed-in account can upload a screenshot. The browser downsizes a static
 
 Grant the existing private bucket credential write, read and delete under `support/`. Maintenance retires abandoned uploads after one hour. Resolved tickets with attachments close after seven days without reopening. A closed or cancelled ticket retains its attachments for 30 days. Legacy attached objects get at least 30 days from migration. A reopen before expiry cancels eligibility. At expiry the ticket lock serializes logical removal, further grants stop and message history returns `expired: true`. Retry object deletion on a ten-minute lease and release retained capacity only after successful removal. Preserve text and history.
 
+### Link reports and appeals
+
+Use the same ticket endpoint, session or guest code and idempotency token.
+For `kind=report`, pass the opaque `target` from the link's `report` field
+or an authorized item's `report` field. These 15-minute envelopes are
+purpose-bound. A locked page can supply only the link target. The API
+checks the current revision and revalidates the alias, pinned bytes,
+membership, classification and visibility for an image. Keep the slug,
+password, grant and target out of the title, logs and query strings.
+The stored report identifies the link, owner, version, phase and optional
+image, membership and content version. There is no copy of the image.
+A reporter sees their thread and the target type. The owner sees only
+disclosable decisions. Staff history and peer reports stay private.
+
+Categories are `child_safety`, `intimate`, `danger`, `rights`, `rating`,
+`spam` and `other`. The first three use a separate urgent budget of two
+per account or one per guest per UTC day. Ordinary reports allow ten or
+three respectively. Network limits are 100 or 12 with two additional
+urgent slots. Redis still bounds short bursts. The same person, reason
+and version within 24 hours return the same ticket when credentials match.
+A different guest code cannot retrieve an earlier ticket. Open reports
+against the same version and reason are grouped for staff. Counts confer
+no authority to restrict a resource.
+
+For `kind=appeal`, submit the affected account's `decision` ID and a
+nonempty `body`. Up to ten per UTC day. A decision has one appeal,
+including after resolution. Staff can reopen for review. An appeal never
+suspends enforcement. Use ticket replies for supplements and permitted
+screenshots. Never request a copy of suspected abuse material.
+
+Automated owner notices use the mandatory `governance` system topic.
+The existing minute sweep publishes committed decisions and expirations,
+retrying on failure independently of enforcement. Ticket replies, requests
+for clarification and resolutions use the reporting or appealing party's
+own ticket. Neither queue includes the other party's private details.
+No report emails or background browser refresh are involved.
+
 ### Operations and Feishu
 
 Use the authenticated Admin Gateway for `/internal/v1/ops/tickets`,
@@ -123,6 +160,11 @@ Optional `feishu.admin_base_url` must be a trusted HTTPS origin without
 a path, query or credentials. Restart the API, then an Owner can enable
 delivery in Admin and request one test every five minutes. Never forward
 these settings or log the webhook. See the [custom bot contract](https://open.feishu.cn/document/client-docs/bot-v3/add-custom-bot).
+
+Ordinary reports and appeals use hourly groups. Urgent reports wake
+dispatch immediately and rights complaints use the P1 window. Related
+reports share a case key and a recent delivery suppresses repeat cards.
+Cards use a closed category dictionary and staff links only.
 
 P0 wakes dispatch immediately. Related P1 alerts share a short window.
 Important follow-ups to assigned tickets coalesce for five minutes.

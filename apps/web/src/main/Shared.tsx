@@ -1,3 +1,4 @@
+import { ReportDialog } from './shared/ReportDialog'
 import { PlusIcon } from '@phosphor-icons/react/dist/ssr/Plus'
 import { DownloadSimpleIcon } from '@phosphor-icons/react/dist/ssr/DownloadSimple'
 import { CheckSquareIcon } from '@phosphor-icons/react/dist/ssr/CheckSquare'
@@ -23,6 +24,8 @@ import { GuestBar, AccessState, login } from './shared/GuestShell'
 import { PhotoViewer, PhotoGrid } from './shared/Photos'
 import css from './Shared.module.scss'
 export function Shared({ slug }: { slug: string }) {
+  const [report, setReport] = useState<{ target: string; image: boolean }>(),
+    [linkTarget, setLink] = useState('')
   const [z, setZh] = useState(false)
   const [data, show] = useState<Data>(),
     [gate, block] = useState('')
@@ -60,6 +63,7 @@ export function Shared({ slug }: { slug: string }) {
         sessionStorage.setItem('visit.' + slug, d.proof)
       } catch {}
     }
+    if (d.report) setLink(d.report)
     if (d.gate) {
       if (d.gate === 'privacy') throw Error(d.gate)
       endSelection()
@@ -339,6 +343,16 @@ export function Shared({ slug }: { slug: string }) {
         }}
         slug={slug}
       />
+      {report && <ReportDialog {...report} z={z} close={() => setReport(undefined)} />}
+      {!data && linkTarget && (
+        <Button
+          size="compact"
+          variant="ghost"
+          onClick={() => setReport({ target: linkTarget, image: false })}
+        >
+          {z ? '举报分享' : 'Report link'}
+        </Button>
+      )}
       {!data ? (
         <AccessState gate={gate} error={error} busy={busy} submit={first} z={z} />
       ) : (
@@ -348,6 +362,24 @@ export function Shared({ slug }: { slug: string }) {
               <h1>{title}</h1>
               {data.description && <p>{data.description}</p>}
               <div className={css.meta}>
+                {linkTarget && (
+                  <Button
+                    variant="ghost"
+                    size="compact"
+                    onClick={() => setReport({ target: linkTarget, image: false })}
+                  >
+                    {z ? '举报分享' : 'Report link'}
+                  </Button>
+                )}
+                {active?.report && (
+                  <Button
+                    variant="ghost"
+                    size="compact"
+                    onClick={() => setReport({ target: active.report!, image: true })}
+                  >
+                    {z ? '举报此图片' : 'Report this image'}
+                  </Button>
+                )}
                 {data.identity && <span>{data.identity}</span>}
                 {data.total > 1 && <span>{data.total + (z ? ' 张图片' : ' photos')}</span>}
                 {!!data.total && data.download !== 'view' && <span>{version}</span>}
@@ -459,7 +491,8 @@ export function Shared({ slug }: { slug: string }) {
               index={index}
               step={step}
               back={back}
-              blocked={!!copies}
+              report={target => setReport({ target, image: true })}
+              blocked={!!copies || !!report}
             />
           ) : !photos.length ? (
             <EmptyState

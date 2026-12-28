@@ -90,6 +90,7 @@ export async function shareMedia(
           item: t.item,
           pinned: t.pinned,
           revision: t.revision,
+          adult: t.adult === true,
           deadline: Math.floor(Date.now() / 1000) + 900,
           digest,
         }),

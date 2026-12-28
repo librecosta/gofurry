@@ -125,3 +125,32 @@ test('personal queue and official reply use the signed session', async ({ page }
   await page.getByRole('button', { name: '发送回复' }).click()
   await expect.poll(() => reply).toBe('Chromium')
 })
+
+test('locked links offer only a private link report and never request media', async ({page})=>{
+ const proof='opaque-only'
+ let media=0
+ await page.addInitScript(()=>{localStorage.setItem('gf-share-language','en');localStorage.setItem('gofurry.cookieNotice','seen')})
+ await page.route('**/api/v1/me',r=>r.fulfill({json:{authenticated:false}}))
+ await page.route('**/shared-access',r=>r.fulfill({json:{gate:'password',report:proof}}))
+ await page.route('**/shared-media',r=>{media++;return r.abort()})
+ await page.route('**/api/v1/support',r=>{
+ const req=r.request()
+ expect(req.headers()['x-gofurry-guest']).toHaveLength(43)
+ expect(req.headers()['referer']).toBeUndefined()
+ expect(req.postDataJSON()).toMatchObject({kind:'report',category:'spam',target:proof})
+ expect(req.postData()).not.toContain('/s/')
+ return r.fulfill({json:{id:'0123456789abcdef',number:10700}})
+ })
+ await page.setViewportSize({width:360,height:800})
+ await page.goto('/s/'+'f'.repeat(52))
+ await expect(page.getByRole('button',{name:'Report this image'})).toHaveCount(0)
+ await page.getByRole('button',{name:'Report link'}).click()
+ const d=page.getByRole('dialog')
+ await d.getByRole('combobox').click()
+ await page.getByRole('option',{name:/Spam/}).click()
+ await d.getByRole('button',{name:'Submit report'}).click()
+ await expect(d.getByRole('link',{name:'View ticket'})).toHaveAttribute('href','/support/tickets/0123456789abcdef')
+ expect(await d.locator('code').innerText()).toHaveLength(43)
+ expect(await d.evaluate(e=>e.scrollWidth<=e.clientWidth)).toBeTruthy()
+ expect(media).toBe(0)
+})

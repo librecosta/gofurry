@@ -59,9 +59,9 @@ func (q *Queries) Albums(ctx context.Context, arg AlbumsParams) ([]byte, error) 
 }
 
 const attachImport = `-- name: AttachImport :execrows
-INSERT INTO share_imports(intent,link,version,item,pinned)
- SELECT $1::uuid,$2::uuid,$3::bigint,$4::uuid,$5::uuid
- WHERE share_import_valid($2,$3,$4,$5)
+INSERT INTO share_imports(intent,link,version,item,pinned,adult)
+ SELECT $1::uuid,$2::uuid,$3::bigint,$4::uuid,$5::uuid,$6::boolean
+ WHERE share_import_valid($2,$3,$4,$5,$6)
 `
 
 type AttachImportParams struct {
@@ -70,6 +70,7 @@ type AttachImportParams struct {
 	Revision int64     `json:"revision"`
 	Item     uuid.UUID `json:"item"`
 	Pinned   uuid.UUID `json:"pinned"`
+	Adult    bool      `json:"adult"`
 }
 
 func (q *Queries) AttachImport(ctx context.Context, arg AttachImportParams) (int64, error) {
@@ -79,6 +80,7 @@ func (q *Queries) AttachImport(ctx context.Context, arg AttachImportParams) (int
 		arg.Revision,
 		arg.Item,
 		arg.Pinned,
+		arg.Adult,
 	)
 	if err != nil {
 		return 0, err
@@ -96,7 +98,7 @@ func (q *Queries) DiscardImport(ctx context.Context, intent uuid.UUID) error {
 }
 
 const importValid = `-- name: ImportValid :one
-SELECT NOT EXISTS(SELECT FROM share_imports WHERE intent=$1 AND NOT share_import_valid(link,version,item,pinned)) AS valid
+SELECT NOT EXISTS(SELECT FROM share_imports WHERE intent=$1 AND NOT share_import_valid(link,version,item,pinned,adult)) AS valid
 `
 
 func (q *Queries) ImportValid(ctx context.Context, intent uuid.UUID) (bool, error) {
@@ -128,7 +130,7 @@ func (q *Queries) RestrictLink(ctx context.Context, arg RestrictLinkParams) (int
 }
 
 const shareGate = `-- name: ShareGate :one
-SELECT id,owner,version,coalesce(password_hash,'')::text AS secret,phase,expires FROM gallery_shares WHERE slug=$1
+SELECT id,owner,version,coalesce(password_hash,'')::text AS secret,CASE WHEN share_locked(owner,id,false) OR NOT EXISTS(SELECT FROM account_lifecycle WHERE id=gallery_shares.owner AND state='active' AND close_at IS NULL) THEN 'restricted' ELSE phase END::text AS phase,expires FROM gallery_shares WHERE slug=$1
 `
 
 type ShareGateRow struct {

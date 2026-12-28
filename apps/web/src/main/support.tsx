@@ -10,6 +10,7 @@ import { SelectField } from './ui/picker-fields'
 import {
   ask,
   categories,
+  ticketLabel,
   states,
   checkFiles,
   screenshot,
@@ -255,7 +256,7 @@ function Tickets({ session }: { session: string }) {
                 </span>
               </div>
               <div className={styles.actions}>
-                <small>{categories[t.category][i]}</small>
+                <small>{ticketLabel(t, i)}</small>
                 <time>{date(t.updated)}</time>
               </div>
             </a>
@@ -633,7 +634,9 @@ function Thread({ auth, id, reset }: { auth: Auth; id: string; reset: () => void
       </h2>
       <div className={styles.line}>
         <span className={styles.status}>{states[data.status][i]}</span>
-        {categories[data.category][i]}
+        {ticketLabel(data, i)}
+        {data.kind === 'report' &&
+          (data.target === 'image' ? (i ? ' · Image' : ' · 图片') : i ? ' · Link' : ' · 分享')}
         <time>{date(data.created)}</time>
         <Button size="compact" variant="ghost" onClick={reload}>
           {i ? 'Refresh' : '刷新'}

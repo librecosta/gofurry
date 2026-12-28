@@ -138,7 +138,7 @@ func (u *Uploader) Collections(c fiber.Ctx, ctx context.Context, q *dbgen.Querie
 	var p *pgconn.PgError
 	if errors.As(err, &p) {
 		switch p.Message {
-		case "album_limit", "gallery_changed", "link_limit", "item_limit", "share_empty", "privacy_unsupported", "share_expiry":
+		case "album_limit", "gallery_changed", "link_limit", "item_limit", "share_empty", "privacy_unsupported", "share_expiry", "share_restricted":
 			return nil, fiber.NewError(409, p.Message)
 		}
 		if strings.HasPrefix(p.Code, "23") || strings.HasPrefix(p.Code, "22") {
@@ -176,6 +176,7 @@ func (u *Uploader) open(token string, into any) bool {
 }
 
 type receipt struct {
+	Adult    bool      `json:"adult"`
 	Link     uuid.UUID `json:"link"`
 	Revision int64     `json:"revision"`
 	Item     uuid.UUID `json:"item"`
@@ -183,6 +184,25 @@ type receipt struct {
 	Deadline int64     `json:"deadline"`
 	Digest   string    `json:"digest"`
 }
+
+// Report targets are purpose-bound envelopes, not grants for media or imports.
+type ReportTarget struct {
+	Link        uuid.UUID  `json:"link"`
+	Version     int64      `json:"version"`
+	Item        *uuid.UUID `json:"item"`
+	Pinned      *uuid.UUID `json:"pinned"`
+	Adult       bool       `json:"adult"`
+	ReportUntil int64      `json:"report_until"`
+}
+
+func (u *Uploader) Report(token string) (*ReportTarget, bool) {
+	var t ReportTarget
+	if u == nil || len(token) > 768 || !u.open(token, &t) || t.ReportUntil <= time.Now().Unix() || t.Version < 1 || (t.Item == nil) != (t.Pinned == nil) {
+		return nil, false
+	}
+	return &t, true
+}
+
 type GuestRequest struct {
 	Slug     string     `json:"slug"`
 	Proof    string     `json:"proof"`
@@ -245,6 +265,16 @@ func (u *Uploader) Guest(ctx context.Context, q *dbgen.Queries, r GuestRequest, 
 	if e != nil {
 		return nil, e
 	}
+	target := ReportTarget{Link: l.ID, Version: l.Version, ReportUntil: time.Now().Add(15 * time.Minute).Unix()}
+	linkReport := u.seal(target)
+	gate = func(reason string) fiber.Map {
+		switch reason {
+		case "password", "wrong", "restricted":
+			return fiber.Map{"gate": reason, "report": linkReport}
+		default:
+			return fiber.Map{"gate": reason}
+		}
+	}
 	if l.Phase != "active" {
 		return gate(l.Phase), nil
 	}
@@ -278,7 +308,7 @@ func (u *Uploader) Guest(ctx context.Context, q *dbgen.Queries, r GuestRequest, 
 		return nil, e
 	}
 	if v.Gate != "" {
-		return fiber.Map{"gate": v.Gate, "proof": proof}, nil
+		return fiber.Map{"gate": v.Gate, "proof": proof, "report": linkReport}, nil
 	}
 	endpoint := u.edge() + "/v1/shared"
 	if u.dev != nil {
@@ -313,14 +343,15 @@ func (u *Uploader) Guest(ctx context.Context, q *dbgen.Queries, r GuestRequest, 
 			}
 		}
 		token := u.seal(fiber.Map{"action": r.Action, "variant": variant, "width": src.Width, "height": src.Height, "key": obj, "mime": src.MIME, "bytes": src.Bytes, "hash": src.SHA256, "strip": clean, "until": until.Unix(),
-			"link": l.ID, "revision": l.Version, "item": m.ID, "pinned": m.Content})
+			"adult": adult, "link": l.ID, "revision": l.Version, "item": m.ID, "pinned": m.Content})
 		size := m.Resources["preview"]
 		if v.Download == "original" {
 			size = m.Resources["original"]
 		}
-		items = append(items, fiber.Map{"id": m.ID, "name": m.Name, "path": m.Path, "author": m.Author, "source": m.Source,
+		target.Item, target.Pinned, target.Adult = &m.ID, &m.Content, adult
+		items = append(items, fiber.Map{"report": u.seal(target), "id": m.ID, "name": m.Name, "path": m.Path, "author": m.Author, "source": m.Source,
 			"animated": m.Resources["original"].Animation != nil, "bytes": size.Bytes, "mime": size.MIME, "width": size.Width, "height": size.Height, "grant": token})
 	}
-	return fiber.Map{"proof": proof, "endpoint": endpoint, "items": items, "total": v.Total, "identity": v.Identity, "kind": v.Kind, "title": v.Title, "description": v.Description,
+	return fiber.Map{"report": linkReport, "proof": proof, "endpoint": endpoint, "items": items, "total": v.Total, "identity": v.Identity, "kind": v.Kind, "title": v.Title, "description": v.Description,
 		"download": v.Download, "strip": v.Strip, "save": v.Save, "bulk": v.Bulk}, nil
 }

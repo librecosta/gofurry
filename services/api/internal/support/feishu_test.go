@@ -26,6 +26,8 @@ func TestSignedAlerts(t *testing.T) {
 		{"digest", 200, `{"code":0}`, "", "新增用户反馈  3"},
 		{"p0", 200, `{"code":11232}`, "limited", "red"},
 		{"p1", 429, "", "limited", "orange"},
+		{"report", 200, `{"code":0}`, "", "资源举报"},
+		{"appeal", 200, `{"code":0}`, "", "处置申诉"},
 		{"reply", 503, "", "upstream", "用户已补充"},
 		{"test", 200, "{}", "protocol", "联调"},
 		{"test", 200, `{"code":19021}`, "rejected", "联调"},

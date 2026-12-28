@@ -51,8 +51,14 @@ func (a alert) card(base string) map[string]any {
 	case "digest":
 		title = "GoFurry · 待处理事项"
 		body = fmt.Sprintf("新增用户反馈  %d\n超过 48 小时未处理  %d", a.Count-a.Idle, a.Idle)
-	case "p0", "p1", "reply":
+	case "p0", "p1", "reply", "report", "appeal":
 		title = "GoFurry · 重要工单"
+		if a.Kind == "report" {
+			title = "GoFurry · 资源举报"
+		}
+		if a.Kind == "appeal" {
+			title = "GoFurry · 处置申诉"
+		}
 		if a.Kind == "reply" {
 			title = "GoFurry · 用户已补充信息"
 		}
@@ -60,7 +66,7 @@ func (a alert) card(base string) map[string]any {
 		if a.Priority == 0 {
 			color = "red"
 		}
-		category := map[string]string{"bug": "遇到问题", "experience": "使用体验", "suggestion": "功能建议", "correction": "内容错误", "other": "其他反馈"}[a.Category]
+		category := map[string]string{"rating": "分级争议", "rights": "权利投诉", "spam": "垃圾信息", "appeal": "处置申诉", "child_safety": "紧急安全举报", "intimate": "严重隐私举报", "danger": "危险内容举报", "bug": "遇到问题", "experience": "使用体验", "suggestion": "功能建议", "correction": "内容错误", "other": "其他反馈"}[a.Category]
 		body = fmt.Sprintf("工单编号  #%d\n类型  %s\n优先级  P%d\n提交时间  %s UTC", a.Number, category, a.Priority, a.Created)
 		if a.Count > 1 {
 			body += fmt.Sprintf("\n相关动态  %d", a.Count)

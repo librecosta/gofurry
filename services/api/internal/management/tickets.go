@@ -1,13 +1,19 @@
 package management
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json/jsontext"
 	json "encoding/json/v2"
 	"errors"
+	"golang.org/x/image/webp"
+	"image/jpeg"
+	"io"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 	"uuid"
 
@@ -20,6 +26,7 @@ import (
 func (o *Operations) tickets(g fiber.Router) {
 	g.Get("/tickets", editOnly, o.ticketList)
 	g.Get("/tickets/:id", editOnly, o.ticketList)
+	g.Get("/tickets/:id/preview", editOnly, o.reportPreview)
 	g.Get("/tickets/:id/file", editOnly, o.ticketFile)
 	g.Post("/tickets/:id/:command", editOnly, o.changeTicket)
 	g.Get("/ticket-alerts", ownerOnly, func(c fiber.Ctx) error {
@@ -34,7 +41,7 @@ func (o *Operations) tickets(g fiber.Router) {
 }
 
 func (o *Operations) ticketList(c fiber.Ctx) error {
-	v, err := search(c, "page", "state", "q", "priority", "assigned", "kind", "sort")
+	v, err := search(c, "page", "state", "q", "priority", "assigned", "kind", "sort", "category", "relation")
 	if err != nil {
 		return err
 	}
@@ -47,7 +54,7 @@ func (o *Operations) ticketList(c fiber.Ctx) error {
 	if assigned == "me" {
 		assigned = Current(c).ID.String()
 	}
-	payload, err := json.Marshal(fiber.Map{"id": id, "q": v.Get("q"), "status": v.Get("state"), "assigned": assigned, "priority": v.Get("priority"), "kind": v.Get("kind"), "sort": v.Get("sort"), "page": page})
+	payload, err := json.Marshal(fiber.Map{"id": id, "q": v.Get("q"), "status": v.Get("state"), "assigned": assigned, "priority": v.Get("priority"), "kind": v.Get("kind"), "relation": v.Get("relation"), "category": v.Get("category"), "sort": v.Get("sort"), "page": page})
 	if err != nil {
 		return fiber.ErrBadRequest
 	}
@@ -78,20 +85,65 @@ func (o *Operations) ticketFile(c fiber.Ctx) error {
 	return c.JSON(fiber.Map{"url": link})
 }
 
+// Only the current reported thumbnail may be read, under the operator's
+// management request. Re-encode to discard metadata and never return a store URL.
+func (o *Operations) reportPreview(c fiber.Ctx) error {
+	if !catalog.ValidPublicID(c.Params("id")) || o.Tickets.Store == nil {
+		return fiber.ErrNotFound
+	}
+	ctx, cancel := context.WithTimeout(c.Context(), 10*time.Second)
+	defer cancel()
+	key, err := dbgen.New(o.Pool).ReportPreview(ctx, dbgen.ReportPreviewParams{Entry: c.Params("id"), Actor: *Current(c).ID})
+	if err != nil {
+		return fiber.ErrNotFound
+	}
+	body, _, err := o.Tickets.Store.Get(ctx, key)
+	if err != nil {
+		return fiber.ErrNotFound
+	}
+	defer body.Close()
+	b, err := io.ReadAll(io.LimitReader(body, (1<<20)+1))
+	if err != nil || len(b) > 1<<20 {
+		return fiber.ErrNotFound
+	}
+	cfg, err := webp.DecodeConfig(bytes.NewReader(b))
+	if err != nil || cfg.Width > 480 || cfg.Height > 480 {
+		return fiber.ErrNotFound
+	}
+	img, err := webp.Decode(bytes.NewReader(b))
+	if err != nil {
+		return fiber.ErrNotFound
+	}
+	var out bytes.Buffer
+	if jpeg.Encode(&out, img, nil) != nil {
+		return fiber.ErrNotFound
+	}
+	c.Set("Cache-Control", "private, no-store")
+	return c.JSON(fiber.Map{"url": "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(out.Bytes())})
+}
+
 type ticketChange struct {
-	Revision int64      `json:"revision"`
-	Body     string     `json:"body,omitempty"`
-	Category string     `json:"category,omitempty"`
-	Assigned *uuid.UUID `json:"assigned,omitempty"`
-	Priority *int       `json:"priority,omitempty"`
-	Number   int64      `json:"number,omitempty"`
-	Duration string     `json:"duration,omitempty"`
+	Scope       string     `json:"scope,omitempty"`
+	Reason      string     `json:"reason,omitempty"`
+	Explanation string     `json:"explanation,omitempty"`
+	Stamp       *uuid.UUID `json:"stamp,omitempty"`
+	Decision    *uuid.UUID `json:"decision,omitempty"`
+	Until       *time.Time `json:"until,omitempty"`
+	Adult       *bool      `json:"adult,omitempty"`
+	Version     int64      `json:"version,omitempty"`
+	Revision    int64      `json:"revision"`
+	Body        string     `json:"body,omitempty"`
+	Category    string     `json:"category,omitempty"`
+	Assigned    *uuid.UUID `json:"assigned,omitempty"`
+	Priority    *int       `json:"priority,omitempty"`
+	Number      int64      `json:"number,omitempty"`
+	Duration    string     `json:"duration,omitempty"`
 }
 
 func (o *Operations) changeTicket(c fiber.Ctx) error {
 	cmd, id := c.Params("command"), c.Params("id")
 	config := id == ""
-	if config || slices.Contains([]string{"assign", "restrict", "release"}, cmd) {
+	if config || slices.Contains([]string{"assign", "restrict", "release", "govern-owner"}, cmd) {
 		if Current(c).Role != "owner" {
 			return fiber.ErrForbidden
 		}
@@ -117,6 +169,13 @@ func (o *Operations) changeTicket(c fiber.Ctx) error {
 			return fiber.ErrBadRequest
 		}
 		switch cmd {
+		case "govern", "govern-owner":
+			if (in.Scope == "freeze" || in.Scope == "suspend") && cmd != "govern-owner" {
+				return fiber.ErrForbidden
+			}
+			if !slices.Contains([]string{"freeze", "suspend", "share", "content", "rating", "restore"}, in.Scope) || strings.TrimSpace(in.Reason) == "" || strings.TrimSpace(in.Explanation) == "" || utf8.RuneCountInString(in.Reason) > 500 || utf8.RuneCountInString(in.Explanation) > 500 || in.Scope == "restore" && in.Decision == nil {
+				return fiber.ErrBadRequest
+			}
 		case "claim", "reopen", "close", "release":
 		case "link":
 			if in.Number <= 0 {

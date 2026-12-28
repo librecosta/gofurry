@@ -11,7 +11,7 @@ export type Notice = {
   number: number
   read: boolean
   published_at: string
-  topic: 'announcement' | 'update' | 'storage' | 'ticket'
+  topic: 'announcement' | 'update' | 'storage' | 'ticket' | 'governance'
   ticket?: string | null
   priority: string
   day: number | null
@@ -50,6 +50,7 @@ export function noticeText(n: Notice, locale: Locale): Copy {
 }
 export const inboxPath = (l: Locale) => (l === 'zh' ? '/zh' : '') + '/notifications'
 export function destination(n: Notice, l: Locale) {
+  if (n.topic === 'governance') return '/workspace/shares/'
   if (n.topic === 'ticket' && n.ticket) return (l === 'zh' ? '/zh' : '') + '/support/tickets/' + n.ticket
   if (n.topic === 'storage') return '/workspace/settings/data/'
   if (n.slug)

@@ -260,6 +260,7 @@
 .controls,
 .stage > .prev,
 .stage > .next,
+.stage > .report,
 .stage > .close {
   position: absolute;
   background: color-mix(in srgb, var(--floating) 94%, transparent);
@@ -298,6 +299,10 @@
 }
 .next {
   right: 10px;
+}
+.report {
+  left: 10px;
+  top: max(10px, env(safe-area-inset-top));
 }
 .close {
   right: 10px;

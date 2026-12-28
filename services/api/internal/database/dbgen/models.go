@@ -961,12 +961,65 @@ type PublicationAction struct {
 	OccurredAt pgtype.Timestamptz `json:"occurred_at"`
 }
 
+type ReportAccess struct {
+	ID        uuid.UUID          `json:"id"`
+	Ticket    string             `json:"ticket"`
+	Actor     uuid.UUID          `json:"actor"`
+	Content   uuid.UUID          `json:"content"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}
+
+type ShareCurrent struct {
+	ID               uuid.UUID          `json:"id"`
+	Ticket           string             `json:"ticket"`
+	Report           string             `json:"report"`
+	Actor            uuid.UUID          `json:"actor"`
+	Owner            uuid.UUID          `json:"owner"`
+	Scope            string             `json:"scope"`
+	Link             uuid.UUID          `json:"link"`
+	Content          *uuid.UUID         `json:"content"`
+	Digest           pgtype.Text        `json:"digest"`
+	Adult            pgtype.Bool        `json:"adult"`
+	Previous         pgtype.Bool        `json:"previous"`
+	Reason           string             `json:"reason"`
+	Explanation      string             `json:"explanation"`
+	CreatedAt        pgtype.Timestamptz `json:"created_at"`
+	UntilAt          pgtype.Timestamptz `json:"until_at"`
+	EndedAt          pgtype.Timestamptz `json:"ended_at"`
+	Restores         *uuid.UUID         `json:"restores"`
+	NotifiedAt       pgtype.Timestamptz `json:"notified_at"`
+	ExpiryNotifiedAt pgtype.Timestamptz `json:"expiry_notified_at"`
+}
+
+type ShareDecision struct {
+	ID               uuid.UUID          `json:"id"`
+	Ticket           string             `json:"ticket"`
+	Report           string             `json:"report"`
+	Actor            uuid.UUID          `json:"actor"`
+	Owner            uuid.UUID          `json:"owner"`
+	Scope            string             `json:"scope"`
+	Link             uuid.UUID          `json:"link"`
+	Content          *uuid.UUID         `json:"content"`
+	Digest           pgtype.Text        `json:"digest"`
+	Adult            pgtype.Bool        `json:"adult"`
+	Previous         pgtype.Bool        `json:"previous"`
+	Reason           string             `json:"reason"`
+	Explanation      string             `json:"explanation"`
+	CreatedAt        pgtype.Timestamptz `json:"created_at"`
+	UntilAt          pgtype.Timestamptz `json:"until_at"`
+	EndedAt          pgtype.Timestamptz `json:"ended_at"`
+	Restores         *uuid.UUID         `json:"restores"`
+	NotifiedAt       pgtype.Timestamptz `json:"notified_at"`
+	ExpiryNotifiedAt pgtype.Timestamptz `json:"expiry_notified_at"`
+}
+
 type ShareImport struct {
 	Intent  uuid.UUID `json:"intent"`
 	Link    uuid.UUID `json:"link"`
 	Version int64     `json:"version"`
 	Item    uuid.UUID `json:"item"`
 	Pinned  uuid.UUID `json:"pinned"`
+	Adult   bool      `json:"adult"`
 }
 
 type ShareItem struct {
@@ -979,6 +1032,21 @@ type ShareItem struct {
 	Path    []string  `json:"path"`
 	Blocked bool      `json:"blocked"`
 	Present bool      `json:"present"`
+}
+
+type ShareReport struct {
+	Ticket   string      `json:"ticket"`
+	Owner    uuid.UUID   `json:"owner"`
+	Link     uuid.UUID   `json:"link"`
+	Version  int64       `json:"version"`
+	Phase    string      `json:"phase"`
+	Item     *uuid.UUID  `json:"item"`
+	Image    *uuid.UUID  `json:"image"`
+	Content  *uuid.UUID  `json:"content"`
+	Digest   pgtype.Text `json:"digest"`
+	Declared bool        `json:"declared"`
+	Rated    pgtype.Bool `json:"rated"`
+	CaseKey  string      `json:"case_key"`
 }
 
 type Site struct {

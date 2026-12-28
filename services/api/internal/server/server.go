@@ -212,6 +212,9 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 	if cfg.Gallery != nil && galleryStore != nil && cfg.Server.WebReadToken != "" {
 		if u := gallery.NewUploader(cfg.Gallery); u != nil {
 			u.ShareDelivery(galleryStore, cfg.Server.WebReadToken)
+			if accounts != nil {
+				accounts.ReportTarget = u.Report
+			}
 			routers.RegisterGuest(s.App, u, pool, shared, cfg.Server.WebReadToken, logger)
 		}
 	}

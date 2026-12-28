@@ -1,3 +1,4 @@
+import { FlagIcon } from '@phosphor-icons/react/dist/ssr/Flag'
 import { MinusIcon } from '@phosphor-icons/react/dist/ssr/Minus'
 import { PlusIcon } from '@phosphor-icons/react/dist/ssr/Plus'
 import { CornersOutIcon } from '@phosphor-icons/react/dist/ssr/CornersOut'
@@ -184,10 +185,12 @@ export function PhotoViewer({
   step,
   back,
   blocked,
+  report,
 }: Props & {
   index: number
   step: (n: number) => void
   back: () => void
+  report: (target: string) => void
   blocked: boolean
 }) {
   const p = data.items[index]
@@ -315,6 +318,23 @@ export function PhotoViewer({
               <XIcon />
             </IconButton>
           </>
+        )}
+        {(full || expanded) && p.report && (
+          <IconButton
+            className={css.report}
+            aria-label={z ? '举报此图片' : 'Report this image'}
+            onClick={() => {
+              const target = p.report
+              if (!target) return
+              if (full) void document.exitFullscreen().then(() => report(target))
+              else {
+                expand(false)
+                report(target)
+              }
+            }}
+          >
+            <FlagIcon />
+          </IconButton>
         )}
         <div role="group" aria-label={z ? '图片工具' : 'Image tools'} className={css.controls}>
           {many && (

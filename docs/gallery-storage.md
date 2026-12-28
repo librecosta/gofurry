@@ -204,3 +204,49 @@ The production Worker accepts opaque AES-GCM grants on `POST /v1/shared` via the
 Process display derivatives and cleaned originals on demand, without retaining extra objects. Check the digest, structure and dimensions, then use the browser package's full container cleanup. Only eligible JPEG, PNG, GIF and WebP up to 16 MiB support cleaned original delivery. Fail closed on unsupported metadata or codecs. Animation is a still cover unless the owner allows original access. Unmodified originals require explicit owner opt-in.
 
 Saving downloads the authorized bytes into the recipient browser and publishes through ordinary gallery upload and confirmation. A Worker receipt binds the submitted digest and a short-lived import intent to the share, policy revision, alias and pinned content. Check membership and access at both admission and settlement. No API byte relay or cross-account object reference is required. The recipient's own quota, duplicate detection, cleanup and authorization apply. The optional album association follows publication so a concurrent album deletion leaves the new image in the library.
+
+### Link governance
+
+Links are unlisted. Public publishing and discovery are deferred to
+[issue 41](https://github.com/librecosta/gofurry/issues/41). Exclude these
+paths from sitemaps, IndexNow, search, analytics and public cache keys.
+Keep `noindex`, `no-referrer` and `private, no-store` through the proxy.
+Login returns through `/s/return` with the address held in tab storage.
+
+A private upload needs no classification. A shared selection requires an
+explicit declaration. A group NSFW declaration gates the link without
+classifying every member as adult. A single-image declaration or explicit
+member confirmation records a rating on the pinned content. A stricter
+link declaration always applies. Preserve historical ratings. A platform
+correction can override the image rating in either direction. Effective
+access uses the strictest visible member and link rating with Main's
+existing confirmation. Replacement and trash block the old membership.
+New unrated dynamic members wait for confirmation.
+
+`share_decisions` records an actor, reason, public explanation, report
+and affected object. Restore by decision ID. Link restrictions survive
+address rotation attempts. Content restrictions and corrections match
+owner plus original SHA-256, including identical reuploads by that account.
+Changed bytes and other owners are outside that match. There is no
+perceptual matching. Restricted members leave the visitor count, cover,
+paging and batch scope. A link with only restricted members is unavailable.
+Account freeze stops new links, edits, resume, rotation, confirmation and
+dynamic additions. Suspension also stops delivery. Neither affects private
+storage. Owner pause, withdrawal, expiration and lifecycle checks remain
+independent. A deadline stops enforcement even before the next sweep.
+
+Check both the link and current member on acquisition and import settlement.
+The Worker copies the confirmed mode bit from the encrypted grant into the
+import receipt. An older receipt without the bit cannot authorize adult
+content. The 90-second media grant ceiling still applies. Ticket history
+outlives removal of the source. No report foreign key prevents gallery
+deletion. Final account cleanup removes the owner's links, detaches
+tickets and leaves scoped identifiers in the operational record. A new
+product account cannot inherit the old identity.
+
+Before rollout, back up and quiesce writers. Apply
+[the forward migration](../services/api/migrations/202612310003_share_governance.sql)
+and refresh runtime grants. Ship the compatible Worker and API together
+before opening traffic, then the clients and Admin Gateway. Review severe
+incident handling, retention of identifiers and evidence, removal policy
+and the legal notices before the first deployment.

@@ -13,7 +13,7 @@ SELECT f.mime FROM support_files f JOIN support_history h ON h.id=f.message JOIN
  WHERE NOT f.removing AND f.id=sqlc.arg(asset) AND t.id=sqlc.arg(entry) AND (sqlc.arg(staff)::boolean OR
  (NOT h.internal AND (t.owner=sqlc.narg(owner)::uuid OR t.guest=sqlc.narg(guest)::text)));
 -- name: SupportSweep :exec
-SELECT support_sweep();
+SELECT support_sweep(),share_publish_notices();
 -- name: SupportRetireFiles :exec
 SELECT support_retire_files();
 -- name: SupportExpired :many
@@ -32,3 +32,20 @@ SELECT support_alert_command(sqlc.arg(command)::text,sqlc.arg(revision)::bigint)
 SELECT support_claim_alert()::jsonb AS result;
 -- name: SupportFinishAlert :exec
 SELECT support_finish_alert(sqlc.arg(lease)::uuid,sqlc.arg(failure)::text);
+
+-- name: ReportPreview :one
+WITH allowed AS (
+ SELECT t.id,r.content,r.owner FROM support_tickets t JOIN share_reports r ON r.ticket=CASE
+  WHEN t.kind='appeal' THEN (SELECT d.report FROM share_decisions d WHERE d.id=t.object_id::uuid) ELSE t.id END
+ JOIN support_tickets src ON src.id=r.ticket
+ WHERE t.id=sqlc.arg(entry) AND t.status IN ('open','waiting','in_progress')
+  AND src.category NOT IN ('child_safety','intimate','danger')
+  AND NOT EXISTS(SELECT FROM share_reports other JOIN support_tickets risk ON risk.id=other.ticket
+   WHERE other.owner=r.owner AND (other.link=r.link OR other.digest=r.digest) AND risk.category IN ('child_safety','intimate','danger')
+   AND risk.status IN ('open','waiting','in_progress'))
+  AND r.content IS NOT NULL AND report_context(t)->>'state'='active'
+), audited AS (
+ INSERT INTO report_access(ticket,actor,content) SELECT id,sqlc.arg(actor),content FROM allowed RETURNING content
+)
+SELECT ('gallery/'||a.owner::text||'/'||a.content::text||'/thumbnail.webp')::text AS object_key
+ FROM allowed a JOIN audited b ON a.content=b.content;

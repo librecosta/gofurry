@@ -1136,7 +1136,7 @@ test('albums and private links share a compact navigation and produce a local QR
  const dialog=page.getByRole('dialog')
  await expect(dialog.getByRole('button',{name:'Create link'})).toBeDisabled()
  await dialog.getByRole('combobox',{name:'Highest content rating'}).click()
- await page.getByRole('option',{name:'SFW',exact:true}).click()
+ await page.getByRole('option',{name:'General · SFW',exact:true}).click()
  await dialog.getByRole('button',{name:'Create link'}).click()
  await expect(dialog.locator('canvas')).toBeVisible()
  expect(creates).toBe(1)

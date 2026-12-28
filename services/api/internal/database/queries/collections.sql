@@ -3,16 +3,16 @@ SELECT album_command(sqlc.arg(owner)::uuid,sqlc.arg(payload)::jsonb)::jsonb AS r
 -- name: Shares :one
 SELECT share_command(sqlc.arg(owner)::uuid,sqlc.arg(payload)::jsonb)::jsonb AS result;
 -- name: ShareGate :one
-SELECT id,owner,version,coalesce(password_hash,'')::text AS secret,phase,expires FROM gallery_shares WHERE slug=$1;
+SELECT id,owner,version,coalesce(password_hash,'')::text AS secret,CASE WHEN share_locked(owner,id,false) OR NOT EXISTS(SELECT FROM account_lifecycle WHERE id=gallery_shares.owner AND state='active' AND close_at IS NULL) THEN 'restricted' ELSE phase END::text AS phase,expires FROM gallery_shares WHERE slug=$1;
 -- name: ShareVisit :one
 SELECT share_visit(sqlc.arg(slug)::text,sqlc.arg(revision)::bigint,sqlc.arg(adult)::boolean,sqlc.arg(operation)::text,
  sqlc.arg(idx)::integer,sqlc.narg(asset)::uuid,sqlc.arg(env)::text)::jsonb AS result;
 -- name: AttachImport :execrows
-INSERT INTO share_imports(intent,link,version,item,pinned)
- SELECT sqlc.arg(intent)::uuid,sqlc.arg(link)::uuid,sqlc.arg(revision)::bigint,sqlc.arg(item)::uuid,sqlc.arg(pinned)::uuid
- WHERE share_import_valid(sqlc.arg(link),sqlc.arg(revision),sqlc.arg(item),sqlc.arg(pinned));
+INSERT INTO share_imports(intent,link,version,item,pinned,adult)
+ SELECT sqlc.arg(intent)::uuid,sqlc.arg(link)::uuid,sqlc.arg(revision)::bigint,sqlc.arg(item)::uuid,sqlc.arg(pinned)::uuid,sqlc.arg(adult)::boolean
+ WHERE share_import_valid(sqlc.arg(link),sqlc.arg(revision),sqlc.arg(item),sqlc.arg(pinned),sqlc.arg(adult));
 -- name: ImportValid :one
-SELECT NOT EXISTS(SELECT FROM share_imports WHERE intent=$1 AND NOT share_import_valid(link,version,item,pinned)) AS valid;
+SELECT NOT EXISTS(SELECT FROM share_imports WHERE intent=$1 AND NOT share_import_valid(link,version,item,pinned,adult)) AS valid;
 -- name: AlbumMembership :many
 SELECT image FROM album_members WHERE owner=$1 AND album=$2 AND image=ANY(sqlc.arg(images)::uuid[]);
 -- name: RestrictLink :execrows

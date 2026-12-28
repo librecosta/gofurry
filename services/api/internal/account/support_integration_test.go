@@ -23,15 +23,15 @@ import (
 	"github.com/librecosta/gofurry/services/api/internal/wallpaper"
 )
 
-func TestSupportGateway(t *testing.T) {
-	a := newStorageTest(t)
+func supportGateway(t *testing.T, a storageTest) (func(string, string, string, int) string, uuid.UUID) {
+	// All HTTP fixtures use the same loopback address. Give each its own limiter namespace.
+	a.supportSalt = digest(a.id.String())
 	a.Support = support.New(a.pool, nil, platform.FeishuConfig{})
 	a.app.Post("/support", a.Private, a.Ticket)
 	cfg := platform.Config{Management: &platform.ManagementConfig{Token: strings.Repeat("t", 43)}}
 	ops := &management.Operations{Pool: a.pool, Catalog: catalog.New(a.pool), Tickets: a.Support}
 	app := management.New(platform.NewLogger(io.Discard), cfg, wallpaper.New(a.pool, nil, true), ops)
 	actor := uuid.NewV7()
-	var id string
 	call := func(role, path, body string, want int) string {
 		t.Helper()
 		server := a.app
@@ -70,10 +70,17 @@ func TestSupportGateway(t *testing.T) {
 		defer res.Body.Close()
 		data, _ := io.ReadAll(res.Body)
 		if res.StatusCode != want {
-			t.Fatalf("%s %s %d %s", role, path, res.StatusCode, data)
+			t.Fatalf("%s %d %s", path, res.StatusCode, data)
 		}
 		return string(data)
 	}
+	return call, actor
+}
+
+func TestSupportGateway(t *testing.T) {
+	a := newStorageTest(t)
+	call, actor := supportGateway(t, a)
+	var id string
 	token := uuid.NewV7().String()
 	create := fmt.Sprintf(`{"action":"create","category":"bug","token":"%s","title":"错位","body":"切换后","page":"/zh/games/?password=hidden#token"}`, token)
 	out := call("", "", create, 200)

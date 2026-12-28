@@ -57,7 +57,7 @@ WITH visible AS NOT MATERIALIZED (
     SELECT * FROM visible e
     WHERE (sqlc.narg(detail)::uuid IS NULL OR e.id=sqlc.narg(detail))
         AND CASE sqlc.arg(filter_by)::text WHEN 'unread' THEN read_at IS NULL
-            WHEN 'official' THEN topic IN ('announcement','update') WHEN 'system' THEN topic IN ('storage','ticket') ELSE true END
+            WHEN 'official' THEN topic IN ('announcement','update') WHEN 'system' THEN topic IN ('storage','ticket','governance') ELSE true END
         AND (sqlc.arg(before_number)::bigint=0 OR e.number<sqlc.arg(before_number))
     ORDER BY number DESC LIMIT sqlc.arg(page_size)::int+1
 ), items AS (

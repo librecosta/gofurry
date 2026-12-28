@@ -9,6 +9,24 @@ export const categories = {
   correction: ['内容错误', 'Correct information'],
   other: ['其他反馈', 'Other feedback'],
 }
+export const reportReasons = {
+  child_safety: ['涉及未成年人性剥削', 'Child sexual exploitation'],
+  intimate: ['非自愿私密影像或严重隐私侵害', 'Non-consensual imagery or severe privacy abuse'],
+  danger: ['违法或严重危险内容', 'Illegal or dangerous content'],
+  rights: ['版权或其他权利侵害', 'Copyright or other rights'],
+  rating: ['内容分级错误', 'Incorrect content rating'],
+  spam: ['垃圾内容、欺诈或推广', 'Spam, fraud or promotion'],
+  other: ['其他问题', 'Other issue'],
+}
+export function ticketLabel(t: Ticket, i: number) {
+  if (t.kind === 'appeal') return i ? 'Appeal' : '申诉'
+  if (t.kind === 'report')
+    return (
+      (i ? 'Report · ' : '举报 · ') +
+      (reportReasons[t.category as keyof typeof reportReasons]?.[i] ?? t.category)
+    )
+  return categories[t.category as keyof typeof categories]?.[i] ?? t.category
+}
 export const states = {
   open: ['待处理', 'Open'],
   in_progress: ['处理中', 'In progress'],
@@ -22,7 +40,9 @@ export type Ticket = {
   number: number
   title: string
   status: keyof typeof states
-  category: keyof typeof categories
+  kind: string
+  category: string
+  target?: string
   updated: string
   created: string
   unread: boolean
@@ -58,7 +78,7 @@ const failures: Record<string, string[]> = {
     '你还有 5 条反馈正在处理中，可以在原工单中补充信息。',
     'Five tickets are still active. Add details to an existing ticket.',
   ],
-  support_daily: ['今天的反馈已达到上限，请在 UTC 零点后再试。', 'Daily limit reached. Try after 00:00 UTC.'],
+  support_daily: ['今天此类提交已达上限，请在 UTC 零点后再试。', 'Daily limit reached. Try after 00:00 UTC.'],
   support_upload_limit: [
     '已达到每日 10 张或现存 30 MiB 的附件上限。',
     'Attachment limit reached (10 daily or 30 MiB retained).',

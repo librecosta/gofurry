@@ -10,6 +10,7 @@ import (
 	json "encoding/json/v2"
 	"errors"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -124,7 +125,12 @@ func (s *Service) withParticipant(c fiber.Ctx, action string, apply func(context
 	return c.JSON(out)
 }
 
+var sharedPath = regexp.MustCompile(`(?i)/s/[0-9a-f]{52}`)
+
 type ticketInput struct {
+	Kind     string      `json:"kind"`
+	Target   string      `json:"target"`
+	Decision *uuid.UUID  `json:"decision"`
 	Action   string      `json:"action"`
 	ID       string      `json:"id"`
 	Category string      `json:"category"`
@@ -167,7 +173,43 @@ func (s *Service) ticketPayload(in ticketInput) ([]byte, error) {
 			}
 		}
 	}
-	return json.Marshal(fiber.Map{"action": in.Action, "id": in.ID, "token": in.Token, "revision": in.Revision, "source": source,
+	if in.Kind != "" && in.Action != "create" {
+		return nil, fiber.ErrBadRequest
+	}
+	in.Body = sharedPath.ReplaceAllString(in.Body, "[link]")
+	in.Title = sharedPath.ReplaceAllString(in.Title, "[link]")
+	if sharedPath.MatchString(in.Page) {
+		in.Page = ""
+	}
+	switch in.Kind {
+	case "report":
+		if s.ReportTarget == nil {
+			return nil, fiber.ErrBadRequest
+		}
+		raw, ok := s.ReportTarget(in.Target)
+		if !ok {
+			return nil, fiber.ErrBadRequest
+		}
+		if in.Title == "" {
+			in.Title = "Report"
+		}
+		if in.Body == "" {
+			in.Body = in.Title
+		}
+		return json.Marshal(fiber.Map{"kind": in.Kind, "action": in.Action, "token": in.Token, "title": in.Title, "category": in.Category, "body": in.Body, "files": in.Files,
+			"link": raw.Link, "version": raw.Version, "pinned": raw.Pinned, "item": raw.Item, "adult": raw.Adult})
+	case "appeal":
+		if in.Decision == nil || strings.TrimSpace(in.Body) == "" {
+			return nil, fiber.ErrBadRequest
+		}
+		if in.Title == "" {
+			in.Title = "Appeal"
+		}
+	case "":
+	default:
+		return nil, fiber.ErrBadRequest
+	}
+	return json.Marshal(fiber.Map{"kind": in.Kind, "decision": in.Decision, "action": in.Action, "id": in.ID, "token": in.Token, "revision": in.Revision, "source": source,
 		"object_type": kind, "object_id": ref, "category": in.Category, "title": strings.TrimSpace(in.Title), "body": strings.TrimSpace(in.Body), "page": in.Page, "files": in.Files})
 }
 
@@ -199,7 +241,7 @@ func (s *Service) Ticket(c fiber.Ctx) error {
 	if err != nil {
 		return failure(c, 400, "support_invalid")
 	}
-	return s.withParticipant(c, in.Action, func(ctx context.Context, q *dbgen.Queries, p participant) (any, error) {
+	result := s.withParticipant(c, in.Action, func(ctx context.Context, q *dbgen.Queries, p participant) (any, error) {
 		switch in.Action {
 		case "view":
 			value, e := q.SupportView(ctx, dbgen.SupportViewParams{Owner: p.owner, Guest: p.guest, Payload: data})
@@ -212,6 +254,11 @@ func (s *Service) Ticket(c fiber.Ctx) error {
 			return jsontext.Value(value), ticketFailure(e)
 		}
 	})
+	// Wake after WithUser commits, so an urgent dispatch can see the new row.
+	if result == nil && in.Kind == "report" && c.Response().StatusCode() == fiber.StatusOK && s.Support != nil {
+		s.Support.Wake()
+	}
+	return result
 }
 
 func (s *Service) TicketFile(c fiber.Ctx) error {

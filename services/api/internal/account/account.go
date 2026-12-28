@@ -21,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
+	"github.com/librecosta/gofurry/services/api/internal/gallery"
 	"github.com/librecosta/gofurry/services/api/internal/platform"
 	"github.com/librecosta/gofurry/services/api/internal/support"
 	identity "github.com/librecosta/identity-go"
@@ -36,6 +37,7 @@ var (
 )
 
 type Service struct {
+	ReportTarget         func(string) (*gallery.ReportTarget, bool)
 	Support              *support.Service
 	supportSalt          []byte
 	galleryStore         galleryStore

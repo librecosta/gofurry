@@ -1,5 +1,6 @@
 import { segment } from '../../../../workspace/src/features/resources/volume'
 export type Photo = {
+  report?: string
   id: string
   name: string
   author: string
@@ -13,6 +14,7 @@ export type Photo = {
   grant: string
 }
 export type Data = {
+  report?: string
   title: string
   description: string
   identity: string

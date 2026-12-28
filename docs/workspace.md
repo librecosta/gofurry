@@ -100,3 +100,14 @@ Only device preferences enter local storage. The active signed session can keep 
 `/workspace/albums/` and `/workspace/albums/{id}/` use the gallery's browser, selection, preview and upload queue. The picker opens the existing gallery in membership mode. Album uploads remember a real folder per account, independently of visitor saves. If a file already exists, add the normal image without moving it. An unavailable duplicate stays in its existing lifecycle state.
 
 Use `/workspace/shares/` to inspect links, confirm changed content and adjust grants. QR codes encode only the URL locally. Passwords are available for copying only at creation or reset. The visitor page supports bounded ZIP volumes with an explicit next-volume action. Saving creates independent copies through the recipient browser. See [gallery storage](gallery-storage.md) for policy and grant lifetimes.
+
+Use the member confirmation controls in
+[Shares](../apps/workspace/src/features/collections/Shares.tsx) after
+replacement or an unrated dynamic addition. Inspect a restriction or
+rating label to open [Decisions](../apps/workspace/src/features/collections/Decisions.tsx).
+Account notices appear above the list. Each notice contains the scope,
+public reason, dates and the owner's appeal reference. Submit from this
+dialog and continue in My tickets. The visitor's
+[report dialog](../apps/web/src/main/shared/ReportDialog.tsx) receives
+a link or item envelope. It never needs an account ID or a private
+resource URL. See [ticket limits](accounts.md#link-reports-and-appeals).
