@@ -1,3 +1,4 @@
+import { EmptyAlbum, useAlbums } from '../../collections/Collections'
 import { type ReactElement, type RefObject, useRef, useMemo, useLayoutEffect, useContext } from 'react'
 import { DragContext } from '../Drag'
 import { List } from '../../../ui/display/List'
@@ -23,6 +24,7 @@ import { organizeText } from '../organize/organize-text'
 type Props = { collection: Collection; locale: Locale; upload: ReactElement }
 
 function Empty({ collection, locale, upload }: Props) {
+  const { album } = useAlbums()
   const { gallery, filtered, term, filters } = collection
   const text = organizeText[locale]
   const labels = galleryText[locale]
@@ -48,6 +50,7 @@ function Empty({ collection, locale, upload }: Props) {
       />
     )
   }
+  if (album) return <EmptyAlbum album={album} upload={upload} />
   if (gallery.action?.kind === 'create') return null
   if (gallery.current)
     return gallery.tree.children.has(gallery.current) ? null : (

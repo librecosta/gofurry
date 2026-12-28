@@ -1,9 +1,31 @@
+import { DotsThreeIcon } from '@phosphor-icons/react/dist/csr/DotsThree'
+import { CopyIcon } from '@phosphor-icons/react/dist/csr/Copy'
+import { LockSimpleIcon } from '@phosphor-icons/react/dist/csr/LockSimple'
+import { ArrowSquareOutIcon } from '@phosphor-icons/react/dist/csr/ArrowSquareOut'
+import { QrCodeIcon } from '@phosphor-icons/react/dist/csr/QrCode'
+import { LinkIcon } from '@phosphor-icons/react/dist/csr/Link'
+import { DownloadSimpleIcon } from '@phosphor-icons/react/dist/csr/DownloadSimple'
+import { PencilSimpleIcon } from '@phosphor-icons/react/dist/csr/PencilSimple'
+import { PauseIcon } from '@phosphor-icons/react/dist/csr/Pause'
+import { PlayIcon } from '@phosphor-icons/react/dist/csr/Play'
+import { TrashIcon } from '@phosphor-icons/react/dist/csr/Trash'
+import { EyeIcon } from '@phosphor-icons/react/dist/csr/Eye'
+
+import { useRef } from 'react'
+import { Badge } from '../../ui/display/Badge'
+import { PageHeader } from '../../ui/components/PageHeader'
+import { SearchField } from '../../ui/fields/SearchField'
+import { Textarea } from '../../ui/fields/Textarea'
+import { LoadingState } from '../../ui/feedback/Loading'
+import { EmptyState, ErrorState } from '../../ui/feedback/States'
+import { useToast } from '../../ui/feedback/Toast'
+import { Tooltip } from '../../ui/floating/Tooltip'
 import { useEffect, useState } from 'react'
 import { QRCodeCanvas } from 'qrcode.react'
 import { write } from '@gofurry/account/client'
 import { Dialog } from '../../ui/floating/Dialog'
-import { Menu, MenuItem } from '../../ui/floating/Menu'
-import { Button } from '../../ui/actions/Actions'
+import { Menu, MenuItem, MenuSeparator } from '../../ui/floating/Menu'
+import { Button, IconButton } from '../../ui/actions/Actions'
 import { Checkbox } from '../../ui/choices/Choices'
 import { TextField } from '../../ui/fields/TextField'
 import { Select } from '../../ui/fields/Select'
@@ -40,6 +62,7 @@ export type LinkRecord = Source &
     locked: boolean
     visits: number
     downloads: number
+    created_at: string
     last_visit?: string
   }
 const names = {
@@ -75,44 +98,112 @@ const text = (z: boolean, id: string) =>
   (z ? '操作失败，请刷新重试。' : 'Could not complete. Reload and retry.')
 const href = (s: Result) => location.origin + '/s/' + s.slug
 const expiry = (z: boolean, s: Result) =>
-  s.expires ? new Date(s.expires).toLocaleString() : z ? '永久' : 'No expiry'
+  s.expires
+    ? new Date(s.expires).toLocaleString(z ? 'zh-CN' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' })
+    : z
+      ? '永久'
+      : 'No expiry'
 const send = <T,>(tag: string, data: object, signal?: AbortSignal) =>
   write<T>(tag, 'gallery/shares', 'POST', data, signal)
-function Copies({ link, title, password }: { link: Result; title: string; password?: string }) {
+function useCopyText(z: boolean) {
+  const toast = useToast()
+  return async (v: string) => {
+    try {
+      await navigator.clipboard.writeText(v)
+      toast.show({ tone: 'success', message: z ? '已复制' : 'Copied' })
+    } catch {
+      toast.show({ tone: 'error', message: z ? '复制失败，请手动复制' : 'Select and copy manually' })
+    }
+  }
+}
+function Copies({
+  link,
+  title,
+  password,
+  active = true,
+}: {
+  link: Result
+  title: string
+  password?: string
+  active?: boolean
+}) {
   const { zh: z } = useAlbums()
-  const [message, say] = useState('')
+  const copy = useCopyText(z)
+  const ref = useRef<HTMLCanvasElement>(null)
   const url = href(link)
-  const copy = (v: string) =>
-    navigator.clipboard.writeText(v).then(
-      () => say(z ? '已复制' : 'Copied'),
-      () => say(z ? '请手动复制' : 'Copy manually'),
-    )
+  function download() {
+    const a = document.createElement('a')
+    a.href = ref.current!.toDataURL('image/png')
+    a.download = 'GoFurry.png'
+    a.click()
+  }
   return (
     <div className={css.form}>
-      <QRCodeCanvas value={url} size={152} marginSize={3} />
-      <a href={url} target="_blank" rel="noreferrer">
-        {url}
-      </a>
-      <span>
-        {expiry(z, link)} {password && <strong>{(z ? '访问密码 ' : 'Password ') + password}</strong>}
-      </span>
-      <div className={css.tools}>
-        <Button onClick={() => void copy(url)}>{z ? '复制链接' : 'Copy link'}</Button>
-        {password && <Button onClick={() => void copy(password)}>{z ? '复制密码' : 'Copy password'}</Button>}
-        <Button
-          onClick={() =>
-            void copy(
-              [title, url, password && (z ? '访问密码 ' : 'Password ') + password, expiry(z, link)]
-                .filter(Boolean)
-                .join('\n'),
-            )
-          }
-        >
-          {z ? '复制分享信息' : 'Copy details'}
-        </Button>
-        <a href={sharesPath}>{z ? '管理分享' : 'Manage links'}</a>
-      </div>
-      <small role="status">{message}</small>
+      <strong className={css.qrTitle}>{title}</strong>
+      {active && (
+        <>
+          <QRCodeCanvas
+            ref={ref}
+            value={url}
+            size={492}
+            marginSize={4}
+            level="M"
+            style={{ width: 180, height: 180 }}
+          />
+          <TextField
+            readOnly
+            label={z ? '分享链接' : 'Share link'}
+            hideLabel
+            value={url}
+            onFocus={e => e.currentTarget.select()}
+            action={{
+              label: z ? '复制链接' : 'Copy link',
+              icon: <CopyIcon />,
+              onClick: () => void copy(url),
+            }}
+          />
+        </>
+      )}
+      {password && (
+        <TextField
+          readOnly
+          label={z ? '访问密码' : 'Password'}
+          value={password}
+          action={{
+            label: z ? '复制密码' : 'Copy password',
+            icon: <CopyIcon />,
+            onClick: () => void copy(password),
+          }}
+        />
+      )}
+      <small className={css.qrTitle}>
+        {link.expires ? (z ? '有效期至 ' : 'Expires ') + expiry(z, link) : expiry(z, link)}
+      </small>
+      {active && (
+        <div className={css.qrButtons}>
+          <Button icon={<DownloadSimpleIcon />} onClick={download}>
+            {z ? '保存二维码' : 'Save QR code'}
+          </Button>
+          <Button
+            variant="primary"
+            icon={<CopyIcon />}
+            onClick={() =>
+              void copy(
+                [title, url, password && (z ? '访问密码 ' : 'Password ') + password, expiry(z, link)]
+                  .filter(Boolean)
+                  .join('\n'),
+              )
+            }
+          >
+            {z ? '复制分享信息' : 'Copy details'}
+          </Button>
+        </div>
+      )}
+      {location.pathname !== sharesPath && (
+        <a className={css.qrTitle} href={sharesPath}>
+          {z ? '管理分享' : 'Manage links'}
+        </a>
+      )}
     </div>
   )
 }
@@ -146,6 +237,7 @@ export function Sharing({
     nsfw: p?.nsfw ?? false,
     expires: p?.expires ?? null,
   })
+  const [more, expand] = useState(false)
   const [sync, toggle] = useState(p?.sync ?? source.kind === 'album')
   const [rating, rate] = useState(p ? (p.nsfw ? 'NSFW' : 'SFW') : '')
   const [lock, setLock] = useState(p?.locked ?? false)
@@ -202,7 +294,17 @@ export function Sharing({
   return (
     <Dialog
       open
-      title={result ? (z ? '分享链接' : 'Share link') : label}
+      title={
+        result && p?.status === 'paused'
+          ? z
+            ? '已更新暂停的分享'
+            : 'Paused link updated'
+          : result
+            ? z
+              ? '分享链接'
+              : 'Share link'
+            : label
+      }
       closeLabel={z ? '关闭' : 'Close'}
       onOpenChange={v => {
         if (!v && !busy) close()
@@ -232,29 +334,48 @@ export function Sharing({
       }
     >
       {result ? (
-        <Copies title={d.title} password={lock ? password : undefined} link={result} />
+        <Copies
+          active={p?.status !== 'paused'}
+          title={d.title || text(z, source.kind)}
+          password={lock ? password : undefined}
+          link={result}
+        />
       ) : (
         <div className={css.form}>
+          <small>
+            {text(z, source.kind)}
+            {source.images?.length ? ' · ' + source.images.length + (z ? ' 张' : ' photos') : ''}
+          </small>
           <TextField
             label={z ? '分享标题（可选）' : 'Title (optional)'}
             maxLength={150}
             value={d.title}
             onChange={e => field({ title: e.target.value })}
           />
-          <Select
-            label={z ? '有效期' : 'Expires'}
-            value={duration}
-            onValueChange={durationTo}
-            options={[
-              ...(p ? [{ value: 'keep', label: expiry(z, p) }] : []),
-              ...list(
-                ['1', '24', '168', '720', '0', 'custom'],
-                z
-                  ? ['1 小时', '1 天', '7 天', '30 天', '永久', '自定义']
-                  : ['1 hour', '1 day', '7 days', '30 days', 'Never', 'Custom'],
-              ),
-            ]}
-          />
+          <div className={css.fields}>
+            {' '}
+            <Select
+              label={z ? '内容分级（按最高级）' : 'Highest content rating'}
+              value={rating}
+              disabled={p?.nsfw}
+              onValueChange={rate}
+              options={list(['', 'SFW', 'NSFW'], [z ? '请选择' : 'Choose', 'SFW', 'NSFW'])}
+            />
+            <Select
+              label={z ? '有效期' : 'Expires'}
+              value={duration}
+              onValueChange={durationTo}
+              options={[
+                ...(p ? [{ value: 'keep', label: expiry(z, p) }] : []),
+                ...list(
+                  ['1', '24', '168', '720', '0', 'custom'],
+                  z
+                    ? ['1 小时', '1 天', '7 天', '30 天', '永久', '自定义']
+                    : ['1 hour', '1 day', '7 days', '30 days', 'Never', 'Custom'],
+                ),
+              ]}
+            />
+          </div>
           {duration === 'custom' && (
             <TextField
               label={z ? '本地时间 YYYY-MM-DD HH:mm' : 'Local time YYYY-MM-DD HH:mm'}
@@ -264,7 +385,7 @@ export function Sharing({
           )}
           <Checkbox label={z ? '访问密码' : 'Require password'} checked={lock} onCheckedChange={setLock} />
           {lock && (
-            <div className={css.tools}>
+            <div className={css.secret}>
               <TextField
                 autoComplete="off"
                 value={password}
@@ -320,13 +441,6 @@ export function Sharing({
               )}
             </>
           )}
-          <Select
-            label={z ? '内容分级（按最高级）' : 'Highest content rating'}
-            value={rating}
-            disabled={p?.nsfw}
-            onValueChange={rate}
-            options={list(['', 'SFW', 'NSFW'], [z ? '请选择' : 'Choose', 'SFW', 'NSFW'])}
-          />
           {['album', 'folder'].includes(source.kind) && (
             <>
               <Checkbox
@@ -344,10 +458,13 @@ export function Sharing({
               )}
             </>
           )}
-          <details>
-            <summary>{z ? '更多设置' : 'More options'}</summary>
+          <Button variant="ghost" aria-expanded={more} onClick={() => expand(!more)}>
+            {more ? (z ? '收起设置' : 'Fewer options') : z ? '更多设置' : 'More options'}
+          </Button>
+          {more && (
             <div className={css.form}>
-              <TextField
+              <Textarea
+                rows={3}
                 label={z ? '分享说明' : 'Description'}
                 maxLength={2000}
                 value={d.description}
@@ -357,9 +474,11 @@ export function Sharing({
               {check('names', z ? '显示文件名' : 'Show filenames')}
               {check('credits', z ? '显示作者和来源' : 'Show credits and source')}
               {source.kind === 'folder' && check('paths', z ? '显示子目录层级' : 'Show subfolder paths')}
-              {d.download !== 'view' && check('bulk', z ? '允许批量下载' : 'Allow batch downloads')}
+              {source.kind !== 'image' &&
+                d.download !== 'view' &&
+                check('bulk', z ? '允许批量下载' : 'Allow batch downloads')}
             </div>
-          </details>
+          )}
           {error && <span role="alert">{error}</span>}
         </div>
       )}
@@ -371,6 +490,8 @@ type Member = { image: string; alias: string; content_id: string; name: string; 
 type List = { links: LinkRecord[]; limit: number; used: number; max: number }
 export function Shares() {
   const { zh: z, tag, change, refresh, share } = useAlbums()
+  const copyToClipboard = useCopyText(z)
+  const [loading, loadingNow] = useState(true)
   const [rows, set] = useState<List>()
   const [page, go] = useState(0)
   const [filter, scope] = useState('')
@@ -381,6 +502,7 @@ export function Shares() {
   const target = new URLSearchParams(location.search).get('target') ?? undefined
   useEffect(() => {
     const c = new AbortController()
+    loadingNow(true)
     const timer = setTimeout(
       () => {
         send<List>(tag, { action: 'list', target, filter, q: term, page }, c.signal)
@@ -392,6 +514,9 @@ export function Shares() {
           })
           .catch(() => {
             if (!c.signal.aborted) fail(text(z, ''))
+          })
+          .finally(() => {
+            if (!c.signal.aborted) loadingNow(false)
           })
       },
       term ? 250 : 0,
@@ -433,102 +558,199 @@ export function Shares() {
   const close = () => show(undefined)
   return (
     <main className={css.page} data-workspace-design="" data-surface="canvas">
-      <div className={css.tools}>
-        <h1>
-          {title} <small>{rows && rows.used + ' / ' + rows.limit}</small>
-        </h1>
-        {target && <a href={sharesPath}>{z ? '全部分享' : 'All links'}</a>}
-        <TextField
-          type="search"
-          label={z ? '搜索标题' : 'Search titles'}
-          hideLabel
-          placeholder={z ? '搜索标题' : 'Search titles'}
-          value={term}
-          onChange={e => {
-            search(e.target.value)
-            go(0)
-          }}
+      <PageHeader
+        as="h1"
+        title={title}
+        className={css.heading}
+        count={rows && rows.used + ' / ' + rows.limit}
+        actions={
+          <>
+            <div className={css.search}>
+              <SearchField
+                hideLabel
+                label={z ? '搜索标题' : 'Search titles'}
+                placeholder={z ? '搜索标题' : 'Search titles'}
+                value={term}
+                clearLabel={z ? '清除搜索' : 'Clear search'}
+                loading={loading}
+                onValueChange={v => {
+                  search(v)
+                  go(0)
+                }}
+              />
+            </div>
+            <div className={css.status}>
+              <Select
+                hideLabel
+                label={z ? '状态' : 'Status'}
+                value={filter}
+                onValueChange={v => {
+                  scope(v)
+                  go(0)
+                }}
+                options={['', 'active', 'paused', 'expired', 'revoked', 'restricted'].map(value => ({
+                  value,
+                  label: value ? text(z, value) : z ? '全部状态' : 'All statuses',
+                }))}
+              />
+            </div>
+          </>
+        }
+      />
+      {target && <a href={sharesPath}>{z ? '全部分享' : 'All links'}</a>}
+      {error && !modal && (
+        <ErrorState title={error} actions={<Button onClick={refresh}>{z ? '重试' : 'Retry'}</Button>} />
+      )}
+      {!rows && loading && <LoadingState centered label={z ? '正在加载' : 'Loading'} />}
+      {rows && !loading && !error && !rows.links.length && (
+        <EmptyState
+          title={
+            term || filter || target
+              ? z
+                ? '没有匹配的分享'
+                : 'No matching links'
+              : z
+                ? '暂无分享'
+                : 'No shared links'
+          }
+          icon={<LinkIcon />}
         />
-        <Select
-          hideLabel
-          label={z ? '状态' : 'Status'}
-          value={filter}
-          onValueChange={v => {
-            scope(v)
-            go(0)
-          }}
-          options={['', 'active', 'paused', 'expired', 'revoked', 'restricted'].map(value => ({
-            value,
-            label: value ? text(z, value) : z ? '全部' : 'All',
-          }))}
-        />
-      </div>
-      {error && <span role="alert">{error}</span>}
-      {!rows && !error && <p role="status">…</p>}
-      {rows && !rows.links.length && <p>{z ? '没有匹配的分享' : 'No matching links'}</p>}
-      {rows?.links.slice(0, 30).map(l => (
-        <div className={css.line} key={l.id}>
-          <Cover id={l.cover} tag={tag} />
-          <section>
-            <strong>{l.title || text(z, l.kind)}</strong>
-            <small>
-              {text(z, l.kind)} · {l.total} {z ? '张' : 'photos'} · {text(z, l.download)}{' '}
-              {l.locked && (z ? ' · 密码' : ' · Password')}{' '}
-              {l.blocked > 0 && ' · ' + l.blocked + (z ? ' 待确认' : ' pending')}
-            </small>
-          </section>
-          <section>
-            {text(z, l.status)} · {expiry(z, l)}
-            <small style={{ display: 'block' }}>
-              {z ? '访问 ' : 'Visits '}
-              {l.visits} · {z ? '下载请求 ' : 'Download requests '}
-              {l.downloads} {l.last_visit && ' · ' + new Date(l.last_visit).toLocaleString()}
-            </small>
-          </section>
-          {l.status !== 'revoked' && l.status !== 'restricted' && (
-            <>
-              <Button size="sm" onClick={() => show({ link: l, action: 'copy' })}>
-                {copy}
-              </Button>
-              <Menu
-                label={title}
-                trigger={
-                  <Button size="sm" aria-label={title + ' ' + l.title}>
-                    •••
-                  </Button>
-                }
+      )}
+      <div role="list" aria-label={title} aria-busy={loading}>
+        {rows?.links.slice(0, 30).map(l => {
+          const active = l.status === 'active',
+            paused = l.status === 'paused',
+            name = l.title || text(z, l.kind)
+          const copyLink = z ? '复制链接' : 'Copy link',
+            more = (z ? '分享操作' : 'Link actions') + ' · ' + name
+          const count = l.total + (z ? ' 张' : l.total === 1 ? ' photo' : ' photos')
+          const date = l.expires
+            ? new Date(l.expires).toLocaleDateString(z ? 'zh-CN' : 'en-GB', { dateStyle: 'medium' })
+            : expiry(z, l)
+          const time = (value: string) => expiry(z, { slug: l.slug, expires: value })
+          return (
+            <article key={l.id} className={css.row} role="listitem">
+              <Cover id={l.cover} tag={tag} />
+              <div className={css.name}>
+                <strong title={name}>{name}</strong>
+                <small>
+                  {text(z, l.kind)} · {count}
+                  {l.blocked > 0 && ' · ' + l.blocked + (z ? ' 待确认' : ' pending')}
+                </small>
+              </div>
+              <div className={css.access}>
+                <span>{text(z, l.download)}</span>
+                {l.locked && (
+                  <Tooltip label={z ? '密码保护' : 'Password required'}>
+                    <span aria-label={z ? '密码保护' : 'Password required'}>
+                      <LockSimpleIcon size={15} />
+                    </span>
+                  </Tooltip>
+                )}
+              </div>
+              <div className={css.phase}>
+                <Badge size="sm" tone={active ? 'success' : paused ? 'warning' : 'neutral'}>
+                  {text(z, l.status)}
+                </Badge>
+                <small title={expiry(z, l)}>{date}</small>
+              </div>
+              <div
+                className={css.stats}
+                title={[
+                  l.created_at && (z ? '创建于 ' : 'Created ') + time(l.created_at),
+                  l.last_visit && (z ? '上次访问 ' : 'Last visit ') + time(l.last_visit),
+                ]
+                  .filter(Boolean)
+                  .join('\n')}
               >
-                <MenuItem
-                  label={z ? '预览访客页面' : 'Open visitor page'}
-                  onClick={() => window.open(href(l), '_blank', 'noopener,noreferrer')}
-                />
-                <MenuItem label={items} onClick={() => void act(l, 'items')} />
-                {l.download !== 'view' && (
-                  <MenuItem
-                    label={z ? '收回下载与信息展示权限' : 'Restrict to private display'}
-                    onClick={() => void act(l, 'restrict')}
-                  />
+                <span>
+                  <EyeIcon />
+                  <span className={css.metricLabel}>{z ? '访问' : 'Visits'}</span>
+                  <bdi>{l.visits}</bdi>
+                </span>
+                <span>
+                  <DownloadSimpleIcon />
+                  <span className={css.metricLabel}>{z ? '下载请求' : 'Requests'}</span>
+                  <bdi>{l.downloads}</bdi>
+                </span>
+              </div>
+              <div className={css.rowActions}>
+                {active && (
+                  <Tooltip label={copyLink}>
+                    <IconButton aria-label={copyLink} onClick={() => void copyToClipboard(href(l))}>
+                      <CopyIcon />
+                    </IconButton>
+                  </Tooltip>
                 )}
-                <MenuItem label={z ? '编辑分享' : 'Edit link'} onClick={() => share(l, l)} />
-                {l.status !== 'expired' && (
-                  <MenuItem
-                    label={text(z, l.status === 'paused' ? 'resume' : 'pause')}
-                    onClick={() => void act(l, l.status === 'paused' ? 'resume' : 'pause')}
-                  />
+                {l.status !== 'revoked' && l.status !== 'restricted' && (
+                  <Menu
+                    label={more}
+                    trigger={
+                      <IconButton aria-label={more} title={more}>
+                        <DotsThreeIcon weight="bold" />
+                      </IconButton>
+                    }
+                  >
+                    {active && (
+                      <MenuItem
+                        icon={<ArrowSquareOutIcon />}
+                        label={z ? '查看分享' : 'Open visitor page'}
+                        onClick={() => window.open(href(l), '_blank', 'noopener,noreferrer')}
+                      />
+                    )}
+                    {active && (
+                      <MenuItem
+                        icon={<QrCodeIcon />}
+                        label={copy}
+                        onClick={() => show({ link: l, action: 'copy' })}
+                      />
+                    )}
+                    <MenuItem label={items} onClick={() => void act(l, 'items')} />
+                    <MenuItem
+                      icon={<PencilSimpleIcon />}
+                      label={z ? '编辑分享' : 'Edit link'}
+                      onClick={() => share(l, l)}
+                    />
+                    {l.download !== 'view' && (
+                      <MenuItem
+                        label={z ? '收回下载与信息展示权限' : 'Restrict to private display'}
+                        onClick={() => void act(l, 'restrict')}
+                      />
+                    )}
+                    {active && (
+                      <MenuItem
+                        icon={<PauseIcon />}
+                        label={text(z, 'pause')}
+                        onClick={() => show({ link: l, action: 'pause' })}
+                      />
+                    )}
+                    {paused && (
+                      <MenuItem
+                        icon={<PlayIcon />}
+                        label={text(z, 'resume')}
+                        onClick={() => void act(l, 'resume')}
+                      />
+                    )}
+                    <MenuSeparator />
+                    {active && (
+                      <MenuItem
+                        label={text(z, 'rotate')}
+                        onClick={() => show({ link: l, action: 'rotate' })}
+                      />
+                    )}
+                    <MenuItem
+                      tone="danger"
+                      icon={<TrashIcon />}
+                      label={text(z, 'revoke')}
+                      onClick={() => show({ link: l, action: 'revoke' })}
+                    />
+                  </Menu>
                 )}
-                {['rotate', 'revoke'].map(action => (
-                  <MenuItem
-                    key={action}
-                    tone="danger"
-                    label={text(z, action)}
-                    onClick={() => show({ link: l, action })}
-                  />
-                ))}
-              </Menu>
-            </>
-          )}
-        </div>
-      ))}
+              </div>
+            </article>
+          )
+        })}
+      </div>
       {rows && (page > 0 || rows.links.length > 30) && (
         <div className={css.tools}>
           <Button disabled={!page} onClick={() => go(page - 1)}>
@@ -550,7 +772,7 @@ export function Shares() {
           }}
         >
           {modal.action === 'copy' ? (
-            <Copies link={modal.link} title={modal.link.title} />
+            <Copies link={modal.link} title={modal.link.title || text(z, modal.link.kind)} />
           ) : modal.items ? (
             <>
               {modal.overflow && (
@@ -587,14 +809,29 @@ export function Shares() {
             </>
           ) : (
             <div className={css.form}>
+              <strong>{modal.link.title || text(z, modal.link.kind)}</strong>
               <p>
-                {z
-                  ? '当前链接将永久失效，此操作无法撤销。'
-                  : 'The current URL will stop working permanently.'}
+                {modal.action === 'pause'
+                  ? z
+                    ? '暂停后访客将无法访问，可随时恢复原链接。'
+                    : 'Visitors lose access until you resume this link.'
+                  : z
+                    ? '当前链接将永久失效，此操作无法撤销。'
+                    : 'The current URL will stop working permanently.'}
               </p>
-              <Button disabled={busy} onClick={() => void act(modal.link, modal.action)}>
-                {text(z, modal.action)}
-              </Button>
+              <div className={css.tools}>
+                <Button variant="ghost" onClick={close}>
+                  {z ? '取消' : 'Cancel'}
+                </Button>
+                <Button
+                  variant="primary"
+                  tone={modal.action === 'pause' ? 'neutral' : 'danger'}
+                  disabled={busy}
+                  onClick={() => void act(modal.link, modal.action)}
+                >
+                  {text(z, modal.action)}
+                </Button>
+              </div>
             </div>
           )}
           {error && <span role="alert">{error}</span>}

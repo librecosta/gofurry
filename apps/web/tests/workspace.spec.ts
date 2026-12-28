@@ -1157,6 +1157,8 @@ test('private visitor SSR and password challenge never preload media',async({pag
  expect(doc?.headers()['referrer-policy']).toBe('no-referrer')
  expect(doc?.headers()['x-robots-tag']).toContain('noindex')
  expect(await doc!.text()).not.toContain('Garden')
+ await expect(page.getByLabel('Password',{exact:true})).toBeVisible()
+ await expect(page.locator('main [role="alert"]')).toHaveCount(0)
  await page.getByLabel('Password',{exact:true}).fill('incorrect')
  await button(page,'Continue').click()
  await expect(page.getByText('Incorrect password.')).toBeVisible()
@@ -1165,4 +1167,108 @@ test('private visitor SSR and password challenge never preload media',async({pag
  await expect(page.getByText('Garden')).toBeVisible()
  expect(count).toBe(0)
  expect(page.url()).not.toContain('correct')
+})
+
+test('album and link tools stay inside the work area across sidebar widths', async ({ page }) => {
+  await page.route(me, r => r.fulfill({ json: profile }))
+  await page.addInitScript(() => localStorage.setItem('gofurry.cookieNotice', 'seen'))
+  const title = '夏日山海 Summer '.repeat(7)
+  const id = '018e8771-f56b-7000-8000-000000000002'
+  const record = { id, name: title, title, status: 'active', version: 1, total: 4, kind: 'album',
+    updated_at: new Date().toISOString(), description: '旅途 '.repeat(72), download: 'original',
+    expires: '2030-01-02T12:00:00Z', locked: true, visits: 123456, downloads: 1234, slug: 'd'.repeat(52) }
+  await page.route('**/gallery/albums', r => r.fulfill({ json: { albums: [record], limit: 20 } }))
+  await page.route('**/gallery/shares', r => r.fulfill({ json: { links: [record], limit: 50, used: 1 } }))
+  for (const path of ['albums/' + id, 'shares']) {
+    await page.goto('/workspace/' + path + '/')
+    const main = page.getByRole('main')
+    const action = path === 'shares' ? button(page, 'Copy link') : button(page, 'Album actions')
+    await expect(action).toBeVisible()
+    for (const width of [1440, 1024, 960, 768, 390, 360]) {
+      await page.setViewportSize({ width, height: 800 })
+      await expect.poll(() => main.evaluate(el =>
+        [document.documentElement, el, ...el.querySelectorAll('header, [role="region"], [role="listitem"]')]
+          .every(row => row.scrollWidth <= row.clientWidth + 1))).toBe(true)
+      if (path !== 'shares' && width <= 390) {
+        await expect.poll(async () => {
+          const add = await page.getByRole('group', { name: 'Album tools' })
+            .getByRole('button', { name: 'Add from library' }).boundingBox()
+          const gear = await action.boundingBox()
+          return add && gear && Math.abs(add.y - gear.y) < 6
+        }).toBe(true)
+      }
+      await expect.poll(() => action.evaluate(el => {
+        const box = el.getBoundingClientRect(), area = el.closest('main')!.getBoundingClientRect()
+        return box.x >= area.x && box.right < Math.min(innerWidth, area.right)
+      })).toBe(true)
+    }
+  }
+  await page.getByRole('button', { name: /^Link actions/ }).click()
+  await page.getByRole('menuitem', { name: 'Link and QR code' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('textbox')).toHaveValue(new URL('/s/' + record.slug, page.url()).href)
+  await expect(dialog.getByText('Manage links')).toHaveCount(0)
+  await expect(dialog.locator('canvas')).toBeVisible()
+  expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+})
+
+test('visitor access distinguishes terminal states from a recoverable network failure', async ({ page }) => {
+  let gate = 'expired'
+  await page.route(me, r => r.fulfill({ json: { authenticated: false } }))
+  await page.route('**/shared-access', r => gate ? r.fulfill({ json: { gate } }) : r.abort())
+  for (const value of ['expired', 'paused', 'revoked', 'missing', '']) {
+    gate = value
+    await page.goto('/s/' + 'a'.repeat(52))
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    await expect(button(page, 'Retry')).toHaveCount(value ? 0 : 1)
+    await expect(page.locator('[data-photo]')).toHaveCount(0)
+  }
+  gate = 'expired'
+  await button(page, 'Retry').click()
+  await expect(page.getByText('This link has expired.')).toBeVisible()
+})
+
+test('visitor selection covers later pages and single view never exposes private controls', async ({ page }) => {
+  await page.route(me, r => r.fulfill({ json: { authenticated: false } }))
+  const photos = Array.from({ length: 41 }, (_, i) => ({
+    id: String(i), width: 180, height: 120, path: null, grant: 'photo', mime: 'image/png', bytes: 32,
+  }))
+  let single = false
+  const requests: string[] = []
+  await page.route('**/shared-access', r => {
+    const { action, asset, page = 0 } = r.request().postDataJSON()
+    if (action === 'download') requests.push(asset)
+    const list = single ? photos.slice(0, 1) : photos
+    return r.fulfill({ json: { title: 'Forest', total: list.length,
+      items: asset ? list.filter(i => i.id === asset) : list.slice(page * 36, page * 36 + 36),
+      download: single ? 'view' : 'preview', bulk: !single, endpoint: '/shared-media' } })
+  })
+  await page.route('**/shared-media', r => r.fulfill({ path: '../../services/edge/tests/images/still.png' }))
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/s/' + 'a'.repeat(52))
+  await expect(page.locator('[data-photo]')).toHaveCount(36)
+  await expect(page.getByRole('checkbox')).toHaveCount(0)
+  await button(page, 'Select').click()
+  await expect(button(page, 'Download selected')).toBeDisabled()
+  await button(page, 'Select all').click()
+  await expect(page.getByText('Selected 41 / 41')).toBeVisible()
+  await button(page, 'Deselect all').click()
+  await page.locator('[data-photo="40"]').click()
+  await expect(page.locator('[data-photo="40"]')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('[data-photo="39"]')).toHaveAttribute('aria-pressed', 'false')
+  await button(page, 'Download selected').click()
+  await expect.poll(() => requests).toEqual(['40'])
+  await button(page, 'Exit selection').click()
+  const last = page.locator('[data-photo="40"]')
+  await last.click()
+  await expect(page.getByText('41 / 41')).toBeVisible()
+  await page.keyboard.press('ArrowLeft')
+  await expect(page.getByText('40 / 41')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(last).toBeInViewport()
+  single = true
+  await page.goto('/s/' + 'b'.repeat(52))
+  await expect(button(page, 'Zoom in')).toBeVisible()
+  await expect(page.getByText('1 / 1')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /download|save|select|inspector|delete/i })).toHaveCount(0)
 })

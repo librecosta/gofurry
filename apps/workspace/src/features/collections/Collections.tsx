@@ -1,12 +1,23 @@
+import { ArrowLeftIcon } from '@phosphor-icons/react/dist/csr/ArrowLeft'
+import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus'
+import { DotsThreeIcon } from '@phosphor-icons/react/dist/csr/DotsThree'
+import { GearSixIcon } from '@phosphor-icons/react/dist/csr/GearSix'
+import { PageHeader } from '../../ui/components/PageHeader'
+import { SearchField } from '../../ui/fields/SearchField'
+import { Textarea } from '../../ui/fields/Textarea'
+import { Tooltip } from '../../ui/floating/Tooltip'
+import { EmptyState } from '../../ui/feedback/States'
+import { LoadingState } from '../../ui/feedback/Loading'
+import { useToast } from '../../ui/feedback/Toast'
 import { createContext, useContext, useState, useEffect, useRef, type ReactNode } from 'react'
 import { request, write } from '@gofurry/account/client'
 import { BookOpenIcon } from '@phosphor-icons/react/dist/csr/BookOpen'
 import { LinkIcon } from '@phosphor-icons/react/dist/csr/Link'
 import { ImagesSquareIcon } from '@phosphor-icons/react/dist/csr/ImagesSquare'
 import { NavItem } from '../../ui/navigation/SidebarNavigation'
-import { Button } from '../../ui/actions/Actions'
+import { Button, IconButton } from '../../ui/actions/Actions'
 import { Dialog } from '../../ui/floating/Dialog'
-import { Menu, MenuItem } from '../../ui/floating/Menu'
+import { Menu, MenuItem, MenuSeparator } from '../../ui/floating/Menu'
 import { Select } from '../../ui/fields/Select'
 import { TextField } from '../../ui/fields/TextField'
 import { follow } from '../../app/routes/navigation'
@@ -90,6 +101,7 @@ function useModel(tag: string, locale: Locale, uid: number, revision: number) {
   const [error, fail] = useState('')
   const [busy, setBusy] = useState(false)
   const [change, reload] = useState(0)
+  const toast = useToast()
   const album = albums.find(a => a.id === albumID())
   const picker = albums.find(a => a.id === picking())
   const refresh = () => reload(n => n + 1)
@@ -128,6 +140,19 @@ function useModel(tag: string, locale: Locale, uid: number, revision: number) {
         location.assign(albumURL(data.id))
         return
       }
+      if (['add', 'remove', 'cover', 'delete', 'edit'].includes(action))
+        toast.show({
+          tone: 'success',
+          message: (
+            {
+              add: zh ? '已加入相册' : 'Added to album',
+              remove: zh ? '已移出相册，图库原图已保留' : 'Removed from album. Originals kept.',
+              cover: zh ? '已设置封面' : 'Cover updated',
+              delete: zh ? '已删除相册' : 'Album deleted',
+              edit: zh ? '已保存相册' : 'Album saved',
+            } as Record<string, string>
+          )[action],
+        })
       open(undefined)
       refresh()
     } catch (e) {
@@ -239,6 +264,7 @@ function AlbumDialog({ box, close }: { box: Exclude<Box, { kind: 'share' }>; clo
           <Button
             variant="primary"
             loading={busy}
+            tone={del ? 'danger' : 'neutral'}
             disabled={add ? !chosen : !name.trim()}
             onClick={() =>
               void apply(add ? 'add' : box.kind, chosen ?? box.album, box.images, { name, description })
@@ -275,7 +301,8 @@ function AlbumDialog({ box, close }: { box: Exclude<Box, { kind: 'share' }>; clo
               maxLength={100}
               onChange={e => setName(e.target.value)}
             />
-            <TextField
+            <Textarea
+              rows={3}
               label={zh ? '描述' : 'Description'}
               value={description}
               maxLength={2000}
@@ -288,16 +315,16 @@ function AlbumDialog({ box, close }: { box: Exclude<Box, { kind: 'share' }>; clo
     </Dialog>
   )
 }
-export function AlbumTools({ album: a }: { album: Album }) {
+export function AlbumTools({ album: a, detail }: { album: Album; detail?: boolean }) {
   const { zh, open, apply, share, busy } = useAlbums()
   const label = zh ? '相册操作' : 'Album actions'
   return (
     <Menu
       label={label}
       trigger={
-        <Button size="sm" disabled={busy} aria-label={label}>
-          •••
-        </Button>
+        <IconButton disabled={busy} aria-label={label} title={label}>
+          {detail ? <GearSixIcon /> : <DotsThreeIcon weight="bold" />}
+        </IconButton>
       }
     >
       <MenuItem label={zh ? '编辑相册' : 'Edit album'} onClick={() => open({ kind: 'edit', album: a })} />
@@ -311,6 +338,7 @@ export function AlbumTools({ album: a }: { album: Album }) {
       />
       <MenuItem label={zh ? '相册上移' : 'Move album up'} onClick={() => void apply('up', a)} />
       <MenuItem label={zh ? '相册下移' : 'Move album down'} onClick={() => void apply('down', a)} />
+      <MenuSeparator />
       <MenuItem
         label={zh ? '删除相册' : 'Delete album'}
         tone="danger"
@@ -326,52 +354,64 @@ export function CollectionHome() {
   const shown = albums.filter(a => (a.name + ' ' + a.description).toLowerCase().includes(term.toLowerCase()))
   return (
     <main data-workspace-design="" data-surface="canvas" className={style.page}>
-      <div className={style.tools}>
-        <h1>
-          {zh ? '相册' : 'Albums'} <small>{limit && albums.length + ' / ' + limit}</small>
-        </h1>
-        <TextField
-          type="search"
-          hideLabel
-          label={zh ? '搜索相册' : 'Search albums'}
-          placeholder={zh ? '搜索相册' : 'Search albums'}
-          value={term}
-          onChange={e => set(e.target.value)}
-        />
-        <Button variant="primary" onClick={() => open({ kind: 'create' })}>
-          {zh ? '新建相册' : 'New album'}
-        </Button>
-      </div>
+      <PageHeader
+        as="h1"
+        title={zh ? '相册' : 'Albums'}
+        count={limit && albums.length + ' / ' + limit}
+        className={style.heading}
+        actions={
+          <>
+            <div className={style.search}>
+              <SearchField
+                hideLabel
+                label={zh ? '搜索相册' : 'Search albums'}
+                placeholder={zh ? '搜索相册' : 'Search albums'}
+                clearLabel={zh ? '清除' : 'Clear'}
+                value={term}
+                onValueChange={set}
+              />
+            </div>
+            <Button icon={<PlusIcon />} variant="primary" onClick={() => open({ kind: 'create' })}>
+              {zh ? '新建相册' : 'New album'}
+            </Button>
+          </>
+        }
+      />
       <div className={style.grid}>
         {shown.map(a => (
-          <article key={a.id}>
-            <a href={albumURL(a.id)} onClick={e => follow(e)}>
+          <article className={style.card} key={a.id}>
+            <a href={albumURL(a.id)} aria-label={a.name} onClick={e => follow(e)} title={a.name}>
               <Cover id={a.cover} tag={tag} />
               <strong>{a.name}</strong>
-            </a>
-            <div className={style.tools}>
               <small>
-                {a.total} {zh ? '张' : 'photos'} · {new Date(a.updated_at).toLocaleDateString()}{' '}
-                {a.shared && <LinkIcon aria-label={zh ? '已分享' : 'Shared'} />}
+                {a.total} {zh ? '张' : a.total === 1 ? 'photo' : 'photos'}
+                <time dateTime={a.updated_at}>
+                  {new Date(a.updated_at).toLocaleDateString(zh ? 'zh-CN' : 'en', {
+                    year: 'numeric',
+                    month: 'short',
+                    day: 'numeric',
+                  })}
+                </time>
+                {a.shared && <LinkIcon size={15} aria-label={zh ? '已分享' : 'Shared'} />}
               </small>
+            </a>
+            <div className={style.cardMenu}>
               <AlbumTools album={a} />
             </div>
           </article>
         ))}
       </div>
-      {!shown.length && (
-        <p>
-          {!limit
-            ? '…'
-            : term
-              ? zh
-                ? '没有匹配的相册'
-                : 'No matching albums'
-              : zh
-                ? '创建相册，整理图库中的图片。'
-                : 'Create an album to organize your photos.'}
-        </p>
-      )}
+      {!shown.length &&
+        (!limit ? (
+          <LoadingState centered label={zh ? '正在加载' : 'Loading'} />
+        ) : (
+          <EmptyState
+            icon={<ImagesSquareIcon />}
+            title={
+              term ? (zh ? '没有匹配的相册' : 'No matching albums') : zh ? '还没有相册' : 'No albums yet'
+            }
+          />
+        ))}
     </main>
   )
 }
@@ -447,40 +487,90 @@ export function FolderTools({ id }: { id: string }) {
     </>
   )
 }
-export function AlbumHeader({ upload }: { upload: ReactNode }) {
-  const { album, picker, zh } = useAlbums()
-  if (picker)
-    return (
-      <div className={style.tools}>
-        <strong>
-          {zh ? '添加至 ' : 'Adding to '}
-          {picker.name}
-        </strong>
-        <a href={albumURL(picker.id)}>{zh ? '返回相册' : 'Back to album'}</a>
-      </div>
-    )
-  if (!album) return null
+function AddFromLibrary({ id, zh }: { id: string; zh: boolean }) {
   return (
-    <div className={style.tools}>
-      <a href={albumsPath}>{zh ? '相册' : 'Albums'}</a>
-      <section style={{ flex: '1 1 160px', minWidth: 0 }}>
-        <h1>
-          {album.name} <small>{album.total}</small>
-        </h1>
-        {album.description && (
-          <small className={style.note} title={album.description}>
-            {album.description}
-          </small>
-        )}
-      </section>
-      <Button onClick={() => location.assign(galleryPath + '?collect=' + album.id)}>
-        {zh ? '从图库添加' : 'Add from library'}
-      </Button>
-      {upload}
-      <Button onClick={() => location.assign(sharesPath + '?target=' + album.id)}>
-        {zh ? '查看分享' : 'Links'}
-      </Button>
-      <AlbumTools album={album} />
+    <Button
+      icon={<PlusIcon />}
+      aria-label={zh ? '从图库添加' : 'Add from library'}
+      onClick={() => location.assign(galleryPath + '?collect=' + id)}
+    >
+      {zh ? (
+        '从图库添加'
+      ) : (
+        <>
+          <span className={style.addLabel}>Add from library</span>
+          <span className={style.shortLabel}>Library</span>
+        </>
+      )}
+    </Button>
+  )
+}
+export function EmptyAlbum({ album, upload }: { album: Album; upload: ReactNode }) {
+  const { zh } = useAlbums()
+  return (
+    <EmptyState
+      icon={<ImagesSquareIcon />}
+      title={zh ? '相册中还没有图片' : 'This album is empty'}
+      actions={
+        <>
+          <AddFromLibrary id={album.id} zh={zh} />
+          {upload}
+        </>
+      }
+    />
+  )
+}
+export function AlbumHeader({ upload }: { upload: ReactNode }) {
+  const { album, picker, zh, share } = useAlbums()
+  const a = picker ?? album
+  if (!a) return null
+  const back = zh ? '返回相册' : 'Back to albums'
+  const target = picker ? albumURL(a.id) : albumsPath
+  const shareLabel = a.shared ? (zh ? '查看分享' : 'View links') : zh ? '创建分享' : 'Create link'
+  return (
+    <div className={style.detail}>
+      <div className={style.identity}>
+        <Tooltip label={back}>
+          <IconButton aria-label={back} onClick={() => location.assign(target)}>
+            <ArrowLeftIcon />
+          </IconButton>
+        </Tooltip>
+        <PageHeader
+          as={picker ? 'h2' : 'h1'}
+          title={(picker ? (zh ? '添加至 ' : 'Adding to ') : '') + a.name}
+          count={a.total}
+          description={
+            !picker && a.description ? (
+              <span className={style.note} title={a.description}>
+                {a.description}
+              </span>
+            ) : undefined
+          }
+        />
+      </div>
+      {picker ? (
+        <Button variant="secondary" onClick={() => location.assign(target)}>
+          {zh ? '完成' : 'Done'}
+        </Button>
+      ) : (
+        <div className={style.albumActions} role="group" aria-label={zh ? '相册工具' : 'Album tools'}>
+          <AddFromLibrary id={a.id} zh={zh} />
+          {upload}
+          <Tooltip label={shareLabel}>
+            <IconButton
+              aria-label={shareLabel}
+              onClick={() =>
+                a.shared
+                  ? location.assign(sharesPath + '?target=' + a.id)
+                  : share({ kind: 'album', target: a.id })
+              }
+            >
+              <LinkIcon />
+            </IconButton>
+          </Tooltip>
+          <AlbumTools album={a} detail />
+        </div>
+      )}
     </div>
   )
 }
