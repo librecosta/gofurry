@@ -23,6 +23,14 @@ export type Storage = {
   reserved_bytes: number
   limit_bytes: number
   available_bytes: number
+  weekly_bytes: number
+  weekly_files: number
+  uploaded_bytes: number
+  uploaded_files: number
+  pending_bytes: number
+  pending_files: number
+  next_reset: string
+  over_since: string | null
 }
 type State =
   | 'queued'
@@ -74,9 +82,11 @@ function put(
       signal.removeEventListener('abort', abort)
       const r = xhr.response
       if (xhr.status === 200 && r?.variant === variant && typeof r.receipt === 'string') resolve(r.receipt)
+      else if (xhr.status >= 400 && xhr.status < 500 && xhr.status !== 429)
+        reject(new AccountError(xhr.status, 'upload_rejected'))
       else reject(Error('transfer'))
     }
-    xhr.upload.onprogress = (e) => progress(e.loaded)
+    xhr.upload.onprogress = e => progress(e.loaded)
     xhr.send(asset.blob)
   })
 }
@@ -137,7 +147,7 @@ export class UploadQueue {
   }
   add(files: File[], folder: string | null) {
     if (this.session.signal.aborted) return
-    this.jobs = this.jobs.filter((j) => j.file)
+    this.jobs = this.jobs.filter(j => j.file)
     for (const file of files)
       this.jobs.push({
         id: ++this.serial,
@@ -167,7 +177,10 @@ export class UploadQueue {
     } catch (e) {
       if (this.session.signal.aborted) return
       if (this.changedSession(e)) this.stop()
-      if (e instanceof AccountError && e.message === 'upload_confirmed') this.finish(job)
+      if (e instanceof AccountError && e.message === 'upload_confirmed') {
+        this.finish(job)
+        this.release(job)
+      }
     }
     job.intent = undefined
     job.receipts = {}
@@ -190,7 +203,7 @@ export class UploadQueue {
   private pump() {
     this.update()
     if (this.processing || this.running >= 2 || this.session.signal.aborted) return
-    const next = this.jobs.find((j) => j.state === 'queued')
+    const next = this.jobs.find(j => j.state === 'queued')
     if (next) void this.run(next)
   }
   private async run(job: Job) {
@@ -204,7 +217,7 @@ export class UploadQueue {
         const prior = await request<{ status: string }>(endpoint + '/' + job.intent.upload_id, {
           headers: { 'X-GoFurry-Session': this.tag },
           signal,
-        }).catch((e) => {
+        }).catch(e => {
           if (e instanceof AccountError && e.message === 'upload_not_found') return { status: 'missing' }
           throw e
         })
@@ -217,20 +230,22 @@ export class UploadQueue {
         if (
           prior.status !== 'pending' ||
           Date.now() >= Date.parse(job.intent.confirm_before) ||
-          (Date.now() >= Date.parse(job.intent.expires_at) && !variants.every((v) => job.receipts[v]))
+          (Date.now() >= Date.parse(job.intent.expires_at) && !variants.every(v => job.receipts[v]))
         )
           await this.discard(job)
+        if (!job.file) return
       }
       signal.throwIfAborted()
-      if (!variants.every((v) => job.receipts[v])) {
+      if (!variants.every(v => job.receipts[v])) {
         job.state = 'processing'
         this.update()
         const assets = await processFile(file, signal)
         signal.throwIfAborted()
         processing = this.processing = false
         this.pump()
-        const hashes = variants.map((v) => assets[v].meta.sha256).join(':')
+        const hashes = variants.map(v => assets[v].meta.sha256).join(':')
         if (job.intent && hashes !== job.hashes) await this.discard(job)
+        if (!job.file) return
         signal.throwIfAborted()
         if (!job.intent) {
           job.state = 'authorizing'
@@ -294,9 +309,27 @@ export class UploadQueue {
       this.release(job)
     } catch (e) {
       if (signal.aborted) return
-      if (this.changedSession(e)) {
+      // Edge rejects its signed grant independently of the product session.
+      if (job.state !== 'uploading' && this.changedSession(e)) {
         this.stop()
         return
+      }
+      // Keep valid receipts for transient network retries. A rejected asset
+      // cannot be confirmed, so surrender the intent and both reservations.
+      if (
+        job.intent &&
+        (job.state === 'processing' ||
+          (e instanceof AccountError && ['upload_rejected', 'invalid_receipt'].includes(e.message)))
+      ) {
+        await this.discard(job)
+        if (signal.aborted || !job.file) return
+      }
+      if (
+        e instanceof AccountError &&
+        ['storage_limit', 'weekly_bytes_limit', 'weekly_files_limit', 'upload_inactive'].includes(e.message)
+      ) {
+        job.intent = undefined
+        job.receipts = {}
       }
       job.error =
         e instanceof AccountError ? e.message : job.state === 'processing' ? 'invalid_image' : 'failed'

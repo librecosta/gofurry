@@ -103,3 +103,19 @@
 .full {
   color: var(--danger);
 }
+.hint {
+  color: var(--text-secondary);
+  font: var(--font-body);
+  margin-block: var(--gap-8);
+}
+.manage {
+  display: inline-flex;
+  gap: var(--gap-8);
+  align-items: center;
+  color: var(--link);
+  margin-block: var(--gap-12);
+  font: var(--font-control);
+}
+.near {
+  color: var(--warning);
+}

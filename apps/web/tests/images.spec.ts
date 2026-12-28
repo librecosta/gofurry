@@ -26,6 +26,8 @@ async function setup(page: Page, count = 3, varied = false, browse?: Browsing) {
     }, browse.size)
   let images = Array.from({ length: count }, (_, i) => ({
     id: String(i),
+    content_id: "content-"+i,
+    protected: false,
     original_filename: varied && i === 3 ? '夜・猫'.repeat(70) + '.final.png' : 'Lake ' + i + '.png',
     folder_id: null as null | string,
     width: varied ? [2560, 32, 80, 64, 64, 80, 16384, 1][i % 8] : 64,
@@ -61,8 +63,8 @@ async function setup(page: Page, count = 3, varied = false, browse?: Browsing) {
     r.fulfill({
       json: {
         used_bytes: images.length * body.length,
-        available_bytes: 100000000 - images.length * body.length,
-        limit_bytes: 100000000,
+        available_bytes: 2_000_000_000 - images.length * body.length,
+        limit_bytes: 2_000_000_000,
         reserved_bytes: 0,
       },
     }),
@@ -72,6 +74,16 @@ async function setup(page: Page, count = 3, varied = false, browse?: Browsing) {
       url = new URL(req.url())
     expect(req.headers()['x-gofurry-session']).toBe(tag)
     const id = url.pathname.split('/')[5]
+    if (id === 'protection') {
+      const data = req.postDataJSON()
+      const updated_at = new Date().toISOString()
+      for (const image of images) if (data.image_ids.includes(image.id)) {
+        expect(data.expected_updated_at[image.id]).toBe(image.updated_at)
+        image.protected = data.protected
+        image.updated_at = updated_at
+      }
+      return r.fulfill({ json: { changed: data.image_ids.length, updated_at } })
+    }
     if (url.pathname.endsWith('/access')) {
       const variant = url.searchParams.get('variant')!
       access.push(id + '/' + variant)
@@ -90,7 +102,7 @@ async function setup(page: Page, count = 3, varied = false, browse?: Browsing) {
       return 'author_name' in patch ? r.fulfill({ json: row }) : r.fulfill({ status: 204 })
     }
     const folder = url.searchParams.get('folder')
-    const all = images.filter(image => tag === 'first' && (!folder || (image.folder_id ?? 'root') === folder))
+    const all = images.filter(image => tag === 'first' && (!url.searchParams.has('protected') || image.protected) && (!folder || (image.folder_id ?? 'root') === folder))
     queries.push(url.searchParams)
     const size = browse && !manual ? Number(url.searchParams.get('limit')) : count > 3 ? 60 : 2
     const offset = url.searchParams.has('page')
@@ -1634,4 +1646,32 @@ test('continuous list releases distant thumbnails and renews expired access on r
   expect(access.filter(key => key === '0/thumbnail')).toHaveLength(2)
   expect(reads.every(key => key.endsWith('/thumbnail'))).toBe(true)
   expect(queries).toHaveLength(3)
+})
+
+test('protection follows the image through its menu, filter, inspector and bulk toolbar', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 960, height: 760 })
+  await setup(page, 2)
+  const lake = button(page, 'Lake 0.png')
+  await lake.click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Protect', exact: true }).click()
+  await expect(page.getByText('Protected 1 image', { exact: true })).toBeVisible()
+  await lake.press('Shift+F10')
+  await page.getByRole('menuitem', { name: 'Delete', exact: true }).press('Enter')
+  await expect(page.getByRole('alertdialog')).toContainText('Includes protected images')
+  await page.keyboard.press('Escape')
+  await page.goto('/workspace/gallery/?protected=true')
+  await expect(page.locator('button[data-photo]')).toHaveCount(1)
+  await lake.click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Show details' }).click()
+  await button(page, 'Remove protection').click()
+  await expect(page.locator('button[data-photo]')).toHaveCount(0)
+  await page.goto('/workspace/gallery/')
+  await expect(page.locator('button[data-photo]')).toHaveCount(2)
+  await button(page, 'Select').click()
+  await loaded(page).click()
+  await button(page, 'Batch actions').click()
+  await page.getByRole('menuitem', { name: 'Protect', exact: true }).press('Enter')
+  await expect(page.getByText('Protected 2 images', { exact: true })).toBeVisible()
 })

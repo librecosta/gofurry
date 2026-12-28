@@ -1,3 +1,5 @@
+import { useProtection } from '../protection'
+import type { Locale } from '../../../i18n/preferences'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { galleryPath } from '../../../app/routes/paths'
 import { AccountError, request, write } from '@gofurry/account/client'
@@ -34,7 +36,7 @@ export function sessionError(reason: unknown) {
   )
 }
 
-export function useGallery(tag: string | undefined, refresh: () => Promise<unknown>) {
+export function useGallery(tag: string | undefined, refresh: () => Promise<unknown>, locale: Locale) {
   const [rows, setRows] = useState<Folder[]>()
   const [usage, setUsage] = useState<ReturnType<typeof folderUsage>>()
   const [dirty, markDirty] = useState(0)
@@ -228,7 +230,9 @@ export function useGallery(tag: string | undefined, refresh: () => Promise<unkno
   function moveFolder(folder: Folder, move: FolderMove) {
     return save(move.parent_id ?? root, { folder, placement: move })
   }
+  const protection = useProtection(tag, locale, sessionChanged)
   return {
+    ...protection,
     tag,
     usage,
     refreshUsage: () => markDirty(n => n + 1),

@@ -5,6 +5,7 @@ export const settingsPaths = {
   general: '/workspace/settings/',
   gallery: '/workspace/settings/gallery/',
   storage: '/workspace/settings/storage/',
+  data: '/workspace/settings/data/',
 } as const
 export type Section = keyof typeof settingsPaths
 const sections = Object.keys(settingsPaths) as Section[]

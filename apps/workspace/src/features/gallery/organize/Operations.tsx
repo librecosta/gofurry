@@ -1,3 +1,4 @@
+import { retention } from '../protection'
 import { useEffect, useId, useRef, useState } from 'react'
 import { AccountError } from '@gofurry/account/client'
 import { Button } from '../../../ui/actions/Actions'
@@ -65,6 +66,7 @@ export function useOperations({ collection, locale }: CollectionProps) {
     error,
     dismiss: () => fail(''),
     manage: () => open('manage'),
+    protect: (image: Picture) => void collection.protect(!image.protected, [image]),
     command: (kind: Kind, row?: Picture) =>
       open({ kind, rows: row ? [row] : collection.selection.rows, batch: !row }),
     dialogs:
@@ -180,14 +182,15 @@ function Operation({
         pending={busy}
         onConfirm={submit}
         description={
-          batch
+          (rows.some(row => row.protected) ? retention[locale].warning + ' ' : '') +
+          (batch
             ? text.deleteCount(rows.length) +
               ' · ' +
               bytes(
                 rows.reduce((n, r) => n + r.bytes, 0),
                 locale,
               )
-            : image.original_filename + ' · ' + info.remove
+            : image.original_filename + ' · ' + info.remove)
         }
       >
         <Failure collection={collection} locale={locale} error={error} />

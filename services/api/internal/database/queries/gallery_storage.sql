@@ -1,7 +1,61 @@
 -- name: GalleryStorage :one
-SELECT u.membership_tier, coalesce(s.used_bytes, 0)::bigint AS used_bytes,
-    coalesce(s.reserved_bytes, 0)::bigint AS reserved_bytes
-FROM users u LEFT JOIN user_storage s ON s.user_id = u.id WHERE u.id = $1;
+SELECT p.limit_bytes, p.weekly_bytes, p.weekly_files, coalesce(s.used_bytes, 0)::bigint AS used_bytes,
+    coalesce(s.reserved_bytes, 0)::bigint AS reserved_bytes,
+    date_trunc('week',statement_timestamp(),'UTC')::timestamptz AS week_start,
+    CASE WHEN s.upload_week=date_trunc('week',statement_timestamp(),'UTC') THEN s.uploaded_bytes ELSE 0 END::bigint AS uploaded_bytes,
+    CASE WHEN s.upload_week=date_trunc('week',statement_timestamp(),'UTC') THEN s.uploaded_files ELSE 0 END::bigint AS uploaded_files,
+    w.pending_bytes, w.pending_files,
+    (SELECT o.started_at FROM storage_overages o WHERE o.user_id=u.id AND o.ended_at IS NULL) AS over_since
+FROM users u JOIN storage_policy p ON p.tier=u.membership_tier
+LEFT JOIN user_storage s ON s.user_id=u.id
+CROSS JOIN LATERAL (
+    SELECT coalesce(sum(g.original_bytes),0)::bigint AS pending_bytes,count(*) AS pending_files
+    FROM gallery_uploads g WHERE g.user_id=u.id AND g.state='pending'
+      AND g.reserved_week=date_trunc('week',statement_timestamp(),'UTC')
+) w
+WHERE u.id=$1 FOR SHARE OF u;
+
+-- name: StorageDrift :many
+SELECT s.user_id FROM user_storage s JOIN users u ON u.id=s.user_id
+JOIN storage_policy p ON p.tier=u.membership_tier
+LEFT JOIN storage_overages o ON o.user_id=u.id AND o.ended_at IS NULL
+WHERE (s.used_bytes>p.limit_bytes) <> (o.id IS NOT NULL) LIMIT 50;
+
+-- name: ReconcileStorage :exec
+SELECT reconcile_storage($1::uuid);
+
+-- name: ProtectedUsage :one
+SELECT coalesce(sum(original_bytes),0)::bigint AS protected_bytes, count(*) AS protected_files
+FROM gallery_images WHERE user_id=$1 AND protected;
+
+-- name: ChangeProtection :one
+WITH RECURSIVE roots AS (
+    SELECT r.id FROM gallery_folders r WHERE r.user_id=sqlc.arg(owner) AND r.id=ANY(sqlc.arg(folders)::uuid[])
+), branch AS (
+    SELECT id FROM roots
+    UNION
+    SELECT f.id FROM gallery_folders f JOIN branch b ON f.parent_id=b.id WHERE f.user_id=sqlc.arg(owner)
+), targets AS (
+    SELECT i.id, i.protected, i.original_bytes FROM gallery_images i
+    JOIN gallery_uploads u ON u.content_id=i.content_id AND u.user_id=i.user_id AND u.state='confirmed'
+    WHERE i.user_id=sqlc.arg(owner) AND u.environment=sqlc.arg(environment)
+      AND (i.id=ANY(sqlc.arg(images)::uuid[]) OR i.folder_id IN (SELECT id FROM branch))
+), request AS (
+    SELECT count(*) FILTER (WHERE t.id=ANY(sqlc.arg(images)::uuid[])) AS direct_count,
+        coalesce(sum(t.original_bytes) FILTER (WHERE NOT t.protected),0)::bigint AS growth
+    FROM targets t
+), valid AS (
+    SELECT direct_count=cardinality(sqlc.arg(images)::uuid[])
+        AND (SELECT count(*) FROM roots)=cardinality(sqlc.arg(folders)::uuid[]) AS found,
+        NOT sqlc.arg(enable)::boolean OR growth<=sqlc.arg(remaining)::bigint AS fits, growth FROM request
+), changed AS (
+    UPDATE gallery_images i SET protected=sqlc.arg(enable), updated_at=statement_timestamp()
+    FROM valid v WHERE v.found AND v.fits AND i.user_id=sqlc.arg(owner)
+    AND i.protected<>sqlc.arg(enable) AND i.id IN (SELECT id FROM targets)
+    RETURNING i.id
+)
+SELECT v.found::boolean AS found, v.fits::boolean AS fits, v.growth, (SELECT count(*) FROM changed)::bigint AS changed,
+  statement_timestamp()::timestamptz AS stamp FROM valid v;
 
 -- name: GalleryFolderExists :one
 SELECT EXISTS (SELECT FROM gallery_folders WHERE user_id = $1 AND id = $2);
@@ -14,11 +68,11 @@ SELECT EXISTS (SELECT FROM gallery_uploads WHERE user_id = $1 AND original_sha25
 
 -- name: StartGalleryUpload :exec
 INSERT INTO gallery_uploads (id, image_id, user_id, folder_id, original_filename, source_url,
-    resources, environment, issued_at, expires_at, confirm_before)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11);
+    resources, environment, issued_at, expires_at, confirm_before, content_id)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12);
 
 -- name: GetGalleryUpload :one
-SELECT id, image_id, folder_id, state, original_filename, source_url, resources,
+SELECT id, image_id, content_id, reserved_week, original_bytes, folder_id, state, original_filename, source_url, resources,
     environment, issued_at, expires_at, confirm_before
 FROM gallery_uploads WHERE user_id = $1 AND id = $2;
 
@@ -54,12 +108,16 @@ DELETE FROM gallery_images WHERE user_id = $1;
 SELECT (SELECT count(*) FROM gallery_uploads g WHERE g.user_id = $1 AND state = 'pending') AS active,
     (SELECT count(*) FROM gallery_uploads g WHERE g.user_id = $1 AND issued_at >= now() - interval '63 seconds') AS recent;
 
--- name: PublishGalleryImage :execrows
-INSERT INTO gallery_images(id,user_id,folder_id,original_filename,source_url,resources)
-SELECT image_id,user_id,folder_id,original_filename,source_url,resources FROM gallery_uploads u
-WHERE u.user_id = $1 AND u.id = $2 AND state = 'pending' AND confirm_before > clock_timestamp()
-AND (folder_id IS NULL OR EXISTS (SELECT FROM gallery_folders f WHERE f.user_id = u.user_id AND f.id = u.folder_id));
-
 -- name: ConfirmGalleryUpload :execrows
-UPDATE gallery_uploads SET state = 'confirmed', updated_at = clock_timestamp()
-WHERE user_id = $1 AND id = $2 AND state = 'pending' AND confirm_before > clock_timestamp();
+-- Use one statement timestamp for the eligibility check, publication and settlement.
+WITH published AS (
+    INSERT INTO gallery_images(id,content_id,user_id,folder_id,original_filename,source_url,resources)
+    SELECT image_id,content_id,user_id,folder_id,original_filename,source_url,resources FROM gallery_uploads u
+    WHERE u.user_id = sqlc.arg(owner) AND u.id = sqlc.arg(intent) AND state = 'pending'
+      AND confirm_before > statement_timestamp()
+      AND date_trunc('week',statement_timestamp(),'UTC')=sqlc.arg(approved_week)::timestamptz
+      AND (folder_id IS NULL OR EXISTS (SELECT FROM gallery_folders f WHERE f.user_id = u.user_id AND f.id = u.folder_id))
+    RETURNING content_id
+)
+UPDATE gallery_uploads u SET state = 'confirmed', updated_at = clock_timestamp()
+FROM published p WHERE u.content_id = p.content_id AND u.user_id=sqlc.arg(owner) AND u.id=sqlc.arg(intent);

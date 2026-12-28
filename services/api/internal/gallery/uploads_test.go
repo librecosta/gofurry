@@ -45,7 +45,7 @@ func TestGalleryGrants(t *testing.T) {
 	v := sampleVector(t)
 	u := NewUploader(&platform.GalleryConfig{Environment: v.Environment, SigningKey: v.Key})
 	g := grant{v.Upload, v.Image, v.Owner, time.Unix(v.Issued, 0)}
-	manifest := v.Request.manifest(g.Owner, g.ImageID)
+	manifest := v.Request.manifest(g.Owner, g.ContentID)
 	if !v.Request.valid() || g.Issued.Add(confirmationWindow).Unix() != v.Before || g.Issued.Add(uploadWindow).Unix() != v.Expires {
 		t.Fatal("invalid vector or window")
 	}
@@ -84,7 +84,7 @@ func TestGalleryGrants(t *testing.T) {
 		if accepts(other.sign(g, variant, r), v.Issued) || accepts(u.sign(g, "other", r), v.Issued) {
 			t.Fatal("scope")
 		}
-		for _, field := range []*uuid.UUID{&g.UploadID, &g.ImageID, &g.Owner} {
+		for _, field := range []*uuid.UUID{&g.UploadID, &g.ContentID, &g.Owner} {
 			prev := *field
 			*field = uuid.NewV7()
 			if accepts(token, v.Issued) {
@@ -161,8 +161,8 @@ func TestGalleryMetadata(t *testing.T) {
 }
 
 func TestQuota(t *testing.T) {
-	for tier, limit := range map[string]int64{"free": 100000000, "go": 2000000000, "plus": 10000000000, "pro": 50000000000} {
-		row := dbgen.GalleryStorageRow{MembershipTier: tier, UsedBytes: limit - 1, ReservedBytes: 1}
+	for tier, limit := range map[string]int64{"free": 2_000_000_000, "go": 15_000_000_000, "plus": 50_000_000_000, "pro": 100_000_000_000} {
+		row := dbgen.GalleryStorageRow{LimitBytes: limit, UsedBytes: limit - 1, ReservedBytes: 1}
 		if q := quota(row); q.Limit != limit || q.Available != 0 {
 			t.Fatal(tier, q)
 		}

@@ -17,6 +17,8 @@ type readURL struct {
 	Expires time.Time `json:"expires_at"`
 }
 type imageResult struct {
+	Content   string    `json:"content_id"`
+	Protected bool      `json:"protected"`
 	Author    string    `json:"author_name"`
 	Host      string    `json:"source_host"`
 	Updated   time.Time `json:"updated_at"`
@@ -52,7 +54,7 @@ func TestGalleryImagePages(t *testing.T) {
 	}
 	for query, id := range map[string]string{"root": one.Image, folder: two.Image, child: three.Image} {
 		r := a.call(t, "GET", "/images?folder="+query, "", 200, "")
-		if len(r.Images) != 1 || r.Images[0].ID != id || r.Images[0].Source != "https://example.org/image" || !strings.Contains(r.Images[0].Thumbnail.URL, "/"+id+"/thumbnail?token=v1.gallery-read.development.") {
+		if len(r.Images) != 1 || r.Images[0].ID != id || r.Images[0].Source != "https://example.org/image" || !strings.Contains(r.Images[0].Thumbnail.URL, "/"+r.Images[0].Content+"/thumbnail?token=v1.gallery-read.development.") {
 			t.Fatal("scope or metadata")
 		}
 	}
@@ -93,7 +95,7 @@ func TestGalleryImagePages(t *testing.T) {
 		t.Fatal("move")
 	}
 	a.call(t, "DELETE", folderPath+"/"+folder, "", 409, "folder_not_empty")
-	a.space(t, 100000000, 4800, 1)
+	a.space(t, 2_000_000_000, 4800, 1)
 }
 
 func TestGalleryImageDelete(t *testing.T) {
@@ -102,7 +104,7 @@ func TestGalleryImageDelete(t *testing.T) {
 	r := a.publish(t, "a", "")
 	a.publish(t, "b", "")
 	path := "/images/" + r.Image
-	id := uuid.MustParse(r.Image)
+	id := uuid.MustParse(r.Content)
 	set := func(n int) {
 		if _, err := a.pool.Exec(ctx, "UPDATE user_storage SET used_bytes=$2 WHERE user_id=$1", a.id, n); err != nil {
 			t.Fatal(err)
@@ -127,15 +129,15 @@ func TestGalleryImageDelete(t *testing.T) {
 	a.call(t, "DELETE", path, "", 404, "image_not_found")
 	a.call(t, "GET", path+"/access?variant=preview", "", 404, "image_not_found")
 	a.call(t, "GET", "/uploads/"+r.Upload, "", 404, "upload_not_found")
-	a.space(t, 100000000, 1200, 0)
+	a.space(t, 2_000_000_000, 1200, 0)
 	var due time.Time
-	if err := a.pool.QueryRow(ctx, "SELECT next_attempt FROM gallery_cleanup WHERE image_id=$1", id).Scan(&due); err != nil || !due.Equal(r.Expires.Add(2*time.Minute)) {
+	if err := a.pool.QueryRow(ctx, "SELECT next_attempt FROM gallery_cleanup WHERE content_id=$1", id).Scan(&due); err != nil || !due.Equal(r.Expires.Add(2*time.Minute)) {
 		t.Fatal("grant deadline lost")
 	}
 	store := &galleryFail{true}
 	a.ConfigureGallery("development", store)
 	for i := range 3 {
-		if _, err := a.pool.Exec(ctx, "UPDATE gallery_cleanup SET next_attempt=now()-interval '1 week' WHERE image_id=$1", id); err != nil {
+		if _, err := a.pool.Exec(ctx, "UPDATE gallery_cleanup SET next_attempt=now()-interval '1 week' WHERE content_id=$1", id); err != nil {
 			t.Fatal(err)
 		}
 		if err := a.cleanGallery(ctx, zerolog.Nop()); err != nil {
@@ -151,5 +153,5 @@ func TestGalleryImageDelete(t *testing.T) {
 		t.Fatal("wrong image removed")
 	}
 	a.publish(t, "a", "")
-	a.space(t, 100000000, 2400, 0)
+	a.space(t, 2_000_000_000, 2400, 0)
 }

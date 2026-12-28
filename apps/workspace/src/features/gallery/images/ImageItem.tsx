@@ -1,3 +1,5 @@
+import { ShieldIcon } from '@phosphor-icons/react/dist/csr/Shield'
+import { retention } from '../protection'
 import { memo, useState, type MouseEvent, type PointerEvent, type RefObject, type ContextType } from 'react'
 import type { DragContext } from '../Drag'
 import { Checkbox } from '../../../ui/choices/Choices'
@@ -16,13 +18,18 @@ export function ImageCommands({
   ops,
   image,
   locale,
-}: Pick<CollectionProps, 'locale'> & { image: Picture; ops: Pick<Operations, 'command'> }) {
+}: Pick<CollectionProps, 'locale'> & { image: Picture; ops: Pick<Operations, 'command' | 'protect'> }) {
   const t = galleryText[locale],
     i = imageText[locale]
   return (
     <>
       <MenuItem label={organizeText[locale].edit} onClick={() => ops.command('edit', image)} />
       <MenuItem label={i.editTags} onClick={() => ops.command('editTags', image)} />
+      <MenuItem
+        icon={<ShieldIcon />}
+        label={image.protected ? retention[locale].remove : retention[locale].label}
+        onClick={() => ops.protect(image)}
+      />
       <MenuItem label={t.move} onClick={() => ops.command('move', image)} />
       <MenuSeparator />
       <MenuItem label={t.delete} tone="danger" onClick={() => ops.command('delete', image)} />
@@ -66,7 +73,10 @@ export const ImageItem = memo(function ImageItem({
     [retry, renew] = useState(0)
   const text = imageText[locale]
   const show = () => actions.current.collection.select(id)
-  const ops: Pick<Operations, 'command'> = { command: (...args) => actions.current.ops.command(...args) }
+  const ops: Pick<Operations, 'command' | 'protect'> = {
+    protect: image => actions.current.ops.protect(image),
+    command: (...args) => actions.current.ops.command(...args),
+  }
   const menu = {
     label: text.actions + ' · ' + name,
     children: (

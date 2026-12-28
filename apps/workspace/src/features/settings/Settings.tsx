@@ -1,3 +1,4 @@
+import { ShieldIcon } from '@phosphor-icons/react/dist/csr/Shield'
 import { useEffect, useRef, type MouseEvent, type ReactNode } from 'react'
 import { ArrowLeftIcon } from '@phosphor-icons/react/dist/csr/ArrowLeft'
 import { GearIcon } from '@phosphor-icons/react/dist/csr/Gear'
@@ -47,7 +48,12 @@ export function SettingsLink({ locale, close }: Navigation) {
 }
 function titles(locale: Locale) {
   const text = copy[locale]
-  return { general: text.general, gallery: text.privateGallery, storage: text.storage }
+  return {
+    general: text.general,
+    gallery: text.privateGallery,
+    storage: text.storage,
+    data: locale === 'zh' ? '数据管理' : 'Data management',
+  }
 }
 export function Categories({ section, locale, close }: Navigation & { section: Section }) {
   const labels = titles(locale)
@@ -61,12 +67,14 @@ export function Categories({ section, locale, close }: Navigation & { section: S
       />
       <NavSeparator />
       <NavGroup>
-        {(['general', 'gallery', 'storage'] as const).map(key => (
+        {(['general', 'gallery', 'storage', 'data'] as const).map(key => (
           <NavItem
             key={key}
             label={labels[key]}
             current={section === key}
-            icon={{ general: GearIcon, gallery: ImagesSquareIcon, storage: HardDriveIcon }[key]}
+            icon={
+              { general: GearIcon, gallery: ImagesSquareIcon, storage: HardDriveIcon, data: ShieldIcon }[key]
+            }
             href={settingsPaths[key]}
             onClick={(event: MouseEvent<HTMLAnchorElement>) => follow(event, close)}
           />
@@ -216,7 +224,7 @@ export function SettingsPage({
             headingTabIndex={-1}
             title={title}
             actions={
-              section !== 'storage' && (
+              (general || section === 'gallery') && (
                 <Button variant="ghost" disabled={unchanged} onClick={reset}>
                   {text.restore}
                 </Button>
@@ -229,7 +237,7 @@ export function SettingsPage({
           ) : section === 'gallery' ? (
             <GalleryFields locale={locale} />
           ) : (
-            <StorageDetails {...storage} locale={locale} />
+            <StorageDetails manage={section === 'data'} {...storage} locale={locale} />
           )}
         </div>
       </ScrollArea>

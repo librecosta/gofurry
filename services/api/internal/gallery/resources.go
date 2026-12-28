@@ -81,8 +81,8 @@ func (r uploadRequest) valid() bool {
 		r.Thumbnail.derived(r.Original, thumbnailSide, thumbnailLimit) && r.Preview.derived(r.Original, previewSide, previewLimit)
 }
 
-func (r uploadRequest) manifest(owner, image uuid.UUID) map[string]resource {
-	prefix := fmt.Sprintf("gallery/%s/%s/", owner, image)
+func (r uploadRequest) manifest(owner, content uuid.UUID) map[string]resource {
+	prefix := fmt.Sprintf("gallery/%s/%s/", owner, content)
 	return map[string]resource{
 		"original":  {r.Original, prefix + "original." + extensions[r.Original.MIME]},
 		"thumbnail": {r.Thumbnail, prefix + "thumbnail.webp"},

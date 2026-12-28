@@ -14,7 +14,7 @@ import (
 
 const galleryFolderUsage = `-- name: GalleryFolderUsage :many
 SELECT i.folder_id, count(*) AS total_count, sum(i.original_bytes)::bigint AS total_bytes
-FROM gallery_images i JOIN gallery_uploads u ON u.user_id=i.user_id AND u.image_id=i.id
+FROM gallery_images i JOIN gallery_uploads u ON u.user_id=i.user_id AND u.content_id=i.content_id
 WHERE i.user_id=$1 AND u.environment=$2 AND u.state='confirmed'
 GROUP BY i.folder_id
 `
@@ -53,27 +53,28 @@ func (q *Queries) GalleryFolderUsage(ctx context.Context, arg GalleryFolderUsage
 const galleryImages = `-- name: GalleryImages :one
 WITH matching AS NOT MATERIALIZED (
 SELECT i.id, i.created_at, i.original_filename, i.original_bytes FROM gallery_images i
-JOIN gallery_uploads u ON u.image_id=i.id AND u.user_id=i.user_id AND u.state='confirmed'
+JOIN gallery_uploads u ON u.content_id=i.content_id AND u.user_id=i.user_id AND u.state='confirmed'
 WHERE i.user_id=$10 AND u.environment=$11
-    AND ($12::text='all' OR ($12='root' AND i.folder_id IS NULL)
-         OR ($12='folder' AND i.folder_id=$13::uuid))
-    AND ($14::text='' OR gallery_fold(i.author_name)=gallery_fold($14))
-    AND ($15::text='' OR i.source_host=$15)
-    AND ($16::text='' OR i.resources->'original'->>'mime'=$16)
-    AND ($17::text='' OR $17=CASE
+    AND (NOT $12::boolean OR i.protected)
+    AND ($13::text='all' OR ($13='root' AND i.folder_id IS NULL)
+         OR ($13='folder' AND i.folder_id=$14::uuid))
+    AND ($15::text='' OR gallery_fold(i.author_name)=gallery_fold($15))
+    AND ($16::text='' OR i.source_host=$16)
+    AND ($17::text='' OR i.resources->'original'->>'mime'=$17)
+    AND ($18::text='' OR $18=CASE
         WHEN (i.resources->'original'->>'width')::int > (i.resources->'original'->>'height')::int THEN 'landscape'
         WHEN (i.resources->'original'->>'width')::int < (i.resources->'original'->>'height')::int THEN 'portrait'
         ELSE 'square' END)
-    AND ($18::text=''
-        OR strpos(gallery_fold(i.original_filename),gallery_fold($18))>0
-        OR strpos(gallery_fold(i.author_name),gallery_fold($18))>0
-        OR strpos(gallery_fold(i.source_url),gallery_fold($18))>0
-        OR strpos(gallery_fold(i.source_host),gallery_fold($18))>0
+    AND ($19::text=''
+        OR strpos(gallery_fold(i.original_filename),gallery_fold($19))>0
+        OR strpos(gallery_fold(i.author_name),gallery_fold($19))>0
+        OR strpos(gallery_fold(i.source_url),gallery_fold($19))>0
+        OR strpos(gallery_fold(i.source_host),gallery_fold($19))>0
         OR EXISTS (SELECT FROM gallery_image_tags x JOIN gallery_tags t ON t.user_id=x.user_id AND t.id=x.tag_id
-            WHERE x.user_id=i.user_id AND x.image_id=i.id AND strpos(gallery_fold(t.name),gallery_fold($18))>0))
-    AND (cardinality($19::uuid[])=0 OR
+            WHERE x.user_id=i.user_id AND x.image_id=i.id AND strpos(gallery_fold(t.name),gallery_fold($19))>0))
+    AND (cardinality($20::uuid[])=0 OR
         (SELECT count(*) FROM gallery_image_tags g WHERE g.user_id=i.user_id AND g.image_id=i.id
-            AND g.tag_id=ANY($19::uuid[]))=cardinality($19::uuid[]))
+            AND g.tag_id=ANY($20::uuid[]))=cardinality($20::uuid[]))
 )
 SELECT ARRAY(SELECT i.id FROM matching i
 WHERE (NOT $1::boolean
@@ -98,25 +99,26 @@ FROM matching m WHERE $9::boolean
 `
 
 type GalleryImagesParams struct {
-	Paged        bool               `json:"paged"`
-	Ordering     string             `json:"ordering"`
-	Stamp        pgtype.Timestamptz `json:"stamp"`
-	Marker       uuid.UUID          `json:"marker"`
-	Filename     string             `json:"filename"`
-	Bytes        int64              `json:"bytes"`
-	PageOffset   int64              `json:"page_offset"`
-	PageSize     int32              `json:"page_size"`
-	IncludeStats bool               `json:"include_stats"`
-	Owner        uuid.UUID          `json:"owner"`
-	Environment  string             `json:"environment"`
-	Scope        string             `json:"scope"`
-	Folder       uuid.UUID          `json:"folder"`
-	Author       string             `json:"author"`
-	Host         string             `json:"host"`
-	Mime         string             `json:"mime"`
-	Direction    string             `json:"direction"`
-	Term         string             `json:"term"`
-	Tags         []uuid.UUID        `json:"tags"`
+	Paged         bool               `json:"paged"`
+	Ordering      string             `json:"ordering"`
+	Stamp         pgtype.Timestamptz `json:"stamp"`
+	Marker        uuid.UUID          `json:"marker"`
+	Filename      string             `json:"filename"`
+	Bytes         int64              `json:"bytes"`
+	PageOffset    int64              `json:"page_offset"`
+	PageSize      int32              `json:"page_size"`
+	IncludeStats  bool               `json:"include_stats"`
+	Owner         uuid.UUID          `json:"owner"`
+	Environment   string             `json:"environment"`
+	ProtectedOnly bool               `json:"protected_only"`
+	Scope         string             `json:"scope"`
+	Folder        uuid.UUID          `json:"folder"`
+	Author        string             `json:"author"`
+	Host          string             `json:"host"`
+	Mime          string             `json:"mime"`
+	Direction     string             `json:"direction"`
+	Term          string             `json:"term"`
+	Tags          []uuid.UUID        `json:"tags"`
 }
 
 type GalleryImagesRow struct {
@@ -140,6 +142,7 @@ func (q *Queries) GalleryImages(ctx context.Context, arg GalleryImagesParams) (G
 		arg.IncludeStats,
 		arg.Owner,
 		arg.Environment,
+		arg.ProtectedOnly,
 		arg.Scope,
 		arg.Folder,
 		arg.Author,
@@ -156,7 +159,7 @@ func (q *Queries) GalleryImages(ctx context.Context, arg GalleryImagesParams) (G
 
 const galleryOptions = `-- name: GalleryOptions :many
 SELECT DISTINCT (CASE WHEN $1::text='author' THEN i.author_name ELSE i.source_host END)::text AS choice
-FROM gallery_images i JOIN gallery_uploads u ON u.image_id=i.id AND u.user_id=i.user_id AND u.state='confirmed'
+FROM gallery_images i JOIN gallery_uploads u ON u.content_id=i.content_id AND u.user_id=i.user_id AND u.state='confirmed'
 WHERE i.user_id=$2 AND u.environment=$3
 AND strpos(gallery_fold(CASE WHEN $1='author' THEN i.author_name ELSE i.source_host END),
     gallery_fold($4::text))>0
@@ -196,7 +199,7 @@ func (q *Queries) GalleryOptions(ctx context.Context, arg GalleryOptionsParams) 
 }
 
 const galleryPageImages = `-- name: GalleryPageImages :many
-SELECT i.id, i.user_id, i.folder_id, i.original_filename, i.source_url, i.resources, i.original_sha256, i.original_bytes, i.created_at, i.updated_at, i.author_name, i.source_host FROM unnest($1::uuid[]) WITH ORDINALITY AS page(id, position)
+SELECT i.id, i.user_id, i.folder_id, i.original_filename, i.source_url, i.resources, i.original_sha256, i.original_bytes, i.created_at, i.updated_at, i.author_name, i.source_host, i.content_id, i.protected FROM unnest($1::uuid[]) WITH ORDINALITY AS page(id, position)
 JOIN gallery_images i ON i.id=page.id AND i.user_id=$2
 ORDER BY page.position
 `
@@ -228,6 +231,8 @@ func (q *Queries) GalleryPageImages(ctx context.Context, arg GalleryPageImagesPa
 			&i.UpdatedAt,
 			&i.AuthorName,
 			&i.SourceHost,
+			&i.ContentID,
+			&i.Protected,
 		); err != nil {
 			return nil, err
 		}
@@ -243,7 +248,7 @@ const gallerySummary = `-- name: GallerySummary :one
 SELECT count(*) AS total_count, coalesce(sum(i.original_bytes),0)::bigint AS total_bytes,
     (SELECT count(*) FROM gallery_folders f WHERE f.user_id=$1)::bigint AS folder_count,
     (SELECT count(*) FROM gallery_tags t WHERE t.user_id=$1)::bigint AS tag_count
-FROM gallery_images i JOIN gallery_uploads u ON u.user_id=i.user_id AND u.image_id=i.id
+FROM gallery_images i JOIN gallery_uploads u ON u.user_id=i.user_id AND u.content_id=i.content_id
 WHERE i.user_id=$1 AND u.environment=$2 AND u.state='confirmed'
 `
 

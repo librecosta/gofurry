@@ -1,3 +1,4 @@
+import { ToastProvider } from '../../ui/feedback/Toast'
 import type { BrowseMemory } from './images/images'
 import { settingsSection } from '../../app/routes/paths'
 import { useEffect, useRef, type ReactNode, type RefObject } from 'react'
@@ -44,7 +45,14 @@ export default function GallerySession({
   useEffect(() => {
     if (usage) onStorageChange([usage.used_bytes, usage.reserved_bytes, queue.completed].join('/'))
   }, [usage, queue?.completed, onStorageChange])
-  return active ? <GalleryPage {...props} memory={memory} queue={queue} /> : null
+  return active ? (
+    <ToastProvider
+      label={props.locale === 'zh' ? '图库通知' : 'Gallery notifications'}
+      closeLabel={props.locale === 'zh' ? '关闭' : 'Close'}
+    >
+      <GalleryPage {...props} memory={memory} queue={queue} />
+    </ToastProvider>
+  ) : null
 }
 
 function GalleryPage({
@@ -56,7 +64,7 @@ function GalleryPage({
   memory,
   scrollBehavior,
 }: Props & { queue: ReturnType<typeof useUploads>; memory: RefObject<BrowseMemory | undefined> }) {
-  const gallery = useGallery(tag, refresh)
+  const gallery = useGallery(tag, refresh, locale)
   const drag = useGalleryDrag(gallery, locale)
   return (
     <DragContext.Provider value={drag.context}>

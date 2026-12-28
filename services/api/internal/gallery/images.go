@@ -45,9 +45,9 @@ func (u *Uploader) readLink(row dbgen.GalleryImage, variant, mode string, r reso
 			name = base64.RawURLEncoding.EncodeToString([]byte(row.OriginalFilename))
 		}
 	}
-	payload := fmt.Sprintf("v1.gallery-read.%s.%s.%s.%s.%s.%s.%s.%d.%s.%s.%d.%d.%s", u.environment, row.UserID, row.ID, variant, mode,
+	payload := fmt.Sprintf("v1.gallery-read.%s.%s.%s.%s.%s.%s.%s.%d.%s.%s.%d.%d.%s", u.environment, row.UserID, row.ContentID, variant, mode,
 		base64.RawURLEncoding.EncodeToString([]byte(r.Key)), r.MIME, r.Bytes, r.SHA256, name, issued.Unix(), expires.Unix(), nonce)
-	return link{fmt.Sprintf("%s/v1/gallery/%s/%s?token=%s", u.edge(), row.ID, variant, platform.SignUpload(u.key, payload)), expires}
+	return link{fmt.Sprintf("%s/v1/gallery/%s/%s?token=%s", u.edge(), row.ContentID, variant, platform.SignUpload(u.key, payload)), expires}
 }
 
 func issueTime() time.Time { return time.Now().UTC().Truncate(time.Second).Add(-2 * time.Second) }
@@ -77,7 +77,7 @@ func (u *Uploader) Images(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, us
 			return nil, err
 		}
 		m := resources["original"]
-		images = append(images, fiber.Map{"id": row.ID, "folder_id": row.FolderID, "original_filename": row.OriginalFilename,
+		images = append(images, fiber.Map{"id": row.ID, "content_id": row.ContentID, "protected": row.Protected, "folder_id": row.FolderID, "original_filename": row.OriginalFilename,
 			"author_name": row.AuthorName, "source_host": row.SourceHost, "tag_ids": tags[row.ID],
 			"mime": m.MIME, "bytes": row.OriginalBytes, "width": m.Width, "height": m.Height, "source_url": row.SourceUrl,
 			"created_at": row.CreatedAt.Time.UTC(), "updated_at": row.UpdatedAt.Time.UTC(),
@@ -104,6 +104,15 @@ func (u *Uploader) Image(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, use
 	}
 	switch c.Method() {
 	case fiber.MethodDelete:
+		if stamp := c.Query("expected_updated_at"); stamp != "" {
+			expected, err := time.Parse(time.RFC3339Nano, stamp)
+			if err != nil {
+				return nil, invalid
+			}
+			if !expected.Equal(row.UpdatedAt.Time) {
+				return nil, changed
+			}
+		}
 		return nil, deleteImages(ctx, q, user, []uuid.UUID{id})
 	case fiber.MethodPatch:
 		return patchImage(c, ctx, q, row)

@@ -12,6 +12,8 @@ import { initialFilters, useLibrary, useSelection } from '../organize/organize'
 
 export type Link = { url: string; expires_at: string }
 export type Picture = {
+  protected: boolean
+  content_id: string
   id: string
   folder_id: string | null
   original_filename: string
@@ -67,7 +69,12 @@ export function useImages(
     size = paged ? prefs.pageSize : 48
   const { tag, current } = gallery
   const sort = prefs.imageSort
-  const [resume, release] = useState(() => (memory.current?.folder === current ? memory.current : undefined))
+  const protectedOnly = () => new URLSearchParams(location.search).get('protected') === 'true'
+  const [resume, release] = useState(() =>
+    memory.current?.folder === current && !!memory.current.filters.protected === protectedOnly()
+      ? memory.current
+      : undefined,
+  )
   const [start] = useState(() => initialPage(paged, size, requestedPage(), resume, sort))
   const restored =
     resume?.revision === revision &&
@@ -81,7 +88,18 @@ export function useImages(
   const library = useLibrary(gallery)
   const selection = useSelection(page.images, restored?.page ? restored : undefined)
   const [term, setTerm] = useState(resume?.term ?? '')
-  const [filters, setFilters] = useState(resume?.filters ?? initialFilters)
+  const [filters, applyFilters] = useState(
+    () => resume?.filters ?? { ...initialFilters, protected: protectedOnly() ? 'true' : '' },
+  )
+  function setFilters(next: typeof initialFilters) {
+    if (next.protected !== filters.protected) {
+      const url = new URL(location.href)
+      if (next.protected) url.searchParams.set('protected', 'true')
+      else url.searchParams.delete('protected')
+      history.replaceState(history.state, '', url)
+    }
+    applyFilters(next)
+  }
   const params = new URLSearchParams()
   if (term.trim()) params.set('q', term.trim())
   for (const [key, value] of Object.entries(filters)) if (value.length) params.set(key, String(value))
@@ -102,7 +120,8 @@ export function useImages(
   const writing = useRef<AbortController | null>(null)
   const last = useRef<Destination>({})
   const needsStats = useRef(!totals)
-  const [refreshID, invalidate] = useState(0)
+  const [refreshCount, invalidate] = useState(0)
+  const refreshID = refreshCount + gallery.protectionRevision
   const previous = useRef({ queryKey, scope, term: term.trim(), revision, refreshID })
   const index = page.images.findIndex(image => image.id === selected)
   const pageCount = Math.ceil((totals?.total_count ?? 0) / size)
@@ -225,6 +244,10 @@ export function useImages(
     function back() {
       if (location.pathname !== galleryPath || new URLSearchParams(location.search).get('folder') !== current)
         return
+      if (protectedOnly() !== !!filters.protected) {
+        applyFilters({ ...filters, protected: protectedOnly() ? 'true' : '' })
+        return
+      }
       if (!paged) return
       if (requestedPage() === number && !pending.current) {
         writePage(number, false)
@@ -243,8 +266,8 @@ export function useImages(
     window.addEventListener('popstate', back)
     return () => window.removeEventListener('popstate', back)
   })
-  // Keep only this session's last view while visiting settings. Do not store
-  // filters, IDs or signed links in history or device preferences.
+  // Keep only this session's last view while visiting settings. Only the public
+  // protected-only scope is linked. Keep search terms and signed links in memory.
   const snapshot = useRef<() => BrowseMemory>(undefined)
   useLayoutEffect(() => {
     const area = viewport.current
@@ -336,6 +359,32 @@ export function useImages(
       writing.current = null
     }
   }
+  async function protect(enabled: boolean, rows: Picture[]) {
+    const targets = rows.filter(image => image.protected !== enabled)
+    if (!targets.length) return
+    const expected = Object.fromEntries(targets.map(row => [row.id, row.updated_at]))
+    const result = await gallery.protect(enabled, Object.keys(expected), [], expected)
+    if (!result) return
+    // Protection does not change ordering. Preserve loaded pages and viewer
+    // position unless the active filter can change membership.
+    if (
+      filters.protected ||
+      result.changed !== targets.length ||
+      pending.current ||
+      previous.current.queryKey !== queryKey
+    ) {
+      reload()
+      return
+    }
+    setPage(prev => ({
+      ...prev,
+      images: prev.images.map(row =>
+        expected[row.id] === row.updated_at
+          ? { ...row, protected: enabled, updated_at: result.updated_at }
+          : row,
+      ),
+    }))
+  }
   async function moveImages(rows: Picture[], folder_id: string | null, batch = false) {
     if (!rows.length || rows.length > 100 || rows.every(row => row.folder_id === folder_id)) return
     if (rows.length === 1 && !batch) return change(rows[0], folder_id)
@@ -364,7 +413,13 @@ export function useImages(
       return
     }
     const remove = target === undefined
-    if (remove) await update(image.id, 'DELETE', undefined, [image.id])
+    if (remove)
+      await update(
+        image.id + '?expected_updated_at=' + encodeURIComponent(image.updated_at),
+        'DELETE',
+        undefined,
+        [image.id],
+      )
     else await update(image.id, 'PATCH', { folder_id: target, expected_updated_at: image.updated_at })
     show(active => (active === image.id ? undefined : active))
     if (!remove) setNotice('moved')
@@ -415,6 +470,7 @@ export function useImages(
     select,
     step,
     change,
+    protect,
     moveImages,
     load: () => load(last.current, true),
     links,

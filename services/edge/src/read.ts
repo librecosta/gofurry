@@ -22,7 +22,7 @@ async function authorize(url: URL, env: GalleryEnv) {
     purpose,
     environment,
     owner,
-    image,
+    content,
     variant,
     mode,
     path,
@@ -41,9 +41,9 @@ async function authorize(url: URL, env: GalleryEnv) {
     environment !== env.ENVIRONMENT ||
     !['development', 'production'].includes(environment) ||
     !uuid.test(owner) ||
-    !uuid.test(image) ||
+    !uuid.test(content) ||
     !Object.hasOwn(limits, variant) ||
-    url.pathname !== '/v1/gallery/' + image + '/' + variant ||
+    url.pathname !== '/v1/gallery/' + content + '/' + variant ||
     !Object.hasOwn(extensions, mime) ||
     (variant !== 'original' && mime !== 'image/webp') ||
     !/^[1-9]\d{0,7}$/.test(size) ||
@@ -57,7 +57,7 @@ async function authorize(url: URL, env: GalleryEnv) {
     !/^[A-Z2-7]{26}$/.test(nonce)
   )
     return
-  const key = ['gallery', owner, image, variant + '.' + extensions[mime as Format]].join('/')
+  const key = ['gallery', owner, content, variant + '.' + extensions[mime as Format]].join('/')
   if (
     encode(encoder.encode(key).buffer) !== path ||
     !(await verifyMAC(fields.slice(0, -1).join('.'), mac, env.GALLERY_SIGNING_KEY))

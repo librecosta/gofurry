@@ -1,3 +1,5 @@
+import { follow, galleryPath } from '../../app/routes/navigation'
+import { ShieldIcon } from '@phosphor-icons/react/dist/csr/Shield'
 import { useEffect, useState } from 'react'
 import { request, AccountError } from '@gofurry/account/client'
 import type { Locale } from '../../i18n/preferences'
@@ -10,9 +12,23 @@ import type { Storage } from '../gallery/uploads/upload-queue'
 import { bytes } from '../gallery/uploads/bytes'
 import styles from './Settings.module.scss'
 
-type Summary = Storage & { total_count: number; total_bytes: number; folder_count: number; tag_count: number }
+type Summary = Storage & {
+  total_count: number
+  total_bytes: number
+  folder_count: number
+  tag_count: number
+  protected_bytes: number
+  protected_files: number
+  protected_limit: number
+}
 export type StorageProps = { locale: Locale; tag: string; refresh: () => Promise<unknown>; revision: string }
-export function StorageDetails({ locale, tag, refresh, revision }: StorageProps) {
+export function StorageDetails({
+  locale,
+  tag,
+  refresh,
+  revision,
+  manage,
+}: StorageProps & { manage: boolean }) {
   const [data, set] = useState<Summary>(),
     [error, fail] = useState(false),
     [retry, again] = useState(0)
@@ -46,6 +62,13 @@ export function StorageDetails({ locale, tag, refresh, revision }: StorageProps)
   }, [tag, retry, revision])
   const zh = locale === 'zh',
     format = new Intl.NumberFormat(locale).format
+  useEffect(() => {
+    if (!data?.next_reset) return
+    const remaining = Date.parse(data.next_reset) - Date.now()
+    if (remaining <= 0) return
+    const timer = setTimeout(() => again(n => n + 1), remaining + 1000)
+    return () => clearTimeout(timer)
+  }, [data?.next_reset])
   if (error)
     return (
       <ErrorState
@@ -56,6 +79,57 @@ export function StorageDetails({ locale, tag, refresh, revision }: StorageProps)
     )
   if (!data) return <LoadingState centered label={zh ? '正在获取容量' : 'Loading storage'} />
   const { used_bytes: used, limit_bytes: limit, reserved_bytes: reserved, available_bytes: available } = data
+  const limitTone = (used: number, limit: number) =>
+    used >= limit ? styles.full : used >= limit * 0.9 ? styles.near : undefined
+  const protection = zh ? '优先保留' : 'Priority retention'
+  const protectedUsage = (
+    <DataList stackOnNarrow={false}>
+      <DataRow label={zh ? '已保护容量' : 'Protected storage'} align="end">
+        <span className={limitTone(data.protected_bytes, data.protected_limit)}>
+          {bytes(data.protected_bytes, locale)} / {bytes(data.protected_limit, locale)}
+        </span>
+      </DataRow>
+      <DataRow label={zh ? '已保护图片' : 'Protected images'} align="end">
+        {format(data.protected_files)}
+      </DataRow>
+    </DataList>
+  )
+  const date = (iso: string) =>
+    new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso))
+  if (manage)
+    return (
+      <>
+        <h2>{protection}</h2>
+        <p className={styles.hint}>
+          {zh
+            ? '优先保留的图片仍占用存储空间，不参与长期超额清理。'
+            : 'Protected images count toward storage and are excluded from long-term overage cleanup.'}
+        </p>
+        {protectedUsage}
+        <a className={styles.manage} href={galleryPath + '?protected=true'} onClick={e => follow(e)}>
+          <ShieldIcon aria-hidden />
+          {zh ? '管理优先保留的图片' : 'Manage protected images'}
+        </a>
+        {data.over_since && used > limit && (
+          <>
+            <h2>{zh ? '存储空间已超额' : 'Over storage limit'}</h2>
+            <DataList>
+              <DataRow label={zh ? '超出容量' : 'Over limit by'} align="end">
+                {bytes(used - limit, locale)}
+              </DataRow>
+              <DataRow label={zh ? '开始时间' : 'Since'} align="end">
+                {date(data.over_since)}
+              </DataRow>
+            </DataList>
+            <p className={styles.hint}>
+              {zh
+                ? '释放空间后可继续上传。仍可管理和下载已有图片。'
+                : 'Free up space to resume uploads. You can still manage and download existing images.'}
+            </p>
+          </>
+        )}
+      </>
+    )
   const capacity = zh ? '容量概览' : 'Capacity',
     summary = bytes(used, locale) + ' / ' + bytes(limit, locale)
   return (
@@ -92,6 +166,30 @@ export function StorageDetails({ locale, tag, refresh, revision }: StorageProps)
           {bytes(available, locale)}
         </DataRow>
       </DataList>
+      <h2>{zh ? '本周上传' : 'Uploads this week'}</h2>
+      <DataList stackOnNarrow={false}>
+        <DataRow label={zh ? '上传容量' : 'Upload volume'} align="end">
+          <span className={limitTone(data.uploaded_bytes, data.weekly_bytes)}>
+            {bytes(data.uploaded_bytes, locale)} / {bytes(data.weekly_bytes, locale)}
+          </span>
+        </DataRow>
+        <DataRow label={zh ? '上传文件数' : 'Files uploaded'} align="end">
+          <span className={limitTone(data.uploaded_files, data.weekly_files)}>
+            {format(data.uploaded_files)} / {format(data.weekly_files)}
+          </span>
+        </DataRow>
+        {data.pending_files > 0 && (
+          <DataRow label={zh ? '本周预留' : 'Reserved this week'} align="end">
+            {bytes(data.pending_bytes, locale)} · {format(data.pending_files)}{' '}
+            {zh ? '个文件' : data.pending_files === 1 ? 'file' : 'files'}
+          </DataRow>
+        )}
+        <DataRow label={zh ? '下次刷新' : 'Next reset'} align="end">
+          <time dateTime={data.next_reset}>{date(data.next_reset)}</time>
+        </DataRow>
+      </DataList>
+      <h2>{protection}</h2>
+      {protectedUsage}
       <h2>{zh ? '图库资源' : 'Gallery resources'}</h2>
       <DataList stackOnNarrow={false}>
         <DataRow label={zh ? '图片数量' : 'Images'} align="end">

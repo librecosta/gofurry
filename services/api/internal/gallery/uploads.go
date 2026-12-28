@@ -5,27 +5,62 @@ import (
 	"encoding/json/jsontext"
 	json "encoding/json/v2"
 	"errors"
+	"time"
 	"uuid"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/librecosta/gofurry/services/api/internal/account/membership"
 	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
 )
 
 type capacity struct {
-	Limit     int64 `json:"limit_bytes"`
-	Used      int64 `json:"used_bytes"`
-	Reserved  int64 `json:"reserved_bytes"`
-	Available int64 `json:"available_bytes"`
+	Limit         int64      `json:"limit_bytes"`
+	Used          int64      `json:"used_bytes"`
+	Reserved      int64      `json:"reserved_bytes"`
+	Available     int64      `json:"available_bytes"`
+	WeeklyBytes   int64      `json:"weekly_bytes"`
+	WeeklyFiles   int64      `json:"weekly_files"`
+	UploadedBytes int64      `json:"uploaded_bytes"`
+	UploadedFiles int64      `json:"uploaded_files"`
+	PendingBytes  int64      `json:"pending_bytes"`
+	PendingFiles  int64      `json:"pending_files"`
+	NextReset     time.Time  `json:"next_reset"`
+	OverSince     *time.Time `json:"over_since"`
 }
 
 // Compare requests with the remaining space, never add an untrusted byte count.
 func quota(row dbgen.GalleryStorageRow) capacity {
-	limit := membership.Resolve(row.MembershipTier).EffectiveTier.StorageLimit()
-	free := max(0, limit-row.UsedBytes)
-	return capacity{limit, row.UsedBytes, row.ReservedBytes, max(0, free-row.ReservedBytes)}
+	free := max(0, row.LimitBytes-row.UsedBytes)
+	value := capacity{Limit: row.LimitBytes, Used: row.UsedBytes, Reserved: row.ReservedBytes, Available: max(0, free-row.ReservedBytes),
+		WeeklyBytes: row.WeeklyBytes, WeeklyFiles: row.WeeklyFiles, UploadedBytes: row.UploadedBytes, UploadedFiles: row.UploadedFiles,
+		PendingBytes: row.PendingBytes, PendingFiles: row.PendingFiles, NextReset: row.WeekStart.Time.UTC().Add(7 * 24 * time.Hour)}
+	if row.OverSince.Valid {
+		since := row.OverSince.Time.UTC()
+		value.OverSince = &since
+	}
+	return value
+}
+
+// A confirming intent already owns its long-term reservation. Only pending
+// grants issued in this UTC week participate in the weekly reservation.
+func (s capacity) rejection(n int64, confirming, reservedThisWeek bool) string {
+	if confirming {
+		s.Reserved -= n
+	}
+	if reservedThisWeek {
+		s.PendingBytes -= n
+		s.PendingFiles--
+	}
+	switch {
+	case s.Reserved < 0 || n > max(0, s.Limit-s.Used)-s.Reserved:
+		return "storage_limit"
+	case n > max(0, s.WeeklyBytes-s.UploadedBytes)-s.PendingBytes:
+		return "weekly_bytes_limit"
+	case s.PendingFiles >= s.WeeklyFiles-s.UploadedFiles:
+		return "weekly_files_limit"
+	}
+	return ""
 }
 
 func (u *Uploader) Storage(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, user uuid.UUID) (any, error) {
@@ -39,11 +74,17 @@ func (u *Uploader) Storage(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, u
 	if u == nil {
 		return nil, unavailable
 	}
+	protected, err := q.ProtectedUsage(ctx, user)
+	if err != nil {
+		return nil, err
+	}
 	summary, err := q.GallerySummary(ctx, dbgen.GallerySummaryParams{Owner: user, Environment: u.environment})
 	return struct {
 		capacity
 		dbgen.GallerySummaryRow
-	}{quota(row), summary}, err
+		dbgen.ProtectedUsageRow
+		ProtectedLimit int64 `json:"protected_limit"`
+	}{quota(row), summary, protected, protectedLimit}, err
 }
 
 const (
@@ -98,8 +139,8 @@ func (u *Uploader) Start(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, use
 		return nil, err
 	}
 	space := quota(row)
-	if req.Original.Bytes > space.Available {
-		return nil, fiber.NewError(409, "storage_limit")
+	if reason := space.rejection(req.Original.Bytes, false, false); reason != "" {
+		return quotaFailure(c, reason, space.NextReset), nil
 	}
 
 	activity, err := q.GalleryActivity(ctx, user)
@@ -111,14 +152,15 @@ func (u *Uploader) Start(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, use
 	}
 	// Use the same two-second clock allowance inside the windows as avatars.
 	g := grant{uuid.NewV7(), uuid.NewV7(), user, issueTime()}
-	manifest := req.manifest(user, g.ImageID)
+	imageID := uuid.NewV7()
+	manifest := req.manifest(user, g.ContentID)
 	raw, err := json.Marshal(manifest)
 	if err != nil {
 		return nil, err
 	}
 	expires, before := g.Issued.Add(uploadWindow), g.Issued.Add(confirmationWindow)
 	params := dbgen.StartGalleryUploadParams{
-		ID: g.UploadID, ImageID: g.ImageID, UserID: user, FolderID: req.FolderID, OriginalFilename: req.Filename,
+		ID: g.UploadID, ImageID: imageID, ContentID: g.ContentID, UserID: user, FolderID: req.FolderID, OriginalFilename: req.Filename,
 		Resources: raw, Environment: u.environment,
 		IssuedAt: pgtype.Timestamptz{Time: g.Issued, Valid: true}, ExpiresAt: pgtype.Timestamptz{Time: expires, Valid: true},
 		ConfirmBefore: pgtype.Timestamptz{Time: before, Valid: true},
@@ -135,7 +177,9 @@ func (u *Uploader) Start(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, use
 	}
 	space.Reserved += req.Original.Bytes
 	space.Available -= req.Original.Bytes
-	return fiber.Map{"status": "pending", "upload_id": g.UploadID, "image_id": g.ImageID,
+	space.PendingBytes += req.Original.Bytes
+	space.PendingFiles++
+	return fiber.Map{"status": "pending", "upload_id": g.UploadID, "image_id": imageID, "content_id": g.ContentID,
 		"expires_at": expires, "confirm_before": before, "upload_url": u.edge() + "/v1/uploads/gallery", "upload_tokens": tokens, "storage": space}, nil
 }
 
@@ -159,7 +203,7 @@ func Intent(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, user uuid.UUID) 
 	if err != nil {
 		return nil, err
 	}
-	return fiber.Map{"upload_id": row.ID, "image_id": row.ImageID, "folder_id": row.FolderID, "status": row.State,
+	return fiber.Map{"upload_id": row.ID, "image_id": row.ImageID, "content_id": row.ContentID, "folder_id": row.FolderID, "status": row.State,
 		"original_filename": row.OriginalFilename, "source_url": row.SourceUrl, "resources": jsontext.Value(row.Resources),
 		"issued_at": row.IssuedAt.Time.UTC(), "expires_at": row.ExpiresAt.Time.UTC(), "confirm_before": row.ConfirmBefore.Time.UTC()}, nil
 }

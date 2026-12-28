@@ -42,9 +42,9 @@ async function fixture(page: Page) {
     r.fulfill({
       json: {
         used_bytes: used,
-        limit_bytes: 100000000,
+        limit_bytes: 2_000_000_000,
         reserved_bytes: 0,
-        available_bytes: 100000000 - used,
+        available_bytes: 2_000_000_000 - used,
       },
     }),
   )
@@ -152,7 +152,7 @@ test('process real stills, keep original bytes and destination across navigation
     }
   }
   expect(f.requests[0].original.mime).toBe('image/png')
-  await expect(page.getByText(/92 MB available/)).toBeVisible()
+  await expect(page.getByText(/1\.99 GB available/)).toBeVisible()
 })
 test('independent retry, cancel, duplicates, quota and session reset', async ({ page }) => {
   const f = await fixture(page)
@@ -374,7 +374,7 @@ test('review stays local through drop, append, removal, cancellation and destina
   expect(f.requests).toHaveLength(0)
   expect(f.transfers).toHaveLength(0)
   await expect(page.locator('[data-upload-tasks] li')).toHaveCount(0)
-  await expect(page.getByRole('complementary', { includeHidden: true })).toContainText('100 MB available')
+  await expect(page.getByRole('complementary', { includeHidden: true })).toContainText('2 GB available')
   await dialog.getByRole('button', { name: 'Upload (1)' }).dblclick()
   await expect(page.getByText('Uploaded', { exact: true })).toBeVisible()
   expect(f.requests).toHaveLength(1)
@@ -434,9 +434,9 @@ test('retrying capacity keeps reserved space separate and uses the queue snapsho
       ? r.fulfill({ status: 503 })
       : r.fulfill({
           json: {
-            used_bytes: 85000000,
+            used_bytes: 1_985_000_000,
             reserved_bytes: 15000000,
-            limit_bytes: 100000000,
+            limit_bytes: 2_000_000_000,
             available_bytes: 0,
           },
         }),
@@ -446,7 +446,7 @@ test('retrying capacity keeps reserved space separate and uses the queue snapsho
   await side.getByRole('button', { name: 'Retry storage' }).click()
   await expect(side.getByRole('meter', { name: 'Storage' })).toHaveAttribute(
     'aria-valuetext',
-    /85 MB .*100 MB used.*15 MB reserved/,
+    /1\.99 GB .*2 GB used.*15 MB reserved/,
   )
   await expect(side.getByText('Storage full')).toBeVisible()
   await page.getByRole('button', { name: 'Collapse sidebar' }).click()
@@ -548,4 +548,51 @@ test('mixed file and URI drags append once to the review list and preserve desti
   expect(outgoing).toEqual([])
   expect(f.requests).toHaveLength(0)
   expect(f.transfers).toHaveLength(0)
+})
+
+test('weekly refusals report local reset time separately from storage', async ({ page }) => {
+  await fixture(page)
+  const next = '2030-01-07T00:00:00Z'
+  await page.route('**/api/v1/gallery/storage', r =>
+    r.fulfill({
+      json: {
+        limit_bytes: 2e9,
+        available_bytes: 2e9,
+        used_bytes: 0,
+        reserved_bytes: 0,
+        next_reset: next,
+      },
+    }),
+  )
+  await page.route('**/api/v1/gallery/uploads', r =>
+    r.fulfill({
+      status: 409,
+      json: {
+        error: {
+          message:
+            r.request().postDataJSON().original_filename === 'still.webp'
+              ? 'weekly_files_limit'
+              : 'weekly_bytes_limit',
+        },
+      },
+    }),
+  )
+  await select(page).setInputFiles([file('still.webp'), file('still.png')])
+  await confirmUpload(page, 2)
+  await expect(page.getByText(/Weekly file limit reached · Resets .*2030/)).toBeVisible()
+  await expect(page.getByText(/Not enough weekly upload volume · Resets .*2030/)).toBeVisible()
+  await expect(page.getByText('Not enough storage')).toHaveCount(0)
+})
+
+test('a rejected Edge grant releases the intent without ending the product session', async ({ page }) => {
+  const f = await fixture(page)
+  await page.route(edge, route => route.fulfill({ status: 401 }), { times: 1 })
+  await select(page).setInputFiles(file('still.png'))
+  await confirmUpload(page, 1)
+  await expect(page.getByText(/Image rejected/)).toBeVisible()
+  expect(f.cancelled()).toBe(1)
+  await page.getByRole('button', { name: 'Retry' }).click()
+  await expect(page.getByText('Uploaded', { exact: true })).toBeVisible()
+  expect(f.requests).toHaveLength(2)
+  expect(f.transfers).toEqual(variants)
 })

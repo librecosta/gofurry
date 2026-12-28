@@ -54,6 +54,7 @@ func RegisterAccounts(app *fiber.App, s *account.Service, config *platform.Galle
 
 	const images = "/api/v1/gallery/images"
 	app.Get(images+"/options", private, s.WithUser(uploader.Options))
+	app.Post(images+"/protection", private, s.WithUser(uploader.Protect))
 	app.Post(images+"/batch", private, s.WithUser(uploader.Batch))
 	app.Get(images, private, s.WithUser(uploader.Images))
 	app.Get(images+"/:id/access", private, s.WithUser(uploader.Image))

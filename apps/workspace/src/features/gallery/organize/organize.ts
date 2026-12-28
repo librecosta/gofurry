@@ -7,7 +7,14 @@ import { imageText } from '../images/image-text'
 import { organizeText } from './organize-text'
 
 export type Tag = { id: string; name: string }
-export const initialFilters = { author: '', host: '', orientation: '', mime: '', tags: [] as string[] }
+export const initialFilters = {
+  protected: '',
+  author: '',
+  host: '',
+  orientation: '',
+  mime: '',
+  tags: [] as string[],
+}
 export type Filters = typeof initialFilters
 
 export function useLibrary(gallery: GalleryState) {

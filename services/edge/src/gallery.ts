@@ -26,7 +26,7 @@ async function authorize(header: string | null, env: GalleryEnv) {
     purpose,
     environment,
     id,
-    image,
+    content,
     account,
     variant,
     path,
@@ -44,7 +44,7 @@ async function authorize(header: string | null, env: GalleryEnv) {
     purpose !== 'gallery-upload' ||
     environment !== env.ENVIRONMENT ||
     !['production', 'development'].includes(environment) ||
-    ![id, image, account].every((s) => uuid.test(s)) ||
+    ![id, content, account].every((s) => uuid.test(s)) ||
     !Object.hasOwn(limits, variant) ||
     !Object.hasOwn(extensions, mime) ||
     ![size, w, h, issued, expires].every((s) => /^[1-9][0-9]{0,9}$/.test(s)) ||
@@ -64,7 +64,7 @@ async function authorize(header: string | null, env: GalleryEnv) {
     (kind !== 'original' && (mime !== 'image/webp' || Math.max(width, height) > sides[kind]))
   )
     return
-  const key = ['gallery', account, image, kind + '.' + extensions[mime as Format]].join('/')
+  const key = ['gallery', account, content, kind + '.' + extensions[mime as Format]].join('/')
   if (encode(encoder.encode(key).buffer) !== path) return
   const signing = await verifyMAC(fields.slice(0, 15).join('.'), signature, env.GALLERY_SIGNING_KEY)
   if (!signing) return

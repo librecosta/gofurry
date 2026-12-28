@@ -104,22 +104,8 @@ func (u *Uploader) Batch(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, use
 	if !decodeBody(c, &req, 24576) || len(req.Images) == 0 || len(req.Images) > maxBatch || !uniqueIDs(req.Images) {
 		return nil, invalid
 	}
-	rows, err := q.GalleryTargets(ctx, dbgen.GalleryTargetsParams{UserID: user, Environment: u.environment, Images: req.Images})
-	if err != nil {
+	if err := u.checkTargets(ctx, q, user, req.Images, req.Expected); err != nil {
 		return nil, err
-	}
-	if len(rows) != len(req.Images) {
-		return nil, fiber.NewError(404, "image_not_found")
-	}
-	if req.Expected != nil {
-		if len(req.Expected) != len(rows) {
-			return nil, invalid
-		}
-		for _, r := range rows {
-			if !req.Expected[r.ID.String()].Equal(r.UpdatedAt.Time) {
-				return nil, changed
-			}
-		}
 	}
 	switch req.Action {
 	case "move":
@@ -139,6 +125,27 @@ func (u *Uploader) Batch(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, use
 		return nil, setTags(ctx, q, user, req.Images, req.Tags, req.Action)
 	}
 	return nil, invalid
+}
+
+func (u *Uploader) checkTargets(ctx context.Context, q *dbgen.Queries, user uuid.UUID, images []uuid.UUID, expected map[string]time.Time) error {
+	rows, err := q.GalleryTargets(ctx, dbgen.GalleryTargetsParams{UserID: user, Environment: u.environment, Images: images})
+	if err != nil {
+		return err
+	}
+	if len(rows) != len(images) {
+		return fiber.NewError(404, "image_not_found")
+	}
+	if expected != nil {
+		if len(expected) != len(rows) {
+			return invalid
+		}
+		for _, r := range rows {
+			if !expected[r.ID.String()].Equal(r.UpdatedAt.Time) {
+				return changed
+			}
+		}
+	}
+	return nil
 }
 
 func checkFolder(ctx context.Context, q *dbgen.Queries, user uuid.UUID, target *uuid.UUID) error {
@@ -184,19 +191,22 @@ func deleteImages(ctx context.Context, q *dbgen.Queries, user uuid.UUID, ids []u
 	if len(sizes) != len(ids) {
 		return unavailable
 	}
-	n, err = q.RemoveGalleryProvenance(ctx, dbgen.RemoveGalleryProvenanceParams{UserID: user, Images: ids})
+	var total int64
+	contents := make([]uuid.UUID, 0, len(sizes))
+	for _, item := range sizes {
+		contents = append(contents, item.ContentID)
+		size := item.OriginalBytes
+		if size <= 0 || size > originalLimit {
+			return unavailable
+		}
+		total += size
+	}
+	n, err = q.RemoveGalleryProvenance(ctx, dbgen.RemoveGalleryProvenanceParams{UserID: user, Contents: contents})
 	if err != nil {
 		return err
 	}
 	if int(n) != len(ids) {
 		return unavailable
-	}
-	var total int64
-	for _, size := range sizes {
-		if size <= 0 || size > originalLimit {
-			return unavailable
-		}
-		total += size
 	}
 	n, err = q.ReleaseGalleryBytes(ctx, dbgen.ReleaseGalleryBytesParams{Owner: user, Amount: total})
 	if err == nil && n != 1 {

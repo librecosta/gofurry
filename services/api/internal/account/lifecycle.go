@@ -180,6 +180,21 @@ func (s *Service) expireGallery(ctx context.Context) error {
 	return result
 }
 
+func (s *Service) reconcileStorage(ctx context.Context) error {
+	ids, err := dbgen.New(s.pool).StorageDrift(ctx)
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		if err := s.locked(ctx, id, false, func(q *dbgen.Queries, _ dbgen.AccountLifecycle) error {
+			return q.ReconcileStorage(ctx, id)
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (s *Service) Run(ctx context.Context, log zerolog.Logger) {
 	timer := time.NewTicker(time.Minute)
 	defer timer.Stop()
@@ -192,7 +207,7 @@ func (s *Service) Run(ctx context.Context, log zerolog.Logger) {
 		}
 		cancel()
 		work, stop := context.WithTimeout(ctx, 20*time.Second)
-		if err := errors.Join(q.ExpireSessions(work), q.ReleaseFences(work), s.maintain(work), s.expireGallery(work)); err != nil && ctx.Err() == nil {
+		if err := errors.Join(q.ExpireSessions(work), q.ReleaseFences(work), s.maintain(work), s.expireGallery(work), s.reconcileStorage(work)); err != nil && ctx.Err() == nil {
 			log.Warn().Msg("account maintenance deferred")
 		}
 		stop()

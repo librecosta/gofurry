@@ -1,3 +1,5 @@
+import { ShieldIcon } from '@phosphor-icons/react/dist/csr/Shield'
+import { retention } from '../protection'
 import { useRef, useLayoutEffect } from 'react'
 import { TagIcon } from '@phosphor-icons/react/dist/csr/Tag'
 import { FolderSimpleIcon } from '@phosphor-icons/react/dist/csr/FolderSimple'
@@ -140,6 +142,15 @@ export function Tools({
                     {tagItems}
                   </>
                 )}
+                {[true, false].map(on => (
+                  <MenuItem
+                    key={String(on)}
+                    icon={on ? <ShieldIcon /> : undefined}
+                    label={on ? retention[locale].label : retention[locale].remove}
+                    disabled={blocked || selection.rows.every(row => !!row.protected === on)}
+                    onClick={() => void collection.protect(on, selection.rows)}
+                  />
+                ))}
                 <MenuItem label={i.clear} disabled={!count} onClick={() => selection.reset(true)} />
                 <MenuSeparator />
                 {viewMenu}

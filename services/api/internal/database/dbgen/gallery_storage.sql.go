@@ -48,18 +48,96 @@ func (q *Queries) CancelGalleryUpload(ctx context.Context, arg CancelGalleryUplo
 	return err
 }
 
+const changeProtection = `-- name: ChangeProtection :one
+WITH RECURSIVE roots AS (
+    SELECT r.id FROM gallery_folders r WHERE r.user_id=$1 AND r.id=ANY($2::uuid[])
+), branch AS (
+    SELECT id FROM roots
+    UNION
+    SELECT f.id FROM gallery_folders f JOIN branch b ON f.parent_id=b.id WHERE f.user_id=$1
+), targets AS (
+    SELECT i.id, i.protected, i.original_bytes FROM gallery_images i
+    JOIN gallery_uploads u ON u.content_id=i.content_id AND u.user_id=i.user_id AND u.state='confirmed'
+    WHERE i.user_id=$1 AND u.environment=$3
+      AND (i.id=ANY($4::uuid[]) OR i.folder_id IN (SELECT id FROM branch))
+), request AS (
+    SELECT count(*) FILTER (WHERE t.id=ANY($4::uuid[])) AS direct_count,
+        coalesce(sum(t.original_bytes) FILTER (WHERE NOT t.protected),0)::bigint AS growth
+    FROM targets t
+), valid AS (
+    SELECT direct_count=cardinality($4::uuid[])
+        AND (SELECT count(*) FROM roots)=cardinality($2::uuid[]) AS found,
+        NOT $5::boolean OR growth<=$6::bigint AS fits, growth FROM request
+), changed AS (
+    UPDATE gallery_images i SET protected=$5, updated_at=statement_timestamp()
+    FROM valid v WHERE v.found AND v.fits AND i.user_id=$1
+    AND i.protected<>$5 AND i.id IN (SELECT id FROM targets)
+    RETURNING i.id
+)
+SELECT v.found::boolean AS found, v.fits::boolean AS fits, v.growth, (SELECT count(*) FROM changed)::bigint AS changed,
+  statement_timestamp()::timestamptz AS stamp FROM valid v
+`
+
+type ChangeProtectionParams struct {
+	Owner       uuid.UUID   `json:"owner"`
+	Folders     []uuid.UUID `json:"folders"`
+	Environment string      `json:"environment"`
+	Images      []uuid.UUID `json:"images"`
+	Enable      bool        `json:"enable"`
+	Remaining   int64       `json:"remaining"`
+}
+
+type ChangeProtectionRow struct {
+	Found   bool               `json:"found"`
+	Fits    bool               `json:"fits"`
+	Growth  int64              `json:"growth"`
+	Changed int64              `json:"changed"`
+	Stamp   pgtype.Timestamptz `json:"stamp"`
+}
+
+func (q *Queries) ChangeProtection(ctx context.Context, arg ChangeProtectionParams) (ChangeProtectionRow, error) {
+	row := q.db.QueryRow(ctx, changeProtection,
+		arg.Owner,
+		arg.Folders,
+		arg.Environment,
+		arg.Images,
+		arg.Enable,
+		arg.Remaining,
+	)
+	var i ChangeProtectionRow
+	err := row.Scan(
+		&i.Found,
+		&i.Fits,
+		&i.Growth,
+		&i.Changed,
+		&i.Stamp,
+	)
+	return i, err
+}
+
 const confirmGalleryUpload = `-- name: ConfirmGalleryUpload :execrows
-UPDATE gallery_uploads SET state = 'confirmed', updated_at = clock_timestamp()
-WHERE user_id = $1 AND id = $2 AND state = 'pending' AND confirm_before > clock_timestamp()
+WITH published AS (
+    INSERT INTO gallery_images(id,content_id,user_id,folder_id,original_filename,source_url,resources)
+    SELECT image_id,content_id,user_id,folder_id,original_filename,source_url,resources FROM gallery_uploads u
+    WHERE u.user_id = $1 AND u.id = $2 AND state = 'pending'
+      AND confirm_before > statement_timestamp()
+      AND date_trunc('week',statement_timestamp(),'UTC')=$3::timestamptz
+      AND (folder_id IS NULL OR EXISTS (SELECT FROM gallery_folders f WHERE f.user_id = u.user_id AND f.id = u.folder_id))
+    RETURNING content_id
+)
+UPDATE gallery_uploads u SET state = 'confirmed', updated_at = clock_timestamp()
+FROM published p WHERE u.content_id = p.content_id AND u.user_id=$1 AND u.id=$2
 `
 
 type ConfirmGalleryUploadParams struct {
-	UserID uuid.UUID `json:"user_id"`
-	ID     uuid.UUID `json:"id"`
+	Owner        uuid.UUID          `json:"owner"`
+	Intent       uuid.UUID          `json:"intent"`
+	ApprovedWeek pgtype.Timestamptz `json:"approved_week"`
 }
 
+// Use one statement timestamp for the eligibility check, publication and settlement.
 func (q *Queries) ConfirmGalleryUpload(ctx context.Context, arg ConfirmGalleryUploadParams) (int64, error) {
-	result, err := q.db.Exec(ctx, confirmGalleryUpload, arg.UserID, arg.ID)
+	result, err := q.db.Exec(ctx, confirmGalleryUpload, arg.Owner, arg.Intent, arg.ApprovedWeek)
 	if err != nil {
 		return 0, err
 	}
@@ -156,21 +234,53 @@ func (q *Queries) GalleryImageByHash(ctx context.Context, arg GalleryImageByHash
 }
 
 const galleryStorage = `-- name: GalleryStorage :one
-SELECT u.membership_tier, coalesce(s.used_bytes, 0)::bigint AS used_bytes,
-    coalesce(s.reserved_bytes, 0)::bigint AS reserved_bytes
-FROM users u LEFT JOIN user_storage s ON s.user_id = u.id WHERE u.id = $1
+SELECT p.limit_bytes, p.weekly_bytes, p.weekly_files, coalesce(s.used_bytes, 0)::bigint AS used_bytes,
+    coalesce(s.reserved_bytes, 0)::bigint AS reserved_bytes,
+    date_trunc('week',statement_timestamp(),'UTC')::timestamptz AS week_start,
+    CASE WHEN s.upload_week=date_trunc('week',statement_timestamp(),'UTC') THEN s.uploaded_bytes ELSE 0 END::bigint AS uploaded_bytes,
+    CASE WHEN s.upload_week=date_trunc('week',statement_timestamp(),'UTC') THEN s.uploaded_files ELSE 0 END::bigint AS uploaded_files,
+    w.pending_bytes, w.pending_files,
+    (SELECT o.started_at FROM storage_overages o WHERE o.user_id=u.id AND o.ended_at IS NULL) AS over_since
+FROM users u JOIN storage_policy p ON p.tier=u.membership_tier
+LEFT JOIN user_storage s ON s.user_id=u.id
+CROSS JOIN LATERAL (
+    SELECT coalesce(sum(g.original_bytes),0)::bigint AS pending_bytes,count(*) AS pending_files
+    FROM gallery_uploads g WHERE g.user_id=u.id AND g.state='pending'
+      AND g.reserved_week=date_trunc('week',statement_timestamp(),'UTC')
+) w
+WHERE u.id=$1 FOR SHARE OF u
 `
 
 type GalleryStorageRow struct {
-	MembershipTier string `json:"membership_tier"`
-	UsedBytes      int64  `json:"used_bytes"`
-	ReservedBytes  int64  `json:"reserved_bytes"`
+	LimitBytes    int64              `json:"limit_bytes"`
+	WeeklyBytes   int64              `json:"weekly_bytes"`
+	WeeklyFiles   int64              `json:"weekly_files"`
+	UsedBytes     int64              `json:"used_bytes"`
+	ReservedBytes int64              `json:"reserved_bytes"`
+	WeekStart     pgtype.Timestamptz `json:"week_start"`
+	UploadedBytes int64              `json:"uploaded_bytes"`
+	UploadedFiles int64              `json:"uploaded_files"`
+	PendingBytes  int64              `json:"pending_bytes"`
+	PendingFiles  int64              `json:"pending_files"`
+	OverSince     pgtype.Timestamptz `json:"over_since"`
 }
 
 func (q *Queries) GalleryStorage(ctx context.Context, id uuid.UUID) (GalleryStorageRow, error) {
 	row := q.db.QueryRow(ctx, galleryStorage, id)
 	var i GalleryStorageRow
-	err := row.Scan(&i.MembershipTier, &i.UsedBytes, &i.ReservedBytes)
+	err := row.Scan(
+		&i.LimitBytes,
+		&i.WeeklyBytes,
+		&i.WeeklyFiles,
+		&i.UsedBytes,
+		&i.ReservedBytes,
+		&i.WeekStart,
+		&i.UploadedBytes,
+		&i.UploadedFiles,
+		&i.PendingBytes,
+		&i.PendingFiles,
+		&i.OverSince,
+	)
 	return i, err
 }
 
@@ -191,7 +301,7 @@ func (q *Queries) GalleryUploadPending(ctx context.Context, arg GalleryUploadPen
 }
 
 const getGalleryUpload = `-- name: GetGalleryUpload :one
-SELECT id, image_id, folder_id, state, original_filename, source_url, resources,
+SELECT id, image_id, content_id, reserved_week, original_bytes, folder_id, state, original_filename, source_url, resources,
     environment, issued_at, expires_at, confirm_before
 FROM gallery_uploads WHERE user_id = $1 AND id = $2
 `
@@ -204,6 +314,9 @@ type GetGalleryUploadParams struct {
 type GetGalleryUploadRow struct {
 	ID               uuid.UUID          `json:"id"`
 	ImageID          uuid.UUID          `json:"image_id"`
+	ContentID        uuid.UUID          `json:"content_id"`
+	ReservedWeek     pgtype.Timestamptz `json:"reserved_week"`
+	OriginalBytes    int64              `json:"original_bytes"`
 	FolderID         *uuid.UUID         `json:"folder_id"`
 	State            string             `json:"state"`
 	OriginalFilename string             `json:"original_filename"`
@@ -221,6 +334,9 @@ func (q *Queries) GetGalleryUpload(ctx context.Context, arg GetGalleryUploadPara
 	err := row.Scan(
 		&i.ID,
 		&i.ImageID,
+		&i.ContentID,
+		&i.ReservedWeek,
+		&i.OriginalBytes,
 		&i.FolderID,
 		&i.State,
 		&i.OriginalFilename,
@@ -234,24 +350,30 @@ func (q *Queries) GetGalleryUpload(ctx context.Context, arg GetGalleryUploadPara
 	return i, err
 }
 
-const publishGalleryImage = `-- name: PublishGalleryImage :execrows
-INSERT INTO gallery_images(id,user_id,folder_id,original_filename,source_url,resources)
-SELECT image_id,user_id,folder_id,original_filename,source_url,resources FROM gallery_uploads u
-WHERE u.user_id = $1 AND u.id = $2 AND state = 'pending' AND confirm_before > clock_timestamp()
-AND (folder_id IS NULL OR EXISTS (SELECT FROM gallery_folders f WHERE f.user_id = u.user_id AND f.id = u.folder_id))
+const protectedUsage = `-- name: ProtectedUsage :one
+SELECT coalesce(sum(original_bytes),0)::bigint AS protected_bytes, count(*) AS protected_files
+FROM gallery_images WHERE user_id=$1 AND protected
 `
 
-type PublishGalleryImageParams struct {
-	UserID uuid.UUID `json:"user_id"`
-	ID     uuid.UUID `json:"id"`
+type ProtectedUsageRow struct {
+	ProtectedBytes int64 `json:"protected_bytes"`
+	ProtectedFiles int64 `json:"protected_files"`
 }
 
-func (q *Queries) PublishGalleryImage(ctx context.Context, arg PublishGalleryImageParams) (int64, error) {
-	result, err := q.db.Exec(ctx, publishGalleryImage, arg.UserID, arg.ID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+func (q *Queries) ProtectedUsage(ctx context.Context, userID uuid.UUID) (ProtectedUsageRow, error) {
+	row := q.db.QueryRow(ctx, protectedUsage, userID)
+	var i ProtectedUsageRow
+	err := row.Scan(&i.ProtectedBytes, &i.ProtectedFiles)
+	return i, err
+}
+
+const reconcileStorage = `-- name: ReconcileStorage :exec
+SELECT reconcile_storage($1::uuid)
+`
+
+func (q *Queries) ReconcileStorage(ctx context.Context, dollar_1 uuid.UUID) error {
+	_, err := q.db.Exec(ctx, reconcileStorage, dollar_1)
+	return err
 }
 
 const removeGalleryImages = `-- name: RemoveGalleryImages :exec
@@ -274,8 +396,8 @@ func (q *Queries) RemoveGalleryUploads(ctx context.Context, userID uuid.UUID) er
 
 const startGalleryUpload = `-- name: StartGalleryUpload :exec
 INSERT INTO gallery_uploads (id, image_id, user_id, folder_id, original_filename, source_url,
-    resources, environment, issued_at, expires_at, confirm_before)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+    resources, environment, issued_at, expires_at, confirm_before, content_id)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
 `
 
 type StartGalleryUploadParams struct {
@@ -290,6 +412,7 @@ type StartGalleryUploadParams struct {
 	IssuedAt         pgtype.Timestamptz `json:"issued_at"`
 	ExpiresAt        pgtype.Timestamptz `json:"expires_at"`
 	ConfirmBefore    pgtype.Timestamptz `json:"confirm_before"`
+	ContentID        uuid.UUID          `json:"content_id"`
 }
 
 func (q *Queries) StartGalleryUpload(ctx context.Context, arg StartGalleryUploadParams) error {
@@ -305,6 +428,34 @@ func (q *Queries) StartGalleryUpload(ctx context.Context, arg StartGalleryUpload
 		arg.IssuedAt,
 		arg.ExpiresAt,
 		arg.ConfirmBefore,
+		arg.ContentID,
 	)
 	return err
+}
+
+const storageDrift = `-- name: StorageDrift :many
+SELECT s.user_id FROM user_storage s JOIN users u ON u.id=s.user_id
+JOIN storage_policy p ON p.tier=u.membership_tier
+LEFT JOIN storage_overages o ON o.user_id=u.id AND o.ended_at IS NULL
+WHERE (s.used_bytes>p.limit_bytes) <> (o.id IS NOT NULL) LIMIT 50
+`
+
+func (q *Queries) StorageDrift(ctx context.Context) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, storageDrift)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var user_id uuid.UUID
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

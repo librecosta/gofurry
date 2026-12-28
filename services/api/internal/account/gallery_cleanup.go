@@ -31,12 +31,12 @@ func (s *Service) cleanGallery(ctx context.Context, log zerolog.Logger) error {
 		wg.Go(func() {
 			for j := i; j < len(rows) && ctx.Err() == nil; j += 4 {
 				r := rows[j]
-				e := s.galleryStore.DeleteGallery(ctx, r.UserID, r.ImageID, r.OriginalMime)
+				e := s.galleryStore.DeleteGallery(ctx, r.UserID, r.ContentID, r.OriginalMime)
 				if e == nil {
 					if r.Swept {
-						e = q.FinishGallery(ctx, dbgen.FinishGalleryParams{ImageID: r.ImageID, NextAttempt: r.NextAttempt})
+						e = q.FinishGallery(ctx, dbgen.FinishGalleryParams{ContentID: r.ContentID, NextAttempt: r.NextAttempt})
 					} else {
-						e = q.RecheckGallery(ctx, dbgen.RecheckGalleryParams{ImageID: r.ImageID, NextAttempt: r.NextAttempt})
+						e = q.RecheckGallery(ctx, dbgen.RecheckGalleryParams{ContentID: r.ContentID, NextAttempt: r.NextAttempt})
 					}
 				}
 				if e != nil {

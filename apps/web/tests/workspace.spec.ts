@@ -13,7 +13,7 @@ const button = (page: Page, name: string) => page.getByRole('button', { name, ex
 test.beforeEach(async ({ page }) => {
   await page.route('**/api/v1/gallery/tags', route => route.fulfill({ json: { tags: [] } }))
   await page.route('**/api/v1/gallery/images**', route => route.fulfill({ json: { images: [], next_cursor: null } }))
-  await page.route('**/api/v1/gallery/storage', route => route.fulfill({json:{used_bytes:0,reserved_bytes:0,available_bytes:100000000,limit_bytes:100000000}}))
+  await page.route('**/api/v1/gallery/storage', route => route.fulfill({json:{used_bytes:0,reserved_bytes:0,available_bytes:2_000_000_000,limit_bytes:2_000_000_000}}))
   await page.route('**/api/v1/gallery/folders', route => route.fulfill({ json: { folders: [] } }))
 })
 
@@ -26,7 +26,7 @@ test('first visit keeps the account action clear of the notice on short screens'
 })
 
 test('private Workspace shell, canonical path and immutable assets', async ({ request }) => {
-  for (const section of ['settings', 'settings/gallery', 'settings/storage']) {
+  for (const section of ['settings', 'settings/gallery', 'settings/storage', 'settings/data']) {
     const redirect = await request.get('/workspace/' + section + '?keep=1', { maxRedirects: 0 })
     expect(redirect.status()).toBe(308)
     expect(redirect.headers().location).toBe('/workspace/' + section + '/?keep=1')
@@ -595,9 +595,7 @@ test('settings share device preferences, validate stored values and reset only t
   )
 })
 
-test('storage sign-in, retry and account replacement only request the summary', async ({
-  page,
-}) => {
+test('storage sign-in, retry and account replacement only request the summary', async ({ page }) => {
   let signed = false,
     account = profile,
     attempts = 0
@@ -621,8 +619,19 @@ test('storage sign-in, retry and account replacement only request the summary', 
     if (++attempts === 1) return r.fulfill({ status: 503 })
     return r.fulfill({
       json: {
-        limit_bytes: 100e6,
-        used_bytes: 102e6,
+        limit_bytes: 2e9,
+        used_bytes: 2.02e9,
+        weekly_bytes: 10e9,
+        weekly_files: 2000,
+        uploaded_bytes: 250e6,
+        uploaded_files: 25,
+        pending_bytes: 1500000,
+        pending_files: 1,
+        protected_bytes: 50e6,
+        protected_limit: 2e9,
+        protected_files: 3,
+        next_reset: '2030-01-07T00:00:00Z',
+        over_since: '2026-12-28T00:00:00Z',
         reserved_bytes: 1500000,
         available_bytes: 0,
         total_count: attempts === 2 ? 1234 : 2,
@@ -637,7 +646,20 @@ test('storage sign-in, retry and account replacement only request the summary', 
   await expect(page).toHaveURL(target)
   await button(page, 'Retry').click()
   const main = page.getByRole('main')
-  for (const value of ['102 MB / 100 MB', '1.5 MB', '0 byte', '1,234', '50 MB', '33', '75', 'Over capacity'])
+  for (const value of [
+    '2.02 GB / 2 GB',
+    '250 MB / 10 GB',
+    '25 / 2,000',
+    'Next reset',
+    '50 MB / 2 GB',
+    '1.5 MB',
+    '0 byte',
+    '1,234',
+    '50 MB',
+    '33',
+    '75',
+    'Over capacity',
+  ])
     await expect(main).toContainText(value)
   account = { ...profile, session_tag: 'second', uid: 12345678 }
   await page.evaluate(() => {
@@ -650,7 +672,16 @@ test('storage sign-in, retry and account replacement only request the summary', 
   expect(traffic).toEqual(['storage', 'storage', 'storage'])
   await expect(main.getByRole('link')).toHaveCount(0)
   await expect(main.getByRole('button', { name: 'Restore defaults' })).toHaveCount(0)
-  expect(await page.evaluate(() => localStorage.getItem('gofurry.workspace.gallery.imageSort'))).toBe('oldest')
+  expect(await page.evaluate(() => localStorage.getItem('gofurry.workspace.gallery.imageSort'))).toBe(
+    'oldest',
+  )
+  await page.getByRole('link', { name: 'Data management' }).click()
+  await expect(main.getByText('Over storage limit')).toBeVisible()
+  await expect(main.getByRole('link', { name: 'Manage protected images' })).toHaveAttribute(
+    'href',
+    '/workspace/gallery/?protected=true',
+  )
+  await expect(main.getByRole('button', { name: 'Restore defaults' })).toHaveCount(0)
 })
 
 test.describe('device settings on touch', () => {
@@ -660,6 +691,32 @@ test.describe('device settings on touch', () => {
     viewport: { width: 390, height: 768 },
     colorScheme: 'dark',
     reducedMotion: 'reduce',
+  })
+  test('data management opens the protected scope on touch in Chinese', async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem('gofurry.cookieNotice', 'seen')
+      localStorage.setItem('gofurry.workspace.locale', 'zh')
+    })
+    await page.route(me, r => r.fulfill({ json: profile }))
+    await page.route('**/gallery/storage?summary=true', r =>
+      r.fulfill({
+        json: {
+          limit_bytes: 50e9,
+          used_bytes: 2e9,
+          protected_limit: 2e9,
+          protected_bytes: 2e9,
+          protected_files: 40,
+        },
+      }),
+    )
+    await page.goto('/workspace/settings/data/')
+    await expect(page.getByRole('main')).toContainText('2 GB / 2 GB')
+    await expect(page.getByRole('main')).not.toContainText('存储空间已超额')
+    const images = page.waitForRequest(r => r.url().includes('/gallery/images?'))
+    await page.getByRole('link', { name: '管理优先保留的图片' }).tap()
+    expect(new URL((await images).url()).searchParams.get('protected')).toBe('true')
+    await expect(page.getByRole('main')).toContainText('仅显示优先保留的图片')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   })
   test('mobile navigation and in-memory gallery settings survive denied local storage', async ({ page }) => {
     await page.addInitScript(() =>

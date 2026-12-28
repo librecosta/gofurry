@@ -3,8 +3,9 @@
 -- statistics can still use the keyset indexes and stop at the limit.
 WITH matching AS NOT MATERIALIZED (
 SELECT i.id, i.created_at, i.original_filename, i.original_bytes FROM gallery_images i
-JOIN gallery_uploads u ON u.image_id=i.id AND u.user_id=i.user_id AND u.state='confirmed'
+JOIN gallery_uploads u ON u.content_id=i.content_id AND u.user_id=i.user_id AND u.state='confirmed'
 WHERE i.user_id=sqlc.arg(owner) AND u.environment=sqlc.arg(environment)
+    AND (NOT sqlc.arg(protected_only)::boolean OR i.protected)
     AND (sqlc.arg(scope)::text='all' OR (sqlc.arg(scope)='root' AND i.folder_id IS NULL)
          OR (sqlc.arg(scope)='folder' AND i.folder_id=sqlc.arg(folder)::uuid))
     AND (sqlc.arg(author)::text='' OR gallery_fold(i.author_name)=gallery_fold(sqlc.arg(author)))
@@ -53,7 +54,7 @@ ORDER BY page.position;
 
 -- name: GalleryFolderUsage :many
 SELECT i.folder_id, count(*) AS total_count, sum(i.original_bytes)::bigint AS total_bytes
-FROM gallery_images i JOIN gallery_uploads u ON u.user_id=i.user_id AND u.image_id=i.id
+FROM gallery_images i JOIN gallery_uploads u ON u.user_id=i.user_id AND u.content_id=i.content_id
 WHERE i.user_id=sqlc.arg(owner) AND u.environment=sqlc.arg(environment) AND u.state='confirmed'
 GROUP BY i.folder_id;
 
@@ -61,12 +62,12 @@ GROUP BY i.folder_id;
 SELECT count(*) AS total_count, coalesce(sum(i.original_bytes),0)::bigint AS total_bytes,
     (SELECT count(*) FROM gallery_folders f WHERE f.user_id=sqlc.arg(owner))::bigint AS folder_count,
     (SELECT count(*) FROM gallery_tags t WHERE t.user_id=sqlc.arg(owner))::bigint AS tag_count
-FROM gallery_images i JOIN gallery_uploads u ON u.user_id=i.user_id AND u.image_id=i.id
+FROM gallery_images i JOIN gallery_uploads u ON u.user_id=i.user_id AND u.content_id=i.content_id
 WHERE i.user_id=sqlc.arg(owner) AND u.environment=sqlc.arg(environment) AND u.state='confirmed';
 
 -- name: GalleryOptions :many
 SELECT DISTINCT (CASE WHEN sqlc.arg(field)::text='author' THEN i.author_name ELSE i.source_host END)::text AS choice
-FROM gallery_images i JOIN gallery_uploads u ON u.image_id=i.id AND u.user_id=i.user_id AND u.state='confirmed'
+FROM gallery_images i JOIN gallery_uploads u ON u.content_id=i.content_id AND u.user_id=i.user_id AND u.state='confirmed'
 WHERE i.user_id=sqlc.arg(owner) AND u.environment=sqlc.arg(environment)
 AND strpos(gallery_fold(CASE WHEN sqlc.arg(field)='author' THEN i.author_name ELSE i.source_host END),
     gallery_fold(sqlc.arg(term)::text))>0

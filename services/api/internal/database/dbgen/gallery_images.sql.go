@@ -13,7 +13,7 @@ import (
 )
 
 const deleteGalleryImages = `-- name: DeleteGalleryImages :many
-DELETE FROM gallery_images WHERE user_id = $1 AND id=ANY($2::uuid[]) RETURNING original_bytes
+DELETE FROM gallery_images WHERE user_id = $1 AND id=ANY($2::uuid[]) RETURNING original_bytes,content_id
 `
 
 type DeleteGalleryImagesParams struct {
@@ -21,19 +21,24 @@ type DeleteGalleryImagesParams struct {
 	Images []uuid.UUID `json:"images"`
 }
 
-func (q *Queries) DeleteGalleryImages(ctx context.Context, arg DeleteGalleryImagesParams) ([]int64, error) {
+type DeleteGalleryImagesRow struct {
+	OriginalBytes int64     `json:"original_bytes"`
+	ContentID     uuid.UUID `json:"content_id"`
+}
+
+func (q *Queries) DeleteGalleryImages(ctx context.Context, arg DeleteGalleryImagesParams) ([]DeleteGalleryImagesRow, error) {
 	rows, err := q.db.Query(ctx, deleteGalleryImages, arg.UserID, arg.Images)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []int64{}
+	items := []DeleteGalleryImagesRow{}
 	for rows.Next() {
-		var original_bytes int64
-		if err := rows.Scan(&original_bytes); err != nil {
+		var i DeleteGalleryImagesRow
+		if err := rows.Scan(&i.OriginalBytes, &i.ContentID); err != nil {
 			return nil, err
 		}
-		items = append(items, original_bytes)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -43,7 +48,7 @@ func (q *Queries) DeleteGalleryImages(ctx context.Context, arg DeleteGalleryImag
 
 const galleryTargets = `-- name: GalleryTargets :many
 SELECT i.id,i.updated_at FROM gallery_images i
-JOIN gallery_uploads u ON u.image_id=i.id AND u.user_id=i.user_id AND u.state='confirmed'
+JOIN gallery_uploads u ON u.content_id=i.content_id AND u.user_id=i.user_id AND u.state='confirmed'
 WHERE i.user_id=$1 AND u.environment=$2 AND i.id=ANY($3::uuid[])
 `
 
@@ -98,8 +103,8 @@ func (q *Queries) MoveGalleryImages(ctx context.Context, arg MoveGalleryImagesPa
 }
 
 const ownedGalleryImage = `-- name: OwnedGalleryImage :one
-SELECT i.id, i.user_id, i.folder_id, i.original_filename, i.source_url, i.resources, i.original_sha256, i.original_bytes, i.created_at, i.updated_at, i.author_name, i.source_host FROM gallery_images i
-JOIN gallery_uploads u ON u.image_id = i.id AND u.user_id = i.user_id AND u.state = 'confirmed'
+SELECT i.id, i.user_id, i.folder_id, i.original_filename, i.source_url, i.resources, i.original_sha256, i.original_bytes, i.created_at, i.updated_at, i.author_name, i.source_host, i.content_id, i.protected FROM gallery_images i
+JOIN gallery_uploads u ON u.content_id=i.content_id AND u.user_id = i.user_id AND u.state = 'confirmed'
 WHERE i.user_id = $1 AND i.id = $2 AND u.environment = $3
 `
 
@@ -125,14 +130,16 @@ func (q *Queries) OwnedGalleryImage(ctx context.Context, arg OwnedGalleryImagePa
 		&i.UpdatedAt,
 		&i.AuthorName,
 		&i.SourceHost,
+		&i.ContentID,
+		&i.Protected,
 	)
 	return i, err
 }
 
 const queueGalleryImages = `-- name: QueueGalleryImages :execrows
-INSERT INTO gallery_cleanup (image_id,user_id,environment,original_mime,next_attempt)
-SELECT image_id,user_id,environment,resources->'original'->>'mime',expires_at + interval '2 minutes'
-FROM gallery_uploads u WHERE u.user_id = $1 AND u.image_id=ANY($2::uuid[]) AND u.state = 'confirmed'
+INSERT INTO gallery_cleanup (content_id,user_id,environment,original_mime,next_attempt)
+SELECT u.content_id,u.user_id,u.environment,u.resources->'original'->>'mime',expires_at + interval '2 minutes'
+FROM gallery_uploads u JOIN gallery_images i ON i.content_id=u.content_id AND i.user_id=u.user_id WHERE u.user_id = $1 AND i.id=ANY($2::uuid[]) AND u.state = 'confirmed'
 `
 
 type QueueGalleryImagesParams struct {
@@ -167,16 +174,16 @@ func (q *Queries) ReleaseGalleryBytes(ctx context.Context, arg ReleaseGalleryByt
 }
 
 const removeGalleryProvenance = `-- name: RemoveGalleryProvenance :execrows
-DELETE FROM gallery_uploads WHERE user_id = $1 AND image_id=ANY($2::uuid[]) AND state = 'confirmed'
+DELETE FROM gallery_uploads WHERE user_id = $1 AND content_id=ANY($2::uuid[]) AND state = 'confirmed'
 `
 
 type RemoveGalleryProvenanceParams struct {
-	UserID uuid.UUID   `json:"user_id"`
-	Images []uuid.UUID `json:"images"`
+	UserID   uuid.UUID   `json:"user_id"`
+	Contents []uuid.UUID `json:"contents"`
 }
 
 func (q *Queries) RemoveGalleryProvenance(ctx context.Context, arg RemoveGalleryProvenanceParams) (int64, error) {
-	result, err := q.db.Exec(ctx, removeGalleryProvenance, arg.UserID, arg.Images)
+	result, err := q.db.Exec(ctx, removeGalleryProvenance, arg.UserID, arg.Contents)
 	if err != nil {
 		return 0, err
 	}

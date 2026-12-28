@@ -15,13 +15,13 @@ import (
 const claimGallery = `-- name: ClaimGallery :many
 UPDATE gallery_cleanup c SET attempts = least(10, attempts + 1),
     next_attempt = now() + interval '1 minute' * least(60, 1 << attempts)
-WHERE image_id IN (
-    SELECT w.image_id FROM gallery_cleanup w
+WHERE content_id IN (
+    SELECT w.content_id FROM gallery_cleanup w
     WHERE w.environment = $1 AND w.next_attempt <= now()
-    AND NOT EXISTS (SELECT FROM gallery_images i WHERE i.id = w.image_id)
-    AND NOT EXISTS (SELECT FROM gallery_uploads u WHERE u.image_id = w.image_id AND u.state IN ('pending','confirmed'))
+    AND NOT EXISTS (SELECT FROM gallery_images i WHERE i.content_id = w.content_id)
+    AND NOT EXISTS (SELECT FROM gallery_uploads u WHERE u.content_id = w.content_id AND u.state IN ('pending','confirmed'))
     ORDER BY w.next_attempt LIMIT 50 FOR UPDATE OF w SKIP LOCKED
-) RETURNING c.image_id, c.user_id, c.environment, c.original_mime, c.next_attempt, c.swept, c.attempts
+) RETURNING c.content_id, c.user_id, c.environment, c.original_mime, c.next_attempt, c.swept, c.attempts
 `
 
 func (q *Queries) ClaimGallery(ctx context.Context, environment string) ([]GalleryCleanup, error) {
@@ -34,7 +34,7 @@ func (q *Queries) ClaimGallery(ctx context.Context, environment string) ([]Galle
 	for rows.Next() {
 		var i GalleryCleanup
 		if err := rows.Scan(
-			&i.ImageID,
+			&i.ContentID,
 			&i.UserID,
 			&i.Environment,
 			&i.OriginalMime,
@@ -53,16 +53,16 @@ func (q *Queries) ClaimGallery(ctx context.Context, environment string) ([]Galle
 }
 
 const finishGallery = `-- name: FinishGallery :exec
-DELETE FROM gallery_cleanup WHERE image_id = $1 AND next_attempt = $2 AND swept
+DELETE FROM gallery_cleanup WHERE content_id = $1 AND next_attempt = $2 AND swept
 `
 
 type FinishGalleryParams struct {
-	ImageID     uuid.UUID          `json:"image_id"`
+	ContentID   uuid.UUID          `json:"content_id"`
 	NextAttempt pgtype.Timestamptz `json:"next_attempt"`
 }
 
 func (q *Queries) FinishGallery(ctx context.Context, arg FinishGalleryParams) error {
-	_, err := q.db.Exec(ctx, finishGallery, arg.ImageID, arg.NextAttempt)
+	_, err := q.db.Exec(ctx, finishGallery, arg.ContentID, arg.NextAttempt)
 	return err
 }
 
@@ -85,7 +85,7 @@ const pruneGallery = `-- name: PruneGallery :exec
 DELETE FROM gallery_uploads WHERE id IN (
     SELECT u.id FROM gallery_uploads u WHERE state IN ('cancelled','expired')
     AND updated_at < now() - interval '1 day'
-    AND NOT EXISTS (SELECT FROM gallery_cleanup c WHERE c.image_id = u.image_id)
+    AND NOT EXISTS (SELECT FROM gallery_cleanup c WHERE c.content_id = u.content_id)
     ORDER BY updated_at LIMIT 500 FOR UPDATE SKIP LOCKED
 )
 `
@@ -97,31 +97,31 @@ func (q *Queries) PruneGallery(ctx context.Context) error {
 
 const recheckGallery = `-- name: RecheckGallery :exec
 UPDATE gallery_cleanup SET swept = true, attempts = 0, next_attempt = now() + interval '5 minutes'
-WHERE image_id = $1 AND next_attempt = $2 AND NOT swept
+WHERE content_id = $1 AND next_attempt = $2 AND NOT swept
 `
 
 type RecheckGalleryParams struct {
-	ImageID     uuid.UUID          `json:"image_id"`
+	ContentID   uuid.UUID          `json:"content_id"`
 	NextAttempt pgtype.Timestamptz `json:"next_attempt"`
 }
 
 func (q *Queries) RecheckGallery(ctx context.Context, arg RecheckGalleryParams) error {
-	_, err := q.db.Exec(ctx, recheckGallery, arg.ImageID, arg.NextAttempt)
+	_, err := q.db.Exec(ctx, recheckGallery, arg.ContentID, arg.NextAttempt)
 	return err
 }
 
 const retireGallery = `-- name: RetireGallery :exec
-INSERT INTO gallery_cleanup(image_id,user_id,environment,original_mime,next_attempt)
-SELECT image_id,user_id,environment,resources->'original'->>'mime',expires_at + interval '2 minutes'
+INSERT INTO gallery_cleanup(content_id,user_id,environment,original_mime,next_attempt)
+SELECT content_id,user_id,environment,resources->'original'->>'mime',expires_at + interval '2 minutes'
 FROM gallery_uploads g WHERE g.user_id = $1 AND state = 'pending'
 UNION ALL
-SELECT i.id,i.user_id,u.environment,i.resources->'original'->>'mime',u.expires_at + interval '2 minutes'
+SELECT i.content_id,i.user_id,u.environment,i.resources->'original'->>'mime',u.expires_at + interval '2 minutes'
 FROM gallery_images i LEFT JOIN gallery_uploads u
-ON u.image_id = i.id AND u.user_id = i.user_id AND u.state = 'confirmed'
+ON u.content_id = i.content_id AND u.user_id = i.user_id AND u.state = 'confirmed'
 WHERE i.user_id = $1
 `
 
-// Confirmed grants remain one-to-one with images as their immutable storage provenance.
+// Cleanup follows the immutable physical prefix, including after profile removal.
 // Missing provenance must fail the transaction, never lose the image keys.
 func (q *Queries) RetireGallery(ctx context.Context, userID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, retireGallery, userID)

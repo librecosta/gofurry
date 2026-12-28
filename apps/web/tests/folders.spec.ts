@@ -9,7 +9,7 @@ const endpoint = '**/api/v1/gallery/folders**'
 test.beforeEach(async ({ page }) => {
   await page.route('**/api/v1/gallery/tags', route => route.fulfill({ json: { tags: [] } }))
   await page.route('**/api/v1/gallery/images**', route => route.fulfill({ json: { images: [], next_cursor: null } }))
-  await page.route('**/api/v1/gallery/storage', route => route.fulfill({json:{used_bytes:0,reserved_bytes:0,available_bytes:100000000,limit_bytes:100000000}}))
+  await page.route('**/api/v1/gallery/storage', route => route.fulfill({json:{used_bytes:0,reserved_bytes:0,available_bytes:2_000_000_000,limit_bytes:2_000_000_000}}))
   await page.addInitScript(() => localStorage.setItem('gofurry.cookieNotice', 'seen'))
   await page.route('**/api/v1/me', route => route.fulfill({ json: profile }))
 })
@@ -738,4 +738,36 @@ test('invalid folder preference falls back to custom and changing the Chinese so
   await page.getByRole('menuitemradio', { name: '自定义排序' }).click()
   await expect(cards).toHaveText(['Art', 'Wall 10', 'Wall 2'])
   expect(writes).toHaveLength(0)
+})
+
+test('folder protection sends one recursive intent and reports atomic refusal', async ({ page }) => {
+  await page.route(endpoint, route =>
+    route.fulfill({
+      json: {
+        folders: [
+          { id: 'a', name: 'Alpine', parent_id: null },
+          { id: 'b', name: 'B', parent_id: 'a' },
+        ],
+      },
+    }),
+  )
+  const actions: boolean[] = []
+  await page.route('**/api/v1/gallery/images/protection', route => {
+    const body = route.request().postDataJSON()
+    expect(body.folder_ids).toEqual(['a'])
+    expect(body.image_ids).toEqual([])
+    actions.push(body.protected)
+    return body.protected
+      ? route.fulfill({ status: 409, json: { error: { message: 'protected_limit' } } })
+      : route.fulfill({ json: { changed: 3 } })
+  })
+  await page.goto('/workspace/gallery/?folder=root')
+  const menu = page.getByRole('main').getByRole('button', { name: 'Folder actions Alpine' })
+  await menu.press('Enter')
+  await page.getByRole('menuitem', { name: 'Protect images in this folder', exact: true }).press('Enter')
+  await expect(page.getByText(/Not enough protected storage/)).toBeVisible()
+  await menu.press('Enter')
+  await page.getByRole('menuitem', { name: 'Unprotect images in this folder' }).press('Enter')
+  await expect(page.getByText('Removed protection from 3 images')).toBeVisible()
+  expect(actions).toEqual([true, false])
 })

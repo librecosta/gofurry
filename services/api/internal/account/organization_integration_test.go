@@ -114,7 +114,7 @@ func TestGalleryOrganization(t *testing.T) {
 	if r := list("folder=root", 1)[0]; r.Host != "" || r.Author != "" || r.Source != "" || len(r.TagIDs) != 0 {
 		t.Fatal("clear")
 	}
-	a.space(t, 100000000, 2400, 0)
+	a.space(t, 2_000_000_000, 2400, 0)
 }
 
 func escapeQuery(q string) string {
@@ -191,7 +191,7 @@ func TestGalleryBatch(t *testing.T) {
 	a.call(t, "DELETE", folderPath+"/"+folder, "", 409, "folder_not_empty")
 	send(move(nil), 204, "")
 	check("root")
-	a.space(t, 100000000, 2400, 0)
+	a.space(t, 2_000_000_000, 2400, 0)
 	count := func(n int) {
 		var got int
 		if err := a.pool.QueryRow(t.Context(), "SELECT count(*) FROM gallery_cleanup WHERE user_id=$1", a.id).Scan(&got); err != nil || got != n {
@@ -214,8 +214,8 @@ func TestGalleryBatch(t *testing.T) {
 	for _, r := range []intentResult{x, y} {
 		a.call(t, "GET", "/uploads/"+r.Upload, "", 404, "upload_not_found")
 	}
-	a.space(t, 100000000, 0, 0)
-	b.space(t, 100000000, 1200, 0)
+	a.space(t, 2_000_000_000, 0, 0)
+	b.space(t, 2_000_000_000, 1200, 0)
 	if len(a.call(t, "GET", "/tags", "", 200, "").Tags) != 2 {
 		t.Fatal("deleted library")
 	}
@@ -318,14 +318,14 @@ func TestGalleryBatchRaces(t *testing.T) {
 	a.call(t, "POST", path, batch("add_tags", ids, tag), 204, "")
 	left, right = race(batch("delete", ids), "DELETE", "/tags/"+tag, "")
 	check(left == 204 && right == 204, left, right)
-	a.space(t, 100000000, 0, 0)
+	a.space(t, 2_000_000_000, 0, 0)
 	ids = []string{a.publish(t, "c", "").Image, a.publish(t, "d", "").Image}
 	left, right = race(batch("delete", ids), "DELETE", "/images/"+ids[1], "")
 	check(left == 204 && right == 404 || left == 404 && right == 204, left, right)
 	if left == 404 {
-		a.space(t, 100000000, 1200, 0)
+		a.space(t, 2_000_000_000, 1200, 0)
 	} else {
-		a.space(t, 100000000, 0, 0)
+		a.space(t, 2_000_000_000, 0, 0)
 	}
 }
 

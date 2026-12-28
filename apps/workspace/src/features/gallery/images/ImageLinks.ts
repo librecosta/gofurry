@@ -13,14 +13,15 @@ export class ImageLinks {
     this.cache.set(key, link)
   }
   forget(id: string) {
-    for (const use of ['preview', 'original', 'download', 'thumbnail']) {
-      this.cache.delete(id + use)
-      this.pending.get(id + use)?.op.abort()
-      this.pending.delete(id + use)
+    for (const key of this.cache.keys()) if (key.startsWith(id + ':')) this.cache.delete(key)
+    for (const [key, entry] of this.pending) {
+      if (!key.startsWith(id + ':')) continue
+      entry.op.abort()
+      this.pending.delete(key)
     }
   }
   async get(image: Picture, use: Use, tag: string, signal: AbortSignal, renew = false) {
-    const key = image.id + use
+    const key = image.id + ':' + image.content_id + ':' + use
     const known = this.cache.get(key)
     if (!renew && known && valid(known)) return known.url
     if (!renew && use === 'thumbnail' && valid(image.thumbnail)) {

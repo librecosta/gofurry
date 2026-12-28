@@ -8,12 +8,12 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 )
 
-func (s *Store) DeleteGallery(ctx context.Context, user, image uuid.UUID, mime string) error {
+func (s *Store) DeleteGallery(ctx context.Context, user, content uuid.UUID, mime string) error {
 	ext := map[string]string{"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/avif": "avif"}[mime]
 	if ext == "" || (s.bucket != "gofurry-user-private-dev" && s.bucket != "gofurry-user-private") {
 		return ErrAsset
 	}
-	prefix := "gallery/" + user.String() + "/" + image.String() + "/"
+	prefix := "gallery/" + user.String() + "/" + content.String() + "/"
 	var result error
 	for _, file := range []string{"original." + ext, "thumbnail.webp", "preview.webp"} {
 		key := prefix + file

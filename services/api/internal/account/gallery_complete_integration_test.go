@@ -65,7 +65,10 @@ func TestGalleryComplete(t *testing.T) {
 		return nil, errors.New("forced rollback")
 	}))
 	a.call(t, "POST", "/rollback/"+r.Upload, body, 503, "account_unavailable")
-	a.space(t, 100000000, 0, 300)
+	a.space(t, 2_000_000_000, 0, 300)
+	if r := a.call(t, "GET", "/storage", "", 200, ""); r.UploadedBytes != 0 || r.UploadedFiles != 0 || r.PendingBytes != 300 || r.PendingFiles != 1 {
+		t.Fatal("uncommitted weekly charge")
+	}
 	ch := make(chan intentResult, 2)
 	for range 2 {
 		go func() { ch <- a.send(t, "POST", path, body) }()
@@ -76,11 +79,15 @@ func TestGalleryComplete(t *testing.T) {
 			t.Fatal("confirmation", got.Code, got.Error.Message)
 		}
 	}
-	a.space(t, 100000000, 300, 0)
+	a.space(t, 2_000_000_000, 300, 0)
 	a.call(t, "POST", path, body, 200, "")
-	a.space(t, 100000000, 300, 0)
+	a.space(t, 2_000_000_000, 300, 0)
 	expired := a.expiredFixture(t, "b")
 	a.call(t, "POST", "/uploads/"+expired+"/complete", body, 409, "upload_inactive")
+	var reserved int64
+	if err := a.pool.QueryRow(t.Context(), "SELECT reserved_bytes FROM user_storage WHERE user_id=$1", a.id).Scan(&reserved); err != nil || reserved != 0 {
+		t.Fatal("expired grant still reserved", err)
+	}
 	cancelled := a.call(t, "POST", "/uploads", uploadBody("c", 1, ""), 200, "")
 	a.call(t, "DELETE", "/uploads/"+cancelled.Upload, "", 204, "")
 	a.call(t, "POST", "/uploads/"+cancelled.Upload+"/complete", receiptBody(cancelled, nil), 409, "upload_inactive")
@@ -129,7 +136,7 @@ func TestGalleryCancelledGrantsCount(t *testing.T) {
 		a.call(t, "DELETE", "/uploads/"+r.Upload, "", 204, "")
 	}
 	a.call(t, "POST", "/uploads", uploadBody("a", 1, ""), 429, "upload_rate_limit")
-	a.space(t, 100000000, 0, 0)
+	a.space(t, 2_000_000_000, 0, 0)
 }
 
 func TestGalleryGrantLimits(t *testing.T) {
@@ -138,7 +145,7 @@ func TestGalleryGrantLimits(t *testing.T) {
 		a.call(t, "POST", "/uploads", uploadBody(fmt.Sprint(i), 1, ""), 200, "")
 	}
 	a.call(t, "POST", "/uploads", uploadBody("8", 1, ""), 429, "upload_rate_limit")
-	a.space(t, 100000000, 0, 8)
+	a.space(t, 2_000_000_000, 0, 8)
 	for i := 9; i < galleryRequestsPerMinute; i++ {
 		a.call(t, "POST", "/uploads", "{}", 400, "invalid_image_metadata")
 	}

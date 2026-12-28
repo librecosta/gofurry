@@ -29,6 +29,9 @@ const messages = {
     cancelled: 'Cancelled',
     duplicate: 'Already in',
     storage_limit: 'Not enough storage',
+    upload_rejected: 'Image rejected. Check the file and retry.',
+    weekly_bytes_limit: 'Not enough weekly upload volume',
+    weekly_files_limit: 'Weekly file limit reached',
     invalid_image: 'Unsupported, damaged or oversized image',
     invalid_image_metadata: 'Check image details and file name',
     gallery_upload_unavailable: 'Uploads unavailable',
@@ -51,6 +54,9 @@ const messages = {
     cancelled: '已取消',
     duplicate: '图片已存在于',
     storage_limit: '剩余容量不足',
+    upload_rejected: '图片未通过上传校验，请检查文件后重试。',
+    weekly_bytes_limit: '本周上传容量不足',
+    weekly_files_limit: '本周上传文件数已达上限',
     invalid_image: '图片格式不支持、文件损坏或超出限制',
     invalid_image_metadata: '请检查图片信息和文件名',
     gallery_upload_unavailable: '上传暂不可用',
@@ -176,6 +182,7 @@ export function Uploads({
   }, [lastJob])
   if (!jobs.length) return null
   const done = jobs.filter(job => job.state === 'completed').length
+  const duplicates = jobs.filter(job => job.state === 'duplicate').length
   const failures = jobs.filter(job => job.state === 'failed').length
   const zh = locale === 'zh'
   const summary =
@@ -184,6 +191,7 @@ export function Uploads({
     done +
     '/' +
     jobs.length +
+    (duplicates ? ' · ' + duplicates + (zh ? ' 重复' : ' duplicate') : '') +
     (failures ? ' · ' + failures + (zh ? ' 失败' : ' failed') : '')
   return (
     <section ref={panel} data-upload-tasks="" className={tasks.tasks} aria-label={text.upload}>
@@ -227,6 +235,13 @@ export function Uploads({
                     <div className={tasks.status} data-failed={job.state === 'failed' || undefined}>
                       <span role="status">
                         {job.state === 'failed' ? error : text[job.state]}
+                        {job.error?.startsWith('weekly_') &&
+                          queue.storage?.next_reset &&
+                          (zh ? ' · 下次刷新 ' : ' · Resets ') +
+                            new Date(queue.storage.next_reset).toLocaleString(locale, {
+                              dateStyle: 'medium',
+                              timeStyle: 'short',
+                            })}
                         {job.state === 'duplicate' ? ' ' + duplicate : ''}
                         {uploading ? ' ' + job.progress + '%' : ''}
                       </span>

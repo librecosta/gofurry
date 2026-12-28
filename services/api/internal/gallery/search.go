@@ -43,24 +43,25 @@ func validText(s string, limit int) bool {
 // offsets are not cursor scope. Existing signed boundaries remain usable.
 func cursorScope(p dbgen.GalleryImagesParams) ([]byte, error) {
 	return json.Marshal(struct {
-		Owner       uuid.UUID          `json:"owner"`
-		Environment string             `json:"environment"`
-		Scope       string             `json:"scope"`
-		Folder      uuid.UUID          `json:"folder"`
-		Author      string             `json:"author"`
-		Host        string             `json:"host"`
-		Mime        string             `json:"mime"`
-		Direction   string             `json:"direction"`
-		Term        string             `json:"term"`
-		Tags        []uuid.UUID        `json:"tags"`
-		Paged       bool               `json:"paged"`
-		Ordering    string             `json:"ordering"`
-		Stamp       pgtype.Timestamptz `json:"stamp"`
-		Marker      uuid.UUID          `json:"marker"`
-		Filename    string             `json:"filename"`
-		Bytes       int64              `json:"bytes"`
-		PageSize    int32              `json:"page_size"`
-	}{Owner: p.Owner, Environment: p.Environment, Scope: p.Scope, Folder: p.Folder, Author: p.Author, Host: p.Host, Mime: p.Mime, Direction: p.Direction, Term: p.Term, Tags: p.Tags, Ordering: p.Ordering, PageSize: p.PageSize})
+		ProtectedOnly bool               `json:"protected,omitempty"`
+		Owner         uuid.UUID          `json:"owner"`
+		Environment   string             `json:"environment"`
+		Scope         string             `json:"scope"`
+		Folder        uuid.UUID          `json:"folder"`
+		Author        string             `json:"author"`
+		Host          string             `json:"host"`
+		Mime          string             `json:"mime"`
+		Direction     string             `json:"direction"`
+		Term          string             `json:"term"`
+		Tags          []uuid.UUID        `json:"tags"`
+		Paged         bool               `json:"paged"`
+		Ordering      string             `json:"ordering"`
+		Stamp         pgtype.Timestamptz `json:"stamp"`
+		Marker        uuid.UUID          `json:"marker"`
+		Filename      string             `json:"filename"`
+		Bytes         int64              `json:"bytes"`
+		PageSize      int32              `json:"page_size"`
+	}{ProtectedOnly: p.ProtectedOnly, Owner: p.Owner, Environment: p.Environment, Scope: p.Scope, Folder: p.Folder, Author: p.Author, Host: p.Host, Mime: p.Mime, Direction: p.Direction, Term: p.Term, Tags: p.Tags, Ordering: p.Ordering, PageSize: p.PageSize})
 }
 
 func positive(raw string) (int64, error) {
@@ -87,6 +88,12 @@ func (u *Uploader) search(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, us
 		return nil, nil, invalid
 	}
 	p.PageSize = int32(size + 1)
+	if args.Has("protected") {
+		if c.Query("protected") != "true" {
+			return nil, nil, invalid
+		}
+		p.ProtectedOnly = true
+	}
 	if args.Has("page") {
 		number, e := positive(c.Query("page"))
 		if e != nil || args.Has("cursor") {

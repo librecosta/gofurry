@@ -43,6 +43,7 @@ func newStorageTest(t *testing.T) storageTest {
 	app.Patch("/api/v1/gallery/tags/:id", s.Private, s.WithUser(gallery.Tags))
 	app.Delete("/api/v1/gallery/tags/:id", s.Private, s.WithUser(gallery.Tags))
 	app.Get("/api/v1/gallery/images/options", s.Private, s.WithUser(u.Options))
+	app.Post("/api/v1/gallery/images/protection", s.Private, s.WithUser(u.Protect))
 	app.Post("/api/v1/gallery/images/batch", s.Private, s.WithUser(u.Batch))
 	app.Get("/api/v1/gallery/images", s.Private, s.WithUser(u.Images))
 	app.Get("/api/v1/gallery/images/:id/access", s.Private, s.WithUser(u.Image))
@@ -60,13 +61,24 @@ type spaceResult struct {
 }
 
 type intentResult struct {
-	TotalCount  *int64                        `json:"total_count"`
-	TotalBytes  *int64                        `json:"total_bytes"`
-	FolderCount int64                         `json:"folder_count"`
-	TagCount    int64                         `json:"tag_count"`
-	Usage       []dbgen.GalleryFolderUsageRow `json:"usage"`
-	Name        string                        `json:"name"`
-	Tags        []struct {
+	Content        string                        `json:"content_id"`
+	ProtectedBytes int64                         `json:"protected_bytes"`
+	ProtectedFiles int64                         `json:"protected_files"`
+	WeekBytes      int64                         `json:"weekly_bytes"`
+	WeekFiles      int64                         `json:"weekly_files"`
+	UploadedBytes  int64                         `json:"uploaded_bytes"`
+	UploadedFiles  int64                         `json:"uploaded_files"`
+	PendingBytes   int64                         `json:"pending_bytes"`
+	PendingFiles   int64                         `json:"pending_files"`
+	NextReset      time.Time                     `json:"next_reset"`
+	OverSince      *time.Time                    `json:"over_since"`
+	TotalCount     *int64                        `json:"total_count"`
+	TotalBytes     *int64                        `json:"total_bytes"`
+	FolderCount    int64                         `json:"folder_count"`
+	TagCount       int64                         `json:"tag_count"`
+	Usage          []dbgen.GalleryFolderUsageRow `json:"usage"`
+	Name           string                        `json:"name"`
+	Tags           []struct {
 		ID string `json:"id"`
 	} `json:"tags"`
 	Values []string      `json:"values"`
@@ -153,7 +165,7 @@ func uploadBody(hash string, size int64, folder string) string {
 func TestGalleryUploadAPI(t *testing.T) {
 	a := newStorageTest(t)
 	ctx := t.Context()
-	a.space(t, 100000000, 0, 0)
+	a.space(t, 2_000_000_000, 0, 0)
 	a.app.Post("/disabled", a.Private, a.WithUser(gallery.NewUploader(nil).Start))
 	a.call(t, "POST", "/disabled", uploadBody("a", 1000, ""), 503, "gallery_upload_unavailable")
 	var exists bool
@@ -188,9 +200,9 @@ func TestGalleryUploadAPI(t *testing.T) {
 	}
 	a.call(t, "POST", "/uploads", uploadBody("a", -10, ""), 400, "invalid_image_metadata")
 	a.call(t, "POST", "/uploads", uploadBody("a", 1<<62, ""), 400, "invalid_image_metadata")
-	a.space(t, 100000000, 0, 0)
+	a.space(t, 2_000_000_000, 0, 0)
 	r := a.call(t, "POST", "/uploads", body, 200, "")
-	if r.State != "pending" || r.Image == "" || r.Upload == "" || r.Storage.Reserved != 50000000 || r.Storage.Available != 50000000 || len(r.Tokens) != 3 ||
+	if r.State != "pending" || r.Image == "" || r.Upload == "" || r.Storage.Reserved != 50000000 || r.Content == r.Image || r.Content == "" || r.Storage.Available != 1_950_000_000 || len(r.Tokens) != 3 ||
 		r.Before.Sub(r.Expires) != 15*time.Minute {
 		t.Fatal("invalid reservation response")
 	}
@@ -200,7 +212,7 @@ func TestGalleryUploadAPI(t *testing.T) {
 		t.Fatal("intent details")
 	}
 	for v, file := range map[string]string{"original": "original.jpg", "thumbnail": "thumbnail.webp", "preview": "preview.webp"} {
-		if info.Resources[v].Key != "gallery/"+a.id.String()+"/"+r.Image+"/"+file || !strings.HasPrefix(r.Tokens[v], "v1.gallery-upload.development.") {
+		if info.Resources[v].Key != "gallery/"+a.id.String()+"/"+r.Content+"/"+file || !strings.HasPrefix(r.Tokens[v], "v1.gallery-upload.development.") {
 			t.Fatal("invalid resource", v)
 		}
 	}
@@ -211,8 +223,9 @@ func TestGalleryUploadAPI(t *testing.T) {
 	other.call(t, "DELETE", path, "", 404, "upload_not_found")
 	other.call(t, "POST", "/uploads", body, 200, "")
 	a.call(t, "POST", "/uploads", body, 409, "upload_in_progress")
+	a.setUsed(t, 1_900_000_000)
 	a.call(t, "POST", "/uploads", uploadBody("b", 50000000, ""), 200, "")
-	a.space(t, 100000000, 0, 100000000)
+	a.space(t, 2_000_000_000, 1_900_000_000, 100000000)
 	a.call(t, "POST", "/uploads", uploadBody("c", 1, ""), 409, "storage_limit")
 	if _, err := a.pool.Exec(ctx, "UPDATE gallery_uploads SET state='confirmed' WHERE id=$1", uuid.MustParse(r.Upload)); err == nil {
 		t.Fatal("missing image accepted")
@@ -226,8 +239,8 @@ func TestGalleryUploadAPI(t *testing.T) {
 	if _, err := a.pool.Exec(ctx, "UPDATE gallery_uploads SET state='expired' WHERE id=$1", uuid.MustParse(r.Upload)); err == nil {
 		t.Fatal("terminal mutation")
 	}
-	a.space(t, 100000000, 0, 50000000)
-	other.space(t, 100000000, 0, 50000000)
+	a.space(t, 2_000_000_000, 1_900_000_000, 50000000)
+	other.space(t, 2_000_000_000, 0, 50000000)
 }
 
 func TestConcurrentGalleryReservations(t *testing.T) {
@@ -250,9 +263,10 @@ func TestConcurrentGalleryReservations(t *testing.T) {
 	}
 	body := uploadBody("a", 50000000, "")
 	race(body, body, "upload_in_progress")
-	a.space(t, 100000000, 0, 50000000)
+	a.space(t, 2_000_000_000, 0, 50000000)
+	a.setUsed(t, 1_900_000_000)
 	race(uploadBody("b", 40000000, ""), uploadBody("c", 40000000, ""), "storage_limit")
-	a.space(t, 100000000, 0, 90000000)
+	a.space(t, 2_000_000_000, 1_900_000_000, 90000000)
 	// A failure after both the insert and its accounting trigger must roll back both.
 	u := gallery.NewUploader(&platform.GalleryConfig{Environment: "development", SigningKey: strings.Repeat("A", 43)})
 	a.app.Post("/rollback", a.Private, a.WithUser(func(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, id uuid.UUID) (any, error) {
@@ -262,7 +276,7 @@ func TestConcurrentGalleryReservations(t *testing.T) {
 		return nil, errors.New("forced rollback")
 	}))
 	a.call(t, "POST", "/rollback", uploadBody("d", 1000, ""), 503, "account_unavailable")
-	a.space(t, 100000000, 0, 90000000)
+	a.space(t, 2_000_000_000, 1_900_000_000, 90000000)
 	a.call(t, "POST", "/uploads", uploadBody("d", 1000, ""), 200, "")
 }
 
@@ -281,8 +295,8 @@ func (a storageTest) expiredFixture(t *testing.T, hash string) string {
 	}
 	id, image := uuid.NewV7(), uuid.NewV7()
 	params := dbgen.StartGalleryUploadParams{
-		ID: id, ImageID: image, UserID: a.id, Environment: "development", OriginalFilename: old.OriginalFilename,
-		Resources: []byte(strings.ReplaceAll(string(old.Resources), old.ImageID.String(), image.String())),
+		ID: id, ContentID: image, ImageID: uuid.NewV7(), UserID: a.id, Environment: "development", OriginalFilename: old.OriginalFilename,
+		Resources: []byte(strings.ReplaceAll(string(old.Resources), old.ContentID.String(), image.String())),
 		IssuedAt:  timestamp(old.IssuedAt.Time.Add(-time.Hour)), ExpiresAt: timestamp(old.ExpiresAt.Time.Add(-time.Hour)),
 		ConfirmBefore: timestamp(old.ConfirmBefore.Time.Add(-time.Hour)),
 	}
@@ -314,7 +328,7 @@ func TestGalleryExpiryAndUnderflow(t *testing.T) {
 	if e := a.pool.QueryRow(ctx, "SELECT state FROM gallery_uploads WHERE id=$1", uuid.MustParse(id)).Scan(&state); e != nil || state != "expired" {
 		t.Fatal(state, e)
 	}
-	a.space(t, 100000000, 0, 1000)
+	a.space(t, 2_000_000_000, 0, 1000)
 	for _, bad := range []string{"used_bytes=-1", "reserved_bytes=-1", "used_bytes=9223372036854775807"} {
 		if _, err := a.pool.Exec(ctx, "UPDATE user_storage SET "+bad+" WHERE user_id=$1", a.id); err == nil {
 			t.Fatal("invalid counter", bad)
@@ -332,7 +346,7 @@ func TestGalleryExpiryAndUnderflow(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.call(t, "DELETE", "/uploads/"+fresh.Upload, "", 204, "")
-	a.space(t, 100000000, 0, 0)
+	a.space(t, 2_000_000_000, 0, 0)
 }
 
 func TestGalleryFolderDisposition(t *testing.T) {
@@ -346,14 +360,14 @@ func TestGalleryFolderDisposition(t *testing.T) {
 	key := a.call(t, "GET", path, "", 200, "").Resources["original"].Key
 	a.call(t, "PATCH", folderPath+"/"+root, `{"name":"Renamed"}`, 200, "")
 	a.call(t, "DELETE", folderPath+"/"+root, "", 204, "")
-	a.space(t, 100000000, 0, 560)
+	a.space(t, 2_000_000_000, 0, 560)
 	got := a.call(t, "GET", path, "", 200, "")
 	if got.State != "cancelled" || got.Folder == nil || *got.Folder != child || got.Resources["original"].Key != key {
 		t.Fatal("subtree destination or manifest lost")
 	}
 	a.call(t, "POST", path+"/complete", receiptBody(nested, nil), 409, "upload_inactive")
 	a.call(t, "DELETE", path, "", 204, "")
-	a.space(t, 100000000, 0, 560)
+	a.space(t, 2_000_000_000, 0, 560)
 }
 
 // Exercise the database trigger independently of the receipt verifier.
@@ -362,8 +376,8 @@ func (a storageTest) seedImage(t *testing.T, r intentResult) {
 	ctx := t.Context()
 	err := pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
 		id := uuid.MustParse(r.Upload)
-		_, err := tx.Exec(ctx, `INSERT INTO gallery_images(id,user_id,folder_id,original_filename,source_url,resources)
- SELECT image_id,user_id,folder_id,original_filename,source_url,resources FROM gallery_uploads WHERE id=$1`, id)
+		_, err := tx.Exec(ctx, `INSERT INTO gallery_images(id,content_id,user_id,folder_id,original_filename,source_url,resources)
+ SELECT image_id,content_id,user_id,folder_id,original_filename,source_url,resources FROM gallery_uploads WHERE id=$1`, id)
 		if err != nil {
 			return err
 		}
@@ -391,9 +405,9 @@ func TestGalleryImageOwnershipAndDowngrade(t *testing.T) {
 	tier("go")
 	first := a.call(t, "POST", "/uploads", uploadBody("a", 50000000, folder), 200, "")
 	a.seedImage(t, first)
-	a.space(t, 2000000000, 50000000, 0)
-	if _, e := a.pool.Exec(ctx, `INSERT INTO gallery_images(id,user_id,original_filename,resources)
- SELECT uuidv7(),user_id,original_filename,resources FROM gallery_images WHERE id=$1`, uuid.MustParse(first.Image)); e == nil {
+	a.space(t, 15_000_000_000, 50000000, 0)
+	if _, e := a.pool.Exec(ctx, `INSERT INTO gallery_images(id,content_id,user_id,original_filename,resources)
+ SELECT uuidv7(),uuidv7(),user_id,original_filename,resources FROM gallery_images WHERE id=$1`, uuid.MustParse(first.Image)); e == nil {
 		t.Fatal("duplicate hash accepted")
 	}
 	body := uploadBody("a", 50000000, "")
@@ -411,12 +425,16 @@ func TestGalleryImageOwnershipAndDowngrade(t *testing.T) {
 	a.call(t, "DELETE", "/uploads/"+sameFolder.Upload, "", 204, "")
 	a.call(t, "DELETE", "/uploads/"+first.Upload, "", 409, "upload_confirmed")
 	a.seedImage(t, a.call(t, "POST", "/uploads", uploadBody("b", 50000000, ""), 200, ""))
+	a.setUsed(t, 2_000_000_001)
 	last := a.call(t, "POST", "/uploads", uploadBody("c", 1, ""), 200, "")
 	tier("free")
-	a.space(t, 100000000, 100000000, 1)
+	a.space(t, 2_000_000_000, 2_000_000_001, 1)
 	a.call(t, "POST", "/uploads", uploadBody("d", 1, ""), 409, "storage_limit")
-	a.seedImage(t, last)
-	a.space(t, 100000000, 100000001, 0)
+	a.call(t, "POST", "/uploads/"+last.Upload+"/complete", receiptBody(last, nil), 409, "storage_limit")
+	if a.call(t, "GET", "/uploads/"+last.Upload, "", 200, "").State != "cancelled" {
+		t.Fatal("reservation retained after downgrade")
+	}
+	a.space(t, 2_000_000_000, 2_000_000_001, 0)
 	a.call(t, "POST", "/uploads", uploadBody("d", 1, ""), 409, "storage_limit")
 	dupe := a.call(t, "POST", "/uploads", strings.Replace(body, "example.org", "example.net", 1), 200, "")
 	if dupe.State != "duplicate" || dupe.Image != first.Image || dupe.Folder == nil || *dupe.Folder != folder || dupe.Upload != "" {
@@ -437,7 +455,7 @@ func TestGalleryImageOwnershipAndDowngrade(t *testing.T) {
 	if _, err := q.SetClosure(ctx, dbgen.SetClosureParams{ID: a.id, Requested: false}); err != nil {
 		t.Fatal(err)
 	}
-	a.space(t, 10000000000, 100000001, 1)
+	a.space(t, 50_000_000_000, 2_000_000_001, 1)
 	if err := a.apply(ctx, identity.AccountChange{ApplicationAccountID: a.id.String(), Revision: 1, State: identity.AccountDeleted}); !errors.Is(err, errDisposing) {
 		t.Fatal(err)
 	}
@@ -447,5 +465,12 @@ func TestGalleryImageOwnershipAndDowngrade(t *testing.T) {
 			t.Fatal("orphaned", table, e)
 		}
 	}
-	other.space(t, 100000000, 50000000, 0)
+	other.space(t, 2_000_000_000, 50000000, 0)
+}
+
+func (a storageTest) setUsed(t *testing.T, n int64) {
+	t.Helper()
+	if _, err := a.pool.Exec(t.Context(), "UPDATE user_storage SET used_bytes=$2 WHERE user_id=$1", a.id, n); err != nil {
+		t.Fatal(err)
+	}
 }

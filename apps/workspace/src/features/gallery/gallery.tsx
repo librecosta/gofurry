@@ -35,7 +35,7 @@ import { Viewer } from './images/viewer'
 import { useOperations } from './organize/Operations'
 import { imageText } from './images/image-text'
 import { InlineNotice } from '../../ui/feedback/InlineNotice'
-import { ToastProvider, useToast } from '../../ui/feedback/Toast'
+import { useToast } from '../../ui/feedback/Toast'
 
 type Props = FolderProps & {
   memory: RefObject<BrowseMemory | undefined>
@@ -318,10 +318,7 @@ export function Gallery({ scrollBehavior, ...props }: Props & { scrollBehavior: 
   const text = galleryText[locale]
   const ready = gallery.loaded && (gallery.current === null || gallery.current === root || gallery.folder)
   return (
-    <ToastProvider
-      label={locale === 'zh' ? '图库通知' : 'Gallery notifications'}
-      closeLabel={locale === 'zh' ? '关闭' : 'Close'}
-    >
+    <>
       <main
         ref={display.main}
         className={styles.gallery}
@@ -358,6 +355,6 @@ export function Gallery({ scrollBehavior, ...props }: Props & { scrollBehavior: 
         {entry.portal}
       </main>
       {gallery.action && !('place' in gallery.action) && <FolderDialog gallery={gallery} locale={locale} />}
-    </ToastProvider>
+    </>
   )
 }

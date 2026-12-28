@@ -1,3 +1,5 @@
+import { retention } from '../protection'
+import { ShieldIcon } from '@phosphor-icons/react/dist/csr/Shield'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { CopyIcon } from '@phosphor-icons/react/dist/csr/Copy'
 import { PencilSimpleIcon } from '@phosphor-icons/react/dist/csr/PencilSimple'
@@ -97,6 +99,16 @@ export function Details({
                 action={copy(i.copyName, image.original_filename)}
               >
                 {image.original_filename}
+              </DataRow>
+              <DataRow label={locale === 'zh' ? '保留状态' : 'Protection'} align="end">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  icon={<ShieldIcon weight={image.protected ? 'fill' : 'regular'} />}
+                  onClick={() => void collection.protect(!image.protected, [image])}
+                >
+                  {image.protected ? retention[locale].remove : retention[locale].label}
+                </Button>
               </DataRow>
               <DataRow label={i.resolution}>
                 {image.width} × {image.height}

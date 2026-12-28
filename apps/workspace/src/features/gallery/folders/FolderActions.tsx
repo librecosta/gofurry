@@ -1,3 +1,5 @@
+import { ShieldIcon } from '@phosphor-icons/react/dist/csr/Shield'
+import { retention } from '../protection'
 import { useRef, type MouseEvent, type ReactNode } from 'react'
 import { DotsThreeIcon } from '@phosphor-icons/react/dist/csr/DotsThree'
 import { IconButton } from '../../../ui/actions/Actions'
@@ -104,6 +106,18 @@ export function commands(props: FolderProps, place: Place, folder?: Folder) {
             />
             {step(-1)}
             {step(1)}
+            <MenuSeparator />
+            <MenuItem
+              label={retention[locale].folder}
+              disabled={disabled}
+              icon={<ShieldIcon />}
+              onClick={() => void gallery.protect(true, [], [folder.id])}
+            />
+            <MenuItem
+              label={retention[locale].unfolder}
+              disabled={disabled}
+              onClick={() => void gallery.protect(false, [], [folder.id])}
+            />
           </>
         )}
         <MenuItem

@@ -1,3 +1,5 @@
+import { Checkbox } from '../../../ui/choices/Choices'
+import { retention } from '../protection'
 import { useEffect, useId, useState, type RefObject } from 'react'
 import { FunnelSimpleIcon } from '@phosphor-icons/react/dist/csr/FunnelSimple'
 import { request } from '@gofurry/account/client'
@@ -94,6 +96,15 @@ export function activeFilters({ collection, locale }: CollectionProps) {
     })
   return [
     ...items,
+    ...(filters.protected
+      ? [
+          {
+            id: 'protected',
+            label: retention[locale].only,
+            removeLabel: text.removeFilter(retention[locale].only),
+          },
+        ]
+      : []),
     ...filters.tags.map(id => {
       const label = library.tags.find(row => row.id === id)?.name ?? text.tags
       return { id, label, removeLabel: text.removeFilter(label) }
@@ -223,6 +234,11 @@ export function FilterPanel({
             { value: '', label: text.formats },
             ...formats.map(type => ({ value: 'image/' + type, label: type.toUpperCase() })),
           ]}
+        />
+        <Checkbox
+          label={retention[locale].only}
+          checked={!!draft.protected}
+          onCheckedChange={v => set({ ...draft, protected: v ? 'true' : '' })}
         />
         <MultiSelect
           label={text.tags}

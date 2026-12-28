@@ -18,12 +18,13 @@ Use the [account contract](accounts.md#browser-contract) under `/api/v1/gallery`
 | GET | `/images/{id}/access?variant=preview` | `{url, expires_at}` for thumbnail, preview or original. Add `&disposition=download` only for original. |
 | GET | `/images/options?field=author&q=…` | Up to 50 distinct `values` from this account. Choose `author` or `host`. Omit `q` for the first suggestions. |
 | PATCH | `/images/{id}` | Change any of `folder_id` (null for root), `source_url`, `author_name` and `tag_ids`. Metadata edits return the saved fields and `updated_at`. A folder-only move returns 204. |
+| POST | `/images/protection` | Set `protected` for the union of `image_ids` and recursive `folder_ids`. Returns `changed` and the `updated_at` timestamp of changed rows. |
 | POST | `/images/batch` | Apply one action to 1–100 unique `image_ids` atomically. Returns 204. |
 | GET, POST | `/tags` | Read `{tags}` or create with `{name}`. Each tag has an ID, name and timestamps. |
 | PATCH, DELETE | `/tags/{id}` | Rename with `{name}` or delete with no body. Writes return the saved tag or 204 on deletion. |
-| DELETE | `/images/{id}` | Empty body. Returns 204 after logical deletion. Repeated deletion returns 404. |
-| GET | `/storage` | `limit_bytes`, `used_bytes`, `reserved_bytes`, `available_bytes` as integers. Add `summary=true` for resource totals. |
-| POST | `/uploads` | 200 with `status: pending`, `upload_id`, `image_id`, `expires_at`, `confirm_before`, `upload_url`, `upload_tokens` keyed by variant and the updated `storage` |
+| DELETE | `/images/{id}` | Empty body. Supply `expected_updated_at` in the query to reject stale confirmations. Returns 204 after removal. Repeated deletion returns 404. |
+| GET | `/storage` | `limit_bytes`, `used_bytes`, `reserved_bytes`, `available_bytes` as integers. Also returns the weekly snapshot, `next_reset` and nullable `over_since`. Add `summary=true` for resource totals and `protected_bytes`, `protected_files`, `protected_limit`. |
+| POST | `/uploads` | 200 with `status: pending`, `upload_id`, `image_id`, `content_id`, `expires_at`, `confirm_before`, `upload_url`, `upload_tokens` keyed by variant and the updated `storage` |
 | GET | `/uploads/{id}` | IDs, status, original destination, filename, source, resource manifest and deadlines including `issued_at`. No tokens or deadline extension. |
 | POST | `/uploads/{id}/complete` | Send `{"receipts":{"original":"…","thumbnail":"…","preview":"…"}}`. Returns `status: confirmed`, upload, image and folder IDs. |
 | DELETE | `/uploads/{id}` | Empty body. 204 for pending, cancelled or expired. A confirmed upload returns 409 `upload_confirmed`. |
@@ -42,6 +43,7 @@ Omit `folder` for all images, use `folder=root` for unfiled images or `folder=<u
 
 - `tags` takes up to 20 comma-separated, distinct tag UUIDs. Every tag must match.
 - `author` matches a full case-folded name. `host` matches the lowercased hostname including subdomains, without port or trailing dot. The [migration](../services/api/migrations/202612260001_gallery_organization.sql) generates this column for existing rows and every source change. No URL is fetched.
+- `protected=true` restricts results and totals to protected images. Omit it for both states. It participates in cursor scope.
 - `mime` matches the original image MIME. `orientation` is `landscape`, `portrait` or `square` from display dimensions.
 
 Choose `sort=newest`, `oldest`, `name_asc`, `name_desc`, `size_asc` or `size_desc`. Each keyset uses creation time, folded filename or original bytes, then ID in the same direction. Keep the same account, scope, filters, order and page size for the signed cursor. An invalid cursor returns 400. The list fetches tag associations once per page.
@@ -61,7 +63,7 @@ POST the vector's `request` object as JSON. Supply `original_filename` (a basena
 
 ## Resources and accounting
 
-The [migration](../services/api/migrations/202612230003_gallery_storage.sql) stores a server-built JSONB manifest on each intent and confirmed image. Original SHA-256 and billing bytes are generated from the manifest. UUIDv7 image IDs and keys remain stable across folder moves. The composite owner and folder constraint forbids foreign destinations. Keys use `gallery/{account_id}/{image_id}/` plus the filename below.
+The [migration](../services/api/migrations/202612230003_gallery_storage.sql) stores a server-built JSONB manifest on each intent and confirmed image. Original SHA-256 and billing bytes are generated from the manifest. The API addresses an image by logical `image_id`. A separate UUIDv7 `content_id` identifies its current immutable object set. The confirmed intent, image and cleanup job refer to that physical ID. Both IDs survive folder moves. The [account storage migration](../services/api/migrations/202612280002_account_storage.sql) uses the existing image UUID as the content ID for every legacy manifest and cleanup job, preserving keys and issued grants. The composite owner and folder constraint forbids foreign destinations. Keys use `gallery/{account_id}/{content_id}/` plus the filename below.
 
 | Variant | Filename | [Limits](../services/api/internal/gallery/resources.go) |
 | --- | --- | --- |
@@ -69,9 +71,28 @@ The [migration](../services/api/migrations/202612230003_gallery_storage.sql) sto
 | thumbnail | `thumbnail.webp` | Static WebP, longest side min(original longest side, 480), at most 1 MiB. |
 | preview | `preview.webp` | Static WebP, longest side min(original longest side, 1920), at most 8 MiB. |
 
-Scale both axes proportionally without enlargement. The short edge permits floor or ceiling rounding to a positive pixel count. Only original bytes count. The [effective tier policy](../services/api/internal/account/membership/membership.go) gives Free 100 MB, Go 2 GB, Plus 10 GB and Pro 50 GB in decimal units.
+Scale both axes proportionally without enlargement. The short edge permits floor or ceiling rounding to a positive pixel count. Only original bytes count toward account capacity. Derivatives and references do not add usage.
 
-The account lifecycle lock serializes expiry, same-owner hash checks, quota checks and writes. Available bytes are clamped to zero after subtracting used and reserved bytes. A downgrade preserves images and existing grants. It never blocks future reads, downloads or deletion. The first pending insert creates `user_storage` lazily. A database trigger charges the reservation and releases it on a single terminal transition. A confirmed transition also adds the same amount to usage. An accounting failure rolls back the transaction.
+### Account storage
+
+The database view `storage_policy` defines the byte and file limits for the [product tier](accounts.md#membership). Decimal units apply to all account limits. One GB is 1,000,000,000 bytes. The image processor retains its separate MiB limits.
+
+| Tier | Storage | Upload per UTC week | Files per UTC week |
+| --- | ---: | ---: | ---: |
+| Free | 2 GB | 10 GB | 2,000 |
+| Go | 15 GB | 75 GB | 10,000 |
+| Plus | 50 GB | 250 GB | 30,000 |
+| Pro | 100 GB | 500 GB | 50,000 |
+
+The lifecycle lock serializes expiry, duplicate detection, admission, protection and changes to usage for one owner. The first reservation creates `user_storage`. Available space is the nonnegative balance after subtracting used and reserved bytes. Pending grants reserve storage until a terminal transition. Only grants reserved this week contribute to this week's `pending_bytes` and `pending_files`. The API reports `weekly_bytes` and `weekly_files` as limits and `uploaded_bytes` and `uploaded_files` as confirmed usage. `next_reset` is the next Monday at 00:00 UTC.
+
+Confirmation checks the current locked tier and both budgets again, excluding the intent's own reservations. A grant crossing Monday must fit the new week. One statement publishes the image and charges its confirmation week atomically. Earlier counters read as zero and roll over on the next confirmation. Cancellation and expiry release reservations. A refusal for `storage_limit`, `weekly_bytes_limit` or `weekly_files_limit` commits cancellation and cleanup before returning 409. Retrying a confirmation or uploading a duplicate never charges twice. Deletion releases storage without refunding weekly usage. Migration preserves used bytes and pending reservations and starts confirmed weekly usage at zero.
+
+### Protection and overage
+
+All tiers can protect up to 2 GB within used storage. Send 1–100 explicit IDs in total. Folder targets include all current descendants once, even for overlapping selections. New children do not inherit protection. For direct image updates, optional `expected_updated_at` covers all explicit images as in batch requests. A 409 `protected_limit` reports `limit_bytes`, `used_bytes` and additional `required_bytes`. No partial change is applied. Removing protection or permanently deleting the image frees its protection usage. A future reversible deletion must retain that usage and a content change must recheck the byte difference.
+
+Only used bytes above the current limit open a continuous overage. Restoring capacity closes the episode. Changes to tier or usage and a maintenance reconciliation preserve the first start time. Outstanding obligations for days 0, 90, 150, 173, 180, 203 and 209 apply only to open episodes. There is no notification delivery or automatic removal. The 180-day grace period and following 30 days reserve a future review boundary only. Reads, downloads, organization, protection and deletion remain available.
 
 The account limiter permits 120 starts per rolling minute including rejected requests. Under the account lock, issuance also requires fewer than eight pending grants and fewer than 60 issuances in the preceding 63 seconds (including cancellations and the issuance clock allowance). Excess requests return 429 `upload_rate_limit`.
 
@@ -80,7 +101,7 @@ The account limiter permits 120 starts per rolling minute including rejected req
 Send three binary PUTs to the API-provided `/v1/uploads/gallery` URL on the configured Edge origin. Each uses the exact resource Content-Type and one `Authorization: Bearer <token>` without cookies. The [API signer](../services/api/internal/gallery/authorization.go) and [independent JavaScript test](../services/edge/tests/gallery.test.mjs) use this exact ASCII payload.
 
 ```text
-v1.gallery-upload.{environment}.{upload_id}.{image_id}.{account_id}.{variant}.{base64url(key)}.{mime}.{bytes}.{width}.{height}.{sha256}.{issued}.{expires}
+v1.gallery-upload.{environment}.{upload_id}.{content_id}.{account_id}.{variant}.{base64url(key)}.{mime}.{bytes}.{width}.{height}.{sha256}.{issued}.{expires}
 ```
 
 Append a dot and the unpadded base64url HMAC-SHA256 of the payload. IDs are canonical lowercase UUIDv7. Integers are unsigned decimal without leading zeros. The key field encodes the UTF-8 object path. Validate purpose, environment, exact variant and regenerated key, MAC and every claim. Never accept Avatar grants, receipts or a client-selected destination. Unix seconds use `issued <= now < expires`. Issuance starts two seconds before the API's current whole second, as for avatars. Upload expires at issuance plus 900 seconds. Confirmation must finish before issuance plus 1,800 seconds. API timestamps are UTC RFC 3339.
@@ -93,10 +114,10 @@ Retry checks the intent first. Successful receipts stay in memory while the fail
 
 ## Private reads
 
-[The API](../services/api/internal/gallery/images.go) checks the active session, owner and confirmed storage provenance. [Edge](../services/edge/src/read.ts) accepts GET or HEAD at `/v1/gallery/{image_id}/{variant}?token=…`. The bearer token uses the environment's Gallery key and the same MAC encoding as uploads over this ASCII payload.
+[The API](../services/api/internal/gallery/images.go) checks the active session, owner and confirmed storage provenance. [Edge](../services/edge/src/read.ts) accepts GET or HEAD at `/v1/gallery/{content_id}/{variant}?token=…`. The bearer token uses the environment's Gallery key and the same MAC encoding as uploads over this ASCII payload.
 
 ```text
-v1.gallery-read.{environment}.{account_id}.{image_id}.{variant}.{mode}.{base64url(key)}.{mime}.{bytes}.{sha256}.{filename}.{issued}.{expires}.{nonce}
+v1.gallery-read.{environment}.{account_id}.{content_id}.{variant}.{mode}.{base64url(key)}.{mime}.{bytes}.{sha256}.{filename}.{issued}.{expires}.{nonce}
 ```
 
 Mode is `inline` with filename `-`, or `download` for originals with a base64url UTF-8 filename. A random nonce separates independent issuances. Edge verifies the MAC and route, regenerates the key, checks R2 metadata and streams the object. Original downloads use attachment disposition with an encoded Unicode filename. Original GET supports one byte range including suffixes (206 with Content-Range). Unsatisfiable or multiple ranges return 416. If-Range falls back to the full representation. Invalid or expired tokens return 403, missing objects 404 and storage failures 5xx.
@@ -116,6 +137,6 @@ Recovery blocks access and preserves images. Final disposition queues all remain
 
 ## Configuration and checks
 
-Apply migrations and refresh runtime grants. Use the [API example](../config.example.yaml) with a private bucket credential limited to the correct environment and no public URL. The Worker uses only its `GALLERY` binding, pointing to `gofurry-user-private-dev` in development and `gofurry-user-private` in production. Keep buckets private. Use an independent random 32-byte unpadded base64url value for `gallery.upload_signing_key` and the matching Worker secret `GALLERY_SIGNING_KEY`. Keep the existing Avatar key and exact comma-separated `ALLOWED_ORIGINS` in ignored `services/edge/.dev.vars.development`. Verify the Wrangler account and bindings before an authorized `task deploy:edge:dev`.
+Drain API writers and maintenance before upgrading the database. Apply the forward migration, refresh runtime grants and start the matching API before serving the updated Workspace. Do not mix old and new database clients. Edge v1 keeps the same UUID slot and key layout for both old and new content. No bucket rewrite or signing key rotation is needed. Use the [API example](../config.example.yaml) with a private bucket credential limited to the correct environment and no public URL. The Worker uses only its `GALLERY` binding, pointing to `gofurry-user-private-dev` in development and `gofurry-user-private` in production. Keep buckets private. Use an independent random 32-byte unpadded base64url value for `gallery.upload_signing_key` and the matching Worker secret `GALLERY_SIGNING_KEY`. Keep the existing Avatar key and exact comma-separated `ALLOWED_ORIGINS` in ignored `services/edge/.dev.vars.development`. Verify the Wrangler account and bindings before an authorized `task deploy:edge:dev`.
 
 Run `task check:edge` for workerd with simulated R2, then build Web and run `pnpm --filter @gofurry/web exec playwright test images.spec.ts uploads.spec.ts folders.spec.ts workspace.spec.ts`. From `services/api`, run `go test -race -count=1 -tags=integration ./internal/account -args -account-config <absolute-test-yaml>` against migrated, disposable loopback PostgreSQL and Redis. For cloud verification use an isolated development account, check hashes and usage after confirmation, then verify disposition of only the generated test keys.

@@ -148,7 +148,7 @@ type CurrentGameAssetMigration struct {
 }
 
 type GalleryCleanup struct {
-	ImageID      uuid.UUID          `json:"image_id"`
+	ContentID    uuid.UUID          `json:"content_id"`
 	UserID       uuid.UUID          `json:"user_id"`
 	Environment  string             `json:"environment"`
 	OriginalMime string             `json:"original_mime"`
@@ -180,6 +180,8 @@ type GalleryImage struct {
 	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
 	AuthorName       pgtype.Text        `json:"author_name"`
 	SourceHost       pgtype.Text        `json:"source_host"`
+	ContentID        uuid.UUID          `json:"content_id"`
+	Protected        bool               `json:"protected"`
 }
 
 type GalleryImageTag struct {
@@ -213,6 +215,8 @@ type GalleryUpload struct {
 	ExpiresAt        pgtype.Timestamptz `json:"expires_at"`
 	ConfirmBefore    pgtype.Timestamptz `json:"confirm_before"`
 	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
+	ContentID        uuid.UUID          `json:"content_id"`
+	ReservedWeek     pgtype.Timestamptz `json:"reserved_week"`
 }
 
 type Game struct {
@@ -1223,6 +1227,26 @@ type SteamInitialFact struct {
 	Normalizer    int32              `json:"normalizer"`
 }
 
+type StorageOverage struct {
+	ID        uuid.UUID          `json:"id"`
+	UserID    uuid.UUID          `json:"user_id"`
+	StartedAt pgtype.Timestamptz `json:"started_at"`
+	EndedAt   pgtype.Timestamptz `json:"ended_at"`
+}
+
+type StoragePolicy struct {
+	Tier        string `json:"tier"`
+	LimitBytes  int64  `json:"limit_bytes"`
+	WeeklyBytes int64  `json:"weekly_bytes"`
+	WeeklyFiles int64  `json:"weekly_files"`
+}
+
+type StorageReminder struct {
+	EpisodeID uuid.UUID          `json:"episode_id"`
+	DayNumber int16              `json:"day_number"`
+	DueAt     pgtype.Timestamptz `json:"due_at"`
+}
+
 type TaxonomyConversion struct {
 	OldCode    string `json:"old_code"`
 	Code       string `json:"code"`
@@ -1258,6 +1282,9 @@ type UserStorage struct {
 	UsedBytes     int64              `json:"used_bytes"`
 	ReservedBytes int64              `json:"reserved_bytes"`
 	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
+	UploadWeek    pgtype.Timestamptz `json:"upload_week"`
+	UploadedBytes int64              `json:"uploaded_bytes"`
+	UploadedFiles int64              `json:"uploaded_files"`
 }
 
 type WallpaperAuditLog struct {
