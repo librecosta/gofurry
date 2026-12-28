@@ -1,3 +1,5 @@
+import { NotificationBell } from '@gofurry/account/notifications'
+import '@gofurry/account/notifications.css'
 import { useId, useState } from 'react'
 import type { useCurrentAccount } from '@gofurry/account'
 import { write } from '@gofurry/account/client'
@@ -187,7 +189,8 @@ export function useAccountMenu({
     }
   }
   return (
-    <div>
+    <div className={styles.userControls}>
+      <NotificationBell workspace key={profile.session_tag} locale={locale} session={profile.session_tag} />
       <AccountMenu
         preferences={preferences}
         name={displayName(profile, locale)}

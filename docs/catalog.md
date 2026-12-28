@@ -10,6 +10,26 @@ A published site can stop operating. Keep eligible profiles and historical yearb
 
 Game profiles combine reviewed localizations and channels with [source facts](collection.md) and [published media](game-unified-asset-library.md). Collections resolve eligible members from rules and editorial choices. Timeline and editorial order use the same visible members. Preserve date precision, the UTC snapshot and stable tie breakers. Keep release claims, observed availability and first publication distinct.
 
+## Official publications
+
+The built-in `gofurry` publisher has no login or UID. Only the management
+gateway edits announcements, standalone articles and notices. Each save
+checks the revision and invalidates any pending schedule. The public snapshot
+changes atomically on release. The first release reserves the slug permanently.
+The account maintenance tick drains due publications in locked batches.
+Versioned dispatch, operator receipts and the notification fact commit together.
+The management preview and public snapshot use the same server renderer.
+Version 1 accepts bounded structured text, HTTP(S) links and managed public
+WebP keys. Both drafts and published snapshots protect referenced media.
+
+Main reads `/api/v1/announcements` through its authenticated SSR catalog client.
+The list contains announcements only. Direct detail uses `slug` and serves
+either `/announcements/{slug}` or `/articles/{slug}` with optional `/zh`.
+Missing translations redirect to an available locale. Only live languages
+enter the sitemap. Private notices have no public route. Recalling a linked
+notice leaves the public version intact. Withdrawing a public version removes
+its link from the inbox while retaining the sent summary.
+
 ## Store prices and ordering
 
 The Main `gf-main-store` cookie holds `auto` or a supported Steam store code. SSR and the Web relays derive the same ordered `regions` query from [markets](../apps/web/src/games/markets.ts). Chinese uses CN → HK → US and English uses US → DE → JP. A pinned store or a directory `market` selects only that store. A page selection takes precedence. Omitted `regions` preserves the API's configured store. Only Web preferences use the cookie. Do not add it to canonical links.

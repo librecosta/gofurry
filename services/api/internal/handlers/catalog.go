@@ -41,3 +41,10 @@ func catalogResponse(c fiber.Ctx, result any, err error) error {
 		return fiber.ErrServiceUnavailable
 	}
 }
+
+func Announcements(service *catalog.Service) fiber.Handler {
+	return func(c fiber.Ctx) error {
+		data, err := service.Announcements(c.Context(), c.Query("slug"), fiber.Query[int](c, "page", 1))
+		return catalogResponse(c, data, err)
+	}
+}

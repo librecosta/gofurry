@@ -1,3 +1,4 @@
+import { NotificationSettings } from '../inbox'
 import { useRef, useState, type RefObject } from 'react'
 import { ArrowUpRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowUpRight'
 import { PencilSimpleIcon } from '@phosphor-icons/react/dist/ssr/PencilSimple'
@@ -91,6 +92,7 @@ export function PersonalCentre(props: Props) {
     {state.kind === 'signed' && <>
       <ProfileCard key={state.profile.uid} profile={state.profile} locale={locale} onRename={props.onRename}
         avatar={avatar} onAvatar={props.onAvatar} onRestore={() => ask('restore', avatar.current)} />
+      <NotificationSettings />
       <div className={styles.actions}>
         <Button variant="secondary" onClick={event => ask('logout', event.currentTarget)}>{m.logout}</Button>
         <Button variant="ghost" className={styles.remove} onClick={event => ask('remove', event.currentTarget)}>{m.remove}</Button>

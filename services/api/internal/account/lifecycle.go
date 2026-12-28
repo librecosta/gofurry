@@ -234,7 +234,7 @@ func (s *Service) Run(ctx context.Context, log zerolog.Logger) {
 		}
 		cancel()
 		work, stop := context.WithTimeout(ctx, 20*time.Second)
-		if err := errors.Join(q.ExpireSessions(work), q.ReleaseFences(work), s.maintain(work), s.expireGallery(work), s.reconcileStorage(work), s.maintainRetention(work)); err != nil && ctx.Err() == nil {
+		if err := errors.Join(q.ExpireSessions(work), q.ReleaseFences(work), s.maintain(work), s.expireGallery(work), s.reconcileStorage(work), s.maintainRetention(work), q.MaintainPublications(work)); err != nil && ctx.Err() == nil {
 			log.Warn().Msg("account maintenance deferred")
 		}
 		stop()

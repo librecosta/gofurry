@@ -1,0 +1,20 @@
+import { expect, test } from '@playwright/test'
+
+test('announcement SSR and indexing use only the available released language', async ({ request, page }) => {
+  const response = await request.get('/zh/announcements/release')
+  expect(response.status()).toBe(200)
+  const html = await response.text()
+  expect(html).toContain('<h2>服务时间</h2>')
+  expect(html).toContain('GoFurry 官方')
+  expect(html).toContain('维护时间说明')
+  expect((await request.get('/announcements/not-live')).status()).toBe(404)
+  await page.goto('/announcements/release')
+  await expect(page).toHaveURL(/\/zh\/announcements\/release$/)
+  await expect(page.locator('link[rel=canonical]')).toHaveAttribute('href', /\/zh\/announcements\/release$/)
+  await expect(page.locator('link[hreflang=en]')).toHaveCount(0)
+  await expect(page.locator('meta[property="og:title"]')).toHaveAttribute('content', /上线公告/)
+  const sitemap = await (await request.get('/sitemap.xml')).text()
+  expect(sitemap).toContain('/zh/announcements/release')
+  expect(sitemap).not.toContain('/notifications')
+  expect(sitemap).not.toContain('17560/announcements/release')
+})

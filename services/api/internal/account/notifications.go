@@ -1,0 +1,78 @@
+package account
+
+import (
+	"context"
+	"encoding/json/jsontext"
+	json "encoding/json/v2"
+	"slices"
+	"strconv"
+	"uuid"
+
+	"github.com/gofiber/fiber/v3"
+	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
+)
+
+// Notifications runs under the same session and lifecycle locks as other
+// private account operations. No client-supplied user identity is accepted.
+func Notifications(c fiber.Ctx, ctx context.Context, q *dbgen.Queries, owner uuid.UUID) (any, error) {
+	invalid := fiber.NewError(400, "invalid_notification_request")
+	if c.Method() == "GET" {
+		before, err := strconv.ParseInt(c.Query("before", "0"), 10, 64)
+		filter := c.Query("filter", "all")
+		if err != nil || before < 0 || !slices.Contains([]string{"all", "system", "official", "unread"}, filter) {
+			return nil, invalid
+		}
+		p := dbgen.InboxPageParams{Owner: owner, FilterBy: filter, BeforeNumber: before, PageSize: int32(20)}
+		switch c.Query("view", "list") {
+		case "summary":
+			p.PageSize = int32(0)
+		case "recent":
+			p.PageSize = int32(6)
+		case "detail":
+			id, err := uuid.Parse(c.Query("id"))
+			if err != nil {
+				return nil, invalid
+			}
+			p.Detail = &id
+			p.PageSize = int32(1)
+		case "list":
+		default:
+			return nil, invalid
+		}
+		b, err := q.InboxPage(ctx, p)
+		return jsontext.Value(b), err
+	}
+	var req struct {
+		Action        string      `json:"action"`
+		IDs           []uuid.UUID `json:"ids"`
+		Through       int64       `json:"through"`
+		Announcements *bool       `json:"announcements"`
+		Updates       *bool       `json:"updates"`
+	}
+	if !c.Is("json") || len(c.Body()) > 8192 || json.Unmarshal(c.Body(), &req, json.RejectUnknownMembers(true)) != nil {
+		return nil, invalid
+	}
+	if req.Action == "preferences" {
+		if req.Announcements == nil || req.Updates == nil {
+			return nil, invalid
+		}
+		return nil, q.SetInboxPreferences(ctx, dbgen.SetInboxPreferencesParams{Owner: owner, Announcements: *req.Announcements, Updates: *req.Updates})
+	}
+	switch req.Action {
+	case "read", "delete":
+		if len(req.IDs) < 1 || len(req.IDs) > 100 || req.Through != 0 {
+			return nil, invalid
+		}
+	case "read_all":
+		if req.Through <= 0 || len(req.IDs) != 0 {
+			return nil, invalid
+		}
+	default:
+		return nil, invalid
+	}
+	n, err := q.ChangeInbox(ctx, dbgen.ChangeInboxParams{Owner: owner, Remove: req.Action == "delete", Ids: req.IDs, Through: req.Through})
+	if err == nil && len(req.IDs) > 0 && n != int64(len(req.IDs)) {
+		return nil, fiber.NewError(404, "notification_not_found")
+	}
+	return nil, err
+}

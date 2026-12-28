@@ -10,6 +10,7 @@ import { validYear, yearbookPath } from '../yearbook/path'
 const sitemapPath = '/sitemap.xml'
 const locales = ['en', 'zh'] as const
 const pagePaths = [
+  '/announcements',
   '/',
   ...Object.values(channelDestinations).flatMap(channel => channel.items.map(item => item.path)
     .filter(path => !path.endsWith('/yearbook'))),
@@ -19,7 +20,8 @@ const cache = 'public, max-age=0, must-revalidate'
 const unavailable = () => new Response('Service unavailable\n', { status: 503, headers: { 'Cache-Control': 'no-store' } })
 
 type Entry = { kind: string; public_id: string; slug: string; locale: Locale; year?: number; modified_at?: string }
-type Catalog = { entries: Entry[]; sites_years: number[]; games_years: number[] }
+type Publication = { kind: 'article' | 'announcement'; slug: string; languages: Locale[]; updated_at: string }
+type Catalog = { publications: { items: Publication[] }; entries: Entry[]; sites_years: number[]; games_years: number[] }
 
 function entryPath(entry: Entry) {
   if (!locales.includes(entry.locale) || typeof entry.public_id !== 'string' || !isPublicID(entry.public_id) ||
@@ -69,6 +71,14 @@ export async function sitemapResponse(request: Request) {
     for (const entry of data.entries) {
       const modified = entry.modified_at ? new Date(entry.modified_at).toISOString() : undefined
       entries.set(entryPath(entry), modified)
+    }
+    for (const item of data.publications.items) {
+      if (!publicSlug.test(item.slug) || !['article', 'announcement'].includes(item.kind)) return unavailable()
+      const path = (item.kind === 'article' ? '/articles/' : '/announcements/') + item.slug
+      for (const locale of item.languages) {
+        if (!locales.includes(locale)) return unavailable()
+        entries.set(localizedPath(path, locale), new Date(item.updated_at).toISOString())
+      }
     }
     if (entries.size > 50_000) return unavailable()
     const rows = Array.from(entries, ([path, modified]) => {

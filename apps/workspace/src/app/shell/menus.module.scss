@@ -76,3 +76,5 @@
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-float);
 }
+
+.userControls { display: flex; align-items: center; gap: 8px; }

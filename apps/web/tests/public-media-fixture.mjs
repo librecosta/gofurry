@@ -62,6 +62,21 @@ createServer((request, response) => {
   response.setHeader('X-GoFurry-Content-Mode', 'SFW')
   response.setHeader('Content-Type', 'application/json')
   if (url.pathname === '/readyz') { response.end('{}'); return }
+  if (url.pathname === '/api/v1/announcements' || url.pathname === '/api/v1/catalog/sitemap') {
+    const slug = url.searchParams.get('slug')
+    const years = [new Date().getUTCFullYear()]
+    const publication = {
+      slug: 'release', kind: 'announcement', languages: ['zh'], published_at: '2026-01-01T00:00:00Z',
+      updated_at: '2026-02-02T00:00:00Z', priority: 'important', category: '维护', tags: ['产品'],
+      texts: { zh: { title: '上线公告', summary: '服务范围', seo_description: '维护时间说明',
+        html: slug ? '<h2>服务时间</h2><p>公开正文</p>' : undefined } },
+    }
+    const data = { publisher: { id: 'gofurry', zh: 'GoFurry 官方', en: 'GoFurry Official' },
+      items: slug && slug !== publication.slug ? [] : [publication], more: false }
+    response.end(JSON.stringify(url.pathname.endsWith('sitemap')
+      ? { entries: [], sites_years: years, games_years: years, publications: data } : data))
+    return
+  }
   if (url.pathname === '/api/v1/games/directory') {
     const games = Array.from({ length: 36 }, (_, i) => ({
       public_id: i === 31 ? 'p000000000000001' : 'p' + String(i + 10).padStart(15, '0'),

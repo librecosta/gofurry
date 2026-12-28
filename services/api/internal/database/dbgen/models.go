@@ -772,6 +772,54 @@ type HomepageEditorial struct {
 	GameInterests []string `json:"game_interests"`
 }
 
+type InboxArchiveCount struct {
+	Event   uuid.UUID `json:"event"`
+	Readers int64     `json:"readers"`
+}
+
+type InboxClock struct {
+	Singleton  bool  `json:"singleton"`
+	LastNumber int64 `json:"last_number"`
+}
+
+type InboxEvent struct {
+	ID          uuid.UUID          `json:"id"`
+	Number      int64              `json:"number"`
+	Topic       string             `json:"topic"`
+	Priority    string             `json:"priority"`
+	Entry       pgtype.Text        `json:"entry"`
+	Version     pgtype.Int8        `json:"version"`
+	Episode     *uuid.UUID         `json:"episode"`
+	DayNumber   pgtype.Int2        `json:"day_number"`
+	Owner       *uuid.UUID         `json:"owner"`
+	Tier        pgtype.Text        `json:"tier"`
+	Texts       []byte             `json:"texts"`
+	PublishedAt pgtype.Timestamptz `json:"published_at"`
+	ExpiresAt   pgtype.Timestamptz `json:"expires_at"`
+	WithdrawnAt pgtype.Timestamptz `json:"withdrawn_at"`
+	ResolvedAt  pgtype.Timestamptz `json:"resolved_at"`
+}
+
+type InboxMembership struct {
+	Owner       uuid.UUID   `json:"owner"`
+	Tier        string      `json:"tier"`
+	FirstNumber int64       `json:"first_number"`
+	LastNumber  pgtype.Int8 `json:"last_number"`
+}
+
+type InboxPreference struct {
+	Owner         uuid.UUID   `json:"owner"`
+	Announcements pgtype.Int8 `json:"announcements"`
+	Updates       pgtype.Int8 `json:"updates"`
+}
+
+type InboxState struct {
+	Owner     uuid.UUID          `json:"owner"`
+	Event     uuid.UUID          `json:"event"`
+	ReadAt    pgtype.Timestamptz `json:"read_at"`
+	DeletedAt pgtype.Timestamptz `json:"deleted_at"`
+}
+
 type ManagedGameImage struct {
 	ObjectKey       string    `json:"object_key"`
 	OwnerToken      uuid.UUID `json:"owner_token"`
@@ -826,6 +874,36 @@ type PublicGameEvent struct {
 	EndAt         pgtype.Timestamptz `json:"end_at"`
 	CoverKey      pgtype.Text        `json:"cover_key"`
 	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
+}
+
+type Publication struct {
+	ID           string             `json:"id"`
+	Kind         string             `json:"kind"`
+	Publisher    string             `json:"publisher"`
+	Revision     int64              `json:"revision"`
+	Draft        []byte             `json:"draft"`
+	DraftVersion int64              `json:"draft_version"`
+	Live         []byte             `json:"live"`
+	LiveVersion  pgtype.Int8        `json:"live_version"`
+	Slug         pgtype.Text        `json:"slug"`
+	FirstRelease pgtype.Timestamptz `json:"first_release"`
+	PublishedAt  pgtype.Timestamptz `json:"published_at"`
+	ScheduledAt  pgtype.Timestamptz `json:"scheduled_at"`
+	Notify       bool               `json:"notify"`
+	Actor        uuid.UUID          `json:"actor"`
+	State        string             `json:"state"`
+	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt    pgtype.Timestamptz `json:"updated_at"`
+}
+
+type PublicationAction struct {
+	ID         uuid.UUID          `json:"id"`
+	Entry      string             `json:"entry"`
+	Actor      uuid.UUID          `json:"actor"`
+	Action     string             `json:"action"`
+	Version    int64              `json:"version"`
+	Audience   pgtype.Text        `json:"audience"`
+	OccurredAt pgtype.Timestamptz `json:"occurred_at"`
 }
 
 type Site struct {

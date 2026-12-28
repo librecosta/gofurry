@@ -4,11 +4,13 @@
   "type": "module",
   "exports": {
     ".": "./current.ts",
+    "./notifications": "./notifications.tsx",
+    "./notifications.css": "./notifications.css",
     "./client": "./client.ts",
     "./avatar": "./avatar.tsx",
     "./profile": "./profile.ts",
     "./request-signal": "./request-signal.ts"
   },
-  "peerDependencies": { "react": "19.3.1" },
+  "peerDependencies": { "@base-ui/react": "1.9.0", "@phosphor-icons/react": "2.1.10", "react": "19.3.1" },
   "devDependencies": { "@types/react": "19.3.3" }
 }

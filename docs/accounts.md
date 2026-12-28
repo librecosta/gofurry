@@ -40,6 +40,31 @@ Main reads the profile after hydration. Start and [Workspace](workspace.md) use 
 
 [Workspace folders](workspace.md#gallery-and-folders) and [gallery uploads](gallery-storage.md) use the same session and lifecycle checks. They require an active product account outside the closure grace period.
 
+## Private notifications
+
+Main, Start and Workspace use the product session for `GET /api/v1/me/notifications`.
+The summary returns an unread flag and the last committed publication number.
+The bell requests `view=recent` on open. The center uses `view=list` with
+`filter=all|unread|system|official` and an exclusive `before` number, or
+`view=detail&id=…`. Responses are private and never cached. Main renders
+the signed-in list after hydration at `/notifications` and `/zh/notifications`.
+Account checks on visibility and focus do not refresh an unchanged inbox.
+
+Send `read` or `delete` with up to 100 IDs to the same endpoint by POST.
+`read_all` uses `through` from the displayed snapshot. Deliveries and membership
+changes serialize on `inbox_clock`. Global notices include new accounts,
+tier notices use the membership interval at publication, and UID dispatch
+binds to the product account. Each reader has separate sparse state. Account
+removal cascades to personal state, preferences and direct deliveries.
+
+`preferences` saves `announcements` and `updates` together. Disabling hides
+that topic, and enabling it starts after the current publication number.
+Storage obligations remain visible regardless of either switch. Deleting
+an inbox item has no effect on the underlying obligation or another reader.
+Ordinary and important system notice retention targets are 180 and 365
+days. The current producer is a critical storage event with its own
+resolution window. Official messages follow the operator's optional end time.
+
 ## Membership
 
 Every signed-in profile, including `GET /api/v1/me` and display name updates, includes `"membership":{"product_tier":"free","ecosystem_tier":"none","effective_tier":"free"}`. Guests and accounts awaiting recovery have no membership in the response.

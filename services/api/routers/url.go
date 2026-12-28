@@ -23,6 +23,8 @@ func RegisterAccounts(app *fiber.App, s *account.Service, config *platform.Galle
 	app.Get(account.CallbackPath, private, s.Callback)
 	app.Post("/api/v1/auth/logout", private, s.Logout)
 	app.Get("/api/v1/me", private, s.Me)
+	app.Get("/api/v1/me/notifications", private, s.WithUser(account.Notifications))
+	app.Post("/api/v1/me/notifications", private, s.WithUser(account.Notifications))
 	app.Patch("/api/v1/me/display-name", private, s.Rename)
 	app.Post("/api/v1/me/closure", private, s.Closure)
 	app.Post("/api/v1/me/avatar/uploads", private, s.Avatar)
@@ -72,6 +74,7 @@ func registerURLs(v1 fiber.Router, visibility, backgrounds, suggestions, locatio
 	}
 	admit, visitor, capacity := middleware.PublicReadLimit(shared, "sitemap", webReadToken, logger)
 	v1.Get("/catalog/sitemap", admit, visitor, capacity, handlers.Sitemap(directory, market))
+	catalogGet("homepage-editorial")("/announcements", handlers.Announcements(directory))
 	sites, games := catalogGet("sites"), catalogGet("games")
 	sites("/sites/:publicID/yearbooks", handlers.Yearbooks(yearbooks))
 	sites("/sites/:publicID/yearbooks/:year", handlers.Yearbook(yearbooks))

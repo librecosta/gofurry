@@ -1,3 +1,5 @@
+import { NotificationBell } from '@gofurry/account/notifications'
+import '@gofurry/account/notifications.css'
 import { cx } from '../styles/classes'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link, useHydrated, useLocation } from '@tanstack/react-router'
@@ -198,6 +200,7 @@ export function GlobalHeader({ channel, account, ...preferences }: HeaderPrefere
         <a className={styles.start} href={localizedPath('/start', locale)} aria-label={copy.start}>
           <BrowsersIcon size={18} aria-hidden="true" /><span className={styles.startLabel}>{copy.start}</span>
         </a>
+        {account?.session && <NotificationBell locale={locale} key={account.session} session={account.session} />}
         {account?.profile ? <AccountMenu locale={locale} profile={account.profile} trigger={preferencesButton}
           triggerClass={styles.avatar} popupClass={overlays.surface} sideOffset={headerPopoverOffset}
           open={panel === 'account' || panel === 'preferences'} onOpenChange={open => {

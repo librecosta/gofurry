@@ -208,6 +208,7 @@ func (o *Operations) register(app *fiber.App) {
 	o.sites(g)
 	o.gameEvents(g)
 	o.games(g)
+	o.publications(g)
 	o.homepageEditorial(g)
 	o.gameOverviewEditorial(g)
 	o.gameAssets(g)

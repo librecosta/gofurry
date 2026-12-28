@@ -10,6 +10,7 @@ type Page = {
   description: string
   keywords: string[]
   cover?: string
+  coverAlt?: string
   collection?: boolean
   entity?: { '@type': 'WebSite' | 'VideoGame'; name: string; url?: string; gamePlatform?: string[] }
   breadcrumbs?: { label: string; href: string }[]
@@ -75,7 +76,7 @@ export function websiteMetadata(page: Page) {
   if (!languages.includes(locale)) return { ...excludedHead(title), links: alternates }
 
   const image = cover || origin + '/brand/gofurry-og.png'
-  const alt = cover && entity ? (locale === 'zh' ? entity.name + ' 封面' : entity.name + ' cover')
+  const alt = cover && page.coverAlt ? page.coverAlt : cover && entity ? (locale === 'zh' ? entity.name + ' 封面' : entity.name + ' cover')
     : locale === 'zh' ? 'GoFurry 图标与字标' : 'GoFurry symbol and wordmark'
   return {
     meta: [

@@ -32,6 +32,9 @@ UNION ALL
 SELECT DISTINCT r.key,'game_asset',g.public_id,g.slug FROM requested r
  JOIN game_asset_variants v ON v.object_key=r.key JOIN game_assets a ON a.id=v.asset_id JOIN games g ON g.id=a.game_id
 UNION ALL
+SELECT DISTINCT r.key,CASE WHEN p.kind='notice' THEN 'notice' ELSE 'publication' END,p.id,p.id
+ FROM requested r JOIN publications p ON (p.draft->'assets') ? r.key OR (p.live->'assets') ? r.key
+UNION ALL
 SELECT DISTINCT r.key,'game_draft_content',g.public_id,g.slug FROM requested r
  JOIN game_localizations l ON left(r.key,13)='games/images/' AND strpos(l.description,r.key)>0 JOIN games g ON g.id=l.game_id
 UNION ALL

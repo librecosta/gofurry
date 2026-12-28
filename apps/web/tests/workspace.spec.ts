@@ -297,7 +297,12 @@ test('desktop rail keeps its geometry and preference across routes, refresh and 
     expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(960)
   }
   await expect(button(page, 'User menu')).toBeVisible()
-  await expect(header.getByRole('button')).toHaveCount(1)
+  const notices = header.getByRole('button', { name: 'Notifications', exact: true })
+  const user = header.getByRole('button', { name: 'User menu', exact: true })
+  await expect(header.getByRole('button')).toHaveCount(2)
+  await expect(notices).toBeVisible()
+  await expect(user).toBeVisible()
+  expect((await notices.boundingBox())!.x).toBeLessThan((await user.boundingBox())!.x)
   await geometry(248)
   const before = await collapse.boundingBox()
   await collapse.click()

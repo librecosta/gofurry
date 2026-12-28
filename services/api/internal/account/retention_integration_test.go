@@ -204,6 +204,10 @@ func TestRetentionNotificationAndIndependentExpiry(t *testing.T) {
  count(email_sent_at) FROM storage_reminders r JOIN storage_overages o ON r.episode_id=o.id WHERE o.user_id=$1`, a.id).Scan(&total, &blocked, &sent); err != nil || total != 7 || blocked != 7 || sent != 0 {
 		t.Fatal("notification gate", total, blocked, sent, err)
 	}
+	a.execStorage(t, "INSERT INTO inbox_preferences(owner,announcements,updates) VALUES($1,NULL,NULL)")
+	if err := a.pool.QueryRow(t.Context(), `SELECT count(DISTINCT day_number),count(*) FROM inbox_visible($1) WHERE topic='storage' AND resolved_at IS NULL AND expires_at IS NULL`, a.id).Scan(&total, &blocked); err != nil || total != 7 || blocked != 7 {
+		t.Fatal("mandatory inbox nodes", total, blocked, err)
+	}
 	a.emptyTrash(t)
 	rows := a.call(t, "POST", manifest, `{"scope":"pending"}`, 200, "")
 	if rows.Count != 1 || rows.Items[0].ID != second.Image {
@@ -224,6 +228,9 @@ func TestRetentionNotificationAndIndependentExpiry(t *testing.T) {
 	if err := a.pool.QueryRow(t.Context(), `SELECT count(*) FROM storage_reminders r JOIN storage_overages o ON r.episode_id=o.id
  WHERE o.user_id=$1 AND r.cancelled_at IS NOT NULL AND r.retry_at IS NULL`, a.id).Scan(&total); err != nil || total != 7 {
 		t.Fatal("reminders not cancelled", err)
+	}
+	if err := a.pool.QueryRow(t.Context(), `SELECT count(*) FROM inbox_visible($1) WHERE topic='storage' AND expires_at=resolved_at+interval '4320 hours'`, a.id).Scan(&total); err != nil || total != 7 {
+		t.Fatal("resolved reminders", total, err)
 	}
 	a.call(t, "GET", "/images/"+second.Image+"/access?variant=original", "", 200, "")
 }

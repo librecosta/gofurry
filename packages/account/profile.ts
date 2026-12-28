@@ -23,6 +23,7 @@ export type AccountState = { kind: 'signed'; profile: Profile } | { kind: 'recov
   | { kind: 'guest' | 'expired' | 'checking' | 'error'; reason?: 'offline' | 'issuer' }
 
 export type AccountEntry = {
+  session?: string
   profile: Profile | null
   checking?: boolean
   retry?: boolean
