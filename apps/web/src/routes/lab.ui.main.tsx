@@ -8,8 +8,13 @@ export const Route = createFileRoute('/lab/ui/main')({
     const navigationPreview = section === 'feedback' && typeof search.navigationPreview === 'number' && Number.isSafeInteger(search.navigationPreview)
       ? search.navigationPreview : undefined
     const sample = section === 'account' && (search.sample === 'long' || search.sample === 'custom' || search.sample === 'guest') ? search.sample : undefined
-    const lang = section === 'account' && search.lang === 'en' ? 'en' as const : undefined
-    return { section, navigationPreview, sample, lang }
+    const compare = import.meta.env.DEV && section === 'theme-surface'
+    const lang = (section === 'account' || compare) && search.lang === 'en' ? 'en' as const : undefined
+    const scheme = compare ? (['a', 'b', 'c', 'd'] as const).find(id => id === search.scheme) : undefined
+    const mode = compare ? (['dark', 'system'] as const).find(id => id === search.mode) : undefined
+    const edge = compare ? (['line', 'shadow'] as const).find(id => id === search.edge) : undefined
+    const width = compare ? (['split', 'phone'] as const).find(id => id === search.width) : undefined
+    return { section, navigationPreview, sample, lang, scheme, mode, edge, width }
   },
   loaderDeps: ({ search }) => ({
     content: search.section === 'editorial' || search.section === 'media' || search.section === 'game-profile',

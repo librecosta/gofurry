@@ -28,6 +28,7 @@ test('Dev Galleries render one section on direct requests and fall back for inva
       ['/start/lab/ui/?section=overlays', 'overlays', 'Overlays'],
       ['/start/lab/ui/?section=invalid', 'foundation', 'Foundation'],
       ['/lab/ui/main?section=typography', 'typography', 'Typography'],
+      ['/lab/ui/main?section=theme-surface', 'theme-surface', 'Theme & Surface'],
       ['/lab/ui/main?section=inputs', 'inputs', 'Inputs'],
       ['/lab/ui/main?section=choices', 'choices', 'Choices'],
       ['/lab/ui/main?section=navigation', 'navigation', 'Navigation'],
@@ -52,6 +53,41 @@ test('Dev Galleries render one section on direct requests and fall back for inva
   } finally {
     await context.close()
   }
+})
+
+test('Main surface comparisons keep the same content and restore from a direct link', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/lab/ui/main?section=theme-surface&scheme=c&edge=line')
+  const preferences = page.getByRole('button', { name: '偏好设置' })
+  await expect(preferences).toBeEnabled()
+  await expect(page.getByRole('slider', { name: 'Page scroll progress' })).toHaveAttribute('data-compact-edge', 'true')
+  const preview = page.locator('[data-scheme]')
+  const field = page.getByRole('textbox', { name: '显示名称' })
+  const card = page.locator('[data-site-id]').first()
+  await expect(page.locator('#discovery')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+  await expect(page.locator('[data-context="structured"]')).toHaveCSS('background-color', 'rgb(245, 246, 248)')
+  await expect(card).toHaveCSS('box-shadow', /inset/)
+  await field.fill('Preview')
+  const y = await page.evaluate(() => scrollY)
+  expect(y).toBeGreaterThan(0)
+  await page.getByRole('radio', { name: 'D Subtle' }).click()
+  await page.getByRole('radio', { name: 'Dark' }).click()
+  await page.getByRole('radio', { name: 'Shadow' }).click()
+  await expect(card).toHaveCSS('background-color', 'rgb(29, 31, 34)')
+  await expect(card).toHaveCSS('box-shadow', /4px/)
+  await expect(field).toHaveValue('Preview')
+  expect(await page.evaluate(() => scrollY)).toBe(y)
+  await page.getByRole('radio', { name: 'Phone' }).click()
+  await expect(preview).toHaveCSS('width', '390px')
+  await page.reload()
+  await expect(preferences).toBeEnabled()
+  await expect(preview).toHaveAttribute('data-scheme', 'd')
+  await expect(preview).toHaveAttribute('data-edge', 'shadow')
+  await expect(preview).toHaveCSS('width', '390px')
+  await expect(page.locator('#reading')).toHaveCSS('background-color', 'rgb(21, 22, 24)')
+  await page.getByRole('radio', { name: 'Current' }).click()
+  await expect(card).toHaveCSS('box-shadow', 'none')
+  await expect(card).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
 })
 
 test('Gallery external warnings wrap long URLs and keep consent local to the example', async ({ page }) => {

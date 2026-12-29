@@ -32,8 +32,12 @@ export function Reading() {
       <SegmentedControl label="Example language" choices={languages} value={language} onChange={setLanguage} />
     </div>
     {view === 'components' ? <ReadingComponents language={language} sharingImage={sharingImage} />
-      : language === 'en' ? <EnglishArticle /> : <ChineseArticle />}
+      : <ReadingArticle language={language} />}
   </Specimen>
+}
+
+export function ReadingArticle({ language }: { language: 'zh' | 'en' }) {
+  return language === 'en' ? <EnglishArticle /> : <ChineseArticle />
 }
 
 function EnglishArticle() {
