@@ -254,7 +254,7 @@ func TestSupportLimitsAndOwnership(t *testing.T) {
 		t.Fatal(expired, e)
 	}
 	for _, asset := range expired {
-		if asset == files[0] {
+		if asset.ID == files[0] {
 			t.Fatal("committed file claimed for removal")
 		}
 	}
@@ -296,12 +296,36 @@ func TestSupportLimitsAndOwnership(t *testing.T) {
 		}
 	}
 	retire("closed", "719 hours", false)
+	// While the owner reopens a ticket the sweep must skip its row, even
+	// when the last committed version looks due. Physical work comes later.
+	a.execStorage(t, "UPDATE support_tickets SET closed_at=now()-interval '721 hours' WHERE owner=$1 AND id=$2", id)
+	if _, e := q.SupportAccess(ctx, dbgen.SupportAccessParams{Asset: files[0], Entry: id, Staff: true}); e == nil {
+		t.Fatal("new access at expiry")
+	}
+	tx, err := a.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, "UPDATE support_tickets SET status='in_progress',closed_at=NULL WHERE id=$1", id); err != nil {
+		t.Fatal(err)
+	}
+	if err = q.SupportRetireFiles(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err = tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, e := q.SupportAccess(ctx, dbgen.SupportAccessParams{Asset: files[0], Entry: id, Staff: true}); e != nil {
+		t.Fatal("lost reopened attachment", e)
+	}
 	retire("in_progress", "721 hours", false)
 	retire("cancelled", "720 hours", true)
 	if _, e := q.SupportAccess(ctx, dbgen.SupportAccessParams{Asset: files[0], Entry: id, Staff: true}); e == nil {
 		t.Fatal("expired asset accessible")
 	}
-	if _, e = q.SupportExpired(ctx); e != nil {
+	previous, e := q.SupportExpired(ctx)
+	if e != nil {
 		t.Fatal(e)
 	}
 	if stage(&a.id, 1) == nil {
@@ -309,12 +333,21 @@ func TestSupportLimitsAndOwnership(t *testing.T) {
 	}
 	a.execStorage(t, "UPDATE support_files SET retry_at=now()-interval '1 hour' WHERE budget_key=$1::uuid::text AND message IS NOT NULL")
 	retried, e := q.SupportExpired(ctx)
-	if e != nil || !slices.Contains(retried, files[0]) {
+	idx := slices.IndexFunc(retried, func(r dbgen.SupportExpiredRow) bool { return r.ID == files[0] })
+	if e != nil || idx < 0 {
 		t.Fatal("lost retry", e)
 	}
-	for range 2 {
-		if e = q.SupportRemoved(ctx, files[0]); e != nil {
-			t.Fatal(e)
+	for _, lease := range previous {
+		if lease.ID == files[0] {
+			if n, err := q.SupportRemoved(ctx, dbgen.SupportRemovedParams{ID: lease.ID, RetryAt: lease.RetryAt}); err != nil || n != 0 {
+				t.Fatal("late result", n, err)
+			}
+		}
+	}
+	for i := range 2 {
+		n, err := q.SupportRemoved(ctx, dbgen.SupportRemovedParams{ID: files[0], RetryAt: retried[idx].RetryAt})
+		if err != nil || n != int64(1-i) {
+			t.Fatal(n, err)
 		}
 	}
 	if e = stage(&a.id, 1<<20); e != nil {

@@ -3,6 +3,7 @@ package account
 import (
 	"context"
 	"errors"
+	"sync"
 	"time"
 	"uuid"
 
@@ -231,6 +232,9 @@ func (s *Service) maintainRetention(ctx context.Context) error {
 }
 
 func (s *Service) Run(ctx context.Context, log zerolog.Logger) {
+	var workers sync.WaitGroup
+	workers.Go(func() { s.runGallery(ctx, log) })
+	defer workers.Wait()
 	timer := time.NewTicker(time.Minute)
 	defer timer.Stop()
 	var cursor string
@@ -255,13 +259,6 @@ func (s *Service) Run(ctx context.Context, log zerolog.Logger) {
 			sweep, done := context.WithTimeout(ctx, 10*time.Second)
 			if err := s.cleanAvatars(sweep, log); err != nil && ctx.Err() == nil {
 				log.Warn().Msg("avatar cleanup deferred")
-			}
-			done()
-		}
-		if s.galleryStore != nil && ctx.Err() == nil {
-			sweep, done := context.WithTimeout(ctx, 15*time.Second)
-			if err := s.cleanGallery(sweep, log); err != nil && ctx.Err() == nil {
-				log.Warn().Msg("gallery cleanup deferred")
 			}
 			done()
 		}

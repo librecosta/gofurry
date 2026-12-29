@@ -16,7 +16,7 @@ LEFT JOIN user_storage s ON s.user_id=u.id WHERE u.id=$1;
 -- name: AuditImages :many
 SELECT i.id,i.content_id,i.original_bytes,i.protected,(i.trash_id IS NOT NULL)::boolean AS trash,
     (i.pending_since IS NOT NULL)::boolean AS recovering,
-    coalesce(g.state='confirmed' AND g.resources=i.resources,false)::boolean AS proven
+    coalesce(g.state='confirmed' AND gallery_proven(g.resources,i.resources),false)::boolean AS proven
 FROM gallery_images i LEFT JOIN gallery_uploads g ON g.user_id=i.user_id AND g.image_id=i.id AND g.content_id=i.content_id
 WHERE i.user_id=sqlc.arg(owner)::uuid AND i.id>sqlc.arg(marker)::uuid ORDER BY i.id LIMIT 500;
 
@@ -42,7 +42,7 @@ ON CONFLICT(user_id) DO UPDATE SET used_bytes=excluded.used_bytes, reserved_byte
 
 -- name: AuditObjects :many
 SELECT i.id,i.content_id,i.resources,g.environment,i.xmin::text AS stamp,
-    (g.state='confirmed' AND g.resources=i.resources)::boolean AS proven
+    (g.state='confirmed' AND gallery_proven(g.resources,i.resources))::boolean AS proven
 FROM gallery_images i JOIN gallery_uploads g ON g.user_id=i.user_id AND g.image_id=i.id AND g.content_id=i.content_id
 WHERE i.user_id=sqlc.arg(owner)::uuid AND i.id>sqlc.arg(marker)::uuid
   AND (sqlc.narg(image)::uuid IS NULL OR i.id=sqlc.narg(image))
@@ -59,6 +59,6 @@ SELECT t.cid::uuid AS content, (CASE
     WHEN u.state='pending' OR u.expires_at+interval '2 minutes'>now() THEN 'reserved'
     WHEN i.content_id IS NOT NULL OR u.content_id IS NOT NULL THEN 'review'
     ELSE 'unreferenced' END)::text AS status,
-    coalesce(u.resources,'{}'::jsonb)::jsonb AS resources
+    coalesce(i.resources,u.resources,'{}'::jsonb)::jsonb AS resources
 FROM targets t LEFT JOIN gallery_uploads u ON u.content_id=t.cid
 LEFT JOIN gallery_images i ON i.content_id=t.cid LEFT JOIN gallery_cleanup c ON c.content_id=t.cid;

@@ -76,9 +76,11 @@ INSERT INTO gallery_uploads (id, image_id, user_id, folder_id, original_filename
 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16);
 
 -- name: GetGalleryUpload :one
-SELECT id, image_id, content_id, replaces, previous_bytes, reserved_week, original_bytes, folder_id, state, original_filename, source_url, resources,
-    environment, issued_at, expires_at, confirm_before
-FROM gallery_uploads WHERE user_id = $1 AND id = $2;
+SELECT id, image_id, content_id, replaces, previous_bytes, reserved_week, original_bytes, folder_id, state, original_filename, source_url,
+    CASE WHEN state='confirmed' THEN (SELECT i.resources FROM gallery_images i
+        WHERE i.user_id=u.user_id AND i.id=u.image_id AND i.content_id=u.content_id)
+        ELSE u.resources END::jsonb AS resources, environment, issued_at, expires_at, confirm_before
+FROM gallery_uploads u WHERE u.user_id = $1 AND u.id = $2;
 
 -- name: CancelGalleryUpload :exec
 UPDATE gallery_uploads SET state = 'cancelled', updated_at = clock_timestamp()

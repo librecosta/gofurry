@@ -179,10 +179,29 @@ func TestShareSyncAndRestore(t *testing.T) {
 	a.call(t, "PATCH", "/images/"+x.Image, `{"folder_id":null}`, 204, "")
 	visit(live, 1)
 	visit(snapshot, 2)
+	var oldAlias, newAlias uuid.UUID
+	aliasOf := func(out *uuid.UUID) {
+		if err := a.pool.QueryRow(t.Context(), "SELECT alias FROM share_items WHERE link=$1 AND image=$2", uuid.MustParse(live.ID), uuid.MustParse(x.Image)).Scan(out); err != nil {
+			t.Fatal(err)
+		}
+	}
+	aliasOf(&oldAlias)
+	drain := func() {
+		a.execStorage(t, "UPDATE share_items SET left_at=now()-interval '720 hours' WHERE owner=$1 AND NOT present")
+		if err := dbgen.New(a.pool).MaintainShareHistory(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	drain()
 	a.call(t, "PATCH", "/images/"+x.Image, fmt.Sprintf(`{"folder_id":%q}`, root), 204, "")
 	visit(live, 2)
+	aliasOf(&newAlias)
+	if newAlias == oldAlias {
+		t.Fatal("departed alias reused")
+	}
 	deletion := a.call(t, "POST", lifecycle, payload(map[string]any{"action": "trash", "image_ids": []string{y.Image}}), 200, "")
 	visit(live, 1)
+	drain() // trash invalidation still requires an explicit owner confirmation
 	a.call(t, "POST", lifecycle, payload(map[string]any{"action": "restore", "image_ids": []string{y.Image}, "trash_id": deletion.Trash}), 200, "")
 	visit(snapshot, 1)
 	visit(live, 1)

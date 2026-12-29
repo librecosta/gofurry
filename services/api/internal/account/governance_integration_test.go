@@ -161,6 +161,21 @@ func TestGovernance(t *testing.T) {
 	visit(adult.Slug, true, "", 1)
 	change(id, 8, "suspend", "", 200)
 	visit(adult.Slug, true, "restricted", 0)
+	a.call(t, "POST", "/shares", fmt.Sprintf(`{"action":"revoke","id":%q,"version":%d}`, link.ID, link.Version), 200, "")
+	a.call(t, "POST", "/shares", fmt.Sprintf(`{"action":"forget","id":%q,"version":%d}`, link.ID, link.Version+1), 200, "")
+	if err := q.MaintainShareHistory(ctx); err != nil {
+		t.Fatal(err)
+	}
+	visit(link.Slug, true, "missing", 0)
+	visit(adult.Slug, true, "restricted", 0)
+	var preserved bool
+	if err := a.pool.QueryRow(ctx, `SELECT EXISTS(SELECT FROM share_reports WHERE ticket=$1)
+ AND EXISTS(SELECT FROM support_tickets WHERE id=$2 AND kind='appeal')
+ AND EXISTS(SELECT FROM share_current WHERE owner=$3 AND scope='suspend')
+ AND EXISTS(SELECT FROM gallery_shares WHERE id=$4 AND title='' AND removed_at IS NOT NULL AND slug IS NULL)`,
+		id, appealID, a.id, uuid.MustParse(link.ID)).Scan(&preserved); err != nil || !preserved {
+		t.Fatal("lost case", err)
+	}
 	for range 2 {
 		if err := q.SupportSweep(ctx); err != nil {
 			t.Fatal(err)

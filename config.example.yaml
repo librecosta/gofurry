@@ -21,6 +21,8 @@ logging:
 # Optional private gallery uploads. Use an independent cleanup credential. See docs/gallery-storage.md.
 # gallery:
 #   environment: development
+#   cleanup_workers: 6 # catch-up maximum, 1-8
+#   cleanup_batches: 4 # up to 50 groups each, 1-8
 #   upload_signing_key: "<same as Edge GALLERY_SIGNING_KEY, independent of Avatar and Identity>"
 #   storage:
 #     endpoint: https://<account-id>.r2.cloudflarestorage.com

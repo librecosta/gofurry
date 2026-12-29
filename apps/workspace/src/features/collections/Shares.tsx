@@ -65,6 +65,10 @@ export type LinkRecord = Source &
     cover?: string
     sync: boolean
     status: string
+    phase?: string
+    recover_until?: string | null
+    revoked_at?: string | null
+    compacted_at?: string | null
     locked: boolean
     visits: number
     downloads: number
@@ -101,6 +105,8 @@ const names = {
   gallery_changed: ['资源已变化，请刷新。', 'Content changed. Reload and retry.'],
   rotate: ['重新生成', 'Regenerate'],
   revoke: ['撤销', 'Revoke'],
+  forget: ['删除记录', 'Delete record'],
+  extend: ['延长有效期', 'Extend link'],
   resume: ['恢复', 'Resume'],
   pause: ['暂停', 'Pause'],
 }
@@ -253,7 +259,7 @@ export function Sharing({
   const [rating, rate] = useState(p ? (p.nsfw ? 'NSFW' : 'SFW') : '')
   const [lock, setLock] = useState(p?.locked ?? false)
   const [password, setPassword] = useState('')
-  const [duration, durationTo] = useState(p ? 'keep' : '168')
+  const [duration, durationTo] = useState(p && !p.recover_until ? 'keep' : '168')
   const [custom, setTime] = useState(localDate(new Date(Date.now() + 86400000)))
   const [result, done] = useState<Result>()
   const [error, fail] = useState('')
@@ -264,7 +270,8 @@ export function Sharing({
     label: string,
   ) => <Checkbox label={label} checked={d[key]} onCheckedChange={v => field({ [key]: v })} />
   const list = (values: string[], labels: string[]) => values.map((value, i) => ({ value, label: labels[i] }))
-  const label = p ? (z ? '更新分享' : 'Update link') : z ? '创建分享' : 'Create link'
+  const paused = p?.phase === 'paused' || p?.status === 'paused'
+  const label = p?.recover_until ? text(z, 'extend') : p ? (z ? '更新分享' : 'Update link') : z ? '创建分享' : 'Create link'
   async function submit() {
     if (busy) return
     setBusy(true)
@@ -306,7 +313,7 @@ export function Sharing({
     <Dialog
       open
       title={
-        result && p?.status === 'paused'
+        result && paused
           ? z
             ? '已更新暂停的分享'
             : 'Paused link updated'
@@ -346,7 +353,7 @@ export function Sharing({
     >
       {result ? (
         <Copies
-          active={p?.status !== 'paused'}
+          active={!paused}
           title={d.title || text(z, source.kind)}
           password={lock ? password : undefined}
           link={result}
@@ -354,6 +361,13 @@ export function Sharing({
       ) : (
         <div className={css.form}>
           <small>
+            {p?.recover_until && (
+              <>
+                {(z ? '可恢复至 ' : 'Recover by ') + expiry(z, { ...p, expires: p.recover_until })}
+                {paused && (z ? ' · 延期后仍暂停' : ' · Stays paused after extension')}
+                <br />
+              </>
+            )}
             {text(z, source.kind)}
             {source.images?.length ? ' · ' + source.images.length + (z ? ' 张' : ' photos') : ''}
           </small>
@@ -384,7 +398,7 @@ export function Sharing({
               value={duration}
               onValueChange={durationTo}
               options={[
-                ...(p ? [{ value: 'keep', label: expiry(z, p) }] : []),
+                ...(p && !p.recover_until ? [{ value: 'keep', label: expiry(z, p) }] : []),
                 ...list(
                   ['1', '24', '168', '720', '0', 'custom'],
                   z
@@ -523,6 +537,7 @@ function decisionLabel(z: boolean, notices: Notice[], ratingOnly: boolean) {
 export function Shares() {
   const { zh: z, tag, change, refresh, share } = useAlbums()
   const copyToClipboard = useCopyText(z)
+  const toast = useToast()
   const [loading, loadingNow] = useState(true)
   const [decisions, inspect] = useState<Notice[]>()
   const [rows, set] = useState<List>()
@@ -576,6 +591,10 @@ export function Shares() {
         refresh()
         show({ link, action, items: r.items, overflow: r.overflow })
         return
+      }
+      if (action === 'forget') {
+        toast.show({ tone: 'success', message: z ? '已删除分享记录' : 'Link record deleted' })
+        if (page && rows?.links.length === 1) go(page - 1)
       }
       show(action === 'rotate' ? { link: { ...link, ...r }, action: 'copy' } : undefined)
       refresh()
@@ -684,10 +703,15 @@ export function Shares() {
           const copyLink = z ? '复制链接' : 'Copy link',
             more = (z ? '分享操作' : 'Link actions') + ' · ' + name
           const count = l.total + (z ? ' 张' : l.total === 1 ? ' photo' : ' photos')
-          const date = l.expires
+          const time = (value: string) => expiry(z, { slug: l.slug, expires: value })
+          const history = l.status === 'expired' || l.status === 'revoked'
+          const ended = history && !l.recover_until
+          const deadline = l.recover_until && (z ? '可恢复至 ' : 'Recover by ') + time(l.recover_until)
+          const date = l.status === 'revoked'
+            ? l.revoked_at ? new Date(l.revoked_at).toLocaleDateString(z ? 'zh-CN' : 'en-GB') : ''
+            : l.expires
             ? new Date(l.expires).toLocaleDateString(z ? 'zh-CN' : 'en-GB', { dateStyle: 'medium' })
             : expiry(z, l)
-          const time = (value: string) => expiry(z, { slug: l.slug, expires: value })
           return (
             <article key={l.id} className={css.row} role="listitem">
               <Cover id={l.cover} tag={tag} />
@@ -700,7 +724,7 @@ export function Shares() {
                 </small>
               </div>
               <div className={css.access}>
-                <span>{text(z, l.download)}</span>
+                <span>{ended ? (z ? '不可恢复' : 'Cannot restore') : text(z, l.download)}</span>
                 {l.locked && (
                   <Tooltip label={z ? '密码保护' : 'Password required'}>
                     <span aria-label={z ? '密码保护' : 'Password required'}>
@@ -713,7 +737,7 @@ export function Shares() {
                 <Badge size="sm" tone={statusTones[status]}>
                   {text(z, status)}
                 </Badge>
-                <small title={expiry(z, l)}>{date}</small>
+                <small title={deadline || (l.status === 'revoked' ? date : expiry(z, l))}>{date}</small>
               </div>
               <div
                 className={css.stats}
@@ -758,7 +782,7 @@ export function Shares() {
                     </IconButton>
                   </Tooltip>
                 )}
-                {l.status !== 'revoked' && l.status !== 'restricted' && (
+                {l.status !== 'restricted' && (
                   <Menu
                     label={more}
                     trigger={
@@ -781,15 +805,15 @@ export function Shares() {
                         onClick={() => show({ link: l, action: 'copy' })}
                       />
                     )}
-                    <MenuItem label={items} onClick={() => void act(l, 'items')} />
-                    {!locked && (
+                    {!ended && <MenuItem label={items} onClick={() => void act(l, 'items')} />}
+                    {!ended && !locked && (
                       <MenuItem
                         icon={<PencilSimpleIcon />}
-                        label={z ? '编辑分享' : 'Edit link'}
+                        label={l.recover_until ? text(z, 'extend') : z ? '编辑分享' : 'Edit link'}
                         onClick={() => share(l, l)}
                       />
                     )}
-                    {l.download !== 'view' && (
+                    {!history && l.download !== 'view' && (
                       <MenuItem
                         label={z ? '收回下载与信息展示权限' : 'Restrict to private display'}
                         onClick={() => void act(l, 'restrict')}
@@ -809,7 +833,7 @@ export function Shares() {
                         onClick={() => void act(l, 'resume')}
                       />
                     )}
-                    <MenuSeparator />
+                    {!ended && <MenuSeparator />}
                     {active && !locked && (
                       <MenuItem
                         label={text(z, 'rotate')}
@@ -819,8 +843,8 @@ export function Shares() {
                     <MenuItem
                       tone="danger"
                       icon={<TrashIcon />}
-                      label={text(z, 'revoke')}
-                      onClick={() => show({ link: l, action: 'revoke' })}
+                      label={text(z, history ? 'forget' : 'revoke')}
+                      onClick={() => show({ link: l, action: history ? 'forget' : 'revoke' })}
                     />
                   </Menu>
                 )}
@@ -891,7 +915,11 @@ export function Shares() {
             <div className={css.form}>
               <strong>{modal.link.title || text(z, modal.link.kind)}</strong>
               <p>
-                {modal.action === 'pause'
+                {modal.action === 'forget'
+                  ? z
+                    ? '删除后原链接无法恢复。图库图片、相册和其他分享不受影响。'
+                    : 'The original link cannot be restored. Photos, albums and other links will stay intact.'
+                  : modal.action === 'pause'
                   ? z
                     ? '暂停后访客将无法访问，可随时恢复原链接。'
                     : 'Visitors lose access until you resume this link.'
@@ -899,6 +927,12 @@ export function Shares() {
                     ? '当前链接将永久失效，此操作无法撤销。'
                     : 'The current URL will stop working permanently.'}
               </p>
+              {modal.action === 'forget' && modal.link.recover_until && (
+                <small>
+                  {(z ? '如保留记录，可恢复至 ' : 'Keep this record to recover the link by ') +
+                    expiry(z, { ...modal.link, expires: modal.link.recover_until })}
+                </small>
+              )}
               <div className={css.tools}>
                 <Button variant="ghost" onClick={close}>
                   {z ? '取消' : 'Cancel'}

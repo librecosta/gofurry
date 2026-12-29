@@ -155,6 +155,7 @@ func TestGalleryMotionAndRetirement(t *testing.T) {
 	a.execStorage(t, `UPDATE gallery_cleanup SET next_attempt=now()-interval '1 week' WHERE user_id=$1`)
 	store := &recordedDeletes{}
 	a.ConfigureGallery("development", store)
+	a.advanceSweep(t)
 	if err := a.cleanGallery(t.Context(), zerolog.Nop()); err != nil {
 		t.Fatal(err)
 	}

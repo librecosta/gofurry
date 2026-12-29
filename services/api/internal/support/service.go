@@ -3,6 +3,7 @@ package support
 
 import (
 	"context"
+	"errors"
 	"time"
 	"uuid"
 
@@ -59,15 +60,26 @@ func (s *Service) sweep(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	for _, id := range files {
-		if err := s.Store.RemoveTicket(ctx, id); err != nil {
-			return err
+	return s.removeFiles(ctx, files, s.Store.RemoveTicket)
+}
+
+// A failed delete retains that file's ten-minute retry. A late success
+// cannot settle a different lease or release the owner's budget twice.
+func (s *Service) removeFiles(ctx context.Context, files []dbgen.SupportExpiredRow, remove func(context.Context, uuid.UUID) error) error {
+	var result error
+	for _, file := range files {
+		if ctx.Err() != nil {
+			return errors.Join(result, ctx.Err())
 		}
-		if err := s.q.SupportRemoved(ctx, id); err != nil {
-			return err
+		request, cancel := context.WithTimeout(ctx, 3*time.Second)
+		err := remove(request, file.ID)
+		cancel()
+		if err == nil {
+			_, err = s.q.SupportRemoved(ctx, dbgen.SupportRemovedParams{ID: file.ID, RetryAt: file.RetryAt})
 		}
+		result = errors.Join(result, err)
 	}
-	return nil
+	return result
 }
 
 func (s *Service) Run(ctx context.Context, logger zerolog.Logger) {

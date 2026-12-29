@@ -140,6 +140,7 @@ func TestGalleryImageDelete(t *testing.T) {
 		if _, err := a.pool.Exec(ctx, "UPDATE gallery_cleanup SET next_attempt=now()-interval '1 week' WHERE content_id=$1", id); err != nil {
 			t.Fatal(err)
 		}
+		a.advanceSweep(t)
 		if err := a.cleanGallery(ctx, zerolog.Nop()); err != nil {
 			t.Fatal(err)
 		}

@@ -50,6 +50,7 @@ func galleryCommand(cfg *platform.Config) *cobra.Command {
 		}
 		group.AddCommand(cmd)
 	}
+	group.AddCommand(maintenanceCommand(cfg, true), maintenanceCommand(cfg, false))
 	return group
 }
 

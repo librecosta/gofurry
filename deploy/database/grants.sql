@@ -19,7 +19,8 @@ SELECT format('GRANT SELECT ON public.%I TO gofurry_runtime', relname),
        CASE
          WHEN relkind NOT IN ('r', 'p') THEN NULL
          WHEN relname IN ('allocated_uids', 'management_operations', 'catalog_publication_decisions', 'publication_actions',
-                          'wallpaper_audit_logs', 'site_navigation_reviews', 'report_access', 'share_reports', 'storage_repairs')
+                          'wallpaper_audit_logs', 'site_navigation_reviews', 'report_access', 'share_reports', 'storage_repairs',
+                          'gallery_sweeps','gallery_proof_progress')
            THEN format('GRANT INSERT ON public.%I TO gofurry_runtime', relname)
          ELSE format('GRANT INSERT, UPDATE, DELETE ON public.%I TO gofurry_runtime', relname)
        END
@@ -29,6 +30,8 @@ WHERE relnamespace = 'public'::regnamespace
 ORDER BY relname
 \gexec
 
+REVOKE INSERT, DELETE ON public.gallery_sweeps, public.gallery_proof_progress FROM gofurry_runtime;
+GRANT UPDATE ON public.gallery_sweeps, public.gallery_proof_progress TO gofurry_runtime;
 REVOKE DELETE, UPDATE ON public.share_decisions FROM gofurry_runtime;
 GRANT UPDATE (ended_at, notified_at, expiry_notified_at) ON public.share_decisions TO gofurry_runtime;
 

@@ -151,7 +151,7 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 	advertisingService := advertising.Service{Pool: pool, Assets: objects, Catalog: directory, Market: market}
 	gameShowcase := showcase.Service{Catalog: directory, Advertising: advertisingService, Market: market}
 	visibility := middleware.PublicVisibility(cfg.Server.WebReadToken, pool)
-	routers.Register(s.App, visibility, s.ready.Load, handlers.Backgrounds(s.Wallpapers), handlers.Suggestions(suggestions, logger), handlers.Location(cities), handlers.Weather(cities, weatherService, cityIndex), handlers.Cities(cityIndex), handlers.NearestCity(cityIndex), shared, directory, yearbook.New(pool), discovery, interactions, counter.Enabled(), market, handlers.GameShowcase(gameShowcase), cfg.Server.WebReadToken, logger)
+	routers.Register(s.App, visibility, readiness(s.ready.Load, pool, cfg.Identity != nil), handlers.Backgrounds(s.Wallpapers), handlers.Suggestions(suggestions, logger), handlers.Location(cities), handlers.Weather(cities, weatherService, cityIndex), handlers.Cities(cityIndex), handlers.NearestCity(cityIndex), shared, directory, yearbook.New(pool), discovery, interactions, counter.Enabled(), market, handlers.GameShowcase(gameShowcase), cfg.Server.WebReadToken, logger)
 	routers.RegisterAdvertising(s.App, visibility, shared, cfg.Server.WebReadToken, logger,
 		handlers.AdvertisingDelivery(advertisingService),
 		handlers.AdvertisingInteraction(counter, interactionOrigin, len(cfg.Server.TrustedProxies) != 0, logger))
@@ -195,6 +195,7 @@ func New(logger zerolog.Logger, cfg platform.Config) *Server {
 		if err == nil && cfg.Gallery != nil && cfg.Gallery.Storage != nil {
 			galleryStore = storage.New(*cfg.Gallery.Storage)
 			accounts.ConfigureGallery(cfg.Gallery.Environment, galleryStore)
+			accounts.SetCleanupLimits(cfg.Gallery)
 		}
 		if err == nil && cfg.Avatars != nil {
 			avatarStore = storage.New(cfg.Avatars.Storage)

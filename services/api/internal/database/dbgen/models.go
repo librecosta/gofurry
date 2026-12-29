@@ -174,6 +174,7 @@ type GalleryCleanup struct {
 	NextAttempt  pgtype.Timestamptz `json:"next_attempt"`
 	Swept        bool               `json:"swept"`
 	Attempts     int32              `json:"attempts"`
+	Leased       bool               `json:"leased"`
 }
 
 type GalleryFolder struct {
@@ -219,6 +220,14 @@ type GalleryImageTag struct {
 	TagID   uuid.UUID `json:"tag_id"`
 }
 
+type GalleryProofProgress struct {
+	Singleton bool      `json:"singleton"`
+	CursorID  uuid.UUID `json:"cursor_id"`
+	Converted int64     `json:"converted"`
+	Anomalies int64     `json:"anomalies"`
+	Finished  bool      `json:"finished"`
+}
+
 type GalleryRating struct {
 	Content uuid.UUID `json:"content"`
 	Nsfw    bool      `json:"nsfw"`
@@ -227,7 +236,7 @@ type GalleryRating struct {
 type GalleryShare struct {
 	ID              uuid.UUID          `json:"id"`
 	Owner           uuid.UUID          `json:"owner"`
-	Slug            string             `json:"slug"`
+	Slug            pgtype.Text        `json:"slug"`
 	Version         int64              `json:"version"`
 	Phase           string             `json:"phase"`
 	Kind            string             `json:"kind"`
@@ -251,6 +260,25 @@ type GalleryShare struct {
 	Visits          int64              `json:"visits"`
 	Downloads       int64              `json:"downloads"`
 	LastVisit       pgtype.Timestamptz `json:"last_visit"`
+	RevokedAt       pgtype.Timestamptz `json:"revoked_at"`
+	CompactedAt     pgtype.Timestamptz `json:"compacted_at"`
+	HistoryCount    pgtype.Int4        `json:"history_count"`
+	RemovedAt       pgtype.Timestamptz `json:"removed_at"`
+	Draining        bool               `json:"draining"`
+	HistoryDue      pgtype.Timestamptz `json:"history_due"`
+}
+
+type GallerySweep struct {
+	Environment  string             `json:"environment"`
+	RunningUntil pgtype.Timestamptz `json:"running_until"`
+	FinishedAt   pgtype.Timestamptz `json:"finished_at"`
+	CatchingUp   bool               `json:"catching_up"`
+	DueSample    int32              `json:"due_sample"`
+	Claimed      int32              `json:"claimed"`
+	FirstPass    int32              `json:"first_pass"`
+	Completed    int32              `json:"completed"`
+	Failures     int32              `json:"failures"`
+	DurationMs   int32              `json:"duration_ms"`
 }
 
 type GalleryTag struct {
@@ -1023,15 +1051,16 @@ type ShareImport struct {
 }
 
 type ShareItem struct {
-	Owner   uuid.UUID `json:"owner"`
-	Link    uuid.UUID `json:"link"`
-	Image   uuid.UUID `json:"image"`
-	Pinned  uuid.UUID `json:"pinned"`
-	Alias   uuid.UUID `json:"alias"`
-	Rank    int64     `json:"rank"`
-	Path    []string  `json:"path"`
-	Blocked bool      `json:"blocked"`
-	Present bool      `json:"present"`
+	Owner   uuid.UUID          `json:"owner"`
+	Link    uuid.UUID          `json:"link"`
+	Image   uuid.UUID          `json:"image"`
+	Pinned  uuid.UUID          `json:"pinned"`
+	Alias   uuid.UUID          `json:"alias"`
+	Rank    int64              `json:"rank"`
+	Path    []string           `json:"path"`
+	Blocked bool               `json:"blocked"`
+	Present bool               `json:"present"`
+	LeftAt  pgtype.Timestamptz `json:"left_at"`
 }
 
 type ShareReport struct {

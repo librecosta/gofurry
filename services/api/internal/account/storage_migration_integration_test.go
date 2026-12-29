@@ -91,4 +91,11 @@ func TestStorageUpgrade(t *testing.T) {
  AND count(*) FILTER (WHERE mail_state='pending' AND day_number>0)=6 FROM storage_reminders`).Scan(&ok); err != nil || !ok {
 		t.Fatal("pre-provider mail replay or missing obligations", err)
 	}
+	up("202612310005_gallery_proof")
+	run("SELECT compact_gallery_proofs(); SELECT compact_gallery_proofs()")
+	if err := tx.QueryRow(ctx, `SELECT (SELECT converted=2 AND finished AND anomalies=0 FROM gallery_proof_progress)
+ AND (SELECT count(*)=2 FROM gallery_uploads g JOIN gallery_images i USING(content_id) WHERE gallery_proven(g.resources,i.resources) AND NOT (g.resources ? 'preview'))
+ AND (SELECT count(*)=2 FROM gallery_uploads WHERE state IN ('expired','cancelled') AND resources ? 'preview')`).Scan(&ok); err != nil || !ok {
+		t.Fatal("upgrade lost provenance", err)
+	}
 }

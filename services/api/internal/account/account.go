@@ -41,6 +41,8 @@ type Service struct {
 	Support              *support.Service
 	supportSalt          []byte
 	galleryStore         galleryStore
+	cleanupWorkers       int
+	cleanupBatches       int
 	galleryEnvironment   string
 	identityAccountURL   string
 	avatars              *avatars

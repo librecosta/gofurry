@@ -14,6 +14,8 @@ For isolated tests point `-account-config` at a private YAML with a migrated dis
 go test -race -count=1 -tags=integration ./internal/account -args -account-config "$FIXTURE"
 ```
 
+`GET /livez` reports process liveness. `GET /readyz` requires an initialized listener and checks configured PostgreSQL catalog access. With accounts enabled it also checks required schema and runtime privileges for accounts, storage, sharing and maintenance. A failed or timed-out check returns 503. Probes share a one-second result and a single 400 ms database budget. Draining immediately disables readiness. The check makes no external requests to Identity, object storage, mail or notification providers. Redis retains its existing fallback policy. Check individual capabilities separately.
+
 ## Production Identity transport
 
 Pin `identity.issuer` to `https://accounts.librecosta.com`. Token verification, browser authorization and the Identity account page always use this issuer. Register `https://gofurry.com/api/v1/auth/callback`, `https://gofurry.com/api/v1/auth/callback?purpose=reauthenticate` and `https://gofurry.com/account` for the US site.
@@ -105,7 +107,7 @@ for guests. These limits are independent of membership and image quotas.
 
 Only a signed-in account can upload a screenshot. The browser downsizes a static JPEG, PNG or WebP locally (source up to 25 MiB and 24 MP). It submits one metadata-free WebP per attachment via `POST /api/v1/support/files` as `application/octet-stream`. The API decodes the WebP and rejects metadata, animation, extra chunks, either dimension above 2048 pixels or a file larger than 1 MiB. A message binds at most three ready IDs from the same account within one hour. Each account can stage 10 images and 10 MiB per UTC day with 30 MiB retained, including staging and pending physical removal. This is separate from gallery storage and weekly uploads.
 
-Grant the existing private bucket credential write, read and delete under `support/`. Maintenance retires abandoned uploads after one hour. Resolved tickets with attachments close after seven days without reopening. A closed or cancelled ticket retains its attachments for 30 days. Legacy attached objects get at least 30 days from migration. A reopen before expiry cancels eligibility. At expiry the ticket lock serializes logical removal, further grants stop and message history returns `expired: true`. Retry object deletion on a ten-minute lease and release retained capacity only after successful removal. Preserve text and history.
+Grant the existing private bucket credential write, read and delete under `support/`. Maintenance retires abandoned uploads after one hour. Resolved tickets with attachments close after seven days without reopening. A closed or cancelled ticket retains its attachments for 30 days. Legacy attached objects get at least 30 days from migration. A reopen before expiry cancels eligibility. At expiry the ticket lock serializes logical removal, further grants stop and message history returns `expired: true`. Retry object deletion on a ten-minute lease. Settle each file independently against its claimed deadline and release retained capacity only after successful removal. A failed request does not defer the rest of the batch. Preserve text and history.
 
 ### Link reports and appeals
 

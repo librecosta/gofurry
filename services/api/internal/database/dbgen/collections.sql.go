@@ -111,7 +111,7 @@ func (q *Queries) ImportValid(ctx context.Context, intent uuid.UUID) (bool, erro
 const restrictLink = `-- name: RestrictLink :execrows
 UPDATE gallery_shares SET download='view',allow_save=false,strip=true,bulk=false,
  identity_visible=false,names=false,credits=false,paths=false,version=version+1,updated_at=now()
- WHERE id=$1 AND owner=$2 AND version=$3 AND phase IN ('active','paused')
+ WHERE id=$1 AND owner=$2 AND version=$3 AND phase IN ('active','paused') AND removed_at IS NULL AND compacted_at IS NULL AND (expires IS NULL OR expires>now())
 `
 
 type RestrictLinkParams struct {
@@ -130,7 +130,7 @@ func (q *Queries) RestrictLink(ctx context.Context, arg RestrictLinkParams) (int
 }
 
 const shareGate = `-- name: ShareGate :one
-SELECT id,owner,version,coalesce(password_hash,'')::text AS secret,CASE WHEN share_locked(owner,id,false) OR NOT EXISTS(SELECT FROM account_lifecycle WHERE id=gallery_shares.owner AND state='active' AND close_at IS NULL) THEN 'restricted' ELSE phase END::text AS phase,expires FROM gallery_shares WHERE slug=$1
+SELECT id,owner,version,coalesce(password_hash,'')::text AS secret,CASE WHEN share_locked(owner,id,false) OR NOT EXISTS(SELECT FROM account_lifecycle WHERE id=gallery_shares.owner AND state='active' AND close_at IS NULL) THEN 'restricted' ELSE phase END::text AS phase,expires FROM gallery_shares WHERE slug=$1::text
 `
 
 type ShareGateRow struct {

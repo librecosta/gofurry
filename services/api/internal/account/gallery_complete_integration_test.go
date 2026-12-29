@@ -119,6 +119,7 @@ func TestGalleryCleanup(t *testing.T) {
 		if e != nil || tag.RowsAffected() != 2 {
 			t.Fatal("lost cleanup", i, e)
 		}
+		a.advanceSweep(t)
 		if e = a.cleanGallery(ctx, zerolog.Nop()); e != nil {
 			t.Fatal(e)
 		}

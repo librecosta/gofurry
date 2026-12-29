@@ -118,7 +118,8 @@ func TestRetirementAcrossPages(t *testing.T) {
 	a.publish(t, "a", "")
 	ctx := t.Context()
 	a.execStorage(t, `WITH seed AS MATERIALIZED (
- SELECT g.*,uuidv7() AS cid FROM gallery_uploads g CROSS JOIN generate_series(1,500)
+ SELECT g.user_id,g.original_filename,g.environment,g.issued_at,g.expires_at,g.confirm_before,g.content_id,i.resources,uuidv7() AS cid
+ FROM gallery_uploads g JOIN gallery_images i USING(content_id) CROSS JOIN generate_series(1,500)
  WHERE g.user_id=$1)
  INSERT INTO gallery_uploads(id,user_id,image_id,content_id,original_filename,resources,environment,issued_at,expires_at,confirm_before)
  SELECT uuidv7(),user_id,uuidv7(),cid,original_filename,

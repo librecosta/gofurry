@@ -64,7 +64,7 @@ func (q *Queries) AuditBalance(ctx context.Context, id uuid.UUID) (AuditBalanceR
 const auditImages = `-- name: AuditImages :many
 SELECT i.id,i.content_id,i.original_bytes,i.protected,(i.trash_id IS NOT NULL)::boolean AS trash,
     (i.pending_since IS NOT NULL)::boolean AS recovering,
-    coalesce(g.state='confirmed' AND g.resources=i.resources,false)::boolean AS proven
+    coalesce(g.state='confirmed' AND gallery_proven(g.resources,i.resources),false)::boolean AS proven
 FROM gallery_images i LEFT JOIN gallery_uploads g ON g.user_id=i.user_id AND g.image_id=i.id AND g.content_id=i.content_id
 WHERE i.user_id=$1::uuid AND i.id>$2::uuid ORDER BY i.id LIMIT 500
 `
@@ -114,7 +114,7 @@ func (q *Queries) AuditImages(ctx context.Context, arg AuditImagesParams) ([]Aud
 
 const auditObjects = `-- name: AuditObjects :many
 SELECT i.id,i.content_id,i.resources,g.environment,i.xmin::text AS stamp,
-    (g.state='confirmed' AND g.resources=i.resources)::boolean AS proven
+    (g.state='confirmed' AND gallery_proven(g.resources,i.resources))::boolean AS proven
 FROM gallery_images i JOIN gallery_uploads g ON g.user_id=i.user_id AND g.image_id=i.id AND g.content_id=i.content_id
 WHERE i.user_id=$1::uuid AND i.id>$2::uuid
   AND ($3::uuid IS NULL OR i.id=$3)
@@ -212,7 +212,7 @@ SELECT t.cid::uuid AS content, (CASE
     WHEN u.state='pending' OR u.expires_at+interval '2 minutes'>now() THEN 'reserved'
     WHEN i.content_id IS NOT NULL OR u.content_id IS NOT NULL THEN 'review'
     ELSE 'unreferenced' END)::text AS status,
-    coalesce(u.resources,'{}'::jsonb)::jsonb AS resources
+    coalesce(i.resources,u.resources,'{}'::jsonb)::jsonb AS resources
 FROM targets t LEFT JOIN gallery_uploads u ON u.content_id=t.cid
 LEFT JOIN gallery_images i ON i.content_id=t.cid LEFT JOIN gallery_cleanup c ON c.content_id=t.cid
 `

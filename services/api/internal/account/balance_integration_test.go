@@ -81,7 +81,7 @@ func TestGalleryObjectChecks(t *testing.T) {
 	ctx := t.Context()
 	q := dbgen.New(a.pool)
 	var keys []string
-	if err := a.pool.QueryRow(ctx, "SELECT array_agg(resources->'original'->>'key' ORDER BY state) FROM gallery_uploads WHERE user_id=$1", a.id).Scan(&keys); err != nil {
+	if err := a.pool.QueryRow(ctx, "SELECT array_agg(coalesce(i.resources,u.resources)->'original'->>'key' ORDER BY state) FROM gallery_uploads u LEFT JOIN gallery_images i USING(content_id) WHERE u.user_id=$1", a.id).Scan(&keys); err != nil {
 		t.Fatal(err)
 	}
 	keys = append(keys, strings.Replace(keys[0], first.Content, uuid.NewV7().String(), 1))

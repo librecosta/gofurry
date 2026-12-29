@@ -8,9 +8,25 @@ import (
 )
 
 type GalleryConfig struct {
-	Storage     *StorageConfig `mapstructure:"storage" json:"-"`
-	Environment string         `mapstructure:"environment"`
-	SigningKey  string         `mapstructure:"upload_signing_key" json:"-"`
+	CleanupWorkers int            `mapstructure:"cleanup_workers"`
+	CleanupBatches int            `mapstructure:"cleanup_batches"`
+	Storage        *StorageConfig `mapstructure:"storage" json:"-"`
+	Environment    string         `mapstructure:"environment"`
+	SigningKey     string         `mapstructure:"upload_signing_key" json:"-"`
+}
+
+// CleanupLimits bounds work across the shared environment lease.
+func (g *GalleryConfig) CleanupLimits() (workers, batches int) {
+	workers, batches = 6, 4
+	if g != nil {
+		if g.CleanupWorkers > 0 {
+			workers = g.CleanupWorkers
+		}
+		if g.CleanupBatches > 0 {
+			batches = g.CleanupBatches
+		}
+	}
+	return
 }
 
 // UploadKey returns nil for disabled or malformed Gallery authorization.
@@ -26,6 +42,9 @@ func (g *GalleryConfig) UploadKey() []byte {
 }
 
 func (g GalleryConfig) valid(identity *IdentityConfig, avatar *AvatarConfig) bool {
+	if g.CleanupWorkers < 0 || g.CleanupWorkers > 8 || g.CleanupBatches < 0 || g.CleanupBatches > 8 {
+		return false
+	}
 	if s := g.Storage; s != nil {
 		bucket := "gofurry-user-private"
 		if g.Environment == "development" {

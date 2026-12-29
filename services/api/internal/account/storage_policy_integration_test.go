@@ -239,6 +239,7 @@ func TestStorageCleanupIdentity(t *testing.T) {
  VALUES ($2,$1,'development','image/jpeg',now()-interval '1 week'),($3,$1,'development','image/jpeg',now()-interval '1 week')`, uuid.MustParse(p.Content), uuid.MustParse(p.Image))
 	store := &recordedDeletes{}
 	a.ConfigureGallery("development", store)
+	a.advanceSweep(t)
 	if err := a.cleanGallery(t.Context(), zerolog.Nop()); err != nil {
 		t.Fatal(err)
 	}

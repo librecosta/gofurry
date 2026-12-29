@@ -1419,3 +1419,43 @@ test('guest ZIPs retain earlier entries on 429 and stop before a revoked item', 
   await expect(button(page, 'Download all')).toHaveCount(0)
   expect(downloads).toHaveLength(2)
 })
+
+test('expired links expose the recovery window and delete only their history', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('gofurry.cookieNotice', 'seen'))
+  await page.route(me, r => r.fulfill({ json: profile }))
+  const current = { id: '1', title: 'Bay', kind: 'image', status: 'active', total: 1,
+    version: 1, download: 'view', visits: 3, downloads: 0, slug: 'a'.repeat(52) }
+  const expired = { ...current, id: '2', title: 'Park', status: 'expired', phase: 'paused',
+    expires: '2026-02-01T08:00:00Z', recover_until: '2026-05-02T08:00:00Z' }
+  let links = [current, expired, { ...current, id: '3', title: 'Walk', status: 'revoked' }]
+  const writes: string[] = []
+  await page.route('**/api/v1/gallery/shares', route => {
+    const request = route.request().postDataJSON()
+    if (request.action === 'list') return route.fulfill({ json: { links, used: 1, limit: 50 } })
+    writes.push(request.action)
+    expect(request).toMatchObject({ action: 'forget', version: 1, id: '2' })
+    links = links.filter(l => l.id !== request.id)
+    return route.fulfill({ json: { id: request.id } })
+  })
+  await page.goto('/workspace/shares/')
+  const actions = (title: string) => button(page, 'Link actions · ' + title)
+  await actions('Bay').click()
+  await expect(page.getByRole('menuitem', { name: 'Delete record' })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await actions('Walk').click()
+  await expect(page.getByRole('menuitem')).toHaveCount(1)
+  await page.keyboard.press('Escape')
+  await actions('Park').click()
+  await page.getByRole('menuitem', { name: 'Extend link' }).click()
+  await expect(page.getByText(/Recover by .*Stays paused/)).toBeVisible()
+  await page.keyboard.press('Escape')
+  await actions('Park').click()
+  await page.getByRole('menuitem', { name: 'Delete record' }).click()
+  await expect(page.getByText(/original link cannot be restored/)).toBeVisible()
+  expect(writes).toEqual([])
+  await button(page, 'Delete record').click()
+  await expect(actions('Park')).toHaveCount(0)
+  await expect(actions('Walk')).toBeVisible()
+  await expect(actions('Bay')).toBeVisible()
+  expect(writes).toEqual(['forget'])
+})

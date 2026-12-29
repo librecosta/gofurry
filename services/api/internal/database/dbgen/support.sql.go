@@ -44,7 +44,8 @@ func (q *Queries) ReportPreview(ctx context.Context, arg ReportPreviewParams) (s
 
 const supportAccess = `-- name: SupportAccess :one
 SELECT f.mime FROM support_files f JOIN support_history h ON h.id=f.message JOIN support_tickets t ON t.id=h.ticket
- WHERE NOT f.removing AND f.id=$1 AND t.id=$2 AND ($3::boolean OR
+ WHERE NOT f.removing AND NOT (t.status IN ('closed','cancelled') AND t.closed_at<=now()-interval '720 hours'
+    AND coalesce(f.retry_at,now())<=now()) AND f.id=$1 AND t.id=$2 AND ($3::boolean OR
  (NOT h.internal AND (t.owner=$4::uuid OR t.guest=$5::text)))
 `
 
@@ -112,22 +113,27 @@ UPDATE support_files SET removing=true,retry_at=now()+interval '10 minutes'
 WHERE id IN (SELECT id FROM support_files WHERE NOT removed AND
  ((NOT removing AND message IS NULL AND expires_at<=now()) OR (removing AND coalesce(retry_at,expires_at)<=now()))
  ORDER BY coalesce(retry_at,expires_at) LIMIT 16 FOR UPDATE SKIP LOCKED)
-RETURNING id
+RETURNING id,retry_at
 `
 
-func (q *Queries) SupportExpired(ctx context.Context) ([]uuid.UUID, error) {
+type SupportExpiredRow struct {
+	ID      uuid.UUID          `json:"id"`
+	RetryAt pgtype.Timestamptz `json:"retry_at"`
+}
+
+func (q *Queries) SupportExpired(ctx context.Context) ([]SupportExpiredRow, error) {
 	rows, err := q.db.Query(ctx, supportExpired)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []uuid.UUID{}
+	items := []SupportExpiredRow{}
 	for rows.Next() {
-		var id uuid.UUID
-		if err := rows.Scan(&id); err != nil {
+		var i SupportExpiredRow
+		if err := rows.Scan(&i.ID, &i.RetryAt); err != nil {
 			return nil, err
 		}
-		items = append(items, id)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -186,13 +192,21 @@ func (q *Queries) SupportReady(ctx context.Context, id uuid.UUID) (int64, error)
 	return result.RowsAffected(), nil
 }
 
-const supportRemoved = `-- name: SupportRemoved :exec
-UPDATE support_files SET removed=true WHERE id=$1 AND removing
+const supportRemoved = `-- name: SupportRemoved :execrows
+UPDATE support_files SET removed=true WHERE id=$1 AND removing AND NOT removed AND retry_at=$2 AND retry_at>now()
 `
 
-func (q *Queries) SupportRemoved(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.Exec(ctx, supportRemoved, id)
-	return err
+type SupportRemovedParams struct {
+	ID      uuid.UUID          `json:"id"`
+	RetryAt pgtype.Timestamptz `json:"retry_at"`
+}
+
+func (q *Queries) SupportRemoved(ctx context.Context, arg SupportRemovedParams) (int64, error) {
+	result, err := q.db.Exec(ctx, supportRemoved, arg.ID, arg.RetryAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const supportRetireFiles = `-- name: SupportRetireFiles :exec

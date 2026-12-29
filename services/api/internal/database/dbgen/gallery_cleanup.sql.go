@@ -12,20 +12,49 @@ import (
 	"uuid"
 )
 
+const beginGallerySweep = `-- name: BeginGallerySweep :one
+UPDATE gallery_sweeps SET running_until=now()+interval '50 seconds'
+WHERE environment=$1 AND (running_until IS NULL OR running_until<=now())
+RETURNING environment, running_until, finished_at, catching_up, due_sample, claimed, first_pass, completed, failures, duration_ms
+`
+
+func (q *Queries) BeginGallerySweep(ctx context.Context, environment string) (GallerySweep, error) {
+	row := q.db.QueryRow(ctx, beginGallerySweep, environment)
+	var i GallerySweep
+	err := row.Scan(
+		&i.Environment,
+		&i.RunningUntil,
+		&i.FinishedAt,
+		&i.CatchingUp,
+		&i.DueSample,
+		&i.Claimed,
+		&i.FirstPass,
+		&i.Completed,
+		&i.Failures,
+		&i.DurationMs,
+	)
+	return i, err
+}
+
 const claimGallery = `-- name: ClaimGallery :many
-UPDATE gallery_cleanup c SET attempts = least(10, attempts + 1),
+UPDATE gallery_cleanup c SET leased=true, attempts = least(10, attempts + 1),
     next_attempt = now() + interval '1 minute' * least(60, 1 << attempts)
 WHERE content_id IN (
     SELECT w.content_id FROM gallery_cleanup w
     WHERE w.environment = $1 AND w.next_attempt <= now()
     AND NOT EXISTS (SELECT FROM gallery_images i WHERE i.content_id = w.content_id)
     AND NOT EXISTS (SELECT FROM gallery_uploads u WHERE u.content_id = w.content_id AND u.state IN ('pending','confirmed'))
-    ORDER BY w.next_attempt LIMIT 50 FOR UPDATE OF w SKIP LOCKED
-) RETURNING c.content_id, c.user_id, c.environment, c.original_mime, c.next_attempt, c.swept, c.attempts
+    ORDER BY w.next_attempt LIMIT $2::int FOR UPDATE OF w SKIP LOCKED
+) RETURNING c.content_id, c.user_id, c.environment, c.original_mime, c.next_attempt, c.swept, c.attempts, c.leased
 `
 
-func (q *Queries) ClaimGallery(ctx context.Context, environment string) ([]GalleryCleanup, error) {
-	rows, err := q.db.Query(ctx, claimGallery, environment)
+type ClaimGalleryParams struct {
+	Environment string `json:"environment"`
+	BatchSize   int32  `json:"batch_size"`
+}
+
+func (q *Queries) ClaimGallery(ctx context.Context, arg ClaimGalleryParams) ([]GalleryCleanup, error) {
+	rows, err := q.db.Query(ctx, claimGallery, arg.Environment, arg.BatchSize)
 	if err != nil {
 		return nil, err
 	}
@@ -41,6 +70,7 @@ func (q *Queries) ClaimGallery(ctx context.Context, environment string) ([]Galle
 			&i.NextAttempt,
 			&i.Swept,
 			&i.Attempts,
+			&i.Leased,
 		); err != nil {
 			return nil, err
 		}
@@ -52,7 +82,68 @@ func (q *Queries) ClaimGallery(ctx context.Context, environment string) ([]Galle
 	return items, nil
 }
 
-const finishGallery = `-- name: FinishGallery :exec
+const compactGalleryProofs = `-- name: CompactGalleryProofs :exec
+SELECT compact_gallery_proofs()
+`
+
+func (q *Queries) CompactGalleryProofs(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, compactGalleryProofs)
+	return err
+}
+
+const endGallerySweep = `-- name: EndGallerySweep :execrows
+UPDATE gallery_sweeps SET finished_at=clock_timestamp(),catching_up=$3,
+    due_sample=$4,claimed=$5,first_pass=$6,completed=$7,failures=$8,duration_ms=$9
+WHERE environment=$1 AND running_until=$2
+`
+
+type EndGallerySweepParams struct {
+	Environment  string             `json:"environment"`
+	RunningUntil pgtype.Timestamptz `json:"running_until"`
+	CatchingUp   bool               `json:"catching_up"`
+	DueSample    int32              `json:"due_sample"`
+	Claimed      int32              `json:"claimed"`
+	FirstPass    int32              `json:"first_pass"`
+	Completed    int32              `json:"completed"`
+	Failures     int32              `json:"failures"`
+	DurationMs   int32              `json:"duration_ms"`
+}
+
+// Keep the environment lease through the end of the slot. A second
+// instance ticking later cannot spend another batch budget immediately.
+func (q *Queries) EndGallerySweep(ctx context.Context, arg EndGallerySweepParams) (int64, error) {
+	result, err := q.db.Exec(ctx, endGallerySweep,
+		arg.Environment,
+		arg.RunningUntil,
+		arg.CatchingUp,
+		arg.DueSample,
+		arg.Claimed,
+		arg.FirstPass,
+		arg.Completed,
+		arg.Failures,
+		arg.DurationMs,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const failGallery = `-- name: FailGallery :exec
+UPDATE gallery_cleanup SET leased=false WHERE content_id=$1 AND next_attempt=$2 AND leased
+`
+
+type FailGalleryParams struct {
+	ContentID   uuid.UUID          `json:"content_id"`
+	NextAttempt pgtype.Timestamptz `json:"next_attempt"`
+}
+
+func (q *Queries) FailGallery(ctx context.Context, arg FailGalleryParams) error {
+	_, err := q.db.Exec(ctx, failGallery, arg.ContentID, arg.NextAttempt)
+	return err
+}
+
+const finishGallery = `-- name: FinishGallery :execrows
 DELETE FROM gallery_cleanup WHERE content_id = $1 AND next_attempt = $2 AND swept
 `
 
@@ -61,8 +152,40 @@ type FinishGalleryParams struct {
 	NextAttempt pgtype.Timestamptz `json:"next_attempt"`
 }
 
-func (q *Queries) FinishGallery(ctx context.Context, arg FinishGalleryParams) error {
-	_, err := q.db.Exec(ctx, finishGallery, arg.ContentID, arg.NextAttempt)
+func (q *Queries) FinishGallery(ctx context.Context, arg FinishGalleryParams) (int64, error) {
+	result, err := q.db.Exec(ctx, finishGallery, arg.ContentID, arg.NextAttempt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const galleryPressure = `-- name: GalleryPressure :one
+SELECT count(*)::int AS due,coalesce(extract(epoch FROM now()-min(t.next_attempt)),0)::bigint AS age
+FROM (SELECT w.next_attempt FROM gallery_cleanup w WHERE w.environment=$1 AND w.next_attempt<=now()
+ AND NOT EXISTS(SELECT FROM gallery_images i WHERE i.content_id=w.content_id)
+ AND NOT EXISTS(SELECT FROM gallery_uploads u WHERE u.content_id=w.content_id AND u.state IN ('pending','confirmed'))
+ ORDER BY w.next_attempt LIMIT 401) t
+`
+
+type GalleryPressureRow struct {
+	Due int32 `json:"due"`
+	Age int64 `json:"age"`
+}
+
+func (q *Queries) GalleryPressure(ctx context.Context, environment string) (GalleryPressureRow, error) {
+	row := q.db.QueryRow(ctx, galleryPressure, environment)
+	var i GalleryPressureRow
+	err := row.Scan(&i.Due, &i.Age)
+	return i, err
+}
+
+const maintainShareHistory = `-- name: MaintainShareHistory :exec
+SELECT maintain_share_history()
+`
+
+func (q *Queries) MaintainShareHistory(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, maintainShareHistory)
 	return err
 }
 
@@ -97,8 +220,8 @@ func (q *Queries) PruneGallery(ctx context.Context) error {
 	return err
 }
 
-const recheckGallery = `-- name: RecheckGallery :exec
-UPDATE gallery_cleanup SET swept = true, attempts = 0, next_attempt = now() + interval '5 minutes'
+const recheckGallery = `-- name: RecheckGallery :execrows
+UPDATE gallery_cleanup SET leased=false, swept = true, attempts = 0, next_attempt = now() + interval '5 minutes'
 WHERE content_id = $1 AND next_attempt = $2 AND NOT swept
 `
 
@@ -107,9 +230,12 @@ type RecheckGalleryParams struct {
 	NextAttempt pgtype.Timestamptz `json:"next_attempt"`
 }
 
-func (q *Queries) RecheckGallery(ctx context.Context, arg RecheckGalleryParams) error {
-	_, err := q.db.Exec(ctx, recheckGallery, arg.ContentID, arg.NextAttempt)
-	return err
+func (q *Queries) RecheckGallery(ctx context.Context, arg RecheckGalleryParams) (int64, error) {
+	result, err := q.db.Exec(ctx, recheckGallery, arg.ContentID, arg.NextAttempt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const retireGallery = `-- name: RetireGallery :one
