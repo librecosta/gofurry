@@ -1,5 +1,5 @@
-import { editorialLabel, gameCardSummary } from '../games/read.server'
-import type { EditorialLabel, GameCardSummary } from '../games/data'
+import { editorialLabel, gameCard } from '../games/contracts'
+import type { EditorialLabel, GameCardData } from '../games/data'
 import type { Locale } from '../locale-path'
 import { categoryCodes } from '../navigation/contracts'
 import { decodeCards, type Card } from '../navigation/data'
@@ -8,7 +8,7 @@ import { readCatalogAPI } from '../catalog/read-api.server'
 
 type HomepageEditorial = {
   featured_sites: Card[]
-  featured_games: GameCardSummary[]
+  featured_games: GameCardData[]
   explore_sites: EditorialLabel[]
   explore_games: EditorialLabel[]
 }
@@ -25,7 +25,7 @@ export async function readHomepageEditorial(locale: Locale, signal: AbortSignal)
   const value: unknown = await response.json()
   if (!value || typeof value !== 'object' || !('featured_sites' in value) ||
       !('featured_games' in value) || !Array.isArray(value.featured_games) ||
-      value.featured_games.length > 6 || !value.featured_games.every(gameCardSummary) ||
+      value.featured_games.length > 6 || !value.featured_games.every(gameCard) ||
       !('explore_sites' in value) || !Array.isArray(value.explore_sites) ||
       !value.explore_sites.every(item => editorialLabel(item) && categoryCodes.some(code => code === item.code)) ||
       !('explore_games' in value) || !Array.isArray(value.explore_games) || !value.explore_games.every(editorialLabel)) {

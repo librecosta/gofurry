@@ -27,20 +27,22 @@ export type GameTimeline =
   | { phase: typeof datedTimelinePhases[number]; chronology: { source: 'release' | 'early_access' | 'planned_release';
       precision: TimelinePrecision; window_start: string; window_end: string; inferred?: boolean } }
   | { phase: typeof undatedTimelinePhases[number]; chronology?: never }
-export type Game = GameCardSummary & {
+export type GameCardData = GameCardSummary & {
   platforms: DistributionChannel[]
-  heat_score?: number
-  last_update?: string
   free_distribution?: boolean
-  portrait?: GameCardSummary['cover']; background?: GameCardSummary['cover']
   genres: string[]
   systems: typeof systems[number][]
+  price_summary?: { platform: 'steam'; app_id: string; store_country: Country; state: string; confirmed_at: string;
+    amounts: { currency: Currency; initial: number; final: number; discount_percent: number } | null }
+}
+export type Game = GameCardData & {
+  heat_score?: number
+  last_update?: string
+  portrait?: GameCardSummary['cover']; background?: GameCardSummary['cover']
   release_state: typeof phases[number]
   timeline?: GameTimeline
   release?: { platform: 'steam'; app_id: string; text: string; precision: string; day: string | null; locale: 'en' | 'zh-cn'; early_access?: boolean;
     first_observed_available_on?: string; window_start?: string; window_end?: string }
-  price_summary?: { platform: 'steam'; app_id: string; store_country: Country; state: string; confirmed_at: string;
-    amounts: { currency: Currency; initial: number; final: number; discount_percent: number } | null }
 }
 export type List<T> = { items: T[]; after?: string }
 export type CollectionPreviewGame = Pick<Game, 'public_id' | 'cover' | 'portrait'>

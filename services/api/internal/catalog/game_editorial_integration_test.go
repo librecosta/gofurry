@@ -296,8 +296,24 @@ func TestGameEditorialAuthorityPostgreSQL(t *testing.T) {
 	}
 	page, err := s.GameDirectory(ctx, market, ChannelCriteria{Locale: "en", Store: "google_play", System: "web", Genres: []string{"management"}, Tag: "farming", Keyword: "Example Editorial Game"})
 	ok(t, err)
-	if !slices.ContainsFunc(page.Items, func(card GameCard) bool { return card.PublicID == game.PublicID }) {
+	index := slices.IndexFunc(page.Items, func(card GameCard) bool { return card.PublicID == game.PublicID })
+	if index < 0 {
 		t.Fatal("published non-Steam game missing from directory")
+	}
+	featured, err := s.ReadHomepageGames(ctx, dbgen.New(pool), []string{game.PublicID}, "en", market)
+	ok(t, err)
+	if len(featured) != 1 {
+		t.Fatal("published game missing from homepage")
+	}
+	home, directory := featured[0], page.Items[index]
+	if !slices.Equal(home.Systems, []string{"web"}) || !slices.Equal(home.Systems, directory.Systems) ||
+		!slices.Equal(home.Genres, directory.Genres) || !slices.Equal(home.EditorialTags, directory.EditorialTags) ||
+		home.FreeDistribution != directory.FreeDistribution || !slices.Equal(home.Platforms, directory.Platforms) {
+		t.Fatalf("homepage and directory card metadata differ: %+v vs %+v", home, directory)
+	}
+	if !slices.ContainsFunc(home.Platforms, func(source Source) bool { return source.ChannelName == "Alternative store" }) ||
+		!slices.ContainsFunc(home.Platforms, func(source Source) bool { return source.Delisted && source.SourceURL == "" }) {
+		t.Fatalf("missing store name or exposed delisted destination: %+v", home.Platforms)
 	}
 }
 

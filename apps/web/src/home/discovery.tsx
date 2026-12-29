@@ -3,7 +3,7 @@ import { GameControllerIcon } from '@phosphor-icons/react/dist/ssr/GameControlle
 import { GlobeIcon } from '@phosphor-icons/react/dist/ssr/Globe'
 import { entityPath } from '../catalog/public-path'
 import { GameCard } from '../games/game-card'
-import { displayCopy, gamePath, type EditorialLabel, type GameCardSummary } from '../games/data'
+import { displayCopy, gamePath, type EditorialLabel, type GameCardData } from '../games/data'
 import { text as gamesCopy } from '../games/messages'
 import { localizedPath, type Locale } from '../locale-path'
 import { SectionHeader } from '../main/ui/editorial'
@@ -26,7 +26,7 @@ const copy = {
 
 type DiscoveryContext = { locale: Locale }
 
-export function FeaturedDiscovery({ locale, sites, games }: DiscoveryContext & { sites: Card[]; games: (GameCardSummary & { genres?: string[] })[] }) {
+export function FeaturedDiscovery({ locale, sites, games }: DiscoveryContext & { sites: Card[]; games: GameCardData[] }) {
   const labels = copy[locale]
   if (!sites.length && !games.length) return null
 

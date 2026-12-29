@@ -27,7 +27,9 @@ Send an empty array to clear a list. Choose Site categories from the existing Si
 
 ## Public reads
 
-`GET /api/v1/homepage/editorial?locale=en` returns `featured_sites`, `featured_games`, `explore_sites` and `explore_games`. Supported locales are `en` and `zh`, with English when omitted. Featured Sites use the public navigation card. Featured Games use the shared public Game card summary with the published cover, localizations and editorial tags. Explore entries have `code` and localized `name`. All four arrays follow the saved order and omit currently ineligible entries. Site and Game visibility follows the publication and content-mode policy. Restoring visibility makes a retained selection eligible again.
+`GET /api/v1/homepage/editorial?locale=en` returns `featured_sites`, `featured_games`, `explore_sites` and `explore_games`. Supported locales are `en` and `zh`, with English when omitted. Featured Sites use the public navigation card. Explore entries have `code` and localized `name`. All four arrays follow the saved order and omit currently ineligible entries. Site and Game visibility follows the publication and content-mode policy. Restoring visibility makes a retained selection eligible again.
+
+Featured Games use the Games channel's horizontal `GameCard`. Each card includes published localizations, the available cover, `genres`, `editorial_tags`, `systems` and distribution `platforms`. Only labels matching the published genres appear. The same market preferences and price eligibility rules supply `price_summary` when available. Free games use the channel's free distribution indicator.
 
 Shared Game cards use the published classification and localized labels. The primary and secondary genres keep their order and palette. Taxonomy terms describe a game independently of publication status and content rating.
 

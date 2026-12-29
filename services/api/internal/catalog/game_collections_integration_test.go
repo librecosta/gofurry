@@ -139,29 +139,6 @@ func TestPublicCollectionsPostgreSQL(t *testing.T) {
 	empty := makeCollection("Alba trail", "Zebra trail", []string{hidden})
 	first := makeCollection("Luna trail", "", []string{portrait})
 	latest := makeCollection("Luna trail", "", []string{portrait})
-	t.Run("five featured slots", func(t *testing.T) {
-		tx, err := pool.Begin(ctx)
-		ok(t, err)
-		defer func() { _ = tx.Rollback(ctx) }()
-		_, err = tx.Exec(ctx, "UPDATE game_channel_features SET entity_id=NULL")
-		ok(t, err)
-		features := dbgen.New(tx)
-		slots, err := features.ReadGameChannelFeatures(ctx)
-		ok(t, err)
-		if len(slots) != 5 {
-			t.Fatalf("got %d featured slots", len(slots))
-		}
-		for i, id := range []string{first.PublicID, latest.PublicID} {
-			_, err = tx.Exec(ctx, "UPDATE game_channel_features SET entity_id=(SELECT id FROM game_collections WHERE public_id=$1) WHERE slot=$2", id, fmt.Sprintf("collection_%d", i+4))
-			ok(t, err)
-		}
-		rows, err := features.FeaturedGameCollections(ctx)
-		ok(t, err)
-		if len(rows) != 2 || rows[0].PublicID != first.PublicID || rows[1].PublicID != latest.PublicID {
-			t.Fatal("featured collections must skip empty slots and preserve order")
-		}
-	})
-
 	ties := []string{first.PublicID, latest.PublicID}
 	slices.Sort(ties)
 
@@ -579,5 +556,51 @@ func TestPublicCollectionsPostgreSQL(t *testing.T) {
 				t.Fatalf("duplicate or absent cover prevented preview backfill: %+v", item)
 			}
 		}
+	})
+
+	t.Run("five featured slots", func(t *testing.T) {
+		fifth := makeCollection("Featured trail", "", []string{manualA})
+		ids := []string{latest.PublicID, main.PublicID, empty.PublicID, first.PublicID, fifth.PublicID}
+		tx, err := pool.Begin(ctx)
+		ok(t, err)
+		defer func() { _ = tx.Rollback(ctx) }()
+		_, err = tx.Exec(ctx, "UPDATE game_channel_features SET entity_id=NULL")
+		ok(t, err)
+		features := dbgen.New(tx)
+		editor := service.InTransaction(features)
+		slots, err := features.ReadGameChannelFeatures(ctx)
+		ok(t, err)
+		if len(slots) != len(ids) {
+			t.Fatalf("got %d featured slots", len(slots))
+		}
+		for i, slot := range slots {
+			if slot.Slot != fmt.Sprintf("collection_%d", i+1) {
+				t.Fatalf("unexpected slot %q at %d", slot.Slot, i)
+			}
+			_, err = editor.SetGameChannelFeature(ctx, slot.Slot, ids[i], slot.Revision)
+			ok(t, err)
+		}
+		check := func(expected []string) {
+			t.Helper()
+			rows, err := features.FeaturedGameCollections(ctx)
+			ok(t, err)
+			var got []string
+			for _, row := range rows {
+				got = append(got, row.PublicID)
+			}
+			if !slices.Equal(got, expected) {
+				t.Fatalf("featured order %v, want %v", got, expected)
+			}
+		}
+		check(ids)
+		_, err = editor.SetGameChannelFeature(ctx, "collection_6", "", 1)
+		want(t, err, ErrInvalid)
+		_, err = editor.SetGameChannelFeature(ctx, "collection_4", "", slots[3].Revision)
+		want(t, err, ErrConflict)
+		rev, err := editor.SetGameChannelFeature(ctx, "collection_4", "", slots[3].Revision+1)
+		ok(t, err)
+		check(append(slices.Clone(ids[:3]), ids[4]))
+		_, err = editor.SetGameChannelFeature(ctx, "collection_4", ids[4], rev)
+		want(t, err, ErrConflict)
 	})
 }

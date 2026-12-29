@@ -103,7 +103,8 @@ func (q *Queries) EffectivePublishedGameCollectionMembers(ctx context.Context, c
 
 const featuredGameCollections = `-- name: FeaturedGameCollections :many
 SELECT c.public_id,c.slug,c.localizations,c.first_published_at FROM game_channel_features f
-JOIN game_collections c ON c.id=f.entity_id AND c.status='published' WHERE f.slot IN ('collection_1','collection_2','collection_3','collection_4','collection_5') ORDER BY f.slot
+JOIN game_collections c ON c.id=f.entity_id AND c.status='published'
+ORDER BY f.slot
 `
 
 type FeaturedGameCollectionsRow struct {
@@ -909,7 +910,7 @@ func (q *Queries) PublicGameCollection(ctx context.Context, publicID string) (Ga
 
 const readGameChannelFeatures = `-- name: ReadGameChannelFeatures :many
 SELECT f.slot,f.revision,coalesce(c.public_id,'')::text AS public_id FROM game_channel_features f
-LEFT JOIN game_collections c ON c.id=f.entity_id AND f.slot IN ('collection_1','collection_2','collection_3','collection_4','collection_5')
+LEFT JOIN game_collections c ON c.id=f.entity_id
 ORDER BY f.slot
 `
 
