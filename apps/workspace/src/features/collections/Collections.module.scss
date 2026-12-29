@@ -197,11 +197,16 @@
   font: var(--font-body);
 }
 .row {
+  --action-size: var(--control-md);
+  --actions-width: calc(3 * var(--action-size) + 2 * var(--gap-4));
   display: grid;
   align-items: center;
   gap: var(--gap-12);
-  grid-template-columns: 64px minmax(0, 1fr) minmax(170px, 0.48fr) 130px 124px 68px;
+  grid-template-columns: 64px minmax(0, 1fr) minmax(170px, 0.48fr) 130px 124px var(--actions-width);
   grid-template-areas: 'cover name access phase stats actions';
+  @media (pointer: coarse) {
+    --action-size: var(--control-xl);
+  }
   .cover {
     grid-area: cover;
   }
@@ -231,14 +236,13 @@
   grid-area: name;
   strong {
     font: var(--font-label);
+  }
+  strong,
+  small {
     display: block;
     text-overflow: ellipsis;
     overflow: hidden;
     white-space: nowrap;
-  }
-  small {
-    display: block;
-    overflow-wrap: anywhere;
   }
 }
 .access {
@@ -271,16 +275,21 @@
 }
 .rowActions {
   grid-area: actions;
+  min-block-size: var(--action-size);
   gap: var(--gap-4);
   justify-content: flex-end;
 }
 @container collections (max-width:830px) {
   .row {
-    grid-template-columns: 58px minmax(0, 1fr) 140px 68px;
-    grid-template-areas: 'cover name phase actions' 'cover access stats actions';
-    row-gap: var(--gap-4);
+    grid-template-columns: 58px minmax(0, 1fr) 146px 112px var(--actions-width);
+    grid-template-areas: 'cover name access phase actions' 'cover name stats phase actions';
+    row-gap: var(--gap-2);
   }
-  .phase,
+  .phase {
+    display: grid;
+    justify-items: start;
+    gap: var(--gap-2);
+  }
   .stats {
     display: flex;
     align-items: center;
@@ -308,7 +317,7 @@
     overflow: hidden;
   }
 }
-@container collections (max-width:560px) {
+@container collections (max-width:620px) {
   .row {
     grid-template-columns: 48px minmax(0, 1fr) auto;
     grid-template-areas: 'cover name actions' 'cover access actions' 'phase phase stats';
@@ -329,9 +338,6 @@
   }
   .row .cover {
     align-self: start;
-  }
-  .row {
-    row-gap: var(--gap-2);
   }
   .access {
     margin-block-end: var(--gap-4);

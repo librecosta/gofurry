@@ -10,9 +10,11 @@ import { PauseIcon } from '@phosphor-icons/react/dist/csr/Pause'
 import { PlayIcon } from '@phosphor-icons/react/dist/csr/Play'
 import { TrashIcon } from '@phosphor-icons/react/dist/csr/Trash'
 import { EyeIcon } from '@phosphor-icons/react/dist/csr/Eye'
+import { GavelIcon } from '@phosphor-icons/react/dist/csr/Gavel'
+import { InfoIcon } from '@phosphor-icons/react/dist/csr/Info'
 
 import { useRef } from 'react'
-import { Badge } from '../../ui/display/Badge'
+import { Badge, type BadgeProps } from '../../ui/display/Badge'
 import { PageHeader } from '../../ui/components/PageHeader'
 import { SearchField } from '../../ui/fields/SearchField'
 import { Textarea } from '../../ui/fields/Textarea'
@@ -84,6 +86,7 @@ const names = {
   active: ['有效', 'Active'],
   paused: ['已暂停', 'Paused'],
   restricted: ['平台限制', 'Restricted'],
+  partial: ['部分受限', 'Partially restricted'],
   expired: ['已过期', 'Expired'],
   revoked: ['已撤销', 'Revoked'],
   album_limit: ['相册已满', 'Album limit reached'],
@@ -503,6 +506,20 @@ export function Sharing({
 
 type Member = { image: string; alias: string; content_id: string; name: string; blocked: boolean }
 type List = { notices?: Notice[]; links: LinkRecord[]; limit: number; used: number; max: number }
+const statusTones: Record<string, BadgeProps['tone']> = {
+  active: 'success',
+  paused: 'warning',
+  restricted: 'danger',
+  partial: 'warning',
+}
+
+function decisionLabel(z: boolean, notices: Notice[], ratingOnly: boolean) {
+  if (notices.every(n => n.appeal)) return z ? '查看申诉进度' : 'View appeal progress'
+  if (ratingOnly) return z ? '查看分级纠正' : 'View rating correction'
+  if (notices.length > 1) return z ? '查看限制详情' : 'View restriction details'
+  return z ? '查看限制与申诉' : 'View restriction and appeal'
+}
+
 export function Shares() {
   const { zh: z, tag, change, refresh, share } = useAlbums()
   const copyToClipboard = useCopyText(z)
@@ -651,13 +668,19 @@ export function Shares() {
       <div role="list" aria-label={title} aria-busy={loading}>
         {rows?.links.slice(0, 30).map(l => {
           const locked = !!rows.notices?.length || l.notices?.some(n => n.scope === 'share'),
-            unavailable =
+            restricted =
+              l.status === 'restricted' ||
               rows.notices?.some(n => n.scope === 'suspend') ||
               l.notices?.some(n => n.scope === 'share') ||
               (!!l.limited && l.total - l.blocked <= l.limited),
-            active = l.status === 'active' && !unavailable,
+            active = l.status === 'active' && !restricted,
             paused = l.status === 'paused',
             name = l.title || text(z, l.kind)
+          const status =
+            l.status !== 'active' ? l.status : restricted ? 'restricted' : l.limited ? 'partial' : 'active'
+          const notices = l.notices ?? []
+          const ratingOnly = notices.every(n => n.scope === 'rating')
+          const details = notices.length ? decisionLabel(z, notices, ratingOnly) : undefined
           const copyLink = z ? '复制链接' : 'Copy link',
             more = (z ? '分享操作' : 'Link actions') + ' · ' + name
           const count = l.total + (z ? ' 张' : l.total === 1 ? ' photo' : ' photos')
@@ -675,21 +698,6 @@ export function Shares() {
                   {l.effective ? ' · NSFW' : ''}
                   {l.blocked > 0 && ' · ' + l.blocked + (z ? ' 待确认' : ' pending')}
                 </small>
-                {!!l.notices?.length && (
-                  <Button size="sm" variant="ghost" onClick={() => inspect(l.notices)}>
-                    {unavailable
-                      ? z
-                        ? '平台限制'
-                        : 'Restricted'
-                      : l.limited
-                        ? z
-                          ? '部分受限'
-                          : 'Partial limit'
-                        : z
-                          ? '分级纠正'
-                          : 'Rating updated'}
-                  </Button>
-                )}
               </div>
               <div className={css.access}>
                 <span>{text(z, l.download)}</span>
@@ -702,8 +710,8 @@ export function Shares() {
                 )}
               </div>
               <div className={css.phase}>
-                <Badge size="sm" tone={active ? 'success' : paused ? 'warning' : 'neutral'}>
-                  {unavailable && l.status === 'active' ? text(z, 'restricted') : text(z, l.status)}
+                <Badge size="sm" tone={statusTones[status]}>
+                  {text(z, status)}
                 </Badge>
                 <small title={expiry(z, l)}>{date}</small>
               </div>
@@ -728,6 +736,21 @@ export function Shares() {
                 </span>
               </div>
               <div className={css.rowActions}>
+                {details && (
+                  <Tooltip label={details}>
+                    <IconButton
+                      aria-label={details}
+                      tone={!ratingOnly && restricted ? 'danger' : 'neutral'}
+                      onClick={() => inspect(notices)}
+                    >
+                      {ratingOnly ? (
+                        <InfoIcon color="var(--info)" />
+                      ) : (
+                        <GavelIcon color={restricted ? undefined : 'var(--warning)'} />
+                      )}
+                    </IconButton>
+                  </Tooltip>
+                )}
                 {active && (
                   <Tooltip label={copyLink}>
                     <IconButton aria-label={copyLink} onClick={() => void copyToClipboard(href(l))}>
