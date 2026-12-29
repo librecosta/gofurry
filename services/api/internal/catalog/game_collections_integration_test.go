@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/binary"
+	json "encoding/json/v2"
 	"fmt"
 	"slices"
 	"strings"
@@ -534,6 +535,10 @@ func TestPublicCollectionsPostgreSQL(t *testing.T) {
 	})
 
 	t.Run("shared automatic members and duplicate cover", func(t *testing.T) {
+		portraits := []string{portrait, excluded}
+		for i := range 5 {
+			portraits = append(portraits, createGame(fmt.Sprintf("Weekly portrait %d", i), "portrait", "sfw"))
+		}
 		object := fmt.Sprintf("games/images/%x.webp", sha256.Sum256([]byte(manualA)))
 		duplicate := createGame("Duplicate cover", "cover", "sfw", object)
 		ids := make(map[string]bool)
@@ -556,6 +561,52 @@ func TestPublicCollectionsPostgreSQL(t *testing.T) {
 				t.Fatalf("duplicate or absent cover prevented preview backfill: %+v", item)
 			}
 		}
+
+		// Compare against each collection's own seed. Two independent draws may coincide.
+		tx, err := pool.Begin(ctx)
+		ok(t, err)
+		defer func() { _ = tx.Rollback(ctx) }()
+		_, err = tx.Exec(ctx, "SET LOCAL TIME ZONE 'Pacific/Auckland'")
+		ok(t, err)
+		queries := dbgen.New(tx)
+		check := func(at, week time.Time, locale, sort string, limit int32) {
+			t.Helper()
+			args := dbgen.ListGameCollectionsParams{
+				AsOf: channelTime(at.UnixMicro()), Locale: locale, SortKey: sort, Keyword: "shared artwork", TakeRows: limit,
+			}
+			seen := make(map[string]bool)
+			for len(seen) < len(ids) {
+				rows, err := queries.ListGameCollections(ctx, args)
+				ok(t, err)
+				if len(rows) == 0 {
+					t.Fatal("missing collection page")
+				}
+				for _, row := range rows {
+					if !ids[row.PublicID] || seen[row.PublicID] {
+						t.Fatalf("unexpected collection %s", row.PublicID)
+					}
+					seen[row.PublicID] = true
+					var picks []string
+					ok(t, tx.QueryRow(ctx, `SELECT ARRAY(SELECT id FROM unnest($1::text[]) AS id
+						ORDER BY hashtextextended($2::text || ':' || id, $3), id LIMIT 2)`,
+						portraits, row.PublicID, week.Unix()).Scan(&picks))
+					var art []CollectionPreviewGame
+					ok(t, json.Unmarshal(row.PreviewGames, &art))
+					if len(art) != 3 || art[0].PublicID != manualA || art[1].PublicID != picks[0] || art[2].PublicID != picks[1] {
+						t.Fatalf("collection %s at %s: got %+v, want %s then %v", row.PublicID, at, art, manualA, picks)
+					}
+					args.HasAfter, args.AfterID = true, row.PublicID
+					args.AfterBucket, args.AfterOrdering, args.AfterName = row.CursorBucket, row.CursorOrdering, row.CursorName
+				}
+			}
+		}
+		today := time.Now().UTC().Truncate(24 * time.Hour)
+		firstWeek := today.AddDate(0, 0, 8-int(today.Weekday()))
+		nextWeek := firstWeek.AddDate(0, 0, 7)
+		check(firstWeek, firstWeek, "en", "published_desc", 2)
+		check(nextWeek.Add(-time.Microsecond), firstWeek, "zh", "name_asc", 1)
+		check(nextWeek, nextWeek, "en", "published_desc", 2)
+		check(nextWeek.AddDate(0, 0, 3), nextWeek, "zh", "members_desc", 1)
 	})
 
 	t.Run("five featured slots", func(t *testing.T) {

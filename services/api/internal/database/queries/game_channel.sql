@@ -311,7 +311,7 @@ WITH collections AS MATERIALIZED (
  WHERE status='published' AND (first_published_at IS NULL OR first_published_at<=sqlc.arg(as_of)::timestamptz)
 ), visible AS MATERIALIZED (
  -- Use the same publication authority as detail members and game profiles.
- SELECT m.collection_id,m.game_id,m.position,g.public_id,g.first_published_at
+ SELECT m.collection_id,m.game_id,m.position,g.public_id
  FROM collections c JOIN game_collection_effective_members m ON m.collection_id=c.id
  JOIN game_channel_public g ON g.id=m.game_id
  WHERE g.first_published_at IS NULL OR g.first_published_at<=sqlc.arg(as_of)::timestamptz
@@ -334,7 +334,8 @@ WITH collections AS MATERIALIZED (
   WHEN 'members_desc' THEN -m.member_count WHEN 'members_asc' THEN m.member_count ELSE 0 END::bigint AS ordering
  FROM matched m
 ), picked AS MATERIALIZED (
- SELECT r.* FROM ranked r
+ SELECT r.*,extract(epoch FROM date_trunc('week',sqlc.arg(as_of)::timestamptz,'UTC'))::bigint AS week_seed
+ FROM ranked r
  WHERE NOT sqlc.arg(has_after)::boolean OR (r.bucket,r.ordering)>(sqlc.arg(after_bucket)::integer,sqlc.arg(after_ordering)::bigint)
  OR ((r.bucket,r.ordering)=(sqlc.arg(after_bucket),sqlc.arg(after_ordering)) AND (
   (sqlc.arg(sort_key)::text='name_desc' AND r.name_key<sqlc.arg(after_name)::text COLLATE "C")
@@ -357,8 +358,11 @@ WITH collections AS MATERIALIZED (
  FROM artwork_slots
 ), previews AS (
  SELECT m.collection_id,m.public_id,a.cover,a.portrait,
+ -- Pinned positions come first. Shuffle automatic picks per collection and UTC week.
  row_number() OVER (PARTITION BY m.collection_id ORDER BY m.position NULLS LAST,
-  (a.portrait IS NOT NULL) DESC,m.first_published_at DESC NULLS LAST,m.public_id) AS priority
+  (a.portrait IS NOT NULL) DESC,
+  CASE WHEN m.position IS NULL THEN hashtextextended(p.public_id || ':' || m.public_id,p.week_seed) END,
+  m.public_id) AS priority
  FROM picked p JOIN visible m ON m.collection_id=p.id JOIN artwork a ON a.game_id=m.game_id
  WHERE a.cover IS NOT NULL OR a.portrait IS NOT NULL
 ), distinct_previews AS (
