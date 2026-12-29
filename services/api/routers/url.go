@@ -151,20 +151,29 @@ func RegisterAdvertising(app *fiber.App, visibility fiber.Handler, shared *platf
 		KeyGenerator: func(fiber.Ctx) string { return "advertising-interaction" }}), visibility, interaction)
 }
 func RegisterGuest(app *fiber.App, u *gallery.Uploader, pool *pgxpool.Pool, shared *platform.Redis, token string, logger zerolog.Logger) {
-	admit, visitor, capacity := middleware.PublicReadLimit(shared, "shares", token, logger)
+	admit, visitor, link, capacity := middleware.ShareReadLimit(shared, token, logger, func(c fiber.Ctx) string {
+		r := fiber.Locals[gallery.GuestRequest](c, "guest-request")
+		if r.Action == "download" && r.Password == "" {
+			return r.Slug
+		}
+		return ""
+	})
 	passwords := limiter.New(limiter.Config{Max: 8, Expiration: time.Minute, KeyGenerator: func(c fiber.Ctx) string { return c.Get("X-GoFurry-Read-Client") }})
 	app.Post("/api/v1/shared", func(c fiber.Ctx) error {
 		c.Set("Cache-Control", "private, no-store")
 		if token == "" || !hmac.Equal([]byte(c.Get("Authorization")), []byte("Bearer "+token)) {
 			return fiber.ErrNotFound
 		}
-		return c.Next()
-	}, admit, visitor, capacity, func(c fiber.Ctx) error {
 		var r gallery.GuestRequest
-		if len(c.Body()) > 2048 || json.Unmarshal(c.Body(), &r, json.RejectUnknownMembers(true)) != nil || !r.Valid() {
+		if len(c.Body()) <= 2048 && json.Unmarshal(c.Body(), &r, json.RejectUnknownMembers(true)) == nil && r.Valid() {
+			fiber.Locals(c, "guest-request", r)
+		}
+		return c.Next()
+	}, admit, visitor, link, capacity, func(c fiber.Ctx) error {
+		r := fiber.Locals[gallery.GuestRequest](c, "guest-request")
+		if r.Slug == "" {
 			return fiber.ErrBadRequest
 		}
-		fiber.Locals(c, "guest-request", r)
 		if r.Password != "" {
 			return passwords(c)
 		}

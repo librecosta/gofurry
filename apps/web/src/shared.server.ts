@@ -33,8 +33,11 @@ export async function guestAccess(request: Request) {
     signal: AbortSignal.any([request.signal, AbortSignal.timeout(9000)]),
     redirect: 'error',
   })
+  const outgoing = new Headers({ 'Content-Type': 'application/json', 'Cache-Control': 'private, no-store' })
+  const retry = res.headers.get('Retry-After')
+  if (res.status === 429 && retry) outgoing.set('Retry-After', retry)
   return new Response(res.ok ? res.body : null, {
     status: res.status,
-    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'private, no-store' },
+    headers: outgoing,
   })
 }

@@ -9,6 +9,8 @@ import { Button, IconButton } from './ui/actions'
 import { Spinner, EmptyState } from './ui/feedback'
 import { Volume, volumeEnd, segment } from '../../../workspace/src/features/resources/volume'
 import {
+  DownloadLimit,
+  withBackoff,
   safeGet,
   saveBlob,
   label,
@@ -37,7 +39,7 @@ export function Shared({ slug }: { slug: string }) {
   const [selected, pick] = useState<string[]>([]),
     [copies, copy] = useState<Photo[]>()
   const [self, account] = useState<Signed>(),
-    [part, setPart] = useState<{ photos: Photo[]; offset: number }>()
+    [part, setPart] = useState<{ photos: Photo[]; offset: number; retry?: boolean }>()
   const [progress, tick] = useState('')
   const token = useRef(''),
     sentinel = useRef<HTMLDivElement>(null)
@@ -52,7 +54,8 @@ export function Shared({ slug }: { slug: string }) {
       cache: 'no-store',
       signal,
     })
-    if (!response.ok) throw Error(response.status === 429 ? 'rate' : 'error')
+    if (response.status === 429) throw new DownloadLimit(response)
+    if (!response.ok) throw Error('error')
     const d = (await response.json()) as Data
     // Hidden directory paths are null on the wire, including for single images.
     for (const item of d.items ?? []) item.path ??= []
@@ -186,11 +189,14 @@ export function Shared({ slug }: { slug: string }) {
     io.observe(node)
     return () => io.disconnect()
   }, [data, active, error, busy])
+  function waiting(seconds: number) {
+    tick(z ? `请求频繁，${seconds} 秒后重试` : `Rate limited. Retrying in ${seconds}s.`)
+  }
   async function all(signal: AbortSignal, ids?: string[]) {
     const list = new Map(photos.map(p => [p.id, p]))
     for (let i = Math.ceil(photos.length / 36); i < Math.ceil((data?.total ?? 0) / 36); i++) {
       if (ids?.every(id => list.has(id))) break
-      const d = await load({ action: 'page', page: i }, signal)
+      const d = await withBackoff(() => load({ action: 'page', page: i }, signal), signal, waiting)
       if (d.total !== data?.total) throw Error('gallery_changed')
       d.items.forEach(p => list.set(p.id, p))
     }
@@ -215,18 +221,21 @@ export function Shared({ slug }: { slug: string }) {
     copy(list)
   }
   async function download(list: Photo[], start: number, signal: AbortSignal) {
+    const read = (p: Photo) =>
+      withBackoff(() => fetchPicture(load, p, 'download', signal), signal, waiting)
     if (list.length === 1) {
       const p = list[0]
-      saveBlob((await fetchPicture(load, p, 'download', signal)).blob, filename(p))
+      saveBlob((await read(p)).blob, filename(p))
       return
     }
+    setPart({ photos: list, offset: start, retry: true })
     const end = volumeEnd(list, start)
     const zip = new Volume()
     for (let n = start; n < end; n++) {
       signal.throwIfAborted()
       tick(n + 1 + ' / ' + list.length)
       const p = list[n]
-      const blob = (await fetchPicture(load, p, 'download', signal)).blob
+      const blob = (await read(p)).blob
       await zip.add(
         [...p.path.map((name, n) => segment({ name, id: String(n + 1) })), filename(p)].join('/'),
         [new Uint8Array(await blob.arrayBuffer())],
@@ -469,7 +478,7 @@ export function Shared({ slug }: { slug: string }) {
               ) : (
                 part && (
                   <Button onClick={() => void run(s => download(part.photos, part.offset, s))}>
-                    {z ? '下载下一卷' : 'Next ZIP'} · {part.offset} / {part.photos.length}
+                    {part.retry ? (z ? '重试本卷' : 'Retry ZIP') : (z ? '下载下一卷' : 'Next ZIP')} · {part.offset} / {part.photos.length}
                   </Button>
                 )
               )}

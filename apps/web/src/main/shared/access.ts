@@ -114,6 +114,45 @@ export function saveBlob(file: Blob, name: string) {
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 30000)
 }
+export class DownloadLimit extends Error {
+  readonly seconds: number
+  constructor(response: Response) {
+    super('rate')
+    const raw = response.headers.get('Retry-After') ?? ''
+    const seconds = /^\d+$/.test(raw) ? Number(raw) : Math.ceil((Date.parse(raw) - Date.now()) / 1000)
+    this.seconds = Number.isFinite(seconds) ? Math.max(1, seconds) : 60
+  }
+}
+
+// Retry only explicit throttling. Preserve the open archive while waiting.
+export async function withBackoff<T>(
+  action: () => Promise<T>,
+  signal: AbortSignal,
+  waiting: (seconds: number) => void,
+): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    signal.throwIfAborted()
+    try {
+      return await action()
+    } catch (error) {
+      if (!(error instanceof DownloadLimit) || attempt >= 2 || error.seconds > 120) throw error
+      signal.throwIfAborted()
+      waiting(error.seconds)
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(() => {
+          signal.removeEventListener('abort', stop)
+          resolve()
+        }, error.seconds * 1000)
+        function stop() {
+          clearTimeout(timer)
+          reject(signal.reason)
+        }
+        signal.addEventListener('abort', stop, { once: true })
+      })
+    }
+  }
+}
+
 export async function media(data: Data, grant: string, signal?: AbortSignal) {
   const response = await fetch(data.endpoint, {
     method: 'POST',
@@ -124,8 +163,8 @@ export async function media(data: Data, grant: string, signal?: AbortSignal) {
     referrerPolicy: 'no-referrer',
     cache: 'no-store',
   })
-  if (!response.ok)
-    throw Error(response.status === 422 ? 'privacy' : response.status === 429 ? 'rate' : 'error')
+  if (response.status === 429) throw new DownloadLimit(response)
+  if (!response.ok) throw Error(response.status === 422 ? 'privacy' : 'error')
   return { blob: await response.blob(), receipt: response.headers.get('X-Import-Receipt') }
 }
 export async function fetchPicture(load: Load, p: Photo, action: string, signal?: AbortSignal) {

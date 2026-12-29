@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
 import type { Signed } from '@gofurry/account/client'
 
@@ -1371,4 +1372,50 @@ test('hidden gallery preference labels stay inside the settings scrollport', asy
       return [window.scrollY, doc.scrollHeight - doc.clientHeight, doc.scrollWidth - doc.clientWidth]
     })).toEqual([0, 0, 0])
   }
+})
+
+test('guest ZIPs retain earlier entries on 429 and stop before a revoked item', async ({ page }) => {
+  test.setTimeout(90000)
+  await page.route(me, r => r.fulfill({ json: { authenticated: false } }))
+  const photos = Array.from({ length: 144 }, (_, i) => ({
+    id: String(i), width: 64, height: 32, path: [], grant: 'photo', mime: 'image/png', bytes: 128,
+  }))
+  const accepted: string[] = []
+  let attempts = 0
+  let mode = 'rate'
+  await page.route('**/shared-access', r => {
+    const { action, asset, page: index = 0 } = r.request().postDataJSON()
+    if (action === 'download') {
+      if (mode === 'revoked') return r.fulfill({ json: { gate: 'revoked' } })
+      if (mode === 'cancel' || (asset === '116' && !attempts++))
+        return r.fulfill({ status: 429, headers: { 'Retry-After': mode === 'cancel' ? '60' : '1' } })
+      accepted.push(asset)
+    }
+    return r.fulfill({ json: { title: 'Lake', total: photos.length, download: 'preview', bulk: true,
+      items: asset ? [photos[Number(asset)]] : photos.slice(index * 36, index * 36 + 36), endpoint: '/shared-media' } })
+  })
+  await page.route('**/shared-media', r => r.fulfill({ path: '../../services/edge/tests/images/still.png' }))
+  await page.goto('/s/' + 'b'.repeat(52))
+  const downloads: string[] = []
+  const entries: Promise<number>[] = []
+  page.on('download', file => {
+    downloads.push(file.suggestedFilename())
+    entries.push(file.path().then(path => readFile(path)).then(bytes => bytes.readUInt16LE(bytes.length - 12)))
+  })
+  await button(page, 'Download all').click()
+  await expect.poll(() => downloads, { timeout: 35000 }).toEqual(['GoFurry-1-100.zip'])
+  const next = page.getByRole('button', { name: /^Next ZIP/ })
+  await next.click()
+  await expect(page.getByRole('status').filter({ hasText: 'Retrying in 1s' })).toBeVisible()
+  await expect.poll(() => downloads, { timeout: 30000 }).toEqual(['GoFurry-1-100.zip', 'GoFurry-101-144.zip'])
+  expect(await Promise.all(entries)).toEqual([100, 44])
+  expect(accepted).toEqual(photos.map(p => p.id))
+  mode = 'cancel'
+  await button(page, 'Download all').click()
+  await expect(page.getByText(/Retrying in 60s/)).toBeVisible()
+  await button(page, 'Stop').click()
+  mode = 'revoked'
+  await page.getByRole('button', { name: /^Retry ZIP/ }).click()
+  await expect(button(page, 'Download all')).toHaveCount(0)
+  expect(downloads).toHaveLength(2)
 })

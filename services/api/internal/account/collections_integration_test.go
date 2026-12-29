@@ -207,3 +207,59 @@ func TestShareSyncAndRestore(t *testing.T) {
 		t.Fatal("password reset", e)
 	}
 }
+
+func TestDownloadReauthorizesEachItem(t *testing.T) {
+	a := newStorageTest(t)
+	item := a.publish(t, "d", "")
+	link := a.call(t, "POST", "/shares", fmt.Sprintf(`{"action":"create","kind":"image","images":[%q],"password":"four","options":{"download":"preview","strip":true,"allow_save":false,"nsfw":false}}`, item.Image), 200, "")
+	u := gallery.NewUploader(&platform.GalleryConfig{Environment: "development", SigningKey: strings.Repeat("A", 43)})
+	u.ShareDelivery(nil, "fixture")
+	q := dbgen.New(a.pool)
+	var alias uuid.UUID
+	if err := a.pool.QueryRow(t.Context(), "SELECT alias FROM share_items WHERE link=$1", uuid.MustParse(link.ID)).Scan(&alias); err != nil {
+		t.Fatal(err)
+	}
+	r := gallery.GuestRequest{Action: "visit", Slug: link.Slug, Password: "four"}
+	check := func(gate string) string {
+		t.Helper()
+		raw, err := u.Guest(t.Context(), q, r, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := json.Marshal(raw)
+		var response struct {
+			Gate  string `json:"gate"`
+			Proof string `json:"proof"`
+			Items []struct {
+				Grant string `json:"grant"`
+			} `json:"items"`
+		}
+		if err != nil || json.Unmarshal(data, &response) != nil || response.Gate != gate {
+			t.Fatalf("%s: wanted gate %q, got %q", r.Action, gate, response.Gate)
+		}
+		if gate == "" && (len(response.Items) != 1 || response.Items[0].Grant == "") || gate != "" && len(response.Items) != 0 {
+			t.Fatal("invalid grant scope")
+		}
+		return response.Proof
+	}
+	r.Proof = check("")
+	r.Password = ""
+	r.Action, r.Asset = "download", &alias
+	check("")
+	r.Action = "save"
+	check("missing")
+	r.Action = "download"
+	a.execStorage(t, "UPDATE gallery_shares SET version=version+1 WHERE owner=$1")
+	check("password")
+	r.Password = "four"
+	r.Proof = check("")
+	r.Password = ""
+	a.execStorage(t, "UPDATE gallery_shares SET download='view' WHERE owner=$1")
+	check("missing")
+	a.execStorage(t, "UPDATE gallery_shares SET download='preview',nsfw=true WHERE owner=$1")
+	check("adult")
+	for _, phase := range []string{"restricted", "paused", "revoked"} {
+		a.execStorage(t, "UPDATE gallery_shares SET phase=$2 WHERE owner=$1", phase)
+		check(phase)
+	}
+}
