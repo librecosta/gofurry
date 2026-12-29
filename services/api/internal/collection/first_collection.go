@@ -66,7 +66,7 @@ func (s *V2Consumer) RunFirstCollections(ctx context.Context, report func(string
 	}
 }
 
-// At the eight-market Steam plan, 20 keys start 300 Work items. Keep each
+// At the eight-market Steam plan, 20 keys start 340 Work items. Keep each
 // owner's sources together (at most 16) and stay below Center's 40-key cap.
 const firstBatchSize = 20
 

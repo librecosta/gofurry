@@ -9,7 +9,10 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
+
+	"github.com/librecosta/gofurry/services/api/internal/database/dbgen"
 )
 
 type OnDemandInput struct {
@@ -109,7 +112,12 @@ func (s *V2Consumer) productRequest(ctx context.Context, method, provider, path 
 func (s *V2Consumer) RequestCollection(ctx context.Context, provider string, in OnDemandInput) (OnDemandStatus, error) {
 	var status OnDemandStatus
 	err := s.productRequest(ctx, http.MethodPost, provider, "/collection-requests", nil, in, &status)
-	if err == nil && status.Done() {
+	if err == nil && provider == "steam" && (in.Execution == "initial" || in.Execution == "manual") {
+		select {
+		case s.steamWake <- struct{}{}:
+		default:
+		}
+	} else if err == nil && status.Done() {
 		s.Wake()
 	}
 	return status, err
@@ -118,7 +126,7 @@ func (s *V2Consumer) RequestCollection(ctx context.Context, provider string, in 
 func (s *V2Consumer) CollectionStatus(ctx context.Context, provider, id string) (OnDemandStatus, error) {
 	var status OnDemandStatus
 	err := s.productRequest(ctx, http.MethodGet, provider, "/collection-requests/"+id, nil, nil, &status)
-	if err == nil && (status.Execution == "manual" || status.Execution == "initial") && status.Done() {
+	if err == nil && provider != "steam" && (status.Execution == "manual" || status.Execution == "initial") && status.Done() {
 		s.Wake()
 	}
 	return status, err
@@ -135,6 +143,40 @@ func (s *V2Consumer) Wake() {
 	case s.wake <- struct{}{}:
 	default:
 	}
+}
+
+type SteamProgressItem struct {
+	SourceKey      string    `json:"source_key"`
+	RequestID      string    `json:"request_id"`
+	Kind           string    `json:"kind"`
+	History        bool      `json:"history"`
+	State          string    `json:"state"`
+	Reason         string    `json:"reason,omitempty"`
+	AddedVersion   int64     `json:"added_version"`
+	ResultPosition int64     `json:"result_position"`
+	FinishedAt     time.Time `json:"finished_at"`
+	Applied        bool      `json:"applied"`
+}
+
+func (s *V2Consumer) SteamProgress(ctx context.Context, keys []string, checkpoint dbgen.HarvestV2ResultSync) ([]SteamProgressItem, error) {
+	var items []SteamProgressItem
+	err := s.productRequest(ctx, http.MethodGet, "steam", "/collection-progress",
+		url.Values{"sources": {strings.Join(keys, ",")}}, nil, &items)
+	if err != nil {
+		return nil, err
+	}
+	for i := range items {
+		item := &items[i]
+		// Position is committed atomically with the local projections. The
+		// member fence also covers reused results older than this registration.
+		// An unrelated membership change retains the committed baseline.
+		item.Applied = (checkpoint.Cursor != "" || canMergeAdditions(checkpoint)) && checkpoint.MemberVersion >= item.AddedVersion &&
+			checkpoint.Position >= item.ResultPosition
+		if item.State == "completed" && !item.Applied {
+			item.State = "syncing"
+		}
+	}
+	return items, nil
 }
 
 func OnDemandHTTPStatus(err error) int {

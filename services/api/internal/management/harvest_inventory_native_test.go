@@ -6,6 +6,7 @@ import (
 	"flag"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -14,6 +15,7 @@ import (
 	"uuid"
 
 	"github.com/librecosta/gofurry/services/api/internal/catalog"
+	"github.com/librecosta/gofurry/services/api/internal/collection"
 	"github.com/librecosta/gofurry/services/api/internal/database"
 	"github.com/librecosta/gofurry/services/api/internal/platform"
 	"github.com/librecosta/gofurry/services/api/internal/wallpaper"
@@ -47,8 +49,33 @@ func TestNativeHarvestInventory(t *testing.T) {
 	}
 	defer pool.Close()
 	directory := catalog.New(pool)
+	center := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/internal/v2/product/steam/collection-progress":
+			if r.URL.Query().Get("sources") != draftApp {
+				t.Error("wrong progress scope")
+			}
+			_ = json.MarshalWrite(w, []collection.SteamProgressItem{
+				{SourceKey: draftApp, Kind: "steam.price", State: "completed", ResultPosition: 12},
+				{SourceKey: draftApp, Kind: "steam.assets", State: "completed", ResultPosition: 11},
+			})
+		case "/internal/v2/product/steam/collection-requests":
+			var request collection.OnDemandInput
+			if json.UnmarshalRead(r.Body, &request) != nil || !slices.Equal(request.SourceKeys, []string{draftApp}) ||
+				!slices.Equal(request.Kinds, []string{"steam.price"}) || request.Execution != "manual" || !request.Refresh {
+				t.Errorf("unexpected manual refresh %+v", request)
+			}
+			_ = json.MarshalWrite(w, collection.OnDemandStatus{ID: uuid.NewV7().String(), State: "pending"})
+		default:
+			t.Error("unexpected center read", r.URL.Path)
+			w.WriteHeader(404)
+		}
+	}))
+	defer center.Close()
+	consumer := collection.NewV2Consumer(pool, collection.V2ConsumerConfig{URL: center.URL})
+	defer consumer.Close()
 	app := New(platform.NewLogger(io.Discard), cfg, wallpaper.New(pool, nil, true), &Operations{
-		Pool: pool, Catalog: directory,
+		Pool: pool, Catalog: directory, Harvest: consumer,
 	})
 	address := siteListen(t, app)
 	client := &http.Client{Transport: &http.Transport{}, Timeout: 6 * time.Second}
@@ -151,6 +178,17 @@ func TestNativeHarvestInventory(t *testing.T) {
 	if len(local.Items) != 1 || local.Items[0].SourceKey != draftApp || local.Items[0].State != "awaiting_result" {
 		t.Fatalf("unexpected local source status: %+v", local)
 	}
+	var status struct {
+		Progress []collection.SteamProgressItem `json:"collection_progress"`
+	}
+	send("GET", ops+"/games/"+game.Target+"/source-status?progress=1", adminToken, nil, &status, 200)
+	if len(status.Progress) != 2 || status.Progress[0].State != "syncing" || status.Progress[1].State != "completed" {
+		t.Fatalf("wrong visibility of committed items: %+v", status)
+	}
+	retry := collectSelection{SourceKey: batchApp, Kinds: []string{"steam.price"}, Refresh: true}
+	send("POST", ops+"/games/"+game.Target+"/collection", adminToken, retry, nil, 400)
+	retry.SourceKey = draftApp
+	send("POST", ops+"/games/"+game.Target+"/collection", adminToken, retry, nil, 200)
 
 	send("GET", ops+"/operations/discovery", adminToken, nil, nil, 404)
 	origin := "https://" + region + ".example.com/"

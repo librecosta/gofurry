@@ -21,9 +21,10 @@ import (
 )
 
 type collectSelection struct {
-	History bool     `json:"history,omitempty"`
-	Kinds   []string `json:"kinds,omitempty"`
-	Refresh bool     `json:"refresh,omitempty"`
+	SourceKey string   `json:"source_key,omitempty"`
+	History   bool     `json:"history,omitempty"`
+	Kinds     []string `json:"kinds,omitempty"`
+	Refresh   bool     `json:"refresh,omitempty"`
 }
 
 type prefillInput struct {
@@ -433,6 +434,12 @@ func (o *Operations) beginRefresh(c fiber.Ctx, entity string, ids []string, inpu
 	provider, keys, err := o.activeCollectionKeys(ctx, entity, ids)
 	if err != nil {
 		return err
+	}
+	if input.SourceKey != "" {
+		if entity != "games" || len(ids) != 1 || !slices.Contains(keys, input.SourceKey) {
+			return fiber.ErrBadRequest
+		}
+		keys = []string{input.SourceKey}
 	}
 	if len(keys) == 0 {
 		return fiber.NewError(422, "collection_no_active_sources")

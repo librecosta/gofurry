@@ -18,6 +18,11 @@ without a previous cursor. An incompatible registration or position requires
 an explicit gap and a new baseline. Record a lost prefix when retention
 overtakes progress. Never recreate an expired sample from current state.
 
+For Steam membership growth, request `additions=1` with the committed
+baseline. Merge only when Center returns the matching `additions_since`.
+Preserve unlisted rows for that merge and replay retained deltas as usual.
+Removals, expired history and new registrations still use full snapshots.
+
 Each new Steam binding receives a full snapshot projection once. Later
 snapshots use the accepted row identity to skip unchanged observations.
 Keep binding lookups local to the current source and transaction. A changed
@@ -59,6 +64,12 @@ Each local intent requires coverage of all its current keys and its own
 claim fence. A rejected batch can isolate an invalid owner. Timeouts,
 rate limits and temporary failures use the existing backoff. Check
 per-source results before requesting a manual refresh.
+
+Steam admission wakes the result consumer. While Center reports active
+product work, follow Steam deltas at most three seconds apart when idle.
+The game editor requests `source-status?progress=1`. An item stays in
+`syncing` until both the membership and result positions have committed.
+Single-game retries can include `source_key` from the game's active sources.
 
 ## Current and historical facts
 

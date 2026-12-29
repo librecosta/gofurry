@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Follow active Steam requests in the background, merge newly registered sources and report progress after local results commit.
+
 - Ship GoFurry Start at `/start/` with a standalone desktop, search and clock layouts, customizable materials, a unified widget bar and a folder launcher. Keep public bookmark redirects.
 - Start fresh for shortcuts, widget layouts and wallpaper selections. Retired Start records remain untouched. Keep up to 24 sites and six folders.
 - Restore appearance and typing before the desktop bundle arrives, submit early searches directly, isolate deferred panel failures and warn on local save failures.
