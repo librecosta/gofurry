@@ -104,13 +104,15 @@ func exerciseShares(t *testing.T, client *platform.Redis) {
 		}
 	}
 	const ip = "192.0.2.1"
-	for range 4 {
+	// Browsing and password attempts share the ordinary visitor budget.
+	for range readVisitor - 1 {
 		request(ip, "", 204)
 	}
 	for range 144 {
 		request(ip, "gallery", 204)
 	}
 	request(ip, "", 204)
+	request(ip, "", 429)
 	for range 56 {
 		request(ip, "gallery", 204)
 	}

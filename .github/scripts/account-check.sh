@@ -95,6 +95,14 @@ SQL
 args=(-account-config "$dir/runtime.yaml" -account-maintenance-config "$dir/maintenance.yaml")
 go -C services/api test -count=1 -tags integration -json ./internal/account -args "${args[@]}" |
   node .github/scripts/account-results.mjs
+# These live tests opt out without -d1-config. Require each observed pass.
+go -C services/api test -count=1 -json ./internal/middleware ./internal/platform \
+  -run '^(TestShareAdmissionRedis|TestRedisLimitLive|TestRedisLiveBoundsTTLAndLease)$' -args -d1-config "$dir/runtime.yaml" |
+  jq -ser '
+    if any(.[]; .Action == "skip" or .Action == "fail") then error("Redis tests incomplete") else . end |
+    [.[] | select(.Action == "pass" and .Test) | .Test] | sort |
+    if . != ["TestRedisLimitLive","TestRedisLiveBoundsTTLAndLease","TestShareAdmissionRedis"]
+    then error("Missing live Redis checks") else .[] end'
 if [[ "${GITHUB_BASE_REF:-}" == master ]]; then
   go -C services/api test -count=1 -race -tags integration ./internal/account \
     -run '^Test(AccountDependencies|ShareStatsRecovery|ShareGeneration|ReadSnapshotFences|ConcurrentSnapshotCancellation|GalleryCleanupSlotAndLeaseRecovery)$' -args "${args[@]}"
